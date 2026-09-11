@@ -315,92 +315,88 @@ def _add_option_row(add_btn, rows, key, value):
 # Tests
 # --------------------------------------------------------------------------- #
 
-def test_orchestrator_mode_checkbox_and_number_roundtrip(browser_ctx):
+def test_orchestrator_mode_checkbox_and_number_roundtrip(browser_ctx, page):
     """User flow: open Orchestrator, flip Mode + Direct dispatch + Max depth,
     save, see it stick — then restore the original section exactly."""
     ctx, base = browser_ctx
     with _project_section_guard(ctx, base, ("orchestrator",)):
-        page = ctx.new_page()
+        page.goto(f"{base}/#/project/orchestrator")
+        page.wait_for_load_state("networkidle")
+
+        def mode_select():
+            return page.locator(".field").filter(
+                has=page.get_by_text("Mode", exact=True)
+            ).locator("select")
+
+        def dd_field():
+            return page.locator(".field").filter(
+                has=page.get_by_text("Direct dispatch enabled", exact=True)
+            )
+
+        def dd_is_checked():
+            return dd_field().locator('input[type="checkbox"]').is_checked()
+
+        def dd_toggle():
+            """Click the visible track of the styled boolean toggle.
+
+            The raw checkbox is a 0x0, opacity:0 a11y hook (`.toggle input`);
+            `.slider` is the 40x22 track a user actually clicks, and the
+            wrapping <label> forwards the activation to the checkbox.
+            """
+            slider = dd_field().locator(".slider")
+            expect(slider).to_be_visible(timeout=5000)
+            slider.click()
+
+        def depth_input():
+            # Max depth lives in a .field-row inside a .panel, not in a
+            # .field like Mode and Direct dispatch.
+            return page.locator(".field-row").filter(
+                has=page.get_by_text("Max depth", exact=True)
+            ).locator('input[type="number"]')
+
+        original_mode = mode_select().input_value()
+        original_dd = dd_is_checked()
+        original_depth = depth_input().input_value()
+
+        new_mode = "advisory" if original_mode != "advisory" else "strict"
+        new_depth = "7" if original_depth != "7" else "9"
+
+        save_btn = page.get_by_role("button", name="Save", exact=True)
+
         try:
-            page.goto(f"{base}/#/project/orchestrator")
+            # --- enum select ---
+            mode_select().select_option(new_mode)
+            assert mode_select().input_value() == new_mode
+
+            # --- styled boolean toggle ---
+            dd_toggle()
+            assert dd_is_checked() == (not original_dd)
+
+            # --- number input ---
+            depth_input().fill(new_depth)
+            assert depth_input().input_value() == new_depth
+
+            _save_and_wait(page, save_btn, "Saved project.orchestrator")
+
+            page.reload()
             page.wait_for_load_state("networkidle")
-
-            def mode_select():
-                return page.locator(".field").filter(
-                    has=page.get_by_text("Mode", exact=True)
-                ).locator("select")
-
-            def dd_field():
-                return page.locator(".field").filter(
-                    has=page.get_by_text("Direct dispatch enabled", exact=True)
-                )
-
-            def dd_is_checked():
-                return dd_field().locator('input[type="checkbox"]').is_checked()
-
-            def dd_toggle():
-                """Click the visible track of the styled boolean toggle.
-
-                The raw checkbox is a 0x0, opacity:0 a11y hook (`.toggle input`);
-                `.slider` is the 40x22 track a user actually clicks, and the
-                wrapping <label> forwards the activation to the checkbox.
-                """
-                slider = dd_field().locator(".slider")
-                expect(slider).to_be_visible(timeout=5000)
-                slider.click()
-
-            def depth_input():
-                # Max depth lives in a .field-row inside a .panel, not in a
-                # .field like Mode and Direct dispatch.
-                return page.locator(".field-row").filter(
-                    has=page.get_by_text("Max depth", exact=True)
-                ).locator('input[type="number"]')
-
-            original_mode = mode_select().input_value()
-            original_dd = dd_is_checked()
-            original_depth = depth_input().input_value()
-
-            new_mode = "advisory" if original_mode != "advisory" else "strict"
-            new_depth = "7" if original_depth != "7" else "9"
-
-            save_btn = page.get_by_role("button", name="Save", exact=True)
-
-            try:
-                # --- enum select ---
-                mode_select().select_option(new_mode)
-                assert mode_select().input_value() == new_mode
-
-                # --- styled boolean toggle ---
-                dd_toggle()
-                assert dd_is_checked() == (not original_dd)
-
-                # --- number input ---
-                depth_input().fill(new_depth)
-                assert depth_input().input_value() == new_depth
-
-                _save_and_wait(page, save_btn, "Saved project.orchestrator")
-
-                page.reload()
-                page.wait_for_load_state("networkidle")
-                expect(mode_select()).to_have_value(new_mode, timeout=5000)
-                assert dd_is_checked() == (not original_dd)
-                assert depth_input().input_value() == new_depth
-                saved = _read_project(ctx, base)["orchestrator"]
-                assert saved["mode"] == new_mode
-                assert saved["delegation"]["max_depth"] == int(new_depth)
-            finally:
-                # Put the form back through the same controls, so a failing
-                # assertion never leaves a half-edited config behind.
-                mode_select().select_option(original_mode)
-                if dd_is_checked() != original_dd:
-                    dd_toggle()
-                depth_input().fill(original_depth)
-                _save_and_wait(page, save_btn, "Saved project.orchestrator")
+            expect(mode_select()).to_have_value(new_mode, timeout=5000)
+            assert dd_is_checked() == (not original_dd)
+            assert depth_input().input_value() == new_depth
+            saved = _read_project(ctx, base)["orchestrator"]
+            assert saved["mode"] == new_mode
+            assert saved["delegation"]["max_depth"] == int(new_depth)
         finally:
-            page.close()
+            # Put the form back through the same controls, so a failing
+            # assertion never leaves a half-edited config behind.
+            mode_select().select_option(original_mode)
+            if dd_is_checked() != original_dd:
+                dd_toggle()
+            depth_input().fill(original_depth)
+            _save_and_wait(page, save_btn, "Saved project.orchestrator")
 
 
-def test_providers_option_add_edit_remove_roundtrip(browser_ctx):
+def test_providers_option_add_edit_remove_roundtrip(browser_ctx, page):
     """User flow: add an Options KV row through the UI, save, confirm it
     persisted, then remove it again through the delete-confirmation modal. The
     complete project sections are restored afterward."""
@@ -414,82 +410,78 @@ def test_providers_option_add_edit_remove_roundtrip(browser_ctx):
             snapshot["provider-options"]
         )
         shown_value = _editor_value(new_value)
-        page = ctx.new_page()
+        page.goto(f"{base}/#/project/providers")
+        page.wait_for_load_state("networkidle")
+
+        def rebind():
+            """Re-derive the locators for ``provider``'s Options editor.
+
+            Each provider gets a collapsible section whose header carries the
+            provider name in a ``span.mono`` inside a plain ``div`` — the AI
+            provider checkboxes reuse ``span.mono`` too, so the ``div >``
+            combinator keeps those out. The body div holding the dict editor
+            is the header's next sibling *div*.
+            """
+            header = page.locator(
+                "div > span.mono", has_text=re.compile(rf"^{re.escape(provider)}$")
+            )
+            expect(header).to_have_count(1, timeout=5000)
+            body = header.locator("xpath=..").locator("xpath=following-sibling::div[1]")
+            add = body.get_by_role("button", name="+ Add Options", exact=True)
+            return add, add.locator("xpath=preceding-sibling::div[1]").locator("> div")
+
+        add_btn, rows = rebind()
+        expect(add_btn).to_be_visible(timeout=5000)
+        save_btn = page.get_by_role("button", name="Save", exact=True)
+
         try:
-            page.goto(f"{base}/#/project/providers")
+            # --- clear the key so it can be re-added through the UI ---
+            if old_value is not None:
+                existing = _option_rows_by_key(rows, option_key)
+                assert len(existing) == 1, (
+                    f"expected exactly one {option_key!r} option row, "
+                    f"found {len(existing)}"
+                )
+                existing[0].locator(".btn-danger").click()
+                page.get_by_role("button", name="Delete", exact=True).click()
+                assert not _option_rows_by_key(rows, option_key), (
+                    f"{option_key!r} row survived the delete-confirmation modal"
+                )
+
+            # --- add a row and fill it in ---
+            _add_option_row(add_btn, rows, option_key, new_value)
+
+            # --- save and confirm the new option persisted ---
+            _save_and_wait(page, save_btn, "All sections saved")
+
+            page.reload()
             page.wait_for_load_state("networkidle")
-
-            def rebind():
-                """Re-derive the locators for ``provider``'s Options editor.
-
-                Each provider gets a collapsible section whose header carries the
-                provider name in a ``span.mono`` inside a plain ``div`` — the AI
-                provider checkboxes reuse ``span.mono`` too, so the ``div >``
-                combinator keeps those out. The body div holding the dict editor
-                is the header's next sibling *div*.
-                """
-                header = page.locator(
-                    "div > span.mono", has_text=re.compile(rf"^{re.escape(provider)}$")
-                )
-                expect(header).to_have_count(1, timeout=5000)
-                body = header.locator("xpath=..").locator("xpath=following-sibling::div[1]")
-                add = body.get_by_role("button", name="+ Add Options", exact=True)
-                return add, add.locator("xpath=preceding-sibling::div[1]").locator("> div")
-
             add_btn, rows = rebind()
-            expect(add_btn).to_be_visible(timeout=5000)
-            save_btn = page.get_by_role("button", name="Save", exact=True)
-
-            try:
-                # --- clear the key so it can be re-added through the UI ---
-                if old_value is not None:
-                    existing = _option_rows_by_key(rows, option_key)
-                    assert len(existing) == 1, (
-                        f"expected exactly one {option_key!r} option row, "
-                        f"found {len(existing)}"
-                    )
-                    existing[0].locator(".btn-danger").click()
-                    page.get_by_role("button", name="Delete", exact=True).click()
-                    assert not _option_rows_by_key(rows, option_key), (
-                        f"{option_key!r} row survived the delete-confirmation modal"
-                    )
-
-                # --- add a row and fill it in ---
-                _add_option_row(add_btn, rows, option_key, new_value)
-
-                # --- save and confirm the new option persisted ---
-                _save_and_wait(page, save_btn, "All sections saved")
-
-                page.reload()
-                page.wait_for_load_state("networkidle")
-                add_btn, rows = rebind()
-                persisted = _option_rows_by_key(rows, option_key)
-                assert len(persisted) == 1, (
-                    f"expected exactly one persisted {option_key!r} option row, "
-                    f"found {len(persisted)}"
-                )
-                expect(persisted[0].locator("input").nth(1)).to_have_value(shown_value)
-                saved = _read_project(ctx, base)["provider-options"]
-                assert saved[provider][option_key] == new_value
-            finally:
-                # Undo through the UI: drop the row again, re-adding the
-                # original value when the key existed before the test.
-                add_btn, rows = rebind()
-                leftovers = _option_rows_by_key(rows, option_key)
-                if leftovers:
-                    leftovers[0].locator(".btn-danger").click()
-                    page.get_by_role("button", name="Delete", exact=True).click()
-                    if old_value is not None:
-                        _add_option_row(add_btn, rows, option_key, old_value)
-                    _save_and_wait(
-                        page, page.get_by_role("button", name="Save", exact=True),
-                        "All sections saved",
-                    )
+            persisted = _option_rows_by_key(rows, option_key)
+            assert len(persisted) == 1, (
+                f"expected exactly one persisted {option_key!r} option row, "
+                f"found {len(persisted)}"
+            )
+            expect(persisted[0].locator("input").nth(1)).to_have_value(shown_value)
+            saved = _read_project(ctx, base)["provider-options"]
+            assert saved[provider][option_key] == new_value
         finally:
-            page.close()
+            # Undo through the UI: drop the row again, re-adding the
+            # original value when the key existed before the test.
+            add_btn, rows = rebind()
+            leftovers = _option_rows_by_key(rows, option_key)
+            if leftovers:
+                leftovers[0].locator(".btn-danger").click()
+                page.get_by_role("button", name="Delete", exact=True).click()
+                if old_value is not None:
+                    _add_option_row(add_btn, rows, option_key, old_value)
+                _save_and_wait(
+                    page, page.get_by_role("button", name="Save", exact=True),
+                    "All sections saved",
+                )
 
 
-def test_model_overrides_add_row_select_and_save_roundtrip(browser_ctx):
+def test_model_overrides_add_row_select_and_save_roundtrip(browser_ctx, page):
     """User flow: on Model Overrides, add a row, pick a provider + role via
     the dropdowns, type a model id, save, and confirm the count/status updates;
     the exact model-overrides section is restored afterward."""
@@ -498,90 +490,86 @@ def test_model_overrides_add_row_select_and_save_roundtrip(browser_ctx):
         wanted_provider, wanted_model, used_roles = _plan_model_override(
             snapshot["model-overrides"]
         )
-        page = ctx.new_page()
+        page.goto(f"{base}/#/project/model-overrides")
+        page.wait_for_load_state("networkidle")
+
+        add_row_btn = page.get_by_role("button", name="Add override", exact=True)
+        expect(add_row_btn).to_be_visible(timeout=5000)
+        save_btn = page.get_by_role("button", name="Save", exact=True)
+
+        rows = page.locator("table.data tbody tr")
+        # The button is rendered after the table, so its visibility
+        # guarantees the first render already happened.
+        before_count = rows.count()
+        before_models = [rows.nth(i).locator(MODEL_INPUT).input_value()
+                         for i in range(before_count)]
+        assert wanted_model not in before_models, (
+            f"model {wanted_model!r} is already overridden, the "
+            "persistence assertion could not be unique"
+        )
+
         try:
-            page.goto(f"{base}/#/project/model-overrides")
-            page.wait_for_load_state("networkidle")
+            add_row_btn.click()
+            expect(rows).to_have_count(before_count + 1)
+            new_row = rows.last
 
-            add_row_btn = page.get_by_role("button", name="Add override", exact=True)
-            expect(add_row_btn).to_be_visible(timeout=5000)
-            save_btn = page.get_by_role("button", name="Save", exact=True)
-
-            rows = page.locator("table.data tbody tr")
-            # The button is rendered after the table, so its visibility
-            # guarantees the first render already happened.
-            before_count = rows.count()
-            before_models = [rows.nth(i).locator(MODEL_INPUT).input_value()
-                             for i in range(before_count)]
-            assert wanted_model not in before_models, (
-                f"model {wanted_model!r} is already overridden, the "
-                "persistence assertion could not be unique"
+            # Only pick a provider the project schema declares a nested
+            # block for; the dropdown also offers providers (Codex,
+            # KimiCode, ZCode, ...) that would be schema-invalid here.
+            prov_select = new_row.locator("select").nth(0)
+            prov_values = [
+                prov_select.locator("option").nth(i).get_attribute("value")
+                for i in range(prov_select.locator("option").count())
+            ]
+            assert wanted_provider in prov_values, (
+                f"provider {wanted_provider!r} missing from the dropdown: {prov_values}"
             )
+            prov_select.select_option(wanted_provider)
 
-            try:
-                add_row_btn.click()
-                expect(rows).to_have_count(before_count + 1)
-                new_row = rows.last
+            role_select = new_row.locator("select").nth(1)
+            role_values = [
+                role_select.locator("option").nth(i).get_attribute("value")
+                for i in range(role_select.locator("option").count())
+            ]
+            free_roles = [r for r in role_values if r and r not in used_roles]
+            assert free_roles, (
+                f"every role is already overridden for {wanted_provider!r}, "
+                "the persistence assertion could not be unique"
+            )
+            wanted_role = free_roles[0]
+            role_select.select_option(wanted_role)
 
-                # Only pick a provider the project schema declares a nested
-                # block for; the dropdown also offers providers (Codex,
-                # KimiCode, ZCode, ...) that would be schema-invalid here.
-                prov_select = new_row.locator("select").nth(0)
-                prov_values = [
-                    prov_select.locator("option").nth(i).get_attribute("value")
-                    for i in range(prov_select.locator("option").count())
-                ]
-                assert wanted_provider in prov_values, (
-                    f"provider {wanted_provider!r} missing from the dropdown: {prov_values}"
-                )
-                prov_select.select_option(wanted_provider)
+            model_input = new_row.locator(MODEL_INPUT)
+            model_input.fill(wanted_model)
+            expect(model_input).to_have_value(wanted_model)
 
-                role_select = new_row.locator("select").nth(1)
-                role_values = [
-                    role_select.locator("option").nth(i).get_attribute("value")
-                    for i in range(role_select.locator("option").count())
-                ]
-                free_roles = [r for r in role_values if r and r not in used_roles]
-                assert free_roles, (
-                    f"every role is already overridden for {wanted_provider!r}, "
-                    "the persistence assertion could not be unique"
-                )
-                wanted_role = free_roles[0]
-                role_select.select_option(wanted_role)
+            assert prov_select.input_value() == wanted_provider
+            assert role_select.input_value() == wanted_role
 
-                model_input = new_row.locator(MODEL_INPUT)
-                model_input.fill(wanted_model)
-                expect(model_input).to_have_value(wanted_model)
+            _save_and_wait(page, save_btn, "Saved project.model-overrides")
 
-                assert prov_select.input_value() == wanted_provider
-                assert role_select.input_value() == wanted_role
-
-                _save_and_wait(page, save_btn, "Saved project.model-overrides")
-
-                page.reload()
-                page.wait_for_load_state("networkidle")
-                rows = page.locator("table.data tbody tr")
-                expect(rows).to_have_count(before_count + 1, timeout=5000)
-                persisted = _rows_with_model(rows, wanted_model)
-                assert len(persisted) == 1, (
-                    f"expected exactly one row displaying {wanted_model!r}, "
-                    f"found {len(persisted)}"
-                )
-                expect(persisted[0].locator("select").nth(0)).to_have_value(wanted_provider)
-                expect(persisted[0].locator("select").nth(1)).to_have_value(wanted_role)
-                saved = _read_project(ctx, base)["model-overrides"]
-                assert saved[wanted_provider][wanted_role] == wanted_model
-            finally:
-                # Undo through the UI, so a failing assertion never leaves the
-                # row behind for the next run to trip over.
-                rows = page.locator("table.data tbody tr")
-                leftovers = _rows_with_model(rows, wanted_model)
-                if leftovers:
-                    leftovers[0].locator(".btn-danger").click()
-                    expect(rows).to_have_count(before_count)
-                    _save_and_wait(
-                        page, page.get_by_role("button", name="Save", exact=True),
-                        "Saved project.model-overrides",
-                    )
+            page.reload()
+            page.wait_for_load_state("networkidle")
+            rows = page.locator("table.data tbody tr")
+            expect(rows).to_have_count(before_count + 1, timeout=5000)
+            persisted = _rows_with_model(rows, wanted_model)
+            assert len(persisted) == 1, (
+                f"expected exactly one row displaying {wanted_model!r}, "
+                f"found {len(persisted)}"
+            )
+            expect(persisted[0].locator("select").nth(0)).to_have_value(wanted_provider)
+            expect(persisted[0].locator("select").nth(1)).to_have_value(wanted_role)
+            saved = _read_project(ctx, base)["model-overrides"]
+            assert saved[wanted_provider][wanted_role] == wanted_model
         finally:
-            page.close()
+            # Undo through the UI, so a failing assertion never leaves the
+            # row behind for the next run to trip over.
+            rows = page.locator("table.data tbody tr")
+            leftovers = _rows_with_model(rows, wanted_model)
+            if leftovers:
+                leftovers[0].locator(".btn-danger").click()
+                expect(rows).to_have_count(before_count)
+                _save_and_wait(
+                    page, page.get_by_role("button", name="Save", exact=True),
+                    "Saved project.model-overrides",
+                )
