@@ -598,6 +598,9 @@ def _sync_stage_generated_file_drift_scan(
         log.skip("generated-file-drift-scan", "disabled (drift-detection.enabled: false)")
     else:
         findings = scan_generated_file_drift(agent_meta_root, project_root, config, provider_config)
+        # Keep the complete local backup baseline; only CI reporting is scoped
+        # to tracked files. Normal sync must still protect ignored local edits.
+        findings = [item for item in findings if log.checks_target(item["path"])]
         backups = backup_drifted_files(findings, project_root, log, args.dry_run)
         backup_name_by_source = {
             backup.rsplit(".sync-backup-", 1)[0]: Path(backup).name for backup in backups

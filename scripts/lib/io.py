@@ -538,7 +538,7 @@ _gitignored_dir_cache: dict[str, bool] = {}
 
 
 def clear_gitignore_cache() -> None:
-    """Reset the per-directory gitignore probe cache.
+    """Reset the per-file gitignore probe cache.
 
     Sync is normally a single-shot process, but long-lived callers (e.g. the
     admin server) may run multiple syncs; clearing at the start of a run keeps
@@ -574,21 +574,12 @@ def _is_gitignored_target(path: Path) -> bool:
     would be written" behaviour for non-git projects. Only rc 0 counts.
     """
     cwd = _git_probe_cwd(path)
-    cache_key = str(path.parent)
+    cache_key = str(path.absolute())
     if cache_key not in _gitignored_dir_cache:
-        # Probe the file's directory even when it does not exist yet:
-        # `git check-ignore` matches ignore patterns on the path name. A
-        # positively-ignored directory ignores every child as well (git cannot
-        # re-include a file below an excluded directory), so one probe answers
-        # for all files beneath it.
-        probe = run_git_check_ignore(str(path.parent), cwd, "-q")
+        # File-level probes preserve force-added files under ignored roots.
+        probe = run_git_check_ignore(str(path), cwd, "-q")
         _gitignored_dir_cache[cache_key] = probe is not None and probe.returncode == 0
-    if _gitignored_dir_cache[cache_key]:
-        return True
-    # The directory itself is not ignored — a file-specific rule may still
-    # match the individual path (e.g. `settings.local.json`).
-    result = run_git_check_ignore(str(path), cwd, "-q")
-    return result is not None and result.returncode == 0
+    return _gitignored_dir_cache[cache_key]
 
 
 def is_absent_gitignored_target(path: Path, dry_run: bool) -> bool:

@@ -1,6 +1,8 @@
 """SyncLog — collects sync actions, warnings, skips and infos."""
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +20,9 @@ class SyncLog:
         self.infos: list[str] = []
         self.debugs: list[str] = []
         self._seen_warnings: set[str] = set()
+        self._action_records: list[tuple[str, str, str]] = []
+        self._check_root: Path | None = None
+        self._check_targets: set[Path] | None = None
         # Sync-run-scoped signatures of already-reported agent-override
         # collisions (#703). collect_sources() runs once per active provider,
         # so a real conflict must be detected once per RUN, not re-reported on
@@ -34,7 +39,54 @@ class SyncLog:
             target: Target file or resource.
             source: Source file or origin of the action.
         """
+        if not self.checks_target(target):
+            self.note(target, "not synced (local only)")
+            return
+        self._action_records.append((tag, target, source))
         self.actions.append(f"[{tag:<8}]  {target:<50}  ({source})")
+
+    def enable_tracked_check(self, project_root: Path) -> None:
+        """Restrict check actions to the Git index, including deleted files.
+
+        Directory actions count when they contain tracked files. Use lexical
+        absolute paths (not resolve) so tracked symlinks keep their identity.
+        Git failures must never turn an unknown index into an empty allowlist.
+        """
+        from .io import SyncError
+
+        try:
+            result = subprocess.run(
+                ["git", "ls-files", "--cached", "--full-name", "-z"],
+                cwd=project_root, capture_output=True, timeout=10, check=True,
+            )
+            root = subprocess.run(
+                ["git", "rev-parse", "--show-toplevel"],
+                cwd=project_root, capture_output=True, timeout=10, check=True,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise SyncError("--check: cannot determine git-tracked files") from exc
+        git_root = Path(os.fsdecode(root.stdout).rstrip("\n"))
+        self._check_root = project_root.absolute()
+        self._check_targets = set()
+        for name in result.stdout.split(b"\0"):
+            if name:
+                path = git_root / os.fsdecode(name)
+                self._check_targets.add(path)
+                self._check_targets.update(path.parents)
+        # Schema actions can precede project-root detection; retain their
+        # structured targets rather than parsing the human-readable log.
+        records = self._action_records
+        self._action_records = []
+        self.actions = []
+        for tag, target, source in records:
+            self.action(tag, target, source)
+
+    def checks_target(self, target: str) -> bool:
+        """Whether a target affects tracked files (all targets outside --check)."""
+        if self._check_targets is None:
+            return True
+        path = Path(os.path.abspath(self._check_root / target))
+        return path in self._check_targets
 
     def warn(self, message: str):
         """Record a warning message, deduplicating repeated warnings.

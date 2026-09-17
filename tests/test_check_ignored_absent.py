@@ -38,7 +38,7 @@ from lib.context import (
 
 @pytest.fixture(autouse=True)
 def _clear_gitignore_cache():
-    """Isolate the module-level per-directory probe cache between tests."""
+    """Isolate the module-level per-file probe cache between tests."""
     io_mod._gitignored_dir_cache.clear()
     yield
     io_mod._gitignored_dir_cache.clear()
@@ -136,8 +136,8 @@ def test_missing_file_git_error_rc128_fails_open(tmp_path, monkeypatch):
     assert result is True
 
 
-def test_probe_is_cached_per_directory(tmp_path, monkeypatch):
-    """Many absent files in one ignored dir must not spawn one git call each."""
+def test_probe_is_cached_per_file(tmp_path, monkeypatch):
+    """Repeat probes are cached without hiding force-added sibling files."""
     _init_repo(tmp_path)
     (tmp_path / ".gitignore").write_text(".claude/\n", encoding="utf-8")
 
@@ -153,7 +153,7 @@ def test_probe_is_cached_per_directory(tmp_path, monkeypatch):
     log = SyncLog()
     results = [
         write_checked(
-            tmp_path / ".claude" / "agents" / f"role-{i}.md",
+            tmp_path / ".claude" / "agents" / "role.md",
             "generated content",
             log,
             f"role-{i}",
@@ -164,7 +164,7 @@ def test_probe_is_cached_per_directory(tmp_path, monkeypatch):
 
     assert results == [False] * 5
     assert log.actions == []
-    assert calls == [str(tmp_path / ".claude" / "agents")]
+    assert calls == [str(tmp_path / ".claude" / "agents" / "role.md")]
 
 
 # --- Direct writers bypassing write_checked (#752, follow-up) ---------------

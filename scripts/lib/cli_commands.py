@@ -424,7 +424,13 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
 
         result = write_standalone_files(agent_meta_root, dry_run=args.dry_run)
         if args.check:
-            drift = result["written"] + result["removed"]
+            try:
+                log.enable_tracked_check(agent_meta_root)
+            except SyncError as exc:
+                log.error("--check", str(exc))
+                sys.exit(1)
+            drift = [path for path in result["written"] + result["removed"]
+                     if log.checks_target(path)]
             if drift:
                 print("STANDALONE DRIFT — the following files are out of date:")
                 for path in drift:
@@ -527,6 +533,12 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
     else:
         project_root = config_resolved.parent
     config_path = Path(args.config).resolve()
+    if getattr(args, "check", False):
+        try:
+            log.enable_tracked_check(project_root)
+        except SyncError as exc:
+            log.error("--check", str(exc))
+            sys.exit(1)
 
     # Harness write-isolation guard (issue #547): when a harness is active
     # (--harness flag or AGENT_META_HARNESS env), sync may only write inside
