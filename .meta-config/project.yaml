@@ -1,4 +1,4 @@
-agent-meta-version: "2.0.0-beta.1"
+agent-meta-version: 2.0.0-beta.1
 _comment: 'Szenarien-Katalog & Regressionstests fuer Framework-Aenderungen: tests/scenarios/
   (registry.md + run.sh) -- bei neuen Features/Config-Optionen dort ein Szenario ergaenzen
   (siehe rules/2-platform/agent-meta-conventions.md, Change Checklist).'
@@ -191,7 +191,8 @@ variables:
   SYSTEM_URLS: ''
   BUILD_COMMAND: python scripts/sync.py
   TEST_COMMAND: python3 scripts/sync.py --validate
-  TEST_COMMANDS: python scripts/sync.py --dry-run && python scripts/sync.py --validate && python3 -m pytest tests/ --basetemp=/tmp/$USER/pytest-agent-meta
+  TEST_COMMANDS: python scripts/sync.py --dry-run && python scripts/sync.py --validate
+    && python3 -m pytest tests/ --basetemp=/tmp/$USER/pytest-agent-meta
   DEV_COMMANDS: |
     python scripts/sync.py
     python scripts/sync.py --dry-run
@@ -300,10 +301,6 @@ max-parallel-agents: 4
 context_file:
   mode: compact
   max_lines: 250
-  # AGENTS.md measured at 310 lines after the #844 compaction (was 575) —
-  # still above the strict 250 limit, mostly the Agent Directory table
-  # (one row per active role). Acknowledged rather than raising max_lines,
-  # which would blunt the warning for every future project (2026-10-06).
   oversize_acknowledged: true
   auto_generate: true
 orchestrator:
@@ -350,8 +347,8 @@ model-override-all: {}
 auto_commit:
   mode: auto
   triggers:
-    - task-boundary
-    - file-count-threshold
+  - task-boundary
+  - file-count-threshold
   file_count_threshold: 5
   secret_scan: true
 model-inherit-main-chat:
@@ -383,7 +380,12 @@ backup:
     max_backups: 10
     max_age_days: 30
   auto-backup-before-sync: false
-environments: {}
+environments:
+  LIVE_VAR_2:
+    description: live
+    default: x
+    required: false
+    secret: false
 model-source-preference:
   Claude: modelsdev
   Opencode: modelsdev
