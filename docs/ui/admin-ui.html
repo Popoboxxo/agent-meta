@@ -1011,14 +1011,28 @@ function promptForToken(errorMessage) {
     }, [box]);
     document.body.appendChild(overlay);
     // The dialog is created per prompt, so drop it again when it closes.
-    overlay.addEventListener("close", () => overlay.remove());
     trapTabInDialog(overlay);
 
     const input = box.querySelector(".token-prompt-input");
     const errorEl = box.querySelector(".token-prompt-error");
     const [continueBtn, cancelBtn] = box.querySelectorAll(".token-prompt-actions button");
 
-    const finish = (token) => { overlay.close(); resolve(token); };
+    // Every close path must settle the promise exactly once. The dangerous
+    // one was not a button: Escape pressed while focus sits on a
+    // Continue/Cancel button makes the browser close the dialog natively --
+    // none of the handlers below run -- so the await in authFetch froze on
+    // `activeTokenPrompt` forever and every later 401 hung (SR-D-10/A2,
+    // WCAG 2.1.1: the keyboard/AT-only repro). The dialog's own close event
+    // is the last common exit of ALL paths, so hook it and keep finish
+    // idempotent (button clicks resolve with their own value first).
+    let settled = false;
+    const finish = (token) => {
+      if (settled) return;
+      settled = true;
+      overlay.close();
+      resolve(token);
+    };
+    overlay.addEventListener("close", () => { overlay.remove(); finish(null); });
 
     continueBtn.addEventListener("click", () => {
       const value = input.value.trim();
