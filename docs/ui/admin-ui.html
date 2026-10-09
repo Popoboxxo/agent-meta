@@ -772,7 +772,7 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
     <div class="empty">Loading…</div>
   </main>
 </div>
-<div id="toast-container"></div>
+<div id="toast-container" role="status"></div>
 <dialog id="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
   <div class="modal">
     <div class="modal-header">
@@ -817,9 +817,23 @@ function clone(obj) { return JSON.parse(JSON.stringify(obj || null)); }
 /* =========================================================================
  * Toast notifications
  * ========================================================================= */
+// Non-error toasts are announced politely through #toast-container's
+// role="status" live region and fade out on their own. Errors are announced
+// assertively via role="alert" and stay on screen until a later error replaces
+// them: an error the user never gets to read because it auto-dismissed is
+// worse than a busy corner (SR-D-16/A8, SR-D-23/A15).
 function toast(message, type = "info", duration = 3500) {
-  const node = el("div", { class: `toast toast-${type}` }, [message]);
-  document.getElementById("toast-container").appendChild(node);
+  const container = document.getElementById("toast-container");
+  if (type === "error") {
+    // Persistent-until-replaced: drop the previous error(s) instead of
+    // stacking up one permanent toast per mistake.
+    for (const stale of container.querySelectorAll(".toast-error")) stale.remove();
+  }
+  const attrs = { class: `toast toast-${type}` };
+  if (type === "error") attrs.role = "alert";
+  const node = el("div", attrs, [message]);
+  container.appendChild(node);
+  if (type === "error") return;
   setTimeout(() => {
     node.style.opacity = "0";
     setTimeout(() => node.remove(), 200);
