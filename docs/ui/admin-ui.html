@@ -398,12 +398,24 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
 /* =====================================================================
  * Modal overlay
  * ===================================================================== */
+/* Native <dialog> opened via showModal(): the browser draws it in the top
+   layer, makes the page behind it inert, traps sequential focus navigation,
+   closes it on Escape and returns focus to the invoking element. The UA
+   dialog chrome (border/padding/fit-content sizing) is therefore stripped and
+   the scrim stays on the dialog itself so the .modal card keeps its look. */
 #modal-overlay {
   position: fixed; inset: 0;
   background: rgba(0,0,0,0.65);
   display: flex; align-items: center; justify-content: center;
+  border: none; padding: 0; margin: 0;
+  width: auto; height: auto;
+  max-width: none; max-height: none;
   z-index: 9000;
 }
+#modal-overlay::backdrop { background: transparent; }
+/* An author `display: flex` would beat the UA `dialog:not([open])` rule, so
+   the closed state is re-asserted explicitly. */
+#modal-overlay:not([open]),
 #modal-overlay[hidden] { display: none; }
 .modal {
   background: var(--bg-secondary);
@@ -761,7 +773,7 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
   </main>
 </div>
 <div id="toast-container"></div>
-<div id="modal-overlay" hidden>
+<dialog id="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
   <div class="modal">
     <div class="modal-header">
       <h2 id="modal-title">Title</h2>
@@ -770,7 +782,7 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
     <div class="modal-body" id="modal-body"></div>
     <div class="modal-footer" id="modal-footer"></div>
   </div>
-</div>
+</dialog>
 
 <script type="module">
 "use strict";
@@ -817,6 +829,48 @@ function toast(message, type = "info", duration = 3500) {
 /* =========================================================================
  * Modal overlay
  * ========================================================================= */
+// The overlay is a native <dialog> driven through showModal(). The browser
+// then owns everything the previous hand-rolled div got wrong -- no focus move
+// on open, Tab falling through to the page behind, no Escape, focus lost to
+// <body> on close (SR-D-10/A2): top layer, inert background, Escape-to-close
+// and focus return to the invoking element.
+const DIALOG_FOCUSABLE = 'button, input, select, textarea, a[href], [tabindex]';
+
+function isDialogFocusable(node) {
+  return node.tabIndex >= 0 && !node.disabled && node.getClientRects().length > 0;
+}
+
+// One gap the native modal dialog does NOT close: tabbing forward from the
+// last focusable element inside it moves focus to <body> for a single Tab
+// press before the next press wraps back into the dialog (the dialog itself
+// is the sequential-focus-navigation starting point but is not a stop in the
+// cycle; verified on Chromium 151, with and without tabindex on the dialog).
+// Wrap manually so the trap is airtight.
+function trapTabInDialog(dialogEl) {
+  dialogEl.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Tab" || ev.defaultPrevented) return;
+    const cycle = Array.from(dialogEl.querySelectorAll(DIALOG_FOCUSABLE)).filter(isDialogFocusable);
+    if (!cycle.length) return;
+    const first = cycle[0];
+    const last = cycle[cycle.length - 1];
+    const active = document.activeElement;
+    const inside = dialogEl.contains(active);
+    if (ev.shiftKey) {
+      if (!inside || active === first) { ev.preventDefault(); last.focus(); }
+    } else if (!inside || active === last) {
+      ev.preventDefault(); first.focus();
+    }
+  });
+}
+
+function openDialog(dialogEl) {
+  // showModal() on an already-open dialog throws, so close it first (the
+  // close handler below re-syncs the `hidden` mirror for the new content).
+  if (dialogEl.open) dialogEl.close();
+  dialogEl.hidden = false;
+  dialogEl.showModal();
+}
+
 function showModal(title, body, footer = []) {
   document.getElementById("modal-title").textContent = title;
   const bodyEl = document.getElementById("modal-body");
@@ -831,9 +885,24 @@ function showModal(title, body, footer = []) {
   const footerEl = document.getElementById("modal-footer");
   footerEl.replaceChildren();
   for (const f of footer) footerEl.appendChild(f);
-  document.getElementById("modal-overlay").hidden = false;
+  openDialog(document.getElementById("modal-overlay"));
 }
-function hideModal() { document.getElementById("modal-overlay").hidden = true; }
+function hideModal() {
+  const overlay = document.getElementById("modal-overlay");
+  if (!overlay.open) return;
+  overlay.close();
+  overlay.hidden = true;
+}
+
+// A <dialog> closed by Escape or programmatically loses its `open` state
+// without anything clearing the `hidden` mirror, so mirror it from the close
+// event. The `open` guard keeps a close event that lands *after* a re-open from
+// hiding a dialog that is visible again.
+document.getElementById("modal-overlay").addEventListener("close", () => {
+  const overlay = document.getElementById("modal-overlay");
+  if (!overlay.open) overlay.hidden = true;
+});
+trapTabInDialog(document.getElementById("modal-overlay"));
 
 // Shared destructive-action confirmation (Task 17/18 of the admin-ui
 // consistency plan): replaces native confirm() dialogs, which break out of
