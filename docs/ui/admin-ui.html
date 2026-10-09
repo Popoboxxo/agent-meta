@@ -438,12 +438,20 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
 /* =====================================================================
  * Token prompt overlay (remote admin token login)
  * ===================================================================== */
+/* Same native <dialog> treatment as #modal-overlay -- see the comment there.
+   The token prompt is built per 401, so it carries no `hidden` mirror; the
+   `:not([open])` rule alone keeps it out of the layout until showModal(). */
 .token-prompt-overlay {
   position: fixed; inset: 0;
   background: rgba(0,0,0,0.65);
   display: flex; align-items: center; justify-content: center;
+  border: none; padding: 0; margin: 0;
+  width: auto; height: auto;
+  max-width: none; max-height: none;
   z-index: 9100;
 }
+.token-prompt-overlay::backdrop { background: transparent; }
+.token-prompt-overlay:not([open]) { display: none; }
 .token-prompt-box {
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
@@ -967,6 +975,11 @@ function setToken(token) {
 })();
 
 // --- Token prompt overlay ------------------------------------------------
+// A native <dialog> for the same reasons as the shared modal (SR-D-10/A2):
+// focus moves into it, Tab stays inside, Escape closes it and focus returns
+// to whatever triggered the 401. Its error text is the input's
+// aria-describedby target and an assertive live region (SR-D-16/A8,
+// SR-D-23/A15).
 let activeTokenPrompt = null;
 
 function promptForToken(errorMessage) {
@@ -974,23 +987,38 @@ function promptForToken(errorMessage) {
   if (activeTokenPrompt) return activeTokenPrompt;
   activeTokenPrompt = new Promise((resolve) => {
     const box = el("div", { class: "token-prompt-box" }, [
-      el("h2", {}, ["Admin token required"]),
+      el("h2", { id: "token-prompt-title" }, ["Admin token required"]),
       el("p", { class: "token-prompt-msg" }, [errorMessage || "This admin UI is protected by an access token. Enter it to continue."]),
-      el("input", { class: "token-prompt-input", type: "password", placeholder: "Admin token", autocomplete: "off" }),
-      el("p", { class: "token-prompt-error" }, [""]),
+      el("input", {
+        class: "token-prompt-input",
+        type: "password",
+        id: "token-prompt-input",
+        placeholder: "Admin token",
+        autocomplete: "off",
+        "aria-describedby": "token-prompt-error",
+      }),
+      el("p", { class: "token-prompt-error", id: "token-prompt-error", role: "alert" }, [""]),
       el("div", { class: "token-prompt-actions" }, [
         el("button", { class: "btn btn-primary" }, ["Continue"]),
         el("button", { class: "btn" }, ["Cancel"]),
       ]),
     ]);
-    const overlay = el("div", { class: "token-prompt-overlay" }, [box]);
+    const overlay = el("dialog", {
+      class: "token-prompt-overlay",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "token-prompt-title",
+    }, [box]);
     document.body.appendChild(overlay);
+    // The dialog is created per prompt, so drop it again when it closes.
+    overlay.addEventListener("close", () => overlay.remove());
+    trapTabInDialog(overlay);
 
     const input = box.querySelector(".token-prompt-input");
     const errorEl = box.querySelector(".token-prompt-error");
     const [continueBtn, cancelBtn] = box.querySelectorAll(".token-prompt-actions button");
 
-    const finish = (token) => { overlay.remove(); resolve(token); };
+    const finish = (token) => { overlay.close(); resolve(token); };
 
     continueBtn.addEventListener("click", () => {
       const value = input.value.trim();
@@ -1003,6 +1031,9 @@ function promptForToken(errorMessage) {
       if (ev.key === "Escape") finish(null);
     });
     overlay.addEventListener("click", (ev) => { if (ev.target === overlay) finish(null); });
+    // showModal() also moves focus to the first focusable element (the input);
+    // the explicit call keeps that intent visible for readers of this code.
+    overlay.showModal();
     input.focus();
   }).finally(() => { activeTokenPrompt = null; });
   return activeTokenPrompt;
