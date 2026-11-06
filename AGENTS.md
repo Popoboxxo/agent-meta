@@ -44,7 +44,7 @@ Kategorien für `docs/REQUIREMENTS.md`:
 <!-- agent-meta:managed-begin -->
 > **AI ROUTING:** Claude -> CLAUDE.md | Opencode, Gemini -> AGENTS.md
 > **ENTRY:** `orchestrator`-Agent (für alle Dev-Tasks).
-`agent-meta v2.0.0-beta.7` | DoD: `rapid-prototyping` | REQ-Trace: `false`
+`agent-meta v2.0.0-beta.7` | DoD: `spec-driven` | REQ-Trace: `true`
 
 
 
@@ -62,13 +62,18 @@ Details (Guard-Terminologie: Convention vs. Security Boundary, bekannte technisc
 Verwende Conventional Commits (feat, fix, chore).
 Beschreibungssprache: `Englisch`
 Max 72 Zeichen in erster Zeile. Imperativ.
-Format: `<type>: <beschreibung>` (Bsp: `feat: ...`)
+Format: `<type>(REQ-xxx): <beschreibung>` (Bsp: `feat(REQ-123): ...`)
 
 
 
 # Definition of Done (DoD)
 
 Pflicht: Code komplett, Konventionen & Conv. Commits eingehalten, keine Regressions.
+REQ-Traceability: REQ-ID in `docs/REQUIREMENTS.md` & Commit (`<type>(REQ-xxx): ...`)
+Tests: Test vorhanden & grün
+AI-Security: KI-generierter Code muss AI-spezifisches Security-Review passieren (ai-security-guardian)
+Prompt-Governance: Prompts werden als Source Code governed (prompt-governor)
+Lifecycle: Jede App/jeder Service braucht benannten Owner + Deprecation-Plan (app-lifecycle-governor)
 
 
 

@@ -7,7 +7,7 @@ ai-providers:
 - Claude
 - Opencode
 - Gemini
-dod-preset: rapid-prototyping
+dod-preset: spec-driven
 rules-preset: lazy
 systems-engineering:
   enabled: false
@@ -145,7 +145,6 @@ roles:
 - intern-developer
 - concept-specifier
 - concept-architect
-- se-component-requirements
 - product-manager
 - app-lifecycle-governor
 project:
