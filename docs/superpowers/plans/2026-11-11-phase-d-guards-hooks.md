@@ -1,0 +1,375 @@
+---
+pipeline_stages:
+  implement: 3
+status: DRAFT
+date: 2026-11-11
+base-commit: a3d65da4
+roadmap: docs/superpowers/plans/2026-11-10-backlog-roadmap.md
+phase: D
+issues: [1181, 1210, 1217, 1172, 1176, 1168, 1169]
+branch: feat/phase-d-guards-hooks
+---
+
+# Phase D: Guards, Hooks, Commit-Authority Implementation Plan
+
+> Status: DRAFT
+> Base: `origin/main a3d65da4` | Roadmap Phase D (Welle 3) | Issues #1181, #1210, #1217, #1172, #1176, #1168, #1169
+
+**Goal:** Die sieben Phase-D-Issues so schneiden, dass jede Guard-/Hook-Änderung hinter einer freigegebenen Spec oder einer bereits freigegebenen Spec+Plan-Kombination läuft, Doku-Issues direkt umgesetzt werden und die Hook-Datei `orchestrator-guard-impl.sh` nie von zwei Tasks parallel angefasst wird.
+**Architecture:** Drei Ströme. (A) #1181 wird nicht neu geplant: Ausführung des APPROVED Plans `docs/plans/2026-11-09-commit-authority-grant-plan.md` (16 Tasks) als Block. (B) Doku-/Template-Issues #1172, #1176, #1168 (S) in disjunkten Dateien. (C) Hook-Arbeit #1169 (M, Refactor), #1210 (L, Security-Spec) und #1217 (M, Spec) strikt sequentiell auf `hooks/1-generic/orchestrator-guard-impl.sh` und `hooks/1-generic/lib/hook_common.sh`.
+**Tech Stack:** Bash (Hooks), Python 3.9+ (stdlib + PyYAML, eingebettet in Hooks), pytest, Markdown-Templates mit `{{...}}`-Platzhaltern.
+**Spec:** #1181: `docs/specs/2026-11-09-commit-authority-grant-spec.md` (APPROVED, Rev. 1.4). #1210, #1217: keine, siehe Task 0 und Task 1 Spec-Gates. #1172, #1176, #1168, #1169: Klasse S bzw. M mit Spec-Gate in Task 5 (nur #1169).
+
+## Global Constraints
+
+- Python 3.9-kompatibel (kein `X | Y`-Typsyntax ohne `from __future__ import annotations`, kein `match`); nur stdlib + PyYAML. Bash-Teile bash-3.2-kompatibel (kein `mapfile`, keine assoziativen Arrays).
+- Provider-agnostisch: Unterschiede über Config-Keys/Capability-Flags (z. B. `hook-agent-id` in `config/ai-providers.yaml:64`), nie über `if provider == "Name"`.
+- Commits: Englisch, Conventional Commits, Subject <= 72 Zeichen, ein Commit pro Task; Bodies später als Datei, hier nur Subject-Zeilen. Kein `Co-Authored-By` im Plan selbst gesetzt.
+- Kein `isolation: "worktree"` beim Spawnen von Subagenten.
+- Tests: `python3 -m pytest <datei>::<test>`; Gesamtprüfung `python3 scripts/sync.py --validate`.
+- `hooks/1-generic/orchestrator-guard-impl.sh` ist Sicherheitsdatei (Convention boundary, siehe `rules/1-generic/branch-guard.md`). Keine Schwächung des fail-closed-Verhaltens; jede Änderung läuft gegen `tests/test_orchestrator_guard_hook.py` und `tests/test_hook_drift.py`.
+- Keine Implementierung vor `Status: APPROVED` der jeweiligen Spec (M/L/XL). Task 0 und Task 1 sind die Gates.
+- Querverweis Entscheidung 12 (#946, Phase A): Der Löschpfad für Branches/Stash hängt vom Guard-Verhalten `exit 2` für destruktive Operationen ab (`orchestrator-guard-impl.sh:1384-1392`). #1217 ändert genau dieses Verhalten. Bis #1217 gemergt und freigegeben ist, bleibt exit 2 maßgeblich: der Assistent liefert fertige Befehle, der User führt sie per `!` aus.
+
+## Klassifikation
+
+| Issue | Klasse | Begründung | Spec |
+|---|---|---|---|
+| #1181 | L | öffentlicher Config-Contract + Schema, 16 Tasks | APPROVED (Rev. 1.4), Plan APPROVED. Referenz, nicht neu schreiben |
+| #1210 | L | Security-Boundary, Payload-Feld, Fälschbarkeit | keine, Task 0 |
+| #1217 | M | Verhaltensänderung im Guard, Hook-API-Frage offen | keine, Task 1 (nach Task 1a Hook-API-Prüfung) |
+| #1172 | S | Doku/Template, kein Code | entfällt |
+| #1176 | S | Template-Text + Test; End-to-End-Lauf manuell | entfällt |
+| #1168 | S nach neuer Entscheidung | Doku-Regel; Lint-Teil hängt an der Entscheidung | entfällt (siehe Offene Entscheidungen) |
+| #1169 | M | Refactor einer Sicherheitsdatei, Benchmark | Task 5 (Mini-Spec-Gate) |
+
+## File Structure
+
+- Modify: `hooks/1-generic/orchestrator-guard-impl.sh` — #1181 T16 (Plan), #1169 (Single-Parse), #1210 (Rollenbindung), #1217 (ask-Pfad). Strikt sequentiell.
+- Modify: `hooks/1-generic/lib/hook_common.sh` — #1169 neue Funktion `hook_json_get_many`; Version-/Changelog-Header (Zeile 3-5) anheben.
+- Modify: `hooks/1-generic/repo-containment-impl.sh`, `hooks/1-generic/dod-push-check.sh` — nur #1169, falls Single-Parse übernommen wird (Task 6, optional).
+- Create: `scripts/bench_hooks.py` — #1169 Benchmark (Median/p95, feste Payloads).
+- Modify: `tests/test_hook_common_lib.py`, `tests/test_orchestrator_guard_hook.py` — Tests zu #1169, #1210, #1217.
+- Create: `tests/test_hook_bench_script.py` — #1169 Benchmark-Skript-Test (nur Struktur, keine Wall-Clock-Assertion, siehe #1116).
+- Modify: `rules/1-generic/use-orchestrator.md` (Abschnitt `## Git Delegation`, Zeile 53) — #1172 Merge-Muster.
+- Modify: `agents/1-generic/orchestrator.md` (§7 BARRIER, Zeilen 258-276) — #1172 Merge-Hinweis, #1176 Wartestrategie.
+- Modify: `agents/1-generic/git.md` (Abschnitt `## 4. Operation`, Zeile 52; Commit-Format Zeile 134-136) — #1172, #1168.
+- Modify: `tests/test_orchestrator_worker_report_contract.py` — #1176 (Zeilen 90-99 prüfen bereits `SendMessage`/`TaskStop`).
+- Create: `tests/test_git_template_commit_trailer_rule.py` — #1168.
+- Create: `docs/specs/2026-11-11-guard-role-attribution-spec.md` — #1210 Spec (Task 0).
+- Create: `docs/specs/2026-11-11-guard-destructive-ask-spec.md` — #1217 Spec (Task 1).
+- Create: `docs/analysis/2026-11-11-hook-api-ask-permission.md` — Ergebnis der Hook-API-Prüfung (Task 1a).
+- Modify (nur nach Spec): `rules/1-generic/branch-guard.md`, `rules/1-generic/a2a-delegation-gates.md` — #1210/#1217 Doku.
+
+## Abweichung zur Roadmap
+
+- **#1210, Zeilenanker:** Roadmap/Issue nennen `:262-269,418ff` bzw. `:419-480` und Gate `:1538-1555`. Im Code (`a3d65da4`): `agent_id` wird bei `:262-269` gelesen; Sentinel-Parse `:326-349`; Sentinel-Zuordnung `:418-481`; Mutations-Gate `:1527-1547` (Bedingung `:1535`). Pfad im Issue: `hooks/1-generic/orchestrator-guard-impl.sh`, Roadmap sagt `orchestrator-guard-impl.sh` ohne Verzeichnis.
+- **#1217, Zeilenanker:** Roadmap `:1383-1392` stimmt (`:1383` Kommentar, `:1384` Bedingung, `:1391` `exit 2`).
+- **#1217, Referenz `docs/agent-templates/hooks/review-policy-gate.sh`:** existiert in `a3d65da4` nicht (Glob `**/review-policy-gate.sh` ohne Treffer, Verzeichnis `docs/agent-templates/hooks` existiert nicht). Die Behauptung "das Repo nutzt `ask` bereits" ist damit nicht belegt. Im Repo kommen `hookSpecificOutput`/`permissionDecision` nur in `docs/providers/codex.md:143-145` (dort `deny`) und `docs/providers/kimi-code.md` vor, nicht für Claude.
+- **#1176, Tools:** Issue sagt, #1157/#1162 hätten SendMessage, TaskStop und Monitor ergänzt. Belegt ist nur `primary-role-tools: [SendMessage, TaskStop]` (`config/ai-providers.yaml:133`) und der Template-Frontmatter `orchestrator.md:7-12` listet nur `TodoWrite, Agent, Read, Write`. `Monitor` wird in keiner Tool-Konfiguration für den Orchestrator vergeben (Grep `TaskStop` in `scripts/`, `config/` zeigt nur SendMessage/TaskStop). Die Wartestrategie "Monitor" aus dem Issue ist damit ohne Tool-Grant nicht ausführbar.
+- **#1176, bereits gebaut:** BARRIER Schritt 6 (`orchestrator.md:266`) definiert einen Worker-Lauf ohne Report als `status: failed`; Zeile 276 beschreibt `TaskStop`. Das beantwortet Vorschlag 3 des Issues teilweise (Handback-Zustand für nicht berichtenden Worker). Offen bleibt Vorschlag 2 (eine einzige Wartestrategie für `run_in_background`) und der End-to-End-Nachweis.
+- **#1168, Vorgabe-Trailer:** Das Issue spricht von "commit authority block" im Git-Template. `agents/1-generic/git.md` enthält weder `Co-Authored-By` noch `trailer` (Grep ohne Treffer in `git.md`, `rules/1-generic`, `hooks/1-generic`, `config`, `scripts/lib`). Es gibt keine im Framework vorgeschriebene Trailer-Zeile und keinen Konfigurationswert, gegen den ein Lint prüfen könnte. Der "vorgeschriebene" Wert kommt aus dem Task-Prompt des Aufrufers.
+- **#1169, Spawn-Zahlen:** Gezählt im Guard (Bash-Pfad): `hook_json_get` bei `:239` (tool_name), `:269` (agent_id), `:307` (command), `:384` (cwd) plus Probe `hook_json_usable` (`hook_common.sh:128-131`), Sentinel-Parse `:326`, Git-Scan (`:1321` Umfeld), Allowlist-Lookups `:450`, `:465` (nur mit Allowlist-Sentinel). Das Strict-Mode-Lesen (`:1395-1490`) wurde nicht Zeile für Zeile gezählt (siehe Nicht verifiziert). Die Issue-Zahl 9 ist plausibel, nicht nachgemessen. `hook_json_get` kommt in 28 Stellen in 6 Dateien vor (`hooks/1-generic`).
+
+## Reihenfolge und Abhängigkeiten
+
+```
+Strom A (#1181):   Plan-Block T1..T16 (Referenz)  -->  Gate G-A
+Strom B (Doku):    Task 2 (#1172) -> Task 3 (#1176) -> Task 4 (#1168, nach Entscheidung)
+Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
+                   Task 0 (Spec #1210 Gate)
+                   Task 5 (Spec-Gate #1169) -> Task 6 (#1169 Bench) -> Task 7 (#1169 Single-Parse)
+                   -> Task 8 (#1210 Impl) -> Task 9 (#1217 Impl)
+```
+
+- Strom C nach Strom A: #1181 T16 (`orchestrator-guard-impl.sh`, Plan `:1139`) läuft zuerst, danach Task 7/8/9 (gleiche Datei, nie parallel).
+- Strom B ist disjunkt zu A und C (Templates/Rules, andere Dateien) und kann parallel laufen. Ausnahme: Task 2/3/4 berühren `agents/1-generic/orchestrator.md` bzw. `git.md`. Die #1181-Doku-Tasks (T11) berühren diese Dateien laut Plan nicht (Plan nennt: use-orchestrator.md "nicht von #1181 geändert", Spec `:857`). Nicht gegen den Plan T11-Dateiliste geprüft, siehe Nicht verifiziert.
+- Phase-Abhängigkeit (Roadmap Welle 3): Phase C (Guard-Pfade, `hooks.py`) vor D. Task 1a und die Specs (Task 0, 1) dürfen vorher laufen (reine Dokumente).
+
+---
+
+### Task 0: Spec #1210 schreiben + Freigabe-Gate (Spec-Gate)
+
+**Role:** `concept-specifier` (Spec), `concept-reviewer` (Review), User-Freigabe.
+**Files:** Create `docs/specs/2026-11-11-guard-role-attribution-spec.md`.
+**Interfaces:** Consumes Issue #1210, Entscheidung 2 (Harness-Feld, Rolle aus dem Hook-Payload), Spec-Abschnitt #1181 §3.3.1/D18. Produces freigegebene Spec, Voraussetzung für Task 8.
+
+- [ ] Step 1: Payload-Evidenz sammeln. Frage: Liefert ein PreToolUse-Payload ein Rollenfeld (z. B. `agent_type`), außer `agent_id`? Im Repo belegt: nur `agent_id` (`orchestrator-guard-impl.sh:262-269`, Capability `hook-agent-id`, `config/ai-providers.yaml:64`). Ein Rollenfeld ist im Repo nicht belegt. Externe Claude-Code-Hook-Doku (code.claude.com, im Guard `:265` zitiert) lesen und Feldname, Auslöser und Fälschbarkeit (kann ein Subagent das Feld beeinflussen?) dokumentieren.
+- [ ] Step 2: Spec-Abschnitte schreiben: Payload-Feld (Name, Quelle), Fälschbarkeit (Threat-Model: Subagent mit Bash schreibt `#agent-meta:agent=<role>`, `:333`), Fallback bei fehlendem Feld (Provider ohne Feld: Sentinel bleibt wie heute, ausdrücklich als Convention boundary, nicht Security boundary, Terminologie `rules/1-generic/branch-guard.md`), Fail-Verhalten (Feld vorhanden und != Sentinel-Rolle: Reject mit Grund, `git`-Sentinel-Pfad unverändert, AC-3 aus #1210), Capability-Flag statt Provider-Name (analog `hook-agent-id`), Testmatrix.
+- [ ] Step 3: Review durch `concept-reviewer`; Findings einarbeiten.
+- [ ] Step 4: User-Freigabe einholen. Erst dann `Status: APPROVED` setzen.
+- Akzeptanz: Datei existiert, enthält je einen Abschnitt zu Payload-Feld, Fälschbarkeit, Fallback, Reject-Meldung, Testmatrix; Kopf `Status: APPROVED` nur nach User-Ja; `python3 scripts/sync.py --validate` Exit 0.
+- Wenn die Evidenz zeigt, dass kein vertrauenswürdiges Rollenfeld existiert: Spec dokumentiert das, schlägt Option 3 des Issues (Convention boundary dokumentieren) vor und meldet es als neue Entscheidung (siehe Offene Entscheidungen), statt Option 2 (Secret) zu erfinden.
+- [ ] Step 5: commit `docs: spec guard role attribution via payload field (#1210)`
+
+### Task 1a: Hook-API-Prüfung `ask` vs. exit 2 (Vorbedingung für Task 1)
+
+**Role:** `provider-expert` (liest Provider-Doku/Config), Ergebnis geht an `concept-specifier`.
+**Files:** Create `docs/analysis/2026-11-11-hook-api-ask-permission.md`. Lesen: `docs/providers/*.md`, `config/ai-providers.yaml`, `config/provider-capabilities.yaml`, `hooks/component-config.yaml` (Existenz nicht verifiziert, siehe Nicht verifiziert).
+**Interfaces:** Produces Entscheid "ask unterstützt: ja/nein/teilweise je Provider" mit Quellen. Consumes Entscheidung 1 (ask-Permission).
+
+- [ ] Step 1: Im Repo suchen, welche Provider-Doku `permissionDecision` kennt: bisher nur `docs/providers/codex.md:143-145` (deny) und `docs/providers/kimi-code.md`. Für Claude Code keine Repo-Doku. Ergebnis tabellarisch festhalten.
+- [ ] Step 2: Externe Claude-Code-Hook-Doku lesen (nicht im Repo): Wird `hookSpecificOutput.permissionDecision: "ask"` für Bash/PreToolUse unterstützt? Verhalten im Non-Interactive/Headless-Modus (fail closed gewünscht, #1217 AC-3)? Quelle mit URL und Abrufdatum eintragen. Wenn nicht erreichbar: als "nicht verifiziert" festhalten, nicht raten.
+- [ ] Step 3: Prüfen, ob ein Hook sowohl JSON-`ask` auf stdout als auch `exit 2` kombinieren kann (Exit-Code 0 + JSON vs. Exit 2 + stderr; Claude liest bei exit 2 stderr, `orchestrator-guard-impl.sh:45`). Ergebnis festhalten.
+- [ ] Step 4: Wenn `ask` nicht oder nur teilweise unterstützt: Ergebnis an User/`main_chat` als neue Entscheidung melden (Entscheidung 1: "bei fehlendem Support Spec überarbeiten, nicht erzwingen").
+- Akzeptanz: Analyse-Datei enthält je Provider-Zeile (`claude`, `codex`, ...) die Spalten "ask", "Quelle", "Headless-Verhalten" mit Wert `ja|nein|unbekannt`; keine Zelle leer; kein Wert ohne Quelle.
+- [ ] Step 5: commit `docs: analyze hook API ask permission support (#1217)`
+
+### Task 1: Spec #1217 schreiben + Freigabe-Gate (Spec-Gate)
+
+**Role:** `concept-specifier`, `concept-reviewer`, User-Freigabe. Abhängig von Task 1a.
+**Files:** Create `docs/specs/2026-11-11-guard-destructive-ask-spec.md`.
+**Interfaces:** Consumes Task 1a Ergebnis, Issue #1217, `orchestrator-guard-impl.sh:895` (`is_destructive`), `:1384-1392` (Gate), `:496` (Audit-Log-Pfad `.claude/hooks/.guard-audit.log`). Produces Spec für Task 9.
+
+- [ ] Step 1: Spec gliedern: (a) Klassen: immer-hart (`reset --hard`, `clean -fd`, `filter-branch`, Working-Tree-Wipe, Force-Push auf Default-Branch, `is_fs_destructive` `:1262`, Fork-Bombe `forkbomb`) vs. ask-Klasse (`branch -D`, `push --delete`, PR-gemergte Branches); (b) Entscheidungsausgabe `ask` mit vollständigem Befehl; (c) Headless fail closed; (d) Audit-Zeilen für ask/approve/deny; (e) Sentinel kann nie approven; (f) Interaktion mit Entscheidung 12 (#946); (g) Provider-Matrix aus Task 1a; für Provider ohne `ask` bleibt `exit 2`.
+- [ ] Step 2: Frage klären, ob ein Hook eine "approved" Entscheidung überhaupt sieht (bei `ask` entscheidet der Harness, der Hook läuft vorher). Audit-Eintrag "approved/denied" ist nur möglich, wenn ein PostToolUse-Signal vorliegt. Wenn nein: Spec begrenzt Audit auf "asked" und dokumentiert das; nicht erfinden.
+- [ ] Step 3: Review `concept-reviewer`; Freigabe User; `Status: APPROVED`.
+- Akzeptanz: Spec enthält Tabelle "Operation -> Klasse -> Ausgabe (ask/exit 2)" mit mindestens den Fällen `git branch -D`, `git push origin --delete`, `git reset --hard`, `git clean -fd`, Force-Push auf `main`; ein Abschnitt "Headless"; ein Abschnitt "Audit"; Kopf `Status: APPROVED` erst nach User-Ja.
+- [ ] Step 4: commit `docs: spec guard destructive ask approval path (#1217)`
+
+---
+
+### Block A: #1181 Ausführung des bestehenden Plans (keine Neuplanung)
+
+**Referenz:** `docs/plans/2026-11-09-commit-authority-grant-plan.md` (APPROVED, Rev. 1.4, 16 Tasks T1..T16, Spec `docs/specs/2026-11-09-commit-authority-grant-spec.md` APPROVED). Der Plan trägt Basis `aaed14c2`; er ist gegen `a3d65da4` zu aktualisieren.
+
+**Role:** wie im Plan je Task (Ausführung über Pipeline `feature-lifecycle` mit `payload.plan_ref`).
+**Files / Interfaces:** vollständig im Referenzplan, §4 File-Structure-Map `:279` und §7 Interfaces `:1200`. Dieser Plan dupliziert sie nicht.
+**Ausführungsreihenfolge (Plan `:60`):** T1 -> T15 -> T2 -> T3 -> T4 -> T5 -> T6 -> T7 -> T8 -> T9 -> T16 -> T10 -> T11 -> T12 -> T13 -> T14.
+
+- [ ] Step A1 (Freshness, vor Start): Alle `datei:zeile`-Anker des Referenzplans gegen `a3d65da4` prüfen (z. B. `scripts/lib/auto_commit.py:127-153`, `scripts/lib/sync_pipeline.py:1894`, `scripts/lib/provider_transform.py:854-870`, `config/ai-providers.yaml:230-251`). Abweichungen als Änderungsnotiz in den Referenzplan, nicht den Plan neu schreiben. Hinweis: Roadmap-Basis ist `a41745ed` bzw. `a3d65da4`, Plan-Basis `aaed14c2` (v2.0.0-beta.8). Seit dem Plan wurde u.a. die Orchestrator-Topologie (#1190, PR #1215/#1216) geändert, die `orchestrator.md` und `hooks.py` berührt. Nicht geprüft, ob das T5/T8/T16 betrifft.
+- [ ] Step A2: Abhängigkeit zu Phase C: Referenzplan `:17` setzt `execution-order: #1187 -> #1186 -> #1188 -> #1181 -> #1141`. In der Roadmap steht #1141 in Phase C (Welle 2), #1186 in E (Welle 2), #1188 in F (Welle 3). Die Reihenfolge des Referenzplans ("#1181 nach #1186 und #1188") widerspricht der Roadmap-Welle 3 für D vs. F (D parallel zu F). Siehe Abweichung unten und Offene Entscheidungen.
+- [ ] Step A3: T1..T16 gemäß Referenzplan ausführen, ein Commit pro Task (Subjects im Referenzplan).
+- Akzeptanz (Gate G-A): Referenzplan-Abschnitt §11 (AC -> Task) vollständig abgehakt; `python3 scripts/sync.py --validate` Exit 0; `python3 -m pytest tests/test_orchestrator_guard_hook.py` grün; kein Render-Diff gegenüber Baseline ohne `authority_overrides` bis auf Allowlist `version: 2` (Plan `:76-80`).
+
+**Abweichung zur Roadmap (#1181):** Roadmap Phase D (Welle 3) hängt von "#1181 braucht freigegebene Spec"; die Spec ist bereits APPROVED. Ob die Spec-/Plan-Freigabe noch aktuell ist (Basis `aaed14c2` vs. `a3d65da4`), nicht verifiziert. Reihenfolge-Konflikt mit Phase F (#1188) siehe oben.
+
+---
+
+### Task 2: #1172 Merge-Muster dokumentieren (S)
+
+**Role:** `developer`.
+**Files:** Modify `rules/1-generic/use-orchestrator.md` (`## Git Delegation`, `:53-61`), `agents/1-generic/orchestrator.md` (§7, `:258-276`), `agents/1-generic/git.md` (`## 4. Operation`, `:52-62`). Test: Create `tests/test_merge_pattern_docs.py`.
+**Interfaces:** Consumes Issue #1172 (Beobachtung: Auto-Mode-Classifier blockiert Merge über orchestrator -> git, Main Chat -> git funktioniert; Classifier liegt außerhalb des Repos, nicht reproduziert). Produces eine gerenderte Regel in drei Templates.
+
+- [ ] Step 1: Failing Test `tests/test_merge_pattern_docs.py::test_merge_pattern_in_three_templates`. Rendert die drei Dateien (gleiches Hilfsmittel wie `tests/test_orchestrator_worker_report_contract.py`, Struktur dort ansehen) und asserted, dass jede den Satz `Merge` UND den Verweis auf den freigegebenen Dispatch-Pfad enthält. Erwartung vor der Änderung: FAIL.
+- [ ] Step 2: Text einfügen. Inhalt (ohne Fantasiebehauptung): Merges freigegebener PRs werden vom Main Chat direkt an den `git`-Agenten dispatched; der Weg orchestrator -> git wurde in einem Audit (2026-11-06) vom Claude-Code-Auto-Mode-Classifier als "Merge Without Review" blockiert, auch nach User-Freigabe im Main Chat; Ursache liegt außerhalb dieses Repos und ist nicht reproduziert. Alternative: explizite Permission-Regel für den `git`-Agenten. Verweis auf #783 (Merge-Policy, offen, Phase I).
+- [ ] Step 3: Pro Template in `{{#if ...}}` nur dort rendern, wo ein Orchestrator/Git-Agent aktiv ist (bestehende Bedingungen `ROLE_GIT_ACTIVE` in `use-orchestrator.md:55` wiederverwenden).
+- [ ] Step 4: Test PASS: `python3 -m pytest tests/test_merge_pattern_docs.py::test_merge_pattern_in_three_templates`; `python3 scripts/sync.py --validate` Exit 0.
+- [ ] Step 5: commit `docs: document supported merge dispatch pattern (#1172)`
+- Akzeptanz (messbar): die drei Quelldateien enthalten den Merge-Absatz; gerendertes `.claude/rules/use-orchestrator.md` nach `python3 scripts/sync.py` enthält ihn (Grep Treffer = 1). Issue-AC 3 ("Doc states orchestrator path blocked ... observed reason") durch den Satz zum Audit erfüllt.
+- Offen (Issue Vorschlag 3, "permission rule scoped to git agent"): Ob dies in diesem Repo eine Provider-Permission-Konfiguration erlaubt, wird nicht in diesem Task geklärt (keine Evidenz). Nur der Doku-Teil ist Umfang dieser Phase. Im Issue-Kommentar festhalten.
+
+### Task 3: #1176 Wartestrategie für async Sub-Agents (S)
+
+**Role:** `developer`.
+**Files:** Modify `agents/1-generic/orchestrator.md` (§7, Zeilen 258-276; Version im Frontmatter `:3` anheben, aktuell `"8.11.1"`). Modify `tests/test_orchestrator_worker_report_contract.py` (bestehende Assertions `:90-99`).
+**Interfaces:** Consumes `primary-role-tools: [SendMessage, TaskStop]` (`config/ai-providers.yaml:133`), BARRIER Schritt 6 (`orchestrator.md:266`). Produces dokumentierte Wartestrategie (eine) + Timeout-Pfad.
+
+- [ ] Step 1: Failing Test in `tests/test_orchestrator_worker_report_contract.py`: `test_orchestrator_documents_single_async_wait_strategy` asserted, dass §7 (a) genau einen Satz "Wait strategy" enthält, (b) den Timeout-Pfad `TaskStop` + `STATUS: failed` nennt, (c) verbietet, den Turn beim Warten auf `run_in_background`-Worker zu beenden. Erwartung: FAIL.
+- [ ] Step 2: Text in §7 ergänzen. Wegen Abweichung (Monitor ist nicht gewährt) nur Strategien beschreiben, deren Tools vorhanden sind: blockierender Dispatch (Issue #265, bereits `:276`) als Standard; für Hintergrund-Worker Ergebnis über `SendMessage`/Task-Output einsammeln; bei Timeout `TaskStop` + Eintrag `status: timeout`/`failed` (BARRIER-Wrapper `status ∈ success | failed | timeout`, `:262`). `Monitor` nur nennen, wenn die Tool-Vergabe erweitert wird (siehe Offene Entscheidungen).
+- [ ] Step 3: Test PASS: `python3 -m pytest tests/test_orchestrator_worker_report_contract.py::test_orchestrator_documents_single_async_wait_strategy`; Regressionslauf `python3 -m pytest tests/test_orchestrator_worker_report_contract.py tests/test_orchestrator_compact_sections.py`.
+- [ ] Step 4: End-to-End-Nachweis (Issue-AC 1) ist ein manueller Harness-Lauf, nicht per pytest erzeugbar. Protokoll der Beobachtung (Dispatch, Wait, Result, Handback) in den Issue-Kommentar, nicht ins Repo. Wenn der Harness weiterhin vorzeitig zurückgibt: Issue bleibt offen mit Verweis, Phase D schließt nur den Doku-Teil.
+- [ ] Step 5: commit `docs: define async sub-agent wait strategy in orchestrator (#1176)`
+- Akzeptanz: Test grün; gerendertes Orchestrator-Template (`python3 scripts/sync.py`, Grep `Wait strategy`) enthält genau einen Treffer; Issue-AC 3 "Timeout path tested" nur soweit als Text-Test (Verhalten im Harness nicht testbar, siehe Nicht verifiziert).
+
+### Task 4: #1168 Trailer-Vorrang dokumentieren (S, nach Entscheidung)
+
+**Role:** `developer`. **Voraussetzung:** Entscheidung D-neu-1 (siehe Offene Entscheidungen) vom User.
+**Files:** Modify `agents/1-generic/git.md` (nach `:136`, "No leading BOM"-Absatz, neuer Absatz "Commit trailers"); Create `tests/test_git_template_commit_trailer_rule.py`.
+**Interfaces:** Consumes Entscheidung D-neu-1. Produces Vorrangregel an einer Stelle, vom Git-Template referenziert.
+
+- [ ] Step 1: Failing Test `tests/test_git_template_commit_trailer_rule.py::test_git_template_states_trailer_precedence` (Rendern von `agents/1-generic/git.md`, Assert: enthält die Vorrangregel gemäß Entscheidung, z. B. "task prompt trailer wins over harness attribution" bzw. das Gegenteil). FAIL.
+- [ ] Step 2: Absatz in `git.md` einfügen. Empfohlene Regel (Vorschlag, bis zur Entscheidung nicht bindend): Der Git-Agent übernimmt eine im Task-Prompt wörtlich vorgegebene `Co-Authored-By`-Zeile 1:1 und leitet nie einen Modellnamen aus der eigenen Session ab.
+- [ ] Step 3: Test PASS: `python3 -m pytest tests/test_git_template_commit_trailer_rule.py::test_git_template_states_trailer_precedence`.
+- [ ] Step 4: Kein Lint im Guard. Begründung: es gibt keinen konfigurierten Soll-Wert (kein Key in `config/` oder `scripts/lib/`, Grep ohne Treffer), der Guard sieht nur die Bash-Kommandozeile, und der Soll-Wert steht nur im Task-Prompt. Ein Lint würde einen neuen Konfig-Key erfordern (Entscheidung D-neu-1 b).
+- [ ] Step 5: commit `docs: define commit trailer precedence for git agent (#1168)`
+- Akzeptanz: Test grün; `rules`/Template enthalten die Regel an genau einer Stelle (Grep-Zähler 1 im gerenderten `git.md`); Issue-AC 2 ("commit carries exactly that trailer, verified in test or dry run") wird per Text-Test NICHT erfüllt, sondern nur per Dry-Run mit echtem Git-Agenten-Dispatch. Das als Rest im Issue-Kommentar benennen.
+
+---
+
+### Task 5: Spec-Gate #1169 (Mini-Spec)
+
+**Role:** `concept-specifier`. M-Klasse (Sicherheitsdatei, Refactor).
+**Files:** Create `docs/specs/2026-11-11-hook-single-parse-spec.md`.
+**Interfaces:** Consumes `hook_common.sh:63-110` (`hook_json_get`), `:128-131` (`hook_json_usable`), Aufrufer: Guard `:239,:269,:275,:280,:307,:384`.
+
+- [ ] Step 1: Spec legt fest: neue Funktion `hook_json_get_many <json> <path>...` (ein Interpreter-Start, NUL-getrennte Ausgabe, Konsum per `while IFS= read -r -d '' f` ohne `mapfile`, wegen bash 3.2), Fail-Closed-Semantik identisch zu `hook_json_get` (Fehler/Parsefehler: alle Felder = Default; fehlender Interpreter: Default), Surrogate-/Byte-Regeln aus v1.0.1 (Changelog `hook_common.sh:5`) unverändert, `hook_json_usable` bleibt (Probe, 1 Spawn).
+- [ ] Step 2: Spec legt fest: Zielgröße. Ziel: Bash-Pfad im Guard von (laut Issue) 9 auf höchstens 5 Spawns (Probe + 1 Mehrfeld-Parse + Sentinel + Git-Scan + Strict-Config), Messwert per Benchmark (Task 6), nicht per Annahme.
+- [ ] Step 3: Review + Freigabe; `Status: APPROVED`.
+- Akzeptanz: Spec enthält Funktionssignatur, Fehlerverhalten-Tabelle (Parsefehler, fehlender Interpreter, nicht-skalarer Wert, ungültiges UTF-8) und messbares Spawn-Ziel; Kopf `Status: APPROVED`.
+- [ ] Step 4: commit `docs: spec single-parse hook JSON extraction (#1169)`
+
+### Task 6: #1169 Benchmark-Skript (Baseline zuerst)
+
+**Role:** `developer`. Abhängig von Task 5 (Spec APPROVED).
+**Files:** Create `scripts/bench_hooks.py`, `tests/test_hook_bench_script.py`; Create `docs/hook-latency-baseline.md` (Messwerte, Methode).
+**Interfaces:** Produces `python3 scripts/bench_hooks.py --runs N --json` mit Ausgabe `{"payload": "bash-simple", "median_ms": float, "p95_ms": float, "python_spawns": int}`. Python-Spawns gezählt über einen `PATH`-Shim `python3` (Wrapper, zählt Aufrufe in eine Datei, ruft das echte Python), kein Wall-Clock-Assert im Test (Trap aus #1116).
+
+- [ ] Step 1: Failing Test `tests/test_hook_bench_script.py::test_bench_reports_spawn_count_for_fixed_payloads`: ruft `scripts/bench_hooks.py --runs 1 --json` auf, asserted Schlüssel `median_ms`, `p95_ms`, `python_spawns` je Payload (`bash-simple`, `read-simple`) und `python_spawns >= 1`. Keine Zeitgrenze.
+- [ ] Step 2: Skript implementieren (stdlib, Python 3.9). Feste Payloads aus `tests/test_orchestrator_guard_hook.py::_run_hook`-Helfer (`:110`) ableiten, gegen `hooks/1-generic/orchestrator-guard-impl.sh` mit gebackenem Platzhalter (siehe `_run_rendered` `:163`).
+- [ ] Step 3: Test PASS: `python3 -m pytest tests/test_hook_bench_script.py::test_bench_reports_spawn_count_for_fixed_payloads`.
+- [ ] Step 4: Baseline lokal messen, Zahlen in `docs/hook-latency-baseline.md` (Median, p95, Spawn-Zahl). Messung läuft nicht in CI.
+- [ ] Step 5: commit `feat: add hook latency benchmark script (#1169)`
+- Akzeptanz: `python3 scripts/bench_hooks.py --runs 5 --json` liefert gültiges JSON mit Spawn-Zahl für `bash-simple` (Baseline-Wert im Baseline-Dokument festgehalten, kein Sollwert vorab).
+
+### Task 7: #1169 Single-Parse im Guard und in `hook_common.sh`
+
+**Role:** `senior-developer`. Abhängig von Task 6 und Block A (T16 des #1181-Plans fertig: gleiche Datei).
+**Files:** Modify `hooks/1-generic/lib/hook_common.sh` (neue Funktion, Header-Version `1.9.0` -> `1.10.0`, Changelog-Zeile), `hooks/1-generic/orchestrator-guard-impl.sh` (Aufrufe `:239,:269,:307,:384` auf eine gemeinsame Extraktion), Tests `tests/test_hook_common_lib.py`, `tests/test_orchestrator_guard_hook.py`.
+**Interfaces:** Produces `hook_json_get_many <json> <path>...` (Ausgabe: je Pfad ein NUL-terminiertes Feld, in Argument-Reihenfolge; nicht auflösbar oder Objekt/Array: leeres Feld). Consumes Spec aus Task 5.
+
+- [ ] Step 1: Failing Tests in `tests/test_hook_common_lib.py`: `test_hook_json_get_many_matches_single_gets` (gleiche Werte wie 4 Einzelaufrufe für `tool_name`, `agent_id`, `tool_input.command`, `cwd`), `test_hook_json_get_many_keeps_newlines_in_command`, `test_hook_json_get_many_invalid_json_returns_defaults`, `test_hook_json_get_many_single_python_spawn` (PATH-Shim zählt genau 1 Aufruf). Mustern: bestehende Tests der Datei für `hook_json_get`. FAIL.
+- [ ] Step 2: Implementierung in `hook_common.sh`: ein `"$py" -c`, Bytes-in/Bytes-out wie `hook_json_get` (`:77-109`), NUL-Trenner, gleiche Surrogate-Behandlung.
+- [ ] Step 3: Guard umstellen: Reihenfolge der Vorbedingungen unverändert lassen (Probe `hook_json_usable` vor jeder Feldnutzung, `:208-217`; Fail-Closed bei leerem `tool_name` `:245`, unbekanntem `:255`). Nur Feld-Lesen zusammenfassen. Keine neue Fail-Open-Kante.
+- [ ] Step 4: Regression: `python3 -m pytest tests/test_hook_common_lib.py tests/test_orchestrator_guard_hook.py tests/test_hook_drift.py tests/test_repo_containment_hook.py tests/test_dod_push_check_hook.py`; erwartet alle grün (Anzahl vor und nach vergleichen; bestehende Tests nicht anfassen).
+- [ ] Step 5: Benchmark erneut: Spawn-Zahl für `bash-simple` fällt gegenüber Baseline (Task 6) um mindestens 3. Ziel-Wert und Ist-Wert im PR-Text nennen; Median-Latenz gegen Baseline (kein CI-Assert).
+- [ ] Step 6: commit `perf: parse hook JSON once per call in orchestrator guard (#1169)`
+- Akzeptanz: alle genannten Testdateien grün; Spawn-Zahl laut Benchmark <= Baseline minus 3; `python3 scripts/sync.py --validate` Exit 0; `tests/test_hook_drift.py` grün (gerenderte Hooks synchron).
+- Optional (separater Commit, nur wenn Spec es vorsieht): `repo-containment-impl.sh` (5 `hook_json_get`-Aufrufe) und `dod-push-check.sh` (2) auf dieselbe Funktion umstellen. Eigener Task-Commit `perf: reuse single-parse helper in containment and push hooks (#1169)`.
+
+### Task 8: #1210 Rollenbindung des Sentinels (L, nach Spec)
+
+**Role:** `senior-developer` (Security-Review durch `security-auditor`). **Nur nach Task 0 APPROVED, Block A abgeschlossen, Task 7 gemergt.**
+**Files:** Modify `hooks/1-generic/orchestrator-guard-impl.sh` (Sentinel-Zuordnung `:418-481`, Gate `:1535`), `config/ai-providers.yaml` (Capability-Flag je Spec, Muster `hook-agent-id` `:64`), `scripts/lib/hooks.py` (Platzhalter-Baking, analog `AGENT_META_HOOK_AGENT_ID`; Zeile nicht verifiziert), `rules/1-generic/branch-guard.md`, Header des Guards (Boundary-Klassifikation), `tests/test_orchestrator_guard_hook.py`.
+**Interfaces:** Consumes Spec aus Task 0 (Payload-Feldname, Fallback). Produces: Guard lehnt Sentinel ab, wenn die Payload-Rolle nicht zur Sentinel-Rolle passt; Fallback ohne Feld = bisheriges Verhalten.
+
+- [ ] Step 1: Charakterisierungstest zuerst (Issue AC-2): `tests/test_orchestrator_guard_hook.py::test_forged_allowlist_sentinel_from_non_granted_role_is_accepted_today`. Setup nach dem Muster von `test_allowlisted_role_can_commit_when_auto_commit_enabled` (`:961`) und `test_auto_commit_non_allowlisted_role_still_blocked` (`:968`): Payload mit `agent_id`, Sentinel `#agent-meta:agent=<granted-role>`, aber Payload-Rolle = nicht berechtigte Rolle; erwarte exit 0 (aktuelles Verhalten). Läuft grün vor jeder Änderung; wird in Step 3 bewusst umgedreht.
+- [ ] Step 2: Failing Test (neu, laut Spec): gleiche Payload mit Rollenfeld, erwarte exit 2 mit Meldung, die den Grund nennt ("role mismatch"). Zweiter Test: `git`-Sentinel-Pfad unverändert (`test_git_sentinel_still_allows_plain_mutation`, `:383`, bleibt grün). Dritter Test: Provider ohne Feld = Verhalten wie heute (kein Reject).
+- [ ] Step 3: Implementierung nach Spec. Charakterisierungstest aus Step 1 auf die neue Erwartung umstellen und umbenennen, mit Verweis auf die Spec.
+- [ ] Step 4: Doku: Hook-Header und `branch-guard.md` führen die Grenze: mit Rollenfeld = bindend; ohne Feld = Convention boundary.
+- [ ] Step 5: `python3 -m pytest tests/test_orchestrator_guard_hook.py tests/test_hook_drift.py tests/test_hook_enablement_consistency.py`; `python3 scripts/sync.py --validate`.
+- [ ] Step 6: commit `fix: bind guard sentinel to payload role (#1210)`
+- Akzeptanz (messbar): drei neue Tests grün; Sentinel-Tests `:383-390`, `:565`, `:595-653` unverändert grün; Reject-Meldung nennt den Grund; Spec-Matrix vollständig abgedeckt.
+- Falls Task 0 ergibt "kein vertrauenswürdiges Feld": Task 8 reduziert sich auf Step 1 (Charakterisierung) + Step 4 (Doku als Convention boundary), Commit `docs: classify guard sentinel as convention boundary (#1210)`.
+
+### Task 9: #1217 ask-Approval-Pfad für destruktive Git-Operationen (M, nach Spec)
+
+**Role:** `senior-developer`. **Nur nach Task 1a, Task 1 APPROVED und Task 8 gemergt** (gleiche Datei).
+**Files:** Modify `hooks/1-generic/orchestrator-guard-impl.sh` (Gate `:1383-1392`; Audit `:496-499`), `rules/1-generic/branch-guard.md`, `rules/1-generic/a2a-delegation-gates.md` ("Bekannte Grenzen"), `tests/test_orchestrator_guard_hook.py`.
+**Interfaces:** Consumes Spec aus Task 1 (Klassen, Ausgabeformat). Produces: für die ask-Klasse JSON-Ausgabe `hookSpecificOutput.permissionDecision: "ask"` statt exit 2; hart bleiben die Klassen laut Spec; Headless fail closed.
+
+- [ ] Step 1: Charakterisierungstests (bestehend prüfen): `test_destructive_ops_blocked_even_with_git_sentinel` (`:407`), `test_non_git_agent_cannot_use_fake_sentinel_for_destructive` (`:565`), `test_auto_commit_destructive_gate_still_blocks_an_allowlisted_role` (`:1002`). Diese bleiben für die harten Klassen grün.
+- [ ] Step 2: Failing Tests: `test_branch_delete_returns_ask_decision` (`git branch -D x` -> exit 0 + JSON-stdout mit `"permissionDecision": "ask"` und dem vollständigen Befehl), `test_push_delete_returns_ask_decision`, `test_reset_hard_still_exit_2`, `test_headless_fails_closed` (Erkennung der Headless-Lage laut Spec), `test_sentinel_cannot_approve_ask` (Sentinel ändert die Ausgabe nicht), `test_tokenizer_cases_unchanged` (parametrisiert über die Fälle #542/#551/#590/#591/#602 aus den vorhandenen Tests, Klassifikation `destructive` bleibt).
+- [ ] Step 3: Implementierung: Klassifikator `is_destructive` (`:895`) liefert zusätzlich eine Unterklasse (ask-fähig vs. hart); Gate `:1384` verzweigt. Audit-Zeile `asked` über `hook_audit_log_append` (`hook_common.sh:264`). "approved/denied" nur, wenn Spec ein Signal belegt.
+- [ ] Step 4: Provider ohne `ask`-Unterstützung (laut Task 1a) behalten `exit 2`; Steuerung über Capability-Flag in `config/ai-providers.yaml`, nicht über Providername.
+- [ ] Step 5: Doku in `branch-guard.md` und `a2a-delegation-gates.md`; Hinweis, dass Phase-A-Löschpfad (#946, Entscheidung 12) erst nach diesem Merge ask nutzen darf.
+- [ ] Step 6: `python3 -m pytest tests/test_orchestrator_guard_hook.py tests/test_hook_drift.py`; `python3 scripts/sync.py --validate`.
+- [ ] Step 7: commit `feat: add ask approval path for destructive git ops (#1217)`
+- Akzeptanz: sechs neue Tests grün; alle Charakterisierungstests grün; `exit 2` für harte Klassen unverändert (Test belegt); Audit-Log enthält Zeile `asked` (Test liest `.claude/hooks/.guard-audit.log` im tmp-Projekt).
+
+---
+
+## Phase-Abschluss
+
+### Task 10: Gesamtprüfung und Wellen-Gate
+
+**Role:** `validator`.
+**Files:** keine Änderungen.
+
+- [ ] Step 1: `python3 scripts/sync.py --validate` Exit 0; `python3 -m pytest tests/test_orchestrator_guard_hook.py tests/test_hook_common_lib.py tests/test_hook_drift.py tests/test_repo_containment_hook.py tests/test_dod_push_check_hook.py tests/test_orchestrator_worker_report_contract.py` grün.
+- [ ] Step 2: Je Issue Evidenz-Kommentar vorbereiten (Dateien, Tests, offene Reste). Schließen nur nach Freigabe: #1181 (Plan komplett), #1172, #1169 (Messwerte). #1176 und #1168 nur schließen, wenn der manuelle/Dry-Run-Nachweis vorliegt, sonst offen mit Rest. #1210/#1217 je nach Ausgang der Spec.
+- Akzeptanz: Prüfbefehle grün; Commit-Subject-Liste der Phase vollständig (ein Commit je Task).
+
+## Offene Entscheidungen (neu)
+
+1. **D-neu-1 (#1168): Vorrang Task-Prompt vs. Harness-Attribution.** Optionen: (a) Task-Prompt-Wert gewinnt, Git-Agent übernimmt ihn wörtlich und leitet nichts aus der Session ab (Empfehlung: entspricht Issue-Erwartung, Autorität liegt beim Aufrufer, kein neuer Konfigurationspunkt); (b) Harness-Attribution gewinnt; (c) (a) plus neuer Konfig-Key `commit-trailer` und Lint im Guard (größerer Umfang, neues Config-Schema, nur sinnvoll, wenn Projekte den Wert zentral setzen wollen). Bis zur Entscheidung ist Task 4 blockiert.
+2. **D-neu-2 (#1181 vs. Phase F): Reihenfolge.** Der APPROVED Plan #1181 fordert `#1186 -> #1188 -> #1181`, die Roadmap legt D (Welle 3) parallel zu F (#1188, Welle 3) und E (#1186) in Welle 2. Optionen: (a) D-Strom A erst nach F-Kern (#1188) starten (Empfehlung: folgt dem freigegebenen Plan, kostet Wartezeit); (b) Reihenfolge des Plans aufheben und #1181 vorziehen (Konfliktmatrix Plan `:255` neu prüfen). Task 0/1a/1/2/3/5/6 sind davon unabhängig und laufen vorab.
+3. **D-neu-3 (#1176): `Monitor`-Grant.** Das Issue verlangt Warten "with Monitor". `Monitor` wird dem Orchestrator nicht gewährt (nur `SendMessage`, `TaskStop`). Optionen: (a) nur dokumentieren mit vorhandenen Tools (Empfehlung, Task 3 plant das); (b) `Monitor` in `primary-role-tools` aufnehmen (Konfig-Änderung `config/ai-providers.yaml:133`, Provider-Whitelist `config/provider-tools.yaml` prüfen).
+4. **D-neu-4 (#1210, bedingt):** Ergibt Task 0 Step 1, dass kein Payload-Rollenfeld existiert, ist Entscheidung 2 nicht umsetzbar. Dann Wahl: (a) Convention boundary dokumentieren (Option 3 des Issues, Empfehlung), (b) per-Rolle-Secret (Option 2, fügt ein Secret zum Workspace hinzu). Nur relevant, wenn die Evidenz negativ ist.
+
+## Frische-Check-Referenzen
+
+- docs/plans/2026-11-09-commit-authority-grant-plan.md
+- docs/specs/2026-11-09-commit-authority-grant-spec.md
+- docs/superpowers/plans/2026-11-10-backlog-roadmap.md
+- hooks/1-generic/orchestrator-guard-impl.sh
+- hooks/1-generic/lib/hook_common.sh
+- hooks/1-generic/repo-containment-impl.sh
+- hooks/1-generic/dod-push-check.sh
+- scripts/bench_hooks.py
+- scripts/lib/hooks.py
+- scripts/lib/auto_commit.py
+- scripts/lib/sync_pipeline.py
+- scripts/lib/provider_transform.py
+- scripts/sync.py
+- config/ai-providers.yaml
+- config/provider-capabilities.yaml
+- config/provider-tools.yaml
+- rules/1-generic/use-orchestrator.md
+- rules/1-generic/branch-guard.md
+- rules/1-generic/a2a-delegation-gates.md
+- agents/1-generic/orchestrator.md
+- agents/1-generic/git.md
+- docs/providers/codex.md
+- docs/providers/kimi-code.md
+- docs/analysis/2026-11-11-hook-api-ask-permission.md
+- docs/hook-latency-baseline.md
+- docs/specs/2026-11-11-guard-role-attribution-spec.md
+- docs/specs/2026-11-11-guard-destructive-ask-spec.md
+- docs/specs/2026-11-11-hook-single-parse-spec.md
+- tests/test_orchestrator_guard_hook.py
+- tests/test_hook_common_lib.py
+- tests/test_hook_drift.py
+- tests/test_hook_enablement_consistency.py
+- tests/test_repo_containment_hook.py
+- tests/test_dod_push_check_hook.py
+- tests/test_orchestrator_worker_report_contract.py
+- tests/test_orchestrator_compact_sections.py
+- tests/test_hook_bench_script.py
+- tests/test_merge_pattern_docs.py
+- tests/test_git_template_commit_trailer_rule.py
+- symbol: hook_json_get
+- symbol: hook_json_get_many
+- symbol: hook_json_usable
+- symbol: hook_known_tool_name
+- symbol: hook_audit_log_append
+- symbol: is_destructive
+- symbol: is_fs_destructive
+- symbol: IS_ALLOWLIST_SENTINEL
+- symbol: IS_GIT_SENTINEL
+- symbol: SENTINEL_DISCARDED
+- symbol: HOOK_AGENT_ID_RELIABLE
+- symbol: _run_hook
+- symbol: _run_rendered
+- symbol: hook-agent-id
+- symbol: primary-role-tools
+- symbol: permissionDecision
+- issue: 1181
+- issue: 1210
+- issue: 1217
+- issue: 1172
+- issue: 1176
+- issue: 1168
+- issue: 1169
+- issue: 946
+- issue: 1116
+- issue: 783
+- issue: 1157
+- issue: 1162
+- issue: 1186
+- issue: 1188
+- issue: 1141
+
+## Nicht verifiziert
+
+- Nichts ausgeführt: weder Tests noch Benchmark noch `--validate`. Alle erwarteten Ergebnisse sind Planannahmen.
+- Hook-API für `ask` bei Claude Code: nicht verifiziert (Task 1a). Im Repo keine Claude-Belege, `review-policy-gate.sh` existiert nicht.
+- Ob ein Payload-Rollenfeld existiert (Entscheidung 2): nicht verifiziert (Task 0 Step 1).
+- Strict-Mode-Config-Lesen im Guard (`:1395-1490`) und Git-Scan-Aufruf wurden nicht Zeile für Zeile auf Python-Spawns gezählt; die Spawn-Zahl 9 aus dem Issue ist nicht nachgemessen. Ziel "<= 5" ist ein Planwert.
+- Ob die `#1181`-Plan-Dateien (T5, T8, T11) mit Task 2/3/4 dieses Plans (`orchestrator.md`, `git.md`, `use-orchestrator.md`) Dateien teilen: nur die Spec-Zeile `:857` zu `use-orchestrator.md` gelesen, Plan-File-Structure-Map `:279` nicht gelesen.
+- Ob der Referenzplan nach #1190 (Orchestrator-Topologie, PR #1215/#1216) und gegen `a3d65da4` noch gilt: nicht geprüft.
+- `hooks/component-config.yaml` (im Issue #1210 genannt): Existenz nicht geprüft. `scripts/lib/hooks.py` Platzhalter-Baking für `AGENT_META_HOOK_AGENT_ID`: Zeilenanker nicht gelesen.
+- Einzelne Testnamen (`:171-1049` in `tests/test_orchestrator_guard_hook.py`) per Grep gelesen, Inhalte nicht.
+- `tests/test_orchestrator_worker_report_contract.py:90-99`: nur per Grep gesehen; Render-Hilfsfunktion für die neuen Tests nicht gelesen.
+- Auto-Mode-Classifier-Verhalten (#1172) und Harness-Verhalten beim vorzeitigen `SubagentHandback` (#1176): extern, nicht reproduzierbar im Repo.
+- Alle Grep/Glob-Suchen liefen mit Dateiglob-Filtern; ein Glob mit Alternativen-Klammern (`{...}`) gab für `Co-Authored-By` keine Treffer in `agents/`, `rules/`, `hooks/`, `config/`, `scripts/lib`, eine Folge-Suche über das ganze Repo fand es nur in Plan-/Spec-Dateien.
+
+## Self-Review
+
+- Alle sieben Issues genau einmal: #1181 (Block A, Referenz), #1210 (Task 0, 8), #1217 (Task 1a, 1, 9), #1172 (Task 2), #1176 (Task 3), #1168 (Task 4), #1169 (Task 5-7).
+- Spec-Gates: Task 0 (#1210), Task 1 (#1217, nach Task 1a), Task 5 (#1169); #1181 über vorhandene APPROVED Spec.
+- Dateikonflikte: `orchestrator-guard-impl.sh` nur sequentiell (Block A T16 -> Task 7 -> Task 8 -> Task 9); `orchestrator.md` Task 2 vor Task 3; `git.md` Task 2 vor Task 4.
+- Signaturen mit file:line belegt für `hook_json_get` (`hook_common.sh:63`), `hook_json_usable` (`:128`), `hook_known_tool_name` (`:169`), `hook_audit_log_append` (`:264`), Guard-Anker (`:239,:262-269,:326,:418-481,:1383-1392,:1535`). `hook_json_get_many` ist neu (Signatur in Task 5 festgelegt).
+- Keine Platzhalter-Texte; offene Punkte stehen unter Offene Entscheidungen und Nicht verifiziert.
+- Offene Lücke: Status bleibt DRAFT, bis User die vier Entscheidungen beantwortet.
