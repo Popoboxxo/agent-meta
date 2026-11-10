@@ -1,0 +1,340 @@
+---
+pipeline_stages:
+  implement: 1
+status: DRAFT
+date: 2026-11-11
+base-commit: a3d65da4
+branch: feat/phase-g-provider
+trace:
+  - roadmap-2026-11-10-phase-G
+---
+
+# Phase G — Provider (Gemini/Antigravity/Opencode/Hermes) — Implementation Plan
+
+> Status: DRAFT (2026-11-11). Dieser Plan implementiert nichts, committet nichts, ändert keine Issues.
+> Basis: `origin/main a3d65da4`. Roadmap: `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (APPROVED), Phase G, Welle 4.
+> Issues: #854, #860, #1160, #1171, #1175, #800, #814.
+> Abhängigkeiten (Roadmap §3): Welle 4 hängt von A (Labels `blocked` für #860/#854), B (#1170 vor #854) und dem #1085/#1155-Flag aus C ab; parallel zu H. Der Bezug von G zum C-Flag ist in der Roadmap nicht begründet (siehe "Nicht verifiziert"). #860 ist extern blockiert (`agy` SIGILL, Owner-Kommentare 2026-10-27/29).
+> Branch-Vorschlag: `feat/phase-g-provider`. Ein Phasen-PR ist nur für den entscheidungsfreien Teil (Task 1 bis 5) realistisch; die spec-/probe-gesperrten Tasks (ab Task 6) werden Teil-PRs (Roadmap §3: Teil-PRs bei Feature-Arbeit).
+
+**Goal:** Die sieben Provider-Issues so ordnen, dass der entscheidungsfreie Teil sofort umsetzbar ist (Hermes-Export fail-closed, Konsistenztest für das Gemini-Toolvokabular, Opencode-Beleg-Doku, Probe-Runbooks) und der Rest hinter Spec-Gate bzw. Runtime-Probe (#860) wartet.
+**Architecture:** Provider-Unterschiede bleiben Config-Keys/Capability-Flags (`config/ai-providers.yaml`, `config/provider-capabilities.yaml`, `config/provider-tools.yaml`); kein `if provider == "Name"`. `mcp_provider_config.py` wird format-gesteuert erweitert (Format-Wert, nie Providername). Probe-Ergebnisse landen als Evidenzdokumente unter `docs/analysis/evidence/`.
+**Tech Stack:** Python 3.9 (stdlib + PyYAML), pytest, YAML/Markdown.
+**Spec:** keine, siehe Task 0a/0b/0c Spec-Gate (je M/L). Für S-Teile (Task 1 bis 5) nicht nötig.
+
+## Klassifizierung (Spec/Plan-Gate)
+
+| Issue | Klasse | Spec-Gate | Begründung |
+|---|---|---|---|
+| #860 | S (Tracking) | nein | kein Code; Probe-Runbook (Task 4) vorbereiten, Probe-Lauf (Task 5) extern blockiert |
+| #1175 | S (Doku) + Probe (Task 3 und 6) | nein | Teilantwort steht im Repo (Evidenz `docs/analysis/evidence/2026-09-30-runtime-opencode-v1.md`); Request-Body-Capture braucht Opencode-Runtime |
+| #1160 | M (Schritt 2/3) | ja, Task 0c | Schritt 1 ist erledigt (PR #1165, `config/provider-capabilities.yaml:289`); Schritt 2/3 blockiert durch Runtime-Probe (#860/#854) |
+| #1171 | S, aber entscheidungsabhängig von #1160 | über Task 0c | xfail-Konsistenztest sofort (Task 2); Angleichung erst nach #1160-Entscheidung (Task 9) |
+| #854 | M | ja, Task 0c | Entscheidung 10: Commands auf Skills umziehen, erst nach Runtime-Probe (#860); neues `commands_format` für Ordner-pro-Skill nötig |
+| #800 | L | ja, Task 0b | Hermes als Provider-Target (Option A oder B, siehe N1); der Teil "fail-closed Export" ist eigenständig S (Task 1) |
+| #814 | M | ja, Task 0a | neues Katalogfeld `cwd`, zwei Ausgabeformate, Validierung unbekannter Keys, Route (a)/(b) siehe N2 |
+
+Jede der 7 Nummern wird genau einmal abgedeckt (siehe Self-Review).
+
+## Global Constraints
+
+- Python 3.9 kompatibel (kein `X | Y` als Laufzeit-Typ ohne `from __future__ import annotations`, kein `match`).
+- Nur stdlib + PyYAML; keine neue Abhängigkeit.
+- Provider-agnostisch: Unterschiede über Config-Keys/Capability-Flags (Format-Wert wie `fmt == "opencode-json"`), nie `if provider == "Name"` (`knowledge/wiki/concepts/provider-agnostic-policy.md`; ein Skill `provider-agnostic` unter `.claude/skills/` wurde in W nicht gefunden).
+- Commits: Conventional Commits, Englisch, Betreff höchstens 72 Zeichen, Imperativ, kein BOM. Commit-/PR-Texte werden später als Datei bereitgestellt; hier nur Betreffzeilen.
+- Kein `isolation: "worktree"`. Kein Push/Tag/Branch durch Worker (nur `git`-Rolle).
+- Tests: `python3 -m pytest <datei>::<test>`; Gesamtprüfung `python3 scripts/sync.py --validate`.
+- Pro Task: roter Test, Implementierung, grün, Commit. Spec-/Probe-gesperrte Tasks sind nicht ausführbar, bevor ihre Sperre aufgehoben ist (Spalte "Sperre").
+- Vor Ausführung: Freshness-Check (`check_plan_refs.py`, Existenz nicht verifiziert) gegen `origin/main`; Zeilenanker gelten für `a3d65da4`.
+- Phase B löscht `scripts/lib/provider_transform.py::_map_claude_tools_to_gemini_tools` (#1170) und entkoppelt die Notiz G4-2 in `config/provider-capabilities.yaml`. G fasst diese Funktion nicht an; Task 2 und 9 rebasen auf den Stand nach B.
+
+## File Structure
+
+- Modify: `scripts/hermes_export.py` — fail-closed bei fehlendem PyYAML (#800, Task 1)
+- Modify: `tests/test_hermes_export.py` — Tests für den fail-closed-Pfad (#800, Task 1)
+- Create: `tests/test_gemini_tool_vocabulary_consistency.py` — Invariante: ein Terminal-Toolname je Oberfläche, xfail(strict) bis #1160 entschieden (#1171, Task 2)
+- Modify: `config/ai-providers.yaml` — Kommentar am Opencode-`allowed-fields` um Evidenz- und Restunsicherheit erweitern (#1175, Task 3); später Hermes-Eintrag (Task 8), ggf. `bash_tool_name`/`commands_*` für Gemini (Task 9/10)
+- Create: `tests/test_opencode_options_passthrough_note.py` — pinnt die drei Keys in `allowed-fields` und den Evidenzverweis (#1175, Task 3)
+- Create: `docs/analysis/runbooks/antigravity-runtime-probe.md` — Probe-Runbook G-1/G-2/G-3/G-7, H2/H3 (#860, Task 4)
+- Create: `docs/analysis/evidence/<datum>-runtime-antigravity-pclmul.md` — Probe-Ergebnis (#860, Task 5, blockiert)
+- Create: `docs/analysis/runbooks/opencode-request-options-probe.md` — Runbook Request-Body-Capture (#1175, Task 6)
+- Create: `docs/specs/2026-11-11-814-mcp-stdio-cwd-spec.md` — Spec (Task 0a)
+- Create: `docs/specs/2026-11-11-800-hermes-provider-target-spec.md` — Spec (Task 0b)
+- Create: `docs/specs/2026-11-11-gemini-target-platform-spec.md` — Spec/ADR-Entwurf für #1160/#1171/#854 (Task 0c)
+- Modify: `scripts/lib/mcp_provider_config.py` — `cwd`, Unbekannt-Key-Warnung, External-Tool-Modus (#814, Task 7)
+- Modify: `tests/test_mcp_config.py` — Regressionstests #814 (Task 7)
+- Modify: `config/plugin-catalog.yaml` — Eintrag `projectatlas` nach Spec (#814, Task 7)
+- Modify: `scripts/lib/commands.py` — `commands_format: skill` (#854, Task 10)
+- Create: `tests/test_commands_skill_format.py` — (#854, Task 10)
+- Create: `docs/guides/hermes-integration.md` — Consumer-Vertrag (#800, Task 8)
+- Modify: `config/provider-bootstrap.yaml`, `config/provider-capabilities.yaml`, `.meta-config/project.yaml`-Schema (Hermes-Eintrag, Task 8; Details laut Spec 0b)
+
+## Abweichungen zur Roadmap und zu den Issue-Texten
+
+- **Abweichung zur Roadmap:** #1171-Beleg `config/provider-tools.yaml:142` `Gemini: code_execution` stimmt. Zusätzlich dasselbe Vokabular in `config/provider-tools.yaml:41` (Kommentar `Bash -> code_execution`) und `config/ai-providers.yaml:203` (`bash_tool_name: code_execution`).
+- **Abweichung zur Roadmap:** Roadmap "ai-providers.yaml:180-182" für #854 stimmt (`commands_dir` 180, `commands_ext` 181, `commands_format` 182; `has_commands` steht auf 179).
+- **Abweichung zur Roadmap:** #1175 ist nicht rein "nicht verifizierbar". Der Allow-list-Kommentar in `config/ai-providers.yaml:399-405` (Issue nennt `378-391`, verschoben) belegt per Evidenz `docs/analysis/evidence/2026-09-30-runtime-opencode-v1.md:63-74`: `version`, `prompt_mode`, `generated-from` landen im Harness-Bucket `options` (VERIFIED). Ob ein Provider sie als Request-Optionen akzeptiert, ist laut `:131-132` UNVERIFIABLE ohne Request-Body-Capture. Die Frage ist also halb aus W beantwortbar, die andere Hälfte ist eine Recherche-/Probe-Aufgabe.
+- **Abweichung (Issue #814):** Der Stdio-Zweig steht in `scripts/lib/mcp_provider_config.py:261-275`, nicht `134-147`. `_build_connection_entry` beginnt `:187`. `scripts/lib/plugins.py:84,89` liest `binary`/`connection.command` und `connection.url` (Issue-Anker stimmt). Das Verwerfen unbekannter Keys ist weiter wahr (kein `cwd`-Lesen im Builder).
+- **Abweichung (Issue #800):** Hermes ist weiterhin kein Provider (Treffer nur in `scripts/hermes_export.py`, vier Testdateien). Aber der Export hat sich seit dem Issue geändert (#1094): Skill-Ordner heißt `roles/agent-meta-<role>/` (`scripts/hermes_export.py:125`, nicht `roles/<role>/`), und ein Basistemplate ohne `role-defaults`-Eintrag bekommt `balanced` **ohne** Warnung (`collect_role_meta`, `:292-295`). Damit ist das im Issue beschriebene irreführende "no abstract tier"-Diagnosemuster ohne PyYAML nicht mehr sichtbar: `load_roles_config` liefert leere Rollen (`scripts/lib/roles.py:71-72`), also läuft der Export still mit Exit 0 durch (nur die allgemeine stderr-Zeile aus `scripts/lib/io.py:71-73`, Issue nennt `66-69`). Das Risiko ist damit eher größer.
+- **Abweichung (Issue #800):** Das Fail-closed-Muster aus dem Issue (`scripts/lib/config.py:242-245`) steht jetzt in `scripts/lib/config.py:353-355` (`print("ERROR: PyYAML not installed but ...")` + `sys.exit(1)`); `resolve_abstract_tier` steht `scripts/hermes_export.py:217` (nicht `~199-230`).
+- **Abweichung (Roadmap Phase G):** Titel nennt Mammouth; kein Issue der Phase betrifft Mammouth. Nichts zu planen.
+
+## Offene Entscheidungen (neu)
+
+- **N1 (#800, vor Spec 0b):** Hermes-Target Option A (dünnes Target: `hermes_export.py` bleibt Generator, Provider-Eintrag deklariert nur Ziel/Gitignore-Roots) oder Option B (neuer `commands_format`-artiger Target-Kind `skills`, Ordner-pro-Rolle). Empfehlung: **A jetzt**, B sobald ein zweiter Skills-Provider existiert (so auch das Issue). Auswirkung: Task 8. Plan enthält nur den A-neutralen Teil bis zur Entscheidung.
+- **N2 (#814, vor Spec 0a):** Route (a) vollständig generierte Invocation (absoluter Binary-Pfad, repo-relative `--db`/`--config` per Platzhalter) oder (b) dokumentierter External-Tool-Modus (`config-generated-by`) mit `cwd`-Emission und Fail-closed-/Warn-Aktivierung. Empfehlung: **(b) plus `cwd`**, weil `projectatlas init` die Host-Configs versionsgenau erzeugt (Issue-Evidenz 4) und Route (a) Pfad-/Versionslogik des externen Tools nachbaut.
+- **N3 (#1160 Schritt 2, nach Probe):** Zielplattform je Oberfläche (Gemini CLI vs Antigravity) und Hook-/Toolvokabular. Empfehlung: **bei Gemini CLI als Default bleiben** (so in `config/provider-capabilities.yaml:289` dokumentiert) und Antigravity opt-in lassen; endgültig erst nach Probe-Evidenz. Nicht jetzt entscheidbar.
+- **N4 (#1175, nach Probe):** Keys behalten, in Sidecar auslagern oder streichen. Empfehlung: **behalten**, solange die Probe keine Request-Ablehnung zeigt (Evidenz: Harness-Bucket ist dokumentiert, der H1-`Bad Request` trat auch bei unauffälligen `options` auf, `docs/analysis/evidence/2026-09-30-runtime-opencode-v1.md:74-76`).
+
+---
+
+### Task 0a: Spec #814 schreiben + Freigabe-Gate (Spec-Gate 1)
+**Agent:** requirements
+**Files:** Create `docs/specs/2026-11-11-814-mcp-stdio-cwd-spec.md`
+**Interfaces:** Produces: freigegebene Spec (`Status: APPROVED`); Consumes: Entscheidung N2, Issue #814 AC 1 bis 6
+- [ ] Step 1: Spec mit Route laut N2, Matrix "Format x cwd-Unterstützung" (je Format belegt oder `UNVERIFIED`), Fehlerverhalten bei unbekannten `connection`-Keys (Warnung vs Fehler), Migration für bestehende Katalogeinträge.
+- [ ] Step 2: Review, Freigabe durch User. Verifikation: `grep -n "Status: APPROVED" docs/specs/2026-11-11-814-mcp-stdio-cwd-spec.md` liefert 1 Treffer.
+- [ ] Step 3: commit `docs: add spec for stdio MCP cwd support (#814)`
+Sperre für Task 7: bis Status APPROVED.
+
+### Task 0b: Spec #800 schreiben + Freigabe-Gate (Spec-Gate 2)
+**Agent:** requirements
+**Files:** Create `docs/specs/2026-11-11-800-hermes-provider-target-spec.md`
+**Interfaces:** Produces: freigegebene Spec; Consumes: Entscheidung N1, `config/ai-providers.yaml` (Provider-Schema), `scripts/lib/agent_sync.py` (Ziel-Auflösung via `pc['agents_dir']`, Issue-Anker `:417` nicht neu geprüft)
+- [ ] Step 1: Spec: Provider-Eintrag (Capability-Flags, `fanout_mechanism`, `barrier_collect`, `provider_root_dirs`), Bootstrap-Eintrag, Projekt-Opt-in `hermes-export`, Stale-File-Cleanup über `.agent-meta-managed`, Konsumentenvertrag (Tier-zu-Modell, Installpfad, Refresh, Contracts-zu-Harness). Ohne Modell-IDs im Pack.
+- [ ] Step 2: Review/Freigabe. Verifikation wie Task 0a.
+- [ ] Step 3: commit `docs: add spec for Hermes provider target (#800)`
+Sperre für Task 8: bis Status APPROVED und N1 entschieden.
+
+### Task 0c: Spec/ADR Gemini-Zielplattform + Commands→Skills (Spec-Gate 3)
+**Agent:** requirements
+**Files:** Create `docs/specs/2026-11-11-gemini-target-platform-spec.md`
+**Interfaces:** Produces: freigegebene Spec für #1160 Schritt 2/3, #1171, #854; Consumes: Probe-Evidenz aus Task 5 (Gemini-CLI-Teil ggf. unabhängig von `agy`: ob die `gemini`-CLI auf diesem Host läuft, ist nicht verifiziert)
+- [ ] Step 1: Spec: Entscheidung N3, Tool-/Hook-/Ablageort-Vokabular je Oberfläche, Umzug `.gemini/commands/*.toml` zu `.gemini/skills/<name>/SKILL.md` (Entscheidung 10), Behandlung der Gemini-CLI-Custom-Commands (laut `docs/analysis/2026-09-30-provider-audit-docs-part1.md:132` ein gültiges Gemini-CLI-Format, kein Antigravity-Vertrag), Migrationspfad (alte TOML über `.agent-meta-managed` entfernen).
+- [ ] Step 2: Freigabe. Sperre: Task 5 abgeschlossen oder ausdrücklich per User auf "nur Gemini CLI ohne Probe" reduziert.
+- [ ] Step 3: commit `docs: add spec for Gemini target platform and skills (#1160)`
+Sperre für Task 9 und 10.
+
+---
+
+### Task 1: #800 — Hermes-Export fail-closed ohne PyYAML (S, sofort)
+**Agent:** developer
+**Files:** Modify `scripts/hermes_export.py`; Modify `tests/test_hermes_export.py`
+**Interfaces:** Consumes: `scripts/hermes_export.py::export_skill_pack` (liest `load_roles_config` bei `:542`), Modulflag `_YAML_AVAILABLE` (`:98-102`), `main()` fängt `(ValueError, FileNotFoundError, RuntimeError, OSError)` und gibt 1 zurück (`:679-681`). Produces: `export_skill_pack` wirft `RuntimeError("PyYAML required ...")` vor jeder Dateiausgabe, wenn `_YAML_AVAILABLE` falsch ist.
+- [ ] Step 1: Roter Test in `tests/test_hermes_export.py` (Klasse nach Muster `TestExportSkillPackMiniRepo`, Fixture `mini_meta` `:122`):
+  ```python
+  def test_missing_pyyaml_fails_closed(self, mini_meta, tmp_path, monkeypatch, capsys):
+      monkeypatch.setattr(hermes_export, "_YAML_AVAILABLE", False)
+      out = tmp_path / "pack"
+      with pytest.raises(RuntimeError, match="PyYAML"):
+          hermes_export.export_skill_pack(mini_meta, out)
+      assert not (out / "manifest.yaml").exists()
+
+  def test_main_exits_nonzero_without_pyyaml(self, mini_meta, tmp_path, monkeypatch, capsys):
+      monkeypatch.setattr(hermes_export, "_YAML_AVAILABLE", False)
+      monkeypatch.setattr(sys, "argv", ["hermes_export.py", "--root", str(mini_meta), "--output", str(tmp_path / "p")])
+      assert hermes_export.main() == 1
+      assert "PyYAML" in capsys.readouterr().err
+  ```
+  Verifikation rot: `python3 -m pytest tests/test_hermes_export.py -k fails_closed -q` schlägt fehl (kein RuntimeError).
+- [ ] Step 2: Implementierung: am Anfang von `export_skill_pack` (vor `:541`) `if not _YAML_AVAILABLE: raise RuntimeError("PyYAML required to read config/role-defaults.yaml; run: pip install pyyaml (or: uv run --with pyyaml python3 scripts/hermes_export.py ...)")`. Kein `tier: balanced`-Fallback für nicht lesbare Metadaten. `--require-metadata` aus dem Issue wird bewusst nicht gebaut (Zusatzwunsch "optional", durch den Fail-closed-Pfad überflüssig; als Abweichung im Spec 0b festzuhalten).
+- [ ] Step 3: grün: `python3 -m pytest tests/test_hermes_export.py -q` (alle bestehenden Tests inkl. Modell-ID-Scan bleiben grün; Erwartung: keine Regression, da PyYAML in Testumgebung vorhanden ist).
+- [ ] Step 4: commit `fix: fail closed in hermes export when PyYAML is missing`
+
+### Task 2: #1171 — Konsistenztest Toolvokabular Gemini (xfail strict, nach B)
+**Agent:** tester
+**Files:** Create `tests/test_gemini_tool_vocabulary_consistency.py`
+**Interfaces:** Consumes: `config/ai-providers.yaml` (`Gemini.bash_tool_name` `:203`, `Gemini.agent-transform.tool-name-map.Bash` `:250`), `config/provider-tools.yaml` (`terminal_tool.Gemini` `:142`); lesbar über `scripts/lib/providers.py::load_providers_config` (Aufruf in `scripts/lib/viz.py:711-712`) und `scripts/lib/frontmatter.py::load_provider_tools_config` (`viz.py:699-700`). Produces: pinnt die Invariante, ohne den Wert zu ändern.
+- [ ] Step 1: Test schreiben, `@pytest.mark.xfail(strict=True, reason="#1171 pending #1160 target decision")`:
+  ```python
+  def test_bash_vocabulary_is_single_per_gemini_surface():
+      pc = load_providers_config(ROOT)["Gemini"]
+      mapped = pc["agent-transform"]["tool-name-map"]["Bash"]
+      terminal = load_provider_tools_config(ROOT)["terminal_tool"]["Gemini"]
+      assert pc["bash_tool_name"] == terminal == mapped
+  ```
+  Aktuell: `code_execution == code_execution != run_command` → Assertion schlägt fehl, xfail erwartet das.
+- [ ] Step 2: zweiter, nicht xfail-Test: für jeden Provider mit nicht leerem `tool-name-map["Bash"]` ist `terminal_tool[<Provider>]` ebenfalls gesetzt (Datengetrieben über die YAML-Schlüssel, kein Providername im Test-Code). Erwartung grün (Vollständigkeit des Providerkatalogs nicht verifiziert).
+- [ ] Step 3: `python3 -m pytest tests/test_gemini_tool_vocabulary_consistency.py -q` → 1 xfailed, 1 passed.
+- [ ] Step 4: commit `test: pin gemini terminal tool vocabulary invariant (#1171)`
+Hinweis Wirkung: In W liest nur `scripts/lib/viz.py::_get_terminal_tool` (`:689-712`) die Namen (Prompt-Text für das Viz-Fallback). Die Guards bekommen über den Hook-Adapter bereits normalisierte Namen (`tests/test_antigravity_hooks_registration.py:361` `run_command -> Bash`; `tests/test_hook_common_lib.py:375`). Das beantwortet AC 2 von #1171 für Guards statisch; Laufzeit unverifiziert.
+
+### Task 3: #1175 — Evidenz im Opencode-Allow-list-Kommentar festhalten (S)
+**Agent:** developer
+**Files:** Modify `config/ai-providers.yaml` (Kommentar `:399-405`); Create `tests/test_opencode_options_passthrough_note.py`
+**Interfaces:** Consumes: `Opencode.agent-transform.allowed-fields` (`config/ai-providers.yaml:387-414`), Evidenzdatei `docs/analysis/evidence/2026-09-30-runtime-opencode-v1.md`. Produces: dokumentierter Stand "Harness VERIFIED, Provider-Request UNVERIFIED, Probe-Runbook verlinkt".
+- [ ] Step 1: roter Test:
+  ```python
+  def test_opencode_allowlist_documents_provider_request_gap():
+      text = (ROOT / "config/ai-providers.yaml").read_text(encoding="utf-8")
+      assert "#1175" in text
+      assert "opencode-request-options-probe" in text
+  def test_opencode_allowlist_keeps_three_keys():
+      fields = load_providers_config(ROOT)["Opencode"]["agent-transform"]["allowed-fields"]
+      assert {"version", "prompt_mode", "generated-from"} <= set(fields)
+  ```
+  Der zweite Test ist bereits grün (Absicherung), der erste rot.
+- [ ] Step 2: Kommentar ergänzen: "Provider-seitige Weitergabe der Keys als Request-Optionen UNVERIFIED (#1175); Probe: docs/analysis/runbooks/opencode-request-options-probe.md". Keine Wertänderung (Entscheidung N4 steht aus).
+- [ ] Step 3: `python3 -m pytest tests/test_opencode_options_passthrough_note.py -q` grün; `python3 scripts/sync.py --validate` grün.
+- [ ] Step 4: commit `docs: record opencode options passthrough evidence gap (#1175)`
+
+### Task 4: #860 — Probe-Runbook Antigravity vorbereiten (S, Doku)
+**Agent:** developer
+**Files:** Create `docs/analysis/runbooks/antigravity-runtime-probe.md`
+**Interfaces:** Produces: ausführbares Runbook; Consumes: Issue-Verdikte G-1, G-2, G-3, G-7, H2, H3 (`docs/analysis/2026-09-30-provider-audit-docs-part1.md:155-156,330`, `docs/analysis/2026-09-30-provider-audit-runtime-consolidation.md:42-43`, nicht neu gelesen)
+- [ ] Step 1: Test `tests/test_antigravity_probe_runbook.py` (rot): Datei existiert und enthält die Zeichenfolgen `agy --help`, `G-1`, `G-2`, `G-3`, `G-7`, `H2`, `H3`, `#1032`, "Exit 132".
+- [ ] Step 2: Runbook: Vorbedingung `agy --help` Exit 0 auf `pclmul`-fähigem Host (`grep -c pclmul /proc/cpuinfo` ≥ 1) oder echte AGY-IDE-Session; Schritte je Verdikt; Evidenz-Template mit Feldern Host, CPU-Flags, Befehl, Ausgabe (Secrets redigiert), Verdikt.
+- [ ] Step 3: grün: `python3 -m pytest tests/test_antigravity_probe_runbook.py -q`
+- [ ] Step 4: commit `docs: add antigravity runtime probe runbook (#860)`
+
+### Task 5: #860 — Probe ausführen (BLOCKIERT, extern)
+**Agent:** tester
+**Files:** Create `docs/analysis/evidence/<datum>-runtime-antigravity-pclmul.md`
+**Interfaces:** Consumes: Runbook aus Task 4. Produces: Evidenz, aktualisierte Verdikte, Freigabe der Sperre für Task 0c (und #1032, laut Owner-Kommentar ebenfalls blockiert, nicht in Phase G).
+Sperre: erst ausführbar, wenn `agy --help` auf einem Host Exit 0 liefert. Phase A setzt das Label `blocked`. Nicht in diesem PR enthalten, solange blockiert; #860 bleibt offen.
+- [ ] Step 1: Vorbedingung prüfen (siehe Runbook). Nicht erfüllt → Task bleibt offen, kein Commit.
+- [ ] Step 2: Runbook abarbeiten, Evidenz schreiben, Verdikte in `docs/analysis/2026-09-30-provider-audit-docs-part1.md` aktualisieren.
+- [ ] Step 3: commit `docs: add antigravity runtime evidence (#860)`
+
+### Task 6: #1175 — Request-Body-Capture-Probe (Recherche/Probe, Opencode-Runtime nötig)
+**Agent:** tester
+**Files:** Create `docs/analysis/runbooks/opencode-request-options-probe.md`; Create `docs/analysis/evidence/<datum>-runtime-opencode-request-options.md`
+**Interfaces:** Consumes: ein generierter Agent `.opencode/agents/<role>.md` mit den drei Keys, lokaler Capture-Proxy oder Provider-Debug-Log (Verfügbarkeit in W nicht geprüft, Opencode-Quelle wurde nicht gelesen). Produces: Request-Payload (Secrets redigiert) und Verdikt "Keys erreichen den Provider: ja/nein".
+Sperre: Opencode-Binary und ein Capture-Weg auf dem Host (nicht verifiziert).
+- [ ] Step 1: Runbook schreiben (Test `tests/test_opencode_probe_runbook.py` prüft Existenz und Stichworte `options`, `request`, `redact`).
+- [ ] Step 2: Probe laufen lassen, Payload dokumentieren. Ergebnis entscheidet N4.
+- [ ] Step 3: Entscheidung N4 in `config/ai-providers.yaml` oder ADR festhalten (Akzeptanzkriterium 2 von #1175).
+- [ ] Step 4: commit `docs: record opencode request options probe result (#1175)`
+
+### Task 7: #814 — `cwd`, Unbekannt-Key-Warnung, External-Tool-Modus (M, gesperrt durch Task 0a)
+**Agent:** developer
+**Files:** Modify `scripts/lib/mcp_provider_config.py`; Modify `tests/test_mcp_config.py`; Modify `config/plugin-catalog.yaml`
+**Interfaces:** Consumes: `_build_connection_entry(conn: dict, secrets: dict | None, fmt: str | None = None, *, resolve_interpreter: bool = False) -> dict` (`:187`), Stdio-Zweig `:261-275`, `_build_mcp_entries(...)` (`:292`), `_resolve_stdio_command` (`:167`), Format-Flags `is_opencode` etc. (`:222-227`). Produces: optionaler Eintrag `cwd` (Opencode: `[cmd]+args` plus `cwd`; sonst `command`/`args`/`cwd`), neue reine Funktion `unknown_connection_keys(conn: dict) -> list` (Name vorläufig, Spec 0a legt fest).
+Testfälle (konkretisiert nach Spec; Namen jetzt festgelegt):
+- [ ] Step 1: rote Tests in `tests/test_mcp_config.py` (Nähe `test_stdio_command_*` `:1064-1102`):
+  `test_stdio_cwd_emitted_for_generic_format` (`fmt="claude-settings"`, `conn={"type":"stdio","command":"x","args":[],"cwd":"/abs"}` → `entry["cwd"] == "/abs"`),
+  `test_stdio_cwd_emitted_for_opencode_json` (`entry["command"] == ["x"]`, `entry["cwd"] == "/abs"`),
+  `test_unknown_connection_key_is_reported` (`unknown_connection_keys({"type":"stdio","command":"x","bogus":1}) == ["bogus"]`),
+  `test_catalog_has_no_unknown_connection_keys` (alle Einträge in `config/plugin-catalog.yaml`: Liste leer; verhindert Lärm),
+  `test_external_tool_entry_not_activated_silently` (Verhalten laut Spec: Warnung oder Fail-closed für `config-generated-by` bei Aktivierung).
+- [ ] Step 2: implementieren laut Spec; kein `if provider == ...`. Ob ein Format `cwd` unterstützt, kommt aus Daten (Format-Wert), unterstützte Formate je Spec-Matrix.
+- [ ] Step 3: `python3 -m pytest tests/test_mcp_config.py -q` und `python3 scripts/sync.py --validate` grün; `python3 scripts/sync.py --check` im Self-Host: erwartet keine Drift der committed Configs (committed Config bleibt hostunabhängig, vgl. Kommentar `:158-163`).
+- [ ] Step 4: commit `feat: support cwd in stdio MCP builder (#814)`
+
+### Task 8: #800 — Hermes als Provider-Target (L, gesperrt durch Task 0b und N1)
+**Agent:** senior-developer
+**Files:** Modify `config/ai-providers.yaml`, `config/provider-bootstrap.yaml`, `config/provider-capabilities.yaml`; Modify `scripts/hermes_export.py` (Sync-Anbindung bei Option A); Create `docs/guides/hermes-integration.md`; Create `tests/test_hermes_provider_target.py`
+**Interfaces:** Consumes: Provider-Schema in `config/ai-providers.yaml` (Provider-Registry; `_validate_providers` in `scripts/lib/config.py:716` verwirft unbekannte Provider fail-closed, bleibt so); Produces: `Hermes`-Eintrag mit Capability-Flags `fanout_mechanism: native-batch`, `barrier_collect: true`, `provider_root_dirs`, Projekt-Opt-in `hermes-export`.
+- [ ] Step 1: rote Tests (Auswahl): `test_hermes_in_provider_registry` (`"Hermes" in load_providers_config(ROOT)`), `test_validate_green_with_hermes_enabled` (Sync-Lauf mit Hermes in Tmp-Projekt endet 0), `test_hermes_pack_idempotent_and_stale_cleanup` (zweiter Lauf ändert nichts, Fremddatei bleibt, verwaiste verwaltete Datei wird entfernt), `test_no_provider_name_branch` (kein Literal `"Hermes"` in `scripts/lib/*.py` außer Export-Tooling).
+- [ ] Step 2: implementieren laut Spec 0b (Option nach N1). Modell-IDs bleiben im Pack verboten (bestehender Scan in `tests/test_hermes_export.py`).
+- [ ] Step 3: `python3 -m pytest tests/test_hermes_provider_target.py tests/test_hermes_export.py -q`; `python3 scripts/sync.py --validate`.
+- [ ] Step 4: commit `feat: add Hermes as provider target (#800)`
+Hinweis: Zahlen im Issue (82 Rollen, Description-Längen) nicht nachgemessen.
+
+### Task 9: #1160 Schritt 2/3 und #1171 — Gemini-Vokabular angleichen (gesperrt durch Task 0c, Task 5)
+**Agent:** developer
+**Files:** Modify `config/ai-providers.yaml` (`Gemini.bash_tool_name`, ggf. `agent-transform.tool-name-map`), `config/provider-tools.yaml` (`terminal_tool.Gemini` `:142`, Kommentar `:41`), `config/provider-capabilities.yaml` (Notizen G4-1..G4-3 `:289-291`); Modify `tests/test_gemini_tool_vocabulary_consistency.py` (xfail entfernen); Modify `tests/test_provider_config_contracts.py` (Abgleich `:60`, nicht neu gelesen)
+**Interfaces:** Consumes: Entscheidung N3. Produces: ein Vokabular je Oberfläche; Test aus Task 2 ohne xfail grün.
+- [ ] Step 1: xfail-Marker entfernen → Test rot (strict würde sonst XPASS-Fehler zeigen, erst nach Angleichung).
+- [ ] Step 2: Werte laut Spec angleichen; Guards/Adapter-Tests prüfen (`tests/test_antigravity_hooks_registration.py`, `tests/test_hook_common_lib.py`).
+- [ ] Step 3: `python3 -m pytest tests/test_gemini_tool_vocabulary_consistency.py tests/test_antigravity_hooks_registration.py tests/test_provider_config_contracts.py -q`; `python3 scripts/sync.py --validate`.
+- [ ] Step 4: commit `fix: align gemini tool vocabulary to one target (#1171)`
+- Defaults (Agent-Discovery, Ablageort) werden nur laut Spec 0c geändert, nie vorher (#1160 Vorschlag 3).
+
+### Task 10: #854 — Gemini-Commands auf Skills umziehen (gesperrt durch Task 0c und Task 5, nach B)
+**Agent:** senior-developer
+**Files:** Modify `scripts/lib/commands.py` (`sync_commands_for_provider` `:147`, Format-Dispatch `:259-266`); Modify `config/ai-providers.yaml` (`Gemini.has_commands`/`commands_dir`/`commands_ext`/`commands_format` `:179-182`, Skills-Ziel `skills_dir: .gemini/skills` `:214`); Create `tests/test_commands_skill_format.py`; Modify `config/provider-capabilities.yaml` (`commands`-Verdikt)
+**Interfaces:** Consumes: Spec 0c; bisherige Formate `markdown|continue|toml` (`commands.py:165-167`, unbekannter Wert wirft einen Fehler `:263-266`). Produces: neues datengesteuertes `commands_format: skill` (Ordner `<name>/SKILL.md`, Frontmatter `name`/`description`), Cleanup alter `.gemini/commands/*.toml` über das Managed-Index-Muster.
+- [ ] Step 1: rote Tests: `test_skill_format_writes_folder_per_command` (Ausgabe `<dir>/<stem>/SKILL.md`), `test_old_toml_commands_removed_via_managed_index`, `test_unknown_commands_format_still_fails`, `test_no_provider_name_branch_in_commands_py`.
+- [ ] Step 2: implementieren; Provider-Verhalten nur über `commands_format`.
+- [ ] Step 3: `python3 -m pytest tests/test_commands_skill_format.py tests/test_commands_requires_roles.py -q`; `python3 scripts/sync.py --validate`.
+- [ ] Step 4: commit `feat: emit gemini commands as skills (#854)`
+
+## Ausführungsreihenfolge
+
+Sofort (entscheidungsfrei): Task 1, 2 (nach B), 3, 4, dann 0a, 0b parallel zu Spec-Arbeit. Probe-gesperrt: 5, 6, 0c, 9, 10. Spec-gesperrt: 7 (0a), 8 (0b). Dateikonflikt: `config/ai-providers.yaml` wird von Task 3, 8, 9, 10 berührt, daher strikt sequentiell (3 vor 8 vor 9 vor 10); `scripts/lib/mcp_provider_config.py` nur Task 7.
+
+## Frische-Check-Referenzen
+
+- scripts/hermes_export.py
+- scripts/hermes_export.py::export_skill_pack
+- scripts/hermes_export.py::resolve_abstract_tier
+- scripts/hermes_export.py::collect_role_meta
+- scripts/hermes_export.py::main
+- scripts/hermes_export.py::_YAML_AVAILABLE
+- scripts/lib/roles.py::load_roles_config
+- scripts/lib/io.py
+- scripts/lib/config.py
+- scripts/lib/config.py::_validate_providers
+- scripts/lib/viz.py::_get_terminal_tool
+- scripts/lib/providers.py::load_providers_config
+- scripts/lib/frontmatter.py::load_provider_tools_config
+- scripts/lib/provider_transform.py::_map_claude_tools_to_gemini_tools
+- scripts/lib/mcp_provider_config.py
+- scripts/lib/mcp_provider_config.py::_build_connection_entry
+- scripts/lib/mcp_provider_config.py::_build_mcp_entries
+- scripts/lib/mcp_provider_config.py::_resolve_stdio_command
+- scripts/lib/plugins.py
+- scripts/lib/commands.py::sync_commands_for_provider
+- scripts/lib/agent_sync.py
+- config/ai-providers.yaml
+- config/provider-tools.yaml
+- config/provider-capabilities.yaml
+- config/provider-bootstrap.yaml
+- config/plugin-catalog.yaml
+- config/role-defaults.yaml
+- tests/test_hermes_export.py
+- tests/test_mcp_config.py
+- tests/test_commands_requires_roles.py
+- tests/test_antigravity_hooks_registration.py
+- tests/test_hook_common_lib.py
+- tests/test_provider_config_contracts.py
+- tests/test_gemini_tool_vocabulary_consistency.py
+- tests/test_opencode_options_passthrough_note.py
+- tests/test_antigravity_probe_runbook.py
+- tests/test_opencode_probe_runbook.py
+- tests/test_hermes_provider_target.py
+- tests/test_commands_skill_format.py
+- docs/analysis/evidence/2026-09-30-runtime-opencode-v1.md
+- docs/analysis/2026-09-30-provider-audit-docs-part1.md
+- docs/analysis/2026-09-30-provider-audit-runtime-consolidation.md
+- docs/analysis/runbooks/antigravity-runtime-probe.md
+- docs/analysis/runbooks/opencode-request-options-probe.md
+- docs/guides/hermes-integration.md
+- docs/specs/2026-11-11-814-mcp-stdio-cwd-spec.md
+- docs/specs/2026-11-11-800-hermes-provider-target-spec.md
+- docs/specs/2026-11-11-gemini-target-platform-spec.md
+- knowledge/wiki/concepts/provider-agnostic-policy.md
+- #854
+- #860
+- #1160
+- #1165
+- #1171
+- #1175
+- #800
+- #814
+- #1170
+- #1032
+- #1094
+- #527
+
+## Nicht verifiziert
+
+- Nichts ausgeführt (kein Bash): keine Tests, kein `--validate`, kein `check_plan_refs.py`; Existenz des Skripts unbekannt. Skill `provider-agnostic` unter `.claude/skills/` nicht gefunden (nur Wiki-Seite). Graphify-Hook verlangte `graphify query`, das Werkzeug stand nicht zur Verfügung; Orientierung nur per Grep/Read.
+- Opencode-Quelle nicht gelesen; Aussagen zu `options`-Bucket stammen aus der Evidenzdatei, nicht aus Opencode-Code. Ob ein Capture-Weg für Request-Bodies existiert, ungeprüft.
+- Antigravity-Runtime (`agy`) nicht verfügbar; `pclmul`-Status dieses Hosts nicht geprüft; ob die `gemini`-CLI separat probebar ist, ungeprüft.
+- `cwd`-Unterstützung der Zielformate (`.mcp.json`, Opencode, weitere) nur aus dem Issue-Text, nicht aus Herstellerdoku; Spec 0a muss das belegen.
+- Wo ein Warn-/Validierungslauf für unbekannte `connection`-Keys sinnvoll sitzt (Schreibpfad in `mcp_provider_config.py` jenseits `:320` nicht gelesen); `scripts/lib/plugins.py` hat keinen Validator (nur `probe_plugin_availability` `:77`).
+- Ob außer Gemini weitere Provider ein `tool-name-map["Bash"]` ohne `terminal_tool`-Eintrag haben (Task 2 Step 2), ungeprüft.
+- `scripts/lib/agent_sync.py:417` (Issue-Anker für #800) nicht neu gelesen; `tests/test_provider_config_contracts.py:60` nicht neu gelesen.
+- Messzahlen in #800 (82 Rollen, Description-Längen) nicht nachgemessen; Hermes-seitige Fakten (Skill-Discovery, `delegate_task`) nur aus dem Issue.
+- Bezug von Phase G zum #1085/#1155-Flag aus Phase C: nicht begründet in der Roadmap, hier übernommen.
+- Provider-Cache in `load_roles_config` (Prozess-Cache laut Docstring `scripts/lib/roles.py:56-59`): Tests nutzen frische Tmp-Roots wie in `tests/test_hermes_export.py`; das Verhalten bei `monkeypatch` von `_YAML_AVAILABLE` wurde nicht gelaufen.
+
+## Self-Review
+
+- Jeder der 7 Issues genau einmal: #860 (Task 4, 5), #1175 (Task 3, 6), #1160 (Task 0c, 9), #1171 (Task 2, 9), #854 (Task 0c, 10), #800 (Task 0b, 1, 8), #814 (Task 0a, 7).
+- Spec-Gates: 3 (Task 0a, 0b, 0c); M/L/XL-Tasks (7, 8, 9, 10) sind bis Freigabe nicht ausführbar; S-Tasks (1 bis 4) direkt.
+- Signaturen mit Datei:Zeile aus W belegt: `_build_connection_entry` (`mcp_provider_config.py:187`), `_resolve_stdio_command` (`:167`), `export_skill_pack` (Aufrufstelle `hermes_export.py:541-542`; die Signatur selbst nicht gelesen, nur Aufrufkontext), `main` (`:655`), `resolve_abstract_tier` (`:217`), `load_roles_config` (`roles.py:53`), `_get_terminal_tool` (`viz.py:689`), `sync_commands_for_provider` (`commands.py:147`). Neue Symbole (`unknown_connection_keys`, `commands_format: skill`) sind als "Produces" markiert.
+- Keine TBD/TODO-Platzhalter außer ausdrücklich gesperrten, benannten Gates; neue Entscheidungen N1 bis N4 mit Empfehlung zuerst.
+- Provider-Differenzen nur über Config-Keys/Format-Werte; Test auf Provider-Namensliteral in Task 8/10.
