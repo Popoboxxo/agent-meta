@@ -26,7 +26,7 @@ Spec-Lage je Issue: #1181 nutzt die oben genannte Spec (APPROVED, Rev. 1.4). #12
 
 - Python 3.9-kompatibel (kein `X | Y`-Typsyntax ohne `from __future__ import annotations`, kein `match`); nur stdlib + PyYAML. Bash-Teile bash-3.2-kompatibel (kein `mapfile`, keine assoziativen Arrays).
 - Provider-agnostisch: Unterschiede über Config-Keys/Capability-Flags (z. B. `hook-agent-id` in `config/ai-providers.yaml:64`), nie über `if provider == "Name"`.
-- Commits: Englisch, Conventional Commits, Subject <= 72 Zeichen, ein Commit pro Task; Bodies später als Datei, hier nur Subject-Zeilen. Ein PR für die gesamte Phase D (Entscheidung 17; #1141 als letzter Teil, Entscheidung 35). Trailer (z. B. `Co-Authored-By`) werden vom Task-Prompt wörtlich vorgegeben und vom Git-Agenten 1:1 übernommen (Entscheidung 25); der Plan selbst setzt keine Trailer.
+- Commits: Englisch, Conventional Commits, Subject <= 72 Zeichen, ein Commit pro Task; Bodies später als Datei, hier nur Subject-Zeilen. PR-Schnitt (Entscheidung 17, präzisiert durch Entscheidung 52): Phasen-PR D enthält nur die zum PR-Zeitpunkt ausführbaren Tasks; gesperrte bzw. spec-gesteuerte Tasks (offene Spec-Gates Task 0/1/5/11 und deren Impl-Tasks 7/8/9/12, Task 2b bei positivem Machbarkeitsbefund) laufen in genau einem Nachfolge-PR der Phase D (max. 2 PRs je Phase). #1141 bleibt der letzte Teil (Entscheidung 35), ggf. im Nachfolge-PR. Trailer (z. B. `Co-Authored-By`) werden vom Task-Prompt wörtlich vorgegeben und vom Git-Agenten 1:1 übernommen (Entscheidung 25); der Plan selbst setzt keine Trailer.
 - Kein `isolation: "worktree"` beim Spawnen von Subagenten.
 - Commit- und PR-Texte ohne Closing-Keywords (Closes/Fixes/Resolves); Issues nur manuell nach Evidenz-Kommentar schließen (Entscheidung 38e).
 - Echte Agenten-/Harness-Läufe (Task 3 Step 4, Task 4 Dry-Run) verbrauchen Modell-Tokens: nur nach Kostenschätzung und ausdrücklichem User-Ja.
@@ -92,7 +92,7 @@ Spec-Lage je Issue: #1181 nutzt die oben genannte Spec (APPROVED, Rev. 1.4). #12
 
 ```
 Strom A (#1181):   Phase F (#1188) fertig  -->  Plan-Block T1..T16 (Referenz)  -->  Gate G-A   (Entscheidung 19)
-Strom B (Doku):    Task 2 (#1172) -> Task 3 (#1176) -> Task 4 (#1168, Entscheidung 25 beantwortet)
+Strom B (Doku):    Task 2a (#1172 Machbarkeit + Spec-Gate, Entscheidung 47) -> Task 2 (#1172 Doku, Fallback) -> [Task 2b bedingt] -> Task 3 (#1176) -> Task 4 (#1168, Entscheidung 25 beantwortet)
 Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
                    Task 0 (Spec #1210 Gate)
                    Task 5 (Spec-Gate #1169) -> Task 6 (#1169 Bench) -> Task 7 (#1169 Single-Parse)
@@ -165,19 +165,44 @@ Strom D (#1141):   Block A (Gate G-A, letzter Task T14) -> Task 9 -> Task 11 (Sp
 
 ---
 
-### Task 2: #1172 Merge-Muster dokumentieren (S)
+### Task 2a: #1172 Machbarkeit Permission-Regel für den `git`-Agenten (Entscheidung 47, zuerst)
+
+**Role:** `se-architect` (Befund), `concept-specifier` + `concept-reviewer` (Spec), User-Freigabe.
+**Files:** Create `docs/specs/2026-11-11-git-agent-merge-permission-spec.md` (nur bei positivem Befund aus Step 1-2; sonst Befund als Issue-Kommentar-Entwurf unter `.tmp/`).
+**Interfaces:** Consumes Issue #1172 Vorschlag 3, Entscheidung 47. Produces Machbarkeitsbefund (ja/nein je Provider, mit file:line) und, bei ja, eine Spec für Task 2b.
+
+- [ ] Step 1: Evidenz im Repo am Ausführungsstand sammeln (Vorbefund `9aa0e0c0`, nicht abschließend): Rollen-Override `permission-mode-overrides` (`config/project-config.schema.json:518-520`, "Override the default permissionMode per role"); `subagent_permissions` (`config/project-config.schema.json:1617`, nur warn/strict-Politik für Dispatches); Provider-Flag `inject-permission-mode` (`config/ai-providers.yaml:127`); Settings-Key `permissions.additionalDirectories` (`config/ai-providers.yaml:82`); Module `scripts/lib/permissions.py`, `scripts/lib/subagent_permissions.py`. Frage je Provider: Lässt sich darüber eine Allow-Regel erzeugen, die NUR für den `git`-Agenten einen Merge (`gh pr merge`/`git merge`) freigibt? Ergebnis mit file:line; was nicht belegbar ist, als "nicht verifiziert" führen.
+- [ ] Step 2: Externe Grenze prüfen: Der in #1172 beobachtete Block kommt vom Claude-Code-Auto-Mode-Classifier (außerhalb des Repos). Ob eine Repo-generierte Permission-Regel den Classifier überhaupt beeinflusst, mit Quelle (URL, Abrufdatum) belegen; sonst "nicht verifiziert", nicht raten.
+- [ ] Step 3: Security Boundary bewerten: Die Regel erweitert Rechte (Merge ohne Review-Gate). Spec muss festlegen, dass sie rollengebunden ist (nur `git`), provider-agnostisch über Config-Key/Capability-Flag ausgedrückt wird (kein `if provider == ...`), die Merge-Policy (#783) nicht unterläuft und Branch-Guard/DoD-Push-Check unberührt bleiben. Einstufung Convention vs. Security Boundary nach `.claude/rules/branch-guard.md` angeben.
+- [ ] Step 4 (Spec-Gate): Bei positivem Befund Spec schreiben, `concept-reviewer`-Review, User-Freigabe; erst dann `Status: APPROVED` und Task 2b entsperrt. Bei negativem Befund: kein Spec, Task 2b entfällt, Befund im Issue-Kommentar (#1172) festhalten; Fallback ist der in Task 2 dokumentierte Merge-Pfad.
+- [ ] Step 5: commit (nur bei Spec) `docs: spec git agent merge permission rule (#1172)`
+- Akzeptanz: Befund je Provider mit file:line oder "nicht verifiziert"; Security-Boundary-Abschnitt vorhanden; Spec nur mit User-Ja auf APPROVED.
+
+### Task 2: #1172 Merge-Muster dokumentieren (S, Fallback-Pfad)
 
 **Role:** `developer`.
 **Files:** Modify `rules/1-generic/use-orchestrator.md` (`## Git Delegation`, `:85-93`), `agents/1-generic/orchestrator.md` (§7, `:258-276`), `agents/1-generic/git.md` (`## 4. Operation`, `:52-62`). Test: Create `tests/test_merge_pattern_docs.py`.
 **Interfaces:** Consumes Issue #1172 (Beobachtung: Auto-Mode-Classifier blockiert Merge über orchestrator -> git, Main Chat -> git funktioniert; Classifier liegt außerhalb des Repos, nicht reproduziert). Produces eine gerenderte Regel in drei Templates.
 
 - [ ] Step 1: Failing Test `tests/test_merge_pattern_docs.py::test_merge_pattern_in_three_templates`. Rendert die drei Dateien (gleiches Hilfsmittel wie `tests/test_orchestrator_worker_report_contract.py`, Struktur dort ansehen) und asserted je Datei: der Text enthält den Issue-Verweis `#1172` und den Verweis `#783`, im gerenderten Rule-Text genau einmal. Erwartung vor der Änderung: FAIL (heute kein Treffer für `#1172` in den drei Dateien).
-- [ ] Step 2: Text einfügen. Inhalt (ohne Fantasiebehauptung): Merges freigegebener PRs werden vom Main Chat direkt an den `git`-Agenten dispatched; der Weg orchestrator -> git wurde in einem Audit (2026-11-06) vom Claude-Code-Auto-Mode-Classifier als "Merge Without Review" blockiert, auch nach User-Freigabe im Main Chat; Ursache liegt außerhalb dieses Repos und ist nicht reproduziert. Alternative: explizite Permission-Regel für den `git`-Agenten. Verweis auf #783 (Merge-Policy, offen, Phase I).
+- [ ] Step 2: Text einfügen. Inhalt (ohne Fantasiebehauptung): Merges freigegebener PRs werden vom Main Chat direkt an den `git`-Agenten dispatched; der Weg orchestrator -> git wurde in einem Audit (2026-11-06) vom Claude-Code-Auto-Mode-Classifier als "Merge Without Review" blockiert, auch nach User-Freigabe im Main Chat; Ursache liegt außerhalb dieses Repos und ist nicht reproduziert. Dieser Pfad bleibt Fallback (Entscheidung 47); die Permission-Regel für den `git`-Agenten wird nur mit Verweis auf das Ergebnis von Task 2a erwähnt (gebaut in Task 2b oder als nicht machbar belegt). Verweis auf #783 (Merge-Policy, offen, Phase I).
 - [ ] Step 3: Pro Template in `{{#if ROLE_GIT_ACTIVE}}` rendern (bestehende Variable, `use-orchestrator.md:87`). Achtung: `:87` liegt innerhalb `{{#unless AUTO_COMMIT_ENABLED}}` (`:86-88`); dieses Repo rendert den `AUTO_COMMIT_ENABLED`-Zweig (`:89-91`). Den Absatz deshalb außerhalb beider Zweige einfügen (nach `:92`), sonst fehlt er im gerenderten `.claude/rules/use-orchestrator.md` und die Akzeptanz unten schlägt fehl.
 - [ ] Step 4: Test PASS: `python3 -m pytest tests/test_merge_pattern_docs.py::test_merge_pattern_in_three_templates`; `python3 scripts/sync.py --validate` Exit 0.
 - [ ] Step 5: commit `docs: document supported merge dispatch pattern (#1172)`
 - Akzeptanz (messbar): die drei Quelldateien enthalten den Merge-Absatz; gerendertes `.claude/rules/use-orchestrator.md` nach `python3 scripts/sync.py` enthält ihn (Grep Treffer = 1). Issue-AC 3 ("Doc states orchestrator path blocked ... observed reason") durch den Satz zum Audit erfüllt.
-- Offen (Issue Vorschlag 3, "permission rule scoped to git agent"): Ob dies in diesem Repo eine Provider-Permission-Konfiguration erlaubt, wird nicht in diesem Task geklärt (keine Evidenz). Nur der Doku-Teil ist Umfang dieser Phase. Im Issue-Kommentar festhalten.
+- Issue Vorschlag 3 ("permission rule scoped to git agent"): beantwortet durch Entscheidung 47 (bauen); Machbarkeit in Task 2a, Umsetzung bedingt in Task 2b.
+
+### Task 2b: #1172 Permission-Regel für den `git`-Agenten bauen (bedingt, nach Task 2a APPROVED)
+
+**Role:** `developer`. **Voraussetzung:** Task 2a mit positivem Befund und Spec `Status: APPROVED`. Sonst entfällt der Task (Fallback Task 2). Spec-gesteuert, daher Nachfolge-PR der Phase D (Entscheidung 52).
+**Files:** laut Spec aus Task 2a (Kandidaten aus dem Vorbefund: `config/project-config.schema.json`, `config/ai-providers.yaml`, `scripts/lib/permissions.py`); Test: Create `tests/test_git_agent_merge_permission.py`.
+**Interfaces:** Consumes Spec Task 2a. Produces die generierte, rollengebundene Regel; Ausdruck über Config-Key/Capability-Flag, keine Provider-Verzweigung.
+
+- [ ] Step 1: Failing Tests laut Spec-Testmatrix: Regel nur im generierten Artefakt der `git`-Rolle; keine andere Rolle erhält sie; Provider ohne Capability erhält keine Regel (Fallback-Doku bleibt).
+- [ ] Step 2: Minimal-Implementierung laut Spec (Python 3.9-kompatibel, stdlib + PyYAML).
+- [ ] Step 3: `python3 -m pytest tests/test_git_agent_merge_permission.py tests/test_merge_pattern_docs.py`; `python3 scripts/sync.py --validate` Exit 0.
+- [ ] Step 4: commit `feat: scope merge permission rule to git agent (#1172)`
+- Akzeptanz: Spec-AC erfüllt; keine Änderung an Branch-Guard/DoD-Push-Check; Merge-Pfad aus Task 2 bleibt dokumentiert.
 
 ### Task 3: #1176 Wartestrategie für async Sub-Agents (S)
 
@@ -286,7 +311,7 @@ Strom D (#1141):   Block A (Gate G-A, letzter Task T14) -> Task 9 -> Task 11 (Sp
 **Interfaces:** Consumes Issue #1141 (Body und Akzeptanzkriterien), Entscheidung 35. Lesen: `config/project-config.schema.json` (Top-Level-`properties`, `additionalProperties` `:2854`, `_comment` `:12`); `scripts/lib/config.py` (`_schema_top_level_props` `:256-263`, `_non_object_top_level_keys` `:266-277`, `_normalize_null_blocks` `:280-297`, `_object_top_level_keys` `:302-307`, `_normalize_non_mapping_blocks` ab `:310`, `_validate_config` `:636`, jsonschema-Gate `:676-685`); Leser von `rules-preset`, `test-repo`, `backup`, `mcp`. Produces Spec für Task 12.
 
 - [ ] Step 1: Leser der vier Schlüssel in `scripts/` und `config/` am Ausführungsstand neu belegen (Vorbefund `9aa0e0c0` siehe Abweichung #1141: `rules-preset` Skalar, `test-repo`/`backup` Mapping, Top-Level-`mcp` ohne Leser). Typ je Schlüssel mit file:line. `mcp` wird laut Entscheidung 5/35 aufgenommen; ohne Leser schlägt die Spec einen Typ mit Begründung vor, die Spec-Freigabe (Step 4) bestätigt ihn.
-- [ ] Step 2: Spec schreiben: (a) Schlüsselliste mit Typ und Beleg; (b) Warnregel: unbekannter Top-Level-Schlüssel erzeugt eine stderr-Warnung im Stil von `config.py:703-708`, kein Fehler, Sync läuft weiter; (c) "did you mean" über `difflib.get_close_matches` gegen die Schema-Properties, Cutoff in der Spec festgelegt; (d) Schema bleibt offen (`additionalProperties: true`, `:2854`); die Issue-Option `additionalProperties: false` ist ausgeschlossen (Entscheidung 35); (e) Typ-Konsequenz: Skalar-Typ landet in `_non_object_top_level_keys` (`config.py:273-277`) und Null-Werte werden entfernt (`:280-297`); Typ `object` wird auf `{}` normalisiert (`:302-318`); die Typwahl muss zum Leser passen; (f) `_comment` bleibt unverändert (`:12`); (g) Provider-agnostisch, keine Provider-Verzweigung; (h) Scope: `--validate` (Issue-AC) und `--audit-config` (Issue nennt beide): Entscheidung in der Spec, nicht geraten; (i) `mcp`-Typ nach Step 1 (Offene Entscheidungen Punkt 4).
+- [ ] Step 2: Spec schreiben: (a) Schlüsselliste mit Typ und Beleg; (b) Warnregel: unbekannter Top-Level-Schlüssel erzeugt eine stderr-Warnung im Stil von `config.py:703-708`, kein Fehler, Sync läuft weiter; (c) "did you mean" über `difflib.get_close_matches` gegen die Schema-Properties, Cutoff in der Spec festgelegt; (d) Schema bleibt offen (`additionalProperties: true`, `:2854`); die Issue-Option `additionalProperties: false` ist ausgeschlossen (Entscheidung 35); (e) Typ-Konsequenz: Skalar-Typ landet in `_non_object_top_level_keys` (`config.py:273-277`) und Null-Werte werden entfernt (`:280-297`); Typ `object` wird auf `{}` normalisiert (`:302-318`); die Typwahl muss zum Leser passen; (f) `_comment` bleibt unverändert (`:12`); (g) Provider-agnostisch, keine Provider-Verzweigung; (h) Scope: `--validate` (Issue-AC) UND `--audit-config` (Entscheidung 48). Pfad gemessen auf `9aa0e0c0`: `--audit-config` baut den Kontext über `_build_context` (`scripts/sync.py:836`), das ruft `load_config` (`scripts/lib/cli_commands.py:684`), das ruft `_validate_config` (`scripts/lib/config.py:385`); erst danach dispatcht `scripts/sync.py:844` an `_handle_audit_config` (`scripts/lib/cli_commands.py:784`). Eine Warnung in `_validate_config` erscheint damit auf stderr auch bei `--audit-config`, ohne zweiten Aufrufpunkt. `audit_config()` selbst (`scripts/lib/config_audit.py:235`, liest das YAML separat `:280`) erzeugt keinen Report-Eintrag; ein zusätzlicher Report-Finding ist nicht Teil von Entscheidung 48 und wird nicht geplant; (i) `mcp`-Typ nach Step 1 (Offene Entscheidungen Punkt 4).
 - [ ] Step 3: Review durch `concept-reviewer`; Findings einarbeiten.
 - [ ] Step 4: User-Freigabe einholen. Erst dann `Status: APPROVED` setzen.
 - Akzeptanz: Spec enthält Schlüsselliste mit Typ und file:line je Schlüssel, Warnformat, did-you-mean-Regel, Begründung "Schema bleibt offen", Typ-Konsequenz, Testmatrix; Kopf `Status: APPROVED` nur nach User-Ja; `python3 scripts/sync.py --validate` Exit 0.
@@ -298,12 +323,12 @@ Strom D (#1141):   Block A (Gate G-A, letzter Task T14) -> Task 9 -> Task 11 (Sp
 **Files:** Modify `config/project-config.schema.json` (Properties `rules-preset`, `test-repo`, `backup`, `mcp` mit Typen laut Spec; `additionalProperties` bleibt `true`, `:2854`); Modify `scripts/lib/config.py` (neue Funktion, Aufruf in `_validate_config` nach `:674`, also vor dem jsonschema-Gate `:676`); Create `tests/test_config_unknown_keys.py`; Modify `scripts/admin-server.py` (`_RUNTIME_ONLY_SECTIONS` ohne `rules-preset`/`backup`, aus E-T4) und `tests/test_admin_whitelist_drift.py` (erwartete Anzahl 6, aus E-T4).
 **Interfaces:** Produces `_warn_unknown_top_level_keys(config: dict, config_path: Path) -> None`: schreibt je unbekanntem Top-Level-Schlüssel eine stderr-Warnung, optional mit Vorschlag aus `difflib.get_close_matches(key, known, n=1, cutoff=<Spec>)`; bekannte Schlüssel = `_schema_top_level_props()` (`config.py:256`). Consumes Spec aus Task 11.
 
-- [ ] Step 1: Failing Tests in `tests/test_config_unknown_keys.py`: `test_misspelled_top_level_key_warns` (`dod-presett` gibt Warnung mit `dod-presett` und Vorschlag `dod-preset`), `test_unknown_key_without_suggestion_warns` (`zzz-unknown`), `test_known_keys_no_warning` (`rules-preset`, `test-repo`, `backup`, `mcp`, `_comment`, `$schema` erzeugen keine Warnung), `test_repo_project_yaml_no_unknown_key_warning` (`.meta-config/project.yaml` des Repos, Lade-Muster aus `tests/test_config_audit.py`), `test_schema_keeps_top_level_open` (Schema-Top-Level `additionalProperties is True`), `test_warning_runs_without_jsonschema` (Modul-Flag `_JSONSCHEMA_AVAILABLE`, `config.py:111`, geprüft in `_validate_config` `:676`, per Monkeypatch auf `False`; Warnung bleibt). FAIL erwartet.
+- [ ] Step 1: Failing Tests in `tests/test_config_unknown_keys.py`: `test_misspelled_top_level_key_warns` (`dod-presett` gibt Warnung mit `dod-presett` und Vorschlag `dod-preset`), `test_unknown_key_without_suggestion_warns` (`zzz-unknown`), `test_known_keys_no_warning` (`rules-preset`, `test-repo`, `backup`, `mcp`, `_comment`, `$schema` erzeugen keine Warnung), `test_repo_project_yaml_no_unknown_key_warning` (`.meta-config/project.yaml` des Repos, Lade-Muster aus `tests/test_config_audit.py`), `test_schema_keeps_top_level_open` (Schema-Top-Level `additionalProperties is True`), `test_warning_runs_without_jsonschema` (Modul-Flag `_JSONSCHEMA_AVAILABLE`, `config.py:111`, geprüft in `_validate_config` `:676`, per Monkeypatch auf `False`; Warnung bleibt), `test_audit_config_shows_unknown_key_warning` (Entscheidung 48: `python3 scripts/sync.py --audit-config` als Subprozess gegen eine tmp-Config mit `dod-presett`; stderr enthält die Warnung, Exit-Code unverändert gegenüber der Config ohne Tippfehler). FAIL erwartet.
 - [ ] Step 2: Schema-Properties ergänzen (Typen und `description` laut Spec). Schema-Teil der Tests grün. Querbezug Phase E (E-T4, läuft vor D): im selben Commit `rules-preset` und `backup` aus `_RUNTIME_ONLY_SECTIONS` in `scripts/admin-server.py` entfernen und in `tests/test_admin_whitelist_drift.py` `test_runtime_only_count_is_eight` auf 6 senken (Name/Assertion anpassen); sonst werden `test_runtime_only_equals_whitelist_minus_schema` und der Zähltest rot (`2026-11-11-phase-e-artifact-locations.md:239-245`). Mitlaufen: `python3 -m pytest tests/test_admin_whitelist_drift.py`.
 - [ ] Step 3: `_warn_unknown_top_level_keys` implementieren (stdlib only), Aufruf in `_validate_config`.
 - [ ] Step 4: `python3 -m pytest tests/test_config_unknown_keys.py`; Regression `python3 -m pytest tests/test_config_null_blocks.py tests/test_config_audit.py tests/test_config_variable_fallbacks.py tests/test_spec_plan_config_schema.py`; `python3 scripts/sync.py --validate` Exit 0 ohne neue Warnung für das Repo-`project.yaml`.
 - [ ] Step 5: commit `fix: warn on unknown top-level config keys (#1141)`
-- Akzeptanz: Issue-#1141-AC 1 bis 3 erfüllt (Warnung im `--validate`; Repo-Config ohne neue Warnung; Regressionstest für Tippfehler-Key grün); Schema-Top-Level bleibt offen; keine Provider-Verzweigung.
+- Akzeptanz: Issue-#1141-AC 1 bis 3 erfüllt (Warnung im `--validate`; Repo-Config ohne neue Warnung; Regressionstest für Tippfehler-Key grün); Warnung auch bei `--audit-config` (Entscheidung 48); Schema-Top-Level bleibt offen; keine Provider-Verzweigung.
 
 ---
 
@@ -315,8 +340,8 @@ Strom D (#1141):   Block A (Gate G-A, letzter Task T14) -> Task 9 -> Task 11 (Sp
 **Files:** keine Änderungen.
 
 - [ ] Step 1: `python3 scripts/sync.py --validate` Exit 0; `python3 -m pytest tests/test_orchestrator_guard_hook.py tests/test_hook_common_lib.py tests/test_hook_drift.py tests/test_repo_containment_hook.py tests/test_dod_push_check_hook.py tests/test_orchestrator_worker_report_contract.py tests/test_config_unknown_keys.py` grün.
-- [ ] Step 2: Je Issue Evidenz-Kommentar vorbereiten (Dateien, Tests, offene Reste). Kommentar zuerst, dann manuell schließen, keine Closing-Keywords in Commit/PR (Entscheidung 38e). Schließen nur nach Freigabe: #1181 (Plan komplett), #1172, #1169 (Messwerte), #1141 (nach Task 12). #1176 und #1168 nur schließen, wenn der manuelle/Dry-Run-Nachweis vorliegt, sonst offen mit Rest. #1210/#1217 je nach Ausgang der Spec.
-- Akzeptanz: Prüfbefehle grün; Commit-Subject-Liste der Phase vollständig (ein Commit je Task); genau ein PR für Phase D (Entscheidung 17), einschließlich #1141 (Entscheidung 35).
+- [ ] Step 2: Je Issue Evidenz-Kommentar vorbereiten (Dateien, Tests, offene Reste). Kommentar zuerst, dann manuell schließen, keine Closing-Keywords in Commit/PR (Entscheidung 38e). Schließen nur nach Freigabe: #1181 (Plan komplett), #1172 (nach Task 2 und Task 2b bzw. belegtem Negativbefund aus Task 2a), #1169 (Messwerte), #1141 (nach Task 12). #1176 und #1168 nur schließen, wenn der manuelle/Dry-Run-Nachweis vorliegt, sonst offen mit Rest. #1210/#1217 je nach Ausgang der Spec.
+- Akzeptanz: Prüfbefehle grün; Commit-Subject-Liste der Phase vollständig (ein Commit je Task); höchstens zwei PRs für Phase D (Entscheidung 17, präzisiert durch 52): Phasen-PR mit den ausführbaren Tasks, ein Nachfolge-PR mit den gesperrten/spec-gesteuerten Tasks; #1141 als letzter Teil (Entscheidung 35). Task 2b nur, wenn Task 2a positiv und APPROVED.
 
 ## Entscheidungen (beantwortet)
 
@@ -327,19 +352,22 @@ Quelle: Roadmap-Entscheidungen 17-35 und 38a (User-Antworten, bindend). Die Zuor
 3. **D-neu-3 (#1176) = Entscheidung 34:** Nur dokumentieren mit vorhandenen Tools (`SendMessage`, `TaskStop`). `Monitor` wird nicht gewährt; keine Änderung an `config/ai-providers.yaml:133`.
 4. **D-neu-4 (#1210, bedingt) = Entscheidung 34:** Ohne Payload-Rollenfeld: Convention boundary dokumentieren (Option 3 des Issues), Option 2 (Secret) entfällt. Endgültig erst nach Evidenz aus Task 0 Step 1; nur bei negativer Evidenz, danach erneute User-Bestätigung (Entscheidung 38a).
 5. **Entscheidung 28 (#1169):** neue Funktion `hook_json_get_many` (ein Interpreter-Start, NUL-getrennt, `read -r -d ''`, bash 3.2, kein `eval`). Spec braucht User-Freigabe vor Implementierung; Abstimmung mit Phase H (#1161, Punkt 5). Task 5 und 7 entsprechend.
-6. **Entscheidung 17 (Phase-PR):** ein PR für Phase D, ein Commit je Task. Umgesetzt in Globalen Constraints und Task 10. Durch Entscheidung 35 nicht geändert (#1141 gehört in dieselbe PR).
+6. **Entscheidung 17 (Phase-PR):** ein PR für Phase D, ein Commit je Task. Umgesetzt in Globalen Constraints und Task 10. Durch Entscheidung 35 nicht geändert (#1141 gehört in dieselbe PR). Durch Entscheidung 52 präzisiert: max. 2 PRs (Phasen-PR + Nachfolge-PR für gesperrte/spec-gesteuerte Tasks), siehe Punkt 11.
 7. **Entscheidung 35 (#1141):** Kette `#1187 -> #1186 -> #1188 -> #1181 -> #1141`. #1141 ist der letzte Teil der Phase-D-PR nach #1181 und hat Klasse M: Spec-Gate Task 11, Implementierung Task 12. Inhalt: Warnung bei unbekannten Top-Level-Schlüsseln, Schema bleibt offen (`additionalProperties: true`), fehlende gültige Schlüssel ergänzen. Phase D = 8 Issues; Summe 89 (Phase F = 6, Phase-F-Task 5 entfällt als Querverweis auf D). Der frühere offene Konflikt "#1141 vs. Kette" ist damit beantwortet.
 8. **Entscheidung 38a (#1210, Konflikt Entscheidung 2 vs. D-neu-4):** Beide schließen sich nicht aus. D-neu-4 gilt nur bei negativer Evidenz aus Task 0 Step 1 (kein vertrauenswürdiges Rollenfeld). Danach bestätigt der User erneut. Task 0 und Task 8 sind entsprechend formuliert. Vorher offen gelistete Frage (frühere Liste Punkt 1) ist damit erledigt.
+9. **Entscheidung 47 (#1172, D Offen 1):** Permission-Regel für den `git`-Agenten BAUEN (weicht von der Planner-Empfehlung "nur dokumentieren" ab). Umsetzung: Task 2a (Machbarkeit + Spec-Gate, zuerst), Task 2b (bedingte Umsetzung); dokumentierter Merge-Pfad (Main Chat -> `git`) in Task 2 bleibt Fallback.
+10. **Entscheidung 48 (#1141, D Offen 5):** `--audit-config` zeigt die Unknown-Key-Warnung ebenfalls (zusätzlich zu `--validate`). Umsetzung: Task 11 Step 2 (h) mit gemessenem Aufrufpfad, Test `test_audit_config_shows_unknown_key_warning` in Task 12.
+11. **Entscheidung 52 (PR-Schnitt):** Phasen-PR nur mit derzeit ausführbaren Tasks; gesperrte/spec-gesteuerte Tasks in einem Nachfolge-PR derselben Phase, max. 2 PRs. Umgesetzt in Globalen Constraints, Task 2b und Task 10.
 
 ## Offene Entscheidungen (neu, ungeklaert)
 
-Nicht durch Entscheidungen 1-38 gedeckt. Nicht entschieden, nicht geraten. Echte User-Fragen sind nur Punkt 1 und 5; Punkte 2-4 sind Verifikationspunkte, die als Task-Schritte laufen (Task 1a, Task 1 Step 2, Task 11 Step 1) und erst bei negativem Befund zur User-Frage werden.
+Nicht durch Entscheidungen 1-38 gedeckt. Nicht entschieden, nicht geraten. Die früheren echten User-Fragen Punkt 1 und 5 sind durch Entscheidung 47 und 48 beantwortet; Punkte 2-4 sind Verifikationspunkte, die als Task-Schritte laufen (Task 1a, Task 1 Step 2, Task 11 Step 1) und erst bei negativem Befund zur User-Frage werden.
 
-1. **#1172 Vorschlag 3 (Permission-Regel für den `git`-Agenten):** Ob dies eine Provider-Permission-Konfiguration im Repo erlaubt, ist nicht belegt. Task 2 dokumentiert nur den Merge-Pfad.
+1. **Beantwortet (Entscheidung 47):** #1172 Vorschlag 3 (Permission-Regel für den `git`-Agenten) wird gebaut, sofern Task 2a die Machbarkeit belegt (Task 2b); sonst Fallback Task 2.
 2. **(Verifikation, Task 1a) Ergebnis Task 1a (`ask` je Provider):** Umgang bei fehlendem `ask`-Support folgt Entscheidung 1 (nicht Teil von 17-35 und 38a: Spec überarbeiten, nicht erzwingen). Offen bis Task 1a-Ergebnis vorliegt.
 3. **(Verifikation, Task 1 Step 2) #1217 Audit `approved`/`denied`:** Ob ein Hook diese Entscheidung überhaupt sieht, ist nicht belegt. Spec begrenzt Audit auf `asked`, bis Evidenz vorliegt (Task 1, Step 2).
 4. **(Verifikation, Task 11 Step 1) #1141 Typ von Top-Level-`mcp`:** Aufnahme ist durch Entscheidung 5/35 entschieden. Offen ist nur der Typ, weil kein Leser für Top-Level-`mcp` existiert (nur `viz.mcp`, `.meta-config/project.yaml:332`, `scripts/admin-server.py:508`). Klärung über das Spec-Gate Task 11 (User bestätigt mit der Spec-Freigabe), keine separate Frage.
-5. **#1141 Scope `--audit-config`:** Issue nennt `--validate` und `--audit-config`; die Akzeptanzkriterien nennen nur `--validate`. Ob `--audit-config` die Warnung ebenfalls zeigt, entscheidet Task 11 Step 2 (h) und der User mit der Spec-Freigabe. Nicht geraten.
+5. **Beantwortet (Entscheidung 48):** #1141 Scope `--audit-config`: Warnung erscheint auch dort (Task 11 Step 2 (h), Test in Task 12).
 
 ## Frische-Check-Referenzen
 
@@ -410,6 +438,15 @@ Nicht durch Entscheidungen 1-38 gedeckt. Nicht entschieden, nicht geraten. Echte
 - symbol: hook-agent-id
 - symbol: primary-role-tools
 - symbol: permissionDecision
+- scripts/lib/cli_commands.py
+- scripts/lib/config_audit.py
+- scripts/lib/permissions.py
+- scripts/lib/subagent_permissions.py
+- config/ai-providers.yaml
+- symbol: _handle_audit_config
+- symbol: _build_context
+- symbol: permission-mode-overrides
+- symbol: inject-permission-mode
 - issue: 1181
 - issue: 1210
 - issue: 1217
@@ -439,17 +476,18 @@ Nicht durch Entscheidungen 1-38 gedeckt. Nicht entschieden, nicht geraten. Echte
 - Ob der Referenzplan #1181 inhaltlich (T5/T8/T16) nach #1190 (Orchestrator-Topologie, PR #1215/#1216) noch passt: nicht geprüft; nur die AC-1-Basis `aaed14c2` ist als gebrochen belegt (siehe Reihenfolge und Abhängigkeiten).
 - Hook-API für `ask` bei Claude Code: nicht verifiziert (Task 1a). Im Repo keine Claude-Belege, `review-policy-gate.sh` existiert nicht.
 - Ob ein Payload-Rollenfeld existiert (Entscheidung 2): nicht verifiziert (Task 0 Step 1).
+- #1172 Machbarkeit der Permission-Regel (Entscheidung 47): nur Kandidaten-Anker gelistet (Task 2a Step 1), Wirkung auf den externen Classifier nicht verifiziert.
 - Auto-Mode-Classifier-Verhalten (#1172) und Harness-Verhalten beim vorzeitigen `SubagentHandback` (#1176): extern, nicht reproduzierbar im Repo.
-- #1141: Ob `--audit-config` die Warnung zeigen soll, ist nicht geklärt (Offene Entscheidungen Punkt 5). Vollständigkeit der Top-Level-Keys gegen Configs anderer Projekte nicht geprüft (Issue-Caveat).
+- #1141: `--audit-config`-Scope durch Entscheidung 48 geklärt; Aufrufpfad read-only gemessen (`scripts/sync.py:836`, `:844`, `scripts/lib/cli_commands.py:684`, `:784`, `scripts/lib/config.py:385`), nicht ausgeführt. Vollständigkeit der Top-Level-Keys gegen Configs anderer Projekte nicht geprüft (Issue-Caveat).
 
 ## Self-Review
 
-- Alle acht Issues genau einmal: #1181 (Block A, Referenz), #1210 (Task 0, 8), #1217 (Task 1a, 1, 9), #1172 (Task 2), #1176 (Task 3), #1168 (Task 4), #1169 (Task 5-7), #1141 (Task 11-12).
-- Spec-Gates: Task 0 (#1210), Task 1 (#1217, nach Task 1a), Task 5 (#1169), Task 11 (#1141); #1181 über vorhandene APPROVED Spec.
+- Alle acht Issues genau einmal: #1181 (Block A, Referenz), #1210 (Task 0, 8), #1217 (Task 1a, 1, 9), #1172 (Task 2a, 2, 2b bedingt), #1176 (Task 3), #1168 (Task 4), #1169 (Task 5-7), #1141 (Task 11-12).
+- Spec-Gates: Task 0 (#1210), Task 2a (#1172, nur bei positivem Machbarkeitsbefund), Task 1 (#1217, nach Task 1a), Task 5 (#1169), Task 11 (#1141); #1181 über vorhandene APPROVED Spec.
 - Dateikonflikte: `orchestrator-guard-impl.sh` nur sequentiell (Block A bis Gate G-A -> Task 7 -> Task 8 -> Task 9); `config/project-config.schema.json` nur sequentiell (Block A -> Task 12); `orchestrator.md` Task 2 vor Task 3; `git.md` Task 2 vor Task 4.
 - Signaturen mit file:line belegt für `hook_json_get` (`hook_common.sh:63`), `hook_json_usable` (`:128`), `hook_known_tool_name` (`:169`), `hook_audit_log_append <logfile> <line>` (`:264`), Guard-Anker (`:239,:262-269,:326,:418-481,:1383-1392,:1535`). `hook_json_get_many` ist neu (Signatur in Task 5 festgelegt). #1141: `_validate_config` (`scripts/lib/config.py:636`), jsonschema-Gate `:676-685`, `_schema_top_level_props` `:256`, `_non_object_top_level_keys` `:266`, `_object_top_level_keys` `:302`; `_warn_unknown_top_level_keys` ist neu (Signatur in Task 12).
 - Keine Platzhalter-Texte; offene Punkte stehen unter Offene Entscheidungen und Nicht verifiziert.
-- Entscheidungen eingearbeitet: 1 (Task 1a vor Spec), 12 (`!`-Befehle), 19 (Reihenfolge), 17 (ein PR, ein Commit je Task), 25 (#1168), 28 (#1169), 34 (D-neu-3, D-neu-4), 35 (#1141, Task 11-12), 38a (#1210, D-neu-4 nur bei negativer Evidenz), 38e (keine Closing-Keywords). Status bleibt DRAFT bis User-Freigabe der Specs (Task 0, 1, 5, 11). Offene Punkte stehen unter "Offene Entscheidungen (neu, ungeklaert)" (Punkte 1-5).
+- Entscheidungen eingearbeitet: 1 (Task 1a vor Spec), 12 (`!`-Befehle), 19 (Reihenfolge), 17 (ein PR, ein Commit je Task), 25 (#1168), 28 (#1169), 34 (D-neu-3, D-neu-4), 35 (#1141, Task 11-12), 38a (#1210, D-neu-4 nur bei negativer Evidenz), 38e (keine Closing-Keywords), 47 (#1172, Task 2a/2b), 48 (#1141 `--audit-config`), 52 (max. 2 PRs je Phase). Status bleibt DRAFT bis User-Freigabe der Specs (Task 0, 1, 2a, 5, 11). Offene Punkte stehen unter "Offene Entscheidungen (neu, ungeklaert)" (Punkte 2-4; 1 und 5 beantwortet).
 - #1141-Befunde: `_comment` ist im Schema vorhanden (`:12`); Top-Level-`mcp` hat keinen Leser (nur `viz.mcp`, `.meta-config/project.yaml:332`); Aufnahme laut Entscheidung 35 fest, Typ über Spec-Gate Task 11.
 - Frische-Check: Stand `9aa0e0c0`; Anker nach Merge von C/E/F erneut messen (siehe Reihenfolge und Abhängigkeiten).
 - Ratchet `_KNOWN_DUPLICATES` (Plan B Task 8): betrifft `ui-ux-designer.md`, `bug-feature-analyzer.md`, `knowledge-curator.md`, `knowledge-migrator.md`; keine davon wird in Phase D oder im #1181-Plan geändert, `orchestrator.md`/`git.md` haben je 1 `{{PROJECT_CONTEXT}}`. Keine Berührung.
