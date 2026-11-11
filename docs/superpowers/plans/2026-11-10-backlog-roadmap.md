@@ -41,7 +41,7 @@ Abweichung zu den Auftragszählern (Sweep-Stand `a41745ed`): #1190 von TEILWEISE
 | 317 | ECHT_OFFEN | viz-dashboard iframe Live-Test, S-M | Subagent, ungeprüft |
 | 329 | TEILWEISE | SE-Baseline/CR-Layer, Design | Subagent, ungeprüft |
 | 330 | TEILWEISE | SE-Metriken, Design | Subagent, ungeprüft |
-| 339 | TEILWEISE | Concept `docs/concepts/se-cascade-optimization-339.md` existiert | Subagent, ungeprüft |
+| 339 | TEILWEISE | Concept archiviert: `docs/concepts/archive/2026-06-se-cascade-optimization-339.md` (alter Pfad existiert auf 9aa0e0c0 nicht; Plan I); Spec `docs/specs/2026-10-07-339-se-housekeeper-standardization.md` | Subagent, ungeprüft |
 | 547 | SCHON_GEBAUT | Cross-Harness Dev-Isolation; Evidenz nur Subagent | Subagent, ungeprüft |
 | 548 | ECHT_OFFEN | RFC | Subagent, ungeprüft |
 | 676 | ECHT_OFFEN | HACS Best Practice; externe HA-Aussagen unverifiziert | Subagent, ungeprüft |
@@ -61,7 +61,7 @@ Abweichung zu den Auftragszählern (Sweep-Stand `a41745ed`): #1190 von TEILWEISE
 | 860 | ECHT_OFFEN | extern blockiert (agy SIGILL pclmul; Owner-Kommentare 2026-10-27/29) | Subagent, ungeprüft |
 | 877 | ECHT_OFFEN | RFC XL; kein Duplikat von #820; `bugfix-wave-plan.md:449` setzt es voraus | Subagent, ungeprüft |
 | 885 | TEILWEISE | Epic: F-01,F-04,F-07,F-08 behoben; F-02,F-03,F-05,F-06 offen; F-09..F-16 unverifiziert; Kinder 933/934/935 CLOSED, 932/936 nicht geprüft | Subagent, ungeprüft |
-| 896 | ECHT_OFFEN | M; Plan `docs/plans/2026-10-07-admin-ui-network-and-manager-plan.md` DRAFT; hängt an #897 | Subagent, ungeprüft |
+| 896 | ECHT_OFFEN | M; Plan `docs/plans/2026-10-07-admin-ui-network-and-manager-plan.md` DRAFT; #897 ist CLOSED (gh 2026-11-11), Abhängigkeit aufgelöst | Subagent, ungeprüft |
 | 898 | TEILWEISE | S; Punkt 2 gebaut `admin-server.py:4730`; Punkt 1 Checkboxen offen `admin-ui.html:7699-7705`; Punkt 3 `pricing-overlay.yaml:7,10` alte Modelle | Subagent, ungeprüft |
 | 946 | ECHT_OFFEN | Entscheidungsissue; 18 Zweifelsbranches auf origin, 9 Stash-Einträge statt 7, `.tmp/cleanup-archive` weg, `docs/838-spec-revision` nur noch im Stash, lokal z.B. `fix/sync-check-tracked-only 35f591e6` ohne Remote | Subagent, ungeprüft |
 | 957 | ECHT_OFFEN | L; Spec `docs/specs/2026-10-11-pr-templates-spec.md` DRAFT | Subagent, ungeprüft |
@@ -70,7 +70,7 @@ Abweichung zu den Auftragszählern (Sweep-Stand `a41745ed`): #1190 von TEILWEISE
 | 969 | TEILWEISE | S; #986 `082aa9b1` `eval_gate.py` gebaut; Baseline-Run braucht User-Freigabe; McNemar zurückgestellt | Subagent, ungeprüft |
 | 977 | TEILWEISE | Tracker; 963-968, 970-976 closed; nur 969 offen; Phasen 2/3 ohne Issues | Subagent, ungeprüft |
 | 1000 | ECHT_OFFEN | M; `progress_paths.py:34-35` | Subagent, ungeprüft |
-| 1004 | ECHT_OFFEN | M; planner.md v1.6.1 ohne `parallel_with`/`conflicts_with`; `orchestrator.md:240-276` | Subagent, ungeprüft |
+| 1004 | ECHT_OFFEN | L (Plan I, Entscheidung 9 ungeteilt; Sweep: M); planner.md v1.6.1 ohne `parallel_with`/`conflicts_with`; `orchestrator.md:258-277` (BARRIER protocol, 9aa0e0c0) | Subagent, ungeprüft |
 | 1007 | SCHON_GEBAUT | PRs #1012, #1016, #1017, #1018, #1019; die 7 "zu bauen"-Punkte nicht einzeln verglichen | Subagent, ungeprüft |
 | 1014 | TEILWEISE | XL; PR #1013 gemergt; P1-P8 querschnittlich nicht | Subagent, ungeprüft |
 | 1085 | ECHT_OFFEN | a `hooks.py:649`; b `--strict` nur für `--doctor` `sync.py:123-128`; c `gitignore.py:12,256,467` | Subagent, ungeprüft |
@@ -107,7 +107,7 @@ Abweichung zu den Auftragszählern (Sweep-Stand `a41745ed`): #1190 von TEILWEISE
 | 1188 | TEILWEISE | Spec `docs/specs/2026-11-09-issue-label-taxonomy-spec.md` + Plan APPROVED, kein Code; `sync.py:456` nur `--label` | Subagent, ungeprüft |
 | 1189 | ECHT_OFFEN | M; `admin-server.py:311`; Plan `docs/plans/2026-11-09-1189-tmp-sink-pin-plan.md` APPROVED via PR #1191, Fix fehlt | Main Chat geprüft |
 | 1190 | SCHON_GEBAUT | PR #1218 gemergt (9aa0e0c0, 2026-11-11T06:41:30Z), Issue automatisch geschlossen 2026-11-11T06:41:32Z, Beleg-Kommentar nachreichen; ADR 0002, `topology.py` | gh read-only (Entscheidung 38f), Beleg-Kommentar fehlt |
-| 1194 | ECHT_OFFEN | S; `context.py:1710`, `opencode_v2_config.py:513` | Subagent, ungeprüft |
+| 1194 | ECHT_OFFEN | S; `context.py` `apply_settings_surface_shape` (9aa0e0c0 `:1815`, Sweep-Anker `:1710` veraltet), `opencode_v2_config.py:513` | Subagent, ungeprüft |
 | 1195 | ECHT_OFFEN | M; `sync_pipeline.py:946` | Subagent, ungeprüft |
 | 1197 | ECHT_OFFEN | S | Subagent, ungeprüft |
 | 1198 | ECHT_OFFEN | S, P1; 18 Stellen in 12 SE-Templates | Subagent, ungeprüft |
@@ -115,7 +115,7 @@ Abweichung zu den Auftragszählern (Sweep-Stand `a41745ed`): #1190 von TEILWEISE
 | 1200 | ECHT_OFFEN | S | Subagent, ungeprüft |
 | 1201 | ECHT_OFFEN | M; `conventions-presets.yaml:56,93,125` | Subagent, ungeprüft |
 | 1202 | ECHT_OFFEN | M | Subagent, ungeprüft |
-| 1203 | ECHT_OFFEN | S, prospektiv (`--labels` existiert noch nicht) | Subagent, ungeprüft |
+| 1203 | ECHT_OFFEN | S, prospektiv (`--labels` existiert noch nicht); Issue: Entscheidung "vor oder mit" der Einführung von `--labels` | Subagent, ungeprüft |
 | 1204 | ECHT_OFFEN | S | Subagent, ungeprüft |
 | 1205 | ECHT_OFFEN | S; `auto_commit.py:164,222` | Subagent, ungeprüft |
 | 1206 | ECHT_OFFEN | S; `admin-ui.html:7753-7761` | Subagent, ungeprüft |
@@ -177,7 +177,7 @@ Jede der 89 Nummern steht in genau einer Phase (gegen die Sweep-Liste geprüft, 
 | #860 | extern blockiert (agy SIGILL pclmul), kein Eingriff möglich |
 | #854 | Umzug auf Skills erst nach Runtime-Probe (#860), Entscheidung 10 |
 | #1211 | verfrüht, blockiert durch #1188 |
-| #1203 | prospektiv, `--labels` existiert noch nicht; erst nach #1188-Umsetzung |
+| #1203 | prospektiv, `--labels` existiert noch nicht; vor oder mit #1188 (Issue #1203); Plan F Task 1 zieht es vor Kern-T21 |
 | #1209 | wartet auf #1186; eigener PR erst nach APPROVED-Spec (Entscheidung 36) |
 | #885 | Epic bleibt OFFEN, bis alle Issues dieses Plans erledigt sind (Entscheidung 13); Phase A schließt es nicht, Restpunkte werden nicht einzeln neu angelegt |
 | #946 | Löschung erst nach Freigabe der Branch/Stash-Tabelle (Entscheidung 12); destruktive Befehle nie umgangen |
@@ -215,15 +215,15 @@ Eine Phase = ein Branch von origin/main = ein PR (Entscheidung 17). Strikte Ausn
 | Welle | Phase | Hängt ab von | Parallel zu | Begründung |
 |---|---|---|---|---|
 | 0 | A | #1218 gemergt (9aa0e0c0, erfüllt; Beleg-Kommentar für #1190 offen) | restliche A-Aktionen sofort nach Freigabe | CI-Fix pytest-split entlastet alle folgenden PRs; #946-Tabelle zur Freigabe vorlegen |
-| 1 | B | A (CI grün) | G-Vorarbeiten nur lesend | kleine Fixes; berührt u.a. `context.py:1710`, `spec_plan.py`, `admin-server.py`/`admin-ui.html` (#1173, #898), viz-dashboard (#317) |
+| 1 | B | A (CI grün) | G-Vorarbeiten nur lesend | kleine Fixes; berührt u.a. `context.py` (`apply_settings_surface_shape`, 9aa0e0c0 `:1815`), `spec_plan.py`, `admin-server.py`/`admin-ui.html` (#1173, #898), viz-dashboard (#317) |
 | 2 | #1187 (Vorlauf, nicht in den 89) | A | — | Kettenstart laut genehmigtem Plan; Status unklar, Prüfung im E-Plan, nicht raten (Entscheidung 19) |
-| 2 | C (ein PR, ein Commit je Task; #1189-Tasks als Commits in diesem PR, Entscheidung 36) | B (gleiche Dateien `context.py`, `sync_pipeline.py`); #1000 braucht freigegebene Mini-Spec | E | Robustheit vor Feature-Arbeit; #1141 nicht in C (Entscheidung 35: in D); #1086i eigener PR direkt nach dem übrigen C (Entscheidung 18) |
-| 2 | E (ein PR ohne #1209) | #1187 (Status geklärt), A | C, falls Dateiliste disjunkt | Spec+Plan APPROVED (#1186); Kette #1187 -> #1186, vor F; #1209 eigener PR nach APPROVED-Spec (Entscheidung 36) |
-| 3 | F (ein PR) | E (Templates/Preset-Dateien), #1188 Spec+Plan APPROVED | übrige D-Streams (nicht #1181) | #1203/#1211 erst nach #1188-Kern; #1141 gehört nicht mehr zu F (Entscheidung 35) |
+| 2 | C (ein PR, ein Commit je Task; #1189-Tasks als Commits in diesem PR, Entscheidung 36) | B (gleiche Dateien `context.py`, `sync_pipeline.py`); #1000 braucht freigegebene Mini-Spec | — (E nicht dateidisjunkt, läuft nach C) | Robustheit vor Feature-Arbeit; #1141 nicht in C (Entscheidung 35: in D); #1086i eigener PR direkt nach dem übrigen C (Entscheidung 18) |
+| 2 | E (ein PR ohne #1209) | #1187 (Status geklärt), A, C (nicht dateidisjunkt: `sync_pipeline.py`, `config.py`, `admin-server.py`; Plan E `:64`, Plan C `:7`) | — | Spec+Plan APPROVED (#1186); Kette #1187 -> #1186, vor F; #1209 eigener PR nach APPROVED-Spec (Entscheidung 36) |
+| 3 | F (ein PR) | E (Templates/Preset-Dateien), #1188 Spec+Plan APPROVED | übrige D-Streams (nicht #1181) | #1203 vor Kern-T21 (Plan F Task 1, Issue "vor oder mit"); #1211 nach Kern (Pilot-Gate); #1141 gehört nicht mehr zu F (Entscheidung 35) |
 | 3 | D, Stream A (#1181), danach #1141 als letzter Teil des D-PRs | F (#1188 zuerst, D stream A nach F), C (`hooks.py`, Guard-Pfade); #1181 und #1141 brauchen freigegebene Spec; Hook-API-Prüfung für `ask` vor der #1217-Spec | übrige D-Streams: Reihenfolge offen (Phasenplan D, Entscheidung 35 lässt Zuschnitt offen) | Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141 (Entscheidungen 1-2, 19, 35) |
-| 4 | G | A (Labels), B (#1170 vor #854), #1085/#1155-Flag aus C | H | #860 extern blockiert, #854 (Skills) wartet auf Runtime-Probe |
-| 4 | H | B, C | G | #969: Schnittstelle auf Per-Testfall-Ergebnisse umbauen, dann McNemar; Baseline-Run nur nach Kostenschätzung und User-Ja |
-| 5 | I | je Item: Concept, Spec, Approval-Gate | untereinander | keine Umsetzung ohne `Status: APPROVED`; #877 und #820 gemeinsames Concept |
+| 4 | G | A (Labels), B (#1170 vor #854), #1085/#1155-Flag aus C | — (H nicht dateidisjunkt) | #860 extern blockiert, #854 (Skills) wartet auf Runtime-Probe |
+| 4 | H | B, C, #1086i (Split), D (H-Task 10 nach D-Merge, `hook_json_get_many`); G für H-Tasks 10b/17/23/24 (`.meta-config/project.yaml` G-Task 8 = H-Task 17; Reihenfolge O-H7 offen) | — (G nicht dateidisjunkt) | #969: Schnittstelle auf Per-Testfall-Ergebnisse umbauen, dann McNemar; Baseline-Run nur nach Kostenschätzung und User-Ja |
+| 5 | I | je Item: Concept, Spec, Approval-Gate; Umsetzung #681/#1004-E/#1113 nach D (#1176, `orchestrator.md`); #832 nach C; #958, #820+#877 nach C und #1086i (Plan I) | untereinander | keine Umsetzung ohne `Status: APPROVED`; #877 und #820 gemeinsames Concept |
 | 6 | Abschluss | alle Issues dieses Plans erledigt | — | #885 schließen (eigener Schritt) |
 
 Regeln:
@@ -473,7 +473,7 @@ Quelle: `.tmp/decisions-part2.md` (verbindlich, 17-34) und `.tmp/decisions-part3
         - F-neu-4: #1202 ohne Severity-/Status-Achse.
         - F-neu-5: #1201 Default-Wert ändern, Golden-Test bewusst anpassen.
         - F-neu-6: #1204 Issues-Domäne aus der Overrides-Ansicht entfernen.
-        - G-N1: #800 dünne Zielvariante A.
+        - G-N1: #800 dünne Zielvariante A; endgültig erst nach Probe-Evidenz (`decisions-part2.md:22` gilt für G-N1, G-N3, G-N4).
         - G-N3: Gemini CLI bleibt Default, Antigravity opt-in; endgültig erst nach Probe-Evidenz.
         - G-N4: Opencode-Keys bleiben; endgültig erst nach Probe-Evidenz.
         - D-H3: deutsche Routing-Keywords bleiben; Guard-Test friert das Set ein.
