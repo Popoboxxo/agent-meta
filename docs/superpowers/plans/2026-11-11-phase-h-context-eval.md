@@ -6,6 +6,7 @@ pipeline_stages:
 # Phase H Kontext/Token/Eval Implementation Plan
 
 > Status: DRAFT
+> Revision: Entscheidungen 54 (O-H5: REQ-Format strikt ein Bereich) und 56 (O-H6: F-OC2 nur Befund; O-H7: G vor H mergen) eingearbeitet. O-H2 bleibt offen bis zur Task-19-Messung.
 > Basis `origin/main 9aa0e0c0` (PR #1218 gemergt); file:line-Anker im Review 2026-11-11 gegen `9aa0e0c0` nachgemessen (`git show`/`git grep`), bei Ausfuehrung erneut messen (Roadmap §4 Freshness-Check). Roadmap-Phase **H**, Welle 4 (Abhaengigkeit laut Roadmap §3: B, C; Task 10 zusaetzlich nach Phase D). Parallelitaet zu G nur eingeschraenkt, siehe Abhaengigkeiten (Dateilisten nicht disjunkt). Entscheidungen 17-38 und 39-53 (Roadmap §7c; fuer H wirksam: 52) beruecksichtigt (Abschnitt "Entscheidungen (beantwortet)").
 > Roadmap: `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (Entscheidung 11 bindend, Risiko "#969 Interface-Umbau").
 > Issues (je genau einmal): #969, #1161, #1115, #1014, #778, #779, #780, #960, #1167, #1158 (Rest K-01, K-13), #1159 (Rest K-12, K-16, K-17, F-PA1, F-PA2, F-OC2). #977 ist Phase A (nur Querverweis, hier nicht bearbeitet).
@@ -45,7 +46,7 @@ Keine Implementierungs-Task eines M/L/XL-Blocks ist ausfuehrbar, bevor die zugeh
 | #1182/#1183/#1208/#1085c | C | beruehren `context.py`/`_build_managed_block`; keine Dateiueberlappung mit Task 7, aber die Re-Pin-Tasks 6/13/21 rebasen auf deren `tests/test_context_budgets.py`-Pins. Phase C aendert ausserdem `templates/context/agents-managed.md` (C-Plan Z. 296, `gate-card` Z. 8) und `scripts/lib/sync_pipeline.py` (Retention-Konstanten `:969-970`, C-Plan Z. 119): Task 7 und Task 10b rebasen auf C |
 | Phase D (Hooks, Guard) | D, Welle 3; Strom A (#1181) nach F (Entscheidung 19) | **`hook_json_get_many` entsteht in Phase D** (#1169: D-Task 5 Spec mit User-Freigabe, D-Task 7 Impl; Entscheidung 28, Roadmap Z. 424-427). H baut die Funktion nicht erneut. Reihenfolge: D-Spec -> D-Impl -> D gemergt -> H Task 10 (uebrige Hooks, #1161 Pkt 5). D aendert `hooks/1-generic/lib/hook_common.sh` und `orchestrator-guard-impl.sh` (#1210, #1217, #1169). H rebased nach D, nie parallel |
 | Phase E/F (Templates/Presets) | E, F | Tasks 20/21 (REQ-Gating) beruehren `agents/1-generic/*.md` bzw. `scripts/lib/cli_commands.py` (`_handle_validate`, auch von E/F/C/D geaendert); nach E/F rebasen |
-| Phase G (Provider) | G, Welle 4 (laut Roadmap parallel) | **Dateilisten nicht disjunkt:** G aendert `.meta-config/project.yaml` (G-Task 8), `config/ai-providers.yaml` (G-Tasks 3, 8, 9, 10; Opencode-`allowed-fields` `:387-414`, Kommentar `:399-405`) und `config/provider-capabilities.yaml` (G-Tasks 8, 9, 10). H aendert `.meta-config/project.yaml` (Task 17) und liest `config/ai-providers.yaml` (Tasks 23, 24) sowie `roster_in_harness` aus `config/provider-capabilities.yaml` (Task 10b). Roadmap §3 Regel "parallel nur bei disjunkter `Files:`-Liste" -> Tasks 17, 23, 24, 10b laufen sequentiell zu G (Reihenfolge: O-H7). H aendert keine der beiden Provider-Config-Dateien |
+| Phase G (Provider) | G, Welle 4 (laut Roadmap parallel) | **Dateilisten nicht disjunkt:** G aendert `.meta-config/project.yaml` (G-Task 8), `config/ai-providers.yaml` (G-Tasks 3, 8, 9, 10; Opencode-`allowed-fields` `:387-414`, Kommentar `:399-405`) und `config/provider-capabilities.yaml` (G-Tasks 8, 9, 10). H aendert `.meta-config/project.yaml` (Task 17) und liest `config/ai-providers.yaml` (Tasks 23, 24) sowie `roster_in_harness` aus `config/provider-capabilities.yaml` (Task 10b). Roadmap §3 Regel "parallel nur bei disjunkter `Files:`-Liste" -> Tasks 17, 23, 24, 10b laufen sequentiell zu G (Reihenfolge: G merged vor H, Entscheidung 56 / O-H7). H aendert keine der beiden Provider-Config-Dateien |
 | Phase C-1086i (`context.py`-Split) | eigener PR nach C (Entscheidung 18) | H aendert `scripts/lib/context.py` nicht: Task 7 nur `sync_pipeline.py`; Task 10b nur Template/Fixtures, weil `EMIT_AGENT_ROSTER` bereits unbedingt in `context.py:2777-2786` berechnet wird. Die Aussage im C-1086i-Plan Z. 26, #1161 Pkt 2/5 beruehrten `context.py`, trifft fuer Pkt 5 (Hooks) nicht zu; fuer Pkt 2 nur, falls die Spec (Task 8) eine Variablenaenderung verlangt (dann gegen `context_sync/managed_block.py` rebasen) |
 | Phase A #977 | A | Tracker-Update dort; H setzt keinen Kommentar |
 
@@ -62,20 +63,20 @@ PR H1 enthaelt nur Tasks, die beim Schnitt ausfuehrbar sind; gesperrte/spec-gest
 | 8 | #1161 Pkt 2 | H1 (Gate-Task) | Spec-Freigabe; ohne APPROVED nach H2 |
 | 9 | #1161 Pkt 5 | — | Abnahmeschritt, kein Commit |
 | 10 | #1161 Pkt 5 | H2 | D-Abhaengigkeit: Phase D gemergt (`hook_json_get_many`, D-Task 7) |
-| 10b | #1161 Pkt 2 | H2 | Spec-Gate Task 8; G/H-Dateireihenfolge (O-H7) |
+| 10b | #1161 Pkt 2 | H2 | Spec-Gate Task 8; G merged vor H (Entscheidung 56) |
 | 11 | #779/#780 | H1 (Gate-Task) | Spec-Freigabe; ohne APPROVED nach H2 |
 | 12, 13 | #779/#780 | H2 | Spec-Gate Task 11 |
 | 14 | #778 | H1 (Gate-Task) | Concept-Freigabe; ohne APPROVED nach H2 |
 | 0 | #1014 | H1 (Gate-Task) | Concept/Spec-Freigabe; ohne APPROVED nach H2; #1014-Folgeplaene (Umsetzung) fallen unter Entscheidung 52 |
 | 16 | #960 | H1 (Gate-Task) | Spec-Freigabe; ohne APPROVED nach H2 |
 | 15 | #1159 K-12 | H1 | — |
-| 17 | #1159 K-16/K-17 | H1 nur falls G gemergt, sonst H2 | G/H-Dateireihenfolge (`.meta-config/project.yaml`, O-H7) |
+| 17 | #1159 K-16/K-17 | H1 nur falls G gemergt, sonst H2 | G merged vor H (`.meta-config/project.yaml`, Entscheidung 56) |
 | 18 | #1158 | H1 | — (H laeuft nach E/F) |
 | 19 | #1167 | H1 (Gate-Task) | Spec-Freigabe; ohne APPROVED nach H2 |
 | 20, 21 | #1167 | H2 | Spec-Gate Task 19 |
 | 22 | #1159 F-PA1 | H1 | — (Phase C gemergt) |
-| 23 | #1159 F-PA2 | H1 nur falls G gemergt, sonst H2 | G/H-Dateireihenfolge (liest `config/ai-providers.yaml`, O-H7) |
-| 24 | #1159 F-OC2 | H1 nur falls G gemergt, sonst H2 | G/H-Dateireihenfolge (O-H7); Listenaenderung zusaetzlich O-H6 |
+| 23 | #1159 F-PA2 | H1 nur falls G gemergt, sonst H2 | G merged vor H (liest `config/ai-providers.yaml`, Entscheidung 56) |
+| 24 | #1159 F-OC2 | H1 nur falls G gemergt, sonst H2 | G merged vor H (Entscheidung 56); nur Befundnotiz, keine Listenaenderung in H (Entscheidung 56 / O-H6) |
 
 Nicht durch Entscheidung 52 geregelt (offen, keine Annahme): was gilt, wenn eine Gate-Task auch beim H2-Schnitt nicht APPROVED ist.
 
@@ -123,11 +124,13 @@ Quelle: Roadmap-Entscheidungen 17-34 (`docs/superpowers/plans/2026-11-10-backlog
 | 25 | #1168: Trailer aus dem Task-Prompt, Git-Agent uebernimmt wortgleich | Dieser Plan enthaelt keine Trailer-Vorgabe (Global Constraints) |
 | 28 | (D-H1) `hook_json_get_many`: JSON einmal parsen, NUL-getrennt, `read -r -d ''`, bash 3.2, kein `eval`; Spec vorab mit User-Freigabe. "#1169 in Phase D, #1161 Punkt 5 in Phase H" | Funktion entsteht in Phase D (#1169: D-Task 5 Spec, D-Task 7 Impl). H-Task 9 entfaellt (keine doppelte Implementierung). H-Task 10 = #1161 Pkt 5 fuer die vier uebrigen Hooks, erst nach D-Merge |
 | 29 | (D-H2) Agent-Verzeichnis in AGENTS.md nur fuer Provider ohne eigene Agent-Liste, per Capability-Flag (z.B. `roster_in_harness`), kein Provider-Namens-Branching | Flag existiert bereits (Abweichung Nr. 15); Task 8 Spec (Pkt 2) haengt den Full-Profil-Zweig daran; Umsetzung als Task 10b aus der Spec |
-| 30 | #339-Spec braucht erneute User-Freigabe, keine weitere Planung davor | Task 19 grenzt nur ab; #339 wird in H nicht geplant (Konflikt siehe O-H5) |
+| 30 | #339-Spec braucht erneute User-Freigabe, keine weitere Planung davor | Task 19 grenzt nur ab; #339 wird in H nicht geplant; #339 passt sich bei seiner Neufreigabe an das strikte Format an (Entscheidung 54) |
 | 36 | Ausnahmen vom Ein-PR-Schnitt nur #1086i und #1209 | Durch Entscheidung 52 ergaenzt (siehe dort) |
 | 38e | Keine Closing-Schluesselwoerter in PR-/Commit-Texten | Global Constraints |
 | 34 | (D-H3) Deutsche Routing-Keywords bleiben; Guard-Test friert die Menge ein | Tasks 11/12: Allowlist = Ist-Menge, neue sprachspezifische Keywords verboten |
 | 34 | (D-H4) Format `REQ-<AREA>-<NN>` (kanonisch, #1167) | Tasks 19-21: ein Format; Ziffernzahl offen (O-H2) |
+| 54 | (O-H5) REQ-Format STRIKT ein Bereich `REQ-<BEREICH>-<NN>`, keine mehrteiligen Bereiche; #339 (`REQ-L2-AT-018`) passt sich bei seiner Neufreigabe an (Entscheidung 30) | Tasks 19-20: Bereichs-Segment ohne `-`; Fixture `REQ-L2-AT-018` wird abgelehnt |
+| 56 | (O-H6) F-OC2 nur Befund, Allow-Liste erst nach G-N4-Evidenz; (O-H7) G vor H mergen | Task 24 nur Befundnotiz; Tasks 10b, 17, 23, 24 nach G-Merge |
 | 34 | (D-H5) `provider-expert` wird als `name_only` registriert | Task 11 Spec, Task 13 Eintrag in `config/role-defaults.yaml` |
 | 52 | Phasen-PR nur mit derzeit ausfuehrbaren Tasks; gesperrte/spec-gesteuerte Tasks im Nachfolge-PR derselben Phase, max. 2 PRs je Phase; weitere Ausnahme neben #1086i und #1209; #1014-Folgeplaene fallen darunter | Architecture, Global Constraints, Abschnitt "PR-Schnitt" (H1/H2); beantwortet O-H4 und O-H8; Task 0 |
 
@@ -141,9 +144,9 @@ Durch Code bzw. Entscheidung geklaert (Review 2026-11-11, keine User-Frage mehr)
 ## Offene Entscheidungen (neu, ungeklaert)
 
 - **O-H2 (Entscheidung 34, D-H4):** Ziffernzahl im Regex (`\d{2}` woertlich nach `<NN>`, alternativ `\d{2,3}` wegen `REQ-xxx` dreistellig in `docs/REQUIREMENTS.md:4`). Task 19 Step 1 misst vorher die hoechste vergebene Nummer je Bereich.
-- **O-H5 (Entscheidung 30 vs. D-H4):** #339 schlaegt ein REQ-Format `REQ-L2-AT-018` vor (`.tmp/issues/339.md:47`: mehrteiliger Bereich, dreistellig), D-H4 setzt `REQ-<AREA>-<NN>`. Darf die #1167-Spec (Task 19) mehrteilige Bereiche zulassen, oder bleibt die Abstimmung bis zur #339-Neufreigabe offen?
-- **O-H6 (#1159 F-OC2 vs. G-N4):** Das Issue verlangt "Align the list with the schema" (`max_tokens`, `subagent` in `config/ai-providers.yaml:396,407`); G-N4 (Entscheidung 34) laesst Opencode-Keys bis zur Probe-Evidenz unveraendert, und die Datei gehoert in Welle 4 G. Darf H die Allow-Liste aendern, oder nur den Befund belegen (Task 24)?
-- **O-H7 (Roadmap §3, Parallelitaet G/H):** G und H sind nicht dateidisjunkt (siehe Abhaengigkeiten). Welche Phase merged zuerst? Laut Wellenplan G vor H, bitte bestaetigen.
+- ~~**O-H5 (Entscheidung 30 vs. D-H4):**~~ **Beantwortet durch Entscheidung 54** (strikt ein Bereich `REQ-<BEREICH>-<NN>`, keine mehrteiligen Bereiche; #339 passt sich bei Neufreigabe an). Urspruengliche Frage: #339 schlaegt ein REQ-Format `REQ-L2-AT-018` vor (`.tmp/issues/339.md:47`: mehrteiliger Bereich, dreistellig), D-H4 setzt `REQ-<AREA>-<NN>`. Darf die #1167-Spec (Task 19) mehrteilige Bereiche zulassen, oder bleibt die Abstimmung bis zur #339-Neufreigabe offen?
+- ~~**O-H6 (#1159 F-OC2 vs. G-N4):**~~ **Beantwortet durch Entscheidung 56** (F-OC2 nur Befund, Allow-Liste erst nach G-N4-Evidenz; Task 24 dokumentiert nur). Urspruengliche Frage: Das Issue verlangt "Align the list with the schema" (`max_tokens`, `subagent` in `config/ai-providers.yaml:396,407`); G-N4 (Entscheidung 34) laesst Opencode-Keys bis zur Probe-Evidenz unveraendert, und die Datei gehoert in Welle 4 G. Darf H die Allow-Liste aendern, oder nur den Befund belegen (Task 24)?
+- ~~**O-H7 (Roadmap §3, Parallelitaet G/H):**~~ **Beantwortet durch Entscheidung 56:** G merged vor H.
 
 ## File Structure
 
@@ -356,7 +359,7 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 
 ### Task 17: K-16, K-17 (Doku), #1159
 
-**Agent:** `documenter`. **Depends on:** —. **Files:** Modify `.meta-config/project.yaml` (`REQ_CATEGORIES`, Z. 259-262; G-Task 8 aendert dieselbe Datei, Reihenfolge O-H7), CLAUDE.md-Abschnitt "Eigene Notizen" (Sync ueberschreibt ihn nicht, siehe Kopfkommentar in `CLAUDE.md`). **Interfaces:** keine.
+**Agent:** `documenter`. **Depends on:** —. **Files:** Modify `.meta-config/project.yaml` (`REQ_CATEGORIES`, Z. 259-262; G-Task 8 aendert dieselbe Datei; G merged vor H, Entscheidung 56), CLAUDE.md-Abschnitt "Eigene Notizen" (Sync ueberschreibt ihn nicht, siehe Kopfkommentar in `CLAUDE.md`). **Interfaces:** keine.
 - [ ] Step 1: K-17: Kategorien (`project.yaml:259`, gerendert ueber `templates/context/partials/project-metadata.md:48-52`, `{{REQ_CATEGORIES_LIST}}`) mit den Ueberschriften aus `docs/REQUIREMENTS.md` (Z. 9, 26, 34, 42, 51, 84, 100, 110) abgleichen; im Zweifel `project.yaml` anpassen (Doku-Seite bleibt Quelle der Wahrheit). Reihenfolge der Entscheidung in der PR-Notiz.
 - [ ] Step 2: K-16: Ein Satz unter "Eigene Notizen": dieses Meta-Repository hat kein `.claude/3-project/`.
 - [ ] Step 3: `python3 scripts/sync.py` und `python3 scripts/sync.py --validate`; Diff der generierten `CLAUDE.md` prueft nur den Kategorienblock.
@@ -391,12 +394,12 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 - Akzeptanz: Provider-agnostischer Dispatch-Test deckt beide Stellen ab.
 - Commit: `refactor(providers): drop provider literals from drift defaults`
 
-### Task 24: F-OC2 verifizieren (Befund belegen, Liste nur nach O-H6)
+### Task 24: F-OC2 verifizieren (nur Befund belegen, Entscheidung 56)
 
-**Agent:** `tester`. **Depends on:** O-H6 (nur fuer eine Listenaenderung); Reihenfolge zu G-Task 3 (O-H7). **Files:** Create `docs/analysis/evidence/2026-11-11-opencode-allow-list-f-oc2.md` (Befundnotiz); `config/ai-providers.yaml` wird in H nicht geaendert. **Interfaces:** Consumes `Opencode.agent-transform.allowed-fields` (`config/ai-providers.yaml:387-414`, enthaelt `max_tokens` `:396` und `subagent` `:407`; Issue-Anker `~381-394` veraltet). Die Issue-Liste `steps, top_p, disable, prompt` steht in keiner Repo-Datei (`git grep` in `docs/` ohne Treffer); sie stammt laut Issue aus der Opencode-Dokumentation (extern).
+**Agent:** `tester`. **Depends on:** G-Merge (G vor H, Entscheidung 56 / O-H7). **Files:** Create `docs/analysis/evidence/2026-11-11-opencode-allow-list-f-oc2.md` (Befundnotiz); `config/ai-providers.yaml` wird in H nicht geaendert. **Interfaces:** Consumes `Opencode.agent-transform.allowed-fields` (`config/ai-providers.yaml:387-414`, enthaelt `max_tokens` `:396` und `subagent` `:407`; Issue-Anker `~381-394` veraltet). Die Issue-Liste `steps, top_p, disable, prompt` steht in keiner Repo-Datei (`git grep` in `docs/` ohne Treffer); sie stammt laut Issue aus der Opencode-Dokumentation (extern).
 - [ ] Step 1: Allow-Liste lesen; Quelle der Doku-Liste belegen (Opencode-Doku-URL mit Abrufdatum oder vorhandene Evidenz `docs/analysis/evidence/2026-09-30-runtime-opencode-v{1,2}.md`, `docs/analysis/2026-09-30-provider-audit-docs-part1.md:241,248`).
 - [ ] Step 2: Befundnotiz: je Key `max_tokens`, `subagent` (und `top_p`, `disable`, `prompt`) Status VERIFIED/DOKU/UNVERIFIED mit Beleg. Kein Test auf externe Doku (nicht stabil).
-- [ ] Step 3: Listenaenderung nur nach Antwort auf O-H6 und nach G-Merge; sonst endet F-OC2 in H mit der Befundnotiz.
+- [ ] Step 3: Keine Listenaenderung in H (Entscheidung 56 / O-H6): F-OC2 endet in H mit der Befundnotiz; eine Allow-Listen-Aenderung erst nach G-N4-Probe-Evidenz, ausserhalb von H.
 - Akzeptanz: Befundnotiz mit Beleg je Key; `config/ai-providers.yaml` in H unveraendert.
 - Commit: `docs(opencode): record allow-list evidence for F-OC2 (#1159)`
 
@@ -406,9 +409,9 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 
 ### Task 19: Spec (Spec-Gate)
 
-**Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** Entscheidung 34 (D-H4, Format `REQ-<AREA>-<NN>`). **Files:** Create `docs/specs/2026-11-11-req-id-format-1167-spec.md`. **Interfaces:** Produces Spec mit Regex-Konstante und Liste aller zu aendernden Stellen (Abschnitt "Abweichung zur Roadmap" Nr. 13 als Ausgangspunkt, Belege neu lesen).
+**Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** Entscheidung 34 (D-H4, Format `REQ-<AREA>-<NN>`), Entscheidung 54 (strikt ein Bereich). **Files:** Create `docs/specs/2026-11-11-req-id-format-1167-spec.md`. **Interfaces:** Produces Spec mit Regex-Konstante (Form `^REQ-[A-Z][A-Z0-9]*-\d{N}$` mit `re.fullmatch`: genau ein Bereichs-Segment ohne `-`, Entscheidung 54; `N` laut O-H2) und Liste aller zu aendernden Stellen (Abschnitt "Abweichung zur Roadmap" Nr. 13 als Ausgangspunkt, Belege neu lesen).
 - [ ] Step 1: Alle REQ-Stellen per `Grep REQ-ID|REQ-xxx` in `agents/1-generic/`, `config/role-defaults.yaml`, `config/conventions-presets.yaml`, `docs/REQUIREMENTS.md:4` inventarisieren (90 Zeilen in 36 Dateien in `agents/1-generic`, `git grep -c -E 'REQ-ID|REQ-xxx'` auf `9aa0e0c0`); zusaetzlich hoechste vergebene Nummer je Bereich in `docs/REQUIREMENTS.md` messen (Grundlage fuer O-H2).
-- [ ] Step 2: Spec: ein Format (D-H4), eine Scope-Definition, Gating auf `DOD_REQ_TRACEABILITY`, Validator-Verhalten (still bei aus, ERROR bei an und fehlerhaft), Abgrenzung zu #1158 K-01 (Task 18) und #339 (keine #339-Planung, Entscheidung 30; Formatkonflikt O-H5).
+- [ ] Step 2: Spec: ein Format (D-H4), eine Scope-Definition, Gating auf `DOD_REQ_TRACEABILITY`, Validator-Verhalten (still bei aus, ERROR bei an und fehlerhaft), Abgrenzung zu #1158 K-01 (Task 18) und #339 (keine #339-Planung, Entscheidung 30; mehrteilige Bereiche wie `REQ-L2-AT-018` sind ungueltig, #339 passt sich bei Neufreigabe an, Entscheidung 54).
 - [ ] Step 3: Review + `Status: APPROVED`.
 - Akzeptanz: `Status: APPROVED`; Tasks 20-21 sonst nicht ausfuehrbar.
 - Commit: `docs: add spec for unified REQ-ID format (#1167)`
@@ -416,7 +419,7 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 ### Task 20: Validator `--validate` (Gate: Task 19)
 
 **Agent:** `tester`, `developer`. **Depends on:** 19. **Files:** Create `scripts/lib/consistency/req_format.py`, `tests/test_req_id_format.py`; Modify `scripts/lib/cli_commands.py` (`_handle_validate` `:1408`; Registrierung wie `check_temp_literals` `:1507`). **Interfaces:** Produces `check_req_ids(agent_meta_root: Path, project_root: Path, config: Optional[dict]) -> List[Finding]` (Muster `consistency/temp_literals.py:559-563`, `Finding`/`Severity` aus `consistency/report.py`); leer, wenn `req-traceability` aus.
-- [ ] Step 1: Tests (fail): `test_malformed_req_id_fails_when_traceability_on`; `test_malformed_req_id_ignored_when_off`; `test_valid_ids_pass_both_states`; Testdaten: tmp-`REQUIREMENTS.md` mit `REQ-CMD-01` (gueltig) und `REQ-1` (ungueltig) gemaess D-H4 (`REQ-<AREA>-<NN>`, Ziffernzahl O-H2).
+- [ ] Step 1: Tests (fail): `test_malformed_req_id_fails_when_traceability_on`; `test_malformed_req_id_ignored_when_off`; `test_valid_ids_pass_both_states`; `test_multi_part_area_rejected` (Fixture `REQ-L2-AT-018` => Finding bei Traceability an, Entscheidung 54); `test_single_area_accepted` (Fixture `REQ-<BEREICH>-<NN>`, z.B. `REQ-CMD-01` => kein Finding); Testdaten: tmp-`REQUIREMENTS.md` mit `REQ-CMD-01` (gueltig), `REQ-L2-AT-018` (ungueltig, mehrteiliger Bereich) und `REQ-1` (ungueltig) gemaess D-H4/54 (`REQ-<BEREICH>-<NN>`, Ziffernzahl O-H2).
 - [ ] Step 2: `python3 -m pytest tests/test_req_id_format.py -q` -> failed.
 - [ ] Step 3: Implementieren, registrieren; Preset-Zustand ueber `DOD_REQ_TRACEABILITY`/`dod.py` lesen (keine zweite Quelle).
 - [ ] Step 4: Tests gruen; `python3 scripts/sync.py --validate` meldet im Repo (Preset `rapid-prototyping`) nichts Neues.
@@ -479,5 +482,5 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 - Plan-Template: Task-Nummern nicht fortlaufend sortiert (0, 14 nach Block-Logik); `pipeline_stages` im Frontmatter zeigt auf Schritt 2 (Implementierung nach Gate).
 - Entscheidungen eingearbeitet: 11 (Tasks 1-5), 17 (ein Commit je Task; PR-Schnitt durch 52 ersetzt), 18/19 (Reihenfolge), 25 (keine Trailer-Vorgabe), 28 (Task 9 entfaellt, Funktion aus D; Task 10 = #1161 Pkt 5), 29 (Task 8/10b, vorhandenes Flag), 30 (#339 nur Abgrenzung), 34 (D-H3 Task 12, D-H4 Tasks 19-21, D-H5 Task 13), 36 (durch 52 ergaenzt), 38e (keine Closing-Keywords), 52 (H1/H2-Schnitt, O-H4/O-H8 beantwortet).
 - Task-Zaehlung: nummeriert 0-24 (25), davon aktiv 24; Task 9 entfaellt. Gate-Tasks: 0, 8, 11, 14, 16, 19 (sechs) plus Phase-D-Abnahme vor Task 10.
-- Offene Punkte: O-H2, O-H5, O-H6, O-H7 unter "Offene Entscheidungen (neu, ungeklaert)"; O-H1/O-H3 per Code bzw. Entscheidung 28 geklaert, O-H4/O-H8 per Entscheidung 52; nichts davon geraten.
+- Offene Punkte: O-H2 unter "Offene Entscheidungen (neu, ungeklaert)" (bis Task-19-Messung); O-H5 per Entscheidung 54, O-H6/O-H7 per Entscheidung 56 beantwortet; O-H1/O-H3 per Code bzw. Entscheidung 28 geklaert, O-H4/O-H8 per Entscheidung 52; nichts davon geraten.
 - Roadmap-Zaehler Phase H = 11 Issues (Roadmap §2 Z. 152): #969, #1161, #1115, #1014, #778, #779, #780, #960, #1167, #1158, #1159 — stimmt mit dem Kopf ueberein.
