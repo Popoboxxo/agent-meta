@@ -5,7 +5,7 @@ pipeline_stages:
 
 # Phase C / #1086 Teil i: `scripts/lib/context.py` aufteilen (Strangler-Refactoring) Implementation Plan
 
-> Status: DRAFT (Basis `origin/main a3d65da4`, Stand 2026-11-11)
+> Status: DRAFT (Basis `origin/main a3d65da4`, Stand 2026-11-11; `origin/main` ist inzwischen auf `9aa0e0c0` (PR #1218 gemergt, 32 Commits). Ist-Stand muss vor Ausfuehrung gegen `9aa0e0c0` neu gemessen werden, siehe "Nicht verifiziert")
 > Klasse: **L** (Refactoring, 3495 Zeilen, ~100 Aufrufer). Roadmap-Phase **C**, Welle 2, **zuletzt in C**.
 > Roadmap: `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (Entscheidung 6, Risiken-Zeile "#1086i").
 
@@ -21,12 +21,13 @@ Issue-Abdeckung: #1086 Teil **i** (genau einmal). #1086 a-h liegen in anderen Pl
 | Abhaengigkeit | Phase | Warum |
 |---|---|---|
 | #1194 (`context.py:1710`, `apply_settings_surface_shape`) | B | muss gemergt sein, sonst Rebase in verschobenen Code |
-| #1182 (`build_gate_card`, `_build_managed_block`), #1183 (Embedded-Rules-Schleife in `_build_managed_block`, `compact_embedded_rule`), #1208 (`context.py:2147` `_extract_rule_section`), #1085c (`ensure_gitignore_entries`) | C | andere C-Teil-PRs; dieser Plan startet erst nach deren Merge |
-| #1161 (`context.py:204` Punkte 2,4,5), #1086e/f (`init_claude_personal`, Budget-Meldung) | H bzw. anderer Plan | laufen **nach** diesem Split; muessen dann gegen `context_sync/*` rebasen |
+| #1182 (`build_gate_card`, `_build_managed_block`), #1183 (Embedded-Rules-Schleife in `_build_managed_block`, `compact_embedded_rule`), #1208 (`context.py:2147` `_extract_rule_section`), #1085c (`ensure_gitignore_entries`) | C | andere Phase-C-Tasks (Commits im einen Phase-C-PR, Entscheidung 17); dieser Plan startet erst nach deren Merge |
+| #1161 (`context.py:204` Punkte 2,4,5), #1086e/f (`init_claude_personal`, Budget-Meldung) | H bzw. anderer Plan | laufen **nach** diesem Split; muessen dann gegen `context_sync/*` rebasen. Entscheidung 28: #1161 Punkt 5 (`hook_json_get_many`, Spec vorab mit User-Freigabe) und Entscheidung 29: #1161 Punkt 2 (AGENTS.md-Verzeichnis per Capability-Flag) beruehren `context.py`/`context_sync` und landen daher erst nach diesem Split |
 | #885 (`placeholders.py` Verweise auf `context.py:1678`) | A (Tracker) | nur Kommentar-Anker, siehe Frische-Check |
 | #1142, #1195 | C | `sync_pipeline.py`, nur Importzeile `lib.context` betroffen (Task 12) |
+| #1086g | — | Entscheidung 24: ohne Tier-Umbau geschlossen (Ist-Stand dokumentiert, Entscheidungskommentar); **keine Abhaengigkeit** |
 
-Ein offener Phasen-PR gleichzeitig; dieser PR ist der letzte Teil-PR von C und wird von frischem `origin/main` gestartet.
+**Ausnahme zur Regel "ein Phase = ein PR" (Entscheidung 18, einzige Ausnahme):** Dieser Split laeuft auf eigenem Branch und eigenem PR, direkt nach dem uebrigen Phase-C-PR. Er wird von frischem `origin/main` gestartet, nachdem der Phase-C-PR gemergt ist. Innerhalb dieses PR ein Commit je Task. Entscheidung 17 (strikt ein PR je Phase) gilt fuer alle anderen Phasen. Ein offener Phasen-PR gleichzeitig.
 
 ## Global Constraints
 
@@ -330,10 +331,25 @@ Tests (`from lib.context import ...`, Datei:Zeile -> Namen):
 - issue: #1195
 - issue: #885
 - issue: #478
+- issue: #1169 (Entscheidung 28)
+- issue: #1086g (Entscheidung 24)
+- pr: #1218 (gemergt, Basiswechsel auf 9aa0e0c0)
+- ref: origin/main 9aa0e0c0
+- decision: Roadmap-Entscheidungen 17-34 (decisions-part2, User-beantwortet)
 
-## Offene Entscheidungen (neu)
+## Entscheidungen (beantwortet)
 
-keine. (Paketname `context_sync` und Schichtung sind Vorschlaege, die Task 0 in der Spec festschreibt; Alternative waere die Umwandlung von `context.py` in ein Paket `context/` mit `__init__.py`, Empfehlung bleibt der Strangler mit `context.py` als Fassade, weil `git blame` und alle Importe unveraendert bleiben.)
+Der Plan hatte keine offenen Fragen (Original-Abschnitt: "keine"). Bezug zu den Roadmap-Entscheidungen 17-34 (`decisions-part2`, User-beantwortet):
+
+- Entscheidung 18 (#1086i: eigener Branch/PR direkt nach dem Phase-C-PR): Ausnahme zu "ein Phase = ein PR", eingearbeitet im Absatz nach der Abhaengigkeitstabelle.
+- Entscheidung 17 (strikt ein PR je Phase, ein Commit je Task): Kontext; Phase-C-Teil-PRs sind Commits im einen Phase-C-PR.
+- Entscheidung 24 (#1086g ohne Tier-Umbau geschlossen): keine Abhaengigkeit, Zeile in der Abhaengigkeitstabelle.
+- Entscheidung 28 (#1161 Punkt 5, `hook_json_get_many`) und 29 (#1161 Punkt 2, Verzeichnis per Capability-Flag): landen nach dem Split, Zeile #1161 in der Abhaengigkeitstabelle.
+- Entscheidung 25 (Co-Authored-By-Trailer): nicht betroffen, der Plan enthaelt keine entsprechende Constraint.
+
+## Offene Entscheidungen (neu, ungeklaert)
+
+- Paketname `context_sync` und Schichtung L0-L3 sind durch Entscheidungen 17-34 nicht gedeckt. Sie bleiben Vorschlag, bis Task 0 die Spec festschreibt (User-Freigabe). Alternative: `context.py` als Paket `context/` mit `__init__.py`; Empfehlung bleibt der Strangler mit `context.py` als Fassade, weil `git blame` und alle Importe unveraendert bleiben.
 
 ## Nicht verifiziert
 
@@ -346,6 +362,7 @@ keine. (Paketname `context_sync` und Schichtung sind Vorschlaege, die Task 0 in 
 - Ob die `ac01`-Matrix alle Pfade in `provider_sync.py`/`prompts_snippets.py` (z.B. Continue-Prompts) abdeckt: nicht geprueft; ersatzweise AST-Hash-Pin.
 - Python-3.9-Kompatibilitaet der Neu-Module: nur durch Regel, nicht durch Lauf.
 - Stand der anderen Plaene (1194, 1182, 1183, 1208, 1161) zum Startzeitpunkt: Aenderungen an `context.py` dort koennen Zeilenbereiche verschieben.
+- `origin/main` ist auf `9aa0e0c0` (PR #1218 gemergt, 32 Commits seit Basis `a3d65da4`). Alle Modul-Zeilenbereiche und Anker (3495 Zeilen, Def-Startzeilen der Schnitt-Tabelle, Aufrufer- und Test-Zeilen, Ist-Stand-Zeilen) beziehen sich auf `a3d65da4` und muessen gegen `9aa0e0c0` neu gemessen werden, bevor Task 0 startet. Nicht neu gemessen in diesem Schritt.
 
 ## Self-Review
 
@@ -353,3 +370,7 @@ keine. (Paketname `context_sync` und Schichtung sind Vorschlaege, die Task 0 in 
 - `Files:`/`Interfaces:` je Task; keine Parallelgruppe (strikt sequentiell, da dieselbe Datei `context.py` betroffen).
 - `pipeline_stages` deckt die `implement`-Stage (Task 2 = erster Implementierungsschritt).
 - #1086i genau einmal abgedeckt; kein TBD/TODO; Signaturen/Zeilen aus W gelesen (Funktionsliste per Grep ueber `def` am Dateianfang), Abweichungen oben.
+- Entscheidungen 17-34 geprueft: 18 (eigener PR als einzige Ausnahme) im Absatz nach der Abhaengigkeitstabelle; 17, 24, 28, 29 eingearbeitet; keine offene Frage aus dem Original; Paketname/Schichtung als ungeklaerter Punkt markiert.
+- Basiswechsel `origin/main` a3d65da4 -> 9aa0e0c0 (PR #1218, 32 Commits) in Status und Nicht verifiziert vermerkt; Zeilenangaben nicht neu gemessen.
+- Frische-Check-Liste um #1169, #1086g, PR #1218, `origin/main 9aa0e0c0` und die Roadmap-Entscheidungen ergaenzt.
+- Entscheidung 25 nicht zutreffend (kein Co-Authored-By-Constraint im Plan).
