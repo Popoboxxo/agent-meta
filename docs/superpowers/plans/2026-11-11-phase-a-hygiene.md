@@ -13,11 +13,13 @@ trace:
 # Phase A (Hygiene) Implementation Plan
 
 > Status: **DRAFT** (2026-11-11). Dieser Plan führt nichts aus: keine `gh`-Änderung, kein Commit, kein Push, kein Löschen.
-> Ausführung strikt **nach Freigabe durch den User**. Basis: `origin/main a3d65da4`.
+> Ausführung strikt **nach Freigabe durch den User**. Basis: `origin/main a3d65da4` (Plan-Stand). Basischeck: `origin/main` jetzt `9aa0e0c0`, #1218 gemergt; Anker gemäß Task 1 Step 2 gegenprüfen.
+> **Entscheidungen:** 17-34 (Quelle `.tmp/decisions-part2.md`, bindend), siehe Abschnitt »Entscheidungen (beantwortet)«.
 > **Roadmap:** `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (APPROVED 2026-11-11), Abschnitt 2 Phase A, Abschnitt 3 Welle 0, Abschnitt 7 Entscheidungen 12 und 13.
 > **Issues (11):** #547, #857, #858, #1007, #1116, #1151, #1150, #946, #885, #977, #1190. **PRs:** #1218, #1145, #1148.
 > **Querverweis-Aktionen (zählen in anderen Phasen):** Label `blocked` für #860/#854 (G), Teil-Kommentare #1155 (C), #1158/#1159/#1161 (H), #1160 (G).
-> **Abhängigkeiten:** Welle 0, Phase A hängt von nichts ab. Nur #1190 hängt am Merge von #1218. Phase B (Welle 1) wartet auf grüne CI, die der Marker-Fix (Task 2) entlastet.
+> **Querverweis #1086g (Entscheidung 24, Phase C):** Schließen mit Entscheidungskommentar, keine Aktion in Phase A.
+> **Abhängigkeiten:** Welle 0, Phase A hängt von nichts ab. #1190 hing am Merge von #1218; #1218 ist laut Basischeck in `origin/main 9aa0e0c0` gemergt (Task 9). Phase B (Welle 1) wartet auf grüne CI, die der Marker-Fix (Task 2) entlastet.
 
 **Goal:** Das Backlog bereinigen: erledigte Issues mit Evidenz-Kommentar schließen, Duplikat-PRs abräumen, Tracker (#977, #885) und Teil-Stände (#1155, #1158..#1161) dokumentieren, blockierte Issues labeln, die Branch/Stash-Tabelle für #946 zur Freigabe vorlegen. Einzige Code-Änderung: der Marker-Fix für `pytest-split` in `tests/requirements.txt`.
 
@@ -48,6 +50,7 @@ Spec-Gates: **0**.
 - **Destruktive Git-Befehle werden nie umgangen.** Blockiert der Guard (exit 2), liefert der Assistent die fertigen Befehle, der User führt sie per `!` aus (Entscheidung 12, Roadmap Abschnitt 4).
 - `gh`-Alias für alle Befehle: `GH=/home/hermes/.local/bin/gh`.
 - Das Arbeitsverzeichnis für Kommentardateien ist `.tmp/phase-a/` (Repo-Containment-Sink, gitignored).
+- Ein PR pro Phase (Entscheidung 17): Phase A hat genau einen PR (Marker-Fix, Task 7). Alle übrigen Operationen sind `gh`-Schritte ohne PR.
 
 ## File Structure
 
@@ -62,33 +65,33 @@ Spec-Gates: **0**.
 Jede Abweichung wurde im Worktree `W` gegen den Code geprüft. `W` = `/home/hermes/repos/agent-meta/.tmp/wt-phase-plans`.
 
 1. **#857, Anker falsch.** Die Roadmap nennt `ai-providers.yaml:150-154`. Dort steht der Gemini/Antigravity-Discovery-Block (`config/ai-providers.yaml:150-155`: `model-literal: inherit`, `discovery`). Die Mammouth-Belege stehen bei `config/ai-providers.yaml:645-647` (Capabilities `skills`, `mcp`), `:659-669` (Kommentar `#857: real MCP surface`, `mcp-config` mit `committed-file: mammouth.json`) und `:670` (`skills_dir: .mammouth/skills`).
-2. **#1190, Schließweg.** Die PR-Beschreibung von #1218 endet mit `Closes #1190` (`.tmp/prs/1218.md`, letzte Zeile). Der Merge von #1218 nach `main` schließt #1190 automatisch. Phase A schließt #1190 nur manuell, falls das Auto-Close ausbleibt (Task 9).
-3. **#1007, "SCHON_GEBAUT" nur teilweise.** Von den 7 Punkten sind 5 belegt; Punkt 2 (`experimental.todo`) und Punkt 5 (`$schema`/`skills`) weichen bewusst vom Issue-Text ab (Details Task 4). Die Schließung ist an eine neue Entscheidung gebunden (N2).
-4. **#547, "SCHON_GEBAUT" nur teilweise.** `docs/guides/cross-harness-dev-isolation.md:171-189` listet drei bewusst nicht umgesetzte Punkte (Strategy B, Auswahl des dritten Harness, Task-Partitionierung). Die Schließung ist an eine neue Entscheidung gebunden (N1).
+2. **#1190, Schließweg.** Die PR-Beschreibung von #1218 endet mit `Closes #1190` (`.tmp/prs/1218.md`, letzte Zeile). Der Merge von #1218 nach `main` schließt #1190 automatisch. Basischeck: #1218 ist in `origin/main 9aa0e0c0` gemergt. Phase A schließt #1190 nur mit Evidenz-Kommentar nach Freigabe, manuell nur, falls das Auto-Close ausbleibt (Task 9).
+3. **#1007, "SCHON_GEBAUT" nur teilweise.** Von den 7 Punkten sind 5 belegt; Punkt 2 (`experimental.todo`) und Punkt 5 (`$schema`/`skills`) weichen bewusst vom Issue-Text ab (Details Task 4). Die Schließung ist durch Entscheidung 21 (A-N2) gedeckt: schließen mit Evidenz-Kommentar, beide Abweichungen benannt.
+4. **#547, "SCHON_GEBAUT" nur teilweise.** `docs/guides/cross-harness-dev-isolation.md:171-189` listet drei bewusst nicht umgesetzte Punkte (Strategy B, Auswahl des dritten Harness, Task-Partitionierung). Die Schließung ist durch Entscheidung 20 (A-N1) gedeckt: schließen und Follow-up-Issue für die drei Punkte anlegen.
 5. **#1186-Text veraltet.** Der Issue-Text von #1186 (Stand 2026-11-08) nennt `/tmp/opencode/` in acht Generic-Templates als offen. In `W` ist das behoben: `agents/1-generic/backend-reviewer.md:64` nennt keinen Pfad mehr, kein Treffer für `/tmp/opencode` in `agents/1-generic/`. Das ist ein Hinweis für Phase E, keine Phase-A-Aktion.
 6. **Hook-Pfade.** Die Hooks liegen in `W` unter `hooks/1-generic/` (nicht `.claude/hooks/` wie im Issue-Text von #1151). Die Zeilenanker des Issues sind verschoben (Task 5).
 7. **#885-Stand verifiziert.** F-01, F-04, F-07 sind in `W` belegt behoben (Task 12). F-08 bleibt laut Roadmap behoben, ist nicht selbst geprüft.
 8. **`check_plan_refs.py`.** Das Skript existiert in `W` unter `scripts/` nicht (Glob `**/check_plan_refs*` ohne Treffer). Die Freshness-Prüfung in Task 1 ist daher manuell.
 
-## Offene Entscheidungen (neu)
+## Entscheidungen (beantwortet)
 
-Beide Entscheidungen betreffen nur die Schließung zweier Issues. Bis zur Antwort sind Task 3b und Task 4b nicht ausführbar; alle übrigen Tasks laufen unabhängig.
+Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`, bindend). Originalnummern dieses Plans in Klammern.
 
-**N1: #547 schließen trotz drei bewusst offener Follow-ups?**
-- (a) Empfehlung: Schließen mit Evidenz-Kommentar, der die drei offenen Punkte nennt und auf `docs/guides/cross-harness-dev-isolation.md:171-189` als Tracker verweist. Kein neues Issue (gleiche Linie wie Entscheidung 13). Der Guide sagt selbst, dass Strategy B eine eigene RFC-Runde braucht.
-- (b) Schließen und ein Follow-up-Issue für die drei Punkte anlegen.
-- (c) Offen lassen, bis die drei Punkte entschieden sind.
+- **A-N1 (#547 schließen trotz drei offener Follow-ups): beantwortet durch Entscheidung 20.** Gewählt: Option (b). Schließen mit Evidenz-Kommentar und Follow-up-Issue für Strategy B, drittes Harness, Task-Partitionierung. Anlage und Schließung erst nach Freigabe der Phase-A-Ausführung; Text vorab als Datei (Task 3b).
+- **A-N2 (#1007 schließen trotz zweier Abweichungen): beantwortet durch Entscheidung 21.** Gewählt: Option (a). Schließen mit Evidenz-Kommentar (PRs #1012, #1016-#1019, `docs/providers/opencode.md`); die Abweichungen `experimental.todo` (nur per Projekt-Option, keine Ableitung aus `todowrite`) und `$schema`/`skills` sind benannt (Task 4b).
+- **Weitere Entscheidungen aus 17-34, die diesen Plan berühren:**
+  - 17: ein PR pro Phase; der Marker-Fix ist der eine PR von Phase A.
+  - 19: Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141. #1186 liegt in Phase E; die Duplikat-Schließung #1150 bleibt davon unberührt.
+  - 24: #1086g wird mit Entscheidungskommentar geschlossen (Phase C); hier nur Querverweis.
 
-**N2: #1007 schließen trotz zweier bewusster Abweichungen (Punkt 2, Punkt 5)?**
-- (a) Empfehlung: Schließen mit Evidenz-Kommentar, der die Abweichungen nennt. Der Issue ist ein Design/Matrix-Issue; die Umsetzung (PRs #1012, #1016, #1017, #1018, #1019) ist gemergt und `docs/providers/opencode.md` dokumentiert den Ist-Stand.
-- (b) Offen lassen, bis `experimental.todo` (Auto-Ableitung aus `todowrite`) und die flache `skills`-Liste einzeln entschieden sind.
+**Offen (neu, ungeklärt):** keine.
 
 ## Frische-Check-Referenzen
 
-- Pfade: `tests/requirements.txt`, `tests/test_requirements_pytest_split_marker.py`, `.github/workflows/orchestration-test.yml`, `.github/dependabot.yml`, `config/ai-providers.yaml`, `config/provider-capabilities.yaml`, `docs/guides/cross-harness-dev-isolation.md`, `docs/providers/opencode.md`, `scripts/lib/opencode_v2_config.py`, `scripts/lib/mcp_provider_config.py`, `scripts/lib/isolation.py`, `scripts/lib/provider_transform.py`, `scripts/lib/consistency/artifact_contracts.py`, `scripts/lib/deactivation.py`, `tests/test_orchestrator_guard_hook.py`, `tests/test_hook_common_lib.py`, `tests/test_no_role_routes_in_templates.py`, `hooks/1-generic/orchestrator-guard-impl.sh`, `hooks/1-generic/repo-containment-impl.sh`, `hooks/1-generic/lib/hook_common.sh`, `tests/scenarios/asserts/69-opencode-v2-surface.sh`, `tests/scenarios/asserts/79-opencode-v2-full-surface.sh`, `config/harnesses/claude.yaml`, `config/harnesses/opencode.yaml`, `config/harnesses/third.yaml`, `agents/1-generic/backend-reviewer.md`, `docs/analysis/2026-09-30-provider-audit-docs-part2.md`.
+- Pfade: `tests/requirements.txt`, `tests/test_requirements_pytest_split_marker.py`, `.github/workflows/orchestration-test.yml`, `.github/dependabot.yml`, `config/ai-providers.yaml`, `config/provider-capabilities.yaml`, `docs/guides/cross-harness-dev-isolation.md`, `docs/providers/opencode.md`, `scripts/lib/opencode_v2_config.py`, `scripts/lib/mcp_provider_config.py`, `scripts/lib/isolation.py`, `scripts/lib/provider_transform.py`, `scripts/lib/consistency/artifact_contracts.py`, `scripts/lib/deactivation.py`, `tests/test_orchestrator_guard_hook.py`, `tests/test_hook_common_lib.py`, `tests/test_no_role_routes_in_templates.py`, `hooks/1-generic/orchestrator-guard-impl.sh`, `hooks/1-generic/repo-containment-impl.sh`, `hooks/1-generic/lib/hook_common.sh`, `tests/scenarios/asserts/69-opencode-v2-surface.sh`, `tests/scenarios/asserts/79-opencode-v2-full-surface.sh`, `config/harnesses/claude.yaml`, `config/harnesses/opencode.yaml`, `config/harnesses/third.yaml`, `agents/1-generic/backend-reviewer.md`, `docs/analysis/2026-09-30-provider-audit-docs-part2.md`, `.tmp/decisions-part2.md` (Entscheidungen 17-34), `.tmp/prs/1218.md`.
 - Symbole: `_HANG_GUARD_SECONDS`, `permission_deny_required`, `reconcile_opencode_surface_gate`, `sync_opencode_v2_managed_keys`, `map_tools_to_opencode_v2_permissions`, `check_mcp_connection_keys`, `_SCOPE_GLOBS`, `write_atomic`.
-- Issues und PRs: #547, #857, #858, #860, #854, #885, #904, #946, #977, #994, #1007, #1012, #1016, #1017, #1018, #1019, #1116, #1145, #1148, #1150, #1151, #1153, #1155, #1158, #1159, #1160, #1161, #1163, #1164, #1165, #1186, #1190, #1218, #1219.
-- Commits (laut Roadmap/PR-Texten, nicht selbst geprüft): `fa37d7d0`, `c1e810c6`, `283fcd3c`, `f55601ba`, `89cc6381`, `35f591e6`, `90be1146`.
+- Issues und PRs: #547, #857, #858, #860, #854, #885, #904, #946, #977, #994, #1007, #1012, #1016, #1017, #1018, #1019, #1116, #1145, #1148, #1150, #1151, #1153, #1155, #1158, #1159, #1160, #1161, #1163, #1164, #1165, #1086, #1186, #1190, #1218, #1219.
+- Commits (laut Roadmap/PR-Texten, nicht selbst geprüft): `fa37d7d0`, `c1e810c6`, `283fcd3c`, `f55601ba`, `89cc6381`, `35f591e6`, `90be1146`. Basis-Commit nach Basischeck: `9aa0e0c0` (origin/main, enthält #1218; Anker nicht neu geprüft).
 
 ---
 
@@ -177,7 +180,7 @@ Beide Entscheidungen betreffen nur die Schließung zweier Issues. Bis zur Antwor
 ### Task 3a: Evidenz-Check #547 (read-only)
 
 **Rolle:** `developer`. **Hängt ab von:** Task 1.
-**Files:** keine. **Interfaces:** Produces: Punkt-für-Punkt-Tabelle für #547, Eingabe für Entscheidung N1.
+**Files:** keine. **Interfaces:** Produces: Punkt-für-Punkt-Tabelle für #547, Eingabe für Entscheidung 20 (A-N1).
 
 Die vier Vorschlagspunkte des RFC gegen den Code (in `W` gelesen):
 
@@ -194,12 +197,12 @@ Die vier Vorschlagspunkte des RFC gegen den Code (in `W` gelesen):
 
 - [ ] Step 1: Punkte 2 und 4 nachprüfen: `grep -n "agent/claude\|agent/opencode" docs/guides/cross-harness-dev-isolation.md` und `ls tests | grep provider_agnostic` — Erwartung: Treffer. Kein Treffer ⇒ die Zeile in der Tabelle auf "nicht belegt" setzen und im Kommentar (Task 3b) streichen.
 - [ ] Step 2: Befund ans Ausführungsprotokoll: #547 ist **teilweise** gebaut (3 von 7 Zeilen offen: 3b, 6, 7). Das Roadmap-Verdikt SCHON_GEBAUT gilt nur für den Teil "Isolation per Checkout und Harness-Config".
-- Akzeptanz: Tabelle vollständig mit je einem Beleg oder dem Vermerk "nicht belegt"; Entscheidung N1 liegt dem User vor.
+- Akzeptanz: Tabelle vollständig mit je einem Beleg oder dem Vermerk "nicht belegt"; Entscheidung 20 (A-N1) liegt vor.
 
-### Task 3b: #547 schließen (gated durch N1)
+### Task 3b: #547 schließen und Follow-up-Issue anlegen (Entscheidung 20)
 
-**Rolle:** `developer`. **Hängt ab von:** Task 3a, Entscheidung N1 = (a) oder (b).
-**Files:** Create `.tmp/phase-a/comments/547.md`.
+**Rolle:** `developer`. **Hängt ab von:** Task 3a, Entscheidung 20 (A-N1, Option b), Freigabe der Phase-A-Ausführung.
+**Files:** Create `.tmp/phase-a/comments/547.md`, `.tmp/phase-a/comments/547-followup.md` (Vorlage, vorab).
 
 Kommentartext `.tmp/phase-a/comments/547.md`:
 ```markdown
@@ -214,41 +217,52 @@ Bewusst offen (Guide Zeilen 171-189, "Open points / Follow-ups"):
 2. Auswahl des dritten Harness: kein Mechanismus, wie ein Tool den Slot `third.yaml` belegt.
 3. Task-Partitionierung je Harness: `default-providers` ist nur ein Hinweis.
 
-Der Branch-Purge läuft in #946. Schließe als erledigt; die drei offenen Punkte stehen im Guide.
+Der Branch-Purge läuft in #946. Schließe als erledigt; die drei offenen Punkte sind im Follow-up-Issue #<FU> erfasst (Guide `:171-189` bleibt Quelle).
 ```
-- [ ] Step 1 (nur bei N1 = (a)/(b)): `$GH issue comment 547 --body-file .tmp/phase-a/comments/547.md`
-- [ ] Step 2: `$GH issue close 547 --reason completed`
-- [ ] Step 3 (nur N1 = (b)): Follow-up-Issue per `$GH issue create --title "design: harness follow-ups (strategy B, third harness, task partitioning)" --body-file .tmp/phase-a/comments/547-followup.md`; Text = die drei Punkte oben. Der Text ist dann erst zu schreiben.
-- [ ] Step 4: `$GH issue view 547 --json state,stateReason -q '.state + " " + .stateReason'` — Erwartung: `CLOSED COMPLETED`.
-- Akzeptanz: Zustand `CLOSED`; Kommentar sichtbar (`$GH issue view 547 --comments | tail -20`). N1 = (c): Task entfällt, #547 bleibt offen.
+- [ ] Step 1 (vorab, ohne Anlage, schreibt nur nach `.tmp/`): Datei `.tmp/phase-a/comments/547-followup.md` mit folgendem Text anlegen:
+  ```markdown
+  Follow-up zu #547 (RFC "Cross-Harness-Dev-Isolation", Teil "Isolation per Checkout und Harness-Config" ist umgesetzt).
+
+  Offene Punkte laut `docs/guides/cross-harness-dev-isolation.md:171-189` (Stand origin/main a3d65da4):
+  1. Strategy B (Runtime-Verlinkung der Checkouts): braucht eine eigene RFC-Runde (Guide `:176-182`).
+  2. Auswahl des dritten Harness: kein Mechanismus, wie ein Tool den Slot `config/harnesses/third.yaml` belegt (Guide `:183-185`).
+  3. Task-Partitionierung je Harness: `default-providers` ist nur ein Hinweis (Guide `:186-189`).
+
+  Ziel: je Punkt eine Entscheidung oder ein eigenes Issue. Herkunft: Schließung von #547 (Entscheidung 20).
+  ```
+- [ ] Step 2 (erst nach Freigabe der Phase-A-Ausführung): Follow-up-Issue anlegen: `$GH issue create --title "design: harness follow-ups (strategy B, third harness, task partitioning)" --body-file .tmp/phase-a/comments/547-followup.md`. Ausgegebene Nummer notieren als `<FU>`.
+- [ ] Step 3: Platzhalter `#<FU>` in `.tmp/phase-a/comments/547.md` durch die Nummer aus Step 2 ersetzen, dann `$GH issue comment 547 --body-file .tmp/phase-a/comments/547.md`.
+- [ ] Step 4: `$GH issue close 547 --reason completed`.
+- [ ] Step 5: `$GH issue view 547 --json state,stateReason -q '.state + " " + .stateReason'` — Erwartung: `CLOSED COMPLETED`. `$GH issue view <FU> --json state -q .state` — Erwartung: `OPEN`.
+- Akzeptanz: #547 `CLOSED`; Follow-up-Issue `OPEN` und im Kommentar verlinkt; Kommentar sichtbar (`$GH issue view 547 --comments | tail -20`). Anlage und Schließung ohne Freigabe der Ausführung: nicht zulässig.
 
 ### Task 4a: Evidenz-Check #1007 (read-only, die 7 Punkte einzeln)
 
 **Rolle:** `developer`. **Hängt ab von:** Task 1.
-**Files:** keine. **Interfaces:** Produces: Tabelle der 7 "zu bauen"-Punkte gegen PRs #1012, #1016, #1017, #1018, #1019; Eingabe für N2.
+**Files:** keine. **Interfaces:** Produces: Tabelle der 7 "zu bauen"-Punkte gegen PRs #1012, #1016, #1017, #1018, #1019; Eingabe für Entscheidung 21 (A-N2).
 
 Die sieben Punkte stammen aus Abschnitt "3. What has to be built" des Issues. Befund in `W`:
 
 | # | Punkt (Issue) | PR laut PR-Text | Befund im Code | Verdikt |
 |---|---|---|---|---|
 | 1 | `experimental.subagent_depth` auf v2 | #1012 | `scripts/lib/opencode_v2_config.py:504-513` schreibt `managed["experimental.subagent_depth"]`; `docs/providers/opencode.md:58,90,109` | erfüllt |
-| 2 | `experimental.todo: true` auf v2, wenn eine Rolle `todowrite` deklariert | #1012 | `scripts/lib/opencode_v2_config.py:515-517` schreibt den Key **nur bei explizit gesetzter Projekt-Option** `experimental-todo`; `docs/providers/opencode.md:91,110` ("ohne Key wird nichts geschrieben"). Keine Ableitung aus `todowrite` | **Abweichung** (Option statt Auto-Ableitung) |
+| 2 | `experimental.todo: true` auf v2, wenn eine Rolle `todowrite` deklariert | #1012 | `scripts/lib/opencode_v2_config.py:515-517` schreibt den Key **nur bei explizit gesetzter Projekt-Option** `experimental-todo`; `docs/providers/opencode.md:91,110` ("ohne Key wird nichts geschrieben"). Keine Ableitung aus `todowrite` | **Abweichung** (Option statt Auto-Ableitung), bewusst laut Entscheidung 21 |
 | 3 | Native `permissions[]` mit `shell`/`subagent`/`edit` auf v2 | #1016, #1018 | `scripts/lib/provider_transform.py:968` `map_tools_to_opencode_v2_permissions`; `scripts/lib/isolation.py:1242` `permission_deny_required`, `:1751` `reconcile_opencode_surface_gate`; `docs/providers/opencode.md:59` | erfüllt |
 | 4 | `mcp.servers.<name>.disabled` statt `enabled` | #1016 | `scripts/lib/mcp_provider_config.py:278-281` (v2 ohne `enabled`, `disabled` nur bei `True`); `docs/providers/opencode.md:60` | erfüllt |
-| 5 | `$schema`/`plugins`/`skills` auf v2 | #1012, #1017 | `plugins`: `docs/providers/opencode.md:57` und #1017. `$schema`: bewusst **nicht** emittiert, `scripts/lib/opencode_v2_config.py:494` ("v2 has no published schema; AC-B11"). Flache `skills`-Liste: kein Beleg gefunden | **Abweichung** (`$schema`) und **nicht belegt** (`skills`) |
+| 5 | `$schema`/`plugins`/`skills` auf v2 | #1012, #1017 | `plugins`: `docs/providers/opencode.md:57` und #1017. `$schema`: bewusst **nicht** emittiert, `scripts/lib/opencode_v2_config.py:494` ("v2 has no published schema; AC-B11"). Flache `skills`-Liste: kein Beleg gefunden | **Abweichung** (`$schema`, bewusst laut Entscheidung 21) und **Abweichung** (flache `skills`-Liste nicht umgesetzt, bewusst laut Entscheidung 21; Code-Beleg fehlt) |
 | 6 | V2-Verifikationsszenario und Lab-Diff v1 gegen v2 | #1012, #1018 | `tests/scenarios/asserts/69-opencode-v2-surface.sh`, `tests/scenarios/asserts/79-opencode-v2-full-surface.sh`, `tests/scenarios/configs/69-...yaml`, `79-...yaml` existieren; Lab-Diff nur laut PR-Text #1018 (Task 29) | erfüllt (Lab-Diff nur PR-Text) |
 | 7 | Migrationshinweis (opt-in per `surface-version`; bestehende `opencode.json` wird nicht umgeformt) | #1018 | Opt-in dokumentiert: `docs/providers/opencode.md:49,71-84`. Die im Issue genannte Falle "INIT-only shaping" ist durch den Managed-Merge `sync_opencode_v2_managed_keys` (`scripts/lib/opencode_v2_config.py:680`) und `docs/providers/opencode.md:105-137` behoben | erfüllt (anders gelöst) |
 
-Zusatzbefunde des Issues (Abschnitt 4): "INIT-only shaping" gelöst durch Managed-Merge (Punkt 7); "`surface-version` nicht auffindbar" gelöst durch `docs/providers/opencode.md:71-80` (Schalter in `provider-options.Opencode`). Einstiegspunkt "v1 broken": `scripts/lib/provider_transform.py:483-488` setzt `mode: primary` bei explizitem `primary-role` auf v1 und v2; die Positionsfrage bleibt in #1190/#1218.
+Zusatzbefunde des Issues (Abschnitt 4): "INIT-only shaping" gelöst durch Managed-Merge (Punkt 7); "`surface-version` nicht auffindbar" gelöst durch `docs/providers/opencode.md:71-80` (Schalter in `provider-options.Opencode`). Einstiegspunkt "v1 broken": `scripts/lib/provider_transform.py:483-488` setzt `mode: primary` bei explizitem `primary-role` auf v1 und v2; die Positionsfrage gehört zu #1190 (PR #1218, laut Basischeck in `origin/main 9aa0e0c0` gemergt).
 
-- [ ] Step 1: Punkt 5 nachprüfen: `grep -n "skills" scripts/lib/opencode_v2_config.py scripts/lib/provider_transform.py | grep -i "flat\|array\|list"` — Erwartung: Treffer oder keiner. Kein Treffer ⇒ Punkt 5 bleibt "skills nicht belegt".
+- [ ] Step 1: Punkt 5 nachprüfen: `grep -n "skills" scripts/lib/opencode_v2_config.py scripts/lib/provider_transform.py | grep -i "flat\|array\|list"` — Erwartung: Treffer oder keiner. Kein Treffer ⇒ Punkt 5 bleibt "flache `skills`-Liste nicht umgesetzt" (bewusste Abweichung laut Entscheidung 21, kein Code-Beleg). Treffer ⇒ Befund und Kommentar vor dem Posten neu bewerten.
 - [ ] Step 2: Lab-Diff prüfen: `git show --stat <Merge-Commit von #1018>` und `grep -rn "lab" tests/scenarios/asserts/79-opencode-v2-full-surface.sh` — Erwartung: Hinweis auf v1/v2-Diff. Kein Beleg ⇒ Punkt 6 "nur PR-Text".
 - [ ] Step 3: Tests laufen lassen: `python3 -m pytest tests/test_opencode_v2_surface.py -q` — Erwartung: grün (PR-Text #1018: 130 passed bei Release; Zahl kann abweichen). Rot ⇒ nicht schließen.
-- Akzeptanz: 7 Zeilen mit Beleg oder "nicht belegt"; Entscheidung N2 liegt dem User vor.
+- Akzeptanz: 7 Zeilen mit Beleg oder "nicht belegt"; Entscheidung 21 (A-N2) liegt vor.
 
-### Task 4b: #1007 schließen (gated durch N2)
+### Task 4b: #1007 schließen (Entscheidung 21)
 
-**Rolle:** `developer`. **Hängt ab von:** Task 4a, Entscheidung N2 = (a).
+**Rolle:** `developer`. **Hängt ab von:** Task 4a, Entscheidung 21 (A-N2, Option a), Freigabe der Phase-A-Ausführung.
 **Files:** Create `.tmp/phase-a/comments/1007.md`.
 
 Kommentartext `.tmp/phase-a/comments/1007.md` (Punkte 5 und 6 vor dem Posten an das Ergebnis von Task 4a Step 1/2 anpassen):
@@ -263,15 +277,15 @@ Erfüllt:
 7. Migrations- und Opt-in-Doku: `docs/providers/opencode.md:49,71-137`. Die "INIT-only"-Falle ist durch den Managed-Merge `sync_opencode_v2_managed_keys` (`opencode_v2_config.py:680`) behoben.
 
 Bewusste Abweichungen vom Issue-Text:
-2. `experimental.todo` wird nur bei gesetzter Projekt-Option `experimental-todo` geschrieben, nicht aus `todowrite` abgeleitet (`opencode_v2_config.py:515-517`).
-5. `$schema` wird bewusst nicht emittiert, da v2 kein veröffentlichtes Schema hat (`opencode_v2_config.py:494`, AC-B11). Eine flache `skills`-Liste ist nicht umgesetzt.
+2. `experimental.todo` wird nur bei gesetzter Projekt-Option `experimental-todo` geschrieben, nicht aus `todowrite` abgeleitet (`opencode_v2_config.py:515-517`). Bewusste Abweichung.
+5. `$schema` wird bewusst nicht emittiert, da v2 kein veröffentlichtes Schema hat (`opencode_v2_config.py:494`, AC-B11). Eine flache `skills`-Liste ist nicht umgesetzt. Beide Abweichungen sind bewusst.
 
 Release: 2.0.0-beta.3 (#1019). Schließe als erledigt.
 ```
 - [ ] Step 1: `$GH issue comment 1007 --body-file .tmp/phase-a/comments/1007.md`
 - [ ] Step 2: `$GH issue close 1007 --reason completed`
 - [ ] Step 3: `$GH issue view 1007 --json state,stateReason -q '.state + " " + .stateReason'` — Erwartung `CLOSED COMPLETED`.
-- Akzeptanz: Zustand `CLOSED`. N2 = (b): Task entfällt, #1007 bleibt offen.
+- Akzeptanz: Zustand `CLOSED`, Evidenz-Kommentar sichtbar. Entscheidung 21 gedeckt, kein Entfall.
 
 ### Task 5: Evidenz-Checks der Schließkandidaten #857, #858, #1116, #1151, #1150 (read-only)
 
@@ -281,7 +295,7 @@ Release: 2.0.0-beta.3 (#1019). Schließe als erledigt.
 - [ ] Step 2 (#858, Codex/Continue): Belege: `config/ai-providers.yaml:474` (`native-skill-channel` für Continue), `:770` (`skills_dir: .agents/skills` für Codex), `config/provider-capabilities.yaml:528-529` (`rules_read_channels: [embedded, skills]`, `skills_discovery_dirs: [".agents/skills"]`). Gate-Befehl: `python3 -m pytest tests -k "native_skill or skills_channel or rule_channels" -q` — Erwartung: mindestens 1 Test grün. Hinweis aus #994: `declared-surface-empty` bleibt WARN (`.tmp/issues/994.md`, Entscheidung 2); der Kommentar nennt das als Restpunkt.
 - [ ] Step 3 (#1116): Belege (verifiziert in `W`): `tests/test_orchestrator_guard_hook.py:59-63` (`_HANG_GUARD_SECONDS = 40.0`, Kommentar "NOT a performance assertion"), `:1863` Test `test_fork_bomb_scan_does_not_hang_on_a_300kb_command`, `:1876-1878` Assertion `elapsed < _HANG_GUARD_SECONDS`; `tests/test_hook_common_lib.py:36` (`_HANG_GUARD_SECONDS = 40.0`), `:541-543` (`elapsed_ms < _HANG_GUARD_SECONDS * 1000.0`). Gate-Befehl: `python3 -m pytest tests/test_orchestrator_guard_hook.py::test_fork_bomb_scan_does_not_hang_on_a_300kb_command tests/test_hook_common_lib.py::test_fork_bomb_detection_is_linear_on_a_300kb_identifier -q` — Erwartung `2 passed`. Offen laut Akzeptanzkriterien des Issues: Mutationsbeweis (Detektor in Endlosschleife) und `-n 2`-Lauf; `git show fa37d7d0 --stat --format=%B` auf eine Aussage dazu prüfen. Fehlt sie, nennt der Kommentar nur das Belegte.
 - [ ] Step 4 (#1151): Belege (verifiziert in `W`): F6-01 `hooks/1-generic/orchestrator-guard-impl.sh:28-29,290-294` und `hooks/1-generic/repo-containment-impl.sh:233-240` (NotebookEdit/MultiEdit zählen als Edit, PowerShell als Bash); F6-02 `hooks/1-generic/lib/hook_common.sh:178-183` (Allowlist um `LSP`, `PowerShell`, `EndConversation`, `ListAgents`, `ListMcpResourcesTool`, `ReadMcpResourceTool` ergänzt); F6-03 Testfälle mit Kommentar "(#1151 F6-03)" in `tests/test_hook_common_lib.py:493-498`. F6-04..F6-13 stützen sich auf den PR-Text von #1153 (`.tmp/issues/1153.md`), nicht auf eigene Codelektüre. Gate-Befehl: `python3 -m pytest tests/test_hook_notebook_multiedit.py tests/test_hook_smoke_optin.py tests/test_hook_common_lib.py -q` — Erwartung grün; fehlende Datei ⇒ PR-Text weicht ab, Kommentar anpassen. Explizit nicht Teil von #1151 (Non-Goals im Issue): Indirektion (#592) und Hook-Latenz F6-11 (offen in #1169).
-- [ ] Step 5 (#1150, Duplikat von #1186): Abdeckung der vier Akzeptanzkriterien von #1150 durch #1186 prüfen: Matrix und Default-Werte, Rollen referenzieren generierte Variablen, Konsistenzprüfung ("technical enforcement (hook blocks + consistency check warns)"), Promotion/Retention (`.tmp/issues/1186.md`, Summary). Der Owner-Kommentar vom 2026-11-08 in #1150 sagt, das Issue "stays valid as the problem statement" und der Mechanismus liege in #1186; Schließen als Duplikat ist damit stimmig. #1186 ist `TEILWEISE` (Spec und Plan APPROVED, PR #1212, kein Code). Gate: `$GH issue view 1186 --json state -q .state` — Erwartung `OPEN` (Ziel des Verweises muss offen sein).
+- [ ] Step 5 (#1150, Duplikat von #1186): Abdeckung der vier Akzeptanzkriterien von #1150 durch #1186 prüfen: Matrix und Default-Werte, Rollen referenzieren generierte Variablen, Konsistenzprüfung ("technical enforcement (hook blocks + consistency check warns)"), Promotion/Retention (`.tmp/issues/1186.md`, Summary). Der Owner-Kommentar vom 2026-11-08 in #1150 sagt, das Issue "stays valid as the problem statement" und der Mechanismus liege in #1186; Schließen als Duplikat ist damit stimmig. #1186 ist `TEILWEISE` (Spec und Plan APPROVED, PR #1212, kein Code); Umsetzung in Phase E laut Entscheidung 19. Gate: `$GH issue view 1186 --json state -q .state` — Erwartung `OPEN` (Ziel des Verweises muss offen sein).
 - Akzeptanz: je Issue ein protokolliertes Gate-Ergebnis; schlägt ein Gate fehl, wird das Issue aus Task 6 gestrichen und im Ausführungsprotokoll begründet.
 
 ### Task 6: Evidenz-Kommentare schreiben und #857, #858, #1116, #1151, #1150 schließen
@@ -369,20 +383,21 @@ Ersetzt durch den Marker-Fix auf main (PR <Marker-PR>): `tests/requirements.txt`
 
 ### Task 9: #1190 nach Merge von #1218
 
-**Rolle:** `git` (Merge von #1218 gehört nicht zu Phase A), `developer` (Verifikation). **Hängt ab von:** Merge von #1218 durch den User/`git`-Rolle.
+**Rolle:** `git` (nur falls ein Merge-Nachtrag nötig wäre; Merge von #1218 gehört nicht zu Phase A), `developer` (Verifikation). **Hängt ab von:** Freigabe der Phase-A-Ausführung. #1218 ist laut Basischeck in `origin/main 9aa0e0c0` gemergt.
 **Files:** keine (bei Bedarf `.tmp/phase-a/comments/1190.md`).
 
-Stand laut Roadmap (nicht selbst geprüft): #1218 OPEN, 104 Dateien, `test 3.12` Shard 2 rot. Phase A wartet; alle anderen Tasks laufen unabhängig.
+Stand: Basischeck meldet #1218 gemergt (Entscheidungsvorlage, im Plan-Lauf nicht selbst geprüft; Step 1 verifiziert das). Der frühere Stand (OPEN, 104 Dateien, `test 3.12` Shard 2 rot) ist überholt. Alle anderen Tasks laufen unabhängig.
 
-- [ ] Step 1: `$GH pr view 1218 --json state,mergedAt -q '.state + " " + (.mergedAt // "-")'` — Erwartung `MERGED <Zeitstempel>`. `OPEN` ⇒ Task wartet.
-- [ ] Step 2: `$GH issue view 1190 --json state,stateReason -q '.state + " " + .stateReason'` — Erwartung `CLOSED COMPLETED` (Auto-Close durch `Closes #1190` in der PR-Beschreibung).
-- [ ] Step 3 (nur falls Step 2 `OPEN` zeigt): Kommentar `.tmp/phase-a/comments/1190.md`:
+- [ ] Step 1: `$GH pr view 1218 --json state,mergedAt -q '.state + " " + (.mergedAt // "-")'` — Erwartung `MERGED <Zeitstempel>`. `OPEN` ⇒ Basischeck widerlegt; Task stoppt und meldet.
+- [ ] Step 2: `$GH issue view 1190 --json state,stateReason -q '.state + " " + .stateReason'` — Erwartung `CLOSED COMPLETED` (Auto-Close durch `Closes #1190` in der PR-Beschreibung). `OPEN` trotz gemergtem PR ⇒ Step 3.
+- [ ] Step 2b (nur falls Step 2 bereits `CLOSED` per Auto-Close zeigt, ohne Evidenz-Kommentar): Evidenz-Kommentar nachreichen (Text aus Step 3). Offene Frage für die Ausführung: Nachreichen oder ohne Kommentar belassen; im Plan ist Nachreichen festgelegt, weil die Schließregel einen Evidenz-Kommentar verlangt.
+- [ ] Step 3 (nur falls Step 2 `OPEN` zeigt, sonst Step 2b): Kommentar `.tmp/phase-a/comments/1190.md`:
   ```markdown
   Entschieden und umgesetzt in PR #1218: 24-Zellen-Entscheidungsmatrix, ADR 0002, Positionsmodell POS-1/POS-2/POS-3, `scripts/lib/topology.py`, drei neue Diagnosen. Die Akzeptanzkriterien dieses Issues (Matrix, Empfehlung, Follow-up-Artefakte, Doku in `docs/concepts/active/orchestrator-topology.md`) sind dort erfüllt. Schließe als erledigt.
   ```
   dann `$GH issue comment 1190 --body-file .tmp/phase-a/comments/1190.md` und `$GH issue close 1190 --reason completed`.
 - [ ] Step 4: Prüfen, dass die genannten Artefakte auf `main` liegen: `git show origin/main --stat -- docs/adr` bzw. `ls docs/adr | grep 0002` — Erwartung: ADR 0002 vorhanden. Fehlt sie, den Kommentar nicht posten.
-- Akzeptanz: #1190 `CLOSED`.
+- Akzeptanz: #1190 `CLOSED` mit Evidenz-Kommentar, erst nach Freigabe.
 
 ### Task 10: #946 Branch/Stash-Tabelle (Entscheidung 12)
 
@@ -533,7 +548,7 @@ Alle Issues bleiben offen. Nur Punkte posten, die die Vorprüfung bestätigt; so
 **Rolle:** `validator`. **Hängt ab von:** Tasks 2-14 (soweit freigegeben/entschieden).
 **Files:** keine.
 
-- [ ] Step 1: Zustandsliste: `for n in 547 857 858 1007 1116 1151 1150 946 885 977 1190; do $GH issue view $n --json number,state,stateReason -q '"\(.number) \(.state) \(.stateReason)"'; done` — Erwartung: #857, #858, #1116, #1151 `CLOSED COMPLETED`; #1150 `CLOSED NOT_PLANNED`; #547, #1007 je nach N1/N2; #1190 `CLOSED` nach Merge #1218; #946, #885, #977 `OPEN`.
+- [ ] Step 1: Zustandsliste: `for n in 547 857 858 1007 1116 1151 1150 946 885 977 1190; do $GH issue view $n --json number,state,stateReason -q '"\(.number) \(.state) \(.stateReason)"'; done` — Erwartung: #857, #858, #1116, #1151 `CLOSED COMPLETED`; #1150 `CLOSED NOT_PLANNED`; #547 `CLOSED COMPLETED` plus Follow-up-Issue `OPEN` (Entscheidung 20); #1007 `CLOSED COMPLETED` (Entscheidung 21); #1190 `CLOSED` (Auto-Close durch #1218 oder Task 9 Step 3); #946, #885, #977 `OPEN`.
 - [ ] Step 2: `for n in 1218 1145 1148; do $GH pr view $n --json number,state -q '"\(.number) \(.state)"'; done` — Erwartung: #1218 `MERGED` (nicht Aufgabe von Phase A), #1145/#1148 `CLOSED`.
 - [ ] Step 3: `python3 -m pytest tests/test_requirements_pytest_split_marker.py -q` — Erwartung `3 passed`; `python3 scripts/sync.py --validate` — Erwartung exit 0.
 - [ ] Step 4: Re-Planning: Annahmen prüfen (Abschnitt "Nicht verifiziert"), offene Punkte in die Roadmap (Phase A Detail) zurückmelden. Danach Welle 1 (Phase B) freigeben.
@@ -546,20 +561,21 @@ Alle Issues bleiben offen. Nur Punkte posten, die die Vorprüfung bestätigt; so
 - Commit-Hashes `fa37d7d0`, `c1e810c6`, `283fcd3c`, `f55601ba`, `89cc6381`, `35f591e6`, `90be1146` stammen aus Roadmap und Issue-Texten; kein Git-Zugriff.
 - #1151 F6-04..F6-13, #857 Skills-Emission zur Laufzeit, #858 Codex-Skills-Emission, #1007 Lab-Diff und `skills`-Liste: nur PR-Text oder keine Fundstelle.
 - Wirksamkeit des Marker-Fixes in der CI: nicht gelaufen. Dependabot-Verhalten bei Marker-Zeilen: unbekannt.
-- #1218-Stand (offen, 104 Dateien, Shard-Fehler), #885-Kinder #932/#936, #885 F-08, alle Angaben zu #1155 (außer F2), #1158, #1159, #1161: laut Roadmap-Sweep.
+- #1218-Stand: laut Basischeck gemergt in `9aa0e0c0`; der frühere Stand (offen, 104 Dateien, Shard-Fehler) ist nicht mehr aktuell und nicht selbst geprüft. #885-Kinder #932/#936, #885 F-08, alle Angaben zu #1155 (außer F2), #1158, #1159, #1161: laut Roadmap-Sweep.
 - Existenz von `check_plan_refs.py`: nicht gefunden in `scripts/` von `W`.
 - Existenz von `tests/test_provider_agnostic_dispatch.py`, `tests/test_hook_notebook_multiedit.py`, `tests/test_hook_smoke_optin.py` und des Branch-Strategie-Abschnitts im Guide: nicht geprüft.
 - Label-Name `blocked`: nicht gegen das tatsächliche GitHub-Label-Inventar geprüft.
 
 ## Re-Planning
 
-Nach Task 7 (Marker gemergt), nach Task 9 (#1218 gemergt) und nach Freigabe der #946-Tabelle prüfen: gelten die Annahmen noch (CI-Matrix `['3.9', '3.12']`, #1218-Stand, Branch-Zahlen)? Plan aktualisieren, nicht einfrieren. Aufwand: Textverweis auf `effort-estimator`, hier keine Zahl.
+Nach Task 7 (Marker gemergt), nach Task 9 (Merge #1218 in `9aa0e0c0` bestätigen) und nach Freigabe der #946-Tabelle prüfen: gelten die Annahmen noch (CI-Matrix `['3.9', '3.12']`, #1218-Stand, Branch-Zahlen)? Plan aktualisieren, nicht einfrieren. Aufwand: Textverweis auf `effort-estimator`, hier keine Zahl.
 
 ## Self-Review
 
 - Jeder der 11 Phase-A-Issues ist genau einem Task zugeordnet: #547 (3a/3b), #1007 (4a/4b), #857/#858/#1116/#1151/#1150 (5/6), #1190 (9), #946 (10), #977 (11), #885 (12). PRs: #1218 (9), #1145/#1148 (2, 7, 8). Querverweis-Aktionen: #860/#854 (13), #1155/#1158/#1159/#1160/#1161 (14).
 - Jeder Task hat genau eine Rolle (`developer`, `git`, `validator`) und messbare Akzeptanzkriterien (Befehl plus Erwartung).
-- Keine TBD/TODO/Platzhalter außer ausdrücklich markierten "zu erheben"-Werten der #946-Tabelle (keine Daten erfunden) und den PR-Nummern des Marker-PRs, die erst nach Task 7 existieren.
-- Entscheidungen 12 und 13 eingehalten: #946 nur Tabelle plus `!`-Befehle, #885 nicht geschlossen. #1190 nur nach Merge von #1218.
-- Zwei neue offene Entscheidungen (N1, N2); alles andere ist entscheidungsfrei planbar.
+- Keine TBD/TODO/Platzhalter außer ausdrücklich markierten "zu erheben"-Werten der #946-Tabelle (keine Daten erfunden), den PR-Nummern des Marker-PRs (existieren erst nach Task 7) und der Follow-up-Nummer `<FU>` in Task 3b (entsteht erst bei Anlage).
+- Entscheidungen 12 und 13 eingehalten: #946 nur Tabelle plus `!`-Befehle, #885 nicht geschlossen. #1190 nach Basischeck-Merge von #1218 (`9aa0e0c0`), Schließen nur nach Freigabe mit Evidenz-Kommentar.
+- Entscheidungen 17, 19, 20, 21, 24 eingehalten: ein PR für Phase A; #1186 in Phase E; #547 schließen plus Follow-up-Issue (Anlage nur nach Freigabe); #1007 schließen mit benannten Abweichungen; #1086g nur Querverweis, Aktion in Phase C.
+- A-N1/A-N2 durch Entscheidungen 20/21 beantwortet. Keine offenen Fragen in diesem Plan ("Offen (neu, ungeklärt)": keine).
 - Signaturen und Zeilenanker sind mit Datei und Zeile belegt (in `W` gelesen) oder als "laut Sweep/PR-Text" markiert.
