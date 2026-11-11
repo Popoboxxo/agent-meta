@@ -23,7 +23,7 @@ Issue-Abdeckung: #1086 Teil **i** (genau einmal). #1086 a-h liegen in anderen Pl
 | #1194 (Roadmap-Anker `context.py:1710`; auf 9aa0e0c0 `apply_settings_surface_shape` :1815-1873) | B | muss gemergt sein, sonst Rebase in verschobenen Code |
 | #1182 (`build_gate_card` :2329), #1183 (Embedded-Rules-Schleife in `_build_managed_block` :2603, `compact_embedded_rule` :2241), #1208 (Roadmap-Anker `context.py:2147`; `_extract_rule_section` :2300), #1085c (`ensure_gitignore_entries` :3288), #1086a-e (Entscheidung 38c: a-e jetzt in C) | C | andere Phase-C-Tasks (Commits im einen Phase-C-PR, Entscheidung 17); dieser Plan startet erst nach deren Merge |
 | #1086f (`init_claude_personal` :3099) | — | zurueckgestellt (Entscheidung 34 C-N4, 38c); keine Abhaengigkeit, spaeter gegen `context_sync/init_files.py` |
-| #1161 (Roadmap-Anker `context.py:204` = `_backup_context_file` :197-212; Punkte 2,4,5) | H | laeuft **nach** diesem Split; muss dann gegen `context_sync/*` rebasen (Phase-H-Plan Zeile 42 verweist auf `context_sync/base.py`). Entscheidung 28: #1161 Punkt 5 (`hook_json_get_many`, Spec vorab mit User-Freigabe) und Entscheidung 29: #1161 Punkt 2 (AGENTS.md-Verzeichnis per Capability-Flag) beruehren `context.py`/`context_sync` und landen daher erst nach diesem Split |
+| #1161 (Roadmap-Anker `context.py:204` = `_backup_context_file` :197-212; Punkte 2,4,5) | H | laeuft **nach** diesem Split; muss dann gegen `context_sync/*` rebasen (Phase-H-Plan Zeile 42 verweist auf `context_sync/base.py`). Entscheidung 28: #1161 Punkt 5 (`hook_json_get_many`) betrifft nur Hooks (`hooks/1-generic/*`, H-Plan Abweichung 5 und Files-Liste), nicht `context.py`; Punkt 4 (H-Task 7) nur `sync_pipeline.py`. Entscheidung 29: #1161 Punkt 2 (AGENTS.md-Verzeichnis per Capability-Flag) beruehrt `context_sync/managed_block.py` nur, falls die H-Spec (Task 8) eine Variablenaenderung verlangt; dann nach diesem Split |
 | #885 (`consistency/placeholders.py:172` Kommentar-Anker `context.py:1761`; `MCP_GUARDRAILS_LIST` steht auf 9aa0e0c0 in `context.py:2893`/`:3071`, also schon vor dem Split veraltet) | A (Tracker) | nur Kommentar-Anker; Task 14 zieht ihn auf `context_sync/managed_block.py` nach |
 | #1142, #1195 | C | `sync_pipeline.py`, nur Importzeile `lib.context` betroffen (Task 12) |
 | #1086g | — | Entscheidung 24: ohne Tier-Umbau geschlossen (Ist-Stand dokumentiert, Entscheidungskommentar); **keine Abhaengigkeit** |
@@ -387,7 +387,7 @@ Der Plan hatte keine offenen Fragen (Original-Abschnitt: "keine"). Bezug zu den 
 - Entscheidung 18 (#1086i: eigener Branch/PR direkt nach dem Phase-C-PR): Ausnahme zu "ein Phase = ein PR", eingearbeitet im Absatz nach der Abhaengigkeitstabelle.
 - Entscheidung 17 (strikt ein PR je Phase, ein Commit je Task): Kontext; Phase-C-Teil-PRs sind Commits im einen Phase-C-PR.
 - Entscheidung 24 (#1086g ohne Tier-Umbau geschlossen): keine Abhaengigkeit, Zeile in der Abhaengigkeitstabelle.
-- Entscheidung 28 (#1161 Punkt 5, `hook_json_get_many`) und 29 (#1161 Punkt 2, Verzeichnis per Capability-Flag): landen nach dem Split, Zeile #1161 in der Abhaengigkeitstabelle.
+- Entscheidung 28 (#1161 Punkt 5, `hook_json_get_many`): nur Hooks, kein Bezug zu `context.py`. Entscheidung 29 (#1161 Punkt 2, Verzeichnis per Capability-Flag): nach dem Split, falls `context_sync` beruehrt wird; Zeile #1161 in der Abhaengigkeitstabelle.
 - Entscheidung 25 (Co-Authored-By-Trailer): nicht betroffen, der Plan enthaelt keine entsprechende Constraint.
 
 ## Offene Entscheidungen (neu, ungeklaert)
