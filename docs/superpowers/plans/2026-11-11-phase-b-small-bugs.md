@@ -3,7 +3,7 @@ pipeline_stages:
   implement: 1
 status: DRAFT
 date: 2026-11-11
-base-commit: a3d65da4
+base-commit: 9aa0e0c0
 branch: fix/phase-b-small-bugs
 trace:
   - roadmap-2026-11-10-phase-B
@@ -12,7 +12,7 @@ trace:
 # Phase B — Kleine Bugs (13 Issues) — Implementation Plan
 
 > Status: DRAFT (2026-11-11). Dieser Plan implementiert nichts, committet nichts, ändert keine Issues.
-> Basis: `origin/main a3d65da4`. Roadmap: `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (APPROVED), Phase B, Welle 1.
+> Basis: `origin/main 9aa0e0c0` (Review 2026-11-11: Anker gegen 9aa0e0c0 neu gemessen; ursprünglich `a3d65da4`). "W" = Worktree auf diesem Stand. Roadmap: `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (APPROVED), Phase B, Welle 1.
 > Issues: #1194, #1197, #1205, #1206, #1207, #1213, #1214, #1139, #1170, #1174, #1173, #898, #317.
 > Abhängigkeiten (Roadmap §3): Welle 1 hängt von Phase A (CI grün) ab. B läuft vor C (Dateien `sync_pipeline.py`/`context.py` werden von B **nicht** berührt, siehe Abweichungen), vor G (#1170 vor #854) und vor E/F (`admin-ui.html`, `admin-server.py`).
 > Branch-Vorschlag: `fix/phase-b-small-bugs`. Ein Phasen-PR, Squash-Merge nach grüner CI, kein Admin-Bypass.
@@ -49,7 +49,7 @@ trace:
 - Kein `isolation: "worktree"` beim Spawnen von Subagenten. Kein Push/Tag/Branch durch Worker (nur `git`-Rolle).
 - Tests: `python3 -m pytest <datei>::<test>`; Gesamtprüfung am Ende `python3 scripts/sync.py --validate`.
 - Pro Task: erst roter Test, dann Implementierung, dann grün, dann Commit. Task-Reihenfolge ist nach Datei geordnet; gleiche Datei ist strikt sequentiell (Task 5 vor 6, Task 11 vor 12).
-- Vor Ausführung: Freshness-Check (`check_plan_refs.py`, Existenz nicht verifiziert) gegen `origin/main`; Zeilenanker in diesem Plan gelten für `a3d65da4` und veralten.
+- Vor Ausführung: Freshness-Check `check_plan_refs.py --plans <dieser Plan> --repo . --ref origin/main` (Skript liegt im Review-Worktree `.tmp/wt-check-plan-refs/scripts/`, nicht auf main) gegen `origin/main`; Zeilenanker in diesem Plan gelten für `9aa0e0c0` und veralten.
 
 ## File Structure
 
@@ -74,7 +74,7 @@ trace:
 - Create: `tests/test_wiki_stale_variable_table_refs.py` — Wiki-Hygiene (#1174)
 - Modify: `scripts/admin-server.py` — `_handle_post_tier_presets_update` (#1173)
 - Create: `tests/test_admin_tier_presets_update.py` — Round-Trip-Test (#1173)
-- Modify: `docs/ui/admin-ui.html` — Fehleranzeige für Tier-Preset-Save-Fehler (#1173, Entscheidung 22), `viewProjectAutoCommit` (#1206, #898)
+- Modify: `docs/ui/admin-ui.html` — `viewProjectAutoCommit` (#1206, #898). Für #1173 keine UI-Änderung: der bestehende Toast-Fehlerpfad zeigt den HTTP-400 an (`admin-ui.html:10953-10954`, Entscheidung 22)
 - Create: `tests/test_admin_ui_auto_commit_section.py` — statische UI-Tests (#1206, #898)
 - Modify: `config/pricing-overlay.yaml` — aktuelle Claude-IDs (#898, Entscheidung 23: Werte aus der models.dev-Funktion)
 - Create: `tests/test_pricing_overlay_current_models.py` — Overlay deckt Claude-Tiers ab (#898)
@@ -177,22 +177,20 @@ Befund in W: Definition `scripts/lib/provider_transform.py:885` (Issue sagt `:85
 - Consumes: `opencode_v2_config.sync_opencode_v2_managed_keys(project_root, config, provider, provider_config, agent_meta_root, log, dry_run, *, claimed_files)` (`:680`), `build_managed_keys(...)` (`:464`), `artifact_validate.validate_json_document(text, fmt, path)` (`:304`), `_validate_opencode_v2(doc, path)` (`:436`), `_finding(path, message, suggestion="")` (`:155`)
 - Produces: Konstante `_DEAD_TOP_LEVEL_KEYS = ("subagent_depth",)` in `opencode_v2_config.py`; neuer ERROR-Finding in `_validate_opencode_v2`
 
-Befund in W: Entfernung passiert nur in `context.py::apply_settings_surface_shape` (`:1656`), aufgerufen aus `_init_provider_settings_json` (`:1740`), das bei vorhandener Datei früh endet ("already exists — not overwritten", `:1768`). `sync_opencode_v2_managed_keys` liest die bestehende Datei (`:767`), verwaltet nur `experimental.subagent_depth`, `experimental.todo`, `providers.<id>`; v1-Frühausstieg bei `not targets and not state` (`:745`). `_validate_opencode_v2` (`:436-475`) prüft nur `mcp`. Docstring-Zusage "no top-level `subagent_depth`" steht bei `artifact_validate.py:315`. `context.py` bleibt unverändert.
+Befund in W: Entfernung passiert nur in `context.py::apply_settings_surface_shape` (`:1815`), aufgerufen aus `_init_provider_settings_json` (`:1899`), das bei vorhandener Datei früh endet ("already exists — not overwritten", `:1927`). `sync_opencode_v2_managed_keys` liest die bestehende Datei (`:767`), verwaltet nur `experimental.subagent_depth`, `experimental.todo`, `providers.<id>`; v1-Frühausstieg bei `not targets and not state` (`:745`). `_validate_opencode_v2` (`:436-475`) prüft nur `mcp`. Docstring-Zusage "no top-level `subagent_depth`" steht bei `artifact_validate.py:315`. `context.py` bleibt unverändert.
 
-- [ ] Step 1: Rote Tests in `tests/test_opencode_v2_surface.py` (vorhandene Helfer `_run`, `_config`, `_write_json`, `_read_json`, `_write_capabilities`, `_v1_pc`, `_v2_pc` nutzen; vor dem Schreiben die Signatur von `_v2_pc` und `_v1_pc` am Dateikopf nachlesen):
+- [ ] Step 1: Rote Tests in `tests/test_opencode_v2_surface.py` (vorhandene Helfer, gemessen in W: `_v2_pc() -> dict` `:371`, `_v1_pc() -> dict` `:382`, `_config(depth: int | None = None, **options) -> dict` `:403`, `_write_json(path, data) -> Path` `:411`, `_read_json(path) -> dict` `:417`, `_write_capabilities(root, provider, required_depth) -> Path` `:426`, `_run(project_root, config, providers, framework, log=None, dry_run=False, provider="Opencode", claimed_files=None) -> SyncLog` `:436`; `SyncLog` ist bereits importiert `:67`, `log.actions` ist eine Liste von Strings, Muster `:770`):
   ```python
   def test_dead_top_level_subagent_depth_removed_on_existing_v2_project(tmp_path):
       framework = _write_capabilities(tmp_path / "fw", "Opencode", 3)
       project = tmp_path / "project"
       _write_json(project / "opencode.json", {"subagent_depth": 3, "plugin": ["acme.js"]})
-      log = SyncLog()
-      with mock.patch.object(log, "action") as act:
-          _run(project, _config(depth=3), {"Opencode": _v2_pc()}, framework, log=log)
+      log = _run(project, _config(depth=3), {"Opencode": _v2_pc()}, framework)
       doc = _read_json(project / "opencode.json")
       assert "subagent_depth" not in doc
       assert doc["experimental"]["subagent_depth"] == 3
       assert doc["plugin"] == ["acme.js"]
-      assert any("subagent_depth" in str(c) for c in act.call_args_list)
+      assert any("dead top-level key 'subagent_depth'" in a for a in log.actions), log.actions
 
   def test_dead_key_removal_is_idempotent(tmp_path):
       ...  # zweiter _run: Bytes von opencode.json unveraendert
@@ -208,13 +206,14 @@ Befund in W: Entfernung passiert nur in `context.py::apply_settings_surface_shap
   def test_validator_flags_top_level_subagent_depth_in_v2_doc():
       from lib.artifact_validate import validate_json_document
       bad = validate_json_document('{"subagent_depth": 3}', "opencode-json-v2", "opencode.json")
-      assert len(bad) == 1 and "experimental.subagent_depth" in bad[0].message
+      assert len(bad) == 1 and "subagent_depth" in bad[0].message
+      assert "experimental.subagent_depth" in bad[0].suggestion
       assert validate_json_document('{"experimental": {"subagent_depth": 3}}',
                                     "opencode-json-v2", "opencode.json") == []
   ```
-  Der zweite Test ist kein Platzhalter, sondern vor dem Commit auszuformulieren: erster `_run`, `before = read_bytes()`, zweiter `_run`, `assert read_bytes() == before`. `mock` (`from unittest import mock`) und `SyncLog` (`from lib.log import SyncLog`) ggf. im Dateikopf ergänzen, falls dort nicht vorhanden.
-- [ ] Step 2: `python3 -m pytest tests/test_opencode_v2_surface.py -k "dead_top_level or dead_key_removal or v1_surface_keeps or validator_flags_top_level"` — erwartet: 3 FAILED (v1-Test ist bereits grün und dient als Schutz).
-- [ ] Step 3: In `sync_opencode_v2_managed_keys` nach dem Einlesen von `existing` (nach `:773`) und vor der Merge-Schleife: wenn `targets` nicht leer ist (v2 aktiv; auf v1/Rollback ist `targets` leer, kein Eingriff), je Schlüssel in `_DEAD_TOP_LEVEL_KEYS` `existing.pop(key, None)`; bei Treffer `changed = True` und `log.action("REMOVE", committed, f"opencode-v2 dead top-level key '{key}'")` (Muster Signatur wie `:819`). In `_validate_opencode_v2` am Anfang: enthält `doc` den Schlüssel `subagent_depth`, einen `_finding(path, "opencode-json-v2 carries a top-level 'subagent_depth' (dead key)", "use 'experimental.subagent_depth'")` anhängen.
+  Der zweite Test ist kein Platzhalter, sondern vor dem Commit auszuformulieren (Aufbau wie Test 1): erster `_run`, `before = read_bytes()`, zweiter `_run`, `assert read_bytes() == before`; zusätzlich `assert not any("dead top-level key" in a for a in log2.actions)` für den zweiten Lauf (Regressionsschutz; der Test ist vor und nach der Änderung grün).
+- [ ] Step 2: `python3 -m pytest tests/test_opencode_v2_surface.py -k "dead_top_level or dead_key_removal or v1_surface_keeps or validator_flags_top_level"` — erwartet (Plan-Wert, nicht ausgeführt): 2 FAILED (`dead_top_level…`, `validator_flags…`); `v1_surface_keeps` ist bereits grün (v1-Frühausstieg `:745`); `dead_key_removal_is_idempotent` ist vor der Änderung grün, weil heute nichts entfernt wird (Regressionsschutz, kein roter Test).
+- [ ] Step 3: In `sync_opencode_v2_managed_keys` direkt NACH `changed = False` (`:776`) und vor der Merge-Schleife (`for path in …`, `:777`) — nicht davor, sonst setzt `:776` das Flag zurück: wenn `targets` nicht leer ist (v2 aktiv; auf v1/Rollback ist `targets` leer, kein Eingriff), je Schlüssel in `_DEAD_TOP_LEVEL_KEYS` `existing.pop(key, None)`; bei Treffer `changed = True` und `log.action("REMOVE", committed, f"opencode-v2 dead top-level key '{key}'")` (Muster Signatur wie `:819`). In `_validate_opencode_v2` am Anfang: enthält `doc` den Schlüssel `subagent_depth`, einen `_finding(path, "opencode-json-v2 carries a top-level 'subagent_depth' (dead key)", "use 'experimental.subagent_depth'")` anhängen.
 - [ ] Step 4: Dieselben Tests grün; zusätzlich `python3 -m pytest tests/test_opencode_v2_surface.py tests/test_opencode_v2_config.py tests/test_settings_depth_and_deny.py` (Init-Transform-Tests dürfen nicht kippen); `python3 scripts/sync.py --validate` rc 0.
 - [ ] Step 5: Commit `fix: drop stale top-level subagent_depth on opencode v2 sync`
 
@@ -228,9 +227,9 @@ Befund in W: Entfernung passiert nur in `context.py::apply_settings_surface_shap
 
 **Interfaces:**
 - Consumes: `config/project-config.schema.json` → `properties.auto_commit.properties` (Keys heute: `mode`, `triggers`, `file_count_threshold`, `custom_script`, `secret_scan`; `additionalProperties: false`, `:1495-1546`)
-- Produces: `auto_commit._STATIC_KEYS: frozenset`, `auto_commit._load_schema_keys() -> frozenset`, `auto_commit._KEYS: frozenset` (statt `set`, `:164`)
+- Produces: `auto_commit._STATIC_KEYS: frozenset`, `auto_commit._SCHEMA_PATH: Path`, `auto_commit._load_schema_keys(path: Path = _SCHEMA_PATH) -> frozenset`, `auto_commit._KEYS: frozenset` (statt `set`, `:164`)
 
-Befund in W: `_KEYS` bei `scripts/lib/auto_commit.py:164`; Prüfung `unknown = sorted(set(ac_cfg) - _KEYS)` bei `:222-224`; jede Violation führt in `resolve_auto_commit_config` (`:269`) zum Fail-Safe `mode: off`. Aufrufer von `auto_commit_violations`: `sync_pipeline.py:1912`, `cli_commands.py:1437`, `config.py:1806`. Punkt 3 des Issues (unbekannte Keys nicht den ganzen Block invalidieren) kollidiert mit dem bestehenden Test `tests/test_auto_commit_violations.py::test_unknown_values_and_keys` und überschneidet #1142 (Phase C, Entscheidung 3 fail-soft). Er wird hier nicht umgesetzt (siehe Abweichung 5).
+Befund in W: `_KEYS` bei `scripts/lib/auto_commit.py:164`; Prüfung `unknown = sorted(set(ac_cfg) - _KEYS)` bei `:222-224`; jede Violation führt in `resolve_auto_commit_config` (`:269`) zum Fail-Safe `mode: off`. Aufrufer von `auto_commit_violations`: `sync_pipeline.py:1993`, `cli_commands.py:1465`, `config.py:1807`, `auto_commit.py:269`. Nutzer von `_KEYS` (Suche in W über `scripts/`, `tests/`): nur `auto_commit.py:222` und `tests/test_auto_commit_violations.py:116`/`:123`; der Typwechsel `set` -> `frozenset` ist für beide unkritisch (`set(ac_cfg) - _KEYS`, `set(_KEYS) == …`). Der Mengengleichheits-Test aus Issue-Punkt 2 existiert bereits: `test_enum_constants_match_schema` (`tests/test_auto_commit_violations.py:111-123`, `assert set(_KEYS) == set(ac["properties"])`); AK 2 ist damit heute schon erfüllt. Punkt 3 des Issues (unbekannte Keys nicht den ganzen Block invalidieren) kollidiert mit dem bestehenden Test `tests/test_auto_commit_violations.py::test_unknown_values_and_keys` und überschneidet #1142 (Phase C, Entscheidung 3 fail-soft). Er wird hier nicht umgesetzt (siehe Abweichung 5).
 
 - [ ] Step 1: Rote Tests in `tests/test_auto_commit_violations.py` (`import json` ergänzen):
   ```python
@@ -239,21 +238,33 @@ Befund in W: `_KEYS` bei `scripts/lib/auto_commit.py:164`; Prüfung `unknown = s
                           .read_text(encoding="utf-8"))
       return set(schema["properties"]["auto_commit"]["properties"])
 
-  def test_keys_equal_schema_properties():
-      from lib import auto_commit
-      assert set(auto_commit._KEYS) == _schema_keys()
+  # set(_KEYS) == schema: bereits durch test_enum_constants_match_schema (:111-123) gepinnt, kein Duplikat.
 
   def test_static_fallback_equals_schema_properties():
       from lib import auto_commit
       assert set(auto_commit._STATIC_KEYS) == _schema_keys()
+
+  def test_schema_only_key_is_accepted(tmp_path):
+      # AK 1: a key added only in the schema must not be reported as unknown.
+      from lib import auto_commit
+      schema = json.loads((REPO_ROOT / "config" / "project-config.schema.json")
+                          .read_text(encoding="utf-8"))
+      schema["properties"]["auto_commit"]["properties"]["authority_overrides"] = {"type": "object"}
+      path = tmp_path / "schema.json"
+      path.write_text(json.dumps(schema), encoding="utf-8")
+      assert "authority_overrides" in auto_commit._load_schema_keys(path)
+
+  def test_missing_schema_falls_back_to_static_keys(tmp_path):
+      from lib import auto_commit
+      assert auto_commit._load_schema_keys(tmp_path / "missing.json") == auto_commit._STATIC_KEYS
 
   def test_unknown_key_message_names_key_and_source():
       v = auto_commit_violations({"auto_commit": {"mode": "off", "bogus": 1}})
       msg = [m for m in v if "bogus" in m][0]
       assert "config/project-config.schema.json" in msg and "allowed:" in msg
   ```
-- [ ] Step 2: `python3 -m pytest tests/test_auto_commit_violations.py` — erwartet: 3 neue FAILED.
-- [ ] Step 3: `import json` ergänzen; `_STATIC_KEYS = frozenset({...5 Keys...})`; `_load_schema_keys()` liest `Path(__file__).resolve().parents[2] / "config" / "project-config.schema.json"` (`parents[2]` = Repo-/Framework-Root, da Datei in `scripts/lib/`), fängt `OSError, ValueError, KeyError, TypeError` und fällt auf `_STATIC_KEYS` zurück; `_KEYS = _load_schema_keys()`. Meldung erweitern: `f"auto_commit has unknown key(s): {', '.join(unknown)} (allowed: {', '.join(sorted(_KEYS))}; source: config/project-config.schema.json)"`. Vorher alle Nutzer von `_KEYS` in `scripts/` und `tests/` suchen (Typänderung set -> frozenset).
+- [ ] Step 2: `python3 -m pytest tests/test_auto_commit_violations.py` — erwartet (Plan-Wert): 4 neue FAILED (`_STATIC_KEYS`/`_load_schema_keys` fehlen, Meldung ohne Quelle), Bestandstests grün.
+- [ ] Step 3: `import json` ergänzen; `_STATIC_KEYS = frozenset({...5 Keys...})`; `_SCHEMA_PATH = Path(__file__).resolve().parents[2] / "config" / "project-config.schema.json"` (`parents[2]` = Repo-/Framework-Root, da Datei in `scripts/lib/`); `def _load_schema_keys(path: Path = _SCHEMA_PATH) -> frozenset:` liest `properties.auto_commit.properties`, fängt `OSError, ValueError, KeyError, TypeError` und fällt auf `_STATIC_KEYS` zurück; `_KEYS = _load_schema_keys()`. Meldung erweitern: `f"auto_commit has unknown key(s): {', '.join(unknown)} (allowed: {', '.join(sorted(_KEYS))}; source: config/project-config.schema.json)"`. Nutzer von `_KEYS` sind bereits erhoben (siehe Befund).
 - [ ] Step 4: `python3 -m pytest tests/test_auto_commit_violations.py tests/test_config_null_blocks.py` — grün; `python3 scripts/sync.py --validate` rc 0.
 - [ ] Step 5: Commit `fix: derive auto_commit key allowlist from schema`
 
@@ -270,6 +281,7 @@ Befund in W: `_KEYS` bei `scripts/lib/auto_commit.py:164`; Prüfung `unknown = s
 - Produces: `_TASK_LIKE_HEADER_RE`, `_check_task_detection(project_root, plans, texts, findings)`, neuer Check-Name `spec_plan_no_tasks_detected` (Schweregrad fest WARNING, Entscheidung 34)
 
 Befund in W: Guard bei `spec_plan.py:490-492` (`has_tasks = bool(_parse_plan_tasks(text)) or parse_plan_ledger(plan)["checkboxes"] > 0; if not has_tasks: continue`). Aufruf in `check_spec_plan_workflow` bei `:197`. Reproduktion lt. Issue (`### T1 — …` ergibt 0 Tasks) ist aus dem Regex ableitbar, aber nicht ausgeführt. Schweregrad von `spec_plan_no_tasks_detected` fest WARNING (Entscheidung 34, B-N1); Approval-Gate bleibt ERROR wie im Issue gefordert.
+**Messung im Review (read-only, W 9aa0e0c0):** `_TASK_LIKE_HEADER_RE` trifft bei leerem `_parse_plan_tasks` genau 5 Dateien (gescannt: `docs/plans`, `docs/superpowers/plans`, `docs/specs`; `docs/superpowers/plans` ist in `.meta-config/project.yaml` `spec-plan-workflow.paths.legacy` und wird mitgescannt): `docs/plans/2026-11-09-artifact-locations-matrix-plan.md` (`#### T1 —`), `docs/plans/2026-11-09-commit-authority-grant-plan.md` (`### T1 —`), `docs/plans/2026-11-09-project-context-injection-scope-plan.md` (`### T1 —`), `docs/superpowers/plans/2026-08-04-planner-agent-and-orchestration-refinement.md` und `…/2026-09-10-bug-batch-703-720.md` (je `## Task 1:`). Alle sind echte Task-Header, kein Fehlalarm. Folge für das Approval-Gate: `artifact-locations-matrix-plan.md` verweist auf `docs/specs/2026-11-09-artifact-locations-matrix-spec.md`, deren Kopf `> Status: **APPROVED** — …` (`:3`) von `_APPROVED_RE` (`spec_plan.py:85-87`, erlaubt `**` nur um `Status:`) NICHT erkannt wird (gemessen: `False`). Ohne Zusatz erzeugt Task 5 dort einen falschen ERROR `spec_plan_approval_marker` (Regression). Deshalb Step 3b.
 
 - [ ] Step 1: Rote Tests (Helfer `_write`, `_plan`, `_ENABLED`, `_GOOD_SPEC` am Dateikopf, `:18-52`):
   ```python
@@ -292,10 +304,17 @@ Befund in W: Guard bei `spec_plan.py:490-492` (`has_tasks = bool(_parse_plan_tas
       findings = check_spec_plan_workflow(tmp_path, _ENABLED, agent_meta_root=REPO_ROOT)
       assert not any(f.check == "spec_plan_no_tasks_detected" for f in findings)
       assert not any(f.check == "spec_plan_approval_marker" for f in findings)
+
+  def test_bold_approved_value_counts_as_approved(tmp_path):
+      spec = _GOOD_SPEC.replace("> Status: APPROVED (2026-09-13)", "> Status: **APPROVED** — 2026-09-13")
+      _write(tmp_path, spec, _plan("### T1 — step one\n"))
+      findings = check_spec_plan_workflow(tmp_path, _ENABLED, agent_meta_root=REPO_ROOT)
+      assert not any(f.check == "spec_plan_approval_marker" for f in findings)
   ```
-- [ ] Step 2: `python3 -m pytest tests/test_spec_plan_consistency.py -k "dashed or task_like or canonical_task_headers"` — erwartet: 2 FAILED (dashed, task_like), canonical grün.
+- [ ] Step 2: `python3 -m pytest tests/test_spec_plan_consistency.py -k "dashed or task_like or canonical_task_headers or bold_approved"` — erwartet (Plan-Wert): 2 FAILED (dashed, task_like), canonical und bold_approved grün (bold_approved wird erst nach Step 3 ohne 3b rot und ist der Regressionsschutz für 3b).
 - [ ] Step 3: `_TASK_LIKE_HEADER_RE = re.compile(r"(?m)^#{2,4}[ \t]+(?:Task[ \t]+)?T?[0-9]+[A-Za-z0-9._-]*[ \t]*(?::|[—–)-])")` neben `_TASK_HEADER_RE` (`:55`). In `_check_approval_markers` `has_tasks` um `or bool(_TASK_LIKE_HEADER_RE.search(text))` erweitern. Neue Funktion `_check_task_detection`: je Plan, wenn `_TASK_LIKE_HEADER_RE.search(text)` und `not _parse_plan_tasks(text)`, ein Finding `spec_plan_no_tasks_detected` mit fest `Severity.WARNING` (Entscheidung 34, B-N1) und Suggestion "use '### Task <id>: <title>'"; in `check_spec_plan_workflow` direkt nach `_check_approval_markers` (`:197`) aufrufen. `TASK_HEADER_RE` bleibt unverändert (Ledger-Writer-Vertrag, IC-07).
-- [ ] Step 4: Neue Tests grün; `python3 -m pytest tests/test_spec_plan_consistency.py tests/test_spec_plan_validate_cli.py tests/test_plan_ledger.py tests/test_plan_ledger_writer.py`. Vollscan-Vergleich vor/nach: `python3 -c "from pathlib import Path; from lib.consistency.spec_plan import check_spec_plan_workflow as c; fs=c(Path('..'), changed_files=None); print(len(fs))"` aus `scripts/` (Befehl in dieser Planung nicht ausgeführt); neue ERRORs auf Bestandsplänen im PR-Text benennen (siehe Nicht verifiziert).
+- [ ] Step 3b: `_APPROVED_RE` (`spec_plan.py:85-87`) um optionales `\**` vor dem Wert erweitern: `r"(?im)^[ \t]*>?[ \t]*\**Status:\**[ \t]*\**APPROVED\b"`. Grund: siehe Messung oben (falscher ERROR auf `artifact-locations-matrix-plan.md`).
+- [ ] Step 4: Neue Tests grün; `python3 -m pytest tests/test_spec_plan_consistency.py tests/test_spec_plan_validate_cli.py tests/test_plan_ledger.py tests/test_plan_ledger_writer.py`. Vollscan-Vergleich vor/nach: `python3 -c "from pathlib import Path; from lib.consistency.spec_plan import check_spec_plan_workflow as c; fs=c(Path('..'), changed_files=None); print(len(fs))"` aus `scripts/`; neue ERRORs auf Bestandsplänen im PR-Text benennen. Achtung (im Review ausgeführt, W mit Phasenplänen): der Vollscan bricht heute mit `OSError: [Errno 36] File name too long` in `_check_traceability` ab (`spec_plan.py:413-414`, `(project_root / ref).exists()` auf einen Prosa-`**Spec:**`-Wert mit Pfadkomponente >255 Byte: `2026-11-11-phase-d-guards-hooks.md` 277 B, `2026-11-11-phase-i-features-concept.md` 353 B). Vor dem Vollscan diese beiden `**Spec:**`-Zeilen kürzen (Sache der Pläne D/I) oder den Vergleich ohne diese Dateien fahren; der Absturz selbst ist ein eigener Bug außerhalb von B (Issue-Vorschlag, nicht in diesem Task).
 - [ ] Step 5: Commit `fix: gate spec approval for non-canonical plan task headers`
 
 ---
@@ -312,7 +331,7 @@ Befund in W: Guard bei `spec_plan.py:490-492` (`has_tasks = bool(_parse_plan_tas
 - Consumes: `_classify(name: str) -> str` (`spec_plan.py:318`), `_matches_template(name: str) -> bool` (`:312`), `_DESIGN_RE` (`:50`), `REQUIRED_SPEC_SECTIONS` (`:31`)
 - Produces: `_SPEC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-.+-spec\.md$")`; `_classify("…-spec.md") == "spec"`
 
-Befund in W: `_classify` gibt für alles außer `-spike.md`/`-design.md` `"plan"` zurück (`:318-323`); `_matches_template` kennt `_DATED_RE` als Auffangmuster (`:314`). Variante (a) des Issues (Muster erweitern) ist bindend gewählt, weil sie keine Migration der 13 Dateien braucht. Nach der Änderung laufen Pflichtsektions- und spec-id-Prüfungen für diese Dateien; echte fehlende Sektionen erscheinen weiterhin (WARNING, bzw. ERROR bei `spec-plan-required`). Das ist beabsichtigt, aber im PR-Text zu nennen.
+Befund in W: `_classify` gibt für alles außer `-spike.md`/`-design.md` `"plan"` zurück (`:318-323`); `_matches_template` kennt `_DATED_RE` (`:51`) als Auffangmuster (`:312-315`), `*-spec.md` wird also schon heute als Artefakt erfasst und nur falsch klassifiziert. Variante (a) des Issues (Muster erweitern) ist die Vorzugsvariante des Issues (`.tmp/issues/1214.md:68`, keine nummerierte User-Entscheidung), weil sie keine Migration braucht: In W sind es 16 `docs/specs/YYYY-MM-DD-*-spec.md` (Issue nennt 13; `git ls-tree origin/main docs/specs`). Nach der Änderung laufen Pflichtsektions- und spec-id-Prüfungen für diese Dateien; echte fehlende Sektionen erscheinen weiterhin (WARNING, bzw. ERROR bei `spec-plan-required`). Das ist beabsichtigt, aber im PR-Text zu nennen.
 
 - [ ] Step 1: Rote Tests:
   ```python
@@ -336,8 +355,8 @@ Befund in W: `_classify` gibt für alles außer `-spike.md`/`-design.md` `"plan"
                  for f in spec_fs)
   ```
 - [ ] Step 2: `python3 -m pytest tests/test_spec_plan_consistency.py -k "classify_spec_suffix or spec_suffix_file"` — erwartet: 2 FAILED.
-- [ ] Step 3: `_SPEC_RE` neben `_DESIGN_RE` (`:50`) anlegen; in `_matches_template` (`:314`) und `_classify` (`:321`) `or _SPEC_RE.match(name)` ergänzen. In `rules/1-generic/spec-plan-workflow.md` den Abschnitt zu Template-Namen suchen (Muster `-design`/`Namens`, nicht vorab bekannt: Suche in W lieferte keinen Treffer für `-design.md` unter `rules/`) und einen Satz "Specs heißen `YYYY-MM-DD-<topic>-design.md` oder `YYYY-MM-DD-<topic>-spec.md`" ergänzen; Rule-Version im Frontmatter heben. Danach `python3 scripts/sync.py` im Repo, um gerenderte Regeln konsistent zu halten (Drift: `python3 scripts/sync.py --check`).
-- [ ] Step 4: Tests grün; `python3 -m pytest tests/test_spec_plan_consistency.py tests/test_spec_plan_migration.py tests/test_spec_plan_scaffold.py`; Vollscan-Zählung wie Task 5 Step 4, Erwartung: keine `plan has no '**Spec:**'`-Findings mehr auf `*-spec.md`.
+- [ ] Step 3: `_SPEC_RE` neben `_DESIGN_RE` (`:50`) anlegen; nur in `_classify` (`:321`) `or _SPEC_RE.match(name)` ergänzen. `_matches_template` bleibt unverändert (`_DATED_RE` deckt `-spec.md` bereits ab; Erweiterung wäre wirkungslos). In `rules/1-generic/spec-plan-workflow.md` gibt es keinen Abschnitt zu Dateinamen (Suche in W nach `design`/`YYYY`/`Namens`/`-spec`: nur `:32`, Tabellenspalte "Design + Spec + Plan") und kein YAML-Frontmatter (keine Datei unter `rules/1-generic/` hat Frontmatter) — daher einen Satz "Specs heißen `YYYY-MM-DD-<topic>-design.md` oder `YYYY-MM-DD-<topic>-spec.md`" direkt unter der Phasen-Übersicht (`## Phasen`) ergänzen; keine Versionsangabe. Danach `python3 scripts/sync.py` im Repo, um gerenderte Regeln konsistent zu halten (Drift: `python3 scripts/sync.py --check`, Flag existiert lt. `--help`).
+- [ ] Step 4: Tests grün; `python3 -m pytest tests/test_spec_plan_consistency.py tests/test_spec_plan_migration.py tests/test_spec_plan_scaffold.py tests/test_spec_plan_conditional_flag.py tests/test_rules_activation_gate.py tests/test_spec_plan_group_consistency.py` (die letzten drei referenzieren `spec-plan-workflow.md`); Vollscan-Zählung wie Task 5 Step 4, Erwartung: keine `plan has no '**Spec:**'`-Findings mehr auf `*-spec.md`.
 - [ ] Step 5: Commit `fix: classify *-spec.md files as specs in spec-plan check`
 
 ---
@@ -349,10 +368,10 @@ Befund in W: `_classify` gibt für alles außer `-spike.md`/`-design.md` `"plan"
 - Create: `tests/test_spec_767_anchors.py`
 
 **Interfaces:**
-- Consumes: Symbole `scripts/lib/auto_commit.py::_ELIGIBLE_TOOLS` (`:28`), `::is_role_eligible` (`:146`), `::role_commit_authority` (`:127`), `::render_auto_commit_block` (`:322`), `::AUTHORITY_DIRECT` (`:34`); `scripts/lib/config.py::_build_core_variables` (`:1621`, `AUTO_COMMIT_ENABLED` `:1837`); `scripts/lib/sync_pipeline.py::_sync_stage_auto_commit_allowlist` (`:1893`); `scripts/lib/agent_sync.py::_tools_can_spawn` (`:70`); `hooks/1-generic/orchestrator-guard-impl.sh::_ALLOWLIST` (`:448`)
+- Consumes: Symbole `scripts/lib/auto_commit.py::_ELIGIBLE_TOOLS` (`:28`), `::is_role_eligible` (`:146`), `::role_commit_authority` (`:127`), `::render_auto_commit_block` (`:322`), `::AUTHORITY_DIRECT` (`:34`); `scripts/lib/config.py::_build_core_variables` (`:1622`, `AUTO_COMMIT_ENABLED` `:1838`); `scripts/lib/sync_pipeline.py::_sync_stage_auto_commit_allowlist` (`:1974`); `scripts/lib/agent_sync.py::_tools_can_spawn` (`:70`), `::sync_agents_for_provider` (`:1519`); `scripts/lib/subagent_permissions.py` (existiert); `hooks/1-generic/orchestrator-guard-impl.sh::_ALLOWLIST` (`:448`)
 - Produces: keine Code-Schnittstelle
 
-Befund in W: Spec-Status ist "Entwurf" (`docs/specs/767-auto-commit-permission-authority.md:2`), nicht APPROVED wie das Issue annimmt; reine Doku-Änderung, kein Gate nötig. Betroffene Anker (Spec-Zeilen): 9, 10, 13, 15-16, 26, 72, 78, 114-115, 137, 140, 143, 230, 238. `_template_path` (Spec `:72`) existiert nicht mehr als Modul-Symbol. Offen zu prüfen vor dem Schreiben: `agent_sync.py::sync_agents_for_provider` und `scripts/lib/subagent_permissions.py` (Dateiname aus Spec `:238`) — Existenz in W per Suche belegen, sonst Anker ohne Symbol belassen und mit "(Stand a3d65da4)" versehen.
+Befund in W: Spec-Status ist "Entwurf" (`docs/specs/767-auto-commit-permission-authority.md:2`), nicht APPROVED wie das Issue annimmt; reine Doku-Änderung, kein Gate nötig. Betroffene Code-Anker `datei.py|sh:<zeile>` (Spec-Zeilen, per Regex des Tests in W gezählt: 14 Treffer): 9, 13, 15, 16, 26, 72, 78, 114, 115, 137, 140, 143, 230, 238; dazu der nackte Anker `(:32-39)` in `:10` und die Markdown-Anker `:11` (`orchestrator.md:7-12`) und `:17` (`orchestrator.md:335-336`). `_template_path` (Spec `:71`) existiert nicht mehr als Modul-Symbol (nur `config_audit.py::_template_path_for_role`). In W belegt: `agent_sync.py::sync_agents_for_provider` (`:1519`) und `scripts/lib/subagent_permissions.py` existieren — als `datei::symbol` bzw. Dateipfad verwendbar.
 
 - [ ] Step 1: Roter Test:
   ```python
@@ -380,7 +399,7 @@ Befund in W: Spec-Status ist "Entwurf" (`docs/specs/767-auto-commit-permission-a
       assert "scripts/lib/auto_commit.py::is_role_eligible" in text
   ```
 - [ ] Step 2: `python3 -m pytest tests/test_spec_767_anchors.py` — erwartet: 3 FAILED.
-- [ ] Step 3: Anker in der Spec ersetzen (volle Repo-Pfade). Root Cause 1 mit dem Zusatz "Stand vor #767; heute: `is_role_eligible` liefert `role_commit_authority(...) == AUTHORITY_DIRECT`" (belegt durch `auto_commit.py:146-153`) versehen. Verbleibende Nicht-Code-Anker (`orchestrator.md:335-336`, `agents/1-generic/orchestrator.md:7-12`) mit "(Stand a3d65da4)" markieren.
+- [ ] Step 3: Anker in der Spec ersetzen (volle Repo-Pfade). Root Cause 1 mit dem Zusatz "Stand vor #767; heute: `is_role_eligible` liefert `role_commit_authority(...) == AUTHORITY_DIRECT`" (belegt durch `auto_commit.py:146-153`) versehen. Verbleibende Nicht-Code-Anker (`orchestrator.md:335-336`, `agents/1-generic/orchestrator.md:7-12`) und den nackten Anker `(:32-39)` mit "(Stand 9aa0e0c0)" markieren (der Test prüft nur `datei.py|sh:<zeile>`).
 - [ ] Step 4: `python3 -m pytest tests/test_spec_767_anchors.py` — 3 passed; `python3 scripts/sync.py --validate` rc 0.
 - [ ] Step 5: Commit `docs: replace line anchors in spec 767 with symbol refs`
 
@@ -407,7 +426,7 @@ Befund in W (Vorkommen von `{{PROJECT_CONTEXT}}`, Art je Stelle):
 | `agents/1-generic/knowledge-migrator.md` | 26 | Block |
 | | 38 | Prosa |
 
-Die 5 Prosa-Stellen sind in `docs/plans/2026-11-09-project-context-injection-scope-plan.md` (Zielbild Punkt 4, Datei-Tabelle, T9) bereits zur Umstellung auf `{{#if PROJECT_CONTEXT_INJECTED}}…{{else}}{{CONTEXT_FILE}}{{/if}}` eingeplant. Eine eigene Umformulierung in Phase B würde dieselben vier Dateien mit Versionsbumps ändern und den `all`-Modus byte-ändern; deshalb liefert Phase B nur den Ratchet-Test (Entscheidung 34, B-N4: #1197 über #1187-T9, in B nur Ratchet). Akzeptanzkriterien 1 und 3 des Issues (`mode: core`-Golden, `all` byte-identisch) gehören zu #1187, nicht zu B. Kriterium 4 (Block-vs-Prosa dokumentiert) erfüllt die Tabelle oben plus Docstring im Test.
+Zählung in W per `str.count` bestätigt: genau diese vier Dateien haben >1 Vorkommen (3/2/2/2), alle übrigen `agents/1-generic/*.md` ≤1. #1187-Spec und -Plan sind APPROVED (`docs/specs/2026-11-09-project-context-injection-scope-spec.md:3`, `docs/plans/2026-11-09-project-context-injection-scope-plan.md:3`). Die 5 Prosa-Stellen sind in `docs/plans/2026-11-09-project-context-injection-scope-plan.md` (Zielbild Punkt 4, Datei-Tabelle `:43-46`, T9) bereits zur Umstellung auf `{{#if PROJECT_CONTEXT_INJECTED}}…{{else}}{{CONTEXT_FILE}}{{/if}}` eingeplant. Eine eigene Umformulierung in Phase B würde dieselben vier Dateien mit Versionsbumps ändern und den `all`-Modus byte-ändern; deshalb liefert Phase B nur den Ratchet-Test (Entscheidung 34, B-N4: #1197 über #1187-T9, in B nur Ratchet). Akzeptanzkriterien 1 und 3 des Issues (`mode: core`-Golden, `all` byte-identisch) gehören zu #1187, nicht zu B. Kriterium 4 (Block-vs-Prosa dokumentiert) erfüllt die Tabelle oben plus Docstring im Test.
 
 - [ ] Step 1: Test schreiben (grün ab Anfang, schlägt bei neuem Duplikat an):
   ```python
@@ -431,7 +450,7 @@ Die 5 Prosa-Stellen sind in `docs/plans/2026-11-09-project-context-injection-sco
           assert limit == 1 or n == limit, f"{f.name}: lower the ratchet to {n}"
   ```
 - [ ] Step 2: `python3 -m pytest tests/test_project_context_placeholder_ratchet.py` — erwartet: passed (Ist-Stand 3/2/2/2 laut Suche in W). Negativprobe: Test lokal gegen eine Kopie mit zusätzlichem Platzhalter laufen lassen, erwartet FAILED (nicht im Repo behalten).
-- [ ] Step 3: Kein Produktivcode.
+- [ ] Step 3: Kein Produktivcode. Querbezug: Wer #1187-T9 ausführt, muss `_KNOWN_DUPLICATES` im selben Commit senken (sonst rot durch die zweite Assertion). Weder der APPROVED-Plan #1187 noch `2026-11-11-phase-e-artifact-locations.md` erwähnen diesen Test (Suche in W nach `placeholder_ratchet`/`_KNOWN_DUPLICATES`: nur dieser Plan); Querverweis im E-Plan nachtragen (außerhalb dieses Plans).
 - [ ] Step 4: Commit `test: ratchet duplicate PROJECT_CONTEXT placeholders in templates`
 
 ---
@@ -444,7 +463,7 @@ Die 5 Prosa-Stellen sind in `docs/plans/2026-11-09-project-context-injection-sco
 - Create: `tests/test_wiki_stale_variable_table_refs.py`
 
 **Interfaces:**
-- Consumes: `scripts/lib/config.py::_build_core_variables` (`:1621`), `scripts/lib/config.py::build_variables` (`:2737`), `.meta-config/project.yaml` (`variables:`)
+- Consumes: `scripts/lib/config.py::_build_core_variables` (`:1622`), `scripts/lib/config.py::build_variables` (`:2779`), `.meta-config/project.yaml` (`variables:`)
 - Produces: aktualisierte Seite; Log-Zeile im Format `YYYY-MM-DD HH:MM — <operation> — <summary>` (`knowledge/wiki/log.md:15-17`)
 
 Befund in W: `knowledge/wiki/concepts/core-principle-pal-variables.md:81` verweist auf "Variablen-Tabelle der globalen `CLAUDE.md` / `AGENTS.md`"; `:80` nennt `_inject_dod()`, das in `scripts/lib/` nicht existiert (`_build_core_variables` und `build_variables` existieren). `agents/agent-meta-developer.md:165` aus dem Issue existiert in W nicht (Roadmap-Befund bestätigt). Der Text "Variablen-Tabelle" kommt in `knowledge/wiki/` nur an dieser einen Stelle vor (sonst nur in `knowledge/sources/CHANGELOG.md`, immutable Quelle, bleibt).
@@ -464,7 +483,7 @@ Befund in W: `knowledge/wiki/concepts/core-principle-pal-variables.md:81` verwei
       assert "_inject_dod" not in page.read_text(encoding="utf-8")
   ```
 - [ ] Step 2: `python3 -m pytest tests/test_wiki_stale_variable_table_refs.py` — erwartet: 2 FAILED.
-- [ ] Step 3: Seite anpassen: Schritt 1 "Registrierung in `scripts/lib/config.py` (`_build_core_variables` bzw. `build_variables`)"; Schritt 2 "Dokumentation: projektweite Werte unter `variables:` in `.meta-config/project.yaml`; Auto-injizierte Variablen im Konzeptdokument ablegen" (Existenz von `docs/guides/features/sync-concept.md` vor dem Verlinken prüfen). Frontmatter `timestamp` auf `"2026-11-11"`. In `knowledge/wiki/log.md` eine Zeile `2026-11-11 HH:MM — update — core-principle-pal-variables: stale variable-table reference replaced (#1174)` anhängen (Uhrzeit zur Ausführungszeit). `index.md` bleibt unverändert, solange die Beschreibung gleich bleibt (OKF §6, im Plan nicht gegen `knowledge/schema.md` geprüft).
+- [ ] Step 3: Seite anpassen: Schritt 1 "Registrierung in `scripts/lib/config.py` (`_build_core_variables` bzw. `build_variables`)"; Schritt 2 "Dokumentation: projektweite Werte unter `variables:` in `.meta-config/project.yaml`; Auto-injizierte Variablen im Konzeptdokument ablegen" (`docs/guides/features/sync-concept.md` existiert in W). Frontmatter `timestamp` auf `"2026-11-11"`. In `knowledge/wiki/log.md` eine Zeile `2026-11-11 HH:MM — update — core-principle-pal-variables: stale variable-table reference replaced (#1174)` anhängen (Uhrzeit zur Ausführungszeit). `index.md` bleibt unverändert, solange die Beschreibung gleich bleibt (OKF §6, im Plan nicht gegen `knowledge/schema.md` geprüft).
 - [ ] Step 4: `python3 -m pytest tests/test_wiki_stale_variable_table_refs.py` — 2 passed. Danach Link-/Index-Pflege per `knowledge-gardener`, Lint per `knowledge-linter` über den Orchestrator (kein Lauf in dieser Planung).
 - [ ] Step 5: Commit `docs: replace stale variable table reference in pal wiki page`
 
@@ -474,21 +493,21 @@ Befund in W: `knowledge/wiki/concepts/core-principle-pal-variables.md:81` verwei
 **Agent:** developer
 **Files:**
 - Modify: `scripts/admin-server.py`
-- Modify: `docs/ui/admin-ui.html` (Fehleranzeige bei HTTP 400, siehe Step 3)
 - Create: `tests/test_admin_tier_presets_update.py`
+(`docs/ui/admin-ui.html` bleibt in Task 10 unverändert: Fehleranzeige über bestehenden Toast, siehe Step 3.)
 
 **Interfaces:**
 - Consumes: `AdminRequestHandler._handle_post_tier_presets_update()` (`scripts/admin-server.py:5065`), `lib.yaml_roundtrip.assert_roundtrip_preserved(original_text, new_text, *, context, allow_lossy)` und `ALLOW_LOSSY_KEY` (`scripts/lib/yaml_roundtrip.py:184`, `:38`), `lib.io.yaml_dump_preserving_multiline(yaml_module, data, stream=None, **kwargs)` (`scripts/lib/io.py:409`)
-- Produces: Guard wie bei ai-providers (`admin-server.py:4983-5000`), HTTP 400 ohne `__allow_lossy__`; UI-Fehleranzeige für den 400-Fall
+- Produces: Guard wie bei ai-providers (`admin-server.py:4983-5000`), HTTP 400 ohne `__allow_lossy__`; UI-Anzeige des 400-Falls über den bestehenden Toast (kein neuer Code)
 
 Befund in W: `yaml.dump(data, fh, default_flow_style=False, sort_keys=False)` bei `:5089` (Issue-Anker stimmt). Die Annahme des Issues, ein Kommentar-erhaltender Writer existiere, stimmt nicht: `yaml_dump_preserving_multiline` (`io.py:409-434`) erzwingt nur Block-Literal-Stil für mehrzeilige Strings und erhält keine Kommentare. Kommentar-Schutz im Repo = Diff-Guard `yaml_roundtrip` (bricht ab, schreibt keine Kommentare zurück; "ruamel.yaml is not allowed", `yaml_roundtrip.py:5-8`), eingesetzt für ai-providers (Issue #847). Die UI sendet `/api/tier-presets/update` ohne `__allow_lossy__` (`docs/ui/admin-ui.html:10907`, `:10950`); ein Guard allein macht das Speichern bei kommentierter Datei zu HTTP 400. Entscheidung 22 (Variante a) ist beantwortet: Diff-Guard wie bei ai-providers, HTTP 400 bei kommentierter Datei ohne `__allow_lossy__`, UI zeigt den Fehler an.
-**PR-Notiz (Entscheidung 22):** Akzeptanzkriterium "Kommentare bleiben erhalten" des Issues ist mit dieser Lösung NICHT erfüllt; der Guard verhindert nur stillen Kommentarverlust. Im PR-Text ausdrücklich vermerken.
-**Ist-Befund UI:** `docs/ui/admin-ui.html` enthält kein `__allow_lossy__` (Suche in W ohne Treffer); die 400-Fehleranzeige ist daher neu zu bauen, nicht zu übernehmen.
+**PR-Notiz (Entscheidung 22):** Akzeptanzkriterium "Kommentare bleiben erhalten" des Issues ist mit dieser Lösung NICHT erfüllt; der Guard verhindert nur stillen Kommentarverlust. Im PR-Text ausdrücklich vermerken. Zweite Folge (gemessen in W), ebenfalls in den PR-Text: `config/tier-presets.yaml` dieses Repos enthält einen Kommentar (`:24`), daher liefert der UI-Save hier nach dem Fix immer HTTP 400 (die UI sendet kein `__allow_lossy__`). Das entspricht dem bestehenden ai-providers-Verhalten (`config/ai-providers.yaml` hat 234 Kommentarzeilen, UI-Save `admin-ui.html:10845` ohne `__allow_lossy__`), also dem Muster, das Entscheidung 22 vorgibt.
+**Ist-Befund UI:** `docs/ui/admin-ui.html` enthält kein `__allow_lossy__` (Suche in W ohne Treffer); die 400-Fehlermeldung erscheint über den vorhandenen Toast-Pfad (Step 3), es wird nichts neu gebaut.
 
 - [ ] Step 1: Test-Rahmen nach dem Muster `tests/test_ai_providers_roundtrip_847.py` (`_make_handler`, `_post_handler`, `handler._send_json = lambda result, status=200: captured.update(...)`, `:91-98`, `:212-217`); `config/tier-presets.yaml` im Temp-Root mit Kommentar anlegen, Payload = `yaml.safe_load` derselben Datei. Roter Test: `captured["status"] == 400` und Dateiinhalt unverändert; Zusatztest: Payload mit `ALLOW_LOSSY_KEY: True` schreibt (200) und der Schlüssel steht nicht in der Datei; Test: kommentarfreie Datei speichert wie bisher (200).
 - [ ] Step 2: `python3 -m pytest tests/test_admin_tier_presets_update.py` — erwartet: rot (heute 200 und Kommentare weg).
 - [ ] Step 3: Server: vor dem Schreiben `yaml_dump_preserving_multiline(yaml, data, default_flow_style=False, allow_unicode=True, sort_keys=False)` in `new_text` erzeugen, `ALLOW_LOSSY_KEY` aus `data` poppen (Pflicht VOR der Validierungsschleife `admin-server.py:5071-5078`, Muster `:4957`; sonst wird `__allow_lossy__` als ungültiger Preset mit HTTP 400 abgewiesen), `assert_roundtrip_preserved(...)` mit `context=f"config/{path.name}"`, bei `YamlRoundTripLoss` HTTP 400 (Muster `:4985-4999`); schreiben mit `fh.write(new_text)`. Nur dieser Handler ändert sich serverseitig.
-  UI (Entscheidung 37-Messung in W, Korrektur): Die Save-Funktion (`saveBtn.onclick`, `docs/ui/admin-ui.html:10916-10959`, Aufrufe `:10950`; Anlage-Pfad `:10907`) hat KEIN Status-Element. Der bestehende Fehlerpfad ist `catch (err) { toast(err.message, "error"); }` (`:10953-10954`); `APIError` übernimmt `body.error` als Message (`admin-ui.html:1074-1078`), `api.post` wirft bei `!res.ok` (`:1025`). Ein HTTP-400 mit `{"error": ...}` wird damit ohne neuen Anzeige-Code angezeigt (Entscheidung 22: "UI zeigt den Fehler an" erfüllt). Offen bleibt nur das Anzeige-Design (dauerhafte Statusmeldung statt Toast?) — siehe "Offene Entscheidungen". Kein Bypass-Dialog (Entscheidung 22).
+  UI (Entscheidung 37-Messung in W, Korrektur): Die Save-Funktion (`saveBtn.onclick`, `docs/ui/admin-ui.html:10916-10959`, Aufrufe `:10950`; Anlage-Pfad `:10907`) hat KEIN Status-Element. Der bestehende Fehlerpfad ist `catch (err) { toast(err.message, "error"); }` (`:10953-10954`); `APIError` übernimmt `body.error` als Message (`admin-ui.html:1074-1078`), `api.post` wirft bei `!res.ok` (`:1025`). Ein HTTP-400 mit `{"error": ...}` wird damit ohne neuen Anzeige-Code angezeigt (Entscheidung 22: "Fehleranzeige in der UI" erfüllt); keine UI-Änderung in Task 10. Kein Bypass-Dialog (Entscheidung 22 verlangt keinen; ai-providers hat ebenfalls keinen).
 - [ ] Step 4: `python3 -m pytest tests/test_admin_tier_presets_update.py tests/test_ai_providers_roundtrip_847.py tests/test_admin_server.py tests/test_tier_presets.py`. UI-Fehleranzeige: manuell im Browser (nicht verifiziert).
 - [ ] Step 5: Commit (ein Commit je Task, Entscheidung 17): `fix: guard tier-preset save against silent comment loss`
 
@@ -576,7 +595,7 @@ Alte Aliase bleiben im Overlay (Tests pinnen sie, Entscheidung 23).
 - Quelle: In W existiert kein SDK-Snapshot (`node_modules/@opencode-ai/models/dist/snapshot.js` nicht gefunden, Glob in W). Maßgeblich ist daher die Live-API, identisch zu `_load_from_models_dev_api` (`:2957-2979`, gleicher URL und UA `agent-meta-admin/1.0`, Timeout 30 s). Die Prüfung ist eine Nur-Lese-Abfrage außerhalb des Repos (`python3 -I`, Ausgabe nur auf stdout, keine Datei schreiben):
   `python3 -I -c "import json,urllib.request as u; r=u.Request('https://models.dev/catalog.json', headers={'User-Agent':'agent-meta-admin/1.0'}); m=json.load(u.urlopen(r, timeout=30))['providers']['anthropic']['models']; ids=['claude-haiku-5-5','claude-sonnet-5-5','claude-opus-5-5','claude-fable-5-1']; print({i: (i in m, (m.get(i) or {}).get('cost')) for i in ids})"`
 - Entscheidungsregel: alle vier Ids vorhanden UND je ein `cost` mit `input` und `output` → Precondition erfüllt, Step 6 ff. weiter. Eine fehlende ID oder ein fehlender `cost` → Task 12 Teil B ist BLOCKED: nichts in `pricing-overlay.yaml` schreiben, keine Handwerte, Ergebnis (welche IDs fehlen) an den User zurückmelden.
-- Ergebnis: **NICHT AUSGEFÜHRT** (Stand Plan-Erstellung; in dieser Session ohne Shell-Zugriff). Ausführung beim Umsetzen von Task 12.
+- Ergebnis (Review 2026-11-11, obige Abfrage read-only ausgeführt): **erfüllt** — alle vier IDs vorhanden, je mit `cost.input`/`cost.output`: `claude-haiku-5-5` 0.1/0.5 (zusätzlich `cost.tiers` ab 100k Kontext 0.5/2.5), `claude-sonnet-5-5` 2/10, `claude-opus-5-5` 4/20, `claude-fable-5-1` 10/50. Live-Payload kann sich ändern: die Abfrage beim Umsetzen wiederholen; Werte nur aus diesem Lauf übernehmen. Hinweis: der Import-Pfad übernimmt nur `input`/`output`; `cost.tiers` von haiku geht nicht ins Overlay (bestehendes Verhalten `admin-server.py:4364-4365`).
 
 - [ ] Step 6: Roter Test `tests/test_pricing_overlay_current_models.py`:
   ```python
@@ -593,7 +612,7 @@ Alte Aliase bleiben im Overlay (Tests pinnen sie, Entscheidung 23).
       assert not [i for i in ids if i not in prices], sorted(ids - set(prices))
   ```
   Erwartet vor der Änderung: FAILED (vier fehlende IDs).
-- [ ] Step 7: Werte aus dem models.dev-Payload lesen: `ModelsService._load_models_dev_data()` (`scripts/admin-server.py:2846`) liefert den models.dev-Katalog (Provider-Knoten `anthropic`; Schachtelung in W gelesen: `providers.anthropic.models.<id>.cost.input`/`.output`, Lesestelle `:3052-3057`, Docstring `:2988`). Für die vier IDs die Werte aus dem Payload (nur wenn Precondition P-12 erfüllt ist; Ergebnis noch offen) über den bestehenden Import-Pfad (`AdminRequestHandler._handle_post_models_dev_import` `:4328`, Body `provider`, `model_id`, `input_cost` = `cost.input`, `output_cost` = `cost.output`; Key-Auflösung `_resolve_registry_model_id` `:3182`) in `config/pricing-overlay.yaml` unter `prices.anthropic` schreiben. Hinweis: der Import-Handler schreibt die gesamte Datei per `yaml.dump` neu (`:4372`); die Overlay-Datei enthält keine Kommentare (gelesen), daher kein Kommentarverlust. Kein Handschreiben der Zahlen. Nur ergänzen, nichts entfernen: Tests pinnen alte IDs (`tests/test_model_discovery.py:697-700`, `:778-781`, `tests/test_admin_server.py:412-428`), alte Aliase bleiben (Entscheidung 23). Fehlt eine der vier IDs oder ein `cost`, gilt P-12: BLOCKED, zurückmelden.
+- [ ] Step 7: Werte aus dem models.dev-Payload lesen: `ModelsService._load_models_dev_data()` (`scripts/admin-server.py:2846`) liefert den models.dev-Katalog (Provider-Knoten `anthropic`; Schachtelung in W gelesen: `providers.anthropic.models.<id>.cost.input`/`.output`, Lesestelle `:3052-3057`, Docstring `:2988`). Für die vier IDs die Werte aus dem Payload (nur wenn Precondition P-12 beim Umsetzen erneut erfüllt ist; Review-Lauf 2026-11-11: erfüllt) über den bestehenden Import-Pfad (`AdminRequestHandler._handle_post_models_dev_import` `:4328`, Body `provider`, `model_id`, `input_cost` = `cost.input`, `output_cost` = `cost.output`; Key-Auflösung `_resolve_registry_model_id` `:3182`) in `config/pricing-overlay.yaml` unter `prices.anthropic` schreiben. Hinweis: der Import-Handler schreibt die gesamte Datei per `yaml.dump` neu (`:4372`); die Overlay-Datei enthält keine Kommentare (gelesen), daher kein Kommentarverlust. Kein Handschreiben der Zahlen. Nur ergänzen, nichts entfernen: Tests pinnen alte IDs (`tests/test_model_discovery.py:697-700`, `:778-781`, `tests/test_admin_server.py:412-428`), alte Aliase bleiben (Entscheidung 23). Fehlt eine der vier IDs oder ein `cost`, gilt P-12: BLOCKED, zurückmelden.
 - [ ] Step 8: `python3 -m pytest tests/test_pricing_overlay_current_models.py tests/test_model_discovery.py tests/test_admin_server.py tests/test_eval_baseline_schema.py`.
 - [ ] Step 9: Ein Commit für Task 12 (Entscheidung 17): `fix: correct auto-commit trigger UI and claude price overlay`
 
@@ -641,13 +660,13 @@ Befund in W: Die Issue-Pfade stimmen nicht ganz: UI liegt in `docs/ui/admin-ui.h
 
 ## Abweichung zur Roadmap
 
-1. #1194: Roadmap nennt `context.py:1710`/`opencode_v2_config.py:513`. In W liegt die Ursache in `context.py:1656` (`apply_settings_surface_shape`), `:1740`/`:1768` (nur Init). Die Korrektur wird in `opencode_v2_config.py` (`sync_opencode_v2_managed_keys` `:680`) und `artifact_validate.py` (`:436`) umgesetzt; `context.py` bleibt unberührt. Folge: Welle 1 berührt `context.py` nicht, die Reihenfolge B-vor-C ist für diese Datei unkritisch.
+1. #1194: Roadmap nennt `context.py:1710`/`opencode_v2_config.py:513`. In W liegt die Ursache in `context.py:1815` (`apply_settings_surface_shape`), `:1899`/`:1927` (nur Init). Die Korrektur wird in `opencode_v2_config.py` (`sync_opencode_v2_managed_keys` `:680`) und `artifact_validate.py` (`:436`) umgesetzt; `context.py` bleibt unberührt. (Anker in 9aa0e0c0: `context.py:1815`, `:1899`, `:1927`; Roadmap-Welle-1-Zeile nennt weiter `context.py:1710`.) Folge: Welle 1 berührt `context.py` nicht, die Reihenfolge B-vor-C ist für diese Datei unkritisch.
 2. #1170: Issue nennt `:854`, Roadmap `:885`. In W `:885` korrekt. Zusätzlich existiert ein Textverweis in `config/provider-capabilities.yaml:290`.
 3. #1173: Das vorhandene "comment-preserving writer" gibt es nicht. `yaml_dump_preserving_multiline` (`scripts/lib/io.py:409`) erhält nur Block-Literal-Stil. Echter Schutz ist der Diff-Guard `lib/yaml_roundtrip.py`. Folge: Entscheidung 22 (Diff-Guard); AK "Kommentare bleiben erhalten" nicht erfüllt (im PR vermerkt).
 4. #898: Punkt 2 ist gebaut (`admin-server.py:4735-4813`, `admin-ui.html:8204-8291`). Modell-IDs im Issue sind veraltet (`ai-providers.yaml:113-122`: 5.x-IDs). Punkt 1 stimmt (`admin-ui.html:7699-7705`). Punkt 3: Preise über die models.dev-Funktion (Entscheidungen 23, 37: `ModelsService`, nicht `scripts/lib/`). Abdeckung der vier IDs im Payload: Precondition P-12, Ergebnis offen.
 5. #1205: Punkt 3 des Issues (unbekannte Keys einzeln melden, Block nicht invalidieren) wird nicht in B umgesetzt; er kollidiert mit `test_unknown_values_and_keys` und Entscheidung 3 (#1142, Phase C). AK 4 des Issues (`--validate` = Sync-Findings) gehört ebenfalls zu #1142.
 6. #1197: In der Roadmap als schlichter S-Bug geführt, tatsächlich Teil des APPROVED-Plans von #1187 (T9). Phase B liefert nur den Ratchet. Die Issue-AK 1 und 3 bleiben bei #1187; #1197 kann erst mit #1187-T9 geschlossen werden (Entscheidung 34, B-N4).
-7. #1207: Die Spec ist "Entwurf" (`docs/specs/767-auto-commit-permission-authority.md:2`), nicht APPROVED; Ankerliste der Roadmap/Issue sonst bestätigt (`auto_commit.py:28/:146/:322/:34-37`, `sync_pipeline.py:1893`, `config.py:1621/:1837`, Guard-Allowlist `:448`).
+7. #1207: Die Spec ist "Entwurf" (`docs/specs/767-auto-commit-permission-authority.md:2`), nicht APPROVED; Ankerliste der Roadmap/Issue sonst bestätigt, in 9aa0e0c0 verschoben: `auto_commit.py:28/:146/:322/:34`, `sync_pipeline.py:1974` (Roadmap `:1893`), `config.py:1622/:1838` (Roadmap `:1621/:1837`), Guard-Allowlist `:448`.
 8. #317: UI-Pfad ist `docs/ui/admin-ui.html`; Subserver-Skript ist `viz-report.py`.
 9. #1213/#1214: Zeilenanker bestätigt (`spec_plan.py:490-492`, `:50`, `:318-323`; `plan_identity.py:27`).
 10. #1174: `agents/agent-meta-developer.md` existiert in W nicht (wie in Roadmap); zusätzlicher Fund `_inject_dod` auf der Wiki-Seite ohne Entsprechung in `scripts/lib/`.
@@ -662,7 +681,7 @@ Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`) und 37 (`.tmp/d
 - **B-N3 (#898 Punkt 3) = settled durch Entscheidungen 17-19, 23, 37:** Preise kommen aus der bestehenden models.dev-Funktion (nicht von Hand, nicht gespiegelt); alte Aliase bleiben (Tests pinnen sie). Funktion durch Entscheidung 37 bestätigt: `ModelsService` in `scripts/admin-server.py` (`_load_models_dev_data`, `_apply_pricing_overlay`, Import-Handler `_handle_post_models_dev_import`), Anker in W neu gemessen (Task 12 Teil B). Umgesetzt in Task 12 Teil B, gated durch Precondition P-12.
 - **Entscheidung 37 (#898 Punkt 3, Funktionsbestätigung):** Der Nutzer bestätigt `ModelsService` (`scripts/admin-server.py`) als gemeinte Funktion. Plan-Anpassung: Task 12 Teil B, Precondition P-12 (Abdeckung der vier Claude-5.x-IDs im models.dev-Payload; BLOCKED bei Fehlen), Anker neu gemessen.
 - **Entscheidung 37 (Anker Task 10):** Tier-Preset-Save-Pfad in W gemessen (`_handle_post_tier_presets_update` `:5065`, `yaml.dump` `:5089`, Guard-Muster `:4983-5000`, UI-Aufrufe `admin-ui.html:10907`, `:10950`): Zeilen unverändert. Korrektur: Die UI hat kein Status-Element; die Fehleranzeige läuft über den bestehenden Toast (`:10953-10954`). `ALLOW_LOSSY_KEY`-Pop muss vor der Validierungsschleife stehen (`:5071`).
-- **Verfahren Abdeckung der vier Claude-5.x-IDs im models.dev-Payload (Entscheidung 37):** als Precondition P-12 in Task 12 Teil B festgelegt (Prüfmethode, Entscheidungsregel BLOCKED). Das Ergebnis der Prüfung ist ein Ausführungsfakt und bleibt bis zur Ausführung offen (Status "NICHT AUSGEFÜHRT").
+- **Verfahren Abdeckung der vier Claude-5.x-IDs im models.dev-Payload (Entscheidung 37):** als Precondition P-12 in Task 12 Teil B festgelegt (Prüfmethode, Entscheidungsregel BLOCKED). Das Ergebnis ist ein Ausführungsfakt; Review-Lauf 2026-11-11: erfüllt (alle vier IDs mit `cost`), beim Umsetzen wiederholen.
 - **Konflikt Entscheidung 23 vs. Code (Entscheidung 37):** durch den Nutzer geklärt: `ModelsService` in `scripts/admin-server.py` ist die gemeinte Funktion. Keine Funktion in `scripts/lib/` nötig.
 - **B-N4 (#1197) = Entscheidung 34:** Umsetzung über #1187-T9; Phase B liefert nur den Ratchet-Test (Task 8). #1197 erst mit #1187-T9 schließbar.
 - **B-N5 (#1139) = Entscheidung 34:** kein `pytest.skip`; der 900-s-Hang-Guard genügt (Task 1).
@@ -670,7 +689,7 @@ Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`) und 37 (`.tmp/d
 
 ## Offene Entscheidungen (neu, ungeklaert)
 
-- **Fehleranzeige im Tier-Preset-Save (Task 10), Design offen (nicht durch 37 gedeckt):** Die Fehlermeldung wird bereits über den bestehenden Toast angezeigt (`admin-ui.html:10953-10954`). Offen ist nur, ob zusätzlich eine dauerhafte Statusmeldung gewünscht ist. Bis zur Entscheidung gilt der Toast-Pfad; kein neuer Anzeige-Code.
+Keine. (Review 2026-11-11: Der frühere Punkt "Anzeige-Design Tier-Preset-Fehler" ist keine offene Entscheidung — Entscheidung 22 verlangt eine Fehleranzeige in der UI, der bestehende Toast `admin-ui.html:10953-10954` erfüllt sie; eine zusätzliche Statusmeldung hat niemand angefragt. Precondition P-12 ist ein Ausführungsfakt, kein User-Entscheid, und im Review-Lauf erfüllt.)
 
 ## Frische-Check-Referenzen
 
@@ -678,8 +697,8 @@ Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`) und 37 (`.tmp/d
 - `scripts/lib/context.py` (`apply_settings_surface_shape`, `_init_provider_settings_json`)
 - `scripts/lib/opencode_v2_config.py` (`sync_opencode_v2_managed_keys`, `build_managed_keys`)
 - `scripts/lib/artifact_validate.py` (`_validate_opencode_v2`, `validate_json_document`, `_finding`)
-- `scripts/lib/auto_commit.py` (`_KEYS`, `_STATIC_KEYS`, `_load_schema_keys`, `auto_commit_violations`, `resolve_auto_commit_config`, `_ELIGIBLE_TOOLS`, `is_role_eligible`, `role_commit_authority`, `render_auto_commit_block`, `AUTHORITY_DIRECT`)
-- `scripts/lib/consistency/spec_plan.py` (`_check_approval_markers`, `_parse_plan_tasks`, `parse_plan_ledger`, `_classify`, `_matches_template`, `_DESIGN_RE`, `_SPEC_RE`, `_TASK_LIKE_HEADER_RE`, `_check_task_detection`, `check_spec_plan_workflow`, `REQUIRED_SPEC_SECTIONS`)
+- `scripts/lib/auto_commit.py` (`_KEYS`, neu: `_STATIC_KEYS`, `_SCHEMA_PATH`, `_load_schema_keys`; bestehend: `auto_commit_violations`, `resolve_auto_commit_config`, `_ELIGIBLE_TOOLS`, `is_role_eligible`, `role_commit_authority`, `render_auto_commit_block`, `AUTHORITY_DIRECT`)
+- `scripts/lib/consistency/spec_plan.py` (`_check_approval_markers`, `_parse_plan_tasks`, `parse_plan_ledger`, `_classify`, `_matches_template`, `_DESIGN_RE`, `_APPROVED_RE`, `check_spec_plan_workflow`, `REQUIRED_SPEC_SECTIONS`; neu: `_SPEC_RE`, `_TASK_LIKE_HEADER_RE`, `_check_task_detection`)
 - `scripts/lib/plan_identity.py` (`TASK_HEADER_RE`)
 - `scripts/lib/provider_transform.py` (`_map_claude_tools_to_gemini_tools`)
 - `scripts/lib/io.py` (`yaml_dump_preserving_multiline`)
@@ -688,9 +707,10 @@ Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`) und 37 (`.tmp/d
 - `scripts/lib/sync_pipeline.py` (`_sync_stage_auto_commit_allowlist`)
 - `scripts/lib/agent_sync.py` (`_tools_can_spawn`, `sync_agents_for_provider`)
 - `scripts/admin-server.py` (`_handle_post_tier_presets_update` `:5065` (yaml.dump `:5089`), `_handle_post_ai_providers_update` `:4941` (Guard `:4983-5000`), `VizManager`, `_match_subserver_route`, `_handle_subserver_action`, `_load_viz_config`, `resolve_asset`, `ModelsService` `:2717`: `_load_models_dev_data` `:2846`, `_load_from_sdk_snapshot` `:2906`, `_load_from_models_dev_api` `:2957`, `_apply_pricing_overlay` `:2980`, `_resolve_registry_model_id` `:3182`; `AdminRequestHandler._handle_post_models_dev_import` `:4328`; Handler-Delegat `_load_models_dev_data` `:4278`; Stand W 9aa0e0c0, gemessen Entscheidung 37)
-- `https://models.dev/catalog.json` (Live-Payload, Gegenstand von Precondition P-12; Abfrage nicht ausgeführt)
+- `https://models.dev/catalog.json` (Live-Payload, Gegenstand von Precondition P-12; Abfrage im Review 2026-11-11 ausgeführt)
 - `scripts/viz-report.py`
-- `docs/ui/admin-ui.html` (`viewProjectAutoCommit`, `viewVizDashboard`, `viewTierPresets` `:10856` (Save `:10916-10959`, Toast-Fehlerpfad `:10953-10954`), `APIError` `:1074`, `api.post` `:1019`, `checkboxField`, `tagEditorField`, `a11yField`, `clone`, `saveProjectSection`, `checkboxGroupField`)- `config/project-config.schema.json`
+- `docs/ui/admin-ui.html` (`viewProjectAutoCommit`, `viewVizDashboard`, `viewTierPresets` `:10856` (Save `:10916-10959`, Toast-Fehlerpfad `:10953-10954`), `APIError` `:1074`, `api.post` `:1019`, `checkboxField`, `tagEditorField`, `a11yField`, `clone`, `saveProjectSection`, `checkboxGroupField` (neu))
+- `config/project-config.schema.json`
 - `config/provider-capabilities.yaml`
 - `config/ai-providers.yaml`
 - `config/pricing-overlay.yaml`
@@ -725,32 +745,28 @@ Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`) und 37 (`.tmp/d
 
 ## Nicht verifiziert
 
-- Keine Testausführung, kein `sync.py --validate`, kein Vollscan von `check_spec_plan_workflow` (alle Befehle oben sind Soll-Erwartungen). Ob `#1213`/`#1214` auf Bestandsdokumenten neue ERRORs erzeugen, ist offen (Task 5/6 Step 4 misst es).
-- `check_plan_refs.py`: Existenz und Aufruf nicht geprüft.
+- Keine Testausführung, kein `sync.py --validate` (alle Test-Erwartungen oben sind Plan-Werte). Vollscan von `check_spec_plan_workflow` im Review versucht: Absturz `OSError` Errno 36 (siehe Task 5 Step 4); Vorher/Nachher-Zählung daher offen. Gemessen statt gezählt: Regex-Treffer (Task 5) und `_APPROVED_RE`-Lücke.
 - Task 1: tatsächliche Laufzeit von `tests/test_cli_smoke_multi_provider.py` auf belasteter Hardware; AK 3 des Issues ("grün auf belastetem Host") nicht belegbar ohne Lauf.
-- Task 3: Signaturen von `_v2_pc`/`_v1_pc` und Import von `SyncLog`/`mock` in `tests/test_opencode_v2_surface.py` nur aus Aufrufstellen abgeleitet; die `log.action`-Signatur `("REMOVE", file, msg)` ist aus `:819` übernommen. Der Test `test_dead_key_removal_is_idempotent` ist in Step 1 beschrieben, nicht ausformuliert.
-- Task 4: andere Nutzer von `_KEYS` (Typ `set` -> `frozenset`) nicht abschließend gesucht.
-- Task 5: Regex `_TASK_LIKE_HEADER_RE` nicht gegen alle Pläne in `docs/plans/` und `docs/superpowers/plans/` getestet (Fehlalarm-Risiko).
-- Task 6: Rule-Änderung löst Re-Sync gerenderter `.claude/rules/`-Dateien aus; Drift-Verhalten (`--check`) nicht geprüft; Stelle für die Namenskonvention in der Regel unbekannt.
-- Task 7: Existenz von `agent_sync.py::sync_agents_for_provider` und `scripts/lib/subagent_permissions.py` nicht belegt.
-- Task 8: Zustand der #1187-Spec (APPROVED laut Plan-Kopf) nicht selbst geprüft; `{{PROJECT_CONTEXT}}`-Zählung 3/2/2/2 aus Zeilenfunden abgeleitet, Zählung per `str.count` nicht ausgeführt.
+- Task 3: Der Test `test_dead_key_removal_is_idempotent` ist in Step 1 beschrieben, nicht ausformuliert (Helfer-Signaturen und `SyncLog.action(tag, target, source)` `scripts/lib/log.py:29` im Review gelesen).
+- Task 5: Regex `_TASK_LIKE_HEADER_RE` im Review gegen `docs/plans`, `docs/superpowers/plans`, `docs/specs` gemessen (5 Treffer, alle echte Task-Header); Findings-Wirkung im Gesamtcheck nicht ausgeführt.
+- Task 6: Rule-Änderung löst Re-Sync gerenderter Dateien aus (Regel wird laut `config/rules-presets.yaml:176-178` per Skill-Kanal ausgeliefert); ob Golden-Fixtures (`tests/fixtures/*-golden/`) den Regeltext pinnen, nicht geprüft.
 - Task 9: Wiki-Lint (`knowledge-linter`) und OKF-Index-Regeln (`knowledge/schema.md`) nicht gelesen.
 - Task 10: UI-Fehlerpfad im Tier-Preset-Save in W gelesen (Toast, kein Status-Element; Entscheidung 37). Nicht im Browser geprüft; Toast-Darstellung eines 400-Bodys nicht live getestet.
 - Task 11: ob `/api/config/project` die Sektion `auto_commit` ersetzt oder mergt; kein Browser-Lauf (Playwright).
-- Task 12: Verhalten der UI nach `checkboxGroupField` nicht im Browser geprüft; models.dev-Payload nicht abgerufen, Preiswerte daher noch nicht erhoben (Entscheidung 23, Ausführung beim Umsetzen).
-- Task 12 Teil B, Precondition P-12: Abdeckung der vier IDs im Live-Payload NICHT geprüft (in dieser Session kein Shell-Lauf; Abfrage ist in P-12 beschrieben). Ergebnis offen; bei Fehlen BLOCKED.
-- Task 12 Teil B: Schachtelung `providers.anthropic.models.<id>.cost` ist aus `_apply_pricing_overlay` (`:3045-3057`) gelesen (Entscheidung 37); der Live-Payload selbst ist nicht gelesen. Kein SDK-Snapshot in W vorhanden (Glob ohne Treffer), daher nur der API-Pfad.
+- Task 12: Verhalten der UI nach `checkboxGroupField` nicht im Browser geprüft.
+- Task 12 Teil B, Precondition P-12: im Review 2026-11-11 erfüllt; der Live-Payload kann sich bis zur Umsetzung ändern (Abfrage wiederholen, bei Fehlen BLOCKED).
+- Task 12 Teil B: Schachtelung `providers.anthropic.models.<id>.cost` ist aus `_apply_pricing_overlay` (`:3045-3057`) gelesen (Entscheidung 37); im Review-Lauf am Live-Payload bestätigt (`providers.anthropic.models.<id>.cost`). Kein SDK-Snapshot in W vorhanden (Glob ohne Treffer), daher nur der API-Pfad.
 - Task 13: gültiger Mindestinhalt der Temp-`project.yaml`, Erreichbarkeit des Viz-Servers per HTTP 200 und Port-Rennen (freier Port wird vor dem Start ermittelt) nicht geprüft; Windows nicht abgedeckt.
 - Roadmap-Aussage "#1170 ohne Aufrufer": nur per Textsuche in W belegt (Suche ohne `.tmp/`), kein dynamischer Nachweis.
 
 ## Self-Review
 
 - Jeder der 13 Issues ist genau einem Task zugeordnet: #1139 T1, #1170 T2, #1194 T3, #1205 T4, #1213 T5, #1214 T6, #1207 T7, #1197 T8, #1174 T9, #1173 T10, #1206 T11, #898 T12, #317 T13.
-- Spec-Gates: 0 (alle S; #1197 verweist auf bestehende APPROVED-Spec von #1187). Entscheidungen 17, 22, 23, 34 eingearbeitet (Abschnitt "Entscheidungen (beantwortet)"); Task 10 und Task 12 Teil B sind damit ausführbar. Entscheidung 37 eingearbeitet: #898-Funktion bestätigt (`ModelsService`), Precondition P-12 vor Task 12 Step 6 (BLOCKED-Regel). Offen: Precondition-Ergebnis (Ausführungsfakt), Design der Tier-Preset-Fehleranzeige. Siehe "Offene Entscheidungen (neu, ungeklaert)".
+- Spec-Gates: 0 (alle S; #1197 verweist auf bestehende APPROVED-Spec von #1187). Entscheidungen 17, 22, 23, 34 eingearbeitet (Abschnitt "Entscheidungen (beantwortet)"); Task 10 und Task 12 Teil B sind damit ausführbar. Entscheidung 37 eingearbeitet: #898-Funktion bestätigt (`ModelsService`), Precondition P-12 vor Task 12 Step 6 (BLOCKED-Regel). Precondition P-12 im Review-Lauf erfüllt (beim Umsetzen wiederholen); keine offenen User-Entscheidungen (siehe "Offene Entscheidungen (neu, ungeklaert)").
 - PR-Schnitt konsistent mit Entscheidung 17: ein Phasen-PR, 13 Commits (ein Commit je Task; Task 12 ohne Teilcommit).
 - Entscheidung 22 und 23 gegen Code geprüft: Diff-Guard-Muster `admin-server.py:4983-5000`; models.dev-Funktionen `admin-server.py:2846`, `:2980`, `:4328` (nicht in `scripts/lib/`).
 - Entscheidung 37 (Re-Messung in W, 9aa0e0c0): Anker `:2846`, `:2980`, `:4328`, `:5065`, `:5089`, `:4983-5000`, `:10907`, `:10950` unverändert; `:4278` ist Handler-Delegat (`AdminRequestHandler`, nicht das Ziel) und wurde als Ziel entfernt. Abweichung: Tier-Preset-UI hat kein Status-Element (Toast-Pfad), Pop-Reihenfolge `ALLOW_LOSSY_KEY` vor `:5071` korrigiert. Vier Claude-5.x-IDs aus `ai-providers.yaml:112-122` gelesen; `pricing-overlay.yaml` enthält keine davon (gelesen).
 - Jeder Task nennt eine Rolle (`developer`, `tester`, `documenter`, `knowledge-gardener`), `Files:` und `Interfaces:`; Dateiüberlappungen (Task 5/6 in `spec_plan.py`, Task 11/12 in `admin-ui.html`) sind über `Depends on:` sequentiell.
-- Alle Signaturen und Zeilenanker stammen aus Lesezugriffen in W (`a3d65da4`); nicht Gelesenes ist in "Nicht verifiziert" aufgeführt.
+- Alle Signaturen und Zeilenanker stammen aus Lesezugriffen in W (ursprünglich `a3d65da4`, im Review 2026-11-11 gegen `9aa0e0c0` nachgemessen und korrigiert); nicht Gelesenes ist in "Nicht verifiziert" aufgeführt.
 - Keine Platzhalter im Plan; zwei Stellen (Task 3 Idempotenz-Test, Task 13 Fixture) sind bewusst als Ausformulierungsauftrag mit vollständiger Soll-Beschreibung angegeben.
 - `pipeline_stages` im Frontmatter vorhanden; Plan-Status DRAFT; Aufwandsschätzung: `effort-estimator` (Textverweis, hier nicht berechnet).
