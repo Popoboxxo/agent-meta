@@ -1,11 +1,11 @@
 # Phase I Konzept-Fahrplan (Features/RFC)
 
 > Status: DRAFT
-> Basis: `origin/main a3d65da4` (origin/main ist auf `9aa0e0c0` weitergezogen; Rebase steht aus, Anker danach neu verifizieren: Nicht verifiziert) | Roadmap-Phase I (Welle 5, `docs/superpowers/plans/2026-11-10-backlog-roadmap.md`) | 17 Issues | Entscheidungen 17-34 eingearbeitet (Abschnitt »Entscheidungen (beantwortet)«)
+> Basis: `origin/main 9aa0e0c0` (Rebase auf 9aa0e0c0 erfolgt; Anker am 2026-11-11 re-gemessen, Abweichungen siehe »Frische-Check-Referenzen«) | Roadmap-Phase I (Welle 5, `docs/superpowers/plans/2026-11-10-backlog-roadmap.md`) | 17 Issues | Entscheidungen 17-38 eingearbeitet (Abschnitt »Entscheidungen (beantwortet)«)
 > Dies ist KEIN Umsetzungsplan, sondern ein Konzept-Fahrplan: je Issue Concept -> Spec -> Approval-Gate -> Umsetzungsplan.
 
 **Goal:** Reihenfolge, Entscheidungsbedarf und Abhängigkeiten für die 17 Phase-I-Issues festlegen (329, 330, 339, 548, 676, 679, 681, 783, 820+877, 832, 896, 957, 958, 1004, 1106, 1113). #898, #317 (Phase B) und #1000 (Phase C) sind per Entscheidung 16 vorgezogen und hier NICHT enthalten.
-**Architecture:** Je Issue eine Stufenfolge. Stufe 1 Concept (docs/concepts), Stufe 2 Spec (docs/specs, `Status: APPROVED` nötig, M/L/XL), Stufe 3 Approval-Gate (User), Stufe 4 Umsetzungsplan im Plan-Template (eigener Teil-PR je Feature, Roadmap §3). Keine Umsetzung in diesem Dokument.
+**Architecture:** Je Issue eine Stufenfolge. Stufe 1 Concept (docs/concepts), Stufe 2 Spec (docs/specs, `Status: APPROVED` nötig, M/L/XL), Stufe 3 Approval-Gate (User), Stufe 4 Umsetzungsplan im Plan-Template (Teil-PR je Feature, Roadmap §3; für die Phase-I-Deliverables selbst gilt genau ein PR, Entscheidung 36). Keine Umsetzung in diesem Dokument.
 **Tech Stack:** Markdown/YAML (Concepts, Specs); spätere Umsetzung Python 3.9+ (stdlib, PyYAML-Ausnahme), pytest.
 **Spec:** keine, siehe je Issue (Spec-Gate vor jeder Umsetzung). Ausnahmen mit bestehender Spec: #339 (Spec `APPROVED`, aber User-Re-Approval als erstes Gate, Entscheidung 30), #957 (DRAFT, Revision in Phase I, danach User-Freigabe, Entscheidung 32), #896 (DRAFT-Plan plus eigene Spec, Entscheidung 31), #1113 (Spec als Teil des Umsetzungsplans, Entscheidung 15).
 
@@ -13,19 +13,20 @@
 
 ## Global Constraints
 
-- Entscheidungen 1-34 der Roadmap §7 sind bindend (hier relevant: 7, 9, 14, 15, 16, 17, 19, 30-34; Details im Abschnitt »Entscheidungen (beantwortet)«).
+- Entscheidungen 1-38 der Roadmap §7 sind bindend (hier relevant: 7, 9, 14, 15, 16, 17, 19, 30-36, 38d/38e; Details im Abschnitt »Entscheidungen (beantwortet)«).
 - Keine Umsetzung, kein Code, keine Issue-/PR-Änderung durch dieses Dokument.
 - M/L/XL: Umsetzungsplan erst gegen Spec mit `Status: APPROVED`.
 - Spätere Umsetzung: Python 3.9-kompatibel, stdlib + PyYAML, provider-agnostisch über Config-Keys/Capability-Flags (kein `if provider == ...`), englische Conventional-Commits <=72 Zeichen, keine Worktree-Isolation, Tests `python3 -m pytest <file>::<test>`, `python3 scripts/sync.py --validate`.
-- Phase I startet erst nach Wellen 1-4 (Roadmap §5); Teil-PRs je Feature, ein offener Phasen-PR gleichzeitig außer bei disjunkten Dateien. PR-Schnitt Phase I: siehe Vorgehensmodell (Entscheidung 17 gilt für Umsetzungspläne, für Phase I offen).
+- Phase I startet erst nach Wellen 1-4 (Roadmap §5); ein offener Phasen-PR gleichzeitig außer bei disjunkten Dateien. PR-Schnitt Phase I: genau ein PR für die gesamte Phase (Entscheidung 36; Entscheidung 17 gilt auch für Phase I, siehe Vorgehensmodell).
 - Zeilenanker veralten; vor jeder Stufe Freshness-Check (`check_plan_refs.py` existiert in W NICHT, Glob ohne Treffer).
+- Issues werden nur mit Beleg-Kommentar geschlossen (Entscheidung 38e); PR- und Commit-Texte ohne Closing-Keywords (Closes/Fixes/Resolves).
 
 ## File Structure
 
 Nur Namen; angelegt erst in der jeweiligen Stufe (Pfade relativ zu W = `/home/hermes/repos/agent-meta/.tmp/wt-phase-plans`).
 
 Concepts (`W/docs/concepts/`):
-- Create: `se-governance-layer-329-330.md` (ein gemeinsames Concept für #329 und #330, Entscheidung 34 / I-N1)
+- Create: `se-governance-layer-329-330.md` (ein gemeinsames Concept für #329 und #330, Entscheidung 34 / I-N1; zur Bestätigung im Review, Entscheidung 38d)
 - Create: `meta-agent-manager-rfc-548.md`
 - Create: `hacs-best-practice-676-1106.md` (gemeinsam, Entscheidung 34 / I-N2)
 - Create: `web-best-practices-preset-679.md`
@@ -38,7 +39,7 @@ Concepts (`W/docs/concepts/`):
 - Create: `ask-user-tool-contract-1113.md` NICHT nötig (Entscheidung 15: Spec ist Teil des Umsetzungsplans)
 
 Specs (`W/docs/specs/`, Datumspräfix bei Anlage):
-- Create: `<datum>-se-baseline-cr-spec.md`, `<datum>-se-metrics-spec.md` (329/330)
+- Create: `<datum>-se-baseline-cr-spec.md`, `<datum>-se-metrics-spec.md` (329/330; je Issue eine eigene Spec, Entscheidung 38d, zur Bestätigung im Review)
 - Create: `<datum>-meta-agent-manager-spec.md` (548, je Teil B/C/D)
 - Create: `<datum>-hacs-best-practice-spec.md` (676+1106)
 - Create: `<datum>-web-best-practices-preset-spec.md` (679)
@@ -62,7 +63,7 @@ Umsetzungsplan #1113: ein Dokument `W/docs/superpowers/plans/<datum>-ask-user-to
 | 3 | Approval-Gate | User-Freigabe, dann Plan |
 | 4 | Umsetzungsplan (Template, TDD) + Teil-PR | CI grün, Squash-Merge |
 
-**PR-Schnitt (Entscheidungen 17, 15):** Phase I liefert pro Stufe Concept-/Spec-PRs. Der PR-Schnitt der Implementierung wird je späterem Umsetzungsplan festgelegt (Entscheidung 17 "ein PR pro Phase" gilt für Umsetzungspläne; #1113 bringt seinen Spec-Abschnitt im Umsetzungsplan mit, Entscheidung 15). **OFFEN:** ob Entscheidung 17 auch für Phase I selbst gilt. Nicht entschieden, Frage an den User.
+**PR-Schnitt (Entscheidungen 17, 15):** Phase I liefert pro Stufe Concept-/Spec-PRs. Der PR-Schnitt der Implementierung wird je späterem Umsetzungsplan festgelegt (Entscheidung 17 "ein PR pro Phase" gilt für Umsetzungspläne; #1113 bringt seinen Spec-Abschnitt im Umsetzungsplan mit, Entscheidung 15). **Beantwortet (Entscheidung 36):** Phase I ist genau EIN PR für die gesamte Phase (alle Concepts und Specs der 17 Issues, je Issue eigene Datei). Entscheidung 17 (ein PR pro Phase) gilt damit auch für Phase I: ja. Ausnahmen nur über eine spätere Nutzer-Entscheidung (die Nutzer-Auswahl in 36 betrifft nur #1209 und #1086i, nicht Phase I). **Risiko:** der Phase-I-PR wird ein großer Docs-PR (viele Dateien, lange Review-Dauer, Rebase-Konflikte mit parallelen Phasen-PRs). Der Nutzer kann Ausnahmen für Phase I später festlegen.
 
 ## Fahrplan je Issue
 
@@ -81,8 +82,8 @@ Aufwandsklasse nach spec-plan-Gate (S/M/L/XL). Existenz-Aussagen "verifiziert" =
 **#329 (L, Design) und #330 (L, Design)**
 - Artefakte: nur Issue-Text (Concept-Platzhalter "Do NOT implement yet"); keine Concept-/Spec-Datei in W gefunden (Glob docs/concepts, docs/specs).
 - Reihenfolge: nach #339 (gemeinsame se-*-Templates und Frontmatter-Schema aus #339 sind Voraussetzung für Baseline-Marker und Metriken). #329 vor #330 (Volatility-Index in #330 braucht CR-Daten aus #329).
-- Abhängigkeiten: #339; Phase C (Schema/Config-Änderungen); #1141 (Schema-Warnung für neue Keys) liegt nach #1188 in Phase F (Entscheidung 19); Phase H (#1167 REQ-ID-Format).
-- Entscheidungen (beantwortet): 34 (I-N1: ein gemeinsames Concept `se-governance-layer-329-330.md`). **Offen (ungeklärt):** Baseline-Freeze-Konfiguration in `project.yaml` ja/nein; neue Rolle für Metriken oder Erweiterung bestehender se-Agenten; Interaktion mit `requirements`- und `release`-Agent.
+- Abhängigkeiten: #339; Phase C (Schema/Config-Änderungen); #1141 (Schema-Warnung für neue Keys) liegt in Phase D, nach #1181 (Entscheidung 35; Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141); Phase H (#1167 REQ-ID-Format).
+- Entscheidungen (beantwortet): 34 (I-N1: ein gemeinsames Concept `se-governance-layer-329-330.md`); 38d (je Issue eine eigene Spec, zur Bestätigung im Review). **Offen (ungeklärt):** Baseline-Freeze-Konfiguration in `project.yaml` ja/nein; neue Rolle für Metriken oder Erweiterung bestehender se-Agenten; Interaktion mit `requirements`- und `release`-Agent.
 - Aufwand: L je (Design, neue Layer).
 
 ### Gruppe 2: RFC und Plattform-/Preset-Inhalte (548, 676, 1106, 679, 681)
@@ -106,7 +107,7 @@ Aufwandsklasse nach spec-plan-Gate (S/M/L/XL). Existenz-Aussagen "verifiziert" =
 - Artefakte: nur Issue; in W kein `web-best-practices` (Grep über config/scripts/agents/rules/platform-configs/pr-templates ohne Treffer, Brace-Glob eventuell unzuverlässig, siehe "Nicht verifiziert"); `platform-configs/` hat kein Web-Preset.
 - Reihenfolge: nach #676 (gleiches Muster Plattform-Preset mit Variablen, Lernkurve), vor #957 (PR-Templates mit `{{platform.<p>.<key>}}` brauchen Plattform-Variablenmodell).
 - Entscheidungen: I-N6 (Preset-Schnitt, Aktualitätsregel für DSGVO/WCAG, juristische Aussagen "keine Rechtsberatung") durch Spec mit User-Freigabe entschieden (Vorschlag: ein Preset mit drei Variablenblöcken).
-- Abhängigkeiten: Phase C (Config-Schema); #1141 liegt nach #1188 in Phase F (Entscheidung 19), neue Preset-Keys ins Schema daher erst danach; Phase E (#1186 Artefaktorte, falls Preset Doku ablegt).
+- Abhängigkeiten: Phase C (Config-Schema); #1141 liegt in Phase D, nach #1181 (Entscheidung 35), neue Preset-Keys ins Schema daher erst danach; Phase E (#1186 Artefaktorte, falls Preset Doku ablegt).
 - Aufwand: M.
 
 **#681 (S-M, Doku/Guidance)**
@@ -126,14 +127,14 @@ Aufwandsklasse nach spec-plan-Gate (S/M/L/XL). Existenz-Aussagen "verifiziert" =
 - Aufwand: L (Schema, Guard, Prompt-Rendering, Admin-UI).
 
 **#832 (M, Config-Overlay)**
-- Artefakte: nur Issue. `scripts/lib/config.py` hat `def load_config` bei Zeile 331 (Issue nennt `:221`, veraltet, Abweichung zur Roadmap/Issue); Funktion ist "single funnel".
-- Reihenfolge: früh in Phase I, vor #783 und #958 (beide brauchen definierte Config-Quellen). Läuft frühestens nach Phase C (Config-Dateien `config.py`, #1142 gleiche Dateien; #1141 nach #1188 in Phase F, Entscheidung 19).
+- Artefakte: nur Issue. `scripts/lib/config.py` hat `def load_config` bei Zeile 332 (Re-Messung 2026-11-11 gegen 9aa0e0c0, vorher 331; Issue nennt `:221`, veraltet, Abweichung zur Roadmap/Issue); Funktion ist "single funnel".
+- Reihenfolge: früh in Phase I, vor #783 und #958 (beide brauchen definierte Config-Quellen). Läuft frühestens nach Phase C (Config-Dateien `config.py`, #1142 gleiche Dateien; #1141 in Phase D, nach #1181, Entscheidung 35).
 - Entscheidungen: I-N9 (Deep-Merge-Regeln für Listen, `null`/Lösch-Semantik, Credentials-Schutz für `.local`, Doctor-Anzeige, `.gitignore`-Eintrag über `gitignore.py`) durch Spec mit User-Freigabe entschieden.
-- Abhängigkeiten: Phase C (insb. #1142, #1085c `gitignore.py`); #1141 nach Phase F (#1188, Entscheidung 19).
+- Abhängigkeiten: Phase C (insb. #1142, #1085c `gitignore.py`); #1141 in Phase D, nach #1181 (Entscheidung 35).
 - Aufwand: M (Ist-Doc sagt M; Querwirkung auf alle Config-Consumer eher L-Rand).
 
 **#958 (L)**
-- Artefakte: nur Issue; `scripts/lib/config.py:2339` `variables["PROJECT_SPECIFIC_AGENTS"] = ""` (verifiziert, Zeile 2337 Kommentar "placeholder for future ..."; Issue nennt `~1694-1714`, veraltet). Context-Profiles-Spec `W/docs/specs/2026-10-11-context-profiles-spec.md` vorhanden (Q16 zurückgestellt); Abhängigkeit IC-17/IC-18 (Active-Set-Contract) im Code nicht geprüft.
+- Artefakte: nur Issue; `scripts/lib/config.py:2381` `variables["PROJECT_SPECIFIC_AGENTS"] = ""` (Re-Messung 2026-11-11 gegen 9aa0e0c0, vorher :2339; Kommentar Zeile 2379 "placeholder for future ..."; Issue nennt `~1694-1714`, veraltet). Context-Profiles-Spec `W/docs/specs/2026-10-11-context-profiles-spec.md` vorhanden (Q16 zurückgestellt); Abhängigkeit IC-17/IC-18 (Active-Set-Contract) im Code nicht geprüft.
 - Reihenfolge: nach #832 und nach der `context.py`-Aufteilung (Phase C Plan `2026-11-11-phase-c-1086i-context-split.md`), weil Active-Set/Agent-Tabelle in `context.py` liegen.
 - Entscheidungen: I-N10 (Quellen `.meta-config/agents/` und `project-roles:`, Kollisionsregel mit Framework-Rollen, Doctor-Check-Umfang) durch Spec mit User-Freigabe entschieden.
 - Abhängigkeiten: Phase C (1086i), #832, Context-Profiles-Spec IC-17/IC-18 (Status der Umsetzung ungeprüft).
@@ -141,7 +142,7 @@ Aufwandsklasse nach spec-plan-Gate (S/M/L/XL). Existenz-Aussagen "verifiziert" =
 
 **#820 + #877 gemeinsam (XL, Entscheidung 7)**
 - Artefakte: nur Issues; kein Concept. #820 nennt 12 Fundstellen mit `glob("*.md")` (Tabelle im Issue); Grep in W/scripts zeigt tatsächlich 29 Treffer in 17 Dateien (u.a. `config_audit.py` 4, `crossrefs.py` 3, `admin-server.py` 2, `consistency-check.py` 2, `context.py` 1, `rules.py` 2, `commands.py` 2, `recovery.py` 1, `bootstrap.py` 1, `context_budget.py` 1, `docs.py` 1, `frontmatter.py` 2+1, `standalone.py` 2, `se_cascade.py` 2). Abweichung zur Issue-Tabelle: mehr Stellen, einige nicht in `1-generic`-Kontext (Einzelprüfung im Concept). `hermes_export.py` im Grep nicht gelistet (anderes Muster, Prüfung offen).
-- Reihenfolge: letzte große Position (XL), erst nach #832, #958, #1141-Schema (Phase C); Layer-Modell (`2.5-subplatform`/`3.5-family` vs. `.meta-config family:`) ist Architekturentscheidung mit Wirkung auf Template-Discovery, Migration und Provider-Matrix.
+- Reihenfolge: letzte große Position (XL), erst nach #832, #958, #1141-Schema (Phase D, nach #1181, Entscheidung 35); Layer-Modell (`2.5-subplatform`/`3.5-family` vs. `.meta-config family:`) ist Architekturentscheidung mit Wirkung auf Template-Discovery, Migration und Provider-Matrix.
 - Entscheidungen (beantwortet): 7 (ein gemeinsames Concept für #820+#877). I-N11 (Reihenfolge 820 vor 877, Name/Position der Familien-Schicht, Quelle und Offline-/Pinning-Verhalten, Eindeutigkeit von Rollennamen, `based-on:`-Regex, Migrationspfad) durch Spec mit User-Freigabe entschieden.
 - Abhängigkeiten: Phase C (`context.py`-Split 1086i, Config-Schema), #832, #958 (Active-Set), `bugfix-wave-plan.md:449` setzt #877 laut Roadmap voraus (nicht selbst geprüft).
 - Aufwand: XL; Concept in Teilen, Spec in zwei Teilen (820, 877), je eigener Teil-PR.
@@ -218,12 +219,18 @@ Parallel-Möglichkeit (Dateilisten disjunkt, im jeweiligen Plan zu prüfen): {#8
 
 ## Entscheidungen (beantwortet)
 
-Quelle: nutzerbeantwortete Roadmap-Entscheidungen 17-34 (bindend). Ursprüngliche Plan-IDs (N1-N15) in Klammern.
+Quelle: nutzerbeantwortete Roadmap-Entscheidungen 17-38 (bindend; Quelltexte: `W/.tmp/decisions-part2.md` und `W/.tmp/decisions-part3.md`). Ursprüngliche Plan-IDs (N1-N15) in Klammern.
 
 - **7** (#820+#877, N11-Struktur): ein gemeinsames Concept, XL.
 - **15** (#1113): Spec-Abschnitt ist Teil des Umsetzungsplans, kein eigenes Concept.
-- **17** (PR-Schnitt): gilt für Umsetzungspläne (ein PR pro Phase). Für Phase I OFFEN, siehe unten.
-- **19** (Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141): #1141 liegt nach #1188 (Phase F), nicht mehr in Phase C. Abhängigkeiten oben angepasst. #1187 ist kein Teil dieses Fahrplans; Prüfung als Check-Task im E/F-Plan.
+- **17** (PR-Schnitt): ein PR pro Phase. Gilt auch für Phase I (Entscheidung 36, beantwortet).
+- **19** (Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141): Kette bleibt gültig; die Platzierung von #1141 ist durch Entscheidung 35 überholt (siehe unten). #1187 ist kein Teil dieses Fahrplans; Prüfung als Check-Task im E/F-Plan.
+- **35** (#1141): liegt in Phase D, NACH #1181 (Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141). Abhängigkeiten von #329/#330, #679 und #832 auf #1141 entsprechend angepasst. Ersetzt Entscheidung 19 für #1141.
+- **36** (PR-Schnitt): Phase I = genau ein PR (siehe Vorgehensmodell). Offene Frage "gilt 17 für Phase I" beantwortet: ja. Risiko: großer Docs-PR.
+- **38** (Auflösungen ohne neue Frage), relevant für Phase I:
+  - 38d (#329/#330): ein Concept, je Issue eine eigene Spec (Dateiliste oben), zur Bestätigung im Review.
+  - 38e (Schließen von Issues): nur mit Beleg-Kommentar schließen; PR- und Commit-Texte ohne Closing-Keywords. Gilt als Global Constraint für alle späteren Phasen.
+  - 38a-c und 38f betreffen andere Phasenpläne (#1210, #1085b, #1086, #1190) und sind hier nicht relevant.
 - **30** (#339, N3): User-Re-Approval der Spec ist das ERSTE Gate für #339, vor weiterer Planung.
 - **31** (#896, N12): BEIDE Dienste netzweit konfigurierbar (Viz-Dashboard 8765, MCP 9090), je eigene Option mit sicherem Default; eigene Spec; DRAFT-Plan danach in die User-Freigabe.
 - **32** (#957, N13): Q1 eigener Index für PR-Templates (nicht `generated-file-hashes.json`); Q2 Default UND benannte Templates; Q3 Templates Englisch mit `DOCS_LANGUAGE`-Hinweis; Q4 Reihenfolge in `platforms:` plus Warnung; Q5 Release-Template gekoppelt an `release.distribution` von Beginn an. Spec bleibt DRAFT, Revision in Phase I, danach User-Freigabe.
@@ -251,9 +258,8 @@ Bereits durch Entscheidungen 17-19, 23, 27 entschieden: D-neu-2, F-neu-2, E-N1, 
 
 Nicht durch 17-34 gedeckt. Bewusst offen, keine Schätzung.
 
-- PR-Schnitt Phase I: gilt Entscheidung 17 (ein PR pro Phase) auch für Phase I? Frage an den User.
 - #339: Umfang der Rest-Arbeit nach Spec §5, gegen heutigen Code zu prüfen (Verifikation vor dem ersten Gate).
-- #329/#330: Baseline-Freeze-Konfiguration in `project.yaml` ja/nein; neue Rolle für Metriken oder Erweiterung bestehender se-Agenten; Interaktion mit `requirements`- und `release`-Agent.
+- #329/#330: Baseline-Freeze-Konfiguration in `project.yaml` ja/nein; neue Rolle für Metriken oder Erweiterung bestehender se-Agenten; Interaktion mit `requirements`- und `release`-Agent. (Die Struktur "ein Concept, je Issue eine Spec" ist durch 38d geklärt; diese Inhalte nicht.)
 - #676/#1106: wer verifiziert HA-/HACS-Aussagen (vorgeschlagen: Researcher-Rolle mit Quellen und Datum; nicht entschieden).
 - #1004: Quelle von `max_concurrent_agents` (Host-Ressourcen oder Config-Key); Format des Dependency-Graphen (Mermaid vs ASCII).
 - #957: Feinschnitt des MVP-Sets (`default/bugfix/release/docs`); Manager-Rückmeldung an das Framework (Zusammenhang #548); Konsistenzprüfung gegen #1186/#1188.
@@ -295,7 +301,8 @@ Nicht durch 17-34 gedeckt. Bewusst offen, keine Schätzung.
 - config/provider-capabilities.yaml
 - config/provider-tools.yaml
 - scripts/check_plan_refs.py (existiert nicht, Glob ohne Treffer)
-- origin/main `9aa0e0c0` (neu, Rebase steht aus; alle Zeilen- und Abschnittsanker nach dem Rebase neu prüfen: Nicht verifiziert)
+- origin/main `9aa0e0c0` (Rebase erfolgt; Anker am 2026-11-11 re-gemessen per Read/Grep im Worktree: `orchestrator.md:258` BARRIER bestätigt, `orchestrator.md:22` und `:304` ask-user bestätigt, `planner.md` Version 1.6.1 bestätigt, `config.py` load_config `:331` -> `:332`, `config.py` PROJECT_SPECIFIC_AGENTS `:2339` -> `:2381`)
+- `decisions-part2.md` und `decisions-part3.md` (Entscheidungen 17-38, Quelle dieses Dokuments)
 - docs/superpowers/plans/2026-11-11-phase-i-features-concept.md (dieses Dokument; Entscheidungen 17-34 eingearbeitet)
 
 ## Nicht verifiziert
@@ -310,16 +317,19 @@ Nicht durch 17-34 gedeckt. Bewusst offen, keine Schätzung.
 - Externe HA/HACS-Aussagen (#676, #1106) und Opencode/Provider-Fähigkeiten für #1113 nicht geprüft.
 - Inhalte der Phasenpläne A-H nur über Dateinamen referenziert, nicht gelesen; Phase G Plan fehlt.
 - Aufwandsklassen sind Planner-Einschätzung; Aufwandsschätzung per `effort-estimator` steht aus.
-- Rebase auf origin/main `9aa0e0c0`: Zeilenanker (u.a. `orchestrator.md`, `planner.md`, `config.py`, `admin-server.py`, `hacs-integration-development.md`) gegen den neuen Stand nicht neu geprüft.
-- Auswirkung der Entscheidung 19 auf Roadmap-Wellen (#1141 nach #1188, D-Stream A nach F): in diesem Dokument nur als Abhängigkeit vermerkt; Roadmap-Datei nicht geändert.
+- Rebase auf origin/main `9aa0e0c0`: nur die fünf oben genannten Anker re-gemessen. Nicht re-gemessen: `admin-server.py`, `hacs-integration-development.md`, `orchestrator.md:105` (Guardrail), `config/provider-capabilities.yaml`, `config/provider-tools.yaml`, `se_cascade.py`, `config_audit.py`.
+- Kein `graphify query` und kein git in diesem Lauf (Bash in dieser Umgebung nicht verfügbar); Verifikation nur über Read/Grep.
+- Auswirkung der Entscheidungen 19/35 auf Roadmap-Wellen (#1141 in Phase D nach #1181, Kette #1188 -> #1181 -> #1141): in diesem Dokument nur als Abhängigkeit vermerkt; Roadmap-Datei nicht geändert.
 
 ## Self-Review
 
 - 17 Issues je genau einmal behandelt: 329, 330, 339, 548, 676, 679, 681, 783, 820+877 (zwei Nummern in einem Abschnitt), 832, 896, 957, 958, 1004, 1106, 1113 (17 Nummern; #898, #317, #1000 ausgeschlossen).
 - Keine TBD/Platzhalter außer bewusst als "<datum>" in Dateinamen künftiger Artefakte.
-- Code-Aussagen mit Beleg: `config.py:331` load_config, `config.py:2339` PROJECT_SPECIFIC_AGENTS, `planner.md:3` Version 1.6.1 ohne `parallel_with`, `orchestrator.md:22/258/304`. Abweichungen zur Roadmap/Issue dokumentiert (#339-Concept archiviert, #832 `:221` vs `:331`, #1004 BARRIER `:258`, #1113 `:304`, #820 29 statt 12 Treffer, #896-Abhängigkeit #897).
+- Code-Aussagen mit Beleg (Re-Messung 2026-11-11 gegen 9aa0e0c0): `config.py:332` load_config (vorher 331), `config.py:2381` PROJECT_SPECIFIC_AGENTS (vorher 2339), `planner.md:3` Version 1.6.1 ohne `parallel_with`, `orchestrator.md:22/258/304` (bestätigt). Abweichungen zur Roadmap/Issue dokumentiert (#339-Concept archiviert, #832 `:221` vs `:332`, #1004 BARRIER `:258`, #1113 `:304`, #820 29 statt 12 Treffer, #896-Abhängigkeit #897).
 - Mehrere Aussagen als unverifiziert markiert statt behauptet.
-- Entscheidungen 17-34 eingearbeitet: 7, 15, 17 (Phase-I-PR-Schnitt als OFFEN markiert), 19, 30, 31, 32, 33, 34 (I-N1, I-N2, I-N4, I-N5..I-N11, I-N15 zugeordnet). Nichts geraten.
+- Entscheidungen 17-38 eingearbeitet: 7, 15, 17 (Phase I PR-Schnitt jetzt beantwortet durch 36), 19 (für #1141 durch 35 überholt), 30, 31, 32, 33, 34, 35, 36, 38d, 38e (I-N1, I-N2, I-N4, I-N5..I-N11, I-N15 zugeordnet). Nichts geraten.
+- Offene Punkte nach 35-38 bleiben offen: #339 Rest-Arbeit, #329/#330 Baseline/Rolle/Interaktion, #676/#1106 HA-Verifikation, #1004 `max_concurrent_agents`/Graph-Format, #957 MVP-Set und Konsistenz #1186/#1188, #548 Teile, #896 #897-State.
+- Konflikt-Check: im Dokument kein offener Widerspruch gefunden. Die Dateiliste (zwei Specs für 329/330) entspricht 38d; keine Konflikt-Notiz zu 38d im Dokument vorhanden.
 - Abschnitt "Offene Entscheidungen (neu)" ersetzt durch "Entscheidungen (beantwortet)" und "Offene Entscheidungen (neu, ungeklaert)".
-- Abhängigkeiten auf #1141 an Entscheidung 19 angepasst (#339/#329, #679, #832).
-- Plan-Anker nach Rebase auf `9aa0e0c0` nicht neu geprüft (Nicht verifiziert).
+- Abhängigkeiten auf #1141 an Entscheidung 35 angepasst (#329/#330, #679, #832: Phase D, nach #1181).
+- Plan-Anker nach Rebase auf `9aa0e0c0` re-gemessen (5 Anker, zwei Abweichungen: load_config :332, PROJECT_SPECIFIC_AGENTS :2381). Übrige Anker siehe »Nicht verifiziert«.
