@@ -12,10 +12,10 @@ trace:
 # Phase G — Provider (Gemini/Antigravity/Opencode/Hermes) — Implementation Plan
 
 > Status: DRAFT (2026-11-11). Dieser Plan implementiert nichts, committet nichts, ändert keine Issues.
-> Basis: `origin/main a3d65da4`. Roadmap: `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (APPROVED), Phase G, Welle 4.
+> Basis: `origin/main a3d65da4` (alle Anker gegen diesen Stand). origin/main ist inzwischen `9aa0e0c0` (PR #1218 gemergt); Anker nach Rebase neu prüfen (Nicht verifiziert). Roadmap: `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (APPROVED), Phase G, Welle 4.
 > Issues: #854, #860, #1160, #1171, #1175, #800, #814.
 > Abhängigkeiten (Roadmap §3): Welle 4 hängt von A (Labels `blocked` für #860/#854), B (#1170 vor #854) und dem #1085/#1155-Flag aus C ab; parallel zu H. Der Bezug von G zum C-Flag ist in der Roadmap nicht begründet (siehe "Nicht verifiziert"). #860 ist extern blockiert (`agy` SIGILL, Owner-Kommentare 2026-10-27/29).
-> Branch-Vorschlag: `feat/phase-g-provider`. Ein Phasen-PR ist nur für den entscheidungsfreien Teil (Task 1 bis 5) realistisch; die spec-/probe-gesperrten Tasks (ab Task 6) werden Teil-PRs (Roadmap §3: Teil-PRs bei Feature-Arbeit).
+> Branch: `feat/phase-g-provider`. Ein Phasen-PR für Phase G, ein Commit je Task (Entscheidung 17; weicht von Roadmap §3 "Teil-PRs bei Feature-Arbeit" ab, Roadmap-Text nicht geändert). Gesperrte Tasks werden auf demselben Branch als eigene Commits nachgezogen, sobald ihre Sperre fällt.
 
 **Goal:** Die sieben Provider-Issues so ordnen, dass der entscheidungsfreie Teil sofort umsetzbar ist (Hermes-Export fail-closed, Konsistenztest für das Gemini-Toolvokabular, Opencode-Beleg-Doku, Probe-Runbooks) und der Rest hinter Spec-Gate bzw. Runtime-Probe (#860) wartet.
 **Architecture:** Provider-Unterschiede bleiben Config-Keys/Capability-Flags (`config/ai-providers.yaml`, `config/provider-capabilities.yaml`, `config/provider-tools.yaml`); kein `if provider == "Name"`. `mcp_provider_config.py` wird format-gesteuert erweitert (Format-Wert, nie Providername). Probe-Ergebnisse landen als Evidenzdokumente unter `docs/analysis/evidence/`.
@@ -31,8 +31,8 @@ trace:
 | #1160 | M (Schritt 2/3) | ja, Task 0c | Schritt 1 ist erledigt (PR #1165, `config/provider-capabilities.yaml:289`); Schritt 2/3 blockiert durch Runtime-Probe (#860/#854) |
 | #1171 | S, aber entscheidungsabhängig von #1160 | über Task 0c | xfail-Konsistenztest sofort (Task 2); Angleichung erst nach #1160-Entscheidung (Task 9) |
 | #854 | M | ja, Task 0c | Entscheidung 10: Commands auf Skills umziehen, erst nach Runtime-Probe (#860); neues `commands_format` für Ordner-pro-Skill nötig |
-| #800 | L | ja, Task 0b | Hermes als Provider-Target (Option A oder B, siehe N1); der Teil "fail-closed Export" ist eigenständig S (Task 1) |
-| #814 | M | ja, Task 0a | neues Katalogfeld `cwd`, zwei Ausgabeformate, Validierung unbekannter Keys, Route (a)/(b) siehe N2 |
+| #800 | L | ja, Task 0b | Hermes als Provider-Target, Option A fest (Entscheidung 34, G-N1; final nach Probe-Evidenz); der Teil "fail-closed Export" ist eigenständig S (Task 1) |
+| #814 | M | ja, Task 0a | neues Katalogfeld `cwd`, zwei Ausgabeformate, Validierung unbekannter Keys, Route (b) External-Tool-Modus `config-generated-by` fest (Entscheidung 27); Format-Matrix bleibt Spec-Gate |
 
 Jede der 7 Nummern wird genau einmal abgedeckt (siehe Self-Review).
 
@@ -41,10 +41,10 @@ Jede der 7 Nummern wird genau einmal abgedeckt (siehe Self-Review).
 - Python 3.9 kompatibel (kein `X | Y` als Laufzeit-Typ ohne `from __future__ import annotations`, kein `match`).
 - Nur stdlib + PyYAML; keine neue Abhängigkeit.
 - Provider-agnostisch: Unterschiede über Config-Keys/Capability-Flags (Format-Wert wie `fmt == "opencode-json"`), nie `if provider == "Name"` (`knowledge/wiki/concepts/provider-agnostic-policy.md`; ein Skill `provider-agnostic` unter `.claude/skills/` wurde in W nicht gefunden).
-- Commits: Conventional Commits, Englisch, Betreff höchstens 72 Zeichen, Imperativ, kein BOM. Commit-/PR-Texte werden später als Datei bereitgestellt; hier nur Betreffzeilen.
+- Commits: Conventional Commits, Englisch, Betreff höchstens 72 Zeichen, Imperativ, kein BOM. Commit-/PR-Texte werden später als Datei bereitgestellt; hier nur Betreffzeilen. Trailer (z. B. Co-Authored-By) schreibt der Task-Prompt vor; der git-Agent übernimmt sie verbatim, der Plan setzt keine eigenen (Entscheidung 25).
 - Kein `isolation: "worktree"`. Kein Push/Tag/Branch durch Worker (nur `git`-Rolle).
 - Tests: `python3 -m pytest <datei>::<test>`; Gesamtprüfung `python3 scripts/sync.py --validate`.
-- Pro Task: roter Test, Implementierung, grün, Commit. Spec-/Probe-gesperrte Tasks sind nicht ausführbar, bevor ihre Sperre aufgehoben ist (Spalte "Sperre").
+- Pro Task: roter Test, Implementierung, grün, ein Commit auf dem Phasen-Branch (Entscheidung 17: ein Phasen-PR, ein Commit je Task). Spec-/Probe-gesperrte Tasks sind nicht ausführbar, bevor ihre Sperre aufgehoben ist (Spalte "Sperre").
 - Vor Ausführung: Freshness-Check (`check_plan_refs.py`, Existenz nicht verifiziert) gegen `origin/main`; Zeilenanker gelten für `a3d65da4`.
 - Phase B löscht `scripts/lib/provider_transform.py::_map_claude_tools_to_gemini_tools` (#1170) und entkoppelt die Notiz G4-2 in `config/provider-capabilities.yaml`. G fasst diese Funktion nicht an; Task 2 und 9 rebasen auf den Stand nach B.
 
@@ -79,20 +79,35 @@ Jede der 7 Nummern wird genau einmal abgedeckt (siehe Self-Review).
 - **Abweichung (Issue #800):** Das Fail-closed-Muster aus dem Issue (`scripts/lib/config.py:242-245`) steht jetzt in `scripts/lib/config.py:353-355` (`print("ERROR: PyYAML not installed but ...")` + `sys.exit(1)`); `resolve_abstract_tier` steht `scripts/hermes_export.py:217` (nicht `~199-230`).
 - **Abweichung (Roadmap Phase G):** Titel nennt Mammouth; kein Issue der Phase betrifft Mammouth. Nichts zu planen.
 
-## Offene Entscheidungen (neu)
+## Entscheidungen (beantwortet)
 
-- **N1 (#800, vor Spec 0b):** Hermes-Target Option A (dünnes Target: `hermes_export.py` bleibt Generator, Provider-Eintrag deklariert nur Ziel/Gitignore-Roots) oder Option B (neuer `commands_format`-artiger Target-Kind `skills`, Ordner-pro-Rolle). Empfehlung: **A jetzt**, B sobald ein zweiter Skills-Provider existiert (so auch das Issue). Auswirkung: Task 8. Plan enthält nur den A-neutralen Teil bis zur Entscheidung.
-- **N2 (#814, vor Spec 0a):** Route (a) vollständig generierte Invocation (absoluter Binary-Pfad, repo-relative `--db`/`--config` per Platzhalter) oder (b) dokumentierter External-Tool-Modus (`config-generated-by`) mit `cwd`-Emission und Fail-closed-/Warn-Aktivierung. Empfehlung: **(b) plus `cwd`**, weil `projectatlas init` die Host-Configs versionsgenau erzeugt (Issue-Evidenz 4) und Route (a) Pfad-/Versionslogik des externen Tools nachbaut.
-- **N3 (#1160 Schritt 2, nach Probe):** Zielplattform je Oberfläche (Gemini CLI vs Antigravity) und Hook-/Toolvokabular. Empfehlung: **bei Gemini CLI als Default bleiben** (so in `config/provider-capabilities.yaml:289` dokumentiert) und Antigravity opt-in lassen; endgültig erst nach Probe-Evidenz. Nicht jetzt entscheidbar.
-- **N4 (#1175, nach Probe):** Keys behalten, in Sidecar auslagern oder streichen. Empfehlung: **behalten**, solange die Probe keine Request-Ablehnung zeigt (Evidenz: Harness-Bucket ist dokumentiert, der H1-`Bad Request` trat auch bei unauffälligen `options` auf, `docs/analysis/evidence/2026-09-30-runtime-opencode-v1.md:74-76`).
+Quelle: Roadmap-Entscheidungen 17-34 (user-beantwortet, `.tmp/decisions-part2.md`). Original-IDs in Klammern.
+
+**Gate (explizit):** G-N1, G-N3 und G-N4 sind beantwortet, aber **vorläufig final**: Die Festlegung wird erst nach Probe-Evidenz final. Bis dahin baut keine Task-Ausführung darauf auf, die nicht ohnehin gesperrt ist.
+
+- **N2 / Entscheidung 27 (#814):** Route (b) fest: dokumentierter External-Tool-Modus `config-generated-by` mit `cwd`-Emission und Fail-closed-/Warn-Aktivierung. Route (a) entfällt. Format-Matrix bleibt Spec-Gate (Task 0a). Auswirkung: Tasks 0a, 7.
+- **N1 / Entscheidung 34 G-N1 (#800):** Hermes-Target Option A (dünnes Target: `hermes_export.py` bleibt Generator, Provider-Eintrag deklariert nur Ziel/Gitignore-Roots). Option B entfällt für diese Phase. **Status: beantwortet, FINAL erst nach Probe-Evidenz (Gate).** Auswirkung: Tasks 0b, 8.
+- **N3 / Entscheidung 34 G-N3 (#1160 Schritt 2):** Gemini CLI bleibt Default (so in `config/provider-capabilities.yaml:289` dokumentiert), Antigravity bleibt opt-in. **Status: beantwortet, FINAL erst nach Probe-Evidenz (Gate).** Auswirkung: Tasks 0c, 2 (xfail bleibt bis final), 9.
+- **N4 / Entscheidung 34 G-N4 (#1175):** Die drei Opencode-Keys (`version`, `prompt_mode`, `generated-from`) bleiben. **Status: beantwortet, FINAL erst nach Probe-Evidenz (Gate, Task 6).** Auswirkung: Tasks 3, 6.
+- **Entscheidung 10 (#854):** Commands werden erst nach Runtime-Probe #860 auf Skills umgezogen. Auswirkung: Tasks 0c, 5, 10.
+- **Entscheidung 17 (Cross-Cutting):** Ein Phasen-PR, ein Commit je Task. Auswirkung: Kopf, Global Constraints, Task 5.
+- **Entscheidung 25 (Trailer):** Trailer kommen aus dem Task-Prompt, der git-Agent übernimmt sie verbatim. Der Plan enthält keine eigenen Trailer-Vorgaben. Auswirkung: Global Constraints.
+
+## Offene Entscheidungen (neu, ungeklaert)
+
+Nicht durch 17-34 gedeckt, nicht geraten:
+
+- Probe-Art und Evidenzpfad für G-N1 (#800) sind in 17-34 nicht benannt. Task 0b-Spec muss sie vorschlagen und zur Freigabe stellen.
+- Abschluss/Merge des Phasen-PRs, solange Tasks 5, 6, 0c, 8, 9, 10 gesperrt sind. Entscheidung 17 verlangt einen PR; das Verhalten bei offenen Sperren ist nicht entschieden.
+- Ob die `gemini`-CLI auf dem Host probebar ist (ungeprüft), von dem das Finalisieren von G-N3 abhängt.
 
 ---
 
 ### Task 0a: Spec #814 schreiben + Freigabe-Gate (Spec-Gate 1)
 **Agent:** requirements
 **Files:** Create `docs/specs/2026-11-11-814-mcp-stdio-cwd-spec.md`
-**Interfaces:** Produces: freigegebene Spec (`Status: APPROVED`); Consumes: Entscheidung N2, Issue #814 AC 1 bis 6
-- [ ] Step 1: Spec mit Route laut N2, Matrix "Format x cwd-Unterstützung" (je Format belegt oder `UNVERIFIED`), Fehlerverhalten bei unbekannten `connection`-Keys (Warnung vs Fehler), Migration für bestehende Katalogeinträge.
+**Interfaces:** Produces: freigegebene Spec (`Status: APPROVED`); Consumes: Entscheidung 27 (Route b, vormals N2), Issue #814 AC 1 bis 6
+- [ ] Step 1: Spec mit Route (b) laut Entscheidung 27 (vormals N2), Matrix "Format x cwd-Unterstützung" (je Format belegt oder `UNVERIFIED`), Fehlerverhalten bei unbekannten `connection`-Keys (Warnung vs Fehler), Migration für bestehende Katalogeinträge.
 - [ ] Step 2: Review, Freigabe durch User. Verifikation: `grep -n "Status: APPROVED" docs/specs/2026-11-11-814-mcp-stdio-cwd-spec.md` liefert 1 Treffer.
 - [ ] Step 3: commit `docs: add spec for stdio MCP cwd support (#814)`
 Sperre für Task 7: bis Status APPROVED.
@@ -100,17 +115,17 @@ Sperre für Task 7: bis Status APPROVED.
 ### Task 0b: Spec #800 schreiben + Freigabe-Gate (Spec-Gate 2)
 **Agent:** requirements
 **Files:** Create `docs/specs/2026-11-11-800-hermes-provider-target-spec.md`
-**Interfaces:** Produces: freigegebene Spec; Consumes: Entscheidung N1, `config/ai-providers.yaml` (Provider-Schema), `scripts/lib/agent_sync.py` (Ziel-Auflösung via `pc['agents_dir']`, Issue-Anker `:417` nicht neu geprüft)
-- [ ] Step 1: Spec: Provider-Eintrag (Capability-Flags, `fanout_mechanism`, `barrier_collect`, `provider_root_dirs`), Bootstrap-Eintrag, Projekt-Opt-in `hermes-export`, Stale-File-Cleanup über `.agent-meta-managed`, Konsumentenvertrag (Tier-zu-Modell, Installpfad, Refresh, Contracts-zu-Harness). Ohne Modell-IDs im Pack.
+**Interfaces:** Produces: freigegebene Spec; Consumes: Entscheidung 34 (G-N1: Option A, vormals N1; final nach Probe-Evidenz), `config/ai-providers.yaml` (Provider-Schema), `scripts/lib/agent_sync.py` (Ziel-Auflösung via `pc['agents_dir']`, Issue-Anker `:417` nicht neu geprüft)
+- [ ] Step 1: Spec (Option A, dünnes Target): Provider-Eintrag (Capability-Flags, `fanout_mechanism`, `barrier_collect`, `provider_root_dirs`), Bootstrap-Eintrag, Projekt-Opt-in `hermes-export`, Stale-File-Cleanup über `.agent-meta-managed`, Konsumentenvertrag (Tier-zu-Modell, Installpfad, Refresh, Contracts-zu-Harness). Ohne Modell-IDs im Pack.
 - [ ] Step 2: Review/Freigabe. Verifikation wie Task 0a.
 - [ ] Step 3: commit `docs: add spec for Hermes provider target (#800)`
-Sperre für Task 8: bis Status APPROVED und N1 entschieden.
+Sperre für Task 8: bis Status APPROVED und G-N1 final (Probe-Evidenz, Gate; Probe-Art siehe "Offene Entscheidungen (neu, ungeklaert)").
 
 ### Task 0c: Spec/ADR Gemini-Zielplattform + Commands→Skills (Spec-Gate 3)
 **Agent:** requirements
 **Files:** Create `docs/specs/2026-11-11-gemini-target-platform-spec.md`
 **Interfaces:** Produces: freigegebene Spec für #1160 Schritt 2/3, #1171, #854; Consumes: Probe-Evidenz aus Task 5 (Gemini-CLI-Teil ggf. unabhängig von `agy`: ob die `gemini`-CLI auf diesem Host läuft, ist nicht verifiziert)
-- [ ] Step 1: Spec: Entscheidung N3, Tool-/Hook-/Ablageort-Vokabular je Oberfläche, Umzug `.gemini/commands/*.toml` zu `.gemini/skills/<name>/SKILL.md` (Entscheidung 10), Behandlung der Gemini-CLI-Custom-Commands (laut `docs/analysis/2026-09-30-provider-audit-docs-part1.md:132` ein gültiges Gemini-CLI-Format, kein Antigravity-Vertrag), Migrationspfad (alte TOML über `.agent-meta-managed` entfernen).
+- [ ] Step 1: Spec: Entscheidung G-N3 (Gemini CLI Default, Antigravity opt-in; final nach Probe-Evidenz; vormals N3), Tool-/Hook-/Ablageort-Vokabular je Oberfläche, Umzug `.gemini/commands/*.toml` zu `.gemini/skills/<name>/SKILL.md` (Entscheidung 10; nur nach Runtime-Probe #860, Task 5), Behandlung der Gemini-CLI-Custom-Commands (laut `docs/analysis/2026-09-30-provider-audit-docs-part1.md:132` ein gültiges Gemini-CLI-Format, kein Antigravity-Vertrag), Migrationspfad (alte TOML über `.agent-meta-managed` entfernen).
 - [ ] Step 2: Freigabe. Sperre: Task 5 abgeschlossen oder ausdrücklich per User auf "nur Gemini CLI ohne Probe" reduziert.
 - [ ] Step 3: commit `docs: add spec for Gemini target platform and skills (#1160)`
 Sperre für Task 9 und 10.
@@ -174,7 +189,7 @@ Hinweis Wirkung: In W liest nur `scripts/lib/viz.py::_get_terminal_tool` (`:689-
       assert {"version", "prompt_mode", "generated-from"} <= set(fields)
   ```
   Der zweite Test ist bereits grün (Absicherung), der erste rot.
-- [ ] Step 2: Kommentar ergänzen: "Provider-seitige Weitergabe der Keys als Request-Optionen UNVERIFIED (#1175); Probe: docs/analysis/runbooks/opencode-request-options-probe.md". Keine Wertänderung (Entscheidung N4 steht aus).
+- [ ] Step 2: Kommentar ergänzen: "Provider-seitige Weitergabe der Keys als Request-Optionen UNVERIFIED (#1175); Probe: docs/analysis/runbooks/opencode-request-options-probe.md". Keine Wertänderung: die drei Keys bleiben (Entscheidung 34, G-N4; final erst nach Probe-Evidenz, Task 6).
 - [ ] Step 3: `python3 -m pytest tests/test_opencode_options_passthrough_note.py -q` grün; `python3 scripts/sync.py --validate` grün.
 - [ ] Step 4: commit `docs: record opencode options passthrough evidence gap (#1175)`
 
@@ -191,7 +206,7 @@ Hinweis Wirkung: In W liest nur `scripts/lib/viz.py::_get_terminal_tool` (`:689-
 **Agent:** tester
 **Files:** Create `docs/analysis/evidence/<datum>-runtime-antigravity-pclmul.md`
 **Interfaces:** Consumes: Runbook aus Task 4. Produces: Evidenz, aktualisierte Verdikte, Freigabe der Sperre für Task 0c (und #1032, laut Owner-Kommentar ebenfalls blockiert, nicht in Phase G).
-Sperre: erst ausführbar, wenn `agy --help` auf einem Host Exit 0 liefert. Phase A setzt das Label `blocked`. Nicht in diesem PR enthalten, solange blockiert; #860 bleibt offen.
+Sperre: erst ausführbar, wenn `agy --help` auf einem Host Exit 0 liefert. Phase A setzt das Label `blocked`. Kein Commit auf dem Phasen-Branch, solange blockiert (Entscheidung 17); #860 bleibt offen.
 - [ ] Step 1: Vorbedingung prüfen (siehe Runbook). Nicht erfüllt → Task bleibt offen, kein Commit.
 - [ ] Step 2: Runbook abarbeiten, Evidenz schreiben, Verdikte in `docs/analysis/2026-09-30-provider-audit-docs-part1.md` aktualisieren.
 - [ ] Step 3: commit `docs: add antigravity runtime evidence (#860)`
@@ -202,31 +217,31 @@ Sperre: erst ausführbar, wenn `agy --help` auf einem Host Exit 0 liefert. Phase
 **Interfaces:** Consumes: ein generierter Agent `.opencode/agents/<role>.md` mit den drei Keys, lokaler Capture-Proxy oder Provider-Debug-Log (Verfügbarkeit in W nicht geprüft, Opencode-Quelle wurde nicht gelesen). Produces: Request-Payload (Secrets redigiert) und Verdikt "Keys erreichen den Provider: ja/nein".
 Sperre: Opencode-Binary und ein Capture-Weg auf dem Host (nicht verifiziert).
 - [ ] Step 1: Runbook schreiben (Test `tests/test_opencode_probe_runbook.py` prüft Existenz und Stichworte `options`, `request`, `redact`).
-- [ ] Step 2: Probe laufen lassen, Payload dokumentieren. Ergebnis entscheidet N4.
-- [ ] Step 3: Entscheidung N4 in `config/ai-providers.yaml` oder ADR festhalten (Akzeptanzkriterium 2 von #1175).
+- [ ] Step 2: Probe laufen lassen, Payload dokumentieren. Ergebnis macht G-N4 final (Keys bleiben) oder verlangt Neuentscheidung (Sidecar oder streichen).
+- [ ] Step 3: G-N4 final in `config/ai-providers.yaml` oder ADR festhalten (Akzeptanzkriterium 2 von #1175).
 - [ ] Step 4: commit `docs: record opencode request options probe result (#1175)`
 
 ### Task 7: #814 — `cwd`, Unbekannt-Key-Warnung, External-Tool-Modus (M, gesperrt durch Task 0a)
 **Agent:** developer
 **Files:** Modify `scripts/lib/mcp_provider_config.py`; Modify `tests/test_mcp_config.py`; Modify `config/plugin-catalog.yaml`
-**Interfaces:** Consumes: `_build_connection_entry(conn: dict, secrets: dict | None, fmt: str | None = None, *, resolve_interpreter: bool = False) -> dict` (`:187`), Stdio-Zweig `:261-275`, `_build_mcp_entries(...)` (`:292`), `_resolve_stdio_command` (`:167`), Format-Flags `is_opencode` etc. (`:222-227`). Produces: optionaler Eintrag `cwd` (Opencode: `[cmd]+args` plus `cwd`; sonst `command`/`args`/`cwd`), neue reine Funktion `unknown_connection_keys(conn: dict) -> list` (Name vorläufig, Spec 0a legt fest).
+**Interfaces:** Consumes: `_build_connection_entry(conn: dict, secrets: dict | None, fmt: str | None = None, *, resolve_interpreter: bool = False) -> dict` (`:187`), Stdio-Zweig `:261-275`, `_build_mcp_entries(...)` (`:292`), `_resolve_stdio_command` (`:167`), Format-Flags `is_opencode` etc. (`:222-227`). Produces: optionaler Eintrag `cwd` (Opencode: `[cmd]+args` plus `cwd`; sonst `command`/`args`/`cwd`), neue reine Funktion `unknown_connection_keys(conn: dict) -> list` (Name vorläufig, Spec 0a legt fest); Modus `config-generated-by` für extern erzeugte Host-Configs (Entscheidung 27, Route b).
 Testfälle (konkretisiert nach Spec; Namen jetzt festgelegt):
 - [ ] Step 1: rote Tests in `tests/test_mcp_config.py` (Nähe `test_stdio_command_*` `:1064-1102`):
   `test_stdio_cwd_emitted_for_generic_format` (`fmt="claude-settings"`, `conn={"type":"stdio","command":"x","args":[],"cwd":"/abs"}` → `entry["cwd"] == "/abs"`),
   `test_stdio_cwd_emitted_for_opencode_json` (`entry["command"] == ["x"]`, `entry["cwd"] == "/abs"`),
   `test_unknown_connection_key_is_reported` (`unknown_connection_keys({"type":"stdio","command":"x","bogus":1}) == ["bogus"]`),
   `test_catalog_has_no_unknown_connection_keys` (alle Einträge in `config/plugin-catalog.yaml`: Liste leer; verhindert Lärm),
-  `test_external_tool_entry_not_activated_silently` (Verhalten laut Spec: Warnung oder Fail-closed für `config-generated-by` bei Aktivierung).
+  `test_external_tool_entry_not_activated_silently` (Entscheidung 27: Aktivierung eines `config-generated-by`-Eintrags ist fail-closed bzw. warnt, nie still; Abgrenzung je Fall in Spec 0a).
 - [ ] Step 2: implementieren laut Spec; kein `if provider == ...`. Ob ein Format `cwd` unterstützt, kommt aus Daten (Format-Wert), unterstützte Formate je Spec-Matrix.
 - [ ] Step 3: `python3 -m pytest tests/test_mcp_config.py -q` und `python3 scripts/sync.py --validate` grün; `python3 scripts/sync.py --check` im Self-Host: erwartet keine Drift der committed Configs (committed Config bleibt hostunabhängig, vgl. Kommentar `:158-163`).
 - [ ] Step 4: commit `feat: support cwd in stdio MCP builder (#814)`
 
-### Task 8: #800 — Hermes als Provider-Target (L, gesperrt durch Task 0b und N1)
+### Task 8: #800 — Hermes als Provider-Target (L, gesperrt durch Task 0b und G-N1; Option A, Entscheidung 34)
 **Agent:** senior-developer
 **Files:** Modify `config/ai-providers.yaml`, `config/provider-bootstrap.yaml`, `config/provider-capabilities.yaml`; Modify `scripts/hermes_export.py` (Sync-Anbindung bei Option A); Create `docs/guides/hermes-integration.md`; Create `tests/test_hermes_provider_target.py`
 **Interfaces:** Consumes: Provider-Schema in `config/ai-providers.yaml` (Provider-Registry; `_validate_providers` in `scripts/lib/config.py:716` verwirft unbekannte Provider fail-closed, bleibt so); Produces: `Hermes`-Eintrag mit Capability-Flags `fanout_mechanism: native-batch`, `barrier_collect: true`, `provider_root_dirs`, Projekt-Opt-in `hermes-export`.
 - [ ] Step 1: rote Tests (Auswahl): `test_hermes_in_provider_registry` (`"Hermes" in load_providers_config(ROOT)`), `test_validate_green_with_hermes_enabled` (Sync-Lauf mit Hermes in Tmp-Projekt endet 0), `test_hermes_pack_idempotent_and_stale_cleanup` (zweiter Lauf ändert nichts, Fremddatei bleibt, verwaiste verwaltete Datei wird entfernt), `test_no_provider_name_branch` (kein Literal `"Hermes"` in `scripts/lib/*.py` außer Export-Tooling).
-- [ ] Step 2: implementieren laut Spec 0b (Option nach N1). Modell-IDs bleiben im Pack verboten (bestehender Scan in `tests/test_hermes_export.py`).
+- [ ] Step 2: implementieren laut Spec 0b (Option A, Entscheidung 34; Option B entfällt). Modell-IDs bleiben im Pack verboten (bestehender Scan in `tests/test_hermes_export.py`).
 - [ ] Step 3: `python3 -m pytest tests/test_hermes_provider_target.py tests/test_hermes_export.py -q`; `python3 scripts/sync.py --validate`.
 - [ ] Step 4: commit `feat: add Hermes as provider target (#800)`
 Hinweis: Zahlen im Issue (82 Rollen, Description-Längen) nicht nachgemessen.
@@ -234,9 +249,9 @@ Hinweis: Zahlen im Issue (82 Rollen, Description-Längen) nicht nachgemessen.
 ### Task 9: #1160 Schritt 2/3 und #1171 — Gemini-Vokabular angleichen (gesperrt durch Task 0c, Task 5)
 **Agent:** developer
 **Files:** Modify `config/ai-providers.yaml` (`Gemini.bash_tool_name`, ggf. `agent-transform.tool-name-map`), `config/provider-tools.yaml` (`terminal_tool.Gemini` `:142`, Kommentar `:41`), `config/provider-capabilities.yaml` (Notizen G4-1..G4-3 `:289-291`); Modify `tests/test_gemini_tool_vocabulary_consistency.py` (xfail entfernen); Modify `tests/test_provider_config_contracts.py` (Abgleich `:60`, nicht neu gelesen)
-**Interfaces:** Consumes: Entscheidung N3. Produces: ein Vokabular je Oberfläche; Test aus Task 2 ohne xfail grün.
-- [ ] Step 1: xfail-Marker entfernen → Test rot (strict würde sonst XPASS-Fehler zeigen, erst nach Angleichung).
-- [ ] Step 2: Werte laut Spec angleichen; Guards/Adapter-Tests prüfen (`tests/test_antigravity_hooks_registration.py`, `tests/test_hook_common_lib.py`).
+**Interfaces:** Consumes: Entscheidung 34 (G-N3: Gemini CLI Default, Antigravity opt-in; vormals N3; final nach Probe-Evidenz). Produces: ein Vokabular je Oberfläche; Test aus Task 2 ohne xfail grün.
+- [ ] Step 1 (erst nach finaler G-N3): xfail-Marker entfernen → Test rot (strict würde sonst XPASS-Fehler zeigen, erst nach Angleichung).
+- [ ] Step 2: Werte laut Spec angleichen (Ziel: Gemini CLI, Antigravity nur opt-in); Guards/Adapter-Tests prüfen (`tests/test_antigravity_hooks_registration.py`, `tests/test_hook_common_lib.py`).
 - [ ] Step 3: `python3 -m pytest tests/test_gemini_tool_vocabulary_consistency.py tests/test_antigravity_hooks_registration.py tests/test_provider_config_contracts.py -q`; `python3 scripts/sync.py --validate`.
 - [ ] Step 4: commit `fix: align gemini tool vocabulary to one target (#1171)`
 - Defaults (Agent-Discovery, Ablageort) werden nur laut Spec 0c geändert, nie vorher (#1160 Vorschlag 3).
@@ -244,7 +259,7 @@ Hinweis: Zahlen im Issue (82 Rollen, Description-Längen) nicht nachgemessen.
 ### Task 10: #854 — Gemini-Commands auf Skills umziehen (gesperrt durch Task 0c und Task 5, nach B)
 **Agent:** senior-developer
 **Files:** Modify `scripts/lib/commands.py` (`sync_commands_for_provider` `:147`, Format-Dispatch `:259-266`); Modify `config/ai-providers.yaml` (`Gemini.has_commands`/`commands_dir`/`commands_ext`/`commands_format` `:179-182`, Skills-Ziel `skills_dir: .gemini/skills` `:214`); Create `tests/test_commands_skill_format.py`; Modify `config/provider-capabilities.yaml` (`commands`-Verdikt)
-**Interfaces:** Consumes: Spec 0c; bisherige Formate `markdown|continue|toml` (`commands.py:165-167`, unbekannter Wert wirft einen Fehler `:263-266`). Produces: neues datengesteuertes `commands_format: skill` (Ordner `<name>/SKILL.md`, Frontmatter `name`/`description`), Cleanup alter `.gemini/commands/*.toml` über das Managed-Index-Muster.
+**Interfaces:** Consumes: Spec 0c; Umzug erst nach Runtime-Probe #860 (Entscheidung 10, Task 5); bisherige Formate `markdown|continue|toml` (`commands.py:165-167`, unbekannter Wert wirft einen Fehler `:263-266`). Produces: neues datengesteuertes `commands_format: skill` (Ordner `<name>/SKILL.md`, Frontmatter `name`/`description`), Cleanup alter `.gemini/commands/*.toml` über das Managed-Index-Muster.
 - [ ] Step 1: rote Tests: `test_skill_format_writes_folder_per_command` (Ausgabe `<dir>/<stem>/SKILL.md`), `test_old_toml_commands_removed_via_managed_index`, `test_unknown_commands_format_still_fails`, `test_no_provider_name_branch_in_commands_py`.
 - [ ] Step 2: implementieren; Provider-Verhalten nur über `commands_format`.
 - [ ] Step 3: `python3 -m pytest tests/test_commands_skill_format.py tests/test_commands_requires_roles.py -q`; `python3 scripts/sync.py --validate`.
@@ -317,6 +332,8 @@ Sofort (entscheidungsfrei): Task 1, 2 (nach B), 3, 4, dann 0a, 0b parallel zu Sp
 - #1032
 - #1094
 - #527
+- #1218 (gemergt, origin/main 9aa0e0c0)
+- origin/main 9aa0e0c0: Re-Verifikation aller Zeilenanker nach Rebase ausstehend (Nicht verifiziert)
 
 ## Nicht verifiziert
 
@@ -330,11 +347,14 @@ Sofort (entscheidungsfrei): Task 1, 2 (nach B), 3, 4, dann 0a, 0b parallel zu Sp
 - Messzahlen in #800 (82 Rollen, Description-Längen) nicht nachgemessen; Hermes-seitige Fakten (Skill-Discovery, `delegate_task`) nur aus dem Issue.
 - Bezug von Phase G zum #1085/#1155-Flag aus Phase C: nicht begründet in der Roadmap, hier übernommen.
 - Provider-Cache in `load_roles_config` (Prozess-Cache laut Docstring `scripts/lib/roles.py:56-59`): Tests nutzen frische Tmp-Roots wie in `tests/test_hermes_export.py`; das Verhalten bei `monkeypatch` von `_YAML_AVAILABLE` wurde nicht gelaufen.
+- origin/main ist `9aa0e0c0` (PR #1218 gemergt); alle Zeilenanker in diesem Plan gelten für `a3d65da4`. Re-Verifikation nach Rebase ausstehend.
+- Probe-Art und Evidenzpfad für G-N1 (#800) sind in Entscheidung 34 nicht benannt; nicht geraten, siehe "Offene Entscheidungen (neu, ungeklaert)".
 
 ## Self-Review
 
 - Jeder der 7 Issues genau einmal: #860 (Task 4, 5), #1175 (Task 3, 6), #1160 (Task 0c, 9), #1171 (Task 2, 9), #854 (Task 0c, 10), #800 (Task 0b, 1, 8), #814 (Task 0a, 7).
 - Spec-Gates: 3 (Task 0a, 0b, 0c); M/L/XL-Tasks (7, 8, 9, 10) sind bis Freigabe nicht ausführbar; S-Tasks (1 bis 4) direkt.
 - Signaturen mit Datei:Zeile aus W belegt: `_build_connection_entry` (`mcp_provider_config.py:187`), `_resolve_stdio_command` (`:167`), `export_skill_pack` (Aufrufstelle `hermes_export.py:541-542`; die Signatur selbst nicht gelesen, nur Aufrufkontext), `main` (`:655`), `resolve_abstract_tier` (`:217`), `load_roles_config` (`roles.py:53`), `_get_terminal_tool` (`viz.py:689`), `sync_commands_for_provider` (`commands.py:147`). Neue Symbole (`unknown_connection_keys`, `commands_format: skill`) sind als "Produces" markiert.
-- Keine TBD/TODO-Platzhalter außer ausdrücklich gesperrten, benannten Gates; neue Entscheidungen N1 bis N4 mit Empfehlung zuerst.
+- Keine TBD/TODO-Platzhalter außer ausdrücklich gesperrten, benannten Gates; N1 bis N4 sind über 17-34 beantwortet (G-N1, G-N3, G-N4 vorläufig final bis Probe-Evidenz); ungeklärt bleibt nur die Liste "Offene Entscheidungen (neu, ungeklaert)".
+- Entscheidungen eingearbeitet: 10 (#854 erst nach #860), 17 (ein Phasen-PR, ein Commit je Task), 25 (Trailer verbatim vom Task-Prompt), 27 (#814 Route b; N2 erledigt), 34 (G-N1 Option A, G-N3 Gemini CLI Default, G-N4 Keys bleiben; Gate Probe-Evidenz explizit).
 - Provider-Differenzen nur über Config-Keys/Format-Werte; Test auf Provider-Namensliteral in Task 8/10.
