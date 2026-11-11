@@ -28,7 +28,7 @@ Issue-Abdeckung: #1086 Teil **i** (genau einmal). #1086 a-h liegen in anderen Pl
 | #1142, #1195 | C | `sync_pipeline.py`, nur Importzeile `lib.context` betroffen (Task 12) |
 | #1086g | — | Entscheidung 24: ohne Tier-Umbau geschlossen (Ist-Stand dokumentiert, Entscheidungskommentar); **keine Abhaengigkeit** |
 
-**Ausnahme zur Regel "ein Phase = ein PR" (Entscheidung 18; Ausnahmen laut Entscheidungen 36, 52, 53: #1086i, #1209, Nachfolge-PR fuer gesperrte Tasks je Phase (max. 2 PRs je Phase), Phase I mit J-Phasen):** Dieser Split laeuft auf eigenem Branch und eigenem PR und zaehlt nicht zu den 2 Phase-C-PRs. Er folgt direkt nach dem **letzten** Phase-C-PR, d.h. nach dem Nachfolge-PR `fix/phase-c-sync-config-gated`, falls es ihn gibt (Tasks 7/8 des C-Plans aendern `context.py` und laufen dort; Lesart von Plan C Task 15, Entscheidung 18 vs. 52 **bitte bestaetigen**). Er wird von frischem `origin/main` gestartet, nachdem der letzte Phase-C-PR gemergt ist. Innerhalb dieses PR ein Commit je Task. Fuer alle anderen Phasen gilt Entscheidung 17 mit Entscheidung 52. Ein offener Phasen-PR gleichzeitig. **#1086 bleibt nach diesem PR offen** (Entscheidung 46: erst schliessen, wenn Punkt f entschieden oder bewusst verworfen ist); der PR referenziert #1086 nur, kein Schliess-Schritt.
+**Ausnahme zur Regel "ein Phase = ein PR" (Entscheidung 18; Ausnahmen laut Entscheidungen 36, 52, 53: #1086i, #1209, Nachfolge-PR fuer gesperrte Tasks je Phase (max. 2 PRs je Phase), Phase I mit J-Phasen):** Dieser Split laeuft auf eigenem Branch und eigenem PR und zaehlt nicht zu den 2 Phase-C-PRs. Er folgt direkt nach dem **letzten** Phase-C-PR, d.h. nach dem Nachfolge-PR `fix/phase-c-sync-config-gated`, falls es ihn gibt (Tasks 7/8 des C-Plans aendern `context.py` und laufen dort; **Entscheidung 56**: #1086i ist Nachfolge-PR nach dem letzten Phase-C-PR, loest 18 vs. 52). Er wird von frischem `origin/main` gestartet, nachdem der letzte Phase-C-PR gemergt ist. Innerhalb dieses PR ein Commit je Task. Fuer alle anderen Phasen gilt Entscheidung 17 mit Entscheidung 52. Ein offener Phasen-PR gleichzeitig. **#1086 bleibt nach diesem PR offen** (Entscheidung 46: erst schliessen, wenn Punkt f entschieden oder bewusst verworfen ist); der PR referenziert #1086 nur, kein Schliess-Schritt.
 
 ## Global Constraints
 
@@ -387,14 +387,14 @@ Der Plan hatte keine offenen Fragen (Original-Abschnitt: "keine"). Bezug zu den 
 - Entscheidung 18 (#1086i: eigener Branch/PR direkt nach dem Phase-C-PR): Ausnahme zu "ein Phase = ein PR", eingearbeitet im Absatz nach der Abhaengigkeitstabelle.
 - Entscheidung 17 (strikt ein PR je Phase, ein Commit je Task): Kontext; Phase-C-Teil-PRs sind Commits im Phase-C-PR.
 - Entscheidung 46 (#1086 bleibt offen, bis Punkt f entschieden/verworfen ist): kein Schliess-Schritt fuer #1086 in diesem Plan; Absatz nach der Abhaengigkeitstabelle.
-- Entscheidung 52 (Nachfolge-PR fuer gesperrte/spec-gesteuerte Tasks, max. 2 PRs je Phase): #1086i folgt nach dem letzten Phase-C-PR (ggf. `fix/phase-c-sync-config-gated`); Reihenfolge bitte bestaetigen (siehe Offene Entscheidungen).
+- Entscheidung 52 (Nachfolge-PR fuer gesperrte/spec-gesteuerte Tasks, max. 2 PRs je Phase): #1086i folgt nach dem letzten Phase-C-PR (ggf. `fix/phase-c-sync-config-gated`).
+- Entscheidung 56 (#1086i als Nachfolge-PR nach dem letzten Phase-C-PR): beantwortet die fruehere Frage "Reihenfolge 18 vs. 52"; eingearbeitet im Absatz nach der Abhaengigkeitstabelle.
 - Entscheidung 24 (#1086g ohne Tier-Umbau geschlossen): keine Abhaengigkeit, Zeile in der Abhaengigkeitstabelle.
 - Entscheidung 28 (#1161 Punkt 5, `hook_json_get_many`): nur Hooks, kein Bezug zu `context.py`. Entscheidung 29 (#1161 Punkt 2, Verzeichnis per Capability-Flag): nach dem Split, falls `context_sync` beruehrt wird; Zeile #1161 in der Abhaengigkeitstabelle.
 - Entscheidung 25 (Co-Authored-By-Trailer): nicht betroffen, der Plan enthaelt keine entsprechende Constraint.
 
 ## Offene Entscheidungen (neu, ungeklaert)
 
-- **Reihenfolge 18 vs. 52 (bitte bestaetigen):** Bedeutet "direkt nach dem Phase-C-PR" (Entscheidung 18) nach dem **letzten** Phase-C-PR, also nach dem Nachfolge-PR `fix/phase-c-sync-config-gated` (C-Tasks 7/8 aendern `context.py`)? Plan C Task 15 nimmt das an; nicht entschieden.
 - **C1086i-U1 (bedingt):** Falls `_build_managed_block` nach dem letzten Phase-C-PR (#1183) so gross ist, dass `managed_block.py` > 600 Zeilen wird (Task 0 Step 2 misst): Budget-Ausnahme fuer genau diese Datei (Empfehlung, kein Verhaltensrisiko) oder Teilung der Funktion (Verhaltensrisiko, verletzt "wortgleich")? Nur stellen, wenn die Messung es ausloest.
 - Paketname `context_sync` und Schichtung: keine eigene User-Frage, wird mit der Spec-Freigabe in Task 0 entschieden (Step 2c). Empfehlung: Strangler mit `context.py` als Fassade (`git blame` und alle Importe bleiben).
 
@@ -418,4 +418,5 @@ Der Plan hatte keine offenen Fragen (Original-Abschnitt: "keine"). Bezug zu den 
 - Basiswechsel `origin/main` a3d65da4 -> 9aa0e0c0 (PR #1218): alle Zeilenangaben neu gemessen; Modulschnitt per Aufrufgraph zyklenfrei korrigiert; Ausfuehrungsreihenfolge (Task 10 vor 7) ergaenzt; Quelltext-Scan-Tests ergaenzt.
 - Frische-Check-Liste um #1169, #1086g, PR #1218, `origin/main 9aa0e0c0` und die Roadmap-Entscheidungen ergaenzt.
 - Entscheidung 25 nicht zutreffend (kein Co-Authored-By-Constraint im Plan).
-- Entscheidungen 39-53 geprueft: 46 und 52 eingearbeitet (kein Schliess-Schritt fuer #1086; Start nach dem letzten Phase-C-PR, Lesart bitte bestaetigen); 39-45, 47-51, 53 nicht zutreffend.
+- Entscheidungen 39-53 geprueft: 46 und 52 eingearbeitet (kein Schliess-Schritt fuer #1086; Start nach dem letzten Phase-C-PR); 39-45, 47-51, 53 nicht zutreffend.
+- Entscheidungen 54-57 geprueft: 56 eingearbeitet (#1086i nach dem letzten Phase-C-PR; Frage 18 vs. 52 beantwortet); 54, 55, 57 nicht zutreffend. Offen bleibt nur C1086i-U1 (bedingt auf Messung).
