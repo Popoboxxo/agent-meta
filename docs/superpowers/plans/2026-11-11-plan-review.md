@@ -614,6 +614,91 @@ Basis: origin/main `9aa0e0c0` (`git show origin/main:<pfad>`). Kein Code/Test au
 - Roadmap `:222` sagt "#1203 erst nach #1188-Kern"; Plan zieht #1203 vor (Issue erlaubt "vor oder mit", Abweichung 4). Technische Ordnung, keine User-Entscheidung; Roadmap-Zeile ggf. nachziehen.
 - Dateikonflikte `docs/ui/admin-ui.html` / `scripts/sync.py` mit A/B/C: nicht gegen deren Pläne geprüft.
 
+## Phase G
+
+### Review Phase G (Provider) — 2026-11-11
+
+Plan: `docs/superpowers/plans/2026-11-11-phase-g-provider.md`. Geprüft gegen `origin/main 9aa0e0c0`. Seit der Plan-Basis `a3d65da4` haben sich von den referenzierten Dateien nur `scripts/lib/config.py` und `scripts/lib/agent_sync.py` geändert (`git diff --stat a3d65da4 origin/main -- <G-Dateien>`).
+
+## Befunde
+
+| # | Befund | Beleg | Verdikt | Fix |
+|---|---|---|---|---|
+| 1 | Basis `a3d65da4`, Anker "nach Rebase neu prüfen" | diff-stat s.o. | falsch (veraltet) | base-commit/Header auf `9aa0e0c0`, Re-Verifikations-Notizen entfernt |
+| 2 | `config.py:353-355` Fail-closed-Muster | `config.py:354-356` | falsch | korrigiert |
+| 3 | `_validate_providers` `config.py:716` | `config.py:717` | falsch | korrigiert |
+| 4 | `agent_sync.py:417` (Issue-Anker, "nicht neu geprüft") | `target_dir = project_root / pc['agents_dir']` jetzt `agent_sync.py:483` | falsch | Task 0b korrigiert |
+| 5 | `export_skill_pack`-Signatur "nicht gelesen" | `hermes_export.py:486-492` | ungeprüft -> belegt | Signatur in Task 1 + Self-Review eingetragen |
+| 6 | Task 1 Rot-Verifikation `-k fails_closed` deckt 2. Test nicht ab | Testnamen im Plan | falsch | `-k "fails_closed or without_pyyaml"` -> 2 failed (Plan-Wert) |
+| 7 | Task 1 Einfügestelle "vor `:541`" | `generic_dir` `:512`, `read_version` `:541` | unpräzise | erste Anweisung vor `:512`, `Raises:` ergänzen |
+| 8 | Task 1 Klassen/Fixture `TestExportSkillPackMiniRepo`, `mini_meta :122`, `TestCli` | `tests/test_hermes_export.py:122,245,565` | korrekt | Platzierung + `_run_main` ergänzt |
+| 9 | `_YAML_AVAILABLE :98-102`, `main :655`, except `:679-681`, `_SKILL_DIR :125`, `resolve_abstract_tier :217`, Fallback `:292-295` | hermes_export.py | korrekt | — |
+| 10 | `load_roles_config` `roles.py:53`, leere Rollen `:71-72`, Cache-Docstring `:56` | roles.py | korrekt | — |
+| 11 | io.py PyYAML-Warnung `:71-73` | `io.py:72` | korrekt | — |
+| 12 | ai-providers.yaml `:179-182`, `:203`, `:214`, `:250`, allowed-fields `:387-414`, Kommentar `:399-405` | grep -n origin/main | korrekt | — |
+| 13 | provider-tools.yaml `:41`, `:142` | grep -n | korrekt | — |
+| 14 | Task 2 Step 2 "Vollständigkeit nicht verifiziert" | YAML-Parse: nur Gemini `tool-name-map.Bash=run_command`; `terminal_tool` hat 9 Provider | ungeprüft -> belegt | Erwartung grün als statisch geprüft markiert |
+| 15 | Task 2 xfail-Erwartung `code_execution == code_execution != run_command` | `:203`, `:142`, `:250` | korrekt | — |
+| 16 | `#1175` heute nicht in ai-providers.yaml (Task 3 Test 1 rot) | grep | korrekt | — |
+| 17 | Evidenz `runtime-opencode-v1.md:63-74`, `:131-132`; audit part1 `:132,155-156,330`; consolidation `:42-43` | sed origin/main | korrekt | — |
+| 18 | mcp_provider_config `:167,:187,:222-227,:261-275,:292,:158-163`; Signatur `_build_connection_entry` | grep/sed | korrekt | — |
+| 19 | `test_stdio_command_*` `:1064-1102` | `tests/test_mcp_config.py:1078-1102` | falsch | korrigiert |
+| 20 | plugins.py `:77,:84,:89` | probe_plugin_availability | korrekt | — |
+| 21 | `projectatlas` mit `config-generated-by` im Katalog | `plugin-catalog.yaml:372-398` | korrekt | — |
+| 22 | commands.py `:147`, Formate `:165-167`, Dispatch/Fehler `:259-266` | grep | korrekt | — |
+| 23 | provider-capabilities G4-1..G4-3 `:289-291`; contracts `:60`; hooks-Tests `:361`, `:375` | sed | korrekt | "nicht neu gelesen" entfernt |
+| 24 | Hermes nur in hermes_export.py + 4 Testdateien | git grep -il | korrekt | — |
+| 25 | Issue-Anker #800 (`io.py:66-69`, `config.py:242-245`, `~199-230`, `:417`), #1175 `378-391`, #814 `134-147` | `.tmp/issues/*.md` | korrekt zitiert | — |
+| 26 | Spec-Gate-Grep `Status: APPROVED` | `_APPROVED_RE` `consistency/spec_plan.py:85-87` erkennt `Status: **APPROVED**` nicht | korrekt, Hinweis fehlte | Formhinweis in Task 0a |
+| 27 | Kostenpflichtige Läufe (Task 5 agy-Probe, Task 6 Request-Capture) ohne Kosten-Gate | Roadmap §4 | falsch | Gate in Global Constraints + Task 5/6 |
+| 28 | Closing-Keyword-Regel fehlte | Entscheidung 38e | falsch (Lücke) | Global Constraint ergänzt; Commit-Betreffs enthalten keine |
+| 29 | Destruktive-Git-Regel fehlte | Roadmap §4 | Lücke | Constraint ergänzt (keine im Plan) |
+| 30 | C-Flag ohne Name | Entscheidung 4/38b | unpräzise | `--fail-on-p0` ergänzt |
+| 31 | Trailer (Entscheidung 25) | Plan Global Constraints | korrekt | keine Verbotszeile vorhanden |
+| 32 | Ein Phasen-PR, ein Commit je Task | Entscheidung 17/36 | korrekt | — |
+| 33 | G-N1/G-N3/G-N4 "final erst nach Probe-Evidenz" | `.tmp/decisions-part2.md:22` ("each final only after probe evidence") | korrekt | — (Roadmap §7b `:476` lässt das für G-N1 weg, siehe Cross-Plan) |
+| 34 | File Structure unvollständig (3 Testdateien, Task-6-Evidenz) | Tasks 4, 6, 8 | falsch | ergänzt |
+| 35 | `**Spec:**`-Zeile Prosa | Vorgabe kurz | unpräzise | auf `keine (Spec-Gates: Task 0a/0b/0c)` gekürzt |
+| 36 | Skill `provider-agnostic` "nicht gefunden" | nur ungetrackt im Main-Checkout `.claude/skills/provider-agnostic` | teilweise | Formulierung präzisiert |
+| 37 | Freshness-Check-Skript "Existenz nicht verifiziert" | nicht auf origin/main, liegt in `.tmp/wt-check-plan-refs/scripts/` | präzisiert | Constraint angepasst |
+| 38 | Roadmap-Zähler G = 7 | Roadmap §2 `:151`, Entscheidung 35 | korrekt | — |
+| 39 | Klassifizierung (S/M/L) und Spec-Gates 0a/0b/0c vor Task 7/8/9/10 | Plan-Tabelle | plausibel | — |
+| 40 | Provider-Agnostik: Format-Werte, keine `provider ==`-Zweige; Namensliteral-Tests Task 8/10 | Plan | korrekt | — |
+| 41 | Rollen `requirements`, `senior-developer`, `tester`, `developer` | `agents/1-generic/` | korrekt | — |
+
+Zähler: 41 Befunde — korrekt 24 (inkl. #39 plausibel), falsch/Lücke/unpräzise 15 (alle gefixt), ungeprüft -> belegt 2. Offen ungeprüft: 0 Befunde (Rest siehe "Nicht verifiziert").
+
+## Checker
+
+- Vorher: 5 ERROR, 24 WARN. Nachher: 5 ERROR, 27 WARN (+3 WARN = neu gelistete geplante Testdateien in File Structure).
+- ERROR (alle (a) neu geplant): `docs/analysis/runbooks/antigravity-runtime-probe.md`, `docs/analysis/runbooks/opencode-request-options-probe.md`, `docs/guides/hermes-integration.md`, `docs/specs/2026-11-11-800-hermes-provider-target-spec.md`, `docs/specs/2026-11-11-gemini-target-platform-spec.md`.
+- ANCHOR_DRIFT `mcp_provider_config.py:261` / `hermes_export.py:125`: (c) Checker-Artefakt (ordnet Symbole derselben Zeile dem Anker zu; Anker selbst stimmen: Stdio-Zweig `:261`, `_SKILL_DIR` `:125`).
+- SYMBOL_MISSING (Testnamen, `unknown_connection_keys`), FILE_MISSING WARN: (a) neu geplant.
+
+## Offene echte Entscheidungen
+
+| Plan | ID | Frage | Empfehlung |
+|---|---|---|---|
+| G | G-O1 | Probe-Art und Evidenzpfad, mit denen G-N1 (#800 Option A) final wird | Spec 0b schlägt vor, User gibt frei |
+| G | G-O2 | Phasen-PR öffnen/mergen, solange Tasks 5, 6, 0c, 8, 9, 10 extern/probe-gesperrt sind (Entscheidung 17 regelt nur 1 PR) | User entscheidet; Optionen: PR mit entsperrten Tasks mergen und Rest nachziehen vs. warten |
+| G | G-O3 | Kostenfreigabe für Task 5/6 (echte Provider-Läufe) | Kostenschätzung vor Ausführung vorlegen |
+
+"Ist die `gemini`-CLI auf dem Host probebar" ist eine Mess-Aufgabe, keine Entscheidung (Task 0c Consumes).
+
+## Nicht verifiziert
+
+- Keine Tests/kein `--validate` gelaufen; rot/grün-Erwartungen sind Plan-Werte.
+- Opencode-Quelle, Capture-Weg, `agy`/`gemini`-CLI-Verfügbarkeit, `pclmul` des Hosts.
+- `cwd`-Unterstützung der Zielformate (Herstellerdoku), Schreibpfad `mcp_provider_config.py` jenseits `:320`.
+- Hermes-seitige Fakten und Messzahlen aus #800.
+
+## Cross-Plan
+
+- G vs H (beide Welle 4, laut Roadmap parallel): nicht disjunkt. H Task 8 (O-H1, `roster_in_harness`) legt Flag-Ort in `provider-capabilities.yaml`/`ai-providers.yaml` fest; H Task 24 (F-OC2) liest die Opencode-Allow-list, die G Task 3 kommentiert. Im Plan vermerkt: sequentiell oder Rebase.
+- D (Welle 3) ändert `config/ai-providers.yaml` (D-Plan `:253`); B ändert `provider-capabilities.yaml` (G4-2) und `provider_transform.py`; C ändert `mcp_provider_config.py` (`_config_rel_label`, Aufrufer). G-Anker nach deren Merge neu messen (im Plan vermerkt).
+- #1086i (`context.py`) berührt G nicht.
+- Roadmap §7b `:476` (G-N1) lässt "endgültig erst nach Probe-Evidenz" weg, Quelle `.tmp/decisions-part2.md:22` gilt für G-N1, G-N3, G-N4. Roadmap-Text nicht geändert (nicht Auftrag); Korrektur beim Roadmap-Owner.
+
 ## Gesamtliste / Zaehler / offene Entscheidungen / Nicht verifiziert
 
 folgt nach Abschluss aller Plaene (G, H, I, Roadmap)
