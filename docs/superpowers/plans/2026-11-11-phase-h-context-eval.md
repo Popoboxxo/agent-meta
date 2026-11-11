@@ -6,12 +6,12 @@ pipeline_stages:
 # Phase H Kontext/Token/Eval Implementation Plan
 
 > Status: DRAFT
-> Basis `origin/main a3d65da4`, Stand 2026-11-11. Roadmap-Phase **H**, Welle 4 (Abhaengigkeit: B, C; parallel zu G).
+> Basis `origin/main a3d65da4`, Stand 2026-11-11. origin/main inzwischen `9aa0e0c0` (PR #1218 gemergt): alle file:line-Anker nach dem Rebase neu pruefen (siehe Nicht verifiziert). Roadmap-Phase **H**, Welle 4 (Abhaengigkeit: B, C, D-Strom C; parallel zu G). Entscheidungen 17-34 eingearbeitet (Abschnitt "Entscheidungen (beantwortet)").
 > Roadmap: `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (Entscheidung 11 bindend, Risiko "#969 Interface-Umbau").
 > Issues (je genau einmal): #969, #1161, #1115, #1014, #778, #779, #780, #960, #1167, #1158 (Rest K-01, K-13), #1159 (Rest K-12, K-16, K-17, F-PA1, F-PA2, F-OC2). #977 ist Phase A (nur Querverweis, hier nicht bearbeitet).
 
 **Goal:** Per-Testfall-Schnittstelle plus McNemar im Eval-Gate (#969), Rest-Token-Reduktion (#1161), Re-Pin-Helper (#1115), und die M/L/XL-Themen (#1014, #778, #779/#780, #960, #1167) bis zur freigegebenen Spec bringen; S-Reste aus #1158/#1159 direkt erledigen.
-**Architecture:** Phase H ist ein Sammel-PR-Strang in Teil-PRs je Themenblock (siehe Block-Tabelle). Eval-Gate bleibt rueckwaertskompatibel: ohne `per_case`-Daten gilt unveraendert das tau-Kriterium. Kein Eingriff in `scripts/lib/context.py` (Split #1086i, Phase C).
+**Architecture:** Phase H ist genau ein Phase-PR (Entscheidung 17), ein Commit je Task; die Bloecke sind nur Gliederung. Eval-Gate bleibt rueckwaertskompatibel: ohne `per_case`-Daten gilt unveraendert das tau-Kriterium. Kein Eingriff in `scripts/lib/context.py` (Split #1086i, Phase C).
 **Tech Stack:** Python 3.9+ (stdlib, PyYAML-Ausnahme), pytest, bash-Hooks.
 **Spec:** Pro Block unterschiedlich. #969 -> bestehende APPROVED Spec `docs/specs/2026-10-11-context-profiles-spec.md` (Zeile 22: `Status: APPROVED`, §9.1 / IC-36). Alle anderen M/L/XL-Issues: keine, siehe Task 0 (Sammel-Gate) bzw. Tasks 11, 14, 16, 19.
 
@@ -21,14 +21,15 @@ pipeline_stages:
 |---|---|---|---|
 | #969 | M | Interface-Umbau `eval_gate.py` + Runner + Gate-Modul; IC-36 (McNemar "preferred") steht in der APPROVED Spec | Spec vorhanden |
 | #1161 Pkt 4 | S | ein Aufrufpfad in `sync_pipeline.py` | direkt |
-| #1161 Pkt 2, 5 | M | aendert Render-Output (ac01-Pins) bzw. Security-Hooks; Pkt 5 ist laut Issue "decision task" | Task 8 Spec + Entscheidung D-H1/D-H2 |
+| #1161 Pkt 2 | M | aendert Render-Output (ac01-Pins) | Task 8 Spec, Entscheidung 29 (D-H2) |
+| #1161 Pkt 5 | M | Security-Hooks; Issue: "decision task" | Phase D Task 5 (Spec, Entscheidung 28, User-Freigabe); H nur Restmigration Task 10 |
 | #1115 | S | ein Helper-Skript + Doku-Zeile, Toleranzen unveraendert | direkt |
 | #1014 | **XL** | 34 Rollen, 8 Muster, 4 PRs | Task 0 (Concept, dann Spec) |
 | #778 | M | Design-Issue, F-1..F-6 ohne Umsetzungsbeschluss | Task 14 Concept/Spec |
 | #779 | M (Rest IT-2, IT-4) | Rest ist Daten + Registrierungsentscheidung | Task 11 Spec |
 | #780 | M | Generator (Design C) gebaut; Rest = Doku-Regel, Guard-Test, Beispieldaten | Task 11 Spec |
 | #960 | L | `model_range` quer durch Config, Schema, Orchestrator | Task 16 Spec |
-| #1167 | M | Format-Entscheidung + Validator + Template-Gating | Task 19 Spec + D-H4 |
+| #1167 | M | Format-Entscheidung + Validator + Template-Gating | Task 19 Spec + Entscheidung 34 (D-H4) |
 | #1158 Rest (K-01, K-13) | S | Verifikation + Test | direkt |
 | #1159 Rest | S je Punkt | Doku/Test/mechanisches Rename | direkt |
 
@@ -38,9 +39,9 @@ Keine Implementierungs-Task eines M/L/XL-Blocks ist ausfuehrbar, bevor die zugeh
 
 | Abhaengigkeit | Phase | Wirkung auf H |
 |---|---|---|
-| #1086i `context.py`-Split | C (zuletzt) | **Reihenfolge: H laeuft nach dem Split.** Task 7 (#1161 Pkt 4) fasst bewusst `context.py` nicht an (Backup-Schreiber `_backup_context_file` bleibt unveraendert, Prune-Erweiterung sitzt in `sync_pipeline.py`). Falls Spec/Review doch eine Aenderung an `_backup_context_file` verlangt, gehoert sie nach `scripts/lib/context_sync/base.py` und rebased auf den Split (siehe `2026-11-11-phase-c-1086i-context-split.md`, Modulschnitt-Tabelle L0). Vor dem Split ist #1161 nicht zu mergen, sobald `context.py` beruehrt wird. |
+| #1086i `context.py`-Split | C (zuletzt) | **Reihenfolge: H laeuft nach dem Split (Entscheidung 18: eigener PR direkt nach Phase C).** Task 7 (#1161 Pkt 4) fasst bewusst `context.py` nicht an (Backup-Schreiber `_backup_context_file` bleibt unveraendert, Prune-Erweiterung sitzt in `sync_pipeline.py`). Falls Spec/Review doch eine Aenderung an `_backup_context_file` verlangt, gehoert sie nach `scripts/lib/context_sync/base.py` und rebased auf den Split (siehe `2026-11-11-phase-c-1086i-context-split.md`, Modulschnitt-Tabelle L0). Vor dem Split ist #1161 nicht zu mergen, sobald `context.py` beruehrt wird. |
 | #1182/#1183/#1208/#1085c | C | beruehren `context.py`/`_build_managed_block`; keine Dateiueberlappung mit Task 7, aber Task 12/17 (Re-Pin) rebasen auf deren `tests/test_context_budgets.py`-Pins |
-| Phase D (Hooks, Guard) | D, Welle 3 | Task 9/10 (`hook_json_get_many`) aendern `hooks/1-generic/lib/hook_common.sh` und die drei Guard-Skripte; D aendert `orchestrator-guard-impl.sh` (#1210, #1217). H rebased nach D, nie parallel |
+| Phase D (Hooks, Guard) | D, Welle 3; Strom A (#1181) nach F (Entscheidung 19) | **Owner von `hook_json_get_many` ist Phase D** (#1169: D-Task 5 Spec mit User-Freigabe, D-Task 7 Impl; Entscheidung 28, Roadmap Zeile 422). H baut die Funktion nicht erneut. Reihenfolge: D-Spec -> D-Impl -> D gemergt -> H Task 10 (Restaufrufe). D aendert `hooks/1-generic/lib/hook_common.sh` und `orchestrator-guard-impl.sh` (#1210, #1217, #1169). H rebased nach D, nie parallel |
 | Phase E/F (Templates/Presets) | E, F | Tasks 20/21 (REQ-Gating) beruehren `agents/1-generic/*.md`; nach E/F rebasen |
 | Phase A #977 | A | Tracker-Update dort; H setzt keinen Kommentar |
 
@@ -48,7 +49,7 @@ Keine Implementierungs-Task eines M/L/XL-Blocks ist ausfuehrbar, bevor die zugeh
 
 - Python 3.9 kompatibel (`from __future__ import annotations`, kein `X | Y` zur Laufzeit, kein `match`; `math.comb` ist ab 3.8 verfuegbar).
 - Nur stdlib + PyYAML (ADR 0001). Provider-agnostisch ueber Config-Keys/Capability-Flags, kein `if provider == "Name"`.
-- Commits: Conventional Commits, Englisch, <= 72 Zeichen, eine Aenderung pro Task. Commit-/PR-Texte spaeter als Datei.
+- Commits: Conventional Commits, Englisch, <= 72 Zeichen, ein Commit pro Task (Entscheidung 17). Alle Tasks dieses Plans liegen im einen Phase-H-PR. Commit-/PR-Texte spaeter als Datei.
 - Kein Worktree-Isolation-Argument. Tests: `python3 -m pytest <datei>::<test>`; zusaetzlich `python3 scripts/sync.py --validate`.
 - **Keine kostenpflichtigen Laeufe** in diesem Plan. Task 5 ist ein User-Gate; er wird nie automatisch ausgefuehrt.
 - Toleranz-Konstanten in `tests/test_context_budgets.py` (`TOLERANCE_MAX_BYTES`, `TOLERANCE_MIN_BYTES`, `TOLERANCE_RATIO`) bleiben unveraendert.
@@ -61,7 +62,7 @@ Keine Implementierungs-Task eines M/L/XL-Blocks ist ausfuehrbar, bevor die zugeh
 2. **#1161 Pkt 1:** gebaut (`scripts/lib/agents.py:515-521`, `separators=(",", ":")`, `name_index` weiter vorhanden in `agents.py:343`; Issue-Anker `agents.py:515` stimmt). Re-Pin-Kommentar G7 in `tests/test_context_budgets.py:291-299`. Ob `name_index` Duplikate (3,5k Tokens) noch enthaelt: nicht verifiziert.
 3. **#1161 Pkt 3:** gebaut: `rules/1-generic/branch-guard.md` verweist die Luecken-Liste auf `docs/concepts/branch-guard-known-limits.md` (Zeile 21); die Abschnitte "Guard-Terminologie" (Z. 5) und "Bekannte Grenzen" (Z. 18) stehen aber weiterhin im always-on Rule-Text, nur gekuerzt. Roadmap "Punkt 3 gebaut" nur teilweise belegt; wird in Task 8 mit Messung geklaert.
 4. **#1161 Pkt 4:** Roadmap sagt offen. In W existiert `prune_sync_backups` (`scripts/lib/generated_file_drift.py:199`), aufgerufen ueber `_prune_managed_sync_backups` (`scripts/lib/sync_pipeline.py:1005`) mit `SYNC_BACKUP_MAX_PER_SOURCE = 3` (`:946`) fuer `agents_dir`, `rules_dir`, `skills_dir`, `hooks_dir`, `commands_dir` (`_managed_dirs_for_prune`, `:957-1002`). Die "168 Backups im Agent-Verzeichnis" sind damit seit #1081 abgedeckt. Offen bleibt nur das Verzeichnis der Kontextdatei (Backups aus `_backup_context_file`, `scripts/lib/context.py:197-212`) -> Task 7. Roadmap-Anker `context.py:204` ist die Zeile `backup = target_path.with_name(...)` innerhalb der Funktion ab `:197`.
-5. **#1161 Pkt 5:** `hook_common.sh` liegt unter `hooks/1-generic/lib/hook_common.sh` (nicht `hook_common.sh:63` im Root); `hook_json_get` ab Zeile 63, ein `python`-Prozess pro Feld. 28 Aufrufe in 6 Dateien (`orchestrator-guard-impl.sh` 9, `repo-containment-impl.sh` 5, `lifecycle-check.sh` 3, `sync-on-config-change.sh` 2, `dod-push-check.sh` 2, `hook_common.sh` 7 inkl. interner Nutzung).
+5. **#1161 Pkt 5:** `hook_common.sh` liegt unter `hooks/1-generic/lib/hook_common.sh` (nicht `hook_common.sh:63` im Root); `hook_json_get` ab Zeile 63, ein `python`-Prozess pro Feld. 28 Aufrufe in 6 Dateien (`orchestrator-guard-impl.sh` 9, `repo-containment-impl.sh` 5, `lifecycle-check.sh` 3, `sync-on-config-change.sh` 2, `dod-push-check.sh` 2, `hook_common.sh` 7 inkl. interner Nutzung). Zuordnung Entscheidung 28: Pkt 5 gehoert zu Phase D (#1169); H uebernimmt nur die Restaufrufe (Task 10).
 6. **#1115:** Issue-Anker `tests/test_context_budgets.py:270` (`_IST_FULL`) und `:524` (`_IST_COMPACT`) sind veraltet: `_IST_FULL` steht auf `:300`, `_IST_COMPACT` auf `:582`. `measure_artifacts` ist `scripts/lib/context_report.py:130`.
 7. **#779:** IT-1 (`openscad-developer` hat `routing_patterns`) und IT-5 (Daten-Duplikat; `routing.intent_keywords` existiert nicht mehr, `tests/test_routing_tool_definitions.py:47`) sind gebaut. IT-3/IT-6/IT-7: Tests `tests/test_routing_overlap.py` und `tests/test_routing_keyword_overlap_check.py` existieren (Inhalt nicht gelesen). IT-2: `agents/1-generic/provider-expert.md` existiert, in `config/role-defaults.yaml` kein Eintrag (0 Treffer) -> offen. IT-4: offen (Daten).
 8. **#780:** Design C ist generatorseitig gebaut: `scripts/lib/delegation_table.py:229` `_select_examples` mit sprachgetaggten Mappings, Fallback-INFO `routing.examples-language-fallback`, Test `tests/test_routing_tool_definitions.py:219`. Offen: AC1 (dokumentierte Regel), AC3 (DE-Daten je Rolle: `config/role-defaults.yaml:189-190` zeigt noch flache Listen), AC4 (Guard-Test gegen sprachspezifische Keywords). Der Code-Kommentar `delegation_table.py:253` nennt das selbst "passthrough-only until bilingual data exists".
@@ -72,15 +73,31 @@ Keine Implementierungs-Task eines M/L/XL-Blocks ist ausfuehrbar, bevor die zugeh
 13. **#1167:** Issue-Belege nicht alle reproduzierbar: `docs/REQUIREMENTS.md:4` nennt zwei Formate (`REQ-xxx` dreistellig oder thematisch `REQ-CMD-xx`); `config/role-defaults.yaml` hat REQ-Text bei `:179-200` und `:2668` (`REQ-ID vergeben`), nicht `:2694`; `validator.md:38-39,53` und `bug-feature-analyzer.md:42,84,134` sind ungegated, `validator.md:97` gegated.
 14. `scripts/check_plan_refs.py` existiert in W nicht (Glob leer). Frische-Check dieses Plans manuell oder nach Anlage des Skripts.
 
-## Offene Entscheidungen (neu)
+## Entscheidungen (beantwortet)
 
-Plan bis dahin nur entscheidungsfrei. Empfehlung jeweils zuerst.
+Quelle: Roadmap-Entscheidungen 17-34 (`docs/superpowers/plans/2026-11-10-backlog-roadmap.md`, User-beantwortet, bindend). Originale Plan-IDs in Klammern.
 
-- **D-H1 (#1161 Pkt 5, `hook_json_get`):** (A) neue Funktion `hook_json_get_many` parst das JSON einmal und gibt NUL-getrennte Werte aus, Aufrufer lesen per `read -r -d ''` (bash 3.2-kompatibel, kein `eval`); (B) `eval` von `shlex.quote`-Zuweisungen (schneller zu schreiben, aber `eval` in Security-Hooks); (C) nichts aendern und im Issue dokumentieren. Empfehlung A. Betrifft Security-Hooks (Convention boundary).
-- **D-H2 (#1161 Pkt 2, Agent-Directory in AGENTS.md):** (A) Directory nur fuer Provider ohne eigene Agent-Auflistung (Capability-Flag, z.B. gate ueber `roster_in_harness`); (B) immer, aber in Kompaktform; (C) unveraendert lassen. Empfehlung A. Aendert Render-Output (ac01-Pins, `_IST_FULL`). Welche Provider es betrifft, ist nicht verifiziert (Issue nennt Opencode+Gemini; Opencode hat laut `tests/test_context_budgets.py:308` ein `harness-roster`).
-- **D-H3 (#780/#779 IT-4, bestehende deutsche Keywords):** (A) vorhandene Keywords bleiben (z.B. `Anforderungen`, `config/role-defaults.yaml:186`), Guard-Test friert die aktuelle Menge als Allowlist ein und verbietet neue sprachspezifische Keywords; (B) alle deutschen Keywords in `examples` verschieben (Coverage-Risiko). Empfehlung A.
-- **D-H4 (#1167, kanonisches REQ-ID-Format):** (A) `REQ-<BEREICH>-<NN>` (`^REQ-[A-Z][A-Z0-9]*-\d{2,3}$`, entspricht `docs/REQUIREMENTS.md` REQ-CMD-01, REQ-SE-10); (B) `REQ-\d{3}`; (C) beides erlaubt (heutiger Zustand, kein "ein Format"). Empfehlung A; der Issue-Wortlaut verlangt genau ein Format.
-- **D-H5 (#779 IT-2, `provider-expert`):** registrieren (Eintrag in `config/role-defaults.yaml`, `addressability: name_only` mit Grund) oder Template entfernen. Empfehlung registrieren als `name_only`. Hinweis: #778 F-6 nennt die Rolle "orphaned per QA".
+| Nr. | Entscheidung | Wirkung auf diesen Plan |
+|---|---|---|
+| 17 | Ein PR je Phase, ein Commit je Task | Architecture und Global Constraints angepasst; Task 0 und Task 10 auf je einen Commit |
+| 18 | `context.py`-Split (#1086i) ist eigener PR direkt nach Phase C | H laeuft nach dem Split (Abhaengigkeiten) |
+| 19 | Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141 | H nach F und nach D-Strom A (#1181); #1187 ist nicht Teil dieses Plans |
+| 25 | #1168: Trailer aus dem Task-Prompt, Git-Agent uebernimmt wortgleich | Dieser Plan enthaelt keine Trailer-Vorgabe; keine Aenderung noetig |
+| 28 | (D-H1) `hook_json_get_many`: JSON einmal parsen, NUL-getrennt, `read -r -d ''`, bash 3.2, kein `eval`; Spec vorab mit User-Freigabe | **Owner Phase D** (#1169: D-Task 5 Spec, D-Task 7 Impl). H-Task 9 entfaellt (keine doppelte Implementierung). H-Task 10 migriert nur die Restaufrufe, erst nach D-Merge. Abstimmung D/H: siehe Abhaengigkeiten |
+| 29 | (D-H2) Agent-Verzeichnis in AGENTS.md nur fuer Provider ohne eigene Agent-Liste, per Capability-Flag, kein Provider-Namens-Branching | Task 8 Spec (Pkt 2); Flag-Name und Provider-Liste offen (O-H1); Umsetzung als Task 10b aus der Spec |
+| 34 | (D-H3) Deutsche Routing-Keywords bleiben; Guard-Test friert die Menge ein | Tasks 11/12: Allowlist = Ist-Menge, neue sprachspezifische Keywords verboten |
+| 34 | (D-H4) Format `REQ-<AREA>-<NN>` (kanonisch, #1167) | Tasks 19-21: ein Format; Ziffernzahl offen (O-H2) |
+| 34 | (D-H5) `provider-expert` wird als `name_only` registriert | Task 11 Spec, Task 13 Eintrag in `config/role-defaults.yaml` |
+
+Nicht bei 17-34 beantwortet, daher offen (nicht geraten):
+
+## Offene Entscheidungen (neu, ungeklaert)
+
+- **O-H1 (Entscheidung 29):** Name und Ort des Capability-Flags (Vorschlag `roster_in_harness`; `config/provider-capabilities.yaml` nicht gelesen) und die Liste der Provider, die das Flag setzen. Klaerung in Task 8 (Spec). Hinweis: Opencode hat laut `tests/test_context_budgets.py:308` ein `harness-roster`; Gemini nicht verifiziert.
+- **O-H2 (Entscheidung 34, D-H4):** Ziffernzahl im Regex (`\d{2,3}` im Vorschlag, alternativ `\d{2}`). Klaerung in Task 19 (Spec).
+- **O-H3 (Entscheidung 28):** Restaufrufe `hooks/1-generic/lifecycle-check.sh` (3) und `hooks/1-generic/sync-on-config-change.sh` (2) sind weder in D-Task 5-7 noch in H-Task 10 erfasst. Zuordnung offen.
+- **O-H4 (Entscheidung 17):** Zeitpunkt der Eroeffnung des einen Phase-H-PR, solange Gate-Tasks (0, 8, 11, 14, 16, 19) nicht APPROVED sind.
+- **O-H5 (Entscheidung 30, #339):** Task 19 nennt #339 nur als Abgrenzung. Ob und wie #339 die REQ-ID-Spec beruehrt, ist offen. Die Neufreigabe der #339-Spec durch den User (Entscheidung 30) ist nicht Teil dieses Plans.
 
 ## File Structure
 
@@ -90,7 +107,7 @@ Plan bis dahin nur entscheidungsfrei. Empfehlung jeweils zuerst.
 - Modify: `tests/test_eval_gate.py`, `tests/test_eval_baseline_schema.py`, `tests/test_context_profile_gate.py` (Tasks 1-4).
 - Create: `scripts/measure_context_repin.py`, `tests/test_context_repin_helper.py` (Task 6); Modify: `rules/2-platform/agent-meta-conventions.md` (Task 6).
 - Modify: `scripts/lib/sync_pipeline.py` (`_managed_dirs_for_prune`), `tests/test_generated_file_drift.py` (Task 7).
-- Create: `docs/specs/2026-11-11-context-token-1161-spec.md` (Task 8); danach Modify: `hooks/1-generic/lib/hook_common.sh`, `hooks/1-generic/orchestrator-guard-impl.sh`, `hooks/1-generic/repo-containment-impl.sh`, `hooks/1-generic/dod-push-check.sh`, `tests/test_hook_common_lib.py`, `templates/context/agents-managed.md`, `tests/fixtures/ac01-baseline/hashes.json`, `tests/test_context_budgets.py` (Tasks 9-10, gated).
+- Create: `docs/specs/2026-11-11-context-token-1161-spec.md` (Task 8); danach Modify: `templates/context/agents-managed.md`, `tests/fixtures/ac01-baseline/hashes.json`, `tests/test_context_budgets.py` (Task 8/10b, gated); `hooks/1-generic/repo-containment-impl.sh`, `hooks/1-generic/dod-push-check.sh` (Task 10, nach Phase D). `hooks/1-generic/lib/hook_common.sh`, `hooks/1-generic/orchestrator-guard-impl.sh`, `tests/test_hook_common_lib.py` gehoeren Phase D (Entscheidung 28).
 - Create: `docs/concepts/evidence-discipline-1014.md`, `docs/specs/2026-11-11-evidence-discipline-1014-spec.md` (Task 0).
 - Create: `docs/specs/2026-11-11-routing-language-779-780-spec.md` (Task 11); danach Modify: `config/role-defaults.yaml`, `tests/test_routing_language_guard.py` (neu), `docs/guides/` Regel-Absatz (Tasks 12-13).
 - Create: `docs/concepts/cross-cutting-findings-778.md` (Task 14).
@@ -171,7 +188,7 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 
 ---
 
-## Block C: #1161 Token-Reduktion Rest (Pkt 4 S, Pkt 2/5 M)
+## Block C: #1161 Token-Reduktion Rest (Pkt 4 S, Pkt 2 M; Pkt 5 in Phase D)
 
 ### Task 7: Pkt 4, Backups im Verzeichnis der Kontextdatei prunen
 
@@ -183,35 +200,32 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 - Akzeptanz: genau 3 verbleibende Backups je Quelle im Wurzelverzeichnis; `--cleanup-preview` (nutzt `select_prunable_sync_backups`, `sync.py:632`) bleibt konsistent.
 - Commit: `fix(sync): prune sync backups next to the context file (#1161)`
 
-### Task 8: Mini-Spec #1161 Pkt 2 + 5 + Freigabe-Gate (Spec-Gate)
+### Task 8: Mini-Spec #1161 Pkt 2 + Freigabe-Gate (Spec-Gate; Pkt 5 in Phase D)
 
-**Agent:** `concept-specifier`, Review `concept-reviewer`, Freigabe User. **Depends on:** Entscheidungen D-H1, D-H2. **Files:** Create `docs/specs/2026-11-11-context-token-1161-spec.md`. **Interfaces:** Produces Spec mit `Status: APPROVED`.
+**Agent:** `concept-specifier`, Review `concept-reviewer`, Freigabe User. **Depends on:** Entscheidung 29 (D-H2); Pkt 5 nicht hier (Entscheidung 28, Phase D Task 5). **Files:** Create `docs/specs/2026-11-11-context-token-1161-spec.md`. **Interfaces:** Produces Spec mit `Status: APPROVED`.
 - [ ] Step 1: Messung vorab (Skript unter `.tmp/`, nicht committen): Tokenproxy von `rules/1-generic/branch-guard.md` (Pkt 3 Restbestand), `name_index`-Anteil in `agents.py:343`, Agent-Directory-Groesse je Provider. Ergebnis in die Spec.
-- [ ] Step 2: Spec: gewaehlte Option D-H1/D-H2, Aufrufstellen-Migration (je Hook ein Commit), Fail-closed-Verhalten (`hook_json_usable`), bash-3.2-Kompatibilitaet, ac01-/Budget-Re-Pin-Plan fuer Pkt 2, Akzeptanzkriterien (messbar: Anzahl `python`-Spawns pro Guard-Lauf vorher/nachher).
+- [ ] Step 2: Spec: Verzeichnis nur ohne eigene Agent-Liste (Entscheidung 29), Capability-Flag-Name und betroffene Provider (O-H1), ac01-/Budget-Re-Pin-Plan fuer Pkt 2, messbare Akzeptanzkriterien (Render-Groesse je Provider vorher/nachher). Pkt 5 (`hook_json_get_many`, Fail-closed, bash 3.2, Spawn-Zahl) steht in der Phase-D-Spec; hier nur verlinken.
 - [ ] Step 3: Review + `Status: APPROVED`.
 - Akzeptanz: Datei enthaelt die Zeile `Status: APPROVED`; `python3 scripts/sync.py --validate` ohne neuen Fehler. Ohne diese Zeile sind Tasks 9-10 nicht ausfuehrbar.
 - Commit: `docs: add spec for context token reduction (#1161)`
 
-### Task 9: `hook_json_get_many` (Gate: Task 8, Option D-H1=A)
+### Task 9: `hook_json_get_many` entfaellt in Phase H (Entscheidung 28)
 
-**Agent:** `tester`, `senior-developer`. **Depends on:** 8. **Files:** Modify `hooks/1-generic/lib/hook_common.sh` (neben `hook_json_get` `:63`; Header `version`/`changelog`), `tests/test_hook_common_lib.py`. **Interfaces:** Produces `hook_json_get_many <json> <dotted.path>...` — gibt je Pfad den skalaren Wert gefolgt von einem NUL-Byte aus (nicht aufloesbar/Objekt/Array -> leerer Wert); identische Fehler-/Surrogat-Semantik wie `hook_json_get` (`surrogateescape`/`surrogatepass`). Consumes `hook_python_bin`.
-- [ ] Step 1: Tests (fail) in `tests/test_hook_common_lib.py` (Aufrufmuster der vorhandenen Tests dort uebernehmen): `test_get_many_matches_get_per_field` (3 Felder, Werte identisch zu 3x `hook_json_get`), `test_get_many_preserves_newlines` (mehrzeiliges `tool_input.command`), `test_get_many_invalid_json_yields_empty_values`, `test_get_many_spawns_one_interpreter` (PATH-Shim zaehlt Aufrufe: genau 1 fuer 3 Felder).
-- [ ] Step 2: `python3 -m pytest tests/test_hook_common_lib.py -k get_many -q` -> Erwartung: 4 failed.
-- [ ] Step 3: Implementieren (ein `python -c` mit `sys.argv[1:]`-Pfaden, `sys.stdout.buffer.write(data + b"\0")`); `hook_json_get` bleibt unveraendert.
-- [ ] Step 4: Schritt-2-Befehl gruen; `python3 -m pytest tests/test_hook_common_lib.py -q` gruen.
-- Akzeptanz: 4 Tests gruen, Interpreter-Aufrufe 1 statt N.
-- Commit: `feat(hooks): add single-parse hook_json_get_many helper`
+**Owner:** Phase D (#1169). Die Funktion wird dort in D-Task 5 spezifiziert (User-Freigabe vor Implementierung) und in D-Task 7 implementiert (`hooks/1-generic/lib/hook_common.sh`, Tests in `tests/test_hook_common_lib.py`). Phase H baut sie nicht ein zweites Mal. Interface, Fail-closed-Semantik und bash-3.2-Regeln: siehe Phase-D-Spec.
+- [ ] Step 1: Vor Task 10 pruefen (`Grep hook_json_get_many` in `hooks/1-generic/lib/hook_common.sh`), dass D-Task 7 gemergt ist.
+- Akzeptanz: Funktion vorhanden, Phase-D-Tests gruen. Kein H-Commit in diesem Task.
+- Commit: keiner (Abnahmeschritt).
 
-### Task 10: Guards auf `hook_json_get_many` umstellen (Gate: Task 8, 9; nach Phase D)
+### Task 10: Restaufrufe auf `hook_json_get_many` umstellen (Gate: Phase D gemergt)
 
-**Agent:** `senior-developer`. **Depends on:** 9, Phase D gemergt. **Files:** Modify `hooks/1-generic/orchestrator-guard-impl.sh`, `hooks/1-generic/repo-containment-impl.sh`, `hooks/1-generic/dod-push-check.sh` (je ein Commit; Aufrufstellen per `Grep hook_json_get` ermitteln, Stand W: 9/5/2). **Interfaces:** Consumes `hook_json_get_many`.
+**Agent:** `senior-developer`. **Depends on:** Phase D gemergt (D-Task 7). **Files:** Modify `hooks/1-generic/repo-containment-impl.sh` (5 Aufrufe), `hooks/1-generic/dod-push-check.sh` (2 Aufrufe) (Stand W; per `Grep hook_json_get` bestaetigen). Entfaellt fuer einen Hook, falls D-Task 6 (optional) ihn bereits umgestellt hat. `orchestrator-guard-impl.sh` gehoert Phase D. Offen (O-H3): `lifecycle-check.sh`, `sync-on-config-change.sh`. **Interfaces:** Consumes `hook_json_get_many` (Phase D).
 - [ ] Step 1: Vorab Basis: `python3 -m pytest tests -k "guard or containment or dod_push" -q` gruen (Ausgangslage notieren; Suite-Namen in W per `Glob tests/test_*guard*.py` bestaetigen).
 - [ ] Step 2: Pro Hook Felder in einem Aufruf lesen (`while IFS= read -r -d '' v; do ...; done < <(hook_json_get_many ...)`), Fail-closed-Pfade (`hook_json_usable`, `hook_known_tool_name`) unveraendert.
 - [ ] Step 3: Suite aus Step 1 nach jedem Hook gruen; Python-Spawns pro Bash-Call vorher/nachher als Zahl in die PR-Notiz.
 - Akzeptanz: Guard-Verhalten identisch (alle bestehenden Guard-Tests gruen); Spawn-Zahl je Hook sinkt auf 1 Parse-Aufruf fuer die Felder.
-- Commits: `perf(hooks): parse payload once in orchestrator guard`, `perf(hooks): parse payload once in repo containment`, `perf(hooks): parse payload once in dod push check`
+- Commit (ein Commit, Entscheidung 17): `perf(hooks): reuse single-parse helper in containment and push hooks (#1161)`
 
-(Pkt 2, Agent-Directory: Umsetzung als eigene Task erst nach Task 8; Dateien siehe File Structure. Eine Task-Skizze ohne freigegebene Spec waere Raterei, daher bewusst hier nicht ausformuliert; sie entsteht als Task 10b aus der Spec heraus.)
+(Pkt 2, Agent-Directory: Entscheidung 29 beantwortet, Flag-Name offen (O-H1); Umsetzung als eigene Task erst nach Task 8; Dateien siehe File Structure. Eine Task-Skizze ohne freigegebene Spec waere Raterei, daher bewusst hier nicht ausformuliert; sie entsteht als Task 10b aus der Spec heraus.)
 
 ---
 
@@ -219,9 +233,9 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 
 ### Task 11: Mini-Spec (Spec-Gate) #779 Rest + #780
 
-**Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** D-H3, D-H5. **Files:** Create `docs/specs/2026-11-11-routing-language-779-780-spec.md`. **Interfaces:** Produces Spec `Status: APPROVED`.
+**Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** Entscheidung 34 (D-H3, D-H5). **Files:** Create `docs/specs/2026-11-11-routing-language-779-780-spec.md`. **Interfaces:** Produces Spec `Status: APPROVED`.
 - [ ] Step 1: Ist-Tabelle IT-1..IT-7 und AC1-AC5 mit file:line-Beleg (Abschnitt "Abweichung zur Roadmap" Nr. 7/8 als Ausgangspunkt; Inhalte von `tests/test_routing_overlap.py` und `tests/test_routing_keyword_overlap_check.py` vorher lesen).
-- [ ] Step 2: Spec: kanonische-Keyword-Regel (AC1), Pilotrollen fuer DE-Beispiele (AC3), Guard-Test (AC4) inkl. Allowlist (D-H3), Entscheidung `provider-expert` (D-H5), Abgrenzung zu #1167 nicht noetig.
+- [ ] Step 2: Spec: kanonische-Keyword-Regel (AC1), Pilotrollen fuer DE-Beispiele (AC3), Guard-Test (AC4) inkl. Allowlist (D-H3), Entscheidung `provider-expert` (Entscheidung 34, D-H5: registrieren als `addressability: name_only` mit Grund), Abgrenzung zu #1167 nicht noetig.
 - [ ] Step 3: Review + `Status: APPROVED`.
 - Akzeptanz: Zeile `Status: APPROVED` vorhanden; Tasks 12-13 sonst nicht ausfuehrbar.
 - Commit: `docs: add spec for routing language and keyword hygiene (#779, #780)`
@@ -229,7 +243,7 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 ### Task 12: Guard-Test gegen sprachspezifische Keywords (Gate: Task 11)
 
 **Agent:** `tester`, `developer`. **Depends on:** 11. **Files:** Create `tests/test_routing_language_guard.py`; Modify `docs/guides/` (Absatz zur Keyword-Regel; Zieldatei in der Spec festlegen). **Interfaces:** Consumes `lib.roles.load_roles_config(_AGENT_META_ROOT)["roles"]` (Muster `tests/test_routing_tool_definitions.py:47-49`), `scripts.lib.delegation_table._select_examples`.
-- [ ] Step 1: Tests (fail): `test_keywords_are_canonical`: kein Keyword ausserhalb der in der Spec eingefrorenen Allowlist enthaelt deutsche Umlaute oder Zeichen aus einem kleinen DE-Stoppwort-Set (Liste in der Spec); `test_examples_language_variants_resolve`: fuer jede Rolle mit dict-`examples` loest `_select_examples(examples, "Deutsch")` und `("English")` jeweils eine nicht-leere Liste; `test_keyword_coverage_unchanged`: Anzahl Rollen mit `routing_patterns.keywords` >= Wert vor dem Task (Zahl aus Spec).
+- [ ] Step 1: Tests (fail): `test_keywords_are_canonical`: kein Keyword ausserhalb der in der Spec eingefrorenen Allowlist enthaelt deutsche Umlaute oder DE-Stoppwoerter (Liste in der Spec); bestehende DE-Keywords bleiben erlaubt (Entscheidung 34, D-H3); `test_examples_language_variants_resolve`: fuer jede Rolle mit dict-`examples` loest `_select_examples(examples, "Deutsch")` und `("English")` jeweils eine nicht-leere Liste; `test_keyword_coverage_unchanged`: Anzahl Rollen mit `routing_patterns.keywords` >= Wert vor dem Task (Zahl aus Spec).
 - [ ] Step 2: `python3 -m pytest tests/test_routing_language_guard.py -q` -> Erwartung: mindestens `test_keywords_are_canonical` failed, solange die Allowlist nicht eingefroren ist.
 - [ ] Step 3: Allowlist einfrieren (aus Ist-Daten, Stand W), Doku-Absatz schreiben.
 - [ ] Step 4: Test gruen; `python3 -m pytest tests/test_routing_tool_definitions.py tests/test_routing_overlap.py -q` gruen.
@@ -238,12 +252,12 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 
 ### Task 13: DE/EN-Beispiele fuer Pilotrollen (Gate: Task 11, 12)
 
-**Agent:** `developer`. **Depends on:** 12. **Files:** Modify `config/role-defaults.yaml` (Pilotrollen laut Spec; Struktur `examples: {Deutsch: [...], English: [...]}`), `tests/test_routing_tool_definitions.py` (neuer Test). **Interfaces:** Consumes `get_routing_rules(..., language=...)` (Signatur in `delegation_table.py` vor Umsetzung lesen; `:219`-Test zeigt den Parameter).
+**Agent:** `developer`. **Depends on:** 12. **Files:** Modify `config/role-defaults.yaml` (Pilotrollen laut Spec; Struktur `examples: {Deutsch: [...], English: [...]}`; Eintrag `provider-expert` mit `addressability: name_only` laut Spec, D-H5 / Entscheidung 34), `tests/test_routing_tool_definitions.py` (neuer Test). **Interfaces:** Consumes `get_routing_rules(..., language=...)` (Signatur in `delegation_table.py` vor Umsetzung lesen; `:219`-Test zeigt den Parameter).
 - [ ] Step 1: Test (fail) `test_pilot_roles_render_language_specific_examples`: fuer jede Pilotrolle liefert `get_routing_rules` mit `language="Deutsch"` andere Beispiele als mit `"English"`; `keywords` identisch.
 - [ ] Step 2: `python3 -m pytest tests/test_routing_tool_definitions.py -k pilot -q` -> failed.
 - [ ] Step 3: Daten ergaenzen; `python3 scripts/sync.py --validate`.
 - [ ] Step 4: Test gruen; `python3 -m pytest tests/test_routing_tool_definitions.py tests/test_routing_lines_compact.py -q` gruen; ac01/Budget-Tests laufen (Orchestrator-Output wechselt), Re-Pin per Helper aus Task 6 mit Grund im Kommentar.
-- Akzeptanz: AC3 (DE-Projekt bekommt DE-Beispiele, EN-Projekt EN, aus derselben Keyword-Quelle); AC5 (keine Coverage-Verluste).
+- Akzeptanz: AC3 (DE-Projekt bekommt DE-Beispiele, EN-Projekt EN, aus derselben Keyword-Quelle); AC5 (keine Coverage-Verluste); D-H5 (`provider-expert` als `name_only` registriert).
 - Commit: `feat(routing): add German and English examples for pilot roles`
 
 ---
@@ -253,19 +267,19 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 ### Task 14: #778 Concept (Spec-Gate)
 
 **Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** —. **Files:** Create `docs/concepts/cross-cutting-findings-778.md`. **Interfaces:** Produces je Finding F-1..F-6 eine Disposition (umsetzen/verwerfen/abspalten) mit file:line-Beleg im aktuellen Stand.
-- [ ] Step 1: F-1 (Referenzstandard-Feld), F-2 (Boundary zentral; Belege: `requirements.md`/`ideation.md` "Boundary to planner"), F-3 (`config/review-rules/*.yaml` fuer alle Review-Rollen), F-4 (MCP-Bedarf), F-6 (`provider-expert` -> D-H5; `intern-developer` nie echte Arbeit) einzeln gegen den Code pruefen.
+- [ ] Step 1: F-1 (Referenzstandard-Feld), F-2 (Boundary zentral; Belege: `requirements.md`/`ideation.md` "Boundary to planner"), F-3 (`config/review-rules/*.yaml` fuer alle Review-Rollen), F-4 (MCP-Bedarf), F-6 (`provider-expert` -> Entscheidung 34, D-H5; `intern-developer` nie echte Arbeit) einzeln gegen den Code pruefen.
 - [ ] Step 2: Concept mit Dispositionen; Umsetzungstasks entstehen erst nach `Status: APPROVED` in einem Folgeplan.
 - Akzeptanz: Concept enthaelt eine Tabelle F-1..F-6 mit Disposition und Beleg; `Status: APPROVED` durch User. Keine Template-Aenderung in diesem Plan.
 - Commit: `docs: add concept for cross-cutting role findings (#778)`
 
 ### Task 0: #1014 Concept, dann Spec (XL-Gate)
 
-**Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** Task 14 (gemeinsamer Hintergrund: #1014 setzt die Linie von #778 fort). **Files:** Create `docs/concepts/evidence-discipline-1014.md`, `docs/specs/2026-11-11-evidence-discipline-1014-spec.md`. **Interfaces:** Produces freigegebene Spec; Folgeplan je Sequenzschritt (Issue: Step 1 P5+P7, Step 2 P1, Step 3 P3+P4, Step 4 P2+P6+P8; je ein PR).
+**Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** Task 14 (gemeinsamer Hintergrund: #1014 setzt die Linie von #778 fort). **Files:** Create `docs/concepts/evidence-discipline-1014.md`, `docs/specs/2026-11-11-evidence-discipline-1014-spec.md`. **Interfaces:** Produces freigegebene Spec; Folgeplan je Sequenzschritt (Issue: Step 1 P5+P7, Step 2 P1, Step 3 P3+P4, Step 4 P2+P6+P8; je ein Folgeplan, nicht Teil dieses Plans; Entscheidung 17 gilt fuer Phase H).
 - [ ] Step 1: Concept: Rollenliste je Muster (Issue verweist auf `UEBERGREIFENDE-MUSTER.md`, nicht im Repo, nicht verifiziert), Dedupe-Check gegen expandierten Text (Substitutionsbloecke wie `{{PROMPT_INJECTION_DEFENSE_BLOCK}}`), Abgrenzung zu PR #1013 (gemergt).
 - [ ] Step 2: Spec je Sequenzschritt: Dateiliste (`agents/1-generic/<rolle>.md` + `tests/routing-llm-eval/catalog.behavior.yaml`), Version-Bumps, Golden-Fixture-Rebaseline nur fuer eingefrorene Rollen (`tests/fixtures/slimming-golden/`), Akzeptanzkriterien aus dem Issue (u.a. `python3 scripts/gen_promptfoo_config.py --check` frisch; `tests/test_agents_frontmatter.py`, `tests/test_agent_eval_framework.py`, `tests/test_contract_labels.py`, `tests/test_context_compact_mode.py` gruen).
 - [ ] Step 3: Review + `Status: APPROVED`; danach separater Folgeplan (nicht Teil dieses Plans).
 - Akzeptanz: Concept und Spec vorhanden, Spec-Zeile `Status: APPROVED`. Roadmap-Konsequenz: P1-P8 querschnittlich offen bleibt bis Folgeplaene laufen; #1014 wird hier nicht geschlossen.
-- Commits: `docs: add concept for evidence discipline rollout (#1014)`, `docs: add spec for evidence discipline rollout (#1014)`
+- Commit (ein Commit, Entscheidung 17): `docs: add concept and spec for evidence discipline (#1014)`
 
 ---
 
@@ -344,7 +358,7 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 
 ### Task 19: Spec (Spec-Gate)
 
-**Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** D-H4. **Files:** Create `docs/specs/2026-11-11-req-id-format-1167-spec.md`. **Interfaces:** Produces Spec mit Regex-Konstante und Liste aller zu aendernden Stellen (Abschnitt "Abweichung zur Roadmap" Nr. 13 als Ausgangspunkt, Belege neu lesen).
+**Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** Entscheidung 34 (D-H4, Format `REQ-<AREA>-<NN>`). **Files:** Create `docs/specs/2026-11-11-req-id-format-1167-spec.md`. **Interfaces:** Produces Spec mit Regex-Konstante und Liste aller zu aendernden Stellen (Abschnitt "Abweichung zur Roadmap" Nr. 13 als Ausgangspunkt, Belege neu lesen).
 - [ ] Step 1: Alle REQ-Stellen per `Grep REQ-ID|REQ-xxx` in `agents/1-generic/`, `config/role-defaults.yaml`, `config/conventions-presets.yaml`, `docs/REQUIREMENTS.md:4` inventarisieren (107 Treffer in 39 Dateien in `agents/1-generic`, Stand W).
 - [ ] Step 2: Spec: ein Format (D-H4), eine Scope-Definition, Gating auf `DOD_REQ_TRACEABILITY`, Validator-Verhalten (still bei aus, ERROR bei an und fehlerhaft), Abgrenzung zu #1158 K-01 (Task 18) und #339.
 - [ ] Step 3: Review + `Status: APPROVED`.
@@ -354,7 +368,7 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 ### Task 20: Validator `--validate` (Gate: Task 19)
 
 **Agent:** `tester`, `developer`. **Depends on:** 19. **Files:** Create `scripts/lib/consistency/req_format.py`, `tests/test_req_id_format.py`; Modify die Stelle, an der die vorhandenen Consistency-Checks registriert werden (in `scripts/lib/consistency/` per `Read` des Pakets bzw. `Grep spec_plan` ermitteln; Registrierung nicht verifiziert). **Interfaces:** Produces `check_req_ids(config: dict, paths: Sequence[Path]) -> List[str]` (Fehlermeldungen); leer, wenn `req-traceability` aus.
-- [ ] Step 1: Tests (fail): `test_malformed_req_id_fails_when_traceability_on`; `test_malformed_req_id_ignored_when_off`; `test_valid_ids_pass_both_states`; Testdaten: tmp-`REQUIREMENTS.md` mit `REQ-CMD-01` (gueltig) und `REQ-1` (ungueltig) je nach D-H4-Regex.
+- [ ] Step 1: Tests (fail): `test_malformed_req_id_fails_when_traceability_on`; `test_malformed_req_id_ignored_when_off`; `test_valid_ids_pass_both_states`; Testdaten: tmp-`REQUIREMENTS.md` mit `REQ-CMD-01` (gueltig) und `REQ-1` (ungueltig) gemaess D-H4 (`REQ-<AREA>-<NN>`, Ziffernzahl O-H2).
 - [ ] Step 2: `python3 -m pytest tests/test_req_id_format.py -q` -> failed.
 - [ ] Step 3: Implementieren, registrieren; Preset-Zustand ueber `DOD_REQ_TRACEABILITY`/`dod.py` lesen (keine zweite Quelle).
 - [ ] Step 4: Tests gruen; `python3 scripts/sync.py --validate` meldet im Repo (Preset `rapid-prototyping`) nichts Neues.
@@ -375,9 +389,12 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 
 ## Frische-Check-Referenzen
 
-- #969, #977, #1161, #1115, #1014, #778, #779, #780, #960, #1167, #1158, #1159, #1086i, #1013, #1081, #1085c, #1182, #1183, #1208, #1210, #1217, #339, #885
+- #969, #977, #1161, #1115, #1014, #778, #779, #780, #960, #1167, #1158, #1159, #1086i, #1013, #1081, #1085c, #1182, #1183, #1208, #1210, #1217, #1218, #1169, #1181, #1186, #1187, #1188, #1141, #339, #885
 - `docs/superpowers/plans/2026-11-10-backlog-roadmap.md`
 - `docs/superpowers/plans/2026-11-11-phase-c-1086i-context-split.md`
+- `docs/superpowers/plans/2026-11-11-phase-d-guards-hooks.md` (Owner `hook_json_get_many`, Entscheidung 28)
+- `config/provider-capabilities.yaml` (Capability-Flag, O-H1; nicht gelesen)
+- origin/main `9aa0e0c0` (PR #1218): Rebase-Pruefung aller Anker
 - `docs/specs/2026-10-11-context-profiles-spec.md`
 - `scripts/lib/eval_gate.py`, `scripts/run_role_routing_eval.py`, `scripts/lib/context_profile_gate.py`
 - `tests/test_eval_gate.py`, `tests/test_eval_baseline_schema.py`, `tests/test_context_profile_gate.py`
@@ -407,11 +424,17 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 - #1014, #960: Roadmap-Verdikt (nichts gebaut) fuer #960 nur durch fehlende Task-Evidenz, nicht per `Grep model_range` bestaetigt.
 - `tests/test_external_tools_drift.py` (Task 23 Step 4) Existenz nicht geprueft.
 - Task 10: Suite-Namen fuer Guard-Tests nicht aufgelistet.
+- Rebase auf origin/main `9aa0e0c0` (PR #1218) nicht durchgefuehrt; alle file:line-Anker stammen aus `a3d65da4` und sind nach dem Rebase neu zu pruefen.
+- Phase-D-Plan nur per Grep auf `#1169`/`hook_json_get` gelesen; D-Task-Nummern 5-7 und 6 (optional) nicht vollstaendig geprueft.
+- `config/provider-capabilities.yaml` nicht gelesen (O-H1).
 
 ## Self-Review
 
 - Kein TBD/TODO/Platzhalter im ausfuehrbaren Teil. Bewusst nicht ausformuliert: #1161 Pkt 2 (Task 10b, nach Spec), Folgepläne zu #1014, #778, #960 (erst nach `Status: APPROVED`).
-- Abdeckung je Issue genau einmal: #969 -> Tasks 1-5; #1115 -> 6; #1161 -> 7 (Pkt 4), 8-10 (Pkt 5, 2; Pkt 1 gebaut, Pkt 3 Restmessung in Task 8); #1014 -> Task 0; #778 -> 14; #779/#780 -> 11-13; #960 -> 16; #1167 -> 19-21; #1158-Rest -> 18; #1159-Rest -> 15 (K-12), 17 (K-16, K-17), 22 (F-PA1), 23 (F-PA2), 24 (F-OC2); #977 nur Querverweis (Phase A).
+- Abdeckung je Issue genau einmal: #969 -> Tasks 1-5; #1115 -> 6; #1161 -> 7 (Pkt 4), 8 + 10 (Pkt 2; Pkt 5 in Phase D Task 5-7, H-Restmigration Task 10; Pkt 1 gebaut, Pkt 3 Restmessung in Task 8); #1014 -> Task 0; #778 -> 14; #779/#780 -> 11-13; #960 -> 16; #1167 -> 19-21; #1158-Rest -> 18; #1159-Rest -> 15 (K-12), 17 (K-16, K-17), 22 (F-PA1), 23 (F-PA2), 24 (F-OC2); #977 nur Querverweis (Phase A).
 - Spec-Gates: Task 0, 8, 11, 14, 16, 19 (sechs). #969 nutzt die bestehende APPROVED Spec.
 - Signaturen aus W belegt: `evaluate_gate` (`eval_gate.py:331`), `run_with_approval` (`:245`), `estimate_cost` (`:124`), `compute_metrics` (`run_role_routing_eval.py:186`), `build_baseline` (`:287`), `measure_artifacts` (`context_report.py:130`), `prune_sync_backups` (`generated_file_drift.py:199`), `hook_json_get` (`hook_common.sh:63`), `_select_examples` (`delegation_table.py:229`). Neue Signaturen sind als "Produces" markiert.
 - Plan-Template: Task-Nummern nicht fortlaufend sortiert (0, 14 nach Block-Logik); `pipeline_stages` im Frontmatter zeigt auf Schritt 2 (Implementierung nach Gate).
+- Entscheidungen 17-34 eingearbeitet: 17 (ein Phase-PR, ein Commit je Task; Task 0 und 10 auf je einen Commit), 18/19 (Reihenfolge), 28 (Task 9 entfaellt, Owner Phase D; Task 10 Restmigration), 29 (Task 8 Pkt 2), 34 (D-H3 Task 12, D-H4 Tasks 19-21, D-H5 Task 13). 25: keine Trailer-Vorgabe in diesem Plan.
+- Task-Zaehlung: nummeriert 0-24 (25), davon aktiv 24; Task 9 entfaellt. Gate-Tasks: 0, 8, 11, 14, 16, 19 (sechs) plus Phase-D-Abnahme vor Task 10.
+- Offene Punkte: O-H1 bis O-H5 unter "Offene Entscheidungen (neu, ungeklaert)"; nichts davon geraten.
