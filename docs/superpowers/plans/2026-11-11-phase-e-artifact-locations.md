@@ -6,12 +6,13 @@ pipeline_stages:
 # Phase E (Artefaktorte) Wrapper-Plan: #1186 Kern + Kinder #1198, #1199, #1200, #1209
 
 > Status: DRAFT
-> Datum: 2026-11-11 | Base: `origin/main a3d65da4` | Branch (Plan): `docs/phase-plans`
+> Datum: 2026-11-11 | Base: `origin/main a3d65da4` (Plan-Stand) | Branch (Plan): `docs/phase-plans`
+> Revision 2: Entscheidungen 17-34 eingearbeitet (Phasen-PR, Kette 19, E-N2/E-N3 beantwortet). origin/main ist jetzt `9aa0e0c0` (PR #1218 gemergt): alle Zeilenanker nach Rebase neu verifizieren (Nicht verifiziert).
 > Roadmap: `.tmp/roadmap.md` Phase E (Welle 2, Abschnitte 2, 3, 4, 5, 7 verbindlich)
 > Issues: #1186 (Kern), #1198, #1199, #1200, #1209. #1150 ist DOPPELT von #1186 und gehoert zu Phase A.
 
 **Goal:** Reihenfolge, PR-Schnitt und Abhaengigkeiten fuer Phase E festlegen und die vier Kind-Issues als eigene, kleine TDD-Tasks planen. Der bereits freigegebene Kernplan fuer #1186 wird nicht dupliziert, sondern per Task-ID (T1..T24) referenziert.
-**Architecture:** Wrapper-Plan. (1) Ein kleiner Vor-PR behebt den stillen P1-Fehler #1198 unabhaengig vom Kern. (2) Der Kern-PR #1186 laeuft unveraendert nach dem APPROVED Plan. (3) Ein Nach-PR bringt #1199 und #1200. (4) #1209 braucht eine eigene Spec (Klasse M) und folgt erst nach dem Kern.
+**Architecture:** Wrapper-Plan mit einem Phasen-PR (Entscheidung 17) und einem Commit je Task. Bloecke in dieser Reihenfolge: (1) #1198 behebt den stillen P1-Fehler unabhaengig vom Kern. (2) Kern #1186 laeuft unveraendert nach dem APPROVED Plan. (3) #1199 und #1200 als Nach-Block. (4) #1209 braucht eine freigegebene Spec (Klasse M) und wird im selben PR erst nach APPROVED E-T7 umgesetzt. Kette und Gate: E-C0 (Entscheidung 19).
 **Tech Stack:** Python 3.9+ (stdlib, PyYAML-Ausnahme), pytest, Markdown, JSON Schema draft-07.
 **Spec:** Kern #1186: `docs/specs/2026-11-09-artifact-locations-matrix-spec.md` (`Status: APPROVED`, 2026-11-09). #1198, #1199, #1200: S-Klasse, keine Spec noetig. #1209: keine, siehe Task E-T7 (Spec-Gate).
 **Kernplan (APPROVED, nicht duplizieren):** `docs/plans/2026-11-09-artifact-locations-matrix-plan.md` (Revision 4, 24 Tasks T1..T24, T22 = Follow-up).
@@ -41,28 +42,27 @@ Folgerung: Der Kernplan gilt vollstaendig ab T1.
 - Python 3.9 kompatibel (kein `X | Y` zur Laufzeit ohne `from __future__ import annotations`, kein `match`).
 - Nur stdlib + PyYAML. Keine neue Abhaengigkeit.
 - Provider-agnostisch: Unterschiede nur ueber Config-Keys/Capability-Flags, nie `if provider == "Name"`.
-- Commits Englisch, Conventional Commits, Betreff <= 72 Zeichen, imperativ. Ein Commit pro Task. Commit-/PR-Body wird spaeter als Datei geschrieben.
+- Commits Englisch, Conventional Commits, Betreff <= 72 Zeichen, imperativ. Ein Commit pro Task. Commit-/PR-Body wird spaeter als Datei geschrieben. Trailer woertlich wie vom Task-Prompt vorgegeben (Entscheidung 25).
 - Kein `isolation: "worktree"` beim Spawnen von Subagenten. Feature-Branches (`fix/`, `feat/`, `chore/`), nie `main`.
 - Tests: `python3 -m pytest <file>::<test>`; Gesamtpruefung `python3 scripts/sync.py --validate` und `python3 scripts/consistency-check.py`.
-- Kein Parallel-Edit derselben Datei zwischen PRs (Kernplan Voraussetzung 8: `config/project-config.schema.json`, `scripts/admin-server.py`, `docs/ui/admin-ui.html`, `scripts/lib/consistency/placeholders.py`, `agents/1-generic/*.md`).
-- Zeilenanker veralten: vor jeder Ausfuehrung `check_plan_refs.py` gegen origin/main (Existenz des Skripts nicht verifiziert, siehe E-T0).
+- Ein Phasen-PR, Commits sequentiell: kein Parallel-Edit derselben Datei zwischen Tasks (Kernplan Voraussetzung 8: `config/project-config.schema.json`, `scripts/admin-server.py`, `docs/ui/admin-ui.html`, `scripts/lib/consistency/placeholders.py`, `agents/1-generic/*.md`).
+- Zeilenanker veralten: vor jeder Ausfuehrung `check_plan_refs.py` gegen origin/main (Existenz des Skripts nicht verifiziert, siehe E-T0). origin/main steht auf `9aa0e0c0` (PR #1218): nach Rebase alle Anker neu verifizieren.
 - Aufwand: Schaetzung liefert `effort-estimator` (Textverweis, hier keine Zahlen).
 
 ## Reihenfolge, PR-Schnitt, Abhaengigkeiten
 
 | PR | Branch (Vorschlag) | Inhalt | Tasks | Haengt ab von |
 |---|---|---|---|---|
-| E-1 | `fix/1198-se-single-brace` | #1198 | E-T1, E-T2 | A (CI gruen). Unabhaengig vom Kern |
-| E-2 | `feat/1186-artifact-locations-matrix` | #1186 Kern | Kernplan T1..T21, T23, T24 + E-T3 (Delta-Regeln) | E-1 gemergt; #1187 gemergt (E-T0 prueft); #1189 gemergt vor Kern-M5 (T17-T19), liegt in Phase C |
-| E-3 | `chore/1199-1200-artifact-followups` | #1199, #1200 | E-T4, E-T5, E-T6 | E-2 gemergt (T14 fuer #1200, T17 fuer #1199) |
-| E-4 (spaeter) | `feat/1209-artifact-mode-gating` | #1209 | E-T7 (Spec), E-T8 (Skelett) | E-2 gemergt; Spec APPROVED |
+| E (ein Phasen-PR, Entscheidung 17) | `feat/phase-e-artifact-locations` (Vorschlag) | Block 1: #1198 (E-T1, E-T2). Block 2: Kern #1186 (Kernplan T1..T21, T23, T24 + E-T3). Block 3: #1199 (E-T4), #1200 (E-T5, E-T6). Block 4: #1209 (E-T7, E-T8). Ein Commit je Task | E-C0, E-T0 bis E-T8 | A (CI gruen); Phase-C-PRs mit gleichen Dateien (#1189, #1195) gemergt; E-C0 klaert #1187; Phase E vor Phase F (#1188) |
 
-Begruendung der Reihenfolge:
-- #1198 vor dem Kern: Prioritaet P1, kleiner Fix, stiller Fehler in jeder aktiven SE-Kaskade. Der Kern-Task T11 (Deps T6, Groesse L) wuerde den Fehler sonst erst spaet beheben. Der Vor-PR macht aus `{SE_BASE_DIR}` `{{SE_BASE_DIR}}`; T11 ersetzt danach `{{SE_BASE_DIR}}` durch `{{ARTIFACT_SE_*_DIR}}`. Die Dateilisten (12 SE-Templates, `placeholders.py`) kollidieren mit dem Kern nur sequentiell, nicht parallel.
+Begruendung der Reihenfolge (Commit- und Block-Reihenfolge innerhalb des einen Phasen-PR, Entscheidung 17):
+- #1198 vor dem Kern (erste Commits): Prioritaet P1, kleiner Fix, stiller Fehler in jeder aktiven SE-Kaskade. Der Kern-Task T11 (Deps T6, Groesse L) wuerde den Fehler sonst erst spaet beheben. Der erste Commit macht aus `{SE_BASE_DIR}` `{{SE_BASE_DIR}}`; T11 ersetzt danach `{{SE_BASE_DIR}}` durch `{{ARTIFACT_SE_*_DIR}}`. Die Dateilisten (12 SE-Templates, `placeholders.py`) kollidieren mit dem Kern nur sequentiell, nicht parallel.
 - #1199 nach dem Kern: Kern T17 fuegt `artifact-locations` in `PROJECT_WRITABLE_SECTIONS` ein und T18 aendert `scripts/admin-server.py` erneut. Der Kernplan verbietet Parallel-Edits an dieser Datei.
 - #1200 nach dem Kern: Die Tabelle muss gegen die Framework-Listen `legacy[]`/`unmanaged[]` des Resolvers (Kern T2, T4) pruefbar sein; AC 2 ("0 `missing-dir`") braucht Kern T14.
 - #1209 zuletzt: Es aendert den Kern-Vertrag (Kern-AC-05 "kein Template-Gate", Spec Zeile 1111) und braucht eine freigegebene Spec.
-- Roadmap Welle 2 sagt "E parallel zu C, falls Dateiliste disjunkt". Das gilt nicht: Der Kern aendert `scripts/lib/sync_pipeline.py`, `scripts/lib/config.py`, `scripts/admin-server.py`, die auch Phase C beruehrt (#1189 `admin-server.py`, #1195 `sync_pipeline.py`). Empfehlung: E-2 sequentiell nach den C-PRs, die diese Dateien aendern (Dateilisten beider Phasenplaene abgleichen).
+- Roadmap Welle 2 sagt "E parallel zu C, falls Dateiliste disjunkt". Das gilt nicht: Der Kern aendert `scripts/lib/sync_pipeline.py`, `scripts/lib/config.py`, `scripts/admin-server.py`, die auch Phase C beruehrt (#1189 `admin-server.py`, #1195 `sync_pipeline.py`). Beibehalten (Entscheidungen 17, 19): Phase E laeuft sequentiell nach den C-PRs, die diese Dateien aendern (Dateilisten beider Phasenplaene abgleichen). Der Roadmap-Hinweis "E parallel zu C" gilt nicht.
+- Phasen-Kette (Entscheidung 19): #1187 -> #1186 (E) -> #1188 (F) -> #1181 (D Strang A) -> #1141. Phase E kommt vor Phase F. #1141 ist nicht Teil von E.
+- Der Phasen-PR wird nicht gemergt, bevor E-T7 `Status: APPROVED` hat (Block 4, Entscheidung 17). Konflikt, siehe Abschnitt Offene Entscheidungen U9.
 
 ## File Structure
 
@@ -91,32 +91,55 @@ Dieser Wrapper-Plan beschreibt nur die Dateien der Kind-Issues. Dateien des Kern
 4. **#1198: Gleiche Form, anderer Zweck.** Grosse Einfach-Klammern wie `-{NNN}` (`se-architect.md:47,48`, `se-requirements.md:37,38`, `se-component-requirements.md:71`) und `${TIMEOUT}` (`developer.md:166`) sind legitim. Der Check meldet daher nur Namen, die in `_BUILTIN_VARS`/Projekt-Variablen stehen (heute: `{SE_BASE_DIR}`).
 5. **#1198: `rules/` und `commands/`.** Issue nennt `agents/`, `rules/`, `commands/`. Regeln werden in `consistency-check.py` nicht per Datei gescannt (nur `agent_files`/`cmd_files`); ein Grep ueber `rules/` zeigt keine Einfach-Klammer-Treffer fuer `SE_BASE_DIR` (nur `{{SE_BASE_DIR}}`). Der Check deckt Agenten und Commands ab; `rules/` bleibt ausserhalb (siehe Nicht verifiziert).
 6. **#1199: Issue-Vorschlag "Ableitung" ist nicht verhaltensneutral.** Das Schema hat 70 Wurzel-`properties`-Treffer (inkl. `_comment`, `agent-meta-version`, `variables`, `memory`, `release-gates` usw.); die Whitelist hat 47 Eintraege, davon 39 im Schema und 8 ohne Schema-Pendant (nachgerechnet: `agent-prompts`, `steps-overrides`, `rules`, `rules-preset`, `environments`, `skills-registry`, `backup`, `submodule-protection`). Eine Ableitung `schema-properties | runtime-only` macht mindestens 31 weitere Wurzel-Sektionen schreibbar, darunter `variables`. Der bestehende Test `tests/test_admin_server.py:2166-2168` (`test_variables_stays_unwritable`) verlangt das Gegenteil, und Issue-AC 1 verlangt "exakt die heutigen 47". Der Plan setzt daher auf Drift-Test statt Ableitung (E-T4). Die 8 Eintraege stimmen mit dem Issue (nicht mit Spec/Kernplan: dort 7, ohne `rules-preset`).
-7. **#1199: Kern-T22 wird ersetzt.** Kern-T22 (Ableitung, nach #1141, 7 Eintraege) entfaellt zugunsten E-T4; E-T4 braucht #1141 nicht. Kern-T17 enthaelt `test_no_derivation_in_this_task`, das `_RUNTIME_ONLY_SECTIONS` als nicht existierend prueft; E-T4 entfernt diesen Test. Ob die APPROVED-Dokumente (Spec AC-1186-07, Kernplan T22) angefasst werden, ist offen (N2).
+7. **#1199: Kern-T22 wird ersetzt.** Kern-T22 (Ableitung, nach #1141, 7 Eintraege) entfaellt zugunsten E-T4; E-T4 braucht #1141 nicht. Kern-T17 enthaelt `test_no_derivation_in_this_task`, das `_RUNTIME_ONLY_SECTIONS` als nicht existierend prueft; E-T4 entfernt diesen Test. Ob die APPROVED-Dokumente (Spec AC-1186-07, Kernplan T22) angefasst werden, ist entschieden: nur Vermerk im Wrapper-Plan und im PR (Entscheidung 34, E-N3).
 8. **#1200: Issue-Vorschlag weicht vom freigegebenen Kern ab.** Issue schlaegt `issues` als `legacy[]` vor. Der freigegebene Kern (Plan Abschnitt 3.2a, D-8) deklariert `docs/issues/**` zusammen mit `api`, `howto`, `guides`, `testing`, `providers`, `se-cascade` als `unmanaged[]` und `docs/superpowers/{specs,plans}` sowie `docs/plans/audit-*.md` als `legacy[]`. Die Tabelle folgt dem Kern. Der Vorbehalt zu `se-cascade` ("oder eigene Klasse") ist damit entschieden.
 9. **#1209: Modus-Wert `file` vs. `files`.** Issue sagt `inline|file|off`. Kern-Schema/Resolver nutzen `files|inline|off` (Plan T1 `test_mode_enum_rejects_unknown_value`). Gate-Namen im Issue (`_MODE_FILE`) sind davon unabhaengig, die Spec muss es klaeren.
 10. **#1209: Namenskollision.** Eine Whitelist mit blossem Praefix `ARTIFACT_*` (Issue-Vorschlag Punkt 2) wuerde die bestehenden Projekt-Variablen `ARTIFACT_ZIP_CMD`/`ARTIFACT_TAR_CMD` miterfassen (`placeholders.py:59`). Die Spec muss Suffix-Match (`_MODE_FILE`, `_MODE_INLINE`) verlangen.
 11. **#1209: Kern-Pins.** Der Kern pinnt exakt 54 `ARTIFACT_*`-Namen (Plan Abschnitt 3.3, Test T7 `tests/test_artifact_locations_placeholders.py`). Neue Gate-Variablen brechen diese Pins; E-T8 muss sie mitfuehren.
-12. **#1187-Stand unklar.** #1187 steht nicht in den 89 Roadmap-Issues, ist aber Kern-Voraussetzung (`#1187 -> #1186`). In W fehlen die Szenarien 94-98. Ob #1187 geschlossen/gemergt ist, ist hier nicht pruefbar (E-T0).
-13. **Roadmap-Zuordnung #1189.** Roadmap legt #1189 in Phase C. Kern-M5 (T17-T19) braucht es. Das ist konsistent, wenn C vor E-2 laeuft (siehe Reihenfolge).
+12. **#1187-Stand unklar.** #1187 steht nicht in den 89 Roadmap-Issues, ist aber Kern-Voraussetzung (`#1187 -> #1186`). In W fehlen die Szenarien 94-98. Ob #1187 geschlossen/gemergt ist, ist hier nicht pruefbar. Pruefung: E-C0 (Entscheidung 19).
+13. **Roadmap-Zuordnung #1189.** Roadmap legt #1189 in Phase C. Kern-M5 (T17-T19) braucht es. Das ist konsistent, wenn C vor Block 2 laeuft (siehe Reihenfolge).
 
 ---
 
 ## Tasks
 
+### E-C0: CHECK-TASK #1187 Implementierungsstand (kein Code, kein Commit)
+
+**Rolle:** `explorer` (nur lesen)
+**Files:** keine Aenderung.
+**Zweck (Entscheidung 19):** #1187 ist Kern-Voraussetzung (Kette #1187 -> #1186). #1187 steht nicht unter den 89 Roadmap-Issues, der Sweep meldet "closed". Ob die Funktion im Code liegt, ist nicht geprueft und wird nicht vorausgesetzt. Nicht raten.
+**Pruefquellen (alle drei):**
+- Issue-/PR-Dump in W: `.tmp/issues` oder `.tmp/prs` (Status, PR-Nummer, Merge-Commit von #1187).
+- Code in W: Artefakt-Funktionen, die der Issue-Text #1187 nennt (Namen aus dem Issue uebernehmen, nicht ableiten), per Glob/Grep suchen.
+- Szenarien: `tests/scenarios/configs/` auf IDs 94-98 pruefen (von #1181/#1187 reserviert, siehe Befund 34 in W).
+
+**Ergebnis-Matrix (genau eine Zeile trifft zu):**
+
+| Befund | Konsequenz |
+|---|---|
+| Issue geschlossen, PR gemergt, Code und Szenarien 94-98 vorhanden | PR-Nummer, Merge-Commit und Datei:Zeile im Phasen-PR-Body belegen. Block 2 freigegeben, sofern E-T0 gruen ist. |
+| Issue geschlossen, kein gemergter PR, Code oder Szenarien fehlen | Block 2 nicht starten. Stopp und Rueckmeldung an `orchestrator`. User entscheidet (nachziehen oder Abhaengigkeit streichen). Kein eigenmaechtiges Umplanen. |
+| Issue offen | Block 2 blockiert bis zum Merge. Block 1 (#1198) darf laufen. |
+| Widerspruechlich oder nicht ermittelbar (z. B. Dump fehlt) | Stopp. Eine Frage an `main_chat` in einem Satz. Nicht raten. |
+
+**Akzeptanz:** Eine Zeile der Matrix ist mit Belegen dokumentiert (Dump-Pfad, Datei:Zeile, Szenario-IDs) im Phasen-PR-Body.
+
+---
+
 ### E-T0: Vorbedingungen und Freshness (kein Code, kein Commit)
 
 **Rolle:** `explorer` (nur lesen)
 **Files:** keine Aenderung.
-**Interfaces:** Consumes: GitHub-Issue-Stand #1187, #1189, #1141; `check_plan_refs.py` (falls vorhanden).
-- [ ] Step 1: Status von #1187 und #1189 pruefen; bei #1187 offen: E-2 nicht starten, Kernplan-Reihenfolge einhalten.
+**Interfaces:** Consumes: GitHub-Issue-Stand #1187 (ueber E-C0), #1189; `check_plan_refs.py` (falls vorhanden). #1141 und #1188 sind nicht Teil von E (Phase F).
+- [ ] Step 1: Status von #1189 pruefen und das Ergebnis aus E-C0 uebernehmen. Ist #1187 nicht erfuellt: Block 2 nicht starten.
 - [ ] Step 2: Existenz von `check_plan_refs.py` pruefen (`Glob **/check_plan_refs.py`); falls vorhanden gegen origin/main ueber diesen Plan laufen lassen.
-- [ ] Step 3: Alle Zeilenanker aus "Frische-Check-Referenzen" gegen origin/main neu verifizieren.
+- [ ] Step 3: Alle Zeilenanker aus "Frische-Check-Referenzen" gegen origin/main `9aa0e0c0` (PR #1218) neu verifizieren. Der Stand a3d65da4 gilt nicht mehr.
 
-**Akzeptanz:** Liste "Status #1187 / #1189 / Skript vorhanden / Anker aktuell" liegt als Kommentar im PR E-1 vor.
+**Akzeptanz:** Liste "Status #1187 (E-C0) / #1189 / Skript vorhanden / Anker aktuell" liegt im Phasen-PR-Body (Abschnitt Vorbedingungen) vor.
 
 ---
 
-### PR E-1: #1198
+### Block 1 (Phasen-PR): #1198
 
 ### E-T1: SE-Templates auf `{{SE_BASE_DIR}}` umstellen (#1198, Klasse S)
 
@@ -169,27 +192,27 @@ Regeln: Frontmatter wie in `check_placeholders` (`:195`) entfernen, aber **keine
 
 ---
 
-### PR E-2: Kern #1186
+### Block 2 (Phasen-PR): Kern #1186
 
 ### E-T3: Kernplan ausfuehren, mit Delta-Regeln (kein neuer Code im Wrapper)
 
 **Rolle:** Orchestrator waehlt je Task die im Kernplan genannte Rolle.
 **Files/Interfaces:** siehe Kernplan Abschnitte 2 und 6 (nicht dupliziert).
-- [ ] Step 1: E-1 gemergt und #1187 gemergt (E-T0), neuer Branch `feat/1186-artifact-locations-matrix` von aktuellem origin/main.
+- [ ] Step 1: E-C0 hat #1187 als erfuellt belegt. Block 1 (E-T1, E-T2) liegt als Commits im selben Phasen-Branch vor. Phasen-Branch von aktuellem origin/main (Anker neu verifiziert).
 - [ ] Step 2: Kernplan T1..T21, T23, T24 in Meilensteinen M1..M6 ausfuehren. **T22 entfaellt** (ersetzt durch E-T4, siehe Abweichung 7).
 - [ ] Step 3: Delta-Regeln, die der Kernplan noch nicht kennt:
-  - **T11:** Ausgangslage ist `{{SE_BASE_DIR}}` (nach E-1), nicht `{SE_BASE_DIR}`. Zaehlung 18 statt 16. `test_no_single_brace_se_token` (Kern T11, Muster `{SE_`) muss `(?<!\{)\{SE_` nutzen, solange `{{SE_BASE_DIR}}` noch irgendwo steht, am Ende von T11 darf keines mehr stehen. Der Test aus E-T1 (`test_double_brace_count_is_preserved_plus_eighteen`) wird in T11 durch den Kern-Test ersetzt und entfernt (Ownership: T11 aendert `tests/test_se_single_brace_placeholders.py` nur an dieser Stelle).
+  - **T11:** Ausgangslage ist `{{SE_BASE_DIR}}` (nach Block 1), nicht `{SE_BASE_DIR}`. Zaehlung 18 statt 16. `test_no_single_brace_se_token` (Kern T11, Muster `{SE_`) muss `(?<!\{)\{SE_` nutzen, solange `{{SE_BASE_DIR}}` noch irgendwo steht, am Ende von T11 darf keines mehr stehen. Der Test aus E-T1 (`test_double_brace_count_is_preserved_plus_eighteen`) wird in T11 durch den Kern-Test ersetzt und entfernt (Ownership: T11 aendert `tests/test_se_single_brace_placeholders.py` nur an dieser Stelle).
   - **T17:** Der Test `test_no_derivation_in_this_task` bleibt bis E-T4 bestehen.
   - **T14/T10:** Der neue Check `placeholders.single-brace` (E-T2) laeuft parallel zu `artifact-locations.literal-path`; keine Ueberschneidung (andere Check-ID).
   - **M5 (T17-T19):** erst nach #1189 gemergt (Kernplan Voraussetzung 1).
 - [ ] Step 3a: Gates je Meilenstein wie Kernplan Abschnitt 4.
-- [ ] Step 4: Commits je Task nach Kernplan.
+- [ ] Step 4: Ein Commit je Task nach Kernplan, im Phasen-PR.
 
 **Akzeptanz:** Kernplan-Gates M1..M6 gruen; `python3 -m pytest -q` 0 failed; `python3 scripts/sync.py --validate` rc 0.
 
 ---
 
-### PR E-3: #1199 und #1200 (nach E-2)
+### Block 3 (Phasen-PR): #1199 und #1200 (nach Block 2)
 
 ### E-T4: Whitelist-Drift absichern, kein Ableiten (#1199, Klasse S)
 
@@ -245,7 +268,7 @@ Zuordnung (entspricht dem freigegebenen Kern, siehe Abweichung 8):
 
 **Rolle:** `developer`
 **Files:** Modify `tests/test_artifact_subtree_classification.py`.
-**Interfaces:** Consumes (Kernplan Abschnitt 6.1, nach E-2 vorhanden): `resolve_artifact_locations(config: dict, agent_meta_root: Path, project_root: Path | None = None) -> ResolvedMatrix` aus `scripts/lib/artifact_locations.py`; `ResolvedMatrix.legacy: tuple[str, ...]`, `ResolvedMatrix.unmanaged: tuple[str, ...]`.
+**Interfaces:** Consumes (Kernplan Abschnitt 6.1, nach Block 2 vorhanden): `resolve_artifact_locations(config: dict, agent_meta_root: Path, project_root: Path | None = None) -> ResolvedMatrix` aus `scripts/lib/artifact_locations.py`; `ResolvedMatrix.legacy: tuple[str, ...]`, `ResolvedMatrix.unmanaged: tuple[str, ...]`.
 - [ ] Step 1: Tests schreiben (rot, bis Tabelle und Matrix uebereinstimmen; Grund-Rot: Test nutzt `fnmatch` gegen die Listen):
   - `test_legacy_rows_are_covered_by_matrix_legacy`: je `legacy`-Zeile `any(fnmatch(path, pat) or path.startswith(pat.rstrip("*/") + "/") for pat in matrix.legacy)`.
   - `test_unmanaged_rows_are_covered_by_matrix_unmanaged`: analog fuer `matrix.unmanaged`.
@@ -259,20 +282,20 @@ Zuordnung (entspricht dem freigegebenen Kern, siehe Abweichung 8):
 
 ---
 
-### PR E-4 (spaeter): #1209
+### Block 4 (Phasen-PR): #1209 (Merge erst nach APPROVED E-T7)
 
 ### E-T7: Spec schreiben + Freigabe-Gate (#1209, Klasse M)
 
 **Rolle:** `requirements` (Spec), danach Review und Freigabe durch den User.
 **Files:** Create `docs/specs/2026-11-12-artifact-mode-template-gating-spec.md` (Datum beim Schreiben anpassen), `Status: DRAFT` bis Freigabe.
-**Vor E-2 nicht startbar.** Kein Implementierungs-Task (E-T8) ist vor `Status: APPROVED` ausfuehrbar.
+**Vor Block 2 nicht startbar.** Kein Implementierungs-Task (E-T8) ist vor `Status: APPROVED` ausfuehrbar. Der Phasen-PR wird erst gemergt, wenn E-T7 APPROVED ist (siehe U9).
 - [ ] Step 1: Spec muss diese Punkte entscheiden (jeweils eine Option empfehlen):
   - Gate-Form: zwei Flags `ARTIFACT_<CLASS>_MODE_FILE`/`_MODE_INLINE` oder `<CLASS>_ENABLED` + `_INLINE` (Issue Punkt 1). Empfehlung: zwei Flags, symmetrisch zu `ARTIFACT_<CLASS>_MODE` (Kern).
   - Modus-Wert: `files` (Kern) vs. `file` (Issue). Empfehlung: Wert `files` bleibt, Flag heisst `_MODE_FILES`; Issue-Text anpassen.
   - Whitelist: Suffix-Match statt Praefix (Abweichung 10). Zielort `strip_inactive_conditional_blocks` (`scripts/lib/variables.py:556`), Muster `conditional_vars.update({k for k in variables if ...})` wie `:583,587,592`.
   - Default bei fehlender Konfiguration: `_conditional_active` (`:498-508`) gibt bei fehlender Variable `"true"` zurueck; das erfuellt "absent config reproduces today's output" (Issue-AC 1). Kein Eintrag in `_FALSE_DEFAULT_CONDITIONALS` (`:54`) vorsehen, sonst wird jede Rolle bei fehlendem Wert abgeschaltet.
   - Umfang: Welche der 26 Templates (Kernplan: 10 Nicht-SE, 12 SE, 4 Reviewer) bekommen Gates; SE-Klassen mit `subdir` und Projektions-Variablen.
-  - Vertragsaenderung: Kern-AC-05 ("kein Template-Gate", Spec Zeile 1111) und Kern-Tests, die kein `{{#if}}` erlauben (Plan T10/T11 `test_fallback_mentions_inline_mode`), werden angepasst; Umgang mit der APPROVED Kern-Spec festlegen (Offene Entscheidung N3).
+  - Vertragsaenderung: Kern-AC-05 ("kein Template-Gate", Spec Zeile 1111) und Kern-Tests, die kein `{{#if}}` erlauben (Plan T10/T11 `test_fallback_mentions_inline_mode`), werden angepasst; Umgang mit der APPROVED Kern-Spec: nur Vermerk (Entscheidung 34, E-N3). Inhalt der Vertragsaenderung offen (U6).
   - Registrierung: neue Namen in `_BUILTIN_VARS` (`placeholders.py:12`), sonst ERROR in `check_builder_known_set` (`:314`); Standalone-Defaults (`scripts/lib/standalone.py`); Kern-Pin der 54 Namen (T7, `tests/test_artifact_locations_placeholders.py`) erweitern.
   - Dokumentation des Template-Gate-Vertrags (Issue Punkt 4) und Ort (z. B. `docs/api/pal-variables.md`, nicht verifiziert).
 - [ ] Step 2: Spec-Review (`concept-reviewer`/`spec-reviewer` falls vorhanden), User-Freigabe `Status: APPROVED`.
@@ -292,6 +315,8 @@ Commit-Betreff (vorlaeufig): `feat: gate artifact output sections by mode`
 ---
 
 ## Frische-Check-Referenzen
+
+Stand: Zeilenanker gegen a3d65da4 gemessen. origin/main ist jetzt `9aa0e0c0` (PR #1218). Vor Ausfuehrung (E-T0 Step 3) alle Anker gegen 9aa0e0c0 neu pruefen; Abweichungen im Phasen-PR-Body dokumentieren. Ob die Anker nach #1218 verschoben sind, ist nicht verifiziert.
 
 Dateien:
 - `docs/plans/2026-11-09-artifact-locations-matrix-plan.md`
@@ -362,19 +387,37 @@ Symbole:
 
 Issues:
 - #1186, #1187, #1188, #1189, #1198, #1199, #1200, #1209, #1141, #1150, #1181
+- Kette (Entscheidung 19): #1187 -> #1186 (E) -> #1188 (F) -> #1181 -> #1141. Nur #1187 (E-C0), #1189, #1186, #1198, #1199, #1200, #1209 sind Teil von Phase E.
 
-## Offene Entscheidungen (neu)
+## Entscheidungen (beantwortet)
 
-- **N1: PR-Schnitt Phase E.** Roadmap Abschnitt 3: "eine Phase = ein PR". Der Kern allein hat 23 Tasks, und #1198 ist P1. Optionen: (a) vier PRs E-1..E-4 wie oben, **empfohlen**; (b) ein PR fuer alles ausser #1209. Plan geht von (a) aus.
-- **N2: #1199 Ansatz.** Optionen: (a) Drift-Test + `_RUNTIME_ONLY_SECTIONS` ohne Ableitung (S, verhaltensneutral, **empfohlen**, siehe Abweichung 6); (b) Ableitung "Schema-Wurzeln minus explizite Read-only-Liste plus Runtime-only" (macht neue Schema-Sektionen automatisch schreibbar, fail-open, groesserer Umfang). Plan geht von (a) aus.
-- **N3: Umgang mit APPROVED-Dokumenten.** Kern-Spec AC-1186-07/Kernplan T22/T17 und AC-05 werden durch E-T4, E-T7 inhaltlich ueberholt. Optionen: (a) nur im Wrapper-Plan und im PR vermerken, Kern-Dokumente unveraendert, **empfohlen**; (b) Kern-Dokumente aendern und erneut freigeben lassen. Issue #1199 AC 4 ("AC-1186-07 praezisieren") wird bei (a) per Vermerk erfuellt.
+Quelle: Roadmap-Entscheidungen 17-34 (`decisions-part2.md`, user-beantwortet). Original-IDs in Klammern.
 
-Keine weitere Entscheidung blockiert E-T0..E-T6.
+- **17 (= E-N1): PR-Schnitt.** Ein Phasen-PR fuer Phase E mit einem Commit je Task. Ersetzt die vier PRs E-1..E-4. Die interne Task-Reihenfolge und die Block-Reihenfolge bleiben. Nur ein Branch, ein PR.
+- **19: Kette.** #1187 -> #1186 (E) -> #1188 (F) -> #1181 (D Strang A) -> #1141. Phase E kommt vor Phase F. Gate fuer #1187 ist E-C0 (Pruefung ohne Annahme).
+- **Phase C vs. E:** Sequentiell nach den C-PRs mit gleichen Dateien (beibehalten, Entscheidungen 17, 19). Roadmap-Hinweis "E parallel zu C" verworfen.
+- **34 (= E-N2): #1199 Ansatz.** Option (a): Drift-Test plus `_RUNTIME_ONLY_SECTIONS`, keine Ableitung (E-T4, Abweichung 6).
+- **34 (= E-N3): APPROVED-Dokumente.** Nur Vermerk im Wrapper-Plan und im Phasen-PR. Kern-Spec AC-1186-07, Kernplan T17/T22 und AC-05 bleiben unveraendert. #1199 AC 4 wird per Vermerk erfuellt.
+
+## Offene Entscheidungen (neu, ungeklaert)
+
+Nicht durch 17-34 gedeckt. Nicht geraten. Entscheidung im Spec-Schritt E-T7 mit User-Freigabe (Empfehlungen aus E-T7 Step 1 sind nur Vorschlaege):
+
+- **U1: Gate-Form #1209.** Zwei Flags `_MODE_FILES`/`_MODE_INLINE` oder `<CLASS>_ENABLED` + `_INLINE`.
+- **U2: Modus-Wert.** `files` (Kern) vs. `file` (Issue).
+- **U3: Whitelist-Match #1209.** Suffix-Match statt Praefix (Abweichung 10); Umgang mit `ARTIFACT_ZIP_CMD`/`ARTIFACT_TAR_CMD`.
+- **U4: Default bei fehlender Konfiguration.** `_conditional_active` liefert `true`; kein Eintrag in `_FALSE_DEFAULT_CONDITIONALS` (Empfehlung, zu bestaetigen).
+- **U5: Umfang Template-Gates.** Welche der 26 Templates; SE-Klassen mit `subdir`.
+- **U6: Inhalt der Vertragsaenderung Kern-AC-05.** Welche Kern-Tests (Plan T10/T11) angepasst werden. Das Verfahren ist per E-N3 entschieden, der Inhalt nicht.
+- **U7: Doku-Ort Template-Gate-Vertrag.** `docs/api/pal-variables.md` (nicht verifiziert).
+- **U8: #1198 Scope `rules/`.** Abweichung 5: `rules/` liegt ausserhalb des Checks. Ob der Check ausgeweitet wird, ist offen.
+- **U9: Konflikt Merge-Zeitpunkt #1209.** Entscheidung 17 verlangt einen PR fuer die Phase. Block 4 haengt an APPROVED Spec (E-T7). Wartet der Phasen-PR bis zur Freigabe, oder wird #1209 abgespalten? Entscheidung 17 verlangt einen PR und regelt den Fall nicht. Offen, Rueckfrage an den User.
 
 ## Nicht verifiziert
 
 - Es wurde nichts ausgefuehrt: keine Tests, kein `consistency-check.py`, kein `--validate`, kein `sync.py`. Alle "Erwartung"-Zahlen (Testanzahl, 0 Treffer) sind Planwerte.
-- Status von #1187, #1189, #1141 und CI (nicht abrufbar). `check_plan_refs.py`: Existenz nicht geprueft.
+- Status von #1187, #1189 und CI (in diesem Revisionslauf nicht abgerufen; #1187 wird durch E-C0 geprueft). #1141 nicht geprueft (nicht Teil von E). `check_plan_refs.py`: Existenz nicht geprueft.
+- Zeilenanker gegen origin/main `9aa0e0c0` (PR #1218) nicht geprueft.
 - Grep-Werkzeug: Look-around-Regex nicht verfuegbar; Zaehlung der 18 Stellen aus Grep-Ausgabe pro Zeile (jede Zeile ein Vorkommen, `se-architect.md:117` mit nur einem Token); eine zweite Zaehlung mit `grep -o` steht aus.
 - Schema-Wurzelnamen aus einem Grep auf 4-Leerzeichen-Einrueckung abgeleitet (70 Treffer, `outcome-caching` doppelt gelistet, `_comment` mitgezaehlt); exakte Menge "Schema minus Whitelist = 31" nicht nachgerechnet. E-T4 laedt das Schema deshalb per `json`.
 - Ob `docs/superpowers/{specs,plans}` und `docs/howto` real Dateien enthalten (Glob liefert nur Dateien auf erster Ebene; `docs/superpowers/` wurde so nicht gefunden).
@@ -390,5 +433,7 @@ Keine weitere Entscheidung blockiert E-T0..E-T6.
 - Jede Phase-E-Issue genau einmal: #1186 (E-T3, Kernplan), #1198 (E-T1, E-T2), #1199 (E-T4), #1200 (E-T5, E-T6), #1209 (E-T7, E-T8).
 - Kein TBD/TODO/Platzhalter in ausfuehrbaren Tasks; E-T8 ist ausdruecklich als blockiert markiert, bis E-T7 freigegeben ist.
 - Signaturen mit Beleg: `_VAR_PATTERN` (`variables.py:108`), `_conditional_active` (`:498`), `strip_inactive_conditional_blocks` (`:556`), `check_placeholders` (`placeholders.py:187`), `Finding` (`report.py:29`), `PROJECT_WRITABLE_SECTIONS` (`admin-server.py:234`), `_assert_project_sections_writable` (`:5241`), `_assert_project_update_writable` (`:5257`). Signaturen des Kerns (E-T6) stammen aus dem Kernplan, nicht aus Code.
-- Eine Spec-Gate-Task (E-T7). Drei neue Entscheidungen (N1..N3), keine blockiert die ausfuehrbaren Tasks.
+- Entscheidungen 17-34 eingearbeitet: E-N1 (17), E-N2 und E-N3 (34) beantwortet. Kette 19 und E-C0 eingearbeitet. Offen nur U1..U9 (ungeklaert); U9 ist ein Konflikt zu 17.
+- Tasks: E-C0 (Check), E-T0 (Vorbedingungen), E-T1..E-T8 (Wrapper); Kernplan 23 Tasks (T1..T21, T23, T24, T22 entfaellt). Commit-Tasks ohne Kern: E-T1, E-T2, E-T4, E-T5, E-T6, E-T7; E-T8 blockiert bis E-T7 APPROVED.
+- Keine Ausfuehrung, keine Tests gelaufen. Alle Zahlen sind Planwerte.
 - Roadmap-Abweichungen und Kern-Konflikte: Abschnitt "Abweichung zur Roadmap und zum Kernplan" (13 Punkte).
