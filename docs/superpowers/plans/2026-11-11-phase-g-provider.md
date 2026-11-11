@@ -15,7 +15,8 @@ trace:
 > Basis: `origin/main 9aa0e0c0` (Review 2026-11-11: alle Zeilenanker gegen diesen Stand neu gemessen; seit `a3d65da4` haben sich von den referenzierten Dateien nur `scripts/lib/config.py` und `scripts/lib/agent_sync.py` geändert, Anker korrigiert). Roadmap: `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (APPROVED), Phase G, Welle 4.
 > Issues: #854, #860, #1160, #1171, #1175, #800, #814.
 > Abhängigkeiten (Roadmap §3): Welle 4 hängt von A (Labels `blocked` für #860/#854), B (#1170 vor #854) und dem #1085/#1155-Flag aus C (`--fail-on-p0`, Entscheidung 4/38b) ab; parallel zu H. Der Bezug von G zum C-Flag ist in der Roadmap nicht begründet (siehe "Nicht verifiziert"). #860 ist extern blockiert (`agy` SIGILL, Owner-Kommentare 2026-10-27/29).
-> Branch: `feat/phase-g-provider`. Ein Phasen-PR für Phase G, ein Commit je Task (Entscheidung 17; weicht von Roadmap §3 "Teil-PRs bei Feature-Arbeit" ab, Roadmap-Text nicht geändert). Gesperrte Tasks werden auf demselben Branch als eigene Commits nachgezogen, sobald ihre Sperre fällt.
+> Branch: `feat/phase-g-provider`. Höchstens zwei PRs für Phase G, ein Commit je Task (Entscheidungen 17 und 52; weicht von Roadmap §3 "Teil-PRs bei Feature-Arbeit" ab, Roadmap-Text nicht geändert): **G-PR1 (Phasen-PR)** enthält nur die derzeit ausführbaren Tasks; **G-PR2 (Nachfolge-PR derselben Phase)** enthält die gesperrten/spec-gesteuerten Tasks, sobald ihre Sperren gefallen sind. Ausnahme von "ein PR je Phase" neben #1086i und #1209 (Entscheidung 52). Schnitt siehe "PR-Schnitt (Entscheidung 52)".
+> Revision: Entscheidung 52 eingearbeitet (G-O2 beantwortet). G-O1 und G-O3 bleiben offen (Roadmap 7c "Weiterhin offen").
 
 **Goal:** Die sieben Provider-Issues so ordnen, dass der entscheidungsfreie Teil sofort umsetzbar ist (Hermes-Export fail-closed, Konsistenztest für das Gemini-Toolvokabular, Opencode-Beleg-Doku, Probe-Runbooks) und der Rest hinter Spec-Gate bzw. Runtime-Probe (#860) wartet.
 **Architecture:** Provider-Unterschiede bleiben Config-Keys/Capability-Flags (`config/ai-providers.yaml`, `config/provider-capabilities.yaml`, `config/provider-tools.yaml`); kein `if provider == "Name"`. `mcp_provider_config.py` wird format-gesteuert erweitert (Format-Wert, nie Providername). Probe-Ergebnisse landen als Evidenzdokumente unter `docs/analysis/evidence/`.
@@ -47,7 +48,7 @@ Jede der 7 Nummern wird genau einmal abgedeckt (siehe Self-Review).
 - Kostenpflichtige Läufe (echte Provider-/Agent-Läufe, API-Calls, z. B. Task 5 und Task 6): nur nach Kostenschätzung und ausdrücklichem User-Ja (Roadmap §4).
 - Destruktive Git-Befehle werden nie umgangen; blockiert der Guard, liefert der Assistent die Befehle, der User führt sie per `!` aus (Roadmap §4). Dieser Plan sieht keine vor.
 - Tests: `python3 -m pytest <datei>::<test>`; Gesamtprüfung `python3 scripts/sync.py --validate`.
-- Pro Task: roter Test, Implementierung, grün, ein Commit auf dem Phasen-Branch (Entscheidung 17: ein Phasen-PR, ein Commit je Task). Spec-/Probe-gesperrte Tasks sind nicht ausführbar, bevor ihre Sperre aufgehoben ist (Spalte "Sperre").
+- Pro Task: roter Test, Implementierung, grün, ein Commit auf dem Phasen-Branch (Entscheidung 17: ein Commit je Task; Entscheidung 52: max. 2 PRs je Phase). Spec-/Probe-gesperrte Tasks sind nicht ausführbar, bevor ihre Sperre aufgehoben ist (Spalte "Sperre"), und landen in G-PR2.
 - Vor Ausführung: Freshness-Check (`check_plan_refs.py`; liegt nicht auf `origin/main`, sondern im Review-Worktree `.tmp/wt-check-plan-refs/scripts/`) gegen `origin/main`; Zeilenanker gelten für `9aa0e0c0`. Nackte `:NNNN`-Anker prüft das Skript nicht, sie sind von Hand nachzumessen (nach C, D und B verschieben sich u. a. `mcp_provider_config.py` und `config/ai-providers.yaml`).
 - Phase B löscht `scripts/lib/provider_transform.py::_map_claude_tools_to_gemini_tools` (#1170) und entkoppelt die Notiz G4-2 in `config/provider-capabilities.yaml`. G fasst diese Funktion nicht an; Task 2 und 9 rebasen auf den Stand nach B.
 
@@ -88,7 +89,7 @@ Jede der 7 Nummern wird genau einmal abgedeckt (siehe Self-Review).
 
 ## Entscheidungen (beantwortet)
 
-Quelle: Roadmap-Entscheidungen 17-34 (user-beantwortet, `.tmp/decisions-part2.md`). Original-IDs in Klammern.
+Quelle: Roadmap-Entscheidungen 17-34 (user-beantwortet, `.tmp/decisions-part2.md`) und 52 (Roadmap Abschnitt 7c). Original-IDs in Klammern.
 
 **Gate (explizit):** G-N1, G-N3 und G-N4 sind beantwortet, aber **vorläufig final**: Die Festlegung wird erst nach Probe-Evidenz final. Bis dahin baut keine Task-Ausführung darauf auf, die nicht ohnehin gesperrt ist.
 
@@ -97,15 +98,17 @@ Quelle: Roadmap-Entscheidungen 17-34 (user-beantwortet, `.tmp/decisions-part2.md
 - **N3 / Entscheidung 34 G-N3 (#1160 Schritt 2):** Gemini CLI bleibt Default (so in `config/provider-capabilities.yaml:289` dokumentiert), Antigravity bleibt opt-in. **Status: beantwortet, FINAL erst nach Probe-Evidenz (Gate).** Auswirkung: Tasks 0c, 2 (xfail bleibt bis final), 9.
 - **N4 / Entscheidung 34 G-N4 (#1175):** Die drei Opencode-Keys (`version`, `prompt_mode`, `generated-from`) bleiben. **Status: beantwortet, FINAL erst nach Probe-Evidenz (Gate, Task 6).** Auswirkung: Tasks 3, 6.
 - **Entscheidung 10 (#854):** Commands werden erst nach Runtime-Probe #860 auf Skills umgezogen. Auswirkung: Tasks 0c, 5, 10.
-- **Entscheidung 17 (Cross-Cutting):** Ein Phasen-PR, ein Commit je Task. Auswirkung: Kopf, Global Constraints, Task 5.
+- **Entscheidung 17 (Cross-Cutting):** Ein Phasen-PR, ein Commit je Task. Durch Entscheidung 52 ergänzt. Auswirkung: Kopf, Global Constraints, Task 5.
+- **Entscheidung 52 (G-O2):** Phasen-PR enthält nur derzeit ausführbare Tasks; gesperrte/spec-gesteuerte Tasks laufen in einem Nachfolge-PR derselben Phase (max. 2 PRs je Phase; Ausnahme neben #1086i und #1209). Auswirkung: Kopf, Global Constraints, Task 5, Abschnitt "PR-Schnitt (Entscheidung 52)".
 - **Entscheidung 25 (Trailer):** Trailer kommen aus dem Task-Prompt, der git-Agent übernimmt sie verbatim. Der Plan enthält keine eigenen Trailer-Vorgaben. Auswirkung: Global Constraints.
 
 ## Offene Entscheidungen (neu, ungeklaert)
 
-Nicht durch 17-34 gedeckt, nicht geraten:
+Nicht durch 17-34 und 39-53 gedeckt, nicht geraten:
 
-- Probe-Art und Evidenzpfad für G-N1 (#800) sind in 17-34 nicht benannt. Task 0b-Spec muss sie vorschlagen und zur Freigabe stellen.
-- Abschluss/Merge des Phasen-PRs, solange Tasks 5, 6, 0c, 8, 9, 10 gesperrt sind. Entscheidung 17 verlangt einen PR; das Verhalten bei offenen Sperren ist nicht entschieden.
+- **G-O1 (OFFEN):** Probe-Art und Evidenzpfad für G-N1 (#800) sind nicht benannt. Task 0b-Spec muss sie vorschlagen und zur Freigabe stellen. Bis dahin bleibt Task 8 gesperrt.
+- ~~**G-O2:** Abschluss/Merge des Phasen-PRs, solange Tasks 5, 6, 0c, 8, 9, 10 gesperrt sind.~~ **Beantwortet durch Entscheidung 52:** G-PR1 mit den ausführbaren Tasks mergen, gesperrte Tasks in G-PR2 (siehe "PR-Schnitt (Entscheidung 52)").
+- **G-O3 (OFFEN):** Kostenfreigabe für Task 5 und Task 6 (echte Provider-/Agent-Läufe). Vor Ausführung Kostenschätzung vorlegen; ohne ausdrückliches User-Ja kein Lauf (Roadmap §4).
 - Ob die `gemini`-CLI auf dem Host probebar ist (ungeprüft), von dem das Finalisieren von G-N3 abhängt.
 
 ---
@@ -214,7 +217,7 @@ Hinweis Wirkung: In W liest nur `scripts/lib/viz.py::_get_terminal_tool` (`:689-
 **Agent:** tester
 **Files:** Create `docs/analysis/evidence/<datum>-runtime-antigravity-pclmul.md`
 **Interfaces:** Consumes: Runbook aus Task 4. Produces: Evidenz, aktualisierte Verdikte, Freigabe der Sperre für Task 0c (und #1032, laut Owner-Kommentar ebenfalls blockiert, nicht in Phase G).
-Sperre: erst ausführbar, wenn `agy --help` auf einem Host Exit 0 liefert. Jeder echte Agent-/Provider-Lauf in der Probe erst nach Kostenschätzung und ausdrücklichem User-Ja. Phase A setzt das Label `blocked`. Kein Commit auf dem Phasen-Branch, solange blockiert (Entscheidung 17); #860 bleibt offen.
+Sperre: erst ausführbar, wenn `agy --help` auf einem Host Exit 0 liefert. Jeder echte Agent-/Provider-Lauf in der Probe erst nach Kostenschätzung und ausdrücklichem User-Ja. Phase A setzt das Label `blocked`. Kein Commit, solange blockiert; Task 5 gehört in G-PR2 (Entscheidungen 17, 52; Kostenfreigabe G-O3 offen); #860 bleibt offen.
 - [ ] Step 1: Vorbedingung prüfen (siehe Runbook). Nicht erfüllt → Task bleibt offen, kein Commit.
 - [ ] Step 2: Runbook abarbeiten, Evidenz schreiben, Verdikte in `docs/analysis/2026-09-30-provider-audit-docs-part1.md` aktualisieren.
 - [ ] Step 3: commit `docs: add antigravity runtime evidence (#860)`
@@ -223,7 +226,7 @@ Sperre: erst ausführbar, wenn `agy --help` auf einem Host Exit 0 liefert. Jeder
 **Agent:** tester
 **Files:** Create `docs/analysis/runbooks/opencode-request-options-probe.md`; Create `docs/analysis/evidence/<datum>-runtime-opencode-request-options.md`
 **Interfaces:** Consumes: ein generierter Agent `.opencode/agents/<role>.md` mit den drei Keys, lokaler Capture-Proxy oder Provider-Debug-Log (Verfügbarkeit in W nicht geprüft, Opencode-Quelle wurde nicht gelesen). Produces: Request-Payload (Secrets redigiert) und Verdikt "Keys erreichen den Provider: ja/nein".
-Sperre: Opencode-Binary und ein Capture-Weg auf dem Host (nicht verifiziert). Step 2 schickt echte Requests an einen Provider: erst nach Kostenschätzung und ausdrücklichem User-Ja.
+Sperre: Opencode-Binary und ein Capture-Weg auf dem Host (nicht verifiziert). Step 2 schickt echte Requests an einen Provider: erst nach Kostenschätzung und ausdrücklichem User-Ja (G-O3 offen). Task 6 gehört in G-PR2 (Entscheidung 52).
 - [ ] Step 1: Runbook schreiben (Test `tests/test_opencode_probe_runbook.py` prüft Existenz und Stichworte `options`, `request`, `redact`).
 - [ ] Step 2: Probe laufen lassen, Payload dokumentieren. Ergebnis macht G-N4 final (Keys bleiben) oder verlangt Neuentscheidung (Sidecar oder streichen).
 - [ ] Step 3: G-N4 final in `config/ai-providers.yaml` oder ADR festhalten (Akzeptanzkriterium 2 von #1175).
@@ -276,6 +279,26 @@ Hinweis: Zahlen im Issue (82 Rollen, Description-Längen) nicht nachgemessen.
 ## Ausführungsreihenfolge
 
 Sofort nach Wellenstart (entscheidungsfrei): Task 1, 2 (nach B), 3, 4, dann 0a, 0b parallel zu Spec-Arbeit. Probe-gesperrt: 5, 6, 0c, 9, 10. Spec-gesperrt: 7 (0a), 8 (0b). Dateikonflikt: `config/ai-providers.yaml` wird von Task 3, 8, 9, 10 berührt, daher strikt sequentiell (3 vor 8 vor 9 vor 10); `scripts/lib/mcp_provider_config.py` nur Task 7.
+
+### PR-Schnitt (Entscheidung 52)
+
+Stand der Sperren laut Task-Texten (2026-11-11). G-PR1 wird ohne die gesperrten Tasks gemergt; G-PR2 wird auf den gemergten G-PR1 rebased und erst geöffnet, wenn mindestens ein gesperrter Task entsperrt ist. Fallen nicht alle Sperren, enthält G-PR2 nur die entsperrten Tasks; ein dritter PR ist nicht vorgesehen (max. 2 PRs je Phase), Rest-Tasks bleiben offen.
+
+| PR | Task | Issue | Status heute | Sperre / Voraussetzung |
+|---|---|---|---|---|
+| G-PR1 | Task 1 | #800 (fail-closed) | ausführbar | — |
+| G-PR1 | Task 2 | #1171 | ausführbar nach Phase B (Welle vor G) | Phase B gemergt |
+| G-PR1 | Task 3 | #1175 | ausführbar | — |
+| G-PR1 | Task 4 | #860 | ausführbar | — |
+| G-PR1 | Task 0a | #814 | Step 1 ausführbar; Commit (Step 3) erst nach Freigabe | Fehlt die Freigabe beim Merge von G-PR1, wandert der Commit in G-PR2 |
+| G-PR1 | Task 0b | #800 | Step 1 ausführbar; Commit (Step 3) erst nach Freigabe | wie 0a; Probe-Art/Evidenzpfad (G-O1) offen |
+| G-PR2 | Task 5 | #860 | gesperrt | extern (`agy --help` Exit 0), Kostenfreigabe (G-O3) |
+| G-PR2 | Task 6 | #1175 | gesperrt | Opencode-Runtime + Capture-Weg, Kostenfreigabe (G-O3) |
+| G-PR2 | Task 0c | #1160, #1171, #854 | gesperrt | Task 5 oder User-Reduktion "nur Gemini CLI ohne Probe" |
+| G-PR2 | Task 7 | #814 | spec-gesteuert | Task 0a APPROVED |
+| G-PR2 | Task 8 | #800 | gesperrt | Task 0b APPROVED, G-N1 final (Probe-Evidenz, G-O1) |
+| G-PR2 | Task 9 | #1160, #1171 | gesperrt | Task 0c, Task 5, G-N3 final |
+| G-PR2 | Task 10 | #854 | gesperrt | Task 0c, Task 5 |
 
 Phasenübergreifend (Review 2026-11-11, gegen die Phasenpläne in `docs/superpowers/plans/`):
 - Phase H läuft laut Roadmap §3 parallel zu G, die Dateilisten sind aber nicht disjunkt: H Task 8 (Mini-Spec, O-H1, Capability-Flag `roster_in_harness`) legt einen Flag-Ort in `config/provider-capabilities.yaml` oder `config/ai-providers.yaml` fest (H-Plan `:96`), H Task 24 (F-OC2, H-Plan `:347-349`) liest die Opencode-Allow-list in `config/ai-providers.yaml` (dieselbe Stelle wie Task 3). Roadmap-Regel "parallel nur bei disjunkter `Files:`-Liste": G und H sequentiell oder mit Rebase auf den jeweils gemergten PR.
@@ -365,5 +388,6 @@ Phasenübergreifend (Review 2026-11-11, gegen die Phasenpläne in `docs/superpow
 - Spec-Gates: 3 (Task 0a, 0b, 0c); M/L/XL-Tasks (7, 8, 9, 10) sind bis Freigabe nicht ausführbar; S-Tasks (1 bis 4) direkt.
 - Signaturen mit Datei:Zeile aus W belegt: `_build_connection_entry` (`mcp_provider_config.py:187`), `_resolve_stdio_command` (`:167`), `export_skill_pack` (`hermes_export.py:486-492`), `main` (`:655`), `resolve_abstract_tier` (`:217`), `load_roles_config` (`roles.py:53`), `_get_terminal_tool` (`viz.py:689`), `sync_commands_for_provider` (`commands.py:147`). Neue Symbole (`unknown_connection_keys`, `commands_format: skill`) sind als "Produces" markiert.
 - Keine TBD/TODO-Platzhalter außer ausdrücklich gesperrten, benannten Gates; N1 bis N4 sind über 17-34 beantwortet (G-N1, G-N3, G-N4 vorläufig final bis Probe-Evidenz); ungeklärt bleibt nur die Liste "Offene Entscheidungen (neu, ungeklaert)".
-- Entscheidungen eingearbeitet: 10 (#854 erst nach #860), 17 (ein Phasen-PR, ein Commit je Task), 25 (Trailer verbatim vom Task-Prompt), 27 (#814 Route b; N2 erledigt), 34 (G-N1 Option A, G-N3 Gemini CLI Default, G-N4 Keys bleiben; Gate Probe-Evidenz explizit).
+- PR-Schnitt (Entscheidung 52): G-PR1 = Task 1, 2, 3, 4 (+ 0a/0b bei Freigabe); G-PR2 = Task 5, 6, 0c, 7, 8, 9, 10 (+ 0a/0b ohne Freigabe). G-O2 beantwortet; G-O1, G-O3 offen.
+- Entscheidungen eingearbeitet: 10 (#854 erst nach #860), 17 (ein Commit je Task), 52 (max. 2 PRs je Phase), 25 (Trailer verbatim vom Task-Prompt), 27 (#814 Route b; N2 erledigt), 34 (G-N1 Option A, G-N3 Gemini CLI Default, G-N4 Keys bleiben; Gate Probe-Evidenz explizit).
 - Provider-Differenzen nur über Config-Keys/Format-Werte; Test auf Provider-Namensliteral in Task 8/10.
