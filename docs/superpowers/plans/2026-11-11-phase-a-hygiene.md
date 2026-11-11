@@ -13,13 +13,13 @@ trace:
 # Phase A (Hygiene) Implementation Plan
 
 > Status: **DRAFT** (2026-11-11). Dieser Plan führt nichts aus: keine `gh`-Änderung, kein Commit, kein Push, kein Löschen.
-> Ausführung strikt **nach Freigabe durch den User**. Basis: `origin/main a3d65da4` (Plan-Stand). Basischeck: `origin/main` jetzt `9aa0e0c0`, #1218 gemergt; Anker gemäß Task 1 Step 2 gegenprüfen.
-> **Entscheidungen:** 17-34 (Quelle `.tmp/decisions-part2.md`, bindend), siehe Abschnitt »Entscheidungen (beantwortet)«.
+> Ausführung strikt **nach Freigabe durch den User**. Basis: `origin/main a3d65da4` (Plan-Stand). Basischeck: `origin/main` jetzt `9aa0e0c0`; read-only per `gh` verifiziert (Entscheidung 38f): PR #1218 MERGED (mergeCommit `9aa0e0c0c45b08363a8bf75a88600d863d3e5172`, 2026-11-11T06:41:30Z), Issue #1190 CLOSED durch Auto-Close (2026-11-11T06:41:32Z, COMPLETED, ohne Kommentar). Anker gemäß Task 1 Step 2 gegenprüfen.
+> **Entscheidungen:** 17-34 (Quelle `.tmp/decisions-part2.md`, bindend), 35-38 (Quelle `.tmp/decisions-part3.md`, bindend), siehe Abschnitt »Entscheidungen (beantwortet)«.
 > **Roadmap:** `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (APPROVED 2026-11-11), Abschnitt 2 Phase A, Abschnitt 3 Welle 0, Abschnitt 7 Entscheidungen 12 und 13.
-> **Issues (11):** #547, #857, #858, #1007, #1116, #1151, #1150, #946, #885, #977, #1190. **PRs:** #1218, #1145, #1148.
+> **Issues (11):** #547, #857, #858, #1007, #1116, #1151, #1150, #946, #885, #977, #1190 (bereits CLOSED durch Auto-Close, Task 9 prüft nur und reicht den Beleg nach). **PRs:** #1218 (MERGED), #1145, #1148.
 > **Querverweis-Aktionen (zählen in anderen Phasen):** Label `blocked` für #860/#854 (G), Teil-Kommentare #1155 (C), #1158/#1159/#1161 (H), #1160 (G).
 > **Querverweis #1086g (Entscheidung 24, Phase C):** Schließen mit Entscheidungskommentar, keine Aktion in Phase A.
-> **Abhängigkeiten:** Welle 0, Phase A hängt von nichts ab. #1190 hing am Merge von #1218; #1218 ist laut Basischeck in `origin/main 9aa0e0c0` gemergt (Task 9). Phase B (Welle 1) wartet auf grüne CI, die der Marker-Fix (Task 2) entlastet.
+> **Abhängigkeiten:** Welle 0, Phase A hängt von nichts ab. #1190 hing am Merge von #1218; #1218 ist in `origin/main 9aa0e0c0` gemergt, #1190 ist durch Auto-Close geschlossen (Task 9, Entscheidung 38f). Phase B (Welle 1) wartet auf grüne CI, die der Marker-Fix (Task 2) entlastet.
 
 **Goal:** Das Backlog bereinigen: erledigte Issues mit Evidenz-Kommentar schließen, Duplikat-PRs abräumen, Tracker (#977, #885) und Teil-Stände (#1155, #1158..#1161) dokumentieren, blockierte Issues labeln, die Branch/Stash-Tabelle für #946 zur Freigabe vorlegen. Einzige Code-Änderung: der Marker-Fix für `pytest-split` in `tests/requirements.txt`.
 
@@ -46,7 +46,7 @@ Spec-Gates: **0**.
 - Commits: Englisch, Conventional Commits, erste Zeile höchstens 72 Zeichen, Imperativ, kein BOM (Issue #842).
 - Kein `isolation: "worktree"`. Kein Admin-Bypass. Squash-Merge nach grüner CI.
 - Tests: `python3 -m pytest <datei>::<test>`; Validierung: `python3 scripts/sync.py --validate`.
-- **Keine Operation vor Freigabe.** Schließen nur mit Evidenz-Kommentar. Bei Kommalisten in "Resolves" schließt nur die erste Nummer automatisch.
+- **Keine Operation vor Freigabe.** Schließen nur mit Evidenz-Kommentar, Kommentar zuerst, dann manuell schließen (Entscheidung 38e). PR- und Commit-Texte von Phase A enthalten keine Schlüsselwörter `Closes`/`Fixes`/`Resolves`, damit kein Auto-Close entsteht. Bei Kommalisten in "Resolves" schließt nur die erste Nummer automatisch.
 - **Destruktive Git-Befehle werden nie umgangen.** Blockiert der Guard (exit 2), liefert der Assistent die fertigen Befehle, der User führt sie per `!` aus (Entscheidung 12, Roadmap Abschnitt 4).
 - `gh`-Alias für alle Befehle: `GH=/home/hermes/.local/bin/gh`.
 - Das Arbeitsverzeichnis für Kommentardateien ist `.tmp/phase-a/` (Repo-Containment-Sink, gitignored).
@@ -65,7 +65,7 @@ Spec-Gates: **0**.
 Jede Abweichung wurde im Worktree `W` gegen den Code geprüft. `W` = `/home/hermes/repos/agent-meta/.tmp/wt-phase-plans`.
 
 1. **#857, Anker falsch.** Die Roadmap nennt `ai-providers.yaml:150-154`. Dort steht der Gemini/Antigravity-Discovery-Block (`config/ai-providers.yaml:150-155`: `model-literal: inherit`, `discovery`). Die Mammouth-Belege stehen bei `config/ai-providers.yaml:645-647` (Capabilities `skills`, `mcp`), `:659-669` (Kommentar `#857: real MCP surface`, `mcp-config` mit `committed-file: mammouth.json`) und `:670` (`skills_dir: .mammouth/skills`).
-2. **#1190, Schließweg.** Die PR-Beschreibung von #1218 endet mit `Closes #1190` (`.tmp/prs/1218.md`, letzte Zeile). Der Merge von #1218 nach `main` schließt #1190 automatisch. Basischeck: #1218 ist in `origin/main 9aa0e0c0` gemergt. Phase A schließt #1190 nur mit Evidenz-Kommentar nach Freigabe, manuell nur, falls das Auto-Close ausbleibt (Task 9).
+2. **#1190, Schließweg.** Die PR-Beschreibung von #1218 endet mit `Closes #1190` (`.tmp/prs/1218.md`, letzte Zeile). Der Merge von #1218 nach `main` hat #1190 automatisch geschlossen (2026-11-11T06:41:32Z, read-only per `gh` verifiziert). Phase A schließt #1190 nicht erneut und öffnet es nicht wieder; Task 9 prüft den Zustand und reicht den Evidenz-Kommentar nach (Entscheidung 38f).
 3. **#1007, "SCHON_GEBAUT" nur teilweise.** Von den 7 Punkten sind 5 belegt; Punkt 2 (`experimental.todo`) und Punkt 5 (`$schema`/`skills`) weichen bewusst vom Issue-Text ab (Details Task 4). Die Schließung ist durch Entscheidung 21 (A-N2) gedeckt: schließen mit Evidenz-Kommentar, beide Abweichungen benannt.
 4. **#547, "SCHON_GEBAUT" nur teilweise.** `docs/guides/cross-harness-dev-isolation.md:171-189` listet drei bewusst nicht umgesetzte Punkte (Strategy B, Auswahl des dritten Harness, Task-Partitionierung). Die Schließung ist durch Entscheidung 20 (A-N1) gedeckt: schließen und Follow-up-Issue für die drei Punkte anlegen.
 5. **#1186-Text veraltet.** Der Issue-Text von #1186 (Stand 2026-11-08) nennt `/tmp/opencode/` in acht Generic-Templates als offen. In `W` ist das behoben: `agents/1-generic/backend-reviewer.md:64` nennt keinen Pfad mehr, kein Treffer für `/tmp/opencode` in `agents/1-generic/`. Das ist ein Hinweis für Phase E, keine Phase-A-Aktion.
@@ -83,15 +83,19 @@ Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`, bindend). Origi
   - 17: ein PR pro Phase; der Marker-Fix ist der eine PR von Phase A.
   - 19: Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141. #1186 liegt in Phase E; die Duplikat-Schließung #1150 bleibt davon unberührt.
   - 24: #1086g wird mit Entscheidungskommentar geschlossen (Phase C); hier nur Querverweis.
+  - 38c (#1086): g bleibt Dokumentation und Schließen (Phase C), konsistent mit dem Querverweis oben; keine Aktion in Phase A.
+  - 35, 36: kein Phase-A-Bezug (35 betrifft Phase D/F, 36 die PR-Ausnahmen #1209 und #1086i).
+- **38e (Auto-Close-Regel, beantwortet durch Entscheidung 38e):** Die Regel »Issues nur mit Evidenz-Kommentar schließen« gilt. PR- und Commit-Texte ohne Schlüsselwörter `Closes`/`Fixes`/`Resolves`; Kommentar zuerst, dann manuell schließen. Umgesetzt in Global Constraints, Task 6 (Reihenfolge Kommentar, dann Schließen) und Task 7 (PR-Text).
+- **38f (#1190, beantwortet durch Entscheidung 38f):** PR #1218 gemergt (`9aa0e0c0c45b08363a8bf75a88600d863d3e5172`), #1190 durch Auto-Close geschlossen. Task 9 ist eine Prüf-Task mit nachträglichem Beleg-Kommentar nach Freigabe; kein Schließen, kein Wiederöffnen.
 
-**Offen (neu, ungeklärt):** keine.
+**Offen (neu, ungeklärt):** keine (Entscheidungen 35-38 haben keine offenen Phase-A-Punkte).
 
 ## Frische-Check-Referenzen
 
-- Pfade: `tests/requirements.txt`, `tests/test_requirements_pytest_split_marker.py`, `.github/workflows/orchestration-test.yml`, `.github/dependabot.yml`, `config/ai-providers.yaml`, `config/provider-capabilities.yaml`, `docs/guides/cross-harness-dev-isolation.md`, `docs/providers/opencode.md`, `scripts/lib/opencode_v2_config.py`, `scripts/lib/mcp_provider_config.py`, `scripts/lib/isolation.py`, `scripts/lib/provider_transform.py`, `scripts/lib/consistency/artifact_contracts.py`, `scripts/lib/deactivation.py`, `tests/test_orchestrator_guard_hook.py`, `tests/test_hook_common_lib.py`, `tests/test_no_role_routes_in_templates.py`, `hooks/1-generic/orchestrator-guard-impl.sh`, `hooks/1-generic/repo-containment-impl.sh`, `hooks/1-generic/lib/hook_common.sh`, `tests/scenarios/asserts/69-opencode-v2-surface.sh`, `tests/scenarios/asserts/79-opencode-v2-full-surface.sh`, `config/harnesses/claude.yaml`, `config/harnesses/opencode.yaml`, `config/harnesses/third.yaml`, `agents/1-generic/backend-reviewer.md`, `docs/analysis/2026-09-30-provider-audit-docs-part2.md`, `.tmp/decisions-part2.md` (Entscheidungen 17-34), `.tmp/prs/1218.md`.
+- Pfade: `tests/requirements.txt`, `tests/test_requirements_pytest_split_marker.py`, `.github/workflows/orchestration-test.yml`, `.github/dependabot.yml`, `config/ai-providers.yaml`, `config/provider-capabilities.yaml`, `docs/guides/cross-harness-dev-isolation.md`, `docs/providers/opencode.md`, `scripts/lib/opencode_v2_config.py`, `scripts/lib/mcp_provider_config.py`, `scripts/lib/isolation.py`, `scripts/lib/provider_transform.py`, `scripts/lib/consistency/artifact_contracts.py`, `scripts/lib/deactivation.py`, `tests/test_orchestrator_guard_hook.py`, `tests/test_hook_common_lib.py`, `tests/test_no_role_routes_in_templates.py`, `hooks/1-generic/orchestrator-guard-impl.sh`, `hooks/1-generic/repo-containment-impl.sh`, `hooks/1-generic/lib/hook_common.sh`, `tests/scenarios/asserts/69-opencode-v2-surface.sh`, `tests/scenarios/asserts/79-opencode-v2-full-surface.sh`, `config/harnesses/claude.yaml`, `config/harnesses/opencode.yaml`, `config/harnesses/third.yaml`, `agents/1-generic/backend-reviewer.md`, `docs/analysis/2026-09-30-provider-audit-docs-part2.md`, `.tmp/decisions-part2.md` (Entscheidungen 17-34), `.tmp/decisions-part3.md` (Entscheidungen 35-38), `.tmp/prs/1218.md`. Zeilenanker: nicht neu gemessen; Re-Measure nur, wo ein Task es verlangt.
 - Symbole: `_HANG_GUARD_SECONDS`, `permission_deny_required`, `reconcile_opencode_surface_gate`, `sync_opencode_v2_managed_keys`, `map_tools_to_opencode_v2_permissions`, `check_mcp_connection_keys`, `_SCOPE_GLOBS`, `write_atomic`.
 - Issues und PRs: #547, #857, #858, #860, #854, #885, #904, #946, #977, #994, #1007, #1012, #1016, #1017, #1018, #1019, #1116, #1145, #1148, #1150, #1151, #1153, #1155, #1158, #1159, #1160, #1161, #1163, #1164, #1165, #1086, #1186, #1190, #1218, #1219.
-- Commits (laut Roadmap/PR-Texten, nicht selbst geprüft): `fa37d7d0`, `c1e810c6`, `283fcd3c`, `f55601ba`, `89cc6381`, `35f591e6`, `90be1146`. Basis-Commit nach Basischeck: `9aa0e0c0` (origin/main, enthält #1218; Anker nicht neu geprüft).
+- Commits (laut Roadmap/PR-Texten, nicht selbst geprüft): `fa37d7d0`, `c1e810c6`, `283fcd3c`, `f55601ba`, `89cc6381`, `35f591e6`, `90be1146`. Basis-Commit nach Basischeck: `9aa0e0c0` (origin/main, enthält #1218; Anker nicht neu geprüft). Merge-Commit #1218: `9aa0e0c0c45b08363a8bf75a88600d863d3e5172` (read-only per `gh` verifiziert, Entscheidung 38f).
 
 ---
 
@@ -103,7 +107,7 @@ Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`, bindend). Origi
 
 - [ ] Step 1: `$GH auth status` — Erwartung: authentifiziert für `Popoboxxo/agent-meta`.
 - [ ] Step 2: `git fetch origin && git rev-parse --short origin/main` — Erwartung: `a3d65da4` oder neuer. Ist es neuer, jeden Zeilenanker dieses Plans per `git diff a3d65da4 origin/main --stat -- <datei>` gegenprüfen.
-- [ ] Step 3: Stand der Zielobjekte erheben, Erwartung: alle Issues `OPEN`, #1218/#1145/#1148 `OPEN`:
+- [ ] Step 3: Stand der Zielobjekte erheben, Erwartung: alle Issues `OPEN` außer #1190 (`CLOSED` seit 2026-11-11T06:41:32Z durch Auto-Close), #1218 `MERGED`, #1145/#1148 `OPEN`:
   `for n in 547 857 858 1007 1116 1151 1150 946 885 977 1190; do $GH issue view $n --json number,state,title -q '"\(.number) \(.state) \(.title)"'; done`
   `for n in 1218 1145 1148; do $GH pr view $n --json number,state,mergeable,statusCheckRollup -q '"\(.number) \(.state) \(.mergeable)"'; done`
 - [ ] Step 4: Label prüfen: `$GH label list --search blocked --json name,color` — Erwartung: ein Treffer `blocked` oder leer (dann Task 13 Step 1 legt es an). Im Label-Spec `docs/specs/2026-11-09-issue-label-taxonomy-spec.md` kommt `blocked` nicht vor; die Taxonomie (#1188) ist nicht umgesetzt, daher gilt hier der Name aus der Roadmap.
@@ -362,7 +366,7 @@ Duplikat von #1186. Dieses Issue beschreibt das Problem (keine verbindliche Zuor
 **Rolle:** `git` (Push, PR, Merge), Review durch `code-reviewer`. **Hängt ab von:** Task 2.
 **Files:** keine.
 
-- [ ] Step 1: Branch `fix/phase-a-pytest-split-marker` pushen und PR gegen `main` öffnen, Text `--body-file .tmp/phase-a/pr-body-marker.md`; Titel = Commit-Subject aus Task 2.
+- [ ] Step 1: Branch `fix/phase-a-pytest-split-marker` pushen und PR gegen `main` öffnen, Text `--body-file .tmp/phase-a/pr-body-marker.md` (ohne `Closes`/`Fixes`/`Resolves`, Entscheidung 38e); Titel = Commit-Subject aus Task 2.
 - [ ] Step 2: CI abwarten: `$GH pr checks <PR> --watch` — Erwartung: `test (3.9)` und `test (3.12)` grün, kein Admin-Bypass.
 - [ ] Step 3: Squash-Merge durch `git`-Rolle nach Freigabe: `$GH pr merge <PR> --squash`.
 - Akzeptanz: PR `MERGED`; `git show origin/main:tests/requirements.txt` enthält die zwei Marker-Zeilen.
@@ -381,23 +385,28 @@ Ersetzt durch den Marker-Fix auf main (PR <Marker-PR>): `tests/requirements.txt`
 - [ ] Step 3: Nachprüfung: `for n in 1145 1148; do $GH pr view $n --json number,state -q '"\(.number) \(.state)"'; done` — Erwartung `CLOSED`.
 - Akzeptanz: beide PRs `CLOSED` (nicht `MERGED`). Risiko: Dependabot kann beim nächsten Wochenlauf einen neuen PR für die Marker-Zeile eröffnen; dann prüfen, ob er den Marker erhält.
 
-### Task 9: #1190 nach Merge von #1218
+### Task 9: #1190 Prüfung und Beleg-Nachtrag (Entscheidung 38f)
 
-**Rolle:** `git` (nur falls ein Merge-Nachtrag nötig wäre; Merge von #1218 gehört nicht zu Phase A), `developer` (Verifikation). **Hängt ab von:** Freigabe der Phase-A-Ausführung. #1218 ist laut Basischeck in `origin/main 9aa0e0c0` gemergt.
-**Files:** keine (bei Bedarf `.tmp/phase-a/comments/1190.md`).
+**Rolle:** `developer` (read-only Prüfung; Kommentar erst nach Freigabe). Kein `git`-Schritt, kein Schließen, kein Wiederöffnen. **Hängt ab von:** Freigabe der Phase-A-Ausführung (nur für Step 3).
+**Files:** Create `.tmp/phase-a/comments/1190.md` (Text unten).
 
-Stand: Basischeck meldet #1218 gemergt (Entscheidungsvorlage, im Plan-Lauf nicht selbst geprüft; Step 1 verifiziert das). Der frühere Stand (OPEN, 104 Dateien, `test 3.12` Shard 2 rot) ist überholt. Alle anderen Tasks laufen unabhängig.
+Stand (read-only per `gh` verifiziert, Entscheidung 38f): PR #1218 `MERGED` (mergedAt 2026-11-11T06:41:30Z, mergeCommit `9aa0e0c0c45b08363a8bf75a88600d863d3e5172`). Issue #1190 `CLOSED` durch Auto-Close (closedAt 2026-11-11T06:41:32Z, stateReason `COMPLETED`, keine Kommentare). Die Schließregel (Entscheidung 38e) verlangt einen Evidenz-Kommentar; der wird hier **nachträglich** gesetzt, nicht als neues Schließen. Der frühere Stand (OPEN, 104 Dateien, `test 3.12` Shard 2 rot) ist überholt. Alle anderen Tasks laufen unabhängig.
 
-- [ ] Step 1: `$GH pr view 1218 --json state,mergedAt -q '.state + " " + (.mergedAt // "-")'` — Erwartung `MERGED <Zeitstempel>`. `OPEN` ⇒ Basischeck widerlegt; Task stoppt und meldet.
-- [ ] Step 2: `$GH issue view 1190 --json state,stateReason -q '.state + " " + .stateReason'` — Erwartung `CLOSED COMPLETED` (Auto-Close durch `Closes #1190` in der PR-Beschreibung). `OPEN` trotz gemergtem PR ⇒ Step 3.
-- [ ] Step 2b (nur falls Step 2 bereits `CLOSED` per Auto-Close zeigt, ohne Evidenz-Kommentar): Evidenz-Kommentar nachreichen (Text aus Step 3). Offene Frage für die Ausführung: Nachreichen oder ohne Kommentar belassen; im Plan ist Nachreichen festgelegt, weil die Schließregel einen Evidenz-Kommentar verlangt.
-- [ ] Step 3 (nur falls Step 2 `OPEN` zeigt, sonst Step 2b): Kommentar `.tmp/phase-a/comments/1190.md`:
+- [ ] Step 1: `$GH pr view 1218 --json state,mergedAt,mergeCommit -q '.state + " " + .mergedAt + " " + .mergeCommit.oid'` — Erwartung `MERGED 2026-11-11T06:41:30Z 9aa0e0c0c45b08363a8bf75a88600d863d3e5172`. Abweichung ⇒ Task stoppt und meldet.
+- [ ] Step 2: Zustand am Tag der Ausführung neu lesen (nicht aus diesem Plan übernehmen):
+  `$GH issue view 1190 --json state,closedAt,stateReason,comments`
+  Erwartung: `state` `CLOSED`, `closedAt` `2026-11-11T06:41:32Z`, `stateReason` `COMPLETED`. Enthält `comments` bereits einen Beleg-Kommentar ⇒ Step 3 entfällt, Befund melden. `OPEN` ⇒ Abweichung melden; kein Schließen und kein Öffnen ohne neue Freigabe des Users.
+- [ ] Step 3 (erst nach Freigabe der Phase-A-Ausführung, nur wenn Step 2 keinen Beleg zeigt): Kommentar `.tmp/phase-a/comments/1190.md`:
   ```markdown
-  Entschieden und umgesetzt in PR #1218: 24-Zellen-Entscheidungsmatrix, ADR 0002, Positionsmodell POS-1/POS-2/POS-3, `scripts/lib/topology.py`, drei neue Diagnosen. Die Akzeptanzkriterien dieses Issues (Matrix, Empfehlung, Follow-up-Artefakte, Doku in `docs/concepts/active/orchestrator-topology.md`) sind dort erfüllt. Schließe als erledigt.
+  Nachtrag zum automatischen Schließen am 2026-11-11T06:41:32Z durch den Merge von PR #1218 (mergeCommit 9aa0e0c0c45b08363a8bf75a88600d863d3e5172, 2026-11-11T06:41:30Z). Das Auto-Close erfolgte ohne Evidenz-Kommentar; dieser Kommentar ist der nachträgliche Beleg.
+
+  Entschieden und umgesetzt in PR #1218: 24-Zellen-Entscheidungsmatrix, ADR 0002, Positionsmodell POS-1/POS-2/POS-3, `scripts/lib/topology.py`, drei neue Diagnosen. Die Akzeptanzkriterien dieses Issues (Matrix, Empfehlung, Follow-up-Artefakte, Doku in `docs/concepts/active/orchestrator-topology.md`) sind dort erfüllt. Das Issue bleibt geschlossen.
   ```
-  dann `$GH issue comment 1190 --body-file .tmp/phase-a/comments/1190.md` und `$GH issue close 1190 --reason completed`.
-- [ ] Step 4: Prüfen, dass die genannten Artefakte auf `main` liegen: `git show origin/main --stat -- docs/adr` bzw. `ls docs/adr | grep 0002` — Erwartung: ADR 0002 vorhanden. Fehlt sie, den Kommentar nicht posten.
-- Akzeptanz: #1190 `CLOSED` mit Evidenz-Kommentar, erst nach Freigabe.
+  Befehl: `$GH issue comment 1190 --body-file .tmp/phase-a/comments/1190.md`.
+  **Nicht** ausführen: `$GH issue close 1190` und jede Form des Wiederöffnens (`$GH issue reopen 1190`, `$GH issue edit 1190 --state open`).
+- [ ] Step 4: Vor Step 3 prüfen, dass die genannten Artefakte auf `main` liegen (Git-Lesezugriff über den `git`-Subagenten): `ls docs/adr | grep 0002` — Erwartung: ADR 0002 vorhanden. Fehlt sie, den Kommentar nicht posten und den Befund melden.
+- [ ] Step 5: Nachprüfung: `$GH issue view 1190 --json state,stateReason,comments -q '.state + " " + .stateReason + " " + (.comments|length|tostring)'` — Erwartung `CLOSED COMPLETED 1` (ein Beleg-Kommentar).
+- Akzeptanz: #1190 bleibt `CLOSED` (ohne zusätzliches Schließen, ohne Wiederöffnen), genau ein Beleg-Kommentar sichtbar, Kommentar erst nach Freigabe.
 
 ### Task 10: #946 Branch/Stash-Tabelle (Entscheidung 12)
 
@@ -548,7 +557,7 @@ Alle Issues bleiben offen. Nur Punkte posten, die die Vorprüfung bestätigt; so
 **Rolle:** `validator`. **Hängt ab von:** Tasks 2-14 (soweit freigegeben/entschieden).
 **Files:** keine.
 
-- [ ] Step 1: Zustandsliste: `for n in 547 857 858 1007 1116 1151 1150 946 885 977 1190; do $GH issue view $n --json number,state,stateReason -q '"\(.number) \(.state) \(.stateReason)"'; done` — Erwartung: #857, #858, #1116, #1151 `CLOSED COMPLETED`; #1150 `CLOSED NOT_PLANNED`; #547 `CLOSED COMPLETED` plus Follow-up-Issue `OPEN` (Entscheidung 20); #1007 `CLOSED COMPLETED` (Entscheidung 21); #1190 `CLOSED` (Auto-Close durch #1218 oder Task 9 Step 3); #946, #885, #977 `OPEN`.
+- [ ] Step 1: Zustandsliste: `for n in 547 857 858 1007 1116 1151 1150 946 885 977 1190; do $GH issue view $n --json number,state,stateReason -q '"\(.number) \(.state) \(.stateReason)"'; done` — Erwartung: #857, #858, #1116, #1151 `CLOSED COMPLETED`; #1150 `CLOSED NOT_PLANNED`; #547 `CLOSED COMPLETED` plus Follow-up-Issue `OPEN` (Entscheidung 20); #1007 `CLOSED COMPLETED` (Entscheidung 21); #1190 `CLOSED COMPLETED` (Auto-Close durch #1218, Beleg-Kommentar aus Task 9 Step 3); #946, #885, #977 `OPEN`.
 - [ ] Step 2: `for n in 1218 1145 1148; do $GH pr view $n --json number,state -q '"\(.number) \(.state)"'; done` — Erwartung: #1218 `MERGED` (nicht Aufgabe von Phase A), #1145/#1148 `CLOSED`.
 - [ ] Step 3: `python3 -m pytest tests/test_requirements_pytest_split_marker.py -q` — Erwartung `3 passed`; `python3 scripts/sync.py --validate` — Erwartung exit 0.
 - [ ] Step 4: Re-Planning: Annahmen prüfen (Abschnitt "Nicht verifiziert"), offene Punkte in die Roadmap (Phase A Detail) zurückmelden. Danach Welle 1 (Phase B) freigeben.
@@ -561,7 +570,7 @@ Alle Issues bleiben offen. Nur Punkte posten, die die Vorprüfung bestätigt; so
 - Commit-Hashes `fa37d7d0`, `c1e810c6`, `283fcd3c`, `f55601ba`, `89cc6381`, `35f591e6`, `90be1146` stammen aus Roadmap und Issue-Texten; kein Git-Zugriff.
 - #1151 F6-04..F6-13, #857 Skills-Emission zur Laufzeit, #858 Codex-Skills-Emission, #1007 Lab-Diff und `skills`-Liste: nur PR-Text oder keine Fundstelle.
 - Wirksamkeit des Marker-Fixes in der CI: nicht gelaufen. Dependabot-Verhalten bei Marker-Zeilen: unbekannt.
-- #1218-Stand: laut Basischeck gemergt in `9aa0e0c0`; der frühere Stand (offen, 104 Dateien, Shard-Fehler) ist nicht mehr aktuell und nicht selbst geprüft. #885-Kinder #932/#936, #885 F-08, alle Angaben zu #1155 (außer F2), #1158, #1159, #1161: laut Roadmap-Sweep.
+- #1218-Stand: gemergt in `9aa0e0c0`, read-only per `gh` verifiziert (Entscheidung 38f). Der frühere Stand (offen, 104 Dateien, Shard-Fehler) ist nicht mehr aktuell; Dateizahl und CI-Stand des Merge-Commits sind nicht geprüft. #885-Kinder #932/#936, #885 F-08, alle Angaben zu #1155 (außer F2), #1158, #1159, #1161: laut Roadmap-Sweep.
 - Existenz von `check_plan_refs.py`: nicht gefunden in `scripts/` von `W`.
 - Existenz von `tests/test_provider_agnostic_dispatch.py`, `tests/test_hook_notebook_multiedit.py`, `tests/test_hook_smoke_optin.py` und des Branch-Strategie-Abschnitts im Guide: nicht geprüft.
 - Label-Name `blocked`: nicht gegen das tatsächliche GitHub-Label-Inventar geprüft.
@@ -575,7 +584,8 @@ Nach Task 7 (Marker gemergt), nach Task 9 (Merge #1218 in `9aa0e0c0` bestätigen
 - Jeder der 11 Phase-A-Issues ist genau einem Task zugeordnet: #547 (3a/3b), #1007 (4a/4b), #857/#858/#1116/#1151/#1150 (5/6), #1190 (9), #946 (10), #977 (11), #885 (12). PRs: #1218 (9), #1145/#1148 (2, 7, 8). Querverweis-Aktionen: #860/#854 (13), #1155/#1158/#1159/#1160/#1161 (14).
 - Jeder Task hat genau eine Rolle (`developer`, `git`, `validator`) und messbare Akzeptanzkriterien (Befehl plus Erwartung).
 - Keine TBD/TODO/Platzhalter außer ausdrücklich markierten "zu erheben"-Werten der #946-Tabelle (keine Daten erfunden), den PR-Nummern des Marker-PRs (existieren erst nach Task 7) und der Follow-up-Nummer `<FU>` in Task 3b (entsteht erst bei Anlage).
-- Entscheidungen 12 und 13 eingehalten: #946 nur Tabelle plus `!`-Befehle, #885 nicht geschlossen. #1190 nach Basischeck-Merge von #1218 (`9aa0e0c0`), Schließen nur nach Freigabe mit Evidenz-Kommentar.
+- Entscheidungen 12 und 13 eingehalten: #946 nur Tabelle plus `!`-Befehle, #885 nicht geschlossen. #1190: Auto-Close durch #1218 (`9aa0e0c0`) eingetreten (38f); Task 9 prüft und reicht den Beleg-Kommentar nach, ohne erneutes Schließen.
 - Entscheidungen 17, 19, 20, 21, 24 eingehalten: ein PR für Phase A; #1186 in Phase E; #547 schließen plus Follow-up-Issue (Anlage nur nach Freigabe); #1007 schließen mit benannten Abweichungen; #1086g nur Querverweis, Aktion in Phase C.
+- Entscheidungen 35-38 eingehalten: 35/36 ohne Phase-A-Bezug; 38c konsistent mit dem #1086g-Querverweis; 38e (Texte ohne Closing-Keywords, Kommentar vor manuellem Schließen) in Global Constraints, Task 6, Task 7 umgesetzt; 38f (#1190 bereits durch Auto-Close geschlossen) in Task 9 als Prüf- und Nachtrags-Task umgesetzt, kein Schließen und kein Wiederöffnen.
 - A-N1/A-N2 durch Entscheidungen 20/21 beantwortet. Keine offenen Fragen in diesem Plan ("Offen (neu, ungeklärt)": keine).
 - Signaturen und Zeilenanker sind mit Datei und Zeile belegt (in `W` gelesen) oder als "laut Sweep/PR-Text" markiert.
