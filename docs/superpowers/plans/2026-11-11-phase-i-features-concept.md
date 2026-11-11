@@ -1,6 +1,7 @@
 # Phase I Konzept-Fahrplan (Features/RFC)
 
 > Status: DRAFT
+> Revision: Entscheidungen 54 (#339 passt sich an strikt `REQ-<BEREICH>-<NN>` an) und 56 (gemeinsame Concepts im Doku-PR des früheren Issues) eingearbeitet.
 > Basis: `origin/main 9aa0e0c0` (Rebase auf 9aa0e0c0 erfolgt; Anker am 2026-11-11 re-gemessen, Abweichungen siehe »Frische-Check-Referenzen«) | Roadmap-Phase I (Welle 5, `docs/superpowers/plans/2026-11-10-backlog-roadmap.md`) | 17 Issues | Entscheidungen 17-38 und 39-53 (Roadmap §7c; für I wirksam: 53) eingearbeitet (Abschnitt »Entscheidungen (beantwortet)«)
 > Dies ist KEIN Umsetzungsplan, sondern ein Konzept-Fahrplan: je Issue Concept -> Spec -> Approval-Gate -> Umsetzungsplan.
 
@@ -79,17 +80,17 @@ Ein Block = ein Doku-PR; Commits je Artefakt in der Reihenfolge Concept -> Spec 
 | I-783 | #783 | `merge-policy-783.md` | `<datum>-merge-policy-spec.md` | User-Freigabe (I-N8) |
 | I-1004 | #1004 | `planner-parallel-phase-model-1004.md` | `<datum>-planner-parallelism-spec.md` (Teile A-F) | User-Freigabe |
 | I-1113 | #1113 | entfällt (Entscheidung 15) | Umsetzungsplan mit Spec-Abschnitt `<datum>-ask-user-tool-contract-1113.md` | Spec-Abschnitt APPROVED (I-N15) |
-| I-676 | #676 | `hacs-best-practice-676-1106.md` (gemeinsam, I-N2; Zuordnung siehe offen) | `<datum>-hacs-best-practice-spec.md` | User-Freigabe |
+| I-676 | #676 | `hacs-best-practice-676-1106.md` (gemeinsam, I-N2; im Doku-PR von #676, Entscheidung 56) | `<datum>-hacs-best-practice-spec.md` | User-Freigabe |
 | I-1106 | #1106 | gemeinsames Concept (siehe I-676) | Teilspecs A+C, D, E, F (je ein Commit) | User-Freigabe (I-N5) |
 | I-679 | #679 | `web-best-practices-preset-679.md` | `<datum>-web-best-practices-preset-spec.md` | User-Freigabe (I-N6) |
 | I-957 | #957 | entfällt (Spec vorhanden) | Revision `2026-10-11-pr-templates-spec.md` (Entscheidung 32, P3) | User-Freigabe |
 | I-958 | #958 | `project-roles-958.md` | `<datum>-project-roles-spec.md` | User-Freigabe (I-N10) |
-| I-329 | #329 | `se-governance-layer-329-330.md` (gemeinsam, I-N1; Zuordnung siehe offen) | `<datum>-se-baseline-cr-spec.md` | User-Freigabe |
+| I-329 | #329 | `se-governance-layer-329-330.md` (gemeinsam, I-N1; im Doku-PR von #329, Entscheidung 56) | `<datum>-se-baseline-cr-spec.md` | User-Freigabe |
 | I-330 | #330 | gemeinsames Concept (siehe I-329) | `<datum>-se-metrics-spec.md` | User-Freigabe |
 | I-820-877 | #820 + #877 | `domain-clusters-and-family-layer-820-877.md` (Entscheidung 7) | `<datum>-domain-clusters-family-layer-spec.md` (Teile 820, 877) | User-Freigabe (I-N11) |
 | I-548 | #548 | kein Concept für den RFC (I-N4); Themenzerlegung P5 als Vorschlag | entfällt | User-Freigabe der Kandidatenliste |
 
-16 Blöcke für 17 Issues (#820 + #877 ein Block, Entscheidung 7). Gemeinsame Concepts (#329/#330, #676/#1106) liegen im Block des in »Gesamtreihenfolge« früheren Issues; das ist eine Plan-Ableitung, keine User-Entscheidung (siehe »Offene Entscheidungen«).
+16 Blöcke für 17 Issues (#820 + #877 ein Block, Entscheidung 7). Gemeinsame Concepts (#329/#330, #676/#1106) liegen im Doku-PR des in »Gesamtreihenfolge« früheren Issues (Entscheidung 56).
 
 **Risiken:** viele kleine Doku-PRs (16) mit eigener Review-/Freigabe-Latenz; Rebase-Konflikte bei gemeinsamen Dateien (`docs/specs/`-Querverweise, gemeinsame Concepts); ein Gate ohne Freigabe blockiert nur seinen Block und dessen J-Phase, nicht die übrigen Blöcke; Folge-Blöcke mit Abhängigkeit (z.B. #783 nach #832) warten auf den Merge des Vorgänger-Doku-PR.
 
@@ -104,6 +105,7 @@ Aufwandsklasse nach spec-plan-Gate (S/M/L/XL). Existenz-Aussagen "verifiziert" =
 - Abweichung zur Roadmap: Roadmap nennt Concept unter `docs/concepts/se-cascade-optimization-339.md`; existiert dort nicht (archiviert). "Concept-Stufe" entfällt, Spec ist schon APPROVED.
 - Reihenfolge: ZUERST, aber als erstes Gate: User-Re-Approval der Spec (Entscheidung 30). Vor dieser Freigabe keine weitere Planung für #339; "APPROVED durch concept-reviewer" ist keine User-Freigabe.
 - Entscheidungen (beantwortet): 30 (User-Re-Approval nötig, vor weiterer Planung). Rest-Arbeit-Umfang nach Spec §5 gegen heutigen Code: Prüf-Task P1. Spec §10 (Zeile 293-301) enthält zwei offene User-Punkte (OQ-12 `sub_components`-Schematiefe; R2 Wrapper-Agent bauen oder `--validate-se` in CI genügt), die mit der Re-Approval zu beantworten sind.
+- REQ-Format (Entscheidung 54): strikt ein Bereich `REQ-<BEREICH>-<NN>`, keine mehrteiligen Bereiche. Spec/Concept #339 (`REQ-L2-AT-018`) passt sich bei seiner Neufreigabe (Entscheidung 30) an dieses Format an; der #1167-Validator (Phase H) lehnt `REQ-L2-AT-018` ab.
 - Abhängigkeiten: keine auf A-H. Berührt `agents/1-generic/se-*.md`, damit gleiche Dateien wie 329/330 (sequentiell).
 - Aufwand: M (laut Spec §10 Größen-Korrektur).
 
@@ -255,6 +257,8 @@ Quelle: nutzerbeantwortete Roadmap-Entscheidungen 1-38 (bindend; 1-16 in Roadmap
 - **19** (Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141): Kette bleibt gültig; die Platzierung von #1141 ist durch Entscheidung 35 überholt (siehe unten). #1187 ist kein Teil dieses Fahrplans; Prüfung als Check-Task im E/F-Plan.
 - **35** (#1141): liegt in Phase D, NACH #1181 (Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141). Abhängigkeiten von #329/#330, #679 und #832 auf #1141 entsprechend angepasst. Ersetzt Entscheidung 19 für #1141.
 - **36** (PR-Schnitt): Phase I = genau ein PR. **Ersetzt durch Entscheidung 53.**
+- **54** (REQ-Format): strikt ein Bereich `REQ-<BEREICH>-<NN>`; #339 passt sich bei seiner Neufreigabe (30) an.
+- **56** (Defaults, Phase I): gemeinsame Concepts (#329/#330, #676/#1106) gehören zum Doku-PR des früheren Issues.
 - **53** (Phase-I-Schnitt): Doku-PR je Issue (Concept, dann Spec, Freigabe-Gate); Umsetzung später in eigenen Umsetzungsphasen J1, J2, ... je Issue mit eigenem Plan und PR; Ausnahme nur für Phase I; Phase-I-Zähler bleibt 17. Beantwortet die frühere offene Frage "In welcher Phase/welchem PR läuft die spätere Umsetzung der 17 Items": in J1, J2, ... je Issue. Die J-Pläne existieren noch nicht und sind nicht Teil dieses Plans.
 - **38** (Auflösungen ohne neue Frage), relevant für Phase I:
   - 38d (#329/#330): ein Concept, je Issue eine eigene Spec (Dateiliste oben), zur Bestätigung im Review.
@@ -304,7 +308,7 @@ Nicht durch 1-53 gedeckt. Bewusst offen, keine Schätzung.
 - #329/#330: Baseline-Freeze-Konfiguration in `project.yaml` ja/nein; neue Rolle für Metriken oder Erweiterung bestehender se-Agenten; Interaktion mit `requirements`- und `release`-Agent. (Die Struktur "ein Concept, je Issue eine Spec" ist durch 38d geklärt; diese Inhalte nicht.)
 - #1004: Quelle von `max_concurrent_agents` (Host-Ressourcen oder Config-Key); Format des Dependency-Graphen (Mermaid vs ASCII).
 - #957: Feinschnitt des MVP-Sets (`default/bugfix/release/docs`); Manager-Rückmeldung an das Framework (Zusammenhang #548).
-- Gemeinsame Concepts (#329/#330, #676/#1106) bei Doku-PR je Issue: Plan legt sie in den Block des früheren Issues (Ableitung, bitte bestätigen).
+- (Beantwortet, Entscheidung 56: gemeinsame Concepts #329/#330 und #676/#1106 gehören zum Doku-PR des früheren Issues.)
 - (Beantwortet, Entscheidung 53: Umsetzung der 17 Items in eigenen Phasen J1, J2, ... je Issue mit eigenem Plan und PR.)
 
 ## Frische-Check-Referenzen
@@ -369,7 +373,7 @@ Nicht durch 1-53 gedeckt. Bewusst offen, keine Schätzung.
 - Code-Aussagen mit Beleg (Re-Messung 2026-11-11 gegen 9aa0e0c0): `config.py:332` load_config (vorher 331), `config.py:2381` PROJECT_SPECIFIC_AGENTS (vorher 2339), `planner.md:3` Version 1.6.1 ohne `parallel_with`, `orchestrator.md:22/258/304` (bestätigt). Abweichungen zur Roadmap/Issue dokumentiert (#339-Concept archiviert, #832 `:221` vs `:332`, #1004 BARRIER `:258`, #1113 `:304`, #820 29 statt 12 Treffer, #896-Abhängigkeit #897).
 - Mehrere Aussagen als unverifiziert markiert statt behauptet.
 - Entscheidungen 17-53 eingearbeitet: 7, 15, 17 (für Phase I durch 53 ausgenommen), 53 (Doku-PR je Issue, J-Phasen; ersetzt 36), 19 (für #1141 durch 35 überholt), 30, 31, 32, 33, 34, 35, 36 (ersetzt durch 53), 38d, 38e (I-N1, I-N2, I-N4, I-N5..I-N11, I-N15 zugeordnet). Nichts geraten.
-- Offene User-Punkte nach 1-53: #339 §10 OQ-12/R2, #329/#330 Baseline/Rolle/Interaktion, #1004 `max_concurrent_agents`/Graph-Format, #957 MVP-Set, Zuordnung gemeinsamer Concepts zu Doku-PRs (Ableitung zur Bestätigung); Umsetzungsphase/PR der Phase-I-Items durch 53 beantwortet. Verifikationen als Prüf-Tasks P1-P8; #897 ist CLOSED (gh, 2026-11-11).
+- Offene User-Punkte nach 1-53: #339 §10 OQ-12/R2, #329/#330 Baseline/Rolle/Interaktion, #1004 `max_concurrent_agents`/Graph-Format, #957 MVP-Set; Zuordnung gemeinsamer Concepts zu Doku-PRs durch 56, #339-REQ-Format durch 54 beantwortet; Umsetzungsphase/PR der Phase-I-Items durch 53 beantwortet. Verifikationen als Prüf-Tasks P1-P8; #897 ist CLOSED (gh, 2026-11-11).
 - Konflikt-Check: im Dokument kein offener Widerspruch gefunden. Die Dateiliste (zwei Specs für 329/330) entspricht 38d; keine Konflikt-Notiz zu 38d im Dokument vorhanden.
 - Abschnitt "Offene Entscheidungen (neu)" ersetzt durch "Entscheidungen (beantwortet)" und "Offene Entscheidungen (neu, ungeklaert)".
 - Abhängigkeiten auf #1141 an Entscheidung 35 angepasst (#329/#330, #679, #832: Phase D, nach #1181).
