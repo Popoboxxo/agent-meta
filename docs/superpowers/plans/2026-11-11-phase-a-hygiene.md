@@ -67,7 +67,7 @@ Jede Abweichung wurde im Worktree `W` gegen den Code geprüft. `W` = `/home/herm
 1. **#857, Anker falsch.** Die Roadmap nennt `ai-providers.yaml:150-154`. Dort steht der Gemini/Antigravity-Discovery-Block (`config/ai-providers.yaml:150-155`: `model-literal: inherit`, `discovery`). Die Mammouth-Belege stehen bei `config/ai-providers.yaml:645-647` (Capabilities `skills`, `mcp`), `:659-669` (Kommentar `#857: real MCP surface`, `mcp-config` mit `committed-file: mammouth.json`) und `:670` (`skills_dir: .mammouth/skills`).
 2. **#1190, Schließweg.** Die PR-Beschreibung von #1218 endet mit `Closes #1190` (`.tmp/prs/1218.md`, letzte Zeile). Der Merge von #1218 nach `main` hat #1190 automatisch geschlossen (2026-11-11T06:41:32Z, read-only per `gh` verifiziert). Phase A schließt #1190 nicht erneut und öffnet es nicht wieder; Task 9 prüft den Zustand und reicht den Evidenz-Kommentar nach (Entscheidung 38f).
 3. **#1007, "SCHON_GEBAUT" nur teilweise.** Von den 7 Punkten sind 5 belegt; Punkt 2 (`experimental.todo`) und Punkt 5 (`$schema`/`skills`) weichen bewusst vom Issue-Text ab (Details Task 4). Die Schließung ist durch Entscheidung 21 (A-N2) gedeckt: schließen mit Evidenz-Kommentar, beide Abweichungen benannt.
-4. **#547, "SCHON_GEBAUT" nur teilweise.** `docs/guides/cross-harness-dev-isolation.md:171-199` ("Open points / Follow-ups") listet **fünf** bewusst nicht umgesetzte Punkte (Review 2026-11-11 gegen `origin/main 9aa0e0c0`): 1 Strategy B (`:176-182`), 2 Auswahl des dritten Harness (`:183-185`), 3 Task-Partitionierung (`:186-189`), 4 Branch-Purge (`:190-194`, läuft in #946), 5 Per-Harness- vs. zentrales Config-Verzeichnis (`:195-199`). Die Schließung ist durch Entscheidung 20 (A-N1) gedeckt: schließen und Follow-up-Issue für die Punkte 1-3 anlegen. Punkt 5 nennt Entscheidung 20 nicht; offene User-Frage A-Q1 (Abschnitt »Entscheidungen«).
+4. **#547, "SCHON_GEBAUT" nur teilweise.** `docs/guides/cross-harness-dev-isolation.md:171-199` ("Open points / Follow-ups") listet **fünf** bewusst nicht umgesetzte Punkte (Review 2026-11-11 gegen `origin/main 9aa0e0c0`): 1 Strategy B (`:176-182`), 2 Auswahl des dritten Harness (`:183-185`), 3 Task-Partitionierung (`:186-189`), 4 Branch-Purge (`:190-194`, läuft in #946), 5 Per-Harness- vs. zentrales Config-Verzeichnis (`:195-199`). Die Schließung ist durch Entscheidung 20 (A-N1) gedeckt; Entscheidung 39 (A-Q1) erweitert das Follow-up-Issue auf alle fünf Punkte (`:176-199`).
 5. **#1186-Text veraltet.** Der Issue-Text von #1186 (Stand 2026-11-08) nennt `/tmp/opencode/` in acht Generic-Templates als offen. In `W` ist das behoben: `agents/1-generic/backend-reviewer.md:64` nennt keinen Pfad mehr, kein Treffer für `/tmp/opencode` in `agents/1-generic/`. Das ist ein Hinweis für Phase E, keine Phase-A-Aktion.
 6. **Hook-Pfade.** Die Hooks liegen in `W` unter `hooks/1-generic/` (nicht `.claude/hooks/` wie im Issue-Text von #1151). Die Zeilenanker des Issues sind verschoben (Task 5).
 7. **#885-Stand verifiziert.** F-01, F-04, F-07 sind in `W` belegt behoben (Task 12). F-08 bleibt laut Roadmap behoben, ist nicht selbst geprüft.
@@ -77,7 +77,7 @@ Jede Abweichung wurde im Worktree `W` gegen den Code geprüft. `W` = `/home/herm
 
 Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`, bindend). Originalnummern dieses Plans in Klammern.
 
-- **A-N1 (#547 schließen trotz drei offener Follow-ups): beantwortet durch Entscheidung 20.** Gewählt: Option (b). Schließen mit Evidenz-Kommentar und Follow-up-Issue für Strategy B, drittes Harness, Task-Partitionierung. Anlage und Schließung erst nach Freigabe der Phase-A-Ausführung; Text vorab als Datei (Task 3b).
+- **A-N1 (#547 schließen trotz drei offener Follow-ups): beantwortet durch Entscheidung 20.** Gewählt: Option (b). Schließen mit Evidenz-Kommentar und Follow-up-Issue; dessen Umfang setzt Entscheidung 39 auf alle fünf Guide-Punkte. Anlage und Schließung erst nach Freigabe der Phase-A-Ausführung; Text vorab als Datei (Task 3b).
 - **A-N2 (#1007 schließen trotz zweier Abweichungen): beantwortet durch Entscheidung 21.** Gewählt: Option (a). Schließen mit Evidenz-Kommentar (PRs #1012, #1016-#1019, `docs/providers/opencode.md`); die Abweichungen `experimental.todo` (nur per Projekt-Option, keine Ableitung aus `todowrite`) und `$schema`/`skills` sind benannt (Task 4b).
 - **Weitere Entscheidungen aus 17-34, die diesen Plan berühren:**
   - 17: ein PR pro Phase; der Marker-Fix ist der eine PR von Phase A.
@@ -88,9 +88,9 @@ Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`, bindend). Origi
 - **38e (Auto-Close-Regel, beantwortet durch Entscheidung 38e):** Die Regel »Issues nur mit Evidenz-Kommentar schließen« gilt. PR- und Commit-Texte ohne Schlüsselwörter `Closes`/`Fixes`/`Resolves`; Kommentar zuerst, dann manuell schließen. Umgesetzt in Global Constraints, Task 6 (Reihenfolge Kommentar, dann Schließen) und Task 7 (PR-Text).
 - **38f (#1190, beantwortet durch Entscheidung 38f):** PR #1218 gemergt (`9aa0e0c0c45b08363a8bf75a88600d863d3e5172`), #1190 durch Auto-Close geschlossen. Task 9 ist eine Prüf-Task mit nachträglichem Beleg-Kommentar nach Freigabe; kein Schließen, kein Wiederöffnen.
 
-**Offen (neu, ungeklärt):**
+**Offen (neu, ungeklärt):** keine mehr; A-Q1 ist beantwortet:
 
-- **A-Q1 (#547, Guide-Punkt 5):** Der Guide nennt als fünften offenen Punkt "Per-harness vs. central config dir" (`docs/guides/cross-harness-dev-isolation.md:195-199`); Entscheidung 20 nennt nur Strategy B, drittes Harness, Task-Partitionierung. Frage: Punkt 5 als vierten Punkt ins Follow-up-Issue aufnehmen? Empfehlung: ja (sonst bleibt er nach dem Schließen von #547 ohne Tracker). Bis zur Antwort enthält der Follow-up-Text nur die drei Punkte aus Entscheidung 20 und verweist auf den Guide.
+- **A-Q1 (#547, Guide-Punkte 4 und 5): beantwortet durch Entscheidung 39.** Alle fünf offenen Guide-Punkte (`docs/guides/cross-harness-dev-isolation.md:176-199`), auch 4 Branch-Purge (`:190-194`) und 5 Per-Harness- vs. zentrales Config-Verzeichnis (`:195-199`), gehen ins Follow-up-Issue (Task 3b). Ersetzt die drei Punkte aus Entscheidung 20.
 
 ## Frische-Check-Referenzen
 
@@ -197,8 +197,8 @@ Die vier Vorschlagspunkte des RFC gegen den Code (in `W` gelesen):
 | 3 | Harness-Abstraktion `config/harnesses/*.yaml`, sync.py harness-aware | umgesetzt: drei Dateien, Schreib-Isolation | `config/harnesses/claude.yaml`, `opencode.yaml`, `third.yaml`; Guide `:3-5` |
 | 3b | Task-Partitionierung pro Harness | **nicht umgesetzt** (`default-providers` nur Hinweis) | Guide `:186-189` |
 | 4 | Provider-Agnostik gewahrt | im Guide zugesagt; Testdatei existiert (Inhalt nicht auf #547 geprüft) | `tests/test_provider_agnostic_dispatch.py` (in `origin/main` vorhanden) |
-| 5 | Branch-Purge ("30+ lokale Branches") | wird in #946 weitergeführt, nicht in #547 | Guide `:190-194`; Task 10 |
-| 5b | Per-Harness- vs. zentrales Config-Verzeichnis | **offen**, nicht in Entscheidung 20 genannt (A-Q1) | Guide `:195-199` |
+| 5 | Branch-Purge ("30+ lokale Branches") | wird in #946 weitergeführt; zusätzlich Punkt 4 im Follow-up-Issue (Entscheidung 39) | Guide `:190-194`; Task 10 |
+| 5b | Per-Harness- vs. zentrales Config-Verzeichnis | **offen**, ins Follow-up-Issue (Entscheidung 39) | Guide `:195-199` |
 | 6 | Offene Frage Strategy A/B | A umgesetzt, **B offen**, braucht eigene RFC-Runde | Guide `:176-182` |
 | 7 | Offene Frage 3. Harness | **offen** (kein Mechanismus, wie ein Tool den Slot belegt) | Guide `:183-185` |
 
@@ -213,7 +213,7 @@ Die vier Vorschlagspunkte des RFC gegen den Code (in `W` gelesen):
 
 Kommentartext `.tmp/phase-a/comments/547.md`:
 ```markdown
-Geprüft gegen origin/main 9aa0e0c0. Der RFC ist im Kern umgesetzt, drei Punkte sind bewusst offen.
+Geprüft gegen origin/main 9aa0e0c0. Der RFC ist im Kern umgesetzt, fünf Punkte sind bewusst offen.
 
 Umgesetzt:
 - Getrennte Checkouts je Harness statt Worktrees, mit Begründung: `docs/guides/cross-harness-dev-isolation.md:14-41`.
@@ -223,22 +223,26 @@ Bewusst offen (Guide Zeilen 171-199, "Open points / Follow-ups"):
 1. Strategy B (Runtime-Verlinkung der Checkouts): braucht eine eigene RFC-Runde.
 2. Auswahl des dritten Harness: kein Mechanismus, wie ein Tool den Slot `third.yaml` belegt.
 3. Task-Partitionierung je Harness: `default-providers` ist nur ein Hinweis.
+4. Branch-Purge gemergter lokaler Branches: Umsetzung läuft in #946.
+5. Per-Harness- vs. zentrales Config-Verzeichnis: offene RFC-Frage.
 
-Der Branch-Purge (Guide-Punkt 4) läuft in #946. Schließe als erledigt; die drei offenen Punkte sind im Follow-up-Issue #<FU> erfasst (Guide `:171-199` bleibt Quelle).
+Schließe als erledigt; die fünf offenen Punkte sind im Follow-up-Issue #<FU> erfasst (Guide `:171-199` bleibt Quelle).
 ```
-Antwortet der User auf A-Q1 mit "ja", ergänzen beide Texte (Kommentar und Follow-up) einen Punkt 4 "Per-Harness- vs. zentrales Config-Verzeichnis (Guide `:195-199`)" und "drei" wird zu "vier".
+A-Q1 ist durch Entscheidung 39 beantwortet: alle fünf Guide-Punkte (`:176-199`, gegen den Guide geprüft) gehen ins Follow-up-Issue, auch Punkt 4 (Branch-Purge, Querverweis #946) und Punkt 5.
 - [ ] Step 1 (vorab, ohne Anlage, schreibt nur nach `.tmp/`): Datei `.tmp/phase-a/comments/547-followup.md` mit folgendem Text anlegen:
   ```markdown
   Follow-up zu #547 (RFC "Cross-Harness-Dev-Isolation", Teil "Isolation per Checkout und Harness-Config" ist umgesetzt).
 
-  Offene Punkte laut `docs/guides/cross-harness-dev-isolation.md:171-199` (Stand origin/main 9aa0e0c0; Guide-Punkt 4, Branch-Purge, läuft in #946):
+  Offene Punkte laut `docs/guides/cross-harness-dev-isolation.md:171-199` (Stand origin/main 9aa0e0c0):
   1. Strategy B (Runtime-Verlinkung der Checkouts): braucht eine eigene RFC-Runde (Guide `:176-182`).
   2. Auswahl des dritten Harness: kein Mechanismus, wie ein Tool den Slot `config/harnesses/third.yaml` belegt (Guide `:183-185`).
   3. Task-Partitionierung je Harness: `default-providers` ist nur ein Hinweis (Guide `:186-189`).
+  4. Branch-Purge gemergter lokaler `agent/*`- und `feat/*`-Branches: sichere, dokumentierte Routine; Umsetzung läuft in #946 (Guide `:190-194`).
+  5. Per-Harness- vs. zentrales Config-Verzeichnis: offene RFC-Frage, Config-Drift vs. Single Source of Truth (Guide `:195-199`).
 
-  Ziel: je Punkt eine Entscheidung oder ein eigenes Issue. Herkunft: Schließung von #547 (Entscheidung 20).
+  Ziel: je Punkt eine Entscheidung oder ein eigenes Issue. Herkunft: Schließung von #547 (Entscheidungen 20 und 39).
   ```
-- [ ] Step 2 (erst nach Freigabe der Phase-A-Ausführung): Follow-up-Issue anlegen: `$GH issue create --title "design: harness follow-ups (strategy B, third harness, task partitioning)" --body-file .tmp/phase-a/comments/547-followup.md`. Ausgegebene Nummer notieren als `<FU>`.
+- [ ] Step 2 (erst nach Freigabe der Phase-A-Ausführung): Follow-up-Issue anlegen: `$GH issue create --title "design: harness follow-ups (strategy B, third harness, partitioning, purge, config dir)" --body-file .tmp/phase-a/comments/547-followup.md`. Ausgegebene Nummer notieren als `<FU>`.
 - [ ] Step 3: Platzhalter `#<FU>` in `.tmp/phase-a/comments/547.md` durch die Nummer aus Step 2 ersetzen, dann `$GH issue comment 547 --body-file .tmp/phase-a/comments/547.md`.
 - [ ] Step 4: `$GH issue close 547 --reason completed`.
 - [ ] Step 5: `$GH issue view 547 --json state,stateReason -q '.state + " " + .stateReason'` — Erwartung: `CLOSED COMPLETED`. `$GH issue view <FU> --json state -q .state` — Erwartung: `OPEN`.
@@ -588,7 +592,7 @@ Nach Task 7 (Marker gemergt), nach Task 9 (Merge #1218 in `9aa0e0c0` bestätigen
 - Jeder Task hat genau eine Rolle (`developer`, `git`, `validator`) und messbare Akzeptanzkriterien (Befehl plus Erwartung).
 - Keine TBD/TODO/Platzhalter außer den PR-Nummern des Marker-PRs (existieren erst nach Task 7) und der Follow-up-Nummer `<FU>` in Task 3b (entsteht erst bei Anlage).
 - Entscheidungen 12 und 13 eingehalten: #946 nur Tabelle plus `!`-Befehle, #885 nicht geschlossen. #1190: Auto-Close durch #1218 (`9aa0e0c0`) eingetreten (38f); Task 9 prüft und reicht den Beleg-Kommentar nach, ohne erneutes Schließen.
-- Entscheidungen 17, 19, 20, 21, 24 eingehalten: ein PR für Phase A; #1186 in Phase E; #547 schließen plus Follow-up-Issue (Anlage nur nach Freigabe); #1007 schließen mit benannten Abweichungen; #1086g nur Querverweis, Aktion in Phase C.
+- Entscheidungen 17, 19, 20, 21, 24, 39 eingehalten: ein PR für Phase A; #1186 in Phase E; #547 schließen plus Follow-up-Issue mit fünf Guide-Punkten (Anlage nur nach Freigabe); #1007 schließen mit benannten Abweichungen; #1086g nur Querverweis, Aktion in Phase C.
 - Entscheidungen 35-38 eingehalten: 35/36 ohne Phase-A-Bezug; 38c konsistent mit dem #1086g-Querverweis; 38e (Texte ohne Closing-Keywords, Kommentar vor manuellem Schließen) in Global Constraints, Task 6, Task 7 umgesetzt; 38f (#1190 bereits durch Auto-Close geschlossen) in Task 9 als Prüf- und Nachtrags-Task umgesetzt, kein Schließen und kein Wiederöffnen.
-- A-N1/A-N2 durch Entscheidungen 20/21 beantwortet. Eine offene User-Frage: A-Q1 (Guide-Punkt 5 bei #547); Task 3b ist ohne Antwort mit den drei Punkten aus Entscheidung 20 ausführbar.
+- A-N1/A-N2 durch Entscheidungen 20/21 beantwortet, A-Q1 durch Entscheidung 39 (Task 3b mit fünf Punkten). Keine offene User-Frage in Phase A.
 - Signaturen und Zeilenanker sind mit Datei und Zeile belegt (in `W` gelesen) oder als "laut Sweep/PR-Text" markiert.
