@@ -24,7 +24,7 @@ branch: feat/phase-d-guards-hooks
 
 - Python 3.9-kompatibel (kein `X | Y`-Typsyntax ohne `from __future__ import annotations`, kein `match`); nur stdlib + PyYAML. Bash-Teile bash-3.2-kompatibel (kein `mapfile`, keine assoziativen Arrays).
 - Provider-agnostisch: Unterschiede über Config-Keys/Capability-Flags (z. B. `hook-agent-id` in `config/ai-providers.yaml:64`), nie über `if provider == "Name"`.
-- Commits: Englisch, Conventional Commits, Subject <= 72 Zeichen, ein Commit pro Task; Bodies später als Datei, hier nur Subject-Zeilen. Kein `Co-Authored-By` im Plan selbst gesetzt.
+- Commits: Englisch, Conventional Commits, Subject <= 72 Zeichen, ein Commit pro Task; Bodies später als Datei, hier nur Subject-Zeilen. Ein PR für die gesamte Phase D (Entscheidung 17). Trailer (z. B. `Co-Authored-By`) werden vom Task-Prompt wörtlich vorgegeben und vom Git-Agenten 1:1 übernommen (Entscheidung 25); der Plan selbst setzt keine Trailer.
 - Kein `isolation: "worktree"` beim Spawnen von Subagenten.
 - Tests: `python3 -m pytest <datei>::<test>`; Gesamtprüfung `python3 scripts/sync.py --validate`.
 - `hooks/1-generic/orchestrator-guard-impl.sh` ist Sicherheitsdatei (Convention boundary, siehe `rules/1-generic/branch-guard.md`). Keine Schwächung des fail-closed-Verhaltens; jede Änderung läuft gegen `tests/test_orchestrator_guard_hook.py` und `tests/test_hook_drift.py`.
@@ -40,7 +40,7 @@ branch: feat/phase-d-guards-hooks
 | #1217 | M | Verhaltensänderung im Guard, Hook-API-Frage offen | keine, Task 1 (nach Task 1a Hook-API-Prüfung) |
 | #1172 | S | Doku/Template, kein Code | entfällt |
 | #1176 | S | Template-Text + Test; End-to-End-Lauf manuell | entfällt |
-| #1168 | S nach neuer Entscheidung | Doku-Regel; Lint-Teil hängt an der Entscheidung | entfällt (siehe Offene Entscheidungen) |
+| #1168 | S | Doku-Regel; Lint entfällt (Entscheidung 25 = D-neu-1) | entfällt |
 | #1169 | M | Refactor einer Sicherheitsdatei, Benchmark | Task 5 (Mini-Spec-Gate) |
 
 ## File Structure
@@ -74,15 +74,15 @@ branch: feat/phase-d-guards-hooks
 ## Reihenfolge und Abhängigkeiten
 
 ```
-Strom A (#1181):   Plan-Block T1..T16 (Referenz)  -->  Gate G-A
-Strom B (Doku):    Task 2 (#1172) -> Task 3 (#1176) -> Task 4 (#1168, nach Entscheidung)
+Strom A (#1181):   Phase F (#1188) fertig  -->  Plan-Block T1..T16 (Referenz)  -->  Gate G-A   (Entscheidung 19)
+Strom B (Doku):    Task 2 (#1172) -> Task 3 (#1176) -> Task 4 (#1168, Entscheidung 25 beantwortet)
 Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
                    Task 0 (Spec #1210 Gate)
                    Task 5 (Spec-Gate #1169) -> Task 6 (#1169 Bench) -> Task 7 (#1169 Single-Parse)
                    -> Task 8 (#1210 Impl) -> Task 9 (#1217 Impl)
 ```
 
-- Strom C nach Strom A: #1181 T16 (`orchestrator-guard-impl.sh`, Plan `:1139`) läuft zuerst, danach Task 7/8/9 (gleiche Datei, nie parallel).
+- Strom A startet erst nach Phase F (#1188); Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141 (Entscheidung 19). Strom C nach Strom A: #1181 T16 (`orchestrator-guard-impl.sh`, Plan `:1139`) läuft zuerst, danach Task 7/8/9 (gleiche Datei, nie parallel).
 - Strom B ist disjunkt zu A und C (Templates/Rules, andere Dateien) und kann parallel laufen. Ausnahme: Task 2/3/4 berühren `agents/1-generic/orchestrator.md` bzw. `git.md`. Die #1181-Doku-Tasks (T11) berühren diese Dateien laut Plan nicht (Plan nennt: use-orchestrator.md "nicht von #1181 geändert", Spec `:857`). Nicht gegen den Plan T11-Dateiliste geprüft, siehe Nicht verifiziert.
 - Phase-Abhängigkeit (Roadmap Welle 3): Phase C (Guard-Pfade, `hooks.py`) vor D. Task 1a und die Specs (Task 0, 1) dürfen vorher laufen (reine Dokumente).
 
@@ -92,14 +92,14 @@ Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
 
 **Role:** `concept-specifier` (Spec), `concept-reviewer` (Review), User-Freigabe.
 **Files:** Create `docs/specs/2026-11-11-guard-role-attribution-spec.md`.
-**Interfaces:** Consumes Issue #1210, Entscheidung 2 (Harness-Feld, Rolle aus dem Hook-Payload), Spec-Abschnitt #1181 §3.3.1/D18. Produces freigegebene Spec, Voraussetzung für Task 8.
+**Interfaces:** Consumes Issue #1210, Entscheidung 2 (Harness-Feld, Rolle aus dem Hook-Payload; bindend nur bei positiver Evidenz, siehe Offene Entscheidungen (neu, ungeklaert) Punkt 1), Spec-Abschnitt #1181 §3.3.1/D18. Produces freigegebene Spec, Voraussetzung für Task 8.
 
 - [ ] Step 1: Payload-Evidenz sammeln. Frage: Liefert ein PreToolUse-Payload ein Rollenfeld (z. B. `agent_type`), außer `agent_id`? Im Repo belegt: nur `agent_id` (`orchestrator-guard-impl.sh:262-269`, Capability `hook-agent-id`, `config/ai-providers.yaml:64`). Ein Rollenfeld ist im Repo nicht belegt. Externe Claude-Code-Hook-Doku (code.claude.com, im Guard `:265` zitiert) lesen und Feldname, Auslöser und Fälschbarkeit (kann ein Subagent das Feld beeinflussen?) dokumentieren.
 - [ ] Step 2: Spec-Abschnitte schreiben: Payload-Feld (Name, Quelle), Fälschbarkeit (Threat-Model: Subagent mit Bash schreibt `#agent-meta:agent=<role>`, `:333`), Fallback bei fehlendem Feld (Provider ohne Feld: Sentinel bleibt wie heute, ausdrücklich als Convention boundary, nicht Security boundary, Terminologie `rules/1-generic/branch-guard.md`), Fail-Verhalten (Feld vorhanden und != Sentinel-Rolle: Reject mit Grund, `git`-Sentinel-Pfad unverändert, AC-3 aus #1210), Capability-Flag statt Provider-Name (analog `hook-agent-id`), Testmatrix.
 - [ ] Step 3: Review durch `concept-reviewer`; Findings einarbeiten.
 - [ ] Step 4: User-Freigabe einholen. Erst dann `Status: APPROVED` setzen.
 - Akzeptanz: Datei existiert, enthält je einen Abschnitt zu Payload-Feld, Fälschbarkeit, Fallback, Reject-Meldung, Testmatrix; Kopf `Status: APPROVED` nur nach User-Ja; `python3 scripts/sync.py --validate` Exit 0.
-- Wenn die Evidenz zeigt, dass kein vertrauenswürdiges Rollenfeld existiert: Spec dokumentiert das, schlägt Option 3 des Issues (Convention boundary dokumentieren) vor und meldet es als neue Entscheidung (siehe Offene Entscheidungen), statt Option 2 (Secret) zu erfinden.
+- Wenn die Evidenz zeigt, dass kein vertrauenswürdiges Rollenfeld existiert: Spec dokumentiert das und setzt D-neu-4 (Entscheidung 34) um: Convention boundary dokumentieren (Option 3 des Issues). Option 2 (Secret) entfällt. Das Ergebnis ist erst nach Step 1 final.
 - [ ] Step 5: commit `docs: spec guard role attribution via payload field (#1210)`
 
 ### Task 1a: Hook-API-Prüfung `ask` vs. exit 2 (Vorbedingung für Task 1)
@@ -137,12 +137,12 @@ Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
 **Files / Interfaces:** vollständig im Referenzplan, §4 File-Structure-Map `:279` und §7 Interfaces `:1200`. Dieser Plan dupliziert sie nicht.
 **Ausführungsreihenfolge (Plan `:60`):** T1 -> T15 -> T2 -> T3 -> T4 -> T5 -> T6 -> T7 -> T8 -> T9 -> T16 -> T10 -> T11 -> T12 -> T13 -> T14.
 
-- [ ] Step A1 (Freshness, vor Start): Alle `datei:zeile`-Anker des Referenzplans gegen `a3d65da4` prüfen (z. B. `scripts/lib/auto_commit.py:127-153`, `scripts/lib/sync_pipeline.py:1894`, `scripts/lib/provider_transform.py:854-870`, `config/ai-providers.yaml:230-251`). Abweichungen als Änderungsnotiz in den Referenzplan, nicht den Plan neu schreiben. Hinweis: Roadmap-Basis ist `a41745ed` bzw. `a3d65da4`, Plan-Basis `aaed14c2` (v2.0.0-beta.8). Seit dem Plan wurde u.a. die Orchestrator-Topologie (#1190, PR #1215/#1216) geändert, die `orchestrator.md` und `hooks.py` berührt. Nicht geprüft, ob das T5/T8/T16 betrifft.
-- [ ] Step A2: Abhängigkeit zu Phase C: Referenzplan `:17` setzt `execution-order: #1187 -> #1186 -> #1188 -> #1181 -> #1141`. In der Roadmap steht #1141 in Phase C (Welle 2), #1186 in E (Welle 2), #1188 in F (Welle 3). Die Reihenfolge des Referenzplans ("#1181 nach #1186 und #1188") widerspricht der Roadmap-Welle 3 für D vs. F (D parallel zu F). Siehe Abweichung unten und Offene Entscheidungen.
+- [ ] Step A1 (Freshness, vor Start): Alle `datei:zeile`-Anker des Referenzplans gegen `a3d65da4` prüfen (z. B. `scripts/lib/auto_commit.py:127-153`, `scripts/lib/sync_pipeline.py:1894`, `scripts/lib/provider_transform.py:854-870`, `config/ai-providers.yaml:230-251`). Abweichungen als Änderungsnotiz in den Referenzplan, nicht den Plan neu schreiben. Hinweis: Roadmap-Basis ist `a41745ed` bzw. `a3d65da4`, Plan-Basis `aaed14c2` (v2.0.0-beta.8). Seit dem Plan wurde u.a. die Orchestrator-Topologie (#1190, PR #1215/#1216) geändert, die `orchestrator.md` und `hooks.py` berührt. Nicht geprüft, ob das T5/T8/T16 betrifft. Nach Rebase auf origin/main `9aa0e0c0` (PR #1218 inkl. Topologie-Arbeit) Zeilenanker und Plan-Passung erneut prüfen (Roadmap nennt Plan-Basis `aaed14c2`).
+- [ ] Step A2: Reihenfolge (Entscheidung 19, beantwortet): Kette `#1187 -> #1186 -> #1188 -> #1181 -> #1141` (Referenzplan `:17`). #1141 verlässt Phase C (Welle 2) und folgt auf #1188 (Phase F). Strom A startet erst nach Phase F. Roadmap-Wellen anpassen (Phase C = 11 Issues, F = 7 Issues, Summe 89). Ob #1187 umgesetzt ist, prüft die E/F-Planung als Check-Task, nicht dieser Plan.
 - [ ] Step A3: T1..T16 gemäß Referenzplan ausführen, ein Commit pro Task (Subjects im Referenzplan).
 - Akzeptanz (Gate G-A): Referenzplan-Abschnitt §11 (AC -> Task) vollständig abgehakt; `python3 scripts/sync.py --validate` Exit 0; `python3 -m pytest tests/test_orchestrator_guard_hook.py` grün; kein Render-Diff gegenüber Baseline ohne `authority_overrides` bis auf Allowlist `version: 2` (Plan `:76-80`).
 
-**Abweichung zur Roadmap (#1181):** Roadmap Phase D (Welle 3) hängt von "#1181 braucht freigegebene Spec"; die Spec ist bereits APPROVED. Ob die Spec-/Plan-Freigabe noch aktuell ist (Basis `aaed14c2` vs. `a3d65da4`), nicht verifiziert. Reihenfolge-Konflikt mit Phase F (#1188) siehe oben.
+**Abweichung zur Roadmap (#1181):** Roadmap Phase D (Welle 3) hängt von "#1181 braucht freigegebene Spec"; die Spec ist bereits APPROVED. Ob die Spec-/Plan-Freigabe noch aktuell ist (Basis `aaed14c2` vs. `a3d65da4`), nicht verifiziert. Reihenfolge-Konflikt mit Phase F (#1188) durch Entscheidung 19 gelöst (Strom A nach F).
 
 ---
 
@@ -167,7 +167,7 @@ Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
 **Interfaces:** Consumes `primary-role-tools: [SendMessage, TaskStop]` (`config/ai-providers.yaml:133`), BARRIER Schritt 6 (`orchestrator.md:266`). Produces dokumentierte Wartestrategie (eine) + Timeout-Pfad.
 
 - [ ] Step 1: Failing Test in `tests/test_orchestrator_worker_report_contract.py`: `test_orchestrator_documents_single_async_wait_strategy` asserted, dass §7 (a) genau einen Satz "Wait strategy" enthält, (b) den Timeout-Pfad `TaskStop` + `STATUS: failed` nennt, (c) verbietet, den Turn beim Warten auf `run_in_background`-Worker zu beenden. Erwartung: FAIL.
-- [ ] Step 2: Text in §7 ergänzen. Wegen Abweichung (Monitor ist nicht gewährt) nur Strategien beschreiben, deren Tools vorhanden sind: blockierender Dispatch (Issue #265, bereits `:276`) als Standard; für Hintergrund-Worker Ergebnis über `SendMessage`/Task-Output einsammeln; bei Timeout `TaskStop` + Eintrag `status: timeout`/`failed` (BARRIER-Wrapper `status ∈ success | failed | timeout`, `:262`). `Monitor` nur nennen, wenn die Tool-Vergabe erweitert wird (siehe Offene Entscheidungen).
+- [ ] Step 2: Text in §7 ergänzen. Wegen Abweichung (Monitor ist nicht gewährt) nur Strategien beschreiben, deren Tools vorhanden sind: blockierender Dispatch (Issue #265, bereits `:276`) als Standard; für Hintergrund-Worker Ergebnis über `SendMessage`/Task-Output einsammeln; bei Timeout `TaskStop` + Eintrag `status: timeout`/`failed` (BARRIER-Wrapper `status ∈ success | failed | timeout`, `:262`). `Monitor` wird nicht genannt und nicht gewährt (D-neu-3 = Entscheidung 34: nur dokumentieren).
 - [ ] Step 3: Test PASS: `python3 -m pytest tests/test_orchestrator_worker_report_contract.py::test_orchestrator_documents_single_async_wait_strategy`; Regressionslauf `python3 -m pytest tests/test_orchestrator_worker_report_contract.py tests/test_orchestrator_compact_sections.py`.
 - [ ] Step 4: End-to-End-Nachweis (Issue-AC 1) ist ein manueller Harness-Lauf, nicht per pytest erzeugbar. Protokoll der Beobachtung (Dispatch, Wait, Result, Handback) in den Issue-Kommentar, nicht ins Repo. Wenn der Harness weiterhin vorzeitig zurückgibt: Issue bleibt offen mit Verweis, Phase D schließt nur den Doku-Teil.
 - [ ] Step 5: commit `docs: define async sub-agent wait strategy in orchestrator (#1176)`
@@ -175,14 +175,14 @@ Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
 
 ### Task 4: #1168 Trailer-Vorrang dokumentieren (S, nach Entscheidung)
 
-**Role:** `developer`. **Voraussetzung:** Entscheidung D-neu-1 (siehe Offene Entscheidungen) vom User.
+**Role:** `developer`. **Voraussetzung:** Entscheidung 25 (= D-neu-1) beantwortet: Task-Prompt-Trailer gewinnt, Git-Agent übernimmt ihn wörtlich. Nicht mehr blockiert.
 **Files:** Modify `agents/1-generic/git.md` (nach `:136`, "No leading BOM"-Absatz, neuer Absatz "Commit trailers"); Create `tests/test_git_template_commit_trailer_rule.py`.
-**Interfaces:** Consumes Entscheidung D-neu-1. Produces Vorrangregel an einer Stelle, vom Git-Template referenziert.
+**Interfaces:** Consumes Entscheidung 25. Produces Vorrangregel an einer Stelle, vom Git-Template referenziert.
 
-- [ ] Step 1: Failing Test `tests/test_git_template_commit_trailer_rule.py::test_git_template_states_trailer_precedence` (Rendern von `agents/1-generic/git.md`, Assert: enthält die Vorrangregel gemäß Entscheidung, z. B. "task prompt trailer wins over harness attribution" bzw. das Gegenteil). FAIL.
-- [ ] Step 2: Absatz in `git.md` einfügen. Empfohlene Regel (Vorschlag, bis zur Entscheidung nicht bindend): Der Git-Agent übernimmt eine im Task-Prompt wörtlich vorgegebene `Co-Authored-By`-Zeile 1:1 und leitet nie einen Modellnamen aus der eigenen Session ab.
+- [ ] Step 1: Failing Test `tests/test_git_template_commit_trailer_rule.py::test_git_template_states_trailer_precedence` (Rendern von `agents/1-generic/git.md`, Assert: enthält die Vorrangregel aus Entscheidung 25, Task-Prompt-Trailer gewinnt). FAIL.
+- [ ] Step 2: Absatz in `git.md` einfügen. Regel (verbindlich, Entscheidung 25): Der Git-Agent übernimmt eine im Task-Prompt wörtlich vorgegebene `Co-Authored-By`-Zeile 1:1 und leitet nie einen Modellnamen aus der eigenen Session ab.
 - [ ] Step 3: Test PASS: `python3 -m pytest tests/test_git_template_commit_trailer_rule.py::test_git_template_states_trailer_precedence`.
-- [ ] Step 4: Kein Lint im Guard. Begründung: es gibt keinen konfigurierten Soll-Wert (kein Key in `config/` oder `scripts/lib/`, Grep ohne Treffer), der Guard sieht nur die Bash-Kommandozeile, und der Soll-Wert steht nur im Task-Prompt. Ein Lint würde einen neuen Konfig-Key erfordern (Entscheidung D-neu-1 b).
+- [ ] Step 4: Kein Lint im Guard. Begründung: es gibt keinen konfigurierten Soll-Wert (kein Key in `config/` oder `scripts/lib/`, Grep ohne Treffer), der Guard sieht nur die Bash-Kommandozeile, und der Soll-Wert steht nur im Task-Prompt. Ein Lint würde einen neuen Konfig-Key erfordern; Entscheidung 25 wählt Option (a): ohne Key, ohne Lint.
 - [ ] Step 5: commit `docs: define commit trailer precedence for git agent (#1168)`
 - Akzeptanz: Test grün; `rules`/Template enthalten die Regel an genau einer Stelle (Grep-Zähler 1 im gerenderten `git.md`); Issue-AC 2 ("commit carries exactly that trailer, verified in test or dry run") wird per Text-Test NICHT erfüllt, sondern nur per Dry-Run mit echtem Git-Agenten-Dispatch. Das als Rest im Issue-Kommentar benennen.
 
@@ -194,9 +194,9 @@ Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
 **Files:** Create `docs/specs/2026-11-11-hook-single-parse-spec.md`.
 **Interfaces:** Consumes `hook_common.sh:63-110` (`hook_json_get`), `:128-131` (`hook_json_usable`), Aufrufer: Guard `:239,:269,:275,:280,:307,:384`.
 
-- [ ] Step 1: Spec legt fest: neue Funktion `hook_json_get_many <json> <path>...` (ein Interpreter-Start, NUL-getrennte Ausgabe, Konsum per `while IFS= read -r -d '' f` ohne `mapfile`, wegen bash 3.2), Fail-Closed-Semantik identisch zu `hook_json_get` (Fehler/Parsefehler: alle Felder = Default; fehlender Interpreter: Default), Surrogate-/Byte-Regeln aus v1.0.1 (Changelog `hook_common.sh:5`) unverändert, `hook_json_usable` bleibt (Probe, 1 Spawn).
+- [ ] Step 1: Spec legt fest: neue Funktion `hook_json_get_many <json> <path>...` (ein Interpreter-Start, NUL-getrennte Ausgabe, Konsum per `while IFS= read -r -d '' f` ohne `mapfile` und ohne `eval`, wegen bash 3.2; Entscheidung 28), Fail-Closed-Semantik identisch zu `hook_json_get` (Fehler/Parsefehler: alle Felder = Default; fehlender Interpreter: Default), Surrogate-/Byte-Regeln aus v1.0.1 (Changelog `hook_common.sh:5`) unverändert, `hook_json_usable` bleibt (Probe, 1 Spawn).
 - [ ] Step 2: Spec legt fest: Zielgröße. Ziel: Bash-Pfad im Guard von (laut Issue) 9 auf höchstens 5 Spawns (Probe + 1 Mehrfeld-Parse + Sentinel + Git-Scan + Strict-Config), Messwert per Benchmark (Task 6), nicht per Annahme.
-- [ ] Step 3: Review + Freigabe; `Status: APPROVED`.
+- [ ] Step 3: Review; User-Freigabe der Spec vor jeder Implementierung (Entscheidung 28); Abstimmung mit Phase H (#1161, Punkt 5), damit die Funktion nicht doppelt entsteht; `Status: APPROVED` erst nach User-Ja.
 - Akzeptanz: Spec enthält Funktionssignatur, Fehlerverhalten-Tabelle (Parsefehler, fehlender Interpreter, nicht-skalarer Wert, ungültiges UTF-8) und messbares Spawn-Ziel; Kopf `Status: APPROVED`.
 - [ ] Step 4: commit `docs: spec single-parse hook JSON extraction (#1169)`
 
@@ -269,15 +269,27 @@ Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
 
 - [ ] Step 1: `python3 scripts/sync.py --validate` Exit 0; `python3 -m pytest tests/test_orchestrator_guard_hook.py tests/test_hook_common_lib.py tests/test_hook_drift.py tests/test_repo_containment_hook.py tests/test_dod_push_check_hook.py tests/test_orchestrator_worker_report_contract.py` grün.
 - [ ] Step 2: Je Issue Evidenz-Kommentar vorbereiten (Dateien, Tests, offene Reste). Schließen nur nach Freigabe: #1181 (Plan komplett), #1172, #1169 (Messwerte). #1176 und #1168 nur schließen, wenn der manuelle/Dry-Run-Nachweis vorliegt, sonst offen mit Rest. #1210/#1217 je nach Ausgang der Spec.
-- Akzeptanz: Prüfbefehle grün; Commit-Subject-Liste der Phase vollständig (ein Commit je Task).
+- Akzeptanz: Prüfbefehle grün; Commit-Subject-Liste der Phase vollständig (ein Commit je Task); genau ein PR für Phase D (Entscheidung 17).
 
-## Offene Entscheidungen (neu)
+## Entscheidungen (beantwortet)
 
-1. **D-neu-1 (#1168): Vorrang Task-Prompt vs. Harness-Attribution.** Optionen: (a) Task-Prompt-Wert gewinnt, Git-Agent übernimmt ihn wörtlich und leitet nichts aus der Session ab (Empfehlung: entspricht Issue-Erwartung, Autorität liegt beim Aufrufer, kein neuer Konfigurationspunkt); (b) Harness-Attribution gewinnt; (c) (a) plus neuer Konfig-Key `commit-trailer` und Lint im Guard (größerer Umfang, neues Config-Schema, nur sinnvoll, wenn Projekte den Wert zentral setzen wollen). Bis zur Entscheidung ist Task 4 blockiert.
-2. **D-neu-2 (#1181 vs. Phase F): Reihenfolge.** Der APPROVED Plan #1181 fordert `#1186 -> #1188 -> #1181`, die Roadmap legt D (Welle 3) parallel zu F (#1188, Welle 3) und E (#1186) in Welle 2. Optionen: (a) D-Strom A erst nach F-Kern (#1188) starten (Empfehlung: folgt dem freigegebenen Plan, kostet Wartezeit); (b) Reihenfolge des Plans aufheben und #1181 vorziehen (Konfliktmatrix Plan `:255` neu prüfen). Task 0/1a/1/2/3/5/6 sind davon unabhängig und laufen vorab.
-3. **D-neu-3 (#1176): `Monitor`-Grant.** Das Issue verlangt Warten "with Monitor". `Monitor` wird dem Orchestrator nicht gewährt (nur `SendMessage`, `TaskStop`). Optionen: (a) nur dokumentieren mit vorhandenen Tools (Empfehlung, Task 3 plant das); (b) `Monitor` in `primary-role-tools` aufnehmen (Konfig-Änderung `config/ai-providers.yaml:133`, Provider-Whitelist `config/provider-tools.yaml` prüfen).
-4. **D-neu-4 (#1210, bedingt):** Ergibt Task 0 Step 1, dass kein Payload-Rollenfeld existiert, ist Entscheidung 2 nicht umsetzbar. Dann Wahl: (a) Convention boundary dokumentieren (Option 3 des Issues, Empfehlung), (b) per-Rolle-Secret (Option 2, fügt ein Secret zum Workspace hinzu). Nur relevant, wenn die Evidenz negativ ist.
+Quelle: Roadmap-Entscheidungen 17-34 (User-Antworten, bindend). Die Zuordnung D-neu-x zu Roadmap-Nummer steht je Punkt.
 
+1. **D-neu-1 (#1168) = Entscheidung 25:** Task-Prompt-Trailer gewinnt. Der Git-Agent übernimmt eine im Task-Prompt vorgegebene Trailer-Zeile wörtlich und leitet nichts aus der eigenen Session ab. Umsetzung Option (a): kein neuer Konfig-Key, kein Lint. Task 4 freigegeben.
+2. **D-neu-2 (Reihenfolge) = Entscheidung 19:** Kette `#1187 -> #1186 -> #1188 -> #1181 -> #1141`. Strom A (#1181) startet nach Phase F (#1188). Task 0, 1a, 1, 2, 3, 5, 6 sind davon unabhängig.
+3. **D-neu-3 (#1176) = Entscheidung 34:** Nur dokumentieren mit vorhandenen Tools (`SendMessage`, `TaskStop`). `Monitor` wird nicht gewährt; keine Änderung an `config/ai-providers.yaml:133`.
+4. **D-neu-4 (#1210, bedingt) = Entscheidung 34:** Ohne Payload-Rollenfeld: Convention boundary dokumentieren (Option 3 des Issues), Option 2 (Secret) entfällt. Endgültig erst nach Evidenz aus Task 0 Step 1.
+5. **Entscheidung 28 (#1169):** neue Funktion `hook_json_get_many` (ein Interpreter-Start, NUL-getrennt, `read -r -d ''`, bash 3.2, kein `eval`). Spec braucht User-Freigabe vor Implementierung; Abstimmung mit Phase H (#1161, Punkt 5). Task 5 und 7 entsprechend.
+6. **Entscheidung 17 (Phase-PR):** ein PR für Phase D, ein Commit je Task. Umgesetzt in Globalen Constraints und Task 10.
+
+## Offene Entscheidungen (neu, ungeklaert)
+
+Nicht durch Entscheidungen 17-34 gedeckt. Nicht entschieden, nicht geraten.
+
+1. **Konflikt Entscheidung 2 vs. D-neu-4 (#1210):** Entscheidung 2 setzt ein Payload-Rollenfeld voraus (Harness-Feld). D-neu-4 greift nur, wenn kein Feld existiert. Ob Entscheidung 2 bei positiver Evidenz und D-neu-4 sonst zusammen gelten, ist nicht ausdrücklich beantwortet. User-Bestätigung ausstehend; Task 8 bleibt bis dahin in beiden Varianten beschrieben.
+2. **#1172 Vorschlag 3 (Permission-Regel für den `git`-Agenten):** Ob dies eine Provider-Permission-Konfiguration im Repo erlaubt, ist nicht belegt. Task 2 dokumentiert nur den Merge-Pfad.
+3. **Ergebnis Task 1a (`ask` je Provider):** Umgang bei fehlendem `ask`-Support folgt Entscheidung 1 (nicht Teil von 17-34: Spec überarbeiten, nicht erzwingen). Offen bis Task 1a-Ergebnis vorliegt.
+4. **#1217 Audit `approved`/`denied`:** Ob ein Hook diese Entscheidung überhaupt sieht, ist nicht belegt. Spec begrenzt Audit auf `asked`, bis Evidenz vorliegt (Task 1, Step 2).
 ## Frische-Check-Referenzen
 
 - docs/plans/2026-11-09-commit-authority-grant-plan.md
@@ -350,10 +362,15 @@ Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
 - issue: 1186
 - issue: 1188
 - issue: 1141
+- issue: 1161
+- issue: 1187
+- issue: 1218
+- origin/main `9aa0e0c0` (Stand nach PR #1218)
 
 ## Nicht verifiziert
 
 - Nichts ausgeführt: weder Tests noch Benchmark noch `--validate`. Alle erwarteten Ergebnisse sind Planannahmen.
+- origin/main liegt auf `9aa0e0c0` (PR #1218 inkl. Topologie-Arbeit). Guard-Zeilenanker (`orchestrator-guard-impl.sh`, `hook_common.sh`) und die Passung des #1181-Plans gegen diesen Stand sind nicht geprüft; nach Rebase erneut prüfen (Plan-Basis `aaed14c2`).
 - Hook-API für `ask` bei Claude Code: nicht verifiziert (Task 1a). Im Repo keine Claude-Belege, `review-policy-gate.sh` existiert nicht.
 - Ob ein Payload-Rollenfeld existiert (Entscheidung 2): nicht verifiziert (Task 0 Step 1).
 - Strict-Mode-Config-Lesen im Guard (`:1395-1490`) und Git-Scan-Aufruf wurden nicht Zeile für Zeile auf Python-Spawns gezählt; die Spawn-Zahl 9 aus dem Issue ist nicht nachgemessen. Ziel "<= 5" ist ein Planwert.
@@ -372,4 +389,5 @@ Strom C (Hooks):   Task 1a -> Task 1 (Spec #1217 Gate)
 - Dateikonflikte: `orchestrator-guard-impl.sh` nur sequentiell (Block A T16 -> Task 7 -> Task 8 -> Task 9); `orchestrator.md` Task 2 vor Task 3; `git.md` Task 2 vor Task 4.
 - Signaturen mit file:line belegt für `hook_json_get` (`hook_common.sh:63`), `hook_json_usable` (`:128`), `hook_known_tool_name` (`:169`), `hook_audit_log_append` (`:264`), Guard-Anker (`:239,:262-269,:326,:418-481,:1383-1392,:1535`). `hook_json_get_many` ist neu (Signatur in Task 5 festgelegt).
 - Keine Platzhalter-Texte; offene Punkte stehen unter Offene Entscheidungen und Nicht verifiziert.
-- Offene Lücke: Status bleibt DRAFT, bis User die vier Entscheidungen beantwortet.
+- Entscheidungen 17-34 eingearbeitet: 19 (Reihenfolge), 17 (ein PR, ein Commit je Task), 25 (#1168), 28 (#1169), 34 (D-neu-3, D-neu-4). Status bleibt DRAFT bis User-Freigabe der Specs (Task 0, 1, 5). Offene Punkte stehen unter "Offene Entscheidungen (neu, ungeklaert)".
+- Frische-Check: Stand `9aa0e0c0`; Zeilenanker und #1181-Plan-Passung nach Rebase erneut prüfen (siehe Nicht verifiziert).
