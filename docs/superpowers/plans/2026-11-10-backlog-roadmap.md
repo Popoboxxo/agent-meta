@@ -1,9 +1,9 @@
 # Backlog-Roadmap 2026-11-10
 
 > Status: APPROVED (User, 2026-11-11)
-> Datum: 2026-11-10 | Entscheidungen eingearbeitet: 2026-11-10/11 (Entscheidungen 1-38, Stand 2026-11-11) | Basis Phasenpläne: origin/main `9aa0e0c0` (inkl. PR #1218; Rebase erledigt) | Sweep-Basis: `a41745ed` | Zeilenanker: bei Ausführung neu messen | Branch: `docs/backlog-roadmap`
+> Datum: 2026-11-10 | Entscheidungen eingearbeitet: 2026-11-10/11 (Entscheidungen 1-53, Stand 2026-11-11) | Basis Phasenpläne: origin/main `9aa0e0c0` (inkl. PR #1218; Rebase erledigt) | Sweep-Basis: `a41745ed` | Zeilenanker: bei Ausführung neu messen | Branch: `docs/backlog-roadmap`
 
-**Goal:** Die 89 Issues dieses Plans (Sweep-Universum; #1190 ist inzwischen automatisch geschlossen, Beleg in Phase A) und die offenen PRs #1145, #1148 (#1218 gemergt) in Phasen ordnen, die je ein Branch und ein PR sind.
+**Goal:** Die 90 Issues dieses Plans (89 aus dem Sweep-Universum plus #1187, Entscheidung 49; #1190 ist inzwischen automatisch geschlossen, Beleg in Phase A) und die offenen PRs #1145, #1148 (#1218 gemergt) in Phasen ordnen, die je ein Branch und ein PR sind (Ausnahmen: Abschnitt 4, Entscheidungen 18, 36, 52, 53).
 **Architecture:** Reiner Ordnungs- und Entscheidungsplan. Jede Phase bekommt später einen eigenen Phasenplan im Plan-Template (`Files:`/`Interfaces:`, TDD-Steps).
 **Tech Stack:** Python 3.9+ (stdlib, PyYAML-Ausnahme), pytest, GitHub Actions CI.
 **Spec:** Roadmap, keine Spec. Die Phasenpläne verweisen jeweils auf ihre eigene freigegebene Spec. M/L/XL-Arbeit (Phase I, #1210, #1106 usw.) braucht vor Planung `Status: APPROVED`.
@@ -31,6 +31,8 @@ Quelle: 6 Subagent-Sweeps gegen `a41745ed`. Spalte "Prüfstand": **Main Chat gep
 | SCHON_GEBAUT | 6 | 7 |
 | DOPPELT | 1 | 1 |
 | Summe | 89 | 89 |
+
+Die Sweep-Zähler gelten für die 89 Sweep-Issues. #1187 (Entscheidung 49) ist nicht Teil des Sweeps und wird hier nicht verbucht; Phasensumme dadurch 90.
 
 Abweichung zu den Auftragszählern (Sweep-Stand `a41745ed`): #1190 von TEILWEISE nach SCHON_GEBAUT (PR #1218 gemergt 9aa0e0c0, Issue automatisch geschlossen 2026-11-11T06:41:32Z; Entscheidung 38f). #1190 bleibt Eintrag der 89 und wird in Phase A per Beleg-Kommentar abgeschlossen.
 
@@ -146,14 +148,14 @@ Abweichung zu den Auftragszählern (Sweep-Stand `a41745ed`): #1190 von TEILWEISE
 | B | Kleine Bugs (S) | 1194, 1197, 1205, 1206, 1207, 1213, 1214, 1139, 1170, 1174, 1173, 898, 317 | 13 |
 | C | Sync/Config-Robustheit | 1142, 1085, 1086, 1155, 1195, 1208, 1189, 1182, 1183, 1180, 1000 | 11 |
 | D | Guards/Hooks/Commit-Authority | 1181, 1210, 1217, 1172, 1176, 1168, 1169, 1141 (letzter Teil nach #1181, Entscheidung 35) | 8 |
-| E | Artefaktorte | 1186, 1198, 1199, 1200, 1209 (eigener PR nach APPROVED-Spec, Entscheidung 36) | 5 |
+| E | Artefaktorte | 1187 (erster Block, Entscheidung 49), 1186, 1198, 1199, 1200, 1209 (eigener PR nach APPROVED-Spec, Entscheidung 36) | 6 |
 | F | Label-Taxonomie | 1188, 1201, 1202, 1203, 1204, 1211 | 6 |
 | G | Provider (Gemini/Antigravity/Opencode/Mammouth) | 854, 860, 1160, 1171, 1175, 800, 814 | 7 |
 | H | Kontext/Token/Eval | 969, 1161, 1115, 1014, 778, 779, 780, 960, 1167, 1158, 1159 | 11 |
 | I | Features/RFC (Concept, dann Spec, dann Approval-Gate) | 329, 330, 339, 548, 676, 679, 681, 783, 820, 832, 877, 896, 957, 958, 1004, 1106, 1113 | 17 |
-| Summe | | | 11+13+11+8+5+6+7+11+17 = **89** |
+| Summe | | | 11+13+11+8+6+6+7+11+17 = **90** |
 
-Jede der 89 Nummern steht in genau einer Phase (gegen die Sweep-Liste geprüft, keine fehlende, keine doppelte).
+Jede der 90 Nummern steht in genau einer Phase (89 gegen die Sweep-Liste geprüft, keine fehlende, keine doppelte; #1187 zusätzlich in E, Entscheidung 49).
 
 ### Auflösungen gegenüber dem Vorschlag
 
@@ -168,7 +170,8 @@ Jede der 89 Nummern steht in genau einer Phase (gegen die Sweep-Liste geprüft, 
 - #977 (Tracker) in A statt H: reiner Tracker-Update, kein Code.
 - #885 zählt weiter in A, wird aber dort nicht geschlossen (Entscheidung 13). Schließen ist ein eigener Schritt am Ende der letzten Welle.
 - #1141 wandert von C nach D, als letzter Teil nach #1181 (Entscheidung 19, präzisiert durch Entscheidung 35): C 11, D 8, F 6. Konflikt gelöst (7b, Entscheidung 35).
-- Abweichung vom Vorschlag: keine weitere außer #1141. Phasenschnitt sonst unverändert.
+- #1187 neu in Phase E als erster Block (Entscheidung 49): nicht unter den 89 Sweep-Issues, Wiederöffnen nur nach User-Freigabe. E = 6, Summe 90.
+- Abweichung vom Vorschlag: keine weitere außer #1141 und #1187. Phasenschnitt sonst unverändert.
 
 ### Bewusst offen gelassen
 
@@ -182,14 +185,14 @@ Jede der 89 Nummern steht in genau einer Phase (gegen die Sweep-Liste geprüft, 
 | #885 | Epic bleibt OFFEN, bis alle Issues dieses Plans erledigt sind (Entscheidung 13); Phase A schließt es nicht, Restpunkte werden nicht einzeln neu angelegt |
 | #946 | Löschung erst nach Freigabe der Branch/Stash-Tabelle (Entscheidung 12); destruktive Befehle nie umgangen |
 | #1175 | Frage, nicht verifizierbar, Opencode-Quelle ungelesen |
-| Phase I (Rest) | erst Concept, dann Spec, dann Freigabe; keine Umsetzung in diesem Plan |
+| Phase I (Rest) | erst Concept, dann Spec, dann Freigabe (Doku-PR je Issue, Entscheidung 53); Umsetzung später in eigenen Phasen J1, J2, ... |
 | #969 Baseline-Run | kostenpflichtig: nur nach Kostenschätzung und ausdrücklichem User-Ja (Entscheidung 11) |
 
 ### Phase A Detail (Hygiene)
 
 Keine Umsetzung vor Freigabe. Schließen nur mit Evidenz-Kommentar. Auto-Close-Regel (Entscheidung 38e): PR- und Commit-Texte ohne Schlüsselwörter Closes/Fixes/Resolves; Kommentar zuerst, dann manuell schließen.
 
-- Schließkandidaten: #547 (Evidenz dünn, siehe "Nicht verifiziert"), #857, #858, #1007 (7 Punkte nicht einzeln verglichen), #1116, #1151.
+- Schließkandidaten: #547 (Evidenz dünn, siehe "Nicht verifiziert"; Folge-Issue mit allen fünf offenen Guide-Punkten aus `docs/guides/cross-harness-dev-isolation.md:176-199`, Entscheidung 39), #857, #858, #1007 (7 Punkte nicht einzeln verglichen), #1116, #1151.
 - #1150: DOPPELT von #1186, schließen mit Verweis.
 - #1190 (Entscheidung 38f): PR #1218 ist gemergt (9aa0e0c0, 2026-11-11T06:41:30Z); das Issue wurde automatisch geschlossen (2026-11-11T06:41:32Z, stateReason COMPLETED, ohne Kommentar). Kein Wiederöffnen. Check-Task am Ausführungstag: `gh issue view 1190` neu lesen, danach Beleg-Kommentar nachreichen (nach Freigabe Phase A).
 - Dependabot #1145/#1148: Duplikate. Ursache: pytest-split 0.11.0 braucht Python >=3.10, die 3.9-Jobs scheitern. Vorgeschlagene Marker-Lösung in `tests/requirements.txt`:
@@ -210,26 +213,25 @@ pytest-split>=0.11.0; python_version >= "3.10"
 
 ## 3. Ausführungswellen
 
-Eine Phase = ein Branch von origin/main = ein PR (Entscheidung 17). Strikte Ausnahmen (Entscheidung 36): nur #1086i (eigener PR direkt nach dem übrigen C, Entscheidung 18) und #1209 (eigener PR erst nach APPROVED-Spec). Squash-Merge nach grüner CI, kein Admin-Bypass.
+Eine Phase = ein Branch von origin/main = ein PR (Entscheidung 17). Ausnahmen: #1086i (eigener PR direkt nach dem übrigen C, Entscheidung 18); #1209 (eigener PR erst nach APPROVED-Spec, Entscheidung 36); gesperrte/spec-gesteuerte Tasks in einem Nachfolge-PR derselben Phase, max. 2 PRs je Phase (Entscheidung 52); Phase I: Doku-PR je Issue (Entscheidung 53). Squash-Merge nach grüner CI, kein Admin-Bypass.
 
 | Welle | Phase | Hängt ab von | Parallel zu | Begründung |
 |---|---|---|---|---|
 | 0 | A | #1218 gemergt (9aa0e0c0, erfüllt; Beleg-Kommentar für #1190 offen) | restliche A-Aktionen sofort nach Freigabe | CI-Fix pytest-split entlastet alle folgenden PRs; #946-Tabelle zur Freigabe vorlegen |
 | 1 | B | A (CI grün) | G-Vorarbeiten nur lesend | kleine Fixes; berührt u.a. `context.py` (`apply_settings_surface_shape`, 9aa0e0c0 `:1815`), `spec_plan.py`, `admin-server.py`/`admin-ui.html` (#1173, #898), viz-dashboard (#317) |
-| 2 | #1187 (Vorlauf, nicht in den 89) | A | — | Kettenstart laut genehmigtem Plan; Status unklar, Prüfung im E-Plan, nicht raten (Entscheidung 19) |
 | 2 | C (ein PR, ein Commit je Task; #1189-Tasks als Commits in diesem PR, Entscheidung 36) | B (gleiche Dateien `context.py`, `sync_pipeline.py`); #1000 braucht freigegebene Mini-Spec | — (E nicht dateidisjunkt, läuft nach C) | Robustheit vor Feature-Arbeit; #1141 nicht in C (Entscheidung 35: in D); #1086i eigener PR direkt nach dem übrigen C (Entscheidung 18) |
-| 2 | E (ein PR ohne #1209) | #1187 (Status geklärt), A, C (nicht dateidisjunkt: `sync_pipeline.py`, `config.py`, `admin-server.py`; Plan E `:64`, Plan C `:7`) | — | Spec+Plan APPROVED (#1186); Kette #1187 -> #1186, vor F; #1209 eigener PR nach APPROVED-Spec (Entscheidung 36) |
-| 3 | F (ein PR) | E (Templates/Preset-Dateien), #1188 Spec+Plan APPROVED | übrige D-Streams (nicht #1181) | #1203 vor Kern-T21 (Plan F Task 1, Issue "vor oder mit"); #1211 nach Kern (Pilot-Gate); #1141 gehört nicht mehr zu F (Entscheidung 35) |
+| 2 | E: Block 1 #1187 (nachziehen, Entscheidung 49), dann Block 2 (ein PR ohne #1209) | A, C (nicht dateidisjunkt: `sync_pipeline.py`, `config.py`, `admin-server.py`; Plan E `:64`, Plan C `:7`) | — | Spec+Plan APPROVED (#1186, nennt #1187 als Voraussetzung 2); #1187 wieder öffnen nur nach User-Freigabe; Block 2 und F erst nach #1187-Block; Kette #1187 -> #1186, E vor F; #1209 eigener PR nach APPROVED-Spec (Entscheidung 36) |
+| 3 | F (ein PR; Task 2 #1201-Projektion gesperrt, Entscheidung 51, ggf. Nachfolge-PR nach 52) | E inkl. #1187-Block (Templates/Preset-Dateien), #1188 Spec+Plan APPROVED | übrige D-Streams (nicht #1181) | #1203 vor Kern-T21 (Plan F Task 1, Issue "vor oder mit"); #1211 nach Kern (Pilot-Gate); #1141 gehört nicht mehr zu F (Entscheidung 35) |
 | 3 | D, Stream A (#1181), danach #1141 als letzter Teil des D-PRs | F (#1188 zuerst, D stream A nach F), C (`hooks.py`, Guard-Pfade); #1181 und #1141 brauchen freigegebene Spec; Hook-API-Prüfung für `ask` vor der #1217-Spec | übrige D-Streams: Reihenfolge offen (Phasenplan D, Entscheidung 35 lässt Zuschnitt offen) | Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141 (Entscheidungen 1-2, 19, 35) |
 | 4 | G | A (Labels), B (#1170 vor #854), #1085/#1155-Flag aus C | — (H nicht dateidisjunkt) | #860 extern blockiert, #854 (Skills) wartet auf Runtime-Probe |
 | 4 | H | B, C, #1086i (Split), D (H-Task 10 nach D-Merge, `hook_json_get_many`); G für H-Tasks 10b/17/23/24 (`.meta-config/project.yaml` G-Task 8 = H-Task 17; Reihenfolge O-H7 offen) | — (G nicht dateidisjunkt) | #969: Schnittstelle auf Per-Testfall-Ergebnisse umbauen, dann McNemar; Baseline-Run nur nach Kostenschätzung und User-Ja |
-| 5 | I | je Item: Concept, Spec, Approval-Gate; Umsetzung #681/#1004-E/#1113 nach D (#1176, `orchestrator.md`); #832 nach C; #958, #820+#877 nach C und #1086i (Plan I) | untereinander | keine Umsetzung ohne `Status: APPROVED`; #877 und #820 gemeinsames Concept |
+| 5 | I (Doku-PR je Issue, Entscheidung 53) | je Item: Concept, Spec, Approval-Gate; Umsetzung in späteren Phasen J1, J2, ... je Issue mit eigenem Plan und PR; Umsetzung #681/#1004-E/#1113 nach D (#1176, `orchestrator.md`); #832 nach C; #958, #820+#877 nach C und #1086i (Plan I) | untereinander | keine Umsetzung ohne `Status: APPROVED`; #877 und #820 gemeinsames Concept |
 | 6 | Abschluss | alle Issues dieses Plans erledigt | — | #885 schließen (eigener Schritt) |
 
 Regeln:
 - Parallel nur bei disjunkter `Files:`-Liste im jeweiligen Phasenplan. Nicht verifiziert, bis die Phasenpläne existieren.
 - Innerhalb einer Phase sequentiell, wenn dieselbe Datei betroffen ist (z.B. #1213/#1214 in `spec_plan.py`).
-- Phase I: strikt ein PR pro Phase (Entscheidung 36). Risiko großer Docs-PR, siehe Abschnitt 5. Der User kann später Ausnahmen setzen.
+- Phase I: Doku-PR je Issue (Concept, dann Spec, Freigabe-Gate); Umsetzung später in eigenen Phasen J1, J2, ... je Issue mit eigenem Plan und PR (Entscheidung 53, ersetzt die Phase-I-Regel aus 36).
 - Der `context.py`-Split (#1086i) läuft als eigener PR direkt nach dem übrigen C (Entscheidung 18), damit B und die übrigen C-Teile nicht in eine verschobene Datei hineinrebasen.
 
 ---
@@ -244,7 +246,7 @@ Regeln:
 - **Issues schließen:** nur nach Freigabe und nur mit Evidenz-Kommentar, Kommentar zuerst, dann manuell schließen. PR- und Commit-Texte enthalten keine Closing-Schlüsselwörter (Closes/Fixes/Resolves), Entscheidung 38e. Bei Kommaliste "Resolves" schließt nur die erste Nummer automatisch, Rest manuell.
 - **Kostenpflichtige Läufe** (#969 Baseline): nur nach Kostenschätzung und ausdrücklichem User-Ja.
 - **Kein Worktree-Isolation-Argument** beim Spawnen von Subagenten.
-- **Ein PR pro Phase, strikt** (Entscheidungen 17, 36): ein Branch, viele Commits, ein Commit je Task. Ausnahmen nur: #1086i, eigener Branch und PR direkt nach dem übrigen C (Entscheidung 18); #1209, eigener PR erst nach APPROVED-Spec (Entscheidung 36). #1189 ist keine Ausnahme: seine Tasks laufen als Commits im C-PR; der APPROVED-Plan #1189 bleibt unverändert, sein "eigener PR"-Vermerk ist durch Entscheidung 17/36 ersetzt.
+- **Ein PR pro Phase** (Entscheidungen 17, 36, 52, 53): ein Branch, viele Commits, ein Commit je Task. Ausnahmen nur: #1086i, eigener Branch und PR direkt nach dem übrigen C (Entscheidung 18); #1209, eigener PR erst nach APPROVED-Spec (Entscheidung 36); gesperrte/spec-gesteuerte Tasks laufen in einem Nachfolge-PR derselben Phase, der Phasen-PR enthält nur derzeit ausführbare Tasks, max. 2 PRs je Phase, #1014-Folgepläne fallen darunter (Entscheidung 52); Phase I: Doku-PR je Issue, Umsetzung in eigenen Phasen J1, J2, ... (Entscheidung 53, nur für Phase I). #1189 ist keine Ausnahme: seine Tasks laufen als Commits im C-PR; der APPROVED-Plan #1189 bleibt unverändert, sein "eigener PR"-Vermerk ist durch Entscheidung 17/36 ersetzt.
 - **Commit-Trailer** (Entscheidung 25): Trailer kommen wörtlich aus dem Task-Prompt; der git-Agent übernimmt sie unverändert. Phasenpläne mit abweichender Vorgabe werden korrigiert.
 
 ---
@@ -253,7 +255,7 @@ Regeln:
 
 | Risiko | Wirkung | Gegenmaßnahme |
 |---|---|---|
-| Sweep-Evidenz nur von Subagenten, 84 von 89 Zeilen ungeprüft | Falsche Schließung oder Doppelarbeit | Vor jedem Schließen Stichprobe/Hand-Check, Freshness-Check |
+| Sweep-Evidenz nur von Subagenten, 84 von 89 Sweep-Zeilen ungeprüft | Falsche Schließung oder Doppelarbeit | Vor jedem Schließen Stichprobe/Hand-Check, Freshness-Check |
 | #1218 (104 Dateien) war beim Sweep rot und offen; jetzt gemergt (origin/main `9aa0e0c0`, Entscheidung 38f) | Sweep-Basis `a41745ed`; Anker können verrutscht sein | Erledigt: Phasenpläne auf origin/main `9aa0e0c0` rebased; Anker bei Ausführung neu messen |
 | Dateikonflikte zwischen B, C, E (`context.py`, `admin-server.py`) | Rebase-Aufwand | Wellen sequentiell, Dateilisten je Phasenplan |
 | Python-3.9-Jobs scheitern an Abhängigkeitsupdates | CI dauerhaft rot | Marker-Fix in Phase A, nicht verifiziert |
@@ -268,9 +270,12 @@ Regeln:
 | #885 offen bis zum Ende | Epic wird vergessen | Welle 6 als eigener Schritt eingeplant |
 | Phase I (17 Items) verdrängt Bugfixes | Backlog wächst | erst nach Wellen 1-4, Gate je Item |
 | Lösch-/Close-Aktionen auf Basis dünner Evidenz (#547, #1007) | Verlust offener Arbeit | siehe "Nicht verifiziert" |
-| #1187 Status unklar (nicht unter den 89, laut Sweep geschlossen) | Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141 und #1197 (B-N4, via #1187-T9) hängen an unbekanntem Stand | Status im E/F-Plan prüfen, nicht raten (Entscheidung 19) |
-| Strikt ein PR pro Phase bei großen Phasen (C, E, F, D, I) | Sehr großer PR, schwer zu reviewen, lange Branches, Rebase-Konflikte | Ein Commit je Task, Tests je Commit grün, Umfang im jeweiligen Phasenplan vor Start prüfen (Entscheidung 17) |
-| Phase I (17 Items) als ein PR (Entscheidung 36) wird ein großer Docs-PR (Concepts, Specs, Pläne) | Schwer zu reviewen, lange offen, Rebase-Konflikte in `docs/` | Ein Commit je Item, Review je Item-Commit; der User kann später Ausnahmen setzen (Entscheidung 36) |
+| #1187 nachziehen (Entscheidung 49): Code `PROJECT_CONTEXT_INJECTED` und Szenarien 95-98 fehlen auf origin/main | Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141 und #1197 (B-N4, via #1187-T9) warten auf den #1187-Block | #1187 erster Block in E; Wiederöffnen nur nach User-Freigabe; E-Block 2 und F erst danach |
+| Ein PR pro Phase bei großen Phasen (C, E, F, D; I ausgenommen nach 53) | Sehr großer PR, schwer zu reviewen, lange Branches, Rebase-Konflikte | Ein Commit je Task, Tests je Commit grün, Umfang im jeweiligen Phasenplan vor Start prüfen (Entscheidung 17) |
+| ~~Phase I (17 Items) als ein PR (Entscheidung 36) wird ein großer Docs-PR~~ | ~~Review-Last~~ | Erledigt (Entscheidung 53): Doku-PR je Issue, Umsetzung in J1, J2, ... |
+| Phase I: bis zu 17 Doku-PRs plus Umsetzungsphasen J1, J2, ... (Entscheidung 53) | Viele PRs, CI-Last, Querverweise zwischen Concepts | Ein offener PR gleichzeitig außer disjunkte Dateien (Abschnitt 4); Gate je Issue |
+| #1172 Permission-Regel für den git-Agenten (Entscheidung 47) | Berechtigungsänderung, evtl. nicht provider-konfigurierbar | Machbarkeits-Task zuerst (Evidenz am Code/Doku), Security Boundary, Spec-Gate; Fallback Merge-Pfad aus dem Main Chat |
+| #1201: Entscheidung 51 (`bug`) widerspricht APPROVED-Referenzplan Label-Taxonomie (K-7, F-1) | Plan F Task 2 blockiert | Referenzplan nicht ändern; erneute User-Freigabe nötig, Task 2 bis dahin gesperrt |
 | #1189: APPROVED-Plan nennt "eigener PR" (Entscheidung 36 ersetzt das) | Widerspruch zum Ein-PR-pro-Phase-Schnitt in C | Erledigt: #1189-Tasks als Commits im C-PR; Vermerk im C-Plan, Plan #1189 unverändert |
 | #1086g ohne Tier-Rework geschlossen (Entscheidung 24) | Tier-Mapping bleibt im Ist-Zustand, Folgeaufwand später | Ist-Zustand im Schließ-Kommentar dokumentieren |
 | #1004 Teil F: Planner-Bash-Allowlist (Entscheidung 33) | Lockerung einer Berechtigung; Security Boundary, kein bloßer Convention-Schutz | Security-Boundary-Prüfung in der Spec, nur eng begrenzte read-only-Befehle |
@@ -301,9 +306,9 @@ Regeln:
 - `eval_gate.py:28`: Hinweis auf bewusst aufgeschobenes Per-Testfall-Interface aus dem Auftrag, nicht selbst gelesen.
 - #946: Stand der 18 Branches und 9 Stash-Einträge nur laut Sweep, nicht neu erhoben.
 - #1113: welche Provider eine Ask-User-Funktion tatsächlich bieten, nicht geprüft.
-- #1187: Status nicht geprüft; nicht unter den 89 Issues (Entscheidung 19).
+- #1187: laut Entscheidung 49 fehlen Code `PROJECT_CONTEXT_INJECTED` und Szenarien 95-98 auf origin/main; vom Worker nicht selbst nachgeprüft.
 - origin/main `9aa0e0c0` inklusive PR #1218: Basis der Phasenpläne (Rebase erledigt, laut Auftrag). Sweep-Basis bleibt `a41745ed`.
-- Entscheidungen 17-34 nur gegen den Entscheidungstext (`.tmp/decisions-part2.md`) abgeglichen, nicht gegen Issue-Texte. 35-38 gegen `.tmp/decisions-part3.md`.
+- Entscheidungen 17-34 nur gegen den Entscheidungstext (`.tmp/decisions-part2.md`) abgeglichen, nicht gegen Issue-Texte. 35-38 gegen `.tmp/decisions-part3.md`. 39-53 nur gegen den Auftragstext.
 
 ---
 
@@ -378,13 +383,13 @@ Quelle: `.tmp/decisions-part2.md` (verbindlich, 17-34) und `.tmp/decisions-part3
     - Frage: In welcher Reihenfolge laufen die abhängigen Issues?
     - Antwort: Kette des genehmigten Plans: #1187 -> #1186 (E) -> #1188 (F) -> #1181 (D Stream A) -> #1141.
     - Folge für Plan: #1141 verlässt Phase C und Welle 2 und steht in Phase F. Zähler: C = 11, F = 7, Summe 89. D Stream A (#1181) kommt nach F. Wellen in Abschnitt 3 angepasst.
-    - #1187 steht nicht unter den 89 Issues und ist laut Sweep geschlossen. Ob es umgesetzt werden muss, ist ungeklärt. Prüfaufgabe im E/F-Plan, nicht raten.
+    - #1187 steht nicht unter den 89 Issues und ist laut Sweep geschlossen. Ob es umgesetzt werden muss, ist ungeklärt. Prüfaufgabe im E/F-Plan, nicht raten. Erledigt durch Entscheidung 49 (nachziehen, erster Block in Phase E).
     - Konflikt #1141 (Phase F vs. Reihenfolge nach D Stream A): gelöst durch Entscheidung 35 (Phase D, nach #1181).
 
 20. **#547 (Cross-Harness Dev-Isolation)**
     - Frage: Wie wird #547 abgeschlossen?
     - Antwort: Schließen UND Folge-Issue für die 3 Restpunkte (Strategie B, 3. Harness, Task-Partitionierung). Schließen und Anlegen erst nach Freigabe der Phase A. Issue-Text vorab als Datei entwerfen.
-    - Folge für Plan: Phase A. Entwurf liegt vor Freigabe als Datei vor; Schließen und Anlegen nur nach Freigabe.
+    - Folge für Plan: Phase A. Entwurf liegt vor Freigabe als Datei vor; Schließen und Anlegen nur nach Freigabe. Umfang erweitert durch Entscheidung 39 (alle fünf Guide-Punkte).
 
 21. **#1007 (Opencode-Provider)**
     - Frage: Wie wird #1007 abgeschlossen?
@@ -492,7 +497,7 @@ Quelle: `.tmp/decisions-part2.md` (verbindlich, 17-34) und `.tmp/decisions-part3
 
 36. **PR-Ausnahmen und Phase I**
     - Frage: Welche Ausnahmen gelten vom Ein-PR-pro-Phase-Schnitt?
-    - Antwort: Nur #1209 und #1086i. #1209 wird vom E-PR abgespalten und bekommt einen eigenen PR erst nach APPROVED-Spec. #1189 ist KEINE Ausnahme: seine Tasks laufen als Commits im C-PR; der APPROVED-Plan #1189 bleibt unverändert. Phase I: strikt ein PR pro Phase.
+    - Antwort: Nur #1209 und #1086i. #1209 wird vom E-PR abgespalten und bekommt einen eigenen PR erst nach APPROVED-Spec. #1189 ist KEINE Ausnahme: seine Tasks laufen als Commits im C-PR; der APPROVED-Plan #1189 bleibt unverändert. Phase I: strikt ein PR pro Phase (Phase-I-Teil ersetzt durch Entscheidung 53; weitere Ausnahme Entscheidung 52).
     - Folge für Plan: Ausnahmen in Abschnitt 3 und 4 eingetragen. Risiko "großer Docs-PR" in Abschnitt 5 eingetragen. Der User kann später Ausnahmen setzen. Zuordnung der Konflikte 5 (Phase I), 9 (#1209) und 11 (#1189) gelöst. Die Ausnahme #1086i (Entscheidung 18) bleibt unverändert.
 
 37. **#898 Punkt 3 (Admin-Funktion)**
@@ -516,7 +521,7 @@ Verschoben aus der Konfliktliste durch 35-38. Status je Punkt; die Nummern 1-11 
 2. **#1210 Rollenbindung:** erledigt durch Entscheidung 38a.
 3. **#1086 Umfang:** erledigt durch Entscheidung 38c.
 4. **#1085b Flags:** erledigt durch Entscheidung 38b.
-5. **Phase I und PR-Schnitt:** erledigt durch Entscheidung 36 (strikt ein PR pro Phase, Risiko in Abschnitt 5).
+5. **Phase I und PR-Schnitt:** erledigt durch Entscheidung 36, ersetzt durch Entscheidung 53 (Doku-PR je Issue, Umsetzung J1, J2, ...).
 7. **Basis:** erledigt. Phasenpläne sind auf origin/main `9aa0e0c0` rebased (Auftrag). Zeilenanker bei Ausführung neu messen (Abschnitt 6).
 9. **#1209 Split:** erledigt durch Entscheidung 36 (eigener PR nach APPROVED-Spec).
 11. **#1189 PR-Vermerk:** erledigt durch Entscheidung 36 (Tasks als Commits im C-PR).
@@ -530,9 +535,89 @@ Verschoben aus der Konfliktliste durch 35-38. Status je Punkt; die Nummern 1-11 
 Nicht durch 35-38 gelöst. Keine Annahme getroffen.
 
 6. **Phase D Streams:** Nur Stream A (#1181) und #1141 (Entscheidung 35) sind definiert. Zuschnitt der übrigen D-Streams (1210, 1217, 1172, 1176, 1168, 1169) offen. Teilweise geklärt, nicht vollständig.
-8. **#1187:** Status unklar, siehe 19. Nicht durch 35-38 gelöst; Prüfung im E/F-Plan.
+8. ~~**#1187:** Status unklar~~ erledigt durch Entscheidung 49 (nachziehen, erster Block in Phase E).
 
-Hinweis: Die Liste enthält die Konfliktpunkte 6 und 8 weiterhin als offen, weil 35-38 sie nicht abdecken. Die Konfliktnummern 9 und 11 existieren in dieser Datei nicht als eigene Punkte; sie sind oben nach Inhalt zugeordnet.
+Hinweis: Konfliktpunkt 6 bleibt offen (auch nach 39-53); 8 ist durch Entscheidung 49 erledigt. Die Konfliktnummern 9 und 11 existieren in dieser Datei nicht als eigene Punkte; sie sind oben nach Inhalt zugeordnet.
+
+## 7c. Entscheidungsliste Teil 3 (vom User beantwortet, Entscheidungen 39-53)
+
+Quelle: Auftrag an den Planner (verbindlich, 39-53), Wortlaut übernommen. "Weicht von Empfehlung ab" heißt: Der User hat nicht die erste Option des Planners gewählt.
+
+39. **#547-Follow-up (Phase A, A-Q1)**
+    - Antwort: Alle fünf offenen Guide-Punkte (`docs/guides/cross-harness-dev-isolation.md:176-199`, auch 4 Branch-Purge und 5 per-harness vs. zentrale config) ins Follow-up-Issue aufnehmen.
+    - Folge für Plan: Phase A. Ersetzt die "3 Restpunkte" aus Entscheidung 20; Issue-Entwurf als Datei mit fünf Punkten.
+
+40. **#1180 (C U1)**
+    - Antwort: Self-contain: Kernlimits inline in die Regel, Verweise auf `docs/concepts/` entfallen, keine Docs-URL-Variable.
+    - Folge für Plan: Phase C.
+
+41. **#1182 (C U2)**
+    - Antwort: WARN + Sektion in der Gate-Karte auslassen, kein Reject-Pfad; Option 3 nicht geplant.
+    - Folge für Plan: Phase C.
+
+42. **#1195 (C U3)**
+    - Antwort: `SYNC_BACKUP_MAX_TOTAL_PER_DIR = 30`; bei Überschreitung die ältesten Backups löschen (nur gitignorierte `*.sync-backup-*`).
+    - Folge für Plan: Phase C.
+
+43. **#1000 (C U4)**
+    - Antwort: Ohne Git-Repo fail-soft: kein Fehler, Prüfung wird übersprungen.
+    - Folge für Plan: Phase C. Teilfrage, ob dieses Repo `progress.checkpoint-dir` auf einen getrackten Ort umstellt, ist NICHT entschieden (offen, siehe unten).
+
+44. **#1142 (C U5)**
+    - Antwort: Stale Allowlist bei ungültiger Config unverändert liegen lassen.
+    - Folge für Plan: Phase C.
+
+45. **#1086h (C U9)**
+    - Antwort: `priority` nur emittieren (Rule-Dict + Overlap-Meldung), kein Verhalten ändern.
+    - Folge für Plan: Phase C.
+
+46. **#1086 (C U11)**
+    - Antwort: Bleibt OFFEN, bis Punkt f entschieden oder bewusst verworfen ist; nicht nach a-e, g, h, i schließen.
+    - Folge für Plan: Phase C. Kein Schließ-Schritt für #1086 im C-Plan.
+
+47. **#1172 (D Offen 1)**
+    - Antwort: Permission-Regel für den git-Agenten BAUEN. **Weicht von Empfehlung ab** (Empfehlung: nur dokumentieren).
+    - Folge für Plan: Plan D Task 2 bekommt eine Machbarkeits-Task zuerst (Ist eine Provider-Permission im Repo konfigurierbar? Evidenz am Code/Doku; Security Boundary beachten, Spec-Gate), danach bedingte Umsetzung. Der dokumentierte Merge-Pfad (Merge direkt aus dem Main Chat an den git-Agenten) bleibt Fallback.
+
+48. **#1141 (D Offen 5)**
+    - Antwort: `--audit-config` zeigt die Unknown-Key-Warnung ebenfalls (zusätzlich zu `--validate`).
+    - Folge für Plan: Phase D, #1141-Teil.
+
+49. **#1187 (E U10)**
+    - Antwort: NACHZIEHEN. #1187 (nach User-Freigabe wieder öffnen, nicht eigenmächtig) wird erster Block in Phase E.
+    - Begründung: APPROVED Plan #1186 nennt es als Voraussetzung 2; Code `PROJECT_CONTEXT_INJECTED` und Szenarien 95-98 fehlen auf origin/main.
+    - Folge für Plan: Phase E = 6 Issues, Gesamtzahl 90 (89 + #1187). Block 2 von E und damit F sind entsperrt, sobald der #1187-Block drin ist. Konflikt 8 gelöst.
+
+50. **#1198 (E U8)**
+    - Antwort: Single-Brace-Lint prüft AUCH `rules/`. **Weicht von Empfehlung ab** (Empfehlung: nein).
+    - Folge für Plan: Scope `agents/`, `commands/`, `rules/`; Test mit Fixture, die belegt, dass Beispielcode in Regeln keinen Fehlalarm auslöst bzw. wie maskiert wird.
+
+51. **#1201 (F-offen-1)**
+    - Antwort: GitHub-Projektion = `bug` (Issue-Kriterium), nicht `type/bug`.
+    - Folge für Plan: Der APPROVED Referenzplan `docs/plans/2026-11-09-issue-label-taxonomy-plan.md` (K-7, F-1) widerspricht; Abweichung ist hier festgehalten. Änderung am Referenzplan braucht erneute User-Freigabe (Referenzplan NICHT ändern). Plan F Task 2 (Projektion) bleibt bis dahin gesperrt.
+
+52. **PR-Regel gesperrte/spec-gesteuerte Tasks (G-O2, O-H4, O-H8)**
+    - Antwort: Phasen-PR enthält nur derzeit ausführbare Tasks; gesperrte/spec-gesteuerte Tasks laufen in einem Nachfolge-PR derselben Phase (max. 2 PRs je Phase).
+    - Folge für Plan: Ausnahme vom strikten "ein PR je Phase" (zusätzlich zu #1086i und #1209); #1014-Folgepläne fallen darunter. Abschnitte 3 und 4 angepasst.
+
+53. **Phase I Schnitt**
+    - Antwort: Doku-PR je Issue (Concept, dann Spec, Freigabe-Gate), Umsetzung später in eigenen Umsetzungsphasen J1, J2, ... je Issue mit eigenem Plan und PR (Ausnahme nur für Phase I).
+    - Folge für Plan: Entscheidung 36 (Phase I = ein PR) ist damit ersetzt. Phase-I-Zähler bleibt 17. Abschnitte 3, 4 und 5 angepasst.
+
+### Beantwortete offene Fragen (Zuordnung)
+
+A-Q1 -> 39; C U1 -> 40; C U2 -> 41; C U3 -> 42; C U4 -> 43 (ohne Teilfrage checkpoint-dir); C U5 -> 44; C U9 -> 45; C U11 -> 46; D Offen 1 -> 47; D Offen 5 -> 48; E U10 -> 49; E U8 -> 50; F-offen-1 -> 51; G-O2, O-H4, O-H8 -> 52; Phase-I-Schnitt -> 53.
+
+### Weiterhin offen (keine Annahme getroffen)
+
+- G-O1, G-O3.
+- O-H2, O-H5, O-H6.
+- O-H7: laut Wellenplan G vor H, bitte bestätigen.
+- C-1086i-U1.
+- E U1-U7 (#1209-Spec).
+- Phase I: #339 OQ-12/R2; #329/#330 Baseline-Freeze und Rolle der Metrik; #1004 `max_concurrent_agents`; #957 MVP-Schnitt.
+- Konflikt 6: Zuschnitt der übrigen D-Streams.
+- #1000 Teilfrage: Stellt dieses Repo `progress.checkpoint-dir` auf einen getrackten Ort um?
 
 ---
 
@@ -541,13 +626,18 @@ Hinweis: Die Liste enthält die Konfliktpunkte 6 und 8 weiterhin als offen, weil
 - [x] Freigabe der Roadmap durch den User (erledigt, 2026-11-11)
 - [x] Entscheidungen 17-34 eingearbeitet (Abschnitt 7b, Teil 2)
 - [x] Entscheidungen 35-38 eingearbeitet (Abschnitt 7b, Teil 3); Konflikte 1-5, 7, 9, 11 erledigt
+- [x] Entscheidungen 39-53 eingearbeitet (Abschnitt 7c); Konflikt 8 erledigt (49)
 - [x] Basis-Rebase auf origin/main `9aa0e0c0` (inkl. #1218) erledigt; Zeilenanker bei Ausführung neu messen
-- Offen: Zuschnitt der übrigen D-Streams (Konflikt 6); #1187 Status prüfen (Konflikt 8, im E/F-Plan, nicht raten)
+- Offen: Zuschnitt der übrigen D-Streams (Konflikt 6); weitere offene Fragen siehe Abschnitt 7c "Weiterhin offen"
+- #1187: User-Freigabe zum Wiederöffnen einholen, dann erster Block in Phase E (Entscheidung 49)
+- Plan D Task 2: Machbarkeits-Task Provider-Permission für den git-Agenten zuerst (Entscheidung 47)
+- #1201: erneute User-Freigabe zum Referenzplan Label-Taxonomie nötig, Plan F Task 2 bis dahin gesperrt (Entscheidung 51)
 - Phase A: Check-Task #1190 (`gh issue view 1190`, Beleg-Kommentar nach Freigabe); Auto-Close-Regel 38e
 - Phase D: #1141 nach #1181 als letzter Teil; #1141-Spec braucht APPROVED
 - #1209: eigene Spec, eigener PR nach APPROVED
+- Phasenpläne: PR-Regel 52 (Nachfolge-PR für gesperrte Tasks) und Phase-I-Schnitt 53 (Doku-PR je Issue, J1, J2, ...) übernehmen
 - #898: Vorbedingung Claude-5.x-IDs im models.dev-Payload prüfen (Task blockiert bei Negativbefund)
-- Phasenplan A im Plan-Template schreiben (inkl. #946-Tabelle; #547-Folge-Issue-Entwurf als Datei; #1007-Evidenz)
+- Phasenplan A im Plan-Template schreiben (inkl. #946-Tabelle; #547-Folge-Issue-Entwurf als Datei mit allen fünf Guide-Punkten, Entscheidung 39; #1007-Evidenz)
 - Spec-Revision #957 (Q1-Q5) in Phase I, danach User-Freigabe
 - Phasenpläne: Vorgabe "kein Co-Authored-By selbst setzen" korrigieren (Entscheidung 25)
 - Freshness-Check-Skript (`check_plan_refs.py`) prüfen und gegen origin/main laufen lassen
@@ -559,10 +649,10 @@ Hinweis: Die Liste enthält die Konfliktpunkte 6 und 8 weiterhin als offen, weil
 
 ## Self-Review
 
-- Summe der Phasen = 11+13+11+8+5+6+7+11+17 = 89 (A 11, B 13, C 11, D 8, E 5, F 6, G 7, H 11, I 17); nach Entscheidung 35: D 8, F 6. Zähler ECHT_OFFEN 57 / TEILWEISE 24 / SCHON_GEBAUT 7 / DOPPELT 1 = 89 (#1190 nach 38f SCHON_GEBAUT).
+- Summe der Phasen = 11+13+11+8+6+6+7+11+17 = 90 (A 11, B 13, C 11, D 8, E 6, F 6, G 7, H 11, I 17); nach Entscheidung 35: D 8, F 6; nach Entscheidung 49: E 6 (+#1187). Zähler ECHT_OFFEN 57 / TEILWEISE 24 / SCHON_GEBAUT 7 / DOPPELT 1 = 89 (#1190 nach 38f SCHON_GEBAUT); #1187 nicht im Sweep, separat.
 - Jede Nummer in genau einer Phase; Querverweise sind als solche markiert. #1141 nur in D (geprüft), nicht mehr in C oder F.
-- Alle 38 Entscheidungen eingearbeitet (1-16 in Abschnitt 7, 17-34 in 7b, 35-38 in 7b Teil 3); Abweichungen von der Empfehlung markiert (4, 6, 7, 9, 10, 11, 13, 17, 24, 31, 32 Q1+Q5, 33); 35-38 ohne Empfehlungsvergleich, daher ohne Markierung.
-- Konflikte: 1, 2, 3, 4, 5, 7, 9, 11 erledigt (35-38); offen bleiben 6 (Zuschnitt D-Streams) und 8 (#1187 Status).
-- PR-Schnitt: strikt ein PR pro Phase; Ausnahmen nur #1086i (Entscheidung 18) und #1209 (Entscheidung 36).
+- Alle 53 Entscheidungen eingearbeitet (1-16 in Abschnitt 7, 17-34 in 7b, 35-38 in 7b Teil 3, 39-53 in 7c); Abweichungen von der Empfehlung markiert (4, 6, 7, 9, 10, 11, 13, 17, 24, 31, 32 Q1+Q5, 33, 47, 50); 35-38 ohne Empfehlungsvergleich, daher ohne Markierung.
+- Konflikte: 1, 2, 3, 4, 5, 7, 9, 11 erledigt (35-38); 8 erledigt (49); offen bleibt 6 (Zuschnitt D-Streams).
+- PR-Schnitt: ein PR pro Phase; Ausnahmen #1086i (18), #1209 (36), Nachfolge-PR für gesperrte/spec-gesteuerte Tasks, max. 2 je Phase (52), Phase I Doku-PR je Issue plus J1, J2, ... (53).
 - Phase A schließt #885 nicht; #946-Löschung nur nach Tabellenfreigabe, ohne Umgehung des Guards.
 - Status: APPROVED (User, 2026-11-11), keine Umsetzung, keine Issue-Änderung.
