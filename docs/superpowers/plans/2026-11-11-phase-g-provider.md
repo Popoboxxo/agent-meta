@@ -16,7 +16,7 @@ trace:
 > Issues: #854, #860, #1160, #1171, #1175, #800, #814.
 > Abhängigkeiten (Roadmap §3): Welle 4 hängt von A (Labels `blocked` für #860/#854), B (#1170 vor #854) und dem #1085/#1155-Flag aus C (`--fail-on-p0`, Entscheidung 4/38b) ab; parallel zu H. Der Bezug von G zum C-Flag ist in der Roadmap nicht begründet (siehe "Nicht verifiziert"). #860 ist extern blockiert (`agy` SIGILL, Owner-Kommentare 2026-10-27/29).
 > Branch: `feat/phase-g-provider`. Höchstens zwei PRs für Phase G, ein Commit je Task (Entscheidungen 17 und 52; weicht von Roadmap §3 "Teil-PRs bei Feature-Arbeit" ab, Roadmap-Text nicht geändert): **G-PR1 (Phasen-PR)** enthält nur die derzeit ausführbaren Tasks; **G-PR2 (Nachfolge-PR derselben Phase)** enthält die gesperrten/spec-gesteuerten Tasks, sobald ihre Sperren gefallen sind. Ausnahme von "ein PR je Phase" neben #1086i und #1209 (Entscheidung 52). Schnitt siehe "PR-Schnitt (Entscheidung 52)".
-> Revision: Entscheidung 52 eingearbeitet (G-O2 beantwortet). G-O1 und G-O3 bleiben offen (Roadmap 7c "Weiterhin offen").
+> Revision: Entscheidungen 52 (G-O2 beantwortet) und 56 (O-H7: G vor H mergen) eingearbeitet. G-O1 und G-O3 bleiben offen (Roadmap 7d "Weiterhin offen nach Teil 4").
 
 **Goal:** Die sieben Provider-Issues so ordnen, dass der entscheidungsfreie Teil sofort umsetzbar ist (Hermes-Export fail-closed, Konsistenztest für das Gemini-Toolvokabular, Opencode-Beleg-Doku, Probe-Runbooks) und der Rest hinter Spec-Gate bzw. Runtime-Probe (#860) wartet.
 **Architecture:** Provider-Unterschiede bleiben Config-Keys/Capability-Flags (`config/ai-providers.yaml`, `config/provider-capabilities.yaml`, `config/provider-tools.yaml`); kein `if provider == "Name"`. `mcp_provider_config.py` wird format-gesteuert erweitert (Format-Wert, nie Providername). Probe-Ergebnisse landen als Evidenzdokumente unter `docs/analysis/evidence/`.
@@ -100,6 +100,7 @@ Quelle: Roadmap-Entscheidungen 17-34 (user-beantwortet, `.tmp/decisions-part2.md
 - **Entscheidung 10 (#854):** Commands werden erst nach Runtime-Probe #860 auf Skills umgezogen. Auswirkung: Tasks 0c, 5, 10.
 - **Entscheidung 17 (Cross-Cutting):** Ein Phasen-PR, ein Commit je Task. Durch Entscheidung 52 ergänzt. Auswirkung: Kopf, Global Constraints, Task 5.
 - **Entscheidung 52 (G-O2):** Phasen-PR enthält nur derzeit ausführbare Tasks; gesperrte/spec-gesteuerte Tasks laufen in einem Nachfolge-PR derselben Phase (max. 2 PRs je Phase; Ausnahme neben #1086i und #1209). Auswirkung: Kopf, Global Constraints, Task 5, Abschnitt "PR-Schnitt (Entscheidung 52)".
+- **Entscheidung 56 (O-H7, Plan H):** G merged vor H (Merge-Reihenfolge). Auswirkung: Ausführungsreihenfolge.
 - **Entscheidung 25 (Trailer):** Trailer kommen aus dem Task-Prompt, der git-Agent übernimmt sie verbatim. Der Plan enthält keine eigenen Trailer-Vorgaben. Auswirkung: Global Constraints.
 
 ## Offene Entscheidungen (neu, ungeklaert)
@@ -279,6 +280,8 @@ Hinweis: Zahlen im Issue (82 Rollen, Description-Längen) nicht nachgemessen.
 ## Ausführungsreihenfolge
 
 Sofort nach Wellenstart (entscheidungsfrei): Task 1, 2 (nach B), 3, 4, dann 0a, 0b parallel zu Spec-Arbeit. Probe-gesperrt: 5, 6, 0c, 9, 10. Spec-gesperrt: 7 (0a), 8 (0b). Dateikonflikt: `config/ai-providers.yaml` wird von Task 3, 8, 9, 10 berührt, daher strikt sequentiell (3 vor 8 vor 9 vor 10); `scripts/lib/mcp_provider_config.py` nur Task 7.
+
+Merge-Reihenfolge (Entscheidung 56, O-H7): G merged vor H.
 
 ### PR-Schnitt (Entscheidung 52)
 
