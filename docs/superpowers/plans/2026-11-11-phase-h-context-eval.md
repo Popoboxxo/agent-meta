@@ -6,12 +6,12 @@ pipeline_stages:
 # Phase H Kontext/Token/Eval Implementation Plan
 
 > Status: DRAFT
-> Basis `origin/main 9aa0e0c0` (PR #1218 gemergt); file:line-Anker im Review 2026-11-11 gegen `9aa0e0c0` nachgemessen (`git show`/`git grep`), bei Ausfuehrung erneut messen (Roadmap §4 Freshness-Check). Roadmap-Phase **H**, Welle 4 (Abhaengigkeit laut Roadmap §3: B, C; Task 10 zusaetzlich nach Phase D). Parallelitaet zu G nur eingeschraenkt, siehe Abhaengigkeiten (Dateilisten nicht disjunkt). Entscheidungen 17-38 beruecksichtigt (Abschnitt "Entscheidungen (beantwortet)").
+> Basis `origin/main 9aa0e0c0` (PR #1218 gemergt); file:line-Anker im Review 2026-11-11 gegen `9aa0e0c0` nachgemessen (`git show`/`git grep`), bei Ausfuehrung erneut messen (Roadmap §4 Freshness-Check). Roadmap-Phase **H**, Welle 4 (Abhaengigkeit laut Roadmap §3: B, C; Task 10 zusaetzlich nach Phase D). Parallelitaet zu G nur eingeschraenkt, siehe Abhaengigkeiten (Dateilisten nicht disjunkt). Entscheidungen 17-38 und 39-53 (Roadmap §7c; fuer H wirksam: 52) beruecksichtigt (Abschnitt "Entscheidungen (beantwortet)").
 > Roadmap: `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (Entscheidung 11 bindend, Risiko "#969 Interface-Umbau").
 > Issues (je genau einmal): #969, #1161, #1115, #1014, #778, #779, #780, #960, #1167, #1158 (Rest K-01, K-13), #1159 (Rest K-12, K-16, K-17, F-PA1, F-PA2, F-OC2). #977 ist Phase A (nur Querverweis, hier nicht bearbeitet).
 
 **Goal:** Per-Testfall-Schnittstelle plus McNemar im Eval-Gate (#969), Rest-Token-Reduktion (#1161), Re-Pin-Helper (#1115), und die M/L/XL-Themen (#1014, #778, #779/#780, #960, #1167) bis zur freigegebenen Spec bringen; S-Reste aus #1158/#1159 direkt erledigen.
-**Architecture:** Phase H ist genau ein Phase-PR (Entscheidung 17), ein Commit je Task; die Bloecke sind nur Gliederung. Eval-Gate bleibt rueckwaertskompatibel: ohne `per_case`-Daten gilt unveraendert das tau-Kriterium. Kein Eingriff in `scripts/lib/context.py` (Split #1086i, Phase C).
+**Architecture:** Phase H hat hoechstens zwei PRs (Entscheidung 52, Ausnahme vom "ein PR je Phase" aus Entscheidung 17): PR H1 mit den derzeit ausfuehrbaren Tasks, PR H2 (Nachfolge-PR derselben Phase) mit den gesperrten/spec-gesteuerten Tasks; ein Commit je Task; die Bloecke sind nur Gliederung. Zuordnung: Abschnitt "PR-Schnitt". Eval-Gate bleibt rueckwaertskompatibel: ohne `per_case`-Daten gilt unveraendert das tau-Kriterium. Kein Eingriff in `scripts/lib/context.py` (Split #1086i, Phase C).
 **Tech Stack:** Python 3.9+ (stdlib, PyYAML-Ausnahme), pytest, bash-Hooks.
 **Spec:** docs/specs/2026-10-11-context-profiles-spec.md
 
@@ -49,11 +49,41 @@ Keine Implementierungs-Task eines M/L/XL-Blocks ist ausfuehrbar, bevor die zugeh
 | Phase C-1086i (`context.py`-Split) | eigener PR nach C (Entscheidung 18) | H aendert `scripts/lib/context.py` nicht: Task 7 nur `sync_pipeline.py`; Task 10b nur Template/Fixtures, weil `EMIT_AGENT_ROSTER` bereits unbedingt in `context.py:2777-2786` berechnet wird. Die Aussage im C-1086i-Plan Z. 26, #1161 Pkt 2/5 beruehrten `context.py`, trifft fuer Pkt 5 (Hooks) nicht zu; fuer Pkt 2 nur, falls die Spec (Task 8) eine Variablenaenderung verlangt (dann gegen `context_sync/managed_block.py` rebasen) |
 | Phase A #977 | A | Tracker-Update dort; H setzt keinen Kommentar |
 
+## PR-Schnitt (Entscheidung 52)
+
+PR H1 enthaelt nur Tasks, die beim Schnitt ausfuehrbar sind; gesperrte/spec-gesteuerte Tasks laufen in PR H2 (max. 2 PRs je Phase). Gate-Tasks (Spec/Concept) stehen in H1, Commit erst mit `Status: APPROVED`; fehlt die Freigabe beim H1-Schnitt, wandert die Gate-Task mit ihren Folge-Tasks nach H2.
+
+| Task | Issue | PR | Gate-Grund (falls H2 oder bedingt) |
+|---|---|---|---|
+| 1, 2, 3, 4 | #969 | H1 | — (Spec APPROVED, IC-36) |
+| 5 | #969 | H2 | User-Gate Kosten (Entscheidung 11) und Tasks 1-4 gemergt (H1) |
+| 6 | #1115 | H1 | — |
+| 7 | #1161 Pkt 4 | H1 | — (H laeuft nach C/#1086i) |
+| 8 | #1161 Pkt 2 | H1 (Gate-Task) | Spec-Freigabe; ohne APPROVED nach H2 |
+| 9 | #1161 Pkt 5 | — | Abnahmeschritt, kein Commit |
+| 10 | #1161 Pkt 5 | H2 | D-Abhaengigkeit: Phase D gemergt (`hook_json_get_many`, D-Task 7) |
+| 10b | #1161 Pkt 2 | H2 | Spec-Gate Task 8; G/H-Dateireihenfolge (O-H7) |
+| 11 | #779/#780 | H1 (Gate-Task) | Spec-Freigabe; ohne APPROVED nach H2 |
+| 12, 13 | #779/#780 | H2 | Spec-Gate Task 11 |
+| 14 | #778 | H1 (Gate-Task) | Concept-Freigabe; ohne APPROVED nach H2 |
+| 0 | #1014 | H1 (Gate-Task) | Concept/Spec-Freigabe; ohne APPROVED nach H2; #1014-Folgeplaene (Umsetzung) fallen unter Entscheidung 52 |
+| 16 | #960 | H1 (Gate-Task) | Spec-Freigabe; ohne APPROVED nach H2 |
+| 15 | #1159 K-12 | H1 | — |
+| 17 | #1159 K-16/K-17 | H1 nur falls G gemergt, sonst H2 | G/H-Dateireihenfolge (`.meta-config/project.yaml`, O-H7) |
+| 18 | #1158 | H1 | — (H laeuft nach E/F) |
+| 19 | #1167 | H1 (Gate-Task) | Spec-Freigabe; ohne APPROVED nach H2 |
+| 20, 21 | #1167 | H2 | Spec-Gate Task 19 |
+| 22 | #1159 F-PA1 | H1 | — (Phase C gemergt) |
+| 23 | #1159 F-PA2 | H1 nur falls G gemergt, sonst H2 | G/H-Dateireihenfolge (liest `config/ai-providers.yaml`, O-H7) |
+| 24 | #1159 F-OC2 | H1 nur falls G gemergt, sonst H2 | G/H-Dateireihenfolge (O-H7); Listenaenderung zusaetzlich O-H6 |
+
+Nicht durch Entscheidung 52 geregelt (offen, keine Annahme): was gilt, wenn eine Gate-Task auch beim H2-Schnitt nicht APPROVED ist.
+
 ## Global Constraints
 
 - Python 3.9 kompatibel (`from __future__ import annotations`, kein `X | Y` zur Laufzeit, kein `match`; `math.comb` ist ab 3.8 verfuegbar).
 - Nur stdlib + PyYAML (ADR 0001). Provider-agnostisch ueber Config-Keys/Capability-Flags, kein `if provider == "Name"`.
-- Commits: Conventional Commits, Englisch, <= 72 Zeichen, ein Commit pro Task (Entscheidung 17). Alle Tasks dieses Plans liegen im einen Phase-H-PR. Commit-/PR-Texte spaeter als Datei.
+- Commits: Conventional Commits, Englisch, <= 72 Zeichen, ein Commit pro Task (Entscheidung 17). Hoechstens zwei Phase-H-PRs (H1, H2; Entscheidung 52), Zuordnung laut Abschnitt "PR-Schnitt". Commit-/PR-Texte spaeter als Datei.
 - Kein Worktree-Isolation-Argument. Tests: `python3 -m pytest <datei>::<test>`; zusaetzlich `python3 scripts/sync.py --validate`.
 - Commit-Trailer kommen woertlich aus dem Task-Prompt (Entscheidung 25); keine eigene Trailer-Vorgabe in diesem Plan. PR- und Commit-Texte ohne Closing-Schluesselwoerter (Closes/Fixes/Resolves; Entscheidung 38e); `(#NNNN)` als reiner Verweis ist erlaubt. Issues werden in H nicht geschlossen.
 - Destruktive Git-Befehle werden nie umgangen; blockiert der Guard, liefert der Assistent die fertigen Befehle und der User fuehrt sie per `!` aus (Roadmap §4).
@@ -86,7 +116,7 @@ Quelle: Roadmap-Entscheidungen 17-34 (`docs/superpowers/plans/2026-11-10-backlog
 
 | Nr. | Entscheidung | Wirkung auf diesen Plan |
 |---|---|---|
-| 17 | Ein PR je Phase, ein Commit je Task | Architecture und Global Constraints angepasst; Task 0 und Task 10 auf je einen Commit |
+| 17 | Ein PR je Phase, ein Commit je Task | PR-Teil durch Entscheidung 52 ergaenzt (H1/H2); Commit-Regel gilt; Task 0 und Task 10 auf je einen Commit |
 | 18 | `context.py`-Split (#1086i) ist eigener PR direkt nach Phase C | H laeuft nach dem Split (Abhaengigkeiten) |
 | 19 | Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141 | H nach F und nach D-Strom A (#1181); #1187 ist nicht Teil dieses Plans |
 | 11 | #969: Baseline-Run planen UND McNemar; Baseline nur nach Kostenschaetzung und User-Ja | Tasks 1-4 (McNemar, Per-Testfall), Task 5 User-Gate |
@@ -94,25 +124,26 @@ Quelle: Roadmap-Entscheidungen 17-34 (`docs/superpowers/plans/2026-11-10-backlog
 | 28 | (D-H1) `hook_json_get_many`: JSON einmal parsen, NUL-getrennt, `read -r -d ''`, bash 3.2, kein `eval`; Spec vorab mit User-Freigabe. "#1169 in Phase D, #1161 Punkt 5 in Phase H" | Funktion entsteht in Phase D (#1169: D-Task 5 Spec, D-Task 7 Impl). H-Task 9 entfaellt (keine doppelte Implementierung). H-Task 10 = #1161 Pkt 5 fuer die vier uebrigen Hooks, erst nach D-Merge |
 | 29 | (D-H2) Agent-Verzeichnis in AGENTS.md nur fuer Provider ohne eigene Agent-Liste, per Capability-Flag (z.B. `roster_in_harness`), kein Provider-Namens-Branching | Flag existiert bereits (Abweichung Nr. 15); Task 8 Spec (Pkt 2) haengt den Full-Profil-Zweig daran; Umsetzung als Task 10b aus der Spec |
 | 30 | #339-Spec braucht erneute User-Freigabe, keine weitere Planung davor | Task 19 grenzt nur ab; #339 wird in H nicht geplant (Konflikt siehe O-H5) |
-| 36 | Ausnahmen vom Ein-PR-Schnitt nur #1086i und #1209 | Phase H hat keine Ausnahme: ein PR |
+| 36 | Ausnahmen vom Ein-PR-Schnitt nur #1086i und #1209 | Durch Entscheidung 52 ergaenzt (siehe dort) |
 | 38e | Keine Closing-Schluesselwoerter in PR-/Commit-Texten | Global Constraints |
 | 34 | (D-H3) Deutsche Routing-Keywords bleiben; Guard-Test friert die Menge ein | Tasks 11/12: Allowlist = Ist-Menge, neue sprachspezifische Keywords verboten |
 | 34 | (D-H4) Format `REQ-<AREA>-<NN>` (kanonisch, #1167) | Tasks 19-21: ein Format; Ziffernzahl offen (O-H2) |
 | 34 | (D-H5) `provider-expert` wird als `name_only` registriert | Task 11 Spec, Task 13 Eintrag in `config/role-defaults.yaml` |
+| 52 | Phasen-PR nur mit derzeit ausfuehrbaren Tasks; gesperrte/spec-gesteuerte Tasks im Nachfolge-PR derselben Phase, max. 2 PRs je Phase; weitere Ausnahme neben #1086i und #1209; #1014-Folgeplaene fallen darunter | Architecture, Global Constraints, Abschnitt "PR-Schnitt" (H1/H2); beantwortet O-H4 und O-H8; Task 0 |
 
 Durch Code bzw. Entscheidung geklaert (Review 2026-11-11, keine User-Frage mehr):
 
 - **O-H1 (erledigt):** Flag-Name und -Ort stehen im Code: `roster_in_harness` in `config/provider-capabilities.yaml` (Abweichung Nr. 15); Provider-Liste ist Messwert (Gemini, Continue, Copilot `false`). Task 8 uebernimmt beides, kein neues Flag.
 - **O-H3 (erledigt):** `lifecycle-check.sh` (3) und `sync-on-config-change.sh` (2) gehoeren laut Entscheidung 28 ("#1161 Punkt 5 in Phase H") zu H-Task 10.
+- **O-H4 (beantwortet, Entscheidung 52):** Der Phase-H-PR wartet nicht auf alle Gates: H1 geht mit den ausfuehrbaren Tasks, gesperrte/spec-gesteuerte Tasks (5, 10, 10b, 12-13, 20-21 und Gate-Tasks ohne Freigabe) laufen in H2. Siehe "PR-Schnitt".
+- **O-H8 (beantwortet, Entscheidung 52):** Die #1014-Folgeplaene fallen unter Entscheidung 52 und laufen in Phase H im Nachfolge-PR H2, nicht "One PR per step" (`.tmp/issues/1014.md:133`). Damit ist auch der PR-Schnitt-Teil des frueheren Konflikts zwischen dieser Issue-Vorgabe und Entscheidung 36 erledigt.
 
 ## Offene Entscheidungen (neu, ungeklaert)
 
 - **O-H2 (Entscheidung 34, D-H4):** Ziffernzahl im Regex (`\d{2}` woertlich nach `<NN>`, alternativ `\d{2,3}` wegen `REQ-xxx` dreistellig in `docs/REQUIREMENTS.md:4`). Task 19 Step 1 misst vorher die hoechste vergebene Nummer je Bereich.
-- **O-H4 (Entscheidung 17):** Zeitpunkt der Eroeffnung bzw. des Merges des einen Phase-H-PR, solange Gate-Tasks (0, 8, 11, 14, 16, 19) nicht APPROVED sind: wartet der PR auf alle Gates samt Folge-Tasks (10b, 12-13, 20-21), oder geht er mit den bis dahin freigegebenen Tasks?
 - **O-H5 (Entscheidung 30 vs. D-H4):** #339 schlaegt ein REQ-Format `REQ-L2-AT-018` vor (`.tmp/issues/339.md:47`: mehrteiliger Bereich, dreistellig), D-H4 setzt `REQ-<AREA>-<NN>`. Darf die #1167-Spec (Task 19) mehrteilige Bereiche zulassen, oder bleibt die Abstimmung bis zur #339-Neufreigabe offen?
 - **O-H6 (#1159 F-OC2 vs. G-N4):** Das Issue verlangt "Align the list with the schema" (`max_tokens`, `subagent` in `config/ai-providers.yaml:396,407`); G-N4 (Entscheidung 34) laesst Opencode-Keys bis zur Probe-Evidenz unveraendert, und die Datei gehoert in Welle 4 G. Darf H die Allow-Liste aendern, oder nur den Befund belegen (Task 24)?
-- **O-H7 (Roadmap §3, Parallelitaet G/H):** G und H sind nicht dateidisjunkt (siehe Abhaengigkeiten). Welche Phase merged zuerst?
-- **O-H8 (#1014):** Das Issue verlangt "One PR per step" (`.tmp/issues/1014.md:133`); Entscheidung 36 kennt keine #1014-Ausnahme, und die Folgeplaene liegen in keiner Roadmap-Phase. In welcher Phase und mit welchem PR-Schnitt laufen die #1014-Folgeplaene?
+- **O-H7 (Roadmap §3, Parallelitaet G/H):** G und H sind nicht dateidisjunkt (siehe Abhaengigkeiten). Welche Phase merged zuerst? Laut Wellenplan G vor H, bitte bestaetigen.
 
 ## File Structure
 
@@ -290,9 +321,9 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 
 ### Task 0: #1014 Concept, dann Spec (XL-Gate)
 
-**Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** Task 14 (gemeinsamer Hintergrund: #1014 setzt die Linie von #778 fort). **Files:** Create `docs/concepts/evidence-discipline-1014.md`, `docs/specs/2026-11-11-evidence-discipline-1014-spec.md`. **Interfaces:** Produces freigegebene Spec; Folgeplan je Sequenzschritt (Issue: Step 1 P5+P7, Step 2 P1, Step 3 P3+P4, Step 4 P2+P6+P8; je ein Folgeplan, nicht Teil dieses Plans; Entscheidung 17 gilt fuer Phase H).
+**Agent:** `concept-specifier`, `concept-reviewer`, User. **Depends on:** Task 14 (gemeinsamer Hintergrund: #1014 setzt die Linie von #778 fort). **Files:** Create `docs/concepts/evidence-discipline-1014.md`, `docs/specs/2026-11-11-evidence-discipline-1014-spec.md`. **Interfaces:** Produces freigegebene Spec; Folgeplan je Sequenzschritt (Issue: Step 1 P5+P7, Step 2 P1, Step 3 P3+P4, Step 4 P2+P6+P8; je ein Folgeplan, nicht Teil dieses Plans; die Folgeplaene laufen laut Entscheidung 52 im Nachfolge-PR H2 der Phase H).
 - [ ] Step 1: Concept: Rollenliste je Muster (Issue verweist auf `UEBERGREIFENDE-MUSTER.md`, nicht im Repo, nicht verifiziert), Dedupe-Check gegen expandierten Text (Substitutionsbloecke wie `{{PROMPT_INJECTION_DEFENSE_BLOCK}}`), Abgrenzung zu PR #1013 (gemergt).
-- [ ] Step 2: Spec je Sequenzschritt: Dateiliste (`agents/1-generic/<rolle>.md` + `tests/routing-llm-eval/catalog.behavior.yaml`), Version-Bumps, Golden-Fixture-Rebaseline nur fuer eingefrorene Rollen (`tests/fixtures/slimming-golden/`), Akzeptanzkriterien aus dem Issue (u.a. `python3 scripts/gen_promptfoo_config.py --check` frisch; `tests/test_agents_frontmatter.py`, `tests/test_agent_eval_framework.py`, `tests/test_contract_labels.py`, `tests/test_context_compact_mode.py` gruen). Das Issue-Kriterium "eval case fails when the sentence is removed" (`.tmp/issues/1014.md:78`) braucht LLM-Laeufe: in der Spec als kostenpflichtig markieren, nur nach Kostenschaetzung und User-Ja (Global Constraints). PR-Schnitt der Folgeplaene: O-H8.
+- [ ] Step 2: Spec je Sequenzschritt: Dateiliste (`agents/1-generic/<rolle>.md` + `tests/routing-llm-eval/catalog.behavior.yaml`), Version-Bumps, Golden-Fixture-Rebaseline nur fuer eingefrorene Rollen (`tests/fixtures/slimming-golden/`), Akzeptanzkriterien aus dem Issue (u.a. `python3 scripts/gen_promptfoo_config.py --check` frisch; `tests/test_agents_frontmatter.py`, `tests/test_agent_eval_framework.py`, `tests/test_contract_labels.py`, `tests/test_context_compact_mode.py` gruen). Das Issue-Kriterium "eval case fails when the sentence is removed" (`.tmp/issues/1014.md:78`) braucht LLM-Laeufe: in der Spec als kostenpflichtig markieren, nur nach Kostenschaetzung und User-Ja (Global Constraints). PR-Schnitt der Folgeplaene: Entscheidung 52 (H2; O-H8 beantwortet).
 - [ ] Step 3: Review + `Status: APPROVED`; danach separater Folgeplan (nicht Teil dieses Plans).
 - Akzeptanz: Concept und Spec vorhanden, Spec-Zeile `Status: APPROVED`. Roadmap-Konsequenz: P1-P8 querschnittlich offen bleibt bis Folgeplaene laufen; #1014 wird hier nicht geschlossen.
 - Commit (ein Commit, Entscheidung 17): `docs: add concept and spec for evidence discipline (#1014)`
@@ -446,7 +477,7 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 - Spec-Gates: Task 0, 8, 11, 14, 16, 19 (sechs). #969 nutzt die bestehende APPROVED Spec.
 - Signaturen gegen `9aa0e0c0` belegt: `evaluate_gate` (`eval_gate.py:331`), `run_with_approval` (`:245`), `estimate_cost` (`:124`), `compute_metrics` (`run_role_routing_eval.py:186`), `build_baseline` (`:287`), `measure_artifacts` (`context_report.py:130`), `prune_sync_backups` (`generated_file_drift.py:199`), `hook_json_get` (`hook_common.sh:63`), `_select_examples` (`delegation_table.py:229`), `get_routing_rules` (`delegation_table.py:289`), `_prune_managed_sync_backups` (`sync_pipeline.py:1029`), `check_temp_literals` (`consistency/temp_literals.py:559`). Neue Signaturen sind als "Produces" markiert.
 - Plan-Template: Task-Nummern nicht fortlaufend sortiert (0, 14 nach Block-Logik); `pipeline_stages` im Frontmatter zeigt auf Schritt 2 (Implementierung nach Gate).
-- Entscheidungen eingearbeitet: 11 (Tasks 1-5), 17 (ein Phase-PR, ein Commit je Task), 18/19 (Reihenfolge), 25 (keine Trailer-Vorgabe), 28 (Task 9 entfaellt, Funktion aus D; Task 10 = #1161 Pkt 5), 29 (Task 8/10b, vorhandenes Flag), 30 (#339 nur Abgrenzung), 34 (D-H3 Task 12, D-H4 Tasks 19-21, D-H5 Task 13), 36 (keine H-Ausnahme), 38e (keine Closing-Keywords).
+- Entscheidungen eingearbeitet: 11 (Tasks 1-5), 17 (ein Commit je Task; PR-Schnitt durch 52 ersetzt), 18/19 (Reihenfolge), 25 (keine Trailer-Vorgabe), 28 (Task 9 entfaellt, Funktion aus D; Task 10 = #1161 Pkt 5), 29 (Task 8/10b, vorhandenes Flag), 30 (#339 nur Abgrenzung), 34 (D-H3 Task 12, D-H4 Tasks 19-21, D-H5 Task 13), 36 (durch 52 ergaenzt), 38e (keine Closing-Keywords), 52 (H1/H2-Schnitt, O-H4/O-H8 beantwortet).
 - Task-Zaehlung: nummeriert 0-24 (25), davon aktiv 24; Task 9 entfaellt. Gate-Tasks: 0, 8, 11, 14, 16, 19 (sechs) plus Phase-D-Abnahme vor Task 10.
-- Offene Punkte: O-H2, O-H4 bis O-H8 unter "Offene Entscheidungen (neu, ungeklaert)"; O-H1/O-H3 per Code bzw. Entscheidung 28 geklaert; nichts davon geraten.
+- Offene Punkte: O-H2, O-H5, O-H6, O-H7 unter "Offene Entscheidungen (neu, ungeklaert)"; O-H1/O-H3 per Code bzw. Entscheidung 28 geklaert, O-H4/O-H8 per Entscheidung 52; nichts davon geraten.
 - Roadmap-Zaehler Phase H = 11 Issues (Roadmap §2 Z. 152): #969, #1161, #1115, #1014, #778, #779, #780, #960, #1167, #1158, #1159 — stimmt mit dem Kopf ueberein.
