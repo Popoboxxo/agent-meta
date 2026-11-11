@@ -21,14 +21,14 @@ Issue-Abdeckung: #1086 Teil **i** (genau einmal). #1086 a-h liegen in anderen Pl
 | Abhaengigkeit | Phase | Warum |
 |---|---|---|
 | #1194 (Roadmap-Anker `context.py:1710`; auf 9aa0e0c0 `apply_settings_surface_shape` :1815-1873) | B | muss gemergt sein, sonst Rebase in verschobenen Code |
-| #1182 (`build_gate_card` :2329), #1183 (Embedded-Rules-Schleife in `_build_managed_block` :2603, `compact_embedded_rule` :2241), #1208 (Roadmap-Anker `context.py:2147`; `_extract_rule_section` :2300), #1085c (`ensure_gitignore_entries` :3288), #1086a-e (Entscheidung 38c: a-e jetzt in C) | C | andere Phase-C-Tasks (Commits im einen Phase-C-PR, Entscheidung 17); dieser Plan startet erst nach deren Merge |
+| #1182 (`build_gate_card` :2329), #1183 (Embedded-Rules-Schleife in `_build_managed_block` :2603, `compact_embedded_rule` :2241), #1208 (Roadmap-Anker `context.py:2147`; `_extract_rule_section` :2300), #1085c (`ensure_gitignore_entries` :3288), #1086a-e (Entscheidung 38c: a-e jetzt in C) | C | andere Phase-C-Tasks (Commits im Phase-C-PR oder im Nachfolge-PR `fix/phase-c-sync-config-gated`, Entscheidungen 17, 52); dieser Plan startet erst nach deren Merge |
 | #1086f (`init_claude_personal` :3099) | — | zurueckgestellt (Entscheidung 34 C-N4, 38c); keine Abhaengigkeit, spaeter gegen `context_sync/init_files.py` |
 | #1161 (Roadmap-Anker `context.py:204` = `_backup_context_file` :197-212; Punkte 2,4,5) | H | laeuft **nach** diesem Split; muss dann gegen `context_sync/*` rebasen (Phase-H-Plan Zeile 42 verweist auf `context_sync/base.py`). Entscheidung 28: #1161 Punkt 5 (`hook_json_get_many`) betrifft nur Hooks (`hooks/1-generic/*`, H-Plan Abweichung 5 und Files-Liste), nicht `context.py`; Punkt 4 (H-Task 7) nur `sync_pipeline.py`. Entscheidung 29: #1161 Punkt 2 (AGENTS.md-Verzeichnis per Capability-Flag) beruehrt `context_sync/managed_block.py` nur, falls die H-Spec (Task 8) eine Variablenaenderung verlangt; dann nach diesem Split |
 | #885 (`consistency/placeholders.py:172` Kommentar-Anker `context.py:1761`; `MCP_GUARDRAILS_LIST` steht auf 9aa0e0c0 in `context.py:2893`/`:3071`, also schon vor dem Split veraltet) | A (Tracker) | nur Kommentar-Anker; Task 14 zieht ihn auf `context_sync/managed_block.py` nach |
 | #1142, #1195 | C | `sync_pipeline.py`, nur Importzeile `lib.context` betroffen (Task 12) |
 | #1086g | — | Entscheidung 24: ohne Tier-Umbau geschlossen (Ist-Stand dokumentiert, Entscheidungskommentar); **keine Abhaengigkeit** |
 
-**Ausnahme zur Regel "ein Phase = ein PR" (Entscheidung 18; Entscheidung 36: einzige Ausnahmen sind #1086i und #1209):** Dieser Split laeuft auf eigenem Branch und eigenem PR, direkt nach dem uebrigen Phase-C-PR. Er wird von frischem `origin/main` gestartet, nachdem der Phase-C-PR gemergt ist. Innerhalb dieses PR ein Commit je Task. Entscheidung 17 (strikt ein PR je Phase) gilt fuer alle anderen Phasen. Ein offener Phasen-PR gleichzeitig.
+**Ausnahme zur Regel "ein Phase = ein PR" (Entscheidung 18; Ausnahmen laut Entscheidungen 36, 52, 53: #1086i, #1209, Nachfolge-PR fuer gesperrte Tasks je Phase (max. 2 PRs je Phase), Phase I mit J-Phasen):** Dieser Split laeuft auf eigenem Branch und eigenem PR und zaehlt nicht zu den 2 Phase-C-PRs. Er folgt direkt nach dem **letzten** Phase-C-PR, d.h. nach dem Nachfolge-PR `fix/phase-c-sync-config-gated`, falls es ihn gibt (Tasks 7/8 des C-Plans aendern `context.py` und laufen dort; Lesart von Plan C Task 15, Entscheidung 18 vs. 52 **bitte bestaetigen**). Er wird von frischem `origin/main` gestartet, nachdem der letzte Phase-C-PR gemergt ist. Innerhalb dieses PR ein Commit je Task. Fuer alle anderen Phasen gilt Entscheidung 17 mit Entscheidung 52. Ein offener Phasen-PR gleichzeitig. **#1086 bleibt nach diesem PR offen** (Entscheidung 46: erst schliessen, wenn Punkt f entschieden oder bewusst verworfen ist); der PR referenziert #1086 nur, kein Schliess-Schritt.
 
 ## Global Constraints
 
@@ -148,7 +148,7 @@ Tests (`from lib.context import ...`, Datei:Zeile -> Namen):
 
 **Agent:** `concept-specifier`, Review `concept-reviewer`, Freigabe durch User. **Files:** Create `docs/specs/2026-11-11-context-split-1086i-spec.md`. **Interfaces:** Produces: Spec mit `Status: APPROVED`; Consumes: dieser Plan, `docs/specs/2026-10-11-context-profiles-spec.md` (AC-01 Render-Identitaet).
 - [ ] Step 1: Spec mit Modulschnitt (Tabelle oben), Aufrufgraph-Schichten, Fassaden-Strategie, Patch-Ziel-Migration, Nicht-Ziele, Akzeptanzkriterien (AK1 ac01 unveraendert, AK2 alle Module <= 600 Zeilen, AK3 Fassaden-Namen identisch, AK4 Import-DAG, AK5 Py3.9) schreiben.
-- [ ] Step 2: Ist-Stand nach Merge des Phase-C-PR neu messen (Zeilen, `def`-Enden, `_build_managed_block`-Laenge) und Aufrufgraph per `ast` ermitteln (Vorlage `.tmp/c1086i/graph3.py` im Plan-Worktree, nicht committen); Erwartung: 0 Zyklen zwischen den Zielmodulen. Abweichungen in die Spec.
+- [ ] Step 2: Ist-Stand nach Merge des letzten Phase-C-PR neu messen (Zeilen, `def`-Enden, `_build_managed_block`-Laenge) und Aufrufgraph per `ast` ermitteln (Vorlage `.tmp/c1086i/graph3.py` im Plan-Worktree, nicht committen); Erwartung: 0 Zyklen zwischen den Zielmodulen. Abweichungen in die Spec.
 - [ ] Step 2b: In der Spec festhalten: Umschluesseln von `_LEGACY_PROVIDER_DEFAULT_SITES` (`tests/test_provider_agnostic_dispatch.py:314-317`) von `context.py` auf `compact.py`/`managed_html.py` ist Umbenennung, kein neuer Eintrag; Quelltext-Scan-Tests (Liste unter "Aufrufer") zeigen nach dem Move auf das neue Modul, Assertion-Inhalt bleibt.
 - [ ] Step 2c: Paketname `context_sync` (Alternative: `context.py` -> Paket `context/`) und Schichtung in der Spec festlegen; Entscheidung faellt mit der Spec-Freigabe in Step 3.
 - [ ] Step 3: Review, User-Freigabe `Status: APPROVED`.
@@ -385,14 +385,17 @@ Der Plan hatte keine offenen Fragen (Original-Abschnitt: "keine"). Bezug zu den 
 - Entscheidung 34 C-N4 / 38c (#1086 a-e jetzt in C, f zurueckgestellt, i eigener PR): Abhaengigkeitstabelle.
 
 - Entscheidung 18 (#1086i: eigener Branch/PR direkt nach dem Phase-C-PR): Ausnahme zu "ein Phase = ein PR", eingearbeitet im Absatz nach der Abhaengigkeitstabelle.
-- Entscheidung 17 (strikt ein PR je Phase, ein Commit je Task): Kontext; Phase-C-Teil-PRs sind Commits im einen Phase-C-PR.
+- Entscheidung 17 (strikt ein PR je Phase, ein Commit je Task): Kontext; Phase-C-Teil-PRs sind Commits im Phase-C-PR.
+- Entscheidung 46 (#1086 bleibt offen, bis Punkt f entschieden/verworfen ist): kein Schliess-Schritt fuer #1086 in diesem Plan; Absatz nach der Abhaengigkeitstabelle.
+- Entscheidung 52 (Nachfolge-PR fuer gesperrte/spec-gesteuerte Tasks, max. 2 PRs je Phase): #1086i folgt nach dem letzten Phase-C-PR (ggf. `fix/phase-c-sync-config-gated`); Reihenfolge bitte bestaetigen (siehe Offene Entscheidungen).
 - Entscheidung 24 (#1086g ohne Tier-Umbau geschlossen): keine Abhaengigkeit, Zeile in der Abhaengigkeitstabelle.
 - Entscheidung 28 (#1161 Punkt 5, `hook_json_get_many`): nur Hooks, kein Bezug zu `context.py`. Entscheidung 29 (#1161 Punkt 2, Verzeichnis per Capability-Flag): nach dem Split, falls `context_sync` beruehrt wird; Zeile #1161 in der Abhaengigkeitstabelle.
 - Entscheidung 25 (Co-Authored-By-Trailer): nicht betroffen, der Plan enthaelt keine entsprechende Constraint.
 
 ## Offene Entscheidungen (neu, ungeklaert)
 
-- **C1086i-U1 (bedingt):** Falls `_build_managed_block` nach dem Phase-C-PR (#1183) so gross ist, dass `managed_block.py` > 600 Zeilen wird (Task 0 Step 2 misst): Budget-Ausnahme fuer genau diese Datei (Empfehlung, kein Verhaltensrisiko) oder Teilung der Funktion (Verhaltensrisiko, verletzt "wortgleich")? Nur stellen, wenn die Messung es ausloest.
+- **Reihenfolge 18 vs. 52 (bitte bestaetigen):** Bedeutet "direkt nach dem Phase-C-PR" (Entscheidung 18) nach dem **letzten** Phase-C-PR, also nach dem Nachfolge-PR `fix/phase-c-sync-config-gated` (C-Tasks 7/8 aendern `context.py`)? Plan C Task 15 nimmt das an; nicht entschieden.
+- **C1086i-U1 (bedingt):** Falls `_build_managed_block` nach dem letzten Phase-C-PR (#1183) so gross ist, dass `managed_block.py` > 600 Zeilen wird (Task 0 Step 2 misst): Budget-Ausnahme fuer genau diese Datei (Empfehlung, kein Verhaltensrisiko) oder Teilung der Funktion (Verhaltensrisiko, verletzt "wortgleich")? Nur stellen, wenn die Messung es ausloest.
 - Paketname `context_sync` und Schichtung: keine eigene User-Frage, wird mit der Spec-Freigabe in Task 0 entschieden (Step 2c). Empfehlung: Strangler mit `context.py` als Fassade (`git blame` und alle Importe bleiben).
 
 ## Nicht verifiziert
@@ -402,7 +405,7 @@ Der Plan hatte keine offenen Fragen (Original-Abschnitt: "keine"). Bezug zu den 
 - Aufrufgraph beruht auf Namensreferenzen in top-level-Funktionen (`ast.Name`), nicht auf Laufzeit; dynamische Zugriffe (`getattr`, Strings) erfasst er nicht.
 - Ob die `ac01`-Matrix alle Pfade in `provider_sync.py`/`prompts_snippets.py` (z.B. Continue-Prompts) abdeckt: nicht geprueft; ersatzweise AST-Hash-Pin und `test_lazy_imports_resolve`.
 - Python-3.9-Kompatibilitaet der Neu-Module: nur durch Regel, nicht durch Lauf.
-- Alle Zeilenangaben gelten fuer `origin/main 9aa0e0c0`. Der Phase-C-PR (#1182, #1183, #1208, #1085c, #1086a-e) aendert `context.py` vorher; Task 0 Step 2 misst neu.
+- Alle Zeilenangaben gelten fuer `origin/main 9aa0e0c0`. Die Phase-C-PRs (#1182, #1183, #1208, #1085c, #1086a-e; Phasen-PR und Nachfolge-PR) aendern `context.py` vorher; Task 0 Step 2 misst neu.
 - Projekt-Skripte ausserhalb dieses Repos, die `lib.context` importieren: nicht pruefbar (Task 14 Step 1 bleibt deshalb konservativ).
 
 ## Self-Review
@@ -415,3 +418,4 @@ Der Plan hatte keine offenen Fragen (Original-Abschnitt: "keine"). Bezug zu den 
 - Basiswechsel `origin/main` a3d65da4 -> 9aa0e0c0 (PR #1218): alle Zeilenangaben neu gemessen; Modulschnitt per Aufrufgraph zyklenfrei korrigiert; Ausfuehrungsreihenfolge (Task 10 vor 7) ergaenzt; Quelltext-Scan-Tests ergaenzt.
 - Frische-Check-Liste um #1169, #1086g, PR #1218, `origin/main 9aa0e0c0` und die Roadmap-Entscheidungen ergaenzt.
 - Entscheidung 25 nicht zutreffend (kein Co-Authored-By-Constraint im Plan).
+- Entscheidungen 39-53 geprueft: 46 und 52 eingearbeitet (kein Schliess-Schritt fuer #1086; Start nach dem letzten Phase-C-PR, Lesart bitte bestaetigen); 39-45, 47-51, 53 nicht zutreffend.
