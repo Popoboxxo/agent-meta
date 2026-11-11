@@ -699,6 +699,111 @@ Zähler: 41 Befunde — korrekt 24 (inkl. #39 plausibel), falsch/Lücke/unpräzi
 - #1086i (`context.py`) berührt G nicht.
 - Roadmap §7b `:476` (G-N1) lässt "endgültig erst nach Probe-Evidenz" weg, Quelle `.tmp/decisions-part2.md:22` gilt für G-N1, G-N3, G-N4. Roadmap-Text nicht geändert (nicht Auftrag); Korrektur beim Roadmap-Owner.
 
+## Phase H
+
+### Review Phase H (Kontext/Token/Eval) — Fragment
+
+Plan: `docs/superpowers/plans/2026-11-11-phase-h-context-eval.md` · Basis `origin/main 9aa0e0c0` · Review 2026-11-11.
+Methode: `git show`/`git grep` gegen `origin/main`, Checker `check_plan_refs.py --no-issues`, Issue-Texte `.tmp/issues/`. Nichts ausgefuehrt (keine Tests, kein Sync).
+
+## Befunde
+
+| # | Befund | Beleg | Verdikt | Fix |
+|---|---|---|---|---|
+| 1 | Kopf: Basis `a3d65da4`, Abhaengigkeit "D-Strom C" | Roadmap §3 Z. 225 (H haengt von B, C ab); kein "D-Strom C" in der Roadmap | falsch | Basis 9aa0e0c0, B/C + Task 10 nach D |
+| 2 | `**Spec:**`-Zeile ist Prosa | `consistency/spec_plan.py:401-414` liest den Wert als Pfad | falsch | Zeile = nur Pfad, Prosa in Folgezeile |
+| 3 | "#1161 Pkt 5 gehoert zu Phase D" | Roadmap Z. 427: "#1169 in Phase D, #1161 Punkt 5 in Phase H" | falsch | Klassifikation, Abweichung 5, Entscheidungstabelle umformuliert |
+| 4 | "Roadmap Zeile 422" fuer Entscheidung 28 | Roadmap Z. 424-427 | falsch | korrigiert |
+| 5 | Re-Pin-Tasks "12/17" | Re-Pin steht in Tasks 6, 13, 21 | falsch | korrigiert |
+| 6 | `agents.py:515-521` / `name_index :343` | `agents.py:541` (separators), `:364`, `:423` | falsch | korrigiert |
+| 7 | Prune-Anker `sync_pipeline.py:1005/:946/:957-1002/:973-983` | `:1029`, `:970`, `:981-1026`, `:997-1006` | falsch | korrigiert |
+| 8 | `sync.py:632` | `_preview_backups_to_prune` `sync.py:622`; Preview nur Agent-Dir (`:676ff`) | falsch | korrigiert, Akzeptanz praezisiert |
+| 9 | `_IST_COMPACT :582` | `tests/test_context_budgets.py:583` | falsch | korrigiert |
+| 10 | K-01/K-13 "-> Task 12" | K-01/K-13 stehen in Task 18 | falsch | korrigiert |
+| 11 | K-13 `config.py:2337-2338` = `PROJECT_SPECIFIC_AGENTS` | stimmt auf Issue-Basis `96f5a2e5`; auf 9aa0e0c0 `:2379-2381` | korrekt | Hinweis ergaenzt |
+| 12 | `rules.py:478` ohne Default / `:583` Default Claude | `provider: str` `:436`, `:498`; Default `"Claude"` `:605` | falsch | korrigiert |
+| 13 | Task 23: `providers.py:358` per Config-Lookup ersetzen | Fallback fuer fehlendes ai-providers.yaml; Guard nimmt `providers.py` bewusst aus (`tests/test_provider_agnostic_dispatch.py:367-369`) | falsch | `providers.py` aus Task 23 entfernt |
+| 14 | F-PA1-Anker isolation `:725/:1156/:1751`, cli `:324-344`, sync_pipeline `:893/:1573`, consistency `:97/:88` | `:796/:1204/:1915`; cli `:327/:340/:372`; sync_pipeline `:917/:1636/:1652`; topology `:115`, orchestrator_strict `:93` | falsch | korrigiert |
+| 15 | F-PA1 "39 Fundstellen in 6 Testdateien" | `git grep -c -w`: 53 Zeilen in 9 Testdateien + 29 in 4 Lib-Dateien inkl. `deactivation.py:259-261` | falsch | Files + Akzeptanz (`git grep` leer) |
+| 16 | `validator.md:38-39` ungegated | liegt in `{{#if DOD_REQ_TRACEABILITY}}` `:35-41`; nur `:53` ungegated | falsch | Abweichung 13, Task 21 |
+| 17 | #1167 "107 Treffer in 39 Dateien" | `git grep -c -E 'REQ-ID\|REQ-xxx' -- agents/1-generic`: 90 Zeilen / 36 Dateien | falsch | korrigiert |
+| 18 | O-H1: Flag-Name/-Ort offen | `roster_in_harness` existiert (`config/provider-capabilities.yaml:140..667`), `EMIT_AGENT_ROSTER` `context.py:2777-2786`; Template gated nur Compact (`templates/context/agents-managed.md:20-21`) | falsch | O-H1 geschlossen, Abweichung 15, Task 8 |
+| 19 | O-H3: Zuordnung lifecycle-check/sync-on-config-change offen | Entscheidung 28 legt #1161 Pkt 5 in H | falsch | in Task 10 aufgenommen |
+| 20 | Task 10 "D-Task 6 (optional)" | D-Task 6 = Benchmark; optionaler Schritt steht in D-Task 7 (D-Plan Z. 248) | falsch | korrigiert |
+| 21 | Task 10 ohne ac01-Re-Pin | `tests/fixtures/ac01-baseline/hashes.json:102,107,116,118` pinnen gerenderte Hooks | fehlt | Files + Step ergaenzt |
+| 22 | Task 10 Commit-Betreff = optionaler D-Commit | D-Plan Z. 248 | falsch | neuer Betreff |
+| 23 | Task 5 `--model-class <name>=<provider>:<modell>` | Format `NAME=PROVIDER/MODEL` (`run_role_routing_eval.py:18,644`) | falsch | korrigiert, Flag-Anker belegt |
+| 24 | `compute_case_outcomes`-Schluessel `ambiguous` | heutiges Grade-Dict nutzt `ambiguous_expected` (`run_role_routing_eval.py:200-216`) | falsch | korrigiert |
+| 25 | McNemar fuer top1 + collision (Design) vs. nur top1 (Task 2) | `per_case` traegt nur `correct` | inkonsistent | auf top1 vereinheitlicht |
+| 26 | Task 4 Test-Dokument `per_case {"c1": [...]}` ohne Klasse | Schema `{cls: {case_id: [...]}}` (Task 2) | falsch | korrigiert |
+| 27 | `mcnemar_exact`-Interface-Text verstuemmelt ("b = ... Konvention") | Plan Z. 128 alt | falsch | bereinigt |
+| 28 | McNemar-Erwartungswerte (0,8)->0.0078125, (3,3)->1.0, c=3/b=0 -> 0.25, 10/0 -> 2/1024 | Handrechnung exakter Binomialtest | korrekt | — |
+| 29 | Task 20 `check_req_ids(...) -> List[str]`, Registrierung unbekannt | Checks liefern `List[Finding]`; Registrierung in `cli_commands.py::_handle_validate` `:1408`, Muster `check_temp_literals` `:1507`, `temp_literals.py:559-563` | falsch | Signatur + Files korrigiert |
+| 30 | `tests/test_external_tools_drift.py` | existiert nicht; vorhanden: `test_external_tools_drift_catalog_ref.py`, `test_external_tools_registry.py` | falsch | korrigiert |
+| 31 | Task 24 vergleicht mit "Doku-Liste aus der Zieldatei", Rot -> Doku aendern | Liste in keiner Repo-Datei; Issue verlangt Listen-Angleichung; G-N4 + G-Tasks aendern `config/ai-providers.yaml` | falsch | Task 24 = Befundnotiz, Listenaenderung nach O-H6 |
+| 32 | Entscheidungen 35-38 nicht beruecksichtigt (36, 38e), keine `!`-Regel | Roadmap Z. 493-508, §4 | fehlt | Global Constraints + Entscheidungstabelle |
+| 33 | G/H "parallel" ohne Dateiabgleich | G aendert `.meta-config/project.yaml` (G-Task 8) = H-Task 17; G aendert `config/ai-providers.yaml`/`provider-capabilities.yaml`, H liest sie (Tasks 10b, 23, 24) | fehlt | Abhaengigkeitszeile G + O-H7 |
+| 34 | H fasst `context.py` nicht an (Ordnung zu #1086i) | Task 7 nur `sync_pipeline.py`; Task 10b nur Template, da `EMIT_AGENT_ROSTER` schon berechnet | korrekt | Zeile C-1086i ergaenzt |
+| 35 | Paid-Run-Gate Task 5 | `--estimate-only` ohne Provider (`:17`), `--approval` `:865`, Entscheidung 11 | korrekt | #1014-Evalfaelle als kostenpflichtig ergaenzt |
+| 36 | Anker eval_gate (`:28-33`, `:53-54`, `:124`, `:245`, `:331`) und Runner (`:186`, `:287`, `:363`, `:520`, `:769`, `:830`, `:930`, `:1021`) | `git show origin/main` | korrekt | — |
+| 37 | `context_report.py:130,:156`; Budget-Test `:291-299`, `:300`, `:308`, `:341-354`, Toleranzwerte 4096/256/0.02 | `git show origin/main` | korrekt | — |
+| 38 | 28 `hook_json_get`-Aufrufe in 6 Dateien | `git grep -c -w` | korrekt | — |
+| 39 | `delegation_table.py:229,:253`, Test `:219`, `role-defaults.yaml:189-190,:2668`, `provider-expert` 0 Treffer | `git show`/`git grep` | korrekt | Signaturen in Tasks 12/13 ergaenzt |
+| 40 | `orchestrator.md:385-386`, `principal-developer.md:171`, `senior-developer.md:164`, `dod-presets.yaml:54-55`, `standalone.py:130-134` | `git show` | korrekt | — |
+| 41 | `project-config.schema.json:1160-1162`, `mcp.py:427,477` | `git show` | korrekt | — |
+| 42 | `branch-guard.md` Z. 5/18/21 | `git show` | korrekt | — |
+| 43 | `docs/REQUIREMENTS.md:4` und Abschnitte 9..110 | `git show` | korrekt | — |
+| 44 | Spec "§9.1 / IC-36" | IC-36 ist `### IC-36` `:1937`; "§9.1" nicht belegt | falsch | auf Zeile 1937 umgestellt |
+| 45 | #960 nichts gebaut | `git grep model_range origin/main` = 0 | korrekt | aus "Nicht verifiziert" in Task 16 |
+| 46 | Roadmap-Zaehler H = 11 | Roadmap §2 Z. 152, Entscheidung 35 | korrekt | im Self-Review vermerkt |
+| 47 | Task 7: Wurzelverzeichnis prunen ist sicher | `select_prunable_sync_backups` nur direkte Kinder (`generated_file_drift.py:153-155`) | korrekt | — |
+| 48 | File Structure: `tests/test_routing_language_guard.py` unter Modify | Datei neu (Checker ERROR) | falsch | nach Create verschoben |
+| 49 | Task 22 als S (82 Zeilen, 13 Dateien, rein mechanisch) | Urteil | ungeprueft (judgment) | belassen, Umfang im Task vermerkt |
+| 50 | Task 6 importiert `tests.test_context_budgets` (pytest als Laufzeit-Abhaengigkeit des Helpers) | `test_context_budgets.py:44` | ungeprueft (advisory) | Hinweis im Task |
+| 51 | Erwartete rot/gruen-Zustaende und Exit-Codes in Steps | nicht ausgefuehrt | ungeprueft | als Plan-Werte markiert |
+
+## Zaehler
+
+- korrekt: 15 · falsch/fehlend: 33 · ungeprueft: 3 (gesamt 51)
+- Fixes im Plan: 33 Korrekturen (alle Zeilen "falsch/fehlt/inkonsistent"), plus Nicht-verifiziert- und Self-Review-Abschnitt neu.
+
+## Offene echte Entscheidungen
+
+| Plan | ID | Frage | Empfehlung |
+|---|---|---|---|
+| H | O-H2 | Ziffernzahl im REQ-Regex: `\d{2}` (woertlich `<NN>`) oder `\d{2,3}`? | `\d{2}`, falls die Messung in Task 19 keine Nummer > 99 je Bereich findet |
+| H | O-H4 | Wartet der eine H-PR auf alle sechs Spec-Gates samt Folge-Tasks, oder geht er mit den freigegebenen Tasks? | mit den freigegebenen Tasks; nicht freigegebene Folge-Tasks in einen Folgeplan |
+| H | O-H5 | #339 schlaegt `REQ-L2-AT-018` vor (`.tmp/issues/339.md:47`), D-H4 `REQ-<AREA>-<NN>`: mehrteilige Bereiche zulassen? | D-H4 strikt; #339 passt sich bei Neufreigabe an (Entscheidung 30) |
+| H | O-H6 | F-OC2: Darf H die Opencode-Allow-Liste aendern (`max_tokens`, `subagent`), oder nur den Befund belegen? | nur Befund in H; Listenaenderung nach G-Probe-Evidenz (G-N4) |
+| H/G | O-H7 | G und H sind nicht dateidisjunkt: welche Phase merged zuerst? | G zuerst (aendert die Provider-Configs, die H liest) |
+| H | O-H8 | #1014-Folgeplaene: welche Phase, welcher PR-Schnitt (Issue: "One PR per step", Entscheidung 36 ohne Ausnahme)? | eigener spaeterer Phasenplan mit einem PR, bis der User eine Ausnahme setzt |
+
+Geschlossen ohne User-Frage: O-H1 (Flag existiert im Code), O-H3 (Entscheidung 28).
+
+## Nicht verifiziert
+
+- Keine Tests/kein Sync/kein Render ausgefuehrt; alle Erwartungen in Steps sind Plan-Werte.
+- Inhalt von `tests/test_routing_overlap.py`, `tests/test_routing_keyword_overlap_check.py`, `config/review-rules/`, `config/tier-presets.yaml`, `scripts/lib/roles.py` nicht gelesen.
+- Herkunft der F-OC2-Liste (`steps, top_p, disable, prompt`): im Repo nicht gefunden.
+- D-Spec-Inhalt (#1169) nicht gelesen; nur D-Plan Z. 210-248.
+- `UEBERGREIFENDE-MUSTER.md` (#1014) nicht im Repo.
+
+## Checker
+
+- Vorher: 3 ERROR, 97 WARN.
+  - `tests/test_routing_language_guard.py` (Z. 112): neu geplant, unter "Modify" gelistet -> (b) behoben (jetzt Create).
+  - `docs/superpowers/plans/2026-11-11-phase-c-1086i-context-split.md`, `docs/superpowers/plans/2026-11-11-phase-d-guards-hooks.md`: liegen auf Branch `docs/phase-plans`, nicht auf `origin/main` -> (c) Checker-Artefakt.
+- Nachher: 2 ERROR (beide (c), Geschwisterplaene), 98 WARN. Report: `.tmp/h-check-after.txt`.
+- Verbleibende ANCHOR_DRIFT-WARN sind (c): der Checker ordnet Symbole dem ersten Anker der Zeile zu (z.B. `name_index` an `agents.py:541`, `_backup_context_file` an `generated_file_drift.py:199`), oder der Anker ist bewusst der veraltete Issue-Anker (`test_context_budgets.py:270`, `orchestrator.md:385` fuer K-01). SYMBOL_MISSING/FILE_MISSING-WARN: neu geplante Symbole/Dateien (a).
+
+## Cross-Plan-Hinweise
+
+- **G:** nicht dateidisjunkt. `.meta-config/project.yaml` (G-Task 8 / H-Task 17) wird von beiden geaendert; `config/ai-providers.yaml` und `config/provider-capabilities.yaml` aendert nur G, H liest sie (Tasks 10b, 23, 24). H-Task 8 legt **kein** neues Flag an (`roster_in_harness` existiert); die G-Review-Annahme "H legt Flag-Ort fest" ist damit hinfaellig. H-Task 24 aendert die Allow-Liste nicht mehr (O-H6). Reihenfolge: O-H7.
+- **C-1086i:** H aendert `context.py` nicht. C-1086i-Plan Z. 26 behauptet, #1161 Pkt 5 beruehre `context.py`/`context_sync` — falsch (Pkt 5 = Hooks); Pkt 2 nur, falls die Spec eine Variablenaenderung verlangt. Korrektur im C-1086i-Plan empfohlen (nicht hier editiert).
+- **C:** aendert `templates/context/agents-managed.md` (C-Plan Z. 296) und Retention-Konstanten `sync_pipeline.py:969-970` (C-Plan Z. 119); H-Task 7/10b rebasen auf C.
+- **D:** `hook_json_get_many` entsteht in D-Task 7; H-Task 10 haengt am D-Merge. Der optionale D-Schritt (D-Plan Z. 248) und H-Task 10 teilen sich `repo-containment-impl.sh`/`dod-push-check.sh`; H uebernimmt nur, was D nicht umgestellt hat.
+- **E/F/C/D:** `scripts/lib/cli_commands.py` wird auch von C, D, E, F geaendert; H-Tasks 20 und 22 messen Anker nach deren Merge neu.
+
 ## Gesamtliste / Zaehler / offene Entscheidungen / Nicht verifiziert
 
 folgt nach Abschluss aller Plaene (G, H, I, Roadmap)
