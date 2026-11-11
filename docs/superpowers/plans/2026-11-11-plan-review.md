@@ -164,7 +164,7 @@ Stand: 2026-11-11, W = `.tmp/wt-phase-plans` (Code identisch mit origin/main `9a
 |---|---|---|---|
 | B | – | keine | – |
 
-Hinweise für andere Pläne (keine B-Entscheidung): Plan D und I kürzen ihre `**Spec:**`-Zeile (Befund 16); Plan E/#1187-T9 muss den Ratchet aus B Task 8 senken (Befund 25).
+Hinweise für andere Pläne (keine B-Entscheidung): Plan D und I kürzen ihre `**Spec:**`-Zeile (Befund 16); Plan E/#1187-T9 muss den Ratchet aus B Task 8 senken (Befund 25) — überholt: T9 behält den Token, Ratchet bleibt 3/2/2/2 (siehe Roadmap-Konsistenz Q1).
 
 ## Nicht verifiziert
 
@@ -891,6 +891,104 @@ Plan-Qualität (writing-plans): Dokument ist bewusst ein Konzept-Fahrplan ohne T
 - #832/#958/#820+877 nach Plan C und `context.py`-Split (#1086i, eigener PR).
 - Phase-I-PR ist ein großer Docs-PR (Entscheidung 36); Rebase-Konflikte mit parallelen Phasen-PRs in `docs/`.
 
+## Roadmap-Konsistenz und Querbezuege
+
+Stand: 2026-11-11, W = `.tmp/wt-phase-plans`, Code-Basis origin/main `9aa0e0c0`. Zeilenangaben = Stand nach Fix.
+
+| Nr | Befund | Beleg | Verdikt | Fix |
+|---|---|---|---|---|
+| Q1 | Plan B Task 8: "#1187-T9 muss `_KNOWN_DUPLICATES` senken" | `docs/plans/2026-11-09-project-context-injection-scope-plan.md:376-380` (T9 umschliesst den Token mit `{{#if}}`, Token bleibt); E-Plan `:119` | falsch | B `:437-438` (Kommentar), `:454` (Step 3): Ratchet bleibt 3/2/2/2, T9 laesst den Test nur mitlaufen; B-Review-Hinweis (Abschnitt Phase B, "Hinweise fuer andere Plaene") als ueberholt markiert |
+| Q2 | Plan D Task 12 (#1141) erwaehnt die E-T4-Drift-Tests nicht | E-Plan `:239-245` (`test_runtime_only_count_is_eight`, Kuerzung um `rules-preset`/`backup`) | fehlt | D `:69` (Files-Liste), `:298` (Files), `:302` (Step 2): `_RUNTIME_ONLY_SECTIONS` ohne `rules-preset`/`backup`, erwartete Anzahl 6, Drift-Test mitlaufen |
+| Q3 | C-1086i: "#1161 Pkt 5 beruehrt `context.py`/`context_sync`" | H-Plan `:71` (Pkt 5 = `hook_common.sh`/Hooks), `:125` (Files nur `hooks/1-generic/*`), `:49`; Pkt 4 nur `sync_pipeline.py` (`:44`) | falsch | C-1086i `:26`, `:390`: Pkt 5 nur Hooks; Pkt 2 nur falls die H-Spec eine Variablenaenderung verlangt |
+| Q4 | H-Ueberschriften "Pkt 5 in Phase D" widersprechen Entscheidung 28 ("#1161 Punkt 5 in Phase H") und H-Task 10 | Roadmap Entscheidung 28; H-Plan `:27`, `:235` | inkonsistent | H `:207`, `:219`: Funktion/Spec in D, Rest-Hooks H-Task 10 |
+| Q5 | F-Plan Task 2 verweist auf "Offene Entscheidungen" Punkt 2, die Liste hat nur Punkt 1 | F-Plan `:219-221` | falsch | F `:172` auf Punkt 1 |
+| Q6 | Roadmap Welle 1 und Sweep #1194: `context.py:1710` | `git show origin/main:scripts/lib/context.py`: `apply_settings_surface_shape` `:1815` | veraltet | Roadmap `:110`, `:218` |
+| Q7 | Roadmap #1203 "erst nach #1188-Umsetzung" / "#1203/#1211 erst nach #1188-Kern" | Issue `.tmp/issues/1203.md:53` ("vor oder mit der Einfuehrung"); F-Plan `:19`, `:113` (Task 1 vor Kern-T21) | veraltet | Roadmap `:118`, `:180`, `:222`; #1211 bleibt nach dem Kern (Pilot-Gate) |
+| Q8 | Sweep #339: Concept unter `docs/concepts/se-cascade-optimization-339.md` | `git ls-tree origin/main`: nur `docs/concepts/archive/2026-06-se-cascade-optimization-339.md` | veraltet | Roadmap `:44` |
+| Q9 | Sweep #896 "haengt an #897" | `gh issue view 897` = CLOSED (2026-11-11) | veraltet | Roadmap `:64` |
+| Q10 | Sweep #1004 Anker `orchestrator.md:240-276`, Klasse M | origin/main `## 7. BARRIER protocol` `:258`, `## 8.` `:278`; Plan I `:176` Klasse L (Entscheidung 9) | veraltet | Roadmap `:73` (`:258-277`, L mit Sweep-Vermerk M) |
+| Q11 | §7b G-N1 ohne "endgueltig erst nach Probe-Evidenz" | `.tmp/decisions-part2.md:22` ("each final only after probe evidence" fuer G-N1, G-N3, G-N4) | unvollstaendig | Roadmap `:476` |
+| Q12 | Kette C -> E -> F -> D; Roadmap Welle 2 sagte "E parallel zu C, falls disjunkt" | E-Plan `:64`, `:431`; C-Plan `:7` (nicht disjunkt: `sync_pipeline.py`, `config.py`, `admin-server.py`). Kette #1187 -> #1186 (E) -> #1188 (F) -> #1181 (D) -> #1141 (D) gleichlautend in E `:65`, F `:27`, D `:103`, Roadmap `:223` | Bedingung nicht erfuellt | Roadmap `:220-221`: E haengt von C ab, keine Parallelitaet |
+| Q13 | G parallel zu H (Roadmap Welle 4) | G-Task 8 und H-Task 17 aendern `.meta-config/project.yaml` (G `:77`, H `:328`); G-Plan `:281`, H-Plan `:48` | inkonsistent | Roadmap `:224-225`: nicht dateidisjunkt, sequentiell; Reihenfolge bleibt User-Frage O-H7 (Empfehlung G zuerst) |
+| Q14 | H haengt laut Roadmap nur von B, C ab | H-Task 10 nach D-Merge (H `:46`), H nach #1086i (H `:44`) | fehlt | Roadmap `:225` |
+| Q15 | #681/#1004-E/#1113 nach D (#1176) | I-Plan `:118`, `:178`, `:200` | korrekt | Roadmap Welle 5 `:226` ergaenzt |
+| Q16 | #832/#958/#820+877 nach C und #1086i | I-Plan `:132` (#832 nach C; aendert `config.py`, nicht `context.py`), `:139-141` (#958 nach #1086i), `:146-148` (#820+877) | korrekt (fuer #832 genuegt C) | Roadmap `:226` |
+| Q17 | Phase C vs. E Dateiueberlappung | C `:7`, E `:64` | korrekt, gleichlautend | — |
+| Q18 | Verbotene Reste (Closing-Keywords in Commit/PR-Texten, "kein Co-Authored-By selbst setzen", `isolation: "worktree"`, `if provider ==`) | Grep ueber Roadmap und alle Phasenplaene: Treffer nur als Verbot ("kein ..."), als Entscheidung-25-Regel (Trailer aus dem Task-Prompt) oder als Zitat des historischen PR-Texts `Closes #1190` (A `:68`, Roadmap `:509`) | korrekt | — |
+| Q19 | Phasenzaehler Plaene vs. Roadmap | Issue-Listen der Plan-Koepfe (A `:19`, B `:16`, C `:5`, D/F Frontmatter `issues:`, E `:12`, G `:16`, H `:11`, I `:7`) per Skript gegen Roadmap `:145-153` verglichen | korrekt | — |
+
 ## Gesamtliste / Zaehler / offene Entscheidungen / Nicht verifiziert
 
-folgt nach Abschluss aller Plaene (G, H, I, Roadmap)
+### (i) Zaehler je Plan
+
+Befundzaehler aus den Plan-Abschnitten oben; Commit = Review-Fix-Commit (`git -C W log --oneline`); Checker = ERROR-Anzahl vorher / nach Review / Endlauf (`.tmp/final-check/<plan>.txt`, `--ref origin/main --no-issues`).
+
+| Plan | korrekt | falsch | ungeprueft (-> belegt / offen) | Fixes | Commit | ERROR vorher / Review / final |
+|---|---|---|---|---|---|---|
+| A | 19 | 12 (+1 unpraezise, 1 advisory) | 4 / 0 | 44 Edits + 1 `sed` | `d3c419e6` | 1 / 1 / 1 |
+| B | 15 | 22 | 3 / 1 | 25 (+ Q1) | `b8802f04` | 6 / 7 / 7 |
+| C | 17 | 19 | 13 / 0 | 32 | `25ec53e2` | 11 / 11 / 11 |
+| C-1086i | 7 | 24 | 5 / 0 | siehe Abschnitt (+ Q3) | `707bb7fd` | 1 / 0 / 0 |
+| D | 16 | 20 | 3 / 0 | 28 (+ Q2) | `48864a54` | 5 / 5 / 6 |
+| E | 20 | 16 | 5 / 2 | ca. 25 | `5673864e` | 0 / 0 / 0 |
+| F | 13 | 14 (+1 Luecke) | 3 / 0 | 15 (+ Q5) | `856ca060` | 3 / 3 / 3 |
+| G | 24 | 15 | 2 / 0 | 15 | `d7614236` | 5 / 5 / 5 |
+| H | 15 | 33 | 3 (offen) | 33 (+ Q4) | `e8b6987e` | 3 / 2 / 2 |
+| I | 19 | 15 | 0 / 5 | 15 | `975311fd` | 9 / 10 / 10 |
+| Roadmap | — | 6 (Q6-Q11) + 3 Wellen-Luecken (Q12-Q14) | — | Q6-Q16 | (dieser Lauf) | — / — / 0 |
+
+Verbleibende ERROR (final 45): alle (a) neu geplante Dateien/Symbole oder (c) Geschwisterplaene, die nur im Branch `docs/phase-plans` liegen. A: 1 Testdatei; B: 7 neue Symbole (`_STATIC_KEYS`, `_SCHEMA_PATH`, `_load_schema_keys`, `_SPEC_RE`, `_TASK_LIKE_HEADER_RE`, `_check_task_detection`, `checkboxGroupField`; B `:568`, `:701-702`); C: 11 neue Test-/Spec-Dateien; D: 5 neue Spec-/Analyse-Dateien plus `tests/test_admin_whitelist_drift.py` (neu durch E-T4, Verweis aus Q2); F: 3 vom Kern gelieferte Dateien/Spec; G: 5 neue Runbooks/Specs/Guide; H: 2 Geschwisterplaene; I: 10 Geschwisterplaene (inkl. Selbstverweis).
+
+### (ii) Verbleibende echte User-Entscheidungen
+
+Nicht beantwortet. Reine Verifikationspunkte und bedingte Fragen ohne ausgeloesten Befund sind nicht aufgefuehrt (Ausnahme: C1086i-U1, als bedingt markiert).
+
+| Plan | ID | Frage | Empfehlung |
+|---|---|---|---|
+| A | A-Q1 | Guide-Punkt 5 "Per-harness vs. central config dir" als vierten Punkt ins #547-Follow-up? | ja |
+| C | U1 | #1180: Absolutize vs. Self-contain der `docs/`-Pointer | Self-contain (Spec-Freigabe Task 0) |
+| C | U2 | #1182: WARN + Sektion auslassen vs. Gate-Karte mit `# Orchestrator`/`# Main-Chat Mode` | Option 1 (WARN) |
+| C | U3 | #1195: Wert `SYNC_BACKUP_MAX_TOTAL_PER_DIR`, Verhalten bei Quellen > Limit | 30, neueste je Quelle bleibt |
+| C | U4 | #1000: Verhalten ohne Git-Repo; stellt dieses Repo `progress.checkpoint-dir` um? | fail-soft (Spec 0b) |
+| C | U5 | #1142: stale Allowlist bei Verstoss liegen lassen? | nicht loeschen |
+| C | U9 | #1086h: Wirkung von `priority` ohne Code-Resolver | nur emittieren |
+| C | U11 | #1086 offen lassen, solange f zurueckgestellt ist? | offen lassen |
+| C-1086i | C1086i-U1 (bedingt) | `managed_block.py` > 600 Zeilen nach #1183: Budget-Ausnahme oder Teilung? | Budget-Ausnahme |
+| D | Offen 1 | #1172 Vorschlag 3: Provider-Permission-Regel fuer den `git`-Agenten bauen? | beim Doku-Teil bleiben |
+| D | Offen 5 | #1141: Warnung auch in `--audit-config`? | ja, falls derselbe `_validate_config`-Pfad |
+| Roadmap | Konflikt 6 | Zuschnitt der uebrigen D-Streams (1210, 1217, 1172, 1176, 1168, 1169) | keine (Roadmap §7b "Offene Entscheidungen") |
+| E | U10 (= Roadmap Konflikt 8) | #1187 nur per Docs-PR geschlossen, Code fehlt: vor Block 2 nachziehen oder Abhaengigkeit streichen? | keine (Kernplan nennt #1187 als Voraussetzung) |
+| E | U8 | `placeholders.single-brace` auf `rules/` ausweiten? | nicht ausweiten |
+| E | U1-U7 | #1209-Spec-Inhalte (Gate-Form, `files`/`file`, Suffix-Match, Default, Umfang, AC-05, Doku-Ort) | E-T7 Step 1, Spec-Freigabe |
+| F | F-offen-1 | #1201: GitHub-Projektion `bug` oder `type/bug`? | keine (Task 0) |
+| G | G-O1 | Probe-Art und Evidenzpfad, mit denen G-N1 final wird | Vorschlag in Spec 0b |
+| G | G-O2 | Phasen-PR mergen, solange Tasks 5, 6, 0c, 8, 9, 10 gesperrt sind? | User; PR mit entsperrten Tasks vs. warten |
+| G | G-O3 | Kostenfreigabe fuer Task 5/6 (echte Provider-Laeufe) | Kostenschaetzung vorher |
+| H | O-H2 | REQ-Regex `\d{2}` oder `\d{2,3}`? | `\d{2}`, falls Task 19 keine Nummer > 99 findet |
+| H | O-H4 | H-PR wartet auf alle Spec-Gates oder geht mit freigegebenen Tasks? | mit freigegebenen Tasks |
+| H | O-H5 | Mehrteilige REQ-Bereiche (#339 `REQ-L2-AT-018`) zulassen? | D-H4 strikt |
+| H | O-H6 | Darf H die Opencode-Allow-Liste aendern? | nur Befund in H |
+| H/G | O-H7 | Welche Phase merged zuerst (G/H nicht dateidisjunkt, Q13)? | G zuerst |
+| H | O-H8 | #1014-Folgeplaene: Phase und PR-Schnitt | eigener spaeterer Phasenplan, ein PR |
+| I | #339-OQ12/R2 | `sub_components`-Schematiefe; Wrapper-Agent R2 oder `--validate-se` in CI? | bei Re-Approval (Entscheidung 30) |
+| I | #329/#330 | Baseline-Freeze in `project.yaml`; neue Metrik-Rolle vs. Erweiterung; Interaktion requirements/release | in den Specs |
+| I | #1004 | Quelle `max_concurrent_agents`; Graph-Format Mermaid/ASCII | in der #1004-Spec |
+| I | #957 | MVP-Set-Feinschnitt; Manager-Rueckmeldung (#548) | in der Spec-Revision |
+| I | I-UMS | Phase/PR der spaeteren Umsetzung der 17 Items | eigene Folgephase(n) |
+
+Summe: 30 Zeilen (davon 1 bedingt; C U1-U5/U9 und E U1-U7 werden ueber Spec-Freigaben entschieden).
+
+### (iii) Nicht verifiziert (konsolidiert)
+
+- Keine Tests, kein `sync.py --validate`, kein Render, kein Benchmark ausgefuehrt (alle Plaene); alle rot/gruen-Erwartungen sind Planwerte.
+- Externe Fakten: Claude-Code-Hook-API (`ask`, Rollenfeld; D), Opencode-Quelle und Capture-Weg, `agy`/`gemini`-CLI, `pclmul` des Hosts, Hermes-Fakten (#800), `cwd`-Support der Zielformate (G), Herkunft der F-OC2-Liste (H), Live-Payload models.dev (B P-12, am Ausfuehrungstag wiederholen), Live-Labels (`gh label list`, F).
+- Laufzeitverhalten: Marker-Wirkung in CI/Dependabot (A), F4/F7 #1155, `SyncLog.write` vor Exit, #1208-Ursache (C), Browser-/Playwright-Laeufe (B Tasks 10-13), Continue-/Prompt-Pfade in ac01 (C-1086i), Golden-Fixture-Vergleicher fuer `slimming-golden/git.md` (F).
+- Code-Stellen nicht gelesen: `--audit-config` -> `_validate_config` (D), #1189-Plananker, `orchestrator.mode`-Default, `role-defaults.yaml`-Schema (C), Routing-/Review-Rule-Dateien, D-Spec #1169 (H); Kern-Signaturen E-T6/E-T8 und `render_priority_table` existieren noch nicht.
+- Status #1189 und CI nicht abgerufen (E); Branch-/Stash-Werte gelten fuer `FETCH_HEAD` 2026-11-11 (A).
+- Spec-Plan-Vollscan bricht an Prosa-`**Spec:**` ab (B Befund 16, D); ob `check_spec_plan_workflow` Plan I als Plan klassifiziert (I); I-Befunde 35-39.
+- Durch diesen Lauf erledigt: A "Zuordnung `context.py:204` (#1161) unklar" -> Pkt 4, `_backup_context_file` (H-Plan `:70`).
+- Roadmap-Sweep-Zeilen ausser Q6-Q10 bleiben "Subagent, ungeprueft".
+
+### (iv) Phasen-Zaehler
+
+Unveraendert: A 11, B 13, C 11, D 8, E 5, F 6, G 7, H 11, I 17 = 89 (Q19). Sweep unveraendert: ECHT_OFFEN 57, TEILWEISE 24, SCHON_GEBAUT 7, DOPPELT 1 = 89 (Roadmap `:29-33`). Keine Phasenwechsel durch diesen Lauf.
