@@ -917,6 +917,34 @@ Stand: 2026-11-11, W = `.tmp/wt-phase-plans`, Code-Basis origin/main `9aa0e0c0`.
 | Q18 | Verbotene Reste (Closing-Keywords in Commit/PR-Texten, "kein Co-Authored-By selbst setzen", `isolation: "worktree"`, `if provider ==`) | Grep ueber Roadmap und alle Phasenplaene: Treffer nur als Verbot ("kein ..."), als Entscheidung-25-Regel (Trailer aus dem Task-Prompt) oder als Zitat des historischen PR-Texts `Closes #1190` (A `:68`, Roadmap `:509`) | korrekt | — |
 | Q19 | Phasenzaehler Plaene vs. Roadmap | Issue-Listen der Plan-Koepfe (A `:19`, B `:16`, C `:5`, D/F Frontmatter `issues:`, E `:12`, G `:16`, H `:11`, I `:7`) per Skript gegen Roadmap `:145-153` verglichen | korrekt | — |
 
+## Entscheidungen 39-53 eingearbeitet
+
+Quelle: Roadmap Abschnitt 7c. Commits aus `git -C W log --oneline` (Subjects `apply decisions 39-53 to ...`). Roadmap = `1ef17dcf`, A = `22500673`, C = `84a7fe9f`, D = `1c459178`, E = `f767206a`, F = `b7d1572d`, G = `87470d25`, H = `08c9cf30`, I = `37e41bdc`; C-1086i = Commit durch den Parent (Message `.tmp/commit-d39-c1086i.txt`), SHA beim Schreiben noch nicht vorhanden.
+
+| Entscheidung | betroffene Dateien | Aenderung in einem Satz | Commit-SHA |
+|---|---|---|---|
+| 39 (A-Q1, #547) | Roadmap, A | Follow-up-Issue-Entwurf mit allen fuenf Guide-Punkten statt drei. | `1ef17dcf`, `22500673` |
+| 40 (C U1, #1180) | Roadmap, C | Self-contain: Kernlimits inline, keine `docs/concepts/`-Verweise, keine Docs-URL-Variable. | `1ef17dcf`, `84a7fe9f` |
+| 41 (C U2, #1182) | Roadmap, C | WARN und Sektion auslassen, kein Reject-Pfad. | `1ef17dcf`, `84a7fe9f` |
+| 42 (C U3, #1195) | Roadmap, C | `SYNC_BACKUP_MAX_TOTAL_PER_DIR = 30`, aelteste gitignorierte Backups loeschen. | `1ef17dcf`, `84a7fe9f` |
+| 43 (C U4, #1000) | Roadmap, C | Ohne Git-Repo fail-soft; Teilfrage `progress.checkpoint-dir` bleibt offen. | `1ef17dcf`, `84a7fe9f` |
+| 44 (C U5, #1142) | Roadmap, C | Stale Allowlist bei ungueltiger Config liegen lassen. | `1ef17dcf`, `84a7fe9f` |
+| 45 (C U9, #1086h) | Roadmap, C | `priority` nur emittieren, kein Verhaltenswechsel. | `1ef17dcf`, `84a7fe9f` |
+| 46 (C U11, #1086) | Roadmap, C, C-1086i | #1086 bleibt offen bis Punkt f entschieden/verworfen; kein Schliess-Schritt. | `1ef17dcf`, `84a7fe9f`, d8c37e61 |
+| 47 (D Offen 1, #1172) | Roadmap, D | Machbarkeits-Task 2a zuerst, Permission-Regel bedingt in Task 2b, Doku-Pfad als Fallback. | `1ef17dcf`, `1c459178` |
+| 48 (D Offen 5, #1141) | Roadmap, D | Unknown-Key-Warnung auch in `--audit-config`. | `1ef17dcf`, `1c459178` |
+| 49 (E U10, #1187) | Roadmap, E, F | #1187 als Block 0 von E (nach User-Freigabe zum Wiederoeffnen); E = 6, gesamt 90; F-Sperre faellt nach Block 0. | `1ef17dcf`, `f767206a`, `b7d1572d` |
+| 50 (E U8, #1198) | Roadmap, E | Single-Brace-Lint auch fuer `rules/`, Fixture gegen Fehlalarm. | `1ef17dcf`, `f767206a` |
+| 51 (F-offen-1, #1201) | Roadmap, F | GitHub-Projektion `bug`; Referenzplan unveraendert, Task 2 gesperrt bis Freigabe (Task 0b). | `1ef17dcf`, `b7d1572d` |
+| 52 (G-O2, O-H4, O-H8) | Roadmap, C, D, E, F, G, H, C-1086i | Phasen-PR nur mit ausfuehrbaren Tasks, gesperrte in einem Nachfolge-PR (max. 2 PRs je Phase). | `1ef17dcf`, `84a7fe9f`, `1c459178`, `f767206a`, `b7d1572d`, `87470d25`, `08c9cf30`, d8c37e61 |
+| 53 (Phase-I-Schnitt) | Roadmap, I | Doku-PR je Issue (Concept, Spec, Gate), Umsetzung spaeter in J1, J2, ...; ersetzt 36 fuer I. | `1ef17dcf`, `37e41bdc` |
+
+Zuordnung per Diff `c6a1e911..HEAD` (Grep nach Entscheidungsnummern) plus Lesen; reine "nicht zutreffend"-Erwaehnungen nicht gezaehlt.
+
+Neue Zaehler: A 11, B 13, C 11, D 8, E 6, F 6, G 7, H 11, I 17 = **90**. Sweep unveraendert 57/24/7/1 = 89; #1187 wird separat gezaehlt (Entscheidung 49, nicht im Sweep).
+
+PR-Schnitt: grundsaetzlich ein PR je Phase (Entscheidung 17). Ausnahmen: #1086i (eigener PR nach dem letzten Phase-C-PR, Entscheidung 18), #1209 (eigene Spec, eigener PR), Regel 52 (je Phase hoechstens ein Nachfolge-PR fuer gesperrte/spec-gesteuerte Tasks) und Phase I (Doku-PR je Issue, Umsetzung in J-Phasen J1, J2, ... mit eigenem Plan und PR, Entscheidung 53).
+
 ## Gesamtliste / Zaehler / offene Entscheidungen / Nicht verifiziert
 
 ### (i) Zaehler je Plan
@@ -941,42 +969,57 @@ Verbleibende ERROR (final 45): alle (a) neu geplante Dateien/Symbole oder (c) Ge
 
 ### (ii) Verbleibende echte User-Entscheidungen
 
-Nicht beantwortet. Reine Verifikationspunkte und bedingte Fragen ohne ausgeloesten Befund sind nicht aufgefuehrt (Ausnahme: C1086i-U1, als bedingt markiert).
+Stand nach Entscheidungen 39-53. Nur noch offene Fragen; jede in der genannten Plan-Stelle nachgelesen. "Aufgaben" (kein User-Entscheid) stehen getrennt darunter.
 
-| Plan | ID | Frage | Empfehlung |
+| Plan | ID | Frage | Beleg |
 |---|---|---|---|
-| A | A-Q1 | Guide-Punkt 5 "Per-harness vs. central config dir" als vierten Punkt ins #547-Follow-up? | ja |
-| C | U1 | #1180: Absolutize vs. Self-contain der `docs/`-Pointer | Self-contain (Spec-Freigabe Task 0) |
-| C | U2 | #1182: WARN + Sektion auslassen vs. Gate-Karte mit `# Orchestrator`/`# Main-Chat Mode` | Option 1 (WARN) |
-| C | U3 | #1195: Wert `SYNC_BACKUP_MAX_TOTAL_PER_DIR`, Verhalten bei Quellen > Limit | 30, neueste je Quelle bleibt |
-| C | U4 | #1000: Verhalten ohne Git-Repo; stellt dieses Repo `progress.checkpoint-dir` um? | fail-soft (Spec 0b) |
-| C | U5 | #1142: stale Allowlist bei Verstoss liegen lassen? | nicht loeschen |
-| C | U9 | #1086h: Wirkung von `priority` ohne Code-Resolver | nur emittieren |
-| C | U11 | #1086 offen lassen, solange f zurueckgestellt ist? | offen lassen |
-| C-1086i | C1086i-U1 (bedingt) | `managed_block.py` > 600 Zeilen nach #1183: Budget-Ausnahme oder Teilung? | Budget-Ausnahme |
-| D | Offen 1 | #1172 Vorschlag 3: Provider-Permission-Regel fuer den `git`-Agenten bauen? | beim Doku-Teil bleiben |
-| D | Offen 5 | #1141: Warnung auch in `--audit-config`? | ja, falls derselbe `_validate_config`-Pfad |
-| Roadmap | Konflikt 6 | Zuschnitt der uebrigen D-Streams (1210, 1217, 1172, 1176, 1168, 1169) | keine (Roadmap §7b "Offene Entscheidungen") |
-| E | U10 (= Roadmap Konflikt 8) | #1187 nur per Docs-PR geschlossen, Code fehlt: vor Block 2 nachziehen oder Abhaengigkeit streichen? | keine (Kernplan nennt #1187 als Voraussetzung) |
-| E | U8 | `placeholders.single-brace` auf `rules/` ausweiten? | nicht ausweiten |
-| E | U1-U7 | #1209-Spec-Inhalte (Gate-Form, `files`/`file`, Suffix-Match, Default, Umfang, AC-05, Doku-Ort) | E-T7 Step 1, Spec-Freigabe |
-| F | F-offen-1 | #1201: GitHub-Projektion `bug` oder `type/bug`? | keine (Task 0) |
-| G | G-O1 | Probe-Art und Evidenzpfad, mit denen G-N1 final wird | Vorschlag in Spec 0b |
-| G | G-O2 | Phasen-PR mergen, solange Tasks 5, 6, 0c, 8, 9, 10 gesperrt sind? | User; PR mit entsperrten Tasks vs. warten |
-| G | G-O3 | Kostenfreigabe fuer Task 5/6 (echte Provider-Laeufe) | Kostenschaetzung vorher |
-| H | O-H2 | REQ-Regex `\d{2}` oder `\d{2,3}`? | `\d{2}`, falls Task 19 keine Nummer > 99 findet |
-| H | O-H4 | H-PR wartet auf alle Spec-Gates oder geht mit freigegebenen Tasks? | mit freigegebenen Tasks |
-| H | O-H5 | Mehrteilige REQ-Bereiche (#339 `REQ-L2-AT-018`) zulassen? | D-H4 strikt |
-| H | O-H6 | Darf H die Opencode-Allow-Liste aendern? | nur Befund in H |
-| H/G | O-H7 | Welche Phase merged zuerst (G/H nicht dateidisjunkt, Q13)? | G zuerst |
-| H | O-H8 | #1014-Folgeplaene: Phase und PR-Schnitt | eigener spaeterer Phasenplan, ein PR |
-| I | #339-OQ12/R2 | `sub_components`-Schematiefe; Wrapper-Agent R2 oder `--validate-se` in CI? | bei Re-Approval (Entscheidung 30) |
-| I | #329/#330 | Baseline-Freeze in `project.yaml`; neue Metrik-Rolle vs. Erweiterung; Interaktion requirements/release | in den Specs |
-| I | #1004 | Quelle `max_concurrent_agents`; Graph-Format Mermaid/ASCII | in der #1004-Spec |
-| I | #957 | MVP-Set-Feinschnitt; Manager-Rueckmeldung (#548) | in der Spec-Revision |
-| I | I-UMS | Phase/PR der spaeteren Umsetzung der 17 Items | eigene Folgephase(n) |
+| G | G-O1 | Probe-Art und Evidenzpfad, mit denen G-N1 final wird | G "Offene Entscheidungen" |
+| G | G-O3 | Kostenfreigabe fuer Task 5/6 (echte Provider-Laeufe) | G "Offene Entscheidungen" |
+| H | O-H2 | REQ-Regex `\d{2}` oder `\d{2,3}`? | H `:141` ff. |
+| H | O-H5 | Mehrteilige REQ-Bereiche (#339 `REQ-L2-AT-018`) zulassen? | H `:141` ff. |
+| H | O-H6 | Darf H die Opencode-Allow-Liste aendern? | H `:141` ff. |
+| H/G | O-H7 | Merge-Reihenfolge G/H (nicht dateidisjunkt): laut Wellenplan G vor H, bitte bestaetigen | H `:146`, Roadmap 7c |
+| H | H-neu | Was gilt, wenn eine Gate-Task auch beim H2-Schnitt (Nachfolge-PR) nicht APPROVED ist? (durch 52 nicht geregelt) | H `:80` |
+| C-1086i | C1086i-U1 (bedingt) | `managed_block.py` > 600 Zeilen: Budget-Ausnahme oder Teilung? Nur falls Messung ausloest | C-1086i "Offene Entscheidungen" |
+| C/C-1086i | 18 vs. 52 | Startet #1086i nach dem **letzten** Phase-C-PR (Nachfolge-PR `fix/phase-c-sync-config-gated`, da C-Tasks 7/8 `context.py` aendern)? Bitte bestaetigen | C `:387` (Task 15), C-1086i `:31`, "Offene Entscheidungen" |
+| C | Task 6 / 42 | Mehr als 30 Quellen in einem Dir: neuestes Backup je Quelle behalten (Plan-Invariante "Total-Limit nur oberhalb Quellen x 1") oder hart auf 30 kappen wie im Wortlaut von 42? | C Task 6 Step 1 (Invariante dort angenommen, nicht im Abschnitt "Offene Entscheidungen") |
+| C | #1000-Teilfrage | Stellt dieses Repo `progress.checkpoint-dir` auf einen getrackten Ort um? | C "Offene Entscheidungen", Roadmap 7c |
+| E | U1-U7 | #1209-Spec-Inhalte (Gate-Form, `files`/`file`, Suffix-Match, Default, Umfang, AC-05, Doku-Ort) | E `:482` ff., Spec-Freigabe E-T7 |
+| E | Szenarien 95-98 | Zuordnung der Szenarien 95-98 je Modus ist Wrapper-Vorschlag; Entscheidung 49 legt sie nicht fest | E `:500`, E-B0-T2 |
+| F | F-offen-2 | #1201 GitLab-Projektion (51 nennt nur GitHub) | F `:238` |
+| F | F vor E-Kern? | Darf F vor dem E-Kern (#1186) starten? 49 hebt nur die #1187-Sperre auf; Kette und Task K haengen weiter an #1186 | F `:26-28`, `:68` |
+| F | Task 0b | User-Freigabe der Referenzplan-Aenderung K-7/F-1 (#1201) | F `:118`, `:237` |
+| E | #1187 reopen | User muss #1187 wieder oeffnen (nicht eigenmaechtig) | E `:25`, `:133`; Roadmap 8 |
+| I | #339-OQ12/R2 | `sub_components`-Schematiefe; Wrapper-Agent R2 oder `--validate-se` in CI? | I `:372` |
+| I | #329/#330 | Baseline-Freeze in `project.yaml`; Rolle der Metrik | I `:372` |
+| I | #1004 | Quelle `max_concurrent_agents`; Graph-Format Mermaid/ASCII | I `:372` |
+| I | #957 | MVP-Set-Feinschnitt | I `:372` |
+| I | gemeinsame Concepts | #329/#330 und #676/#1106 im Doku-PR des frueheren Issues (Plan-Ableitung), bitte bestaetigen | I `:92`, `:307` |
+| Roadmap | Konflikt 6 | Zuschnitt der uebrigen D-Streams | Roadmap 7c, 8 |
 
-Summe: 30 Zeilen (davon 1 bedingt; C U1-U5/U9 und E U1-U7 werden ueber Spec-Freigaben entschieden).
+Summe: 23 offene Zeilen (davon 1 bedingt: C1086i-U1; E U1-U7 als eine Zeile).
+
+Aufgabe, keine Frage: D Task 2a (#1172 Machbarkeit Provider-Permission) - Ergebnis ausstehend, entscheidet ueber Task 2b.
+
+Beantwortet (Entscheidung 39-53):
+
+| Frage | Entscheidung |
+|---|---|
+| A-Q1 | 39 |
+| C U1 | 40 |
+| C U2 | 41 |
+| C U3 | 42 |
+| C U4 | 43 (Teilfrage `progress.checkpoint-dir` offen) |
+| C U5 | 44 |
+| C U9 | 45 |
+| C U11 | 46 |
+| D Offen 1 | 47 |
+| D Offen 5 | 48 |
+| E U10 (= Konflikt 8) | 49 |
+| E U8 | 50 |
+| F-offen-1 | 51 |
+| G-O2, O-H4, O-H8 | 52 |
+| I-UMS (Phase-I-Schnitt) | 53 |
 
 ### (iii) Nicht verifiziert (konsolidiert)
 
@@ -988,7 +1031,12 @@ Summe: 30 Zeilen (davon 1 bedingt; C U1-U5/U9 und E U1-U7 werden ueber Spec-Frei
 - Spec-Plan-Vollscan bricht an Prosa-`**Spec:**` ab (B Befund 16, D); ob `check_spec_plan_workflow` Plan I als Plan klassifiziert (I); I-Befunde 35-39.
 - Durch diesen Lauf erledigt: A "Zuordnung `context.py:204` (#1161) unklar" -> Pkt 4, `_backup_context_file` (H-Plan `:70`).
 - Roadmap-Sweep-Zeilen ausser Q6-Q10 bleiben "Subagent, ungeprueft".
+- Neu (Entscheidungen 39-53): Szenario-Zuordnung 95-98 ist Vorschlag des E-Wrapper-Plans, nicht aus 49 (E `:500`).
+- Neu: D Task 2a - Machbarkeit einer Repo-konfigurierbaren Provider-Permission und Verhalten des externen Auto-Mode-Classifiers unbelegt (D `:175`, `:185`).
+- Neu: Anker des #1187-Plans (Basis `aaed14c2`) nicht gegen `9aa0e0c0` nachgemessen (E `:500`, E-B0-T1 Step 2).
+- Neu: Dateireihenfolge H/G (O-H7) nur aus dem Wellenplan abgeleitet, Ueberlappung nicht neu gemessen.
+- Neu: Zuordnung "Entscheidung -> Datei" in der Tabelle oben per Diff-Grep, keine Volllesung jedes Plans; C-1086i-Commit-SHA beim Schreiben noch nicht vorhanden.
 
 ### (iv) Phasen-Zaehler
 
-Unveraendert: A 11, B 13, C 11, D 8, E 5, F 6, G 7, H 11, I 17 = 89 (Q19). Sweep unveraendert: ECHT_OFFEN 57, TEILWEISE 24, SCHON_GEBAUT 7, DOPPELT 1 = 89 (Roadmap `:29-33`). Keine Phasenwechsel durch diesen Lauf.
+Geaendert durch Entscheidung 49: A 11, B 13, C 11, D 8, **E 6**, F 6, G 7, H 11, I 17 = **90**. Sweep unveraendert: ECHT_OFFEN 57, TEILWEISE 24, SCHON_GEBAUT 7, DOPPELT 1 = 89 (Roadmap `:29-33`); #1187 zaehlt separat (nicht im Sweep). Phase I: Zaehler 17 bleibt, Schnitt nach 53 (Doku-PR je Issue, J-Phasen).
