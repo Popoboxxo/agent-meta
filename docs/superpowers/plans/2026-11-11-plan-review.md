@@ -804,6 +804,93 @@ Geschlossen ohne User-Frage: O-H1 (Flag existiert im Code), O-H3 (Entscheidung 2
 - **D:** `hook_json_get_many` entsteht in D-Task 7; H-Task 10 haengt am D-Merge. Der optionale D-Schritt (D-Plan Z. 248) und H-Task 10 teilen sich `repo-containment-impl.sh`/`dod-push-check.sh`; H uebernimmt nur, was D nicht umgestellt hat.
 - **E/F/C/D:** `scripts/lib/cli_commands.py` wird auch von C, D, E, F geaendert; H-Tasks 20 und 22 messen Anker nach deren Merge neu.
 
+## Phase I
+
+### Review Plan I (`docs/superpowers/plans/2026-11-11-phase-i-features-concept.md`)
+
+Basis: origin/main `9aa0e0c0`, Belege per `git show origin/main:<pfad>`, `git grep`, `gh issue view` (read-only), Stand 2026-11-11.
+
+## Befunde
+
+| # | Befund | Beleg | Verdikt | Fix |
+|---|---|---|---|---|
+| 1 | `**Spec:**`-Zeile Prosa (363 B) → Errno 36 im Vollscan | `scripts/lib/consistency/spec_plan.py:80` (Regex), `:414` `(project_root / ref).exists()` | falsch | Zeile 10 = `keine (Spec-Gates je Issue, siehe »Fahrplan je Issue«)`; Ausnahmen in neue Zeile `**Bestehende Specs/Pläne:**`. `check_spec_plan_workflow(W)` läuft durch (1101 Findings gesamt, 0 für Plan I, kein Crash) |
+| 2 | "Phase I liefert pro Stufe Concept-/Spec-PRs", "Teil-PR" (Z. 8, 64, 66, 101, 148, 180) widerspricht 17/36 | Roadmap 7b Entscheidung 17 (Z. 369), 36 (Z. 495) | falsch | ein PR für Phase I, ein Commit je Item/Teil; Umsetzungs-PR "nach Entscheidung 17" |
+| 3 | "Teil-PR je Feature, Roadmap §3" | Roadmap §3 (Z. 211-235) enthält das nicht | falsch | Verweis entfernt |
+| 4 | I-N2 "getrennte Specs/PRs" | `.tmp/decisions-part2.md:22` "separate specs" | falsch | auf "getrennte Specs" korrigiert (Fahrplan #676/#1106 und Abschnitt 34) |
+| 5 | File Structure `<datum>-hacs-best-practice-spec.md` (676+1106) = gemeinsame Spec, widerspricht I-N2 | dito | falsch | Spec nur #676, #1106 eigene Teilspecs |
+| 6 | `admin-server.py:978` Bind-Host-Origin | Z. 978 = Docstring "Raises SecurityError"; Kommentar Z. 981-982 | falsch | `:981-982` |
+| 7 | `orchestrator.md:105` "Guardrail zu erfundenen Tool-Aufrufen" | Z. 105: "kein natives `route_intent`-Tool registriert" | falsch | Beschreibung korrigiert |
+| 8 | BARRIER "258-271+" | `orchestrator.md:258`, `## 8. Reflection loop` Z. 278 | falsch (ungenau) | 258-277 |
+| 9 | `bugfix-wave-plan.md:449` "setzt #877 voraus" | `docs/plans/2026-10-06-bugfix-wave-plan.md:449` "möglicher Duplikat zu #820", Z. 452 Empfehlung | falsch | korrigiert, Pfad ergänzt, durch Entscheidung 7 erledigt |
+| 10 | `glob("*.md")`-Liste unvollständig (Summe 29/17 stimmt) | `git grep -c 'glob("\*\.md")' origin/main -- scripts` | falsch (Liste) | vollständige Liste inkl. `consistency/commands.py`, `_migrations/...` |
+| 11 | #897 State "unverifiziert" | `gh issue view 897` = CLOSED | falsch (veraltet) | CLOSED eingetragen, Abhängigkeit #896 aufgelöst |
+| 12 | "Phase G: kein Plan in W" | `docs/superpowers/plans/2026-11-11-phase-g-provider.md` existiert, #1171 Z. 16 | falsch | Verweis gesetzt, Frische-Liste ergänzt |
+| 13 | Entscheidungs-Bereiche "§7", "17-34", "17-38" (Z. 16, 222, 259, 306) | Roadmap §7 (1-16) + §7b (17-38) | falsch | auf 1-38 / §7/§7b |
+| 14 | Verifikationen als "Offene Entscheidungen" (#339 Rest, #896/#897, #957 Konsistenz, #548 Zerlegung, HA-Prüfer) | Auftrag Check 7 | falsch | neuer Abschnitt »Prüf-Tasks« P1-P8 |
+| 15 | #339 Spec §10 offene User-Punkte fehlten | Spec `2026-10-07-339-...md:293-301` (OQ-12, R2) | falsch (Lücke) | als offene User-Entscheidung zur Re-Approval aufgenommen |
+| 16 | `check_plan_refs.py` nicht in origin/main | `git ls-tree` | korrekt | Pfad präzisiert |
+| 17 | `def load_config` Z. 332 | `scripts/lib/config.py:332` | korrekt | – |
+| 18 | PROJECT_SPECIFIC_AGENTS Z. 2381, Kommentar 2379 | `config.py:2379/2381` | korrekt | – |
+| 19 | `orchestrator.md:22` ask-user, `:258` BARRIER, `:304` Fallback | gelesen | korrekt | – |
+| 20 | `planner.md:3` `1.6.1`, kein `parallel_with`/`conflicts_with` | grep | korrekt | – |
+| 21 | `provider-capabilities.yaml:57-66` route_intent_tool | Kommentarblock 57-66, Werte ab 124 | korrekt | präzisiert |
+| 22 | `ask_user_tool` existiert nicht | `git grep`: nur Roadmap Z. 79 | korrekt | – |
+| 23 | #339 Spec `status: APPROVED`, `approved_by: concept-reviewer`, `size: M`, §0 HK-1..5 in `se_cascade.py`, `--validate-se` | Spec Z. 2/9/11/22-34; `scripts/sync.py:344` | korrekt | – |
+| 24 | Archiv-Concept v1.2, `docs/architecture/07-se-cascade.md` | `git ls-tree`, Concept Z. 3 | korrekt | – |
+| 25 | Admin-Plan DRAFT Z. 11, PR #913 Z. 59 | gelesen | korrekt | – |
+| 26 | PR-Templates-Spec DRAFT Z. 11 | gelesen | korrekt | – |
+| 27 | Commits `23893133`, `81b913c` | `git cat-file -t` = commit | korrekt | – |
+| 28 | `hacs-integration-development.md`, `platform-configs/{hacs,homeassistant,sharkord}.defaults.yaml` | `git ls-tree` | korrekt | – |
+| 29 | Phase I = 17 Issues | Roadmap Z. 153, Plan Z. 7 (17 Nummern) | korrekt | – |
+| 30 | Abhängigkeiten #1085c/#1142 (C), #1176/#1141 (D), #1167/#969 (H), #1171 (G) | Grep in den Phasenplänen | korrekt | – |
+| 31 | Spec-Gate: keine ausführbare Umsetzungs-Task vor APPROVED | Plan ist Konzept-Fahrplan (Roadmap Z. 185 "keine Umsetzung"); Prüf-Tasks read-only | korrekt | – |
+| 32 | Keine Closing-Keywords, keine "Co-Authored-By nicht setzen"-Vorgabe, keine destruktiven Git-/Bezahl-Läufe | grep | korrekt | – |
+| 33 | #339 Klasse M, #1004 L, #820+877 XL plausibel | Spec §10 Z. 295; Entscheidung 7 | korrekt | – |
+| 34 | `gitignore.py`, `se_validate.py` existieren | `git ls-tree` | korrekt | – |
+| 35 | `hermes_export.py`-Fundstellen #820 | – | ungeprueft | P6 |
+| 36 | IC-17/IC-18 Umsetzung (#958) | – | ungeprueft | P7 |
+| 37 | Externe HA/HACS-Aussagen, Provider-Ask-User-Matrix | – | ungeprueft | P4, P8 |
+| 38 | Merge PR #913 | – | ungeprueft | P2 |
+| 39 | `config/provider-tools.yaml`, `hacs-integration-development.md` Inhalt, `config_audit.py` | – | ungeprueft | – |
+
+Plan-Qualität (writing-plans): Dokument ist bewusst ein Konzept-Fahrplan ohne TDD-Tasks (Roadmap Z. 185, 226); Header Goal/Architecture/Tech Stack/Spec, Global Constraints, File Structure vorhanden. Keine TBD außer `<datum>`.
+
+## Zähler
+
+- korrekt: 19 (Nr. 16-34)
+- falsch: 15 (Nr. 1-15), alle gefixt
+- ungeprueft: 5 (Nr. 35-39)
+- Roadmap-Zähler I = 17: korrekt. Sweep 57/24/7/1 = 89 aus der Tabelle (Roadmap Z. 34-140) neu gezählt: korrekt. Phase-I-Anteil: 11 ECHT_OFFEN + 6 TEILWEISE.
+
+## Offene echte Entscheidungen
+
+| Plan | ID | Frage | Empfehlung |
+|---|---|---|---|
+| I | #339-OQ12/R2 | Spec §10: `sub_components`-Schematiefe; Wrapper-Agent R2 bauen oder `--validate-se` in CI genügt? | bei der Re-Approval (Entscheidung 30) beantworten |
+| I | #329/#330 | Baseline-Freeze in `project.yaml`; neue Metrik-Rolle vs. Erweiterung; Interaktion requirements/release | in den Specs (38d) vorlegen |
+| I | #1004 | Quelle `max_concurrent_agents`; Graph-Format Mermaid/ASCII | in der #1004-Spec |
+| I | #957 | MVP-Set-Feinschnitt; Manager-Rückmeldung (#548) | in der Spec-Revision |
+| I | I-UMS | In welcher Phase/welchem PR läuft die spätere Umsetzung der 17 Items? (17 gilt je Phase; keine Umsetzungsphase definiert) | eigene Folgephase(n) je Umsetzungsplan, Entscheidung durch User |
+
+## Nicht verifiziert
+
+- Nr. 35-39.
+- Ob `check_spec_plan_workflow` Plan I überhaupt als Plan klassifiziert (0 Findings für Plan I trotz `Spec: keine (...)`).
+
+## Checker
+
+- Vorher: 9 ERROR, 14 WARN (`.tmp/i-check-before.txt`). Nachher: 10 ERROR, 22 WARN (`.tmp/i-check-after.txt`).
+- Alle ERROR = FILE_MISSING für Phasenpläne A-I (inkl. neu verlinktem `phase-g-provider.md` und Plan I selbst), die nur im Branch `docs/phase-plans` liegen → (c) Checker-Artefakt (Ref origin/main).
+- WARN: `W/...`-Präfixpfade → (c) Artefakt (Dateien existieren ohne Präfix, per `git ls-tree` geprüft); `docs/concepts/se-cascade-optimization-339.md` → bewusst als nicht existent genannt; SYMBOL_MISSING `merge_gate`, `max_concurrent_agents`, `ask_user_tool` → (a) vorgeschlagene/künftige Namen.
+
+## Cross-Plan-Hinweise
+
+- Roadmap-Sweep-Zeilen veraltet (nicht editiert, außerhalb Scope): #339 Concept-Pfad (archiviert), #896 "hängt an #897" (#897 CLOSED), #1004 Anker `:240-276` (jetzt 258-277) und Klasse M (Plan: L).
+- #681, #1004-E, #1113 sequentiell nach Plan D (#1176) wegen `orchestrator.md` (16 Treffer in Plan D).
+- #832/#958/#820+877 nach Plan C und `context.py`-Split (#1086i, eigener PR).
+- Phase-I-PR ist ein großer Docs-PR (Entscheidung 36); Rebase-Konflikte mit parallelen Phasen-PRs in `docs/`.
+
 ## Gesamtliste / Zaehler / offene Entscheidungen / Nicht verifiziert
 
 folgt nach Abschluss aller Plaene (G, H, I, Roadmap)
