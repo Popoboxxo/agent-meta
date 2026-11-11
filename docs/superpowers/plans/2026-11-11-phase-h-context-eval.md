@@ -204,7 +204,7 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 
 ---
 
-## Block C: #1161 Token-Reduktion Rest (Pkt 4 S, Pkt 2 M; Pkt 5 in Phase D)
+## Block C: #1161 Token-Reduktion Rest (Pkt 4 S, Pkt 2 M, Pkt 5 Task 10; Funktion `hook_json_get_many` aus Phase D)
 
 ### Task 7: Pkt 4, Backups im Verzeichnis der Kontextdatei prunen
 
@@ -216,7 +216,7 @@ Design (aus gelesenem Code abgeleitet): `compute_metrics` (`run_role_routing_eva
 - Akzeptanz: genau 3 verbleibende Backups je Quelle im Wurzelverzeichnis; `--cleanup-preview` (`_preview_backups_to_prune`, `sync.py:622`, nutzt `select_prunable_sync_backups`) bleibt unveraendert; es zeigt nur das Agent-Zielverzeichnis (`sync.py:676ff`) und deckt schon heute weder Rules noch Skills ab.
 - Commit: `fix(sync): prune sync backups next to the context file (#1161)`
 
-### Task 8: Mini-Spec #1161 Pkt 2 + Freigabe-Gate (Spec-Gate; Pkt 5 in Phase D)
+### Task 8: Mini-Spec #1161 Pkt 2 + Freigabe-Gate (Spec-Gate; Pkt-5-Spec in Phase D)
 
 **Agent:** `concept-specifier`, Review `concept-reviewer`, Freigabe User. **Depends on:** Entscheidung 29 (D-H2); Pkt 5 nicht hier (Entscheidung 28, Phase D Task 5). **Files:** Create `docs/specs/2026-11-11-context-token-1161-spec.md`. **Interfaces:** Produces Spec mit `Status: APPROVED`.
 - [ ] Step 1: Messung vorab (Skript unter `.tmp/`, nicht committen): Tokenproxy von `rules/1-generic/branch-guard.md` (Pkt 3 Restbestand), `name_index`-Anteil (`agents.py:364`), Agent-Directory-Groesse je Provider. Ergebnis in die Spec.
