@@ -1,11 +1,11 @@
 # Phase I Konzept-Fahrplan (Features/RFC)
 
 > Status: DRAFT
-> Basis: `origin/main 9aa0e0c0` (Rebase auf 9aa0e0c0 erfolgt; Anker am 2026-11-11 re-gemessen, Abweichungen siehe »Frische-Check-Referenzen«) | Roadmap-Phase I (Welle 5, `docs/superpowers/plans/2026-11-10-backlog-roadmap.md`) | 17 Issues | Entscheidungen 17-38 eingearbeitet (Abschnitt »Entscheidungen (beantwortet)«)
+> Basis: `origin/main 9aa0e0c0` (Rebase auf 9aa0e0c0 erfolgt; Anker am 2026-11-11 re-gemessen, Abweichungen siehe »Frische-Check-Referenzen«) | Roadmap-Phase I (Welle 5, `docs/superpowers/plans/2026-11-10-backlog-roadmap.md`) | 17 Issues | Entscheidungen 17-38 und 39-53 (Roadmap §7c; für I wirksam: 53) eingearbeitet (Abschnitt »Entscheidungen (beantwortet)«)
 > Dies ist KEIN Umsetzungsplan, sondern ein Konzept-Fahrplan: je Issue Concept -> Spec -> Approval-Gate -> Umsetzungsplan.
 
-**Goal:** Reihenfolge, Entscheidungsbedarf und Abhängigkeiten für die 17 Phase-I-Issues festlegen (329, 330, 339, 548, 676, 679, 681, 783, 820+877, 832, 896, 957, 958, 1004, 1106, 1113). #898, #317 (Phase B) und #1000 (Phase C) sind per Entscheidung 16 vorgezogen und hier NICHT enthalten.
-**Architecture:** Je Issue eine Stufenfolge. Stufe 1 Concept (docs/concepts), Stufe 2 Spec (docs/specs, `Status: APPROVED` nötig, M/L/XL), Stufe 3 Approval-Gate (User), Stufe 4 Umsetzungsplan im Plan-Template (je Teil ein Commit; PR-Schnitt der späteren Umsetzung nach Entscheidung 17 "ein PR pro Phase", Zuordnung offen, siehe »Offene Entscheidungen«; für die Phase-I-Deliverables selbst gilt genau ein PR, Entscheidung 36). Keine Umsetzung in diesem Dokument.
+**Goal:** Reihenfolge, Entscheidungsbedarf und Abhängigkeiten für die 17 Phase-I-Issues festlegen (329, 330, 339, 548, 676, 679, 681, 783, 820+877, 832, 896, 957, 958, 1004, 1106, 1113). #898, #317 (Phase B) und #1000 (Phase C) sind per Entscheidung 16 vorgezogen und hier NICHT enthalten. Lieferung: je Issue ein Doku-PR (Concept, dann Spec, dann Freigabe-Gate; Entscheidung 53).
+**Architecture:** Je Issue eine Stufenfolge. Stufe 1 Concept (docs/concepts), Stufe 2 Spec (docs/specs, `Status: APPROVED` nötig, M/L/XL), Stufe 3 Approval-Gate (User), Stufe 4 Umsetzungsplan im Plan-Template, aber NICHT in Phase I: die Umsetzung läuft später in eigenen Umsetzungsphasen J1, J2, ... je Issue, jede mit eigenem Plan und PR (Entscheidung 53). Phase I liefert je Issue einen Doku-PR mit den Stufen 1-3 (ein Commit je Artefakt); Entscheidung 36 (Phase I = ein PR) ist durch 53 ersetzt. Keine Umsetzung in diesem Dokument.
 **Tech Stack:** Markdown/YAML (Concepts, Specs); spätere Umsetzung Python 3.9+ (stdlib, PyYAML-Ausnahme), pytest.
 **Spec:** keine (Spec-Gates je Issue, siehe »Fahrplan je Issue«)
 **Bestehende Specs/Pläne:** #339 (Spec `APPROVED`, aber User-Re-Approval als erstes Gate, Entscheidung 30), #957 (DRAFT, Revision in Phase I, danach User-Freigabe, Entscheidung 32), #896 (DRAFT-Plan plus eigene Spec, Entscheidung 31), #1113 (Spec als Teil des Umsetzungsplans, Entscheidung 15).
@@ -14,11 +14,11 @@
 
 ## Global Constraints
 
-- Entscheidungen 1-38 der Roadmap §7/§7b sind bindend (hier relevant: 7, 9, 14, 15, 16, 17, 19, 30-36, 38d/38e; Details im Abschnitt »Entscheidungen (beantwortet)«).
+- Entscheidungen 1-53 der Roadmap §7/§7b/§7c sind bindend (hier relevant: 7, 9, 14, 15, 16, 17, 19, 30-35, 38d/38e, 53; 36 durch 53 ersetzt; Details im Abschnitt »Entscheidungen (beantwortet)«).
 - Keine Umsetzung, kein Code, keine Issue-/PR-Änderung durch dieses Dokument.
 - M/L/XL: Umsetzungsplan erst gegen Spec mit `Status: APPROVED`.
 - Spätere Umsetzung: Python 3.9-kompatibel, stdlib + PyYAML, provider-agnostisch über Config-Keys/Capability-Flags (kein `if provider == ...`), englische Conventional-Commits <=72 Zeichen, keine Worktree-Isolation, Tests `python3 -m pytest <file>::<test>`, `python3 scripts/sync.py --validate`.
-- Phase I startet erst nach Wellen 1-4 (Roadmap §5); ein offener Phasen-PR gleichzeitig außer bei disjunkten Dateien. PR-Schnitt Phase I: genau ein PR für die gesamte Phase (Entscheidung 36; Entscheidung 17 gilt auch für Phase I, siehe Vorgehensmodell).
+- Phase I startet erst nach Wellen 1-4 (Roadmap §5); ein offener Phasen-PR gleichzeitig außer bei disjunkten Dateien. PR-Schnitt Phase I: ein Doku-PR je Issue (Entscheidung 53, Ausnahme vom "ein PR pro Phase" aus Entscheidung 17 nur für Phase I; ersetzt Entscheidung 36), siehe »Doku-PR-Blöcke je Issue«. Umsetzung je Issue in einer eigenen Phase J1, J2, ... mit eigenem Plan und PR; die J-Pläne existieren noch nicht und sind nicht Teil dieses Plans. Phase-I-Zähler bleibt 17.
 - Zeilenanker veralten; vor jeder Stufe Freshness-Check (`scripts/check_plan_refs.py` existiert in origin/main `9aa0e0c0` NICHT; nackte `:NNNN`-Anker prüft der Checker ohnehin nicht, daher von Hand per `git show origin/main:<pfad> | grep -n`).
 - Issues werden nur mit Beleg-Kommentar geschlossen (Entscheidung 38e); PR- und Commit-Texte ohne Closing-Keywords (Closes/Fixes/Resolves).
 
@@ -62,9 +62,36 @@ Umsetzungsplan #1113: ein Dokument `W/docs/superpowers/plans/<datum>-ask-user-to
 | 1 | Concept (S-Issues: entfällt, direkt Spec/Plan) | Reviewer-OK |
 | 2 | Spec mit Ist-Verifikation im Code | `Status: APPROVED` durch User (kein Self-Approve) |
 | 3 | Approval-Gate | User-Freigabe, dann Plan |
-| 4 | Umsetzungsplan (Template, TDD), ein Commit je Task | CI grün, Squash-Merge (PR-Schnitt nach Entscheidung 17) |
+| 4 | Umsetzungsplan (Template, TDD), ein Commit je Task: NICHT Phase I, sondern eigene Phase J1, J2, ... je Issue mit eigenem Plan und PR (Entscheidung 53) | CI grün, Squash-Merge |
 
-**PR-Schnitt (Entscheidungen 17, 36, 15):** Phase I liefert alle Concepts/Specs in EINEM PR (ein Commit je Item). Der PR-Schnitt der Implementierung wird je späterem Umsetzungsplan festgelegt (Entscheidung 17 "ein PR pro Phase" gilt für Umsetzungspläne; #1113 bringt seinen Spec-Abschnitt im Umsetzungsplan mit, Entscheidung 15). **Beantwortet (Entscheidung 36):** Phase I ist genau EIN PR für die gesamte Phase (alle Concepts und Specs der 17 Issues, je Issue eigene Datei). Entscheidung 17 (ein PR pro Phase) gilt damit auch für Phase I: ja. Ausnahmen nur über eine spätere Nutzer-Entscheidung (die Nutzer-Auswahl in 36 betrifft nur #1209 und #1086i, nicht Phase I). **Risiko:** der Phase-I-PR wird ein großer Docs-PR (viele Dateien, lange Review-Dauer, Rebase-Konflikte mit parallelen Phasen-PRs). Der Nutzer kann Ausnahmen für Phase I später festlegen.
+**PR-Schnitt (Entscheidungen 53, 15):** Phase I liefert je Issue einen Doku-PR (Concept, dann Spec, dann Freigabe-Gate), ein Commit je Artefakt. Entscheidung 36 (Phase I = genau EIN PR; im I-Review so eingetragen) ist durch Entscheidung 53 ersetzt. Die Umsetzung jedes Issues läuft später in einer eigenen Umsetzungsphase J1, J2, ... mit eigenem Plan und PR (Ausnahme vom "ein PR pro Phase" nur für Phase I). Die J-Pläne existieren noch nicht und sind nicht Teil dieses Plans. #1113 bringt seinen Spec-Abschnitt im Umsetzungsplan mit (Entscheidung 15); dieser Plan ist das Artefakt seines Doku-PR, die Umsetzung läuft in seiner J-Phase.
+
+## Doku-PR-Blöcke je Issue (Entscheidung 53)
+
+Ein Block = ein Doku-PR; Commits je Artefakt in der Reihenfolge Concept -> Spec -> Freigabe (`Status: APPROVED` durch User, kein Self-Approve). Commit-Betreffe englisch, Conventional Commits, <= 72 Zeichen, ohne Closing-Keywords (Entscheidung 38e). Reihenfolge der Blöcke: »Gesamtreihenfolge«. Nach dem Freigabe-Commit endet der Block; der Umsetzungsplan entsteht in der J-Phase des Issues.
+
+| Block | Issue(s) | Commit 1 (Concept) | Commit 2 (Spec) | Commit 3 (Gate) |
+|---|---|---|---|---|
+| I-896 | #896 | entfällt (DRAFT-Plan vorhanden) | eigene Spec (Entscheidung 31) | Spec APPROVED + DRAFT-Plan in User-Freigabe |
+| I-339 | #339 | entfällt (Spec APPROVED durch Reviewer) | Revision nur falls Rest-Arbeit neu geschnitten wird (P1) | User-Re-Approval (Entscheidung 30, erstes Gate) |
+| I-681 | #681 | entfällt (S-M) | S-M-Spec bzw. direkter Plan (I-N7) | User-Freigabe |
+| I-832 | #832 | `config-overlay-local-832.md` | `<datum>-config-overlay-local-spec.md` | User-Freigabe (I-N9) |
+| I-783 | #783 | `merge-policy-783.md` | `<datum>-merge-policy-spec.md` | User-Freigabe (I-N8) |
+| I-1004 | #1004 | `planner-parallel-phase-model-1004.md` | `<datum>-planner-parallelism-spec.md` (Teile A-F) | User-Freigabe |
+| I-1113 | #1113 | entfällt (Entscheidung 15) | Umsetzungsplan mit Spec-Abschnitt `<datum>-ask-user-tool-contract-1113.md` | Spec-Abschnitt APPROVED (I-N15) |
+| I-676 | #676 | `hacs-best-practice-676-1106.md` (gemeinsam, I-N2; Zuordnung siehe offen) | `<datum>-hacs-best-practice-spec.md` | User-Freigabe |
+| I-1106 | #1106 | gemeinsames Concept (siehe I-676) | Teilspecs A+C, D, E, F (je ein Commit) | User-Freigabe (I-N5) |
+| I-679 | #679 | `web-best-practices-preset-679.md` | `<datum>-web-best-practices-preset-spec.md` | User-Freigabe (I-N6) |
+| I-957 | #957 | entfällt (Spec vorhanden) | Revision `2026-10-11-pr-templates-spec.md` (Entscheidung 32, P3) | User-Freigabe |
+| I-958 | #958 | `project-roles-958.md` | `<datum>-project-roles-spec.md` | User-Freigabe (I-N10) |
+| I-329 | #329 | `se-governance-layer-329-330.md` (gemeinsam, I-N1; Zuordnung siehe offen) | `<datum>-se-baseline-cr-spec.md` | User-Freigabe |
+| I-330 | #330 | gemeinsames Concept (siehe I-329) | `<datum>-se-metrics-spec.md` | User-Freigabe |
+| I-820-877 | #820 + #877 | `domain-clusters-and-family-layer-820-877.md` (Entscheidung 7) | `<datum>-domain-clusters-family-layer-spec.md` (Teile 820, 877) | User-Freigabe (I-N11) |
+| I-548 | #548 | kein Concept für den RFC (I-N4); Themenzerlegung P5 als Vorschlag | entfällt | User-Freigabe der Kandidatenliste |
+
+16 Blöcke für 17 Issues (#820 + #877 ein Block, Entscheidung 7). Gemeinsame Concepts (#329/#330, #676/#1106) liegen im Block des in »Gesamtreihenfolge« früheren Issues; das ist eine Plan-Ableitung, keine User-Entscheidung (siehe »Offene Entscheidungen«).
+
+**Risiken:** viele kleine Doku-PRs (16) mit eigener Review-/Freigabe-Latenz; Rebase-Konflikte bei gemeinsamen Dateien (`docs/specs/`-Querverweise, gemeinsame Concepts); ein Gate ohne Freigabe blockiert nur seinen Block und dessen J-Phase, nicht die übrigen Blöcke; Folge-Blöcke mit Abhängigkeit (z.B. #783 nach #832) warten auf den Merge des Vorgänger-Doku-PR.
 
 ## Fahrplan je Issue
 
@@ -178,7 +205,7 @@ Aufwandsklasse nach spec-plan-Gate (S/M/L/XL). Existenz-Aussagen "verifiziert" =
 - Reihenfolge: Spec gliedert intern A (Parallelitätsmodell), B (Phasen/PR-Grenzen), C (Review-Befunde einarbeiten), D (Live-Review-Phase), E (Orchestrator-Abschluss), F (Arbeitsteilung/Bash für planner). E ist inhaltlich Phase D (#1176) und #681; daher E-Teil erst nach #1176-Umsetzung, A-D und F früher. Spec-Reihenfolge der Teile: A, B, C, D, F, E. Teil E (wait vs resume) bleibt im Issue, ungeteilt (Entscheidung 9).
 - Entscheidungen (beantwortet): 9 (ungeteilt, Teil E bleibt im Issue); 33 (F: read-only Bash-Allowlist für die planner-Rolle; Berechtigungsänderung; Security-Boundary-Prüfung (Convention vs Security) in der Spec; nur eng gefasste Liste read-only Befehle). **Offen (ungeklärt):** `max_concurrent_agents`-Quelle (Host-Ressourcen, Config-Key?); Format des Dependency-Graphen (Mermaid vs ASCII). Dieser Fahrplan nutzt selbst die Plan-Template-Konvention; Planner-Template-Änderung muss mit `plan-driven`-Pipeline-Stages und dem verpflichtenden `pipeline_stages`-Frontmatter kompatibel bleiben.
 - Abhängigkeiten: Phase D (#1176 Orchestrator beendet Turn; #1168 git-Trailer), #681; sync-Auswirkung: Template-Version-Bump `planner.md`, `--validate`.
-- Aufwand: L (ein Spec mit sechs Teilen, ein Commit je Teil A-D, E, F; PR-Schnitt nach Entscheidung 17).
+- Aufwand: L (ein Spec mit sechs Teilen, ein Commit je Teil A-D, E, F im Doku-PR; Umsetzung in eigener J-Phase, Entscheidung 53).
 
 **#1113 (L, Entscheidung 15)**
 - Artefakte: nur Issue. `agents/1-generic/orchestrator.md:22` Fallback-Zeile mit `ask-user={{UNKNOWN_FALLBACK_ASK_USER}}` (verifiziert), `:304` "Fallback: ask-user via `main_chat` → meta-feedback → main-chat" (verifiziert), `:105` Hinweis "kein natives `route_intent`-Tool registriert, Route aus Routing-Regeln ableiten" (gelesen; kein allgemeiner Guardrail zu erfundenen Tool-Aufrufen). Issue nennt Zeilen `:290-295` (Abweichung: jetzt `:304`). `config/provider-capabilities.yaml:57-66` Kommentarblock zu `route_intent_tool` (verifiziert), Werte `route_intent_tool: false` je Provider ab `:124`; `config/provider-tools.yaml` nicht neu gelesen. Capability-Flag `ask_user_tool` existiert noch nicht (`git grep ask_user_tool origin/main`: nur Roadmap-Zeile 79).
@@ -224,10 +251,11 @@ Quelle: nutzerbeantwortete Roadmap-Entscheidungen 1-38 (bindend; 1-16 in Roadmap
 
 - **7** (#820+#877, N11-Struktur): ein gemeinsames Concept, XL.
 - **15** (#1113): Spec-Abschnitt ist Teil des Umsetzungsplans, kein eigenes Concept.
-- **17** (PR-Schnitt): ein PR pro Phase. Gilt auch für Phase I (Entscheidung 36, beantwortet).
+- **17** (PR-Schnitt): ein PR pro Phase. Für Phase I durch Entscheidung 53 ausgenommen (Doku-PR je Issue).
 - **19** (Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141): Kette bleibt gültig; die Platzierung von #1141 ist durch Entscheidung 35 überholt (siehe unten). #1187 ist kein Teil dieses Fahrplans; Prüfung als Check-Task im E/F-Plan.
 - **35** (#1141): liegt in Phase D, NACH #1181 (Kette #1187 -> #1186 -> #1188 -> #1181 -> #1141). Abhängigkeiten von #329/#330, #679 und #832 auf #1141 entsprechend angepasst. Ersetzt Entscheidung 19 für #1141.
-- **36** (PR-Schnitt): Phase I = genau ein PR (siehe Vorgehensmodell). Offene Frage "gilt 17 für Phase I" beantwortet: ja. Risiko: großer Docs-PR.
+- **36** (PR-Schnitt): Phase I = genau ein PR. **Ersetzt durch Entscheidung 53.**
+- **53** (Phase-I-Schnitt): Doku-PR je Issue (Concept, dann Spec, Freigabe-Gate); Umsetzung später in eigenen Umsetzungsphasen J1, J2, ... je Issue mit eigenem Plan und PR; Ausnahme nur für Phase I; Phase-I-Zähler bleibt 17. Beantwortet die frühere offene Frage "In welcher Phase/welchem PR läuft die spätere Umsetzung der 17 Items": in J1, J2, ... je Issue. Die J-Pläne existieren noch nicht und sind nicht Teil dieses Plans.
 - **38** (Auflösungen ohne neue Frage), relevant für Phase I:
   - 38d (#329/#330): ein Concept, je Issue eine eigene Spec (Dateiliste oben), zur Bestätigung im Review.
   - 38e (Schließen von Issues): nur mit Beleg-Kommentar schließen; PR- und Commit-Texte ohne Closing-Keywords. Gilt als Global Constraint für alle späteren Phasen.
@@ -270,13 +298,14 @@ Laufen vor dem jeweiligen Gate; Ergebnis als Abschnitt im Concept/der Spec mit D
 
 ## Offene Entscheidungen (neu, ungeklaert)
 
-Nicht durch 1-38 gedeckt. Bewusst offen, keine Schätzung.
+Nicht durch 1-53 gedeckt. Bewusst offen, keine Schätzung.
 
 - #339: Spec §10 OQ-12 (`sub_components`-Schematiefe) und R2 (Wrapper-Agent bauen oder `--validate-se` in CI) — bei der Re-Approval (Entscheidung 30).
 - #329/#330: Baseline-Freeze-Konfiguration in `project.yaml` ja/nein; neue Rolle für Metriken oder Erweiterung bestehender se-Agenten; Interaktion mit `requirements`- und `release`-Agent. (Die Struktur "ein Concept, je Issue eine Spec" ist durch 38d geklärt; diese Inhalte nicht.)
 - #1004: Quelle von `max_concurrent_agents` (Host-Ressourcen oder Config-Key); Format des Dependency-Graphen (Mermaid vs ASCII).
 - #957: Feinschnitt des MVP-Sets (`default/bugfix/release/docs`); Manager-Rückmeldung an das Framework (Zusammenhang #548).
-- Alle: In welcher Phase/welchem PR läuft die spätere Umsetzung der 17 Items (Entscheidung 17 gilt je Phase; eine Umsetzungsphase für Phase-I-Items ist in der Roadmap nicht definiert)?
+- Gemeinsame Concepts (#329/#330, #676/#1106) bei Doku-PR je Issue: Plan legt sie in den Block des früheren Issues (Ableitung, bitte bestätigen).
+- (Beantwortet, Entscheidung 53: Umsetzung der 17 Items in eigenen Phasen J1, J2, ... je Issue mit eigenem Plan und PR.)
 
 ## Frische-Check-Referenzen
 
@@ -317,7 +346,7 @@ Nicht durch 1-38 gedeckt. Bewusst offen, keine Schätzung.
 - scripts/check_plan_refs.py (existiert nicht, Glob ohne Treffer)
 - origin/main `9aa0e0c0` (Rebase erfolgt; Anker am 2026-11-11 re-gemessen per Read/Grep im Worktree: `orchestrator.md:258` BARRIER bestätigt, `orchestrator.md:22` und `:304` ask-user bestätigt, `planner.md` Version 1.6.1 bestätigt, `config.py` load_config `:331` -> `:332`, `config.py` PROJECT_SPECIFIC_AGENTS `:2339` -> `:2381`)
 - `decisions-part2.md` und `decisions-part3.md` (Entscheidungen 17-38, Quelle dieses Dokuments)
-- docs/superpowers/plans/2026-11-11-phase-i-features-concept.md (dieses Dokument; Entscheidungen 1-38 eingearbeitet, soweit relevant)
+- docs/superpowers/plans/2026-11-11-phase-i-features-concept.md (dieses Dokument; Entscheidungen 1-53 eingearbeitet, soweit relevant)
 
 ## Nicht verifiziert
 
@@ -339,8 +368,8 @@ Nicht durch 1-38 gedeckt. Bewusst offen, keine Schätzung.
 - Keine TBD/Platzhalter außer bewusst als "<datum>" in Dateinamen künftiger Artefakte.
 - Code-Aussagen mit Beleg (Re-Messung 2026-11-11 gegen 9aa0e0c0): `config.py:332` load_config (vorher 331), `config.py:2381` PROJECT_SPECIFIC_AGENTS (vorher 2339), `planner.md:3` Version 1.6.1 ohne `parallel_with`, `orchestrator.md:22/258/304` (bestätigt). Abweichungen zur Roadmap/Issue dokumentiert (#339-Concept archiviert, #832 `:221` vs `:332`, #1004 BARRIER `:258`, #1113 `:304`, #820 29 statt 12 Treffer, #896-Abhängigkeit #897).
 - Mehrere Aussagen als unverifiziert markiert statt behauptet.
-- Entscheidungen 17-38 eingearbeitet: 7, 15, 17 (Phase I PR-Schnitt jetzt beantwortet durch 36), 19 (für #1141 durch 35 überholt), 30, 31, 32, 33, 34, 35, 36, 38d, 38e (I-N1, I-N2, I-N4, I-N5..I-N11, I-N15 zugeordnet). Nichts geraten.
-- Offene User-Punkte nach 1-38: #339 §10 OQ-12/R2, #329/#330 Baseline/Rolle/Interaktion, #1004 `max_concurrent_agents`/Graph-Format, #957 MVP-Set, Umsetzungsphase/PR der Phase-I-Items. Verifikationen als Prüf-Tasks P1-P8; #897 ist CLOSED (gh, 2026-11-11).
+- Entscheidungen 17-53 eingearbeitet: 7, 15, 17 (für Phase I durch 53 ausgenommen), 53 (Doku-PR je Issue, J-Phasen; ersetzt 36), 19 (für #1141 durch 35 überholt), 30, 31, 32, 33, 34, 35, 36 (ersetzt durch 53), 38d, 38e (I-N1, I-N2, I-N4, I-N5..I-N11, I-N15 zugeordnet). Nichts geraten.
+- Offene User-Punkte nach 1-53: #339 §10 OQ-12/R2, #329/#330 Baseline/Rolle/Interaktion, #1004 `max_concurrent_agents`/Graph-Format, #957 MVP-Set, Zuordnung gemeinsamer Concepts zu Doku-PRs (Ableitung zur Bestätigung); Umsetzungsphase/PR der Phase-I-Items durch 53 beantwortet. Verifikationen als Prüf-Tasks P1-P8; #897 ist CLOSED (gh, 2026-11-11).
 - Konflikt-Check: im Dokument kein offener Widerspruch gefunden. Die Dateiliste (zwei Specs für 329/330) entspricht 38d; keine Konflikt-Notiz zu 38d im Dokument vorhanden.
 - Abschnitt "Offene Entscheidungen (neu)" ersetzt durch "Entscheidungen (beantwortet)" und "Offene Entscheidungen (neu, ungeklaert)".
 - Abhängigkeiten auf #1141 an Entscheidung 35 angepasst (#329/#330, #679, #832: Phase D, nach #1181).
