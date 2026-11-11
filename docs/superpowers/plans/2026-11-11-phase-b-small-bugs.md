@@ -434,7 +434,8 @@ Zählung in W per `str.count` bestätigt: genau diese vier Dateien haben >1 Vork
 
   REPO_ROOT = Path(__file__).resolve().parent.parent
   # Shrink-only ratchet. Block = one "**Project context:**" line, prose = sentence
-  # references. Lower an entry when #1187 T9 converts the prose sites.
+  # references. #1187 T9 wraps prose sites in {{#if}} and keeps the token,
+  # so counts stay 3/2/2/2; lower an entry only when a token is removed.
   _KNOWN_DUPLICATES = {
       "ui-ux-designer.md": 3,
       "bug-feature-analyzer.md": 2,
@@ -450,7 +451,7 @@ Zählung in W per `str.count` bestätigt: genau diese vier Dateien haben >1 Vork
           assert limit == 1 or n == limit, f"{f.name}: lower the ratchet to {n}"
   ```
 - [ ] Step 2: `python3 -m pytest tests/test_project_context_placeholder_ratchet.py` — erwartet: passed (Ist-Stand 3/2/2/2 laut Suche in W). Negativprobe: Test lokal gegen eine Kopie mit zusätzlichem Platzhalter laufen lassen, erwartet FAILED (nicht im Repo behalten).
-- [ ] Step 3: Kein Produktivcode. Querbezug: Wer #1187-T9 ausführt, muss `_KNOWN_DUPLICATES` im selben Commit senken (sonst rot durch die zweite Assertion). Weder der APPROVED-Plan #1187 noch `2026-11-11-phase-e-artifact-locations.md` erwähnen diesen Test (Suche in W nach `placeholder_ratchet`/`_KNOWN_DUPLICATES`: nur dieser Plan); Querverweis im E-Plan nachtragen (außerhalb dieses Plans).
+- [ ] Step 3: Kein Produktivcode. Querbezug: #1187-T9 umschließt die fünf Prosa-Stellen mit `{{#if PROJECT_CONTEXT_INJECTED}}`…`{{/if}}`, der Token `{{PROJECT_CONTEXT}}` bleibt stehen (`docs/plans/2026-11-09-project-context-injection-scope-plan.md:376-380`); `str.count` bleibt 3/2/2/2, der Ratchet bleibt grün und wird in T9 NICHT gesenkt. Der T9-Commit lässt diesen Test nur mitlaufen (erwartet passed). Querverweis steht im E-Plan (`2026-11-11-phase-e-artifact-locations.md:119`).
 - [ ] Step 4: Commit `test: ratchet duplicate PROJECT_CONTEXT placeholders in templates`
 
 ---
