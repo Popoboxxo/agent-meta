@@ -1,14 +1,14 @@
 # Phase C — Sync/Config-Robustheit Implementation Plan
 
 > Status: DRAFT
-> Base: `origin/main 9aa0e0c0` (nach PR #1218; vorher `a3d65da4`) | Roadmap: `docs/` Backlog-Roadmap 2026-11-10, Phase C (Welle 2) | Datum: 2026-11-11 | Überarbeitung: Entscheidungen 17-38 eingearbeitet (2026-11-11)
+> Base: `origin/main 9aa0e0c0` (nach PR #1218; vorher `a3d65da4`) | Roadmap: `docs/` Backlog-Roadmap 2026-11-10, Phase C (Welle 2) | Datum: 2026-11-11 | Überarbeitung: Entscheidungen 17-38 und 40-46, 52 eingearbeitet (2026-11-11)
 > Issues (11): #1142, #1085, #1086, #1155, #1195, #1208, #1189, #1182, #1183, #1180, #1000
 > Verschoben: #1141 nach Phase D, nach #1181 (Entscheidung 35; ersetzt Entscheidung 19), siehe Task 2.
-> Abhängigkeiten (Roadmap §3): Welle 2, hängt ab von Phase B (gleiche Dateien `context.py`, `sync_pipeline.py`); #1000 braucht freigegebene Mini-Spec; parallel zu Phase E nur bei disjunkter `Files:`-Liste — **nicht disjunkt** (beide ändern `scripts/lib/sync_pipeline.py`; E zusätzlich `config.py`/`admin-server.py`, die Task 14 berührt; Phase-E-Plan :64 legt "E sequentiell nach C" fest), also C vor E; `#1086i` (`context.py`-Split) hat einen eigenen Plan und wird als eigener PR **direkt nach** der Phase-C-PR gemergt (Entscheidung 18).
-> Tasks: 16 (Task 0, 0b, 1, 3-15; Task 2 entfernt). Eine Phase-PR, ein Commit je Task (Entscheidung 17); Task 14 = 16 Commits, je #1189-Plan-Task einer (Entscheidung 36).
+> Abhängigkeiten (Roadmap §3): Welle 2, hängt ab von Phase B (gleiche Dateien `context.py`, `sync_pipeline.py`); #1000 braucht freigegebene Mini-Spec; parallel zu Phase E nur bei disjunkter `Files:`-Liste — **nicht disjunkt** (beide ändern `scripts/lib/sync_pipeline.py`; E zusätzlich `config.py`/`admin-server.py`, die Task 14 berührt; Phase-E-Plan :64 legt "E sequentiell nach C" fest), also C vor E; `#1086i` (`context.py`-Split) hat einen eigenen Plan und wird als eigener PR **direkt nach** dem letzten Phase-C-PR gemergt (Entscheidung 18; mit Entscheidung 52 ggf. nach dem Nachfolge-PR).
+> Tasks: 16 (Task 0, 0b, 1, 3-15; Task 2 entfernt). Phase-PR plus höchstens ein Nachfolge-PR für gesperrte/spec-gesteuerte Tasks (Entscheidung 52), ein Commit je Task (Entscheidung 17); Task 14 = 16 Commits, je #1189-Plan-Task einer (Entscheidung 36).
 
 **Goal:** Sync/Config-Fehlerklassen "still akzeptiert / still falsch / exit 0" schließen, ohne Plain-Sync-Exit-Codes zu ändern (Entscheidungen 3, 4, 6, 8 sind bindend; 5 betrifft #1141 und wirkt nach Entscheidung 35 nicht mehr in diesem Plan).
-**Architecture:** Eine Phase-PR (Branch `fix/phase-c-sync-config`, Vorschlag, von `origin/main`, ein Commit je Task; Entscheidung 17) plus der eigene PR für #1086i direkt danach (Entscheidung 18; siehe Abschnitt "PR-Schnitt"). Fixes bleiben in den bestehenden Modulen (`sync_pipeline.py`, `cli_commands.py`, `config.py`, `log.py`, `context.py`, `generated_file_drift.py`, `progress_paths.py`); keine neue Provider-Verzweigung, Unterschiede nur über Config-Keys.
+**Architecture:** Eine Phase-PR (Branch `fix/phase-c-sync-config`, Vorschlag, von `origin/main`, ein Commit je Task; Entscheidung 17), höchstens ein Nachfolge-PR derselben Phase für zum Schnittzeitpunkt gesperrte Tasks (Entscheidung 52), plus der eigene PR für #1086i direkt danach (Entscheidung 18; siehe Abschnitt "PR-Schnitt"). Fixes bleiben in den bestehenden Modulen (`sync_pipeline.py`, `cli_commands.py`, `config.py`, `log.py`, `context.py`, `generated_file_drift.py`, `progress_paths.py`); keine neue Provider-Verzweigung, Unterschiede nur über Config-Keys.
 **Tech Stack:** Python 3.9+ (stdlib, PyYAML-Ausnahme), pytest, JSON-Schema (`config/project-config.schema.json`), GitHub Actions.
 **Spec:** keine, siehe Task 0 Spec-Gate (gebündelte Spec für die M-Issues) und Task 0b (Mini-Spec #1000). #1189: bestehender APPROVED-Plan `docs/plans/2026-11-09-1189-tmp-sink-pin-plan.md` (Spec `docs/specs/2026-11-08-1189-tmp-sink-pin-vs-system-temp-spec.md`, APPROVED 2026-11-09) — **nicht** dupliziert, nur referenziert (Task 14).
 
@@ -27,10 +27,10 @@ pipeline_stages:
 | #1141 | M | **nicht in Phase C** — Phase D nach #1181 (Entscheidung 35; ersetzt 19), siehe Task 2 |
 | #1085 | S-M | b/c: Spec-Abschnitt Task 0; a: **Entscheidung 34 (C-N2)**: nur dokumentieren, kein Auto-Enable |
 | #1086 a-e | S je Punkt | direkt (Task 11) |
-| #1086 g | S | **Entscheidung 24, bestätigt 38c**: nur Ist-Zustand dokumentieren, Issue mit Entscheidungskommentar schließen, kein Preset-Umbau (Task 12) |
+| #1086 g | S | **Entscheidung 24, bestätigt 38c**: nur Ist-Zustand dokumentieren, Punkt g per Entscheidungskommentar abschließen (#1086 bleibt offen, Entscheidung 46), kein Preset-Umbau (Task 12) |
 | #1086 f | S-M | zurückgestellt (**Entscheidung 34, C-N4; bestätigt 38c**), kein Task in dieser Phase |
 | #1086 h | S-M | Phase C, Task 12 (Teil 2; **Entscheidung 38c** bestätigt die Zuordnung). Spec-Abschnitt Task 0: es gibt **keinen** Code-Resolver für Keyword-Überlappungen (Auflösung macht das LLM; `get_routing_rules` `scripts/lib/delegation_table.py:289`, Rule-Dict :374-386, nur Detektor `check_keyword_overlap` `consistency/active_set_refs.py:408`), die `priority`-Semantik ist daher Design, nicht S |
-| #1086 i | L | eigener Plan `docs/superpowers/plans/2026-11-11-phase-c-1086i-context-split.md` (anderer Worker), eigener PR direkt nach der Phase-C-PR (**Entscheidung 18; 38c**), nur Referenz (Task 15) |
+| #1086 i | L | eigener Plan `docs/superpowers/plans/2026-11-11-phase-c-1086i-context-split.md` (anderer Worker), eigener PR direkt nach dem letzten Phase-C-PR (**Entscheidung 18; 38c; 52**), nur Referenz (Task 15) |
 | #1155 | M (Flag) / S (F10) | Flag (F5, Task 4): Spec-Abschnitt Task 0. F10 (Task 5): S, gemessen nur **1** Text-Mode-Aufruf ohne `encoding` (AST-Scan origin/main: `scripts/topology-probe.py:229`), kein Spec-Gate |
 | #1195 | M | Spec-Abschnitt Task 0 |
 | #1208 | M | Spec-Abschnitt Task 0 |
@@ -53,12 +53,15 @@ Kein Implementierungs-Task mit Klasse M darf vor `Status: APPROVED` der jeweilig
 
 ## PR-Schnitt (Roadmap: "C (Teil-PRs)")
 
-Entscheidung 17: **genau ein PR pro Phase**. Die früheren Teil-PRs C-1..C-5 sind verworfen (nur Plan-Stand, nichts gepusht). Entscheidung 18: #1086i ist die einzige Ausnahme, eigener PR direkt nach der Phase-C-PR.
+Entscheidung 17: ein PR pro Phase, gelockert durch **Entscheidung 52**: der Phase-C-PR enthält nur Tasks, die zum Schnittzeitpunkt ausführbar sind; gesperrte/spec-gesteuerte Tasks laufen in **einem** Nachfolge-PR derselben Phase (max. 2 PRs je Phase). Die früheren Teil-PRs C-1..C-5 bleiben verworfen (nur Plan-Stand, nichts gepusht). Entscheidung 18: #1086i bleibt eigener PR, zählt nicht zu den 2 Phasen-PRs und folgt direkt nach dem letzten Phase-C-PR (Tasks 7/8 ändern `context.py`).
+
+Zuordnungsregel: Ein Task gehört in den Phase-C-PR, wenn sein Gate beim Schnitt erfüllt ist (S-Tasks 1, 3, 5, 11 sofort; Task 14 per APPROVED-#1189-Plan; Spec-Tasks erst nach `Status: APPROVED` von Task 0/0b). Ist Task 0 bzw. 0b beim Schnitt schon APPROVED, wandern die davon abhängigen Tasks samt Spec-Commit in den Phase-C-PR; sonst in den Nachfolge-PR. Die Tabelle zeigt den Fall "Specs noch nicht freigegeben".
 
 | PR | Branch (Vorschlag) | Inhalt, ein Commit je Task | Reihenfolge |
 |---|---|---|---|
-| Phase-C-PR | `fix/phase-c-sync-config` | Spec-Commits Tasks 0/0b zuerst, dann Commits aus Tasks 1, 3, 4, 5, 6, 11, 12, 13, 14 (16 Commits laut #1189-Plan), 7, 8, 9, 10 (in dieser Reihenfolge; Task 10 nach 7-9, da der Render sich ändert) | 1. |
-| #1086i-PR | `refactor/1086i-context-split` | Task 15 = eigener Plan `docs/superpowers/plans/2026-11-11-phase-c-1086i-context-split.md` | 2. (direkt nach der Phase-C-PR, Entscheidung 18) |
+| Phase-C-PR | `fix/phase-c-sync-config` | Commits aus Tasks 1, 3, 5, 11, 14 (16 Commits laut #1189-Plan) | 1. |
+| Phase-C-Nachfolge-PR (Entscheidung 52) | `fix/phase-c-sync-config-gated` | Spec-Commits Tasks 0/0b zuerst, dann Tasks 4, 6, 12 (h; g ohne Commit), 13, 7, 8, 9, 10 (in dieser Reihenfolge; Task 10 nach 7-9, da der Render sich ändert) | 2. |
+| #1086i-PR | `refactor/1086i-context-split` | Task 15 = eigener Plan `docs/superpowers/plans/2026-11-11-phase-c-1086i-context-split.md` | 3. (direkt nach dem letzten Phase-C-PR, Entscheidung 18) |
 
 Hinweis Task 14: der bestehende APPROVED-Plan #1189 nennt einen eigenen PR. Nach Entscheidung 17 wird er als Commits in der Phase-C-PR umgesetzt; seine PR-Angabe ist damit überholt. **Entscheidung 36:** #1189 ist keine PR-Ausnahme (Ausnahmen nur #1209 und #1086i); der APPROVED-Plan bleibt unverändert. Konflikt K1 ist damit **aufgelöst** (Abschnitt "Neue Konflikte").
 
@@ -135,7 +138,7 @@ Abweichung zur Roadmap = Zeilenanker, die sich verschoben haben. Review 2026-11-
 
 Befunde aus der Re-Messung:
 - **Task 1 Step 3 (Summary-Frage) teilweise beantwortet:** `cli_commands.py:1465-1467` zählt den `auto_commit`-Verstoß im `--validate`-Pfad direkt in `consistency_errors` (`+= 1`); die Warnung in Zeile 1466 ist also der Validate-Pfad, nicht nur der Log-Text. Der Test aus Task 1 Step 1 muss trotzdem laufen, um zu bestätigen, dass `1 error(s)` tatsächlich ausgegeben wird (nicht ausgeführt).
-- **Task 6 Step 1 (Konstanten):** `SYNC_BACKUP_MAX_PER_SOURCE = 3` und `SYNC_BACKUP_MAX_AGE_DAYS = 30` bei :969-970 bestätigt; `sync.py:97-98` importiert sie bereits (Preview-Parität). Total-Cap (`SYNC_BACKUP_MAX_TOTAL_PER_DIR`) existiert nicht (neu, U3).
+- **Task 6 Step 1 (Konstanten):** `SYNC_BACKUP_MAX_PER_SOURCE = 3` und `SYNC_BACKUP_MAX_AGE_DAYS = 30` bei :969-970 bestätigt; `sync.py:97-98` importiert sie bereits (Preview-Parität). Total-Cap (`SYNC_BACKUP_MAX_TOTAL_PER_DIR`) existiert nicht (neu, Wert 30 nach Entscheidung 42).
 - **Task 5 (F10, Zählung gemessen):** `git grep text=True` in `scripts/` (origin/main): 23 Zeilen in 15 Dateien. AST-Scan (jeder Call mit Keyword `text=True`/`universal_newlines=True` ohne `encoding`): **1** Treffer, `scripts/topology-probe.py:229` (`runner(...)`). `run_role_routing_eval.py:752` und `admin-server.py:1365` tragen `encoding="utf-8"` auf der Folgezeile (gelesen). Die Issue-Zahl 19 ist überholt.
 - **Task 13 / A13:** `io.py:543` unverändert; Import-Zyklus geprüft, keiner (A13).
 - Kein Befund zu Task 14 (#1189) in dieser Messung: `admin-server.py`-Anker liegen außerhalb der Re-Messung dieses Plans (Freshness-Pflicht laut Task 14 bleibt offen).
@@ -152,9 +155,9 @@ Roadmap: "8 von 9 offen, 1086e unverifiziert". Entscheidung 6 bindet nur g, h, i
 | d Doppelausgabe | offen (A3) | Task 11 Step 1a |
 | e Cap-Meldung | offen per Code-Lesen: `check_over_soft_cap` (`scripts/lib/consistency/context_budget.py:247-286`) meldet je Provider `f"{provider}: entry file has ..."` (:284) ohne Sharer-Liste; Laufzeit nicht reproduziert | Task 11 Step 1e (Test + Fix) |
 | f Legacy-Notes | offen laut Roadmap; berührt `context.py` + `.gitignore`-Logik, Verhaltensänderung | **zurückgestellt** (Entscheidung 34, C-N4); Grund: Auto-Migration schreibt Nutzerdateien. Kein Task in Phase C. Ort-Referenz: `context.py` (Init-Pfad `init_claude_personal` :3099) |
-| g Tier-Mapping | offen (A7) | **Entscheidung 24**: Ist-Zustand dokumentieren, Issue schließen, kein Preset-Umbau (Task 12 Step 4) |
+| g Tier-Mapping | offen (A7) | **Entscheidung 24**: Ist-Zustand dokumentieren, Punkt g per Kommentar abschließen (#1086 bleibt offen, Entscheidung 46), kein Preset-Umbau (Task 12 Step 4) |
 | h `priority` in role-defaults | offen (A6) | Task 12 (Teil 2) |
-| i `context.py` splitten | offen | **eigener PR** direkt nach der Phase-C-PR (Entscheidung 18), Task 15, nur Referenz |
+| i `context.py` splitten | offen | **eigener PR** direkt nach dem letzten Phase-C-PR (Entscheidungen 18, 52), Task 15, nur Referenz |
 | #1085a `hooks-auto-enable` | offen (Issue #1085, nicht #1086) | Entscheidung 34, C-N2: nur dokumentieren, kein Auto-Enable (Task 11 Step 1f) |
 
 ---
@@ -163,10 +166,10 @@ Roadmap: "8 von 9 offen, 1086e unverifiziert". Entscheidung 6 bindet nur g, h, i
 
 **Rolle:** `concept-spec`/`ideation`-Rolle nach Orchestrator-Wahl (ein Agent: `senior-developer` schreibt, `requirements` reviewt).
 **Files:** Create `docs/specs/2026-11-11-phase-c-sync-config-spec.md`
-**Interfaces:** Produces: Spec mit `Status: APPROVED` und je einem Abschnitt pro M-Issue (#1085b, #1155-Flag, #1195, #1208, #1182, #1183, #1180, #1086h-`priority`-Semantik). Entscheidungen 17-38 sind bereits beantwortet (Abschnitt "Entscheidungen (beantwortet)"); die Spec übernimmt sie, entscheidet sie nicht neu. #1141 ist nicht Teil der Spec (Entscheidung 35).
+**Interfaces:** Produces: Spec mit `Status: APPROVED` und je einem Abschnitt pro M-Issue (#1085b, #1155-Flag, #1195, #1208, #1182, #1183, #1180, #1086h-`priority`-Semantik). Entscheidungen 17-38 sowie 40, 41, 42, 45 (früher U1, U2, U3, U9) sind bereits beantwortet (Abschnitt "Entscheidungen (beantwortet)"); die Spec übernimmt sie, entscheidet sie nicht neu. Die User-Freigabe der Spec (`Status: APPROVED`) bleibt trotzdem Pflicht. #1141 ist nicht Teil der Spec (Entscheidung 35).
 **Blockiert:** Tasks 4, 6, 7, 8, 9, 10 (M) und Task 12 Teil h (kein Code-Resolver, A6). Nicht blockiert: Tasks 1, 3, 5, 11 (S); Task 12 Teil g (Doku-only, Entscheidung 24).
 
-- [ ] Step 1: Spec-Entwurf mit Abschnitten und messbaren Akzeptanzkriterien je Issue (aus diesem Plan übernommen, nicht neu entschieden: Entscheidungen 3, 4, 8, 34).
+- [ ] Step 1: Spec-Entwurf mit Abschnitten und messbaren Akzeptanzkriterien je Issue (aus diesem Plan übernommen, nicht neu entschieden: Entscheidungen 3, 4, 8, 34, 40, 41, 42, 45).
 - [ ] Step 2: Spec dem User zur Freigabe vorlegen (`Status: APPROVED`, Datum).
 - [ ] Step 3: Verifikation: `python3 scripts/sync.py --validate-spec-plan` (Flag verifiziert: `scripts/sync.py:352`, Handler `_handle_validate_spec_plan` :101/:783). Erwartung: exit 0 (laut Help-Text :353-358: "Exit 0 when clean").
 - [ ] Step 4: Commit `docs: add phase C sync/config spec`
@@ -183,9 +186,10 @@ Pflichtinhalt:
 - B konkret: Erweiterung der Pfadauflösung in `scripts/lib/progress_paths.py` (`resolve_progress_paths`, :180) um `git check-ignore`-Prüfung des Checkpoint-/Progress-Verzeichnisses als **Finding** (`ProgressPathFinding`, :49, Level `warning`, Code `progress.checkpoint-dir-ignored`); Modul bleibt Leaf, Finding statt Exception; Git-Aufruf über die bestehende Hilfe `run_git_check_ignore` (definiert `scripts/lib/io.py:543`, in `gitignore.py:29` importiert, Nutzung :496) — kein Import-Zyklus (A13). Hinweis: dieses Repo ignoriert `.meta-viz/` (`.gitignore:54`), Default `DEFAULT_CHECKPOINT_DIR = ".meta-viz/checkpoints"` (`progress_paths.py:35`) → das neue Finding erscheint hier sofort; Opt-out-Weg ist der bestehende Key `progress.checkpoint-dir` (`progress_paths.py:7-9`, :43). Zweite Fläche: Validierung zitierter Checkpoint-Pfade (`--validate-spec-plan`-Pfad), Fehler bei untracked/missing.
 - C konkret: Absatz in `snippets/orchestrator/checkpointing.md` + Planvorlage-Hinweis; Akzeptanz: Text benennt ephemer/clone-lokal vs. tracked.
 - Akzeptanzkriterien = Issue-DoR 1-4.
-- Offene Frage an Spec: Verhalten bei fehlendem Git-Repo (Finding unterdrücken, fail-soft).
+- Verhalten ohne Git-Repo (**Entscheidung 43**): fail-soft, kein Fehler, Prüfung wird übersprungen (kein Finding, keine Exception).
+- Weiterhin offen (nicht durch Entscheidung 43 gedeckt, User-Frage): Stellt dieses Repo `progress.checkpoint-dir` auf einen getrackten Ort um? Die Spec hält die Frage offen; bis zur Antwort bleibt der Default und die neue Warnung erscheint hier (Task 13 Step 4).
 
-- [ ] Step 1: Entwurf; Step 2: Freigabe; Step 3 Commit `docs: add checkpoint tracking mini-spec (#1000)`
+- [ ] Step 1: Entwurf (übernimmt Entscheidungen 8 und 43); Step 2: User-Freigabe (`Status: APPROVED`, weiterhin Pflicht); Step 3 Commit `docs: add checkpoint tracking mini-spec (#1000)`
 
 **Abnahme:** `Status: APPROVED`. Task 13 ist vorher nicht ausführbar.
 
@@ -199,13 +203,13 @@ Pflichtinhalt:
 
 Ist-Zustand (gelesen, origin/main 9aa0e0c0): Verstoß -> `log.warn(...)` (:1994-1996), danach wird die sanitisierte Allowlist **trotzdem** geschrieben (:2001-2005). `--validate` endet bereits heute mit rc 1 (#1091: `cli_commands.py:1465-1467` → Exit :1532/:1534); offen ist nur, dass der Fehler in keiner Summary als Error erscheint (er läuft über `log.warning`).
 
-- [ ] Step 1 (Test, fail): `tests/test_auto_commit_invalid_sync.py` mit zwei Varianten (A: `mode: off` + `triggers: [task-boundary]`; B: `mode: custom` ohne `custom_script`), tmp-Projekt, `main()` von `sync.py` aufrufen (über `subprocess.run([sys.executable, "scripts/sync.py", "--config", cfg])`, `cwd` tmp). Assertions: `returncode == 0`; `not (proj/".meta-config/auto-commit-allowlist.json").exists()`; stderr enthält `auto_commit is invalid`. Zweiter Test `--validate`: `returncode == 1` und stdout/stderr-Zusammenfassung enthält `1 error(s)`.
+- [ ] Step 1 (Test, fail): `tests/test_auto_commit_invalid_sync.py` mit zwei Varianten (A: `mode: off` + `triggers: [task-boundary]`; B: `mode: custom` ohne `custom_script`), tmp-Projekt, `main()` von `sync.py` aufrufen (über `subprocess.run([sys.executable, "scripts/sync.py", "--config", cfg])`, `cwd` tmp). Assertions: `returncode == 0`; `not (proj/".meta-config/auto-commit-allowlist.json").exists()`; stderr enthält `auto_commit is invalid`. Dritte Variante (Entscheidung 44): vorhandene Allowlist mit bekanntem Inhalt vor dem Sync anlegen -> nach dem Sync byte-identisch (`read_bytes()` vorher == nachher). Zweiter Test `--validate`: `returncode == 1` und stdout/stderr-Zusammenfassung enthält `1 error(s)`.
 - [ ] Step 2: `python3 -m pytest tests/test_auto_commit_invalid_sync.py -q` -> Erwartung (Plan-Wert, nicht ausgeführt): FAIL in den Plain-Sync-Tests (Allowlist existiert) und in der Summary-Assertion; `--validate`-rc 1 ist schon heute grün (#1091).
-- [ ] Step 3 (implementieren): in `_sync_stage_auto_commit_allowlist` bei nicht leerer Verstoßliste `log.warn(...)`, dann **`return` vor dem Write**; eine bereits vorhandene (stale) Allowlist unverändert lassen und in der Warnung nennen (Spec-Detail: "delete a stale one" optional — hier: nicht löschen, um destruktive Writes zu vermeiden). In `cli_commands.py:1466` `log.warning(...)` durch `log.error("config-audit", f"auto_commit: {_ac_violation}")` ersetzen (Signatur `SyncLog.error(self, target: str, message: str)`, `log.py:59`); `consistency_errors += 1` (:1467) bleibt. Ob der `--validate`-Pfad `SyncLog.write` (Summary `log.py:165-170`, `N error(s)` nur bei `log.errors`) vor dem Exit :1532/:1534 erreicht, ist **nicht verifiziert**; `report.py:_print_summary` zählt den config-audit-Fehler nicht. Test in Step 1 entscheidet, welche Ausgabe den String trägt.
+- [ ] Step 3 (implementieren): in `_sync_stage_auto_commit_allowlist` bei nicht leerer Verstoßliste `log.warn(...)`, dann **`return` vor dem Write**; eine bereits vorhandene (stale) Allowlist unverändert lassen und in der Warnung nennen (**Entscheidung 44**: nicht löschen, nicht überschreiben). In `cli_commands.py:1466` `log.warning(...)` durch `log.error("config-audit", f"auto_commit: {_ac_violation}")` ersetzen (Signatur `SyncLog.error(self, target: str, message: str)`, `log.py:59`); `consistency_errors += 1` (:1467) bleibt. Ob der `--validate`-Pfad `SyncLog.write` (Summary `log.py:165-170`, `N error(s)` nur bei `log.errors`) vor dem Exit :1532/:1534 erreicht, ist **nicht verifiziert**; `report.py:_print_summary` zählt den config-audit-Fehler nicht. Test in Step 1 entscheidet, welche Ausgabe den String trägt.
 - [ ] Step 4: Test erneut -> PASS; `python3 -m pytest tests/test_sync_end_checks.py -q` -> PASS (Exit-0-Pin bleibt); `python3 scripts/sync.py --validate` -> exit 0 auf diesem Repo.
 - [ ] Step 5: Commit `fix: skip allowlist write for invalid auto_commit (#1142)`
 
-**Abnahme:** Variante A+B: Plain-Sync rc 0, keine Allowlist-Datei, `--validate` rc 1 mit `1 error(s)` in der Summary.
+**Abnahme:** Variante A+B: Plain-Sync rc 0, keine Allowlist-Datei, stale Allowlist unverändert (Entscheidung 44), `--validate` rc 1 mit `1 error(s)` in der Summary.
 
 ### Task 2: #1141 — **verschoben nach Phase D, nach #1181** (Entscheidung 35; ersetzt Entscheidung 19)
 
@@ -263,13 +267,13 @@ Bereits behoben (nicht anfassen, nur Regressionstests nicht nötig): F2, F3, F5(
 
 **Klasse M. Voraussetzung: Task 0 APPROVED. Rolle:** `developer`.
 **Files:** Modify `scripts/lib/generated_file_drift.py` (`select_prunable_sync_backups` :147-196, `backup_drifted_files` :462-515); Modify `scripts/lib/sync_pipeline.py` (Konstanten :969-970, `_prune_managed_sync_backups(project_root, config, provider_config, args, log) -> None` :1029-1039, `_managed_dirs_for_prune` :981); Modify `scripts/sync.py` (`--prune-sync-backups`, neben `--prune-backups` :472); Create `tests/test_sync_backup_retention.py`.
-**Interfaces:** Consumes: `select_prunable_sync_backups(target_dir: Path, max_per_source: int, log: Optional[SyncLog] = None) -> list[Path]` (:147-151), `prune_sync_backups(target_dir, project_root, log, dry_run, max_age_days, max_per_source, ...)` (:199), `backup_drifted_files(findings: list[dict], project_root: Path, log: SyncLog, dry_run: bool = False) -> list[str]` (:462-464). Produces: erweiterte Signatur `select_prunable_sync_backups(target_dir: Path, max_per_source: int, log: Optional[SyncLog] = None, max_total: Optional[int] = None) -> list[Path]`; Konstante `SYNC_BACKUP_MAX_TOTAL_PER_DIR` (Wert aus Spec, Vorschlag 30); `backup_drifted_files` überspringt Backups mit Inhalt identisch zum neuesten Backup derselben Quelle.
+**Interfaces:** Consumes: `select_prunable_sync_backups(target_dir: Path, max_per_source: int, log: Optional[SyncLog] = None) -> list[Path]` (:147-151), `prune_sync_backups(target_dir, project_root, log, dry_run, max_age_days, max_per_source, ...)` (:199), `backup_drifted_files(findings: list[dict], project_root: Path, log: SyncLog, dry_run: bool = False) -> list[str]` (:462-464). Produces: erweiterte Signatur `select_prunable_sync_backups(target_dir: Path, max_per_source: int, log: Optional[SyncLog] = None, max_total: Optional[int] = None) -> list[Path]`; Konstante `SYNC_BACKUP_MAX_TOTAL_PER_DIR = 30` (**Entscheidung 42**); bei Überschreitung werden die ältesten Backups gelöscht, ausschließlich gitignorierte `*.sync-backup-*`-Dateien; `backup_drifted_files` überspringt Backups mit Inhalt identisch zum neuesten Backup derselben Quelle.
 Parität: `--cleanup-preview` nutzt dieselbe Selektionsfunktion (Docstring :160-162) -> automatisch konsistent; Test sichert das.
 
-- [ ] Step 1 (Tests, fail): tmp-Dir mit 10 Quellen x 3 Backups (30 Dateien) und `max_per_source=3`, `max_total=12` -> `len(select_prunable_sync_backups(...)) == 18`, und die jeweils neueste Datei je Quelle bleibt (Invariante: "newest of every source survives" bleibt, daher Total-Limit nur oberhalb `Quellen x 1`; Spec klärt, was bei mehr Quellen als `max_total` gilt). (b) `backup_drifted_files` zweimal mit identischem `pre_text` und verschiedenen Zeitstempeln (Zeit patchen) -> nur 1 Datei. (c) `sync.py --prune-sync-backups --dry-run` auf tmp-Projekt listet, löscht nichts; ohne `--dry-run` löscht es auf `max_total`. (d) Bestehende Tests des Moduls bleiben grün (Name nicht verifiziert: `python3 -m pytest tests -q -k "sync_backup or cleanup_preview"`).
+- [ ] Step 1 (Tests, fail): tmp-Dir mit 10 Quellen x 3 Backups (30 Dateien) und `max_per_source=3`, `max_total=12` -> `len(select_prunable_sync_backups(...)) == 18`, und die jeweils neueste Datei je Quelle bleibt (Invariante: "newest of every source survives" bleibt, daher Total-Limit nur oberhalb `Quellen x 1`). Zusatzfall (Entscheidung 42): 12 Quellen x 3 Backups (36 Dateien), Default `max_total=30` -> 6 Kandidaten, alle aus den ältesten Zeitstempeln; eine nicht gitignorierte Datei `*.sync-backup-*` im Dir wird nie selektiert. Verhalten bei mehr Quellen als 30 regelt Entscheidung 42 nicht ausdrücklich: Plan-Lesart "älteste löschen" nur jenseits der Neuesten je Quelle; Abweichung als Rückfrage, nicht still entscheiden. (b) `backup_drifted_files` zweimal mit identischem `pre_text` und verschiedenen Zeitstempeln (Zeit patchen) -> nur 1 Datei. (c) `sync.py --prune-sync-backups --dry-run` auf tmp-Projekt listet, löscht nichts; ohne `--dry-run` löscht es auf `max_total`. (d) Bestehende Tests des Moduls bleiben grün (Name nicht verifiziert: `python3 -m pytest tests -q -k "sync_backup or cleanup_preview"`).
 - [ ] Step 2: -> FAIL.
-- [ ] Step 3: Implementieren (Dedup per `content_hash`-Vergleich mit neuestem Backup der Quelle; Total-Cap nach Per-Source-Selektion auf die verbleibenden ältesten anwenden; CLI-Handler ruft `_managed_dirs_for_prune` + `prune_sync_backups`).
-- [ ] Step 4: -> PASS; Steady-State-Test: 5 Syncs hintereinander mit Drift -> Anzahl <= `max_total` je Dir.
+- [ ] Step 3: Implementieren (Dedup per `content_hash`-Vergleich mit neuestem Backup der Quelle; Total-Cap (30) nach Per-Source-Selektion auf die verbleibenden ältesten anwenden; vor dem Löschen per `run_git_check_ignore` (`scripts/lib/io.py:543`) sicherstellen, dass nur gitignorierte Backups fallen; CLI-Handler ruft `_managed_dirs_for_prune` + `prune_sync_backups`).
+- [ ] Step 4: -> PASS; Steady-State-Test: 5 Syncs hintereinander mit Drift -> Anzahl <= 30 je Dir.
 - [ ] Step 5: Commit `feat: bound sync-backup retention globally (#1195)`
 
 **Abnahme:** Akzeptanzkriterien 1-4 des Issues je durch einen Test belegt. Verifiziert: Retention-Konstanten `sync_pipeline.py:969-970` (`SYNC_BACKUP_MAX_AGE_DAYS = 30`, `SYNC_BACKUP_MAX_PER_SOURCE = 3`). Nicht verifiziert: Windows-Verhalten.
@@ -281,7 +285,7 @@ Parität: `--cleanup-preview` nutzt dieselbe Selektionsfunktion (Docstring :160-
 **Interfaces:** Consumes: `build_gate_card(agent_meta_root: Path, config: dict, variables: dict, log: SyncLog) -> str` (:2329-2334), `_extract_rule_section(rule_text: str, heading: str) -> str | None` (:2300). Produces: Verhalten: fehlende **Überschrift** (Regel vorhanden) -> `log.warn("context.gate-card: section '<heading>' not rendered for orchestrator.mode=<mode>")` genau einmal, kein `SyncError`; fehlende **Regel** wirft weiter (:2355-2359).
 
 Ist-Zustand (gelesen, origin/main 9aa0e0c0): `rules/1-generic/use-orchestrator.md:1-56` — alle `# CRITICAL GATE`-Varianten (:3, :15, :29, :42) stecken in `{{#if ORCH_MODE_STRICT}}`; der ADVISORY-Zweig (:57-63) hat die Überschrift `# Orchestrator` (:58), der MAIN_CHAT-Zweig (:64-80) `# Main-Chat Mode` (:65), aber keiner eine `CRITICAL GATE`-Überschrift -> `_extract_rule_section` liefert `None` -> `raise SyncError` (:2367-2371). Issue-Aussage bestätigt.
-Spec-Wahl (Task 0, **offen**, siehe "Offene Entscheidungen (neu, ungeklaert)" U2): Plan-Vorschlag Option 1 (WARN + Sektion auslassen), kein Reject-Pfad; Option 3 (Überschrift in advisory/main-chat-Branch) als Folge-Entscheidung, hier nicht geplant.
+**Entscheidung 41** (früher U2): WARN + Sektion in der Gate-Karte auslassen, kein Reject-Pfad; Option 3 (Überschrift in advisory/main-chat-Branch) ist nicht geplant.
 
 - [ ] Step 1 (Test, fail): `build_gate_card(AGENT_META_ROOT, {"platforms": [...], "orchestrator": {"mode": "advisory"}}, variables_for_mode("advisory"), log)`; `variables_for_mode` = Test-Helfer (neu, nur im Test) auf Basis der echten Quelle `_orch_mode_flags(orch_mode: str) -> dict` (`scripts/lib/variables.py:339`); die Flags sind **Strings** (`"true"`/`"false"`, :351-354), keine Bools — von Hand also `{"ORCH_MODE_ADVISORY": "true", "ORCH_MODE_STRICT": "false", "ORCH_MODE_MAIN_CHAT": "false"}`. Assertions: kein `SyncError`; `len([w for w in log.warnings if "CRITICAL GATE" in w and "advisory" in w]) == 1`; Rückgabe enthält `Git Delegation`. Gleich für `main-chat`. Zusätzlich End-to-End: tmp-Projekt `context-profile: compact` + `orchestrator.mode: advisory`, `sync.py` rc 0, `AGENTS.md` vorhanden.
 - [ ] Step 2: pytest -> FAIL (`SyncError`).
@@ -305,16 +309,16 @@ Teilfortschritt: `context.rule-reference-fallback` existiert bereits (:2958-2962
 
 ### Task 9: #1180 — Regeln verweisen auf `docs/concepts/*.md`, die Konsumenten nie bekommen
 
-**Klasse S-M. Voraussetzung: Task 0 APPROVED (Strategiewahl). Rolle:** `developer`. **Phase-C-PR.**
+**Klasse S-M. Voraussetzung: Task 0 APPROVED (Strategie durch Entscheidung 40 fest). Rolle:** `developer`. **Phase-C-PR.**
 **Files:** Modify `rules/1-generic/branch-guard.md` (:21 `docs/concepts/branch-guard-known-limits.md`), `rules/1-generic/repo-containment.md` (:5 `docs/concepts/repo-containment-prison-mode.md`), `rules/1-generic/a2a-delegation-gates.md` (:17, :29 `docs/concepts/active/orchestrator-topology.md`; :44 `docs/concepts/a2a-handoff-protocol.md`) — per `git grep` origin/main gemessen; Modify `scripts/lib/consistency/context_budget.py` (neuer Check neben `check_dangling_pointer` :293, verifiziert); Create `tests/test_rule_doc_pointers.py`.
-**Interfaces:** Produces: Test `test_no_unresolvable_relative_doc_pointers`: scannt alle `rules/**/*.md`, extrahiert Backtick-Pfade `docs/...md`, und lässt sie nur zu, wenn (a) Ziel im Delivery-Pfad (`docs/` wird nicht geliefert, daher nie) oder (b) absolute URL. Check `context.dangling-doc-pointer` (WARNING) für relative Markdown-Pfade in generierten Artefakten.
-Empfohlene Strategie (Plan-Vorschlag, Spec-Wahl **offen**, siehe U1): **Absolutize** per `{{AGENT_META_DOCS_URL}}`-artiger Variable **nur wenn** eine solche Variable existiert — Grep in `scripts/`/`config/` (origin/main): existiert **nicht** (einziger Treffer `ANTHROPIC_DOCS_URL`, `model_discovery.py:47`, fremder Zweck) — also nach Plan-Regel Self-contain (Kernlimits inline, kurz), sofern die Spec nichts anderes wählt. "Deliver" scheidet wegen Hash-Tracking/Managed-Index-Aufwand aus.
+**Interfaces:** Produces: Test `test_no_unresolvable_relative_doc_pointers`: scannt alle `rules/**/*.md`, extrahiert Backtick-Pfade `docs/...md`, und lässt keine zu (`docs/` wird nicht geliefert; keine Docs-URL-Variable, Entscheidung 40). Check `context.dangling-doc-pointer` (WARNING) für relative Markdown-Pfade in generierten Artefakten.
+**Entscheidung 40** (früher U1): **Self-contain**. Kernlimits kurz inline in die jeweilige Regel; Verweise auf `docs/concepts/` entfallen; keine Docs-URL-Variable (es existiert auch keine, einziger Grep-Treffer `ANTHROPIC_DOCS_URL`, `model_discovery.py:47`, fremder Zweck). Absolutize und Deliver entfallen.
 
 - [ ] Step 1 (Test, fail): Regex über `rules/1-generic/*.md`; Ausnahme: `docs/REQUIREMENTS.md` in `dod-criteria.md:4` (Projektdatei des Konsumenten, kein agent-meta-Doc). Assertion: Liste leer.
 - [ ] Step 2: -> FAIL mit 5 Treffern in 3 Dateien (gemessen: `branch-guard.md:21`, `repo-containment.md:5`, `a2a-delegation-gates.md:17/:29/:44`).
-- [ ] Step 3: Pointer ersetzen (Strategie aus Spec); Check implementieren (`Finding(Severity.WARNING, "context.dangling-doc-pointer", rel, ...)` analog `active_set_refs.py`-Stil, `Finding` aus `lib.consistency`).
+- [ ] Step 3: Pointer entfernen und Kernlimits inline schreiben (Entscheidung 40): `branch-guard.md` Abschnitt `## Bekannte Grenzen` (:18-21) um die Lücken-Liste #551/#592/#809 und die Guard-Einstufung aus dem Concept-Doc ergänzen; `repo-containment.md:5` "Grenzen/Details" durch die Kerngrenzen in einem Satz ersetzen; `a2a-delegation-gates.md` :17/:29/:44 Verweis streichen, nötige Aussage inline. Zusatz-Assertion im Test: `branch-guard.md` enthält weiter `## Bekannte Grenzen` und `#809`; Check implementieren (`Finding(Severity.WARNING, "context.dangling-doc-pointer", rel, ...)` analog `active_set_refs.py`-Stil, `Finding` aus `lib.consistency`).
 - [ ] Step 4: pytest -> PASS; `python3 scripts/sync.py --validate` -> exit 0.
-- [ ] Step 5: ein Commit für Task 9 (Entscheidung 17): `fix: make rule doc pointers resolvable for consumers (#1180)`
+- [ ] Step 5: ein Commit für Task 9 (Entscheidung 17): `fix: inline core limits instead of docs pointers in rules (#1180)`
 
 ### Task 10: #1208 — `--check` Blindstelle für `AGENTS.md`, Render nachziehen
 
@@ -351,9 +355,9 @@ Empfohlene Strategie (Plan-Vorschlag, Spec-Wahl **offen**, siehe U1): **Absoluti
 
 (g) **Entscheidung 24** (beantwortet, ersetzt die frühere Frage N1): Ist-Zustand dokumentieren und #1086g mit Entscheidungskommentar schließen; kein Tier-Umbau, kein Preset-Test. Ist-Zustand (A7): Preset `Normal` Claude `max` = `powerful` = `claude-opus-5-5`, `ultra` = `claude-fable-5-1`; Gemini `max` = `powerful` = `ultra` = `gemini-3.1-pro-high`. Die Doku-Stelle ist der Issue-Kommentar (kein Commit).
 
-(h) `priority`: neues optionales Feld `routing.priority: <int>` (höher gewinnt) je Rolle in `config/role-defaults.yaml`. Da das LLM auflöst (A6), kann `priority` nur **emittiert** werden: als Feld im Rule-Dict von `get_routing_rules` (Plan-Vorschlag) und als Zusatz in der `check_keyword_overlap`-Message (z.B. "resolved by priority: <role>"); bei Gleichstand bleibt es "detected only". Genaue Semantik legt der Spec-Abschnitt (Task 0) fest. Schema-Pfad für `role-defaults` (falls es ein Schema gibt, **nicht verifiziert**) ergänzen.
+(h) `priority`: neues optionales Feld `routing.priority: <int>` (höher gewinnt) je Rolle in `config/role-defaults.yaml`. Da das LLM auflöst (A6), kann `priority` nur **emittiert** werden: als Feld im Rule-Dict von `get_routing_rules` und als Zusatz in der `check_keyword_overlap`-Message (z.B. "resolved by priority: <role>"); bei Gleichstand bleibt es "detected only". **Entscheidung 45** (früher U9): nur emittieren, kein Verhaltenswechsel; Overlaps werden weiter gemeldet (Severity INFO unverändert). Schema-Pfad für `role-defaults` (falls es ein Schema gibt, **nicht verifiziert**) ergänzen.
 
-- [ ] Step 1 (Test h, fail): zwei Fake-Rollen mit Keyword `refactoring`, `routing.priority` 10 vs 0 -> `get_routing_rules(...)` liefert für beide Rollen ein Rule-Dict mit `"priority"` 10 bzw. 0, und `check_keyword_overlap` nennt die Rolle mit 10 in der Message; ohne `priority` sind Rule-Dict (ohne Key oder Default laut Spec) und Message unverändert (Rückwärtskompatibilität).
+- [ ] Step 1 (Test h, fail): zwei Fake-Rollen mit Keyword `refactoring`, `routing.priority` 10 vs 0 -> `get_routing_rules(...)` liefert für beide Rollen ein Rule-Dict mit `"priority"` 10 bzw. 0, und `check_keyword_overlap` nennt die Rolle mit 10 in der Message; ohne `priority` sind Rule-Dict (ohne Key oder Default laut Spec) und Message unverändert (Rückwärtskompatibilität). Zusatz (Entscheidung 45): mit Prioritätsunterschied wird der Overlap weiterhin gemeldet (Anzahl Findings gleich wie ohne `priority`, Severity unverändert).
 - [ ] Step 2: -> FAIL; Step 3: Implementierung in `delegation_table.py` und `active_set_refs.py`; `python3 scripts/sync.py --validate` -> exit 0.
 - [ ] Step 4 (g, Entscheidung 24): Entscheidungskommentar zu Punkt g in #1086 posten (Ist-Zustand aus A7, Begründung "kein Tier-Umbau"), erst nach Freigabe; g ist ein Unterpunkt, das Issue #1086 selbst wird damit nicht geschlossen. **Kein** Preset-Umbau, **kein** Rendern betroffener Agenten (`principal-developer` bleibt unverändert).
 - [ ] Step 5: ein Commit für Task 12 (Entscheidung 17): `feat: add routing priority tiebreak to role defaults (#1086)` (g nur Doku, kein Commit für Preset)
@@ -364,9 +368,9 @@ Empfohlene Strategie (Plan-Vorschlag, Spec-Wahl **offen**, siehe U1): **Absoluti
 **Files:** Modify `scripts/lib/progress_paths.py` (`resolve_progress_paths` :180-237, `ProgressPathFinding` :49-54); Modify `scripts/lib/checkpoint.py` (verifiziert: `checkpoint_dir`-Parameter :338, Default :367; kein `check-ignore` vorhanden; Schreib-Logik nicht vollständig gelesen); Modify `snippets/orchestrator/checkpointing.md` (Absatz zu `.meta-viz/...` :2, :28-31, Prozessregel C); Create `tests/test_checkpoint_tracking.py`.
 **Interfaces:** Consumes `resolve_progress_paths(project_root: Path, config: Optional[dict] = None) -> ResolvedProgressPaths` (:180-183), `ProgressPathFinding(level: str, code: str, message: str)` (:49-54), `run_git_check_ignore(target: str, cwd: str, *flags: str)` (`io.py:543`). Produces: neue Findings mit Code `progress.checkpoint-dir-ignored` (Level `warning`), keine Exception; Regressionsfall "untracked/missing Checkpoint-Referenz".
 
-- [ ] Step 1 (Test, fail): tmp-Git-Repo mit `.gitignore` `.meta-viz/`; `resolve_progress_paths(root)` -> `any(f.code == "progress.checkpoint-dir-ignored" for f in result.findings)`; mit `progress: {checkpoint-dir: docs/checkpoints}` (nicht ignoriert) -> kein Finding; ohne `.git` -> kein Finding, keine Exception. Plan-Referenz-Test: Datei `plan.md` zitiert `.meta-viz/checkpoint-x.json` -> Validator meldet Fehler (Oberfläche aus Spec).
+- [ ] Step 1 (Test, fail): tmp-Git-Repo mit `.gitignore` `.meta-viz/`; `resolve_progress_paths(root)` -> `any(f.code == "progress.checkpoint-dir-ignored" for f in result.findings)`; mit `progress: {checkpoint-dir: docs/checkpoints}` (nicht ignoriert) -> kein Finding; ohne `.git` -> kein Finding, keine Exception, kein Fehler im Log (Entscheidung 43: Prüfung übersprungen). Plan-Referenz-Test: Datei `plan.md` zitiert `.meta-viz/checkpoint-x.json` -> Validator meldet Fehler (Oberfläche aus Spec).
 - [ ] Step 2: -> FAIL; Step 3: implementieren (`run_git_check_ignore` aus `scripts/lib/io.py:543`, fail-soft: `None` -> kein Finding; kein Import-Zyklus, A13); Snippet-Text ergänzen (ephemer vs. tracked; Regel C: Umsetzungsstand im selben PR).
-- [ ] Step 4: pytest -> PASS; `python3 scripts/sync.py --validate` -> exit 0 (dieses Repo ignoriert `.meta-viz/` per `.gitignore:54` und setzt keinen `progress`-Block → **neue Warnung** auf diesem Repo sicher; Finding ist Warnung, kein Exit-Wechsel. Spec legt fest, ob das Repo `progress.checkpoint-dir` umstellt).
+- [ ] Step 4: pytest -> PASS; `python3 scripts/sync.py --validate` -> exit 0 (dieses Repo ignoriert `.meta-viz/` per `.gitignore:54` und setzt keinen `progress`-Block → **neue Warnung** auf diesem Repo sicher; Finding ist Warnung, kein Exit-Wechsel. Ob das Repo `progress.checkpoint-dir` umstellt, ist eine offene User-Frage (nicht durch Entscheidung 43 entschieden); ohne Antwort keine Umstellung).
 - [ ] Step 5: ein Commit für Task 13 (Entscheidung 17): `feat: warn when checkpoint dir is gitignored (#1000)` (Snippet-Regeln im selben Commit)
 
 ### Task 14: #1189 — admin-server Tmp-Sink-Pin (Referenz, nicht neu geplant)
@@ -380,7 +384,7 @@ Ausführung exakt nach `docs/plans/2026-11-09-1189-tmp-sink-pin-plan.md` (`statu
 
 ### Task 15: #1086i — `context.py`-Split (Referenz, eigener Plan, zuletzt)
 
-`docs/superpowers/plans/2026-11-11-phase-c-1086i-context-split.md` (anderer Worker, Klasse L, Entscheidung 6). Reihenfolge-Pflicht (Entscheidung 18): eigener PR **direkt nach** der Phase-C-PR (`context.py` wird in Tasks 7/8 geändert, muss also vorher gemergt sein); Tests vorher grün, kein Verhaltenswechsel. Punkt 1086f ist zurückgestellt (Entscheidung 34, C-N4). Dieser Plan dupliziert nichts davon.
+`docs/superpowers/plans/2026-11-11-phase-c-1086i-context-split.md` (anderer Worker, Klasse L, Entscheidung 6). Reihenfolge-Pflicht (Entscheidung 18): eigener PR **direkt nach** dem letzten Phase-C-PR (Entscheidung 52: das ist der Nachfolge-PR, falls Tasks 7/8 dort laufen; `context.py` wird in Tasks 7/8 geändert, muss also vorher gemergt sein); Tests vorher grün, kein Verhaltenswechsel. Punkt 1086f ist zurückgestellt (Entscheidung 34, C-N4). Dieser Plan dupliziert nichts davon.
 
 ---
 
@@ -389,7 +393,15 @@ Ausführung exakt nach `docs/plans/2026-11-09-1189-tmp-sink-pin-plan.md` (`statu
 Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`, verbindlich). Originalkennung der Plan-Frage in Klammern.
 
 - **Entscheidung 17 (PR-Schnitt):** eine Phase-PR, ein Commit je Task; Teil-PRs C-1..C-5 verworfen. Umgesetzt im Abschnitt "PR-Schnitt".
-- **Entscheidung 18 (#1086i):** eigener PR direkt nach der Phase-C-PR. Umgesetzt in Task 15.
+- **Entscheidung 18 (#1086i):** eigener PR direkt nach der Phase-C-PR (mit 52: nach dem letzten Phase-C-PR). Umgesetzt in Task 15.
+- **Entscheidung 40 (U1, #1180):** Self-contain, Kernlimits inline, keine `docs/concepts/`-Verweise, keine Docs-URL-Variable. Umgesetzt in Task 9.
+- **Entscheidung 41 (U2, #1182):** WARN + Sektion in der Gate-Karte auslassen, kein Reject-Pfad, Option 3 nicht geplant. Umgesetzt in Task 7.
+- **Entscheidung 42 (U3, #1195):** `SYNC_BACKUP_MAX_TOTAL_PER_DIR = 30`, bei Überschreitung älteste löschen, nur gitignorierte `*.sync-backup-*`. Umgesetzt in Task 6.
+- **Entscheidung 43 (U4, #1000):** ohne Git-Repo fail-soft, Prüfung übersprungen. Umgesetzt in Task 0b und Task 13. Teilfrage `progress.checkpoint-dir` bleibt offen (Abschnitt "Offene Entscheidungen").
+- **Entscheidung 44 (U5, #1142):** stale Allowlist bei ungültiger Config unverändert liegen lassen. Umgesetzt in Task 1.
+- **Entscheidung 45 (U9, #1086h):** `priority` nur emittieren (Rule-Dict + Overlap-Meldung), kein Verhaltenswechsel. Umgesetzt in Task 12.
+- **Entscheidung 46 (U11, #1086):** #1086 bleibt OFFEN, bis Punkt f entschieden oder bewusst verworfen ist; kein Schließ-Schritt für #1086 in diesem Plan (auch nicht nach a-e, g, h, i).
+- **Entscheidung 52 (PR-Schnitt gesperrter Tasks):** Phase-C-PR nur mit ausführbaren Tasks, gesperrte/spec-gesteuerte in einem Nachfolge-PR (max. 2 PRs je Phase). Umgesetzt im Abschnitt "PR-Schnitt".
 - **Entscheidung 19 (#1141):** verschoben nach Phase F, hinter #1188; Task 2 entfernt; Phase C = 11 Issues. **Durch Entscheidung 35 ersetzt** (Phase D, nach #1181); Phase C bleibt 11 Issues.
 - **Entscheidung 35 (#1141 → Phase D):** #1141 in Phase D nach #1181 (Kette #1187 → #1186 → #1188 → #1181 → #1141). Umgesetzt in Task 2 (Verweis), Klassifikation, Frische-Check. Phase C = 11 Issues (unverändert).
 - **Entscheidung 36 (PR-Ausnahmen):** nur #1209 und #1086i sind PR-Ausnahmen; #1189 ist **keine** Ausnahme und läuft als Commits in der Phase-C-PR. Der APPROVED-Plan #1189 bleibt unverändert. Umgesetzt in Task 14 und PR-Schnitt (ersetzt dort die "eigener PR"-Angabe des #1189-Plans, Entscheidung 17 gilt).
@@ -407,15 +419,11 @@ Quelle: Roadmap-Entscheidungen 17-34 (`.tmp/decisions-part2.md`, verbindlich). O
 
 ## Offene Entscheidungen (neu, ungeklaert)
 
-Durch Entscheidungen 1-38 nicht gedeckt. Nur echte Entscheidungen (Spec-Wahl mit User-Freigabe in Task 0/0b oder direkte User-Frage); Prüf-/Messpunkte sind Tasks (Liste unten).
+Durch Entscheidungen 1-53 nicht gedeckt. Nur echte Entscheidungen (Spec-Wahl mit User-Freigabe in Task 0/0b oder direkte User-Frage); Prüf-/Messpunkte sind Tasks (Liste unten).
 
-- **U1 (#1180 Strategie, Task 9):** Absolutize vs. Self-contain (Kernlimits inline). Eine Docs-URL-Variable existiert nicht (Grep, Task 9). Plan-Vorschlag: Self-contain.
-- **U2 (#1182 Spec-Wahl, Task 7):** Option 1 (WARN + Sektion auslassen, Plan-Vorschlag) vs. Option 3 (Gate-Karte nutzt die vorhandenen Überschriften `# Orchestrator` (`use-orchestrator.md:58`) bzw. `# Main-Chat Mode` (:65) des jeweiligen Modus).
-- **U3 (#1195 Limit, Task 6):** Wert `SYNC_BACKUP_MAX_TOTAL_PER_DIR` (Vorschlag 30) und Verhalten, wenn Quellen > `max_total`.
-- **U4 (#1000 Spec, Task 0b/13):** Verhalten ohne Git-Repo (fail-soft, Plan-Vorschlag) und ob dieses Repo `progress.checkpoint-dir` auf einen getrackten Ort umstellt (die neue Warnung erscheint hier sicher, Task 13 Step 4).
-- **U5 (#1142 Detail, Task 1):** Bei Verstoß bleibt eine vorhandene (stale) Allowlist unverändert (Plan-Vorschlag, nicht löschen); Spec bestätigt.
-- **U9 (#1086h Semantik, Task 12):** Es gibt keinen Code-Resolver (A6). Wirkung von `priority`: nur emittieren (Rule-Dict + Overlap-Message, Plan-Vorschlag) oder weitergehend (z.B. Überlappung bei Prioritätsunterschied nicht mehr melden).
-- **U11 (#1086 Schließen, neu):** Punkt f ist zurückgestellt (C-N4), Punkt i läuft als eigener PR. Bleibt #1086 offen, bis f erledigt ist, oder wird #1086 nach a-e, g, h, i mit Verweis auf f geschlossen? (Entscheidung 13 verbietet für #885 neue Einzel-Issues; für #1086 gibt es keine Regel.) Empfehlung: #1086 offen lassen bis f entschieden.
+- **#1000 Teilfrage (aus U4, Task 0b/13):** Stellt dieses Repo `progress.checkpoint-dir` auf einen getrackten Ort um? Nicht durch Entscheidung 43 gedeckt; die neue Warnung erscheint hier sicher (Task 13 Step 4).
+
+Beantwortet (siehe "Entscheidungen (beantwortet)"): U1 -> 40, U2 -> 41, U3 -> 42, U4 -> 43 (ohne Teilfrage oben), U5 -> 44, U9 -> 45, U11 -> 46.
 
 In Tasks überführt (keine User-Frage): U6 (#1155 F4/F7) → Task 5 Step 5 (Code-Lesen: weitgehend behoben, Laufzeit-Nachweis offen); U7 (#1208 Ursache) → Task 10 Step 1; U8 (#1086e) → Task 11 Step 1e (Code-Lesen: Befund offen, Test + Fix); U10 (#1085a Ort) → Task 11 Step 1f.
 
@@ -512,6 +520,6 @@ Nicht verifiziert (Stand nach dieser Überarbeitung):
 - Re-Messung 9aa0e0c0 durchgeführt (Abschnitt "Re-Messung"): 9 Anker-Zeilen verschoben, 11 Zeilen unverändert (Tabelle zählt 20 Zeilen); Task-Texte im Review 2026-11-11 nachgezogen.
 - Keine TBD/TODO-Platzhalter; Unbekanntes ist als "nicht verifiziert" oder als U-Eintrag in "Offene Entscheidungen (neu, ungeklaert)" markiert.
 - Signaturen mit Evidenz aus origin/main 9aa0e0c0: `build_gate_card` (context.py:2329), `_extract_rule_section` (:2300), `select_prunable_sync_backups` (generated_file_drift.py:147), `backup_drifted_files` (:462), `detect_shadowed_provider_roots` (gitignore.py:457, Aufrufer sync_pipeline.py:1893), `SyncLog.warn/warning/skip/error/write` (log.py:39/55/70/59/113), `resolve_progress_paths` (progress_paths.py:180), `_sync_stage_auto_commit_allowlist` (sync_pipeline.py:1974), `get_routing_rules` (delegation_table.py:289), `_orch_mode_flags` (variables.py:339), `_config_rel_label` (mcp_provider_config.py:330), `check_keyword_overlap` (active_set_refs.py:408), `run_git_check_ignore` (io.py:543), `auto_commit_violations` (auto_commit.py:167).
-- Jeder Task mappt auf die Rolle `developer` (Specs: `senior-developer`/`requirements`); M-Tasks und Task 12 h haben Spec-Gate Task 0/0b; Ein Commit je Task (Entscheidung 17), Task 14 = 16 Commits (Entscheidung 36). Ein PR für die Phase (Konfliktstellen innerhalb der Phase sind Reihenfolge, kein Parallelbetrieb mehr).
-- Entscheidungen 17-38 sind eingearbeitet (Abschnitt "Entscheidungen (beantwortet)"; 35-38 für Phase C: 35, 36, 38b, 38c; 38a/d/e/f nicht Phase C). Offen bleiben nur U1-U5, U9, U11 (echte Spec-/User-Entscheidungen); U6-U8, U10 sind Tasks. K1, K2, K3 sind aufgelöst.
+- Jeder Task mappt auf die Rolle `developer` (Specs: `senior-developer`/`requirements`); M-Tasks und Task 12 h haben Spec-Gate Task 0/0b; Ein Commit je Task (Entscheidung 17), Task 14 = 16 Commits (Entscheidung 36). Höchstens zwei PRs für die Phase (Entscheidung 52; plus #1086i nach 18), Konfliktstellen innerhalb der Phase sind Reihenfolge, kein Parallelbetrieb.
+- Entscheidungen 17-38 sowie 40-46 und 52 sind eingearbeitet (Abschnitt "Entscheidungen (beantwortet)"; 35-38 für Phase C: 35, 36, 38b, 38c; 38a/d/e/f nicht Phase C; 39, 47-51, 53 nicht Phase C). U1-U5, U9, U11 beantwortet; offen bleibt nur die #1000-Teilfrage `progress.checkpoint-dir`; U6-U8, U10 sind Tasks. Kein Schließ-Schritt für #1086 (Entscheidung 46). K1, K2, K3 sind aufgelöst.
 - Frische-Check-Referenz-Änderung: #1141 als Verweis auf Phase D (Entscheidung 35), #1181 ergänzt; Dateien der Task 2 entfernt; `.github/workflows/validate.yml` ergänzt; Anker in sync_pipeline.py aktualisiert.
