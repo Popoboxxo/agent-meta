@@ -30,14 +30,14 @@ trace:
 | #1170 | S | tote Funktion löschen |
 | #1194 | S | Sync-Pfad + Validator, lokal |
 | #1205 | S | eine Quelle für Key-Allowlist; Punkt 3 des Issues wandert nach Phase C (#1142) |
-| #1213 | S | Gate-Logik in einer Datei; Schweregrad-Wahl siehe N1 |
+| #1213 | S | Gate-Logik in einer Datei; Schweregrad fest WARNING (Entscheidung 34, B-N1) |
 | #1214 | S | ein Regex + Klassifizierung |
 | #1207 | S | reine Doku |
-| #1197 | M (abhängig) | berührt Rendering von #1187 (APPROVED Spec/Plan, T9 deckt die 5 Prosa-Stellen ab). Phase B liefert nur die Absicherung; siehe N4 |
+| #1197 | M (abhängig) | berührt Rendering von #1187 (APPROVED Spec/Plan, T9 deckt die 5 Prosa-Stellen ab). Phase B liefert nur den Ratchet-Test; Entscheidung 34 (B-N4) |
 | #1174 | S | Wiki-Seite |
-| #1173 | S | ein Handler; Lösungsweg braucht Entscheidung N2 |
+| #1173 | S | ein Handler; Lösungsweg Diff-Guard wie ai-providers, beantwortet durch Entscheidung 22 |
 | #1206 | S | UI-Save-Pfad |
-| #898 | S | Punkt 1 UI; Punkt 2 bereits gebaut; Punkt 3 Daten, braucht Entscheidung N3 |
+| #898 | S | Punkt 1 UI; Punkt 2 bereits gebaut; Punkt 3 Preise aus der models.dev-Funktion, beantwortet durch Entscheidung 23 |
 | #317 | S (Roadmap: S-M) | nur Test, kein Produktivcode |
 
 ## Global Constraints
@@ -74,20 +74,20 @@ trace:
 - Create: `tests/test_wiki_stale_variable_table_refs.py` — Wiki-Hygiene (#1174)
 - Modify: `scripts/admin-server.py` — `_handle_post_tier_presets_update` (#1173)
 - Create: `tests/test_admin_tier_presets_update.py` — Round-Trip-Test (#1173)
-- Modify: `docs/ui/admin-ui.html` — `viewProjectAutoCommit` (#1206, #898)
+- Modify: `docs/ui/admin-ui.html` — Fehleranzeige für Tier-Preset-Save-Fehler (#1173, Entscheidung 22), `viewProjectAutoCommit` (#1206, #898)
 - Create: `tests/test_admin_ui_auto_commit_section.py` — statische UI-Tests (#1206, #898)
-- Modify: `config/pricing-overlay.yaml` — aktuelle Claude-IDs (#898, nach N3)
+- Modify: `config/pricing-overlay.yaml` — aktuelle Claude-IDs (#898, Entscheidung 23: Werte aus der models.dev-Funktion)
 - Create: `tests/test_pricing_overlay_current_models.py` — Overlay deckt Claude-Tiers ab (#898)
 - Create: `tests/test_viz_subserver_live.py` — Live-Subprozess-Test (#317)
 
 ## PR-Schnitt innerhalb der Phase
 
-Ein PR `fix: phase B small bugs (13 issues)`, 13 Commits in dieser Reihenfolge (nach Datei/Risiko gruppiert):
+Ein PR `fix: phase B small bugs (13 issues)` (Entscheidung 17: strikt ein PR pro Phase, keine Abspaltung), 13 Commits, **ein Commit je Task** (Entscheidung 17), in dieser Reihenfolge (nach Datei/Risiko gruppiert):
 1. Tests/Backend ohne Laufzeitwirkung: Task 1, 2.
 2. Sync-/Validator-/Consistency-Bibliotheken: Task 3, 4, 5, 6.
 3. Doku/Wiki/Ratchet: Task 7, 8, 9.
 4. Admin (`admin-server.py`, `admin-ui.html`, Live-Test): Task 10, 11, 12, 13.
-Fällt CI-Last oder Review-Aufwand zu hoch aus, ist Gruppe 4 die einzige sinnvolle Abspaltung (eigene Dateien, später auch von E/F berührt). Standard bleibt ein PR (Roadmap §4).
+Die frühere Option einer Abspaltung von Gruppe 4 entfällt (Entscheidung 17).
 
 ---
 
@@ -120,7 +120,7 @@ Befund in W: `tests/test_cli_smoke_multi_provider.py:53` hat `timeout=300` in `_
       assert re.search(r"timeout\s*=\s*\d+", src) is None
   ```
 - [ ] Step 2: `python3 -m pytest tests/test_timeouts_usage.py` — erwartet: 2 FAILED.
-- [ ] Step 3: In `tests/test_cli_smoke_multi_provider.py` `from tests.timeouts import SLOW_TIMEOUT` ergänzen (Importstil wie `tests/test_generated_file_drift.py:844`) und `timeout=300` durch `timeout=SLOW_TIMEOUT` ersetzen. Kein weiterer Umbau (Punkt 3 des Issues siehe N5).
+- [ ] Step 3: In `tests/test_cli_smoke_multi_provider.py` `from tests.timeouts import SLOW_TIMEOUT` ergänzen (Importstil wie `tests/test_generated_file_drift.py:844`) und `timeout=300` durch `timeout=SLOW_TIMEOUT` ersetzen. Kein weiterer Umbau (Punkt 3 des Issues: kein Skip, Hang-Guard genügt; Entscheidung 34, B-N5).
 - [ ] Step 4: `python3 -m pytest tests/test_timeouts_usage.py` — erwartet: 2 passed. Danach `python3 -m pytest tests/test_cli_smoke_multi_provider.py` (kann lang dauern, Dauer auf der Host-Last notieren; nicht verifiziert, siehe unten).
 - [ ] Step 5: Commit `test: use central SLOW_TIMEOUT in cli smoke matrix`
 
@@ -267,9 +267,9 @@ Befund in W: `_KEYS` bei `scripts/lib/auto_commit.py:164`; Prüfung `unknown = s
 
 **Interfaces:**
 - Consumes: `_check_approval_markers(project_root, plans, texts, findings)` (`spec_plan.py:479`), `_parse_plan_tasks(text)` (genutzt `:446`, `:490`), `parse_plan_ledger(plan_path)` (`:100`), `plan_identity.TASK_HEADER_RE` (`scripts/lib/plan_identity.py:27`, verlangt literal `### Task <id>`)
-- Produces: `_TASK_LIKE_HEADER_RE`, `_check_task_detection(project_root, plans, texts, findings)`, neuer Check-Name `spec_plan_no_tasks_detected` (Schweregrad nach N1)
+- Produces: `_TASK_LIKE_HEADER_RE`, `_check_task_detection(project_root, plans, texts, findings)`, neuer Check-Name `spec_plan_no_tasks_detected` (Schweregrad fest WARNING, Entscheidung 34)
 
-Befund in W: Guard bei `spec_plan.py:490-492` (`has_tasks = bool(_parse_plan_tasks(text)) or parse_plan_ledger(plan)["checkboxes"] > 0; if not has_tasks: continue`). Aufruf in `check_spec_plan_workflow` bei `:197`. Reproduktion lt. Issue (`### T1 — …` ergibt 0 Tasks) ist aus dem Regex ableitbar, aber nicht ausgeführt.
+Befund in W: Guard bei `spec_plan.py:490-492` (`has_tasks = bool(_parse_plan_tasks(text)) or parse_plan_ledger(plan)["checkboxes"] > 0; if not has_tasks: continue`). Aufruf in `check_spec_plan_workflow` bei `:197`. Reproduktion lt. Issue (`### T1 — …` ergibt 0 Tasks) ist aus dem Regex ableitbar, aber nicht ausgeführt. Schweregrad von `spec_plan_no_tasks_detected` fest WARNING (Entscheidung 34, B-N1); Approval-Gate bleibt ERROR wie im Issue gefordert.
 
 - [ ] Step 1: Rote Tests (Helfer `_write`, `_plan`, `_ENABLED`, `_GOOD_SPEC` am Dateikopf, `:18-52`):
   ```python
@@ -284,7 +284,8 @@ Befund in W: Guard bei `spec_plan.py:490-492` (`has_tasks = bool(_parse_plan_tas
   def test_task_like_headers_without_parsed_tasks_report_explicit_finding(tmp_path):
       _write(tmp_path, _GOOD_SPEC, _plan("### T1 — step one\n"))
       findings = check_spec_plan_workflow(tmp_path, _ENABLED, agent_meta_root=REPO_ROOT)
-      assert any(f.check == "spec_plan_no_tasks_detected" for f in findings)
+      assert any(f.check == "spec_plan_no_tasks_detected" and f.severity == Severity.WARNING
+                 for f in findings)
 
   def test_canonical_task_headers_produce_no_new_findings(tmp_path):
       _write(tmp_path, _GOOD_SPEC, _plan("### Task T1: step one\n"))
@@ -293,7 +294,7 @@ Befund in W: Guard bei `spec_plan.py:490-492` (`has_tasks = bool(_parse_plan_tas
       assert not any(f.check == "spec_plan_approval_marker" for f in findings)
   ```
 - [ ] Step 2: `python3 -m pytest tests/test_spec_plan_consistency.py -k "dashed or task_like or canonical_task_headers"` — erwartet: 2 FAILED (dashed, task_like), canonical grün.
-- [ ] Step 3: `_TASK_LIKE_HEADER_RE = re.compile(r"(?m)^#{2,4}[ \t]+(?:Task[ \t]+)?T?[0-9]+[A-Za-z0-9._-]*[ \t]*(?::|[—–)-])")` neben `_TASK_HEADER_RE` (`:55`). In `_check_approval_markers` `has_tasks` um `or bool(_TASK_LIKE_HEADER_RE.search(text))` erweitern. Neue Funktion `_check_task_detection`: je Plan, wenn `_TASK_LIKE_HEADER_RE.search(text)` und `not _parse_plan_tasks(text)`, ein Finding `spec_plan_no_tasks_detected` (Schweregrad: Konstante, Default `Severity.WARNING`, siehe N1) mit Suggestion "use '### Task <id>: <title>'"; in `check_spec_plan_workflow` direkt nach `_check_approval_markers` (`:197`) aufrufen. `TASK_HEADER_RE` bleibt unverändert (Ledger-Writer-Vertrag, IC-07).
+- [ ] Step 3: `_TASK_LIKE_HEADER_RE = re.compile(r"(?m)^#{2,4}[ \t]+(?:Task[ \t]+)?T?[0-9]+[A-Za-z0-9._-]*[ \t]*(?::|[—–)-])")` neben `_TASK_HEADER_RE` (`:55`). In `_check_approval_markers` `has_tasks` um `or bool(_TASK_LIKE_HEADER_RE.search(text))` erweitern. Neue Funktion `_check_task_detection`: je Plan, wenn `_TASK_LIKE_HEADER_RE.search(text)` und `not _parse_plan_tasks(text)`, ein Finding `spec_plan_no_tasks_detected` mit fest `Severity.WARNING` (Entscheidung 34, B-N1) und Suggestion "use '### Task <id>: <title>'"; in `check_spec_plan_workflow` direkt nach `_check_approval_markers` (`:197`) aufrufen. `TASK_HEADER_RE` bleibt unverändert (Ledger-Writer-Vertrag, IC-07).
 - [ ] Step 4: Neue Tests grün; `python3 -m pytest tests/test_spec_plan_consistency.py tests/test_spec_plan_validate_cli.py tests/test_plan_ledger.py tests/test_plan_ledger_writer.py`. Vollscan-Vergleich vor/nach: `python3 -c "from pathlib import Path; from lib.consistency.spec_plan import check_spec_plan_workflow as c; fs=c(Path('..'), changed_files=None); print(len(fs))"` aus `scripts/` (Befehl in dieser Planung nicht ausgeführt); neue ERRORs auf Bestandsplänen im PR-Text benennen (siehe Nicht verifiziert).
 - [ ] Step 5: Commit `fix: gate spec approval for non-canonical plan task headers`
 
@@ -406,7 +407,7 @@ Befund in W (Vorkommen von `{{PROJECT_CONTEXT}}`, Art je Stelle):
 | `agents/1-generic/knowledge-migrator.md` | 26 | Block |
 | | 38 | Prosa |
 
-Die 5 Prosa-Stellen sind in `docs/plans/2026-11-09-project-context-injection-scope-plan.md` (Zielbild Punkt 4, Datei-Tabelle, T9) bereits zur Umstellung auf `{{#if PROJECT_CONTEXT_INJECTED}}…{{else}}{{CONTEXT_FILE}}{{/if}}` eingeplant. Eine eigene Umformulierung in Phase B würde dieselben vier Dateien mit Versionsbumps ändern und den `all`-Modus byte-ändern; deshalb liefert Phase B nur den Ratchet (Entscheidung N4). Akzeptanzkriterien 1 und 3 des Issues (`mode: core`-Golden, `all` byte-identisch) gehören zu #1187, nicht zu B. Kriterium 4 (Block-vs-Prosa dokumentiert) erfüllt die Tabelle oben plus Docstring im Test.
+Die 5 Prosa-Stellen sind in `docs/plans/2026-11-09-project-context-injection-scope-plan.md` (Zielbild Punkt 4, Datei-Tabelle, T9) bereits zur Umstellung auf `{{#if PROJECT_CONTEXT_INJECTED}}…{{else}}{{CONTEXT_FILE}}{{/if}}` eingeplant. Eine eigene Umformulierung in Phase B würde dieselben vier Dateien mit Versionsbumps ändern und den `all`-Modus byte-ändern; deshalb liefert Phase B nur den Ratchet-Test (Entscheidung 34, B-N4: #1197 über #1187-T9, in B nur Ratchet). Akzeptanzkriterien 1 und 3 des Issues (`mode: core`-Golden, `all` byte-identisch) gehören zu #1187, nicht zu B. Kriterium 4 (Block-vs-Prosa dokumentiert) erfüllt die Tabelle oben plus Docstring im Test.
 
 - [ ] Step 1: Test schreiben (grün ab Anfang, schlägt bei neuem Duplikat an):
   ```python
@@ -469,23 +470,27 @@ Befund in W: `knowledge/wiki/concepts/core-principle-pal-variables.md:81` verwei
 
 ---
 
-### Task 10: #1173 — Tier-Preset-Speichern verliert YAML-Kommentare (blockiert bis N2)
+### Task 10: #1173 — Tier-Preset-Speichern verliert YAML-Kommentare (Entscheidung 22: Diff-Guard)
 **Agent:** developer
 **Files:**
 - Modify: `scripts/admin-server.py`
+- Modify: `docs/ui/admin-ui.html` (Fehleranzeige bei HTTP 400, siehe Step 3)
 - Create: `tests/test_admin_tier_presets_update.py`
 
 **Interfaces:**
 - Consumes: `AdminRequestHandler._handle_post_tier_presets_update()` (`scripts/admin-server.py:5065`), `lib.yaml_roundtrip.assert_roundtrip_preserved(original_text, new_text, *, context, allow_lossy)` und `ALLOW_LOSSY_KEY` (`scripts/lib/yaml_roundtrip.py:184`, `:38`), `lib.io.yaml_dump_preserving_multiline(yaml_module, data, stream=None, **kwargs)` (`scripts/lib/io.py:409`)
-- Produces: je nach N2 Variante (a) Guard wie bei ai-providers (`admin-server.py:4983-5000`)
+- Produces: Guard wie bei ai-providers (`admin-server.py:4983-5000`), HTTP 400 ohne `__allow_lossy__`; UI-Fehleranzeige für den 400-Fall
 
-Befund in W: `yaml.dump(data, fh, default_flow_style=False, sort_keys=False)` bei `:5089` (Issue-Anker stimmt). Die Annahme des Issues, ein Kommentar-erhaltender Writer existiere, stimmt nicht: `yaml_dump_preserving_multiline` (`io.py:409-434`) erzwingt nur Block-Literal-Stil für mehrzeilige Strings und erhält keine Kommentare. Kommentar-Schutz im Repo = Diff-Guard `yaml_roundtrip` (bricht ab, schreibt keine Kommentare zurück; "ruamel.yaml is not allowed", `yaml_roundtrip.py:5-8`), eingesetzt für ai-providers (Issue #847). Die UI sendet `/api/tier-presets/update` ohne `__allow_lossy__` (`docs/ui/admin-ui.html:10907`, `:10950`); ein Guard allein macht das Speichern bei kommentierter Datei zu HTTP 400. Daraus folgt Entscheidung N2; dieser Task ist erst nach ihrer Beantwortung ausführbar. Der Test-Rahmen unten ist entscheidungsfrei.
+Befund in W: `yaml.dump(data, fh, default_flow_style=False, sort_keys=False)` bei `:5089` (Issue-Anker stimmt). Die Annahme des Issues, ein Kommentar-erhaltender Writer existiere, stimmt nicht: `yaml_dump_preserving_multiline` (`io.py:409-434`) erzwingt nur Block-Literal-Stil für mehrzeilige Strings und erhält keine Kommentare. Kommentar-Schutz im Repo = Diff-Guard `yaml_roundtrip` (bricht ab, schreibt keine Kommentare zurück; "ruamel.yaml is not allowed", `yaml_roundtrip.py:5-8`), eingesetzt für ai-providers (Issue #847). Die UI sendet `/api/tier-presets/update` ohne `__allow_lossy__` (`docs/ui/admin-ui.html:10907`, `:10950`); ein Guard allein macht das Speichern bei kommentierter Datei zu HTTP 400. Entscheidung 22 (Variante a) ist beantwortet: Diff-Guard wie bei ai-providers, HTTP 400 bei kommentierter Datei ohne `__allow_lossy__`, UI zeigt den Fehler an.
+**PR-Notiz (Entscheidung 22):** Akzeptanzkriterium "Kommentare bleiben erhalten" des Issues ist mit dieser Lösung NICHT erfüllt; der Guard verhindert nur stillen Kommentarverlust. Im PR-Text ausdrücklich vermerken.
+**Ist-Befund UI:** `docs/ui/admin-ui.html` enthält kein `__allow_lossy__` (Suche in W ohne Treffer); die 400-Fehleranzeige ist daher neu zu bauen, nicht zu übernehmen.
 
-- [ ] Step 1: Test-Rahmen nach dem Muster `tests/test_ai_providers_roundtrip_847.py` (`_make_handler`, `_post_handler`, `handler._send_json = lambda result, status=200: captured.update(...)`, `:91-98`, `:212-217`); `config/tier-presets.yaml` im Temp-Root mit Kommentar anlegen, Payload = `yaml.safe_load` derselben Datei. Roter Test (Variante a): `captured["status"] == 400` und Dateiinhalt unverändert; Zusatztest: Payload mit `ALLOW_LOSSY_KEY: True` schreibt (200) und der Schlüssel steht nicht in der Datei; Test: kommentarfreie Datei speichert wie bisher (200). Für Variante (b) stattdessen: Kommentare der unveränderten Presets stehen nach dem Speichern noch in der Datei.
+- [ ] Step 1: Test-Rahmen nach dem Muster `tests/test_ai_providers_roundtrip_847.py` (`_make_handler`, `_post_handler`, `handler._send_json = lambda result, status=200: captured.update(...)`, `:91-98`, `:212-217`); `config/tier-presets.yaml` im Temp-Root mit Kommentar anlegen, Payload = `yaml.safe_load` derselben Datei. Roter Test: `captured["status"] == 400` und Dateiinhalt unverändert; Zusatztest: Payload mit `ALLOW_LOSSY_KEY: True` schreibt (200) und der Schlüssel steht nicht in der Datei; Test: kommentarfreie Datei speichert wie bisher (200).
 - [ ] Step 2: `python3 -m pytest tests/test_admin_tier_presets_update.py` — erwartet: rot (heute 200 und Kommentare weg).
-- [ ] Step 3 (nach N2): Variante (a): vor dem Schreiben `yaml_dump_preserving_multiline(yaml, data, default_flow_style=False, allow_unicode=True, sort_keys=False)` in `new_text` erzeugen, `ALLOW_LOSSY_KEY` aus `data` poppen, `assert_roundtrip_preserved(...)` mit `context=f"config/{path.name}"`, bei `YamlRoundTripLoss` HTTP 400 (Muster `:4985-4999`); schreiben mit `fh.write(new_text)`. Nur dieser Handler ändert sich (AK 3 des Issues).
-- [ ] Step 4: `python3 -m pytest tests/test_admin_tier_presets_update.py tests/test_ai_providers_roundtrip_847.py tests/test_admin_server.py tests/test_tier_presets.py`.
-- [ ] Step 5: Commit `fix: guard tier-preset save against silent comment loss`
+- [ ] Step 3: Server: vor dem Schreiben `yaml_dump_preserving_multiline(yaml, data, default_flow_style=False, allow_unicode=True, sort_keys=False)` in `new_text` erzeugen, `ALLOW_LOSSY_KEY` aus `data` poppen, `assert_roundtrip_preserved(...)` mit `context=f"config/{path.name}"`, bei `YamlRoundTripLoss` HTTP 400 (Muster `:4985-4999`); schreiben mit `fh.write(new_text)`. Nur dieser Handler ändert sich serverseitig.
+  UI: Die Save-Funktion für Tier-Presets (`admin-ui.html:10907`, `:10950`) zeigt bei HTTP 400 die Fehlermeldung des Servers im Status-Element an (Entscheidung 22: nur Fehleranzeige, kein Bypass-Dialog). Fundstelle des Status-Elements im Save-Pfad vor dem Edit per Read lesen (nicht gelesen).
+- [ ] Step 4: `python3 -m pytest tests/test_admin_tier_presets_update.py tests/test_ai_providers_roundtrip_847.py tests/test_admin_server.py tests/test_tier_presets.py`. UI-Fehleranzeige: manuell im Browser (nicht verifiziert).
+- [ ] Step 5: Commit (ein Commit je Task, Entscheidung 17): `fix: guard tier-preset save against silent comment loss`
 
 ---
 
@@ -539,8 +544,8 @@ Befund in W: Save baut `const out = { mode }` neu (`:7753-7761`). Bestehender Br
 - Create: `tests/test_pricing_overlay_current_models.py`
 
 **Interfaces:**
-- Consumes: `checkboxField(label, value, onChange, help)` (`admin-ui.html:6221`), `tagEditorField(label, values, onChange, helpText)` (`:6234`), `a11yField({ id, label, help, control })` (`:5992`), `ai-providers.yaml::providers.Claude.model-tiers` und `model-aliases` (`config/ai-providers.yaml:112-122`), `config/pricing-overlay.yaml::prices.anthropic`
-- Produces: Helfer `checkboxGroupField(label, options, selected, onChange, help)` (neu, neben `checkboxField`); Preiseinträge für die vier aktuellen Claude-IDs
+- Consumes: `checkboxField(label, value, onChange, help)` (`admin-ui.html:6221`), `tagEditorField(label, values, onChange, helpText)` (`:6234`), `a11yField({ id, label, help, control })` (`:5992`), `ai-providers.yaml::providers.Claude.model-tiers` und `model-aliases` (`config/ai-providers.yaml:112-122`), `config/pricing-overlay.yaml::prices.anthropic`, models.dev-Funktionen (Teil B): `ModelsService._load_models_dev_data` (`scripts/admin-server.py:2846`), `ModelsService._apply_pricing_overlay` (`:2980`, Lesart `cost.input`/`cost.output`), Import-Pfad `_handle_post_models_dev_import` (`:4328`)
+- Produces: Helfer `checkboxGroupField(label, options, selected, onChange, help)` (neu, neben `checkboxField`); Preiseinträge für die vier aktuellen Claude-IDs, aus dem models.dev-Payload übernommen (nicht von Hand)
 
 Befund in W, Punkt 1: Trigger werden über `tagEditorField` (Freitext, `:7700-7705`) bearbeitet, nicht als Checkboxen. Schwellenwert-Feld `#auto-commit-threshold` ist immer sichtbar (`:7688-7710`). Punkt 2 ist bereits gebaut: Handler `admin-server.py` um `:4735-4813` (Roadmap-Anker `:4730`) und UI `docs/ui/admin-ui.html:8204-8291` (Select + Toggle, POST `/api/model-inherit`); hier wird nichts gebaut, nur im PR-Text als erledigt belegt. Punkt 3: Die IDs im Issue (`claude-haiku-4-5-20251001` usw.) sind veraltet; `config/ai-providers.yaml:113-122` führt `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-1`. `config/pricing-overlay.yaml` enthält diese vier IDs nicht (enthält `claude-sonnet-5`, `claude-fable-5`, ältere 4.x). Das UI-Dropdown ist datengetrieben (`list: "global-model-list"`, `:8155`); `grep` nach hartcodierten Claude-IDs in `admin-ui.html` findet nur den Platzhaltertext `claude-sonnet-5-5` (`:8155`).
 
@@ -560,9 +565,10 @@ Befund in W, Punkt 1: Trigger werden über `tagEditorField` (Freitext, `:7700-77
 - [ ] Step 2: `python3 -m pytest tests/test_admin_ui_auto_commit_section.py -k "checkbox_group or conditional"` — erwartet: 2 FAILED.
 - [ ] Step 3: `checkboxGroupField` implementieren (je Option eine `<input type="checkbox">` mit `id="auto-commit-trigger-<name>"`, `onChange(selectedArray)` in der Reihenfolge von `TRIGGERS`, Hilfetext). In `viewProjectAutoCommit` das `tagEditorField` ersetzen; die `a11yField`-Hülle des Schwellenwerts bekommt eine Variable `thresholdField`, deren `style.display` bei jeder Änderung auf `ac.triggers` includes `file-count-threshold` und `mode === "auto"` gesetzt wird (initial gesetzt). Validierung (`:7735-7752`) und IDs `#auto-commit-custom-script`, `#auto-commit-status` unverändert.
 - [ ] Step 4: Tests grün; Browser-Test `tests/browser/test_git_admin_sections.py` (Playwright, nicht verifiziert).
-- [ ] Step 5: Commit A `feat: use checkboxes for auto-commit triggers in admin ui`
+- [ ] Step 5: Kein eigener Commit für Teil A (Entscheidung 17: ein Commit je Task); Teil-A-Stand wird mit Teil B in den Task-12-Commit aufgenommen.
 
-**Teil B (Punkt 3, nach N3):**
+**Teil B (Punkt 3, Entscheidung 23):** Preise kommen aus der bestehenden models.dev-Funktion des Projekts, NICHT von Hand und NICHT gespiegelt. Gefunden in `scripts/admin-server.py` (`ModelsService`, `:2717`): `_load_models_dev_data` (`:2846`, Cache + Netz `https://models.dev/catalog.json` `:2961`), `_apply_pricing_overlay` (`:2980`, liest `cost.input`/`cost.output` je Modell des Providers `anthropic`), Handler-Import `_handle_post_models_dev_import` (`:4328`, schreibt `prices.<provider>.<overlay_key>` mit `input`/`output`). In `scripts/lib/` gibt es keine models.dev-Funktion (Suche in W ohne Treffer); siehe Offene Fragen.
+Alte Aliase bleiben im Overlay (Tests pinnen sie, Entscheidung 23).
 - [ ] Step 6: Roter Test `tests/test_pricing_overlay_current_models.py`:
   ```python
   from pathlib import Path
@@ -578,9 +584,9 @@ Befund in W, Punkt 1: Trigger werden über `tagEditorField` (Freitext, `:7700-77
       assert not [i for i in ids if i not in prices], sorted(ids - set(prices))
   ```
   Erwartet vor der Änderung: FAILED (vier fehlende IDs).
-- [ ] Step 7: Vier Einträge in `config/pricing-overlay.yaml` unter `prices.anthropic` ergänzen (Werte nach N3). Nur ergänzen, nichts entfernen: Tests pinnen alte IDs (`tests/test_model_discovery.py:697-700`, `:778-781`, `tests/test_admin_server.py:412-428`); Aufräumen alter Aliase ist Teil von N3.
+- [ ] Step 7: Werte aus dem models.dev-Payload lesen: `ModelsService._load_models_dev_data()` (`scripts/admin-server.py:2846`) liefert den models.dev-Katalog (Provider-Knoten `anthropic`; Modell-Kosten als `cost.input`/`cost.output`, so im Docstring von `_apply_pricing_overlay` `:2988` beschrieben; die genaue Schachtelung ist nicht im Detail gelesen und vor dem Schreiben per Read zu prüfen). Für die vier IDs die Werte über den bestehenden Import-Pfad (`_handle_post_models_dev_import` `:4328` bzw. `_resolve_registry_model_id` für den Overlay-Key) in `config/pricing-overlay.yaml` unter `prices.anthropic` schreiben. Kein Handschreiben der Zahlen. Nur ergänzen, nichts entfernen: Tests pinnen alte IDs (`tests/test_model_discovery.py:697-700`, `:778-781`, `tests/test_admin_server.py:412-428`), alte Aliase bleiben (Entscheidung 23). Fehlt eine der vier IDs im models.dev-Payload, Task 12 Teil B anhalten und zurückmelden (siehe Offene Fragen).
 - [ ] Step 8: `python3 -m pytest tests/test_pricing_overlay_current_models.py tests/test_model_discovery.py tests/test_admin_server.py tests/test_eval_baseline_schema.py`.
-- [ ] Step 9: Commit B `fix: add current claude model ids to pricing overlay`
+- [ ] Step 9: Ein Commit für Task 12 (Entscheidung 17): `fix: correct auto-commit trigger UI and claude price overlay`
 
 ---
 
@@ -628,23 +634,32 @@ Befund in W: Die Issue-Pfade stimmen nicht ganz: UI liegt in `docs/ui/admin-ui.h
 
 1. #1194: Roadmap nennt `context.py:1710`/`opencode_v2_config.py:513`. In W liegt die Ursache in `context.py:1656` (`apply_settings_surface_shape`), `:1740`/`:1768` (nur Init). Die Korrektur wird in `opencode_v2_config.py` (`sync_opencode_v2_managed_keys` `:680`) und `artifact_validate.py` (`:436`) umgesetzt; `context.py` bleibt unberührt. Folge: Welle 1 berührt `context.py` nicht, die Reihenfolge B-vor-C ist für diese Datei unkritisch.
 2. #1170: Issue nennt `:854`, Roadmap `:885`. In W `:885` korrekt. Zusätzlich existiert ein Textverweis in `config/provider-capabilities.yaml:290`.
-3. #1173: Das vorhandene "comment-preserving writer" gibt es nicht. `yaml_dump_preserving_multiline` (`scripts/lib/io.py:409`) erhält nur Block-Literal-Stil. Echter Schutz ist der Diff-Guard `lib/yaml_roundtrip.py`. Folge: Entscheidung N2.
-4. #898: Punkt 2 ist gebaut (`admin-server.py:4735-4813`, `admin-ui.html:8204-8291`). Modell-IDs im Issue sind veraltet (`ai-providers.yaml:113-122`: 5.x-IDs). Punkt 1 stimmt (`admin-ui.html:7699-7705`).
+3. #1173: Das vorhandene "comment-preserving writer" gibt es nicht. `yaml_dump_preserving_multiline` (`scripts/lib/io.py:409`) erhält nur Block-Literal-Stil. Echter Schutz ist der Diff-Guard `lib/yaml_roundtrip.py`. Folge: Entscheidung 22 (Diff-Guard); AK "Kommentare bleiben erhalten" nicht erfüllt (im PR vermerkt).
+4. #898: Punkt 2 ist gebaut (`admin-server.py:4735-4813`, `admin-ui.html:8204-8291`). Modell-IDs im Issue sind veraltet (`ai-providers.yaml:113-122`: 5.x-IDs). Punkt 1 stimmt (`admin-ui.html:7699-7705`). Punkt 3: Preise über die models.dev-Funktion (Entscheidung 23).
 5. #1205: Punkt 3 des Issues (unbekannte Keys einzeln melden, Block nicht invalidieren) wird nicht in B umgesetzt; er kollidiert mit `test_unknown_values_and_keys` und Entscheidung 3 (#1142, Phase C). AK 4 des Issues (`--validate` = Sync-Findings) gehört ebenfalls zu #1142.
-6. #1197: In der Roadmap als schlichter S-Bug geführt, tatsächlich Teil des APPROVED-Plans von #1187 (T9). Phase B liefert nur den Ratchet. Die Issue-AK 1 und 3 bleiben bei #1187; #1197 kann erst mit #1187-T9 geschlossen werden.
+6. #1197: In der Roadmap als schlichter S-Bug geführt, tatsächlich Teil des APPROVED-Plans von #1187 (T9). Phase B liefert nur den Ratchet. Die Issue-AK 1 und 3 bleiben bei #1187; #1197 kann erst mit #1187-T9 geschlossen werden (Entscheidung 34, B-N4).
 7. #1207: Die Spec ist "Entwurf" (`docs/specs/767-auto-commit-permission-authority.md:2`), nicht APPROVED; Ankerliste der Roadmap/Issue sonst bestätigt (`auto_commit.py:28/:146/:322/:34-37`, `sync_pipeline.py:1893`, `config.py:1621/:1837`, Guard-Allowlist `:448`).
 8. #317: UI-Pfad ist `docs/ui/admin-ui.html`; Subserver-Skript ist `viz-report.py`.
 9. #1213/#1214: Zeilenanker bestätigt (`spec_plan.py:490-492`, `:50`, `:318-323`; `plan_identity.py:27`).
 10. #1174: `agents/agent-meta-developer.md` existiert in W nicht (wie in Roadmap); zusätzlicher Fund `_inject_dod` auf der Wiki-Seite ohne Entsprechung in `scripts/lib/`.
 11. #1139: Bestätigt (`tests/test_cli_smoke_multi_provider.py:53`, `SLOW_TIMEOUT` ungenutzt). `SYNC_TIMEOUT` (Default 180) ist kleiner als die heutigen 300 s, daher `SLOW_TIMEOUT`.
 
-## Offene Entscheidungen (neu)
+## Entscheidungen (beantwortet)
 
-- **N1 — #1213 Schweregrad von `spec_plan_no_tasks_detected`.** Optionen: (a) WARNING (Empfehlung: Vollscan über Bestandspläne, z.B. `docs/superpowers/plans/2026-09-10-bug-batch-703-720.md` mit `## Task 1:`, bliebe nicht-brechend), (b) ERROR wie im Issue vorgeschlagen (kann CI-Vollscan rot färben). Bis zur Antwort gilt (a) als Default im Plan.
-- **N2 — #1173 Lösungsweg.** Optionen: (a) Diff-Guard wie bei ai-providers, Speichern bei kommentierter Datei gibt HTTP 400 außer mit `__allow_lossy__`; die UI (`admin-ui.html:10907`, `:10950`) braucht dann Fehleranzeige/Bestätigung, AK "Kommentare bleiben erhalten" nicht erfüllt (Empfehlung, kleinste Änderung, konsistent mit #847); (b) neuer text-basierter Writer, der nur geänderte Preset-Blöcke ersetzt und Kommentare erhält (erfüllt AK, aber eigener Parser, eher M); (c) `ruamel.yaml` (per ADR 0001 ausgeschlossen). Task 10 ist bis zur Antwort nicht ausführbar.
-- **N3 — #898 Punkt 3 Preise und Aufräumen.** Optionen: (a) Preise der vier Claude-5.x-IDs von der Anbieter-Preisseite (`_url` in `config/pricing-overlay.yaml:3`) vom User bestätigen lassen und eintragen (Empfehlung); (b) Vorgängerpreise spiegeln (haiku 1/5, sonnet 3/15, opus 5/25, fable 10/50 laut Overlay-Einträgen derselben Familie), als ungeprüft markiert. Zweite Frage: alte Aliase (`claude-sonnet-4-6`, `claude-opus-4-8` u.a.) im Overlay behalten (Empfehlung, Tests pinnen sie) oder entfernen (dann Tests anpassen). Ich habe keine Preisquelle gelesen und rate keine Werte.
-- **N4 — #1197 Umsetzungsweg.** Optionen: (a) über #1187-T9 (APPROVED Plan stellt die 5 Prosa-Stellen auf `{{#if PROJECT_CONTEXT_INJECTED}}` um); Phase B liefert nur den Ratchet-Test (Empfehlung, keine Doppelarbeit, `all` bleibt byte-identisch); (b) in Phase B die Prosa direkt umformulieren (ändert gerenderte Bytes der vier Rollen und kollidiert mit #1187-T9, Versionsbumps).
-- **N5 — #1139 Punkt 3/AK 2 (ein langsames `--init` darf das Modul nicht rot färben).** Optionen: (a) nicht in B; 900 s Hang-Guard macht das Szenario unwahrscheinlich (Empfehlung); (b) `pytest.skip` mit Meldung bei `TimeoutExpired` (verdeckt echte Hänger); (c) Fixture je Provider-Gruppe aufteilen (größerer Umbau). Plan setzt (a) um.
+Quelle: Roadmap-Entscheidungen 17-34 (User-beantwortet, `.tmp/decisions-part2.md`).
+
+- **B-N1 (#1213) = Entscheidung 34:** `spec_plan_no_tasks_detected` ist WARNING; Approval-Gate bleibt ERROR. Umgesetzt in Task 5.
+- **B-N2 (#1173) = Entscheidung 22:** Diff-Guard wie bei ai-providers (HTTP 400 ohne `__allow_lossy__`), UI zeigt den Fehler an. AK "Kommentare bleiben erhalten" ist explizit NICHT erfüllt (PR-Notiz, Task 10). Umgesetzt in Task 10.
+- **B-N3 (#898 Punkt 3) = settled durch Entscheidungen 17-19, 23:** Preise kommen aus der bestehenden models.dev-Funktion (nicht von Hand, nicht gespiegelt); alte Aliase bleiben (Tests pinnen sie). Umgesetzt in Task 12 Teil B. Fundstelle siehe Task 12.
+- **B-N4 (#1197) = Entscheidung 34:** Umsetzung über #1187-T9; Phase B liefert nur den Ratchet-Test (Task 8). #1197 erst mit #1187-T9 schließbar.
+- **B-N5 (#1139) = Entscheidung 34:** kein `pytest.skip`; der 900-s-Hang-Guard genügt (Task 1).
+- **Entscheidung 17 (PR-Schnitt):** strikt ein Phasen-PR, ein Commit je Task (13 Commits).
+
+## Offene Entscheidungen (neu, ungeklaert)
+
+- **Abdeckung der vier Claude-5.x-IDs im models.dev-Payload:** nicht geprüft. Fehlt eine ID dort, hält Task 12 Teil B an und meldet zurück; kein Ersatz durch Handwerte.
+- **Konflikt Entscheidung 23 vs. Code:** Entscheidung 23 spricht von der "Funktion des Syncers". Die models.dev-Funktionen liegen in `scripts/admin-server.py` (`ModelsService`), nicht in `scripts/lib/`. Bitte bestätigen, dass `ModelsService` gemeint ist (Plan geht davon aus).
+- **Fehleranzeige im Tier-Preset-Save (Task 10):** kein bestehendes `__allow_lossy__`-Muster in `docs/ui/admin-ui.html` gefunden; Gestaltung der Anzeige ist neu und nicht entschieden (Plan: nur Status-Text).
 
 ## Frische-Check-Referenzen
 
@@ -661,7 +676,7 @@ Befund in W: Die Issue-Pfade stimmen nicht ganz: UI liegt in `docs/ui/admin-ui.h
 - `scripts/lib/config.py` (`_build_core_variables`, `build_variables`)
 - `scripts/lib/sync_pipeline.py` (`_sync_stage_auto_commit_allowlist`)
 - `scripts/lib/agent_sync.py` (`_tools_can_spawn`, `sync_agents_for_provider`)
-- `scripts/admin-server.py` (`_handle_post_tier_presets_update`, `_handle_post_ai_providers_update`, `VizManager`, `_match_subserver_route`, `_handle_subserver_action`, `_load_viz_config`, `resolve_asset`)
+- `scripts/admin-server.py` (`_handle_post_tier_presets_update`, `_handle_post_ai_providers_update`, `VizManager`, `_match_subserver_route`, `_handle_subserver_action`, `_load_viz_config`, `resolve_asset`, `ModelsService._load_models_dev_data` `:2846`, `ModelsService._apply_pricing_overlay` `:2980`, `_handle_post_models_dev_import` `:4328`, `_resolve_registry_model_id`)
 - `scripts/viz-report.py`
 - `docs/ui/admin-ui.html` (`viewProjectAutoCommit`, `viewVizDashboard`, `checkboxField`, `tagEditorField`, `a11yField`, `clone`, `saveProjectSection`, `checkboxGroupField`)
 - `config/project-config.schema.json`
@@ -709,15 +724,19 @@ Befund in W: Die Issue-Pfade stimmen nicht ganz: UI liegt in `docs/ui/admin-ui.h
 - Task 7: Existenz von `agent_sync.py::sync_agents_for_provider` und `scripts/lib/subagent_permissions.py` nicht belegt.
 - Task 8: Zustand der #1187-Spec (APPROVED laut Plan-Kopf) nicht selbst geprüft; `{{PROJECT_CONTEXT}}`-Zählung 3/2/2/2 aus Zeilenfunden abgeleitet, Zählung per `str.count` nicht ausgeführt.
 - Task 9: Wiki-Lint (`knowledge-linter`) und OKF-Index-Regeln (`knowledge/schema.md`) nicht gelesen.
+- Task 10: UI-Fehleranzeige (Status-Element im Tier-Preset-Save) nicht gelesen, nicht im Browser geprüft.
 - Task 11: ob `/api/config/project` die Sektion `auto_commit` ersetzt oder mergt; kein Browser-Lauf (Playwright).
-- Task 12: Verhalten der UI nach `checkboxGroupField` nicht im Browser geprüft; Preiswerte nicht erhoben (N3).
+- Task 12: Verhalten der UI nach `checkboxGroupField` nicht im Browser geprüft; models.dev-Payload nicht abgerufen, Preiswerte daher noch nicht erhoben (Entscheidung 23, Ausführung beim Umsetzen).
+- Task 12 Teil B: Schachtelung des models.dev-Payloads (`anthropic` → Modelle → `cost`) nicht im Detail gelesen.
 - Task 13: gültiger Mindestinhalt der Temp-`project.yaml`, Erreichbarkeit des Viz-Servers per HTTP 200 und Port-Rennen (freier Port wird vor dem Start ermittelt) nicht geprüft; Windows nicht abgedeckt.
 - Roadmap-Aussage "#1170 ohne Aufrufer": nur per Textsuche in W belegt (Suche ohne `.tmp/`), kein dynamischer Nachweis.
 
 ## Self-Review
 
 - Jeder der 13 Issues ist genau einem Task zugeordnet: #1139 T1, #1170 T2, #1194 T3, #1205 T4, #1213 T5, #1214 T6, #1207 T7, #1197 T8, #1174 T9, #1173 T10, #1206 T11, #898 T12, #317 T13.
-- Spec-Gates: 0 (alle S; #1197 verweist auf bestehende APPROVED-Spec von #1187). Task 10 und Teil B von Task 12 sind bis zu N2/N3 nicht ausführbar; alle anderen Tasks sind entscheidungsfrei.
+- Spec-Gates: 0 (alle S; #1197 verweist auf bestehende APPROVED-Spec von #1187). Entscheidungen 17, 22, 23, 34 eingearbeitet (Abschnitt "Entscheidungen (beantwortet)"); Task 10 und Task 12 Teil B sind damit ausführbar. Offene Punkte: siehe "Offene Entscheidungen (neu, ungeklaert)".
+- PR-Schnitt konsistent mit Entscheidung 17: ein Phasen-PR, 13 Commits (ein Commit je Task; Task 12 ohne Teilcommit).
+- Entscheidung 22 und 23 gegen Code geprüft: Diff-Guard-Muster `admin-server.py:4983-5000`; models.dev-Funktionen `admin-server.py:2846`, `:2980`, `:4328` (nicht in `scripts/lib/`).
 - Jeder Task nennt eine Rolle (`developer`, `tester`, `documenter`, `knowledge-gardener`), `Files:` und `Interfaces:`; Dateiüberlappungen (Task 5/6 in `spec_plan.py`, Task 11/12 in `admin-ui.html`) sind über `Depends on:` sequentiell.
 - Alle Signaturen und Zeilenanker stammen aus Lesezugriffen in W (`a3d65da4`); nicht Gelesenes ist in "Nicht verifiziert" aufgeführt.
 - Keine Platzhalter im Plan; zwei Stellen (Task 3 Idempotenz-Test, Task 13 Fixture) sind bewusst als Ausformulierungsauftrag mit vollständiger Soll-Beschreibung angegeben.
