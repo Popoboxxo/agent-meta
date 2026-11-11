@@ -13,7 +13,7 @@ branch: feat/phase-f-label-taxonomy
 # Phase F: Label-Taxonomie (Wrapper-Plan um #1188) Implementation Plan
 
 > Status: DRAFT
-> Revision: Entscheidungen 49 (#1187 erster Block von E), 51 (#1201 GitHub-Projektion `bug`) und 52 (max. 2 PRs je Phase) eingearbeitet; F-offen-1 beantwortet (51), Restschritt = Freigabe-Gate Task 0b.
+> Revision: Entscheidungen 49 (#1187 erster Block von E), 51 (#1201 GitHub-Projektion `bug`) 52 (max. 2 PRs je Phase), 56 (F nicht vor E-Kern) und 57 (#1201 GitLab-Projektion `type::bug`) eingearbeitet; F-offen-1 (51) und F-offen-2 (57) beantwortet, Restschritt = Freigabe-Gate Task 0b (beide Werte).
 > Base: `origin/main 9aa0e0c0` (Code-Anker im Review 2026-11-11 gegen `9aa0e0c0` neu gemessen; Plan ursprünglich gegen `a3d65da4`) | Roadmap Phase F (Welle 3) | Issues #1188, #1201, #1202, #1203, #1204, #1211 (6 Issues; #1141 gehört nach Entscheidung 35 zu Phase D)
 
 **Goal:** Reihenfolge, PR-Schnitt und Abhängigkeiten der sechs Phase-F-Issues festlegen, ohne den APPROVED Plan zu #1188 zu duplizieren. Der Kern (#1188) wird per Task-ID des bestehenden Plans ausgeführt; #1141 (Schema-Keys) ist nicht mehr Teil von Phase F, sondern letzter Teil von Phase D nach #1181 (Entscheidung 35); die Kinder (#1201-#1204) bekommen eigene, kleine TDD-Tasks; #1211 bleibt bis zum Pilot-Gate gesperrt. Phasen-PR mit den derzeit ausführbaren Tasks, gesperrte/spec-gesteuerte Tasks (Task 2, Task 3) in einem Nachfolge-PR derselben Phase; max. 2 PRs, ein Commit je Task (Entscheidungen 17, 52).
@@ -26,7 +26,7 @@ Abhängigkeiten/Wellen (Roadmap Abschnitt 3): Welle 3, hängt ab von E (#1186, T
 ## Reihenfolge-Kette (verbindlich)
 
 - Freigegebene Kette (Plan #1188 `## Global Constraints`, Wave-Reihenfolge, Entscheidung 35): `#1187 -> #1186 -> #1188 -> #1181 -> #1141`. #1141 ist letzter Teil von Phase D (nach #1181), nicht Teil dieses Plans.
-- Konsequenz: **Phase E (#1186, Artefaktorte) muss vor Phase F laufen**; der E-Plan liegt in W vor (`docs/superpowers/plans/2026-11-11-phase-e-artifact-locations.md`, Check-Task E-C0 für #1187). Die Reihenfolge #1186 (E) vor #1188 (F-Kern) aus der Kette bleibt unverändert.
+- Regel (Entscheidung 56): **Phase F startet NICHT vor dem E-Kern (Kette); Phase E (#1186, Artefaktorte) läuft vor Phase F**. Entscheidung 49 hebt nur die #1187-Sperre auf (Task V), nicht die Abhängigkeit von #1186; Task K bleibt hinter #1186 (E); der E-Plan liegt in W vor (`docs/superpowers/plans/2026-11-11-phase-e-artifact-locations.md`, Check-Task E-C0 für #1187). Die Reihenfolge #1186 (E) vor #1188 (F-Kern) aus der Kette bleibt unverändert.
 - #1187 (Kern-Voraussetzung): laut Entscheidung 49 **erster Block von Phase E** (E-Block 0, E-B0-T1/E-B0-T2; Phase E = 6 Issues, Roadmap-Gesamtzahl 90; Wiederöffnen von #1187 nur nach User-Freigabe, nicht eigenmächtig). Die #1187-Sperre für Phase F fällt, sobald der #1187-Block von E drin ist (Entscheidung 49: "Block 2 von E und damit F sind entsperrt"). **Kein eigener Check in Phase F**: Querverweis auf E-C0/E-Block 0 (Entscheidungen 19, 49), hier nicht dupliziert. Task V unten.
 - Phase D Strom A (#1181) braucht **nach** Phase F-Kern (#1188). Phase D (`docs/superpowers/plans/2026-11-11-phase-d-guards-hooks.md:277`) führt dies als D-neu-2, durch Entscheidung 19 beantwortet (Kette #1188 -> #1181). Kinder #1201/#1202/#1204 blockieren #1181 nicht.
 - #1141 ist **nicht** Teil von Phase F (Entscheidung 35, Querverweis auf den D-Plan `docs/superpowers/plans/2026-11-11-phase-d-guards-hooks.md`). Der frühere offene Konflikt (#1141 in F vs. Kette nach #1181) ist damit aufgelöst; Task 5 entfällt.
@@ -111,16 +111,16 @@ Geglobt in W: `scripts/lib/issue_*.py` und `config/issue-*.yaml` ergeben **keine
 **Files:** Create `docs/specs/2026-11-11-issue-label-children-spec.md`
 **Interfaces:** Consumes `docs/specs/2026-11-09-issue-label-taxonomy-spec.md` (Achsen, D2, D15); Produces Spec-ID `SPEC-issue-label-children-2026-11-11`.
 
-- [ ] Step 1: Spec schreibt (a) #1201: GitHub-Projektion = `bug` (Issue-Kriterium, Entscheidung 51; Abweichung vom Referenzplan K-7/F-1, siehe Abweichung 2 und Task 0b), GitLab-Projektion pro Adapter (von Entscheidung 51 nicht erfasst, siehe Offene Entscheidungen Punkt 2), Migrationswarnung für `type: {type}`; (b) #1202: eine kanonische Priority-Definition P0-P3 je Klasse (BUG/FEATURE/USER-ERROR/FINDING), Platzhalter `{{ISSUE_PRIORITY_TABLE}}`, neue Regel `template.duplicate-priority-definition`; (c) entfällt: keine `severity`/`status`-Achse (Entscheidung 34, F-neu-4).
+- [ ] Step 1: Spec schreibt (a) #1201: GitHub-Projektion = `bug` (Issue-Kriterium, Entscheidung 51; Abweichung vom Referenzplan K-7/F-1, siehe Abweichung 2 und Task 0b), GitLab-Projektion = `type::bug` (scoped label, Entscheidung 57; Namespace-Trenner aus Host-Config-Key, kein Host-Literal im Code), Migrationswarnung für `type: {type}`; (b) #1202: eine kanonische Priority-Definition P0-P3 je Klasse (BUG/FEATURE/USER-ERROR/FINDING), Platzhalter `{{ISSUE_PRIORITY_TABLE}}`, neue Regel `template.duplicate-priority-definition`; (c) entfällt: keine `severity`/`status`-Achse (Entscheidung 34, F-neu-4).
 - [ ] Step 2: Review-Gate: `Status: APPROVED` durch User. Ohne Freigabe sind Task 2 und Task 3 **nicht ausführbar**.
 - [ ] Step 3: Commit `docs: add spec for label taxonomy children 1201 1202` (F-PR1, falls bis dahin freigegeben, sonst F-PR2).
 
-### Task 0b: Freigabe-Gate Referenzplan-Abweichung #1201 (Entscheidung 51, kein Code, kein Commit)
+### Task 0b: Freigabe-Gate Referenzplan-Abweichung #1201 (Entscheidungen 51, 57, kein Code, kein Commit)
 
 **Agent:** `main_chat` (User-Freigabe) · **Depends on:** Task 0 Step 1 · **Größe:** keine
-Entscheidung 51 legt die GitHub-Projektion auf `bug` fest; der APPROVED Referenzplan `docs/plans/2026-11-09-issue-label-taxonomy-plan.md` (K-7, F-1 `:1154`) nennt `type/…`. Die Abweichung ist in diesem Plan festgehalten (Abweichung 2). Eine Änderung am Referenzplan braucht die **erneute** Freigabe des Users; dieser Plan ändert den Referenzplan nicht und setzt keinen Status auf APPROVED.
+Entscheidung 51 legt die GitHub-Projektion auf `bug` fest, Entscheidung 57 die GitLab-Projektion auf `type::bug` (Wirkung wie 51); der APPROVED Referenzplan `docs/plans/2026-11-09-issue-label-taxonomy-plan.md` (K-7, F-1 `:1154`) nennt `type/…`. Die Abweichung ist in diesem Plan festgehalten (Abweichung 2). Eine Änderung am Referenzplan braucht die **erneute** Freigabe des Users; dieser Plan ändert den Referenzplan nicht und setzt keinen Status auf APPROVED.
 
-- [ ] Step 1: User die Abweichung K-7/F-1 vs. Entscheidung 51 zur erneuten Freigabe vorlegen (Fundstelle Referenzplan, Wortlaut Entscheidung 51).
+- [ ] Step 1: User beide Projektionswerte zur erneuten Freigabe vorlegen: GitHub `bug` (Entscheidung 51, Abweichung K-7/F-1) und GitLab `type::bug` (Entscheidung 57; Referenzplan T2 `:444`, T7 `:513` `test_gitlab_type_uses_double_colon`), jeweils Fundstelle Referenzplan und Wortlaut der Entscheidung.
 - [ ] Step 2: Ohne Freigabe bleibt Task 2 (Projektion) gesperrt. Eine Anpassung des Referenzplans erfolgt nur nach dieser Freigabe und nur in dem vom User freigegebenen Umfang.
 
 ### Task 1: #1203 Flag-Disambiguierung `--backup-label` (S, vor Kern-T21)
@@ -144,7 +144,7 @@ Hinweis zum Referenzplan: T21 Step 2 verlangt "`--label` nicht umbenennen" und d
 
 ### Task K: Kern #1188 ausführen (Referenz, kein neuer Inhalt)
 
-**Agent:** `senior-developer` · **Depends on:** Task 1, Task V (#1187-Block von E drin, Entscheidung 49), Phase E (#1186) laut Kette · **Größe:** XL · **PR:** F-PR1
+**Agent:** `senior-developer` · **Depends on:** Task 1, Task V (#1187-Block von E drin, Entscheidung 49), Phase-E-Kern (#1186) laut Kette (Entscheidung 56) · **Größe:** XL · **PR:** F-PR1
 Ausführung nach `docs/plans/2026-11-09-issue-label-taxonomy-plan.md`: T1 bis T30 in der dortigen Reihenfolge und Meilenstein-Schnitt (Abschnitt "Kritische Tasks", `:1177`). Wrapper-Pflichten:
 
 - [ ] Step 1: Vor Start Freshness-Check: Basis des Referenzplans ist `aaed14c2`, Ziel ist aktueller origin/main; Zeilenanker des Referenzplans (z.B. `scripts/lib/config.py:2673-2734`, heute `_build_convention_variables` ab `:2715`; `scripts/sync.py:757-787`, `scripts/admin-server.py:234-259`) neu prüfen.
@@ -178,11 +178,11 @@ Kein eigener Check in Phase F (Entscheidungen 19, 49; keine Duplikation). #1187 
 
 ### Task 2: #1201 Namespace-Default und Migrationswarnung (M, nach Task 3, Spec-Gate Task 0)
 
-**Agent:** `developer` · **Depends on:** Task 0 (APPROVED), Task 0b (User-Freigabe Referenzplan-Abweichung, Entscheidung 51), Task 3, Task K (T5, T7, T14) · **Größe:** M · **PR:** F-PR2 (gesperrt bis Task 0b, Entscheidung 52)
+**Agent:** `developer` · **Depends on:** Task 0 (APPROVED), Task 0b (User-Freigabe Referenzplan-Abweichung, beide Werte, Entscheidungen 51, 57), Task 3, Task K (T5, T7, T14) · **Größe:** M · **PR:** F-PR2 (gesperrt bis Task 0b, Entscheidung 52)
 **Files:** Modify `config/conventions-presets.yaml`, `scripts/lib/conventions.py`; Create `tests/test_conventions_issue_namespace.py`
-**Interfaces:** Consumes `_render_git_issue_naming(spec: dict) -> str` (`scripts/lib/conventions.py:277`), Preset-Schlüssel `issues.labels.namespace` (`config/conventions-presets.yaml:56,93,125`, jeweils `"type: {type}"`), Kern-Projektion (T7). Produces: Preset-Default ohne `": "`, Warnung bei Alt-Wert.
+**Interfaces:** Consumes `_render_git_issue_naming(spec: dict) -> str` (`scripts/lib/conventions.py:277`), Preset-Schlüssel `issues.labels.namespace` (`config/conventions-presets.yaml:56,93,125`, jeweils `"type: {type}"`), Kern-Projektion (T7). Namespace-Trenner (Entscheidung 57): auf `origin/main 9aa0e0c0` existiert **kein** Config-Key dafür (geprüft: `config/`, `scripts/lib/`); plan-eingeführt durch den Referenzplan: `platform.gitlab.defaults.separator.single: "::"` in `config/issue-conventions-presets.yaml` (T2, Referenzplan `:444`) bzw. `separator.single/multi` je Adapter in `config/issue-adapters.yaml` (T3, `:304`; Objektform K-2 `:147-153`). Task 2 liest den Trenner nur aus diesem Key, kein Host-Literal im Code. Produces: Preset-Default ohne `": "`, Warnung bei Alt-Wert.
 
-- [ ] Step 1: Tests (fail): `test_no_label_name_contains_colon_space` (alle drei Presets, gerenderter Block); `test_github_projection_pinned` und `test_gitlab_projection_pinned` (pro Adapter exakter Soll-String aus der freigegebenen Spec; GitHub = `bug` laut Entscheidung 51, gültig erst nach Task 0b; GitLab-Wert aus der Spec, siehe "Offene Entscheidungen" Punkt 2); `test_legacy_namespace_value_warns_not_silent` (Projekt-Override `type: {type}` => Warnung im Log, Wert wird nicht still übernommen); `test_single_axis_value_documented`.
+- [ ] Step 1: Tests (fail): `test_no_label_name_contains_colon_space` (alle drei Presets, gerenderter Block); `test_github_projection_pinned` und `test_gitlab_projection_pinned` (pro Adapter exakter Soll-String aus der freigegebenen Spec; GitHub = `bug` laut Entscheidung 51, GitLab = `type::bug` laut Entscheidung 57; beide gültig erst nach Task 0b; der GitLab-Test erzeugt `::` über den Separator-Key des Adapters, ein Test `test_projection_has_no_host_literal` prüft per `ast`-String-Konstanten, dass `scripts/lib/conventions.py` weder `"::"` noch einen Host-Namen als String-Literal enthält; Kommentare zählen nicht, z.B. `dod.py::…` in `:66`); `test_legacy_namespace_value_warns_not_silent` (Projekt-Override `type: {type}` => Warnung im Log, Wert wird nicht still übernommen); `test_single_axis_value_documented`.
 - [ ] Step 2: Presets (drei Stellen) auf den Spec-Wert; `_render_git_issue_naming` darf das Label nicht mehr als freie Namespace-Prosa rendern, sondern aus dem Resolver, sobald `issue-conventions.enabled: true`. Default-Wert wird geändert (Entscheidung 34, F-neu-5). Bei `enabled: false` ändert sich damit `GIT_ISSUE_NAMING_BLOCK`: Golden-Test bewusst anpassen und die Änderung im Commit-Body/PR benennen. `tests/test_conventions_migration_invariant.py` pinnt den Block nicht (nur Abwesenheit, `:87`) und bleibt laut Referenzplan unverändert (`:364`). Gepinnt ist der Alt-Wert in `tests/fixtures/slimming-golden/git.md:154` (`type: <type>`): Fixture bewusst nachziehen und `python3 -m pytest tests/test_template_slimming_equivalence.py tests/test_ac01_render_identity.py` laufen lassen (Erwartung: grün nach Fixture-Update; welche der beiden Dateien die Fixture vergleicht, im Task messen). Ab Kern-T10 außerdem `tests/test_issue_conventions_golden.py` prüfen.
 - [ ] Step 3: Verifikation: `python3 -m pytest tests/test_conventions_issue_namespace.py tests/test_conventions_migration_invariant.py tests/test_conventions_platform_cascade.py tests/test_template_slimming_equivalence.py tests/test_issue_conventions_golden.py` grün (Plan-Erwartung, nicht ausgeführt); `python3 scripts/sync.py --validate`.
 - [ ] Step 4: Commit `fix: replace type namespace label default with axis projection`.
@@ -223,6 +223,8 @@ Quelle: Roadmap-Entscheidungen 17-35 und 49-52 (User-Antworten, Roadmap Abschnit
 - **Entscheidung 52 (PR-Regel gesperrte/spec-gesteuerte Tasks): max. 2 PRs je Phase.** F-PR1 = derzeit ausführbare Tasks (Task 1, Task K, Task 4 Teil 1+2, Task V; Task 0 nur, wenn die Spec-Freigabe vorliegt, sonst F-PR2); F-PR2 = Nachfolge-PR derselben Phase mit Task 3 und Task 2. Abschnitt "PR-Schnitt" angepasst.
 - **Entscheidung 49 (#1187, E U10): erster Block von Phase E.** Phase E = 6 Issues, Roadmap 90. Block 2 von E und damit Phase F sind entsperrt, sobald der #1187-Block drin ist (Task V). Konflikt 8 gelöst. Wiederöffnen von #1187 nur nach User-Freigabe (im E-Plan, nicht hier).
 - **Entscheidung 51 (F-offen-1, #1201): GitHub-Projektion = `bug`, nicht `type/bug`.** Abweichung vom APPROVED Referenzplan (K-7, F-1) festgehalten (Abweichung 2). Restschritt: erneute User-Freigabe für die Referenzplan-Änderung (Task 0b); Task 2 bleibt bis dahin gesperrt.
+- **Entscheidung 57 (F-offen-2, #1201): GitLab-Projektion = `type::bug`** (scoped label; Trenner über Host-Config-Key, kein Host-Literal im Code). Wirkung wie 51: Referenzplan-Änderung braucht erneute User-Freigabe (Task 0b, deckt beide Werte); Task 2 bleibt bis dahin gesperrt.
+- **Entscheidung 56 (F vor E-Kern): F startet NICHT vor dem E-Kern (Kette).** Nur die #1187-Sperre fällt durch 49; Task K bleibt hinter #1186 (E). Abschnitt "Reihenfolge-Kette" angepasst.
 - **Entscheidung 19 (F-neu-2, D-neu-2): Kette.** `#1187 -> #1186 (E) -> #1188 (F) -> #1181 (D Strom A) -> #1141`. Die Platzierung von #1141 in F ist durch Entscheidung 35 zurückgenommen.
 - **Entscheidung 35 (#1141): Phase D, nach #1181.** #1141 verlässt Phase F (Task 5 entfällt, Querverweis auf den D-Plan). Phase F = 6 Issues (1188, 1201, 1202, 1203, 1204, 1211). Der offene Konflikt "#1141 Platzierung vs. Kette" (früher Punkt 1) ist damit aufgelöst. Der offene Punkt zu `mcp`/`backup` (früher Punkt 3) betrifft nur #1141 und wandert mit dem Task in den D-Plan; er ist in F nicht mehr offen.
 - **Entscheidung 19: #1187.** Kein Code-Check in F; Querverweis auf E-C0 (Task V), durch Entscheidung 49 auf E-Block 0 erweitert. Ob #1187 umgesetzt ist, ist nicht geprüft und wird hier nicht vorausgesetzt.
@@ -235,7 +237,7 @@ Quelle: Roadmap-Entscheidungen 17-35 und 49-52 (User-Antworten, Roadmap Abschnit
 ## Offene Entscheidungen (neu, ungeklaert)
 
 1. ~~**#1201 GitHub-/GitLab-Projektion `bug` vs. `type/bug`.**~~ **Beantwortet durch Entscheidung 51** (GitHub = `bug`). Verbleibender Gate-Schritt: erneute User-Freigabe der Referenzplan-Änderung K-7/F-1 (Task 0b). Task 2 bleibt bis dahin gesperrt (F-PR2).
-2. **#1201 GitLab-Projektion.** Entscheidung 51 nennt nur GitHub. Der GitLab-Wert ist nicht entschieden; keine Annahme hier. Klärung im Spec-Gate (Task 0 Step 2), Task 2 pinnt den freigegebenen Wert.
+2. ~~**#1201 GitLab-Projektion.**~~ **Beantwortet durch Entscheidung 57** (GitLab = `type::bug`, Trenner aus Host-Config-Key). Verbleibender Gate-Schritt wie Punkt 1: Task 0b (beide Werte); Task 2 bleibt bis dahin gesperrt (F-PR2).
 
 Ausführbar ohne weitere Entscheidung (F-PR1): Task 0 Step 1 (Spec schreiben; Commit nach Freigabe), Task 1, Task V, Task K (Referenzplan), Task 4 Teil 1 und Teil 2. Gesperrt (F-PR2): Task 3 (Task 0 APPROVED), Task 2 (Task 0 APPROVED + Task 0b).
 
@@ -312,7 +314,7 @@ Ausführbar ohne weitere Entscheidung (F-PR1): Task 0 Step 1 (Spec schreiben; Co
 - Task-Zahl: Task 0, 0b, 1, 2, 3, 4, K, V (8 Einträge; Task 0b und V ohne Commit; Arbeits-Tasks ohne K, V, 0b: 0-4). Task 4 hat zwei Commits (Teil 1 vor, Teil 2 nach Kern-T26). Kern-Tasks T1-T30 im Referenzplan.
 - Spec-Gates: Task 0 (Kinder-Addendum); #1188 per Referenz auf APPROVED Spec.
 - PR-Form: max. 2 PRs, ein Commit je Task (Entscheidungen 17, 52): F-PR1 ausführbare Tasks, F-PR2 Task 3 und Task 2.
-- Entscheidungen 5, 17, 19, 26, 34 (F-neu-1..6), 35, 49, 51, 52 als "Entscheidungen (beantwortet)" referenziert; Punkt 1 (#1201 Projektion) durch 51 beantwortet (Rest-Gate Task 0b), Punkt 2 (GitLab-Wert) offen.
+- Entscheidungen 5, 17, 19, 26, 34 (F-neu-1..6), 35, 49, 51, 52, 56, 57 als "Entscheidungen (beantwortet)" referenziert; Punkt 1 (#1201 GitHub) durch 51, Punkt 2 (GitLab `type::bug`) durch 57 beantwortet (Rest-Gate Task 0b für beide Werte).
 - Kein TBD/TODO-Platzhalter; offene Punkte stehen unter "Offene Entscheidungen (neu, ungeklaert)" bzw. "Nicht verifiziert".
 - Signaturen mit Evidenz: `_build_arg_parser` (`scripts/sync.py:217`), `_handle_backup` (`scripts/lib/cli_commands.py:1060`), `_render_git_issue_naming` (`scripts/lib/conventions.py:277`), `_validate_config` (`scripts/lib/config.py:636`); `render_priority_table` ist ausdrücklich als nach Kern-T9 zu verifizieren markiert.
 - Reihenfolge E -> F-Kern -> D-Strom A (#1181) -> #1141 (D-Plan) benannt; #1141-Konflikt durch Entscheidung 35 aufgelöst.
