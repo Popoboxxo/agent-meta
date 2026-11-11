@@ -945,6 +945,19 @@ Neue Zaehler: A 11, B 13, C 11, D 8, E 6, F 6, G 7, H 11, I 17 = **90**. Sweep u
 
 PR-Schnitt: grundsaetzlich ein PR je Phase (Entscheidung 17). Ausnahmen: #1086i (eigener PR nach dem letzten Phase-C-PR, Entscheidung 18), #1209 (eigene Spec, eigener PR), Regel 52 (je Phase hoechstens ein Nachfolge-PR fuer gesperrte/spec-gesteuerte Tasks) und Phase I (Doku-PR je Issue, Umsetzung in J-Phasen J1, J2, ... mit eigenem Plan und PR, Entscheidung 53).
 
+## Entscheidungen 54-57 eingearbeitet
+
+Quelle: Roadmap Abschnitt 7d. Commits (Subjects `apply decisions 54-57 to ...`): Roadmap = `888ecfa4`, C = `d55fe907`, C-1086i = `1361f2fe`, E = `08906635`, F = `05fcf68a`, G = `12f853b3`, H = `7d3220b8`, I = `428c42e7`. A, B, D ohne Aenderung.
+
+| Entscheidung | Dateien | Aenderung in einem Satz | Commit-SHA |
+|---|---|---|---|
+| 54 (O-H5, #1167; #339) | Roadmap, H, I | REQ-Format strikt ein Bereich `REQ-<BEREICH>-<NN>`; Fixture `REQ-L2-AT-018` wird abgelehnt, #339 passt sich bei Neufreigabe an. | `888ecfa4`, `7d3220b8`, `428c42e7` |
+| 55 (#1000 Teilfrage) | Roadmap, C | agent-meta behaelt `.meta-viz/`; Warnung `progress.checkpoint-dir-ignored` dokumentiert hingenommen, da kein Unterdrueckungs-Key existiert (C Task 0b `:190`, Task 13 Step 4 `:373`, Beleg `scripts/lib/progress_paths.py:41-43`). | `888ecfa4`, `d55fe907` |
+| 56 (Defaults) | Roadmap, C, C-1086i, E, F, G, H, I | O-H6/O-H7, E U1-U4/U7, #1195 >30 Quellen (neuestes Backup je Quelle bleibt), #1086i als Nachfolge-PR nach dem letzten C-PR, F nicht vor E-Kern, gemeinsame Phase-I-Concepts im Doku-PR des frueheren Issues. | `888ecfa4`, `d55fe907`, `1361f2fe`, `08906635`, `05fcf68a`, `12f853b3`, `7d3220b8`, `428c42e7` |
+| 57 (#1201 GitLab) | Roadmap, F | GitLab-Projektion `type::bug` mit Trenner aus Host-Config-Key; Task 2 bleibt bis Task 0b (beide Werte) gesperrt. | `888ecfa4`, `05fcf68a` |
+
+Zuordnung per Diff-Grep nach Entscheidungsnummern je Commit; C-1086i nennt 54/55/57 nur als "nicht zutreffend" (nicht gezaehlt). Zaehler unveraendert 90.
+
 ## Gesamtliste / Zaehler / offene Entscheidungen / Nicht verifiziert
 
 ### (i) Zaehler je Plan
@@ -969,39 +982,30 @@ Verbleibende ERROR (final 45): alle (a) neu geplante Dateien/Symbole oder (c) Ge
 
 ### (ii) Verbleibende echte User-Entscheidungen
 
-Stand nach Entscheidungen 39-53. Nur noch offene Fragen; jede in der genannten Plan-Stelle nachgelesen. "Aufgaben" (kein User-Entscheid) stehen getrennt darunter.
+Stand nach Entscheidungen 54-57. Nur noch offene Fragen; jede per Grep in der genannten Plan-Stelle nachgelesen (kein Plan beantwortet sie). "Aufgaben" (kein User-Entscheid) stehen getrennt darunter.
 
 | Plan | ID | Frage | Beleg |
 |---|---|---|---|
-| G | G-O1 | Probe-Art und Evidenzpfad, mit denen G-N1 final wird | G "Offene Entscheidungen" |
-| G | G-O3 | Kostenfreigabe fuer Task 5/6 (echte Provider-Laeufe) | G "Offene Entscheidungen" |
-| H | O-H2 | REQ-Regex `\d{2}` oder `\d{2,3}`? | H `:141` ff. |
-| H | O-H5 | Mehrteilige REQ-Bereiche (#339 `REQ-L2-AT-018`) zulassen? | H `:141` ff. |
-| H | O-H6 | Darf H die Opencode-Allow-Liste aendern? | H `:141` ff. |
-| H/G | O-H7 | Merge-Reihenfolge G/H (nicht dateidisjunkt): laut Wellenplan G vor H, bitte bestaetigen | H `:146`, Roadmap 7c |
-| H | H-neu | Was gilt, wenn eine Gate-Task auch beim H2-Schnitt (Nachfolge-PR) nicht APPROVED ist? (durch 52 nicht geregelt) | H `:80` |
-| C-1086i | C1086i-U1 (bedingt) | `managed_block.py` > 600 Zeilen: Budget-Ausnahme oder Teilung? Nur falls Messung ausloest | C-1086i "Offene Entscheidungen" |
-| C/C-1086i | 18 vs. 52 | Startet #1086i nach dem **letzten** Phase-C-PR (Nachfolge-PR `fix/phase-c-sync-config-gated`, da C-Tasks 7/8 `context.py` aendern)? Bitte bestaetigen | C `:387` (Task 15), C-1086i `:31`, "Offene Entscheidungen" |
-| C | Task 6 / 42 | Mehr als 30 Quellen in einem Dir: neuestes Backup je Quelle behalten (Plan-Invariante "Total-Limit nur oberhalb Quellen x 1") oder hart auf 30 kappen wie im Wortlaut von 42? | C Task 6 Step 1 (Invariante dort angenommen, nicht im Abschnitt "Offene Entscheidungen") |
-| C | #1000-Teilfrage | Stellt dieses Repo `progress.checkpoint-dir` auf einen getrackten Ort um? | C "Offene Entscheidungen", Roadmap 7c |
-| E | U1-U7 | #1209-Spec-Inhalte (Gate-Form, `files`/`file`, Suffix-Match, Default, Umfang, AC-05, Doku-Ort) | E `:482` ff., Spec-Freigabe E-T7 |
-| E | Szenarien 95-98 | Zuordnung der Szenarien 95-98 je Modus ist Wrapper-Vorschlag; Entscheidung 49 legt sie nicht fest | E `:500`, E-B0-T2 |
-| F | F-offen-2 | #1201 GitLab-Projektion (51 nennt nur GitHub) | F `:238` |
-| F | F vor E-Kern? | Darf F vor dem E-Kern (#1186) starten? 49 hebt nur die #1187-Sperre auf; Kette und Task K haengen weiter an #1186 | F `:26-28`, `:68` |
-| F | Task 0b | User-Freigabe der Referenzplan-Aenderung K-7/F-1 (#1201) | F `:118`, `:237` |
-| E | #1187 reopen | User muss #1187 wieder oeffnen (nicht eigenmaechtig) | E `:25`, `:133`; Roadmap 8 |
-| I | #339-OQ12/R2 | `sub_components`-Schematiefe; Wrapper-Agent R2 oder `--validate-se` in CI? | I `:372` |
-| I | #329/#330 | Baseline-Freeze in `project.yaml`; Rolle der Metrik | I `:372` |
-| I | #1004 | Quelle `max_concurrent_agents`; Graph-Format Mermaid/ASCII | I `:372` |
-| I | #957 | MVP-Set-Feinschnitt | I `:372` |
-| I | gemeinsame Concepts | #329/#330 und #676/#1106 im Doku-PR des frueheren Issues (Plan-Ableitung), bitte bestaetigen | I `:92`, `:307` |
-| Roadmap | Konflikt 6 | Zuschnitt der uebrigen D-Streams | Roadmap 7c, 8 |
+| G | G-O1 | Probe-Art und Evidenzpfad, mit denen G-N1 final wird | G `:110` |
+| G | G-O3 | Kostenfreigabe fuer Task 5/6 (echte Provider-Laeufe): Kostenschaetzung + ausdrueckliches User-Ja | G `:112` |
+| H | O-H2 | REQ-Regex `\d{2}` oder `\d{2,3}`? Erst nach Task-19-Messung | H `:146` |
+| C-1086i | C1086i-U1 (bedingt) | `managed_block.py` > 600 Zeilen: Budget-Ausnahme oder Teilung? Nur falls Messung ausloest | C-1086i `:398` |
+| E | U5/U6 | #1209-Spec: Umfang der Templates mit Gates (U5); Inhalt der Vertragsaenderung AC-05 (U6) | E `:339-340` |
+| E | Szenarien 95-98 | Zuordnung je Modus ist Vorschlag des Wrapper-Plans, nicht aus 49 | E `:170`, E-B0-T2 |
+| H | H-Gate | Was gilt, wenn eine Gate-Task auch beim H2-Schnitt (Nachfolge-PR) nicht APPROVED ist? | H `:81` |
+| F | Task 0b | User-Freigabe der Referenzplan-Aenderung K-7/F-1, beide Werte (`bug`, `type::bug`) | F `:118-123` |
+| E | #1187 reopen | User muss #1187 wieder oeffnen (User-Aktion) | E `:25` |
+| I | #339-OQ12/R2 | `sub_components`-Schematiefe; Wrapper-Agent R2 oder `--validate-se` in CI? | I `:107` |
+| I | #329/#330 | Baseline-Freeze in `project.yaml`; Rolle der Metrik | I `:116` |
+| I | #1004 | Quelle `max_concurrent_agents`; Graph-Format Mermaid/ASCII | I `:208` |
+| I | #957 | MVP-Set-Feinschnitt | I `:199` |
+| Roadmap | Konflikt 6 | Zuschnitt der uebrigen D-Streams | Roadmap 7d "Weiterhin offen", 8 |
 
-Summe: 23 offene Zeilen (davon 1 bedingt: C1086i-U1; E U1-U7 als eine Zeile).
+Summe: 14 offene Zeilen (davon 1 bedingt: C1086i-U1). Roadmap 7d listet zusaetzlich "C Task 6 Details ueber 56 hinaus"; C `:399` setzt 56 um, keine Restfrage im Plan, daher nicht gezaehlt.
 
 Aufgabe, keine Frage: D Task 2a (#1172 Machbarkeit Provider-Permission) - Ergebnis ausstehend, entscheidet ueber Task 2b.
 
-Beantwortet (Entscheidung 39-53):
+Beantwortet (Entscheidung 39-57):
 
 | Frage | Entscheidung |
 |---|---|
@@ -1009,7 +1013,7 @@ Beantwortet (Entscheidung 39-53):
 | C U1 | 40 |
 | C U2 | 41 |
 | C U3 | 42 |
-| C U4 | 43 (Teilfrage `progress.checkpoint-dir` offen) |
+| C U4 | 43 (Teilfrage `progress.checkpoint-dir` -> 55) |
 | C U5 | 44 |
 | C U9 | 45 |
 | C U11 | 46 |
@@ -1020,6 +1024,10 @@ Beantwortet (Entscheidung 39-53):
 | F-offen-1 | 51 |
 | G-O2, O-H4, O-H8 | 52 |
 | I-UMS (Phase-I-Schnitt) | 53 |
+| O-H5 (#339 strikt `REQ-<BEREICH>-<NN>`) | 54 |
+| #1000-Teilfrage checkpoint-dir | 55 (agent-meta behaelt `.meta-viz/`; Warnung dokumentiert hingenommen, da kein Unterdrueckungs-Key im Code; C Task 0b `:190` / Task 13 `:373` zitieren `scripts/lib/progress_paths.py:41-43`) |
+| O-H6, O-H7, E U1-U4/U7, #1195 >30 Quellen, #1086i (18 vs. 52: Nachfolge-PR nach dem letzten C-PR), F nicht vor E-Kern, Phase-I gemeinsame Concepts | 56 |
+| F-offen-2 (#1201 GitLab `type::bug`) | 57 |
 
 ### (iii) Nicht verifiziert (konsolidiert)
 
@@ -1036,7 +1044,11 @@ Beantwortet (Entscheidung 39-53):
 - Neu: Anker des #1187-Plans (Basis `aaed14c2`) nicht gegen `9aa0e0c0` nachgemessen (E `:500`, E-B0-T1 Step 2).
 - Neu: Dateireihenfolge H/G (O-H7) nur aus dem Wellenplan abgeleitet, Ueberlappung nicht neu gemessen.
 - Neu: Zuordnung "Entscheidung -> Datei" in der Tabelle oben per Diff-Grep, keine Volllesung jedes Plans; C-1086i-Commit-SHA beim Schreiben noch nicht vorhanden.
+- Neu (Entscheidungen 54-57): Unterdrueckungsweg zu 55 - kein Config-Key existiert (`scripts/lib/progress_paths.py:41-43`), die Warnung wird hingenommen; Ausgabeflaeche der Warnung legt erst die #1000-Spec fest.
+- Neu: GitLab-Trenner-Key (57) ist durch den Referenzplan plan-eingefuehrt (`config/issue-conventions-presets.yaml`, `config/issue-adapters.yaml`), auf origin/main nicht vorhanden (F `:183`).
+- Neu: Ziffernzahl N im REQ-Regex offen (O-H2), Task-19-Messung steht aus.
+- Neu: `_MODE_FILES`/`_MODE_INLINE` sind plan-eingefuehrte Namen (0 Treffer in `scripts/`, E `:334`).
 
 ### (iv) Phasen-Zaehler
 
-Geaendert durch Entscheidung 49: A 11, B 13, C 11, D 8, **E 6**, F 6, G 7, H 11, I 17 = **90**. Sweep unveraendert: ECHT_OFFEN 57, TEILWEISE 24, SCHON_GEBAUT 7, DOPPELT 1 = 89 (Roadmap `:29-33`); #1187 zaehlt separat (nicht im Sweep). Phase I: Zaehler 17 bleibt, Schnitt nach 53 (Doku-PR je Issue, J-Phasen).
+Geaendert durch Entscheidung 49: A 11, B 13, C 11, D 8, **E 6**, F 6, G 7, H 11, I 17 = **90**. Sweep unveraendert: ECHT_OFFEN 57, TEILWEISE 24, SCHON_GEBAUT 7, DOPPELT 1 = 89 (Roadmap `:29-33`); #1187 zaehlt separat (nicht im Sweep). Phase I: Zaehler 17 bleibt, Schnitt nach 53 (Doku-PR je Issue, J-Phasen). Entscheidungen 54-57 aendern keinen Zaehler: A11 B13 C11 D8 E6 F6 G7 H11 I17 = 90.
