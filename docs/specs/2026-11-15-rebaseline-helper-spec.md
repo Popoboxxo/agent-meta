@@ -3,7 +3,7 @@
 > Plan: `docs/plans/2026-11-15-rebaseline-helper-plan.md`
 > Datum: 2026-11-15 | Entscheidung: E-10 | Roadmap: `docs/plans/2026-11-15-master-roadmap.md` P4 / PR 1.3 | Issues: #1237, #1115 (Duplikat-Teil)
 > Klasse: M (siehe Abschnitt Klassifikation)
-> Freigabe: E-10 sah `APPROVED (User, 2026-11-15)` vor; die Nutzerfreigabe ist am 2026-11-16 erteilt, Status daher `APPROVED (User, 2026-11-16)` gemäß E-10. Weitere Fragen (Abschnitt „Offene Fragen“: OF-2/3/4/7/8/9) bleiben offen. Ob `--validate-spec-plan` die Status `DRAFT` und `APPROVED` akzeptiert, ist UNBELEGT (OF-8; Rule `spec-plan-workflow` und Validator-Code nicht verifiziert; vor Task 0 per Lauf prüfen).
+> Freigabe: E-10 sah `APPROVED (User, 2026-11-15)` vor; die Nutzerfreigabe ist am 2026-11-16 erteilt, Status daher `APPROVED (User, 2026-11-16)` gemäß E-10. Weitere Fragen (Abschnitt „Offene Fragen“: OF-2/3/4/7/9) bleiben offen. OF-8 geklärt: `--validate-spec-plan` akzeptiert `APPROVED (...)` (Regex `_APPROVED_RE`, `scripts/lib/consistency/spec_plan.py:91-93`); `DRAFT` würde bei einem Plan mit Tasks als ERROR gemeldet.
 > PR-Hinweis: PR-Text referenziert `Refs #1237` (kein Closing-Keyword), da #1237 Empfehlung 2 hier ausdrücklich nicht gelöst wird.
 
 ## Klassifikation
@@ -222,7 +222,7 @@ Rollback: bei Exit 3/4 stellt der Helper aus dem Preflight-Snapshot alle von ihm
 
 ## Offene Fragen
 
-Die sieben Fragen der Vorversion sind im Abschnitt Entscheidungen beantwortet. OF-1, OF-5, OF-6 sind entschieden (Nutzer, 2026-11-16) und blockieren die Freigabe nicht mehr. Verbleibend offen: OF-2/3/4/7 (nicht blockierend), OF-8 (vor Plan Task 0), OF-9 (vor Plan Task 11).
+Die sieben Fragen der Vorversion sind im Abschnitt Entscheidungen beantwortet. OF-1, OF-5, OF-6 sind entschieden (Nutzer, 2026-11-16) und blockieren die Freigabe nicht mehr. Verbleibend offen: OF-2/3/4/7 (nicht blockierend), OF-9 (vor Plan Task 11); OF-8 geklärt.
 
 ### Offene Fragen (Nutzerentscheidung) mit Empfehlung
 
@@ -235,7 +235,7 @@ Die sieben Fragen der Vorversion sind im Abschnitt Entscheidungen beantwortet. O
 | OF-5 | Log-Kommentarzeile über `_FIXTURE_TREES` | (a) Verzicht (nur Digest-Literal patchen; maschinenlesbarer Log in `.meta-config/rebaseline-log.jsonl`); (b) Ausnahme: Helper hängt Kommentarzeile an | **ENTSCHIEDEN (Nutzer, 2026-11-16): (a) Verzicht** | AC 20 bleibt „alle anderen Zeilen byte-identisch“; Datenfluss Schritt 6 patcht nur das Digest-Literal; Log nur in `.meta-config/rebaseline-log.jsonl` |
 | OF-6 | Scratch-Pfad bei deaktiviertem Tmp-Sink | (a) Exit 2 mit Hinweis; (b) Fallback Systemtemp (Containment-Ausnahme, schwächer) | **ENTSCHIEDEN (Nutzer, 2026-11-16): (a) Exit 2 mit Hinweis** | C2/C3: Helper nur mit aktivem Tmp-Sink lauffähig; kein Systemtemp-Fallback |
 | OF-7 | Skill-Verweis (`conventions`) bei Template-Quelle | (a) Verweis nur in `howto/`/Docs; (b) Skill-Quelle editieren + Rebaseline mit dem Helper (Henne-Ei) | (a) bis Skill-Quelle verifiziert | AC 17, Plan Task 10 |
-| OF-8 | `--validate-spec-plan` und Status `DRAFT` | Per Lauf prüfen (UNBELEGT) | Vor Task 0 testen | Task 0 Step 2 |
+| OF-8 | `--validate-spec-plan` und Status `DRAFT` | — | **GEKLÄRT:** `APPROVED (...)` wird akzeptiert (`scripts/lib/consistency/spec_plan.py:91-93`, `_APPROVED_RE`); `DRAFT` bei Plan mit Tasks → ERROR | Task 0 Step 2 erfüllt |
 | OF-9 | Schreibziele von `sync.py` (Schema-Enum-Pfade, weitere getrackte Ausgaben) für die Gate-Allowlist | (a) Probelauf `sync.py --config` auf Scratch-Kopie und `git status` auswerten; (b) Schema-Module per Read durchgehen | (a) vor Task 11 | Gate-Allowlist (Diff-Gate 1.), AC 4/6 |
 
 ## Abhängigkeiten

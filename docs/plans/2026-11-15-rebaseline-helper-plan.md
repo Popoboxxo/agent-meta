@@ -1,7 +1,7 @@
 ---
 pipeline_stages:
   implement: 1
-status: geplant
+status: umgesetzt (Tasks 0-10; Task 11 offen)
 date: 2026-11-15
 spec: docs/specs/2026-11-15-rebaseline-helper-spec.md
 spec-status: APPROVED (User, 2026-11-16)
@@ -50,7 +50,7 @@ branch: feat/rebaseline-helper
 ## Tasks
 
 ### Task 0: Spec freigeben und committen (Gate: P3 #1246 gemerged, Reihenfolge P3 -> P4)
-> Gate-Stand: P3 = PR #1291 ist GEMERGT (Merge-Commit 84e849ed) → Gate P3 erfüllt. Spec-Gate erfüllt: Spec APPROVED (User, 2026-11-16). #1291 ändert `tests/fixtures/topology-golden/schema-property-paths.json` (reine Pfadliste, hash-neutral laut Analyse); Roadmap P3 „RB keiner“ bleibt konsistent. Zusätzlich: OF-1/5/6 sind entschieden (Nutzer, 2026-11-16); verbleibend offen: OF-8 (vor Task 0; Akzeptanz von `DRAFT`/`APPROVED` durch `--validate-spec-plan` ist UNBELEGT), OF-9 (vor Task 11), OF-2/3/4/7 nicht blockierend.
+> Gate-Stand: P3 = PR #1291 ist GEMERGT (Merge-Commit 84e849ed) → Gate P3 erfüllt. Spec-Gate erfüllt: Spec APPROVED (User, 2026-11-16). #1291 ändert `tests/fixtures/topology-golden/schema-property-paths.json` (reine Pfadliste, hash-neutral laut Analyse); Roadmap P3 „RB keiner“ bleibt konsistent. Zusätzlich: OF-1/5/6 sind entschieden (Nutzer, 2026-11-16); OF-8 geklärt (`--validate-spec-plan` akzeptiert `APPROVED (...)`, `scripts/lib/consistency/spec_plan.py:91-93`; `DRAFT` wäre bei Plan mit Tasks ERROR); verbleibend offen: OF-9 (vor Task 11), OF-2/3/4/7 nicht blockierend.
 **Agent:** documenter
 **Depends on:** keine
 **Files:**
@@ -214,22 +214,22 @@ Verweise: Entscheidung E-10, Roadmap `docs/plans/2026-11-15-master-roadmap.md` P
 
 ## Umsetzungsstand
 
-- [ ] Task 0 Spec freigeben und committen
-- [ ] Task 1 Root-Auflösung und Runner
-- [ ] Task 2 Snapshot und Rollback
-- [ ] Task 3 Diff-Gate
-- [ ] Task 4 Pin-Registry und Detektoren
-- [ ] Task 5 Schritte ac01, standalone, sync, topology, digests
-- [ ] Task 6 Ceiling-Report, Log, Exit-Codes
-- [ ] Task 7 run_pipeline, Verify und Idempotenzlauf
-- [ ] Task 8 Entrypoint und CLI
-- [ ] Task 9 Strukturtests und Provider-Agnostik
-- [ ] Task 10 Doku, Skill-Verweis, CHANGELOG
+- [x] Task 0 Spec freigeben und committen
+- [x] Task 1 Root-Auflösung und Runner
+- [x] Task 2 Snapshot und Rollback
+- [x] Task 3 Diff-Gate
+- [x] Task 4 Pin-Registry und Detektoren
+- [x] Task 5 Schritte ac01, standalone, sync, topology, digests
+- [x] Task 6 Ceiling-Report, Log, Exit-Codes
+- [x] Task 7 run_pipeline, Verify und Idempotenzlauf
+- [x] Task 8 Entrypoint und CLI
+- [x] Task 9 Strukturtests und Provider-Agnostik
+- [x] Task 10 Doku, Skill-Verweis, CHANGELOG
 - [ ] Task 11 Verifikation
 
 ## Risiken
 
-- Spec ist APPROVED (User, 2026-11-16); Task 0 bleibt Gate (OF-8 vor Task 0 offen; P3/#1291 gemergt), kein Code davor.
+- Spec ist APPROVED (User, 2026-11-16); Task 0 bleibt Gate (OF-8 geklärt; P3/#1291 gemergt), kein Code davor.
 - Skill-Verweis (Task 10) kann eine Template-Änderung mit Rebaseline sein; sonst entsteht die Henne-Ei-Situation, den Helper vor seiner Fertigstellung zu brauchen.
 - `importlib`-Kopplung an `tests/test_ac01_render_identity.py` (Modul-Seiteneffekte); Fallback: Funktionen nach `scripts/lib/` extrahieren.
 - Matrix-Render ist langsam; Render-Ergebnis zwischen Schritt 2 und Idempotenzlauf wiederverwenden.
@@ -242,5 +242,5 @@ Verweise: Entscheidung E-10, Roadmap `docs/plans/2026-11-15-master-roadmap.md` P
 - Jeder Task mappt auf genau eine Rolle; jedes Akzeptanzkriterium der Spec (1-22) ist über Task und AC-Nummer abgedeckt: 7, 8 (Task 1), 1, 2, 3 (Task 8; 8 zusätzlich Task 1), 4 (Task 3, 5), 5 (Task 5, 7), 6 (Task 2, 3), 9-10, 18-20 (Task 5), 11-12, 14 (Task 6), 13 (Task 4, 7), 15 (Task 2, 7), 21-22 (Task 7), 16 (Task 9), 17 (Task 10).- `Files:`/`Interfaces:` vollständig; alle Tasks sequentiell, gemeinsame Dateien (`scripts/lib/rebaseline.py`, `tests/test_rebaseline_helper.py`) werden strikt nacheinander fortgeschrieben.
 - `pipeline_stages` deckt die einzige `plan-driven`-Stage (`implement`) ab.
 - Spec-Entscheidungen 1-7 sind in Tasks 1, 3, 4, 5, 6, 7 abgebildet; AC 18-20 in Task 5; P3-Reihenfolge in Task 0.
-- OF-1/5/6 entschieden (Nutzer, 2026-11-16): Exit 6 bei Rest-Drift, Verzicht auf Log-Kommentar, Scratch bei deaktiviertem Sink → Exit 2. Verbleibend offen: OF-2/3/4/7 (nicht blockierend; Plan folgt vorläufig den Empfehlungen: importlib, eigenes Script), OF-8 vor Task 0, OF-9 vor Task 11.
+- OF-1/5/6 entschieden (Nutzer, 2026-11-16): Exit 6 bei Rest-Drift, Verzicht auf Log-Kommentar, Scratch bei deaktiviertem Sink → Exit 2. Verbleibend offen: OF-2/3/4/7 (nicht blockierend; Plan folgt vorläufig den Empfehlungen: importlib, eigenes Script), OF-8 geklärt, OF-9 vor Task 11.
 - Effort-Schätzung: `effort-estimator` (Textverweis, hier bewusst nicht berechnet).
