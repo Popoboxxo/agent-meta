@@ -1472,8 +1472,6 @@ def _sync_stage_per_provider(
                        platform_vars=platform_vars, variables=provider_variables,
                        rules_dir=pc.get("rules_dir"), provider=provider,
                        provider_config=provider_config)
-            sync_speech_mode(agent_meta_root, project_root, config, log, args.dry_run,
-                             rules_dir=pc.get("rules_dir"))
         _cleanup_retired_rules_dirs(project_root, config, provider_config, providers,
                                     pc, log, args.dry_run)
         if pc.get("skills_dir") and pc.get("context_file"):
@@ -1488,6 +1486,13 @@ def _sync_stage_per_provider(
             sync_embedded_rule_files(agent_meta_root, project_root, config, log,
                                      args.dry_run, variables=provider_variables,
                                      provider=provider, provider_config=provider_config)
+        # speech-mode is provider-aware: native-rules providers get <rules_dir>/
+        # speech-mode.md, embed-only providers get it in the managed block via
+        # _build_managed_block(). Route EVERY provider here (not just has_rules)
+        # so 'full' also clears stale rule files from former native configs.
+        sync_speech_mode(agent_meta_root, project_root, config, log, args.dry_run,
+                         rules_dir=pc.get("rules_dir"), provider=provider,
+                         provider_config=provider_config)
         # MCP: generate rule files + provider configs + collect gitignore entries
         try:
             mcp_extras = generate_mcp_artifacts(

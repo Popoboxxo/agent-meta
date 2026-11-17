@@ -801,16 +801,33 @@ def sync_speech_mode(
     log: SyncLog,
     dry_run: bool,
     rules_dir: str | None = None,
+    provider: str = "Claude",
+    provider_config: dict | None = None,
 ):
-    """Copy speech/<mode>.md to .claude/rules/speech-mode.md.
+    """Sync the configured ``speech/<mode>.md`` for ONE provider.
 
-    - 'full' (default): removes any existing speech-mode rule (no rule = default behavior).
-    - Any other mode: copies speech/<mode>.md as .claude/rules/speech-mode.md.
+    The output channel is provider-correct, mirroring sync_rules() /
+    sync_embedded_rule_files() (issue: speech-mode was hardcoded to the Claude
+    rules dir and only ever called for has_rules providers, so embed-only
+    providers silently ignored the configured communication style):
 
-    The rule is tracked in .claude/rules/.agent-meta-managed so stale entries are
-    cleaned up by sync_rules on the next run. We also handle it directly here for
-    the 'full' -> 'full' no-op and 'full' -> remove transition.
+      * ``has_rules: true``  -> ``<rules_dir>/speech-mode.md`` (Claude, Continue,
+        ...), tracked in the rules dir's ``.agent-meta-managed``.
+      * embed-only (``has_rules: false`` + ``context-embedded-rules``) -> no rule
+        file; ``_build_managed_block()`` embeds the speech content into the
+        shared context file (AGENTS.md). Kept as a routed no-op here so every
+        provider passes through the same entry point and ``full`` still clears
+        a stale rule file left over from a former native-rules configuration.
+
+    ``full`` (default) removes any existing speech-mode rule FILE (both
+    channels) and drops its managed-index entry. The embedded variant disappears
+    on the next managed-block regeneration because ``full`` contributes no
+    embedded rule — idempotent in both directions.
     """
+    pc = (provider_config or {}).get(provider, {}) if provider_config else {}
+    # Legacy callers that pass no provider_config keep the historic file channel.
+    has_rules = pc.get("has_rules", True) if pc else True
+
     mode = config.get("speech-mode", "full")
     target_dir = project_root / (rules_dir or CLAUDE_RULES_DIR)
     target_path = target_dir / SPEECH_RULE_FILENAME
@@ -829,6 +846,18 @@ def sync_speech_mode(
             lines = [l for l in managed_index_path.read_text(encoding="utf-8").splitlines()
                      if l.strip() and l.strip() != SPEECH_RULE_FILENAME]
             managed_index_path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        return
+
+    if not has_rules:
+        # Embed-only provider (e.g. Opencode): the content reaches the provider
+        # through the managed block (see context._build_managed_block). Writing
+        # a <rules_dir>/speech-mode.md here would target a non-existent native
+        # rules dir — and, worse, strand a file in another provider's rules dir
+        # via the CLAUDE_RULES_DIR fallback. Do nothing to the file channel.
+        log.note(
+            pc.get("context_file") or "context file",
+            f"speech-mode '{mode}' embedded via managed block (no native rules_dir)",
+        )
         return
 
     source_path = agent_meta_root / SPEECH_DIR / f"{mode}.md"

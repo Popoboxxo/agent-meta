@@ -1207,7 +1207,10 @@ Skill-Dateien in das provider-spezifische Skills-Verzeichnis.
 **Beschreibung:** agent-meta unterstützt 6 Kommunikationsmodi: `full` (Standard),
 `short` (kurz & prägnant), `childish` (kindlich), `caveman` (Höhlenmensch), `asozial`
 (unhöflich), `submissive` (unterwürfig). Der Modus wird via `speech-mode` in project.yaml
-gesetzt und generiert eine Rule `speech/<mode>.md` → `.claude/rules/speech-mode.md`.
+gesetzt. Die Rule `speech/<mode>.md` wird provider-korrekt ausgeliefert: Provider mit
+nativen Rules (`has_rules: true`, z.B. Claude `.claude/rules/`, Continue `.continue/rules/`)
+erhalten `<rules_dir>/speech-mode.md`; Embed-Only-Provider (z.B. OpenCode, Gemini, mammouth)
+erhalten den Inhalt im managed Block ihrer `context_file` (`AGENTS.md`).
 
 ### 10.1 Speech Modes — Claude — Standard Modus (full)
 
@@ -1249,17 +1252,18 @@ gesetzt und generiert eine Rule `speech/<mode>.md` → `.claude/rules/speech-mod
 
 **Schritte:**
 1. Führe `python scripts/sync.py` aus
-2. Öffne `.gemini/rules/speech-mode.md`
+2. Öffne `AGENTS.md` und suche im managed Block nach `Kommunikationsstil: Submissive`
+   (Gemini ist seit beta.8 embed-only: `has_rules: false`, `.gemini/rules/` wird nicht beschrieben)
 3. Prüfe: Inhalt entspricht `speech/submissive.md`
 4. Prüfe: Rule enthält Anweisungen für devote/unterwürfige Kommunikation
 5. Starte einen Agenten — prüfe ob der submissive Ton verwendet wird
 6. Prüfe: Der Agent verwendet "Meister"/"Herrin"-Anrede oder ähnlich devote Formulierungen
 
 **Erwartetes Ergebnis:**
-- Speech-Mode Rule wird korrekt in das Provider-Regelverzeichnis kopiert
+- Speech-Mode Rule wird korrekt in den gemeinsamen managed Block von `AGENTS.md` eingebettet
 - Rule enthält vollständige Kommunikationsanweisungen für den submissiven Modus
 - Agenten kommunizieren im gewählten Modus
-- Rule wird als managed-Datei getrackt
+- Der eingebettete Block wird bei jedem Sync regeneriert (idempotent)
 
 **Tatsächliches Ergebnis:**
 - _(Platzhalter für Tester)_
@@ -1279,17 +1283,18 @@ gesetzt und generiert eine Rule `speech/<mode>.md` → `.claude/rules/speech-mod
 
 **Schritte:**
 1. Führe `python scripts/sync.py` aus
-2. Öffne `.opencode/rules/speech-mode.md` (falls vorhanden — Opencode hat kein natives Rules-Verzeichnis)
+2. Öffne `AGENTS.md` und suche im managed Block nach `Kommunikationsstil: Caveman`
+   (OpenCode hat kein `.opencode/rules/` — die Rule wird eingebettet, nicht als Datei)
 3. Prüfe: Speech-Mode wurde als Teil des Agent-Kontexts integriert
 4. Prüfe: Inhalt entspricht der Höhlenmenschen-Kommunikation (kurze Sätze, einfache Worte)
 5. Starte einen Agenten — prüfe ob Höhlenmenschen-Stil verwendet wird
 6. Setze zurück auf `speech-mode: full` und sync
 
 **Erwartetes Ergebnis:**
-- Speech-Mode wird auf Opencode angewandt (soweit unterstützt)
+- Speech-Mode wird auf Opencode angewandt — eingebettet in `AGENTS.md`
 - Agenten kommunizieren im Caveman-Stil
-- Bei Opencode ohne natives Rules-Verzeichnis wird der Modus anderswo integriert
-- Zurücksetzen auf "full" entfernt den Override
+- Keine `.opencode/rules/speech-mode.md` (kein natives Rules-Verzeichnis)
+- Zurücksetzen auf "full" entfernt den eingebetteten Block beim nächsten Sync
 
 **Tatsächliches Ergebnis:**
 - _(Platzhalter für Tester)_

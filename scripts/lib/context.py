@@ -2377,6 +2377,7 @@ def _build_managed_block(
 ) -> str:
     from .delegation_table import exclude_name_only, get_active_agents_data
     from .rules import (
+        SPEECH_DIR,
         collect_rule_sources,
         filter_skill_tables,
         has_skill_table,
@@ -2791,6 +2792,32 @@ def _build_managed_block(
                     )
         except ImportError:
             pass
+
+        # speech-mode: embed-only providers (has_rules: false + context-embedded-rules,
+        # e.g. Opencode, or any provider sharing their context_file) have no native
+        # rules_dir to receive <rules_dir>/speech-mode.md. The speech rule must
+        # travel through the same managed block as every other rule, otherwise
+        # the configured communication style silently has no effect for them.
+        # 'full' (default) contributes nothing -> the next managed-block
+        # regeneration removes any previous speech section automatically, which
+        # makes both the switch back to 'full' and repeated syncs idempotent.
+        _speech_mode = config.get("speech-mode", "full")
+        if _speech_mode != "full":
+            _speech_src = agent_meta_root / SPEECH_DIR / f"{_speech_mode}.md"
+            if _speech_src.exists():
+                _speech_rel = f"speech/{_speech_mode}.md"
+                _speech_content = substitute(
+                    _speech_src.read_text(encoding="utf-8"), local_vars, _speech_rel, log
+                )
+                _speech_content = strip_inactive_conditional_blocks(
+                    _speech_content, local_vars
+                )
+                embedded_rules.append({"content": _speech_content})
+            else:
+                log.warning(
+                    f"speech-mode '{_speech_mode}': source file not found at "
+                    f"{_speech_src} — not embedded"
+                )
 
     local_vars["embedded_rules"] = embedded_rules
     # Composition flags for agents-managed.md: embedded core rules render via

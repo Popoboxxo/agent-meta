@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+- **`speech-mode` now applies to every provider, including embed-only ones (#S6.3)**: previously
+  `sync_speech_mode()` was hardcoded to the Claude rules dir and only invoked for providers with
+  `has_rules: true`, so a configured style such as `speech-mode: caveman` silently had no effect
+  for OpenCode/mammouth (which load rules from the managed block of `AGENTS.md`). The function is
+  now provider-aware: native-rules providers still receive `<rules_dir>/speech-mode.md`, while
+  embed-only providers get the speech content embedded into the managed block by
+  `_build_managed_block()`. `full` clears both channels and repeated syncs are idempotent. Schema
+  description, example-config comments and the manual test scenario were corrected accordingly.
+
 ## [2.0.0-beta.8] - 2026-11-08
 
 ### Changed
