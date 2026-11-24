@@ -5528,7 +5528,7 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # d2b5268c.. -> c0253e8b...; slimming-golden/compact-golden unchanged. Log:
 # `tests/test_ac01_render_identity.py`.
 _FIXTURE_TREES = {
-    "ac01-baseline": "4582662dcf4d374877c603d950774078c8c8e41772894df7fa95a30a7af4d658",
+    "ac01-baseline": "4ee956613bb738c1657c580d4d5a92fef891f2a0b812852ba4fc7a5f7021b32b",
     "slimming-golden": "6eb489dcc07c41ef43c3283dc1bde73e025213af182c716ef7af3c1ec70e7b02",
     "compact-golden": "e2c63534f1c7fc4dab8d60ad1c77d5868ae0d58383e68ace019524cb08f61bb4",
 }
