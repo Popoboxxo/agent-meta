@@ -494,9 +494,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                          default=None,
                          help="Create a timestamped backup of provider directories "
                               "and project config. Pass provider names or omit for all. "
-                              "Use --label to add a description.")
-    parser.add_argument("--label", metavar="TEXT", default=None,
+                              "Use --backup-label to add a description.")
+    parser.add_argument("--backup-label", metavar="TEXT", default=None,
                         help="Optional label/description for --backup")
+    parser.add_argument("--label", metavar="TEXT", default=None,
+                        help="Deprecated alias of --backup-label")
     parser.add_argument("--restore", metavar="ARCHIVE",
                         help="Restore provider directories from a backup archive. "
                              "Use --restore-providers to select specific providers.")

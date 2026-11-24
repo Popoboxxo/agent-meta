@@ -1097,11 +1097,15 @@ def _handle_backup(ctx: _SyncContext) -> None:
     source_version = ctx.source_version
 
     mode = "backup"
+    if args.label is not None:
+        print("[DEPRECATED] --label is deprecated, use --backup-label",
+              file=sys.stderr)
+    label = args.backup_label if args.backup_label is not None else args.label
     provider_config = load_providers_config(agent_meta_root)
     targets = args.backup if args.backup else None
     result = create_backup(
         project_root, targets, provider_config, config, log,
-        label=args.label,
+        label=label,
         dry_run=args.dry_run,
         source_version=source_version,
     )
