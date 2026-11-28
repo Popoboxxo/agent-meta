@@ -43,7 +43,7 @@ pipeline_stages:
 ---
 
 ## Umsetzungsstand (Ledger)
-- [ ] T1 io.py Loader + `yaml_safe_load` + Fehler-Inventar + AST-Guard (AC 1-4 Kern)
+- [x] T1 io.py Loader + `yaml_safe_load` + Fehler-Inventar + AST-Guard (AC 1-4 Kern)
 - [ ] T2 G1-Umstellung + Hash-Gate (AC 3, 4, 12)
 - [ ] T3 C2 Cache + Reset-Fixture + Mutationsprüfung + Invalidierung + In-place-Inventar (AC 5-7)
 - [ ] T4 G2-Umstellung
@@ -77,11 +77,11 @@ pipeline_stages:
 - Produces: G1-Stellen (8 Aufrufstellen) nutzen `io.yaml_safe_load`; Allowlist = Start-Allowlist minus G1. `yaml`-Import bleibt für `yaml.YAMLError`-Fangklauseln.
 - Consumes: `io.yaml_safe_load` aus T1; lazy-Importer behalten lazy Import.
 **AC:** AC 3 je Aufrufstelle G1 (parametrisierter Test, Verhalten der Aufrufstelle unverändert), AC 4 AST-Guard mit geschrumpfter Allowlist, **AC 12 Hash-Gate grün**.
-- [ ] Step 1: Parametrisierte Fehlerparitäts-Tests je G1-Stelle + geschrumpfte Allowlist schreiben (rot)
-- [ ] Step 2: G1 umstellen; Zyklus-Check (kein Rück-Import)
-- [ ] Step 3: Test (pass)
+- [x] Step 1: Parametrisierte Fehlerparitäts-Tests je G1-Stelle + geschrumpfte Allowlist schreiben (rot)
+- [x] Step 2: G1 umstellen; Zyklus-Check (kein Rück-Import)
+- [x] Step 3: Test (pass)
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_yaml_loader_parity.py tests/test_frontmatter_parity.py tests/test_frontmatter_canonical.py tests/test_frontmatter_collision_warning.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf`
-- [ ] Step 4 (Hash-Gate, nach Step 3, separat, nie parallel): `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_ac01_render_identity.py -k test_ac01_render_identical_to_manifest --basetemp=/var/tmp/hermes/pytest-agent-meta/perf`; `hashes.json` unverändert (`git diff --stat` leer). Drift -> STOP.
+- [x] Step 4 (Hash-Gate, nach Step 3, separat, nie parallel): `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_ac01_render_identity.py -k test_ac01_render_identical_to_manifest --basetemp=/var/tmp/hermes/pytest-agent-meta/perf`; `hashes.json` unverändert (`git diff --stat` leer). Drift -> STOP.
 - [ ] Step 5: code-reviewer-Review, Findings beheben (danach Hash-Gate erneut, falls Code geändert)
 - [ ] Step 6: Commit `perf: use yaml_safe_load in core loaders` (git-Agent)
 

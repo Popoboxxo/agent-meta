@@ -50,6 +50,7 @@ def _deep_merge(dict1: dict, dict2: dict) -> dict:
             dict1[k] = v
     return dict1
 
+
 def _select_safe_loader(yaml_module: Any) -> type:
     """Return libyaml-backed ``CSafeLoader`` if available, else ``SafeLoader``."""
     return getattr(yaml_module, "CSafeLoader", yaml_module.SafeLoader)

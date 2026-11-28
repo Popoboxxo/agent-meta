@@ -243,8 +243,6 @@ _PERMANENT_ALLOWLIST = {"yaml_patch.py", "yaml_roundtrip.py"}
 # Not yet migrated (start allowlist = all files outside io.py). Each task
 # removes its group; from T6 on only ``_PERMANENT_ALLOWLIST`` remains.
 _PENDING_ALLOWLIST = {
-    # G1
-    "config.py", "frontmatter.py", "sync_pipeline.py", "artifact_validate.py",
     # G2
     "consistency/commands.py", "consistency/context_budget.py",
     "consistency/frontmatter.py", "consistency/surface_content.py",
@@ -302,3 +300,98 @@ def test_io_has_no_back_imports_of_target_modules():
             imported |= {(node.module or "").split(".")[-1]}
             imported |= {a.name for a in node.names}
     assert imported & targets == set()
+
+
+# --- AC 3 per G1 call site (T2) ---------------------------------------------
+
+_BAD_YAML = "key: [unclosed\n  other: :\n"
+_BAD_FM = "---\nname: [unclosed\n  other: :\n---\nbody\n"
+
+
+def _g1_spy(monkeypatch, module):
+    """Count calls routed through ``io.yaml_safe_load`` imported in *module*."""
+    calls = []
+    real = module.yaml_safe_load
+
+    def spy(stream):
+        calls.append(1)
+        return real(stream)
+
+    monkeypatch.setattr(module, "yaml_safe_load", spy)
+    return calls
+
+
+def test_g1_config_load_config_uses_central_loader_and_reports_location(tmp_path, monkeypatch, capsys):
+    from lib import config as cfg
+
+    calls = _g1_spy(monkeypatch, cfg)
+    ok = tmp_path / "ok.yaml"
+    ok.write_text("a: 1\n", encoding="utf-8")
+    assert cfg.load_config(ok) == {"a": 1}
+    assert len(calls) == 1
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(_BAD_YAML, encoding="utf-8")
+    _, pos = _mark(yaml.SafeLoader, _BAD_YAML)
+    with pytest.raises(SystemExit):
+        cfg.load_config(bad)
+    err = capsys.readouterr().err
+    assert f"YAML parse error in {bad} (line {pos[0]}, col {pos[1]})" in err
+
+
+def test_g1_frontmatter_provider_tools_uses_central_loader(tmp_path, monkeypatch):
+    from lib import frontmatter as fm
+
+    calls = _g1_spy(monkeypatch, fm)
+    monkeypatch.setattr(fm, "_provider_tools_cache", None)
+    cfg_path = tmp_path / fm.PROVIDER_TOOLS_CONFIG
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg_path.write_text("a: 1\n", encoding="utf-8")
+    assert fm.load_provider_tools_config(tmp_path) == {"a": 1}
+    assert len(calls) == 1
+    monkeypatch.setattr(fm, "_provider_tools_cache", None)
+    cfg_path.write_text(_BAD_YAML, encoding="utf-8")
+    assert fm.load_provider_tools_config(tmp_path) == {}  # fail-soft unchanged
+    monkeypatch.setattr(fm, "_provider_tools_cache", None)
+
+
+def test_g1_frontmatter_update_dict_invalid_yaml_left_unchanged(monkeypatch, capsys):
+    from lib import frontmatter as fm
+
+    calls = _g1_spy(monkeypatch, fm)
+    assert fm._update_frontmatter_dict(_BAD_FM, {"x": 1}) == _BAD_FM
+    assert len(calls) == 1
+    assert "not valid YAML, left unchanged (" in capsys.readouterr().err
+
+
+def test_g1_frontmatter_parse_yaml_fail_soft(monkeypatch):
+    from lib import frontmatter as fm
+
+    calls = _g1_spy(monkeypatch, fm)
+    assert fm._parse_frontmatter_yaml("---\nname: x\n---\nbody\n") == {"name": "x"}
+    assert fm._parse_frontmatter_yaml(_BAD_FM) == {}
+    assert len(calls) == 2
+
+
+def test_g1_sync_pipeline_verify_migrated_artifact(tmp_path, monkeypatch):
+    from lib import sync_pipeline as sp
+
+    calls = _g1_spy(monkeypatch, sp)
+    good = tmp_path / "good.md"
+    good.write_text("---\nname: x\n---\nbody\n", encoding="utf-8")
+    bad = tmp_path / "bad.md"
+    bad.write_text(_BAD_FM, encoding="utf-8")
+    assert sp.verify_migrated_artifact(good) is True
+    assert sp.verify_migrated_artifact(bad) is False
+    assert len(calls) == 2
+
+
+def test_g1_artifact_validate_reports_invalid_yaml(monkeypatch):
+    from lib import artifact_validate as av
+
+    calls = _g1_spy(monkeypatch, av)
+    findings = av.validate_frontmatter(
+        _BAD_FM, allowed_fields=None, required_fields=set(),
+        reject_fields=set(), path="x.md",
+    )
+    assert len(calls) == 1
+    assert any("frontmatter is not valid YAML" in str(f.message) for f in findings)

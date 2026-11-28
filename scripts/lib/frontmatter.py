@@ -14,6 +14,8 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
+from .io import yaml_safe_load
+
 try:
     import yaml as _yaml
     _YAML_AVAILABLE = True
@@ -69,7 +71,7 @@ def load_provider_tools_config(agent_meta_root: Path) -> dict:
         if config_path.exists():
             if _YAML_AVAILABLE:
                 with open(config_path, encoding="utf-8") as f:
-                    _provider_tools_cache = _yaml.safe_load(f) or {}
+                    _provider_tools_cache = yaml_safe_load(f) or {}
             else:
                 _provider_tools_cache = {}
         else:
@@ -104,7 +106,7 @@ def _update_frontmatter_dict(content: str, updates: dict, removes: list | None =
     if fm_block:
         inner = _fm_inner(fm_block)
         try:
-            fm_dict = _yaml.safe_load(inner)
+            fm_dict = yaml_safe_load(inner)
         except _yaml.YAMLError as exc:
             # Rewriting would drop every existing field (#1155): keep it as is.
             print(f"  !  frontmatter is not valid YAML, left unchanged ({type(exc).__name__})",
@@ -538,7 +540,7 @@ def _parse_frontmatter_yaml(content: str) -> dict:
     # Strip the --- delimiters for yaml.safe_load
     inner = _fm_inner(fm_block)
     try:
-        result = _yaml.safe_load(inner)
+        result = yaml_safe_load(inner)
         return result if isinstance(result, dict) else {}
     except _yaml.YAMLError:
         return {}
