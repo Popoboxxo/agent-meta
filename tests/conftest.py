@@ -116,6 +116,20 @@ def pytest_configure(config):
     )
 
 
+@pytest.fixture(autouse=True)
+def _reset_yaml_parse_cache():
+    """Start every test with an empty process-local YAML parse cache (C2).
+
+    The cache is keyed on (path, stat signature); ``tmp_path`` files are
+    fresh per test, but an empty cache keeps parse-count assertions and
+    monkeypatched loaders deterministic regardless of test order.
+    """
+    from lib import io as lib_io
+
+    lib_io._clear_yaml_cache()
+    yield
+
+
 @pytest.fixture(scope="module")
 def hook_project_root(tmp_path_factory):
     """Module-scoped throw-away project root for the hook test modules.

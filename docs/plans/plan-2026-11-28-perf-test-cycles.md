@@ -44,7 +44,7 @@ pipeline_stages:
 
 ## Umsetzungsstand (Ledger)
 - [x] T1 io.py Loader + `yaml_safe_load` + Fehler-Inventar + AST-Guard (AC 1-4 Kern)
-- [ ] T2 G1-Umstellung + Hash-Gate (AC 3, 4, 12)
+- [x] T2 G1-Umstellung + Hash-Gate (AC 3, 4, 12)
 - [ ] T3 C2 Cache + Reset-Fixture + Mutationsprüfung + Invalidierung + In-place-Inventar (AC 5-7)
 - [ ] T4 G2-Umstellung
 - [ ] T5 G3-Umstellung
@@ -74,7 +74,7 @@ pipeline_stages:
 **Depends on:** T1
 **Files:** Modify scripts/lib/config.py:609, scripts/lib/frontmatter.py:72/107/541, scripts/lib/sync_pipeline.py:427, scripts/lib/artifact_validate.py:215; Modify tests/test_yaml_loader_parity.py (Allowlist ohne G1, parametrisierte Fehlerparität je Aufrufstelle)
 **Interfaces:**
-- Produces: G1-Stellen (8 Aufrufstellen) nutzen `io.yaml_safe_load`; Allowlist = Start-Allowlist minus G1. `yaml`-Import bleibt für `yaml.YAMLError`-Fangklauseln.
+- Produces: G1-Stellen (6 Aufrufstellen in config/frontmatter/sync_pipeline/artifact_validate; die 2 in `io.py` waren T1) nutzen `io.yaml_safe_load`; Allowlist = Start-Allowlist minus G1. `yaml`-Import bleibt für `yaml.YAMLError`-Fangklauseln.
 - Consumes: `io.yaml_safe_load` aus T1; lazy-Importer behalten lazy Import.
 **AC:** AC 3 je Aufrufstelle G1 (parametrisierter Test, Verhalten der Aufrufstelle unverändert), AC 4 AST-Guard mit geschrumpfter Allowlist, **AC 12 Hash-Gate grün**.
 - [x] Step 1: Parametrisierte Fehlerparitäts-Tests je G1-Stelle + geschrumpfte Allowlist schreiben (rot)
@@ -93,12 +93,12 @@ pipeline_stages:
 - Produces: `io._parse_yaml_cached(path) -> Any` (LRU `_YAML_PARSE_CACHE`, OrderedDict, Obergrenze 128, Key `(str(path.resolve()), st_mtime_ns, st_size, st_ino, st_ctime_ns)`; `OSError` beim stat -> direkter Parse; Parse-Fehler/fehlende Datei nicht gecacht); `_YAML_CACHE_EXCLUDE_BASENAMES = frozenset({"secrets.local.yaml"})` (Parse je Aufruf, kein Eintrag); `io.invalidate_yaml_cache(path: Path | str) -> None` (idempotent, wirft nie); `io._clear_yaml_cache()`; `io._yaml_cache_masters()`; `load_yaml_file(..., copy: bool = True)`; `_load_yaml_or_json` gibt `copy.deepcopy(master)` zurück; `load_yaml_cached` = `load_yaml_file(..., copy=False)` (Signatur erhalten); `_YAML_CACHE` entfernt. Leeres Dokument: Master `None`, `load_yaml_file` -> neues `{}`/`default`.
 - Consumes: `io.yaml_safe_load` (T1); autouse-Fixture ruft `io._clear_yaml_cache()` vor jedem Test.
 **AC:** AC 5 (je Loader 5 Aufrufe -> 1 Parse via Zähler auf `io.yaml_safe_load`; gleiche für `dod.py` spec-plan-groups/dod-presets, `registry_query.py` plugin-catalog, `rules.py` rules-presets, `providers.py` ai-providers), AC 6a-d (deepcopy, `load_yaml_cached`-Identität bei nicht leerem Dokument, Fehlertext-Parität je Loader-Pfad, Master unverändert nach In-Process-Sync-Lauf mit 2-Provider-Fixture, kein `subprocess` auf `sync.py`; `reflection.py:60` liefert Kopie), AC 7 (Änderung mtime/size; gleiche Größe + erzwungene gleiche `mtime_ns` via `write_atomic`; In-place-Write + Re-Read MIT Helper; `write_atomic` interne Invalidierung; POST/GET `ai-providers`/`tier-presets` im admin-server-Handler; `secrets.local.yaml` 2 Parses/kein Eintrag; Cache zu Testbeginn leer; >128 Dateien -> Verdrängung ohne Fehler; Name `_YAML_CACHE` per AST/Grep nicht mehr vorhanden; Handler rufen Helper = Spy-Test), Hash-Gate AC 12.
-- [ ] Step 1 (Pflicht-Inventar, vor Code): (a) Mutationsprüfung der 7 `load_yaml_cached`-Stellen (`delegation_syntax.py:186/196/219/235`, `pipelines.py:142`, `reflection.py:60`, `providers.py:470`) inkl. **`cli_commands.py:292/1308/1344`** (Capabilities-Weitergabe an Merge-Funktionen) auf Mutation prüfen; bei Befund `providers.py:470` auf `copy=True`. Ergebnis als Tabelle. (b) **Sammelaufgabe In-place-Writer-Inventar:** Grep `scripts/` auf direkte Überschreibstellen (`write_text`, `.open("w")`, `open(..., "w")` ohne `write_atomic`), je Treffer klassifizieren: wird die Datei im selben Prozess über `_load_yaml_or_json`/`load_yaml_file`/`load_yaml_cached` gelesen? ja -> `io.invalidate_yaml_cache(path)` nach dem Schreiben; nein -> notiert (Kandidaten laut Spec: admin-server 5664/5784 belegt, pricing_path, `bootstrap.py:315`, `context.py:1373`, `mcp.py:275` = secrets, ausgeschlossen). Tabelle als `.tmp/perf/t3-inplace-writers.md` (PR-Anhang). (c) Dokumente/Pfade zählen, die je Prozess in den Cache gehen (Baseline für AC 5 Gate-Bericht).
-- [ ] Step 2: Tests schreiben (rot): AC 5, 6, 7, Handler-Spy-Test, Name-Guard `_YAML_CACHE`; autouse-Fixture in `tests/conftest.py` (`io._clear_yaml_cache()` je Test)
-- [ ] Step 3: Implementieren (`io.py`, `reflection.py:60`, ggf. `providers.py:470`, Helper-Aufrufe in admin-server und weiteren Treffern des Inventars)
-- [ ] Step 4: Test (pass)
+- [x] Step 1 (Pflicht-Inventar, vor Code): (a) Mutationsprüfung der 7 `load_yaml_cached`-Stellen (`delegation_syntax.py:186/196/219/235`, `pipelines.py:142`, `reflection.py:60`, `providers.py:470`) inkl. **`cli_commands.py:292/1308/1344`** (Capabilities-Weitergabe an Merge-Funktionen) auf Mutation prüfen; bei Befund `providers.py:470` auf `copy=True`. Ergebnis als Tabelle. (b) **Sammelaufgabe In-place-Writer-Inventar:** Grep `scripts/` auf direkte Überschreibstellen (`write_text`, `.open("w")`, `open(..., "w")` ohne `write_atomic`), je Treffer klassifizieren: wird die Datei im selben Prozess über `_load_yaml_or_json`/`load_yaml_file`/`load_yaml_cached` gelesen? ja -> `io.invalidate_yaml_cache(path)` nach dem Schreiben; nein -> notiert (Kandidaten laut Spec: admin-server 5664/5784 belegt, pricing_path, `bootstrap.py:315`, `context.py:1373`, `mcp.py:275` = secrets, ausgeschlossen). Tabelle als `.tmp/perf/t3-inplace-writers.md` (PR-Anhang). (c) Dokumente/Pfade zählen, die je Prozess in den Cache gehen (Baseline für AC 5 Gate-Bericht).
+- [x] Step 2: Tests schreiben (rot): AC 5, 6, 7, Handler-Spy-Test, Name-Guard `_YAML_CACHE`; autouse-Fixture in `tests/conftest.py` (`io._clear_yaml_cache()` je Test)
+- [x] Step 3: Implementieren (`io.py`, `reflection.py:60`, ggf. `providers.py:470`, Helper-Aufrufe in admin-server und weiteren Treffern des Inventars)
+- [x] Step 4: Test (pass)
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_yaml_parse_cache.py tests/test_io_loaders.py tests/test_io_robustness.py tests/test_delegation_syntax.py tests/test_admin_server.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf` (plus Testdateien der im Inventar angepassten Module)
-- [ ] Step 5 (Hash-Gate AC 12, separat): `test_ac01_render_identical_to_manifest` grün, `hashes.json` unverändert; Drift -> STOP
+- [x] Step 5 (Hash-Gate AC 12, separat): `test_ac01_render_identical_to_manifest` grün, `hashes.json` unverändert; Drift -> STOP
 - [ ] Step 6: code-reviewer-Review, Findings beheben (Hash-Gate wiederholen bei Codeänderung)
 - [ ] Step 7: Commit `perf: add single LRU parse cache with invalidation` (git-Agent; Pfade explizit inkl. conftest und admin-server)
 

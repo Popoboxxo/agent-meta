@@ -106,14 +106,19 @@ def test_all_loader_paths_use_safe_loader_constant(tmp_path, monkeypatch):
             used.append(1)
             super().__init__(stream)
 
-    path = tmp_path / "ok.yaml"
-    path.write_text("a: 1\n", encoding="utf-8")
+    # One fresh file per loader path: the parse cache (C2) would otherwise
+    # serve the second/third loader from the first parse and hide the spy.
+    file_loader_path = tmp_path / "ok-file-loader.yaml"
+    file_loader_path.write_text("a: 1\n", encoding="utf-8")
+    or_json_path = tmp_path / "ok-or-json.yaml"
+    or_json_path.write_text("a: 1\n", encoding="utf-8")
+    lib_io._clear_yaml_cache()
     monkeypatch.setattr(lib_io, "_SAFE_LOADER", SpyLoader)
     assert lib_io.yaml_safe_load("a: 1") == {"a": 1}
     assert len(used) == 1
-    assert load_yaml_file(path) == {"a": 1}
+    assert load_yaml_file(file_loader_path) == {"a": 1}
     assert len(used) == 2
-    assert _load_yaml_or_json(path)[0] == {"a": 1}
+    assert _load_yaml_or_json(or_json_path)[0] == {"a": 1}
     assert len(used) == 3
 
 
