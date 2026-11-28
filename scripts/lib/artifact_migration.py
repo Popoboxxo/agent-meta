@@ -33,7 +33,7 @@ from lib.artifact_locations import (
     ArtifactLocationsError,
     resolve_artifact_locations,
 )
-from lib.io import write_atomic
+from lib.io import write_atomic, yaml_safe_load
 from lib.yaml_roundtrip import YamlRoundTripLoss, assert_roundtrip_preserved
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -375,7 +375,7 @@ def apply_migration(project_config_path: Path, plan: MigrationPlan) -> AppliedRe
     # Re-resolve the merged config through the single resolver: structural
     # checks (paths, scratch single-source) run before any disk write.
     try:
-        merged = yaml.safe_load(new_text) or {}
+        merged = yaml_safe_load(new_text) or {}
         resolve_artifact_locations(merged, _REPO_ROOT, path.parent.parent)
     except (ArtifactLocationsError, yaml.YAMLError) as exc:
         raise MigrationError("artifact-locations.migration-invalid", str(exc)) from exc

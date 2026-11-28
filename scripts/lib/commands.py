@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .frontmatter import _fm_inner, _split_frontmatter
-from .io import SyncError, safe_path, write_checked
+from .io import SyncError, safe_path, write_checked, yaml_safe_load
 from .log import SyncLog
 from .rule_index import (
     cleanup_stale_managed_files,
@@ -48,7 +48,7 @@ def command_required_roles(content: str) -> list[str]:
     if entry is None:
         return []
     try:
-        value = (yaml.safe_load(entry.group(0)) or {}).get(REQUIRES_ROLES_KEY)
+        value = (yaml_safe_load(entry.group(0)) or {}).get(REQUIRES_ROLES_KEY)
     except yaml.YAMLError as exc:
         raise SyncError(f"commands: unreadable '{REQUIRES_ROLES_KEY}' ({exc})") from exc
     if not isinstance(value, list) or not all(isinstance(r, str) for r in value):

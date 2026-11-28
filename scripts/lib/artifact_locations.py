@@ -29,6 +29,8 @@ from typing import Any, Iterable, Optional
 
 import yaml  # PyYAML: documented runtime exception (docs/adr/0001)
 
+from .io import yaml_safe_load
+
 # ---------------------------------------------------------------------------
 # Source attribution constants (public contract)
 # ---------------------------------------------------------------------------
@@ -351,7 +353,7 @@ def load_presets(agent_meta_root: Optional[Path]) -> dict[str, dict]:
     if not preset_path.exists():
         return {}
     try:
-        payload = yaml.safe_load(preset_path.read_text(encoding="utf-8")) or {}
+        payload = yaml_safe_load(preset_path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
         return {}
     if not isinstance(payload, dict):

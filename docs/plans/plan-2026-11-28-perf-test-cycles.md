@@ -47,7 +47,7 @@ pipeline_stages:
 - [x] T2 G1-Umstellung + Hash-Gate (AC 3, 4, 12)
 - [x] T3 C2 Cache + Reset-Fixture + Mutationsprüfung + Invalidierung + In-place-Inventar (AC 5-7)
 - [x] T4 G2-Umstellung
-- [ ] T5 G3-Umstellung
+- [x] T5 G3-Umstellung
 - [ ] T6 G4-Umstellung + finale Allowlist
 - [ ] T7 C4 Detector-Dedup (AC 13)
 - [ ] T8 C5 fsync-Opt-out + stderr-Inventar + CI-Timing-Step (AC 9, 10, 16)
@@ -142,11 +142,11 @@ pipeline_stages:
 - Produces: G4 (8 Stellen) nutzen `io.yaml_safe_load`; **finale Allowlist `{yaml_patch, yaml_roundtrip}`** (ggf. Definitionsstelle in `io.py`); Reihenfolge innerhalb G4 nach Ermessen (Modul-Reihenfolge laut Spec offen), Einzel-Revertierbarkeit beachten. Alle 25 Stellen in 18 Dateien erledigt (Zählprüfung).
 - Consumes: `io.yaml_safe_load`.
 **AC:** AC 3 (parametrisiert je Aufrufstelle G4), AC 4 (AST-Guard finale Allowlist, keine weiteren Treffer in `scripts/lib/**/*.py`), `meta_optimizer*` unverändert grün, AC 12 Hash-Gate.
-- [ ] Step 1: Parametrisierte Parität je G4-Stelle + finale Allowlist (rot)
-- [ ] Step 2: G4 umstellen
-- [ ] Step 3: Test (pass)
+- [x] Step 1: Parametrisierte Parität je G4-Stelle + finale Allowlist (rot)
+- [x] Step 2: G4 umstellen
+- [x] Step 3: Test (pass)
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_yaml_loader_parity.py tests/test_meta_optimizer_credentials.py tests/test_meta_optimizer_fanout.py tests/test_meta_optimizer_inactive_scope.py tests/test_meta_optimizer_applier.py tests/test_meta_optimizer_refill.py tests/test_meta_optimizer_role.py tests/test_meta_optimizer_runner.py tests/test_meta_optimizer_marks.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf` (plus Testdateien zu `context_report`/`commands`/`repo_containment`/`artifact_locations`/`artifact_migration`, per Glob)
-- [ ] Step 4 (Hash-Gate AC 12): wie T2 Step 4; Drift -> STOP
+- [x] Step 4 (Hash-Gate AC 12): wie T2 Step 4; Drift -> STOP
 - [ ] Step 5: code-reviewer-Review, Findings beheben
 - [ ] Step 6: Commit `perf: use yaml_safe_load in remaining lib modules` (git-Agent)
 

@@ -243,12 +243,10 @@ def test_corpus_csafeloader_equals_safeloader():
 
 # --- AST guard (AC 4) --------------------------------------------------------
 
-# Permanent exceptions (round-trip parity) -- never migrated.
+# Final allowlist (spec AC 4): round-trip parity modules, never migrated.
 _PERMANENT_ALLOWLIST = {"yaml_patch.py", "yaml_roundtrip.py"}
-# Not yet migrated (start allowlist = all files outside io.py). Each task
-# removes its group; from T6 on only ``_PERMANENT_ALLOWLIST`` remains.
-_PENDING_ALLOWLIST = {
-    # G4
+# Modules migrated in T6 (G4); io must not import them back (cycle guard).
+_G4_MODULES = {
     "meta_optimizer.py", "context_report.py", "commands.py",
     "repo_containment.py", "artifact_locations.py", "artifact_migration.py",
 }
@@ -273,7 +271,7 @@ def _safe_load_calls():
 
 
 def test_ast_guard_only_allowlisted_files_call_safe_load():
-    allowed = _PERMANENT_ALLOWLIST | _PENDING_ALLOWLIST
+    allowed = _PERMANENT_ALLOWLIST
     offenders = [(f, ln) for f, ln in _safe_load_calls() if f not in allowed]
     assert offenders == []
 
@@ -284,13 +282,13 @@ def test_ast_guard_io_py_has_no_direct_safe_load():
 
 def test_ast_guard_allowlist_has_no_stale_entries():
     present = {f for f, _ in _safe_load_calls()}
-    stale = (_PERMANENT_ALLOWLIST | _PENDING_ALLOWLIST) - present
+    stale = _PERMANENT_ALLOWLIST - present
     assert stale == set()
 
 
 def test_io_has_no_back_imports_of_target_modules():
     """io must not import any module it serves (cycle guard)."""
-    targets = {Path(f).stem for f in _PENDING_ALLOWLIST} | {"yaml_patch", "yaml_roundtrip"}
+    targets = {Path(f).stem for f in _G4_MODULES} | {"yaml_patch", "yaml_roundtrip"}
     tree = ast.parse((_LIB_DIR / "io.py").read_text(encoding="utf-8"))
     imported = set()
     for node in ast.walk(tree):
@@ -642,3 +640,141 @@ def test_g3_narrow_except_sites_propagate_sync_error_without_pyyaml(tmp_path, mo
         dd.detect_yaml_key({"key": "a", "op": "eq", "value": 1}, env,
                            {"artifact": "x", "path": "p"})
     assert len(raised) == 3 and all(isinstance(e, SyncError) for e in raised)
+
+
+# --- AC 3 per G4 call site (T6) ----------------------------------------------
+
+
+def test_g4_meta_optimizer_load_registry_central_loader(tmp_path, monkeypatch):
+    from lib import meta_optimizer as mo
+
+    calls = _g1_spy(monkeypatch, mo)
+    reg = tmp_path / mo._REGISTRY_RELPATH
+    reg.parent.mkdir(parents=True)
+    reg.write_text("credentials:\n  a: 1\n", encoding="utf-8")
+    assert mo._load_registry(tmp_path) == {"credentials": {"a": 1}}
+    assert len(calls) == 1
+    reg.write_text(_BAD_YAML, encoding="utf-8")
+    with pytest.raises(mo.RegistryError, match="cannot read"):
+        mo._load_registry(tmp_path)
+    assert len(calls) == 2
+
+
+def test_g4_meta_optimizer_apply_config_parse_error_is_usage_report(tmp_path, monkeypatch):
+    from lib import meta_optimizer as mo
+
+    calls = _g1_spy(monkeypatch, mo)
+    (tmp_path / "VERSION").write_text("1.0\n", encoding="utf-8")
+    cfg = tmp_path / mo._PROJECT_CONFIG_RELPATH
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text(_BAD_YAML, encoding="utf-8")
+    prop = tmp_path / "proposal.json"
+    prop.write_text('{"agent_meta_version": "1.0", "project_yaml_sha256": "x"}',
+                    encoding="utf-8")
+    report = mo.apply_config_patch(tmp_path, tmp_path, prop, ["c1"], dry_run=True)
+    assert len(calls) == 1
+    assert report.exit_code == 2 and report.code == mo.USAGE_CODE
+    assert "cannot read" in report.errors[0]
+    cfg.write_text("- not a mapping\n", encoding="utf-8")
+    report = mo.apply_config_patch(tmp_path, tmp_path, prop, ["c1"], dry_run=True)
+    assert len(calls) == 2 and "is not a mapping" in report.errors[0]
+
+
+def test_g4_context_report_write_render_config_both_branches(tmp_path, monkeypatch):
+    from lib import context_report as cr
+
+    calls = _g1_spy(monkeypatch, cr)
+    src = tmp_path / "project.yaml"
+    src.write_text("a: 1\n", encoding="utf-8")
+    full = tmp_path / "full.yaml"
+    other = tmp_path / "other.yaml"
+    fn = cr._write_render_config
+    assert fn(src, full, "full") == {"a": 1}
+    assert len(calls) == 1
+    assert fn(src, other, "minimal") == {"a": 1, "context-profile": "minimal"}
+    assert len(calls) == 2
+    # full branch: YAMLError -> {} (narrow tuple unchanged)
+    src.write_text(_BAD_YAML, encoding="utf-8")
+    assert fn(src, full, "full") == {}
+    assert len(calls) == 3
+
+
+def test_g4_commands_required_roles_central_loader(monkeypatch):
+    from lib import commands as cm
+
+    calls = _g1_spy(monkeypatch, cm)
+    assert cm.command_required_roles("---\nrequires_roles: [a, b]\n---\nbody\n") == ["a", "b"]
+    assert len(calls) == 1
+    with pytest.raises(SyncError, match="unreadable 'requires_roles'"):
+        cm.command_required_roles("---\nrequires_roles: [a, \n---\nbody\n")
+    assert len(calls) == 2
+
+
+def test_g4_repo_containment_protected_prefixes_central_loader(monkeypatch):
+    from lib import repo_containment as rc
+
+    calls = _io_spy(monkeypatch)
+    monkeypatch.setattr(rc, "_protected_cache", None)
+    prefixes = rc._protected_prefixes()
+    assert len(calls) == 1
+    assert (".gemini",) in prefixes       # only the registry provides it
+    monkeypatch.setattr(rc, "_protected_cache", None)
+
+
+def test_g4_repo_containment_without_pyyaml_falls_back_to_static(monkeypatch):
+    from lib import repo_containment as rc
+
+    raised = _no_pyyaml_spy(monkeypatch)
+    monkeypatch.setattr(rc, "_protected_cache", None)
+    prefixes = rc._protected_prefixes()   # broad except swallows the SyncError
+    assert len(raised) == 1 and isinstance(raised[0], SyncError)
+    assert set(prefixes) == {(".git",), (".claude",), (".meta-config",)}
+    monkeypatch.setattr(rc, "_protected_cache", None)
+
+
+def test_g4_artifact_locations_load_presets_central_loader(tmp_path, monkeypatch):
+    from lib import artifact_locations as al
+
+    calls = _g1_spy(monkeypatch, al)
+    preset = tmp_path / al._PRESET_RELATIVE_PATH
+    preset.parent.mkdir(parents=True)
+    preset.write_text("presets:\n  p: {a: 1}\n", encoding="utf-8")
+    fn = al.load_presets
+    assert fn(tmp_path) == {"p": {"a": 1}}
+    assert len(calls) == 1
+    preset.write_text(_BAD_YAML, encoding="utf-8")
+    assert fn(tmp_path) == {}             # YAMLError -> {} unchanged
+    assert len(calls) == 2
+
+
+def test_g4_artifact_migration_merged_config_invalid_yaml(tmp_path, monkeypatch):
+    from lib import artifact_migration as am
+
+    calls = _g1_spy(monkeypatch, am)
+    monkeypatch.setattr(am, "_merge_assignments", lambda original, assignments: _BAD_YAML)
+    cfg = tmp_path / "project.yaml"
+    cfg.write_text("a: 1\n", encoding="utf-8")
+    plan = types.SimpleNamespace(entries=(object(),), assignments=[])
+    with pytest.raises(am.MigrationError) as ei:
+        am.apply_migration(cfg, plan)
+    assert ei.value.code == "artifact-locations.migration-invalid"
+    assert len(calls) == 1
+    assert cfg.read_text(encoding="utf-8") == "a: 1\n"     # nothing written
+
+
+def test_g4_narrow_sites_propagate_sync_error_without_pyyaml(tmp_path, monkeypatch):
+    """Module- or function-level ``import yaml`` before the try: no-PyYAML is
+    unreachable in production;
+    pinned: the narrow except tuples do not swallow the SyncError."""
+    from lib import artifact_locations as al, commands as cm, context_report as cr
+
+    _no_pyyaml_spy(monkeypatch)
+    for mod in (al, cm, cr):
+        monkeypatch.setattr(mod, "yaml_safe_load", lib_io.yaml_safe_load)
+    with pytest.raises(SyncError, match="PyYAML not installed"):
+        cm.command_required_roles("---\nrequires_roles: [a]\n---\nb\n")
+    preset = tmp_path / al._PRESET_RELATIVE_PATH
+    preset.parent.mkdir(parents=True)
+    preset.write_text("presets: {}\n", encoding="utf-8")
+    with pytest.raises(SyncError, match="PyYAML not installed"):
+        al.load_presets(tmp_path)
