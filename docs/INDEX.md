@@ -2,11 +2,11 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-11-15 — 375 Dateien unter `docs/`, davon 366 Markdown-Dateien.
+- Stand: 2026-11-28 — 456 Dateien unter `docs/`, davon 438 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
-- Nicht-Markdown-Dateien (9; nicht einzeln indexiert): .gitkeep in spikes, specs, plans; `guides/project.yaml.example`; `guides/ci/github-actions-sync-check.yml`; HTML/PNG in `ui/` (live-dashboard.html, favicon.png, admin-ui.html, agent-graph.html).
+- Nicht-Markdown-Dateien (18; nicht einzeln indexiert): .gitkeep in adr, analysis, audits, concepts, conclusions, plans, reports, reviews, runbooks, specs, spikes, traceability; `guides/project.yaml.example`; `guides/ci/github-actions-sync-check.yml`; HTML/PNG in `ui/` (live-dashboard.html, favicon.png, admin-ui.html, agent-graph.html).
 
 ## Root-Dateien
 
@@ -60,7 +60,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/evidence/2026-09-30-runtime-opencode-v2.md](analysis/evidence/2026-09-30-runtime-opencode-v2.md) | Runtime Evidence — Opencode **v2** (installability + schema validation) | — | 2026-09-30 |
 | [analysis/evidence/2026-10-22-opencode-jsonc-loading.md](analysis/evidence/2026-10-22-opencode-jsonc-loading.md) | Evidence — Ladeverhalten 'opencode.json' + 'opencode.jsonc' | — | 2026-10-23 |
 
-## plans (83)
+## plans (102)
 
 ### 2026-09
 
@@ -74,7 +74,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-09-06-issue-674-phase4b-harness-dependencies.md](plans/2026-09-06-issue-674-phase4b-harness-dependencies.md) | Phase 4b Harness Dependencies & Follow-ups (Issues #264–#267, #506, #517) | — | 2026-09-06 |
 | [plans/2026-09-06-issue-674-phase4d-followups.md](plans/2026-09-06-issue-674-phase4d-followups.md) | Phase 4d SE-Cascade Follow-ups & Design-Artefakte (Issues #207, #548, #452, #534, #317, #318) | — | 2026-09-06 |
 | [plans/2026-09-06-phase4c-blast-radius.md](plans/2026-09-06-phase4c-blast-radius.md) | Blast-Radius-Analyse: Strangler-Refactor Phase 4c (#481/#482/#483) | — | 2026-09-06 |
-| [plans/2026-09-11-audit-batch-730-743-plan.md](plans/2026-09-11-audit-batch-730-743-plan.md) | Audit Batch Triage & Implementation Plan — #712, #730–#743 | — | 2026-09-11 |
+| [plans/archive/2026-09-11-audit-batch-730-743-plan.md](plans/archive/2026-09-11-audit-batch-730-743-plan.md) | Audit Batch Triage & Implementation Plan — #712, #730–#743 | — | 2026-09-11 |
 | [plans/2026-09-12-issue-763-hacs-entity-rules-plan.md](plans/2026-09-12-issue-763-hacs-entity-rules-plan.md) | Plan — Issue #763: HACS-Preset — englische Entity-Namen via 'translation_key' + Entity-Registry-Migration bei Rename | — | 2026-09-12 |
 | [plans/2026-09-12-literature-anchored-agent-improvements-plan.md](plans/2026-09-12-literature-anchored-agent-improvements-plan.md) | Literature-Anchored Agent Improvements — Triage & Implementation Plan (#769–#780) | — | 2026-09-12 |
 | [plans/2026-09-13-context-file-modes.md](plans/2026-09-13-context-file-modes.md) | Implementierungsplan — Context-File Modes (Phase 1 / Phase 2) | Phase 1 (Tasks 1–6) implementiert — Stand 2026-09-14 im Arbe… | 2026-09-13 |
@@ -88,9 +88,9 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-09-16-lit-cluster-product-planning-stacking-note.md](plans/2026-09-16-lit-cluster-product-planning-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-product-planning' (Cluster aus PR #787 + #793) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
 | [plans/2026-09-16-lit-cluster-review-security-stacking-note.md](plans/2026-09-16-lit-cluster-review-security-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-review-security' (Cluster aus PR #790 + #792) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
 | [plans/2026-09-16-lit-cluster-se-test-stacking-note.md](plans/2026-09-16-lit-cluster-se-test-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-se-test' (Cluster aus PR #788 + #789) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
-| [plans/2026-09-19-dynamic-routing-template-slimming-diff-manifest.md](plans/2026-09-19-dynamic-routing-template-slimming-diff-manifest.md) | Dynamic Routing + Template Slimming — B2b-Diff-Manifest | abgeschlossen (Task 16) | 2026-09-19 |
-| [plans/2026-09-19-dynamic-routing-template-slimming-plan.md](plans/2026-09-19-dynamic-routing-template-slimming-plan.md) | Dynamic Routing + Template Slimming — Implementation Plan | complete (umgesetzt, PR #833 gemergt; alle 68 Checkboxen ges… | 2026-09-19 |
-| [plans/2026-09-19-dynamic-routing-template-slimming-snippet-preflight.md](plans/2026-09-19-dynamic-routing-template-slimming-snippet-preflight.md) | Snippet-Pre-Flight-Audit (RVW-20) | abgeschlossen | 2026-09-19 |
+| [plans/archive/2026-09-19-dynamic-routing-template-slimming-diff-manifest.md](plans/archive/2026-09-19-dynamic-routing-template-slimming-diff-manifest.md) | Dynamic Routing + Template Slimming — B2b-Diff-Manifest | abgeschlossen (Task 16) | 2026-09-19 |
+| [plans/archive/2026-09-19-dynamic-routing-template-slimming-plan.md](plans/archive/2026-09-19-dynamic-routing-template-slimming-plan.md) | Dynamic Routing + Template Slimming — Implementation Plan | complete (umgesetzt, PR #833 gemergt; alle 68 Checkboxen ges… | 2026-09-19 |
+| [plans/archive/2026-09-19-dynamic-routing-template-slimming-snippet-preflight.md](plans/archive/2026-09-19-dynamic-routing-template-slimming-snippet-preflight.md) | Snippet-Pre-Flight-Audit (RVW-20) | abgeschlossen | 2026-09-19 |
 | [plans/2026-09-19-dynamic-routing-template-slimming-verification.md](plans/2026-09-19-dynamic-routing-template-slimming-verification.md) | Dynamic Routing + Template Slimming — Task 17 Verification Report | — | 2026-09-19 |
 | [plans/2026-09-19-dynamic-routing-template-slimming-worktree-preflight.md](plans/2026-09-19-dynamic-routing-template-slimming-worktree-preflight.md) | Worktree-Preflight — Dynamic-Routing Template-Slimming | — | 2026-09-19 |
 | [plans/2026-09-30-provider-audit-opencode-v2-plan.md](plans/2026-09-30-provider-audit-opencode-v2-plan.md) | Provider-Audit Gap Closure + Opencode v2 Support — Implementation Plan | ACTIVE (Spec APPROVED 2026-10-01) | 2026-09-30 |
@@ -102,35 +102,35 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-10-03-admin-ui-opencode-surface-plan.md](plans/2026-10-03-admin-ui-opencode-surface-plan.md) | Admin-UI + Project-Level 'surface-version' Gap Closure — Implementation Plan | geplant (amendment APPROVED 2026-10-03) | 2026-10-03 |
 | [plans/2026-10-04-oreilly-cybersecurity-2026-role-enrichment.md](plans/2026-10-04-oreilly-cybersecurity-2026-role-enrichment.md) | Literature-Anchored Role Enrichment — O'Reilly "Cybersecurity Month 2026" | — | 2026-10-04 |
 | [plans/2026-10-04-prioritized-issue-backlog-plan.md](plans/2026-10-04-prioritized-issue-backlog-plan.md) | Priorisierter Issue-Backlog — Ausführungsplan | proposed | 2026-10-04 |
-| [plans/2026-10-05-backlog-execution-status.md](plans/2026-10-05-backlog-execution-status.md) | Backlog-Abarbeitungsstatus — 2026-10-05 | complete (Track A final) | 2026-10-05 |
+| [plans/archive/2026-10-05-backlog-execution-status.md](plans/archive/2026-10-05-backlog-execution-status.md) | Backlog-Abarbeitungsstatus — 2026-10-05 | complete (Track A final) | 2026-10-05 |
 | [plans/2026-10-06-bugfix-wave-plan.md](plans/2026-10-06-bugfix-wave-plan.md) | Bugfix-Wave — Implementierungsplan (52 Issues, 8 Cluster) | APPROVED | 2026-10-06 |
 | [plans/2026-10-07-admin-ui-network-and-manager-plan.md](plans/2026-10-07-admin-ui-network-and-manager-plan.md) | Admin-UI Network-Mode (#897, #896) + Status #899/#855 — Spec + Implementation Plan | DRAFT | 2026-10-07 |
 | [plans/2026-10-07-bugfix-batch-2.md](plans/2026-10-07-bugfix-batch-2.md) | Bugfix-Batch 2 — Umsetzung System-Review 2026-10-07 — Implementation Plan | APPROVED | 2026-10-08 |
 | [plans/2026-10-11-context-profiles-plan.md](plans/2026-10-11-context-profiles-plan.md) | Context Profiles — Phase 0/1 Implementation Plan | geplant | 2026-10-11 |
 | [plans/2026-10-17-context-profiles-phase2-plan.md](plans/2026-10-17-context-profiles-phase2-plan.md) | Context Profiles — Phase 2 Implementation Plan (Profil 'compact', Config-Optimizer) | APPROVED | 2026-10-17 |
 | [plans/2026-10-18-context-profiles-phase2-status.md](plans/2026-10-18-context-profiles-phase2-status.md) | Context Profiles — Phase 2 Status / Handoff | — | 2026-10-18 |
-| [plans/2026-10-22-opencode-entrypoint-1006-plan.md](plans/2026-10-22-opencode-entrypoint-1006-plan.md) | Opencode-Einstiegspunkt (#1006) — Implementation Plan | complete (APPROVED 2026-10-22; umgesetzt, PR #1010 gemergt) | 2026-10-22 |
-| [plans/2026-10-22-opencode-execution-status.md](plans/2026-10-22-opencode-execution-status.md) | Opencode v2-Support — Ausführungsstatus (Plan B / Issue #1007) | — | 2026-10-22 |
-| [plans/2026-10-22-opencode-v2-support-plan.md](plans/2026-10-22-opencode-v2-support-plan.md) | Opencode v2-Support (Phasen C0, B, C1/C2, C3, D) — Implementation Plan | complete (APPROVED 2026-10-22; umgesetzt, Phasen C0-D gemerg… | 2026-10-22 |
+| [plans/archive/2026-10-22-opencode-entrypoint-1006-plan.md](plans/archive/2026-10-22-opencode-entrypoint-1006-plan.md) | Opencode-Einstiegspunkt (#1006) — Implementation Plan | complete (APPROVED 2026-10-22; umgesetzt, PR #1010 gemergt) | 2026-10-22 |
+| [plans/archive/2026-10-22-opencode-execution-status.md](plans/archive/2026-10-22-opencode-execution-status.md) | Opencode v2-Support — Ausführungsstatus (Plan B / Issue #1007) | — | 2026-10-22 |
+| [plans/archive/2026-10-22-opencode-v2-support-plan.md](plans/archive/2026-10-22-opencode-v2-support-plan.md) | Opencode v2-Support (Phasen C0, B, C1/C2, C3, D) — Implementation Plan | complete (APPROVED 2026-10-22; umgesetzt, Phasen C0-D gemerg… | 2026-10-22 |
 | [plans/2026-10-23-fleet-server-f1-plan.md](plans/2026-10-23-fleet-server-f1-plan.md) | Fleet-Server F1 (Phase 1+2: Read-Only-Dashboard + Config-Ansicht) Implementation Plan | geplant | 2026-10-23 |
 | [plans/2026-10-23-fleet-server-f2-plan.md](plans/2026-10-23-fleet-server-f2-plan.md) | Fleet-Server F2 (Schreibpfad, Phase 3+4) — Implementation Plan | geplant | 2026-10-23 |
-| [plans/2026-10-24-tmp-sink-injection-plan.md](plans/2026-10-24-tmp-sink-injection-plan.md) | Tmp-Sink-Injektion Implementation Plan | complete (APPROVED 2026-10-24; umgesetzt, PR #1023 gemergt, … | 2026-10-24 |
-| [plans/2026-10-24-tmp-sink-injection-status.md](plans/2026-10-24-tmp-sink-injection-status.md) | Tmp-Sink-Injection — Ausführungsstatus | — | 2026-10-24 |
-| [plans/2026-10-29-bugfix-wave-3-plan.md](plans/2026-10-29-bugfix-wave-3-plan.md) | Bugfix-Welle 3 (Rest-Welle) — Implementation Plan | complete (2026-10-30) — PR A #1047 (Merge '6f52326a'), PR B … | 2026-10-29 |
+| [plans/archive/2026-10-24-tmp-sink-injection-plan.md](plans/archive/2026-10-24-tmp-sink-injection-plan.md) | Tmp-Sink-Injektion Implementation Plan | complete (APPROVED 2026-10-24; umgesetzt, PR #1023 gemergt, … | 2026-10-24 |
+| [plans/archive/2026-10-24-tmp-sink-injection-status.md](plans/archive/2026-10-24-tmp-sink-injection-status.md) | Tmp-Sink-Injection — Ausführungsstatus | — | 2026-10-24 |
+| [plans/archive/2026-10-29-bugfix-wave-3-plan.md](plans/archive/2026-10-29-bugfix-wave-3-plan.md) | Bugfix-Welle 3 (Rest-Welle) — Implementation Plan | complete (2026-10-30) — PR A #1047 (Merge '6f52326a'), PR B … | 2026-10-29 |
 | [plans/ci-test-improvement-plan.md](plans/ci-test-improvement-plan.md) | CI- und Test-Verbesserungsplan | APPROVED | 2026-10-29 |
 | [plans/2026-10-30-wave-4-continuation-plan.md](plans/2026-10-30-wave-4-continuation-plan.md) | Welle 4 — Fortsetzungsplan (Tracking) | Entwurf | 2026-10-30 |
-| [plans/2026-10-31-bug-batch-plan.md](plans/2026-10-31-bug-batch-plan.md) | Bug Batch Implementation Plan | DONE (2026-11-04) — alle 22 Batch-Issues geschlossen; 9 PRs … | 2026-10-31 |
-| [plans/2026-10-31-release-checklist-plan.md](plans/2026-10-31-release-checklist-plan.md) | Release Checklist Implementation Plan | DONE (2026-10-31) — branch 'feat/release-checklist', PR open… | 2026-10-31 |
-| [plans/2026-10-31-test-environments-plan.md](plans/2026-10-31-test-environments-plan.md) | Test Environments Implementation Plan | DONE (2026-11-01) — branch 'feat/test-environments', PR open… | 2026-10-31 |
-| [plans/2026-10-31-wave-4-p1-timeout-contract-plan.md](plans/2026-10-31-wave-4-p1-timeout-contract-plan.md) | Welle 4 / P1 — Timeout-Contract + Hook-Slice-Isolation (Implementation Plan) | abgeschlossen | 2026-10-31 |
+| [plans/archive/2026-10-31-bug-batch-plan.md](plans/archive/2026-10-31-bug-batch-plan.md) | Bug Batch Implementation Plan | DONE (2026-11-04) — alle 22 Batch-Issues geschlossen; 9 PRs … | 2026-10-31 |
+| [plans/archive/2026-10-31-release-checklist-plan.md](plans/archive/2026-10-31-release-checklist-plan.md) | Release Checklist Implementation Plan | DONE (2026-10-31) — branch 'feat/release-checklist', PR open… | 2026-10-31 |
+| [plans/archive/2026-10-31-test-environments-plan.md](plans/archive/2026-10-31-test-environments-plan.md) | Test Environments Implementation Plan | DONE (2026-11-01) — branch 'feat/test-environments', PR open… | 2026-10-31 |
+| [plans/archive/2026-10-31-wave-4-p1-timeout-contract-plan.md](plans/archive/2026-10-31-wave-4-p1-timeout-contract-plan.md) | Welle 4 / P1 — Timeout-Contract + Hook-Slice-Isolation (Implementation Plan) | abgeschlossen | 2026-10-31 |
 | [plans/2026-10-31-wave-4-status.md](plans/2026-10-31-wave-4-status.md) | Welle 4 (Test-Hygiene #945) — Status / Pause-Punkt | pausiert (2026-10-31) | 2026-10-31 |
 
 ### 2026-11
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
-| [plans/2026-11-04-orchestrator-topology-p3-plan.md](plans/2026-11-04-orchestrator-topology-p3-plan.md) | Orchestrator-Topologie P3 (Multi-Instanz) — Implementation Plan | geplant | 2026-11-04 |
-| [plans/2026-11-04-orchestrator-topology-v1-plan.md](plans/2026-11-04-orchestrator-topology-v1-plan.md) | Orchestrator-Topologie v1 (P0–P2 + P4) — Implementation Plan | geplant | 2026-11-04 |
+| [plans/archive/2026-11-04-orchestrator-topology-p3-plan.md](plans/archive/2026-11-04-orchestrator-topology-p3-plan.md) | Orchestrator-Topologie P3 (Multi-Instanz) — Implementation Plan | geplant | 2026-11-04 |
+| [plans/archive/2026-11-04-orchestrator-topology-v1-plan.md](plans/archive/2026-11-04-orchestrator-topology-v1-plan.md) | Orchestrator-Topologie v1 (P0–P2 + P4) — Implementation Plan | geplant | 2026-11-04 |
 | [plans/2026-11-06-system-audit-remediation-plan.md](plans/2026-11-06-system-audit-remediation-plan.md) | System-Audit-Remediation 2026-11-06 — Implementation Plan | geplant | 2026-11-06 |
 | [plans/2026-11-09-1189-tmp-sink-pin-plan.md](plans/2026-11-09-1189-tmp-sink-pin-plan.md) | Tmp-Sink-Pin vs. System-Temp-Root (Issue #1189) — Implementation Plan | APPROVED | 2026-11-09 |
 | [plans/2026-11-09-artifact-locations-matrix-plan.md](plans/2026-11-09-artifact-locations-matrix-plan.md) | Artifact-Locations-Matrix für alle Artefakt-Klassen (Issue #1186) — Implementation Plan | APPROVED | 2026-11-09 |
@@ -144,6 +144,25 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-11-14-bugfix-batch-3-plan.md](plans/2026-11-14-bugfix-batch-3-plan.md) | Bugfix-Batch 3 — Implementation Plan | DRAFT | 2026-11-14 |
 | [plans/2026-11-14-intent-routing-table-plan.md](plans/2026-11-14-intent-routing-table-plan.md) | Intent-Routing-Tabelle — Modernisierung (Konzept + Plan) | DRAFT | 2026-11-14 |
 | [plans/2026-11-15-master-roadmap.md](plans/2026-11-15-master-roadmap.md) | Master-Roadmap — agent-meta (Stand origin/main 6bdc31ec, 2026-11-15) | DRAFT — Roadmap | 2026-11-15 |
+| [plans/2026-11-15-rebaseline-helper-plan.md](plans/2026-11-15-rebaseline-helper-plan.md) | Rebaseline-Helper Implementation Plan | geplant | 2026-11-15 |
+| [plans/2026-11-15-git-trailer-contract-plan.md](plans/2026-11-15-git-trailer-contract-plan.md) | Git-Trailer-Vertrag Implementation Plan | teilweise umgesetzt (PR #1282) | 2026-11-15 |
+| [plans/2026-11-16-bug-backlog-working-plan.md](plans/2026-11-16-bug-backlog-working-plan.md) | Arbeitsplan Bug-Backlog (Draft) | DRAFT | 2026-11-16 |
+| [plans/2026-11-16-batch3-pr2-addendum-plan.md](plans/2026-11-16-batch3-pr2-addendum-plan.md) | Batch 3 PR 2 (Guard/Sync) — Addendum Implementation Plan | APPROVED (User, 2026-11-16, "P2 Nachtrag passt") | 2026-11-16 |
+| [plans/2026-11-17-issue-hygiene-beleg.md](plans/2026-11-17-issue-hygiene-beleg.md) | Issue-Hygiene C3 — Beleggestütztes Schließen bereits gefixter Bugs | APPROVED (User, 2026-11-17, Wahl A — nur C3 Issue-Hygiene; E-08 explizit freigegeben) | 2026-11-17 |
+| [plans/2026-11-18-1300-speech-mode-embed-channel.md](plans/2026-11-18-1300-speech-mode-embed-channel.md) | Speech-Mode Embed-Kanal für has_rules:false-Provider — Spec + Plan | geplant | 2026-11-18 |
+| [plans/2026-11-19-worker-control-capability-plan.md](plans/2026-11-19-worker-control-capability-plan.md) | Worker-Control-Capability (PR B / P12 / E-17) Implementation Plan | APPROVED | 2026-11-19 |
+| [plans/2026-11-19-sentinel-gh-allow-matching.md](plans/2026-11-19-sentinel-gh-allow-matching.md) | Sentinel-Präfix verhindert Allow-Matching für reine gh-Aufrufe — Spec + Plan | APPROVED | 2026-11-19 |
+| [plans/2026-11-19-git-trailer-contract-task10-verification.md](plans/2026-11-19-git-trailer-contract-task10-verification.md) | Verifikation Task 10 — git-trailer-contract (#1247) | — | 2026-11-19 |
+| [plans/2026-11-19-1247-trailer-value-check.md](plans/2026-11-19-1247-trailer-value-check.md) | #1247 Commit-Trailer gegen konfigurierten Wert prüfen — Spec und Plan | APPROVED | 2026-11-19 |
+| [plans/plan-2026-11-23-improvement-wave-5.md](plans/plan-2026-11-23-improvement-wave-5.md) | Provider-agnostic Sync/Hooks/MCP — Wave 5 Implementation Plan | APPROVED | 2026-11-23 |
+| [plans/2026-11-23-decision-t21-scope-gap-plan.md](plans/2026-11-23-decision-t21-scope-gap-plan.md) | T21-Scope-Gap (#1167) Implementation Plan | geplant | 2026-11-23 |
+| [plans/2026-11-23-decision-1335-payload-attribution-plan.md](plans/2026-11-23-decision-1335-payload-attribution-plan.md) | Payload-Attribution (#1210) als Allow-Matching-Quelle für die git-Rolle (#1335) — Implementation … | geplant | 2026-11-23 |
+| [plans/2026-11-23-decision-1329-shell-grant-plan.md](plans/2026-11-23-decision-1329-shell-grant-plan.md) | Decision #1329 — Opencode-Worker Shell-Grant Implementation Plan | geplant | 2026-11-23 |
+| [plans/2026-11-23-decision-1204-adminui-plan.md](plans/2026-11-23-decision-1204-adminui-plan.md) | Admin-UI: inerte conventions.issues.* kennzeichnen, issues.language editierbar (#1204) — Implemen… | geplant | 2026-11-23 |
+| [plans/systemaudit-umsetzungsplan-2026-11-25.md](plans/systemaudit-umsetzungsplan-2026-11-25.md) | Systemaudit & Umsetzungsplan — agent-meta | — | 2026-11-25 |
+| [plans/plan-2026-11-27-commands-system-gaps.md](plans/plan-2026-11-27-commands-system-gaps.md) | Commands-System Restlücken Implementation Plan | geplant | 2026-11-27 |
+| [plans/plan-2026-11-28-perf-test-cycles.md](plans/plan-2026-11-28-perf-test-cycles.md) | Testzyklen verkürzen (Perf-PR) Implementation Plan | geplant | 2026-11-28 |
+| [plans/plan-2026-11-28-admin-setup-mode.md](plans/plan-2026-11-28-admin-setup-mode.md) | Admin-UI Setup-Modus Implementation Plan | erledigt | 2026-11-28 |
 
 ### ohne Datum
 
@@ -165,7 +184,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (66)
+## specs (100)
 
 ### 2026-09
 
@@ -240,12 +259,46 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-11-09-issue-label-taxonomy-spec.md](specs/2026-11-09-issue-label-taxonomy-spec.md) | Issue #1188 — Deklarative Issue-Label-Taxonomie mit steckbaren Tracker-Adaptern — Spec | APPROVED — Approved: 2026-11-09 (User-Freigabe via main_chat… | 2026-11-09 |
 | [specs/2026-11-09-orchestrator-mode-topology-design.md](specs/2026-11-09-orchestrator-mode-topology-design.md) | Orchestrator 'mode' × 'topology' — Entscheidungs- und Design-Spec | APPROVED | 2026-11-09 |
 | [specs/2026-11-09-project-context-injection-scope-spec.md](specs/2026-11-09-project-context-injection-scope-spec.md) | Project-Context-Injection Scope — Spec | APPROVED — Approved: 2026-11-09 (User-Freigabe via main_chat… | 2026-11-09 |
+| [specs/2026-11-11-context-token-1161-spec.md](specs/2026-11-11-context-token-1161-spec.md) | Kontext-Token-Reduktion (#1161 Punkt 2) — Full-Profil-Agentverzeichnis nur ohne eigene Agent-Liste | APPROVED | 2026-11-11 |
 | [specs/2026-11-11-1000-checkpoint-tracking-spec.md](specs/2026-11-11-1000-checkpoint-tracking-spec.md) | Checkpoint-Tracking (#1000) — Spec | APPROVED (User, 2026-11-12) | 2026-11-12 |
 | [specs/2026-11-11-phase-c-sync-config-spec.md](specs/2026-11-11-phase-c-sync-config-spec.md) | Phase C Sync/Config-Robustheit — Spec | APPROVED (User, 2026-11-12) | 2026-11-12 |
 | [specs/2026-11-11-git-agent-merge-permission-spec.md](specs/2026-11-11-git-agent-merge-permission-spec.md) | Machbarkeit einer Permission-Regel nur für den git-Agenten (Merge) | DRAFT | 2026-11-13 |
 | [specs/2026-11-11-guard-destructive-ask-spec.md](specs/2026-11-11-guard-destructive-ask-spec.md) | ask-Approval-Pfad für destruktive Git-Operationen im Orchestrator-Guard | DRAFT | 2026-11-13 |
 | [specs/2026-11-11-guard-role-attribution-spec.md](specs/2026-11-11-guard-role-attribution-spec.md) | Rollenbindung im Orchestrator-Guard über ein Payload-Feld (Sentinel-Fälschbarkeit) | APPROVED | 2026-11-13 |
 | [specs/2026-11-11-hook-single-parse-spec.md](specs/2026-11-11-hook-single-parse-spec.md) | Einmal-Parse der Hook-Payload (hook_json_get_many) im Orchestrator-Guard | APPROVED | 2026-11-13 |
+| [specs/2026-11-15-rebaseline-helper-spec.md](specs/2026-11-15-rebaseline-helper-spec.md) | Rebaseline-Helper — Spec | APPROVED (Nutzer, 2026-11-16) — Entscheidungen OF-1/5/6 entschieden (Nutzer, 2026-11-16) | 2026-11-15 |
+| [specs/2026-11-15-git-trailer-contract-spec.md](specs/2026-11-15-git-trailer-contract-spec.md) | Git-Trailer-Vertrag — Spec | APPROVED (User, 2026-11-15, mit Änderungen: auto_commit-Rollen und Admin-UI im selben PR) | 2026-11-15 |
+| [specs/2026-11-16-temp-root-and-reqogniloom-duplicate-spec.md](specs/2026-11-16-temp-root-and-reqogniloom-duplicate-spec.md) | Temp-Root-Determinismus und ReqogniLoom-Doppel-Einbindung — Spec | APPROVED (Nutzer, 2026-11-16) | 2026-11-16 |
+| [specs/2026-11-19-worker-control-capability-spec.md](specs/2026-11-19-worker-control-capability-spec.md) | Worker-Control-Capability (PR B / P12 / E-17) — Spec | APPROVED | 2026-11-19 |
+| [specs/2026-11-20-phase-i-896-concept.md](specs/2026-11-20-phase-i-896-concept.md) | Phase-I-Konzept #896 — Admin-UI Startmodus local/network | APPROVED | 2026-11-20 |
+| [specs/2026-11-20-phase-i-681-concept.md](specs/2026-11-20-phase-i-681-concept.md) | Phase-I-Konzept #681 — Liveness Verification für langlebige Subagent-Dispatches | APPROVED | 2026-11-20 |
+| [specs/2026-11-20-phase-i-339-concept.md](specs/2026-11-20-phase-i-339-concept.md) | Phase-I-Konzept — SE-Kaskaden-Standardisierung / Rest-Arbeit (#339) | APPROVED | 2026-11-20 |
+| [specs/2026-11-20-phase-f-children-addendum-spec.md](specs/2026-11-20-phase-f-children-addendum-spec.md) | Kinder-Addendum Phase F (#1201/#1202) — Spec (Roadmap PR 3.5 / P20, Task 0) | APPROVED (User, 2026-11-21, direkt freigegeben ohne Review) | 2026-11-20 |
+| [specs/2026-11-20-p10-orchestration-checks-spec.md](specs/2026-11-20-p10-orchestration-checks-spec.md) | P10 — Orchestration-Checks (PR 0.3 / E-05) — Spec | APPROVED (User, 2026-11-19, Roadmap approved — E-05; Spec nachgereicht durch Orchestrator, keine neue Entscheidung) | 2026-11-20 |
+| [specs/2026-11-20-intent-routing-spec.md](specs/2026-11-20-intent-routing-spec.md) | Intent-Routing-Tabelle — Spec (Roadmap PR 0.6 / P25) | APPROVED | 2026-11-20 |
+| [specs/2026-11-20-artifact-mode-gating-spec.md](specs/2026-11-20-artifact-mode-gating-spec.md) | Artifact-Mode-Gating — Spec (Roadmap PR 3.4 / P18 / #1209, E-T7) | APPROVED (User, 2026-11-21, direkt freigegeben ohne Review) | 2026-11-20 |
+| [specs/2026-11-20-agent-improvement-loop-batch0-spec.md](specs/2026-11-20-agent-improvement-loop-batch0-spec.md) | Agent-Verbesserungsschleife Batch 0 — Mess-CLI, Rubrik-Lint, Ratsche, Sektionsschema | APPROVED | 2026-11-20 |
+| [specs/2026-11-11-routing-language-779-780-spec.md](specs/2026-11-11-routing-language-779-780-spec.md) | Routing-Sprache und Keyword-Hygiene (#779 Rest + #780) — Spec | APPROVED | 2026-11-22 |
+| [specs/2026-11-11-req-id-format-1167-spec.md](specs/2026-11-11-req-id-format-1167-spec.md) | REQ-ID-Format (Issue #1167, Phase H Task 19) — Spec | APPROVED | 2026-11-22 |
+| [specs/2026-11-11-model-range-960-spec.md](specs/2026-11-11-model-range-960-spec.md) | model_range — Tier-Range-Routing nach Taskgröße (S/M/L/XL) — Spec (Issue #960, Phase H Task 16) | APPROVED | 2026-11-22 |
+| [specs/2026-11-11-evidence-discipline-1014-spec.md](specs/2026-11-11-evidence-discipline-1014-spec.md) | Evidence Discipline (#1014) — Spec (Issue #1014, Phase H Task 0) | APPROVED | 2026-11-22 |
+| [specs/2026-11-23-se-base-dir-placeholder-1198-spec.md](specs/2026-11-23-se-base-dir-placeholder-1198-spec.md) | SE_BASE_DIR single-brace placeholder (#1198) — Spec | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-schema-unknown-keys-warn-1141-spec.md](specs/2026-11-23-schema-unknown-keys-warn-1141-spec.md) | Unknown top-level config keys → WARNING (#1141) — Spec | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-provider-agnostic-sync-hooks-wave-5-spec.md](specs/2026-11-23-provider-agnostic-sync-hooks-wave-5-spec.md) | Provider-agnostic Sync/Hooks/MCP — Bundle Wave 5 — Spec | APPROVED (2026-11-23) — Freigabe: User (Hauptsitzung); gibt den Plan frei | 2026-11-23 |
+| [specs/2026-11-23-opencode-worker-shell-tool-1329-spec.md](specs/2026-11-23-opencode-worker-shell-tool-1329-spec.md) | Opencode-Worker Shell-Capability Contract (#1329) — Spec | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-destructive-gate-approval-1217-spec.md](specs/2026-11-23-destructive-gate-approval-1217-spec.md) | Destructive-Gate: user-approval path (#1217) — Spec | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-decision-t21-scope-gap-spec.md](specs/2026-11-23-decision-t21-scope-gap-spec.md) | T21-Scope-Gap (Punkt 4) — Spec | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-decision-1344-opencode-dispatch-spec.md](specs/2026-11-23-decision-1344-opencode-dispatch-spec.md) | OpenCode-Orchestrator Dispatch-Form (#1344) — Spec | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-decision-1335-payload-attribution-spec.md](specs/2026-11-23-decision-1335-payload-attribution-spec.md) | Payload-Attribution (#1210) als Allow-Matching-Quelle für die git-Rolle (#1335) | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-decision-1329-shell-grant-spec.md](specs/2026-11-23-decision-1329-shell-grant-spec.md) | Opencode-Worker Shell-Grant Entscheidung (#1329) — Spec | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-decision-1323-doctor-check-spec.md](specs/2026-11-23-decision-1323-doctor-check-spec.md) | Doctor-Consistency-Check für unbekannte Tool-Namen (#1323) — Spec | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-decision-1204-adminui-conventions-spec.md](specs/2026-11-23-decision-1204-adminui-conventions-spec.md) | Admin-UI: inerte conventions.issues.* kennzeichnen, issues.language editierbar machen (#1204) | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-decision-1203-labels-flags-spec.md](specs/2026-11-23-decision-1203-labels-flags-spec.md) | Entscheidung #1203 — `--label` / `--backup-label` vs. `--labels` — Spec | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-decision-1201-label-namespace-spec.md](specs/2026-11-23-decision-1201-label-namespace-spec.md) | Issue-Label-Namespace: plattformkonforme Projektion (#1201) — Spec | APPROVED | 2026-11-23 |
+| [specs/2026-11-23-1217-ask-live-test-anleitung.md](specs/2026-11-23-1217-ask-live-test-anleitung.md) | Harness-Live-Test: Destructive-Gate `ask`-Pfad (#1217) — Anleitung | INSTRUCTIONS-ONLY | 2026-11-23 |
+| [specs/2026-11-27-commands-system-gaps-spec.md](specs/2026-11-27-commands-system-gaps-spec.md) | Commands-System Restlücken (REQ-CMD-01..10) — Spec | APPROVED (2026-11-27) | 2026-11-27 |
+| [specs/2026-11-28-perf-test-cycles-spec.md](specs/2026-11-28-perf-test-cycles-spec.md) | Testzyklen verkuerzen (Perf-PR) — Spec | APPROVED (User-Freigabe 2026-11-28) | 2026-11-28 |
+| [specs/2026-11-28-admin-setup-mode-spec.md](specs/2026-11-28-admin-setup-mode-spec.md) | Admin-UI Setup-Modus — Spec | APPROVED (User-Freigabe 2026-11-28) | 2026-11-28 |
 
 ### ohne Datum
 
