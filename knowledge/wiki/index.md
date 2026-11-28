@@ -120,8 +120,8 @@
 ### Offen / In Arbeit (21)
 
 - [Phase-I #896 — Admin-UI Startmodus local/network](plans/am-phase-i-896-admin-ui-startmodus.md) — Explizite Modi `local`/`network`, nicht persistiertes Zufalls-Token, Port-Matrix 7420/8765/9090, Firewall/Sicherheit. Status: **geplant** (W7-Bundle, APPROVED-Concept 20.11.). #896 `plan`
-- [Fleet-Server F2 (Schreibpfad, Phase 3+4)](../../docs/plans/2026-10-23-fleet-server-f2-plan.md) — Schreibpfad des Fleet-Servers: Registry, Enrollment, Heartbeat und Audit. Status: **geplant** (Spec-Approval offen). `plan`
-- [Fleet-Server F1 (Read-Only-Dashboard + Config-Ansicht)](../../docs/plans/2026-10-23-fleet-server-f1-plan.md) — Read-only Fleet-Dashboard und Config-Ansicht (Phase 1+2). Status: **geplant** (Spec-Approval offen). `plan`
+- [Fleet-Server F2 (Schreibpfad, Phase 3+4)](../../docs/plans/2026-10-23-fleet-server-f2-plan.md) — Schreibpfad: `fleet.allow-remote-write`-Gate, Bestätigungs-Nonce, optionales Write-Token, `trigger-sync` und `put-config` mit `base_sha256`-Prüfung, Fleet-eigenes Busy-Gate, Abbruch bei Kommentarverlust (`error/comments_lost`). Status: **geplant** (Spec APPROVED 2026-10-29, Rev. 1.5). `plan`
+- [Fleet-Server F1 (Read-Only-Dashboard + Config-Ansicht)](../../docs/plans/2026-10-23-fleet-server-f1-plan.md) — Read-only Fleet-Dashboard und Config-Ansicht (Phase 1+2). Status: **geplant** (Spec APPROVED 2026-10-29, Rev. 1.5). `plan`
 - [Context Profiles — Phase 2 (Profil `compact`, Config-Optimizer)](../../docs/plans/2026-10-17-context-profiles-phase2-plan.md) — Profil `compact`, Config-Optimizer, Applier und Rolle `meta-optimizer`. Status: **APPROVED**; 2a–2e umgesetzt, 2f gated. #977 `plan`
 - [Context Profiles — Phase 0/1](../../docs/plans/2026-10-11-context-profiles-plan.md) — Mess-/Prüfmodule, Active-Set-Konsumenten und Provider-Kanal-Fixes. Status: **geplant**. #977 `plan`
 - [Bugfix-Batch 2 (System-Review 2026-10-07)](../../docs/plans/2026-10-07-bugfix-batch-2.md) — Bugfix-Batch aus dem System-Review 2026-10-07. Status: **APPROVED** (2026-10-08). `plan`

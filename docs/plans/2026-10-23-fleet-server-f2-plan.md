@@ -10,7 +10,7 @@ pipeline_stages:
 
 > Status: geplant
 >
-> **Freigabevermerk:** offen. Der Plan ist erst ausführbar, wenn die Spec den Approval-Marker (`Status: APPROVED`) trägt; der Marker wird nur vom Nutzer gesetzt, nie vom Planer. Bis dahin meldet `python3 scripts/sync.py --validate-spec-plan` für diesen Plan ein ERROR `spec_plan_approval_marker` (Spec R-14); das ist erwartet.
+> **Freigabevermerk:** offen. Der Plan ist erst ausführbar, wenn die Spec den Approval-Marker (`Status: APPROVED`) trägt; der Marker wird nur vom Nutzer gesetzt, nie vom Planer. Bis dahin meldet `python3 scripts/sync.py --validate-spec-plan` für diesen Plan ein ERROR `spec_plan_approval_marker` (Spec R-14); das ist erwartet. (Stand 2026-11-28: die Spec trägt seit 2026-10-29 `Status: APPROVED`, Rev. 1.5 — der Marker-ERROR entfällt; der Plan bleibt bis zur expliziten F2-Freigabe `status: geplant`.)
 
 > **Hinweis Tests (D8):** Die Test-Tasks `F2-T1` bis `F2-T5` (Task 9, 10, 11, 18, 19) sind **separate Tasks und kein Merge-Gate** (DoD `rapid-prototyping`); kein Verifikations-Task (F2-V1, F2-V2) hängt per `Depends on:` von ihnen ab. Die als **„empfohlen (Security)"** markierten Tests (Write-Gate `allow-remote-write`, Bestätigungs-Nonce, Lösch-/Pfad-Prüfung, Busy-Gate, Token-/Widerrufs-Zusammenspiel) sollten trotz D8 umgesetzt werden, bevor Phase 3 produktiv geschaltet wird. AC-54 ist gestrichen (User, 2026-10-28, D11): es gibt keinen `SyncExecutor`-Test. Task 11 (F2-T3) prüft das Fleet-eigene Busy-Gate `FLEET_WRITE_GATE` auf Unit-Ebene (AC-52) und ist deshalb ebenfalls „empfohlen (Security)" (AC-52 steht in der Security-Liste der Spec).
 
@@ -20,7 +20,7 @@ pipeline_stages:
 **Architecture:** F2 ergänzt F1 additiv. Server (`scripts/fleet-server.py`): Write-Gate-Kette (Admin-Token → Write-Token → `write_disabled` → Offline → Nonce) vor dem bestehenden Enqueue. Client (`scripts/lib/fleet_client.py`): Write-Pfad im Poll-Thread (Gate, Dedupe, Arg-Prüfung, danach nicht-blockierendes modulweites Fleet-Busy-Gate `FLEET_WRITE_GATE`) plus genau ein Worker-Thread `fleet-write`; reine Funktionen `validate_write_args` und `apply_config_ops`. Admin-Server (`scripts/admin-server.py`): Extract-Method `AdminRequestHandler._validate_project_document`, neuer keyword-only Parameter `roundtrip_guard: bool = False` in `ConfigManager.write`, injizierte Write-Handler `trigger-sync` und `put-config`. `SyncExecutor`, `_run`, `_record_run` und alle Admin-Routen bleiben unverändert (D11). Dashboard (`docs/ui/fleet-ui.html`): Bestätigungsdialog und Config-Edit-Dialog.
 **Tech Stack:** Python 3.9/3.11/3.12 (nur Stdlib; PyYAML nur über bestehendes `lib.config`/`ConfigManager`), unittest/pytest (`python3 -m pytest`), Vanilla-JS/HTML, Markdown.
 **Spec:** docs/specs/2026-10-23-fleet-server-spec.md
-**Spec-ID:** `spec-id: SPEC-FLEET-SERVER-2026-10-23` (Rev. 1.4, APPROVED (2026-10-29)). Plan F1 (Fundament, Phase 1+2): `docs/plans/2026-10-23-fleet-server-f1-plan.md` (Task-Gruppen F1-A bis F1-I, F1-T laut Spec-Trace-Anker). **Abhängigkeit: F2 startet erst nach Merge von F1.**
+**Spec-ID:** `spec-id: SPEC-FLEET-SERVER-2026-10-23` (Rev. 1.5, APPROVED (2026-10-29)). Plan F1 (Fundament, Phase 1+2): `docs/plans/2026-10-23-fleet-server-f1-plan.md` (Task-Gruppen F1-A bis F1-I, F1-T laut Spec-Trace-Anker). **Abhängigkeit: F2 startet erst nach Merge von F1.**
 
 ## Entry-/Exit-Kriterien
 
@@ -481,7 +481,7 @@ Nicht geändert: `config/project-config.schema.json` und `tests/scenarios/*` (de
 ## Offene Punkte
 
 - **Geschlossen (Spec Rev. 1.4):** O-F1 (Long-Poll, D9), O-F2 (Abbruch bei Kommentarverlust, D12), O-F9 (Token-Kette Env > Datei, D10). Einziger offener Eintrittspunkt für Phase 3: O-F3.
-- **O-F10** (Szenario-ID 79 kollidiert mit dem Opencode-v2-Plan): betrifft F1 (Szenario `79-fleet-config-opt-in`), nicht F2; wird bei Freigabe der Spec geklärt, hier nicht umnummeriert.
+- **O-F10 (geschlossen, 2026-11-28):** Fleet-Szenario ist **108** (`108-fleet-config-opt-in`); 79 ist doppelt belegt (`79-opencode-v2-full-surface`, `79-memory-architect-role`). Betrifft nur F1, F2 unverändert.
 - **O-F3** (Allowlist-Inhalt): Plan setzt die Default-Liste um. Aufnahme von `model-override-all`/`model-inherit-main-chat` erfordert zusätzlich `_guard_model_block_write` im Fleet-Handler (F2-B6).
 - **PA-1 bis PA-7** (Plan-Annahmen, oben): PA-1 (Write-Token-Datei manuell anlegen) und PA-2 (Exit ≠ 0 → `error/internal_error`) sind Nutzer-/Review-Rückfragen, falls abweichend gewünscht; PA-7 (`rejected` → HTTP 200) ist entschieden (IC-7).
 - Ungeprüft bei Planerstellung (F1 nicht gemergt): alle Symbolnamen in `scripts/fleet-server.py`, `scripts/lib/fleet_client.py`, `scripts/lib/fleet_protocol.py`, `docs/ui/fleet-ui.html` — werden in Task F2-S1 Step 4 inventarisiert.

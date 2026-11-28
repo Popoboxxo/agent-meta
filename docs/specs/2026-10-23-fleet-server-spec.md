@@ -2,7 +2,8 @@
 spec-id: SPEC-FLEET-SERVER-2026-10-23
 title: Fleet-Server (Phasen 1-4) — Read-Only-Dashboard, Config-Ansicht, Remote-Sync-Trigger, Remote-Config-Edit
 status: APPROVED (2026-10-29)
-revision: 1.4
+revision: 1.5
+date: 2026-11-28
 supersedes: docs/superpowers/specs/2026-09-07-fleet-server-phase1-2-design.md
 issues: "#682 §7 (Primärquelle, IDEA); abgegrenzt: #877, #977, #528-#531"
 ---
@@ -23,6 +24,8 @@ issues: "#682 §7 (Primärquelle, IDEA); abgegrenzt: #877, #977, #528-#531"
 > Revision 1.4 (2026-10-28, Nutzerentscheidungen D9-D12): O-F1 (Long-Poll statt SSE), O-F9 (Token-Kette Env > Datei) und O-F2 (Kommentarverlust: Spec-Default bestätigt) geschlossen; AC-54/gemeinsames `SyncExecutor`-Gate gestrichen, Fleet nutzt ein eigenes modulweites Busy-Gate, R-16 wird akzeptiertes Risiko (D11); `load_fleet_settings(root, env_token_present)` (IC-4/IC-5); Write-Worker prüft Dedupe/Arg-Prüfungen vor dem Gate-Acquire; `apply_config_ops`-Fehler → `error/invalid_args`; gemeinsamer Helper `config_file_sha256`; neue offene Koordinationsfrage O-F10 (Szenario-ID 79). Korrektur innerhalb 1.4 (2026-10-28): D12 war fälschlich als Admin-UI-Parität (Schreiben mit Backup, `comments_lost` im Ack, Warnung im Dialog) eingetragen; die bindende Nutzerentscheidung zu O-F2 lautet **Abbruch bei Kommentarverlust** — `put-config` schreibt nicht, Terminal-Ack `error/comments_lost`, Datei unverändert, kein Backup (D12, DECISION A9, IC-7, IC-13, IC-15, AC-44, AC-45, R-17); Instanz-Ack-Code `lossy_write` durch `comments_lost` ersetzt, `comments_lost` aus dem `put-config`-Ok-Result entfernt.
 >
 > Revision 1.4 — Freigabe (2026-10-29): Freigabe durch den User per Auftrag vom 2026-10-29; offene Fragen mit Default: Default gilt.
+>
+> Revision 1.5 (2026-11-28): redaktionelle Korrektur ohne Scope-Änderung; die Freigabe zu Rev. 1.4 (2026-10-29) gilt fort, der Approval-Marker bleibt unverändert. Änderungen: (a) Szenario-ID **79 → 108** an allen Stellen (IC-1, C7, AC-31, Testabschnitt, Trace-Anker) — bis auf den historischen Fragetext in O-F10, der die Kollision dokumentiert; (b) Faktenkorrektur `_SCAN_FILES`: `scripts/lib/consistency/python_compat.py` scannt `scripts/*.py` bereits über `_FLAT_SCAN_DIRS = (("scripts",),)`, `scripts/fleet-server.py` ist damit ohne Codeänderung abgedeckt, die früher vorgesehene Erweiterung (IC-11, AC-30, C7) entfällt ersatzlos; (c) unter der Nummer 79 existiert weder eine Implementierung noch ein Consumer, deshalb ist keine Migration nötig. Nebenbefund: 79 ist doppelt belegt (`79-opencode-v2-full-surface`, `79-memory-architect-role`), die Kollisionsannahme aus O-F10 („first-to-merge behält 79") ist damit obsolet; 108 ist die nächste freie Nummer (verifiziert gegen `tests/scenarios/registry.md` und `tests/scenarios/configs/`, höchste belegte Nummer 107). Der Vermerk zur Überlappung mit dem Admin-UI-Netzplan (`SPEC-897-896-ADMIN-UI-NETWORK-2026-10-07`) bleibt unverändert gültig (IC-5, R-2).
 
 ---
 
@@ -204,7 +207,7 @@ Nicht übernommen: Q5 (SSE + Long-Poll, ersetzt durch A3) und Q6b (Token-Kette, 
 | C4 | Fleet-Client | `scripts/lib/fleet_client.py` | Settings laden/validieren, TLS-Pinning-Verbindung, Heartbeat, Poll, Lese-Handler, Ack | NEU |
 | C5 | Admin-Hook | `scripts/admin-server.py` (`AdminServer.__init__`, `AdminServer.start`) | Client starten/stoppen; ab F2 Write-Handler injizieren | geändert (≤ 25 Z. in F1) |
 | C6 | Dashboard | `docs/ui/fleet-ui.html` | Instanzliste, Detail, Log-/Config-Ansicht, ab F2 Bestätigungsdialog | NEU |
-| C7 | Schema/Szenario/Checks | `config/project-config.schema.json`, `tests/scenarios/registry.md` + `tests/scenarios/configs/79-fleet-config-opt-in.project.yaml`, `scripts/lib/consistency/python_compat.py` (`_SCAN_FILES`) | Deklaration `fleet`-Block, Sync-Akzeptanz, 3.9-Check deckt `fleet-server.py` ab | geändert/NEU |
+| C7 | Schema/Szenario/Checks | `config/project-config.schema.json`, `tests/scenarios/registry.md` + `tests/scenarios/configs/108-fleet-config-opt-in.project.yaml`, `scripts/lib/consistency/python_compat.py` (`_FLAT_SCAN_DIRS`, unverändert) | Deklaration `fleet`-Block, Sync-Akzeptanz; 3.9-Check deckt `fleet-server.py` bereits ab (keine Codeänderung) | geändert/NEU; `python_compat.py` unverändert (Referenz) |
 | C8 | Doku | `docs/howto/fleet-server.md`, `docs/api/fleet-api-reference.md`, `docs/howto/admin-ui-remote-access.md` (Querverweis), Hinweis-Header Alt-Spec | Betrieb, API-Referenz | NEU/geändert |
 
 Begründung der Grenzen: Server (C1) und Client (C4) laufen auf verschiedenen Hosts und teilen nur den Vertrag (C2) — daher drei statt einer Datei. Redaction (C3) hat keinen Fleet-Bezug und wird separat gehalten, damit sie ohne Netzwerkcode testbar und später wiederverwendbar ist. Mehr Komponenten (eigener Audit-, Registry-, TLS-Modul) wurden abgelehnt: jedes wäre < 100 Zeilen mit genau einem Konsumenten.
@@ -251,7 +254,7 @@ Schema-Ergänzung in `config/project-config.schema.json` (Top-Level-Property `fl
 
 Die normative Prüfung (exakt 64 Hex nach Entfernen der `:`) erfolgt im Client (`load_fleet_settings`); das Schema-`pattern` ist nur eine Grobprüfung.
 
-Szenario `79-fleet-config-opt-in` in `tests/scenarios/registry.md` (Konvention „jede neue Config-Option bekommt ein Szenario"): Config mit vollständigem `fleet`-Block (`enabled: true`, Loopback-URL, Token-Datei-Pfad); Assertion: `sync.py`-Dry-Run, Sync und `--validate` laufen ohne Fehler, der generierte Baum enthält keine Fleet-spezifische Datei (sync.py konsumiert `fleet.*` nicht).
+Szenario `108-fleet-config-opt-in` in `tests/scenarios/registry.md` (Konvention „jede neue Config-Option bekommt ein Szenario"): Config mit vollständigem `fleet`-Block (`enabled: true`, Loopback-URL, Token-Datei-Pfad); Assertion: `sync.py`-Dry-Run, Sync und `--validate` laufen ohne Fehler, der generierte Baum enthält keine Fleet-spezifische Datei (sync.py konsumiert `fleet.*` nicht).
 
 ### IC-2 `scripts/lib/fleet_protocol.py`
 
@@ -675,7 +678,7 @@ Widerruf:
 
 SSE ist abgelehnte Alternative und wird nicht verwendet (A3, D9); Stream-Heartbeats entfallen, weil jede Long-Poll-Antwort spätestens nach 25 s zurückkommt und damit auch Proxy-Idle-Timeouts unterschreitet.
 
-Python-3.9-Kompatibilität: alle neuen Module **einschließlich `scripts/fleet-server.py`** (Python-Untergrenze des Servers: 3.9, gleich wie Client) mit `from __future__ import annotations`, kein `match`, nur 3.9-verfügbare APIs (`ThreadingHTTPServer` ≥ 3.7, `ssl.TLSVersion` ≥ 3.7, `ssl.PROTOCOL_TLS_SERVER/CLIENT` ≥ 3.6). Da `scripts/lib/consistency/python_compat.py` heute nur `_SCAN_DIRS = (("scripts", "lib"), ("tests",))` prüft (VERIFIED), ergänzt F1 eine Konstante `_SCAN_FILES = (("scripts", "fleet-server.py"),)`, die `_iter_py_files` zusätzlich liefert (AC-30).
+Python-3.9-Kompatibilität: alle neuen Module **einschließlich `scripts/fleet-server.py`** (Python-Untergrenze des Servers: 3.9, gleich wie Client) mit `from __future__ import annotations`, kein `match`, nur 3.9-verfügbare APIs (`ThreadingHTTPServer` ≥ 3.7, `ssl.TLSVersion` ≥ 3.7, `ssl.PROTOCOL_TLS_SERVER/CLIENT` ≥ 3.6). `scripts/lib/consistency/python_compat.py` scannt `scripts/*.py` bereits über `_FLAT_SCAN_DIRS = (("scripts",),)` (VERIFIED, Stand Rev. 1.5); `scripts/fleet-server.py` ist damit ohne Codeänderung abgedeckt, eine zusätzliche `_SCAN_FILES`-Erweiterung entfällt (AC-30).
 
 ### IC-12 TLS und Pinning
 
@@ -831,8 +834,8 @@ Tag in Klammern = Phase. Jedes AC ist durch Test, Kommando oder Code-Inspektion 
 - **AC-27 (P1):** Alle Server-Dateien (`registry.json`, `audit.log`, `admin.token`, `serve.pid`) liegen unter `--state-dir`; Default `~/.agent-meta-fleet`.
 - **AC-28 (P1):** `GET /` liefert `fleet-ui.html` mit den CSP-/`nosniff`-/`Referrer-Policy`-Headern aus IC-13; eine Instanz mit Name `<img src=x onerror=alert(1)>` wird als Text dargestellt; `fleet-ui.html` enthält keine Datenzuweisung an `innerHTML`/`outerHTML`/`insertAdjacentHTML` und kein `eval` (Grep).
 - **AC-29 (P1):** Kein Subkommando von `fleet-server.py` akzeptiert einen Token-Wert als Argument; `_admin_start_detached` und `main()` in `admin-server.py` sind durch F1 unverändert; der Client sendet Token ausschließlich im `Authorization`-Header (keine Query-Parameter `token`).
-- **AC-30 (P1):** Die neuen lib-Module **und `scripts/fleet-server.py`** bestehen den Python-3.9-Check (`scripts/lib/consistency/python_compat.py`, erweitert um `_SCAN_FILES` mit `scripts/fleet-server.py`, IC-11) und importieren nur Stdlib sowie bestehende `lib`-Module; Python-Untergrenze des Servers ist 3.9.
-- **AC-31 (P1):** `config/project-config.schema.json` enthält die Property `fleet` mit den Keys und Defaults aus IC-1; Szenario `79-fleet-config-opt-in` ist in `tests/scenarios/registry.md` eingetragen und besteht `tests/scenarios/run.sh 79`.
+- **AC-30 (P1):** Die neuen lib-Module **und `scripts/fleet-server.py`** bestehen den Python-3.9-Check (`scripts/lib/consistency/python_compat.py`, bereits über `_FLAT_SCAN_DIRS` abgedeckt, keine Codeänderung nötig, IC-11, Rev. 1.5) und importieren nur Stdlib sowie bestehende `lib`-Module; Python-Untergrenze des Servers ist 3.9.
+- **AC-31 (P1):** `config/project-config.schema.json` enthält die Property `fleet` mit den Keys und Defaults aus IC-1; Szenario `108-fleet-config-opt-in` ist in `tests/scenarios/registry.md` eingetragen und besteht `tests/scenarios/run.sh 108`.
 - **AC-32 (P1):** `docs/howto/fleet-server.md` und `docs/api/fleet-api-reference.md` existieren; `docs/howto/admin-ui-remote-access.md` verlinkt auf die Howto; die Alt-Spec trägt einen Hinweis-Header auf diese Spec; `python3 scripts/sync.py --validate-spec-plan` meldet für Spec und Pläne keine Findings der Severity ERROR (geprüft nach Freigabe der Spec, siehe Entry-Kriterium Phase 1). Die bekannten WARNINGs, die aus der `_classify`-Grenze für `*-spec.md` folgen (Spec wird als Plan gelesen), sind zulässig und in R-14 dokumentiert.
 - **AC-33 (P2):** `get-config` akzeptiert nur `key: "project"` (sonst `rejected/invalid_args`); kein Fleet-Codepfad öffnet `.meta-config/secrets.local.yaml` (Grep).
 - **AC-34 (P2):** `redact_config` auf einer Fixture: nicht allowlistete Top-Level-Keys (`variables`, `mcp-servers`, `hooks`) haben den Wert `[REDACTED]` ohne Unter-Keys; `admin-ui.token`, `admin-ui.token-file`, `fleet.token-file` sind `[REDACTED]`, `admin-ui.port` bleibt sichtbar; ein allowlisteter Teilbaum mit Unter-Key `api-key` wird über `SECRET_KEY_RE` redigiert; ein String-Wert mit `ghp_…` wird pattern-redigiert; die Eingabe bleibt unverändert.
@@ -865,7 +868,7 @@ Nachtrag aus Review-Revision 1.2:
 
 ## Tests (optional, D8)
 
-DoD-Preset `rapid-prototyping`: Tests sind **separate, klar markierte Tasks pro Komponente** in F1/F2 und **kein Merge-Gate**. Vorgesehene Testdateien: `tests/test_fleet_protocol.py`, `tests/test_redaction.py`, `tests/test_fleet_client.py`, `tests/test_fleet_server.py`, `tests/test_fleet_write_server.py`, `tests/test_fleet_write.py`, `tests/test_fleet_write_gate.py`, `tests/test_fleet_put_config.py`, `tests/test_fleet_put_config_handler.py` (F2), Szenario `79-fleet-config-opt-in`. Tests, die Server-State schreiben, nutzen `--state-dir` unter `.tmp/` bzw. pytest-`tmp_path`; Server-Prozesse binden `127.0.0.1` auf freien Ports; TLS-Tests erzeugen ein selbstsigniertes Wegwerf-Zertifikat zur Laufzeit per `openssl req -x509` in `tmp_path` und werden per `pytest.skip` übersprungen, wenn `openssl` fehlt (kein eingecheckter Private Key — der Secret-Scan vor Commits würde ihn blockieren).
+DoD-Preset `rapid-prototyping`: Tests sind **separate, klar markierte Tasks pro Komponente** in F1/F2 und **kein Merge-Gate**. Vorgesehene Testdateien: `tests/test_fleet_protocol.py`, `tests/test_redaction.py`, `tests/test_fleet_client.py`, `tests/test_fleet_server.py`, `tests/test_fleet_write_server.py`, `tests/test_fleet_write.py`, `tests/test_fleet_write_gate.py`, `tests/test_fleet_put_config.py`, `tests/test_fleet_put_config_handler.py` (F2), Szenario `108-fleet-config-opt-in`. Tests, die Server-State schreiben, nutzen `--state-dir` unter `.tmp/` bzw. pytest-`tmp_path`; Server-Prozesse binden `127.0.0.1` auf freien Ports; TLS-Tests erzeugen ein selbstsigniertes Wegwerf-Zertifikat zur Laufzeit per `openssl req -x509` in `tmp_path` und werden per `pytest.skip` übersprungen, wenn `openssl` fehlt (kein eingecheckter Private Key — der Secret-Scan vor Commits würde ihn blockieren).
 
 **empfohlen (Security)** — diese Tests sollten trotz D8 umgesetzt werden: AC-2, AC-3, AC-5, AC-7 (fail closed ohne TLS, Pinning), AC-11, AC-12, AC-14, AC-18 (Token-Auth, Widerruf, Rotation, Token-Trennung), AC-37, AC-38, AC-41, AC-43, AC-45 (Integrität: Datei byte-identisch bei `comments_lost`) (Write-Gate `allow-remote-write`, Bestätigung, Write-Allowlist), AC-20, AC-34, AC-35 (Redaction), AC-21, AC-47 bis AC-53 (Verbindungslimit/TLS-Abweisung, Env-Token-Vererbung, Audit-Aggregation, Secret-Datei-Erzeugung, Name-Autorität/Escaping, Slowloris, Write-Worker/Dedupe, Config-Validierung). AC-54 ist gestrichen (D11), kein Test.
 
@@ -889,7 +892,7 @@ DoD-Preset `rapid-prototyping`: Tests sind **separate, klar markierte Tasks pro 
 | O-F6 | Issue-Nummer #682 wird in anderen Dokumenten auch für die Status-Table-Pflicht zitiert; ist §7 von #682 korrekt als Primärquelle? (Nicht live per `gh` geprüft.) | Ja, #682 §7. | Bei Freigabe dieser Spec durch den Nutzer. |
 | O-F7 | Die Konvention verlangt für neue Config-Optionen eine help-id in `docs/api/admin-ui-reference.md`; die Admin-UI rendert den `fleet`-Block aber nicht (Nicht-Ziel). Help-id trotzdem anlegen? | Nein; Schema-`description` + Howto genügen, Begründung im F1-Plan. | Bei Review von Plan F1. |
 | O-F8 | Windows: POSIX-Rechteprüfung der Token-Datei und `chmod 600` sind dort nicht aussagekräftig. Fail closed oder Warnung? | Unter `os.name == "nt"` nur Warnung auf stderr, kein Abbruch. | Bei Review von Plan F1. |
-| O-F10 | Szenario-ID-Kollision: `79-fleet-config-opt-in` (diese Spec, F1) und `79-opencode-v2-full-surface` (`docs/plans/2026-10-22-opencode-v2-support-plan.md`) beanspruchen dieselbe Nummer in `tests/scenarios/registry.md`. | Wer zuerst gemergt wird, behält 79; der andere nimmt die nächste freie Nummer (Umbenennung von Config-Datei, Registry-Eintrag, AC-31 bzw. Gegenstück). Hier wird nicht umnummeriert. | Bei Freigabe dieser Spec. |
+| O-F10 | Szenario-ID-Kollision: `79-fleet-config-opt-in` (diese Spec, F1) und `79-opencode-v2-full-surface` (`docs/plans/2026-10-22-opencode-v2-support-plan.md`) beanspruchen dieselbe Nummer in `tests/scenarios/registry.md`. | **Entschieden (2026-11-28, Nutzerentscheidung): Szenario-Nummer 108** (`108-fleet-config-opt-in`). 79 ist doppelt belegt (`79-opencode-v2-full-surface`, `79-memory-architect-role`); „first-to-merge behält 79" ist damit obsolet. 108 ist die nächste freie Nummer (höchste belegte Nummer: 107). | Entschieden 2026-11-28. |
 
 Geschlossen (2026-10-28, vom User entschieden, Details im Entscheidungsregister):
 
@@ -929,7 +932,7 @@ Task-Gruppen (Planner-Vorgabe, IDs stabil):
 
 | Gruppe | Plan | Inhalt |
 |---|---|---|
-| F1-A | F1 | Config-Keys, `load_fleet_settings`, Schema-Property, Szenario 79 |
+| F1-A | F1 | Config-Keys, `load_fleet_settings`, Schema-Property, Szenario 108 |
 | F1-B | F1 | `fleet_protocol.py` (Token, Fingerprint, `validate_payload`, `AuditLog`) |
 | F1-C | F1 | `redaction.py` |
 | F1-D | F1 | `fleet-server.py` CLI + Registry + Enrollment/Rotation/Widerruf |
@@ -965,7 +968,7 @@ Task-Gruppen (Planner-Vorgabe, IDs stabil):
 | AC-28 | C6, C1 | `docs/ui/fleet-ui.html`, `scripts/fleet-server.py` | F1-G |
 | AC-29 | C1, C4, C5 | `scripts/fleet-server.py`, `scripts/lib/fleet_client.py`, `scripts/admin-server.py` | F1-D, F1-F |
 | AC-30 | C1, C2, C3, C4, C7 | `scripts/lib/fleet_protocol.py`, `scripts/lib/redaction.py`, `scripts/lib/fleet_client.py`, `scripts/fleet-server.py`, `scripts/lib/consistency/python_compat.py` | F1-B, F1-C, F1-E, F1-F |
-| AC-31 | C7 | `config/project-config.schema.json`, `tests/scenarios/registry.md`, `tests/scenarios/configs/79-fleet-config-opt-in.project.yaml` | F1-A |
+| AC-31 | C7 | `config/project-config.schema.json`, `tests/scenarios/registry.md`, `tests/scenarios/configs/108-fleet-config-opt-in.project.yaml` | F1-A |
 | AC-32 | C8 | `docs/howto/fleet-server.md`, `docs/api/fleet-api-reference.md`, `docs/howto/admin-ui-remote-access.md`, `docs/superpowers/specs/2026-09-07-fleet-server-phase1-2-design.md` | F1-H |
 | AC-33, AC-35 | C4 | `scripts/lib/fleet_client.py` | F1-I |
 | AC-34 | C3 | `scripts/lib/redaction.py` | F1-C |
