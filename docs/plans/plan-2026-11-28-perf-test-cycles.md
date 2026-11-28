@@ -49,7 +49,7 @@ pipeline_stages:
 - [x] T4 G2-Umstellung
 - [x] T5 G3-Umstellung
 - [x] T6 G4-Umstellung + finale Allowlist
-- [ ] T7 C4 Detector-Dedup (AC 13)
+- [x] T7 C4 Detector-Dedup (AC 13)
 - [ ] T8 C5 fsync-Opt-out + stderr-Inventar + CI-Timing-Step (AC 9, 10, 16)
 - [ ] T9 Doku + Mess-Gate (AC 1, 5, 8, 9, 11, 14, 15)
 
@@ -163,8 +163,8 @@ pipeline_stages:
 - [x] Step 3: Test (pass)
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_rebaseline_impact_dedup.py tests/test_rebaseline_helper.py tests/test_rebaseline_pipeline*.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf`
 - [x] Step 4 (Hash-Gate AC 12): wie T2 Step 4; Drift -> STOP
-- [ ] Step 5: code-reviewer-Review, Findings beheben
-- [ ] Step 6: Commit `perf: dedupe detector runs in rebaseline impact report` (git-Agent)
+- [x] Step 5: code-reviewer-Review, Findings beheben
+- [x] Step 6: Commit `perf: dedupe detector runs in rebaseline impact report` (git-Agent)
 
 ### Task 8: C5 fsync-Opt-out + stderr-Inventar + CI-Timing-Step
 **Rolle:** developer (Review: code-reviewer, Fokus Produktionsdefault + Test-Validität)
@@ -174,13 +174,13 @@ pipeline_stages:
 - Produces: nur exakter Wert `0` deaktiviert `os.fsync` (Aufrufzeit-Lesung, `os.replace` bleibt); genau eine stderr-Zeile `[perf] fsync disabled via AGENT_META_FSYNC=0` je Prozess; Guard-Test (AST/Token: `AGENT_META_FSYNC` in `scripts/**/*.py` nur `scripts/lib/io.py`; Text-Allowlist über `git ls-files`: `tests/**`, `tests/scenarios/run.sh`, `.github/workflows/*`, `docs/**`; Treffer in `sync.py`, Config, Release-Pfaden, Wurzel-`CHANGELOG.md`/`README.md` schlägt fehl).
 - Consumes: `write_atomic` (T3: ruft bereits `invalidate_yaml_cache`).
 **AC:** AC 9 Unit-Teil (`os.fsync` gepatcht: ohne Env und `=1` Aufruf je `write_atomic`; `=0` kein Aufruf), AC 10 (keine `[perf]`-Zeile bei unset/`=1`; genau eine bei `=0` auch bei mehreren Writes; Allowlist-Guard), AC 16 Anteil CI (Timing-Step im Workflow, mind. ein Job exportiert `AGENT_META_FSYNC=1`; Regel: Median < ~5 ms -> alle Testjobs `=1`), AC 12 Hash-Gate.
-- [ ] Step 1 (Pflicht-Inventar): **stderr/capsys-Inventar** — Grep Tests auf (a) Subprozess-stderr (`stderr ==`, `capture_output` + Vergleich, Szenario-Erwartungsdateien in `tests/scenarios/`), (b) In-Process (`capsys`, `capfd`, `readouterr`, `err ==`; Spec-Ist-Stand 343 Treffer in 40 Testdateien, Grep jetzt wiederholen und tatsächliche Zahl dokumentieren). Je exakten Vergleich: `[perf]`-Zeile filtern oder auf "enthält" umstellen. Zusätzlich Zahl der Subprozess-Tests mit explizitem `env={...}` ohne `os.environ` (Spec ca. 81 in 25 Dateien) für den Gate-Bericht erfassen. Tabelle als `.tmp/perf/t8-stderr-inventory.md`.
-- [ ] Step 2: Tests schreiben (rot): `tests/test_fsync_optout.py` (AC 9, 10, Guard); autouse-Fixture `_FSYNC_WARNED`-Reset in `tests/conftest.py` (N3)
-- [ ] Step 3: `write_atomic` (Gate, Warn-once, Docstring: Durability Default, Opt-out nur Tests, Atomarität bleibt) implementieren; conftest `setdefault`, `run.sh`; Workflow: Timing-Step (N `os.fsync` im Runner-basetemp, Job-Log/Summary, kein Gate), alle CI-Jobs `AGENT_META_FSYNC=1` bis Messwert vorliegt; stderr-Test-Anpassungen laut Inventar
-- [ ] Step 4: Test (pass)
+- [x] Step 1 (Pflicht-Inventar): **stderr/capsys-Inventar** — Grep Tests auf (a) Subprozess-stderr (`stderr ==`, `capture_output` + Vergleich, Szenario-Erwartungsdateien in `tests/scenarios/`), (b) In-Process (`capsys`, `capfd`, `readouterr`, `err ==`; Spec-Ist-Stand 343 Treffer in 40 Testdateien, Grep jetzt wiederholen und tatsächliche Zahl dokumentieren). Je exakten Vergleich: `[perf]`-Zeile filtern oder auf "enthält" umstellen. Zusätzlich Zahl der Subprozess-Tests mit explizitem `env={...}` ohne `os.environ` (Spec ca. 81 in 25 Dateien) für den Gate-Bericht erfassen. Tabelle als `.tmp/perf/t8-stderr-inventory.md`.
+- [x] Step 2: Tests schreiben (rot): `tests/test_fsync_optout.py` (AC 9, 10, Guard); autouse-Fixture `_FSYNC_WARNED`-Reset in `tests/conftest.py` (N3)
+- [x] Step 3: `write_atomic` (Gate, Warn-once, Docstring: Durability Default, Opt-out nur Tests, Atomarität bleibt) implementieren; conftest `setdefault`, `run.sh`; Workflow: Timing-Step (N `os.fsync` im Runner-basetemp, Job-Log/Summary, kein Gate), alle CI-Jobs `AGENT_META_FSYNC=1` bis Messwert vorliegt; stderr-Test-Anpassungen laut Inventar
+- [x] Step 4: Test (pass)
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_fsync_optout.py tests/test_io_loaders.py tests/test_io_robustness.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf` (plus alle im Inventar Step 1 angepassten Testdateien; Ausnahme: Workflow-YAML mit `python3 -c 'import yaml; yaml.safe_load(open(...))'`-Parse-Check)
-- [ ] Step 5 (Hash-Gate AC 12): Szenarien/AC-01 mit `AGENT_META_FSYNC=0` UND einmal mit `AGENT_META_FSYNC=1`: `test_ac01_render_identical_to_manifest` grün, `hashes.json` unverändert; Drift -> STOP
-- [ ] Step 6: code-reviewer-Review, Findings beheben
+- [x] Step 5 (Hash-Gate AC 12): Szenarien/AC-01 mit `AGENT_META_FSYNC=0` UND einmal mit `AGENT_META_FSYNC=1`: `test_ac01_render_identical_to_manifest` grün, `hashes.json` unverändert; Drift -> STOP
+- [x] Step 6: code-reviewer-Review, Findings beheben
 - [ ] Step 7: Commit `perf: add test-only fsync opt-out and CI timing step` (git-Agent; Pfade explizit)
 
 ### Task 9: Doku + Mess-Gate

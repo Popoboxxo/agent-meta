@@ -452,6 +452,29 @@ def read_json_lenient(path: Path) -> dict | None:
         return None
 
 
+#: Warn-once state for the test-only fsync opt-out (C5); reset per test by an
+#: autouse fixture in ``tests/conftest.py``. The lock makes "exactly one line
+#: per process" hold across threads (admin-server uses ThreadingHTTPServer).
+_FSYNC_WARNED = False
+_FSYNC_WARN_LOCK = threading.Lock()
+
+
+def _fsync_enabled() -> bool:
+    """False only for the exact env value ``AGENT_META_FSYNC=0`` (read per call).
+
+    On the first skipped fsync per process one ``[perf]`` stderr line is
+    emitted, so an accidental opt-out in a non-test run is visible.
+    """
+    global _FSYNC_WARNED
+    if os.environ.get("AGENT_META_FSYNC") != "0":
+        return True
+    with _FSYNC_WARN_LOCK:
+        if not _FSYNC_WARNED:
+            _FSYNC_WARNED = True
+            sys.stderr.write("[perf] fsync disabled via AGENT_META_FSYNC=0\n")
+    return False
+
+
 def write_atomic(path: Path, content: str, mode: str = "w", *, private: bool = False) -> None:
     """Write content to path atomically via temp file + os.replace() (#573).
 
@@ -460,7 +483,10 @@ def write_atomic(path: Path, content: str, mode: str = "w", *, private: bool = F
     empty) file behind. This writes to a temp file in the same directory
     (guaranteeing the same filesystem, required for ``os.replace`` to be
     atomic) and only swaps it into place once the write has fully
-    succeeded and been flushed to disk. On any failure the original file
+    succeeded and been flushed (``os.fsync``) to disk. Durability is the
+    default. The test-only opt-out ``AGENT_META_FSYNC=0`` (exact value) skips
+    the fsync -- never set it outside tests/scenarios; atomicity
+    (``os.replace``) is preserved either way. On any failure the original file
     is left untouched and the temp file is cleaned up.
 
     No newline translation is applied to text output: it is opened with
@@ -499,7 +525,8 @@ def write_atomic(path: Path, content: str, mode: str = "w", *, private: bool = F
         with os.fdopen(fd, "wb" if binary else "w", **open_kwargs) as f:
             f.write(content)
             f.flush()
-            os.fsync(f.fileno())
+            if _fsync_enabled():
+                os.fsync(f.fileno())
         if keep_mode is not None:
             os.chmod(tmp_name, keep_mode)
         os.replace(tmp_name, path)

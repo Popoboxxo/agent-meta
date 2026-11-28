@@ -46,6 +46,11 @@
 # See tests/scenarios/registry.md for what each scenario covers and why.
 set -u
 
+# Test-only fsync opt-out (C5): scenarios do not need durability. An explicitly
+# exported value (e.g. AGENT_META_FSYNC=1) is kept, so CI can run with fsync.
+: "${AGENT_META_FSYNC:=0}"
+export AGENT_META_FSYNC
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 CONFIGS_DIR="$SCRIPT_DIR/configs"

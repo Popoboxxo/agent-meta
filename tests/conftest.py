@@ -100,7 +100,12 @@ def basetemp_inside_repo(config):
 
 
 def pytest_configure(config):
-    """Warn (never fail) when the effective basetemp is inside the repo."""
+    """Default the test-only fsync opt-out; warn when basetemp is in the repo.
+
+    ``setdefault`` keeps an explicitly exported ``AGENT_META_FSYNC`` (e.g. CI
+    ``=1``) untouched, and subprocesses inherit the value.
+    """
+    os.environ.setdefault("AGENT_META_FSYNC", "0")
     if not basetemp_inside_repo(config):
         return
     config.issue_config_time_warning(
@@ -127,6 +132,15 @@ def _reset_yaml_parse_cache():
     from lib import io as lib_io
 
     lib_io._clear_yaml_cache()
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _reset_fsync_warned():
+    """Re-arm the fsync warn-once flag so every test warns deterministically."""
+    from lib import io as lib_io
+
+    lib_io._FSYNC_WARNED = False
     yield
 
 
