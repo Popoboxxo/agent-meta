@@ -115,11 +115,34 @@
 
 ## Plans
 
-> Sortierung: Status-Gruppen **Offen/In Arbeit → Pausiert/Blockiert/Entwurf → Done**, innerhalb der Gruppen neueste zuerst (undatierte am Gruppenende). Quelle: `docs/plans/` + `knowledge/wiki/plans/` (Source of Truth). Dieser Abschnitt katalogisiert **externe Source-of-Truth-Dokumente — kein OKF-Page-Katalog**: die verlinkten Dateien sind keine Wiki-Seiten mit OKF-Frontmatter. Nicht indiziert: `archive/**`, `-status.md`-Begleitdateien, Audits/Reports, Preflight-, Diff-Manifest-, Stacking- und Baseline-Dokumente.
+> Sortierung: Status-Gruppen **Offen/In Arbeit → Pausiert/Blockiert/Entwurf → Done**, innerhalb der Gruppen neueste zuerst (undatierte am Gruppenende). Quelle: `docs/plans/` + `knowledge/wiki/plans/` (Source of Truth). Dieser Abschnitt katalogisiert **externe Source-of-Truth-Dokumente — kein OKF-Page-Katalog**: die verlinkten Dateien sind keine Wiki-Seiten mit OKF-Frontmatter. Nicht indiziert: `archive/**` (Ausnahme: bereits vor ihrer Archivierung katalogisierte Pläne bleiben gelistet und verweisen auf den Archivpfad), `-status.md`-Begleitdateien, Audits/Reports, Preflight-, Diff-Manifest-, Stacking-, Baseline- sowie reine Verifikations-/Belegdokumente.
 
-### Offen / In Arbeit (21)
+### Offen / In Arbeit (45)
 
-- [Phase-I #896 — Admin-UI Startmodus local/network](plans/am-phase-i-896-admin-ui-startmodus.md) — Explizite Modi `local`/`network`, nicht persistiertes Zufalls-Token, Port-Matrix 7420/8765/9090, Firewall/Sicherheit. Status: **geplant** (W7-Bundle, APPROVED-Concept 20.11.). #896 `plan`
+- [Testzyklen verkürzen (Perf-PR) Implementation Plan](../../docs/plans/plan-2026-11-28-perf-test-cycles.md) — Status: **geplant** (2026-11-28). `plan`
+- [Commands-System Restlücken Implementation Plan](../../docs/plans/plan-2026-11-27-commands-system-gaps.md) — Status: **geplant** (2026-11-27). `plan`
+- [Systemaudit & Umsetzungsplan — agent-meta](../../docs/plans/systemaudit-umsetzungsplan-2026-11-25.md) — Status: **unbekannt** (2026-11-25). `plan`
+- [Provider-agnostic Sync/Hooks/MCP — Wave 5 Implementation Plan](../../docs/plans/plan-2026-11-23-improvement-wave-5.md) — Status: **APPROVED** (2026-11-23). `plan`
+- [T21-Scope-Gap (#1167) Implementation Plan](../../docs/plans/2026-11-23-decision-t21-scope-gap-plan.md) — Status: **geplant** (2026-11-23). `plan`
+- [Payload-Attribution (#1210) als Allow-Matching-Quelle für die git-Rolle (#1335) — Implementation Plan](../../docs/plans/2026-11-23-decision-1335-payload-attribution-plan.md) — Status: **geplant** (2026-11-23). `plan`
+- [Decision #1329 — Opencode-Worker Shell-Grant Implementation Plan](../../docs/plans/2026-11-23-decision-1329-shell-grant-plan.md) — Status: **geplant** (2026-11-23). `plan`
+- [Admin-UI: inerte conventions.issues.* kennzeichnen, issues.language editierbar (#1204) — Implementierungsplan](../../docs/plans/2026-11-23-decision-1204-adminui-plan.md) — Status: **geplant** (2026-11-23). `plan`
+- [Worker-Control-Capability (PR B / P12 / E-17) Implementation Plan](../../docs/plans/2026-11-19-worker-control-capability-plan.md) — Status: **APPROVED** (2026-11-19). `plan`
+- [Sentinel-Präfix verhindert Allow-Matching für reine gh-Aufrufe — Spec + Plan](../../docs/plans/2026-11-19-sentinel-gh-allow-matching.md) — Status: **APPROVED** (2026-11-19). `plan`
+- [#1247 Commit-Trailer gegen konfigurierten Wert prüfen — Spec und Plan](../../docs/plans/2026-11-19-1247-trailer-value-check.md) — Status: **APPROVED** (2026-11-19). `plan`
+- [Speech-Mode Embed-Kanal für has_rules:false-Provider — Spec + Plan](../../docs/plans/2026-11-18-1300-speech-mode-embed-channel.md) — Status: **geplant** (2026-11-18). `plan`
+- [Batch 3 PR 2 (Guard/Sync) — Addendum Implementation Plan](../../docs/plans/2026-11-16-batch3-pr2-addendum-plan.md) — Status: **APPROVED (User, 2026-11-16, "P2 Nachtrag passt")** (2026-11-16). `plan`
+- [Rebaseline-Helper Implementation Plan](../../docs/plans/2026-11-15-rebaseline-helper-plan.md) — Status: **geplant** (2026-11-15). `plan`
+- [Master-Roadmap — agent-meta (Stand origin/main 6bdc31ec, 2026-11-15)](../../docs/plans/2026-11-15-master-roadmap.md) — Status: **APPROVED (User, 2026-11-19, „E17 approved + Roadmap approved — volle Umsetzung 2.3") — Roadmap** (2026-11-15). `plan`
+- [Git-Trailer-Vertrag Implementation Plan](../../docs/plans/2026-11-15-git-trailer-contract-plan.md) — Status: **teilweise umgesetzt (PR #1282)** (2026-11-15). `plan`
+- [Bugfix-Batch 3 — Implementation Plan](../../docs/plans/2026-11-14-bugfix-batch-3-plan.md) — Status: **APPROVED (User, 2026-11-16, via "Ja alle 3 in der Reihenfolge" + "P2 Nachtrag passt"; Nachtrag korrigiert PR 2)** (2026-11-14). `plan`
+- [Project-Context-Injection Scope — Implementation Plan](../../docs/plans/2026-11-09-project-context-injection-scope-plan.md) — Status: **APPROVED — Approved: 2026-11-09 (User-Freigabe via main_chat)** (2026-11-09). `plan`
+- [Orchestrator `mode` × `topology` — Umsetzungsplan (#1190)](../../docs/plans/2026-11-09-orchestrator-mode-topology-plan.md) — Status: **APPROVED** (2026-11-09). `plan`
+- [Deklarative Issue-Label-Taxonomie mit steckbaren Tracker-Adaptern (#1188) — Umsetzungsplan](../../docs/plans/2026-11-09-issue-label-taxonomy-plan.md) — Status: **APPROVED** (2026-11-09). `plan`
+- [Config-Welle #1187 / #1186 / #1188 / #1181 — Wave-Overview](../../docs/plans/2026-11-09-config-wave-overview.md) — Status: **APPROVED** (2026-11-09). `plan`
+- [Projektseitiger Commit-Authority-Grant für Edit-only-Rollen (Issue #1181) — Implementation Plan](../../docs/plans/2026-11-09-commit-authority-grant-plan.md) — Status: **APPROVED** (2026-11-09). `plan`
+- [Artifact-Locations-Matrix für alle Artefakt-Klassen (Issue #1186) — Implementation Plan](../../docs/plans/2026-11-09-artifact-locations-matrix-plan.md) — Status: **APPROVED** (2026-11-09). `plan`
+- [Tmp-Sink-Pin vs. System-Temp-Root (Issue #1189) — Implementation Plan](../../docs/plans/2026-11-09-1189-tmp-sink-pin-plan.md) — Status: **APPROVED** (2026-11-09). `plan`
 - [Fleet-Server F2 (Schreibpfad, Phase 3+4)](../../docs/plans/2026-10-23-fleet-server-f2-plan.md) — Schreibpfad des Fleet-Servers: Registry, Enrollment, Heartbeat und Audit. Status: **geplant** (Spec-Approval offen). `plan`
 - [Fleet-Server F1 (Read-Only-Dashboard + Config-Ansicht)](../../docs/plans/2026-10-23-fleet-server-f1-plan.md) — Read-only Fleet-Dashboard und Config-Ansicht (Phase 1+2). Status: **geplant** (Spec-Approval offen). `plan`
 - [Context Profiles — Phase 2 (Profil `compact`, Config-Optimizer)](../../docs/plans/2026-10-17-context-profiles-phase2-plan.md) — Profil `compact`, Config-Optimizer, Applier und Rolle `meta-optimizer`. Status: **APPROVED**; 2a–2e umgesetzt, 2f gated. #977 `plan`
@@ -135,43 +158,165 @@
 - [Literature-Anchored Agent Improvements (#769–#780)](../../docs/plans/2026-09-12-literature-anchored-agent-improvements-plan.md) — Triage und Implementierungsplan für 243 Literatur-Vorschläge über 9 Rollengruppen. Status: **geplant** (Design-Gates D1–D9 bestätigt 2026-09-13). `plan`
 - [Agent-Eval-Plan v2 (#523)](../../docs/plans/2026-09-06-issue-523-agent-eval-plan-v2.md) — promptfoo-basiertes Agent-Eval-Framework, Restscope R1–R8. Status: **geplant** (wartet auf erneuten Concept-Review). #523 `plan`
 - [Consolidated Backlog Roadmap P0–P4 (#674)](../../docs/plans/2026-09-05-issue-674-roadmap.md) — Ausführungsreihenfolge für 55 Backlog-Items in 8 priorisierten Batches. Status: **proposed**. #674 `plan`
+- [Phase-I #896 — Admin-UI Startmodus local/network](plans/am-phase-i-896-admin-ui-startmodus.md) — Explizite Modi `local`/`network`, nicht persistiertes Zufalls-Token, Port-Matrix 7420/8765/9090, Firewall/Sicherheit. Status: **geplant** (W7-Bundle, APPROVED-Concept 20.11.). #896 `plan`
 - [CI- und Test-Verbesserungsplan](../../docs/plans/ci-test-improvement-plan.md) — CI-/Test-Verbesserungsplan (Revision 2): Workflows, Testsuite, Hooks und Repo-Settings. Status: **APPROVED** (2026-10-29). `plan`
 - [Plan: Issue #540 — Context-File-Overhead-Kompression](../../docs/plans/issue-540-context-compression.md) — Kompression des Kontextdatei-Overheads. Status: **geplant**. #540, #192, #457 `plan`
 - [admin-server.py Split — Backlog](../../docs/plans/admin-server-split-backlog.md) — Backlog-Eintrag für den Split von `scripts/admin-server.py` (~5330 Zeilen) nach dem `scripts/lib`-Muster. Status: **open**. `plan`
 - [Plan: Issue #456 – Admin UI Remote Access](plans/am-issue-456-remote-admin-auth.md) — Konfigurierbarer Bind-Host, Token-Auth und Host-Allowlist für den Admin-UI-Server (8 Schritte). Status: **planned** (2026-08-10). #456 `plan`
 - [Plan: Planner-Pipeline-Integration — 3 Bugs](plans/am-fix-planner-pipeline-ghost-entries.md) — Fix für Ghost-Entries, `plan_ref`-Validierung und deklarative Planner↔Pipeline-Kopplung via `produces` (5 Schritte). Status: **planned** (2026-08-10). `plan`
 
-### Pausiert / Blockiert / Entwurf (4)
+### Pausiert / Blockiert / Entwurf (8)
 
-- [Phase-I #681 — Liveness Verification (ENTSCHEIDUNGSGATE I-N7)](plans/am-phase-i-681-liveness-verification.md) — I-N7-unabhängige Content-Spezifikation (6 AKs) + Decision Gate; keine Ablageort-/Schwellwert-Wahl. Status: **BLOCKED — User-Entscheidung I-N7** (W7-Bundle, APPROVED-Concept 20.11.). #681 `plan`
+- [Arbeitsplan Bug-Backlog (Draft)](../../docs/plans/2026-11-16-bug-backlog-working-plan.md) — Status: **DRAFT** (2026-11-16). `plan`
+- [Intent-Routing-Tabelle — Modernisierung (Konzept + Plan)](../../docs/plans/2026-11-14-intent-routing-table-plan.md) — Status: **DRAFT** (2026-11-14). `plan`
+- [Audit Top-5 Abarbeitung — Ausführungsplan](../../docs/plans/2026-11-14-audit-top5-execution-plan.md) — Status: **DRAFT** (2026-11-14). `plan`
+- [Agent-Verbesserungsschleife (alle Rollen) — Analyse und Implementation Plan](../../docs/plans/2026-11-14-agent-improvement-loop-plan.md) — Status: **DRAFT** (2026-11-14). `plan`
 - [Welle 4 — Fortsetzungsplan (Tracking)](../../docs/plans/2026-10-30-wave-4-continuation-plan.md) — Tracking der offenen Welle-4-Punkte (Test-Hygiene) mit Ist-Stand, nächster Aktion und Gate. Status: **Entwurf**. #945, #1050, #1051, #971, #192 `plan`
 - [Admin-UI Network-Mode + Status #899/#855](../../docs/plans/2026-10-07-admin-ui-network-and-manager-plan.md) — Kombinierte Spec + Implementierungsplan für Network-Mode und Manager. Status: **DRAFT** (wartet auf Nutzerfreigabe). #897, #896 `plan`
 - [Design: Vereinheitlichter Plugin-Katalog](../../docs/plans/2026-09-05-plugin-catalog-unification.md) — Zusammenführung von External-Tools- und MCP-Registry zu einem Plugin-Katalog. Status: **DRAFT** (wartet auf User-Review). `plan`
+- [Phase-I #681 — Liveness Verification (ENTSCHEIDUNGSGATE I-N7)](plans/am-phase-i-681-liveness-verification.md) — I-N7-unabhängige Content-Spezifikation (6 AKs) + Decision Gate; keine Ablageort-/Schwellwert-Wahl. Status: **BLOCKED — User-Entscheidung I-N7** (W7-Bundle, APPROVED-Concept 20.11.). #681 `plan`
 
-### Done (22)
+### Done (23)
 
+- [Admin-UI Setup-Modus Implementation Plan](../../docs/plans/plan-2026-11-28-admin-setup-mode.md) — Status: **erledigt** (2026-11-28). `plan`
 - [System-Audit-Remediation 2026-11-06](../../docs/plans/2026-11-06-system-audit-remediation-plan.md) — Remediation der Audit-Gruppen G1–G7. Status: **done (Ledger stale; #1155 nur teilweise, Folge-Issue offen)** — Fixes in CHANGELOG 2.0.0-beta.8. #1151, #1154/#1155, #1157–#1161 `plan`
-- [Orchestrator-Topologie P3 (Multi-Instanz)](../../docs/plans/2026-11-04-orchestrator-topology-p3-plan.md) — `max-instances`, `singleton` und Multi-Instanz-Identität. Status: **done** (2026-11-05, PR #1133). #1077 `plan`
-- [Orchestrator-Topologie v1 (P0–P2 + P4)](../../docs/plans/2026-11-04-orchestrator-topology-v1-plan.md) — Topologie-Achse, Resolver und Konsistenz-Checks. Status: **done** (2026-11-04, Merge `44f39ebc`). #1077 `plan`
-- [Bug Batch Implementation Plan](../../docs/plans/2026-10-31-bug-batch-plan.md) — 22 Batch-Issues in 9 gemergten PRs (#1071–#1095). Status: **done** (2026-11-04). `plan`
-- [Test Environments Implementation Plan](../../docs/plans/2026-10-31-test-environments-plan.md) — Deklarierbare Test-Umgebungen (lokal/remote/both) mit Remote-Freigabeprotokoll. Status: **done** (2026-11-01). `plan`
-- [Release Checklist Implementation Plan](../../docs/plans/2026-10-31-release-checklist-plan.md) — Strukturierte Release-Checkliste (`mode: off|advisory|strict`). Status: **done** (2026-10-31). #1082 `plan`
-- [Welle 4 / P1 — Timeout-Contract + Hook-Slice-Isolation](../../docs/plans/2026-10-31-wave-4-p1-timeout-contract-plan.md) — Timeout-Contract und Hook-Slice-Isolation. Status: **done** (2026-10-31, PR #1103). `plan`
-- [Bugfix-Welle 3 (Rest-Welle)](../../docs/plans/2026-10-29-bugfix-wave-3-plan.md) — Rest-Welle der Bugfixes. Status: **done** (2026-10-30, PRs #1047/#1048). `plan`
-- [Tmp-Sink-Injektion Implementation Plan](../../docs/plans/2026-10-24-tmp-sink-injection-plan.md) — Tmp-Sink-Injektion für Agenten-Kontexte. Status: **done** (2026-10-24, PR #1023, Nachweis #1024). `plan`
-- [Opencode v2-Support (Phasen C0–D)](../../docs/plans/2026-10-22-opencode-v2-support-plan.md) — Provider-Support für Opencode v2. Status: **done** (PRs #1011–#1018, Release #1019). #1007 `plan`
-- [Opencode-Einstiegspunkt (#1006)](../../docs/plans/2026-10-22-opencode-entrypoint-1006-plan.md) — Einstiegspunkt-Plan für Opencode. Status: **done** (PR #1010). #1006 `plan`
+- [Orchestrator-Topologie P3 (Multi-Instanz)](../../docs/plans/archive/2026-11-04-orchestrator-topology-p3-plan.md) — `max-instances`, `singleton` und Multi-Instanz-Identität. Status: **done** (2026-11-05, PR #1133), archiviert. #1077 `plan`
+- [Orchestrator-Topologie v1 (P0–P2 + P4)](../../docs/plans/archive/2026-11-04-orchestrator-topology-v1-plan.md) — Topologie-Achse, Resolver und Konsistenz-Checks. Status: **done** (2026-11-04, Merge `44f39ebc`), archiviert. #1077 `plan`
+- [Bug Batch Implementation Plan](../../docs/plans/archive/2026-10-31-bug-batch-plan.md) — 22 Batch-Issues in 9 gemergten PRs (#1071–#1095). Status: **done** (2026-11-04), archiviert. `plan`
+- [Test Environments Implementation Plan](../../docs/plans/archive/2026-10-31-test-environments-plan.md) — Deklarierbare Test-Umgebungen (lokal/remote/both) mit Remote-Freigabeprotokoll. Status: **done** (2026-11-01), archiviert. `plan`
+- [Release Checklist Implementation Plan](../../docs/plans/archive/2026-10-31-release-checklist-plan.md) — Strukturierte Release-Checkliste (`mode: off|advisory|strict`). Status: **done** (2026-10-31), archiviert. #1082 `plan`
+- [Welle 4 / P1 — Timeout-Contract + Hook-Slice-Isolation](../../docs/plans/archive/2026-10-31-wave-4-p1-timeout-contract-plan.md) — Timeout-Contract und Hook-Slice-Isolation. Status: **done** (2026-10-31, PR #1103), archiviert. `plan`
+- [Bugfix-Welle 3 (Rest-Welle)](../../docs/plans/archive/2026-10-29-bugfix-wave-3-plan.md) — Rest-Welle der Bugfixes. Status: **done** (2026-10-30, PRs #1047/#1048), archiviert. `plan`
+- [Tmp-Sink-Injektion Implementation Plan](../../docs/plans/archive/2026-10-24-tmp-sink-injection-plan.md) — Tmp-Sink-Injektion für Agenten-Kontexte. Status: **done** (2026-10-24, PR #1023, Nachweis #1024), archiviert. `plan`
+- [Opencode v2-Support (Phasen C0–D)](../../docs/plans/archive/2026-10-22-opencode-v2-support-plan.md) — Provider-Support für Opencode v2. Status: **done** (PRs #1011–#1018, Release #1019), archiviert. #1007 `plan`
+- [Opencode-Einstiegspunkt (#1006)](../../docs/plans/archive/2026-10-22-opencode-entrypoint-1006-plan.md) — Einstiegspunkt-Plan für Opencode. Status: **done** (PR #1010), archiviert. #1006 `plan`
 - [Provider-Audit Gap Closure + Opencode v2 Support](../../docs/plans/2026-09-30-provider-audit-opencode-v2-plan.md) — Provider-Audit-Gap-Closure und Opencode-v2-Support (Phasen C0–D). Status: **done** (2026-10-03, 2.0.0-beta.1, #845) — 77/77 Checkboxen gesetzt. `plan`
-- [Dynamic Routing + Template Slimming](../../docs/plans/2026-09-19-dynamic-routing-template-slimming-plan.md) — Dynamisches Routing und Template-Slimming. Status: **done** (PR #833, alle 68 Checkboxen gesetzt). `plan`
+- [Dynamic Routing + Template Slimming](../../docs/plans/archive/2026-09-19-dynamic-routing-template-slimming-plan.md) — Dynamisches Routing und Template-Slimming. Status: **done** (PR #833, alle 68 Checkboxen gesetzt), archiviert. `plan`
 - [Progress / Ledger System Implementation Plan](../../docs/plans/2026-09-13-progress-ledger-system.md) — Resume-Pfad, maschineller Ledger-Writer mit Drift-Check und zweistufiges Task-Review. Status: **done (Ledger stale)** — umgesetzt laut CHANGELOG 1.2.0-beta.2. `plan`
 - [Konfigurierbare Progress-/Checkpoint-Pfade](../../docs/plans/2026-09-13-progress-paths-config.md) — `progress.dir` und `progress.checkpoint-dir` als Projekt-Keys. Status: **done (Ledger stale)** — umgesetzt laut CHANGELOG 1.2.0-beta.2. `plan`
 - [Stale Role Cleanup (B1 → B3 → B2)](../../docs/plans/2026-09-13-stale-role-cleanup.md) — Fail-closed-Löschpfad, Managed-Block-Beweis und Admin-UI-Cleanup-Pfad. Status: **done**. `plan`
 - [OpenCode Runtime Gate (Problem A)](../../docs/plans/2026-09-13-opencode-runtime-gate.md) — Runtime-Gate für Opencode. Status: **done** (Phase 0 complete; Phase 1 `won't-do`). `plan`
 - [Plan — Issue #763: HACS Entity-Namen + Registry-Migration](../../docs/plans/2026-09-12-issue-763-hacs-entity-rules-plan.md) — Englische Entity-Namen via `translation_key` und Entity-Registry-Migration bei Rename. Status: **done** (Commit `019d2985`). #763 `plan`
-- [Audit Batch Triage & Implementation Plan #712, #730–#743](../../docs/plans/2026-09-11-audit-batch-730-743-plan.md) — Triage und Umsetzung in Work-Packages WP0–WP7. Status: **done** (PRs #748–#762). #712, #730–#743 `plan`
+- [Audit Batch Triage & Implementation Plan #712, #730–#743](../../docs/plans/archive/2026-09-11-audit-batch-730-743-plan.md) — Triage und Umsetzung in Work-Packages WP0–WP7. Status: **done** (PRs #748–#762), archiviert. #712, #730–#743 `plan`
 - [Phase 4d SE-Cascade Follow-ups & Design-Artefakte](../../docs/plans/2026-09-06-issue-674-phase4d-followups.md) — Teilumsetzung dokumentiert, Restarbeit als issue-fertige Follow-ups. Status: **done** (Doku). #207, #548, #452, #534, #317, #318 `plan`
 - [Phase 4b Harness Dependencies & Follow-ups](../../docs/plans/2026-09-06-issue-674-phase4b-harness-dependencies.md) — Agent-meta-seitige Phase-4b-Arbeit geliefert, Runtime-Teile als Harness-Abhängigkeiten dokumentiert. Status: **done** (Doku). #264–#267, #506, #517 `plan`
 - [Neue Provider Codex, ZCode & Kimi Code](../../docs/plans/2026-09-04-provider-codex-zcode.md) — Framework-Support für drei neue Provider. Status: **done** (implementiert 2026-09-04/05). `plan`
+
+## Specs
+
+> Externer Source-of-Truth-Katalog für `docs/specs/` — kein OKF-Page-Katalog: die verlinkten Dateien sind keine Wiki-Seiten mit OKF-Frontmatter. Spiegelt den Aufbau von **Plans**: Gruppierung nach Monat aus dem Dateinamen, innerhalb der Gruppe neueste zuerst, undatierte am Ende.
+
+### 2026-11
+
+- [Testzyklen verkuerzen (Perf-PR) — Spec](../../docs/specs/2026-11-28-perf-test-cycles-spec.md) — Status: **APPROVED (User-Freigabe 2026-11-28)** (2026-11-28). `spec`
+- [Admin-UI Setup-Modus — Spec](../../docs/specs/2026-11-28-admin-setup-mode-spec.md) — Status: **APPROVED (User-Freigabe 2026-11-28)** (2026-11-28). `spec`
+- [Commands-System Restlücken (REQ-CMD-01..10) — Spec](../../docs/specs/2026-11-27-commands-system-gaps-spec.md) — Status: **APPROVED (2026-11-27)** (2026-11-27). `spec`
+- [SE_BASE_DIR single-brace placeholder (#1198) — Spec](../../docs/specs/2026-11-23-se-base-dir-placeholder-1198-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [Unknown top-level config keys → WARNING (#1141) — Spec](../../docs/specs/2026-11-23-schema-unknown-keys-warn-1141-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [Provider-agnostic Sync/Hooks/MCP — Bundle Wave 5 — Spec](../../docs/specs/2026-11-23-provider-agnostic-sync-hooks-wave-5-spec.md) — Status: **APPROVED (2026-11-23) — Freigabe: User (Hauptsitzung); gibt den Plan frei** (2026-11-23). `spec`
+- [Opencode-Worker Shell-Capability Contract (#1329) — Spec](../../docs/specs/2026-11-23-opencode-worker-shell-tool-1329-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [Destructive-Gate: user-approval path (#1217) — Spec](../../docs/specs/2026-11-23-destructive-gate-approval-1217-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [T21-Scope-Gap (Punkt 4) — Spec](../../docs/specs/2026-11-23-decision-t21-scope-gap-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [OpenCode-Orchestrator Dispatch-Form (#1344) — Spec](../../docs/specs/2026-11-23-decision-1344-opencode-dispatch-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [Payload-Attribution (#1210) als Allow-Matching-Quelle für die git-Rolle (#1335)](../../docs/specs/2026-11-23-decision-1335-payload-attribution-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [Opencode-Worker Shell-Grant Entscheidung (#1329) — Spec](../../docs/specs/2026-11-23-decision-1329-shell-grant-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [Doctor-Consistency-Check für unbekannte Tool-Namen (#1323) — Spec](../../docs/specs/2026-11-23-decision-1323-doctor-check-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [Admin-UI: inerte conventions.issues.* kennzeichnen, issues.language editierbar machen (#1204)](../../docs/specs/2026-11-23-decision-1204-adminui-conventions-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [Entscheidung #1203 — `--label` / `--backup-label` vs. `--labels` — Spec](../../docs/specs/2026-11-23-decision-1203-labels-flags-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [Issue-Label-Namespace: plattformkonforme Projektion (#1201) — Spec](../../docs/specs/2026-11-23-decision-1201-label-namespace-spec.md) — Status: **APPROVED** (2026-11-23). `spec`
+- [Harness-Live-Test: Destructive-Gate `ask`-Pfad (#1217) — Anleitung](../../docs/specs/2026-11-23-1217-ask-live-test-anleitung.md) — Status: **INSTRUCTIONS-ONLY** (2026-11-23). `spec`
+- [Routing-Sprache und Keyword-Hygiene (#779 Rest + #780) — Spec](../../docs/specs/2026-11-11-routing-language-779-780-spec.md) — Status: **APPROVED** (2026-11-22). `spec`
+- [REQ-ID-Format (Issue #1167, Phase H Task 19) — Spec](../../docs/specs/2026-11-11-req-id-format-1167-spec.md) — Status: **APPROVED** (2026-11-22). `spec`
+- [model_range — Tier-Range-Routing nach Taskgröße (S/M/L/XL) — Spec (Issue #960, Phase H Task 16)](../../docs/specs/2026-11-11-model-range-960-spec.md) — Status: **APPROVED** (2026-11-22). `spec`
+- [Evidence Discipline (#1014) — Spec (Issue #1014, Phase H Task 0)](../../docs/specs/2026-11-11-evidence-discipline-1014-spec.md) — Status: **APPROVED** (2026-11-22). `spec`
+- [Phase-I-Konzept #896 — Admin-UI Startmodus local/network](../../docs/specs/2026-11-20-phase-i-896-concept.md) — Status: **APPROVED** (2026-11-20). `spec`
+- [Phase-I-Konzept #681 — Liveness Verification für langlebige Subagent-Dispatches](../../docs/specs/2026-11-20-phase-i-681-concept.md) — Status: **APPROVED** (2026-11-20). `spec`
+- [Phase-I-Konzept — SE-Kaskaden-Standardisierung / Rest-Arbeit (#339)](../../docs/specs/2026-11-20-phase-i-339-concept.md) — Status: **APPROVED** (2026-11-20). `spec`
+- [Kinder-Addendum Phase F (#1201/#1202) — Spec (Roadmap PR 3.5 / P20, Task 0)](../../docs/specs/2026-11-20-phase-f-children-addendum-spec.md) — Status: **APPROVED (User, 2026-11-21, direkt freigegeben ohne Review)** (2026-11-20). `spec`
+- [P10 — Orchestration-Checks (PR 0.3 / E-05) — Spec](../../docs/specs/2026-11-20-p10-orchestration-checks-spec.md) — Status: **APPROVED (User, 2026-11-19, Roadmap approved — E-05; Spec nachgereicht durch Orchestrator, keine neue Entscheidung)** (2026-11-20). `spec`
+- [Intent-Routing-Tabelle — Spec (Roadmap PR 0.6 / P25)](../../docs/specs/2026-11-20-intent-routing-spec.md) — Status: **APPROVED** (2026-11-20). `spec`
+- [Artifact-Mode-Gating — Spec (Roadmap PR 3.4 / P18 / #1209, E-T7)](../../docs/specs/2026-11-20-artifact-mode-gating-spec.md) — Status: **APPROVED (User, 2026-11-21, direkt freigegeben ohne Review)** (2026-11-20). `spec`
+- [Agent-Verbesserungsschleife Batch 0 — Mess-CLI, Rubrik-Lint, Ratsche, Sektionsschema](../../docs/specs/2026-11-20-agent-improvement-loop-batch0-spec.md) — Status: **APPROVED** (2026-11-20). `spec`
+- [Worker-Control-Capability (PR B / P12 / E-17) — Spec](../../docs/specs/2026-11-19-worker-control-capability-spec.md) — Status: **APPROVED** (2026-11-19). `spec`
+- [Temp-Root-Determinismus und ReqogniLoom-Doppel-Einbindung — Spec](../../docs/specs/2026-11-16-temp-root-and-reqogniloom-duplicate-spec.md) — Status: **APPROVED (Nutzer, 2026-11-16)** (2026-11-16). `spec`
+- [Rebaseline-Helper — Spec](../../docs/specs/2026-11-15-rebaseline-helper-spec.md) — Status: **APPROVED (Nutzer, 2026-11-16) — Entscheidungen OF-1/5/6 entschieden (Nutzer, 2026-11-16)** (2026-11-15). `spec`
+- [Git-Trailer-Vertrag — Spec](../../docs/specs/2026-11-15-git-trailer-contract-spec.md) — Status: **APPROVED (User, 2026-11-15, mit Änderungen: auto_commit-Rollen und Admin-UI im selben PR)** (2026-11-15). `spec`
+- [Phase C Sync/Config-Robustheit — Spec](../../docs/specs/2026-11-11-phase-c-sync-config-spec.md) — Status: **APPROVED (User, 2026-11-12)** (2026-11-11). `spec`
+- [Einmal-Parse der Hook-Payload (hook_json_get_many) im Orchestrator-Guard](../../docs/specs/2026-11-11-hook-single-parse-spec.md) — Status: **APPROVED** (2026-11-11). `spec`
+- [Rollenbindung im Orchestrator-Guard über ein Payload-Feld (Sentinel-Fälschbarkeit)](../../docs/specs/2026-11-11-guard-role-attribution-spec.md) — Status: **APPROVED** (2026-11-11). `spec`
+- [ask-Approval-Pfad für destruktive Git-Operationen im Orchestrator-Guard](../../docs/specs/2026-11-11-guard-destructive-ask-spec.md) — Status: **DRAFT** (2026-11-11). `spec`
+- [Machbarkeit einer Permission-Regel nur für den git-Agenten (Merge)](../../docs/specs/2026-11-11-git-agent-merge-permission-spec.md) — Status: **DRAFT** (2026-11-11). `spec`
+- [Kontext-Token-Reduktion (#1161 Punkt 2) — Full-Profil-Agentverzeichnis nur ohne eigene Agent-Liste](../../docs/specs/2026-11-11-context-token-1161-spec.md) — Status: **APPROVED** (2026-11-11). `spec`
+- [Checkpoint-Tracking (#1000) — Spec](../../docs/specs/2026-11-11-1000-checkpoint-tracking-spec.md) — Status: **APPROVED (User, 2026-11-12)** (2026-11-11). `spec`
+- [Project-Context-Injection Scope — Spec](../../docs/specs/2026-11-09-project-context-injection-scope-spec.md) — Status: **done — Approved: 2026-11-09 (User-Freigabe via main_chat) — Umsetzung verifiziert 2026-11-20 (PR #1299 MERGED 136f79b1, issue #1187 CLOSED)** (2026-11-09). `spec`
+- [Orchestrator `mode` × `topology` — Entscheidungs- und Design-Spec](../../docs/specs/2026-11-09-orchestrator-mode-topology-design.md) — Status: **APPROVED** (2026-11-09). `spec`
+- [Issue #1188 — Deklarative Issue-Label-Taxonomie mit steckbaren Tracker-Adaptern — Spec](../../docs/specs/2026-11-09-issue-label-taxonomy-spec.md) — Status: **APPROVED — Approved: 2026-11-09 (User-Freigabe via main_chat)** (2026-11-09). `spec`
+- [Projektseitiger Commit-Authority-Grant für Edit-only-Rollen](../../docs/specs/2026-11-09-commit-authority-grant-spec.md) — Status: **APPROVED** (2026-11-09). `spec`
+- [Artifact-Locations-Matrix für alle Artefakt-Klassen (Issue #1186) — Spec](../../docs/specs/2026-11-09-artifact-locations-matrix-spec.md) — Status: **done — Approved: 2026-11-09 (User-Freigabe via main_chat)** (2026-11-09). `spec`
+- [Tmp-Sink-Pin vs. System-Temp-Root (Issue #1189) — Spec](../../docs/specs/2026-11-08-1189-tmp-sink-pin-vs-system-temp-spec.md) — Status: **done (2026-11-20) — durch den User freigegeben** (2026-11-08). `spec`
+- [Review — Spec `SPEC-1189-tmp-sink-pin-vs-system-temp` (Issue #1189)](../../docs/specs/2026-11-08-1189-tmp-sink-pin-vs-system-temp-review.md) — Status: **DRAFT (2026-11-08)** (2026-11-08). `spec`
+- [Re-Review-Nachtrag (Rev 3) — Spec `SPEC-1189-tmp-sink-pin-vs-system-temp`](../../docs/specs/2026-11-08-1189-tmp-sink-pin-vs-system-temp-rereview2.md) — Status: **DRAFT (2026-11-08)** (2026-11-08). `spec`
+- [Re-Review — Spec `SPEC-1189-tmp-sink-pin-vs-system-temp` (Issue #1189), Revision 2](../../docs/specs/2026-11-08-1189-tmp-sink-pin-vs-system-temp-rereview.md) — Status: **DRAFT (2026-11-08)** (2026-11-08). `spec`
+- [Freigabe-Vermerk (Rev 4) — `SPEC-1189-tmp-sink-pin-vs-system-temp`](../../docs/specs/2026-11-08-1189-tmp-sink-pin-vs-system-temp-approval-note.md) — Status: **DRAFT** (2026-11-08). `spec`
+- [System-Audit-Remediation 2026-11-06 — Spec](../../docs/specs/2026-11-06-system-audit-remediation-spec.md) — Status: **APPROVED (2026-11-06)** (2026-11-06). `spec`
+- [Orchestrator-Topologie konfigurierbar — Spec](../../docs/specs/2026-11-04-orchestrator-topology-spec.md) — Status: **done (2026-11-20) — Umsetzung verifiziert 2026-11-20 (PRs #1130 44f39ebc, #1133 b820acf2, issue #1077 CLOSED)** (2026-11-04). `spec`
+- [Orchestrator-Topologie konfigurierbar (primary \| subagent \| hybrid) — Systemdesign](../../docs/specs/2026-11-03-orchestrator-topology-design.md) — Status: **Entwurf** (2026-11-03). `spec`
+
+### 2026-10
+
+- [Test-Umgebungen (lokal/remote) pro Projekt mit Remote-Freigabemodell](../../docs/specs/2026-10-31-test-environments-spec.md) — Status: **done** (2026-10-31). `spec`
+- [Strukturierte Release-Checkliste (off\|advisory\|strict) mit Dry-Check](../../docs/specs/2026-10-31-release-checklist-spec.md) — Status: **done** (2026-10-31). `spec`
+- [Test-Hygiene #945 (Wave 4) — Spec](../../docs/specs/2026-10-30-test-hygiene-945-design.md) — Status: **APPROVED (2026-10-31)** (2026-10-30). `spec`
+- [Bugfix-Welle 3 — Spec (Rest-Welle)](../../docs/specs/2026-10-29-bugfix-wave-3-spec.md) — Status: **done (2026-10-29) — Umsetzung verifiziert 2026-11-20 (PRs #1047 6f52326a, #1048 3294c7e5 MERGED)** (2026-10-29). `spec`
+- [Tmp-Sink-Injektion — Spec](../../docs/specs/2026-10-24-tmp-sink-injection-spec.md) — Status: **done (2026-10-24) — Umsetzung verifiziert 2026-11-20 (PR #1023 MERGED f9e3f3e5)** (2026-10-24). `spec`
+- [Fleet-Server (Phasen 1-4) — Read-Only-Dashboard, Config-Ansicht, Remote-Sync-Trigger, Remote-Config-Edit](../../docs/specs/2026-10-23-fleet-server-spec.md) — Status: **APPROVED (2026-10-29)** (2026-10-23). `spec`
+- [Opencode v2-Support Phasen B-D (Config-Keys, Permissions/MCP/Gate-Plugin, Agent-Frontmatter nativ)](../../docs/specs/2026-10-22-opencode-v2-support-spec.md) — Status: **done** (2026-10-22). `spec`
+- [Opencode-Einstiegspunkt (#1006) — mode primary + default_agent auch auf v1, Gate-Kopplung, Managed-Merge](../../docs/specs/2026-10-22-opencode-entrypoint-1006-spec.md) — Status: **done** (2026-10-22). `spec`
+- [PR-Templates (generic / platform / project, mit Variablen) — Feature-Spezifikation](../../docs/specs/2026-10-11-pr-templates-spec.md) — Status: **DRAFT** (2026-10-11). `spec`
+- [Context Profiles (full/compact) — token-effiziente Kontextartefakte für alle 9 Provider](../../docs/specs/2026-10-11-context-profiles-spec.md) — Status: **APPROVED** (2026-10-11). `spec`
+- [SE-Kaskaden-Standardisierung — se-housekeeper & Rest-Arbeit (#339)](../../docs/specs/2026-10-07-339-se-housekeeper-standardization.md) — Status: **APPROVED** (2026-10-07). `spec`
+- [Concept-Review — SPEC-339-SE-HOUSEKEEPER-2026-10-07](../../docs/specs/2026-10-07-339-se-housekeeper-standardization-review.md) — Status: **—** (2026-10-07). `spec`
+- [Copilot subagent-dispatch capability correction — Mini-Spec](../../docs/specs/2026-10-06-855-copilot-subagent-capability.md) — Status: **APPROVED** (2026-10-06). `spec`
+- [Spec Review — Copilot Subagent-Dispatch Capability Correction](../../docs/specs/2026-10-06-855-copilot-subagent-capability-review.md) — Status: **—** (2026-10-06). `spec`
+- [Mammouth Provider Fixes — model-format, settings_file, mcp-config — Mini-Spec](../../docs/specs/2026-10-06-852-mammouth-provider-fixes.md) — Status: **APPROVED** (2026-10-06). `spec`
+- [Concept-Review — Mammouth Provider Fixes (#852/#853/#857)](../../docs/specs/2026-10-06-852-mammouth-provider-fixes-review.md) — Status: **—** (2026-10-06). `spec`
+- [Compress Generated Root Context (AGENTS.md/CLAUDE.md) — Technical Specification](../../docs/specs/2026-10-06-844-compress-root-context.md) — Status: **APPROVED** (2026-10-06). `spec`
+- [Spec-Review — Compress Generated Root Context (#844)](../../docs/specs/2026-10-06-844-compress-root-context-review.md) — Status: **—** (2026-10-06). `spec`
+- [Post-Render Verification Stage — Mini-Spec / Design Note](../../docs/specs/2026-10-05-838-post-render-verification.md) — Status: **proposed** (2026-10-05). `spec`
+- [Review — SPEC-838-POST-RENDER-VERIFICATION-2026-10-05](../../docs/specs/2026-10-05-838-post-render-verification-review.md) — Status: **—** (2026-10-05). `spec`
+- [Admin-UI + Project-Level `surface-version` Gap Closure — Spec Amendment](../../docs/specs/2026-10-03-admin-ui-opencode-surface-amendment.md) — Status: **APPROVED (2026-10-03)** (2026-10-03). `spec`
+
+### 2026-09
+
+- [Provider-Audit Gap Closure + Opencode v2 Support — Spec](../../docs/specs/2026-09-30-provider-audit-opencode-v2.md) — Status: **APPROVED (2026-10-01)** (2026-09-30). `spec`
+- [Review — Provider-Audit Gap Closure + Opencode v2 Support (Spec + Design)](../../docs/specs/2026-09-30-provider-audit-opencode-v2-review.md) — Status: **—** (2026-09-30). `spec`
+- [Provider-Audit Gap Closure + Opencode v2 Support — System Design](../../docs/specs/2026-09-30-provider-audit-opencode-v2-design.md) — Status: **Entwurf** (2026-09-30). `spec`
+- [Amendment Step-1 Review — Provider-Audit Gap Closure + Opencode v2](../../docs/specs/2026-09-30-provider-audit-opencode-v2-amendment-step1-review.md) — Status: **—** (2026-09-30). `spec`
+- [Dynamic Routing + Template Slimming — Spec](../../docs/specs/2026-09-19-dynamic-routing-template-slimming.md) — Status: **done (2026-09-19) — Umsetzung verifiziert 2026-11-20 (PR #833 MERGED 3c46920a)** (2026-09-19). `spec`
+- [Review — Spec `2026-09-19-dynamic-routing-template-slimming.md`](../../docs/specs/2026-09-19-dynamic-routing-template-slimming-review.md) — Status: **—** (2026-09-19). `spec`
+- [Re-Review — Spec `2026-09-19-dynamic-routing-template-slimming.md` (Revision 2)](../../docs/specs/2026-09-19-dynamic-routing-template-slimming-rereview.md) — Status: **—** (2026-09-19). `spec`
+- [Finales Re-Review — Spec `2026-09-19-dynamic-routing-template-slimming.md` (Revision 3)](../../docs/specs/2026-09-19-dynamic-routing-template-slimming-final-rereview.md) — Status: **GESCHLOSSEN** (2026-09-19). `spec`
+- [Reference Standards — Spec Review (independent critic)](../../docs/specs/2026-09-15-reference-standards-review.md) — Status: **APPROVED** (2026-09-15). `spec`
+- [Framework-Support für das Agent-Frontmatter-Feld `reference_standards`](../../docs/specs/2026-09-15-reference-standards-design.md) — Status: **APPROVED** (2026-09-15). `spec`
+- [Bugfix Block — Release-Gate Artifact-Config Path (#744), Plugin-Catalog ProjectAtlas Entry (#749), Generated MCP Block Source Reference (#750)](../../docs/specs/2026-09-15-bugfix-block-744-749-750-design.md) — Status: **APPROVED** (2026-09-15). `spec`
+- [Stale Role Cleanup — System Design](../../docs/specs/2026-09-13-stale-role-cleanup-system-design.md) — Status: **Entwurf** (2026-09-13). `spec`
+- [Stale Role Cleanup — Spec Review (independent critic)](../../docs/specs/2026-09-13-stale-role-cleanup-review.md) — Status: **APPROVED** (2026-09-13). `spec`
+- [Stale Role Cleanup — Spec Re-Review (independent critic)](../../docs/specs/2026-09-13-stale-role-cleanup-rereview.md) — Status: **APPROVED** (2026-09-13). `spec`
+- [Stale Role Cleanup — Technical Specification](../../docs/specs/2026-09-13-stale-role-cleanup-design.md) — Status: **APPROVED** (2026-09-13). `spec`
+- [Configurable Progress / Checkpoint Paths](../../docs/specs/2026-09-13-progress-paths-config-design.md) — Status: **APPROVED** (2026-09-13). `spec`
+- [Progress / Ledger System Design](../../docs/specs/2026-09-13-progress-ledger-system-design.md) — Status: **APPROVED** (2026-09-13). `spec`
+- [OpenCode Runtime Gate — System Design (Problem A)](../../docs/specs/2026-09-13-opencode-runtime-gate-system-design.md) — Status: **Entwurf** (2026-09-13). `spec`
+- [OpenCode Runtime Gate (Problem A) — Spec Review (independent critic)](../../docs/specs/2026-09-13-opencode-runtime-gate-review.md) — Status: **APPROVED** (2026-09-13). `spec`
+- [OpenCode Runtime Gate (Problem A) — Spec Re-Review (iteration 2)](../../docs/specs/2026-09-13-opencode-runtime-gate-review-2.md) — Status: **APPROVED** (2026-09-13). `spec`
+- [OpenCode Runtime Gate (Problem A) — Technical Specification](../../docs/specs/2026-09-13-opencode-runtime-gate-design.md) — Status: **APPROVED** (2026-09-13). `spec`
+- [Context-File Modes — System Design](../../docs/specs/2026-09-13-context-file-modes-system-design.md) — Status: **Entwurf** (2026-09-13). `spec`
+- [Context-File Modes (unified / per-provider) — Spec Review (independent critic)](../../docs/specs/2026-09-13-context-file-modes-review.md) — Status: **APPROVED** (2026-09-13). `spec`
+- [Context-File Modes — Spec Re-Review (independent critic, iteration 2)](../../docs/specs/2026-09-13-context-file-modes-rereview.md) — Status: **APPROVED** (2026-09-13). `spec`
+- [Context-File Modes (unified / per-provider) — Technical Specification](../../docs/specs/2026-09-13-context-file-modes-design.md) — Status: **APPROVED** (2026-09-13). `spec`
+
+### ohne Datum
+
+- [auto_commit Commit-Authority vs. tatsächliche Permissions — Spec](../../docs/specs/767-auto-commit-permission-authority.md) — Status: **Entwurf**. `spec`
 
 ## Sources (Session Conclusions)
 
