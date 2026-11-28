@@ -87,12 +87,14 @@ name: Orchestration Tests
 # lists; `subprocess-shard` passes exactly one group as positional arguments.
 # Never duplicate any of these lists in a second place.
 #
-# AGENT_META_FSYNC=1: until the "Measure fsync latency" step has produced a
-# runner measurement, every CI job runs with real fsync (the tests/conftest.py
-# `setdefault` to 0 then does not apply). Rule once measured: median < ~5 ms
-# -> keep `1` everywhere; median >= ~5 ms -> relax it by moving this variable
-# from the top-level env to the job-level env of every job EXCEPT the one that
-# must keep `1` (scenario 01 + ac01); the top-level env applies to all jobs.
+# AGENT_META_FSYNC=1 is the measured decision, not a placeholder: the "Measure
+# fsync latency" step (50 calls per job) reported a median of 0.18-0.28 ms on
+# every runner of main run 46184274426 (SHA 5cc66d1d), far below the ~5 ms rule
+# threshold. The rule for that case is "keep `1` everywhere", so the top-level
+# env below is final and there is no per-job split for scenario 01 + ac01.
+# `1` also keeps the tests/conftest.py `setdefault` to 0 from applying, so the
+# tests really exercise fsync. Only a future median >= ~5 ms would move the
+# variable down to job level and leave `1` on the 01 + ac01 job alone.
 env:
   AGENT_META_FSYNC: "1"
   SUBPROCESS_SHARD_1: >-
