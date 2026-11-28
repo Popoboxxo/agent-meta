@@ -21,8 +21,8 @@ _FRAMEWORK_ROOT = Path(__file__).resolve().parents[3]
 def _project_config(project_root: Path) -> dict:
     """Read the consumer project's ``.meta-config/project.yaml`` (fail-soft ``{}``)."""
     try:
-        import yaml
-        data = yaml.safe_load(
+        from ..io import yaml_safe_load
+        data = yaml_safe_load(
             (project_root / ".meta-config" / "project.yaml").read_text(encoding="utf-8"))
     except Exception:  # absent, unreadable, malformed or no PyYAML
         return {}

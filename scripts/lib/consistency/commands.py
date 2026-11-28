@@ -179,9 +179,9 @@ def _parse_frontmatter(raw: str) -> dict:
       the consistency checker working — PyYAML is an optional dependency.
     """
     try:
-        import yaml
-        return yaml.safe_load(raw) or {}
-    except Exception:  # noqa: BLE001 -- ImportError (no PyYAML) or YAMLError:
+        from ..io import yaml_safe_load
+        return yaml_safe_load(raw) or {}
+    except Exception:  # noqa: BLE001 -- SyncError (no PyYAML) or YAMLError:
         return _parse_frontmatter_lines(raw)
 
 

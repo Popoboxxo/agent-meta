@@ -248,9 +248,6 @@ _PERMANENT_ALLOWLIST = {"yaml_patch.py", "yaml_roundtrip.py"}
 # Not yet migrated (start allowlist = all files outside io.py). Each task
 # removes its group; from T6 on only ``_PERMANENT_ALLOWLIST`` remains.
 _PENDING_ALLOWLIST = {
-    # G2
-    "consistency/commands.py", "consistency/context_budget.py",
-    "consistency/frontmatter.py", "consistency/surface_content.py",
     # G3
     "doctor.py", "doctor_detectors.py", "doctor_registry.py",
     # G4
@@ -400,3 +397,122 @@ def test_g1_artifact_validate_reports_invalid_yaml(monkeypatch):
     )
     assert len(calls) == 1
     assert any("frontmatter is not valid YAML" in str(f.message) for f in findings)
+
+
+# --- AC 3 per G2 call site (T4) ---------------------------------------------
+
+
+def _io_spy(monkeypatch):
+    """Count calls of ``lib.io.yaml_safe_load`` (lazy-imported call sites)."""
+    calls = []
+    real = lib_io.yaml_safe_load
+
+    def spy(stream):
+        calls.append(1)
+        return real(stream)
+
+    monkeypatch.setattr(lib_io, "yaml_safe_load", spy)
+    return calls
+
+
+def test_g2_commands_parse_frontmatter_central_loader_and_line_fallback(monkeypatch):
+    from lib.consistency import commands as cc
+
+    calls = _io_spy(monkeypatch)
+    assert cc._parse_frontmatter("name: x\n") == {"name": "x"}
+    assert len(calls) == 1
+    # malformed YAML -> broad except falls back to the line parser (not {})
+    assert cc._parse_frontmatter("name: [unclosed\n  other: :\n") == \
+        cc._parse_frontmatter_lines("name: [unclosed\n  other: :\n")
+    assert len(calls) == 2
+
+
+def test_g2_context_budget_anchor_list_fail_soft(tmp_path, monkeypatch):
+    from lib.consistency import context_budget as cb
+
+    calls = _io_spy(monkeypatch)
+    monkeypatch.setattr(cb, "_FRAMEWORK_ROOT", tmp_path)
+    anchors = tmp_path / cb._ANCHORS_YAML
+    anchors.parent.mkdir(parents=True, exist_ok=True)
+    anchors.write_text("k:\n  - a\n  - b\n", encoding="utf-8")
+    assert cb._load_anchor_list("k") == ["a", "b"]
+    assert len(calls) == 1
+    anchors.write_text(_BAD_YAML, encoding="utf-8")
+    assert cb._load_anchor_list("k") == []
+    assert len(calls) == 2
+
+
+def test_g2_frontmatter_parse_strict_none_on_invalid(monkeypatch):
+    from lib.consistency import frontmatter as cf
+
+    calls = _g1_spy(monkeypatch, cf)
+    assert cf._parse_frontmatter("---\nname: x\n---\nbody\n") == {"name": "x"}
+    assert len(calls) == 1
+    assert cf._parse_frontmatter(_BAD_FM) is None  # strict: YAMLError -> None
+    assert len(calls) == 2
+
+
+def test_g2_surface_content_project_config_fail_soft(tmp_path, monkeypatch):
+    from lib.consistency import surface_content as sc
+
+    calls = _io_spy(monkeypatch)
+    cfg = tmp_path / ".meta-config" / "project.yaml"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text("a: 1\n", encoding="utf-8")
+    assert sc._project_config(tmp_path) == {"a": 1}
+    assert len(calls) == 1
+    cfg.write_text(_BAD_YAML, encoding="utf-8")
+    assert sc._project_config(tmp_path) == {}
+    assert len(calls) == 2
+
+
+# --- G2 without PyYAML: SyncError must be caught by the broad except (T4) ----
+
+
+def _no_pyyaml_spy(monkeypatch):
+    """Force the no-PyYAML path and record the exception ``yaml_safe_load`` raises."""
+    monkeypatch.setattr(lib_io, "_YAML_AVAILABLE", False)
+    raised = []
+    real = lib_io.yaml_safe_load
+
+    def spy(stream):
+        try:
+            return real(stream)
+        except Exception as exc:  # noqa: BLE001 -- record, re-raise
+            raised.append(exc)
+            raise
+
+    monkeypatch.setattr(lib_io, "yaml_safe_load", spy)
+    return raised
+
+
+def test_g2_commands_without_pyyaml_uses_line_parser(monkeypatch):
+    from lib.consistency import commands as cc
+
+    raised = _no_pyyaml_spy(monkeypatch)
+    raw = "name: x\ntools: [a, b]\n"
+    assert cc._parse_frontmatter(raw) == cc._parse_frontmatter_lines(raw)
+    assert len(raised) == 1 and isinstance(raised[0], SyncError)
+
+
+def test_g2_context_budget_without_pyyaml_returns_empty(tmp_path, monkeypatch):
+    from lib.consistency import context_budget as cb
+
+    raised = _no_pyyaml_spy(monkeypatch)
+    monkeypatch.setattr(cb, "_FRAMEWORK_ROOT", tmp_path)
+    anchors = tmp_path / cb._ANCHORS_YAML
+    anchors.parent.mkdir(parents=True, exist_ok=True)
+    anchors.write_text("k:\n  - a\n", encoding="utf-8")
+    assert cb._load_anchor_list("k") == []
+    assert len(raised) == 1 and isinstance(raised[0], SyncError)
+
+
+def test_g2_surface_content_without_pyyaml_returns_empty(tmp_path, monkeypatch):
+    from lib.consistency import surface_content as sc
+
+    raised = _no_pyyaml_spy(monkeypatch)
+    cfg = tmp_path / ".meta-config" / "project.yaml"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text("a: 1\n", encoding="utf-8")
+    assert sc._project_config(tmp_path) == {}
+    assert len(raised) == 1 and isinstance(raised[0], SyncError)
