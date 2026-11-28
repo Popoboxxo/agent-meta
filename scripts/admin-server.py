@@ -1736,6 +1736,7 @@ class SyncExecutor:
             proc = subprocess.run(  # noqa: PLW1510
                 cmd,
                 cwd=str(self.root),
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -2147,6 +2148,7 @@ class AuditService:
             r = subprocess.run(  # noqa: PLW1510
                 [sys.executable, str(check_script), "--json"],
                 cwd=str(self._ctx.root),
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True, encoding="utf-8", errors="replace",
                 env=_tmp_sink_env(self._ctx.root),
