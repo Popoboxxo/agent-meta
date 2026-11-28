@@ -48,7 +48,7 @@ pipeline_stages:
 - [x] T3 C2 Cache + Reset-Fixture + Mutationsprüfung + Invalidierung + In-place-Inventar (AC 5-7)
 - [x] T4 G2-Umstellung
 - [x] T5 G3-Umstellung
-- [ ] T6 G4-Umstellung + finale Allowlist
+- [x] T6 G4-Umstellung + finale Allowlist
 - [ ] T7 C4 Detector-Dedup (AC 13)
 - [ ] T8 C5 fsync-Opt-out + stderr-Inventar + CI-Timing-Step (AC 9, 10, 16)
 - [ ] T9 Doku + Mess-Gate (AC 1, 5, 8, 9, 11, 14, 15)
@@ -147,8 +147,8 @@ pipeline_stages:
 - [x] Step 3: Test (pass)
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_yaml_loader_parity.py tests/test_meta_optimizer_credentials.py tests/test_meta_optimizer_fanout.py tests/test_meta_optimizer_inactive_scope.py tests/test_meta_optimizer_applier.py tests/test_meta_optimizer_refill.py tests/test_meta_optimizer_role.py tests/test_meta_optimizer_runner.py tests/test_meta_optimizer_marks.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf` (plus Testdateien zu `context_report`/`commands`/`repo_containment`/`artifact_locations`/`artifact_migration`, per Glob)
 - [x] Step 4 (Hash-Gate AC 12): wie T2 Step 4; Drift -> STOP
-- [ ] Step 5: code-reviewer-Review, Findings beheben
-- [ ] Step 6: Commit `perf: use yaml_safe_load in remaining lib modules` (git-Agent)
+- [x] Step 5: code-reviewer-Review, Findings beheben
+- [x] Step 6: Commit `perf: use yaml_safe_load in remaining lib modules` (git-Agent)
 
 ### Task 7: C4 Detector-Dedup (`impact_report`)
 **Rolle:** developer (Review: code-reviewer)
@@ -158,11 +158,11 @@ pipeline_stages:
 - Produces: Runner-Aufrufe == Anzahl eindeutiger Detectors (mind. 2 weniger als Pins: `TG` Z. 290/296, `H1`/`H2` Z. 302/308; `CE` 319/320 ist KEIN Duplikat); `PinStatus`-Liste/Reihenfolge/Semantik unverändert, jeder Pin wird bewertet (rot geteilter Detector -> alle zugehörigen Pins "betroffen").
 - Consumes: `PINS`, bestehender Runner-Parameter.
 **AC:** AC 13 (Fake-Runner-Zähler, keine Zeit-Assertion; `PinStatus`-Liste identisch zu vorher); `tests/test_rebaseline_helper.py` und `test_rebaseline_pipeline*` grün OHNE Anpassung; Wall-Vergleich mit echtem Runner nur im Gate-Bericht (T9); AC 12 Hash-Gate.
-- [ ] Step 1: Tests schreiben (rot): Zählertest, Statusgleichheit, roter geteilter Detector
-- [ ] Step 2: Memo in `impact_report` implementieren
-- [ ] Step 3: Test (pass)
+- [x] Step 1: Tests schreiben (rot): Zählertest, Statusgleichheit, roter geteilter Detector
+- [x] Step 2: Memo in `impact_report` implementieren
+- [x] Step 3: Test (pass)
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_rebaseline_impact_dedup.py tests/test_rebaseline_helper.py tests/test_rebaseline_pipeline*.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf`
-- [ ] Step 4 (Hash-Gate AC 12): wie T2 Step 4; Drift -> STOP
+- [x] Step 4 (Hash-Gate AC 12): wie T2 Step 4; Drift -> STOP
 - [ ] Step 5: code-reviewer-Review, Findings beheben
 - [ ] Step 6: Commit `perf: dedupe detector runs in rebaseline impact report` (git-Agent)
 
