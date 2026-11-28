@@ -50,7 +50,7 @@ pipeline_stages:
 - [x] T5 G3-Umstellung
 - [x] T6 G4-Umstellung + finale Allowlist
 - [x] T7 C4 Detector-Dedup (AC 13)
-- [ ] T8 C5 fsync-Opt-out + stderr-Inventar + CI-Timing-Step (AC 9, 10, 16)
+- [x] T8 C5 fsync-Opt-out + stderr-Inventar + CI-Timing-Step (AC 9, 10, 16)
 - [ ] T9 Doku + Mess-Gate (AC 1, 5, 8, 9, 11, 14, 15)
 
 ### Task 1: io.py Loader, `yaml_safe_load`, Fehler-Inventar, AST-Guard
@@ -67,7 +67,7 @@ pipeline_stages:
 - [x] Step 4: Test (pass)
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_yaml_loader_parity.py tests/test_io_loaders.py tests/test_io_robustness.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf` (plus im Inventar-Step 1b identifizierte angepasste Testdateien)
 - [ ] Step 5: code-reviewer-Review, Findings beheben
-- [ ] Step 6: Commit `perf: add central CSafeLoader yaml_safe_load in io` (git-Agent, explizite Pfade, Footer verbatim)
+- [x] Step 6: Commit `perf: add central CSafeLoader yaml_safe_load in io` (git-Agent, explizite Pfade, Footer verbatim)
 
 ### Task 2: G1-Umstellung + Hash-Gate
 **Rolle:** developer (Review: code-reviewer)
@@ -83,7 +83,7 @@ pipeline_stages:
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_yaml_loader_parity.py tests/test_frontmatter_parity.py tests/test_frontmatter_canonical.py tests/test_frontmatter_collision_warning.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf`
 - [x] Step 4 (Hash-Gate, nach Step 3, separat, nie parallel): `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_ac01_render_identity.py -k test_ac01_render_identical_to_manifest --basetemp=/var/tmp/hermes/pytest-agent-meta/perf`; `hashes.json` unverändert (`git diff --stat` leer). Drift -> STOP.
 - [ ] Step 5: code-reviewer-Review, Findings beheben (danach Hash-Gate erneut, falls Code geändert)
-- [ ] Step 6: Commit `perf: use yaml_safe_load in core loaders` (git-Agent)
+- [x] Step 6: Commit `perf: use yaml_safe_load in core loaders` (git-Agent)
 
 ### Task 3: C2 Parse-Cache, Reset-Fixture, Mutationsprüfung, Invalidierung, In-place-Inventar
 **Rolle:** developer (Review: code-reviewer, Fokus Staleness/Mutation)
@@ -99,8 +99,8 @@ pipeline_stages:
 - [x] Step 4: Test (pass)
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_yaml_parse_cache.py tests/test_io_loaders.py tests/test_io_robustness.py tests/test_delegation_syntax.py tests/test_admin_server.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf` (plus Testdateien der im Inventar angepassten Module)
 - [x] Step 5 (Hash-Gate AC 12, separat): `test_ac01_render_identical_to_manifest` grün, `hashes.json` unverändert; Drift -> STOP
-- [ ] Step 6: code-reviewer-Review, Findings beheben (Hash-Gate wiederholen bei Codeänderung)
-- [ ] Step 7: Commit `perf: add single LRU parse cache with invalidation` (git-Agent; Pfade explizit inkl. conftest und admin-server)
+- [x] Step 6: code-reviewer-Review, Findings beheben (Hash-Gate wiederholen bei Codeänderung)
+- [ ] Step 7 — partial: Gate-Bericht vorhanden, offene Punkte siehe Step 2-4; AC 11 Entscheidung beim Caller: Commit `perf: add single LRU parse cache with invalidation` (git-Agent; Pfade explizit inkl. conftest und admin-server)
 
 ### Task 4: G2-Umstellung (Konsistenz-Checks)
 **Rolle:** developer (Review: code-reviewer)
@@ -116,7 +116,7 @@ pipeline_stages:
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_yaml_loader_parity.py tests/test_context_budgets.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf` (plus die vorhandenen `consistency`-Testdateien zu `commands`/`frontmatter`/`surface_content`, per Glob `tests/test_consistency*` ermitteln)
 - [x] Step 4 (Hash-Gate AC 12): wie T2 Step 4; Drift -> STOP
 - [x] Step 5: code-reviewer-Review, Findings beheben
-- [ ] Step 6: Commit `perf: use yaml_safe_load in consistency checks` (git-Agent)
+- [x] Step 6: Commit `perf: use yaml_safe_load in consistency checks` (git-Agent)
 
 ### Task 5: G3-Umstellung (Doctor)
 **Rolle:** developer (Review: code-reviewer)
@@ -132,7 +132,7 @@ pipeline_stages:
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_yaml_loader_parity.py tests/test_doctor_cli.py tests/test_doctor_runner.py tests/test_doctor_fixtures.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf` (plus weitere `tests/test_doctor*`, per Glob)
 - [x] Step 4 (Hash-Gate AC 12): wie T2 Step 4; Drift -> STOP
 - [ ] Step 5: code-reviewer-Review, Findings beheben
-- [ ] Step 6: Commit `perf: use yaml_safe_load in doctor modules` (git-Agent)
+- [x] Step 6: Commit `perf: use yaml_safe_load in doctor modules` (git-Agent)
 
 ### Task 6: G4-Umstellung + finale Allowlist
 **Rolle:** developer (Review: code-reviewer)
@@ -181,7 +181,7 @@ pipeline_stages:
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_fsync_optout.py tests/test_io_loaders.py tests/test_io_robustness.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf` (plus alle im Inventar Step 1 angepassten Testdateien; Ausnahme: Workflow-YAML mit `python3 -c 'import yaml; yaml.safe_load(open(...))'`-Parse-Check)
 - [x] Step 5 (Hash-Gate AC 12): Szenarien/AC-01 mit `AGENT_META_FSYNC=0` UND einmal mit `AGENT_META_FSYNC=1`: `test_ac01_render_identical_to_manifest` grün, `hashes.json` unverändert; Drift -> STOP
 - [x] Step 6: code-reviewer-Review, Findings beheben
-- [ ] Step 7: Commit `perf: add test-only fsync opt-out and CI timing step` (git-Agent; Pfade explizit)
+- [ ] Step 7 — partial: Gate-Bericht vorhanden, offene Punkte siehe Step 2-4; AC 11 Entscheidung beim Caller: Commit `perf: add test-only fsync opt-out and CI timing step` (git-Agent; Pfade explizit)
 
 ### Task 9: Doku + Mess-Gate
 **Rolle:** developer (Review: code-reviewer; Messung läuft als Gate-Bericht, keine pytest-Assertion)
@@ -191,13 +191,13 @@ pipeline_stages:
 - Produces: Doku mit `refresh-durations`, basetemp-Empfehlung `/var/tmp`, Tabelle Änderungstyp -> minimales Testset (>= 5 Zeilen), Hinweis `AGENT_META_FSYNC=0` (nur Tests), Folge-Issues (`_iter_files`-Pruning/AST-Cache, `.test_durations`/slow-Tier, parallele Matrix C3, `scripts/*.py`-Umstellung); Gate-Bericht (AC 1, 5, 8, 9, 11, 13-Wall).
 - Consumes: alles aus T1-T8.
 **AC:** AC 14 (Doku-Inhalte, `python3 scripts/sync.py --validate` grün), AC 15 (keine neuen Failures vs. Baseline; keine neuen Imports ausser Stdlib/PyYAML), Mess-Gate-Berichtsteile (siehe Messprotokoll).
-- [ ] Step 1 (Baseline einrichten): Baseline = `git merge-base HEAD origin/main`; Baseline-Checkout/-Skripte nur in `.tmp/perf/` (Repo-Containment), kein Eingriff in den Arbeitsbaum; EIN Messskript für Baseline und Nachher (CPU = user+sys inklusive Kindprozessen via `resource.getrusage(RUSAGE_CHILDREN)` vor/nach oder `/usr/bin/time`). **Nie parallel zu anderen pytest-Läufen oder Messungen** (R7, Host-Last).
-- [ ] Step 2 (Szenarien-Messung): Szenario `01-minimal-claude` und `71-check-idempotency-all-providers`, **n >= 5** nach Warm-up (Runde 0 verworfen), verschachtelte Modi Baseline/Nachher, Median/p95/min-max, CPU und Wall getrennt. Gates: AC 8 Median-CPU >= -70 % (01 und 71, auch ohne Opt-out); AC 9 Wall-Median 01 mit `AGENT_META_FSYNC=0` >= -85 % ggü. Baseline mit fsync. Zusätzlich Bericht: Parse-Anzahl je Datei-Dokument <= 1 (AC 5), Trefferquote über 71 (Richtwert >= 90 %), Anzahl verschiedener Cache-Pfade je Prozess und LRU-Verdrängungen (Begründung 128), Parse-Zeit `ai-providers.yaml` (Richtwert 94 -> ca. 6 ms).
-- [ ] Step 3 (Modul-Messung): `tests/test_ac01_render_identity.py`, `tests/test_context_budgets.py`, `tests/test_opencode_v2_surface.py` je **n=3**, mit `AGENT_META_FSYNC=0`, Baseline und Nachher, Median + min-max; Gate AC 11: Median >= -80 %, der **schlechteste** Nachher-Lauf zählt. Baseline-Gesamtdauer ca. 78 min (3 x (466+862+239) s) — einplanen, Läufe strikt sequentiell, nie parallel zu anderen pytest-Läufen. Ohne Opt-out nur CPU-Verhältnis je Modul als Richtwert (kein Gate); Vermerk: Subprozess-Tests mit explizitem `env=` erben den Opt-out nicht (Zahl aus T8), Modul-Verhältnisse können deshalb schwächer ausfallen.
-- [ ] Step 4 (Identität): AC 12 final — SHA-256 aller gerenderten Dateien aller 9 Provider vor/nach identisch (Vorher = Merge-Base-Baseline), Szenarien 01/71 byte-identisch ausser Zeitstempel/Pfade in `sync.log`, `artifact-locations.resolved.json`. `impact_report`-Wall mit echtem Runner vor/nach (nur Bericht, AC 13).
+- [x] Step 1 (Baseline einrichten): Baseline = `git merge-base HEAD origin/main`; Baseline-Checkout/-Skripte nur in `.tmp/perf/` (Repo-Containment), kein Eingriff in den Arbeitsbaum; EIN Messskript für Baseline und Nachher (CPU = user+sys inklusive Kindprozessen via `resource.getrusage(RUSAGE_CHILDREN)` vor/nach oder `/usr/bin/time`). **Nie parallel zu anderen pytest-Läufen oder Messungen** (R7, Host-Last).
+- [ ] Step 2 — partial: Messung n=5 sync-only (nicht run.sh, 71 ohne Idempotenz-Zweitlauf), p95 nicht berechnet; Bericht in .tmp/perf/t9/gate-report.md (Szenarien-Messung): Szenario `01-minimal-claude` und `71-check-idempotency-all-providers`, **n >= 5** nach Warm-up (Runde 0 verworfen), verschachtelte Modi Baseline/Nachher, Median/p95/min-max, CPU und Wall getrennt. Gates: AC 8 Median-CPU >= -70 % (01 und 71, auch ohne Opt-out); AC 9 Wall-Median 01 mit `AGENT_META_FSYNC=0` >= -85 % ggü. Baseline mit fsync. Zusätzlich Bericht: Parse-Anzahl je Datei-Dokument <= 1 (AC 5), Trefferquote über 71 (Richtwert >= 90 %), Anzahl verschiedener Cache-Pfade je Prozess und LRU-Verdrängungen (Begründung 128), Parse-Zeit `ai-providers.yaml` (Richtwert 94 -> ca. 6 ms).
+- [ ] Step 3 — partial: n=3 gemessen, AC-11-Auslegung (Wall vs. CPU) wartet auf User-Bestätigung (Modul-Messung): `tests/test_ac01_render_identity.py`, `tests/test_context_budgets.py`, `tests/test_opencode_v2_surface.py` je **n=3**, mit `AGENT_META_FSYNC=0`, Baseline und Nachher, Median + min-max; Gate AC 11: Median >= -80 %, der **schlechteste** Nachher-Lauf zählt. Baseline-Gesamtdauer ca. 78 min (3 x (466+862+239) s) — einplanen, Läufe strikt sequentiell, nie parallel zu anderen pytest-Läufen. Ohne Opt-out nur CPU-Verhältnis je Modul als Richtwert (kein Gate); Vermerk: Subprozess-Tests mit explizitem `env=` erben den Opt-out nicht (Zahl aus T8), Modul-Verhältnisse können deshalb schwächer ausfallen.
+- [ ] Step 4 — partial: nur AC-01-Hash-Test (FSYNC=1/0, hashes.json unverändert); NICHT gemessen: 9-Provider-SHA Baseline vs HEAD, Szenario-Bytediff, impact_report-Wall mit echtem Runner (Identität): AC 12 final — SHA-256 aller gerenderten Dateien aller 9 Provider vor/nach identisch (Vorher = Merge-Base-Baseline), Szenarien 01/71 byte-identisch ausser Zeitstempel/Pfade in `sync.log`, `artifact-locations.resolved.json`. `impact_report`-Wall mit echtem Runner vor/nach (nur Bericht, AC 13).
 - [ ] Step 5 (CI): Prüfen, dass Timing-Step im PR-CI-Lauf die fsync-Latenz ausgibt; Aktivierungsregel anwenden (Median < ~5 ms: alle Testjobs `=1`; >= ~5 ms: mind. ein Job (01 + ac01) `=1`) als Folge-Commit im selben PR-Zyklus (AC 16), Job-Log ohne `[perf]`-Zeile im `=1`-Job.
-- [ ] Step 6: Doku schreiben/ergänzen (Ablageort-Entscheidung im Review-Report begründen), `python3 scripts/sync.py --validate` (nach Doku; generierte Dateien nie von Hand)
-- [ ] Step 7: Gate-Bericht + Rohdaten + Skripte als PR-Anhang bereitstellen; Verfehlt ein Gate -> STOP, Caller entscheidet (R2: Cache-Streichung als Minimalvariante prüfen)
+- [x] Step 6: Doku schreiben/ergänzen (Ablageort-Entscheidung im Review-Report begründen), `python3 scripts/sync.py --validate` (nach Doku; generierte Dateien nie von Hand)
+- [ ] Step 7 — partial: Gate-Bericht vorhanden, offene Punkte siehe Step 2-4; AC 11 Entscheidung beim Caller: Gate-Bericht + Rohdaten + Skripte als PR-Anhang bereitstellen; Verfehlt ein Gate -> STOP, Caller entscheidet (R2: Cache-Streichung als Minimalvariante prüfen)
 - [ ] Step 8: code-reviewer-Review, Findings beheben
 - [ ] Step 9: Commit `docs: document perf test cycles and fsync opt-out` (git-Agent; nur Doku-Pfade, `.tmp/` nicht)
 

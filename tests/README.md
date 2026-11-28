@@ -90,6 +90,120 @@ Host, keine CI-Zahl) und lastet den geteilten Host stark aus. Lokal deshalb
 gezielt einzelne Module/Dateien ausführen; die volle Suite ist Aufgabe der
 CI-Shards.
 
+## Performance-Zyklen: Testlauf-Kosten senken
+
+Hintergrund (PERF-001): Der Hauptteil der Testlaufzeit ist YAML-Parsing und
+`fsync`, nicht Python-Logik. Vier Maßnahmen sind umgesetzt; die Regeln dazu
+sind für alle Test- und Lib-Änderungen verbindlich.
+
+### Aktueller Stand
+
+- **Loader:** Alle `scripts/lib`-Parses laufen über `io.yaml_safe_load`
+  (`CSafeLoader`, Fallback `SafeLoader`). Direktes `yaml.safe_load` in `lib/`
+  ist per AST-Guard-Test (`tests/test_yaml_loader_parity.py`) verboten;
+  `scripts/*.py` außerhalb `lib` sind noch nicht umgestellt (Folge-Issue).
+- **Parse-Cache:** Ein prozesslokaler LRU-Cache (128 Einträge) sitzt unter
+  `_load_yaml_or_json`, `load_yaml_file` und `load_yaml_cached`. Schlüssel:
+  aufgelöster Pfad + `mtime_ns` + Größe + Inode + `ctime_ns`; Rückgabe ist
+  per Default eine Deep-Copy. `secrets.local.yaml` wird nie gecacht.
+- **Detector-Dedup:** `rebaseline.impact_report` startet je eindeutigem
+  Detector nur einen Runner-Aufruf.
+- **fsync-Opt-out:** `AGENT_META_FSYNC=0` (exakter Wert) überspringt `fsync`
+  in `io.write_atomic`; die Atomarität (Temp-Datei + `os.replace`) bleibt.
+  `tests/conftest.py` setzt per `setdefault` den Wert `0`, ein explizit
+  exportierter Wert gewinnt; `tests/scenarios/run.sh` verhält sich ebenso.
+  **Nur für Tests**: Produktions- und Sync-Läufe nutzen immer `fsync`.
+  Einmal je Prozess erscheint `[perf] fsync disabled via AGENT_META_FSYNC=0`
+  auf stderr (Tests mit `capsys`/`capfd`-Assertions auf stderr dürfen davon
+  nicht abhängen; Fixture setzt `_FSYNC_WARNED` zurück).
+
+### Regeln für Schreiber und Loader
+
+- **In-place-Schreiber:** Wer eine YAML-Datei ohne `io.write_atomic` schreibt
+  (`open(..., "w")`, `write_text`, Archiv-Restore) und sie im selben Prozess
+  über die Loader liest, ruft danach `io.invalidate_yaml_cache(path)` auf.
+  `write_atomic` tut das selbst. Hintergrund: mtime/ctime zweier Schreibzugriffe
+  im selben Kernel-Tick sind nicht unterscheidbar.
+- **`load_yaml_cached`:** liefert den Master ohne Kopie, Ergebnis ist
+  read-only. Mutation per Test (Master-Unverändert-Test) abgesichert.
+- **Loader-Parität:** `CSafeLoader` und `SafeLoader` müssen für gültige
+  Dokumente `==` liefern (Korpus-Test). Bei Fehlern gleicher Typ
+  (`yaml.YAMLError`), aber Zeile/Spalte in `problem_mark` können abweichen.
+  Tests asserten deshalb nur das Präfix `Invalid YAML in '<path>'` plus den
+  Typ, nicht den vollen libyaml-/PyYAML-Fehlertext. Ausnahmen mit abweichenden
+  Positionen sind im Inventar dokumentiert (`.tmp/perf/t1-loader-inventory.md`,
+  PR-Anhang). Keine Positions-Normalisierung im Produktionscode.
+- **Test-Reset:** `io._clear_yaml_cache()` läuft per autouse-Fixture in
+  `tests/conftest.py` je Test; eigene Fixtures, die Dateien verändern, dürfen
+  sich nicht auf Cache-Zustand anderer Tests verlassen.
+
+### Welches Testset für welche Änderung
+
+Immer unter `/var/tmp` als basetemp, nie parallel zu anderen pytest-Läufen:
+
+```bash
+TMPDIR=/var/tmp/<user>/pytest-agent-meta python3 -m pytest <Dateien> \
+  --basetemp=/var/tmp/<user>/pytest-agent-meta/<name>
+```
+
+| Änderungstyp | Minimales Testset |
+|--------------|-------------------|
+| `scripts/lib/io.py` (Loader, Cache, `write_atomic`) | `test_yaml_loader_parity.py`, `test_yaml_parse_cache.py`, `test_fsync_optout.py`, `test_io_loaders.py`, `test_io_robustness.py` |
+| Anderes `scripts/lib`-Modul mit YAML-Lesezugriff | dessen eigene `test_<modul>*.py` + `test_yaml_loader_parity.py` (AST-Guard) |
+| Agent-/Rule-Template, Rendering | `test_ac01_render_identity.py` (Hash-Gate, `hashes.json` unverändert), `test_context_budgets.py` |
+| Provider-Surface (OpenCode u. a.) | `test_opencode_v2_surface.py` + betroffene `test_<provider>*.py` |
+| `rebaseline_helper` / Detectors | `test_rebaseline_helper.py`, `test_rebaseline_impact_dedup.py` |
+| Admin-Server-Schreibpfade | betroffene `test_admin_*.py` + `test_yaml_parse_cache.py` (Invalidierung) |
+| Szenario-Katalog, Sync-Pipeline | `bash tests/scenarios/run.sh 01` (+ `71` bei Multi-Provider) |
+
+Die volle Suite bleibt Aufgabe der CI-Shards (siehe oben).
+
+### Messprozedur (Mess-Gate)
+
+Gate-Berichte sind Verhältnisse zur im selben Lauf neu gemessenen Baseline,
+keine festen Sekundenwerte; es gibt kein Zeit-Assert im Repo.
+
+1. Baseline = `git merge-base HEAD origin/main`, per `git archive` in ein
+   separates Verzeichnis unter `.tmp/` entpackt (Arbeitsbaum bleibt
+   unberührt).
+2. Ein Messskript für beide Seiten: CPU = user+sys **inklusive Kindprozesse**
+   (`resource.getrusage(RUSAGE_CHILDREN)` vor/nach), Wall getrennt.
+3. Szenarien (`01-minimal-claude`, `71-check-idempotency-all-providers`):
+   Metrik = `sync.py`-Lauf in frischem Projektverzeichnis (nicht `run.sh`;
+   dessen Dev-Profil addiert ~50 s Consistency-Scan, und 71 enthält dort
+   einen zweiten Idempotenz-Lauf);
+   n >= 5 nach verworfenem Warm-up, Modi verschachtelt, Median/p95/min-max.
+   Module (`ac01_render_identity`, `context_budgets`, `opencode_v2_surface`):
+   n = 3 mit `AGENT_META_FSYNC=0`; CPU und Wall getrennt berichten; der schlechteste Nachher-Lauf zählt.
+   Die Auslegung von AC 11 (Wall vs. CPU) ist noch nicht bestätigt; der
+   Bericht liefert nur die Tabelle, kein Urteil.
+4. Nie parallel zu anderen pytest-/Messläufen; Load-Average vor und nach dem
+   Lauf notieren (Host-Last verzerrt Wall stärker als CPU).
+5. Subprozess-Tests mit explizitem `env={...}` erben `AGENT_META_FSYNC=0`
+   nicht; Modul-Verhältnisse fallen dort schwächer aus.
+
+### CI und fsync
+
+`orchestration-test.yml` und `validate.yml` (Job `scenarios`) setzen
+`AGENT_META_FSYNC: "1"` (default-sicher; `tests/scenarios/run.sh` würde sonst
+auf `0` defaulten). `orchestration-test.yml` misst im Step „Measure fsync latency" die Runner-Latenz (Job-Summary,
+kein Gate). Aktivierungsregel nach Messwert: Median < ca. 5 ms: alle
+Testjobs bleiben bei `1`; Median >= ca. 5 ms: die Variable wandert auf
+Job-Ebene und nur ein Job (Szenario 01 + `ac01`) behält `1`.
+
+### Folge-Issues (nicht Teil dieses Zyklus)
+
+1. `.test_durations` einchecken + `least_duration`
+   (`refresh-durations`, Workflow-Dispatch): Wirkung ungemessen.
+2. Slow-Tier: Multi-Provider-Szenarien (71, 107) in den Nightly.
+3. Parallele Szenario-Matrix, nur falls nötig.
+4. `artifact_locations._iter_files` auf `os.walk` mit Pruning der
+   `_SKIP_DIRS` plus AST-Parse-Cache (`python_compat`, `temp_literals`).
+5. `scripts/*.py` außerhalb `lib` auf `io.yaml_safe_load` umstellen.
+6. `io.py` ist über dem 600-Zeilen-Limit: Cache nach `lib/yaml_cache.py`
+   auslagern (Re-Export aus `io`).
+7. Read-only-View für `load_provider_capabilities` statt Deep-Copy.
+
 ## Zentrale Timeouts
 
 `tests/timeouts.py` bündelt die Subprozess-Timeouts (Hang-Guard, keine

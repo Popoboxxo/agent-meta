@@ -80,6 +80,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     env:
+      # run.sh defaults to 0; keep fsync on in CI until a runner measurement
+      # exists (spec C5, see tests/README.md "CI und fsync").
+      AGENT_META_FSYNC: "1"
       # PRs use the fast profile (same catalog/asserts, source scan once, no
       # redundant dry-run). Pushes to main and the nightly schedule keep the
       # full release-equivalent run. A tag push is gated by release-gate.yml.

@@ -214,3 +214,10 @@ def test_ci_workflow_exports_fsync_and_has_timing_step():
     assert any("fsync latency" in n for n in names)
     step = next(s for s in wf["jobs"]["test"]["steps"] if "fsync latency" in s.get("name", ""))
     assert step.get("continue-on-error") is True
+
+
+def test_validate_workflow_scenarios_job_keeps_fsync_on():
+    import yaml
+
+    wf = yaml.safe_load((REPO_ROOT / ".github/workflows/validate.yml").read_text("utf-8"))
+    assert wf["jobs"]["scenarios"]["env"]["AGENT_META_FSYNC"] == "1"
