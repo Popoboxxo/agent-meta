@@ -543,10 +543,11 @@ def _write_config(path: Path, config: dict) -> None:
         "# Edit this file to customize variables and settings.\n"
         "# Then run: py .agent-meta/scripts/sync.py\n\n"
     )
-    from .io import yaml_dump_preserving_multiline
+    from .io import invalidate_yaml_cache, yaml_dump_preserving_multiline
     body = yaml_dump_preserving_multiline(yaml, config, allow_unicode=True,
                                           sort_keys=False, default_flow_style=False)
     path.write_text(header + body, encoding="utf-8")
+    invalidate_yaml_cache(path)
     # Issue #864: project.yaml may hold a plaintext admin token — match the
     # Admin-UI save path and restrict it to owner-only (best-effort).
     from .permissions import harden_admin_config_files

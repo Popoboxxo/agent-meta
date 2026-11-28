@@ -33,6 +33,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .io import invalidate_yaml_cache
 from .log import SyncLog
 from .repo_containment import TmpSinkError, resolve_output_dir
 from .tmp_paths import resolve_tmp_paths
@@ -586,6 +587,8 @@ def restore_backup(
             with zipfile.ZipFile(archive_path, "r") as zf:
                 for member in members:
                     zf.extract(member, str(project_root))
+                    # In-place rewrite (admin-server restores in-process).
+                    invalidate_yaml_cache(project_root / member)
             log.note(
                 "backup",
                 f"restored '{match_dir}' for provider '{target}' ({len(members)} files)",
@@ -619,6 +622,7 @@ def restore_backup(
                 target_file.parent.mkdir(parents=True, exist_ok=True)
                 with zipfile.ZipFile(archive_path, "r") as zf, zf.open(member) as src:
                     target_file.write_bytes(src.read())
+                invalidate_yaml_cache(target_file)
                 restored_extra.append(str(rel_target))
                 if str(rel_target) == ".meta-config/project.yaml":
                     result["config_restored"] = True

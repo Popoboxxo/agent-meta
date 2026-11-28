@@ -8,6 +8,7 @@ from pathlib import Path
 from .report import Finding, Severity
 from ..agent_sync import _find_section_bounds
 from ..frontmatter import _fm_inner, split_frontmatter
+from ..io import yaml_safe_load
 
 _SEMVER_RE = re.compile(r'^\d+\.\d+\.\d+$')
 _VALID_WORKFLOW_TIERS = {"required", "recommended", "optional"}
@@ -248,7 +249,7 @@ def _parse_frontmatter(content: str) -> dict | None:
     fm_block, _ = split_frontmatter(content)
     inner = _fm_inner(fm_block)
     try:
-        return yaml.safe_load(inner) or {}
+        return yaml_safe_load(inner) or {}
     except yaml.YAMLError:
         return None
 

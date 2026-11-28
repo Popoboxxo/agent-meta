@@ -1542,7 +1542,7 @@ class ConfigManager:
         # Preserve block-literal (`|`) style for multi-line string values so an
         # admin-UI write round-trips them intact, matching sync.py's own YAML
         # writes (issue #717) — plain yaml.dump() folds embedded newlines away.
-        from lib.io import yaml_dump_preserving_multiline
+        from lib.io import invalidate_yaml_cache, yaml_dump_preserving_multiline
 
         def _dump(payload: dict) -> str:
             return yaml_dump_preserving_multiline(
@@ -1611,6 +1611,7 @@ class ConfigManager:
                 with tmp_path.open("w", encoding="utf-8") as fh:
                     fh.write(new_text)
             os.replace(tmp_path, path)
+            invalidate_yaml_cache(path)
         except Exception:
             # Never leave an orphaned .tmp behind if yaml.dump or os.replace
             # fails — that would surface as confusing diff noise on the next run.
@@ -3067,6 +3068,9 @@ class RoleDefaultsEditor:
         tmp = path.with_suffix(path.suffix + ".tmp")
         tmp.write_text(new_text, encoding="utf-8")
         os.replace(tmp, path)
+        from lib.io import invalidate_yaml_cache
+
+        invalidate_yaml_cache(path)
         return {
             "status": "saved",
             "key": key,
@@ -5663,6 +5667,11 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     return self._send_json({"error": str(exc)}, status=400)
             with path.open("w", encoding="utf-8") as fh:
                 fh.write(new_text)
+            # In-place write (same inode/size/mtime tick possible): drop the
+            # parse-cache entry so the re-read sees the new document.
+            from lib.io import invalidate_yaml_cache
+
+            invalidate_yaml_cache(path)
             return self._send_json({"success": True})
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_AI_PROVIDERS_UPDATE")
@@ -5783,6 +5792,11 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     return self._send_json({"error": str(exc)}, status=400)
             with path.open("w", encoding="utf-8") as fh:
                 fh.write(new_text)
+            # In-place write (same inode/size/mtime tick possible): drop the
+            # parse-cache entry so the re-read sees the new document.
+            from lib.io import invalidate_yaml_cache
+
+            invalidate_yaml_cache(path)
             return self._send_json({"success": True})
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_TIER_PRESETS_UPDATE")

@@ -90,7 +90,7 @@ from lib.gitignore import (
 )
 from lib.hook_plugins import sync_hook_lib, sync_release_gates
 from lib.hooks import sync_hooks
-from lib.io import SyncError, _write_yaml, safe_path, write_atomic
+from lib.io import SyncError, _write_yaml, safe_path, write_atomic, yaml_safe_load
 from lib.isolation import (
     sync_runtime_gate,
     gate_state_present,
@@ -422,9 +422,7 @@ def verify_migrated_artifact(path: Path) -> bool:
         if not block:
             return True
         try:
-            import yaml as _yaml
-
-            _yaml.safe_load(re.sub(r"^---\n?|\n?---\s*$", "", block))
+            yaml_safe_load(re.sub(r"^---\n?|\n?---\s*$", "", block))
         except Exception:
             return False
     return True

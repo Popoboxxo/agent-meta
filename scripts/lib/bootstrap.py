@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .io import SyncError, load_yaml_file
+from .io import SyncError, invalidate_yaml_cache, load_yaml_file
 
 
 class BootstrapEngine:
@@ -313,6 +313,7 @@ class BootstrapEngine:
             new_content = re.sub(r"\n{3,}", "\n\n", new_content).rstrip("\n") + "\n"
             if new_content != existing:
                 config_path.write_text(new_content, encoding="utf-8")
+                invalidate_yaml_cache(config_path)
                 return {
                     "status": "success",
                     "provider": provider,

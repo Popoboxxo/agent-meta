@@ -312,9 +312,9 @@ def _protected_prefixes() -> tuple:
         return _protected_cache
     entries = set(_PROTECTED_STATIC)
     try:
-        import yaml  # PyYAML is a permitted dependency
+        from .io import yaml_safe_load  # lazy: keep import graph unchanged
 
-        data = yaml.safe_load(_PROVIDERS_YAML.read_text(encoding="utf-8")) or {}
+        data = yaml_safe_load(_PROVIDERS_YAML.read_text(encoding="utf-8")) or {}
         providers = data.get("providers", data) if isinstance(data, dict) else {}
         for cfg in providers.values() if isinstance(providers, dict) else ():
             dirs = cfg.get("provider_root_dirs") if isinstance(cfg, dict) else None

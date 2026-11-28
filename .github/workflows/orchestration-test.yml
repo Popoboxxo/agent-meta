@@ -86,7 +86,15 @@ name: Orchestration Tests
 # job validates the partition and derives its `--ignore` args from these six
 # lists; `subprocess-shard` passes exactly one group as positional arguments.
 # Never duplicate any of these lists in a second place.
+#
+# AGENT_META_FSYNC=1: until the "Measure fsync latency" step has produced a
+# runner measurement, every CI job runs with real fsync (the tests/conftest.py
+# `setdefault` to 0 then does not apply). Rule once measured: median < ~5 ms
+# -> keep `1` everywhere; median >= ~5 ms -> relax it by moving this variable
+# from the top-level env to the job-level env of every job EXCEPT the one that
+# must keep `1` (scenario 01 + ac01); the top-level env applies to all jobs.
 env:
+  AGENT_META_FSYNC: "1"
   SUBPROCESS_SHARD_1: >-
     tests/test_cli_smoke_multi_provider.py
     tests/test_doctor_cli.py
@@ -238,6 +246,25 @@ jobs:
 
       - name: Install test dependencies
         run: pip install -r tests/requirements.txt
+
+      - name: Measure fsync latency (informational, no gate)
+        continue-on-error: true
+        shell: bash
+        run: |
+          python - <<'PY' | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          import os, statistics, tempfile, time
+          n = 50
+          samples = []
+          with tempfile.NamedTemporaryFile(dir=os.environ.get("RUNNER_TEMP")) as f:
+              for _ in range(n):
+                  f.write(b"x" * 4096)
+                  f.flush()
+                  t0 = time.perf_counter()
+                  os.fsync(f.fileno())
+                  samples.append((time.perf_counter() - t0) * 1000.0)
+          print("fsync latency over %d calls: median %.2f ms, max %.2f ms"
+                % (n, statistics.median(samples), max(samples)))
+          PY
 
       # One step that BOTH validates the explicit six-list partition and emits
       # the pytest args (a heredoc writing to $GITHUB_OUTPUT, no `eval`).

@@ -38,7 +38,7 @@ except ImportError:  # pragma: no cover - optional dependency
 
 from .consistency.report import Finding, Severity
 from .frontmatter import split_frontmatter
-from .io import strip_jsonc_comments
+from .io import strip_jsonc_comments, yaml_safe_load
 
 #: Finding check name. Matches the sync-log line ``artifact-contract: <message>``
 #: (spec §5) and the AC-13 ``artifact-contract`` error label.
@@ -212,7 +212,7 @@ def validate_frontmatter(
     inner = re.sub(r"^---\n?", "", block)
     inner = re.sub(r"\n?---\s*$", "", inner)
     try:
-        parsed = _yaml.safe_load(inner)
+        parsed = yaml_safe_load(inner)
     except _yaml.YAMLError as exc:
         return [_finding(path, f"frontmatter is not valid YAML: {exc}")]
 

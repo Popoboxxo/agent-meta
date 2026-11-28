@@ -16,7 +16,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Iterable, List, NamedTuple, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 CONFIG_REL = Path(".meta-config") / "project.yaml"
 SYNC_REL = Path("scripts") / "sync.py"
@@ -404,9 +404,15 @@ def _path_present(root: Path, spec: str) -> bool:
 
 
 def impact_report(root: Path, runner: Any = subprocess.run) -> List[PinStatus]:
-    """Report ``ok`` / ``betroffen`` / ``n/a`` per registered pin."""
+    """Report ``ok`` / ``betroffen`` / ``n/a`` per registered pin.
+
+    Each distinct detector descriptor runs at most once per call (memo local
+    to this call, no state across calls); every pin is still evaluated, so a
+    red detector shared by several pins marks all of them ``betroffen``.
+    """
     root = Path(root)
     statuses: List[PinStatus] = []
+    detector_failed: Dict[str, bool] = {}
     for pin in PINS:
         if pin.klass == "AC-T4":
             status = _ac_t4_status(root)
@@ -415,8 +421,10 @@ def impact_report(root: Path, runner: Any = subprocess.run) -> List[PinStatus]:
         else:
             failed = False
             for detector in pin.detector:
-                result = runner(_detector_cmd(root, detector), cwd=str(root))
-                if _is_failure(result):
+                if detector not in detector_failed:
+                    result = runner(_detector_cmd(root, detector), cwd=str(root))
+                    detector_failed[detector] = _is_failure(result)
+                if detector_failed[detector]:
                     failed = True
             status = "betroffen" if failed else "ok"
         statuses.append(

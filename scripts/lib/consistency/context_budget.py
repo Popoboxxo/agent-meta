@@ -107,8 +107,8 @@ def _read_text(path: Path) -> Optional[str]:
 def _load_anchor_list(key: str) -> list:
     """Return ``context-anchors.yaml: <key>`` (a list), ``[]`` if absent/malformed."""
     try:
-        import yaml
-        data = yaml.safe_load((_FRAMEWORK_ROOT / _ANCHORS_YAML).read_text(encoding="utf-8"))
+        from ..io import yaml_safe_load
+        data = yaml_safe_load((_FRAMEWORK_ROOT / _ANCHORS_YAML).read_text(encoding="utf-8"))
     except Exception:  # missing file, missing PyYAML or parse error -> no exemptions
         return []
     value = data.get(key) if isinstance(data, dict) else None

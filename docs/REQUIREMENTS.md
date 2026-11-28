@@ -115,3 +115,13 @@
 
 
 
+
+---
+
+## Performance der Testzyklen (PERF-001)
+
+| ID | Anforderung | Priorität |
+|----|-------------|-----------|
+| REQ-PERF-01 | YAML-Parsing in `scripts/lib` läuft zentral über `io.yaml_safe_load` (libyaml-Loader mit Fallback) unter einem prozesslokalen Parse-Cache. Ausgabe aller Provider bleibt byte-identisch (AC-01-Hash-Gate). (Quelle: PERF-001, docs/specs/2026-11-28-perf-test-cycles-spec.md) | Must |
+| REQ-PERF-02 | `AGENT_META_FSYNC=0` überspringt `fsync` ausschließlich für Test-Läufe; Produktions-Sync nutzt immer `fsync`. Mindestens ein CI-Job läuft mit `AGENT_META_FSYNC=1`. (Quelle: PERF-001, docs/specs/2026-11-28-perf-test-cycles-spec.md) | Must |
+| REQ-PERF-03 | Die Testdoku (`tests/README.md`) beschreibt Mess-Gate, Cache-Invalidierung für In-place-Schreiber, Loader-Parität und das minimale Testset je Änderungstyp. (Quelle: PERF-001, docs/specs/2026-11-28-perf-test-cycles-spec.md) | Should |

@@ -41,6 +41,7 @@ from typing import Mapping, Optional, Sequence
 import yaml
 
 from lib.context_profile import resolve_context_profile
+from lib.io import yaml_safe_load
 from lib.providers import merge_capability_sources
 from lib.rules import CLAUDE_RULES_DIR
 from lib.repo_containment import (
@@ -311,11 +312,11 @@ def _write_render_config(config_path: Path, target_cfg: Path, profile: str) -> d
     if profile == "full":
         target_cfg.write_bytes(raw)
         try:
-            data = yaml.safe_load(raw.decode("utf-8"))
+            data = yaml_safe_load(raw.decode("utf-8"))
         except (yaml.YAMLError, UnicodeDecodeError):
             return {}
     else:
-        data = yaml.safe_load(raw.decode("utf-8"))
+        data = yaml_safe_load(raw.decode("utf-8"))
         if not isinstance(data, Mapping):
             raise ValueError(
                 "project config must be a mapping, got {}".format(type(data).__name__))

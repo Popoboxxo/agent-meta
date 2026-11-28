@@ -36,7 +36,7 @@ from .context_profile import (
     context_profile_provider_variables,
     resolve_context_profile,
 )
-from .io import SyncError, _load_yaml_or_json, _write_yaml, load_yaml_file
+from .io import SyncError, _load_yaml_or_json, _write_yaml, load_yaml_file, yaml_safe_load
 from .log import SyncLog
 from .variables import (  # re-exported for callers/tests (Issue #565)
     _effective_topology_flags,
@@ -606,7 +606,7 @@ def load_config(config_path: Path) -> dict:
             sys.exit(1)
         try:
             with config_path.open(encoding="utf-8") as f:
-                config = _yaml.safe_load(f) or {}
+                config = yaml_safe_load(f) or {}
         except _yaml.YAMLError as exc:
             # Provide file name and line info for easier debugging
             mark = getattr(exc, "problem_mark", None)

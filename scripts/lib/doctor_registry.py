@@ -15,6 +15,8 @@ from pathlib import Path
 
 import yaml
 
+from .io import yaml_safe_load
+
 _SEVERITIES = {"ERROR", "WARNING", "INFO"}
 _VERIFIED = {
     "VERIFIED-RUNTIME", "VERIFIED-SOURCE", "SOURCE-DERIVED", "DOCUMENTED",
@@ -420,10 +422,10 @@ def validate_registry(doc, ctx):
 def load_validation_context(agent_meta_root):
     """Load the reference data the validator binds against."""
     root = Path(agent_meta_root)
-    caps = yaml.safe_load(
+    caps = yaml_safe_load(
         (root / "config" / "provider-capabilities.yaml").read_text(encoding="utf-8")
     )["capabilities"]
-    providers = yaml.safe_load(
+    providers = yaml_safe_load(
         (root / "config" / "ai-providers.yaml").read_text(encoding="utf-8")
     )["providers"]
     schema = json.loads(

@@ -12,6 +12,7 @@ from .gitignore import GITIGNORE_BLOCK_BEGIN, GITIGNORE_BLOCK_END
 from .io import (
     SyncError,
     content_hash,
+    invalidate_yaml_cache,
     is_absent_gitignored_target,
     load_json_file,
     safe_path,
@@ -1371,6 +1372,7 @@ def _sync_continue_context(
                 if not dry_run:
                     settings_path.parent.mkdir(parents=True, exist_ok=True)
                     settings_path.write_text(yaml_content, encoding="utf-8")
+                    invalidate_yaml_cache(settings_path)
 
 
 def _shares_context_with_embedded_rules(
@@ -2024,6 +2026,7 @@ def _init_provider_settings_json(
     if not dry_run:
         settings_path.parent.mkdir(parents=True, exist_ok=True)
         settings_path.write_text(content, encoding="utf-8")
+        invalidate_yaml_cache(settings_path)
 
 
 _CONTINUE_MANAGED_BEGIN = "# agent-meta:managed-begin"
@@ -2066,6 +2069,7 @@ def _update_continue_config_managed_block(
             log.action("UPDATE", rel, "managed comment block")
             if not dry_run:
                 settings_path.write_text(updated, encoding="utf-8")
+                invalidate_yaml_cache(settings_path)
         else:
             log.note_unchanged(rel)
     else:
@@ -2074,6 +2078,7 @@ def _update_continue_config_managed_block(
         log.action("UPDATE", rel, "inject managed comment block")
         if not dry_run:
             settings_path.write_text(updated, encoding="utf-8")
+            invalidate_yaml_cache(settings_path)
 
 
 def _extract_rule_compact_from_content(content: str, output_name: str, rel_source: str,

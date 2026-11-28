@@ -78,6 +78,7 @@ from lib.config import (
     read_version,
 )
 from lib.context_report import merge_provider_mappings
+from lib.io import yaml_safe_load
 from lib.permissions import restrict_owner_only
 from lib.providers import (
     load_provider_capabilities,
@@ -342,7 +343,7 @@ def _load_registry(agent_meta_root: Path) -> dict:
     path = Path(agent_meta_root) / _REGISTRY_RELPATH
     try:
         raw = path.read_text(encoding="utf-8")
-        data = yaml.safe_load(raw)
+        data = yaml_safe_load(raw)
     except (OSError, yaml.YAMLError) as exc:
         raise RegistryError("cannot read {}: {}".format(_REGISTRY_RELPATH, exc)) from exc
     if not isinstance(data, Mapping):
@@ -2057,7 +2058,7 @@ def apply_config_patch(project_root: Path, agent_meta_root: Path, proposal_path:
     config_path = project_root / _PROJECT_CONFIG_RELPATH
     try:
         config_text = config_path.read_text(encoding="utf-8")
-        config = yaml.safe_load(config_text)
+        config = yaml_safe_load(config_text)
     except (OSError, yaml.YAMLError) as exc:
         return ApplyReport(dry_run=dry_run, exit_code=2, code=USAGE_CODE,
                            errors=("cannot read {}: {}".format(_PROJECT_CONFIG_RELPATH, exc),))
