@@ -46,7 +46,7 @@ pipeline_stages:
 - [x] T1 io.py Loader + `yaml_safe_load` + Fehler-Inventar + AST-Guard (AC 1-4 Kern)
 - [x] T2 G1-Umstellung + Hash-Gate (AC 3, 4, 12)
 - [x] T3 C2 Cache + Reset-Fixture + Mutationsprüfung + Invalidierung + In-place-Inventar (AC 5-7)
-- [ ] T4 G2-Umstellung
+- [x] T4 G2-Umstellung
 - [ ] T5 G3-Umstellung
 - [ ] T6 G4-Umstellung + finale Allowlist
 - [ ] T7 C4 Detector-Dedup (AC 13)
@@ -126,11 +126,11 @@ pipeline_stages:
 - Produces: G3 (5 Stellen) nutzen `io.yaml_safe_load` (kein Cache für `doctor_registry`); Allowlist minus G3; `doctor.py:105` fängt Tupel unverändert.
 - Consumes: `io.yaml_safe_load`.
 **AC:** AC 3 (parametrisiert je Aufrufstelle G3), AC 4 AST-Guard geschrumpft, Gruppen-Suite `doctor*` unverändert grün, AC 12 Hash-Gate.
-- [ ] Step 1: Parametrisierte Parität je G3-Stelle + geschrumpfte Allowlist (rot)
-- [ ] Step 2: G3 umstellen
-- [ ] Step 3: Test (pass)
+- [x] Step 1: Parametrisierte Parität je G3-Stelle + geschrumpfte Allowlist (rot)
+- [x] Step 2: G3 umstellen
+- [x] Step 3: Test (pass)
 - Testbefehl: `TMPDIR=/var/tmp/hermes/pytest-agent-meta rtk bypass python3 -m pytest tests/test_yaml_loader_parity.py tests/test_doctor_cli.py tests/test_doctor_runner.py tests/test_doctor_fixtures.py --basetemp=/var/tmp/hermes/pytest-agent-meta/perf` (plus weitere `tests/test_doctor*`, per Glob)
-- [ ] Step 4 (Hash-Gate AC 12): wie T2 Step 4; Drift -> STOP
+- [x] Step 4 (Hash-Gate AC 12): wie T2 Step 4; Drift -> STOP
 - [ ] Step 5: code-reviewer-Review, Findings beheben
 - [ ] Step 6: Commit `perf: use yaml_safe_load in doctor modules` (git-Agent)
 

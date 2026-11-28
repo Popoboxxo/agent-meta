@@ -248,8 +248,6 @@ _PERMANENT_ALLOWLIST = {"yaml_patch.py", "yaml_roundtrip.py"}
 # Not yet migrated (start allowlist = all files outside io.py). Each task
 # removes its group; from T6 on only ``_PERMANENT_ALLOWLIST`` remains.
 _PENDING_ALLOWLIST = {
-    # G3
-    "doctor.py", "doctor_detectors.py", "doctor_registry.py",
     # G4
     "meta_optimizer.py", "context_report.py", "commands.py",
     "repo_containment.py", "artifact_locations.py", "artifact_migration.py",
@@ -516,3 +514,131 @@ def test_g2_surface_content_without_pyyaml_returns_empty(tmp_path, monkeypatch):
     cfg.write_text("a: 1\n", encoding="utf-8")
     assert sc._project_config(tmp_path) == {}
     assert len(raised) == 1 and isinstance(raised[0], SyncError)
+
+
+# --- AC 3 per G3 call site (T5, doctor*) -------------------------------------
+
+_REGISTRY_ISSUES = (
+    "registry-version: 1\nissues:\n  - id: x\n"
+)
+
+
+def _doctor_tree(tmp_path, registry_text):
+    """Minimal agent-meta root with every file ``load_known_issues`` reads."""
+    cfg = tmp_path / "config"
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "known-issues.yaml").write_text(registry_text, encoding="utf-8")
+    (cfg / "provider-capabilities.yaml").write_text(
+        "capabilities:\n  claude: {}\n", encoding="utf-8")
+    (cfg / "ai-providers.yaml").write_text(
+        "providers:\n  claude: {}\n", encoding="utf-8")
+    (cfg / "project-config.schema.json").write_text(
+        '{"properties": {"a": {}}}', encoding="utf-8")
+    return tmp_path
+
+
+def test_g3_doctor_load_known_issues_central_loader_and_fail_soft(tmp_path, monkeypatch):
+    from lib import doctor
+
+    calls = _g1_spy(monkeypatch, doctor)
+    root = _doctor_tree(tmp_path, _BAD_YAML)
+    issues, findings = doctor.load_known_issues(root)
+    assert issues == [] and len(findings) == 1
+    err_name = _mark(yaml.SafeLoader, _BAD_YAML)[0].__name__   # type is the contract
+    assert f"registry could not be loaded: {err_name}" in str(findings[0])
+    assert len(calls) == 1      # parse fails before the validation context loads
+    # valid YAML, wrong shape -> second (non-YAML) fail-soft branch is unchanged
+    (root / "config" / "known-issues.yaml").write_text("a: 1\n", encoding="utf-8")
+    issues, findings = doctor.load_known_issues(root)
+    assert issues == [] and len(findings) == 1
+    assert "registry-version must be 1" in str(findings[0])
+    assert len(calls) == 2      # lib.doctor spy sees only the registry parse
+
+
+def test_g3_doctor_registry_load_validation_context_two_calls(tmp_path, monkeypatch):
+    from lib import doctor_registry as dr
+
+    calls = _g1_spy(monkeypatch, dr)
+    root = _doctor_tree(tmp_path, "a: 1\n")
+    ctx = dr.load_validation_context(root)
+    assert len(calls) == 2
+    assert ctx["identities"] == {"claude"} and ctx["schema_top"] == {"a"}
+    # malformed YAML still raises YAMLError (callers rely on it, e.g. doctor.py)
+    (root / "config" / "provider-capabilities.yaml").write_text(_BAD_YAML, encoding="utf-8")
+    with pytest.raises(yaml.YAMLError):
+        dr.load_validation_context(root)
+
+
+def test_g3_detectors_yaml_key_skips_invalid_yaml(tmp_path, monkeypatch):
+    from lib import doctor_detectors as dd
+
+    calls = _g1_spy(monkeypatch, dd)
+    good = tmp_path / "good.yaml"
+    good.write_text("a: 1\n", encoding="utf-8")
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(_BAD_YAML, encoding="utf-8")
+    monkeypatch.setattr(dd, "target_files", lambda tgt, env: [bad, good])
+    env = types.SimpleNamespace(project_root=tmp_path, bindings={}, caps={}, config={})
+    det = {"key": "a", "op": "eq", "value": 1}
+    hits = dd.detect_yaml_key(det, env, {"artifact": "x", "path": "p"})
+    assert len(calls) == 2                      # both files parsed centrally
+    assert [h.file for h in hits] == ["good.yaml"]   # bad.yaml skipped (YAMLError)
+
+
+def test_g3_detectors_runtime_reader_keys_fail_soft(tmp_path, monkeypatch):
+    from lib import doctor_detectors as dd
+
+    calls = _g1_spy(monkeypatch, dd)
+    reg = tmp_path / dd.RUNTIME_READERS_REL
+    reg.parent.mkdir(parents=True)
+    reg.write_text("readers:\n  - key: foo\n  - nokey: 1\n", encoding="utf-8")
+    env = types.SimpleNamespace(agent_meta_root=tmp_path, shared={})
+    assert dd._runtime_reader_keys(env) == {"foo"}
+    assert len(calls) == 1
+    reg.write_text(_BAD_YAML, encoding="utf-8")
+    env = types.SimpleNamespace(agent_meta_root=tmp_path, shared={})
+    assert dd._runtime_reader_keys(env) == set()    # broad except unchanged
+    assert len(calls) == 2
+
+
+# --- G3 without PyYAML (T5) ---------------------------------------------------
+# The three doctor modules ``import yaml`` at module top, so the no-PyYAML
+# state is unreachable in production (ImportError at import). With the io
+# flag forced off, ``yaml_safe_load`` raises SyncError; only the broad
+# ``except Exception`` site (_runtime_reader_keys) swallows it -- the narrow
+# tuples (doctor.py, detect_yaml_key) never caught ImportError either, so
+# the SyncError propagates. Pinned so a future change is a conscious one.
+
+
+def test_g3_runtime_reader_keys_without_pyyaml_returns_empty(tmp_path, monkeypatch):
+    from lib import doctor_detectors as dd
+
+    raised = _no_pyyaml_spy(monkeypatch)
+    monkeypatch.setattr(dd, "yaml_safe_load", lib_io.yaml_safe_load)
+    reg = tmp_path / dd.RUNTIME_READERS_REL
+    reg.parent.mkdir(parents=True)
+    reg.write_text("readers:\n  - key: foo\n", encoding="utf-8")
+    env = types.SimpleNamespace(agent_meta_root=tmp_path, shared={})
+    assert dd._runtime_reader_keys(env) == set()
+    assert len(raised) == 1 and isinstance(raised[0], SyncError)
+
+
+def test_g3_narrow_except_sites_propagate_sync_error_without_pyyaml(tmp_path, monkeypatch):
+    from lib import doctor, doctor_detectors as dd, doctor_registry as dr
+
+    raised = _no_pyyaml_spy(monkeypatch)
+    for mod in (doctor, dd, dr):
+        monkeypatch.setattr(mod, "yaml_safe_load", lib_io.yaml_safe_load)
+    root = _doctor_tree(tmp_path, "registry-version: 1\n")
+    with pytest.raises(SyncError, match="PyYAML not installed"):
+        doctor.load_known_issues(root)
+    with pytest.raises(SyncError, match="PyYAML not installed"):
+        dr.load_validation_context(root)
+    f = tmp_path / "f.yaml"
+    f.write_text("a: 1\n", encoding="utf-8")
+    monkeypatch.setattr(dd, "target_files", lambda tgt, env: [f])
+    env = types.SimpleNamespace(project_root=tmp_path, bindings={}, caps={}, config={})
+    with pytest.raises(SyncError, match="PyYAML not installed"):
+        dd.detect_yaml_key({"key": "a", "op": "eq", "value": 1}, env,
+                           {"artifact": "x", "path": "p"})
+    assert len(raised) == 3 and all(isinstance(e, SyncError) for e in raised)

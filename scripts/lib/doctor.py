@@ -33,6 +33,7 @@ from .doctor_predicates import (
     passes_deferred, render, resolve_verified_state,
 )
 from .doctor_registry import load_validation_context, validate_entry
+from .io import yaml_safe_load
 from .providers import load_provider_capabilities, load_providers_config
 from .repo_containment import resolve_effective_repo_containment
 
@@ -100,7 +101,7 @@ def load_known_issues(agent_meta_root: Path) -> tuple[list[dict], list[DoctorFin
     """
     root = Path(agent_meta_root)
     try:
-        doc = yaml.safe_load((root / REGISTRY_REL).read_text(encoding="utf-8"))
+        doc = yaml_safe_load((root / REGISTRY_REL).read_text(encoding="utf-8"))
         ctx = load_validation_context(root)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
         return [], [_invalid_finding("", f"registry could not be loaded: {type(exc).__name__}")]

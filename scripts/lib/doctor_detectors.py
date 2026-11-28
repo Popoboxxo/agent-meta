@@ -32,6 +32,7 @@ from .doctor_predicates import (
 )
 from .doctor_registry import COMMAND_ALLOWLIST, FORBIDDEN_ARGV
 from .frontmatter import parse_frontmatter_text, split_frontmatter
+from .io import yaml_safe_load
 from .repo_containment import TmpSinkError
 from .tmp_paths import resolve_tmp_paths
 
@@ -317,7 +318,7 @@ def detect_yaml_key(det: dict, env: Env, tgt: dict) -> list:
     hits = []
     for path in target_files(tgt, env):
         try:
-            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+            doc = yaml_safe_load(path.read_text(encoding="utf-8"))
         except (OSError, yaml.YAMLError):
             continue
         hits += _document_hits(doc if isinstance(doc, dict) else {}, det, env,
@@ -546,7 +547,7 @@ def _runtime_reader_keys(env: Env) -> set:
         keys: set = set()
         path = Path(env.agent_meta_root) / RUNTIME_READERS_REL
         try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            data = yaml_safe_load(path.read_text(encoding="utf-8"))
             for entry in (data or {}).get("readers", []) or []:
                 key = entry.get("key") if isinstance(entry, dict) else None
                 if isinstance(key, str) and key:
