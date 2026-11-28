@@ -187,13 +187,13 @@ keine festen Sekundenwerte; es gibt kein Zeit-Assert im Repo.
 `orchestration-test.yml` (alle Jobs) und `validate.yml` (Job `scenarios`) setzen
 `AGENT_META_FSYNC: "1"` (default-sicher; `tests/scenarios/run.sh` würde sonst
 auf `0` defaulten). `orchestration-test.yml` misst im Step „Measure fsync latency"
-(50 Calls) die Runner-Latenz (Job-Summary, kein Gate).
+(50 Calls, Job `test`, vier Legs) die Runner-Latenz (Job-Summary, kein Gate).
 
 Messgrundlage: main-Run `46184274426` (SHA `5cc66d1d`), Median **0,18–0,28 ms**
-über alle Jobs. Das liegt deutlich unter der ~5-ms-Regel, also bleibt `1` für
-**alle** Testjobs — kein per-Job-Splitting auf Szenario 01 + `ac01`. Nur ein
-Median >= ca. 5 ms würde die Variable auf Job-Ebene verschieben und `1` allein
-im Job für Szenario 01 + `ac01` lassen.
+über die vier `test`-Legs. Das liegt deutlich unter der ~5-ms-Regel, also bleibt
+`1` für **alle** Testjobs — kein per-Job-Splitting auf Szenario 01 + `ac01`.
+Nur ein Median >= ca. 5 ms würde die Variable auf Job-Ebene verschieben und `1`
+allein im Job für Szenario 01 + `ac01` lassen.
 
 ### Folge-Issues (nicht Teil dieses Zyklus)
 

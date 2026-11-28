@@ -88,10 +88,11 @@ name: Orchestration Tests
 # Never duplicate any of these lists in a second place.
 #
 # AGENT_META_FSYNC=1 is the measured decision, not a placeholder: the "Measure
-# fsync latency" step (50 calls per job) reported a median of 0.18-0.28 ms on
-# every runner of main run 46184274426 (SHA 5cc66d1d), far below the ~5 ms rule
-# threshold. The rule for that case is "keep `1` everywhere", so the top-level
-# env below is final and there is no per-job split for scenario 01 + ac01.
+# fsync latency" step (50 calls per measured job; it runs only in the `test`
+# job) reported a median of 0.18-0.28 ms across the four `test` legs of main
+# run 46184274426 (SHA 5cc66d1d), far below the ~5 ms rule threshold. The rule
+# for that case is "keep `1` everywhere", so the top-level env below is final
+# and there is no per-job split for scenario 01 + ac01.
 # `1` also keeps the tests/conftest.py `setdefault` to 0 from applying, so the
 # tests really exercise fsync. Only a future median >= ~5 ms would move the
 # variable down to job level and leave `1` on the 01 + ac01 job alone.
