@@ -1,0 +1,304 @@
+"""CSafeLoader parity and AST guard for the central ``io.yaml_safe_load``.
+
+Spec: docs/specs/2026-11-28-perf-test-cycles-spec.md (C1, AC 1-4).
+
+Contract (B3/N4): exception TYPE and ``problem_mark`` line/column for the
+cases where libyaml and the pure-Python scanner agree; ``str(exc)`` text is
+NOT part of the contract. Known divergent cases are listed explicitly in
+``_POSITION_DIVERGENT`` / ``_PARSE_DIVERGENT`` and assert only type + prefix.
+"""
+import ast
+import subprocess
+import sys
+import types
+from pathlib import Path
+
+import pytest
+import yaml
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_REPO_ROOT / "scripts"))
+
+from lib import io as lib_io  # noqa: E402
+from lib.frontmatter import _fm_inner, _split_frontmatter  # noqa: E402
+from lib.io import SyncError, _load_yaml_or_json, load_yaml_file  # noqa: E402
+
+_LIB_DIR = _REPO_ROOT / "scripts" / "lib"
+
+# --- failure corpus: (id, text) ---------------------------------------------
+_INVALID_CASES = {
+    "unclosed-flow-seq": "key: [unclosed\n  other: :\n",
+    "unclosed-flow-seq-short": "key: [unclosed\n",
+    "project-unclosed": "project: [unclosed\n",
+    "colon-bracket-broken": ": [broken",
+    "not-valid-nested": "repos: [this is: not: valid: yaml",
+    "tab-indent": "a:\n\tb: 1\n",
+    "bad-indent": "a:\n  b: 1\n c: 2\n",
+    "nested-colon": "a: b: c\n",
+    "unknown-alias": "a: *nope\n",
+    "unterminated-dq": 'a: "abc\n',
+    "unexpected-char": "a: @x\n",
+    "multi-doc": "a: 1\n---\nb: 2\n",
+    "seq-then-map": "- a\nb: 1\n",
+    "block-end-expected": "a:\n  - x\n y: 1\n",
+    "unclosed-flow-map": "a: {x: 1\nb: 2\n",
+}
+# Documented N4 rule-(2) exceptions: libyaml reports a different position.
+# (text, SafeLoader (line, col), CSafeLoader (line, col)) -- 1-based.
+_POSITION_DIVERGENT = {
+    "brace-broken": ("{broken", (1, 8), (2, 1)),
+    "bad-escape-dq": ('a: "\\q"\n', (1, 6), (1, 5)),
+}
+# Documented R1 finding: libyaml rejects an unknown directive, the
+# pure-Python SafeLoader accepts it. Never occurs in framework YAML.
+_PARSE_DIVERGENT = {"unknown-directive": "%FOO\n---\na: 1\n"}
+
+_needs_libyaml = pytest.mark.skipif(
+    not getattr(yaml, "__with_libyaml__", False), reason="libyaml not available"
+)
+
+
+def _mark(loader, text):
+    try:
+        yaml.load(text, Loader=loader)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        return type(exc), ((mark.line + 1, mark.column + 1) if mark else None)
+    return None, None
+
+
+# --- AC 1 / AC 2 -------------------------------------------------------------
+
+@_needs_libyaml
+def test_safe_loader_is_csafeloader_when_libyaml_available():
+    assert lib_io._SAFE_LOADER is yaml.CSafeLoader
+
+
+def test_select_safe_loader_falls_back_without_csafeloader():
+    fake = types.SimpleNamespace(SafeLoader=yaml.SafeLoader)
+    assert lib_io._select_safe_loader(fake) is yaml.SafeLoader
+
+
+def test_select_safe_loader_prefers_csafeloader_when_present():
+    sentinel = type("FakeC", (), {})
+    fake = types.SimpleNamespace(SafeLoader=yaml.SafeLoader, CSafeLoader=sentinel)
+    assert lib_io._select_safe_loader(fake) is sentinel
+
+
+def test_load_yaml_file_works_with_pure_python_loader(tmp_path, monkeypatch, recwarn, capsys):
+    path = tmp_path / "ok.yaml"
+    path.write_text("a: 1\nb: [x, y]\n", encoding="utf-8")
+    expected = load_yaml_file(path)
+    monkeypatch.setattr(lib_io, "_SAFE_LOADER", yaml.SafeLoader)
+    assert load_yaml_file(path) == expected == {"a": 1, "b": ["x", "y"]}
+    assert lib_io.yaml_safe_load("x: 1") == {"x": 1}
+    assert len(recwarn) == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_all_loader_paths_use_safe_loader_constant(tmp_path, monkeypatch):
+    """yaml_safe_load, load_yaml_file and _load_yaml_or_json must route
+    through ``_SAFE_LOADER`` (not through plain ``yaml.safe_load``)."""
+    used = []
+
+    class SpyLoader(yaml.SafeLoader):
+        def __init__(self, stream):
+            used.append(1)
+            super().__init__(stream)
+
+    path = tmp_path / "ok.yaml"
+    path.write_text("a: 1\n", encoding="utf-8")
+    monkeypatch.setattr(lib_io, "_SAFE_LOADER", SpyLoader)
+    assert lib_io.yaml_safe_load("a: 1") == {"a": 1}
+    assert len(used) == 1
+    assert load_yaml_file(path) == {"a": 1}
+    assert len(used) == 2
+    assert _load_yaml_or_json(path)[0] == {"a": 1}
+    assert len(used) == 3
+
+
+def test_yaml_safe_load_semantics():
+    assert lib_io.yaml_safe_load("") is None
+    assert lib_io.yaml_safe_load("a: 1") == {"a": 1}
+    assert lib_io.yaml_safe_load(b"a: 1") == {"a": 1}
+
+
+def test_yaml_safe_load_without_pyyaml_raises_sync_error(monkeypatch):
+    monkeypatch.setattr(lib_io, "_YAML_AVAILABLE", False)
+    with pytest.raises(SyncError, match="PyYAML not installed"):
+        lib_io.yaml_safe_load("a: 1")
+
+
+# --- AC 3 (io.py call sites) -------------------------------------------------
+
+@_needs_libyaml
+@pytest.mark.parametrize("case", sorted(_INVALID_CASES))
+def test_error_type_and_position_identical(case):
+    text = _INVALID_CASES[case]
+    assert _mark(yaml.SafeLoader, text) == _mark(yaml.CSafeLoader, text)
+    assert _mark(yaml.CSafeLoader, text)[0] is not None
+
+
+@_needs_libyaml
+@pytest.mark.parametrize("case", sorted(_POSITION_DIVERGENT))
+def test_documented_position_divergence_keeps_error_type(case):
+    text, py_pos, c_pos = _POSITION_DIVERGENT[case]
+    py_type, py_found = _mark(yaml.SafeLoader, text)
+    c_type, c_found = _mark(yaml.CSafeLoader, text)
+    assert py_type is c_type is not None
+    assert py_found == py_pos and c_found == c_pos
+
+
+@_needs_libyaml
+def test_documented_parse_divergence_unknown_directive():
+    text = _PARSE_DIVERGENT["unknown-directive"]
+    assert yaml.load(text, Loader=yaml.SafeLoader) == {"a": 1}
+    with pytest.raises(yaml.YAMLError):
+        yaml.load(text, Loader=yaml.CSafeLoader)
+
+
+@pytest.mark.parametrize("case", sorted(_INVALID_CASES))
+def test_load_yaml_file_error_prefix_and_location(case, tmp_path):
+    path = tmp_path / "bad.yaml"
+    path.write_text(_INVALID_CASES[case], encoding="utf-8")
+    _, pos = _mark(yaml.SafeLoader, _INVALID_CASES[case])
+    with pytest.raises(SyncError) as exc:
+        load_yaml_file(path, on_error="raise")
+    msg = str(exc.value)
+    assert msg.startswith(f"Invalid YAML in '{path}'")
+    assert isinstance(exc.value.__context__, yaml.YAMLError)
+    if pos is not None:
+        assert f"(line {pos[0]}, col {pos[1]})" in msg
+
+
+@pytest.mark.parametrize("case", sorted(_INVALID_CASES))
+def test_load_yaml_or_json_error_prefix_without_location(case, tmp_path):
+    path = tmp_path / "bad.yaml"
+    path.write_text(_INVALID_CASES[case], encoding="utf-8")
+    with pytest.raises(SyncError) as exc:
+        _load_yaml_or_json(path)
+    assert str(exc.value).startswith(f"Invalid YAML in '{path}': ")
+    assert isinstance(exc.value.__cause__, yaml.YAMLError)
+
+
+@pytest.mark.parametrize("case", sorted(_POSITION_DIVERGENT))
+def test_divergent_cases_assert_only_prefix_and_type(case, tmp_path):
+    path = tmp_path / "bad.yaml"
+    path.write_text(_POSITION_DIVERGENT[case][0], encoding="utf-8")
+    with pytest.raises(SyncError) as exc:
+        load_yaml_file(path, on_error="raise")
+    assert str(exc.value).startswith(f"Invalid YAML in '{path}'")
+    assert isinstance(exc.value.__context__, yaml.YAMLError)
+
+
+# --- AC 4 corpus parity ------------------------------------------------------
+
+def _tracked(*patterns):
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "--", *patterns],
+        cwd=_REPO_ROOT, capture_output=True, check=True,
+    ).stdout.decode("utf-8")
+    return [_REPO_ROOT / p for p in out.split("\0") if p]
+
+
+def _corpus():
+    items = []
+    for path in _tracked("*.yaml", "*.yml"):
+        if path.is_file():
+            items.append((str(path.relative_to(_REPO_ROOT)), path.read_text(encoding="utf-8")))
+    for path in _tracked(
+        "agents/**/*.md", "snippets/**/*.md", "rules/**/*.md",
+        "commands/**/*.md", "skills/**/*.md",
+    ):
+        if not path.is_file():
+            continue
+        block, _ = _split_frontmatter(path.read_text(encoding="utf-8"))
+        if block:
+            items.append((str(path.relative_to(_REPO_ROOT)) + "#frontmatter", _fm_inner(block)))
+    return items
+
+
+def _outcome(loader, text):
+    try:
+        return ("ok", yaml.load(text, Loader=loader))
+    except yaml.YAMLError as exc:
+        return ("err", type(exc))
+
+
+@_needs_libyaml
+def test_corpus_csafeloader_equals_safeloader():
+    corpus = _corpus()
+    assert len(corpus) > 100
+    mismatches = [
+        name for name, text in corpus
+        if _outcome(yaml.SafeLoader, text) != _outcome(yaml.CSafeLoader, text)
+    ]
+    assert mismatches == []
+
+
+# --- AST guard (AC 4) --------------------------------------------------------
+
+# Permanent exceptions (round-trip parity) -- never migrated.
+_PERMANENT_ALLOWLIST = {"yaml_patch.py", "yaml_roundtrip.py"}
+# Not yet migrated (start allowlist = all files outside io.py). Each task
+# removes its group; from T6 on only ``_PERMANENT_ALLOWLIST`` remains.
+_PENDING_ALLOWLIST = {
+    # G1
+    "config.py", "frontmatter.py", "sync_pipeline.py", "artifact_validate.py",
+    # G2
+    "consistency/commands.py", "consistency/context_budget.py",
+    "consistency/frontmatter.py", "consistency/surface_content.py",
+    # G3
+    "doctor.py", "doctor_detectors.py", "doctor_registry.py",
+    # G4
+    "meta_optimizer.py", "context_report.py", "commands.py",
+    "repo_containment.py", "artifact_locations.py", "artifact_migration.py",
+}
+
+
+def _safe_load_calls():
+    hits = []
+    for path in sorted(_LIB_DIR.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "safe_load"
+                and isinstance(func.value, ast.Name)
+                and func.value.id in {"yaml", "_yaml"}
+            ) or (isinstance(func, ast.Name) and func.id == "safe_load"):
+                hits.append((path.relative_to(_LIB_DIR).as_posix(), node.lineno))
+    return hits
+
+
+def test_ast_guard_only_allowlisted_files_call_safe_load():
+    allowed = _PERMANENT_ALLOWLIST | _PENDING_ALLOWLIST
+    offenders = [(f, ln) for f, ln in _safe_load_calls() if f not in allowed]
+    assert offenders == []
+
+
+def test_ast_guard_io_py_has_no_direct_safe_load():
+    assert [h for h in _safe_load_calls() if h[0] == "io.py"] == []
+
+
+def test_ast_guard_allowlist_has_no_stale_entries():
+    present = {f for f, _ in _safe_load_calls()}
+    stale = (_PERMANENT_ALLOWLIST | _PENDING_ALLOWLIST) - present
+    assert stale == set()
+
+
+def test_io_has_no_back_imports_of_target_modules():
+    """io must not import any module it serves (cycle guard)."""
+    targets = {Path(f).stem for f in _PENDING_ALLOWLIST} | {"yaml_patch", "yaml_roundtrip"}
+    tree = ast.parse((_LIB_DIR / "io.py").read_text(encoding="utf-8"))
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {a.name.split(".")[-1] for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            imported |= {(node.module or "").split(".")[-1]}
+            imported |= {a.name for a in node.names}
+    assert imported & targets == set()

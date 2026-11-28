@@ -50,11 +50,32 @@ def _deep_merge(dict1: dict, dict2: dict) -> dict:
             dict1[k] = v
     return dict1
 
+def _select_safe_loader(yaml_module: Any) -> type:
+    """Return libyaml-backed ``CSafeLoader`` if available, else ``SafeLoader``."""
+    return getattr(yaml_module, "CSafeLoader", yaml_module.SafeLoader)
+
+
 try:
     import yaml as _yaml
     _YAML_AVAILABLE = True
+    # Single definition of the loader for every ``scripts/lib`` caller.
+    _SAFE_LOADER = _select_safe_loader(_yaml)
 except ImportError:
     _YAML_AVAILABLE = False
+    _SAFE_LOADER = None
+
+
+def yaml_safe_load(stream: Any) -> Any:
+    """``yaml.safe_load`` equivalent using the fastest available safe loader.
+
+    Same semantics as ``yaml.safe_load`` (``None`` for an empty document,
+    ``yaml.YAMLError`` on malformed input). Error *types* and
+    ``problem_mark`` line/column are the contract; ``str(exc)`` text may
+    differ between libyaml and the pure-Python scanner.
+    """
+    if not _YAML_AVAILABLE:
+        raise SyncError("PyYAML not installed — install it with: pip install pyyaml")
+    return _yaml.load(stream, Loader=_SAFE_LOADER)  # noqa: S506 - safe loader
 
 
 def _load_yaml_or_json(*paths: Path) -> tuple[dict, Path]:
@@ -73,7 +94,7 @@ def _load_yaml_or_json(*paths: Path) -> tuple[dict, Path]:
                 continue
             try:
                 with path.open(encoding="utf-8") as f:
-                    data = _yaml.safe_load(f)
+                    data = yaml_safe_load(f)
             except _yaml.YAMLError as exc:
                 raise SyncError(f"Invalid YAML in '{path}': {exc}") from exc
         else:
@@ -194,7 +215,7 @@ def load_yaml_file(
         )
     try:
         with path.open(encoding="utf-8") as f:
-            data = _yaml.safe_load(f)
+            data = yaml_safe_load(f)
     except OSError as exc:
         return _loader_fail(on_error, f"Cannot read YAML file '{path}': {exc}", default, log)
     except _yaml.YAMLError as exc:
