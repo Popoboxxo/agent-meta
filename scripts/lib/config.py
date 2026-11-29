@@ -3547,16 +3547,23 @@ def _build_convention_variables(
 
     # ISSUE_LANGUAGE (issue #579): language for GitHub issues the `feedback`
     # agent creates for THIS project (meta-feedback stays hardcoded English —
-    # external community docs, out of scope). Read directly off the resolved
-    # "issues" domain instead of going through render_convention_block()'s
-    # role-gate: that gate is keyed to applies_to_roles: [git] (it exists for
-    # GIT_ISSUE_NAMING_BLOCK, consumed by git.md), but ISSUE_LANGUAGE is
-    # consumed by feedback.md — gating it to the 'git' role would make the
-    # placeholder go unresolved on a project with 'feedback' active but 'git'
-    # inactive. Always computed, defaults to "english" (unchanged behavior).
-    variables["ISSUE_LANGUAGE"] = (
-        (_resolved_conventions.get("issues") or {}).get("language") or "english"
-    )
+    # external community docs, out of scope). The taxonomy resolver keeps the
+    # pre-taxonomy semantics as its fallback chain: project
+    # `issue-conventions.defaults.language` > `conventions.issues.language` >
+    # "english" (unchanged behavior; see resolve_issue_conventions docstring).
+    # Always computed — consumed by feedback.md, not gated to the 'git' role.
+    #
+    # The six issue-taxonomy variables are ALWAYS set (T9): in disabled mode to
+    # the neutral legacy block so check_placeholders never sees an unknown
+    # variable. The resolved model travels to agent_sync through the hidden
+    # `_ISSUE_CONVENTIONS_RESOLVED` key (leading underscore: filtered from the
+    # builder-known-set check, same precedent as `_AUTO_COMMIT_RESOLVED`).
+    from .issue_conventions import render_issue_variables, resolve_issue_conventions
+
+    _resolved_issue = resolve_issue_conventions(config, agent_meta_root)
+    variables["ISSUE_LANGUAGE"] = _resolved_issue.language or "english"
+    variables.update(render_issue_variables(_resolved_issue))
+    variables["_ISSUE_CONVENTIONS_RESOLVED"] = _resolved_issue
 
     for _domain in ("release", "issues"):
         _domain_spec = _resolved_conventions.get(_domain)

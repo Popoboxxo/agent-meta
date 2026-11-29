@@ -200,6 +200,28 @@ def _apply_role_auto_commit_overrides(
             )
     return render_bash
 
+
+def _apply_role_issue_convention_overrides(
+    merged_vars: dict, role: str, resolved,
+) -> None:
+    """T10 (AC-6/AC-9): restore the role's legacy issue blocks when disabled.
+
+    In disabled mode the global six issue variables are the neutral legacy
+    block. This overlay replaces them for exactly the four consumer roles with
+    their own frozen text (K-1), keeping the rendered output byte-identical.
+
+    In enabled mode the global render is already taxonomy-based and identical
+    for every role, so this is a no-op.
+    """
+    if resolved is None or getattr(resolved, "enabled", False):
+        return
+    from .issue_conventions import LEGACY_ROLE_BLOCKS
+
+    legacy = LEGACY_ROLE_BLOCKS.get(role)
+    if legacy:
+        merged_vars.update(legacy)
+
+
 def resolve_mcp_tools_for_role(
     role: str,
     config: dict,
@@ -1868,6 +1890,11 @@ def sync_agents_for_provider(agent_meta_root: Path, project_root: Path, config: 
             config=config, provider=provider, provider_capabilities=pc,
             log=log, guard_off_logged=guard_off_logged,
         )
+        # T10 (AC-6/AC-9): disabled mode restores this role's legacy issue
+        # blocks. Runs before _apply_content_pipeline and is a no-op when the
+        # taxonomy is enabled (global render is role-independent).
+        _apply_role_issue_convention_overrides(
+            merged_vars, role, variables.get("_ISSUE_CONVENTIONS_RESOLVED"))
         content = _apply_content_pipeline(
             content, config, provider, merged_vars, rel_source,
             platform_vars, agent_meta_root, log)
