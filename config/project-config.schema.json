@@ -706,6 +706,240 @@
       "description": "Override individual naming/versioning convention fields on top of the selected conventions-preset. Structure mirrors config/conventions-presets.yaml presets.<name> (release.versioning, release.changelog, issues.*). 'issues.language' (default: 'english') sets the language for GitHub issues the feedback agent creates for this project — free-form string, not enum-constrained, same as every other nested conventions field (e.g. 'deutsch', 'français'); meta-feedback is unaffected and always stays English.",
       "additionalProperties": true
     },
+    "issue-conventions": {
+      "type": "object",
+      "description": "Declarative issue-label taxonomy — the single source of truth for the type/area/priority labels that feedback, meta-feedback, bug-feature-analyzer and git reference. Purely additive and inert by default: with 'enabled: false' (or the section absent) the rendered output and --validate are byte-identical to the output without this section. 'platform-overrides.<adapter>' is the ONLY place for project overrides per adapter — content (taxonomy, mapping) AND transport (base-url path, api, ids, pagination, auth.header, defaults); 'auth.env' is never overridable, scheme and host stay pinned by the framework. 'repository' is level 0 of the repository-identity precedence (beats git.remote-url and the GITHUB_REPOSITORY/CI_PROJECT_PATH env fallbacks). 'templates.mode' drives the optional tracker templates: off = nothing, scaffold = only missing files, manage = additionally files carrying our marker; 'force: true' also overwrites unmarked files.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Master switch for the whole taxonomy. Default false — no byte changes in any rendered agent, no extra --validate finding."
+        },
+        "preset": {
+          "type": "string",
+          "default": "default",
+          "description": "Framework preset name, matched against presets.<name> in config/issue-conventions-presets.yaml."
+        },
+        "adapter": {
+          "type": "string",
+          "default": "inherit",
+          "description": "'inherit' resolves the adapter from git.platform via the alias table in config/issue-adapters.yaml; any other value is an adapter id."
+        },
+        "defaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "separator": {
+              "type": "object",
+              "description": "Canonical separator form: one object with both cardinalities on every level (project, framework platform default, adapter default). A bare string is invalid.",
+              "additionalProperties": false,
+              "properties": {
+                "single": {
+                  "type": "string"
+                },
+                "multi": {
+                  "type": "string"
+                }
+              }
+            },
+            "language": {
+              "type": "string",
+              "default": "english"
+            },
+            "title-format": {
+              "type": "string",
+              "default": "{type}: {description}"
+            },
+            "closing-keywords": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "taxonomy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/taxonomyAxis"
+            },
+            "area": {
+              "$ref": "#/$defs/taxonomyAxis"
+            },
+            "priority": {
+              "$ref": "#/$defs/taxonomyAxis"
+            }
+          }
+        },
+        "platform-overrides": {
+          "type": "object",
+          "description": "Project overrides per adapter id — level 1 of the precedence for content and the only declared place for transport overrides. The adapter-id key stays open (a fourth tracker is data, not a schema change); the value per adapter is closed.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "taxonomy": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "$ref": "#/$defs/taxonomyAxis"
+                  },
+                  "area": {
+                    "$ref": "#/$defs/taxonomyAxis"
+                  },
+                  "priority": {
+                    "$ref": "#/$defs/taxonomyAxis"
+                  }
+                }
+              },
+              "mapping": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "base-url": {
+                "type": "string",
+                "description": "Path change only — scheme and host must match the framework default (H-2)."
+              },
+              "api": {
+                "$ref": "#/$defs/adapterApi"
+              },
+              "ids": {
+                "$ref": "#/$defs/adapterIds"
+              },
+              "pagination": {
+                "$ref": "#/$defs/adapterPagination"
+              },
+              "auth": {
+                "type": "object",
+                "description": "Header template only. 'env' and any token value are rejected here (IC-6).",
+                "additionalProperties": false,
+                "properties": {
+                  "header": {
+                    "type": "string"
+                  }
+                }
+              },
+              "defaults": {
+                "$ref": "#/$defs/adapterDefaults"
+              }
+            }
+          }
+        },
+        "mapping": {
+          "type": "object",
+          "description": "Commit type -> taxonomy 'type' value (feat -> feature, fix -> bug, ...).",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "repository": {
+          "type": "object",
+          "description": "Project override of the repository identity; wins over git.remote-url and the CI env fallbacks (level 0 of the precedence).",
+          "additionalProperties": false,
+          "properties": {
+            "owner": {
+              "type": "string"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "project-id": {
+              "type": "string",
+              "description": "URL-encoded group/sub/repo form for trackers that address projects numerically or by path."
+            }
+          }
+        },
+        "templates": {
+          "type": "object",
+          "description": "Optional tracker templates. off = nothing, scaffold = only missing files, manage = additionally files with our marker; force also overwrites unmarked files.",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "off",
+                "scaffold",
+                "manage"
+              ],
+              "default": "off"
+            },
+            "force": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        },
+        "create": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "on-missing-label": {
+              "enum": [
+                "warn-and-omit",
+                "create",
+                "fail"
+              ],
+              "default": "warn-and-omit"
+            }
+          }
+        },
+        "sync": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "prune": {
+              "type": "boolean",
+              "default": false
+            },
+            "prune-allow": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "create-boards": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        },
+        "enforcement": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "unknown-label": {
+              "enum": [
+                "error",
+                "warn"
+              ],
+              "default": "error"
+            },
+            "missing-type": {
+              "enum": [
+                "error",
+                "warn",
+                "off"
+              ],
+              "default": "warn"
+            },
+            "single-axis-per-issue": {
+              "enum": [
+                "error",
+                "warn",
+                "off"
+              ],
+              "default": "error"
+            }
+          }
+        }
+      }
+    },
     "debug-mode": {
       "type": "boolean",
       "description": "When true, sync.py injects a debug block into every generated agent. Active agents announce themselves ([Agent: <name>]), log every delegation (→ Delegiere an: ...), and confirm completion (✓ [Agent: <name>] fertig). Default: false — no change to any agent file.",
@@ -3100,6 +3334,237 @@
   ],
   "additionalProperties": true,
   "$defs": {
+    "taxonomyAxis": {
+      "type": "object",
+      "description": "One taxonomy axis (type, area or priority). Defaults are documented, not schema-enforced: cardinality follows the axis role (type/priority = single, area = multi), label-case 'lower', max-length 50, empty allowed-pattern means no check. There is deliberately no 'default' field — 'exactly one single-axis value per issue' is a runtime rule (enforcement.single-axis-per-issue).",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "cardinality": {
+          "type": "string",
+          "enum": [
+            "single",
+            "multi"
+          ]
+        },
+        "color": {
+          "type": "string"
+        },
+        "label-case": {
+          "type": "string"
+        },
+        "max-length": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "allowed-pattern": {
+          "type": "string"
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "color": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "adapterApi": {
+      "type": "object",
+      "description": "Adapter API operations as data. 'path' is always relative (H-3); the only path placeholders are {name}, {id}, {owner}, {repo}, {project_id}.",
+      "additionalProperties": false,
+      "properties": {
+        "list": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "path"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            "path": {
+              "type": "string"
+            },
+            "body": {
+              "type": "object",
+              "description": "Request body template — opaque per adapter, values are placeholders substituted at request time."
+            },
+            "id-from": {
+              "type": "string"
+            }
+          }
+        },
+        "create": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "path"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            "path": {
+              "type": "string"
+            },
+            "body": {
+              "type": "object"
+            },
+            "id-from": {
+              "type": "string"
+            }
+          }
+        },
+        "update": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "path"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            "path": {
+              "type": "string"
+            },
+            "body": {
+              "type": "object"
+            },
+            "id-from": {
+              "type": "string"
+            }
+          }
+        },
+        "delete": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "path"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            "path": {
+              "type": "string"
+            },
+            "body": {
+              "type": "object"
+            },
+            "id-from": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "adapterIds": {
+      "type": "object",
+      "description": "Declares that update/delete address labels numerically; the value comes from the once-per-run list response.",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        }
+      }
+    },
+    "adapterPagination": {
+      "type": "object",
+      "description": "Pagination data for the list operation. Without it exactly one page is read and --check warns 'pagination-undeclared'.",
+      "additionalProperties": false,
+      "properties": {
+        "param": {
+          "type": "string"
+        },
+        "size-param": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "adapterDefaults": {
+      "type": "object",
+      "description": "Same shape as adapters.<id>.defaults in config/issue-adapters.yaml, so a project value and a framework value are interchangeable.",
+      "additionalProperties": false,
+      "properties": {
+        "separator": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "single": {
+              "type": "string"
+            },
+            "multi": {
+              "type": "string"
+            }
+          }
+        },
+        "color-format": {
+          "type": "string"
+        },
+        "label-case": {
+          "type": "string"
+        },
+        "max-length": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "allowed-pattern": {
+          "type": "string"
+        }
+      }
+    },
     "stageItem": {
       "type": "object",
       "properties": {
