@@ -1,0 +1,122 @@
+# Framework issue-label taxonomy presets (SPEC-issue-label-taxonomy-2026-11-09, IC-2).
+#
+# Pure data. Two sections only:
+#   presets.<name>   — content level (axes, values, mapping), platform-neutral
+#   platform.<cp>    — projection defaults (separator per cardinality, color-format)
+#
+# No preset name is ever referenced from Python: the resolver reads data only (AC-2).
+# `platform.*` is level 4 of the precedence and therefore beats `presets.*` (level 5),
+# which is only allowed to carry projection keys — never taxonomy/mapping (AC-14).
+
+presets:
+  default:
+    taxonomy:
+      type:
+        enabled: true
+        cardinality: single
+        color: "ededed"
+        values:
+          bug:
+            color: "d73a4a"
+            description: "Reproducible misbehaviour"
+          feature:
+            color: "0e8a16"
+            description: "New capability"
+          improvement:
+            color: "a2eeef"
+            description: "Improve an existing capability"
+          documentation:
+            color: "0075ca"
+            description: "Docs missing, outdated or confusing"
+          question:
+            color: "d876e3"
+            description: "Needs clarification"
+          security:
+            color: "b60205"
+            description: "Security-relevant"
+          maintenance:
+            color: "fef2c0"
+            description: "Chore / tech debt"
+      area:
+        enabled: false
+        cardinality: multi
+        color: "c5def5"
+        values: {}
+      priority:
+        enabled: true
+        cardinality: single
+        color: "fbca04"
+        values:
+          P0:
+            color: "b60205"
+            description: "Hotfix — production broken"
+          P1:
+            color: "d93f0b"
+            description: "Next release"
+          P2:
+            color: "fbca04"
+            description: "Planned"
+          P3:
+            color: "0e8a16"
+            description: "Maybe"
+    mapping:
+      feat: feature
+      fix: bug
+      docs: documentation
+      chore: maintenance
+      refactor: improvement
+      perf: improvement
+      test: maintenance
+
+  # Only the axis that makes triage filterable.
+  minimal:
+    taxonomy:
+      type:
+        enabled: true
+        cardinality: single
+        values:
+          bug:
+            color: "d73a4a"
+            description: "Reproducible misbehaviour"
+          feature:
+            color: "0e8a16"
+            description: "New capability"
+      area:
+        enabled: false
+        cardinality: multi
+        values: {}
+      priority:
+        enabled: false
+        cardinality: single
+        values: {}
+
+  # Commit-type mapping without an own axis definition (D5).
+  conventional:
+    mapping:
+      feat: feature
+      fix: bug
+      docs: documentation
+      chore: maintenance
+      refactor: improvement
+      perf: improvement
+      test: maintenance
+
+platform:
+  gitlab:
+    defaults:
+      separator:
+        single: "::"
+        multi: "-"
+      color-format: "#{color}"
+  github:
+    defaults:
+      separator:
+        single: "/"
+        multi: "/"
+      color-format: "{color}"
+  gitea:
+    defaults:
+      separator:
+        single: "/"
+        multi: "/"
+      color-format: "#{color}"
