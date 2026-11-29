@@ -329,6 +329,7 @@ import pytest
 
 from scripts.lib.agent_sync import (
     _apply_content_pipeline,
+    _apply_role_issue_convention_overrides,
     _build_provider_vars,
     _compose_role_content,
     _finalize_agent_content,
@@ -1340,6 +1341,17 @@ def render_env(tmp_path_factory: pytest.TempPathFactory) -> RenderEnv:
         merged = _build_provider_vars(
             role_pc, _PROVIDER, variables, _REPO_ROOT, config=config,
             active_set=frozenset(),
+        )
+        # #1188 T10: the production sync restores the four consumer roles'
+        # legacy issue blocks before substitution when the taxonomy is disabled
+        # (``sync_agents_for_provider`` -> ``_apply_role_issue_convention_overrides``).
+        # The templates of ``bug-feature-analyzer``/``feedback``/``git``/
+        # ``meta-feedback`` now carry ``{{ISSUE_*}}`` placeholders (T11-T14)
+        # instead of inline text, so the mirror must run the same overlay or it
+        # would compare against a render state production never emits (empty
+        # placeholders). The overlay is a no-op when the taxonomy is enabled.
+        _apply_role_issue_convention_overrides(
+            merged, role, merged.get("_ISSUE_CONVENTIONS_RESOLVED")
         )
         content = _apply_content_pipeline(
             content, config, _PROVIDER, merged, rel_source, None, _REPO_ROOT, log

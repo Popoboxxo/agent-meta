@@ -141,10 +141,10 @@ Report the candidates (local + remote) to the user.
 **Version everything that ships:** prompts, templates and config artifacts follow the same VCS discipline as code — SemVer, changelog, stored alongside the code they drive. Ship, test and roll back a model+prompt/template pair as one unit for reproducible behavior.
 
 **Issue conventions:**
-
-**Issue-Titel-Format:** `<type>: <description>` — Types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` (identisch zum Commit-Type-Vokabular, siehe `commit-conventions.md`).
-**Labels:** `type: <type>` (Namespace-Label je Issue-Type).
-**Closing-Keywords:** `Fixes #123`, `Closes #123`, `Resolves #123` im PR/Commit.
+[ISSUE_TAXONOMY_TABLE — not available outside a full agent-meta install]
+[ISSUE_TITLE_FORMAT — not available outside a full agent-meta install]
+[ISSUE_LABEL_MAP — not available outside a full agent-meta install]
+[ISSUE_CLOSING_KEYWORDS — not available outside a full agent-meta install]
 </context>
 
 <tools>

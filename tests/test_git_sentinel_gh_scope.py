@@ -146,8 +146,12 @@ def _render_git(pc: dict, *, template: str | None = None) -> str:
     ``agent_sync._apply_content_pipeline``. Enough to assert the two inline
     provider-injected texts land in the output.
     """
+    from scripts.lib.agent_sync import _apply_role_issue_convention_overrides
+
     variables, _warnings = build_variables({}, _REPO_ROOT)
     variables = dict(variables)
+    _apply_role_issue_convention_overrides(
+        variables, "git", variables.get("_ISSUE_CONVENTIONS_RESOLVED"))
     variables.update(_build_provider_vars(
         pc, "Claude", variables, Path(_REPO_ROOT), active_set=frozenset()
     ))

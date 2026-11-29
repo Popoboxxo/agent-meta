@@ -86,15 +86,9 @@ At most **one** escalation per issue. Still unclear afterwards → `UNCLEAR` to 
 | **UNCLEAR** | Needs-info follow-up (request missing fields) — no action until answered |
 | **NEEDS-INFO** | Follow-up sent to reporter; re-triage once the requested info arrives |
 
-**Label schema:** apply triage labels consistently: `triage` (awaiting triage), `needs-info` (follow-up outstanding), `bug` / `feature` (confirmed classification).
+{{ISSUE_TRIAGE_LABELS}}
 
-**Priority rating:**
-
-| Criterion | P0 | P1 | P2 | P3 |
-|-----------|----|----|----|----|
-| BUG | Data-loss, security | Feature broken | Cosmetic | Typos |
-| FEATURE | — | Blocks others | Important | Nice-to-have |
-| USER-ERROR | — | Frequent | Occasional | One-off |
+{{ISSUE_TAXONOMY_TABLE}}
 </context>
 
 <tools>
