@@ -226,6 +226,45 @@ def test_hook_redact_secrets_leaves_plain_commands_untouched():
     assert r.stdout.strip() == "git status"
 
 
+# Issue #1393: Authorization headers are masked header-aware. Bearer keeps its
+# scheme (recognisable header), Basic/Digest/Negotiate/NTLM consume scheme AND
+# credential (masking only the first token leaked the credential half).
+@pytest.mark.parametrize("raw,expected,secret", [
+    ("Authorization: Bearer abcTOKENdef", "Authorization: Bearer ***", "abcTOKENdef"),
+    ("Authorization: Basic dXNlcjpwYXNz", "Authorization: ***", "dXNlcjpwYXNz"),
+    ("Authorization: Digest abcxyzdigest", "Authorization: ***", "abcxyzdigest"),
+    ("Authorization: Negotiate abcnegotiate", "Authorization: ***", "abcnegotiate"),
+    ("Authorization: NTLM abcNTLMcred", "Authorization: ***", "abcNTLMcred"),
+])
+def test_hook_redact_secrets_masks_authorization_headers(raw, expected, secret):
+    r = _call(f"hook_redact_secrets '{raw}'")
+    assert r.returncode == 0
+    assert secret not in r.stdout, f"leaked credential in redacted output: {r.stdout!r}"
+    assert r.stdout.strip() == expected
+
+
+@pytest.mark.parametrize("raw", [
+    "Authorization: Bearer ***",
+    "Authorization: ***",
+])
+def test_hook_redact_secrets_is_idempotent_on_masked_input(raw):
+    r = _call(f"hook_redact_secrets '{raw}'")
+    assert r.returncode == 0
+    assert r.stdout.strip() == raw
+
+
+@pytest.mark.parametrize("raw", [
+    "Authorization: Bearer secret123",
+    "Authorization: Basic Zm9vOmJhcg==",
+])
+def test_hook_redact_secrets_double_run_yields_identical_output(raw):
+    first = _call(f"hook_redact_secrets '{raw}'")
+    assert first.returncode == 0
+    second = _call(f"hook_redact_secrets '{first.stdout.rstrip(chr(10))}'")
+    assert second.returncode == 0
+    assert second.stdout == first.stdout
+
+
 # --- hook_audit_log_append (issues #596/#597) -----------------------------
 
 def test_hook_audit_log_append_redacts_and_sets_permissions(tmp_path):

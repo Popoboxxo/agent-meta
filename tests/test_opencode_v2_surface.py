@@ -5579,8 +5579,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 7 Gemini hook files); ac01-baseline re-pinned via its own --write helper (14 of 1232 hashes
 # moved, 0 added/removed). Digest recomputed from the rebaselined fixture bytes with
 # `_fixture_tree_sha256` (c07671b1.. -> 90aa968b..). No assertion or whitelist weakened.
+# #1393 (Authorization-header redaction in `lib/hook_common.sh` 1.14.0): ac01-baseline re-pinned
+# via its own --write helper (2 of 1232 hashes moved, 0 added/removed: the
+# `Claude/.claude/hooks/lib/hook_common.sh` and `Gemini/.agents/hooks/lib/hook_common.sh` renders);
+# slimming-golden/compact-golden unchanged. Digest recomputed from the rebaselined fixture bytes
+# with `_fixture_tree_sha256` (90aa968b.. -> 673f9e4b..). No assertion or whitelist weakened.
 _FIXTURE_TREES = {
-    "ac01-baseline": "90aa968b253bb766e5968d34cd11eadb0f1b32e204c97c56893b142a109eb969",
+    "ac01-baseline": "673f9e4ba23130a4f530e114e203cace9434e0ae249997b9b27ae44e4f2e2a5b",
     "slimming-golden": "09fadca4ca14f5bf5493531907cb23008e083cf56b5a984ddf87d445f22705a8",
     "compact-golden": "8b6efb0b4d0984b604a97cdd0c228b6fdb8e8d7654b8c88cbdcb2be4ae219dad",
 }
