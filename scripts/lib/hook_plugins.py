@@ -279,10 +279,11 @@ def sync_hook_lib(
     Same 0-external / 1-generic / 2-platform layering as
     collect_hook_sources() (via the ``subdir`` parameter), same
     always-copied / .agent-meta-managed-tracked / never-touch-project-owned-
-    files pattern as sync_release_gates(). Security-boundary hooks
-    (orchestrator-guard.sh, dod-push-check.sh) fail CLOSED if this file is
-    missing when they try to source it (issue #595) — so this function
-    must run in the same sync pass as sync_hooks(), never independently.
+    files pattern as sync_release_gates(). Fail-closed hooks
+    (orchestrator-guard-impl.sh, repo-containment-impl.sh, dod-push-check.sh)
+    fail CLOSED if this file is missing when they try to source it (issue
+    #595) — so this function must run in the same sync pass as sync_hooks(),
+    never independently.
     """
     pc = (provider_config or {}).get(provider, {})
     hooks_dir_rel = pc.get("hooks_dir", CLAUDE_HOOKS_DIR)

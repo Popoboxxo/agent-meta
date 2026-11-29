@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .frontmatter import _fm_inner, _split_frontmatter
+from .generated_file_drift import write_sync_backup
 from .io import SyncError, safe_path, write_checked, yaml_safe_load
 from .log import SyncLog
 from .rule_index import (
@@ -186,6 +188,91 @@ def _command_transform(commands_format: str, provider: str) -> CommandTransform:
         ) from None
 
 
+# Upper bound for the collision scan in _backup_project_owned_command. Every
+# existing ``.sync-backup-<stamp>`` sibling for the same file advances the
+# stamp by one second; 3600 attempts cannot realistically be exhausted.
+_BACKUP_COLLISION_ATTEMPTS = 3600
+
+
+def _backup_project_owned_command(
+    target_path: Path, rel_out: str, log: SyncLog, dry_run: bool
+) -> None:
+    """Back up a project-owned command before the sync overwrites it (#1351).
+
+    Ownership is the commands managed index: a same-named target the index does
+    not list was authored by the project (e.g. via ``--create-command``) and
+    would otherwise be replaced without a trace. The sibling follows the
+    repo-wide ``<file>.sync-backup-<YYYYmmdd-HHMMSS>`` convention
+    (``generated_file_drift.write_sync_backup``) and holds the byte-exact
+    pre-overwrite content.
+
+    Collision handling: two syncs within the same second would otherwise
+    overwrite the earlier backup. The stamp is advanced second by second until
+    a name is free. A sibling that already holds exactly the same bytes also
+    stops the scan — the write then targets that name and rewrites identical
+    bytes (harmless no-op on content, mirrors #1195); it is not skipped.
+    Advancing the stamp keeps the suffix a valid ``YYYYmmdd-HHMMSS`` stamp,
+    which the backup prune/drift regexes rely on; an added numeric counter
+    would look like a foreign file there. If every candidate name is taken by a
+    sibling with differing content, a warning is logged and the last one is
+    overwritten.
+
+    Fail-soft: an unreadable target is logged and left to be overwritten (no
+    backup is possible), a failed backup write is logged only — the sync never
+    aborts because of it.
+    """
+    try:
+        existing = target_path.read_bytes()
+    except OSError as exc:
+        log.warning(
+            f"commands: '{rel_out}' is project-owned (not in the managed "
+            f"index) and could not be read for a backup ({type(exc).__name__}: "
+            f"{exc}) — it is overwritten WITHOUT a backup"
+        )
+        return
+
+    base = datetime.now()  # noqa: DTZ005
+    for offset in range(_BACKUP_COLLISION_ATTEMPTS):
+        stamp = (base + timedelta(seconds=offset)).strftime("%Y%m%d-%H%M%S")
+        candidate = target_path.with_name(f"{target_path.name}.sync-backup-{stamp}")
+        if not candidate.exists():
+            break
+        try:
+            if candidate.read_bytes() == existing:
+                break  # identical backup already holds the pre-overwrite bytes
+        except OSError:
+            break  # unreadable sibling: overwrite it with the current content
+    else:
+        log.warning(
+            f"commands: no free backup name for '{rel_out}' after "
+            f"{_BACKUP_COLLISION_ATTEMPTS} attempts — overwriting the existing "
+            f"sibling '{target_path.name}.sync-backup-{stamp}' with the "
+            f"current content"
+        )
+
+    backup_name = f"{target_path.name}.sync-backup-{stamp}"
+    note = (
+        f"commands: '{rel_out}' exists but is not managed by agent-meta "
+        f"(project-owned, e.g. created with --create-command)."
+    )
+    if dry_run:
+        log.warning(
+            f"{note} It would be backed up to {backup_name} before overwriting "
+            f"— review and merge any wanted changes."
+        )
+        return
+    if write_sync_backup(target_path, stamp) is None:
+        log.warning(
+            f"commands: could not write backup '{backup_name}' — "
+            f"'{rel_out}' is overwritten without a backup"
+        )
+        return
+    log.warning(
+        f"{note} Backup written to {backup_name} before overwriting — review "
+        f"and merge any wanted changes."
+    )
+
+
 def sync_commands_for_provider(
     agent_meta_root: Path,
     project_root: Path,
@@ -302,6 +389,11 @@ def sync_commands_for_provider(
 
         now_managed.add(final_name)
         rel_out = str(target_path.relative_to(project_root))
+        # Issue #1351: a same-named file the commands managed index does not
+        # list is project-owned — back it up before it is replaced. Managed
+        # files keep the plain overwrite (no backup, no warning).
+        if target_path.exists() and final_name not in previously_managed:
+            _backup_project_owned_command(target_path, rel_out, log, dry_run)
         if not dry_run:
             target_path.parent.mkdir(parents=True, exist_ok=True)
         if write_checked(target_path, content, log, rel_source, dry_run=dry_run):

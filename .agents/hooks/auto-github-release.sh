@@ -16,7 +16,8 @@ set -uo pipefail
 #
 # Not a security boundary — fails OPEN (exit 0) if the helper lib, python, or
 # the agent-meta sources are unavailable (same policy as sync-on-config-change.sh;
-# issue #595 only hardens the two hooks that are real security controls).
+# issue #595 only hardens the fail-closed guards, not every hook that uses
+# python3).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/hook_common.sh" 2>/dev/null || exit 0
 hook_have_python || exit 0

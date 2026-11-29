@@ -111,3 +111,58 @@ def test_missing_file_is_soft_noop(tmp_path: Path) -> None:
     from lib.permissions import restrict_owner_only
 
     assert restrict_owner_only(tmp_path / "does-not-exist.yaml") is False
+
+
+# --------------------------------------------------------------------------- #
+# Issue #1355: defense in depth — write straight down the descriptor
+# --------------------------------------------------------------------------- #
+
+
+def test_setup_wizard_writer_fd_route_writes_and_sets_owner_only(
+    tmp_path: Path,
+) -> None:
+    """The fd route writes the payload and narrows the mode via fchmod."""
+    from lib.setup import _write_config
+
+    config_path = tmp_path / "project.yaml"
+    fd = os.open(str(config_path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.chmod(config_path, 0o644)  # precondition: too permissive
+
+    _write_config(
+        config_path,
+        {"project": {"name": "fd-test", "prefix": "ft"}},
+        fd=fd,
+    )
+
+    assert _mode(config_path) == 0o600
+    text = config_path.read_text(encoding="utf-8")
+    assert text.startswith("# agent-meta project.yaml")
+    assert "fd-test" in text
+    with pytest.raises(OSError):
+        os.fstat(fd)  # _write_config took ownership and closed it
+
+
+def test_setup_wizard_writer_fd_route_ignores_symlink_swap(
+    tmp_path: Path,
+) -> None:
+    """A symlink swapped in after os.open() must not redirect the write."""
+    from lib.setup import _write_config
+
+    tmp_path_file = tmp_path / ".project.yaml.tmp"
+    decoy = tmp_path / "decoy.yaml"
+    decoy.write_text("untouched: true\n", encoding="utf-8")
+    decoy_mode = _mode(decoy)
+
+    fd = os.open(str(tmp_path_file), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    # Attacker race: replace the tmp path with a symlink to a chosen target.
+    tmp_path_file.unlink()
+    tmp_path_file.symlink_to(decoy)
+
+    _write_config(
+        tmp_path_file,
+        {"project": {"name": "swap-test", "prefix": "st"}},
+        fd=fd,
+    )
+
+    assert decoy.read_text(encoding="utf-8") == "untouched: true\n"
+    assert _mode(decoy) == decoy_mode

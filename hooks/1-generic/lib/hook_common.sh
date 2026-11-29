@@ -13,15 +13,15 @@
 #   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 #   source "$SCRIPT_DIR/lib/hook_common.sh"
 #
-# Security-boundary hooks (orchestrator-guard-impl.sh,
+# Fail-closed hooks (orchestrator-guard-impl.sh,
 # repo-containment-impl.sh, dod-push-check.sh) treat a failed `source` (this
 # file missing/unreadable) as fail-closed, not fail-open — see the sourcing
 # snippet at the top of each of those scripts. All three additionally call
 # hook_json_usable() before trusting any field, so a python3/python that is
 # missing, exits non-zero or exits 0 while printing garbage also fails closed.
-# Non-security hooks may fail open on a missing lib, matching their prior
+# Hooks outside that set may fail open on a missing lib, matching their prior
 # fail-open behavior on a missing python3 (issue #595 only hardens the hooks
-# that are actual security controls, not every hook that happens to use
+# that are fail-closed guards, not every hook that happens to use
 # python3).
 #
 # Every function here is stdlib-only (python3/python, common POSIX

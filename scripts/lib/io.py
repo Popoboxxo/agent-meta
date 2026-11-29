@@ -89,6 +89,8 @@ def yaml_safe_load(stream: Any) -> Any:
 # replaces the file via os.replace (new inode), in-place writers must call
 # `invalidate_yaml_cache` (mtime/ctime of an in-place write in the same kernel
 # tick are indistinguishable). Parse errors and missing files are never cached.
+# A parse is stored only if the fingerprint is identical before and after the
+# parse (Issue #1363, item 3).
 _YAML_CACHE_MAX = 128
 _YAML_PARSE_CACHE: "OrderedDict[tuple, Any]" = OrderedDict()
 # Files that must never be retained in memory (long-running admin server).
@@ -111,12 +113,25 @@ def _parse_yaml_file(path: Path) -> Any:
         return yaml_safe_load(f)
 
 
+def _yaml_stat_fingerprint(st: os.stat_result) -> tuple:
+    """Stat fingerprint of one file version — the cache key without the path.
+
+    ``st_ino``/``st_ctime_ns`` catch ``write_atomic``'s ``os.replace`` (new
+    inode), ``st_mtime_ns``/``st_size`` catch in-place writes. The same
+    fingerprint is taken before and after the parse (Issue #1363, item 3) so
+    a file changing under the reader is detectable.
+    """
+    return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)
+
+
 def _parse_yaml_cached(path: Path) -> Any:
     """Parse ``path`` once per (path, stat signature) and return the MASTER.
 
     The returned object is shared: callers must ``copy.deepcopy`` it unless
     they treat it as read-only. ``OSError`` on stat and excluded basenames
-    (``secrets.local.yaml``) fall back to a plain uncached parse.
+    (``secrets.local.yaml``) fall back to a plain uncached parse. The result is
+    only cached when the file's stat fingerprint is unchanged before and after
+    the parse (Issue #1363, item 3).
     """
     path = Path(path)
     if path.name in _YAML_CACHE_EXCLUDE_BASENAMES:
@@ -124,7 +139,8 @@ def _parse_yaml_cached(path: Path) -> Any:
     try:
         st = path.stat()
         resolved = str(path.resolve())
-        key = (resolved, st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)
+        fingerprint = _yaml_stat_fingerprint(st)
+        key = (resolved, *fingerprint)
     except OSError:
         return _parse_yaml_file(path)
     with _YAML_CACHE_LOCK:
@@ -134,6 +150,21 @@ def _parse_yaml_cached(path: Path) -> Any:
             return _YAML_PARSE_CACHE[key]
         _YAML_CACHE_STATS["misses"] += 1
     value = _parse_yaml_file(path)  # outside the lock; errors never cached
+    # Close the stat-vs-parse race (Issue #1363, item 3): opening/reading the
+    # file is separate from the stat that produced ``key``, so the file can
+    # change in between (in-place write, atomic replace). Caching the parse
+    # under the *stale* signature would hand that content out again whenever
+    # the signature matches later on. So re-stat after the parse and cache
+    # only if the fingerprint is unchanged. On a mismatch the freshly parsed
+    # value is returned uncached — deliberately no retry loop: a retry only
+    # narrows the window without closing it and would cost a second full read
+    # per miss, whereas one extra stat per *parse* (never per cache hit) keeps
+    # hit rate and API unchanged.
+    try:
+        if _yaml_stat_fingerprint(path.stat()) != fingerprint:
+            return value
+    except OSError:
+        return value  # file vanished/renamed mid-parse — never cache that
     with _YAML_CACHE_LOCK:
         # Drop superseded entries of the same file so stale versions don't fill the LRU.
         for old in [k for k in _YAML_PARSE_CACHE if k[0] == resolved]:

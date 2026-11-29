@@ -4744,8 +4744,11 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         tmp = target.parent / f".project.yaml.{os.getpid()}.{secrets.token_hex(4)}.tmp"
         try:
             fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            os.close(fd)
-            _write_config(tmp, config)
+            # Issue #1355 (defense in depth): hand the descriptor to
+            # _write_config instead of closing it and re-opening by path. A
+            # symlink swapped in between open and write can then no longer
+            # redirect the payload; _write_config owns and closes fd.
+            _write_config(tmp, config, fd=fd)
             try:
                 _publish_create_only(tmp, target)
             except FileExistsError:

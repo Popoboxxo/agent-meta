@@ -41,7 +41,7 @@ _INLINE_PY_RX = re.compile(
     r"""<<-?\s*["']?PY(EOF)?["']?|(?:python3?|["']?\$_PY["']?)\s+-(?:\s|c\s)"""
 )
 _INLINE_PY_ALLOWLIST = {
-    "auto-github-release.sh:47": (
+    "auto-github-release.sh:48": (
         '"$_PY" -c',
         "Outside the #1238 hook-extraction scope; this is the existing thin "
         "bridge that imports lib.auto_github_release.main.",
