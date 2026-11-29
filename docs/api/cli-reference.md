@@ -31,6 +31,14 @@ The `sync.py` script is the central entry point of the agent-meta framework. It 
 | `--setup` | Starts an interactive setup wizard for guided creation of the `project.yaml` and then runs `--init`. |
 | `--audit-config` | Compares the project configuration against the templates (checks for `roles_without_template`, `deprecated_roles`). |
 | `--apply` | Used in combination with `--audit-config`: Rewrites the `project.yaml` and comments out deprecated roles. |
+| `--labels` | Read-only dry-run of the **issue-label taxonomy** (Issue #1188): resolves `issue-conventions`, prints one `create`/`update`/`no-op` row per desired label and exits 0. This is the taxonomy command, not the backup description of `--label`/`--backup-label` (F-3). Writes nothing and never calls `git`. |
+| `--labels --apply` | Writes the diff to the tracker, then writes `.meta-config/issue-labels-state.json` and prints its path as the last table row (`wrote .meta-config/issue-labels-state.json`); exit 1 on a partial failure. It never commits and never invokes `git`. |
+| `--labels --check` | Read-only CI drift gate: exit 1 when the diff has actionable drift, 0 when clean. It never emits a `delete` (`prune` is ignored) and is mutually exclusive with `--labels --apply` — combining them is a usage error (exit 2, no tracker request). |
+| `--explain` (with `--labels`) | Prints the resolved value and its source per axis/value (`<key> <- <source>`) ahead of the diff. Without `--apply`/`--check` no tracker request is made. |
+
+### `--label` vs `--labels` (F-3)
+
+`--label` is a deprecated alias of `--backup-label` and only supplies a description for `--backup`; it never touches tracker labels. `--labels` (plural) is the issue-label taxonomy command (Issue #1188) and must not be confused with it. `--apply` is the only writing variant (`--labels --apply`); `--check` stays read-only and the two are mutually exclusive (exit 2). `--force` does not apply to `--labels` — it still only affects `--update-ext` and `--restore`. When the `issue-conventions` section is missing or `enabled: false`, every `--labels` variant prints one note line, exits 0 and makes no tracker request; nothing is written.
 
 ### `--cleanup-preview` output contract
 

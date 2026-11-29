@@ -78,6 +78,7 @@ from lib.cli_commands import (
     _handle_delete_backup,
     _handle_doctor,
     _handle_fill_defaults,
+    _handle_labels,
     _handle_list_backups,
     _handle_migrate_artifact_aliases,
     _handle_only_variables,
@@ -534,6 +535,21 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                         help="Prune *.sync-backup-* files in managed dirs (per-source + "
                              "per-dir cap, gitignored only); with --dry-run only list them")
 
+    # Issue-label taxonomy (issue #1188, T21/IC-4). Distinct from --label /
+    # --backup-label, which carry a backup description (F-3).
+    parser.add_argument("--labels", action="store_true",
+                        help="Issue-label taxonomy against the tracker (not the backup "
+                             "description of --label/--backup-label): print the dry-run "
+                             "diff (create/update/no-op) and exit 0. Combine with --apply "
+                             "to write the labels and .meta-config/issue-labels-state.json, "
+                             "with --check for a read-only CI drift gate (exit 1 on drift), "
+                             "or with --explain to print the resolved value and its source. "
+                             "Never commits.")
+    parser.add_argument("--explain", action="store_true",
+                        help="With --labels: print the resolved value and its source per "
+                             "axis/value (<key> <- <source>); without --check/--apply no "
+                             "tracker request is made.")
+
     # Config audit
     parser.add_argument("--audit-config", action="store_true",
                         help="Audit project config against templates + role-defaults. "
@@ -847,6 +863,7 @@ def _handle_cleanup_preview(ctx: _SyncContext) -> None:
 _MODE_HANDLERS = [
     (lambda a: a.fill_defaults, _handle_fill_defaults),
     (lambda a: a.audit_config, _handle_audit_config),
+    (lambda a: a.labels, _handle_labels),
     (lambda a: a.only_variables, _handle_only_variables),
     (lambda a: a.cleanup_preview, _handle_cleanup_preview),
     (lambda a: a.status_artifacts, _handle_status_artifacts),

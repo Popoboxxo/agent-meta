@@ -626,9 +626,22 @@ def project_label(axis: Axis, value, projection: Projection) -> str:
 
 
 def format_color(value: str, projection: Projection) -> str:
-    """Apply the adapter's ``color-format`` (``#{color}`` vs ``{color}``)."""
+    """Render a colour for display in the canonical form (``#d73a4a``).
+
+    Two normalisations, both display-only:
+
+    * Case and whitespace: the value is trimmed and lowercased, matching the
+      canonical form that ``build_desired_labels`` compares against and the
+      adapter body templates send. A preset written as ``color: "#D73A4A"``
+      therefore renders ``#d73a4a`` — display, diff and payload agree.
+    * Prefix: every leading ``#`` is dropped before the template is applied, so
+      the template owns the prefix and a pre-prefixed value never renders
+      ``##d73a4a``. The result carries exactly one ``#`` when the adapter's
+      ``color-format`` declares one, and none otherwise.
+    """
     template = str(projection.color_format.value or "{color}")
-    return template.replace("{color}", str(value or ""))
+    raw = str(value or "").strip().lstrip("#").lower()
+    return template.replace("{color}", raw)
 
 
 def validate_label_name(name: str, projection: Projection, *, axis=None,
@@ -788,6 +801,86 @@ LEGACY_ROLE_BLOCKS = {
 
 
 # ---------------------------------------------------------------------------
+# Missing-label policy on issue creation (T19, AC-17)
+# ---------------------------------------------------------------------------
+
+#: The three modes of ``issue-conventions.create.on-missing-label`` (AC-17).
+CREATE_POLICY_MODES = ("warn-and-omit", "create", "fail")
+
+
+@dataclass(frozen=True)
+class CreatePolicy:
+    """Behaviour when a taxonomy label is missing while an issue is created.
+
+    ``pre_sync`` means the label set is synced before the issue is written
+    (``sync.py --labels --apply``); ``omit_on_missing`` drops the missing label
+    and keeps the issue; ``abort_on_missing`` refuses the creation. Exactly one
+    of ``omit_on_missing``/``abort_on_missing`` is set.
+    """
+
+    pre_sync: bool
+    omit_on_missing: bool
+    abort_on_missing: bool
+
+
+def normalize_create_policy(mode) -> str:
+    """Canonical mode name; empty and unknown values fall back to the default."""
+    text = str(mode or "").strip().lower()
+    return text if text in CREATE_POLICY_MODES else "warn-and-omit"
+
+
+def creation_policy(mode) -> CreatePolicy:
+    """Map ``create.on-missing-label`` onto the three flags (AC-17).
+
+    ``warn-and-omit`` (default, also for unknown/empty values) warns and drops
+    the label. ``create`` syncs the label set first (the rendered hint names
+    ``sync.py --labels --apply``). ``fail`` aborts the issue creation.
+    """
+    name = normalize_create_policy(mode)
+    if name == "create":
+        return CreatePolicy(pre_sync=True, omit_on_missing=False,
+                            abort_on_missing=False)
+    if name == "fail":
+        return CreatePolicy(pre_sync=False, omit_on_missing=False,
+                            abort_on_missing=True)
+    return CreatePolicy(pre_sync=False, omit_on_missing=True,
+                        abort_on_missing=False)
+
+
+def render_creation_policy(resolved: ResolvedTaxonomy) -> str:
+    """The active missing-label rule plus all three mode names (T19).
+
+    Appended to :func:`render_label_map`; it is **not** a seventh template
+    variable. Disabled mode renders ``""``, like every other renderer.
+    """
+    if not resolved.enabled:
+        return ""
+    name = normalize_create_policy(resolved.create_policy)
+    policy = creation_policy(name)
+    lines = [f"- Missing label on create \u2014 active mode: `{name}`."]
+    if policy.pre_sync:
+        lines.append(
+            "- Before creating the issue: run `python scripts/sync.py "
+            "--labels --apply` so every taxonomy label exists."
+        )
+    if policy.abort_on_missing:
+        lines.append(
+            "- If a label is missing: abort the issue creation and report the "
+            "missing label."
+        )
+    if policy.omit_on_missing:
+        lines.append(
+            "- If a label is missing: warn and omit that label; the issue is "
+            "still created."
+        )
+    lines.append(
+        "- Modes: `warn-and-omit` (default, omit and warn) | `create` (sync "
+        "the labels first) | `fail` (abort)."
+    )
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
 # Renderers (T9, AC-6)
 # ---------------------------------------------------------------------------
 
@@ -827,6 +920,9 @@ def render_label_map(resolved: ResolvedTaxonomy) -> str:
         f"- Missing label on create: `{resolved.create_policy}` "
         "(warn-and-omit | create | fail)."
     )
+    policy = render_creation_policy(resolved)
+    if policy:
+        lines.append(policy)
     return "\n".join(lines)
 
 
