@@ -54,8 +54,8 @@ set -uo pipefail
 # Shared helpers (hook_json_get, hook_json_get_many, hook_have_python).
 # sync.py deploys them to <hooks_dir>/lib/hook_common.sh next to this script.
 # A project hook is not a security control, so it fails OPEN here: a missing
-# lib or interpreter lets the call through. Security gates fail CLOSED instead
-# (source ... || exit 2 plus hook_json_usable) -- see hook_common.sh.
+# lib or interpreter lets the call through. Fail-closed guards fail CLOSED
+# instead (source ... || exit 2 plus hook_json_usable) -- see hook_common.sh.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/hook_common.sh" 2>/dev/null || exit 0
 hook_have_python || exit 0

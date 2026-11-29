@@ -11,6 +11,7 @@ import importlib.util
 import io as stdio
 import json
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -463,6 +464,49 @@ def test_concurrent_load_invalidate_evict_is_thread_safe(tmp_path, monkeypatch):
         t.join()
     assert not errors, errors
     assert len(lib_io._YAML_PARSE_CACHE) <= 4
+
+
+def test_parse_race_stat_change_after_read_is_not_cached(tmp_path, monkeypatch, parse_log):
+    """#1363/3: a parse whose file signature changed mid-read is never stored.
+
+    ``_parse_yaml_cached`` stats the file, then reads+parses it in a separate
+    syscall. Here the stat right after the parse reports a changed size/mtime
+    — i.e. the file changed under the reader. The parse must not be cached
+    under the stale signature, and an honest reload afterwards must serve the
+    current file.
+    """
+    path = tmp_path / "race.yaml"
+    path.write_text("v: 1\n", encoding="utf-8")
+    real_stat = os.stat
+    real_parse = lib_io._parse_yaml_file
+    parsed = {"done": False}
+    faked = {"on": True}
+
+    def parse_spy(p):
+        value = real_parse(p)
+        parsed["done"] = True
+        return value
+
+    def flaky_stat(p, *args, **kwargs):
+        st = real_stat(p, *args, **kwargs)
+        # Only the target path, and only once the read has already happened:
+        # independent of how many stats resolve()/pathlib issue on the way.
+        if faked["on"] and parsed["done"] and os.fspath(p) == str(path):
+            fields = list(st)
+            fields[stat.ST_SIZE] = st.st_size + 1
+            fields[stat.ST_MTIME] = st.st_mtime + 1
+            return os.stat_result(fields)
+        return st
+
+    monkeypatch.setattr(lib_io, "_parse_yaml_file", parse_spy)
+    monkeypatch.setattr(os, "stat", flaky_stat)
+    assert load_yaml_cached(path) == {"v": 1}
+    assert not _cached(path)  # stale parse was discarded, not stored
+
+    faked["on"] = False  # honest stats again: the next load may cache
+    assert load_yaml_cached(path) == {"v": 1}
+    assert _cached(path)
+    assert _count(parse_log, path) == 2  # second call really re-parsed
 
 
 def test_backup_restore_invalidates_cached_project_yaml(tmp_path):

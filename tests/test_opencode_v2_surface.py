@@ -5575,8 +5575,12 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # slimming-golden/compact-golden via their version / generated-from pins. All three digests
 # recomputed from the rebaselined fixture bytes with `_fixture_tree_sha256`. No assertion or
 # whitelist weakened; re-pin records intended output.
+# #1245 boundary wording rebaseline, 2026-11-29: #1245 touched the hook renders (7 Claude +
+# 7 Gemini hook files); ac01-baseline re-pinned via its own --write helper (14 of 1232 hashes
+# moved, 0 added/removed). Digest recomputed from the rebaselined fixture bytes with
+# `_fixture_tree_sha256` (c07671b1.. -> 90aa968b..). No assertion or whitelist weakened.
 _FIXTURE_TREES = {
-    "ac01-baseline": "c07671b1ff864bf81614c60fbe1f95386fc470b2063ee2713d994bcef36b9169",
+    "ac01-baseline": "90aa968b253bb766e5968d34cd11eadb0f1b32e204c97c56893b142a109eb969",
     "slimming-golden": "09fadca4ca14f5bf5493531907cb23008e083cf56b5a984ddf87d445f22705a8",
     "compact-golden": "8b6efb0b4d0984b604a97cdd0c228b6fdb8e8d7654b8c88cbdcb2be4ae219dad",
 }

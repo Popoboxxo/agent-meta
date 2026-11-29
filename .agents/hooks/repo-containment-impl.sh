@@ -275,7 +275,7 @@ fi
 
 # M2: an unrecognized tool_name used to fall through the `*) exit 0` branch
 # below. The known-name allow-list lives in lib/hook_common.sh so both
-# security guards share one definition (see hook_known_tool_name there for
+# fail-closed guards share one definition (see hook_known_tool_name there for
 # what is allowed and why).
 if ! hook_known_tool_name "$TOOL_NAME"; then
   echo "REPO_CONTAINMENT: unknown tool_name '$TOOL_NAME' in the PreToolUse payload." >&2
