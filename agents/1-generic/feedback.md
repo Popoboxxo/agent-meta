@@ -38,14 +38,7 @@ Question / need for clarification?                 → question
 
 ## 3. Type matrix
 
-| Type | Title prefix | Label(s) | When |
-|------|--------------|----------|------|
-| `bug` | `fix:` | `bug` | Reproducible misbehavior |
-| `feat` | `feat:` | `enhancement` | New capability / feature |
-| `improvement` | `improvement:` | `improvement` | Improve existing function |
-| `docs` | `docs:` | `documentation` | Doc gap or outdated |
-| `security` | `security:` | `security` | Security-relevant problem |
-| `question` | `question:` | `question` | Need for clarification |
+{{ISSUE_TAXONOMY_TABLE}}
 
 ## 4. Duplicate / known-problem pre-check
 
