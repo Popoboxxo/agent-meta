@@ -16,8 +16,8 @@ set -uo pipefail
 #
 # Not a security boundary — fails OPEN (exit 0) if the shared helper lib, a
 # python interpreter, a runnable sync.py, or the project config is unavailable
-# (issue #595 only hardens the hooks that are actual security controls:
-# orchestrator-guard.sh and dod-push-check.sh).
+# (issue #595 only hardens the fail-closed guards, not every hook that uses
+# python3).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/hook_common.sh" 2>/dev/null || exit 0
 hook_have_python || exit 0
