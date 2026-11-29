@@ -869,10 +869,16 @@ def _display_path(path: Path, project_root: Path) -> str:
 
 
 def _render_diff_lines(diff) -> list:
-    """One ``<op> <label>`` line per diff entry, plus its ``info:`` notes."""
+    """One ``<op> <label>`` line per diff entry, plus its ``info:`` notes.
+
+    A global info entry (empty name, e.g. ``prune-needs-manifest``) has no label
+    to name: it is rendered as its ``info:`` line only, never as a trailing-space
+    ``no-op `` row.
+    """
     lines = []
     for entry in diff:
-        lines.append(f"{entry.op} {entry.name}")
+        if entry.name:
+            lines.append(f"{entry.op} {entry.name}")
         for info in entry.info or ():
             lines.append(f"info: {info}")
     return lines
