@@ -3,21 +3,32 @@
 AC-5.1 empty sources, AC-5.2 non-empty sources -> ``SyncError`` ("commands_dir");
 AC-5.3 ``commands: false`` -> exactly one INFO "not supported", nothing written.
 Provider-agnostic: a synthetic provider name and a synthetic capability config.
+
+Issue #1351: a project-owned same-named command (not in the commands managed
+index) is backed up to ``<file>.sync-backup-<YYYYmmdd-HHMMSS>`` and warned
+about before the sync overwrites it; managed commands keep the plain
+overwrite.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
+import scripts.lib.commands as commands_mod
 from scripts.lib.commands import sync_commands_for_provider
 from scripts.lib.io import SyncError
 from scripts.lib.log import SyncLog
 
 _PROVIDER = "synthetic-provider"
+#: commands_dir + a dedicated managed index (#1351 ownership signal).
+_PC = {_PROVIDER: {"commands_dir": "out", "commands_managed_index": ".cmds-managed"}}
 
 
-def _fake_root(tmp_path: Path, commands: bool, with_source: bool) -> Path:
+def _fake_root(
+    tmp_path: Path, commands: bool, with_source: bool, body: str = "# Demo\n"
+) -> Path:
     root = tmp_path / "agent-meta"
     (root / "config").mkdir(parents=True)
     flag = "true" if commands else "false"
@@ -27,13 +38,19 @@ def _fake_root(tmp_path: Path, commands: bool, with_source: bool) -> Path:
     generic = root / "commands" / "1-generic"
     generic.mkdir(parents=True)
     if with_source:
-        (generic / "demo.md").write_text("# Demo\n", encoding="utf-8")
+        (generic / "demo.md").write_text(body, encoding="utf-8")
     return root
 
 
-def _run(root: Path, project: Path, log: SyncLog, provider_config: dict) -> None:
+def _run(
+    root: Path,
+    project: Path,
+    log: SyncLog,
+    provider_config: dict,
+    dry_run: bool = False,
+) -> None:
     sync_commands_for_provider(
-        root, project, {}, log, False, _PROVIDER,
+        root, project, {}, log, dry_run, _PROVIDER,
         provider_config=provider_config, variables={},
     )
 
@@ -57,3 +74,121 @@ def test_unsupported_provider_logs_single_info_and_writes_nothing(tmp_path):
     assert len([i for i in log.infos if "not supported" in i]) == 1
     assert len(log.infos) == 1
     assert list(project.iterdir()) == []
+
+
+# ---------------------------------------------------------------------------
+# Issue #1351: project-owned command collision
+# ---------------------------------------------------------------------------
+
+def _project(tmp_path: Path, existing: bytes | None = None) -> Path:
+    """Project root with a pre-existing ``out/demo.md`` (project-owned)."""
+    project = tmp_path / "project"
+    (project / "out").mkdir(parents=True)
+    if existing is not None:
+        (project / "out" / "demo.md").write_bytes(existing)
+    return project
+
+
+def _backups(project: Path) -> list[Path]:
+    return sorted((project / "out").glob("demo.md.sync-backup-*"))
+
+
+def test_project_owned_command_is_backed_up_and_warned(tmp_path):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"my own command\n")
+    log = SyncLog()
+
+    _run(root, project, log, _PC)
+
+    # The generated command still wins (unchanged sync behaviour) ...
+    assert (project / "out" / "demo.md").read_bytes() == b"# Demo\n"
+    # ... but the project's file survives as a timestamped backup.
+    backups = _backups(project)
+    assert len(backups) == 1
+    assert backups[0].read_bytes() == b"my own command\n"
+    assert any("project-owned" in w and "Backup written" in w for w in log.warnings)
+
+
+def test_dry_run_backup_reports_would_be_backed_up_only(tmp_path):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"my own command\n")
+    log = SyncLog()
+
+    _run(root, project, log, _PC, dry_run=True)
+
+    # Nothing is written in a dry run: no backup, no overwrite ...
+    assert (project / "out" / "demo.md").read_bytes() == b"my own command\n"
+    assert _backups(project) == []
+    # ... and the message must be future tense, never "Backup written".
+    assert any(
+        "would be backed up to demo.md.sync-backup-" in w for w in log.warnings
+    )
+    assert not any("Backup written" in w for w in log.warnings)
+
+
+def test_failed_backup_write_logs_only_the_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(commands_mod, "write_sync_backup", lambda *a, **k: None)
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"my own command\n")
+    log = SyncLog()
+
+    _run(root, project, log, _PC)
+
+    # The success line must not appear before the write is known to have
+    # worked: exactly one backup warning, and it is the failure.
+    assert len([w for w in log.warnings if "sync-backup" in w]) == 1
+    assert any("could not write backup" in w for w in log.warnings)
+    assert not any("Backup written" in w for w in log.warnings)
+
+
+def test_managed_command_is_overwritten_without_backup_or_warning(tmp_path):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path)
+    _run(root, project, SyncLog(), _PC)  # first sync: creates file + managed index
+
+    (root / "commands" / "1-generic" / "demo.md").write_text(
+        "# Demo v2\n", encoding="utf-8")
+    log = SyncLog()
+    _run(root, project, log, _PC)
+
+    assert (project / "out" / "demo.md").read_text(encoding="utf-8") == "# Demo v2\n"
+    assert _backups(project) == []
+    assert not any("project-owned" in w for w in log.warnings)
+
+
+def test_backup_content_equals_previous_file_bytes(tmp_path):
+    # BOM + CRLF + non-ASCII: the backup must be byte-exact, not re-encoded.
+    original = "\ufeffUser command\r\nline two — em dash\n".encode("utf-8")
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, original)
+
+    _run(root, project, SyncLog(), _PC)
+
+    backups = _backups(project)
+    assert len(backups) == 1
+    assert backups[0].read_bytes() == original
+
+
+def test_backup_name_collision_advances_the_timestamp(tmp_path, monkeypatch):
+    fixed = datetime(2026, 1, 2, 3, 4, 5)  # noqa: DTZ001 — naive like the code
+
+    class _FixedDatetime:
+        @classmethod
+        def now(cls):
+            return fixed
+
+    monkeypatch.setattr(commands_mod, "datetime", _FixedDatetime)
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"mine\n")
+    first = project / "out" / "demo.md.sync-backup-20260102-030405"
+    second = project / "out" / "demo.md.sync-backup-20260102-030406"
+    first.write_bytes(b"older\n")
+    second.write_bytes(b"other\n")
+
+    _run(root, project, SyncLog(), _PC)
+
+    # Same-second siblings are never overwritten: the stamp advances.
+    new = project / "out" / "demo.md.sync-backup-20260102-030407"
+    assert new.read_bytes() == b"mine\n"
+    assert first.read_bytes() == b"older\n"
+    assert second.read_bytes() == b"other\n"
