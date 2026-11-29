@@ -422,8 +422,10 @@ providers:
       # is a legitimate emitted key, not a silent drop (runtime evidence
       # docs/analysis/evidence/2026-09-30-runtime-opencode-v{1,2}.md).
       # Harness-side passthrough of these keys is VERIFIED, but provider-side
-      # forwarding as request options is UNVERIFIED (#1175); Probe:
-      # docs/analysis/runbooks/opencode-request-options-probe.md.
+      # forwarding as request options is UNVERIFIED. #1175 is the open
+      # verification point; no capture runbook exists yet because the probe is
+      # blocked until an Opencode runtime and a request-capture path are
+      # available on the host. So keep / sidecar / drop stays undecided here.
       - prompt_mode
       - subagent
       - hidden
