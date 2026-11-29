@@ -588,10 +588,11 @@ def test_phase_b_apply_creates_labels_table_and_manifest(scenario):
     assert "apply acme/demo" in result.out
     assert "created type/bug" in result.out
     assert "created area/core" in result.out
-    # 9 creates + the safe-default ``prune-needs-manifest`` info row (no
-    # manifest exists yet on the very first apply, so prune deletes nothing).
-    assert "skipped : prune-needs-manifest" in result.out
-    assert "summary: 10 row(s), 0 failed" in result.out
+    # 9 creates; the safe-default ``prune-needs-manifest`` hint is a global
+    # note, not a row (no manifest exists yet on the very first apply, so prune
+    # deletes nothing).
+    assert "info: prune-needs-manifest" in result.out
+    assert "summary: 9 row(s), 0 failed" in result.out
     assert "wrote .meta-config/issue-labels-state.json" in result.out
     assert "type%2Fbug" not in result.text
 
@@ -786,14 +787,14 @@ def test_phase_g_second_apply_is_idempotent(scenario):
     assert second.writes == ()
     assert len(first.writes) == writes_after_first
     # 9 unchanged labels plus the foreign-label classification row: every row
-    # is a skip, no create/update/delete reached the tracker.
+    # is a no-op, no create/update/delete reached the tracker.
     table_rows = [
         line for line in second.out.splitlines()
         if line.startswith(
-            ("created ", "updated ", "deleted ", "failed ", "skipped "))
+            ("created ", "updated ", "deleted ", "failed ", "no-op "))
     ]
     assert len(table_rows) == 10
-    assert all(line.startswith("skipped ") for line in table_rows)
+    assert all(line.startswith("no-op ") for line in table_rows)
     assert "prune-candidate-unowned type/needs-design" in second.out
 
     dry = scenario.run()
@@ -822,8 +823,8 @@ def test_phase_h_partial_failure_third_create_500_exits_1_with_table(scenario):
     assert "failed type/bug: HTTP 500" in result.out
     assert "created area/core" in result.out
     assert "created type/security" in result.out
-    # 9 create rows + the safe-default prune info row.
-    assert "summary: 10 row(s), 1 failed" in result.out
+    # 9 create rows; the safe-default prune hint is a note, not a row.
+    assert "summary: 9 row(s), 1 failed" in result.out
     creates = [request for request in result.writes if request["method"] == "POST"]
     assert len(creates) == 9
     assert _manifest_path(scenario).exists()
