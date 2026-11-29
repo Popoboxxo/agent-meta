@@ -54,6 +54,7 @@ from scripts import gen_role_routing_eval_catalog as gen
 from scripts.lib import eval_gate
 from scripts.lib.config import load_config
 from scripts.lib.context_report import measure_artifacts, merge_provider_mappings
+from scripts.lib.io import yaml_safe_load
 from scripts.lib.providers import (
     load_provider_capabilities,
     load_providers_config,
@@ -97,7 +98,7 @@ class ProviderError(RuntimeError):
 def _load_cases(path: Path) -> list:
     if not path.exists():
         return []
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
     return list(data.get("cases") or [])
 
 
@@ -620,7 +621,7 @@ def pricing_for(
     path = Path(price_file)
     flat = {}
     if path.is_file():
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
         if isinstance(data, Mapping):
             flat = _flatten_prices(data)
     pricing: Dict[str, Any] = {}

@@ -13,6 +13,8 @@ from pathlib import Path
 
 import yaml
 
+from lib.io import yaml_safe_load
+
 
 def build_plugins_block(config: dict) -> dict:
     """Legacy activation -> {plugin_id: {'enabled': bool}} preserving mcp order."""
@@ -30,7 +32,7 @@ def build_plugins_block(config: dict) -> dict:
 
 
 def migrate_file(path: Path) -> bool:
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
     if "mcp-servers" not in data and "external-tools" not in data:
         return False
     data["plugins"] = build_plugins_block(data)
