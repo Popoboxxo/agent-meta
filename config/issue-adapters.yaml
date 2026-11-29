@@ -1,0 +1,141 @@
+# Tracker adapter registry (SPEC-issue-label-taxonomy-2026-11-09, IC-3).
+#
+# The API of a tracker is described AS DATA (method, relative path, body template).
+# A fourth tracker is a config change, not Python code (AC-3) — see the synthetic
+# `forgejo-x` fixture in tests/test_issue_adapters_registry.py.
+#
+# Rules encoded here, enforced by scripts/lib/issue_adapters.py at load time:
+#   * H-1  base-url is https; plain http only for loopback (tests)
+#   * H-2  scheme and host are pinned to this file; a project override may change
+#          the path only (issue-conventions.platform-overrides.<id>.base-url)
+#   * H-3  api.*.path is relative; the only placeholders are
+#          {name} {id} {owner} {repo} {project_id}
+#   * H-6  auth.header carries exactly one {token}; no credential literal
+#   * auth.env is mandatory and can never be overridden by a project
+#
+# Behaviour is branched on capabilities, never on an adapter name:
+#   labels | scoped-labels | issue-labels | issue-forms | issue-templates
+
+adapters:
+  github:
+    kind: http
+    auth:
+      env: GITHUB_TOKEN
+      header: "Authorization: Bearer {token}"
+    base-url: "https://api.github.com"
+    defaults:
+      separator:
+        single: "/"
+        multi: "/"
+      color-format: "{color}"
+      label-case: lower
+      max-length: 50
+      allowed-pattern: "^[a-z0-9][a-z0-9/_-]*$"
+    pagination:
+      param: page
+      size-param: per_page
+      size: 100
+    api:
+      list:
+        method: GET
+        path: "/repos/{owner}/{repo}/labels"
+      create:
+        method: POST
+        path: "/repos/{owner}/{repo}/labels"
+        body:
+          name: "{name}"
+          color: "{color}"
+          description: "{description}"
+      update:
+        method: PATCH
+        path: "/repos/{owner}/{repo}/labels/{name}"
+        body:
+          new_name: "{name}"
+          color: "{color}"
+          description: "{description}"
+      delete:
+        method: DELETE
+        path: "/repos/{owner}/{repo}/labels/{name}"
+    capabilities:
+      - labels
+      - issue-labels
+      - issue-forms
+
+  gitlab:
+    kind: http
+    auth:
+      env: GITLAB_TOKEN
+      header: "PRIVATE-TOKEN: {token}"
+    base-url: "https://gitlab.com/api/v4"
+    defaults:
+      separator:
+        single: "::"
+        multi: "-"
+      color-format: "#{color}"
+    pagination:
+      param: page
+      size-param: per_page
+      size: 100
+    api:
+      list:
+        method: GET
+        path: "/projects/{project_id}/labels"
+      create:
+        method: POST
+        path: "/projects/{project_id}/labels"
+        body:
+          name: "{name}"
+          color: "#{color}"
+          description: "{description}"
+      update:
+        method: PUT
+        path: "/projects/{project_id}/labels/{name}"
+      delete:
+        method: DELETE
+        path: "/projects/{project_id}/labels/{name}"
+    capabilities:
+      - labels
+      - scoped-labels
+      - issue-templates
+
+  # Covers Forgejo / Codeberg — the alias below is data, not a code branch (K-3).
+  gitea:
+    kind: http
+    auth:
+      env: GITEA_TOKEN
+      header: "Authorization: token {token}"
+    base-url: "{GITEA_URL}/api/v1"   # host comes from the env, never from project.yaml (H-2)
+    aliases:
+      Codeberg: gitea
+    defaults:
+      separator:
+        single: "/"
+        multi: "/"
+      color-format: "#{color}"
+    pagination:
+      param: page
+      size-param: limit
+      size: 50
+    ids:
+      op: list
+      key: "id"                      # update/delete address labels numerically
+    api:
+      list:
+        method: GET
+        path: "/repos/{owner}/{repo}/labels"
+      create:
+        method: POST
+        path: "/repos/{owner}/{repo}/labels"
+        body:
+          name: "{name}"
+          color: "#{color}"
+          description: "{description}"
+      update:
+        method: PATCH
+        path: "/repos/{owner}/{repo}/labels/{id}"
+      delete:
+        method: DELETE
+        path: "/repos/{owner}/{repo}/labels/{id}"
+    capabilities:
+      - labels
+      - issue-templates
