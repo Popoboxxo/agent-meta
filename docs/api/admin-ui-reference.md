@@ -216,6 +216,12 @@ Edits `commit.trailers` in `project.yaml`: git trailers that agents append to ev
 <!-- author: Agent Meta Admin -->
 Configures the optional `release-checklist` section of `project.yaml`. `mode` is one of `off`, `advisory` or `strict` (framework default: `off` — zero behaviour change, generated release output stays byte-identical). `advisory` reports findings in the release agent's report without blocking; `strict` requires every required item to pass before the release proceeds. This is a **Prompt convention only, no hook**: the built-in gates (`pre-release-check.sh`, step 0) stay hard in every mode, so `strict` is never a security boundary. `items` extends the built-in defaults; each item has an `id` (lowercase slug `^[a-z0-9][a-z0-9-]*$`, unique, reserved default ids cannot be redefined), a `task`, a `verification`, an optional `check` (`agent` = the release agent judges it, default; `script` = run the command, exit 0 = pass), a `script` (single line, required only for `check: script`), an optional `phase` (`precondition` = evaluated before the release, `step` = confirmed after its execution), an optional `required` boolean and an optional free-text `applies-when`. Script items must be side-effect free because they also run in check-only mode (`MODE: check-only`); the Admin UI stores the command but never executes it. Keep `mode` quoted in YAML — an unquoted `off`/`on` parses as a boolean (`off` normalises to `"off"`, `on` is rejected with a "quote the value" error).
 
+### Issue Labels
+<!-- help-id: project_instance-issue_labels -->
+<!-- last-updated: 2026-11-29 -->
+<!-- author: Agent Meta Admin -->
+Configures the optional `issue-conventions` section of `project.yaml` — the single source of truth for the type/area/priority labels that the feedback, meta-feedback and bug-feature-analyzer agents reference. With the master switch off (or the section absent) generated output is **byte-identical**; the section is purely additive and inert by default. The pane shows the three axes (`type`, `area`, `priority`), each with an `enabled` switch, a values table (name, colour, description) and a commit-type → taxonomy-value mapping table. `adapter` is `inherit` (derived from `git.platform` through the alias table) or an explicit adapter id from the framework registry. **Save** writes the section through the partial project-section route (HTTP 400 on an invalid payload, before any disk write). **Show diff** posts to `/api/labels/preview` in offline mode: it resolves the taxonomy against the current `project.yaml`, returns the `--explain` provenance lines (`origin ← source`) and never opens a network connection. **Check tracker (online)** additionally reads the tracker's labels using the same hardened transport as the `--labels` CLI: a foreign `base-url` host, a missing token or an unparsable repository is answered with HTTP 409 and **zero** HTTP calls. The preview is read-only — no sync, no write, no `git` — and never returns a token or an `auth.header` value.
+
 ### Test Environments
 <!-- help-id: project_instance-test_environments -->
 <!-- last-updated: 2026-11-01 -->
@@ -408,6 +414,18 @@ Rules Presets bundle collections of architectural and coding standards. These gl
 <!-- last-updated: 2026-08-18 -->
 <!-- author: Agent Meta Admin -->
 Conventions Presets define naming and versioning conventions per domain (release versioning/changelog, issue naming). Each preset feeds the `RELEASE_VERSIONING_BLOCK`, `RELEASE_CHANGELOG_BLOCK` and `GIT_ISSUE_NAMING_BLOCK` placeholders in the release/git agent templates. Projects select one via `conventions-preset` and refine it with a `conventions:` override block. The `issues.language` field (default: `english`) additionally feeds `ISSUE_LANGUAGE`, used by the `feedback` agent for the language of GitHub issues it creates for the project — override via `conventions.issues.language`. `meta-feedback` is unaffected and always creates issues in English.
+
+### Issue Conventions Presets
+<!-- help-id: framework_defaults-issue_conventions_presets -->
+<!-- last-updated: 2026-11-29 -->
+<!-- author: Agent Meta Admin -->
+Read-only view of `config/issue-conventions-presets.yaml`, the framework source of the issue-label taxonomy. `presets.<name>` carries platform-neutral content (axes, values and the commit-type mapping); `platform.<adapter>` carries projection defaults only (separator per cardinality, colour format) and wins over `presets.*` for those keys. Projects select a preset via `issue-conventions.preset` and override content through the Project instance → Issue Labels pane. Nothing here is editable from the Admin UI.
+
+### Issue Adapters
+<!-- help-id: framework_defaults-issue_adapters -->
+<!-- last-updated: 2026-11-29 -->
+<!-- author: Agent Meta Admin -->
+Read-only view of `config/issue-adapters.yaml`, the tracker adapter registry. Each adapter describes its API as data (kind, base URL, capabilities, method/path/body templates, pagination). The table shows the adapter id, kind, declared capabilities, the pinned base URL and the **name** of the environment variable that carries the token (`auth.env`). Header templates (`auth.header`) and token values are never sent to the browser — only the env variable name is displayed. A fourth tracker is a config change, not a code change.
 
 ### Provider Tier Mappings
 <!-- help-id: framework_defaults-tier_mappings -->
