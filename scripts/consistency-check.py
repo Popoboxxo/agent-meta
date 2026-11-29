@@ -61,6 +61,7 @@ from lib.consistency.docs import (
 from lib.consistency.frontmatter import check_agent_frontmatter, check_based_on_stale
 from lib.consistency.fanout_contracts import check_fanout_backend_contract
 from lib.consistency.handoff_contracts import check_handoff_contracts
+from lib.consistency.issue_labels import check_issue_labels
 from lib.consistency.model_contracts import check_model_contracts
 from lib.consistency.placeholders import (
     check_placeholders, check_single_brace_known_vars, load_project_vars,
@@ -291,6 +292,11 @@ def run_checks(
         # on config consistency and rendered pointer lines. Silent when the
         # project has no project-context-injection section.
         findings.extend(check_project_context_injection(root, project_config))
+
+        # Issue-label taxonomy (issue #1188, T24, spec §4.7): offline rules
+        # 4-6 only — ``tracker=None`` keeps this path network-free (K-5/Q6).
+        # Rules 1-3 run from ``sync.py --labels`` with a tracker.
+        findings.extend(check_issue_labels(root, project_config))
 
         # Orchestrator topology consistency (SPEC-orchestrator-topology, AC-3/
         # AC-7/AC-14/AC-16/AC-20): WARNING-only, one finding per check ID and
