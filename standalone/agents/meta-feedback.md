@@ -33,10 +33,8 @@ Other new capability?                               → feat
 Per type: description, problem, motivation, proposed solution, affected areas, acceptance criteria.
 
 ## 4. Issue labels (per agent-meta conventions)
-
-- `bug`, `enhancement`, `improvement`, `documentation`, `design`, `feature-request`
-- Platform label if platform-specific
-- Severity: P0-P3 (as in the `bug-feature-analyzer` matrix)
+[ISSUE_TAXONOMY_TABLE — not available outside a full agent-meta install]
+[ISSUE_LABEL_MAP — not available outside a full agent-meta install]
 
 ## 5. Create issue
 
