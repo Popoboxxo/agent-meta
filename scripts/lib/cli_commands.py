@@ -860,6 +860,31 @@ def _label_repo_key(identity) -> str:
     return f"{identity.owner}/{identity.repo}"
 
 
+class _LabelTrackerView:
+    """Duck-typed tracker over the already-fetched ``list`` payload.
+
+    Implements only the protocol ``check_issue_labels`` reads (``labels()`` and
+    an optional ``source``) — no transport, no extra request (issue #1188, T24).
+    """
+
+    def __init__(self, labels, source: str = ""):
+        self._labels = [dict(entry) for entry in (labels or [])
+                        if isinstance(entry, dict)]
+        self.source = source
+
+    def labels(self) -> list:
+        return self._labels
+
+
+def _print_label_findings(findings) -> None:
+    """Print consistency findings as diagnostic output (exit codes untouched)."""
+    if not findings:
+        return
+    print("issue-label consistency:", file=sys.stderr)
+    for finding in findings:
+        print(str(finding), file=sys.stderr)
+
+
 def _display_path(path: Path, project_root: Path) -> str:
     """Project-relative POSIX path for the result table (K-16)."""
     try:
@@ -947,6 +972,7 @@ def _handle_labels(ctx: _SyncContext) -> None:
         save_state,
         select_adapter,
     )
+    from lib.consistency.issue_labels import check_issue_labels
     from lib.issue_conventions import (
         IssueConfigError,
         render_explain,
@@ -989,6 +1015,15 @@ def _handle_labels(ctx: _SyncContext) -> None:
     except (TrackerRequestError, TransportError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(2)
+
+    # T24: the six-rule consistency check on the already-fetched payload — the
+    # three online rules read ``actual`` (no extra request); findings are
+    # informational output and never change the exit code.
+    _print_label_findings(check_issue_labels(
+        ctx.project_root,
+        config,
+        tracker=_LabelTrackerView(actual, source=str(adapter.id)),
+    ))
 
     repo_key = _label_repo_key(identity)
     state = load_state(ctx.project_root)
@@ -1996,6 +2031,61 @@ def _handle_validate_config_only(ctx: _SyncContext) -> None:
     _handle_validate(ctx, source_checks=False)
 
 
+def _sync_issue_labels_doc(
+    agent_meta_root: Path, project_root: Path, config: dict, dry_run: bool,
+    log: SyncLog,
+) -> None:
+    """Stage 12a: write the generated ``docs/issue-labels.md`` (AC-22, D11).
+
+    Only when ``issue-conventions.enabled`` is true; the CLI never passes
+    ``force`` (an unmarked handwritten file is preserved, IC-7). The drift
+    baseline entry is produced by stage 13's capture, which runs after this
+    writer in the same sync. Fail-soft: a resolve error is a warning, never an
+    aborted sync.
+    """
+    section = config.get("issue-conventions")
+    if not isinstance(section, dict) or not section.get("enabled", False):
+        return
+    from lib.issue_conventions import (
+        IssueConfigError, resolve_issue_conventions, write_issue_labels_doc,
+    )
+    try:
+        resolved = resolve_issue_conventions(config, agent_meta_root)
+        write_issue_labels_doc(
+            project_root, resolved, dry_run=dry_run, force=False, log=log)
+    except IssueConfigError as exc:
+        log.warn(f"issue-labels: skipped the generated doc: {exc}")
+
+
+def _sync_issue_templates(
+    agent_meta_root: Path, project_root: Path, config: dict, dry_run: bool,
+    log: SyncLog,
+) -> None:
+    """Stage 12a2: optional tracker templates (T30, D12/K-15).
+
+    Runs directly after the generated doc and before stage 13's hash capture,
+    so a template written here enters the drift baseline in the same sync
+    (D11). Off by default (``templates.mode: off``): with the section inert the
+    sync output stays byte-identical. ``force`` comes from the resolved
+    ``templates`` config. Fail-soft: a resolve error is a warning, never an
+    aborted sync.
+    """
+    section = config.get("issue-conventions")
+    if not isinstance(section, dict) or not section.get("enabled", False):
+        return
+    from lib.issue_conventions import (
+        IssueConfigError, resolve_issue_conventions, write_issue_templates,
+    )
+    try:
+        resolved = resolve_issue_conventions(config, agent_meta_root)
+        write_issue_templates(
+            project_root, resolved,
+            agent_meta_root=agent_meta_root, config=config, dry_run=dry_run,
+            force=bool((resolved.templates or {}).get("force", False)), log=log)
+    except IssueConfigError as exc:
+        log.warn(f"issue-templates: skipped the tracker templates: {exc}")
+
+
 def _handle_sync(ctx: _SyncContext) -> None:
     """Default handler: full sync / --init.
 
@@ -2075,6 +2165,16 @@ def _handle_sync(ctx: _SyncContext) -> None:
                                   env_gitignore, ctx.args, ctx.viz_cfg, ctx.log)
             # Stage 12: lightweight config-audit summary.
             _sync_stage_config_audit(ctx.agent_meta_root, ctx.config_path, ctx.log)
+            # Stage 12a (#1188 T25): generated docs/issue-labels.md -- AFTER the
+            # drift scan (it is a hash-tracked generated file) and BEFORE stage
+            # 13's capture, so the baseline registers it in the same run (D11).
+            _sync_issue_labels_doc(ctx.agent_meta_root, ctx.project_root, config,
+                                   ctx.args.dry_run, ctx.log)
+            # Stage 12a2 (#1188 T30): optional tracker templates -- same
+            # position rule as 12a: after the drift scan, before stage 13's
+            # capture, so the baseline registers them in the same run (D11).
+            _sync_issue_templates(ctx.agent_meta_root, ctx.project_root, config,
+                                  ctx.args.dry_run, ctx.log)
         all_stages_completed = True
     finally:
         # Stage 12b: generated-file drift decision -- the writers have run, so

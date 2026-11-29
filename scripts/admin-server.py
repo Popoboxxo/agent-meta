@@ -217,6 +217,9 @@ SUPER_ADMIN_FILES: dict[str, str] = {
     "delegation-syntax": "config/delegation-syntax.yaml",
     "export":            "config/export.yaml",
     "plugin-catalog":    "config/plugin-catalog.yaml",
+    # Issue #1188 (T27): read-only framework views for the label taxonomy.
+    "issue-conventions-presets": "config/issue-conventions-presets.yaml",
+    "issue-adapters":            "config/issue-adapters.yaml",
 }
 
 # Always-available project configs.
@@ -270,6 +273,10 @@ PROJECT_WRITABLE_SECTIONS: frozenset[str] = frozenset({
     # Written internally by the fixed-section endpoints
     # (_write_submodule_protection).
     "submodule-protection",
+    # Issue #1188 (T26): issue-label taxonomy section. The Admin UI edits it
+    # through the existing partial-section route; the preview route stays
+    # read-only (no sync, no write).
+    "issue-conventions",
 })
 
 
@@ -1380,6 +1387,17 @@ def detect_mode(root: Path) -> str:
     these files (it consumes them through the submodule).
     """
     return "super_admin" if (root / "agents" / "1-generic").is_dir() else "project_admin"
+
+
+def _label_transport():
+    """Production transport for the label preview (tests monkeypatch this).
+
+    The same ``UrllibTransport`` the ``--labels`` CLI uses, so transport
+    hardening (H-1…H-7) applies identically to the Admin UI preview.
+    """
+    from lib.issue_adapters import UrllibTransport
+
+    return UrllibTransport()
 
 
 # --------------------------------------------------------------------------- #
@@ -4318,6 +4336,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         "/api/backups/restore": "_handle_restore_backup",
         "/api/roles/cleanup/preview": "_route_post_roles_cleanup_preview",
         "/api/roles/cleanup/apply": "_route_post_roles_cleanup_apply",
+        # Issue #1188 (T26): read-only label preview (explain + optional diff).
+        "/api/labels/preview": "_route_post_labels_preview",
     }
 
     _DELETE_PREFIX_ROUTES: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -4846,6 +4866,123 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             "output": result.get("output", ""),
             "deleted": deleted,
         })
+
+    def _route_post_labels_preview(self) -> None:
+        """Read-only issue-label preview (issue #1188, T26 / AC-21).
+
+        Resolution always happens against the *current* ``project.yaml`` and
+        never writes. The response is offline by default:
+
+        * disabled taxonomy -> ``enabled: false``, empty ``explain``, ``diff`` null;
+        * enabled, offline  -> ``explain`` lines, ``diff`` null, no transport;
+        * ``online: true`` (or ``?online=1``) -> additionally the tracker diff,
+          using the same transport as ``--labels``.
+
+        ``IssueConfigError`` (foreign host, missing/adapter token, unparsable
+        repository) is answered with HTTP 409 **before** any HTTP call. The
+        payload never carries a token or an ``auth.header`` value; sources are
+        provenance labels only.
+        """
+        body = self._read_body()
+        body = body if isinstance(body, dict) else {}
+        query = parse_qs(urlparse(self.path).query)
+        online = body.get("online") is True or str(
+            (query.get("online") or [""])[0]).lower() in ("1", "true", "yes")
+
+        self._ensure_lib_on_path()
+        from lib.issue_conventions import (  # noqa: PLC0415
+            IssueConfigError,
+            render_explain,
+            resolve_issue_conventions,
+        )
+
+        config = self.__class__.config_manager.read("project")
+        if not isinstance(config, dict):
+            config = {}
+        agent_meta_root = self._agent_meta_root()
+
+        try:
+            resolved = resolve_issue_conventions(config, agent_meta_root)
+        except IssueConfigError as exc:
+            return self._send_json({"error": str(exc)}, status=409)
+
+        if not resolved.enabled:
+            return self._send_json({
+                "success": True,
+                "enabled": False,
+                "explain": [],
+                "diff": None,
+            })
+
+        explain = render_explain(resolved)
+        if not online:
+            return self._send_json({
+                "success": True,
+                "enabled": True,
+                "explain": explain,
+                "diff": None,
+            })
+
+        from lib.issue_adapters import (  # noqa: PLC0415
+            TrackerRequestError,
+            TransportError,
+            build_desired_labels,
+            iter_pages,
+            label_diff,
+            load_issue_adapters,
+            resolve_repository,
+            resolve_token,
+            select_adapter,
+        )
+
+        section = config.get("issue-conventions")
+        section = section if isinstance(section, dict) else {}
+        try:
+            adapters = load_issue_adapters(agent_meta_root, config)
+            adapter = select_adapter(
+                adapters, str(section.get("adapter") or "inherit"), config)
+            identity = resolve_repository(config, resolved)
+            # H-7/IC-6: a missing token is a resolve error, raised before the
+            # first HTTP call, not an anonymous request.
+            resolve_token(adapter, project_root=self.__class__.root)
+        except IssueConfigError as exc:
+            # Token/host/repository problems are client-visible resolve errors,
+            # never an anonymous request with a fallback identity.
+            return self._send_json({"error": str(exc)}, status=409)
+
+        desired = build_desired_labels(resolved)
+        try:
+            actual = iter_pages(
+                adapter, identity, _label_transport(),
+                project_root=self.__class__.root)
+        except IssueConfigError as exc:
+            # A late transport-policy error is still a configuration problem.
+            return self._send_json({"error": str(exc)}, status=409)
+        except (TrackerRequestError, TransportError) as exc:
+            return self._send_json({"error": str(exc)}, status=502)
+        diff = label_diff(desired, actual, resolved.projection, prune=False)
+
+        return self._send_json({
+            "success": True,
+            "enabled": True,
+            "explain": explain,
+            "diff": [self._diff_entry_json(entry, resolved) for entry in diff],
+        })
+
+    @staticmethod
+    def _diff_entry_json(entry: Any, resolved: Any) -> dict:
+        """Serialise one diff row (``name``/``op``/optional ``source``)."""
+        payload: dict[str, Any] = {"name": entry.name, "op": entry.op}
+        desired = getattr(entry, "desired", None)
+        if desired is not None:
+            axis = resolved.axes.get(getattr(desired, "axis", ""))
+            value = None
+            if axis is not None:
+                value = axis.values.get(getattr(desired, "value", ""))
+            source = getattr(value, "source", "") or getattr(axis, "source", "")
+            if source:
+                payload["source"] = source
+        return payload
 
     def _route_post_sync_render_standalone(self) -> None:
         return self._send_json(self.__class__.sync_executor.render_standalone())

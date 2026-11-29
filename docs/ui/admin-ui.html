@@ -1656,6 +1656,7 @@ function buildSidebar() {
         { route: "/project/project-context-injection", label: "Project Context Injection", icon: "◈" },
         { route: "/project/commit",                label: "Commit Trailers",      icon: "✎" },
         { route: "/project/release-checklist",     label: "Release Checklist",    icon: "☑" },
+        { route: "/project/issue-labels", label: "Issue Labels", icon: "🏷" },
 
         { route: "/project/viz-admin", label: "Viz & Admin", icon: "👁" },
         { route: "/project/debug-mode", label: "Debug Mode", icon: "🐞" },
@@ -1691,6 +1692,8 @@ function buildSidebar() {
         { route: "/config/dod-presets", label: "dod presets", icon: "☑", superOnly: true },
         { route: "/config/rules-presets", label: "rules presets", icon: "⚖", superOnly: true },
         { route: "/config/conventions-presets", label: "conventions presets", icon: "🏷", superOnly: true },
+        { route: "/config/issue-conventions-presets", label: "issue presets", icon: "🏷", superOnly: true },
+        { route: "/config/issue-adapters", label: "issue adapters", icon: "🔌", superOnly: true },
         { route: "/config/delegation-syntax", label: "delegation", icon: "↬", superOnly: true },
         { route: "/config/export", label: "export", icon: "⇱", superOnly: true },
       ],
@@ -4173,6 +4176,131 @@ async function viewConventionsPresets() {
 
     wrap.appendChild(panel);
   }
+  return wrap;
+}
+
+/* =========================================================================
+ * Views — Issue label framework defaults (read-only, issue #1188 T27)
+ * ========================================================================= */
+async function viewIssueConventionsPresets() {
+  const wrap = el("div");
+  wrap.appendChild(el("h1", {}, ["issue-conventions-presets.yaml"]));
+  wrap.appendChild(el("p", { class: "muted" }, [
+    "Read-only framework presets for the issue-label taxonomy. `presets.<name>` " +
+    "carries the platform-neutral content (axes, values, mapping); " +
+    "`platform.<adapter>` carries projection defaults only.",
+  ]));
+
+  let data;
+  try { data = await api.get("/api/config/issue-conventions-presets"); }
+  catch (err) { wrap.appendChild(renderError(err)); return wrap; }
+
+  const presets = (data && typeof data.presets === "object" && data.presets) || {};
+  const platform = (data && typeof data.platform === "object" && data.platform) || {};
+
+  wrap.appendChild(el("h2", {}, ["Presets"]));
+  const presetTable = el("table", { class: "data" });
+  presetTable.appendChild(el("thead", {}, [el("tr", {}, [
+    el("th", {}, ["Preset"]),
+    el("th", {}, ["Axes"]),
+    el("th", {}, ["Values"]),
+    el("th", {}, ["Mapping"]),
+  ])]));
+  const presetBody = el("tbody");
+  const presetNames = Object.keys(presets).sort();
+  if (presetNames.length === 0) {
+    presetBody.appendChild(el("tr", {}, [
+      el("td", { colspan: "4", class: "empty" }, ["No presets declared."]),
+    ]));
+  }
+  for (const name of presetNames) {
+    const preset = (presets[name] && typeof presets[name] === "object") ? presets[name] : {};
+    const taxonomy = (preset.taxonomy && typeof preset.taxonomy === "object") ? preset.taxonomy : {};
+    let valueCount = 0;
+    for (const axis of Object.values(taxonomy)) {
+      if (axis && typeof axis === "object" && axis.values && typeof axis.values === "object") {
+        valueCount += Object.keys(axis.values).length;
+      }
+    }
+    const mapping = (preset.mapping && typeof preset.mapping === "object") ? preset.mapping : {};
+    presetBody.appendChild(el("tr", {}, [
+      el("td", { class: "mono" }, [name]),
+      el("td", {}, [Object.keys(taxonomy).sort().join(", ") || "—"]),
+      el("td", {}, [String(valueCount)]),
+      el("td", {}, [String(Object.keys(mapping).length)]),
+    ]));
+  }
+  presetTable.appendChild(presetBody);
+  wrap.appendChild(presetTable);
+
+  wrap.appendChild(el("h2", {}, ["Platform projection defaults"]));
+  const platformTable = el("table", { class: "data" });
+  platformTable.appendChild(el("thead", {}, [el("tr", {}, [
+    el("th", {}, ["Adapter"]),
+    el("th", {}, ["Projection"]),
+  ])]));
+  const platformBody = el("tbody");
+  const platformNames = Object.keys(platform).sort();
+  if (platformNames.length === 0) {
+    platformBody.appendChild(el("tr", {}, [
+      el("td", { colspan: "2", class: "empty" }, ["No platform defaults declared."]),
+    ]));
+  }
+  for (const name of platformNames) {
+    const entry = platform[name];
+    platformBody.appendChild(el("tr", {}, [
+      el("td", { class: "mono" }, [name]),
+      el("td", {}, [el("code", {}, [JSON.stringify(entry, null, 0)])]),
+    ]));
+  }
+  platformTable.appendChild(platformBody);
+  wrap.appendChild(platformTable);
+  return wrap;
+}
+
+async function viewIssueAdapters() {
+  const wrap = el("div");
+  wrap.appendChild(el("h1", {}, ["issue-adapters.yaml"]));
+  wrap.appendChild(el("p", { class: "muted" }, [
+    "Read-only tracker adapter registry. The API of each tracker is data " +
+    "(method, relative path, body template). Only the auth env *name* is " +
+    "shown — header templates and token values never leave the server.",
+  ]));
+
+  let data;
+  try { data = await api.get("/api/config/issue-adapters"); }
+  catch (err) { wrap.appendChild(renderError(err)); return wrap; }
+
+  const adapters = (data && typeof data.adapters === "object" && data.adapters) || {};
+  const table = el("table", { class: "data" });
+  table.appendChild(el("thead", {}, [el("tr", {}, [
+    el("th", {}, ["Adapter"]),
+    el("th", {}, ["Kind"]),
+    el("th", {}, ["Capabilities"]),
+    el("th", {}, ["Auth env"]),
+    el("th", {}, ["Base URL"]),
+  ])]));
+  const tbody = el("tbody");
+  const names = Object.keys(adapters).sort();
+  if (names.length === 0) {
+    tbody.appendChild(el("tr", {}, [
+      el("td", { colspan: "5", class: "empty" }, ["No adapters declared."]),
+    ]));
+  }
+  for (const name of names) {
+    const adapter = (adapters[name] && typeof adapters[name] === "object") ? adapters[name] : {};
+    const auth = (adapter.auth && typeof adapter.auth === "object") ? adapter.auth : {};
+    const capabilities = Array.isArray(adapter.capabilities) ? adapter.capabilities.slice().sort() : [];
+    tbody.appendChild(el("tr", {}, [
+      el("td", { class: "mono" }, [name]),
+      el("td", {}, [String(adapter.kind || "")]),
+      el("td", {}, [capabilities.join(", ") || "—"]),
+      el("td", {}, [el("code", {}, [`{env: ${auth.env || ""}}`])]),
+      el("td", { class: "mono" }, [String(adapter["base-url"] || "")]),
+    ]));
+  }
+  table.appendChild(tbody);
+  wrap.appendChild(table);
   return wrap;
 }
 
@@ -8777,6 +8905,249 @@ async function viewProjectReleaseChecklist() {
 /* ------------------------------- Prompt Modes ----------------------------- */
 
 
+/* ------------------------------ Issue Labels ----------------------------- */
+async function viewProjectIssueLabels() {
+  const wrap = el("div");
+  wrap.appendChild(el("h1", {}, ["Project — Issue Labels"]));
+  wrap.appendChild(el("p", { class: "help-text" }, [
+    "Declarative issue-label taxonomy for this project. With the master switch " +
+    "off (or the section absent) generated output is byte-identical. Each axis " +
+    "(type, area, priority) has an enabled switch; values carry a colour and a " +
+    "description. The mapping translates commit types to taxonomy values. " +
+    "“Show diff” is always offline (no token, no network); the optional online " +
+    "check uses the same hardened transport as `--labels`.",
+  ]));
+
+  const data = await loadProject();
+  const loaded = (data["issue-conventions"] && typeof data["issue-conventions"] === "object")
+    ? clone(data["issue-conventions"]) : {};
+  const sec = loaded;
+  if (!sec.taxonomy || typeof sec.taxonomy !== "object") sec.taxonomy = {};
+  if (!sec.mapping || typeof sec.mapping !== "object") sec.mapping = {};
+  const AXES = ["type", "area", "priority"];
+  for (const axis of AXES) {
+    if (!sec.taxonomy[axis] || typeof sec.taxonomy[axis] !== "object") sec.taxonomy[axis] = {};
+    const node = sec.taxonomy[axis];
+    if (!node.values || typeof node.values !== "object") node.values = {};
+  }
+
+  const status = el("p", {
+    id: "issue-labels-status", class: "muted", role: "status", "aria-live": "polite",
+  }, ["Loaded from project.yaml."]);
+  wrap.appendChild(status);
+
+  // ── Master switch ───────────────────────────────────────────────────────
+  const masterPanel = el("div", { class: "panel" });
+  masterPanel.appendChild(el("h2", {}, ["Activation"]));
+  const enabledBox = el("input", { type: "checkbox", id: "issue-labels-enabled" });
+  enabledBox.checked = sec.enabled === true;
+  enabledBox.addEventListener("change", () => { sec.enabled = enabledBox.checked; });
+  masterPanel.appendChild(el("div", { class: "field" }, [
+    el("label", { for: "issue-labels-enabled", class: "field-label" }, ["Enable issue-label taxonomy"]),
+    enabledBox,
+  ]));
+  wrap.appendChild(masterPanel);
+
+  // ── Adapter ─────────────────────────────────────────────────────────────
+  const adapterPanel = el("div", { class: "panel" });
+  adapterPanel.appendChild(el("h2", {}, ["Tracker adapter"]));
+  let adapterIds = ["inherit"];
+  try {
+    const registry = await api.get("/api/config/issue-adapters").catch(() => ({}));
+    const declared = (registry && typeof registry.adapters === "object" && registry.adapters)
+      ? Object.keys(registry.adapters).sort() : [];
+    adapterIds = ["inherit", ...declared];
+  } catch { /* registry optional during setup */ }
+  let adapter = typeof sec.adapter === "string" && sec.adapter ? sec.adapter : "inherit";
+  const adapterSelect = el("select", { id: "issue-labels-adapter" });
+  for (const id of adapterIds) {
+    const opt = el("option", { value: id }, [id]);
+    if (id === adapter) opt.selected = true;
+    adapterSelect.appendChild(opt);
+  }
+  adapterSelect.addEventListener("change", () => { adapter = adapterSelect.value; });
+  adapterPanel.appendChild(el("div", { class: "field" }, [
+    el("label", { for: "issue-labels-adapter", class: "field-label" }, ["Adapter"]),
+    adapterSelect,
+  ]));
+  wrap.appendChild(adapterPanel);
+
+  // ── Axes ────────────────────────────────────────────────────────────────
+  for (const axisName of AXES) {
+    const node = sec.taxonomy[axisName];
+    const panel = el("div", { class: "panel" });
+    panel.appendChild(el("h2", {}, [axisName]));
+
+    const axisBox = el("input", { type: "checkbox", id: `issue-axis-${axisName}` });
+    axisBox.checked = node.enabled === true;
+    axisBox.addEventListener("change", () => { node.enabled = axisBox.checked; });
+    panel.appendChild(el("div", { class: "field" }, [
+      el("label", { for: `issue-axis-${axisName}`, class: "field-label" }, [`${axisName} axis enabled`]),
+      axisBox,
+    ]));
+
+    const table = el("table", { class: "data" });
+    table.appendChild(el("thead", {}, [el("tr", {}, [
+      el("th", {}, ["Value"]),
+      el("th", {}, ["Colour"]),
+      el("th", {}, ["Description"]),
+      el("th", {}, ["Actions"]),
+    ])]));
+    const tbody = el("tbody");
+    table.appendChild(tbody);
+
+    const renderValues = () => {
+      tbody.replaceChildren();
+      const names = Object.keys(node.values).sort();
+      if (names.length === 0) {
+        tbody.appendChild(el("tr", {}, [
+          el("td", { colspan: "4", class: "empty" }, ["No values — the framework preset applies."]),
+        ]));
+      }
+      for (const name of names) {
+        const value = (node.values[name] && typeof node.values[name] === "object") ? node.values[name] : {};
+        const nameInput = el("input", { type: "text", value: name });
+        const colorInput = el("input", { type: "text", value: value.color || "" });
+        const descInput = el("input", { type: "text", value: value.description || "" });
+        nameInput.addEventListener("change", () => {
+          const next = nameInput.value.trim();
+          if (!next || next === name) return;
+          node.values[next] = node.values[name];
+          delete node.values[name];
+          renderValues();
+        });
+        colorInput.addEventListener("input", () => { value.color = colorInput.value; });
+        descInput.addEventListener("input", () => { value.description = descInput.value; });
+        const remove = el("button", { class: "btn btn-danger", title: "Remove value" }, ["×"]);
+        remove.addEventListener("click", () => { delete node.values[name]; renderValues(); });
+        tbody.appendChild(el("tr", {}, [
+          el("td", {}, [nameInput]),
+          el("td", {}, [colorInput]),
+          el("td", {}, [descInput]),
+          el("td", {}, [remove]),
+        ]));
+      }
+    };
+    renderValues();
+    panel.appendChild(table);
+    panel.appendChild(el("div", { class: "btn-row" }, [
+      el("button", { class: "btn", onclick: () => {
+        let base = "value";
+        let i = 1;
+        while (node.values[`${base}-${i}`]) i += 1;
+        node.values[`${base}-${i}`] = { color: "", description: "" };
+        renderValues();
+      } }, ["Add value"]),
+    ]));
+    wrap.appendChild(panel);
+  }
+
+  // ── Mapping ─────────────────────────────────────────────────────────────
+  const mappingPanel = el("div", { class: "panel" });
+  mappingPanel.appendChild(el("h2", {}, ["Commit type mapping"]));
+  const mappingTable = el("table", { class: "data" });
+  mappingTable.appendChild(el("thead", {}, [el("tr", {}, [
+    el("th", {}, ["Commit type"]),
+    el("th", {}, ["Taxonomy value"]),
+    el("th", {}, ["Actions"]),
+  ])]));
+  const mappingBody = el("tbody");
+  mappingTable.appendChild(mappingBody);
+  const renderMapping = () => {
+    mappingBody.replaceChildren();
+    const keys = Object.keys(sec.mapping).sort();
+    if (keys.length === 0) {
+      mappingBody.appendChild(el("tr", {}, [
+        el("td", { colspan: "3", class: "empty" }, ["No mapping — the framework preset applies."]),
+      ]));
+    }
+    for (const key of keys) {
+      const keyInput = el("input", { type: "text", value: key });
+      const valInput = el("input", { type: "text", value: sec.mapping[key] || "" });
+      keyInput.addEventListener("change", () => {
+        const next = keyInput.value.trim();
+        if (!next || next === key) return;
+        sec.mapping[next] = sec.mapping[key];
+        delete sec.mapping[key];
+        renderMapping();
+      });
+      valInput.addEventListener("input", () => { sec.mapping[key] = valInput.value; });
+      const remove = el("button", { class: "btn btn-danger", title: "Remove mapping" }, ["×"]);
+      remove.addEventListener("click", () => { delete sec.mapping[key]; renderMapping(); });
+      mappingBody.appendChild(el("tr", {}, [
+        el("td", {}, [keyInput]),
+        el("td", {}, [valInput]),
+        el("td", {}, [remove]),
+      ]));
+    }
+  };
+  renderMapping();
+  mappingPanel.appendChild(mappingTable);
+  mappingPanel.appendChild(el("div", { class: "btn-row" }, [
+    el("button", { class: "btn", onclick: () => {
+      let key = "type";
+      let i = 1;
+      while (sec.mapping[`${key}-${i}`]) i += 1;
+      sec.mapping[`${key}-${i}`] = "";
+      renderMapping();
+    } }, ["Add mapping"]),
+  ]));
+  wrap.appendChild(mappingPanel);
+
+  // ── Actions ─────────────────────────────────────────────────────────────
+  const explainBox = el("div", { class: "console", id: "issue-labels-explain" }, ["(no preview yet)"]);
+  const showExplain = (result) => {
+    explainBox.replaceChildren();
+    if (!result.enabled) {
+      explainBox.appendChild(el("div", { class: "line-info" }, ["issue-conventions disabled"]));
+      return;
+    }
+    const lines = Array.isArray(result.explain) ? result.explain : [];
+    if (lines.length === 0) {
+      explainBox.appendChild(el("div", { class: "line-info" }, ["(no explain lines)"]));
+    }
+    for (const line of lines) {
+      const [origin, source] = String(line).split(" ← ");
+      explainBox.appendChild(el("div", { class: "line-info" }, [
+        el("code", {}, [origin]),
+        " ← ",
+        el("span", { class: "mono" }, [source ?? ""]),
+      ]));
+    }
+    if (result.diff === null) {
+      explainBox.appendChild(el("div", { class: "line-info" }, ["offline preview — no tracker diff"]));
+    } else if (Array.isArray(result.diff)) {
+      for (const entry of result.diff) {
+        explainBox.appendChild(el("div", { class: "line-info" }, [
+          `${entry.op} ${entry.name}${entry.source ? ` (${entry.source})` : ""}`,
+        ]));
+      }
+    }
+  };
+  const runPreview = async (online) => {
+    try {
+      const result = await api.post("/api/labels/preview", { online: online === true });
+      showExplain(result);
+    } catch (err) {
+      toast(`Preview failed: ${err.message}`, "error");
+    }
+  };
+
+  wrap.appendChild(el("div", { class: "btn-row" }, [
+    el("button", { class: "btn btn-primary", onclick: async () => {
+      try {
+        sec.adapter = adapter;
+        await saveProjectSection("issue-conventions", sec, status);
+      } catch { /* toast + inline status are surfaced by saveProjectSection */ }
+    } }, ["Save"]),
+    el("button", { class: "btn", onclick: () => runPreview(false) }, ["Show diff"]),
+    el("button", { class: "btn", onclick: () => runPreview(true) }, ["Check tracker (online)"]),
+  ]));
+  wrap.appendChild(el("h2", {}, ["Explain"]));
+  wrap.appendChild(explainBox);
+  return wrap;
+}
+
 /* ------------------------------- Viz & Admin ----------------------------- */
 async function viewProjectVizAdmin() {
   const wrap = el("div");
@@ -12201,6 +12572,7 @@ async function init() {
   router.register("/project/project-context-injection", viewProjectContextInjection);
   router.register("/project/commit",               viewProjectCommit);
   router.register("/project/release-checklist",    viewProjectReleaseChecklist);
+  router.register("/project/issue-labels",         viewProjectIssueLabels);
 
   router.register("/project/viz-admin",       viewProjectVizAdmin);
   router.register("/project/debug-mode",      viewProjectDebugMode);
@@ -12228,6 +12600,8 @@ async function init() {
   router.register("/config/dod-presets",       viewDodPresets);
   router.register("/config/rules-presets",     viewRulesPresets);
   router.register("/config/conventions-presets", viewConventionsPresets);
+  router.register("/config/issue-conventions-presets", viewIssueConventionsPresets);
+  router.register("/config/issue-adapters", viewIssueAdapters);
   router.register("/config/delegation-syntax", viewDelegationSyntax);
   router.register("/config/export",            viewExport);
   router.register("/config-audit",             buildConfigAudit);
@@ -12322,6 +12696,7 @@ init();
     "project/project-context-injection": "project_instance-project_context_injection",
     "project/commit": "project_instance-commit",
     "project/release-checklist": "project_instance-release_checklist",
+    "project/issue-labels": "project_instance-issue_labels",
     "project/test-environments": "project_instance-test_environments",
 
     "project/viz-admin": "project_instance-viz_admin",
@@ -12342,6 +12717,8 @@ init();
     "config/dod-presets": "framework_defaults-dod_presets",
     "config/rules-presets": "framework_defaults-rules_presets",
     "config/conventions-presets": "framework_defaults-conventions_presets",
+    "config/issue-conventions-presets": "framework_defaults-issue_conventions_presets",
+    "config/issue-adapters": "framework_defaults-issue_adapters",
     "config/delegation-syntax": "framework_defaults-delegation",
     "config/export": "framework_defaults-export",
     "roles": "workflows-roles_graph",
