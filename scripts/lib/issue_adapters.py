@@ -1951,9 +1951,13 @@ def save_state(project_root, state, *, applied_names, adapter_id, repo_key) -> P
 # Apply engine (T18, AC-7 / AC-18 / AC-19, K-17)
 # ---------------------------------------------------------------------------
 
-#: Result statuses of one applied diff row. ``skipped`` is a ``no-op`` (or pure
-#: info) entry that was never sent to the tracker.
-APPLY_STATUSES = frozenset({"created", "updated", "deleted", "failed", "skipped"})
+#: Result statuses of one applied diff row. ``no-op`` is an unchanged label that
+#: was never sent to the tracker; ``skipped`` stays reserved for a row that could
+#: not be acted on. The status mirrors ``DiffEntry.op`` for ``no-op`` rows, so the
+#: table reads ``no-op type/bug`` and never ``skipped type/bug: no change``.
+APPLY_STATUSES = frozenset(
+    {"created", "updated", "deleted", "failed", "no-op", "skipped"}
+)
 
 #: ``DiffEntry.op`` -> (tracker ``api`` op, success status). Only these three ops
 #: ever reach the network; ``no-op`` is not in the mapping by construction.
@@ -1988,8 +1992,9 @@ class ApplyEntry:
     """One row of an apply run.
 
     ``status`` is one of :data:`APPLY_STATUSES`; ``message`` carries the reason of
-    a ``failed`` row (``HTTP 500``, the transport error text) and is empty for a
-    plain success. ``op`` is the originating :class:`DiffEntry` op.
+    a ``failed`` row (``HTTP 500``, the transport error text) and the info text of
+    a ``no-op`` row (``rename-candidate <name>``); it is empty for a plain
+    success. ``op`` is the originating :class:`DiffEntry` op.
     """
 
     op: str
@@ -2011,13 +2016,17 @@ class ApplyResult:
 
     ``failed`` counts the failed rows, ``aborted`` records an auth abort
     (``401``/``403``) and ``exit_code`` is ``1`` when either applies, else ``0``.
-    Nothing was rolled back; every row documents one label.
+    Nothing was rolled back; every row of ``entries`` documents one label.
+    ``notes`` carries global info messages of the diff that belong to no single
+    label (``prune-needs-manifest``): they are rendered as one ``info:`` line
+    instead of an empty-name row.
     """
 
     entries: tuple = ()
     failed: int = 0
     aborted: bool = False
     exit_code: int = 0
+    notes: tuple = ()
 
 
 def apply_labels(
@@ -2034,7 +2043,8 @@ def apply_labels(
     One :func:`request` per actionable entry: ``create``/``update`` send the
     desired name, colour and description, ``delete`` addresses the label name
     only (T17 emits ``delete`` exclusively under ``prune``). ``no-op`` entries are
-    never sent.
+    never sent; a named one becomes a ``no-op`` row, a global info entry without
+    a name becomes one ``info:`` note.
 
     Errors are collected, never rolled back: a ``5xx`` or a transport failure
     becomes a ``failed`` row and the run continues. ``401``/``403`` set
@@ -2046,11 +2056,21 @@ def apply_labels(
     failing after the transport's one retry".
     """
     entries = []
+    notes = []
     failed = 0
     aborted = False
     for entry in diff or ():
         if aborted:
             break
+        if entry.op == "no-op":
+            # Unchanged label: keep the diff op as the status (never "skipped").
+            # A global info entry carries no name and becomes one ``info:`` note.
+            message = "; ".join(str(info) for info in entry.info or ())
+            if entry.name:
+                entries.append(ApplyEntry(entry.op, entry.name, entry.op, message))
+            elif message:
+                notes.append(message)
+            continue
         action = APPLY_OPERATIONS.get(entry.op)
         if action is None:
             message = "; ".join(str(info) for info in entry.info) or "no change"
@@ -2095,6 +2115,7 @@ def apply_labels(
         failed=failed,
         aborted=aborted,
         exit_code=1 if (failed or aborted) else 0,
+        notes=tuple(notes),
     )
     if log is not None:
         for row in render_apply_table(result):
@@ -2125,18 +2146,24 @@ def _transport_error_text(payload) -> str:
 
 
 def render_apply_table(result) -> list:
-    """Stable result rows, one per entry (the CLI adds header and summary, T21).
+    """Stable result rows, one per entry plus one per global note (T21).
 
     Pure and deterministic: ``created type/bug`` for a success, ``failed
-    area/core: HTTP 500`` for a failure, ``skipped type/bug: no change`` for a
-    ``no-op``.
+    area/core: HTTP 500`` for a failure, ``no-op type/bug`` for an unchanged
+    label. A note that belongs to no single label (``prune-needs-manifest``) is
+    rendered as ``info: prune-needs-manifest`` — never as a row with an empty
+    name.
     """
     rows = []
     for entry in result.entries:
-        if entry.message:
+        if not entry.name:
+            rows.append(f"info: {entry.message or entry.op}")
+        elif entry.message:
             rows.append(f"{entry.status} {entry.name}: {entry.message}")
         else:
             rows.append(f"{entry.status} {entry.name}")
+    for note in result.notes or ():
+        rows.append(f"info: {note}")
     return rows
 
 

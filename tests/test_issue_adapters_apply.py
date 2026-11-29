@@ -25,6 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib.issue_adapters import (  # noqa: E402
+    INFO_PRUNE_NEEDS_MANIFEST,
     ApplyEntry,
     ApplyResult,
     CreatePolicy,
@@ -373,7 +374,7 @@ def test_result_table_is_stable():
             ApplyEntry("create", "type/bug", "created"),
             ApplyEntry("update", "area/core", "updated"),
             ApplyEntry("create", "area/infra", "failed", "HTTP 500"),
-            ApplyEntry("no-op", "type/feature", "skipped", "no change"),
+            ApplyEntry("no-op", "type/feature", "no-op"),
             ApplyEntry("delete", "legacy-label", "deleted"),
         ),
         failed=1,
@@ -385,11 +386,50 @@ def test_result_table_is_stable():
         "created type/bug",
         "updated area/core",
         "failed area/infra: HTTP 500",
-        "skipped type/feature: no change",
+        "no-op type/feature",
         "deleted legacy-label",
     ]
     assert render_apply_table(result) == expected
     assert render_apply_table(result) == expected
+
+
+def test_unchanged_labels_render_as_noop_not_skipped(github):
+    """An unchanged run says ``no-op`` — it never reads ``skipped ...: no change``.
+
+    The diff op is the status of a ``no-op`` row (regression: it used to fall
+    through the operation lookup and render as a skipped row with the filler
+    reason ``no change``).
+    """
+    names = ("type/bug", "type/feature")
+    diff = [
+        DiffEntry("no-op", name, desired=_desired(name),
+                  actual={"name": name, "color": COLOR, "description": name})
+        for name in names
+    ]
+    fake = FakeTransport()  # any request is a test bug
+
+    result = apply_labels(github, IDENTITY, diff, transport=fake)
+
+    assert _hits(fake) == 0
+    assert _statuses(result) == ["no-op", "no-op"]
+    assert result.exit_code == 0
+    table = render_apply_table(result)
+    assert table == ["no-op type/bug", "no-op type/feature"]
+    assert not any(row.startswith("skipped") for row in table)
+    assert "no change" not in "\n".join(table)
+
+
+def test_global_prune_info_renders_without_name_field(github):
+    """``prune-needs-manifest`` is global: one ``info:`` line, no empty-name row."""
+    diff = [DiffEntry("no-op", "", info=(INFO_PRUNE_NEEDS_MANIFEST,))]
+    fake = FakeTransport()
+
+    result = apply_labels(github, IDENTITY, diff, transport=fake)
+
+    assert _hits(fake) == 0
+    assert result.entries == ()
+    assert result.exit_code == 0
+    assert render_apply_table(result) == ["info: prune-needs-manifest"]
 
 
 # ---------------------------------------------------------------------------
@@ -615,7 +655,8 @@ def test_second_apply_is_all_noop(tmp_path, monkeypatch):
 
     assert tracker.writes == writes_before  # not a single write call
     assert [entry.op for entry in second.entries] == ["no-op"] * len(desired)
-    assert set(_statuses(second)) == {"skipped"}
+    assert set(_statuses(second)) == {"no-op"}
+    assert all(not row.startswith("skipped") for row in render_apply_table(second))
     assert second.failed == 0
     assert second.aborted is False
     assert second.exit_code == 0

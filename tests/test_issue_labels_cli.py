@@ -422,7 +422,41 @@ def test_second_run_noop(roots, monkeypatch, capsys):
     assert len(tracker.writes) == writes_after_first
     out = capsys.readouterr().out
     assert "created " not in out
-    assert out.count("skipped ") == len(_desired(agent_meta_root, config))
+    assert "skipped " not in out
+    assert out.count("no-op ") == len(_desired(agent_meta_root, config))
+    assert "no change" not in out
+
+
+def test_prune_without_manifest_prints_one_named_global_info(roots, monkeypatch,
+                                                             capsys):
+    """Prune without a manifest warns once — never as an empty-name row.
+
+    Regression: the global ``prune-needs-manifest`` info entry has no label, and
+    used to render as ``skipped : prune-needs-manifest``.
+    """
+    agent_meta_root, project_root = roots
+    config = _config()
+    config["issue-conventions"]["sync"] = {"prune": True}
+    tracker = FakeTracker(_actual_from(_desired(agent_meta_root, config)))
+    _install(monkeypatch, tracker)
+    ctx = _Ctx(config=config, agent_meta_root=agent_meta_root,
+               project_root=project_root, **{"apply": True})
+
+    assert _run(ctx) == 0
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+
+    assert lines.count("info: prune-needs-manifest") == 1
+    assert "skipped :" not in out
+    assert not any(line.startswith("skipped") for line in lines)
+    # No empty-name row: every non-summary, non-info row starts with an op and a
+    # non-empty label name.
+    for line in lines:
+        head = line.split(" ", 1)[0]
+        if head in {"created", "updated", "deleted", "failed", "no-op", "skipped"}:
+            assert line.split(" ", 1)[1].strip(), line
+    assert tracker.writes == []
+
 
 
 def test_apply_writes_manifest_and_check_does_not(roots, monkeypatch):
