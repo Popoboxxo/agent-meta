@@ -50,6 +50,8 @@ try:
 except ImportError:
     _YAML_AVAILABLE = False
 
+from lib.io import yaml_safe_load  # noqa: E402
+
 
 # ---------------------------------------------------------------------------
 # YAML representer: use block style for multiline strings
@@ -211,7 +213,7 @@ def _maybe_create_skills_placeholder(project_yaml: Path, dest_dir: Path) -> None
         if not _YAML_AVAILABLE:
             return
         with project_yaml.open(encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
+            data = yaml_safe_load(f) or {}
         if "external-skills" in data:
             print("  i  external-skills block found in project.yaml.")
             print("     You can optionally move it to .meta-config/skills.yaml")

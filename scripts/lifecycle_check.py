@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 try:
-    import yaml
+    import yaml  # noqa: F401 - availability probe (loader lives in lib.io)
     _HAS_YAML = True
 except ImportError:
     _HAS_YAML = False
@@ -47,7 +47,14 @@ def _load_config(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
     if path.suffix in (".yaml", ".yml"):
         if _HAS_YAML:
-            return yaml.safe_load(text) or {}
+            # Lazy import: this script also runs as ``.agent-meta/scripts/
+            # lifecycle_check.py`` where only its own directory is on
+            # sys.path; ``lib`` is importable from there, but keep the import
+            # inside the PyYAML branch so the no-PyYAML fallback below never
+            # touches ``lib.io``.
+            from lib.io import yaml_safe_load
+
+            return yaml_safe_load(text) or {}
         # Minimal YAML fallback: only top-level keys matter for lifecycle-triggers
         # If PyYAML is not available, return empty (no triggers will fire)
         return {}

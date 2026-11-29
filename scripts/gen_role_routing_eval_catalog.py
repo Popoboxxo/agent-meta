@@ -45,6 +45,7 @@ except ImportError:
     sys.exit(1)
 
 from scripts.lib.delegation_table import _derive_addressability
+from scripts.lib.io import yaml_safe_load
 from scripts.lib.roles import load_roles_config
 
 DEFAULT_OUT_DIR = _REPO_ROOT / "tests" / "routing-llm-eval" / "roles"
@@ -241,7 +242,7 @@ def corpus_hash_of(generated: list, manual: list) -> str:
 def _load_cases(path: Path) -> list:
     if not path.exists():
         return []
-    return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("cases", [])
+    return (yaml_safe_load(path.read_text(encoding="utf-8")) or {}).get("cases", [])
 
 
 def corpus_hash(out_dir: Path) -> str:
@@ -288,7 +289,7 @@ def render_outputs(agent_meta_root: Path, out_dir: Path) -> dict:
     manual_path = out_dir / MANUAL_NAME
     manual = []
     if manual_path.exists():
-        manual = (yaml.safe_load(manual_path.read_text(encoding="utf-8")) or {}).get("cases", [])
+        manual = (yaml_safe_load(manual_path.read_text(encoding="utf-8")) or {}).get("cases", [])
     config = build_promptfoo_config(catalog["cases"], manual)
     return {
         GENERATED_NAME: render_catalog(catalog),
