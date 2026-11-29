@@ -69,6 +69,37 @@ Exit codes of `sync.py`:
 | `--labels --check` | Read-only CI drift gate: exit 1 when the diff has actionable drift, 0 when clean. It never emits a `delete` (`prune` is ignored) and is mutually exclusive with `--labels --apply` — combining them is a usage error (exit 2, no tracker request). |
 | `--explain` (with `--labels`) | Prints the resolved value and its source per axis/value (`<key> <- <source>`) ahead of the diff. Without `--apply`/`--check` no tracker request is made. |
 
+### The SUMMARY `action(s)` counter and `sync.log`
+
+A run that reaches the common tail ends with a SUMMARY line like
+
+```
+12 action(s)  |  0 unchanged  |  382 skipped  |  2 warning(s)
+```
+
+`N action(s)` counts the action lines the run recorded — one per affected file or
+resource, across all tags (`WRITE`, `COPY`, `[schema]` enum refresh, …). The
+counter therefore previews what a real sync would write (`--dry-run`, and
+`--check`, which forces dry-run: same actions, `would …` wording, no writes), or
+reports what the run did write.
+
+Under `--validate` those actions belong to the deliberate sync **into the test
+repository** (`validate_test_repo()`), not to the project: `--validate` does not
+regenerate the project's provider surface. What it leaves in the project root is
+`sync.log` (plus the generated `env.*` scripts of the common tail, when
+configured). `sync.log` is gitignored (`.gitignore`, top-level entry and managed
+block), so a validation run stages nothing. A self-hosting checkout can
+additionally refresh the derived roles/providers enums of
+`config/project-config.schema.json` in `_build_context` and records that as a
+`schema` action — the only tracked file such a run may touch.
+
+`sync.log` is written by `SyncLog.write()` at the end of the tail into the
+project root (`LOGFILE`); stdout prints the same content except the WARNINGS
+block, which stays file-only (the warnings were already echoed to stderr when
+raised, #1086d). A run that exits before the common tail — a consistency error
+or an unreachable test repository in `--validate`, any handler that calls
+`sys.exit` — writes no `sync.log` for that run.
+
 ### `--label` vs `--labels` (F-3)
 
 `--label` is a deprecated alias of `--backup-label` and only supplies a description for `--backup`; it never touches tracker labels. `--labels` (plural) is the issue-label taxonomy command (Issue #1188) and must not be confused with it. `--apply` is the only writing variant (`--labels --apply`); `--check` stays read-only and the two are mutually exclusive (exit 2). `--force` does not apply to `--labels` — it still only affects `--update-ext` and `--restore`. When the `issue-conventions` section is missing or `enabled: false`, every `--labels` variant prints one note line, exits 0 and makes no tracker request; nothing is written.

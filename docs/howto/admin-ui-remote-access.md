@@ -405,7 +405,20 @@ If you relied on the old behavior, update:
 
 ---
 
+## Monitoring multiple repos centrally → Fleet server
+
+To watch several agent-meta installations from one place, use the
+[Fleet server](fleet-server.md) instead of exposing each Admin UI on its own.
+
+Fleet authenticates with its **own tokens** — a per-instance token plus a fleet
+admin token. It neither forwards nor reuses `admin-ui.token`: the Admin UI token
+stays local to its instance and is never sent to the fleet server or to the
+other instances.
+
+---
+
 ## Related
 
 - [Admin UI & Function Reference](../api/admin-ui-reference.md) — UI panels and configuration options.
 - [CLI Reference](../api/cli-reference.md) — `sync.py` flags including `--admin` / `--admin-only`.
+- [Fleet Server](fleet-server.md) — monitor multiple repos centrally; uses its own instance and admin tokens, not `admin-ui.token`.

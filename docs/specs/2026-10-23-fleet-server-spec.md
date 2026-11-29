@@ -2,8 +2,8 @@
 spec-id: SPEC-FLEET-SERVER-2026-10-23
 title: Fleet-Server (Phasen 1-4) — Read-Only-Dashboard, Config-Ansicht, Remote-Sync-Trigger, Remote-Config-Edit
 status: APPROVED (2026-10-29)
-revision: 1.5
-date: 2026-11-28
+revision: 1.6
+date: 2026-11-29
 supersedes: docs/superpowers/specs/2026-09-07-fleet-server-phase1-2-design.md
 issues: "#682 §7 (Primärquelle, IDEA); abgegrenzt: #877, #977, #528-#531"
 ---
@@ -26,6 +26,8 @@ issues: "#682 §7 (Primärquelle, IDEA); abgegrenzt: #877, #977, #528-#531"
 > Revision 1.4 — Freigabe (2026-10-29): Freigabe durch den User per Auftrag vom 2026-10-29; offene Fragen mit Default: Default gilt.
 >
 > Revision 1.5 (2026-11-28): redaktionelle Korrektur ohne Scope-Änderung; die Freigabe zu Rev. 1.4 (2026-10-29) gilt fort, der Approval-Marker bleibt unverändert. Änderungen: (a) Szenario-ID **79 → 108** an allen Stellen (IC-1, C7, AC-31, Testabschnitt, Trace-Anker) — bis auf den historischen Fragetext in O-F10, der die Kollision dokumentiert; (b) Faktenkorrektur `_SCAN_FILES`: `scripts/lib/consistency/python_compat.py` scannt `scripts/*.py` bereits über `_FLAT_SCAN_DIRS = (("scripts",),)`, `scripts/fleet-server.py` ist damit ohne Codeänderung abgedeckt, die früher vorgesehene Erweiterung (IC-11, AC-30, C7) entfällt ersatzlos; (c) unter der Nummer 79 existiert weder eine Implementierung noch ein Consumer, deshalb ist keine Migration nötig. Nebenbefund: 79 ist doppelt belegt (`79-opencode-v2-full-surface`, `79-memory-architect-role`), die Kollisionsannahme aus O-F10 („first-to-merge behält 79") ist damit obsolet; 108 ist die nächste freie Nummer (verifiziert gegen `tests/scenarios/registry.md` und `tests/scenarios/configs/`, höchste belegte Nummer 107). Der Vermerk zur Überlappung mit dem Admin-UI-Netzplan (`SPEC-897-896-ADMIN-UI-NETWORK-2026-10-07`) bleibt unverändert gültig (IC-5, R-2).
+>
+> Revision 1.6 (2026-11-29): redaktionell, keine Scope-Änderung; die Freigabe zu Rev. 1.4 (2026-10-29) gilt fort, der Approval-Marker bleibt unverändert. Änderungen: (a) Architekturgrenze für `scripts/fleet-server.py` von 900 auf **1300 Zeilen** angehoben (Ist-Stand: 1264 Zeilen). Begründung: der Server enthält Security-kritischen Code (Token-Handling, TLS-Pinning, Broker, Limits); Golfen zur Einhaltung der 900er-Grenze wäre riskanter als die Grenze anzuheben. (b) IC-8 präzisiert: Tombstones zu `revoked`/`expired` behalten bewusst `token_hash` — „auf `null`" bezieht sich ausschließlich auf `pending_token_hash` —, weil sonst nach `revoke` kein 403 `instance_revoked` mehr möglich wäre (AC-12, IC-10); die Widerruf-Zeile in IC-10 ist entsprechend präzisiert.
 
 ---
 
@@ -212,7 +214,7 @@ Nicht übernommen: Q5 (SSE + Long-Poll, ersetzt durch A3) und Q6b (Token-Kette, 
 
 Begründung der Grenzen: Server (C1) und Client (C4) laufen auf verschiedenen Hosts und teilen nur den Vertrag (C2) — daher drei statt einer Datei. Redaction (C3) hat keinen Fleet-Bezug und wird separat gehalten, damit sie ohne Netzwerkcode testbar und später wiederverwendbar ist. Mehr Komponenten (eigener Audit-, Registry-, TLS-Modul) wurden abgelehnt: jedes wäre < 100 Zeilen mit genau einem Konsumenten.
 
-Größen-Obergrenzen: `fleet_client.py` ≤ 600 Z. (lib-Konvention), `fleet_protocol.py` ≤ 350 Z., `redaction.py` ≤ 250 Z., `fleet-server.py` ≤ 900 Z.
+Größen-Obergrenzen: `fleet_client.py` ≤ 600 Z. (lib-Konvention), `fleet_protocol.py` ≤ 350 Z., `redaction.py` ≤ 250 Z., `fleet-server.py` ≤ 1300 Z. (Rev. 1.6, angehoben von 900 — Begründung siehe Revisionsnotiz).
 
 ## Interface Contracts
 
@@ -599,7 +601,7 @@ Name-Autorität: `name` in `fleet-instances-v1` ist immer der Registry-Name aus 
 - In-Memory autoritativ, geschützt durch `threading.Lock`. Persistenz: sofort bei Zustandsübergängen (issue/enroll/rotate/revoke/expire); Heartbeat-Aktualisierungen gesammelt höchstens alle 60 s.
 - Schreiben atomar: Temp-Datei im selben Verzeichnis mit eindeutigem Namen `private_temp_path` (`.registry.json.<token_hex(8)>.tmp`) per `create_private_file` (`O_CREAT|O_EXCL|O_WRONLY`, 0600 ab Erzeugung — kein umask-/chmod-Fenster), `os.fsync`, `os.replace`. `serve` ruft beim Start `cleanup_private_temps(state_dir, ("registry.json", "audit.log"))`, der `FleetClient.start` analog für `.meta-viz/` (`fleet-state.json`, `fleet-audit.log`); liegengebliebene Temp-Dateien eines Absturzes blockieren damit weder Schreiben noch Rotation. Verzeichnis per `os.mkdir(path, 0o700)` angelegt; existiert es mit Group-/Other-Bits → `serve`/CLI Exit 2.
 - `name` ist serverautoritativ (gesetzt nur von `issue-token`); `name_mismatch` wird beim Ausliefern aus `name` ≠ `status.name` abgeleitet und nicht gespeichert (IC-7).
-- Obergrenze 256 Instanzen (`issue-token` darüber → Exit 1). `revoked`/`expired` bleiben als Tombstone (ohne `token_hash`, auf `null` gesetzt) erhalten; Löschen ist Nicht-Ziel.
+- Obergrenze 256 Instanzen (`issue-token` darüber → Exit 1). `revoked`/`expired` bleiben als Tombstone erhalten; Löschen ist Nicht-Ziel. Ein Tombstone behält bewusst seinen `token_hash` — genullt wird ausschließlich `pending_token_hash` (Tombstone heißt hier: Eintrag bleibt bestehen, nicht: Hashes werden entfernt). Grund: ohne `token_hash` wäre ein Request der widerrufenen Instanz nicht mehr als `revoked` erkennbar und könnte keinen 403 `instance_revoked` mehr erhalten (AC-12, IC-10); der Hash bleibt nur zum Vergleich und zur Zustandsunterscheidung `instance_revoked` vs. `invalid_token`.
 - CLI-Subkommandos und `serve` greifen nicht gleichzeitig zu: CLI-Kommandos verlangen, dass kein `serve` läuft (`<state-dir>/serve.pid` + Prozess-Check, sonst Exit 1 mit Hinweis); `serve` lädt die Registry beim Start. Live-Ausstellung ohne Neustart ist Nicht-Ziel dieser Version (siehe R-11).
 
 ### IC-9 Audit (beidseitig, provider-neutral)
@@ -648,7 +650,7 @@ Rotation:
 
 Widerruf:
 
-- **Serverseitig:** `revoke --instance <id>` → `revoked`, `revoked_by: "server"`, Hashes `null`. Nächster Request der Instanz → 403 `instance_revoked`; Client schreibt `STATE_FILE` und stoppt.
+- **Serverseitig:** `revoke --instance <id>` → `revoked`, `revoked_by: "server"`, `pending_token_hash: null`; `token_hash` bleibt erhalten (Tombstone, IC-8), damit der nächste Request eindeutig als 403 `instance_revoked` und nicht als `invalid_token` beantwortet wird. Nächster Request der Instanz → 403 `instance_revoked`; Client schreibt `STATE_FILE` und stoppt.
 - **Instanzseitig:** `fleet.enabled: false` (wirkt spätestens nach einem Heartbeat-Intervall) → `POST /v1/deregister` → Server `revoked`, `revoked_by: "instance"`. Alternativ Token-Datei löschen → Client stoppt lokal (`token_missing`), Server sieht die Instanz als `offline`.
 - Reaktivierung immer über neues `issue-token` (neue Instance-ID).
 

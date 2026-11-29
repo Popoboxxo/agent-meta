@@ -20,6 +20,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 from lib import io as lib_io  # noqa: E402
+from lib import yaml_cache as lib_yaml_cache  # noqa: E402
 from lib.frontmatter import _fm_inner, _split_frontmatter  # noqa: E402
 from lib.io import SyncError, _load_yaml_or_json, load_yaml_file  # noqa: E402
 
@@ -89,7 +90,8 @@ def test_load_yaml_file_works_with_pure_python_loader(tmp_path, monkeypatch, rec
     path = tmp_path / "ok.yaml"
     path.write_text("a: 1\nb: [x, y]\n", encoding="utf-8")
     expected = load_yaml_file(path)
-    monkeypatch.setattr(lib_io, "_SAFE_LOADER", yaml.SafeLoader)
+    # Patch the DEFINING module: ``yaml_safe_load`` reads its own module global.
+    monkeypatch.setattr(lib_yaml_cache, "_SAFE_LOADER", yaml.SafeLoader)
     assert load_yaml_file(path) == expected == {"a": 1, "b": ["x", "y"]}
     assert lib_io.yaml_safe_load("x: 1") == {"x": 1}
     assert len(recwarn) == 0
@@ -112,8 +114,8 @@ def test_all_loader_paths_use_safe_loader_constant(tmp_path, monkeypatch):
     file_loader_path.write_text("a: 1\n", encoding="utf-8")
     or_json_path = tmp_path / "ok-or-json.yaml"
     or_json_path.write_text("a: 1\n", encoding="utf-8")
-    lib_io._clear_yaml_cache()
-    monkeypatch.setattr(lib_io, "_SAFE_LOADER", SpyLoader)
+    lib_yaml_cache._testing.clear_cache()
+    monkeypatch.setattr(lib_yaml_cache, "_SAFE_LOADER", SpyLoader)
     assert lib_io.yaml_safe_load("a: 1") == {"a": 1}
     assert len(used) == 1
     assert load_yaml_file(file_loader_path) == {"a": 1}
@@ -129,7 +131,7 @@ def test_yaml_safe_load_semantics():
 
 
 def test_yaml_safe_load_without_pyyaml_raises_sync_error(monkeypatch):
-    monkeypatch.setattr(lib_io, "_YAML_AVAILABLE", False)
+    monkeypatch.setattr(lib_yaml_cache, "_YAML_AVAILABLE", False)
     with pytest.raises(SyncError, match="PyYAML not installed"):
         lib_io.yaml_safe_load("a: 1")
 
@@ -243,47 +245,114 @@ def test_corpus_csafeloader_equals_safeloader():
 
 # --- AST guard (AC 4) --------------------------------------------------------
 
-# Final allowlist (spec AC 4): round-trip parity modules, never migrated.
-_PERMANENT_ALLOWLIST = {"yaml_patch.py", "yaml_roundtrip.py"}
+# Final allowlist (spec AC 4): modules allowed to call ``safe_load`` directly.
+# Paths are relative to ``scripts/`` (the scan covers ``scripts/*.py`` and
+# ``scripts/lib/**/*.py``). ``lib/yaml_cache.py`` is the single definition site
+# of the safe-loader call; the round-trip modules are permanent parity
+# exceptions, never migrated.
+_PERMANENT_ALLOWLIST = {
+    "lib/yaml_patch.py", "lib/yaml_roundtrip.py", "lib/yaml_cache.py",
+}
+# Exempt from the stale-entry check: these modules *define* the loader instead
+# of calling ``safe_load`` (``yaml_cache.py`` calls
+# ``_yaml.load(..., Loader=_SAFE_LOADER)``), so they can never appear in
+# ``_safe_load_calls()``. The offender check below still scans the full
+# allowlist, so a ``safe_load`` call in any of these files stays governed.
+_LOADER_DEFINITION_MODULES = {"lib/yaml_cache.py"}
 # Modules migrated in T6 (G4); io must not import them back (cycle guard).
 _G4_MODULES = {
     "meta_optimizer.py", "context_report.py", "commands.py",
     "repo_containment.py", "artifact_locations.py", "artifact_migration.py",
 }
+# Machine-readable marker for a deliberate direct ``safe_load`` that parses a
+# STRING/SUBSTRING (frontmatter text, an inline YAML block), never a file.
+# The hit counts as governed when this marker sits on the call's source line or
+# the immediately preceding line.
+_SUBSTRING_MARKER = "yaml-substring-parser:"
+_SCRIPTS_DIR = _REPO_ROOT / "scripts"
 
 
-def _safe_load_calls():
+def _has_substring_marker(lines, lineno):
+    """True when the marker is on the hit line (1-based) or the line before."""
+    for idx in (lineno - 1, lineno - 2):
+        if 0 <= idx < len(lines) and _SUBSTRING_MARKER in lines[idx]:
+            return True
+    return False
+
+
+def _is_safe_load_call(node):
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    return (
+        isinstance(func, ast.Attribute)
+        and func.attr == "safe_load"
+        and isinstance(func.value, ast.Name)
+        and func.value.id in {"yaml", "_yaml"}
+    ) or (isinstance(func, ast.Name) and func.id == "safe_load")
+
+
+def _safe_load_hits():
+    """``[(relpath_to_scripts, lineno, marked)]`` for direct ``safe_load`` calls.
+
+    Scope: top-level ``scripts/*.py`` (non-recursive) plus ``scripts/lib/**``,
+    normalized relative to ``scripts/`` (e.g. ``admin-server.py``,
+    ``lib/yaml_patch.py``). ``marked`` is the substring-parser annotation.
+    """
+    paths = sorted(_SCRIPTS_DIR.glob("*.py")) + sorted(_LIB_DIR.rglob("*.py"))
     hits = []
-    for path in sorted(_LIB_DIR.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for path in paths:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        tree = ast.parse("\n".join(lines), filename=str(path))
+        rel = path.relative_to(_SCRIPTS_DIR).as_posix()
         for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            func = node.func
-            if (
-                isinstance(func, ast.Attribute)
-                and func.attr == "safe_load"
-                and isinstance(func.value, ast.Name)
-                and func.value.id in {"yaml", "_yaml"}
-            ) or (isinstance(func, ast.Name) and func.id == "safe_load"):
-                hits.append((path.relative_to(_LIB_DIR).as_posix(), node.lineno))
+            if _is_safe_load_call(node):
+                hits.append((rel, node.lineno, _has_substring_marker(lines, node.lineno)))
     return hits
 
 
-def test_ast_guard_only_allowlisted_files_call_safe_load():
-    allowed = _PERMANENT_ALLOWLIST
-    offenders = [(f, ln) for f, ln in _safe_load_calls() if f not in allowed]
-    assert offenders == []
+def _safe_load_calls():
+    """``[(relpath_to_scripts, lineno)]`` of every direct ``safe_load`` call."""
+    return [(rel, lineno) for rel, lineno, _ in _safe_load_hits()]
+
+
+def _unmarked_offenders():
+    """Hits outside the permanent allowlist without the substring marker."""
+    return [
+        (rel, lineno) for rel, lineno, marked in _safe_load_hits()
+        if rel not in _PERMANENT_ALLOWLIST and not marked
+    ]
+
+
+def test_ast_guard_only_allowlisted_or_marked_files_call_safe_load():
+    assert _unmarked_offenders() == []
 
 
 def test_ast_guard_io_py_has_no_direct_safe_load():
-    assert [h for h in _safe_load_calls() if h[0] == "io.py"] == []
+    assert [h for h in _safe_load_calls() if h[0] == "lib/io.py"] == []
 
 
 def test_ast_guard_allowlist_has_no_stale_entries():
     present = {f for f, _ in _safe_load_calls()}
-    stale = _PERMANENT_ALLOWLIST - present
+    stale = _PERMANENT_ALLOWLIST - present - _LOADER_DEFINITION_MODULES
     assert stale == set()
+
+
+def test_ast_guard_scan_covers_top_level_scripts():
+    """The extended scope is real: top-level ``scripts/*.py`` are scanned."""
+    files = {f for f, _, _ in _safe_load_hits()}
+    assert "admin-server.py" in files          # top-level script, has hits
+    assert "lib/yaml_patch.py" in files        # lib package, has hits
+    assert all("/" not in f or f.startswith("lib/") for f in files)
+
+
+def test_ast_guard_admin_server_substring_exceptions_are_marked():
+    """Non-vacuity: exactly the 4 intentional admin-server exceptions are marked."""
+    marked = [(f, ln) for f, ln, m in _safe_load_hits() if m]
+    admin_marked = [h for h in marked if h[0] == "admin-server.py"]
+    assert len(admin_marked) == 4
+    # ...and the marker never leaks into a whole-file allowlist.
+    assert "admin-server.py" not in _PERMANENT_ALLOWLIST
 
 
 def test_io_has_no_back_imports_of_target_modules():
@@ -467,7 +536,9 @@ def test_g2_surface_content_project_config_fail_soft(tmp_path, monkeypatch):
 
 def _no_pyyaml_spy(monkeypatch):
     """Force the no-PyYAML path and record the exception ``yaml_safe_load`` raises."""
-    monkeypatch.setattr(lib_io, "_YAML_AVAILABLE", False)
+    # The flag lives in the DEFINING module (``lib.yaml_cache``); patching the
+    # ``lib.io`` re-export would not reach ``yaml_safe_load``.
+    monkeypatch.setattr(lib_yaml_cache, "_YAML_AVAILABLE", False)
     raised = []
     real = lib_io.yaml_safe_load
 

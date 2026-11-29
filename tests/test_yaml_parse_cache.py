@@ -1,8 +1,15 @@
-"""T3 / C2: single process-local LRU YAML parse cache in ``lib.io``.
+"""T3 / C2: single process-local LRU YAML parse cache (``lib.yaml_cache``).
 
 Covers AC 5 (one parse per file and process), AC 6 (deepcopy, identity,
 error-text parity, master unchanged), AC 7 (staleness, invalidation,
 secrets exclusion, LRU bound, single cache name).
+
+State MOVED to ``lib.yaml_cache`` (Issue #1358): the cache internals and the
+``yaml_safe_load`` they call live there. ``lib.io`` re-exports the production
+names, so *reads* through ``lib_io`` still see the same objects; a
+``monkeypatch`` of a module global must target the defining module
+(``lib_yaml_cache``) to be seen by the cache code. Test hooks live in
+``lib_yaml_cache._testing`` (Issue #1360) — ``lib.io`` does not expose them.
 """
 from __future__ import annotations
 
@@ -23,6 +30,7 @@ if str(_REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 from lib import io as lib_io  # noqa: E402
+from lib import yaml_cache as lib_yaml_cache  # noqa: E402
 from lib.io import (  # noqa: E402
     SyncError,
     _load_yaml_or_json,
@@ -43,7 +51,7 @@ def parse_log(monkeypatch):
         names.append(getattr(stream, "name", None))
         return real(stream)
 
-    monkeypatch.setattr(lib_io, "yaml_safe_load", spy)
+    monkeypatch.setattr(lib_yaml_cache, "yaml_safe_load", spy)
     return names
 
 
@@ -223,13 +231,13 @@ def test_masters_unchanged_after_in_process_sync(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q"], cwd=str(project), check=True,
                    capture_output=True)
     monkeypatch.chdir(project)
-    monkeypatch.setattr(lib_io, "_YAML_SNAPSHOT_MASTERS", True)
+    monkeypatch.setattr(lib_yaml_cache._testing, "snapshot_masters", True)
     monkeypatch.setattr(sys, "argv", ["sync.py", "--config", str(cfg), "--init"])
     try:
         sync.main()
     except SystemExit as exc:
         assert exc.code in (0, None)
-    masters = lib_io._yaml_cache_masters()
+    masters = lib_yaml_cache._testing.cache_masters()
     assert masters, "sync populated no cache entries"
     assert len({key[0] for key, _, _ in masters}) > 5
     for key, snapshot, master in masters:
@@ -334,7 +342,7 @@ def test_lru_bound_evicts_oldest_without_error(tmp_path):
     cached = {k[0] for k in lib_io._YAML_PARSE_CACHE}
     assert str(paths[0].resolve()) not in cached
     assert str(paths[-1].resolve()) in cached
-    assert lib_io._YAML_CACHE_STATS["evictions"] == 10
+    assert lib_yaml_cache._testing.stats["evictions"] == 10
 
 
 def test_old_cache_name_is_gone():
@@ -437,7 +445,7 @@ def test_admin_handlers_call_invalidate_helper(tmp_path, monkeypatch, handler_na
 def test_concurrent_load_invalidate_evict_is_thread_safe(tmp_path, monkeypatch):
     import threading
 
-    monkeypatch.setattr(lib_io, "_YAML_CACHE_MAX", 4)
+    monkeypatch.setattr(lib_yaml_cache, "_YAML_CACHE_MAX", 4)
     paths = []
     for i in range(12):
         p = tmp_path / f"t{i}.yaml"
@@ -453,7 +461,7 @@ def test_concurrent_load_invalidate_evict_is_thread_safe(tmp_path, monkeypatch):
                 if n % 3 == 0:
                     invalidate_yaml_cache(p)
                 if n % 50 == 0:
-                    lib_io._yaml_cache_masters()
+                    lib_yaml_cache._testing.cache_masters()
         except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
 
@@ -478,7 +486,7 @@ def test_parse_race_stat_change_after_read_is_not_cached(tmp_path, monkeypatch, 
     path = tmp_path / "race.yaml"
     path.write_text("v: 1\n", encoding="utf-8")
     real_stat = os.stat
-    real_parse = lib_io._parse_yaml_file
+    real_parse = lib_yaml_cache._parse_yaml_file
     parsed = {"done": False}
     faked = {"on": True}
 
@@ -498,7 +506,7 @@ def test_parse_race_stat_change_after_read_is_not_cached(tmp_path, monkeypatch, 
             return os.stat_result(fields)
         return st
 
-    monkeypatch.setattr(lib_io, "_parse_yaml_file", parse_spy)
+    monkeypatch.setattr(lib_yaml_cache, "_parse_yaml_file", parse_spy)
     monkeypatch.setattr(os, "stat", flaky_stat)
     assert load_yaml_cached(path) == {"v": 1}
     assert not _cached(path)  # stale parse was discarded, not stored

@@ -2287,6 +2287,24 @@
       },
       "additionalProperties": true
     },
+    "fleet": {
+      "type": "object",
+      "description": "Fleet client (opt-in). Connects this instance outbound to a self-hosted scripts/fleet-server.py. Read-only unless allow-remote-write is true.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean", "default": false},
+        "url": {"type": "string", "pattern": "^https?://[^/?#]+$"},
+        "token-file": {"type": "string", "description": "Path to the per-instance token file issued by 'fleet-server.py issue-token'. Must be chmod 600. NEVER commit to version control."},
+        "cert-fingerprint": {
+          "oneOf": [
+            {"type": "string", "pattern": "^[Ss][Hh][Aa]256:[0-9A-Fa-f:]{64,95}$"},
+            {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "string", "pattern": "^[Ss][Hh][Aa]256:[0-9A-Fa-f:]{64,95}$"}}
+          ]
+        },
+        "allow-remote-write": {"type": "boolean", "default": false},
+        "heartbeat-interval": {"type": "integer", "default": 30, "minimum": 10, "maximum": 300}
+      }
+    },
     "knowledge-engine": {
       "type": "object",
       "description": "Knowledge Engine — opt-in bundle for structured, queryable project/domain knowledge (Phase A: activation + scaffolding only, no agents yet).",

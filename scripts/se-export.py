@@ -23,11 +23,12 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 try:
-    import yaml  # type: ignore[import]
+    import yaml  # type: ignore[import]  # noqa: F401 - availability probe
     _YAML_AVAILABLE = True
 except ImportError:
     _YAML_AVAILABLE = False
 
+from scripts.lib.io import yaml_safe_load
 from scripts.lib.se_export import get_adapter
 
 
@@ -52,7 +53,7 @@ def _load_project_yaml(config_path: Path) -> dict:
     text = config_path.read_text(encoding="utf-8")
     try:
         if _YAML_AVAILABLE and config_path.suffix in (".yaml", ".yml"):
-            return yaml.safe_load(text) or {}
+            return yaml_safe_load(text) or {}
         return json.loads(text)
     except Exception as exc:  # noqa: BLE001
         logging.error("Failed to parse config file %s: %s", config_path, exc)  # noqa: LOG015

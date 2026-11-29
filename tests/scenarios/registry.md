@@ -147,6 +147,7 @@ verhalten sich exakt wie bisher.
 | `104-claude-strict-subagent` | Claude | strict × `topology: subagent` (POS-2) | POS-2 auf dem Tier `hook` (AC-29, §12.4): Rolle wird emittiert, aber ohne Entry-Point (`default_agent` in keinem Settings-Dokument); `.claude/rules/use-orchestrator.md` trägt **genau eine** Gate-Fassung, und zwar die erzwungene (`# CRITICAL GATE` ohne Suffix + Strict-Satz), nicht die POS-3-Behauptung „Session-Einstieg“; keine Orphan-Platzhalter in generierten Agents/Rules |
 | `105-validate-config-only` | Claude | strict (default) | `SCENARIO_PROFILE` Regression: `dev` schreibt `validate.rc=0` mit config-only-Marker (Source-Scan läuft einmal pro Aufruf), `release` mit vollem `agent-meta consistency-check`; generierte CLAUDE.md existiert in beiden Profilen |
 | `107-commands-system` | Claude, Continue, Opencode, Gemini, Codex, KimiCode | strict (default) | Commands-System (Spec commands-system-gaps, AC-6.1/6.2): capability-getriebene Emission aus `ai-providers.yaml` — Markdown (Claude/Opencode), Continue-Prompts mit `.agent-meta-commands-managed`-Index, Gemini-TOML; Codex/KimiCode ohne Commands-Dir; gleiche Command-Menge je Provider (Rollenfilter), `doc-now` ohne `requires_roles`, zweiter Sync ohne Diff |
+| `108-fleet-config-opt-in` | Claude | strict (default) | Opt-in `fleet`-Block (SPEC-FLEET-SERVER-2026-10-23, AC-31): Schema akzeptiert alle Keys, sync/dry-run/--validate laufen fehlerfrei, generierter Baum enthält keine Fleet-Datei |
 
 ## Bewusste Auslassungen
 

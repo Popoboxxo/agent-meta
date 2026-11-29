@@ -21,6 +21,11 @@ lokal gilt `-n 2` als Standard, `-n 8` nur als Obergrenze auf geteilten Hosts.
 Abhängigkeiten wie in CI (`tests/requirements.txt`) greifen; `ci-local.sh`
 setzt es und nutzt ein frisches Venv.
 
+`--validate` regeneriert das Projekt nicht — die `N action(s)` seiner Ausgabe
+zählen den Sync in das Test-Repo —, schreibt aber `sync.log` im Projekt-Root
+(gitignored); Details: `docs/api/cli-reference.md`, Abschnitt
+„The SUMMARY `action(s)` counter and `sync.log`".
+
 ## Worker-Cap: niemals `-n auto`
 
 **Niemals `-n auto` — auf keinem Host.**
@@ -98,10 +103,14 @@ sind für alle Test- und Lib-Änderungen verbindlich.
 
 ### Aktueller Stand
 
-- **Loader:** Alle `scripts/lib`-Parses laufen über `io.yaml_safe_load`
-  (`CSafeLoader`, Fallback `SafeLoader`). Direktes `yaml.safe_load` in `lib/`
-  ist per AST-Guard-Test (`tests/test_yaml_loader_parity.py`) verboten;
-  `scripts/*.py` außerhalb `lib` sind noch nicht umgestellt (Folge-Issue).
+- **Loader:** Alle Datei-Parses in `scripts/**/*.py` laufen über
+  `io.yaml_safe_load` (`CSafeLoader`, Fallback `SafeLoader`). Direktes
+  `yaml.safe_load` ist per AST-Guard-Test
+  (`tests/test_yaml_loader_parity.py`) auf eine Ausnahmeliste begrenzt: die
+  String-/Substring-Parser in `admin-server.py` (per Marker
+  `yaml-substring-parser:` an der Aufrufzeile annotiert) und die
+  Round-Trip-Module `lib/yaml_patch.py`/`lib/yaml_roundtrip.py`. Der Guard
+  scannt seit #1361 auch `scripts/*.py` außerhalb von `lib/`.
 - **Parse-Cache:** Ein prozesslokaler LRU-Cache (128 Einträge) sitzt unter
   `_load_yaml_or_json`, `load_yaml_file` und `load_yaml_cached`. Schlüssel:
   aufgelöster Pfad + `mtime_ns` + Größe + Inode + `ctime_ns`; Rückgabe ist
@@ -119,6 +128,11 @@ sind für alle Test- und Lib-Änderungen verbindlich.
 
 ### Regeln für Schreiber und Loader
 
+- **YAML nur via `io.yaml_safe_load`:** Jeder Datei-Parse geht über den
+  zentralen Loader. Direktes `yaml.safe_load` ist ausschließlich erlaubt für
+  die mit `yaml-substring-parser:` annotierten String-/Substring-Parser und
+  die Round-Trip-Module `lib/yaml_patch.py`/`lib/yaml_roundtrip.py`; der
+  AST-Guard (`tests/test_yaml_loader_parity.py`) erzwingt das.
 - **In-place-Schreiber:** Wer eine YAML-Datei ohne `io.write_atomic` schreibt
   (`open(..., "w")`, `write_text`, Archiv-Restore) und sie im selben Prozess
   über die Loader liest, ruft danach `io.invalidate_yaml_cache(path)` auf.
@@ -133,9 +147,12 @@ sind für alle Test- und Lib-Änderungen verbindlich.
   Typ, nicht den vollen libyaml-/PyYAML-Fehlertext. Ausnahmen mit abweichenden
   Positionen sind im Inventar dokumentiert (`.tmp/perf/t1-loader-inventory.md`,
   PR-Anhang). Keine Positions-Normalisierung im Produktionscode.
-- **Test-Reset:** `io._clear_yaml_cache()` läuft per autouse-Fixture in
-  `tests/conftest.py` je Test; eigene Fixtures, die Dateien verändern, dürfen
-  sich nicht auf Cache-Zustand anderer Tests verlassen.
+- **Test-Reset:** `yaml_cache._testing.clear_cache()` läuft per autouse-Fixture
+  in `tests/conftest.py` je Test; eigene Fixtures, die Dateien verändern,
+  dürfen sich nicht auf Cache-Zustand anderer Tests verlassen. Die Test-Hooks
+  (`_testing.stats`, `_testing.snapshot_masters`, `_testing.cache_masters()`)
+  liegen ausschließlich im `lib.yaml_cache`-Modul — `lib.io` re-exportiert sie
+  absichtlich nicht (Issue #1360).
 
 ### Welches Testset für welche Änderung
 
@@ -145,6 +162,21 @@ Immer unter `/var/tmp` als basetemp, nie parallel zu anderen pytest-Läufen:
 TMPDIR=/var/tmp/<user>/pytest-agent-meta python3 -m pytest <Dateien> \
   --basetemp=/var/tmp/<user>/pytest-agent-meta/<name>
 ```
+
+### Parallel-Lauf-Vorprüfung
+
+Vor jedem Lauf prüfen, ob noch ein pytest-Lauf aktiv ist:
+
+```bash
+pgrep -x pytest  && echo "pytest läuft bereits — warten" || echo "frei"
+```
+
+`pgrep -x` matcht nur den exakten Prozessnamen `pytest`, also genau den
+laufenden Testprozess. `ps aux | grep pytest` trifft dagegen auch fremde
+Sessions und Container (der String steht in deren Kommandozeile) und den
+`grep`-Prozess selbst — falsch-positive Treffer, die einen freien Host als
+belegt melden. Läufe via `python3 -m pytest` erscheinen unter dem
+Interpreter-Namen `python3`; dort zusätzlich `pgrep -af 'm pytest'` prüfen.
 
 | Änderungstyp | Minimales Testset |
 |--------------|-------------------|
@@ -177,7 +209,8 @@ keine festen Sekundenwerte; es gibt kein Zeit-Assert im Repo.
    n = 3 mit `AGENT_META_FSYNC=0`; CPU und Wall getrennt berichten; der schlechteste Nachher-Lauf zählt.
    Die Auslegung von AC 11 (Wall vs. CPU) ist noch nicht bestätigt; der
    Bericht liefert nur die Tabelle, kein Urteil.
-4. Nie parallel zu anderen pytest-/Messläufen; Load-Average vor und nach dem
+4. Nie parallel zu anderen pytest-/Messläufen (`pgrep -x pytest` vor dem Start,
+   siehe „Parallel-Lauf-Vorprüfung"); Load-Average vor und nach dem
    Lauf notieren (Host-Last verzerrt Wall stärker als CPU).
 5. Subprozess-Tests mit explizitem `env={...}` erben `AGENT_META_FSYNC=0`
    nicht; Modul-Verhältnisse fallen dort schwächer aus.
@@ -203,10 +236,9 @@ allein im Job für Szenario 01 + `ac01` lassen.
 3. Parallele Szenario-Matrix, nur falls nötig.
 4. `artifact_locations._iter_files` auf `os.walk` mit Pruning der
    `_SKIP_DIRS` plus AST-Parse-Cache (`python_compat`, `temp_literals`).
-5. `scripts/*.py` außerhalb `lib` auf `io.yaml_safe_load` umstellen.
-6. `io.py` ist über dem 600-Zeilen-Limit: Cache nach `lib/yaml_cache.py`
+5. `io.py` ist über dem 600-Zeilen-Limit: Cache nach `lib/yaml_cache.py`
    auslagern (Re-Export aus `io`).
-7. Read-only-View für `load_provider_capabilities` statt Deep-Copy.
+6. Read-only-View für `load_provider_capabilities` statt Deep-Copy.
 
 ## Zentrale Timeouts
 
