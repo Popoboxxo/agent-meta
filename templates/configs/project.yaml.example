@@ -17,6 +17,58 @@ ai-providers:
 # Qualitätsprofil: "full" (Default), "standard", "rapid-prototyping"
 dod-preset: full
 
+# ──────────────────────────────────────────────────────────────────────────────
+# Issue-Konventionen (optional, additiv) — SPEC issue-label-taxonomy (Issue #1188)
+#
+# Deklarative Label-Taxonomie (type / area / priority) als Single Source of Truth
+# für die Rollen feedback, meta-feedback, bug-feature-analyzer und git. Der
+# Standard ist `enabled: false`: in diesem Fall ist die gerenderte Ausgabe
+# byte-identisch zu einem Projekt ohne diese Sektion.
+#
+#`platform-overrides.<adapter>` ist der EINZIGE Ort für Projekt-Overrides je
+# Adapter — Inhalt (taxonomy, mapping) UND Transport (base-url nur Pfad, api, ids,
+# pagination, auth.header, defaults). `auth.env` ist nie überschreibbar, Scheme und
+# Host bleiben framework-seitig fixiert.
+#`repository` ist Stufe 0 der Repository-Identität und schlägt `git.remote-url`
+# sowie die CI-Fallbacks (GITHUB_REPOSITORY / CI_PROJECT_PATH).
+#`templates.mode` steuert optionale Tracker-Templates:
+#   off      = nichts (Default)
+#   scaffold = nur fehlende Dateien
+#   manage   = zusätzlich Dateien mit unserem Marker
+#   force: true überschreibt auch Dateien ohne Marker.
+issue-conventions:
+  enabled: false
+  preset: default            # presets.<name> aus config/issue-conventions-presets.yaml
+  adapter: inherit           # inherit = git.platform + Alias-Tabelle (z.B. Codeberg)
+  # defaults:
+  #   separator: {single: "/", multi: "-"}   # einzige kanonische Form (Objekt)
+  #   language: english
+  #   title-format: "{type}: {description}"
+  #   closing-keywords: ["Closes", "Fixes"]
+  # taxonomy:
+  #   type:     {enabled: true,  cardinality: single, values: {}}
+  #   area:     {enabled: false, cardinality: multi,  values: {}}
+  #   priority: {enabled: true,  cardinality: single, values: {}}
+  # mapping: {feat: feature, fix: bug}
+  # platform-overrides:
+  #   gitea:
+  #     base-url: "{GITEA_URL}/api/v1"      # nur Pfad-Änderung erlaubt
+  #     auth: {header: "Authorization: token {token}"}
+  # repository: {owner: my-org, repo: my-repo}   # optional, project-id für Gruppentracker
+  templates:
+    mode: "off"          # off | scaffold | manage (YAML 1.1: unquoted 'off' parses as false)
+    force: false
+  create:
+    on-missing-label: warn-and-omit
+  sync:
+    prune: false
+    prune-allow: []
+    create-boards: false
+  enforcement:
+    unknown-label: error
+    missing-type: warn
+    single-axis-per-issue: error
+
 # Plattform: [] für generisch, ["sharkord"] für Sharkord-Plugins
 platforms: []
 
