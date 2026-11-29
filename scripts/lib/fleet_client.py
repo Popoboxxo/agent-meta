@@ -1,0 +1,598 @@
+"""Fleet instance client — settings, pinned transport, heartbeat, poll, read handlers (F1).
+
+Failure-closed configuration (:class:`FleetSettings`, :class:`FleetConfigError`,
+:func:`load_fleet_settings`) plus :class:`FleetClient` with pinned TLS transport,
+enroll, heartbeat, long-poll and the read handlers ``get-logs``/``get-config``.
+
+Token chain (D10, A4): the admin-server hook pops ``AGENT_META_FLEET_TOKEN`` and
+passes it as ``env_token`` (IC-4/IC-5, AC-47); this module never reads the
+environment. F1 has no write path and never opens a secrets overlay (AC-33);
+config errors never abort the admin server (AC-2, R-9) — they surface as
+:class:`FleetConfigError`.
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import hmac
+import http.client
+import json
+import os
+import random
+import ssl
+import sys
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Mapping, Optional, Tuple
+from urllib.parse import urlsplit
+
+from . import fleet_protocol
+from .config import load_config
+from .redaction import redact_config, redact_text
+
+STATE_FILE: str = ".meta-viz/fleet-state.json"  # revocation kill switch (IC-4)
+AUDIT_FILE: str = ".meta-viz/fleet-audit.log"  # client-side JSONL audit (IC-9)
+SYNC_STATUS_FILE: str = ".meta-viz/sync-status.json"  # last-run record (K7, AC-16)
+#: Fixed ``get-logs`` source allowlist; nothing else is ever tailed (IC-4, K3).
+LOG_SOURCES: Mapping[str, str] = {"sync": "sync.log",
+                                  "admin-server": ".meta-viz/admin-server.log"}
+CONFIG_RELATIVE_PATH: Tuple[str, ...] = (".meta-config", "project.yaml")
+DEFAULT_HEARTBEAT_INTERVAL, MIN_HEARTBEAT_INTERVAL, MAX_HEARTBEAT_INTERVAL = 30, 10, 300
+MAX_FINGERPRINTS: int = 2
+REQUEST_TIMEOUT: float = 35.0
+POLL_WAIT: int = 25
+BACKOFF_MIN, BACKOFF_MAX = 5.0, 300.0  # 5 s → 300 s (IC-4)
+BACKOFF_FACTOR, BACKOFF_JITTER = 2.0, 0.2
+REVOKED_CODES: Tuple[str, ...] = ("instance_revoked", "enroll_expired")
+#: IC-4/IC-7 limits: tail window, per-line cut, line bounds, ack-result caps.
+MAX_TAIL_BYTES, MAX_LOG_LINE = 64 * 1024, 2000
+DEFAULT_LOG_LINES, MAX_LOG_LINES = 100, 200
+MAX_LOGS_RESULT, MAX_CONFIG_RESULT, MAX_REASONS = 64 * 1024, 512 * 1024, 10
+
+WriteHandler = Callable[[Mapping[str, Any]], Mapping[str, Any]]
+_DEFAULT_PORTS = {"http": 80, "https": 443}  # when the URL carries no port
+KNOWN_KEYS = frozenset({"enabled", "url", "token-file", "cert-fingerprint",
+                        "allow-remote-write", "heartbeat-interval"})
+ERR_TLS_REQUIRED, ERR_FINGERPRINT_REQUIRED = "tls_required", "fingerprint_required"
+ERR_INVALID_URL, ERR_INVALID_INTERVAL = "invalid_url", "invalid_interval"
+ERR_TOKEN_MISSING, ERR_INSECURE_TOKEN_FILE = "token_missing", "insecure_token_file"
+ERR_INVALID_FINGERPRINT = "invalid_fingerprint"
+
+
+class FleetConfigError(ValueError):
+    """Invalid ``fleet.*`` configuration with a stable ``code``; disables Fleet (AC-2)."""
+
+    def __init__(self, code: str, message: str = "") -> None:
+        super().__init__(message or code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class FleetSettings:
+    """Validated, immutable fleet settings; ``fingerprints`` empty only for loopback-http."""
+
+    url: str
+    host: str
+    port: int
+    use_tls: bool
+    token_file: Optional[Path]
+    fingerprints: Tuple[str, ...]
+    allow_remote_write: bool
+    heartbeat_interval: int
+
+def load_fleet_settings(root: Path, env_token_present: bool = False) -> Optional[FleetSettings]:
+    """Validated settings for ``root``, or ``None`` when the ``fleet`` block is absent,
+    not a mapping or not ``enabled: true`` (AC-1); other defects raise.
+    ``env_token_present`` only records that the hook popped the variable (IC-5)."""
+    config_path = Path(root).joinpath(*CONFIG_RELATIVE_PATH)
+    if not config_path.is_file(): return None
+    config = load_config(config_path)
+    if not isinstance(config, Mapping):
+        _warn(f"fleet: {config_path} does not contain a mapping; fleet disabled")
+        return None
+    raw_block = config.get("fleet")
+    if not isinstance(raw_block, Mapping):
+        if raw_block is not None:
+            _warn("fleet: expected a mapping under 'fleet' in "
+                  f"{config_path}, got {type(raw_block).__name__}; fleet disabled")
+        return None
+    if unknown := sorted(str(key) for key in raw_block if key not in KNOWN_KEYS):
+        _warn(f"fleet: unknown key(s) in {config_path} under 'fleet': " + ", ".join(unknown))
+    if raw_block.get("enabled") is not True: return None  # strict: "yes"/"1" never enable
+    url, host, port, use_tls = _parse_url(raw_block.get("url"))
+    if not use_tls and not fleet_protocol.is_loopback(host):
+        raise FleetConfigError(ERR_TLS_REQUIRED, f"plain http is allowed only for loopback hosts; "
+                               f"got {url!r} (configure https with fleet.cert-fingerprint)")
+    fingerprints = _parse_fingerprints(raw_block.get("cert-fingerprint"))
+    if use_tls and not fingerprints:
+        raise FleetConfigError(ERR_FINGERPRINT_REQUIRED, f"https URL {url!r} requires fleet.cert-fingerprint (A8)")
+    heartbeat_interval = _parse_interval(raw_block.get("heartbeat-interval"))
+    token_file = _resolve_token_file(raw_block.get("token-file"), Path(root))
+    if token_file is None and not env_token_present:
+        raise FleetConfigError(ERR_TOKEN_MISSING, "no fleet token: set AGENT_META_FLEET_TOKEN or "
+                               "fleet.token-file (no token is accepted in project.yaml or on the "
+                               "command line)")
+    if token_file is not None: _check_token_file_mode(token_file)
+    return FleetSettings(url=url, host=host, port=port, use_tls=use_tls,
+                         token_file=token_file, fingerprints=fingerprints,
+                         allow_remote_write=raw_block.get("allow-remote-write") is True,
+                         heartbeat_interval=heartbeat_interval)
+
+def _parse_url(value: Any) -> Tuple[str, str, int, bool]:
+    """Split and validate ``fleet.url``; returns url, host, port, use_tls (IC-1)."""
+    raw = value.strip() if isinstance(value, str) else ""
+    if not raw: raise FleetConfigError(ERR_INVALID_URL, "fleet.url is required and must be a string")
+    parts = urlsplit(raw)
+    reason = ""
+    if parts.scheme not in _DEFAULT_PORTS: reason = "must start with http:// or https://"
+    elif parts.path or parts.query or parts.fragment: reason = "must not carry a path, query or fragment"
+    elif parts.username is not None or parts.password is not None or "@" in parts.netloc:
+        reason = "must not embed credentials"
+    elif not parts.hostname: reason = "has no host"
+    if reason: raise FleetConfigError(ERR_INVALID_URL, f"fleet.url {reason}: {raw!r}")
+    try: port = parts.port
+    except ValueError: raise FleetConfigError(ERR_INVALID_URL, f"fleet.url has an invalid port: {raw!r}")
+    port = _DEFAULT_PORTS[parts.scheme] if port is None else port
+    return f"{parts.scheme}://{parts.netloc}", parts.hostname or "", port, parts.scheme == "https"
+
+def _parse_fingerprints(value: Any) -> Tuple[str, ...]:
+    """Normalize ``fleet.cert-fingerprint``; malformed input fails closed (A8, AC-3)."""
+    if value is None: return ()
+    if isinstance(value, (list, tuple)): raw_items = list(value)
+    elif isinstance(value, str): raw_items = [value]
+    else: raise FleetConfigError(ERR_INVALID_FINGERPRINT, "fleet.cert-fingerprint must be a string or a "
+                                f"list of at most {MAX_FINGERPRINTS} strings, got {type(value).__name__}")
+    if len(raw_items) > MAX_FINGERPRINTS:
+        raise FleetConfigError(ERR_INVALID_FINGERPRINT,
+                               f"fleet.cert-fingerprint allows at most {MAX_FINGERPRINTS} entries")
+    normalized: list[str] = []
+    for item in raw_items:
+        if not isinstance(item, str): raise FleetConfigError(ERR_INVALID_FINGERPRINT, "fleet.cert-fingerprint "
+                                                            f"entries must be strings, got {type(item).__name__}")
+        try: fingerprint = fleet_protocol.normalize_fingerprint(item)
+        except fleet_protocol.FleetProtocolError as exc: raise FleetConfigError(ERR_INVALID_FINGERPRINT, str(exc))
+        if fingerprint not in normalized: normalized.append(fingerprint)
+    return tuple(normalized)
+
+def _parse_interval(value: Any) -> int:
+    """Validate ``fleet.heartbeat-interval``: int in 10..300, default 30 (IC-1)."""
+    if value is None: return DEFAULT_HEARTBEAT_INTERVAL
+    # bool is an int subclass but never a valid interval.
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise FleetConfigError(ERR_INVALID_INTERVAL, "fleet.heartbeat-interval must be an integer "
+                               f"number of seconds, got {type(value).__name__}")
+    if not MIN_HEARTBEAT_INTERVAL <= value <= MAX_HEARTBEAT_INTERVAL:
+        raise FleetConfigError(ERR_INVALID_INTERVAL, f"fleet.heartbeat-interval must be "
+                               f"{MIN_HEARTBEAT_INTERVAL}-{MAX_HEARTBEAT_INTERVAL} seconds, got {value}")
+    return value
+
+def _resolve_token_file(value: Any, root: Path) -> Optional[Path]:
+    """Resolve ``fleet.token-file`` (root-relative, absolute or ``~`` expanded)."""
+    if value is None: return None
+    if not isinstance(value, str):
+        raise FleetConfigError(ERR_TOKEN_MISSING, "fleet.token-file must be a path string, "
+                               f"got {type(value).__name__}; no fleet token available")
+    raw = value.strip()
+    if not raw: return None
+    candidate = Path(raw).expanduser()
+    return candidate if candidate.is_absolute() else root / candidate
+
+def _check_token_file_mode(token_file: Path) -> None:
+    """Enforce POSIX group/other bits via ``resolve_secret`` (AC-4, AC-49)."""
+    if not token_file.exists(): return
+    try: fleet_protocol.resolve_secret(fleet_protocol.ENV_INSTANCE_TOKEN, token_file)
+    except fleet_protocol.FleetProtocolError as exc: raise FleetConfigError(ERR_INSECURE_TOKEN_FILE, str(exc))
+    except OSError as exc: raise FleetConfigError(ERR_TOKEN_MISSING, f"cannot read token file {token_file}: {exc}")
+
+def _warn(message: str) -> None:
+    """Best-effort stderr warning; never raises."""
+    try:
+        print(message, file=sys.stderr)
+    except Exception:  # pragma: no cover - stderr replacement in exotic hosts
+        pass
+
+
+class _Halt(Exception):
+    """Paused or terminal client state; ``args[0]`` is the reason."""
+
+
+class _Retry(Exception):
+    """Transient failure: back off and retry (IC-4)."""
+
+
+class _Reject(Exception):
+    """Command-level ack error: ``code`` plus ack ``status`` (rejected or error)."""
+    def __init__(self, code: str, message: str, status: str = "rejected") -> None:
+        super().__init__(message)
+        self.code, self.message, self.status = code, message, status
+
+
+class FleetClient:
+    """Pinned, push-only client (F1, IC-4): ``fleet-heartbeat`` (enroll, then one
+    heartbeat per interval) and ``fleet-poll`` (read commands); no write thread."""
+
+    def __init__(self, root: Path, settings: FleetSettings, *,
+                 env_token: Optional[str] = None,
+                 write_handlers: Optional[Mapping[str, WriteHandler]] = None,
+                 audit: Optional[fleet_protocol.AuditLog] = None) -> None:
+        self.root, self.settings = Path(root), settings
+        self._env_token = env_token or None  # memory only; the hook popped it (IC-5)
+        self._write_handlers = dict(write_handlers or {})
+        self._audit = audit or fleet_protocol.AuditLog(self.root / AUDIT_FILE, "instance")
+        self._stop, self._lock = threading.Event(), threading.Lock()
+        self._threads: list[threading.Thread] = []
+        self._token_cache: Optional[Tuple[float, Optional[str]]] = None
+        self._paused_mtime: Optional[float] = None
+        self._paused_forever = False
+        self._allow_remote_write = settings.allow_remote_write
+    def start(self) -> None:
+        """Start both daemon threads; idempotent, fail-closed on revocation."""
+        with self._lock:
+            if self._threads: return
+            (self.root / ".meta-viz").mkdir(parents=True, exist_ok=True, mode=0o700)
+            fleet_protocol.cleanup_private_temps(
+                self.root / ".meta-viz", ("fleet-state.json", "fleet-audit.log"))
+            since, mtime = _revoked_since(self.root), self._token_mtime()
+            if since is not None and (mtime is None or mtime <= since):
+                _warn(f"fleet: {STATE_FILE} mentions a revocation; not starting")
+                return
+            self._stop.clear()
+            for name, loop in (("fleet-heartbeat", self._heartbeat_loop),
+                               ("fleet-poll", self._poll_loop)):
+                thread = threading.Thread(target=loop, name=name, daemon=True)
+                self._threads.append(thread)
+                thread.start()
+    def stop(self, *, deregister: bool = False) -> None:
+        """Stop both threads (bounded join); optionally revoke instance-side."""
+        if deregister: self._deregister()
+        with self._lock:
+            threads, self._threads = list(self._threads), []
+        self._stop.set()
+        for thread in threads:
+            if thread is not threading.current_thread():
+                thread.join(timeout=REQUEST_TIMEOUT)
+    def _token_mtime(self) -> Optional[float]:
+        if self._env_token or self.settings.token_file is None: return None
+        try:
+            return self.settings.token_file.stat().st_mtime
+        except OSError:
+            return None
+    def _token(self) -> Optional[str]:
+        """Env token from memory, else the token file re-read on mtime change (A4)."""
+        if self._env_token: return self._env_token
+        token_file = self.settings.token_file
+        if token_file is None: return None
+        mtime = self._token_mtime()
+        if self._token_cache is not None and self._token_cache[0] == mtime:
+            return self._token_cache[1]
+        try: token = fleet_protocol.resolve_secret(fleet_protocol.ENV_INSTANCE_TOKEN, token_file) or None
+        except fleet_protocol.FleetProtocolError as exc:
+            self._audit.append("config_invalid", outcome="error", detail=str(exc)); return None
+        if mtime is not None: self._token_cache = (mtime, token)
+        return token
+    def _request(self, method: str, path: str,
+                 body: Optional[Mapping[str, Any]] = None) -> Tuple[int, Optional[dict]]:
+        """One pinned connection per request, no keep-alive (IC-4, IC-12)."""
+        token = self._token()
+        if token is None: raise _Halt("token_missing")
+        headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+        payload = None
+        if body is not None:
+            payload = json.dumps(body).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        host, port = self.settings.host, self.settings.port
+        if self.settings.use_tls:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            context.minimum_version, context.check_hostname = ssl.TLSVersion.TLSv1_2, False
+            context.verify_mode = ssl.CERT_NONE  # trust comes from pinning alone (A8)
+            conn: Any = http.client.HTTPSConnection(host, port, context=context, timeout=REQUEST_TIMEOUT)
+        else:
+            conn = http.client.HTTPConnection(host, port, timeout=REQUEST_TIMEOUT)
+        try:
+            conn.connect()
+            # Pin check after connect and before any request byte (AC-7).
+            if self.settings.use_tls and not self._pin_matches(conn): raise _Retry("pin_mismatch")
+            conn.request(method, path, body=payload, headers=headers)
+            response = conn.getresponse()
+            status, raw = response.status, response.read()
+        finally:
+            conn.close()
+        try: data = json.loads(raw.decode("utf-8", "replace"))
+        except ValueError: data = None
+        return status, data if isinstance(data, dict) else None
+    def _pin_matches(self, conn: Any) -> bool:
+        """Compare the peer leaf DER with the pins; audit and fail closed (A8)."""
+        actual = fleet_protocol.cert_fingerprint(conn.sock.getpeercert(binary_form=True) or b"")
+        if any(hmac.compare_digest(actual, pin) for pin in self.settings.fingerprints):
+            return True
+        self._audit.append("pin_mismatch", outcome="denied", detail=f"peer {actual} matches no pin")
+        return False
+    def _call(self, method: str, path: str,
+              body: Optional[Mapping[str, Any]] = None) -> Optional[dict]:
+        """One request with the IC-4 error paths translated into control flow."""
+        self._check_pause()
+        try:
+            status, data = self._request(method, path, body)
+        except (OSError, http.client.HTTPException, ssl.SSLError) as exc:
+            raise _Retry(f"{type(exc).__name__}: {exc}")
+        error = data.get("error") if isinstance(data, Mapping) else None
+        code = error.get("code") if isinstance(error, Mapping) else None
+        code = code if isinstance(code, str) else ""
+        if 200 <= status < 300: return data
+        if status == 401:
+            self._pause()
+            raise _Halt("paused")
+        if status == 403 and code in REVOKED_CODES:
+            _write_state(self.root, code)
+            self._audit.append("revoke", outcome="error", actor="server", detail=code)
+            self._stop.set()
+            raise _Halt("revoked")
+        raise _Retry(f"http {status} {code}".strip())
+    def _check_pause(self) -> None:
+        """Block every request while a 401 pause is still in effect (IC-4)."""
+        if self._paused_forever: raise _Halt("paused")
+        if self._paused_mtime is None: return
+        if (mtime := self._token_mtime()) is None or mtime <= self._paused_mtime:
+            raise _Halt("paused")
+        self._paused_mtime = None
+    def _pause(self) -> None:
+        """401: audit ``auth_failed`` once, then wait for a token change (IC-4)."""
+        if self._paused_forever or self._paused_mtime is not None: return
+        mtime = self._token_mtime()
+        if self._env_token:
+            self._paused_forever, detail = True, "env token rejected; restart needed"
+        else:
+            self._paused_mtime = 0.0 if mtime is None else mtime
+            detail = "token rejected; waiting for a token file change"
+        self._audit.append("auth_failed", outcome="denied", detail=detail)
+    def _heartbeat_loop(self) -> None:
+        """Enroll once, then reload ``project.yaml`` and post one heartbeat."""
+        attempt, enrolled = 0, False
+        while not self._stop.is_set():
+            wait = float(self.settings.heartbeat_interval)
+            try:
+                if not self._fleet_enabled():
+                    self._deregister()
+                    return
+                if enrolled:
+                    self._call("POST", "/v1/heartbeat", self.build_status())
+                else:
+                    status = self.build_status()
+                    self._call("POST", "/v1/enroll", {"name": status["name"], "prefix": status["prefix"],
+                                                      "agent_meta_version": status["agent_meta_version"]})
+                    enrolled = True
+                attempt = 0
+            except _Halt as halt:
+                if halt.args[0] == "revoked": return
+            except Exception as exc:  # transient or unexpected: back off, stay alive
+                attempt += 1
+                wait = self._backoff(attempt)
+                if not isinstance(exc, _Retry): _warn(f"fleet: heartbeat cycle failed: {exc}")
+            if self._stop.wait(wait): return
+    def _poll_loop(self) -> None:
+        """Long-poll for read commands, run them and ack each one (IC-4)."""
+        attempt = 0
+        while not self._stop.is_set():
+            try:
+                data = self._call("GET", f"/v1/poll?wait={POLL_WAIT}")
+                attempt = 0
+                for command in (data or {}).get("commands") or ():
+                    if self._stop.is_set(): return
+                    if isinstance(command, Mapping):
+                        self._post_ack(str(command.get("command_id", "")), self.handle_command(command))
+                continue
+            except _Halt as halt:
+                if halt.args[0] == "revoked": return
+                wait = float(self.settings.heartbeat_interval)
+            except Exception as exc:  # transient or unexpected: back off, stay alive
+                attempt += 1
+                wait = self._backoff(attempt)
+                if not isinstance(exc, _Retry): _warn(f"fleet: poll cycle failed: {exc}")
+            if self._stop.wait(wait): return
+    def _post_ack(self, command_id: str, body: Mapping[str, Any]) -> None:
+        try:
+            self._call("POST", "/v1/ack", dict(body, command_id=command_id))
+        except (_Halt, _Retry):
+            return
+    def _deregister(self) -> None:
+        try:
+            self._call("POST", "/v1/deregister", {"reason": "fleet disabled in config"})
+            outcome = "ok"
+        except (_Halt, _Retry):
+            outcome = "error"
+        self._audit.append("deregister", outcome=outcome, actor="instance")
+        self._stop.set()
+    def _fleet_enabled(self) -> bool:
+        config = _config(self.root)
+        if not config: return True  # an unreadable config never revokes a healthy instance
+        block = config.get("fleet")
+        block = block if isinstance(block, Mapping) else {}
+        self._allow_remote_write = block.get("allow-remote-write") is True
+        return block.get("enabled") is True
+    def _backoff(self, attempt: int) -> float:
+        base = min(BACKOFF_MAX, BACKOFF_MIN * BACKOFF_FACTOR ** max(0, attempt))
+        jitter = base * BACKOFF_JITTER
+        return max(BACKOFF_MIN, min(BACKOFF_MAX, base + random.uniform(-jitter, jitter)))
+    def build_status(self) -> dict[str, Any]:
+        """Full ``fleet-status-v1`` body: project, providers, last sync, health (IC-7)."""
+        loaded = _config(self.root)
+        config = loaded or {}
+        project = config.get("project")
+        project = project if isinstance(project, Mapping) else {}
+        block = config.get("fleet")
+        block = block if isinstance(block, Mapping) else {}
+        providers = config.get("ai-providers")
+        last_sync = read_last_sync(self.root)
+        return {"schema": "fleet-status-v1",
+                "name": str(project.get("name") or "")[:100],
+                "prefix": str(project.get("prefix") or "")[:20],
+                "agent_meta_version": _version(self.root),
+                "providers": [str(p)[:64] for p in providers[:32]]
+                if isinstance(providers, (list, tuple)) else [],
+                "last_sync": last_sync,
+                "health": _health(loaded, last_sync),
+                "allow_remote_write": block.get("allow-remote-write") is True,
+                "heartbeat_interval": self.settings.heartbeat_interval}
+
+    def handle_command(self, command: Mapping[str, Any]) -> dict[str, Any]:
+        """Validate and run one read command, returning the ``fleet-ack-v1`` body."""
+        command_id = str(command.get("command_id", ""))
+        kind = command.get("type")
+        args = command.get("args")
+        args = args if isinstance(args, Mapping) else {}
+        handler = _READ_HANDLERS.get(kind) if isinstance(kind, str) else None
+        if handler is None: return _ack(command_id, "rejected", error=("unknown_command", "unsupported command"))
+        try:
+            return _ack(command_id, "ok", result=handler(self, args))
+        except _Reject as exc:
+            return _ack(command_id, exc.status, error=(exc.code, exc.message))
+        except Exception as exc:  # never leak a traceback into an ack
+            _warn(f"fleet: command {command_id} failed: {exc}")
+            return _ack(command_id, "error", error=("internal_error", "command failed"))
+    def _handle_get_logs(self, args: Mapping[str, Any]) -> dict[str, Any]:
+        """``get-logs``: allowlisted source, 1-200 lines, result <= 64 KiB (IC-4)."""
+        source = args.get("source")
+        if not isinstance(source, str) or source not in LOG_SOURCES:
+            raise _Reject("invalid_args", "source must be one of: " + ", ".join(sorted(LOG_SOURCES)))
+        lines = args.get("lines", DEFAULT_LOG_LINES)
+        if isinstance(lines, bool) or not isinstance(lines, int) or not 1 <= lines <= MAX_LOG_LINES:
+            raise _Reject("invalid_args", f"lines must be an integer 1-{MAX_LOG_LINES}")
+        rows = tail_log(self.root, source, lines)
+        low, high = 0, len(rows)  # widest suffix of newest lines that still fits
+        while low < high:
+            mid = (low + high + 1) // 2
+            if _json_size({"source": source, "lines": rows[len(rows) - mid:]}) <= MAX_LOGS_RESULT:
+                low = mid
+            else: high = mid - 1
+        return {"source": source, "lines": rows[len(rows) - low:]}
+    def _handle_get_config(self, args: Mapping[str, Any]) -> dict[str, Any]:
+        """``get-config``: only ``key: project``, allowlist-redacted, hashed (IC-3)."""
+        key = args.get("key")
+        if not isinstance(key, str) or key != "project": raise _Reject("invalid_args", "key must be 'project'")
+        path = self.root.joinpath(*CONFIG_RELATIVE_PATH)
+        try: sha256, config = config_file_sha256(path), load_config(path)
+        except (SystemExit, Exception):  # unreadable or invalid project.yaml
+            raise _Reject("internal_error", "project.yaml is not loadable", "error")
+        result = {"key": "project", "sha256": sha256,
+                  "config": redact_config(config if isinstance(config, Mapping) else {})}
+        if _json_size(result) > MAX_CONFIG_RESULT:
+            raise _Reject("internal_error", "config view exceeds 512 KiB", "error")
+        return result
+
+def config_file_sha256(path: Path) -> str:
+    """SHA-256 (64 lowercase hex) of the raw file bytes on disk (IC-4, IC-15)."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+def read_last_sync(root: Path) -> Optional[dict[str, Any]]:
+    """Last sync from ``sync-status.json``, else ``sync.log`` mtime, else ``None`` (AC-16)."""
+    root = Path(root)
+    try: data = json.loads((root / SYNC_STATUS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError): data = None
+    timestamp = _parse_iso(data.get("last_run_timestamp")) if isinstance(data, Mapping) else None
+    if timestamp is not None:
+        exit_code, summary = data.get("last_run_exit_code"), data.get("last_run_summary")
+        return {"timestamp": timestamp,
+                "exit_code": exit_code if isinstance(exit_code, int) and not isinstance(exit_code, bool) else None,
+                "summary": redact_text(summary if isinstance(summary, str) else "")[:200],
+                "source": "sync-status"}
+    try: mtime = (root / LOG_SOURCES["sync"]).stat().st_mtime
+    except OSError: return None
+    stamp = datetime.datetime.fromtimestamp(mtime, datetime.timezone.utc)
+    return {"timestamp": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"), "exit_code": None,
+            "summary": "", "source": "sync-log-mtime"}
+
+def tail_log(root: Path, source: str, lines: int) -> list[str]:
+    """Return up to ``lines`` redacted lines from the last 64 KiB of a log source."""
+    relative = LOG_SOURCES.get(source)
+    if relative is None: return []
+    try:
+        with (Path(root) / relative).open("rb") as handle:
+            size = handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, size - MAX_TAIL_BYTES))
+            chunk = handle.read()
+    except OSError:
+        return []
+    rows = chunk.decode("utf-8", "replace").splitlines()[-max(1, lines):]
+    return [redact_text(row[:MAX_LOG_LINE]) for row in rows]
+
+def _parse_iso(value: Any) -> Optional[str]:
+    """Normalize an ISO timestamp to UTC ``YYYY-MM-DDTHH:MM:SSZ`` (AC-16)."""
+    if not isinstance(value, str): return None
+    try:
+        stamp = datetime.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if stamp.tzinfo is None: stamp = stamp.replace(tzinfo=datetime.timezone.utc)
+    return stamp.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+def _health(config: Optional[Mapping[str, Any]], last_sync: Any) -> dict[str, Any]:
+    """IC-7 health rule: error > degraded > ok, with short redacted reasons."""
+    exit_code = last_sync.get("exit_code") if isinstance(last_sync, Mapping) else None
+    reasons = ["project.yaml not loadable"] if config is None else []
+    if last_sync is None: reasons.append("no sync record")
+    elif exit_code is None: reasons.append("last sync exit code unknown")
+    elif exit_code != 0: reasons.append(f"last sync failed with exit code {exit_code}")
+    if config is None or exit_code not in (None, 0): state = "error"
+    elif last_sync is None or exit_code is None: state = "degraded"
+    else: state = "ok"
+    return {"state": state,
+            "reasons": [redact_text(reason)[:200] for reason in reasons[:MAX_REASONS]]}
+
+def _version(root: Path) -> str:
+    """``agent-meta-version``, then ``.agent-meta/VERSION``, then ``VERSION``."""
+    for relative in ("agent-meta-version", ".agent-meta/VERSION", "VERSION"):
+        try: version = (Path(root) / relative).read_text(encoding="utf-8").strip()[:40]
+        except OSError: continue
+        if version: return version
+    return "unknown"
+
+def _ack(command_id: str, status: str, *, result: Any = None,
+         error: Optional[Tuple[str, str]] = None) -> dict[str, Any]:
+    """Build the ``fleet-ack-v1`` body (IC-7); ``error`` wins over ``result``."""
+    body: dict[str, Any] = {"command_id": command_id, "status": status}
+    if error is not None: body["error"] = {"code": error[0], "message": error[1]}
+    elif result is not None: body["result"] = result
+    return body
+
+def _json_size(value: Any) -> int:
+    """Serialized body size exactly as ``_request`` sends it (IC-7 caps)."""
+    return len(json.dumps(value).encode("utf-8"))
+
+
+#: Read-command dispatch table; ``get-config`` is the single Phase-2 entry (IC-4).
+_READ_HANDLERS: Mapping[str, Any] = {"get-logs": FleetClient._handle_get_logs,
+                                     "get-config": FleetClient._handle_get_config}
+
+def _config(root: Path) -> Optional[Mapping[str, Any]]:
+    """``project.yaml`` as a mapping, or ``None`` when missing, unreadable or invalid."""
+    try: config = load_config(Path(root).joinpath(*CONFIG_RELATIVE_PATH))
+    except (SystemExit, Exception): return None
+    return config if isinstance(config, Mapping) else None
+
+def _write_state(root: Path, reason: str) -> None:
+    target = root / STATE_FILE
+    temp = fleet_protocol.private_temp_path(target)
+    record = {"state": "revoked", "since": fleet_protocol.utc_now_iso(), "reason": reason}
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd = fleet_protocol.create_private_file(temp)
+        try: os.write(fd, json.dumps(record).encode("utf-8")); os.fsync(fd)
+        finally: os.close(fd)
+        os.replace(temp, target)
+    except OSError as exc:
+        _warn(f"fleet: cannot write {target}: {exc}")
+        try: os.unlink(temp)
+        except OSError: pass
+
+def _revoked_since(root: Path) -> Optional[float]:
+    try: data = json.loads((root / STATE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError): return None
+    since = data.get("since") if isinstance(data, Mapping) else None
+    if not isinstance(data, Mapping) or data.get("state") != "revoked" or not isinstance(since, str):
+        return None
+    try: stamp = datetime.datetime.strptime(since, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError: return None
+    return stamp.replace(tzinfo=datetime.timezone.utc).timestamp()

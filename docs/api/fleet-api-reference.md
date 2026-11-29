@@ -1,0 +1,653 @@
+# Fleet-Server API-Referenz (F1)
+
+Technische Referenz der Fleet-Wire-API aus `SPEC-FLEET-SERVER-2026-10-23` (IC-7, IC-8, IC-9, IC-11)
+für **Phase 1**. Adressaten sind Implementierer von Instanz-Client, Dashboard und Reverse-Proxy.
+
+- **Gegenstand:** HTTP(S)-Endpunkte, Authentisierung, Wire-Schemas, Kommandozustand, Fehlercodes,
+  Ressourcenlimits, Registry- und Audit-Format.
+- **Umsetzung:** `scripts/fleet-server.py` (Handler `FleetHandler`, `FleetHTTPServer`, `Registry`,
+  `CommandBroker`) und `scripts/lib/fleet_protocol.py` (`SCHEMAS`, `AuditLog`).
+- **Datenquelle:** die genannten Dateien im Repo-Stand vom 2026-11-29; die Schema-Blöcke sind
+  wörtlich aus `fleet_protocol.SCHEMAS` übernommen (nur eingerückt), damit Doku und Code nicht
+  auseinanderlaufen.
+- **Nicht Gegenstand:** CLI (`issue-token`, `rotate-token`, `revoke`, `list`, `serve`) — Flags und
+  Abläufe stehen in `--help` und in der Spec (IC-6); Write-Kommandos (`trigger-sync`, `put-config`)
+  sind Phase 2 und mit „ab F2" markiert.
+
+---
+
+## 1. Grundlagen
+
+| Aspekt | Wert |
+|---|---|
+| Transport | HTTP/1.0, `ThreadingHTTPServer`; TLS 1.2+ bei Nicht-Loopback-Bind (fail closed) |
+| Default-Port | `7430` (`fleet_protocol.DEFAULT_PORT`) |
+| Protokollversion | `v1` (`fleet_protocol.PROTOCOL_VERSION`) |
+| Content-Type | `application/json; charset=utf-8` (Ausnahme: `GET /` → `text/html; charset=utf-8`) |
+| Antwort-Header | `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Connection: close` |
+| Zeitstempel | ISO-8601 UTC mit `Z`, Format `YYYY-MM-DDTHH:MM:SSZ` (`utc_now_iso`) |
+| Fehlerform | `{"error": {"code": "<code>", "message": "<text>"}}` |
+| 401-Zusatzheader | `WWW-Authenticate: Bearer` |
+
+Ein `Accept`-Header wird nicht ausgewertet; jede Antwort hat einen `Content-Length` und schließt die
+Verbindung (kein Keep-Alive, kein Chunked-Encoding).
+
+---
+
+## 2. Authentisierungsmodell
+
+Beide Tokenarten gehen ausschließlich im Header `Authorization: Bearer <token>` über die Leitung.
+Ein Token in der Query (wie bei Admin-UI-SSE) wird **nicht** akzeptiert.
+
+| Token | Gültig für | Vergleich | Quelle |
+|---|---|---|---|
+| Instanz-Token (`amf_…`) | ausschließlich `/v1/*` | `token_matches` (SHA-256-Hash, `hmac.compare_digest`) über alle Registry-Einträge | Registry `<state-dir>/registry.json` |
+| Fleet-Admin-Token | ausschließlich `/api/*` | `hmac.compare_digest` gegen den In-Memory-Wert | `<state-dir>/admin.token` oder `AGENT_META_FLEET_ADMIN_TOKEN`/`--admin-token-file` |
+
+- `GET /` und `GET /healthz` sind **öffentlich**: das Dashboard-HTML enthält keine Instanzdaten, die
+  Health-Antwort ist ein fester `{"status": "ok"}` ohne Registry-Zugriff (Abschnitt 3).
+- Fehlender, unbekannter oder falscher Token → `401 invalid_token` + `WWW-Authenticate: Bearer`.
+- Ein Instanz-Token auf `/api/*` und ein Admin-Token auf `/v1/*` sind gleichermaßen ungültig (401).
+- Ein widerrufener/genommener Eintrag, dessen Hash noch passt, liefert `403 instance_revoked`; eine
+  überschrittene Enroll-Deadline `403 enroll_expired` (nicht 401).
+- Reihenfolge der Prüfungen: `/healthz` wird vor jeder Authentisierung bedient; `/v1/*` prüft zuerst
+  den **Pfad** (unbekannter Pfad → 404 ohne Authentisierung), dann den Token; `/api/*` prüft zuerst
+  den **Token** (unbekannter `/api`-Pfad ohne gültigen Token → 401, nicht 404).
+- Fehlgeschlagene Authentisierungen werden aggregiert auditiert (`auth_failed`, höchstens eine Zeile
+  pro Minute und Ereignistyp, IC-9).
+
+---
+
+## 3. Endpunktübersicht
+
+Zehn IC-7-Routen plus eine Health-Extension, so wie sie `FleetHandler._route` dispatcht. `<id>` ist
+eine `instance_id` (`inst_` + 16 Hex-Zeichen), `<command_id>` eine Kommando-ID (`cmd_` + 16
+Hex-Zeichen).
+
+| # | Methode | Pfad | Auth | Request | Response |
+|---|---|---|---|---|---|
+| 1 | `POST` | `/v1/enroll` | Instanz | `fleet-enroll-v1` | `200` `{"instance_id", "server_time", "heartbeat_interval", "protocol": "v1"}` |
+| 2 | `POST` | `/v1/heartbeat` | Instanz | `fleet-status-v1` | `200` `{"server_time", "liveness"}` |
+| 3 | `GET` | `/v1/poll?wait=N` | Instanz | — (`N` 0–25 s, Default 25) | `200` `{"commands": [fleet-command-v1, …]}` (max. 4) oder `204` ohne Body |
+| 4 | `POST` | `/v1/ack` | Instanz | `fleet-ack-v1` | `200` `{"ok": true}` |
+| 5 | `POST` | `/v1/deregister` | Instanz | `{"reason": "<string ≤ 200>"}` | `200` `{"state": "revoked"}` |
+| 6 | `GET` | `/` | öffentlich | — | `200` Dashboard-HTML (`docs/ui/fleet-ui.html`) + CSP |
+| 7 | `GET` | `/api/instances` | Admin | — | `200` `fleet-instances-v1` |
+| 8 | `GET` | `/api/instances/<id>` | Admin | — | `200` ein Eintrag aus `fleet-instances-v1` |
+| 9 | `POST` | `/api/instances/<id>/commands` | Admin | `{"type", "args"}` | `200` Kommandozustand (terminal), `202` (`state: accepted`), sonst Fehler |
+| 10 | `GET` | `/api/commands/<command_id>` | Admin | — | `200` Kommandozustand |
+| E1 | `GET` | `/healthz` | öffentlich | — | `200` `{"status": "ok"}` (**Health-Extension**, nicht Teil der IC-7-Routen) |
+
+Falsche Methode auf einem bekannten Pfad (z. B. `GET /v1/enroll`, `POST /healthz`) und jeder
+unbekannte Pfad → `404 unknown_route`.
+
+### Health-Extension `GET /healthz`
+
+Bewusste Ergänzung außerhalb der IC-7-Routentabelle (dokumentiert im Modul-Docstring von
+`scripts/fleet-server.py`) für Container-Healthchecks, z. B. als Docker-`HEALTHCHECK`. Sie liest
+keinen Registry-Zustand, braucht keinen Token und funktioniert, bevor eine Instanz enrollt; die
+Antwort trägt dieselben Standardheader wie alle anderen Antworten (`X-Content-Type-Options: nosniff`,
+`Cache-Control: no-store`). Jede andere Methode auf `/healthz` → `404 unknown_route`. Sie ist keine
+Teilmenge der zehn IC-7-Routen und ändert deren Vertrag nicht.
+
+---
+
+## 4. Instanz-Endpunkte (`/v1/*`)
+
+### 4.1 `POST /v1/enroll`
+
+Aktiviert eine per `issue-token` ausgestellte Instanz; im Zustand `active` idempotent (200, gleiche
+`instance_id`). Beim Re-Enroll werden nur `prefix` und `agent_meta_version` aus dem Body übernommen,
+**nie** `name` — der Registry-Name bleibt serverautoritativ.
+
+```json
+{
+  "name": "ha-go-gauge",
+  "prefix": "hg",
+  "agent_meta_version": "2.0.0"
+}
+```
+
+```json
+{
+  "instance_id": "inst_3f9a1c2b4d5e6f70",
+  "server_time": "2026-10-23T12:05:00Z",
+  "heartbeat_interval": 30,
+  "protocol": "v1"
+}
+```
+
+Fehler: `401 invalid_token`, `403 enroll_expired`, `403 instance_revoked`, `400 schema_invalid`,
+`413 payload_too_large`.
+
+### 4.2 `POST /v1/heartbeat`
+
+Body ist ein vollständiges `fleet-status-v1`-Dokument. Der Server speichert es als letzten Status und
+setzt die Empfangszeit; die Liveness wird daraus abgeleitet (Abschnitt 8). Vor dem Enroll →
+`409 not_enrolled`.
+
+```json
+{"server_time": "2026-10-23T12:30:00Z", "liveness": "online"}
+```
+
+### 4.3 `GET /v1/poll?wait=N`
+
+Long-Poll. `N` wird auf `0…25` geklemmt (Default 25, ungültige Werte → 25). Der Server liefert
+höchstens vier Kommandos je Antwort; ein Kommando wird beim Ausliefern `delivered` und nie erneut
+zugestellt (at-most-once).
+
+```json
+{"commands": [{"command_id": "cmd_1a2b3c4d5e6f7081", "instance_id": "inst_3f9a1c2b4d5e6f70",
+               "type": "get-logs", "state": "delivered", "result": null, "error": null,
+               "created_at": "2026-10-23T12:31:00Z", "updated_at": "2026-10-23T12:31:02Z"}]}
+```
+
+Ohne Kommando im Zeitfenster: `204` ohne Body. Nur eine offener Poll je Instanz — ein neuer Poll
+beendet den alten sofort mit `204` und übernimmt dessen Poll-Slot. Kein freier Poll-Slot →
+`503 busy`.
+
+### 4.4 `POST /v1/ack`
+
+```json
+{"command_id": "cmd_1a2b3c4d5e6f7081", "status": "ok",
+ "result": {"source": "sync", "lines": ["…"]}, "error": null}
+```
+
+Antwort `{"ok": true}`. Ein nicht erlaubter Übergang, ein unbekanntes `command_id` oder ein
+`command_id` einer anderen Instanz → `400 schema_invalid`; der Kommandozustand bleibt unverändert.
+
+### 4.5 `POST /v1/deregister`
+
+Beendet die Teilnahme instanzseitig (`fleet.enabled: false`). Der Eintrag wird `revoked` mit
+`revoked_by: "instance"`, das Audit erhält zusätzlich `deregister`. Nur im Zustand `active` möglich
+(sonst `409 not_enrolled`); der Body ist optional.
+
+```json
+{"reason": "fleet disabled in project.yaml"}
+```
+
+```json
+{"state": "revoked"}
+```
+
+### 4.6 `GET /`
+
+Liefert das Dashboard-HTML (`text/html`). Fehlt `docs/ui/fleet-ui.html`, antwortet der Server
+`404 unknown_route` („dashboard is not installed"). Header: `Content-Security-Policy` und
+`Referrer-Policy: no-referrer`.
+
+---
+
+## 5. Dashboard-Endpunkte (`/api/*`)
+
+### 5.1 `GET /api/instances`
+
+`fleet-instances-v1`: alle Registry-Einträge, nach `name`, dann `instance_id` sortiert.
+
+### 5.2 `GET /api/instances/<id>`
+
+Ein einzelner Eintrag in der Form eines `instances`-Elements. Unbekannte `<id>` → `404` (Code
+`unknown_route`, siehe Abschnitt 12).
+
+### 5.3 `POST /api/instances/<id>/commands`
+
+```json
+{"type": "get-config", "args": {"key": "project"}}
+```
+
+Ablauf im Handler: Body lesen (Limit 64 KiB) → Typ prüfen → `args` muss ein Objekt sein →
+Liveness der Zielinstanz prüfen → einreihen → bis zu 20 s auf ein Ergebnis warten.
+
+- `200` mit dem Kommandozustand, sobald ein Terminalzustand erreicht ist.
+- `202` mit dem Kommandozustand `accepted` (ab F2 relevant; in F1 sind nur Lese-Kommandos erlaubt,
+  die direkt terminal werden).
+- `400 unknown_command` für einen unbekannten Typ und für `trigger-sync`/`put-config` in F1
+  („write commands are not enabled in F1").
+- `409 instance_offline`, wenn die Instanz `offline` oder `never` ist.
+- `503 queue_full`, wenn die Queue der Instanz 16 Einträge hält.
+- `504 command_timeout`, wenn nach 20 s weder `accepted` noch ein Terminalzustand vorliegt; das
+  Kommando läuft weiter und bleibt über `GET /api/commands/<command_id>` abfragbar.
+
+### 5.4 `GET /api/commands/<command_id>`
+
+Kommandozustand aus dem In-Memory-Broker; `404` (Code `unknown_route`) für unbekannte oder bereits
+aufgeräumte IDs.
+
+---
+
+## 6. Wire-Schemas
+
+Normativ ist `fleet_protocol.SCHEMAS`; `validate_payload(name, obj)` prüft die JSON-Schema-Teilmenge
+(`type`, `required`, `enum`, `maxLength`, `maxItems`, `pattern`, `minimum`, `maximum`, `items`,
+`properties`) und liefert eine Liste von Feldfehlern (leer = gültig). Die folgenden Blöcke sind
+wörtlich aus dem Code übernommen.
+
+### 6.1 `fleet-enroll-v1`
+
+```json
+{
+  "$id": "fleet-enroll-v1",
+  "type": "object",
+  "required": ["name", "prefix", "agent_meta_version"],
+  "properties": {
+    "name": {"type": "string", "maxLength": 100},
+    "prefix": {"type": "string", "maxLength": 20},
+    "agent_meta_version": {"type": "string", "maxLength": 40}
+  }
+}
+```
+
+### 6.2 `fleet-status-v1`
+
+```json
+{
+  "$id": "fleet-status-v1",
+  "type": "object",
+  "required": ["schema", "name", "prefix", "agent_meta_version", "last_sync", "health",
+               "providers", "allow_remote_write", "heartbeat_interval"],
+  "properties": {
+    "schema": {"enum": ["fleet-status-v1"]},
+    "name": {"type": "string", "maxLength": 100},
+    "prefix": {"type": "string", "maxLength": 20},
+    "agent_meta_version": {"type": "string", "maxLength": 40},
+    "last_sync": {
+      "type": ["object", "null"],
+      "required": ["timestamp", "exit_code", "summary", "source"],
+      "properties": {
+        "timestamp": {"type": "string"},
+        "exit_code": {"type": ["integer", "null"]},
+        "summary": {"type": "string", "maxLength": 200},
+        "source": {"enum": ["sync-status", "sync-log-mtime"]}
+      }
+    },
+    "health": {
+      "type": "object",
+      "required": ["state", "reasons"],
+      "properties": {
+        "state": {"enum": ["ok", "degraded", "error"]},
+        "reasons": {"type": "array", "maxItems": 10,
+                    "items": {"type": "string", "maxLength": 200}}
+      }
+    },
+    "providers": {"type": "array", "maxItems": 32,
+                  "items": {"type": "string", "maxLength": 64}},
+    "allow_remote_write": {"type": "boolean"},
+    "heartbeat_interval": {"type": "integer", "minimum": 10, "maximum": 300}
+  }
+}
+```
+
+Health-Regel (instanzseitig gebildet, serverseitig nur gespeichert): `error`, wenn
+`.meta-config/project.yaml` nicht ladbar ist oder `last_sync.exit_code` weder `0` noch `null` ist;
+`degraded`, wenn `last_sync` `null` ist oder `exit_code` `null`; sonst `ok`.
+
+### 6.3 `fleet-command-v1`
+
+```json
+{
+  "$id": "fleet-command-v1",
+  "type": "object",
+  "required": ["command_id", "type", "args", "issued_at", "expires_at"],
+  "properties": {
+    "command_id": {"type": "string", "pattern": "^cmd_[0-9a-f]{16}$"},
+    "type": {"enum": ["get-logs", "get-config", "trigger-sync", "put-config"]},
+    "args": {"type": "object"},
+    "issued_at": {"type": "string"},
+    "expires_at": {"type": "string"}
+  }
+}
+```
+
+Kommando-Args: `get-logs` `{"source": "sync"|"admin-server", "lines": 1..200}`;
+`get-config` `{"key": "project"}`; `trigger-sync` `{"mode": "validate"|"run"}` (ab F2);
+`put-config` siehe Spec IC-15 (ab F2).
+
+Ack-Results: `get-logs` `{"source", "lines": [string]}` (≤ 64 KiB);
+`get-config` `{"key": "project", "config": <redigiertes Mapping>, "sha256": "<sha256 hex>"}`
+(≤ 512 KiB); `trigger-sync` `{"exit_code", "tail": [≤ 50 Zeilen]}` (ab F2);
+`put-config` `{"backup": string|null}` (ab F2). Results werden weder in die Registry noch ins Audit
+geschrieben.
+
+### 6.4 `fleet-ack-v1`
+
+```json
+{
+  "$id": "fleet-ack-v1",
+  "type": "object",
+  "required": ["command_id", "status"],
+  "properties": {
+    "command_id": {"type": "string"},
+    "status": {"enum": ["accepted", "ok", "error", "rejected"]},
+    "result": {"type": ["object", "null"]},
+    "error": {"type": ["object", "null"], "required": ["code", "message"]}
+  }
+}
+```
+
+### 6.5 `fleet-instances-v1`
+
+```json
+{
+  "$id": "fleet-instances-v1",
+  "type": "object",
+  "required": ["schema", "server_time", "instances"],
+  "properties": {
+    "schema": {"enum": ["fleet-instances-v1"]},
+    "server_time": {"type": "string"},
+    "instances": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "required": ["instance_id", "name", "name_mismatch", "state", "liveness",
+                     "last_heartbeat", "status"],
+        "properties": {
+          "instance_id": {"type": "string"},
+          "name": {"type": "string"},
+          "name_mismatch": {"type": "boolean"},
+          "state": {"enum": ["issued", "active", "revoked", "expired"]},
+          "liveness": {"enum": ["online", "stale", "offline", "never"]},
+          "last_heartbeat": {"type": ["string", "null"]},
+          "status": {"type": ["object", "null"]}
+        }
+      }
+    }
+  }
+}
+```
+
+`name` ist immer der Registry-Name aus `issue-token`. `name_mismatch` wird beim Ausliefern aus
+`name` ≠ `status.name` abgeleitet und nicht gespeichert; vor dem ersten Heartbeat (`status: null`)
+ist es immer `false`.
+
+---
+
+## 7. Kommandozustand und Übergänge
+
+Kommandozustand (nur im Speicher, `CommandBroker`) — nach außen sichtbare Felder:
+
+```json
+{
+  "command_id": "cmd_1a2b3c4d5e6f7081",
+  "instance_id": "inst_3f9a1c2b4d5e6f70",
+  "type": "get-logs",
+  "state": "ok",
+  "result": {"source": "sync", "lines": ["…"]},
+  "error": null,
+  "created_at": "2026-10-23T12:31:00Z",
+  "updated_at": "2026-10-23T12:31:03Z"
+}
+```
+
+Zustände: `queued`, `delivered`, `accepted`, `ok`, `error`, `rejected`, `expired`.
+Terminalzustände: `ok`, `error`, `rejected`, `expired`.
+
+```
+              enqueue                poll (Auslieferung)
+   (kein) ─────────────▶ queued ──────────────────────▶ delivered
+                            │                              │
+                            │ 60 s ohne Poll               │ ack accepted
+                            ▼                              ▼
+                         expired                        accepted
+                                                           │
+                                     ack ok/error ─────────┤
+                                                           │ 330 s ohne Terminal-Ack
+                                                           ▼
+                                                   error / command_timeout
+```
+
+Erlaubte Ack-Übergänge (`ACK_TRANSITIONS` im Code):
+
+| Ausgangszustand | erlaubte `status`-Werte im Ack |
+|---|---|
+| `delivered` | `accepted`, `ok`, `error`, `rejected` |
+| `accepted` | `ok`, `error` |
+| terminal (`ok`, `error`, `rejected`, `expired`) | keiner |
+
+Jedes andere Ack (`rejected` auf ein `accepted`-Kommando, Ack auf einen Terminalzustand) →
+`400 schema_invalid`, Zustand unverändert.
+
+Zeit- und Aufräumregeln (`CommandBroker._sweep_locked`):
+
+| Regel | Wert | Ergebnis |
+|---|---|---|
+| `queued` ohne Auslieferung | 60 s nach Einreihung | `expired` |
+| `delivered` ohne Ack | 60 s nach Zustellung | `expired` |
+| `accepted` ohne Terminal-Ack | 330 s nach `accepted` | `error`, `error.code = "command_timeout"` |
+| Aufbewahrung nach Terminalzustand | 600 s | Eintrag wird verworfen (danach `404`) |
+| Obergrenze gespeicherter Kommandos | 1000 | älteste zuerst verworfen, laufende gelten als „jetzt" |
+| Queue je Instanz | 16 | weitere Einreihung → `503 queue_full` |
+
+Zustellsemantik ist **at-most-once**: keine Redelivery. Geht eine Poll-Antwort oder ein Ack
+verloren, erreicht das Kommando trotzdem über die Ablaufregeln einen Terminalzustand.
+
+---
+
+## 8. Fehlercodes
+
+Codes, die der Server im HTTP-Fehlerobjekt liefert (`ERROR_STATUS` in `fleet-server.py`); die
+Statusspalte ist die tatsächlich gesendete. „ab F2" markiert Codes, die erst mit Phase 2 auftreten
+und in F1 nicht erzeugt werden.
+
+| Code | HTTP | Bedeutung | F1 |
+|---|---|---|---|
+| `invalid_token` | 401 | Token fehlt, unbekannt oder falsch (Instanz- wie Admin-Token) | ja |
+| `write_reauth_required` | 401 | **ab F2**: Write-Token fehlt oder ist falsch | nein |
+| `instance_revoked` | 403 | Instanz wurde widerrufen (Tombstone) | ja |
+| `enroll_expired` | 403 | Enroll-Deadline überschritten | ja |
+| `write_disabled` | 403 | **ab F2**: Instanz meldet `allow_remote_write: false` | nein |
+| `unknown_route` | 404 | Pfad/Methode unbekannt; ebenso unbekannte `<id>` bzw. `<command_id>` | ja |
+| `not_enrolled` | 409 | Heartbeat/Poll/Ack/Deregister vor dem Enroll | ja |
+| `instance_offline` | 409 | Kommando an eine `offline`- oder `never`-Instanz | ja |
+| `payload_too_large` | 413 | `Content-Length` fehlt oder über dem Body-Limit (Abschnitt 9) | ja |
+| `schema_invalid` | 400 | `validate_payload` meldet Fehler, `args` kein Objekt, Body kein JSON-Objekt, abgeschnittener Body, unerlaubter Ack-Übergang | ja |
+| `unknown_command` | 400 | Typ nicht in `READ_COMMANDS ∪ WRITE_COMMANDS` bzw. in F1 nicht freigeschaltet | ja |
+| `confirmation_required` | 428 | **ab F2**: `confirm_nonce` fehlt/ungültig; der Body enthält einen neuen Nonce | nein |
+| `busy` | 503 | Verbindungslimit (288) erreicht — Antwort nur unter Plain-HTTP; unter TLS wird ohne Antwort geschlossen | ja |
+| `busy` | 503 | kein freier Poll-Slot (256 belegt), aus dem Worker nach erfolgreicher Authentisierung | ja |
+| `queue_full` | 503 | Kommando-Queue der Instanz ist voll (16) | ja |
+| `command_timeout` | 504 | nach 20 s weder Terminal- noch `accepted`-Zustand; derselbe Code steht als `error.code` im Zustand `error`, wenn ein `accepted`-Kommando 330 s ohne Terminal-Ack bleibt | ja |
+| `internal_error` | 500 | unerwarteter Fehler im Handler (kein Traceback an den Client) | ja |
+
+Instanzseitige Ack-Fehlercodes (`error.code` in `fleet-ack-v1`, nicht HTTP-Codes des Servers):
+`unknown_command`, `invalid_args`, `remote_write_disabled`, `busy`, `duplicate_command`,
+`path_not_writable`, `base_hash_mismatch`, `redacted_value`, `internal_error`; ab F2 zusätzlich
+`invalid_config` und `comments_lost`. `rejected` gilt vor, `error` nach `accepted`.
+
+Liveness (nur aus der Server-Empfangszeit, nie aus Client-Zeitstempeln):
+
+| Wert | Bedingung |
+|---|---|
+| `online` | Alter ≤ 2,5 × `heartbeat_interval` (bei 30 s: 75 s) |
+| `stale` | Alter ≤ 10 × `heartbeat_interval` (bei 30 s: 300 s) |
+| `offline` | Alter darüber |
+| `never` | noch kein Heartbeat empfangen |
+
+---
+
+## 9. Ressourcen- und Transportlimits
+
+Werte aus `fleet-server.py` (IC-11); Änderungen an Instanz-Obergrenze, Verbindungs- und Poll-Limit
+gehören zusammen.
+
+| Parameter | Wert | Konstante / Umsetzung |
+|---|---|---|
+| Max. gleichzeitige Verbindungen | 288 | `MAX_INSTANCES + RESERVED_SLOTS` = 256 + 32, `BoundedSemaphore` |
+| Reserve für `/api/*`, Heartbeat, Ack, Enroll | 32 Slots | Polls belegen höchstens 256 der 288 Slots |
+| Poll-Slots | 256 | `poll_slots = BoundedSemaphore(MAX_INSTANCES)`, ein Poll je Instanz |
+| Pre-Auth-Verbindungen je Quell-IP | 8 | `PREAUTH_LIMIT`; die 9. wird geschlossen (TLS ohne Antwort, Plain 503); Loopback ausgenommen |
+| Deadline Request-Zeile + Header + Body | 10 s absolut ab `accept()` | `REQUEST_DEADLINE` |
+| Socket-Timeout des Handlers | 35 s | `HANDLER_TIMEOUT`, gilt nur für das Schreiben der Antwort |
+| Poll-Haltezeit | ≤ 25 s | `POLL_MAX_WAIT` |
+| Kommandos je Poll-Antwort | 4 | `POLL_BATCH` |
+| Kommando-Queue je Instanz | 16 | `QUEUE_LIMIT` → `queue_full` |
+| Kommando-Ablauf | 60 s `queued`, 60 s `delivered`, 330 s `accepted` | `QUEUE_TTL`, `DELIVERED_TTL`, `ACCEPTED_TTL` |
+| Aufbewahrung Terminalzustand | 600 s | `RETENTION` |
+| Gespeicherte Kommandos | 1000 | `MAX_COMMANDS` |
+| Dashboard-Wartezeit auf Ergebnis | 20 s | `DASHBOARD_WAIT` → `504 command_timeout` |
+| Body-Limit Instanz-POST | 1 MiB | `INSTANCE_BODY_LIMIT` |
+| Body-Limit Dashboard-POST | 64 KiB | `DASHBOARD_BODY_LIMIT` |
+| Instanzen in der Registry | 256 | `MAX_INSTANCES` |
+| Heartbeat-Intervall | 30 s (Bereich 10–300) | Client-angemeldet, Server klemmt auf Default bei ungültigem Wert |
+| Registry-Flush (Heartbeat-Batching) | 60 s | `FLUSH_INTERVAL` |
+| Listen-Backlog | 32 | `request_queue_size` |
+| Threads | `daemon_threads = True` | 288 Handler + Hauptthread |
+| TLS | 1.2+ | `ssl.PROTOCOL_TLS_SERVER`, `minimum_version = TLSv1_2` |
+
+Über dem Verbindungslimit: Plain-HTTP erhält einen festen `503 busy`-Body, TLS wird ohne Antwort
+geschlossen (der Hauptthread schreibt nie auf einen TLS-Socket). Verhalten bei Überschreitung der
+10-s-Deadline: Verbindung wird ohne Antwort geschlossen.
+
+---
+
+## 10. Registry-Format (`<state-dir>/registry.json`)
+
+```json
+{
+  "schema": "fleet-registry-v1",
+  "instances": {
+    "inst_3f9a1c2b4d5e6f70": {
+      "name": "agent-meta",
+      "state": "active",
+      "token_hash": "sha256:<64 hex>",
+      "pending_token_hash": null,
+      "pending_until": null,
+      "issued_at": "2026-10-23T12:00:00Z",
+      "enroll_deadline": "2026-10-24T12:00:00Z",
+      "enrolled_at": "2026-10-23T12:05:00Z",
+      "revoked_at": null,
+      "revoked_by": null,
+      "last_heartbeat": "2026-10-23T12:30:00Z",
+      "heartbeat_interval": 30,
+      "status": {
+        "schema": "fleet-status-v1", "name": "agent-meta", "prefix": "am",
+        "agent_meta_version": "2.0.0", "last_sync": null,
+        "health": {"state": "degraded", "reasons": ["no sync record"]},
+        "providers": ["Claude", "Opencode", "Gemini"],
+        "allow_remote_write": false, "heartbeat_interval": 30
+      }
+    }
+  }
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `schema` | fest `fleet-registry-v1`; ein fremdes Schema ist ein State-Fehler (Exit 1) |
+| `instance_id` (Schlüssel) | `inst_` + `secrets.token_hex(8)` |
+| `name` | serverautoritativ, nur von `issue-token` gesetzt, eindeutig unter nicht-terminalen Einträgen |
+| `state` | `issued` → `active` → `revoked`/`expired` (Abschnitt „Zustandsmaschine") |
+| `token_hash` | `sha256:<hex>` des Instanz-Tokens, nie Klartext |
+| `pending_token_hash` / `pending_until` | Rotationsfenster; erster Request mit dem neuen Token promoviert ihn |
+| `issued_at` / `enroll_deadline` / `enrolled_at` | Zeitstempel des Enroll-Lebenszyklus |
+| `revoked_at` / `revoked_by` | `server` oder `instance` |
+| `last_heartbeat` | Server-Empfangszeit des letzten Heartbeats (nicht die Client-Zeit) |
+| `heartbeat_interval` | zuletzt gemeldetes Intervall (Default 30) |
+| `status` | letzter `fleet-status-v1`-Payload, unverändert gespeichert |
+
+Eigenschaften:
+
+- Nur Metadaten, Hashes, Zeitstempel und der letzte Status-Payload — nie Klartext-Token, nie
+  Config- oder Log-Inhalt.
+- Datei 0600, Verzeichnis 0700; existiert das Verzeichnis mit Group-/Other-Bits, verweigern `serve`
+  und CLI den Start (Exit 2).
+- Schreiben atomar: Temp-Datei `.registry.json.<16 hex>.tmp` per `create_private_file`
+  (`O_CREAT|O_EXCL|O_WRONLY`, 0600 ab Erzeugung), `fsync`, `os.replace`. Beim Start werden
+  liegengebliebene Temp-Dateien entfernt.
+- Persistenz sofort bei Zustandsübergängen (issue/enroll/rotate/revoke/expire), Heartbeat-Updates
+  gesammelt höchstens alle 60 s (plus periodischer Force-Flush durch `serve`).
+- Obergrenze 256 Einträge; `revoked`/`expired` bleiben als Tombstone erhalten, Löschen ist Nicht-Ziel.
+- `serve` und mutierende CLI-Kommandos schließen sich aus (`<state-dir>/serve.pid` + Prozess-Check).
+
+Zustandsmaschine je Instanz:
+
+```
+            issue-token
+   (none) ─────────────▶ issued ──enroll (Token gültig, vor Deadline)──▶ active
+                           │                                              │  ▲
+                           │ Deadline überschritten                       │  │ erster Request mit neuem Token
+                           ▼                                              │  │ bzw. Grace-Ablauf
+                        expired              rotate-token ──▶ active+pending
+                                                                          │
+              revoke (CLI) │ deregister (Instanz) │ revoke während pending
+                           ▼
+                        revoked  (terminal, Tombstone)
+```
+
+---
+
+## 11. Audit-Format
+
+Zwei provider-neutrale JSONL-Dateien, je eine Zeile pro Ereignis:
+
+| Seite | Pfad |
+|---|---|
+| Server | `<state-dir>/audit.log` |
+| Instanz | `<root>/.meta-viz/fleet-audit.log` |
+
+Feldmenge (`AuditLog.append`):
+
+```json
+{
+  "ts": "2026-10-23T12:31:00Z",
+  "side": "server",
+  "event": "command_ack",
+  "outcome": "ok",
+  "instance_id": "inst_3f9a1c2b4d5e6f70",
+  "command_id": "cmd_1a2b3c4d5e6f7081",
+  "command": "get-logs",
+  "actor": "instance",
+  "detail": "ok"
+}
+```
+
+| Feld | Werte |
+|---|---|
+| `ts` | ISO-8601 UTC mit `Z` |
+| `side` | `server` \| `instance` |
+| `event` | siehe Ereignisliste unten |
+| `outcome` | `ok` \| `error` \| `rejected` \| `denied` |
+| `instance_id`, `command_id`, `command` | String oder `null` |
+| `actor` | `dashboard` \| `cli` \| `instance` \| `server` |
+| `detail` | ≤ 200 Zeichen, durch `redact_text` redigiert |
+
+Ereignisse (`AUDIT_EVENTS`): `issue`, `enroll`, `rotate_start`, `rotate_complete`, `revoke`,
+`deregister`, `expire`, `auth_failed`, `pin_mismatch`, `tls_refused`, `config_invalid`,
+`command_enqueued`, `command_delivered`, `command_ack`, `command_rejected`, `write_gate_denied`,
+`confirm_issued`, `confirm_used`.
+
+Regeln:
+
+- Datei 0600 ab Erzeugung (`O_CREAT|O_APPEND|O_WRONLY, 0o600`, danach `fchmod` auf demselben fd).
+- Rotation: über 2000 Zeilen → auf die neuesten 1000 kürzen, atomar über Temp-Datei + `os.replace`.
+- Heartbeats und Polls erzeugen **keine** Zeile.
+- Pre-Auth-Ereignisse (`auth_failed`, `tls_refused`) werden aggregiert: höchstens eine Zeile pro
+  Ereignistyp und Minute mit `outcome: "denied"` und `detail = "count=<N> ips=<bis zu 5 IPs>"`.
+  Ein nicht authentisierter Angreifer erzeugt damit höchstens zwei Zeilen pro Minute.
+- Schreibfehler führen zu genau einer Warnung auf stderr und niemals zu einer Ausnahme im Request.
+
+---
+
+## 12. Bekannte Abweichungen zwischen Doku und Code
+
+Diese Punkte sind bei der Erstellung gegen den realen Code geprüft worden und bleiben hier
+dokumentiert, damit Leser nicht über sie stolpern. Sie sind **nicht** durch diese Referenz behoben.
+
+1. `fleet-command-v1` fordert `issued_at` und `expires_at`, der ausgelieferte Kommandozustand
+   (`_public_command`, `COMMAND_KEYS`) enthält jedoch `instance_id`, `created_at` und `updated_at`
+   statt dieser beiden Felder. Ein `validate_payload("fleet-command-v1", …)` auf die tatsächliche
+   Poll-Antwort würde daher fehlschlagen; die Poll-Antwort selbst wird nicht validiert.
+2. Unbekannte `<id>` in `GET /api/instances/<id>` und unbekannte `<command_id>` in
+   `GET /api/commands/<id>` antworten mit `404 unknown_route`, nicht mit `unknown_instance` bzw.
+   `unknown_command`. `unknown_instance` existiert nur als CLI-Fehlercode.
+3. `revoke` behält den `token_hash` des Tombstones (bewusste Abweichung von der IC-8-Klammer, im
+   Code dokumentiert). Nur so kann der nächste Request `403 instance_revoked` statt `401` erhalten.
+
+---
+
+## Querverweise
+
+- Spec: `docs/specs/2026-10-23-fleet-server-spec.md` (IC-7, IC-8, IC-9, IC-11)
+- CLI, Enrollment, TLS/Pinning, Rotation: Spec IC-6, IC-10, IC-12 (eine Howto ist im Plan als
+  Task 18 vorgesehen und zum Stand dieses Dokuments noch nicht vorhanden)
+- Dashboard: `docs/ui/fleet-ui.html` (CSP und Rendering-Regeln in Spec IC-13)

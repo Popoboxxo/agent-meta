@@ -706,6 +706,8 @@ Roles: `knowledge-curator` (schema), `knowledge-ingestor` (ingest), `knowledge-q
 | Systems engineering cascade | [docs/se-cascade/se-workflow.md](docs/se-cascade/se-workflow.md) |
 | Agent graph and mindmap | [docs/ui/agent-graph.html](docs/ui/agent-graph.html), [docs/agent-mindmap.md](docs/agent-mindmap.md) |
 | Viz API and event schema | [docs/api/viz-api.md](docs/api/viz-api.md), [docs/api/viz-event-schema.md](docs/api/viz-event-schema.md) |
+| Fleet server API (wire protocol, tokens, commands) | [docs/api/fleet-api-reference.md](docs/api/fleet-api-reference.md) |
+| Fleet server operation and instance enrollment | [docs/howto/fleet-server.md](docs/howto/fleet-server.md) |
 | Architecture decisions | [docs/adr/](docs/adr/) |
 | Standalone personas | [standalone/README.md](standalone/README.md) |
 | Changelog | [CHANGELOG.md](CHANGELOG.md) |

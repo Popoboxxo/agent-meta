@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-meta Fleet</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e1116;
+    --panel: #161b22;
+    --panel-alt: #1c232c;
+    --border: #2b3440;
+    --text: #e6edf3;
+    --muted: #8b98a8;
+    --accent: #4c9aff;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --bad: #f85149;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  #app { max-width: 1280px; margin: 0 auto; padding: 16px 20px 48px; }
+  header.bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { font-size: 17px; font-weight: 650; letter-spacing: 0.2px; }
+  .brand span { color: var(--muted); font-weight: 400; }
+  .token-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .token-row label { color: var(--muted); font-size: 12px; }
+  input, select, button {
+    font: inherit;
+    color: var(--text);
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+  }
+  input[type="password"] { min-width: 260px; font-family: var(--mono); }
+  input[type="number"] { width: 88px; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: #1f3a5f; border-color: #2f5c93; }
+  button.ghost { background: transparent; }
+  .status {
+    margin: 10px 0 0;
+    min-height: 20px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .status.bad { color: var(--bad); }
+  .status.warn { color: var(--warn); }
+  .status.ok { color: var(--ok); }
+  main { margin-top: 18px; }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  h3 { font-size: 13px; margin: 0 0 8px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .meta { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  tbody td { padding: 8px 10px; border-bottom: 1px solid #202832; vertical-align: top; }
+  tbody tr:hover { background: #141a22; }
+  td.num, td.mono { font-family: var(--mono); font-size: 12.5px; }
+  td.wrap { word-break: break-word; }
+  .link-btn {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: var(--accent);
+    font-weight: 600;
+    text-align: left;
+  }
+  .link-btn:hover:not(:disabled) { text-decoration: underline; }
+  .badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-family: var(--mono);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .badge.online { color: var(--ok); border-color: #2c5c34; }
+  .badge.stale { color: var(--warn); border-color: #5c4a17; }
+  .badge.offline, .badge.error { color: var(--bad); border-color: #5c2222; }
+  .badge.never { color: var(--muted); }
+  .badge.health-ok { color: var(--ok); border-color: #2c5c34; }
+  .badge.health-degraded { color: var(--warn); border-color: #5c4a17; }
+  .badge.health-error { color: var(--bad); border-color: #5c2222; }
+  .empty { color: var(--muted); font-size: 13px; }
+  .warn-line {
+    color: var(--warn);
+    font-size: 13px;
+    margin: 0 0 10px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .detail-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .controls label { color: var(--muted); font-size: 12px; }
+  pre.out {
+    margin: 0;
+    padding: 10px 12px;
+    background: #0b0f14;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    max-height: 520px;
+    overflow: auto;
+  }
+  .hint { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <div class="brand">agent-meta <span>Fleet</span></div>
+    <div class="token-row">
+      <label for="token-input">Fleet-Admin-Token</label>
+      <input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Token eingeben">
+      <button id="token-save" type="button" class="primary">Verbinden</button>
+      <button id="token-clear" type="button" class="ghost">Token löschen</button>
+    </div>
+  </header>
+
+  <p id="status-line" class="status" role="status">Kein Token gesetzt. Bitte Fleet-Admin-Token eingeben.</p>
+
+  <main>
+    <section id="list-view">
+      <div class="section-head">
+        <h2>Instanzen</h2>
+        <span id="list-meta" class="meta"></span>
+      </div>
+      <div class="panel">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Prefix</th>
+              <th scope="col">Version</th>
+              <th scope="col">Liveness</th>
+              <th scope="col">Health</th>
+              <th scope="col">Letzter Sync</th>
+              <th scope="col">Provider</th>
+              <th scope="col">Aktion</th>
+            </tr>
+          </thead>
+          <tbody id="instances-body"></tbody>
+        </table>
+        <p id="list-empty" class="empty">Kein Token gesetzt.</p>
+      </div>
+    </section>
+
+    <section id="detail-view" hidden>
+      <div class="detail-head">
+        <button id="detail-back" type="button" class="ghost">Zurück zur Liste</button>
+        <h2 id="detail-name">Instanz</h2>
+        <span id="detail-badges"></span>
+      </div>
+      <p id="detail-meta" class="meta"></p>
+      <p id="detail-warning" class="warn-line" hidden></p>
+
+      <div class="panel">
+        <h3>Logs</h3>
+        <p class="hint">Quelle und Zeilenzahl wählen (1 bis 200). Der Server liest und redigiert auf der Instanz.</p>
+        <div class="controls">
+          <label for="logs-source">Quelle</label>
+          <select id="logs-source">
+            <option value="sync">sync</option>
+            <option value="admin-server">admin-server</option>
+          </select>
+          <label for="logs-lines">Zeilen</label>
+          <input id="logs-lines" type="number" min="1" max="200" step="1" value="100">
+          <button id="logs-load" type="button" class="primary">Logs laden</button>
+          <span id="logs-meta" class="meta"></span>
+        </div>
+        <pre id="logs-output" class="out">Noch keine Logs geladen.</pre>
+      </div>
+
+      <div class="panel">
+        <h3>Config</h3>
+        <p class="hint" id="config-label">Redigierte Ansicht (Allowlist)</p>
+        <div class="controls">
+          <button id="config-load" type="button" class="primary">Config</button>
+          <span id="config-meta" class="meta"></span>
+        </div>
+        <pre id="config-output" class="out">Noch keine Config geladen.</pre>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var TOKEN_KEY = "fleet-admin-token";
+  var POLL_MS = 5000;
+  var COMMAND_POLL_MS = 2000;
+  var COMMAND_POLL_TRIES = 15;
+  var MAX_LINES = 200;
+  var CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
+  var CONFIG_KEY = "project";
+
+  var nodes = {
+    tokenInput: document.getElementById("token-input"),
+    tokenSave: document.getElementById("token-save"),
+    tokenClear: document.getElementById("token-clear"),
+    statusLine: document.getElementById("status-line"),
+    listMeta: document.getElementById("list-meta"),
+    tableBody: document.getElementById("instances-body"),
+    listEmpty: document.getElementById("list-empty"),
+    listView: document.getElementById("list-view"),
+    detailView: document.getElementById("detail-view"),
+    detailBack: document.getElementById("detail-back"),
+    detailName: document.getElementById("detail-name"),
+    detailBadges: document.getElementById("detail-badges"),
+    detailMeta: document.getElementById("detail-meta"),
+    detailWarning: document.getElementById("detail-warning"),
+    logsSource: document.getElementById("logs-source"),
+    logsLines: document.getElementById("logs-lines"),
+    logsLoad: document.getElementById("logs-load"),
+    logsMeta: document.getElementById("logs-meta"),
+    logsOutput: document.getElementById("logs-output"),
+    configLoad: document.getElementById("config-load"),
+    configMeta: document.getElementById("config-meta"),
+    configOutput: document.getElementById("config-output")
+  };
+
+  var instances = [];
+  var selectedId = null;
+  var pollBusy = false;
+  var detailBusy = false;
+
+  function displaySafe(value, allowNewline) {
+    var text = value === null || value === undefined ? "" : String(value);
+    return text.replace(CONTROL_CHARS, function (ch) {
+      if (ch === "\n" && allowNewline === true) {
+        return "\n";
+      }
+      var code = ch.charCodeAt(0).toString(16).toUpperCase();
+      while (code.length < 4) {
+        code = "0" + code;
+      }
+      return "\\u" + code;
+    });
+  }
+
+  function make(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined && text !== null) {
+      node.textContent = String(text);
+    }
+    return node;
+  }
+
+  function setStatus(text, kind) {
+    nodes.statusLine.textContent = displaySafe(text);
+    nodes.statusLine.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function showBadge(parent, text, extraClass) {
+    parent.appendChild(make("span", "badge" + (extraClass ? " " + extraClass : ""), displaySafe(text)));
+  }
+
+  function clearChildren(node) {
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  }
+
+  function getToken() {
+    try {
+      return window.sessionStorage.getItem(TOKEN_KEY) || "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function storeToken(token) {
+    try {
+      window.sessionStorage.setItem(TOKEN_KEY, token);
+    } catch (err) {
+      setStatus("Token konnte nicht in sessionStorage abgelegt werden.", "bad");
+    }
+  }
+
+  function dropToken() {
+    try {
+      window.sessionStorage.removeItem(TOKEN_KEY);
+    } catch (err) {
+      /* Storage nicht verfügbar: Zustand bleibt lokal leer. */
+    }
+  }
+
+  function authHeaders() {
+    return { "Authorization": "Bearer " + getToken(), "Accept": "application/json" };
+  }
+
+  function apiRequest(path, method, body) {
+    var init = { method: method, headers: authHeaders(), cache: "no-store" };
+    if (body !== undefined) {
+      init.headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(body);
+    }
+    return fetch(path, init).then(function (res) {
+      return res.text().then(function (text) {
+        var payload = null;
+        if (text) {
+          try {
+            payload = JSON.parse(text);
+          } catch (err) {
+            payload = null;
+          }
+        }
+        return { status: res.status, ok: res.ok, payload: payload };
+      });
+    });
+  }
+
+  function errorField(payload, field) {
+    if (payload && payload.error && typeof payload.error[field] === "string") {
+      return payload.error[field];
+    }
+    return "";
+  }
+
+  function failureText(res, fallback) {
+    var code = errorField(res.payload, "code");
+    var message = errorField(res.payload, "message");
+    var head = code ? res.status + " " + code : res.status + " " + fallback;
+    if (res.status === 401) {
+      return "401 " + (code || "invalid_token") + ": Token fehlt oder ist ungültig. Bitte Token prüfen.";
+    }
+    if (res.status === 409 && code === "instance_offline") {
+      return "409 instance_offline: Instanz ist offline oder hat sich nie gemeldet.";
+    }
+    if (res.status === 504 || code === "command_timeout") {
+      return "504 command_timeout: Kein Ergebnis innerhalb des Server-Timeouts.";
+    }
+    if (message) {
+      return head + ": " + message;
+    }
+    return head;
+  }
+
+  function renderNoToken() {
+    clearChildren(nodes.tableBody);
+    nodes.listEmpty.hidden = false;
+    nodes.listEmpty.textContent = "Kein Token gesetzt.";
+    nodes.listMeta.textContent = "";
+  }
+
+  function cellText(value, fallback) {
+    var text = value === null || value === undefined || value === "" ? fallback : String(value);
+    return displaySafe(text);
+  }
+
+  function healthText(status) {
+    if (!status || !status.health || typeof status.health !== "object") {
+      return "-";
+    }
+    var state = status.health.state ? String(status.health.state) : "unbekannt";
+    var reasons = Array.isArray(status.health.reasons) ? status.health.reasons : [];
+    if (!reasons.length) {
+      return state;
+    }
+    var parts = [];
+    for (var i = 0; i < reasons.length; i += 1) {
+      parts.push(String(reasons[i]));
+    }
+    return state + ": " + parts.join("; ");
+  }
+
+  function lastSyncText(status) {
+    if (!status || !status.last_sync || typeof status.last_sync !== "object") {
+      return "nie";
+    }
+    var sync = status.last_sync;
+    var stamp = sync.timestamp ? String(sync.timestamp) : "unbekannt";
+    var exitCode = sync.exit_code === null || sync.exit_code === undefined ? "?" : String(sync.exit_code);
+    var out = stamp + " (exit " + exitCode + ")";
+    if (sync.summary) {
+      out += " " + String(sync.summary);
+    }
+    return out;
+  }
+
+  function providersText(status) {
+    if (!status || !Array.isArray(status.providers) || !status.providers.length) {
+      return "-";
+    }
+    var parts = [];
+    for (var i = 0; i < status.providers.length; i += 1) {
+      parts.push(String(status.providers[i]));
+    }
+    return parts.join(", ");
+  }
+
+  function statusOf(row) {
+    return row && row.status && typeof row.status === "object" ? row.status : null;
+  }
+
+  function renderTable(doc) {
+    clearChildren(nodes.tableBody);
+    if (!instances.length) {
+      nodes.listEmpty.hidden = false;
+      nodes.listEmpty.textContent = "Keine Instanz registriert.";
+      return;
+    }
+    nodes.listEmpty.hidden = true;
+    for (var i = 0; i < instances.length; i += 1) {
+      var row = instances[i];
+      var status = statusOf(row);
+      var tr = document.createElement("tr");
+
+      var nameCell = document.createElement("td");
+      nameCell.className = "wrap";
+      var openButton = make("button", "link-btn", displaySafe(row.name || row.instance_id || "unbenannt"));
+      openButton.type = "button";
+      openButton.setAttribute("data-instance", String(row.instance_id || ""));
+      openButton.addEventListener("click", function (event) {
+        openDetail(event.currentTarget.getAttribute("data-instance"));
+      });
+      nameCell.appendChild(openButton);
+      if (row.name_mismatch === true) {
+        nameCell.appendChild(document.createTextNode(" "));
+        nameCell.appendChild(make("span", "badge stale", "Name-Mismatch"));
+      }
+      tr.appendChild(nameCell);
+
+      tr.appendChild(make("td", "mono", cellText(status ? status.prefix : null, "-")));
+      tr.appendChild(make("td", "mono", cellText(status ? status.agent_meta_version : null, "-")));
+      tr.appendChild(make("td", "", cellText(row.liveness, "-")));
+      tr.appendChild(make("td", "wrap", cellText(healthText(status), "-")));
+      tr.appendChild(make("td", "wrap mono", cellText(lastSyncText(status), "-")));
+      tr.appendChild(make("td", "wrap", cellText(providersText(status), "-")));
+
+      var actionCell = document.createElement("td");
+      var detailButton = make("button", "ghost", "Details");
+      detailButton.type = "button";
+      detailButton.setAttribute("data-instance", String(row.instance_id || ""));
+      detailButton.addEventListener("click", function (event) {
+        openDetail(event.currentTarget.getAttribute("data-instance"));
+      });
+      actionCell.appendChild(detailButton);
+      tr.appendChild(actionCell);
+
+      nodes.tableBody.appendChild(tr);
+    }
+    var serverTime = doc && doc.server_time ? String(doc.server_time) : "";
+    nodes.listMeta.textContent = displaySafe(
+      instances.length + " Instanz(en)" + (serverTime ? " | Stand " + serverTime : "")
+    );
+  }
+
+  function refreshInstances() {
+    if (pollBusy) {
+      return;
+    }
+    if (!getToken()) {
+      renderNoToken();
+      return;
+    }
+    pollBusy = true;
+    apiRequest("/api/instances", "GET").then(function (res) {
+      if (!res.ok) {
+        renderNoToken();
+        nodes.listEmpty.hidden = false;
+        nodes.listEmpty.textContent = failureText(res, "Instanzen konnten nicht geladen werden");
+        setStatus("Instanzen konnten nicht geladen werden: " + failureText(res, "unbekannter Fehler"), "bad");
+        return;
+      }
+      var doc = res.payload && typeof res.payload === "object" ? res.payload : {};
+      instances = Array.isArray(doc.instances) ? doc.instances : [];
+      renderTable(doc);
+      setStatus("Verbunden. Aktualisierung alle 5 s.", "ok");
+      refreshDetailHeader();
+    }, function (err) {
+      setStatus("Netzwerkfehler beim Laden der Instanzen: " + String(err), "bad");
+    }).then(function () {
+      pollBusy = false;
+    });
+  }
+
+  function findInstance(instanceId) {
+    for (var i = 0; i < instances.length; i += 1) {
+      if (String(instances[i].instance_id) === String(instanceId)) {
+        return instances[i];
+      }
+    }
+    return null;
+  }
+
+  function refreshDetailHeader() {
+    if (!selectedId) {
+      return;
+    }
+    var row = findInstance(selectedId);
+    if (!row) {
+      nodes.detailMeta.textContent = "Instanz ist nicht mehr in der Registry vorhanden.";
+      return;
+    }
+    clearChildren(nodes.detailBadges);
+    showBadge(nodes.detailBadges, String(row.liveness || "unbekannt"), String(row.liveness || ""));
+    var status = statusOf(row);
+    if (status && status.health && status.health.state) {
+      showBadge(nodes.detailBadges, String(status.health.state), "health-" + String(status.health.state));
+    }
+    showBadge(nodes.detailBadges, String(row.state || "unbekannt"), "");
+
+    var metaParts = ["instance_id: " + String(row.instance_id || "-")];
+    if (status) {
+      metaParts.push("prefix: " + String(status.prefix || "-"));
+      metaParts.push("version: " + String(status.agent_meta_version || "-"));
+      metaParts.push("letzter Sync: " + lastSyncText(status));
+      metaParts.push("Provider: " + providersText(status));
+    }
+    if (row.last_heartbeat) {
+      metaParts.push("letzter Heartbeat: " + String(row.last_heartbeat));
+    }
+    nodes.detailMeta.textContent = displaySafe(metaParts.join(" | "));
+
+    if (row.name_mismatch === true) {
+      var reported = status && status.name ? String(status.name) : "unbekannt";
+      nodes.detailWarning.hidden = false;
+      nodes.detailWarning.textContent = displaySafe(
+        "Warnung: Der Name im Heartbeat (\"" + reported + "\") weicht vom Registry-Namen (\"" +
+        String(row.name || "") + "\") ab. Angezeigt wird der Registry-Name."
+      );
+    } else {
+      nodes.detailWarning.hidden = true;
+      nodes.detailWarning.textContent = "";
+    }
+  }
+
+  function openDetail(instanceId) {
+    if (!instanceId) {
+      return;
+    }
+    selectedId = instanceId;
+    var row = findInstance(instanceId);
+    nodes.detailName.textContent = displaySafe(row ? String(row.name || instanceId) : instanceId);
+    nodes.listView.hidden = true;
+    nodes.detailView.hidden = false;
+    nodes.logsMeta.textContent = "";
+    nodes.configMeta.textContent = "";
+    nodes.logsOutput.textContent = "Noch keine Logs geladen.";
+    nodes.configOutput.textContent = "Noch keine Config geladen.";
+    refreshDetailHeader();
+  }
+
+  function closeDetail() {
+    selectedId = null;
+    nodes.detailView.hidden = true;
+    nodes.listView.hidden = false;
+  }
+
+  function commandPath(instanceId) {
+    return "/api/instances/" + encodeURIComponent(String(instanceId)) + "/commands";
+  }
+
+  function waitForCommand(commandId, tries) {
+    return apiRequest("/api/commands/" + encodeURIComponent(String(commandId)), "GET").then(function (res) {
+      if (res.ok && res.payload && res.payload.state && res.payload.state !== "accepted") {
+        return res;
+      }
+      if (!res.ok) {
+        return res;
+      }
+      if (tries <= 0) {
+        return {
+          status: 504,
+          ok: false,
+          payload: { error: { code: "command_timeout", message: "no terminal state within poll window" } }
+        };
+      }
+      return new Promise(function (resolve) {
+        window.setTimeout(function () {
+          resolve(waitForCommand(commandId, tries - 1));
+        }, COMMAND_POLL_MS);
+      });
+    });
+  }
+
+  function postCommand(instanceId, command) {
+    return apiRequest(commandPath(instanceId), "POST", command).then(function (res) {
+      if (res.status === 202 && res.payload && res.payload.state === "accepted" && res.payload.command_id) {
+        return waitForCommand(res.payload.command_id, COMMAND_POLL_TRIES);
+      }
+      return res;
+    });
+  }
+
+  function renderCommandResult(res, outputNode, metaNode, label) {
+    if (!res.ok) {
+      var text = failureText(res, label + " fehlgeschlagen");
+      outputNode.textContent = displaySafe(text, true);
+      metaNode.textContent = "";
+      return false;
+    }
+    var state = res.payload && typeof res.payload === "object" ? res.payload : {};
+    if (state.state === "error" || state.state === "rejected") {
+      var code = state.error && state.error.code ? String(state.error.code) : "unbekannt";
+      var message = state.error && state.error.message ? String(state.error.message) : "";
+      outputNode.textContent = displaySafe(
+        state.state + "/" + code + (message ? ": " + message : ""), true
+      );
+      metaNode.textContent = "";
+      return false;
+    }
+    return true;
+  }
+
+  function loadLogs() {
+    if (!selectedId || detailBusy) {
+      return;
+    }
+    var rawLines = parseInt(nodes.logsLines.value, 10);
+    if (!isFinite(rawLines)) {
+      rawLines = 100;
+    }
+    var lines = Math.min(MAX_LINES, Math.max(1, Math.floor(rawLines)));
+    nodes.logsLines.value = String(lines);
+    var source = nodes.logsSource.value === "admin-server" ? "admin-server" : "sync";
+
+    detailBusy = true;
+    nodes.logsLoad.disabled = true;
+    nodes.logsMeta.textContent = "lade ...";
+    nodes.logsOutput.textContent = "Lade Logs ...";
+
+    postCommand(selectedId, { type: "get-logs", args: { source: source, lines: lines } }).then(function (res) {
+      if (!renderCommandResult(res, nodes.logsOutput, nodes.logsMeta, "Logs laden")) {
+        return;
+      }
+      var result = res.payload && res.payload.result ? res.payload.result : {};
+      var rows = Array.isArray(result.lines) ? result.lines : [];
+      var parts = [];
+      for (var i = 0; i < rows.length; i += 1) {
+        parts.push(String(rows[i]));
+      }
+      var body = parts.length ? parts.join("\n") : "(keine Zeilen)";
+      nodes.logsOutput.textContent = displaySafe(body, true);
+      nodes.logsMeta.textContent = displaySafe(
+        "Quelle " + (result.source ? String(result.source) : source) + " | " + parts.length + " Zeile(n)"
+      );
+    }, function (err) {
+      nodes.logsOutput.textContent = displaySafe("Netzwerkfehler: " + String(err), true);
+      nodes.logsMeta.textContent = "";
+    }).then(function () {
+      detailBusy = false;
+      nodes.logsLoad.disabled = false;
+    });
+  }
+
+  function loadConfig() {
+    if (!selectedId || detailBusy) {
+      return;
+    }
+    detailBusy = true;
+    nodes.configLoad.disabled = true;
+    nodes.configMeta.textContent = "lade ...";
+    nodes.configOutput.textContent = "Lade Config ...";
+
+    postCommand(selectedId, { type: "get-config", args: { key: CONFIG_KEY } }).then(function (res) {
+      if (!renderCommandResult(res, nodes.configOutput, nodes.configMeta, "Config laden")) {
+        return;
+      }
+      var result = res.payload && res.payload.result ? res.payload.result : {};
+      var config = result.config;
+      var json;
+      try {
+        json = JSON.stringify(config === undefined ? null : config, null, 2);
+      } catch (err) {
+        json = "Config konnte nicht als JSON dargestellt werden.";
+      }
+      nodes.configOutput.textContent = displaySafe(json, true);
+      var parts = ["Redigierte Ansicht (Allowlist)"];
+      if (result.key) {
+        parts.push("key " + String(result.key));
+      }
+      if (result.sha256) {
+        parts.push("sha256 " + String(result.sha256));
+      }
+      nodes.configMeta.textContent = displaySafe(parts.join(" | "));
+    }, function (err) {
+      nodes.configOutput.textContent = displaySafe("Netzwerkfehler: " + String(err), true);
+      nodes.configMeta.textContent = "";
+    }).then(function () {
+      detailBusy = false;
+      nodes.configLoad.disabled = false;
+    });
+  }
+
+  function saveToken() {
+    var token = nodes.tokenInput.value ? nodes.tokenInput.value.trim() : "";
+    if (!token) {
+      setStatus("Token darf nicht leer sein.", "warn");
+      return;
+    }
+    storeToken(token);
+    nodes.tokenInput.value = token;
+    closeDetail();
+    setStatus("Token gespeichert (sessionStorage). Lade Instanzen ...", "ok");
+    refreshInstances();
+  }
+
+  function clearToken() {
+    dropToken();
+    instances = [];
+    closeDetail();
+    nodes.tokenInput.value = "";
+    renderNoToken();
+    setStatus("Token gelöscht.", "warn");
+  }
+
+  nodes.tokenSave.addEventListener("click", saveToken);
+  nodes.tokenClear.addEventListener("click", clearToken);
+  nodes.tokenInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      saveToken();
+    }
+  });
+  nodes.detailBack.addEventListener("click", closeDetail);
+  nodes.logsLoad.addEventListener("click", loadLogs);
+  nodes.configLoad.addEventListener("click", loadConfig);
+
+  var initialToken = getToken();
+  if (initialToken) {
+    nodes.tokenInput.value = initialToken;
+    refreshInstances();
+  } else {
+    renderNoToken();
+  }
+
+  window.setInterval(refreshInstances, POLL_MS);
+}());
+</script>
+</body>
+</html>

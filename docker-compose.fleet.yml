@@ -1,0 +1,28 @@
+# Fleet server as a container: TLS inside the container, state on a named volume.
+#   docker compose -f docker-compose.fleet.yml up -d --build
+# Certs are mounted read-only; the server refuses a non-loopback bind without TLS.
+services:
+  fleet-server:
+    build: .
+    image: agent-meta-fleet:local
+    restart: unless-stopped
+    ports:
+      - "7430:7430"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - fleet-data:/data
+      - ./certs:/certs:ro
+    environment:
+      # Never bake a token into the image: it comes from the host environment.
+      # Omit it and the server creates /data/admin.token (0600) on first start instead.
+      AGENT_META_FLEET_ADMIN_TOKEN: ${AGENT_META_FLEET_ADMIN_TOKEN:?set AGENT_META_FLEET_ADMIN_TOKEN}
+    # Instance tokens are issued on the host against the same state volume, e.g.:
+    #   docker compose -f docker-compose.fleet.yml run --rm --entrypoint python3 fleet-server \
+    #     scripts/fleet-server.py issue-token --name my-repo --out /data/my-repo.token
+
+volumes:
+  fleet-data:

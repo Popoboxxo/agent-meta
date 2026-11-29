@@ -1,0 +1,34 @@
+agent-meta-version: 0.101.0
+ai-providers:
+- Claude
+platforms: []
+roles:
+- orchestrator
+- developer
+- git
+project:
+  name: scenario-fleet-config-opt-in
+  prefix: s108
+  short: fleet-config-opt-in
+variables:
+  PROJECT_NAME: scenario-fleet-config-opt-in
+  PROJECT_DESCRIPTION: Opt-in fleet block test (SPEC-FLEET-SERVER-2026-10-23, AC-31).
+  PROJECT_GOAL: Verify the fleet block passes sync, dry-run and --validate without errors and produces no fleet-specific file in the generated tree (sync.py does not consume fleet.*).
+  GIT_PLATFORM: GitHub
+  GIT_REMOTE_URL: https://github.com/example/scenario-fleet-config-opt-in
+  GIT_MAIN_BRANCH: main
+  DOCS_LANGUAGE: Deutsch
+rules-preset: default
+speech-mode: full
+tier-preset: Normal
+se-focus: false
+max-parallel-agents: 2
+conventions-preset: default
+debug-mode: false
+allow-committed-secrets: false
+fleet:
+  enabled: true
+  url: http://127.0.0.1:7430
+  token-file: .tmp/fleet-108.token
+  allow-remote-write: false
+  heartbeat-interval: 30
