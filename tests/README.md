@@ -21,6 +21,11 @@ lokal gilt `-n 2` als Standard, `-n 8` nur als Obergrenze auf geteilten Hosts.
 Abhängigkeiten wie in CI (`tests/requirements.txt`) greifen; `ci-local.sh`
 setzt es und nutzt ein frisches Venv.
 
+`--validate` regeneriert das Projekt nicht — die `N action(s)` seiner Ausgabe
+zählen den Sync in das Test-Repo —, schreibt aber `sync.log` im Projekt-Root
+(gitignored); Details: `docs/api/cli-reference.md`, Abschnitt
+„The SUMMARY `action(s)` counter and `sync.log`".
+
 ## Worker-Cap: niemals `-n auto`
 
 **Niemals `-n auto` — auf keinem Host.**
@@ -146,6 +151,21 @@ TMPDIR=/var/tmp/<user>/pytest-agent-meta python3 -m pytest <Dateien> \
   --basetemp=/var/tmp/<user>/pytest-agent-meta/<name>
 ```
 
+### Parallel-Lauf-Vorprüfung
+
+Vor jedem Lauf prüfen, ob noch ein pytest-Lauf aktiv ist:
+
+```bash
+pgrep -x pytest  && echo "pytest läuft bereits — warten" || echo "frei"
+```
+
+`pgrep -x` matcht nur den exakten Prozessnamen `pytest`, also genau den
+laufenden Testprozess. `ps aux | grep pytest` trifft dagegen auch fremde
+Sessions und Container (der String steht in deren Kommandozeile) und den
+`grep`-Prozess selbst — falsch-positive Treffer, die einen freien Host als
+belegt melden. Läufe via `python3 -m pytest` erscheinen unter dem
+Interpreter-Namen `python3`; dort zusätzlich `pgrep -af 'm pytest'` prüfen.
+
 | Änderungstyp | Minimales Testset |
 |--------------|-------------------|
 | `scripts/lib/io.py` (Loader, Cache, `write_atomic`) | `test_yaml_loader_parity.py`, `test_yaml_parse_cache.py`, `test_fsync_optout.py`, `test_io_loaders.py`, `test_io_robustness.py` |
@@ -177,7 +197,8 @@ keine festen Sekundenwerte; es gibt kein Zeit-Assert im Repo.
    n = 3 mit `AGENT_META_FSYNC=0`; CPU und Wall getrennt berichten; der schlechteste Nachher-Lauf zählt.
    Die Auslegung von AC 11 (Wall vs. CPU) ist noch nicht bestätigt; der
    Bericht liefert nur die Tabelle, kein Urteil.
-4. Nie parallel zu anderen pytest-/Messläufen; Load-Average vor und nach dem
+4. Nie parallel zu anderen pytest-/Messläufen (`pgrep -x pytest` vor dem Start,
+   siehe „Parallel-Lauf-Vorprüfung"); Load-Average vor und nach dem
    Lauf notieren (Host-Last verzerrt Wall stärker als CPU).
 5. Subprozess-Tests mit explizitem `env={...}` erben `AGENT_META_FSYNC=0`
    nicht; Modul-Verhältnisse fallen dort schwächer aus.
