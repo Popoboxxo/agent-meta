@@ -436,6 +436,119 @@ def test_step_order_recorded(rb, tmp_path, monkeypatch):
     assert order == ["ac01", "standalone", "sync", "topology", "digests"]
 
 
+def test_step_standalone_reports_zero_written_when_nothing_changed(rb, tmp_path):
+    root = _step_root(tmp_path)
+    pre_existing = " M agents/1-generic/developer.md\n"
+
+    def runner(argv, cwd=None, **kwargs):
+        text = " ".join(str(part) for part in argv)
+        return SimpleNamespace(returncode=0, stdout=pre_existing if "status" in text else "")
+
+    result = rb.step_standalone(root, {"check_only": False}, runner)
+
+    assert result.gate == "ok"
+    assert result.wrote == 0
+
+
+def test_step_sync_reports_zero_written_when_nothing_changed(rb, tmp_path):
+    root = _step_root(tmp_path)
+    pre_existing = " M agents/1-generic/developer.md\n"
+
+    def runner(argv, cwd=None, **kwargs):
+        text = " ".join(str(part) for part in argv)
+        return SimpleNamespace(returncode=0, stdout=pre_existing if "status" in text else "")
+
+    result = rb.step_sync(root, {"check_only": False}, runner)
+
+    assert result.gate == "ok"
+    assert result.wrote == 0
+
+
+def test_step_sync_counts_files_written_by_the_run(rb, tmp_path):
+    root = _step_root(tmp_path)
+    statuses = iter([
+        " M agents/1-generic/developer.md\n",
+        " M .meta-config/generated-file-hashes.json\n"
+        " M .meta-config/context-hashes.json\n",
+    ])
+
+    def runner(argv, cwd=None, **kwargs):
+        text = " ".join(str(part) for part in argv)
+        if "status" in text:
+            return SimpleNamespace(returncode=0, stdout=next(statuses))
+        return SimpleNamespace(returncode=0, stdout="")
+
+    result = rb.step_sync(root, {"check_only": False}, runner)
+
+    assert result.gate == "ok"
+    assert result.wrote == 2
+
+
+def test_step_standalone_counts_files_written_by_the_run(rb, tmp_path):
+    root = _step_root(tmp_path)
+    statuses = iter(["", " M standalone/agents/x.md\n"])
+
+    def runner(argv, cwd=None, **kwargs):
+        text = " ".join(str(part) for part in argv)
+        if "status" in text:
+            return SimpleNamespace(returncode=0, stdout=next(statuses))
+        return SimpleNamespace(returncode=0, stdout="")
+
+    result = rb.step_standalone(root, {"check_only": False}, runner)
+
+    assert result.gate == "ok"
+    assert result.wrote == 1
+
+
+def test_step_standalone_check_only_never_scans_status(rb, tmp_path):
+    root = _step_root(tmp_path)
+
+    def runner(argv, cwd=None, **kwargs):
+        text = " ".join(str(part) for part in argv)
+        assert "status" not in text, "status scanned in check-only"
+        return SimpleNamespace(returncode=0, stdout="")
+
+    result = rb.step_standalone(root, {"check_only": True}, runner)
+
+    assert result.wrote == 0
+    assert result.gate == "ok"
+
+
+def test_step_failure_reports_zero_written(rb, tmp_path):
+    root = _step_root(tmp_path)
+
+    def runner(argv, cwd=None, **kwargs):
+        text = " ".join(str(part) for part in argv)
+        if "status" in text:
+            return SimpleNamespace(
+                returncode=0, stdout=" M standalone/agents/new.md\n"
+            )
+        return SimpleNamespace(returncode=1, stdout="boom")
+
+    standalone = rb.step_standalone(root, {"check_only": False}, runner)
+    sync = rb.step_sync(root, {"check_only": False}, runner)
+
+    assert (standalone.wrote, standalone.gate) == (0, "failed")
+    assert (sync.wrote, sync.gate) == (0, "failed")
+
+
+def test_pipeline_idempotent_second_pass_reports_ok(rb, pbp, tmp_path, monkeypatch):
+    root = _step_root(tmp_path)
+    _patch_pipeline(
+        rb, pbp, monkeypatch, tmp_path,
+        steps=[
+            [rb.StepResult("sync", 1, "wrote 1", "ok")],
+            [rb.StepResult("sync", 0, "sync", "ok")],
+        ],
+        changed_files=[],
+    )
+
+    result = pbp.run_pipeline(root, {"reason": "intentional rebaseline"})
+
+    assert result.idempotency == "ok"
+    assert result.exit_code == 0
+
+
 def test_step_ac01_writes_only_differing_keys(rb, tmp_path, monkeypatch):
     root = _step_root(tmp_path)
     manifest = root / "tests" / "fixtures" / "ac01-baseline" / "hashes.json"

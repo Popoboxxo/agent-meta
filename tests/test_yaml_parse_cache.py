@@ -236,6 +236,21 @@ def test_masters_unchanged_after_in_process_sync(tmp_path, monkeypatch):
         assert repr(master) == snapshot, f"cached master mutated: {key[0]}"
 
 
+def test_load_provider_capabilities_returns_isolated_copy():
+    """Issue #1359: the stat-cached master must not leak into caller mutations."""
+    from lib.providers import load_provider_capabilities
+
+    caps = load_provider_capabilities(_REPO_ROOT)
+    assert caps
+    provider = next(iter(caps))
+    caps[provider]["mutated-by-test"] = True
+    caps["injected-provider"] = {}
+
+    second = load_provider_capabilities(_REPO_ROOT)
+    assert "injected-provider" not in second
+    assert "mutated-by-test" not in second[provider]
+
+
 # --- AC 7 -------------------------------------------------------------------
 
 def test_change_with_new_size_is_seen(tmp_path):

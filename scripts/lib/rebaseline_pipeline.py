@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, List, NamedTuple, Optional, Tuple
+from typing import Any, Iterable, List, NamedTuple, Optional, Tuple
 
 from lib import rebaseline as base_mod
 
@@ -30,7 +30,12 @@ class Preflight(NamedTuple):
 
 
 class StepResult(NamedTuple):
-    """Outcome of one write step (``wrote`` counts changed artifacts)."""
+    """Outcome of one write step.
+
+    ``wrote`` semantics differ by step: ``sync`` and ``standalone`` count the
+    files actually written (0 in check-only mode), while ``ac01``,
+    ``topology`` and ``digests`` report how many artifacts *would* be written.
+    """
 
     name: str
     wrote: int
@@ -69,8 +74,8 @@ def resolve_base(root: Path, options: Any, runner: Any = subprocess.run) -> Tupl
 
 
 def _porcelain_paths(root: Path, runner: Any) -> List[str]:
-    """Repo-relative paths reported as dirty by ``git status --porcelain``."""
-    result = _git_runner(root, ["git", "status", "--porcelain"], runner)
+    """Dirty repo-relative paths from ``git status --porcelain -uall``."""
+    result = _git_runner(root, ["git", "status", "--porcelain", "-uall"], runner)
     paths: List[str] = []
     for line in _stdout(result).splitlines():
         if len(line) < 4:
@@ -174,29 +179,32 @@ def step_ac01(root: Path, options: Any, runner: Any = subprocess.run) -> StepRes
     )
 
 
+def _wrote_after(root: Path, before: Optional[Iterable[str]], failed: bool, check_only: bool, runner: Any) -> int:
+    """Files a step really wrote: 0 on failure or in check-only mode."""
+    if failed or check_only or before is None:
+        return 0
+    return len(set(_porcelain_paths(root, runner)) - set(before))
+
+
 def step_standalone(root: Path, options: Any, runner: Any = subprocess.run) -> StepResult:
     """Render standalone artifacts via ``sync.py --render-standalone``."""
-    flags = ["--render-standalone"]
-    if (options or {}).get("check_only"):
-        flags.append("--check")
-    result = base_mod.run_step(base_mod.build_sync_cmd(root, *flags), root, runner=runner)
-    failed = base_mod._is_failure(result)
-    return StepResult(
-        "standalone",
-        0 if failed else 1,
-        "render-standalone" if not failed else "render-standalone failed",
-        "failed" if failed else "ok",
-    )
+    check_only = bool((options or {}).get("check_only"))
+    before = None if check_only else _porcelain_paths(root, runner)
+    failed = base_mod._is_failure(base_mod.run_step(base_mod.build_sync_cmd(
+        root, "--render-standalone", *(["--check"] if check_only else [])), root, runner=runner))
+    return StepResult("standalone", _wrote_after(root, before, failed, check_only, runner),
+                      "render-standalone failed" if failed else "render-standalone",
+                      "failed" if failed else "ok")
 
 
 def step_sync(root: Path, options: Any, runner: Any = subprocess.run) -> StepResult:
     """Regenerate generated-file-hashes.json and context-hashes.json via sync."""
-    flags = ["--dry-run"] if (options or {}).get("check_only") else []
-    result = base_mod.run_step(base_mod.build_sync_cmd(root, *flags), root, runner=runner)
-    failed = base_mod._is_failure(result)
-    return StepResult(
-        "sync", 0 if failed else 1, "sync", "failed" if failed else "ok"
-    )
+    check_only = bool((options or {}).get("check_only"))
+    before = None if check_only else _porcelain_paths(root, runner)
+    failed = base_mod._is_failure(base_mod.run_step(base_mod.build_sync_cmd(
+        root, *(["--dry-run"] if check_only else [])), root, runner=runner))
+    return StepResult("sync", _wrote_after(root, before, failed, check_only, runner),
+                      "sync", "failed" if failed else "ok")
 
 
 def step_topology(root: Path, options: Any, runner: Any = subprocess.run) -> StepResult:

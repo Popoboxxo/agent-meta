@@ -13,8 +13,6 @@ import re
 from datetime import date
 from pathlib import Path
 
-import yaml
-
 from .io import yaml_safe_load
 
 _SEVERITIES = {"ERROR", "WARNING", "INFO"}

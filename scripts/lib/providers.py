@@ -1,6 +1,7 @@
 """Provider configuration loading and resolution."""
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
@@ -466,6 +467,9 @@ def load_provider_capabilities(agent_meta_root: Path) -> dict:
     delegation engine otherwise re-parse this file hundreds of times per sync,
     which dominated sync wall-clock on slow interpreters (multi-provider sync
     breached its 300 s test limit on Python 3.9).
+
+    The result is an isolated deep copy, so callers may mutate it without
+    touching the shared parse cache.
     """
     data = load_yaml_cached(
         agent_meta_root / PROVIDER_CAPABILITIES_YAML,
@@ -475,7 +479,7 @@ def load_provider_capabilities(agent_meta_root: Path) -> dict:
     if not isinstance(data, dict):
         return {}
     caps = data.get("capabilities", {})
-    return caps if isinstance(caps, dict) else {}
+    return copy.deepcopy(caps) if isinstance(caps, dict) else {}
 
 
 def _mapping_section(document: object, section: str) -> Mapping:
