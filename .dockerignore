@@ -1,0 +1,33 @@
+# Keep the build context minimal; only scripts/ and docs/ui/fleet-ui.html are copied.
+.git
+.github
+.meta-viz
+.tmp
+.claude
+.opencode
+.gemini
+.continue
+.mammouth
+external
+tests
+node_modules
+__pycache__
+*.pyc
+*.pyo
+graphify-out
+scratch
+knowledge
+report.html
+sync.log
+
+# docs/ is ignored except the one page the server serves (COPY docs/ui/fleet-ui.html).
+docs/**
+!docs/ui/
+!docs/ui/fleet-ui.html
+
+# Never ship secrets or local cert material.
+certs
+.env
+*.env
+*.token
+admin.token
