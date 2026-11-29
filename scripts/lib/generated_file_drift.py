@@ -37,6 +37,12 @@ from .io import (
     content_hash, load_json_file, load_yaml_file, run_git_check_ignore, safe_path,
     write_atomic,
 )
+from .issue_conventions import (
+    ISSUE_LABELS_DOC_REL,
+    IssueConfigError,
+    carries_generated_marker,
+    issue_template_targets,
+)
 from .log import SyncLog
 from .pipelines import resolve_pipeline_details_dir
 from .rule_index import read_managed_index
@@ -51,6 +57,21 @@ DRIFT_ALLOWLIST_FILE = "drift-allowlist.yaml"
 # explicitly here rather than teaching _iter_managed_files a project-root-
 # level, non-per-provider file shape for a single caller.
 PLATFORM_DEFAULTS_RESOLVED_REL = ".meta-config/platform-defaults.resolved.yaml"
+
+
+def issue_template_rel_paths(agent_meta_root: Path, config: dict) -> list[str]:
+    """Project-relative paths of the candidate tracker templates (T30, D11).
+
+    Derived from :func:`lib.issue_conventions.issue_template_targets` so the
+    file names live in one place -- nothing here is hardcoded. Fail-soft: an
+    unresolvable configuration yields no candidates instead of aborting the
+    sync's drift stages.
+    """
+    try:
+        targets = issue_template_targets(agent_meta_root, config or {})
+    except (IssueConfigError, OSError):
+        return []
+    return [target["rel_path"] for target in targets]
 
 
 def _hashes_path(project_root: Path) -> Path:
@@ -444,6 +465,49 @@ def scan_generated_file_drift(
                 "pre_text": text,
             })
 
+    # #1188 T25 (D11/K-14): the generated issue-label documentation is written
+    # at the project root, outside every managed-index tree -- registered
+    # explicitly like the platform-defaults snapshot above.
+    labels_doc_path = project_root / ISSUE_LABELS_DOC_REL
+    stored_labels_doc = stored_hashes.get(ISSUE_LABELS_DOC_REL)
+    if stored_labels_doc is not None and labels_doc_path.is_file():
+        try:
+            text = labels_doc_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            text = None
+        if text is not None and content_hash(text) != stored_labels_doc \
+                and not is_allowlisted(ISSUE_LABELS_DOC_REL, allowlist):
+            findings.append({
+                "path": ISSUE_LABELS_DOC_REL,
+                "provider": "issue-labels",
+                "pre_text": text,
+            })
+
+    # #1188 T30 (D11/K-15): the optional tracker templates are root-level
+    # generated files too -- registered explicitly like the doc above. Only a
+    # path that already has a stored hash is compared, so a handwritten
+    # template the sync never owned is not reported.
+    for rel_path in issue_template_rel_paths(agent_meta_root, config):
+        stored = stored_hashes.get(rel_path)
+        if stored is None:
+            continue
+        candidate = project_root / rel_path
+        if not candidate.is_file():
+            continue
+        try:
+            text = candidate.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if content_hash(text) == stored:
+            continue
+        if is_allowlisted(rel_path, allowlist):
+            continue
+        findings.append({
+            "path": rel_path,
+            "provider": "issue-templates",
+            "pre_text": text,
+        })
+
     return findings
 
 
@@ -611,6 +675,25 @@ def capture_generated_file_hashes(
     resolved_path = project_root / PLATFORM_DEFAULTS_RESOLVED_REL
     if resolved_path.is_file():
         hashes[PLATFORM_DEFAULTS_RESOLVED_REL] = content_hash(resolved_path.read_text(encoding="utf-8"))
+    labels_doc_path = project_root / ISSUE_LABELS_DOC_REL
+    if labels_doc_path.is_file():
+        hashes[ISSUE_LABELS_DOC_REL] = content_hash(labels_doc_path.read_text(encoding="utf-8"))
+    # #1188 T30 (D11/K-15): every existing candidate tracker template enters
+    # the baseline -- ownership-gated, so an unmarked handwritten template is
+    # never blessed as generated. Ownership is IC-7: the marker decides, plus
+    # an already-stored entry (a template that lost its marker must stay
+    # detectable as drift instead of silently dropping out of the baseline).
+    previous_hashes = _load_hashes(project_root)
+    for rel_path in issue_template_rel_paths(agent_meta_root, config):
+        candidate = project_root / rel_path
+        if not candidate.is_file():
+            continue
+        try:
+            text = candidate.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if carries_generated_marker(text) or rel_path in previous_hashes:
+            hashes[rel_path] = content_hash(text)
     _save_hashes(project_root, hashes, dry_run)
 
 
