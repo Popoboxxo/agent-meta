@@ -1,6 +1,6 @@
 # CODEBASE_OVERVIEW — agent-meta
 
-> Letzte Aktualisierung: 2026-09-11 (docs/audit-batch-730-743-update: Audit-Batch #712/#730–#743 — Provider-Agnostik mit `commands`-Capability (22 `if provider ==`-Zweige entfernt, AST-verifiziert 0), read-only `--audit-config`, Drift-Backup via `generated_file_drift.py::backup_drifted_files()`, `.gitattributes`-LF-Regel; zuvor feat/issue-674-roadmap: Phase 4b Runtime-Backends — Orchestration-Contract-Modul `scripts/lib/orchestration.py` (#265), statische File-Affinity-Analyse `scripts/lib/file_affinity.py` (#266), Capability-Keys `fanout_mechanism`/`barrier_collect` + Post-sync-Drift-Check `fanout_contracts.py`, Checkpoint-Roh-Output-Archiv (#267), Intent-Routing-Tooldefinition `{{INTENT_ROUTING_TOOLS}}` (#264), neue Rolle `test-executor` (#517), `<output-guard>` in 48 bash-fähigen Templates (#506); zuvor feat/issue-558-pre-release-gates: Mechanized Pre-Release Gates — Plugin-Architektur für Pre-Release-Checks mit 3 eingebauten Gates (artifact-freshness, docker-image-scan, action-pin-validation), konfigurierbar via release-gates: in project.yaml und dod-presets, sync.py wiring via hooks.py::sync_release_gates() + dod.py::resolve_release_gates(), release.md v1.6.0 Integration; zuvor feat/hacs-platform-preset: HACS Platform Preset — 5 hacs-* Agent-Overrides, integration-development Skill via channel:skill, hacs.defaults.yaml mit Pflicht-Overrides; zuvor fix/admin-ui-model-loading: Admin-UI Model-Loading-Resilienz)
+> Letzte Aktualisierung: 2026-11-29 (feat/1188-p5-checks: Issue-Label-Taxonomie (#1188) — neue Modulabschnitte `scripts/lib/issue_conventions.py`, `scripts/lib/issue_adapters.py` und `scripts/lib/consistency/issue_labels.py` sowie der CLI-Pfad `sync.py --labels [--apply|--check|--explain]` dokumentiert; zuvor 2026-09-11 (docs/audit-batch-730-743-update: Audit-Batch #712/#730–#743 — Provider-Agnostik mit `commands`-Capability (22 `if provider ==`-Zweige entfernt, AST-verifiziert 0), read-only `--audit-config`, Drift-Backup via `generated_file_drift.py::backup_drifted_files()`, `.gitattributes`-LF-Regel; zuvor feat/issue-674-roadmap: Phase 4b Runtime-Backends — Orchestration-Contract-Modul `scripts/lib/orchestration.py` (#265), statische File-Affinity-Analyse `scripts/lib/file_affinity.py` (#266), Capability-Keys `fanout_mechanism`/`barrier_collect` + Post-sync-Drift-Check `fanout_contracts.py`, Checkpoint-Roh-Output-Archiv (#267), Intent-Routing-Tooldefinition `{{INTENT_ROUTING_TOOLS}}` (#264), neue Rolle `test-executor` (#517), `<output-guard>` in 48 bash-fähigen Templates (#506); zuvor feat/issue-558-pre-release-gates: Mechanized Pre-Release Gates — Plugin-Architektur für Pre-Release-Checks mit 3 eingebauten Gates (artifact-freshness, docker-image-scan, action-pin-validation), konfigurierbar via release-gates: in project.yaml und dod-presets, sync.py wiring via hooks.py::sync_release_gates() + dod.py::resolve_release_gates(), release.md v1.6.0 Integration; zuvor feat/hacs-platform-preset: HACS Platform Preset — 5 hacs-* Agent-Overrides, integration-development Skill via channel:skill, hacs.defaults.yaml mit Pflicht-Overrides; zuvor fix/admin-ui-model-loading: Admin-UI Model-Loading-Resilienz))
 
 ---
 
@@ -1121,6 +1121,104 @@ in das `model:`-Frontmatter → die persistierte ID muss die lauffähige ID sein
 **Flow (Sync-Pipeline):** `scan_generated_file_drift()` (vor der Per-Provider-Write-Phase, sieht den Pre-Overwrite-Zustand) → `backup_drifted_files()` → Warnungen → Writer → `capture_generated_file_hashes()`.
 
 **`.gitignore`:** Managed-Block-Eintrag `*.sync-backup-*` hält die Backup-Siblings aus dem Repo (#734).
+
+### `scripts/lib/issue_conventions.py`
+
+**Zweck:** Deklarative Issue-Label-Taxonomie (#1188). Lädt die Framework-Presets, löst die Konfiguration über sieben Präzedenzstufen pro Schlüsselpfad auf (mit gemeldeter `source` je Wert), gated über die Achsen, projiziert Label-Namen, rendert die sechs Rollen-Variablen, `docs/issue-labels.md` und die optionalen Tracker-Templates. Aktiviert nichts, solange `issue-conventions.enabled` false ist (Default) — der Render bleibt dann byte-identisch. Kein Adapter- oder Provider-Name im Kontrollfluss; Verzweigung ausschließlich über Daten und Capability-Flags.
+
+**Resolver-Präzedenz** (stärkste zuerst, pro Schlüsselpfad): `project:platform-overrides:<adapter>` → `project` → `project:preset:<name>` (nur bei explizit gesetztem Preset) → `framework:platform:<adapter>` → `preset:<name>` → `adapter:<id>` (nur `defaults.*`) → `schema-default`. Stufe 3 und 5 schließen sich aus: ein explizit konfiguriertes Projekt-Preset besitzt den Inhalt. `ISSUE_LANGUAGE` folgt einer eigenen Kette (enabled: Projekt → `conventions.issues.language` → `english`; disabled: nur die Legacy-Kette).
+
+**Modulkonstanten:** `ISSUE_PRESETS_CONFIG_YAML` (`config/issue-conventions-presets.yaml`), `ISSUE_LABELS_DOC_REL` (`docs/issue-labels.md`), `GENERATED_MARKER` (Ownership-Marker, IC-7), `ISSUE_TEMPLATE_MODES` (`off|scaffold|manage`, D12), `TRIAGE_LABELS` (`triage`, `needs-info` — Status, nie Teil der Taxonomie, D15), `LEGACY_ROLE_BLOCKS` (eingefrorene Pre-Taxonomie-Texte für `feedback`, `meta-feedback`, `bug-feature-analyzer`, `git` plus neutralem `__default__`), `CREATE_POLICY_MODES` (`warn-and-omit|create|fail`), `TYPE_AXIS_DISABLED_WARNING`, `SCOPED_MULTI_SEPARATOR_WARNING`, `IssueConfigError` (die CLI mappt sie auf Exit 2 und macht keinen API-Call).
+
+**Datenmodell:** `SourcedValue(value, source)`, `AxisValue(name, color, description, source)`, `Axis(name, enabled, cardinality, color, label_case, max_length, allowed_pattern, values, source)`, `Projection` (Separator je Kardinalität, `color-format`, Case, Limits + `sources`), `ResolvedTaxonomy` (`enabled`, `preset`, `adapter`, `language`, `axes`, `mapping`, `defaults`, `projection`, `sources`, `overridden_sources`, `create_policy`, `templates`; `active_axes()` ist das Achsen-Gate), `CreatePolicy`.
+
+**Exportierte API:**
+
+| Funktion | Signatur | Zweck |
+|----------|----------|-------|
+| `load_issue_presets` | `(agent_meta_root: Path) → dict` | `presets.<name>` aus der Presets-Datei (Content-Ebene, `_`-Keys gefiltert) |
+| `load_platform_defaults` | `(agent_meta_root: Path) → dict` | `platform.<adapter>` — Projektions-Defaults (Präzedenzstufe 4) |
+| `resolve_issue_conventions` | `(config: dict, agent_meta_root: Path, *, adapter=None) → ResolvedTaxonomy` | Sieben-Stufen-Resolver; disabled/fehlende Sektion ⇒ sofort `enabled=False` mit nur der Legacy-Sprache (kein Adapter-Load); validiert jedes projizierte Label vor jedem HTTP (AC-20) |
+| `project_label` | `(axis: Axis, value, projection: Projection) → str` | `<axis><separator><value>` mit Label-Case; liefert den **unkodierten** Namen (Encoding nur im Transport, K-7) |
+| `format_color` | `(value: str, projection: Projection) → str` | Anzeigeform (`#d73a4a`); das Präfix kommt aus `color-format`, führende `#` werden vorher entfernt |
+| `validate_label_name` | `(name: str, projection: Projection, *, axis=None, value="", source="") → None` | `max-length`/`allowed-pattern`; ein Achsenlimit schlägt den Default; wirft `IssueConfigError` mit Achse, Wert und Quelle |
+| `render_explain` | `(resolved: ResolvedTaxonomy) → list` | stabile `<key> ← <source>`-Zeilen inkl. `(overruled: …)` |
+| `render_issue_variables` | `(resolved: ResolvedTaxonomy) → dict` | die sechs immer gesetzten Template-Variablen (`ISSUE_TAXONOMY_TABLE`, `ISSUE_LABEL_MAP`, `ISSUE_TITLE_FORMAT`, `ISSUE_CLOSING_KEYWORDS`, `ISSUE_TRIAGE_LABELS`, `ISSUE_TAXONOMY_ENABLED`); disabled ⇒ neutraler Legacy-Block |
+| `render_taxonomy_table` / `render_label_map` / `render_title_format` / `render_closing_keywords` | `(resolved: ResolvedTaxonomy) → str` | einzelne Block-Renderer; disabled ⇒ `""` |
+| `render_triage_labels` | `(resolved: ResolvedTaxonomy) → str` | Triage-Labels ausschließlich aus `TRIAGE_LABELS` (Framework-Konstante, D15); kennt bewusst keinen disabled-Zweig |
+| `creation_policy` / `normalize_create_policy` | `(mode) → CreatePolicy` / `(mode) → str` | `create.on-missing-label` → `pre_sync` / `omit_on_missing` / `abort_on_missing`; unbekannt ⇒ `warn-and-omit` |
+| `render_creation_policy` | `(resolved: ResolvedTaxonomy) → str` | aktive Regel plus die drei Modusnamen; disabled ⇒ `""` |
+| `render_issue_labels_doc` | `(resolved: ResolvedTaxonomy, project_name: str) → str` | deterministisches `docs/issue-labels.md` (Marker, Achsen-Tabellen mit `deaktiviert`, Mapping, Anwendungsregel, Triage-Abschnitt, Quellen-Fußnote); nie ein Token |
+| `write_issue_labels_doc` | `(project_root: Path, resolved, *, dry_run: bool, force: bool, log) → bool` | schreibt atomar; handgeschriebene Datei ohne Marker bleibt unberührt (Warnung), `force` überschreibt; fail-soft |
+| `issue_template_targets` | `(agent_meta_root: Path, config: dict, *, resolved=None) → list` | Kandidaten als Daten `{adapter, rel_path, format, axis, value}` aus aktiver `type`-Achse + Adapter-Capabilities |
+| `render_issue_template` | `(target: dict, resolved: ResolvedTaxonomy) → str` | Issue-Form-YAML (GitHub) oder Markdown-Template mit Ownership-Marker und projiziertem Label |
+| `write_issue_templates` | `(project_root: Path, resolved, *, agent_meta_root, config, dry_run, force, log) → list` | `templates.mode` `off`/`scaffold`/`manage` (+`force`); gibt die geschriebenen Rel-Pfade zurück |
+| `validate_issue_conventions` | `(resolved: ResolvedTaxonomy) → tuple` | harte Fehler (aktive Achse ohne Werte; `enabled: true` ohne aktive Achse) und Warnungen (`type` deaktiviert, gescopter Multi-Separator) |
+
+**Flow (Sync):** `resolve_issue_conventions()` in `config.py::_build_convention_variables()` → `render_issue_variables()` in die Template-Variablen → pro Rolle Overlay aus `LEGACY_ROLE_BLOCKS` (nur disabled, `agent_sync.py`) → `docs/issue-labels.md` und optional die Tracker-Templates im Common Tail.
+
+### `scripts/lib/issue_adapters.py`
+
+**Zweck:** YAML-getriebene Tracker-Adapter-Registry (#1188, IC-3). Lädt `config/issue-adapters.yaml`, merged `issue-conventions.platform-overrides.<adapter>`, erzwingt HTTPS/Host-Pinning/Auth-Header bereits **beim Laden** (ein kaputter Adapter scheitert vor dem ersten HTTP-Call), wählt den Adapter über `git.platform` und die `aliases`-Tabelle, leitet die Repository-Identität offline ab, führt den Transport (No-Redirect, ein einziger `429`-Retry), kodiert Pfadsegmente, berechnet Diff/Prune/Rename-Infos, schreibt das Manifest und wendet den Diff an. Kein Adapter-Name im Kontrollfluss.
+
+**Modulkonstanten:** `ISSUE_ADAPTERS_CONFIG_YAML`, `LOOPBACK_HOSTS`, `PATH_PLACEHOLDERS` (`name`, `id`, `owner`, `repo`, `project_id`), `STATE_REL_PATH` (`.meta-config/issue-labels-state.json`), `STATE_VERSION`, `DIGEST_PREFIX` (`sha256:`), `DIFF_OPS` (`create|update|no-op|delete`; `rename` bleibt reserviert), `APPLY_STATUSES`, `APPLY_OPERATIONS`, `ABORT_STATUSES` (`401`/`403`), `SINGLE_AXIS_MODES` (`error|warn|off`) / `SINGLE_AXIS_DECISIONS` (`allow|replace|refuse`), `RETRY_STATUS` (`429`), `RETRY_AFTER_DEFAULT_SECONDS`/`RETRY_AFTER_CAP_SECONDS`, `DEFAULT_TIMEOUT_SECONDS`, `BODY_PLACEHOLDERS`, `MAX_PAGES`, `TransportError`, `TrackerRequestError`, `IssueConfigError` (re-exportiert).
+
+**Exportierte API:**
+
+| Funktion / Klasse | Signatur | Zweck |
+|-------------------|----------|-------|
+| `AdapterConfig` | frozen dataclass | `id, kind, auth_env, auth_header, base_url, defaults, api, ids, pagination, capabilities, aliases`; `auth_env` ist der Variablenname, nie das Token |
+| `load_issue_adapters` | `(agent_meta_root: Path, config: dict = None) → dict` | Registry laden + Projekt-Overrides mergen; unbekannter Override-Name ⇒ `IssueConfigError` |
+| `select_adapter` | `(adapters: dict, configured: str, config=None) → AdapterConfig` | `inherit` ⇒ `git.platform` → Alias-Tabelle; sonst Id/Alias case-insensitiv |
+| `resolved_adapter_dump` | `(adapter: AdapterConfig) → dict` | Admin-/Explain-sichere Projektion (`auth.env` statt Token) |
+| `RepositoryIdentity` | frozen dataclass | `owner, repo, project_id, host`; `project_id` ist der URL-kodierte volle Projektpfad |
+| `parse_remote_url` | `(url: str) → RepositoryIdentity` | https/ssh/scp-Form und Subgruppenpfad, offline; sonst `IssueConfigError` mit der URL |
+| `parse_github_repository_env` / `parse_ci_project_path` | `(value: str) → RepositoryIdentity` oder `None` | CI-Slugs (`owner/repo` bzw. `group/sub/repo`) |
+| `resolve_repository` | `(config, resolved, *, env=None) → RepositoryIdentity` | Präzedenz D9/K-12: `repository.*` → `git.remote-url` → CI-Env; eine Quelle gilt nur, wenn sie vollständig parst |
+| `resolve_token` | `(adapter, *, env=None, project_root=None) → str` | `auth.env` aus der Umgebung, sonst `.env` im Projekt-Root; fehlt ⇒ Fehler vor dem Request (nennt die Variable, nie den Wert) |
+| `build_headers` | `(adapter, token: str) → dict` | rendert `auth.header` mit `{token}` — nichts anderes (H-6) |
+| `check_request_url` | `(adapter, url: str) → str` | Host-Pin vor jedem Austausch (Scheme/Host/Port gegen `base-url`) |
+| `build_target_url` | `(adapter, identity, op, *, fields=None, id_map=None) → str` | jeder Platzhalter pro Pfadsegment kodiert (`{name}` → `type%2Fbug`); `{id}` aus der Namens→ID-Map |
+| `UrllibTransport` / `HttpTransport` | `send(method, url, headers, body=None) → (status, payload)` | stdlib-Transport mit No-Redirect-Opener; `sleep`/`urlopen` injizierbar |
+| `request` | `(adapter, identity, op, *, transport=None, id_map=None, env=None, project_root=None, **fields) → (status, payload)` | genau ein Austausch inkl. eines einzigen `429`-Retries; Transportfehler ⇒ `(0, {"error"})`, nie ein Retry |
+| `iter_pages` | `(adapter, identity, transport, *, env=None, project_root=None) → list` | `list` über alle Seiten (Adapter-Daten `{param, size-param, size}`, `MAX_PAGES`-Grenze); non-2xx ⇒ `TrackerRequestError` |
+| `resolve_id_map` | `(adapter, identity, transport, *, env=None, project_root=None) → dict` | Namens→ID-Map für `{id}`-Adapter, pro Transport genau einmal aufgelöst |
+| `build_desired_labels` | `(resolved) → dict[str, DesiredLabel]` | Soll-Set der aktiven Achsen; Farbe roh ohne `#`, `digest` = `sha256` über `name + color + description` |
+| `normalize_color` / `label_digest` | `(value) → str` / `(name, color, description) → str` | Vergleichsform (lowercase, `#` entfernt) / `sha256:<hex>` |
+| `axis_prefix` / `owned_prefixes` / `active_prefixes` / `inactive_prefixes` | `axis_prefix(axis, projection) → str`; die übrigen `(projection)` bzw. `(resolved) → tuple` | Namespace-Marker (nur Klassifikation, nie Löschgrund) und Achsen-Präfixe |
+| `label_diff` | `(desired, actual, projection, *, prune=False, manifest=None, prune_allow=None, inactive_prefixes=(), active_prefixes=()) → list[DiffEntry]` | `create`/`update`/`no-op` je Soll-Label, dann Rename-Infos, dann Prune-Zeilen; `delete` nur bei `prune=True` |
+| `prune_candidates` | `(actual, desired, manifest, prune_allow, *, inactive_prefixes=(), active_prefixes=()) → (deletes, infos)` | Kandidaten `(manifest ∖ desired) ∖ labels(inaktive Achsen)`; ohne Manifest und Allow-Liste nur `prune-needs-manifest`; fremde Labels im Namespace ⇒ `prune-candidate-unowned` |
+| `rename_candidates` | `(desired, manifest, *, prune_allow=(), inactive_prefixes=(), active_prefixes=()) → list[DiffEntry]` | `info: rename-candidate <alt>` — nie `update.new_name`, nie `delete` (D10) |
+| `State` / `load_state` / `save_state` | `load_state(project_root) → State`; `save_state(project_root, state, *, applied_names, adapter_id, repo_key) → Path` | Manifest schema-frei lesen (fehlend = leer) / atomar schreiben (nur erfolgreiche Labels, additiver Merge, sortierte Keys) |
+| `apply_labels` | `(adapter, identity, diff, *, transport, log=None, id_map=None) → ApplyResult` | sequenziell je Aktion; `5xx`/Transport ⇒ `failed` und weiter, `401`/`403` ⇒ Abbruch; `no-op` wird `skipped`; kein Rollback |
+| `render_apply_table` | `(result) → list[str]` | stabile Ergebniszeilen (`created type/bug`, `failed area/core: HTTP 500`) |
+| `enforce_single_axis` | `(adapter, labels, *, mode="error") → SingleAxisOutcome` | AC-7: mit `scoped-labels` deterministisches `replace` (erster Name je Scope, sortiert), sonst `refuse`/`allow` nach Modus `error`/`warn`/`off` |
+| `scoped_separator` | `(labels) → str` | Separator des Label-Sets (`::` vor `/`, Default `::`) — reine Dateninferenz |
+
+**Flow (`sync.py --labels`):** `load_issue_adapters` → `select_adapter` → `resolve_repository` → `iter_pages` → `check_issue_labels(tracker=…)` (Online-Regeln) → `build_desired_labels` → `label_diff` → optional `apply_labels` + `save_state`.
+
+### `scripts/lib/consistency/issue_labels.py`
+
+**Zweck:** Die sechs Konsistenzregeln der Issue-Label-Taxonomie (#1188). Sechs Check-IDs in zwei Kontexten: Regeln 4–6 laufen offline in `--validate` (registriert in `scripts/consistency-check.py`), Regeln 1–3 brauchen einen Tracker und laufen nur, wenn `sync.py --labels` den bereits geholten `list`-Payload als duck-typisierten Tracker übergibt (`labels()`, optional `source`). Der Offline-Pfad öffnet nie einen Transport. Fail-soft: fehlende/deaktivierte Sektion, unlesbares Template oder unerwarteter Fehler ⇒ keine Findings statt Exception (AC-9).
+
+**Check-IDs:**
+
+| Check-ID | Schwere | Kontext | Bedeutung |
+|----------|---------|---------|-----------|
+| `issue-labels.tracker-missing` | INFO | online (1) | Taxonomie-Label fehlt auf dem Tracker; behebbar mit `--labels --apply` |
+| `issue-labels.tracker-unknown` | WARNING | online (2) | Label im eigenen Namespace (beginnt mit einem projizierten Achsen-Präfix aus `active_prefixes`/`inactive_prefixes`, z. B. `type/`), aber nicht in der Taxonomie — ein bloßer Separator genügt nicht (menschliche Labels wie `human-owned` bleiben still), nur Klassifikation, nie Löschgrund (RVW-1188-04) |
+| `issue-labels.tracker-metadata-drift` | WARNING | online (3) | Farbe/Beschreibung weichen ab; die Meldung nennt die aufgelöste `source` des Werts |
+| `issue-labels.template-literal` | ERROR | offline (4) | Rollen-Template hardcodet ein Label-Literal in Backticks statt eines Platzhalters (`_ROLE_TEMPLATES`, Triage-Labels ausgenommen) |
+| `issue-labels.role-placeholder-missing` | ERROR | offline (5) | Issue-erzeugende Rolle trägt einen Pflicht-Platzhalter nicht: `ISSUE_TAXONOMY_TABLE` für alle, zusätzlich `ISSUE_LABEL_MAP` (meta-feedback), `ISSUE_TRIAGE_LABELS` (bug-feature-analyzer), `ISSUE_TITLE_FORMAT`+`ISSUE_LABEL_MAP`+`ISSUE_CLOSING_KEYWORDS` (git) |
+| `issue-labels.cardinality` | ERROR | offline (6) | Kardinalitätsverstoß aus `validate_issue_conventions` (aktive Achse ohne Werte, `enabled: true` ohne aktive Achse) |
+
+**Exportierte API:**
+
+| Funktion / Konstante | Signatur | Zweck |
+|----------------------|----------|-------|
+| `check_issue_labels` | `(root: Path, project_config: dict = None, *, tracker=None) → list[Finding]` | Offline-Regeln 4–6 auf `root` (Templates und Presets kommen aus dem Framework-Checkout); mit `tracker` zusätzlich 1–3; disabled/fehlend ⇒ `[]` |
+| `ONLINE_CHECK_IDS` | `tuple[str, ...]` | die drei Online-IDs (Regeln 1–3) — macht den Kontext-Split prüfbar |
+| `OFFLINE_CHECK_IDS` | `tuple[str, ...]` | die drei Offline-IDs (Regeln 4–6) |
 
 ### `scripts/lib/delegation_syntax.py` & `scripts/lib/bootstrap.py`
 
