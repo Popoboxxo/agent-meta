@@ -1762,6 +1762,49 @@ def find_agent_meta_root(script_path: Path) -> Path:
     return script_path.parent.parent
 
 
+def _relative_root_name(agent_meta_root: Path) -> str:
+    """Name *agent_meta_root* relative to the cwd, never an absolute path.
+
+    Falls back to the bare directory name when the root lies outside the
+    working directory (then ``os.path.relpath`` would return ``../..`` noise).
+    """
+    try:
+        rel = os.path.relpath(str(agent_meta_root), str(Path.cwd()))
+    except (OSError, ValueError):  # different drives on Windows
+        return agent_meta_root.name
+    if rel.startswith(os.pardir):
+        return agent_meta_root.name
+    return rel
+
+
+def framework_checkout_problem(agent_meta_root: Path) -> Optional[str]:
+    """Explain why *agent_meta_root* is not a usable framework checkout.
+
+    Returns ``None`` for a usable checkout, otherwise a single-line reason that
+    names the root relative to the working directory (never an absolute path).
+    Checks in order, the first failure wins:
+
+    1. the root must exist and be a directory
+       → ``framework root '<name>' does not exist``
+    2. the root must contain a ``.git`` entry (a *file* for a submodule
+       checkout, a *directory* for a plain clone)
+       → ``framework root '<name>' is not a git checkout``
+
+    Both checks are pure filesystem probes: no ``git`` subprocess, so the
+    function is cheap, side-effect free and works without a git binary. A
+    missing ``.git`` entry alone already fails (an empty ``.agent-meta``
+    directory means the submodule was never initialised), which is why no
+    ``git -C … rev-parse`` confirmation is needed for the common case.
+    Precedence: existence before git-ness, so a missing directory never
+    reports a misleading "not a git checkout".
+    """
+    if not agent_meta_root.is_dir():
+        return f"framework root '{_relative_root_name(agent_meta_root)}' does not exist"
+    if not (agent_meta_root / ".git").exists():
+        return f"framework root '{_relative_root_name(agent_meta_root)}' is not a git checkout"
+    return None
+
+
 def _load_schema_variable_keys(agent_meta_root: Path) -> list[str]:
     """Return the list of known variable keys from agent-meta.schema.json."""
     schema_path = agent_meta_root / "config/project-config.schema.json"

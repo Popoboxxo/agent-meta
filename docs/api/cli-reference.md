@@ -2,6 +2,34 @@
 
 The `sync.py` script is the central entry point of the agent-meta framework. It generates agents, manages provider configurations, and validates templates.
 
+## Framework checkout guard
+
+Every mode except `--scan-staged` (which exits earlier) resolves the framework
+root from the script location (`scripts/sync.py` → `scripts/` → root) and then
+verifies that it is a usable checkout. The guard runs **before any write or
+render** — no agent file, manifest, sidecar or context artifact is produced when
+it fails.
+
+| Check | Failure reason (one line on stderr) |
+|-------|-------------------------------------|
+| root does not exist / is not a directory | `framework root '<relpath>' does not exist` |
+| root has no `.git` entry (file *or* directory) | `framework root '<relpath>' is not a git checkout` |
+
+The message is followed by the concrete fix command
+(`git submodule update --init .agent-meta`); `<relpath>` is relative to the
+working directory, never an absolute path. The check is a pure filesystem probe
+(no `git` subprocess), so an empty `.agent-meta/` directory fails as "not a git
+checkout" — the submodule was never initialised.
+
+Exit codes of `sync.py`:
+
+| Code | Meaning |
+|------|---------|
+| 0 | success |
+| 1 | generic sync failure |
+| 2 | usage error / `--doctor` runtime error |
+| 3 | framework checkout missing or not a git checkout (`git submodule update --init .agent-meta`) |
+
 ## Core Sync Operations
 
 | Flag | Description |
@@ -226,7 +254,7 @@ documented deviation, to be resolved by a later spec revision per AC-26; out of 
 | `--list-backups` | Lists all available backup archives with metadata. |
 | `--delete-backup ARCHIVE` | Deletes a specific backup archive. |
 | `--prune-backups` | Deletes old backups according to the defined retention policy. |
-| `--prune-sync-backups` | Prunes `*.sync-backup-*` files in managed dirs (3 per source, at most 30 per dir; the newest per source and non-gitignored files are never removed). With `--dry-run` it only lists the candidates as JSON. |
+| `--prune-sync-backups` | Prunes `*.sync-backup-*` files in managed dirs per the `sync.backup-retention` policy (`keep` 3, `max-age-days` 30, `max-total` 30 by default; the newest per source and non-gitignored files are never removed). With `--dry-run` it only lists `candidates` plus a per-file `selection` reason (`age`/`count`/`total`) as JSON; the effective policy is echoed as `policy`. |
 
 ## Cache & Discovery
 
