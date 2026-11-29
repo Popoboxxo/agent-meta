@@ -14,7 +14,8 @@ set -uo pipefail
 
 # Not a security boundary (best-effort session-visualization logging only)
 # — fails open (exit 0) if python3 is unavailable, same as before (issue
-# #595 only hardens the two hooks that are actual security controls).
+# #595 only hardens the fail-closed guards, not every hook that uses
+# python3).
 command -v python3 &>/dev/null || exit 0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

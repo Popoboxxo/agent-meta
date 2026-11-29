@@ -219,7 +219,7 @@ done
 # printing garbage (broken or hostile PATH shim) is indistinguishable from a
 # working interpreter by exit status alone. Before this gate it handed junk
 # back as tool_name, which matched the `*) exit 0` allow branch below -- a
-# fail-open in BOTH security guards. Verify the interpreter before trusting
+# fail-open in BOTH fail-closed guards. Verify the interpreter before trusting
 # any field (shared helper, not a second copy of the probe).
 if ! hook_json_usable; then
   echo "ORCHESTRATOR_GUARD: the python/python3 on PATH does not behave like a Python interpreter." >&2
@@ -278,7 +278,7 @@ fi
 
 # M2: an unrecognized tool_name used to fall through the `*) exit 0` branch
 # below. The known-name allow-list lives in lib/hook_common.sh so both
-# security guards share one definition (see hook_known_tool_name there for
+# fail-closed guards share one definition (see hook_known_tool_name there for
 # what is allowed and why).
 if ! hook_known_tool_name "$TOOL_NAME"; then
   echo "ORCHESTRATOR_GUARD: unknown tool_name '$TOOL_NAME' in the hook payload." >&2

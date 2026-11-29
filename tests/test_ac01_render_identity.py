@@ -1170,6 +1170,19 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   orchestrator artifacts and the four Opencode ``pipeline-details/*.md`` files.
   ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digest recomputed via ``_fixture_tree_sha256``.
   Re-pin records intended output, not a test fix.
+- #1245 (boundary wording in hook templates, 2026-11-29, ``chore/auto-batch-1``): the #1245
+  boundary-wording change touched the hook templates rendered by Claude and Gemini, so exactly
+  **14 of 1232 hashes moved; 0 added/removed** — the seven ``Claude/.claude/hooks`` renders
+  (``auto-github-release.sh``, ``lib/hook_common.sh``, ``lifecycle-check.sh``,
+  ``orchestrator-guard-impl.sh``, ``repo-containment-impl.sh``, ``sync-on-config-change.sh``,
+  ``viz-log.sh``) and the seven ``Gemini/.agents/hooks`` counterparts (same seven names). No
+  agent, rule, ``AGENTS.md``, ``context-hashes.json`` or golden content changed. The manifest was
+  regenerated with this harness's own ``--write`` helper and the diff verified per key: exactly
+  those 14 hook keys moved, nothing else. ``AC01_EXCEPTIONS`` is NOT extended. Because
+  ``hashes.json`` is the only ``ac01-baseline`` file, its AC-T4 digest in
+  ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree (``c07671b1..`` ->
+  ``90aa968b..``, recomputed from the fixture bytes with ``_fixture_tree_sha256``). Re-pin
+  records intended output, not a test fix.
 
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
