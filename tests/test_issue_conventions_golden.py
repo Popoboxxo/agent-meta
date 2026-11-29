@@ -1,14 +1,10 @@
 """Golden byte-identity for disabled-mode role text (Issue #1188, T10).
 
-The four generated templates are not modified in P2 (T11-T14), so byte
-identity is evidenced by three facts asserted here:
-
-1. every frozen fragment in ``LEGACY_ROLE_BLOCKS`` is a verbatim substring of
-   the current template,
-2. the git fragments equal ``conventions._render_git_issue_naming`` for the
-   default issues preset,
-3. ``.meta-config`` baseline hashes are untouched (no rebaseline) — asserted
-   only by the absence of an edit, not by a digest here.
+Since T11-T14 the four templates only carry ``{{ISSUE_*}}`` placeholders, so
+byte identity is no longer provable by template substrings. Instead the real
+production path is rendered (``build_variables`` → per-role overlay →
+``substitute`` → ``strip_inactive_conditional_blocks``) and each role's frozen
+pre-change fragment must appear exactly once, byte-for-byte.
 
 Run: python -m pytest tests/test_issue_conventions_golden.py -q
 """
@@ -21,13 +17,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib import agent_sync  # noqa: E402
-from lib.conventions import _render_git_issue_naming, load_conventions_presets  # noqa: E402
+from lib.config import build_variables  # noqa: E402
 from lib.issue_conventions import (  # noqa: E402
     LEGACY_ROLE_BLOCKS,
     ResolvedTaxonomy,
     render_issue_variables,
     resolve_issue_conventions,
 )
+from lib.log import SyncLog  # noqa: E402
+from lib.variables import strip_inactive_conditional_blocks, substitute  # noqa: E402
 
 CONSUMER_ROLES = ("feedback", "meta-feedback", "bug-feature-analyzer", "git")
 ISSUE_VARS = (
@@ -56,35 +54,85 @@ def _enabled_resolved() -> ResolvedTaxonomy:
 
 
 # ---------------------------------------------------------------------------
-# Golden fragments are verbatim template substrings
+# Frozen pre-change fragments (literal copies, NOT imported from LEGACY_ROLE_BLOCKS)
+# ---------------------------------------------------------------------------
+
+FEEDBACK_FRAGMENT = (
+    "## 3. Type matrix\n"
+    "\n"
+    "| Type | Title prefix | Label(s) | When |\n"
+    "|------|--------------|----------|------|\n"
+    "| `bug` | `fix:` | `bug` | Reproducible misbehavior |\n"
+    "| `feat` | `feat:` | `enhancement` | New capability / feature |\n"
+    "| `improvement` | `improvement:` | `improvement` | Improve existing function |\n"
+    "| `docs` | `docs:` | `documentation` | Doc gap or outdated |\n"
+    "| `security` | `security:` | `security` | Security-relevant problem |\n"
+    "| `question` | `question:` | `question` | Need for clarification |\n"
+)
+
+META_FEEDBACK_FRAGMENT = (
+    "## 4. Issue labels (per agent-meta conventions)\n"
+    "\n"
+    "- `bug`, `enhancement`, `improvement`, `documentation`, `design`, `feature-request`\n"
+    "- Platform label if platform-specific\n"
+    "- Severity: P0-P3 (as in the `bug-feature-analyzer` matrix)\n"
+)
+
+BFA_FRAGMENT = (
+    "**Label schema:** apply triage labels consistently: `triage` (awaiting triage), "
+    "`needs-info` (follow-up outstanding), `bug` / `feature` (confirmed classification).\n"
+    "\n"
+    "**Priority rating:**\n"
+    "\n"
+    "| Criterion | P0 | P1 | P2 | P3 |\n"
+    "|-----------|----|----|----|----|\n"
+    "| BUG | Data-loss, security | Feature broken | Cosmetic | Typos |\n"
+    "| FEATURE | \u2014 | Blocks others | Important | Nice-to-have |\n"
+    "| USER-ERROR | \u2014 | Frequent | Occasional | One-off |\n"
+)
+
+GIT_FRAGMENT = (
+    "**Issue conventions:**\n"
+    "\n"
+    "**Issue-Titel-Format:** `<type>: <description>` \u2014 Types: `feat`, `fix`, "
+    "`docs`, `chore`, `refactor`, `test`, `perf` (identisch zum "
+    "Commit-Type-Vokabular, siehe `commit-conventions.md`).\n"
+    "**Labels:** `type: <type>` (Namespace-Label je Issue-Type).\n"
+    "**Closing-Keywords:** `Fixes #123`, `Closes #123`, `Resolves #123` im PR/Commit.\n"
+)
+
+
+def _render_disabled(role: str) -> str:
+    """Render one role through the production path with ``issue-conventions`` off."""
+    variables, _warnings = build_variables({}, REPO_ROOT)
+    agent_sync._apply_role_issue_convention_overrides(
+        variables, role, variables.get("_ISSUE_CONVENTIONS_RESOLVED"))
+    text = substitute(_template(role), variables, f"{role}.md", SyncLog())
+    return strip_inactive_conditional_blocks(text, variables)
+
+
+# ---------------------------------------------------------------------------
+# Golden fragments appear byte-identically exactly once when disabled
 # ---------------------------------------------------------------------------
 
 def test_feedback_block_byte_identical_when_disabled():
-    assert LEGACY_ROLE_BLOCKS["feedback"]["ISSUE_TAXONOMY_TABLE"] in _template("feedback")
+    rendered = _render_disabled("feedback")
+    assert rendered.count(FEEDBACK_FRAGMENT) == 1
 
 
 def test_meta_feedback_block_byte_identical_when_disabled():
-    assert LEGACY_ROLE_BLOCKS["meta-feedback"]["ISSUE_LABEL_MAP"] in (
-        _template("meta-feedback"))
+    rendered = _render_disabled("meta-feedback")
+    assert rendered.count(META_FEEDBACK_FRAGMENT) == 1
 
 
 def test_bug_feature_analyzer_block_byte_identical_when_disabled():
-    template = _template("bug-feature-analyzer")
-    assert LEGACY_ROLE_BLOCKS["bug-feature-analyzer"]["ISSUE_TAXONOMY_TABLE"] in template
-    assert LEGACY_ROLE_BLOCKS["bug-feature-analyzer"]["ISSUE_TRIAGE_LABELS"] in template
+    rendered = _render_disabled("bug-feature-analyzer")
+    assert rendered.count(BFA_FRAGMENT) == 1
 
 
 def test_git_issue_block_byte_identical_when_disabled():
-    issues = load_conventions_presets(REPO_ROOT)["default"]["issues"]
-    expected = _render_git_issue_naming(issues)
-    git = LEGACY_ROLE_BLOCKS["git"]
-    assert git["ISSUE_TAXONOMY_TABLE"] == ""
-    joined = "\n".join((
-        git["ISSUE_TITLE_FORMAT"],
-        git["ISSUE_LABEL_MAP"],
-        git["ISSUE_CLOSING_KEYWORDS"],
-    ))
-    assert joined == expected
+    rendered = _render_disabled("git")
+    assert rendered.count(GIT_FRAGMENT) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -104,6 +152,32 @@ def test_disabled_overlay_leaves_other_roles_untouched():
     agent_sync._apply_role_issue_convention_overrides(
         merged, "developer", _disabled_resolved())
     assert merged == {name: "sentinel" for name in ISSUE_VARS}
+
+
+def test_git_overlay_keeps_custom_conventions_override():
+    custom = (
+        "**Issue-Titel-Format:** `[<type>] <description>` — Types: `feat` (custom).\n"
+        "**Labels:** `type: <type>` (Namespace-Label je Issue-Type).\n"
+        "**Closing-Keywords:** `Fixes #123` im PR/Commit."
+    )
+    merged = {name: "sentinel" for name in ISSUE_VARS}
+    merged["GIT_ISSUE_NAMING_BLOCK"] = custom
+    agent_sync._apply_role_issue_convention_overrides(
+        merged, "git", _disabled_resolved())
+    title, labels, closing = custom.split("\n")
+    assert merged["ISSUE_TITLE_FORMAT"] == title
+    assert merged["ISSUE_LABEL_MAP"] == labels
+    assert merged["ISSUE_CLOSING_KEYWORDS"] == closing
+    assert merged["ISSUE_TAXONOMY_TABLE"] == ""
+
+
+def test_git_overlay_falls_back_when_block_is_not_splittable():
+    merged = {name: "sentinel" for name in ISSUE_VARS}
+    merged["GIT_ISSUE_NAMING_BLOCK"] = "garbage"
+    agent_sync._apply_role_issue_convention_overrides(
+        merged, "git", _disabled_resolved())
+    for name, value in LEGACY_ROLE_BLOCKS["git"].items():
+        assert merged[name] == value, name
 
 
 def test_enabled_overlay_leaves_taxonomy_variables_untouched():

@@ -180,8 +180,10 @@ Verbindliche Trailer (Projekt-Config), copy verbatim as the last lines of the me
 **Version everything that ships:** prompts, templates and config artifacts follow the same VCS discipline as code — SemVer, changelog, stored alongside the code they drive. Ship, test and roll back a model+prompt/template pair as one unit for reproducible behavior.
 
 **Issue conventions:**
-
-{{GIT_ISSUE_NAMING_BLOCK}}
+{{ISSUE_TAXONOMY_TABLE}}
+{{ISSUE_TITLE_FORMAT}}
+{{ISSUE_LABEL_MAP}}
+{{ISSUE_CLOSING_KEYWORDS}}
 </context>
 
 <tools>

@@ -23,6 +23,8 @@ from lib.issue_conventions import (  # noqa: E402
     render_issue_variables,
     resolve_issue_conventions,
 )
+from lib.log import SyncLog  # noqa: E402
+from lib.variables import strip_inactive_conditional_blocks, substitute  # noqa: E402
 
 NEW_VARS = (
     "ISSUE_TAXONOMY_TABLE",
@@ -104,3 +106,98 @@ def test_label_map_renderer_contains_mapping():
     label_map = render_issue_variables(_enabled())["ISSUE_LABEL_MAP"]
     assert "`fix` \u2192 `bug`" in label_map
     assert "single-cardinality" in label_map
+
+
+# ---------------------------------------------------------------------------
+# T11-T14: templates carry placeholders, no hardcoded label literals (AC-6)
+# ---------------------------------------------------------------------------
+
+def _template(role: str) -> str:
+    return (REPO_ROOT / "agents" / "1-generic" / f"{role}.md").read_text(
+        encoding="utf-8")
+
+
+def _between(text: str, start: str, end: str) -> str:
+    begin = text.index(start)
+    stop = text.index(end, begin)
+    return text[begin:stop]
+
+
+def _context_block(text: str) -> str:
+    begin = text.index("<context>")
+    stop = text.index("</context>", begin)
+    return text[begin:stop]
+
+
+def test_feedback_has_no_label_literal():
+    template = _template("feedback")
+    for literal in ("bug", "enhancement", "improvement", "documentation",
+                    "security", "question"):
+        assert f"`{literal}`" not in template, literal
+
+
+def test_feedback_uses_taxonomy_table():
+    assert "{{ISSUE_TAXONOMY_TABLE}}" in _template("feedback")
+
+
+def test_meta_feedback_has_no_label_literal():
+    """Scope is the §4 label block only (decision): §7 legitimately keeps `design`."""
+    block = _between(_template("meta-feedback"),
+                     "## 4. Issue labels", "## 5. Create issue")
+    for literal in ("bug", "enhancement", "improvement", "documentation",
+                    "security", "question", "design", "feature-request"):
+        assert f"`{literal}`" not in block, literal
+
+
+def test_meta_feedback_uses_label_map():
+    block = _between(_template("meta-feedback"),
+                     "## 4. Issue labels", "## 5. Create issue")
+    assert "{{ISSUE_TAXONOMY_TABLE}}" in block
+    assert "{{ISSUE_LABEL_MAP}}" in block
+    assert block.index("{{ISSUE_TAXONOMY_TABLE}}") < block.index("{{ISSUE_LABEL_MAP}}")
+
+
+def test_bfa_has_no_taxonomy_label_literal():
+    block = _context_block(_template("bug-feature-analyzer"))
+    for literal in ("bug", "feature", "P0", "P1", "P2", "P3"):
+        assert f"`{literal}`" not in block, literal
+
+
+def test_bfa_keeps_category_words():
+    template = _template("bug-feature-analyzer")
+    for word in ("**BUG**", "**USER-ERROR**", "**FEATURE**"):
+        assert word in template, word
+
+
+def test_bfa_uses_triage_labels():
+    assert "{{ISSUE_TRIAGE_LABELS}}" in _template("bug-feature-analyzer")
+
+
+def test_bfa_has_no_triage_literal():
+    """Scope is the <context> block: line 26's `needs-info` workflow prose stays.
+
+    Decision: that prose line is out of scope because rewriting it would change
+    the disabled-mode output and break AC-9 byte identity.
+    """
+    block = _context_block(_template("bug-feature-analyzer"))
+    assert "`triage`" not in block
+    assert "`needs-info`" not in block
+
+
+def test_git_template_has_no_label_literal():
+    template = _template("git")
+    for placeholder in ("{{ISSUE_TAXONOMY_TABLE}}", "{{ISSUE_TITLE_FORMAT}}",
+                        "{{ISSUE_LABEL_MAP}}", "{{ISSUE_CLOSING_KEYWORDS}}"):
+        assert placeholder in template, placeholder
+    assert "{{GIT_ISSUE_NAMING_BLOCK}}" not in template
+    assert "`type: <type>`" not in template
+
+
+def test_git_block_uses_projected_names_when_enabled():
+    variables, _warnings = build_variables(
+        {"issue-conventions": {"enabled": True}, "git": {"platform": "gitlab"}},
+        REPO_ROOT)
+    text = substitute(_template("git"), variables, "git.md", SyncLog())
+    rendered = strip_inactive_conditional_blocks(text, variables)
+    assert "type::bug" in rendered
+    assert "{{ISSUE_" not in rendered
