@@ -196,8 +196,9 @@ def _req(port, path, body=None, *, token=None, origin=None, method=None, raw=Non
         return exc.code, json.loads(exc.read().decode("utf-8") or "{}")
 
 
-def _REPO_ROOT_COPY(tmp_path: Path) -> Path:
-    """Project root without project.yaml; framework assets via ``.agent-meta`` symlink."""
+def _REPO_ROOT_SYMLINK(tmp_path: Path) -> Path:
+    """Project root without project.yaml; framework assets come from the
+    ``.agent-meta`` symlink root."""
     root = tmp_path / "proj"
     root.mkdir()
     (root / ".agent-meta").symlink_to(_REPO_ROOT, target_is_directory=True)
@@ -242,7 +243,7 @@ def _cfg(root: Path) -> Path:
 
 class TestSetupEndpoints:
     def test_options_requires_token_and_lists_values(self, token_server, tmp_path):
-        port = token_server(_REPO_ROOT_COPY(tmp_path))
+        port = token_server(_REPO_ROOT_SYMLINK(tmp_path))
         assert _req(port, "/api/setup/options")[0] in (401, 403)
         status, body = _req(port, "/api/setup/options", token=_TOKEN)
         assert status == 200
@@ -251,7 +252,7 @@ class TestSetupEndpoints:
         assert body["defaults"]["dod_preset"] in body["dod_presets"]
 
     def test_ac4_valid_answers_create_loadable_owner_only_config(self, token_server, tmp_path):
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)
         status, body = _req(port, "/api/setup/config", _answers(), token=_TOKEN)
         assert status == 200, body
@@ -266,7 +267,7 @@ class TestSetupEndpoints:
         assert mode["setup_required"] is False
 
     def test_ac6_invalid_answers_400_with_list_and_no_file(self, token_server, tmp_path):
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)
         status, body = _req(port, "/api/setup/config",
                             {"name": "", "prefix": "!!", "providers": [], "git_platform": "x"},
@@ -277,14 +278,14 @@ class TestSetupEndpoints:
         assert not _cfg(root).exists()
 
     def test_non_object_body_400(self, token_server, tmp_path):
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)
         status, body = _req(port, "/api/setup/config", [1, 2], token=_TOKEN)
         assert status == 400 and isinstance(body["detail"], list)
         assert not _cfg(root).exists()
 
     def test_ac7_existing_config_409_byte_identical(self, token_server, tmp_path):
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         _cfg(root).parent.mkdir(exist_ok=True)
         _cfg(root).write_bytes(b"project:\n  name: keep\n")
         before = _cfg(root).read_bytes()
@@ -295,7 +296,7 @@ class TestSetupEndpoints:
         assert not list((root / ".meta-config").glob(".project.yaml.*.tmp"))
 
     def test_second_post_409(self, token_server, tmp_path):
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)
         assert _req(port, "/api/setup/config", _answers(), token=_TOKEN)[0] == 200
         before = _cfg(root).read_bytes()
@@ -304,7 +305,7 @@ class TestSetupEndpoints:
         assert not list((root / ".meta-config").glob(".project.yaml.*.tmp"))
 
     def test_auth_and_origin(self, token_server, tmp_path):
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)
         assert _req(port, "/api/setup/config", _answers())[0] in (401, 403)
         assert _req(port, "/api/setup/init-sync", {})[0] in (401, 403)
@@ -314,7 +315,7 @@ class TestSetupEndpoints:
         assert not _cfg(root).exists()
 
     def test_target_path_not_from_body(self, token_server, tmp_path):
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)
         evil = tmp_path / "evil.yaml"
         status, body = _req(port, "/api/setup/config",
@@ -326,7 +327,7 @@ class TestSetupEndpoints:
         assert _cfg(root).exists()
 
     def test_oversized_body_413(self, token_server, tmp_path):
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)
         big = b'{"name": "' + b"a" * (11 * 1024 * 1024) + b'"}'
         try:
@@ -337,7 +338,7 @@ class TestSetupEndpoints:
         assert not _cfg(root).exists()
 
     def test_init_sync_without_config_409(self, token_server, tmp_path):
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)
         status, body = _req(port, "/api/setup/init-sync", {}, token=_TOKEN)
         assert status == 409
@@ -363,7 +364,7 @@ class TestInitRun:
 
     def test_ac9_evil_form_values_never_reach_argv(self, token_server, tmp_path):
         evil = "a; touch /tmp/pwn $(id) `id` | &"
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)
         status, _ = _req(port, "/api/setup/config",
                          _answers(name=evil, short=evil, git_remote=evil,
@@ -404,7 +405,7 @@ class TestInitRun:
                 admin_server._publish_create_only(tmp, tmp_path / "other.yaml")
 
     def test_ac8_init_sync_real_run(self, token_server, tmp_path):
-        root = _REPO_ROOT_COPY(tmp_path)
+        root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)
         assert _req(port, "/api/setup/config", _answers(), token=_TOKEN)[0] == 200
         status, body = _req(port, "/api/setup/init-sync", {}, token=_TOKEN)
@@ -422,7 +423,7 @@ _RO_YAML = "project:\n  name: demo\nvariables:\n  KEEP: original\n"
 
 
 def _ro_root(tmp_path: Path) -> Path:
-    root = _REPO_ROOT_COPY(tmp_path)
+    root = _REPO_ROOT_SYMLINK(tmp_path)
     (root / ".meta-config").mkdir()
     _cfg(root).write_text(_RO_YAML, encoding="utf-8")
     return root

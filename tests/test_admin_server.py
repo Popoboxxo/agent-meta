@@ -1105,6 +1105,38 @@ class TestSyncExecutorDryRun(unittest.TestCase):
             self.assertIn("sync.py not found", result["output"])
 
 
+class TestSubprocessStdinHardening(unittest.TestCase):
+    """One-shot ``capture_output=True`` subprocesses must never inherit the
+    server's stdin (a child that prompts for input would consume it or hang)."""
+
+    def test_sync_executor_run_passes_devnull_stdin(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / "scripts" / "sync.py").write_text("# stub", encoding="utf-8")
+            (root / ".meta-config").mkdir()
+            (root / ".meta-config" / "project.yaml").write_text("project: {}\n", encoding="utf-8")
+
+            executor = admin_server.SyncExecutor(root)
+            fake_result = mock.Mock(returncode=0, stdout="OK", stderr="")
+            with mock.patch.object(admin_server.subprocess, "run", return_value=fake_result) as run_mock:
+                executor._run(["--validate"])
+            self.assertIs(run_mock.call_args.kwargs["stdin"], subprocess.DEVNULL)
+
+    def test_consistency_check_passes_devnull_stdin(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / "scripts" / "consistency-check.py").write_text("# stub", encoding="utf-8")
+            handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
+            admin_server.AdminRequestHandler.root = root
+
+            fake_result = mock.Mock(stdout='{"findings": [], "summary": {}}', stderr="")
+            with mock.patch.object(admin_server.subprocess, "run", return_value=fake_result) as run_mock:
+                handler._audit_service().run_consistency_check()
+            self.assertIs(run_mock.call_args.kwargs["stdin"], subprocess.DEVNULL)
+
+
 # --------------------------------------------------------------------------- #
 # consistency-check.py path resolution — issue #587                          #
 # --------------------------------------------------------------------------- #
