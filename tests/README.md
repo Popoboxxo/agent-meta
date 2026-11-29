@@ -158,6 +158,35 @@ TMPDIR=/var/tmp/<user>/pytest-agent-meta python3 -m pytest <Dateien> \
 
 Die volle Suite bleibt Aufgabe der CI-Shards (siehe oben).
 
+### AC-26-Allowlist für neue Property-Prefixe
+
+`tests/test_orchestrator_topology_docs.py` hält mit
+`_AC26_ALLOWED_NEW_PROPERTY_PREFIXES` eine Allowlist für Property-Pfade, die
+ausdrücklich **nicht** vom Topologie-Gate stammen. Die Liste muss erweitert
+werden, wenn ein neues Schema-Feature eigene Properties unter einem neuen
+Prefix einführt (bisher: `project-context-injection`, `artifact-locations`,
+`se_output`, `auto_commit`, `issue-conventions`). Ohne Erweiterung meldet
+`test_schema_has_no_new_properties` diese Pfade als AC-26-Drift.
+
+- **Wann:** nur für eine eigene, dokumentierte Config-Welle mit einem eigenen
+  Abschnitt — nicht für Properties, die das bestehende Topologie-Schema
+  ergänzen oder erweitern.
+- **Format:** der Prefix ist der Anfang des Property-Pfads, genau wie er in
+  `_AC26_ALLOWED_NEW_PROPERTY_PREFIXES` steht (z. B. `"issue-conventions"`).
+  Ein Prefix, der nur einen Testfehler verschwinden lässt, ist keine
+  legitimierte Welle und darf nicht aufgenommen werden.
+- **Review:** die Erweiterung wird im PR der betreffenden Config-Welle vom
+  Maintainer dieser Welle geprüft; der PR nennt die Issue-Nummer und den
+  Abschnitt, der den Prefix erklärt. Ein reiner Test-Definitions-Fix ohne
+  solchen Abschnitt ist nicht zulässig.
+- **Nachweis:** das neue Prefix gehört zu einem echten, separaten
+  Config-Abschnitt und ist dort dokumentiert; der Allowlist-Eintrag verweist
+  auf diese Stelle. Bei Unsicherheit gilt der Test als Gate — die Allowlist
+  wird nicht vorsorglich erweitert.
+
+Der Verweis im Testcode zeigt auf diesen Abschnitt (`tests/README.md` →
+„AC-26-Allowlist für neue Property-Prefixe").
+
 ### Messprozedur (Mess-Gate)
 
 Gate-Berichte sind Verhältnisse zur im selben Lauf neu gemessenen Baseline,

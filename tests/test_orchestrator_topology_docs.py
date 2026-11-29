@@ -1154,6 +1154,8 @@ _SCHEMA_BASELINE_COMMIT = "a41745e"
 # sections are therefore legitimate and explicitly allowlisted here. Only those
 # sections are exempt; any other newly added property is still reported as
 # AC-26 drift.
+# Siehe tests/README.md -> "AC-26-Allowlist für neue Property-Prefixe":
+# nur eigene, dokumentierte Config-Wellen, kein Test-Bypass.
 _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "project-context-injection",
     "artifact-locations",
