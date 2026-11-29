@@ -61,6 +61,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 # lib/cli_commands.py; sync.py keeps only the CLI shell (parser, dispatch
 # registry, main) and imports the handlers back for _MODE_HANDLERS.
 from lib.cli_commands import (
+    _CONFIG_CANDIDATES,
     _SyncContext,
     _build_context,
     _handle_activate_providers,
@@ -962,6 +963,28 @@ _STDOUT_CLEAN_MODES = ("cleanup_preview", "prune_sync_backups", "context_report"
 EXIT_FRAMEWORK_CHECKOUT_MISSING = 3
 
 
+def _early_project_root(args) -> Path | None:
+    """Best-effort project root for the pre-render guard (issues #1388/#1397).
+
+    Mirrors the derivation in ``_build_context``: an explicit ``--config`` wins
+    (``<root>/.meta-config/project.yaml`` → two levels up, any other location →
+    its parent directory), otherwise an auto-detect candidate below the cwd
+    makes the cwd the project root. Returns ``None`` when neither exists yet
+    (e.g. before the setup wizard), which keeps the guard's strict legacy
+    default: a missing checkout is then still reported.
+    """
+    explicit = getattr(args, "config", None)
+    if explicit:
+        config_resolved = Path(explicit).resolve()
+        if config_resolved.parent.name == ".meta-config":
+            return config_resolved.parent.parent
+        return config_resolved.parent
+    cwd = Path.cwd()
+    if any((cwd / candidate).exists() for candidate in _CONFIG_CANDIDATES):
+        return cwd
+    return None
+
+
 def _dispatch(ctx: _SyncContext) -> None:
     """Select and run the mode handler matching the parsed CLI flags."""
     for predicate, handler in _MODE_HANDLERS:
@@ -990,10 +1013,13 @@ def main() -> None:
     script_path = Path(__file__).resolve()
     agent_meta_root = find_agent_meta_root(script_path)
 
-    # Fail fast on a missing/uninitialised framework checkout (issue #1388):
-    # strictly before _build_context, so nothing is written or rendered. A
-    # message-only exit keeps stderr to exactly one actionable line.
-    problem = framework_checkout_problem(agent_meta_root)
+    # Fail fast on a missing/uninitialised framework checkout (issue #1388),
+    # but only when this project actually expects one (submodule layout or
+    # self-hosting, see _framework_root_expected): scratch/temp copies of the
+    # framework legitimately carry no .git (issue #1397). Strictly before
+    # _build_context, so nothing is written or rendered. A message-only exit
+    # keeps stderr to exactly one actionable line.
+    problem = framework_checkout_problem(agent_meta_root, _early_project_root(args))
     if problem is not None:
         print(
             f"error: {problem}. Run: "

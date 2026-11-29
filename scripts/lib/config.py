@@ -40,6 +40,7 @@ from .io import SyncError, _load_yaml_or_json, _write_yaml, load_yaml_file, yaml
 from .log import SyncLog
 from .variables import (  # re-exported for callers/tests (Issue #565)
     _effective_topology_flags,
+    _parse_gitmodules,
     _instance_flags,
     _orch_mode_flags,
     _resolve_orch_mode,
@@ -1777,12 +1778,74 @@ def _relative_root_name(agent_meta_root: Path) -> str:
     return rel
 
 
-def framework_checkout_problem(agent_meta_root: Path) -> Optional[str]:
-    """Explain why *agent_meta_root* is not a usable framework checkout.
+_SUBMODULE_NAME = ".agent-meta"
 
-    Returns ``None`` for a usable checkout, otherwise a single-line reason that
-    names the root relative to the working directory (never an absolute path).
-    Checks in order, the first failure wins:
+
+def _project_relative_posix(agent_meta_root: Path, project_root: Path) -> str:
+    """*agent_meta_root* relative to *project_root* as a POSIX path (``""`` if fuzzy)."""
+    try:
+        rel = os.path.relpath(str(agent_meta_root), str(project_root))
+    except (OSError, ValueError):  # different drives on Windows
+        return ""
+    return Path(rel).as_posix().strip("/")
+
+
+def _gitmodules_declares(project_root: Path, rel_path: str) -> bool:
+    """True when ``<project_root>/.gitmodules`` declares *rel_path* as a submodule."""
+    gitmodules = project_root / ".gitmodules"
+    if not gitmodules.is_file():
+        return False
+    try:
+        pairs = _parse_gitmodules(gitmodules.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return False
+    want = rel_path.strip().strip("/")
+    return any(path.strip().strip("/") == want for path, _url in pairs if path.strip())
+
+
+def _framework_root_expected(agent_meta_root: Path, project_root: Optional[Path]) -> bool:
+    """True when *project_root* is a consumer that expects a framework checkout.
+
+    A guard hit is only legitimate when the root is *supposed* to be a checkout:
+
+    * ``project_root is None`` — no project context yet (e.g. before the config
+      is auto-detected): keep the pre-#1388 strict behaviour.
+    * self-hosting (``agent_meta_root == project_root``) — the project *is* the
+      framework, so no submodule checkout is expected at all.
+    * submodule layout — ``.gitmodules`` of the project declares *agent_meta_root*
+      as a submodule (path entry), or the root is the conventional
+      ``<project>/.agent-meta`` next to a real superproject ``.git``.
+
+    Any other layout (framework copy in a scratch/temp tree, out-of-tree
+    checkout) is not a broken consumer checkout and must not be blocked.
+    """
+    if project_root is None:
+        return True
+    try:
+        if agent_meta_root.resolve() == Path(project_root).resolve():
+            return False
+    except OSError:  # pragma: no cover - unresolvable path on exotic filesystems
+        return True
+    rel = _project_relative_posix(agent_meta_root, project_root)
+    if rel and not rel.startswith("../") and rel != "..":
+        return _gitmodules_declares(project_root, rel)
+    if agent_meta_root.name == _SUBMODULE_NAME:
+        parent = agent_meta_root.parent
+        return (parent / ".git").exists() or _gitmodules_declares(parent, _SUBMODULE_NAME)
+    return False
+
+
+def framework_checkout_problem(
+    agent_meta_root: Path,
+    project_root: Optional[Path] = None,
+) -> Optional[str]:
+    """Explain why an *expected* framework checkout is not usable.
+
+    Returns ``None`` when the root is usable **or** when no checkout is expected
+    at all (see :func:`_framework_root_expected`), otherwise a single-line
+    reason that names the root relative to the working directory (never an
+    absolute path). For an expected checkout, checks in order, first failure
+    wins:
 
     1. the root must exist and be a directory
        → ``framework root '<name>' does not exist``
@@ -1790,14 +1853,17 @@ def framework_checkout_problem(agent_meta_root: Path) -> Optional[str]:
        checkout, a *directory* for a plain clone)
        → ``framework root '<name>' is not a git checkout``
 
-    Both checks are pure filesystem probes: no ``git`` subprocess, so the
+    All checks are pure filesystem probes: no ``git`` subprocess, so the
     function is cheap, side-effect free and works without a git binary. A
-    missing ``.git`` entry alone already fails (an empty ``.agent-meta``
-    directory means the submodule was never initialised), which is why no
-    ``git -C … rev-parse`` confirmation is needed for the common case.
-    Precedence: existence before git-ness, so a missing directory never
-    reports a misleading "not a git checkout".
+    missing ``.git`` entry alone already fails for an expected checkout (an
+    empty ``.agent-meta`` directory means the submodule was never initialised).
+    Precedence: expectation before existence, so a scratch/temporary copy of the
+    framework (issue: temp-tree syncs) is never mistaken for a broken submodule;
+    then existence before git-ness, so a missing directory never reports a
+    misleading "not a git checkout".
     """
+    if not _framework_root_expected(agent_meta_root, project_root):
+        return None
     if not agent_meta_root.is_dir():
         return f"framework root '{_relative_root_name(agent_meta_root)}' does not exist"
     if not (agent_meta_root / ".git").exists():

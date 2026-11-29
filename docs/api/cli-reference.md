@@ -6,9 +6,14 @@ The `sync.py` script is the central entry point of the agent-meta framework. It 
 
 Every mode except `--scan-staged` (which exits earlier) resolves the framework
 root from the script location (`scripts/sync.py` → `scripts/` → root) and then
-verifies that it is a usable checkout. The guard runs **before any write or
-render** — no agent file, manifest, sidecar or context artifact is produced when
-it fails.
+verifies it — but **only when a framework checkout is actually expected**: in
+self-hosting (`project root == framework root`) and for framework copies inside
+a scratch/temp tree nothing is checked; for an embedded framework the root must
+be declared as a submodule in the project's `.gitmodules` (or be the
+conventional `<project>/.agent-meta` next to the superproject `.git`), as in
+consumer repos before `git submodule update --init`. The guard runs **before any
+write or render** — no agent file, manifest, sidecar or context artifact is
+produced when it fails.
 
 | Check | Failure reason (one line on stderr) |
 |-------|-------------------------------------|
@@ -18,8 +23,8 @@ it fails.
 The message is followed by the concrete fix command
 (`git submodule update --init .agent-meta`); `<relpath>` is relative to the
 working directory, never an absolute path. The check is a pure filesystem probe
-(no `git` subprocess), so an empty `.agent-meta/` directory fails as "not a git
-checkout" — the submodule was never initialised.
+(no `git` subprocess), so an expected but empty `.agent-meta/` directory fails
+as "not a git checkout" — the submodule was never initialised.
 
 Exit codes of `sync.py`:
 
