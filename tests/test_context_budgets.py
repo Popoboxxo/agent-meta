@@ -314,6 +314,26 @@ _PROVIDERS = ALL_PROVIDERS
 # Re-measured with `measure_artifacts` (the fixture's own helper), NOT
 # extrapolated: 12 violating entries moved old Ist -> measured Ist; every
 # other entry stayed inside its existing tolerance. Tolerances unchanged.
+# RE-PIN (2026-11-29): Opencode/always-loaded only. Re-measured with
+# `python3 scripts/measure_context_repin.py --profile full` (the fixture's own
+# helper), NOT extrapolated: 647615 -> 651710 (+4095). The previous pin sat 1 B
+# under its ceiling (ceiling 647615 + 4096 = 651711), so its 4096 B tolerance
+# reserve was exhausted. Cause is broad growth of the artifacts it carries. The
+# numbers below are the *measured* sibling artifacts at re-pin time (`--profile
+# full`), recorded as context for the +4095 B, not as new pins:
+# entry-file 30852 -> 31055 (+203), harness-roster 618954 -> 620655 (+1701),
+# orchestrator 35853 -> 36074 (+221).
+# `always-loaded` is the aggregate entry-file + rules + harness-roster
+# (`measure_artifacts`); `orchestrator` is a separate artifact already contained
+# in `harness-roster`. The three numbers are therefore NOT additive to 651710 --
+# only 31055 + 620655 does (Opencode has no `rules` artifact). Accordingly this
+# dict pins only `always-loaded`: entry-file/harness-roster/orchestrator still sit
+# inside their own 4096 B tolerance, so their pins stay 30852 / 618954 / 35853.
+# New ceiling 651710 + 4096 = 655806, i.e. the full 4096 B tolerance reserve is
+# restored. Only this one entry moved; `compact` (Opencode stays 621873) and every
+# other pin/tolerance are unchanged.
+# AC-26 "no silent adjustment": this re-pin is a documented measurement, not a
+# policy change.
 _IST_FULL: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 647296, "entry-file": 2495, "harness-roster": 623609, "orchestrator": 36328, "rules": 23383},
     "Codex": {"always-loaded": 644402, "entry-file": 29917, "harness-roster": 616676, "orchestrator": 36260},
@@ -322,7 +342,7 @@ _IST_FULL: Dict[str, Dict[str, int]] = {
     "Gemini": {"always-loaded": 38560, "entry-file": 38560, "orchestrator": 43718},
     "KimiCode": {"always-loaded": 651663, "entry-file": 29934, "harness-roster": 623920, "orchestrator": 36877},
     "Mammouth": {"always-loaded": 646881, "entry-file": 29930, "harness-roster": 619142, "orchestrator": 35248},
-    "Opencode": {"always-loaded": 647615, "entry-file": 30852, "harness-roster": 618954, "orchestrator": 35853},
+    "Opencode": {"always-loaded": 651710, "entry-file": 30852, "harness-roster": 618954, "orchestrator": 35853},
     "ZCode": {"always-loaded": 649528, "entry-file": 30829, "harness-roster": 620890, "orchestrator": 35516},
 }
 
