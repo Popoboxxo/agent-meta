@@ -848,6 +848,211 @@ def _handle_audit_config(ctx: _SyncContext) -> None:
     ctx.mode = mode
 
 
+def _label_transport():
+    """Production transport for ``--labels`` (tests monkeypatch this factory)."""
+    from lib.issue_adapters import UrllibTransport
+
+    return UrllibTransport()
+
+
+def _label_repo_key(identity) -> str:
+    """Manifest key of one repository: ``<owner>/<repo>`` (IC-8)."""
+    return f"{identity.owner}/{identity.repo}"
+
+
+def _display_path(path: Path, project_root: Path) -> str:
+    """Project-relative POSIX path for the result table (K-16)."""
+    try:
+        return path.relative_to(project_root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _render_diff_lines(diff) -> list:
+    """One ``<op> <label>`` line per diff entry, plus its ``info:`` notes."""
+    lines = []
+    for entry in diff:
+        lines.append(f"{entry.op} {entry.name}")
+        for info in entry.info or ():
+            lines.append(f"info: {info}")
+    return lines
+
+
+def _diff_summary(diff) -> str:
+    """Deterministic summary row of a dry-run diff."""
+    counts = {"create": 0, "update": 0, "delete": 0, "no-op": 0}
+    for entry in diff:
+        counts[entry.op] = counts.get(entry.op, 0) + 1
+    parts = [
+        f"{counts['create']} create",
+        f"{counts['update']} update",
+        f"{counts['no-op']} no-op",
+    ]
+    if counts["delete"]:
+        parts.append(f"{counts['delete']} delete")
+    return "summary: " + ", ".join(parts)
+
+
+def _handle_labels(ctx: _SyncContext) -> None:
+    """Handle ``--labels [--apply|--check] [--explain]`` (issue #1188, T21, IC-4).
+
+    Resolves first (no transport, no token, no network):
+
+    * ``issue-conventions.enabled`` false -> one note line, exit 0 (K-4);
+    * every ``IssueConfigError`` of the resolve phase -> stderr, exit 2, no call.
+
+    Then the diff against the tracker's ``list``: dry-run prints ``create`` /
+    ``update`` / ``no-op`` rows (exit 0, ``--check`` exits 1 on actionable drift),
+    ``--apply`` executes the diff, prints ``render_apply_table`` and writes
+    ``.meta-config/issue-labels-state.json`` whose path is the last table row
+    (exit 1 on a partial failure or abort). Nothing here invokes ``git`` or
+    commits (D13/K-16); ``--check`` never emits a ``delete`` (prune=False).
+    """
+    args = ctx.args
+    apply = bool(getattr(args, "apply", False))
+    check = bool(getattr(args, "check", False))
+    explain = bool(getattr(args, "explain", False))
+
+    # Report-only by construction: main() then skips env.* scripts and sync.log.
+    ctx.read_only = True
+    ctx.mode = "labels"
+
+    if apply and check:
+        print(
+            "error: --labels --apply and --labels --check are mutually exclusive",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+    from lib.issue_adapters import (
+        TrackerRequestError,
+        TransportError,
+        active_prefixes,
+        apply_labels,
+        build_desired_labels,
+        inactive_prefixes,
+        iter_pages,
+        label_diff,
+        load_issue_adapters,
+        load_state,
+        render_apply_table,
+        resolve_id_map,
+        resolve_repository,
+        save_state,
+        select_adapter,
+    )
+    from lib.issue_conventions import (
+        IssueConfigError,
+        render_explain,
+        resolve_issue_conventions,
+    )
+
+    config = ctx.config or {}
+    section = config.get("issue-conventions")
+    section = section if isinstance(section, dict) else {}
+
+    try:
+        resolved = resolve_issue_conventions(config, ctx.agent_meta_root)
+    except IssueConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
+    if not resolved.enabled:
+        print("issue-conventions disabled: nothing to do")
+        sys.exit(0)
+
+    try:
+        adapters = load_issue_adapters(ctx.agent_meta_root, config)
+        adapter = select_adapter(
+            adapters, str(section.get("adapter") or "inherit"), config)
+        identity = resolve_repository(config, resolved)
+    except IssueConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
+
+    if explain:
+        for line in render_explain(resolved):
+            print(line)
+        if not (check or apply):
+            sys.exit(0)
+
+    transport = _label_transport()
+    desired = build_desired_labels(resolved)
+    try:
+        actual = iter_pages(
+            adapter, identity, transport, project_root=ctx.project_root)
+    except (TrackerRequestError, TransportError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
+
+    repo_key = _label_repo_key(identity)
+    state = load_state(ctx.project_root)
+    manifest = state.labels_for(adapter.id, repo_key)
+    # ``sync`` nests under ``issue-conventions`` (schema: issue-conventions.sync);
+    # a top-level ``sync`` key is not part of the schema.
+    sync_cfg = section.get("sync")
+    sync_cfg = sync_cfg if isinstance(sync_cfg, dict) else {}
+    # --check is read-only: no delete is ever projected or performed (IC-5).
+    prune = bool(apply and sync_cfg.get("prune"))
+    diff = label_diff(
+        desired,
+        actual,
+        resolved.projection,
+        prune=prune,
+        manifest=manifest,
+        prune_allow=tuple(sync_cfg.get("prune-allow") or ()),
+        inactive_prefixes=inactive_prefixes(resolved),
+        active_prefixes=active_prefixes(resolved),
+    )
+
+    if not apply:
+        for line in _render_diff_lines(diff):
+            print(line)
+        print(_diff_summary(diff))
+        if check and any(
+                entry.op in ("create", "update", "delete") for entry in diff):
+            sys.exit(1)
+        sys.exit(0)
+
+    id_map = None
+    if adapter.ids:
+        # Adapters addressing labels numerically (gitea: /labels/{id}) need the
+        # name→id map; resolve it once before the first write. Adapters without
+        # ``ids`` issue no extra ``list`` call (empty map, no request).
+        try:
+            id_map = resolve_id_map(
+                adapter, identity, transport, project_root=ctx.project_root)
+        except (TrackerRequestError, TransportError, IssueConfigError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            sys.exit(2)
+    result = apply_labels(
+        adapter, identity, diff, transport=transport, id_map=id_map)
+    print(f"apply {repo_key}")
+    for row in render_apply_table(result):
+        print(row)
+    print(
+        f"summary: {len(result.entries)} row(s), {result.failed} failed"
+        + (", aborted" if result.aborted else "")
+    )
+    succeeded = {
+        entry.name for entry in result.entries
+        if entry.status in ("created", "updated")
+    }
+    applied = [
+        entry.desired for entry in diff
+        if entry.desired is not None and entry.name in succeeded
+    ]
+    # D13/K-16: write and print the manifest, never commit and never call git.
+    path = save_state(
+        ctx.project_root,
+        state,
+        applied_names=applied,
+        adapter_id=adapter.id,
+        repo_key=repo_key,
+    )
+    print(f"wrote {_display_path(path, ctx.project_root)}")
+    sys.exit(result.exit_code)
+
+
 def _handle_only_variables(ctx: _SyncContext) -> None:
     """Handle --only-variables."""
     args = ctx.args
