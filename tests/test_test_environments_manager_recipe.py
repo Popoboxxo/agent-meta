@@ -25,8 +25,8 @@ SRC = (REPO_ROOT / "agents" / "1-generic" / "agent-meta-manager.md").read_text(
 HEADING = re.search(r"(?m)^## \d+[a-z]?\. Test environments.*$", SRC)
 
 
-def test_version_is_1_27_0():  # AC-ENV-13
-    assert 'version: "1.27.0"' in SRC
+def test_version_is_1_28_0():  # AC-ENV-13
+    assert 'version: "1.28.0"' in SRC
 
 
 def test_recipe_steps_present():

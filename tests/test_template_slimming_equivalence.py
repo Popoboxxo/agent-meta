@@ -314,6 +314,20 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   line stay untouched; the other 53 goldens are unchanged. No assertion or whitelist weakened.
   AC-T4 digests recomputed with ``_fixture_tree_sha256``; re-pin records intended output.
 
+* #1341 (post-upgrade cleanup in ``/upgrade-meta``, MINOR bump ``1.27.0 -> 1.28.0``):
+  the ``agent-meta-manager`` template gains step 5 of the upgrade order of
+  operations — the post-upgrade cleanup contract (backup inventory, lost
+  ``variables.*`` values, ``--prune-sync-backups`` after a ``--dry-run``,
+  ``--check`` drift gate, artifact triage with commit/ignore/delete, and a
+  closed-loop result block; tests must not assert against generated files). One
+  golden changed: ``agent-meta-manager.md`` — the diff is exactly the
+  frontmatter pin (``version:`` and ``generated-from: …@1.28.0``) plus the seven
+  new rendered body lines. All frozen meta tokens, the ``model:`` pin, the
+  declared normalization region, ``_GOLDEN_ROLE_COUNT`` (58) and the 57 other
+  goldens stay untouched; no ``compact-golden`` file exists for this role.
+  No assertion or whitelist weakened. AC-01 hashes rebaselined separately (see
+  the rebaseline log in ``tests/test_ac01_render_identity.py``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """
