@@ -1720,16 +1720,85 @@ def _publish_create_only(tmp: Path, target: Path) -> None:
 
 
 class SyncExecutor:
-    """Run ``sync.py`` as a subprocess and capture its output."""
+    """Run ``sync.py`` as a subprocess and capture its output.
+
+    The executor is a per-instance singleton (``AdminRequestHandler`` is
+    served by a threading HTTP server), so it also owns the instance-wide
+    sync lock: two concurrent runs would write the same generated artefacts
+    and corrupt each other's output. A second sync-starting request while a
+    run is in flight is rejected with ``{"error": "sync_in_progress"}``
+    (HTTP 409) instead of racing the first one.
+    """
 
     #: Sidecar file that records metadata about the most recent sync run.
     STATUS_FILE = Path(".meta-viz") / "sync-status.json"
+
+    #: Wall-clock ceiling of a single ``sync.py`` subprocess (``_run`` timeout).
+    SYNC_TIMEOUT_SECONDS = 300
+    #: Extra slack on top of the subprocess timeout before a held lock is
+    #: considered abandoned (hung thread, killed interpreter) and is taken over.
+    SYNC_LOCK_GRACE_SECONDS = 30
+    #: Age at which a still-held lock is treated as stale and reclaimed.
+    SYNC_LOCK_STALE_SECONDS = SYNC_TIMEOUT_SECONDS + SYNC_LOCK_GRACE_SECONDS
+    #: Machine-readable error returned to a caller that lost the race.
+    SYNC_IN_PROGRESS_ERROR = "sync_in_progress"
 
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
         # Fallback to the submodule layout for target repos that embed
         # agent-meta under ``.agent-meta/``.
         self.sync_script = resolve_asset(self.root, "scripts", "sync.py")
+        # Instance-wide sync lock. ``_lock_guard`` only protects the tiny
+        # bookkeeping below (never the subprocess), ``_sync_started_at`` is the
+        # monotonic timestamp of the run that currently holds the slot.
+        self._lock_guard = threading.Lock()
+        self._sync_started_at: float | None = None
+        # Injectable clock so tests can simulate an aged (stale) lock.
+        self._clock = time.monotonic
+
+    # ------------------------------------------------------------------ #
+    # Sync lock                                                          #
+    # ------------------------------------------------------------------ #
+
+    @property
+    def sync_in_progress(self) -> bool:
+        """True while a sync run holds the instance-wide slot."""
+        with self._lock_guard:
+            return self._sync_started_at is not None
+
+    def lock_age_seconds(self) -> float | None:
+        """Seconds the current lock has been held, or None when free."""
+        with self._lock_guard:
+            if self._sync_started_at is None:
+                return None
+            return max(0.0, self._clock() - self._sync_started_at)
+
+    def _acquire_sync_lock(self) -> bool:
+        """Claim the slot; False when another run legitimately holds it.
+
+        A lock older than :attr:`SYNC_LOCK_STALE_SECONDS` is considered
+        abandoned (the subprocess timeout plus grace has long passed, so no
+        live run can still own it) and is taken over with a warning, otherwise
+        a crashed run would block the UI until restart.
+        """
+        with self._lock_guard:
+            now = self._clock()
+            if self._sync_started_at is not None:
+                age = now - self._sync_started_at
+                if age < self.SYNC_LOCK_STALE_SECONDS:
+                    return False
+                logger.warning(
+                    "sync lock stale after %.1fs (threshold %ss) — taking over",
+                    age,
+                    self.SYNC_LOCK_STALE_SECONDS,
+                )
+            self._sync_started_at = now
+            return True
+
+    def _release_sync_lock(self) -> None:
+        """Release the slot; safe to call from a ``finally`` block."""
+        with self._lock_guard:
+            self._sync_started_at = None
 
     def _config_missing_result(self) -> dict | None:
         """Return a failure result when ``project.yaml`` is absent, else None.
@@ -1742,12 +1811,36 @@ class SyncExecutor:
         return {"success": False, "output": "project.yaml missing", "returncode": -1}
 
     def _run(self, extra_args: list[str]) -> dict:
+        """Run ``sync.py`` under the instance-wide lock (see class docstring).
+
+        Every sync-starting entry point funnels through here, so the lock
+        covers ``run``, ``dry_run``, ``init_run``, ``cleanup_preview``,
+        ``render_standalone`` and ``--update-models`` alike. The slot is
+        released on success, failure, non-zero exit, timeout and exception —
+        the ``finally`` below is the single release point.
+        """
         if not self.sync_script.exists():
             return {
                 "success": False,
                 "output": f"sync.py not found at {self.sync_script}",
                 "returncode": -1,
             }
+        if not self._acquire_sync_lock():
+            return {
+                "success": False,
+                "error": self.SYNC_IN_PROGRESS_ERROR,
+                "output": "another sync run is already in progress",
+                "returncode": -1,
+            }
+        try:
+            result = self._run_locked(extra_args)
+            self._record_run(result)
+            return result
+        finally:
+            self._release_sync_lock()
+
+    def _run_locked(self, extra_args: list[str]) -> dict:
+        """Spawn ``sync.py``; caller must hold the sync lock."""
         cmd = [sys.executable, str(self.sync_script), *extra_args]
         pin_error = _tmp_sink_error_class(self.root)
         try:
@@ -1759,28 +1852,30 @@ class SyncExecutor:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=300,
+                timeout=self.SYNC_TIMEOUT_SECONDS,
                 env=_tmp_sink_env(self.root),
             )
             output = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
-            result = {
+            return {
                 "success": proc.returncode == 0,
                 "output": output,
                 "returncode": proc.returncode,
                 "command": " ".join(cmd),
             }
         except subprocess.TimeoutExpired:
-            result = {"success": False, "output": "sync.py timed out (300s)", "returncode": -1}
+            return {
+                "success": False,
+                "output": f"sync.py timed out ({self.SYNC_TIMEOUT_SECONDS}s)",
+                "returncode": -1,
+            }
         except pin_error as exc:
-            result = {
+            return {
                 "success": False,
                 "output": f"tmp-sink pin unavailable: {exc}",
                 "returncode": -1,
             }
         except Exception as exc:  # pragma: no cover  # noqa: BLE001
-            result = {"success": False, "output": f"sync.py failed: {exc}", "returncode": -1}
-        self._record_run(result)
-        return result
+            return {"success": False, "output": f"sync.py failed: {exc}", "returncode": -1}
 
     @staticmethod
     def _extract_summary(output: str) -> str | None:
@@ -1851,6 +1946,9 @@ class SyncExecutor:
             }
         result = self._run(["--cleanup-preview"])
         output = result.get("output", "") or ""
+        if result.get("error") == self.SYNC_IN_PROGRESS_ERROR:
+            # Preserve the 409 mapping: a lost lock race is not a preview defect.
+            return result
         if not result.get("success"):
             return {
                 "success": False,
@@ -4780,16 +4878,28 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 pass
         return self._send_json({"success": True, "path": str(target)})
 
+    def _send_sync_result(self, result: dict) -> None:
+        """Send a ``SyncExecutor`` result, mapping a held lock to HTTP 409.
+
+        ``SyncExecutor`` rejects a second concurrent run with
+        ``{"error": "sync_in_progress"}``; every sync-starting route uses this
+        helper so the caller learns about the conflict instead of receiving a
+        generic 200 with ``success: false``.
+        """
+        if result.get("error") == SyncExecutor.SYNC_IN_PROGRESS_ERROR:
+            return self._send_json(result, status=409)
+        return self._send_json(result)
+
     def _route_post_setup_init_sync(self) -> None:
         if not _project_config_path(self.__class__.root).exists():
             return self._send_json({"error": "setup_required"}, status=409)
-        return self._send_json(self.__class__.sync_executor.init_run())
+        return self._send_sync_result(self.__class__.sync_executor.init_run())
 
     def _route_post_sync_dry_run(self) -> None:
-        return self._send_json(self.__class__.sync_executor.dry_run())
+        return self._send_sync_result(self.__class__.sync_executor.dry_run())
 
     def _route_post_sync_run(self) -> None:
-        return self._send_json(self.__class__.sync_executor.run())
+        return self._send_sync_result(self.__class__.sync_executor.run())
 
     def _route_post_roles_cleanup_preview(self) -> None:
         """Return the side-effect-free cleanup preview (IC-07).
@@ -4799,6 +4909,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         failure surfaces as ``500 sync_preview_failed``.
         """
         preview = self.__class__.sync_executor.cleanup_preview()
+        if preview.get("error") == SyncExecutor.SYNC_IN_PROGRESS_ERROR:
+            return self._send_sync_result(preview)
         if not preview.get("success"):
             return self._send_json(
                 {
@@ -4832,6 +4944,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
         requested_fingerprint = body.get("fingerprint")
         recomputed = self.__class__.sync_executor.cleanup_preview()
+        if recomputed.get("error") == SyncExecutor.SYNC_IN_PROGRESS_ERROR:
+            return self._send_sync_result(recomputed)
         if not recomputed.get("success"):
             return self._send_json(
                 {
@@ -4850,6 +4964,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             )
 
         result = self.__class__.sync_executor.run()
+        if result.get("error") == SyncExecutor.SYNC_IN_PROGRESS_ERROR:
+            return self._send_sync_result(result)
         if result.get("returncode") != 0:
             return self._send_json(
                 {"error": "sync_failed", "output": result.get("output", "")},
@@ -4985,7 +5101,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         return payload
 
     def _route_post_sync_render_standalone(self) -> None:
-        return self._send_json(self.__class__.sync_executor.render_standalone())
+        return self._send_sync_result(self.__class__.sync_executor.render_standalone())
 
     def _route_post_config_audit_apply(self) -> None:
         return self._send_json(self._audit_service().apply_config_audit())
@@ -5196,7 +5312,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 return self._send_json({"success": True, "override": True})
             else:
                 res = self.__class__.sync_executor._run(["--update-models"])
-                return self._send_json(res)
+                return self._send_sync_result(res)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODELS_UPDATE")
             return self._send_json(body, status=status)
