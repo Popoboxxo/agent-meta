@@ -6868,6 +6868,25 @@ def _print_start_urls(host: str, port: int, token: str | None) -> None:
         print(f"  i  URL:  http://{host}:{port}")
 
 
+def _maybe_create_fleet_client(root: Path) -> Any:
+    """Return a fleet client, or ``None`` when Fleet stays disabled (IC-5)."""
+    env_token = os.environ.pop("AGENT_META_FLEET_TOKEN", None)
+    try:
+        _ensure_scripts_on_path(root)
+        from lib import fleet_client  # type: ignore[import]
+    except ImportError as exc:
+        print(f"  !  Fleet: disabled, lib.fleet_client unavailable ({exc})", file=sys.stderr)
+        return None
+    settings = None
+    try:
+        settings = fleet_client.load_fleet_settings(root, env_token_present=env_token is not None)
+    except fleet_client.FleetConfigError as exc:
+        print(f"  !  Fleet: disabled, invalid fleet config ({exc.code})", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - Fleet must never stop the server
+        print(f"  !  Fleet: disabled, {type(exc).__name__}: {exc}", file=sys.stderr)
+    return fleet_client.FleetClient(root, settings, env_token=env_token) if settings is not None else None
+
+
 class AdminServer:
     """Container that owns the HTTP server and optional watcher thread."""
 
@@ -6946,6 +6965,7 @@ class AdminServer:
         AdminRequestHandler.admin_token = effective_token
 
         self.httpd = _DaemonThreadingHTTPServer((self.host, self.port), AdminRequestHandler)
+        self.fleet_client = _maybe_create_fleet_client(self.root)
 
     def _read_version(self) -> str:
         # First try to read agent-meta-version from .meta-config/project.yaml
@@ -6994,6 +7014,9 @@ class AdminServer:
             print("  i  Watcher: enabled (.meta-viz/events.jsonl)")
         if not self.enable_viz:
             print("  i  Viz/MCP: disabled (--no-viz)")
+        if self.fleet_client:
+            print(f"  i  Fleet:   enabled ({self.fleet_client.settings.url})")
+            self.fleet_client.start()
         print("  i  Press Ctrl+C to stop")
         print()
 
@@ -7003,6 +7026,8 @@ class AdminServer:
             print("\n  i  Server stopped.")
         finally:
             self.httpd.server_close()
+            if self.fleet_client:
+                self.fleet_client.stop()
             if self.watcher is not None:
                 self.watcher.stop()
             # Sub-servers are intentionally left running — they are detached
