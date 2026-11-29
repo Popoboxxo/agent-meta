@@ -1,3 +1,5 @@
+> **Hinweis:** Superseded by `docs/specs/2026-10-23-fleet-server-spec.md` (SPEC-FLEET-SERVER-2026-10-23), 2026-11-28. Diese Datei bleibt aus Historiengründen erhalten und wird nicht mehr gepflegt.
+
 # Fleet-Server (Phase 1+2: Read-Only Dashboard + Config View) — Design Spec
 
 > Brainstormed 2026-09-07 (Architectural path). Source: GitHub issue #682 §7

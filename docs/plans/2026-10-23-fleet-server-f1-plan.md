@@ -9,27 +9,39 @@ pipeline_stages:
 
 > Status: geplant
 
-> **Freigabe-Gate:** Dieser Plan ist erst ausführbar, wenn die Spec `docs/specs/2026-10-23-fleet-server-spec.md` (Rev. 1.4) vom Nutzer auf `Status: APPROVED` gesetzt wurde (Entry-Kriterium E1). Bis dahin meldet `python3 scripts/sync.py --validate-spec-plan` für diesen Plan den erwarteten ERROR `spec_plan_approval_marker` (Spec R-14); das ist kein Planfehler.
+> **Freigabe-Gate (Stand 2026-11-28): erfüllt.** Die Spec `docs/specs/2026-10-23-fleet-server-spec.md` trägt seit 2026-10-29 `Status: APPROVED` (aktuell Rev. 1.5); Entry-Kriterium E1 ist damit belegt. Der frühere Hinweis, `python3 scripts/sync.py --validate-spec-plan` melde für diesen Plan den erwarteten ERROR `spec_plan_approval_marker`, ist überholt.
 >
 > **Hinweis zu den Test-Tasks (Nutzerentscheidung D8, DoD `rapid-prototyping`):** Test-Tasks (Tasks 21 bis 27) sind separate, klar markierte Tasks pro Komponente und **kein Merge-Gate**. Die als **empfohlen (Security)** markierten Test-Tasks decken die sicherheitskritischen Pfade ab (fail closed ohne TLS, Pinning, Token-Auth/Widerruf/Rotation, Redaction, Audit/Secret-Dateien, Verbindungslimits). Ihre Umsetzung wird **dringend empfohlen**, auch wenn sie formal übersprungen werden dürfen (Spec R-8).
+
+## Gate-Status (Stand 2026-11-28)
+
+| Kriterium | Status |
+|---|---|
+| E1 Spec `Status: APPROVED` | **erfüllt** — Approve 2026-10-29, aktuell Rev. 1.5 der Spec |
+| E2 O-F1/O-F9 geschlossen | **erfüllt** — Nutzerentscheidung 2026-10-28 (D9, D10) |
+| E3 O-F7/O-F8 | **per Default abgedeckt, Bestätigung ausstehend** — Defaults aus Spec „Offene Fragen" gelten (keine help-id; Windows nur Warnung) |
+| E4 Arbeitsbranch `feat/fleet-server-f1` | offen — wird beim Implementierungsstart durch die `git`-Rolle angelegt |
+| E5 Szenario-Nummer | **erfüllt** — 108 ist frei (79 ist doppelt belegt); höchste belegte Nummer 107 |
+
+Task-Status-Abweichungen: **Task 11 entfällt** (siehe dort), **Task 20 Teil (b) ist am 2026-11-28 vorab erledigt** (Superseded-Header der Alt-Spec), Teil (a) bleibt offen bis Task 18.
 
 **Goal:** Opt-in-Instanzen melden sich per Push/Phone-Home bei einem selbst gehosteten `scripts/fleet-server.py`, senden Status-Heartbeats, liefern redigierte Log-Auszüge (Phase 1) und die allowlist-redigierte `project.yaml` (Phase 2); ein statisches Dashboard `docs/ui/fleet-ui.html` zeigt alle Instanzen mit Liveness `online|stale|offline|never`. Ohne `fleet.enabled: true` entsteht keine Netzverbindung, kein Thread, keine Datei.
 **Architecture:** Drei neue lib-Module (`fleet_protocol.py` Wire-Vertrag + Sicherheitsprimitive + Audit, `redaction.py` allgemeine Redaction, `fleet_client.py` Instanz-Client) plus der Server-Prozess `scripts/fleet-server.py` (Registry, Kommando-Vermittlung, Enrollment-CLI, TLS, Limits). Der Client wird nur über einen Hook von höchstens 25 Zeilen in `AdminServer.__init__`/`AdminServer.start` gestartet. Transport ausschließlich HTTP-Long-Poll (A3), TLS mit Fingerprint-Pinning (A8), Token als SHA-256-Hash in der Registry (A5). F1 enthält strukturell keinen Write-Handler (Kommandos `trigger-sync`/`put-config` → `unknown_command`).
 **Tech Stack:** Python 3.9/3.11/3.12 (nur Stdlib; PyYAML nur indirekt über `lib.config.load_config` im Client), `http.server.ThreadingHTTPServer`, `http.client`, `ssl`, `hmac`, `secrets`, Vanilla-HTML/JS/CSS, pytest, Bash-Szenarien (`tests/scenarios/run.sh`).
 **Spec:** docs/specs/2026-10-23-fleet-server-spec.md
-**Spec-ID:** `spec-id: SPEC-FLEET-SERVER-2026-10-23` (Rev. 1.4, APPROVED (2026-10-29); Primärquelle GitHub-Issue #682 §7)
+**Spec-ID:** `spec-id: SPEC-FLEET-SERVER-2026-10-23` (Rev. 1.5, APPROVED (2026-10-29); Primärquelle GitHub-Issue #682 §7)
 **Branch:** `feat/fleet-server-f1` (kein Worktree, siehe `.claude/rules/no-worktree-isolation.md`)
 **Estimated effort:** Gesamtaufwand und Gruppenaufwand schätzt `effort-estimator` (Textverweis, keine eigene Zahl in diesem Plan).
-**Assumptions:** (A-1) Spec Rev. 1.4 wird unverändert freigegeben; ändert sich ein IC, sind die betroffenen Tasks neu zu planen. (A-2) O-F1 (nur Long-Poll; SSE ist die einzige verworfene Alternative) und O-F9 (Token-Kette nur Env > Token-Datei) sind vom Nutzer am 2026-10-28 bestätigt und geschlossen; die Defaults aus O-F7 und O-F8 gelten, falls unbeantwortet (siehe Entry-Kriterien). (A-3) `openssl` ist auf dem Testhost vorhanden (sonst werden TLS-Tests per `pytest.skip` übersprungen). (A-4) Das Szenario mit der Nummer 79 ist beim Start von Task 1 frei (siehe Risiko im Abschnitt „Merge-Reihenfolge“). (A-5) Doku-Tasks 18 bis 20 laufen über die Rolle `documenter` (existiert unter `.claude/agents`). (A-6) In Spec Rev. 1.4 übernommen (IC-4/IC-5): `load_fleet_settings(root, env_token_present: bool = False)` (Task 6, Task 14).
-**Re-planning:** Nach jeder Task-Gruppe (Abschnitt „Task-Gruppen“) Annahmen prüfen: Sind IC-Signaturen unverändert, ist die Reihenfolge noch richtig, kollidiert ein inzwischen gemergter Plan (Netzplan, Opencode-v2) mit `scripts/admin-server.py` oder der Szenario-Nummer 79? Plan aktualisieren, nicht einfrieren.
+**Assumptions:** (A-1) Spec Rev. 1.5 (nummeriertes Szenario 108, `_SCAN_FILES`-Korrektur) wird unverändert umgesetzt; ändert sich ein IC, sind die betroffenen Tasks neu zu planen. (A-2) O-F1 (nur Long-Poll; SSE ist die einzige verworfene Alternative) und O-F9 (Token-Kette nur Env > Token-Datei) sind vom Nutzer am 2026-10-28 bestätigt und geschlossen; die Defaults aus O-F7 und O-F8 gelten, falls unbeantwortet (siehe Entry-Kriterien). (A-3) `openssl` ist auf dem Testhost vorhanden (sonst werden TLS-Tests per `pytest.skip` übersprungen). (A-4) Das Szenario trägt die Nummer 108 und ist beim Start von Task 1 frei (79 ist doppelt belegt, siehe E5 und Abschnitt „Merge-Reihenfolge“). (A-5) Doku-Tasks 18 bis 20 laufen über die Rolle `documenter` (existiert unter `.claude/agents`). (A-6) In Spec Rev. 1.4 übernommen (IC-4/IC-5): `load_fleet_settings(root, env_token_present: bool = False)` (Task 6, Task 14).
+**Re-planning:** Nach jeder Task-Gruppe (Abschnitt „Task-Gruppen“) Annahmen prüfen: Sind IC-Signaturen unverändert, ist die Reihenfolge noch richtig, kollidiert ein inzwischen gemergter Plan (Netzplan, Opencode-v2) mit `scripts/admin-server.py` oder der Szenario-Nummer 108? Plan aktualisieren, nicht einfrieren.
 
 ## Task-Gruppen und Phasen
 
 | Gruppe | Phase | Tasks | Inhalt |
 |---|---|---|---|
-| F1-A | 1 | 1, 6 | Schema-Property `fleet`, Szenario 79, `FleetSettings`/`load_fleet_settings` |
+| F1-A | 1 | 1, 6 | Schema-Property `fleet`, Szenario 108, `FleetSettings`/`load_fleet_settings` |
 | F1-B | 1 | 3, 4, 5 | `fleet_protocol.py` (Token, Fingerprint, Secret-Dateien, `validate_payload`, `AuditLog`) |
-| F1-C | 1 | 2, 11 | `redaction.py`; Python-3.9-Check-Erweiterung `_SCAN_FILES` (C7) |
+| F1-C | 1 | 2, 11 | `redaction.py`; Task 11 entfällt (durch `_FLAT_SCAN_DIRS` abgedeckt, C7) |
 | F1-D | 1 | 7, 8 | `fleet-server.py` Registry, Enrollment/Rotation/Widerruf, CLI |
 | F1-E | 1 | 9, 10 | `fleet-server.py` HTTP-Endpunkte, Kommando-Vermittlung, TLS, Limits |
 | F1-F | 1 | 12, 13, 14 | `fleet_client.py` (Verbindung/Pinning, Heartbeat, Poll, `get-logs`, Status) + Admin-Hook |
@@ -43,7 +55,7 @@ pipeline_stages:
 
 | Schritt | Titel | Agent |
 |---|---|---|
-| 1 | Schema-Property `fleet` und Szenario 79 | developer |
+| 1 | Schema-Property `fleet` und Szenario 108 | developer |
 | 2 | `redaction.py` | senior-developer |
 | 3 | `fleet_protocol.py` Kern | senior-developer |
 | 4 | `validate_payload` und Wire-Schemas | developer |
@@ -53,7 +65,7 @@ pipeline_stages:
 | 8 | Server-CLI | developer |
 | 9 | Kommando-Broker und HTTP-Endpunkte | senior-developer |
 | 10 | Transport: TLS, Verbindungslimits, `serve` | senior-developer |
-| 11 | Python-3.9-Check deckt `fleet-server.py` ab | developer |
+| 11 | Python-3.9-Check deckt `fleet-server.py` ab — entfällt | developer |
 | 12 | `FleetClient` Kern | senior-developer |
 | 13 | Lese-Handler `get-logs`, Status, `read_last_sync` | senior-developer |
 | 14 | Admin-Hook und Env-Token-Entfernung | senior-developer |
@@ -98,16 +110,16 @@ Parallel-Gruppen (nur dateidisjunkte Tasks, per `Files:` belegt):
 
 ## Entry-Kriterien (alle vor Start von Task 1 belegen)
 
-- **E1** Spec `docs/specs/2026-10-23-fleet-server-spec.md` trägt `Status: APPROVED` (Freigabe durch den Nutzer, kein Self-Approve). Nachweis: `grep -n "Status: APPROVED" docs/specs/2026-10-23-fleet-server-spec.md` liefert eine Zeile.
+- **E1** Spec `docs/specs/2026-10-23-fleet-server-spec.md` trägt `Status: APPROVED` (Freigabe durch den Nutzer, kein Self-Approve). Nachweis: `grep -n "Status: APPROVED" docs/specs/2026-10-23-fleet-server-spec.md` liefert eine Zeile. **Erfüllt (2026-10-29, Rev. 1.5).**
 - **E2** (erledigt) O-F1 (nur Long-Poll, SSE verworfen) und O-F9 (Token-Kette nur Env > Token-Datei) sind geschlossen, vom Nutzer bestätigt am 2026-10-28; kein offener Entscheidungspunkt.
-- **E3** O-F7 (keine help-id in `docs/api/admin-ui-reference.md`) und O-F8 (Windows: nur Warnung) beim Review dieses Plans entschieden. Begründung zu O-F7: Die Admin-UI rendert den `fleet`-Block nicht (Spec Nicht-Ziel); Schema-`description` und Howto ersetzen die help-id.
+- **E3** O-F7 (keine help-id in `docs/api/admin-ui-reference.md`) und O-F8 (Windows: nur Warnung) beim Review dieses Plans entschieden. Begründung zu O-F7: Die Admin-UI rendert den `fleet`-Block nicht (Spec Nicht-Ziel); Schema-`description` und Howto ersetzen die help-id. **Status: per Default abgedeckt, Bestätigung ausstehend** (Defaults der Spec gelten: keine help-id, Windows nur Warnung).
 - **E4** Arbeitsbranch `feat/fleet-server-f1` von `main` (Konvention `.claude/rules/branch-guard.md`).
-- **E5** Szenario-Nummer 79 frei: `ls tests/scenarios/configs/ | grep '^79-'` liefert nur dann eine Datei, wenn sie `79-fleet-config-opt-in` heißt. Der Entwurf `docs/plans/2026-10-22-opencode-v2-support-plan.md` reserviert ebenfalls `79-opencode-v2-full-surface` (Spec O-F10, Entscheidung bei Freigabe; Default: first-to-merge behält 79); bei Kollision wird die nächste freie Nummer verwendet und die Spec (AC-31, IC-1, Trace-Anker) per Revision nachgezogen, bevor Task 1 startet.
+- **E5 (erfüllt, 2026-11-28)** Szenario-Nummer **108** ist frei: `ls tests/scenarios/configs/ | grep '^108-'` liefert keine Datei. 79 ist doppelt belegt (`79-opencode-v2-full-surface`, `79-memory-architect-role`), die Kollisionsannahme aus der Spec (O-F10) ist damit obsolet; die nächste freie Nummer ist 108 (höchste belegte: 107). Der Opencode-v2-Plan behält 79. Die Nummer 108 ist mit Spec Rev. 1.5, AC-31, IC-1 und den Trace-Ankern abgeglichen.
 
 ## Global Constraints
 
 - **Nur Stdlib** (Konvention CLAUDE.md); keine neuen Abhängigkeiten. `fleet_client.py` darf zusätzlich bestehende `lib`-Module (`lib.config.load_config`) nutzen; Server und `fleet_protocol.py` benötigen kein PyYAML.
-- **Python 3.9-kompatibel** für alle neuen Module **einschließlich `scripts/fleet-server.py`**: `from __future__ import annotations` als erste Anweisung, kein `match`, kein `X | Y` zur Laufzeit außerhalb von Annotationen; Check `scripts/lib/consistency/python_compat.py` (Task 11) grün.
+- **Python 3.9-kompatibel** für alle neuen Module **einschließlich `scripts/fleet-server.py`**: `from __future__ import annotations` als erste Anweisung, kein `match`, kein `X | Y` zur Laufzeit außerhalb von Annotationen; der bestehende Check `scripts/lib/consistency/python_compat.py` (`_FLAT_SCAN_DIRS` deckt `scripts/fleet-server.py` ab; Task 11 entfällt) muss grün bleiben.
 - **Provider-agnostisch** (Skill `provider-agnostic`): Provider ausschließlich über die Liste `ai-providers` aus `project.yaml` durchreichen; kein `if provider == "Name"`, kein Vergleich gegen Provider-Namensliterale (AC-15).
 - **Modulgrößen:** `fleet_client.py` ≤ 600 Zeilen, `fleet_protocol.py` ≤ 350, `redaction.py` ≤ 250, `fleet-server.py` ≤ 900 (Spec Architektur). `scripts/admin-server.py` wächst um höchstens 25 Zeilen; `main()`, `_admin_start_detached`, `AuthService`, Routing-Tabellen bleiben **unverändert** (AC-29).
 - **Secrets:** Kein Token in argv, URL oder stdout; Token nur in `Authorization: Bearer`; Vergleiche nur per `hmac.compare_digest`; Secret-Dateien nur über `create_private_file` (`O_CREAT|O_EXCL|O_WRONLY`, 0600 ab Erzeugung, kein nachträgliches `os.chmod`); Temp-Dateien über `private_temp_path`; keine privaten Schlüssel im Repo (Test-Zertifikate zur Laufzeit per `openssl req -x509` in `tmp_path`).
@@ -127,13 +139,13 @@ Parallel-Gruppen (nur dateidisjunkte Tasks, per `Files:` belegt):
 - Create: `docs/ui/fleet-ui.html` — Dashboard (C6)
 - Create: `docs/howto/fleet-server.md` — Betrieb (C8)
 - Create: `docs/api/fleet-api-reference.md` — Endpunkte, Schemas, Fehlercodes, Limits (C8)
-- Create: `tests/scenarios/configs/79-fleet-config-opt-in.project.yaml`, `tests/scenarios/asserts/79-fleet-config-opt-in.sh` — Szenario 79 (`chmod +x`)
+- Create: `tests/scenarios/configs/108-fleet-config-opt-in.project.yaml`, `tests/scenarios/asserts/108-fleet-config-opt-in.sh` — Szenario 108 (`chmod +x`)
 - Create (Tests, D8): `tests/test_fleet_protocol.py`, `tests/test_redaction.py`, `tests/test_fleet_client.py`, `tests/test_fleet_server.py`
 
 **Geändert:**
 - Modify: `config/project-config.schema.json` — Top-Level-Property `fleet` (draft-07, analog `admin-ui`)
-- Modify: `tests/scenarios/registry.md` — Katalogzeile `79-fleet-config-opt-in`
-- Modify: `scripts/lib/consistency/python_compat.py` — `_SCAN_FILES`, `_iter_py_files`
+- Modify: `tests/scenarios/registry.md` — Katalogzeile `108-fleet-config-opt-in`
+- Unverändert (nur Referenz, siehe Task 11 entfällt): `scripts/lib/consistency/python_compat.py` — `_FLAT_SCAN_DIRS = (("scripts",),)` deckt `scripts/fleet-server.py` bereits ab, keine Codeänderung
 - Modify: `scripts/admin-server.py` — `_maybe_create_fleet_client`, `AdminServer.__init__`, `AdminServer.start` (≤ 25 Zeilen)
 - Modify: `docs/howto/admin-ui-remote-access.md` — Abschnitt „Mehrere Repos zentral überwachen“ + Link
 - Modify: `docs/superpowers/specs/2026-09-07-fleet-server-phase1-2-design.md` — Hinweis-Header (Datei bleibt erhalten)
@@ -144,7 +156,7 @@ Parallel-Gruppen (nur dateidisjunkte Tasks, per `Files:` belegt):
 
 ## Phase 1 — Fundament (Gruppen F1-A bis F1-H)
 
-### Task 1: F1-A — Schema-Property `fleet` und Szenario 79
+### Task 1: F1-A — Schema-Property `fleet` und Szenario 108
 **Agent:** developer
 **Depends on:** —
 **parallel_group:** f1-g1
@@ -152,14 +164,14 @@ Parallel-Gruppen (nur dateidisjunkte Tasks, per `Files:` belegt):
 **Files:**
 - Modify: `config/project-config.schema.json`
 - Modify: `tests/scenarios/registry.md`
-- Create: `tests/scenarios/configs/79-fleet-config-opt-in.project.yaml`
-- Create: `tests/scenarios/asserts/79-fleet-config-opt-in.sh`
-**Interfaces:** Produces Schema-Property `fleet` (Keys `enabled`, `url`, `token-file`, `cert-fingerprint`, `allow-remote-write`, `heartbeat-interval`, `additionalProperties: false`, JSON exakt wie in IC-1); Szenario `79-fleet-config-opt-in`. Consumes Schema-Vorlage `admin-ui` in `config/project-config.schema.json`; Szenario-Konvention `tests/scenarios/run.sh` (Config + optionaler ausführbarer Assert unter `asserts/<name>.sh`, cwd = Temp-Projekt, `$1` = `REPO_ROOT`).
-- [ ] Step 1: E5 prüfen (`ls tests/scenarios/configs/ | grep '^79-'`); Szenario-Config anlegen: Kopie einer bestehenden Claude-Szenario-Config (z. B. `tests/scenarios/configs/44-speech-mode-childish.project.yaml`) ergänzt um `fleet: {enabled: true, url: "http://127.0.0.1:7430", token-file: ".tmp/fleet-79.token", allow-remote-write: false, heartbeat-interval: 30}`. Dieser Zustand ist der Rot-Zustand: `python3 -c "import json,jsonschema"` ist nicht nötig; stattdessen beobachten, dass der Assert (Step 2) ohne Schema-Property fehlschlägt: `grep -c '"fleet"' config/project-config.schema.json` → `0`.
-- [ ] Step 2: `asserts/79-fleet-config-opt-in.sh` (Bash, `set -eu`, `chmod +x`): (a) im Temp-Projekt `test -f .meta-config/project.yaml` und `grep -q '^fleet:' .meta-config/project.yaml`; (b) `! find . -path ./.meta-config -prune -o -iname '*fleet*' -print | grep -q .` (der generierte Baum enthält keine Fleet-Datei; sync.py konsumiert `fleet.*` nicht); (c) `python3 -c "import json,sys; s=json.load(open(sys.argv[1]+'/config/project-config.schema.json')); p=s['properties']['fleet']; assert p['additionalProperties'] is False and set(p['properties'])=={'enabled','url','token-file','cert-fingerprint','allow-remote-write','heartbeat-interval'}" "$1"`.
-- [ ] Step 3: Property `fleet` unmittelbar nach der Property `admin-ui` in `config/project-config.schema.json` einfügen (JSON-Block exakt aus IC-1); Katalogzeile in `tests/scenarios/registry.md` nach Zeile `78-meta-optimizer-role`: `| \`79-fleet-config-opt-in\` | Claude | strict (default) | Opt-in \`fleet\`-Block (SPEC-FLEET-SERVER-2026-10-23, AC-31): Schema akzeptiert alle Keys, sync/dry-run/--validate laufen fehlerfrei, generierter Baum enthält keine Fleet-Datei |`.
-- [ ] Step 4: Verifikation: `python3 -c "import json; json.load(open('config/project-config.schema.json'))"` → Exit 0; `tests/scenarios/run.sh 79` → `PASS  79-fleet-config-opt-in`, `Scenarios: 1  Passed: 1  Failed: 0`; `python3 scripts/sync.py --validate` → Exit 0.
-- [ ] Step 5: commit `feat: add fleet config schema property and scenario 79`
+- Create: `tests/scenarios/configs/108-fleet-config-opt-in.project.yaml`
+- Create: `tests/scenarios/asserts/108-fleet-config-opt-in.sh`
+**Interfaces:** Produces Schema-Property `fleet` (Keys `enabled`, `url`, `token-file`, `cert-fingerprint`, `allow-remote-write`, `heartbeat-interval`, `additionalProperties: false`, JSON exakt wie in IC-1); Szenario `108-fleet-config-opt-in`. Consumes Schema-Vorlage `admin-ui` in `config/project-config.schema.json`; Szenario-Konvention `tests/scenarios/run.sh` (Config + optionaler ausführbarer Assert unter `asserts/<name>.sh`, cwd = Temp-Projekt, `$1` = `REPO_ROOT`).
+- [ ] Step 1: E5 prüfen (`ls tests/scenarios/configs/ | grep '^108-'`; erwartet: leer); Szenario-Config anlegen: Kopie einer bestehenden Claude-Szenario-Config (z. B. `tests/scenarios/configs/44-speech-mode-childish.project.yaml`) ergänzt um `fleet: {enabled: true, url: "http://127.0.0.1:7430", token-file: ".tmp/fleet-108.token", allow-remote-write: false, heartbeat-interval: 30}`. Dieser Zustand ist der Rot-Zustand: `python3 -c "import json,jsonschema"` ist nicht nötig; stattdessen beobachten, dass der Assert (Step 2) ohne Schema-Property fehlschlägt: `grep -c '"fleet"' config/project-config.schema.json` → `0`.
+- [ ] Step 2: `asserts/108-fleet-config-opt-in.sh` (Bash, `set -eu`, `chmod +x`): (a) im Temp-Projekt `test -f .meta-config/project.yaml` und `grep -q '^fleet:' .meta-config/project.yaml`; (b) `! find . -path ./.meta-config -prune -o -iname '*fleet*' -print | grep -q .` (der generierte Baum enthält keine Fleet-Datei; sync.py konsumiert `fleet.*` nicht); (c) `python3 -c "import json,sys; s=json.load(open(sys.argv[1]+'/config/project-config.schema.json')); p=s['properties']['fleet']; assert p['additionalProperties'] is False and set(p['properties'])=={'enabled','url','token-file','cert-fingerprint','allow-remote-write','heartbeat-interval'}" "$1"`.
+- [ ] Step 3: Property `fleet` unmittelbar nach der Property `admin-ui` in `config/project-config.schema.json` einfügen (JSON-Block exakt aus IC-1); Katalogzeile in `tests/scenarios/registry.md` am Tabellenende (nach dem Eintrag `107-commands-system`): `| \`108-fleet-config-opt-in\` | Claude | strict (default) | Opt-in \`fleet\`-Block (SPEC-FLEET-SERVER-2026-10-23, AC-31): Schema akzeptiert alle Keys, sync/dry-run/--validate laufen fehlerfrei, generierter Baum enthält keine Fleet-Datei |`.
+- [ ] Step 4: Verifikation: `python3 -c "import json; json.load(open('config/project-config.schema.json'))"` → Exit 0; `tests/scenarios/run.sh 108` → `PASS  108-fleet-config-opt-in`, `Scenarios: 1  Passed: 1  Failed: 0`; `python3 scripts/sync.py --validate` → Exit 0.
+- [ ] Step 5: commit `feat: add fleet config schema property and scenario 108`
 
 ### Task 2: F1-C — `redaction.py` (Allowlist-Config-Redaction, Pattern-Text-Redaction)
 **Agent:** senior-developer
@@ -288,13 +300,14 @@ Parallel-Gruppen (nur dateidisjunkte Tasks, per `Files:` belegt):
 - [ ] Step 4: Smoke: `python3 scripts/fleet-server.py serve --host 0.0.0.0 --state-dir .tmp/fleet-t10; echo $?` → Meldung `refusing to bind on non-loopback host without TLS (--tls-cert/--tls-key)`, Exit `2`; `python3 scripts/fleet-server.py serve --port 0 --state-dir .tmp/fleet-t10 &` bindet Loopback, `curl -s http://127.0.0.1:<port>/ | head -c 15` liefert `<!DOCTYPE html>` sobald Task 16 existiert (bis dahin 404 `unknown_route`/Fehlerform); Slowloris-Probe: `python3 -c "import socket,time; s=socket.create_connection(('127.0.0.1',<port>)); s.send(b'GET / HTTP/1.1\r\n'); time.sleep(11); print(s.recv(10))"` → leere Antwort (`b''`) nach ≤ 10 s; `wc -l scripts/fleet-server.py` ≤ 900; Prozess beenden (`kill %1`).
 - [ ] Step 5: commit `feat: add fleet server TLS transport and connection limits`
 
-### Task 11: F1-C — Python-3.9-Check deckt `scripts/fleet-server.py` ab
+### Task 11: F1-C — Python-3.9-Check deckt `scripts/fleet-server.py` ab — **entfällt (Stand 2026-11-28)**
 **Agent:** developer
+> **Entfällt (Stand 2026-11-28):** `scripts/lib/consistency/python_compat.py` scannt `scripts/*.py` bereits über `_FLAT_SCAN_DIRS = (("scripts",),)` (VERIFIED); `scripts/fleet-server.py` ist damit ohne Codeänderung abgedeckt, eine `_SCAN_FILES`-Erweiterung ist gegenstandslos. Die Task-Nummer bleibt reserviert, damit Nummerierung und alle Verweise (u. a. Task 29 `Depends on: 11`) gültig bleiben; die Steps 1-4 werden bei der Umsetzung übersprungen und die AC-30-Verifikation läuft über den bestehenden Check.
 **Depends on:** 10
 **ACs:** AC-30 · **Spec:** IC-11 (Python-3.9-Kompatibilität), C7
 **Files:**
-- Modify: `scripts/lib/consistency/python_compat.py`
-**Interfaces:** Produces Konstante `_SCAN_FILES = (("scripts", "fleet-server.py"),)` und erweitertes `_iter_py_files(root: Path)`, das nach den Verzeichnissen aus `_SCAN_DIRS` zusätzlich existierende Dateien aus `_SCAN_FILES` liefert. Consumes `_SCAN_DIRS = (("scripts", "lib"), ("tests",))`; die Checks `check_py39_union_syntax` und `check_fstring_backslash_hazard` bleiben unverändert.
+- Unverändert: `scripts/lib/consistency/python_compat.py` (Task entfällt, keine Codeänderung)
+**Interfaces:** **Entfällt (siehe Blockquote oben)** — kein `Produces`: `_FLAT_SCAN_DIRS = (("scripts",),)` deckt `scripts/fleet-server.py` bereits ab; `_SCAN_DIRS`, `_iter_py_files`, `check_py39_union_syntax` und `check_fstring_backslash_hazard` bleiben unverändert.
 - [ ] Step 1: Rot-Zustand: `PYTHONPATH=scripts python3 -c "from pathlib import Path; from lib.consistency import python_compat as pc; print([p.name for p in pc._iter_py_files(Path('.')) if p.name=='fleet-server.py'])"` → `[]`.
 - [ ] Step 2: `_SCAN_FILES` nach `_SCAN_DIRS` ergänzen (Kommentar: Hyphen-Dateinamen sind aus `scripts/lib` nicht erreichbar, daher explizit); in `_iter_py_files` nach der Verzeichnisschleife `for parts in _SCAN_FILES: path = root.joinpath(*parts); if path.is_file(): yield path`.
 - [ ] Step 3: Verifikation: dieselbe Zeile wie in Step 1 → `['fleet-server.py']`; `PYTHONPATH=scripts python3 -c "from pathlib import Path; from lib.consistency import python_compat as pc; print(pc.check_py39_union_syntax(Path('.')), pc.check_fstring_backslash_hazard(Path('.')))"` → `[] []`; `python3 scripts/sync.py --validate` → Exit 0.
@@ -411,8 +424,9 @@ Parallel-Gruppen (nur dateidisjunkte Tasks, per `Files:` belegt):
 - [ ] Step 3: Verifikation: `grep -c "fleet-status-v1" docs/api/fleet-api-reference.md` → ≥ `2`; `grep -c "queue_full" docs/api/fleet-api-reference.md` → ≥ `1`.
 - [ ] Step 4: commit `docs: add fleet api reference`
 
-### Task 20: F1-H — Querverweis in `admin-ui-remote-access.md` und Hinweis-Header der Alt-Spec
+### Task 20: F1-H — Querverweis in `admin-ui-remote-access.md` und Hinweis-Header der Alt-Spec — **Teil (b) erledigt 2026-11-28, Teil (a) offen**
 **Agent:** documenter
+> **Teil (b) vorab erledigt (2026-11-28):** Der Superseded-Header steht bereits in `docs/superpowers/specs/2026-09-07-fleet-server-phase1-2-design.md` (erste Zeile: `> **Hinweis:** Superseded by `docs/specs/2026-10-23-fleet-server-spec.md` (SPEC-FLEET-SERVER-2026-10-23), 2026-11-28. …`). Bei der Umsetzung nur noch Teil (a) (Querverweis in `docs/howto/admin-ui-remote-access.md`) ausführen; Step 3 ist für Teil (b) bereits belegt (`head -1` beginnt mit `> **Hinweis:** Superseded by`).
 **Depends on:** —
 **parallel_group:** f1-g4
 **ACs:** AC-32 · **Spec:** Doku-Deliverables, K15/K17
@@ -420,8 +434,8 @@ Parallel-Gruppen (nur dateidisjunkte Tasks, per `Files:` belegt):
 - Modify: `docs/howto/admin-ui-remote-access.md`
 - Modify: `docs/superpowers/specs/2026-09-07-fleet-server-phase1-2-design.md`
 **Interfaces:** Produces (a) in `docs/howto/admin-ui-remote-access.md` einen kurzen Abschnitt „Mehrere Repos zentral überwachen → Fleet-Server“ mit relativem Link auf `fleet-server.md` und der Klarstellung, dass Fleet eigene Tokens nutzt und `admin-ui.token` nicht weitergibt (Abschnitt vor `## Related`, zusätzlicher Eintrag in der Liste `## Related`); (b) in der Alt-Spec als erste Zeilen den Header `> **Hinweis:** Superseded by \`docs/specs/2026-10-23-fleet-server-spec.md\` (SPEC-FLEET-SERVER-2026-10-23). Diese Datei bleibt aus Historiengründen erhalten und wird nicht mehr gepflegt.` gefolgt von einer Leerzeile; der übrige Inhalt bleibt unverändert, die Datei wird **nicht** gelöscht oder verschoben. Consumes Task 18 (Link-Ziel; Link bleibt gültig, weil der Pfad fest ist).
-- [ ] Step 1: Rot-Zustand: `grep -c "fleet-server" docs/howto/admin-ui-remote-access.md` → `0`; `head -1 docs/superpowers/specs/2026-09-07-fleet-server-phase1-2-design.md` → `# Fleet-Server (Phase 1+2: …`.
-- [ ] Step 2: Beide Änderungen einarbeiten.
+- [ ] Step 1: Rot-Zustand nur für Teil (a): `grep -c "fleet-server" docs/howto/admin-ui-remote-access.md` → `0`. Teil (b) ist seit 2026-11-28 erledigt; der frühere `head -1`-Rot-Zustand der Alt-Spec (Zeile beginnt mit `# Fleet-Server (Phase 1+2: …`) ist überholt und entfällt.
+- [ ] Step 2: Nur Änderung (a) einarbeiten; (b) ist bereits gesetzt und bleibt unverändert.
 - [ ] Step 3: Verifikation: `grep -c "fleet-server.md" docs/howto/admin-ui-remote-access.md` → ≥ `1`; `head -1 docs/superpowers/specs/2026-09-07-fleet-server-phase1-2-design.md` beginnt mit `> **Hinweis:** Superseded by`; `git diff --stat docs/superpowers/specs/2026-09-07-fleet-server-phase1-2-design.md` zeigt nur Einfügungen (keine Löschungen).
 - [ ] Step 4: commit `docs: link fleet server howto and mark the old fleet spec superseded`
 
@@ -527,19 +541,19 @@ Parallel-Gruppen (nur dateidisjunkte Tasks, per `Files:` belegt):
 **Files:**
 - Modify: `docs/plans/2026-10-23-fleet-server-f1-plan.md`
 **Interfaces:** Produces abgehakte Checkboxen und `> Status: complete` im Plan nach erfüllten Exit-Kriterien; Consumes alle Vor-Tasks.
-- [ ] Step 1: `python3 scripts/sync.py --validate` → Exit 0; `tests/scenarios/run.sh 79` → `PASS  79-fleet-config-opt-in`; `python3 scripts/sync.py --check` → Exit 0; `python3 scripts/consistency-check.py` → Exit 0.
+- [ ] Step 1: `python3 scripts/sync.py --validate` → Exit 0; `tests/scenarios/run.sh 108` → `PASS  108-fleet-config-opt-in`; `python3 scripts/sync.py --check` → Exit 0; `python3 scripts/consistency-check.py` → Exit 0.
 - [ ] Step 2: `python3 scripts/sync.py --validate-spec-plan` → keine Finding der Severity ERROR für Spec und Plan (setzt E1 voraus); die bekannten WARNINGs aus R-14 sind zulässig.
 - [ ] Step 3: Falls die Test-Tasks umgesetzt wurden: `python3 -m pytest tests/test_fleet_protocol.py tests/test_redaction.py tests/test_fleet_client.py tests/test_fleet_server.py tests/test_admin_server.py -q` → Exit 0; sonst Vermerk „Tests übersprungen (D8)“ in der PR-Beschreibung samt Liste der nicht abgedeckten empfohlenen Security-ACs.
 - [ ] Step 4: Plan-Ledger aktualisieren (Checkboxen, `> Status: complete`); commit `chore: close fleet server F1 plan`
 
 ## Exit-Kriterien
 
-**Phase 1 (Read-Only-Dashboard):** AC-1 bis AC-32 und AC-47 bis AC-51 erfüllt (Traceability unten); `python3 scripts/sync.py --validate` grün; `tests/scenarios/run.sh 79` grün; Howto und API-Referenz vorhanden; manueller End-to-End-Lauf (zwei Instanzen, ein Server, Loopback und TLS) in der Howto dokumentiert (Task 28); `--validate-spec-plan` ohne ERROR (Task 29).
+**Phase 1 (Read-Only-Dashboard):** AC-1 bis AC-32 und AC-47 bis AC-51 erfüllt (Traceability unten); `python3 scripts/sync.py --validate` grün; `tests/scenarios/run.sh 108` grün; Howto und API-Referenz vorhanden; manueller End-to-End-Lauf (zwei Instanzen, ein Server, Loopback und TLS) in der Howto dokumentiert (Task 28); `--validate-spec-plan` ohne ERROR (Task 29).
 **Phase 2 (Config-Ansicht):** AC-33 bis AC-36 erfüllt (Tasks 2, 15, 17; Tests 22, 24).
 
 ## Rollback je Phase
 
-- **Phase 1:** Instanz: `fleet.enabled: false` (wirkt spätestens nach einem Heartbeat-Intervall, AC-13). Code: Revert der Commits der Tasks 1 bis 20 in umgekehrter Reihenfolge; der Admin-Hook (Task 14) ist ohne `fleet`-Block wirkungslos (AC-1) und kann als einzelner Commit zuerst zurückgenommen werden. Server: Prozess stoppen, `<state-dir>` löschen. Schema-Property und Szenario 79 (Task 1) sind separat revertierbar.
+- **Phase 1:** Instanz: `fleet.enabled: false` (wirkt spätestens nach einem Heartbeat-Intervall, AC-13). Code: Revert der Commits der Tasks 1 bis 20 in umgekehrter Reihenfolge; der Admin-Hook (Task 14) ist ohne `fleet`-Block wirkungslos (AC-1) und kann als einzelner Commit zuerst zurückgenommen werden. Server: Prozess stoppen, `<state-dir>` löschen. Schema-Property und Szenario 108 (Task 1) sind separat revertierbar.
 - **Phase 2:** Revert der Commits der Tasks 15 und 17 (Gruppe F1-I): Der Eintrag `"get-config"` in `_READ_HANDLERS` entfällt, das Kommando liefert `rejected/unknown_command`; Instanz-Rollback wie Phase 1.
 
 ## Merge-Reihenfolge und Konflikte
@@ -547,7 +561,7 @@ Parallel-Gruppen (nur dateidisjunkte Tasks, per `Files:` belegt):
 - **Seriell:** Plan F1 (dieser Plan) wird vollständig gemergt, bevor Plan F2 (Phase 3+4) startet (F2 hängt vom Merge von F1 ab; Dateien `fleet_client.py`, `fleet-server.py`, `fleet-ui.html`, `admin-server.py` werden von beiden geändert). Empfohlene PR-Aufteilung auf `feat/fleet-server-f1`: PR 1 Tasks 1 bis 5 (Fundament), PR 2 Tasks 6 bis 11 (Server + Client-Settings), PR 3 Tasks 12 bis 17 (Client, Hook, UI, Phase 2), PR 4 Tasks 18 bis 20 und 28/29 (Doku, Verifikation; Tasks 18 und 20 mergen zusammen, Task 28 setzt beide voraus); Test-Tasks 21 bis 27 jeweils im PR ihrer Komponente (optional). Jeder PR trägt ein eigenes Conventional-Commits-Squash-Subject.
 - **Netzplan `docs/plans/2026-10-07-admin-ui-network-and-manager-plan.md` (DRAFT, `SPEC-897-896-ADMIN-UI-NETWORK-2026-10-07`):** ändert ebenfalls `AdminServer.__init__`, `_admin_start_detached`, `main()` und `AuthService.check_origin`. Überlappung mit F1 nur in `AdminServer.__init__`/`start` (additive Zeilen, Task 14). Regel (Spec R-2): wer zuerst gemergt wird, gewinnt; der zweite rebased. Keine semantische Abhängigkeit.
 - **`docs/plans/admin-server-split-backlog.md` (STATUS: open):** Ein Split von `scripts/admin-server.py` vor oder während F1 würde Task 14 (Hook-Position) verschieben; F1 führt bewusst keinen Split durch. Wird der Split vorgezogen, ist Task 14 vor dem Split zu mergen oder die Hook-Zeilen sind in die neue Modulstruktur zu übernehmen (Re-Planning).
-- **Opencode-v2-Plan (`docs/plans/2026-10-22-opencode-v2-support-plan.md`):** reserviert ebenfalls Szenario `79-opencode-v2-full-surface`. Wer zuerst gemergt wird, behält die Nummer 79 (Spec O-F10, Entscheidung bei Freigabe); der andere Plan nimmt die nächste freie Nummer und zieht seine Spec nach (Entry-Kriterium E5).
+- **Opencode-v2-Plan (`docs/plans/2026-10-22-opencode-v2-support-plan.md`):** behält Szenario `79-opencode-v2-full-surface`. Konflikt aufgelöst (2026-11-28): 79 ist zusätzlich durch `79-memory-architect-role` belegt; Fleet nutzt deshalb die nächste freie Nummer **108** (Spec Rev. 1.5, O-F10 entschieden, Entry-Kriterium E5). Keine weitere Umnummerierung nötig.
 - **Unverifiziert:** Die genaue Einfügeposition der Schema-Property `fleet` (nach `admin-ui`) wird in Task 1 gegen die reale Datei bestimmt.
 
 ## Commit-Grenzen
@@ -560,7 +574,7 @@ Ein Commit je Task (Conventional Commits, Englisch, ≤ 72 Zeichen, Imperativ), 
 - **Messbarkeit:** Jeder Task endet mit einem Kommando und erwarteter Ausgabe (Smoke bzw. pytest-Exit 0), keine Kriterien der Form „funktioniert korrekt“.
 - **Files/Interfaces:** Alle Tasks tragen `Files:` (Create/Modify) und nicht leere `Interfaces:`; Dateiüberlappung innerhalb der Parallel-Gruppen ausgeschlossen: `f1-g1` (Tasks 1, 2, 3: Schema/Szenario, `redaction.py`, `fleet_protocol.py`), `f1-g2` (Tasks 6, 7: `fleet_client.py`, `fleet-server.py`), `f1-g4` (Tasks 18, 19, 20: drei verschiedene Doku-Dateien).
 - **`pipeline_stages`:** Das Frontmatter am Dateianfang enthält `implement: 3`; die Tabelle „Task-Übersicht“ liefert die Schritt-zu-Agent-Zuordnung.
-- **Platzhalter:** Keine offenen Markierungen im Plan; offene Fragen sind ausschließlich Verweise auf O-F7, O-F8, O-F10 (Entry-Kriterien E3, E5); O-F1, O-F2 und O-F9 sind geschlossen.
+- **Platzhalter:** Keine offenen Markierungen im Plan; offene Fragen sind ausschließlich Verweise auf O-F7 und O-F8 (Entry-Kriterium E3, per Default abgedeckt, Bestätigung ausstehend); O-F1, O-F2, O-F9 und O-F10 sind geschlossen (O-F10: Szenario 108).
 - **Spec-Treue:** F1 enthält keinen Write-Handler, keinen `fleet-write`-Thread und keine F2-Fehlercodes im Verhalten (Tasks 9, 12, 13). `main()` und `_admin_start_detached` bleiben unverändert (Task 14, Test 25). Keine Abweichung von der Spec: `env_token_present` ist in Rev. 1.4 übernommen (A-6).
 
 ## Traceability AC → Task
@@ -598,8 +612,8 @@ Impl = Implementierungs-Task, Test = Test-Task (D8, optional; Security-Tests emp
 | AC-27 | 7, 8 | 26 |
 | AC-28 | 16 | 27 |
 | AC-29 | 8, 12, 14 | 23, 25, 26 |
-| AC-30 | 2, 3, 10, 11, 12 | 29 (Kommandos) |
-| AC-31 | 1 | 1 (Szenario 79), 29 |
+| AC-30 | 2, 3, 10, 12 (Task 11 entfällt: `_FLAT_SCAN_DIRS` deckt `fleet-server.py` bereits ab) | 29 (Kommandos) |
+| AC-31 | 1 | 1 (Szenario 108), 29 |
 | AC-32 | 18, 19, 20 | 29 (`--validate-spec-plan`) |
 | AC-33 | 15 | 24 |
 | AC-34 | 2 | 22 |
