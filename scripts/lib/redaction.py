@@ -4,11 +4,12 @@ Two independent jobs, both applied instance-side *before* anything leaves the
 process (fleet spec IC-3, D7):
 
 * :func:`redact_text` masks credentials in free text (log lines, audit detail,
-  command strings). The ten patterns are a port of
+  command strings). The first ten patterns are a port of
   ``hooks/1-generic/lib/hook_common.sh::hook_redact_secrets`` in the original
   order -- the specific ``Bearer`` patterns run before the generic
   ``key=value`` pattern so a partial first match cannot leak the token -- plus
-  the fleet token prefix (``amf_``) and PEM private-key blocks. One deliberate
+  the fleet token prefix (``amf_``) and PEM private-key blocks; a fleet
+  write-re-auth header pattern closes the list. One deliberate
   divergence: the generic ``key=value`` pattern never re-consumes a scheme word
   or a marker it already produced, so ``Authorization: Bearer <token>`` stays
   ``Authorization: Bearer ***`` instead of degrading to
@@ -82,6 +83,12 @@ TEXT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # PEM private-key blocks (multi-line)
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?"
                 r"-----END [A-Z ]*PRIVATE KEY-----"), "[REDACTED PRIVATE KEY]"),
+    # Fleet write re-auth header (spec IC-14, AC-55): masks both the
+    # ``Header: value`` and the ``key=value`` form, case-insensitively.
+    # Appended last on purpose -- every historical pattern and its order above
+    # stays unchanged, so existing redaction output is unaffected.
+    (re.compile(r"(?i)x-fleet-write-token\s*[:=]\s*\S+"),
+     "X-Fleet-Write-Token: [REDACTED]"),
 )
 
 

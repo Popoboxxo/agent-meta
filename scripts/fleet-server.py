@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import hmac
 import io
 import json
@@ -58,6 +59,7 @@ LIVENESS_ONLINE_FACTOR, LIVENESS_STALE_FACTOR = 2.5, 10.0
 QUEUE_LIMIT, MAX_COMMANDS = 16, 1000                      # broker/transport (IC-11)
 QUEUE_TTL, DELIVERED_TTL, ACCEPTED_TTL, RETENTION = 60.0, 60.0, 330.0, 600.0
 POLL_MAX_WAIT, POLL_BATCH, DASHBOARD_WAIT = 25.0, 4, 20.0
+NONCE_TTL = 60                  # confirmation nonce lifetime in seconds (IC-14)
 INSTANCE_BODY_LIMIT, DASHBOARD_BODY_LIMIT = 1 << 20, 64 << 10
 REQUEST_DEADLINE, HANDLER_TIMEOUT, PREAUTH_LIMIT = 10.0, 35.0, 8
 TERMINAL_STATES = frozenset({"ok", "error", "rejected", "expired"})
@@ -72,7 +74,9 @@ ERROR_STATUS = {"invalid_token": 401, "instance_revoked": 403, "enroll_expired":
                 "unknown_route": 404, "unknown_instance": 404, "not_enrolled": 409,
                 "instance_offline": 409, "schema_invalid": 400, "unknown_command": 400,
                 "payload_too_large": 413, "busy": 503, "queue_full": 503,
-                "command_timeout": 504, "internal_error": 500}
+                "write_reauth_required": 401, "write_disabled": 403,
+                "confirmation_required": 428, "command_timeout": 504,
+                "internal_error": 500}
 stamp_now = fleet_protocol.utc_now_iso
 _BUSY_BODY = b'{"error":{"code":"busy","message":"connection limit reached"}}'
 _BUSY_RESPONSE = (
@@ -568,6 +572,15 @@ class _HttpError(Exception):
         self.code, self.message, self.status = code, message, status
 
 
+class _ConfirmRequired(_HttpError):
+    """428 refusal that carries the freshly issued nonce in its body (IC-14)."""
+
+    def __init__(self, message: str, confirm_nonce: str) -> None:
+        super().__init__("confirmation_required", message, 428)
+        self.confirm_nonce = confirm_nonce
+
+
+
 class _DeadlineIO(io.RawIOBase):
     """Raw reader that arms the absolute request deadline before every recv (IC-11)."""
 
@@ -604,6 +617,10 @@ class FleetHandler(BaseHTTPRequestHandler):
     def _dispatch(self, method: str) -> None:
         try:
             self._route(method, urlsplit(self.path).path)
+        except _ConfirmRequired as exc:
+            self._reply(exc.status, {
+                "error": {"code": exc.code, "message": exc.message},
+                "confirm_nonce": exc.confirm_nonce, "expires_in": NONCE_TTL})
         except _HttpError as exc:
             self._error(exc.status, exc.code, exc.message)
         except RegistryError as exc:
@@ -697,15 +714,18 @@ class FleetHandler(BaseHTTPRequestHandler):
     def _command(self, instance_id: str) -> None:
         body = self._object(DASHBOARD_BODY_LIMIT)
         command_type = str(body.get("type", ""))
-        if command_type not in fleet_protocol.READ_COMMANDS:
-            in_f1 = command_type in fleet_protocol.WRITE_COMMANDS
-            raise _HttpError("unknown_command", "write commands are not enabled in F1"
-                             if in_f1 else "unknown command type", 400)
+        if command_type not in fleet_protocol.READ_COMMANDS \
+                and command_type not in fleet_protocol.WRITE_COMMANDS:
+            raise _HttpError("unknown_command", "unknown command type", 400)
         args = body.get("args", {})
         if not isinstance(args, dict):
             raise _HttpError("schema_invalid", "args must be an object", 400)
         row = self._instance_row(instance_id)
-        if row["liveness"] in ("offline", "never"):
+        if command_type in fleet_protocol.WRITE_COMMANDS:
+            nonce = body.get("confirm_nonce")
+            check_write_gates(self.server, row, command_type, args, self.headers,
+                              nonce if isinstance(nonce, str) else None)
+        elif row["liveness"] in ("offline", "never"):
             raise _HttpError("instance_offline", f"{instance_id} is {row['liveness']}", 409)
         command = self.server.broker.enqueue(instance_id, command_type, args)
         self.server.audit.append("command_enqueued", outcome="ok", instance_id=instance_id,
@@ -837,9 +857,12 @@ class FleetHTTPServer(ThreadingHTTPServer):
 
     def __init__(self, address: Any, handler: Any, *, registry: Registry,
                  broker: CommandBroker, admin_token: str, ui_path: Any,
-                 ssl_context: ssl.SSLContext | None = None) -> None:
+                 ssl_context: ssl.SSLContext | None = None,
+                 write_token: str | None = None) -> None:
         self.registry, self.broker, self.audit = registry, broker, registry.audit
         self.admin_token, self.ui_path = admin_token, Path(ui_path)
+        self.write_token = write_token
+        self.nonces = NonceStore(ttl=NONCE_TTL)
         self.ssl_context = ssl_context
         self.connection_slots = threading.BoundedSemaphore(MAX_INSTANCES + RESERVED_SLOTS)
         self.poll_slots = threading.BoundedSemaphore(MAX_INSTANCES)
@@ -1153,6 +1176,21 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print("refusing to bind on non-loopback host without TLS "
               "(--tls-cert/--tls-key)", file=sys.stderr)
         return 2
+    write_token = None
+    if args.write_token_file is not None:
+        write_token_path = Path(args.write_token_file).expanduser()
+        # The operator supplies this file (spec IC-6): no auto-generation.
+        if not write_token_path.exists():
+            print(f"write token file not found: {write_token_path}", file=sys.stderr)
+            return 1
+        try:
+            write_token = resolve_secret("", write_token_path)
+        except FleetProtocolError as exc:
+            print(f"error: {exc.code}: {exc}", file=sys.stderr)
+            return 2
+        if not write_token:
+            print(f"write token file is empty: {write_token_path}", file=sys.stderr)
+            return 1
     ensure_no_serve_running(state_dir)
     context = build_ssl_context(cert, key) if cert and key else None
     fingerprint = _cert_fingerprint_from_file(cert) if cert else ""
@@ -1163,7 +1201,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         (host, args.port), FleetHandler, registry=registry, broker=CommandBroker(audit),
         admin_token=ensure_admin_token(state_dir, token_file),
         ui_path=_SCRIPTS_DIR.parent / "docs" / "ui" / "fleet-ui.html",
-        ssl_context=context)
+        ssl_context=context, write_token=write_token)
     pid_file = state_dir / SERVE_PID_FILE
     try:
         pid_file.unlink()  # stale file: ensure_no_serve_running proved no owner
@@ -1197,6 +1235,144 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def canonical_args_digest(args: Mapping[str, Any]) -> str:
+    """Return the sha256 over a deterministic JSON encoding of ``args``."""
+    payload = json.dumps(args, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def write_token_matches(provided: str | None, expected: str | None) -> bool:
+    """Constant-time write-token check; empty inputs never match (AC-11)."""
+    if not provided or not expected:
+        return False
+    return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+
+
+def _binding_digest(instance_id: str, command_type: str,
+                    args: Mapping[str, Any]) -> str:
+    """Digest over exactly the triple a nonce is bound to (IC-14)."""
+    canonical = json.dumps([instance_id, command_type, canonical_args_digest(args)],
+                           separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+class NonceStore:
+    """Single-use confirmation nonces for write commands (spec IC-14).
+
+    A nonce is bound to ``(instance_id, command_type, canonical_args_digest)``
+    and valid for ``ttl`` seconds. It is single-use: any ``consume`` that finds
+    the nonce burns it, even when the binding does not match, so a stolen nonce
+    cannot be retried with other args. Expired entries are pruned on every
+    ``issue``/``consume``; above ``max_entries`` the oldest entry is dropped.
+    The store is in-memory and thread-safe; comparisons use
+    ``hmac.compare_digest`` (AC-11), never ``==``.
+    """
+
+    def __init__(self, ttl: int = 60, max_entries: int = 1024,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self._ttl = ttl
+        self._max_entries = max_entries
+        self._clock = clock
+        self._lock = threading.Lock()
+        # nonce -> (issued_at, binding_digest); insertion order = age order.
+        self._entries: dict[str, tuple[float, str]] = {}
+
+    def _prune(self, now: float) -> None:
+        """Drop expired entries; caller holds the lock."""
+        expired = [nonce for nonce, (issued, _) in self._entries.items()
+                   if now - issued > self._ttl]
+        for nonce in expired:
+            del self._entries[nonce]
+
+    def issue(self, instance_id: str, command_type: str,
+              args: Mapping[str, Any]) -> str:
+        """Create and store a fresh nonce for the given binding."""
+        nonce = secrets.token_urlsafe(16)
+        binding = _binding_digest(instance_id, command_type, args)
+        now = self._clock()
+        with self._lock:
+            self._prune(now)
+            while len(self._entries) >= self._max_entries:
+                oldest = next(iter(self._entries), None)
+                if oldest is None:
+                    break
+                del self._entries[oldest]
+            self._entries[nonce] = (now, binding)
+        return nonce
+
+    def consume(self, nonce: str, instance_id: str, command_type: str,
+                args: Mapping[str, Any]) -> bool:
+        """Burn ``nonce`` and return whether it matched the full binding."""
+        if not nonce:
+            return False
+        binding = _binding_digest(instance_id, command_type, args)
+        now = self._clock()
+        with self._lock:
+            self._prune(now)
+            entry = self._entries.pop(nonce, None)
+            if entry is None:
+                return False
+            return hmac.compare_digest(entry[1], binding)
+
+
+def _header(headers: Mapping[str, str], name: str) -> str | None:
+    """Read a header case-insensitively from a mapping or ``HTTPMessage``."""
+    value = headers.get(name)
+    return value if value is not None else headers.get(name.lower())
+
+
+def check_write_gates(server: Any, instance_row: Mapping[str, Any], command_type: str,
+                      args: Mapping[str, Any], headers: Mapping[str, str],
+                      confirm_nonce: str | None) -> None:
+    """Enforce the IC-14 write gate chain for one command request.
+
+    Order is binding: write token, instance tombstone state, instance
+    ``allow_remote_write``, F1 offline check, then the single-use confirmation
+    nonce. Raises ``_HttpError`` (or ``_ConfirmRequired`` carrying the new
+    nonce) on refusal; returns ``None`` when the command may be enqueued. Read
+    commands never reach this function (AC-40).
+    """
+    instance_id = str(instance_row["instance_id"])
+    if server.write_token is not None:
+        if not write_token_matches(_header(headers, "X-Fleet-Write-Token"),
+                                   server.write_token):
+            server.audit.append("write_gate_denied", outcome="denied",
+                                instance_id=instance_id, command=command_type,
+                                actor="dashboard", detail="write_reauth_required")
+            raise _HttpError("write_reauth_required",
+                             "missing or invalid X-Fleet-Write-Token", 401)
+    if instance_row.get("state") == "revoked":
+        # A revoked instance is a tombstone: it keeps no valid reported
+        # ``allow_remote_write``, so without this check the chain would report
+        # ``write_disabled`` and hide the real reason (AC-12, IC-10).
+        server.audit.append("write_gate_denied", outcome="denied",
+                            instance_id=instance_id, command=command_type,
+                            actor="dashboard", detail="instance_revoked")
+        raise _HttpError("instance_revoked",
+                         f"{instance_id} has been revoked", 403)
+    status = instance_row.get("status")
+    if not (isinstance(status, Mapping) and status.get("allow_remote_write") is True):
+        server.audit.append("write_gate_denied", outcome="denied",
+                            instance_id=instance_id, command=command_type,
+                            actor="dashboard", detail="write_disabled")
+        raise _HttpError("write_disabled",
+                         "instance has not enabled fleet.allow-remote-write", 403)
+    liveness = instance_row.get("liveness")
+    if liveness in ("offline", "never"):
+        # Before the nonce so a confirmation is never burned on a dead instance.
+        raise _HttpError("instance_offline", f"{instance_id} is {liveness}", 409)
+    if not confirm_nonce or not server.nonces.consume(
+            confirm_nonce, instance_id, command_type, args):
+        fresh = server.nonces.issue(instance_id, command_type, args)
+        server.audit.append("confirm_issued", outcome="ok", instance_id=instance_id,
+                            command=command_type, actor="dashboard",
+                            detail="confirmation_required")
+        raise _ConfirmRequired("confirm the write command with confirm_nonce", fresh)
+    server.audit.append("confirm_used", outcome="ok", instance_id=instance_id,
+                        command=command_type, actor="dashboard")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser; no flag ever accepts a token value (IC-6)."""
     parser = argparse.ArgumentParser(
@@ -1216,7 +1392,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--tls-cert", default=None)
     serve.add_argument("--tls-key", default=None)
     serve.add_argument("--admin-token-file", default=None)
-    serve.add_argument("--write-token-file", default=None)
+    serve.add_argument("--write-token-file", type=Path, default=None,
+                       help="enable write re-auth: write commands require a "
+                            "matching X-Fleet-Write-Token header")
 
     issue = command("issue-token", "issue a token for a new instance", cmd_issue_token)
     issue.add_argument("--name", required=True)

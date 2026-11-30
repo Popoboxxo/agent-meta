@@ -1,18 +1,21 @@
-# Fleet-Server API-Referenz (F1)
+# Fleet-Server API-Referenz (F1 und F2 Phase 3)
 
-Technische Referenz der Fleet-Wire-API aus `SPEC-FLEET-SERVER-2026-10-23` (IC-7, IC-8, IC-9, IC-11)
-für **Phase 1**. Adressaten sind Implementierer von Instanz-Client, Dashboard und Reverse-Proxy.
+Technische Referenz der Fleet-Wire-API aus `SPEC-FLEET-SERVER-2026-10-23` (IC-7, IC-8, IC-9,
+IC-11, IC-14) für **Phase 1** (Read-Pfad) und **F2 Phase 3** (Schreibpfad `trigger-sync`).
+Adressaten sind Implementierer von Instanz-Client, Dashboard und Reverse-Proxy.
 
 - **Gegenstand:** HTTP(S)-Endpunkte, Authentisierung, Wire-Schemas, Kommandozustand, Fehlercodes,
-  Ressourcenlimits, Registry- und Audit-Format.
+  Ressourcenlimits, Registry- und Audit-Format sowie die Gates des Schreibpfads
+  (Write-Token, `allow_remote_write`, Bestätigungs-Nonce).
 - **Umsetzung:** `scripts/fleet-server.py` (Handler `FleetHandler`, `FleetHTTPServer`, `Registry`,
-  `CommandBroker`) und `scripts/lib/fleet_protocol.py` (`SCHEMAS`, `AuditLog`).
-- **Datenquelle:** die genannten Dateien im Repo-Stand vom 2026-11-29; die Schema-Blöcke sind
+  `CommandBroker`, `NonceStore`, `check_write_gates`) und `scripts/lib/fleet_protocol.py`
+  (`SCHEMAS`, `AuditLog`).
+- **Datenquelle:** die genannten Dateien im Repo-Stand vom 2026-11-30; die Schema-Blöcke sind
   wörtlich aus `fleet_protocol.SCHEMAS` übernommen (nur eingerückt), damit Doku und Code nicht
   auseinanderlaufen.
 - **Nicht Gegenstand:** CLI (`issue-token`, `rotate-token`, `revoke`, `list`, `serve`) — Flags und
-  Abläufe stehen in `--help` und in der Spec (IC-6); Write-Kommandos (`trigger-sync`, `put-config`)
-  sind Phase 2 und mit „ab F2" markiert.
+  Abläufe stehen in `--help`, in der Howto `docs/howto/fleet-server.md` und in der Spec (IC-6);
+  `put-config` gehört zu Phase 4 und ist hier nur Vorwärtsverweis.
 
 ---
 
@@ -56,6 +59,14 @@ Ein Token in der Query (wie bei Admin-UI-SSE) wird **nicht** akzeptiert.
 - Fehlgeschlagene Authentisierungen werden aggregiert auditiert (`auth_failed`, höchstens eine Zeile
   pro Minute und Ereignistyp, IC-9).
 
+**Write-Token (nur Schreibkommandos, ab Phase 3):** Startet der Server mit
+`--write-token-file PATH`, verlangt jedes Schreibkommando zusätzlich den Header
+`X-Fleet-Write-Token: <wert>` (konstantzeitiger Vergleich, leere Eingaben matchen nie). Der Wert
+wird nie auf stdout ausgegeben und nie geloggt; die Datei muss existieren (sonst Exit `1`) und die
+Berechtigungsprüfung bestehen (Group-/Other-Bits → Exit `2`). Fehlt/abweicht der Header →
+`401 write_reauth_required`. Lese-Kommandos (`get-logs`, `get-config`) sind **nicht** betroffen.
+Prüfreihenfolge je Schreibkommando: Write-Token → `allow_remote_write` → Liveness → `confirm_nonce`.
+
 ---
 
 ## 3. Endpunktübersicht
@@ -74,7 +85,7 @@ Hex-Zeichen).
 | 6 | `GET` | `/` | öffentlich | — | `200` Dashboard-HTML (`docs/ui/fleet-ui.html`) + CSP |
 | 7 | `GET` | `/api/instances` | Admin | — | `200` `fleet-instances-v1` |
 | 8 | `GET` | `/api/instances/<id>` | Admin | — | `200` ein Eintrag aus `fleet-instances-v1` |
-| 9 | `POST` | `/api/instances/<id>/commands` | Admin | `{"type", "args"}` | `200` Kommandozustand (terminal), `202` (`state: accepted`), sonst Fehler |
+| 9 | `POST` | `/api/instances/<id>/commands` | Admin (+ Write-Token bei Schreibkommandos) | `{"type", "args", "confirm_nonce"?}` | `200` Kommandozustand (terminal), `202` (`state: accepted`), sonst Fehler (Abschnitt 5.5) |
 | 10 | `GET` | `/api/commands/<command_id>` | Admin | — | `200` Kommandozustand |
 | E1 | `GET` | `/healthz` | öffentlich | — | `200` `{"status": "ok"}` (**Health-Extension**, nicht Teil der IC-7-Routen) |
 
@@ -199,10 +210,10 @@ Ablauf im Handler: Body lesen (Limit 64 KiB) → Typ prüfen → `args` muss ein
 Liveness der Zielinstanz prüfen → einreihen → bis zu 20 s auf ein Ergebnis warten.
 
 - `200` mit dem Kommandozustand, sobald ein Terminalzustand erreicht ist.
-- `202` mit dem Kommandozustand `accepted` (ab F2 relevant; in F1 sind nur Lese-Kommandos erlaubt,
+- `202` mit dem Kommandozustand `accepted` (Phase 3; in F1 sind nur Lese-Kommandos erlaubt,
   die direkt terminal werden).
-- `400 unknown_command` für einen unbekannten Typ und für `trigger-sync`/`put-config` in F1
-  („write commands are not enabled in F1").
+- `400 unknown_command` für einen unbekannten Typ und für `put-config` in Phase 3
+  („write commands are not enabled in F1" gilt nur noch für Phase 4).
 - `409 instance_offline`, wenn die Instanz `offline` oder `never` ist.
 - `503 queue_full`, wenn die Queue der Instanz 16 Einträge hält.
 - `504 command_timeout`, wenn nach 20 s weder `accepted` noch ein Terminalzustand vorliegt; das
@@ -212,6 +223,59 @@ Liveness der Zielinstanz prüfen → einreihen → bis zu 20 s auf ein Ergebnis 
 
 Kommandozustand aus dem In-Memory-Broker; `404` (Code `unknown_route`) für unbekannte oder bereits
 aufgeräumte IDs.
+
+### 5.5 Schreibkommandos (`trigger-sync`, ab Phase 3)
+
+Der Endpunkt ist derselbe wie für Lese-Kommandos; Schreibkommandos (`fleet_protocol.WRITE_COMMANDS`)
+durchlaufen davor die Gate-Kette `check_write_gates` (IC-14):
+
+| # | Prüfung | Ablehnung |
+|---|---|---|
+| 1 | `X-Fleet-Write-Token` (nur wenn `--write-token-file` gesetzt) | `401 write_reauth_required` |
+| 2 | letzter Heartbeat-Status der Instanz: `allow_remote_write is True` | `403 write_disabled` |
+| 3 | Liveness nicht `offline`/`never` | `409 instance_offline` |
+| 4 | `confirm_nonce` vorhanden, unverbraucht, ≤ 60 s alt, an Instanz + Typ + `args` gebunden | `428 confirmation_required` |
+
+Zu 4: Ein unbekannter oder verbrauchter Nonce wird **verbrannt** (kein Retry mit anderen `args`).
+Die `428`-Antwort enthält neben dem Fehlerobjekt einen frischen Nonce:
+
+```json
+{
+  "error": {"code": "confirmation_required", "message": "confirm the write command with confirm_nonce"},
+  "confirm_nonce": "<einmalig>",
+  "expires_in": 60
+}
+```
+
+Nonces liegen nur im Speicher (`NonceStore`, max. 1024 Einträge, älteste werden verworfen) und
+erscheinen nie im Audit — dort stehen `confirm_issued` und `confirm_used`.
+
+Ablauf und Status-Mapping:
+
+```json
+{"type": "trigger-sync", "args": {"mode": "validate"}, "confirm_nonce": "<nonce>"}
+```
+
+- `args` ist `{"mode": "validate" | "run"}`; jeder andere Wert oder zusätzliche Keys →
+  `rejected`/`invalid_args` von der Instanz. `validate` ruft `SyncExecutor.dry_run()`, alles andere
+  `SyncExecutor.run()` — beide unverändert (D11).
+- `202` = Kommando `accepted` (Instanz hat angenommen, führt aus). `200` = Terminalzustand,
+  **auch** `rejected`. Ein `rejected` ist damit kein Transportfehler: der Server hat zugestellt, die
+  Instanz hat fachlich abgelehnt.
+- Ack-Result `{"exit_code": <int>, "tail": [<≤ 50 Zeilen, redigiert, je ≤ 2000 Zeichen>]}`.
+  `exit_code != 0` liefert `status: "error"` mit `error.code = "internal_error"`, nicht `rejected`.
+- Instanzseitige Ack-Codes vor `accepted`: `remote_write_disabled`, `duplicate_command`,
+  `invalid_args`; nach `accepted`: `busy` nur aus dem Fleet-Gate, sowie `internal_error`. Das
+  Busy-Gate (`FLEET_WRITE_GATE`) ist modulweit und auf einen Platz begrenzt; ein zweites
+  Schreibkommando wird `rejected`/`busy`, bis der Terminal-Ack des ersten versendet ist.
+- `duplicate_command` beantwortet jede erneute Zustellung derselben `command_id` (LRU im Client).
+- Unbekannte `<id>` → `404 unknown_route` (Abschnitt 12, Punkt 2).
+- **Keine Nebenwirkung auf Read-Pfad oder Admin-UI:** `get-logs`/`get-config` und laufende
+  Polls werden während eines Schreibkommandos weiter bedient; `SyncExecutor`, die Admin-Routen und
+  ein paralleler Admin-UI-Sync bleiben unverändert und werden vom Fleet-Gate weder erkannt noch
+  blockiert (R-16/PA-8, D11).
+
+`put-config` (Phase 4) nutzt dieselbe Gate-Kette; Args/Ack-Result siehe Spec IC-15.
 
 ---
 
@@ -299,13 +363,14 @@ Health-Regel (instanzseitig gebildet, serverseitig nur gespeichert): `error`, we
 ```
 
 Kommando-Args: `get-logs` `{"source": "sync"|"admin-server", "lines": 1..200}`;
-`get-config` `{"key": "project"}`; `trigger-sync` `{"mode": "validate"|"run"}` (ab F2);
-`put-config` siehe Spec IC-15 (ab F2).
+`get-config` `{"key": "project"}`; `trigger-sync` `{"mode": "validate"|"run"}` (ab Phase 3);
+`put-config` siehe Spec IC-15 (Phase 4).
 
 Ack-Results: `get-logs` `{"source", "lines": [string]}` (≤ 64 KiB);
 `get-config` `{"key": "project", "config": <redigiertes Mapping>, "sha256": "<sha256 hex>"}`
-(≤ 512 KiB); `trigger-sync` `{"exit_code", "tail": [≤ 50 Zeilen]}` (ab F2);
-`put-config` `{"backup": string|null}` (ab F2). Results werden weder in die Registry noch ins Audit
+(≤ 512 KiB); `trigger-sync` `{"exit_code", "tail": [≤ 50 Zeilen]}` (ab Phase 3, `tail` je Zeile
+redigiert und auf 2000 Zeichen gekürzt);
+`put-config` `{"backup": string|null}` (Phase 4). Results werden weder in die Registry noch ins Audit
 geschrieben.
 
 ### 6.4 `fleet-ack-v1`
@@ -426,33 +491,35 @@ verloren, erreicht das Kommando trotzdem über die Ablaufregeln einen Terminalzu
 ## 8. Fehlercodes
 
 Codes, die der Server im HTTP-Fehlerobjekt liefert (`ERROR_STATUS` in `fleet-server.py`); die
-Statusspalte ist die tatsächlich gesendete. „ab F2" markiert Codes, die erst mit Phase 2 auftreten
-und in F1 nicht erzeugt werden.
+Statusspalte ist die tatsächlich gesendete. Die letzte Spalte nennt die Phase, in der der Code
+erstmals auftritt.
 
-| Code | HTTP | Bedeutung | F1 |
+| Code | HTTP | Bedeutung | Phase |
 |---|---|---|---|
-| `invalid_token` | 401 | Token fehlt, unbekannt oder falsch (Instanz- wie Admin-Token) | ja |
-| `write_reauth_required` | 401 | **ab F2**: Write-Token fehlt oder ist falsch | nein |
-| `instance_revoked` | 403 | Instanz wurde widerrufen (Tombstone) | ja |
-| `enroll_expired` | 403 | Enroll-Deadline überschritten | ja |
-| `write_disabled` | 403 | **ab F2**: Instanz meldet `allow_remote_write: false` | nein |
-| `unknown_route` | 404 | Pfad/Methode unbekannt; ebenso unbekannte `<id>` bzw. `<command_id>` | ja |
-| `not_enrolled` | 409 | Heartbeat/Poll/Ack/Deregister vor dem Enroll | ja |
-| `instance_offline` | 409 | Kommando an eine `offline`- oder `never`-Instanz | ja |
-| `payload_too_large` | 413 | `Content-Length` fehlt oder über dem Body-Limit (Abschnitt 9) | ja |
-| `schema_invalid` | 400 | `validate_payload` meldet Fehler, `args` kein Objekt, Body kein JSON-Objekt, abgeschnittener Body, unerlaubter Ack-Übergang | ja |
-| `unknown_command` | 400 | Typ nicht in `READ_COMMANDS ∪ WRITE_COMMANDS` bzw. in F1 nicht freigeschaltet | ja |
-| `confirmation_required` | 428 | **ab F2**: `confirm_nonce` fehlt/ungültig; der Body enthält einen neuen Nonce | nein |
-| `busy` | 503 | Verbindungslimit (288) erreicht — Antwort nur unter Plain-HTTP; unter TLS wird ohne Antwort geschlossen | ja |
-| `busy` | 503 | kein freier Poll-Slot (256 belegt), aus dem Worker nach erfolgreicher Authentisierung | ja |
-| `queue_full` | 503 | Kommando-Queue der Instanz ist voll (16) | ja |
-| `command_timeout` | 504 | nach 20 s weder Terminal- noch `accepted`-Zustand; derselbe Code steht als `error.code` im Zustand `error`, wenn ein `accepted`-Kommando 330 s ohne Terminal-Ack bleibt | ja |
-| `internal_error` | 500 | unerwarteter Fehler im Handler (kein Traceback an den Client) | ja |
+| `invalid_token` | 401 | Token fehlt, unbekannt oder falsch (Instanz- wie Admin-Token) | 1 |
+| `write_reauth_required` | 401 | Write-Token fehlt oder ist falsch (Server läuft mit `--write-token-file`) | 3 |
+| `instance_revoked` | 403 | Instanz wurde widerrufen (Tombstone) | 1 |
+| `enroll_expired` | 403 | Enroll-Deadline überschritten | 1 |
+| `write_disabled` | 403 | Instanz meldet `allow_remote_write: false` (Default; fail closed) | 3 |
+| `unknown_route` | 404 | Pfad/Methode unbekannt; ebenso unbekannte `<id>` bzw. `<command_id>` — auch im Schreibpfad | 1 |
+| `not_enrolled` | 409 | Heartbeat/Poll/Ack/Deregister vor dem Enroll | 1 |
+| `instance_offline` | 409 | Kommando an eine `offline`- oder `never`-Instanz | 1 |
+| `payload_too_large` | 413 | `Content-Length` fehlt oder über dem Body-Limit (Abschnitt 9) | 1 |
+| `schema_invalid` | 400 | `validate_payload` meldet Fehler, `args` kein Objekt, Body kein JSON-Objekt, abgeschnittener Body, unerlaubter Ack-Übergang | 1 |
+| `unknown_command` | 400 | Typ nicht in `READ_COMMANDS ∪ WRITE_COMMANDS`; ab Phase 3 gilt das nur noch für `put-config` | 1 |
+| `confirmation_required` | 428 | **Phase 3**: `confirm_nonce` fehlt/ungültig/verbraucht; der Body enthält einen neuen Nonce und `expires_in` | 3 |
+| `busy` | 503 | Verbindungslimit (288) erreicht — Antwort nur unter Plain-HTTP; unter TLS wird ohne Antwort geschlossen | 1 |
+| `busy` | 503 | kein freier Poll-Slot (256 belegt), aus dem Worker nach erfolgreicher Authentisierung | 1 |
+| `queue_full` | 503 | Kommando-Queue der Instanz ist voll (16) — auch für Schreibkommandos | 1 |
+| `command_timeout` | 504 | nach 20 s weder Terminal- noch `accepted`-Zustand; derselbe Code steht als `error.code` im Zustand `error`, wenn ein `accepted`-Kommando 330 s ohne Terminal-Ack bleibt | 1 |
+| `internal_error` | 500 | unerwarteter Fehler im Handler (kein Traceback an den Client) | 1 |
 
 Instanzseitige Ack-Fehlercodes (`error.code` in `fleet-ack-v1`, nicht HTTP-Codes des Servers):
 `unknown_command`, `invalid_args`, `remote_write_disabled`, `busy`, `duplicate_command`,
-`path_not_writable`, `base_hash_mismatch`, `redacted_value`, `internal_error`; ab F2 zusätzlich
+`path_not_writable`, `base_hash_mismatch`, `redacted_value`, `internal_error`; Phase 4 zusätzlich
 `invalid_config` und `comments_lost`. `rejected` gilt vor, `error` nach `accepted`.
+`remote_write_disabled`, `busy`, `duplicate_command` und `invalid_args` sind die Phase-3-Ablehnungen
+des Schreibpfads (Abschnitt 5.5).
 
 Liveness (nur aus der Server-Empfangszeit, nie aus Client-Zeitstempeln):
 
@@ -639,7 +706,8 @@ dokumentiert, damit Leser nicht über sie stolpern. Sie sind **nicht** durch die
    Poll-Antwort würde daher fehlschlagen; die Poll-Antwort selbst wird nicht validiert.
 2. Unbekannte `<id>` in `GET /api/instances/<id>` und unbekannte `<command_id>` in
    `GET /api/commands/<id>` antworten mit `404 unknown_route`, nicht mit `unknown_instance` bzw.
-   `unknown_command`. `unknown_instance` existiert nur als CLI-Fehlercode.
+   `unknown_command`. `unknown_instance` existiert nur als CLI-Fehlercode. Das gilt auch im
+   Schreibpfad: `POST /api/instances/<id>/commands` mit unbekannter `<id>` → `404 unknown_route`.
 3. `revoke` behält den `token_hash` des Tombstones (bewusste Abweichung von der IC-8-Klammer, im
    Code dokumentiert). Nur so kann der nächste Request `403 instance_revoked` statt `401` erhalten.
 
@@ -647,7 +715,7 @@ dokumentiert, damit Leser nicht über sie stolpern. Sie sind **nicht** durch die
 
 ## Querverweise
 
-- Spec: `docs/specs/2026-10-23-fleet-server-spec.md` (IC-7, IC-8, IC-9, IC-11)
-- CLI, Enrollment, TLS/Pinning, Rotation: Spec IC-6, IC-10, IC-12 (eine Howto ist im Plan als
-  Task 18 vorgesehen und zum Stand dieses Dokuments noch nicht vorhanden)
+- Spec: `docs/specs/2026-10-23-fleet-server-spec.md` (IC-7, IC-8, IC-9, IC-11, IC-14)
+- Betrieb, Enrollment, TLS/Pinning, Rotation, Write-Token, Reverse-Proxy-Logging und Rollback:
+  `docs/howto/fleet-server.md` (Schreibpfad: Abschnitt „Schreibpfad (Phase 3: Remote-Sync)")
 - Dashboard: `docs/ui/fleet-ui.html` (CSP und Rendering-Regeln in Spec IC-13)

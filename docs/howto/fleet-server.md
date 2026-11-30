@@ -2,14 +2,16 @@
 
 > **Zweck:** Diese Howto beschreibt den Betrieb von `scripts/fleet-server.py` (Instanz-Registry,
 > Enrollment, Rotation, Widerruf, TLS/Pinning) und die Anbindung von Instanzen (Consumer-Repos).
-> **Geltungsbereich:** Fleet-Server F1 (Read-Pfad: Heartbeat, `get-logs`, `get-config`).
-> Schreibkommandos (`trigger-sync`, `put-config`) sind ab F2 aktiv und hier nur abgegrenzt.
-> **Datenquelle:** Verifiziert gegen den Code von `scripts/fleet-server.py`,
-> `scripts/lib/fleet_protocol.py`, `scripts/lib/fleet_client.py` (Flag-Namen aus
-> `build_parser()`) und die Spec `docs/specs/2026-10-23-fleet-server-spec.md`
-> (SPEC-FLEET-SERVER-2026-10-23), Abschnitte IC-1, IC-6, IC-10, IC-11, IC-12, R-5, R-6,
-> R-10, R-12, R-13.
-> **Stand:** 2026-11-30.
+> **Geltungsbereich:** Fleet-Server F1 (Read-Pfad: Heartbeat, `get-logs`, `get-config`) und
+> F2 Phase 3 (Schreibpfad `trigger-sync`). `put-config` gehört zu Phase 4 und ist hier nur
+> als Vorwärtsverweis erwähnt.
+> **Datenquelle:** Verifiziert gegen den Code von `scripts/fleet-server.py` (`NonceStore`,
+> `check_write_gates`, `build_parser()`), `scripts/lib/fleet_protocol.py`,
+> `scripts/lib/fleet_client.py` (`_handle_write_command`, `FLEET_WRITE_GATE`),
+> `scripts/lib/redaction.py` und die Spec `docs/specs/2026-10-23-fleet-server-spec.md`
+> (SPEC-FLEET-SERVER-2026-10-23), Abschnitte IC-1, IC-6, IC-10, IC-11, IC-12, IC-14, R-5,
+> R-6, R-10, R-12, R-13, R-16, AC-37, AC-39, AC-46, AC-52, AC-55.
+> **Stand:** 2026-11-30 (Phase 3).
 
 ---
 
@@ -229,7 +231,7 @@ fleet:
 | `fleet.url` | string, Pflicht bei `enabled` | `https://host[:port]`; `http://` nur bei Loopback-Host. Kein Pfad/Query/Fragment. |
 | `fleet.token-file` | string, Pflicht (sofern kein Env-Token) | Relativ zum Projekt-Root oder absolut, `~` wird expandiert. POSIX: keine Group-/Other-Bits, sonst fail closed (`insecure_token_file`). |
 | `fleet.cert-fingerprint` | string oder Liste (1–2), Pflicht bei `https` | `sha256:` + 64 Hex; Liste für Zertifikatswechsel (Abschnitt 6). |
-| `fleet.allow-remote-write` | bool, `false` | Instanzseitiges, autoritatives Gate für Schreibkommandos (ab F2). Wird zur Laufzeit neu gelesen. |
+| `fleet.allow-remote-write` | bool, `false` | Instanzseitiges, autoritatives Gate für Schreibkommandos. Wird **pro Schreibkommando** neu von Platte gelesen (Abschnitt „Schreibpfad"); unlesbare/fehlende Konfiguration = `false`. |
 | `fleet.heartbeat-interval` | int Sekunden, `30` | Bereich 10–300; außerhalb → Client startet nicht. |
 
 Einen Key `fleet.token` gibt es **nicht**. Unbekannte Keys unter `fleet` erzeugen nur eine Warnung.
@@ -458,7 +460,10 @@ Serverantworten haben die Form `{"error": {"code": "…", "message": "…"}}`.
 | `command_timeout` | 504 | Dashboard wartet 20 s auf ein Ergebnis; das Kommando läuft weiter. | Ergebnis über `GET /api/commands/<id>` abfragen. |
 | `not_enrolled` | 409 | Kommando an eine Instanz, die noch nicht `active` ist. | Enroll abwarten (Abschnitt 3.4). |
 | `instance_offline` | 409 | Liveness `offline` (kein Heartbeat seit > 10 × Intervall). | Admin-Server der Instanz starten, Netz/Proxy prüfen, `list` auf `LIVENESS` ansehen. |
-| `unknown_command` | 400 | Kommandotyp unbekannt oder Schreibkommando in F1 (`trigger-sync`, `put-config`). | Auf F2 warten bzw. Typ korrigieren. |
+| `unknown_command` | 400 | Kommandotyp unbekannt oder `put-config` (Phase 4, noch nicht freigeschaltet). | Typ korrigieren; `trigger-sync` ist ab Phase 3 erlaubt. |
+| `write_reauth_required` | 401 | Schreibkommando ohne/mit falschem `X-Fleet-Write-Token`, obwohl der Server mit `--write-token-file` läuft. | Write-Token im Dashboard eintragen bzw. Datei und Header vergleichen. |
+| `write_disabled` | 403 | Instanz meldet `allow_remote_write: false` (Default, fail closed bei unlesbarer Config). | `fleet.allow-remote-write: true` setzen; danach ein Heartbeat-Intervall abwarten (Abschnitt „Schreibpfad"). |
+| `confirmation_required` | 428 | Schreibkommando ohne gültigen `confirm_nonce`; Body enthält einen neuen Nonce, `expires_in` 60 s. | Kommando mit dem Nonce aus derselben Antwort wiederholen; Nonce ist einmalig und an Instanz/Typ/Args gebunden. |
 
 Zusätzliche CLI-Fehler (Exit `1`, kein HTTP):
 
@@ -489,10 +494,326 @@ python3 scripts/fleet-server.py revoke --instance ID [--state-dir PATH]
 python3 scripts/fleet-server.py list [--state-dir PATH] [--json]
 ```
 
-- `--write-token-file` und Schreibkommandos gehören zu F2 und sind in F1 ohne Wirkung.
+- `--write-token-file` gehört zum Schreibpfad (Abschnitt „Schreibpfad"); ohne die Datei
+  akzeptiert der Server Schreibkommandos ohne Write-Token.
 - Default-Port `7430`, Default-State-Dir `~/.agent-meta-fleet`, Default-Enroll-Fenster und
   Default-Grace je `24` Stunden.
 - Kein Flag akzeptiert einen Token-Wert; Tokens existieren nur in Dateien (`0600`).
+
+---
+
+## Schreibpfad (Phase 3: Remote-Sync)
+
+> **Zweck:** Wie ein Schreibkommando (`trigger-sync`) vom Dashboard bis zum `sync.py`-Lauf kommt,
+> welche Gates greifen und wie der Betrieb abgesichert wird.
+> **Geltungsbereich:** Phase 3 (`trigger-sync`); `put-config` folgt in Phase 4 und ist hier nur
+> Vorwärtsverweis.
+> **Datenquelle:** `check_write_gates`/`NonceStore` in `scripts/fleet-server.py`,
+> `_handle_write_command`/`FLEET_WRITE_GATE` in `scripts/lib/fleet_client.py`,
+> `_fleet_trigger_sync_handler` in `scripts/admin-server.py`, Spec IC-14.
+> **Stand:** 2026-11-30.
+
+Der Read-Pfad bleibt unverändert: `get-logs`, `get-config`, Heartbeat und Poll werden **nicht**
+durch ein Gate behindert. Schreibkommandos durchlaufen zwei unabhängige, hintereinanderliegende
+Autorisierungsebenen — der Server prüft Zugriff und Bestätigung, die Instanz entscheidet
+**autoritativ** über die Ausführung.
+
+### Schreibfreigabe instanzseitig (`fleet.allow-remote-write`)
+
+```yaml
+fleet:
+  enabled: true
+  allow-remote-write: true    # Default: false
+```
+
+- Default ist `false`: eine frisch enrollte Instanz lehnt jedes Schreibkommando ab.
+- Der Wert wird **pro Schreibkommando** neu aus `.meta-config/project.yaml` gelesen, nicht aus dem
+  Heartbeat-Cache und nicht beim Start. Eine Änderung wirkt daher ohne Neustart des Admin-Servers
+  innerhalb eines Heartbeat-Intervalls (≤ 30 s bei Default) — das nächste Kommando sieht sie sofort,
+  das Dashboard spätestens mit dem nächsten Heartbeat (`allow_remote_write` im Status).
+- **Fail closed (AC-46):** unlesbare Datei, Parse-Fehler, fehlender `fleet`-Block oder fehlendes
+  `enabled: true` bedeuten `false`. Ein kaputtes `project.yaml` schaltet Schreibzugriff also ab,
+  nie ein.
+- Die Instanz antwortet auf ein abgelehntes Kommando mit dem Ack `rejected` und
+  `error.code = "remote_write_disabled"`; ein `sync.py`-Subprozess startet in diesem Fall nicht,
+  und das Instanz-Audit (`.meta-viz/fleet-audit.log`) erhält `write_gate_denied`.
+
+### Write-Token am Server (optional, empfohlen)
+
+Ohne Write-Token genügt das Fleet-Admin-Token, um einen Sync auszulösen. Für eine zweite,
+getrennte Freigabe („wer darf schreiben") startet man den Server mit einer Token-Datei:
+
+```bash
+umask 077; openssl rand -base64 32 > ~/.agent-meta-fleet/write.token
+python3 scripts/fleet-server.py serve \
+  --state-dir ~/.agent-meta-fleet --port 7430 --write-token-file ~/.agent-meta-fleet/write.token
+```
+
+- Die Datei muss **existieren** (sonst Exit `1`, `write token file not found`) und die
+  Berechtigungsprüfung von `resolve_secret` bestehen — Group-/Other-Bits oder leere Datei führen zu
+  Exit `2` bzw. Exit `1`. Es gibt **keine** automatische Erzeugung; der Operator legt sie an.
+- Das Dashboard sendet den Wert im Header `X-Fleet-Write-Token` (Feld „Write-Token (optional)",
+  nur im `sessionStorage`). Fehlt oder passt der Header nicht → `401 write_reauth_required`
+  (Vergleich mit `hmac.compare_digest`, nie `==`).
+- Nur Schreibkommandos sind betroffen: `get-logs`/`get-config` bleiben ohne Write-Token erreichbar.
+- Prüfreihenfolge ist bindend: Write-Token → `allow-remote-write` → Liveness → Nonce.
+
+### Bestätigung per Nonce
+
+Ein Schreibkommando ist zweistufig. Der erste `POST /api/instances/<id>/commands` **ohne**
+`confirm_nonce` wird mit `428 confirmation_required` beantwortet; der Body enthält einen frischen
+`confirm_nonce` und `expires_in` (Sekunden):
+
+```json
+{
+  "error": {"code": "confirmation_required", "message": "confirm the write command with confirm_nonce"},
+  "confirm_nonce": "<einmalig>",
+  "expires_in": 60
+}
+```
+
+- Der Nonce ist **einmalig** und 60 s gültig; er ist an Instanz, Kommandotyp und die kanonisierten
+  `args` gebunden. Andere `args`, andere Instanz oder eine zweite Verwendung → erneut `428` mit
+  neuem Nonce.
+- Jeder `consume` **verbrennt** den Nonce, auch wenn die Bindung nicht passt — ein abgefangener
+  Nonce ist damit nicht mit anderen Argumenten wiederverwendbar.
+- Der Nonce wird nur im Speicher gehalten (max. 1024 Einträge, älteste fliegen raus) und nie
+  geloggt; das Server-Audit verzeichnet `confirm_issued` und `confirm_used`.
+- Ein Dialog im Dashboard ist Komfort, **kein** Sicherheitsmerkmal: die Bestätigung erzwingt der
+  Server.
+
+### Busy-Verhalten (ein Fleet-Write gleichzeitig)
+
+Die Instanz hält für die Dauer eines Schreibkommandos ein modulweites Semaphor
+(`FLEET_WRITE_GATE`, ein Platz). Ein zweites Schreibkommando, das währenddessen eintrifft, wird mit
+`rejected`/`error.code = "busy"` beantwortet — und zwar bis der Terminal-Ack des laufenden
+Kommandos versendet ist, nicht nur bis die Queue leer ist. Das Gate wird auch bei Ausnahme oder
+fehlgeschlagenem Ack freigegeben.
+
+**Nicht** abgedeckt (bewusst, akzeptiertes Risiko R-16 / PA-8): Admin-UI-Sync und
+`sync.py`-Kommandozeilenlauf teilen dieses Gate **nicht**. Sie können sich mit einem Fleet-Sync
+überlappen, und der Fleet-Worker erkennt oder blockiert sie nicht. Praktische Regel:
+
+- **Keinen Remote-Sync auslösen, während lokal ein Sync läuft** (Dashboard-Sync-Knopf, laufender
+  `sync.py`-Prozess, Update-Vorgang).
+- Besteht der Verdacht auf eine Überschneidung (z. B. unerwartet viele Konflikte oder halb
+  geschriebene Dateien), den Zustand mit einem reinen Prüflauf kontrollieren:
+  `trigger-sync` mit `{"mode": "validate"}` schreibt nichts.
+- `SyncExecutor`, die Admin-Routen und das Verhalten eines lokalen Syncs bleiben unverändert (D11);
+  es gibt kein `sync already running` mehr als Fleet-Antwort.
+
+### HTTP-Antworten des Schreibpfads
+
+| Situation | HTTP | Code / Body |
+|---|---|---|
+| Write-Token gesetzt, Header fehlt/falsch | `401` | `write_reauth_required` |
+| Instanz meldet `allow_remote_write: false` | `403` | `write_disabled` |
+| Instanz `offline`/`never` | `409` | `instance_offline` |
+| kein/ungültiger/verbrauchter `confirm_nonce` | `428` | `confirmation_required` + `confirm_nonce`, `expires_in` |
+| Kommando angenommen, läuft noch | `202` | Kommandozustand `accepted` |
+| Terminalzustand erreicht (auch `rejected`) | `200` | Kommandozustand mit `result`/`error` |
+| Queue der Instanz voll (16) | `503` | `queue_full` |
+| 20 s ohne `accepted`/Terminalzustand | `504` | `command_timeout` (Kommando läuft weiter, `GET /api/commands/<id>` fragen) |
+| unbekannte Instanz-ID | `404` | `unknown_route` (**nicht** `unknown_instance`) |
+
+Instanzseitige Ack-Codes (im `rejected`/`error`-Ack, nicht als HTTP-Code):
+`remote_write_disabled`, `busy`, `duplicate_command`, `invalid_args`, `internal_error`.
+`duplicate_command` schützt gegen Doppelzustellung derselben `command_id`; `invalid_args` gegen
+falsche `args` (z. B. `mode` ≠ `validate`/`run`). Ein `rejected` erreicht das Dashboard als
+**HTTP 200** mit `state: "rejected"` — der Server hat das Kommando korrekt zugestellt, die Instanz
+hat es fachlich abgelehnt.
+
+### Reverse-Proxy: Write-Token nicht ins Log (AC-55 / RVW-6)
+
+**Pflicht:** Der Reverse-Proxy darf `X-Fleet-Write-Token` **nicht im Klartext** protokollieren —
+genauso wie `Authorization`. Zwei zulässige Wege: den Header aus dem Access-Log entfernen oder den
+Wert maskieren. Ein Access-Log mit dem Header-Wert ist ein vollwertiger Schreibzugang.
+
+- **nginx:** `log_format` listet nur die gewünschten Variablen; `X-Fleet-Write-Token` (Variable
+  `$http_x_fleet_write_token`) **nicht** aufnehmen und keinen Format-String verwenden, der alle
+  Request-Header ausgibt.
+- **Caddy** (loggt Header strukturiert): Header im Log-Filter löschen, z. B.
+  `log { format filter { request>headers>X-Fleet-Write-Token delete } }`.
+- **Apache:** eigenes `LogFormat` ohne den Header; das Default-`combined` enthält keine
+  Request-Header, ein `%{X-Fleet-Write-Token}i` im Format schon.
+- Zusätzlich gilt: Request-Bodies nicht loggen (der Header steht dort nicht, wohl aber
+  `confirm_nonce` im Body) und Fehler-Logs des Proxys auf Header-Dumps prüfen.
+- Serverseitig sind die Log-Pfade bereits redigiert: `redact_text` maskiert
+  `X-Fleet-Write-Token: <wert>` und `x-fleet-write-token=<wert>`, der `tail` eines Sync-Ergebnisses
+  läuft durch dieselbe Funktion. Das entbindet den Proxy nicht von der Pflicht oben — der sieht den
+  Header vor jeder Redaktion.
+
+### Rollback
+
+1. In `.meta-config/project.yaml` der Instanz `fleet.allow-remote-write: false` setzen (oder den
+   Wert entfernen). Wirkt ohne Neustart ab dem nächsten Schreibkommando.
+2. Optional zusätzlich am Server `--write-token-file` weglassen bzw. den Server ohne diese Datei
+   neu starten — dann greift nur noch das Admin-Token.
+3. Kontrolle: ein `trigger-sync` mit `{"mode": "validate"}` muss jetzt `403 write_disabled`
+   liefern; ein laufender Sync wird durch den Rollback **nicht** abgebrochen.
+
+Ein Rollback der gesamten Funktion erfolgt instanzseitig über `fleet.enabled: false`
+(Abschnitt 5.2); das entfernt die Instanz aus der Fleet, statt nur Schreiben zu sperren.
+
+### Beispiel: Remote-Sync-Lauf
+
+Voraussetzungen: Server mit Write-Token, Instanz `active` mit `allow-remote-write: true`, eine
+Wegwerf-Umgebung unter `.tmp/` (Abschnitt 9). Das Zielprojekt hat `fleet.token-file` auf
+`.tmp/fleet-demo/inst.token` und `fleet.url: http://127.0.0.1:7430` gesetzt (Loopback erlaubt
+`http://`).
+
+```bash
+# 1. Wegwerf-State und Tokens (Server vorher gestoppt lassen)
+python3 scripts/fleet-server.py issue-token --state-dir .tmp/fleet-demo \
+  --name demo --out .tmp/fleet-demo/inst.token
+umask 077; openssl rand -base64 32 > .tmp/fleet-demo/write.token
+
+# 2. Server mit Write-Token starten
+python3 scripts/fleet-server.py serve --state-dir .tmp/fleet-demo \
+  --port 7430 --write-token-file .tmp/fleet-demo/write.token
+
+# 3. Admin-Token für das Dashboard: Pfad steht im Startbanner des Servers.
+#    Den Wert nur in die Dashboard-Maske eintragen, nie ausgeben oder teilen.
+
+# 4. Instanz: Admin-Server im Zielprojekt starten, damit Heartbeats laufen
+python3 scripts/admin-server.py start
+
+# 5. Schreibkommando ohne Nonce -> 428, Nonce aus der Antwort entnehmen
+curl -sS -X POST http://127.0.0.1:7430/api/instances/<instance_id>/commands \
+  -H "Authorization: Bearer $(cat .tmp/fleet-demo/admin.token)" \
+  -H "X-Fleet-Write-Token: $(cat .tmp/fleet-demo/write.token)" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "trigger-sync", "args": {"mode": "validate"}}'
+
+# 6. Dasselbe Kommando mit confirm_nonce -> 202 (accepted) oder direkt 200
+curl -sS -X POST http://127.0.0.1:7430/api/instances/<instance_id>/commands \
+  -H "Authorization: Bearer $(cat .tmp/fleet-demo/admin.token)" \
+  -H "X-Fleet-Write-Token: $(cat .tmp/fleet-demo/write.token)" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "trigger-sync", "args": {"mode": "validate"}, "confirm_nonce": "<nonce>"}'
+
+# 7. Bei 202 den Zustand abfragen (alle 2 s, bis Terminalzustand)
+curl -sS http://127.0.0.1:7430/api/commands/<command_id> \
+  -H "Authorization: Bearer $(cat .tmp/fleet-demo/admin.token)"
+```
+
+Erwartetes Ergebnis: `state: "ok"`, `result.exit_code: 0` und
+`result.tail` mit höchstens 50 redigierten Zeilen der `sync.py`-Ausgabe. `{"mode": "run"}` führt
+statt des Prüflaufs einen echten Sync aus (gleicher Ablauf, gleiche Gates).
+
+Gegenproben:
+
+| Probe | Erwartung |
+|---|---|
+| Schritt 6 mit demselben Nonce wiederholen | `428 confirmation_required` (Nonce verbrannt) |
+| `X-Fleet-Write-Token` weglassen | `401 write_reauth_required` |
+| `.meta-config/project.yaml` unlesbar machen (`chmod 000`) | nächster Lauf `rejected`/`remote_write_disabled`, kein `sync.py`-Subprozess, Instanz-Audit `write_gate_denied` |
+| zweites Schreibkommando parallel | `rejected`/`busy` |
+| unbekannte Instanz-ID | `404 unknown_route` |
+| Instanz auf `allow-remote-write: false` | `403 write_disabled` |
+
+Befunde und Audit-Zeilen beider Seiten (Server `<state-dir>/audit.log`, Instanz
+`.meta-viz/fleet-audit.log`) beim Verifikationslauf in diesen Abschnitt übernehmen — der
+End-to-End-Nachweis gehört zum Phase-3-Exit.
+
+**Vorwärtsverweis:** `put-config` (Remote-Config-Edit) folgt in Phase 4 und nutzt denselben
+Gate- und Nonce-Pfad.
+
+### Verifikationslauf Phase 3 (2026-11-30)
+
+Aufgezeichnet am 2026-11-30 zwischen `17:06Z` und `17:09Z` (Commit-Stand dieser Branch,
+`feat/fleet-server-f2`). Loopback-only, kein TLS, jeglicher State unter `.tmp/f2-v1/`; Tokens und
+Nonces sind hier durch `<redacted>` ersetzt, Instanz-IDs durch `<instance_id>`.
+
+**Statische Nachweise** (alle Kommandos aus der Repo-Wurzel):
+
+| Kommando | Ergebnis |
+|---|---|
+| `grep -c 'FLEET_WRITE_GATE.acquire(blocking=False)' scripts/lib/fleet_client.py` | `1` (Zeile 505, Poll-Thread) |
+| `grep -c 'FLEET_WRITE_GATE.release()' scripts/lib/fleet_client.py` | `2` (Zeile 514 Worker-`finally`, Zeile 549 Enqueue-Fehlerpfad) |
+| `grep -c expires_at scripts/lib/fleet_client.py` | `0` — kein Ablaufvergleich im Client |
+| `grep -c '^FLEET_WRITE_GATE' scripts/lib/fleet_client.py` | `1` (modulweite Definition, Zeile 65) |
+| `grep -c 'Semaphore(1)' scripts/lib/fleet_client.py` | `1` (kein Instanz-Attribut) |
+| `grep -c _RUN_GATE scripts/admin-server.py` | `0` (D11) |
+| `grep -c 'sync already running' scripts/admin-server.py` | `0` (D11) |
+| `grep -cE 'innerHTML\|outerHTML\|insertAdjacentHTML' docs/ui/fleet-ui.html` | `0` |
+| `grep -c 'x-fleet-write-token' scripts/lib/redaction.py` | `1` Muster (AC-55) |
+| `grep -c unknown_instance scripts/fleet-server.py` | `2` — siehe Abweichung unten |
+| `wc -l` | `fleet_client.py` 785, `fleet-server.py` 1433, `redaction.py` 153, `fleet_protocol.py` 350 |
+
+Token-Vergleiche: `grep -nE '(write_token|nonce|provided|expected).*(==|!=)|(==|!=).*(write_token|nonce|provided|expected)'`
+liefert in `scripts/fleet-server.py` **0** und in `scripts/lib/fleet_protocol.py` **0** Treffer
+(Vergleiche laufen ausschließlich über `hmac.compare_digest`).
+`_fleet_enabled`/`self._allow_remote_write` im Gate-Pfad: **0** Code-Treffer in
+`_load_write_allowed` und `_handle_write_command`; die einzigen Nennungen stehen im Docstring von
+`_load_write_allowed` (`fleet_client.py:465-466`) und erklären, **warum** die gecachten Werte dort
+bewusst nicht verwendet werden.
+
+**Fehlercode-Gegenprobe** (`.tmp/f2-v1/error_codes.py`, echter `serve`-Subprozess auf freiem Port,
+State `.tmp/f2-v1/state`, Write-Token `0600`, eine Instanz `online` mit `allow_remote_write: true`,
+eine zweite `online` mit `false`; 15 Prüfungen, 0 Fehlschläge):
+
+| Anfrage | Beobachtung |
+|---|---|
+| `POST /api/instances/ffffffffffffffff/commands` (`trigger-sync`, gültiger Write-Token) | `404`, Code `unknown_route` (**nicht** `unknown_instance`) |
+| gültige Instanz, **ohne** `X-Fleet-Write-Token` | `401 write_reauth_required` |
+| gültige Instanz, Write-Token, **ohne** `confirm_nonce` | `428 confirmation_required`, `confirm_nonce` vorhanden, `expires_in: 60` |
+| falscher `confirm_nonce` | `428 confirmation_required` |
+| gültiger `confirm_nonce` | Nonce verbraucht, Kommando eingereiht; ohne pollende Instanz endet der Dashboard-Wait nach 20 s mit `504 command_timeout` (Audit-Eintrag `confirm_used`) |
+| derselbe `confirm_nonce` erneut | `428 confirmation_required` (Nonce verbrannt) |
+| Instanz mit `allow_remote_write: false` | `403 write_disabled` (vor der Nonce-Prüfung) |
+| `get-logs` ohne Write-Token | nicht gegatet (`504 command_timeout`, kein `401`) |
+
+Beide Seiten protokollierten die Ablehnungen — Server-Audit (`<state-dir>/audit.log`):
+
+```json
+{"ts": "2026-11-30T17:08:12Z", "side": "server", "event": "write_gate_denied", "outcome": "denied", "instance_id": "<instance_id>", "command_id": null, "command": "trigger-sync", "actor": "dashboard", "detail": "write_reauth_required"}
+{"ts": "2026-11-30T17:08:32Z", "side": "server", "event": "write_gate_denied", "outcome": "denied", "instance_id": "<instance_id>", "command_id": null, "command": "trigger-sync", "actor": "dashboard", "detail": "write_disabled"}
+```
+
+**Fail-closed-Gegenprobe** (`.tmp/f2-v1/fail_closed.py`, echter `FleetClient` mit gestubbtem
+`_post_ack`, Wegwerf-Projekt unter `.tmp/f2-v1/fail-closed/project`, keine Netzwerkthreads;
+14 Prüfungen, 0 Fehlschläge):
+
+| Konfiguration | Ergebnis |
+|---|---|
+| `project.yaml` = `not: [valid` (Parse-Fehler) | `rejected` / `remote_write_disabled` |
+| Top-Level-Liste statt Mapping | `rejected` / `remote_write_disabled` |
+| kein `fleet`-Block | `rejected` / `remote_write_disabled` |
+| `fleet.enabled: true`, `allow-remote-write: false` | `rejected` / `remote_write_disabled` |
+| `allow-remote-write: 'yes'` (kein Bool) | `rejected` / `remote_write_disabled` |
+| `project.yaml` fehlt | `rejected` / `remote_write_disabled` |
+
+In allen sechs Fällen wurde der Write-Handler **nie** aufgerufen (`calls=0`), und das Instanz-Audit
+`.meta-viz/fleet-audit.log` enthielt sechs `write_gate_denied`-Zeilen mit
+`detail: "remote_write_disabled"` (`ts` des Laufs: `2026-11-30T17:08:53Z`).
+
+Flag-Flip ohne Neustart: derselbe Client, `allow-remote-write` von `true` auf `false` und zurück
+umgeschrieben — erster Lauf `accepted` → Worker-Ack `ok` (`exit_code: 0`) → nach dem Zurückschreiben
+`rejected`/`remote_write_disabled`; das Busy-Gate war nach dem Terminal-Ack wieder frei
+(kein Leck).
+
+**Konfigurations- und Workflow-Prüfung:**
+
+- `python3 scripts/sync.py --validate` → Exit `0`.
+- `python3 scripts/sync.py --validate-spec-plan` → Exit `0`, Meldung
+  `validate-spec-plan: no spec/plan-workflow findings — nothing to check`; keine Findings der
+  Severity `ERROR` für Spec und Plan.
+
+**Abweichung (dokumentiert, nicht blockierend):** Die Plan-Vorgabe „`unknown_instance` in
+`scripts/fleet-server.py` → 0 Treffer" ist wörtlich **nicht** erfüllt — es gibt zwei Treffer:
+`fleet-server.py:74` (Eintrag in der `ERROR_STATUS`-Tabelle, kein Raise) und
+`fleet-server.py:383` (`_entry_locked`, genutzt von den instanzseitigen `/v1/*`-Routen). Der
+Schreibpfad selbst antwortet über `_instance_row` (`fleet-server.py:781`) mit `unknown_route`/`404`;
+das ist oben live belegt. Die Prüfung ist damit auf Verhaltensebene erfüllt, auf Grep-Ebene nicht.
+
+**Nicht Teil dieses Laufs:** die Ausführung der Suiten F2-T1/T2/T3
+(`tests/test_fleet_write_server.py`, `tests/test_fleet_write.py`, `tests/test_fleet_write_gate.py`
+plus `tests/test_python_compat_consistency.py`); sie laufen zentral und seriell. Erst mit 6/6 grünen
+Suiten ist der Phase-3-Exit vollständig.
+
+Reproduktion: `.tmp/f2-v1/error_codes.py` und `.tmp/f2-v1/fail_closed.py` (Scratch, nicht
+eingecheckt; beide Exit `0`).
 
 ---
 

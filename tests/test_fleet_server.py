@@ -1354,11 +1354,15 @@ def test_fleet_ui_has_no_dom_html_injection_or_eval() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# F1 has no write commands (AC-21, IC-14)                                      #
+# Command type dispatch (AC-21, IC-14)                                         #
 # --------------------------------------------------------------------------- #
 
 
-def test_write_commands_unknown_command_in_f1(tmp_path: Path) -> None:
+def test_unknown_command_type_rejected(tmp_path: Path) -> None:
+    # F2 Phase 3 moved the write types past the type check: ``trigger-sync`` and
+    # ``put-config`` are known command types now and are refused by the write
+    # gate (403 write_disabled for an instance with allow_remote_write false)
+    # instead of answering 400 unknown_command.
     registry = _enrolled_registry(tmp_path / "state")
     instance_id = registry.instance_id
     registry.heartbeat(instance_id, _status_payload())
@@ -1371,9 +1375,8 @@ def test_write_commands_unknown_command_in_f1(tmp_path: Path) -> None:
                 server, "POST", f"/api/instances/{instance_id}/commands",
                 token=admin_token,
                 body={"type": command_type, "args": {"mode": "run"}})
-            assert status == 400, command_type
-            assert _error_code(raw) == "unknown_command"
-            assert "F1" in json.loads(raw)["error"]["message"]
+            assert status == 403, command_type
+            assert _error_code(raw) == "write_disabled"
 
         status, _headers, raw = _http(
             server, "POST", f"/api/instances/{instance_id}/commands",
