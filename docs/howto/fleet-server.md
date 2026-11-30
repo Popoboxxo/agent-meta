@@ -937,6 +937,44 @@ unbekannter Instanz-ID.
 
 Es werden höchstens 5 Backups gehalten (`ConfigManager`, älteste fallen weg).
 
+### Beispiel: Remote-Config-Edit
+
+Aufgezeichnet am 2026-11-30 (Verifikationslauf F2-V2). Echter `FleetClient` mit dem echten
+Handler `_fleet_put_config_handler` aus `scripts/admin-server.py` auf einem Wegwerf-Projekt unter
+`.tmp/f2-v2/proj` (`allow-remote-write: true`, kein Netzwerk, `_post_ack` abgefangen; Scratch-Skript
+`.tmp/f2-v2/e2e.py`, nicht eingecheckt, 14 Prüfungen, 0 Fehlschläge). Der Browser-Dialog
+„Config bearbeiten" wurde dabei **nicht** bedient (siehe „Nicht Teil dieses Laufs").
+
+| Lauf | Ops | Beobachtung |
+|---|---|---|
+| 1. kommentarfreie `project.yaml` | `set dod-preset rapid-prototyping` | Erst-Ack `accepted`, Terminal-Ack `ok` mit `result.backup` = `project.yaml.bak.<UTC-Zeitstempel>` (nur Basename); Datei Modus `0600`; neuer Wert in der Datei |
+| Wiederherstellung | `cp .meta-config/<backup> .meta-config/project.yaml`, `chmod 600` | Datei-SHA-256 identisch mit dem Stand vor dem Lauf |
+| 2. **patchbare** kommentierte Datei (Kommentare in Spalte 0 über Top-Level-Schlüsseln) | `set model-overrides.developer y` | Terminal-Ack `ok`; Ergebnis byte-identisch zum Original mit genau der einen geänderten Zeile (alle Kommentare und die Schlüsselreihenfolge erhalten, AC-45); Modus `0600` |
+| Gegenprobe gesperrter Pfad | `set fleet.enabled false` | `rejected` / `path_not_writable`; Datei unverändert, kein Backup |
+| 3. **nicht patchbare** Datei (Anker/Alias plus Kommentar) | `set dod-preset rapid-prototyping` | Terminal-Ack `error` / `comments_lost` (Meldung: `project.yaml is not patchable without losing comments; edit the file locally`); `config_file_sha256` vor und nach dem Lauf identisch, kein Backup |
+
+Hinweis zum Wegwerf-Projekt: der Schreibvorgang gibt auf stderr Schema-Warnungen
+(`'project' is a required property` u. ä.) aus, weil die Fixture-Datei bewusst minimal ist; sie
+brechen das Schreiben nicht ab.
+
+**Statische Nachweise** (AC-53, IC-15; Kommandos aus der Repo-Wurzel):
+
+| Prüfung | Ergebnis |
+|---|---|
+| `grep -n _validate_project_document scripts/admin-server.py` | 3 Treffer: Definition, Aufruf in `_route_put_config`, Aufruf im Fleet-Handler |
+| Rumpf von `_validate_project_document` | genau die sechs Aufrufe `_assert_project_update_writable`, `_validate_project_provider_options`, `_guard_context_profile_write` (2x), `_guard_commit_write`, `_guard_test_environments_config`; kein `_guard_model_block_write` |
+| `_guard_model_block_write` im Fleet-Handler | 0 (einziger Aufruf in `_write_project_section`) |
+| `_guard_commit_write(` / `_guard_test_environments_config(` in `_route_put_config` | je 0 |
+| `REMOTE_NEVER_WRITABLE` | genau die 11 Schlüssel aus IC-15 |
+| `roundtrip_guard=True` | 1 Aufruf (Fleet-Handler, `admin-server.py:7248`) |
+| `allow_lossy` im Fleet-Handler-Code / in `fleet_client.py` | 0 Code-Treffer in beiden; im Handler nur das Wort im Docstring (`never allow_lossy`) |
+| Zeilen | `fleet_client.py` 873 (Grenze 900), `fleet-server.py` 1442 (1500), `redaction.py` 153 (250), `fleet_protocol.py` 350 (350), `fleet-ui.html` 1468 |
+
+**Nicht Teil dieses Laufs:** die manuelle Bedienung des Dashboard-Dialogs im Browser
+(Kommentar-Hinweis, Bestätigungs-Nonce) ist zurückgestellt; der Lauf deckt die Instanzseite
+(Gate-Kette ab Client, Handler, Backup, Verlust-Guard) ab, die Dialoglogik ist nur durch
+Tests (`tests/test_fleet_put_config*.py`) belegt.
+
 ### Restrisiken und Betriebshinweise
 
 - **Paralleler Sync (R-16):** Der Fleet-Write und ein lokaler Admin-UI-Write sind nicht
