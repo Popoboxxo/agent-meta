@@ -286,6 +286,16 @@
       </div>
 
       <div class="panel">
+        <h3>Config ändern</h3>
+        <p class="hint" id="edit-hint">Remote-Schreiben ist deaktiviert (allow_remote_write: false).</p>
+        <div class="controls">
+          <button id="config-edit" type="button" class="primary" hidden>Config ändern</button>
+          <span id="edit-meta" class="meta"></span>
+        </div>
+        <div id="edit-form" hidden></div>
+      </div>
+
+      <div class="panel">
         <h3>Remote-Sync</h3>
         <p class="hint" id="sync-hint">Remote-Schreiben ist deaktiviert (allow_remote_write: false).</p>
         <div class="controls">
@@ -345,6 +355,10 @@
     configLoad: document.getElementById("config-load"),
     configMeta: document.getElementById("config-meta"),
     configOutput: document.getElementById("config-output"),
+    editButton: document.getElementById("config-edit"),
+    editHint: document.getElementById("edit-hint"),
+    editMeta: document.getElementById("edit-meta"),
+    editForm: document.getElementById("edit-form"),
     syncMode: document.getElementById("sync-mode"),
     syncTrigger: document.getElementById("sync-trigger"),
     syncHint: document.getElementById("sync-hint"),
@@ -657,6 +671,8 @@
     if (!row) {
       nodes.detailMeta.textContent = "Instanz ist nicht mehr in der Registry vorhanden.";
       nodes.syncTrigger.hidden = true;
+      nodes.editButton.hidden = true;
+      closeConfigEditor();
       nodes.syncHint.textContent = "Remote-Schreiben ist deaktiviert (Instanz unbekannt).";
       return;
     }
@@ -682,6 +698,13 @@
 
     var allowWrite = status !== null && status.allow_remote_write === true;
     nodes.syncTrigger.hidden = !allowWrite;
+    nodes.editButton.hidden = !allowWrite;
+    if (!allowWrite) {
+      closeConfigEditor();
+    }
+    nodes.editHint.textContent = allowWrite
+      ? "Ops auf der project-Config (Allowlist); Bestätigung per Dialog."
+      : "Remote-Schreiben ist deaktiviert (allow_remote_write: false).";
     if (allowWrite) {
       nodes.syncHint.textContent = "Remote-Schreiben ist aktiv (allow_remote_write: true). " +
         "Der Sync läuft auf der Instanz; Bestätigung per Dialog.";
@@ -724,6 +747,7 @@
 
   function closeDetail() {
     selectedId = null;
+    closeConfigEditor();
     nodes.detailView.hidden = true;
     nodes.listView.hidden = false;
   }
@@ -974,6 +998,9 @@
     } else {
       lines.push(state);
     }
+    if (state === "ok" && result && Object.prototype.hasOwnProperty.call(result, "backup")) {
+      lines.push("backup: " + (typeof result.backup === "string" && result.backup ? result.backup : "(keins)"));
+    }
     if (result && Array.isArray(result.tail) && result.tail.length) {
       lines.push("");
       for (var i = 0; i < result.tail.length; i += 1) {
@@ -1175,6 +1202,186 @@
     runWriteCommand(row, "trigger-sync", { mode: mode }, SYNC_WARNING);
   }
 
+  var MAX_EDIT_OPS = 20;
+  var EDIT_PATH_RE = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
+  var EDIT_WARNING = "Kommentare bleiben erhalten, wenn die Datei patchbar ist; bricht sie ab " +
+    "(comments_lost), ist die Datei nicht patchbar und muss vor Ort bearbeitet werden. " +
+    "Es gibt kein Opt-in für verlustbehaftetes Schreiben.";
+  var editState = null;
+
+  function closeConfigEditor() {
+    editState = null;
+    clearChildren(nodes.editForm);
+    nodes.editForm.hidden = true;
+    nodes.editMeta.textContent = "";
+  }
+
+  function containsRedactionMarker(value) {
+    if (typeof value === "string") {
+      return value.indexOf("[REDACTED]") !== -1;
+    }
+    if (Array.isArray(value)) {
+      return value.some(containsRedactionMarker);
+    }
+    if (value && typeof value === "object") {
+      return Object.keys(value).some(function (k) {
+        return k.indexOf("[REDACTED]") !== -1 || containsRedactionMarker(value[k]);
+      });
+    }
+    return false;
+  }
+
+  function addEditRow() {
+    if (!editState || editState.rows.length >= MAX_EDIT_OPS) {
+      return;
+    }
+    var row = make("div", "controls");
+    var opSelect = document.createElement("select");
+    ["set", "delete"].forEach(function (name) {
+      var option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      opSelect.appendChild(option);
+    });
+    var pathInput = document.createElement("input");
+    pathInput.type = "text";
+    pathInput.placeholder = "pfad.zum.key";
+    pathInput.setAttribute("aria-label", "Pfad");
+    var valueInput = document.createElement("input");
+    valueInput.type = "text";
+    valueInput.placeholder = "Wert als JSON";
+    valueInput.setAttribute("aria-label", "Wert (JSON)");
+    var removeButton = make("button", "ghost", "Entfernen");
+    removeButton.type = "button";
+    var entry = { node: row, op: opSelect, path: pathInput, value: valueInput };
+    opSelect.addEventListener("change", function () {
+      valueInput.hidden = opSelect.value !== "set";
+    });
+    removeButton.addEventListener("click", function () {
+      var idx = editState ? editState.rows.indexOf(entry) : -1;
+      if (idx >= 0) {
+        editState.rows.splice(idx, 1);
+        row.parentNode.removeChild(row);
+      }
+    });
+    row.appendChild(opSelect);
+    row.appendChild(pathInput);
+    row.appendChild(valueInput);
+    row.appendChild(removeButton);
+    editState.rowsNode.appendChild(row);
+    editState.rows.push(entry);
+  }
+
+  // UX pre-check only; the instance validates authoritatively.
+  function collectEditOps() {
+    var ops = [];
+    if (!editState || !editState.rows.length) {
+      return { error: "Mindestens eine Op nötig." };
+    }
+    for (var i = 0; i < editState.rows.length; i += 1) {
+      var r = editState.rows[i];
+      var label = "Zeile " + (i + 1) + ": ";
+      var path = r.path.value.trim();
+      if (!EDIT_PATH_RE.test(path)) {
+        return { error: label + "Pfad ungültig (nur A-Z a-z 0-9 _ - und Punkte)." };
+      }
+      if (r.op.value === "delete") {
+        ops.push({ op: "delete", path: path });
+        continue;
+      }
+      var value;
+      try {
+        value = JSON.parse(r.value.value);
+      } catch (err) {
+        return { error: label + "Wert ist kein gültiges JSON." };
+      }
+      if (containsRedactionMarker(value)) {
+        return { error: label + "Wert enthält [REDACTED] und wird nicht gesendet." };
+      }
+      ops.push({ op: "set", path: path, value: value });
+    }
+    return { ops: ops };
+  }
+
+  function submitConfigEdit() {
+    if (!editState) {
+      return;
+    }
+    var collected = collectEditOps();
+    if (collected.error) {
+      nodes.editMeta.textContent = displaySafe(collected.error);
+      return;
+    }
+    nodes.editMeta.textContent = "";
+    var args = { key: CONFIG_KEY, base_sha256: editState.sha, ops: collected.ops };
+    var instance = editState.instance;
+    runWriteCommand(instance, "put-config", args, EDIT_WARNING).then(function (ok) {
+      if (ok) {
+        // base hash is stale after a successful write; force a fresh get-config
+        closeConfigEditor();
+        nodes.editMeta.textContent = "Ergebnis siehe Remote-Sync-Ausgabe. Editor neu öffnen für neuen Hash.";
+      } else {
+        nodes.editMeta.textContent = "Ergebnis siehe Remote-Sync-Ausgabe.";
+      }
+    });
+  }
+
+  function openConfigEditor(instance) {
+    if (!instance || !instance.instance_id || detailBusy) {
+      return;
+    }
+    var status = statusOf(instance);
+    if (!status || status.allow_remote_write !== true) {
+      nodes.editMeta.textContent = "403 write_disabled: Remote-Schreiben ist deaktiviert.";
+      return;
+    }
+    detailBusy = true;
+    nodes.editButton.disabled = true;
+    nodes.editMeta.textContent = "lade Config-Hash ...";
+    postReadCommand(String(instance.instance_id), { type: "get-config", args: { key: CONFIG_KEY } })
+      .then(function (res) {
+        var scratch = document.createElement("span");
+        var scratchMeta = document.createElement("span");
+        if (!renderCommandResult(res, scratch, scratchMeta, "Config laden")) {
+          nodes.editMeta.textContent = displaySafe(scratch.textContent);
+          return;
+        }
+        var result = res.payload && res.payload.result ? res.payload.result : {};
+        if (typeof result.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(result.sha256)) {
+          nodes.editMeta.textContent = "get-config lieferte keinen gültigen sha256.";
+          return;
+        }
+        clearChildren(nodes.editForm);
+        var rowsNode = make("div", null);
+        editState = { instance: instance, sha: result.sha256, rows: [], rowsNode: rowsNode };
+        nodes.editForm.appendChild(make("p", "hint", displaySafe("base_sha256 " + result.sha256)));
+        nodes.editForm.appendChild(make("p", "warn-line", displaySafe(EDIT_WARNING)));
+        nodes.editForm.appendChild(rowsNode);
+        var actions = make("div", "controls");
+        var addButton = make("button", "ghost", "Op hinzufügen");
+        addButton.type = "button";
+        addButton.addEventListener("click", addEditRow);
+        var sendButton = make("button", "primary", "Absenden");
+        sendButton.type = "button";
+        sendButton.addEventListener("click", submitConfigEdit);
+        var cancelButton = make("button", "ghost", "Schließen");
+        cancelButton.type = "button";
+        cancelButton.addEventListener("click", closeConfigEditor);
+        actions.appendChild(addButton);
+        actions.appendChild(sendButton);
+        actions.appendChild(cancelButton);
+        nodes.editForm.appendChild(actions);
+        nodes.editForm.hidden = false;
+        nodes.editMeta.textContent = "";
+        addEditRow();
+      }, function (err) {
+        nodes.editMeta.textContent = displaySafe("Netzwerkfehler: " + String(err));
+      }).then(function () {
+        detailBusy = false;
+        nodes.editButton.disabled = false;
+      });
+  }
+
   function saveToken() {
     var token = nodes.tokenInput.value ? nodes.tokenInput.value.trim() : "";
     if (!token) {
@@ -1228,6 +1435,9 @@
   nodes.logsLoad.addEventListener("click", loadLogs);
   nodes.configLoad.addEventListener("click", loadConfig);
   nodes.syncTrigger.addEventListener("click", triggerSync);
+  nodes.editButton.addEventListener("click", function () {
+    openConfigEditor(selectedId ? findInstance(selectedId) : null);
+  });
   nodes.writeTokenSave.addEventListener("click", saveWriteToken);
   nodes.writeTokenClear.addEventListener("click", clearWriteToken);
   nodes.writeTokenInput.addEventListener("keydown", function (event) {
