@@ -83,6 +83,24 @@ admin-ui:
   token: synthetic-admin-token
 """
 
+#: Patchable, but the section that gets changed carries an indented comment and
+#: an inline comment: re-rendering it would lose them (AC-45, T18).
+_INLINE_COMMENT_TEXT = """\
+# Project configuration (hand-authored)
+dod-preset: standard
+max-parallel-agents: 2
+model-overrides:
+  # pinned for cost reasons
+  developer: x  # keep cheap
+fleet:
+  enabled: true
+  url: http://127.0.0.1:7430
+  allow-remote-write: true
+  heartbeat-interval: 60
+admin-ui:
+  token: synthetic-admin-token
+"""
+
 #: An anchor/alias makes the document unpatchable; the full-dump fallback would
 #: drop the comment, so the round-trip guard must abort (AC-45).
 _NON_PATCHABLE_TEXT = """\
@@ -204,6 +222,8 @@ class _RootCase(unittest.TestCase):
             text = yaml.safe_dump(_PLAIN_DOC, sort_keys=False)
         elif kind == "patchable":
             text = _PATCHABLE_TEXT
+        elif kind == "inline-comment":
+            text = _INLINE_COMMENT_TEXT
         else:
             text = _NON_PATCHABLE_TEXT
         self.project_path.write_text(text, encoding="utf-8")
@@ -357,6 +377,20 @@ class TestPutConfigHandler(_RootCase):
         self.assertEqual(terminal["status"], "error")
         self.assertEqual(terminal["error"]["code"], "comments_lost")
         self.assertNotIn("allow", terminal["error"]["message"].lower())
+        self.assertEqual(_sha(self.project_path), before_sha)
+        self.assertEqual(self.project_path.read_bytes(), before_bytes)
+        self.assertEqual(self.backups(), before_backups)
+        self.assertEqual(self.tmp_files(), [])
+
+    def test_ac45_comment_inside_changed_section_aborts_comments_lost(self) -> None:
+        self.make_root("inline-comment")
+        before_bytes = self.project_path.read_bytes()
+        before_sha = _sha(self.project_path)
+        before_backups = self.backups()
+        _first, terminal = self.run_put(
+            [_set("model-overrides.developer", "y")], base=before_sha)
+        self.assertEqual(terminal["status"], "error", terminal)
+        self.assertEqual(terminal["error"]["code"], "comments_lost")
         self.assertEqual(_sha(self.project_path), before_sha)
         self.assertEqual(self.project_path.read_bytes(), before_bytes)
         self.assertEqual(self.backups(), before_backups)

@@ -197,7 +197,7 @@ class TestApplyConfigOps(unittest.TestCase):
                               ({"model-overrides": {}}, "model-overrides.developer"),
                               ({}, "model-overrides.developer")):
             with self.subTest(path=path, current=current):
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "path does not exist"):
                     apply_config_ops(current, [{"op": "delete", "path": path}],
                                      REMOTE_WRITE_ALLOWLIST)
 
