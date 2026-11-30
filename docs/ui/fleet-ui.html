@@ -41,6 +41,8 @@
   .brand { font-size: 17px; font-weight: 650; letter-spacing: 0.2px; }
   .brand span { color: var(--muted); font-weight: 400; }
   .token-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .token-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .token-stack .token-row { justify-content: flex-end; }
   .token-row label { color: var(--muted); font-size: 12px; }
   input, select, button {
     font: inherit;
@@ -153,6 +155,49 @@
     overflow: auto;
   }
   .hint { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+  .out.bad { border-color: #5c2222; color: var(--bad); }
+  .out.warn { border-color: #5c4a17; color: var(--warn); }
+  .out.ok { border-color: #2c5c34; }
+  #write-token-input { min-width: 200px; }
+  .dialog-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 7, 10, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 1000;
+  }
+  .dialog {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    width: 100%;
+    max-width: 560px;
+    max-height: 80vh;
+    overflow: auto;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  }
+  .dialog h3 { margin-bottom: 10px; }
+  .dialog dl { margin: 0 0 12px; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  .dialog dt { color: var(--muted); font-size: 12px; }
+  .dialog dd { margin: 0; font-family: var(--mono); font-size: 12.5px; word-break: break-word; }
+  .dialog pre.args {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    background: #0b0f14;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 240px;
+    overflow: auto;
+  }
+  .dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -160,11 +205,19 @@
 <div id="app">
   <header class="bar">
     <div class="brand">agent-meta <span>Fleet</span></div>
-    <div class="token-row">
-      <label for="token-input">Fleet-Admin-Token</label>
-      <input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Token eingeben">
-      <button id="token-save" type="button" class="primary">Verbinden</button>
-      <button id="token-clear" type="button" class="ghost">Token löschen</button>
+    <div class="token-stack">
+      <div class="token-row">
+        <label for="token-input">Fleet-Admin-Token</label>
+        <input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Token eingeben">
+        <button id="token-save" type="button" class="primary">Verbinden</button>
+        <button id="token-clear" type="button" class="ghost">Token löschen</button>
+      </div>
+      <div class="token-row">
+        <label for="write-token-input">Write-Token (optional)</label>
+        <input id="write-token-input" type="password" autocomplete="off" spellcheck="false" placeholder="X-Fleet-Write-Token">
+        <button id="write-token-save" type="button" class="ghost">Write-Token speichern</button>
+        <button id="write-token-clear" type="button" class="ghost">löschen</button>
+      </div>
     </div>
   </header>
 
@@ -231,6 +284,21 @@
         </div>
         <pre id="config-output" class="out">Noch keine Config geladen.</pre>
       </div>
+
+      <div class="panel">
+        <h3>Remote-Sync</h3>
+        <p class="hint" id="sync-hint">Remote-Schreiben ist deaktiviert (allow_remote_write: false).</p>
+        <div class="controls">
+          <label for="sync-mode">Modus</label>
+          <select id="sync-mode">
+            <option value="validate" selected>validate (sync.py --validate)</option>
+            <option value="run">run (sync.py)</option>
+          </select>
+          <button id="sync-trigger" type="button" class="primary" hidden>Sync auslösen</button>
+          <span id="sync-meta" class="meta"></span>
+        </div>
+        <pre id="sync-output" class="out">Noch kein Kommando gesendet.</pre>
+      </div>
     </section>
   </main>
 </div>
@@ -240,17 +308,24 @@
   "use strict";
 
   var TOKEN_KEY = "fleet-admin-token";
+  var WRITE_TOKEN_KEY = "fleetWriteToken";
   var POLL_MS = 5000;
   var COMMAND_POLL_MS = 2000;
   var COMMAND_POLL_TRIES = 15;
   var MAX_LINES = 200;
   var CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
   var CONFIG_KEY = "project";
+  var TERMINAL_STATES = ["ok", "error", "rejected"];
+  var SYNC_WARNING = "Startet sync.py auf der Instanz. Ein lokal laufender Sync wird nicht erkannt " +
+    "(Remote-Sync nicht auslösen, während lokal ein Sync läuft).";
 
   var nodes = {
     tokenInput: document.getElementById("token-input"),
     tokenSave: document.getElementById("token-save"),
     tokenClear: document.getElementById("token-clear"),
+    writeTokenInput: document.getElementById("write-token-input"),
+    writeTokenSave: document.getElementById("write-token-save"),
+    writeTokenClear: document.getElementById("write-token-clear"),
     statusLine: document.getElementById("status-line"),
     listMeta: document.getElementById("list-meta"),
     tableBody: document.getElementById("instances-body"),
@@ -269,13 +344,19 @@
     logsOutput: document.getElementById("logs-output"),
     configLoad: document.getElementById("config-load"),
     configMeta: document.getElementById("config-meta"),
-    configOutput: document.getElementById("config-output")
+    configOutput: document.getElementById("config-output"),
+    syncMode: document.getElementById("sync-mode"),
+    syncTrigger: document.getElementById("sync-trigger"),
+    syncHint: document.getElementById("sync-hint"),
+    syncMeta: document.getElementById("sync-meta"),
+    syncOutput: document.getElementById("sync-output")
   };
 
   var instances = [];
   var selectedId = null;
   var pollBusy = false;
   var detailBusy = false;
+  var writeBusy = false;
 
   function displaySafe(value, allowNewline) {
     var text = value === null || value === undefined ? "" : String(value);
@@ -343,6 +424,34 @@
 
   function authHeaders() {
     return { "Authorization": "Bearer " + getToken(), "Accept": "application/json" };
+  }
+
+  function getWriteToken() {
+    try {
+      return window.sessionStorage.getItem(WRITE_TOKEN_KEY) || "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function storeWriteToken(token) {
+    try {
+      if (token) {
+        window.sessionStorage.setItem(WRITE_TOKEN_KEY, token);
+      } else {
+        window.sessionStorage.removeItem(WRITE_TOKEN_KEY);
+      }
+    } catch (err) {
+      setStatus("Write-Token konnte nicht in sessionStorage abgelegt werden.", "bad");
+    }
+  }
+
+  function dropWriteToken() {
+    try {
+      window.sessionStorage.removeItem(WRITE_TOKEN_KEY);
+    } catch (err) {
+      /* Storage nicht verfügbar: Zustand bleibt lokal leer. */
+    }
   }
 
   function apiRequest(path, method, body) {
@@ -547,6 +656,8 @@
     var row = findInstance(selectedId);
     if (!row) {
       nodes.detailMeta.textContent = "Instanz ist nicht mehr in der Registry vorhanden.";
+      nodes.syncTrigger.hidden = true;
+      nodes.syncHint.textContent = "Remote-Schreiben ist deaktiviert (Instanz unbekannt).";
       return;
     }
     clearChildren(nodes.detailBadges);
@@ -568,6 +679,16 @@
       metaParts.push("letzter Heartbeat: " + String(row.last_heartbeat));
     }
     nodes.detailMeta.textContent = displaySafe(metaParts.join(" | "));
+
+    var allowWrite = status !== null && status.allow_remote_write === true;
+    nodes.syncTrigger.hidden = !allowWrite;
+    if (allowWrite) {
+      nodes.syncHint.textContent = "Remote-Schreiben ist aktiv (allow_remote_write: true). " +
+        "Der Sync läuft auf der Instanz; Bestätigung per Dialog.";
+    } else {
+      nodes.syncHint.textContent = "Remote-Schreiben ist deaktiviert (allow_remote_write: false). " +
+        "Der Button ist nur sichtbar, wenn die Instanz es erlaubt.";
+    }
 
     if (row.name_mismatch === true) {
       var reported = status && status.name ? String(status.name) : "unbekannt";
@@ -595,6 +716,9 @@
     nodes.configMeta.textContent = "";
     nodes.logsOutput.textContent = "Noch keine Logs geladen.";
     nodes.configOutput.textContent = "Noch keine Config geladen.";
+    nodes.syncOutput.textContent = "Noch kein Kommando gesendet.";
+    nodes.syncOutput.className = "out";
+    nodes.syncMeta.textContent = "";
     refreshDetailHeader();
   }
 
@@ -610,7 +734,8 @@
 
   function waitForCommand(commandId, tries) {
     return apiRequest("/api/commands/" + encodeURIComponent(String(commandId)), "GET").then(function (res) {
-      if (res.ok && res.payload && res.payload.state && res.payload.state !== "accepted") {
+      var state = res.payload && res.payload.state ? String(res.payload.state) : "";
+      if (res.ok && TERMINAL_STATES.indexOf(state) !== -1) {
         return res;
       }
       if (!res.ok) {
@@ -631,10 +756,47 @@
     });
   }
 
-  function postCommand(instanceId, command) {
+  function pollCommand(commandId) {
+    return waitForCommand(commandId, COMMAND_POLL_TRIES);
+  }
+
+  function postCommand(instanceId, type, args, nonce) {
+    var body = {
+      type: String(type),
+      args: args && typeof args === "object" ? args : {}
+    };
+    if (nonce) {
+      body.confirm_nonce = String(nonce);
+    }
+    var headers = authHeaders();
+    if (getWriteToken()) {
+      headers["X-Fleet-Write-Token"] = getWriteToken();
+    }
+    headers["Content-Type"] = "application/json";
+    return fetch(commandPath(instanceId), {
+      method: "POST",
+      headers: headers,
+      cache: "no-store",
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      return res.text().then(function (text) {
+        var parsed = null;
+        if (text) {
+          try {
+            parsed = JSON.parse(text);
+          } catch (err) {
+            parsed = null;
+          }
+        }
+        return { status: res.status, body: parsed };
+      });
+    });
+  }
+
+  function postReadCommand(instanceId, command) {
     return apiRequest(commandPath(instanceId), "POST", command).then(function (res) {
       if (res.status === 202 && res.payload && res.payload.state === "accepted" && res.payload.command_id) {
-        return waitForCommand(res.payload.command_id, COMMAND_POLL_TRIES);
+        return pollCommand(res.payload.command_id);
       }
       return res;
     });
@@ -677,7 +839,7 @@
     nodes.logsMeta.textContent = "lade ...";
     nodes.logsOutput.textContent = "Lade Logs ...";
 
-    postCommand(selectedId, { type: "get-logs", args: { source: source, lines: lines } }).then(function (res) {
+    postReadCommand(selectedId, { type: "get-logs", args: { source: source, lines: lines } }).then(function (res) {
       if (!renderCommandResult(res, nodes.logsOutput, nodes.logsMeta, "Logs laden")) {
         return;
       }
@@ -710,7 +872,7 @@
     nodes.configMeta.textContent = "lade ...";
     nodes.configOutput.textContent = "Lade Config ...";
 
-    postCommand(selectedId, { type: "get-config", args: { key: CONFIG_KEY } }).then(function (res) {
+    postReadCommand(selectedId, { type: "get-config", args: { key: CONFIG_KEY } }).then(function (res) {
       if (!renderCommandResult(res, nodes.configOutput, nodes.configMeta, "Config laden")) {
         return;
       }
@@ -740,6 +902,279 @@
     });
   }
 
+  function setSyncOutput(text, kind) {
+    nodes.syncOutput.textContent = displaySafe(text, true);
+    nodes.syncOutput.className = "out" + (kind ? " " + kind : "");
+  }
+
+  function setSyncBusy(busy) {
+    nodes.syncTrigger.disabled = busy;
+    nodes.syncMode.disabled = busy;
+  }
+
+  function instanceNameOf(row) {
+    if (!row) {
+      return "unbekannt";
+    }
+    return String(row.name || row.instance_id || "unbekannt");
+  }
+
+  function writeErrorText(status, body) {
+    var code = body && body.error && typeof body.error.code === "string" ? body.error.code : "";
+    var message = body && body.error && typeof body.error.message === "string" ? body.error.message : "";
+    var text;
+    if (status === 401 && code === "write_reauth_required") {
+      text = "401 write_reauth_required: Write-Token fehlt oder ist falsch. " +
+        "Bitte das Feld \"Write-Token (optional)\" prüfen.";
+    } else if (status === 401) {
+      text = "401 " + (code || "invalid_token") + ": Admin-Token fehlt oder ist ungültig.";
+    } else if (status === 403 && code === "write_disabled") {
+      text = "403 write_disabled: Die Instanz hat allow-remote-write nicht aktiviert.";
+    } else if (status === 409 && code === "instance_offline") {
+      text = "409 instance_offline: Instanz ist offline oder hat sich nie gemeldet.";
+    } else if (status === 503 && code === "queue_full") {
+      text = "503 queue_full: Kommando-Queue der Instanz ist voll. Bitte später erneut versuchen.";
+    } else if (status === 504 || code === "command_timeout") {
+      text = "504 command_timeout: Kein Ergebnis innerhalb des Server-Timeouts. " +
+        "Das Kommando läuft auf der Instanz möglicherweise weiter.";
+    } else if (status === 428 || code === "confirmation_required") {
+      text = "428 confirmation_required: Nonce fehlt, ist abgelaufen (60 s) oder wurde bereits verbraucht.";
+    } else if (code) {
+      text = status + " " + code + (message ? ": " + message : "");
+      message = "";
+    } else {
+      text = status + " Fehler beim Senden des Kommandos.";
+    }
+    if (message && text.indexOf(message) === -1) {
+      text += " " + message;
+    }
+    return text;
+  }
+
+  function showWriteFailure(status, body) {
+    setSyncOutput(writeErrorText(status, body), "bad");
+    nodes.syncMeta.textContent = "";
+    return false;
+  }
+
+  function terminalText(payload) {
+    var state = payload && payload.state ? String(payload.state) : "unbekannt";
+    var result = payload && payload.result && typeof payload.result === "object" ? payload.result : null;
+    var error = payload && payload.error && typeof payload.error === "object" ? payload.error : null;
+    var code = error && error.code ? String(error.code) : "";
+    var message = error && error.message ? String(error.message) : "";
+    var lines = [];
+    if (state === "ok") {
+      var exitCode = result && result.exit_code !== undefined && result.exit_code !== null
+        ? " (exit " + String(result.exit_code) + ")"
+        : "";
+      lines.push("ok" + exitCode);
+    } else if (state === "rejected" || state === "error") {
+      lines.push(state + "/" + (code || "unbekannt") + (message ? ": " + message : ""));
+    } else {
+      lines.push(state);
+    }
+    if (result && Array.isArray(result.tail) && result.tail.length) {
+      lines.push("");
+      for (var i = 0; i < result.tail.length; i += 1) {
+        lines.push(String(result.tail[i]));
+      }
+    }
+    return lines.join("\n");
+  }
+
+  function showTerminal(payload, commandId) {
+    var failed = !!payload && (payload.state === "error" || payload.state === "rejected");
+    setSyncOutput(terminalText(payload), failed ? "bad" : "ok");
+    var parts = [];
+    if (commandId) {
+      parts.push("command_id " + commandId);
+    }
+    parts.push("Zustand " + String(payload && payload.state ? payload.state : "unbekannt"));
+    nodes.syncMeta.textContent = displaySafe(parts.join(" | "));
+    return !failed;
+  }
+
+  function showConfirmDialog(opts) {
+    var options = opts && typeof opts === "object" ? opts : {};
+    return new Promise(function (resolve) {
+      var settled = false;
+      var overlay = make("div", "dialog-overlay");
+      var dialog = make("div", "dialog");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.setAttribute("aria-labelledby", "confirm-dialog-title");
+
+      var title = make("h3", null, "Bestätigung erforderlich");
+      title.id = "confirm-dialog-title";
+      dialog.appendChild(title);
+
+      var list = document.createElement("dl");
+      var instanceTerm = make("dt", null, "Instanz");
+      var instanceValue = make("dd", null, displaySafe(String(options.instanceName || "unbekannt")));
+      var commandTerm = make("dt", null, "Kommando");
+      var commandValue = make("dd", null, displaySafe(String(options.commandType || "")));
+      list.appendChild(instanceTerm);
+      list.appendChild(instanceValue);
+      list.appendChild(commandTerm);
+      list.appendChild(commandValue);
+      dialog.appendChild(list);
+
+      dialog.appendChild(make("p", "hint", "Argumente"));
+      var argsJson;
+      try {
+        argsJson = JSON.stringify(options.args === undefined ? {} : options.args, null, 2);
+      } catch (err) {
+        argsJson = "Argumente konnten nicht als JSON dargestellt werden.";
+      }
+      var argsNode = make("pre", "args");
+      argsNode.textContent = displaySafe(argsJson, true);
+      dialog.appendChild(argsNode);
+
+      if (options.warning) {
+        var warnNode = make("p", "warn-line");
+        warnNode.textContent = displaySafe(String(options.warning));
+        dialog.appendChild(warnNode);
+      }
+
+      var actions = make("div", "dialog-actions");
+      var cancelButton = make("button", "ghost", "Abbrechen");
+      cancelButton.type = "button";
+      var confirmButton = make("button", "primary", "Bestätigen");
+      confirmButton.type = "button";
+      actions.appendChild(cancelButton);
+      actions.appendChild(confirmButton);
+      dialog.appendChild(actions);
+      overlay.appendChild(dialog);
+
+      function onKeydown(event) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          finish(false);
+        }
+      }
+
+      function finish(confirmed) {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        document.removeEventListener("keydown", onKeydown, true);
+        if (overlay.parentNode) {
+          overlay.parentNode.removeChild(overlay);
+        }
+        resolve(confirmed === true);
+      }
+
+      cancelButton.addEventListener("click", function () {
+        finish(false);
+      });
+      confirmButton.addEventListener("click", function () {
+        finish(true);
+      });
+      overlay.addEventListener("click", function (event) {
+        if (event.target === overlay) {
+          finish(false);
+        }
+      });
+      document.addEventListener("keydown", onKeydown, true);
+      document.body.appendChild(overlay);
+      confirmButton.focus();
+    });
+  }
+
+  function runWriteCommand(instance, type, args, warning) {
+    var instanceId = instance && instance.instance_id ? String(instance.instance_id) : "";
+    if (!instanceId) {
+      setSyncOutput("Keine Instanz ausgewählt.", "bad");
+      return Promise.resolve(false);
+    }
+    if (writeBusy) {
+      setSyncOutput("Ein Remote-Kommando läuft bereits. Bitte das Ergebnis abwarten.", "warn");
+      return Promise.resolve(false);
+    }
+    writeBusy = true;
+    setSyncBusy(true);
+    setSyncOutput("Sende Kommando ...", "");
+    nodes.syncMeta.textContent = "";
+
+    function handleAck(res) {
+      if (res.status === 202) {
+        var commandId = res.body && res.body.command_id ? String(res.body.command_id) : "";
+        if (!commandId) {
+          setSyncOutput("202 accepted ohne command_id; Ergebnis nicht abrufbar.", "bad");
+          return false;
+        }
+        setSyncOutput("Kommando angenommen (accepted). Polling alle 2 s ...", "warn");
+        nodes.syncMeta.textContent = displaySafe("command_id " + commandId);
+        return pollCommand(commandId).then(function (polled) {
+          if (!polled.ok) {
+            return showWriteFailure(polled.status, polled.payload);
+          }
+          return showTerminal(polled.payload, commandId);
+        });
+      }
+      if (res.status === 200) {
+        return showTerminal(res.body, res.body && res.body.command_id ? String(res.body.command_id) : "");
+      }
+      return showWriteFailure(res.status, res.body);
+    }
+
+    var chain = postCommand(instanceId, type, args).then(function (first) {
+      if (first.status !== 428) {
+        return handleAck(first);
+      }
+      var nonce = first.body && first.body.confirm_nonce ? String(first.body.confirm_nonce) : "";
+      if (!nonce) {
+        return showWriteFailure(first.status, first.body);
+      }
+      var expires = first.body && first.body.expires_in !== undefined
+        ? String(first.body.expires_in)
+        : "60";
+      return showConfirmDialog({
+        instanceName: instanceNameOf(instance),
+        commandType: type,
+        args: args,
+        warning: warning
+      }).then(function (confirmed) {
+        if (!confirmed) {
+          setSyncOutput("Abgebrochen. Es wurde kein zweiter POST gesendet.", "warn");
+          nodes.syncMeta.textContent = "";
+          return false;
+        }
+        setSyncOutput("Bestätigt (Nonce " + expires + " s gültig). Sende Kommando ...", "");
+        return postCommand(instanceId, type, args, nonce).then(handleAck);
+      });
+    });
+
+    return chain.then(function (value) {
+      return value === true;
+    }, function (err) {
+      setSyncOutput("Netzwerkfehler: " + String(err), "bad");
+      nodes.syncMeta.textContent = "";
+      return false;
+    }).then(function (ok) {
+      writeBusy = false;
+      setSyncBusy(false);
+      return ok;
+    });
+  }
+
+  function triggerSync() {
+    var row = selectedId ? findInstance(selectedId) : null;
+    if (!row) {
+      setSyncOutput("Instanz ist nicht mehr in der Registry vorhanden.", "bad");
+      return;
+    }
+    var status = statusOf(row);
+    if (!status || status.allow_remote_write !== true) {
+      setSyncOutput("403 write_disabled: Remote-Schreiben ist für diese Instanz deaktiviert.", "bad");
+      return;
+    }
+    var mode = nodes.syncMode.value === "run" ? "run" : "validate";
+    runWriteCommand(row, "trigger-sync", { mode: mode }, SYNC_WARNING);
+  }
+
   function saveToken() {
     var token = nodes.tokenInput.value ? nodes.tokenInput.value.trim() : "";
     if (!token) {
@@ -762,6 +1197,25 @@
     setStatus("Token gelöscht.", "warn");
   }
 
+  function saveWriteToken() {
+    var token = nodes.writeTokenInput.value ? nodes.writeTokenInput.value.trim() : "";
+    if (!token) {
+      dropWriteToken();
+      nodes.writeTokenInput.value = "";
+      setStatus("Kein Write-Token gesetzt (nur nötig, wenn der Server --write-token-file nutzt).", "warn");
+      return;
+    }
+    storeWriteToken(token);
+    nodes.writeTokenInput.value = token;
+    setStatus("Write-Token gespeichert (sessionStorage). Wird nur als X-Fleet-Write-Token gesendet.", "ok");
+  }
+
+  function clearWriteToken() {
+    dropWriteToken();
+    nodes.writeTokenInput.value = "";
+    setStatus("Write-Token gelöscht.", "warn");
+  }
+
   nodes.tokenSave.addEventListener("click", saveToken);
   nodes.tokenClear.addEventListener("click", clearToken);
   nodes.tokenInput.addEventListener("keydown", function (event) {
@@ -773,6 +1227,20 @@
   nodes.detailBack.addEventListener("click", closeDetail);
   nodes.logsLoad.addEventListener("click", loadLogs);
   nodes.configLoad.addEventListener("click", loadConfig);
+  nodes.syncTrigger.addEventListener("click", triggerSync);
+  nodes.writeTokenSave.addEventListener("click", saveWriteToken);
+  nodes.writeTokenClear.addEventListener("click", clearWriteToken);
+  nodes.writeTokenInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      saveWriteToken();
+    }
+  });
+
+  var initialWriteToken = getWriteToken();
+  if (initialWriteToken) {
+    nodes.writeTokenInput.value = initialWriteToken;
+  }
 
   var initialToken = getToken();
   if (initialToken) {
