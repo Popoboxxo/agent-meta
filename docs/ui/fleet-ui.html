@@ -1204,8 +1204,9 @@
 
   var MAX_EDIT_OPS = 20;
   var EDIT_PATH_RE = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
-  var EDIT_WARNING = "Kommentare bleiben erhalten, wenn die Datei patchbar ist; bricht sie ab " +
-    "(comments_lost), ist die Datei nicht patchbar und muss vor Ort bearbeitet werden. " +
+  var EDIT_WARNING = "Kommentare oberhalb unveränderter Abschnitte bleiben erhalten. Würde das " +
+    "Schreiben Kommentare innerhalb eines geänderten Abschnitts verlieren oder die Reihenfolge " +
+    "ändern (comments_lost), bricht es ab und die Datei muss vor Ort bearbeitet werden. " +
     "Es gibt kein Opt-in für verlustbehaftetes Schreiben.";
   var editState = null;
 

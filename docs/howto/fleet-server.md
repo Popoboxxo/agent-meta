@@ -3,15 +3,14 @@
 > **Zweck:** Diese Howto beschreibt den Betrieb von `scripts/fleet-server.py` (Instanz-Registry,
 > Enrollment, Rotation, Widerruf, TLS/Pinning) und die Anbindung von Instanzen (Consumer-Repos).
 > **Geltungsbereich:** Fleet-Server F1 (Read-Pfad: Heartbeat, `get-logs`, `get-config`) und
-> F2 Phase 3 (Schreibpfad `trigger-sync`). `put-config` gehört zu Phase 4 und ist hier nur
-> als Vorwärtsverweis erwähnt.
+> F2 Phase 3 (Schreibpfad `trigger-sync`) und F2 Phase 4 (Remote-Config-Edit `put-config`).
 > **Datenquelle:** Verifiziert gegen den Code von `scripts/fleet-server.py` (`NonceStore`,
 > `check_write_gates`, `build_parser()`), `scripts/lib/fleet_protocol.py`,
 > `scripts/lib/fleet_client.py` (`_handle_write_command`, `FLEET_WRITE_GATE`),
 > `scripts/lib/redaction.py` und die Spec `docs/specs/2026-10-23-fleet-server-spec.md`
 > (SPEC-FLEET-SERVER-2026-10-23), Abschnitte IC-1, IC-6, IC-10, IC-11, IC-12, IC-14, R-5,
 > R-6, R-10, R-12, R-13, R-16, AC-37, AC-39, AC-46, AC-52, AC-55.
-> **Stand:** 2026-11-30 (Phase 3).
+> **Stand:** 2026-11-30 (Phase 4).
 
 ---
 
@@ -460,7 +459,7 @@ Serverantworten haben die Form `{"error": {"code": "…", "message": "…"}}`.
 | `command_timeout` | 504 | Dashboard wartet 20 s auf ein Ergebnis; das Kommando läuft weiter. | Ergebnis über `GET /api/commands/<id>` abfragen. |
 | `not_enrolled` | 409 | Kommando an eine Instanz, die noch nicht `active` ist. | Enroll abwarten (Abschnitt 3.4). |
 | `instance_offline` | 409 | Liveness `offline` (kein Heartbeat seit > 10 × Intervall). | Admin-Server der Instanz starten, Netz/Proxy prüfen, `list` auf `LIVENESS` ansehen. |
-| `unknown_command` | 400 | Kommandotyp unbekannt oder `put-config` (Phase 4, noch nicht freigeschaltet). | Typ korrigieren; `trigger-sync` ist ab Phase 3 erlaubt. |
+| `unknown_command` | 400 | Kommandotyp unbekannt (`put-config` ist ab Phase 4 bekannt). | Typ korrigieren; Schreibtypen: `trigger-sync`, `put-config`. |
 | `write_reauth_required` | 401 | Schreibkommando ohne/mit falschem `X-Fleet-Write-Token`, obwohl der Server mit `--write-token-file` läuft. | Write-Token im Dashboard eintragen bzw. Datei und Header vergleichen. |
 | `write_disabled` | 403 | Instanz meldet `allow_remote_write: false` (Default, fail closed bei unlesbarer Config). | `fleet.allow-remote-write: true` setzen; danach ein Heartbeat-Intervall abwarten (Abschnitt „Schreibpfad"). |
 | `confirmation_required` | 428 | Schreibkommando ohne gültigen `confirm_nonce`; Body enthält einen neuen Nonce, `expires_in` 60 s. | Kommando mit dem Nonce aus derselben Antwort wiederholen; Nonce ist einmalig und an Instanz/Typ/Args gebunden. |
@@ -506,8 +505,8 @@ python3 scripts/fleet-server.py list [--state-dir PATH] [--json]
 
 > **Zweck:** Wie ein Schreibkommando (`trigger-sync`) vom Dashboard bis zum `sync.py`-Lauf kommt,
 > welche Gates greifen und wie der Betrieb abgesichert wird.
-> **Geltungsbereich:** Phase 3 (`trigger-sync`); `put-config` folgt in Phase 4 und ist hier nur
-> Vorwärtsverweis.
+> **Geltungsbereich:** Phase 3 (`trigger-sync`); `put-config` (Phase 4) steht im Abschnitt
+> „Schreibpfad (Phase 4: Remote-Config-Edit)".
 > **Datenquelle:** `check_write_gates`/`NonceStore` in `scripts/fleet-server.py`,
 > `_handle_write_command`/`FLEET_WRITE_GATE` in `scripts/lib/fleet_client.py`,
 > `_fleet_trigger_sync_handler` in `scripts/admin-server.py`, Spec IC-14.
@@ -716,8 +715,8 @@ Befunde und Audit-Zeilen beider Seiten (Server `<state-dir>/audit.log`, Instanz
 `.meta-viz/fleet-audit.log`) beim Verifikationslauf in diesen Abschnitt übernehmen — der
 End-to-End-Nachweis gehört zum Phase-3-Exit.
 
-**Vorwärtsverweis:** `put-config` (Remote-Config-Edit) folgt in Phase 4 und nutzt denselben
-Gate- und Nonce-Pfad.
+**Weiterführend:** `put-config` (Remote-Config-Edit) nutzt denselben Gate- und Nonce-Pfad, siehe
+Abschnitt „Schreibpfad (Phase 4: Remote-Config-Edit)".
 
 ### Verifikationslauf Phase 3 (2026-11-30)
 
@@ -814,6 +813,155 @@ Suiten ist der Phase-3-Exit vollständig.
 
 Reproduktion: `.tmp/f2-v1/error_codes.py` und `.tmp/f2-v1/fail_closed.py` (Scratch, nicht
 eingecheckt; beide Exit `0`).
+
+---
+
+## Schreibpfad (Phase 4: Remote-Config-Edit)
+
+> **Zweck:** Wie `.meta-config/project.yaml` einer Instanz per `put-config` aus dem Dashboard
+> geändert wird, was erlaubt ist, wie Kommentare behandelt werden und wie man zurückrollt.
+> **Datenquelle:** `REMOTE_WRITE_ALLOWLIST`, `REMOTE_NEVER_WRITABLE`, `validate_put_config_args`,
+> `apply_config_ops` in `scripts/lib/fleet_client.py`; `_fleet_put_config_handler`,
+> `_validate_project_document` in `scripts/admin-server.py`; Spec IC-7, IC-15, D12, O-F3, R-15,
+> R-17.
+> **Stand:** 2026-11-30.
+
+`put-config` durchläuft dieselbe Gate-Kette wie `trigger-sync` (Write-Token, `allow-remote-write`,
+Liveness, Bestätigungs-Nonce; Abschnitt „Schreibpfad (Phase 3: Remote-Sync)"). Dieser Abschnitt
+beschreibt nur, was hinzukommt.
+
+### Ablauf
+
+1. **`get-config`** (`{"key": "project"}`) liefert die redigierte Config und `sha256` — der Hash
+   der Datei auf der Instanz. Dieser Wert ist die `base_sha256` des Schreibens.
+2. **Ops zusammenstellen:** `{"op": "set", "path": "a.b", "value": …}` oder
+   `{"op": "delete", "path": "a.b"}`; Pfade sind punktgetrennte einfache Schlüssel
+   (`[A-Za-z0-9_-]`), höchstens **20 Ops** je Kommando. Ops werden der Reihe nach angewandt.
+3. **Bestätigung:** `POST /api/instances/<id>/commands` mit
+   `{"type": "put-config", "args": {"key": "project", "base_sha256": "<hex>", "ops": [...]}}`
+   liefert `428 confirmation_required` mit `confirm_nonce`; Wiederholung mit dem Nonce.
+   Im Dashboard übernimmt das der Dialog „Config bearbeiten"; das Ergebnis erscheint im
+   Ausgabefeld des Panels „Remote-Sync".
+4. **Instanz:** prüft `base_sha256` (Konstantzeitvergleich), wendet die Ops auf eine Kopie an,
+   validiert das Gesamtdokument und schreibt `project.yaml` mit Modus `0600` und einem Backup.
+
+`args` enthalten genau die Schlüssel `key` (immer `"project"`), `base_sha256` (64 Hex, klein) und
+`ops`. Die Prüfreihenfolge ist: Form, dann Pfade, dann Werte.
+
+### Erlaubte und gesperrte Pfade
+
+**Default-Allowlist** (`REMOTE_WRITE_ALLOWLIST`, ein Eintrag erlaubt ihn und alle Unterpfade):
+
+`dod-preset`, `rules-preset`, `conventions-preset`, `tier-preset`, `speech-mode`,
+`max-parallel-agents`, `ai-providers`, `platforms`, `roles`, `model-overrides`.
+
+**Sperrliste** (`REMOTE_NEVER_WRITABLE`, 11 Schlüssel, gewinnt immer — auch über eine erweiterte
+Allowlist): `fleet`, `admin-ui`, `hooks`, `repo_containment`, `variables`, `mcp-servers`,
+`mcp-registry`, `plugins`, `environments`, `allow-committed-secrets`, `provider-isolation`.
+Damit kann das Gate (`fleet.allow-remote-write`) nicht remote geöffnet und `admin-ui.token`
+weder gelesen noch geschrieben werden.
+
+**Wirksame Schnittmenge:** Zusätzlich zur Allowlist gilt dieselbe Abschnittsprüfung wie in der
+Admin-UI (`PROJECT_WRITABLE_SECTIONS`). `max-parallel-agents` steht in der Allowlist, ist in
+dieser Menge aber nicht enthalten und daher remote **weder setz- noch löschbar** (O-F3); ein
+Versuch endet nach `accepted` mit `error/invalid_config`. Löschungen ganzer Abschnitte werden
+gegen dieselbe Menge geprüft.
+
+**Werte:** Werte von `ai-providers` und `model-overrides` werden wie in der Admin-UI nicht
+inhaltlich validiert (R-15). Ein gültiger Write verändert damit persistierte Agent-Konfiguration
+ohne Wertvalidierung und ohne zweite Freigabe (RVW-9).
+
+**Redaktionsmarker:** Werte, die `[REDACTED]` oder irgendeine Folge `***` enthalten (auch
+verschachtelt), werden mit `rejected/redacted_value` abgelehnt — sonst würde ein aus `get-config`
+zurückgespielter, geschwärzter Wert das Original überschreiben. Der Dialog blockiert clientseitig nur
+`[REDACTED]`; `***` lehnt erst die Instanz ab.
+
+### Validierung auf dem zusammengeführten Dokument
+
+Die Instanz validiert das Dokument **nach** Anwenden der Ops (bestehend + neu) mit denselben sechs
+Prüfungen wie `PUT /api/config/project` der Admin-UI (AC-53): Schreibbarkeit der Abschnitte,
+`provider-options`, `context-profile` und `provider-overrides`, `commit`, Test-Umgebungen. Ein
+Verstoß ergibt `error/invalid_config`; die Datei bleibt unverändert. Ein `set` unterhalb eines
+bestehenden, aber leeren Abschnitts (Wert `null`) ist kein Zwischenknoten und ergibt
+`error/invalid_args`; ebenso ein `delete` auf einen nicht vorhandenen Pfad oder ein Pfad über
+einen Nicht-Mapping-Knoten.
+
+### Kommentare (D12, R-17)
+
+`put-config` schreibt immer mit Round-Trip-Guard: Vor Backup und Schreiben wird der Text auf
+Kommentar- und Schlüsselreihenfolge-Verlust geprüft, **auch** wenn der Segment-Patch gelingt
+(`lib.yaml_patch.patch_top_level`). Der Patch rendert geänderte Top-Level-Abschnitte neu; dabei
+gehen eingerückte und Inline-Kommentare dieses Abschnitts verloren.
+
+`error/comments_lost` bedeutet: Das Schreiben würde Kommentare verlieren oder die
+Schlüsselreihenfolge ändern. Das tritt auf, wenn
+
+- die Datei nicht patchbar ist (Anker/Alias, Multi-Dokument, Tabs, Self-Check-Mismatch), oder
+- ein Kommentar **innerhalb** eines geänderten Top-Level-Abschnitts steht (Inline oder
+  eingerückt), ein kommentierter Abschnitt gelöscht wird oder sich die Schlüsselreihenfolge ändert.
+
+Erhalten bleiben nur Kommentare in Spalte 0 oberhalb eines Schlüssels sowie alle Kommentare
+unveränderter Abschnitte. Bei `comments_lost` bleibt die Datei unverändert, es entsteht **kein
+Backup**, und es gibt **kein Remote-Opt-in** (`allow_lossy` wird nie übergeben; die Meldung ist
+fest).
+
+**Abhilfe:** Datei vor Ort manuell bearbeiten oder die Kommentare bewusst entfernen.
+
+### Ergebnis und Fehlercodes
+
+Ok-Result ausschließlich `{"backup": "<basename>"}`. `backup` ist ein **Basename**, kein Pfad
+(`project.yaml.bak.<UTC-Zeitstempel>`), oder `null`. Ein `set` auf den bereits vorhandenen Wert
+ist ein No-op und liefert trotzdem `ok` mit Backup. Das Backup erbt umask-abhängige Rechte (R-20).
+
+| Code | Zustand | Ursache |
+|---|---|---|
+| `invalid_args` | `rejected` vor `accepted` | Form (Keys, `key` ≠ `project`, kein 64-Hex, > 20 Ops, Pfad ungültig) |
+| `path_not_writable` | `rejected` vor `accepted` | Pfad nicht in der Allowlist oder gesperrt |
+| `redacted_value` | `rejected` vor `accepted` | Wert enthält Redaktionsmarker |
+| `base_hash_mismatch` | `error` nach `accepted` | Datei hat sich seit `get-config` geändert; neu lesen |
+| `invalid_args` | `error` nach `accepted` | `apply_config_ops` scheitert (fehlender Pfad, Nicht-Mapping) |
+| `invalid_config` | `error` nach `accepted` | Validierung des Gesamtdokuments |
+| `comments_lost` | `error` nach `accepted` | Schreiben würde Kommentare verlieren oder Reihenfolge ändern (siehe oben) |
+| `internal_error` | `error` nach `accepted` | unerwarteter Fehler, Details nur im Server-Log |
+
+Der Fleet-Server selbst liefert zusätzlich `404 unknown_route` (**nicht** `unknown_instance`) bei
+unbekannter Instanz-ID.
+
+### Backup-Wiederherstellung
+
+1. `backup` aus dem Ack notieren (Basename, z. B. `project.yaml.bak.20261130_171500_UTC`).
+2. Die Datei liegt **neben** `.meta-config/project.yaml`, im selben Verzeichnis.
+3. Zurückkopieren: `cp .meta-config/<backup> .meta-config/project.yaml`
+4. Rechte setzen: `chmod 600 .meta-config/project.yaml`
+5. Kontrolle: `python3 scripts/sync.py --validate`.
+
+Es werden höchstens 5 Backups gehalten (`ConfigManager`, älteste fallen weg).
+
+### Restrisiken und Betriebshinweise
+
+- **Paralleler Sync (R-16):** Der Fleet-Write und ein lokaler Admin-UI-Write sind nicht
+  gegeneinander gesperrt (D11).
+- **Restfenster (PA-5):** Zwischen Hash-Prüfung (`base_sha256`) und Schreiben gibt es keine
+  Dateisperre. Admin-UI-Schreibzugriffe sind nicht über `base_sha256` abgesichert; ein in diesem
+  Fenster überschriebener Stand ist über das Backup wiederherstellbar.
+- **Timeout ≠ nicht ausgeführt (RVW-10):** At-most-once gilt für die Zustellung, nicht für die
+  Wirkung. Ein `command_timeout` nach `accepted` heißt „Zustand unbekannt"; vor einer Wiederholung
+  `get-config` neu lesen bzw. `GET /api/commands/<id>` abfragen.
+- **Write-Token im Proxy-Log (RVW-6, AC-55):** Der Reverse-Proxy darf `X-Fleet-Write-Token` nicht
+  im Klartext protokollieren oder muss ihn maskieren (Abschnitt „Reverse-Proxy: Write-Token nicht
+  ins Log").
+- **Dateirechte (R-20, RVW-8):** Backup- und `.tmp`-Dateien erben umask-abhängige Rechte und
+  können `admin-ui.token` enthalten; Verzeichnis `.meta-config/` entsprechend schützen.
+- **Kein Inhalts-Fingerabdruck im Audit (R-19, RVW-7):** Geänderte Keys sind nur über die max. 5
+  Backups rekonstruierbar.
+- **Dashboard (R-18, RVW-11):** CSP mit `'unsafe-inline'` und `sessionStorage` für das
+  Write-Token bleiben ein Restrisiko.
+
+### Rollback
+
+Wie Phase 3: `fleet.allow-remote-write: false` in `.meta-config/project.yaml` der Instanz setzen
+(wirkt ab dem nächsten Schreibkommando; das Gate selbst ist remote nicht änderbar). Einzelne
+Änderungen über die Backup-Wiederherstellung oben zurücknehmen.
 
 ---
 
