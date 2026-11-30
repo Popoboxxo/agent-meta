@@ -61,6 +61,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 # lib/cli_commands.py; sync.py keeps only the CLI shell (parser, dispatch
 # registry, main) and imports the handlers back for _MODE_HANDLERS.
 from lib.cli_commands import (
+    _CONFIG_CANDIDATES,
     _SyncContext,
     _build_context,
     _handle_activate_providers,
@@ -95,7 +96,7 @@ from lib.cli_commands import (
     _run_common_tail,
     handle_scan_staged,
 )
-from lib.config import find_agent_meta_root
+from lib.config import find_agent_meta_root, framework_checkout_problem
 from lib.io import clear_gitignore_cache
 from lib.log import SyncLog
 from lib.sync_pipeline import (
@@ -103,6 +104,7 @@ from lib.sync_pipeline import (
     SYNC_BACKUP_MAX_PER_SOURCE as _PREVIEW_PRUNE_MAX_PER_SOURCE,
     SYNC_BACKUP_MAX_TOTAL_PER_DIR as _PREVIEW_PRUNE_MAX_TOTAL,
     _managed_dirs_for_prune,
+    resolve_backup_retention,
 )
 from lib.se_validate import _handle_validate_se
 from lib.spec_plan_validate import _handle_validate_spec_plan
@@ -698,53 +700,99 @@ def _preview_foreign_entries(
     return foreign
 
 
-def _preview_backups_to_prune(
+def _preview_backup_selection(
     target_dir: Path,
     project_root: Path,
     max_age_days: int = _PREVIEW_PRUNE_MAX_AGE_DAYS,
     max_per_source: int = _PREVIEW_PRUNE_MAX_PER_SOURCE,
+    max_total: int = _PREVIEW_PRUNE_MAX_TOTAL,
 ) -> list:
-    """Pure would-be-prune list for ``target_dir`` (IC-06 ``backups_to_prune``).
+    """``(project-relative path, reason)`` pairs for ``target_dir`` (issue #1391).
 
-    Delegates the candidate selection to
-    ``generated_file_drift.select_prunable_sync_backups`` -- the same pure
-    helper ``prune_sync_backups`` deletes from -- so the read-only preview can
-    never silently diverge from the real retention decision (advisory #1123).
+    *reason* is one of ``age`` / ``count`` / ``total`` as reported by
+    ``generated_file_drift.select_prunable_sync_backups_with_reasons``.
     """
-    from lib.generated_file_drift import select_prunable_sync_backups
+    from lib.generated_file_drift import select_prunable_sync_backups_with_reasons
     from lib.rule_index import _relative_posix
 
     if not target_dir.is_dir():
         return []
     return sorted(
-        _relative_posix(path, project_root)
-        for path in select_prunable_sync_backups(
-            target_dir, max_per_source,
-            max_total=_PREVIEW_PRUNE_MAX_TOTAL, project_root=project_root,
-            max_age_days=max_age_days)
+        (
+            (_relative_posix(path, project_root), reason)
+            for path, reason in select_prunable_sync_backups_with_reasons(
+                target_dir, max_per_source, max_total=max_total,
+                project_root=project_root, max_age_days=max_age_days)
+        ),
+        key=lambda item: item[0],
     )
 
 
+def _preview_backups_to_prune(
+    target_dir: Path,
+    project_root: Path,
+    max_age_days: int = _PREVIEW_PRUNE_MAX_AGE_DAYS,
+    max_per_source: int = _PREVIEW_PRUNE_MAX_PER_SOURCE,
+    max_total: int = _PREVIEW_PRUNE_MAX_TOTAL,
+) -> list:
+    """Pure would-be-prune list for ``target_dir`` (IC-06 ``backups_to_prune``).
+
+    Delegates the candidate selection to
+    ``generated_file_drift.select_prunable_sync_backups_with_reasons`` -- the
+    same pure helper ``prune_sync_backups`` deletes from -- so the read-only
+    preview can never silently diverge from the real retention decision
+    (advisory #1123). The policy values are the ones resolved from
+    ``sync.backup-retention`` by the caller (issue #1391); the defaults are the
+    historical 3 / 30 / 30.
+    """
+    return [path for path, _reason in _preview_backup_selection(
+        target_dir, project_root, max_age_days, max_per_source, max_total)]
+
+
 def _handle_prune_sync_backups(ctx: _SyncContext) -> None:
-    """Handle ``--prune-sync-backups`` (#1195): prune or (--dry-run) list candidates."""
+    """Handle ``--prune-sync-backups`` (#1195): prune or (--dry-run) list candidates.
+
+    Retention comes from ``sync.backup-retention`` (issue #1391); the output
+    carries the effective ``policy`` plus a per-file ``selection`` reason
+    (``age`` / ``count`` / ``total``).
+    """
     import json
 
     from lib.generated_file_drift import prune_sync_backups
     from lib.providers import load_providers_config
 
+    keep, max_age_days, max_total = resolve_backup_retention(ctx.config)
     provider_config = load_providers_config(ctx.agent_meta_root, ctx.config)
     candidates: list = []
+    selection: list = []
     for managed_dir in _managed_dirs_for_prune(ctx.project_root, ctx.config, provider_config):
+        picked = _preview_backup_selection(
+            managed_dir, ctx.project_root, max_age_days, keep, max_total)
         if ctx.args.dry_run:
-            candidates += _preview_backups_to_prune(managed_dir, ctx.project_root)
+            candidates += [path for path, _reason in picked]
+            selection += [
+                {"path": path, "reason": reason} for path, reason in picked]
         else:
-            candidates += prune_sync_backups(
+            deleted = prune_sync_backups(
                 managed_dir, ctx.project_root, ctx.log, False,
-                max_age_days=_PREVIEW_PRUNE_MAX_AGE_DAYS,
-                max_per_source=_PREVIEW_PRUNE_MAX_PER_SOURCE,
-                max_total=_PREVIEW_PRUNE_MAX_TOTAL)
-    print(json.dumps({"dry_run": bool(ctx.args.dry_run), "candidates": sorted(candidates)},
-                     indent=2, ensure_ascii=False))
+                max_age_days=max_age_days, max_per_source=keep, max_total=max_total)
+            candidates += deleted
+            reason_of = dict(picked)
+            selection += [
+                {"path": path, "reason": reason_of[path]}
+                for path in deleted if path in reason_of]
+    print(json.dumps(
+        {
+            "dry_run": bool(ctx.args.dry_run),
+            "policy": {
+                "keep": keep,
+                "max-age-days": max_age_days,
+                "max-total": max_total,
+            },
+            "candidates": sorted(candidates),
+            "selection": sorted(selection, key=lambda item: item["path"]),
+        },
+        indent=2, ensure_ascii=False))
     ctx.read_only = True  # skip the common tail (summary/index writes)
     ctx.mode = "prune-sync-backups"
 
@@ -786,7 +834,9 @@ def _handle_cleanup_preview(ctx: _SyncContext) -> None:
     computation (``_resolve_sync_targets``, ``_should_skip_role``, IC-03
     collectors, ``plan_agent_cleanup``) and calling no writer stage. Emits
     exactly one JSON object on stdout; rc 0 even for a non-empty stale set, rc 1
-    only on internal failure.
+    only on internal failure. ``backups_to_prune`` is computed with the project's
+    ``sync.backup-retention`` policy (issue #1391), i.e. the same values the real
+    pruner and ``--prune-sync-backups`` use.
     """
     import json
     from datetime import datetime, timezone
@@ -803,6 +853,9 @@ def _handle_cleanup_preview(ctx: _SyncContext) -> None:
     project_root = ctx.project_root
     config = ctx.config
     variables = ctx.variables
+    # Issue #1391: the preview must use the same retention policy as the real
+    # pruner (``sync.backup-retention``), not the constant defaults.
+    keep, max_age_days, max_total = resolve_backup_retention(config)
 
     try:
         provider_config = load_providers_config(agent_meta_root, config)
@@ -837,7 +890,8 @@ def _handle_cleanup_preview(ctx: _SyncContext) -> None:
                 ],
                 "foreign": _preview_foreign_entries(
                     target_dir, pc, expected, stale_names, project_root),
-                "backups_to_prune": _preview_backups_to_prune(target_dir, project_root),
+                "backups_to_prune": _preview_backups_to_prune(
+                    target_dir, project_root, max_age_days, keep, max_total),
             })
 
         payload = {
@@ -904,6 +958,32 @@ _STDOUT_CLEAN_MODES = ("cleanup_preview", "prune_sync_backups", "context_report"
                        "doctor", "optimize_config", "apply_config_patch", "status_artifacts",
                        "migrate_artifact_aliases")
 
+# Exit-code convention: 1 generic sync failure, 2 usage/doctor runtime,
+# 3 framework checkout missing (issue #1388).
+EXIT_FRAMEWORK_CHECKOUT_MISSING = 3
+
+
+def _early_project_root(args) -> Path | None:
+    """Best-effort project root for the pre-render guard (issues #1388/#1397).
+
+    Mirrors the derivation in ``_build_context``: an explicit ``--config`` wins
+    (``<root>/.meta-config/project.yaml`` → two levels up, any other location →
+    its parent directory), otherwise an auto-detect candidate below the cwd
+    makes the cwd the project root. Returns ``None`` when neither exists yet
+    (e.g. before the setup wizard), which keeps the guard's strict legacy
+    default: a missing checkout is then still reported.
+    """
+    explicit = getattr(args, "config", None)
+    if explicit:
+        config_resolved = Path(explicit).resolve()
+        if config_resolved.parent.name == ".meta-config":
+            return config_resolved.parent.parent
+        return config_resolved.parent
+    cwd = Path.cwd()
+    if any((cwd / candidate).exists() for candidate in _CONFIG_CANDIDATES):
+        return cwd
+    return None
+
 
 def _dispatch(ctx: _SyncContext) -> None:
     """Select and run the mode handler matching the parsed CLI flags."""
@@ -932,6 +1012,22 @@ def main() -> None:
 
     script_path = Path(__file__).resolve()
     agent_meta_root = find_agent_meta_root(script_path)
+
+    # Fail fast on a missing/uninitialised framework checkout (issue #1388),
+    # but only when this project actually expects one (submodule layout or
+    # self-hosting, see _framework_root_expected): scratch/temp copies of the
+    # framework legitimately carry no .git (issue #1397). Strictly before
+    # _build_context, so nothing is written or rendered. A message-only exit
+    # keeps stderr to exactly one actionable line.
+    problem = framework_checkout_problem(agent_meta_root, _early_project_root(args))
+    if problem is not None:
+        print(
+            f"error: {problem}. Run: "
+            "git submodule update --init .agent-meta",
+            file=sys.stderr,
+        )
+        sys.exit(EXIT_FRAMEWORK_CHECKOUT_MISSING)
+
     log = SyncLog()
 
     if any(getattr(args, flag, False) for flag in _STDOUT_CLEAN_MODES):

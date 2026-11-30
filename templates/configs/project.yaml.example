@@ -212,6 +212,18 @@ project:
 # drift-detection:
 #   enabled: false
 #
+# Retention policy for `*.sync-backup-*` drift backups (issue #1391).
+# A backup is pruned when `keep` newer backups of the same source exist,
+# when it is older than `max-age-days`, or when the per-directory cap
+# `max-total` is exceeded. The newest backup of each source is always kept,
+# and `max-total` only ever removes gitignored backups. Omit the section to
+# keep the historical defaults 3 / 30 / 30.
+# sync:
+#   backup-retention:
+#     keep: 3
+#     max-age-days: 30
+#     max-total: 30
+#
 # Externe Skills — opt-in pro Skill (muss auch approved: true in skills-registry.yaml sein)
 # external-skills:
 #   home-organization:

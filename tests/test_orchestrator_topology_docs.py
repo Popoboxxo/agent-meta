@@ -1161,6 +1161,8 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "auto_commit",  # #1181: auto_commit authority grant
     "issue-conventions",  # #1188: issue conventions schema family
     "fleet",  # #682: fleet server schema family
+    "sync",  # #1388/#1391: sync config family
+    "sync.backup-retention",  # #1388/#1391: sync config family
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1290,13 +1292,13 @@ def _schema_property_paths(node: dict, prefix: str = "") -> set[str]:
 
 
 def _ac26_unexpected_paths(current_paths: set[str], frozen_paths: set[str]) -> set[str]:
-    """Newly added property paths not legitimately from #1187/#1186/#1181/#1188.
+    """Newly added property paths not legitimately from #1187/#1186/#1181/#1188/#1391/#682.
 
     Paths under ``_AC26_ALLOWED_NEW_PROPERTY_PREFIXES`` belong to separate
     config waves (project-context injection, artifact-locations matrix,
-    auto_commit authority grant, issue conventions, fleet client), not the
-    topology gate, so they are exempt. Everything else that is newly added is
-    AC-26 drift.
+    auto_commit authority grant, issue conventions, fleet client, sync config
+    family), not the topology gate, so they are exempt. Everything else that is
+    newly added is AC-26 drift.
     """
     return {
         path

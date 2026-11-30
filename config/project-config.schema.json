@@ -3345,6 +3345,38 @@
         }
       },
       "additionalProperties": false
+    },
+    "sync": {
+      "type": "object",
+      "description": "Sync-run tuning (issue #1391). Missing keys fall back to the documented defaults.",
+      "additionalProperties": false,
+      "properties": {
+        "backup-retention": {
+          "type": "object",
+          "description": "Retention policy for `*.sync-backup-*` drift backups. A backup is pruned when `keep` newer backups of the same source exist, when it is older than `max-age-days`, or when it exceeds the per-directory cap `max-total` (the newest backup of each source is always kept). Absent = historical defaults 3 / 30 / 30.",
+          "additionalProperties": false,
+          "properties": {
+            "keep": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 3,
+              "description": "Number of newer backups of the same source that makes an older one prunable (minimum 1; the newest backup is never pruned)."
+            },
+            "max-age-days": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 30,
+              "description": "Backups strictly older than this many days are pruned regardless of count (0 = only backups stamped before now)."
+            },
+            "max-total": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 30,
+              "description": "Per-directory cap on remaining backups. Only applied to gitignored backups; the newest backup of each source is protected."
+            }
+          }
+        }
+      }
     }
   },
   "required": [
