@@ -105,6 +105,7 @@ except ImportError:  # pragma: no cover - exercised only without PyYAML
 
 from scripts.lib.config import read_version
 from scripts.lib.frontmatter import is_deprecated_template, parse_frontmatter_text
+from scripts.lib.io import yaml_safe_load
 from scripts.lib.roles import load_roles_config
 from scripts.lib.standalone import discover_standalone_roles, render_standalone_agent
 
@@ -437,7 +438,7 @@ def _load_export_config(path: Path) -> tuple[list[str], dict[str, str]]:
                 f"installed). Pass a JSON config instead: {path}"
             )
         try:
-            data = _yaml.safe_load(text)
+            data = yaml_safe_load(text)
         except _yaml.YAMLError as exc:
             raise ValueError(f"Invalid YAML in export config {path}: {exc}") from exc
     else:

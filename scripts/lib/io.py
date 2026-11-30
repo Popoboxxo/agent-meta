@@ -1,4 +1,29 @@
-"""I/O helpers for loading YAML/JSON config files."""
+"""I/O helpers for loading YAML/JSON config files and writing them atomically.
+
+Module layout (Issue #1358 split): the YAML loader and its parse cache live
+in the leaf module ``lib.yaml_cache``; the domain error types live in the leaf
+module ``lib.errors``. This module imports both and *re-exports the moved
+production names* (public loader API and the cache internals tests read), so
+the 100+ existing ``from .io import SyncError / load_yaml_file /
+invalidate_yaml_cache`` call sites keep working without touching them.
+
+The test-only hooks of the cache (``clear_cache``, ``cache_masters``,
+``stats``, ``snapshot_masters``, ``snapshots``) live in
+``lib.yaml_cache._testing`` and are deliberately NOT re-exported here
+(Issue #1360).
+
+Import direction is strictly one-way (guarded by
+``tests/test_import_acyclicity.py`` and ``tests/test_yaml_cache_module.py``)::
+
+    lib.errors <- lib.yaml_cache <- lib.io
+
+``lib.yaml_cache`` imports nothing from ``lib.io`` — neither at module level
+nor lazily. That is also why ``SyncError``/``SyncConfigError`` were moved out
+of this module into ``lib.errors`` instead of staying here and being imported
+lazily by ``yaml_cache``: a back-import from the cache module into ``io``
+would be exactly the cycle this split must avoid, and a cache module is the
+wrong home for domain errors anyway.
+"""
 from __future__ import annotations
 
 import copy as _copy
@@ -10,17 +35,49 @@ import stat
 import subprocess
 import sys
 import threading
-from collections import OrderedDict
 from pathlib import Path
-from typing import Any, TypeVar
 
+from .errors import SyncConfigError, SyncError
+from .yaml_cache import (  # noqa: F401 - re-exported for existing callers
+    _SAFE_LOADER,
+    _YAML_AVAILABLE,
+    _YAML_CACHE_EXCLUDE_BASENAMES,
+    _YAML_CACHE_LOCK,
+    _YAML_CACHE_MAX,
+    _YAML_PARSE_CACHE,
+    _DefaultT,
+    _loader_fail,
+    _parse_yaml_cached,
+    _parse_yaml_file,
+    _select_safe_loader,
+    _validate_on_error,
+    _yaml,
+    _yaml_error_location,
+    _yaml_stat_fingerprint,
+    invalidate_yaml_cache,
+    load_yaml_cached,
+    load_yaml_file,
+    yaml_safe_load,
+)
 
-class SyncError(Exception):
-    """Fatal sync error — sync cannot continue safely."""
-
-
-class SyncConfigError(SyncError):
-    """Invalid framework configuration (e.g. a malformed ``enabled-when``)."""
+__all__ = [
+    # Domain errors (defined in lib.errors, re-exported here).
+    "SyncError",
+    "SyncConfigError",
+    # YAML loading + parse cache (defined in lib.yaml_cache).
+    "yaml_safe_load",
+    "load_yaml_file",
+    "load_yaml_cached",
+    "invalidate_yaml_cache",
+    # JSON loading and file writing (defined here).
+    "load_json_file",
+    "write_atomic",
+    "write_checked",
+    "strip_jsonc_comments",
+    "read_json_lenient",
+    "content_hash",
+    "is_unchanged",
+]
 
 
 def _normalize_enabled_config(raw) -> dict:
@@ -52,164 +109,6 @@ def _deep_merge(dict1: dict, dict2: dict) -> dict:
         else:
             dict1[k] = v
     return dict1
-
-
-def _select_safe_loader(yaml_module: Any) -> type:
-    """Return libyaml-backed ``CSafeLoader`` if available, else ``SafeLoader``."""
-    return getattr(yaml_module, "CSafeLoader", yaml_module.SafeLoader)
-
-
-try:
-    import yaml as _yaml
-    _YAML_AVAILABLE = True
-    # Single definition of the loader for every ``scripts/lib`` caller.
-    _SAFE_LOADER = _select_safe_loader(_yaml)
-except ImportError:
-    _YAML_AVAILABLE = False
-    _SAFE_LOADER = None
-
-
-def yaml_safe_load(stream: Any) -> Any:
-    """``yaml.safe_load`` equivalent using the fastest available safe loader.
-
-    Same semantics as ``yaml.safe_load`` (``None`` for an empty document,
-    ``yaml.YAMLError`` on malformed input). Error *types* and
-    ``problem_mark`` line/column are the contract; ``str(exc)`` text may
-    differ between libyaml and the pure-Python scanner.
-    """
-    if not _YAML_AVAILABLE:
-        raise SyncError("PyYAML not installed — install it with: pip install pyyaml")
-    return _yaml.load(stream, Loader=_SAFE_LOADER)  # noqa: S506 - safe loader
-
-
-# Single process-local LRU parse cache for YAML *file* documents. It sits
-# UNDER the three file loaders (`_load_yaml_or_json`, `load_yaml_file`,
-# `load_yaml_cached`) and stores only the raw parse result (the "master").
-# Key: (resolved path, st_mtime_ns, st_size, st_ino, st_ctime_ns). `write_atomic`
-# replaces the file via os.replace (new inode), in-place writers must call
-# `invalidate_yaml_cache` (mtime/ctime of an in-place write in the same kernel
-# tick are indistinguishable). Parse errors and missing files are never cached.
-# A parse is stored only if the fingerprint is identical before and after the
-# parse (Issue #1363, item 3).
-_YAML_CACHE_MAX = 128
-_YAML_PARSE_CACHE: "OrderedDict[tuple, Any]" = OrderedDict()
-# Files that must never be retained in memory (long-running admin server).
-_YAML_CACHE_EXCLUDE_BASENAMES = frozenset({"secrets.local.yaml"})
-# Test hook: when True, `_yaml_cache_masters` can compare masters to a snapshot
-# taken at fill time (repr cost only paid when enabled).
-_YAML_SNAPSHOT_MASTERS = False
-_YAML_CACHE_SNAPSHOTS: dict = {}
-# Gate-report counters (hits/misses/evictions); cheap integer increments.
-_YAML_CACHE_STATS = {"hits": 0, "misses": 0, "evictions": 0}
-# Guards every access to the three structures above: ThreadingHTTPServer
-# (admin-server) reads the cache from several threads. The parse itself runs
-# outside the lock; the lock is never held across I/O.
-_YAML_CACHE_LOCK = threading.Lock()
-
-
-def _parse_yaml_file(path: Path) -> Any:
-    """Read + parse one YAML file (no caching). Raises OSError / YAMLError."""
-    with path.open(encoding="utf-8") as f:
-        return yaml_safe_load(f)
-
-
-def _yaml_stat_fingerprint(st: os.stat_result) -> tuple:
-    """Stat fingerprint of one file version — the cache key without the path.
-
-    ``st_ino``/``st_ctime_ns`` catch ``write_atomic``'s ``os.replace`` (new
-    inode), ``st_mtime_ns``/``st_size`` catch in-place writes. The same
-    fingerprint is taken before and after the parse (Issue #1363, item 3) so
-    a file changing under the reader is detectable.
-    """
-    return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)
-
-
-def _parse_yaml_cached(path: Path) -> Any:
-    """Parse ``path`` once per (path, stat signature) and return the MASTER.
-
-    The returned object is shared: callers must ``copy.deepcopy`` it unless
-    they treat it as read-only. ``OSError`` on stat and excluded basenames
-    (``secrets.local.yaml``) fall back to a plain uncached parse. The result is
-    only cached when the file's stat fingerprint is unchanged before and after
-    the parse (Issue #1363, item 3).
-    """
-    path = Path(path)
-    if path.name in _YAML_CACHE_EXCLUDE_BASENAMES:
-        return _parse_yaml_file(path)
-    try:
-        st = path.stat()
-        resolved = str(path.resolve())
-        fingerprint = _yaml_stat_fingerprint(st)
-        key = (resolved, *fingerprint)
-    except OSError:
-        return _parse_yaml_file(path)
-    with _YAML_CACHE_LOCK:
-        if key in _YAML_PARSE_CACHE:
-            _YAML_PARSE_CACHE.move_to_end(key)
-            _YAML_CACHE_STATS["hits"] += 1
-            return _YAML_PARSE_CACHE[key]
-        _YAML_CACHE_STATS["misses"] += 1
-    value = _parse_yaml_file(path)  # outside the lock; errors never cached
-    # Close the stat-vs-parse race (Issue #1363, item 3): opening/reading the
-    # file is separate from the stat that produced ``key``, so the file can
-    # change in between (in-place write, atomic replace). Caching the parse
-    # under the *stale* signature would hand that content out again whenever
-    # the signature matches later on. So re-stat after the parse and cache
-    # only if the fingerprint is unchanged. On a mismatch the freshly parsed
-    # value is returned uncached — deliberately no retry loop: a retry only
-    # narrows the window without closing it and would cost a second full read
-    # per miss, whereas one extra stat per *parse* (never per cache hit) keeps
-    # hit rate and API unchanged.
-    try:
-        if _yaml_stat_fingerprint(path.stat()) != fingerprint:
-            return value
-    except OSError:
-        return value  # file vanished/renamed mid-parse — never cache that
-    with _YAML_CACHE_LOCK:
-        # Drop superseded entries of the same file so stale versions don't fill the LRU.
-        for old in [k for k in _YAML_PARSE_CACHE if k[0] == resolved]:
-            del _YAML_PARSE_CACHE[old]
-            _YAML_CACHE_SNAPSHOTS.pop(old, None)
-        _YAML_PARSE_CACHE[key] = value
-        if _YAML_SNAPSHOT_MASTERS:
-            _YAML_CACHE_SNAPSHOTS[key] = repr(value)
-        while len(_YAML_PARSE_CACHE) > _YAML_CACHE_MAX:
-            evicted, _ = _YAML_PARSE_CACHE.popitem(last=False)
-            _YAML_CACHE_SNAPSHOTS.pop(evicted, None)
-            _YAML_CACHE_STATS["evictions"] += 1
-    return value
-
-
-def invalidate_yaml_cache(path: "Path | str") -> None:
-    """Drop every cached parse of ``path`` (idempotent, never raises).
-
-    Call after any in-place write (no ``write_atomic``) of a file that may be
-    read through the YAML loaders in the same process. ``write_atomic`` calls
-    it itself.
-    """
-    try:
-        resolved = str(Path(path).resolve())
-        with _YAML_CACHE_LOCK:
-            for key in [k for k in _YAML_PARSE_CACHE if k[0] == resolved]:
-                del _YAML_PARSE_CACHE[key]
-                _YAML_CACHE_SNAPSHOTS.pop(key, None)
-    except Exception:  # noqa: BLE001 - helper must never break a writer
-        pass
-
-
-def _clear_yaml_cache() -> None:
-    """Test-reset hook: empty the parse cache, snapshots and counters."""
-    with _YAML_CACHE_LOCK:
-        _YAML_PARSE_CACHE.clear()
-        _YAML_CACHE_SNAPSHOTS.clear()
-        for k in _YAML_CACHE_STATS:
-            _YAML_CACHE_STATS[k] = 0
-
-
-def _yaml_cache_masters() -> list:
-    """Test hook: ``[(key, snapshot_repr_or_None, master)]`` of cached masters."""
-    with _YAML_CACHE_LOCK:
-        return [(k, _YAML_CACHE_SNAPSHOTS.get(k), v) for k, v in _YAML_PARSE_CACHE.items()]
 
 
 def _load_yaml_or_json(*paths: Path) -> tuple[dict, Path]:
@@ -250,143 +149,6 @@ def _load_yaml_or_json(*paths: Path) -> tuple[dict, Path]:
         # Callers mutate the result: never hand out the shared cache master.
         return (_copy.deepcopy(data) if from_master else data), path
     return {}, preferred  # none found — return empty + preferred path
-
-
-def _yaml_error_location(exc: Exception) -> str:
-    """Format a ``(line X, col Y)`` suffix from a PyYAML error's problem_mark.
-
-    Mirrors the location information config.py::load_config puts into its
-    messages — single-file loaders raise SyncError with the same context
-    (Issue #479).
-    """
-    mark = getattr(exc, "problem_mark", None)
-    if mark is None:
-        return ""
-    return f" (line {mark.line + 1}, col {mark.column + 1})"
-
-
-_DefaultT = TypeVar("_DefaultT")
-
-
-def _validate_on_error(on_error: str) -> None:
-    """Validate the ``on_error`` mode shared by load_yaml_file/load_json_file."""
-    if on_error not in ("raise", "default", "warn"):
-        raise ValueError(
-            f"on_error must be 'raise', 'default' or 'warn', got {on_error!r}"
-        )
-
-
-def _loader_fail(
-    on_error: str,
-    message: str,
-    default: Any,
-    log: "SyncLog | None",  # noqa: F821
-) -> Any:
-    """Shared failure handler for the single-file loaders (Issue #479).
-
-    ``"raise"`` raises SyncError with the given message; ``"warn"`` emits
-    ``log.warning`` (ValueError when no log was supplied); every mode
-    returns ``default`` — silently for ``"default"``, after the warning for
-    ``"warn"``.
-    """
-    if on_error == "raise":
-        raise SyncError(message)
-    if on_error == "warn":
-        if log is None:
-            raise ValueError('on_error="warn" requires a log instance')
-        log.warning(message)
-    return default
-
-
-def load_yaml_file(
-    path: Path,
-    *,
-    on_error: str = "raise",
-    default: "dict | _DefaultT | None" = None,
-    log: "SyncLog | None" = None,  # noqa: F821
-    copy: bool = True,
-) -> "dict | _DefaultT | None":
-    """Load a single known-path YAML file into a dict (Issue #479).
-
-    Companion to `_load_yaml_or_json` (multi-path YAML-or-JSON dispatch —
-    kept unchanged for its 15+ callers): this loader is for single files at
-    a known path with a well-defined, caller-chosen failure behavior,
-    replacing the ~7 hand-rolled per-module YAML loaders.
-
-    Failure handling (``on_error``) applies to unreadable files (OSError),
-    malformed YAML (``yaml.YAMLError``), non-mapping top-level documents, and
-    missing PyYAML — chosen per call site:
-
-    - ``"raise"``   — SyncError with file + ``problem_mark`` location
-                      (fail-closed; config-audit style).
-    - ``"default"`` — return ``default`` silently (optional-file semantics).
-    - ``"warn"``    — ``log.warning`` + return ``default``.
-
-    Missing file is never an error in any mode: ``default`` is returned
-    (mirrors `_load_yaml_or_json`'s missing-file contract and the
-    ``if not path.exists(): return {}`` guards of the replaced loaders).
-    An *empty* YAML document (parses to ``None``) yields ``{}`` in every
-    mode — it mirrors the ``yaml.safe_load(f) or {}`` idiom of the replaced
-    loaders, independently of ``default``.
-
-    Args:
-        path: YAML file to load.
-        on_error: One of ``"raise"``, ``"default"``, ``"warn"``.
-        default: Failure/missing-file fallback, returned exactly as passed
-            (pass ``{}`` for the common empty-dict case; pass ``None`` to use
-            None as a failure sentinel).
-        log: SyncLog for ``on_error="warn"`` (ignored otherwise).
-        copy: ``True`` (default) returns a private deep copy of the cached
-            parse; ``False`` returns the shared cache master (read-only!).
-
-    Returns:
-        Parsed mapping, ``{}`` for an empty document, or ``default``.
-    """
-    _validate_on_error(on_error)
-    if not path.exists():
-        return default
-    if not _YAML_AVAILABLE:
-        return _loader_fail(
-            on_error,
-            f"PyYAML not installed, cannot load {path} — install it with: pip install pyyaml",
-            default,
-            log,
-        )
-    try:
-        data = _parse_yaml_cached(path)
-    except OSError as exc:
-        return _loader_fail(on_error, f"Cannot read YAML file '{path}': {exc}", default, log)
-    except _yaml.YAMLError as exc:
-        return _loader_fail(
-            on_error,
-            f"Invalid YAML in '{path}'{_yaml_error_location(exc)}: {exc}",
-            default,
-            log,
-        )
-    if data is None:
-        return {}
-    if not isinstance(data, dict):
-        return _loader_fail(
-            on_error,
-            f"Invalid YAML config '{path}': expected a mapping at the top "
-            f"level, got {type(data).__name__}.",
-            default,
-            log,
-        )
-    return _copy.deepcopy(data) if copy else data
-
-
-def load_yaml_cached(path: Path, *, on_error: str = "raise", default=None):
-    """Like `load_yaml_file`, but returns the shared cache master (read-only).
-
-    Same ``on_error`` / missing-file contract as `load_yaml_file`. A missing
-    file is never cached (so a file created later in the same process is still
-    picked up). Callers must treat the returned mapping as read-only: every
-    call with an unchanged non-empty file returns the same object. Callers that
-    pass the result on to code that may mutate it use
-    ``load_yaml_file(..., copy=True)`` instead.
-    """
-    return load_yaml_file(Path(path), on_error=on_error, default=default, copy=False)
 
 
 def load_json_file(
@@ -561,6 +323,10 @@ def write_atomic(path: Path, content: str, mode: str = "w", *, private: bool = F
         if keep_mode is not None:
             os.chmod(tmp_name, keep_mode)
         os.replace(tmp_name, path)
+        # Module-global lookup on purpose (a re-exported name, not a captured
+        # local): tests monkeypatch ``lib_io.invalidate_yaml_cache`` and expect
+        # ``write_atomic`` to honour it (e.g. to prove the stat key alone
+        # detects a replaced file). Keep the indirection — Issue #1358.
         invalidate_yaml_cache(path)
     except BaseException:
         try:

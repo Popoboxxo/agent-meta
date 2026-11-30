@@ -129,9 +129,9 @@ def _reset_yaml_parse_cache():
     fresh per test, but an empty cache keeps parse-count assertions and
     monkeypatched loaders deterministic regardless of test order.
     """
-    from lib import io as lib_io
+    from lib import yaml_cache as lib_yaml_cache
 
-    lib_io._clear_yaml_cache()
+    lib_yaml_cache._testing.clear_cache()
     yield
 
 

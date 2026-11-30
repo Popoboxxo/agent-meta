@@ -68,6 +68,11 @@ except ImportError:  # pragma: no cover
     print("  !  PyYAML is required. Install: pip install pyyaml", file=sys.stderr)
     sys.exit(1)
 
+# Central YAML loader (CSafeLoader-backed, shared with sync.py). ``scripts/``
+# is on sys.path both when this file runs as a script and under the test
+# conftest, so the ``lib`` package is importable at module load.
+from lib.io import yaml_safe_load  # noqa: E402
+
 
 # --------------------------------------------------------------------------- #
 # Logging                                                                     #
@@ -1524,7 +1529,7 @@ class ConfigManager:
         if not path.exists():
             return {}
         with path.open("r", encoding="utf-8") as fh:
-            data = yaml.safe_load(fh)
+            data = yaml_safe_load(fh)
         return data if data is not None else {}
 
     def write(self, key: str, data: Any, *, allow_lossy: bool = False) -> dict:
@@ -2640,6 +2645,7 @@ class TemplateService:
             return ""
         try:
             _, front, _ = text.split("---", 2)
+            # yaml-substring-parser: direct safe_load is intentional (no file read)
             front_data = yaml.safe_load(front) or {}
             desc = front_data.get("description")
             if isinstance(desc, str):
@@ -2673,7 +2679,7 @@ class TemplateService:
 
         if role_defaults_path.exists():
             with role_defaults_path.open("r", encoding="utf-8") as fh:
-                data = yaml.safe_load(fh) or {}
+                data = yaml_safe_load(fh) or {}
             raw = data.get("roles") or data
             if isinstance(raw, dict):
                 for name, attrs in raw.items():
@@ -2763,7 +2769,7 @@ class RoleDefaultsEditor:
         if not path.exists():
             return {}
         with path.open("r", encoding="utf-8") as fh:
-            data = yaml.safe_load(fh) or {}
+            data = yaml_safe_load(fh) or {}
         return data if isinstance(data, dict) else {}
 
     @staticmethod
@@ -2848,6 +2854,7 @@ class RoleDefaultsEditor:
     def _extract_list_item_id(lines: list[str]) -> str | None:
         """Parse a single YAML list item and return its ``id`` field, if any."""
         try:
+            # yaml-substring-parser: direct safe_load is intentional (no file read)
             data = yaml.safe_load("".join(lines))
             if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict):
                 return data[0].get("id")
@@ -3034,6 +3041,7 @@ class RoleDefaultsEditor:
                     )
                     old_block = body_lines[child["start"] : child["end"]]
                     try:
+                        # yaml-substring-parser: direct safe_load is intentional (no file read)
                         parsed = yaml.safe_load("".join(old_block))
                         old_value = parsed.get(k) if isinstance(parsed, dict) else None
                     except Exception:  # noqa: BLE001
@@ -3094,6 +3102,7 @@ class RoleDefaultsEditor:
                     )
                     old_block = body_lines[child["start"] : child["end"]]
                     try:
+                        # yaml-substring-parser: direct safe_load is intentional (no file read)
                         parsed = yaml.safe_load("".join(old_block))
                         old_value = parsed[0] if isinstance(parsed, list) and parsed else None
                     except Exception:  # noqa: BLE001
@@ -3142,7 +3151,7 @@ class RoleDefaultsEditor:
 
         # Skip the actual write if the parsed content is unchanged.
         try:
-            parsed_original = yaml.safe_load(original_text) or {}
+            parsed_original = yaml_safe_load(original_text) or {}
         except Exception:  # noqa: BLE001
             parsed_original = {}
         if isinstance(parsed_original, dict) and parsed_original.get(key) == value:
@@ -3475,7 +3484,7 @@ class ModelsService:
 
         pricing: dict = {}
         if pricing_path.exists():
-            pricing = yaml.safe_load(pricing_path.read_text(encoding="utf-8")) or {}
+            pricing = yaml_safe_load(pricing_path.read_text(encoding="utf-8")) or {}
         prices = pricing.get("prices", {}) if isinstance(pricing, dict) else {}
 
         curation = self._load_curation()
@@ -3684,7 +3693,7 @@ class ModelsService:
             return providers
 
         try:
-            pricing = yaml.safe_load(pricing_path.read_text(encoding="utf-8")) or {}
+            pricing = yaml_safe_load(pricing_path.read_text(encoding="utf-8")) or {}
         except Exception:  # noqa: BLE001
             return providers
         prices = pricing.get("prices", {}) if isinstance(pricing, dict) else {}
@@ -3785,7 +3794,7 @@ class ModelsService:
             path = self._ai_providers_path()
             if not path.exists():
                 return _FALLBACK_MODEL_SOURCE
-            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
             value = data.get("default-model-source") if isinstance(data, dict) else None
             if isinstance(value, str) and value in VALID_MODEL_SOURCES:
                 return value
@@ -3802,7 +3811,7 @@ class ModelsService:
         path = self._ai_providers_path()
         if not path.exists():
             return {}
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
         providers = data.get("providers") or {}
         conf = providers.get(provider_name) or {} if isinstance(providers, dict) else {}
         tiers = conf.get("model-tiers") or {} if isinstance(conf, dict) else {}
@@ -3938,7 +3947,7 @@ class ModelsService:
         if not path.exists():
             return []
         with path.open("r", encoding="utf-8") as fh:
-            data = yaml.safe_load(fh) or {}
+            data = yaml_safe_load(fh) or {}
         providers = data.get("providers") or {}
         if not isinstance(providers, dict):
             return []
@@ -5257,7 +5266,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
             pricing = {}
             if pricing_path.exists():
-                pricing = yaml.safe_load(pricing_path.read_text(encoding="utf-8")) or {}
+                pricing = yaml_safe_load(pricing_path.read_text(encoding="utf-8")) or {}
             if not isinstance(pricing, dict):
                 pricing = {}
             prices = pricing.setdefault("prices", {})
@@ -5477,7 +5486,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
             pricing = {}
             if pricing_path.exists():
-                pricing = yaml.safe_load(pricing_path.read_text(encoding="utf-8")) or {}
+                pricing = yaml_safe_load(pricing_path.read_text(encoding="utf-8")) or {}
             
             if "prices" not in pricing:
                 pricing["prices"] = {}
@@ -5519,7 +5528,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             pricing_path = resolve_asset(self.__class__.root, "config") / "pricing-overlay.yaml"
 
             if pricing_path.exists():
-                pricing = yaml.safe_load(pricing_path.read_text(encoding="utf-8")) or {}
+                pricing = yaml_safe_load(pricing_path.read_text(encoding="utf-8")) or {}
                 if "prices" in pricing:
                     provider = data.get("provider")
                     model_id = data.get("id")
@@ -5836,7 +5845,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             path = resolve_asset(self.__class__.root, "config") / "ai-providers.yaml"
             data = {}
             if path.exists():
-                data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+                data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
             if not isinstance(data, dict):
                 data = {}
             providers = data.get("providers", data)
@@ -5940,7 +5949,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             path = resolve_asset(self.__class__.root, "config") / "tier-presets.yaml"
             data = {}
             if path.exists():
-                data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+                data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
             return self._send_json(data)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_TIER_PRESETS")
@@ -5960,7 +5969,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             global_path = resolve_asset(self.__class__.root, "config") / "tier-presets.yaml"
             global_data: dict = {}
             if global_path.exists():
-                global_data = yaml.safe_load(global_path.read_text(encoding="utf-8")) or {}
+                global_data = yaml_safe_load(global_path.read_text(encoding="utf-8")) or {}
 
             # 2. Load project-local tier-presets from .meta-config/project.yaml.
             project_data: dict = {}

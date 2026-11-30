@@ -51,6 +51,7 @@ except ImportError:
 
 from scripts.lib.active_set import compute_active_set
 from scripts.lib.dod import resolve_dod
+from scripts.lib.io import yaml_safe_load
 from scripts.lib.pipelines import (
     apply_overrides,
     filter_pipelines_by_active_set,
@@ -80,7 +81,7 @@ def load_project_config(config_path: Path) -> dict:
     if not config_path.exists():
         return {}
     with config_path.open("r", encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+        return yaml_safe_load(f) or {}
 
 
 def filter_effective_pipelines(agent_meta_root: Path, project_config: dict) -> dict:

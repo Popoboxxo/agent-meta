@@ -33,6 +33,8 @@ except ImportError:
     print("PyYAML is required (pip install pyyaml).", file=sys.stderr)
     sys.exit(1)
 
+from lib.io import yaml_safe_load  # noqa: E402 - after the PyYAML gate
+
 DIR = Path(__file__).resolve().parents[1] / "tests" / "routing-llm-eval"
 OUT = DIR / "promptfooconfig.generated.yaml"
 
@@ -54,7 +56,7 @@ def build() -> dict:
     for path in CATALOGS:
         if not path.exists():
             continue
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
         for case in data.get("cases", []):
             role = case.get("role") or "orchestrator"
             task = case.get("prompt") or case.get("task", "")
