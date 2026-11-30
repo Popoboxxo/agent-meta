@@ -1343,12 +1343,17 @@
       .then(function (res) {
         var scratch = document.createElement("span");
         var scratchMeta = document.createElement("span");
+        if (String(selectedId) !== String(instance.instance_id)) {
+          return; // instance switched while get-config was in flight
+        }
         if (!renderCommandResult(res, scratch, scratchMeta, "Config laden")) {
+          closeConfigEditor(); // drop stale hash/rows/submit button
           nodes.editMeta.textContent = displaySafe(scratch.textContent);
           return;
         }
         var result = res.payload && res.payload.result ? res.payload.result : {};
         if (typeof result.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(result.sha256)) {
+          closeConfigEditor();
           nodes.editMeta.textContent = "get-config lieferte keinen gültigen sha256.";
           return;
         }
@@ -1376,6 +1381,7 @@
         nodes.editMeta.textContent = "";
         addEditRow();
       }, function (err) {
+        closeConfigEditor();
         nodes.editMeta.textContent = displaySafe("Netzwerkfehler: " + String(err));
       }).then(function () {
         detailBusy = false;
