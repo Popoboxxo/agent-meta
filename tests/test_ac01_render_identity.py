@@ -1183,6 +1183,17 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree (``c07671b1..`` ->
   ``90aa968b..``, recomputed from the fixture bytes with ``_fixture_tree_sha256``). Re-pin
   records intended output, not a test fix.
+- PR #1399 (provider-literal neutralisation in ``agent-meta-manager``, PATCH ``1.28.0 ->
+  1.28.1``, 2026-11-30): two body lines of the #1341 post-upgrade cleanup step lose their
+  provider literals (``CLAUDE.md`` / ``AGENTS.md`` -> "the provider context files at the
+  project root", ``.opencode/agent-meta-state.json`` -> "the provider's
+  ``agent-meta-state.json``") so ``templates.provider-literal`` stays green. Exactly **9 of 1232
+  hashes moved; 0 added/removed** — the per-provider ``agent-meta-manager`` artifact of all nine
+  providers (``.md`` / ``.toml`` / ``.agent.md``). No rule, ``AGENTS.md``,
+  ``context-hashes.json`` or other agent artifact changed, and ``AC01_EXCEPTIONS`` is NOT
+  extended. The AC-T4 digests in ``tests/test_opencode_v2_surface.py`` follow the rebaselined
+  ``ac01-baseline`` and ``slimming-golden`` trees. Re-pin records intended output, not a test
+  fix.
 
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
