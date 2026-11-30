@@ -72,6 +72,13 @@ Order of operations (M2):
 2. **Re-sync first:** `python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml`. The sync writes `agent-meta-version` from the real `VERSION` back into `project.yaml` and refreshes the embedded `2.0.0` values.
 3. **Then** trigger a re-render of the README badges row (documenter.md §5). The `documenter` uses the sync-embedded `2.0.0` value, which the preceding re-sync (step 2) has just refreshed — never treat this prompt's (possibly stale) copy as the value source.
 4. Check whether `readme.badges` contains `agent-meta`: yes → re-render; no → do **not** add it automatically, only offer it (confirmation required, D2).
+5. **Post-upgrade cleanup (mandatory, issue #1341):** an upgrade is only done when the tree is explained, not just regenerated.
+   - **Backups:** list every `*.sync-backup-*` file left by the sync, diff each against the freshly generated file and flag project-specific lines the template replaced.
+   - **Lost project values:** diff the values from `.meta-config/project.yaml` (`variables.*`) against the provider context files at the project root and report each line a template overwrote.
+   - **Prune backups:** dry-run first — `python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --prune-sync-backups --dry-run` — then rerun without `--dry-run` (deletes only gitignored `*.sync-backup-*` files).
+   - **Drift gate:** `python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --check` (read-only, exit 1 on drift) to confirm the tree is fully in sync.
+   - **Artifact triage:** list every newly created or modified artifact (e.g. `.meta-viz/`, `graphify-out/`, `docs/INDEX.md`, the provider's `agent-meta-state.json`) with a recommendation: commit / add to `.gitignore` / delete (deleting needs confirmation, §3).
+   - **Close the loop:** end with the structured result block (STATUS + artifact list) — never finish an upgrade silently. Tests must not assert against generated files.
 
 This agent never writes README markup — the `documenter` is the sole writer of the badges row (B1).
 

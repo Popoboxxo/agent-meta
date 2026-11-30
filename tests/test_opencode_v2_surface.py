@@ -5584,9 +5584,24 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # `Claude/.claude/hooks/lib/hook_common.sh` and `Gemini/.agents/hooks/lib/hook_common.sh` renders);
 # slimming-golden/compact-golden unchanged. Digest recomputed from the rebaselined fixture bytes
 # with `_fixture_tree_sha256` (90aa968b.. -> 673f9e4b..). No assertion or whitelist weakened.
+# #1341 + 1.28.1 double rebaseline, 2026-11-30: #1341 post-upgrade cleanup docs
+# (agent-meta-manager 1.28.0 + /upgrade-meta command) and the 1.28.1 provider-literal
+# neutralisation (PR #1399) each re-pinned the same nine manager hashes (9 of 1232 keys
+# moved, 0 added/removed; both runs idempotency-ok in .meta-config/rebaseline-log.jsonl).
+# The ac01-baseline literal had been pinned to an intermediate state between the two
+# rebaselines (8d9088bb.., matches neither); corrected to the final tree digest
+# recomputed with `_fixture_tree_sha256` (b4273988.. -> 87e2905c..). slimming-golden /
+# compact-golden unchanged. No assertion or whitelist weakened.
+# Merge of origin/main (`5ef71ea4`, #1393 hook redaction) into `chore/cluster-parallel`
+# (#1245 + #1341 + #1399): both sides re-pinned ac01-baseline and the conflict was resolved by
+# re-deriving every literal from the merged fixture bytes with `_fixture_tree_sha256` instead of
+# copying either side (ac01-baseline 87e2905c../673f9e4b.. -> b4953751..; slimming-golden stays
+# b8e04d2f.. as on the branch, compact-golden 8b6efb0b.. unchanged). The merged `hashes.json`
+# carries the #1393 hook_common.sh entries in addition to the branch rebaselines (1232 keys,
+# 0 added/removed). No assertion or whitelist weakened; re-pin records intended output.
 _FIXTURE_TREES = {
-    "ac01-baseline": "673f9e4ba23130a4f530e114e203cace9434e0ae249997b9b27ae44e4f2e2a5b",
-    "slimming-golden": "09fadca4ca14f5bf5493531907cb23008e083cf56b5a984ddf87d445f22705a8",
+    "ac01-baseline": "b4953751313300e9e86f5c09d3a6e62682461627a743027704a3b7d9ee2af3d2",
+    "slimming-golden": "b8e04d2fd26e61247530d34fe9f0bd1a72d757a24593df0ed6cf19490f98d36b",
     "compact-golden": "8b6efb0b4d0984b604a97cdd0c228b6fdb8e8d7654b8c88cbdcb2be4ae219dad",
 }
 

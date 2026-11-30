@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "ac850d12345a6ff073228a11d419893ab66ddedf5f154779fc18bcb397dce186"
+_GOLDEN_CORPUS_SHA256 = "10f0be225db418fb409ca3077eef64adb2074ffd2a3d6d63416e5cbefc74f19d"
 
 
 def _golden_corpus_paths():
@@ -976,11 +976,14 @@ def test_golden_gate_file_untouched_by_this_issue():
     ``_GOLDEN_CORPUS_SHA256`` in a reviewed change (the historical commit-base
     pins were advanced the same way: ``6eeeff44`` -> ``e22b0ed4`` ->
     ``99be710e`` -> ``47e338cb`` -> ``6fde198b`` -> ``aee986c8`` ->
-    ``14efcb23`` -> ``a9f23fc4`` -> ``1adfabb8``; #1335 + T21:
+    ``14efcb23`` -> ``a9f23fc4`` -> ``1adfabb8`` -> ``10f0be22``; #1335 + T21:
     slimming-golden corpus rebaselined (payload attribution variant C + REQ
     gating); #1344: orchestrator 8.12.5 version pins in five goldens plus the
     equivalence-harness reason log; #1188: P3 render mirror — the equivalence
-    harness gained the P3 role-block cases, so the corpus pin advances).
+    harness gained the P3 role-block cases, so the corpus pin advances; #1399
+    (+ #1341): 1.28.1 rebaseline after the template cleanup — the equivalence
+    harness gained the #1341 cleanup reason-log entry and the
+    agent-meta-manager golden advanced, so the corpus pin follows).
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()

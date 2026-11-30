@@ -47,7 +47,8 @@ if hasattr(sys.stdout, "reconfigure"):
 
 # --doctor must not touch the installation, not even with bytecode caches
 # (IC-22 write boundary): decide before the first lib import.
-if "--doctor" in sys.argv[1:] or "--optimize-config" in sys.argv[1:] \
+if "--doctor" in sys.argv[1:] or "--health" in sys.argv[1:] \
+        or "--optimize-config" in sys.argv[1:] \
         or "--apply-config-patch" in sys.argv[1:]:
     sys.dont_write_bytecode = True
 
@@ -64,6 +65,7 @@ from lib.cli_commands import (
     _CONFIG_CANDIDATES,
     _SyncContext,
     _build_context,
+    _doctor_exit_code,
     _handle_activate_providers,
     _handle_apply_config_patch,
     _handle_audit_config,
@@ -140,7 +142,13 @@ def _normalize_check_dry_run(args) -> None:
 
 def _validate_doctor_flags(parser, args) -> None:
     """--strict / --provider / --out belong to --doctor; reject them elsewhere."""
+    if getattr(args, "doctor", False) and getattr(args, "health", False):
+        parser.error("--doctor and --health are separate modes; pick one")
     if getattr(args, "doctor", False):
+        return
+    if getattr(args, "health", False):
+        if args.out is not None:
+            parser.error("--out can only be used together with --doctor")
         return
     out_allowed = getattr(args, "optimize_config", False)
     stray = [flag for flag, used in (
@@ -149,6 +157,30 @@ def _validate_doctor_flags(parser, args) -> None:
         ("--out", args.out is not None and not out_allowed)) if used]
     if stray:
         parser.error(f"{', '.join(stray)} can only be used together with --doctor")
+
+
+def _handle_health(ctx: _SyncContext) -> None:
+    """Handle ``--health`` (issue #1389): additive read-only health report.
+
+    The four checks live in :func:`lib.doctor.run_health`; this handler only
+    prints them and maps severities to the existing doctor exit-code matrix
+    (ERROR -> 1, WARNING -> 1 only with ``--strict``, else 0).
+    """
+    from lib.doctor import print_doctor_json, print_health_text, run_health
+
+    ctx.read_only = True
+    ctx.mode = "health"
+    try:
+        report = run_health(ctx.project_root, ctx.agent_meta_root, ctx.config,
+                            providers=getattr(ctx.args, "provider", None))
+    except Exception as exc:  # noqa: BLE001 -- any internal failure -> exit 2
+        print(f"error: health.internal-error: {type(exc).__name__}", file=sys.stderr)
+        sys.exit(2)
+    if getattr(ctx.args, "json", False):
+        print_doctor_json(report)
+    else:
+        print_health_text(report)
+    sys.exit(_doctor_exit_code(report, bool(getattr(ctx.args, "strict", False))))
 
 
 def _validate_optimize_flags(parser, args) -> None:
@@ -327,6 +359,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                              "(doctor.out-outside-tmp-sink, doctor.tmp-sink.disabled). "
                              "The sync-pending check runs 'sync.py --check --dry-run' "
                              "(about 25 s).")
+    parser.add_argument("--health", action="store_true",
+                        help="Read-only installation health report (issue #1389): "
+                             "framework checkout, generated roles per active provider, "
+                             "version drift and *.sync-backup-* hygiene. Writes nothing. "
+                             "Exit 0 without ERROR (WARNING with --strict), 1 with ERROR, "
+                             "2 on runtime error. Use --json for doctor-findings-v1 JSON.")
     parser.add_argument("--strict", action="store_true",
                         help="With --validate: extension managed-block drift exits 1. "
                              "With --doctor: WARNING findings exit 1, an invalid registry "
@@ -925,6 +963,7 @@ _MODE_HANDLERS = [
     (lambda a: a.context_report, _handle_context_report),
     (lambda a: a.optimize_config, _handle_optimize_config),
     (lambda a: a.apply_config_patch is not None, _handle_apply_config_patch),
+    (lambda a: a.health, _handle_health),
     (lambda a: a.doctor, _handle_doctor),
     (lambda a: a.create_ext, _handle_create_ext),
     (lambda a: a.update_ext, _handle_update_ext),
@@ -955,7 +994,7 @@ _MODE_HANDLERS = [
 
 # Modes that run _build_context with dry_run forced on and stdout on stderr.
 _STDOUT_CLEAN_MODES = ("cleanup_preview", "prune_sync_backups", "context_report", "deactivation_status",
-                       "doctor", "optimize_config", "apply_config_patch", "status_artifacts",
+                       "doctor", "health", "optimize_config", "apply_config_patch", "status_artifacts",
                        "migrate_artifact_aliases")
 
 # Exit-code convention: 1 generic sync failure, 2 usage/doctor runtime,

@@ -6,6 +6,12 @@ detectors (:mod:`lib.doctor_detectors`) and returns a sorted
 :class:`DoctorReport`. The runner never writes a file: the sole write target of
 the doctor tool set (``--out`` in the tmp-sink) belongs to the CLI (Task 0d.3).
 
+Since issue #1389 :func:`run_health` adds a second, non-registry report
+(``sync.py --health``) with four stable ``doctor.health.*`` checks for the
+installation state itself (checkout, generated roles, version drift, sync
+backups). It reuses :class:`DoctorReport` / ``report_to_dict`` so the
+``--json`` contract stays one schema (``doctor-findings-v1``, ``summary.mode``).
+
 Severity rule (ADR-11, spec IC-22): effective severity = min(registry severity,
 level of the referenced check, UNVERIFIED cap per provider). Finding text is a
 registry template with bindings; artifact content only appears in ``quoted``
@@ -14,7 +20,10 @@ registry template with bindings; artifact content only appears in ``quoted``
 from __future__ import annotations
 
 import json
+import re
+from collections import Counter
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
@@ -42,6 +51,22 @@ REGISTRY_VERSION = 1
 CHECK_REGISTRY_INVALID = "doctor.registry-invalid"
 CHECK_DETECTOR_UNAVAILABLE = "doctor.detector-unavailable"
 CHECK_PROVIDER_FILTER = "doctor.provider-filter"
+# Issue #1389: additive read-only health mode (``sync.py --health``). The checks
+# are not registry entries: they describe the installation state itself, so they
+# always emit exactly one finding per check (INFO when healthy).
+SCHEMA_VERSION = "doctor-findings-v1"
+HEALTH_FRAMEWORK_CHECKOUT = "doctor.health.framework-checkout"
+HEALTH_GENERATED_ROLES = "doctor.health.generated-roles"
+HEALTH_VERSION_DRIFT = "doctor.health.version-drift"
+HEALTH_SYNC_BACKUPS = "doctor.health.sync-backups"
+# Thresholds mirror the sync-backup prune policy (scripts/lib/sync_pipeline.py:
+# SYNC_BACKUP_MAX_AGE_DAYS = 30, SYNC_BACKUP_MAX_TOTAL_PER_DIR = 30). They are
+# duplicated as plain constants to keep this read-only module independent of the
+# sync pipeline; a health finding only recommends the prune, it never deletes.
+HEALTH_BACKUP_MAX_AGE_DAYS = 30
+HEALTH_BACKUP_MAX_PER_DIR = 30
+HEALTH_EXCLUDED_DIRS = frozenset({".git", ".tmp"})
+_GITMODULE_PATH = re.compile(r"^\s*path\s*=\s*(.+?)\s*$", re.MULTILINE)
 SKIP_FIXED_IN = "fixed-in"
 SKIP_PREDICATE = "predicate"
 SKIP_UNAVAILABLE = "detector-unavailable"
@@ -70,6 +95,7 @@ class DoctorReport:
     skipped: tuple[tuple[str, str], ...]
     registry_version: int
     agent_meta_version: str
+    mode: str = "doctor"          # "doctor" (registry) | "health" (issue #1389)
 
 
 # ------------------------------------------------------------------- registry
@@ -274,10 +300,238 @@ def run_doctor(project_root: Path, agent_meta_root: Path, config: dict, *,
         agent_meta_version=version)
 
 
+# ---------------------------------------------------------------------- health
+
+def _health_finding(check: str, severity: Severity, file: str, message: str,
+                    suggestion: str, evidence: str) -> DoctorFinding:
+    """One health finding; ``issue_id`` is the stable check suffix."""
+    return DoctorFinding(
+        severity, check, file, message, suggestion,
+        issue_id=check.split("doctor.health.", 1)[-1],
+        verified_state="VERIFIED-SOURCE", fix_owner="project-config",
+        evidence=evidence, severity_registry=severity.value)
+
+
+def _shown(path: Path, project_root: Path) -> str:
+    try:
+        return path.relative_to(project_root).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def _check_framework_checkout(project_root: Path, agent_meta_root: Path) -> DoctorFinding:
+    """Check 1: the framework checkout exists and its submodule is initialized."""
+    required = (
+        agent_meta_root / "VERSION",
+        agent_meta_root / "config" / "known-issues.yaml",
+        agent_meta_root / "scripts" / "lib" / "doctor.py",
+    )
+    missing = [_shown(p, project_root) for p in required if not p.is_file()]
+    if missing:
+        return _health_finding(
+            HEALTH_FRAMEWORK_CHECKOUT, Severity.ERROR,
+            _shown(agent_meta_root, project_root),
+            f"framework checkout is incomplete (missing: {', '.join(missing)})",
+            "restore the agent-meta checkout (or re-run 'git submodule update "
+            "--init') before syncing",
+            "source: scripts/lib/doctor.py")
+    gitmodules = project_root / ".gitmodules"
+    declared = []
+    if gitmodules.is_file():
+        try:
+            paths = _GITMODULE_PATH.findall(gitmodules.read_text(encoding="utf-8"))
+        except OSError:
+            paths = []
+        declared = [p for p in paths if "agent-meta" in p]
+    for rel in declared:
+        sub = project_root / rel
+        if not sub.is_dir() or not any(sub.iterdir()):
+            return _health_finding(
+                HEALTH_FRAMEWORK_CHECKOUT, Severity.ERROR, rel,
+                f"agent-meta submodule '{rel}' is declared in .gitmodules but empty",
+                "run 'git submodule update --init --recursive'",
+                "source: scripts/lib/doctor.py")
+    return _health_finding(
+        HEALTH_FRAMEWORK_CHECKOUT, Severity.INFO,
+        _shown(agent_meta_root, project_root),
+        f"framework checkout present (VERSION {_agent_meta_version(agent_meta_root)}); "
+        f"{len(declared)} declared agent-meta submodule(s) initialized",
+        "", "source: scripts/lib/doctor.py")
+
+
+def _check_generated_roles(project_root: Path, agent_meta_root: Path, config: dict,
+                           caps_map: dict, providers: Sequence[str]) -> DoctorFinding:
+    """Check 2: every active provider has its generated role set on disk."""
+    try:
+        from .roles import resolve_active_roles
+
+        expected = set(resolve_active_roles(agent_meta_root, config))
+    except Exception:  # noqa: BLE001 -- a health check must never crash the mode
+        expected = set()
+    problems, counts = [], []
+    for provider in providers:
+        rel = (caps_map.get(provider) or {}).get("agents_dir")
+        if not rel:
+            problems.append(f"{provider}: no agents_dir capability")
+            continue
+        directory = project_root / str(rel)
+        if not directory.is_dir():
+            problems.append(f"{provider}: {rel} is missing")
+            continue
+        stems = {p.stem for p in directory.glob("*.md") if p.is_file()}
+        if not stems:
+            problems.append(f"{provider}: {rel} is empty")
+            continue
+        counts.append(f"{provider}={len(stems)}")
+        if expected:
+            missing = sorted(expected - stems)
+            if missing:
+                problems.append(
+                    f"{provider}: {len(missing)} configured role(s) missing "
+                    f"({', '.join(missing[:5])}{'...' if len(missing) > 5 else ''})")
+    if problems:
+        return _health_finding(
+            HEALTH_GENERATED_ROLES, Severity.ERROR, "",
+            "generated roles do not match the configured provider(s): "
+            + "; ".join(problems),
+            "re-run 'python scripts/sync.py' and check the provider "
+            "agents_dir configuration",
+            "source: scripts/lib/doctor.py")
+    return _health_finding(
+        HEALTH_GENERATED_ROLES, Severity.INFO, "",
+        f"generated roles present for every active provider "
+        f"({', '.join(counts)}; expected {len(expected)})",
+        "", "source: scripts/lib/doctor.py")
+
+
+def _project_side_version(project_root: Path, config: dict) -> tuple[str, str]:
+    """Return ``(version, source)`` as seen from the project installation."""
+    submodule_version = project_root / ".agent-meta" / "VERSION"
+    try:
+        text = submodule_version.read_text(encoding="utf-8").strip()
+    except OSError:
+        text = ""
+    if text:
+        return text, ".agent-meta/VERSION"
+    configured = config.get("agent-meta-version") or config.get("agent_meta_version")
+    if isinstance(configured, (str, int, float)) and str(configured).strip():
+        return str(configured).strip(), ".meta-config/project.yaml"
+    return "", ""
+
+
+def _check_version_drift(project_root: Path, agent_meta_root: Path,
+                         config: dict) -> DoctorFinding:
+    """Check 3: project-side agent-meta version vs checkout VERSION."""
+    checkout = _agent_meta_version(agent_meta_root)
+    project_version, source = _project_side_version(project_root, config)
+    if not project_version:
+        return _health_finding(
+            HEALTH_VERSION_DRIFT, Severity.WARNING, "",
+            f"project-side framework version is unknown (checkout is {checkout})",
+            "run a sync or set 'agent-meta-version' in .meta-config/project.yaml",
+            "source: scripts/lib/doctor.py")
+    if checkout == "unknown":
+        return _health_finding(
+            HEALTH_VERSION_DRIFT, Severity.WARNING, "",
+            f"checkout VERSION is unreadable; project records {project_version}",
+            "restore <agent-meta>/VERSION", "source: scripts/lib/doctor.py")
+    if project_version != checkout:
+        return _health_finding(
+            HEALTH_VERSION_DRIFT, Severity.ERROR, source,
+            f"version drift: project records {project_version} ({source}) "
+            f"but the checkout is {checkout}",
+            "re-run 'python scripts/sync.py' with the intended framework version",
+            "source: scripts/lib/doctor.py")
+    return _health_finding(
+        HEALTH_VERSION_DRIFT, Severity.INFO, source,
+        f"project version {project_version} matches the checkout ({source})",
+        "", "source: scripts/lib/doctor.py")
+
+
+def _iter_sync_backups(project_root: Path):
+    for path in project_root.rglob("*"):
+        if not path.is_file() or ".sync-backup-" not in path.name:
+            continue
+        parts = path.relative_to(project_root).parts
+        if HEALTH_EXCLUDED_DIRS.intersection(parts):
+            continue
+        yield path
+
+
+def _check_sync_backups(project_root: Path) -> DoctorFinding:
+    """Check 4: age/count of ``*.sync-backup-*`` siblings (WARNING only)."""
+    now = datetime.now(timezone.utc).timestamp()
+    backups = list(_iter_sync_backups(project_root))
+    if not backups:
+        return _health_finding(
+            HEALTH_SYNC_BACKUPS, Severity.INFO, "",
+            "no *.sync-backup-* files present", "",
+            "source: scripts/lib/doctor.py")
+    aged = [p for p in backups
+            if now - p.stat().st_mtime > HEALTH_BACKUP_MAX_AGE_DAYS * 86400]
+    per_dir = Counter(p.parent for p in backups)
+    crowded = {d: n for d, n in per_dir.items() if n > HEALTH_BACKUP_MAX_PER_DIR}
+    if aged or crowded:
+        worst = max(crowded, key=crowded.get) if crowded else aged[0].parent
+        reasons = []
+        if aged:
+            reasons.append(f"{len(aged)} older than {HEALTH_BACKUP_MAX_AGE_DAYS} days")
+        if crowded:
+            reasons.append(
+                f"{len(crowded)} director{'y' if len(crowded) == 1 else 'ies'} "
+                f"with more than {HEALTH_BACKUP_MAX_PER_DIR} files")
+        return _health_finding(
+            HEALTH_SYNC_BACKUPS, Severity.WARNING,
+            _shown(worst, project_root),
+            f"{len(backups)} *.sync-backup-* file(s): " + "; ".join(reasons),
+            "prune with 'python scripts/sync.py --prune-sync-backups --dry-run', "
+            "then without --dry-run",
+            "source: scripts/lib/doctor.py")
+    return _health_finding(
+        HEALTH_SYNC_BACKUPS, Severity.INFO, "",
+        f"{len(backups)} *.sync-backup-* file(s) within the retention policy "
+        f"(<= {HEALTH_BACKUP_MAX_AGE_DAYS} days, <= {HEALTH_BACKUP_MAX_PER_DIR} per directory)",
+        "", "source: scripts/lib/doctor.py")
+
+
+def run_health(project_root: Path, agent_meta_root: Path, config: dict, *,
+               providers: Sequence[str] | None = None) -> DoctorReport:
+    """Run the four additive health checks (issue #1389), read-only.
+
+    Unlike :func:`run_doctor` the report is not registry-driven: each check
+    always emits exactly one finding (INFO when healthy, ERROR/WARNING when
+    not). ``providers`` limits the generated-role check to the named active
+    providers; ``None`` checks all active providers of *config*.
+    """
+    project_root, agent_meta_root = Path(project_root), Path(agent_meta_root)
+    config = config if isinstance(config, dict) else {}
+    provider_config = load_providers_config(agent_meta_root, config)
+    names = get_active_providers(config, provider_config)
+    if providers is not None:
+        names = [p for p in names if p in set(providers)]
+    caps_map = merge_provider_mappings(
+        provider_config, load_provider_capabilities(agent_meta_root))
+    findings = [
+        _check_framework_checkout(project_root, agent_meta_root),
+        _check_generated_roles(project_root, agent_meta_root, config, caps_map, names),
+        _check_version_drift(project_root, agent_meta_root, config),
+        _check_sync_backups(project_root),
+    ]
+    return DoctorReport(
+        findings=tuple(_dedupe(findings)), skipped=(), registry_version=0,
+        agent_meta_version=_agent_meta_version(agent_meta_root), mode="health")
+
+
 # ---------------------------------------------------------------------- output
 
 def report_to_dict(report: DoctorReport) -> dict:
-    """JSON-serialisable form (superset of ``print_json_report``, doctor-findings-v1)."""
+    """JSON-serialisable form (doctor-findings-v1).
+
+    Fields: top-level ``findings`` (one object per finding) and ``summary``
+    (``total``/``errors``/``warnings``/``infos``, ``registry_version``,
+    ``agent_meta_version`` and, additive since issue #1389, ``mode``
+    (``doctor``|``health``) and ``schema`` = ``doctor-findings-v1``).
+    """
     findings = [{
         "severity": f.severity.value, "check": f.check, "file": f.file,
         "message": f.message, "suggestion": f.suggestion, "issue_id": f.issue_id,
@@ -294,6 +548,8 @@ def report_to_dict(report: DoctorReport) -> dict:
             "warnings": count(Severity.WARNING), "infos": count(Severity.INFO),
             "registry_version": report.registry_version,
             "agent_meta_version": report.agent_meta_version,
+            "mode": report.mode,
+            "schema": SCHEMA_VERSION,
             "skipped": [{"issue_id": i, "reason": r} for i, r in report.skipped],
             "severity": [{
                 "issue_id": f["issue_id"], "provider": f["provider"], "file": f["file"],
@@ -309,3 +565,19 @@ def print_doctor_json(report: DoctorReport) -> int:
     data = report_to_dict(report)
     print(json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True))
     return 1 if data["summary"]["errors"] else 0
+
+
+def print_health_text(report: DoctorReport) -> None:
+    """Human-readable health report on stdout (issue #1389)."""
+    counts: dict = {}
+    for finding in report.findings:
+        counts[finding.severity.value] = counts.get(finding.severity.value, 0) + 1
+    print("Health: {} check(s) | errors {} | warnings {} | infos {} | "
+          "agent-meta {}".format(
+              len(report.findings), counts.get("ERROR", 0), counts.get("WARNING", 0),
+              counts.get("INFO", 0), report.agent_meta_version))
+    for f in report.findings:
+        print(f"  {f.severity.value:<7} {f.check}")
+        print(f"          {f.message}")
+        if f.suggestion:
+            print(f"          fix: {f.suggestion}")

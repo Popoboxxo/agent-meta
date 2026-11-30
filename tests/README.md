@@ -61,6 +61,23 @@ Beispiele: `tests/test_provider_matrix_sync.py` (mehrfacher `sync.py`-Lauf) und
 dieselbe Änderung wie das Modul, damit Count-Shards und `subprocess-shard` nicht
 auseinanderlaufen.
 
+## AC-26 allowlist
+
+`AC-26` friert den Property-Baum von `config/project-config.schema.json` ein:
+das ORCHESTRATOR-TOPOLOGY-Gate meldet jede neu hinzugekommene Property als
+Drift (`tests/test_orchestrator_topology_docs.py`, Block
+`_AC26_ALLOWED_NEW_PROPERTY_PREFIXES`).
+
+Ein Eintrag dort ist nur richtig, wenn die neue Sektion eine **bewusst
+separate Config-Welle** ist und nicht Teil des Topology-Gates — nicht als
+Abkürzung für „Test ist rot". Begründung als Präfix + Issue-Nummer + ein Satz,
+warum die Sektion eigenständig ist, und zwar an beiden Stellen: im
+Tupel-Kommentar und im Kommentar über dem Golden-Doku-Block.
+
+Der Gate bleibt scharf: alles außerhalb der Allowlist ist weiterhin AC-26-Drift
+und läuft über die Golden-Baseline bzw. `_SCHEMA_BASELINE_COMMIT` — nie über
+einen zusätzlichen Allowlist-Eintrag.
+
 ## Shard-Balance
 
 Die `test`-Shards sind **kein** reiner Count-Split. 17 Dateien sind
