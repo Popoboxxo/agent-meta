@@ -1532,7 +1532,8 @@ class ConfigManager:
             data = yaml_safe_load(fh)
         return data if data is not None else {}
 
-    def write(self, key: str, data: Any, *, allow_lossy: bool = False) -> dict:
+    def write(self, key: str, data: Any, *, allow_lossy: bool = False,
+              roundtrip_guard: bool = False) -> dict:
         """Write a Python object back as YAML using atomic replace + backup.
 
         Returns a status dict describing where the backup was stored.
@@ -1542,6 +1543,10 @@ class ConfigManager:
         reorder mapping keys is aborted with :class:`YamlRoundTripLoss`
         (mapped to HTTP 400) so hand-authored comments are never silently
         destroyed.
+
+        ``roundtrip_guard`` extends the abort-on-lossy-save guard to any key,
+        independent of whether the segment patch applied (used by the fleet
+        ``put-config`` handler, never set by the admin UI).
         """
         if self.mode != "super_admin" and key in SUPER_ADMIN_FILES and key not in PROJECT_FILES:
             raise SecurityError(f"Cannot write super-admin config '{key}' in project mode.")
@@ -1604,7 +1609,8 @@ class ConfigManager:
         # project.yaml keeps its comments by construction and must not be
         # rejected for a changed section. ai-providers keeps its historical
         # always-guarded behaviour (no segment patch is attempted for it).
-        guarded_key = key == "ai-providers" or (key == "project" and patched is None)
+        guarded_key = (key == "ai-providers" or roundtrip_guard
+                       or (key == "project" and patched is None))
         if guarded_key and path.exists():
             from lib.yaml_roundtrip import assert_roundtrip_preserved
 
@@ -1676,7 +1682,23 @@ class ConfigManager:
         """
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_UTC")
         backup_path = path.with_suffix(path.suffix + f".bak.{stamp}")
-        backup_path.write_bytes(path.read_bytes())
+        data = path.read_bytes()
+        # Backups may hold secrets: create 0600 up front (no looser window)
+        # and fchmod so the result is independent of the process umask.
+        fd = os.open(backup_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            try:
+                os.fchmod(fd, 0o600)
+            except (AttributeError, OSError):  # pragma: no cover - platform-dependent
+                pass  # best-effort; os.open(0o600) already caps the mode
+            with os.fdopen(fd, "wb") as fh:
+                fd = -1
+                fh.write(data)
+        except BaseException:
+            if fd >= 0:
+                os.close(fd)
+            backup_path.unlink(missing_ok=True)  # never leave a partial backup
+            raise
         return str(backup_path.name)
 
     @staticmethod
@@ -4736,26 +4758,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # partial write (WP3 / #730). The merge result must be persisted
             # explicitly — it used to be discarded, silently dropping every
             # full-document save while still reporting success.
-            self._assert_project_update_writable(body, existing)
-            if isinstance(body, dict):
-                # REV-R4: the project provider-options surface channel is
-                # validated server-side before any disk write.
-                self._validate_project_provider_options(body.get("provider-options"))
-                # IC-01 (2a review fix): reject out-of-enum context-profile
-                # values before the merge so a bad full-document save 400s
-                # without persisting anything.
-                self._guard_context_profile_write(
-                    "context-profile", body.get("context-profile"))
-                self._guard_context_profile_write(
-                    "provider-overrides", body.get("provider-overrides"))
-                # RF5: the full-document save must not smuggle in a
-                # test-environments/environments combination that would abort
-                # the next sync — check the merge result before writing.
-                if "commit" in body:
-                    self._guard_commit_write(self._deep_merge(existing, body))
-                if "test-environments" in body or "environments" in body:
-                    self._guard_test_environments_config(
-                        self._deep_merge(existing, body))
+            self._validate_project_document(body, existing)
             result = self.__class__.config_manager.write(
                 "project", self._deep_merge(existing, body),
                 allow_lossy=allow_lossy)
@@ -6250,6 +6253,35 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         ]
         self._assert_project_sections_writable(changed_readonly)
 
+    def _validate_project_document(self, body: Any, existing: dict) -> None:
+        """Validate a full-document ``project.yaml`` update before writing.
+
+        Shared by the Admin UI (``PUT /api/config/project``) and the fleet
+        ``put-config`` handler (AC-53). Raises ``ValueError`` on rejection;
+        mutates nothing. Deliberately excludes the model-block guard
+        (partial-section path only) and any removed-section check.
+        """
+        self._assert_project_update_writable(body, existing)
+        if isinstance(body, dict):
+            # REV-R4: the project provider-options surface channel is
+            # validated server-side before any disk write.
+            self._validate_project_provider_options(body.get("provider-options"))
+            # IC-01 (2a review fix): reject out-of-enum context-profile
+            # values before the merge so a bad full-document save 400s
+            # without persisting anything.
+            self._guard_context_profile_write(
+                "context-profile", body.get("context-profile"))
+            self._guard_context_profile_write(
+                "provider-overrides", body.get("provider-overrides"))
+            # RF5: the full-document save must not smuggle in a
+            # test-environments/environments combination that would abort
+            # the next sync — check the merge result before writing.
+            if "commit" in body:
+                self._guard_commit_write(self._deep_merge(existing, body))
+            if "test-environments" in body or "environments" in body:
+                self._guard_test_environments_config(
+                    self._deep_merge(existing, body))
+
     def _write_project_section(self) -> None:
         """Partial update of one top-level section of ``project.yaml``."""
         body = self._read_body()
@@ -7189,12 +7221,67 @@ def _fleet_trigger_sync_handler(args: Mapping[str, Any]) -> dict:
     }
 
 
+def _fleet_put_config_handler(args: Mapping[str, Any]) -> dict:
+    """Apply a fleet ``put-config`` write command to ``project.yaml`` (IC-15).
+
+    Runs in the write worker after ``accepted``. Every rejection is an
+    ``error`` result; nothing is written unless all checks pass. The write
+    always uses the round-trip guard, with no remote lossy opt-in (AC-45).
+    """
+    _ensure_scripts_on_path(AdminRequestHandler.root)
+    from lib.fleet_client import (  # type: ignore[import]
+        REMOTE_WRITE_ALLOWLIST,
+        apply_config_ops,
+        config_file_sha256,
+    )
+    from lib.redaction import redact_text  # type: ignore[import]
+    from lib.yaml_roundtrip import YamlRoundTripLoss  # type: ignore[import]
+
+    def _error(code: str, message: str) -> dict:
+        return {"status": "error", "result": None,
+                "error": {"code": code, "message": redact_text(str(message))[:200]}}
+
+    try:
+        config_manager = AdminRequestHandler.config_manager
+        path = config_manager.resolve_path("project")
+        if not path.exists() or not hmac.compare_digest(
+                config_file_sha256(path), str(args.get("base_sha256", ""))):
+            return _error("base_hash_mismatch", "project.yaml changed since get-config")
+        existing = config_manager.read("project")
+        if not isinstance(existing, dict):
+            existing = {}
+        try:
+            new = apply_config_ops(existing, args["ops"], REMOTE_WRITE_ALLOWLIST)
+        except ValueError as exc:
+            return _error("invalid_args", str(exc))
+        try:
+            handler = AdminRequestHandler.__new__(AdminRequestHandler)
+            handler._assert_project_sections_writable(set(existing) - set(new))
+            handler._validate_project_document(new, existing)
+        except ValueError as exc:
+            return _error("invalid_config", str(exc))
+        try:
+            res = config_manager.write("project", new, roundtrip_guard=True)
+        except YamlRoundTripLoss:
+            # No remote opt-in: do not forward the UI-oriented resend hint.
+            return _error("comments_lost",
+                          "Write refused: it would drop comments or change key "
+                          "order (file with comments not patchable, comment in a "
+                          "changed section, or commented section deleted). "
+                          "Edit locally.")
+        return {"status": "ok", "result": {"backup": res.get("backup")}, "error": None}
+    except Exception as exc:  # noqa: BLE001 - details only to the server log
+        print(f"  !  Fleet put-config failed: {type(exc).__name__}", file=sys.stderr)
+        return _error("internal_error", "put-config failed")
+
+
 def _fleet_write_handlers() -> dict[str, Callable[[Mapping[str, Any]], Mapping[str, Any]]]:
     """Write-command handler table injected into ``FleetClient`` (IC-14, PA-4).
 
-    Phase 3 exposes ``trigger-sync`` only; ``put-config`` is added in Phase 4.
+    Phase 4 adds ``put-config`` next to ``trigger-sync``.
     """
-    return {"trigger-sync": _fleet_trigger_sync_handler}
+    return {"trigger-sync": _fleet_trigger_sync_handler,
+            "put-config": _fleet_put_config_handler}
 
 
 class AdminServer:

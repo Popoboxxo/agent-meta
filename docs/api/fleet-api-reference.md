@@ -1,7 +1,8 @@
-# Fleet-Server API-Referenz (F1 und F2 Phase 3)
+# Fleet-Server API-Referenz (F1, F2 Phase 3 und 4)
 
 Technische Referenz der Fleet-Wire-API aus `SPEC-FLEET-SERVER-2026-10-23` (IC-7, IC-8, IC-9,
-IC-11, IC-14) für **Phase 1** (Read-Pfad) und **F2 Phase 3** (Schreibpfad `trigger-sync`).
+IC-11, IC-14, IC-15) für **Phase 1** (Read-Pfad), **F2 Phase 3** (Schreibpfad `trigger-sync`)
+und **F2 Phase 4** (`put-config`).
 Adressaten sind Implementierer von Instanz-Client, Dashboard und Reverse-Proxy.
 
 - **Gegenstand:** HTTP(S)-Endpunkte, Authentisierung, Wire-Schemas, Kommandozustand, Fehlercodes,
@@ -14,8 +15,7 @@ Adressaten sind Implementierer von Instanz-Client, Dashboard und Reverse-Proxy.
   wörtlich aus `fleet_protocol.SCHEMAS` übernommen (nur eingerückt), damit Doku und Code nicht
   auseinanderlaufen.
 - **Nicht Gegenstand:** CLI (`issue-token`, `rotate-token`, `revoke`, `list`, `serve`) — Flags und
-  Abläufe stehen in `--help`, in der Howto `docs/howto/fleet-server.md` und in der Spec (IC-6);
-  `put-config` gehört zu Phase 4 und ist hier nur Vorwärtsverweis.
+  Abläufe stehen in `--help`, in der Howto `docs/howto/fleet-server.md` und in der Spec (IC-6).
 
 ---
 
@@ -212,8 +212,7 @@ Liveness der Zielinstanz prüfen → einreihen → bis zu 20 s auf ein Ergebnis 
 - `200` mit dem Kommandozustand, sobald ein Terminalzustand erreicht ist.
 - `202` mit dem Kommandozustand `accepted` (Phase 3; in F1 sind nur Lese-Kommandos erlaubt,
   die direkt terminal werden).
-- `400 unknown_command` für einen unbekannten Typ und für `put-config` in Phase 3
-  („write commands are not enabled in F1" gilt nur noch für Phase 4).
+- `400 unknown_command` für einen unbekannten Typ (`put-config` ist ab Phase 4 bekannt).
 - `409 instance_offline`, wenn die Instanz `offline` oder `never` ist.
 - `503 queue_full`, wenn die Queue der Instanz 16 Einträge hält.
 - `504 command_timeout`, wenn nach 20 s weder `accepted` noch ein Terminalzustand vorliegt; das
@@ -275,7 +274,40 @@ Ablauf und Status-Mapping:
   ein paralleler Admin-UI-Sync bleiben unverändert und werden vom Fleet-Gate weder erkannt noch
   blockiert (R-16/PA-8, D11).
 
-`put-config` (Phase 4) nutzt dieselbe Gate-Kette; Args/Ack-Result siehe Spec IC-15.
+### 5.6 `put-config` (ab Phase 4)
+
+Gleiche Gate-Kette wie 5.5 (Write-Token, `allow_remote_write`, Liveness, `confirm_nonce`; der Nonce
+ist an Instanz, Typ und `args` gebunden). Eine unbekannte `<id>` → `404 unknown_route`.
+
+```json
+{"type": "put-config",
+ "args": {"key": "project", "base_sha256": "<64 Hex, klein>",
+          "ops": [{"op": "set", "path": "dod-preset", "value": "rapid-prototyping"},
+                  {"op": "delete", "path": "model-overrides.developer"}]},
+ "confirm_nonce": "<nonce>"}
+```
+
+- `args` hat genau die Schlüssel `key` (nur `"project"`), `base_sha256` (Hash aus `get-config`,
+  Feld `sha256`) und `ops` (1 bis 20 Einträge). `set` hat genau `op`, `path`, `value`; `delete`
+  genau `op`, `path`. Pfade: punktgetrennte Schlüssel aus `[A-Za-z0-9_-]`.
+- Ok-Result **ausschließlich** `{"backup": "<basename>"|null}` (Basename, kein Pfad; liegt neben
+  `.meta-config/project.yaml`). Kein Feld `comments_lost`.
+- Prüfreihenfolge instanzseitig: Form (`invalid_args`), Pfade (`path_not_writable`), Werte
+  (`redacted_value`) — jeweils `rejected` **vor** `accepted`. Danach `error` nach `accepted`:
+  `base_hash_mismatch`, `invalid_args` (auch Fehler aus `apply_config_ops`, z. B. fehlender Pfad
+  oder `set` in einen leeren Abschnitt), `invalid_config` (Validierung des zusammengeführten
+  Dokuments, dieselben sechs Prüfungen wie die Admin-UI), `comments_lost` (Schreiben würde Kommentare
+  verlieren oder die Schlüsselreihenfolge ändern: Datei nicht patchbar UND enthält Kommentare
+  (oder die Reihenfolge ändert sich), Kommentar innerhalb eines
+  geänderten Top-Level-Abschnitts, Löschen eines kommentierten Abschnitts; Datei unverändert,
+  kein Backup, kein Remote-Opt-in; feste Meldung: "Write refused: it would drop comments or change key order (file with comments not patchable, comment in a changed section, or commented section deleted). Edit locally."), `internal_error`. Backups werden mit Modus `0600` angelegt (R-20).
+- Allowlist, Sperrliste und Kommentar-Semantik: Howto, Abschnitt „Schreibpfad (Phase 4:
+  Remote-Config-Edit)". Ein Restfenster zwischen Hash-Prüfung und Schreiben bleibt (keine
+  Dateisperre; Admin-UI-Writes nicht über `base_sha256` gesichert).
+- `error.message` ist nur bei `error`-Acks nach `accepted` redigiert und auf 200 Zeichen gekürzt;
+  `rejected`-Acks sind weder gekürzt noch redigiert.
+- Redaktionsmarker: `[REDACTED]` oder jede Folge `***` im Wert. Ein `set` auf den aktuellen Wert
+  ist ein No-op mit `ok` und Backup.
 
 ---
 
@@ -364,13 +396,13 @@ Health-Regel (instanzseitig gebildet, serverseitig nur gespeichert): `error`, we
 
 Kommando-Args: `get-logs` `{"source": "sync"|"admin-server", "lines": 1..200}`;
 `get-config` `{"key": "project"}`; `trigger-sync` `{"mode": "validate"|"run"}` (ab Phase 3);
-`put-config` siehe Spec IC-15 (Phase 4).
+`put-config` `{"key": "project", "base_sha256": <64 Hex>, "ops": [≤ 20]}` (ab Phase 4, Abschnitt 5.6).
 
 Ack-Results: `get-logs` `{"source", "lines": [string]}` (≤ 64 KiB);
 `get-config` `{"key": "project", "config": <redigiertes Mapping>, "sha256": "<sha256 hex>"}`
 (≤ 512 KiB); `trigger-sync` `{"exit_code", "tail": [≤ 50 Zeilen]}` (ab Phase 3, `tail` je Zeile
 redigiert und auf 2000 Zeichen gekürzt);
-`put-config` `{"backup": string|null}` (Phase 4). Results werden weder in die Registry noch ins Audit
+`put-config` ausschließlich `{"backup": string|null}` (Basename, ab Phase 4). Results werden weder in die Registry noch ins Audit
 geschrieben.
 
 ### 6.4 `fleet-ack-v1`
@@ -506,7 +538,7 @@ erstmals auftritt.
 | `instance_offline` | 409 | Kommando an eine `offline`- oder `never`-Instanz | 1 |
 | `payload_too_large` | 413 | `Content-Length` fehlt oder über dem Body-Limit (Abschnitt 9) | 1 |
 | `schema_invalid` | 400 | `validate_payload` meldet Fehler, `args` kein Objekt, Body kein JSON-Objekt, abgeschnittener Body, unerlaubter Ack-Übergang | 1 |
-| `unknown_command` | 400 | Typ nicht in `READ_COMMANDS ∪ WRITE_COMMANDS`; ab Phase 3 gilt das nur noch für `put-config` | 1 |
+| `unknown_command` | 400 | Typ nicht in `READ_COMMANDS ∪ WRITE_COMMANDS`; `put-config` ist ab Phase 4 bekannt | 1 |
 | `confirmation_required` | 428 | **Phase 3**: `confirm_nonce` fehlt/ungültig/verbraucht; der Body enthält einen neuen Nonce und `expires_in` | 3 |
 | `busy` | 503 | Verbindungslimit (288) erreicht — Antwort nur unter Plain-HTTP; unter TLS wird ohne Antwort geschlossen | 1 |
 | `busy` | 503 | kein freier Poll-Slot (256 belegt), aus dem Worker nach erfolgreicher Authentisierung | 1 |
@@ -715,7 +747,8 @@ dokumentiert, damit Leser nicht über sie stolpern. Sie sind **nicht** durch die
 
 ## Querverweise
 
-- Spec: `docs/specs/2026-10-23-fleet-server-spec.md` (IC-7, IC-8, IC-9, IC-11, IC-14)
+- Spec: `docs/specs/2026-10-23-fleet-server-spec.md` (IC-7, IC-8, IC-9, IC-11, IC-14, IC-15)
 - Betrieb, Enrollment, TLS/Pinning, Rotation, Write-Token, Reverse-Proxy-Logging und Rollback:
-  `docs/howto/fleet-server.md` (Schreibpfad: Abschnitt „Schreibpfad (Phase 3: Remote-Sync)")
+  `docs/howto/fleet-server.md` (Schreibpfad: Abschnitte „Schreibpfad (Phase 3: Remote-Sync)" und „Schreibpfad (Phase 4:
+  Remote-Config-Edit)")
 - Dashboard: `docs/ui/fleet-ui.html` (CSP und Rendering-Regeln in Spec IC-13)
