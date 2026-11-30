@@ -346,8 +346,10 @@ class TestPutConfigHandler(_RootCase):
         self.assertNotIn("allow_lossy", _FLEET_CLIENT_PATH.read_text(encoding="utf-8"))
         handler_src = textwrap.dedent(
             inspect.getsource(_load_admin_server()._fleet_put_config_handler))
-        # The handler docstring mentions the word "allow_lossy" ("never ..."), so
-        # the code-level check inspects the AST: no keyword, name or attribute.
+        # The handler (docstring included) must not mention the opt-out at all;
+        # the AST check below additionally covers keyword, name and attribute.
+        self.assertNotIn("allow_lossy", handler_src)
+        self.assertNotIn("ALLOW_LOSSY_KEY", handler_src)
         tree = ast.parse(handler_src)
         func = tree.body[0]
         docstring = ast.get_docstring(func, clean=False)
@@ -376,7 +378,13 @@ class TestPutConfigHandler(_RootCase):
             [_set("model-overrides.developer", "y")], base=before_sha)
         self.assertEqual(terminal["status"], "error")
         self.assertEqual(terminal["error"]["code"], "comments_lost")
-        self.assertNotIn("allow", terminal["error"]["message"].lower())
+        message = terminal["error"]["message"]
+        self.assertNotIn("allow", message.lower())
+        self.assertNotIn("__", message)
+        self.assertLessEqual(len(message), 200)
+        self.assertNotIn("not patchable without losing comments", message)
+        for needle in ("comments", "key order", "Edit locally"):
+            self.assertIn(needle, message)
         self.assertEqual(_sha(self.project_path), before_sha)
         self.assertEqual(self.project_path.read_bytes(), before_bytes)
         self.assertEqual(self.backups(), before_backups)
@@ -391,10 +399,22 @@ class TestPutConfigHandler(_RootCase):
             [_set("model-overrides.developer", "y")], base=before_sha)
         self.assertEqual(terminal["status"], "error", terminal)
         self.assertEqual(terminal["error"]["code"], "comments_lost")
+        self.assertIn("comment in a changed section", terminal["error"]["message"])
         self.assertEqual(_sha(self.project_path), before_sha)
         self.assertEqual(self.project_path.read_bytes(), before_bytes)
         self.assertEqual(self.backups(), before_backups)
         self.assertEqual(self.tmp_files(), [])
+
+    def test_r20_backup_mode_0600_under_permissive_umask(self) -> None:
+        self.make_root("patchable")
+        old = os.umask(0o000)
+        try:
+            _first, terminal = self.run_put([_set("model-overrides.developer", "y")])
+        finally:
+            os.umask(old)
+        self.assertEqual(terminal["status"], "ok", terminal)
+        backup = self.project_path.parent / terminal["result"]["backup"]
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
 
     def test_ac45_patchable_commented_file_writes_comment_preserving(self) -> None:
         self.make_root("patchable")
@@ -671,6 +691,26 @@ class TestConfigManagerRoundtripGuard(_RootCase):
         self.assertEqual(stat.S_IMODE(self.project_path.stat().st_mode), 0o600)
         self.assertEqual(yaml.safe_load(self.project_path.read_text(encoding="utf-8"))
                          ["model-overrides"], {"developer": "changed"})
+
+    def test_r20_config_manager_backup_mode_0600_under_permissive_umask(self) -> None:
+        mgr = self._manager("plain")
+        old = os.umask(0o000)
+        try:
+            res = mgr.write("project", self._changed(mgr.read("project")))
+        finally:
+            os.umask(old)
+        backup = self.project_path.parent / res["backup"]
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+
+    def test_r20_backup_written_completely_when_fchmod_fails(self) -> None:
+        for exc in (OSError("no fchmod"), AttributeError("no fchmod")):
+            with self.subTest(exc=type(exc).__name__):
+                mgr = self._manager("plain")
+                original = self.project_path.read_bytes()
+                with mock.patch.object(os, "fchmod", side_effect=exc):
+                    res = mgr.write("project", self._changed(mgr.read("project")))
+                backup = self.project_path.parent / res["backup"]
+                self.assertEqual(backup.read_bytes(), original)
 
     def test_default_write_unchanged_for_commented_project(self) -> None:
         # Admin UI default path: a patchable commented file is written as before;

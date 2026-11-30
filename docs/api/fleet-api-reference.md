@@ -300,7 +300,7 @@ ist an Instanz, Typ und `args` gebunden). Eine unbekannte `<id>` → `404 unknow
   verlieren oder die Schlüsselreihenfolge ändern: Datei nicht patchbar UND enthält Kommentare
   (oder die Reihenfolge ändert sich), Kommentar innerhalb eines
   geänderten Top-Level-Abschnitts, Löschen eines kommentierten Abschnitts; Datei unverändert,
-  kein Backup, kein Remote-Opt-in), `internal_error`.
+  kein Backup, kein Remote-Opt-in; feste Meldung: "Write refused: it would drop comments or change key order (file with comments not patchable, comment in a changed section, or commented section deleted). Edit locally."), `internal_error`. Backups werden mit Modus `0600` angelegt (R-20).
 - Allowlist, Sperrliste und Kommentar-Semantik: Howto, Abschnitt „Schreibpfad (Phase 4:
   Remote-Config-Edit)". Ein Restfenster zwischen Hash-Prüfung und Schreiben bleibt (keine
   Dateisperre; Admin-UI-Writes nicht über `base_sha256` gesichert).

@@ -905,8 +905,8 @@ Schlüsselreihenfolge ändern. Das tritt auf, wenn
 
 Erhalten bleiben nur Kommentare in Spalte 0 oberhalb eines Schlüssels sowie alle Kommentare
 unveränderter Abschnitte. Bei `comments_lost` bleibt die Datei unverändert, es entsteht **kein
-Backup**, und es gibt **kein Remote-Opt-in** (`allow_lossy` wird nie übergeben; die Meldung ist
-fest).
+Backup**, und es gibt **kein Remote-Opt-in** (es wird nie ein verlustbehaftetes Schreiben angeboten; die Meldung ist
+fest und benennt die Fälle: "Write refused: it would drop comments or change key order (file with comments not patchable, comment in a changed section, or commented section deleted). Edit locally.").
 
 **Abhilfe:** Datei vor Ort manuell bearbeiten oder die Kommentare bewusst entfernen.
 
@@ -914,7 +914,7 @@ fest).
 
 Ok-Result ausschließlich `{"backup": "<basename>"}`. `backup` ist ein **Basename**, kein Pfad
 (`project.yaml.bak.<UTC-Zeitstempel>`), oder `null`. Ein `set` auf den bereits vorhandenen Wert
-ist ein No-op und liefert trotzdem `ok` mit Backup. Das Backup erbt umask-abhängige Rechte (R-20).
+ist ein No-op und liefert trotzdem `ok` mit Backup. Das Backup wird mit Modus `0600` angelegt (R-20, umask-unabhängig).
 
 | Code | Zustand | Ursache |
 |---|---|---|
@@ -954,7 +954,7 @@ Handler `_fleet_put_config_handler` aus `scripts/admin-server.py` auf einem Wegw
 | Wiederherstellung | `cp .meta-config/<backup> .meta-config/project.yaml`, `chmod 600` | Datei-SHA-256 identisch mit dem Stand vor dem Lauf |
 | 2. **patchbare** kommentierte Datei (Kommentare in Spalte 0 über Top-Level-Schlüsseln) | `set model-overrides.developer y` | Terminal-Ack `ok`; Ergebnis byte-identisch zum Original mit genau der einen geänderten Zeile (alle Kommentare und die Schlüsselreihenfolge erhalten, AC-45); Modus `0600` |
 | Gegenprobe gesperrter Pfad | `set fleet.enabled false` | `rejected` / `path_not_writable`; Datei unverändert, kein Backup |
-| 3. **nicht patchbare** Datei (Anker/Alias plus Kommentar) | `set dod-preset rapid-prototyping` | Terminal-Ack `error` / `comments_lost` (Meldung: `project.yaml is not patchable without losing comments; edit the file locally`); `config_file_sha256` vor und nach dem Lauf identisch, kein Backup |
+| 3. **nicht patchbare** Datei (Anker/Alias plus Kommentar) | `set dod-preset rapid-prototyping` | Terminal-Ack `error` / `comments_lost` (Meldung im Lauf noch der alte Text `project.yaml is not patchable without losing comments; edit the file locally`; seither der Text aus dem Abschnitt „Schreibpfad (Phase 4)" oben, der die Fälle benennt); `config_file_sha256` vor und nach dem Lauf identisch, kein Backup |
 
 Hinweis zum Wegwerf-Projekt: der Schreibvorgang gibt auf stderr Schema-Warnungen
 (`'project' is a required property` u. ä.) aus, weil die Fixture-Datei bewusst minimal ist; sie
@@ -969,16 +969,16 @@ brechen das Schreiben nicht ab.
 | `_guard_model_block_write` im Fleet-Handler | 0 (einziger Aufruf in `_write_project_section`) |
 | `_guard_commit_write(` / `_guard_test_environments_config(` in `_route_put_config` | je 0 |
 | `REMOTE_NEVER_WRITABLE` | genau die 11 Schlüssel aus IC-15 |
-| `roundtrip_guard=True` | 1 Aufruf (Fleet-Handler, `admin-server.py:7248`) |
-| `allow_lossy` im Fleet-Handler-Code / in `fleet_client.py` | 0 Code-Treffer in beiden; im Handler nur das Wort im Docstring (`never allow_lossy`) |
+| `roundtrip_guard=True` | 1 Aufruf (in `_fleet_put_config_handler`) |
+| `allow_lossy` im Fleet-Handler-Code / in `fleet_client.py` | 0 Treffer in beiden, auch im Docstring des Handlers |
 | Zeilen | `fleet_client.py` 873 (Grenze 900), `fleet-server.py` 1442 (1500), `redaction.py` 153 (250), `fleet_protocol.py` 350 (350), `fleet-ui.html` 1474 |
 
 **Browser-Smoke (2026-11-30):** Der Dashboard-Dialog „Config bearbeiten" wurde im Browser gegen
 einen echten Server bedient: 5 Szenarien PASS (Screenshots unter `.tmp/smoke/`, nicht
 eingecheckt). Nach einem fehlgeschlagenen `get-config` leert sich der Editor selbst (Hash,
 Op-Zeilen und „Absenden" verschwinden, nur die Fehlermeldung bleibt), damit kein veralteter
-`base_sha256` abgesendet werden kann. Backups erben die umask: im Smoke hatte das Backup Modus
-`0664`, die `project.yaml` `0600` (R-20); der Backup-Modus ist also nicht garantiert `0600`.
+`base_sha256` abgesendet werden kann. Im Smoke hatte das Backup noch Modus `0664` (umask); seither
+legt `ConfigManager._backup` Backups mit `0600` an (R-20, umask-unabhängig, siehe Spec-Errata).
 
 **Nicht Teil dieser Läufe:** die Varianten `instance_offline` und widerrufene Instanz (`revoked`)
 wurden im Browser nicht getestet; die Dialoglogik dafür ist nur durch Tests
@@ -997,8 +997,9 @@ wurden im Browser nicht getestet; die Dialoglogik dafür ist nur durch Tests
 - **Write-Token im Proxy-Log (RVW-6, AC-55):** Der Reverse-Proxy darf `X-Fleet-Write-Token` nicht
   im Klartext protokollieren oder muss ihn maskieren (Abschnitt „Reverse-Proxy: Write-Token nicht
   ins Log").
-- **Dateirechte (R-20, RVW-8):** Backup- und `.tmp`-Dateien erben umask-abhängige Rechte und
-  können `admin-ui.token` enthalten; Verzeichnis `.meta-config/` entsprechend schützen.
+- **Dateirechte (R-20, RVW-8):** Backups (`*.bak.*`) werden mit `0600` angelegt (umask-unabhängig);
+  die kurzlebige `.tmp`-Datei vor `os.replace` erbt die umask, das Ergebnis wird auf `0600` gesetzt.
+  Ältere Backups können weiterhin lockerere Rechte haben; Verzeichnis `.meta-config/` schützen.
 - **Kein Inhalts-Fingerabdruck im Audit (R-19, RVW-7):** Geänderte Keys sind nur über die max. 5
   Backups rekonstruierbar.
 - **Dashboard (R-18, RVW-11):** CSP mit `'unsafe-inline'` und `sessionStorage` für das

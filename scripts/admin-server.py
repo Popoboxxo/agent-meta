@@ -1682,7 +1682,23 @@ class ConfigManager:
         """
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_UTC")
         backup_path = path.with_suffix(path.suffix + f".bak.{stamp}")
-        backup_path.write_bytes(path.read_bytes())
+        data = path.read_bytes()
+        # Backups may hold secrets: create 0600 up front (no looser window)
+        # and fchmod so the result is independent of the process umask.
+        fd = os.open(backup_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            try:
+                os.fchmod(fd, 0o600)
+            except (AttributeError, OSError):  # pragma: no cover - platform-dependent
+                pass  # best-effort; os.open(0o600) already caps the mode
+            with os.fdopen(fd, "wb") as fh:
+                fd = -1
+                fh.write(data)
+        except BaseException:
+            if fd >= 0:
+                os.close(fd)
+            backup_path.unlink(missing_ok=True)  # never leave a partial backup
+            raise
         return str(backup_path.name)
 
     @staticmethod
@@ -7210,7 +7226,7 @@ def _fleet_put_config_handler(args: Mapping[str, Any]) -> dict:
 
     Runs in the write worker after ``accepted``. Every rejection is an
     ``error`` result; nothing is written unless all checks pass. The write
-    always uses the round-trip guard and never ``allow_lossy`` (AC-45).
+    always uses the round-trip guard, with no remote lossy opt-in (AC-45).
     """
     _ensure_scripts_on_path(AdminRequestHandler.root)
     from lib.fleet_client import (  # type: ignore[import]
@@ -7249,8 +7265,10 @@ def _fleet_put_config_handler(args: Mapping[str, Any]) -> dict:
         except YamlRoundTripLoss:
             # No remote opt-in: do not forward the UI-oriented resend hint.
             return _error("comments_lost",
-                          "project.yaml is not patchable without losing comments; "
-                          "edit the file locally")
+                          "Write refused: it would drop comments or change key "
+                          "order (file with comments not patchable, comment in a "
+                          "changed section, or commented section deleted). "
+                          "Edit locally.")
         return {"status": "ok", "result": {"backup": res.get("backup")}, "error": None}
     except Exception as exc:  # noqa: BLE001 - details only to the server log
         print(f"  !  Fleet put-config failed: {type(exc).__name__}", file=sys.stderr)
