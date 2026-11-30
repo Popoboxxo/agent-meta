@@ -9,7 +9,7 @@
 > `build_parser()`) und die Spec `docs/specs/2026-10-23-fleet-server-spec.md`
 > (SPEC-FLEET-SERVER-2026-10-23), Abschnitte IC-1, IC-6, IC-10, IC-11, IC-12, R-5, R-6,
 > R-10, R-12, R-13.
-> **Stand:** 2026-11-29.
+> **Stand:** 2026-11-30.
 
 ---
 
@@ -36,6 +36,11 @@ Grundregeln:
 ---
 
 ## 2. Server starten
+
+> **Vor dem ersten Start:** Instanz-Tokens (`issue-token`) werden bei **gestopptem** Server
+> ausgestellt — die Registry wird ausschließlich beim `serve`-Start geladen (Details in
+> Abschnitt 3.1). Wer dieses Kapitel vor Kapitel 3 liest, muss den Server für Schritt 3.1 einmal
+> stoppen und danach neu starten.
 
 ### 2.1 Loopback, plain HTTP (lokaler Test, Reverse-Proxy-Betrieb)
 
@@ -146,6 +151,7 @@ Zustandsmaschine serverseitig: `issued` → (Enroll vor Deadline) → `active` �
 ### 3.1 Token ausstellen (auf dem Server-Host)
 
 ```bash
+# Nur bei gestopptem Server ausführen — siehe Reihenfolge-Hinweis unten
 python3 scripts/fleet-server.py issue-token \
   --name ha-go-gauge \
   --out ./.tmp/ha-go-gauge.token \
@@ -163,6 +169,34 @@ python3 scripts/fleet-server.py issue-token \
 - Ausgabe: `instance_id`, `enroll_deadline`, `token_file`, ggf. `fingerprint`.
 
 Die Datei enthält den Token und hat ab Erzeugung Modus `0600`.
+
+> **Reihenfolge: Token vor dem Serverstart.** `issue-token`, `rotate-token` und `revoke` sind
+> **Offline**-Kommandos. Die Registry wird ausschließlich beim `serve`-Start von Platte geladen und
+> danach aus dem Speicher persistiert (gedrosselt, siehe Abschnitt 9). Ein Aufruf gegen ein laufendes
+> `--state-dir` wird entweder mit `serve_running` abgelehnt (PID-Datei im selben PID-Namespace
+> sichtbar) oder — in getrennten Container-/PID-Namespaces, z. B. `docker compose run` — er schreibt
+> in die Datei, die der laufende Server beim nächsten Flush überschreibt: der neue Eintrag ist dann
+> weg, ohne Fehlermeldung. Immer: Server stoppen → Token ausstellen → Server starten.
+
+```bash
+# 1. Server stoppen
+systemctl stop agent-meta-fleet        # bzw. docker compose … stop fleet-server
+
+# 2. Token offline ausstellen (gleiches --state-dir wie der Server)
+python3 scripts/fleet-server.py issue-token \
+  --name ha-go-gauge \
+  --out ./.tmp/ha-go-gauge.token \
+  --tls-cert /etc/fleet/fleet-cert.pem \
+  --enroll-hours 24
+
+# 3. Server neu starten — erst jetzt lädt er die neue Registry
+systemctl start agent-meta-fleet
+```
+
+Wird der Token trotzdem gegen einen laufenden Server ausgestellt, ist er erst nach einem
+**Neustart** des Servers sichtbar — und auch dann nur, wenn zwischen Ausstellung und dem nächsten
+Flush des laufenden Servers kein Überschreiben stattgefunden hat. Verlässlich ist nur die Reihenfolge
+oben.
 
 ### 3.2 Übergabe out-of-band
 
@@ -229,6 +263,12 @@ python3 scripts/fleet-server.py list --json     # maschinenlesbar, ASCII-escaped
 `list` maskiert instanzgelieferte Strings (Steuerzeichen werden als `\xNN` dargestellt), damit
 keine ANSI-Injection ins Terminal gelangt.
 
+`VERSION unknown`: der Client liest die Version aus Dateien — `agent-meta-version` (Repo-Root),
+`.agent-meta/VERSION`, `VERSION` — **nicht** aus dem Key `agent-meta-version` in
+`.meta-config/project.yaml`. Ein handgebauter/minimaler Client ohne diese Dateien meldet deshalb
+`VERSION unknown` und (ohne `.meta-viz/sync-status.json`) `HEALTH degraded`; ein regulär gesynctes
+Consumer-Repo hat `.agent-meta/VERSION` und meldet die echte Version.
+
 ---
 
 ## 4. Token-Rotation
@@ -244,6 +284,8 @@ python3 scripts/fleet-server.py rotate-token \
 ```
 
 - `--grace-hours` (Default `24`) und `--immediate` schließen sich gegenseitig aus.
+- `rotate-token` ist wie `issue-token` ein **Offline**-Kommando: Server vorher stoppen und danach
+  neu starten, sonst überschreibt der laufende Server den neuen Eintrag (Abschnitt 3.1).
 - Der neue Token wird nur nach `--out` geschrieben (Datei darf nicht existieren, `0600`).
 - Mit Grace: der erste Request mit dem neuen Token schaltet `token_hash` um; der alte Token ist ab
   dann `401`. Läuft die Grace ohne Nutzung ab, wird der alte Hash verworfen, der neue bleibt gültig
@@ -263,7 +305,8 @@ python3 scripts/fleet-server.py revoke --instance <instance_id>
 ```
 
 Der Eintrag wird `revoked` (`revoked_by: "server"`), die Hashes werden gelöscht; der Eintrag bleibt
-als Tombstone erhalten. Der nächste Request der Instanz erhält `403 instance_revoked`; der Client
+als Tombstone erhalten. Auch `revoke` ist ein Offline-Kommando: Server zuerst stoppen, danach neu
+starten (Abschnitt 3.1). Der nächste Request der Instanz erhält `403 instance_revoked`; der Client
 schreibt `.meta-viz/fleet-state.json` (Kill-Switch) und stoppt.
 
 ### 5.2 Instanzseitig
@@ -345,6 +388,11 @@ git check-ignore -v .meta-viz/fleet-state.json
 
 `git check-ignore` muss die Datei als ignoriert melden, bevor der Fleet-Client läuft.
 
+`.meta-viz/fleet-audit.log` entsteht erst beim ersten Ereignis (`pin_mismatch`, `auth_failed`,
+`revoke`, `deregister`, `config_invalid`) — ein gesunder Enroll-/Heartbeat-/Poll-Zyklus schreibt
+nichts. Eine fehlende Audit-Datei ist daher **kein** Beleg für einen nicht laufenden Client;
+dafür `list`/`/api/instances` (Liveness) verwenden.
+
 **Sync-Herkunft (R-6):** `.meta-viz/sync-status.json` (Feld `last_run_timestamp`,
 `last_run_exit_code`, `last_run_summary`) wird **nur** von Syncs geschrieben, die der Admin-Server
 ausführt. Ein `python3 scripts/sync.py` auf der Kommandozeile erscheint dort **nicht** — das Dashboard
@@ -361,15 +409,15 @@ außerhalb des Repos, das Repo-Containment greift nur für Agent-Tool-Calls. Imm
 `.tmp/` verwenden (das Verzeichnis ist gitignored):
 
 ```bash
-# Server mit eigenem State-Verzeichnis und eigenem Port
-python3 scripts/fleet-server.py serve \
-  --state-dir .tmp/fleet-state --port 7431
-
-# Token für eine Testinstanz ausstellen
+# 1. Token für eine Testinstanz ausstellen — VOR dem Serverstart
 python3 scripts/fleet-server.py issue-token \
   --state-dir .tmp/fleet-state --name demo --out .tmp/demo.token
 
-# Registry des Testlaufs ansehen
+# 2. Server mit eigenem State-Verzeichnis und eigenem Port starten
+python3 scripts/fleet-server.py serve \
+  --state-dir .tmp/fleet-state --port 7431
+
+# 3. Registry des Testlaufs ansehen (liest den Live-Speicher des Prozesses)
 python3 scripts/fleet-server.py list --state-dir .tmp/fleet-state --json
 ```
 
@@ -377,6 +425,11 @@ Hinweise:
 
 - `--state-dir` gilt für **jedes** Subkommando (`serve`, `issue-token`, `rotate-token`, `revoke`,
   `list`); alle müssen dasselbe Verzeichnis verwenden, sonst sehen sie unterschiedliche Registries.
+- `<state-dir>/registry.json` wird nur gedrosselt geschrieben: Heartbeat-Updates werden gebündelt,
+  ein Flush erfolgt höchstens einmal pro `FLUSH_INTERVAL` (60 s) und beim Beenden. Die Datei kann
+  daher bis zu ein Flush-Intervall hinter `/api/instances` zurückliegen; `list` liest den
+  Live-Speicher und ist nicht betroffen. Skripte, die auf die Datei zugreifen, müssen diese
+  Verzögerung einkalkulieren.
 - Das Verzeichnis wird mit `0700` angelegt. Existiert es bereits mit Group-/Other-Bits, endet der
   Aufruf mit Exit `2` und dem Hinweis `chmod 700 <dir>`.
 - Pro State-Dir darf nur **ein** `serve` laufen; ein zweiter Start endet mit `serve_running`
@@ -503,23 +556,41 @@ Enthalten sind `read_only: true`, `tmpfs: /tmp`, `no-new-privileges`, das Volume
 - Instanz-Tokens werden im Container gegen dasselbe State-Volume erzeugt —
   **immer mit `--state-dir /data`**, sonst schreibt die CLI nach ihrem Default
   `~/.agent-meta-fleet` (im Container) und die Instanz landet in einem Registry, das
-  der laufende Server nie liest:
+  der laufende Server nie liest.
+- **Erst Token, dann Server.** Ein `run`/`exec` gegen einen **laufenden** Container ist
+  wirkungslos: der Server hat `registry.json` beim Start geladen und schreibt danach seinen
+  Speicherzustand zurück (Flush alle 60 s und beim Beenden), also wird der neue Eintrag beim
+  nächsten Flush überschrieben. Die `serve_running`-Sperre hilft hier nicht — `docker compose
+  run`/`exec` laufen in einem eigenen PID-Namespace und sehen die PID-Datei des Servers nicht.
+- **Offline-Fall (empfohlen): Container stoppen → Token ausstellen → Container starten.**
 
   ```bash
+  docker compose -f docker-compose.fleet.yml stop fleet-server
+
   docker compose -f docker-compose.fleet.yml run --rm --entrypoint python3 fleet-server \
     scripts/fleet-server.py issue-token --name my-repo --out /data/my-repo.token \
     --state-dir /data
+
+  docker compose -f docker-compose.fleet.yml start fleet-server
   docker compose -f docker-compose.fleet.yml exec fleet-server cat /data/my-repo.token
   ```
 
-  `--out` liegt bewusst unter `/data`: der Rootfs ist read-only, und nur `/data`
-  überlebt den Container. Alternativ auf dem Host:
+  `docker compose run` nutzt dasselbe Volume `fleet-data` wie der Server (und verlangt wie jeder
+  Compose-Aufruf die gesetzte `AGENT_META_FLEET_ADMIN_TOKEN`-Variable). Bei reinem `docker run`
+  stattdessen dasselbe Verzeichnis des Servers bind-mounten:
 
   ```bash
   docker run --rm -v "$PWD/fleet-data:/data" --entrypoint python3 agent-meta-fleet:local \
     scripts/fleet-server.py issue-token --name my-repo --out /data/my-repo.token \
     --state-dir /data
   ```
+
+  `--out` liegt bewusst unter `/data`: der Rootfs ist read-only, und nur `/data`
+  überlebt den Container.
+- **Neustart-Fall:** Wird ein Token doch gegen den laufenden Container ausgestellt, ist es erst
+  nach `docker compose -f docker-compose.fleet.yml restart fleet-server` sichtbar — und nur, wenn
+  der alte Prozess vorher gestoppt wurde (sonst kann sein Flush den Eintrag überschreiben).
+  `exec`/`run` allein genügt nie.
 
 ### Read-only Rootfs
 

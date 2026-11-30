@@ -501,7 +501,7 @@ class CommandBroker:
             command.update({"state": status, "updated_at": stamp_now()})
             if status == "ok":
                 command["result"] = body.get("result")
-            elif status == "error":
+            elif status in ("error", "rejected"):
                 command["error"] = body.get("error")
             if status == "accepted":
                 command["_accepted"] = now
