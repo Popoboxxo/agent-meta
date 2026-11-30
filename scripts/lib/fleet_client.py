@@ -17,6 +17,7 @@ surface as :class:`FleetConfigError`.
 from __future__ import annotations
 
 import collections
+import copy
 import datetime
 import hashlib
 import hmac
@@ -25,10 +26,11 @@ import json
 import os
 import queue
 import random
+import re
 import ssl
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Optional, Tuple
@@ -36,7 +38,7 @@ from urllib.parse import urlsplit
 
 from . import fleet_protocol
 from .config import load_config
-from .redaction import redact_config, redact_text
+from .redaction import contains_redaction_marker, redact_config, redact_text
 
 STATE_FILE: str = ".meta-viz/fleet-state.json"  # revocation kill switch (IC-4)
 AUDIT_FILE: str = ".meta-viz/fleet-audit.log"  # client-side JSONL audit (IC-9)
@@ -69,6 +71,18 @@ FLEET_WRITE_GATE: threading.Semaphore = threading.Semaphore(1)
 WRITE_QUEUE_SIZE, WRITE_DEDUPE_LIMIT = 1, 256
 WRITE_ACCEPT_WAIT: float = 25.0
 MAX_WRITE_ERROR_MESSAGE: int = 500
+#: ``put-config`` allowlist (O-F3-Default) and the never-writable sections
+#: (AC-41); the blocklist wins over any allowlist, even an extended one.
+REMOTE_WRITE_ALLOWLIST: Tuple[str, ...] = (
+    "dod-preset", "rules-preset", "conventions-preset", "tier-preset", "speech-mode",
+    "max-parallel-agents", "ai-providers", "platforms", "roles", "model-overrides")
+REMOTE_NEVER_WRITABLE: Tuple[str, ...] = (
+    "fleet", "admin-ui", "hooks", "repo_containment", "variables", "mcp-servers",
+    "mcp-registry", "plugins", "environments", "allow-committed-secrets",
+    "provider-isolation")
+MAX_CONFIG_OPS: int = 20
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_OP_PATH_RE = re.compile(r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$")
 _DEFAULT_PORTS = {"http": 80, "https": 443}  # when the URL carries no port
 KNOWN_KEYS = frozenset({"enabled", "url", "token-file", "cert-fingerprint",
                         "allow-remote-write", "heartbeat-interval"})
@@ -708,13 +722,87 @@ def _json_size(value: Any) -> int:
     """Serialized body size exactly as ``_request`` sends it (IC-7 caps)."""
     return len(json.dumps(value).encode("utf-8"))
 
+def _path_writable(path: str, allowlist: Sequence[str]) -> bool:
+    """True if ``path`` is outside the blocklist and inside the allowlist (AC-41)."""
+    first = path.split(".", 1)[0]
+    if first in REMOTE_NEVER_WRITABLE or path in REMOTE_NEVER_WRITABLE:
+        return False
+    return any(path == entry or path.startswith(entry + ".") for entry in allowlist)
+
+def validate_put_config_args(args: Any, allowlist: Sequence[str] = REMOTE_WRITE_ALLOWLIST
+                             ) -> Optional[Tuple[str, str]]:
+    """Poll-thread check for ``put-config`` args: form, then paths, then values."""
+    bad = "args must be an object with exactly the keys key, base_sha256, ops"
+    if not isinstance(args, Mapping) or set(args.keys()) != {"key", "base_sha256", "ops"}:
+        return ("invalid_args", bad)
+    base = args["base_sha256"]
+    if args["key"] != "project":
+        return ("invalid_args", "key must be 'project'")
+    if not isinstance(base, str) or not _SHA256_RE.fullmatch(base):
+        return ("invalid_args", "base_sha256 must be 64 lowercase hex characters")
+    ops = args["ops"]
+    if not isinstance(ops, list) or not 1 <= len(ops) <= MAX_CONFIG_OPS:
+        return ("invalid_args", f"ops must be a list of 1 to {MAX_CONFIG_OPS} entries")
+    for op in ops:
+        if not isinstance(op, Mapping):
+            return ("invalid_args", "each op must be an object")
+        kind, path = op.get("op"), op.get("path")
+        if kind not in ("set", "delete"):
+            return ("invalid_args", "op must be 'set' or 'delete'")
+        if not isinstance(path, str) or not _OP_PATH_RE.fullmatch(path):
+            return ("invalid_args", "op path must be dot-separated plain keys")
+        expected = {"op", "path", "value"} if kind == "set" else {"op", "path"}
+        if set(op.keys()) != expected:
+            return ("invalid_args", f"op '{kind}' must have exactly the keys {sorted(expected)}")
+    for op in ops:
+        if not _path_writable(op["path"], allowlist):
+            return ("path_not_writable", f"path is not remotely writable: {op['path']}")
+    for op in ops:
+        if op["op"] == "set" and contains_redaction_marker(op["value"]):
+            return ("redacted_value", "value contains a redaction marker")
+    return None
+
+def apply_config_ops(current: Mapping[str, Any], ops: Sequence[Mapping[str, Any]],
+                     allowlist: Sequence[str]) -> dict[str, Any]:
+    """Apply ``set``/``delete`` ops to a deep copy of ``current`` (pure, sequential).
+
+    Raises ``ValueError`` for paths outside the allowlist, non-mapping
+    intermediate nodes or a ``delete`` of a missing path.
+    """
+    result = copy.deepcopy(dict(current))
+    for op in ops:
+        path = str(op.get("path", ""))
+        if not _path_writable(path, allowlist):
+            raise ValueError(f"path not writable: {path}")
+        *parents, leaf = path.split(".")
+        node: Any = result
+        for part in parents:
+            if part not in node and op.get("op") == "set":
+                node[part] = {}
+            child = node.get(part) if isinstance(node, dict) else None
+            if child is None and op.get("op") == "delete":
+                raise ValueError(f"path does not exist: {path}")
+            if not isinstance(child, dict):
+                raise ValueError(f"path segment is not a mapping: {part}")
+            node = child
+        if op.get("op") == "set":
+            node[leaf] = copy.deepcopy(op.get("value"))
+        elif op.get("op") == "delete":
+            if leaf not in node:
+                raise ValueError(f"path does not exist: {path}")
+            del node[leaf]
+        else:
+            raise ValueError(f"unsupported op: {op.get('op')}")
+    return result
+
 def validate_write_args(command_type: str, args: Any) -> Optional[Tuple[str, str]]:
     """Pure pre-flight check for a write command's args (IC-4, IC-14).
 
     Returns ``None`` when the args are valid, else ``(code, message)`` for a
-    ``rejected`` ack. Phase 3 knows ``trigger-sync`` only; ``put-config`` is
-    added in F2-B5.
+    ``rejected`` ack. Known types: ``trigger-sync`` and ``put-config``.
     """
+    if command_type == "put-config":
+        return validate_put_config_args(args)
     if command_type != "trigger-sync":
         return ("unknown_command", f"unsupported write command: {command_type}")
     if not isinstance(args, Mapping):
