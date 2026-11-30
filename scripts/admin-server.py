@@ -4736,26 +4736,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # partial write (WP3 / #730). The merge result must be persisted
             # explicitly — it used to be discarded, silently dropping every
             # full-document save while still reporting success.
-            self._assert_project_update_writable(body, existing)
-            if isinstance(body, dict):
-                # REV-R4: the project provider-options surface channel is
-                # validated server-side before any disk write.
-                self._validate_project_provider_options(body.get("provider-options"))
-                # IC-01 (2a review fix): reject out-of-enum context-profile
-                # values before the merge so a bad full-document save 400s
-                # without persisting anything.
-                self._guard_context_profile_write(
-                    "context-profile", body.get("context-profile"))
-                self._guard_context_profile_write(
-                    "provider-overrides", body.get("provider-overrides"))
-                # RF5: the full-document save must not smuggle in a
-                # test-environments/environments combination that would abort
-                # the next sync — check the merge result before writing.
-                if "commit" in body:
-                    self._guard_commit_write(self._deep_merge(existing, body))
-                if "test-environments" in body or "environments" in body:
-                    self._guard_test_environments_config(
-                        self._deep_merge(existing, body))
+            self._validate_project_document(body, existing)
             result = self.__class__.config_manager.write(
                 "project", self._deep_merge(existing, body),
                 allow_lossy=allow_lossy)
@@ -6249,6 +6230,35 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             and (section not in current or current[section] != value)
         ]
         self._assert_project_sections_writable(changed_readonly)
+
+    def _validate_project_document(self, body: Any, existing: dict) -> None:
+        """Validate a full-document ``project.yaml`` update before writing.
+
+        Shared by the Admin UI (``PUT /api/config/project``) and the fleet
+        ``put-config`` handler (AC-53). Raises ``ValueError`` on rejection;
+        mutates nothing. Deliberately excludes the model-block guard
+        (partial-section path only) and any removed-section check.
+        """
+        self._assert_project_update_writable(body, existing)
+        if isinstance(body, dict):
+            # REV-R4: the project provider-options surface channel is
+            # validated server-side before any disk write.
+            self._validate_project_provider_options(body.get("provider-options"))
+            # IC-01 (2a review fix): reject out-of-enum context-profile
+            # values before the merge so a bad full-document save 400s
+            # without persisting anything.
+            self._guard_context_profile_write(
+                "context-profile", body.get("context-profile"))
+            self._guard_context_profile_write(
+                "provider-overrides", body.get("provider-overrides"))
+            # RF5: the full-document save must not smuggle in a
+            # test-environments/environments combination that would abort
+            # the next sync — check the merge result before writing.
+            if "commit" in body:
+                self._guard_commit_write(self._deep_merge(existing, body))
+            if "test-environments" in body or "environments" in body:
+                self._guard_test_environments_config(
+                    self._deep_merge(existing, body))
 
     def _write_project_section(self) -> None:
         """Partial update of one top-level section of ``project.yaml``."""
