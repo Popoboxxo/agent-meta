@@ -896,7 +896,10 @@ gehen eingerückte und Inline-Kommentare dieses Abschnitts verloren.
 `error/comments_lost` bedeutet: Das Schreiben würde Kommentare verlieren oder die
 Schlüsselreihenfolge ändern. Das tritt auf, wenn
 
-- die Datei nicht patchbar ist (Anker/Alias, Multi-Dokument, Tabs, Self-Check-Mismatch), oder
+- die Datei nicht patchbar ist (Anker/Alias, Multi-Dokument, Tabs, Self-Check-Mismatch) **und**
+  Kommentare enthält (oder sich die Schlüsselreihenfolge ändern würde) — eine nicht patchbare
+  Datei **ohne** Kommentare wird per Vollausgabe geschrieben (Anker werden umbenannt, z. B.
+  `&id001`) und gelingt, oder
 - ein Kommentar **innerhalb** eines geänderten Top-Level-Abschnitts steht (Inline oder
   eingerückt), ein kommentierter Abschnitt gelöscht wird oder sich die Schlüsselreihenfolge ändert.
 
@@ -943,7 +946,7 @@ Aufgezeichnet am 2026-11-30 (Verifikationslauf F2-V2). Echter `FleetClient` mit 
 Handler `_fleet_put_config_handler` aus `scripts/admin-server.py` auf einem Wegwerf-Projekt unter
 `.tmp/f2-v2/proj` (`allow-remote-write: true`, kein Netzwerk, `_post_ack` abgefangen; Scratch-Skript
 `.tmp/f2-v2/e2e.py`, nicht eingecheckt, 14 Prüfungen, 0 Fehlschläge). Der Browser-Dialog
-„Config bearbeiten" wurde dabei **nicht** bedient (siehe „Nicht Teil dieses Laufs").
+„Config bearbeiten" wurde in einem separaten Browser-Smoke bedient (siehe unten).
 
 | Lauf | Ops | Beobachtung |
 |---|---|---|
@@ -968,12 +971,18 @@ brechen das Schreiben nicht ab.
 | `REMOTE_NEVER_WRITABLE` | genau die 11 Schlüssel aus IC-15 |
 | `roundtrip_guard=True` | 1 Aufruf (Fleet-Handler, `admin-server.py:7248`) |
 | `allow_lossy` im Fleet-Handler-Code / in `fleet_client.py` | 0 Code-Treffer in beiden; im Handler nur das Wort im Docstring (`never allow_lossy`) |
-| Zeilen | `fleet_client.py` 873 (Grenze 900), `fleet-server.py` 1442 (1500), `redaction.py` 153 (250), `fleet_protocol.py` 350 (350), `fleet-ui.html` 1468 |
+| Zeilen | `fleet_client.py` 873 (Grenze 900), `fleet-server.py` 1442 (1500), `redaction.py` 153 (250), `fleet_protocol.py` 350 (350), `fleet-ui.html` 1474 |
 
-**Nicht Teil dieses Laufs:** die manuelle Bedienung des Dashboard-Dialogs im Browser
-(Kommentar-Hinweis, Bestätigungs-Nonce) ist zurückgestellt; der Lauf deckt die Instanzseite
-(Gate-Kette ab Client, Handler, Backup, Verlust-Guard) ab, die Dialoglogik ist nur durch
-Tests (`tests/test_fleet_put_config*.py`) belegt.
+**Browser-Smoke (2026-11-30):** Der Dashboard-Dialog „Config bearbeiten" wurde im Browser gegen
+einen echten Server bedient: 5 Szenarien PASS (Screenshots unter `.tmp/smoke/`, nicht
+eingecheckt). Nach einem fehlgeschlagenen `get-config` leert sich der Editor selbst (Hash,
+Op-Zeilen und „Absenden" verschwinden, nur die Fehlermeldung bleibt), damit kein veralteter
+`base_sha256` abgesendet werden kann. Backups erben die umask: im Smoke hatte das Backup Modus
+`0664`, die `project.yaml` `0600` (R-20); der Backup-Modus ist also nicht garantiert `0600`.
+
+**Nicht Teil dieser Läufe:** die Varianten `instance_offline` und widerrufene Instanz (`revoked`)
+wurden im Browser nicht getestet; die Dialoglogik dafür ist nur durch Tests
+(`tests/test_fleet_put_config*.py`) belegt.
 
 ### Restrisiken und Betriebshinweise
 

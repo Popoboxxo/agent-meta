@@ -297,7 +297,8 @@ ist an Instanz, Typ und `args` gebunden). Eine unbekannte `<id>` → `404 unknow
   `base_hash_mismatch`, `invalid_args` (auch Fehler aus `apply_config_ops`, z. B. fehlender Pfad
   oder `set` in einen leeren Abschnitt), `invalid_config` (Validierung des zusammengeführten
   Dokuments, dieselben sechs Prüfungen wie die Admin-UI), `comments_lost` (Schreiben würde Kommentare
-  verlieren oder die Schlüsselreihenfolge ändern: Datei nicht patchbar, Kommentar innerhalb eines
+  verlieren oder die Schlüsselreihenfolge ändern: Datei nicht patchbar UND enthält Kommentare
+  (oder die Reihenfolge ändert sich), Kommentar innerhalb eines
   geänderten Top-Level-Abschnitts, Löschen eines kommentierten Abschnitts; Datei unverändert,
   kein Backup, kein Remote-Opt-in), `internal_error`.
 - Allowlist, Sperrliste und Kommentar-Semantik: Howto, Abschnitt „Schreibpfad (Phase 4:
