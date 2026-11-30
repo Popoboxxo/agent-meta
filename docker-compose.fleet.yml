@@ -20,9 +20,14 @@ services:
       # Never bake a token into the image: it comes from the host environment.
       # Omit it and the server creates /data/admin.token (0600) on first start instead.
       AGENT_META_FLEET_ADMIN_TOKEN: ${AGENT_META_FLEET_ADMIN_TOKEN:?set AGENT_META_FLEET_ADMIN_TOKEN}
-    # Instance tokens are issued on the host against the same state volume, e.g.:
+    # Instance tokens are issued offline, BEFORE this service starts (the registry is
+    # loaded once at serve start and then flushed from memory, so an issue-token against
+    # a running container would be overwritten), e.g.:
+    #   docker compose -f docker-compose.fleet.yml stop fleet-server
     #   docker compose -f docker-compose.fleet.yml run --rm --entrypoint python3 fleet-server \
-    #     scripts/fleet-server.py issue-token --name my-repo --out /data/my-repo.token
+    #     scripts/fleet-server.py issue-token --name my-repo --out /data/my-repo.token \
+    #     --state-dir /data
+    #   docker compose -f docker-compose.fleet.yml start fleet-server
 
 volumes:
   fleet-data:

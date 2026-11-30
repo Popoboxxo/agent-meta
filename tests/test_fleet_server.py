@@ -1067,6 +1067,25 @@ def test_queued_and_delivered_commands_expire_after_60s(tmp_path: Path) -> None:
     assert broker.state(delivered["command_id"])["state"] == "expired"
 
 
+def test_rejected_ack_persists_error_object(tmp_path: Path) -> None:
+    instance_id = "inst_00000000000000a4"
+    state_dir = tmp_path / "state"
+    fleet_server.ensure_state_dir(state_dir)
+    broker = fleet_server.CommandBroker(
+        fleet_server.AuditLog(state_dir / "audit.log", "server"))
+
+    command = broker.enqueue(instance_id, "get-logs", {"source": "sync", "lines": 5})
+    broker.next_for(instance_id, 0)
+    rejection = {"code": "invalid_args", "message": "lines must be 1-200"}
+    broker.ack(instance_id, {"command_id": command["command_id"],
+                             "status": "rejected", "error": rejection})
+
+    state = broker.state(command["command_id"])
+    assert state["state"] == "rejected"
+    assert state["result"] is None
+    assert state["error"] == rejection
+
+
 def test_accepted_without_terminal_ack_becomes_command_timeout_after_330s(
         tmp_path: Path) -> None:
     instance_id = "inst_00000000000000a3"
