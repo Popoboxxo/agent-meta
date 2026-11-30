@@ -1,8 +1,8 @@
 #!/bin/bash
 # lib: hook_common
-# version: 1.13.0
+# version: 1.14.0
 # description: Shared helper functions sourced by other hook scripts (issue #601 dedup)
-# changelog: v1.13.0: issue #1263b -- hook fallback for providers without the native `supports-permission-deny` capability: hook_mcp_tool_denied consults the synced <lib>/mcp-deny.json deny manifest (same source as permissions.deny) and the mcp__<server>__<tool> branch of hook_known_tool_name refuses a listed tool with a clear stderr reason, so the two fail-closed guards block it with exit 2; missing/empty manifest fails open (convention boundary), no python required and no provider name consulted; v1.12.0: issue #1238a -- move the three executable Python heredocs into flat hook_shell_scan.py, hook_shell_resolver.py and hook_push_arg_parser.py modules; shell emitters keep byte-identical source output and fail closed when Python or a deployed module is unavailable; v1.11.0: issue #1251 -- expose and export exactly AM_PROJECT_DIR as the adapter-owned project anchor; no root resolution or provider-specific fallback in this library; v1.10.0: issues #1169/#1238 -- hook_json_get_many reads several payload fields in ONE interpreter start via the importable hook_json_many.py module (NUL-terminated fields + `ok` trailer; parse errors and NUL in a requested value fail the whole call); v1.9.0: issue #1151 (audit G1) -- hook_known_tool_name matches the documented tools table (adds EndConversation, ListAgents, ListMcpResourcesTool, LSP, PowerShell, ReadMcpResourceTool, ReportFindings, SendFeedback, ShareOnboardingGuide, WaitForMcpServers, Workflow; F6-02); hook_shell_scan_py emits the body of every $(...)/backtick substitution outside single quotes -- double-quoted ones included -- as extra statements (command_substitutions, nesting capped at 32 and failing closed beyond, F6-03) and offers split_shell_statements_with_ops (the operator that ended each statement, for cd tracking, F6-07); v1.8.1: hook_known_tool_name also knows SubagentHandback (subagent report channel; blocking it lost every subagent result); v1.8.0: hook_known_tool_name also knows ToolSearch and the other current built-ins (ToolSearch, TaskCreate, TaskUpdate, TaskList, TaskGet, Monitor, ScheduleWakeup, CronCreate, CronDelete, CronList, EnterPlanMode, PushNotification, RemoteTrigger, SendUserFile, Artifact, ArtifactComments, ArtifactData) — the closed allow-list blocked the whole task/cron/artifact surface, #1078; EnterWorktree/ExitWorktree stay blocked on purpose; v1.7.0: hook_shell_scan_py — is_fork_bomb ends a function body at the depth-matching '}' inside the 512-character window instead of the first unquoted one, so bombs with a brace or ${...} before the self-call are detected (#1050); an exhausted window still fails closed; v1.6.0: hook_known_tool_name knows Agent, SendMessage and the other current built-ins (Agent replaced Task, so the closed allow-list blocked all delegation); EnterWorktree/ExitWorktree stay blocked on purpose (no-worktree-isolation); v1.5.0: hook_shell_scan_py — the fork-bomb detector reads a function name exactly at any length (the 64-character cap is gone; the reverse scans of two '()' pairs cannot overlap, so it stays linear) and fails closed when a body has no unquoted '}' in its first 512 characters, blocking the candidate instead of skipping it (deliberate false-alarm class: long inline function bodies); the body still ends at the first unquoted '}' without brace nesting — known gap, documented in `rules/1-generic/branch-guard.md` (#943 follow-up); v1.4.0: hook_shell_resolver_py — one command-word resolver (wrapper grammar with positional arity, transparent '--', `case … in` arms, function bodies, subshells/groups, leading keywords) shared by the fail-closed guards instead of a per-hook copy; repo-containment-impl.sh uses it so its write-target detector resolves the same command word orchestrator-guard-impl.sh does (its inline copy is unchanged here, see the emitter's adoption note); v1.3.1: hook_shell_scan_py now keeps its quote state in sync for ANSI-C ($'...') and locale ($"...") quoting (review finding F1), stops tracking a heredoc delimiter it cannot resolve so the body is over-scanned instead of hiding the rest of the command (F2, deliberate divergence from bash: bash does not expand the delimiter either, but an unknown delimiter must not license skipping input), and cuts a trailing '#' comment from the cleaned code as well as from the statement stream (F4); v1.3.0: hook_shell_scan_py — one quote/heredoc-aware shell statement splitter plus the linear-time fork-bomb detector, shared by both fail-closed guards (#943 (a)/(c)/(j), #944 SR-B-16); hook_is_meta_submodule_dir — the project-root walk-ups skip a nested .agent-meta checkout's own .meta-config/ when an enclosing project has one (#943 (l)); v1.2.0: hook_known_tool_name is the single allow-list both fail-closed guards use before classifying a payload — an empty, non-string or unrecognized tool_name now blocks instead of falling through their `*) exit 0` allow branch (review finding M2, #954 follow-up), and the header names the three guards that source this lib and verify the interpreter; v1.1.0: hook_protected_branches + hook_push_arg_parser_py — the protected-branch set and the git-push flag/short-cluster walk of dod-push-check.sh live here once instead of being built twice (#949), hook_json_usable detects an interpreter that exits 0 with garbage, exits non-zero or is missing — the probe sentinel now lives in the payload and its fallback default is distinct, so a failing interpreter can no longer look usable (#954); v1.0.1: hook_json_get no longer returns "" for a present field whose value holds a lone surrogate or whose payload holds invalid UTF-8 (W2-B1 R2-2)
+# changelog: v1.14.0: issue #1393 -- hook_redact_secrets masks Authorization headers header-aware and per line: Bearer keeps its scheme (Authorization: Bearer ***), Basic/Digest/Negotiate/NTLM consume scheme AND credential (Authorization: ***) instead of leaking the credential half, an empty or already masked value is left byte-identical (idempotent, no double-masking), and the generic key=value rule gained a negative lookahead against values starting with bearer/*** as defence in depth; no shared Python redaction module exists in this checkout, so the header-aware logic lives only here; v1.13.0: issue #1263b -- hook fallback for providers without the native `supports-permission-deny` capability: hook_mcp_tool_denied consults the synced <lib>/mcp-deny.json deny manifest (same source as permissions.deny) and the mcp__<server>__<tool> branch of hook_known_tool_name refuses a listed tool with a clear stderr reason, so the two fail-closed guards block it with exit 2; missing/empty manifest fails open (convention boundary), no python required and no provider name consulted; v1.12.0: issue #1238a -- move the three executable Python heredocs into flat hook_shell_scan.py, hook_shell_resolver.py and hook_push_arg_parser.py modules; shell emitters keep byte-identical source output and fail closed when Python or a deployed module is unavailable; v1.11.0: issue #1251 -- expose and export exactly AM_PROJECT_DIR as the adapter-owned project anchor; no root resolution or provider-specific fallback in this library; v1.10.0: issues #1169/#1238 -- hook_json_get_many reads several payload fields in ONE interpreter start via the importable hook_json_many.py module (NUL-terminated fields + `ok` trailer; parse errors and NUL in a requested value fail the whole call); v1.9.0: issue #1151 (audit G1) -- hook_known_tool_name matches the documented tools table (adds EndConversation, ListAgents, ListMcpResourcesTool, LSP, PowerShell, ReadMcpResourceTool, ReportFindings, SendFeedback, ShareOnboardingGuide, WaitForMcpServers, Workflow; F6-02); hook_shell_scan_py emits the body of every $(...)/backtick substitution outside single quotes -- double-quoted ones included -- as extra statements (command_substitutions, nesting capped at 32 and failing closed beyond, F6-03) and offers split_shell_statements_with_ops (the operator that ended each statement, for cd tracking, F6-07); v1.8.1: hook_known_tool_name also knows SubagentHandback (subagent report channel; blocking it lost every subagent result); v1.8.0: hook_known_tool_name also knows ToolSearch and the other current built-ins (ToolSearch, TaskCreate, TaskUpdate, TaskList, TaskGet, Monitor, ScheduleWakeup, CronCreate, CronDelete, CronList, EnterPlanMode, PushNotification, RemoteTrigger, SendUserFile, Artifact, ArtifactComments, ArtifactData) — the closed allow-list blocked the whole task/cron/artifact surface, #1078; EnterWorktree/ExitWorktree stay blocked on purpose; v1.7.0: hook_shell_scan_py — is_fork_bomb ends a function body at the depth-matching '}' inside the 512-character window instead of the first unquoted one, so bombs with a brace or ${...} before the self-call are detected (#1050); an exhausted window still fails closed; v1.6.0: hook_known_tool_name knows Agent, SendMessage and the other current built-ins (Agent replaced Task, so the closed allow-list blocked all delegation); EnterWorktree/ExitWorktree stay blocked on purpose (no-worktree-isolation); v1.5.0: hook_shell_scan_py — the fork-bomb detector reads a function name exactly at any length (the 64-character cap is gone; the reverse scans of two '()' pairs cannot overlap, so it stays linear) and fails closed when a body has no unquoted '}' in its first 512 characters, blocking the candidate instead of skipping it (deliberate false-alarm class: long inline function bodies); the body still ends at the first unquoted '}' without brace nesting — known gap, documented in `rules/1-generic/branch-guard.md` (#943 follow-up); v1.4.0: hook_shell_resolver_py — one command-word resolver (wrapper grammar with positional arity, transparent '--', `case … in` arms, function bodies, subshells/groups, leading keywords) shared by the fail-closed guards instead of a per-hook copy; repo-containment-impl.sh uses it so its write-target detector resolves the same command word orchestrator-guard-impl.sh does (its inline copy is unchanged here, see the emitter's adoption note); v1.3.1: hook_shell_scan_py now keeps its quote state in sync for ANSI-C ($'...') and locale ($"...") quoting (review finding F1), stops tracking a heredoc delimiter it cannot resolve so the body is over-scanned instead of hiding the rest of the command (F2, deliberate divergence from bash: bash does not expand the delimiter either, but an unknown delimiter must not license skipping input), and cuts a trailing '#' comment from the cleaned code as well as from the statement stream (F4); v1.3.0: hook_shell_scan_py — one quote/heredoc-aware shell statement splitter plus the linear-time fork-bomb detector, shared by both fail-closed guards (#943 (a)/(c)/(j), #944 SR-B-16); hook_is_meta_submodule_dir — the project-root walk-ups skip a nested .agent-meta checkout's own .meta-config/ when an enclosing project has one (#943 (l)); v1.2.0: hook_known_tool_name is the single allow-list both fail-closed guards use before classifying a payload — an empty, non-string or unrecognized tool_name now blocks instead of falling through their `*) exit 0` allow branch (review finding M2, #954 follow-up), and the header names the three guards that source this lib and verify the interpreter; v1.1.0: hook_protected_branches + hook_push_arg_parser_py — the protected-branch set and the git-push flag/short-cluster walk of dod-push-check.sh live here once instead of being built twice (#949), hook_json_usable detects an interpreter that exits 0 with garbage, exits non-zero or is missing — the probe sentinel now lives in the payload and its fallback default is distinct, so a failing interpreter can no longer look usable (#954); v1.0.1: hook_json_get no longer returns "" for a present field whose value holds a lone surrogate or whose payload holds invalid UTF-8 (W2-B1 R2-2)
 #
 # NOT a hook itself — no `event`/`matcher` header, sync.py never registers it
 # in settings.json. Deployed verbatim to <hooks_dir>/lib/hook_common.sh
@@ -278,17 +278,31 @@ hook_known_tool_name() {
 # hook_redact_secrets <text>
 # Best-effort masking of common credential shapes in a raw string before it
 # is written anywhere persistent (e.g. an audit log): URL-embedded
-# basic-auth (scheme://user:pass@host), "Authorization: Bearer <token>",
-# key=value / key: value pairs for common credential key names, common CLI
+# basic-auth (scheme://user:pass@host), Authorization headers, key=value /
+# key: value pairs for common credential key names, common CLI
 # --token/--password flags, and a handful of well-known token prefixes
 # (GitHub PATs, Slack, AWS access keys).
 #
 # NOT an exhaustive secret scanner (that is a different, much larger class
 # of tool) — this closes the specific gap of a raw shell command containing
 # an obvious credential ending up verbatim in a plaintext, previously
-# world-readable audit log (issue #596). Order matters: the specific
-# Bearer-token pattern runs before the generic key=value pattern so
-# "Authorization: Bearer xyz" doesn't leak "xyz" via a partial first match.
+# world-readable audit log (issue #596).
+#
+# Authorization headers are handled header-aware, one line at a time
+# (issue #1393):
+#   * "Bearer <cred>" keeps its scheme — "Authorization: Bearer ***" — so the
+#     header stays recognisable;
+#   * Basic|Digest|Negotiate|NTLM consume scheme AND credential —
+#     "Authorization: ***" — because masking only the first token leaked the
+#     credential half of "Basic dXNlcjpwYXNz";
+#   * an empty value or an already masked "***" is left byte-identical, so the
+#     function is idempotent (no double-masking on a second run).
+# There is no shared Python redaction module in this checkout
+# (scripts/lib/redaction.py does not exist); keeping a single header-aware
+# implementation here avoids a second, drifting code path. The generic
+# key=value rule carries a negative lookahead so it cannot re-mask a value
+# starting with "bearer" or "***" (defence in depth for Bearer outside an
+# "Authorization:" prefix).
 hook_redact_secrets() {
   local text="$1"
   local py
@@ -304,14 +318,54 @@ import re, sys
 
 s = sys.stdin.read()
 
+# Authorization headers, header-aware and per line (issue #1393). No shared
+# Python redaction module exists in this checkout, so this is the single
+# consistent implementation:
+#   empty / already '***'                     -> unchanged (idempotent)
+#   'Bearer <cred>' (any case, cred may be ***) -> 'Authorization: Bearer ***'
+#   'Basic|Digest|Negotiate|NTLM <cred>'      -> 'Authorization: ***'
+#   any other non-empty value                 -> 'Authorization: ***'
+_BEARER = re.compile(r'(?i)^bearer(\s|\Z)')
+_AUTH = re.compile(r'(?i)(\bauthorization\s*:\s*)(.*)\Z')
+
+
+def _mask_authorization(line):
+    m = _AUTH.search(line)
+    if not m:
+        return line
+    prefix = m.group(1)
+    value = m.group(2).strip()
+    if not value or value == '***':
+        return line
+    if _BEARER.match(value):
+        return prefix + 'Bearer ***'
+    # Basic/Digest/Negotiate/NTLM (and any other non-empty value): scheme AND
+    # credential are consumed. Masking only the first token would leave the
+    # credential half of 'Basic dXNlcjpwYXNz' in the log.
+    return prefix + '***'
+
+
+_masked = []
+for _line in s.splitlines(keepends=True):
+    _body = _line
+    _ending = ''
+    for _e in ('\r\n', '\n', '\r'):
+        if _body.endswith(_e):
+            _ending = _e
+            _body = _body[:-len(_e)]
+            break
+    _masked.append(_mask_authorization(_body) + _ending)
+s = ''.join(_masked)
+
 patterns = [
     # URL-embedded basic-auth credentials: scheme://user:pass@host
     (re.compile(r'([a-zA-Z][a-zA-Z0-9+.\-]*://)([^/\s:@]+):([^/\s@]+)@'), r'\1***:***@'),
-    # Authorization: Bearer <token>
-    (re.compile(r'(?i)\bauthorization\s*:\s*bearer\s+\S+'), 'Authorization: Bearer ***'),
+    # bare 'bearer <token>' without an Authorization prefix
     (re.compile(r'(?i)\bbearer\s+[A-Za-z0-9\-_.=]{6,}'), 'Bearer ***'),
-    # key=value / key: value pairs for common credential key names
-    (re.compile(r'(?i)\b(token|api[_-]?key|apikey|secret|password|passwd|pwd|auth|authorization)\b(\s*[:=]\s*)(\S+)'),
+    # key=value / key: value pairs for common credential key names. The
+    # negative lookahead keeps this from re-masking an already handled
+    # Authorization value ('Bearer', '***') -- defence in depth (#1393).
+    (re.compile(r'(?i)\b(token|api[_-]?key|apikey|secret|password|passwd|pwd|auth|authorization)\b(\s*[:=]\s*)(?!(?:bearer\b|\*\*\*))(\S+)'),
      r'\1\2***'),
     # --token <value> / --password <value> style (space-separated)
     (re.compile(r'(?i)(--?(?:token|password|passwd|secret|api-key|apikey)\s+)(\S+)'), r'\1***'),

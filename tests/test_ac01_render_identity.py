@@ -1183,6 +1183,19 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree (``c07671b1..`` ->
   ``90aa968b..``, recomputed from the fixture bytes with ``_fixture_tree_sha256``). Re-pin
   records intended output, not a test fix.
+- #1393 (Authorization-header redaction in ``lib/hook_common.sh`` 1.13.0 -> 1.14.0, 2026-11-29,
+  ``hooks/cluster-hooks-quickwins``): ``hook_redact_secrets`` now masks ``Authorization`` headers
+  header-aware and per line (Bearer keeps its scheme, Basic/Digest/Negotiate/NTLM consume scheme
+  and credential, already masked values stay byte-identical) and the generic key=value rule gained
+  a negative lookahead. Only the shared hook lib changed, so exactly **2 of 1232 hashes moved; 0
+  added/removed** — ``Claude/.claude/hooks/lib/hook_common.sh`` and
+  ``Gemini/.agents/hooks/lib/hook_common.sh``. No agent, rule, ``AGENTS.md``,
+  ``context-hashes.json`` or golden content changed. The manifest was regenerated with this
+  harness's own ``--write`` helper and the diff verified per key: exactly those two keys moved.
+  ``AC01_EXCEPTIONS`` is NOT extended. Because ``hashes.json`` is the only ``ac01-baseline`` file,
+  its AC-T4 digest in ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree
+  (``90aa968b..`` -> ``673f9e4b..``, recomputed from the fixture bytes with
+  ``_fixture_tree_sha256``). Re-pin records intended output, not a test fix.
 - PR #1399 (provider-literal neutralisation in ``agent-meta-manager``, PATCH ``1.28.0 ->
   1.28.1``, 2026-11-30): two body lines of the #1341 post-upgrade cleanup step lose their
   provider literals (``CLAUDE.md`` / ``AGENTS.md`` -> "the provider context files at the

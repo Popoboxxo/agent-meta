@@ -169,15 +169,27 @@ def _sync_backup_source(name: str) -> str:
     return _SYNC_BACKUP_SUFFIX_RE.sub("", name)
 
 
-def select_prunable_sync_backups(
+def select_prunable_sync_backups_with_reasons(
     target_dir: Path,
     max_per_source: int,
     log: Optional[SyncLog] = None,
     max_total: Optional[int] = None,
     project_root: Optional[Path] = None,
     max_age_days: Optional[int] = None,
-) -> list[Path]:
+) -> list[tuple[Path, str]]:
     """Pure selection of the ``*.sync-backup-*`` siblings a prune would delete.
+
+    Returns ``(path, reason)`` pairs where *reason* is one of:
+
+    * ``"count"`` -- at least *max_per_source* newer backups of the same source
+      exist (issue #1081),
+    * ``"age"`` -- older than *max_age_days* (issue #1270; only checked when
+      *max_age_days* is given), the stronger staleness signal wins over a
+      simultaneous count match,
+    * ``"total"`` -- selected by the per-directory cap *max_total* (#1195).
+
+    This is the single selection implementation; ``select_prunable_sync_backups``
+    is a thin path-only wrapper over it (issue #1391).
 
     Only direct children of *target_dir* are considered, and only names that
     match ``_is_sync_backup_name`` with a parsable ``YYYYmmdd-HHMMSS`` suffix.
@@ -223,18 +235,20 @@ def select_prunable_sync_backups(
     keep = max(max_per_source, 1)
     cutoff = (datetime.now() - timedelta(days=max_age_days)
               if max_age_days is not None else None)
-    prunable: list[Path] = []
+    prunable: list[tuple[Path, str]] = []
     for path, source, stamp in backups:
         newer = sum(
             1 for _other, other_source, other_stamp in backups
             if other_source == source and other_stamp > stamp
         )
-        if newer >= keep or (cutoff is not None and stamp < cutoff):
-            prunable.append(path)
+        if cutoff is not None and stamp < cutoff:
+            prunable.append((path, "age"))
+        elif newer >= keep:
+            prunable.append((path, "count"))
 
     if max_total is None or project_root is None:
         return prunable
-    chosen = set(prunable)
+    chosen = {path for path, _reason in prunable}
     remaining = len(backups) - len(chosen)
     if remaining <= max_total:
         return prunable
@@ -253,9 +267,30 @@ def select_prunable_sync_backups(
         result = run_git_check_ignore(rel, str(project_root), "-q")
         if result is None or result.returncode != 0:
             continue
-        prunable.append(path)
+        prunable.append((path, "total"))
         remaining -= 1
     return prunable
+
+
+def select_prunable_sync_backups(
+    target_dir: Path,
+    max_per_source: int,
+    log: Optional[SyncLog] = None,
+    max_total: Optional[int] = None,
+    project_root: Optional[Path] = None,
+    max_age_days: Optional[int] = None,
+) -> list[Path]:
+    """Path-only view of :func:`select_prunable_sync_backups_with_reasons`.
+
+    Signature and behaviour are unchanged (issue #1391): existing callers keep
+    getting the plain candidate list, in the same order.
+    """
+    return [
+        path for path, _reason in select_prunable_sync_backups_with_reasons(
+            target_dir, max_per_source, log, max_total=max_total,
+            project_root=project_root, max_age_days=max_age_days,
+        )
+    ]
 
 
 def prune_sync_backups(

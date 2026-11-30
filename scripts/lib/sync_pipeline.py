@@ -1004,10 +1004,59 @@ def _sync_stage_legacy_cleanup(
 # OQ-2 (#1081, #1270): bounded backup retention. A backup is pruned when
 # `SYNC_BACKUP_MAX_PER_SOURCE` newer ones of its source exist OR when it is
 # older than `SYNC_BACKUP_MAX_AGE_DAYS` (count OR age).
+#
+# These three constants are THE documented defaults for the config keys
+# `sync.backup-retention.{keep,max-age-days,max-total}` (issue #1391), resolved
+# by `resolve_backup_retention()`. Do not read them directly at call sites that
+# have a project config at hand.
 SYNC_BACKUP_MAX_AGE_DAYS = 30
 SYNC_BACKUP_MAX_PER_SOURCE = 3
 # #1195: per-directory cap; the newest backup of every source is never pruned.
 SYNC_BACKUP_MAX_TOTAL_PER_DIR = 30
+
+# Documented minimums of the `sync.backup-retention` keys (schema-enforced).
+_BACKUP_RETENTION_MINIMUMS = {"keep": 1, "max-age-days": 0, "max-total": 1}
+
+
+def _retention_int(section: dict, key: str, default: int) -> int:
+    """*section[key]* as int, else *default* (bools and short values rejected)."""
+    raw = section.get(key)
+    if isinstance(raw, bool):
+        return default
+    if isinstance(raw, int):
+        value = raw
+    elif isinstance(raw, str):
+        try:
+            value = int(raw.strip())
+        except ValueError:
+            return default
+    else:
+        return default
+    return value if value >= _BACKUP_RETENTION_MINIMUMS[key] else default
+
+
+def resolve_backup_retention(config: dict) -> tuple[int, int, int]:
+    """Resolve ``(keep, max_age_days, max_total)`` from *config* (issue #1391).
+
+    Reads ``sync.backup-retention`` with keys ``keep``, ``max-age-days`` and
+    ``max-total``. Missing, non-mapping or invalid values (non-integers,
+    booleans, values below the documented minimum) fall back per key to
+    ``SYNC_BACKUP_MAX_PER_SOURCE`` / ``SYNC_BACKUP_MAX_AGE_DAYS`` /
+    ``SYNC_BACKUP_MAX_TOTAL_PER_DIR``; unknown keys are ignored. A config
+    without the section therefore yields the historical 3 / 30 / 30 policy.
+    """
+    section: dict = {}
+    if isinstance(config, dict):
+        sync_cfg = config.get("sync")
+        if isinstance(sync_cfg, dict):
+            retention = sync_cfg.get("backup-retention")
+            if isinstance(retention, dict):
+                section = retention
+    return (
+        _retention_int(section, "keep", SYNC_BACKUP_MAX_PER_SOURCE),
+        _retention_int(section, "max-age-days", SYNC_BACKUP_MAX_AGE_DAYS),
+        _retention_int(section, "max-total", SYNC_BACKUP_MAX_TOTAL_PER_DIR),
+    )
 
 
 def _deactivated_provider_warning(provider: str) -> str:
@@ -1078,12 +1127,13 @@ def _prune_managed_sync_backups(
     args: argparse.Namespace, log: SyncLog,
 ) -> None:
     """Bound ``*.sync-backup-*`` growth after the drift stage (AC-09/OQ-2)."""
+    keep, max_age_days, max_total = resolve_backup_retention(config)
     for managed_dir in _managed_dirs_for_prune(project_root, config, provider_config):
         prune_sync_backups(
             managed_dir, project_root, log, args.dry_run,
-            max_age_days=SYNC_BACKUP_MAX_AGE_DAYS,
-            max_per_source=SYNC_BACKUP_MAX_PER_SOURCE,
-            max_total=SYNC_BACKUP_MAX_TOTAL_PER_DIR,
+            max_age_days=max_age_days,
+            max_per_source=keep,
+            max_total=max_total,
         )
 
 
