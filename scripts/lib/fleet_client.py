@@ -1,24 +1,29 @@
-"""Fleet instance client — settings, pinned transport, heartbeat, poll, read handlers (F1).
+"""Fleet instance client — settings, pinned transport, heartbeat, poll, read and
+write handlers (F1 + F2 Phase 3).
 
 Failure-closed configuration (:class:`FleetSettings`, :class:`FleetConfigError`,
 :func:`load_fleet_settings`) plus :class:`FleetClient` with pinned TLS transport,
-enroll, heartbeat, long-poll and the read handlers ``get-logs``/``get-config``.
+enroll, heartbeat, long-poll, the read handlers ``get-logs``/``get-config`` and
+the write worker ``fleet-write`` (one fleet-triggered write at a time, behind
+the module-wide ``FLEET_WRITE_GATE``, IC-4/IC-14).
 
 Token chain (D10, A4): the admin-server hook pops ``AGENT_META_FLEET_TOKEN`` and
 passes it as ``env_token`` (IC-4/IC-5, AC-47); this module never reads the
-environment. F1 has no write path and never opens a secrets overlay (AC-33);
-config errors never abort the admin server (AC-2, R-9) — they surface as
-:class:`FleetConfigError`.
+environment. Write commands run only when handlers are injected, never on the
+poll thread; config errors never abort the admin server (AC-2, R-9) — they
+surface as :class:`FleetConfigError`.
 """
 
 from __future__ import annotations
 
+import collections
 import datetime
 import hashlib
 import hmac
 import http.client
 import json
 import os
+import queue
 import random
 import ssl
 import sys
@@ -53,6 +58,17 @@ DEFAULT_LOG_LINES, MAX_LOG_LINES = 100, 200
 MAX_LOGS_RESULT, MAX_CONFIG_RESULT, MAX_REASONS = 64 * 1024, 512 * 1024, 10
 
 WriteHandler = Callable[[Mapping[str, Any]], Mapping[str, Any]]
+#: Fleet-own busy gate (D11, IC-4, AC-39, AC-52). Module-wide on purpose: one
+#: fleet-triggered write at a time across all FleetClient instances in this
+#: process, and it survives a FleetClient restart. Admin-UI syncs do not take
+#: this gate -- parallel admin-UI and fleet syncs are accepted risk R-16.
+FLEET_WRITE_GATE: threading.Semaphore = threading.Semaphore(1)
+#: Write-path limits (F2, IC-4/IC-14): a single hand-off slot, in-memory
+#: ``command_id`` dedupe depth, the PA-3 fallback wait for the ``accepted``
+#: ack before the worker runs a handler, and the error-message cut length.
+WRITE_QUEUE_SIZE, WRITE_DEDUPE_LIMIT = 1, 256
+WRITE_ACCEPT_WAIT: float = 25.0
+MAX_WRITE_ERROR_MESSAGE: int = 500
 _DEFAULT_PORTS = {"http": 80, "https": 443}  # when the URL carries no port
 KNOWN_KEYS = frozenset({"enabled", "url", "token-file", "cert-fingerprint",
                         "allow-remote-write", "heartbeat-interval"})
@@ -210,9 +226,22 @@ class _Reject(Exception):
         self.code, self.message, self.status = code, message, status
 
 
+@dataclass
+class _WriteJob:
+    """One accepted write command handed from the poll thread to ``fleet-write``."""
+
+    command_id: str
+    type: str
+    args: Mapping[str, Any]
+    #: Set by the poll thread once the ``accepted`` ack was posted (or its send
+    #: failed); the worker waits on it so the terminal ack can never overtake it.
+    accepted_sent: threading.Event
+
+
 class FleetClient:
     """Pinned, push-only client (F1, IC-4): ``fleet-heartbeat`` (enroll, then one
-    heartbeat per interval) and ``fleet-poll`` (read commands); no write thread."""
+    heartbeat per interval), ``fleet-poll`` (read commands) and -- only with
+    injected write handlers (F2) -- ``fleet-write`` for serialized writes."""
 
     def __init__(self, root: Path, settings: FleetSettings, *,
                  env_token: Optional[str] = None,
@@ -228,8 +257,14 @@ class FleetClient:
         self._paused_mtime: Optional[float] = None
         self._paused_forever = False
         self._allow_remote_write = settings.allow_remote_write
+        # F2 write path: one hand-off slot, a bounded in-memory dedupe cache and
+        # the command_id -> job map used to signal the ``accepted`` ack (IC-4).
+        self._write_queue: queue.Queue = queue.Queue(maxsize=WRITE_QUEUE_SIZE)
+        self._seen_commands: collections.OrderedDict = collections.OrderedDict()
+        self._seen_lock, self._jobs_lock = threading.Lock(), threading.Lock()
+        self._jobs: dict[str, _WriteJob] = {}
     def start(self) -> None:
-        """Start both daemon threads; idempotent, fail-closed on revocation."""
+        """Start the daemon threads; idempotent, fail-closed on revocation."""
         with self._lock:
             if self._threads: return
             (self.root / ".meta-viz").mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -240,20 +275,22 @@ class FleetClient:
                 _warn(f"fleet: {STATE_FILE} mentions a revocation; not starting")
                 return
             self._stop.clear()
-            for name, loop in (("fleet-heartbeat", self._heartbeat_loop),
-                               ("fleet-poll", self._poll_loop)):
+            loops = [("fleet-heartbeat", self._heartbeat_loop), ("fleet-poll", self._poll_loop)]
+            if self._write_handlers:  # no write handler, no write thread (F1 behaviour)
+                loops.append(("fleet-write", self._write_loop))
+            for name, loop in loops:
                 thread = threading.Thread(target=loop, name=name, daemon=True)
                 self._threads.append(thread)
                 thread.start()
     def stop(self, *, deregister: bool = False) -> None:
-        """Stop both threads (bounded join); optionally revoke instance-side."""
+        """Stop the daemon threads (bounded join); optionally revoke instance-side."""
         if deregister: self._deregister()
         with self._lock:
             threads, self._threads = list(self._threads), []
         self._stop.set()
         for thread in threads:
             if thread is not threading.current_thread():
-                thread.join(timeout=REQUEST_TIMEOUT)
+                thread.join(timeout=1)
     def _token_mtime(self) -> Optional[float]:
         if self._env_token or self.settings.token_file is None: return None
         try:
@@ -382,7 +419,15 @@ class FleetClient:
                 for command in (data or {}).get("commands") or ():
                     if self._stop.is_set(): return
                     if isinstance(command, Mapping):
-                        self._post_ack(str(command.get("command_id", "")), self.handle_command(command))
+                        ack = self.handle_command(command)
+                        try:
+                            self._post_ack(str(command.get("command_id", "")), ack)
+                        finally:
+                            # Fallback hook (PA-3): the write worker only runs a
+                            # handler once it saw the ``accepted`` ack, and the
+                            # send above swallows failures -- without this call it
+                            # would wait the full WRITE_ACCEPT_WAIT (25 s) timeout.
+                            self._ack_posted(ack)
                 continue
             except _Halt as halt:
                 if halt.args[0] == "revoked": return
@@ -412,6 +457,106 @@ class FleetClient:
         block = block if isinstance(block, Mapping) else {}
         self._allow_remote_write = block.get("allow-remote-write") is True
         return block.get("enabled") is True
+    def _load_write_allowed(self) -> bool:
+        """Authoritative write gate, re-read from ``project.yaml`` per write (IC-14).
+
+        Fails closed: a read/parse error, a non-mapping document or a missing
+        ``fleet`` block all yield ``False`` (AC-46). Deliberately does NOT use
+        ``_fleet_enabled()`` or ``self._allow_remote_write``: both are cached and
+        the former returns ``True`` for an unreadable config.
+        """
+        config = _config(self.root)
+        if config is None: return False
+        block = config.get("fleet")
+        if not isinstance(block, Mapping): return False
+        return block.get("enabled") is True and block.get("allow-remote-write") is True
+    def _register_command_id(self, command_id: str) -> bool:
+        """Remember ``command_id`` in a bounded LRU; ``True`` only for a new one."""
+        with self._seen_lock:
+            known = command_id in self._seen_commands
+            self._seen_commands[command_id] = True
+            self._seen_commands.move_to_end(command_id)
+            while len(self._seen_commands) > WRITE_DEDUPE_LIMIT:
+                self._seen_commands.popitem(last=False)
+        return not known
+    def _handle_write_command(self, command: Mapping[str, Any]) -> dict[str, Any]:
+        """Poll-thread part of a write command: gates, dedupe, args, then enqueue."""
+        command_id = str(command.get("command_id", ""))
+        kind = command.get("type")
+        if not isinstance(kind, str) or kind not in self._write_handlers:
+            return self._reject_write(command_id, kind, "unknown_command", "unsupported command")
+        if not self._load_write_allowed():
+            self._audit.append("write_gate_denied", outcome="denied", command_id=command_id,
+                               command=str(kind), actor="instance",
+                               detail="remote_write_disabled")
+            return self._reject_write(command_id, kind, "remote_write_disabled",
+                                      "remote writes are disabled by local configuration")
+        if not self._register_command_id(command_id):
+            return self._reject_write(command_id, kind, "duplicate_command",
+                                      "command_id was already seen")
+        invalid = validate_write_args(kind, command.get("args"))
+        if invalid is not None:
+            return self._reject_write(command_id, kind, invalid[0], invalid[1])
+        raw_args = command.get("args")
+        job = _WriteJob(command_id, kind,
+                        raw_args if isinstance(raw_args, Mapping) else {}, threading.Event())
+        # The only busy source (D11/IC-4): held until the worker sent its
+        # terminal ack, so a queue that is already drained still reports busy.
+        if not FLEET_WRITE_GATE.acquire(blocking=False):
+            return self._reject_write(command_id, kind, "busy", "a fleet write is already running")
+        with self._jobs_lock:
+            self._jobs[command_id] = job
+        try:
+            self._write_queue.put_nowait(job)  # cannot be full: only the gate holder enqueues
+        except BaseException:  # never leave the gate held on an enqueue failure
+            with self._jobs_lock:
+                self._jobs.pop(command_id, None)
+            FLEET_WRITE_GATE.release()
+            raise
+        return _ack(command_id, "accepted")
+    def _reject_write(self, command_id: str, kind: Any, code: str, message: str) -> dict[str, Any]:
+        """Audit and return a ``rejected`` ack; used only before ``accepted``."""
+        self._audit.append("command_rejected", outcome="rejected", command_id=command_id,
+                           command=str(kind), actor="instance", detail=code)
+        return _ack(command_id, "rejected", error=(code, message))
+    def _ack_posted(self, ack: Mapping[str, Any]) -> None:
+        """Post-send hook: release the worker once the ``accepted`` ack is out."""
+        if not isinstance(ack, Mapping) or ack.get("status") != "accepted": return
+        with self._jobs_lock:
+            job = self._jobs.get(str(ack.get("command_id", "")))
+        if job is not None: job.accepted_sent.set()
+    def _write_loop(self) -> None:
+        """Run accepted write jobs one at a time and ack each with a terminal state."""
+        while not self._stop.is_set():
+            try:
+                job = self._write_queue.get(timeout=1)
+            except queue.Empty:
+                continue
+            try:
+                job.accepted_sent.wait(timeout=WRITE_ACCEPT_WAIT)  # PA-3 fallback
+                body = self._run_write_job(job)
+                self._post_ack(job.command_id, body)
+                error = body.get("error")
+                self._audit.append("command_ack", outcome=str(body.get("status")),
+                                   command_id=job.command_id, command=job.type,
+                                   actor="instance",
+                                   detail=error.get("code", "") if isinstance(error, Mapping) else "")
+            finally:
+                with self._jobs_lock:
+                    self._jobs.pop(job.command_id, None)
+                # The gate is released only here (or on the enqueue error path),
+                # even when the handler or the ack send failed (IC-4, AC-52).
+                FLEET_WRITE_GATE.release()
+    def _run_write_job(self, job: _WriteJob) -> dict[str, Any]:
+        """Call the injected handler and normalize its result into an ack body."""
+        handler = self._write_handlers.get(job.type)
+        if handler is None: return _write_failure(job.command_id, "internal_error", "write handler vanished")
+        try:
+            return _write_result(job.command_id, handler(job.args))
+        except Exception as exc:  # never leak a traceback or a secret into an ack/log
+            detail = redact_text(f"{type(exc).__name__}: {exc}")[:MAX_WRITE_ERROR_MESSAGE]
+            _warn(f"fleet: write command {job.command_id} failed: {detail}")
+            return _write_failure(job.command_id, "internal_error", detail)
     def _backoff(self, attempt: int) -> float:
         base = min(BACKOFF_MAX, BACKOFF_MIN * BACKOFF_FACTOR ** max(0, attempt))
         jitter = base * BACKOFF_JITTER
@@ -438,9 +583,11 @@ class FleetClient:
                 "heartbeat_interval": self.settings.heartbeat_interval}
 
     def handle_command(self, command: Mapping[str, Any]) -> dict[str, Any]:
-        """Validate and run one read command, returning the ``fleet-ack-v1`` body."""
+        """Run one command (read inline, write via the worker) and return the ack body."""
         command_id = str(command.get("command_id", ""))
         kind = command.get("type")
+        if isinstance(kind, str) and kind in fleet_protocol.WRITE_COMMANDS:
+            return self._handle_write_command(command)
         args = command.get("args")
         args = args if isinstance(args, Mapping) else {}
         handler = _READ_HANDLERS.get(kind) if isinstance(kind, str) else None
@@ -560,6 +707,46 @@ def _ack(command_id: str, status: str, *, result: Any = None,
 def _json_size(value: Any) -> int:
     """Serialized body size exactly as ``_request`` sends it (IC-7 caps)."""
     return len(json.dumps(value).encode("utf-8"))
+
+def validate_write_args(command_type: str, args: Any) -> Optional[Tuple[str, str]]:
+    """Pure pre-flight check for a write command's args (IC-4, IC-14).
+
+    Returns ``None`` when the args are valid, else ``(code, message)`` for a
+    ``rejected`` ack. Phase 3 knows ``trigger-sync`` only; ``put-config`` is
+    added in F2-B5.
+    """
+    if command_type != "trigger-sync":
+        return ("unknown_command", f"unsupported write command: {command_type}")
+    if not isinstance(args, Mapping):
+        return ("invalid_args", "args must be an object with exactly the key 'mode'")
+    if set(args.keys()) != {"mode"}:
+        return ("invalid_args", "args must contain exactly the key 'mode'")
+    if args.get("mode") not in ("validate", "run"):
+        return ("invalid_args", "mode must be 'validate' or 'run'")
+    return None
+
+def _write_result(command_id: str, raw: Any) -> dict[str, Any]:
+    """Normalize a handler result into a terminal ack; bad shapes fail closed."""
+    if not isinstance(raw, Mapping):
+        return _write_failure(command_id, "internal_error", "write handler returned no mapping")
+    status, result, error = raw.get("status"), raw.get("result"), raw.get("error")
+    if status == "ok":
+        if result is not None and not isinstance(result, Mapping):
+            return _write_failure(command_id, "internal_error", "write handler result is not a mapping")
+        return _ack(command_id, "ok", result=result)
+    if status == "error":
+        if not isinstance(error, Mapping):
+            return _write_failure(command_id, "internal_error", "write handler returned no error")
+        code = error.get("code")
+        code = code if isinstance(code, str) and code else "internal_error"
+        message = error.get("message")
+        return _write_failure(command_id, code, message if isinstance(message, str) else code)
+    return _write_failure(command_id, "internal_error", "invalid write handler result shape")
+
+def _write_failure(command_id: str, code: str, message: str) -> dict[str, Any]:
+    """Terminal ``error`` ack with a redacted, truncated message (IC-4)."""
+    return _ack(command_id, "error",
+                error=(code, redact_text(message)[:MAX_WRITE_ERROR_MESSAGE]))
 
 
 #: Read-command dispatch table; ``get-config`` is the single Phase-2 entry (IC-4).
