@@ -1532,7 +1532,8 @@ class ConfigManager:
             data = yaml_safe_load(fh)
         return data if data is not None else {}
 
-    def write(self, key: str, data: Any, *, allow_lossy: bool = False) -> dict:
+    def write(self, key: str, data: Any, *, allow_lossy: bool = False,
+              roundtrip_guard: bool = False) -> dict:
         """Write a Python object back as YAML using atomic replace + backup.
 
         Returns a status dict describing where the backup was stored.
@@ -1542,6 +1543,10 @@ class ConfigManager:
         reorder mapping keys is aborted with :class:`YamlRoundTripLoss`
         (mapped to HTTP 400) so hand-authored comments are never silently
         destroyed.
+
+        ``roundtrip_guard`` extends the abort-on-lossy-save guard to any key,
+        independent of whether the segment patch applied (used by the fleet
+        ``put-config`` handler, never set by the admin UI).
         """
         if self.mode != "super_admin" and key in SUPER_ADMIN_FILES and key not in PROJECT_FILES:
             raise SecurityError(f"Cannot write super-admin config '{key}' in project mode.")
@@ -1604,7 +1609,8 @@ class ConfigManager:
         # project.yaml keeps its comments by construction and must not be
         # rejected for a changed section. ai-providers keeps its historical
         # always-guarded behaviour (no segment patch is attempted for it).
-        guarded_key = key == "ai-providers" or (key == "project" and patched is None)
+        guarded_key = (key == "ai-providers" or roundtrip_guard
+                       or (key == "project" and patched is None))
         if guarded_key and path.exists():
             from lib.yaml_roundtrip import assert_roundtrip_preserved
 
@@ -7199,12 +7205,65 @@ def _fleet_trigger_sync_handler(args: Mapping[str, Any]) -> dict:
     }
 
 
+def _fleet_put_config_handler(args: Mapping[str, Any]) -> dict:
+    """Apply a fleet ``put-config`` write command to ``project.yaml`` (IC-15).
+
+    Runs in the write worker after ``accepted``. Every rejection is an
+    ``error`` result; nothing is written unless all checks pass. The write
+    always uses the round-trip guard and never ``allow_lossy`` (AC-45).
+    """
+    _ensure_scripts_on_path(AdminRequestHandler.root)
+    from lib.fleet_client import (  # type: ignore[import]
+        REMOTE_WRITE_ALLOWLIST,
+        apply_config_ops,
+        config_file_sha256,
+    )
+    from lib.redaction import redact_text  # type: ignore[import]
+    from lib.yaml_roundtrip import YamlRoundTripLoss  # type: ignore[import]
+
+    def _error(code: str, message: str) -> dict:
+        return {"status": "error", "result": None,
+                "error": {"code": code, "message": redact_text(str(message))[:200]}}
+
+    try:
+        config_manager = AdminRequestHandler.config_manager
+        path = config_manager.resolve_path("project")
+        if not path.exists() or not hmac.compare_digest(
+                config_file_sha256(path), str(args.get("base_sha256", ""))):
+            return _error("base_hash_mismatch", "project.yaml changed since get-config")
+        existing = config_manager.read("project")
+        if not isinstance(existing, dict):
+            existing = {}
+        try:
+            new = apply_config_ops(existing, args["ops"], REMOTE_WRITE_ALLOWLIST)
+        except ValueError as exc:
+            return _error("invalid_args", str(exc))
+        try:
+            handler = AdminRequestHandler.__new__(AdminRequestHandler)
+            handler._assert_project_sections_writable(set(existing) - set(new))
+            handler._validate_project_document(new, existing)
+        except ValueError as exc:
+            return _error("invalid_config", str(exc))
+        try:
+            res = config_manager.write("project", new, roundtrip_guard=True)
+        except YamlRoundTripLoss:
+            # No remote opt-in: do not forward the UI-oriented resend hint.
+            return _error("comments_lost",
+                          "project.yaml is not patchable without losing comments; "
+                          "edit the file locally")
+        return {"status": "ok", "result": {"backup": res.get("backup")}, "error": None}
+    except Exception as exc:  # noqa: BLE001 - details only to the server log
+        print(f"  !  Fleet put-config failed: {type(exc).__name__}", file=sys.stderr)
+        return _error("internal_error", "put-config failed")
+
+
 def _fleet_write_handlers() -> dict[str, Callable[[Mapping[str, Any]], Mapping[str, Any]]]:
     """Write-command handler table injected into ``FleetClient`` (IC-14, PA-4).
 
-    Phase 3 exposes ``trigger-sync`` only; ``put-config`` is added in Phase 4.
+    Phase 4 adds ``put-config`` next to ``trigger-sync``.
     """
-    return {"trigger-sync": _fleet_trigger_sync_handler}
+    return {"trigger-sync": _fleet_trigger_sync_handler,
+            "put-config": _fleet_put_config_handler}
 
 
 class AdminServer:
