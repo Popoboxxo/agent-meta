@@ -55,7 +55,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -7146,7 +7146,55 @@ def _maybe_create_fleet_client(root: Path) -> Any:
         print(f"  !  Fleet: disabled, invalid fleet config ({exc.code})", file=sys.stderr)
     except Exception as exc:  # noqa: BLE001 - Fleet must never stop the server
         print(f"  !  Fleet: disabled, {type(exc).__name__}: {exc}", file=sys.stderr)
-    return fleet_client.FleetClient(root, settings, env_token=env_token) if settings is not None else None
+    return (
+        fleet_client.FleetClient(
+            root, settings, env_token=env_token, write_handlers=_fleet_write_handlers()
+        )
+        if settings is not None
+        else None
+    )
+
+
+def _fleet_trigger_sync_handler(args: Mapping[str, Any]) -> dict:
+    """Run ``sync.py`` for a fleet ``trigger-sync`` write command (IC-14).
+
+    Invoked by the fleet write worker only after the command was accepted, so
+    this handler neither takes a lock nor reports a busy state: the module-wide
+    fleet write semaphore is held by the worker for the whole execution (D11,
+    AC-39). A parallel Admin-UI sync is deliberately neither detected nor
+    rejected (R-16, PA-8), and the ``SyncExecutor`` is called unchanged.
+    """
+    _ensure_scripts_on_path(AdminRequestHandler.root)
+    from lib.redaction import redact_text  # type: ignore[import]
+
+    executor = AdminRequestHandler.sync_executor
+    mode = args.get("mode") if isinstance(args, Mapping) else None
+    result = executor.dry_run() if mode == "validate" else executor.run()
+    if not isinstance(result, Mapping):
+        result = {}
+    raw_output = result.get("output")
+    output = raw_output if isinstance(raw_output, str) else ""
+    tail = [redact_text(line)[:2000] for line in output.splitlines()[-50:]]
+    raw_code = result.get("returncode")
+    exit_code = raw_code if isinstance(raw_code, int) else -1
+    if exit_code == 0:
+        return {"status": "ok", "result": {"exit_code": 0, "tail": tail}, "error": None}
+    return {
+        "status": "error",
+        "result": {"exit_code": exit_code, "tail": tail},
+        "error": {
+            "code": "internal_error",
+            "message": f"sync.py exited with code {exit_code}",
+        },
+    }
+
+
+def _fleet_write_handlers() -> dict[str, Callable[[Mapping[str, Any]], Mapping[str, Any]]]:
+    """Write-command handler table injected into ``FleetClient`` (IC-14, PA-4).
+
+    Phase 3 exposes ``trigger-sync`` only; ``put-config`` is added in Phase 4.
+    """
+    return {"trigger-sync": _fleet_trigger_sync_handler}
 
 
 class AdminServer:
