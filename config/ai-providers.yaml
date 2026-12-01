@@ -242,6 +242,15 @@ providers:
       powerful: gemini-3.1-pro-high
       max: gemini-3.1-pro-high
     model-aliases: {}
+    # #1418 (ADR-A, OF-12 = a): agent-meta bookkeeping keys the strict Gemini CLI
+    # agent loader rejects. Stripped through the provenance channel (values kept
+    # in `<!-- agent-meta-provenance: ... -->`), NOT via agent-transform.strip-fields.
+    frontmatter_strip_fields:
+    - version
+    - hint
+    - prompt_mode
+    - generated-from
+    - based-on
     agent-transform:
       model: inject
       tools: filter
@@ -253,6 +262,21 @@ providers:
       - top_k
       - stop_sequences
       - max_output_tokens
+      # #1418: check-only allow-list for `--validate` (finding
+      # foreign-frontmatter-key); never used for emission. Source: gemini-cli
+      # packages/core/src/agents/agentLoader.ts (main, 2026-11-30), code-derived,
+      # not live-verified (R-8).
+      validate-allowed-keys:
+      - kind
+      - name
+      - description
+      - display_name
+      - tools
+      - mcp_servers
+      - model
+      - temperature
+      - max_turns
+      - timeout_mins
       body-note: gemini-registration
       tools-format: filter
       # G-2: Antigravity subagent tool vocabulary (Claude -> provider name);

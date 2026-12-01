@@ -1914,6 +1914,10 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     _strict_findings += check_orchestrator_strict_hook_support(
         project_root, config, _provider_config, agent_meta_root)
     _strict_findings += check_repo_containment_support(project_root, config, _provider_config)
+    # #1418: rendered agent keys outside a provider's validate-allowed-keys (ERROR).
+    from lib.consistency.foreign_frontmatter_keys import check_foreign_frontmatter_keys
+    _strict_findings += check_foreign_frontmatter_keys(
+        project_root, config, agent_meta_root, Path(config_path).name)
     # Deployed-hook version drift (issue #630): warns when a project's
     # .claude/hooks/*.sh (or another provider's hooks_dir) has fallen behind
     # the current hooks/1-generic/ source -- sibling check to

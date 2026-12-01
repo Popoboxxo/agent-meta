@@ -149,6 +149,14 @@
         "allowed-fields": {
           "$ref": "#/definitions/stringList"
         },
+        "validate-allowed-keys": {
+          "type": "array",
+          "description": "Check-only frontmatter allow-list of a strict agent loader; --validate reports any other rendered key as foreign-frontmatter-key (#1418). Never drives emission.",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
         "extra-fields": {
           "type": "object",
           "description": "Literal frontmatter fields emitted verbatim for this surface."
@@ -469,6 +477,14 @@
         },
         "agent-transform": {
           "$ref": "#/definitions/agentTransform"
+        },
+        "frontmatter_strip_fields": {
+          "type": "array",
+          "description": "Frontmatter keys stripped for this provider with their values kept in the agent-meta-provenance comment (providers.resolve_frontmatter_strip_fields; union with provider-options frontmatter-strip-fields, keep wins).",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
         },
         "cli-files": {
           "type": "object",

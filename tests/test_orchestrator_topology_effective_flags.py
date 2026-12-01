@@ -489,10 +489,36 @@ def _frontmatter_delta(expected: str, actual: str) -> list[tuple[str, str]]:
     return pairs
 
 
+#: #1418: a provider that strips the release pins (Gemini) keeps them in the
+#: ``agent-meta-provenance`` comment right after the frontmatter instead.
+_PROVENANCE_LINE_PREFIX = "<!-- agent-meta-provenance:"
+
+
+def _provenance_pins(body: str) -> tuple[str, dict[str, str]]:
+    """Body with the provenance release pins masked, plus the masked values."""
+    import re
+
+    pins: dict[str, str] = {}
+    pin_re = re.compile(
+        r"\b(" + "|".join(map(re.escape, _VOLATILE_FRONTMATTER_KEYS)) + r")=(\S+)")
+
+    def _mask(match):
+        pins[match.group(1)] = match.group(2)
+        return f"{match.group(1)}=<PIN>"
+
+    lines = [
+        pin_re.sub(_mask, line) if line.startswith(_PROVENANCE_LINE_PREFIX) else line
+        for line in body.split("\n")
+    ]
+    return "\n".join(lines), pins
+
+
 def _assert_body_identity(baseline: str, current: str) -> None:
     """AC-16/AC-27: only the two version pins may differ, the body never does."""
     _, baseline_body = _split_frontmatter(baseline)
     _, current_body = _split_frontmatter(current)
+    baseline_body, baseline_pins = _provenance_pins(baseline_body)
+    current_body, current_pins = _provenance_pins(current_body)
     assert baseline_body == current_body, (
         "an unset `orchestrator.topology` (derived subagent) changed the "
         "rendered body of the orchestrator — the topology gate must be a "
@@ -500,8 +526,12 @@ def _assert_body_identity(baseline: str, current: str) -> None:
     )
 
     delta = _frontmatter_delta(baseline, current)
-    assert delta, "expected the two release pins to differ in the frontmatter"
-    keys = [line.split(":", 1)[0] for line, _ in delta]
+    comment_keys = [
+        key for key in _VOLATILE_FRONTMATTER_KEYS
+        if baseline_pins.get(key) != current_pins.get(key)
+    ]
+    assert delta or comment_keys, "expected the two release pins to differ"
+    keys = [line.split(":", 1)[0] for line, _ in delta] + comment_keys
     assert keys == list(_VOLATILE_FRONTMATTER_KEYS), (
         "an unset topology may only move `version` and `generated-from` in the "
         f"frontmatter; unexpected delta: {delta!r}"
