@@ -40,6 +40,7 @@ import ast
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 from datetime import date
@@ -5640,6 +5641,52 @@ def test_ac_t4_fixtures_unchanged():
         "golden fixtures changed (AC-T4 requires them frozen):\n"
         + "\n".join(mismatched)
     )
+
+
+def _fixture_digest_report(fixtures_root: Path, expected: dict) -> list:
+    """Return one actionable message per fixture tree whose digest drifted."""
+    problems = []
+    for name, pinned in expected.items():
+        root = fixtures_root / name
+        if not root.is_dir():
+            problems.append(f"{name}: missing fixture directory {root}")
+            continue
+        actual = _fixture_tree_sha256(root)
+        if actual != pinned:
+            problems.append(
+                f"{name}: pinned {pinned}, computed {actual}; re-pin the "
+                "_FIXTURE_TREES literal via scripts/rebaseline.py "
+                '(e.g. python3 scripts/rebaseline.py --reason "...") '
+                "(do not edit by hand)"
+            )
+    return problems
+
+
+def test_fixture_tree_digests_consistent():
+    """#1375: every _FIXTURE_TREES literal equals the computed tree digest."""
+    # Deliberate: a added/removed fixture tree must be a conscious change here.
+    assert set(_FIXTURE_TREES) == {
+        "ac01-baseline", "slimming-golden", "compact-golden",
+    }
+    problems = _fixture_digest_report(
+        _REPO_ROOT / "tests" / "fixtures", _FIXTURE_TREES
+    )
+    assert problems == [], "\n".join(problems)
+
+
+def test_fixture_digest_mismatch_message_names_rebaseline(tmp_path):
+    """#1375: a drifted tree is reported with a pointer to rebaseline.py."""
+    src = _REPO_ROOT / "tests" / "fixtures" / "compact-golden"
+    copy = tmp_path / "compact-golden"
+    shutil.copytree(src, copy)
+    pinned = {"compact-golden": _FIXTURE_TREES["compact-golden"]}
+    assert _fixture_digest_report(tmp_path, pinned) == []  # unmutated copy is clean
+    victim = sorted(p for p in copy.rglob("*") if p.is_file())[0]
+    victim.write_bytes(victim.read_bytes() + b"x")
+    problems = _fixture_digest_report(tmp_path, pinned)
+    assert len(problems) == 1
+    assert "scripts/rebaseline.py" in problems[0]
+    assert "compact-golden" in problems[0]
 
 
 # --- AC coverage + provider agnosticism meta-tests (Task 31, AC-T3/AC-T6) ----
