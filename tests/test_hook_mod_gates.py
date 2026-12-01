@@ -40,18 +40,51 @@ _MODULES = ("hook_gate_artifact_freshness.py", "hook_gate_viz_log.py")
 _INLINE_PY_RX = re.compile(
     r"""<<-?\s*["']?PY(EOF)?["']?|(?:python3?|["']?\$_PY["']?)\s+-(?:\s|c\s)"""
 )
+# Allowlist entries are keyed by hook file name plus a content anchor (regex)
+# that identifies the allowed line, never by line number (#1376).
 _INLINE_PY_ALLOWLIST = {
-    "auto-github-release.sh:48": (
+    ("auto-github-release.sh", r"AGR_AGENT_META_ROOT="): (
         '"$_PY" -c',
         "Outside the #1238 hook-extraction scope; this is the existing thin "
         "bridge that imports lib.auto_github_release.main.",
     ),
-    "repo-containment-impl.sh:335": (
+    ("repo-containment-impl.sh", r"os\.path\.realpath\(sys\.argv\[1\]\)"): (
         '"$_PY" -c',
         "Trivial one-line os.path.realpath bridge with no control flow; "
         "extracting it would add a module dependency to the security hot path.",
     ),
 }
+
+
+def _scan_inline_py(sources):
+    """Return [(file_name, line_text)] of non-comment inline-Python lines."""
+    found = []
+    for name, text in sources:
+        for line in text.splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            if _INLINE_PY_RX.search(line):
+                found.append((name, line.strip()))
+    return found
+
+
+def _match_allowlist(found):
+    """Map each allowlist key to the found lines it anchors; return (hits, unmatched)."""
+    hits = {key: [] for key in _INLINE_PY_ALLOWLIST}
+    unmatched = []
+    for name, line in found:
+        keys = [k for k in hits if k[0] == name and re.search(k[1], line)]
+        assert len(keys) <= 1, f"ambiguous allowlist anchors for {line!r}: {keys}"
+        if keys:
+            hits[keys[0]].append(line)
+        else:
+            unmatched.append((name, line))
+    return hits, unmatched
+
+
+def _inline_py_sources():
+    paths = sorted(_HOOKS_DIR.glob("*.sh")) + [_LIB_DIR / "hook_common.sh"]
+    return [(p.name, p.read_text(encoding="utf-8")) for p in paths]
 
 
 def _load_module(filename: str):
@@ -452,17 +485,31 @@ def test_gate_hook_versions_changelogs_and_module_paths():
             assert not _INLINE_PY_RX.search(line), f"inline Python at line {lineno}"
 
 
-def test_inline_py_allowlist():
-    found = {}
-    sources = sorted(_HOOKS_DIR.glob("*.sh")) + [_LIB_DIR / "hook_common.sh"]
-    for path in sources:
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if line.lstrip().startswith("#"):
-                continue
-            if _INLINE_PY_RX.search(line):
-                found[f"{path.name}:{lineno}"] = line.strip()
+def _assert_allowlist(sources):
+    hits, unmatched = _match_allowlist(_scan_inline_py(sources))
 
-    assert set(found) == set(_INLINE_PY_ALLOWLIST)
-    for location, (fragment, reason) in _INLINE_PY_ALLOWLIST.items():
+    assert unmatched == []
+    for key, lines in hits.items():
+        assert len(lines) == 1, f"{key}: expected exactly one match, got {lines}"
+        fragment, reason = _INLINE_PY_ALLOWLIST[key]
         assert reason.strip()
-        assert fragment in found[location]
+        assert fragment in lines[0]
+
+
+def test_inline_py_allowlist():
+    _assert_allowlist(_inline_py_sources())
+
+
+def test_inline_py_allowlist_survives_line_shift():
+    """Inserting lines above the allowed code must not break the allowlist (#1376)."""
+    _assert_allowlist([
+        (name, "echo shifted\n# comment\n\n" + text)
+        for name, text in _inline_py_sources()
+    ])
+
+
+def test_inline_py_allowlist_flags_new_inline_python():
+    rogue = [("rogue.sh", 'x=$("$_PY" -c "print(1)")\n')]
+    _, unmatched = _match_allowlist(_scan_inline_py(rogue))
+
+    assert [name for name, _ in unmatched] == ["rogue.sh"]
