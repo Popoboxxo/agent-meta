@@ -3179,6 +3179,21 @@
           ],
           "description": "Root-relative directory prefixes protected from direct writes. A present list replaces the defaults; valid path = entries from an existing .gitmodules are always appended. Paths are canonicalized and de-duplicated. Invalid runtime values fail safe to the defaults plus .gitmodules."
         },
+        "allow-harness-scratchpad": {
+          "type": "boolean",
+          "default": true,
+          "description": "Issue #1415 (ADR 0006). true = the hook accepts the harness-provided payload field scratchpad_dir as an extra write root, but only strictly below a system temp root (/tmp, /var/tmp, $TMPDIR; realpath, component-wise; never /, $HOME or a temp root itself). false = no scratchpad root. Independent of tmp-sink.system-temp-exception, which is not a hook write root. Convention boundary, not a security boundary."
+        },
+        "extra-roots-sources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "default": [],
+          "description": "Issue #1415 (ADR 0006). Settings files (user-level or managed, '~' expanded) whose permissions.additionalDirectories become extra write roots, limited to the same system-temp range as the scratchpad. Relative or repo-local paths (inside the project root, e.g. .claude/settings.local.json) are rejected by the config validator and ignored by the hook: repo-local settings are agent-writable and never a source. Empty/absent = no additionalDirectories roots."
+        },
         "provider-overrides": {
           "type": "object",
           "description": "Override repo_containment.enabled per provider. Keys are registered provider names (Claude, Codex, Gemini, Opencode, ...). Providers without an entry inherit the project value. Resolution: provider override > project value > framework default true.",

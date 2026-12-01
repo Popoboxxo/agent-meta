@@ -387,6 +387,13 @@ rules:
 conventions-preset: default
 repo_containment:
   enabled: true
+  # Issue #1415 (ADR 0006): harness scratchpad + additionalDirectories as extra
+  # write roots, only strictly below /tmp, /var/tmp or $TMPDIR. Sources must be
+  # user-level/managed settings outside the repo (repo-local = rejected).
+  allow-harness-scratchpad: true
+  extra-roots-sources:
+    - ~/.claude/settings.json
+    - /etc/claude-code/managed-settings.json
   tmp-sink:
     enabled: true
     path: .tmp

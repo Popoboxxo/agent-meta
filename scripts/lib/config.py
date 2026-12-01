@@ -106,6 +106,7 @@ from .reflection import (
     load_project_overrides,
     load_reflection_pairs,
 )
+from .containment_extra_roots import extra_roots_config_error
 from .repo_containment import (
     TMP_SINK_CLEANUP_MODES,
     TmpSinkError,
@@ -1186,6 +1187,11 @@ def _validate_repo_containment(config: dict, config_path: Path) -> None:
                     f"{provider}.enabled': expected true/false (bool), got "
                     f"{entry['enabled']!r} ({type(entry['enabled']).__name__})."
                 )
+
+    # Issue #1415: harness extra-root keys (repo-local sources are rejected).
+    extra_error = extra_roots_config_error(rc, config_path.parent.parent)
+    if extra_error:
+        _fail(extra_error)
 
     sink = rc.get("tmp-sink")
     if sink is None:

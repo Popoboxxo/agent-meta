@@ -145,9 +145,11 @@ def test_hook_version_bumped_and_old_version_is_drift(tmp_path):
     # 1.6.1 -> 1.10.0 (#1238b1/#1275b: the inline config reader moved into the
     # shared hooks/1-generic/lib/hook_containment_config.py module, which also
     # emits the structured protected-path list).
+    # 1.10.0 -> 1.11.0 (#1415: harness extra roots scratchpad_dir /
+    # additionalDirectories, system temp only).
     source = HOOK_IMPL.read_text(encoding="utf-8")
     version_lines = [ln for ln in source.splitlines() if ln.startswith("# version: ")]
-    assert version_lines == ["# version: 1.10.0"]
+    assert version_lines == ["# version: 1.11.0"]
     meta = tmp_path / "meta"
     (meta / "hooks" / "1-generic").mkdir(parents=True)
     name = HOOK_IMPL.name
@@ -155,7 +157,7 @@ def test_hook_version_bumped_and_old_version_is_drift(tmp_path):
     project = tmp_path / "project"
     hooks = project / ".claude" / "hooks"
     hooks.mkdir(parents=True)
-    old = source.replace("# version: 1.10.0", "# version: 1.0.0", 1)
+    old = source.replace("# version: 1.11.0", "# version: 1.0.0", 1)
     (hooks / name).write_text(old, encoding="utf-8")
     (hooks / ".agent-meta-managed").write_text(name + "\n", encoding="utf-8")
     findings = check_stale_deployed_hooks(
