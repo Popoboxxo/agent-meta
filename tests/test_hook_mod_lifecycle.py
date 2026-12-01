@@ -106,11 +106,16 @@ def _project(root: Path, triggers: dict) -> Path:
     return root
 
 
-def _run_hook(hook: Path, cwd: Path, command: str, env=None):
+# Bash PostToolUse result as documented by Claude Code (#1410): an object on
+# success; a plain string on failure.
+_BASH_RESPONSE_OK = {"stdout": "", "stderr": "", "interrupted": False, "isImage": False}
+
+
+def _run_hook(hook: Path, cwd: Path, command: str, env=None, tool_response=None):
     payload = {
         "tool_name": "Bash",
         "tool_input": {"command": command},
-        "tool_result": {"exit_code": 0},
+        "tool_response": _BASH_RESPONSE_OK if tool_response is None else tool_response,
     }
     return subprocess.run(
         [_BASH, str(hook)],
@@ -345,8 +350,8 @@ def test_module_deploys_flat_into_the_hook_lib(tmp_path):
 
 def test_hook_uses_the_deployed_module_and_no_raw_command_grep():
     source = _HOOK_PATH.read_text(encoding="utf-8")
-    assert "# version: 1.2.0" in source
-    assert "v1.2.0" in source
+    assert "# version: 1.3.0" in source
+    assert "v1.3.0" in source
     assert source.count('"$SCRIPT_DIR/lib/' + _MODULE + '"') == 1
     # No regex over the raw command anymore: the former detection used
     # `grep -qE`/`grep -oP` on the command string.
@@ -366,6 +371,30 @@ def test_hook_writes_the_on_release_task(tmp_path):
     result = _run_hook(_HOOK_PATH, root, "git push origin v1.2.3")
     assert result.returncode == 0, result.stderr
     assert "- [ ] **[release]** release-checklist" in _pending(root)
+
+
+def test_hook_writes_task_for_documented_bash_response(tmp_path):
+    """AC-1410-3/5: Bash payload shaped like the Claude Code hooks docs."""
+    root = _project(tmp_path, {"on-release": [{"agent": "release", "task": "release-checklist"}]})
+    result = _run_hook(
+        _HOOK_PATH, root, "git push --tags",
+        tool_response={"stdout": "To origin\n * [new tag] v1.0 -> v1.0", "stderr": "",
+                       "interrupted": False, "isImage": False},
+    )
+    assert result.returncode == 0, result.stderr
+    assert "- [ ] **[release]** release-checklist" in _pending(root)
+
+
+@pytest.mark.parametrize(
+    "response",
+    ["Error: command failed", {"stdout": "", "stderr": "", "interrupted": True}],
+)
+def test_hook_writes_nothing_for_failed_or_interrupted_response(tmp_path, response):
+    """AC-1410-1/2: string tool_response / interrupted=true -> no task, no output."""
+    root = _project(tmp_path, {"on-release": [{"agent": "release", "task": "release-checklist"}]})
+    result = _run_hook(_HOOK_PATH, root, "git push --tags", tool_response=response)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "" and _pending(root) == ""
 
 
 @pytest.mark.parametrize(

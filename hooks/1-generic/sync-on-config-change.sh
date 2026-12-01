@@ -1,11 +1,11 @@
 #!/bin/bash
 # hook: sync-on-config-change
-# version: 1.3.0
+# version: 1.4.0
 # event: PostToolUse
 # matcher: Write|Edit
 # protocol: tool-hook-v1
 # description: Re-run scripts/sync.py when .meta-config/project.yaml changes
-# changelog: v1.3.0: MB-3 review fix (F1/F9, docs/plans/systemaudit-umsetzungsplan-2026-11-25.md) -- the sync.py lookup also accepts the documented submodule checkout at <project>/external/agent-meta (after <project>/.agent-meta, still cwd-independent), so a project that vendors agent-meta there syncs instead of silently skipping; the deployment-layout root is computed once and shared by the root fallback and the sync.py lookup (behaviour-neutral). v1.2.0: MB-3 -- the hook runs the project's real scripts/sync.py (subprocess with a hard timeout) instead of queueing a lifecycle task, so the hook name and its effect match. sync.py is located cwd-independently: explicit SOC_AGENT_META_ROOT override, else <project>/.agent-meta (submodule deployment), else the hook's deployment layout when that layout IS the project (agent-meta self-hosting). The project root comes from adapter-owned AM_PROJECT_DIR, else a payload-cwd walk-up (nested .agent-meta checkouts skipped, kept only as fallback), else the deployment layout. A successful-tool-result gate (tool_result.exit_code / tool_result.is_error; absent fields keep the old fail-open reading) and a SOC_SYNC_ON_CONFIG_CHANGE=1 child marker that stops the hook from feeding back into itself. Unchanged: the single-pass payload parse, the Write|Edit-only and config-path-only filtering, and the fail-open policy (always exit 0).
+# changelog: v1.4.0: #1410 -- the success gate reads the documented PostToolUse field `tool_response` (non-string and interrupted != true = success; a string = failure, no sync); `tool_result.exit_code`/`is_error` survive as the documented Legacy branch and are honoured in addition to `tool_response`; an empty-string tool_response is not distinguishable from an object (fail-open); a payload with neither keeps the fail-open reading. v1.3.0: MB-3 review fix (F1/F9, docs/plans/systemaudit-umsetzungsplan-2026-11-25.md) -- the sync.py lookup also accepts the documented submodule checkout at <project>/external/agent-meta (after <project>/.agent-meta, still cwd-independent), so a project that vendors agent-meta there syncs instead of silently skipping; the deployment-layout root is computed once and shared by the root fallback and the sync.py lookup (behaviour-neutral). v1.2.0: MB-3 -- the hook runs the project's real scripts/sync.py (subprocess with a hard timeout) instead of queueing a lifecycle task, so the hook name and its effect match. sync.py is located cwd-independently: explicit SOC_AGENT_META_ROOT override, else <project>/.agent-meta (submodule deployment), else the hook's deployment layout when that layout IS the project (agent-meta self-hosting). The project root comes from adapter-owned AM_PROJECT_DIR, else a payload-cwd walk-up (nested .agent-meta checkouts skipped, kept only as fallback), else the deployment layout. A successful-tool-result gate (see v1.4.0) and a SOC_SYNC_ON_CONFIG_CHANGE=1 child marker that stops the hook from feeding back into itself. Unchanged: the single-pass payload parse, the Write|Edit-only and config-path-only filtering, and the fail-open policy (always exit 0).
 # enabled_by_default: false
 
 set -uo pipefail
@@ -31,6 +31,26 @@ if [ "${SOC_SYNC_ON_CONFIG_CHANGE:-}" = "1" ]; then
   exit 0
 fi
 
+# PostToolUse success gate (#1410). Claude documents the tool result as
+# `tool_response`: an OBJECT on success (Bash: stdout/stderr/interrupted/...;
+# Write/Edit: filePath/success/...), a plain STRING on failure. hook_json_get_many
+# reads an object as an empty field and a string as its text, so a NON-EMPTY
+# `tool_response` is a failure and `tool_response.interrupted == true` is a
+# failure. The older `tool_result.exit_code` / `tool_result.is_error` payload is ALSO honoured as the documented
+# Legacy branch (a failing legacy field blocks even next to a `tool_response`);
+# a payload carrying none of the fields keeps the fail-open reading.
+# Known limitation (fail-open): an empty-string, absent or object
+# `tool_response` cannot be told apart here (all read as an empty field), so
+# an empty-string failure response is treated as success.
+_post_tool_failed() {
+  # args: tool_response interrupted [legacy exit_code] [legacy is_error]
+  [ -z "$1" ] || return 0
+  case "$2" in true|True|1) return 0 ;; esac
+  case "${3:-}" in ""|0) ;; *) return 0 ;; esac
+  case "${4:-}" in ""|0|false|False) ;; *) return 0 ;; esac
+  return 1
+}
+
 INPUT=$(cat)
 # ONE interpreter start reads all fields (issue #1161 Pkt5). This hook is
 # informational and fails OPEN, so a failed parse (rc 1, no output) simply
@@ -39,11 +59,14 @@ _P_FAIL=0
 {
   IFS= read -r -d '' _P_TOOL_NAME || _P_FAIL=1
   IFS= read -r -d '' _P_FILE_PATH || _P_FAIL=1
+  IFS= read -r -d '' _P_RESPONSE  || _P_FAIL=1
+  IFS= read -r -d '' _P_INTERRUPT || _P_FAIL=1
   IFS= read -r -d '' _P_EXIT_CODE || _P_FAIL=1
   IFS= read -r -d '' _P_IS_ERROR  || _P_FAIL=1
   IFS= read -r -d '' _P_CWD       || _P_FAIL=1
   IFS= read -r -d '' _P_TRAILER   || _P_FAIL=1
 } < <(hook_json_get_many "$INPUT" tool_name tool_input.file_path \
+      tool_response tool_response.interrupted \
       tool_result.exit_code tool_result.is_error cwd)
 if [ "$_P_FAIL" -ne 0 ] || [ "${_P_TRAILER:-}" != "ok" ]; then
   exit 0
@@ -54,17 +77,12 @@ FILE_PATH="$_P_FILE_PATH"
 # Only intercept file-writing tools
 [ "$TOOL_NAME" = "Write" ] || [ "$TOOL_NAME" = "Edit" ] || exit 0
 
-# Only intercept SUCCESSFUL writes. hook_json_get_many has no default, so an
-# absent field is empty: a provider that reports no result keeps the previous
-# fail-open reading instead of being treated as a failure.
-case "${_P_EXIT_CODE:-}" in
-  ""|0) ;;
-  *) exit 0 ;;
-esac
-case "${_P_IS_ERROR:-}" in
-  ""|0|false|False) ;;
-  *) exit 0 ;;
-esac
+# Only intercept SUCCESSFUL writes (#1410): tool_response must not be a
+# string and not interrupted (see _post_tool_failed). A payload with
+# no result at all keeps the previous fail-open reading.
+if _post_tool_failed "$_P_RESPONSE" "$_P_INTERRUPT" "$_P_EXIT_CODE" "$_P_IS_ERROR"; then
+  exit 0
+fi
 
 # Only fire when the edited file is the project config
 case "$FILE_PATH" in
