@@ -63,7 +63,7 @@ OF-1 = B (Profile `gemini-cli`/`antigravity`, Default unverändert bis #860-Prob
 - [x] Step 1: Mutationstest schreiben (Zeile oberhalb 335 einfügen -> alter Test rot; Mutation per pytest `tmp_path`-Kopie der Hook-Datei, nicht im Repo).
 - [x] Step 2: Pins `repo-containment-impl.sh:335` und `auto-github-release.sh:48` auf Pattern umstellen.
 - [x] Step 3: `pytest tests/test_hook_mod_gates.py` grün.
-- [ ] Step 4: [COMMIT] `test: replace line pins in hook mod gates`
+- [x] Step 4: [COMMIT] `test: replace line pins in hook mod gates`
 **Akzeptanz (AC-W0-1):** kein Zeilen-Literal (grep); Test bleibt grün nach Einfügen einer Leerzeile oberhalb 335. Delta-Keys: keine.
 **Depends on:** 1.
 
@@ -73,7 +73,7 @@ OF-1 = B (Profile `gemini-cli`/`antigravity`, Default unverändert bis #860-Prob
 - [x] Step 1: Konsistenztest schreiben (Vergleich der 3 Digests mit berechnetem Baum-Digest; Mismatch-Meldung nennt `scripts/rebaseline.py`).
 - [x] Step 2: Test auf aktuellen Fixtures grün; Mismatch-Pfad per Mutation (Kopie/monkeypatch, nicht im Repo) rot mit korrekter Meldung verifizieren.
 - [x] Step 3: Gezielte Tests grün (`test_opencode_v2_surface.py`, `test_ac01_render_identity.py`, `test_rebaseline_helper.py`).
-- [ ] Step 4: [COMMIT] `test: add fixture tree digest consistency check`
+- [x] Step 4: [COMMIT] `test: add fixture tree digest consistency check`
 **Akzeptanz (AC-1375 = AC-W0-2):** Konsistenztest grün auf aktuellen Fixtures; Mismatch-Meldung referenziert `scripts/rebaseline.py`; `_FIXTURE_TREES`-Literalformat unverändert (`git diff` zeigt nur Testzusatz, `test_rebaseline_helper.py` unverändert grün). Delta-Keys: keine.
 **Depends on:** 2.
 
@@ -83,14 +83,14 @@ OF-1 = B (Profile `gemini-cli`/`antigravity`, Default unverändert bis #860-Prob
 - [x] Step 1: Regressionstest (fail) schreiben.
 - [x] Step 2: Bug in `rebaseline_pipeline.py` beheben.
 - [x] Step 3: `pytest tests/test_rebaseline_helper.py` grün.
-- [ ] Step 4: [COMMIT] `fix: correct _changed_keys in rebaseline pipeline`
+- [x] Step 4: [COMMIT] `fix: correct _changed_keys in rebaseline pipeline`
 **Akzeptanz (AC-W0-3):** Regressionstest vorhanden und grün; `--expect-key` rc != 3 bei erwartetem Key.
 **Depends on:** 3.
 
 ### Task 5: Wave-0 Testwelle / Gate (seriell, M tester)
 **Files:** Read-only (Test-Run).
-- [ ] Step 1: Wave-0-Tests + `tests/test_hook_mod_gates.py` + `tests/test_rebaseline_helper.py` + ac01-/Opencode-Surface-Tests (Freigabe Orchestrator). Erlaubt rot: KEINE.
-- [ ] Step 2: Ledger-Update Tasks 1-4.
+- [x] Step 1: Wave-0-Tests + `tests/test_hook_mod_gates.py` + `tests/test_rebaseline_helper.py` + ac01-/Opencode-Surface-Tests (Freigabe Orchestrator). Erlaubt rot: KEINE.
+- [x] Step 2: Ledger-Update Tasks 1-4.
 **Akzeptanz:** Alle Wave-0-Tests grün; Ledger entspricht `parse_plan_ledger`.
 **Depends on:** 2, 3, 4.
 
