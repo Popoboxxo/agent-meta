@@ -461,8 +461,10 @@ def _changed_keys(root: Path, files: Any, before: Any) -> List[str]:
     after = _json_state(root)
     changed = set()
     for rel in set(files or ()) & set(_HASH_FILES):
-        old = dict(before.get(rel) or {})
-        new = dict(after.get(rel) or {})
+        # {"version", "hashes"} files: compare the nested entries (#1353)
+        old, new = (dict(d.get(rel) or {}) for d in (before, after))
+        old, new = (d["hashes"] if isinstance(d.get("hashes"), dict) else d
+                    for d in (old, new))
         for key in set(old) | set(new):
             if old.get(key) != new.get(key):
                 changed.add(key)

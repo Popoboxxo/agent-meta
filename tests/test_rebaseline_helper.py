@@ -5,6 +5,7 @@ the full provider matrix. Scope mirrors docs/plans/2026-11-15-rebaseline-helper-
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -1193,7 +1194,7 @@ def _literal_offenders(path, forbidden):
 
 
 def test_rebaseline_lib_modules_within_line_ceiling():
-    """Both rebaseline lib modules stay at or below the 600-line ceiling."""
+    """Both rebaseline lib modules stay at or below the 610-line ceiling."""
     for path in _RB_LIB_PATHS:
         count = len(path.read_text(encoding="utf-8").splitlines())
         assert count <= _LINE_CEILING, "{}: {} lines > {}".format(
@@ -1261,3 +1262,45 @@ def test_rebaseline_entrypoint_is_provider_agnostic():
         "provider/model literal(s) in entrypoint:\n" + "\n".join(offenders)
     )
 
+
+
+# --- #1353: _changed_keys must descend into {"version", "hashes"} files ------
+
+def test_changed_keys_descends_into_hashes_wrapper(pbp, tmp_path):
+    rel = ".meta-config/generated-file-hashes.json"
+    path = tmp_path / rel
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps({"version": 1, "hashes": {"a.md": "1", "b.md": "2"}}),
+        encoding="utf-8",
+    )
+    before = pbp._json_state(tmp_path)
+    path.write_text(
+        json.dumps({"version": 1, "hashes": {"a.md": "1", "b.md": "3", "c.md": "4"}}),
+        encoding="utf-8",
+    )
+    keys = pbp._changed_keys(tmp_path, [rel], before)
+    assert keys == ["b.md", "c.md"]
+    assert "hashes" not in keys
+
+
+def test_changed_keys_wrapper_output_passes_expect_key_gate(rb, pbp, tmp_path):
+    """AC-W0-3: real _changed_keys output satisfies check_gate (no rc=3)."""
+    rel = ".meta-config/generated-file-hashes.json"
+    path = tmp_path / rel
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"version": 1, "hashes": {"a.md": "1"}}), encoding="utf-8")
+    before = pbp._json_state(tmp_path)
+    path.write_text(json.dumps({"version": 1, "hashes": {"a.md": "2"}}), encoding="utf-8")
+    keys = pbp._changed_keys(tmp_path, [rel], before)
+    assert rb.check_gate([rel], keys, [rel], ["a.md"], set()) == []
+
+
+def test_changed_keys_flat_file_unchanged_shape(pbp, tmp_path):
+    rel = "tests/fixtures/ac01-baseline/hashes.json"
+    path = tmp_path / rel
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"x": "1"}), encoding="utf-8")
+    before = pbp._json_state(tmp_path)
+    path.write_text(json.dumps({"x": "2"}), encoding="utf-8")
+    assert pbp._changed_keys(tmp_path, [rel], before) == ["x"]
