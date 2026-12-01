@@ -754,6 +754,13 @@ def _build_provider_vars(
         # unless the harness registers route_intent as a callable tool
         # (provider-capabilities.yaml route_intent_tool, live-proof only).
         'ROUTE_INTENT_CALLABLE': 'true' if _ds_engine.has_route_intent_tool(provider) else 'false',
+        # SUBAGENT_BACKGROUND_ALWAYS (issue #1414): capability flag
+        # ``subagent-background: always`` -> dispatch never blocks, reports
+        # arrive later as their own turn. Fail-safe false (absent/other = never).
+        'SUBAGENT_BACKGROUND_ALWAYS': (
+            'true' if _ds_engine.get_capabilities(provider).get('subagent-background') == 'always'
+            else 'false'
+        ),
         # INTENT_ROUTING_TOOLS (issue #264): resolve the provider-mapped
         # routing-tool prerender from build_variables for THIS provider.
         # "" when the provider has no handoff_format capability or is absent

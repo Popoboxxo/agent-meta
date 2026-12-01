@@ -173,6 +173,8 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     "GIT_PAYLOAD_ATTRIBUTION",
 
     "ROUTE_INTENT_CALLABLE",
+    # #1414: per-provider render flag from capability `subagent-background`.
+    "SUBAGENT_BACKGROUND_ALWAYS",
     # Block-inlining variables loaded from snippets/agents/ by
     # config._load_block_snippet_variables (resolved in every sync)
     "OUTPUT_GUARD_BLOCK", "BACKGROUND_PROCESS_GUARD_BLOCK", "PARSE_INPUT_BLOCK",
