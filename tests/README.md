@@ -45,11 +45,11 @@ die drei `env:`-Gruppen `SUBPROCESS_SHARD_1`, `SUBPROCESS_SHARD_2` und
 `SUBPROCESS_SHARD_3` in `.github/workflows/orchestration-test.yml`. Der Job
 `subprocess-shard` übergibt genau eine Gruppe als Positionsargumente, die
 `test`-Shards bauen aus der Vereinigung ihre `--ignore=<file>`-Argumente.
-Aktuell sind es 16 Module mit 459 Tests in drei disjunkten Gruppen
-(79 / 190 / 190 Tests).
+Aktuell sind es 17 Module mit 490 Tests in drei disjunkten Gruppen
+(110 / 190 / 190 Tests).
 
 Die Gruppen sind modul-disjunkt, und der `test`-Job prüft das bei jedem Lauf:
-Vereinigung exakt 15 Dateien, keine Datei in zwei Gruppen, jede Datei existiert
+Vereinigung exakt 17 Dateien, keine Datei in zwei Gruppen, jede Datei existiert
 — sonst bricht der Job laut ab. Dadurch bleibt die Modul-Isolation erhalten:
 kein Modul liegt in zwei Jobs, seine Subprozesse können sich also nicht
 stapeln.
@@ -95,7 +95,7 @@ Deshalb:
   (env im Workflow) platzieren diese 17 Dateien explizit und disjunkt. Jeder
   `test`-Shard fährt zuerst seinen Heavy-Slice, danach den Rest.
 - Der Rest — alle übrigen Dateien — wird weiterhin per Testanzahl aufgeteilt
-  (`--splits 3`); die 32 explizit platzierten Dateien (15 Subprozess + 17
+  (`--splits 3`); die 34 explizit platzierten Dateien (17 Subprozess + 17
   Heavy-Fixture) werden dort per `--ignore` ausgeschlossen.
 - Es ist **keine** `.test_durations`-Datei eingecheckt. `--splitting-algorithm
   least_duration` hätte auf einem kalten Runner also keine Lerndaten; die

@@ -156,8 +156,9 @@ providers:
     # #1160 (G4-1): default targets the Gemini CLI surface (.gemini/agents),
     # which Antigravity does not auto-load (per Antigravity docs; UNVERIFIED at
     # runtime); Antigravity is opt-in via true.
-    # Default flip deferred until a runtime probe (#854/#860); see
+    # Default flip deferred until a runtime probe (#1411/#860); see
     # provider-capabilities.yaml Gemini special_notes (also G4-2/G4-3).
+    # Explicit surfaces: surface-profiles below (#1411, ADR-B).
     surface-version: "v1"
     agent-discovery: false
     model-format: "{model}"
@@ -171,6 +172,29 @@ providers:
       mcp-config:
         committed-file: .agents/mcp_config.json
         format: antigravity-mcp-json
+    # #1411 (ADR-B, OF-1 = B): explicit surfaces, selected per project via
+    # provider-options.Gemini.surface-profile (lib.surface_view). Without the
+    # selection this entry renders unchanged (legacy mixed state: CLI paths,
+    # partly Antigravity vocabulary) until the #860 runtime probe. Precedence per
+    # value: profile > provider file (provider-tools.yaml terminal_tool,
+    # provider-capabilities.yaml dispatch_tool) > this block; a missing key
+    # inherits, null unsets. Tool vocabulary values follow in #1395/#1171.
+    surface-profiles:
+      gemini-cli:
+        # Gemini CLI surface: .gemini/agents, .gemini/settings.json (MCP).
+        agent-discovery: false
+        # #1395 (spec rev 3.6, option A): no dispatch tool -- Gemini CLI
+        # subagents cannot call agents (packages/core/src/agents/
+        # local-executor.ts:206-210, "We do not allow agents to call other
+        # agents"); the CLI dispatch tool `invoke_agent` (tool-names.ts:191,
+        # gemini-cli main 60f8082b / v0.71.1, retrieved 2026-12-01) is
+        # therefore not injected -- the main session dispatches.
+        dispatch_tool: null
+      antigravity:
+        # Antigravity surface: .agents/agents, .agents/skills,
+        # .agents/mcp_config.json (discovery block above). UNVERIFIED at
+        # runtime until #860.
+        agent-discovery: true
     context_file: AGENTS.md
     context_template: templates/configs/AGENTS.project-template.md
     # IC-15 Nr. 9 / F-07 (#971): Gemini does not read AGENTS.personal.md, so the

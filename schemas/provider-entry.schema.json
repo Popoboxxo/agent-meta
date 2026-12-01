@@ -177,6 +177,56 @@
         }
       }
     },
+    "surfaceProfile": {
+      "type": "object",
+      "description": "One surface profile (#1411, ADR-B): overrides layered over the provider entry when a project selects it via provider-options.<Provider>.surface-profile (lib.surface_view). A missing key inherits; null unsets (registry key removed, view value None). terminal_tool/dispatch_tool are view-only and never written into the entry.",
+      "additionalProperties": false,
+      "properties": {
+        "agent-discovery": {
+          "type": "boolean",
+          "description": "Selects the discovery surface (true) or the top-level paths (false)."
+        },
+        "bash_tool_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Native shell tool name for this surface."
+        },
+        "terminal_tool": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "View-only override of provider-tools.yaml terminal_tool."
+        },
+        "dispatch_tool": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "View-only override of the provider-capabilities.yaml dispatch_tool capability; null = no dispatch tool."
+        },
+        "agents_dir": {
+          "type": "string",
+          "description": "Agent output directory for this surface."
+        },
+        "rules_dir": {
+          "type": "string",
+          "description": "Rules output directory for this surface."
+        },
+        "skills_dir": {
+          "type": "string",
+          "description": "Skills output directory for this surface."
+        },
+        "mcp-config": {
+          "$ref": "#/definitions/mcpConfig"
+        },
+        "agent-transform": {
+          "$ref": "#/definitions/agentTransform"
+        }
+      }
+    },
     "providerEntry": {
       "type": "object",
       "description": "One provider registry entry. Identity fields are required; every other key is optional data.",
@@ -478,6 +528,13 @@
         },
         "discovery": {
           "$ref": "#/definitions/discoveryBlock"
+        },
+        "surface-profiles": {
+          "type": "object",
+          "description": "Named surface profiles (#1411, ADR-B), selected per project via provider-options.<Provider>.surface-profile; without a selection the entry stays unchanged.",
+          "additionalProperties": {
+            "$ref": "#/definitions/surfaceProfile"
+          }
         },
         "agent-transform": {
           "$ref": "#/definitions/agentTransform"

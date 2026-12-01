@@ -1922,6 +1922,10 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     from lib.consistency.foreign_frontmatter_keys import check_foreign_frontmatter_keys
     _strict_findings += check_foreign_frontmatter_keys(
         project_root, config, agent_meta_root, Path(config_path).name)
+    # #1411: per-profile surface-profiles consistency (ERROR).
+    from lib.consistency.surface_profiles import check_surface_profiles
+    _strict_findings += check_surface_profiles(
+        config, _provider_config, Path(config_path).name)
     # Deployed-hook version drift (issue #630): warns when a project's
     # .claude/hooks/*.sh (or another provider's hooks_dir) has fallen behind
     # the current hooks/1-generic/ source -- sibling check to

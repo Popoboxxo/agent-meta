@@ -106,7 +106,7 @@ def test_gemini_target_surface_note_and_generated_paths():
     import yaml
     caps = yaml.safe_load(_read("config/provider-capabilities.yaml"))
     notes = _flat(" ".join(caps["capabilities"]["Gemini"]["special_notes"]))
-    assert "agent-discovery: true" in notes and "#854" in notes and "antigravity" in notes
+    assert "agent-discovery: true" in notes and "#1411" in notes and "antigravity" in notes
     assert "g4-2" in notes and "g4-3" in notes
     doc = _read("docs/providers/gemini-cli.md")
     assert "agent-discovery: true" in doc

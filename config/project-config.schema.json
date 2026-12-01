@@ -1052,6 +1052,18 @@
             "agent-discovery": {
               "type": "boolean",
               "description": "Provider-neutral discovery-surface opt-in. Default: false."
+            },
+            "surface-profile": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "gemini-cli",
+                "antigravity",
+                null
+              ],
+              "description": "Surface profile (#1411, ADR-B): selects one entry of ai-providers.yaml Gemini surface-profiles (paths, tool vocabulary, dispatch tool). gemini-cli = .gemini/* CLI surface, antigravity = .agents/* surface (agent-discovery: true). The profile wins over a conflicting agent-discovery set here (--validate reports the conflict). An undeclared value fails the sync. Default: unset or null = legacy default output, unchanged until the #860 runtime probe."
             }
           }
         },
