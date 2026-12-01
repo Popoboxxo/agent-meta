@@ -8,8 +8,9 @@ strips agent-meta's bookkeeping keys (``version``, ``hint``, ``prompt_mode``,
 - AC-1418-1: every rendered ``.gemini/agents/*.md`` carries only keys of
   ``agent-transform.validate-allowed-keys`` (count derived from the render).
 - AC-1418-2 / AC-1418-5: every other provider (Claude and OpenCode included)
-  renders byte-identical to the pre-task manifest; the only drift is confined
-  to the Gemini agent files (delta keys of the task).
+  agent files render byte-identical to the pre-task manifest; the only drift
+  is confined to the Gemini agent files. Scope is agent files only -- other
+  issues' Wave 1 deltas (hooks, rules, settings, AGENTS.md) are out of scope.
 - Channel contract: the five keys live in ``frontmatter_strip_fields`` and NOT
   in ``agent-transform.strip-fields`` (that channel drops provenance).
 
@@ -44,7 +45,8 @@ ALLOWED_KEYS = (
     "kind", "name", "description", "display_name", "tools", "mcp_servers",
     "model", "temperature", "max_turns", "timeout_mins",
 )
-_GEMINI_AGENT_RE = re.compile(r"^changed: Gemini/\.gemini/agents/[^/]+\.md$")
+_GEMINI_AGENT_PATH_RE = re.compile(r"^Gemini/\.gemini/agents/[^/]+\.md$")
+_AGENT_FILE_RE = re.compile(r"^[^/]+/[^/]+/agents/[^/]+\.(md|toml)$")
 
 
 def _gemini_entry() -> dict:
@@ -89,19 +91,67 @@ def test_ac1418_1_gemini_agents_carry_only_allowed_keys(rendered):
         dict(list(offenders.items())[:10]))
 
 
+def _is_agent_file(path: str) -> bool:
+    """Agent render file of any provider layout (``<Provider>/<dir>/agents/<name>.md|toml``)."""
+    return bool(_AGENT_FILE_RE.match(path))
+
+
+def _agent_files(hashes: dict, provider: str | None = None) -> dict:
+    prefix = f"{provider}/" if provider else ""
+    return {
+        k: v for k, v in hashes.items()
+        if k.startswith(prefix) and _is_agent_file(k) and not matrix.is_host_local(k)
+    }
+
+
+def _agent_drift(current: dict, baseline: dict, provider: str | None = None) -> list:
+    cur = _agent_files(current, provider)
+    base = _agent_files(baseline, provider)
+    return sorted(k for k in set(cur) | set(base) if cur.get(k) != base.get(k))
+
+
 def test_ac1418_2_5_only_gemini_agents_drift(rendered):
+    """#1418 may change ONLY Gemini agent files.
+
+    Scope: agent files (``*/agents/*.md|toml``) of every provider. Deltas of
+    other issues (hooks, rules, settings, AGENTS.md of #1410/#1415/#1420/#1417)
+    are deliberately out of scope here -- they are covered by their own tests.
+    Any drift in a non-Gemini agent file still fails.
+    """
     _root, current = rendered
     baseline = json.loads(matrix._MANIFEST.read_text(encoding="utf-8"))
-    drift = matrix.diff_against_manifest(current, baseline)
-    unexpected = [entry for entry in drift if not _GEMINI_AGENT_RE.match(entry)]
-    assert not unexpected, "render drift outside Gemini agent files:\n" + "\n".join(unexpected[:30])
+    drift = _agent_drift(current, baseline)
+    unexpected = [k for k in drift if not _GEMINI_AGENT_PATH_RE.match(k)]
+    assert not unexpected, "agent-file drift outside Gemini agents:\n" + "\n".join(unexpected[:30])
+    # Gemini agent set unchanged (no added/removed files), only content differs.
+    gemini_cur = set(_agent_files(current, _PROVIDER))
+    gemini_base = set(_agent_files(baseline, _PROVIDER))
+    assert gemini_cur == gemini_base, sorted(gemini_cur ^ gemini_base)[:10]
+    assert drift, "expected the Gemini agent files to change (frontmatter strip)"
 
 
 def test_claude_and_opencode_byte_identical(rendered):
+    """Claude/OpenCode agent files stay byte-identical to the ac01 baseline.
+
+    Only agent files are compared; other issues' legitimate Wave 1 deltas
+    (hooks, rules, settings, AGENTS.md) are out of scope for #1418.
+    """
     _root, current = rendered
     baseline = json.loads(matrix._MANIFEST.read_text(encoding="utf-8"))
     for provider in ("Claude", "Opencode"):
-        prefix = f"{provider}/"
-        cur = {k: v for k, v in current.items() if k.startswith(prefix) and not matrix.is_host_local(k)}
-        base = {k: v for k, v in baseline.items() if k.startswith(prefix) and not matrix.is_host_local(k)}
-        assert cur == base, f"{provider} render changed ({len(set(cur.items()) ^ set(base.items()))} entries)"
+        assert _agent_files(baseline, provider), f"{provider}: no baseline agent files"
+        drift = _agent_drift(current, baseline, provider)
+        assert not drift, f"{provider} agent render changed ({len(drift)}): {drift[:5]}"
+
+
+def test_agent_scope_detects_non_gemini_agent_delta():
+    """Mutation guard: a Claude agent delta must be reported as unexpected drift."""
+    base = {"Claude/.claude/agents/developer.md": "a", "Claude/.claude/hooks/x.sh": "h",
+            "Gemini/.gemini/agents/developer.md": "g"}
+    cur = dict(base, **{"Claude/.claude/agents/developer.md": "b",
+                        "Claude/.claude/hooks/x.sh": "h2",
+                        "Gemini/.gemini/agents/developer.md": "g2"})
+    drift = _agent_drift(cur, base)
+    assert drift == ["Claude/.claude/agents/developer.md", "Gemini/.gemini/agents/developer.md"]
+    assert _agent_drift(cur, base, "Claude") == ["Claude/.claude/agents/developer.md"]
+    assert [k for k in drift if not _GEMINI_AGENT_PATH_RE.match(k)] == ["Claude/.claude/agents/developer.md"]
