@@ -663,6 +663,13 @@ export const AgentMetaRuntimeGate = async (ctx) => ({
   2026-09-13, design AN-1). This path needs no `opencode.json` root key and
   therefore avoids #747 constructively. `.opencode/package.json:3` already
   lists `@opencode-ai/plugin`, so no new dependency is introduced.
+  Clarification (#1413, verified 2026-12-01): `@opencode-ai/plugin` is the
+  V1 SDK (local `.opencode/package.json`, pinned 1.19.x; npm latest 1.19.6;
+  file created by OpenCode itself, no agent-meta generator). The V2 plugin
+  API ships as `@opencode/plugin` (npm latest 2.4.3). Sources:
+  https://registry.npmjs.org/@opencode%2Fplugin and
+  https://opencode.ai/docs/build/plugins/ (+ `/migrate-v1`), both retrieved
+  2026-12-01. See ADR 0005.
 
 ### IC-16 — `config/project-config.schema.json:runtime-gate` (new root key, Phase 1 — DECLINED enforcement)
 
