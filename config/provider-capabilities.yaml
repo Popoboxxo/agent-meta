@@ -148,8 +148,14 @@ capabilities:
     commands: true
     runtime_gate: hook                  # verified PreToolUse hook contract (hook_protocol claude-code-json)
     supports-permission-deny: true  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
-    subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
-    subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
+    # Issue #1412 (IC-1412): Claude subagents inherit the parent tool set incl.
+    # Bash unless `tools`/`disallowedTools` restrict it (Claude Code docs,
+    # https://code.claude.com/docs/en/sub-agents, retrieved 2026-12-01). The
+    # state stays VERIFIED-DOCS, NOT VERIFIED-RUNTIME (R-7): only VERIFIED-RUNTIME
+    # activates the shell grant (provider_transform._shell_grant_active), so this
+    # is a data-truthfulness fix with NO render effect (Claude render byte-identical).
+    subagent-shell: true                # issue #1329/#1412: harness provides shell to spawned subagent workers (documented)
+    subagent-shell-verified-state: VERIFIED-DOCS  # VERIFIED-RUNTIME only with a live harness proof (AC-1412-5)
     route_intent_tool: false            # no harness registers route_intent as a callable tool (conservative)
     native_agent_tools: ["Agent", "Task"]
     worker_control_tools: ["SendMessage", "TaskStop"]  # IC-1: worker control (#1176)
@@ -208,6 +214,11 @@ capabilities:
     text_mentions: false
     hooks: false
     commands: true
+    # Issue #1412: PARTIAL gate. The native permission layer blocks Main-Chat
+    # writes, but there is NO delegation provenance (no agent_id/agent_type
+    # in a verified hook payload), so Main-Chat vs. subagent writes cannot be
+    # told apart at runtime. `--validate` reports this as `permission (partial)`.
+    # Flips to `plugin` only after P6 (verified plugin_protocol); never claim more.
     runtime_gate: permission            # native permission layer blocks Main-Chat writes; PARTIAL (no delegation provenance) — Phase 0, flips to plugin only after P6
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     subagent-shell: true                # issue #1329: decision (a) grant — Opencode workers get the shell tool
@@ -280,6 +291,12 @@ capabilities:
     commands: true                 # .gemini/commands/*.toml (commands_dir/commands_ext/commands_format in ai-providers.yaml)
     runtime_gate: hook             # verified Antigravity hooks.json contract (hook_protocol antigravity-hooks-json)
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
+    # Issue #1416 9a: permissions: global/UI only. Antigravity permission presets
+    # live in the app/CLI user settings (Settings > General > Global Permissions,
+    # per-project override under Settings > Projects; CLI fine-grained rules are
+    # user-level) -- see https://antigravity.google/docs/permissions
+    # (retrieved 2026-12-01). There is no project-file permission surface, and sync NEVER
+    # writes under ~/.gemini/antigravity-cli/ (repo containment).
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false       # no harness registers route_intent as a callable tool (conservative)
@@ -546,12 +563,23 @@ capabilities:
   # verified-on. Restrained values and their verification dependency:
   # `hooks: false` is a MIRROR gate, not a capability gap — the Codex hook
   # payload contract IS verified (V1: stdin JSON, sync blocking, hooks.json +
-  # inline [hooks], 12 Claude-identical event names) but NOT 1:1
+  # inline [hooks]; the 2026-09-04 count of 12 event names is superseded by
+  # the event list in the 2026-12-01 refresh below) but NOT 1:1
   # Claude-compatible (continue/stopReason/suppressOutput unsupported for
   # PreToolUse/PermissionRequest; non-hash-trusted hooks are skipped until an
   # interactive /hooks review), so ai-providers.yaml sets no hook_protocol and
   # sync.py does not mirror hook scripts (#630 pattern, see
   # providers.py::provider_hooks_supported).
+  #
+  # Issue #1417 / #1412 data refresh -- Codex hooks docs
+  # https://developers.openai.com/codex/hooks (retrieved 2026-12-01).
+  # Current event list: SessionStart, SessionEnd, UserPromptSubmit,
+  # PreToolUse, PermissionRequest, PostToolUse, PreCompact, PostCompact,
+  # PreModelRequest, PostModelRequest, SubagentStart, SubagentStop, Stop,
+  # Interrupt. Hooks are enabled by default; the feature key is
+  # `[features].hooks` -- `codex_hooks` is only a deprecated alias. The
+  # mirror gate (`hooks: false`) is unchanged: it depends on ai-providers.yaml
+  # hook_protocol, not on this event list.
   Codex:
     skills: true                        # skills_dir: .agents/skills (+ ai-providers capabilities)
     artifact-validation: true

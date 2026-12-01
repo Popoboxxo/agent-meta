@@ -1914,6 +1914,10 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     _strict_findings += check_orchestrator_strict_hook_support(
         project_root, config, _provider_config, agent_meta_root)
     _strict_findings += check_repo_containment_support(project_root, config, _provider_config)
+    # #1412: one honest enforcement line per active provider (informational only).
+    from lib.consistency.runtime_gate_status import runtime_gate_status_lines
+    for _gate_line in runtime_gate_status_lines(config, _provider_config, agent_meta_root):
+        print(f"enforcement: {_gate_line}")
     # #1418: rendered agent keys outside a provider's validate-allowed-keys (ERROR).
     from lib.consistency.foreign_frontmatter_keys import check_foreign_frontmatter_keys
     _strict_findings += check_foreign_frontmatter_keys(
