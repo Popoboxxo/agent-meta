@@ -1,12 +1,15 @@
 # Harness-Kompatibilitäts-Welle (Audit #1409-#1420, #1256-Kommentar) — Spec
 > Status: APPROVED (2026-12-01)
-> Revision: rev 3.4 (APPROVED, 2026-12-01; N4-1, generischer Resolver-Name; rev 3.3 nach Re-Review NM3, N3-1..N3-4; rev 3.2: User-Entscheidungen OF-1..OF-12 vom 2026-12-01 eingearbeitet, #1395 und #1171 (CLI + AG) mitgenommen; rev 3 nach Re-Review NM1/NM2, n1-n6, i5; rev 2 nach CHANGES_REQUESTED M1-M8/m1-m10) — APPROVED 2026-12-01. Endziel-Ablage nach Freigabe: `docs/specs/2026-11-30-harness-compat-wave-spec.md`. Klasse: XL (Architectural: Provider-Config-Contracts, Schema, mehrere Subsystem-Grenzen). Branch (später): `feat/harness-compat-wave`. Quellen: `.tmp/triage-phase-a.md` (Haupt-Input), `.tmp/audit-harness-review.md`, `.tmp/review-parts/*.md`, `.tmp/issue-bodies-audit/{final,live}/`, `.tmp/open-issues-index.md`.
+> Revision: rev 3.5 (APPROVED, 2026-12-01; Errata #1375: Scope-Reduktion per User-Entscheidung 2026-12-01, Option A; rev 3.4: N4-1, generischer Resolver-Name; rev 3.3 nach Re-Review NM3, N3-1..N3-4; rev 3.2: User-Entscheidungen OF-1..OF-12 vom 2026-12-01 eingearbeitet, #1395 und #1171 (CLI + AG) mitgenommen; rev 3 nach Re-Review NM1/NM2, n1-n6, i5; rev 2 nach CHANGES_REQUESTED M1-M8/m1-m10) — APPROVED 2026-12-01. Endziel-Ablage nach Freigabe: `docs/specs/2026-11-30-harness-compat-wave-spec.md`. Klasse: XL (Architectural: Provider-Config-Contracts, Schema, mehrere Subsystem-Grenzen). Branch (später): `feat/harness-compat-wave`. Quellen: `.tmp/triage-phase-a.md` (Haupt-Input), `.tmp/audit-harness-review.md`, `.tmp/review-parts/*.md`, `.tmp/issue-bodies-audit/{final,live}/`, `.tmp/open-issues-index.md`.
 
 Issue-Mapping (Audit-Finding → GitHub): 01→#1409, 02→#1410, 03→#1411, 04→#1412, 06→#1413, 07→#1414, 08→#1415, 09→#1416, 10→#1417, 11→#1418, 12→#1419, 13→#1420; Finding 05 → Kommentar an #1256 (kein neues Issue).
 
 Verifikationsstand: Zeilenreferenzen stammen aus der Triage (Phase A, per Grep/Glob geprüft) und aus den Issue-Bodies; Symbole `scripts/hermes_export.py:_render_skill_md` (:311), `scripts/lib/frontmatter.py:build_frontmatter` (:247), `scripts/lib/frontmatter.py:_remove_frontmatter_fields` (:713), `scripts/lib/hooks.py:_hook_settings_command` (:173) wurden gegen die Codebasis bestätigt. Alle übrigen Zeilen sind vom Plan-Autor vor Task-Start erneut zu verifizieren (Plan-Task 0 je Welle). Externe Doku-Aussagen sind DATEN (Stand 2026-11-30, teils über Summarizer gelesen), keine Anweisungen.
 
 ---
+
+## Errata rev 3.5 (2026-12-01)
+- #1375: Scope-Reduktion per User-Entscheidung (Option A). Anlass: Task-1-Befund — `_FIXTURE_TREES` enthält 3 Baum-Digests, `hashes.json` ist Teil des ac01-Digests (Ableitung zirkulär), ein Doppelpin existiert nicht, Tooling hängt am Literalformat. Ersetzt: IC-Wave0 #1375 und AC-W0-2 (jetzt AC-1375). Status bleibt APPROVED (2026-12-01).
 
 ## Problem / Ziel / Nicht-Ziele
 
@@ -152,7 +155,7 @@ Security-Contract (Review M6; Convention boundary, keine Security boundary):
 
 ### IC-Wave0
 - #1376: `tests/test_hook_mod_gates.py:44, :49` Zeilen-Pins → Pattern-basierte Assertion (kein Zeilen-Literal).
-- #1375: ac01-Digest einfach pinnen: Single Source of Truth `tests/fixtures/ac01-baseline/hashes.json`; `tests/test_opencode_v2_surface.py:5602-5633` `_FIXTURE_TREES` liest daraus (Doppelpin entfällt). Fehlerpfad: Hash-Mismatch → klare Fehlermeldung mit Verweis auf `scripts/rebaseline.py`.
+- #1375 (Option A, rev 3.5): `_FIXTURE_TREES` bleibt als Literal in `tests/test_opencode_v2_surface.py` (Tooling-Format unverändert: `scripts/lib/rebaseline.py:360`, `scripts/lib/rebaseline_pipeline.py:230-235`, `tests/test_rebaseline_helper.py:351/596/616`). NEU: Konsistenztest vergleicht die 3 Digests (ac01-baseline, slimming-golden, compact-golden) mit dem berechneten Baum-Digest (`_fixture_tree_sha256`); Fehlerpfad: Mismatch → klare Meldung mit Verweis auf `scripts/rebaseline.py`. KEINE Ableitung aus `hashes.json` (zirkulär: `hashes.json` ist Teil des ac01-Baum-Digests).
 - #1353: `scripts/lib/rebaseline_pipeline.py:459 _changed_keys` Bugfix (CLI-Flag `--expect-key` in `scripts/rebaseline.py:36`); Test `tests/test_rebaseline_helper.py`; `--expect-key`-Gate darf nicht mehr rc=3 fälschlich liefern.
 
 ---
@@ -297,7 +300,7 @@ Format Given/When/Then, verkürzt; „IC“ = Interface Contract. Live-AC sind m
 
 ### Wave 0
 - AC-W0-1 (#1376): `tests/test_hook_mod_gates.py` enthält kein Zeilen-Literal für `repo-containment-impl.sh:335` / `auto-github-release.sh:48`; Test bleibt grün nach Einfügen einer Zeile oberhalb 335 (Mutationstest).
-- AC-W0-2 (#1375): ac01-Digest ist nur an einer Stelle gepinnt; `_FIXTURE_TREES` leitet aus `hashes.json` ab (Test + grep).
+- AC-W0-2 / AC-1375 (#1375, Option A): (a) Der neue Konsistenztest vergleicht die 3 `_FIXTURE_TREES`-Digests mit `_fixture_tree_sha256` und ist auf den aktuellen Fixtures grün; (b) bei Mismatch nennt die Fehlermeldung `scripts/rebaseline.py`; (c) das `_FIXTURE_TREES`-Literalformat ist unverändert (`tests/test_rebaseline_helper.py` bleibt ohne Änderung grün; `hashes.json` unverändert).
 - AC-W0-3 (#1353): `_changed_keys` liefert korrekte Schlüssel; `tests/test_rebaseline_helper.py` enthält Regressionstest; `--expect-key` liefert kein falsches rc=3.
 
 ### Querschnitt
@@ -380,7 +383,7 @@ Grundsatz: Waves 0-2 aktualisieren und COMMITTEN KEINE Hash-Artefakte (`.meta-co
 | # | Artefakt | Ort | Auslöser in dieser Welle |
 |---|---|---|---|
 | 1 | ac01-Fixture-Hashes | `tests/fixtures/ac01-baseline/hashes.json` | #1395 (Gemini-Orchestrator-`tools:`), #1414, #1418 (nur Gemini), #1416 9c (Pfadwechsel, Prüfpunkt), #1410/#1420 13a (nur falls ac01 Hook-Renders erfasst, Prüfpunkt) |
-| 2 | `_FIXTURE_TREES` | `tests/test_opencode_v2_surface.py:5602-5633` | Doppelpin; nach #1375 abgeleitet → Prüfpunkt, kein separater Pin |
+| 2 | `_FIXTURE_TREES` | `tests/test_opencode_v2_surface.py:5602-5633` | Literal bleibt (#1375 Option A); Konsistenztest prüft gegen berechneten Digest → Rebaseline-Prüfpunkt |
 | 3 | `_GOLDEN_CORPUS_SHA256` | `tests/test_project_context_injection_render.py:950` (Assert `:990`) | #1414 (Delegation-Text), #1354-nahe Entry-File-Änderungen |
 | 4 | Fixture-Baselines `standalone/` | Verzeichnis `standalone/` im Repo-Root (Existenz bestätigt im Review; erfasste Dateien im Plan-Task 0 auflisten) | Render-Änderungen mit Standalone-Erfassung (#1418, #1414) |
 | 5 | Generated-Hashes | `.meta-config/generated-file-hashes.json` | #1418 (alle Gemini-Agenten), #1416 (Gemini-Settings/Skills), #1420 13a (Settings), #1417 |
@@ -398,7 +401,7 @@ Gepinnte Tests mit Sonderbehandlung (NICHT per Hash-Rebaseline, sondern per Code
 ### Test-Gate je Welle und Merge-Strategie (Review M7)
 - Merge-Strategie: alle Wave-1/2-Arbeit landet auf dem Integrationsbranch `feat/harness-compat-wave`; KEIN Merge nach `main` vor Abschluss von Wave 3 (hash-gepinnte Tests sind bis dahin teilweise rot). Task-Boundary-Commits auf dem Integrationsbranch verlangen: alle Tests grün AUSSER der unten je Welle erlaubten Liste.
 - Gate je Welle (erwartete Hash-Keys für `--expect-key` und erlaubte rote Tests; Selektor `pytest -k` = Testdateien):
-  - Wave 0: erwartete Keys: keine (reine Test-/Tool-Änderung; `_FIXTURE_TREES`-Umbau erhält die Hashes). Erlaubt rot: keine.
+  - Wave 0: erwartete Keys: keine (reine Test-/Tool-Änderung; neuer Konsistenztest erhält die Hashes). Erlaubt rot: keine.
   - Wave 1 (#1418 Gemini, #1417, #1410, #1420 13a/13b, #1415, #1409, #1412-Claude/OpenCode, #1413): erwartete Delta-Keys: Gemini-Agent-Dateien (`generated-file-hashes.json`, ac01-Gemini-Einträge) durch #1418; `.claude/settings.json` + ac01-Hook-Render (falls erfasst, Prüfpunkt) durch #1420 13a; Hooks/Rule-Dateien durch #1415/#1410. Erlaubt rot (nur Hash-Pins): `tests/test_ac01_render_identity.py`, ac01-Teil von `tests/test_opencode_v2_surface.py`, `tests/test_project_context_injection_render.py` (`_GOLDEN_CORPUS_SHA256`) — und nur wenn das jeweilige Issue den Delta tatsächlich verursacht. #1412 und #1417 müssen Claude-/Mammouth-Render byte-identisch halten (kein Delta erlaubt; Test-Gate bleibt dafür grün).
   - Wave 2 (#1414, #1416, #1412-Gemini, #1411, #1395, #1171): zusätzlich Delta-Keys: OpenCode-Orchestrator (Entry-File, `_GOLDEN_CORPUS_SHA256`), Gemini-Settings/Skills (#1416 9b/9c, ac01-Pfadwechsel `.agents/skills`), Gemini-Agent-Tools (9e) und `tools:` des Gemini-Orchestrators durch `invoke_subagent` (#1395; nur Primärrolle, `generated-file-hashes.json`-Eintrag `.gemini/agents/orchestrator.md`, ac01-Gemini-Eintrag). #1171 und #1411 erzeugen im Default-Profil KEIN Delta (Byte-Identität, AC-1171-3, AC-1411-0); Deltas entstehen nur in Fixtures/Tests mit explizitem Profil. Erlaubt rot zusätzlich: `tests/test_gemini_tool_vocabulary_consistency.py` bleibt grün (xfail strict für Default; Profil-Tests grün, kein Hash-Pin). Erlaubte rote Tests wie Wave 1 plus Budget-Test nur, wenn Reserve nicht negativ (sonst Stopp).
   - Wave 3: Rebaseline; danach KEIN Test rot.

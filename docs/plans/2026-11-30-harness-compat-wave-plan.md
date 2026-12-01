@@ -3,13 +3,13 @@ pipeline_stages:
   implement: 2   # Stage-ID: Schritt-Nummer (globale Task-Nummer; Task 2 = erste Implementierung, Wave 0)
 ---
 # Harness-Kompatibilitäts-Welle Implementation Plan
-> Status: APPROVED (2026-12-01) — Plan rev 7, Spec rev 3.4 APPROVED. Ablage: `docs/plans/2026-11-30-harness-compat-wave-plan.md`. Änderungsvermerk rev 7: Ablage in docs/plans, Spec-Zeile auf reinen Pfad rev 3.4, Abhängigkeitsangaben validator-konform. Integrationsbranch: `feat/harness-compat-wave`.
+> Status: APPROVED (2026-12-01) — Plan rev 8, Spec rev 3.5 APPROVED. Ablage: `docs/plans/2026-11-30-harness-compat-wave-plan.md`. Änderungsvermerk rev 8: Task 3 (#1375) auf Option A reduziert (Spec rev 3.5). Änderungsvermerk rev 7: Ablage in docs/plans, Spec-Zeile auf reinen Pfad rev 3.4, Abhängigkeitsangaben validator-konform. Integrationsbranch: `feat/harness-compat-wave`.
 
 **Goal:** Gemini-Default-Render (`.gemini/agents`) bezüglich Frontmatter-Keys loader-konform machen (#1418, Prio 1, nur Gemini), Gemini-Profile + Tool-Vokabular (#1411/#1395/#1171) liefern und die Audit-Issues #1409-#1420 (+#1256-Kommentar) gemäß Spec abarbeiten, mit genau einem Rebaseline am Ende.
 **Architecture:** Additive Config-Keys (Gemini `frontmatter_strip_fields` + `agent-transform.validate-allowed-keys`, `surface-profiles` + `provider-options.Gemini.surface-profile`, `native-dispatch-tool`, `subagent-background`, `runtime-gate-by-surface`, `repo_containment.*`, `mcp-entry.omit-type`); Provider-Unterschiede nur über Config/Capability-Flags, nie `if provider == "..."`.
 **Tech Stack:** Python (Stdlib + PyYAML nach ADR 0001), Bash-Hooks, YAML/JSON-Config, Markdown-Templates.
 **Spec:** `docs/specs/2026-11-30-harness-compat-wave-spec.md`
-**Spec-Hinweis:** rev 3.4; Spec-ID `SPEC-harness-compat-wave-2026-11-30`; **NICHT freigegeben**.
+**Spec-Hinweis:** rev 3.5 (APPROVED 2026-12-01); Spec-ID `SPEC-harness-compat-wave-2026-11-30`.
 
 ## Global Constraints
 - Ausführung erst nach Spec `Status: APPROVED` und Plan-Freigabe; vorher kein Task startet.
@@ -50,8 +50,10 @@ OF-1 = B (Profile `gemini-cli`/`antigravity`, Default unverändert bis #860-Prob
 ### Task 1: W0-Task-0 — Referenzen verifizieren (S, junior)
 **Files:** Read-only; Ergebnis als Notiz im Handoff.
 **Interfaces:** Produces: verifizierte Zeilen/Symbole für `tests/test_hook_mod_gates.py:44,49`, `tests/test_opencode_v2_surface.py:5602-5633`, `scripts/lib/rebaseline_pipeline.py:459 _changed_keys`, `scripts/rebaseline.py:36`; Consumes: Spec IC-Wave0.
-- [ ] Step 1: Referenzen per Grep/Read prüfen; Abweichungen auflisten.
-- [ ] Step 2: Abweichungen in Tasks 2-4 einpflegen.
+- [x] Step 1: Referenzen per Grep/Read prüfen; Abweichungen auflisten.
+- [x] Step 2: Abweichungen in Tasks 2-4 einpflegen. (Task-3-Befund durch User-Entscheidung Option A 2026-12-01 + Spec rev 3.5 erledigt)
+**Befund (Task 1, 2026-12-01):** Zeilenreferenzen stimmen: `tests/test_hook_mod_gates.py:44` (Key `auto-github-release.sh:48`) und `:49` (Key `repo-containment-impl.sh:335`) = Allowlist-Dict-Keys; Hook-Zeilen `auto-github-release.sh:48` und `repo-containment-impl.sh:335` tragen `"$_PY" -c`; `tests/test_opencode_v2_surface.py:5602` `_FIXTURE_TREES`, `:5624` `test_ac_t4_fixtures_unchanged`, `:5633` Verbrauch; `rebaseline_pipeline.py:459 _changed_keys` (Aufruf `:531`); `rebaseline.py:36` `--expect-key`. Zeilen-Abweichungen: 0.
+**Inhaltliche Abweichung Task 3 (#1375):** (1) `_FIXTURE_TREES` enthält 3 Verzeichnis-Baum-Digests (ac01-baseline, slimming-golden, compact-golden; `_fixture_tree_sha256` über Pfade+Bytes), `hashes.json` enthält 1232 Per-Datei-Hashes (Key `Claude/.claude/agents/...`) und ist selbst Teil des ac01-Baum-Digests -> Ableitung des Digests aus `hashes.json` ist zirkulär/nicht direkt möglich; slimming-/compact-golden haben kein `hashes.json`. (2) Ein "Doppelpin" ist im Repo nicht auffindbar: Literal `b4953751...` steht nur einmal (`:5603`; `:5598` Kommentar). (3) Konsumenten hängen am Literalformat: `scripts/lib/rebaseline.py:360` liest `module._FIXTURE_TREES`; `rebaseline_pipeline.py:230-235` schreibt Zeilen mit Präfix `_FIXTURE_TREES`; `tests/test_rebaseline_helper.py:351,596,616` pinnen das Format. Scope-Auswirkung: Task 3 muss vor Start präzisiert werden (Orchestrator/Spec-Owner).
 **Akzeptanz:** Liste aller Fundstellen mit Ist-Zeilennummern; Abweichungen = 0 oder dokumentiert.
 **Depends on:** Spec APPROVED.
 
@@ -65,14 +67,14 @@ OF-1 = B (Profile `gemini-cli`/`antigravity`, Default unverändert bis #860-Prob
 **Akzeptanz (AC-W0-1):** kein Zeilen-Literal (grep); Test bleibt grün nach Einfügen einer Leerzeile oberhalb 335. Delta-Keys: keine.
 **Depends on:** 1.
 
-### Task 3: #1375 — ac01-Digest Single Source (S, junior)
-**Files:** Modify `tests/test_opencode_v2_surface.py`, `tests/fixtures/ac01-baseline/hashes.json` (nur Struktur, keine Hash-Änderung).
-**Interfaces:** Produces: `_FIXTURE_TREES` abgeleitet aus `hashes.json`; Mismatch-Meldung verweist auf `scripts/rebaseline.py`.
-- [ ] Step 1: Test schreiben: `_FIXTURE_TREES` == aus `hashes.json` abgeleitet (fail).
-- [ ] Step 2: Doppelpin entfernen, Ableitung implementieren.
-- [ ] Step 3: Gezielte Tests grün (`test_opencode_v2_surface.py`, `test_ac01_render_identity.py`).
-- [ ] Step 4: [COMMIT] `test: derive ac01 fixture trees from hashes.json`
-**Akzeptanz (AC-W0-2):** ac01-Digest an genau einer Stelle (grep); Hash-Werte unverändert. Delta-Keys: keine.
+### Task 3: #1375 — Fixture-Digest-Konsistenztest (S, junior; User-Entscheidung Option A, Spec rev 3.5)
+**Files:** Modify `tests/test_opencode_v2_surface.py` (nur neuer Test; `_FIXTURE_TREES`-Literal bleibt). Nicht ändern: `tests/fixtures/ac01-baseline/hashes.json`, `scripts/lib/rebaseline.py`, `scripts/lib/rebaseline_pipeline.py`, `tests/test_rebaseline_helper.py`.
+**Interfaces:** Produces: Konsistenztest, der die 3 Digests in `_FIXTURE_TREES` (ac01-baseline, slimming-golden, compact-golden) mit `_fixture_tree_sha256` vergleicht; Mismatch-Meldung verweist auf `scripts/rebaseline.py`. Keine Ableitung aus `hashes.json` (zirkulär).
+- [ ] Step 1: Konsistenztest schreiben (Vergleich der 3 Digests mit berechnetem Baum-Digest; Mismatch-Meldung nennt `scripts/rebaseline.py`).
+- [ ] Step 2: Test auf aktuellen Fixtures grün; Mismatch-Pfad per Mutation (Kopie/monkeypatch, nicht im Repo) rot mit korrekter Meldung verifizieren.
+- [ ] Step 3: Gezielte Tests grün (`test_opencode_v2_surface.py`, `test_ac01_render_identity.py`, `test_rebaseline_helper.py`).
+- [ ] Step 4: [COMMIT] `test: add fixture tree digest consistency check`
+**Akzeptanz (AC-1375 = AC-W0-2):** Konsistenztest grün auf aktuellen Fixtures; Mismatch-Meldung referenziert `scripts/rebaseline.py`; `_FIXTURE_TREES`-Literalformat unverändert (`git diff` zeigt nur Testzusatz, `test_rebaseline_helper.py` unverändert grün). Delta-Keys: keine.
 **Depends on:** 2.
 
 ### Task 4: #1353 — `_changed_keys`-Bugfix (S/M, junior; OF-3 = A entschieden)
@@ -382,7 +384,7 @@ Hinweis: Gemini-YAML-Block fertig (R-19).
 Gesamt: 29 Tasks.
 
 ## Assumptions
-- Spec rev 3.4 ist freigegeben (2026-12-01); alle OF-1..OF-12 sind am 2026-12-01 entschieden (siehe Entscheidungsstand).
+- Spec rev 3.5 ist freigegeben (2026-12-01); alle OF-1..OF-12 sind am 2026-12-01 entschieden (siehe Entscheidungsstand).
 - Der Kanal `frontmatter_strip_fields` erhält die Provenance ohne neuen Code (`build_frontmatter` `:273-290`); Task 6/7 bestätigen per Test, sonst Eskalation.
 - Capability-Key `dispatch_tool` ist laut Spec bisher nur Datenkey (nicht ausgewertet); Task 16 bestätigt per Grep, sonst wird Task 21 angepasst.
 - S-G2 kann negativ ausgehen (CLI-Dispatch-Tool unbelegt): dann bleibt das Profil `gemini-cli` ohne `dispatch_tool` (`null`) + Warnung (kein Raten, AC-1395-6) — kein Blocker.
@@ -392,7 +394,7 @@ Gesamt: 29 Tasks.
 - `/var/tmp` ist keine Hook-Schreibwurzel (nur Projektwurzel + `.tmp/`); Isolation erfolgt über pytest `tmp_path` unter `--basetemp` (Verfahren a) oder Lauf im Repo mit Verwerfen der Artefakte durch den `git`-Agenten (Verfahren b). Task 6 legt fest, welches Verfahren je Task-Typ gilt, und klärt für Spikes den Ancestor-Discovery-Befund von `opencode` unter `.tmp/`.
 
 ## Self-Review
-- Jeder Task mappt auf genau eine Tier-/Rolle (junior/developer/senior-developer/tester); Akzeptanzkriterien referenzieren AC-IDs der Spec rev 3.4 (messbar).
+- Jeder Task mappt auf genau eine Tier-/Rolle (junior/developer/senior-developer/tester); Akzeptanzkriterien referenzieren AC-IDs der Spec rev 3.5 (messbar).
 - Parallelgruppen P1 {8,9,10,11} und P2 {12,13} dateidisjunkt (Task 10/12 teilen `project.yaml` -> 12 nach 10; Task 10/7 teilen `project-config.schema.json` -> 10 nach 7; Task 14 nach 13). Wave 2 ist seriell, weil `config/ai-providers.yaml`, `provider-capabilities.yaml`, `provider_transform.py`, `providers.py` mehrfach berührt werden; mit `check_plan_file_overlap` vor Start prüfen.
 - `config/ai-providers.yaml` Owner Wave 1: Task 7, dann Task 14; Wave 2: Dev A (Tasks 20-23); `config/provider-capabilities.yaml` Owner Wave 1: Task 13, Wave 2: Übergabe an Tasks 18/20/21/24 seriell.
 - `pipeline_stages` deckt die `implement`-Stage ab; weitere `plan-driven`-Stages der Zielpipeline gegen `config/role-defaults.yaml` abgleichen (offen).
