@@ -159,15 +159,27 @@ def collect_hook_sources(
 #: so provider adapters and generic hooks share one environment contract.
 _COMMAND_ANCHOR_VAR = r"\$\{[A-Za-z_][A-Za-z0-9_]*\}"
 
-#: Supported command prefixes: the current env-prefixed anchored form (whose
-#: path anchor must match its AM_PROJECT_DIR value), the old anchored form and
-#: the legacy cwd-relative form. Keeping all three in the inverse parser makes
-#: migration a clean replace rather than a duplicate registration (issue #851).
-_COMMAND_PREFIX = (
-    rf"(?:AM_PROJECT_DIR=(?P<env_anchor>{_COMMAND_ANCHOR_VAR})\s+"
-    rf"bash\s+(?P=env_anchor)/"
-    rf"|bash\s+(?:{_COMMAND_ANCHOR_VAR}/)?)"
+#: Supported command shapes (all optionally prefixed by ``exec``): the current
+#: quoted env-prefixed anchored form
+#: (``AM_PROJECT_DIR="${X}" bash "${X}"/<dir>/<f>.sh``), its whole-path-quoted
+#: sibling, the unquoted env-prefixed form (pre-#1420), the old anchored form
+#: and the legacy cwd-relative form. The anchor of the env prefix must match
+#: the path anchor. Keeping every form in the inverse parser makes migration a
+#: clean replace rather than a duplicate registration (issues #851, #1420).
+_COMMAND_SHAPES = (
+    # quoted env value + quoted anchor, rest unquoted (current writer output)
+    rf'AM_PROJECT_DIR="(?P<a1>{_COMMAND_ANCHOR_VAR})"\s+(?:exec\s+)?'
+    rf'bash\s+"(?P=a1)"/{{dir}}/(?P<f1>{{fname}})',
+    # quoted env value + whole path quoted
+    rf'AM_PROJECT_DIR="(?P<a2>{_COMMAND_ANCHOR_VAR})"\s+(?:exec\s+)?'
+    rf'bash\s+"(?P=a2)/{{dir}}/(?P<f2>{{fname}})"',
+    # unquoted env-prefixed form (pre-#1420 writer output)
+    rf'AM_PROJECT_DIR=(?P<a3>{_COMMAND_ANCHOR_VAR})\s+(?:exec\s+)?'
+    rf'bash\s+(?P=a3)/{{dir}}/(?P<f3>{{fname}})',
+    # old anchored form and legacy cwd-relative form
+    rf'(?:exec\s+)?bash\s+(?:{_COMMAND_ANCHOR_VAR}/)?{{dir}}/(?P<f4>{{fname}})',
 )
+_HOOK_FILENAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]*\.sh"
 
 
 def _hook_settings_command(
@@ -184,9 +196,12 @@ def _hook_settings_command(
     form is emitted so providers without the config key stay byte-stable."""
     anchor = (anchor or "").rstrip("/")
     if anchor:
+        # Quote the anchor so a project path containing spaces survives word
+        # splitting (issue #1420 13a); the anchor itself is a shell variable
+        # expression, so double quotes keep it expandable.
         return (
-            f"AM_PROJECT_DIR={anchor} bash "
-            f"{anchor}/{hooks_dir}/{output_filename}"
+            f'AM_PROJECT_DIR="{anchor}" bash '
+            f'"{anchor}"/{hooks_dir}/{output_filename}'
         )
     return f"bash {hooks_dir}/{output_filename}"
 
@@ -195,9 +210,10 @@ def parse_hook_settings_command(command: str, hooks_dir: str = CLAUDE_HOOKS_DIR)
     """Inverse of `_hook_settings_command`: extract the hook filename from a
     registered command string.
 
-    Recognises the current env-prefixed anchored form, the old anchored form
-    (``bash ${CLAUDE_PROJECT_DIR}/...``) and the legacy cwd-relative form
-    (``bash .claude/hooks/...``), so already-deployed entries remain managed
+    Recognises the current quoted env-prefixed anchored form, the unquoted
+    env-prefixed form, the old anchored form (``bash ${CLAUDE_PROJECT_DIR}/...``)
+    and the legacy cwd-relative form (``bash .claude/hooks/...``), each with an
+    optional ``exec`` keyword, so already-deployed entries remain managed
     during migration and no duplicates are created.
 
     Returns the filename, or None if `command` does not match the canonical
@@ -206,12 +222,16 @@ def parse_hook_settings_command(command: str, hooks_dir: str = CLAUDE_HOOKS_DIR)
     one place (consumers like consistency.hook_drift must not re-derive the
     format with their own regex — a format change would silently desync
     otherwise)."""
-    m = re.match(
-        r"^" + _COMMAND_PREFIX + re.escape(hooks_dir)
-        + r"/([A-Za-z0-9][A-Za-z0-9._-]*\.sh)\s*$",
-        command.strip(),
-    )
-    return m.group(2) if m else None
+    stripped = command.strip()
+    for shape in _COMMAND_SHAPES:
+        pattern = shape.replace("{dir}", re.escape(hooks_dir)).replace(
+            "{fname}", _HOOK_FILENAME_PATTERN
+        )
+        m = re.match(r"^" + pattern + r"\s*$", stripped)
+        if m:
+            groups = m.groupdict()
+            return next(groups[k] for k in ("f1", "f2", "f3", "f4") if groups.get(k))
+    return None
 
 
 def _update_settings_hooks(
