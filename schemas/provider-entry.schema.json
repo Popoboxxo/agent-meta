@@ -282,6 +282,10 @@
           "type": "string",
           "description": "Hook event/payload contract key (verified protocol only is synced)."
         },
+        "hooks_unmirrored_reason": {
+          "type": "string",
+          "description": "Why has_hooks: true providers without hook_protocol mirror no hook scripts (#1417)."
+        },
         "hook-command-anchor": {
           "type": "string",
           "description": "Prefix prepended to every registered hook command."

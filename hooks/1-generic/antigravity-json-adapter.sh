@@ -1,8 +1,8 @@
 #!/bin/bash
 # antigravity-json-adapter — Antigravity <-> Claude Code hook-contract adapter
-# version: 1.3.0
+# version: 1.3.1
 # hook_protocol: antigravity-hooks-json
-# changelog: 1.3.0: issue #1251 -- discard inherited AM_PROJECT_DIR and derive the provider-neutral project anchor solely from the deployed adapter path (bounded 64-level walk to .meta-config/); payload cwd/workspacePaths never select the root
+# changelog: 1.3.1: issue #1416 (9f) -- header lists the current Antigravity decision values with date; comment-only, behaviour unchanged. 1.3.0: issue #1251 -- discard inherited AM_PROJECT_DIR and derive the provider-neutral project anchor solely from the deployed adapter path (bounded 64-level walk to .meta-config/); payload cwd/workspacePaths never select the root
 # description: Translates Google Antigravity's verified hook contract (hooks.json) to the Claude Code contract hooks/1-generic/*.sh are written against (issue #674 Phase 3.1)
 #
 # NOT a hook itself — no `# hook:`/`# event:` header, so scripts/lib/hooks.py
@@ -14,6 +14,11 @@
 #     stdin : {"hookEventName", "toolCall": {"name", "args"}, "stepIdx",
 #              "conversationId", "workspacePaths", "transcriptPath", ...}
 #     stdout: {"decision": "allow"|"deny", "reason": ...}   (PreToolUse gate)
+#   Decision list (docs state 2026-12-01; the adapter emits ONLY `deny`):
+#     allow, auto_approve, deny, ask, force_ask, deny_unless_prior_grant
+#     `allow`/`auto_approve` would bypass Antigravity's own permission prompts
+#     and are never emitted; `ask`/`force_ask`/`deny_unless_prior_grant` are not
+#     produced by the exit-code contract either.
 #   Claude Code (what every hooks/1-generic script expects):
 #     stdin : {"hook_event_name", "tool_name", "tool_input": {...}, "cwd", ...}
 #     block : exit code 2, reason on stderr

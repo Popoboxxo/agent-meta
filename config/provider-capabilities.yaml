@@ -487,12 +487,12 @@ capabilities:
   # Conservative baseline — Mammouth is a CLI-first tool (Plan/Build modes) whose
   # native orchestration surface is undocumented. Only capabilities backed by
   # config/ai-providers.yaml are enabled; everything orchestration-specific stays
-  # false until verified. `hooks: false` (issue #630): ai-providers.yaml sets
-  # has_hooks: true + hooks_dir (.mammouth/hooks) so config paths never collide
-  # with Claude's, but deliberately sets NO `hook_protocol` — whether Mammouth
-  # understands Claude Code's hook contract (JSON on stdin, PreToolUse/
-  # PostToolUse, exit-code-2-blocks) is unverified, so sync.py does not
-  # actually mirror hook scripts to it (see providers.py::provider_hooks_supported).
+  # false until verified. `hooks: false` (issue #630, #1417): ai-providers.yaml
+  # sets has_hooks: false and NO hooks_dir/hook_protocol (S-M1, 2026-12-01:
+  # github.com/mammouth-ai/code documents only in-process plugin hooks, no
+  # file-based `.mammouth/hooks` surface). Whether Mammouth understands Claude
+  # Code's hook contract is unverified, so sync.py mirrors no hook scripts to it
+  # (see providers.py::provider_hooks_supported).
   Mammouth:
     skills: true                        # skills_dir: .mammouth/skills (+ ai-providers capabilities)
     artifact-validation: true
@@ -556,7 +556,7 @@ capabilities:
     special_notes:
       - "CLI-first Tool mit Plan- (read-only) und Build-Modus (Ausführung)."
       - "Nativer `task`-Dispatch vorhanden (study 3.4); keine verifizierte parallele/Barrier-Subagent-Ausführung — fanout bleibt sequential-fallback."
-      - "Hooks-Pfade sind konfiguriert (.mammouth/hooks), aber ungespiegelt: kein verifiziertes hook_protocol (#630). MCP-Integration seit #857 konfiguriert (mcp-config.format: opencode-json, committed-file: mammouth.json)."
+      - "Keine verifizierte Hook-Oberfläche (S-M1, #1417, 2026-12-01: nur In-Process-Plugin-Hooks in mammouth-ai/code); has_hooks: false, kein .mammouth/hooks (#630). MCP-Integration seit #857 konfiguriert (mcp-config.format: opencode-json, committed-file: mammouth.json)."
 
   # Codex (OpenAI Codex CLI) — orchestration surface verified against the
   # official docs (V1/V4/V7/V8, 2026-09-04); dispatch/orchestration values are

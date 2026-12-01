@@ -664,8 +664,16 @@ providers:
     has_rules: false
     retired_rules_dirs:
     - .mammouth/rules
-    has_hooks: true
-    hooks_dir: .mammouth/hooks
+    # #1417 / S-M1 (2026-12-01): no file-based hook surface is documented for
+    # Mammouth. Checked https://github.com/mammouth-ai/code (README.md, AGENTS.md,
+    # repo tree): the only hook mechanism is the in-process plugin API
+    # (packages/core/src/plugin/hooks.ts, `experimental.*` events) -- no
+    # `.mammouth/hooks` directory or settings-registered shell hooks. The former
+    # `has_hooks: true` + `hooks_dir: .mammouth/hooks` was an unverified path
+    # reservation: since the #630 hook_protocol gate nothing is deployed there
+    # (earlier syncs, e.g. 3d37f50f, did commit it; the #630 cleanup removed it).
+    # Retained as has_hooks: false until a hook surface is evidenced.
+    has_hooks: false
     # Commands (issue #807): Mammouth is an OpenCode fork and owns a project
     # command surface — `mammouth` documents "Add .md files to
     # .mammouth/commands/ for reusable prompts" with `$ARGUMENTS`. Declaring
@@ -775,8 +783,16 @@ providers:
     has_rules: false
     retired_rules_dirs:
     - rules
+    # #1417 (2026-12-01): has_hooks only RESERVES the path. Codex hooks are real
+    # (https://developers.openai.com/codex/hooks, retrieved 2026-12-01; feature
+    # key `hooks`, formerly `codex_hooks`) but the payload contract is not 1:1
+    # Claude-compatible, so no hook_protocol is set and nothing is mirrored
+    # (#630 pattern, providers.py::provider_hooks_supported). Event list and
+    # contract deviations: config/provider-capabilities.yaml (Codex block).
     has_hooks: true
     hooks_dir: .codex/hooks
+    hooks_unmirrored_reason: >-
+      Codex hook payload contract is not 1:1 Claude-compatible (continue/stopReason/suppressOutput unsupported for PreToolUse/PermissionRequest; non-trusted hooks skipped until /hooks review); no hook_protocol, no adapter in this wave (#1417)
     # Commands (issue #807): Codex custom prompts (`~/.codex/prompts/*.md`,
     # invoked as `/prompts:<name>`) are USER-GLOBAL only and deprecated in
     # favor of skills — the official docs state they "live in your local Codex

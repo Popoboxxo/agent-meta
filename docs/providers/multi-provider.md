@@ -184,9 +184,9 @@ konfiguriert — nur belegte Fähigkeiten sind aktiviert.
 - Rules: eingebettet in `AGENTS.md`, Lazy-Rules als `.mammouth/skills/<rule>/SKILL.md`
   (`has_rules: false`; das frühere `.mammouth/rules/` wurde nie gelesen und wird beim Sync
   über seine Managed-Indizes entfernt, IC-15 Nr. 9)
-- `.mammouth/hooks/` — reserviert (`has_hooks: true`): ohne verifizierten
-  `hook_protocol` spiegelt sync.py keine Hook-Skripte (#630-Muster) — Cleanup statt
-  Deploy; das separate `mammouth.json` wird als Skeleton angelegt
+- Hooks: `has_hooks: false`, kein `hooks_dir` (S-M1, #1417: keine dateibasierte Hook-Oberfläche
+  belegt). sync.py spiegelt keine Hook-Skripte (#630-Muster); das separate `mammouth.json`
+  wird als Skeleton angelegt
 
 **Commands (issue #807):** Mammouth setzt `commands: true`, `has_commands: true` und emittiert
 generierte Commands nach `.mammouth/commands/*.md` (`commands_dir` / `commands_ext: .md` /
