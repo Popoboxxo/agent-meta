@@ -60,9 +60,9 @@ OF-1 = B (Profile `gemini-cli`/`antigravity`, Default unverändert bis #860-Prob
 ### Task 2: #1376 — Zeilen-Pins robust machen (S, junior)
 **Files:** Modify `tests/test_hook_mod_gates.py`.
 **Interfaces:** Produces: pattern-basierte Assertions (kein Zeilen-Literal).
-- [ ] Step 1: Mutationstest schreiben (Zeile oberhalb 335 einfügen -> alter Test rot; Mutation per pytest `tmp_path`-Kopie der Hook-Datei, nicht im Repo).
-- [ ] Step 2: Pins `repo-containment-impl.sh:335` und `auto-github-release.sh:48` auf Pattern umstellen.
-- [ ] Step 3: `pytest tests/test_hook_mod_gates.py` grün.
+- [x] Step 1: Mutationstest schreiben (Zeile oberhalb 335 einfügen -> alter Test rot; Mutation per pytest `tmp_path`-Kopie der Hook-Datei, nicht im Repo).
+- [x] Step 2: Pins `repo-containment-impl.sh:335` und `auto-github-release.sh:48` auf Pattern umstellen.
+- [x] Step 3: `pytest tests/test_hook_mod_gates.py` grün.
 - [ ] Step 4: [COMMIT] `test: replace line pins in hook mod gates`
 **Akzeptanz (AC-W0-1):** kein Zeilen-Literal (grep); Test bleibt grün nach Einfügen einer Leerzeile oberhalb 335. Delta-Keys: keine.
 **Depends on:** 1.
@@ -70,9 +70,9 @@ OF-1 = B (Profile `gemini-cli`/`antigravity`, Default unverändert bis #860-Prob
 ### Task 3: #1375 — Fixture-Digest-Konsistenztest (S, junior; User-Entscheidung Option A, Spec rev 3.5)
 **Files:** Modify `tests/test_opencode_v2_surface.py` (nur neuer Test; `_FIXTURE_TREES`-Literal bleibt). Nicht ändern: `tests/fixtures/ac01-baseline/hashes.json`, `scripts/lib/rebaseline.py`, `scripts/lib/rebaseline_pipeline.py`, `tests/test_rebaseline_helper.py`.
 **Interfaces:** Produces: Konsistenztest, der die 3 Digests in `_FIXTURE_TREES` (ac01-baseline, slimming-golden, compact-golden) mit `_fixture_tree_sha256` vergleicht; Mismatch-Meldung verweist auf `scripts/rebaseline.py`. Keine Ableitung aus `hashes.json` (zirkulär).
-- [ ] Step 1: Konsistenztest schreiben (Vergleich der 3 Digests mit berechnetem Baum-Digest; Mismatch-Meldung nennt `scripts/rebaseline.py`).
-- [ ] Step 2: Test auf aktuellen Fixtures grün; Mismatch-Pfad per Mutation (Kopie/monkeypatch, nicht im Repo) rot mit korrekter Meldung verifizieren.
-- [ ] Step 3: Gezielte Tests grün (`test_opencode_v2_surface.py`, `test_ac01_render_identity.py`, `test_rebaseline_helper.py`).
+- [x] Step 1: Konsistenztest schreiben (Vergleich der 3 Digests mit berechnetem Baum-Digest; Mismatch-Meldung nennt `scripts/rebaseline.py`).
+- [x] Step 2: Test auf aktuellen Fixtures grün; Mismatch-Pfad per Mutation (Kopie/monkeypatch, nicht im Repo) rot mit korrekter Meldung verifizieren.
+- [x] Step 3: Gezielte Tests grün (`test_opencode_v2_surface.py`, `test_ac01_render_identity.py`, `test_rebaseline_helper.py`).
 - [ ] Step 4: [COMMIT] `test: add fixture tree digest consistency check`
 **Akzeptanz (AC-1375 = AC-W0-2):** Konsistenztest grün auf aktuellen Fixtures; Mismatch-Meldung referenziert `scripts/rebaseline.py`; `_FIXTURE_TREES`-Literalformat unverändert (`git diff` zeigt nur Testzusatz, `test_rebaseline_helper.py` unverändert grün). Delta-Keys: keine.
 **Depends on:** 2.
@@ -80,9 +80,9 @@ OF-1 = B (Profile `gemini-cli`/`antigravity`, Default unverändert bis #860-Prob
 ### Task 4: #1353 — `_changed_keys`-Bugfix (S/M, junior; OF-3 = A entschieden)
 **Files:** Modify `scripts/lib/rebaseline_pipeline.py` (`_changed_keys`), `scripts/rebaseline.py` (nur falls CLI-Flag betroffen), `tests/test_rebaseline_helper.py`.
 **Interfaces:** Produces: korrektes `_changed_keys`; `--expect-key` liefert kein falsches rc=3.
-- [ ] Step 1: Regressionstest (fail) schreiben.
-- [ ] Step 2: Bug in `rebaseline_pipeline.py` beheben.
-- [ ] Step 3: `pytest tests/test_rebaseline_helper.py` grün.
+- [x] Step 1: Regressionstest (fail) schreiben.
+- [x] Step 2: Bug in `rebaseline_pipeline.py` beheben.
+- [x] Step 3: `pytest tests/test_rebaseline_helper.py` grün.
 - [ ] Step 4: [COMMIT] `fix: correct _changed_keys in rebaseline pipeline`
 **Akzeptanz (AC-W0-3):** Regressionstest vorhanden und grün; `--expect-key` rc != 3 bei erwartetem Key.
 **Depends on:** 3.
