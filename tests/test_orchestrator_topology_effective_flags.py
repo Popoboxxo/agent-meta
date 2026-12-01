@@ -27,6 +27,11 @@ Rebaseline (issue #1344): the Opencode ``unset-derived-subagent`` golden body
 was re-pinned via ``render_orchestrator`` after the dispatch vocabulary moved
 from ``task(subagent_type=…)`` to ``subagent(agent=…)``; the frozen 8.11.1
 frontmatter pins are kept, only the rendered body was regenerated.
+Rebaseline (issue #1414, commit f250b454): the Opencode capability
+``subagent-background: always`` replaces the #506 sync-call paragraph and the
+#1176 wait-strategy line in the Opencode render; exactly those two body lines
+were re-pinned in ``orchestrator.unset-derived-subagent.opencode.md`` and
+``orchestrator.derived-primary.opencode.md`` (frontmatter pins unchanged).
 
 Run: python3 -m pytest tests/test_orchestrator_topology_effective_flags.py -q
 """

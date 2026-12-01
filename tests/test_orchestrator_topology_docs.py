@@ -1152,7 +1152,11 @@ _SCHEMA_BASELINE_COMMIT = "a41745e"
 # (auto_commit authority grant), #1188 (issue-conventions family) and #682
 # (fleet client section) are SEPARATE config waves, not part of the topology
 # gate: their dedicated sections are therefore legitimate and explicitly
-# allowlisted here. Only those sections are exempt; any other newly added
+# allowlisted here. The harness-compat wave adds exact provider-option /
+# containment paths, each its own config wave: #1418 (Gemini check-only
+# frontmatter allow-list for --validate), #1415 (containment harness scratchpad
+# opt-out and extra-roots sources) and #1411 (Gemini surface-profile selection,
+# ADR-B). Only those sections are exempt; any other newly added
 # property is still reported as AC-26 drift.
 # Entry format: prefix + issue number + one sentence on why the section is a
 # standalone config wave; mirrored in the golden-doc comment. See tests/README.md.
@@ -1165,6 +1169,10 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "fleet",  # #682: fleet server schema family
     "sync",  # #1388/#1391: sync config family
     "sync.backup-retention",  # #1388/#1391: sync config family
+    "provider-options.Gemini.surface-profile",  # #1411: Gemini surface profiles (ADR-B)
+    "provider-options.Gemini.validate-allowed-keys",  # #1418: Gemini --validate frontmatter allow-list
+    "repo_containment.allow-harness-scratchpad",  # #1415: containment scratchpad opt-out
+    "repo_containment.extra-roots-sources",  # #1415: containment extra-root settings sources
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1294,12 +1302,13 @@ def _schema_property_paths(node: dict, prefix: str = "") -> set[str]:
 
 
 def _ac26_unexpected_paths(current_paths: set[str], frozen_paths: set[str]) -> set[str]:
-    """Newly added property paths not legitimately from #1187/#1186/#1181/#1188/#1391/#682.
+    """Newly added property paths not from an allowlisted separate config wave.
 
     Paths under ``_AC26_ALLOWED_NEW_PROPERTY_PREFIXES`` belong to separate
     config waves (project-context injection, artifact-locations matrix,
     auto_commit authority grant, issue conventions, fleet client, sync config
-    family), not the topology gate, so they are exempt. Everything else that is
+    family, Gemini surface profile #1411, Gemini validate allow-list #1418,
+    containment scratchpad/extra roots #1415), not the topology gate, so they are exempt. Everything else that is
     newly added is AC-26 drift.
     """
     return {
