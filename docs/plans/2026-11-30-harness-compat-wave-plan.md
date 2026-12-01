@@ -3,7 +3,7 @@ pipeline_stages:
   implement: 2   # Stage-ID: Schritt-Nummer (globale Task-Nummer; Task 2 = erste Implementierung, Wave 0)
 ---
 # Harness-Kompatibilitäts-Welle Implementation Plan
-> Status: DRAFT rev 7 — BLOCKIERT bis Spec `Status: APPROVED` (Spec rev 3.4 ist Entwurf, NICHT APPROVED). Ablage: `docs/plans/2026-11-30-harness-compat-wave-plan.md`. Änderungsvermerk rev 7: Ablage in docs/plans, Spec-Zeile auf reinen Pfad rev 3.4, Abhängigkeitsangaben validator-konform. Integrationsbranch: `feat/harness-compat-wave`.
+> Status: APPROVED (2026-12-01) — Plan rev 7, Spec rev 3.4 APPROVED. Ablage: `docs/plans/2026-11-30-harness-compat-wave-plan.md`. Änderungsvermerk rev 7: Ablage in docs/plans, Spec-Zeile auf reinen Pfad rev 3.4, Abhängigkeitsangaben validator-konform. Integrationsbranch: `feat/harness-compat-wave`.
 
 **Goal:** Gemini-Default-Render (`.gemini/agents`) bezüglich Frontmatter-Keys loader-konform machen (#1418, Prio 1, nur Gemini), Gemini-Profile + Tool-Vokabular (#1411/#1395/#1171) liefern und die Audit-Issues #1409-#1420 (+#1256-Kommentar) gemäß Spec abarbeiten, mit genau einem Rebaseline am Ende.
 **Architecture:** Additive Config-Keys (Gemini `frontmatter_strip_fields` + `agent-transform.validate-allowed-keys`, `surface-profiles` + `provider-options.Gemini.surface-profile`, `native-dispatch-tool`, `subagent-background`, `runtime-gate-by-surface`, `repo_containment.*`, `mcp-entry.omit-type`); Provider-Unterschiede nur über Config/Capability-Flags, nie `if provider == "..."`.
@@ -209,7 +209,7 @@ Consumes: Task 2 (#1376), Task 7 (Schema-Datei).
 - [ ] Step 4: [COMMIT] `fix: align mammouth/codex hook config (#1417)`
 **Akzeptanz:** AC-1417-2..4; AC-1416-5. Delta-Keys: keine für Mammouth-Render (byte-identisch); Hook-Header nur Hook-Datei.
 **Depends on:** 7, 13.
-**Hinweis Zuordnung 9a/9f (gegen Spec rev 3.3 geprüft):** Spec-Wave-2-Paket nennt nur 9b/9c/9e; 9a (`provider-capabilities.yaml`, Owner Dev F in Wave 1) und 9f (disjunkte Adapter-Datei) sind keiner Welle zugewiesen -> in Wave 1 belassen (Tasks 13/14); bei Gegenentscheid -> Task 23.
+**Hinweis Zuordnung 9a/9f (gegen Spec rev 3.4 geprüft):** Spec-Wave-2-Paket nennt nur 9b/9c/9e; 9a (`provider-capabilities.yaml`, Owner Dev F in Wave 1) und 9f (disjunkte Adapter-Datei) sind keiner Welle zugewiesen -> in Wave 1 belassen (Tasks 13/14); bei Gegenentscheid -> Task 23.
 
 ### Task 15: Wave-1 serielle Testwelle / Gate + Budget-Check (M, tester)
 **Files:** Read-only.
@@ -382,7 +382,7 @@ Hinweis: Gemini-YAML-Block fertig (R-19).
 Gesamt: 29 Tasks.
 
 ## Assumptions
-- Spec rev 3.3 wird freigegeben; alle OF-1..OF-12 sind am 2026-12-01 entschieden (siehe Entscheidungsstand).
+- Spec rev 3.4 ist freigegeben (2026-12-01); alle OF-1..OF-12 sind am 2026-12-01 entschieden (siehe Entscheidungsstand).
 - Der Kanal `frontmatter_strip_fields` erhält die Provenance ohne neuen Code (`build_frontmatter` `:273-290`); Task 6/7 bestätigen per Test, sonst Eskalation.
 - Capability-Key `dispatch_tool` ist laut Spec bisher nur Datenkey (nicht ausgewertet); Task 16 bestätigt per Grep, sonst wird Task 21 angepasst.
 - S-G2 kann negativ ausgehen (CLI-Dispatch-Tool unbelegt): dann bleibt das Profil `gemini-cli` ohne `dispatch_tool` (`null`) + Warnung (kein Raten, AC-1395-6) — kein Blocker.
@@ -392,7 +392,7 @@ Gesamt: 29 Tasks.
 - `/var/tmp` ist keine Hook-Schreibwurzel (nur Projektwurzel + `.tmp/`); Isolation erfolgt über pytest `tmp_path` unter `--basetemp` (Verfahren a) oder Lauf im Repo mit Verwerfen der Artefakte durch den `git`-Agenten (Verfahren b). Task 6 legt fest, welches Verfahren je Task-Typ gilt, und klärt für Spikes den Ancestor-Discovery-Befund von `opencode` unter `.tmp/`.
 
 ## Self-Review
-- Jeder Task mappt auf genau eine Tier-/Rolle (junior/developer/senior-developer/tester); Akzeptanzkriterien referenzieren AC-IDs der Spec rev 3.3 (messbar).
+- Jeder Task mappt auf genau eine Tier-/Rolle (junior/developer/senior-developer/tester); Akzeptanzkriterien referenzieren AC-IDs der Spec rev 3.4 (messbar).
 - Parallelgruppen P1 {8,9,10,11} und P2 {12,13} dateidisjunkt (Task 10/12 teilen `project.yaml` -> 12 nach 10; Task 10/7 teilen `project-config.schema.json` -> 10 nach 7; Task 14 nach 13). Wave 2 ist seriell, weil `config/ai-providers.yaml`, `provider-capabilities.yaml`, `provider_transform.py`, `providers.py` mehrfach berührt werden; mit `check_plan_file_overlap` vor Start prüfen.
 - `config/ai-providers.yaml` Owner Wave 1: Task 7, dann Task 14; Wave 2: Dev A (Tasks 20-23); `config/provider-capabilities.yaml` Owner Wave 1: Task 13, Wave 2: Übergabe an Tasks 18/20/21/24 seriell.
 - `pipeline_stages` deckt die `implement`-Stage ab; weitere `plan-driven`-Stages der Zielpipeline gegen `config/role-defaults.yaml` abgleichen (offen).
