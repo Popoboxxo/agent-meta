@@ -142,7 +142,7 @@ OF-1 = B (Profile `gemini-cli`/`antigravity`, Default unverändert bis #860-Prob
 - [ ] Step 4: Evidenz-Notiz (kein AC): lokal `claude --debug` zeigt für den unveränderten Claude-Render weiter "does not recognize or apply" (Ist-Zustand, Beleg im Plan-Ledger, Folgeticket OF-10).
 - [x] Step 5: ADR-A (Optionen a/b/c; Kanalunterscheidung; Keep-Regel; Entscheidung OF-12 = a; `allowed-fields` unverändert; Doku-URLs + Datum); R-14 vermerken (Tool-Namen -> Wave-2-Paket).
 - [x] Step 6: Gezielte Tests grün (Hash-/Render-Artefakte nicht committen; git-Status-Check).
-- [ ] Step 7: [COMMIT] `feat: strip foreign gemini frontmatter keys (#1418)` (nur Config/Tests/ADR; keine Outputs)
+- [x] Step 7: [COMMIT] `feat: strip foreign gemini frontmatter keys (#1418)` (nur Config/Tests/ADR; keine Outputs)
 **Befund (Task 7, 2026-12-01; Verfahren (a)):** Referenz-Render "direkt vor Task" = ac01-Manifest (`tests/test_ac01_render_identity.py` vor der Änderung 15/15 grün). Danach Drift ausschließlich `changed: Gemini/.gemini/agents/*.md` (70 sichtbar + 2 über `AC01_EXCEPTIONS` maskiert = alle 72), Claude/OpenCode/übrige Provider 0 (`tests/test_gemini_frontmatter_strip.py`). Self-Host lokal (gitignorter Stand `.gemini/agents`, 58 Dateien) meldete vor Re-Render 225 `foreign-frontmatter-key`-Findings; `tests/test_opencode_positions.py::test_declaration_is_deterministic` führt einen ECHTEN Sync im Repo aus (Verfahren-(a)-Verstoß beim gezielten Lauf) — danach 0 Findings, 7 `based-on` im Provenance-Kommentar; `generated-file-hashes.json` auf HEAD zurückgesetzt, `.claude/hooks/lib/hook_common.sh` aus Sync-Backup wiederhergestellt. Abweichungen: Registry-Schema `schemas/provider-entry.schema.json` musste `frontmatter_strip_fields` + `agent-transform.validate-allowed-keys` aufnehmen (Kanal war ungenutzt, Sync brach sonst ab); Projekt-Override `provider-options.Gemini.validate-allowed-keys` in `config/project-config.schema.json`; Golden `tests/fixtures/topology-golden/orchestrator.unset-derived-subagent.gemini.md` neu erzeugt (Replay der Baseline mit dem aktuellen Renderer) und `_assert_body_identity` liest die Release-Pins auch aus dem Provenance-Kommentar; `tests/test_transform_contracts.py::test_reject_fields_violation_yields_a_finding` nutzt `name` statt `version`. Step 4 offen (kein `claude --debug`-Lauf in der Agenten-Session).
 **Akzeptanz:** AC-1418-1..5, -7 grün; Evidenz-Notiz im Ledger; AC-1418-6 [LIVE-OFFEN] deklariert. Delta-Keys: Gemini-Agent-Dateien (generated-hashes, ac01-Gemini), `standalone/`-Gemini falls erfasst; Claude/OpenCode = 0.
 **Depends on:** 6.
@@ -151,21 +151,21 @@ Hinweis: schließt den Gemini-YAML-Block ab, bevor Wave 2 ihn für Profile erwei
 ### Task 8: #1409 — Hermes-Exporter (M, developer) — parallel_group P1
 **Files:** Modify `scripts/hermes_export.py`, `tests/test_hermes_export.py`; Modify Doku `docs/` (Exporter-Install-Abschnitt; Pfad aus Task 6).
 **Interfaces:** Produces: `_render_skill_md` mit `metadata.hermes.category: agent-meta-roles`, `metadata.hermes.tags`; `--help`/Docstring "Install". Consumes: Task 6 (S-H1).
-- [ ] Step 1: Tests (fail): AC-1409-1..3, -5.
-- [ ] Step 2: Emitter prüfen (verschachtelte Collections, Tests `:187-199`), minimal erweitern falls nötig.
-- [ ] Step 3: Metadata + Install-Doku (`~/.hermes/skills/agent-meta`, `skills.external_dirs`, `hermes skills trust`).
-- [ ] Step 4: `pytest tests/test_hermes_export.py` grün.
-- [ ] Step 5: [COMMIT] `feat: add hermes skill metadata and install docs (#1409)`
+- [x] Step 1: Tests (fail): AC-1409-1..3, -5.
+- [x] Step 2: Emitter prüfen (verschachtelte Collections, Tests `:187-199`), minimal erweitern falls nötig.
+- [x] Step 3: Metadata + Install-Doku (`~/.hermes/skills/agent-meta`, `skills.external_dirs`, `hermes skills trust`).
+- [x] Step 4: `pytest tests/test_hermes_export.py` grün.
+- [x] Step 5: [COMMIT] `feat: add hermes skill metadata and install docs (#1409)`
 **Akzeptanz:** AC-1409-1..5. Delta-Keys: keine.
 **Depends on:** 7.
 
 ### Task 9: #1410 — PostToolUse-Payload (M, developer) — parallel_group P1
 **Files:** Modify `hooks/1-generic/lifecycle-check.sh`, `hooks/1-generic/sync-on-config-change.sh`, `tests/test_hook_mod_lifecycle.py`, `tests/test_hook_sync_on_config_change.py`, `tests/test_hook_smoke_optin.py`.
 **Interfaces:** Produces: Erfolgskriterium `tool_response` Objekt UND `interrupted != true`; String = Fehlschlag (Exit 0, kein Output).
-- [ ] Step 1: Tests (fail) auf Doku-Payloads umstellen; mindestens eine 1:1 aus Hooks-Docs (AC-1410-5).
-- [ ] Step 2: Hooks anpassen; Header-Kommentar `sync-on-config-change.sh:8` korrigieren; `tool_result` nur als dokumentierter Legacy-Zweig.
-- [ ] Step 3: Gezielte Hook-Tests grün.
-- [ ] Step 4: [COMMIT] `fix: read tool_response in post-tool-use hooks (#1410)`
+- [x] Step 1: Tests (fail) auf Doku-Payloads umstellen; mindestens eine 1:1 aus Hooks-Docs (AC-1410-5).
+- [x] Step 2: Hooks anpassen; Header-Kommentar `sync-on-config-change.sh:8` korrigieren; `tool_result` nur als dokumentierter Legacy-Zweig.
+- [x] Step 3: Gezielte Hook-Tests grün.
+- [x] Step 4: [COMMIT] `fix: read tool_response in post-tool-use hooks (#1410)`
 **Akzeptanz:** AC-1410-1..6. Delta-Keys: Hook-Dateien (Prüfpunkt ac01-Hook-Render lt. Task 6).
 **Depends on:** 7.
 
@@ -177,63 +177,67 @@ Hinweis: schließt den Gemini-YAML-Block ab, bevor Wave 2 ihn für Profile erwei
 - Keys (Namespace `repo_containment.*`): `allow-harness-scratchpad` (Default `true`), `extra-roots-sources` (nur nicht-repo-lokale Pfade; Config-Validator UND Hook lehnen repo-lokale Pfade hart ab, kein Fallback); Union-Semantik mit bestehender `system-temp-exception`.
 - Rule-/ADR-Text (ehrliche Wirkung): (1) Zusatzwurzel erweitert legitime Schreibfläche außerhalb des Repos, begrenzt auf System-Temp; (2) Bash-Indirektions-Escape (Variablen-/Indirektionsziele, `eval`, `bash -c`, `xargs`) ist bereits heute NICHT auf System-Temp begrenzt und wird weder vergrößert noch verkleinert — kein Escape-Schutz durch diese Ausnahme; (3) Quellenliste liegt in `.meta-config/project.yaml` und ist agent-beschreibbar -> bekannte Grenze "Selbst-Deaktivierung des Guards"; (4) Formulierung "nicht durch containment-konforme Schreibzugriffe erreichbar" (`~/.claude/settings.json` ist für den OS-User schreibbar; Aussage gilt nur solange Containment greift).
 Consumes: Task 2 (#1376), Task 7 (Schema-Datei).
-- [ ] Step 1: Tests (fail): AC-1415-1..11 (u.a. `/`, `$HOME`, Temp-Wurzel, Symlink-Escape; repo-lokale Settings rc=2; Präfix `/tmp/claude-1001-evil` rc=2; Redirect-Fälle; Koexistenz `system-temp-exception` auch bei `allow-harness-scratchpad: false`; AC-1415-11: `extra-roots-sources` mit repo-lokalem Pfad -> Config-Validierung schlägt fehl, Hook ignoriert, Write rc=2). Pfade in Tests rein synthetisch (Hook-Eingabe-JSON, pytest `tmp_path`), kein echtes Schreiben nach `/tmp`/`/var/tmp`.
-- [ ] Step 2: Implementierung `:572-631` + Validator; Symlink-Escape -> Exit 2.
-- [ ] Step 3: Rule-Doku aktualisieren (Convention boundary; Escape-/Wirkungstext); ADR-D.
-- [ ] Step 4: Bestehende Containment-Tests + `tests/test_hook_mod_gates.py` grün (AC-1415-6).
-- [ ] Step 5: [COMMIT] `feat: allow harness scratchpad in repo containment (#1415)`
+- [x] Step 1: Tests (fail): AC-1415-1..11 (u.a. `/`, `$HOME`, Temp-Wurzel, Symlink-Escape; repo-lokale Settings rc=2; Präfix `/tmp/claude-1001-evil` rc=2; Redirect-Fälle; Koexistenz `system-temp-exception` auch bei `allow-harness-scratchpad: false`; AC-1415-11: `extra-roots-sources` mit repo-lokalem Pfad -> Config-Validierung schlägt fehl, Hook ignoriert, Write rc=2). Pfade in Tests rein synthetisch (Hook-Eingabe-JSON, pytest `tmp_path`), kein echtes Schreiben nach `/tmp`/`/var/tmp`.
+- [x] Step 2: Implementierung `:572-631` + Validator; Symlink-Escape -> Exit 2.
+- [x] Step 3: Rule-Doku aktualisieren (Convention boundary; Escape-/Wirkungstext); ADR-D.
+- [x] Step 4: Bestehende Containment-Tests + `tests/test_hook_mod_gates.py` grün (AC-1415-6).
+- [x] Step 5: [COMMIT] `feat: allow harness scratchpad in repo containment (#1415)`
 **Akzeptanz:** AC-1415-1..11. Delta-Keys: Hook-/Rule-Dateien (ggf. generated-hashes, nicht committen).
 **Depends on:** 7, 2.
 
 ### Task 11: #1413 — OpenCode-SDK-Pin (S, junior) — parallel_group P1
 **Files:** Modify `docs/specs/2026-09-13-opencode-runtime-gate-design.md`, `docs/specs/2026-09-13-opencode-system-design.md` (nur mit belegtem Namen aus S-O1); Create `docs/adr/<n>-opencode-surface-version-default.md` (ADR-C, Evaluierung, kein Flip, OF-9 = A); bei S-O1-Fund Generator + Offline-Fixture-Test (Ownership dann in Task 6 ergänzen).
 **Interfaces:** Consumes: S-O1-Ergebnis (Name/Subpfad/Version + Quell-URL + Abrufdatum). KEIN Paketname ohne Beleg.
-- [ ] Step 1: Specs-Korrektur (`:665`, `:399`) mit Beleg-URL; Zeilenreferenzen `:274`.
-- [ ] Step 2: Generator gefunden -> Generator/Fixture-Test; sonst Issue-Kommentar-Text (Handoff), inkl. Widerspruchshinweis Registry/Doku.
-- [ ] Step 3: ADR-C mit Referenz auf `config/ai-providers.yaml:274`.
-- [ ] Step 4: [COMMIT] `docs: fix opencode plugin package name and add adr (#1413)`
+- [x] Step 1: Specs-Korrektur (`:665`, `:399`) mit Beleg-URL; Zeilenreferenzen `:274`.
+- [x] Step 2: Generator gefunden -> Generator/Fixture-Test; sonst Issue-Kommentar-Text (Handoff), inkl. Widerspruchshinweis Registry/Doku.
+- [x] Step 3: ADR-C mit Referenz auf `config/ai-providers.yaml:274`.
+- [x] Step 4: [COMMIT] `docs: fix opencode plugin package name and add adr (#1413)`
 **Akzeptanz:** AC-1413-1 (UNVERIFIED bis S-O1), -2..4; -5 [LIVE-OFFEN]. Delta-Keys: keine.
 **Depends on:** 7, 6.
 
 ### Task 12: #1420 13a/13b — Hygiene (M, developer) — parallel_group P2
 **Files:** Modify `scripts/lib/hooks.py` (`_hook_settings_command`, Parser-Regex), `scripts/lib/gitignore.py`, `.gitignore` (nur falls Generator-Block betroffen), `.meta-config/project.yaml` (`:284-285`, nach Task 10), Tests `tests/test_hooks_settings_command.py`, `tests/test_gitignore*.py`.
 **Interfaces:** Produces: Command `AM_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash "${CLAUDE_PROJECT_DIR}"/.claude/hooks/<x>.sh`; Parser akzeptiert Legacy/unquoted/quoted; `.claude/agent-memory/` automatisch in `gitignore.keep` bei `memory: project`.
-- [ ] Step 1: Tests (fail): AC-1420-1..4 (Smoke-Test "Projektpfad mit Leerzeichen" über pytest `tmp_path`).
-- [ ] Step 2: 13a implementieren (kein Duplikat bei Re-Sync).
-- [ ] Step 3: 13b implementieren (ohne `memory: project`: Block unverändert).
-- [ ] Step 4: Gezielte Tests grün (sync-Läufe nach Verfahren (a)/(b) aus Task 6; `.claude/settings.json` nicht committen, git-Status-Check).
-- [ ] Step 5: [COMMIT] `fix: quote hook commands and keep agent memory (#1420)`
+- [x] Step 1: Tests (fail): AC-1420-1..4 (Smoke-Test "Projektpfad mit Leerzeichen" über pytest `tmp_path`).
+- [x] Step 2: 13a implementieren (kein Duplikat bei Re-Sync).
+- [x] Step 3: 13b implementieren (ohne `memory: project`: Block unverändert).
+- [x] Step 4: Gezielte Tests grün (sync-Läufe nach Verfahren (a)/(b) aus Task 6; `.claude/settings.json` nicht committen, git-Status-Check).
+- [x] Step 5: [COMMIT] `fix: quote hook commands and keep agent memory (#1420)`
 **Akzeptanz:** AC-1420-1..4. Delta-Keys: `.claude/settings.json` (generated-hashes; ac01 falls erfasst).
 **Depends on:** 7, 10.
 
 ### Task 13: #1412 Claude/OpenCode + #1416 9a + #1417-Codex-Kommentar (S, junior) — parallel_group P2
 **Files:** Modify `config/provider-capabilities.yaml` (Alleinowner Wave 1), `tests/test_provider_capabilities*.py`, `--validate`-Fundort aus S-C1 (nur Enforcement-Zeile je Provider; ist Datei = Task-7-Datei, nach Task 7 serialisiert).
 **Interfaces:** Produces: Claude `subagent-shell: true` + `VERIFIED-DOCS` (NICHT `VERIFIED-RUNTIME`, R-7) mit URL + Datum; OpenCode PARTIAL-Kommentar; Antigravity "permissions: global/UI only" + URL (9a); Codex-Kommentar (URL, Datum, Event-Liste, `hooks` statt `codex_hooks`); `--validate`-Zeile `<Provider>: <runtime_gate> (<state>)`.
-- [ ] Step 1: Tests (fail): AC-1412-1/-2 (Claude-Render byte-identisch gegenüber dem Stand direkt vor dem Task, Vergleich im isolierten Lauf), -4, AC-1416-4, AC-1417-1.
-- [ ] Step 2: Config/Kommentare ändern, Validate-Ausgabe ergänzen.
-- [ ] Step 3: Gezielte Tests grün.
-- [ ] Step 4: [COMMIT] `fix: correct runtime gate status data (#1412)`
+- [x] Step 1: Tests (fail): AC-1412-1/-2 (Claude-Render byte-identisch gegenüber dem Stand direkt vor dem Task, Vergleich im isolierten Lauf), -4, AC-1416-4, AC-1417-1.
+- [x] Step 2: Config/Kommentare ändern, Validate-Ausgabe ergänzen.
+- [x] Step 3: Gezielte Tests grün.
+- [x] Step 4: [COMMIT] `fix: correct runtime gate status data (#1412)`
 **Akzeptanz:** AC-1412-1, -2, -4; AC-1416-4; AC-1417-1; AC-1412-5 [LIVE-OFFEN]. Delta-Keys: KEINE (Claude-Render byte-identisch).
 **Depends on:** 7.
 
 ### Task 14: #1417 Mammouth/Codex-Config + #1416 9f Adapter-Header (S, junior) — nach Task 13
 **Files:** Modify `config/ai-providers.yaml` (nach Task 7; Mammouth `:643-644`, Codex `:754-755`), `hooks/1-generic/antigravity-json-adapter.sh` (nur Header), Create `tests/test_provider_hooks_consistency.py`; `tests/test_antigravity_hooks_registration.py` nur lesen/prüfen.
 **Interfaces:** Produces: Mammouth `has_hooks`/`hooks_dir` entfernt (S-M1: nicht belegbar) bzw. `hooks_unmirrored_reason`; Konsistenztest; Adapter-Header mit Decision-Liste + Datum. Consumes: Task 7, Task 13.
-- [ ] Step 1: Tests (fail): AC-1417-2/-3, AC-1416-5.
-- [ ] Step 2: Spike S-M1 (Docs/Repo `mammouth-ai/code`); nicht belegbar -> `has_hooks: false`.
-- [ ] Step 3: Config + Header ändern; `provider_hooks_supported` unverändert.
-- [ ] Step 4: [COMMIT] `fix: align mammouth/codex hook config (#1417)`
+- [x] Step 1: Tests (fail): AC-1417-2/-3, AC-1416-5.
+- [x] Step 2: Spike S-M1 (Docs/Repo `mammouth-ai/code`); nicht belegbar -> `has_hooks: false`.
+- [x] Step 3: Config + Header ändern; `provider_hooks_supported` unverändert.
+- [x] Step 4: [COMMIT] `fix: align mammouth/codex hook config (#1417)`
 **Akzeptanz:** AC-1417-2..4; AC-1416-5. Delta-Keys: keine für Mammouth-Render (byte-identisch); Hook-Header nur Hook-Datei.
 **Depends on:** 7, 13.
 **Hinweis Zuordnung 9a/9f (gegen Spec rev 3.4 geprüft):** Spec-Wave-2-Paket nennt nur 9b/9c/9e; 9a (`provider-capabilities.yaml`, Owner Dev F in Wave 1) und 9f (disjunkte Adapter-Datei) sind keiner Welle zugewiesen -> in Wave 1 belassen (Tasks 13/14); bei Gegenentscheid -> Task 23.
 
 ### Task 15: Wave-1 serielle Testwelle / Gate + Budget-Check (M, tester)
 **Files:** Read-only.
-- [ ] Step 1: Gezielte Wave-1-Tests je Issue + `tests/test_hook_mod_gates.py` + `tests/test_context_budgets.py` (Reserve #1354) — Freigabe Orchestrator; sync-schreibende Läufe nach Verfahren (a)/(b) aus Task 6. Erlaubt rot: nur Hash-Pins gemäß Gate-Tabelle Welle 1 und nur falls Delta-Ledger den Delta ausweist.
-- [ ] Step 2: `grep -rn "if provider ==" scripts/` ohne Neutreffer (AC-X-3).
-- [ ] Step 3: Dry-run `sync --validate` im isolierten Lauf; Hash-Deltas gegen Delta-Ledger prüfen (Claude-Delta = 0), dokumentieren, nicht übernehmen.
-- [ ] Step 4: Prüfen: Haupt-Repo enthält keine Hash-/Render-Änderungen (git-Status-Check durch `git`-Agent; bei Verfahren (b): Artefakte verworfen).
-- [ ] Step 5: Ledger-Update Tasks 6-14.
+- [x] Step 1: Gezielte Wave-1-Tests je Issue + `tests/test_hook_mod_gates.py` + `tests/test_context_budgets.py` (Reserve #1354) — Freigabe Orchestrator; sync-schreibende Läufe nach Verfahren (a)/(b) aus Task 6. Erlaubt rot: nur Hash-Pins gemäß Gate-Tabelle Welle 1 und nur falls Delta-Ledger den Delta ausweist.
+- [x] Step 2: `grep -rn "if provider ==" scripts/` ohne Neutreffer (AC-X-3).
+- [x] Step 3: Dry-run `sync --validate` im isolierten Lauf; Hash-Deltas gegen Delta-Ledger prüfen (Claude-Delta = 0), dokumentieren, nicht übernehmen.
+- [x] Step 4: Prüfen: Haupt-Repo enthält keine Hash-/Render-Änderungen (git-Status-Check durch `git`-Agent; bei Verfahren (b): Artefakte verworfen).
+- [x] Step 5: Ledger-Update Tasks 6-14.
+**Befund (Task 15, 2026-12-01; Verfahren (a), strikt sequentiell, `--basetemp=/var/tmp/hermes/pytest-agent-meta/t15-<n>`):** 13 Gruppen, 1954 passed, 4 skipped, 1 xfailed (strict, Gemini-Tool-Vokabular Default), 4 failed. Gruen: Hermes-Export 62, Hooks lifecycle/sync-on-config/smoke 86, Containment (9 Dateien) 463 (+2 skipped), `test_hook_mod_gates` + hooks-settings + gitignore 103, Provider-/Capability-/Schema-Gruppe 226, `test_context_budgets` + `test_context_budget_checks` 56 (Reserve >= 0; exakte Bytes nicht gemessen, `measure_context_repin.py` nicht gelaufen), Rebaseline 85, `test_project_context_injection_render` 54 (`_GOLDEN_CORPUS_SHA256` NICHT rot), `test_opencode_v2_surface` 139 (NICHT rot), 11 weitere Hook-Dateien 405, Provider-Matrix/Transform/CLI-Smoke 240 (+2 skipped), Gemini-Tests (Strip/Provenance/Keep/Tool-Vokabular) 22 passed + 1 xfailed. AC-X-3: `grep -rn "if provider ==" scripts/` = nur Kommentar-/Docstring-Treffer und `agent_report.py:165` (Konstante `SESSION_SUM_KEY`, Altbestand); Diff seit Wave 0 fuegt 0 Treffer hinzu.
+**Rot (4):** (1)(2) `tests/test_ac01_render_identity.py::test_ac01_render_identical_to_manifest`, `::test_ac01_detects_drift` — erwartet (Gate-Tabelle Welle 1). (3)(4) `tests/test_gemini_frontmatter_strip.py::test_ac1418_2_5_only_gemini_agents_drift` und `::test_claude_and_opencode_byte_identical` — NICHT in der Gate-Tabelle; Ursache: die Task-7-Tests vergleichen nicht-Gemini-Dateien byte-genau gegen die ac01-Baseline und kippen durch die legitimen Hook-/Rule-/Settings-Deltas von #1410/#1415/#1420/#1417-9f (kein #1418-Fehler; Claude-/OpenCode-AGENT-Dateien sind unveraendert, 0 Eintraege unter `*/agents/`). Folge: Gate-Tabelle Welle 1 um diese zwei Tests ergaenzen oder Tests auf Agent-Dateien einschraenken (Entscheidung Orchestrator; nicht korrigiert).
+**Beobachtete ac01-Delta-Keys (Verfahren (a), vollstaendig; ac01-Ausgabe kappt bei 30, Rest aus Task-7-Test):** Gemini-Agent-Dateien `Gemini/.gemini/agents/*.md` (72, #1418); Hooks Claude `.claude/hooks/lifecycle-check.sh`, `sync-on-config-change.sh` (#1410), `repo-containment-impl.sh`, `lib/hook_containment_config.py`, `lib/hook_containment_path.py` (#1415); Gemini `.agents/hooks/` dieselben 5 plus `antigravity-json-adapter.sh` (#1417 9f); Rules `Claude/.claude/rules/repo-containment.md`, `Continue/.continue/rules/repo-containment.md`, `Copilot/.github/instructions/repo-containment.instructions.md`; Entry-Files `AGENTS.md` von Codex, Gemini, KimiCode, Mammouth, Opencode, ZCode (#1415, Rule-Text inline; Mammouth-Zeile 310 belegt, NICHT #1417-Config); `Claude/.claude/settings.json` (#1420 13a). Gesamt 92 Keys (72 + 20). Vereinigung der Task-Delta-Keys (Task-6-Tabelle): alle Keys abgedeckt; Abweichungen von der Tabelle: `hook_containment_config.py`/`hook_containment_path.py` (neue/geaenderte #1415-Lib-Dateien, nicht einzeln aufgefuehrt) und die `AGENTS.md`-Entry-Files (Tabelle: "Codex/KimiCode/Mammouth/Opencode/ZCode je nach Kanal", Gemini zusaetzlich). Claude-AGENT-Render-Delta = 0 (Claude-Delta nur Hooks/Rules/Settings, per Task-6-Tabelle erwartet); Mammouth-Agent-/Config-Render durch #1417 = 0. `generated-file-hashes.json`-Keys im Repo nicht gemessen (kein Sync im Repo). `sync --validate` selbst nicht separat gelaufen; ac01-Render (Verfahren (a)) deckt den isolierten Render ab.
+**Git-Status:** nach den Laeufen keine Hash-/Render-Artefakte, nur untracked `docs/reviews/concept-review-routing-language-779-780.md` (fremd, unberuehrt).
 **Akzeptanz:** Nur erlaubte Hash-Pin-Tests rot; Delta-Liste == Vereinigung der Task-Delta-Keys; Claude-/Mammouth-Delta = 0; keine Hash-/Render-Artefakte im Branch.
 **Depends on:** 7, 8, 9, 10, 11, 12, 13, 14.
 
