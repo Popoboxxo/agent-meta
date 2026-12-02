@@ -28,6 +28,20 @@ from scripts.lib.consistency.fanout_contracts import check_fanout_backend_contra
 _FX = "FixtureProvider"
 
 
+@pytest.fixture
+def fresh_provider_tools_cache(monkeypatch):
+    """Reset the process-wide provider-tools cache for tests reading the real config.
+
+    ``load_provider_tools_config`` ignores its root argument after the first call,
+    so another test may leave an empty cache behind. The package can be imported
+    as ``scripts.lib`` or ``lib`` -- reset every loaded module object.
+    """
+    for name in ("scripts.lib.frontmatter", "lib.frontmatter"):
+        module = sys.modules.get(name)
+        if module is not None:
+            monkeypatch.setattr(module, "_provider_tools_cache", None)
+
+
 def _registry(*, inject: bool = True, profile_inject: bool = False) -> dict:
     entry: dict = {"agents_dir": ".fx/agents"}
     if inject:
@@ -105,7 +119,7 @@ def test_malformed_inputs_never_raise():
     assert check_dispatch_tool_contract({_FX: "x"}, {_FX: 1}, []) == []
 
 
-def test_real_config_has_no_dispatch_tool_finding():
+def test_real_config_has_no_dispatch_tool_finding(fresh_provider_tools_cache):
     findings = check_fanout_backend_contract(_REPO_ROOT)
     assert [f for f in findings if f.check == CHECK_DISPATCH_TOOL_MISSING] == []
 
