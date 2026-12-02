@@ -263,3 +263,30 @@ def test_provider_override_is_honored_on_the_render_path():
         active_set=frozenset(),
     )
     assert provider_vars["REPO_CONTAINMENT_ENABLED"] == "false"
+
+
+# --- Policy block wording (#1415, ADR 0006) ----------------------------
+
+# Byte sizes of the pre-#1415 block sentences; the corrected wording must not
+# grow the always-loaded rules/entry-file budget (tests/test_context_budgets.py).
+_PRE_1415_BLOCK_BYTES = {True: 137, False: 117}
+
+
+def test_block_wording_does_not_deny_extra_roots():
+    """The block must not claim a single exception area (#1415, ADR 0006).
+
+    ``rules/1-generic/repo-containment.md`` renders the block directly above
+    the "Zusatzwurzeln (#1415, ADR 0006)" line; claiming `.tmp/` is the only
+    sanctioned exception or that writes are strictly root-only contradicts it.
+    """
+    for sink_enabled in (True, False):
+        config = {"repo_containment": {"tmp-sink": {"enabled": sink_enabled}}}
+        block = repo_containment_variables(config)["REPO_CONTAINMENT_BLOCK"]
+        assert "einziger" not in block
+        assert "strikt" not in block
+        assert "Zusatzwurzeln" in block
+        assert len(block.encode("utf-8")) <= _PRE_1415_BLOCK_BYTES[sink_enabled]
+    sink_block = repo_containment_variables(
+        {"repo_containment": {"tmp-sink": {"enabled": True}}}
+    )["REPO_CONTAINMENT_BLOCK"]
+    assert f"`{DEFAULT_TMP_SINK_PATH}/`" in sink_block

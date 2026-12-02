@@ -526,14 +526,16 @@ def _repo_containment_block(enabled: bool, sink_active: bool, tmp_path: str) -> 
     """
     if not enabled:
         return ""
+    # The rule renders this sentence directly above its "Zusatzwurzeln"
+    # line (#1415, ADR 0006), hence "(unten)"; never claim a single exception.
     if sink_active:
         return (
-            "Repo-Containment ist AKTIV: Schreibzugriffe sind auf die Projekt-Wurzel "
-            f"beschränkt; einziger sanktionierter Ausnahmebereich ist `{tmp_path}/`."
+            "Repo-Containment ist AKTIV: Schreibzugriffe nur in Projekt-Wurzel "
+            f"und Zusatzwurzeln (unten); Scratch-Sink ist `{tmp_path}/`."
         )
     return (
-        "Repo-Containment ist AKTIV: Schreibzugriffe sind strikt auf die "
-        "Projekt-Wurzel beschränkt (kein Scratch-Sink aktiv)."
+        "Repo-Containment ist AKTIV: Schreibzugriffe nur in Projekt-Wurzel "
+        "und Zusatzwurzeln (unten); kein Scratch-Sink aktiv."
     )
 
 
