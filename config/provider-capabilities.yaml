@@ -307,6 +307,10 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false       # no harness registers route_intent as a callable tool (conservative)
+    # #1395: `invoke_subagent` is injected into the primary role's tools only by the
+    # Antigravity surface profile (native-dispatch-tool: inject + dispatch_tool,
+    # ai-providers.yaml surface-profiles; UNVERIFIED / [LIVE-OFFEN] until #860).
+    # No provider-wide dispatch_tool here: default and Gemini-CLI output stay unchanged.
     native_agent_tools: ["define_subagent", "send_message", "invoke_subagent"]
     worker_control_tools: ["send_message"]  # IC-1: worker control (#1176)
     structured_handoff: true

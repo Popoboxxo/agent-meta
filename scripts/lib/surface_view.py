@@ -183,6 +183,39 @@ def _capability_value(capabilities: object, provider: str, key: str):
     return False, None
 
 
+def resolve_dispatch_view(
+    provider: str,
+    config: object,
+    provider_config: Mapping,
+    capabilities: object,
+) -> dict:
+    """Dispatch-tool slice of the surface view (#1395), without path resolution.
+
+    Keys: ``surface-profile`` (name or ``None``), ``native-dispatch-tool`` (the
+    ``agent-transform`` spec key after the profile overlay), ``dispatch_tool``
+    (profile > ``provider-capabilities.yaml`` > unset) and ``dispatch_tool_unset``
+    (``True`` when the selected profile carries an explicit ``dispatch_tool:
+    null``). Same precedence and errors as :func:`resolve_surface_view`.
+    """
+    entry = provider_config.get(provider) if isinstance(provider_config, Mapping) else None
+    entry = entry if isinstance(entry, Mapping) else {}
+    name = selected_surface_profile(provider, config, entry)
+    profile = _profile_body(entry, name)
+    effective = merge_profile_override(copy.deepcopy(dict(entry)), _registry_overlay(profile))
+    transform = effective.get("agent-transform")
+    transform = transform if isinstance(transform, Mapping) else {}
+    if "dispatch_tool" in profile:
+        dispatch_tool = profile["dispatch_tool"]
+    else:
+        _found, dispatch_tool = _capability_value(capabilities, provider, "dispatch_tool")
+    return {
+        "surface-profile": name,
+        "native-dispatch-tool": transform.get("native-dispatch-tool"),
+        "dispatch_tool": dispatch_tool,
+        "dispatch_tool_unset": "dispatch_tool" in profile and profile["dispatch_tool"] is None,
+    }
+
+
 def resolve_surface_view(
     provider: str,
     config: object,
@@ -229,9 +262,6 @@ def resolve_surface_view(
         view["terminal_tool"] = value if found else view["bash_tool_name"]
 
     # dispatch_tool: profile > provider-capabilities.yaml dispatch_tool > unset.
-    if "dispatch_tool" in profile:
-        view["dispatch_tool"] = profile["dispatch_tool"]
-    else:
-        _found, value = _capability_value(capabilities, provider, "dispatch_tool")
-        view["dispatch_tool"] = value
+    view["dispatch_tool"] = resolve_dispatch_view(
+        provider, config, provider_config, capabilities)["dispatch_tool"]
     return view

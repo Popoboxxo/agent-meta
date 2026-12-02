@@ -195,6 +195,14 @@ providers:
         # .agents/mcp_config.json (discovery block above). UNVERIFIED at
         # runtime until #860.
         agent-discovery: true
+        # #1395 (spec rev 3.6): the primary role gets the dispatch tool
+        # `invoke_subagent` in its `tools:`. UNVERIFIED / [LIVE-OFFEN] until
+        # #860 (source: config/delegation-syntax.yaml:100-107; open question
+        # S-AG3: same agent-to-agent restriction as the Gemini CLI?). The
+        # provider-wide default (no dispatch_tool, no inject) stays unchanged.
+        dispatch_tool: invoke_subagent
+        agent-transform:
+          native-dispatch-tool: inject
     context_file: AGENTS.md
     context_template: templates/configs/AGENTS.project-template.md
     # IC-15 Nr. 9 / F-07 (#971): Gemini does not read AGENTS.personal.md, so the

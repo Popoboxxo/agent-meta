@@ -1918,6 +1918,13 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     from lib.consistency.runtime_gate_status import runtime_gate_status_lines
     for _gate_line in runtime_gate_status_lines(config, _provider_config, agent_meta_root):
         print(f"enforcement: {_gate_line}")
+    # #1395 (spec rev 3.6): informational hint for a selected surface profile
+    # without a dispatch tool; reads the profile selection from `config` (the
+    # registry above is loaded without it). Never a finding, rc unchanged.
+    from lib.consistency.dispatch_tool_contract import dispatch_hint_lines
+    for _hint_line in dispatch_hint_lines(config, _provider_config):
+        log.note("config-audit [INFO] dispatch", _hint_line)
+        print(f"config-audit [INFO] dispatch: {_hint_line}")
     # #1418: rendered agent keys outside a provider's validate-allowed-keys (ERROR).
     from lib.consistency.foreign_frontmatter_keys import check_foreign_frontmatter_keys
     _strict_findings += check_foreign_frontmatter_keys(
