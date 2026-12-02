@@ -1246,7 +1246,7 @@ def _apply_agent_body_injections(
     if viz_cfg.get('enabled', False) is True and viz_cfg.get('mode') in ('dynamic', 'full'):
         from .viz import inject_viz_prompt_block
         content = inject_viz_prompt_block(content, role, provider, viz_enabled=viz_cfg.get('enabled', False), agent_meta_root=agent_meta_root,
-                                          viz_debug=viz_cfg.get("debug", False))
+                                          viz_debug=viz_cfg.get("debug", False), config=config)
 
     if debug_mode:
         content = inject_debug_block(content, name)

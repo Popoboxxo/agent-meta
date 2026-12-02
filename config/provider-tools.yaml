@@ -38,7 +38,7 @@ gemini:
   # Gemini native tools: code_execution, google_search, url_context
   # File system tools (Read, Write, Edit, Glob, Grep) are implicitly active
   # in the Gemini sandbox and don't need explicit frontmatter entries.
-  - Bash                # -> code_execution
+  - Bash                # -> code_execution (default profile only; surface profiles map Bash to run_shell_command / run_command, see ai-providers.yaml)
   - WebSearch           # -> google_search
   - WebFetch            # -> url_context
   - Read                # implicit in sandbox (no frontmatter entry needed)

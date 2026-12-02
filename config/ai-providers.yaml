@@ -190,6 +190,16 @@ providers:
         # gemini-cli main 60f8082b / v0.71.1, retrieved 2026-12-01) is
         # therefore not injected -- the main session dispatches.
         dispatch_tool: null
+        # #1171: shell tool `run_shell_command` (SHELL_TOOL_NAME,
+        # packages/core/src/tools/definitions/base-declarations.ts:56,
+        # gemini-cli main 60f8082b / v0.71.1, retrieved 2026-12-01; verified
+        # from source). bash_tool_name == profile terminal_tool ==
+        # tool-name-map["Bash"].
+        bash_tool_name: run_shell_command
+        terminal_tool: run_shell_command
+        agent-transform:
+          tool-name-map:
+            Bash: run_shell_command
       antigravity:
         # Antigravity surface: .agents/agents, .agents/skills,
         # .agents/mcp_config.json (discovery block above). UNVERIFIED at
@@ -201,8 +211,16 @@ providers:
         # S-AG3: same agent-to-agent restriction as the Gemini CLI?). The
         # provider-wide default (no dispatch_tool, no inject) stays unchanged.
         dispatch_tool: invoke_subagent
+        # #1171: shell tool `run_command` -- UNVERIFIED / [LIVE-OFFEN] until
+        # #860 (source: https://antigravity.google/docs/tools, retrieved
+        # 2026-12-01; no live probe). Same value in bash_tool_name,
+        # terminal_tool and tool-name-map["Bash"].
+        bash_tool_name: run_command
+        terminal_tool: run_command
         agent-transform:
           native-dispatch-tool: inject
+          tool-name-map:
+            Bash: run_command
     context_file: AGENTS.md
     context_template: templates/configs/AGENTS.project-template.md
     # IC-15 Nr. 9 / F-07 (#971): Gemini does not read AGENTS.personal.md, so the
