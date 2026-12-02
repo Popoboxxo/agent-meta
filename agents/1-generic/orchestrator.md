@@ -1,6 +1,6 @@
 ---
 name: template-orchestrator
-version: "8.12.5"
+version: "8.12.6"
 description: "Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes, delegates."
 hint: "Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel"
 prompt_mode: modern
