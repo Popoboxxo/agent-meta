@@ -237,6 +237,111 @@ def resolved_scratch_path(project_path, config_file):
     return ".tmp"
 
 
+def _within(base, target):
+    try:
+        base = os.path.normcase(base)
+        return os.path.commonpath([base, os.path.normcase(target)]) == base
+    except ValueError:
+        return False
+
+
+def _warn(message):
+    print("REPO_CONTAINMENT: warning: " + message, file=sys.stderr)
+
+
+def harness_scratchpad_allowed(rc):
+    """repo_containment.allow-harness-scratchpad (issue #1415, default True).
+
+    A present-but-non-boolean value resolves to False: this switch WIDENS the
+    jail, so the safe side is "no scratchpad root" (the sync-time validator
+    rejects such a value hard).
+    """
+    value = rc.get("allow-harness-scratchpad", True)
+    if not isinstance(value, bool):
+        _warn(
+            "repo_containment.allow-harness-scratchpad must be true/false; "
+            "harness scratchpad root disabled (fail-closed)."
+        )
+        return False
+    return value
+
+
+def extra_root_entries(config_file, rc):
+    """Read additionalDirectories from repo_containment.extra-roots-sources.
+
+    Issue #1415 security contract: only settings files OUTSIDE the project
+    root are sources (user-level / managed settings). A relative or repo-local
+    source -- e.g. .claude/settings.local.json, which the agent can write -- is
+    ignored with a stderr warning; it never contributes a root and never
+    blocks other writes. A missing source contributes nothing silently
+    (managed settings are usually absent); an unreadable one warns. Returns
+    ``[{"source": <realpath>, "root": <absolute entry>}]``; the path module
+    applies the system-temp range check.
+    """
+    root_real = os.path.realpath(
+        os.path.dirname(os.path.dirname(os.path.abspath(config_file)))
+    )
+    sources = rc.get("extra-roots-sources", [])
+    if not isinstance(sources, list):
+        _warn("repo_containment.extra-roots-sources must be a list; ignored.")
+        return []
+    entries = []
+    for raw in sources:
+        if not isinstance(raw, str) or not raw.strip():
+            _warn("repo_containment.extra-roots-sources has an empty/non-string entry; ignored.")
+            continue
+        expanded = os.path.expanduser(raw)
+        if not os.path.isabs(expanded):
+            _warn(
+                "repo_containment.extra-roots-sources entry %r is relative "
+                "(repo-local); ignored -- repo-local settings are never a source." % raw
+            )
+            continue
+        source = os.path.realpath(expanded)
+        if _within(root_real, source):
+            _warn(
+                "repo_containment.extra-roots-sources entry %r is inside the "
+                "project root; ignored -- repo-local settings are never a source." % raw
+            )
+            continue
+        if not os.path.exists(source):
+            continue
+        try:
+            with open(source, encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, UnicodeError, ValueError) as exc:
+            _warn("could not read extra-roots source %r (%s); ignored." % (raw, type(exc).__name__))
+            continue
+        permissions = data.get("permissions") if isinstance(data, dict) else None
+        dirs = (
+            permissions.get("additionalDirectories")
+            if isinstance(permissions, dict) else None
+        )
+        if dirs is None:
+            continue
+        if not isinstance(dirs, list):
+            _warn("permissions.additionalDirectories in %r is not a list; ignored." % raw)
+            continue
+        for entry in dirs:
+            if not isinstance(entry, str) or not entry:
+                continue
+            expanded_entry = os.path.expanduser(entry)
+            if not os.path.isabs(expanded_entry):
+                _warn(
+                    "relative additionalDirectories entry %r in %r ignored." % (entry, raw)
+                )
+                continue
+            entries.append({"source": source, "root": expanded_entry})
+    return entries
+
+
+def emit_extra_roots(scratchpad_allowed, entries):
+    print("HARNESS_SCRATCHPAD=%d" % (1 if scratchpad_allowed else 0))
+    print("EXTRA_ROOTS_JSON=%s" % json.dumps(
+        entries, ensure_ascii=True, separators=(",", ":")
+    ))
+
+
 def emit(enabled, sink_enabled, sink_path, rejected=False, protected_paths=None):
     # SINK_REJECTED is observed only by tests/test_tmp_sink_path_parity.py
     # (AC-97); the shell consumer deliberately ignores it (silent fallback).
@@ -258,12 +363,17 @@ def main(argv: list[str], stdin: str) -> int:
     can be forwarded as a single quoted argv value without eval or splitting.
     """
     del stdin
-    if len(argv) not in (2, 3):
+    if len(argv) < 2:
         return 1
-    if len(argv) == 3 and argv[2] != "--include-protected-paths":
+    flags = argv[2:]
+    known_flags = ("--include-protected-paths", "--include-extra-roots")
+    if len(flags) != len(set(flags)) or any(flag not in known_flags for flag in flags):
         return 1
     config_file, provider = argv[:2]
-    include_protected = len(argv) == 3
+    include_protected = "--include-protected-paths" in flags
+    # Issue #1415: HARNESS_SCRATCHPAD / EXTRA_ROOTS_JSON are emitted only on
+    # request so the two-argument reader contract stays byte-identical.
+    include_extra = "--include-extra-roots" in flags
 
     try:
         import yaml
@@ -316,6 +426,10 @@ def main(argv: list[str], stdin: str) -> int:
         # T24 (D1): SCRATCH_PATH is the effective path after precedence; SINK_PATH
         # above stays the raw project.yaml value so the parity suite keeps its pin.
         print("SCRATCH_PATH=%s" % resolved_scratch_path(path, config_file))
+        if include_extra:
+            emit_extra_roots(
+                harness_scratchpad_allowed(rc), extra_root_entries(config_file, rc)
+            )
     except Exception as exc:
         # F4 safe-side: missing/unreadable/unparseable config never opens silently.
         # SR-B-20: honouring an opt-out here would need the shared stdlib YAML
@@ -335,6 +449,9 @@ def main(argv: list[str], stdin: str) -> int:
         emit(True, True, ".tmp", protected_paths=protected)
         # Fail-closed: an unreadable config must not let the env/matrix widen the jail.
         print("SCRATCH_PATH=.tmp")
+        if include_extra:
+            # Issue #1415: an unreadable config never widens the jail either.
+            emit_extra_roots(False, [])
     return 0
 
 

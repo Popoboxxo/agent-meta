@@ -5601,9 +5601,9 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # carries the #1393 hook_common.sh entries in addition to the branch rebaselines (1232 keys,
 # 0 added/removed). No assertion or whitelist weakened; re-pin records intended output.
 _FIXTURE_TREES = {
-    "ac01-baseline": "b4953751313300e9e86f5c09d3a6e62682461627a743027704a3b7d9ee2af3d2",
-    "slimming-golden": "b8e04d2fd26e61247530d34fe9f0bd1a72d757a24593df0ed6cf19490f98d36b",
-    "compact-golden": "8b6efb0b4d0984b604a97cdd0c228b6fdb8e8d7654b8c88cbdcb2be4ae219dad",
+    "ac01-baseline": "1790b5f33156fffa8a5fb6b541dddb2f1c78142dd3c7c68c6ee28e32fd941df1",
+    "slimming-golden": "8470b47766de32e2f50b16fb6368836a46bbadfebff94597c8d316196a149b9f",
+    "compact-golden": "07325d0672e3cef4ff9c01c1f42db3602a59d659601f2eb31e047376611c066b",
 }
 
 
