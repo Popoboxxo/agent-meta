@@ -796,7 +796,6 @@ providers:
     settings_template: templates/configs/MAMMOUTH.settings-template.json
     capabilities:
     - agents
-    - hooks
     - commands
     - settings
     - snippets
