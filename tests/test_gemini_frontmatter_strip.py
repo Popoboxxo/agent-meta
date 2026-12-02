@@ -8,9 +8,11 @@ strips agent-meta's bookkeeping keys (``version``, ``hint``, ``prompt_mode``,
 - AC-1418-1: every rendered ``.gemini/agents/*.md`` carries only keys of
   ``agent-transform.validate-allowed-keys`` (count derived from the render).
 - AC-1418-2 / AC-1418-5: every other provider (Claude and OpenCode included)
-  agent files render byte-identical to the pre-task manifest; the only drift
-  is confined to the Gemini agent files. Scope is agent files only -- other
+  agent files render byte-identical to the ac01 manifest; any drift is
+  confined to the Gemini agent files. Scope is agent files only -- other
   issues' Wave 1 deltas (hooks, rules, settings, AGENTS.md) are out of scope.
+  Since the Wave 3 rebaseline (plan Task 28) the manifest carries the
+  stripped Gemini frontmatter, so no agent drift is expected at all.
 - Channel contract: the five keys live in ``frontmatter_strip_fields`` and NOT
   in ``agent-transform.strip-fields`` (that channel drops provenance).
 
@@ -46,16 +48,6 @@ ALLOWED_KEYS = (
     "model", "temperature", "max_turns", "timeout_mins",
 )
 _GEMINI_AGENT_PATH_RE = re.compile(r"^Gemini/\.gemini/agents/[^/]+\.md$")
-#: Known foreign delta, hash-pinned: #1414 (Wave 2, f250b454) legitimately changes
-#: the OpenCode orchestrator wording. The exemption holds ONLY while the render
-#: hash equals the pin, so later edits to that file stay visible. Pin derived by
-#: an isolated render probe (``matrix.render_matrix_hashes(tmp_path)``, pytest
-#: tmp_path, never sync in the repo) after f250b454; Task 21 (#1395, option A)
-#: does not change the Opencode render.
-_KNOWN_FOREIGN_AGENT_DELTAS = {
-    "Opencode/.opencode/agents/orchestrator.md":
-        "9105abe8d880fe1c6b38a9a395bf3f80759d5cd3a68e1454f70c68f539f9f67c",
-}
 _AGENT_FILE_RE = re.compile(r"^[^/]+/[^/]+/agents/[^/]+\.(md|toml)$")
 
 
@@ -117,11 +109,7 @@ def _agent_files(hashes: dict, provider: str | None = None) -> dict:
 def _agent_drift(current: dict, baseline: dict, provider: str | None = None) -> list:
     cur = _agent_files(current, provider)
     base = _agent_files(baseline, provider)
-    return sorted(
-        k for k in set(cur) | set(base)
-        if cur.get(k) != base.get(k)
-        and not (k in _KNOWN_FOREIGN_AGENT_DELTAS and cur.get(k) == _KNOWN_FOREIGN_AGENT_DELTAS[k])
-    )
+    return sorted(k for k in set(cur) | set(base) if cur.get(k) != base.get(k))
 
 
 def test_ac1418_2_5_only_gemini_agents_drift(rendered):
@@ -130,7 +118,9 @@ def test_ac1418_2_5_only_gemini_agents_drift(rendered):
     Scope: agent files (``*/agents/*.md|toml``) of every provider. Deltas of
     other issues (hooks, rules, settings, AGENTS.md of #1410/#1415/#1420/#1417)
     are deliberately out of scope here -- they are covered by their own tests.
-    Any drift in a non-Gemini agent file still fails.
+    Any drift in a non-Gemini agent file fails. The Wave 3 rebaseline moved
+    the stripped Gemini frontmatter into the manifest, so Gemini drift is no
+    longer required; AC-1418-1 checks the stripped keys on the render itself.
     """
     _root, current = rendered
     baseline = json.loads(matrix._MANIFEST.read_text(encoding="utf-8"))
@@ -141,16 +131,15 @@ def test_ac1418_2_5_only_gemini_agents_drift(rendered):
     gemini_cur = set(_agent_files(current, _PROVIDER))
     gemini_base = set(_agent_files(baseline, _PROVIDER))
     assert gemini_cur == gemini_base, sorted(gemini_cur ^ gemini_base)[:10]
-    assert drift, "expected the Gemini agent files to change (frontmatter strip)"
 
 
 def test_claude_and_opencode_byte_identical(rendered):
     """Claude/OpenCode agent files stay byte-identical to the ac01 baseline.
 
     Only agent files are compared; other issues' legitimate deltas (hooks,
-    rules, settings, AGENTS.md) are out of scope for #1418. One exception:
-    ``Opencode/.opencode/agents/orchestrator.md`` (#1414 wording) is exempt
-    only while its hash equals the pin in ``_KNOWN_FOREIGN_AGENT_DELTAS``.
+    rules, settings, AGENTS.md) are out of scope for #1418. No agent file is
+    exempt: the former #1414 pin on the OpenCode orchestrator was removed
+    with the Wave 3 rebaseline (plan Task 28).
     """
     _root, current = rendered
     baseline = json.loads(matrix._MANIFEST.read_text(encoding="utf-8"))
@@ -173,18 +162,21 @@ def test_agent_scope_detects_non_gemini_agent_delta():
     assert [k for k in drift if not _GEMINI_AGENT_PATH_RE.match(k)] == ["Claude/.claude/agents/developer.md"]
 
 
-def test_known_foreign_delta_is_narrow():
-    """Only the pinned #1414 OpenCode orchestrator hash is exempt."""
+def test_no_foreign_agent_delta_is_exempt():
+    """Mutation guard: every Claude/OpenCode agent delta is drift, no exemption.
+
+    The former #1414 hash pin (OpenCode orchestrator) is gone since the Wave 3
+    rebaseline; its old pin value must not silence a delta any more.
+    """
     orch = "Opencode/.opencode/agents/orchestrator.md"
-    pin = _KNOWN_FOREIGN_AGENT_DELTAS[orch]
+    former_pin = "9105abe8d880fe1c6b38a9a395bf3f80759d5cd3a68e1454f70c68f539f9f67c"
     base = {"Claude/.claude/agents/orchestrator.md": "a", orch: "o",
             "Opencode/.opencode/agents/developer.md": "d"}
-    cur = dict(base, **{orch: pin})
-    assert _agent_drift(cur, base) == []
-    cur[orch] = "other-hash"
+    assert _agent_drift(dict(base), base) == []
+    cur = dict(base, **{orch: former_pin})
     assert _agent_drift(cur, base, "Opencode") == [orch]
-    cur[orch] = pin
     cur["Opencode/.opencode/agents/developer.md"] = "d2"
-    assert _agent_drift(cur, base, "Opencode") == ["Opencode/.opencode/agents/developer.md"]
+    assert _agent_drift(cur, base, "Opencode") == [
+        "Opencode/.opencode/agents/developer.md", orch]
     cur["Claude/.claude/agents/orchestrator.md"] = "a2"
     assert _agent_drift(cur, base, "Claude") == ["Claude/.claude/agents/orchestrator.md"]
