@@ -114,14 +114,19 @@ def test_default_and_gemini_cli_orchestrator_have_no_dispatch_tool(projects):
         assert tool not in _tools(projects["gemini-cli"], ".gemini/agents", "orchestrator")
 
 
-def test_default_and_gemini_cli_orchestrator_tools_are_identical(projects):
-    assert (_tools(projects["default"], ".gemini/agents", "orchestrator")
-            == _tools(projects["gemini-cli"], ".gemini/agents", "orchestrator"))
-
-
-def test_antigravity_tools_are_default_tools_plus_dispatch_tool(projects):
+def test_gemini_cli_orchestrator_tools_use_the_cli_vocabulary(projects):
+    """#1416 9e supersedes the former default == gemini-cli identity pin: the
+    `gemini-cli` tools are the default tools translated to the CLI vocabulary,
+    minus the documented unmappable names, and still without a dispatch tool."""
+    default_map = load_providers_config(_REPO_ROOT)[_PROVIDER]["agent-transform"]["tool-name-map"]
+    cli = load_providers_config(_REPO_ROOT, _select("gemini-cli"))[_PROVIDER]["agent-transform"]
+    to_claude = {value: key for key, value in default_map.items()}
     default = _tools(projects["default"], ".gemini/agents", "orchestrator")
-    assert _tools(projects["antigravity"], ".agents/agents", "orchestrator") == [*default, _DISPATCH]
+    mapped = [cli["tool-name-map"].get(to_claude.get(t, t), to_claude.get(t, t)) for t in default]
+    allow = set(cli["tool-allowlist"])
+    assert {t for t in mapped if t not in allow} == {"send_message"}  # Antigravity-only
+    assert _tools(projects["gemini-cli"], ".gemini/agents", "orchestrator") == [
+        t for t in mapped if t in allow]
 
 
 # --- hint "Main-Session dispatcht" (spec rev 3.6, AC-1395-6) ----------------

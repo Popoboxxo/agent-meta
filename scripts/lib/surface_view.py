@@ -265,3 +265,29 @@ def resolve_surface_view(
     view["dispatch_tool"] = resolve_dispatch_view(
         provider, config, provider_config, capabilities)["dispatch_tool"]
     return view
+
+
+#: ``agent-transform`` key holding a surface tool allow-list (#1416 9e).
+TOOL_ALLOWLIST_KEY = "tool-allowlist"
+
+
+def apply_tool_allowlist(tools: list, allowlist: object) -> tuple[list, list]:
+    """Split mapped *tools* into ``(kept, dropped)`` against a surface allow-list.
+
+    ``allowlist`` is ``agent-transform.tool-allowlist`` (#1416 9e); entries
+    ending in ``*`` match by prefix. Without a list (``None``/non-list) every
+    tool is kept -- the surface is unrestricted. Order is preserved.
+    """
+    if not isinstance(allowlist, list):
+        return list(tools), []
+    patterns = [str(item) for item in allowlist if isinstance(item, str)]
+
+    def _allowed(name: object) -> bool:
+        return isinstance(name, str) and any(
+            name == item or (item.endswith("*") and name.startswith(item[:-1]))
+            for item in patterns
+        )
+
+    kept = [tool for tool in tools if _allowed(tool)]
+    dropped = [tool for tool in tools if not _allowed(tool)]
+    return kept, dropped

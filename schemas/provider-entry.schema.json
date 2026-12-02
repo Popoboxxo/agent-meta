@@ -46,6 +46,17 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "mcp-entry": {
+          "type": "object",
+          "description": "Per-format MCP entry shape flags (#1416 9b). Read by mcp_provider_config, never a provider-name branch.",
+          "additionalProperties": false,
+          "properties": {
+            "omit-type": {
+              "type": "boolean",
+              "description": "true = stdio entries carry no 'type' key (only command/args/env). Default false."
+            }
+          }
         }
       }
     },
@@ -118,8 +129,16 @@
           "$ref": "#/definitions/stringList"
         },
         "body-note": {
-          "type": "string",
-          "description": "Body note key added for this surface."
+          "type": ["string", "null"],
+          "description": "Body note key added for this surface; null (surface profile) unsets it (#1416 9e)."
+        },
+        "tool-allowlist": {
+          "type": "array",
+          "description": "Surface tool allow-list (#1416 9e): rendered tools outside it are dropped; --validate reports surface-tool-unmapped. Absent = no restriction.",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
         },
         "body-sanitize-hr": {
           "type": "boolean",

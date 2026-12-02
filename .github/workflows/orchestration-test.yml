@@ -106,6 +106,7 @@ env:
     tests/test_platform_defaults_resolved_file.py
     tests/test_gemini_profiles.py
     tests/test_gemini_dispatch_tool.py
+    tests/test_gemini_surface_1416.py
   SUBPROCESS_SHARD_2: >-
     tests/test_provider_matrix_sync.py
     tests/test_sync_validation_gate.py
@@ -315,9 +316,9 @@ jobs:
           # c) the two unions must have the expected, fixed sizes.
           subprocess_union = {p for _n, paths in subprocess_groups for p in paths}
           heavy_union = {p for _n, paths in heavy_groups for p in paths}
-          if len(subprocess_union) != 18:
+          if len(subprocess_union) != 19:
               errors.append(
-                  f"subprocess union is {len(subprocess_union)} entries, expected 18"
+                  f"subprocess union is {len(subprocess_union)} entries, expected 19"
               )
           if len(heavy_union) != 17:
               errors.append(

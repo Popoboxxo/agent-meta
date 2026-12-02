@@ -172,6 +172,12 @@ providers:
       mcp-config:
         committed-file: .agents/mcp_config.json
         format: antigravity-mcp-json
+        # #1416 9b: explicit false -- the discovery overlay merges onto the
+        # block mcp-config (resolve_discovery_paths, shallow update), so the
+        # Gemini CLI omit-type would otherwise leak into this document. The
+        # Antigravity entry shape stays unchanged (UNVERIFIED, AC-1416-6, #860).
+        mcp-entry:
+          omit-type: false
     # #1411 (ADR-B, OF-1 = B): explicit surfaces, selected per project via
     # provider-options.Gemini.surface-profile (lib.surface_view). Without the
     # selection this entry renders unchanged (legacy mixed state: CLI paths,
@@ -197,9 +203,46 @@ providers:
         # tool-name-map["Bash"].
         bash_tool_name: run_shell_command
         terminal_tool: run_shell_command
+        # #1416 9e (R-14): Gemini CLI tool vocabulary, verified from source
+        # (packages/core/src/tools/definitions/base-declarations.ts and
+        # tool-names.ts ALL_BUILTIN_TOOL_NAMES, gemini-cli main 60f8082b /
+        # v0.71.1, retrieved 2026-12-01; no live probe, #860). tool-allowlist
+        # is the surface allow-list: a name outside it is not passed through
+        # (dropped with a note) and --validate reports a rendered one
+        # (surface-tool-unmapped). `model: inherit` is the documented CLI
+        # default (docs/core/subagents.md, same retrieval). body-note: null --
+        # the CLI loads .gemini/agents/*.md itself (docs/core/subagents.md
+        # "Agent definition files"), so the Antigravity `define_subagent`
+        # registration note does not apply. The allow-list deliberately has no
+        # `mcp_*` pattern: templates emit no MCP tool names for Gemini
+        # (provider-tools.yaml gemini-silent drops `mcp__*`); add the CLI
+        # wildcard only with a mapping that produces it.
         agent-transform:
+          body-note: null
           tool-name-map:
+            Read: read_file
+            Write: write_file
+            Edit: replace
+            Glob: glob
+            Grep: grep_search
             Bash: run_shell_command
+            WebFetch: web_fetch
+            WebSearch: google_web_search
+            TodoWrite: write_todos
+          tool-allowlist:
+          - read_file
+          - read_many_files
+          - write_file
+          - replace
+          - glob
+          - grep_search
+          - list_directory
+          - run_shell_command
+          - web_fetch
+          - google_web_search
+          - write_todos
+          - ask_user
+          - activate_skill
       antigravity:
         # Antigravity surface: .agents/agents, .agents/skills,
         # .agents/mcp_config.json (discovery block above). UNVERIFIED at
@@ -217,6 +260,11 @@ providers:
         # terminal_tool and tool-name-map["Bash"].
         bash_tool_name: run_command
         terminal_tool: run_command
+        # #1416 9e: the remaining Antigravity names inherited from the block
+        # tool-name-map (view_file, replace_file_content, grep_search) and the
+        # pass-through TodoWrite / send_message are UNVERIFIED / [LIVE-OFFEN]
+        # (AC-1416-6, #860) -- no tool-allowlist until a live probe names the
+        # surface vocabulary; `model: inherit` per OQ-6 above (UNVERIFIED).
         agent-transform:
           native-dispatch-tool: inject
           tool-name-map:
@@ -276,6 +324,13 @@ providers:
       committed-file: .gemini/settings.json
       secrets-file: .gemini/settings.local.json
       format: gemini-settings
+      # #1416 9b: Gemini CLI selects the transport from the keys (command =
+      # stdio, url = SSE, httpUrl = streamable HTTP); MCPServerConfig.type only
+      # knows 'sse' | 'http' (packages/core/src/config/config.ts, gemini-cli
+      # main d2d10b90, retrieved 2026-12-02; docs/tools/mcp-server.md). stdio
+      # entries therefore carry only command/args/env.
+      mcp-entry:
+        omit-type: true
     skills_dir: .gemini/skills
     snippets_dir: .gemini/snippets
     pending_tasks_file: .gemini/pending-tasks.md
