@@ -15,6 +15,10 @@ the flags support:
 * ``partial``   -- effective tier ``permission`` (no delegation provenance)
 * ``advisory``  -- prompt-only, no runtime enforcement
 
+``<runtime_gate>`` honours ``runtime-gate-by-surface`` for a selected surface
+profile (``surface_view.resolve_runtime_gate``); a surface declaring ``advisory``
+caps the state at ``advisory`` even where the provider-wide flags say ``hook``.
+
 Provider-agnostic: only registry values are read, no provider name is inspected.
 """
 from __future__ import annotations
@@ -22,6 +26,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import providers as providers_lib
+from ..surface_view import UnknownSurfaceProfile, resolve_runtime_gate
 
 _STATE_BY_TIER = {
     "hook": "enforced",
@@ -41,7 +46,15 @@ def runtime_gate_status_lines(
         pc = provider_config.get(provider, {})
         caps = capabilities.get(provider, {})
         caps = caps if isinstance(caps, dict) else {}
-        declared = caps.get("runtime_gate") or "advisory"
+        # #1412: per-surface declaration (surface profile) > runtime_gate.
+        try:
+            declared = resolve_runtime_gate(provider, config, provider_config, capabilities)
+        except UnknownSurfaceProfile:
+            # The real ERROR comes from consistency.surface_profiles; the
+            # informational line must not abort --validate (fallback: runtime_gate).
+            declared = caps.get("runtime_gate") or "advisory"
         tier = providers_lib.provider_runtime_gate_tier(pc, caps)
+        if declared == "advisory":
+            tier = "advisory"  # surface declares no runtime enforcement
         lines.append(f"{provider}: {declared} ({_STATE_BY_TIER.get(tier, 'advisory')})")
     return lines

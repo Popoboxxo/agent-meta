@@ -267,6 +267,36 @@ def resolve_surface_view(
     return view
 
 
+#: Capability key mapping a surface profile to its runtime-gate value (#1412).
+RUNTIME_GATE_BY_SURFACE_KEY = "runtime-gate-by-surface"
+
+
+def resolve_runtime_gate(
+    provider: str,
+    config: object,
+    provider_config: Mapping,
+    capabilities: object,
+) -> str:
+    """Declared runtime gate of *provider* under the selected surface (#1412).
+
+    ``provider-capabilities.yaml`` ``runtime-gate-by-surface[<profile>]`` wins
+    when the project selects a profile (``provider-options.<P>.surface-profile``)
+    and the map carries it; otherwise the provider-wide ``runtime_gate`` applies
+    (absent -> ``advisory``, fail-safe). Same errors as
+    :func:`selected_surface_profile`. This is the *declared* value only; the
+    effective tier is still capped by the machine flags.
+    """
+    entry = provider_config.get(provider) if isinstance(provider_config, Mapping) else None
+    name = selected_surface_profile(provider, config, entry)
+    if name is not None:
+        _found, by_surface = _capability_value(
+            capabilities, provider, RUNTIME_GATE_BY_SURFACE_KEY)
+        if isinstance(by_surface, Mapping) and by_surface.get(name):
+            return str(by_surface[name])
+    _found, declared = _capability_value(capabilities, provider, "runtime_gate")
+    return str(declared) if declared else "advisory"
+
+
 #: ``agent-transform`` key holding a surface tool allow-list (#1416 9e).
 TOOL_ALLOWLIST_KEY = "tool-allowlist"
 

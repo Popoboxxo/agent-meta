@@ -297,6 +297,19 @@ capabilities:
     hooks: true                    # Antigravity hooks.json contract verified (issue #674 Phase 3.1) — mirrored via hook_protocol antigravity-hooks-json + translating adapter
     commands: true                 # .gemini/commands/*.toml (commands_dir/commands_ext/commands_format in ai-providers.yaml)
     runtime_gate: hook             # verified Antigravity hooks.json contract (hook_protocol antigravity-hooks-json)
+    # #1412 (IC-1412, OF-1 = B): gate per surface profile (ai-providers.yaml
+    # surface-profiles, selected via provider-options.Gemini.surface-profile).
+    # Fallback without selection, without a map entry for the selected profile,
+    # or with a null entry: runtime_gate above (null is NOT "unset"; default
+    # render unchanged). Values: hook | plugin | permission | advisory.
+    # antigravity: hook = documented hooks.json contract (#674); UNVERIFIED /
+    # [LIVE-OFFEN] at runtime (#860, AC-1412-5). gemini-cli: advisory -- the
+    # hook registration lives in `.agents/hooks.json` (Antigravity contract);
+    # no project-hook contract is verified for the CLI surface (fail-safe, not
+    # a claim that the CLI lacks hooks).
+    runtime-gate-by-surface:
+      antigravity: hook
+      gemini-cli: advisory
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     # Issue #1416 9a: permissions: global/UI only. Antigravity permission presets
     # live in the app/CLI user settings (Settings > General > Global Permissions,
