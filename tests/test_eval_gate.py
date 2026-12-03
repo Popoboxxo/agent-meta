@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
-import sys
+import importlib.util
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts" / "lib"))
-
-import eval_gate as eg  # noqa: E402
+# Load by explicit file path: putting scripts/lib on sys.path would shadow the
+# stdlib ``secrets`` module (scripts/lib/secrets.py) for every later test module.
+_EG_PATH = Path(__file__).resolve().parent.parent / "scripts" / "lib" / "eval_gate.py"
+_spec = importlib.util.spec_from_file_location("eval_gate", _EG_PATH)
+eg = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(eg)
 
 REPORT = {
     "claude": {"always-loaded": {"tokens_est": 1000}},
