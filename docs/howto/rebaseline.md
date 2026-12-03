@@ -62,6 +62,20 @@ A second write run with no source change is a no-op (exit 0, no new log line).
 After the steps, a second check-only pass proves idempotency, targeted pin
 tests verify the pins, and the log is written only when files actually changed.
 
+`--check-only` runs the PRE report and steps 1-6 only (no idempotency pass,
+no verification, no log). `standalone` uses `sync.py --render-standalone
+--dry-run`, so standalone drift is drift (exit 1), not a subprocess failure.
+No artifact is written or restored, and no `POST` lines are printed (nothing
+is verified). Drift means a step would write or a PRE pin is `betroffen`. A
+PRE pin can be red for a reason a write run cannot fix (report-only goldens
+such as slimming/compact): check-only then exits 1 and the write run exits 5.
+The write mode's idempotency pass uses the same dry-run, so standalone drift
+left after the write is residual drift (exit 6). The `--json` result lists the
+would-be delta as
+`changed_files` / `changed_keys` where it can be derived without writing
+(`ac01` keys, standalone files, a2a fixtures, `_FIXTURE_TREES`); keys of
+`generated-file-hashes.json` / `context-hashes.json` need a write run.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -114,7 +128,18 @@ No log line is written for check-only runs or write runs with zero changes.
 Snapshots and scratch artifacts live in the repository tmp sink (`.tmp/`,
 resolved via `resolve_tmp_paths`), never in the system temp directory
 (repo containment). If the sink is disabled, the helper exits 2 instead of
-falling back to an uncontrolled location.
+falling back to an uncontrolled location. The scratch directory
+(`.tmp/rebaseline`) is removed after a run without error (exit 0, or exit 1
+in check-only mode); error exits keep it for diagnosis.
+
+pytest detectors run with `-p no:cacheprovider` and an explicit
+`--basetemp=<resolved pytest basetemp>-rebaseline`, a sibling of the
+project's pytest basetemp (never below it: pytest wipes a basetemp before each
+run). It lies outside the repository only while
+`repo_containment.tmp-sink.system-temp-exception` covers pytest; otherwise it
+sits next to `<sink>/pytest`. Without a loadable config or resolvable
+location the detectors keep pytest's default and the report carries a
+`WARNING`.
 
 ## Notes
 
