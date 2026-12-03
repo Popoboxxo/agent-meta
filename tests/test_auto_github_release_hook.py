@@ -125,6 +125,58 @@ def test_extract_changelog_notes():
     assert extract_changelog_notes(cl, "9.9.9") is None
 
 
+@pytest.mark.parametrize(
+    ("changelog", "version", "expected"),
+    [
+        # AC-1438.1: '2.0.0' must not resolve to '[2.0.0-beta.10]'.
+        (
+            "## [2.0.0-beta.10] - 2026-12-02\nbeta body\n\n## [2.0.0] - 2026-12-03\nfinal body\n",
+            "2.0.0",
+            "final body",
+        ),
+        # AC-1438.2: '2.0.0-beta.1' must not resolve to '[2.0.0-beta.10]'.
+        (
+            "## [2.0.0-beta.10] - 2026-12-02\nten body\n\n"
+            "## [2.0.0-beta.1] - 2026-12-01\none body\n",
+            "2.0.0-beta.1",
+            "one body",
+        ),
+        # AC-1438.3: heading not at line start is not a match.
+        (
+            "Some text ## [2.0.0] - 2026-12-03\nbody\n",
+            "2.0.0",
+            None,
+        ),
+        # AC-1438.4: body ends before the next '## ' line and is trimmed.
+        (
+            "# Changelog\n\n## [2.0.0] - 2026-12-03\n\n### Added\n- thing\n\n## [1.9.0]\nold\n",
+            "2.0.0",
+            "### Added\n- thing",
+        ),
+        # AC-1438.5: unbracketed heading still matches.
+        (
+            "## 2.0.0-beta.10 - 2026-12-03\nbeta body\n\n## 1.9.0\nold\n",
+            "2.0.0-beta.10",
+            "beta body",
+        ),
+        # AC-1438.6: absent version -> None.
+        (
+            "## [1.2.3] - 2026-09-04\nbody\n",
+            "9.9.9",
+            None,
+        ),
+        # Unbracketed exact-match precedence before a longer continuation.
+        (
+            "## 2.0.0-beta.10 - 2026-12-02\nten body\n\n## 2.0.0 - 2026-12-03\nfinal body\n",
+            "2.0.0",
+            "final body",
+        ),
+    ],
+)
+def test_extract_changelog_notes_version_anchoring(changelog, version, expected):
+    assert extract_changelog_notes(changelog, version) == expected
+
+
 # --- Integration: bash wrapper + fake gh ----------------------------------
 
 _FAKE_GH = """#!/bin/bash

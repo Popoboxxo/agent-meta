@@ -165,9 +165,16 @@ def extract_changelog_notes(changelog_text: str, version: str) -> str | None:
     everything up to the next '## ' header, trimmed.
     """
     lines = changelog_text.splitlines()
+    escaped = re.escape(version)
+    # Form A: '## [<version>]' with no version continuation after the bracket.
+    # Form B: '## <version>' followed by EOL or whitespace + '-', em-dash or '('.
+    pattern = re.compile(
+        rf"^## (?:\[{escaped}\](?=$|\s)(?![-.\w])|{escaped}(?=$|\s+[-—(]))",
+        re.MULTILINE,
+    )
     start = None
     for i, line in enumerate(lines):
-        if line.startswith("## ") and re.search(rf"\[?{re.escape(version)}\]?", line):
+        if pattern.match(line):
             start = i + 1
             break
     if start is None:
