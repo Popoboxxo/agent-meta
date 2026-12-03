@@ -6,6 +6,7 @@ trace. No wall-clock assertions.
 """
 import ast
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -221,3 +222,81 @@ def test_validate_workflow_scenarios_job_keeps_fsync_on():
 
     wf = yaml.safe_load((REPO_ROOT / ".github/workflows/validate.yml").read_text("utf-8"))
     assert wf["jobs"]["scenarios"]["env"]["AGENT_META_FSYNC"] == "1"
+
+
+# --------------------------------------------------------------------------
+# #1377 / AC-1377.1: the `test` job must leave diagnosis behind on abort.
+# --------------------------------------------------------------------------
+
+_ORCHESTRATION_WORKFLOW = REPO_ROOT / ".github/workflows/orchestration-test.yml"
+_PYTEST_RE = re.compile(r"\bpython3? -m pytest\b")
+
+
+def _orchestration_yaml():
+    import yaml
+
+    return yaml.safe_load(_ORCHESTRATION_WORKFLOW.read_text("utf-8"))
+
+
+def _logical_lines(run):
+    """Join backslash continuations so one command is one line."""
+    return [
+        line.strip()
+        for line in run.replace("\\\n", " ").splitlines()
+        if line.strip()
+    ]
+
+
+# AC-1377.1(c): an always-on artifact upload whose path lives in runner.temp.
+def test_ci_test_job_uploads_pytest_logs_always():
+    steps = _orchestration_yaml()["jobs"]["test"]["steps"]
+    uploads = [
+        s for s in steps
+        if str(s.get("uses", "")).startswith("actions/upload-artifact")
+    ]
+    assert uploads, "job `test` uploads no log artifact"
+    assert any(
+        s.get("if") == "always()"
+        and "runner.temp" in str(s.get("with", {}).get("path", ""))
+        for s in uploads
+    ), "no upload-artifact step with `if: always()` and a runner.temp path"
+
+
+# AC-1377.2: every pytest call tees into $RUNNER_TEMP under `shell: bash`.
+def test_ci_test_job_pipes_pytest_output_to_runner_temp():
+    steps = _orchestration_yaml()["jobs"]["test"]["steps"]
+    seen = 0
+    for step in steps:
+        run = str(step.get("run", ""))
+        if not _PYTEST_RE.search(run):
+            continue
+        assert step.get("shell") == "bash", (
+            "pytest step %r needs `shell: bash` for pipefail" % step.get("name")
+        )
+        for line in _logical_lines(run):
+            if not _PYTEST_RE.search(line):
+                continue
+            seen += 1
+            assert "2>&1 | tee" in line, line
+            assert "$RUNNER_TEMP" in line, line
+    assert seen == 2, "expected the heavy slice and the remainder to tee (%d)" % seen
+
+
+# AC-1377.1(b): the two step backstops plus buffer stay under the job timeout.
+def test_ci_test_job_timeout_budget():
+    job = _orchestration_yaml()["jobs"]["test"]
+    assert job["timeout-minutes"] == 65
+    step_timeouts = [
+        s["timeout-minutes"]
+        for s in job["steps"]
+        if _PYTEST_RE.search(str(s.get("run", "")))
+    ]
+    assert sorted(step_timeouts) == [15, 35], step_timeouts
+    assert sum(step_timeouts) + 10 < job["timeout-minutes"]
+
+
+# AC-1377.1(d): the header comment documents the asymmetric budget.
+def test_ci_workflow_comment_states_timeout_budget():
+    header = _ORCHESTRATION_WORKFLOW.read_text("utf-8").split("\nenv:", 1)[0]
+    assert "`test`: 65" in header
+    assert "`subprocess-shard`: 45" in header

@@ -44,10 +44,16 @@ name: Orchestration Tests
 #
 # Timeout budget (`timeout-minutes` is only a backstop; the per-subprocess
 # timeouts in tests/timeouts.py are the real guard):
-#   - `test` and `subprocess-shard`: 45. Both reached ~30 m 20 s at 97-99 % on
-#     a loaded 3.12 runner (runs 41381909910 / 41491331808 / PR #1112), so the
-#     old 30 min cancelled healthy runs. The shard job proved 45 works; the
-#     `test` job hit the same wall at 97 % of shard 3/3 and gets the same room.
+#   - `test`: 65. This job runs TWO sequential pytest steps -- the
+#     heavy-fixture slice (15) and the remainder (35). Budget rule is
+#     `Σ step timeouts + 10 min buffer < job timeout`: 15 + 35 + 10 = 60 < 65.
+#     The outer 45 was raised because both steps ran under it with no room for
+#     the extra backstop layer.
+#   - `subprocess-shard`: 45. It runs exactly ONE pytest call (plus one
+#     group-emptiness validation), so the two-step budget above does not apply
+#     and the old ceiling still fits: it reached ~30 m 20 s at 97-99 % on a
+#     loaded 3.12 runner (runs 41381909910 / 41491331808 / PR #1112), so the
+#     old 30 min cancelled healthy runs. The asymmetry is intentional.
 #   - `refresh-durations`: 120 (one full suite run, unserialised; the first
 #     dispatch, run 42493197179, was cancelled at the old 60-minute ceiling).
 #   - `changes` and `orchestration-gate`: 5.
@@ -214,10 +220,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run_tests == 'true'
     runs-on: ubuntu-24.04
-    # Same backstop as `subprocess-shard`: a loaded 3.12 shard reached 30 m 19 s
-    # at 97 % (run 41491331808) and was cancelled by the old 30 min ceiling.
-    # Duration, not failure -- see the timeout budget in the header comment.
-    timeout-minutes: 45
+    # Two sequential pytest steps, each with its own step backstop
+    # (15 min slice + 35 min remainder, 60 < 65 with the 10 min buffer), so the
+    # job stays the outer wall. See the timeout budget in the header comment.
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -363,10 +369,17 @@ jobs:
       # module-scoped, so pytest attributes their setup to the first test that
       # instantiates them: the measured 40-260 s is per fixture instantiation
       # (per module), not per test. Placement weights are per file.
+      # `shell: bash` runs as `bash -eo pipefail`, so a failing pytest still
+      # fails the step even though `tee` consumes the exit status of the pipe.
+      # stdout+stderr go to one log under $RUNNER_TEMP; the `if: always()`
+      # upload step below ships it even when this step hits its timeout.
       - name: Run heavy-fixture slice (shard ${{ matrix.shard }}/3)
-        run: >-
-          python -m pytest ${{ steps.partition.outputs.heavy }}
-          -q -n 2 --dist loadfile --durations=10 -ra
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          python -m pytest ${{ steps.partition.outputs.heavy }} \
+            -q -n 2 --dist loadfile --durations=10 -ra \
+            2>&1 | tee "$RUNNER_TEMP/pytest-${{ matrix.python-version }}-${{ matrix.shard }}.log"
 
       # Everything not explicitly placed is split by measured duration when a
       # `.test_durations` baseline is present, and by test count otherwise
@@ -378,6 +391,7 @@ jobs:
       # count split instead of failing.
       - name: Run remainder (shard ${{ matrix.shard }}/3, duration-balanced if baseline present)
         shell: bash
+        timeout-minutes: 35
         run: |
           durations=()
           if [ -f .test_durations ]; then
@@ -386,11 +400,28 @@ jobs:
           else
             echo "No .test_durations baseline -- falling back to count-based split."
           fi
+          # `bash -eo pipefail` (from `shell: bash`) keeps pytest's exit status
+          # authoritative over `tee`; `-a` appends to the same per-cell log the
+          # heavy slice wrote, so one artifact holds the whole shard.
           python -m pytest tests/ -q -n 2 --dist loadfile \
             ${{ steps.partition.outputs.ignore }} \
             "${durations[@]}" \
             --splits 3 --group ${{ matrix.shard }} \
-            --durations=10 -ra
+            --durations=10 -ra \
+            2>&1 | tee -a "$RUNNER_TEMP/pytest-${{ matrix.python-version }}-${{ matrix.shard }}.log"
+
+      # Diagnosis on abort: a step timeout or cancellation must not leave the
+      # run without the pytest output produced up to that point. `if: always()`
+      # keeps this step alive after a failed/timed-out pytest step; a job-level
+      # timeout still kills it (accepted residual risk, ADR-7).
+      - name: Upload pytest log (shard ${{ matrix.shard }}/3)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pytest-log-${{ matrix.python-version }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/pytest-*.log
+          if-no-files-found: warn
+          retention-days: 7
 
       # Repo-wide and expensive, and shard-independent, so run it once per
       # Python version (2x) instead of in all 6 shard jobs.
