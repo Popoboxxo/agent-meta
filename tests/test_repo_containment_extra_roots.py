@@ -341,8 +341,15 @@ def test_ac8_sibling_prefix_is_blocked(world):
 
 
 def test_ac8_literal_tmp_prefix(world):
-    assert world.write("/tmp/claude-1001-evil/x", scratchpad="/tmp/claude-1001").returncode == 2
-    assert world.write("/tmp/claude-1001/x", scratchpad="/tmp/claude-1001").returncode == 0
+    # The fixture HOME lives below tmp_path; when pytest's basetemp sits under
+    # /tmp (CI: /tmp/pytest-of-<user>/...) the hook rightly drops /tmp as a
+    # HOME ancestor. Pin a synthetic HOME (judged only, never created) so the
+    # literal /tmp prefix check is independent of the basetemp location.
+    home = "/opt/am-1415-home"
+    evil = world.write("/tmp/claude-1001-evil/x", scratchpad="/tmp/claude-1001", HOME=home)
+    assert evil.returncode == 2
+    good = world.write("/tmp/claude-1001/x", scratchpad="/tmp/claude-1001", HOME=home)
+    assert good.returncode == 0
 
 
 # --- AC-1415-9: Bash redirects --------------------------------------------
