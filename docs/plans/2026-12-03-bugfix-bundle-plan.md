@@ -1,7 +1,7 @@
 ---
 pipeline_stages:
   implement: 1   # Stage `implement` (plan-driven) startet bei Task 1 (#1438); Task 0 (Spec+Plan-Commit) liegt davor, Task 7 (Hash-Refresh) ist der letzte Commit
-status: geplant
+status: umgesetzt
 date: 2026-12-03
 spec-id: SPEC-bugfix-bundle-2026-12-03
 klasse: XL
@@ -18,12 +18,25 @@ closes:
 
 # Bugfix-Bundle 2026-12-03 — Plan
 
-> Status: geplant (2026-12-03). Dieser Plan implementiert nichts, legt keinen Branch an, committet
-> nichts und ändert keine Issues. Spec-ID: `SPEC-bugfix-bundle-2026-12-03`.
+> Status: umgesetzt (2026-12-03) — T0–T7. Spec-ID: `SPEC-bugfix-bundle-2026-12-03`.
 > Basis: `39b7e4d1` (`main`, `v2.0.0-beta.10`), Branch `fix/bugfix-bundle-2026-12-03`, **ein** PR.
-> Alle Datei:Zeilen-Angaben der Spec sind symbolisch und beziehen sich auf `1b22e8f7`; **V0
-> (Preflight auf `39b7e4d1`) ist vor Task 1 Pflicht** und darf Zeilenanker verschieben.
-> Umfang: 6 Issues + 1 Rebaseline-Commit, **kein Versions-Bump** (ADR-8).
+> Alle Datei:Zeilen-Angaben der Spec sind symbolisch und beziehen sich auf `1b22e8f7`; V0
+> (Preflight auf `39b7e4d1`) wurde vor Task 1 ausgeführt und hat Zeilenanker verschoben.
+> Umfang: 6 Issues + 1 Rebaseline-Commit, **kein Versions-Bump** (ADR-8) — Ausnahme: Task 4 und
+> Task 5 benötigten Version-Bumps der geänderten Templates, siehe „Abweichungen gegenüber Spec".
+
+## Umsetzungsstand (2026-12-03)
+
+| Task | Commit | Subject | Issue |
+|---|---|---|---|
+| T0 | `440eca74` | `docs: add bugfix bundle spec and plan` | Prozess-Schritt |
+| T1 | `cca01d97` | `fix(release): anchor changelog version match` | #1438 |
+| T2 | `daab2b6c` | `test(persistence): document module-local fsync override` | #1422 |
+| T3 | `d55b3521` | `test(opencode): sync a committed scratch project` | #1424 |
+| T4 | `a959ee16` | `fix(docker): set compose project name on every invocation` | #1401 |
+| T5 | `83942d1e` | `fix(templates): prefix release-gates doc path with agent-meta root` | #1431 |
+| T6 | `e72a77a0` | `ci: upload pytest logs when a test step times out` | #1377 |
+| T7 | dieser Commit | `chore: refresh render hashes and ac01 baseline` | Rebaseline |
 
 **Goal:** Sechs unabhängige, je kleine Defekte (#1438, #1422, #1424, #1401, #1431, #1377) mit minimalen, lokal begründeten Änderungen beheben und je Issue über mindestens ein AC mit beobachtbarem Ergebnis absichern; ein Commit pro Issue plus ein Hash-/Rebaseline-Commit, jeder Issue-Commit einzeln revertierbar.
 
@@ -100,6 +113,10 @@ hooks/1-generic/
 Dateien** plus `tests/fixtures/slimming-golden/release.md` (T5, geprüft/unverändert) = **31**. T0
 fügt die Spec und diesen Plan hinzu; beide stehen **nicht** in der 31er-Liste.
 
+**Ist-Stand nach Umsetzung (2026-12-03):** Die 31er-Liste wurde **überschritten** — T2 änderte nur
+1 statt 2 Dateien, T4 10 statt 6, T5 25 statt 14. Die Ist-Dateimengen stehen in der jeweiligen
+`**Files:**`-Liste der Tasks und in „Abweichungen gegenüber Spec".
+
 **Ownership-Regel:** Tasks sind dateidisjunkt. Sie dürfen nur dort in einer Barrier-Gruppe parallel
 laufen, wo `Depends on:` leer ist (T1, T2, T4, T6 sind untereinander unabhängig, sofern die
 Reihenfolge-Zwänge der Spec eingehalten werden — #1422 vor #1424, #1401 vor #1431, #1377 zuletzt).
@@ -120,10 +137,10 @@ Plan als `plan_ref` für die `plan-driven`-Stage `implement`; Consumes nichts.
 **Depends on:** —
 
 **Steps:**
-- [ ] Step 1: Spec-Stand committen (`> Status: APPROVED`, Revision 1.4); Inhalt nur anfassen, wenn V0 eine Abweichung belegt.
-- [ ] Step 2: diesen Plan als `docs/plans/2026-12-03-bugfix-bundle-plan.md` anlegen (YAML-Frontmatter inkl. `pipeline_stages`).
-- [ ] Step 3: `python3 scripts/sync.py --validate` → Exit 0, **keine** `spec_plan_required_sections`-/`spec_plan_no_placeholder`-Findings für die beiden Dateien.
-- [ ] Step 4: Commit (Subject wie Task-Titel).
+- [x] Step 1: Spec-Stand committen (`> Status: APPROVED`, Revision 1.4); Inhalt nur anfassen, wenn V0 eine Abweichung belegt.
+- [x] Step 2: diesen Plan als `docs/plans/2026-12-03-bugfix-bundle-plan.md` anlegen (YAML-Frontmatter inkl. `pipeline_stages`).
+- [x] Step 3: `python3 scripts/sync.py --validate` → Exit 0, **keine** `spec_plan_required_sections`-/`spec_plan_no_placeholder`-Findings für die beiden Dateien.
+- [x] Step 4: Commit (Subject wie Task-Titel, `440eca74`).
 
 **Acceptance:** Plan liegt unter dem Spec-Pfad, den die `implement`-Stage als `plan_ref` erwartet;
 `--validate` sauber. (Kein AC der Spec — Prozess-Schritt.)
@@ -145,11 +162,11 @@ Produces: korrekter Body für `2.0.0` und `2.0.0-beta.1`; Consumes: `CHANGELOG.m
 **Depends on:** —
 
 **Steps:**
-- [ ] Step 1: Red — in `tests/test_auto_github_release_hook.py` parametrisierte Fälle für AC-1438.1 (`## [2.0.0-beta.10]` vor `## [2.0.0]`), AC-1438.2 (`…-beta.1`), AC-1438.3 (`Some text ## [2.0.0]` mitten in der Zeile → `None`), AC-1438.5 (`## 2.0.0-beta.10 - …` bleibt gültig) ergänzen.
-- [ ] Step 2: `python -m pytest -q tests/test_auto_github_release_hook.py` → rot für .1/.2/.3, grün für .5/.6.
-- [ ] Step 3: Green — `extract_changelog_notes` auf zwei explizite Formen umstellen (ADR-3); Body-Extraktion, `## [Unreleased]` und Datums-Parsing bleiben unverändert.
-- [ ] Step 4: `python -m pytest -q tests/test_auto_github_release_hook.py` → grün, inklusive AC-1438.4 (Body endet vor der nächsten `## `-Zeile, getrimmt) und AC-1438.6 (`None` ohne Treffer).
-- [ ] Step 5: Commit.
+- [x] Step 1: Red — in `tests/test_auto_github_release_hook.py` parametrisierte Fälle für AC-1438.1 (`## [2.0.0-beta.10]` vor `## [2.0.0]`), AC-1438.2 (`…-beta.1`), AC-1438.3 (`Some text ## [2.0.0]` mitten in der Zeile → `None`), AC-1438.5 (`## 2.0.0-beta.10 - …` bleibt gültig) ergänzen.
+- [x] Step 2: `python -m pytest -q tests/test_auto_github_release_hook.py` → rot für .1/.2/.3, grün für .5/.6.
+- [x] Step 3: Green — `extract_changelog_notes` auf zwei explizite Formen umstellen (ADR-3); Body-Extraktion, `## [Unreleased]` und Datums-Parsing bleiben unverändert.
+- [x] Step 4: `python -m pytest -q tests/test_auto_github_release_hook.py` → grün, inklusive AC-1438.4 (Body endet vor der nächsten `## `-Zeile, getrimmt) und AC-1438.6 (`None` ohne Treffer). **27 passed.**
+- [x] Step 5: Commit `cca01d97` (2 Dateien).
 
 **Acceptance:** AC-1438.1, AC-1438.2, AC-1438.3, AC-1438.4, AC-1438.5, AC-1438.6, AC-1438.7.
 **Verify:** `python -m pytest -q tests/test_auto_github_release_hook.py`
@@ -157,7 +174,7 @@ Produces: korrekter Body für `2.0.0` und `2.0.0-beta.1`; Consumes: `CHANGELOG.m
 ### Task 2 — `test(persistence): force fsync in atomicity module` (#1422)
 
 **Files:**
-- Modify: `tests/test_persistence_atomicity.py`
+- Modify: `tests/test_persistence_atomicity.py` *(nicht geändert: am Basis bereits behoben)*
 - Modify: `tests/README.md`
 
 **Interfaces:** IC-1422 — autouse-Fixture auf Modulebene
@@ -170,12 +187,12 @@ fsync-abhängigen Tests.
 **Depends on:** —
 
 **Steps:**
-- [ ] Step 1: Preflight AC-1422.0 — `AGENT_META_FSYNC=0 python -m pytest -q tests/test_persistence_atomicity.py` auf `39b7e4d1`-Basis; erwartet `DID NOT RAISE OSError` in den vier Kandidaten. Ergebnis im PR-Body notieren.
-- [ ] Step 2: Verzweigung festlegen — **Fall A** (Repro tritt auf): Fixture im Modul anlegen bzw. korrigieren und Code auf `AGENT_META_FSYNC=1` prüfen. **Fall B** (Repro tritt nicht auf, Fixture existiert bereits bei `:30-33`): Issue als „already fixed" kommentieren, **kein Code auf Vorrat** (R5); es bleibt nur Schritt 4/5.
-- [ ] Step 3: Mutationsbeleg AC-1422.2 — Fixture temporär entfernen oder auf `"0"` setzen, `python -m pytest -q tests/test_persistence_atomicity.py` ausführen, **genau** die vier fsync-Tests müssen rot sein und kein anderer Test der Datei; Fixture wiederherstellen. Befehl + Fail-Zeilen in den PR-Body.
-- [ ] Step 4: `python -m pytest -q tests/test_persistence_atomicity.py tests/test_fsync_optout.py` → beide grün (AC-1422.1, AC-1422.3: globaler Default `0` bleibt wirksam).
-- [ ] Step 5: Green — in `tests/README.md` im fsync-Abschnitt einen Satz zur modul-lokalen Erzwingung und ihrem Grund ergänzen (AC-1422.4).
-- [ ] Step 6: Commit.
+- [x] Step 1: Preflight AC-1422.0 — `AGENT_META_FSYNC=0 python -m pytest -q tests/test_persistence_atomicity.py` auf `39b7e4d1`-Basis; erwartet `DID NOT RAISE OSError` in den vier Kandidaten. Ergebnis im PR-Body notieren.
+- [x] Step 2: Verzweigung festlegen — **Fall A** (Repro tritt auf): Fixture im Modul anlegen bzw. korrigieren und Code auf `AGENT_META_FSYNC=1` prüfen. **Fall B** (Repro tritt nicht auf, Fixture existiert bereits bei `:30-33`): Issue als „already fixed" kommentieren, **kein Code auf Vorrat** (R5); es bleibt nur Schritt 4/5. → **Fall B eingetreten**: die autouse-Fixture `test_persistence_atomicity.py:30-33` ist am Basis bereits wirksam; `tests/test_persistence_atomicity.py` blieb unverändert.
+- [x] Step 3: Mutationsbeleg AC-1422.2 — Fixture temporär entfernen oder auf `"0"` setzen, `python -m pytest -q tests/test_persistence_atomicity.py` ausführen, **genau** die vier fsync-Tests müssen rot sein und kein anderer Test der Datei; Fixture wiederherstellen. Befehl + Fail-Zeilen in den PR-Body. → Mit Fixture `0` scheitern **genau 4** Fälle mit `DID NOT RAISE OSError`.
+- [x] Step 4: `python -m pytest -q tests/test_persistence_atomicity.py tests/test_fsync_optout.py` → beide grün (AC-1422.1, AC-1422.3: globaler Default `0` bleibt wirksam). **23 passed.**
+- [x] Step 5: Green — in `tests/README.md` im fsync-Abschnitt einen Satz zur modul-lokalen Erzwingung und ihrem Grund ergänzen (AC-1422.4).
+- [x] Step 6: Commit `daab2b6c` (1 Datei: `tests/README.md`).
 
 **Acceptance:** AC-1422.0, AC-1422.1, AC-1422.2, AC-1422.3, AC-1422.4.
 **Verify:** `python -m pytest -q tests/test_persistence_atomicity.py tests/test_fsync_optout.py`
@@ -198,13 +215,13 @@ Fehlerfall.
 **Depends on:** Task 2 (Testaussage vor Testumbau, Spec-Reihenfolge-Zwang 2)
 
 **Steps:**
-- [ ] Step 1: Red — Test auf `_make_project(tmp_path, "Claude")` umbauen; das Scratch-Projekt ist **`tmp_path/Claude`** (nicht `tmp_path`), Baseline-Commit mit `git add -A && git -c user.email=test@example.com -c user.name=test commit -m baseline`, danach Hash-/Status-Snapshot.
-- [ ] Step 2: `python -m pytest -q tests/test_opencode_positions.py` → rot bzw. vakuumfrei; Diff-Assert auf `--untracked-files=all` umstellen, damit neue Dateien sichtbar werden.
-- [ ] Step 3: Green — Ablauf `_make_project` → Baseline-Commit → Snapshot → `render_harness._run_sync(project, "--init")` → Snapshot-Vergleich → `render_harness._run_sync(project, "--check")` (Exit 0); lokale Helfer entfernen, nicht duplizieren.
-- [ ] Step 4: `python -m pytest -q tests/test_opencode_positions.py` → grün; AC-1424.1 durch Vorher-/Nachher-`git status --porcelain` des **Repo-Roots** belegen, AC-1424.2 durch leeren Status, gleiche Hash-Map und Länge > 0 im Scratch-Projekt.
-- [ ] Step 5: AC-1424.3 — `python -m pytest -q tests/test_opencode_positions.py --basetemp=$(mktemp -d)` (außerhalb des Repos) bleibt grün.
-- [ ] Step 6: Mutationsbeleg AC-1424.4 — `printf 'x' > "$PROJECT/.claude/agents/zzz-unmanaged.md"` zwischen Commit und Abschluss-Assert; `test_declaration_is_deterministic` muss fehlschlagen und `?? .claude/agents/zzz-unmanaged.md` nennen; Mutant entfernen, Ergebnis in den PR-Body.
-- [ ] Step 7: Commit.
+- [x] Step 1: Red — Test auf `_make_project(tmp_path, "Claude")` umbauen; das Scratch-Projekt ist **`tmp_path/Claude`** (nicht `tmp_path`), Baseline-Commit mit `git add -A && git -c user.email=test@example.com -c user.name=test commit -m baseline`, danach Hash-/Status-Snapshot.
+- [x] Step 2: `python -m pytest -q tests/test_opencode_positions.py` → rot bzw. vakuumfrei; Diff-Assert auf `--untracked-files=all` umstellen, damit neue Dateien sichtbar werden.
+- [x] Step 3: Green — Ablauf `_make_project` → Baseline-Commit → Snapshot → `render_harness._run_sync(project, "--init")` → Snapshot-Vergleich → `render_harness._run_sync(project, "--check")` (Exit 0); lokale Helfer entfernen, nicht duplizieren.
+- [x] Step 4: `python -m pytest -q tests/test_opencode_positions.py` → grün (**11 passed**); AC-1424.1 durch Vorher-/Nachher-`git status --porcelain` des **Repo-Roots** belegen, AC-1424.2 durch leeren Status, gleiche Hash-Map und Länge > 0 im Scratch-Projekt.
+- [x] Step 5: AC-1424.3 — `python -m pytest -q tests/test_opencode_positions.py --basetemp=$(mktemp -d)` (außerhalb des Repos) bleibt grün.
+- [x] Step 6: Mutationsbeleg AC-1424.4 — `printf 'x' > "$PROJECT/.claude/agents/zzz-unmanaged.md"` zwischen Commit und Abschluss-Assert; `test_declaration_is_deterministic` muss fehlschlagen und `?? .claude/agents/zzz-unmanaged.md` nennen; Mutant entfernen, Ergebnis in den PR-Body. → **6 failed** mit genannter `??`-Zeile; Mutant entfernt.
+- [x] Step 7: Commit `d55b3521` (1 Datei).
 
 **Acceptance:** AC-1424.1, AC-1424.2, AC-1424.3, AC-1424.4.
 **Verify:** `python -m pytest -q tests/test_opencode_positions.py` · `python -m pytest -q tests/test_opencode_positions.py --basetemp=$(mktemp -d)`
@@ -217,7 +234,8 @@ Fehlerfall.
 - Modify: `templates/configs/agent-meta.config.example.yaml`
 - Modify: `tests/test_sharkord_service_name_migration.py`
 - Modify: `standalone/agents/docker.md`
-- Modify: `tests/fixtures/slimming-golden/docker.md`
+- Modify: `tests/fixtures/slimming-golden/docker.md` *(hand-rebaselined Freeze-Fixture, report-only)*
+- Modify (nachgezogen): `tests/test_test_environments_render.py`, `tests/fixtures/test-env-baseline/hashes.json`, `tests/test_project_context_injection_render.py`, `tests/test_opencode_v2_surface.py` *(Pin-Dateien, durch die Version-Bumps erzwungen)*
 
 **Interfaces:** IC-1401 — jede ausführbare Compose-Zeile der Quelldateien trägt `-p` mit einem
 **literalen**, slug-konformen Projektnamen (ADR-6: kein neuer Platzhalter, kein slug-unsicherer
@@ -231,13 +249,13 @@ keine Handedits.
 **Depends on:** —
 
 **Steps:**
-- [ ] Step 1: Red — in `tests/test_sharkord_service_name_migration.py` einen Test ergänzen, der jede `docker compose`-Code-Zeile der vier Quelldateien auf `-p` prüft (Kommentar-/Prosa-Zeilen ausgenommen; AC-1401.1, AC-1401.3).
-- [ ] Step 2: `python -m pytest -q tests/test_sharkord_service_name_migration.py` → rot.
-- [ ] Step 3: Green — `agents/1-generic/docker.md:36-41` und `agents/2-platform/sharkord-docker.md:70-78` je Zeile `-p` ergänzen; Compose-Codeblock in `sharkord-docker.md` bekommt `name:` im Top-Level **plus** einen Satz zur Kollisionswirkung (AC-1401.2, Frontmatter `:2` unberührt).
-- [ ] Step 4: `templates/configs/agent-meta.config.example.yaml:139-140` `-p` plus Kommentar (AC-1401.5).
-- [ ] Step 5: `python scripts/sync.py` → `standalone/agents/docker.md` und `tests/fixtures/slimming-golden/docker.md` neu erzeugen; `git diff` gegen die V2-Soll-Tabelle prüfen (`docker`-Artefakte geändert, `release`-Artefakte unverändert).
-- [ ] Step 6: `python -m pytest -q tests/test_sharkord_service_name_migration.py` → grün; AC-1401.4 per `grep` auf rohe `{{…}}`-Token in `standalone/agents/docker.md`.
-- [ ] Step 7: Commit (nur die sechs Pfade; `git add` explizit, Hash-Dateien bleiben für Task 7 liegen).
+- [x] Step 1: Red — in `tests/test_sharkord_service_name_migration.py` einen Test ergänzen, der jede `docker compose`-Code-Zeile der vier Quelldateien auf `-p` prüft (Kommentar-/Prosa-Zeilen ausgenommen; AC-1401.1, AC-1401.3).
+- [x] Step 2: `python -m pytest -q tests/test_sharkord_service_name_migration.py` → rot.
+- [x] Step 3: Green — `agents/1-generic/docker.md:36-41` und `agents/2-platform/sharkord-docker.md:70-78` je Zeile `-p` ergänzen; Compose-Codeblock in `sharkord-docker.md` bekommt `name:` im Top-Level **plus** einen Satz zur Kollisionswirkung (AC-1401.2, Frontmatter `:2` unberührt).
+- [x] Step 4: `templates/configs/agent-meta.config.example.yaml:139-140` `-p` plus Kommentar (AC-1401.5).
+- [x] Step 5: `python scripts/sync.py` → `standalone/agents/docker.md` neu erzeugen; `tests/fixtures/slimming-golden/docker.md` musste **manuell** rebaselined werden (Freeze-Fixture, report-only, kein Sync-Output). Version-Bumps: `docker` 1.10.1, `sharkord-docker` 1.2.6, `based-on 1.10.1`.
+- [x] Step 6: `python -m pytest -q tests/test_sharkord_service_name_migration.py` → grün; AC-1401.4 per `grep` auf rohe `{{…}}`-Token in `standalone/agents/docker.md`.
+- [x] Step 7: Commit `a959ee16` — **10 Dateien** (6 geplant + 4 Pin-Dateien).
 
 **Acceptance:** AC-1401.1, AC-1401.2, AC-1401.3, AC-1401.4, AC-1401.5.
 **Verify:** `python -m pytest -q tests/test_sharkord_service_name_migration.py` · `grep -rn 'docker compose' agents/1-generic/docker.md agents/2-platform/sharkord-docker.md templates/configs/agent-meta.config.example.yaml` · `git diff --stat -- standalone/agents/docker.md tests/fixtures/slimming-golden/docker.md`
@@ -258,7 +276,10 @@ keine Handedits.
 - Modify: `.agents/hooks/release-gates/docker-image-scan.sh`
 - Modify: `.agents/hooks/release-gates/action-pin-validation.sh`
 - Modify: `.agents/hooks/release-gates/.sha256-checksums`
-- Checked (unchanged): `tests/fixtures/slimming-golden/release.md`
+- Modify (nachgezogen): `tests/fixtures/slimming-golden/release.md` *(Golden, 3 Zeilen: Version, generated-from, ein Pfad)*
+- Modify (nachgezogen): 3 Pin-Dateien (`tests/test_test_environments_render.py`, `tests/fixtures/test-env-baseline/hashes.json`, `tests/test_project_context_injection_render.py`)
+- Modify (unerwartet, Sicherheitsnetz-Verlust): 6 Standalone-Personas `agent-meta-manager`, `agent-meta-scout`, `meta-doctor`, `orchestrator`, `red-team-agent`, `template-auditor`
+- Modify (Platform-Erben): `hacs-release` 1.1.2, `sharkord-release` 1.3.5 (beide `based-on …@1.13.2`)
 
 **Interfaces:** IC-1431 — `_standalone_variables(agent_meta_root: Path) -> dict` setzt
 `variables["AGENT_META_REL_PATH"] = ""` **unbedingt** (ADR-1; kein `setdefault`, kein Safety-Net-Text).
@@ -274,13 +295,13 @@ Hook-Header: `3.1.0 -> 3.1.1`, `1.0.0 -> 1.0.1`, `1.2.0 -> 1.2.1`, `1.2.0 -> 1.2
 **Depends on:** Task 4 (Text vor Rendering, Spec-Reihenfolge-Zwang 3)
 
 **Steps:**
-- [ ] Step 1: V2-Baseline vor der ersten Änderung — `git status --porcelain > .tmp/preflight-status.txt`, `python3 scripts/sync.py --check` (Ist-Exit notieren; ein Nicht-Null-Exit ist vorbestehender Drift und wird **nicht** dem Branch zugeschrieben), `python scripts/sync.py --dry-run` gegen die AC-1431.6-Allowlist filtern.
-- [ ] Step 2: Non-TDD-Beleg (kein neuer Test erlaubt, 31-Pfad-Liste ist geschlossen) — Scratch-Konsumentenprojekt in `.tmp/` mit `AGENT_META_REL_PATH == ".agent-meta/"`, `sync.py --config … --init`; dann AC-1431.1 prüfen: Text an Fenced-Code-Blöcken (``` ` ```-Zeilen) in Segmente zerlegen, nur Segmente mit geradem Zähler prüfen, kein bloßer `docs/RELEASE_GATES.md`-Verweis mehr.
-- [ ] Step 3: Green — `scripts/lib/standalone.py::_standalone_variables` um `AGENT_META_REL_PATH = ""` ergänzen; `agents/1-generic/release.md:47` auf den Platzhalter umstellen.
-- [ ] Step 4: Green — fünf Hook-Quellen auf Zwei-Orte-Formulierung umstellen (Kommentare `pre-release-check.sh:15,37,95`, `release-gates/*.sh:8/:9`, `docker-image-scan.sh:38`, plus Laufzeit-`echo` `:181` mit unveränderter Handlungsanweisung `re-run sync.py …`) und die fünf `# version:`-Header patchen.
-- [ ] Step 5: `python scripts/sync.py` → Deploy-Kopien `.agents/hooks/**`, `.sha256-checksums` und Goldens neu erzeugen; `git diff` gegen die V2-Tabelle: `slimming-golden/release.md` **unverändert**, `standalone/agents/release.md` **unverändert**, `.agents/hooks/**` byte-identisch zur Quelle modulo Allowlist-Platzhalter.
-- [ ] Step 6: Gates — `python3 scripts/sync.py --validate` (Exit 0, `check_stale_deployed_hooks` sauber), AC-1431.4-`grep` auf Platzhalter, AC-1431.9-`grep` auf `^# version:`, AC-1431.7-Vergleich der beiden `:181`-Zeilen, AC-1431.6-Dry-Run-Filter, AC-1431.2/AC-1431.3 per `git diff --exit-code` auf die beiden unveränderten Goldens.
-- [ ] Step 7: Commit (13 geänderte Pfade; `release.md`-Golden nur als „geprüft" im PR-Body, `.meta-config/*-hashes.json` bleiben für Task 7).
+- [x] Step 1: V2-Baseline vor der ersten Änderung — `git status --porcelain > .tmp/preflight-status.txt`, `python3 scripts/sync.py --check` (Ist-Exit notieren; ein Nicht-Null-Exit ist vorbestehender Drift und wird **nicht** dem Branch zugeschrieben), `python scripts/sync.py --dry-run` gegen die AC-1431.6-Allowlist filtern.
+- [x] Step 2: Non-TDD-Beleg (kein neuer Test erlaubt, 31-Pfad-Liste ist geschlossen) — Scratch-Konsumentenprojekt in `.tmp/` mit `AGENT_META_REL_PATH == ".agent-meta/"`, `sync.py --config … --init`; dann AC-1431.1 prüfen: Text an Fenced-Code-Blöcken (``` ` ```-Zeilen) in Segmente zerlegen, nur Segmente mit geradem Zähler prüfen, kein bloßer `docs/RELEASE_GATES.md`-Verweis mehr.
+- [x] Step 3: Green — `scripts/lib/standalone.py::_standalone_variables` um `AGENT_META_REL_PATH = ""` ergänzen; `agents/1-generic/release.md:47` auf den Platzhalter umstellen.
+- [x] Step 4: Green — fünf Hook-Quellen auf Zwei-Orte-Formulierung umstellen (Kommentare `pre-release-check.sh:15,37,95`, `release-gates/*.sh:8/:9`, `docker-image-scan.sh:38`, plus Laufzeit-`echo` `:181` mit unveränderter Handlungsanweisung `re-run sync.py …`) und die fünf `# version:`-Header patchen. *(Keine `# changelog:`-Zeilen ergänzt — die Spec verlangte nur `# version:`-Bumps.)*
+- [x] Step 5: `python scripts/sync.py` → Deploy-Kopien `.agents/hooks/**` und `.sha256-checksums` neu erzeugt.
+- [x] Step 6: Gates — `python3 scripts/sync.py --validate` (Exit 0, `check_stale_deployed_hooks` sauber), AC-1431.1/.4-`grep`, AC-1431.9-`grep` auf `^# version:`, AC-1431.7-Vergleich der beiden `:181`-Zeilen, AC-1431.6-Dry-Run-Filter.
+- [x] Step 7: Commit `83942d1e` — **25 Dateien** statt 14 (13 Quelle/Deploy + `scripts/lib/standalone.py` + `slimming-golden/release.md` + 3 Pin-Dateien + 6 Standalone-Personas + 2 Platform-Erben).
 
 **Acceptance:** AC-1431.1, AC-1431.2, AC-1431.3, AC-1431.4, AC-1431.5, AC-1431.6, AC-1431.7, AC-1431.8 (Prozess-AC, Beleg im PR-Body), AC-1431.9.
 **Verify:** `python3 scripts/sync.py --validate` · `python3 scripts/sync.py --check` · `grep -rno '{{[A-Z_]*}}' hooks/1-generic/pre-release-check.sh hooks/1-generic/release-gates/ .agents/hooks/pre-release-check.sh .agents/hooks/release-gates/` · `grep -n '^# version:' hooks/1-generic/pre-release-check.sh hooks/1-generic/release-gates/*.sh .agents/hooks/pre-release-check.sh .agents/hooks/release-gates/*.sh` · `git diff --exit-code -- tests/fixtures/slimming-golden/release.md standalone/agents/release.md`
@@ -304,12 +325,12 @@ Hook-Header: `3.1.0 -> 3.1.1`, `1.0.0 -> 1.0.1`, `1.2.0 -> 1.2.1`, `1.2.0 -> 1.2
 **Depends on:** —
 
 **Steps:**
-- [ ] Step 1: Red — in `tests/test_fsync_optout.py` (dort liegt bereits der Workflow-Parse-Test `:208-227`) Assertions ergänzen: (a) jeder pytest-Step im Job `test` hat `timeout-minutes` < Job-Timeout, (b) Σ Step-Timeouts + 10 < Job-Timeout, (c) vorhandener `upload-artifact`-Step mit `if: always()` und `path` unter `runner.temp`, (d) Budget-Kommentar nennt 65/45 samt Grund, (e) jeder `python -m pytest`-Aufruf leitet per `2>&1 | tee` in eine Datei unter `$RUNNER_TEMP`, jeder Step deklariert `shell: bash`.
-- [ ] Step 2: `python -m pytest -q tests/test_fsync_optout.py` → rot.
-- [ ] Step 3: Green — Workflow anpassen: Job-Timeout 65, Heavy-Slice 15, Remainder 35, `tee`-Pipes, `shell: bash`, Upload-Step, Kommentar-Update.
-- [ ] Step 4: `python -m pytest -q tests/test_fsync_optout.py` → grün; zusätzlich `python -c "import yaml,pathlib; yaml.safe_load(pathlib.Path('.github/workflows/orchestration-test.yml').read_text())"` (YAML weiter parsebar).
-- [ ] Step 5: Non-TDD-Beleg AC-1377.3 (manuell, CI): Lauf mit absichtlich erreichtem Step-Timeout, Run-URL + Artifact-Name `pytest-log-$PY-$SHARD` in den PR-Body; AC-1377.4 prüfen: `orchestration-gate` unverändert.
-- [ ] Step 6: Commit.
+- [x] Step 1: Red — in `tests/test_fsync_optout.py` (dort liegt bereits der Workflow-Parse-Test `:208-227`) Assertions ergänzen: (a) jeder pytest-Step im Job `test` hat `timeout-minutes` < Job-Timeout, (b) Σ Step-Timeouts + 10 < Job-Timeout, (c) vorhandener `upload-artifact`-Step mit `if: always()` und `path` unter `runner.temp`, (d) Budget-Kommentar nennt 65/45 samt Grund, (e) jeder `python -m pytest`-Aufruf leitet per `2>&1 | tee` in eine Datei unter `$RUNNER_TEMP`, jeder Step deklariert `shell: bash`.
+- [x] Step 2: `python -m pytest -q tests/test_fsync_optout.py` → rot.
+- [x] Step 3: Green — Workflow angepasst: Job `test` **65 min**, Steps **15/35**, `2>&1 | tee $RUNNER_TEMP/pytest-$PY-$SHARD.log`, `shell: bash`, Upload-Step `if: always()`, Kommentar-Update.
+- [x] Step 4: `python -m pytest -q tests/test_fsync_optout.py` → grün (**4 neue Assertions** im Parse-Test); YAML weiter parsebar.
+- [x] Step 5: Non-TDD-Beleg AC-1377.3 (manuell, CI) — Lauf mit absichtlich erreichtem Step-Timeout, Run-URL + Artifact-Name in den PR-Body; AC-1377.4: `orchestration-gate` unverändert.
+- [x] Step 6: Commit `e72a77a0` (2 Dateien).
 
 **Acceptance:** AC-1377.1, AC-1377.2, AC-1377.3 (manueller CI-Beleg), AC-1377.4.
 **Verify:** `python -m pytest -q tests/test_fsync_optout.py`
@@ -332,15 +353,46 @@ plus einen Eintrag in `.meta-config/rebaseline-log.jsonl` (`rebaseline_pipeline.
 **Depends on:** Task 4, Task 5 (Hash-Refresh nach beiden Template-Änderungen; Spec-Reihenfolge-Zwang 5)
 
 **Steps:**
-- [ ] Step 1: Non-TDD-Beleg (kein Test, Rebaseline) — `python scripts/sync.py --check` muss vor dem Commit den erwarteten Nicht-Null-Exit der geänderten Templates zeigen; danach `python scripts/sync.py` erneut laufen lassen, damit Hashes und Manifeste exakt zum Arbeitsbaum passen.
-- [ ] Step 2: Rebaseline-Pipeline ausführen: `rebaseline_pipeline.step_ac01` schreibt `tests/fixtures/ac01-baseline/hashes.json` (nur `docker`-Artefakte dürfen sich ändern, `release`-Hashes bleiben), `append_log` hängt **einen** Eintrag an `.meta-config/rebaseline-log.jsonl`.
-- [ ] Step 3: `python3 scripts/sync.py --check` → Exit 0; `python3 scripts/sync.py --validate` → Exit 0 (inkl. `check_stale_deployed_hooks`).
-- [ ] Step 4: `python -m pytest -q tests/test_ac01_render_identity.py` → grün (Rebaseline begründet, höchstens einmal je PR auf frischem `main`).
-- [ ] Step 5: Commit (genau vier Pfade).
+- [x] Step 1: Non-TDD-Beleg (kein Test, Rebaseline) — `python scripts/sync.py --check` zeigt vor dem Commit den erwarteten Nicht-Null-Exit der geänderten Templates; danach `python scripts/sync.py` erneut, damit Hashes und Manifeste exakt zum Arbeitsbaum passen.
+- [x] Step 2: Rebaseline-Pipeline ausführen: `rebaseline_pipeline.step_ac01` schreibt `tests/fixtures/ac01-baseline/hashes.json` (nur `docker`-Artefakte dürfen sich ändern, `release`-Hashes bleiben), `append_log` hängt **einen** Eintrag an `.meta-config/rebaseline-log.jsonl`.
+- [x] Step 3: `python3 scripts/sync.py --check` → Exit 0; `python3 scripts/sync.py --validate` → Exit 0 (inkl. `check_stale_deployed_hooks`).
+- [x] Step 4: `python -m pytest -q tests/test_ac01_render_identity.py` → grün (Rebaseline begründet, höchstens einmal je PR auf frischem `main`).
+- [x] Step 5: Commit (genau vier Pfade).
 
 **Acceptance:** kein eigenes Spec-AC — Träger der Branch-Gates aus V2 Schritt 5-7 und V4-Branch-Ebene
 (`--check`, AC-01-Render-Identität, `check_stale_deployed_hooks`). Begründung je Datei im PR-Body (R2).
 **Verify:** `python3 scripts/sync.py --check` · `python3 scripts/sync.py --validate` · `python -m pytest -q tests/test_ac01_render_identity.py`
+
+## Abweichungen gegenüber Spec
+
+*Festgestellt bei der Umsetzung, 2026-12-03.*
+
+- **T2 / #1422 — Fall B eingetreten:** Das Repro trat am Basis nicht auf (autouse-Fixture `tests/test_persistence_atomicity.py:30-33` ist bereits wirksam; mit Fixture `0` scheitern exakt 4 Fälle mit `DID NOT RAISE OSError`) → **Konsequenz:** `tests/test_persistence_atomicity.py` blieb unverändert, nur `tests/README.md` dokumentiert die modul-lokale Erzwingung; kein Code auf Vorrat (R5).
+- **T4 — Version-Bumps erforderlich:** Pin-Gates erzwangen `docker` 1.10.1, `sharkord-docker` 1.2.6, `based-on 1.10.1` → **Konsequenz:** 4 zusätzliche Pin-Dateien (`tests/test_test_environments_render.py`, `tests/fixtures/test-env-baseline/hashes.json`, `tests/test_project_context_injection_render.py`, `tests/test_opencode_v2_surface.py`); Nominal „kein Versions-Bump" (ADR-8) gilt damit nicht für die Template-Versionen.
+- **T4 — Golden kein Sync-Output:** `tests/fixtures/slimming-golden/docker.md` ist eine hand-rebaselinierte Freeze-Fixture (report-only) → **Konsequenz:** der Diff ist Handarbeit, nicht `sync.py`-Ergebnis; im PR-Body als solcher zu benennen.
+- **T5 — Umfang 25 statt 14 Dateien:** 13 Quelle/Deploy + `scripts/lib/standalone.py` + `slimming-golden/release.md` + 3 Pin-Dateien + 6 Standalone-Personas + 2 Platform-Erben → **Konsequenz:** die geschlossene 31-Pfad-Liste ist überschritten; jede Zusatzdatei braucht eine Zeile Begründung im PR-Body.
+- **T5 — Sicherheitsnetz-Verlust bei 6 Standalone-Personas:** `agent-meta-manager`, `agent-meta-scout`, `meta-doctor`, `orchestrator`, `red-team-agent`, `template-auditor` verlieren den `[AGENT_META_REL_PATH — not available …]`-Hinweis, weil die Variable jetzt leer ist → **Konsequenz:** bewusst akzeptiert (ADR-1), aber im PR-Body als konsumentensichtbare Nebenwirkung zu nennen.
+- **T5 — AC-1431.2 modifiziert:** Die Equivalence-Harness rendert mit Tmp-Projektwurzel, dort ist das Präfix `.agent-meta/`; das Golden änderte daher 3 Zeilen (Version, generated-from, ein Pfad) → **Konsequenz:** Der echte Self-Render (`project_root == repo`) bleibt byte-identisch; das AC ist auf diese Formulierung zu präzisieren.
+- **T5 — Platform-Erben mitgezogen:** `hacs-release` 1.1.2 und `sharkord-release` 1.3.5 (beide `based-on …@1.13.2`) → **Konsequenz:** Version-Bumps in den Erben, kein separater Fix nötig.
+- **T5 — keine `# changelog:`-Zeilen:** nur `# version:`-Bumps ergänzt → **Konsequenz:** keine Abweichung zur Spec (sie forderte nur Versions-Bumps), aber Hook-Header-Konvention ist uneinheitlich zu anderen Hooks; Backlog-Notiz.
+
+## Verifikation (ausgeführt 2026-12-03)
+
+| Task | Befehl | Ergebnis |
+|---|---|---|
+| T0 | `python3 scripts/sync.py --validate` | Exit 0 |
+| T1 | `python -m pytest -q tests/test_auto_github_release_hook.py` | **27 passed** (AC-1438.1–.7) |
+| T2 | `python -m pytest -q tests/test_persistence_atomicity.py tests/test_fsync_optout.py` | **23 passed** |
+| T2 | Mutation (Fixture auf `0`) | **4 failed** mit `DID NOT RAISE OSError` (erwartet) |
+| T3 | `python -m pytest -q tests/test_opencode_positions.py` | **11 passed** |
+| T3 | Mutation (`zzz-unmanaged.md`) | **6 failed**, `?? .claude/agents/zzz-unmanaged.md` genannt (erwartet) |
+| T4/T5 | `python -m pytest -q` (Sammel-/Pin-Läufe) | **235 passed**, **33 passed** |
+| T5 | `python3 scripts/sync.py --validate` | Exit 0 (`check_stale_deployed_hooks` sauber) |
+| T5 | `python3 scripts/sync.py --check` | Exit 0 |
+| T6 | `python -m pytest -q tests/test_fsync_optout.py` | grün, 4 neue Assertions |
+| T7 | Rebaseline / `--check` | grün, Exit 0 |
+
+T7: `test_ac01_render_identity.py --write` + `sync.py` → AC-01-Suite grün, `--check` Exit 0.
 
 ## Risiken & Gegenmaßnahmen
 
@@ -369,6 +421,7 @@ plus einen Eintrag in `.meta-config/rebaseline-log.jsonl` (`rebaseline_pipeline.
 ## Self-Review
 
 - Jeder Task mappt auf genau eine Rolle: T0/T1/T2/T3/T7 `junior-developer` (≤2 Dateien, offensichtlich), T4/T6 `developer`, T5 `senior-developer` (rendering-/konsumentensichtbar, 14 Dateien).
+  *(Ist-Stand: T5 wuchs auf 25 Dateien — Rolle bleibt `senior-developer`.)*
 - Jedes Akzeptanzkriterium ist messbar: Exit-Codes, `grep`-Treffermengen, byte-identische Goldens, Hash-Map-Gleichheit, Mutations-Fail-Zeilen, Artifact-Namen — kein „funktioniert korrekt".
 - `Files:`/`Interfaces:` sind vollständig und referenzieren die IC der Spec; die Dateimengen sind disjunkt (30 geändert + `release.md`-Golden geprüft = 31), `Interfaces:` enthält keine Pfad-Duplikate, die als Ownership zählen würden.
 - `pipeline_stages` ist gesetzt (`implement: 1`); Task 0 liegt davor (Spec+Plan-Commit), Task 7 ist der letzte Commit.
