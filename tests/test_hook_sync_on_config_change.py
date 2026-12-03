@@ -120,11 +120,16 @@ def _run(hook: Path, payload: dict, cwd: Path, env: dict):
     )
 
 
-def _payload(tool: str, file_path: Path, **tool_result) -> dict:
+def _payload(tool: str, file_path: Path, tool_response=None, **tool_result) -> dict:
     payload: dict = {
         "tool_name": tool,
         "tool_input": {"file_path": str(file_path)},
     }
+    if tool_response is None and not tool_result:
+        # Documented Claude Code success shape of a Write/Edit PostToolUse.
+        tool_response = {"filePath": str(file_path), "success": True}
+    if tool_response is not None:
+        payload["tool_response"] = tool_response
     if tool_result:
         payload["tool_result"] = tool_result
     return payload
@@ -153,7 +158,39 @@ def test_successful_config_write_runs_sync_py(tmp_path, tool):
     assert f"project_dir={root}" in recorded
 
 
-def test_tool_result_failure_does_not_run_sync(tmp_path):
+def test_documented_write_response_runs_sync_py(tmp_path):
+    """AC-1410-5: the Write payload shape from the Claude Code hooks docs."""
+    root = _project(tmp_path)
+    _install_sync_stub(root)
+    marker = tmp_path / "sync-called"
+    payload = {
+        "session_id": "abc123",
+        "cwd": str(root),
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Write",
+        "tool_input": {"file_path": str(root / _CONFIG_REL), "content": "name: demo\n"},
+        "tool_response": {"filePath": str(root / _CONFIG_REL), "success": True},
+        "tool_use_id": "toolu_01ABC123...",
+    }
+    result = _run(_HOOK, payload, cwd=root,
+                  env=_env(AM_PROJECT_DIR=str(root), SOC_TEST_MARKER=str(marker)))
+    assert result.returncode == 0, result.stderr
+    assert marker.exists()
+
+
+@pytest.mark.parametrize("response", ["Error: permission denied", {"interrupted": True, "success": False}])
+def test_tool_response_failure_does_not_run_sync(tmp_path, response):
+    """AC-1410-1/2: string tool_response and interrupted=true both mean failure."""
+    root = _project(tmp_path)
+    _install_sync_stub(root)
+    marker = tmp_path / "sync-called"
+    result = _run(_HOOK, _payload("Write", root / _CONFIG_REL, tool_response=response),
+                  cwd=root, env=_env(AM_PROJECT_DIR=str(root), SOC_TEST_MARKER=str(marker)))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "" and not marker.exists()
+
+
+def test_legacy_tool_result_failure_does_not_run_sync(tmp_path):
     root = _project(tmp_path)
     _install_sync_stub(root)
     marker = tmp_path / "sync-called"
@@ -474,7 +511,7 @@ def test_successful_sync_py_prints_no_hint(tmp_path):
 def test_hook_runs_sync_instead_of_a_lifecycle_wrapper():
     text = _HOOK.read_text(encoding="utf-8")
 
-    assert "# version: 1.3.0" in text
+    assert "# version: 1.4.0" in text
     assert "lifecycle_check" not in text, "the hook must not call the lifecycle wrapper"
     assert "scripts/sync.py" in text
     # No inline Python and no provider-name branching in the hook body.

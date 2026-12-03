@@ -57,6 +57,9 @@ delegation_syntax:
   # export const name = "subagent"; agent: Schema.String). `description`/`prompt`
   # follow the standard Claude-style subagent calling convention — only `agent`
   # is source-verified. `task()` / `route_intent` are NOT OpenCode built-ins.
+  # Issue #1414: `subagent` ALWAYS runs in the background (immediate sessionID,
+  # report arrives later as its own turn) — there is no automatic BARRIER;
+  # the orchestrator waits for the reports (capability `subagent-background`).
   Opencode:
     pipeline_notation:
       task_fmt: 'subagent(agent="{agent}", prompt="{task}")'
@@ -80,7 +83,7 @@ delegation_syntax:
     fail_closed_dispatch: "true"
     bootstrap: "file-based"
     tool_preamble: "true"
-    parallel_pattern: "**Parallel-Dispatch (Opencode):**\nFANOUT: Alle N subagent()-Calls in EINER Antwort-Nachricht. Kein separater Background-Marker.\nPARALLEL_GROUP: Mehrere subagent()-Calls mit verschiedenen agent-Namen in einer Antwort.\nBARRIER: Automatisch — die Antwort kommt erst wenn alle Tasks fertig sind.\n\n```\n# FANOUT(3, developer, [\"Fix A\", \"Fix B\", \"Fix C\"]):\nsubagent(agent=\"developer\", description=\"Fix Bug A\", prompt=\"...\")\nsubagent(agent=\"developer\", description=\"Fix Bug B\", prompt=\"...\")\nsubagent(agent=\"developer\", description=\"Fix Bug C\", prompt=\"...\")\n# Alle drei Calls in derselben Antwort → parallele Ausführung\n# Ergebnisse als Array [result_A, result_B, result_C]\n```\n\nLimit: Kein hartes Limit. MAX_PARALLEL_AGENTS steuert die Anzahl.\n"
+    parallel_pattern: "**Parallel-Dispatch (Opencode):**\nFANOUT: Alle N subagent()-Calls in EINER Antwort-Nachricht. Kein separater Background-Marker.\nPARALLEL_GROUP: Mehrere subagent()-Calls mit verschiedenen agent-Namen in einer Antwort.\nReports abwarten: subagent() kehrt sofort mit einer Session-ID zurück; jeder Report kommt später als eigene <background-result kind=\"subagent\">-Nachricht — finalen Hand-back erst nach allen Reports.\n\n```\n# FANOUT(3, developer, [\"Fix A\", \"Fix B\", \"Fix C\"]):\nsubagent(agent=\"developer\", description=\"Fix Bug A\", prompt=\"...\")\nsubagent(agent=\"developer\", description=\"Fix Bug B\", prompt=\"...\")\nsubagent(agent=\"developer\", description=\"Fix Bug C\", prompt=\"...\")\n# Alle drei Calls in derselben Antwort → parallele Ausführung (Hintergrund)\n# Reports treffen einzeln später ein (ein Worker kann mehrere senden)\n```\n\nLimit: Kein hartes Limit. MAX_PARALLEL_AGENTS steuert die Anzahl.\n"
     handoff: *handoff-json
 
   Gemini:

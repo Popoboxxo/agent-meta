@@ -152,10 +152,12 @@ def test_all_hookless_providers_are_aggregated_into_one_finding():
         assert f"'{provider}'" not in finding.message, provider
     assert "7 provider(s)" in finding.message
     # The reason distinction is preserved, not flattened.
-    assert "'Mammouth' (has_hooks: true but no verified hook_protocol)" in (
+    assert "'Codex' (has_hooks: true but no verified hook_protocol)" in (
         finding.message
     )
     assert "'Opencode' (has_hooks: false)" in finding.message
+    # #1417 (S-M1): Mammouth has no evidenced hook surface -> has_hooks: false.
+    assert "'Mammouth' (has_hooks: false)" in finding.message
 
 
 def test_aggregated_finding_still_warns_only():

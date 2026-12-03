@@ -45,11 +45,11 @@ die drei `env:`-Gruppen `SUBPROCESS_SHARD_1`, `SUBPROCESS_SHARD_2` und
 `SUBPROCESS_SHARD_3` in `.github/workflows/orchestration-test.yml`. Der Job
 `subprocess-shard` übergibt genau eine Gruppe als Positionsargumente, die
 `test`-Shards bauen aus der Vereinigung ihre `--ignore=<file>`-Argumente.
-Aktuell sind es 16 Module mit 459 Tests in drei disjunkten Gruppen
-(79 / 190 / 190 Tests).
+Aktuell sind es 19 Module mit 520 Tests in drei disjunkten Gruppen
+(140 / 190 / 190 Tests).
 
 Die Gruppen sind modul-disjunkt, und der `test`-Job prüft das bei jedem Lauf:
-Vereinigung exakt 15 Dateien, keine Datei in zwei Gruppen, jede Datei existiert
+Vereinigung exakt 19 Dateien, keine Datei in zwei Gruppen, jede Datei existiert
 — sonst bricht der Job laut ab. Dadurch bleibt die Modul-Isolation erhalten:
 kein Modul liegt in zwei Jobs, seine Subprozesse können sich also nicht
 stapeln.
@@ -95,7 +95,7 @@ Deshalb:
   (env im Workflow) platzieren diese 17 Dateien explizit und disjunkt. Jeder
   `test`-Shard fährt zuerst seinen Heavy-Slice, danach den Rest.
 - Der Rest — alle übrigen Dateien — wird weiterhin per Testanzahl aufgeteilt
-  (`--splits 3`); die 32 explizit platzierten Dateien (15 Subprozess + 17
+  (`--splits 3`); die 36 explizit platzierten Dateien (19 Subprozess + 17
   Heavy-Fixture) werden dort per `--ignore` ausgeschlossen.
 - Es ist **keine** `.test_durations`-Datei eingecheckt. `--splitting-algorithm
   least_duration` hätte auf einem kalten Runner also keine Lerndaten; die
@@ -304,7 +304,7 @@ prüfbar. Inhaltliche Abdeckung je Szenario: `tests/scenarios/registry.md`.
 |----------------|-----------|--------------|
 | `orchestration-test.yml` → `changes` | Docs-only-PR-Filter (`run_tests`); ein manueller Dispatch schaltet die Suiten ab, damit nur `refresh-durations` läuft | – |
 | `orchestration-test.yml` → `test` | Erst der Heavy-Fixture-Slice des Shards (5 / 4 / 8 explizit platzierte, setup-dominierte Dateien, 121 / 101 / 224 Tests), dann der Rest der Suite ohne die 32 explizit platzierten Dateien; Python 3.12 auf allen drei Shards, Python 3.9 nur auf Shard 1, Timeout 45 min. Der Rest wird per `--splitting-algorithm=least_duration` gegen `.test_durations` geschnitten, sobald die Datei existiert, sonst per Count-Split | `-n 2 --dist loadfile`, Rest zusätzlich `--splits 3` |
-| `orchestration-test.yml` → `subprocess-shard` | `SUBPROCESS_SHARD_1..3` (5 / 4 / 6 Module, 78 / 183 / 190 Tests) auf Python 3.9 und 3.12, Timeout 45 min. Zusätzlich auf **3.9 / Shard 1** der ehemalige `compat-311`-Satz (TOML-Boundary + Code-Hygiene, u. a. `test_provider_matrix_sync.py`, `test_sync_validation_gate.py`) — `tomli` liegt unter 3.11, dort kann die Grenze regressieren | `-n 0` |
+| `orchestration-test.yml` → `subprocess-shard` | `SUBPROCESS_SHARD_1..3` (8 / 5 / 6 Module, 140 / 190 / 190 Tests) auf Python 3.9 und 3.12, Timeout 45 min. Zusätzlich auf **3.9 / Shard 1** der ehemalige `compat-311`-Satz (TOML-Boundary + Code-Hygiene, u. a. `test_provider_matrix_sync.py`, `test_sync_validation_gate.py`) — `tomli` liegt unter 3.11, dort kann die Grenze regressieren | `-n 0` |
 | `orchestration-test.yml` → `refresh-durations` | Nur bei `workflow_dispatch`: kompletter Suite-Lauf mit `--store-durations`, Baseline wird als Artefakt hochgeladen (kein Push, Workflow bleibt auf `contents: read`) | `-n 2 --dist loadfile` |
 | `validate.yml` → `changes` | Pfad-Filter `run_scenarios`: Scenarios werden für PRs übersprungen, die nur `docs/`, `tests/` (außer `tests/scenarios/`), `.github/` oder `*.md` anfassen | – |
 | `validate.yml` → `scenarios` | `tests/scenarios/run.sh` in 4 Shards | kein pytest |

@@ -1,17 +1,18 @@
 #!/bin/bash
 # hook: lifecycle-check
-# version: 1.2.0
+# version: 1.3.0
 # event: PostToolUse
 # matcher: Bash
 # protocol: tool-hook-v1
 # description: Detects git lifecycle events (tag push, merge, version bump) and writes pending tasks to .claude/pending-tasks.md
 # enabled_by_default: false
-# changelog: v1.2.0: MB-2 (docs/plans/systemaudit-umsetzungsplan-2026-11-25.md) -- the event detection no longer matches a regular expression against the raw command string; lib/hook_lifecycle_event.py classifies every shell statement with the shared tokenizer (hook_shell_scan statement split, hook_shell_resolver command word, hook_push_arg_parser push walk). Quoted prose ('echo "git push"'), text consumers ('git push' as an argument of a text tool), comments and option values ('git push -o --tags') no longer raise events, while 'git -C <path> push' and command wrappers still do. Event names, the release/bump/merge precedence and the 'git describe' bump heuristic are unchanged; a plain 'git commit' still raises no event (the former on-commit arm was unreachable). Still fails OPEN when python or the module is missing.
+# changelog: v1.3.0: #1410 -- the success gate reads the documented PostToolUse field `tool_response` (non-string and interrupted != true = success; a string = failure, exit 0 without output); the old `tool_result.exit_code` reading survives as the documented Legacy branch and is honoured in addition to `tool_response`; an empty-string tool_response is not distinguishable from an object (fail-open). v1.2.0: MB-2 (docs/plans/systemaudit-umsetzungsplan-2026-11-25.md) -- the event detection no longer matches a regular expression against the raw command string; lib/hook_lifecycle_event.py classifies every shell statement with the shared tokenizer (hook_shell_scan statement split, hook_shell_resolver command word, hook_push_arg_parser push walk). Quoted prose ('echo "git push"'), text consumers ('git push' as an argument of a text tool), comments and option values ('git push -o --tags') no longer raise events, while 'git -C <path> push' and command wrappers still do. Event names, the release/bump/merge precedence and the 'git describe' bump heuristic are unchanged; a plain 'git commit' still raises no event (the former on-commit arm was unreachable). Still fails OPEN when python or the module is missing.
 
 set -uo pipefail
 
 # Claude Code passes hook context as JSON on stdin.
-# PostToolUse hooks receive the tool result — exit code is ignored.
+# PostToolUse hooks receive the tool result as `tool_response` (object on
+# success, string on failure) — the hook exit code is ignored.
 #
 # Not a security boundary (informational automation only) — fails OPEN
 # (exit 0) if the shared helper lib or python3/python is unavailable,
@@ -22,30 +23,50 @@ source "$SCRIPT_DIR/lib/hook_common.sh" 2>/dev/null || exit 0
 hook_have_python || exit 0
 declare -F hook_json_get_many >/dev/null 2>&1 || exit 0
 
+# PostToolUse success gate (#1410). Claude documents the tool result as
+# `tool_response`: an OBJECT on success (Bash: stdout/stderr/interrupted/...;
+# Write/Edit: filePath/success/...), a plain STRING on failure. hook_json_get_many
+# reads an object as an empty field and a string as its text, so a NON-EMPTY
+# `tool_response` is a failure and `tool_response.interrupted == true` is a
+# failure. The older `tool_result.exit_code` payload is ALSO honoured as the documented
+# Legacy branch (a failing legacy field blocks even next to a `tool_response`);
+# a payload carrying none of the fields keeps the fail-open reading.
+# Known limitation (fail-open): an empty-string, absent or object
+# `tool_response` cannot be told apart here (all read as an empty field), so
+# an empty-string failure response is treated as success.
+_post_tool_failed() {
+  # args: tool_response interrupted [legacy exit_code]
+  [ -z "$1" ] || return 0
+  case "$2" in true|True|1) return 0 ;; esac
+  case "${3:-}" in ""|0) ;; *) return 0 ;; esac
+  return 1
+}
+
 INPUT=$(cat)
-# #1161 Pkt5: ONE interpreter start reads all three fields. This hook is
+# #1161 Pkt5: ONE interpreter start reads the payload fields. This hook is
 # informational and fails OPEN, so a failed parse (rc 1, no output) simply
 # skips lifecycle detection. bash 3.2: `read -r -d ''`, no eval/mapfile.
 _P_FAIL=0
 {
   IFS= read -r -d '' _P_TOOL_NAME  || _P_FAIL=1
   IFS= read -r -d '' _P_COMMAND    || _P_FAIL=1
+  IFS= read -r -d '' _P_RESPONSE   || _P_FAIL=1
+  IFS= read -r -d '' _P_INTERRUPT  || _P_FAIL=1
   IFS= read -r -d '' _P_EXIT_CODE  || _P_FAIL=1
   IFS= read -r -d '' _P_TRAILER    || _P_FAIL=1
-} < <(hook_json_get_many "$INPUT" tool_name tool_input.command tool_result.exit_code)
+} < <(hook_json_get_many "$INPUT" tool_name tool_input.command \
+      tool_response tool_response.interrupted tool_result.exit_code)
 if [ "$_P_FAIL" -ne 0 ] || [ "${_P_TRAILER:-}" != "ok" ]; then
   exit 0
 fi
 TOOL_NAME="$_P_TOOL_NAME"
 COMMAND="$_P_COMMAND"
-# hook_json_get_many has no default argument: map a missing/empty exit_code
-# field to the old single-field reader's default of "0".
-EXIT_CODE="$_P_EXIT_CODE"
-[ -n "$EXIT_CODE" ] || EXIT_CODE="0"
 
 # Only intercept successful Bash tool calls
 [ "$TOOL_NAME" = "Bash" ] || exit 0
-[ "$EXIT_CODE" = "0" ] || exit 0
+if _post_tool_failed "$_P_RESPONSE" "$_P_INTERRUPT" "$_P_EXIT_CODE"; then
+  exit 0
+fi
 
 # Locate lifecycle_check.py (relative to this hook's location, SCRIPT_DIR
 # already resolved above, or via AGENT_META_ROOT)

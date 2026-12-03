@@ -40,6 +40,7 @@ import ast
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 from datetime import date
@@ -5600,9 +5601,9 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # carries the #1393 hook_common.sh entries in addition to the branch rebaselines (1232 keys,
 # 0 added/removed). No assertion or whitelist weakened; re-pin records intended output.
 _FIXTURE_TREES = {
-    "ac01-baseline": "b4953751313300e9e86f5c09d3a6e62682461627a743027704a3b7d9ee2af3d2",
-    "slimming-golden": "b8e04d2fd26e61247530d34fe9f0bd1a72d757a24593df0ed6cf19490f98d36b",
-    "compact-golden": "8b6efb0b4d0984b604a97cdd0c228b6fdb8e8d7654b8c88cbdcb2be4ae219dad",
+    "ac01-baseline": "1790b5f33156fffa8a5fb6b541dddb2f1c78142dd3c7c68c6ee28e32fd941df1",
+    "slimming-golden": "8470b47766de32e2f50b16fb6368836a46bbadfebff94597c8d316196a149b9f",
+    "compact-golden": "07325d0672e3cef4ff9c01c1f42db3602a59d659601f2eb31e047376611c066b",
 }
 
 
@@ -5640,6 +5641,52 @@ def test_ac_t4_fixtures_unchanged():
         "golden fixtures changed (AC-T4 requires them frozen):\n"
         + "\n".join(mismatched)
     )
+
+
+def _fixture_digest_report(fixtures_root: Path, expected: dict) -> list:
+    """Return one actionable message per fixture tree whose digest drifted."""
+    problems = []
+    for name, pinned in expected.items():
+        root = fixtures_root / name
+        if not root.is_dir():
+            problems.append(f"{name}: missing fixture directory {root}")
+            continue
+        actual = _fixture_tree_sha256(root)
+        if actual != pinned:
+            problems.append(
+                f"{name}: pinned {pinned}, computed {actual}; re-pin the "
+                "_FIXTURE_TREES literal via scripts/rebaseline.py "
+                '(e.g. python3 scripts/rebaseline.py --reason "...") '
+                "(do not edit by hand)"
+            )
+    return problems
+
+
+def test_fixture_tree_digests_consistent():
+    """#1375: every _FIXTURE_TREES literal equals the computed tree digest."""
+    # Deliberate: a added/removed fixture tree must be a conscious change here.
+    assert set(_FIXTURE_TREES) == {
+        "ac01-baseline", "slimming-golden", "compact-golden",
+    }
+    problems = _fixture_digest_report(
+        _REPO_ROOT / "tests" / "fixtures", _FIXTURE_TREES
+    )
+    assert problems == [], "\n".join(problems)
+
+
+def test_fixture_digest_mismatch_message_names_rebaseline(tmp_path):
+    """#1375: a drifted tree is reported with a pointer to rebaseline.py."""
+    src = _REPO_ROOT / "tests" / "fixtures" / "compact-golden"
+    copy = tmp_path / "compact-golden"
+    shutil.copytree(src, copy)
+    pinned = {"compact-golden": _FIXTURE_TREES["compact-golden"]}
+    assert _fixture_digest_report(tmp_path, pinned) == []  # unmutated copy is clean
+    victim = sorted(p for p in copy.rglob("*") if p.is_file())[0]
+    victim.write_bytes(victim.read_bytes() + b"x")
+    problems = _fixture_digest_report(tmp_path, pinned)
+    assert len(problems) == 1
+    assert "scripts/rebaseline.py" in problems[0]
+    assert "compact-golden" in problems[0]
 
 
 # --- AC coverage + provider agnosticism meta-tests (Task 31, AC-T3/AC-T6) ----

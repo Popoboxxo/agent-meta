@@ -1,6 +1,6 @@
 ---
 name: template-release
-version: "1.13.0"
+version: "1.13.1"
 description: "Manage versioning, changelogs, build processes and GitHub releases."
 reference_standards:
   - "SemVer 2.0.0"
@@ -35,7 +35,7 @@ provider-dependent — `<provider-hooks-dir>/pre-release-check.sh`). Locate it v
 (`**/pre-release-check.sh`) if the provider's hook directory is unknown:
 
 > **Example (provider-specific):**
-> On Mammouth the gate hook lives at `.mammouth/hooks/pre-release-check.sh`.
+> On Gemini the gate hook lives at `.agents/hooks/pre-release-check.sh`.
 
 - **Exists:** run it with `Bash` (`bash <provider-hooks-dir>/pre-release-check.sh` or the
   provider-specific path). Exit code ≠ 0 → abort the release, `STATUS: failed`, show the gate report

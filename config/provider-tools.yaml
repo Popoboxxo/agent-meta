@@ -38,7 +38,7 @@ gemini:
   # Gemini native tools: code_execution, google_search, url_context
   # File system tools (Read, Write, Edit, Glob, Grep) are implicitly active
   # in the Gemini sandbox and don't need explicit frontmatter entries.
-  - Bash                # -> code_execution
+  - Bash                # -> code_execution (default profile only; surface profiles map Bash to run_shell_command / run_command, see ai-providers.yaml)
   - WebSearch           # -> google_search
   - WebFetch            # -> url_context
   - Read                # implicit in sandbox (no frontmatter entry needed)
@@ -48,11 +48,14 @@ gemini:
   - Grep                # implicit in sandbox
   - TodoWrite           # skipped silently (unsupported, keeps log clean)
   - send_message        # worker-control capability (SPEC-WORKER-CONTROL-CAPABILITY-2026-11-19, IC-1)
+  - invoke_subagent     # dispatch tool of the primary role, injected only for surface profiles with native-dispatch-tool: inject (#1395; UNVERIFIED until #860)
 
 # Known-unsupported tools for Gemini — dropped by design (INFO instead of WARNING).
-# Gemini delegation happens via the runtime (define_subagent), not via a tool.
+# The Claude template tokens below have no Gemini counterpart; this does NOT
+# say the runtime lacks a dispatch tool (Antigravity: invoke_subagent, see
+# whitelist above and #1395).
 gemini-silent:
-  - Agent               # Gemini has no subagent dispatch tool
+  - Agent               # Claude template token `Agent`: no Gemini equivalent
   - Task                # Gemini has no task orchestration tool
   - mcp__*              # Gemini MCP support varies by version
 

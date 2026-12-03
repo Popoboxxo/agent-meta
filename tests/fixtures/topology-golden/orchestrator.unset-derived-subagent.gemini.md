@@ -1,19 +1,16 @@
 ---
 name: orchestrator
-version: 8.11.1
 description: 'Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes,
   delegates.'
-hint: Entry point for ALL development tasks — decomposes complex tasks and dispatches
-  in parallel
-prompt_mode: modern
 tools:
 - TodoWrite
 - view_file
 - replace_file_content
-generated-from: 1-generic/orchestrator.md@8.11.1
 model: inherit
 ---
 > **Registrierung erforderlich:** Dieser Agent wird zur Laufzeit via `define_subagent` registriert — er ist NICHT automatisch aktiv. Bootstrap-Instruktionen: `AGENTS.md` (Block `agent-meta:bootstrap`).
+
+<!-- agent-meta-provenance: version=8.11.1 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.11.1 -->
 
 > **Extension:** If `.gemini/3-project/am-orchestrator-ext.md` exists → read and apply immediately.
 

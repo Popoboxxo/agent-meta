@@ -207,6 +207,36 @@ def _group_keep_paths_by_root(keep_paths: list[str], roots: list[str]) -> dict[s
     return by_root
 
 
+#: Project-scope agent memory (``memory: project``) lives here and is meant to
+#: be committed; it is re-included automatically via ``gitignore.keep``
+#: (issue #1420 13b). ``agent-memory-local/`` stays ignored.
+AGENT_MEMORY_KEEP_PATH = ".claude/agent-memory/"
+
+
+def project_memory_in_use(agent_meta_root: Path, config: dict) -> bool:
+    """True if any active role resolves to ``memory: project`` (#1420 13b)."""
+    from .roles import resolve_active_roles, resolve_memory
+
+    return any(
+        resolve_memory(role, config, agent_meta_root) == "project"
+        for role in resolve_active_roles(agent_meta_root, config, require_template=True)
+    )
+
+
+def with_agent_memory_keep(gitignore_cfg: dict, uses_project_memory: bool) -> dict:
+    """Return `gitignore_cfg` with the agent-memory keep path added if needed.
+
+    Without project memory the config is returned unchanged (block stays
+    byte-identical, AC-1420-4); otherwise a copy is returned and the input is
+    never mutated. Idempotent when the user already lists the path."""
+    if not uses_project_memory:
+        return gitignore_cfg
+    keep = list(gitignore_cfg.get("keep", []) or [])
+    if AGENT_MEMORY_KEEP_PATH not in keep:
+        keep.append(AGENT_MEMORY_KEEP_PATH)
+    return {**gitignore_cfg, "keep": keep}
+
+
 def compute_base_gitignore_entries(
     providers: list[str],
     provider_config: dict,

@@ -148,8 +148,14 @@ capabilities:
     commands: true
     runtime_gate: hook                  # verified PreToolUse hook contract (hook_protocol claude-code-json)
     supports-permission-deny: true  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
-    subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
-    subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
+    # Issue #1412 (IC-1412): Claude subagents inherit the parent tool set incl.
+    # Bash unless `tools`/`disallowedTools` restrict it (Claude Code docs,
+    # https://code.claude.com/docs/en/sub-agents, retrieved 2026-12-01). The
+    # state stays VERIFIED-DOCS, NOT VERIFIED-RUNTIME (R-7): only VERIFIED-RUNTIME
+    # activates the shell grant (provider_transform._shell_grant_active), so this
+    # is a data-truthfulness fix with NO render effect (Claude render byte-identical).
+    subagent-shell: true                # issue #1329/#1412: harness provides shell to spawned subagent workers (documented)
+    subagent-shell-verified-state: VERIFIED-DOCS  # VERIFIED-RUNTIME only with a live harness proof (AC-1412-5)
     route_intent_tool: false            # no harness registers route_intent as a callable tool (conservative)
     native_agent_tools: ["Agent", "Task"]
     worker_control_tools: ["SendMessage", "TaskStop"]  # IC-1: worker control (#1176)
@@ -208,6 +214,11 @@ capabilities:
     text_mentions: false
     hooks: false
     commands: true
+    # Issue #1412: PARTIAL gate. The native permission layer blocks Main-Chat
+    # writes, but there is NO delegation provenance (no agent_id/agent_type
+    # in a verified hook payload), so Main-Chat vs. subagent writes cannot be
+    # told apart at runtime. `--validate` reports this as `permission (partial)`.
+    # Flips to `plugin` only after P6 (verified plugin_protocol); never claim more.
     runtime_gate: permission            # native permission layer blocks Main-Chat writes; PARTIAL (no delegation provenance) — Phase 0, flips to plugin only after P6
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     subagent-shell: true                # issue #1329: decision (a) grant — Opencode workers get the shell tool
@@ -222,13 +233,20 @@ capabilities:
     # calling convention (review minor, SPEC-DECISION-1344).
     dispatch_signature_verified_state: DOCUMENTED-SOURCE
     missing_role_fallback: "main_chat"  # fail closed, never a silent `general` downgrade
+    # Issue #1414 (S-O2, opencode v2.4.2 source-verified; live part [LIVE-OFFEN]):
+    # the `subagent` tool ALWAYS runs in the background — it returns a sessionID
+    # at once and the report arrives later as its own message (new turn). Values:
+    # always | never (default; absent key = never = foreground/blocking dispatch).
+    subagent-background: always
     worker_control_tools: []             # IC-1: no verified worker-control tool
     structured_handoff: true
     handoff_format: "json"
     handoff_envelope_support: true
-    # Issue #265: all subagent() calls in one response run in parallel and the
-    # turn completes only when all finish — "BARRIER: Automatisch" is already
-    # documented in the Opencode parallel_pattern (delegation-syntax.yaml).
+    # Issue #265: all subagent() calls in one response run in parallel. Issue
+    # #1414: dispatch is always background (`subagent-background: always`), so
+    # there is NO automatic barrier — the orchestrator waits for the reports.
+    # OPEN (follow-up): `native-batch` / `barrier_collect: true` below still
+    # model a blocking batch and contradict `subagent-background: always`.
     fanout_mechanism: native-batch
     barrier_collect: true
     description: "Agent-Orchestrierung via subagent(agent=…) Dispatch, dateibasierte Agent-Registrierung."
@@ -279,10 +297,33 @@ capabilities:
     hooks: true                    # Antigravity hooks.json contract verified (issue #674 Phase 3.1) — mirrored via hook_protocol antigravity-hooks-json + translating adapter
     commands: true                 # .gemini/commands/*.toml (commands_dir/commands_ext/commands_format in ai-providers.yaml)
     runtime_gate: hook             # verified Antigravity hooks.json contract (hook_protocol antigravity-hooks-json)
+    # #1412 (IC-1412, OF-1 = B): gate per surface profile (ai-providers.yaml
+    # surface-profiles, selected via provider-options.Gemini.surface-profile).
+    # Fallback without selection, without a map entry for the selected profile,
+    # or with a null entry: runtime_gate above (null is NOT "unset"; default
+    # render unchanged). Values: hook | plugin | permission | advisory.
+    # antigravity: hook = documented hooks.json contract (#674); UNVERIFIED /
+    # [LIVE-OFFEN] at runtime (#860, AC-1412-5). gemini-cli: advisory -- the
+    # hook registration lives in `.agents/hooks.json` (Antigravity contract);
+    # no project-hook contract is verified for the CLI surface (fail-safe, not
+    # a claim that the CLI lacks hooks).
+    runtime-gate-by-surface:
+      antigravity: hook
+      gemini-cli: advisory
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
+    # Issue #1416 9a: permissions: global/UI only. Antigravity permission presets
+    # live in the app/CLI user settings (Settings > General > Global Permissions,
+    # per-project override under Settings > Projects; CLI fine-grained rules are
+    # user-level) -- see https://antigravity.google/docs/permissions
+    # (retrieved 2026-12-01). There is no project-file permission surface, and sync NEVER
+    # writes under ~/.gemini/antigravity-cli/ (repo containment).
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false       # no harness registers route_intent as a callable tool (conservative)
+    # #1395: `invoke_subagent` is injected into the primary role's tools only by the
+    # Antigravity surface profile (native-dispatch-tool: inject + dispatch_tool,
+    # ai-providers.yaml surface-profiles; UNVERIFIED / [LIVE-OFFEN] until #860).
+    # No provider-wide dispatch_tool here: default and Gemini-CLI output stay unchanged.
     native_agent_tools: ["define_subagent", "send_message", "invoke_subagent"]
     worker_control_tools: ["send_message"]  # IC-1: worker control (#1176)
     structured_handoff: true
@@ -332,7 +373,7 @@ capabilities:
     special_notes:
       - "Agenten müssen bei JEDER Session via define_subagent registriert werden."
       - ".gemini/agents/*.md werden laut Antigravity-Doku NICHT automatisch von Antigravity geladen (Gemini CLI lädt sie nativ); zur Laufzeit UNVERIFIED."
-      - "Ziel-Oberfläche (#1160, G4-1): Default-Output (agent-discovery: false in ai-providers.yaml) zielt auf die Gemini-CLI-Oberfläche .gemini/*; die Antigravity-Oberfläche .agents/* ist opt-in über agent-discovery: true. Default-Flip aufgeschoben bis zu einem Runtime-Probe (#854/#860)."
+      - "Ziel-Oberfläche (#1160, G4-1): Default-Output (agent-discovery: false in ai-providers.yaml) zielt auf die Gemini-CLI-Oberfläche .gemini/*; die Antigravity-Oberfläche .agents/* ist opt-in über agent-discovery: true. Explizite Profile (#1411, ADR-B): provider-options.Gemini.surface-profile = gemini-cli | antigravity. Default-Flip aufgeschoben bis zu einem Runtime-Probe (#1411/#860)."
       - "Offene Toolnamen-Inkonsistenz (G4-2, runtime-abhängig, aufgeschoben): agent-transform.tool-name-map nutzt das Antigravity-Vokabular (Read→view_file, Bash→run_command) auch für die CLI-Oberfläche (Mapping-Funktion in #1170 entfernt; Tool-Namen kommen aus `agent-transform.tool-name-map`)."
       - "Offene Toolnamen-Inkonsistenz (G4-3, runtime-abhängig, aufgeschoben): bash_tool_name (ai-providers.yaml) und terminal_tool.Gemini (provider-tools.yaml, gelesen von viz.py::_get_terminal_tool) sind code_execution, die tool-name-map setzt Bash→run_command."
       - "Kein dateibasiertes Agent-Inventar wie Claude Code."
@@ -470,12 +511,12 @@ capabilities:
   # Conservative baseline — Mammouth is a CLI-first tool (Plan/Build modes) whose
   # native orchestration surface is undocumented. Only capabilities backed by
   # config/ai-providers.yaml are enabled; everything orchestration-specific stays
-  # false until verified. `hooks: false` (issue #630): ai-providers.yaml sets
-  # has_hooks: true + hooks_dir (.mammouth/hooks) so config paths never collide
-  # with Claude's, but deliberately sets NO `hook_protocol` — whether Mammouth
-  # understands Claude Code's hook contract (JSON on stdin, PreToolUse/
-  # PostToolUse, exit-code-2-blocks) is unverified, so sync.py does not
-  # actually mirror hook scripts to it (see providers.py::provider_hooks_supported).
+  # false until verified. `hooks: false` (issue #630, #1417): ai-providers.yaml
+  # sets has_hooks: false and NO hooks_dir/hook_protocol (S-M1, 2026-12-01:
+  # github.com/mammouth-ai/code documents only in-process plugin hooks, no
+  # file-based `.mammouth/hooks` surface). Whether Mammouth understands Claude
+  # Code's hook contract is unverified, so sync.py mirrors no hook scripts to it
+  # (see providers.py::provider_hooks_supported).
   Mammouth:
     skills: true                        # skills_dir: .mammouth/skills (+ ai-providers capabilities)
     artifact-validation: true
@@ -539,19 +580,30 @@ capabilities:
     special_notes:
       - "CLI-first Tool mit Plan- (read-only) und Build-Modus (Ausführung)."
       - "Nativer `task`-Dispatch vorhanden (study 3.4); keine verifizierte parallele/Barrier-Subagent-Ausführung — fanout bleibt sequential-fallback."
-      - "Hooks-Pfade sind konfiguriert (.mammouth/hooks), aber ungespiegelt: kein verifiziertes hook_protocol (#630). MCP-Integration seit #857 konfiguriert (mcp-config.format: opencode-json, committed-file: mammouth.json)."
+      - "Keine verifizierte Hook-Oberfläche (S-M1, #1417, 2026-12-01: nur In-Process-Plugin-Hooks in mammouth-ai/code); has_hooks: false, kein .mammouth/hooks (#630). MCP-Integration seit #857 konfiguriert (mcp-config.format: opencode-json, committed-file: mammouth.json)."
 
   # Codex (OpenAI Codex CLI) — orchestration surface verified against the
   # official docs (V1/V4/V7/V8, 2026-09-04); dispatch/orchestration values are
   # verified-on. Restrained values and their verification dependency:
   # `hooks: false` is a MIRROR gate, not a capability gap — the Codex hook
   # payload contract IS verified (V1: stdin JSON, sync blocking, hooks.json +
-  # inline [hooks], 12 Claude-identical event names) but NOT 1:1
+  # inline [hooks]; the 2026-09-04 count of 12 event names is superseded by
+  # the event list in the 2026-12-01 refresh below) but NOT 1:1
   # Claude-compatible (continue/stopReason/suppressOutput unsupported for
   # PreToolUse/PermissionRequest; non-hash-trusted hooks are skipped until an
   # interactive /hooks review), so ai-providers.yaml sets no hook_protocol and
   # sync.py does not mirror hook scripts (#630 pattern, see
   # providers.py::provider_hooks_supported).
+  #
+  # Issue #1417 / #1412 data refresh -- Codex hooks docs
+  # https://developers.openai.com/codex/hooks (retrieved 2026-12-01).
+  # Current event list: SessionStart, SessionEnd, UserPromptSubmit,
+  # PreToolUse, PermissionRequest, PostToolUse, PreCompact, PostCompact,
+  # PreModelRequest, PostModelRequest, SubagentStart, SubagentStop, Stop,
+  # Interrupt. Hooks are enabled by default; the feature key is
+  # `[features].hooks` -- `codex_hooks` is only a deprecated alias. The
+  # mirror gate (`hooks: false`) is unchanged: it depends on ai-providers.yaml
+  # hook_protocol, not on this event list.
   Codex:
     skills: true                        # skills_dir: .agents/skills (+ ai-providers capabilities)
     artifact-validation: true

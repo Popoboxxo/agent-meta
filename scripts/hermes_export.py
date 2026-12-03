@@ -27,6 +27,13 @@ Personas reuse :func:`scripts.lib.standalone.render_standalone_agent`, so they
 stay byte-consistent with the ``standalone/`` export (fully resolved, no
 ``{{PLACEHOLDER}}`` left over, English-only).
 
+Install (issue #1409): copy or symlink the generated ``roles/`` directories
+into ``~/.hermes/skills/agent-meta`` (global, Hermes scans it natively), OR
+point Hermes at the pack without copying by adding the pack's ``roles``
+directory to ``skills.external_dirs`` in ``~/.hermes/config.yaml``. Skills
+loaded from a project checkout are untrusted by default; approve them with
+``hermes skills trust``. Details: ``docs/howto/hermes-skill-pack.md``.
+
 Usage (from agent-meta repo root)::
 
     python3 scripts/hermes_export.py --output /tmp/hermes-skillpack
@@ -134,6 +141,8 @@ _LEGACY_TIER_MAP = {"haiku": "fast", "sonnet": "balanced", "opus": "powerful"}
 # Maximum intent keywords folded into a SKILL.md description line (routing
 # hint for the consumer's trigger matching; the manifest keeps the full list).
 _MAX_SKILL_KEYWORDS = 8
+# Hermes skill category for all exported roles (issue #1409).
+_HERMES_CATEGORY = "agent-meta-roles"
 
 
 # ---------------------------------------------------------------------------
@@ -327,7 +336,11 @@ def _render_skill_md(role: str, meta: dict, version: str) -> str:
                     "role": role,
                     "tier": meta["tier"],
                     "source": f"agents/1-generic/{role}.md",
-                }
+                },
+                "hermes": {
+                    "category": _HERMES_CATEGORY,
+                    "tags": ["agent-meta", role],
+                },
             },
         }
     )
@@ -615,6 +628,12 @@ def _build_parser() -> argparse.ArgumentParser:
             "Export agent-meta roles as a Hermes skill pack: per-role "
             "SKILL.md + rendered persona, with abstract cost tiers only "
             "(no model IDs) in the manifest."
+        ),
+        epilog=(
+            "Install: copy/symlink roles/ into ~/.hermes/skills/agent-meta, "
+            "or add the pack's roles directory to skills.external_dirs in "
+            "~/.hermes/config.yaml. Approve project skills with "
+            "`hermes skills trust`. See docs/howto/hermes-skill-pack.md."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

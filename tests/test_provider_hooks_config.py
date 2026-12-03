@@ -20,18 +20,17 @@ def _load_providers() -> dict:
         return yaml.safe_load(f)
 
 
-def test_mammouth_has_its_own_hooks_dir_and_settings_file():
-    """Without an explicit hooks_dir/settings_file, sync_hooks()/
-    _init_provider_settings_json() silently default to Claude's paths
-    (.claude/hooks, .claude/settings.json) — Mammouth must not collide with Claude.
+def test_mammouth_declares_no_unverified_hooks_dir_and_has_own_settings_file():
+    """S-M1 (#1417, 2026-12-01): no file-based Mammouth hook surface is evidenced,
+    so has_hooks is false and no hooks_dir is reserved. The settings file must
+    still not collide with Claude's.
     """
     providers = _load_providers()["providers"]
     mammouth = providers["Mammouth"]
     claude = providers["Claude"]
-    assert mammouth.get("has_hooks") is True
-    assert mammouth.get("hooks_dir") == ".mammouth/hooks"
+    assert mammouth.get("has_hooks") is False
+    assert "hooks_dir" not in mammouth
     assert mammouth.get("settings_file") == "mammouth.json"
-    assert mammouth["hooks_dir"] != claude.get("hooks_dir", ".claude/hooks")
     assert mammouth["settings_file"] != claude["settings_file"]
 
 

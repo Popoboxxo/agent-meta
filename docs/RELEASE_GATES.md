@@ -33,8 +33,8 @@ ob ein Gate aktiv ist — das entscheidet jedes Gate-Script an seinem eigenen An
     my-project-custom-check.sh  # projekteigen — sync.py fasst das NIE an, muss zusätzlich in .allowed-gates stehen (issue #598)
 ```
 
-(`<hooks_dir>` = `.claude/hooks` bei Claude, `.mammouth/hooks` bei Mammouth — der einzige aktuell
-aktive Provider mit Hook-Unterstützung neben Claude, siehe `config/ai-providers.yaml: has_hooks`.)
+(`<hooks_dir>` = `.claude/hooks` bei Claude, `.agents/hooks` bei Gemini/Antigravity; Mammouth hat
+keine belegte Hook-Oberfläche (`has_hooks: false`), siehe `config/ai-providers.yaml: has_hooks`.)
 
 - Quelle der eingebauten Gates: `hooks/1-generic/release-gates/*.sh` in diesem Repo, layered wie
   jeder andere Hook (`2-platform` > `1-generic` > `0-external`, siehe

@@ -265,15 +265,17 @@ def test_reject_fields_violation_yields_a_finding() -> None:
     hand it a document whose violation is observable as an ERROR Finding.
     """
     config = copy.deepcopy(_PROVIDER_CONFIG)
-    config["Gemini"]["agent-transform"]["reject-fields"] = ["version"]
+    # `name` is always emitted; `version` is no longer a Gemini key since #1418
+    # (stripped into the provenance comment).
+    config["Gemini"]["agent-transform"]["reject-fields"] = ["name"]
 
     out, _ = _transform("Gemini", provider_config=config)
     contract = resolve_artifact_contract(config["Gemini"])
-    assert contract.reject_fields == {"version"}
+    assert contract.reject_fields == {"name"}
 
     findings = validate_artifact(out, contract, ".gemini/agents/orchestrator.md")
     errors = _errors(findings)
-    assert any("version" in f.message for f in errors), errors
+    assert any("'name'" in f.message for f in errors), errors
 
 
 def test_allowed_fields_violation_yields_a_finding_on_v2_surface() -> None:

@@ -1,0 +1,138 @@
+"""#1414 / IC-1414: ``subagent-background`` capability flag gates the
+background-dispatch paragraph of the orchestrator template (AC-1414-1/-2).
+
+Provider-agnostic: the gate is the capability flag, never a provider name.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import re
+import yaml
+
+from scripts.lib.agent_sync import _build_provider_vars
+from scripts.lib.delegation_syntax import DelegationSyntaxEngine
+from scripts.lib.log import SyncLog
+from scripts.lib.variables import strip_inactive_conditional_blocks, substitute
+
+_ROOT = Path(__file__).resolve().parent.parent
+_BASE = {
+    "SE_ENABLED": "false",
+    "VALIDATOR_ENABLED": "true",
+    "KNOWLEDGE_ENGINE_ENABLED": "false",
+    "DEVELOPER_TIERS_ENABLED": "false",
+}
+_MARKER = "Background-Dispatch (issue #1414)"
+_FORBIDDEN = re.compile(
+    r"BARRIER:?\s*automatisch|erst\s+wenn\s+alle\s+(?:Tasks\s+)?fertig|"
+    r"dispatch\s+blocking|KEINE\s+Completion-Notification|"
+    r"run_in_background:\s*false`\s+daher",
+    re.IGNORECASE,
+)
+
+
+def _capabilities() -> dict:
+    data = yaml.safe_load(
+        (_ROOT / "config" / "provider-capabilities.yaml").read_text(encoding="utf-8")
+    )
+    return data.get("capabilities", data)
+
+
+def _render(provider: str, flag_value: bool | None = None, monkeypatch=None) -> str:
+    template = (_ROOT / "agents" / "1-generic" / "orchestrator.md").read_text(
+        encoding="utf-8"
+    )
+    if flag_value is not None:
+        orig = DelegationSyntaxEngine.get_capabilities
+
+        def patched(self, prov):
+            caps = dict(orig(self, prov))
+            caps["subagent-background"] = "always" if flag_value else "never"
+            return caps
+
+        monkeypatch.setattr(DelegationSyntaxEngine, "get_capabilities", patched)
+    merged = _build_provider_vars(
+        {}, provider, dict(_BASE), _ROOT, active_set=frozenset()
+    )
+    rendered = substitute(template, merged, "test", SyncLog())
+    return strip_inactive_conditional_blocks(rendered, merged)
+
+
+def test_opencode_declares_always_background():
+    assert _capabilities()["Opencode"]["subagent-background"] == "always"
+
+
+def test_flag_values_are_restricted():
+    for provider, caps in _capabilities().items():
+        if isinstance(caps, dict) and "subagent-background" in caps:
+            assert caps["subagent-background"] in ("always", "never"), provider
+
+
+def test_provider_vars_resolve_flag_fail_safe(tmp_path):
+    merged = _build_provider_vars({}, "NotAProvider", {}, tmp_path, active_set=frozenset())
+    assert merged["SUBAGENT_BACKGROUND_ALWAYS"] == "false"
+
+
+def test_always_renders_wait_for_reports_paragraph(monkeypatch):
+    rendered = _render("Opencode", True, monkeypatch)
+    assert _MARKER in rendered
+    assert "SUBAGENT_BACKGROUND_ALWAYS" not in rendered
+    assert not _FORBIDDEN.search(rendered)
+
+
+def test_never_leaves_text_unchanged(monkeypatch):
+    rendered = _render("Opencode", False, monkeypatch)
+    assert _MARKER not in rendered
+    assert "SUBAGENT_BACKGROUND_ALWAYS" not in rendered
+    assert "{{#if" not in rendered
+
+
+def _providers_without_flag():
+    return sorted(
+        p for p, e in _capabilities().items()
+        if isinstance(e, dict) and "subagent-background" not in e
+    )
+
+
+@pytest.mark.parametrize("provider", _providers_without_flag())
+def test_provider_without_flag_text_unchanged(provider):
+    """Without the flag the render equals the template with the gate forced
+    closed: no background paragraph, original sync-contract/wait text kept."""
+    rendered = _render(provider)
+    assert _MARKER not in rendered
+    assert "Sync-Call-Vertrag (issue #506)" in rendered
+    assert "a synchronous tool call IS the hard interrupt (#265)" in rendered
+    assert "{{#unless" not in rendered and "{{/unless}}" not in rendered
+
+
+def test_always_drops_contradicting_sync_rules(monkeypatch):
+    rendered = _render("Opencode", True, monkeypatch)
+    assert "Sync-Call-Vertrag (issue #506)" not in rendered
+    assert "a synchronous tool call IS the hard interrupt" not in rendered
+    assert '<background-result kind="subagent">' in rendered
+
+
+def test_opencode_delegation_syntax_text_has_no_barrier_claim():
+    data = yaml.safe_load(
+        (_ROOT / "config" / "delegation-syntax.yaml").read_text(encoding="utf-8")
+    )
+    block = data["delegation_syntax"]["Opencode"]
+    text = yaml.safe_dump(block, allow_unicode=True)
+    assert not _FORBIDDEN.search(text)
+    assert "Ergebnisse als Array" not in text
+    assert "Reports abwarten" in text
+
+
+def test_rendered_opencode_orchestrator_has_no_banned_phrases():
+    rendered = _render("Opencode")
+    assert not _FORBIDDEN.search(rendered)
+    assert _MARKER in rendered
+
+
+def test_no_provider_name_branch_in_gate():
+    src = (_ROOT / "scripts" / "lib" / "agent_sync.py").read_text(encoding="utf-8")
+    start = src.index("'SUBAGENT_BACKGROUND_ALWAYS':")
+    expr = src[start:src.index("),", start) + 2]
+    assert "'subagent-background'" in expr
+    assert not re.search(r"Opencode|provider\s*==|provider\s+in\s", expr)

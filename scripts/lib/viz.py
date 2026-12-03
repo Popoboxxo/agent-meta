@@ -686,8 +686,13 @@ def get_gitignore_entries() -> list[str]:
     ]
 
 
-def _get_terminal_tool(provider: str, agent_meta_root: Path | None = None) -> str | None:
+def _get_terminal_tool(provider: str, agent_meta_root: Path | None = None,
+                       config: dict | None = None) -> str | None:
     """Return the terminal tool name for a provider.
+
+    With *config* (project config) the name comes from the resolved surface
+    view (``provider-options.<P>.surface-profile``, #1171); without it the
+    legacy lookup below is unchanged.
 
     Reads from config/provider-tools.yaml if available (legacy override path),
     falls back to config/ai-providers.yaml::bash_tool_name — the provider
@@ -695,6 +700,16 @@ def _get_terminal_tool(provider: str, agent_meta_root: Path | None = None) -> st
     """
     if agent_meta_root is None:
         return None
+    if config:
+        from .frontmatter import load_provider_tools_config
+        from .providers import load_provider_capabilities
+        from .providers import load_providers_config
+        from .surface_view import resolve_surface_view
+        return resolve_surface_view(
+            provider, config, load_providers_config(agent_meta_root, config),
+            load_provider_tools_config(agent_meta_root),
+            load_provider_capabilities(agent_meta_root),
+        ).get("terminal_tool")
     try:
         from .frontmatter import load_provider_tools_config
         cfg = load_provider_tools_config(agent_meta_root)
@@ -738,7 +753,8 @@ def _parse_agent_permissions(agent_content: str) -> dict[str, str]:
 def inject_viz_prompt_block(agent_content: str, role: str, provider: str,
                             viz_enabled: bool, model: str = "",
                             agent_meta_root: Path | None = None,
-                            viz_debug: bool = False) -> str:
+                            viz_debug: bool = False,
+                            config: dict | None = None) -> str:
     """Injiziere den Visualization-Prompt-Block in einen Agenten.
 
     Nutzt bevorzugt das native MCP-Tool `log_viz_event` oder als Fallback das
@@ -751,7 +767,7 @@ def inject_viz_prompt_block(agent_content: str, role: str, provider: str,
         return agent_content
 
     cli_cmd = f"python scripts/viz-logger.py --agent {role} --provider {provider}"
-    terminal_tool = _get_terminal_tool(provider, agent_meta_root)
+    terminal_tool = _get_terminal_tool(provider, agent_meta_root, config)
 
     perms = _parse_agent_permissions(agent_content)
     has_terminal = perms.get("bash") != "deny"

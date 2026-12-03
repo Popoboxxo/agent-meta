@@ -225,8 +225,8 @@ def test_claude_registration_path_unchanged(agent_meta_root, project_root):
     )
     entry = settings["hooks"]["PreToolUse"][0]
     assert entry["hooks"][0]["command"] == (
-        "AM_PROJECT_DIR=${CLAUDE_PROJECT_DIR} bash "
-        "${CLAUDE_PROJECT_DIR}/.claude/hooks/test-guard.sh"
+        'AM_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash '
+        '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/test-guard.sh'
     )
     assert not (project_root / ".agents" / "hooks.json").exists()
 

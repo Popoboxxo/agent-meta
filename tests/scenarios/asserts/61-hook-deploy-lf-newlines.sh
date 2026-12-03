@@ -35,7 +35,7 @@ grep -Fq '"newline": "\n"' "$REPO_ROOT/scripts/lib/io.py" \
 
 # Scan every deployed hook script across all provider hook dirs present.
 found=0
-for dir in .claude/hooks .agents/hooks .mammouth/hooks .codex/hooks; do
+for dir in .claude/hooks .agents/hooks .codex/hooks; do
     [ -d "$dir" ] || continue
     while IFS= read -r -d '' f; do
         found=$((found + 1))

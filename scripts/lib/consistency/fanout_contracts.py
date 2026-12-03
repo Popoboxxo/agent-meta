@@ -40,6 +40,10 @@ Checks:
 5. Native tool surface — ``tool-mediated``/``swarm`` mechanisms need a
    non-empty ``native_agent_tools`` list (a named tool must exist to
    dispatch/collect through).
+6. Dispatch-tool contract (#1395, ``fanout.dispatch-tool-missing``) — a
+   provider/surface profile that sets ``native-dispatch-tool: inject`` needs a
+   ``dispatch_tool`` that is in ``native_agent_tools`` and the whitelist
+   (see :mod:`.dispatch_tool_contract`).
 """
 from __future__ import annotations
 
@@ -51,6 +55,7 @@ from ..delegation_syntax import (
     DelegationSyntaxEngine,
 )
 from ..orchestration import BARRIER_ENTRY_MARKER
+from .dispatch_tool_contract import check_dispatch_tool_contract
 from .report import Finding, Severity
 
 _PROVIDER_CAPABILITIES = "config/provider-capabilities.yaml"
@@ -72,6 +77,22 @@ _SEQUENTIAL_FALLBACK_MARKERS = (
     "sequential",
     "sequentially",
 )
+
+
+def _dispatch_tool_findings(agent_meta_root: Path, capabilities: dict) -> list[Finding]:
+    """Rule ``fanout.dispatch-tool-missing`` (see ``dispatch_tool_contract``)."""
+    if not (agent_meta_root / "config" / "ai-providers.yaml").exists():
+        return []
+    from ..errors import SyncError
+    from ..frontmatter import load_provider_tools_config
+    from ..providers import load_providers_config
+
+    try:
+        registry = load_providers_config(agent_meta_root)
+    except (SyncError, OSError):
+        return []
+    return check_dispatch_tool_contract(
+        registry, capabilities, load_provider_tools_config(agent_meta_root))
 
 
 def check_fanout_backend_contract(agent_meta_root: Path) -> list[Finding]:
@@ -246,6 +267,12 @@ def check_fanout_backend_contract(agent_meta_root: Path) -> list[Finding]:
                 "Declare the dispatch/collect tools in native_agent_tools, or "
                 "downgrade to sequential-fallback.",
             ))
+
+    # ── 6. Dispatch-tool contract (#1395): only surfaces that set
+    #    `native-dispatch-tool: inject` are checked (data-driven, no provider
+    #    name). Skipped when there is no usable capability/provider registry.
+    if capabilities:
+        findings += _dispatch_tool_findings(agent_meta_root, capabilities)
 
     # ── 4. §7 marker drift (registry-independent — runs even when the
     #    capabilities registry is unusable) ──────────────────────────────

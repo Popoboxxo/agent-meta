@@ -3,9 +3,11 @@
 
 Issue #1238b1: importable replacement for the inline Python verdict.  Issue
 #1275a adds protected submodule paths; #1275b routes the configured effective
-list from the config module as JSON.  Any error produces no ALLOW verdict, so
-the shell caller blocks (fail closed).  This is a convention boundary, not a
-security boundary.
+list from the config module as JSON.  Issue #1415 adds harness extra roots
+(payload ``scratchpad_dir`` and ``additionalDirectories`` from configured
+non-repo-local settings files), accepted only strictly below a system temp
+root.  Any error produces no ALLOW verdict, so the shell caller blocks (fail
+closed).  This is a convention boundary, not a security boundary.
 """
 import json
 import os
@@ -115,8 +117,126 @@ def protected_roots(root, configured=None):
     return roots
 
 
-def path_verdict(root, workdir, sink_enabled, sink_path, raw, protected_paths=None):
-    """Return ALLOW, BLOCK_SINK, BLOCK_PROTECTED or BLOCK for one target."""
+def system_temp_roots(environ=None):
+    """Return the realpath set of system temp roots (issue #1415, IC-1415).
+
+    System temp = {/tmp, /var/tmp, $TMPDIR}. A ``$TMPDIR`` that is relative,
+    ``/``, ``$HOME`` or an ancestor of ``$HOME`` is ignored so an odd
+    environment can never turn the whole home or filesystem into "temp".
+    """
+    environ = os.environ if environ is None else environ
+    home = _home_real(environ)
+    roots = set()
+    for candidate in ("/tmp", "/var/tmp", environ.get("TMPDIR") or ""):
+        if not candidate or not os.path.isabs(candidate):
+            continue
+        real = os.path.realpath(candidate)
+        if real == os.path.realpath(os.sep):
+            continue
+        if home and within(real, home):
+            continue
+        roots.add(real)
+    return roots
+
+
+def _home_real(environ=None):
+    environ = os.environ if environ is None else environ
+    home = environ.get("HOME") or ""
+    return os.path.realpath(home) if os.path.isabs(home) else ""
+
+
+def extra_root_error(candidate, temp_roots, home):
+    """Return why *candidate* may not be an extra write root, else None.
+
+    Rules (component-wise via :func:`within`, after ``realpath`` so a symlink
+    cannot escape): absolute only; never ``/``; never ``$HOME`` or one of its
+    ancestors; never a system temp root itself; strictly below one of
+    *temp_roots*.
+    """
+    if not isinstance(candidate, str) or not candidate:
+        return "empty or not a string"
+    if any(ord(ch) < 32 for ch in candidate):
+        return "control character"
+    if not os.path.isabs(candidate):
+        return "not an absolute path"
+    real = os.path.realpath(candidate)
+    if real == os.path.realpath(os.sep):
+        return "filesystem root"
+    if home and within(real, home):
+        return "home directory or one of its ancestors"
+    if any(os.path.normcase(real) == os.path.normcase(t) for t in temp_roots):
+        return "a system temp root itself"
+    if not any(within(t, real) for t in temp_roots):
+        return "not below a system temp root (/tmp, /var/tmp, $TMPDIR)"
+    return None
+
+
+def accepted_extra_roots(scratchpad, additional, environ=None):
+    """Return the realpaths of the extra roots that pass the contract.
+
+    *scratchpad* is the payload ``scratchpad_dir`` (``""`` = none or opted
+    out). *additional* is the config module's list of
+    ``{"source": <realpath of settings file>, "root": <entry>}`` objects.
+    An additional entry is dropped when its source file lies inside ANY
+    candidate extra root: a settings file the agent can reach with a
+    contained write must never widen the jail (self-extension guard).
+    Rejections are reported on stderr; they never block by themselves.
+    """
+    temp_roots = system_temp_roots(environ)
+    home = _home_real(environ)
+    accepted = []
+    candidates = []
+    if scratchpad:
+        error = extra_root_error(scratchpad, temp_roots, home)
+        if error is None:
+            accepted.append(os.path.realpath(scratchpad))
+        else:
+            print(
+                "REPO_CONTAINMENT: warning: payload scratchpad_dir %r ignored (%s)."
+                % (scratchpad, error),
+                file=sys.stderr,
+            )
+        if os.path.isabs(scratchpad):
+            candidates.append(os.path.realpath(scratchpad))
+    entries = []
+    for item in additional or []:
+        if not isinstance(item, dict):
+            raise ValueError("extra root entries must be objects")
+        source, root = item.get("source"), item.get("root")
+        if not isinstance(source, str) or not isinstance(root, str):
+            raise ValueError("extra root entries need string source/root")
+        entries.append((source, root))
+        if os.path.isabs(root):
+            candidates.append(os.path.realpath(root))
+    for source, root in entries:
+        if any(within(c, os.path.realpath(source)) for c in candidates):
+            print(
+                "REPO_CONTAINMENT: warning: additionalDirectories from %r ignored "
+                "(the source lies inside an extra write root)." % source,
+                file=sys.stderr,
+            )
+            continue
+        error = extra_root_error(root, temp_roots, home)
+        if error is None:
+            accepted.append(os.path.realpath(root))
+        else:
+            print(
+                "REPO_CONTAINMENT: warning: additionalDirectories entry %r from %r "
+                "ignored (%s)." % (root, source, error),
+                file=sys.stderr,
+            )
+    return accepted
+
+
+def path_verdict(
+    root, workdir, sink_enabled, sink_path, raw, protected_paths=None, extra_roots=()
+):
+    """Return ALLOW, BLOCK_SINK, BLOCK_PROTECTED or BLOCK for one target.
+
+    *extra_roots* are already-accepted realpaths (see
+    :func:`accepted_extra_roots`); they are consulted only after the
+    protected-path and tmp-sink gates, so they never reopen either.
+    """
     if not raw:
         return "BLOCK"
 
@@ -136,13 +256,22 @@ def path_verdict(root, workdir, sink_enabled, sink_path, raw, protected_paths=No
     if within(root, target):
         return "ALLOW"
 
+    for extra_root in extra_roots:
+        if within(extra_root, target):
+            return "ALLOW"
+
     return "BLOCK"
 
 
 def main(argv: list[str], stdin: str) -> int:
-    """Print ALLOW, BLOCK_SINK, BLOCK_PROTECTED or BLOCK for one write target."""
+    """Print ALLOW, BLOCK_SINK, BLOCK_PROTECTED or BLOCK for one write target.
+
+    argv: root workdir sink_enabled sink_path target [protected_json
+    [scratchpad_dir extra_roots_json]] -- the last two (issue #1415) are
+    optional together; an empty scratchpad means "none / opted out".
+    """
     del stdin
-    if len(argv) not in (5, 6):
+    if len(argv) not in (5, 6, 8):
         return 1
     root = os.path.realpath(argv[0])
     workdir = os.path.realpath(argv[1])
@@ -150,13 +279,20 @@ def main(argv: list[str], stdin: str) -> int:
     sink_path = argv[3]
     raw = argv[4]
     protected_paths = None
+    extra_roots = []
     try:
-        if len(argv) == 6:
+        if len(argv) >= 6:
             protected_paths = json.loads(argv[5])
             if protected_paths is not None and not isinstance(protected_paths, list):
                 return 1
+        if len(argv) == 8:
+            additional = json.loads(argv[7])
+            if not isinstance(additional, list):
+                return 1
+            extra_roots = accepted_extra_roots(argv[6], additional)
         verdict = path_verdict(
-            root, workdir, sink_enabled, sink_path, raw, protected_paths
+            root, workdir, sink_enabled, sink_path, raw, protected_paths,
+            extra_roots,
         )
     except Exception:
         return 1

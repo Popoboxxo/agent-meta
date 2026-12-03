@@ -59,26 +59,34 @@ WRAPPER_TEMPLATES: frozenset[str] = frozenset({"provider-expert"})
 
 PROVIDER_TOOLS_CONFIG = "config/provider-tools.yaml"
 
-_provider_tools_cache: dict | None = None
+# Cache keyed by resolved agent-meta root; ``None`` means "reset" (tests).
+_provider_tools_cache: dict[str, dict] | None = None
 
 def load_provider_tools_config(agent_meta_root: Path) -> dict:
-    """Load config/provider-tools.yaml. Returns empty dict if unavailable."""
+    """Load config/provider-tools.yaml. Returns empty dict if unavailable.
+
+    Results are cached per resolved root, so a (possibly empty) result for one
+    root never leaks into a lookup for another.
+    """
     global _provider_tools_cache
-    if _provider_tools_cache is not None:
-        return _provider_tools_cache
-    try:
-        config_path = agent_meta_root / PROVIDER_TOOLS_CONFIG
-        if config_path.exists():
-            if _YAML_AVAILABLE:
-                with open(config_path, encoding="utf-8") as f:
-                    _provider_tools_cache = yaml_safe_load(f) or {}
-            else:
-                _provider_tools_cache = {}
-        else:
-            _provider_tools_cache = {}
-    except Exception:  # noqa: BLE001
+    if _provider_tools_cache is None:
         _provider_tools_cache = {}
-    return _provider_tools_cache
+    try:
+        key = str(Path(agent_meta_root).resolve())
+    except Exception:  # noqa: BLE001
+        key = str(agent_meta_root)
+    if key in _provider_tools_cache:
+        return _provider_tools_cache[key]
+    result: dict = {}
+    try:
+        config_path = Path(agent_meta_root) / PROVIDER_TOOLS_CONFIG
+        if config_path.exists() and _YAML_AVAILABLE:
+            with open(config_path, encoding="utf-8") as f:
+                result = yaml_safe_load(f) or {}
+    except Exception:  # noqa: BLE001
+        result = {}
+    _provider_tools_cache[key] = result
+    return result
 
 def _fm_inner(fm_block: str) -> str:
     """Strip the surrounding ``---`` delimiters from a frontmatter block.

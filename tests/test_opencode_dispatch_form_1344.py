@@ -286,6 +286,29 @@ def _normalize(rendered: str) -> str:
     return _neutralize_extension_hook_lines(_neutralize_version_metadata(rendered))
 
 
+#: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
+#: frontmatter keys moved into the ``<!-- agent-meta-provenance ... -->``
+#: comment (values preserved there). Only Gemini is normalized this way; every
+#: other key and byte stays exactly compared.
+_GEMINI_STRIPPED_FM_KEYS = ("version", "hint", "prompt_mode", "generated-from", "based-on")
+_PROVENANCE_COMMENT = re.compile(r"<!--\s*agent-meta-provenance.*?-->\n?", re.DOTALL)
+
+
+def _strip_gemini_bookkeeping(rendered: str) -> str:
+    """Drop the #1418 bookkeeping frontmatter keys and the provenance comment."""
+    # Removing the comment leaves its surrounding blank line(s); collapse only
+    # the join point so a single blank line separates the neighbours again.
+    text = re.sub(r"\n{3,}", "\n\n", _PROVENANCE_COMMENT.sub("", rendered))
+    if not text.startswith("---"):
+        return text
+    fm_end = text.find("\n---", 3)
+    if fm_end == -1:
+        return text
+    keys = "|".join(re.escape(k) for k in _GEMINI_STRIPPED_FM_KEYS)
+    front = re.sub(rf"(?m)^(?:{keys}):[^\n]*\n(?:[ \t]+[^\n]*\n)*", "", text[: fm_end + 1])
+    return front + text[fm_end + 1 :]
+
+
 @pytest.mark.parametrize("provider", _NON_OPENCODE_PROVIDERS)
 def test_other_provider_render_byte_identical_to_baseline(
     provider: str, tmp_path: Path, baseline_root: Path
@@ -296,6 +319,9 @@ def test_other_provider_render_byte_identical_to_baseline(
     Extension-Hook capability delta."""
     now = _render_orchestrator(provider, tmp_path / "now", REPO_ROOT)
     base = _render_orchestrator(provider, tmp_path / "base", baseline_root)
+    if provider == "Gemini":
+        now = _strip_gemini_bookkeeping(now)
+        base = _strip_gemini_bookkeeping(base)
     assert _normalize(now) == _normalize(base)
 
 

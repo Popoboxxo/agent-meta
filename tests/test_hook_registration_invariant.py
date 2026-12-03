@@ -225,8 +225,8 @@ def test_generated_claude_commands_are_anchored(tmp_path):
     commands = _commands(settings)
     assert commands, "sanity: at least one hook must be registered"
     prefix = (
-        "AM_PROJECT_DIR=${CLAUDE_PROJECT_DIR} bash "
-        "${CLAUDE_PROJECT_DIR}/.claude/hooks/"
+        'AM_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash '
+        '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/'
     )
     assert all(c.startswith(prefix) for c in commands), commands
 
@@ -286,8 +286,8 @@ def test_existing_entry_is_clean_replaced_not_duplicated(tmp_path, old_command):
     settings = json.loads(settings_path.read_text(encoding="utf-8"))
     commands = _commands(settings)
     prefix = (
-        "AM_PROJECT_DIR=${CLAUDE_PROJECT_DIR} bash "
-        "${CLAUDE_PROJECT_DIR}/.claude/hooks/"
+        'AM_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash '
+        '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/'
     )
     assert all(c.startswith(prefix) for c in commands), commands
     assert len(commands) == len(set(commands)), f"duplicate entries: {commands}"
@@ -302,8 +302,8 @@ def test_anchor_key_emits_adapter_env_without_provider_branch():
     assert _hook_settings_command(
         "x.sh", ".testprov/hooks", "${TEST_PROJECT_DIR}"
     ) == (
-        "AM_PROJECT_DIR=${TEST_PROJECT_DIR} bash "
-        "${TEST_PROJECT_DIR}/.testprov/hooks/x.sh"
+        'AM_PROJECT_DIR="${TEST_PROJECT_DIR}" bash '
+        '"${TEST_PROJECT_DIR}"/.testprov/hooks/x.sh'
     )
 
 

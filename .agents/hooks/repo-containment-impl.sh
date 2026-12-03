@@ -1,6 +1,6 @@
 #!/bin/bash
-# version: 1.10.0
-# changelog: 1.10.0: issue #1275b -- resolve repo_containment.protected_paths with the syncer's default-replace-plus-gitmodules merge contract, emit the effective list as one JSON line, forward it to the path module as a single quoted argv without eval/splitting, fail safe to defaults plus gitmodules on invalid/unreadable config, and describe .gitmodules as conditional; 1.9.0: issue #1275a -- block Write/Edit/NotebookEdit and detected Bash writes under external/, .agent-meta/ and existing .gitmodules submodule paths; AM_ALLOW_PROTECTED_WRITE=1 bypasses only the protected-path gate, never root containment or the tmp-sink rule; mirror the decision in the non-deployed kernel and pin hook/kernel parity; convention boundary only; 1.8.0: issue #1238b1 -- extract config resolution, path verdicts and Bash write-target detection into flat hook_containment_*.py modules deployed beside hook_common.sh; preserve output, exit codes and fail-closed behavior, with only the trivial realpath -c one-liner retained; 1.7.0: issue #1251 -- fixed jail root and Bash variable expansion use adapter-owned AM_PROJECT_DIR exclusively; deployment-layout and payload-anchor fallbacks remain unchanged; 1.6.1: issue #1161 Pkt5 -- all payload fields are read in ONE hook_json_get_many parse (ok-trailer fail-closed check) instead of five separate field-read interpreter starts; the hook_json_usable / hook_known_tool_name fail-closed probes are unchanged; 1.6.0: issue #1151 (audit G1) -- NotebookEdit (tool_input.notebook_path) and MultiEdit are judged like Edit, PowerShell like Bash (F6-01); '~', '$HOME' and '${HOME}' targets are expanded, and curl -o/--output/--output-dir, wget -O/-o/-a/-P, tar -C (extract) / -f (create), unzip -d and git clone <dir> are write targets (F6-06); cd/pushd/popd are tracked: a relative target is judged against every directory the command may be in ('&&' moves it, any other separator keeps the old one too) and an unresolvable cd target blocks a later relative write (F6-07); a cd inside $(...) or a '( ... )' subshell is scoped to it and does not move the outer command, the hook-environment project-dir variable and $PWD (current directory set) are resolved as cd/write targets, and an old-style tar cluster ('tar cf /etc/x.tar .') yields its -f/-C values (review follow-up); bodies of $(...)/backtick substitutions are scanned (shared splitter, F6-03); the provider placeholder is no longer spelled out in a comment the sync-time replace rewrote (F6-12).
+# version: 1.11.0
+# changelog: 1.11.0: issue #1415 -- harness extra write roots: the payload scratchpad_dir (gated by repo_containment.allow-harness-scratchpad, default true) and permissions.additionalDirectories read only from repo_containment.extra-roots-sources settings files outside the project root are allowed ONLY strictly below a system temp root (/tmp, /var/tmp, $TMPDIR; realpath, component-wise, never /, $HOME or a temp root itself); repo-local sources are ignored with a warning; protected-path and tmp-sink gates still win; convention boundary only; 1.10.0: issue #1275b -- resolve repo_containment.protected_paths with the syncer's default-replace-plus-gitmodules merge contract, emit the effective list as one JSON line, forward it to the path module as a single quoted argv without eval/splitting, fail safe to defaults plus gitmodules on invalid/unreadable config, and describe .gitmodules as conditional; 1.9.0: issue #1275a -- block Write/Edit/NotebookEdit and detected Bash writes under external/, .agent-meta/ and existing .gitmodules submodule paths; AM_ALLOW_PROTECTED_WRITE=1 bypasses only the protected-path gate, never root containment or the tmp-sink rule; mirror the decision in the non-deployed kernel and pin hook/kernel parity; convention boundary only; 1.8.0: issue #1238b1 -- extract config resolution, path verdicts and Bash write-target detection into flat hook_containment_*.py modules deployed beside hook_common.sh; preserve output, exit codes and fail-closed behavior, with only the trivial realpath -c one-liner retained; 1.7.0: issue #1251 -- fixed jail root and Bash variable expansion use adapter-owned AM_PROJECT_DIR exclusively; deployment-layout and payload-anchor fallbacks remain unchanged; 1.6.1: issue #1161 Pkt5 -- all payload fields are read in ONE hook_json_get_many parse (ok-trailer fail-closed check) instead of five separate field-read interpreter starts; the hook_json_usable / hook_known_tool_name fail-closed probes are unchanged; 1.6.0: issue #1151 (audit G1) -- NotebookEdit (tool_input.notebook_path) and MultiEdit are judged like Edit, PowerShell like Bash (F6-01); '~', '$HOME' and '${HOME}' targets are expanded, and curl -o/--output/--output-dir, wget -O/-o/-a/-P, tar -C (extract) / -f (create), unzip -d and git clone <dir> are write targets (F6-06); cd/pushd/popd are tracked: a relative target is judged against every directory the command may be in ('&&' moves it, any other separator keeps the old one too) and an unresolvable cd target blocks a later relative write (F6-07); a cd inside $(...) or a '( ... )' subshell is scoped to it and does not move the outer command, the hook-environment project-dir variable and $PWD (current directory set) are resolved as cd/write targets, and an old-style tar cluster ('tar cf /etc/x.tar .') yields its -f/-C values (review follow-up); bodies of $(...)/backtick substitutions are scanned (shared splitter, F6-03); the provider placeholder is no longer spelled out in a comment the sync-time replace rewrote (F6-12).
 # Real repo-containment ("prison mode") logic. NOT a standalone hook —
 # invoked by repo-containment.sh (thin self-health wrapper, issue #630), which
 # pipes the PreToolUse JSON payload to this script's stdin after syntax-
@@ -245,10 +245,11 @@ _P_FAIL=0
   IFS= read -r -d '' _P_NOTEBOOK_PATH || _P_FAIL=1
   IFS= read -r -d '' _P_COMMAND       || _P_FAIL=1
   IFS= read -r -d '' _P_CWD           || _P_FAIL=1
+  IFS= read -r -d '' _P_SCRATCHPAD    || _P_FAIL=1
   IFS= read -r -d '' _P_TRAILER       || _P_FAIL=1
 } < <(hook_json_get_many "$INPUT" \
        tool_name tool_input.file_path tool_input.notebook_path \
-       tool_input.command cwd)
+       tool_input.command cwd scratchpad_dir)
 if [ "$_P_FAIL" -ne 0 ] || [ "${_P_TRAILER:-}" != "ok" ]; then
   echo "REPO_CONTAINMENT: empty or unparseable PreToolUse payload (cannot read fields)." >&2
   echo "Failing closed so an unknown tool call cannot write outside the repo root." >&2
@@ -262,6 +263,10 @@ if [ -z "$FILE_PATH" ]; then
 fi
 BASH_CMD="$_P_COMMAND"
 CWD_RAW="$_P_CWD"
+# Issue #1415: harness-provided scratchpad (payload field). It is only a
+# CANDIDATE extra root; hook_containment_path.py accepts it strictly below a
+# system temp root and never as /, $HOME or a temp root itself.
+PAYLOAD_SCRATCHPAD="$_P_SCRATCHPAD"
 
 # Empty/malformed payload -> fail CLOSED: a containment guard cannot tell a
 # benign non-tool event from a truncated payload, so an unevaluable payload
@@ -576,7 +581,7 @@ CONFIG_FILE="$REPO_ROOT/.meta-config/project.yaml"
 # on one physical line and is passed to the path module as one quoted argv.
 read_effective_containment() {
   "$_PY" "$SCRIPT_DIR/lib/hook_containment_config.py" "$1" "$2" \
-    "--include-protected-paths"
+    "--include-protected-paths" "--include-extra-roots"
 }
 
 CONFIG_OUT="$(read_effective_containment "$CONFIG_FILE" "$PROVIDER")"
@@ -585,6 +590,9 @@ SINK_ENABLED="1"
 SINK_PATH=".tmp"
 SCRATCH_PATH=""
 PROTECTED_PATHS_JSON="null"
+# Issue #1415 safe side: without reader output no extra root is accepted.
+HARNESS_SCRATCHPAD="0"
+EXTRA_ROOTS_JSON="[]"
 while IFS='=' read -r _key _value; do
   case "$_key" in
     ENABLED) ENABLED="$_value" ;;
@@ -592,6 +600,8 @@ while IFS='=' read -r _key _value; do
     SINK_PATH) SINK_PATH="$_value" ;;
     SCRATCH_PATH) SCRATCH_PATH="$_value" ;;
     PROTECTED_PATHS_JSON) PROTECTED_PATHS_JSON="$_value" ;;
+    HARNESS_SCRATCHPAD) HARNESS_SCRATCHPAD="$_value" ;;
+    EXTRA_ROOTS_JSON) EXTRA_ROOTS_JSON="$_value" ;;
   esac
 done < <(printf '%s\n' "$CONFIG_OUT")
 
@@ -608,6 +618,13 @@ fi
 # tests/test_repo_containment_hook.py::test_hook_sink_matches_tmp_paths).
 SINK_ABS="$(resolve_realpath "$REPO_ROOT/$SINK_PATH")"
 
+# Issue #1415: the scratchpad candidate is forwarded only while
+# repo_containment.allow-harness-scratchpad is on.
+SCRATCHPAD_ROOT=""
+if [ "$HARNESS_SCRATCHPAD" = "1" ]; then
+  SCRATCHPAD_ROOT="$PAYLOAD_SCRATCHPAD"
+fi
+
 # enabled: false -> no enforcement at all (spec §4.1).
 if [ "$ENABLED" != "1" ]; then
   exit 0
@@ -621,6 +638,8 @@ fi
 # <repo root>/<tmp-sink.path> is allowed ONLY while the sink is enabled — a
 # disabled sink excludes its own subtree even though that subtree physically
 # sits inside the root (`.tmp` with sink -> 0, `.tmp` without sink -> 2).
+# Issue #1415: after those gates, a target below an accepted harness extra
+# root (scratchpad_dir / additionalDirectories, system temp only) is allowed.
 # Everything else is BLOCK.
 # Uses os.path.realpath so symlinks pointing outside the root are refused
 # too; realpath also normalises a not-yet-existing Write target (equivalent
@@ -631,7 +650,7 @@ containment_verdict() {
   # selects the path module's legacy defaults + existing .gitmodules fallback.
   "$_PY" "$SCRIPT_DIR/lib/hook_containment_path.py" \
     "$REPO_ROOT" "$WORKDIR" "$SINK_ENABLED" "$SINK_PATH" "$1" \
-    "$PROTECTED_PATHS_JSON"
+    "$PROTECTED_PATHS_JSON" "$SCRATCHPAD_ROOT" "$EXTRA_ROOTS_JSON"
 }
 
 # How the anchor was obtained, for block messages (the no-root message keeps
@@ -680,6 +699,9 @@ block_write() {
     else
       echo "  allowed:   paths under $REPO_ROOT (the tmp-sink subtree $SINK_ABS is disabled)" >&2
     fi
+    echo "  extra:     harness roots (scratchpad_dir, additionalDirectories from" >&2
+    echo "             repo_containment.extra-roots-sources) count only below /tmp," >&2
+    echo "             /var/tmp or \$TMPDIR (issue #1415)" >&2
     echo "  anchor:    $WORKDIR            ($(anchor_label))" >&2
     echo "  repair:    write inside $REPO_ROOT (or its tmp-sink), or re-run" >&2
     echo "             \`python scripts/sync.py\` in the project" >&2

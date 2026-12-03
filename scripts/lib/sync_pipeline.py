@@ -87,6 +87,8 @@ from lib.gitignore import (
     compute_base_gitignore_entries,
     filter_redundant_provider_entries,
     framework_baseline_entries,
+    project_memory_in_use,
+    with_agent_memory_keep,
 )
 from lib.hook_plugins import sync_hook_lib, sync_release_gates
 from lib.hooks import sync_hooks
@@ -348,7 +350,10 @@ def _sync_stage_claude_base(
         provider_config.get(p, {}).get("has_dedicated_context_file", False)
         for p in providers
     )
-    gitignore_cfg = config.get("gitignore", {})
+    # `memory: project` agents keep `.claude/agent-memory/` versionable (#1420).
+    gitignore_cfg = with_agent_memory_keep(
+        config.get("gitignore", {}), project_memory_in_use(agent_meta_root, config)
+    )
     # Base entries of the managed .gitignore block (local/generated/settings
     # categories, custom entries and — when gitignore.ignore-provider-dirs is
     # enabled — whole provider-root directories). Extracted to lib/gitignore.py

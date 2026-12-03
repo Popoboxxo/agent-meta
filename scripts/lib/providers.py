@@ -16,6 +16,7 @@ from .io import (
     load_yaml_cached,
 )
 from .runtime_gate import weakest_runtime_gate_tier
+from .surface_view import apply_surface_profiles
 
 _logger = logging.getLogger(__name__)
 
@@ -359,8 +360,10 @@ def load_providers_config(
     ``surface-version``.
 
     When *project_config* is given, the project ``provider-options`` surface
-    overrides are applied **before** surface resolution (D1/D2) so every
-    consumer of the resolved config agrees. ``project_config=None`` (the
+    overrides and the selected ``surface-profile`` (#1411, see
+    ``lib.surface_view``; an unknown profile raises ``UnknownSurfaceProfile``)
+    are applied **before** surface resolution (D1/D2) so every consumer of the
+    resolved config agrees. ``project_config=None`` (the
     default) is a strict no-op that keeps the v1 output byte-frozen (D5).
     """
     if not _YAML_AVAILABLE and (agent_meta_root / PROVIDERS_CONFIG_YAML).exists():
@@ -448,6 +451,10 @@ def load_providers_config(
     providers = data.get("providers", data)
     if project_config is not None:
         providers = _apply_project_surface_overrides(providers, project_config)
+        # #1411 (ADR-B): the selected surface profile overlays the entry after
+        # the explicit project overrides (profile wins) and before the
+        # surface-version resolution; no selection = strict no-op.
+        providers = apply_surface_profiles(providers, project_config)
     providers = _apply_surface_format_selection(providers)
     providers = _apply_surface_mechanism_selection(providers)
     return _apply_surface_aux_selection(providers)

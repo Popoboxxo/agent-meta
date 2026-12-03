@@ -211,8 +211,13 @@ def _build_connection_entry(
     fmt: str | None = None,
     *,
     resolve_interpreter: bool = False,
+    mcp_entry: dict | None = None,
 ) -> dict:
     """Convert a registry connection block to a provider-config dict.
+
+    ``mcp_entry`` carries the per-format shape flags of the provider's
+    ``mcp-config.mcp-entry`` block (#1416 9b): ``omit-type: true`` drops the
+    ``type`` key of stdio entries (data-driven, default ``false``).
 
     ``resolve_interpreter`` opt-in (#1080/D17): only a gitignored/local output
     may substitute a host-local interpreter fallback; the default keeps the
@@ -235,7 +240,8 @@ def _build_connection_entry(
         declared as ``transport: "sse"`` and stdio is inferred from ``command``
         (F11/KC-1).
       - ``claude-settings`` / ``gemini-settings`` / ``zcode-json`` /
-        ``codex-toml-mcp``: generic ``type`` + ``url``/``headers`` shape.
+        ``codex-toml-mcp``: generic ``type`` + ``url``/``headers`` shape
+        (stdio ``type`` omitted under ``mcp-entry.omit-type``, e.g. Gemini).
     """
     conn_type = conn.get("type", "")
     orig_type = conn_type
@@ -265,7 +271,9 @@ def _build_connection_entry(
         if orig_type == "sse":
             entry["transport"] = "sse"
     else:
-        entry["type"] = conn_type
+        omit_type = isinstance(mcp_entry, dict) and mcp_entry.get("omit-type") is True
+        if not (omit_type and orig_type == "stdio"):
+            entry["type"] = conn_type
         if "enabled-flag" in traits:
             entry["enabled"] = True
 
@@ -319,6 +327,7 @@ def _build_mcp_entries(
     provider: str = "",
     *,
     resolve_interpreter: bool = False,
+    mcp_entry: dict | None = None,
 ) -> dict:
     """Build a {server_name: config_dict} map for insertion into provider configs.
 
@@ -339,7 +348,7 @@ def _build_mcp_entries(
         if not conn:
             continue
         entries[server_name] = _build_connection_entry(
-            conn, secrets, fmt, resolve_interpreter=resolve_interpreter
+            conn, secrets, fmt, resolve_interpreter=resolve_interpreter, mcp_entry=mcp_entry
         )
     return entries
 
@@ -779,6 +788,7 @@ def generate_provider_configs(
         mcp_cfg = {}
 
     fmt = mcp_cfg.get("format")
+    mcp_entry = mcp_cfg.get("mcp-entry")
     committed_file = mcp_cfg.get("committed-file")
     secrets_file = mcp_cfg.get("secrets-file")
 
@@ -835,6 +845,7 @@ def generate_provider_configs(
         fmt=fmt,
         provider=provider,
         resolve_interpreter=_is_gitignored_target(safe_path(project_root, committed_file)),
+        mcp_entry=mcp_entry,
     )
     # Local/secrets outputs are gitignored by contract, so the host-local
     # interpreter fallback is safe there (#1080/D17). The committed file above
@@ -848,6 +859,7 @@ def generate_provider_configs(
             fmt=fmt,
             provider=provider,
             resolve_interpreter=True,
+            mcp_entry=mcp_entry,
         )
         if secrets
         else {}

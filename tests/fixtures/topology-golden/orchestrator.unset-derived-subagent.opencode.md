@@ -376,7 +376,7 @@ subagent(agent="<agent_bg>", description="<desc>", prompt="<task>")
 
 **Communication:** before "[task] → [agent] (reason)"; after "[agent]: [result]. Next: [...]". FANOUT>4 → confirmation.
 
-**Sync-Call-Vertrag (issue #506):** Bei synchronen Calls (`run_in_background: false`) endet der Worker-Turn mit dem vollständigen Endergebnis — nie mit einem 'waiting'-Platzhalter (abgesichert durch den Background-Process Guard der Worker-Templates). Der Orchestrator erwartet KEINE Completion-Notification nach Turn-Ende. Langlaufende Übergaben → asynchroner Call (`run_in_background: true`); dessen Ergebnis kommt als Completion-Notification.**Hinweis (laut Plattform-Doku, in diesem Repo nicht verifiziert):** Subagenten können je nach Harness standardmäßig im Hintergrund starten — für den Sync-Vertrag `run_in_background: false` daher immer explizit setzen.
+**Background-Dispatch (issue #1414):** Dein Dispatch-Tool startet Subagenten IMMER im Hintergrund: der Call kehrt sofort mit einer Session-ID zurück (kein Blocking-Modus, keine automatische Barriere). Der Report jedes Workers trifft später als eigene `<background-result kind="subagent">`-Nachricht ein; ein Worker kann mehrere Reports senden (je Idle-Runde). Nach dem Dispatch: beende den Turn mit einem kurzen Status OHNE finalen Hand-back — oder arbeite an nicht überlappenden Aufgaben weiter; nicht pollen, nicht schlafen. Finalen Hand-back erst, wenn die `background-result`-Nachrichten ALLER dispatchten Worker eingetroffen sind; nie ein Ergebnis erfinden. Der Hand-back-Vertrag bleibt unverändert.
 
 **Context format (mandatory):**
 ```
@@ -424,7 +424,7 @@ der gesamten Pipeline/Session.
 
 Artifact pattern for output >200 lines: subagent writes to an artifact directory (`<handoff_id>-<type>.md`), returns only the reference.
 
-**Hard interrupt / Wait strategy (#1176):** a synchronous tool call IS the hard interrupt (#265) — dispatch blocking; collect `run_in_background: true` results before handback, never end your turn with one pending.
+**Hard interrupt / Wait strategy (#1176):** dispatch is never blocking here — collect every worker's `<background-result kind="subagent">` report before the final handback; a status-only turn without handback is allowed while reports are pending.
 ## 8. Reflection loop
 REPEAT_UNTIL(gen, critic, max). Supersession: `history[]` holds IDs only.
 

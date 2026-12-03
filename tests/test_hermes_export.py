@@ -194,6 +194,64 @@ class TestYamlEmitter:
 
 
 # ===========================================================================
+# Hermes metadata + install docs (issue #1409)
+# ===========================================================================
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_INSTALL_DOC = _REPO_ROOT / "docs" / "howto" / "hermes-skill-pack.md"
+
+
+def _frontmatter(path: Path) -> dict:
+    text = path.read_text(encoding="utf-8")
+    return yaml.safe_load(text.split("\n---\n", 1)[0].removeprefix("---\n"))
+
+
+class TestHermesMetadataAndInstall:
+    def test_help_and_doc_name_install_routes_and_trust(self) -> None:
+        help_text = hermes_export._build_parser().format_help()
+        doc = _INSTALL_DOC.read_text(encoding="utf-8")
+        for text in (help_text, doc, hermes_export.__doc__):
+            assert "~/.hermes/skills/agent-meta" in text
+            assert "external_dirs" in text
+            assert "hermes skills trust" in text
+
+    def test_pack_has_one_skill_md_per_role(
+        self, mini_meta: Path, tmp_path: Path
+    ) -> None:
+        out = tmp_path / "pack"
+        summary = hermes_export.export_skill_pack(mini_meta, out)
+        for role in summary["roles"]:
+            assert (out / "roles" / f"agent-meta-{role}" / "SKILL.md").is_file()
+
+    def test_metadata_hermes_category_and_tags(
+        self, mini_meta: Path, tmp_path: Path
+    ) -> None:
+        out = tmp_path / "pack"
+        summary = hermes_export.export_skill_pack(mini_meta, out)
+        for role in summary["roles"]:
+            fm = _frontmatter(out / "roles" / f"agent-meta-{role}" / "SKILL.md")
+            hermes = fm["metadata"]["hermes"]
+            assert hermes["category"] == "agent-meta-roles"
+            assert isinstance(hermes["tags"], list) and hermes["tags"]
+            assert role in hermes["tags"]
+            assert "agent-meta" in hermes["tags"]
+            # existing metadata block untouched
+            assert fm["metadata"]["agent-meta"]["role"] == role
+
+    def test_description_cap_constant_has_source_url(self) -> None:
+        source = (_REPO_ROOT / "scripts" / "hermes_export.py").read_text(
+            encoding="utf-8"
+        )
+        lines = source.splitlines()
+        for idx, line in enumerate(lines):
+            name = re.match(r"(_?[A-Z][A-Z0-9_]*)\s*(?::[^=]+)?=", line)
+            if name and re.search(r"DESC", name.group(1)) and re.search(
+                r"MAX|CAP|LIMIT", name.group(1)
+            ):
+                assert "https://" in lines[idx - 1]
+
+
+# ===========================================================================
 # Abstract tier resolution (model-ID leak guard)
 # ===========================================================================
 

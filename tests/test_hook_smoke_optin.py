@@ -66,8 +66,10 @@ def test_lifecycle_check_writes_the_configured_merge_task(tmp_path):
         "lifecycle-triggers": {"on-merge": [{"agent": "tester", "task": "smoke-merge-task"}]},
     })
     payload = {"tool_name": "Bash", "tool_input": {"command": "git merge feature"},
-               "tool_result": {"exit_code": 0}}
-    failed = dict(payload, tool_result={"exit_code": 1})
+               "tool_response": {"stdout": "", "stderr": "",
+                                 "interrupted": False, "isImage": False}}
+    # Documented failure shape: tool_response is a plain string (#1410).
+    failed = dict(payload, tool_response="Error: command failed")
 
     assert _run(_HOOKS / "lifecycle-check.sh", root, failed).returncode == 0
     pending = root / ".claude" / "pending-tasks.md"

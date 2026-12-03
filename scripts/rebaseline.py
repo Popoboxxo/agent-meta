@@ -143,6 +143,8 @@ def main(argv: Any = None) -> int:
                     {
                         "exit_code": result.exit_code,
                         "changed": len(result.changed_files or []),
+                        "changed_files": list(result.changed_files or []),
+                        "changed_keys": list(result.changed_keys or []),
                         "gate": result.gate,
                         "verify": result.verify,
                         "idempotent": result.idempotency,

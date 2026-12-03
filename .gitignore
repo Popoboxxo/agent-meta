@@ -10,7 +10,6 @@ package-lock.
 graphify-out/
 .ship-safe/
 .backup/
-.claude/
 .gemini/
 .mammouth/
 .opencode/
@@ -20,7 +19,6 @@ graphify-out/
 
 # --- agent-meta managed (do not edit) ---
 *.sync-backup-*
-.claude/
 .gemini/
 .gemini/settings.local.json
 .mcp.json
@@ -34,10 +32,12 @@ graphify-out/
 .opencode/
 .opencode/mcp.local.json
 .tmp/
+/.claude/*
 AGENTS.personal.md
 CLAUDE.local.md
 CLAUDE.personal.md
 sync.log
+!/.claude/agent-memory/
 # --- end agent-meta managed ---
 # Added by code-review-graph
 .code-review-graph/

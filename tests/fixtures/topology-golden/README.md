@@ -107,6 +107,16 @@ never hand-written.
 | `orchestrator.declared-primary.md` | Claude | `orchestrator.topology: primary` | AC-27 declared primary branch |
 | `orchestrator.declared-subagent.md` | Claude | `orchestrator.topology: subagent` | AC-36 explicit branch |
 
+Rebaseline (issue #1414, commit f250b454): both Opencode fixtures
+(`orchestrator.unset-derived-subagent.opencode.md`,
+`orchestrator.derived-primary.opencode.md`) carry the Opencode-only
+`subagent-background: always` wording -- the "Background-Dispatch (issue #1414)"
+paragraph instead of the #506 sync-call contract, and the non-blocking
+"Wait strategy (#1176)" line. Only these two body lines were re-pinned via
+`render_orchestrator` (tmp_path); the frozen 8.11.1 frontmatter pins of the
+baseline stay, and primary vs baseline still differ in exactly the singleton
+line.
+
 The three `unset-derived-subagent.*` files are generated from
 `git show aaed14c2:agents/1-generic/orchestrator.md` through
 `render_orchestrator(provider, ..., template_text=baseline)`. The test

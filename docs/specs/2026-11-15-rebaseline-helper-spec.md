@@ -263,6 +263,10 @@ Die sieben Fragen der Vorversion sind im Abschnitt Entscheidungen beantwortet. O
 - Reihenfolge: Die Implementierung startet erst nach P3 (#1246/PR #1291); Spec/Plan sind APPROVED (Entscheidung 7 gilt weiter). Der Idempotenzlauf ist auch danach nur unter Linux und nur für den Basetemp-Anteil belastbar.
 - Roadmap-Folge: nachfolgende Rebaseline-PRs (P6, P8, P12, P17, P19, P26, P29, P30) hängen vom Helper ab (Roadmap-Zeilen 94 und 89); ein verspäteter Helper blockiert die Welle.
 
+## Errata
+
+- 2026-12-03 (K2/K3/K6, Harness-Compat-Welle): `--check-only` führt nur PRE-Report und Schritte 2-7 aus (kein Idempotenzlauf, keine Verifikation, kein Log, kein Snapshot-Restore); `standalone` nutzt dort `--render-standalone --dry-run`; Drift (Exit 1) = ein Schritt würde schreiben ODER ein PRE-Pin ist `betroffen`; keine POST-Zeilen. Der Idempotenzlauf des Schreibmodus nutzt denselben Dry-run, Standalone-Rest-Drift ergibt daher Exit 6. `--json` `result` enthält zusätzlich `changed_files`/`changed_keys` (im Check-only: ableitbares Would-be-Delta). pytest-Detektoren laufen mit `-p no:cacheprovider` und `--basetemp=<aufgelöster pytest-Basetemp>-rebaseline` (Geschwister-, kein Unterverzeichnis); ohne auflösbaren Basetemp pytest-Default plus `WARNING`. `.tmp/rebaseline` wird nach fehlerfreiem Lauf entfernt.
+
 ## Trace-Anker
 
 spec-id: SPEC-rebaseline-helper-2026-11-15

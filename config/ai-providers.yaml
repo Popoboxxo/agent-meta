@@ -156,8 +156,9 @@ providers:
     # #1160 (G4-1): default targets the Gemini CLI surface (.gemini/agents),
     # which Antigravity does not auto-load (per Antigravity docs; UNVERIFIED at
     # runtime); Antigravity is opt-in via true.
-    # Default flip deferred until a runtime probe (#854/#860); see
+    # Default flip deferred until a runtime probe (#1411/#860); see
     # provider-capabilities.yaml Gemini special_notes (also G4-2/G4-3).
+    # Explicit surfaces: surface-profiles below (#1411, ADR-B).
     surface-version: "v1"
     agent-discovery: false
     model-format: "{model}"
@@ -171,6 +172,103 @@ providers:
       mcp-config:
         committed-file: .agents/mcp_config.json
         format: antigravity-mcp-json
+        # #1416 9b: explicit false -- the discovery overlay merges onto the
+        # block mcp-config (resolve_discovery_paths, shallow update), so the
+        # Gemini CLI omit-type would otherwise leak into this document. The
+        # Antigravity entry shape stays unchanged (UNVERIFIED, AC-1416-6, #860).
+        mcp-entry:
+          omit-type: false
+    # #1411 (ADR-B, OF-1 = B): explicit surfaces, selected per project via
+    # provider-options.Gemini.surface-profile (lib.surface_view). Without the
+    # selection this entry renders unchanged (legacy mixed state: CLI paths,
+    # partly Antigravity vocabulary) until the #860 runtime probe. Precedence per
+    # value: profile > provider file (provider-tools.yaml terminal_tool,
+    # provider-capabilities.yaml dispatch_tool) > this block; a missing key
+    # inherits, null unsets. Tool vocabulary values follow in #1395/#1171.
+    surface-profiles:
+      gemini-cli:
+        # Gemini CLI surface: .gemini/agents, .gemini/settings.json (MCP).
+        agent-discovery: false
+        # #1395 (spec rev 3.6, option A): no dispatch tool -- Gemini CLI
+        # subagents cannot call agents (packages/core/src/agents/
+        # local-executor.ts:206-210, "We do not allow agents to call other
+        # agents"); the CLI dispatch tool `invoke_agent` (tool-names.ts:191,
+        # gemini-cli main 60f8082b / v0.71.1, retrieved 2026-12-01) is
+        # therefore not injected -- the main session dispatches.
+        dispatch_tool: null
+        # #1171: shell tool `run_shell_command` (SHELL_TOOL_NAME,
+        # packages/core/src/tools/definitions/base-declarations.ts:56,
+        # gemini-cli main 60f8082b / v0.71.1, retrieved 2026-12-01; verified
+        # from source). bash_tool_name == profile terminal_tool ==
+        # tool-name-map["Bash"].
+        bash_tool_name: run_shell_command
+        terminal_tool: run_shell_command
+        # #1416 9e (R-14): Gemini CLI tool vocabulary, verified from source
+        # (packages/core/src/tools/definitions/base-declarations.ts and
+        # tool-names.ts ALL_BUILTIN_TOOL_NAMES, gemini-cli main 60f8082b /
+        # v0.71.1, retrieved 2026-12-01; no live probe, #860). tool-allowlist
+        # is the surface allow-list: a name outside it is not passed through
+        # (dropped with a note) and --validate reports a rendered one
+        # (surface-tool-unmapped). `model: inherit` is the documented CLI
+        # default (docs/core/subagents.md, same retrieval). body-note: null --
+        # the CLI loads .gemini/agents/*.md itself (docs/core/subagents.md
+        # "Agent definition files"), so the Antigravity `define_subagent`
+        # registration note does not apply. The allow-list deliberately has no
+        # `mcp_*` pattern: templates emit no MCP tool names for Gemini
+        # (provider-tools.yaml gemini-silent drops `mcp__*`); add the CLI
+        # wildcard only with a mapping that produces it.
+        agent-transform:
+          body-note: null
+          tool-name-map:
+            Read: read_file
+            Write: write_file
+            Edit: replace
+            Glob: glob
+            Grep: grep_search
+            Bash: run_shell_command
+            WebFetch: web_fetch
+            WebSearch: google_web_search
+            TodoWrite: write_todos
+          tool-allowlist:
+          - read_file
+          - read_many_files
+          - write_file
+          - replace
+          - glob
+          - grep_search
+          - list_directory
+          - run_shell_command
+          - web_fetch
+          - google_web_search
+          - write_todos
+          - ask_user
+          - activate_skill
+      antigravity:
+        # Antigravity surface: .agents/agents, .agents/skills,
+        # .agents/mcp_config.json (discovery block above). UNVERIFIED at
+        # runtime until #860.
+        agent-discovery: true
+        # #1395 (spec rev 3.6): the primary role gets the dispatch tool
+        # `invoke_subagent` in its `tools:`. UNVERIFIED / [LIVE-OFFEN] until
+        # #860 (source: config/delegation-syntax.yaml:100-107; open question
+        # S-AG3: same agent-to-agent restriction as the Gemini CLI?). The
+        # provider-wide default (no dispatch_tool, no inject) stays unchanged.
+        dispatch_tool: invoke_subagent
+        # #1171: shell tool `run_command` -- UNVERIFIED / [LIVE-OFFEN] until
+        # #860 (source: https://antigravity.google/docs/tools, retrieved
+        # 2026-12-01; no live probe). Same value in bash_tool_name,
+        # terminal_tool and tool-name-map["Bash"].
+        bash_tool_name: run_command
+        terminal_tool: run_command
+        # #1416 9e: the remaining Antigravity names inherited from the block
+        # tool-name-map (view_file, replace_file_content, grep_search) and the
+        # pass-through TodoWrite / send_message are UNVERIFIED / [LIVE-OFFEN]
+        # (AC-1416-6, #860) -- no tool-allowlist until a live probe names the
+        # surface vocabulary; `model: inherit` per OQ-6 above (UNVERIFIED).
+        agent-transform:
+          native-dispatch-tool: inject
+          tool-name-map:
+            Bash: run_command
     context_file: AGENTS.md
     context_template: templates/configs/AGENTS.project-template.md
     # IC-15 Nr. 9 / F-07 (#971): Gemini does not read AGENTS.personal.md, so the
@@ -226,6 +324,13 @@ providers:
       committed-file: .gemini/settings.json
       secrets-file: .gemini/settings.local.json
       format: gemini-settings
+      # #1416 9b: Gemini CLI selects the transport from the keys (command =
+      # stdio, url = SSE, httpUrl = streamable HTTP); MCPServerConfig.type only
+      # knows 'sse' | 'http' (packages/core/src/config/config.ts, gemini-cli
+      # main d2d10b90, retrieved 2026-12-02; docs/tools/mcp-server.md). stdio
+      # entries therefore carry only command/args/env.
+      mcp-entry:
+        omit-type: true
     skills_dir: .gemini/skills
     snippets_dir: .gemini/snippets
     pending_tasks_file: .gemini/pending-tasks.md
@@ -242,6 +347,15 @@ providers:
       powerful: gemini-3.1-pro-high
       max: gemini-3.1-pro-high
     model-aliases: {}
+    # #1418 (ADR-A, OF-12 = a): agent-meta bookkeeping keys the strict Gemini CLI
+    # agent loader rejects. Stripped through the provenance channel (values kept
+    # in `<!-- agent-meta-provenance: ... -->`), NOT via agent-transform.strip-fields.
+    frontmatter_strip_fields:
+    - version
+    - hint
+    - prompt_mode
+    - generated-from
+    - based-on
     agent-transform:
       model: inject
       tools: filter
@@ -253,6 +367,21 @@ providers:
       - top_k
       - stop_sequences
       - max_output_tokens
+      # #1418: check-only allow-list for `--validate` (finding
+      # foreign-frontmatter-key); never used for emission. Source: gemini-cli
+      # packages/core/src/agents/agentLoader.ts (main, 2026-11-30), code-derived,
+      # not live-verified (R-8).
+      validate-allowed-keys:
+      - kind
+      - name
+      - description
+      - display_name
+      - tools
+      - mcp_servers
+      - model
+      - temperature
+      - max_turns
+      - timeout_mins
       body-note: gemini-registration
       tools-format: filter
       # G-2: Antigravity subagent tool vocabulary (Claude -> provider name);
@@ -640,8 +769,16 @@ providers:
     has_rules: false
     retired_rules_dirs:
     - .mammouth/rules
-    has_hooks: true
-    hooks_dir: .mammouth/hooks
+    # #1417 / S-M1 (2026-12-01): no file-based hook surface is documented for
+    # Mammouth. Checked https://github.com/mammouth-ai/code (README.md, AGENTS.md,
+    # repo tree): the only hook mechanism is the in-process plugin API
+    # (packages/core/src/plugin/hooks.ts, `experimental.*` events) -- no
+    # `.mammouth/hooks` directory or settings-registered shell hooks. The former
+    # `has_hooks: true` + `hooks_dir: .mammouth/hooks` was an unverified path
+    # reservation: since the #630 hook_protocol gate nothing is deployed there
+    # (earlier syncs, e.g. 3d37f50f, did commit it; the #630 cleanup removed it).
+    # Retained as has_hooks: false until a hook surface is evidenced.
+    has_hooks: false
     # Commands (issue #807): Mammouth is an OpenCode fork and owns a project
     # command surface — `mammouth` documents "Add .md files to
     # .mammouth/commands/ for reusable prompts" with `$ARGUMENTS`. Declaring
@@ -659,7 +796,6 @@ providers:
     settings_template: templates/configs/MAMMOUTH.settings-template.json
     capabilities:
     - agents
-    - hooks
     - commands
     - settings
     - snippets
@@ -751,8 +887,16 @@ providers:
     has_rules: false
     retired_rules_dirs:
     - rules
+    # #1417 (2026-12-01): has_hooks only RESERVES the path. Codex hooks are real
+    # (https://developers.openai.com/codex/hooks, retrieved 2026-12-01; feature
+    # key `hooks`, formerly `codex_hooks`) but the payload contract is not 1:1
+    # Claude-compatible, so no hook_protocol is set and nothing is mirrored
+    # (#630 pattern, providers.py::provider_hooks_supported). Event list and
+    # contract deviations: config/provider-capabilities.yaml (Codex block).
     has_hooks: true
     hooks_dir: .codex/hooks
+    hooks_unmirrored_reason: >-
+      Codex hook payload contract is not 1:1 Claude-compatible (continue/stopReason/suppressOutput unsupported for PreToolUse/PermissionRequest; non-trusted hooks skipped until /hooks review); no hook_protocol, no adapter in this wave (#1417)
     # Commands (issue #807): Codex custom prompts (`~/.codex/prompts/*.md`,
     # invoked as `/prompts:<name>`) are USER-GLOBAL only and deprecated in
     # favor of skills — the official docs state they "live in your local Codex

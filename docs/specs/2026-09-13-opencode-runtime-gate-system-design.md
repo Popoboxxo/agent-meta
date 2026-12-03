@@ -398,6 +398,14 @@ Ladeort: `.opencode/plugins/` (Projekt-Plugin-Verzeichnis, Auto-Load) —
 `opencode.json` und umgeht #747 konstruktiv. `.opencode/package.json` listet
 `@opencode-ai/plugin` bereits (`:3`) — keine neue Dependency.
 
+Klarstellung (#1413, verifiziert 2026-12-01): `@opencode-ai/plugin` ist das
+V1-SDK (lokale `.opencode/package.json`, Pin 1.19.x; von OpenCode selbst
+angelegt, kein agent-meta-Generator). Die V2-Plugin-API liegt unter
+`@opencode/plugin` (npm latest 2.4.3). Quellen:
+https://registry.npmjs.org/@opencode%2Fplugin und
+https://opencode.ai/docs/build/plugins/ (+ `/migrate-v1`), Abruf 2026-12-01.
+Siehe ADR 0005.
+
 ---
 
 ## 6. Datenfluss

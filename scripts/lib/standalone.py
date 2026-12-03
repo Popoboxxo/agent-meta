@@ -204,6 +204,8 @@ _CONDITIONAL_FALSE_FLAGS: dict[str, str] = {
     # route_intent is a harness-registered callable tool with no standalone
     # counterpart — keep the §3 routing-rules fallback (issue #264).
     "ROUTE_INTENT_CALLABLE": "false",
+    # #1414: no provider capability surface standalone -> foreground wording.
+    "SUBAGENT_BACKGROUND_ALWAYS": "false",
     # Worker-control gate + tool list (SPEC-WORKER-CONTROL-CAPABILITY-2026-11-19):
     # standalone has no provider capability surface, so the gate stays closed
     # and the prose tool list falls back to an empty string (IC-3 fail-safe).

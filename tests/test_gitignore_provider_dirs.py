@@ -342,7 +342,6 @@ def test_toggle_on_filters_generated_dirs_inside_roots():
         ".continue/rules/",
         ".github/copilot/rules/",
         ".mammouth/rules/",
-        ".mammouth/hooks/",
         ".codex/hooks/",
         ".kimi-code/agents/",
         ".zcode/agents/",

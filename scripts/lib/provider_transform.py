@@ -131,6 +131,46 @@ def _with_native_tools(tools: list, native: list | None) -> list:
     return out
 
 
+def _surface_allowed_tools(tools: list, spec: dict, log: SyncLog, provider: str, role: str) -> list:
+    """Drop mapped tools outside ``agent-transform.tool-allowlist`` (#1416 9e).
+
+    Without the key (default surfaces) the list is returned unchanged. A
+    dropped name is an unmapped template tool of a strict surface: it is not
+    passed through, and each drop is logged as a note.
+    """
+    from .surface_view import TOOL_ALLOWLIST_KEY, apply_tool_allowlist
+
+    kept, dropped = apply_tool_allowlist(tools, spec.get(TOOL_ALLOWLIST_KEY))
+    for name in dropped:
+        log.note(f"{provider}/{role}",
+                 f"tool '{name}' has no surface mapping ({TOOL_ALLOWLIST_KEY}) — not passed through")
+    return kept
+
+
+def _injected_dispatch_tool(
+    spec: dict,
+    provider: str,
+    config: dict,
+    provider_config: dict,
+    provider_capabilities: dict | None,
+) -> str | None:
+    """Dispatch tool to inject into the primary role's tools (#1395), or ``None``.
+
+    Gate: the ``native-dispatch-tool: inject`` spec key of the (profile-overlaid)
+    ``agent-transform`` block; the value is the ``dispatch_tool`` of the resolved
+    surface view (profile > capability file, ``lib.surface_view``). A surface
+    without the spec key, or without a resolved tool, injects nothing -- no
+    provider-name branch.
+    """
+    if spec.get('native-dispatch-tool') != 'inject':
+        return None
+    from .surface_view import resolve_dispatch_view
+
+    view = resolve_dispatch_view(provider, config, provider_config, provider_capabilities or {})
+    tool = view.get('dispatch_tool')
+    return tool if isinstance(tool, str) and tool.strip() else None
+
+
 def _apply_tool_name_map(tools: list, tool_name_map: dict | None) -> list:
     """Translate Claude tool names to a provider vocabulary.
 
@@ -394,6 +434,14 @@ def _apply_agent_transform(
                                          `native_agent_tools` capability; gated
                                          on the capability
                                          `subagent_allowlist_required`
+      tool-allowlist: [name, ...]      — surface allow-list (#1416 9e): mapped
+                                         tools outside it are dropped (note);
+                                         `--validate` reports rendered ones
+                                         (surface-tool-unmapped)
+      native-dispatch-tool: inject    — append the resolved `dispatch_tool` (surface
+                                         view: profile > capability) to the tool
+                                         list of the primary role (#1395);
+                                         decoupled from `subagents-allowlist`
       worker_control_tools (capability, config/provider-capabilities.yaml)
                                        — extra tools appended to the tool list
                                          of the provider's primary role only
@@ -767,6 +815,13 @@ def _apply_agent_transform(
             # provider-capabilities.yaml — never a provider-name branch — and
             # validated like template tools (unknown names => WARNING).
             _tools = _with_native_tools(_tools, _caps.get('worker_control_tools'))
+            # Surface-resolved dispatch tool of the primary role (#1395): only
+            # when the spec key `native-dispatch-tool: inject` is set (profile
+            # overlay); validated against the whitelist like template tools.
+            _dispatch_tool = _injected_dispatch_tool(
+                spec, provider, config, provider_config, provider_capabilities)
+            if _dispatch_tool:
+                _tools = _with_native_tools(_tools, [_dispatch_tool])
         if isinstance(_tools, list):
             _valid = _validate_tools_against_whitelist(
                 _tools, provider, agent_meta_root, log, role,
@@ -778,6 +833,7 @@ def _apply_agent_transform(
                 _mapped = _apply_tool_name_map(_tools, spec.get('tool-name-map'))
                 if _emit_dispatch:
                     _mapped = _with_native_tools(_mapped, _caps.get('native_agent_tools'))
+                _mapped = _surface_allowed_tools(_mapped, spec, log, provider, role)
                 if _mapped != _fm.get('tools'):
                     content = _update_frontmatter_dict(content, {'tools': _mapped})
             elif tools_mode == 'filter':
@@ -786,10 +842,12 @@ def _apply_agent_transform(
                 _mapped = _apply_tool_name_map(_valid, spec.get('tool-name-map'))
                 if _emit_dispatch:
                     _mapped = _with_native_tools(_mapped, _caps.get('native_agent_tools'))
+                _mapped = _surface_allowed_tools(_mapped, spec, log, provider, role)
                 if _mapped != _fm.get('tools'):
                     content = _update_frontmatter_dict(content, {'tools': _mapped})
             elif tools_mode == 'map':
                 _mapped = _apply_tool_name_map(_valid, spec.get('tool-name-map'))
+                _mapped = _surface_allowed_tools(_mapped, spec, log, provider, role)
                 content = _update_frontmatter_dict(
                     content, {'tools': {name: True for name in _mapped}},
                 )

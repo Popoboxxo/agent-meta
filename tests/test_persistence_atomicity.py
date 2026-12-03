@@ -27,6 +27,12 @@ from lib.checkpoint import Checkpoint, CheckpointStore  # noqa: E402
 from lib.io import write_atomic  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _fsync_enabled(monkeypatch):
+    """Assert real fsync behaviour regardless of the conftest test default (0)."""
+    monkeypatch.setenv("AGENT_META_FSYNC", "1")
+
+
 # ---------------------------------------------------------------------------
 # #573 -- write_atomic
 # ---------------------------------------------------------------------------

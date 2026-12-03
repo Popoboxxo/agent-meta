@@ -289,8 +289,13 @@ def test_discovery_surface_shape_is_pinned_and_bool_gated(provider):
         assert discovery.get(key) == expected, (
             f"{provider}.discovery.{key} must be {expected!r}"
         )
-    assert discovery.get("mcp-config") == _DISCOVERY_MCP, (
-        f"{provider}.discovery.mcp-config must be {_DISCOVERY_MCP!r}"
+    expected_mcp = dict(_DISCOVERY_MCP)
+    if provider == "Gemini":
+        # #1416 (b5de6ae8, review F1): keep the omit-type leak out of
+        # Antigravity's MCP document.
+        expected_mcp["mcp-entry"] = {"omit-type": False}
+    assert discovery.get("mcp-config") == expected_mcp, (
+        f"{provider}.discovery.mcp-config must be {expected_mcp!r}"
     )
     # Gating: while the bool is false the discovery paths are not the emitted
     # top-level paths, so the default surface stays byte-stable.

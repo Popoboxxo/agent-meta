@@ -1023,6 +1023,14 @@
           "description": "Options for the Gemini provider.",
           "additionalProperties": false,
           "properties": {
+            "validate-allowed-keys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "uniqueItems": true,
+              "description": "Check-only frontmatter allow-list for --validate (finding foreign-frontmatter-key, #1418). Replaces ai-providers.yaml agent-transform.validate-allowed-keys for this project (e.g. after a Gemini CLI loader change); never used for emission. Default: the registry list."
+            },
             "frontmatter-keep-fields": {
               "type": "array",
               "items": {
@@ -1044,6 +1052,18 @@
             "agent-discovery": {
               "type": "boolean",
               "description": "Provider-neutral discovery-surface opt-in. Default: false."
+            },
+            "surface-profile": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "gemini-cli",
+                "antigravity",
+                null
+              ],
+              "description": "Surface profile (#1411, ADR-B): selects one entry of ai-providers.yaml Gemini surface-profiles (paths, tool vocabulary, dispatch tool). gemini-cli = .gemini/* CLI surface, antigravity = .agents/* surface (agent-discovery: true). The profile wins over a conflicting agent-discovery set here (--validate reports the conflict). An undeclared value fails the sync. Default: unset or null = legacy default output, unchanged until the #860 runtime probe."
             }
           }
         },
@@ -3170,6 +3190,21 @@
             ".agent-meta/"
           ],
           "description": "Root-relative directory prefixes protected from direct writes. A present list replaces the defaults; valid path = entries from an existing .gitmodules are always appended. Paths are canonicalized and de-duplicated. Invalid runtime values fail safe to the defaults plus .gitmodules."
+        },
+        "allow-harness-scratchpad": {
+          "type": "boolean",
+          "default": true,
+          "description": "Issue #1415 (ADR 0006). true = the hook accepts the harness-provided payload field scratchpad_dir as an extra write root, but only strictly below a system temp root (/tmp, /var/tmp, $TMPDIR; realpath, component-wise; never /, $HOME or a temp root itself). false = no scratchpad root. Independent of tmp-sink.system-temp-exception, which is not a hook write root. Convention boundary, not a security boundary."
+        },
+        "extra-roots-sources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "default": [],
+          "description": "Issue #1415 (ADR 0006). Settings files (user-level or managed, '~' expanded) whose permissions.additionalDirectories become extra write roots, limited to the same system-temp range as the scratchpad. Relative or repo-local paths (inside the project root, e.g. .claude/settings.local.json) are rejected by the config validator and ignored by the hook: repo-local settings are agent-writable and never a source. Empty/absent = no additionalDirectories roots."
         },
         "provider-overrides": {
           "type": "object",
