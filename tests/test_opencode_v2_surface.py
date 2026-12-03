@@ -5600,10 +5600,14 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # b8e04d2f.. as on the branch, compact-golden 8b6efb0b.. unchanged). The merged `hashes.json`
 # carries the #1393 hook_common.sh entries in addition to the branch rebaselines (1232 keys,
 # 0 added/removed). No assertion or whitelist weakened; re-pin records intended output.
+# Release 2.0.0-beta.10 (VERSION 2.0.0 -> 2.0.0-beta.10, 2026-12-03): version strings only --
+# ac01-baseline (82 of 1232 hashes; 1790b5f3.. -> ba9eeff9..) and compact-golden (the
+# `agent-meta vX` stamp; 07325d06.. -> dca46248..) re-pinned by scripts/rebaseline.py;
+# slimming-golden unchanged. Log: `tests/test_ac01_render_identity.py`.
 _FIXTURE_TREES = {
-    "ac01-baseline": "1790b5f33156fffa8a5fb6b541dddb2f1c78142dd3c7c68c6ee28e32fd941df1",
+    "ac01-baseline": "ba9eeff95f991e17ece420775152808e8ab36d32075dd6d10abf4e0f08ae3b04",
     "slimming-golden": "8470b47766de32e2f50b16fb6368836a46bbadfebff94597c8d316196a149b9f",
-    "compact-golden": "07325d0672e3cef4ff9c01c1f42db3602a59d659601f2eb31e047376611c066b",
+    "compact-golden": "dca46248f3de434f792457a3a81686c5aec8f040bc22a0eebded055f45f505ca",
 }
 
 

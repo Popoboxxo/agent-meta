@@ -1207,6 +1207,17 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   extended. The AC-T4 digests in ``tests/test_opencode_v2_surface.py`` follow the rebaselined
   ``ac01-baseline`` and ``slimming-golden`` trees. Re-pin records intended output, not a test
   fix.
+- Release 2.0.0-beta.10 (VERSION bump 2.0.0 -> 2.0.0-beta.10, 2026-12-03, as beta.9): only version
+  strings in the rendered entry files, agent headers and the dependent sidecars changed (**82 of 1232
+  hashes; 0 added/removed**; the seven role templates that embed ``AGENT_META_VERSION``, the nine copied
+  ``project.yaml`` files, the entry files, ``context-hashes.json``, ``config.yaml`` and
+  ``copilot-instructions.md``). No substantive render change; ``AC01_EXCEPTIONS`` is NOT extended.
+  Re-pinned once via ``scripts/rebaseline.py`` (one log entry; gate/verify/idempotent ok) after an
+  isolated-copy dry-run whose line diff showed only version-stamp lines. AC-T4: ac01
+  ``1790b5f3..`` -> ``ba9eeff9..``; ``compact-golden`` (``agent-meta vX`` stamp) ``07325d06..`` ->
+  ``dca46248..``; ``slimming-golden`` and ``_GOLDEN_CORPUS_SHA256`` unchanged. The meta-optimizer
+  fixture pins (``claude-*.yaml`` beta.9 -> beta.10, ``credentials`` project 2.0.0 -> beta.10) and
+  the compact-golden stamp (2.0.0 -> beta.10) follow VERSION.
 
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
