@@ -1337,7 +1337,7 @@ Kopiert die 3 eingebauten Gate-Scripts aus `hooks/1-generic/release-gates/` nach
 **Integration in `scripts/sync.py`:**
 - `resolve_release_gates()` aufgerufen nach `resolve_dod()`
 - Ergebnis via `release_gates_resolved` an `sync_release_gates()` übergeben
-- Nur für Provider mit `has_hooks: true` durchgeführt (Claude, Mammouth)
+- Nur für Provider mit `has_hooks: true` durchgeführt (Claude, Codex, Gemini; Mammouth ohne Hook-Surface seit #1417)
 
 ### 10.5 Release-Agent Integration
 
