@@ -595,9 +595,14 @@ def test_example_config_uses_token_naming():
 
 
 def test_changelog_entry_mentions_migration():
-    """CHANGELOG [Unreleased] carries the feature entry and migration notes."""
+    """CHANGELOG carries the feature entry and migration notes.
+
+    The 2.0.0-beta.10 section holds the former [Unreleased] content.
+    """
+    from tests.changelog_sections import release_section
     changelog = CHANGELOG.read_text(encoding="utf-8")
-    unreleased = changelog.split("## [Unreleased]", 1)[1].split("## [", 1)[0]
+    unreleased = release_section(changelog, "2.0.0-beta.10")
+    assert unreleased, "CHANGELOG section 2.0.0-beta.10 missing"
     for token in ("artifact-locations", "legacy[]", "enabled: false",
                   "--migrate-artifact-aliases", "ADR-{nnn}_{slug}.md"):
         assert token in unreleased, f"CHANGELOG migration note missing {token!r}"
