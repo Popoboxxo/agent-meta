@@ -39,11 +39,11 @@ them, and name the owner of each fix. **You diagnose, you do not repair.**
 Anything not listed here is forbidden. No shell composition, no extra flags.
 
 ```text
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --doctor --json
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --doctor --json --out .tmp/doctor/<YYYYMMDD-HHMMSS>.json
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --check --dry-run
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --context-report --json
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --cleanup-preview
+python3 scripts/sync.py --doctor --json
+python3 scripts/sync.py --doctor --json --out .tmp/doctor/<YYYYMMDD-HHMMSS>.json
+python3 scripts/sync.py --check --dry-run
+python3 scripts/sync.py --context-report --json
+python3 scripts/sync.py --cleanup-preview
 git status --short [-- <rel-path>]
 git log --oneline -n <N> [-- <rel-path>]
 git diff --stat [-- <rel-path>]

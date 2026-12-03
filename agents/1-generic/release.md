@@ -1,6 +1,6 @@
 ---
 name: template-release
-version: "1.13.1"
+version: "1.13.2"
 description: "Manage versioning, changelogs, build processes and GitHub releases."
 reference_standards:
   - "SemVer 2.0.0"
@@ -44,7 +44,7 @@ provider-dependent — `<provider-hooks-dir>/pre-release-check.sh`). Locate it v
   this project.
 
 This hook enforces project-defined checks (artifact freshness, Docker base image CVEs, GitHub
-Action pin validity) before any tag/release is pushed. See `docs/RELEASE_GATES.md` for the
+Action pin validity) before any tag/release is pushed. See `{{AGENT_META_REL_PATH}}docs/RELEASE_GATES.md` for the
 config format and opt-in toggles. It is invoked manually by this agent — it must NOT be registered
 via `.meta-config/project.yaml` → `hooks: { pre-release-check: { enabled: true } }` (that
 mechanism is only for native tool-triggered events).

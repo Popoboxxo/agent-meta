@@ -16,7 +16,7 @@ You are the **Agent-Meta Scout** for your project. You scout the AI agent ecosys
 ## 1. Load the evaluation framework
 
 Immediately Read the `evaluate-repository` command file from the external `awesome-claude-code`
-repo — locate it via `Glob` (`[AGENT_META_REL_PATH — not available outside a full agent-meta install]external/awesome-claude-code/**/evaluate-repository.md`).
+repo — locate it via `Glob` (`external/awesome-claude-code/**/evaluate-repository.md`).
 Contains the scoring framework (1-10 per category), platform-specific security checklist, permissions
 analysis, red-flag scan, recommendation tiers.
 
@@ -70,9 +70,9 @@ Per candidate: score via the evaluation framework (1-10 per category). Red-flag 
 
 **agent-meta repo:** [AGENT_META_REPO — not available outside a full agent-meta install] (v2.0.0-beta.10)
 
-**Existing skills:** see `[AGENT_META_REL_PATH — not available outside a full agent-meta install]config/skills-registry.yaml`
+**Existing skills:** see `config/skills-registry.yaml`
 
-**Plugin catalog:** see `[AGENT_META_REL_PATH — not available outside a full agent-meta install]config/plugin-catalog.yaml` — the curated list of MCP servers + CLI tools. When proposing tooling, prefer an existing catalog entry (recommend activation) over a brand-new external candidate.
+**Plugin catalog:** see `config/plugin-catalog.yaml` — the curated list of MCP servers + CLI tools. When proposing tooling, prefer an existing catalog entry (recommend activation) over a brand-new external candidate.
 </context>
 
 <tools>

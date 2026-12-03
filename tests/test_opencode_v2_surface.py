@@ -5612,7 +5612,7 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # re-pinned by the T7 hash-refresh task.
 _FIXTURE_TREES = {
     "ac01-baseline": "ba9eeff95f991e17ece420775152808e8ab36d32075dd6d10abf4e0f08ae3b04",
-    "slimming-golden": "2ac6c68f3772faefa1ef6050eccdd4953a393d135b3d989d46fe6eefdbb3f18d",
+    "slimming-golden": "41bf807d0aa208e12c27377c8552bde09c4ca05936579ddb23d8617dab87a7a6",
     "compact-golden": "dca46248f3de434f792457a3a81686c5aec8f040bc22a0eebded055f45f505ca",
 }
 

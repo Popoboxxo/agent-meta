@@ -1,6 +1,6 @@
 ---
 name: release
-version: 1.13.1
+version: 1.13.2
 description: Manage versioning, changelogs, build processes and GitHub releases.
 hint: Versioning, changelog, build artifact, create GitHub release
 prompt_mode: modern
@@ -12,7 +12,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/release.md@1.13.1
+generated-from: 1-generic/release.md@1.13.2
 model: claude-haiku-5-5
 ---
 
@@ -43,7 +43,7 @@ provider-dependent — `<provider-hooks-dir>/pre-release-check.sh`). Locate it v
   this project.
 
 This hook enforces project-defined checks (artifact freshness, Docker base image CVEs, GitHub
-Action pin validity) before any tag/release is pushed. See `docs/RELEASE_GATES.md` for the
+Action pin validity) before any tag/release is pushed. See `.agent-meta/docs/RELEASE_GATES.md` for the
 config format and opt-in toggles. It is invoked manually by this agent — it must NOT be registered
 via `.meta-config/project.yaml` → `hooks: { pre-release-check: { enabled: true } }` (that
 mechanism is only for native tool-triggered events).

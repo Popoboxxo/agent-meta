@@ -1,6 +1,6 @@
 #!/bin/bash
 # hook: pre-release-check
-# version: 3.1.0
+# version: 3.1.1
 # event: Manual
 # description: Dispatcher for mechanized pre-release gates (issue #558) — runs every *.sh script under its own release-gates/ subdirectory that is on the allowlist (built-in gates plus any project-authored custom gates explicitly opted in) and whose SHA-256 checksum matches release-gates/.sha256-checksums (fail-closed integrity verification, issue #603), collects pass/fail, invoked explicitly by the release agent before tagging/pushing a release, not fired automatically by native tool events
 # enabled_by_default: false
@@ -12,7 +12,8 @@
 # Its mere presence at <provider-hooks-dir>/pre-release-check.sh is enough —
 # the `release` agent checks for the file itself and runs it with Bash
 # before cutting a release. See agents/1-generic/release.md and
-# docs/RELEASE_GATES.md.
+# docs/RELEASE_GATES.md (in the agent-meta checkout, or
+# .agent-meta/docs/RELEASE_GATES.md when installed as a submodule).
 #
 # --- Plugin architecture (issue #558) ---
 # This script itself contains NO gate logic and does NOT decide which gates
@@ -34,8 +35,9 @@
 # baked-in default / env var / config) and whether its prerequisites are met
 # (missing config/tool → self-skip, exit 0). This dispatcher only cares
 # about the final exit code of each ALLOWED script: 0 = pass (incl.
-# self-skip), non-zero = fail. See docs/RELEASE_GATES.md for the full gate
-# contract and a copy-paste example for writing a custom gate.
+# self-skip), non-zero = fail. See docs/RELEASE_GATES.md (agent-meta
+# checkout, or .agent-meta/docs/RELEASE_GATES.md as a submodule) for the
+# full gate contract and a copy-paste example for writing a custom gate.
 #
 # Exit 0 = every allowed gate script exited 0 (passed or self-skipped).
 # Exit 1 = at least one allowed gate script exited non-zero, or was refused
@@ -92,7 +94,9 @@ fi
 # recoverable; an unnoticed tampered gate in the release path is not.
 # Escape hatch after INTENTIONAL changes: re-run sync.py (built-in gates)
 # or replace the gate's checksum line (project gates) — see
-# docs/RELEASE_GATES.md. NOTE: like the allowlist, this manifest is a
+# docs/RELEASE_GATES.md (agent-meta checkout, or
+# .agent-meta/docs/RELEASE_GATES.md as a submodule). NOTE: like the
+# allowlist, this manifest is a
 # convention boundary, not a security boundary — anyone able to rewrite a
 # gate script on disk can also rewrite its checksum line; the verification
 # catches accidental/drive-by modifications and forces an explicit,
@@ -178,7 +182,7 @@ _verify_gate_integrity() {
 
   if [ ! -f "$GATES_DIR/$CHECKSUM_MANIFEST" ]; then
     echo "[FAIL] $gate_file: $CHECKSUM_MANIFEST missing in $GATES_DIR — refusing to run release gates (fail-closed, issue #603)."
-    echo "       Remediation: re-run sync.py in the project root to regenerate the checksum manifest for built-in gates; for project-owned gates see docs/RELEASE_GATES.md."
+    echo "       Remediation: re-run sync.py in the project root to regenerate the checksum manifest for built-in gates; for project-owned gates see docs/RELEASE_GATES.md (agent-meta checkout) or .agent-meta/docs/RELEASE_GATES.md (submodule install)."
     return 1
   fi
 

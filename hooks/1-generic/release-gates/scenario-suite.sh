@@ -1,11 +1,11 @@
 #!/bin/bash
 # hook: scenario-suite
-# version: 1.0.0
+# version: 1.0.1
 # event: Manual
 # description: Pre-release gate — runs the full agent-meta scenario catalog (all configs, full --validate, all content assertions) and blocks the release on any FAIL.
 # enabled_by_default: false
 
-# --- Gate contract (see docs/RELEASE_GATES.md) ---
+# --- Gate contract (see docs/RELEASE_GATES.md in the agent-meta checkout, or .agent-meta/docs/RELEASE_GATES.md as a submodule) ---
 # Run standalone (`bash release-gates/scenario-suite.sh`) or via the
 # release-gates/ dispatcher (pre-release-check.sh). Exit 0 = pass or
 # self-skip (disabled, or prerequisites missing). Exit non-zero = fail,

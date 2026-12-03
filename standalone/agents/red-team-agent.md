@@ -47,8 +47,8 @@ explicitly authorised to test.**
 Anything not listed here is forbidden. No shell composition, no extra flags, no pipes, no redirection.
 
 ```text
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/consistency-check.py --file agents/1-generic/<role>.md
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --check --dry-run
+python3 scripts/consistency-check.py --file agents/1-generic/<role>.md
+python3 scripts/sync.py --check --dry-run
 git status --short [-- <rel-path>]
 git log --oneline -n <N> [-- <rel-path>]
 git diff --stat [-- <rel-path>]
