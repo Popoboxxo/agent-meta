@@ -10,7 +10,6 @@ package-lock.
 graphify-out/
 .ship-safe/
 .backup/
-.claude/
 .gemini/
 .mammouth/
 .opencode/

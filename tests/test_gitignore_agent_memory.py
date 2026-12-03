@@ -136,3 +136,21 @@ def test_pipeline_stage_unchanged_without_project_memory(tmp_path):
     _, gitignore_cfg, entries, _ = _run_claude_base_stage(tmp_path, config)
     assert "keep" not in gitignore_cfg
     assert "!/.claude/agent-memory/" not in entries
+
+
+def test_repo_gitignore_does_not_shadow_agent_memory_keep_path():
+    """Self-host pin (CI P0 `gitignore-keep`): no legacy rule in the repo's own
+    .gitignore may shadow the managed `!/.claude/agent-memory/` re-include.
+
+    Read-only: `git check-ignore --no-index` evaluates the tracked .gitignore
+    without touching the index or the working tree.
+    """
+    probe = f"{AGENT_MEMORY_KEEP_PATH}__agent_meta_keep_probe__.md"
+    result = subprocess.run(
+        ["git", "check-ignore", "--no-index", "-v", probe],
+        cwd=_REPO_ROOT, capture_output=True, text=True,
+    )
+    assert result.returncode == 1, (
+        f"{probe} is ignored by {result.stdout.strip()!r} -- a legacy rule "
+        "outside the agent-meta managed block shadows the keep path"
+    )
