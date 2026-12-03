@@ -99,7 +99,9 @@ def test_pytest_detectors_carry_project_basetemp(rb, tmp_path):
         assert path.is_absolute()
         assert temp_root in path.parents, basetemp
         assert path.name == "pytest-agent-meta-rebaseline"
-        assert "pytest-of-" not in basetemp
+        # Only the part below the configured temp-root is ours: in CI the
+        # suite's own tmp_path already contains `pytest-of-<user>`.
+        assert "pytest-of-" not in path.relative_to(temp_root).as_posix()
         # the detector node id stays the last argv element (dedup tests rely on it)
         assert cmd[-1].startswith("tests/")
 
