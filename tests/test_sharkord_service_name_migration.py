@@ -13,9 +13,12 @@ Spec: docs/superpowers/specs/2026-09-09-platform-project-defaults-design.md
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 from tests.timeouts import SYNC_TIMEOUT, SYNC_VALIDATE_TIMEOUT
 
@@ -56,3 +59,62 @@ def test_generated_docker_agent_has_no_leftover_platform_namespace_placeholder(t
     assert "{{platform.sharkord.service_name}}" not in content
     assert "{{platform.sharkord.host_lan_ip}}" not in content
     assert "127.0.0.1" in content  # HOST_LAN_IP resolved via the platform cascade (Task 3)
+
+
+# --- #1401: every compose invocation carries an explicit project namespace -------------
+#
+# ADR-6: no new template placeholder. Each compose invocation uses a literal, slug-safe
+# example project name, and every compose file template sets a top-level `name:`.
+# The fourth entry is the versioned standalone render of the generic docker role: it is
+# sync output, but it is committed, so it must stay `-p`-clean too (AC-1401.4).
+
+_COMPOSE_SUBCOMMANDS = (
+    "up|down|logs|exec|build|ps|restart|run|start|stop|pull|config|create|kill|rm|"
+    "top|scale|wait|watch|cp|events|port|images|ls|version|pause|unpause"
+)
+# `docker compose [<flag> <value>]… <subcommand>` — matches executable invocations only.
+_COMPOSE_INVOCATION = re.compile(
+    r"\bdocker\s+compose\b"
+    r"(?:\s+(?:-[fp]|--file|--project-name|--project-directory)(?:=|\s+)\S+)*"
+    rf"\s+(?:{_COMPOSE_SUBCOMMANDS})\b"
+)
+_PROJECT_FLAG = re.compile(r"\s-p(?:\s+|=)(?P<slug>\S+)")
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
+
+_COMPOSE_SOURCES = (
+    "agents/1-generic/docker.md",
+    "agents/2-platform/sharkord-docker.md",
+    "templates/configs/agent-meta.config.example.yaml",
+    "standalone/agents/docker.md",
+)
+
+
+def _compose_code_lines(text: str) -> list[tuple[int, str]]:
+    return [
+        (lineno, line.strip())
+        for lineno, line in enumerate(text.splitlines(), 1)
+        if _COMPOSE_INVOCATION.search(line)
+    ]
+
+
+@pytest.mark.parametrize("relpath", _COMPOSE_SOURCES)
+def test_every_compose_invocation_declares_project_namespace(relpath: str) -> None:
+    text = (_REPO_ROOT / relpath).read_text(encoding="utf-8")
+    lines = _compose_code_lines(text)
+    assert lines, f"{relpath}: no compose invocation matched — detection pattern drifted"
+
+    missing = [f"{relpath}:{lineno}: {line}" for lineno, line in lines if not _PROJECT_FLAG.search(line)]
+    assert not missing, "compose invocation without -p <project>:\n" + "\n".join(missing)
+
+    for lineno, line in lines:
+        slug = _PROJECT_FLAG.search(line).group("slug")
+        assert _SLUG.match(slug), f"{relpath}:{lineno}: {slug!r} is not a valid compose slug"
+
+
+def test_sharkord_compose_template_sets_top_level_project_name() -> None:
+    text = (_REPO_ROOT / "agents/2-platform/sharkord-docker.md").read_text(encoding="utf-8")
+    yaml_blocks = re.findall(r"```ya?ml\n(.*?)```", text, re.DOTALL)
+    compose_blocks = [b for b in yaml_blocks if re.search(r"^services:", b, re.MULTILINE)]
+    assert len(compose_blocks) == 1, "expected exactly one compose template block"
+    first_line = compose_blocks[0].splitlines()[0]
+    assert first_line.startswith("name: "), f"compose template lacks top-level name:, got {first_line!r}"

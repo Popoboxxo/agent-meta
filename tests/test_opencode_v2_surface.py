@@ -5604,9 +5604,15 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # ac01-baseline (82 of 1232 hashes; 1790b5f3.. -> ba9eeff9..) and compact-golden (the
 # `agent-meta vX` stamp; 07325d06.. -> dca46248..) re-pinned by scripts/rebaseline.py;
 # slimming-golden unchanged. Log: `tests/test_ac01_render_identity.py`.
+# #1401 (docker compose `-p <project>` + docker 1.10.1 / sharkord-docker 1.2.6): the six
+# compose table lines and the version/generated-from pins of `slimming-golden/docker.md`
+# were rebaselined by hand (the fixture is a freeze fixture, not a sync output); the
+# slimming-golden tree digest below was recomputed from the rebaselined bytes with
+# `_fixture_tree_sha256`. ac01-baseline and compact-golden unchanged; the ac01 manifest is
+# re-pinned by the T7 hash-refresh task.
 _FIXTURE_TREES = {
     "ac01-baseline": "ba9eeff95f991e17ece420775152808e8ab36d32075dd6d10abf4e0f08ae3b04",
-    "slimming-golden": "8470b47766de32e2f50b16fb6368836a46bbadfebff94597c8d316196a149b9f",
+    "slimming-golden": "2ac6c68f3772faefa1ef6050eccdd4953a393d135b3d989d46fe6eefdbb3f18d",
     "compact-golden": "dca46248f3de434f792457a3a81686c5aec8f040bc22a0eebded055f45f505ca",
 }
 
