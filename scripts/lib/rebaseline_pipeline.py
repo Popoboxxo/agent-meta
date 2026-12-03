@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Iterable, List, NamedTuple, Optional, Tuple
 
 from lib import rebaseline as base_mod
+from lib.rebaseline_ceilings import ceiling_repin_block  # also re-exported
 
 # --- Task 5: preflight and write steps ---------------------------------------
 
@@ -32,15 +33,20 @@ class Preflight(NamedTuple):
 class StepResult(NamedTuple):
     """Outcome of one write step.
 
-    ``wrote`` semantics differ by step: ``sync`` and ``standalone`` count the
-    files actually written (0 in check-only mode), while ``ac01``,
-    ``topology`` and ``digests`` report how many artifacts *would* be written.
+    ``wrote`` semantics differ by step: ``sync`` counts the files actually
+    written (0 in check-only mode), ``standalone`` counts written files or,
+    in check-only mode, the files ``--dry-run`` would write/remove, while
+    ``ac01``, ``topology`` and ``digests`` report how many artifacts *would*
+    be written. ``files``/``keys`` name that would-be delta where a step can
+    derive it without writing (K2; empty otherwise).
     """
 
     name: str
     wrote: int
     detail: str
     gate: str
+    files: Tuple[str, ...] = ()
+    keys: Tuple[str, ...] = ()
 
 
 STEP_ORDER: Tuple[str, ...] = (
@@ -176,6 +182,8 @@ def step_ac01(root: Path, options: Any, runner: Any = subprocess.run) -> StepRes
         len(changed),
         "wrote {} of {} hashes".format(len(changed), len(current)),
         "ok",
+        files=(_MANIFEST_REL,) if changed else (),
+        keys=tuple(sorted(changed)),
     )
 
 
@@ -187,11 +195,18 @@ def _wrote_after(root: Path, before: Optional[Iterable[str]], failed: bool, chec
 
 
 def step_standalone(root: Path, options: Any, runner: Any = subprocess.run) -> StepResult:
-    """Render standalone artifacts via ``sync.py --render-standalone``."""
+    """Render standalone artifacts via ``sync.py --render-standalone``.
+
+    Check-only uses ``--dry-run`` (exit 0 on success, drift listed on stdout)
+    instead of ``--check`` (exit 1 on drift), so standalone drift counts as
+    drift and only a real subprocess failure is ``failed`` (K2).
+    """
     check_only = bool((options or {}).get("check_only"))
-    before = None if check_only else _porcelain_paths(root, runner)
+    if check_only:
+        return base_mod.standalone_dry_run(root, runner)
+    before = _porcelain_paths(root, runner)
     failed = base_mod._is_failure(base_mod.run_step(base_mod.build_sync_cmd(
-        root, "--render-standalone", *(["--check"] if check_only else [])), root, runner=runner))
+        root, "--render-standalone"), root, runner=runner))
     return StepResult("standalone", _wrote_after(root, before, failed, check_only, runner),
                       "render-standalone failed" if failed else "render-standalone",
                       "failed" if failed else "ok")
@@ -212,18 +227,17 @@ def step_topology(root: Path, options: Any, runner: Any = subprocess.run) -> Ste
     root = Path(root)
     check_only = bool((options or {}).get("check_only"))
     rendered = base_mod._render_topology(root, (options or {}).get("scratch"), runner)
-    changed = 0
+    changed: List[str] = []
     for rel, content in rendered.items():
         target = root / rel
         if target.is_file() and target.read_text(encoding="utf-8") == content:
             continue
-        changed += 1
+        changed.append(rel)
         if not check_only:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8")
-    return StepResult(
-        "topology", changed, "wrote {} a2a fixtures".format(changed), "ok"
-    )
+    return StepResult("topology", len(changed), "wrote {} a2a fixtures".format(
+        len(changed)), "ok", files=tuple(changed))
 
 
 def _patch_fixture_trees(root: Path, changes: List[Tuple[str, str, str]]) -> None:
@@ -267,7 +281,8 @@ def step_digests(root: Path, options: Any, runner: Any = subprocess.run) -> Step
         "_FIXTURE_TREES: {} patched".format(len(changes))
         if changes else "unchanged"
     )
-    return StepResult("digests", len(changes), detail, "ok")
+    return StepResult("digests", len(changes), detail, "ok",
+                      files=("tests/test_opencode_v2_surface.py",) if changes else ())
 
 
 EXIT_OK = 0
@@ -277,54 +292,6 @@ EXIT_GATE = 3
 EXIT_SUBPROCESS = 4
 EXIT_VERIFY = 5
 EXIT_RESIDUAL = 6
-
-_TOLERANCE_MIN_BYTES = 256
-_TOLERANCE_RATIO = 0.02
-_TOLERANCE_MAX_BYTES = 4096
-
-
-def _pin_value(pins: Any, provider: str, artifact: str) -> Any:
-    """Look up an Ist pin in a nested, flat or tuple-keyed pin mapping."""
-    if not pins:
-        return None
-    if (provider, artifact) in pins:
-        return pins[(provider, artifact)]
-    provider_map = pins.get(provider)
-    if isinstance(provider_map, dict):
-        return provider_map.get(artifact)
-    return pins.get("{}/{}".format(provider, artifact))
-
-
-def ceiling_repin_block(report: Any, ist_full: Any, ist_compact: Any) -> str:
-    """Render the ready-to-apply ceiling re-pin block (output only).
-
-    Artifacts whose measured value stays within the documented tolerance are
-    skipped. No file is written, so tolerance constants and ceiling tables stay
-    byte-identical (issue #1115: verification remains a human step).
-    """
-    lines: List[str] = []
-    for provider, artifacts in dict(report or {}).items():
-        for artifact, stat in dict(artifacts or {}).items():
-            measured = stat.get("bytes") if isinstance(stat, dict) else stat
-            old = _pin_value(ist_full, provider, artifact)
-            base = "full"
-            if old is None:
-                old = _pin_value(ist_compact, provider, artifact)
-                base = "compact"
-            if old is None or measured is None:
-                continue
-            tolerance = min(
-                max(_TOLERANCE_MIN_BYTES, int(_TOLERANCE_RATIO * int(old))),
-                _TOLERANCE_MAX_BYTES,
-            )
-            if abs(int(measured) - int(old)) <= tolerance:
-                continue
-            lines.append(
-                "CE {} {} {} old={} new={}".format(
-                    base, provider, artifact, old, measured
-                )
-            )
-    return "\n".join(lines)
 
 
 def step_ceilings(root: Path, options: Any, runner: Any = subprocess.run) -> StepResult:
@@ -489,8 +456,8 @@ def verify(root: Path, runner: Any = subprocess.run) -> List[PinStatus]:
 def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> PipelineResult:
     """Preflight, write, re-check, verify and log in the specified order.
 
-    Exit codes follow spec C3: 2 usage/preflight, 3 gate, 4 subprocess, 5 red
-    verification, 6 residual drift; priority 5 over 6.
+    Exit codes follow spec C3: 1 check-only drift, 2 usage/preflight, 3 gate,
+    4 subprocess, 5 red verification, 6 residual drift; priority 5 over 6.
     """
     root = Path(root)
     options = dict(options or {})
@@ -514,9 +481,12 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
         return PipelineResult(
             EXIT_USAGE, warnings=warnings + ["dirty artifacts: " + ", ".join(pf.dirty)])
 
+    if base_mod.detector_basetemp(root) is None:  # K3 fallback stays visible
+        warnings.append("no pytest basetemp resolvable; detectors use pytest's default")
     pre = base_mod.impact_report(root, runner)
     key_before = _json_state(root)
-    snap = Snapshot.take(root, base_mod.CLASS_ALLOWLIST)
+    # Check-only writes no artifact, so a rollback would only rewrite files (K2).
+    snap = Snapshot.take(root, () if check_only else base_mod.CLASS_ALLOWLIST)
 
     try:
         steps = base_mod.run_steps(root, options, runner)
@@ -547,6 +517,14 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
             warnings=warnings + gate_violations,
         )
 
+    if check_only:  # spec: check-only = steps 1-7; no idempotency pass/verify/log
+        files, keys = base_mod.would_be_delta(steps)
+        drift = base_mod.check_only_drift(pre, steps)
+        base_mod.reset_scratch(options.get("scratch"))  # K6: no render tree left
+        return PipelineResult(EXIT_DRIFT if drift else EXIT_OK, pre=list(pre),
+                              steps=list(steps), post=[], changed_files=files,
+                              changed_keys=keys, warnings=warnings)
+
     check_options = dict(options, check_only=True)
     base_mod.reset_scratch(options.get("scratch"))
     second = base_mod.run_steps(root, check_options, runner)
@@ -568,7 +546,7 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
         )
 
     log_path = None
-    if not check_only and changed_files:
+    if changed_files:
         log_path = append_log(
             root,
             {
@@ -588,10 +566,9 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
         exit_code = EXIT_VERIFY
     elif idempotency == "drift":
         exit_code = EXIT_RESIDUAL
-    elif check_only and any(step.wrote for step in steps + second):
-        exit_code = EXIT_DRIFT
     else:
         exit_code = EXIT_OK
+        base_mod.reset_scratch(options.get("scratch"))  # K6; errors keep it
 
     return PipelineResult(
         exit_code,

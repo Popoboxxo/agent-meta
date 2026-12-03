@@ -1149,7 +1149,7 @@ def test_entry_json_fields(entry, tmp_path, monkeypatch, capsys):
 
 _RB_LIB_PATHS = tuple(
     _SCRIPTS / "lib" / name
-    for name in ("rebaseline.py", "rebaseline_pipeline.py")
+    for name in ("rebaseline.py", "rebaseline_pipeline.py", "rebaseline_ceilings.py")
 )
 _RB_ENTRY_PATH = _SCRIPTS / "rebaseline.py"
 _LINE_CEILING = 610
@@ -1194,7 +1194,7 @@ def _literal_offenders(path, forbidden):
 
 
 def test_rebaseline_lib_modules_within_line_ceiling():
-    """Both rebaseline lib modules stay at or below the 610-line ceiling."""
+    """All rebaseline lib modules stay at or below the 610-line ceiling."""
     for path in _RB_LIB_PATHS:
         count = len(path.read_text(encoding="utf-8").splitlines())
         assert count <= _LINE_CEILING, "{}: {} lines > {}".format(

@@ -11,6 +11,7 @@ import fnmatch
 import glob as glob_module
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -78,11 +79,14 @@ def build_sync_cmd(root: Path, *extra: object) -> List[str]:
     return parts
 
 
-def run_step(cmd: Iterable[object], root: Path, runner: Any = subprocess.run) -> Any:
+def run_step(
+    cmd: Iterable[object], root: Path, runner: Any = subprocess.run, **kwargs: Any
+) -> Any:
     """Run *cmd* with the helper's interpreter and ``cwd=root``.
 
     Missing project config is an invocation error (``RebaselineError``), never
-    a trigger for the interactive setup wizard.
+    a trigger for the interactive setup wizard. Extra keyword arguments (e.g.
+    ``stdout`` capture) are passed to the runner unchanged.
     """
     root = Path(root)
     if not _config_path(root).is_file():
@@ -92,7 +96,7 @@ def run_step(cmd: Iterable[object], root: Path, runner: Any = subprocess.run) ->
     argv = [str(part) for part in cmd]
     if not argv or argv[0] != sys.executable:
         argv.insert(0, sys.executable)
-    return runner(argv, cwd=str(root))
+    return runner(argv, cwd=str(root), **kwargs)
 
 
 _GLOB_MAGIC = frozenset("*?[")
@@ -389,11 +393,50 @@ def _is_failure(result: Any) -> bool:
         return False
 
 
-def _detector_cmd(root: Path, detector: str) -> List[str]:
-    """Build the runner argv for a detector descriptor."""
+_DETECTOR_BASETEMP_SUBDIR = "rebaseline"
+
+
+def detector_basetemp(root: Path) -> Optional[str]:
+    """Dedicated ``--basetemp`` for pytest detectors, or None (K3).
+
+    Derived from the project's pytest basetemp
+    (:func:`lib.tmp_paths.resolve_tmp_paths`; outside the repository only
+    while the system-temp exception covers pytest) as a SIBLING
+    ``<basetemp>-rebaseline``: pytest wipes a given basetemp before each run,
+    so a subdirectory of a suite basetemp would be deleted mid-run when the
+    helper runs inside such a suite. Without a loadable config or resolvable
+    location the detectors keep pytest's default instead of inventing a path.
+    """
+    from lib.config import load_config
+    from lib.tmp_paths import resolve_tmp_paths
+
+    config_path = _config_path(root)
+    if not config_path.is_file():
+        return None
+    try:
+        config = load_config(config_path)
+        value = resolve_tmp_paths(Path(root), config).pytest_basetemp
+    except (Exception, SystemExit):  # noqa: BLE001 - load_config may exit
+        return None
+    if not value:
+        return None
+    return "{}-{}".format(os.path.normpath(value), _DETECTOR_BASETEMP_SUBDIR)
+
+
+def _detector_cmd(root: Path, detector: str, basetemp: Optional[str] = None) -> List[str]:
+    """Build the runner argv for a detector descriptor.
+
+    pytest detectors run without the cache plugin (no ``.pytest_cache`` in the
+    repository) and with an explicit ``--basetemp`` when one is known; the
+    node id stays the last argv element.
+    """
     if detector.startswith("sync:"):
         return build_sync_cmd(root, *detector.split(":")[1:])
-    return [sys.executable, "-m", "pytest", "-q", detector]
+    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    if basetemp:
+        cmd.extend(["--basetemp", basetemp])
+    cmd.append(detector)
+    return cmd
 
 
 def _path_present(root: Path, spec: str) -> bool:
@@ -413,6 +456,7 @@ def impact_report(root: Path, runner: Any = subprocess.run) -> List[PinStatus]:
     root = Path(root)
     statuses: List[PinStatus] = []
     detector_failed: Dict[str, bool] = {}
+    basetemp = detector_basetemp(root)
     for pin in PINS:
         if pin.klass == "AC-T4":
             status = _ac_t4_status(root)
@@ -422,7 +466,9 @@ def impact_report(root: Path, runner: Any = subprocess.run) -> List[PinStatus]:
             failed = False
             for detector in pin.detector:
                 if detector not in detector_failed:
-                    result = runner(_detector_cmd(root, detector), cwd=str(root))
+                    result = runner(
+                        _detector_cmd(root, detector, basetemp), cwd=str(root)
+                    )
                     detector_failed[detector] = _is_failure(result)
                 if detector_failed[detector]:
                     failed = True
@@ -433,6 +479,60 @@ def impact_report(root: Path, runner: Any = subprocess.run) -> List[PinStatus]:
     return statuses
 
 
+# --- K2: write-free check-only helpers ---------------------------------------
+
+_STANDALONE_DRIFT_PREFIXES = ("would write: ", "would remove: ")
+
+
+def parse_standalone_dry_run(stdout: str) -> Tuple[str, ...]:
+    """Repo-relative POSIX paths ``--render-standalone --dry-run`` would touch."""
+    paths: Set[str] = set()
+    for line in str(stdout or "").splitlines():
+        text = line.strip()
+        for prefix in _STANDALONE_DRIFT_PREFIXES:
+            if text.startswith(prefix):
+                paths.add(Path(text[len(prefix):].strip()).as_posix())
+    return tuple(sorted(paths))
+
+
+def standalone_dry_run(root: Path, runner: Any = subprocess.run) -> Any:
+    """Check-only ``standalone`` step: dry-run render, would-be file list.
+
+    Exit 0 with listed paths is drift (``wrote`` = would-be count); only a
+    non-zero exit is a subprocess failure. stderr stays uncaptured so a real
+    failure remains visible.
+    """
+    from lib import rebaseline_pipeline as pipeline
+
+    result = run_step(
+        build_sync_cmd(root, "--render-standalone", "--dry-run"), root,
+        runner=runner, stdout=subprocess.PIPE, text=True, encoding="utf-8",
+        errors="replace",
+    )
+    if _is_failure(result):
+        return pipeline.StepResult("standalone", 0, "render-standalone failed", "failed")
+    files = parse_standalone_dry_run(getattr(result, "stdout", "") or "")
+    return pipeline.StepResult(
+        "standalone", len(files), "would write {} file(s)".format(len(files)),
+        "ok", files=files,
+    )
+
+
+def would_be_delta(steps: Iterable[Any]) -> Tuple[List[str], List[str]]:
+    """Union of the files/keys the steps would change, sorted (no writes)."""
+    files: Set[str] = set()
+    keys: Set[str] = set()
+    for step in steps:
+        files.update(getattr(step, "files", ()) or ())
+        keys.update(getattr(step, "keys", ()) or ())
+    return sorted(files), sorted(keys)
+
+
+def check_only_drift(pre: Iterable[Any], steps: Iterable[Any]) -> bool:
+    """Drift = a step would write, or a PRE detector is red (``betroffen``)."""
+    if any(getattr(step, "wrote", 0) for step in steps):
+        return True
+    return any(getattr(status, "status", "") == "betroffen" for status in pre)
 
 
 def _render_matrix(root: Path, scratch: Optional[Path], runner: Any) -> dict:
