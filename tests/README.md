@@ -143,6 +143,12 @@ sind für alle Test- und Lib-Änderungen verbindlich.
   auf stderr (Tests mit `capsys`/`capfd`-Assertions auf stderr dürfen davon
   nicht abhängen; Fixture setzt `_FSYNC_WARNED` zurück).
 
+**Modul-lokale Erzwingung:** `tests/test_persistence_atomicity.py` setzt per
+autouse-Fixture `AGENT_META_FSYNC=1` und überschreibt damit den globalen
+Default `0`; die dortigen Crash-Tests simulieren einen `os.fsync`-Fehler und
+brauchen den echten `fsync`-Aufruf, sonst gibt es nichts zu werfen (`DID NOT
+RAISE OSError`, Issue #1422). `tests/conftest.py` bleibt unverändert.
+
 ### Regeln für Schreiber und Loader
 
 - **YAML nur via `io.yaml_safe_load`:** Jeder Datei-Parse geht über den
