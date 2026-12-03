@@ -482,5 +482,8 @@ def test_project_example_documents_section():
 
 def test_changelog_mentions_issue_1187():
     changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    unreleased = changelog.split("## [Unreleased]", 1)[1].split("## [", 1)[0]
-    assert "#1187" in unreleased
+    # The 2.0.0-beta.10 section holds the former [Unreleased] content.
+    from tests.changelog_sections import release_section
+    section = release_section(changelog, "2.0.0-beta.10")
+    assert section, "CHANGELOG section 2.0.0-beta.10 missing"
+    assert "#1187" in section
