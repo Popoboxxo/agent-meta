@@ -521,6 +521,17 @@ Hinweis (Spec rev 3.6): Abhängigkeit zu Task 21 ist nur Serialisierung im selbe
   - `rm -rf /var/tmp/hermes/pytest-agent-meta-rebaseline` (am 2026-12-03 nicht mehr vorhanden)
   - die drei `.sync-backup-20261202-183334`-Dateien: `.claude/hooks/lib/hook_common.sh.sync-backup-20261202-183334`, `.gemini/agents/orchestrator.md.sync-backup-20261202-183334`, `.gemini/agents/release.md.sync-backup-20261202-183334`
   - optional `find /home/hermes/repos/agent-meta -name '*.sync-backup-*' -not -path '*/.git/*' -delete` (894 Dateien)
+
+**Nachtrag Issues und PR (2026-12-03):**
+- **Neue Follow-up-Issues (2026-12-03):** #1432 (K1: Gemini-Default-Profil-Flip nach #860; Labels `enhancement` + `blocked`; Entscheidungstabelle gemini-cli vs. antigravity, Probe-Checkliste, Verweis ADR 0007); #1433 (Retention-Policy für `.sync-backup-*`-Dateien; Hinweis: Titelpräfix `fix(sync):` passt nicht zum Label `enhancement` — vom User zu harmonisieren); #1434 (K2 F5/F6-Follow-up: Check-only-Snapshot / Helper-Extraktion).
+- **Kommentare:** #1418 https://github.com/Popoboxxo/agent-meta/issues/1418#issuecomment-7378095480 (Gemini-Slice erledigt, Claude/OpenCode-ACs -> #1429); #1429 https://github.com/Popoboxxo/agent-meta/issues/1429#issuecomment-7378096096.
+- **Offene Frage:** Byte-Identität (#1418 AC4) vs. Rebaseline (#1429 AC3) — Auflösung offen.
+- **Fremd-Issues:** #1430 und #1431 existieren (von anderen Sessions angelegt; laut Duplikat-Suche verwandt mit #1411/#1427) — nicht Teil dieser Welle.
+- **K10 erledigt:** Kommentar-URLs #1256/#800 stehen im Ledger von Task 19 (Step 2, Zeile 303): #1256 `#issuecomment-7322240022`, #800 `#issuecomment-7322242584` (zusätzlich #1395 `-7326919599`, #1390 `-7352526365`).
+- **PR:** wird nach dem Push angelegt (gegen main, KEIN Merge); URL siehe PR-Beschreibung/Folgeeintrag.
+- **Closing-Keyword-Policy PR-Body:**
+  - `Closes` nur für Issues ohne offenes AC: #1409, #1410, #1415, #1417, #1376, #1375, #1353.
+  - Nur `Refs` (kein Closing): #1411, #1412, #1413, #1414, #1171, #1395 (Live-ACs [LIVE-OFFEN]/#860), #1416 (9c zurückgestellt -> #1427), #1418 (Claude/OpenCode -> #1429), #1419 (out, OF-5), #1420 (13c/13d out, OF-5), #1256, #800, #1390 (nur Kommentare).
   - `rm -rf /tmp/pytest-of-hermes/pytest-28 /tmp/pytest-of-hermes/pytest-29` (am 2026-12-03 nicht mehr vorhanden)
   - `/tmp/opencode` (1,4 GB laut `ls`) gehört nicht zu dieser Welle. Es wird von laufenden opencode-Prozessen benutzt (serve auf 9364, PTY-Daemon, Vite 5175 aus `/tmp/opencode/base2118`) und bleibt unangetastet.
 
