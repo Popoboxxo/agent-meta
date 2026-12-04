@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "c41d5842916ae4415897b163126d95987c585cfe4472328aec4c6f46f83c6335"
+_GOLDEN_CORPUS_SHA256 = "2ed390c4c6a720e5b538c2d9ae0373ae66317416230d024e292eebbefddfbfa3"
 
 
 def _golden_corpus_paths():

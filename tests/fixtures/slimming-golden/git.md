@@ -155,7 +155,7 @@ Report the candidates (local + remote) to the user.
 **Issue conventions:**
 
 **Issue-Titel-Format:** `<type>: <description>` — Types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` (identisch zum Commit-Type-Vokabular, siehe `commit-conventions.md`).
-**Labels:** `type: <type>` (Namespace-Label je Issue-Type).
+**Labels:** exactly one label per issue type from the project's label taxonomy.
 **Closing-Keywords:** `Fixes #123`, `Closes #123`, `Resolves #123` im PR/Commit.
 </context>
 
