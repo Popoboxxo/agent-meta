@@ -1,11 +1,11 @@
 """Consistency check: is orchestrator.strict actually enforceable on every active provider?
 
 ``orchestrator.strict`` is only as strong as the runtime gate backing it. The
-gate tier per provider is resolved by
-``providers.provider_runtime_gate_tier(pc, caps)`` (SPEC-OPENCODE-RUNTIME-GATE-
-2026-09-13, IC-03) from the machine flags in ``config/ai-providers.yaml``
-(``pc``) plus the declared tier in ``config/provider-capabilities.yaml``
-(``caps``). The severity is derived from that tier:
+effective gate tier per provider is resolved by
+``providers.effective_runtime_gate_tier`` (SPEC-bugfix-wave-2-2026-12-04,
+IC-1428-3) from the selected surface declaration plus the machine flags in
+``config/ai-providers.yaml`` (``pc``) and the provider's declared tier in
+``config/provider-capabilities.yaml``. The severity is derived from that tier:
 
 ``hook`` / ``plugin``
     Runtime-enforced -> no finding.
@@ -197,7 +197,9 @@ def check_orchestrator_strict_hook_support(project_root: Path, config: dict,
     ``project_root`` is used for finding paths only; the capability registry is
     loaded from ``agent_meta_root`` (F-12). An unreadable registry degrades to
     the fail-safe ``advisory`` tier via ``load_provider_capabilities`` -- the
-    check never raises.
+    check never raises on registry shape. An unknown selected surface profile
+    still propagates ``UnknownSurfaceProfile`` from the effective-tier
+    resolution (F16/R3): a silent fallback would hide a sync error.
     """
     findings: list[Finding] = []
     orch = config.get("orchestrator", {})
@@ -253,9 +255,14 @@ def check_orchestrator_strict_hook_support(project_root: Path, config: dict,
     for provider in active_providers:
         if not _resolve_effective_strict(orch, provider, agent_meta_root):
             continue
-        pc = provider_config.get(provider, {})
-        caps = capabilities.get(provider, {})
-        tier = providers_lib.provider_runtime_gate_tier(pc, caps)
+        # IC-1428-3: decide on the effective surface tier. A profile that
+        # declares ``advisory`` must yield ERROR/WARNING even though the
+        # provider-wide flags advertise hooks; ``plugin``/``permission`` are
+        # never downgraded by this helper (Q2/ADR-1). An unknown profile
+        # propagates ``UnknownSurfaceProfile`` — no silent fallback (F16/R3).
+        tier = providers_lib.effective_runtime_gate_tier(
+            provider, config, provider_config, capabilities
+        )
         if tier in ("hook", "plugin"):
             continue
         if tier == "permission":

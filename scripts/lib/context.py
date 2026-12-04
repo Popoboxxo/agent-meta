@@ -2786,12 +2786,24 @@ def _build_managed_block(
         active = set(resolve_providers(config, provider_config))
         active_shared_users = [p for p in shared_users if p in active]
         if len(active_shared_users) > 1:
+            # IC-1428-3: an advisory surface declaration of any active sharer
+            # caps the folded tier (IC-1428-2). Without a profile the
+            # declaration can only cap via ``advisory``, so the fold is
+            # unchanged.
+            from .surface_view import resolve_runtime_gate
+
+            capabilities_doc = load_provider_capabilities(agent_meta_root)
+            declared_by_user = {
+                p: resolve_runtime_gate(p, config, provider_config, capabilities_doc)
+                for p in active_shared_users
+            }
             local_vars.update(
                 shared_runtime_gate_vars(
                     active_shared_users,
                     provider_config,
-                    load_provider_capabilities(agent_meta_root),
+                    capabilities_doc,
                     config,
+                    declared_by_user=declared_by_user,
                 )
             )
             # G5/AC-20 (same determinism contract, independent of the gate

@@ -270,6 +270,7 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
         rollback_runtime_gate,
     )
     from lib.providers import (
+        effective_runtime_gate_tier,
         load_provider_capabilities,
         load_providers_config,
         provider_runtime_gate_tier,
@@ -299,11 +300,16 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
     for provider in providers:
         pc = provider_config[provider]
         caps = capabilities.get(provider, {}) if isinstance(capabilities, dict) else {}
+        # IC-1428-3: mirror the production seam — the effective surface tier,
+        # not the provider-wide flag tier (``capabilities`` is the full registry).
+        tier = effective_runtime_gate_tier(
+            provider, config, provider_config, capabilities
+        )
         log.note("test-repo", f"syncing agents for provider: {provider}")
 
         # IC-04: mirror the production seam so the test repo renders the same
         # tier bundle as a normal sync.
-        test_variables.update(runtime_gate_vars(pc, caps, config))
+        test_variables.update(runtime_gate_vars(pc, caps, config, tier=tier))
 
         pipeline_details_dir = resolve_pipeline_details_dir(pc, provider)
         test_variables["PIPELINE_DETAILS_DIR"] = pipeline_details_dir
