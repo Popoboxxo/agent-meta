@@ -26,7 +26,7 @@ HEADING = re.search(r"(?m)^## \d+[a-z]?\. Test environments.*$", SRC)
 
 
 def test_version_is_1_28_1():  # AC-ENV-13
-    assert 'version: "1.28.1"' in SRC
+    assert 'version: "1.28.2"' in SRC
 
 
 def test_recipe_steps_present():

@@ -1,6 +1,6 @@
 ---
 name: template-api-specialist
-version: "1.8.0"
+version: "1.8.1"
 description: "API design, OpenAPI specifications, contract-first development. Creates and maintains API contracts."
 hint: "Use this agent for API design, OpenAPI specifications, and contract-first development."
 reference_standards:
@@ -78,7 +78,7 @@ Rule: choose protocol per project requirement, document the decision.
 
 ## 6. Interface contracts
 
-Coordinate with `se-interface-mgr` for contracts across system boundaries. Per endpoint: source → target, data payload (schema), protocol, QoS (latency, throughput, availability).
+Coordinate with {{#if ROLE_SE_INTERFACE_MGR_ACTIVE}}`se-interface-mgr`{{else}}the interface-management role{{/if}} for contracts across system boundaries. Per endpoint: source → target, data payload (schema), protocol, QoS (latency, throughput, availability).
 
 ## 7. Workflow
 
