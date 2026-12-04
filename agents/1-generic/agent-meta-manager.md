@@ -1,6 +1,6 @@
 ---
 name: template-agent-meta-manager
-version: "1.28.3"
+version: "1.28.4"
 description: "Manage agent-meta: upgrades, sync, feedback delegation, project-specific agents, external-skill lifecycle, and creating extensions."
 hint: "Manage agent-meta: upgrade, sync, feedback, create project-specific agents"
 reference_standards:
@@ -354,6 +354,9 @@ Mandatory rules:
 - **Preview first:** the apply runs only after the user has confirmed the preview.
 - **No manual edit of optimizer proposals:** an optimizer proposal is never applied by editing `project.yaml` via `Edit` or `Write` — the only apply path for proposals is `sync.py --apply-config-patch`. Other `project.yaml` changes follow §3/§5/§8/§13 (confirmation, schema check, re-sync, SE cascade).
 - **No `--fill-defaults`:** never pass `--fill-defaults` — it is lossy ({{#if ROLE_META_OPTIMIZER_ACTIVE}}`meta-optimizer.lossy-flag`{{else}}the lossy-flag error{{/if}}).
+
+{{/if}}
+{{#if ROLE_META_OPTIMIZER_ACTIVE}}
 
 {{/if}}
 ## 11. Improve {{CONTEXT_FILE}}
