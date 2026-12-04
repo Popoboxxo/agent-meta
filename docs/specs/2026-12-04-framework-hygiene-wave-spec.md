@@ -1,10 +1,9 @@
 # Framework-Hygiene-Welle (2026-12-04) — Spec
 
-> Status: Entwurf
+> Status: APPROVED (2026-12-04)
 
-> **Revision:** 1.3 (2026-12-04) — Review-Runde 3 eingearbeitet (R3-1, m9–m11); mechanische
-> Korrektur ohne Design-Änderung. R3-1 spaltet die Rebaseline in **PR-A2a** (Golden/Hashes) und
-> **PR-A2b** (`standalone/`-Exporte) — **fünf PRs**.
+> **Revision:** 1.4 (2026-12-04) — Freigabe: alle 7 offenen Fragen (Q1–Q7) mit den empfohlenen
+> Defaults angenommen; keine inhaltliche Änderung.
 > **Betroffener Bereich:** Active-Set-Referenz-Scan und Template-Guard
 > (`scripts/lib/consistency/active_set_refs.py`, `tests/test_no_role_routes_in_templates.py`),
 > Routing-Keyword-Ownership (`config/role-defaults.yaml`, `tests/test_routing_overlap.py`,
@@ -35,6 +34,7 @@
 | 1.1 | 2026-12-04 | B1 (Guard-Scope), M1–M6, m1–m4, IC-1445-2 auf `{{TMP_SINK_ABS_PATH}}`. | Review Runde 1. |
 | 1.2 | 2026-12-04 | **B1-Rest:** Scope-Quelle = `compute_active_set(...).roles` (statt `project.yaml:roles:`), `validator.md` in PR-A1 (17 Dateien); **Gemini-Provenance-Korrektur:** der Skip deckt jetzt auch Body-Kommentare `<!-- agent-meta-provenance: … -->`, 66 + 6 = 72 INFO korrigiert; **N1:** Keywords sprachneutral, `tests/test_routing_keywords_language_neutral.py` in PR-B/AC; **N2:** `--check`-Warnungen 11 → **14**, `doctor.surface-unverified` bleibt 11; **m6** drei Komposita; **m7** drei getrennte Provenance-Fixtures; **m8** `intents.yaml` aus PR-B entfernt und AC gestrichen. ACs 37 → 38. | Review Runde 2 (0 Blocker, 3 Major, 4 Minor) + Orchestrator-Korrektur. |
 | 1.3 | 2026-12-04 | **R3-1:** die 13 `standalone/agents/<role>.md`-Exporte sind getrackte Renders der 13 geänderten Templates und werden in **PR-A2b** rebaselined → **5 PRs** (A1 17 / A2a 17 / A2b 13 / B 18 / C 8), alle ≤20; `tests/test_standalone_export_in_sync.py` + `sync.py --render-standalone --check` als Gates, `sync.py --check` deckt `standalone/` nicht (`cli_commands.py:597`). **m9** `delegation_table.py:437`. **m10** AC-1442.5: 3 geändert + 2 geprüft-unverändert. **m11** AC-W.2 erweitert + AC-W.3 Vollsuite. ACs 38 → 41. | Review Runde 3 (1 Major, 3 Minor, 1 Info). |
+| 1.4 | 2026-12-04 | Approval: Status APPROVED, Q1–Q7 defaults accepted; no content change. | Approval-Gate (`spec-plan-workflow`). |
 
 ## Problem
 
