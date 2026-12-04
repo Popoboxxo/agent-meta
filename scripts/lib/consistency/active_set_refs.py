@@ -264,16 +264,6 @@ def _provenance_keys() -> tuple:
     return _DEFAULT_PROVENANCE_KEYS
 
 
-def _frontmatter_end(lines: list) -> int:
-    """1-based line number of the closing ``---``, or ``0`` without frontmatter."""
-    if not lines or lines[0].strip() != "---":
-        return 0
-    for lineno, line in enumerate(lines[1:], 2):
-        if line.strip() == "---":
-            return lineno
-    return 0
-
-
 def _provenance_block(lines: list, key: str) -> set:
     """1-based line numbers of the whole ``key`` frontmatter entry.
 
