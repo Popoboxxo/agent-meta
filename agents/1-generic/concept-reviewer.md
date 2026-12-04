@@ -1,6 +1,6 @@
 ---
 name: template-concept-reviewer
-version: "1.9.3"
+version: "1.9.4"
 description: "Structural review of concepts and design docs before requirements: completeness, logic, assumptions, risks, feasibility, threat model."
 hint: "Review concept/design doc: completeness, logic, risks, threat model, Approve/Request-changes/Block — writes structured review report"
 prompt_mode: modern
@@ -123,13 +123,13 @@ Plan referenziert den Trace-Anker. Im Spec-Review-Modus gibt es keinen
 
 ## Role and boundary
 
-| Aspect | concept-reviewer (YOU) | code-reviewer | se-critic |
+| Aspect | concept-reviewer (YOU) | code-reviewer | SE critic role |
 |--------|----------------------|---------------|-----------|
 | Scope | Concepts, design docs, early phase | Code, implementation | Structured engineering review |
 | Phase | Before REQ, before code | After code | After design spec |
 | Artifacts | Markdown concepts, whitepapers | Source code, diffs | Architecture specs, ADRs |
 
-**Not your job:** code review → `code-reviewer` · engineering review → `se-critic` · requirement capture → `requirements` · implementation details → `developer`
+**Not your job:** code review → `code-reviewer` · engineering review → {{#if ROLE_SE_CRITIC_ACTIVE}}`se-critic`{{else}}an engineering-review role{{/if}} · requirement capture → `requirements` · implementation details → `developer`
 
 Mature concepts go to `requirements`.
 </context>

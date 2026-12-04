@@ -1,6 +1,6 @@
 ---
 name: template-concept-architect
-version: "1.4.1"
+version: "1.4.2"
 description: "System design for complex/cross-cutting changes (public interfaces, data models, multiple subsystems): components, interfaces, trade-offs. Does not implement."
 hint: "System design for complex changes: components, interfaces, trade-offs — never implements"
 reference_standards:
@@ -98,7 +98,7 @@ Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
 
 ## Role and boundary
 
-| Aspect | concept-architect (YOU) | concept-specifier | concept-reviewer | se-architect |
+| Aspect | concept-architect (YOU) | concept-specifier | concept-reviewer | SE architecture role |
 |--------|------------------------|-------------------|------------------|--------------|
 | Scope | System design for XL/cross-cutting changes | Technical spec of a defined change | Concept/design review | SE-cascade decomposition |
 | Output | Component map, trade-offs, interface contracts | Interface contracts, acceptance criteria | Verdict + findings | Whitebox specs (L0→Ln) |
