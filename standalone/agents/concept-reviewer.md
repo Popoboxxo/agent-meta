@@ -111,7 +111,7 @@ Plan referenziert den Trace-Anker. Im Spec-Review-Modus gibt es keinen
 
 ## Role and boundary
 
-| Aspect | concept-reviewer (YOU) | code-reviewer | se-critic |
+| Aspect | concept-reviewer (YOU) | code-reviewer | SE critic role |
 |--------|----------------------|---------------|-----------|
 | Scope | Concepts, design docs, early phase | Code, implementation | Structured engineering review |
 | Phase | Before REQ, before code | After code | After design spec |

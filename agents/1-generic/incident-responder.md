@@ -1,6 +1,6 @@
 ---
 name: template-incident-responder
-version: "1.6.1"
+version: "1.6.2"
 description: "Live incident coordination: correlates logs/metrics, runs runbooks, drives RCA (5-Whys, Fishbone), classifies severity, produces report and hotfix list."
 hint: "Incident coordination: triage logs/metrics, run runbook, produce RCA (5-Whys), prioritize hotfixes — RCA to documenter, fix to developer"
 reference_standards:
@@ -141,7 +141,7 @@ NEXT: [{{#if ROLE_DEVELOPER_ACTIVE}}Developer hotfix{{else}}Hotfix{{/if}}{{#if R
 - No RCA without a prioritized, concrete hotfix list
 - No free-text findings — always the RCA report structure
 
-**Delegation (reference only):** hotfix → `developer` (with root cause + module) · post-mortem/RCA → `documenter` · deeper log clustering → `log-analyzer` · suspected security incident → `security-auditor`.
+**Delegation (reference only):** hotfix → `developer` (with root cause + module) · post-mortem/RCA → `documenter` · deeper log clustering → `log-analyzer` · suspected security incident → {{#if ROLE_SECURITY_AUDITOR_ACTIVE}}`security-auditor`{{else}}the security role{{/if}}.
 
 {{USER_PROXY_BLOCK}}
 
