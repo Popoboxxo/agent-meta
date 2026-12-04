@@ -11,9 +11,10 @@
 external
 tests
 node_modules
-__pycache__
-*.pyc
-*.pyo
+.venv*/
+**/__pycache__
+**/*.pyc
+**/*.pyo
 graphify-out
 scratch
 knowledge
@@ -26,8 +27,7 @@ docs/**
 !docs/ui/fleet-ui.html
 
 # Never ship secrets or local cert material.
-certs
-.env
-*.env
-*.token
-admin.token
+**/certs
+**/.env
+**/*.env
+**/*.token

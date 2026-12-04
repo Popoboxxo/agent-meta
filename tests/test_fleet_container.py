@@ -147,3 +147,20 @@ def test_dockerignore_keeps_the_ui_page() -> None:
     assert "docs/**" in patterns
     assert "!docs/ui/fleet-ui.html" in patterns
     assert ".git" in patterns and "tests" in patterns
+
+
+def test_dockerignore_covers_nested_bytecode_and_secrets() -> None:
+    """Bytecode and secret patterns must be recursive.
+
+    Docker matches bare patterns only against the context root, so ``__pycache__``
+    or ``*.pyc`` would leak ``scripts/lib/__pycache__/*.pyc`` into the image.
+    """
+    patterns = _DOCKERIGNORE.read_text(encoding="utf-8").split()
+
+    for pattern in ("**/__pycache__", "**/*.pyc", "**/*.pyo", "**/certs",
+                    "**/.env", "**/*.env", "**/*.token", ".venv*/"):
+        assert pattern in patterns, f"missing recursive ignore pattern {pattern!r}"
+
+    for bare in ("__pycache__", "*.pyc", "*.pyo", "certs", ".env", "*.env",
+                 "*.token", "admin.token"):
+        assert bare not in patterns, f"bare pattern {bare!r} leaks nested matches"
