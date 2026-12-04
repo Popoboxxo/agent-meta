@@ -29,7 +29,7 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
-from lib.providers import runtime_gate_vars
+from lib.providers import runtime_gate_vars, shared_runtime_gate_vars
 from lib.variables import (
     _orch_mode_flags,
     strip_inactive_conditional_blocks,
@@ -179,3 +179,45 @@ def test_neutral_core_state_is_opt_in_by_default():
     for tier in ("hook", "plugin", "permission", "advisory"):
         assert _NEUTRAL_HEADING not in _render(_USE_ORCHESTRATOR, _gate_flags(tier))
         assert _NEUTRAL_HEADING not in _render(_A2A_GATES, _gate_flags(tier))
+
+
+# ---------------------------------------------------------------------------
+# AC-1428.10: the shared-context fold consumes the declared surface tier
+# ---------------------------------------------------------------------------
+
+# Synthetic sharers (no registry names): both advertise hook machine flags, so
+# only the surface declaration can weaken the folded tier.
+_SHARED_USERS = ["Alpha", "Beta"]
+_SHARED_PC = {
+    "Alpha": {"has_hooks": True, "hook_protocol": "claude-code-json"},
+    "Beta": {"has_hooks": True, "hook_protocol": "claude-code-json"},
+}
+
+
+def test_shared_context_fold_uses_declared_surface():
+    """AC-1428.10: an ``advisory`` surface caps the shared fold.
+
+    ``Beta`` selects a surface that declares ``advisory`` while its machine
+    flags advertise hooks. The physical file is shared, so the weakest tier
+    wins: the fold must yield ``advisory`` (never the ``hook`` the flags
+    alone would produce).
+    """
+    flags = shared_runtime_gate_vars(
+        _SHARED_USERS,
+        _SHARED_PC,
+        {},
+        {},
+        declared_by_user={"Beta": "advisory"},
+    )
+    assert flags["ENFORCEMENT_TIER"] == "advisory"
+    assert flags["GATE_ADVISORY"] == "true"
+    assert flags["GATE_ENFORCED"] == "false"
+
+
+def test_shared_context_fold_default_identity():
+    """AC-1428.10: without a declaration the fold is the historic flag fold."""
+    historic = runtime_gate_vars(_tier_pc("hook"), {}, {})
+    for kwargs in ({}, {"declared_by_user": None}, {"declared_by_user": {}}):
+        flags = shared_runtime_gate_vars(_SHARED_USERS, _SHARED_PC, {}, {}, **kwargs)
+        assert flags == historic, kwargs
+    assert historic["ENFORCEMENT_TIER"] == "hook"

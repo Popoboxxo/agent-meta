@@ -16,7 +16,7 @@ from .io import (
     load_yaml_cached,
 )
 from .runtime_gate import weakest_runtime_gate_tier
-from .surface_view import apply_surface_profiles
+from .surface_view import apply_surface_profiles, resolve_runtime_gate
 
 _logger = logging.getLogger(__name__)
 
@@ -1177,6 +1177,44 @@ def provider_runtime_gate_tier(pc: Optional[dict], capabilities: Optional[dict] 
     return "advisory"
 
 
+def effective_runtime_gate_tier(
+    provider: str,
+    config: dict,
+    provider_config: dict,
+    capabilities: object,
+) -> str:
+    """Resolve the runtime-gate tier of *provider* on the selected surface.
+
+    The single tier source shared by every render and decision seam (#1428,
+    IC-1428-1). ``declared`` is the surface declaration
+    (``surface_view.resolve_runtime_gate``: the profile-specific
+    ``runtime-gate-by-surface`` entry or the provider-wide ``runtime_gate``);
+    ``tier`` is the machine-flag resolution
+    (:func:`provider_runtime_gate_tier`). A surface may only **weaken** the
+    flag tier: an ``advisory`` declaration caps it, every other declaration
+    leaves the flags authoritative (Q2/ADR-1, so ``plugin``/``permission`` are
+    never downgraded).
+
+    ``capabilities`` is the full registry (``load_provider_capabilities``),
+    optionally in the wrapped ``{"capabilities": {...}}`` document form. The
+    per-provider entry is extracted with a mapping guard — the registry must
+    not be forwarded to :func:`provider_runtime_gate_tier` directly, or a
+    provider that declares ``runtime_gate: permission`` without machine flags
+    would silently degrade to ``advisory`` (F5).
+
+    Never raises on shape (non-mappings degrade to ``{}``); an unknown surface
+    profile propagates ``UnknownSurfaceProfile`` unchanged — a silent fallback
+    would hide a sync error (F16/R3).
+    """
+    doc = capabilities if isinstance(capabilities, Mapping) else {}
+    table = doc.get("capabilities") if isinstance(doc.get("capabilities"), Mapping) else doc
+    per_provider_caps = table.get(provider, {})
+    pc = provider_config.get(provider) if isinstance(provider_config, Mapping) else None
+    declared = resolve_runtime_gate(provider, config, provider_config, capabilities)
+    tier = provider_runtime_gate_tier(pc, per_provider_caps)
+    return "advisory" if declared == "advisory" else tier
+
+
 def _runtime_gate_bundle(tier: str, config: Optional[dict]) -> dict:
     """Build the ``GATE_*`` bundle for an already-resolved ``tier``.
 
@@ -1214,16 +1252,27 @@ def _runtime_gate_bundle(tier: str, config: Optional[dict]) -> dict:
 
 
 def runtime_gate_vars(
-    pc: Optional[dict], capabilities: Optional[dict], config: Optional[dict]
+    pc: Optional[dict],
+    capabilities: Optional[dict],
+    config: Optional[dict],
+    *,
+    tier: Optional[str] = None,
 ) -> dict:
     """Return the per-provider rendering bundle for the resolved gate tier.
 
     Single source of truth for the ``GATE_*`` variables consumed by the
-    rules/context renderers (IC-04). Delegates to ``_runtime_gate_bundle`` with
-    the fail-safe `provider_runtime_gate_tier`; the public contract is unchanged
-    (the five string keys documented on ``_runtime_gate_bundle``).
+    rules/context renderers (IC-04). Without ``tier`` it delegates to
+    ``_runtime_gate_bundle`` with the fail-safe `provider_runtime_gate_tier`;
+    the public contract is unchanged (the five string keys documented on
+    ``_runtime_gate_bundle``).
+
+    ``tier`` (keyword-only) bundles an already-resolved tier — the effective
+    surface tier from :func:`effective_runtime_gate_tier` (#1428, IC-1428-2).
+    ``None`` (the default) keeps the historic machine-flag resolution, so the
+    output stays dict-identical to the pre-kwarg behaviour.
     """
-    return _runtime_gate_bundle(provider_runtime_gate_tier(pc, capabilities), config)
+    resolved = tier if tier is not None else provider_runtime_gate_tier(pc, capabilities)
+    return _runtime_gate_bundle(resolved, config)
 
 
 def shared_runtime_gate_vars(
@@ -1231,6 +1280,8 @@ def shared_runtime_gate_vars(
     provider_config: dict,
     capabilities_config: Optional[dict],
     config: Optional[dict],
+    *,
+    declared_by_user: Optional[dict] = None,
 ) -> dict:
     """Return the ``GATE_*`` bundle of a shared context file.
 
@@ -1246,21 +1297,35 @@ def shared_runtime_gate_vars(
     to ``{}`` (which resolves to ``advisory``). A non-iterable ``shared_users``
     is treated as no sharers (``advisory``) instead of raising ``TypeError``
     from the eager outer iterable of the tier generator (CR-04).
+
+    ``declared_by_user`` (keyword-only, #1428/IC-1428-2) optionally caps the
+    per-sharer flag tier with the surface declaration of that sharer: only an
+    ``"advisory"`` declaration caps (``advisory`` wins over every flag tier,
+    Q2/ADR-1), every other value leaves the flags authoritative — a surface can
+    weaken the gate but never strengthen it. Any other key is ignored, a
+    missing entry means no cap, and a non-mapping argument degrades to ``{}``
+    (the historic flag-only fold).
     """
     pcs = provider_config if isinstance(provider_config, dict) else {}
     caps = capabilities_config if isinstance(capabilities_config, dict) else {}
+    declared = declared_by_user if isinstance(declared_by_user, Mapping) else {}
     try:
         users = list(shared_users) if shared_users else []
     except TypeError:
         users = []
-    tiers = (
-        provider_runtime_gate_tier(
+
+    def _user_tier(user: str) -> str:
+        user_tier = provider_runtime_gate_tier(
             pcs.get(user, {}),
             caps.get(user),
         )
-        for user in users
+        if declared.get(user) == "advisory":
+            return "advisory"
+        return user_tier
+
+    return _runtime_gate_bundle(
+        weakest_runtime_gate_tier(_user_tier(u) for u in users), config
     )
-    return _runtime_gate_bundle(weakest_runtime_gate_tier(tiers), config)
 
 
 def resolve_provider_options(config: dict, provider: str) -> dict:

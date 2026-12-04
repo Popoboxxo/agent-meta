@@ -18,6 +18,7 @@ Run: python -m pytest tests/test_runtime_gate_config.py -v
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -33,6 +34,7 @@ from lib.providers import (  # noqa: E402
     provider_runtime_gate_supported,
     provider_runtime_gate_tier,
     runtime_gate_vars,
+    shared_runtime_gate_vars,
 )
 from lib.runtime_gate import RUNTIME_GATE_TIER_RANK, RUNTIME_GATE_TIERS  # noqa: E402
 
@@ -273,3 +275,277 @@ def test_runtime_gate_vars_plugin_mode_failsafe():
         == "observe"
     )
     assert runtime_gate_vars({}, {}, None)["RUNTIME_GATE_PLUGIN_MODE"] == "observe"
+
+
+# --- IC-1428-2: bundle kwargs (tier=, declared_by_user=) ------------------
+
+_HOOK_PC = {"has_hooks": True, "hook_protocol": "claude-code-json"}
+_PLUGIN_PC = {"has_plugins": True, "plugin_protocol": "opencode-plugin-js"}
+
+
+@pytest.mark.parametrize(
+    "pc, capabilities, expected_tier, expected_flags",
+    [
+        (_HOOK_PC, {}, "hook", ("true", "false", "false")),
+        (_PLUGIN_PC, {}, "plugin", ("true", "false", "false")),
+        ({}, {"runtime_gate": "permission"}, "permission", ("false", "true", "false")),
+        ({}, {}, "advisory", ("false", "false", "true")),
+    ],
+)
+def test_runtime_gate_vars_without_tier_matches_historical_bundle(
+    pc, capabilities, expected_tier, expected_flags
+):
+    """AC-1428.4: without ``tier`` the bundle is dict-identical to the historic one.
+
+    The pre-kwarg body was ``_runtime_gate_bundle(provider_runtime_gate_tier(...),
+    config)``; every tier must still produce exactly that five-key mapping.
+    """
+    enforced, partial, advisory = expected_flags
+    expected = {
+        "ENFORCEMENT_TIER": expected_tier,
+        "GATE_ENFORCED": enforced,
+        "GATE_PARTIAL": partial,
+        "GATE_ADVISORY": advisory,
+        "RUNTIME_GATE_PLUGIN_MODE": "observe",
+    }
+    assert runtime_gate_vars(pc, capabilities, {}) == expected
+    assert set(runtime_gate_vars(pc, capabilities, {})) == set(expected)
+
+
+def test_runtime_gate_vars_bundles_explicit_tier():
+    """IC-1428-2: an explicit ``tier`` overrides the machine-flag resolution."""
+    bundle = runtime_gate_vars(_HOOK_PC, {}, {}, tier="advisory")
+    assert bundle["ENFORCEMENT_TIER"] == "advisory"
+    assert bundle["GATE_ADVISORY"] == "true"
+    assert bundle["GATE_ENFORCED"] == "false"
+    assert bundle["GATE_PARTIAL"] == "false"
+    # Without the kwarg the hook flags stay authoritative.
+    assert runtime_gate_vars(_HOOK_PC, {}, {})["ENFORCEMENT_TIER"] == "hook"
+
+
+def _shared_hook_registry():
+    provider_config = {
+        "A": {"has_hooks": True, "hook_protocol": "claude-code-json"},
+        "B": {"has_hooks": True, "hook_protocol": "claude-code-json"},
+    }
+    capabilities = {"A": {"runtime_gate": "hook"}, "B": {"runtime_gate": "hook"}}
+    return provider_config, capabilities
+
+
+def test_shared_runtime_gate_vars_caps_declared_advisory():
+    """IC-1428-2: a surface's ``advisory`` declaration caps the folded tier."""
+    provider_config, capabilities = _shared_hook_registry()
+    bundle = shared_runtime_gate_vars(
+        ["A", "B"],
+        provider_config,
+        capabilities,
+        {},
+        declared_by_user={"B": "advisory"},
+    )
+    assert bundle["ENFORCEMENT_TIER"] == "advisory"
+    assert bundle["GATE_ADVISORY"] == "true"
+    assert bundle["GATE_ENFORCED"] == "false"
+
+
+def test_shared_runtime_gate_vars_default_fold_unchanged():
+    """AC-1428.4: without ``declared_by_user`` the fold is the historic flag fold."""
+    provider_config, capabilities = _shared_hook_registry()
+    expected = shared_runtime_gate_vars(["A", "B"], provider_config, capabilities, {})
+    assert expected == shared_runtime_gate_vars(
+        ["A", "B"], provider_config, capabilities, {}
+    )
+    assert shared_runtime_gate_vars(
+        ["A", "B"], provider_config, capabilities, {}, declared_by_user={}
+    ) == expected
+    assert expected["ENFORCEMENT_TIER"] == "hook"
+
+    partial_config = {
+        "A": {"has_hooks": False},
+        "B": {"has_hooks": True, "hook_protocol": "claude-code-json"},
+    }
+    partial_caps = {
+        "A": {"runtime_gate": "permission"},
+        "B": {"runtime_gate": "hook"},
+    }
+    assert shared_runtime_gate_vars(
+        ["A", "B"], partial_config, partial_caps, {}
+    ) == shared_runtime_gate_vars(
+        ["A", "B"], partial_config, partial_caps, {}, declared_by_user=None
+    )
+
+
+def test_shared_runtime_gate_vars_ignores_non_mapping_declared_by_user():
+    """IC-1428-2: a non-mapping ``declared_by_user`` degrades to no cap, no raise."""
+    provider_config, capabilities = _shared_hook_registry()
+    baseline = shared_runtime_gate_vars(["A", "B"], provider_config, capabilities, {})
+
+    assert (
+        shared_runtime_gate_vars(
+            ["A", "B"], provider_config, capabilities, {}, declared_by_user=["B"]
+        )
+        == baseline
+    )
+    # A declaration for a provider that is not a sharer caps nothing.
+    assert (
+        shared_runtime_gate_vars(
+            ["A", "B"],
+            provider_config,
+            capabilities,
+            {},
+            declared_by_user={"Z": "advisory"},
+        )
+        == baseline
+    )
+    # Non-advisory declarations never strengthen or weaken the fold either.
+    assert (
+        shared_runtime_gate_vars(
+            ["A", "B"],
+            provider_config,
+            capabilities,
+            {},
+            declared_by_user={"A": "permission"},
+        )
+        == baseline
+    )
+
+
+# --- IC-1428-3: seam guard (all render/decision seams resolve the surface) ---
+
+_LIB_DIR = _REPO_ROOT / "scripts" / "lib"
+
+# The call shape every helper seam must contain. A regex so a wrapped call
+# still matches; the module-level import (no paren) cannot satisfy it.
+_EFFECTIVE_CALL_PATTERN = re.compile(
+    r"effective_runtime_gate_tier\(\s*provider,\s*config,\s*provider_config"
+)
+
+
+def _call_arguments(text: str, callee: str) -> list[str]:
+    """Return the raw argument text of every ``callee(...)`` call.
+
+    Balanced-paren scan, so a wrapped call is captured as one unit and
+    ``callee`` is matched as a call (``callee(``) rather than as a bare name.
+    """
+    arguments = []
+    needle = callee + "("
+    cursor = 0
+    while True:
+        start = text.find(needle, cursor)
+        if start == -1:
+            return arguments
+        depth = 0
+        for position in range(start + len(needle) - 1, len(text)):
+            char = text[position]
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    arguments.append(text[start + len(needle):position])
+                    cursor = position + 1
+                    break
+        else:  # unbalanced source — no complete call to record
+            return arguments
+
+
+# AC-1428.9: the only files allowed to call the machine-flag resolver
+# ``provider_runtime_gate_tier`` directly. Every other seam must go through
+# ``effective_runtime_gate_tier`` (or the ``declared_by_user`` fold).
+_DIRECT_TIER_CALL_ALLOWLIST = {
+    "providers.py",
+    "consistency/runtime_gate_status.py",
+    "isolation.py",
+    "consistency/topology.py",
+    "sync_pipeline.py",
+    "cli_commands.py",
+}
+
+
+def test_gate_seams_call_effective_tier_helper():
+    """AC-1428.9: every seam *calls* the effective-tier resolution.
+
+    Asserting the bare symbol would be satisfied by the module-level import
+    alone, so this pins the call sites themselves: the two ``sync_pipeline``
+    bundles (Stage 4 + Stage 6), the test-repo mirror, the strict-mode decision
+    and the shared-context ``declared_by_user`` fold. A seam that keeps reading
+    the provider-wide flag tier silently ignores
+    ``provider-options.<P>.surface-profile`` — the advisory cap would only exist
+    in the helper, never in the rendered output or the strict decision.
+    """
+    sync_pipeline = (_LIB_DIR / "sync_pipeline.py").read_text(encoding="utf-8")
+    sync_calls = _EFFECTIVE_CALL_PATTERN.findall(sync_pipeline)
+    assert len(sync_calls) == 2, (
+        "sync_pipeline.py must resolve the effective tier twice (Stage 4 + "
+        f"Stage 6), got {len(sync_calls)} — the module-level import alone does "
+        "not satisfy this guard"
+    )
+
+    cli_commands = (_LIB_DIR / "cli_commands.py").read_text(encoding="utf-8")
+    cli_calls = _EFFECTIVE_CALL_PATTERN.findall(cli_commands)
+    assert len(cli_calls) == 1, (
+        "cli_commands.py must resolve the effective tier once for the test-repo "
+        f"mirror, got {len(cli_calls)}"
+    )
+
+    strict = (_LIB_DIR / "consistency" / "orchestrator_strict.py").read_text(
+        encoding="utf-8"
+    )
+    assert re.search(
+        r"tier\s*=\s*providers_lib\.effective_runtime_gate_tier\(\s*provider,",
+        strict,
+    ), (
+        "orchestrator_strict.py: the tier used for the severity decision must "
+        "come from providers_lib.effective_runtime_gate_tier(provider, ...)"
+    )
+    assert strict.count("effective_runtime_gate_tier(") == 1, (
+        "orchestrator_strict.py must call the effective-tier helper exactly "
+        f"once, got {strict.count('effective_runtime_gate_tier(')}"
+    )
+    assert "provider_runtime_gate_tier(" not in strict, (
+        "orchestrator_strict.py must decide on the effective tier, not the "
+        "provider-wide machine flags — it would render a strict-mode ERROR for "
+        "a surface that declares advisory (or miss one that declares hook)"
+    )
+
+    context = (_LIB_DIR / "context.py").read_text(encoding="utf-8")
+    shared_calls = _call_arguments(context, "shared_runtime_gate_vars")
+    assert len(shared_calls) == 1, (
+        "context.py must fold the shared-context gate tier exactly once, got "
+        f"{len(shared_calls)} call(s)"
+    )
+    assert "declared_by_user=" in shared_calls[0], (
+        "context.py: the shared-context fold must receive "
+        "declared_by_user=<surface declarations> so an advisory sharer caps "
+        f"the fold, got args {shared_calls[0]!r}"
+    )
+
+
+def test_provider_tier_direct_call_allowlist():
+    """AC-1428.9: direct flag-tier calls stay on the allowlisted permission seams.
+
+    The permission-branch call sites (``sync_pipeline.py:1766``,
+    ``cli_commands.py:351``) drive the Spec-A writer and must not be replaced;
+    every *other* direct call would bypass the surface resolution. The set of
+    files containing a direct call must therefore be a subset of the allowlist,
+    and the two permission seams must keep the ``== "permission"`` condition.
+    """
+    callers = set()
+    for path in sorted(_LIB_DIR.rglob("*.py")):
+        relative = path.relative_to(_LIB_DIR).as_posix()
+        for lineno, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            if "provider_runtime_gate_tier(" not in line:
+                continue
+            callers.add(relative)
+            if relative in ("sync_pipeline.py", "cli_commands.py"):
+                assert '== "permission"' in line, (
+                    f"{relative}:{lineno}: the only allowlisted direct call is the "
+                    f"permission branch, got {line.strip()!r}"
+                )
+
+    unexpected = callers - _DIRECT_TIER_CALL_ALLOWLIST
+    assert not unexpected, (
+        "direct provider_runtime_gate_tier calls outside the allowlist: "
+        f"{sorted(unexpected)} — use effective_runtime_gate_tier instead"
+    )

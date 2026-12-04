@@ -123,6 +123,7 @@ from lib.pipelines import (
 from lib.platform import PLATFORM_CONFIGS_DIR, load_platform_config, resolve_platform_defaults
 from lib.plugins import _probe_inactive_plugins
 from lib.providers import (
+    effective_runtime_gate_tier,
     load_provider_capabilities,
     load_providers_config,
     provider_runtime_gate_tier,
@@ -831,9 +832,16 @@ def _sync_stage_contexts(
                 "context files left untouched; managed block not refreshed"
             )
             continue
-        caps = load_provider_capabilities(agent_meta_root).get(provider, {})
+        # IC-1428-3: the surface decides the gate tier, not the provider-wide
+        # machine flags. ``registry`` is the full capabilities map (the helper
+        # extracts the per-provider entry itself). Without a profile the
+        # declaration can only cap via ``advisory``, so the default output is
+        # unchanged.
+        registry = load_provider_capabilities(agent_meta_root)
+        caps = registry.get(provider, {})
+        tier = effective_runtime_gate_tier(provider, config, provider_config, registry)
         provider_variables = dict(provider_variables)
-        provider_variables.update(runtime_gate_vars(pc, caps, config))
+        provider_variables.update(runtime_gate_vars(pc, caps, config, tier=tier))
         # Effective-topology axis (G2/G3, issue #1190): the provider-less basis
         # from config.py is NOT authoritative. Resolve the position for THIS
         # provider once (same helper/set as emission and rules) and overwrite the
@@ -1592,8 +1600,11 @@ def _sync_stage_per_provider(
         # ``provider_variables`` (agents/rules/context). In the no-override case
         # this is the shared dict, so every key is overwritten per provider
         # before it renders — no provider sees another provider's gate tier.
-        caps = load_provider_capabilities(agent_meta_root).get(provider, {})
-        provider_variables.update(runtime_gate_vars(pc, caps, config))
+        # IC-1428-3: the bundle carries the effective surface tier.
+        registry = load_provider_capabilities(agent_meta_root)
+        caps = registry.get(provider, {})
+        tier = effective_runtime_gate_tier(provider, config, provider_config, registry)
+        provider_variables.update(runtime_gate_vars(pc, caps, config, tier=tier))
 
         # PIPELINE_DETAILS_DIR + on-demand pipeline stage-detail files —
         # the lean, always-on-token-saving counterpart to

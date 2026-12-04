@@ -167,6 +167,30 @@ def test_hook_tier_yields_no_finding():
     assert _check(config) == []
 
 
+def test_gemini_cli_surface_yields_error_with_require_runtime_gate():
+    """AC-1428.6: the decision seam uses the selected surface tier.
+
+    ``gemini-cli`` declares ``advisory`` although the provider-wide flags
+    advertise hooks, so the strict check must escalate to ERROR under
+    ``require-runtime-gate``. The ``antigravity`` surface declares ``hook``
+    and yields no finding.
+    """
+    base = {
+        "ai-providers": ["Gemini"],
+        "orchestrator": {"mode": "strict", "require-runtime-gate": True},
+    }
+    cli = {**base, "provider-options": {"Gemini": {"surface-profile": "gemini-cli"}}}
+    findings = _check(cli)
+    assert [f.severity for f in findings] == [Severity.ERROR], [
+        (f.severity.value, f.message) for f in findings
+    ]
+    assert findings[0].check == "orchestrator-strict.no-hook-support"
+    assert "Gemini" in findings[0].message
+
+    antigravity = {**base, "provider-options": {"Gemini": {"surface-profile": "antigravity"}}}
+    assert _check(antigravity) == []
+
+
 def test_unreadable_capabilities_registry_degrades_to_advisory(tmp_path):
     """Fail-safe (IC-11): a missing capability registry must not crash and must
     fall back to `advisory` (WARNING), never a stronger guarantee."""
