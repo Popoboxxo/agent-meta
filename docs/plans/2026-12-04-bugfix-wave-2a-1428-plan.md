@@ -1,7 +1,7 @@
 ---
 pipeline_stages:
   implement: 1   # Stage `implement` (plan-driven) startet bei Task 1 (Helper); Tasks 1-5 sind der PR-A-Umfang
-status: geplant
+status: umgesetzt (2026-12-04)
 date: 2026-12-04
 spec-id: SPEC-bugfix-wave-2-2026-12-04
 klasse: L
@@ -149,10 +149,10 @@ provider_config, capabilities) -> str` (`surface_view.py:274-297`),
 `providers.provider_runtime_gate_tier(pc, capabilities) -> str`
 (`providers.py:1148-1177`).
 
-- [ ] Step 0: Baseline notieren — `python3 scripts/sync.py --check` (erwartet Exit 0) und
+- [x] Step 0: Baseline notieren — `python3 scripts/sync.py --check` (erwartet Exit 0) und
       `rtk git status --porcelain` (erwartet: nur diese Plandatei untracked). Nicht-Null bei
       `--check` ⇒ STOP, Baseline-Rotstelle melden, kein Rebaseline in PR-A.
-- [ ] Step 1: Tests schreiben (rot) in `tests/test_provider_capabilities_surface.py`
+- [x] Step 1: Tests schreiben (rot) in `tests/test_provider_capabilities_surface.py`
       (Import ergänzen: `from lib.providers import effective_runtime_gate_tier,
       load_provider_capabilities`; `CAPS` bleibt die entpackte Map, `yaml`-Import ist da):
       - `test_effective_tier_follows_selected_surface` — AC-1428.1: `gemini-cli` →
@@ -172,9 +172,9 @@ provider_config, capabilities) -> str` (`surface_view.py:274-297`),
       - `test_status_line_parity_with_effective_tier` — AC-1428.11: für `gemini-cli`,
         `antigravity`, kein Profil entspricht das Suffix von `runtime_gate_status_lines`
         dem `_STATE_BY_TIER`-Eintrag des Helper-Tiers.
-- [ ] Step 2: `python -m pytest -q tests/test_provider_capabilities_surface.py` —
+- [x] Step 2: `python -m pytest -q tests/test_provider_capabilities_surface.py` —
       Fehlschlag belegen (ImportError/AttributeError zählt als Rot-Beleg).
-- [ ] Step 3: Implementieren in `scripts/lib/providers.py`:
+- [x] Step 3: Implementieren in `scripts/lib/providers.py`:
       Import in Zeile 19 auf `from .surface_view import apply_surface_profiles,
       resolve_runtime_gate` erweitern (Top-Level, kein funktionslokaler Import, F7).
       Direkt nach `provider_runtime_gate_tier` (nach Zeile 1177) einfügen — Mapping-Guard
@@ -187,11 +187,11 @@ provider_config, capabilities) -> str` (`surface_view.py:274-297`),
       `tier = provider_runtime_gate_tier(pc, per_provider_caps)`,
       `return "advisory" if declared == "advisory" else tier`.
       Kein `try/except`; `Mapping` ist importiert (Zeile 9).
-- [ ] Step 4: `python -m pytest -q tests/test_provider_capabilities_surface.py` — grün;
+- [x] Step 4: `python -m pytest -q tests/test_provider_capabilities_surface.py` — grün;
       zusätzlich `python -m pytest -q tests/test_runtime_gate_config.py
       tests/test_gemini_profiles.py -k "resolver or tier"` grün (keine Regression im
       unveränderten Flag-Pfad).
-- [ ] Step 5: `python3 scripts/sync.py --check` — Exit 0 (Default-Identität, Helper wird
+- [x] Step 5: `python3 scripts/sync.py --check` — Exit 0 (Default-Identität, Helper wird
       noch von keinem Seam genutzt). Commit:
       `fix(providers): resolve the effective runtime gate per surface`.
 
@@ -217,7 +217,7 @@ aus `_runtime_gate_bundle` (`providers.py:1180-1213`) bleibt unverändert. Consu
 `effective_runtime_gate_tier` (Task 1), `runtime_gate.weakest_runtime_gate_tier`
 (`runtime_gate.py:61-80`).
 
-- [ ] Step 1: Tests schreiben (rot) in `tests/test_runtime_gate_config.py`
+- [x] Step 1: Tests schreiben (rot) in `tests/test_runtime_gate_config.py`
       (Import ergänzen: `shared_runtime_gate_vars`):
       - `test_runtime_gate_vars_without_tier_matches_historical_bundle` — AC-1428.4:
         exakte Dict-Gleichheit für hook/plugin/permission/advisory mit dem
@@ -235,9 +235,9 @@ aus `_runtime_gate_bundle` (`providers.py:1180-1213`) bleibt unverändert. Consu
       - `test_shared_runtime_gate_vars_ignores_non_mapping_declared_by_user` —
         `declared_by_user=["B"]` (kein Mapping) ⇒ kein `AttributeError`, Fold wie ohne
         Kwarg; fehlender Eintrag für einen Sharer ⇒ keine Kappung.
-- [ ] Step 2: `python -m pytest -q tests/test_runtime_gate_config.py` — Fehlschlag belegen
+- [x] Step 2: `python -m pytest -q tests/test_runtime_gate_config.py` — Fehlschlag belegen
       (`TypeError: unexpected keyword argument 'tier'` zählt).
-- [ ] Step 3: Implementieren: `runtime_gate_vars(..., *, tier: str | None = None)` —
+- [x] Step 3: Implementieren: `runtime_gate_vars(..., *, tier: str | None = None)` —
       `return _runtime_gate_bundle(tier if tier is not None else
       provider_runtime_gate_tier(pc, capabilities), config)`. `shared_runtime_gate_vars`
       um keyword-only `declared_by_user` erweitern: `declared = declared_by_user if
@@ -246,10 +246,10 @@ aus `_runtime_gate_bundle` (`providers.py:1180-1213`) bleibt unverändert. Consu
       `if declared.get(user) == "advisory": user_tier = "advisory"`; danach unverändert
       `weakest_runtime_gate_tier`. Docstrings um die Kwarg-Semantik ergänzen (Default =
       bisheriges Verhalten).
-- [ ] Step 4: `python -m pytest -q tests/test_runtime_gate_config.py
+- [x] Step 4: `python -m pytest -q tests/test_runtime_gate_config.py
       tests/test_context_file_modes.py` — grün (bestehende `shared_runtime_gate_vars`-Pins
       in `test_context_file_modes.py:116-235` bleiben ohne Kwarg grün).
-- [ ] Step 5: `python3 scripts/sync.py --check` — Exit 0. Commit:
+- [x] Step 5: `python3 scripts/sync.py --check` — Exit 0. Commit:
       `fix(providers): bundle a pre-resolved runtime gate tier`.
 
 **Akzeptanz:** AC-1428.4 grün; Aufruf ohne `tier`/`declared_by_user` dict-gleich zum
@@ -275,7 +275,7 @@ Vorstand; nicht-Mapping-Argumente degradieren ohne Exception.
 `providers.load_provider_capabilities` (`providers.py:463-489`),
 `surface_view.resolve_runtime_gate` (`surface_view.py:274-297`).
 
-- [ ] Step 1: Seam-Guard-Test schreiben (rot) in `tests/test_runtime_gate_config.py`:
+- [x] Step 1: Seam-Guard-Test schreiben (rot) in `tests/test_runtime_gate_config.py`:
       - `test_gate_seams_call_effective_tier_helper` — AC-1428.9: liest
         `scripts/lib/sync_pipeline.py`, `scripts/lib/cli_commands.py`,
         `scripts/lib/context.py`, `scripts/lib/consistency/orchestrator_strict.py` und
@@ -288,20 +288,20 @@ Vorstand; nicht-Mapping-Argumente degradieren ohne Exception.
         direktem Aufruf ist Teilmenge von
         {`providers.py`, `consistency/runtime_gate_status.py`, `isolation.py`,
         `consistency/topology.py`, `sync_pipeline.py`, `cli_commands.py`}.
-- [ ] Step 2: `python -m pytest -q tests/test_runtime_gate_config.py` — Fehlschlag belegen.
-- [ ] Step 3: `scripts/lib/sync_pipeline.py` — Importliste (Zeilen 125-132) um
+- [x] Step 2: `python -m pytest -q tests/test_runtime_gate_config.py` — Fehlschlag belegen.
+- [x] Step 3: `scripts/lib/sync_pipeline.py` — Importliste (Zeilen 125-132) um
       `effective_runtime_gate_tier` erweitern. Seam 1 (`834-836`) und Seam 2
       (`1595-1596`) identisch umstellen:
       `registry = load_provider_capabilities(agent_meta_root)`;
       `caps = registry.get(provider, {})`;
       `tier = effective_runtime_gate_tier(provider, config, provider_config, registry)`;
       `provider_variables.update(runtime_gate_vars(pc, caps, config, tier=tier))`.
-- [ ] Step 4: `scripts/lib/cli_commands.py` — Importliste (Zeilen 272-278) erweitern.
+- [x] Step 4: `scripts/lib/cli_commands.py` — Importliste (Zeilen 272-278) erweitern.
       Seam 3 (`301-306`): `registry = capabilities`,
       `caps = registry.get(provider, {}) if isinstance(registry, dict) else {}`,
       `tier = effective_runtime_gate_tier(provider, config, provider_config, registry)`,
       `test_variables.update(runtime_gate_vars(pc, caps, config, tier=tier))`.
-- [ ] Step 5: `scripts/lib/context.py` — Seam 4 (`2789-2796`) innerhalb des
+- [x] Step 5: `scripts/lib/context.py` — Seam 4 (`2789-2796`) innerhalb des
       bestehenden `if len(active_shared_users) > 1:`-Zweigs: Registry einmal laden
       (`capabilities_doc = load_provider_capabilities(agent_meta_root)`, Import steht
       bereits in Zeile 2775), `declared_by_user = {p: resolve_runtime_gate(p, config,
@@ -310,15 +310,15 @@ Vorstand; nicht-Mapping-Argumente degradieren ohne Exception.
       config, declared_by_user=declared_by_user)`. `resolve_runtime_gate` funktionslokal
       aus `.surface_view` importieren (Stil der Datei, Zeilen 2775/2781; kein Zyklus, da
       `surface_view` nur `copy`/`typing`/`.errors` importiert).
-- [ ] Step 6: `scripts/lib/consistency/orchestrator_strict.py` — Seam 5 (`256-258`):
+- [x] Step 6: `scripts/lib/consistency/orchestrator_strict.py` — Seam 5 (`256-258`):
       `registry = capabilities` (Zeile 250), `caps = registry.get(provider, {})`,
       `tier = providers_lib.effective_runtime_gate_tier(provider, config, provider_config,
       registry)`. Findings-Text und Severity-Zweige (`259-274`) unverändert.
-- [ ] Step 7: `python -m pytest -q tests/test_runtime_gate_config.py
+- [x] Step 7: `python -m pytest -q tests/test_runtime_gate_config.py
       tests/test_orchestrator_strict_visibility.py tests/test_context_file_modes.py` —
       grün. Zusätzlich `python3 scripts/sync.py --check` — Exit 0 (Default-Identität:
       kein Profil ⇒ `declared == runtime_gate` ⇒ Tier wie zuvor).
-- [ ] Step 8: Commit: `fix(sync): render the selected surface runtime tier`.
+- [x] Step 8: Commit: `fix(sync): render the selected surface runtime tier`.
 
 **Akzeptanz:** AC-1428.9 grün; kein Seam fängt `UnknownSurfaceProfile`; `--check` Exit 0;
 `sync_pipeline.py:1766`/`cli_commands.py:351` unverändert.
@@ -340,18 +340,18 @@ Vorstand; nicht-Mapping-Argumente degradieren ohne Exception.
 `test_ac01_render_identity._run_sync`, `providers.shared_runtime_gate_vars`,
 `consistency.orchestrator_strict.check_orchestrator_strict_hook_support`.
 
-- [ ] Step 1: `test_gemini_cli_profile_renders_advisory_gate` — AC-1428.5 in
+- [x] Step 1: `test_gemini_cli_profile_renders_advisory_gate` — AC-1428.5 in
       `tests/test_gemini_profiles.py`: über das bestehende `rendered_profiles`-Fixture
       enthält `AGENTS.md` des `gemini-cli`-Projekts `# CRITICAL GATE (advisory)` und
       **nicht** `Keine Ausnahmen`; das `antigravity`-Projekt enthält `# CRITICAL GATE`
       und `Keine Ausnahmen`.
-- [ ] Step 2: `test_gemini_cli_surface_yields_error_with_require_runtime_gate` —
+- [x] Step 2: `test_gemini_cli_surface_yields_error_with_require_runtime_gate` —
       AC-1428.6 in `tests/test_orchestrator_strict_visibility.py`:
       `config = {"ai-providers": ["Gemini"], "orchestrator": {"mode": "strict",
       "require-runtime-gate": True}, "provider-options": {"Gemini":
       {"surface-profile": "gemini-cli"}}}` ⇒ genau ein Finding der Severity `ERROR`;
       mit Profil `antigravity` ⇒ `_check(config) == []`.
-- [ ] Step 3: `test_shared_context_fold_uses_declared_surface` — AC-1428.10 in
+- [x] Step 3: `test_shared_context_fold_uses_declared_surface` — AC-1428.10 in
       `tests/test_runtime_gate_rendering.py` (Import ergänzen:
       `from lib.providers import shared_runtime_gate_vars`): zwei aktive Sharer, einer mit
       `declared_by_user={"Beta": "advisory"}` und Flag-Tier `hook` (synthetische
@@ -359,16 +359,16 @@ Vorstand; nicht-Mapping-Argumente degradieren ohne Exception.
       `advisory` (`ENFORCEMENT_TIER == "advisory"`); und
       `test_shared_context_fold_default_identity` — ohne `declared_by_user` dict-gleich
       zum Flag-Fold.
-- [ ] Step 4: `python -m pytest -q tests/test_gemini_profiles.py
+- [x] Step 4: `python -m pytest -q tests/test_gemini_profiles.py
       tests/test_runtime_gate_rendering.py tests/test_orchestrator_strict_visibility.py`
       — grün.
-- [ ] Step 5: Mutationsprobe (Rot-Beleg für die Pins, keine Commit-Änderung): in
+- [x] Step 5: Mutationsprobe (Rot-Beleg für die Pins, keine Commit-Änderung): in
       `scripts/lib/sync_pipeline.py` temporär `tier=tier` durch `tier=None` ersetzen,
       `python -m pytest -q tests/test_gemini_profiles.py -k advisory_gate` muss rot
       werden; Änderung sofort zurücknehmen und `rtk git diff --stat
       scripts/lib/sync_pipeline.py` prüfen (erwartet: keine Differenz zum Stand nach
       Task 3).
-- [ ] Step 6: `python3 scripts/sync.py --check` — Exit 0. Commit:
+- [x] Step 6: `python3 scripts/sync.py --check` — Exit 0. Commit:
       `test(gemini): pin advisory gate text for gemini-cli`.
 
 **Akzeptanz:** AC-1428.5, .6, .10 grün; Mutationsprobe nachweislich rot und zurückgenommen;
@@ -387,22 +387,22 @@ AC-1428.12 bleibt grün ohne Änderung an `surface_view.py`/`providers.py`-Param
 **Interfaces:** Consumes: alle vorherigen Tasks. Produces: Prüfbericht (Suite-Ergebnis,
 `--check`/`--validate`-Exit-Codes, Default-Identitäts-Nachweis).
 
-- [ ] Step 1: `python -m pytest -q tests/test_provider_capabilities_surface.py
+- [x] Step 1: `python -m pytest -q tests/test_provider_capabilities_surface.py
       tests/test_runtime_gate_config.py tests/test_runtime_gate_rendering.py
       tests/test_gemini_profiles.py tests/test_orchestrator_strict_visibility.py` —
       AC-1428.13 grün.
-- [ ] Step 2: `python3 scripts/sync.py --check` — Exit 0 (Default-Output byte-identisch,
+- [x] Step 2: `python3 scripts/sync.py --check` — Exit 0 (Default-Output byte-identisch,
       R1). `python3 scripts/sync.py --validate` — Exit 0, keine neuen
       `runtime_gate`-/`surface-profile`-Findings.
-- [ ] Step 3: `python3 scripts/sync.py --validate-spec-plan` — kein neues ERROR; WARNINGs
+- [x] Step 3: `python3 scripts/sync.py --validate-spec-plan` — kein neues ERROR; WARNINGs
       sind dokumentierbar (DoD-Flag `spec-plan-traceability` ist aus).
-- [ ] Step 4: `rtk git status --porcelain` — keine Änderung an Render-Artefakten
+- [x] Step 4: `rtk git status --porcelain` — keine Änderung an Render-Artefakten
       (`.claude/`, `.gemini/`, `.opencode/`, `.agents/`) und kein geändertes
       Hash-Manifest; sichtbar sind ausschließlich die committeten Quell-/Testdateien
       dieses Plans. Bei Abweichung: STOP, als Drift melden, nicht rebaseline.
-- [ ] Step 5: `python -m pytest -q` (Vollsuite) — Ergebnis protokollieren; bereits auf
+- [x] Step 5: `python -m pytest -q` (Vollsuite) — Ergebnis protokollieren; bereits auf
       `1f87db03` rote Tests als Baseline-Rotstellen ausweisen, keine davon in PR-A fixen.
-- [ ] Step 6: Bericht an den Orchestrator: Gate-Exit-Codes, Suite-Zahlen, offene
+- [x] Step 6: Bericht an den Orchestrator: Gate-Exit-Codes, Suite-Zahlen, offene
       Baseline-Rotstellen, Bestätigung „10 Dateien, kein Bump".
 
 **Akzeptanz:** AC-1428.13 grün; `--check` und `--validate` Exit 0; Default-Identität
