@@ -55,8 +55,6 @@ presets:
       # Vokabular wird 1:1 von commit-conventions.md übernommen, nicht neu erfunden.
       title_format: "{type}: {description}"
       types: [feat, fix, docs, chore, refactor, test, perf]
-      labels:
-        namespace: "type: {type}"
       closing_keywords: [Fixes, Closes, Resolves]
       # Sprache für GitHub-Issue-Titel+Body, die der `feedback`-Agent für DIESES
       # Projekt erstellt (nicht `meta-feedback` — der bleibt immer Englisch,
@@ -92,8 +90,6 @@ presets:
       applies_to_roles: [git]
       title_format: "{type}: {description}"
       types: [feat, fix, docs, chore, refactor, test, perf]
-      labels:
-        namespace: "type: {type}"
       closing_keywords: [Fixes, Closes, Resolves]
 
   conventional-strict:
@@ -124,6 +120,4 @@ presets:
       applies_to_roles: [git]
       title_format: "{type}: {description}"
       types: [feat, fix, docs, chore, refactor, test, perf, breaking]
-      labels:
-        namespace: "type: {type}"
       closing_keywords: [Fixes, Closes, Resolves]
