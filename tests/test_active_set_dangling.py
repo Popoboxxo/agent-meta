@@ -55,8 +55,12 @@ def test_p10_dangling_mention_is_info(synced):
     assert all(f.severity == Severity.WARNING for f in frontmatter)
     pairs = {(f.file.rsplit("/", 1)[-1], f.message.split("'")[1]) for f in body}
     # Prose references (boundary lists, "Delegation (reference only)") are mentions.
-    assert {("code-reviewer.md", "validator"), ("release.md", "validator"),
-            ("developer.md", "validator"), ("tester.md", "se-test-engineer")} <= pairs
+    # #1441 batch 1 gates the code-reviewer -> validator and tester -> se-test-engineer
+    # mentions; only the release/developer validator pairs remain (set equality so a
+    # re-appearing pair still fails).
+    pinned = {("code-reviewer.md", "validator"), ("release.md", "validator"),
+              ("developer.md", "validator"), ("tester.md", "se-test-engineer")}
+    assert pinned & pairs == {("release.md", "validator"), ("developer.md", "validator")}
     assert all("(" in f.message and "x," in f.message for f in body)  # count + first line
 
 

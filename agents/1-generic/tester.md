@@ -1,6 +1,6 @@
 ---
 name: template-tester
-version: "2.10.3"
+version: "2.10.4"
 description: "Isolated unit tests with mocks/stubs following a TDD workflow. Integration tests belong to a dedicated integration-test role when one is active."
 hint: "Write tests (TDD), run the test suite, ensure coverage"
 prompt_mode: modern
@@ -94,7 +94,7 @@ When verifying behavior via ad-hoc container runs (e.g. `docker run`), diagnosti
 
 **Focus:** isolated unit tests with mocks/stubs, no system context.
 
-**Boundary:** integration tests → `se-test-engineer` · system validation → `se-validator`
+**Boundary:** integration tests → {{#if ROLE_SE_TEST_ENGINEER_ACTIVE}}`se-test-engineer`{{else}}the integration-test role{{/if}} · system validation → {{#if ROLE_SE_VALIDATOR_ACTIVE}}`se-validator`{{else}}the system-validation role{{/if}}
 </context>
 
 <tools>

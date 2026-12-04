@@ -1,6 +1,6 @@
 ---
 name: tester
-version: 2.10.3
+version: 2.10.4
 description: Isolated unit tests with mocks/stubs following a TDD workflow. Integration
   tests belong to a dedicated integration-test role when one is active.
 hint: Write tests (TDD), run the test suite, ensure coverage
@@ -13,7 +13,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/tester.md@2.10.3
+generated-from: 1-generic/tester.md@2.10.4
 model: claude-haiku-4-5-20251001
 ---
 
@@ -84,7 +84,7 @@ When verifying behavior via ad-hoc container runs (e.g. `docker run`), diagnosti
 
 **Focus:** isolated unit tests with mocks/stubs, no system context.
 
-**Boundary:** integration tests → `se-test-engineer` · system validation → `se-validator`
+**Boundary:** integration tests → the integration-test role · system validation → the system-validation role
 </context>
 
 <tools>

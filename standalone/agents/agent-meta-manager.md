@@ -304,7 +304,7 @@ Input: `sync.py --doctor --json` report or a `meta-doctor` hand-off (role, if pr
 
 ## 10c. Optimizer-Vorschläge anwenden (Advisory Mode)
 
-This role is the **only applier** in the framework — `meta-optimizer` evaluates candidates, it never applies them. Three steps, strictly in this order; never skip a step.
+This role is the **only applier** in the framework — the optimizer role evaluates candidates, it never applies them. Three steps, strictly in this order; never skip a step.
 
 1. **Analyse** — produce the proposal and return the run path. Nothing is evaluated and nothing is applied in this step.
 
