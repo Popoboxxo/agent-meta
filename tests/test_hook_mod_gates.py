@@ -472,8 +472,9 @@ def test_gate_hook_versions_changelogs_and_module_paths():
         _HOOKS_DIR / "release-gates" / "artifact-freshness.sh"
     ).read_text(encoding="utf-8")
     viz = (_HOOKS_DIR / "viz-log.sh").read_text(encoding="utf-8")
+    assert "# version: 1.2.1" in artifact
+    assert "# version: 1.2.0" in viz
     for source in (artifact, viz):
-        assert "# version: 1.2.0" in source
         assert "#1238c2" in source
     assert "$HOOK_LIB_DIR/hook_gate_artifact_freshness.py" in artifact
     assert "$HOOK_LIB_DIR/hook_gate_viz_log.py" in viz
