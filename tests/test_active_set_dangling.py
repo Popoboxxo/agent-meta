@@ -370,6 +370,82 @@ def test_1083_templates_description_names_no_inactive_role():
         assert "se-test-engineer" not in desc and "database-engineer" not in desc
 
 
+# --- #1441: provenance entries are metadata, not role mentions ---------------
+
+def test_provenance_scalar_frontmatter_is_not_a_mention(synced, tmp_path):
+    # AC-1441.4: a one-line `based-on:`/`generated-from:` scalar names its source
+    # role as metadata; it must not become a frontmatter WARNING.
+    _, active = synced("p10")
+    proj = _scratch(
+        tmp_path,
+        '---\nname: x\nbased-on: "1-generic/provider-expert.md@1.5.1"\n---\n'
+        "body names no inactive role\n")
+    found = asr.check_dangling_mention(proj, _PROVIDERS, {}, active)
+    assert [f for f in found if f.check == asr.CHECK_DANGLING_MENTION_FM] == []
+    assert found == []
+
+
+@pytest.mark.parametrize("entry", [
+    "generated-from: |\n  1-generic/provider-expert.md@1.5.1\n",
+    "generated-from:\n  - 1-generic/provider-expert.md@1.5.1\n",
+])
+def test_provenance_block_scalar_and_list_are_not_mentions(synced, tmp_path, entry):
+    # AC-1441.5: `|` block scalar and YAML list keep the whole block provenance.
+    _, active = synced("p10")
+    proj = _scratch(tmp_path, "---\nname: x\n" + entry + "---\n"
+                              "body names no inactive role\n")
+    found = asr.check_dangling_mention(proj, _PROVIDERS, {}, active)
+    assert [f for f in found if f.check == asr.CHECK_DANGLING_MENTION_FM] == []
+    assert found == []
+
+
+def test_gemini_provenance_comment_is_skipped_but_prose_is_not(synced, tmp_path):
+    # AC-1441.6: Gemini strips the frontmatter keys into a body comment; that line
+    # is provenance, a prose line naming the same role stays exactly one INFO.
+    _, active = synced("p10")
+    proj = _scratch(
+        tmp_path,
+        "<!-- agent-meta-provenance: version=1.0.0 "
+        "based-on=1-generic/provider-expert.md@1.5.1 -->\n"
+        "The provider-expert keeps provider docs current.\n")
+    body = [f for f in asr.check_dangling_mention(proj, _PROVIDERS, {}, active)
+            if f.check == asr.CHECK_DANGLING_MENTION]
+    assert len(body) == 1
+    assert "provider-expert" in body[0].message
+    assert body[0].message.endswith("first line 2)")
+
+
+def test_provenance_block_and_body_mention_yield_one_body_finding(synced, tmp_path):
+    # AC-1441.7: a provenance block plus a real body mention -> exactly one body
+    # finding and no frontmatter finding.
+    _, active = synced("p10")
+    proj = _scratch(
+        tmp_path,
+        "---\nname: x\nbased-on: |\n  1-generic/provider-expert.md@1.5.1\n---\n"
+        "Delegate provider questions to provider-expert.\n")
+    found = asr.check_dangling_mention(proj, _PROVIDERS, {}, active)
+    body = [f for f in found if f.check == asr.CHECK_DANGLING_MENTION]
+    frontmatter = [f for f in found if f.check == asr.CHECK_DANGLING_MENTION_FM]
+    assert len(body) == 1 and frontmatter == []
+    assert "provider-expert" in body[0].message
+
+
+def test_provenance_skip_is_key_and_line_scoped(synced, tmp_path):
+    # The skip is not file-wide: a `description:` naming the same role still fires,
+    # and a body mention on another line still fires.
+    _, active = synced("p10")
+    proj = _scratch(
+        tmp_path,
+        "---\nname: x\nbased-on: '1-generic/provider-expert.md@1.5.1'\n"
+        'description: "see provider-expert"\n---\n'
+        "Prose mention of provider-expert on line 6.\n")
+    found = asr.check_dangling_mention(proj, _PROVIDERS, {}, active)
+    fm = [f for f in found if f.check == asr.CHECK_DANGLING_MENTION_FM]
+    body = [f for f in found if f.check == asr.CHECK_DANGLING_MENTION]
+    assert len(fm) == 1 and "provider-expert" in fm[0].message
+    assert len(body) == 1 and body[0].message.endswith("first line 6)")
+
+
 # --- #1082: code spans/fences are documentation, not unresolved placeholders -
 
 def test_1082_placeholder_in_inline_code_and_fence_is_not_flagged(synced, tmp_path):
