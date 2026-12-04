@@ -299,6 +299,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-11-27-commands-system-gaps-spec.md](specs/2026-11-27-commands-system-gaps-spec.md) | Commands-System Restlücken (REQ-CMD-01..10) — Spec | APPROVED (2026-11-27) | 2026-11-27 |
 | [specs/2026-11-28-perf-test-cycles-spec.md](specs/2026-11-28-perf-test-cycles-spec.md) | Testzyklen verkuerzen (Perf-PR) — Spec | APPROVED (User-Freigabe 2026-11-28) | 2026-11-28 |
 | [specs/2026-11-28-admin-setup-mode-spec.md](specs/2026-11-28-admin-setup-mode-spec.md) | Admin-UI Setup-Modus — Spec | APPROVED (User-Freigabe 2026-11-28) | 2026-11-28 |
+| [specs/2026-12-04-bugfix-wave-2-spec.md](specs/2026-12-04-bugfix-wave-2-spec.md) | Bugfix-Welle 2: Surface-Runtime-Gate + Label-Namespace (#1428, #1201) — Spec | APPROVED (2026-12-04) | 2026-12-04 |
 
 ### ohne Datum
 
