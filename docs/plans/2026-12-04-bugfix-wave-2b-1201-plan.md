@@ -1,7 +1,7 @@
 ---
 pipeline_stages:
   implement: 1   # Stage `implement` (plan-driven) -> Schritt 1 = Task 1 (Agent: developer); Tasks 1-4 sind der PR-B-Umfang
-status: geplant
+status: umgesetzt (2026-12-04)
 date: 2026-12-04
 spec-id: SPEC-bugfix-wave-2-2026-12-04
 klasse: L
@@ -15,7 +15,7 @@ closes:
 
 > Status: geplant (2026-12-04). Spec-ID: `SPEC-bugfix-wave-2-2026-12-04`. Branch
 > `fix/bugfix-wave-2b-2026-12-04`, Basis `74e2eeb4` (nach Merge von PR-A). **Nur PR-B
-> (#1201)**: 11 Dateien (4 Source/Config, 3 Test, 2 Golden-Fixture, 2 Hash-Manifest).
+> (#1201)**: 12 Dateien (4 Source/Config, 4 Test, 2 Golden-Fixture, 2 Hash-Manifest).
 > `#1428`/PR-A und `#1430` sind ausdrücklich nicht Teil dieses Plans.
 >
 > Alle Datei:Zeilen-Angaben der Spec sind symbolisch; sie wurden für diesen Plan am
@@ -49,7 +49,7 @@ damit der Default still bleibt. Renderer-Ausgabe bleibt **genau drei Zeilen**
 **Spec-ID (Trace-Anker):** `SPEC-bugfix-wave-2-2026-12-04`
 
 **Estimated effort:** `effort-estimator` (Textverweis, keine eigene Schätzung) — Klasse L
-über 11 Dateien, aber drei Zeilen-Logik-Änderungen plus ein Rebaseline-Zyklus. Der
+über 12 Dateien, aber drei Zeilen-Logik-Änderungen plus ein Rebaseline-Zyklus. Der
 kritische Pfad ist Task 4 (Rebaseline + Diff-Gate), nicht die Code-Änderung; Tasks 1-2
 sind je ein Commit-fähiger, kleiner Eingriff.
 
@@ -70,12 +70,12 @@ den Live-Render verglichen, `slimming-golden/git.md` von
 **Re-Planning:** Nach Task 2 prüfen, ob der Default-Render wirklich still ist (keine
 Warnung bei `build_variables({}, REPO_ROOT)`), nach Task 3, ob die Fixture-Bytes
 wirklich dem Render entsprechen (nicht geraten), nach Task 4, ob der Diff exakt die
-11 Dateien umfasst. Nach jedem Task: Annahmen (1)-(5) gegen den Baum prüfen, Plan
+12 Dateien umfasst. Nach jedem Task: Annahmen (1)-(5) gegen den Baum prüfen, Plan
 anpassen statt einfrieren.
 
 ## Global Constraints
 
-- **Scope geschlossen:** genau die 11 Dateien aus Spec §„Dateiliste PR-B (#1201), 11".
+- **Scope geschlossen:** genau die 12 Dateien aus Spec §„Dateiliste PR-B (#1201), 12".
   Kein `conftest.py`, kein zusaetzliches Fixture, kein `VERSION`/`CHANGELOG.md`/
   `agent-meta-version` (kein Bump, ADR-6), keine `docs/ui/admin-ui.html`-Änderung.
 - **Block bleibt dreizeilig (R5):** `_split_git_issue_naming_block` verlangt exakt drei
@@ -128,8 +128,9 @@ tests/
   test_issue_label_namespace.py            Create   neue Pins (T1), Warnung/F11 (T2)
   fixtures/slimming-golden/git.md          Modify   Labels-Zeile neutral (T3)
   fixtures/git-payload-attribution/git.md  Modify   Labels-Zeile neutral (T3)
-  fixtures/ac01-baseline/hashes.json       Modify   7 git.md-Hashes (T4, Tool)
+  fixtures/ac01-baseline/hashes.json       Modify   9 git-Einträge (T4, Tool)
   test_opencode_v2_surface.py              Modify   2 _FIXTURE_TREES-Digests (T4, Tool)
+  test_project_context_injection_render.py Modify   _GOLDEN_CORPUS_SHA256-Pin (T4, Hand)
 .meta-config/
   generated-file-hashes.json               Modify   3 git.md-Hashes (T4, Tool)
 ```
@@ -144,11 +145,11 @@ Zeilenanker am Arbeitsbaum (geprüft, siehe „Spec-Drift (V0)"):
 | `scripts/lib/config.py` | `3653-3661`, `3683-3689` | `_conv_log`, `resolve_conventions`, Render-Loop |
 | `scripts/lib/agent_sync.py` | `204-227`, `230-260` | Splitter (3-Zeilen-Vertrag), Overlay (unverändert) |
 | `tests/test_issue_conventions_golden.py` | `94-102`, `133-135` | `GIT_FRAGMENT` + Byte-Identitäts-Pin |
-| `tests/fixtures/slimming-golden/git.md` | `158` | `**Labels:** \`type: <type>\` …` |
+| `tests/fixtures/slimming-golden/git.md` | `158` | `**Labels:** exactly one label per issue type from the project's label taxonomy.` |
 | `tests/fixtures/git-payload-attribution/git.md` | `152` | dito |
-| `tests/fixtures/ac01-baseline/hashes.json` | `38, 328, 663, 790, 890, 1027, 1155` | 7 `git.md`-Hashes |
+| `tests/fixtures/ac01-baseline/hashes.json` | `38, 227, 328, 476, 663, 790, 890, 1027, 1155` | 9 git-Einträge (7 `git.md` + Codex `git.toml` + Copilot `git.agent.md`; `227` = Codex `git.toml`, `476` = Copilot `git.agent.md`) |
 | `.meta-config/generated-file-hashes.json` | `54, 213, 361` | `.claude`/`.gemini`/`.opencode` `git.md` |
-| `tests/test_opencode_v2_surface.py` | `5613-5616` | `_FIXTURE_TREES` (ac01-baseline, slimming-golden) |
+| `tests/test_opencode_v2_surface.py` | `5613-5617` | `_FIXTURE_TREES` (ac01-baseline, slimming-golden) |
 
 ## Übersicht
 
@@ -157,7 +158,7 @@ Zeilenanker am Arbeitsbaum (geprüft, siehe „Spec-Drift (V0)"):
 | 1 | Renderer-Fallback + Legacy-Konstante + Presets + Golden-Fragment | developer | — | AC-1201.1/.3/.4/.5 grün; Block 3-zeilig; Default still |
 | 2 | Einmal-Warnung in `_build_convention_variables` | developer | 1 | AC-1201.2 grün; genau eine Warnung je `build_variables`-Aufruf |
 | 3 | Golden-Fixtures auf die neutrale Zeile | developer | 2 | AC-1201.6 (Fixture-Zeilen) grün; `git-payload-attribution` == Live-Render |
-| 4 | Rebaseline (7+3 Hashes, 2 Digests) + Voll-Gates | developer | 3 | AC-1201.6/.7/.8 grün; Delta = genau 11 Dateien |
+| 4 | Rebaseline (9+3 Hashes, 2 Digests, 1 Golden-Pin) + Voll-Gates | developer | 3 | AC-1201.6/.7/.8 grün; Delta = genau 12 Dateien |
 
 ---
 
@@ -182,10 +183,10 @@ weiter 3 Zeilen) und `issue_conventions._LEGACY_GIT_LABEL_MAP: str` mit identisc
 (`conventions.py:34-40`), `config.build_variables(config, agent_meta_root)`
 (`config.py:3696`).
 
-- [ ] Step 0: Baseline notieren — `python3 scripts/sync.py --check` (erwartet Exit 0) und
+- [x] Step 0: Baseline notieren — `python3 scripts/sync.py --check` (erwartet Exit 0) und
       `rtk git status --porcelain` (erwartet: nur diese Plandatei untracked). Nicht-Null
       bei `--check` ⇒ STOP, Baseline-Rotstelle melden, kein Rebaseline in PR-B.
-- [ ] Step 1: Tests schreiben (rot) in `tests/test_issue_label_namespace.py`
+- [x] Step 1: Tests schreiben (rot) in `tests/test_issue_label_namespace.py`
       (Modulkopf wie `tests/test_issue_language.py:1-16`; Imports
       `from lib.config import build_variables`,
       `from lib.conventions import _render_git_issue_naming, load_conventions_presets`,
@@ -213,9 +214,9 @@ weiter 3 Zeilen) und `issue_conventions._LEGACY_GIT_LABEL_MAP: str` mit identisc
         `presets = load_conventions_presets(REPO_ROOT)`; für `default`, `calver`,
         `conventional-strict`: `assert not (presets[name]["issues"].get("labels")
         or {}).get("namespace")`.
-- [ ] Step 2: `python -m pytest -q tests/test_issue_label_namespace.py` — Fehlschlag
+- [x] Step 2: `python -m pytest -q tests/test_issue_label_namespace.py` — Fehlschlag
       belegen (AssertionError auf der Labels-Zeile zählt als Rot-Beleg).
-- [ ] Step 3: Implementieren:
+- [x] Step 3: Implementieren:
       - `scripts/lib/conventions.py`: Modulkonstante
         `_NEUTRAL_GIT_LABEL_LINE = "**Labels:** exactly one label per issue type from the
         project's label taxonomy."` direkt über `_render_git_issue_naming`; in der
@@ -238,24 +239,27 @@ weiter 3 Zeilen) und `issue_conventions._LEGACY_GIT_LABEL_MAP: str` mit identisc
         `test_git_overlay_keeps_custom_conventions_override` (`:157-171`) **nicht**
         ändern: es speist einen vorab gesplitteten synthetischen Block direkt in den
         Splitter, nicht durch den Renderer.
-- [ ] Step 4: `python -m pytest -q tests/test_issue_label_namespace.py
+- [x] Step 4: `python -m pytest -q tests/test_issue_label_namespace.py
       tests/test_issue_conventions_golden.py tests/test_issue_conventions_role_blocks.py
       tests/test_issue_conventions_resolver.py` — grün (AC-1201.5-Regression:
       `test_gitlab_type_uses_double_colon` `:334`, `test_github_uses_slash` `:351`
       bleiben unverändert grün).
-- [ ] Step 5: `python -m pytest -q tests/test_conventions_migration_invariant.py
+- [x] Step 5: `python -m pytest -q tests/test_conventions_migration_invariant.py
       tests/test_admin_ui_conventions_overrides_section.py
       tests/test_variable_builder_active_set.py` — grün (Block weiterhin vorhanden,
       Consumer-Pin weiter gültig). Bewusste Invarianten-Abweichung
       (`test_conventions_migration_invariant.py:1-6` vs. `:81-87`) im Commit-Body
       benennen.
-- [ ] Step 6: Commit: `fix(conventions): stop emitting legacy label namespaces`.
+- [x] Step 6: Commit: `fix(conventions): stop emitting legacy label namespaces`.
 
 **Akzeptanz:** AC-1201.1, .3, .4, .5 grün; Block 3-zeilig mit den drei Präfixen;
 `_LEGACY_GIT_LABEL_MAP` == Renderer-Fallback; Self-Host-Render ohne Warnung.
 Erwartet rot ab hier (bis Task 4): `tests/test_template_slimming_equivalence.py`,
 `tests/test_git_sentinel_gh_scope.py::test_golden_c_matches_variant_c_render`,
-`tests/test_opencode_v2_surface.py::test_ac_t4_fixtures_unchanged`.
+`tests/test_opencode_v2_surface.py::test_ac_t4_fixtures_unchanged`,
+`tests/test_ac01_render_identity.py` (beide Tests `test_ac01_render_identical_to_manifest`
+und `test_ac01_detects_drift`),
+`tests/test_project_context_injection_render.py::test_golden_gate_file_untouched_by_this_issue`.
 
 ---
 
@@ -276,7 +280,7 @@ Consumes: `conventions.resolve_conventions(config, agent_meta_root) -> dict`
 Projekt-Override), `SyncLog.warning(message, p0=False)` (`log.py:59-61`, druckt auf
 `stderr` und dedupliziert je Instanz).
 
-- [ ] Step 1: Tests schreiben (rot) in `tests/test_issue_label_namespace.py`:
+- [x] Step 1: Tests schreiben (rot) in `tests/test_issue_label_namespace.py`:
       - `test_legacy_override_renders_neutral_line_and_warns_once(capsys)` — AC-1201.2:
         `config = {"conventions": {"issues": {"labels": {"namespace": "type: {type}"}}}}`,
         **ein** `variables, _ = build_variables(config, REPO_ROOT)`; Labels-Zeile ==
@@ -291,10 +295,10 @@ Projekt-Override), `SyncLog.warning(message, p0=False)` (`log.py:59-61`, druckt 
       - `test_default_build_emits_no_label_warning(capsys)` — Non-Regression:
         `build_variables({}, REPO_ROOT)`, `capsys.readouterr().err` enthält kein
         `#1201` (Presets deklarieren nichts mehr).
-- [ ] Step 2: `python -m pytest -q tests/test_issue_label_namespace.py -k "warn or null
+- [x] Step 2: `python -m pytest -q tests/test_issue_label_namespace.py -k "warn or null
       or no_label_warning"` — Fehlschlag belegen (fehlende stderr-Zeile / `TypeError`
       auf `None.get` zählen).
-- [ ] Step 3: Implementieren in `scripts/lib/config.py` **einmal** in
+- [x] Step 3: Implementieren in `scripts/lib/config.py` **einmal** in
       `_build_convention_variables`, direkt nach dem `try/except` um
       `resolve_conventions` (`:3657-3661`) und vor dem Render-Loop (`:3683`):
       `_issues_spec = _resolved_conventions.get("issues")`;
@@ -305,13 +309,13 @@ Projekt-Override), `SyncLog.warning(message, p0=False)` (`log.py:59-61`, druckt 
       ignored — label names come from issue-conventions (#1201)")`. Kein
       `raise`, kein Schreibzugriff, keine Änderung an `variables`. Docstring der
       Funktion um den Warngrund ergänzen.
-- [ ] Step 4: `python -m pytest -q tests/test_issue_label_namespace.py
+- [x] Step 4: `python -m pytest -q tests/test_issue_label_namespace.py
       tests/test_issue_language.py tests/test_conventions_migration_invariant.py
       tests/test_variable_builder_active_set.py` — grün.
-- [ ] Step 5: `python3 scripts/sync.py --check` — Exit 1 mit ausschließlich den
+- [x] Step 5: `python3 scripts/sync.py --check` — Exit 1 mit ausschließlich den
       `git.md`-Render-Diffs (erwartet, Rebaseline folgt in Task 4);
       stderr enthält **keine** `#1201`-Warnung (Self-Host hat keinen Override).
-- [ ] Step 6: Commit: `fix(config): warn on legacy issue label namespaces`.
+- [x] Step 6: Commit: `fix(config): warn on legacy issue label namespaces`.
 
 **Akzeptanz:** AC-1201.2 grün; genau eine Warnung mit `issue-conventions` und `#1201`
 je `build_variables`-Aufruf; Default-Lauf still; `labels: null` crasht nicht.
@@ -335,14 +339,14 @@ je `build_variables`-Aufruf; Default-Lauf still; `labels: null` crasht nicht.
 `test_template_slimming_equivalence.py:1604`
 (`test_golden_equivalence_and_normalization_marking`).
 
-- [ ] Step 1: Rot-Beleg abholen:
+- [x] Step 1: Rot-Beleg abholen:
       `python -m pytest -q tests/test_git_sentinel_gh_scope.py` (rot:
       `test_golden_c_matches_variant_c_render`, Fixture trägt die Legacy-Zeile) und
       `python -m pytest -q tests/test_template_slimming_equivalence.py -k
       golden_equivalence` (rot: `git`-Diff genau auf der Labels-Zeile). Beide Ausgaben
       im Ledger notieren; wenn der Diff **mehr** als die Labels-Zeile zeigt ⇒ STOP
       (unerwartete Render-Drift melden, nicht die Fixture nachziehen).
-- [ ] Step 2: Fixture-Bytes aus dem Render ableiten, nicht raten. Einmalig im
+- [x] Step 2: Fixture-Bytes aus dem Render ableiten, nicht raten. Einmalig im
       Repo-Root, Ausgabe prüfen und die eine Labels-Zeile in beiden Dateien ersetzen
       (Zeilenanker `tests/fixtures/slimming-golden/git.md:158`,
       `tests/fixtures/git-payload-attribution/git.md:152`):
@@ -352,15 +356,15 @@ je `build_variables`-Aufruf; Default-Lauf still; `labels: null` crasht nicht.
       `agents/1-generic/git.md`, dann `[l for l in text.splitlines() if
       l.startswith("**Labels:**")]` ausgeben. Restliche Zeilen beider Fixtures bleiben
       unverändert (Frontmatter-Pins, Sentinel-Zeilen, Payload-Attribution-Blöcke).
-- [ ] Step 3: `python -m pytest -q tests/test_git_sentinel_gh_scope.py
+- [x] Step 3: `python -m pytest -q tests/test_git_sentinel_gh_scope.py
       tests/test_template_slimming_equivalence.py -k "golden or sentinel"` — grün.
       Zusätzlich `python -m pytest -q tests/test_git_payload_attribution.py` — grün
       (die dort per Import geteilten `SCOPE_C`/`BASH_RULE_C`-Literale sind unberührt).
-- [ ] Step 4: Erwartet weiter rot (Task 4):
+- [x] Step 4: Erwartet weiter rot (Task 4):
       `python -m pytest -q
       tests/test_opencode_v2_surface.py::test_ac_t4_fixtures_unchanged` — Rot-Beleg
       notieren (`slimming-golden`-Digest driftet).
-- [ ] Step 5: Commit (gemeinsam mit Task 4, Spec-Commit 3): kein eigener Commit;
+- [x] Step 5: Commit (gemeinsam mit Task 4, Spec-Commit 3): kein eigener Commit;
       Änderungen bleiben bis zum Rebaseline staged-fähig liegen.
 
 **Akzeptanz:** beide Fixtures tragen die neutrale Zeile; `git-payload-attribution/git.md`
@@ -375,56 +379,73 @@ Vorstand ab.
 - Modify: .meta-config/generated-file-hashes.json
 - Modify: tests/fixtures/ac01-baseline/hashes.json
 - Modify: tests/test_opencode_v2_surface.py
+- Modify: tests/test_project_context_injection_render.py
 
 **Agent:** developer
 **Depends on:** 3
 
 **Interfaces:** Produces: konsistente Pin-Artefakte für den neuen `git`-Render —
-3 `git.md`-Einträge in `.meta-config/generated-file-hashes.json`, 7 `git.md`-Einträge in
+3 `git.md`-Einträge in `.meta-config/generated-file-hashes.json`, 9 git entries
+(7 `.md` + Codex `git.toml` + Copilot `git.agent.md`) in
 `tests/fixtures/ac01-baseline/hashes.json`, 2 `_FIXTURE_TREES`-Digests
-(`ac01-baseline`, `slimming-golden`) in `tests/test_opencode_v2_surface.py:5613-5617`.
+(`ac01-baseline`, `slimming-golden`) in `tests/test_opencode_v2_surface.py:5613-5617`,
+plus die Neufestlegung von `_GOLDEN_CORPUS_SHA256` in
+`tests/test_project_context_injection_render.py:950` (Golden-Corpus-Pin über
+`slimming-golden/git.md`).
 Consumes: `scripts/rebaseline.py` (Schritte `ac01`, `standalone`, `sync`, `topology`,
 `digests`, `ceilings`; `rebaseline_pipeline.py:52-54`, Diff-Gate
 `rebaseline.CLASS_ALLOWLIST:178-189`).
 
-- [ ] Step 1: `python3 scripts/rebaseline.py --check-only --reason "#1201"` — Diff-Gate
-      lesen. Erwartet: `tests/fixtures/ac01-baseline/hashes.json` mit **genau** 7
-      geänderten `git.md`-Keys (Claude, Continue, Gemini, KimiCode, Mammouth, Opencode,
-      ZCode), `.meta-config/generated-file-hashes.json` mit **genau** 3
+- [x] Step 1: `python3 scripts/rebaseline.py --check-only --reason "#1201"` — Diff-Gate
+      lesen. Erwartet: `tests/fixtures/ac01-baseline/hashes.json` mit **genau** 9
+      geänderten git-Einträgen (7 `git.md`: Claude, Continue, Gemini, KimiCode, Mammouth,
+      Opencode, ZCode; plus Codex `git.toml` und Copilot `git.agent.md`),
+      `.meta-config/generated-file-hashes.json` mit **genau** 3
       (`.claude`, `.gemini`, `.opencode`), `tests/test_opencode_v2_surface.py` mit
       **genau** 2 Digest-Literalen. Jede andere Zeile/Datei ⇒ STOP und als Drift melden
-      (nicht mit breitem `--expect` freischalten).
-- [ ] Step 2: `python3 scripts/rebaseline.py --check-only` muss zusätzlich
+      (nicht mit breitem `--expect` freischalten). Erwartet rot an dieser Stelle:
+      `tests/test_ac01_render_identity.py::test_ac01_render_identical_to_manifest` und
+      `tests/test_ac01_render_identity.py::test_ac01_detects_drift` (beide gegen die alte
+      `hashes.json`) sowie
+      `tests/test_project_context_injection_render.py::test_golden_gate_file_untouched_by_this_issue`
+      (`_GOLDEN_CORPUS_SHA256` gegen den geänderten `slimming-golden`-Corpus).
+- [x] Step 2: `python3 scripts/rebaseline.py --check-only` muss zusätzlich
       `tests/fixtures/slimming-golden/git.md` und
       `tests/fixtures/git-payload-attribution/git.md` als Hand-Edit erkennen; falls das
       Gate sie blockiert, mit exakt diesen zwei Pfaden freigeben:
       `--expect tests/fixtures/slimming-golden/git.md
       --expect tests/fixtures/git-payload-attribution/git.md`. Kein `standalone/**`,
       kein `CLAUDE.md`/`AGENTS.md` im Delta (sonst STOP).
-- [ ] Step 3: Schreiben: `python3 scripts/rebaseline.py --reason "#1201: git render
+- [x] Step 3: Schreiben: `python3 scripts/rebaseline.py --reason "#1201: git render
       drops the legacy label namespace" --expect
       tests/fixtures/slimming-golden/git.md --expect
       tests/fixtures/git-payload-attribution/git.md` — Exit 0. Danach
-      `rtk git status --porcelain` prüfen: genau die 11 Dateien dieses Plans; neu
+      `rtk git status --porcelain` prüfen: genau die 12 Dateien dieses Plans; neu
       angelegtes `.meta-config/rebaseline-log.jsonl` **nicht** `git add`en (nicht Teil
       des Commit-Sets, kein versioniertes Artefakt).
-- [ ] Step 4: AC-1201.6-Kommando wortgleich:
+- [x] Step 3b: `_GOLDEN_CORPUS_SHA256` (`tests/test_project_context_injection_render.py:950`)
+      neu festlegen — den Ist-Wert mit dem modul-eigenen Helper `_golden_corpus_digest()`
+      berechnen (nicht raten) und ausschließlich das Literal ersetzen.
+- [x] Step 4: AC-1201.6-Kommando wortgleich:
       `python -m pytest -q tests/test_issue_conventions_golden.py
       tests/test_issue_label_namespace.py tests/test_issue_conventions_role_blocks.py
       tests/test_admin_ui_conventions_overrides_section.py
       tests/test_git_sentinel_gh_scope.py
-      tests/test_opencode_v2_surface.py::test_ac_t4_fixtures_unchanged` — grün.
-- [ ] Step 5: AC-1201.7/.8: `python3 scripts/sync.py --check` Exit 0;
+      tests/test_opencode_v2_surface.py::test_ac_t4_fixtures_unchanged
+      tests/test_opencode_v2_surface.py::test_fixture_tree_digests_consistent
+      tests/test_project_context_injection_render.py::test_golden_gate_file_untouched_by_this_issue`
+      — grün.
+- [x] Step 5: AC-1201.7/.8: `python3 scripts/sync.py --check` Exit 0;
       `python3 scripts/sync.py --validate` Exit 0 ohne `placeholder`-Findings;
       `python3 scripts/sync.py --validate-spec-plan` ohne neues ERROR (WARNINGs sind
       dokumentierbar, DoD-Flag `spec-plan-traceability` ist aus).
-- [ ] Step 6: `python -m pytest -q` (Vollsuite) — Ergebnis protokollieren; bereits auf
+- [x] Step 6: `python -m pytest -q` (Vollsuite) — Ergebnis protokollieren; bereits auf
       `74e2eeb4` rote Tests als Baseline-Rotstellen ausweisen, keine davon hier fixen.
-- [ ] Step 7: Commit: `chore: refresh git render hashes, fixtures and ac01 baseline`
+- [x] Step 7: Commit: `chore: refresh git render hashes, fixtures and ac01 baseline`
       (enthält die Dateien aus Task 3 und Task 4).
 
 **Akzeptanz:** AC-1201.6, .7, .8 grün; `--check` und `--validate` Exit 0; Delta exakt
-11 Dateien, kein Bump, kein Render-Artefakt außerhalb der Liste.
+12 Dateien, kein Bump, kein Render-Artefakt außerhalb der Liste.
 
 ---
 
@@ -435,7 +456,7 @@ Konkretisierungen (kein Widerspruch) und für die Ausführung verbindlich:
 
 1. `agent_sync.py:251-258` ist tatsächlich `:251-260` (der Overlay-Rumpf inkl.
    `merged_vars.update(legacy)`); die beschriebene Semantik stimmt. `agent_sync.py` wird
-   in PR-B **nicht** geändert (nicht in der 11er-Liste).
+   in PR-B **nicht** geändert (nicht in der 12er-Liste).
 2. Spec-Datei 5 (`tests/test_issue_conventions_golden.py`) nennt die betroffenen Stellen
    nicht: konkret `GIT_FRAGMENT` (`:94-102`) und
    `test_git_issue_block_byte_identical_when_disabled` (`:133-135`).
@@ -472,8 +493,8 @@ Konkretisierungen (kein Widerspruch) und für die Ausführung verbindlich:
    scharf und braucht keine Ausnahmelogik.
 10. `docs/concepts/2026-08-18-convention-profiles.md:190` zitiert die Legacy-Zeile als
     historisches Beispiel. Die Datei ist **kein** Render-Artefakt und nicht in der
-    11er-Liste — sie bleibt in PR-B unverändert (Scope geschlossen, kein Doku-Refresh).
-    Grep über `Namespace-Label` liefert außerhalb der 11 Dateien nur diese Concept-Datei
+    12er-Liste — sie bleibt in PR-B unverändert (Scope geschlossen, kein Doku-Refresh).
+    Grep über `Namespace-Label` liefert außerhalb der 12 Dateien nur diese Concept-Datei
     und die Spec selbst.
 
 ## Self-Review
@@ -489,7 +510,7 @@ Konkretisierungen (kein Widerspruch) und für die Ausführung verbindlich:
 - **Rollen:** Task 1-4 `developer` (in `allowed_agents` der `implement`-Stage:
   `role-defaults.yaml:2725-2729`), `pipeline_stages.implement: 1` → Schritt 1 =
   `developer`. Kein Task ohne Agent.
-- **Ownership:** 11 Dateien, jede genau einem Task zugeordnet. Die einzige
+- **Ownership:** 12 Dateien, jede genau einem Task zugeordnet. Die einzige
   Mehrfachberührung (`tests/test_issue_label_namespace.py`: T1 Create, T2 Modify) ist
   über `Depends on:` strikt sequenziell, also in keiner Parallelgruppe.
 - **Interfaces:** jeder Task nennt Produces/Consumes mit Datei, Symbol und Signatur;
