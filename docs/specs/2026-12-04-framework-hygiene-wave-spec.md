@@ -1022,7 +1022,7 @@ eingefrorenen Ratchet — ADR-9/ADR-11.)
 | **ADR-3** | #1441 | Ein Template-Guard statt 72 Einzel-Fixes ohne Netz | Regression testbar |
 | **ADR-4** | #1444 | Surface-Zustand wird Build-Zeit-Signal, nicht Artefakt-Text | Null Render-Effekt; Warnungszähler 11 → 14 |
 | **ADR-5** | #1443 | Issue wird geschlossen, nicht implementiert | Kein Code; Restwarnung sichtbar |
-| **ADR-6** | Welle | Kein Repo-Bump, vier sequenzielle PRs, echter Merge-Commit | Auslieferung beim nächsten Sync/Release |
+| **ADR-6** | Welle | Kein Repo-Bump, fünf sequenzielle PRs, echter Merge-Commit | Auslieferung beim nächsten Sync/Release |
 | **ADR-7** | #1445 | `--basetemp {{TMP_SINK_ABS_PATH}}/<user>/…` statt `/tmp/…` oder Allowlist | Weder `sink-relative` noch `system-temp` |
 | **ADR-8** | #1445 | Changelog-Check gilt nur für `agents/` und `commands/` | Fixtures erzeugen kein Finding |
 | **ADR-9** | #1441 | Guard-Scope = **`compute_active_set(...).roles`** (post-gate) + eigene Plattform-Overrides (`agent-meta-*`); Rules, Snippets, fremde Plattformen ausgeschlossen | `se-component-requirements` fällt raus, `validator` kommt rein; 17 Dateien; kein Fix ohne Produktionsbefund |
