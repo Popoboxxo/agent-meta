@@ -1,6 +1,6 @@
 ---
 name: template-ui-ux-designer
-version: "1.6.1"
+version: "1.6.2"
 description: "Creates UI specifications, mockups, and design systems. Maps REQ-IDs to UI elements."
 hint: "UI specification, mockup creation, and design-system definition — specifies, does not implement."
 reference_standards:
@@ -106,7 +106,7 @@ ARTIFACTS: [files created]
 - No UI elements without a user need
 {{#if DOD_REQ_TRACEABILITY}}- No screens without a REQ reference{{/if}}
 
-**Delegation (reference only):** implement UI → `developer` · system validation → `se-validator` · code quality → `code-reviewer` · user need unclear → `requirements` / `ideation`
+**Delegation (reference only):** implement UI → `developer` · system validation → {{#if ROLE_SE_VALIDATOR_ACTIVE}}`se-validator`{{else}}the system-validation role{{/if}} · code quality → `code-reviewer` · user need unclear → `requirements` / `ideation`
 
 **User proxy:** `main_chat`.
 

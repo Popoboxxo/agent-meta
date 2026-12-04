@@ -264,23 +264,38 @@ def _provenance_keys() -> tuple:
     return _DEFAULT_PROVENANCE_KEYS
 
 
+def _frontmatter_end(lines: list) -> int:
+    """1-based line number of the closing ``---``, or ``0`` without frontmatter."""
+    if not lines or lines[0].strip() != "---":
+        return 0
+    for lineno, line in enumerate(lines[1:], 2):
+        if line.strip() == "---":
+            return lineno
+    return 0
+
+
 def _provenance_block(lines: list, key: str) -> set:
     """1-based line numbers of the whole ``key`` frontmatter entry.
 
-    Covers the key line plus every continuation line (indented or ``- `` list
-    items), so a scalar, a ``|``/``>`` block scalar and a YAML list are all
-    provenance, not a mention. Stops at the first line that is neither.
+    Covers the key line plus every continuation line (indented, blank or ``- ``
+    list items), so a scalar, a ``|``/``>`` block scalar and a YAML list are all
+    provenance, not a mention. Scoped to the frontmatter region: a body line
+    that happens to start with the same key is prose, not metadata. Stops at
+    the first line that is neither a continuation nor a key of the block.
     """
+    fm_end = _frontmatter_end(lines)
+    if not fm_end:
+        return set()
     key_re = re.compile(r"^" + re.escape(key) + r"\s*:")
     out: set = set()
     in_block = False
-    for lineno, line in enumerate(lines, 1):
+    for lineno, line in enumerate(lines[:fm_end], 1):
         if key_re.match(line):
             in_block = True
             out.add(lineno)
             continue
         if in_block:
-            if line[:1] in (" ", "\t") or line.startswith("- "):
+            if not line.strip() or line[:1] in (" ", "\t") or line.startswith("- "):
                 out.add(lineno)
                 continue
             in_block = False

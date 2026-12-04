@@ -434,6 +434,35 @@ def test_provenance_block_and_body_mention_yield_one_body_finding(synced, tmp_pa
     assert "provider-expert" in body[0].message
 
 
+def test_provenance_block_is_limited_to_frontmatter(synced, tmp_path):
+    # Review edge (a): a body line that starts with `based-on:` is prose, not
+    # provenance metadata; only the frontmatter region carries provenance.
+    _, active = synced("p10")
+    proj = _scratch(
+        tmp_path,
+        "---\nname: x\n---\n"
+        "based-on: 1-generic/provider-expert.md@1.5.1\n")
+    found = asr.check_dangling_mention(proj, _PROVIDERS, {}, active)
+    body = [f for f in found if f.check == asr.CHECK_DANGLING_MENTION]
+    assert len(body) == 1 and "provider-expert" in body[0].message
+
+
+def test_provenance_block_scalar_treats_blank_line_as_continuation(synced, tmp_path):
+    # Review edge (b): a blank line inside a `|` block scalar must not end the
+    # provenance block; the indented continuation after it stays provenance.
+    _, active = synced("p10")
+    proj = _scratch(
+        tmp_path,
+        "---\nname: x\nbased-on: |\n"
+        "  1-generic/provider-expert.md@1.5.1\n"
+        "\n"
+        "  1-generic/provider-expert.md@1.5.1\n"
+        "---\nbody names no inactive role\n")
+    found = asr.check_dangling_mention(proj, _PROVIDERS, {}, active)
+    assert [f for f in found if f.check == asr.CHECK_DANGLING_MENTION_FM] == []
+    assert found == []
+
+
 def test_provenance_skip_is_key_and_line_scoped(synced, tmp_path):
     # The skip is not file-wide: a `description:` naming the same role still fires,
     # and a body mention on another line still fires.
