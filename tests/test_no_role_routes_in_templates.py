@@ -519,6 +519,101 @@ def find_findings(repo_root: Path = REPO_ROOT) -> list[Finding]:
     return findings
 
 
+# --- IC-1441-2: inactive-role mentions in the active source templates ----------
+# Scope source is the runtime active set (``compute_active_set``, post-gate), not
+# the raw ``project.yaml:roles:`` allowlist: a role dropped by a gate is not an
+# active template and is not scanned. Rules, snippets and foreign platform
+# overrides are out of scope by construction (only the two file patterns below).
+
+_INACTIVE_MENTION_KIND = "T-INACTIVE-MENTION"
+
+
+def _project_config(repo_root: Path) -> dict:
+    return _load_yaml(repo_root / ".meta-config" / "project.yaml")
+
+
+def active_render_files(repo_root: Path = REPO_ROOT) -> list[Path]:
+    """Active agent sources: ``1-generic/<active role>.md`` plus own-platform overrides.
+
+    The active set is ``compute_active_set(cfg, REPO_ROOT, repo_root).roles`` --
+    the same source ``sync.py`` uses, so activation gates are applied. Platform
+    overrides are limited to ``<project.name>-*.md``; foreign prefixes are never
+    scanned.
+    """
+    from lib.active_set import compute_active_set  # local: scripts/ on sys.path via conftest
+
+    cfg = _project_config(repo_root)
+    active = compute_active_set(cfg, REPO_ROOT, repo_root)
+    name = str((cfg.get("project") or {}).get("name") or "")
+    files = [repo_root / "agents" / "1-generic" / f"{role}.md" for role in sorted(active.roles)]
+    if name:
+        files += sorted((repo_root / "agents" / "2-platform").glob(f"{name}-*.md"))
+    return [path for path in files if path.is_file()]
+
+
+def inactive_role_mentions(repo_root: Path = REPO_ROOT) -> list[Finding]:
+    """Naked mentions of inactive roles in the active agent sources.
+
+    Allow reasons mirror ``classify_line``: ``D-CONDITIONAL`` (positive
+    ``ROLE_<ROLE>_ACTIVE`` block/inline branch), ``D-PROVENANCE`` (frontmatter
+    source block or ``<!-- agent-meta-provenance: ... -->`` comment),
+    ``D-BOUNDARY`` (``**Not your job:**`` and boundary sections) and
+    ``D-REFERENCE`` (``**Delegation (reference only):**``). A finding carries an
+    empty ``reasons`` list, like the route findings.
+    """
+    from lib.active_set import compute_active_set
+    from lib.consistency import active_set_refs as asr
+
+    cfg = _project_config(repo_root)
+    active = compute_active_set(cfg, REPO_ROOT, repo_root)
+    known = frozenset(active.known_roles)
+    inactive = known - frozenset(active.roles)
+    findings: list[Finding] = []
+    if not inactive:
+        return findings
+    token = re.compile(
+        r"(?<![\w-])(?P<r>" + "|".join(re.escape(r) for r in sorted(inactive, key=len,
+                                                                     reverse=True))
+        + r")(?![\w-])")
+    prov_keys = asr._provenance_keys()
+    for path in active_render_files(repo_root):
+        rel = path.relative_to(repo_root).as_posix()
+        text = path.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        boundary = boundary_lines(text) | boundary_section_lines(text)
+        wellformed = not marker_problems(text)
+        block_roles = conditional_block_roles(text) if wellformed else {}
+        prov: set[int] = set()
+        for key in prov_keys:
+            prov |= asr._provenance_block(lines, key)
+        for number, line in enumerate(lines, start=1):
+            hits = list(token.finditer(line))
+            if not hits:
+                continue
+            reasons: list[str] = []
+            if (number in boundary
+                    or line.lstrip().startswith(_BOUNDARY_PREFIXES)):
+                reasons.append("D-BOUNDARY")
+            if line.lstrip().startswith(_REFERENCE_PREFIX):
+                reasons.append("D-REFERENCE")
+            is_provenance = number in prov or asr._is_provenance_comment(line)
+            if is_provenance:
+                reasons.append("D-PROVENANCE")
+            spans = inline_conditional_spans(line) if wellformed else []
+            guarded_roles = block_roles.get(number, frozenset())
+            if wellformed and all(
+                role in guarded_roles
+                or any(start <= hit.start("r") < end and span_role == role
+                       for start, end, span_role in spans)
+                for hit in hits
+                for role in [hit.group("r")]
+            ):
+                reasons.append("D-CONDITIONAL")
+            if not reasons:
+                findings.append(Finding(rel, number, _INACTIVE_MENTION_KIND, line))
+    return findings
+
+
 def _reference_lines(repo_root: Path = REPO_ROOT) -> list[tuple[str, int, str]]:
     lines: list[tuple[str, int, str]] = []
     for path in iter_scope_files(repo_root):
@@ -559,6 +654,110 @@ def test_route_ratchet_only_shrinks():
         "ROUTE_RATCHET entries without a hit - remove them (ratchet may only shrink):\n"
         + "\n".join(stale)
     )
+
+
+# --- IC-1441-2: inactive-role mention guard (synthetic fixtures only) ----------
+# No live assertion against this repo yet: the real active templates still carry
+# mentions that later #1441 PRs neutralise. A live ``== []`` assertion lands in
+# the last #1441 PR.
+
+def _inactive_fixture(
+    tmp_path: Path,
+    body: str,
+    *,
+    roles: tuple[str, ...] = ("tester",),
+    name: str = "proj",
+    platform: dict[str, str] | None = None,
+    project_extra: str = "",
+) -> Path:
+    (tmp_path / "config").mkdir(parents=True)
+    (tmp_path / ".meta-config").mkdir(parents=True)
+    (tmp_path / ".meta-config" / "project.yaml").write_text(
+        "project:\n  name: " + name + "\nroles:\n"
+        + "".join(f"  - {role}\n" for role in roles)
+        + project_extra,
+        encoding="utf-8",
+    )
+    (tmp_path / "agents" / "1-generic").mkdir(parents=True)
+    (tmp_path / "agents" / "1-generic" / "tester.md").write_text(body, encoding="utf-8")
+    for rel, content in (platform or {}).items():
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    return tmp_path
+
+
+def test_inactive_mention_unguarded_is_one_finding(tmp_path):
+    root = _inactive_fixture(tmp_path, "# Tester\n\nDelegiere an security-auditor.\n")
+    hits = inactive_role_mentions(root)
+    assert [(h.path, h.line, h.kind) for h in hits] == [
+        ("agents/1-generic/tester.md", 3, _INACTIVE_MENTION_KIND)]
+
+
+def test_inactive_mention_positive_conditional_is_allowed(tmp_path):
+    body = ("# Tester\n\n{{#if ROLE_SECURITY_AUDITOR_ACTIVE}}\n"
+            "Delegiere an security-auditor.\n{{/if}}\n")
+    assert inactive_role_mentions(_inactive_fixture(tmp_path, body)) == []
+
+
+def test_inactive_mention_else_branch_is_a_finding(tmp_path):
+    body = ("# Tester\n\n{{#if ROLE_SECURITY_AUDITOR_ACTIVE}}\nok\n{{else}}\n"
+            "Delegiere an security-auditor.\n{{/if}}\n")
+    hits = inactive_role_mentions(_inactive_fixture(tmp_path, body))
+    assert [(h.line, h.kind) for h in hits] == [(6, _INACTIVE_MENTION_KIND)]
+
+
+def test_inactive_mention_boundary_line_is_allowed(tmp_path):
+    body = "# Tester\n\n**Not your job:** security-auditor.\n"
+    assert inactive_role_mentions(_inactive_fixture(tmp_path, body)) == []
+
+
+def test_inactive_mention_frontmatter_provenance_is_allowed(tmp_path):
+    body = ('---\nname: tester\nbased-on: "1-generic/security-auditor.md@1.0.0"\n---\n'
+            "body names no inactive role\n")
+    assert inactive_role_mentions(_inactive_fixture(tmp_path, body)) == []
+
+
+def test_inactive_mention_provenance_comment_is_allowed(tmp_path):
+    body = ("<!-- agent-meta-provenance: version=1.0.0 "
+            "based-on=1-generic/security-auditor.md@1.0.0 -->\nbody\n")
+    assert inactive_role_mentions(_inactive_fixture(tmp_path, body)) == []
+
+
+def test_inactive_mention_reference_line_is_allowed(tmp_path):
+    body = "# Tester\n\n**Delegation (reference only):** security-auditor\n"
+    assert inactive_role_mentions(_inactive_fixture(tmp_path, body)) == []
+
+
+def test_gate_dropped_role_template_is_not_scanned(tmp_path):
+    # ``se-test-engineer`` stays in ``roles:`` but the SE gate is off, so
+    # ``compute_active_set`` drops it; the guard uses that source, not the
+    # raw allowlist, and never scans the dropped template.
+    root = _inactive_fixture(
+        tmp_path,
+        "# Tester\n\nno inactive role here\n",
+        roles=("tester", "se-test-engineer"),
+        project_extra="systems-engineering:\n  enabled: false\n",
+    )
+    drafted = root / "agents" / "1-generic" / "se-test-engineer.md"
+    drafted.write_text("Delegiere an security-auditor.\n", encoding="utf-8")
+    files = [p.name for p in active_render_files(root)]
+    assert "tester.md" in files and "se-test-engineer.md" not in files
+    assert inactive_role_mentions(root) == []
+
+
+def test_own_platform_override_is_scanned_foreign_prefix_is_not(tmp_path):
+    root = _inactive_fixture(
+        tmp_path,
+        "# Tester\n",
+        platform={
+            "agents/2-platform/proj-dev.md": "Delegiere an security-auditor.\n",
+            "agents/2-platform/other-dev.md": "Delegiere an security-auditor.\n",
+        },
+    )
+    scanned = {p.name for p in active_render_files(root)}
+    assert "proj-dev.md" in scanned and "other-dev.md" not in scanned
+    assert [h.path for h in inactive_role_mentions(root)] == ["agents/2-platform/proj-dev.md"]
 
 
 def _fixture_repo(tmp_path: Path, template_body: str, rel: str = "agents/2-platform/x.md") -> Path:

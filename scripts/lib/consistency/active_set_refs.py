@@ -69,6 +69,13 @@ _DISPATCH_HEADER_RE = re.compile(
     re.IGNORECASE)
 _NON_DISPATCH_KEYS = ("conditional",)
 
+# Provenance keys: frontmatter entries that record where a generated file comes
+# from. They name roles as source metadata, not as a routing/mention target, so
+# a mention scan must skip them (IC-1441-1). Overridable via
+# ``config/active-set-references.yaml -> provenance_keys``.
+_DEFAULT_PROVENANCE_KEYS = ("based-on", "generated-from")
+_PROVENANCE_COMMENT_RE = re.compile(r"^\s*<!--\s*agent-meta-provenance:")
+
 
 # --- config / file helpers -------------------------------------------------
 
@@ -241,6 +248,52 @@ def _dedupe(findings: list) -> list:
     return out
 
 
+def _provenance_keys() -> tuple:
+    """Configured frontmatter provenance keys; fail-safe to the documented default.
+
+    A missing, empty or malformed ``provenance_keys`` value (not a list of
+    strings) is not an error - the default tuple applies. The spec's supported
+    shapes are the ones this repo emits; flow mappings and wrapped
+    double-quoted scalars are documented non-goals.
+    """
+    raw = _refs().get("provenance_keys")
+    if isinstance(raw, (list, tuple)):
+        keys = tuple(k for k in raw if isinstance(k, str) and k.strip())
+        if keys:
+            return keys
+    return _DEFAULT_PROVENANCE_KEYS
+
+
+def _provenance_block(lines: list, key: str) -> set:
+    """1-based line numbers of the whole ``key`` frontmatter entry.
+
+    Covers the key line plus every continuation line (indented or ``- `` list
+    items), so a scalar, a ``|``/``>`` block scalar and a YAML list are all
+    provenance, not a mention. Stops at the first line that is neither.
+    """
+    key_re = re.compile(r"^" + re.escape(key) + r"\s*:")
+    out: set = set()
+    in_block = False
+    for lineno, line in enumerate(lines, 1):
+        if key_re.match(line):
+            in_block = True
+            out.add(lineno)
+            continue
+        if in_block:
+            if line[:1] in (" ", "\t") or line.startswith("- "):
+                out.add(lineno)
+                continue
+            in_block = False
+    return out
+
+
+def _is_provenance_comment(line: str) -> bool:
+    """True for a body ``<!-- agent-meta-provenance: ... -->`` provenance line."""
+    if not _PROVENANCE_COMMENT_RE.match(line):
+        return False
+    return any(f"{key}=" in line for key in _provenance_keys())
+
+
 def _line_hits(lines: list, dispatch_pats: list, dangling: frozenset) -> list:
     """Per line: (lineno, dispatch_roles, mention_roles)."""
     alt = _role_alt(dangling)
@@ -302,9 +355,16 @@ def _collect(project_root, providers, active_set, kind: str) -> list:
                 continue
             lines = _read_lines(path)
             fm_end = _frontmatter_end(lines)
+            prov: set = set()
+            if kind == "mention":
+                for key in _provenance_keys():
+                    prov |= _provenance_block(lines, key)
             per_role: dict = {}
             per_frontmatter: dict = {}
             for lineno, dispatch, mentions in _line_hits(lines, pats, dangling):
+                if kind == "mention" and (lineno in prov
+                                          or _is_provenance_comment(lines[lineno - 1])):
+                    continue
                 if 0 < lineno <= fm_end:
                     # Decision D7: frontmatter is metadata, not a dispatch. Only
                     # the mention scan reports it (as the #1083 WARNING); a
