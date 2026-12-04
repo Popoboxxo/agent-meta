@@ -1,6 +1,6 @@
 ---
 name: agent-meta-manager
-version: 1.28.3
+version: 1.28.4
 description: 'Manage agent-meta: upgrades, sync, feedback delegation, project-specific
   agents, external-skill lifecycle, and creating extensions.'
 hint: 'Manage agent-meta: upgrade, sync, feedback, create project-specific agents'
@@ -15,7 +15,7 @@ tools:
 - Agent
 - WebFetch
 - TodoWrite
-generated-from: 1-generic/agent-meta-manager.md@1.28.3
+generated-from: 1-generic/agent-meta-manager.md@1.28.4
 model: claude-haiku-5-5
 ---
 

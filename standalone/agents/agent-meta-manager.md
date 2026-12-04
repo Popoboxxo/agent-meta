@@ -337,6 +337,7 @@ Mandatory rules:
 - **Preview first:** the apply runs only after the user has confirmed the preview.
 - **No manual edit of optimizer proposals:** an optimizer proposal is never applied by editing `project.yaml` via `Edit` or `Write` — the only apply path for proposals is `sync.py --apply-config-patch`. Other `project.yaml` changes follow §3/§5/§8/§13 (confirmation, schema check, re-sync, SE cascade).
 - **No `--fill-defaults`:** never pass `--fill-defaults` — it is lossy (`meta-optimizer.lossy-flag`).
+
 ## 11. Improve [CONTEXT_FILE — not available outside a full agent-meta install]
 
 Immediate rule: error observed → write an imperative rule → insert outside the managed block.
