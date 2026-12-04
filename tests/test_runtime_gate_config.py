@@ -33,6 +33,7 @@ from lib.providers import (  # noqa: E402
     provider_runtime_gate_supported,
     provider_runtime_gate_tier,
     runtime_gate_vars,
+    shared_runtime_gate_vars,
 )
 from lib.runtime_gate import RUNTIME_GATE_TIER_RANK, RUNTIME_GATE_TIERS  # noqa: E402
 
@@ -273,3 +274,135 @@ def test_runtime_gate_vars_plugin_mode_failsafe():
         == "observe"
     )
     assert runtime_gate_vars({}, {}, None)["RUNTIME_GATE_PLUGIN_MODE"] == "observe"
+
+
+# --- IC-1428-2: bundle kwargs (tier=, declared_by_user=) ------------------
+
+_HOOK_PC = {"has_hooks": True, "hook_protocol": "claude-code-json"}
+_PLUGIN_PC = {"has_plugins": True, "plugin_protocol": "opencode-plugin-js"}
+
+
+@pytest.mark.parametrize(
+    "pc, capabilities, expected_tier, expected_flags",
+    [
+        (_HOOK_PC, {}, "hook", ("true", "false", "false")),
+        (_PLUGIN_PC, {}, "plugin", ("true", "false", "false")),
+        ({}, {"runtime_gate": "permission"}, "permission", ("false", "true", "false")),
+        ({}, {}, "advisory", ("false", "false", "true")),
+    ],
+)
+def test_runtime_gate_vars_without_tier_matches_historical_bundle(
+    pc, capabilities, expected_tier, expected_flags
+):
+    """AC-1428.4: without ``tier`` the bundle is dict-identical to the historic one.
+
+    The pre-kwarg body was ``_runtime_gate_bundle(provider_runtime_gate_tier(...),
+    config)``; every tier must still produce exactly that five-key mapping.
+    """
+    enforced, partial, advisory = expected_flags
+    expected = {
+        "ENFORCEMENT_TIER": expected_tier,
+        "GATE_ENFORCED": enforced,
+        "GATE_PARTIAL": partial,
+        "GATE_ADVISORY": advisory,
+        "RUNTIME_GATE_PLUGIN_MODE": "observe",
+    }
+    assert runtime_gate_vars(pc, capabilities, {}) == expected
+    assert set(runtime_gate_vars(pc, capabilities, {})) == set(expected)
+
+
+def test_runtime_gate_vars_bundles_explicit_tier():
+    """IC-1428-2: an explicit ``tier`` overrides the machine-flag resolution."""
+    bundle = runtime_gate_vars(_HOOK_PC, {}, {}, tier="advisory")
+    assert bundle["ENFORCEMENT_TIER"] == "advisory"
+    assert bundle["GATE_ADVISORY"] == "true"
+    assert bundle["GATE_ENFORCED"] == "false"
+    assert bundle["GATE_PARTIAL"] == "false"
+    # Without the kwarg the hook flags stay authoritative.
+    assert runtime_gate_vars(_HOOK_PC, {}, {})["ENFORCEMENT_TIER"] == "hook"
+
+
+def _shared_hook_registry():
+    provider_config = {
+        "A": {"has_hooks": True, "hook_protocol": "claude-code-json"},
+        "B": {"has_hooks": True, "hook_protocol": "claude-code-json"},
+    }
+    capabilities = {"A": {"runtime_gate": "hook"}, "B": {"runtime_gate": "hook"}}
+    return provider_config, capabilities
+
+
+def test_shared_runtime_gate_vars_caps_declared_advisory():
+    """IC-1428-2: a surface's ``advisory`` declaration caps the folded tier."""
+    provider_config, capabilities = _shared_hook_registry()
+    bundle = shared_runtime_gate_vars(
+        ["A", "B"],
+        provider_config,
+        capabilities,
+        {},
+        declared_by_user={"B": "advisory"},
+    )
+    assert bundle["ENFORCEMENT_TIER"] == "advisory"
+    assert bundle["GATE_ADVISORY"] == "true"
+    assert bundle["GATE_ENFORCED"] == "false"
+
+
+def test_shared_runtime_gate_vars_default_fold_unchanged():
+    """AC-1428.4: without ``declared_by_user`` the fold is the historic flag fold."""
+    provider_config, capabilities = _shared_hook_registry()
+    expected = shared_runtime_gate_vars(["A", "B"], provider_config, capabilities, {})
+    assert expected == shared_runtime_gate_vars(
+        ["A", "B"], provider_config, capabilities, {}
+    )
+    assert shared_runtime_gate_vars(
+        ["A", "B"], provider_config, capabilities, {}, declared_by_user={}
+    ) == expected
+    assert expected["ENFORCEMENT_TIER"] == "hook"
+
+    partial_config = {
+        "A": {"has_hooks": False},
+        "B": {"has_hooks": True, "hook_protocol": "claude-code-json"},
+    }
+    partial_caps = {
+        "A": {"runtime_gate": "permission"},
+        "B": {"runtime_gate": "hook"},
+    }
+    assert shared_runtime_gate_vars(
+        ["A", "B"], partial_config, partial_caps, {}
+    ) == shared_runtime_gate_vars(
+        ["A", "B"], partial_config, partial_caps, {}, declared_by_user=None
+    )
+
+
+def test_shared_runtime_gate_vars_ignores_non_mapping_declared_by_user():
+    """IC-1428-2: a non-mapping ``declared_by_user`` degrades to no cap, no raise."""
+    provider_config, capabilities = _shared_hook_registry()
+    baseline = shared_runtime_gate_vars(["A", "B"], provider_config, capabilities, {})
+
+    assert (
+        shared_runtime_gate_vars(
+            ["A", "B"], provider_config, capabilities, {}, declared_by_user=["B"]
+        )
+        == baseline
+    )
+    # A declaration for a provider that is not a sharer caps nothing.
+    assert (
+        shared_runtime_gate_vars(
+            ["A", "B"],
+            provider_config,
+            capabilities,
+            {},
+            declared_by_user={"Z": "advisory"},
+        )
+        == baseline
+    )
+    # Non-advisory declarations never strengthen or weaken the fold either.
+    assert (
+        shared_runtime_gate_vars(
+            ["A", "B"],
+            provider_config,
+            capabilities,
+            {},
+            declared_by_user={"A": "permission"},
+        )
+        == baseline
+    )
