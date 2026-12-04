@@ -1,6 +1,6 @@
 ---
 name: incident-responder
-version: 1.6.1
+version: 1.6.2
 description: 'Live incident coordination: correlates logs/metrics, runs runbooks,
   drives RCA (5-Whys, Fishbone), classifies severity, produces report and hotfix list.'
 hint: 'Incident coordination: triage logs/metrics, run runbook, produce RCA (5-Whys),
@@ -14,7 +14,7 @@ tools:
 - WebSearch
 - WebFetch
 - TodoWrite
-generated-from: 1-generic/incident-responder.md@1.6.1
+generated-from: 1-generic/incident-responder.md@1.6.2
 model: claude-sonnet-5-5
 memory: project
 ---
@@ -151,7 +151,7 @@ NEXT: [Developer hotfix | Documenter post-mortem]
 - No RCA without a prioritized, concrete hotfix list
 - No free-text findings — always the RCA report structure
 
-**Delegation (reference only):** hotfix → `developer` (with root cause + module) · post-mortem/RCA → `documenter` · deeper log clustering → `log-analyzer` · suspected security incident → `security-auditor`.
+**Delegation (reference only):** hotfix → `developer` (with root cause + module) · post-mortem/RCA → `documenter` · deeper log clustering → `log-analyzer` · suspected security incident → the security role.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 
