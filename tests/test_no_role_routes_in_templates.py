@@ -164,8 +164,6 @@ _NOT_YOUR_JOB_PREFIX = "**Not your job:**"
 _BOUNDARY_PREFIXES = (_NOT_YOUR_JOB_PREFIX, "**Boundary:**", "**Scope:**")
 _FORBIDDEN_REFERENCE_TOKENS = ("background(", "invoke_subagent", "task(subagent_type")
 
-_INLINE_ROLE_IF_RE = re.compile(r"\{\{#if ROLE_([A-Z0-9_]+)_ACTIVE\}\}")
-_INLINE_SEGMENT_END_RE = re.compile(r"\{\{else\}\}|\{\{/if\}\}|\{\{#if ")
 _BLOCK_IF_RE = re.compile(r"^\s*\{\{#if (\w+)\}\}\s*$")
 _BLOCK_ELSE_RE = re.compile(r"^\s*\{\{else\}\}\s*$")
 _BLOCK_ENDIF_RE = re.compile(r"^\s*\{\{/if\}\}\s*$")
@@ -374,12 +372,32 @@ def conditional_block_roles(text: str) -> dict[int, frozenset[str]]:
 
 
 def inline_conditional_spans(line: str) -> list[tuple[int, int, str]]:
-    """``(start, end, role)`` spans of inline ``{{#if ROLE_*_ACTIVE}}`` positive branches."""
-    spans = []
-    for match in _INLINE_ROLE_IF_RE.finditer(line):
-        end_match = _INLINE_SEGMENT_END_RE.search(line, match.end())
-        end = end_match.start() if end_match else len(line)
-        spans.append((match.end(), end, match.group(1).lower().replace("_", "-")))
+    """``(start, end, role)`` spans of inline ``{{#if ROLE_*_ACTIVE}}`` positive branches.
+
+    Nested inline markers are matched by depth: a role's positive branch runs
+    from its opening marker to *its own* ``{{else}}``/``{{/if}}``, so role names
+    inside nested positive branches stay covered while every ``{{else}}`` branch
+    stays outside its owning role's span.
+    """
+    spans: list[tuple[int, int, str]] = []
+    stack: list[dict] = []
+    for match in _MARKER_RE.finditer(line):
+        if match.group(1):  # {{#if X}} / {{#unless X}}
+            # Only a positive `#if` is a guard; `#unless ROLE_*_ACTIVE` names a
+            # role in its body but that body runs precisely when the role is
+            # inactive, so it must stay uncovered (role=None keeps the frame).
+            role = _flag_role(match.group(2)) if match.group(1) == "#if" else None
+            stack.append({"role": role, "start": match.end(), "else": None})
+        elif match.group(3):  # {{else}}
+            if stack and stack[-1]["else"] is None:
+                stack[-1]["else"] = match.start()
+        else:  # {{/if}} / {{/unless}}
+            if not stack:
+                continue
+            entry = stack.pop()
+            if entry["role"]:
+                end = entry["else"] if entry["else"] is not None else match.start()
+                spans.append((entry["start"], end, entry["role"]))
     return spans
 
 
@@ -656,10 +674,9 @@ def test_route_ratchet_only_shrinks():
     )
 
 
-# --- IC-1441-2: inactive-role mention guard (synthetic fixtures only) ----------
-# No live assertion against this repo yet: the real active templates still carry
-# mentions that later #1441 PRs neutralise. A live ``== []`` assertion lands in
-# the last #1441 PR.
+# --- IC-1441-2: inactive-role mention guard -----------------------------------
+# Synthetic fixtures cover the guard rules; the live repo assertion at the end
+# pins the active source templates to zero unguarded inactive-role mentions.
 
 def _inactive_fixture(
     tmp_path: Path,
@@ -705,6 +722,15 @@ def test_inactive_mention_else_branch_is_a_finding(tmp_path):
             "Delegiere an security-auditor.\n{{/if}}\n")
     hits = inactive_role_mentions(_inactive_fixture(tmp_path, body))
     assert [(h.line, h.kind) for h in hits] == [(6, _INACTIVE_MENTION_KIND)]
+
+
+def test_inactive_mention_unless_branch_is_a_finding(tmp_path):
+    # Regression: `{{#unless ROLE_X_ACTIVE}}` renders exactly when the role is
+    # inactive, so its body must never count as a positive guard.
+    body = ("# Tester\n\n{{#unless ROLE_SECURITY_AUDITOR_ACTIVE}}"
+            "Delegiere an security-auditor.{{/unless}}\n")
+    hits = inactive_role_mentions(_inactive_fixture(tmp_path, body))
+    assert [(h.line, h.kind) for h in hits] == [(3, _INACTIVE_MENTION_KIND)]
 
 
 def test_inactive_mention_boundary_line_is_allowed(tmp_path):
@@ -758,6 +784,17 @@ def test_own_platform_override_is_scanned_foreign_prefix_is_not(tmp_path):
     scanned = {p.name for p in active_render_files(root)}
     assert "proj-dev.md" in scanned and "other-dev.md" not in scanned
     assert [h.path for h in inactive_role_mentions(root)] == ["agents/2-platform/proj-dev.md"]
+
+
+def test_repo_active_templates_have_no_inactive_mentions():
+    """Live guard (AC-1441.2): the real active templates name no inactive role.
+
+    A missing ``roles:`` block would make every role inactive and must fail
+    loudly here instead of passing on an empty scan.
+    """
+    assert _project_config(REPO_ROOT).get("roles"), (
+        "project.yaml must declare a non-empty roles: allowlist")
+    assert inactive_role_mentions(REPO_ROOT) == []
 
 
 def _fixture_repo(tmp_path: Path, template_body: str, rel: str = "agents/2-platform/x.md") -> Path:

@@ -1,6 +1,6 @@
 ---
 name: template-log-analyzer
-version: "1.6.1"
+version: "1.6.2"
 description: "Analyzes system/application logs: frequency clustering, severity classification, anomaly detection, trace/metric correlation, structured findings."
 hint: "Log analysis: cluster errors, classify severity (RFC 5424), delegate findings as issues or tasks"
 reference_standards:
@@ -137,7 +137,7 @@ ARTIFACTS: <persisted report path, empty if returned inline>
 **Example:** `<original log line>`
 **Root-cause hypothesis:** <1–2 sentences>
 **Recommended next steps:** <concrete action>
-**Delegation:** feedback | developer | security-auditor | requirements | –
+**Delegation:** feedback | developer | {{#if ROLE_SECURITY_AUDITOR_ACTIVE}}security-auditor{{else}}application security{{/if}} | requirements | –
 ---
 **Summary:** total findings, highest severity, top-3 patterns
 ```

@@ -1,6 +1,6 @@
 ---
 name: template-agent-meta-manager
-version: "1.28.2"
+version: "1.28.4"
 description: "Manage agent-meta: upgrades, sync, feedback delegation, project-specific agents, external-skill lifecycle, and creating extensions."
 hint: "Manage agent-meta: upgrade, sync, feedback, create project-specific agents"
 reference_standards:
@@ -318,6 +318,7 @@ Input: `sync.py --doctor --json` report or a {{#if ROLE_META_DOCTOR_ACTIVE}}`met
 - Exit code: `0` no ERROR, `1` ERROR (WARNING with `--strict`), `2` runtime error / `--out` rejected / `doctor.registry-invalid` under `--strict`. `doctor.registry-invalid` (skipped registry entry): report it, repair nothing.
 - Repair only by §3/§8 rules and only after approval, as for any other change; propose one fix per finding (`suggestion`, `fix_owner`). Missing or unknown fields: ask, do not invent.
 
+{{#if ROLE_META_OPTIMIZER_ACTIVE}}
 ## 10c. Optimizer-Vorschläge anwenden (Advisory Mode)
 
 This role is the **only applier** in the framework — the optimizer role evaluates candidates, it never applies them. Three steps, strictly in this order; never skip a step.
@@ -354,6 +355,10 @@ Mandatory rules:
 - **No manual edit of optimizer proposals:** an optimizer proposal is never applied by editing `project.yaml` via `Edit` or `Write` — the only apply path for proposals is `sync.py --apply-config-patch`. Other `project.yaml` changes follow §3/§5/§8/§13 (confirmation, schema check, re-sync, SE cascade).
 - **No `--fill-defaults`:** never pass `--fill-defaults` — it is lossy ({{#if ROLE_META_OPTIMIZER_ACTIVE}}`meta-optimizer.lossy-flag`{{else}}the lossy-flag error{{/if}}).
 
+{{/if}}
+{{#if ROLE_META_OPTIMIZER_ACTIVE}}
+
+{{/if}}
 ## 11. Improve {{CONTEXT_FILE}}
 
 Immediate rule: error observed → write an imperative rule → insert outside the managed block.

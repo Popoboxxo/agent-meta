@@ -1,6 +1,6 @@
 ---
 name: template-validator
-version: "4.8.0"
+version: "4.8.1"
 description: "Formal process gatekeeper: DoD checkboxes, REQ-ID presence, commit conventions. Does NOT judge code quality — that's code-reviewer."
 hint: "Internal quality checker: DoD checklist, traceability audit. Invoked by the orchestrator after implementation. Not for direct user questions or setup help."
 prompt_mode: modern
@@ -97,7 +97,7 @@ When validating behavior via ad-hoc container runs (e.g. `docker run`), diagnost
 {{#if DOD_REQ_TRACEABILITY}}- REQ traceability: true — REQ-IDs in commits mandatory{{/if}}
 {{#if DOD_TESTS_REQUIRED}}- Tests: true — tests green mandatory{{/if}}
 {{#if DOD_CODEBASE_OVERVIEW}}- CODEBASE_OVERVIEW: true — documenter mandatory{{/if}}
-{{#if DOD_SECURITY_AUDIT}}- Security audit: true — security-auditor mandatory{{/if}}
+{{#if DOD_SECURITY_AUDIT}}- Security audit: true — {{#if ROLE_SECURITY_AUDITOR_ACTIVE}}security-auditor{{else}}security audit{{/if}} mandatory{{/if}}
 
 **Boundary:** code quality → `code-reviewer`. Test existence/green status is OK here; test quality → `tester`.
 </context>
