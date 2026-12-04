@@ -819,7 +819,12 @@ _LEGACY_GIT_TITLE_FORMAT = (
     "`docs`, `chore`, `refactor`, `test`, `perf` (identisch zum "
     "Commit-Type-Vokabular, siehe `commit-conventions.md`)."
 )
-_LEGACY_GIT_LABEL_MAP = "**Labels:** `type: <type>` (Namespace-Label je Issue-Type)."
+# #1201: single source is conventions._NEUTRAL_GIT_LABEL_LINE (no cross-import,
+# the equality is pinned by tests/test_issue_label_namespace.py).
+_LEGACY_GIT_LABEL_MAP = (
+    "**Labels:** exactly one label per issue type from the project's label "
+    "taxonomy."
+)
 _LEGACY_GIT_CLOSING_KEYWORDS = (
     "**Closing-Keywords:** `Fixes #123`, `Closes #123`, `Resolves #123` im PR/Commit."
 )

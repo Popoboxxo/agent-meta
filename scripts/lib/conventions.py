@@ -274,19 +274,40 @@ def _render_changelog_angular(sections: list) -> str:
     return "\n".join(lines)
 
 
+#: Neutral labels line (#1201, IC-1201-1). The framework never emits a
+#: ``<axis>: <value>`` label literal: real label names come from the
+#: platform-projected taxonomy (``ISSUE_TAXONOMY_TABLE`` / ``project_label``).
+#: Kept identical to ``issue_conventions._LEGACY_GIT_LABEL_MAP``; no cross-import
+#: so the two modules stay cycle-free (the equality is pinned by a test).
+_NEUTRAL_GIT_LABEL_LINE = (
+    "**Labels:** exactly one label per issue type from the project's label "
+    "taxonomy."
+)
+
+
 def _render_git_issue_naming(spec: dict) -> str:
     """Render issue-naming fields into the git.md GIT_ISSUE_NAMING_BLOCK.
 
     Format per Konzept Abschnitt 5. title_format/labels.namespace use {field}
     templating in the preset; rendered here as <field> angle-bracket placeholders.
+    A namespace that still carries ``": "`` is a legacy project override: it is
+    ignored and the neutral labels line is emitted instead (#1201, IC-1201-1/-4).
+    ``labels: null`` renders the neutral line as well (no ``AttributeError``).
     """
     title = spec.get("title_format", "").replace("{", "<").replace("}", ">")
     types = ", ".join(f"`{t}`" for t in spec.get("types", []))
-    namespace = spec.get("labels", {}).get("namespace", "").replace("{", "<").replace("}", ">")
+    labels = spec.get("labels")
+    raw = (labels.get("namespace") if isinstance(labels, dict) else "") or ""
+    namespace = raw.replace("{", "<").replace("}", ">")
+    labels_line = (
+        f"**Labels:** `{namespace}` (Namespace-Label je Issue-Type)."
+        if namespace and ": " not in namespace
+        else _NEUTRAL_GIT_LABEL_LINE
+    )
     keywords = ", ".join(f"`{kw} #123`" for kw in spec.get("closing_keywords", []))
     return (
         f"**Issue-Titel-Format:** `{title}` — Types: {types} "
         f"(identisch zum Commit-Type-Vokabular, siehe `commit-conventions.md`).\n"
-        f"**Labels:** `{namespace}` (Namespace-Label je Issue-Type).\n"
+        f"{labels_line}\n"
         f"**Closing-Keywords:** {keywords} im PR/Commit."
     )

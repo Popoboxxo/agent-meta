@@ -1,8 +1,8 @@
 # Bugfix-Welle 2 (2026-12-04) — Spec
 
-> Status: APPROVED (2026-12-04)
+> Status: APPROVED (2026-12-04); Rev. 1.3 = Ausführungskorrektur ohne AC-Scope-Änderung.
 
-> **Revision:** 1.2 (2026-12-04) — Review-Runden 1–2 eingearbeitet (F1–F16, R2-1…R2-6).
+> **Revision:** 1.3 (2026-12-04) — Review-Runden 1–2 plus Ausführungskorrektur (Golden-Corpus-Pin, PR-B 12 Dateien).
 > **Betroffener Bereich:** Runtime-Gate-Auflösung und Render-Seams
 > (`scripts/lib/providers.py`, `scripts/lib/sync_pipeline.py`, `scripts/lib/cli_commands.py`,
 > `scripts/lib/context.py`, `scripts/lib/consistency/orchestrator_strict.py`), Issue-Konventionen
@@ -10,7 +10,7 @@
 > `scripts/lib/issue_conventions.py`, `scripts/lib/config.py`) sowie Test-/Golden-/Hash-Artefakte.
 > **Umfang:** 2 Issues (`#1428`, `#1201`) in **zwei sequenziellen PRs** auf Basis von
 > `fix/bugfix-wave-2-2026-12-04` (ab `origin/main`); PR-B zweigt nach dem Merge von PR-A erneut
-> von `main` ab. PR-A: 10 Dateien (L), PR-B: 11 Dateien (L). Nichts anderes.
+> von `main` ab. PR-A: 10 Dateien (L), PR-B: 12 Dateien (L). Nichts anderes.
 > **Kein Versions-Bump:** `VERSION`, `.meta-config/project.yaml` (`agent-meta-version`) und
 > `CHANGELOG.md` bleiben unberührt (Präzedenz Bugfix-Bundle 2026-12-03, ADR-8).
 > **Belege:** Alle Datei:Zeilen-Angaben sind symbolisch und wurden am lokalen Arbeitsbaum geprüft
@@ -29,6 +29,7 @@
 | 1.0 | 2026-12-04 | Erstfassung: 2 Issues, 15 ACs, 2-PR-Split, 4 verworfene Kandidaten mit Beleg (`#1418` zusätzlich als bereits behoben). | Verifikationsrunde 2026-12-04 (Code-Evidenz, keine Testläufe). |
 | 1.1 | 2026-12-04 | F1–F16 (19 ACs); Korrektur der 1.0-Zählung: 16 ACs am Ende von Rev. 1.0, 4 verworfene Kandidaten inkl. `#1418`. AC-1201.1 auf die Labels-Zeile begrenzt; Golden-/Hash-Delta um `git-payload-attribution/git.md` + AC-T4-Tree-Digests erweitert; AC-1428.7-Allowlist korrigiert; PR-A = 10 Dateien, PR-B = 11, beide **L**; Capability-Extraktion im Helper + Opencode-Permission-AC; `**Spec:**`-Pfadformat; Top-Level-Import statt funktionslokal; Identity-/Monotonie-/Warnungs-ACs präzisiert; Fehlerpfade ergänzt. | concept-reviewer Runde 1 (append-only korrigiert). |
 | 1.2 | 2026-12-04 | R2-1…R2-6 (21 ACs): AC-1428.12-13 (AST-Guard nur `surface_view.py`, kein `providers.py`); Mapping-Guard in der Capability-Extraktion; Shortlist-Referenz `.6/.7/.8`; AC-1201.6 führt `test_ac_t4_fixtures_unchanged` aus; neuer AC-1428.10 für den Shared-Context-Fold; `isolation.py`-Wording präzisiert. | concept-reviewer Runde 2. |
+| 1.3 | 2026-12-04 | Ausführungskorrektur: der Golden-Corpus-Pin `tests/test_project_context_injection_render.py::_GOLDEN_CORPUS_SHA256` muss mit `tests/fixtures/slimming-golden/git.md` wandern; PR-B-Artefaktzahl 11 → 12; AC-1201.6 ergänzt `test_opencode_v2_surface.py::test_fixture_tree_digests_consistent` und `test_project_context_injection_render.py::test_golden_gate_file_untouched_by_this_issue`; AC-1201.7 nennt den Golden-Corpus-Pin. | Review-/Ausführungsbefund Task 4 (`_GOLDEN_CORPUS_SHA256` pinnt den `slimming-golden`-Corpus). |
 
 ## Problem
 
@@ -365,22 +366,29 @@ Alle ACs laufen auf dem jeweiligen PR-Branch gegen den Basis-Commit. Das genannt
   `python -m pytest -q tests/test_issue_conventions_golden.py
   tests/test_issue_label_namespace.py tests/test_issue_conventions_role_blocks.py
   tests/test_admin_ui_conventions_overrides_section.py tests/test_git_sentinel_gh_scope.py
-  tests/test_opencode_v2_surface.py::test_ac_t4_fixtures_unchanged`
+  tests/test_opencode_v2_surface.py::test_ac_t4_fixtures_unchanged
+  tests/test_opencode_v2_surface.py::test_fixture_tree_digests_consistent
+  tests/test_project_context_injection_render.py::test_golden_gate_file_untouched_by_this_issue`
   läuft, Then grün; `tests/fixtures/slimming-golden/git.md:158` und
   `tests/fixtures/git-payload-attribution/git.md:152` tragen die neutrale Zeile (F2/R2-5).
 - **AC-1201.7** Given der Branch nach dem Sync, When `python3 scripts/sync.py --check` läuft,
   Then Exit 0; die einzigen geänderten versionierten Render-/Fixture-Artefakte sind:
   `tests/fixtures/slimming-golden/git.md`,
   `tests/fixtures/git-payload-attribution/git.md`,
-  die sieben `git.md`-Einträge in `tests/fixtures/ac01-baseline/hashes.json`
-  (Claude/Continue/Gemini/KimiCode/Mammouth/Opencode/ZCode),
+  die neun git-Einträge in `tests/fixtures/ac01-baseline/hashes.json`
+  (7 `git.md`: Claude/Continue/Gemini/KimiCode/Mammouth/Opencode/ZCode, plus
+  `Codex/.codex/agents/git.toml` und `Copilot/.github/agents/git.agent.md`),
   die drei `git.md`-Einträge in `.meta-config/generated-file-hashes.json`
   (`.claude`, `.gemini`, `.opencode`) sowie die beiden Tree-Digest-Literale für
-  `ac01-baseline` und `slimming-golden` in `tests/test_opencode_v2_surface.py:5613-5616`
-  (`test_ac_t4_fixtures_unchanged`, F2).
+  `ac01-baseline` und `slimming-golden` in `tests/test_opencode_v2_surface.py:5613-5617`
+  (`test_ac_t4_fixtures_unchanged`, F2) und das Golden-Corpus-Digest-Literal
+  `_GOLDEN_CORPUS_SHA256` in `tests/test_project_context_injection_render.py:950`
+  (`test_golden_gate_file_untouched_by_this_issue`).
 - **AC-1201.8** Given der Branch, When `python3 scripts/sync.py --validate` läuft, Then Exit 0
   ohne `placeholder`-Findings; die Spec-/Plan-Traceability wird separat mit
-  `python3 scripts/sync.py --validate-spec-plan` geprüft (F13).
+  `python3 scripts/sync.py --validate-spec-plan` geprüft (F13). (Hinweis:
+  `--validate-spec-plan` ist auf diesem Branch vakuum — nur Exit-Code, kein
+  Traceability-Beleg.)
 
 ## Fix-Topologie / Unabhängigkeit
 
@@ -391,10 +399,10 @@ Alle ACs laufen auf dem jeweiligen PR-Branch gegen den Basis-Commit. Das genannt
   Warnung, dann Golden/Hash-Refresh (ein Commit). Der Hash-Commit ist der einzige
   Rebaseline-Zyklus.
 - Keine öffentliche Schnittstelle, kein Schema, kein Datenmodell. Klassen: PR-A **L**
-  (10 Dateien), PR-B **L** (11 Dateien) → Review-Loop für **beide** verbindlich. Die
+  (10 Dateien), PR-B **L** (12 Dateien) → Review-Loop für **beide** verbindlich. Die
   qualitativen XL-Kriterien (öffentlicher Contract, Schema, >1 Subsystemgrenze mit Design)
   greifen nicht: der Helper ist intern und additiv, der Default-Output bleibt identisch. Die
-  Summe (21) entsteht aus zwei unabhängigen, disjunkten Bounded-Sets und wird nicht als ein
+  Summe (22) entsteht aus zwei unabhängigen, disjunkten Bounded-Sets und wird nicht als ein
   XL-Task zugeschnitten.
 
 ## Shortlist
@@ -402,7 +410,7 @@ Alle ACs laufen auf dem jeweiligen PR-Branch gegen den Basis-Commit. Das genannt
 | Issue | Root Cause (verifiziert) | Dateien | Risiko | Test / Gate |
 |---|---|---|---|---|
 | **#1428** | Render-/Entscheidungs-Seams nutzen `provider_runtime_gate_tier` statt der Surface-Deklaration (`providers.py:1226`, `:1257`; `orchestrator_strict.py:258`); `runtime_gate_status.py:50-58` kappt nur die Anzeige | **10** | mittel | 5 Testdateien (AC-1428.13) |
-| **#1201** | Disabled-Fallback `_LEGACY_GIT_LABEL_MAP` (`issue_conventions.py:822`) + Preset-Default (`conventions-presets.yaml:59/96/128`) → `conventions.py:290` emittiert `type: <type>` | **11** | niedrig | 6 Test-Ziele (5 Dateien + 1 Node-ID) + `--check`/`--validate` (AC-1201.6/.7/.8) |
+| **#1201** | Disabled-Fallback `_LEGACY_GIT_LABEL_MAP` (`issue_conventions.py:822`) + Preset-Default (`conventions-presets.yaml:59/96/128`) → `conventions.py:290` emittiert `type: <type>` | **12** | niedrig | 7 Dateien + 3 Node-IDs + `--check`/`--validate` (AC-1201.6/.7/.8) |
 
 ### Dateiliste PR-A (#1428), 10
 
@@ -417,7 +425,7 @@ Alle ACs laufen auf dem jeweiligen PR-Branch gegen den Basis-Commit. Das genannt
 9. `tests/test_runtime_gate_rendering.py` (Shared-Context-/Default-Pin, R2)
 10. `tests/test_orchestrator_strict_visibility.py` (AC-1428.6)
 
-### Dateiliste PR-B (#1201), 11
+### Dateiliste PR-B (#1201), 12
 
 1. `config/conventions-presets.yaml`
 2. `scripts/lib/conventions.py`
@@ -429,7 +437,8 @@ Alle ACs laufen auf dem jeweiligen PR-Branch gegen den Basis-Commit. Das genannt
 8. `tests/fixtures/git-payload-attribution/git.md`
 9. `.meta-config/generated-file-hashes.json`
 10. `tests/fixtures/ac01-baseline/hashes.json`
-11. `tests/test_opencode_v2_surface.py` (nur `_FIXTURE_TREES`-Digests `:5613-5616`, F2)
+11. `tests/test_opencode_v2_surface.py` (nur `_FIXTURE_TREES`-Digests `:5613-5617`, F2)
+12. `tests/test_project_context_injection_render.py` (nur `_GOLDEN_CORPUS_SHA256:950`)
 
 ## PR-/Commit-Struktur
 
@@ -443,10 +452,10 @@ Alle ACs laufen auf dem jeweiligen PR-Branch gegen den Basis-Commit. Das genannt
   `main`. Commits:
   1. `fix(conventions): stop emitting legacy label namespaces` (#1201)
   2. `fix(config): warn on legacy issue label namespaces` (#1201)
-  3. `chore: refresh git render hashes, fixtures and ac01 baseline` (Dateien 7–11)
+  3. `chore: refresh git render hashes, fixtures and ac01 baseline` (Dateien 7–12)
   PR-Body: `Closes #1201`.
 - **Kein Bump-Commit.** Conventional Commits, Englisch, Imperativ, ≤72 Zeichen, kein BOM.
-- **Split-Begründung:** Zusammen wären es 21 Datei-Berührungen und zwei unabhängige
+- **Split-Begründung:** Zusammen wären es 22 Datei-Berührungen und zwei unabhängige
   Rebaseline-/Test-Oberflächen. Zwei PRs halten jeden Fix einzeln revertierbar und den
   #1201-Hash-/Fixture-Refresh isoliert; jeder PR bleibt ≤ 20 Dateien (kein XL).
 
@@ -465,7 +474,7 @@ Abweichungen als Drift-Liste in den PR-Body.
 **V2 — Render/Validierung.** PR-A: `python3 scripts/sync.py --check` muss vor und nach dem
 Fix Exit 0 sein (kein Profil ⇒ keine Output-Änderung); zusätzlich ein Scratch-Render mit
 `gemini-cli`/`antigravity` (AC-1428.5). PR-B: `--check` vor dem Fix als Baseline notieren,
-nach Sync + Rebaseline Exit 0; `--dry-run`-Allowlist = die fünf in AC-1201.7 genannten
+nach Sync + Rebaseline Exit 0; `--dry-run`-Allowlist = die sechs in AC-1201.7 genannten
 Render-/Fixture-/Hash-Ziele, keine weiteren versionierten Pfade.
 **V3 — Secret-Scan** über die im jeweiligen Commit enthaltenen Dateien; Finding blockiert.
 **V4 — Vollsuite** `python -m pytest -q` je PR; Baseline-Rotstellen dokumentieren.
@@ -481,7 +490,7 @@ Render-/Fixture-/Hash-Ziele, keine weiteren versionierten Pfade.
 - **R3 — #1428 unknown profile.** `resolve_runtime_gate` wirft `UnknownSurfaceProfile`; die
   Seams dürfen den Fehler nicht schlucken. Mitigation: kein `try/except` in IC-1428-1; der
   bestehende `apply_surface_profiles`-Fehler bleibt der erste.
-- **R4 — #1201 Golden-/Hash-Drift.** Sieben `git`-Renders ändern sich. Mitigation:
+- **R4 — #1201 Golden-/Hash-Drift.** Neun `git`-Renders ändern sich (7 `git.md` plus Codex `git.toml` und Copilot `git.agent.md`). Mitigation:
   AC-1201.7 listet die exakten Ziele; kein pauschales `--write`, Rebaseline nur für `git`.
 - **R5 — #1201 Splitter.** Eine zweizeilige Ausgabe würde `_split_git_issue_naming_block`
   brechen und den Custom-Override-Pfad still auf die Konstante zurückfallen lassen.

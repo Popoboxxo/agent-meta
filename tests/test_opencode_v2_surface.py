@@ -5611,8 +5611,8 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # `_fixture_tree_sha256`. ac01-baseline and compact-golden unchanged; the ac01 manifest is
 # re-pinned by the T7 hash-refresh task.
 _FIXTURE_TREES = {
-    "ac01-baseline": "35ce7ea02bb82128f230ec0ab81062ad64931f2e1bb9f066a24c410e5c395c5a",
-    "slimming-golden": "41bf807d0aa208e12c27377c8552bde09c4ca05936579ddb23d8617dab87a7a6",
+    "ac01-baseline": "7114aa7eff11b8b20d435bd52b3356e7438b52280d739d8f9e3ce16d09e15b59",
+    "slimming-golden": "1c16de187d94a3a40c819a83c701d574a9661a14b0895a4ede86b60d550a2df1",
     "compact-golden": "dca46248f3de434f792457a3a81686c5aec8f040bc22a0eebded055f45f505ca",
 }
 

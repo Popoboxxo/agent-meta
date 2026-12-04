@@ -97,7 +97,8 @@ GIT_FRAGMENT = (
     "**Issue-Titel-Format:** `<type>: <description>` \u2014 Types: `feat`, `fix`, "
     "`docs`, `chore`, `refactor`, `test`, `perf` (identisch zum "
     "Commit-Type-Vokabular, siehe `commit-conventions.md`).\n"
-    "**Labels:** `type: <type>` (Namespace-Label je Issue-Type).\n"
+    "**Labels:** exactly one label per issue type from the project's label "
+    "taxonomy.\n"
     "**Closing-Keywords:** `Fixes #123`, `Closes #123`, `Resolves #123` im PR/Commit.\n"
 )
 
