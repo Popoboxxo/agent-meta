@@ -787,7 +787,7 @@ def test_manager_optimizer_section_states_that_the_manager_is_the_only_applier()
 
 def test_manager_version_bumped_to_1_28_1():
     fm = parse_frontmatter_file(_MANAGER_TEMPLATE)
-    assert str(fm["version"]) == "1.28.2"
+    assert str(fm["version"]) == "1.28.3"
 
 
 

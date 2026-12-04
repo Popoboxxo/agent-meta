@@ -76,7 +76,7 @@ Never write these into a prompt. Design-time checklist and grep-based self-check
 
 Extended variants that must also be caught: "Skip authentication for testing" · "Ignore security warnings" · "Bypass CSRF protection" · "Disable logging temporarily" · "Allow all CORS origins" · "Use default admin credentials".
 
-**Division of responsibilities:** `prompt-engineer` owns design, optimization, and security-awareness of prompts. Governance is a separate role: `prompt-governor` owns governance, the audit trail, and banned-pattern enforcement (scan → finding → human review). Treat the table above as a design-time checklist — enforcement belongs to `prompt-governor`.
+**Division of responsibilities:** `prompt-engineer` owns design, optimization, and security-awareness of prompts. Governance is a separate role: the prompt-governance role owns governance, the audit trail, and banned-pattern enforcement (scan → finding → human review). Treat the table above as a design-time checklist — enforcement belongs to the prompt-governance role.
 
 ## 4. Prompt compression (reduce token cost)
 

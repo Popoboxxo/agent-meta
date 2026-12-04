@@ -1,6 +1,6 @@
 ---
 name: log-analyzer
-version: 1.6.1
+version: 1.6.2
 description: 'Analyzes system/application logs: frequency clustering, severity classification,
   anomaly detection, trace/metric correlation, structured findings.'
 hint: 'Log analysis: cluster errors, classify severity (RFC 5424), delegate findings
@@ -14,7 +14,7 @@ tools:
 - WebSearch
 - WebFetch
 - TodoWrite
-generated-from: 1-generic/log-analyzer.md@1.6.1
+generated-from: 1-generic/log-analyzer.md@1.6.2
 model: claude-haiku-4-5-20251001
 ---
 
@@ -128,7 +128,7 @@ ARTIFACTS: <persisted report path, empty if returned inline>
 **Example:** `<original log line>`
 **Root-cause hypothesis:** <1–2 sentences>
 **Recommended next steps:** <concrete action>
-**Delegation:** feedback | developer | security-auditor | requirements | –
+**Delegation:** feedback | developer | application security | requirements | –
 ---
 **Summary:** total findings, highest severity, top-3 patterns
 ```
