@@ -4,7 +4,7 @@
 # Newer pytest/jsonschema need Python >=3.10; CI still tests 3.9, so 3.9 keeps the old floor. pytest-split 0.11 drops 3.9.
 pytest>=7.0; python_version < "3.10"
 pytest>=9.2.0; python_version >= "3.10"
-pyyaml>=6.0.3
+pyyaml>=6.0.4
 questionary>=2.1.1
 tomli>=2.5.0; python_version < "3.11"
 jsonschema>=4.0; python_version < "3.10"
