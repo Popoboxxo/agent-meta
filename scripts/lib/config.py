@@ -3644,7 +3644,9 @@ def _build_convention_variables(
     same way the developer snippets become {{VARIABLE}}s. build_variables() has
     no SyncLog param, so a local one is used for the log.skip()/log.warning()
     calls here (log.warning still prints to stderr, so a malformed preset is
-    visible).
+    visible). The same local log emits one warning when a project override
+    still declares a legacy `conventions.issues.labels.namespace` containing
+    `": "` — that value is ignored (issue-conventions owns label names, #1201).
 
     ISSUE_LANGUAGE (issue #579): the "issues" domain's `language` field, read
     unconditionally (not role-gated like the block variables above) — see the
@@ -3659,6 +3661,21 @@ def _build_convention_variables(
     except ValueError as _conv_exc:
         _conv_log.warning(f"conventions: {_conv_exc} — Konventions-Injektion übersprungen")
         _resolved_conventions = {}
+
+    # Legacy project override warning (#1201, IC-1201-3): projects may still
+    # declare `conventions.issues.labels.namespace` with a `": "` separator, a
+    # shape the framework no longer renders (label names come from the
+    # platform-projected issue-conventions taxonomy). The override is ignored
+    # silently by the renderer, so surface it once per build_variables() call
+    # via the local SyncLog — read-only: no raise, no mutation of `variables`.
+    _issues_spec = _resolved_conventions.get("issues")
+    _labels = _issues_spec.get("labels") if isinstance(_issues_spec, dict) else None
+    _namespace = ((_labels.get("namespace") if isinstance(_labels, dict) else "") or "")
+    if isinstance(_namespace, str) and ": " in _namespace:
+        _conv_log.warning(
+            f"conventions.issues.labels.namespace='{_namespace}': legacy label "
+            "namespace is ignored — label names come from issue-conventions (#1201)"
+        )
 
     # ISSUE_LANGUAGE (issue #579): language for GitHub issues the `feedback`
     # agent creates for THIS project (meta-feedback stays hardcoded English —

@@ -96,3 +96,37 @@ def test_presets_declare_no_issue_label_namespace():
     for name in ("default", "calver", "conventional-strict"):
         issues = presets[name]["issues"]
         assert not (issues.get("labels") or {}).get("namespace"), name
+
+
+# ---------------------------------------------------------------------------
+# Legacy project override: neutral render plus exactly one warning (AC-1201.2)
+# ---------------------------------------------------------------------------
+
+def test_legacy_override_renders_neutral_line_and_warns_once(capsys):
+    config = {"conventions": {"issues": {"labels": {"namespace": "type: {type}"}}}}
+    variables, _ = build_variables(config, REPO_ROOT)
+    assert _labels_line(variables) == NEUTRAL_LABELS_LINE
+    assert LEGACY_LABELS_LINE not in variables["GIT_ISSUE_NAMING_BLOCK"]
+    err = capsys.readouterr().err
+    lines = [line for line in err.splitlines() if "#1201" in line]
+    assert len(lines) == 1
+    assert "issue-conventions" in lines[0]
+
+
+def test_null_labels_render_neutral_without_crash():
+    block = _render_git_issue_naming(
+        {
+            "title_format": "{type}: {description}",
+            "types": ["feat"],
+            "labels": None,
+            "closing_keywords": ["Fixes"],
+        }
+    )
+    lines = block.split("\n")
+    assert len(lines) == 3
+    assert lines[1] == NEUTRAL_LABELS_LINE
+
+
+def test_default_build_emits_no_label_warning(capsys):
+    build_variables({}, REPO_ROOT)
+    assert "#1201" not in capsys.readouterr().err
