@@ -16,7 +16,7 @@ from .io import (
     load_yaml_cached,
 )
 from .runtime_gate import weakest_runtime_gate_tier
-from .surface_view import apply_surface_profiles
+from .surface_view import apply_surface_profiles, resolve_runtime_gate
 
 _logger = logging.getLogger(__name__)
 
@@ -1175,6 +1175,44 @@ def provider_runtime_gate_tier(pc: Optional[dict], capabilities: Optional[dict] 
     if isinstance(capabilities, dict) and capabilities.get("runtime_gate") == "permission":
         return "permission"
     return "advisory"
+
+
+def effective_runtime_gate_tier(
+    provider: str,
+    config: dict,
+    provider_config: dict,
+    capabilities: object,
+) -> str:
+    """Resolve the runtime-gate tier of *provider* on the selected surface.
+
+    The single tier source shared by every render and decision seam (#1428,
+    IC-1428-1). ``declared`` is the surface declaration
+    (``surface_view.resolve_runtime_gate``: the profile-specific
+    ``runtime-gate-by-surface`` entry or the provider-wide ``runtime_gate``);
+    ``tier`` is the machine-flag resolution
+    (:func:`provider_runtime_gate_tier`). A surface may only **weaken** the
+    flag tier: an ``advisory`` declaration caps it, every other declaration
+    leaves the flags authoritative (Q2/ADR-1, so ``plugin``/``permission`` are
+    never downgraded).
+
+    ``capabilities`` is the full registry (``load_provider_capabilities``),
+    optionally in the wrapped ``{"capabilities": {...}}`` document form. The
+    per-provider entry is extracted with a mapping guard — the registry must
+    not be forwarded to :func:`provider_runtime_gate_tier` directly, or a
+    provider that declares ``runtime_gate: permission`` without machine flags
+    would silently degrade to ``advisory`` (F5).
+
+    Never raises on shape (non-mappings degrade to ``{}``); an unknown surface
+    profile propagates ``UnknownSurfaceProfile`` unchanged — a silent fallback
+    would hide a sync error (F16/R3).
+    """
+    doc = capabilities if isinstance(capabilities, Mapping) else {}
+    table = doc.get("capabilities") if isinstance(doc.get("capabilities"), Mapping) else doc
+    per_provider_caps = table.get(provider, {})
+    pc = provider_config.get(provider) if isinstance(provider_config, Mapping) else None
+    declared = resolve_runtime_gate(provider, config, provider_config, capabilities)
+    tier = provider_runtime_gate_tier(pc, per_provider_caps)
+    return "advisory" if declared == "advisory" else tier
 
 
 def _runtime_gate_bundle(tier: str, config: Optional[dict]) -> dict:

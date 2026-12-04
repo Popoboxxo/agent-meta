@@ -18,8 +18,17 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from lib.consistency.runtime_gate_status import runtime_gate_status_lines  # noqa: E402
-from lib.providers import load_providers_config  # noqa: E402
+from lib.consistency.runtime_gate_status import (  # noqa: E402
+    _STATE_BY_TIER,
+    runtime_gate_status_lines,
+)
+from lib.providers import (  # noqa: E402
+    effective_runtime_gate_tier,
+    load_provider_capabilities,
+    load_providers_config,
+    provider_runtime_gate_tier,
+)
+from lib.runtime_gate import RUNTIME_GATE_TIER_RANK  # noqa: E402
 from lib.surface_view import resolve_runtime_gate  # noqa: E402
 
 CAPS = yaml.safe_load(
@@ -132,3 +141,77 @@ def test_all_surface_gate_values_are_valid_tiers():
     for provider, caps in CAPS.items():
         for surface, value in (caps.get("runtime-gate-by-surface") or {}).items():
             assert value in valid, (provider, surface, value)
+
+
+def test_effective_tier_follows_selected_surface():
+    """AC-1428.1: the effective tier follows provider-options.surface-profile."""
+
+    def effective(profile=None):
+        config = _config(profile)
+        pcfg = load_providers_config(REPO_ROOT, config)
+        return effective_runtime_gate_tier("Gemini", config, pcfg, CAPS)
+
+    assert effective("gemini-cli") == "advisory"
+    assert effective("antigravity") == "hook"
+    assert effective() == "hook"
+
+
+def test_effective_tier_keeps_permission_without_flags():
+    """AC-1428.2: the registry is unwrapped, never forwarded raw (F5)."""
+    config = {"ai-providers": ["Opencode"]}
+    pcfg = load_providers_config(REPO_ROOT, config)
+    pc = pcfg["Opencode"]
+    assert not pc.get("has_hooks")
+    assert not pc.get("has_plugins")
+    wrapped = {"capabilities": load_provider_capabilities(REPO_ROOT)}
+    assert effective_runtime_gate_tier("Opencode", config, pcfg, wrapped) == "permission"
+
+
+def test_effective_tier_matches_flags_without_profile():
+    """AC-1428.3: no profile selection is byte-identical to the flag tier."""
+    pcfg = load_providers_config(REPO_ROOT, {})
+    for provider, pc in pcfg.items():
+        caps = CAPS.get(provider, {})
+        assert effective_runtime_gate_tier(provider, {}, pcfg, CAPS) == (
+            provider_runtime_gate_tier(pc, caps)
+        ), provider
+
+
+def test_surface_maps_only_declare_advisory_or_hook():
+    """AC-1428.7: the config invariant behind the unmodified permission branch."""
+    for provider, caps in CAPS.items():
+        by_surface = caps.get("runtime-gate-by-surface") or {}
+        assert set(by_surface.values()) <= {"advisory", "hook"}, provider
+        if caps.get("runtime_gate") == "permission":
+            assert not by_surface, provider
+
+
+def test_effective_tier_is_never_stronger_than_declared():
+    """AC-1428.8: a surface declaration may only weaken, never strengthen."""
+    base_pcfg = load_providers_config(REPO_ROOT, {})
+    for provider, caps in CAPS.items():
+        by_surface = caps.get("runtime-gate-by-surface") or {}
+        for surface in by_surface:
+            config = {"provider-options": {provider: {"surface-profile": surface}}}
+            pcfg = load_providers_config(REPO_ROOT, config)
+            declared = resolve_runtime_gate(provider, config, pcfg, CAPS)
+            effective = effective_runtime_gate_tier(provider, config, pcfg, CAPS)
+            assert RUNTIME_GATE_TIER_RANK[effective] <= RUNTIME_GATE_TIER_RANK[declared], (
+                provider,
+                surface,
+            )
+        declared = resolve_runtime_gate(provider, {}, base_pcfg, CAPS)
+        effective = effective_runtime_gate_tier(provider, {}, base_pcfg, CAPS)
+        assert RUNTIME_GATE_TIER_RANK[effective] <= RUNTIME_GATE_TIER_RANK[declared], provider
+
+
+def test_status_line_parity_with_effective_tier():
+    """AC-1428.11: the status-line state suffix matches the helper tier."""
+    for profile in ("gemini-cli", "antigravity", None):
+        config = _config(profile)
+        pcfg = load_providers_config(REPO_ROOT, config)
+        tier = effective_runtime_gate_tier("Gemini", config, pcfg, CAPS)
+        lines = runtime_gate_status_lines(config, pcfg, REPO_ROOT)
+        assert lines and lines[0].startswith("Gemini: "), profile
+        state = lines[0].rsplit("(", 1)[1].rstrip(")")
+        assert state == _STATE_BY_TIER[tier], (profile, tier, lines)
