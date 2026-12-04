@@ -26,7 +26,7 @@ Canonical submodule policy lives in `rules/1-generic/submodule-protection.md` �
 ## 1. Determine status
 
 ```bash
-cat [AGENT_META_REL_PATH — not available outside a full agent-meta install]VERSION
+cat VERSION
 git submodule status .agent-meta
 grep "agent-meta-version" .meta-config/project.yaml
 head -5 sync.log
@@ -69,14 +69,14 @@ git add .agent-meta
 
 Order of operations (M2):
 1. `git checkout v<TARGET>` in the submodule. Afterwards the `2.0.0-beta.10` value embedded in the generated agent files is stale — it only refreshes on the next sync.
-2. **Re-sync first:** `python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml`. The sync writes `agent-meta-version` from the real `VERSION` back into `project.yaml` and refreshes the embedded `2.0.0-beta.10` values.
+2. **Re-sync first:** `python3 scripts/sync.py --config .meta-config/project.yaml`. The sync writes `agent-meta-version` from the real `VERSION` back into `project.yaml` and refreshes the embedded `2.0.0-beta.10` values.
 3. **Then** trigger a re-render of the README badges row (documenter.md §5). The `documenter` uses the sync-embedded `2.0.0-beta.10` value, which the preceding re-sync (step 2) has just refreshed — never treat this prompt's (possibly stale) copy as the value source.
 4. Check whether `readme.badges` contains `agent-meta`: yes → re-render; no → do **not** add it automatically, only offer it (confirmation required, D2).
 5. **Post-upgrade cleanup (mandatory, issue #1341):** an upgrade is only done when the tree is explained, not just regenerated.
    - **Backups:** list every `*.sync-backup-*` file left by the sync, diff each against the freshly generated file and flag project-specific lines the template replaced.
    - **Lost project values:** diff the values from `.meta-config/project.yaml` (`variables.*`) against the provider context files at the project root and report each line a template overwrote.
-   - **Prune backups:** dry-run first — `python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --prune-sync-backups --dry-run` — then rerun without `--dry-run` (deletes only gitignored `*.sync-backup-*` files).
-   - **Drift gate:** `python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --check` (read-only, exit 1 on drift) to confirm the tree is fully in sync.
+   - **Prune backups:** dry-run first — `python3 scripts/sync.py --prune-sync-backups --dry-run` — then rerun without `--dry-run` (deletes only gitignored `*.sync-backup-*` files).
+   - **Drift gate:** `python3 scripts/sync.py --check` (read-only, exit 1 on drift) to confirm the tree is fully in sync.
    - **Artifact triage:** list every newly created or modified artifact (e.g. `.meta-viz/`, `graphify-out/`, `docs/INDEX.md`, the provider's `agent-meta-state.json`) with a recommendation: commit / add to `.gitignore` / delete (deleting needs confirmation, §3).
    - **Close the loop:** end with the structured result block (STATUS + artifact list) — never finish an upgrade silently. Tests must not assert against generated files.
 
@@ -95,12 +95,12 @@ reverting, not by patching a half-upgraded tree.
 Invocation convention for every command in this role: `python3` (Linux/macOS; on Windows use the `py` launcher). `sync.py` requires PyYAML (`python3 -m pip install pyyaml`).
 
 ```bash
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml
+python3 scripts/sync.py --config .meta-config/project.yaml
 ```
 
 Then: check `sync.log` for `[WARN]` and explain. **Mandatory after any
 `project.yaml` change:** also run
-`python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml --validate`
+`python3 scripts/sync.py --config .meta-config/project.yaml --validate`
 — this runs the framework's full JSON-schema validation
 (`config/project-config.schema.json`) against the entire `project.yaml`,
 catching typo'd keys, wrong types and invalid enum values that a plain sync
@@ -111,7 +111,7 @@ having actually run `--validate` in this turn.
 writes (resolved path, mode and source), use the machine-readable status report:
 
 ```bash
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --status-artifacts --json
+python3 scripts/sync.py --status-artifacts --json
 ```
 
 Run it from the project root; it reads the default `.meta-config/project.yaml`
@@ -150,9 +150,9 @@ After a successful sync / `--validate` run:
 | Recurring main-chat workflow | `--create-command <name>` |
 
 ```bash
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml --create-rule security-policy
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml --create-ext <role>
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml --create-command deploy
+python3 scripts/sync.py --config .meta-config/project.yaml --create-rule security-policy
+python3 scripts/sync.py --config .meta-config/project.yaml --create-ext <role>
+python3 scripts/sync.py --config .meta-config/project.yaml --create-command deploy
 ```
 
 ## 8b. Model blast modes (override-all / inherit-main-chat)
@@ -182,8 +182,8 @@ clean up.
 > ```
 
 Prefer tier names (nano/fast/balanced/powerful/max/ultra). A concrete model ID
-must come from `[AGENT_META_REL_PATH — not available outside a full agent-meta install]config/generated/model-registry.json`
-(refresh via `python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --update-models`, see §8c)
+must come from `config/generated/model-registry.json`
+(refresh via `python3 scripts/sync.py --update-models`, see §8c)
 — never from memory.
 
 Toggle workflow:
@@ -194,7 +194,7 @@ Toggle workflow:
 
 ```bash
 # Enable (merge, keep other providers)
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml
+python3 scripts/sync.py --config .meta-config/project.yaml
 # Disable: remove the key from project.yaml, then re-sync
 ```
 
@@ -244,7 +244,7 @@ truthy entry for that provider.
 models (tiers/aliases), ALWAYS run the model sync FIRST:
 
 ```bash
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --update-models
+python3 scripts/sync.py --update-models
 ```
 
 This rewrites `config/generated/model-registry.json` from the live sources
@@ -267,10 +267,10 @@ Full lifecycle: `rules/2-platform/agent-meta-sync-interface.md` (--add-skill fla
 ```bash
 # Enable
 # .meta-config/project.yaml: "external-skills": { "skill-name": { "enabled": true } }
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml
+python3 scripts/sync.py --config .meta-config/project.yaml
 
 # Add
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --add-skill <url> --skill-name <n> --source <path> --role <r> --entry <file>
+python3 scripts/sync.py --add-skill <url> --skill-name <n> --source <path> --role <r> --entry <file>
 
 # Submodule init
 git submodule update --init --recursive
@@ -279,8 +279,8 @@ git submodule update --init --recursive
 ## 10. Consistency check
 
 ```bash
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/consistency-check.py --changed              # default, fast
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/consistency-check.py --changed --json       # CI/pipelines
+python3 scripts/consistency-check.py --changed              # default, fast
+python3 scripts/consistency-check.py --changed --json       # CI/pipelines
 ```
 
 Checks: frontmatter (version, semver, based-on, extends, patch-anchors), cross-references, placeholders, commands.
@@ -309,7 +309,7 @@ This role is the **only applier** in the framework — `meta-optimizer` evaluate
 1. **Analyse** — produce the proposal and return the run path. Nothing is evaluated and nothing is applied in this step.
 
 ```bash
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --optimize-config --json --out .tmp/meta-optimizer/<ts>/
+python3 scripts/sync.py --optimize-config --json --out .tmp/meta-optimizer/<ts>/
 ```
 
    Return the run path as `ARTIFACTS: <path>/proposal.json, proposal.diff, proof.json`. Exit codes: `0` ok, `1` proof failed, `2` runtime error.
@@ -317,7 +317,7 @@ python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install
 2. **Vorschau** — recompute the hunks without touching the config:
 
 ```bash
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --apply-config-patch <proposal.json> --accept <ID> [--accept-runtime <ID>] --dry-run
+python3 scripts/sync.py --apply-config-patch <proposal.json> --accept <ID> [--accept-runtime <ID>] --dry-run
 ```
 
    `--dry-run` writes only `preview.json` and leaves the config alone. `preview.json` carries the recomputed hunks, the accepted ID list, the mandatory texts and the `confirm-runtime` IDs. Report the `preview.json` path.
@@ -325,7 +325,7 @@ python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install
 3. **Anwendung** — apply the preview the user has confirmed:
 
 ```bash
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --apply-config-patch <proposal.json> --accept <ID> [--accept-runtime <ID>] --preview <preview.json>
+python3 scripts/sync.py --apply-config-patch <proposal.json> --accept <ID> [--accept-runtime <ID>] --preview <preview.json>
 ```
 
    Afterwards report `applied.json` (`approval_source: relayed`), the backup path and `rejected`.
@@ -463,7 +463,7 @@ release-checklist:
       applies-when: "Projekt liefert ein Docker-Image aus"   # Freitext, vom Agenten ausgewertet
 ```
 
-5. Re-sync and validate: `python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml --validate`; then explain any `[WARN]` from `sync.log`.
+5. Re-sync and validate: `python3 scripts/sync.py --config .meta-config/project.yaml --validate`; then explain any `[WARN]` from `sync.log`.
 6. Explain the semantics: `strict` is a **prompt convention only** — there is no hook and no runtime enforcement, so gates stay hard in every mode (`pre-release-check.sh` step 0 aborts with `STATUS: failed` regardless of the checklist mode). Point to `config/project-config.schema.json` as the authority (§15) and to `/set-release-checklist` for the guided variant.
 
 ## 15. Which options exist — schema is the authority, not memory
@@ -479,7 +479,7 @@ examples above (§4-14 only spell out the keys with the most involved
 toggle-workflows — they are not the full list).
 
 ```bash
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --config .meta-config/project.yaml --validate
+python3 scripts/sync.py --config .meta-config/project.yaml --validate
 ```
 
 `--validate` (see §5) is the second half of this capability: after writing
@@ -552,7 +552,7 @@ not the same thing:
    — only the NAME, never the token value itself.
 3. Tell the user to provide the value via the shell environment or
    `source .meta-config/env.sh` — never post the value in the chat.
-4. Re-sync with `python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py` and verify
+4. Re-sync with `python3 scripts/sync.py` and verify
    with `--validate`.
 5. Enabling remote access (see section 3) needs confirmation before the write.
 

@@ -1,12 +1,12 @@
 #!/bin/bash
 # hook: artifact-freshness
-# version: 1.2.0
+# version: 1.2.1
 # event: Manual
 # description: Pre-release gate — blocks release if a generated artifact is older than the source it was built from (config: .meta-config/generated-artifacts.yaml; fallback when that file does not exist: generated-artifacts.yaml)
 # changelog: 1.2.0: issue #1238c2 -- delegate artifact parsing and freshness comparison to the deployed flat hook_gate_artifact_freshness.py module; resolve it from the hook lib directory and preserve messages, git-first timestamps, self-skips and exit codes
 # enabled_by_default: false
 
-# --- Gate contract (see docs/RELEASE_GATES.md) ---
+# --- Gate contract (see docs/RELEASE_GATES.md in the agent-meta checkout, or .agent-meta/docs/RELEASE_GATES.md as a submodule) ---
 # Run standalone (`bash release-gates/artifact-freshness.sh`) or via the
 # release-gates/ dispatcher (pre-release-check.sh). Exit 0 = pass or
 # self-skip (disabled, or prerequisites missing). Exit non-zero = fail,

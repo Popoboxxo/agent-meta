@@ -42,9 +42,9 @@ Fix-Vorschläge formulierst du im Report; ausführen tun `agent-meta-manager` od
 ## 2. Gates laufen lassen (Zahlen, keine Einschätzung)
 
 ```bash
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --validate
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/sync.py --check
-python3 [AGENT_META_REL_PATH — not available outside a full agent-meta install]scripts/consistency-check.py --changed --json
+python3 scripts/sync.py --validate
+python3 scripts/sync.py --check
+python3 scripts/consistency-check.py --changed --json
 python3 -m pytest tests/test_no_role_routes_in_templates.py tests/test_file_affinity.py -q
 ```
 

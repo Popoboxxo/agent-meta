@@ -21,12 +21,12 @@ Read `[DOCKER_STACKS_OVERVIEW — not available outside a full agent-meta instal
 
 | Operation | Commands |
 |-----------|----------|
-| **Start stack** | `docker compose -f <stack> up -d` |
-| **Stop stack** | `docker compose -f <stack> down` |
-| **Logs** | `docker compose -f <stack> logs -f <service>` |
-| **Shell in container** | `docker compose -f <stack> exec <service> sh` |
-| **Rebuild** | `docker compose -f <stack> build --no-cache` |
-| **Status** | `docker compose -f <stack> ps` |
+| **Start stack** | `docker compose -p myproject -f <stack> up -d` |
+| **Stop stack** | `docker compose -p myproject -f <stack> down` |
+| **Logs** | `docker compose -p myproject -f <stack> logs -f <service>` |
+| **Shell in container** | `docker compose -p myproject -f <stack> exec <service> sh` |
+| **Rebuild** | `docker compose -p myproject -f <stack> build --no-cache` |
+| **Status** | `docker compose -p myproject -f <stack> ps` |
 
 ## 4. Writing a Dockerfile (best practices)
 

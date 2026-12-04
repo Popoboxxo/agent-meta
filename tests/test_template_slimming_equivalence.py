@@ -339,6 +339,18 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   other goldens stay untouched. No assertion or whitelist weakened. AC-01 hashes
   (9 provider keys) and the fixture-tree digests rebaselined with the same reason.
 
+* Issue #1431 T5 (``{{AGENT_META_REL_PATH}}`` prefix for ``docs/RELEASE_GATES.md``,
+  PATCH bump ``1.13.1 -> 1.13.2``): the release template's gate-doc reference
+  becomes ``{{AGENT_META_REL_PATH}}docs/RELEASE_GATES.md`` so a project install
+  points into the submodule tree while a standalone export resolves the prefix
+  to empty. One golden changed: ``release.md`` -- the diff is exactly the
+  frontmatter pin (``version:`` and ``generated-from: …@1.13.2``) plus that one
+  body line (now ``.agent-meta/docs/RELEASE_GATES.md`` in this repo's render).
+  All frozen meta tokens, the ``model:`` pin, the declared normalization region,
+  ``_GOLDEN_ROLE_COUNT`` (58) and the 57 other goldens stay untouched. No
+  assertion or whitelist weakened. AC-01 hashes (9 provider keys) and the
+  fixture-tree digests rebaselined with the same reason.
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

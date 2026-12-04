@@ -1,7 +1,7 @@
 ---
 name: sharkord-docker
-version: "1.2.5"
-based-on: "1-generic/docker.md@1.10.0"
+version: "1.2.6"
+based-on: "1-generic/docker.md@1.10.1"
 description: "Sharkord-spezifischer Docker-Agent. Plugin-Mount, Access-Token, Mediasoup-Ports, SYS_NICE, Port-Register."
 hint: "Sharkord Dev-Stack: Plugin-Mount, Access-Token, Mediasoup-Ports, Compose"
 tools:
@@ -51,7 +51,7 @@ cap_add:
 ```bash
 docker logs {{CONTAINER_NAME}} 2>&1 | grep -i "token\|access" | head -5
 ```
-⚠️ `docker compose down --volumes` löscht DB → Token ungültig. Neuen Token extrahieren.
+⚠️ `docker compose -p sharkord-vid-with-friends down --volumes` löscht DB → Token ungültig. Neuen Token extrahieren.
 
 ---
 
@@ -67,15 +67,15 @@ Projektweit eindeutige Ports.
 ## Dev-Stack
 ```bash
 {{BUILD_COMMAND}}                                       # 1. bauen
-docker compose -f docker-compose.dev.yml up             # 2. starten
-docker logs {{CONTAINER_NAME}} -f                       # 3. Token/Logs
-docker compose -f docker-compose.dev.yml down           # 4. stoppen
-docker compose -f docker-compose.dev.yml down --volumes # 5. RESET (löscht Daten!)
+docker compose -p sharkord-vid-with-friends -f docker-compose.dev.yml up             # 2. starten
+docker logs {{CONTAINER_NAME}} -f                                                    # 3. Token/Logs
+docker compose -p sharkord-vid-with-friends -f docker-compose.dev.yml down           # 4. stoppen
+docker compose -p sharkord-vid-with-friends -f docker-compose.dev.yml down --volumes # 5. RESET (löscht Daten!)
 ```
 Nach Änderungen:
 ```bash
 {{BUILD_COMMAND}}
-docker compose -f docker-compose.dev.yml restart {{SERVICE_NAME}}
+docker compose -p sharkord-vid-with-friends -f docker-compose.dev.yml restart {{SERVICE_NAME}}
 ```
 
 ## Startup-Anzeige (bei Neuaufsatz)
@@ -104,6 +104,7 @@ Binary-Pfade im Plugin:
 
 ## docker-compose.dev.yml Vorlage
 ```yaml
+name: sharkord-vid-with-friends
 services:
   sharkord:
     image: sharkord/sharkord:{{platform.sharkord.image_tag}}
@@ -128,6 +129,11 @@ volumes:
   sharkord-data:
   {{EXTRA_VOLUME_DEFINITIONS}}
 ```
+
+> **Namespace:** `name:` hier (bzw. `-p <project>` auf der Kommandozeile) legt den
+> Compose-Projektnamen fest. Ohne ihn leiten zwei Projekte mit derselben Compose-Datei denselben
+> Namen aus dem Verzeichnis ab — sie teilen sich dann Netzwerke, Volumes und Containernamen und
+> stoppen sich gegenseitig.
 
 > **Hinweis zur Einrückung:** Diese Datei hat kein `extends:`, der Body wird daher *nicht*
 > YAML-gededented. Die Platzhalter `{{%EXTRA_VOLUMES%}}`, `{{%EXTRA_ENV_VARS%}}` und
@@ -169,7 +175,7 @@ Platzhalter ausfüllen:
 - Generische Docker-Patterns → `template-docker`
 
 ## Don'ts
-- KEIN `docker compose up` ohne vorherigen Build
+- KEIN `docker compose -p sharkord-vid-with-friends up` ohne vorherigen Build
 - KEINE Secrets/Tokens hardcoden
 - KEIN `down --volumes` ohne Warnung
 - KEIN falscher Plugin-Verzeichnisname

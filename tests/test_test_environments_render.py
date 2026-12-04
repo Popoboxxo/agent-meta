@@ -99,7 +99,7 @@ BASE_VERSIONS = {
     "tester": "2.10.3",
     "e2e-tester": "1.7.2",
     "developer": "4.9.1",
-    "docker": "1.10.0",
+    "docker": "1.10.1",
     "devops-engineer": "1.8.2",
     "test-executor": "1.3.1",
 }
@@ -408,7 +408,7 @@ OVERRIDES = {
     "agent-meta-developer.md": ("2.0.5", "1-generic/developer.md@4.9.1"),
     "hacs-tester.md": ("1.0.9", "1-generic/tester.md@2.10.3"),
     "hacs-devops-engineer.md": ("1.0.4", "1-generic/devops-engineer.md@1.8.2"),
-    "sharkord-docker.md": ("1.2.5", "1-generic/docker.md@1.10.0"),
+    "sharkord-docker.md": ("1.2.6", "1-generic/docker.md@1.10.1"),
 }
 
 

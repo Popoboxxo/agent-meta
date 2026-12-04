@@ -1,6 +1,6 @@
 ---
 name: docker
-version: 1.10.0
+version: 1.10.1
 description: 'Docker operations: Compose stacks, binary management, test environments,
   and diagnostics — platform-independent.'
 hint: Start/stop dev stack, Dockerfiles, binary management
@@ -13,7 +13,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/docker.md@1.10.0
+generated-from: 1-generic/docker.md@1.10.1
 model: claude-haiku-4-5-20251001
 ---
 
@@ -37,12 +37,12 @@ Read `(kein Docker-Stack)` for the available stacks. Per stack: compose path, se
 
 | Operation | Commands |
 |-----------|----------|
-| **Start stack** | `docker compose -f <stack> up -d` |
-| **Stop stack** | `docker compose -f <stack> down` |
-| **Logs** | `docker compose -f <stack> logs -f <service>` |
-| **Shell in container** | `docker compose -f <stack> exec <service> sh` |
-| **Rebuild** | `docker compose -f <stack> build --no-cache` |
-| **Status** | `docker compose -f <stack> ps` |
+| **Start stack** | `docker compose -p myproject -f <stack> up -d` |
+| **Stop stack** | `docker compose -p myproject -f <stack> down` |
+| **Logs** | `docker compose -p myproject -f <stack> logs -f <service>` |
+| **Shell in container** | `docker compose -p myproject -f <stack> exec <service> sh` |
+| **Rebuild** | `docker compose -p myproject -f <stack> build --no-cache` |
+| **Status** | `docker compose -p myproject -f <stack> ps` |
 
 ## 4. Writing a Dockerfile (best practices)
 

@@ -1,12 +1,12 @@
 #!/bin/bash
 # hook: docker-image-scan
-# version: 1.2.0
+# version: 1.2.1
 # changelog: 1.2.0 - scan multiple/auto-discovered Dockerfiles (#745)
 # event: Manual
 # description: Pre-release gate — scans Docker base images (FROM lines) with trivy for HIGH/CRITICAL CVEs before release
 # enabled_by_default: false
 
-# --- Gate contract (see docs/RELEASE_GATES.md) ---
+# --- Gate contract (see docs/RELEASE_GATES.md in the agent-meta checkout, or .agent-meta/docs/RELEASE_GATES.md as a submodule) ---
 # Run standalone (`bash release-gates/docker-image-scan.sh`) or via the
 # release-gates/ dispatcher (pre-release-check.sh). Exit 0 = pass or
 # self-skip (disabled, or prerequisites missing). Exit non-zero = fail,
@@ -35,7 +35,8 @@ hook_gate_check_enabled "$GATE_NAME" || exit 0
 
 # Dockerfile path resolution — not part of the enabled/disabled resolution
 # above (no project.yaml key consumed by this gate beyond `enabled`, see
-# docs/RELEASE_GATES.md). Precedence, highest first:
+# docs/RELEASE_GATES.md in the agent-meta checkout, or
+# .agent-meta/docs/RELEASE_GATES.md as a submodule). Precedence, highest first:
 #   1. PRE_RELEASE_DOCKERFILE_PATHS — explicit list (newline- or
 #      colon-separated), for projects with several Dockerfiles (#745).
 #   2. PRE_RELEASE_DOCKERFILE_PATH  — explicit single path (pre-#745

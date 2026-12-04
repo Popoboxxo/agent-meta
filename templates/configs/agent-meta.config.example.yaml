@@ -136,8 +136,10 @@ variables:
   DEV_COMMANDS: |
     bun run build
     bun test
-  DEV_STACK_START: docker compose -f docker-compose.dev.yml up -d
-  DEV_STACK_RELOAD: docker compose -f docker-compose.dev.yml restart
+  # Compose-Projektname explizit setzen (-p): verhindert, dass Projekte mit gleichem
+  # Compose-Dateinamen Netzwerke, Volumes und Containernamen teilen.
+  DEV_STACK_START: docker compose -p mein-projekt -f docker-compose.dev.yml up -d
+  DEV_STACK_RELOAD: docker compose -p mein-projekt -f docker-compose.dev.yml restart
 
   PROJECT_CONTEXT: Projektbeschreibung für Agenten — Tech-Stack, Ziel, Besonderheiten.
   PROJECT_STRUCTURE: |

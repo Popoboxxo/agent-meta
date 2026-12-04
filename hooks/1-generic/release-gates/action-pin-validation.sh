@@ -1,11 +1,11 @@
 #!/bin/bash
 # hook: action-pin-validation
-# version: 1.1.0
+# version: 1.1.1
 # event: Manual
 # description: Pre-release gate — validates that every pinned GitHub Action ref (tag or full SHA) in .github/workflows/*.yml still exists upstream
 # enabled_by_default: false
 
-# --- Gate contract (see docs/RELEASE_GATES.md) ---
+# --- Gate contract (see docs/RELEASE_GATES.md in the agent-meta checkout, or .agent-meta/docs/RELEASE_GATES.md as a submodule) ---
 # Run standalone (`bash release-gates/action-pin-validation.sh`) or via the
 # release-gates/ dispatcher (pre-release-check.sh). Exit 0 = pass or
 # self-skip (disabled, or prerequisites missing). Exit non-zero = fail,

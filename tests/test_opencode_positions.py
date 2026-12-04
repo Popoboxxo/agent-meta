@@ -624,14 +624,6 @@ _EXPLICIT_SINGLETON = "**Singleton (subagent):**"
 _EXPLICIT_SPAWN_CLAIM = "Only `main_chat` spawns the orchestrator"
 _DERIVED_SPAWN_CLAIM = "Only `main_chat` may create you"
 
-#: Tracked generated artifacts whose bytes must not move on a repeat sync.
-_TRACKED_GENERATED = (
-    "AGENTS.md",
-    "CLAUDE.md",
-    "opencode.json",
-    ".meta-config/generated-file-hashes.json",
-)
-
 
 def _render_orchestrator_from_repo() -> tuple[str, dict]:
     """Render ``orchestrator.md`` with this repo's own variables."""
@@ -708,18 +700,33 @@ def test_repo_has_no_derived_position_warnings():
     )
 
 
-def _tracked_hashes() -> dict[str, str]:
+def _tracked_hashes(project: Path) -> dict[str, str]:
+    """sha256 of every file committed in *project*, keyed relative to it.
+
+    The baseline commit snapshots the whole first render, so this map is the
+    generated artifact set — a repeat sync must leave every byte in place.
+    """
+    listed = subprocess.run(
+        ["git", "-C", str(project), "ls-files", "-z"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split("\0")
     return {
-        name: hashlib.sha256((_REPO_ROOT / name).read_bytes()).hexdigest()
-        for name in _TRACKED_GENERATED
-        if (_REPO_ROOT / name).is_file()
+        name: hashlib.sha256((project / name).read_bytes()).hexdigest()
+        for name in listed
+        if name and (project / name).is_file()
     }
 
 
-def _tracked_diff() -> str:
+def _tracked_diff(project: Path) -> str:
+    """Uncommitted changes in *project*, **including** untracked files.
+
+    ``--untracked-files=all`` is what keeps the idempotence assertion honest:
+    a new file written by a repeat sync is a diff, not invisible.
+    """
     result = subprocess.run(
-        ["git", "status", "--porcelain", "--untracked-files=no"],
-        cwd=_REPO_ROOT,
+        ["git", "-C", str(project), "status", "--porcelain", "--untracked-files=all"],
         capture_output=True,
         text=True,
         check=True,
@@ -727,50 +734,82 @@ def _tracked_diff() -> str:
     return result.stdout
 
 
-def _run_sync(*args: str) -> subprocess.CompletedProcess:
-    """Run ``sync.py`` in the repo root with *args* (no shell, no mutation of cwd)."""
-    return subprocess.run(
-        [sys.executable, str(_SYNC), *args],
-        cwd=_REPO_ROOT,
+def _commit_baseline(project: Path) -> None:
+    """Commit the first render so later runs have something to be diffed against.
+
+    Local identity only — the test must never touch the user's global git config.
+    """
+    for key, value in (("user.email", "test@example.com"), ("user.name", "test")):
+        subprocess.run(
+            ["git", "-C", str(project), "config", key, value],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    subprocess.run(
+        ["git", "-C", str(project), "add", "-A"],
         capture_output=True,
         text=True,
-        timeout=SYNC_TIMEOUT,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(project), "commit", "-q", "-m", "baseline"],
+        capture_output=True,
+        text=True,
+        check=True,
     )
 
 
-def test_declaration_is_deterministic():
-    """Two consecutive sync runs leave every tracked artifact byte-identical.
+def test_declaration_is_deterministic(tmp_path: Path):
+    """Two consecutive sync runs leave every committed artifact byte-identical.
 
-    The FIRST run is a baseline normalisation, not part of the measurement: a
-    fresh checkout is **not** a fixed point of the committed sidecar
-    (``.meta-config/generated-file-hashes.json``). Sync regenerates the
-    gitignored provider trees and then recomputes the sidecar from the
-    resulting on-disk state, so in a fresh checkout the committed sidecar need
-    not describe the tree the run starts from; the first sync reconciles it.
-    Concretely, the test-role renders embed ``{{PYTEST_BASETEMP}}``
-    (``<tempdir>/<user>/pytest-agent-meta``), so a checkout on another
-    machine/CI runner regenerates those agent files and the sidecar on the
-    first run. Measuring from the normalised tree keeps this assertion about
-    idempotency (the actual contract) instead of about the committed
-    baseline's environment.
+    The first render happens in a throw-away project (``tmp_path/Claude``) via
+    the AC-01 harness, so the test never writes into the real working tree
+    (AC-1424.1). It is then committed as a **baseline**: without that commit
+    every ``git status`` diff is constant-empty (AC-1424.2). Measuring from the
+    committed tree keeps the assertion about idempotency instead of about the
+    checkout's environment.
 
     ``--check`` is the second half of AC-31: after a real sync the drift check
-    must be clean, otherwise the declaration is not a fixed point.
+    must be clean, otherwise the declaration is not a fixed point. Finally a
+    user-authored file is dropped in and a third sync proves both that sync
+    leaves foreign files alone and that this very diff assertion sees them
+    (AC-1424.4).
     """
-    initial = _run_sync()
-    assert initial.returncode == 0, (initial.stdout + initial.stderr)[-2500:]
+    project = render_harness._make_project(tmp_path, "Claude")
+    _commit_baseline(project)
 
-    before_hashes = _tracked_hashes()
-    before_diff = _tracked_diff()
+    before_hashes = _tracked_hashes(project)
+    assert len(before_hashes) > 0, "baseline commit tracked no generated file"
+    assert _tracked_diff(project) == "", _tracked_diff(project)
 
-    sync = _run_sync()
+    sync = render_harness._run_sync(project)
     assert sync.returncode == 0, (sync.stdout + sync.stderr)[-2500:]
 
-    assert _tracked_hashes() == before_hashes, (
-        "a repeat sync rewrote a tracked generated artifact:\n"
-        + _tracked_diff()
+    assert _tracked_diff(project) == "", (
+        "a repeat sync left the committed render dirty:\n"
+        + _tracked_diff(project)
     )
-    assert _tracked_diff() == before_diff, _tracked_diff()
+    after_hashes = _tracked_hashes(project)
+    assert after_hashes == before_hashes, (
+        "a repeat sync rewrote a committed generated artifact:\n"
+        + _tracked_diff(project)
+    )
+    assert len(after_hashes) > 0, "hash map is empty — the comparison is vacuous"
 
-    check = _run_sync("--check")
+    check = render_harness._run_sync(project, "--check")
     assert check.returncode == 0, (check.stdout + check.stderr)[-2500:]
+
+    # AC-1424.4: a user-authored file is not repaired by sync, and the
+    # idempotence diff above must be able to observe exactly that.
+    mutation = project / ".claude" / "agents" / "zzz-unmanaged.md"
+    mutation.parent.mkdir(parents=True, exist_ok=True)
+    mutation.write_text("x\n", encoding="utf-8")
+    mutated = render_harness._run_sync(project)
+    assert mutated.returncode == 0, (mutated.stdout + mutated.stderr)[-2500:]
+
+    assert mutation.is_file(), "sync pruned a user-authored file"
+    assert "?? .claude/agents/zzz-unmanaged.md" in _tracked_diff(project), (
+        "the idempotence diff cannot see an untracked mutation:\n"
+        + _tracked_diff(project)
+    )

@@ -399,6 +399,11 @@ def _standalone_variables(agent_meta_root: Path) -> dict:
     variables.update(_standalone_active_set_flags(agent_meta_root))
     variables["AGENT_META_VERSION"] = read_version(agent_meta_root)
     variables["AGENT_META_DATE"] = _resolve_agent_meta_date(agent_meta_root)
+    # A standalone persona has no agent-meta tree on disk, so the
+    # docs/RELEASE_GATES.md references in the release template must stay
+    # project-relative: emit the empty prefix instead of the safety-net
+    # "[AGENT_META_REL_PATH — not available ...]" note (issue #1431, ADR-1).
+    variables["AGENT_META_REL_PATH"] = ""
     # Tmp-sink defaults (IC-15, AC-27): a standalone persona has no project
     # config to resolve ``repo_containment.tmp-sink.path`` from, so it names the
     # framework default ``.tmp`` — the same relative, validated form a fresh
