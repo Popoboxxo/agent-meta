@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### Changed
+- **OpenCode v2: agent-meta bookkeeping keys leave the provider frontmatter (#1464).**
+  `version`, `prompt_mode` and `generated-from` are no longer emitted as frontmatter keys on the
+  OpenCode v2 surface; their values — plus `hint` and `based-on`, which the v2 builder used to drop
+  silently — now live in exactly **one** `<!-- agent-meta-provenance: … -->` comment as the first
+  body line. The render carries only documented V2 keys (`name`, `description`, `mode`, `model`,
+  `system`, `permissions`, `steps`, `hidden`, `color`, `disabled`, `request`).
+  The strip is **surface-scoped**: `Opencode.agent-transform.surface-provenance-strip-fields` maps
+  `v2` to the five keys and resolves into `frontmatter_strip_fields` at load time. A project no
+  longer needs to declare `provider-options.Opencode.frontmatter-strip-fields` itself.
+  A YAML block scalar (`hint: |`) is collapsed onto one comment line, and a body comparison must
+  mask the pins inside that comment (they are no longer frontmatter).
+
+  **Migration — who is affected:**
+  - **Consumer v1 projects: unaffected.** The v1 surface is byte-frozen as before, *including* its
+    pre-existing double provenance comment when a project strips through
+    `frontmatter-strip-fields`. That path is deliberately untouched.
+  - **Tooling that read `version:` / `generated-from:` from an OpenCode **frontmatter**:** the
+    values are still there, but only inside the provenance comment. `agent_sync`'s provenance
+    readers and the active-set mention scan already accept the comment form. Parse the comment if
+    you need the pinned template version.
+  - **Claude is unchanged** (Claude Code ignores unknown fields without error — no defect to fix).
+  - **`config/ai-providers.yaml` allowlists are unchanged** (23 `validate-allowed-keys`, 16
+    `allowed-fields`); the post-change render is a subset of both, so `--validate` stays at zero
+    `foreign-frontmatter-key` findings.
+  See `docs/adr/0008-opencode-v2-frontmatter-provenance.md` and
+  `docs/specs/2026-12-05-opencode-v2-frontmatter-spec.md`.
+
 ## [2.0.0-beta.10] - 2026-12-03
 
 ### Added

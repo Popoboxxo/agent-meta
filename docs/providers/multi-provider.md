@@ -632,6 +632,32 @@ Details siehe [sync-concept.md](../guides/features/sync-concept.md).
   HTML-Kommentar direkt nach dem Frontmatter, damit Traceability/Version-Bump-Enforcement erhalten bleibt.
 → Für die **Bookkeeping-Felder** (`version`, `prompt_mode`, `generated-from`) heißt das: Default
   (kein `frontmatter-strip-fields` gesetzt) bleibt für alle Provider unverändert — reines Opt-in.
+→ **Seit #1464 ist dieser Opt-in für Opencode/OpenCode-v2 framework-seitig gesetzt** — siehe
+  „Surface-scoped Provenance-Strip" unten. Ein Projekt muss den Block nicht mehr selbst pflegen.
+
+**Surface-scoped Provenance-Strip (`surface-provenance-strip-fields`, #1464)**
+→ Der Kanal `frontmatter_strip_fields` gilt für **alle** Surfaces eines Providers. Für Opencode wäre
+  das falsch: die v1-Surface ist byte-frozen (OQ-8 / v1-Freeze), nur die v2-Surface soll die
+  Bookkeeping-Keys abgeben. Deshalb gibt es einen **surface-scoped** Kanal in der Registry:
+  ```yaml
+  # config/ai-providers.yaml
+  Opencode:
+    agent-transform:
+      surface-provenance-strip-fields:
+        v2: [version, hint, prompt_mode, generated-from, based-on]
+  ```
+→ Auflösung: `providers._apply_surface_aux_selection` schlägt `surface-version` als **Wert** in der
+  Map nach und **unioniert** das Ergebnis in `frontmatter_strip_fields`. Keine Provider-Namen, kein
+  `surface == "v2"`-Vergleich im Writer. Eine Surface ohne Map-Eintrag (v1) bleibt unverändert.
+→ Der Kanal hat **einen** Konsumentenpfad, aber **zwei** Wirkungen: `build_frontmatter` schreibt den
+  vollständigen Kommentar aus dem Original-Frontmatter, der native v2-Builder hängt **keinen zweiten**
+  an (Guard, `provider_transform._has_provenance_comment`). Ergebnis: **genau eine**
+  `<!-- agent-meta-provenance: … -->`-Zeile pro Render.
+→ Ein YAML-Block-Skalar (`hint: |`) würde den Kommentar umbrechen; der v2-Builder kollabiert ihn
+  daher auf eine Zeile (`_collapse_provenance_comment`, strikt auf den Kommentar begrenzt).
+→ **v1 bleibt unverändert** — inklusive des vorbestehenden Doppelkommentars, den ein
+  projektseitiges `frontmatter-strip-fields` dort erzeugt. Das ist Absicht: v1 ist eingefroren,
+  seine Reparatur wäre ein eigener Change. Siehe `docs/adr/0008-opencode-v2-frontmatter-provenance.md`.
 
 **`reference_standards` wird per Default gestrippt (SPEC-REFERENCE-STANDARDS-2026-09-15)**
 → Das optionale Agent-Frontmatter-Feld `reference_standards` (Liste von Strings, Format
