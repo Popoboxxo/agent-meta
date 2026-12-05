@@ -5614,8 +5614,8 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # orchestrator agent-table/routing-details renders. ac01-baseline, slimming-golden and
 # compact-golden digests recomputed from the rebaselined bytes with `_fixture_tree_sha256`.
 _FIXTURE_TREES = {
-    "ac01-baseline": "47065a8d50652022ad7d5933afce2afab17ad54db72350f02e65f8a4b31da5cc",
-    "slimming-golden": "9ec5c6a0af96c9a858f8271917f858adbcd5502102ee0a359e37580a6b0a3f3b",
+    "ac01-baseline": "1b2ccbd884456ea8ebc93dc7e949b24322346ecd8f6d7630de7e9e1fe8294db1",
+    "slimming-golden": "1f5ba69a678d83281ff1af220fd2fac90c22fd7216e576350796fc275d5fa0a5",
     "compact-golden": "c56ad050e5b1d89e579882723ceb306813deaa75825381c626b0cbc770d30e15",
 }
 

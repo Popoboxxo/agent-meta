@@ -1,6 +1,6 @@
 ---
 name: release
-version: 1.13.2
+version: 1.13.3
 description: Manage versioning, changelogs, build processes and GitHub releases.
 hint: Versioning, changelog, build artifact, create GitHub release
 prompt_mode: modern
@@ -12,7 +12,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/release.md@1.13.2
+generated-from: 1-generic/release.md@1.13.3
 model: claude-haiku-5-5
 ---
 
@@ -72,6 +72,8 @@ Check before every release:
 | Alpha/Beta | Suffix | `-alpha.x` / `-beta.x` |
 
 **SemVer (mandatory):** `MAJOR` = backward-incompatible, `MINOR` = new backward-compatible feature, `PATCH` = backward-compatible fix; `0.y.z` = unstable, anything may change. Dev builds use pre-release/-build metadata (`-alpha.1`, `+metadata`) — build metadata never affects precedence. Released tags are immutable: no re-tag/re-push after the tag exists.
+
+**Beta series (mandatory):** during a beta series both `VERSION` and the top `CHANGELOG.md` heading carry the exact pre-release identifier (`X.Y.Z-beta.N`); the heading must match `VERSION`. A pre-release sorts below its stable target (`X.Y.Z-beta.N` < `X.Y.Z`). A stable `VERSION`/CHANGELOG heading is only valid when the matching `vX.Y.Z` tag exists — until then the beta label stays.
 
 **Controlled rollout (risky releases):** prefer a canary or blue-green path — deploy the new version alongside the current one, validate on a subset, then roll out. Roll back by reverting or redeploying the pinned previous artifact, never by patching live; a broken release must not stand while a fix is built.
 
