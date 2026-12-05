@@ -1,2 +1,2 @@
 ai-providers: [Claude]
-roles: [orchestrator, developer, refactoring-specialist]
+roles: [orchestrator, code-reviewer, security-auditor]
