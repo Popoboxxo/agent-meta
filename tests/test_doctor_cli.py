@@ -140,8 +140,15 @@ def _finding(severity, check="doctor.x", issue_id="x", registry=None) -> DoctorF
         severity_registry=(registry or severity).value)
 
 
-def _report(*findings) -> DoctorReport:
-    return DoctorReport(tuple(findings), (), 1, "9.9.9")
+def _report(*findings, skipped=(), detail=()) -> DoctorReport:
+    return DoctorReport(tuple(findings), tuple(skipped), 1, "9.9.9",
+                        skipped_detail=tuple(detail))
+
+
+def _skip(issue_id, reason="predicate", severity="ERROR", source="registry", provider=""):
+    return doctor.SkippedCheck(
+        issue_id=issue_id, reason=reason, severity=severity,
+        severity_source=source, provider=provider)
 
 
 @pytest.fixture
@@ -245,6 +252,192 @@ def test_registry_invalid_real_registry_strict(monkeypatch, capsys, project, fak
     assert json.loads(out)["findings"][0]["severity"] == "WARNING"
     code, out, _ = _main(monkeypatch, capsys, project, "--json", "--strict")
     assert code == 2
+
+
+# ---------------------------------------------- #1461: skip visibility (AC-4…AC-9)
+
+# The repo measurement (spec §Ausgangslage): 8 predicate skips, 3 ERROR / 3 WARNING / 2 INFO.
+_REPO_SKIPS = (
+    ("context-hard-cap-truncation", "ERROR"), ("dispatch-depth-missing", "ERROR"),
+    ("orchestrator-missing-subagent-allowlist", "ERROR"),
+    ("context-soft-cap-bytes", "WARNING"), ("legacy-artifact-present", "WARNING"),
+    ("rules-file-wrong-suffix", "WARNING"),
+    ("read-only-not-enforced", "INFO"), ("repo-containment-block-missing", "INFO"),
+)
+
+
+def _repo_report(*findings) -> DoctorReport:
+    detail = tuple(_skip(i, "predicate", sev) for i, sev in _REPO_SKIPS)
+    return _report(*findings, skipped=tuple((s.issue_id, s.reason) for s in detail),
+                   detail=detail)
+
+
+def test_header_reports_skip_severity_mix(monkeypatch, capsys, project):
+    """AC-4: the header ends on ``| skipped 8 (ERROR 3, WARNING 3, INFO 2)``."""
+    monkeypatch.setattr(doctor, "run_doctor", lambda *a, **k: _repo_report())
+    code, out, _ = _main(monkeypatch, capsys, project)
+    assert code == 0
+    header = out.splitlines()[0]
+    assert header.endswith("| skipped 8 (ERROR 3, WARNING 3, INFO 2)"), header
+
+
+def test_skip_lines_are_sorted_and_padded(monkeypatch, capsys, project):
+    """AC-4: 8 detail lines, severity padded to 7, severity descending then id."""
+    monkeypatch.setattr(doctor, "run_doctor", lambda *a, **k: _repo_report())
+    _code, out, _ = _main(monkeypatch, capsys, project)
+    lines = [ln for ln in out.splitlines() if ln.startswith("  skipped ")]
+    assert lines == [
+        "  skipped ERROR   context-hard-cap-truncation (predicate)",
+        "  skipped ERROR   dispatch-depth-missing (predicate)",
+        "  skipped ERROR   orchestrator-missing-subagent-allowlist (predicate)",
+        "  skipped WARNING context-soft-cap-bytes (predicate)",
+        "  skipped WARNING legacy-artifact-present (predicate)",
+        "  skipped WARNING rules-file-wrong-suffix (predicate)",
+        "  skipped INFO    read-only-not-enforced (predicate)",
+        "  skipped INFO    repo-containment-block-missing (predicate)",
+    ]
+    for line in lines:
+        # severity is left-justified in a 7-char field, then a separating space,
+        # so every issue_id starts at the same column (same as the finding lines)
+        assert line[10:17] == line[10:17].strip().ljust(7), line
+        assert line[17] == " " and line[10:17].strip() in {"ERROR", "WARNING", "INFO"}
+        assert line.endswith(" (predicate)")
+
+
+def test_skip_segment_is_printed_at_zero(monkeypatch, capsys, project):
+    """IC-A4 error path: no skips still prints the segment, never crashes."""
+    monkeypatch.setattr(doctor, "run_doctor", lambda *a, **k: _report(_finding(_I)))
+    code, out, _ = _main(monkeypatch, capsys, project)
+    assert code == 0
+    assert out.splitlines()[0].endswith("| skipped 0 (ERROR 0, WARNING 0, INFO 0)")
+    assert not [ln for ln in out.splitlines() if ln.startswith("  skipped ")]
+
+
+def test_skips_do_not_change_exit_code(monkeypatch, capsys, project):
+    """AC-6: three ERROR-severity skips and no finding -> exit 0, strict or not."""
+    detail = tuple(_skip(f"e-{i}") for i in range(3))
+    skipped = tuple((s.issue_id, s.reason) for s in detail)
+    monkeypatch.setattr(doctor, "run_doctor",
+                        lambda *a, **k: _report(skipped=skipped, detail=detail))
+    for args in (("--json",), ("--json", "--strict"), ("--json", "--strict-skips"),
+                 ("--json", "--strict-skips", "--strict")):
+        code, _out, _err = _main(monkeypatch, capsys, project, *args)
+        assert code == 0, args
+
+
+def test_skip_exit_is_findings_only(monkeypatch, capsys, project):
+    """AC-5: exit comes from the 2 WARNING findings only, never from the 8 skips."""
+    warnings = (_finding(_W, "doctor.x", "w1"), _finding(_W, "doctor.y", "w2"))
+    monkeypatch.setattr(doctor, "run_doctor", lambda *a, **k: _repo_report(*warnings))
+    code, _out, _ = _main(monkeypatch, capsys, project, "--json")
+    assert code == 0
+    code, _out, _ = _main(monkeypatch, capsys, project, "--json", "--strict")
+    assert code == 1
+
+
+def test_skips_do_not_change_exit_code(monkeypatch, capsys, project):
+    """AC-6: three ERROR-severity skips and no finding -> exit 0, strict or not."""
+    detail = tuple(_skip(f"e-{i}") for i in range(3))
+    skipped = tuple((s.issue_id, s.reason) for s in detail)
+    monkeypatch.setattr(doctor, "run_doctor",
+                        lambda *a, **k: _report(skipped=skipped, detail=detail))
+    for args in (("--json",), ("--json", "--strict"), ("--json", "--strict-skips"),
+                 ("--json", "--strict-skips", "--strict")):
+        code, _out, _err = _main(monkeypatch, capsys, project, *args)
+        assert code == 0, args
+
+
+def test_detector_unavailable_stays_info(monkeypatch, capsys, project):
+    """AC-7: without the flag the finding is INFO and ``--strict`` stays 0."""
+    finding = _finding(_I, "doctor.detector-unavailable", "u", _I)
+    detail = (_skip("u", "detector-unavailable", "INFO", "runtime"),)
+    monkeypatch.setattr(doctor, "run_doctor", lambda *a, **k: _report(
+        finding, skipped=(("u", "detector-unavailable"),), detail=detail))
+    for args in (("--json",), ("--json", "--strict")):
+        code, out, _ = _main(monkeypatch, capsys, project, *args)
+        assert code == 0, args
+        data = json.loads(out)
+        assert data["findings"][0]["severity"] == "INFO"
+        assert data["findings"][0]["severity_registry"] == "INFO"
+        assert data["summary"]["skipped_detail"][0]["severity"] == "INFO"
+        assert data["summary"]["skipped_by_severity"] == {"ERROR": 0, "WARNING": 0, "INFO": 1}
+
+
+def test_strict_skips_opt_in_raises_unavailable(monkeypatch, capsys, project):
+    """AC-8: with ``--strict-skips`` the finding is WARNING; strict then exits 1."""
+    finding = _finding(_I, "doctor.detector-unavailable", "u", _I)
+    detail = (_skip("u", "detector-unavailable", "INFO", "runtime"),)
+    monkeypatch.setattr(doctor, "run_doctor", lambda *a, **k: _report(
+        finding, skipped=(("u", "detector-unavailable"),), detail=detail))
+    code, out, _ = _main(monkeypatch, capsys, project, "--json", "--strict-skips")
+    assert code == 0                                        # WARNING alone does not fail
+    raised = json.loads(out)["findings"][0]
+    assert raised["severity"] == "WARNING"
+    # ``_unavailable_finding`` is untouched: the synthetic-check marker stays as
+    # it is today, only the effective severity is raised for display/strict.
+    assert raised["severity_registry"] == "INFO"
+    code, _out, _ = _main(monkeypatch, capsys, project, "--json",
+                          "--strict-skips", "--strict")
+    assert code == 1                                        # existing strict rule fires
+    code, _out, _ = _main(monkeypatch, capsys, project, "--json", "--strict")
+    assert code == 0                                        # unchanged without the flag
+
+
+def test_registry_invalid_unchanged(monkeypatch, capsys, project):
+    """AC-9: ``registry-invalid`` is 0/2 regardless of ``--strict-skips``."""
+    finding = _finding(_W, "doctor.registry-invalid", "b", _E)
+    detail = (_skip("b", "registry-invalid", "ERROR", "runtime"),)
+    monkeypatch.setattr(doctor, "run_doctor", lambda *a, **k: _report(
+        finding, skipped=(("b", "registry-invalid"),), detail=detail))
+    for flags in ((), ("--strict-skips",)):
+        code, _out, _ = _main(monkeypatch, capsys, project, "--json", *flags)
+        assert code == 0, flags
+        code, _out, _ = _main(monkeypatch, capsys, project, "--json", "--strict", *flags)
+        assert code == 2, flags
+
+
+def test_json_skip_contract_additive(monkeypatch, capsys, project):
+    """AC-10: two runs byte-identical; the new keys are additive only."""
+    monkeypatch.setattr(doctor, "run_doctor",
+                        lambda *a, **k: _repo_report(_finding(_I), _finding(_W)))
+    first = _main(monkeypatch, capsys, project, "--json")
+    second = _main(monkeypatch, capsys, project, "--json")
+    assert first[1] == second[1]
+    data = json.loads(first[1])
+    summary = data["summary"]
+    assert set(data) == {"findings", "summary"}
+    assert summary["schema"] == "doctor-findings-v1"
+    assert {"total", "errors", "warnings", "infos", "skipped", "skipped_detail",
+            "skipped_by_severity"} <= set(summary)
+    assert set(summary["skipped_detail"][0]) == {
+        "issue_id", "reason", "severity", "severity_source", "provider"}
+    assert set(summary["skipped_by_severity"]) == {"ERROR", "WARNING", "INFO"}
+    assert summary["skipped_by_severity"] == {"ERROR": 3, "WARNING": 3, "INFO": 2}
+    assert sum(summary["skipped_by_severity"].values()) == len(summary["skipped_detail"])
+    assert {tuple(sorted(s)) for s in summary["skipped"]} == {("issue_id", "reason")}
+    # AC-11: skips never inflate the finding count
+    assert summary["total"] == len(data["findings"]) == 2
+
+
+def test_positional_doctor_report_still_constructs():
+    """AC-12: the new field is last with a default; old positional calls keep working."""
+    report = DoctorReport((), (), 1, "9.9.9")
+    assert report.mode == "doctor" and report.skipped_detail == ()
+    from dataclasses import replace
+    assert replace(report, findings=()).skipped_detail == ()
+
+
+def test_strict_skips_requires_doctor(monkeypatch, capsys, project):
+    config = project / ".meta-config" / "project.yaml"
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(sys, "argv",
+                        ["sync.py", "--config", str(config), "--check", "--strict-skips"])
+    with pytest.raises(SystemExit) as exc:
+        sync.main()
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "--strict-skips" in err and "only be used together with --doctor" in err
+
 
 
 # ------------------------------------------------------------- AC-42: Codex cap

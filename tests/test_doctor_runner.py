@@ -962,6 +962,140 @@ def test_registry_invalid_entries_appear_in_skipped(tmp_path, monkeypatch):
     assert ("broken-entry", "registry-invalid") in report.skipped
 
 
+# ---------------------------------------------- #1461: canonical skip detail (IC-A1)
+
+def test_skipped_detail_carries_severity_and_source(tmp_path, monkeypatch):
+    entries = [
+        entry("skip-error", {"kind": "path-exists", "path": "N", "expect": "absent"},
+              severity="ERROR"),
+        entry("skip-warning", {"kind": "path-exists", "path": "N", "expect": "absent"},
+              severity="WARNING"),
+        entry("skip-info", {"kind": "path-exists", "path": "N", "expect": "absent"},
+              severity="INFO"),
+    ]
+    for e in entries:                       # never applied -> predicate skip each
+        e["applies_to"] = [{"config": "nope", "op": "present"}]
+    report = run(tmp_path, monkeypatch, entries)
+    assert report.findings == ()
+    detail = {s.issue_id: s for s in report.skipped_detail}
+    assert detail["skip-error"].severity == "ERROR"
+    assert detail["skip-warning"].severity == "WARNING"
+    assert detail["skip-info"].severity == "INFO"
+    assert {s.severity_source for s in report.skipped_detail} == {"registry"}
+    assert {s.reason for s in report.skipped_detail} == {"predicate"}
+
+
+def test_skipped_detail_first_hit_wins():
+    """Collector contract: one record per ``(issue_id, reason)``, first values win."""
+    from lib.doctor_formats import record_skip
+
+    detail: dict = {}
+    record_skip(detail, "twice", "detector-unavailable", provider="Claude")
+    record_skip(detail, "twice", "detector-unavailable", provider="Codex")
+    record_skip(detail, "twice", "predicate", entry={"severity": "ERROR"}, provider="Codex")
+    assert len(detail) == 2
+    assert detail[("twice", "detector-unavailable")].provider == "Claude"
+    assert detail[("twice", "detector-unavailable")].severity_source == "runtime"
+    assert detail[("twice", "predicate")].severity == "ERROR"
+
+
+def test_skipped_detail_dedupes_per_provider(tmp_path, monkeypatch):
+    """Same entry skipped for two providers stays one canonical record."""
+    e = real("dispatch-depth-missing")[0]
+    report = run(tmp_path, monkeypatch, [e], providers=("Claude", "Codex"))
+    pairs = [(s.issue_id, s.reason) for s in report.skipped_detail]
+    assert len(pairs) == len(set(pairs))
+    unavailable = [s for s in report.skipped_detail if s.reason == "detector-unavailable"]
+    assert len(unavailable) == 1 and unavailable[0].provider in {"Claude", "Codex"}
+
+
+def test_skipped_is_a_projection_of_detail(tmp_path, monkeypatch):
+    """AC-2 set invariant: detail keys == skipped pairs, sorted, no duplicates."""
+    ids = real("dispatch-depth-missing", "repo-containment-block-missing",
+               "read-only-not-enforced", "legacy-artifact-present")
+    report = run(tmp_path, monkeypatch, ids)
+    pairs = [(s.issue_id, s.reason) for s in report.skipped_detail]
+    assert pairs == sorted(pairs)
+    assert set(pairs) == set(report.skipped) == set(dict.fromkeys(pairs))
+    assert len(pairs) == len(report.skipped) == len(set(pairs))
+
+
+def test_unavailable_skip_is_runtime_info(tmp_path, monkeypatch):
+    """AC-7: detector-unavailable is INFO/runtime, even for an ERROR-severity entry."""
+    put(tmp_path, ".codex/config.toml", "this is not toml at all\n")
+    e = real("dispatch-depth-missing")[0]        # registry severity ERROR
+    report = run(tmp_path, monkeypatch, [e], providers=("Codex",))
+    (skip,) = report.skipped_detail
+    assert (skip.issue_id, skip.reason) == ("dispatch-depth-missing", "detector-unavailable")
+    assert (skip.severity, skip.severity_source) == ("INFO", "runtime")
+    (finding,) = report.findings
+    assert finding.check == "doctor.detector-unavailable"
+    assert finding.severity is Severity.INFO and finding.severity_registry == "INFO"
+
+
+def test_registry_invalid_skip_is_runtime_error(tmp_path, monkeypatch):
+    bad = doctor._invalid_finding("broken-entry", "some error")
+    monkeypatch.setattr(doctor, "load_known_issues", lambda root: ([], [bad]))
+    (skip,) = run_doctor(tmp_path, _ROOT, {"ai-providers": ["Claude"]}).skipped_detail
+    assert (skip.issue_id, skip.reason) == ("broken-entry", "registry-invalid")
+    assert (skip.severity, skip.severity_source) == ("ERROR", "runtime")
+
+
+def test_fixed_in_skip_carries_registry_severity(tmp_path, monkeypatch):
+    version = (_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    e = entry("fixed", {"kind": "path-exists", "path": "N", "expect": "absent"},
+              severity="WARNING", **{"fixed-in": version})
+    (skip,) = run(tmp_path, monkeypatch, [e]).skipped_detail
+    assert (skip.reason, skip.severity, skip.severity_source) == (
+        "fixed-in", "WARNING", "registry")
+
+
+def test_predicate_skip_produces_no_finding_in_either_strict_mode(tmp_path, monkeypatch):
+    """AC-6: three ERROR-severity skips, zero findings -> exit 0 both ways."""
+    from lib.cli_commands import _doctor_exit_code
+
+    entries = [entry(f"skip-{i}", {"kind": "path-exists", "path": "N", "expect": "absent"},
+                     severity="ERROR") for i in range(3)]
+    for e in entries:
+        e["applies_to"] = [{"config": "nope", "op": "present"}]
+    report = run(tmp_path, monkeypatch, entries)
+    assert report.findings == () and len(report.skipped_detail) == 3
+    assert {s.severity for s in report.skipped_detail} == {"ERROR"}
+    assert _doctor_exit_code(report, False) == 0
+    assert _doctor_exit_code(report, True) == 0
+
+
+def test_health_report_has_no_skipped_detail(tmp_path):
+    """IC-A3 health mode: ``[]`` detail and zero buckets, no key errors."""
+    report = doctor.run_health(tmp_path, _ROOT, {"ai-providers": ["Claude"]})
+    assert report.skipped == () and report.skipped_detail == ()
+    summary = doctor.report_to_dict(report)["summary"]
+    assert summary["skipped_detail"] == []
+    assert summary["skipped_by_severity"] == {"ERROR": 0, "WARNING": 0, "INFO": 0}
+    assert sum(summary["skipped_by_severity"].values()) == len(summary["skipped_detail"])
+
+
+def test_report_to_dict_skip_keys_and_invariant(tmp_path, monkeypatch):
+    ids = real("dispatch-depth-missing", "legacy-artifact-present",
+               "repo-containment-block-missing")
+    summary = doctor.report_to_dict(run(tmp_path, monkeypatch, ids))["summary"]
+    assert set(summary["skipped_detail"][0]) == {
+        "issue_id", "reason", "severity", "severity_source", "provider"}
+    assert sum(summary["skipped_by_severity"].values()) == len(summary["skipped_detail"])
+    assert set(summary["skipped_by_severity"]) == {"ERROR", "WARNING", "INFO"}
+    # ``summary.skipped`` keeps its two-field shape (AC-10)
+    assert {tuple(sorted(s)) for s in summary["skipped"]} == {("issue_id", "reason")}
+
+
+def test_skipped_detail_is_not_a_finding(tmp_path, monkeypatch):
+    """AC-11: detail adds no finding; ``summary.total`` equals ``len(findings)``."""
+    ids = real("dispatch-depth-missing", "legacy-artifact-present")
+    report = run(tmp_path, monkeypatch, ids)
+    data = doctor.report_to_dict(report)
+    assert data["summary"]["total"] == len(report.findings) == len(data["findings"])
+    assert len(report.skipped_detail) == 2 and data["findings"] == []
+
+
 def test_config_predicate_default(tmp_path, monkeypatch):
     e = entry("cfg-default", {"kind": "path-exists", "path": "NOPE", "expect": "absent"},
               applies_to=[{"config": "repo_containment.tmp-sink.enabled", "op": "ne",

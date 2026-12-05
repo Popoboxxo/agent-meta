@@ -157,15 +157,16 @@ Exit code 0 even when the stale set is non-empty; exit code 1 only on an interna
 
 ### `--doctor` installation diagnosis
 
-`sync.py --doctor [--json] [--strict] [--provider P ...] [--out FILE]` evaluates the registry
-entries per active provider (predicates, detectors, severity cap) and reports the findings sorted by
-severity, issue id, provider and file. It is not strictly read-only: its write boundary is the
-resolved tmp-sink (IC-34), nothing else.
+`sync.py --doctor [--json] [--strict] [--strict-skips] [--provider P ...] [--out FILE]` evaluates
+the registry entries per active provider (predicates, detectors, severity cap) and reports the
+findings sorted by severity, issue id, provider and file. It is not strictly read-only: its write
+boundary is the resolved tmp-sink (IC-34), nothing else.
 
 | Flag | Description |
 |------|-------------|
-| `--json` | Prints exactly one deterministic JSON object on stdout (`findings[]`, `summary` with `total`, `errors`, `warnings`, `infos`, `registry_version`, `agent_meta_version`, `skipped[]`, `severity[]`). Banners and diagnostics go to stderr. Without it a text report is printed. |
+| `--json` | Prints exactly one deterministic JSON object on stdout (`findings[]`, `summary` with `total`, `errors`, `warnings`, `infos`, `registry_version`, `agent_meta_version`, `skipped[]`, `skipped_detail[]`, `skipped_by_severity`, `severity[]`). Banners and diagnostics go to stderr. Without it a text report is printed. |
 | `--strict` | CI mode: a WARNING finding also exits 1, and an invalid registry entry (`doctor.registry-invalid`, reported as WARNING otherwise) becomes an ERROR and exits 2. Intended for the agent-meta CI on matrix fixtures. |
+| `--strict-skips` | Opt-in transition flag (issue #1461; becomes the default in the next minor, see below). Raises runtime skips (`doctor.detector-unavailable`) from INFO to WARNING for display and for the existing `--strict` rule. Off by default: skips never change the exit code. Only valid together with `--doctor`. |
 | `--provider P ...` | Restricts the run to the named providers. Unknown or inactive names are ignored and reported as INFO `doctor.provider-filter`. |
 | `--out FILE` | Also writes the JSON report to `FILE`. `FILE` must lie inside `<tmp-sink>/doctor/` of the configured sink (e.g. `.tmp/doctor/<YYYYMMDD-HHMMSS>.json`); the check compares `realpath`s, so `..` and symlink escapes are rejected. Without `--out` nothing is written. |
 
@@ -176,6 +177,70 @@ Exit codes:
 | 0 | No finding with effective severity ERROR (INFO and WARNING findings do not fail the run without `--strict`). |
 | 1 | At least one effective ERROR finding, or at least one WARNING finding with `--strict`. |
 | 2 | Runtime error (`doctor.internal-error`), `--strict` with `doctor.registry-invalid`, `--out` outside `<tmp-sink>/doctor/` (`doctor.out-outside-tmp-sink`), or `--out` with `repo_containment.tmp-sink.enabled: false` (`doctor.tmp-sink.disabled`, takes precedence). The target is checked before the run starts, so a rejected `--out` costs no runtime. |
+
+#### Skipped checks (visibility without exit effect)
+
+A skipped entry is **not** a finding — no check ran, so there is nothing to fix in the project.
+Skipping therefore never adds a finding and **never changes the exit code**: the exit matrix above
+is computed from `findings` alone (`_doctor_exit_code`), not from `skipped`. But "0 errors" alone
+must not read as *clean*: a run that skipped an **ERROR**-severity check says so.
+
+Every skip is a `SkippedCheck` with five fields, sorted by `(issue_id, reason)` and deduplicated per
+pair (first observation wins, `provider` is best-effort):
+
+| Field | Meaning |
+|---|---|
+| `issue_id` | Registry entry that was skipped. |
+| `reason` | `predicate` (not applicable here), `fixed-in` (already fixed), `detector-unavailable` (this environment cannot run the detector), `registry-invalid` (the entry failed validation). |
+| `severity` | Severity **class of the skip**: the registry declaration (`ERROR`/`WARNING`/`INFO`) or the runtime value (`detector-unavailable` → `INFO`, `registry-invalid` → `ERROR`). Informational only. |
+| `severity_source` | `registry` (the entry decided it) or `runtime` (the runner synthesised it). |
+| `provider` | First provider the skip was observed for; `""` = provider-independent. |
+
+Text output always prints the mix in the header, even at zero, followed by one line per skip with the
+severity padded to 7 characters (same column as the findings):
+
+```
+Doctor: 66 finding(s) | errors 0 | warnings 2 | infos 64 | registry v1 | agent-meta <VERSION> | skipped 8 (ERROR 3, WARNING 3, INFO 2)
+  skipped ERROR   context-hard-cap-truncation (predicate)
+  skipped WARNING context-soft-cap-bytes (predicate)
+  skipped INFO    read-only-not-enforced (predicate)
+```
+
+JSON: `summary.skipped` stays the two-field projection `[{issue_id, reason}]`; the canonical record is
+additive in `summary.skipped_detail` and `summary.skipped_by_severity` has exactly the three buckets
+`{"ERROR": n, "WARNING": n, "INFO": n}` whose sum equals `len(skipped_detail)`. `schema` stays
+`doctor-findings-v1`, and no skip appears in `summary.total`.
+
+```json
+"skipped_detail": [
+  {"issue_id": "context-hard-cap-truncation", "reason": "predicate",
+   "severity": "ERROR", "severity_source": "registry", "provider": ""}
+],
+"skipped_by_severity": {"ERROR": 3, "WARNING": 3, "INFO": 2}
+```
+
+Health mode (`--health`) carries the same keys with `[]` and three zero buckets.
+
+#### `--strict-skips` — the opt-in transition window
+
+`predicate` skips are *not applicable* (a project without `context_soft_cap_bytes` has no defect)
+and must never fail a run. `doctor.detector-unavailable` is different: it means the environment
+prevented a check the project may well need. Today that finding is `INFO` and never fails `--strict`.
+
+`--doctor --strict-skips` raises exactly those findings from `INFO` to `WARNING`:
+
+- **display** shows `WARNING` in the finding line;
+- **the existing `--strict` rule** then applies unchanged, so `--doctor --strict-skips --strict`
+  exits 1 on a runtime skip;
+- the exit matrix itself is untouched — `--doctor --strict-skips` **without** `--strict` still
+  exits 0, and `predicate`/`fixed-in` skips never fail in any mode;
+- `severity_registry` is left exactly as it is (`_unavailable_finding` is not modified).
+
+Default is **off**, so the behaviour of `--doctor`, `--doctor --strict` and `--doctor --json` is
+byte-identical to before the flag existed. The flag is rejected without `--doctor`.
+
+> **Deprecation:** this stricter semantics becomes the **default in the next minor**. Until then it is
+> opt-in; CI that wants it early sets `--strict-skips` alongside `--strict`.
 
 Behavior with a disabled tmp-sink: `--doctor` without `--out` runs normally (stdout/JSON complete); `command`
 detectors that would write below the sink are skipped (`detector-unavailable`), stdout-only commands
