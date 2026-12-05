@@ -548,24 +548,43 @@ def lazy_skill_stems(
 def _lazy_skill_target_rel(
     agent_meta_root: Path, provider: str, provider_config: dict | None,
 ) -> str | None:
-    """``skills_dir`` of *provider* iff it is the lazy skills channel.
+    """Resolved ``skills_dir`` of *provider* iff it is the lazy skills channel.
 
     The one gate the renderer and the thin writer share (issue #1427): a
     provider WITHOUT the lazy channel (a native-rules provider -- its skill
     bodies come from ``sync_rules()``) and one without a resolved
-    ``skills_dir`` both yield ``None``. Read from the provider entry, not the
-    merged caps: shipped providers declare ``skills_dir`` in
-    ai-providers.yaml, a consumer may declare it in provider-capabilities.yaml
-    only -- either way a ``None`` target must never reach a render or a write.
+    ``skills_dir`` both yield ``None``.
+
+    The entry is resolved *before* the gate
+    (``shared_skills._effective_entry_for_render``, IC-9) and both the channel
+    test and the returned path read that resolved entry: a provider that
+    declares ``skills_dir`` only on the discovery surface
+    (``agent-discovery: true`` + ``discovery.skills_dir``) has a target, and
+    ``shared_skills.resolve_skills_targets`` -- which resolves the same way --
+    must never see it as claimed while this gate reports ``None`` (§C1.3: the
+    gate renders the same effective entry the sync loop hands the writer).
+    The capability half (provider-capabilities.yaml merged over the resolved
+    entry) only decides the channel, never the path: the returned target is
+    always the entry's resolved ``skills_dir``, so a ``None`` target can never
+    reach a render or a write.
     """
     from .providers import load_provider_capabilities
     from .rule_channels import lazy_skill_channel, merged_caps
+    from .shared_skills import _effective_entry_for_render
 
     pc = (provider_config or {}).get(provider, {})
-    caps = merged_caps(provider, provider_config or {}, load_provider_capabilities(agent_meta_root))
+    resolved_pc = _effective_entry_for_render(pc)
+    if not isinstance(resolved_pc, dict):
+        resolved_pc = pc
+    resolved_registry = dict(provider_config or {})
+    resolved_registry[provider] = resolved_pc
+
+    caps = merged_caps(
+        provider, resolved_registry, load_provider_capabilities(agent_meta_root),
+    )
     if not lazy_skill_channel(caps):
         return None
-    skills_dir_rel = pc.get("skills_dir")
+    skills_dir_rel = resolved_pc.get("skills_dir")
     return skills_dir_rel or None
 
 
@@ -592,6 +611,10 @@ def render_skill_channel_bodies(
     Pure by contract: writes nothing and emits no ``action``/``skip``/
     ``note_unchanged``. ``log`` is threaded through only so ``substitute``'s
     missing-variable warnings behave exactly as in the writer.
+
+    ``variables=None`` is legal for this writer/test signature but renders the
+    literal ``{{PLACEHOLDER}}`` text; the gate must never pass it (§C1.3 --
+    a byte comparison against such a body would compare placeholders).
 
     Returns ``{}`` for a provider without the lazy skills channel (a
     native-rules provider gets its skill bodies from :func:`sync_rules`) and
@@ -655,7 +678,7 @@ def sync_embedded_rule_files(
     provider_config: dict | None = None,
     active_set,
 ):
-    """Render non-embedded rules as separate SKILL.md files (issue #192 Phase 2).
+    """Write non-embedded rules as separate SKILL.md files (issue #192 Phase 2).
 
     For providers WITHOUT a native rules_dir (``has_rules: false``) that
     declare a ``skills_dir``: rules flagged ``embed: false`` (or routed via

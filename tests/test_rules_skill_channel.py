@@ -347,3 +347,36 @@ def test_render_skill_channel_bodies_uses_the_effective_entry(tmp_path):
     )
     assert "`.agents/skills`" in bodies["artifact-locations"]
     assert ".alpha/skills" not in bodies["artifact-locations"]
+
+
+def test_render_skill_channel_bodies_renders_discovery_only_skills_dir(tmp_path):
+    """A discovery-only ``skills_dir`` must render, not bail as unrenderable.
+
+    Reviewer finding on 1a67022b (§C1.3): the channel gate read the RAW entry,
+    so a provider that declares ``skills_dir`` only on the discovery surface
+    (``agent-discovery: true`` + ``discovery.skills_dir``) was reported as
+    having no resolved target while ``shared_skills.resolve_skills_targets``
+    -- the gate's target set -- reported the path. The provider then rendered
+    ``{}`` and failed closed on a supported configuration.
+    """
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _write(
+        agent_meta_root / "rules" / "1-generic" / "artifact-locations.md",
+        "# Artifact Locations\n\nLazy skills live in `{{SKILLS_DIR}}`.\n",
+    )
+    config = {"rules": {"artifact-locations": {"embed": False}}}
+    provider_config = {"Alpha": {
+        "has_rules": False,
+        "rules_read_channels": ["embedded", "skills"],
+        "agent-discovery": True,
+        "discovery": {"skills_dir": ".agents/skills"},
+        # Deliberately NO top-level skills_dir.
+    }}
+
+    bodies = render_skill_channel_bodies(
+        agent_meta_root, project_root, config, "Alpha", provider_config,
+        {}, SyncLog(), active_set=frozenset(),
+    )
+    assert bodies, "discovery-only skills_dir must render, not return {}"
+    assert "`.agents/skills`" in bodies["artifact-locations"]
