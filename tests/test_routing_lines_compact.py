@@ -244,7 +244,7 @@ def test_compact_default_renders_lines_instead_of_tool_json():
     assert '"tool"' not in body, "tool{} is absent while ROUTE_INTENT_CALLABLE=false (AC-31)"
     dev_line = next(line for line in body.splitlines() if line.startswith("developer|"))
     assert dev_line == (
-        "developer|req|Bugfix;Refactoring;Implementierung;Code schreiben"
+        "developer|req|Bugfix;Implementierung;Code schreiben;small refactor"
         "|Implementiere das Feature X./Fixe den Bug in cache.py."
     )
 

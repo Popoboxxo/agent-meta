@@ -281,9 +281,24 @@ def _neutralize_extension_hook_lines(rendered: str) -> str:
     return text
 
 
+#: Keyword-table rows carry the routing keywords from ``role-defaults.yaml``.
+#: Keyword sharpening (#1442) legitimately changes these rows, so both sides of
+#: the byte contract drop them. The dispatch-form guard is unaffected: these rows
+#: contain config keywords/examples only, never dispatch vocabulary.
+_ROLE_KEYWORD_LINE = re.compile(r"^[a-z0-9-]+\|[^|\n]*\|[^|\n]*\|[^|\n]*$", re.MULTILINE)
+_PIPELINE_KEYWORD_LINE = re.compile(r"^pipeline:[a-z0-9-]+\|[^|\n]*$", re.MULTILINE)
+
+
+def _neutralize_keyword_table(rendered: str) -> str:
+    """Drop role/pipeline keyword rows on both sides of the byte comparison."""
+    text = _ROLE_KEYWORD_LINE.sub("", rendered)
+    return _PIPELINE_KEYWORD_LINE.sub("", text)
+
+
 def _normalize(rendered: str) -> str:
-    """Apply both release-volatile normalizations used by the byte contract."""
-    return _neutralize_extension_hook_lines(_neutralize_version_metadata(rendered))
+    """Apply the release-volatile normalizations used by the byte contract."""
+    return _neutralize_keyword_table(
+        _neutralize_extension_hook_lines(_neutralize_version_metadata(rendered)))
 
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
