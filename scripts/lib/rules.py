@@ -625,7 +625,9 @@ def render_skill_channel_bodies(
     entry the sync loop hands the writer, so ``SKILLS_DIR`` and
     ``artifact-locations`` render identically on both sides.
     """
-    from .shared_skills import _effective_entry_for_render
+    from .shared_skills import (
+        _effective_entry_for_render, resolve_skills_targets, skills_dir_is_shared,
+    )
     from .skill_channel import build_skill_frontmatter
 
     if not _lazy_skill_target_rel(agent_meta_root, provider, provider_config):
@@ -642,6 +644,23 @@ def render_skill_channel_bodies(
         agent_meta_root, project_root, config, provider, resolved_pc, variables,
         active_set=active_set, provider_config=resolved_registry,
     )
+
+    # A2.1 overlay (#1427): where two providers write the same skills directory,
+    # the runtime-gate tier would otherwise leak one provider's value into the
+    # shared body. Force the pre-existing neutral branch
+    # (rules/1-generic/a2a-delegation-gates.md) instead. Lands *after*
+    # _merged_rule_vars because that ends with ``{**variables, **provider_vars}``
+    # -- the overlay must win over both. ENFORCEMENT_TIER stays in the dict; the
+    # neutral branch never references it.
+    if skills_dir_is_shared(
+            resolve_skills_targets(config, provider_config, agent_meta_root),
+            provider):
+        merged_vars.update({
+            "GATE_NEUTRAL": "true",
+            "GATE_ENFORCED": "false",
+            "GATE_PARTIAL": "false",
+            "GATE_ADVISORY": "false",
+        })
 
     options = resolve_rules(config, agent_meta_root)
     bodies: dict[str, str] = {}

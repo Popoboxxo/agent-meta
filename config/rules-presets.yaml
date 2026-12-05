@@ -131,7 +131,7 @@ presets:
       skill-description: "Use when working on a GitHub issue — referencing, closing keywords and post-completion commenting."
     lifecycle-tasks:
       channel: skill
-      skill-description: "Use at session start or when .claude/pending-tasks.md exists — covers pending-task handling."
+      skill-description: "Use at session start or when a pending-tasks file exists — covers pending-task handling."
     session-conclusion:
       channel: skill
       skill-description: "Use at the end of a large feature — covers delegating the session summary to the documenter agent."
