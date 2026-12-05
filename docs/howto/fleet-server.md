@@ -1020,15 +1020,48 @@ Der Server läuft als einzelner Container. Das Image enthält nur die Python-Std
 `lib.redaction`) — **kein PyYAML**, kein `pip install`. PyYAML ist nur für die
 Client-Seite (`sync.py`, CLI-Helfer) nötig.
 
-### Image bauen
+### Image bauen (reproduzierbar)
+
+Das Basis-Image ist im `Dockerfile` per OCI-Index-Digest gepinnt
+(`python:3.12-slim@sha256:…`), der Tag bleibt nur zur Lesbarkeit stehen. Der
+Build setzt `SOURCE_DATE_EPOCH` auf das Datum des letzten Commits — ein fester
+Input, damit derselbe Tree dieselbe Image-ID erzeugt. Der exakte, verifizierte
+Befehl (Docker-Format-Tar mit zurückgeschriebenen Timestamps, danach laden):
 
 ```bash
-docker build -t agent-meta-fleet:local .
+SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+docker buildx build --no-cache --platform linux/amd64 --provenance=false \
+  --build-arg SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+  --output type=docker,dest=/tmp/fleet-image.tar,rewrite-timestamp=true,unpack=false,name=agent-meta-fleet:local \
+  --iidfile /tmp/fleet-image.iid .
+docker load -i /tmp/fleet-image.tar
 ```
 
-Build-Context: `Dockerfile`, `docker-compose.fleet.yml` und `.dockerignore` liegen im
-Repo-Root. Kopiert werden nur `scripts/` und `docs/ui/fleet-ui.html`; `.git`, `tests/`,
-`external/`, `certs/`, `*.token` sind per `.dockerignore` ausgeschlossen.
+`--load` ist bewusst NICHT im Einsatz: BuildKit stempelt Verzeichnis-mtimes mit
+der Wanduhr, und `--load` lässt sich nicht mit `rewrite-timestamp` kombinieren
+(Unpack-Konflikt). `--provenance=false` ist ebenfalls Pflicht — Attestierungen
+machen die `--iidfile` instabil. Ein Cache ist im Normalmodus erlaubt; die
+Verifikation baut mit `--no-cache`.
+
+`scripts/build-fleet-image.sh` führt genau diesen Build aus, löst
+`SOURCE_DATE_EPOCH` aus `git log -1 --format=%ct` auf, lädt den Tar und gibt
+Epoch, Image-ID und den exakten Befehl aus. `FLEET_IMAGE_TAG` überschreibt den
+lokalen Tag; gepusht wird nichts.
+
+Zwei-Build-Verifikation: `scripts/build-fleet-image.sh --verify-reproducible`
+baut zweimal mit `--no-cache` in getrennte Tars/`--iidfile`s, vergleicht die
+iidfile-IDs und bricht bei Abweichung mit beiden IDs und Exit-Code ≠ 0 ab. Der
+Image-**ID** (iidfile/Config-Digest) ist der Reproduzierbarkeits-Check — nie
+Tar-Checksums, nie der Tag. Unter dem containerd Image Store meldet
+`docker image inspect .Id` den Manifest-Digest; vergleiche den iidfile/Config-
+Digest (oder `.Id`) konsistent, mische beide nie und vergleiche nie
+Tar-Checksums (der Wrapper-Tar ist nicht-deterministisch, der Image-Payload ist
+identisch).
+
+Der Build-Context bleibt minimal: `.dockerignore` schließt `.git`,
+`**/__pycache__`, `**/*.pyc`, `**/*.pyo`, `**/certs`, `**/*.env` und
+`**/*.token` aus. `PYTHONDONTWRITEBYTECODE=1` verhindert `.pyc`-Artefakte im
+Image; Zertifikate und Tokens werden nie mitgebaut (keine Secrets im Image).
 
 ### `docker run` mit Volume und Zertifikaten
 
