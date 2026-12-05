@@ -1,10 +1,7 @@
 ---
 name: orchestrator
-version: 8.12.6
 description: 'Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes,
   delegates.'
-prompt_mode: modern
-generated-from: 1-generic/orchestrator.md@8.12.6
 mode: primary
 permissions:
 - action: edit
@@ -23,6 +20,8 @@ permissions:
   resource: '*'
   effect: allow
 ---
+<!-- agent-meta-provenance: version=8.12.6 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.12.6 -->
+
 > **Extension:** If `.opencode/3-project/am-orchestrator-ext.md` exists → read and apply immediately.
 
 <persona>

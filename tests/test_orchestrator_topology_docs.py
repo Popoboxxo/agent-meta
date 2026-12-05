@@ -1178,6 +1178,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_orchestrator_topology_effective_flags import (  # noqa: E402
     _UNSET,
+    _provenance_pins,
     _split_frontmatter,
     render_orchestrator,
 )
@@ -1193,8 +1194,23 @@ def _golden(name: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def _mask_provenance_pins(body: str) -> str:
+    """Mask the release pins inside the ``agent-meta-provenance`` comment.
+
+    #1464 (plan Task 8 / AC-14): the release pins moved out of the frontmatter
+    into the single provenance comment, so a body comparison between two
+    renders of different template versions now sees them there. Without masking
+    every such pair would contribute a spurious ``-``/``+`` line and defeat the
+    "differs by exactly one line" assertion below. The masking is delegated to
+    the sibling helper so the pin set stays defined in exactly one place
+    (``_VOLATILE_FRONTMATTER_KEYS``).
+    """
+    masked, _ = _provenance_pins(body)
+    return masked
+
+
 def _body_diff(expected: str, actual: str) -> list[str]:
-    """Body lines that differ (frontmatter excluded)."""
+    """Body lines that differ (frontmatter excluded, provenance pins masked)."""
     import difflib
 
     _, expected_body = _split_frontmatter(expected)
@@ -1202,7 +1218,8 @@ def _body_diff(expected: str, actual: str) -> list[str]:
     return [
         line
         for line in difflib.unified_diff(
-            expected_body.splitlines(), actual_body.splitlines(),
+            _mask_provenance_pins(expected_body).splitlines(),
+            _mask_provenance_pins(actual_body).splitlines(),
             "golden", "render", lineterm="",
         )
         if line[:1] in "+-" and not line.startswith(("+++", "---"))
