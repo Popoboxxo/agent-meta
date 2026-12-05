@@ -133,7 +133,10 @@ def test_get_routing_rules_includes_role_metadata():
     assert dev["tier"] == "required"
     assert dev["parallel"] is True
     assert dev["orchestrator_only"] is False
-    assert dev["keywords"] == ["Bugfix", "Refactoring", "Implementierung", "Code schreiben"]
+    # Derived from the config so future keyword sharpening does not re-pin this test.
+    expected_keywords = (load_roles_config(_AGENT_META_ROOT)["roles"]["developer"]
+                         ["routing_patterns"]["keywords"])
+    assert dev["keywords"] == expected_keywords
     assert dev["examples"]
     assert dev["output_contract"] == "dev-result-v1"
     assert "task-spec-v1" in dev["input_contracts"]

@@ -5610,10 +5610,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # slimming-golden tree digest below was recomputed from the rebaselined bytes with
 # `_fixture_tree_sha256`. ac01-baseline and compact-golden unchanged; the ac01 manifest is
 # re-pinned by the T7 hash-refresh task.
+# #1442 (routing keyword sharpening): role-defaults keyword table changed the
+# orchestrator agent-table/routing-details renders. ac01-baseline, slimming-golden and
+# compact-golden digests recomputed from the rebaselined bytes with `_fixture_tree_sha256`.
 _FIXTURE_TREES = {
-    "ac01-baseline": "eade40601b9b1a19cd61fa16c2aca2935bd10f273988c702c95bf011aaa66661",
-    "slimming-golden": "271f8c958c0ddc48f82b5a871808475559ad05b007344cf4b8268293ebac8a73",
-    "compact-golden": "dca46248f3de434f792457a3a81686c5aec8f040bc22a0eebded055f45f505ca",
+    "ac01-baseline": "47065a8d50652022ad7d5933afce2afab17ad54db72350f02e65f8a4b31da5cc",
+    "slimming-golden": "9ec5c6a0af96c9a858f8271917f858adbcd5502102ee0a359e37580a6b0a3f3b",
+    "compact-golden": "c56ad050e5b1d89e579882723ceb306813deaa75825381c626b0cbc770d30e15",
 }
 
 

@@ -225,11 +225,11 @@ copilot-expert||Copilot;GitHub Copilot|Wie richte ich Copilot-Agenten ein?
 data-engineer||ETL;ELT;data pipeline;data quality;lineage;streaming;batch;schema registry|Baue die ETL-Pipeline.
 dependency-auditor||dependency;license;SBOM;package audit;vulnerability;outdated;supply chain|Prüfe die Dependencies auf veraltete und verwundbare Pakete.
 design-system-architect||Design-System;Design-Token;Design-Tokens;Farbschema;Variant-Contract|Übersetze das Design-System-Schema in Token-Artefakte.
-developer|req|Bugfix;Refactoring;Implementierung;Code schreiben|Implementiere das Feature X./Fixe den Bug in cache.py.
+developer|req|Bugfix;Implementierung;Code schreiben;small refactor|Implementiere das Feature X./Fixe den Bug in cache.py.
 devops-engineer||CI/CD;Kubernetes;Infrastruktur|Richte die CI/CD-Pipeline ein.
 docker||Docker;Dev-Stack;Container|Starte den Dev-Stack.
 documenter|rec|Dokumentation;README;Docs;Doku|Aktualisiere README und CODEBASE_OVERVIEW.
-e2e-tester||E2E;End-to-End;Browser-Test;visuelle Regression;Accessibility;a11y|Führe einen E2E-Browser-Test für den Login-Flow aus.
+e2e-tester||E2E;End-to-End;Browser-Test;visuelle Regression;browser accessibility;browser a11y check|Führe einen E2E-Browser-Test für den Login-Flow aus.
 effort-estimator||Aufwand;Schätzung;Kosten|Schätze den Aufwand für dieses Feature.
 explorer||Codebase;Dependencies;Impact;Recherche|Recherchiere die Codebase-Abhängigkeiten (read-only).
 export-manager||Export;Routing;Target|Exportiere den Bericht nach Confluence.
@@ -237,7 +237,7 @@ feedback|req|Feedback;Issue;Bug melden|Melde diesen Bug als GitHub-Issue.
 frontend-component-engineer||UI-Komponente;React-Komponente;Frontend-Komponente;Komponente bauen|Baue die React-Komponente nach der Screen-Spec.
 gemini-expert||Gemini;Antigravity|Wie registriere ich Agenten in Gemini/Antigravity?
 git|req|Git;Commit;Branch;Push;Pull|Committe die Änderungen auf einem Feature-Branch.
-ideation||Design;Konzept;Architektur;Idee|Erkunde Ideen für das Plugin-System.
+ideation||Idee;Konzept;product vision;product idea|Erkunde Ideen für das Plugin-System.
 incident-responder||incident;outage;RCA;root cause;post-mortem;hotfix;P0;P1|P0-Incident: Produktion down — koordiniere das RCA.
 junior-developer||Trivialer Fix;kleiner Fix;≤2 Dateien|Kleiner Fix in maximal zwei Dateien./Korrigiere den Tippfehler im README.
 knowledge-curator||Knowledge;Wiki;Wissen;Schema;Knowledge-Engine|Evolviere das Wiki-Schema.

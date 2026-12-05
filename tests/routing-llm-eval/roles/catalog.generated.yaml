@@ -30,6 +30,15 @@ cases:
   expected:
     target: developer
     tier_escalation: false
+- id: rk-developer-04
+  role: developer
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: small refactor.'
+  source_keyword: small refactor
+  expected:
+    target: developer
+    tier_escalation: false
 - id: rk-developer-en
   role: developer
   category: keyword
@@ -142,12 +151,21 @@ cases:
   role: senior-developer
   category: keyword
   lang: de
+  task: 'Bitte übernimm: Architektur.'
+  source_keyword: Architektur
+  expected:
+    target: senior-developer
+    tier_escalation: false
+- id: rk-senior-developer-03
+  role: senior-developer
+  category: keyword
+  lang: de
   task: 'Bitte übernimm: schwieriger Bug.'
   source_keyword: schwieriger Bug
   expected:
     target: senior-developer
     tier_escalation: false
-- id: rk-senior-developer-03
+- id: rk-senior-developer-04
   role: senior-developer
   category: keyword
   lang: de
@@ -250,8 +268,8 @@ cases:
   role: ideation
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Konzept.'
-  source_keyword: Konzept
+  task: 'Bitte übernimm: Idee.'
+  source_keyword: Idee
   expected:
     target: ideation
     tier_escalation: false
@@ -259,8 +277,26 @@ cases:
   role: ideation
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Idee.'
-  source_keyword: Idee
+  task: 'Bitte übernimm: Konzept.'
+  source_keyword: Konzept
+  expected:
+    target: ideation
+    tier_escalation: false
+- id: rk-ideation-03
+  role: ideation
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: product vision.'
+  source_keyword: product vision
+  expected:
+    target: ideation
+    tier_escalation: false
+- id: rk-ideation-04
+  role: ideation
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: product idea.'
+  source_keyword: product idea
   expected:
     target: ideation
     tier_escalation: false
@@ -268,8 +304,8 @@ cases:
   role: ideation
   category: keyword
   lang: mixed
-  task: 'Please handle this: Konzept.'
-  source_keyword: Konzept
+  task: 'Please handle this: Idee.'
+  source_keyword: Idee
   expected:
     target: ideation
     tier_escalation: false
@@ -531,6 +567,24 @@ cases:
   lang: de
   task: 'Bitte übernimm: visuelle Regression.'
   source_keyword: visuelle Regression
+  expected:
+    target: e2e-tester
+    tier_escalation: false
+- id: rk-e2e-tester-05
+  role: e2e-tester
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: browser accessibility.'
+  source_keyword: browser accessibility
+  expected:
+    target: e2e-tester
+    tier_escalation: false
+- id: rk-e2e-tester-06
+  role: e2e-tester
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: browser a11y check.'
+  source_keyword: browser a11y check
   expected:
     target: e2e-tester
     tier_escalation: false
@@ -2280,6 +2334,15 @@ cases:
   expected:
     target: ui-ux-designer
     tier_escalation: false
+- id: rk-ui-ux-designer-04
+  role: ui-ux-designer
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Design.'
+  source_keyword: Design
+  expected:
+    target: ui-ux-designer
+    tier_escalation: false
 - id: rk-ui-ux-designer-en
   role: ui-ux-designer
   category: keyword
@@ -3067,12 +3130,30 @@ cases:
   role: accessibility-specialist
   category: keyword
   lang: de
+  task: 'Bitte übernimm: accessibility.'
+  source_keyword: accessibility
+  expected:
+    target: accessibility-specialist
+    tier_escalation: false
+- id: rk-accessibility-specialist-02
+  role: accessibility-specialist
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: a11y.'
+  source_keyword: a11y
+  expected:
+    target: accessibility-specialist
+    tier_escalation: false
+- id: rk-accessibility-specialist-03
+  role: accessibility-specialist
+  category: keyword
+  lang: de
   task: 'Bitte übernimm: WCAG.'
   source_keyword: WCAG
   expected:
     target: accessibility-specialist
     tier_escalation: false
-- id: rk-accessibility-specialist-02
+- id: rk-accessibility-specialist-04
   role: accessibility-specialist
   category: keyword
   lang: de
@@ -3081,7 +3162,7 @@ cases:
   expected:
     target: accessibility-specialist
     tier_escalation: false
-- id: rk-accessibility-specialist-03
+- id: rk-accessibility-specialist-05
   role: accessibility-specialist
   category: keyword
   lang: de
@@ -3090,7 +3171,7 @@ cases:
   expected:
     target: accessibility-specialist
     tier_escalation: false
-- id: rk-accessibility-specialist-04
+- id: rk-accessibility-specialist-06
   role: accessibility-specialist
   category: keyword
   lang: de
@@ -3099,7 +3180,7 @@ cases:
   expected:
     target: accessibility-specialist
     tier_escalation: false
-- id: rk-accessibility-specialist-05
+- id: rk-accessibility-specialist-07
   role: accessibility-specialist
   category: keyword
   lang: de
@@ -3108,7 +3189,7 @@ cases:
   expected:
     target: accessibility-specialist
     tier_escalation: false
-- id: rk-accessibility-specialist-06
+- id: rk-accessibility-specialist-08
   role: accessibility-specialist
   category: keyword
   lang: de
@@ -3121,8 +3202,8 @@ cases:
   role: accessibility-specialist
   category: keyword
   lang: mixed
-  task: 'Please handle this: WCAG.'
-  source_keyword: WCAG
+  task: 'Please handle this: accessibility.'
+  source_keyword: accessibility
   expected:
     target: accessibility-specialist
     tier_escalation: false
@@ -3139,12 +3220,21 @@ cases:
   role: refactoring-specialist
   category: keyword
   lang: de
+  task: 'Bitte übernimm: refactoring.'
+  source_keyword: refactoring
+  expected:
+    target: refactoring-specialist
+    tier_escalation: false
+- id: rk-refactoring-specialist-02
+  role: refactoring-specialist
+  category: keyword
+  lang: de
   task: 'Bitte übernimm: strangler fig.'
   source_keyword: strangler fig
   expected:
     target: refactoring-specialist
     tier_escalation: false
-- id: rk-refactoring-specialist-02
+- id: rk-refactoring-specialist-03
   role: refactoring-specialist
   category: keyword
   lang: de
@@ -3153,7 +3243,7 @@ cases:
   expected:
     target: refactoring-specialist
     tier_escalation: false
-- id: rk-refactoring-specialist-03
+- id: rk-refactoring-specialist-04
   role: refactoring-specialist
   category: keyword
   lang: de
@@ -3162,7 +3252,7 @@ cases:
   expected:
     target: refactoring-specialist
     tier_escalation: false
-- id: rk-refactoring-specialist-04
+- id: rk-refactoring-specialist-05
   role: refactoring-specialist
   category: keyword
   lang: de
@@ -3171,7 +3261,7 @@ cases:
   expected:
     target: refactoring-specialist
     tier_escalation: false
-- id: rk-refactoring-specialist-05
+- id: rk-refactoring-specialist-06
   role: refactoring-specialist
   category: keyword
   lang: de
@@ -3184,8 +3274,8 @@ cases:
   role: refactoring-specialist
   category: keyword
   lang: mixed
-  task: 'Please handle this: strangler fig.'
-  source_keyword: strangler fig
+  task: 'Please handle this: refactoring.'
+  source_keyword: refactoring
   expected:
     target: refactoring-specialist
     tier_escalation: false
@@ -5152,153 +5242,6 @@ cases:
   expected:
     target: privacy-compliance-officer
     tier_escalation: true
-- id: rc-a11y-accessibility-specialist-de
-  role: accessibility-specialist
-  category: collision
-  lang: de
-  task: 'Audite die Komponente auf WCAG-Konformität. Stichwort: a11y.'
-  source_keyword: a11y
-  overlap_token: a11y
-  expected:
-    target: accessibility-specialist
-    tier_escalation: false
-- id: rc-a11y-accessibility-specialist-en
-  role: accessibility-specialist
-  category: collision
-  lang: mixed
-  task: 'Request: Audite die Komponente auf WCAG-Konformität. Keyword: a11y.'
-  source_keyword: a11y
-  overlap_token: a11y
-  expected:
-    target: accessibility-specialist
-    tier_escalation: false
-- id: rc-a11y-e2e-tester-de
-  role: e2e-tester
-  category: collision
-  lang: de
-  task: 'Führe einen E2E-Browser-Test für den Login-Flow aus. Stichwort: a11y.'
-  source_keyword: a11y
-  overlap_token: a11y
-  expected:
-    target: e2e-tester
-    tier_escalation: false
-- id: rc-a11y-e2e-tester-en
-  role: e2e-tester
-  category: collision
-  lang: mixed
-  task: 'Request: Führe einen E2E-Browser-Test für den Login-Flow aus. Keyword: a11y.'
-  source_keyword: a11y
-  overlap_token: a11y
-  expected:
-    target: e2e-tester
-    tier_escalation: false
-- id: rc-a11y-ask
-  role: orchestrator
-  category: ambiguous
-  lang: de
-  task: 'Kümmere dich um: a11y.'
-  overlap_token: a11y
-  expected:
-    target: ASK
-    tier_escalation: false
-- id: rc-accessibility-accessibility-specialist-de
-  role: accessibility-specialist
-  category: collision
-  lang: de
-  task: 'Audite die Komponente auf WCAG-Konformität. Stichwort: accessibility.'
-  source_keyword: accessibility
-  overlap_token: accessibility
-  expected:
-    target: accessibility-specialist
-    tier_escalation: false
-- id: rc-accessibility-accessibility-specialist-en
-  role: accessibility-specialist
-  category: collision
-  lang: mixed
-  task: 'Request: Audite die Komponente auf WCAG-Konformität. Keyword: accessibility.'
-  source_keyword: accessibility
-  overlap_token: accessibility
-  expected:
-    target: accessibility-specialist
-    tier_escalation: false
-- id: rc-accessibility-e2e-tester-de
-  role: e2e-tester
-  category: collision
-  lang: de
-  task: 'Führe einen E2E-Browser-Test für den Login-Flow aus. Stichwort: Accessibility.'
-  source_keyword: Accessibility
-  overlap_token: accessibility
-  expected:
-    target: e2e-tester
-    tier_escalation: false
-- id: rc-accessibility-e2e-tester-en
-  role: e2e-tester
-  category: collision
-  lang: mixed
-  task: 'Request: Führe einen E2E-Browser-Test für den Login-Flow aus. Keyword: Accessibility.'
-  source_keyword: Accessibility
-  overlap_token: accessibility
-  expected:
-    target: e2e-tester
-    tier_escalation: false
-- id: rc-accessibility-ask
-  role: orchestrator
-  category: ambiguous
-  lang: de
-  task: 'Kümmere dich um: accessibility.'
-  overlap_token: accessibility
-  expected:
-    target: ASK
-    tier_escalation: false
-- id: rc-architektur-ideation-de
-  role: ideation
-  category: collision
-  lang: de
-  task: 'Erkunde Ideen für das Plugin-System. Stichwort: Architektur.'
-  source_keyword: Architektur
-  overlap_token: architektur
-  expected:
-    target: ideation
-    tier_escalation: false
-- id: rc-architektur-ideation-en
-  role: ideation
-  category: collision
-  lang: mixed
-  task: 'Request: Erkunde Ideen für das Plugin-System. Keyword: Architektur.'
-  source_keyword: Architektur
-  overlap_token: architektur
-  expected:
-    target: ideation
-    tier_escalation: false
-- id: rc-architektur-senior-developer-de
-  role: senior-developer
-  category: collision
-  lang: de
-  task: 'Triff die Architektur-Entscheidung für das Auth-Modul. Stichwort: Architektur.'
-  source_keyword: Architektur
-  overlap_token: architektur
-  expected:
-    target: senior-developer
-    tier_escalation: false
-- id: rc-architektur-senior-developer-en
-  role: senior-developer
-  category: collision
-  lang: mixed
-  task: 'Request: Triff die Architektur-Entscheidung für das Auth-Modul. Keyword: Architektur.'
-  source_keyword: Architektur
-  overlap_token: architektur
-  expected:
-    target: senior-developer
-    tier_escalation: false
-- id: rc-architektur-ask
-  role: orchestrator
-  category: ambiguous
-  lang: de
-  task: 'Kümmere dich um: architektur.'
-  overlap_token: architektur
-  expected:
-    target: ASK
-    tier_escalation: false
 - id: rc-audit-code-reviewer-de
   role: code-reviewer
   category: collision
@@ -5348,55 +5291,6 @@ cases:
   expected:
     target: ASK
     tier_escalation: false
-- id: rc-design-ideation-de
-  role: ideation
-  category: collision
-  lang: de
-  task: 'Erkunde Ideen für das Plugin-System. Stichwort: Design.'
-  source_keyword: Design
-  overlap_token: design
-  expected:
-    target: ideation
-    tier_escalation: false
-- id: rc-design-ideation-en
-  role: ideation
-  category: collision
-  lang: mixed
-  task: 'Request: Erkunde Ideen für das Plugin-System. Keyword: Design.'
-  source_keyword: Design
-  overlap_token: design
-  expected:
-    target: ideation
-    tier_escalation: false
-- id: rc-design-ui-ux-designer-de
-  role: ui-ux-designer
-  category: collision
-  lang: de
-  task: 'Erstelle das UI-Mockup für den Screen. Stichwort: Design.'
-  source_keyword: Design
-  overlap_token: design
-  expected:
-    target: ui-ux-designer
-    tier_escalation: false
-- id: rc-design-ui-ux-designer-en
-  role: ui-ux-designer
-  category: collision
-  lang: mixed
-  task: 'Request: Erstelle das UI-Mockup für den Screen. Keyword: Design.'
-  source_keyword: Design
-  overlap_token: design
-  expected:
-    target: ui-ux-designer
-    tier_escalation: false
-- id: rc-design-ask
-  role: orchestrator
-  category: ambiguous
-  lang: de
-  task: 'Kümmere dich um: design.'
-  overlap_token: design
-  expected:
-    target: ASK
-    tier_escalation: false
 - id: rc-post-mortem-incident-responder-de
   role: incident-responder
   category: collision
@@ -5443,55 +5337,6 @@ cases:
   lang: de
   task: 'Kümmere dich um: post-mortem.'
   overlap_token: post-mortem
-  expected:
-    target: ASK
-    tier_escalation: false
-- id: rc-refactoring-developer-de
-  role: developer
-  category: collision
-  lang: de
-  task: 'Implementiere das Feature X. Stichwort: Refactoring.'
-  source_keyword: Refactoring
-  overlap_token: refactoring
-  expected:
-    target: developer
-    tier_escalation: false
-- id: rc-refactoring-developer-en
-  role: developer
-  category: collision
-  lang: mixed
-  task: 'Request: Implementiere das Feature X. Keyword: Refactoring.'
-  source_keyword: Refactoring
-  overlap_token: refactoring
-  expected:
-    target: developer
-    tier_escalation: false
-- id: rc-refactoring-refactoring-specialist-de
-  role: refactoring-specialist
-  category: collision
-  lang: de
-  task: 'Modernisiere das Legacy-Modul mit Strangler-Fig. Stichwort: refactoring.'
-  source_keyword: refactoring
-  overlap_token: refactoring
-  expected:
-    target: refactoring-specialist
-    tier_escalation: false
-- id: rc-refactoring-refactoring-specialist-en
-  role: refactoring-specialist
-  category: collision
-  lang: mixed
-  task: 'Request: Modernisiere das Legacy-Modul mit Strangler-Fig. Keyword: refactoring.'
-  source_keyword: refactoring
-  overlap_token: refactoring
-  expected:
-    target: refactoring-specialist
-    tier_escalation: false
-- id: rc-refactoring-ask
-  role: orchestrator
-  category: ambiguous
-  lang: de
-  task: 'Kümmere dich um: refactoring.'
-  overlap_token: refactoring
   expected:
     target: ASK
     tier_escalation: false

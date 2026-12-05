@@ -31,9 +31,9 @@ roles:
     routing_patterns:
       keywords:
       - Bugfix
-      - Refactoring
       - Implementierung
       - Code schreiben
+      - small refactor
       examples:
       - "Implementiere das Feature X."
       - "Fixe den Bug in cache.py."
@@ -209,10 +209,10 @@ roles:
       orchestrator_only: false
     routing_patterns:
       keywords:
-      - Design
-      - Konzept
-      - Architektur
       - Idee
+      - Konzept
+      - product vision
+      - product idea
       examples:
       - "Erkunde Ideen für das Plugin-System."
     handoff:
@@ -355,8 +355,8 @@ roles:
       - End-to-End
       - Browser-Test
       - visuelle Regression
-      - Accessibility
-      - a11y
+      - browser accessibility
+      - browser a11y check
       examples:
       - "Führe einen E2E-Browser-Test für den Login-Flow aus."
     handoff:
