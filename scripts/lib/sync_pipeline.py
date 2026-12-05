@@ -1499,6 +1499,33 @@ def _provider_override_vars(
     return flags
 
 
+def _surface_unverified_notice(
+    providers, capabilities,
+) -> list:
+    """One deterministic warning line per active provider with unverified target surfaces.
+
+    Config-only: reads ``provider-capabilities.yaml`` data, never touches the
+    render/hash pipeline. A missing/malformed registry (``{}``) yields no lines.
+    """
+    from lib.consistency.surface_verification import unverified_surfaces
+
+    if not isinstance(capabilities, dict):
+        return []
+    lines = []
+    for provider in providers:
+        caps = capabilities.get(provider)
+        surfaces = unverified_surfaces(caps) if isinstance(caps, dict) else []
+        if not surfaces:
+            continue
+        lines.append(
+            "surface-unverified: {} {} (generated artifacts may be ignored; "
+            "see provider-capabilities.yaml surface_rationale)".format(
+                provider, ", ".join(surfaces)
+            )
+        )
+    return lines
+
+
 def _sync_stage_per_provider(
     agent_meta_root: Path, project_root: Path, config: dict,
     provider_config: dict, providers: list, variables: dict,
@@ -1547,6 +1574,12 @@ def _sync_stage_per_provider(
     )
     if _strict_notice:
         log.warning(_strict_notice)
+
+    _active_provider_names = [p for p in providers if is_provider_active(config, p)]
+    for _line in _surface_unverified_notice(
+        _active_provider_names, load_provider_capabilities(agent_meta_root)
+    ):
+        log.warning(_line)
 
     for provider in providers:
         pc = provider_config[provider]

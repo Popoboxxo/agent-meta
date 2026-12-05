@@ -27,6 +27,7 @@ if str(_SCRIPTS) not in sys.path:
 from lib.consistency.report import Severity, print_json_report, print_report
 from lib.consistency.temp_literals import (
     SYSTEM_TEMP_LITERAL_RE,
+    _is_relative_pin,
     check_temp_literals,
 )
 
@@ -299,3 +300,35 @@ def test_pattern_is_exported_for_the_single_source_guard() -> None:
     assert SYSTEM_TEMP_LITERAL_RE.search("%TEMP%\\x")
     for word in ("Template", "temporary", "attempt", "my/tmp/x", "tmp/"):
         assert not SYSTEM_TEMP_LITERAL_RE.search(word), word
+
+# --- #1445: the schema temp example uses the sink placeholder ---------------
+
+def _schema_temp_root_description() -> str:
+    import json
+    schema = json.loads(
+        (_REPO_ROOT / "config" / "project-config.schema.json").read_text(encoding="utf-8"))
+    node = (schema["properties"]["repo_containment"]["properties"]["tmp-sink"]
+            ["properties"]["system-temp-exception"]["properties"]["temp-root"])
+    return str(node["description"])
+
+
+def test_schema_temp_example_has_no_relative_basetemp_pin():
+    description = _schema_temp_root_description()
+    assert "{{TMP_SINK_ABS_PATH}}" in description
+    assert "--basetemp (" not in description
+    assert "/tmp/" not in description
+    assert _is_relative_pin("{{TMP_SINK_ABS_PATH}}/<user>/pytest-agent-meta") is False
+
+
+def test_allowlist_stays_empty_and_detectors_are_silent_on_the_schema():
+    allowlist = yaml.safe_load(
+        (_REPO_ROOT / ".meta-config" / "temp-literal-allowlist.yaml")
+        .read_text(encoding="utf-8"))["entries"]
+    assert allowlist == []
+    findings = check_temp_literals(_REPO_ROOT, _REPO_ROOT, {})
+    schema_findings = [
+        f for f in findings
+        if str(getattr(f, "file", "")).endswith("config/project-config.schema.json")
+    ]
+    assert schema_findings == []
+

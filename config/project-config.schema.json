@@ -3275,7 +3275,7 @@
                 "temp-root": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Optional absolute platform temp root for the pytest --basetemp (<temp-root>/<user>/pytest-agent-meta). Pins the rendered path independent of TMPDIR/TEMP/TMP. Validated lexically (POSIX or Windows drive/UNC absolute, outside project and tmp-sink). Only effective with enabled: true and pytest-basetemp: true. No default."
+                  "description": "Optional absolute platform temp root for the pytest --basetemp {{TMP_SINK_ABS_PATH}}/<user>/pytest-agent-meta. Pins the rendered path independent of TMPDIR/TEMP/TMP. Validated lexically (POSIX or Windows drive/UNC absolute, outside project and tmp-sink). Only effective with enabled: true and pytest-basetemp: true. No default."
                 }
               },
               "additionalProperties": false
