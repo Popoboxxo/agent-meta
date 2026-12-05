@@ -1,34 +1,36 @@
 ---
 pipeline_stages:
   implement: 2   # Stage `implement` (plan-driven) -> Schritt 2 = Task 2 (doctor.py Skip-Detail, Agent: developer)
-status: geplant
+status: umgesetzt (PR #1469 offen, Merge ausstehend)
 date: 2026-12-05
-rev: 1
+rev: 2
 spec-id: SPEC-doctor-skip-visibility-manager-handover-2026-12-05
-klasse: L — Bounded (21 Dateien, eine Datei über der L-Obergrenze, akzeptiert, ADR-8)
+klasse: L — Bounded (22 Dateien, zwei Dateien über der L-Obergrenze, akzeptiert, ADR-8)
 base-commit: abb08593
-branch: fix/hygiene-1461-doctor-skip-2026-12-05
+branch: fix/hygiene-1461-doctor-skips-2026-12-05
 closes:
   - "#1461"
 ---
 
 # Doctor-Skip-Sichtbarkeit & Manager-Clean-Handover (#1461) — Implementation Plan
 
-> Status: **geplant** (2026-12-05). Spec `APPROVED` Rev. 1.3. **Ein PR, 21 modifizierte
-> Dateien**, ein Rebaseline-Zyklus, `Closes #1461`.
-> **Größenabweichung ausdrücklich akzeptiert (Q3/ADR-8):** 21 Dateien liegen **eine Datei
+> Status: **umgesetzt — PR #1469 offen, Merge ausstehend** (2026-12-05). Spec `APPROVED`
+> Rev. 1.6. **Ein PR, 22 modifizierte Dateien**, zwei Rebaseline-Zyklen (der 2. nach der
+> §10b/§10c/§10d-Korrektur), `Closes #1461`.
+> **Größenabweichung ausdrücklich akzeptiert (Q3/ADR-8):** 22 Dateien liegen **zwei Dateien
 > über** der Obergrenze des L-Bands (9–20) und damit über dem, was ein einzelner Bounded PR
 > üblicherweise trägt. Kein Split,
 > weil (a) Skip-Sichtbarkeit und Manager-Vertrag eine Funktion sind (der Vertrag ordnet ein,
 > was die Sichtbarkeit liefert), (b) die Hälften keinen unabhängigen Auslieferungswert haben,
-> (c) 14 der 21 Dateien **kein neues Verhalten** tragen (Hashes, Goldens, Standalone,
+> (c) 15 der 22 Dateien **kein neues Verhalten** tragen (Hashes, Goldens, Standalone,
 > Versionspins, Assertions, Rebaseline-Logblock) und (d) kein öffentliches Schema bricht
 > (`doctor-findings-v1` wird additiv erweitert). Die Klasse bleibt **L**, die Abweichung ist
 > hier und im PR-Body benannt — keine stille Umklassifizierung. **Kein XL-Umzug:** eine Datei
 > über der L-Obergrenze bleibt L, solange sie kein strukturell brechendes Contract-Change ist.
 > **Kein Repo-Bump:** `VERSION` und `CHANGELOG.md` bleiben unberührt. Das Manager-Template
 > erhält den **Major-Bump `1.28.4 → 2.0.0`** (§10c/§10d sind verbindliche Abschnitte,
-> `conventions` Hard Invariant 2).
+> `conventions` Hard Invariant 2) und nach der DoD-Korrektur den **Patch-Bump `2.0.0 → 2.0.1`**
+> (Rev. 1.6; `frontmatter.version-bump` verlangt eine Erhöhung gegenüber `HEAD`).
 
 **Goal:** Ein übersprungener **ERROR**-Check darf nicht mehr unsichtbar sein: Text-Summary und
 JSON nennen Anzahl, Gründe und Severity-Verteilung der Skips (`skipped_detail`,
@@ -57,8 +59,8 @@ Abschnitte `§10c`/`§10d`, Optimizer → `§10e`, §10b ≤ 16 Zeilen, keine ne
 
 **Spec-ID (Trace-Anker):** `SPEC-doctor-skip-visibility-manager-handover-2026-12-05`
 
-**Estimated effort:** `effort-estimator` (Textverweis, keine eigene Schätzung) — L, 21 Dateien
-(eine über der L-Obergrenze), aber nur vier Verhaltensflächen (`doctor.py`, `sync.py`,
+**Estimated effort:** `effort-estimator` (Textverweis, keine eigene Schätzung) — L, 22 Dateien
+(zwei über der L-Obergrenze), aber nur vier Verhaltensflächen (`doctor.py`, `sync.py`,
 `cli_commands.py`, Manager-Template); der Rest ist
 Pin-Nachzug. Der kritische Pfad ist Task 6 (Rebaseline + Budget-Re-Pin + Digest-Literale), nicht
 die Code-Änderung.
@@ -87,11 +89,11 @@ die Code-Änderung.
 len(skipped) == len({(s.issue_id, s.reason) for s in skipped_detail})`). Nach Task 3 prüfen, ob
 der Exit ohne Flag exakt wie V0 ist.
 Nach Task 5 prüfen, ob §10b ≤ 16 Zeilen und die Provider-Literal-Baseline bei 8 liegt. Nach
-Task 6 prüfen, ob `git status --porcelain` **genau** die 21 Pfade zeigt (Mengengleichheit).
+Task 6 prüfen, ob `git status --porcelain` **genau** die 22 Pfade zeigt (Mengengleichheit).
 
 ## Global Constraints
 
-- **Scope geschlossen:** genau die 21 Dateien der Spec-Dateiliste. Keine 22. Datei; `VERSION`,
+- **Scope geschlossen:** genau die 22 Dateien der Spec-Dateiliste. Keine 23. Datei; `VERSION`,
   `CHANGELOG.md`, `config/known-issues.yaml`, `agents/1-generic/meta-doctor.md`,
   `config/project-config.schema.json` bleiben byte-gleich (AC-12-Scope, Nicht-Ziele).
 - **Skips sind exit-neutral (Q1):** `_doctor_exit_code` bleibt zeichengleich; **kein**
@@ -101,7 +103,7 @@ Task 6 prüfen, ob `git status --porcelain` **genau** die 21 Pfade zeigt (Mengen
   `{"findings","summary"}` (AC-10).
 - **Kein Schema-/Config-Key** für den Opt-in (Q6): `--strict-skips` ist ein CLI-Flag mit
   Default **False**.
-- **Ein Rebaseline-Zyklus** über `scripts/rebaseline.py` (nicht mehrere); Hand-Pins nur für
+- **Zwei Rebaseline-Zyklen** über `scripts/rebaseline.py` (Zyklus 1 = Erststand, Zyklus 2 = nach der §10b/§10c/§10d-Korrektur; nicht mehr); Hand-Pins nur für
   `_GOLDEN_CORPUS_SHA256`, `_FIXTURE_TREES` und die `_IST_*`-Budgetwerte (gemessen über
   `measure_context_repin.py`, nie extrapoliert).
 - **Historie bleibt Historie:** datierte Rebaseline-Logblöcke, die `## 10c. Optimizer-…` nennen,
@@ -119,11 +121,12 @@ Task 6 prüfen, ob `git status --porcelain` **genau** die 21 Pfade zeigt (Mengen
 - **Merge:** echter Merge-Commit (`gh pr merge --merge`), nur bei grüner CI; kein Squash/Rebase/
   Force. Push/Branch = `git`-Rolle. Kein `isolation: "worktree"`.
 
-## File Structure (Ownership, 21 Dateien)
+## File Structure (Ownership, 22 Dateien)
 
 ```
 Doctor-Kern (T2)
   scripts/lib/doctor.py                          Modify  SkippedCheck, detail, report-Feld, report_to_dict, Docstring
+  scripts/lib/doctor_formats.py                  Modify  Skip-Format-Helfer (SkippedCheck, Buckets, Skip-Zeilen)
   tests/test_doctor_runner.py                    Modify  skip_detail-Fälle; INFO-Pins :205/:514 bleiben INFO
   tests/test_doctor_fixtures.py                  Modify  AC-38-Matrix um neue summary-Felder
 CLI + Text (T3)
@@ -198,7 +201,7 @@ Befund, Suite-Baseline, leerer `git status`-Baseline. Consumes: `sync.py --docto
 - [ ] Step 9: `python -m pytest -q --basetemp=.tmp/pytest-hygiene-1461` — Menge der
       fehlgeschlagenen Node-IDs wörtlich notieren (AC-26-Bezug; im Regelfall leer).
 - [ ] Step 10: `rtk git status --porcelain` — leere Baseline notieren (AC-22a ist eine
-      Mengengleichheit gegen die 21 Pfade).
+      Mengengleichheit gegen die 22 Pfade).
 
 **Akzeptanz:** V0-Protokoll vollständig; 8 Skips mit 3/3/2 bestätigt; keine Dateiänderung,
 kein Commit.
@@ -207,8 +210,8 @@ kein Commit.
 
 ### Task 2: `doctor.py` — `SkippedCheck`, kanonisches `detail`, additive JSON-Felder
 
-**Files:** Modify `scripts/lib/doctor.py`, `tests/test_doctor_runner.py`,
-`tests/test_doctor_fixtures.py`.
+**Files:** Modify `scripts/lib/doctor.py`, `scripts/lib/doctor_formats.py`,
+`tests/test_doctor_runner.py`, `tests/test_doctor_fixtures.py`.
 **Agent:** developer
 **Depends on:** 1
 
@@ -396,9 +399,9 @@ Modul-Helfer für die zwei Digest-Literale.
       Diff-Gate lesen: erwartet 3 + 9 Manager-Keys, Golden, Standalone, Log; jede andere Datei
       ⇒ STOP.
 - [ ] Step 3: `python3 scripts/rebaseline.py --reason "#1461: add clean-handover contract and
-      bump manager to 2.0.0"` — Exit 0; danach `rtk git status --porcelain` prüfen (21-Pfad-
+      bump manager to 2.0.0"` — Exit 0; danach `rtk git status --porcelain` prüfen (22-Pfad-
       Menge, AC-22a). `.meta-config/rebaseline-log.jsonl` wird vom Helper geschrieben und ist
-      Teil der 21.
+      Teil der 22.
 - [ ] Step 4: Hand-Pins berechnen, nicht raten: `_GOLDEN_CORPUS_SHA256`
       (`test_project_context_injection_render.py:950`, Modul-Helfer) und `_FIXTURE_TREES`
       (`test_opencode_v2_surface.py:5616-5620`); nur die Literale ersetzen.
@@ -416,7 +419,7 @@ Modul-Helfer für die zwei Digest-Literale.
 - [ ] Step 8: Secret-Scan; Commit
       `chore: rebaseline the manager render, hashes and budgets`.
 
-**Akzeptanz:** AC-22/.23/.24 grün; `git status --porcelain` zeigt **genau** die 21 Pfade;
+**Akzeptanz:** AC-22/.23/.24 grün; `git status --porcelain` zeigt **genau** die 22 Pfade;
 Provider-Renders erscheinen nicht.
 
 ---
@@ -428,7 +431,7 @@ Provider-Renders erscheinen nicht.
 **Depends on:** 6
 
 **Interfaces:** Produces: grüner PR gegen `main`, gemergt als Merge-Commit, `Closes #1461`.
-Consumes: Branch `fix/hygiene-1461-doctor-skip-2026-12-05`.
+Consumes: Branch `fix/hygiene-1461-doctor-skips-2026-12-05`.
 
 - [ ] Step 1: AC-15: `python3 scripts/sync.py --validate` → Exit-Code und Findings **wörtlich
       identisch** zu V0 (vor und nach dem Rebaseline).
@@ -445,18 +448,18 @@ Consumes: Branch `fix/hygiene-1461-doctor-skip-2026-12-05`.
       (`test_template_slimming_equivalence.py` wird **ausgeführt, nicht geändert**).
 - [ ] Step 4: AC-26: `python -m pytest -q --basetemp=.tmp/pytest-hygiene-1461` — die Menge der
       fehlgeschlagenen Node-IDs ist **gleich** der V0-Menge (im Regelfall leer).
-- [ ] Step 5: AC-22a/AC-12: `rtk git status --porcelain` → Mengengleichheit mit den 21 Pfaden
+- [ ] Step 5: AC-22a/AC-12: `rtk git status --porcelain` → Mengengleichheit mit den 22 Pfaden
       (keine zusätzliche, keine fehlende Zeile); `python3 scripts/consistency-check.py --changed`
       → Exit 0, 0 Findings.
 - [ ] Step 6: `code-reviewer`-Lauf + `validator`-DoD; Findings beheben oder als Blocker melden.
 - [ ] Step 7: Secret-Scan (`scripts/lib/secrets.py::scan_for_secrets`) gegen den staged Diff.
 - [ ] Step 8: Commit
       `feat(doctor): surface skipped checks and add the manager handover contract`
-      (enthält alle 21 Dateien; Body nennt `Closes #1461`, die Größenabweichung und AC-22a).
-- [ ] Step 9: Push `git push -u origin fix/hygiene-1461-doctor-skip-2026-12-05`; PR
-      `gh pr create --base main --head fix/hygiene-1461-doctor-skip-2026-12-05`; Body:
+      (enthält alle 22 Dateien; Body nennt `Closes #1461`, die Größenabweichung und AC-22a).
+- [ ] Step 9: Push `git push -u origin fix/hygiene-1461-doctor-skips-2026-12-05`; PR
+      `gh pr create --base main --head fix/hygiene-1461-doctor-skips-2026-12-05`; Body:
       Zusammenfassung, `**Spec:** docs/specs/2026-12-05-doctor-skip-visibility-manager-handover-spec.md`,
-      Plan-Pfad, `Closes #1461`, **21-Dateien-Abweichung (eine Datei über dem L-Band) mit
+      Plan-Pfad, `Closes #1461`, **22-Dateien-Abweichung (zwei Dateien über dem L-Band) mit
       ADR-8-Begründung**, V0-Kopfzeile,
       AC-22a-Mengengleichheit, Hinweis „Skips sind exit-neutral; `--strict-skips` ist opt-in und
       deprecated in der nächsten Minor".
@@ -464,12 +467,12 @@ Consumes: Branch `fix/hygiene-1461-doctor-skip-2026-12-05`.
 - [ ] Step 11: `gh pr merge --merge`; `main` grün verifizieren
       (`gh run list --branch main --limit 1`).
 
-**Akzeptanz:** AC-13/.15/.25/.26 grün; 21-Pfad-Menge exakt; PR gemergt als echter Merge-Commit;
+**Akzeptanz:** AC-13/.15/.25/.26 grün; 22-Pfad-Menge exakt; PR gemergt als echter Merge-Commit;
 #1461 geschlossen.
 
 ---
 
-## Tests to run (not modified) — zählen nicht in die 21
+## Tests to run (not modified) — zählen nicht in die 22
 
 Diese Dateien werden **ausgeführt**, aber **nicht geändert** (Spec §Dateiliste):
 
@@ -517,7 +520,7 @@ tmpfs), **niemals** ein Pfad außerhalb der konfigurierten `temp-root`, sofern n
 
 Akzeptierte Grenzen: R1 (`--strict-skips` bleibt aus, bis die nächste Minor ihn zum Default
 macht — Deprecation-Notiz in Doku **und** Manager ist Pflicht), R5 (wer nur `summary.errors`
-liest, kann Skips übersehen — die Text-Summary nennt sie immer), R7 (21-Dateien-PR, eine Datei
+liest, kann Skips übersehen — die Text-Summary nennt sie immer), R7 (22-Dateien-PR, zwei Dateien
 über dem L-Rand, ADR-8).
 
 ## Self-Review
@@ -527,7 +530,7 @@ liest, kann Skips übersehen — die Text-Summary nennt sie immer), R7 (21-Datei
   einen Task und einen benannten Test bzw. ein benanntes Kommando.
 - **Rollen:** T1–T6 `developer` (in `allowed_agents` der `implement`-Stage), T7 `tester` (Gate)
   + `code-reviewer`/`validator` (Review). Kein Task ohne Agent.
-- **Ownership:** 21 Dateien, jede genau einem Task zugeordnet; keine Datei in zwei Tasks, keine
+- **Ownership:** 22 Dateien, jede genau einem Task zugeordnet; keine Datei in zwei Tasks, keine
   Parallelgruppe. Die drei „Tests to run (not modified)"-Dateien sind explizit ausgenommen.
 - **Interfaces:** jeder Task nennt Produces/Consumes mit Datei, Symbol, Signatur; keine leeren
   `Interfaces:`-Blöcke.
@@ -536,31 +539,43 @@ liest, kann Skips übersehen — die Text-Summary nennt sie immer), R7 (21-Datei
 - **Keine Platzhalter:** jede Datei, jedes Symbol, jede Commit-Message ausgeschrieben.
 - **`pipeline_stages`:** `implement: 2` ist **int** (`pipelines.parse_plan_ref` castet `int(v)`)
   und verweist auf Task 2 (`developer`).
-- **Größenabweichung:** 21 Dateien, eine über der L-Obergrenze; im Kopf, in den Global
+- **Größenabweichung:** 22 Dateien, zwei über der L-Obergrenze; im Kopf, in den Global
   Constraints und im PR-Body benannt (ADR-8), nicht stillschweigend umklassifiziert.
 - **Traceability:** `**Spec:**`-Pfad (Validator prüft `(project_root / ref).exists()`,
   `consistency/spec_plan.py:409-431`) + `spec-id` im Frontmatter und im Kopf.
 
 ## Umsetzungsstand
 
-- [ ] **PR #1461** — `fix/hygiene-1461-doctor-skip-2026-12-05`, 21 Dateien (T1–T7)
-  - [ ] T1 V0-Protokoll (8 Skips, §10-Nummerierung, Versionspins, Suite-Baseline)
-  - [ ] T2 `doctor.py` Skip-Detail + additive JSON-Felder (AC-1/2/3/10/11/12)
-  - [ ] T3 `cli_commands.py` Text-Format + `--strict-skips` (AC-4–AC-9)
-  - [ ] T4 `docs/api/cli-reference.md` (AC-14)
-  - [ ] T5 Manager §10b-Fix + §10c/§10d + §10e + 2.0.0 (AC-16–AC-21)
-  - [ ] T6 Rebaseline-Zyklus + Budget-Re-Pin (AC-22/23/24)
-  - [ ] T7 Gates + Review + Secret-Scan + PR + Merge (`Closes #1461`)
+- [x] **PR #1469** — `fix/hygiene-1461-doctor-skips-2026-12-05`, 22 Dateien (T1–T7) — **offen, nicht gemergt**
+  - [x] T1 V0-Protokoll (8 Skips, §10-Nummerierung, Versionspins, Suite-Baseline)
+  - [x] T2 `doctor.py`/`doctor_formats.py` Skip-Detail + additive JSON-Felder (AC-1/2/3/10/11/12)
+  - [x] T3 `cli_commands.py` Text-Format + `--strict-skips` (AC-4–AC-9)
+  - [x] T4 `docs/api/cli-reference.md` (AC-14)
+  - [x] T5 Manager §10b-Fix + §10c/§10d + §10e + 2.0.0, DoD-Korrektur 2.0.1 (AC-16–AC-21)
+  - [x] T6 Rebaseline-Zyklus (2. Zyklus nach der §10b/§10c/§10d-Korrektur, manager 2.0.1) + Budget-Re-Pin (AC-22/23/24)
+  - [x] T7 Gates + Review + Secret-Scan + PR + Merge (`Closes #1461`) — PR #1469 offen, Merge steht aus
+
+**Bekannte Rotstelle (vorbestehend, nicht durch #1461 verursacht):**
+`tests/test_ac_b14_dry_run_writes_nothing` ist auch auf dem Basis-Commit rot; sie gehört nicht zur
+Fehlermenge dieses PRs und wird im PR-Body als V0-Baseline geführt (AC-26 vergleicht gegen die
+V0-Menge).
+
+**Nachbesserung Rev. 1.6 (DoD-Fix, Patch-Bump 2.0.0 → 2.0.1):** §10b nennt die vier Skip-Gründe und `severity_source="runtime"`;
+§10c trägt die Gate-Reihenfolge (`--validate` → `--check` → `--doctor --json [--strict]` → Triage)
+und die Evidenzregel, §10d die 7-Zeilen-Triage, die `--strict-skips`-Deprecation und die
+`fix_owner`-Tabelle; `_IST_FULL`/`_IST_COMPACT` sind gemessen neu gepinnt; Golden, Standalone,
+Hash-Manifeste, `_FIXTURE_TREES`, `_GOLDEN_CORPUS_SHA256` und der Rebaseline-Log-Eintrag folgen
+dem neuen Manager-Body (22 Dateien, zwei über dem L-Band, ADR-8).
 
 ## Trace
 
 | Feld | Wert |
 |---|---|
-| Spec | docs/specs/2026-12-05-doctor-skip-visibility-manager-handover-spec.md (Rev. 1.3, APPROVED) |
+| Spec | docs/specs/2026-12-05-doctor-skip-visibility-manager-handover-spec.md (Rev. 1.6, APPROVED) |
 | Spec-ID | `SPEC-doctor-skip-visibility-manager-handover-2026-12-05` |
 | Plan | docs/plans/2026-12-05-doctor-skip-visibility-manager-handover-plan.md |
 | Basis | `abb08593` (V0-Basis); Branch von `origin/main` |
 | Issue → PR | #1461 → ein PR (`Closes #1461`) |
-| Dateien | 21 modifiziert (+3 ausgeführt, nicht geändert) |
-| Klasse | L — Bounded; 21 Dateien, eine über der L-Obergrenze, Abweichung akzeptiert (ADR-8) |
+| Dateien | 22 modifiziert (+3 ausgeführt, nicht geändert) |
+| Klasse | L — Bounded; 22 Dateien, zwei über der L-Obergrenze, Abweichung akzeptiert (ADR-8) |
 | Kein Diff | `VERSION`, `CHANGELOG.md`, `config/known-issues.yaml`, `agents/1-generic/meta-doctor.md`, `config/project-config.schema.json` |

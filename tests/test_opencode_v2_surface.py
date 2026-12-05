@@ -5617,9 +5617,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # slimming-golden (1f5ba69a.. -> 077c299a..) and ac01-baseline (1b2ccbd8.. -> ff7ae09b..,
 # 9 manager hash keys) recomputed from the rebaselined bytes with `_fixture_tree_sha256`;
 # compact-golden unchanged.
+# #1461 cycle 2 (corrected §10b skip reasons + severity_source, §10c gate order/evidence,
+# §10d triage/fix_owner; manager 2.0.1): slimming-golden (077c299a.. -> 611d7259..) and
+# ac01-baseline (ff7ae09b.. -> 96b7f64f.., the same 9 manager hash keys) recomputed from the
+# rebaselined bytes with `_fixture_tree_sha256`; compact-golden unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "ff7ae09bfc448f341ad033aef8386d1ea3a35ba498d5f375232eb8a0a5145d05",
-    "slimming-golden": "077c299a73c5338a6ffe44eb97de172028a4144f3b25f28ee44e84731e7b1c36",
+    "ac01-baseline": "96b7f64f9a50eeb901ceda07aab70360ff706bb94baa2ba932367ebc6eba41ac",
+    "slimming-golden": "611d7259ce21bd1309eb13428d08e2fc6bb96c97368291c24be45d9b987952f2",
     "compact-golden": "c56ad050e5b1d89e579882723ceb306813deaa75825381c626b0cbc770d30e15",
 }
 
