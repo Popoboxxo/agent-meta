@@ -199,6 +199,10 @@ capabilities:
       mcp: UNVERIFIED
       workspace_agents_autoload: UNVERIFIED
       context_file: DOCUMENTED
+    surface_rationale:
+      commands: "No runtime probe has exercised a generated .claude/commands file; the command loader is not verified against a live session."
+      mcp: "No runtime probe connects a generated .mcp.json entry to a live MCP server, so transport and auth behaviour stay unverified."
+      settings: "No runtime probe loads a generated .claude/settings.json in a live session; hook and permission effects are unobserved."
     legacy_artifacts: []
     agent_config_format: markdown
     description: "Vollständige Agent-Orchestrierung mit nativen Tool-Calls und Hooks."
@@ -282,6 +286,11 @@ capabilities:
       mcp: UNVERIFIED
       workspace_agents_autoload: UNVERIFIED
       context_file: VERIFIED-RUNTIME
+    surface_rationale:
+      commands: "No runtime probe executes a generated .opencode/commands file; the command loader is not verified against a live OpenCode session."
+      skills: "No runtime probe confirms that OpenCode discovers a generated skill directory; the discovery path stays unverified."
+      settings: "No runtime probe loads a generated OpenCode config/settings file in a live session; effective settings are unobserved."
+      mcp: "No runtime probe connects a generated OpenCode MCP entry to a live server, so transport and auth behaviour stay unverified."
     legacy_artifacts: []
     agent_config_format: markdown
 
@@ -366,6 +375,11 @@ capabilities:
       mcp: UNVERIFIED
       workspace_agents_autoload: UNVERIFIED
       context_file: DOCUMENTED
+    surface_rationale:
+      commands: "No runtime probe executes a generated .gemini/commands TOML file; the Antigravity command loader is not verified at runtime."
+      skills: "No runtime probe confirms that Antigravity discovers a generated .gemini/skills tree; discovery stays unverified."
+      settings: "No runtime probe loads a generated Antigravity settings file in a live session; effective settings are unobserved."
+      mcp: "No runtime probe connects a generated Gemini MCP server entry to a live server; transport and auth stay unverified."
     legacy_artifacts: []
     agent_config_format: markdown
     description: "API-basierte Agent-Registrierung, ephemere Runtime."
