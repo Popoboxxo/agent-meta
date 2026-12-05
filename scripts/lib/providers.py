@@ -187,7 +187,13 @@ def _apply_surface_aux_selection(provider_config: dict) -> dict:
     - ``entry["surface-has-plugins"][<surface-version>]`` → flat
       ``entry["has_plugins"]`` (the capability flag of that surface);
     - ``entry["agent-transform"]["surface-model-patterns"][<surface-version>]``
-      → ``entry["agent-transform"]["model-pattern"]`` (the model-id contract).
+      → ``entry["agent-transform"]["model-pattern"]`` (the model-id contract);
+    - ``entry["agent-transform"]["surface-provenance-strip-fields"][<surface-version>]``
+      → **unioned** into ``entry["frontmatter_strip_fields"]`` (#1464): the keys
+      that leave the provider frontmatter and move into the single
+      ``agent-meta-provenance`` comment on that surface. Unioned, not replaced,
+      so an entry-level declaration survives; resolved BEFORE the model-pattern
+      block, whose ``continue`` would otherwise skip it (spec R4).
 
     The plugin maps are the C3 activation channel: the static ``has_plugins``
     stays ``false`` so a surface without an entry (``v1``) never resolves to
@@ -232,6 +238,35 @@ def _apply_surface_aux_selection(provider_config: dict) -> dict:
         transform = entry.get("agent-transform")
         if not isinstance(transform, dict):
             continue
+        # #1464 (IC-2a): the surface-scoped provenance strip map resolves INTO
+        # `frontmatter_strip_fields` — deliberately BEFORE the model-pattern
+        # block below, whose `continue` would otherwise skip this branch for
+        # every provider without `surface-model-patterns` (spec R4). The union
+        # is required because `strip_fields` has TWO consumers:
+        # `build_frontmatter` (which writes the single provenance comment) and
+        # the native v2 builder (which must not write a second one). Carrying
+        # the keys on a separate channel made `build_frontmatter` see only the
+        # quiet `reference_standards` default and emit NO comment at all
+        # (spec F1/N1).
+        provenance_map = transform.get("surface-provenance-strip-fields")
+        if isinstance(provenance_map, dict) and provenance_map:
+            selected_keys = provenance_map.get(surface_version)
+            if isinstance(selected_keys, (list, tuple)):
+                keys = [
+                    key for key in selected_keys
+                    if isinstance(key, str) and key
+                ]
+                if keys:
+                    declared = entry.get("frontmatter_strip_fields")
+                    unioned = (
+                        list(declared)
+                        if isinstance(declared, (list, tuple))
+                        else []
+                    )
+                    for key in keys:
+                        if key not in unioned:
+                            unioned.append(key)
+                    entry["frontmatter_strip_fields"] = unioned
         model_patterns = transform.get("surface-model-patterns")
         if not isinstance(model_patterns, dict) or not model_patterns:
             continue

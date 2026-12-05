@@ -36,12 +36,24 @@ sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 from lib.providers import (
     _SURFACE_OVERRIDE_KEYS,
     _apply_project_surface_overrides,
+    _apply_surface_aux_selection,
     _surface_version_warnings,
     load_providers_config,
+    resolve_frontmatter_strip_fields,
 )  # noqa: E402
 
 _SURFACE_FORMATS = {"v1": "opencode-json", "v2": "opencode-json-v2"}
 _SURFACE_MECHANISMS = {"v1": "opencode-native", "v2": "opencode-native-v2"}
+
+#: #1464: the agent-meta bookkeeping keys that leave the OpenCode v2 provider
+#: frontmatter and move into the single `agent-meta-provenance` comment.
+_PROVENANCE_STRIP_KEYS = [
+    "version",
+    "hint",
+    "prompt_mode",
+    "generated-from",
+    "based-on",
+]
 
 
 def _write_config(root: Path, providers: dict) -> None:
@@ -318,6 +330,162 @@ def test_override_helper_has_no_provider_name_literal():
     assert not offenders, (
         f"project override references provider name(s) {offenders}; "
         "override must stay data-driven"
+    )
+
+
+# ---------------------------------------------------------------------------
+# #1464 — surface-scoped provenance strip map
+# ---------------------------------------------------------------------------
+#
+# The map is the SAME channel the spec calls IC-1/IC-2a: `surface-version` value
+# -> frontmatter keys that must move into the `agent-meta-provenance` comment on
+# that surface. It resolves INTO `frontmatter_strip_fields` (both consumers see
+# it: `build_frontmatter` and the v2 builder) and is never a render-policy key.
+
+
+def _provenance_provider(version: str = "v1", keys: list[str] | None = None) -> dict:
+    """An OpenCode-like entry declaring the surface provenance strip map."""
+    entry = _surface_provider(_SURFACE_FORMATS, _SURFACE_MECHANISMS, version=version)
+    if keys is not None:
+        entry["agent-transform"]["surface-provenance-strip-fields"] = {
+            "v2": list(keys),
+        }
+    return entry
+
+
+def test_ac1464_1_map_is_declared_empty_in_the_shipped_registry():
+    """AC-1 (PR-1 half): the registry declares the key, activation stays `[]`.
+
+    PR-1 is render-neutral by contract: the key exists so the schema and the
+    resolver are exercised, but it carries no keys yet. PR-2 fills it.
+    """
+    transform = load_providers_config(_REPO_ROOT)["Opencode"]["agent-transform"]
+    assert "surface-provenance-strip-fields" in transform, (
+        "Opencode must declare agent-transform.surface-provenance-strip-fields"
+    )
+    assert transform["surface-provenance-strip-fields"] == {"v2": []}, (
+        "PR-1 introduces the channel without activating it; the v2 list is empty"
+    )
+
+
+def test_ac1464_1_map_is_declared_by_opencode_only():
+    """AC-1: no other provider declares the channel (scope is one surface)."""
+    registry = load_providers_config(_REPO_ROOT)
+    declaring = sorted(
+        name for name, entry in registry.items()
+        if isinstance(entry, dict)
+        and isinstance(entry.get("agent-transform"), dict)
+        and "surface-provenance-strip-fields" in entry["agent-transform"]
+    )
+    assert declaring == ["Opencode"], declaring
+
+
+def test_ac1464_2_v2_unions_the_map_into_frontmatter_strip_fields(tmp_path):
+    """AC-2: on v2 the keys reach `frontmatter_strip_fields` (both consumers)."""
+    _write_config(tmp_path, {"Opencode": _provenance_provider(
+        "v2", _PROVENANCE_STRIP_KEYS)})
+    cfg = load_providers_config(tmp_path)["Opencode"]
+    strip = cfg["frontmatter_strip_fields"]
+    assert strip == _PROVENANCE_STRIP_KEYS, (
+        "the map must be unioned into the runtime strip set, in declaration "
+        f"order; got {strip!r}"
+    )
+
+
+def test_ac1464_2_union_keeps_declared_keys_first_without_duplicates(tmp_path):
+    """AC-2: an existing entry survives; the union appends only new keys."""
+    entry = _provenance_provider("v2", _PROVENANCE_STRIP_KEYS)
+    entry["frontmatter_strip_fields"] = ["reference_standards", "version"]
+    _write_config(tmp_path, {"Opencode": entry})
+    strip = load_providers_config(tmp_path)["Opencode"]["frontmatter_strip_fields"]
+    assert strip == ["reference_standards", "version", "hint", "prompt_mode",
+                     "generated-from", "based-on"], strip
+
+
+def test_ac1464_3_v1_is_a_noop_for_the_map(tmp_path):
+    """AC-3: on v1 the map never resolves — the surface stays byte-frozen."""
+    _write_config(tmp_path, {"Opencode": _provenance_provider(
+        "v1", _PROVENANCE_STRIP_KEYS)})
+    cfg = load_providers_config(tmp_path)["Opencode"]
+    assert "frontmatter_strip_fields" not in cfg, (
+        "a v1 entry must not receive the v2-scoped strip keys"
+    )
+
+
+def test_ac1464_3_v1_keeps_a_declared_strip_list_untouched(tmp_path):
+    """AC-3: the v1 no-op must not disturb an entry-level strip declaration."""
+    entry = _provenance_provider("v1", _PROVENANCE_STRIP_KEYS)
+    entry["frontmatter_strip_fields"] = ["reference_standards"]
+    _write_config(tmp_path, {"Opencode": entry})
+    cfg = load_providers_config(tmp_path)["Opencode"]
+    assert cfg["frontmatter_strip_fields"] == ["reference_standards"]
+
+
+def test_ac1464_16_keep_fields_still_win_over_the_map(tmp_path):
+    """AC-16: `frontmatter-keep-fields` subtracts after the union (keep wins)."""
+    _write_config(tmp_path, {"Opencode": _provenance_provider(
+        "v2", _PROVENANCE_STRIP_KEYS)})
+    project = {"provider-options": {"Opencode": {
+        "frontmatter-keep-fields": ["version"],
+    }}}
+    resolved = resolve_frontmatter_strip_fields(
+        "Opencode", project, load_providers_config(tmp_path),
+    )
+    assert "version" not in resolved, (
+        "keep must still beat the surface map (resolver order: union, then keep)"
+    )
+    for key in ("hint", "prompt_mode", "generated-from", "based-on"):
+        assert key in resolved, key
+
+
+def test_ac1464_malformed_map_is_a_noop(tmp_path):
+    """Fail-safe: a non-dict map or non-string entries never raise."""
+    for bad_map in ("not-a-dict", {"v2": "not-a-list"}, {"v2": [1, None, ""]}, {}):
+        entry = _surface_provider(_SURFACE_FORMATS, _SURFACE_MECHANISMS, version="v2")
+        entry["agent-transform"]["surface-provenance-strip-fields"] = bad_map
+        _write_config(tmp_path, {"Opencode": entry})
+        cfg = load_providers_config(tmp_path)["Opencode"]
+        assert cfg.get("frontmatter_strip_fields", []) == [], (
+            f"malformed map {bad_map!r} must not add keys"
+        )
+
+
+def test_ac1464_map_is_provider_name_agnostic(tmp_path):
+    """No `if provider ==` branch: a never-registered name resolves the same."""
+    _write_config(tmp_path, {"FutureProvider": _provenance_provider(
+        "v2", _PROVENANCE_STRIP_KEYS)})
+    cfg = load_providers_config(tmp_path)["FutureProvider"]
+    assert cfg["frontmatter_strip_fields"] == _PROVENANCE_STRIP_KEYS
+
+
+def test_ac1464_resolver_helper_has_no_provider_name_literal():
+    """The resolver stays data-driven (no registered provider name in source)."""
+    registered = set(load_providers_config(_REPO_ROOT).keys())
+    source = inspect.getsource(_apply_surface_aux_selection)
+    offenders = [
+        name for name in registered
+        if f'"{name}"' in source or f"'{name}'" in source
+    ]
+    assert not offenders, (
+        f"surface aux resolver references provider name(s) {offenders}"
+    )
+
+
+def test_ac1464_resolver_helper_has_no_surface_version_comparison():
+    """Selection is by VALUE lookup only — never `surface == "v2"`."""
+    source = inspect.getsource(_apply_surface_aux_selection)
+    tree = ast.parse(source)
+    offenders = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Compare)
+        and any(
+            isinstance(operand, ast.Constant) and operand.value in ("v1", "v2")
+            for operand in [node.left, *node.comparators]
+        )
+    ]
+    assert not offenders, (
+        "surface selection must look the version up as a dict key, "
+        f"not compare it; found {len(offenders)} comparison(s)"
     )
 
 

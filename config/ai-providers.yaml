@@ -558,6 +558,17 @@ providers:
         v2: '^[^/#\s]+/[^#\s]+(#[A-Za-z0-9._-]+)?$'
       # Allow-list source for the v2 native frontmatter fields (Spec §3.2, D1).
       surface-v2-fields: [system, permissions, steps, variant]
+      # #1464: agent-meta bookkeeping keys leave the v2 provider frontmatter and
+      # move into the single `agent-meta-provenance` comment (values preserved).
+      # v2-scoped so the v1 surface keeps its byte-frozen shape (OQ-8 / v1
+      # Freeze, ai-providers.yaml:434-438 / :548-550). Resolved by
+      # providers._apply_surface_aux_selection into `frontmatter_strip_fields`
+      # — BOTH strip consumers must see it (build_frontmatter writes the one
+      # comment; the v2 builder must not append a second).
+      # PR-1 introduces the channel WITHOUT activating it: the list stays empty
+      # so the default output is byte-identical. PR-2 fills it.
+      surface-provenance-strip-fields:
+        v2: []
       # Issue #1329: the `bash`/`shell` effect is selected by the declared
       # `subagent-shell` + `subagent-shell-verified-state` capability keys in
       # config/provider-capabilities.yaml (reuse of the #1113 flag mechanism).

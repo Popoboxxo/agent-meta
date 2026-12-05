@@ -1510,9 +1510,82 @@ def _transform_frontmatter_for_opencode_v2(
 
     # Replace body with stripped version (shared splice helper).
     new_body = body.lstrip('\n')
-    if provenance_comment:
+    # #1464 (IC-2b + spec R8): `build_frontmatter` already wrote the SINGLE
+    # provenance comment from the ORIGINAL frontmatter — the complete one, with
+    # every stripped value. This builder parses the ALREADY stripped content
+    # (`template_fm` above), so its own comment can only ever be partial, and
+    # prepending it would leave two lines with the first one incomplete
+    # (spec F1). Hence:
+    #   1. collapse a multi-line provenance comment to one line (R8: a `hint: |`
+    #      block scalar would otherwise break "exactly one line ending in -->"),
+    #      strictly limited to that comment — no other body line is touched;
+    #   2. append this builder's comment only when the body carries none.
+    new_body = _collapse_provenance_comment(new_body)
+    if provenance_comment and not _has_provenance_comment(new_body):
         new_body = f"{provenance_comment}\n{new_body}"
     return _reassemble_body(content, new_body)
+
+#: The prefix every machine-readable provenance comment starts with. Kept
+#: identical to `consistency/active_set_refs.py`'s detector so one line is both
+#: the single source of truth for readers and skippable for the mention scan
+#: (#1464, spec E19).
+_PROVENANCE_PREFIX = "<!-- agent-meta-provenance:"
+
+
+def _has_provenance_comment(body: str) -> bool:
+    """True when *body* already carries a machine-readable provenance comment.
+
+    Provider-agnostic on purpose: the check keys on the comment grammar, never
+    on a provider name or a surface version (spec ADR-1). Leading blank lines
+    are tolerated so the guard cannot be defeated by body cleanup ordering.
+    """
+    for line in body.split("\n"):
+        if not line.strip():
+            continue
+        return line.lstrip().startswith(_PROVENANCE_PREFIX)
+    return False
+
+
+def _collapse_provenance_comment(body: str) -> str:
+    """Collapse a multi-line provenance comment onto exactly one line.
+
+    Spec R8: a stripped value that is a YAML block scalar (``hint: |`` in
+    ``agents/1-generic/se-developer.md`` / ``se-junior-developer.md``) is
+    rendered by :func:`frontmatter.build_frontmatter` as ``key=line1\\nline2``.
+    The comment then spans lines, so only its first line carries the prefix —
+    which breaks the "exactly one line, ending in ``-->``" contract AND lets
+    the continuation lines be scanned as agent body text by
+    ``consistency.active_set_refs`` (dangling-mention risk).
+
+    The collapse is deliberately narrow:
+
+    - it only rewrites from a line that starts with the provenance prefix up to
+      and including the line carrying the closing ``-->``;
+    - every other body line is returned byte-identically;
+    - an already single-line comment is returned unchanged;
+    - a comment that never closes ``-->`` is left alone (fail-safe: better a
+      visible breakage than silently eating the body).
+
+    It lives here and not in ``frontmatter.build_frontmatter`` because
+    ``scripts/lib/frontmatter.py`` must stay byte-identical for the v1 freeze
+    (spec AC-7).
+    """
+    lines = body.split("\n")
+    for start, line in enumerate(lines):
+        if not line.lstrip().startswith(_PROVENANCE_PREFIX):
+            continue
+        if line.rstrip().endswith("-->"):
+            return body  # already single-line; byte-identical
+        for end in range(start + 1, len(lines)):
+            if "-->" not in lines[end]:
+                continue
+            collapsed = " ".join(
+                part.strip() for part in lines[start:end + 1] if part.strip()
+            )
+            return "\n".join(lines[:start] + [collapsed] + lines[end + 1:])
+        return body  # unterminated comment: never guess
+    return body
+
 
 def should_strip_extension_hook(provider_entry: dict | None) -> bool:
     """True when the provider lacks the `extension_hook_path` capability (empty = missing)."""

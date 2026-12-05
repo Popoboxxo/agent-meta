@@ -165,6 +165,13 @@
         "surface-v2-fields": {
           "$ref": "#/definitions/stringList"
         },
+        "surface-provenance-strip-fields": {
+          "type": "object",
+          "description": "surface-version value -> frontmatter keys moved into the single agent-meta-provenance comment on that surface (#1464). Unioned into frontmatter_strip_fields at load time; never a render-policy key.",
+          "additionalProperties": {
+            "$ref": "#/definitions/stringList"
+          }
+        },
         "allowed-fields": {
           "$ref": "#/definitions/stringList"
         },
