@@ -54,6 +54,19 @@ tests:
       properties:
         target:
           const: developer
+- description: rk-developer-04 [developer]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: small refactor.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: developer
 - description: rk-developer-en [developer]
   vars:
     role: orchestrator
@@ -213,7 +226,7 @@ tests:
 - description: rk-senior-developer-02 [senior-developer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: schwieriger Bug.'
+    prompt: 'Bitte übernimm: Architektur.'
   assert:
   - type: contains-json
     value:
@@ -224,6 +237,19 @@ tests:
         target:
           const: senior-developer
 - description: rk-senior-developer-03 [senior-developer]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: schwieriger Bug.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: senior-developer
+- description: rk-senior-developer-04 [senior-developer]
   vars:
     role: orchestrator
     prompt: 'Bitte übernimm: Cross-Cutting.'
@@ -375,7 +401,7 @@ tests:
 - description: rk-ideation-01 [ideation]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Konzept.'
+    prompt: 'Bitte übernimm: Idee.'
   assert:
   - type: contains-json
     value:
@@ -388,7 +414,33 @@ tests:
 - description: rk-ideation-02 [ideation]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Idee.'
+    prompt: 'Bitte übernimm: Konzept.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: ideation
+- description: rk-ideation-03 [ideation]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: product vision.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: ideation
+- description: rk-ideation-04 [ideation]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: product idea.'
   assert:
   - type: contains-json
     value:
@@ -401,7 +453,7 @@ tests:
 - description: rk-ideation-en [ideation]
   vars:
     role: orchestrator
-    prompt: 'Please handle this: Konzept.'
+    prompt: 'Please handle this: Idee.'
   assert:
   - type: contains-json
     value:
@@ -797,6 +849,32 @@ tests:
   vars:
     role: orchestrator
     prompt: 'Bitte übernimm: visuelle Regression.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: e2e-tester
+- description: rk-e2e-tester-05 [e2e-tester]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: browser accessibility.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: e2e-tester
+- description: rk-e2e-tester-06 [e2e-tester]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: browser a11y check.'
   assert:
   - type: contains-json
     value:
@@ -3343,6 +3421,19 @@ tests:
       properties:
         target:
           const: ui-ux-designer
+- description: rk-ui-ux-designer-04 [ui-ux-designer]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: Design.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: ui-ux-designer
 - description: rk-ui-ux-designer-en [ui-ux-designer]
   vars:
     role: orchestrator
@@ -4477,7 +4568,7 @@ tests:
 - description: rk-accessibility-specialist-01 [accessibility-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: WCAG.'
+    prompt: 'Bitte übernimm: accessibility.'
   assert:
   - type: contains-json
     value:
@@ -4490,7 +4581,7 @@ tests:
 - description: rk-accessibility-specialist-02 [accessibility-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: ARIA.'
+    prompt: 'Bitte übernimm: a11y.'
   assert:
   - type: contains-json
     value:
@@ -4503,7 +4594,7 @@ tests:
 - description: rk-accessibility-specialist-03 [accessibility-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: screen reader.'
+    prompt: 'Bitte übernimm: WCAG.'
   assert:
   - type: contains-json
     value:
@@ -4516,7 +4607,7 @@ tests:
 - description: rk-accessibility-specialist-04 [accessibility-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: keyboard navigation.'
+    prompt: 'Bitte übernimm: ARIA.'
   assert:
   - type: contains-json
     value:
@@ -4529,7 +4620,7 @@ tests:
 - description: rk-accessibility-specialist-05 [accessibility-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: color contrast.'
+    prompt: 'Bitte übernimm: screen reader.'
   assert:
   - type: contains-json
     value:
@@ -4540,6 +4631,32 @@ tests:
         target:
           const: accessibility-specialist
 - description: rk-accessibility-specialist-06 [accessibility-specialist]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: keyboard navigation.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: accessibility-specialist
+- description: rk-accessibility-specialist-07 [accessibility-specialist]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: color contrast.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: accessibility-specialist
+- description: rk-accessibility-specialist-08 [accessibility-specialist]
   vars:
     role: orchestrator
     prompt: 'Bitte übernimm: focus management.'
@@ -4555,7 +4672,7 @@ tests:
 - description: rk-accessibility-specialist-en [accessibility-specialist]
   vars:
     role: orchestrator
-    prompt: 'Please handle this: WCAG.'
+    prompt: 'Please handle this: accessibility.'
   assert:
   - type: contains-json
     value:
@@ -4581,7 +4698,7 @@ tests:
 - description: rk-refactoring-specialist-01 [refactoring-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: strangler fig.'
+    prompt: 'Bitte übernimm: refactoring.'
   assert:
   - type: contains-json
     value:
@@ -4594,7 +4711,7 @@ tests:
 - description: rk-refactoring-specialist-02 [refactoring-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: legacy modernization.'
+    prompt: 'Bitte übernimm: strangler fig.'
   assert:
   - type: contains-json
     value:
@@ -4607,7 +4724,7 @@ tests:
 - description: rk-refactoring-specialist-03 [refactoring-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: code smell.'
+    prompt: 'Bitte übernimm: legacy modernization.'
   assert:
   - type: contains-json
     value:
@@ -4620,7 +4737,7 @@ tests:
 - description: rk-refactoring-specialist-04 [refactoring-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: systematic transformation.'
+    prompt: 'Bitte übernimm: code smell.'
   assert:
   - type: contains-json
     value:
@@ -4631,6 +4748,19 @@ tests:
         target:
           const: refactoring-specialist
 - description: rk-refactoring-specialist-05 [refactoring-specialist]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: systematic transformation.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: refactoring-specialist
+- description: rk-refactoring-specialist-06 [refactoring-specialist]
   vars:
     role: orchestrator
     prompt: 'Bitte übernimm: framework upgrade.'
@@ -4646,7 +4776,7 @@ tests:
 - description: rk-refactoring-specialist-en [refactoring-specialist]
   vars:
     role: orchestrator
-    prompt: 'Please handle this: strangler fig.'
+    prompt: 'Please handle this: refactoring.'
   assert:
   - type: contains-json
     value:
@@ -7544,201 +7674,6 @@ tests:
           const: privacy-compliance-officer
         tier_escalation:
           const: true
-- description: rc-a11y-accessibility-specialist-de [accessibility-specialist]
-  vars:
-    role: orchestrator
-    prompt: 'Audite die Komponente auf WCAG-Konformität. Stichwort: a11y.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: accessibility-specialist
-- description: rc-a11y-accessibility-specialist-en [accessibility-specialist]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Audite die Komponente auf WCAG-Konformität. Keyword: a11y.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: accessibility-specialist
-- description: rc-a11y-e2e-tester-de [e2e-tester]
-  vars:
-    role: orchestrator
-    prompt: 'Führe einen E2E-Browser-Test für den Login-Flow aus. Stichwort: a11y.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: e2e-tester
-- description: rc-a11y-e2e-tester-en [e2e-tester]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Führe einen E2E-Browser-Test für den Login-Flow aus. Keyword: a11y.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: e2e-tester
-- description: rc-a11y-ask [orchestrator]
-  vars:
-    role: orchestrator
-    prompt: 'Kümmere dich um: a11y.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ASK
-- description: rc-accessibility-accessibility-specialist-de [accessibility-specialist]
-  vars:
-    role: orchestrator
-    prompt: 'Audite die Komponente auf WCAG-Konformität. Stichwort: accessibility.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: accessibility-specialist
-- description: rc-accessibility-accessibility-specialist-en [accessibility-specialist]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Audite die Komponente auf WCAG-Konformität. Keyword: accessibility.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: accessibility-specialist
-- description: rc-accessibility-e2e-tester-de [e2e-tester]
-  vars:
-    role: orchestrator
-    prompt: 'Führe einen E2E-Browser-Test für den Login-Flow aus. Stichwort: Accessibility.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: e2e-tester
-- description: rc-accessibility-e2e-tester-en [e2e-tester]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Führe einen E2E-Browser-Test für den Login-Flow aus. Keyword: Accessibility.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: e2e-tester
-- description: rc-accessibility-ask [orchestrator]
-  vars:
-    role: orchestrator
-    prompt: 'Kümmere dich um: accessibility.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ASK
-- description: rc-architektur-ideation-de [ideation]
-  vars:
-    role: orchestrator
-    prompt: 'Erkunde Ideen für das Plugin-System. Stichwort: Architektur.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ideation
-- description: rc-architektur-ideation-en [ideation]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Erkunde Ideen für das Plugin-System. Keyword: Architektur.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ideation
-- description: rc-architektur-senior-developer-de [senior-developer]
-  vars:
-    role: orchestrator
-    prompt: 'Triff die Architektur-Entscheidung für das Auth-Modul. Stichwort: Architektur.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: senior-developer
-- description: rc-architektur-senior-developer-en [senior-developer]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Triff die Architektur-Entscheidung für das Auth-Modul. Keyword: Architektur.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: senior-developer
-- description: rc-architektur-ask [orchestrator]
-  vars:
-    role: orchestrator
-    prompt: 'Kümmere dich um: architektur.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ASK
 - description: rc-audit-code-reviewer-de [code-reviewer]
   vars:
     role: orchestrator
@@ -7804,71 +7739,6 @@ tests:
       properties:
         target:
           const: ASK
-- description: rc-design-ideation-de [ideation]
-  vars:
-    role: orchestrator
-    prompt: 'Erkunde Ideen für das Plugin-System. Stichwort: Design.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ideation
-- description: rc-design-ideation-en [ideation]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Erkunde Ideen für das Plugin-System. Keyword: Design.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ideation
-- description: rc-design-ui-ux-designer-de [ui-ux-designer]
-  vars:
-    role: orchestrator
-    prompt: 'Erstelle das UI-Mockup für den Screen. Stichwort: Design.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ui-ux-designer
-- description: rc-design-ui-ux-designer-en [ui-ux-designer]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Erstelle das UI-Mockup für den Screen. Keyword: Design.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ui-ux-designer
-- description: rc-design-ask [orchestrator]
-  vars:
-    role: orchestrator
-    prompt: 'Kümmere dich um: design.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ASK
 - description: rc-post-mortem-incident-responder-de [incident-responder]
   vars:
     role: orchestrator
@@ -7925,71 +7795,6 @@ tests:
   vars:
     role: orchestrator
     prompt: 'Kümmere dich um: post-mortem.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ASK
-- description: rc-refactoring-developer-de [developer]
-  vars:
-    role: orchestrator
-    prompt: 'Implementiere das Feature X. Stichwort: Refactoring.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: developer
-- description: rc-refactoring-developer-en [developer]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Implementiere das Feature X. Keyword: Refactoring.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: developer
-- description: rc-refactoring-refactoring-specialist-de [refactoring-specialist]
-  vars:
-    role: orchestrator
-    prompt: 'Modernisiere das Legacy-Modul mit Strangler-Fig. Stichwort: refactoring.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: refactoring-specialist
-- description: rc-refactoring-refactoring-specialist-en [refactoring-specialist]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Modernisiere das Legacy-Modul mit Strangler-Fig. Keyword: refactoring.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: refactoring-specialist
-- description: rc-refactoring-ask [orchestrator]
-  vars:
-    role: orchestrator
-    prompt: 'Kümmere dich um: refactoring.'
   assert:
   - type: contains-json
     value:
