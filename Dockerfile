@@ -3,7 +3,13 @@
 # Dependencies: python:3.12-slim only. The server (scripts/fleet-server.py) imports
 # lib.fleet_protocol -> lib.redaction and nothing else outside the stdlib, so PyYAML
 # is NOT installed: PyYAML is a client-side requirement (sync/CLI), not a server one.
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+
+# Reproducible build: the documented build passes the last commit date (Git
+# `%ct`) so date-derived output stays byte-stable across rebuilds. Empty or
+# invalid values fall through safely in `_resolve_agent_meta_date`.
+ARG SOURCE_DATE_EPOCH
+ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
