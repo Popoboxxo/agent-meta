@@ -77,3 +77,52 @@ def test_allowlist_entries_have_reason_and_are_not_stale():
 def test_allowlist_only_shrinks():
     # Equality: the bound must be lowered together with every shrinkage.
     assert len(_config()["keyword_allow"]) == PHASE0_ALLOW_MAX
+
+# --- #1442: sharpened ambiguous keywords have exactly one owner -------------
+
+_APPROVED_OWNERS = {
+    "a11y": "accessibility-specialist",
+    "accessibility": "accessibility-specialist",
+    "architektur": "senior-developer",
+    "design": "ui-ux-designer",
+    "refactoring": "refactoring-specialist",
+}
+
+
+def test_ambiguous_tokens_have_exactly_one_active_owner():
+    """AC-1442.3: each shared token has exactly one keyword owner."""
+    keywords = _real_keywords()
+    for token, owner in _APPROVED_OWNERS.items():
+        owners = {
+            role for role, values in keywords.items()
+            if any(str(value).casefold() == token for value in values)
+        }
+        assert owners == {owner}, f"{token}: expected only {owner}, got {sorted(owners)}"
+
+
+def test_sharpened_roles_keep_their_approved_triggers():
+    """AC-1442.5: the three changed roles keep their final trigger lists.
+
+    ``accessibility-specialist`` and ``refactoring-specialist`` are the
+    unchanged owners and keep their full sets.
+    """
+    keywords = {
+        role: {str(value).casefold() for value in values}
+        for role, values in _real_keywords().items()
+    }
+    approved = {
+        "e2e-tester": {"e2e", "end-to-end", "browser-test", "visuelle regression",
+                       "browser accessibility", "browser a11y check"},
+        "ideation": {"idee", "konzept", "product vision", "product idea"},
+        "developer": {"bugfix", "implementierung", "code schreiben", "small refactor"},
+    }
+    for role, expected in approved.items():
+        assert expected <= keywords[role], (
+            f"{role}: missing {sorted(expected - keywords[role])}")
+    assert keywords["accessibility-specialist"] == {
+        "accessibility", "a11y", "wcag", "aria", "screen reader",
+        "keyboard navigation", "color contrast", "focus management"}
+    assert keywords["refactoring-specialist"] == {
+        "refactoring", "strangler fig", "legacy modernization", "code smell",
+        "systematic transformation", "framework upgrade"}
+

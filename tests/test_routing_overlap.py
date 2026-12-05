@@ -26,24 +26,13 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # the test also fails when an exception is stale (no longer overlapping) so the
 # exception set cannot silently weaken detection.
 KNOWN_KEYWORD_OVERLAPS: dict[str, frozenset[str]] = {
-    # accessibility-specialist and e2e-tester both legitimately gate on the
-    # same WCAG vocabulary; the audit surface differs (static a11y vs. E2E).
-    "a11y": frozenset({"accessibility-specialist", "e2e-tester"}),
-    "accessibility": frozenset({"accessibility-specialist", "e2e-tester"}),
-    # ideation explores architecture up-front; senior-developer decides it.
-    "architektur": frozenset({"ideation", "senior-developer"}),
-    # code-reviewer audits code; security-auditor audits security posture.
-    # Candidate for sharpening (IT-3 "audit" -> "security audit" vs. "code review").
+    # code-reviewer audits code; security-auditor (inactive) audits security posture.
     "audit": frozenset({"code-reviewer", "security-auditor"}),
-    # ideation and ui-ux-designer both own the generic word "Design".
-    "design": frozenset({"ideation", "ui-ux-designer"}),
-    # incident-responder and sre-engineer share the post-incident ritual.
+    # incident-responder and sre-engineer (inactive) share the post-incident ritual.
     "post-mortem": frozenset({"incident-responder", "sre-engineer"}),
-    # developer refactors; refactoring-specialist owns large transformations.
-    "refactoring": frozenset({"developer", "refactoring-specialist"}),
-    # database-engineer and knowledge-curator use "schema" in different domains.
+    # database-engineer (inactive) and knowledge-curator use "schema" in different domains.
     "schema": frozenset({"database-engineer", "knowledge-curator"}),
-    # se-developer and se-junior-developer split SE work by difficulty.
+    # se-developer and se-junior-developer (both inactive) split SE work by difficulty.
     "se leaf": frozenset({"se-developer", "se-junior-developer"}),
 }
 

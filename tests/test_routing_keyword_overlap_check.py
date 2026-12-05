@@ -33,7 +33,7 @@ def _tokens(findings):
     return sorted(f.message.split("'")[1] for f in findings)
 
 
-def test_all_roles_fixture_reports_all_nine_overlap_tokens():
+def test_all_roles_fixture_reports_all_known_overlap_tokens():
     root, active = _active("pall", all_gates=True)
     assert KNOWN_KEYWORD_OVERLAPS and all(r in active.routable
                                           for rs in KNOWN_KEYWORD_OVERLAPS.values() for r in rs)
@@ -41,7 +41,7 @@ def test_all_roles_fixture_reports_all_nine_overlap_tokens():
     assert all(f.check == "routing.keyword-overlap" and f.severity == Severity.INFO
                for f in findings)
     assert _tokens(findings) == sorted(KNOWN_KEYWORD_OVERLAPS)
-    assert len(findings) == 9
+    assert len(findings) == len(KNOWN_KEYWORD_OVERLAPS)
 
 
 def test_p10_reports_only_pairs_with_all_roles_active():
@@ -50,7 +50,13 @@ def test_p10_reports_only_pairs_with_all_roles_active():
     expected = sorted(tok for tok, roles in KNOWN_KEYWORD_OVERLAPS.items()
                       if len(roles & active.routable) >= 2)
     assert _tokens(findings) == expected
-    assert len(expected) < 9
+    # Non-vacuous discriminator: p10 has no overlap pair with BOTH roles active,
+    # but at least one pair has exactly one active role (audit), so the filter
+    # is exercised rather than trivially true.
+    assert expected == [], f"p10 unexpectedly requires both roles of {expected}"
+    assert any(len(roles & active.routable) == 1
+               for roles in KNOWN_KEYWORD_OVERLAPS.values()), (
+        "p10 must exercise the one-active-role filter")
     for f in findings:  # message role set must stay within the routable roles
         listed = f.message.split("routable roles:", 1)[1]
         roles = {r.strip() for r in listed.split(",")}
