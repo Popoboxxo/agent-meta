@@ -2,14 +2,14 @@
 
 > Status: APPROVED (2026-12-05)
 
-> **Revision:** 1.5 (2026-12-05) — Faktenkorrektur der Ist-Messung des implementierten Änderungssatzes:
-> **21 modifizierte Dateien** (nicht 20). Im implementierten Satz modifiziert sind **beide** —
-> `tests/test_doctor_fixtures.py` (AC-38-Matrix, Skip-Detail) und `tests/test_meta_doctor_role.py`
-> (§10b/§10c/§10d-Pins). Die Zahl steigt um **eins**, weil `test_meta_doctor_role.py` bereits als
-> Position 11 der Dateiliste geführt war und nur `test_doctor_fixtures.py` neu hinzukommt
-> (20 + 1 = 21). `tests/test_doctor_health.py` braucht **keine** Änderung.
+> **Revision:** 1.6 (2026-12-05) — Faktenkorrektur des implementierten Änderungssatzes:
+> **22 modifizierte Dateien** (nicht 21). Neu in der Dateiliste ist `scripts/lib/doctor_formats.py`
+> — der Skip-Format-Helfer (`SkippedCheck`, `skipped_by_severity`, die Skip-Zeilen), den T2 nutzt;
+> er trägt Verhalten und fehlte in Rev. 1.5. `tests/test_context_budgets.py` (Position 13, AC-23)
+> bleibt als modifizierte Datei enthalten. `tests/test_doctor_fixtures.py` (AC-38-Matrix) und
+> `tests/test_meta_doctor_role.py` (§10b/§10c/§10d-Pins) bleiben modifiziert.
 > **Klassifikation:** **L — Bounded**, **ein** PR. **Größenabweichung ausdrücklich akzeptiert:**
-> **21 modifizierte Dateien** liegen **eine Datei über** der Obergrenze des L-Bands (9–20,
+> **22 modifizierte Dateien** liegen **zwei Dateien über** der Obergrenze des L-Bands (9–20,
 > Master-Rule `spec-plan-workflow.md:29-34`) und damit über dem, was ein einzelner Bounded PR
 > üblicherweise trägt. Der Schnitt in zwei PRs wurde **verworfen** (Q3): eine kohärente Änderung,
 > deren Hälften keinen unabhängigen Wert haben, und **kein** Bruch eines öffentlichen Schemas.
@@ -20,14 +20,16 @@
 > liegen nicht vor. Die Dateizahl entsteht fast vollständig aus **Pin-Nachzug** (Hashes, Golden,
 > Standalone, Versionspins), nicht aus neuem Verhalten.
 > **Betroffener Bereich:** Doctor-Runner/-Ausgabe (`scripts/lib/doctor.py`,
-> `scripts/lib/cli_commands.py`, `scripts/sync.py` — Parser-Heimat des Flags,
-> `docs/api/cli-reference.md`) und das Manager-Template
+> `scripts/lib/doctor_formats.py`, `scripts/lib/cli_commands.py`, `scripts/sync.py` — Parser-Heimat
+> des Flags, `docs/api/cli-reference.md`) und das Manager-Template
 > (`agents/1-generic/agent-meta-manager.md`) mit seinen abgeleiteten versionierten Flächen.
-> **Umfang:** **21 modifizierte Dateien**, ein PR. Zusätzlich werden Tests **ausgeführt**, ohne
-> geändert zu werden — die Run-Liste steht am Ende der Dateiliste und zählt nicht in die 21.
+> **Umfang:** **22 modifizierte Dateien**, ein PR. Zusätzlich werden Tests **ausgeführt**, ohne
+> geändert zu werden — die Run-Liste steht am Ende der Dateiliste und zählt nicht in die 22.
 > **Versionsbump:** Repo-`VERSION`/`CHANGELOG.md` unberührt. Das Manager-Template erhält einen
-> **Major-Bump `1.28.4 → 2.0.0`**, weil §10c/§10d **verbindliche** Abschnitte sind
-> (`conventions` Hard Invariant 2: „Major: new mandatory section").
+> **Major-Bump `1.28.4 → 2.0.0`** (Erststand), weil §10c/§10d **verbindliche** Abschnitte sind
+> (`conventions` Hard Invariant 2: „Major: new mandatory section"); die DoD-Korrektur dieses
+> Vertrags ist der **Patch-Bump `2.0.0 → 2.0.1`** (Rev. 1.6; der `frontmatter.version-bump`-Check
+> verlangt eine Erhöhung gegenüber `HEAD`).
 > **Belege:** Repo-Messung über `abb08593` (V0-Basis) plus lokale Gegenprobe; jede
 > Datei:Zeilen-Angabe vor dem ersten Commit neu verifizieren (V0).
 > **Nicht in diesem Dokument:** Implementierung, Testcode, Plan (`docs/plans/…`),
@@ -43,6 +45,7 @@
 | 1.3 | 2026-12-05 | **Nutzerentscheidungen, bindend.** **Q1 = NEIN:** Skips ändern **nie** den Exit-Code — `strict_fails` aus `SkippedCheck`/JSON/Triage entfernt, alle skip-failenden ACs gestrichen. **Q2 = ja:** additive JSON-Felder, kein Finding pro Skip. **Q3 = EIN PR:** 20 Dateien als ausdrücklich akzeptierte Größenabweichung dokumentiert (ADR-8), kein stiller XL-Umzug. **Q4 = Spec-Default:** §10c/§10d, Optimizer → §10e. **Q5 = Re-Pin:** `full` + `compact` nach Messung. **Q6 = Übergangsfenster:** Default unverändert (`detector-unavailable` bleibt INFO, `--strict` bricht nie), Opt-in-Flag `--doctor --strict-skips` schaltet die künftig strenge Semantik frei; Deprecation-Notiz „wird in der nächsten Minor zum Default". Status → APPROVED. ACs 25 → **26**, ein PR. | Nutzerfreigabe 2026-12-05. |
 | 1.4 | 2026-12-05 | Faktenkorrektur: `_unavailable_finding` (`doctor.py:190-196`) setzt `severity_registry="INFO"` (nicht `""`); IC-A2, AC-7 und die `severity_source`/`severity_registry`-Beispiele korrigiert, Skip-Severity-Klasse default `INFO`. Flag-Heimat explizit `scripts/sync.py:375-379` (Parser) + `docs/api/cli-reference.md`-Zeile (`check_sync_cli_docs`, `docs.py:9-44`). `scripts/sync.py` in die Dateiliste aufgenommen, `tests/test_doctor_fixtures.py` → run-only: **Gesamtzahl bleibt 20**. | Messbefund (Review) + `docs.cli_reference`-Gate. |
 | 1.5 | 2026-12-05 | **Faktenkorrektur Ist-Messung: 21 modifizierte Dateien** (nicht 20). `tests/test_doctor_fixtures.py` (AC-38-Matrix, Skip-Detail) wandert von der Run-Liste in die Dateiliste (+1); `tests/test_meta_doctor_role.py` (§10b/§10c/§10d-Pins) war bereits Position 11 und bleibt modifiziert; `tests/test_doctor_health.py` braucht **keine** Änderung (bleibt run-only). AC-22(a)/(b) auf **21 Pfade** bzw. „übrige 14 Pfade", Deviationstext auf **eine Datei über** der L-Obergrenze (9–20). Status bleibt APPROVED, Klasse bleibt **L**. | Messbefund der Implementierung. |
+| 1.6 | 2026-12-05 | **Faktenkorrektur Ist-Messung: 22 modifizierte Dateien** (nicht 21). `scripts/lib/doctor_formats.py` (Skip-Format-Helfer: `SkippedCheck`, `skipped_by_severity`, Text-/JSON-Zeilen) kommt als Verhaltensdatei hinzu; `tests/test_context_budgets.py` (AC-23, Position 13) bleibt modifiziert. AC-22(a)/(b) auf **22 Pfade** bzw. „übrige 15 Pfade"; Deviationstext auf **zwei Dateien über** der L-Obergrenze (9–20). ADR-8, R7 und Q3 entsprechend. Klasse bleibt **L**, Status bleibt APPROVED. | Messbefund der Implementierung. |
 
 ## Problem
 
@@ -472,23 +475,28 @@ Ein PR; alle ACs laufen auf dem Branch gegen den Basis-Commit.
 - **AC-21** *(Version)* Given das Manager-Frontmatter und die drei Pins
   (`tests/test_test_environments_manager_recipe.py:29`,
   `tests/test_meta_optimizer_role.py:790`, `tests/test_release_checklist_texts.py:39`), Then steht
-  überall **`2.0.0`**; die Testnamen `test_version_is_1_28_1` (`:28`) und
-  `test_manager_version_bumped_to_1_28_1` (`:788`) sind auf `…_2_0_0` umbenannt.
+  überall **`2.0.1`** (Rev. 1.6: DoD-Korrektur des 2.0.0-Vertrags, Patch-Bump — der
+  `frontmatter.version-bump`-Check verlangt für jede geänderte Agent-Datei eine Erhöhung gegenüber
+  `HEAD`); die Testnamen `test_version_is_1_28_1` (`:28`) und
+  `test_manager_version_bumped_to_1_28_1` (`:788`) sind auf `…_2_0_1` umbenannt. Der Major-Sprung
+  `1.28.4 → 2.0.0` bleibt als Erststand dokumentiert; 2.0.1 trägt dieselben verbindlichen
+  §10c/§10d-Abschnitte mit korrigiertem Text.
 - **AC-22** *(Rebaseline, zweigeteilt)* Given der Branch, When `python3 scripts/sync.py --check`
   und `git status --porcelain` geprüft werden, Then gilt:
-  **(a) Erschöpfende Pfadmenge** — `git status --porcelain` enthält **genau** die 21 Pfade der
+  **(a) Erschöpfende Pfadmenge** — `git status --porcelain` enthält **genau** die 22 Pfade der
   Dateiliste (Mengengleichheit, keine zusätzliche, keine fehlende Zeile), `sync.py --check` ist
   Exit 0. Die Provider-Renders (`.claude/`, `.opencode/`, `.gemini/`, …) sind **generiert und
   gitignoriert** (`.gitignore:13,15,35`), erscheinen dort **nicht** und werden **nicht**
   committet.
-  **(b) Regenerierte Teilmenge** — innerhalb der 21 ändern sich generierte/gemessene Artefakte
+  **(b) Regenerierte Teilmenge** — innerhalb der 22 ändern sich generierte/gemessene Artefakte
   ausschließlich in diesen sieben Gruppen: 3 Manager-Keys in
   `.meta-config/generated-file-hashes.json`, 9 Manager-Keys in
   `tests/fixtures/ac01-baseline/hashes.json`, `standalone/agents/agent-meta-manager.md`,
   `tests/fixtures/slimming-golden/agent-meta-manager.md`, `_GOLDEN_CORPUS_SHA256`
   (`tests/test_project_context_injection_render.py:950`), `_FIXTURE_TREES`
   (`tests/test_opencode_v2_surface.py:5616-5620`), `.meta-config/rebaseline-log.jsonl`.
-  Die übrigen **14** Pfade sind Quell-/Teständerungen.
+  Die übrigen **15** Pfade sind Quell-/Teständerungen (u. a. `scripts/lib/doctor_formats.py` und
+  `tests/test_context_budgets.py`).
 - **AC-23** *(Context-Budget)* Given der Branch, When
   `python3 scripts/measure_context_repin.py --profile full` bzw. `--profile compact` läuft, Then
   sind `_IST_FULL` bzw. `_IST_COMPACT` aus dem **gemessenen** Ist neu gepinnt (kein
@@ -509,7 +517,7 @@ Ein PR; alle ACs laufen auf dem Branch gegen den Basis-Commit.
 
 ## Dateiliste
 
-Ein PR, **21 modifizierte Dateien**:
+Ein PR, **22 modifizierte Dateien** (die Nummern 1–21 bleiben stabil, Position 22 ist neu):
 
 1. `scripts/lib/doctor.py` — `SkippedCheck` (ohne `strict_fails`), kanonisches `detail`-Mapping,
    `DoctorReport.skipped_detail`, fünf Add-Stellen, `report_to_dict` additiv,
@@ -546,26 +554,30 @@ Ein PR, **21 modifizierte Dateien**:
 21. `tests/test_doctor_fixtures.py` — **AC-38-Matrix um Skip-Detail-Fälle erweitert**
     (`skipped_detail`/`skipped_by_severity`, Sortierung, Severity-Verteilung). Rev. 1.4 hatte die
     Datei als run-only geführt; sie trägt jetzt Assertions und ist damit modifiziert.
+22. `scripts/lib/doctor_formats.py` — **Skip-Format-Helfer** (Rev. 1.6): `SkippedCheck`,
+    `SKIP_SEVERITY_BUCKETS`, der Severity-Summary-Block und die Skip-Zeilen für Text und JSON
+    (IC-A1/A3/A4). Verhaltensragend, deshalb keine reine Pin-Datei.
 
-**Tests to run (not modified) — zählen nicht in die 21:**
+**Tests to run (not modified) — zählen nicht in die 22:**
 `tests/test_doctor_health.py` (**keine Änderung nötig**, wird nur ausgeführt),
 `tests/test_known_issues_registry.py`, `tests/test_template_slimming_equivalence.py`.
 
-**Größenabweichung (Q3, akzeptiert):** **21 modifizierte Dateien** liegen **eine Datei über** der
+**Größenabweichung (Q3, akzeptiert):** **22 modifizierte Dateien** liegen **zwei Dateien über** der
 Obergrenze des L-Bands (9–20) und damit über dem, was ein einzelner Bounded PR üblicherweise trägt.
 Sie werden **nicht** in zwei PRs geschnitten, weil (a) die Änderung eine kohärente Funktion ist
 (Skip-Sichtbarkeit + der Manager-Vertrag, der sie einordnet), (b) die Hälften keinen unabhängigen
 Auslieferungswert haben (Sichtbarkeit ohne Vertrag ist folgenlos; der Vertrag ohne Sichtbarkeit
-nennt nichts), (c) **14 der 21** Dateien **kein neues Verhalten** tragen (Pin-Nachzug,
+nennt nichts), (c) **15 der 22** Dateien **kein neues Verhalten** tragen (Pin-Nachzug,
 Versionspins, Assertions, Rebaseline-Logblock) und (d) **kein** öffentliches Schema bricht. Die
-Klasse bleibt **L**; die Abweichung ist hier und in ADR-8 dokumentiert, nicht stillschweigend
-umklassifiziert.
+Klasse bleibt **L** — es gibt **keine stille Umklassifizierung**: die Abweichung ist hier, in ADR-8
+und R7 ausdrücklich benannt.
 
-**Zähl-Nachweis (Rev. 1.5):** Gegenüber Rev. 1.4 kommt `tests/test_doctor_fixtures.py` hinzu
-(AC-38-Matrix, Skip-Detail — vorher run-only, jetzt mit Assertions); `tests/test_meta_doctor_role.py`
-stand bereits als Position 11 in der Liste und bleibt als modifiziert bestätigt (§10b/§10c/§10d-Pins);
-`tests/test_doctor_health.py` war schon in Rev. 1.4 nicht in der Dateiliste und bleibt
-„ausführen, nicht modifiziert". 20 + 1 = **21**.
+**Zähl-Nachweis (Rev. 1.6):** Gegenüber Rev. 1.5 kommt `scripts/lib/doctor_formats.py` hinzu
+(Skip-Format-Helfer, IC-A1/A3/A4 — er trug schon Skip-Detail und Buckets, war aber nicht gelistet);
+`tests/test_context_budgets.py` bleibt als Position 13 enthalten (AC-23, gemessener Re-Pin).
+`tests/test_doctor_fixtures.py` (Position 21) und `tests/test_meta_doctor_role.py` (Position 11,
+§10b/§10c/§10d-Pins) bleiben modifiziert; `tests/test_doctor_health.py` bleibt
+„ausführen, nicht modifiziert". 21 + 1 = **22**.
 
 ## V0 — Preflight
 
@@ -587,7 +599,7 @@ stand bereits als Position 11 in der Liste und bleibt als modifiziert bestätigt
 9. `python -m pytest -q` als Vollsuite-Baseline; die Menge der fehlgeschlagenen Node-IDs wörtlich
    notieren (Bezug AC-26).
 10. `git status --porcelain` **vor** dem ersten Commit als leere Baseline notieren — AC-22 (a) ist
-    eine Mengengleichheit gegen die 21 Pfade.
+    eine Mengengleichheit gegen die 22 Pfade.
 
 ## Risiken
 
@@ -613,9 +625,9 @@ stand bereits als Position 11 in der Liste und bleibt als modifiziert bestätigt
 - **R6 — Abschnitts-Umnummerierung.** `§10c` → `§10e` berührt das Template, einen funktionalen Pin
   (`:338`) und aktuelle Assertions-Texte; die datierten Logblöcke bleiben. Mitigation: AC-20,
   V0-4.
-- **R7 — Größenabweichung.** Ein einzelner 21-Dateien-PR liegt **eine Datei über** dem L-Rand; ein
-  Review kann ihn als faktisches XL lesen. Mitigation: ADR-8 begründet es explizit, und 14 der 21
-  Dateien sind Pin-Nachzug.
+- **R7 — Größenabweichung.** Ein einzelner 22-Dateien-PR liegt **zwei Dateien über** dem L-Rand; ein
+  Review kann ihn als faktisches XL lesen. Mitigation: ADR-8 begründet es explizit, und 15 der 22
+  Dateien sind Pin-/Assertion-Nachzug.
 
 ## Offene Fragen (entschieden, Q1–Q6)
 
@@ -626,8 +638,8 @@ stand bereits als Position 11 in der Liste und bleibt als modifiziert bestätigt
   *Entschieden:* **additiv** (`skipped_detail`, `skipped_by_severity`), kein Finding pro Skip
   (AC-11 hält 66).
 - **Q3 — Ein PR oder zwei?**
-  *Entschieden:* **ein** PR, **21** Dateien (gemessener Ist-Stand, Rev. 1.5; die Entscheidung
-  selbst lautete „ein PR"), **akzeptierte Größenabweichung** eine Datei über der L-Obergrenze
+  *Entschieden:* **ein** PR, **22** Dateien (gemessener Ist-Stand, Rev. 1.6; die Entscheidung
+  selbst lautete „ein PR"), **akzeptierte Größenabweichung** zwei Dateien über der L-Obergrenze
   (ADR-8).
 - **Q4 — Wohin die neuen Manager-Abschnitte?**
   *Entschieden:* `§10c`/`§10d` nach `§10b`, Optimizer → `§10e` (AC-20).
@@ -651,7 +663,7 @@ stand bereits als Position 11 in der Liste und bleibt als modifiziert bestätigt
 | **ADR-5** | #1461 | Übergangsfenster über **CLI-Flag** `--doctor --strict-skips` (Default aus, Parser `scripts/sync.py:375-379`, Doku-Pflicht `check_sync_cli_docs`) statt Projekt-Config-Key | Kein Schema-Change, keine Migration; Deprecation-Notiz „next minor" (R1) |
 | **ADR-6** | #1461 | Budgets werden gemessen neu gepinnt, nicht gekürzt | Ceilings wachsen; Delta-Liste im Re-Pin-Kommentar (AC-23) |
 | **ADR-7** | #1461 | F7 nicht ausgelöst: `doctor-findings-v1` wird additiv und schema-stabil erweitert (AC-10/AC-12) | L bleibt L; kein vorgelagertes Systemdesign |
-| **ADR-8** | #1461 | **Ein** PR mit **21** Dateien; Größenabweichung **eine Datei über** der L-Obergrenze **akzeptiert**, nicht umklassifiziert | Kohärente Funktion, 14 Pin-/Assertion-Dateien, kein Schema-Bruch; ein Rebaseline-Zyklus (R7) |
+| **ADR-8** | #1461 | **Ein** PR mit **22** Dateien; Größenabweichung **zwei Dateien über** der L-Obergrenze **akzeptiert**, nicht umklassifiziert | Kohärente Funktion, 15 Pin-/Assertion-Dateien, kein Schema-Bruch; ein Rebaseline-Zyklus (R7) |
 
 ## Trace-Anker
 

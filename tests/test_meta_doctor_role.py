@@ -305,17 +305,21 @@ def _top_level(text: str) -> bool:
     return depth == 0
 
 
-def test_10b_states_skips_are_exit_neutral():
-    """AC-18: the exit-code bullet no longer equates every skip with registry-invalid."""
+def test_10b_documents_skip_reasons_and_runtime_source():
+    """AC-18: four skip reasons, runtime source, INFO registry value, <= 16 lines."""
     body = _consumer_section()
     assert "skipped registry entry" not in body
+    assert len(body.strip().splitlines()) <= 16
+    for reason in ("`predicate`", "`fixed-in`", "`detector-unavailable`", "`registry-invalid`"):
+        assert reason in body, reason
+    assert 'severity_source == "runtime"' in body
+    assert "synthetic" in body.lower()
+    assert 'severity_registry == "INFO"' in body
+    assert "exit-neutral" in body.lower()
     line = next(ln for ln in body.splitlines() if ln.startswith("- Exit code"))
     low = line.lower()
     assert "findings only" in low
-    assert "never change the exit" in low
     assert "doctor.registry-invalid" in line and "--strict-skips" in line
-    assert "severity" in low and "reason" in low
-    assert len(body.strip().splitlines()) <= 16
 
 
 def test_10c_clean_handover_gate_order_is_unconditional():
@@ -325,39 +329,45 @@ def test_10c_clean_handover_gate_order_is_unconditional():
     assert _top_level(text[:heading_at]), "§10c must not sit inside a {{#if}} block"
     body = _section(r"10c\. Framework hygiene")
     positions = [body.index(fragment) for fragment in (
-        "sync.py --check", "sync.py --doctor", "--doctor --strict",
-        "consistency-check.py --changed")]
+        "sync.py --validate", "sync.py --check", "sync.py --doctor --json", "Triage")]
     assert positions == sorted(positions), positions
+    assert len(set(positions)) == 4, positions
     low = body.lower()
     assert "same turn" in low and "clean" in low
     assert "skipped" in low and "errors 0" in low        # "errors 0" is not a clean statement
+    assert "skipped_by_severity" in low
     assert "exit" in low and "neutral" in low
+    assert "file:line" in low                            # evidence rule
 
 
-def test_10c_triage_table_has_seven_rows():
-    """AC-17: exactly seven triage rows, incl. the strict-skips opt-in row."""
-    body = _section(r"10c\. Framework hygiene")
-    table = [ln for ln in body.splitlines()
+def test_10d_triage_table_has_seven_rows():
+    """AC-17: exactly seven triage rows, incl. the strict-skips opt-in note."""
+    body = _section(r"10d\. Triage and upstream")
+    triage = body.split("**`fix_owner`**")[0]
+    table = [ln for ln in triage.splitlines()
              if ln.startswith("| ") and not ln.startswith("|---")]
     rows = [ln for ln in table if "Case" not in ln]
     assert len(rows) == 7, rows
     joined = "\n".join(rows)
-    for needle in ("Consumer config", "Framework template", "Generated drift",
-                   "Finding `ERROR`", "Finding `WARNING`", "Skip `predicate`",
-                   "Skip `detector-unavailable`"):
+    for needle in ("Finding `ERROR`", "Finding `WARNING`", "Finding `INFO`",
+                   "Skip `predicate`, ERROR severity", "Skip `predicate`, WARNING/INFO",
+                   "Skip `detector-unavailable`", "Skip `registry-invalid`"):
         assert needle in joined, needle
-    assert "--strict-skips" in joined
+    assert "--strict-skips" in body and "next minor" in body
 
 
-def test_10d_upstream_path_covers_submodule_protection_and_all_routes():
-    """AC-17: §10d is unconditional, names the clone/PR/pin path and meta-feedback."""
+def test_10d_upstream_path_and_fix_owner_cover_all_routes():
+    """AC-17: §10d is unconditional, names all four fix_owner values and the upstream path."""
     text = _manager_text()
-    assert _top_level(text[:text.index("## 10d. Upstream repair path")])
-    body = _section(r"10d\. Upstream repair path")
+    assert _top_level(text[:text.index("## 10d. Triage and upstream repair path")])
+    body = _section(r"10d\. Triage and upstream")
     low = body.lower()
+    for owner in ("`agent-meta-manager`", "`framework-issue`", "`project-config`", "`agent-meta`"):
+        assert owner in body, owner
+    assert "without `--out`" in body                     # error path
     assert "submodule-protected" in low and ".agent-meta/" in body
     assert "Popoboxxo/agent-meta" in body
     for step in ("branch", "PR", "tag", "submodule pin"):
         assert step.lower() in low, step
     assert "meta-feedback" in body and "issue_id" in body
-    assert "file:line" in low or "`file:line`" in low
+    assert "file:line" in low

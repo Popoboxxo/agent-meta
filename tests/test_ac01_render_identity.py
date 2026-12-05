@@ -1228,10 +1228,31 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``agent-meta-manager`` artifact of all nine providers (``.md`` / ``.toml`` / ``.agent.md``).
   No rule, ``AGENTS.md``, ``context-hashes.json`` or other agent artifact changed, and
   ``AC01_EXCEPTIONS`` is NOT extended. Re-pinned once via ``scripts/rebaseline.py`` (one log
-  entry; gate/verify/idempotent ok). AC-T4: ``ac01-baseline`` ``1b2ccbd8..`` -> ``ff7ae09b..``,
+  entry; gate/idempotency ok, **verify skipped — pins checked manually**). AC-T4: ``ac01-baseline``
+  ``1b2ccbd8..`` -> ``ff7ae09b..``,
   ``slimming-golden`` ``1f5ba69a..`` -> ``077c299a..``, ``compact-golden`` unchanged;
   ``_GOLDEN_CORPUS_SHA256`` ``721a6662..`` -> ``7be99d73..`` (the manager golden is part of the
   corpus). ``_IST_FULL``/``_IST_COMPACT`` untouched: the growth stayed inside the 4 KB tolerance.
+- #1461 cycle 2 (DoD fix on PR #1469, 2026-12-05, ``agent-meta-manager`` 2.0.0 -> **2.0.1**,
+  patch: the 2.0.0 contract text corrected): the
+  clean-handover contract was corrected to the reviewed form — §10b now names the four skip
+  reasons (``predicate`` / ``fixed-in`` / ``detector-unavailable`` / ``registry-invalid``) and the
+  ``severity_source == "runtime"`` vs. ``severity_registry == "INFO"`` distinction; §10c carries
+  the gate order ``--validate`` -> ``--check`` -> ``--doctor --json [--strict]`` -> triage plus the
+  evidence rule; §10d carries the seven-row triage, the ``--strict-skips`` deprecation note and the
+  four-value ``fix_owner`` table (the old ``## 10d. Upstream repair path`` was merged into it).
+  Exactly **9 of 1232 hashes moved; 0 added/removed** — the per-provider ``agent-meta-manager``
+  artifact of all nine providers. No rule, ``AGENTS.md``, ``context-hashes.json`` or other agent
+  artifact changed, and ``AC01_EXCEPTIONS`` is NOT extended. Re-pinned via
+  ``scripts/rebaseline.py``; **verify skipped; pins checked manually** (the helper ran with
+  ``--skip-verify`` and its write mode refused the already-dirty artifacts, so every pin artifact
+  was re-derived with the harness helpers ``render_matrix_hashes`` / ``_fixture_tree_sha256`` /
+  ``_golden_corpus_digest``; this log carries ``verify: skipped`` rather than ``ok``). AC-T4:
+  ``ac01-baseline`` ``ff7ae09b..`` -> ``96b7f64f..``, ``slimming-golden`` ``077c299a..`` ->
+  ``611d7259..``, ``compact-golden`` unchanged; ``_GOLDEN_CORPUS_SHA256`` ``7be99d73..`` ->
+  ``f8cf1663..``. ``_IST_FULL``/``_IST_COMPACT`` re-pinned from a fresh measurement
+  (``measure_context_repin.py`` full + compact): the two new mandatory blocks exceed the 4 KB
+  tolerance on ``always-loaded``/``harness-roster`` (+4,911 B roster per provider).
 
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
