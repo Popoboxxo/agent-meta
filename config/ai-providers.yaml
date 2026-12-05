@@ -565,10 +565,8 @@ providers:
       # providers._apply_surface_aux_selection into `frontmatter_strip_fields`
       # — BOTH strip consumers must see it (build_frontmatter writes the one
       # comment; the v2 builder must not append a second).
-      # PR-1 introduces the channel WITHOUT activating it: the list stays empty
-      # so the default output is byte-identical. PR-2 fills it.
       surface-provenance-strip-fields:
-        v2: []
+        v2: [version, hint, prompt_mode, generated-from, based-on]
       # Issue #1329: the `bash`/`shell` effect is selected by the declared
       # `subagent-shell` + `subagent-shell-verified-state` capability keys in
       # config/provider-capabilities.yaml (reuse of the #1113 flag mechanism).

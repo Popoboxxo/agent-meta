@@ -353,19 +353,15 @@ def _provenance_provider(version: str = "v1", keys: list[str] | None = None) -> 
     return entry
 
 
-def test_ac1464_1_map_is_declared_empty_in_the_shipped_registry():
-    """AC-1 (PR-1 half): the registry declares the key, activation stays `[]`.
-
-    PR-1 is render-neutral by contract: the key exists so the schema and the
-    resolver are exercised, but it carries no keys yet. PR-2 fills it.
-    """
+def test_ac1464_1_map_declares_the_five_bookkeeping_keys():
+    """AC-1: the shipped registry activates exactly the five bookkeeping keys."""
     transform = load_providers_config(_REPO_ROOT)["Opencode"]["agent-transform"]
     assert "surface-provenance-strip-fields" in transform, (
         "Opencode must declare agent-transform.surface-provenance-strip-fields"
     )
-    assert transform["surface-provenance-strip-fields"] == {"v2": []}, (
-        "PR-1 introduces the channel without activating it; the v2 list is empty"
-    )
+    assert transform["surface-provenance-strip-fields"] == {
+        "v2": ["version", "hint", "prompt_mode", "generated-from", "based-on"],
+    }, "the v2 list is the approved five-key set, in declaration order"
 
 
 def test_ac1464_1_map_is_declared_by_opencode_only():
