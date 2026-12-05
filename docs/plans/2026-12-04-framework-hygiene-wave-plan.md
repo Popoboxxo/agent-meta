@@ -56,7 +56,7 @@ refs:
 Rollen-Nennungen in aktiven Templates dauerhaft verhindert; (#1442) fünf geteilte
 Routing-Token auf je genau einen aktiven Eigentümer schärfen, sprachneutral; (#1443) Issue
 mit Messbegründung schließen, kein Code; (#1444) 11 unverifizierte Surfaces begründen und als
-Build-Zeit-Warnung sichtbar machen (Warning-Zähler 11 → 14); (#1445) `consistency-check.py`
+Build-Zeit-Warnung sichtbar machen (Warning-Zähler 5 → 8 nach #1441); (#1445) `consistency-check.py`
 auf 0 Warnings bringen (Changelog-Scope + Schema-Wortlaut).
 
 **Architecture:** Vier lokal begründete Eingriffe plus eine Issue-Schließung, in sechs
@@ -184,11 +184,15 @@ Summe 42 + 15 + 10 = 67 = 66 Body-Nennungen (13 Templates) + 1 `validator.md`-Ne
 | A1c | dito | `--check` Exit 0; Body-INFOs nur noch aus Batch 3 (10); Delta exakt 19 |
 | A1d | dito + `inactive_role_mentions(REPO_ROOT) == []` | `--check` Exit 0, `dangling-mention` **0** und `-frontmatter` **0** (AC-1441.1); Standalone Exit 0; Delta exakt 15 |
 | B | `--check`; `--doctor`; `rebaseline.py --check-only`; AC-1442.9-Menge; Vollsuite | `routing.keyword-overlap` = 0 (AC-1442.1); kein `doctor.routing-keyword-overlap-active` (AC-1442.2); Delta exakt 18 (AC-1442.8) |
-| C | `--check`; `--doctor`; `consistency-check.py`; `consistency-check.py --changed`; Vollsuite | `--check` `14 warning(s)` inkl. 3 `surface-unverified` (AC-1444.5/.6); `--doctor` 11 `surface-unverified` (AC-1444.4); Consistency beide 0 Warnings (AC-1445.1) |
+| C | `--check`; `--doctor`; `consistency-check.py`; `consistency-check.py --changed`; Vollsuite | `--check` `8 warning(s)` = 5 nach #1441 + 3 `surface-unverified` (AC-1444.5/.6); `--doctor` 11 `surface-unverified` (AC-1444.4); Consistency beide 0 Warnings (AC-1445.1) |
 | Welle | AC-W.1-Kette + Vollsuite | alle Exit 0; AC-W.1/.2/.3 |
 
 Die Vollsuite (`python -m pytest -q`) läuft in **jedem** Gate-Task, nicht nur am Wellenende:
 die Datei-Teil Mengen der ACs haben R3-1 (`standalone/` unsichtbar für `--check`) verdeckt.
+
+> **Gate-Korrektur (Spec Rev. 1.5, 2026-12-05):** Die C-Erwartung ist `8 warning(s)` (5 nach
+> #1441 + 3 Surface-Warnungen), nicht 14 — die 6 `dangling-mention-frontmatter`-WARNINGS
+> entfallen bereits mit #1441. `doctor.surface-unverified` bleibt 11.
 
 ## File Structure (Ownership)
 
@@ -759,8 +763,8 @@ Emission einmal pro Lauf im Bereich `sync_pipeline.py:1540-1555`, `log.warning(.
       Zeilen, deterministisch); Pre-Fix-Rot AC-1444.5 (`grep -c` = 0).
 - [ ] Step 2: Implementieren; leerer `providers`-Iterator ⇒ keine Warnung, kein Fehler;
       kein Render-/Hash-/Datei-Effekt.
-- [ ] Step 3: `--check 2>&1 | grep -c "surface-unverified"` → 3; Summary `14 warning(s)`
-      (AC-1444.6); `--doctor` bleibt 11.
+- [ ] Step 3: `--check 2>&1 | grep -c "surface-unverified"` → 3; Summary `8 warning(s)`
+      = 5 + 3 (AC-1444.6, Spec Rev. 1.5); `--doctor` bleibt 11.
 - [ ] Step 4: `pytest -q tests/test_surface_verified_signal.py` — grün (AC-1444.7).
 - [ ] Step 5: Secret-Scan; Commit `fix(sync): surface unverified provider surfaces at
       build time`.
@@ -840,7 +844,7 @@ IC-1445-1) — `_ARTIFACT_ROOTS = ("agents/", "commands/")`, Basename mit führe
 **Depends on:** 25
 
 - [ ] Step 1: AC-1445.7-Menge — grün.
-- [ ] Step 2: `--check` → `14 warning(s)`, 3 `surface-unverified`; `--doctor` → 11.
+- [ ] Step 2: `--check` → `8 warning(s)` (5 + 3), 3 `surface-unverified`; `--doctor` → 11.
 - [ ] Step 3: `consistency-check.py` und `--changed` → Exit 0, 0 Warnings/Errors.
 - [ ] Step 4: Vollsuite; Review-Loop; DoD; Secret-Scan; Push + PR
       (`Closes #1444, #1445`), Delta 8.
@@ -860,7 +864,7 @@ IC-1445-1) — `_ARTIFACT_ROOTS = ("agents/", "commands/")`, Basename mit führe
 - [ ] Step 1: AC-W.1-Kette wortgleich: `python3 scripts/sync.py --check &&
       python3 scripts/sync.py --render-standalone --check && python3 scripts/sync.py --doctor
       && python3 scripts/consistency-check.py && python3 scripts/consistency-check.py --changed`
-      — Exit 0; `--check` 14 warning(s), 0 `active-set.dangling-mention*`, 0
+      — Exit 0; `--check` 8 warning(s) (5 + 3), 0 `active-set.dangling-mention*`, 0
       `routing.keyword-overlap`; `--doctor` 11 `surface-unverified`, 1
       `doctor.dead-variable-code-quality-rules`.
 - [ ] Step 2: AC-W.2-Zielmenge (12 Testdateien) — grün.

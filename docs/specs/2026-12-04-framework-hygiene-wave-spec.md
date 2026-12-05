@@ -2,8 +2,9 @@
 
 > Status: APPROVED (2026-12-04)
 
-> **Revision:** 1.4 (2026-12-04) — Freigabe: alle 7 offenen Fragen (Q1–Q7) mit den empfohlenen
-> Defaults angenommen; keine inhaltliche Änderung.
+> **Revision:** 1.5 (2026-12-05) — Faktenkorrektur: der in AC-1444.6 genannte Wert
+> `14 warning(s)` war veraltet; korrekt ist `8 warning(s)` = 5 nach #1441 + 3 neue
+> Surface-Warnungen. Keine inhaltliche Änderung.
 > **Betroffener Bereich:** Active-Set-Referenz-Scan und Template-Guard
 > (`scripts/lib/consistency/active_set_refs.py`, `tests/test_no_role_routes_in_templates.py`),
 > Routing-Keyword-Ownership (`config/role-defaults.yaml`, `tests/test_routing_overlap.py`,
@@ -35,6 +36,7 @@
 | 1.2 | 2026-12-04 | **B1-Rest:** Scope-Quelle = `compute_active_set(...).roles` (statt `project.yaml:roles:`), `validator.md` in PR-A1 (17 Dateien); **Gemini-Provenance-Korrektur:** der Skip deckt jetzt auch Body-Kommentare `<!-- agent-meta-provenance: … -->`, 66 + 6 = 72 INFO korrigiert; **N1:** Keywords sprachneutral, `tests/test_routing_keywords_language_neutral.py` in PR-B/AC; **N2:** `--check`-Warnungen 11 → **14**, `doctor.surface-unverified` bleibt 11; **m6** drei Komposita; **m7** drei getrennte Provenance-Fixtures; **m8** `intents.yaml` aus PR-B entfernt und AC gestrichen. ACs 37 → 38. | Review Runde 2 (0 Blocker, 3 Major, 4 Minor) + Orchestrator-Korrektur. |
 | 1.3 | 2026-12-04 | **R3-1:** die 13 `standalone/agents/<role>.md`-Exporte sind getrackte Renders der 13 geänderten Templates und werden in **PR-A2b** rebaselined → **5 PRs** (A1 17 / A2a 17 / A2b 13 / B 18 / C 8), alle ≤20; `tests/test_standalone_export_in_sync.py` + `sync.py --render-standalone --check` als Gates, `sync.py --check` deckt `standalone/` nicht (`cli_commands.py:597`). **m9** `delegation_table.py:437`. **m10** AC-1442.5: 3 geändert + 2 geprüft-unverändert. **m11** AC-W.2 erweitert + AC-W.3 Vollsuite. ACs 38 → 41. | Review Runde 3 (1 Major, 3 Minor, 1 Info). |
 | 1.4 | 2026-12-04 | Approval: Status APPROVED, Q1–Q7 defaults accepted; no content change. | Approval-Gate (`spec-plan-workflow`). |
+| 1.5 | 2026-12-05 | Faktenkorrektur: `14 warning(s)` → `8 warning(s)` (= 5 nach #1441 + 3 Surface-Warnungen) in AC-1444.6, AC-W.1, IC-1444-2, R5, Q5, ADR-4, Ziel 4 und Datenfluss; `doctor.surface-unverified` bleibt 11. | Fehlrechnung: die 6 `dangling-mention-frontmatter`-WARNINGS entfallen mit #1441, die Basis ist 5, nicht 11. |
 
 ## Problem
 
@@ -230,7 +232,8 @@ Schema-Klasse, nicht die Changelog-Klasse.
    melden 0 Overlaps; Rollen-Eval-Korpus und Orchestrator-Goldens sind regeneriert.
 3. **#1443:** Issue mit Begründung geschlossen; kein Code; die Restwarnung bleibt sichtbar.
 4. **#1444:** Jede unverifizierte Surface trägt eine inhaltliche Begründung; `sync.py` meldet
-   die 11 Paare einmal pro Lauf als Warning (Warning-Zähler 11 → 14).
+   die 11 Paare einmal pro Lauf als Warning (Warning-Zähler 5 → 8: nach #1441 bleiben
+   5 der 11 Baseline-Warnungen, +3 Surface-Warnungen).
 5. **#1445:** `consistency-check.py` meldet 0 Warnings; der Changelog-Matcher greift nur für
    Artefakt-Wurzeln; das Schema-Beispiel ist absolut (`{{TMP_SINK_ABS_PATH}}…`).
 
@@ -420,8 +423,9 @@ def _surface_unverified_notice(providers: Sequence[str],
   (`sync_pipeline.py:1540-1555`), nur aktive Provider (Claude, Opencode, Gemini —
   `project.yaml:6-9`), via `log.warning(...)`, kein `p0=True`. Der Pfad `--check`/`--init`
   durchläuft denselben Provider-Loop (in V0 bestätigen).
-- **Warning-Zähler (N2):** `log.py:175-179` fasst `len(self.warnings)` in die Summary. Drei neue
-  Warnungen heben die `--check`-Summary von **11** auf **14** `warning(s)`. Das ist gewollt und
+- **Warning-Zähler (N2):** `log.py:175-179` fasst `len(self.warnings)` in die Summary. Nach
+  #1441 entfallen die 6 `dangling-mention-frontmatter`-WARNINGS, die Basis ist **5**; drei neue
+  Warnungen heben die `--check`-Summary von **5** auf **8** `warning(s)`. Das ist gewollt und
   in AC-1444.6 festgeschrieben; `--doctor` bleibt bei 11 `surface-unverified`.
 - Registry über den fail-saferen `load_provider_capabilities(...)`; Ladefehler ⇒ `{}` ⇒ keine
   Warnung.
@@ -504,7 +508,7 @@ config/role-defaults.yaml routing_patterns.keywords (final, sprachneutral)
 config/provider-capabilities.yaml surface_verified_state + surface_rationale
   → context_budget.unverified_surfaces(provider-caps)   [nur target-tragende Surfaces]
   → sync_pipeline._surface_unverified_notice → log.warning ×3
-  → --check-Summary: 11 → 14 warning(s); doctor.surface-unverified bleibt 11
+  → --check-Summary: 5 → 8 warning(s); doctor.surface-unverified bleibt 11
 
 #1445
 git diff --diff-filter=A → get_new_files_vs_main
@@ -636,10 +640,10 @@ dem jeweiligen Rebaseline erfüllbar sind.
   `python3 scripts/sync.py --check 2>&1 | grep -c "surface-unverified"` läuft, Then ist die Zahl
   **0** (rot); nach dem Fix **3** (grün).
 - **AC-1444.6** *(N2 — Zähler-Delta)* Given der Branch, When `python3 scripts/sync.py --check`
-  läuft, Then ist die Summary **`14 warning(s)`** (11 Baseline + 3 Surface-Warnungen) und die
+  läuft, Then ist die Summary **`8 warning(s)`** (5 nach #1441 + 3 Surface-Warnungen) und die
   bestehenden 11 Warnungstypen sind einzeln unverändert; **keine** Rebaseline (das Signal ist
   reine Laufzeitausgabe). Falls ein Test die Zahl `11 warning(s)` pinnt, wird er in diesem PR
-  auf 14 aktualisiert (V0 sucht ihn).
+  auf 8 aktualisiert (V0 sucht ihn).
 - **AC-1444.7** Given der Branch, When
   `python -m pytest -q tests/test_surface_verified_signal.py` läuft, Then grün.
 
@@ -671,7 +675,7 @@ dem jeweiligen Rebaseline erfüllbar sind.
   `python3 scripts/sync.py --check && python3 scripts/sync.py --render-standalone --check
   && python3 scripts/sync.py --doctor && python3 scripts/consistency-check.py
   && python3 scripts/consistency-check.py --changed` läuft, Then: `--check` Exit 0 mit
-  `14 warning(s)`, 0 `active-set.dangling-mention*` und 0 `routing.keyword-overlap`;
+  `8 warning(s)`, 0 `active-set.dangling-mention*` und 0 `routing.keyword-overlap`;
   `--render-standalone --check` Exit 0 (kein stale Standalone-Export); `--doctor` Exit 0 mit
   11 `doctor.surface-unverified` und 1 `doctor.dead-variable-code-quality-rules`; beide
   Consistency-Läufe Exit 0 mit 0 Warnings/Errors.
@@ -967,7 +971,7 @@ Auf dem jeweiligen Basis-Commit sind **alle** Angaben neu zu verifizieren.
 - **R4 — Guard-Interaktion (#1441).** Die neue Prüfklasse teilt Helfer mit dem Route-Guard.
   Mitigation: unveränderte Helfer, AC-1441.9 fährt die volle Datei.
 - **R5 — Surface-Signal-Rauschen und Zähler (#1444).** Drei neue Warnungen heben die Summary
-  auf 14. Mitigation: AC-1444.2 (Zeilenzahl), AC-1444.6 (exakter Zähler), V0-Schritt 5 (suche
+  von 5 auf 8 (nach #1441). Mitigation: AC-1444.2 (Zeilenzahl), AC-1444.6 (exakter Zähler), V0-Schritt 5 (suche
   nach Tests, die `11 warning(s)` pinnen).
 - **R6 — Kein Repo-Bump ⇒ verzögerte Auslieferung.** Bewusst akzeptiert (ADR-6).
 - **R7 — Evidenz-Drift.** Zeilen gegen einen lokalen HEAD geprüft; Issue-Texte veraltet.
@@ -1002,7 +1006,7 @@ Auf dem jeweiligen Basis-Commit sind **alle** Angaben neu zu verifizieren.
   *Default:* Keywords schärfen (finale, sprachneutrale Strings in IC-1442-1). Trade-off:
   Render-Churn gegen einen Warnungs-Fix ohne Routing-Verbesserung.
 - **Q5 — #1444 Signal: Sync-Warnung oder Artefakt-Caveat?**
-  *Default:* Sync-Warnung (Zähler 11 → 14, AC-1444.6). Trade-off: flüchtige Warnung gegen null
+  *Default:* Sync-Warnung (Zähler 5 → 8, AC-1444.6). Trade-off: flüchtige Warnung gegen null
   Render-Effekt.
 - **Q6 — #1445 Matcher: auf Artefakt-Wurzeln begrenzen oder Fixtures ausschließen?**
   *Default:* auf `agents/`/`commands/` begrenzen. Trade-off: neue Artefakt-Wurzeln müssen
@@ -1020,7 +1024,7 @@ eingefrorenen Ratchet — ADR-9/ADR-11.)
 | **ADR-1** | #1441 | Provenance ist keine Rollen-Mention — Frontmatter-Keys **und** `<!-- agent-meta-provenance: -->`-Body-Kommentare; zeilenweise | 6 WARNINGs + 6 INFOs verschwinden, Body-Mentions bleiben; zwei dokumentierte Grenzen |
 | **ADR-2** | #1442 | Keywords werden geschärft, kein `routing.priority` | Routing-Signal eindeutig; Render-Churn |
 | **ADR-3** | #1441 | Ein Template-Guard statt 72 Einzel-Fixes ohne Netz | Regression testbar |
-| **ADR-4** | #1444 | Surface-Zustand wird Build-Zeit-Signal, nicht Artefakt-Text | Null Render-Effekt; Warnungszähler 11 → 14 |
+| **ADR-4** | #1444 | Surface-Zustand wird Build-Zeit-Signal, nicht Artefakt-Text | Null Render-Effekt; Warnungszähler 5 → 8 |
 | **ADR-5** | #1443 | Issue wird geschlossen, nicht implementiert | Kein Code; Restwarnung sichtbar |
 | **ADR-6** | Welle | Kein Repo-Bump, fünf sequenzielle PRs, echter Merge-Commit | Auslieferung beim nächsten Sync/Release |
 | **ADR-7** | #1445 | `--basetemp {{TMP_SINK_ABS_PATH}}/<user>/…` statt `/tmp/…` oder Allowlist | Weder `sink-relative` noch `system-temp` |
