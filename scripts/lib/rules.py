@@ -37,6 +37,7 @@ from .skill_channel import (
     resolve_skill_description,
     write_skill_channel_managed_index,
     write_skill_channel_rule,
+    write_skill_channel_text,
 )
 from .skill_channel import yaml_quote as _yaml_quote
 
@@ -544,6 +545,104 @@ def lazy_skill_stems(
     return stems
 
 
+def _lazy_skill_target_rel(
+    agent_meta_root: Path, provider: str, provider_config: dict | None,
+) -> str | None:
+    """``skills_dir`` of *provider* iff it is the lazy skills channel.
+
+    The one gate the renderer and the thin writer share (issue #1427): a
+    provider WITHOUT the lazy channel (a native-rules provider -- its skill
+    bodies come from ``sync_rules()``) and one without a resolved
+    ``skills_dir`` both yield ``None``. Read from the provider entry, not the
+    merged caps: shipped providers declare ``skills_dir`` in
+    ai-providers.yaml, a consumer may declare it in provider-capabilities.yaml
+    only -- either way a ``None`` target must never reach a render or a write.
+    """
+    from .providers import load_provider_capabilities
+    from .rule_channels import lazy_skill_channel, merged_caps
+
+    pc = (provider_config or {}).get(provider, {})
+    caps = merged_caps(provider, provider_config or {}, load_provider_capabilities(agent_meta_root))
+    if not lazy_skill_channel(caps):
+        return None
+    skills_dir_rel = pc.get("skills_dir")
+    return skills_dir_rel or None
+
+
+def render_skill_channel_bodies(
+    agent_meta_root: Path,
+    project_root: Path,
+    config: dict,
+    provider: str,
+    provider_config: dict | None,
+    variables: dict | None,
+    log: SyncLog,
+    *,
+    active_set,
+) -> dict[str, str]:
+    """Render the lazy-skill bodies this provider would write, as final text.
+
+    IC-5 (SPEC-shared-skills-1427 §C1.2): the single render source shared by
+    the writer (:func:`sync_embedded_rule_files`, which then only writes) and
+    the ``--validate`` conflict gate. Returns ``{rule_stem: SKILL.md text}``
+    where the value is the exact final file content -- YAML frontmatter
+    included -- so a caller comparing two providers compares what lands on
+    disk.
+
+    Pure by contract: writes nothing and emits no ``action``/``skip``/
+    ``note_unchanged``. ``log`` is threaded through only so ``substitute``'s
+    missing-variable warnings behave exactly as in the writer.
+
+    Returns ``{}`` for a provider without the lazy skills channel (a
+    native-rules provider gets its skill bodies from :func:`sync_rules`) and
+    for one without a resolved ``skills_dir``.
+
+    The provider entry is rendered *discovery-resolved*
+    (``shared_skills._effective_entry_for_render``, IC-9), i.e. exactly the
+    entry the sync loop hands the writer, so ``SKILLS_DIR`` and
+    ``artifact-locations`` render identically on both sides.
+    """
+    from .shared_skills import _effective_entry_for_render
+    from .skill_channel import build_skill_frontmatter
+
+    if not _lazy_skill_target_rel(agent_meta_root, provider, provider_config):
+        return {}
+
+    pc = (provider_config or {}).get(provider, {})
+    resolved_pc = _effective_entry_for_render(pc)
+    if not isinstance(resolved_pc, dict):
+        resolved_pc = pc
+    resolved_registry = dict(provider_config or {})
+    resolved_registry[provider] = resolved_pc
+
+    merged_vars = _merged_rule_vars(
+        agent_meta_root, project_root, config, provider, resolved_pc, variables,
+        active_set=active_set, provider_config=resolved_registry,
+    )
+
+    options = resolve_rules(config, agent_meta_root)
+    bodies: dict[str, str] = {}
+    for source_path, output_name in collect_rule_sources(
+            agent_meta_root, config.get("platforms", []), config=config):
+        rule_stem = Path(output_name).stem
+        opts = options.get(rule_stem, {})
+        if provider_opts_skip(opts, provider):
+            continue
+        # Same two flags the managed block checks before rendering its pointer.
+        if not rule_opts_lazy_channel(opts):
+            continue
+
+        layer = source_path.parts[-2]
+        rel_source = f"rules/{layer}/{source_path.name}"
+        content = source_path.read_text(encoding="utf-8")
+        content = substitute(content, merged_vars, rel_source, log)
+        content = strip_inactive_conditional_blocks(content, merged_vars)
+        bodies[rule_stem] = build_skill_frontmatter(
+            rule_stem, resolve_skill_description(opts, content), content,
+        )
+    return bodies
+
+
 def sync_embedded_rule_files(
     agent_meta_root: Path,
     project_root: Path,
@@ -575,67 +674,47 @@ def sync_embedded_rule_files(
     here. A no-op for native-rules providers (sync_rules() covers them) and
     for providers without a skills channel (the managed block then embeds the
     rules as fallback, no content loss).
-    """
-    from .providers import load_provider_capabilities
-    from .rule_channels import lazy_skill_channel, merged_caps
 
-    pc = (provider_config or {}).get(provider, {})
-    caps = merged_caps(provider, provider_config or {}, load_provider_capabilities(agent_meta_root))
-    if not lazy_skill_channel(caps):
-        return
-    # Read from the provider entry (``pc``), not the merged caps the channel
-    # helper sees: shipped providers define ``skills_dir`` in ai-providers.yaml,
-    # but a consumer project may declare it in provider-capabilities.yaml only --
-    # the guard then keeps a None target path out.
-    skills_dir_rel = pc.get("skills_dir")
+    The bodies themselves come from :func:`render_skill_channel_bodies`
+    (IC-5, #1427) so the writer and the shared-skills gate compare the same
+    bytes; this function only writes them (:func:`write_skill_channel_text`)
+    and runs the cleanup/index tail.
+    """
+    skills_dir_rel = _lazy_skill_target_rel(agent_meta_root, provider, provider_config)
+    # Keep the historical no-op: a native-rules provider's skill bodies come
+    # from sync_rules(), and running the cleanup tail here would delete them
+    # (the renderer returns {} for it, so `now_managed` would be empty).
     if not skills_dir_rel:
         return
 
-    from .platform import substitute_platform
-
-    merged_vars = _merged_rule_vars(
-        agent_meta_root, project_root, config, provider, pc, variables,
-        active_set=active_set, provider_config=provider_config,
+    sources = collect_rule_sources(
+        agent_meta_root, config.get("platforms", []), config=config,
     )
-
-    platforms = config.get("platforms", [])
-    sources = collect_rule_sources(agent_meta_root, platforms, config=config)
     if not sources:
         return
 
-    rule_options = resolve_rules(config, agent_meta_root)
+    bodies = render_skill_channel_bodies(
+        agent_meta_root, project_root, config, provider, provider_config,
+        variables, log, active_set=active_set,
+    )
+    all_rule_stems = {Path(output_name).stem for _, output_name in sources}
 
     skills_target_dir = project_root / skills_dir_rel
     if not dry_run:
         skills_target_dir.mkdir(parents=True, exist_ok=True)
-    all_rule_stems = {Path(output_name).stem for _, output_name in sources}
-    now_managed_skill_rules: set[str] = set()
 
+    now_managed_skill_rules: set[str] = set()
     for source_path, output_name in sources:
         rule_stem = Path(output_name).stem
-        opts = rule_options.get(rule_stem, {})
-
-        if provider_opts_skip(opts, provider):
+        text = bodies.get(rule_stem)
+        if text is None:
             continue
-
-        # Only rules the managed block does NOT embed land here — exactly the
-        # two flags _build_managed_block checks before rendering its pointer
-        # (keeping block pointer and file set consistent).
-        if not rule_opts_lazy_channel(opts):
-            continue
-
-        source_content = source_path.read_text(encoding="utf-8")
         layer = source_path.parts[-2]
-        rel_source = f"rules/{layer}/{source_path.name}"
         src_label = f"rules/{layer}/{source_path.name}"
-
-        source_content = substitute(source_content, merged_vars, rel_source, log)
-        source_content = strip_inactive_conditional_blocks(source_content, merged_vars)
-
         now_managed_skill_rules.add(rule_stem)
-        write_skill_channel_rule(
-            rule_stem, source_content, opts, skills_target_dir, project_root,
-            log, dry_run, src_label,
+        write_skill_channel_text(
+            rule_stem, text, skills_target_dir, project_root, log, dry_run,
+            src_label,
         )
 
     # channel: skill stale-cleanup + shared managed-index merge in skills_dir,
