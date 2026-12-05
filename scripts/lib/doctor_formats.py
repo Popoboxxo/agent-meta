@@ -1,13 +1,16 @@
 """Format helpers for the doctor detectors (IC-21, IC-22, Task 0d.2).
 
 Pure stdlib helpers: a TOML subset parser (Q21), a JSON-schema subset
-validator (Q22), the 120-character ``quoted`` clip and the version ordering
-used for ``fixed-in``. No file writes, no provider knowledge.
+validator (Q22), the 120-character ``quoted`` clip, the version ordering used
+for ``fixed-in`` and, since #1461, the single source of the skip-severity
+summary and skip detail lines (text and JSON render from the same helpers).
+No file writes, no provider knowledge.
 """
 from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 
 QUOTED_MAX = 120
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
@@ -19,6 +22,113 @@ def clip(text, limit: int = QUOTED_MAX) -> str:
     """Collapse control characters and cut *text* to at most *limit* chars."""
     flat = _CONTROL.sub(" ", str(text)).strip()
     return flat if len(flat) <= limit else flat[: limit - 3] + "..."
+
+
+# ----------------------------------------------------------------- skip detail
+# Issue #1461: a skipped check is exit-neutral (Q1) but must stay visible. The
+# canonical record, its collector and both renderings live here so text and JSON
+# cannot drift apart.
+SKIP_SEVERITY_BUCKETS = ("ERROR", "WARNING", "INFO")
+_SKIP_RANK = {name: rank for rank, name in enumerate(SKIP_SEVERITY_BUCKETS)}
+
+
+@dataclass(frozen=True)
+class SkippedCheck:
+    """One skipped check (issue #1461, IC-A1).
+
+    ``severity`` is a severity class: the registry declaration
+    (``severity_source="registry"``) or the runtime value for synthetic checks.
+    Information only -- no skip changes the exit code (Q1), hence no
+    ``strict_fails``. ``provider`` is the first provider the skip was observed
+    for; ``""`` is provider-independent.
+    """
+
+    issue_id: str
+    reason: str            # predicate | fixed-in | detector-unavailable | registry-invalid
+    severity: str          # ERROR | WARNING | INFO (severity class of the skip)
+    severity_source: str   # "registry" (declared entry) | "runtime" (synthetic check)
+    provider: str = ""     # best known provider; "" = provider-independent
+
+
+def severity_class(value) -> str:
+    """Normalise a declared severity to one of the three classes (else ``INFO``).
+
+    Registry severities are validated to ``{ERROR, WARNING, INFO}``
+    (``doctor_registry``); the fallback covers unvalidated test fixtures only.
+    """
+    declared = str(value or "").upper()
+    return declared if declared in SKIP_SEVERITY_BUCKETS else "INFO"
+
+
+# Runtime skips carry a synthesised class: the environment decided them, the
+# registry entry names no severity for that situation (IC-A1).
+RUNTIME_SKIP_SEVERITY = {"detector-unavailable": "INFO", "registry-invalid": "ERROR"}
+
+
+def record_skip(detail: dict, issue_id: str, reason: str, *, entry=None,
+                provider: str = "") -> None:
+    """Canonical skip collector: first hit for ``(issue_id, reason)`` wins (IC-A1).
+
+    Runtime reasons take their class from :data:`RUNTIME_SKIP_SEVERITY`; every
+    other reason is a registry decision and takes the entry's declared severity.
+    """
+    runtime = RUNTIME_SKIP_SEVERITY.get(reason)
+    severity = runtime or severity_class((entry or {}).get("severity"))
+    detail.setdefault(
+        (issue_id, reason),
+        SkippedCheck(issue_id=issue_id, reason=reason, severity=severity,
+                     severity_source="runtime" if runtime else "registry",
+                     provider=provider))
+
+
+def skipped_projection(skipped_detail) -> tuple:
+    """``summary.skipped``: the ``(issue_id, reason)`` projection, sorted."""
+    return tuple((s.issue_id, s.reason) for s in skipped_detail or ())
+
+
+def skipped_detail_tuple(detail: dict) -> tuple:
+    """Sorted ``SkippedCheck`` tuple; ``skipped`` is its ``(id, reason)`` projection."""
+    return tuple(sorted(detail.values(), key=lambda s: (s.issue_id, s.reason)))
+
+
+def skipped_severity_counts(skipped_detail) -> dict:
+    """Count skips per severity class: exactly the three buckets (IC-A3).
+
+    No fourth bucket: registry severities are validated and runtime classes are
+    constants, so ``sum(counts) == len(skipped_detail)`` always holds.
+    """
+    items = tuple(skipped_detail or ())
+    return {name: sum(1 for s in items if s.severity == name) for name in SKIP_SEVERITY_BUCKETS}
+
+
+def skipped_detail_json(skipped_detail) -> list:
+    """``summary.skipped_detail``: five fields per skip, no extra keys (IC-A3)."""
+    return [{
+        "issue_id": s.issue_id, "reason": s.reason, "severity": s.severity,
+        "severity_source": s.severity_source, "provider": s.provider,
+    } for s in skipped_detail or ()]
+
+
+def skipped_summary_segment(total: int, by_severity) -> str:
+    """``skipped <total> (ERROR a, WARNING b, INFO c)`` -- printed even at zero."""
+    counts = by_severity or {}
+    detail = ", ".join(
+        "{} {}".format(name, int(counts.get(name, 0))) for name in SKIP_SEVERITY_BUCKETS)
+    return "skipped {} ({})".format(int(total), detail)
+
+
+def skip_detail_line(skip) -> str:
+    """One skip line, severity padded to 7 like the finding lines (IC-A4)."""
+    return "  skipped {:<7} {} ({})".format(skip.severity, skip.issue_id, skip.reason)
+
+
+def skip_detail_lines(skipped_detail) -> list:
+    """Skip detail lines: severity descending, then ``issue_id``, then ``reason``."""
+    unknown = len(_SKIP_RANK)
+    ordered = sorted(
+        skipped_detail or (),
+        key=lambda s: (_SKIP_RANK.get(s.severity, unknown), s.issue_id, s.reason))
+    return [skip_detail_line(skip) for skip in ordered]
 
 
 # ------------------------------------------------------------------ versions

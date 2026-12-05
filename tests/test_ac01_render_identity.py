@@ -1218,6 +1218,20 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``dca46248..``; ``slimming-golden`` and ``_GOLDEN_CORPUS_SHA256`` unchanged. The meta-optimizer
   fixture pins (``claude-*.yaml`` beta.9 -> beta.10, ``credentials`` project 2.0.0 -> beta.10) and
   the compact-golden stamp (2.0.0 -> beta.10) follow VERSION.
+- #1461 (``agent-meta-manager`` 1.28.4 -> **2.0.0**, 2026-12-05, major: new mandatory sections):
+  §10b's exit-code bullet now states that the exit code comes from findings only (skips never
+  change it, they are named with reason + severity, and ``--strict-skips`` is the opt-in that
+  raises runtime skips to WARNING); two unconditional sections were added — ``## 10c. Framework
+  hygiene and clean handover`` (gate order, evidence rule, seven-row triage) and ``## 10d.
+  Upstream repair path``; the optimizer section moved ``§10c`` -> ``## 10e.`` with its body
+  byte-identical. Exactly **9 of 1232 hashes moved; 0 added/removed** — the per-provider
+  ``agent-meta-manager`` artifact of all nine providers (``.md`` / ``.toml`` / ``.agent.md``).
+  No rule, ``AGENTS.md``, ``context-hashes.json`` or other agent artifact changed, and
+  ``AC01_EXCEPTIONS`` is NOT extended. Re-pinned once via ``scripts/rebaseline.py`` (one log
+  entry; gate/verify/idempotent ok). AC-T4: ``ac01-baseline`` ``1b2ccbd8..`` -> ``ff7ae09b..``,
+  ``slimming-golden`` ``1f5ba69a..`` -> ``077c299a..``, ``compact-golden`` unchanged;
+  ``_GOLDEN_CORPUS_SHA256`` ``721a6662..`` -> ``7be99d73..`` (the manager golden is part of the
+  corpus). ``_IST_FULL``/``_IST_COMPACT`` untouched: the growth stayed inside the 4 KB tolerance.
 
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """

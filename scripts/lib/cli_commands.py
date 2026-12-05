@@ -1711,16 +1711,45 @@ def _doctor_apply_strict(report):
     return replace(report, findings=findings)
 
 
+def _doctor_apply_strict_skips(report):
+    """``--strict-skips``: raise runtime skips INFO -> WARNING (IC-A2/Q6, opt-in).
+
+    Only ``doctor.detector-unavailable`` findings are raised -- the sole skip
+    kind whose severity the runner synthesises; every other field (including
+    ``severity_registry``) is left untouched. Raising the effective severity lets
+    the *existing* ``--strict`` WARNING rule apply; ``_doctor_exit_code`` itself
+    is untouched (Q1/ADR-3).
+    """
+    from dataclasses import replace
+    from lib.consistency.report import Severity
+    from lib.doctor import CHECK_DETECTOR_UNAVAILABLE
+
+    findings = tuple(
+        replace(f, severity=Severity.WARNING)
+        if f.check == CHECK_DETECTOR_UNAVAILABLE and f.severity is Severity.INFO else f
+        for f in report.findings)
+    return replace(report, findings=findings)
+
+
 def _print_doctor_text(report) -> None:
     """Human-readable doctor report on stdout."""
+    from lib.doctor_formats import (
+        skip_detail_lines, skipped_severity_counts, skipped_summary_segment,
+    )
+
     counts: dict = {}
     for finding in report.findings:
         counts[finding.severity.value] = counts.get(finding.severity.value, 0) + 1
+    detail = tuple(getattr(report, "skipped_detail", ()) or ())
+    # Issue #1461 (IC-A4): a run that skipped an ERROR-severity check may not read
+    # as unqualified clean -- the mix is always printed, also at zero. Skips carry
+    # no exit semantics (Q1) and therefore no "strict" annotation.
     print("Doctor: {} finding(s) | errors {} | warnings {} | infos {} | "
-          "registry v{} | agent-meta {} | skipped {}".format(
+          "registry v{} | agent-meta {} | {}".format(
               len(report.findings), counts.get("ERROR", 0), counts.get("WARNING", 0),
               counts.get("INFO", 0), report.registry_version, report.agent_meta_version,
-              len(report.skipped)))
+              skipped_summary_segment(
+                  len(report.skipped), skipped_severity_counts(detail))))
     for f in report.findings:
         scope = f" [{f.provider}]" if f.provider else ""
         where = f" {f.file}" if f.file else ""
@@ -1728,6 +1757,8 @@ def _print_doctor_text(report) -> None:
         print(f"          {f.message}")
         if f.suggestion:
             print(f"          fix: {f.suggestion}")
+    for line in skip_detail_lines(detail):
+        print(line)
 
 
 def _handle_doctor(ctx: _SyncContext) -> None:
@@ -1738,6 +1769,11 @@ def _handle_doctor(ctx: _SyncContext) -> None:
     neither ``sync.log`` nor env scripts. The only write is ``--out`` inside
     ``<tmp-sink>/doctor/``. Exit 0/1 per findings, 2 on runtime error, rejected
     ``--out`` or (``--strict``) ``doctor.registry-invalid``.
+
+    ``--strict-skips`` (issue #1461, Q6) is an opt-in transition flag: it raises
+    ``doctor.detector-unavailable`` findings from INFO to WARNING so the existing
+    ``--strict`` rule can fail on a runtime skip. Without ``--strict`` it never
+    changes the exit code, and the exit matrix itself is unchanged (Q1).
     """
     import json
 
@@ -1754,6 +1790,8 @@ def _handle_doctor(ctx: _SyncContext) -> None:
             _resolve_doctor_out(ctx, out)
         report = run_doctor(ctx.project_root, ctx.agent_meta_root, ctx.config,
                             providers=getattr(args, "provider", None))
+        if bool(getattr(args, "strict_skips", False)):
+            report = _doctor_apply_strict_skips(report)
         if strict:
             report = _doctor_apply_strict(report)
     except TmpSinkError as exc:

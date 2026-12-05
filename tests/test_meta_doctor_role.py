@@ -282,3 +282,82 @@ def test_manager_version_bumped_and_no_new_provider_literal():
     hits = [f for f in check_provider_literal(REPO_ROOT) if "agent-meta-manager" in str(f.file)]
     # Baseline: 8 hits in agent-meta-manager before the 0e.3 consumer section (section adds none).
     assert len(hits) <= _MANAGER_PROVIDER_LITERAL_BASELINE, len(hits)
+
+
+# --- #1461: clean-handover contract (§10c/§10d) and the corrected §10b semantics ---
+
+def _section(heading_pattern: str) -> str:
+    m = re.search(r"\n## " + heading_pattern + r"[^\n]*\n(.*?)(?=\n## |\Z)",
+                  _manager_text(), re.DOTALL)
+    assert m, f"section matching {heading_pattern!r} missing in agent-meta-manager"
+    return m.group(1)
+
+
+def _top_level(text: str) -> bool:
+    """True when ``text`` is not nested in a ``{{#if …}}`` block."""
+    depth = 0
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("{{#if"):
+            depth += 1
+        elif stripped == "{{/if}}":
+            depth = max(0, depth - 1)
+    return depth == 0
+
+
+def test_10b_states_skips_are_exit_neutral():
+    """AC-18: the exit-code bullet no longer equates every skip with registry-invalid."""
+    body = _consumer_section()
+    assert "skipped registry entry" not in body
+    line = next(ln for ln in body.splitlines() if ln.startswith("- Exit code"))
+    low = line.lower()
+    assert "findings only" in low
+    assert "never change the exit" in low
+    assert "doctor.registry-invalid" in line and "--strict-skips" in line
+    assert "severity" in low and "reason" in low
+    assert len(body.strip().splitlines()) <= 16
+
+
+def test_10c_clean_handover_gate_order_is_unconditional():
+    """AC-16: §10c is always rendered and names the four gates in order."""
+    text = _manager_text()
+    heading_at = text.index("## 10c. Framework hygiene")
+    assert _top_level(text[:heading_at]), "§10c must not sit inside a {{#if}} block"
+    body = _section(r"10c\. Framework hygiene")
+    positions = [body.index(fragment) for fragment in (
+        "sync.py --check", "sync.py --doctor", "--doctor --strict",
+        "consistency-check.py --changed")]
+    assert positions == sorted(positions), positions
+    low = body.lower()
+    assert "same turn" in low and "clean" in low
+    assert "skipped" in low and "errors 0" in low        # "errors 0" is not a clean statement
+    assert "exit" in low and "neutral" in low
+
+
+def test_10c_triage_table_has_seven_rows():
+    """AC-17: exactly seven triage rows, incl. the strict-skips opt-in row."""
+    body = _section(r"10c\. Framework hygiene")
+    table = [ln for ln in body.splitlines()
+             if ln.startswith("| ") and not ln.startswith("|---")]
+    rows = [ln for ln in table if "Case" not in ln]
+    assert len(rows) == 7, rows
+    joined = "\n".join(rows)
+    for needle in ("Consumer config", "Framework template", "Generated drift",
+                   "Finding `ERROR`", "Finding `WARNING`", "Skip `predicate`",
+                   "Skip `detector-unavailable`"):
+        assert needle in joined, needle
+    assert "--strict-skips" in joined
+
+
+def test_10d_upstream_path_covers_submodule_protection_and_all_routes():
+    """AC-17: §10d is unconditional, names the clone/PR/pin path and meta-feedback."""
+    text = _manager_text()
+    assert _top_level(text[:text.index("## 10d. Upstream repair path")])
+    body = _section(r"10d\. Upstream repair path")
+    low = body.lower()
+    assert "submodule-protected" in low and ".agent-meta/" in body
+    assert "Popoboxxo/agent-meta" in body
+    for step in ("branch", "PR", "tag", "submodule pin"):
+        assert step.lower() in low, step
+    assert "meta-feedback" in body and "issue_id" in body
+    assert "file:line" in low or "`file:line`" in low

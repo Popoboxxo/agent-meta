@@ -284,6 +284,17 @@ def test_ac38_seed_fixture_matches_expected_finding_count(seed, kind, case):
     report = _run_case(case, seed, kind)
     findings = _of(report, seed)
     skipped = _skip_reasons(report, seed)
+    # #1461: the AC-38 matrix also pins the additive summary contract on every
+    # fixture, not only on the repo run — detail is canonical, the buckets sum to
+    # it, and `skipped` stays exactly its projection.
+    summary = doctor.report_to_dict(report)["summary"]
+    detail_pairs = [(s["issue_id"], s["reason"]) for s in summary["skipped_detail"]]
+    assert detail_pairs == sorted(detail_pairs)
+    assert set(detail_pairs) == {(s["issue_id"], s["reason"]) for s in summary["skipped"]}
+    assert sum(summary["skipped_by_severity"].values()) == len(summary["skipped_detail"])
+    assert set(summary["skipped_by_severity"]) == {"ERROR", "WARNING", "INFO"}
+    assert all(set(s) == {"issue_id", "reason", "severity", "severity_source", "provider"}
+               for s in summary["skipped_detail"])
     # a detector that could not run (or an invalid entry) must never pass as "0 findings"
     assert not skipped & {"detector-unavailable", "registry-invalid"}, skipped
     if kind == "positive":

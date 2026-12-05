@@ -149,10 +149,13 @@ def _validate_doctor_flags(parser, args) -> None:
     if getattr(args, "health", False):
         if args.out is not None:
             parser.error("--out can only be used together with --doctor")
+        if getattr(args, "strict_skips", False):
+            parser.error("--strict-skips can only be used together with --doctor")
         return
     out_allowed = getattr(args, "optimize_config", False)
     stray = [flag for flag, used in (
         ("--strict", args.strict and not getattr(args, "validate", False)),
+        ("--strict-skips", getattr(args, "strict_skips", False)),
         ("--provider", args.provider is not None),
         ("--out", args.out is not None and not out_allowed)) if used]
     if stray:
@@ -369,6 +372,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                         help="With --validate: extension managed-block drift exits 1. "
                              "With --doctor: WARNING findings exit 1, an invalid registry "
                              "entry (doctor.registry-invalid) is an ERROR and exits 2")
+    parser.add_argument("--strict-skips", action="store_true",
+                        help="With --doctor: opt-in transition flag (issue #1461, deprecated "
+                             "in the next minor). Raises runtime skips (doctor.detector-"
+                             "unavailable) from INFO to WARNING so --strict can fail on them. "
+                             "Default off: skips never change the exit code.")
     parser.add_argument("--provider", nargs="+", action="extend", metavar="P", default=None,
                         help="With --doctor: only check these active providers")
     parser.add_argument("--out", metavar="FILE", default=None,

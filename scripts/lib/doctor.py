@@ -36,7 +36,9 @@ from .deactivation import get_active_providers
 from .doctor_detectors import (
     DetectorSkipped, DetectorUnavailable, Hit, detect,
 )
-from .doctor_formats import QUOTED_MAX, clip
+from .doctor_formats import (
+    QUOTED_MAX, SkippedCheck, clip, record_skip, skipped_detail_json, skipped_detail_tuple,
+    skipped_projection, skipped_severity_counts)
 from .doctor_predicates import (
     Env, base_bindings, evaluate_predicates, fixed_in_reached, needs_provider,
     passes_deferred, render, resolve_verified_state,
@@ -96,6 +98,8 @@ class DoctorReport:
     registry_version: int
     agent_meta_version: str
     mode: str = "doctor"          # "doctor" (registry) | "health" (issue #1389)
+    # Canonical skip metadata (issue #1461); ``skipped`` is its projection.
+    skipped_detail: tuple[SkippedCheck, ...] = ()
 
 
 # ------------------------------------------------------------------- registry
@@ -213,7 +217,7 @@ def _provider_env(base: Env, provider: str) -> Env:
                    bindings=base_bindings(provider, caps, base.bindings["tmp_sink"]))
 
 
-def _run_entry(entry: dict, base: Env, findings: list, skipped: set) -> None:
+def _run_entry(entry: dict, base: Env, findings: list, detail: dict) -> None:
     envs = ([_provider_env(base, p) for p in base.providers]
             if needs_provider(entry) else [base])
     applied = False
@@ -225,10 +229,12 @@ def _run_entry(entry: dict, base: Env, findings: list, skipped: set) -> None:
             try:
                 hits = detect(entry["detector"], sub, entry["target"])
             except DetectorSkipped:
-                skipped.add((entry["id"], SKIP_PREDICATE))
+                record_skip(detail, entry["id"], SKIP_PREDICATE,
+                            entry=entry, provider=env.provider)
                 continue
             except DetectorUnavailable as exc:
-                skipped.add((entry["id"], SKIP_UNAVAILABLE))
+                # Runtime skip: the environment decided this, not the registry.
+                record_skip(detail, entry["id"], SKIP_UNAVAILABLE, provider=env.provider)
                 if exc.notify:
                     findings.append(_unavailable_finding(entry, env, exc.reason))
                 continue
@@ -237,7 +243,7 @@ def _run_entry(entry: dict, base: Env, findings: list, skipped: set) -> None:
                 if passes_deferred(deferred, bindings):
                     findings.append(_build_finding(entry, sub, hit, bindings))
     if not applied:
-        skipped.add((entry["id"], SKIP_PREDICATE))
+        record_skip(detail, entry["id"], SKIP_PREDICATE, entry=entry)
 
 
 def _sort_key(f: DoctorFinding) -> tuple:
@@ -263,7 +269,10 @@ def run_doctor(project_root: Path, agent_meta_root: Path, config: dict, *,
     project_root, agent_meta_root = Path(project_root), Path(agent_meta_root)
     config = config if isinstance(config, dict) else {}
     entries, findings = load_known_issues(agent_meta_root)
-    skipped = {(f.issue_id, SKIP_INVALID) for f in findings if f.issue_id}
+    detail: dict = {}   # (issue_id, reason) -> SkippedCheck (issue #1461)
+    for finding in findings:
+        if finding.issue_id:   # registry-invalid is a runtime class -> ERROR
+            record_skip(detail, finding.issue_id, SKIP_INVALID)
     version = _agent_meta_version(agent_meta_root)
 
     provider_config = load_providers_config(agent_meta_root, config)
@@ -290,14 +299,15 @@ def run_doctor(project_root: Path, agent_meta_root: Path, config: dict, *,
     ordered = sorted(entries, key=lambda e: e["detector"].get("kind") == "command")
     for entry in ordered:
         if fixed_in_reached(version, entry.get("fixed-in")):
-            skipped.add((entry["id"], SKIP_FIXED_IN))
+            record_skip(detail, entry["id"], SKIP_FIXED_IN, entry=entry)
             continue
-        _run_entry(entry, base, findings, skipped)
+        _run_entry(entry, base, findings, detail)
 
+    skipped_detail = skipped_detail_tuple(detail)
     return DoctorReport(
-        findings=tuple(_dedupe(findings)), skipped=tuple(sorted(skipped)),
+        findings=tuple(_dedupe(findings)), skipped=skipped_projection(skipped_detail),
         registry_version=REGISTRY_VERSION if entries else 0,
-        agent_meta_version=version)
+        agent_meta_version=version, skipped_detail=skipped_detail)
 
 
 # ---------------------------------------------------------------------- health
@@ -527,10 +537,9 @@ def run_health(project_root: Path, agent_meta_root: Path, config: dict, *,
 def report_to_dict(report: DoctorReport) -> dict:
     """JSON-serialisable form (doctor-findings-v1).
 
-    Fields: top-level ``findings`` (one object per finding) and ``summary``
-    (``total``/``errors``/``warnings``/``infos``, ``registry_version``,
-    ``agent_meta_version`` and, additive since issue #1389, ``mode``
-    (``doctor``|``health``) and ``schema`` = ``doctor-findings-v1``).
+    Fields: top-level ``findings`` and ``summary`` (``total``/``errors``/``warnings``/
+    ``infos``, ``registry_version``, ``agent_meta_version``, ``mode``, ``schema``).
+    Additive since #1461: ``skipped_detail`` + ``skipped_by_severity`` (exit-neutral).
     """
     findings = [{
         "severity": f.severity.value, "check": f.check, "file": f.file,
@@ -551,6 +560,8 @@ def report_to_dict(report: DoctorReport) -> dict:
             "mode": report.mode,
             "schema": SCHEMA_VERSION,
             "skipped": [{"issue_id": i, "reason": r} for i, r in report.skipped],
+            "skipped_detail": skipped_detail_json(report.skipped_detail),
+            "skipped_by_severity": skipped_severity_counts(report.skipped_detail),
             "severity": [{
                 "issue_id": f["issue_id"], "provider": f["provider"], "file": f["file"],
                 "severity_registry": f["severity_registry"],
@@ -561,7 +572,11 @@ def report_to_dict(report: DoctorReport) -> dict:
 
 
 def print_doctor_json(report: DoctorReport) -> int:
-    """Print the deterministic JSON report; exit code 1 if an effective ERROR exists."""
+    """Print the deterministic JSON report; exit code 1 if an effective ERROR exists.
+
+    The return value is deliberately **not** an exit source (ADR-3, #1461): the only
+    caller discards it and ``_doctor_exit_code`` (strict-aware) decides.
+    """
     data = report_to_dict(report)
     print(json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True))
     return 1 if data["summary"]["errors"] else 0

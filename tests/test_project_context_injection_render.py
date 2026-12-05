@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "721a6662bee0cecf0e3f54da3036f726bc61fb9f5d92cceb9fe05c5e7f3725bb"
+_GOLDEN_CORPUS_SHA256 = "7be99d73f87ac05d277a2305fc5f4a51f46cb7f0bd42559b31780dc11df094f1"
 
 
 def _golden_corpus_paths():
@@ -990,7 +990,9 @@ def test_golden_gate_file_untouched_by_this_issue():
     release 1.13.2 (`{{AGENT_META_REL_PATH}}docs/RELEASE_GATES.md`) rebaselines
     the release golden and the equivalence-harness reason log, so the corpus
     pin follows; #1442: routing-keyword sharpening rebaselines the orchestrator
-    golden (keyword table only), so the corpus pin follows).
+    golden (keyword table only), so the corpus pin follows; #1461: manager
+    2.0.0 rebaselines the `agent-meta-manager` golden (§10b semantics fix,
+    unconditional §10c/§10d, optimizer -> §10e), so the corpus pin follows).
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()
