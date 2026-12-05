@@ -2,11 +2,11 @@
 pipeline_stages:
   implement: 2   # Stage `implement` (plan-driven) -> Schritt 2 = Task 2 (Testpin-Umstellung, Agent: developer);
                  # Task 3 (Config-Blöcke) ist der serielle Nachfolger im selben PR.
-status: geplant
+status: umgesetzt (2026-12-05)
 date: 2026-12-05
-rev: 3 (Spec Rev. 1.4 + Review-Fix: 3 Dateien, 1–2 `# Source:`-Zeilen je Block, Folge-Issue #1464)
+rev: "3 (Spec Rev. 1.4 + Review-Fix: 3 Dateien, 1–2 `# Source:`-Zeilen je Block, Folge-Issue #1464)"
 spec-id: SPEC-foreign-frontmatter-allowlists-2026-12-05
-klasse: S (3 Dateien)
+klasse: "S (3 Dateien)"
 base-commit: 3fa4b7e8
 branch: fix/hygiene-1429-allowlists-2026-12-05
 closes:
@@ -15,7 +15,7 @@ closes:
 
 # Fremd-Frontmatter-Allowlists für Claude/OpenCode (#1429) — Implementation Plan
 
-> Status: **geplant** (2026-12-05). Spec `APPROVED` Rev. 1.4, Plan-Rev. 3 (Review-Fix).
+> Status: **umgesetzt** (2026-12-05). Spec `APPROVED` Rev. 1.4, Plan-Rev. 3 (Review-Fix).
 > **Ein PR, drei Dateien**:
 > `config/ai-providers.yaml` (drei `validate-allowed-keys`-Blöcke: Claude neu, Opencode neu,
 > Gemini korrigiert; nur Daten), `tests/test_foreign_frontmatter_key_check.py` (zwei Pins
@@ -388,11 +388,11 @@ mit `display_name`/`mcp_servers` sehen künftig ein Finding). Beide Grenzen sind
 
 ## Umsetzungsstand
 
-- [ ] **PR #1429** — `fix/hygiene-1429-allowlists-2026-12-05`, 3 Dateien (T1–T4)
-  - [ ] T1 V0-Protokoll (Doku-Mengen 24/23/14, Doc-URLs, Schema-Blessing)
-  - [ ] T2 Testpins + AC-1/2/3/4/6 (rot)
-  - [ ] T3 Claude 24 + Opencode 23 + Gemini 14 Config-Blöcke + Gemini-Pin
-  - [ ] T4 Gates + Review + Secret-Scan + PR + Merge (`Closes #1429`; Folge-Issue #1464)
+- [x] **PR #1465** — `fix/hygiene-1429-allowlists-2026-12-05`, 3 Dateien (T1–T4), gemergt als `9e22697b`
+  - [x] T1 V0-Protokoll (Doku-Mengen 24/23/14, Doc-URLs, Schema-Blessing)
+  - [x] T2 Testpins + AC-1/2/3/4/6 (rot)
+  - [x] T3 Claude 24 + Opencode 23 + Gemini 14 Config-Blöcke + Gemini-Pin
+  - [x] T4 Gates + Review + Secret-Scan + PR + Merge (`Closes #1429`; Folge-Issue #1464)
 
 ## Trace
 
@@ -402,7 +402,7 @@ mit `display_name`/`mcp_servers` sehen künftig ein Finding). Beide Grenzen sind
 | Spec-ID | `SPEC-foreign-frontmatter-allowlists-2026-12-05` |
 | Plan | docs/plans/2026-12-05-foreign-frontmatter-allowlists-plan.md |
 | Basis | `3fa4b7e8` (`origin/main`); Spec-Basis `a2cd5ed1` |
-| Issue → PR | #1429 → ein PR; Folge-Issue #1464 |
+| Issue → PR | #1429 → PR #1465 (Merge `9e22697b`); Folge-Issue #1464 |
 | Key-Mengen | Claude 24, OpenCode 23, Gemini 14 (Doku-Vertrag, nicht Render-Union) |
 | Dateien | 3 (`config/ai-providers.yaml`, `tests/test_foreign_frontmatter_key_check.py`, `tests/test_gemini_frontmatter_strip.py`) |
 | Kein Diff | `foreign_frontmatter_keys.py`, beide Schemas, Renders, Hashes, Fixtures |
