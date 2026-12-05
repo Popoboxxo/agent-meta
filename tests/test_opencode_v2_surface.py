@@ -5613,9 +5613,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # #1442 (routing keyword sharpening): role-defaults keyword table changed the
 # orchestrator agent-table/routing-details renders. ac01-baseline, slimming-golden and
 # compact-golden digests recomputed from the rebaselined bytes with `_fixture_tree_sha256`.
+# #1461 (manager 2.0.0: §10b semantics fix, unconditional §10c/§10d, optimizer -> §10e):
+# slimming-golden (1f5ba69a.. -> 077c299a..) and ac01-baseline (1b2ccbd8.. -> ff7ae09b..,
+# 9 manager hash keys) recomputed from the rebaselined bytes with `_fixture_tree_sha256`;
+# compact-golden unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "1b2ccbd884456ea8ebc93dc7e949b24322346ecd8f6d7630de7e9e1fe8294db1",
-    "slimming-golden": "1f5ba69a678d83281ff1af220fd2fac90c22fd7216e576350796fc275d5fa0a5",
+    "ac01-baseline": "ff7ae09bfc448f341ad033aef8386d1ea3a35ba498d5f375232eb8a0a5145d05",
+    "slimming-golden": "077c299a73c5338a6ffe44eb97de172028a4144f3b25f28ee44e84731e7b1c36",
     "compact-golden": "c56ad050e5b1d89e579882723ceb306813deaa75825381c626b0cbc770d30e15",
 }
 

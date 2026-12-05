@@ -335,7 +335,7 @@ def test_config_patch_proposal_stays_a_phase_2_contract():
 #: The manager is the only applying role (IC-27 Rev. 3.1); the section below is
 #: the single place that documents the Analyse -> Vorschau -> Anwendung chain.
 _MANAGER_TEMPLATE = REPO_ROOT / "agents" / "1-generic" / "agent-meta-manager.md"
-_OPTIMIZER_HEADING = "## 10c. Optimizer-Vorschläge anwenden (Advisory Mode)"
+_OPTIMIZER_HEADING = "## 10e. Optimizer-Vorschläge anwenden (Advisory Mode)"
 
 #: The three command fragments (IC-27 Rev. 3.1 steps 1/4/5). The placeholders
 #: stay unresolved in the template -- they are substituted at sync time.
@@ -503,7 +503,7 @@ def _rule_line_body(line: str) -> str:
 
 
 def _optimizer_section() -> str:
-    """Extract §10c from the manager template.
+    """Extract §10e from the manager template.
 
     Regex-based (like ``tests/test_meta_doctor_role.py::_consumer_section``) so
     the assertions do not depend on the formatting of the rest of the template.
@@ -513,18 +513,18 @@ def _optimizer_section() -> str:
         _manager_text(),
         re.DOTALL,
     )
-    assert m, "optimizer section '## 10c. ...' missing in agent-meta-manager"
+    assert m, "optimizer section '## 10e. ...' missing in agent-meta-manager"
     return m.group(1)
 
 
 def _mandatory_rules() -> dict:
-    """Map the mandatory-rule label -> body text of the §10c rule list.
+    """Map the mandatory-rule label -> body text of the §10e rule list.
 
     Only the bullet list below "Mandatory rules:" is parsed; the numbered
     steps above it are covered by :func:`_step_chunks`.
     """
     sec = _optimizer_section()
-    assert "Mandatory rules:" in sec, "§10c has no 'Mandatory rules:' list"
+    assert "Mandatory rules:" in sec, "§10e has no 'Mandatory rules:' list"
     rules = {}
     for match in _RULE_BULLET_RE.finditer(sec.split("Mandatory rules:", 1)[1]):
         rules[match.group("label").strip().rstrip(":")] = match.group("body").strip()
@@ -544,11 +544,11 @@ def _step_chunks() -> dict:
 
 def test_manager_optimizer_section_exists_after_the_doctor_consumer_section():
     text = _manager_text()
-    assert text.count(_OPTIMIZER_HEADING) == 1, "§10c heading must exist exactly once"
+    assert text.count(_OPTIMIZER_HEADING) == 1, "§10e heading must exist exactly once"
     doctor = re.search(r"\n## [^\n]*doctor-findings-v1[^\n]*\n", text)
     assert doctor, "doctor consumer section missing"
     assert text.index(_OPTIMIZER_HEADING) > doctor.end(), (
-        "§10c must come after the doctor consumer section"
+        "§10e must come after the doctor consumer section"
     )
     # The new heading must not steal the doctor section from its own test.
     assert "doctor-findings-v1" not in _OPTIMIZER_HEADING
@@ -623,7 +623,7 @@ def test_manager_optimizer_section_never_edits_project_yaml():
 
 
 def test_manager_optimizer_section_never_uses_fill_defaults():
-    """Section scope: §10c must not *use* ``--fill-defaults`` (IC-27).
+    """Section scope: §10e must not *use* ``--fill-defaults`` (IC-27).
 
     The flag may only appear on a prohibition line inside the section; in no
     command block of the section at all. The template-wide guard lives in
@@ -642,7 +642,7 @@ def test_manager_optimizer_section_never_uses_fill_defaults():
 def test_manager_template_only_mentions_fill_defaults_as_a_prohibition():
     """Global scope: ``--fill-defaults`` may only occur on a prohibition line.
 
-    This is a template-wide guard (not a §10c guard): it catches the flag
+    This is a template-wide guard (not a §10e guard): it catches the flag
     leaking into a command of *any* section of the manager template.
 
     The occurrence *count* is deliberately not pinned -- a second, harmless
@@ -785,9 +785,9 @@ def test_manager_optimizer_section_states_that_the_manager_is_the_only_applier()
     assert _ONLY_APPLIER_RE.search(sec), sec
 
 
-def test_manager_version_bumped_to_1_28_1():
+def test_manager_version_bumped_to_2_0_0():
     fm = parse_frontmatter_file(_MANAGER_TEMPLATE)
-    assert str(fm["version"]) == "1.28.4"
+    assert str(fm["version"]) == "2.0.0"
 
 
 
