@@ -1,15 +1,14 @@
 # OpenCode-V2-Frontmatter-Shape + Metadaten in den Provenance-Kommentar (#1464) — Spec
 
-> Status: Entwurf (2026-12-05)
+> Status: APPROVED (2026-12-05)
 
-> **Revision:** 1.3 (2026-12-05) — **Nachverifikation Runde 3:** Rev-1.2-Fix
-> (Union in Laufzeit-`strip_fields` + Builder-Guard) **PROVEN**; „Guard heilt
-> auch den Projekt-Fall" **PROVEN**, aber nur auf v2. R8 **PROVEN** (beide
-> Rollen außerhalb des aktiven Sets), Zusatzrisiko Dangling-Mention ergänzt.
-> AC-19 auf `surface-version: v2` gepinnt (N3-1), R8-Anker korrigiert (N3-2/3).
+> **Revision:** 1.4 (2026-12-05) — **Freigabe.** Nutzer-Entscheidung 2026-12-05:
+> Q1 = `surface-provenance-strip-fields`; Q2 = Claude unverändert; Q3 = Guard im
+> v2-Builder (kein `quiet_fields`-Threading). Status von Entwurf auf APPROVED;
+> kein inhaltlicher Change an Problem, ICs, ACs, Risiken oder PR-Split.
 > **Umsetzung:** keine; reine Lese-Recherche.
 > **Nicht in diesem Dokument:** Implementierung, Testcode, Plan
-> (`docs/plans/…`), Issue-Änderungen, Commits, Freigabe.
+> (`docs/plans/…`), Issue-Änderungen, Commits.
 
 ## Änderungslog
 
@@ -19,6 +18,7 @@
 | 1.1 | 2026-12-05 | F1–F13: Kanal-Trennung (eigener Key), ac01/gitignore-Korrektur, Topology-Goldens, 19 ACs. | Review-Runde 1. |
 | 1.2 | 2026-12-05 | **N1 (BLOCKER):** eigener Key `provenance_strip_fields` + „Builder-vorbeiführen" liefert **gar keinen** Kommentar (`reference_standards` ist quiet, `frontmatter.py:48`) → zurück auf den Rev-1.0-Kanal (Union in `frontmatter_strip_fields`), Dedup als Guard im v2-Builder. **N2:** `tests/test_orchestrator_topology_docs.py` als 15. Datei + `_body_diff`-Maskierung. **N3:** `_VOLATILE_FRONTMATTER_KEYS` **nicht** erweitern (`:540` fordert exakte Gleichheit). **N4:** E22/IC-3/AC-17 invertiert. **N5–N8:** `system`-Doppelnennung, R8→AC-5(b), ADR 0008 + `docs/providers/multi-provider.md`, CI-frei. | Review-Runde 2. |
 | 1.3 | 2026-12-05 | Nachverifikation Runde 3: Rev-1.2-Fix **PROVEN** (Belegkette `frontmatter.py:285-323` → `provider_transform.py:1465-1515` → Guard); „heilt Projekt-Fall" **PROVEN**, nur v2. **N3-1:** AC-19 auf `surface-version: v2` gepinnt, v1-Verhalten (Doppelkommentar bleibt) dokumentiert. **N3-2/N3-3:** R8-Anker (`frontmatter.py:296-298` primär) und Dangling-Mention-Zusatzrisiko. Kein Kanalwechsel. | Gezielte Nachverifikation. |
+| 1.4 | 2026-12-05 | **APPROVED.** Q1/Q2/Q3 mit Defaults angenommen (siehe „Freigabe"); Status-Marker gesetzt. Kein inhaltlicher Change. | Approval-Gate. |
 
 ## Problem
 
@@ -557,6 +557,22 @@ L mit Review-Loop; die XL-Herleitung aus Rev 1.0 zählte untrackte Artefakte.
   `frontmatter.py` byte-gleich. Trade-off: `quiet_fields` wäre expliziter, müsste
   aber durch zwei Signaturen gereicht werden und würde den Projekt-Fall nicht
   heilen.
+
+## Freigabe
+
+**Nutzer-Entscheidung 2026-12-05 — APPROVED mit Defaults:**
+
+| Frage | Entscheidung | Konsequenz im Plan |
+|---|---|---|
+| **Q1** Kanalname | **`surface-provenance-strip-fields`** | Registry-Key und Schema-Deklaration (IC-1/IC-3) exakt so benennen |
+| **Q2** Claude | **unverändert** | Kein Claude-Render, kein Claude-Hash-Delta; ADR-5 bleibt gültig |
+| **Q3** Dedup | **Guard im v2-Builder** | Kein `quiet_fields`-Threading, kein neuer Parameter an `_apply_agent_transform`; `frontmatter.py` bleibt byte-gleich (IC-2b, AC-7) |
+
+**Bindende Auflagen aus der Nachverifikation:** AC-19 wird **nur** auf
+`surface-version: v2` geprüft; das v1-Verhalten (Doppelkommentar bleibt,
+byte-frozen) ist im Test als Negativ-Aussage zu dokumentieren. Der R8-Fall
+(`hint: |`, Block-Skalar) ist abzudecken: der Shape-Test muss einen
+mehrzeiligen `hint` als **Fehler** erkennen, nicht still durchlassen.
 
 ## ADRs
 
