@@ -299,8 +299,12 @@ def _parse_role_names_regex(roles_path: Path) -> dict:
     return {"roles": {n: {} for n in names}}
 
 
+#: Artifact roots whose files need a CHANGELOG entry (#1445).
+_ARTIFACT_ROOTS = ("agents/", "commands/")
+
+
 def _is_agent_or_command(filepath: str) -> bool:
     name = filepath.rsplit("/", 1)[-1]
     if name.startswith("."):
         return False  # marker files like .agent-meta-managed
-    return "agents/" in filepath or "commands/" in filepath
+    return filepath.startswith(_ARTIFACT_ROOTS)
