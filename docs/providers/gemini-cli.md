@@ -71,11 +71,21 @@ Unterstützt `@./path/file.md` für Modularisierung.
 ## Sub-Agenten in Gemini CLI
 
 `.gemini/agents/*.md` sind native Subagenten der Gemini CLI. Der Loader validiert das
-Frontmatter mit einem `.strict()`-Schema (erlaubt: `kind`, `name`, `description`,
-`display_name`, `tools`, `mcp_servers`, `model`, `temperature`, `max_turns`,
-`timeout_mins`; Tools werden validiert). Quelle: Studie
-`docs/analysis/2026-10-11-context-budget-provider-study.md` §3.7 (SOURCE-DERIVED,
-nicht ausgeführt).
+Frontmatter mit einem `.strict()`-Schema. Die dokumentierte Allowlist (abgerufen
+2026-12-05) ist die Union beider Surfaces:
+
+- **Gemini CLI (S3, `https://geminicli.com/docs/core/subagents/`):** `name`,
+  `description`, `kind`, `tools`, `mcpServers`, `model`, `temperature`, `max_turns`,
+  `timeout_mins`; Tools werden validiert.
+- **Antigravity (S4, `https://antigravity.google/docs/subagents/`):** `mainAgent`,
+  `subagent`, `commandExecutionPolicy`, `skills`, `plugins`.
+
+`display_name` und `mcp_servers` sind **nicht** Teil der Allowlist. Dieselbe 14er-Union
+steht in `config/ai-providers.yaml` als `agent-transform.validate-allowed-keys` (Claude
+24, Opencode 23 analog); `--validate` meldet jede fremde Frontmatter-Zeile als
+`foreign-frontmatter-key`. Die agent-meta-Buchhaltung (`version`, `hint`, `prompt_mode`,
+`generated-from`, `based-on`) wird deshalb beim Gemini-Render gestrippt und bleibt als
+`<!-- agent-meta-provenance: … -->`-Kommentar erhalten (Provenance-Praxis, #1418).
 
 **Offener Defekt:** unsere generierten Agenten enthalten Zusatz-Keys (`version`, `hint`,
 `prompt_mode`, `generated-from`) und Claude-/Antigravity-Toolnamen — nach dem
