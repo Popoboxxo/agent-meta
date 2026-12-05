@@ -42,10 +42,11 @@ from lib.providers import load_providers_config  # noqa: E402
 _PROVIDER = "Gemini"
 #: The bookkeeping keys the Gemini CLI loader rejects (plan Task 6 inventory).
 STRIP_KEYS = ("version", "hint", "prompt_mode", "generated-from", "based-on")
-#: Gemini CLI agentLoader.ts allow-list (main, 2026-11-30; code-derived, R-8).
+#: Doc-derived S3∪S4 union (Gemini CLI + Antigravity sub-agent docs, 2026-12-05).
 ALLOWED_KEYS = (
-    "kind", "name", "description", "display_name", "tools", "mcp_servers",
-    "model", "temperature", "max_turns", "timeout_mins",
+    "name", "description", "kind", "tools", "mcpServers", "model", "temperature",
+    "max_turns", "timeout_mins", "mainAgent", "subagent",
+    "commandExecutionPolicy", "skills", "plugins",
 )
 _GEMINI_AGENT_PATH_RE = re.compile(r"^Gemini/\.gemini/agents/[^/]+\.md$")
 _AGENT_FILE_RE = re.compile(r"^[^/]+/[^/]+/agents/[^/]+\.(md|toml)$")
