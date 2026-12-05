@@ -511,26 +511,6 @@ def surface_target_key(surface: str) -> Optional[str]:
     return _SURFACE_TARGET_KEYS.get(surface)
 
 
-def unverified_surfaces(caps: Mapping) -> list[str]:
-    """Sorted target-bearing surfaces whose provider state is ``UNVERIFIED``.
-
-    Only surfaces with an ``_SURFACE_TARGET_KEYS`` entry can produce ignored
-    generated artifacts; ``workspace_agents_autoload`` (no target) is excluded
-    even though it is UNVERIFIED. Fail-safe: a non-mapping / missing block
-    yields ``[]``.
-    """
-    if not isinstance(caps, Mapping):
-        return []
-    states = caps.get("surface_verified_state")
-    if not isinstance(states, Mapping):
-        return []
-    return sorted(
-        name for name in _SURFACE_TARGET_KEYS
-        if surface_target_key(name) is not None
-        and states.get(name) == "UNVERIFIED"
-    )
-
-
 def _target_path(caps: Mapping, key: str) -> Optional[str]:
     """Resolve a dotted target key in *caps*; ``None`` unless it is a non-empty string."""
     node = caps

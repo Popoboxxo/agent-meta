@@ -14,7 +14,7 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "scripts"))
 
-from lib.consistency.context_budget import unverified_surfaces  # noqa: E402
+from lib.consistency.surface_verification import unverified_surfaces  # noqa: E402
 from lib.providers import load_provider_capabilities  # noqa: E402
 from lib.sync_pipeline import _surface_unverified_notice  # noqa: E402
 

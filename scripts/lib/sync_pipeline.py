@@ -1507,7 +1507,7 @@ def _surface_unverified_notice(
     Config-only: reads ``provider-capabilities.yaml`` data, never touches the
     render/hash pipeline. A missing/malformed registry (``{}``) yields no lines.
     """
-    from lib.consistency.context_budget import unverified_surfaces
+    from lib.consistency.surface_verification import unverified_surfaces
 
     if not isinstance(capabilities, dict):
         return []
