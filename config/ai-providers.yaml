@@ -146,6 +146,35 @@ providers:
       # extra tools now come from the `worker_control_tools` capability in
       # config/provider-capabilities.yaml. Kept as data for legacy readers only.
       primary-role-tools: [SendMessage, TaskStop]
+      # #1429 check-only allow-list; never used for emission.
+      # Source: https://docs.claude.com/en/docs/claude-code/sub-agents, retrieved 2026-12-05.
+      validate-allowed-keys:
+      # provider-documented (Claude Code sub-agents, retrieved 2026-12-05):
+      - name
+      - description
+      - tools
+      - disallowedTools
+      - model
+      - permissionMode
+      - maxTurns
+      - autoCompactWindow
+      - skills
+      - mcpServers
+      - hooks
+      - memory
+      - background
+      - omitClaudeMd
+      - effort
+      - isolation
+      - color
+      - initialPrompt
+      - experimental
+      # agent-meta metadata (ignored by Claude Code, not provider fields):
+      - version
+      - based-on
+      - hint
+      - prompt_mode
+      - generated-from
       reject-fields: []
   Gemini:
     agents_dir: .gemini/agents
@@ -367,21 +396,27 @@ providers:
       - top_k
       - stop_sequences
       - max_output_tokens
-      # #1418: check-only allow-list for `--validate` (finding
-      # foreign-frontmatter-key); never used for emission. Source: gemini-cli
-      # packages/core/src/agents/agentLoader.ts (main, 2026-11-30), code-derived,
-      # not live-verified (R-8).
+      # #1429 check-only allow-list; never used for emission.
+      # Source: https://geminicli.com/docs/core/subagents/, retrieved 2026-12-05.
+      # Source: https://antigravity.google/docs/subagents/, retrieved 2026-12-05.
       validate-allowed-keys:
-      - kind
+      # Gemini CLI surface:
       - name
       - description
-      - display_name
+      - kind
       - tools
-      - mcp_servers
+      - mcpServers
       - model
       - temperature
       - max_turns
       - timeout_mins
+      # Antigravity surface:
+      - mainAgent
+      - subagent
+      - commandExecutionPolicy
+      # shared surface extras:
+      - skills
+      - plugins
       body-note: gemini-registration
       tools-format: filter
       # G-2: Antigravity subagent tool vocabulary (Claude -> provider name);
@@ -564,6 +599,35 @@ providers:
       # Spike Q5). The allow-list is the superset of both surfaces, so a v1
       # artifact carrying `system` is not a sync-time finding.
       - system
+      # #1429 check-only allow-list; never used for emission.
+      # Source: https://opencode.ai/docs/agents/, retrieved 2026-12-05.
+      validate-allowed-keys:
+      # documented V2:
+      - name
+      - description
+      - mode
+      - model
+      - system
+      - permissions
+      - steps
+      - hidden
+      - color
+      - disabled
+      - request
+      # legacy V1 (deprecated, migration tracked separately):
+      - permission
+      - tools
+      - temperature
+      - top_p
+      - prompt
+      - disable
+      - maxSteps
+      - subagent
+      - prompt_mode
+      - max_tokens
+      # agent-meta metadata:
+      - version
+      - generated-from
       reject-fields: []
     # Flat by design: one cheap model for nano..powerful; only max differs.
     model-tiers:
