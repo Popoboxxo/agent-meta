@@ -890,52 +890,42 @@ def sync_version_bookkeeping(
     log: SyncLog,
     dry_run: bool,
 ) -> None:
-    """Write the actually-deployed agent-meta version back into project.yaml
-    after a successful sync (issue #720 part A).
+    """Report a divergence between the deployed agent-meta version and the
+    `project.yaml: agent-meta-version` key (issue #1390).
 
-    Nothing wrote this back before: setup.py only sets it at project init,
-    cli_commands.py/admin-server.py only ever read it -- so the documented
-    version silently falls behind the real one after every submodule
-    upgrade. A single targeted regex substitution (not a full YAML re-dump)
-    keeps every other line -- including comments -- byte-identical; this
-    intentionally does NOT reuse config.py's fill_defaults()/
-    _write_yaml_with_comments() full-file-rewrite machinery, which would
-    strip unrelated comments on every version bump for no reason.
+    Deliberate reversal of issue #720 part A, which silently rewrote the key
+    after every sync. The checkout's ``VERSION`` is the single source of truth
+    for what is deployed; ``project.yaml: agent-meta-version`` is only an
+    optional expectation/pin. Silently correcting the pin hid two real
+    situations: a deliberately pinned (older) version, and a project whose
+    config file is not ours to edit. So a divergence is now a visible WARNING
+    naming both values and the file to look at -- never a write.
+
+    Dry-run must warn as well (a warning is not a write), and ``log.warn``
+    deduplicates by message, so the warning appears once per sync run.
+    ``dry_run`` is kept in the signature for existing callers (the behaviour no
+    longer differs between modes).
+
+    The warning deliberately offers only the *reachable* remedy ("move the pin
+    to the checkout version"). Deleting the key is not a durable state: the
+    same sync auto-fills it from ``config_field_defaults()``
+    (``config.py``, called from the config stage right before this one), so a
+    keyless config gets the key re-materialised on every run.
     """
     actual_version = read_version(agent_meta_root)
     if actual_version == "unknown":
-        return  # no VERSION file to trust -- leave the field alone
+        return  # no VERSION file to trust -- nothing to compare against
     current = config.get("agent-meta-version")
-    if current == actual_version:
-        return
+    if current is None or current == actual_version:
+        return  # no pin, or the pin matches the deployed version
 
-    text = config_path.read_text(encoding="utf-8")
-    # Replace only the value portion, preserving any inline comment
-    # (`agent-meta-version: 0.9  # pinned, see #NNN`) unchanged: group 1 is the
-    # key + spacing, group 2 the value, group 3 the optional trailing comment.
-    new_text, n = re.subn(
-        r'(?m)^(agent-meta-version:\s*)([^\n]*?)(\s*#[^\n]*)?$',
-        rf'\g<1>"{actual_version}"\g<3>',
-        text, count=1,
-    )
-    if n == 0:
-        return  # key not present as a plain top-level scalar line -- don't guess
     rel = (str(config_path.relative_to(project_root))
            if project_root in config_path.parents else config_path.name)
-    if dry_run:
-        # Dry-run must be a true no-op: no in-memory mutation, no "UPDATE" log
-        # (that reads as a write that happened). Report intent only.
-        log.action("WOULD-UPDATE", rel,
-                   f"agent-meta-version: {current!r} -> {actual_version!r}")
-        return
-    log.action("UPDATE", rel,
-               f"agent-meta-version: {current!r} -> {actual_version!r}")
-    config["agent-meta-version"] = actual_version
-    write_atomic(config_path, new_text)
-    # Keep the owner-only mode even if this write path runs without a prior
-    # fill_defaults() in the same process (issue #864).
-    from lib.permissions import harden_admin_config_files
-    harden_admin_config_files(config_path)
+    log.warn(
+        f"agent-meta-version mismatch in {rel}: pinned {current!r}, "
+        f"checkout VERSION is {actual_version!r}. The checkout is authoritative; "
+        f"update the pin to {actual_version!r} in {rel} (sync never rewrites it)."
+    )
 
 
 def _sync_stage_legacy_cleanup(

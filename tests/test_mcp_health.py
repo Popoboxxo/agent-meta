@@ -127,12 +127,17 @@ def test_non_dict_registry_entry_does_not_abort_the_check(tmp_path, monkeypatch)
 # #1262 (C1): validate_mcp_health — structural URL/secret checks, no network
 # ---------------------------------------------------------------------------
 
-def _findings(tmp_path, registry, active, env=None, secrets_text=None):
+def _findings(tmp_path, registry, active, env=None, secrets_text=None, formats=()):
+    """Findings with an explicit format list (``()`` = no provider resolved).
+
+    ``formats`` stays explicit here so a test exercises exactly one warning
+    family; the ``cwd`` drop warning is covered by its own tests below.
+    """
     if secrets_text is not None:
         _secrets(tmp_path, secrets_text)
     return mh.validate_mcp_health(
         tmp_path, tmp_path, {}, env={} if env is None else env,
-        registry=registry, active=active,
+        registry=registry, active=active, formats=list(formats),
     )
 
 
@@ -366,4 +371,169 @@ def test_validate_real_credential_keys_stay_plaintext_errors(tmp_path, key):
     assert [f[1] for f in findings] == [mh.SEVERITY_ERROR]
     assert key in findings[0][2]
     assert "literal-secret-value" not in findings[0][2]
+
+
+# ---------------------------------------------------------------------------
+# #814: unknown connection keys + externally generated host config
+# ---------------------------------------------------------------------------
+
+
+def test_validate_unknown_connection_key_is_warning_naming_server_and_keys(tmp_path):
+    """AC-4: a key the builder does not understand must not vanish silently."""
+    registry = {
+        "atlas": {
+            "connection": {
+                "type": "stdio",
+                "command": "projectatlas",
+                "args": [],
+                "zeta": 1,
+                "alpha": 2,
+            }
+        }
+    }
+    findings = _findings(tmp_path, registry, ["atlas"])
+    warnings = [f for f in findings if f[1] == mh.SEVERITY_WARNING]
+    assert len(warnings) == 1, findings
+    server, _severity, message = warnings[0]
+    assert server == "atlas"
+    assert "alpha" in message and "zeta" in message
+    assert "connection" in message
+    # never an error — --validate stays advisory here
+    assert not [f for f in findings if f[1] == mh.SEVERITY_ERROR]
+
+
+def test_validate_known_connection_keys_produce_no_key_warning(tmp_path):
+    registry = {
+        "viz": {
+            "connection": {
+                "type": "stdio",
+                "command": "python3",
+                "args": ["scripts/viz-logger.py"],
+                "cwd": "/repo",
+                "env": {"X": "1"},
+            }
+        }
+    }
+    assert _findings(tmp_path, registry, ["viz"]) == []
+
+
+def test_validate_config_generated_by_is_warning(tmp_path):
+    """AC-2(b)/AC-3: an externally generated entry warns that the emitted entry
+    may not be runnable without running the generating tool."""
+    registry = {
+        "projectatlas": {
+            "config-generated-by": "projectatlas init",
+            "connection": {"type": "stdio", "command": "projectatlas", "args": []},
+        }
+    }
+    findings = _findings(tmp_path, registry, ["projectatlas"])
+    warnings = [f for f in findings if f[1] == mh.SEVERITY_WARNING]
+    assert len(warnings) == 1, findings
+    server, _severity, message = warnings[0]
+    assert server == "projectatlas"
+    assert "projectatlas init" in message
+    assert not [f for f in findings if f[1] == mh.SEVERITY_ERROR]
+
+
+def test_validate_inactive_config_generated_by_is_not_reported(tmp_path):
+    registry = {
+        "projectatlas": {
+            "config-generated-by": "projectatlas init",
+            "connection": {"type": "stdio", "command": "projectatlas", "args": []},
+        }
+    }
+    assert _findings(tmp_path, registry, []) == []
+
+
+# ---------------------------------------------------------------------------
+# #814 review F5: ``cwd`` is format-gated (``cwd-capable`` trait), never silent
+# ---------------------------------------------------------------------------
+
+
+def _cwd_registry():
+    return {
+        "srv": {
+            "connection": {
+                "type": "stdio",
+                "command": "x",
+                "args": [],
+                "cwd": "{{MCP_REPO_ROOT}}",
+            }
+        }
+    }
+
+
+@pytest.mark.parametrize("fmt", ["opencode-json", "opencode-json-v2", "claude-settings",
+                                 "kimi-json", "zcode-json"])
+def test_cwd_warning_silent_for_a_verified_format(tmp_path, fmt):
+    assert _findings(tmp_path, _cwd_registry(), ["srv"], formats=[fmt]) == []
+
+
+@pytest.mark.parametrize("fmt", ["continue-yaml", "gemini-settings",
+                                "antigravity-mcp-json", "vscode-settings",
+                                "codex-toml-mcp"])
+def test_cwd_dropped_for_unverified_format_is_a_warning_naming_server_and_format(
+    tmp_path, fmt
+):
+    findings = _findings(tmp_path, _cwd_registry(), ["srv"], formats=[fmt])
+    assert [f[1] for f in findings] == [mh.SEVERITY_WARNING], findings
+    server, _severity, message = findings[0]
+    assert server == "srv"
+    assert "cwd" in message and fmt in message
+    assert "unverified" in message
+    # never an error — the sync stays green, the drop is only made visible
+    assert not [f for f in findings if f[1] == mh.SEVERITY_ERROR]
+
+
+def test_cwd_warning_lists_only_the_formats_that_drop_it(tmp_path):
+    findings = _findings(
+        tmp_path, _cwd_registry(), ["srv"],
+        formats=["claude-settings", "continue-yaml", "gemini-settings"],
+    )
+    assert len(findings) == 1, findings
+    message = findings[0][2]
+    assert "continue-yaml" in message and "gemini-settings" in message
+    assert "claude-settings" not in message
+
+
+def test_cwd_warning_is_absent_without_a_cwd_value(tmp_path):
+    registry = {
+        "srv": {"connection": {"type": "stdio", "command": "x", "args": []}}
+    }
+    assert _findings(tmp_path, registry, ["srv"], formats=["continue-yaml"]) == []
+
+
+def test_cwd_warning_ignores_a_non_stdio_connection(tmp_path):
+    registry = {
+        "srv": {
+            "connection": {
+                "type": "sse",
+                "url": "https://api.test/mcp",
+                "cwd": "/repo",
+            }
+        }
+    }
+    assert _findings(tmp_path, registry, ["srv"], formats=["continue-yaml"]) == []
+
+
+def test_active_mcp_formats_reads_the_resolved_provider_config(tmp_path):
+    """The format list is data (provider registry + selection), not a literal."""
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "ai-providers.yaml").write_text(
+        "providers:\n"
+        "  Alpha:\n"
+        "    agents_dir: .alpha/agents\n"
+        "    mcp-config:\n"
+        "      committed-file: .alpha/mcp.json\n"
+        "      format: continue-yaml\n",
+        encoding="utf-8",
+    )
+    formats = mh._active_mcp_formats(tmp_path, {"ai-providers": ["Alpha"]})
+    assert formats == ["continue-yaml"]
+
+
+def test_active_mcp_formats_is_fail_soft(tmp_path):
+    """An unreadable registry must not break --validate."""
+    assert mh._active_mcp_formats(tmp_path, {"ai-providers": ["Nope"]}) == []
+
 

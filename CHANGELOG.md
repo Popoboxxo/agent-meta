@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### Added
+- **Optional `cwd` for stdio MCP servers (#814).** A catalog `connection.cwd` is now emitted for the formats whose stdio schema carries the new `cwd-capable` trait (`opencode-json`/`-v2`, `claude-settings`, `kimi-json`, `zcode-json`); every other format drops the key instead of risking a strict-schema rejection of the whole server entry. `--validate` gains three WARNINGs that make the silent-drop holes visible: a dropped `connection.cwd` naming server and format(s), an unsupported `connection` key, and an entry whose host config is written by an external tool (`config-generated-by`, e.g. `projectatlas init`).
+
+### Fixed
+- **OpenCode's `fanout_mechanism`/`barrier_collect` no longer contradict `subagent-background: always` (#1426).**
+  The spike (OpenCode v2.4.2, S-O2) showed that every `subagent()` call is dispatched in the
+  background: the call returns a sessionID immediately and each report arrives later as its own
+  `<background-result kind="subagent">` message. Parallel dispatch, but **no synchronous barrier** —
+  the previous `native-batch` / `barrier_collect: true` modelled a blocking turn and contradicted
+  the `subagent-background: always` capability ten lines above it.
+  New mechanism key `background-report` (`FANOUT_MECHANISMS`) plus `_BARRIER_EXPECTATION`, an
+  exhaustive mapping over every `FANOUT_MECHANISMS` key, and an import-time invariant that fails
+  loud (`RuntimeError`) on an unmapped or stale mechanism; `expects_barrier_collect()` reads that
+  mapping as the single source of truth in
+  `scripts/lib/delegation_syntax.py`; the post-sync drift check
+  (`consistency/fanout_contracts.py`) and the tests consume that helper instead of a hardcoded
+  async-mechanism tuple. OpenCode now declares `fanout_mechanism: background-report` /
+  `barrier_collect: false`, and `orchestrator.md` §7 renders a capability-conditional (not
+  provider-name) barrier sentence via the existing `SUBAGENT_BACKGROUND_ALWAYS` flag; the
+  `{{else}}` branch reproduces the previous sentence byte-for-byte, so the standalone render is
+  unchanged.
+- **`agent-meta-manager` 2.0.2: docs no longer claim a silent `agent-meta-version` write-back (#1390).**
+  After #1390 the verify-only bookkeeping in `scripts/lib/sync_pipeline.py` warns on a pin/`VERSION`
+  divergence instead of rewriting `project.yaml`, but `agents/1-generic/agent-meta-manager.md` still
+  described the old write-back in its status/upgrade steps. The template now states the checkout
+  `VERSION` is authoritative, `agent-meta-version` is an optional pin, and a divergence yields a
+  `[WARN]` with both values that is never auto-corrected. The same dead reference is removed from the
+  `scripts/lib/permissions.py` module docstring (the module only hardens admin/config file modes).
+  Standalone `standalone/agents/agent-meta-manager.md` follows in the Wave-3 rebaseline.
+
 ### Changed
 - **OpenCode v2: agent-meta bookkeeping keys leave the provider frontmatter (#1464).**
   `version`, `prompt_mode` and `generated-from` are no longer emitted as frontmatter keys on the

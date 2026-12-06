@@ -1472,6 +1472,10 @@
                 "headers": {
                   "type": "object"
                 },
+                "cwd": {
+                  "type": "string",
+                  "description": "Working directory for a stdio server (optional). Emitted for both the opencode array-command and the generic command/args shape. {{VAR}} placeholders go through the normal substitution, so a committed config stays host-independent; never resolved against the host cwd."
+                },
                 "timeout": {
                   "type": "object",
                   "description": "MCP tool-call timeouts in milliseconds (opencode v2). All keys are optional; each must be a positive integer. `startup` (Amendment B1) is the server startup budget.",
@@ -1611,6 +1615,10 @@
                     },
                     "headers": {
                       "type": "object"
+                    },
+                    "cwd": {
+                      "type": "string",
+                      "description": "Working directory for a stdio server (optional). Emitted for both the opencode array-command and the generic command/args shape. {{VAR}} placeholders go through the normal substitution, so a committed config stays host-independent; never resolved against the host cwd."
                     },
                     "timeout": {
                       "type": "object",

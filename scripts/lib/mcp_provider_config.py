@@ -17,6 +17,12 @@ stays cycle-free.
 Public interface:
     generate_provider_configs(...)  → writes committed + local MCP provider
                                        config files for one provider
+    unknown_connection_keys(conn)   → sorted keys the builder ignores (#814);
+                                       consumed by ``--validate`` for a warning
+    format_supports_cwd(fmt)        → ``cwd-capable`` trait of a format (#814);
+                                       the single gate for emitting ``cwd`` and
+                                       for the ``--validate`` drop warning
+    cwd_capable_formats()           → every format carrying that trait
 """
 from __future__ import annotations
 
@@ -95,14 +101,61 @@ _SUBST_BY_FORMAT = {
 }
 
 # Per-format entry-shape traits consumed by ``_build_connection_entry``.
+#
+# ``cwd-capable`` (#814) — the format's own stdio server schema accepts a
+# ``cwd`` key. ``format_supports_cwd``/``cwd_capable_formats`` are its only
+# readers (writer + ``--validate`` warning + tests), so enabling a format is a
+# one-line change here, never a second format list.
+#
+# Evidence per enabled format:
+#   opencode-json / -v2  issue #814 AC-1 (local server ``cwd``)
+#   claude-settings      issue #814 AC-1 (generic ``command``/``args``/``cwd``)
+#   kimi-json            docs/providers/kimi-code.md:103 (stdio keys)
+#   zcode-json           docs/analysis/evidence/2026-09-30-runtime-codex-kimi-
+#                        zcode.md:112 (``.strict()`` schema: ``cwd`` optional)
+# Without the trait — unverified, key dropped:
+#   continue-yaml        zod strips unknown keys silently
+#   gemini-settings      no verified stdio ``cwd`` key
+#   antigravity-mcp-json UNVERIFIED (AC-1416-6 / #860)
+#   vscode-settings      no verified stdio ``cwd`` key for ``.vscode/mcp.json``
+#   codex-toml-mcp       not verified (``codex mcp`` unreachable in the probe)
+# A strict schema rejects the WHOLE server entry on an unknown key, so an
+# unverified key is worse than a missing one: no ``cwd`` is emitted there and
+# ``--validate`` names the dropped server + format instead of staying silent.
 _FORMAT_TRAITS = {
-    "opencode-json": frozenset({"opencode", "enabled-flag"}),
-    "opencode-json-v2": frozenset({"opencode", "opencode-v2"}),
+    "opencode-json": frozenset({"opencode", "enabled-flag", "cwd-capable"}),
+    "opencode-json-v2": frozenset({"opencode", "opencode-v2", "cwd-capable"}),
     "vscode-settings": frozenset({"vscode"}),
     "antigravity-mcp-json": frozenset({"antigravity"}),
     "continue-yaml": frozenset({"continue"}),
-    "kimi-json": frozenset({"kimi"}),
+    "kimi-json": frozenset({"kimi", "cwd-capable"}),
+    "claude-settings": frozenset({"cwd-capable"}),
+    "zcode-json": frozenset({"cwd-capable"}),
+    # Listed with an empty trait set on purpose: the table stays complete over
+    # ``_FORMAT_WRITERS``, so "unverified, cwd off" is readable here instead of
+    # being implied by an absent key.
+    "gemini-settings": frozenset(),
+    "codex-toml-mcp": frozenset(),
 }
+
+CWD_CAPABLE_TRAIT = "cwd-capable"
+
+
+def format_supports_cwd(fmt: str | None) -> bool:
+    """True when the format's stdio schema accepts an emitted ``cwd`` (#814).
+
+    Single source of truth for both the builder (``_build_connection_entry``)
+    and the ``--validate`` warning (``mcp_health.validate_mcp_health``) — a
+    format is enabled by adding the ``cwd-capable`` trait, never by extending a
+    second format list.
+    """
+    return CWD_CAPABLE_TRAIT in _FORMAT_TRAITS.get(fmt, frozenset())
+
+
+def cwd_capable_formats() -> frozenset:
+    """Every format key carrying the ``cwd-capable`` trait (tests/docs)."""
+    return frozenset(fmt for fmt in _FORMAT_TRAITS if format_supports_cwd(fmt))
+
 
 # Formats whose servers are written per managed path (not by replacing the
 # whole MCP key); see ``generate_provider_configs``.
@@ -181,8 +234,45 @@ def _v2_oauth(conn: dict, secrets: dict | None) -> dict | None:
 # for gitignored local outputs (``.mcp.json``, secrets files), because those are
 # per host; a *committed* config must keep the catalog value verbatim — otherwise
 # every host would rewrite the tracked file and ``sync.py --check`` would drift
-# across platforms. Revisit with #814 (invocation/cwd).
+# across platforms.
 _INTERPRETER_FALLBACKS: dict[str, tuple[str, ...]] = {"python3": ("python", "py")}
+
+
+# Every ``connection`` key the builder understands (#814). A key outside this
+# set is not rejected at write time (the catalog layer stays open, see
+# ``test_opencode_v2_schema``) — ``unknown_connection_keys`` reports it so
+# ``--validate`` can warn instead of dropping it silently. Adding a key here is
+# the single place that keeps builder and validation in sync.
+#
+# Deliberately NOT listed: ``auth``. ``mcp_health._iter_secret_slots`` reads it
+# for the plaintext-secret check, but the builder never emits it — so a catalog
+# ``connection.auth`` block would still be dropped and deserves the warning.
+_CONNECTION_KEYS = frozenset({
+    "type",
+    "command",
+    "args",
+    "env",
+    "url",
+    "headers",
+    "cwd",
+    # opencode v2 keys (``_v2_timeout``/``_v2_oauth`` + the ``disabled`` flag)
+    "disabled",
+    "timeout",
+    "oauth",
+})
+
+
+def unknown_connection_keys(conn: dict) -> list[str]:
+    """Sorted keys of *conn* that the provider-config builder does not consume.
+
+    Pure and non-raising: a non-dict *conn* (``connection: "sse"``) has nothing
+    to inspect and yields ``[]``. Callers warn (``--validate``) or assert
+    (catalog tests) — the builder itself never fails on an unknown key, so a
+    future catalog addition degrades to a warning instead of a sync error.
+    """
+    if not isinstance(conn, dict):
+        return []
+    return sorted(key for key in conn if key not in _CONNECTION_KEYS)
 
 
 def _resolve_stdio_command(cmd: str) -> str:
@@ -223,6 +313,14 @@ def _build_connection_entry(
     may substitute a host-local interpreter fallback; the default keeps the
     catalog value verbatim so committed configs are byte-stable across hosts.
 
+    A stdio connection's optional ``cwd`` (#814) is emitted unchanged in shape
+    for both stdio forms (opencode array ``command`` and generic
+    ``command``/``args``) and goes through the same placeholder substitution as
+    the other string values — it is never host-resolved and an absent/empty
+    value emits no key. It is emitted ONLY for a format carrying the
+    ``cwd-capable`` trait (``format_supports_cwd``); an unverified format drops
+    it and ``--validate`` reports the drop.
+
     The transport/header spelling is owned by the ``fmt`` value (never by a
     provider name — AC-14/AC-23):
       - ``opencode-json`` / ``opencode-json-v2``: command as array,
@@ -246,13 +344,14 @@ def _build_connection_entry(
     conn_type = conn.get("type", "")
     orig_type = conn_type
 
-    traits = _FORMAT_TRAITS.get(fmt, frozenset())
+    traits = _FORMAT_TRAITS.get(fmt or "", frozenset())
     is_opencode = "opencode" in traits
     is_opencode_v2 = "opencode-v2" in traits
     is_vscode = "vscode" in traits
     is_antigravity = "antigravity" in traits
     is_continue = "continue" in traits
     is_kimi = "kimi" in traits
+    is_cwd_capable = CWD_CAPABLE_TRAIT in traits
     subst = _subst_for_format(fmt)
 
     if is_opencode:
@@ -293,16 +392,34 @@ def _build_connection_entry(
         cmd = _resolve_stdio_command(raw_cmd) if resolve_interpreter else raw_cmd
         args = list(conn.get("args", []))
         env = conn.get("env", {})
+        # Optional working directory (#814). Deliberately NOT host-resolved and
+        # never defaulted: a committed provider config must stay byte-stable
+        # across hosts (``sync.py --check`` runs in CI elsewhere), so ``{{VAR}}``
+        # goes through the same substitution path as the other string values and
+        # an absent/empty value emits no key at all.
+        #
+        # Emitted ONLY when the format carries the ``cwd-capable`` trait: a
+        # strict provider schema rejects the whole server entry on an unknown
+        # key, so an unverified ``cwd`` is a silent breakage. Dropping it is not
+        # silent either — ``--validate`` warns per server/format
+        # (``mcp_health.validate_mcp_health``, same trait).
+        raw_cwd = conn.get("cwd")
+        cwd = subst(str(raw_cwd), secrets) if raw_cwd and is_cwd_capable else ""
 
         if is_opencode:
             entry["command"] = [cmd] + args
             if env:
                 entry["environment"] = {k: _subst_opencode(str(v), secrets) for k, v in env.items()}
+            if cwd:
+                # ``subst`` is ``_subst_opencode`` for both opencode formats.
+                entry["cwd"] = cwd
         else:
             entry["command"] = cmd
             entry["args"] = args
             if env:
                 entry["env"] = {k: subst(str(v), secrets) for k, v in env.items()}
+            if cwd:
+                entry["cwd"] = cwd
 
     if is_opencode_v2:
         # v2 has no ``enabled`` flag: an active server simply omits ``disabled``

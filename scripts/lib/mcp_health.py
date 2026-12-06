@@ -7,7 +7,12 @@ active server so the operator can act.
 ``validate_mcp_health`` backs ``--validate`` (#1262): it returns
 ``(server, severity, message)`` tuples for syntactically invalid MCP URLs and
 for plaintext secrets where an env reference belongs. Purely structural — no
-network call is ever made — and it never echoes a secret value.
+network call is ever made — and it never echoes a secret value. Three advisory
+WARNINGs guard the catalog's silent-drop holes (#814): a ``connection`` key the
+provider-config builder does not understand, an entry whose host config is
+written by an external tool (``config-generated-by``), and a ``connection.cwd``
+that an active provider's format cannot carry (unverified → dropped, never
+silent).
 
 Provider-agnostic — everything is derived from the resolved MCP registry and
 the per-project secrets/env sources, never from a provider name.
@@ -24,7 +29,11 @@ from urllib.parse import urlparse
 
 from .io import _load_yaml_or_json
 from .log import SyncLog
-from .mcp_provider_config import _resolve_stdio_command
+from .mcp_provider_config import (
+    _resolve_stdio_command,
+    format_supports_cwd,
+    unknown_connection_keys,
+)
 from .registry_query import (
     SECRETS_LOCAL_FILE,
     load_mcp_registry,
@@ -380,6 +389,50 @@ def _check_secret_references(
         ))
 
 
+def _dropped_cwd_formats(connection: Mapping, formats: list[str]) -> list[str]:
+    """Formats that would drop the connection's ``cwd`` (#814).
+
+    Reuses the writer's ``cwd-capable`` trait — no second format list — so a
+    format added or removed in ``_FORMAT_TRAITS`` changes writer, validation and
+    this warning together. ``cwd`` is only relevant for a stdio connection and
+    only when a value is actually set.
+    """
+    cwd = connection.get("cwd")
+    if not isinstance(cwd, str) or not cwd.strip():
+        return []
+    if connection.get("type") != "stdio":
+        return []
+    return [fmt for fmt in formats if not format_supports_cwd(fmt)]
+
+
+def _active_mcp_formats(agent_meta_root: Path, config: dict) -> list[str]:
+    """Resolved ``mcp-config.format`` values of the active providers (#814).
+
+    Data-driven: the only inputs are the provider registry and the project's
+    ``ai-providers`` selection — never a provider name. ``load_providers_config``
+    already applied the ``surface-version`` → ``surface-formats`` selection, so
+    the value matches what the writer dispatches on.
+
+    Fail-soft: an unreadable registry yields ``[]`` (no ``cwd`` warning), so the
+    advisory check can never break ``--validate``.
+    """
+    try:
+        from .deactivation import get_active_providers
+        from .providers import load_providers_config
+
+        provider_config = load_providers_config(Path(agent_meta_root), config)
+        formats: list[str] = []
+        for provider in get_active_providers(config, provider_config):
+            entry = provider_config.get(provider)
+            mcp_config = entry.get("mcp-config") if isinstance(entry, dict) else None
+            fmt = mcp_config.get("format") if isinstance(mcp_config, dict) else None
+            if isinstance(fmt, str) and fmt and fmt not in formats:
+                formats.append(fmt)
+        return formats
+    except Exception:  # noqa: BLE001 - advisory, never breaks --validate
+        return []
+
+
 def validate_mcp_health(
     agent_meta_root: Path,
     project_root: Path,
@@ -387,6 +440,7 @@ def validate_mcp_health(
     env: Optional[Mapping[str, str]] = None,
     registry: Optional[dict] = None,
     active: Optional[list] = None,
+    formats: Optional[list] = None,
 ) -> list[tuple[str, str, str]]:
     """Return ``(server, severity, message)`` findings for ``--validate``.
 
@@ -397,8 +451,11 @@ def validate_mcp_health(
     never part of the message.
 
     ``registry``/``active`` may be pre-loaded by the caller to avoid re-reading
-    the plugin catalog; otherwise they are resolved here. Malformed catalog
-    entries are skipped, so an advisory check can never break ``--validate``.
+    the plugin catalog; otherwise they are resolved here. ``formats`` are the
+    resolved ``mcp-config.format`` values of the active providers (``None``
+    resolves them the same way) and drive the ``cwd`` capability warning
+    (#814). Malformed catalog entries are skipped, so an advisory check can
+    never break ``--validate``.
     """
     env_vars = os.environ if env is None else env
     findings: list[tuple[str, str, str]] = []
@@ -414,6 +471,8 @@ def validate_mcp_health(
                 config, Path(agent_meta_root), Path(project_root), registry=registry
             )
         secrets = _load_secrets(Path(project_root))
+        if formats is None:
+            formats = _active_mcp_formats(Path(agent_meta_root), config)
     except Exception:  # noqa: BLE001 - advisory, never breaks --validate
         return findings
 
@@ -421,10 +480,45 @@ def validate_mcp_health(
         server = registry.get(name)
         if not isinstance(server, dict):
             continue
+        generated_by = server.get("config-generated-by")
+        if isinstance(generated_by, str) and generated_by.strip():
+            # (#814 AC-2b/AC-3) An entry whose host config is written by an
+            # external tool (e.g. ``projectatlas init``) cannot be synthesised
+            # here — the emitted entry may not be runnable until that command
+            # ran in the repository. Advisory only, never an exception.
+            findings.append((
+                str(name),
+                SEVERITY_WARNING,
+                f"server '{name}': host config is generated by '{generated_by}' — "
+                "the emitted entry may not be runnable until that command ran in "
+                "this repository",
+            ))
         connection = server.get("connection")
         if not isinstance(connection, dict):
             # ``connection: "sse"`` (a string override) has nothing to inspect.
             continue
+        unknown = unknown_connection_keys(connection)
+        if unknown:
+            # (#814 AC-4) The builder consumes a fixed key set; anything else
+            # was dropped silently and never reached the provider config.
+            findings.append((
+                str(name),
+                SEVERITY_WARNING,
+                f"server '{name}': unsupported connection key(s) "
+                f"{', '.join(unknown)} — ignored by the provider-config builder",
+            ))
+        dropped_cwd = _dropped_cwd_formats(connection, formats or [])
+        if dropped_cwd:
+            # (#814) An unverified format must not receive ``cwd`` (a strict
+            # schema rejects the whole server entry), but the drop is never
+            # silent: name the server and every active format that drops it.
+            findings.append((
+                str(name),
+                SEVERITY_WARNING,
+                f"server '{name}': connection.cwd is dropped for format(s) "
+                f"{', '.join(dropped_cwd)} — cwd support is unverified there, "
+                "so the key is not emitted",
+            ))
         server_findings: list[tuple[str, str]] = []
         _check_url(connection, secrets, env_vars, server_findings)
         _check_secret_references(connection, secrets, env_vars, server_findings)

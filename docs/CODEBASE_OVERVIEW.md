@@ -1489,8 +1489,8 @@ delegation_syntax:
 | `commands` | boolean | Provider erhält die generierten Slash-Commands aus `commands/*.md`; Gate in `scripts/lib/commands.py::sync_commands_for_provider()` — ein nicht unterstützter Provider erhält eine explizite "not supported"-Info-Zeile statt des früheren stillen `return`; ein Provider, der Support deklariert aber keine `commands_dir` hat, bricht hart ab (#735/#743). Belegung: Claude/Gemini/Opencode/Continue `true`; Copilot/Mammouth/Codex/ZCode/KimiCode explizit `false` (verifizierte Aussage "keine Command-Oberfläche"); alle 9 Provider tragen den Key explizit |
 | `native_agent_tools` | string[] | Namen der nativen Agent-Tools |
 | `bootstrap_required` | boolean | Session-Bootstrap erforderlich |
-| `fanout_mechanism` | enum | FANOUT/PARALLEL_GROUP-Dispatch-Mechanismus: `native-batch` \| `tool-mediated` \| `swarm` \| `sequential-fallback` (#265, konservativ verifiziert — unverified paralleler Contract → `sequential-fallback`) |
-| `barrier_collect` | boolean | Ergebnisse arrive an einem echten Barrier als Tool-Daten — `false` nur bei `sequential-fallback` (#265) |
+| `fanout_mechanism` | enum | FANOUT/PARALLEL_GROUP-Dispatch-Mechanismus: `native-batch` \| `tool-mediated` \| `swarm` \| `background-report` \| `sequential-fallback` (#265; `background-report` = #1426, OpenCode v2.4.2: paralleler Dispatch, Report-basierte Collection; konservativ verifiziert — unverified paralleler Contract → `sequential-fallback`) |
+| `barrier_collect` | boolean | Ergebnisse arrive an einem echten Barrier als Tool-Daten — muss `expects_barrier_collect(mechanism)` entsprechen: `false` bei `sequential-fallback` UND `background-report` (#265/#1426) |
 
 ### 10.3 `config/provider-bootstrap.yaml`
 
@@ -1523,7 +1523,8 @@ delegation_syntax:
 | `has_file_based_agents` | `(provider: str) → bool` | File-based Agent-Discovery? |
 | `get_fanout_mechanism` | `(provider: str) → str \| None` | `fanout_mechanism`-Key des Providers (#265) — fail-closed validiert gegen `FANOUT_MECHANISMS` (unbekannter Key → `ValueError`) |
 | `has_async_fanout` | `(provider: str) → bool` | Parallel-Mechanismus (nicht `sequential-fallback`)? |
-| `get_barrier_collect` | `(provider: str) → bool` | `barrier_collect`-Key des Providers |
+| `get_barrier_collect` | `(provider: str) → bool` | `barrier_collect`-Key des Providers (deklarierter Wert; Erwartung pro Mechanismus in `expects_barrier_collect()`) |
+| `has_async_fanout_mechanism` / `expects_barrier_collect` | `(mechanism: str \| None) → bool` | Pure Prädikate über den Mechanismus-Key (Single Source of Truth). `expects_barrier_collect()` liest `_BARRIER_EXPECTATION` (exhaustiv über `FANOUT_MECHANISMS`); `background-report` ⇒ async, aber kein Barrier — #1426. Fail-loud: ein Mechanismus ohne expliziten Eintrag → `ValueError` (nie ein stiller Default); `None`/unbekannter Provider-Key bleibt fail-closed `False` |
 
 **PLACEHOLDERS-Mapping (Klassenkonstante):**
 ```python
@@ -2271,7 +2272,9 @@ Post-sync FANOUT/PARALLEL_GROUP-Backend-Contract-Check:
 1. Mechanism-Validity — `fanout_mechanism` ∈ `FANOUT_MECHANISMS`; Provider mit
    `parallel_execution: true` brauchen einen Mechanismus.
 2. Mechanism-/Capability-Konsistenz — `sequential-fallback` ⊕ `parallel_execution: true`;
-   async Mechanismen ⊕ `parallel_execution: false`; `barrier_collect` exakt bei async Mechanismen.
+   async Mechanismen ⊕ `parallel_execution: false`; `barrier_collect` exakt gleich
+   `expects_barrier_collect(mechanism)` — bewusst NICHT der Async-Set: `background-report`
+   dispatcht parallel und sammelt Reports, erwartet also keinen Barrier (#1426).
 3. Syntax-Coverage — async ⇒ nicht-leere `fanout`/`parallel_group`-Syntax;
    `sequential-fallback` ⇒ Text muss sequenzielle Formulierung tragen (sonst
    Re-Introduction der "Parallel Illusion"); Syntax ohne Mechanism-Mapping → WARNING.
@@ -2306,10 +2309,10 @@ liefert `summarize_result`/`render_barrier_result`).
 
 | Key | Werte | Bedeutung |
 |---|---|---|
-| `fanout_mechanism` | `native-batch` \| `tool-mediated` \| `swarm` \| `sequential-fallback` | WIE der Provider FANOUT/PARALLEL_GROUP dispatcht: alle Dispatch-Calls in einer Response (BARRIER = Turn-Semantik) / expliziter Collect-Schritt via benanntem Tool / ein Tool-Call mit Aggregat-Report (Barrier by construction) / konservativer sequentieller Fallback |
-| `barrier_collect` | boolean | Ergebnisse arrive als Tool-Daten an echtem Barrier, bevor Generation weiterläuft — `false` nur bei `sequential-fallback` |
+| `fanout_mechanism` | `native-batch` \| `tool-mediated` \| `swarm` \| `background-report` \| `sequential-fallback` | WIE der Provider FANOUT/PARALLEL_GROUP dispatcht: alle Dispatch-Calls in einer Response (BARRIER = Turn-Semantik) / expliziter Collect-Schritt via benanntem Tool / ein Tool-Call mit Aggregat-Report (Barrier by construction) / paralleler Dispatch mit report-basierter Collection (kein Barrier, #1426) / konservativer sequentieller Fallback |
+| `barrier_collect` | boolean | Ergebnisse arrive als Tool-Daten an echtem Barrier, bevor Generation weiterläuft — `false` bei `sequential-fallback` und `background-report` |
 
-Belegung: Claude/Opencode/Gemini → `native-batch` · Codex → `tool-mediated`
+Belegung: Claude/Gemini → `native-batch` · Opencode → `background-report` (`subagent-background: always`, #1426) · Codex → `tool-mediated`
 (`wait_agent`) · KimiCode → `swarm` (`AgentSwarm`) · Continue/Copilot/Mammouth/ZCode →
 `sequential-fallback`. Getter in `DelegationSyntaxEngine`:
 `get_fanout_mechanism()` / `has_async_fanout()` / `get_barrier_collect()` —

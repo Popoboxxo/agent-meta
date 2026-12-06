@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "f8cf16634d9953584c7c64cc5a8cc4c52fccba718dff54e90ab62b05495b0cfd"
+_GOLDEN_CORPUS_SHA256 = "e7031e92f19e633313a595c8a5ca24aa2bfb383e3ae14a5d5b81762302332a79"
 
 
 def _golden_corpus_paths():
@@ -995,7 +995,13 @@ def test_golden_gate_file_untouched_by_this_issue():
     unconditional §10c/§10d, optimizer -> §10e), so the corpus pin follows —
     cycle 1 `1f5ba69a..` -> `7be99d73..`; cycle 2 (corrected §10b skip reasons,
     §10c gate order + evidence rule, §10d triage + `fix_owner`, manager 2.0.1)
-    `7be99d73..` -> `f8cf1663..`).
+    `7be99d73..` -> `f8cf1663..`; #1426: the capability-conditional orchestrator
+    §7 barrier sentence bumps the template to 8.12.7 (the `{{else}}` branch is
+    byte-identical, so only the release pins in the orchestrator golden move),
+    so the corpus pin follows `f8cf1663..` -> `549a05f6..`); #1390 small-wins wave:
+    the `agent-meta-manager` golden was rebaselined (template 2.0.1 -> 2.0.2, three
+    #1390 write-back corrections) and the slimming-golden README gained its
+    diff-manifest entry, so the corpus pin follows `549a05f6..` -> `e7031e92..`).
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()

@@ -1,6 +1,6 @@
 ---
 name: template-agent-meta-manager
-version: "2.0.1"
+version: "2.0.2"
 description: "Manage agent-meta: upgrades, sync, feedback delegation, project-specific agents, external-skill lifecycle, and creating extensions."
 hint: "Manage agent-meta: upgrade, sync, feedback, create project-specific agents"
 reference_standards:
@@ -44,7 +44,7 @@ Canonical submodule policy lives in `rules/1-generic/submodule-protection.md` �
 ```bash
 cat {{AGENT_META_REL_PATH}}VERSION
 git submodule status .agent-meta
-grep "agent-meta-version" .meta-config/project.yaml
+grep "agent-meta-version" .meta-config/project.yaml   # optional pin only — VERSION is authoritative
 head -5 sync.log
 ```
 
@@ -80,12 +80,12 @@ Already on latest tag → only `update-meta`, never `upgrade`.
 cd .agent-meta && git fetch --tags && git tag --sort=-version:refname | head -10
 git checkout v<TARGET>
 git add .agent-meta
-# agent-meta-version is rewritten automatically by the re-sync below
+# agent-meta-version in project.yaml is an optional pin — sync never rewrites it
 ```
 
 Order of operations (M2):
 1. `git checkout v<TARGET>` in the submodule. Afterwards the `{{AGENT_META_VERSION}}` value embedded in the generated agent files is stale — it only refreshes on the next sync.
-2. **Re-sync first:** `python3 {{AGENT_META_REL_PATH}}scripts/sync.py --config .meta-config/project.yaml`. The sync writes `agent-meta-version` from the real `VERSION` back into `project.yaml` and refreshes the embedded `{{AGENT_META_VERSION}}` values.
+2. **Re-sync first:** `python3 {{AGENT_META_REL_PATH}}scripts/sync.py --config .meta-config/project.yaml`. The sync refreshes the embedded `{{AGENT_META_VERSION}}` values from the checkout's `VERSION` — the authoritative source. It does **not** rewrite `agent-meta-version` in `project.yaml` (an optional pin): a divergence is only reported as a `[WARN]` naming both values and is never auto-corrected (issue #1390).
 3. **Then** trigger a re-render of the README badges row (documenter.md §5). The `documenter` uses the sync-embedded `{{AGENT_META_VERSION}}` value, which the preceding re-sync (step 2) has just refreshed — never treat this prompt's (possibly stale) copy as the value source.
 4. Check whether `readme.badges` contains `agent-meta`: yes → re-render; no → do **not** add it automatically, only offer it (confirmation required, D2).
 5. **Post-upgrade cleanup (mandatory, issue #1341):** an upgrade is only done when the tree is explained, not just regenerated.

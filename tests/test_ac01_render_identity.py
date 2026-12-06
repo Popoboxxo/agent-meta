@@ -268,7 +268,8 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
 - Release 2.0.0-beta.6 (VERSION bump 2.0.0-beta.5 -> 2.0.0-beta.6): only version strings in the
   rendered entry files, agent headers and the dependent sidecars changed (82 of 1085 hashes;
   0 added/removed; the seven role templates that embed ``AGENT_META_VERSION``, the nine copied
-  ``project.yaml`` files whose ``agent-meta-version`` the sync rewrites, the entry files and
+  ``project.yaml`` files whose ``agent-meta-version`` pin the sync does not rewrite but only
+  cross-checks against the checkout ``VERSION`` (warning on divergence, #1390), the entry files and
   ``context-hashes.json``; ``generated-file-hashes.json`` follows the version it embeds).
   No substantive render change; ``AC01_EXCEPTIONS`` is NOT extended. The manifest was patched
   **per entry** (82 single-line replacements, 1003 lines untouched) — not via ``--write`` —
@@ -279,7 +280,8 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
 - Release 2.0.0-beta.7 (VERSION bump 2.0.0-beta.6 -> 2.0.0-beta.7): only version strings in the
   rendered entry files, agent headers and the dependent sidecars changed (82 of 1099 hashes;
   0 added/removed; the seven role templates that embed ``AGENT_META_VERSION``, the nine copied
-  ``project.yaml`` files whose ``agent-meta-version`` the sync rewrites, the entry files and
+  ``project.yaml`` files whose ``agent-meta-version`` pin the sync cross-checks against the checkout
+  ``VERSION`` instead of rewriting it (warning on divergence, #1390), the entry files and
   ``context-hashes.json``; ``generated-file-hashes.json`` follows the version it embeds).
   No substantive render change; ``AC01_EXCEPTIONS`` is NOT extended. The manifest was patched
   **per entry** (82 single-line replacements, 1019 lines untouched) — not via ``--write`` —
@@ -1031,7 +1033,8 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
 - Release 2.0.0-beta.9 (VERSION bump 2.0.0-beta.8 -> 2.0.0-beta.9): only version strings in the rendered
   entry files, agent headers and the dependent sidecars changed (82 of 1096 hashes; 0 added/removed;
   the seven role templates that embed ``AGENT_META_VERSION``, the nine copied ``project.yaml`` files whose
-  ``agent-meta-version`` the sync rewrites, the entry files, ``context-hashes.json``, ``config.yaml`` and
+  ``agent-meta-version`` pin the sync cross-checks against the checkout ``VERSION`` instead of rewriting it
+  (warning on divergence, #1390), the entry files, ``context-hashes.json``, ``config.yaml`` and
   ``copilot-instructions.md``; ``generated-file-hashes.json`` follows the version it embeds). No
   substantive render change; ``AC01_EXCEPTIONS`` is NOT extended. Manifest regenerated with ``--write``
   on the release branch (diff verified: identical 1096-key set, exactly the 82 version-bearing entries
@@ -1273,7 +1276,7 @@ import yaml
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _SYNC = _REPO_ROOT / "scripts" / "sync.py"
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
-from lib.config import _resolve_agent_meta_date  # noqa: E402
+from lib.config import _resolve_agent_meta_date, read_version  # noqa: E402
 from lib.log import SyncLog  # noqa: E402
 from lib.variables import (  # noqa: E402
     _topology_flags,
@@ -1327,8 +1330,12 @@ def _run_sync(project: Path, *extra: str) -> subprocess.CompletedProcess:
 def _make_project(root: Path, provider: str) -> Path:
     project = root / provider
     (project / ".meta-config").mkdir(parents=True)
+    # #1390: sync no longer rewrites this key, so the fixture must already
+    # declare the deployed version — exactly what the old write-back produced
+    # before the hashes below were pinned. A literal would now survive the
+    # sync and become a (correct) hash drift.
     (project / ".meta-config" / "project.yaml").write_text(
-        'agent-meta-version: "2.0.0-beta.1"\n'
+        f'agent-meta-version: "{read_version(_REPO_ROOT)}"\n'
         f"ai-providers:\n- {provider}\n"
         "dod-preset: rapid-prototyping\n"
         # AGENT_META_REPO is pinned to a neutral slug: since issue #1037 the

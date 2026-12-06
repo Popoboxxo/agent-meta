@@ -15,6 +15,7 @@ except ModuleNotFoundError:
 from pathlib import Path
 
 import yaml
+import pytest
 
 from scripts.lib.artifact_validate import validate_json_document
 from scripts.lib.log import SyncLog
@@ -1150,3 +1151,173 @@ def test_explicit_disable_beats_platform_bundle():
     # control: no explicit entry -> bundle default still activates it
     cfg = {"platforms": ["agent-meta"], "plugins": {}}
     assert "viz-logger" in resolve_active_mcp_servers(cfg, root, None, registry=registry)
+
+
+# --- #814: optional stdio ``cwd`` + unknown connection keys ------------------
+#
+# The builder used to consume only ``command``/``args``/``env`` of a stdio
+# connection block, so a ``cwd`` in the catalog was dropped with no warning.
+# ``cwd`` is now emitted for both shapes (opencode array ``command`` and the
+# generic ``command``/``args``) and every key outside ``_CONNECTION_KEYS`` is
+# reported by ``unknown_connection_keys`` (consumed by ``--validate``).
+
+
+def test_stdio_cwd_emitted_for_generic_format():
+    conn = {"type": "stdio", "command": "x", "args": [], "cwd": "/abs/repo"}
+    entry = _build_connection_entry(conn, None, "claude-settings")
+    assert entry["command"] == "x"
+    assert entry["cwd"] == "/abs/repo"
+
+
+def test_stdio_cwd_emitted_for_opencode_json():
+    conn = {"type": "stdio", "command": "x", "args": ["-y"], "cwd": "/abs/repo"}
+    entry = _build_connection_entry(conn, None, "opencode-json")
+    assert entry["command"] == ["x", "-y"]
+    assert entry["cwd"] == "/abs/repo"
+
+
+def test_stdio_cwd_emitted_for_opencode_json_v2():
+    conn = {"type": "stdio", "command": "x", "cwd": "/abs/repo"}
+    entry = _build_connection_entry(conn, None, "opencode-json-v2")
+    assert entry["command"] == ["x"]
+    assert entry["cwd"] == "/abs/repo"
+
+
+def test_stdio_cwd_absent_emits_no_key():
+    """No key, no empty string, no invented default."""
+    for fmt in ("claude-settings", "opencode-json", "opencode-json-v2"):
+        entry = _build_connection_entry(
+            {"type": "stdio", "command": "x", "args": []}, None, fmt
+        )
+        assert "cwd" not in entry, fmt
+
+
+def test_stdio_empty_cwd_emits_no_key():
+    for fmt in ("claude-settings", "opencode-json"):
+        entry = _build_connection_entry(
+            {"type": "stdio", "command": "x", "cwd": ""}, None, fmt
+        )
+        assert "cwd" not in entry, fmt
+
+
+def test_stdio_cwd_placeholder_stays_placeholder_in_committed_render():
+    """A committed config must stay host-independent: ``{{VAR}}`` survives as
+    the format's env-reference form, never as a resolved path."""
+    conn = {"type": "stdio", "command": "x", "cwd": "{{MCP_REPO_ROOT}}"}
+
+    generic = _build_connection_entry(conn, None, "claude-settings")
+    assert generic["cwd"] == "${MCP_REPO_ROOT}"
+
+    opencode = _build_connection_entry(conn, None, "opencode-json")
+    assert opencode["cwd"] == "{env:MCP_REPO_ROOT}"
+
+
+def test_stdio_cwd_placeholder_resolves_in_secrets_render():
+    conn = {"type": "stdio", "command": "x", "cwd": "{{MCP_REPO_ROOT}}"}
+    secrets = {"MCP_REPO_ROOT": "/home/someone/repo"}
+
+    generic = _build_connection_entry(conn, secrets, "claude-settings")
+    assert generic["cwd"] == "/home/someone/repo"
+
+    opencode = _build_connection_entry(conn, secrets, "opencode-json")
+    assert opencode["cwd"] == "/home/someone/repo"
+
+
+def test_stdio_cwd_is_not_host_resolved():
+    """``cwd`` never goes through ``_resolve_stdio_command``/``Path.cwd()``."""
+    entry = _build_connection_entry(
+        {"type": "stdio", "command": "python3", "cwd": "relative/dir"},
+        None,
+        "claude-settings",
+        resolve_interpreter=True,
+    )
+    assert entry["cwd"] == "relative/dir"
+
+
+# --- #814 review F5: ``cwd`` is gated by the ``cwd-capable`` format trait ----
+#
+# An unverified format must not receive the key at all: a strict provider schema
+# rejects the *whole* server entry on an unknown key, which would be a silent
+# breakage on a future catalog edit. ``--validate`` reports the drop
+# (``mcp_health.validate_mcp_health``).
+
+
+def test_cwd_capable_formats_match_the_verified_evidence():
+    """Only formats with a verified stdio ``cwd`` key carry the trait."""
+    from scripts.lib.mcp_provider_config import cwd_capable_formats
+
+    assert cwd_capable_formats() == frozenset({
+        "opencode-json",      # #814 AC-1
+        "opencode-json-v2",   # #814 AC-1
+        "claude-settings",    # #814 AC-1 (.mcp.json command/args/cwd)
+        "kimi-json",          # docs/providers/kimi-code.md:103
+        "zcode-json",         # evidence 2026-09-30-runtime-codex-kimi-zcode.md:112
+    })
+
+
+@pytest.mark.parametrize(
+    "fmt",
+    ["continue-yaml", "gemini-settings", "antigravity-mcp-json",
+     "vscode-settings", "codex-toml-mcp"],
+)
+def test_stdio_cwd_not_emitted_for_unverified_format(fmt):
+    entry = _build_connection_entry(
+        {"type": "stdio", "command": "x", "args": [], "cwd": "/abs/repo"}, None, fmt
+    )
+    assert "cwd" not in entry, fmt
+    # the rest of the entry is unchanged
+    assert entry["command"] in ("x", ["x"])
+
+
+def test_cwd_trait_is_reported_for_every_format_key_in_the_writer():
+    """Every writer format is a key of ``_FORMAT_TRAITS`` (trait table complete)."""
+    from scripts.lib.mcp_provider_config import _FORMAT_TRAITS, _FORMAT_WRITERS
+
+    assert set(_FORMAT_TRAITS) == set(_FORMAT_WRITERS)
+
+
+def test_unknown_connection_keys_returns_sorted_unknown_keys():
+    from scripts.lib.mcp_provider_config import unknown_connection_keys
+
+    conn = {"type": "stdio", "command": "x", "zeta": 1, "alpha": 2}
+    assert unknown_connection_keys(conn) == ["alpha", "zeta"]
+
+
+def test_unknown_connection_keys_known_keys_only():
+    from scripts.lib.mcp_provider_config import unknown_connection_keys
+
+    conn = {
+        "type": "stdio",
+        "command": "x",
+        "args": [],
+        "env": {},
+        "url": "https://x.test/mcp",
+        "headers": {},
+        "cwd": "/x",
+        "disabled": True,
+        "timeout": {"startup": 1},
+        "oauth": {"client_id": "id"},
+    }
+    assert unknown_connection_keys(conn) == []
+
+
+def test_unknown_connection_keys_tolerates_non_dict():
+    from scripts.lib.mcp_provider_config import unknown_connection_keys
+
+    assert unknown_connection_keys("sse") == []
+    assert unknown_connection_keys(None) == []
+    assert unknown_connection_keys(["type"]) == []
+
+
+def test_catalog_has_no_unknown_connection_keys():
+    """No noise: every shipped catalog connection uses understood keys."""
+    from scripts.lib.registry_query import load_mcp_registry
+    from scripts.lib.mcp_provider_config import unknown_connection_keys
+
+    repo_root = Path(__file__).resolve().parents[1]
+    offenders = {
+        name: unknown_connection_keys(server.get("connection"))
+        for name, server in load_mcp_registry(repo_root).items()
+        if unknown_connection_keys(server.get("connection"))
+    }
+    assert offenders == {}

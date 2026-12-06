@@ -4,9 +4,9 @@
 ``.meta-config/project.yaml`` can hold a plaintext admin token
 (``admin-ui.token``) or other credential keys. The Admin-UI save path has
 always chmodded it to ``0600`` (issue #589), but the CLI writers
-(``--init``, ``--fill-defaults``, the ``--setup`` wizard and the
-agent-meta-version write-back) did not — so a config created or rewritten by
-the CLI stayed group/world-readable under a typical ``022`` umask.
+(``--init``, ``--fill-defaults`` and the ``--setup`` wizard) did not — so a
+config created or rewritten by the CLI stayed group/world-readable under a
+typical ``022`` umask.
 
 These helpers centralise the best-effort chmod so every writer enforces the
 same owner-only protection the Admin-UI already applies. They are

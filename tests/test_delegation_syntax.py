@@ -11,7 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from scripts.lib.delegation_syntax import DelegationSyntaxEngine
+from scripts.lib import delegation_syntax
+from scripts.lib.delegation_syntax import (
+    _BARRIER_EXPECTATION,
+    FANOUT_MECHANISMS,
+    DelegationSyntaxEngine,
+    expects_barrier_collect,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -285,7 +291,9 @@ def test_gemini_pal_placeholders_resolve_without_leftovers():
 # sequential-fallback / false.
 _FANOUT_CAPABILITY_MATRIX = {
     "Claude":     ("native-batch",         True,  True),
-    "Opencode":   ("native-batch",         True,  True),
+    # Issue #1426: parallel dispatch, but collected as later reports — no
+    # synchronous barrier (spike S-O2, OpenCode v2.4.2).
+    "Opencode":   ("background-report",    True,  False),
     "Gemini":     ("native-batch",         True,  True),
     "Continue":   ("sequential-fallback",  False, False),
     "Copilot":    ("sequential-fallback",  False, False),
@@ -346,10 +354,91 @@ def test_fanout_getters_fail_closed_for_unknown_provider():
 
 
 def test_barrier_collect_consistent_with_mechanism():
-    """barrier_collect must be true exactly for async mechanisms — a config
-    invariant the post-sync fanout contract check enforces as an error."""
+    """barrier_collect must equal the mechanism's barrier expectation — a
+    config invariant the post-sync fanout contract check enforces as an error.
+    """
     engine = DelegationSyntaxEngine()
     for provider in _FANOUT_CAPABILITY_MATRIX:
         mechanism = engine.get_fanout_mechanism(provider)
-        expected = mechanism in ("native-batch", "tool-mediated", "swarm")
+        expected = expects_barrier_collect(mechanism)
         assert engine.get_barrier_collect(provider) is expected, provider
+
+
+def test_barrier_expectation_covers_every_mechanism():
+    """The mapping must equal the mechanism set exactly — an added key without
+    an explicit True/False decision (or a stale expectation for a removed key)
+    fails here, and at import time in the module invariant."""
+    assert set(_BARRIER_EXPECTATION) == FANOUT_MECHANISMS
+
+
+def test_every_mechanism_has_a_strict_bool_barrier_expectation():
+    """Every known mechanism resolves to a real ``bool`` — never a truthy
+    sentinel and never a silent default."""
+    for mechanism in FANOUT_MECHANISMS:
+        expected = expects_barrier_collect(mechanism)
+        assert type(expected) is bool, (mechanism, type(expected))
+
+
+def test_expects_barrier_collect_raises_for_unmapped_mechanism():
+    """An unmapped mechanism is loud, not a silent ``False`` (issue #1426 F3).
+
+    Without this, a new mechanism added to ``FANOUT_MECHANISMS`` but forgotten
+    in the barrier mapping would fail OPEN: ``fanout_contracts`` would demand
+    ``barrier_collect: false`` from every provider using it.
+    """
+    with pytest.raises(ValueError, match="no barrier expectation"):
+        expects_barrier_collect("warp-drive")
+
+
+def test_none_mechanism_stays_fail_closed():
+    """``None`` (provider without a mapping) keeps its documented fail-closed
+    ``False`` — the loud raise is reserved for *unknown keys*."""
+    assert expects_barrier_collect(None) is False
+
+
+def test_import_time_invariant_rejects_incomplete_mapping(monkeypatch):
+    """Construct the drift: a mechanism present in FANOUT_MECHANISMS but absent
+    from the mapping must make the module invariant raise, not default."""
+    extended = FANOUT_MECHANISMS | {"warp-drive"}
+    monkeypatch.setattr(delegation_syntax, "FANOUT_MECHANISMS", extended)
+    with pytest.raises(RuntimeError, match=r"missing=\['warp-drive'\]"):
+        delegation_syntax._assert_barrier_expectation_exhaustive()
+
+
+def test_background_report_mechanism_has_no_barrier():
+    """Issue #1426: ``background-report`` dispatches in parallel but collects
+    each result as a later report message — never at a synchronous barrier."""
+    assert "background-report" in FANOUT_MECHANISMS
+    assert expects_barrier_collect("background-report") is False
+
+
+def test_declared_barrier_collect_matches_expectation_for_every_provider():
+    """Issue #1426 regression guard: read config/provider-capabilities.yaml and
+    assert the mechanism→barrier implication holds for every provider. Data
+    driven — no provider-name branch."""
+    engine = DelegationSyntaxEngine()
+    for provider, caps in (engine.capabilities_registry.get("capabilities") or {}).items():
+        if not isinstance(caps, dict) or "fanout_mechanism" not in caps:
+            continue
+        mechanism = engine.get_fanout_mechanism(provider)
+        expected = expects_barrier_collect(mechanism)
+        declared = bool(caps.get("barrier_collect", False))
+        assert declared is expected, (
+            f"provider '{provider}' declares barrier_collect: {declared} "
+            f"but mechanism '{mechanism}' implies {expected}"
+        )
+
+
+def test_background_dispatch_providers_declare_no_barrier():
+    """Issue #1426: ``subagent-background: always`` (dispatch returns at once,
+    reports arrive later) can never coexist with ``barrier_collect: true``."""
+    engine = DelegationSyntaxEngine()
+    for provider, caps in (engine.capabilities_registry.get("capabilities") or {}).items():
+        if not isinstance(caps, dict):
+            continue
+        if caps.get("subagent-background") != "always":
+            continue
+        assert bool(caps.get("barrier_collect", False)) is False, (
+            f"provider '{provider}' is background-always but declares "
+            "barrier_collect: true — contradictory contract (issue #1426)"
+        )

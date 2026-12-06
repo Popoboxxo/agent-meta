@@ -117,6 +117,16 @@ paragraph instead of the #506 sync-call contract, and the non-blocking
 baseline stay, and primary vs baseline still differ in exactly the singleton
 line.
 
+Rebaseline (issue #1426): §7 of `agents/1-generic/orchestrator.md` gained a
+capability-conditional barrier sentence on the existing
+`SUBAGENT_BACKGROUND_ALWAYS` flag (background: results arrive as
+`<background-result kind="subagent">` reports; foreground/`{{else}}`: the
+previous sentence byte-for-byte). Opencode renders the background branch, so
+exactly one §7 body line moves in both Opencode fixtures (the baseline keeps
+its frozen 8.11.1 pins, the derived-primary takes the 8.12.7 pins); Claude
+falls into the `{{else}}` branch and is untouched, so the two Claude fixtures
+only carry the release pins.
+
 The three `unset-derived-subagent.*` files are generated from
 `git show aaed14c2:agents/1-generic/orchestrator.md` through
 `render_orchestrator(provider, ..., template_text=baseline)`. The test

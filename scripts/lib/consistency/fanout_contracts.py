@@ -27,8 +27,11 @@ Checks:
    with ``parallel_execution: true`` must have a mechanism at all.
 2. Mechanism/capability consistency — ``sequential-fallback`` must not
    coexist with ``parallel_execution: true``; async mechanisms must not
-   coexist with ``parallel_execution: false``; ``barrier_collect`` must be
-   true exactly for async mechanisms.
+   coexist with ``parallel_execution: false``; ``barrier_collect`` must equal
+   the mechanism's barrier expectation
+   (``delegation_syntax.expects_barrier_collect``) — which is deliberately
+   *not* the async set: ``background-report`` dispatches in parallel and
+   collects later reports, so it expects no barrier (issue #1426).
 3. Syntax coverage — async mechanisms require non-empty ``fanout`` and
    ``parallel_group`` syntax; ``sequential-fallback`` fanout text must carry
    sequential wording (a parallel-batch instruction on a provider whose
@@ -53,6 +56,8 @@ from typing import Any
 from ..delegation_syntax import (
     FANOUT_MECHANISMS,
     DelegationSyntaxEngine,
+    expects_barrier_collect,
+    has_async_fanout_mechanism,
 )
 from ..orchestration import BARRIER_ENTRY_MARKER
 from .dispatch_tool_contract import check_dispatch_tool_contract
@@ -61,11 +66,6 @@ from .report import Finding, Severity
 _PROVIDER_CAPABILITIES = "config/provider-capabilities.yaml"
 _DELEGATION_SYNTAX = "config/delegation-syntax.yaml"
 _ORCHESTRATOR_TEMPLATE = "agents/1-generic/orchestrator.md"
-
-# Mechanisms that dispatch in parallel (mirror of
-# delegation_syntax._ASYNC_FANOUT_MECHANISMS — the private constant is not
-# imported on purpose so the check states its own contract).
-_ASYNC_MECHANISMS = frozenset(FANOUT_MECHANISMS - {"sequential-fallback"})
 
 # Wording that a sequential-fallback fanout/parallel_group text must contain
 # (case-insensitive). Aligned with the delegation-syntax.yaml fallback texts
@@ -186,7 +186,7 @@ def check_fanout_backend_contract(agent_meta_root: Path) -> list[Finding]:
                 "Verify and declare the real mechanism, or set "
                 "parallel_execution: false.",
             ))
-        if mechanism in _ASYNC_MECHANISMS and not parallel_execution:
+        if has_async_fanout_mechanism(mechanism) and not parallel_execution:
             findings.append(Finding(
                 Severity.ERROR, "fanout.mechanism-capability-mismatch",
                 _PROVIDER_CAPABILITIES,
@@ -196,7 +196,7 @@ def check_fanout_backend_contract(agent_meta_root: Path) -> list[Finding]:
                 "Verify parallel_execution first, or map "
                 "fanout_mechanism: sequential-fallback.",
             ))
-        expected_barrier = mechanism in _ASYNC_MECHANISMS
+        expected_barrier = expects_barrier_collect(mechanism)
         if barrier_collect != expected_barrier:
             findings.append(Finding(
                 Severity.ERROR, "fanout.barrier-collect-mismatch",
@@ -211,7 +211,7 @@ def check_fanout_backend_contract(agent_meta_root: Path) -> list[Finding]:
         syntax = engine.get_syntax(provider)
         fanout_text = syntax.get("fanout") or ""
         parallel_group_text = syntax.get("parallel_group") or ""
-        if mechanism in _ASYNC_MECHANISMS:
+        if has_async_fanout_mechanism(mechanism):
             if not fanout_text.strip():
                 findings.append(Finding(
                     Severity.ERROR, "fanout.syntax-missing",

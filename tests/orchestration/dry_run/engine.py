@@ -492,6 +492,10 @@ class OrchestratorDryRun:
                             "tasks": [st.description for st in batch],
                         })
                         if i < len(batches):
+                            # barrier == logical join over results; independent
+                            # of the provider's `barrier_collect` capability,
+                            # which only says whether results arrive as tool data
+                            # or as later reports.
                             plan.operations.append({"type": "BARRIER"})
                     parallel_emitted = True
                 else:

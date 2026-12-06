@@ -20,7 +20,7 @@ permissions:
   resource: '*'
   effect: allow
 ---
-<!-- agent-meta-provenance: version=8.12.6 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.12.6 -->
+<!-- agent-meta-provenance: version=8.12.7 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.12.7 -->
 
 > **Extension:** If `.opencode/3-project/am-orchestrator-ext.md` exists → read and apply immediately.
 
@@ -393,7 +393,7 @@ End your run with this report as your final message (via the harness hand-back t
 ```
 
 ## 7. BARRIER protocol
-BARRIER() actively collects ALL results. Results arrive as TOOL DATA — never fabricate a result, never paraphrase an outcome that has not arrived. "Wait" does not mean pause — it means process results as they arrive.
+BARRIER() collects ALL results from the report stream. Results arrive as `<background-result kind="subagent">` reports — later messages, not the tool response of the dispatch call. Never fabricate a result, never paraphrase an outcome that has not arrived. "Wait" does not mean pause — it means process reports as they arrive.
 
 1. Capture each tool response as it arrives
 2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by `scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)

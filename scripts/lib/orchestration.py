@@ -113,6 +113,9 @@ class FanoutPlan:
 
     kind: Literal["fanout", "parallel_group", "sequential"]
     tasks: tuple[FanoutTask, ...]
+    # barrier == logical join over results; independent of the provider's
+    # `barrier_collect` capability, which only says whether results arrive as
+    # tool data or as later reports.
     barrier: bool = True                    # False = fire-and-forget (explicitly discouraged)
     max_parallel: int = 2                   # mirrors project.yaml max-parallel-agents
 

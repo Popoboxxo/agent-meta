@@ -270,6 +270,16 @@ keine ANSI-Injection ins Terminal gelangt.
 `VERSION unknown` und (ohne `.meta-viz/sync-status.json`) `HEALTH degraded`; ein regulär gesynctes
 Consumer-Repo hat `.agent-meta/VERSION` und meldet die echte Version.
 
+**Pin vs. Wahrheit (Issue #1390):** die `VERSION` des Checkouts ist die einzige Quelle der
+Wahrheit für die deployte Version. Der Key `agent-meta-version` in `.meta-config/project.yaml` ist
+nur eine optionale Erwartung/ein Pin. Weichen beide voneinander ab, gibt `sync.py` eine
+**Warnung** aus, die den Pin-Wert, die Checkout-Version und die betroffene Datei nennt — der Wert
+wird **nie** automatisch korrigiert (auch nicht im Dry-Run, dort erscheint die Warnung ebenfalls).
+Auflösung durch den Operator: Pin auf die Checkout-Version setzen. Den Key zu **entfernen** ist
+kein dauerhafter Zustand: der Auto-Fill desselben Sync-Laufs materialisiert
+`agent-meta-version` aus `VERSION` neu (`fill_defaults`,
+`scripts/lib/config.py`) — die Warnung nennt diesen Weg deshalb nicht.
+
 ---
 
 ## 4. Token-Rotation
