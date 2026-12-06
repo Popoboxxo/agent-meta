@@ -21,9 +21,12 @@ T5 (task 5) adds the ``--validate`` gate matrix around
       placeholder (``PIPELINE_DETAILS_DIR`` / ``ROUTING_DETAILS_PATH``)
 * T12 seam-targeted: the gate is green *because* the entry is discovery-resolved
 * T13 provider-scoped override on a shared dir -> ERROR naming path/stem/group
-* T14 parity + placeholder resolution: gate render == writer files, no ``{{``
+* T14 parity + placeholder resolution: the GATE's own render == writer files,
+      no ``{{`` -- grades the ``variables`` plumbing, plus the root-invariance
+      variant that exercises a project-scoped guardrail override
 * T15 regression: with the A2.1 overlay disabled the gate reports ``a2a``
 * T16 unrenderable (native-rules ``channel: skill``) claimant -> one ERROR
+* IC-8 whole-provider render failure -> unrenderable ERROR, never a silent skip
 
 Run: python3 -m pytest -q tests/test_shared_skills_conflict.py \
         --basetemp=/var/tmp/pytest-1427-t5
@@ -97,6 +100,34 @@ def _gate(provider_config, config, variables, active_set):
     return check_shared_skills_conflict(
         _REPO_ROOT, provider_config, config, variables, active_set,
     )
+
+
+def _spy_gate(monkeypatch, provider_config, config, variables, active_set):
+    """Run the gate with a spy on its own render seam.
+
+    Returns ``(findings, {provider: bodies})`` where ``bodies`` is exactly what
+    ``check_shared_skills_conflict`` rendered -- the spy delegates to the real
+    renderer and records the result. Asserting on *this* dict is what makes a
+    ``variables=None`` regression at the gate's call site (or in the
+    ``--validate`` wiring that feeds it) fail the test; a second, direct
+    renderer call in the test body would mask it (review round 1, HIGH-1).
+    """
+    from lib.consistency import shared_skills as check_module
+
+    seen: list[tuple[str, dict[str, str]]] = []
+    real = render_skill_channel_bodies
+
+    def _record(*args, **kwargs):
+        bodies = real(*args, **kwargs)
+        seen.append((args[3], bodies))
+        return bodies
+
+    monkeypatch.setattr(check_module, "render_skill_channel_bodies", _record)
+    findings = _gate(provider_config, config, variables, active_set)
+    gate_bodies: dict[str, dict[str, str]] = {}
+    for provider, bodies in seen:
+        gate_bodies.setdefault(provider, bodies)
+    return findings, gate_bodies
 
 
 # ---------------------------------------------------------------------------
@@ -433,6 +464,16 @@ def test_gate_is_green_because_the_entry_is_discovery_resolved(tmp_path, monkeyp
         # is the target-resolution side (§A1 rule 2). Only the former is
         # bypassed, so the target set stays real and the comparison stays
         # reachable.
+        #
+        # Fragility, on purpose: the dispatch key is the *immediate caller's*
+        # module (``sys._getframe(1)``). It is fail-closed -- if the renderer's
+        # call is ever wrapped or moved into a helper, the frame is no longer
+        # ``lib.rules`` and the stub silently goes inert, so part 2 would fail
+        # loudly with zero findings rather than pass for the wrong reason.
+        # The literal spec patch (a blanket ``lambda pc: pc``) is not
+        # expressible instead: the one seam feeds ``resolve_skills_targets``
+        # too, collapsing the target set to ``{}`` and making the finding
+        # arithmetically unreachable (see the counterfactual at the end).
         if sys._getframe(1).f_globals.get("__name__") == "lib.rules":
             return dict(pc)
         return _real(pc)
@@ -490,46 +531,127 @@ def test_provider_scoped_override_on_a_shared_dir_is_reported(tmp_path):
 # T14 -- parity with the writer + the variables bundle was passed
 # ===========================================================================
 
-def test_gate_render_matches_written_files_for_every_shared_provider(tmp_path):
-    """T14 (AC-1427-6): gate render == writer files byte for byte.
+def test_gate_render_matches_written_files_for_every_shared_provider(tmp_path, monkeypatch):
+    """T14 (AC-1427-6, §C1.3/IC-8): grades the GATE's own render.
 
-    The gate call shape is reproduced exactly (``agent_meta_root`` as the
-    project root, the real ``build_variables`` bundle, the real ``active_set``;
-    the throw-away project has no ``.meta-config/plugin-catalog.yaml``, so the
-    MCP guardrail list -- the only ``project_root``-dependent input of
-    ``_merged_rule_vars`` -- is identical on both sides). ``"{{" not in body``
-    proves the real bundle was passed: a ``variables=None`` regression would
-    leave ``{{A2A_MAX_DEPTH}}``/``{{A2A_T_SIZE_LIMIT}}`` in the body.
+    Every assertion runs on the dict the gate produced (``_spy_gate`` records
+    it at the gate's render seam), not on a second direct renderer call: only
+    that shape fails when the gate -- or the ``--validate`` wiring feeding it
+    -- passes ``variables=None``. A ``None`` bundle leaves
+    ``{{A2A_MAX_DEPTH}}``/``{{A2A_T_SIZE_LIMIT}}``/``{{ARTIFACT_*}}`` literal,
+    so ``"{{" not in body`` on the gate's dict is the plumbing assertion
+    (review round 1, HIGH-1).
+
+    Byte parity has two directions:
+    (a) the two claimants of one path render identical bytes through the gate;
+    (b) the gate's bytes equal the writer's on-disk files. (b) needs one
+        precondition -- the throw-away project carries no
+        ``.meta-config/plugin-catalog.yaml``, so the only ``project_root``-
+        sensitive input agrees across the two roots. The next test exercises
+        the case where it does *not* and pins the invariance rule that makes
+        the gate's ``agent_meta_root``-as-project-root substitution safe.
     """
     config = _shared_config()
     provider_config, variables, active_set = _real_env(tmp_path, config)
     project_root = tmp_path / "project"
+    writer_variables, _ = build_variables(config, _REPO_ROOT, project_root)
+    writer_active_set = compute_active_set(
+        config, _REPO_ROOT, project_root, warn_sink=[])
 
-    # The gate itself must be green for this configuration.
-    assert _gate(provider_config, config, variables, active_set) == []
+    findings, gate_bodies = _spy_gate(
+        monkeypatch, provider_config, config, variables, active_set)
 
-    bodies_by_provider = {}
-    for provider in _PAIR:
-        source = config  # readability: the writer and the gate share the config
-        sync_embedded_rule_files(
-            _REPO_ROOT, project_root, source, SyncLog(), False,
-            variables=variables, provider=provider,
-            provider_config=provider_config, active_set=active_set,
-        )
-        bodies_by_provider[provider] = render_skill_channel_bodies(
-            _REPO_ROOT, _REPO_ROOT, source, provider, provider_config,
-            variables, SyncLog(), active_set=active_set,
-        )
+    assert findings == []
+    assert sorted(gate_bodies) == sorted(_PAIR), sorted(gate_bodies)
+    assert gate_bodies["Codex"], "the gate rendered nothing -- assertion vacuous"
 
-    for provider, bodies in bodies_by_provider.items():
-        assert bodies, provider
+    for provider, bodies in gate_bodies.items():
         for stem, text in bodies.items():
             assert "{{" not in text, (provider, stem)
+
+    # (a) both co-owners land on the same bytes, stem for stem.
+    assert gate_bodies["Codex"] == gate_bodies["Gemini"]
+
+    # (b) the gate's bytes are the writer's files.
+    for provider, gate in gate_bodies.items():
+        sync_embedded_rule_files(
+            _REPO_ROOT, project_root, config, SyncLog(), False,
+            variables=writer_variables, provider=provider,
+            provider_config=provider_config, active_set=writer_active_set,
+        )
+        for stem, text in gate.items():
             on_disk = project_root / _SHARED / stem / "SKILL.md"
             assert on_disk.read_text(encoding="utf-8") == text, (provider, stem)
 
-    # Both co-owners land on the same bytes, stem for stem.
-    assert bodies_by_provider["Codex"] == bodies_by_provider["Gemini"]
+
+def test_gate_ignores_the_project_root_when_it_moves_project_scoped_inputs(
+        tmp_path, monkeypatch):
+    """T14 variant: the ``agent_meta_root``-as-project-root residual is safe
+    only by *invariance*, and this test exercises a project root where the
+    substitution actually changes bytes.
+
+    A consumer ``.meta-config/plugin-catalog.yaml`` overrides the blocked-tool
+    list of ``home-assistant``; with ``mcp-guardrails`` routed to the lazy
+    channel (``rules: {mcp-guardrails: {channel: skill}}``) that list reaches a
+    rendered body. The gate renders with ``agent_meta_root`` as project root,
+    the writer with the consumer root -- so the guardrail body legitimately
+    differs between the two.
+
+    Invariance is the property that makes that harmless: the input is
+    provider-agnostic, so both claimants shift equally and
+    ``gate_diff == writer_diff``. The test pins exactly that, and asserts the
+    shifted stem, so it cannot go vacuous.
+    """
+    consumer = tmp_path / "consumer"
+    (consumer / ".meta-config").mkdir(parents=True)
+    (consumer / ".meta-config" / "plugin-catalog.yaml").write_text(
+        "plugins:\n"
+        "  home-assistant:\n"
+        "    tools:\n"
+        "      blocked:\n"
+        "      - consumer-only-tool\n",
+        encoding="utf-8",
+    )
+    config = _shared_config(
+        rules={"mcp-guardrails": {"channel": "skill"}},
+        plugins={"home-assistant": {"enabled": True}},
+    )
+    provider_config = _real_registry(consumer, config)
+    gate_variables, _ = build_variables(config, _REPO_ROOT, consumer)
+    gate_active_set = compute_active_set(config, _REPO_ROOT, consumer, warn_sink=[])
+
+    findings, gate_bodies = _spy_gate(
+        monkeypatch, provider_config, config, gate_variables, gate_active_set)
+    assert findings == []
+    assert sorted(gate_bodies) == sorted(_PAIR), sorted(gate_bodies)
+
+    writer_bodies: dict[str, dict[str, str]] = {}
+    for provider in _PAIR:
+        sync_embedded_rule_files(
+            _REPO_ROOT, consumer, config, SyncLog(), False,
+            variables=gate_variables, provider=provider,
+            provider_config=provider_config, active_set=gate_active_set,
+        )
+        writer_bodies[provider] = {
+            stem: (consumer / _SHARED / stem / "SKILL.md").read_text(encoding="utf-8")
+            for stem in gate_bodies[provider]
+        }
+
+    for label, rendered in (("gate", gate_bodies), ("writer", writer_bodies)):
+        for provider, bodies in rendered.items():
+            for stem, text in bodies.items():
+                assert "{{" not in text, (label, provider, stem)
+        assert rendered["Codex"] == rendered["Gemini"], label
+
+    # The root substitution is load-bearing for this stem -- otherwise the
+    # invariance assertion below would be vacuous. The consumer-only tool name
+    # comes from the fixture, so the assertion does not depend on catalog data.
+    assert "mcp-guardrails" in gate_bodies["Codex"]
+    assert "mcp-guardrails" in writer_bodies["Codex"]
+    assert "consumer-only-tool" not in gate_bodies["Codex"]["mcp-guardrails"]
+    assert "consumer-only-tool" in writer_bodies["Codex"]["mcp-guardrails"]
+    assert (gate_bodies["Codex"]["mcp-guardrails"]
+            != writer_bodies["Codex"]["mcp-guardrails"])
 
 
 # ===========================================================================
@@ -591,6 +713,69 @@ def test_unreadable_rule_source_skips_only_that_stem(tmp_path):
     assert not any("'bad'" in f.message for f in findings)
 
 
+def test_whole_provider_render_failure_is_an_error_not_a_silent_skip(
+        tmp_path, monkeypatch):
+    """§C1.3 (review round 1, MEDIUM-3): a claimant whose render fails **as a
+    whole** must stay in the comparison as an unrenderable ERROR.
+
+    A dropped claimant recreates the blind spot this check exists for, so the
+    fail-closed direction is ERROR, never silent exclusion. Both ways
+    ``_render_or_skip_unreadable`` can give up are exercised:
+
+    (a) the retry also fails -- an unreadable stem exists, so the skip-config
+        retry runs, and raises again;
+    (b) the source set is not enumerable at all -- ``collect_rule_sources``
+        raises, so there is nothing to skip and the fallback bails.
+    """
+    from lib import rules as rules_module
+    from lib.consistency import shared_skills as check_module
+
+    root = _synthetic_root(tmp_path, {"common.md": "# Common\n\nbody\n"})
+    config = {
+        "ai-providers": ["Alpha", "Beta"],
+        "rules": {"common": {"embed": False}},
+    }
+    provider_config = {
+        "Alpha": _lazy_entry(".shared/skills"),
+        "Beta": _lazy_entry(".shared/skills"),
+    }
+
+    def _always_unreadable(*_args, **_kwargs):
+        raise OSError("simulated read failure")
+
+    def _assert_unrenderable_pair(findings):
+        assert len(findings) == 2, [f.message for f in findings]
+        for finding in findings:
+            assert finding.severity == Severity.ERROR
+            assert finding.check == CHECK_SHARED_SKILLS
+            assert finding.file == _REGISTRY_LABEL
+            assert ".shared/skills" in finding.message
+            assert "claimant not renderable" in finding.message
+            # §C1.3: the sorted co-claimant group, not just the failing one.
+            assert "Alpha, Beta" in finding.message
+            assert "could not be read" in finding.message
+            assert "rule-channel" in finding.message
+        assert any("Beta cannot" in f.message for f in findings), [
+            f.message for f in findings]
+
+    # (a) unreadable source detected, retry raises again.
+    (root / "rules" / "1-generic" / "bad.md").write_bytes(b"# Bad\n\xff\xfe\n")
+    monkeypatch.setattr(
+        check_module, "render_skill_channel_bodies", _always_unreadable)
+    _assert_unrenderable_pair(
+        _synthetic_gate(root, config, provider_config, tmp_path))
+
+    # (b) the source set cannot be enumerated.
+    (root / "rules" / "1-generic" / "bad.md").unlink()
+
+    def _no_sources(*_args, **_kwargs):
+        raise OSError("simulated enumeration failure")
+
+    monkeypatch.setattr(rules_module, "collect_rule_sources", _no_sources)
+    _assert_unrenderable_pair(
+        _synthetic_gate(root, config, provider_config, tmp_path))
+
+
 def test_render_layer_sync_error_propagates(tmp_path, monkeypatch):
     """IC-8: an unresolved-placeholder ``SyncError`` is inherited from the
     writer and must fail loud -- never a silent ``[]``."""
@@ -649,5 +834,7 @@ def test_native_rules_claimant_on_a_shared_path_is_one_error(tmp_path):
     assert finding.file == _REGISTRY_LABEL
     assert ".shared/skills" in finding.message
     assert "Native" in finding.message
+    # §C1.3: the sorted co-claimant group, not just the failing claimant.
+    assert "Lazy, Native" in finding.message
     assert "rule-channel" in finding.message
     assert "render" in finding.message.lower()

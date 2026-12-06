@@ -22,7 +22,10 @@ Fail-closed boundary (§C1.2): the native-rules ``channel: skill`` branch of
 ``sync_rules`` is **not** routed through the renderer. A provider whose lazy
 skill bodies come from that branch cannot be compared here, so a shared path
 with such a claimant is reported as one ERROR per ``(path, provider)`` -- never
-silently dropped from the intersection.
+silently dropped from the intersection. The same holds when a claimant's render
+fails **as a whole** (the source set is not enumerable, or the stem-scoped retry
+still raises): that provider is reported as unrenderable rather than removed
+from its group.
 
 Never raises on **input** defects (§C1.3/IC-8): a malformed registry yields
 ``[]``; an unreadable rule source (``OSError``/``UnicodeDecodeError``) skips that
@@ -103,17 +106,28 @@ def check_shared_skills_conflict(
                 # Native-rules ``channel: skill`` claimant: its bodies come from
                 # ``sync_rules``, which this renderer does not reproduce. Fail
                 # closed instead of excluding it from the comparison (§C1.2).
-                findings.append(_unrenderable_finding(path, provider))
+                findings.append(_unrenderable_finding(path, provider, providers))
                 continue
             rendered = _render_or_skip_unreadable(
                 agent_meta_root, config, provider, provider_config,
                 variables, active_set,
             )
-            if rendered is not None:
-                # An empty dict is legitimate: a claimant with a resolved
-                # ``skills_dir`` but no lazy rule channel writes no rule bodies
-                # there at all, so there is nothing it could collide on.
-                bodies[provider] = rendered
+            if rendered is None:
+                # The render failed as a whole (see the fallback contract in
+                # ``_render_or_skip_unreadable``). Dropping the claimant here
+                # would recreate the blind spot this check exists for (§C1.3),
+                # so report it as unrenderable instead.
+                findings.append(_unrenderable_finding(
+                    path, provider, providers,
+                    reason="its rule sources could not be read "
+                           "(OSError/UnicodeDecodeError), so its rule-channel "
+                           "bodies are not renderable",
+                ))
+                continue
+            # An empty dict is legitimate: a claimant with a resolved
+            # ``skills_dir`` but no lazy rule channel writes no rule bodies
+            # there at all, so there is nothing it could collide on.
+            bodies[provider] = rendered
 
         findings.extend(_divergence_findings(path, bodies))
 
@@ -135,8 +149,12 @@ def _render_or_skip_unreadable(
     renderer reads every source in one pass, so the first read error aborts the
     whole dict; the fallback re-renders with exactly the unreadable stems
     skipped for this provider (via the provider-scoped preset key the writer
-    already honours, ``provider_opts_skip``). Returns ``None`` only if the
-    source set cannot be enumerated at all.
+    already honours, ``provider_opts_skip``).
+
+    ``None`` means the render failed **as a whole** -- the source set could not
+    be enumerated, or the stem-scoped retry failed too. The caller must not
+    read that as "nothing to compare": a dropped claimant is a silent
+    exclusion, which §C1.3 forbids, so it becomes an unrenderable ERROR.
 
     ``SyncError`` (unresolved placeholder) is deliberately **not** caught: it is
     the render layer's fail-loud contract, inherited from the writer.
@@ -144,10 +162,17 @@ def _render_or_skip_unreadable(
     try:
         return render_skill_channel_bodies(
             agent_meta_root,
-            # The gate has no project-root parameter (IC-8); the render's only
-            # project-root-dependent input is the MCP guardrail list, which
-            # today reaches no lazy stem under the shipped presets (bounded
-            # residual, same class as §C1.6).
+            # The gate has no project-root parameter (IC-8), so ``agent_meta_root``
+            # stands in for it. Safe by **invariance**, not by luck: every
+            # project-root-sensitive input of the render (plugin-catalog merge,
+            # active-server list, MCP guardrail list) is provider-agnostic, so
+            # both claimants of a path shift by the same delta --
+            # ``gate_diff == writer_diff``. A false positive cannot be invented
+            # and a false negative cannot hide, because the writer also uses one
+            # shared project root for both claimants. Precondition, and the
+            # rule to keep: a project-root-sensitive input must never become
+            # provider-scoped; if one ever does, this substitution turns
+            # unsound and the gate needs a real project-root parameter.
             agent_meta_root,
             config, provider, provider_config, variables, SyncLog(),
             active_set=active_set,
@@ -182,20 +207,33 @@ def _render_or_skip_unreadable(
             provider_config, variables, SyncLog(), active_set=active_set,
         )
     except (OSError, UnicodeDecodeError):
-        # Still unreadable after the stem-level retry: skip the claimant rather
-        # than aborting ``--validate`` on an input defect.
+        # Still unreadable after the stem-level retry: signal a whole-provider
+        # failure. The caller turns that into an unrenderable ERROR rather than
+        # dropping the claimant (§C1.3).
         return None
 
 
-def _unrenderable_finding(path: str, provider: str) -> Finding:
+def _unrenderable_finding(path: str, provider: str, claimants,
+                          *, reason: str | None = None) -> Finding:
+    """One ERROR for a claimant whose bodies this renderer cannot produce.
+
+    §C1.3 requires the message to name the path, the stem -- here the phrase
+    "claimant not renderable" stands in, there is no stem -- and the **sorted**
+    provider group, so the reader sees the whole collision, not just the one
+    claimant that failed.
+    """
+    group = ", ".join(sorted(claimants)) if claimants else provider
+    detail = reason or (
+        "its rule-channel bodies are not renderable by the lazy rule renderer "
+        "(native rules channel with a skill channel)"
+    )
     return Finding(
         Severity.ERROR,
         CHECK_SHARED_SKILLS,
         _REGISTRY_LABEL,
-        f"{CHECK_SHARED_SKILLS}: '{path}' is claimed by {provider}, whose "
-        f"rule-channel bodies are not renderable by the lazy rule renderer "
-        f"(native rules channel with a skill channel); {_SCOPE_NOTE}, and an "
-        f"uncomparable claimant is an error, not an equality",
+        f"{CHECK_SHARED_SKILLS}: claimant not renderable -- '{path}' is claimed "
+        f"by {group}; {provider} cannot be compared: {detail}; {_SCOPE_NOTE}, "
+        f"and an uncomparable claimant is an error, not an equality",
         "Stop sharing this skills directory between the two providers, or "
         "route the claimant's rule bodies through the shared renderer.",
     )
