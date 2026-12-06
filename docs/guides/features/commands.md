@@ -213,6 +213,35 @@ Quelle der Wahrheit: `commands/1-generic/` (Tabelle spiegelt die Dateien; Namens
 
 ---
 
+## Spec- und Plan-Ablage
+
+Der kanonische Ablageort für Specs ist `spec-plan-workflow.paths.specs` aus
+`.meta-config/project.yaml`; ist der Schlüssel nicht gesetzt, gilt der Default
+`docs/specs` (Plans `docs/plans`, Spikes `docs/spikes`). Die Präzedenz ist damit
+eindeutig: **Projekt-Config > Default**.
+
+Bekannte Legacy-Ablagen — `docs/superpowers/specs`, `docs/specifications`,
+`docs/design` — werden **nicht** automatisch übernommen. Liegen dort
+`.md`-Dateien, während der Spec/Plan-Workflow aus ist (`enabled: false` bzw.
+kein `dod.spec-plan-required`), meldet der Sync eine `WARN`-Zeile je Ablage und
+`sync.py --validate` ein Finding `spec_plan_legacy_location` (WARNING). Bei
+aktivem Workflow entsteht kein Fund: dann ist eine dort eingetragene Ablage eine
+bewusste Konfiguration.
+
+Der Sync nennt den kanonischen Pfad in **jedem** Lauf (`[INFO] canonical specs
+dir is …`), auch ohne Legacy-Dateien — bei deaktiviertem Workflow ist das die
+einzige Stelle, an der der Pfad sichtbar wird.
+
+**Bewusstes Gegenteil zu Issue-Option C (#1406):** Es gibt *keinen* Hinweis auf
+den kanonischen Pfad in den gerenderten Kontextdateien
+(`CLAUDE.md`, `AGENTS.md`, Rules). Ein solcher Hinweis müsste in
+`rules/1-generic/use-orchestrator.md` stehen; diese Datei rendert in neun
+Provider-Kontexte, die im AC-01-Manifest gepinnt sind — jedes Byte dort bewegt
+das Manifest und den Fixture-Digest und erzwingt einen Rebaseline. Die
+Dokumentation hier erfüllt dieselbe Sichtbarkeitsanforderung ohne diese Kosten.
+
+---
+
 ## Abgrenzung zu Agenten
 
 | | Agenten (`.claude/agents/`) | Commands (`.claude/commands/`) |
