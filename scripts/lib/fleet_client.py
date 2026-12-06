@@ -777,10 +777,13 @@ def apply_config_ops(current: Mapping[str, Any], ops: Sequence[Mapping[str, Any]
         *parents, leaf = path.split(".")
         node: Any = result
         for part in parents:
-            if part not in node and op.get("op") == "set":
-                node[part] = {}
             child = node.get(part) if isinstance(node, dict) else None
-            if child is None and op.get("op") == "delete":
+            if op.get("op") == "set" and child is None:
+                # A missing *and* an empty (``null``) section are both "no
+                # intermediate node yet": ``set`` creates the mapping.
+                child = {}
+                node[part] = child
+            elif child is None:  # delete: the path has to exist
                 raise ValueError(f"path does not exist: {path}")
             if not isinstance(child, dict):
                 raise ValueError(f"path segment is not a mapping: {part}")
