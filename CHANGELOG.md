@@ -13,7 +13,8 @@
   divergence), so the documented "deliberately pinned, older version" state produced proposals that
   could never be applied — every `--apply-config-patch` run exited 1 with
   `meta-optimizer.version-mismatch`. The proposal now carries the **running** framework version, which
-  is the value the applier checks; the divergence warning on split `project.yaml` files is unchanged.
+  is the value the applier checks; the `agent-meta-version` divergence warning from the sync itself is
+  unchanged.
   `tests/test_meta_optimizer_runner.py` now asserts that binding instead of mere non-emptiness, closing
   the coverage hole that let the runner and applier disagree undetected.
 - **`test_ac1464_6_v1_render_is_byte_frozen` no longer reports a template edit as a map leak.**
