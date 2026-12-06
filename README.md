@@ -679,11 +679,11 @@ Roles: `knowledge-curator` (schema), `knowledge-ingestor` (ingest), `knowledge-q
 
 ## Slash commands
 
-24 commands in `commands/1-generic/`. Descriptions: [docs/api/slash-commands.md](docs/api/slash-commands.md).
+25 commands in `commands/1-generic/`. Descriptions: [docs/api/slash-commands.md](docs/api/slash-commands.md).
 
 `/add-mcp-server`, `/add-project-role`, `/add-provider`, `/admin`, `/analysis`, `/analyze-logs`,
-`/checkpoint`, `/commit`, `/consistency-check`, `/diagnose`, `/doc-now`, `/feedback`, `/merge`,
-`/open-docs`, `/pipelines`, `/release-check`, `/report-bug`, `/set-preset`,
+`/checkpoint`, `/commit`, `/consistency-check`, `/diagnose`, `/doc-now`, `/feedback`, `/handoff`,
+`/merge`, `/open-docs`, `/pipelines`, `/release-check`, `/report-bug`, `/set-preset`,
 `/set-release-checklist`, `/test-orchestration`, `/update-extensions`,
 `/update-meta`, `/upgrade-meta`, `/what-is`
 
@@ -698,6 +698,7 @@ Roles: `knowledge-curator` (schema), `knowledge-ingestor` (ingest), `knowledge-q
 | Composition system (overrides, patches) | [docs/api/composition-system.md](docs/api/composition-system.md) |
 | Placeholders (PAL) | [docs/api/pal-variables.md](docs/api/pal-variables.md) |
 | Handoff protocol (A2A) | [docs/concepts/a2a-handoff-protocol.md](docs/concepts/a2a-handoff-protocol.md) |
+| Resumable session handoff | [docs/howto/handoff.md](docs/howto/handoff.md) |
 | Layer model | [docs/architecture/01-layer-model.md](docs/architecture/01-layer-model.md) |
 | Release gates | [docs/RELEASE_GATES.md](docs/RELEASE_GATES.md) |
 | MCP setup | [docs/guides/mcp-setup.md](docs/guides/mcp-setup.md) |

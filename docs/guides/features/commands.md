@@ -196,6 +196,7 @@ Aufruf: `/project:doc-now src/api` → delegiert mit dem Argument `src/api` an d
 | `/project:diagnose` | Health-Check des agent-meta-Setups — Versionen, generierte Dateien, Isolation, gitignore |
 | `/project:doc-now` | Documenter-Agent aktualisiert CODEBASE_OVERVIEW.md sofort |
 | `/project:feedback` | Bug, Feature-Wunsch oder Verbesserung als standardisiertes GitHub-Issue melden |
+| `/project:handoff` | Arbeitszustand read-only in einen kopierbaren, wiederaufnehmbaren Handoff-Prompt serialisieren |
 | `/project:merge` | PR für den aktuellen Branch erstellen und nach main mergen |
 | `/project:open-docs` | docs/-Ordner oder ein Analyse-Dokument im Terminal öffnen |
 | `/project:pipelines` | Zeigt alle Quality-Pipelines (aktiv/deaktiviert, Stages, Quelle) — startet keine |
