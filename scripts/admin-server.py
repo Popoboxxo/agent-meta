@@ -71,6 +71,7 @@ except ImportError:  # pragma: no cover
 # Central YAML loader (CSafeLoader-backed, shared with sync.py). ``scripts/``
 # is on sys.path both when this file runs as a script and under the test
 # conftest, so the ``lib`` package is importable at module load.
+from lib.http_origin import OriginRejected, check_origin_host  # noqa: E402
 from lib.io import yaml_safe_load  # noqa: E402
 
 
@@ -1325,33 +1326,33 @@ class AuthService:
           actual ``<bind-host>:<bind-port>``. A missing/malformed Host header is
           rejected.
 
-        Raises :class:`SecurityError` on any mismatch.
+        Raises :class:`SecurityError` on any mismatch. The decision itself
+        lives in :func:`lib.http_origin.check_origin_host`; this wrapper keeps
+        the historic message wording (including ``!r`` quoting of the rejected
+        value) so existing consumers and tests stay stable.
         """
-        allowed = list(allowed_hosts)
-        # A concrete bind address (``--host 172.20.5.120``) is the server's own
-        # name: its Origin is as trustworthy as its Host header (#897). A
-        # wildcard bind (0.0.0.0 / ::) names no reachable address, so browsers
-        # arriving by IP/name still need an explicit allow-list entry.
-        origin_hosts = allowed + ([bind_host] if bind_host not in WILDCARD_HOSTS else [])
-        if origin is not None:
-            allowed_origins = {f"http://{h}:{bind_port}" for h in origin_hosts}
-            if origin not in allowed_origins:
+        try:
+            check_origin_host(
+                origin=origin,
+                host=host,
+                allowed_hosts=list(allowed_hosts),
+                bind_host=bind_host,
+                bind_port=bind_port,
+                wildcard_hosts=WILDCARD_HOSTS,
+            )
+        except OriginRejected as exc:
+            if exc.reason == "origin-not-allowed":
                 raise SecurityError(
-                    f"origin not allowed: {origin!r} -- to use the admin UI from this "
+                    f"origin not allowed: {exc.detail!r} -- to use the admin UI from this "
                     "address, start the server with --allowed-hosts <host> or add it to "
                     "admin-ui.allowed-hosts in .meta-config/project.yaml"
-                )
-
-        allowed_host_values = {f"{h}:{bind_port}" for h in allowed}
-        # Always allow the actual bind host (covers explicit ``--host``).
-        allowed_host_values.add(f"{bind_host}:{bind_port}")
-        if host not in allowed_host_values:
+                ) from None
             raise SecurityError(
-                f"host header not allowed: {host!r} -- to use the admin UI from this "
+                f"host header not allowed: {exc.detail!r} -- to use the admin UI from this "
                 "address, start the server with --allowed-hosts <host> or add it to "
                 "admin-ui.allowed-hosts in .meta-config/project.yaml; "
                 "include loopback names if needed"
-            )
+            ) from None
 
 
 def _warn_if_world_readable(path: Path) -> None:
