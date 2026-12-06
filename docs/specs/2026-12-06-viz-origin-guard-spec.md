@@ -13,9 +13,7 @@
 > **Batch:** 2026-12-06, PR-1 von 4.
 > **spec-id:** `SPEC-viz-origin-guard-2026-12-06`
 > **Basis:** `main` @ `2c595183d0675e47ad09d8c0e88be3207a055163`.
-> **Ablage:** dieser Entwurf liegt vorerst unter `.tmp/specs/` (Schreibrecht in
-> `docs/specs/` liegt beim `documenter`); vor der Plan-Erstellung wandert er
-> unverändert nach `docs/specs/2026-12-06-viz-origin-guard-spec.md` (der
+> **Ablage:** `docs/specs/2026-12-06-viz-origin-guard-spec.md` auf `main` (der
 > Dateiname matcht `_SPEC_RE`, `scripts/lib/consistency/spec_plan.py:51`).
 
 ## Problem
@@ -296,11 +294,6 @@ gesetzt, in direkt instanziierten Tests zu stubben.
 
 **R4 — `Host` wird immer geprüft.** Ein HTTP/1.0-Request ohne `Host` wird 403 —
 gewollt (fail closed), deckungsgleich mit #588.
-
-**R5 — Zwei Wildcard-Konstanten (Admin + Viz-Logger).** Bewusst: ein Import
-`scripts/lib/http_origin.py` → `admin-server.py` wäre verkehrt herum und würde
-den 7740-Zeilen-Server in jeden Import ziehen. Minderung: Kommentar auf beiden
-Seiten plus AC-1272.1 (Helper hat keinen Default).
 
 **R5 — Zwei Wildcard-Literale (bleibt bewusst).** Ziel 3 verlangt „eine
 Definition" der Wildcard-Host-Menge; tatsächlich stehen zwei Literale:

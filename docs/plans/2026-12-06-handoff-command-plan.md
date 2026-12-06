@@ -207,3 +207,7 @@ keine weiteren.
 - **Jeder Task hat einen Test**; Task 4/5 messen gegen AC-01/AC-T4.
 - **Traceability:** `SPEC-handoff-command-2026-12-06` ↔ Tasks 1-5 ↔ ACs.
 - **Kein Placeholder.**
+
+## Trace-Anker
+
+spec-id: SPEC-handoff-command-2026-12-06

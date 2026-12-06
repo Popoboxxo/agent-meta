@@ -220,3 +220,7 @@ Produces: drei getrennte Tests statt eines Sammel-Falls.
 - **Jeder Task hat einen Test.**
 - **Traceability:** `SPEC-fleet-f2-followups-2026-12-06` ↔ Tasks 1-8 ↔ ACs.
 - **Kein Placeholder.**
+
+## Trace-Anker
+
+spec-id: SPEC-fleet-f2-followups-2026-12-06

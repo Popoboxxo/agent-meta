@@ -240,3 +240,7 @@ Zeilenanker.
   geschriebenen Tests bzw. die Bestandssuite).
 - **Traceability:** `SPEC-viz-origin-guard-2026-12-06` ↔ Tasks 1-7 ↔ ACs oben.
 - **Kein Placeholder:** alle Pfade, Symbole und Commit-Messages benannt.
+
+## Trace-Anker
+
+spec-id: SPEC-viz-origin-guard-2026-12-06

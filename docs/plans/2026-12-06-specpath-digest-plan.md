@@ -235,3 +235,7 @@ Produces: Sichtbarkeitszeile im Sync; Doku-Absatz.
   bzw. bestehende Tests.
 - **Traceability:** `SPEC-specpath-and-digest-2026-12-06` ↔ Tasks 1-6 ↔ ACs.
 - **Kein Placeholder.**
+
+## Trace-Anker
+
+spec-id: SPEC-specpath-and-digest-2026-12-06
