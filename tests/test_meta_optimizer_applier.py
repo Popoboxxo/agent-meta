@@ -509,6 +509,41 @@ def test_apply_preserves_comments_and_order(applied):
     assert yaml.safe_load(after)["variables"]["PROJECT_NAME"] == "applierfixturetoken"
 
 
+def test_removed_block_scalar_comment_keeps_the_optimizer_invariant():
+    """AC-1407.6: both sides of the comment invariant use the same path.
+
+    ``prove`` compares the comment delta of the two YAML documents against
+    ``_count_comments`` of the removed-line fragment. A ``#`` line inside a
+    block-scalar body is content on both sides as long as the removed hunk
+    keeps the block-scalar heading (the applier only removes whole keys), so
+    the two counts must stay equal — otherwise a legitimate remove-only patch
+    is rejected as "comment loss".
+    """
+    before = (
+        "variables:\n"
+        "  KEEP: 1\n"
+        "  # standalone comment stays\n"
+        "  BLOCK: |\n"
+        "    # body note inside the block scalar\n"
+        "    body text\n"
+        "  GONE: 2  # inline comment on a removed line\n"
+    )
+    after = (
+        "variables:\n"
+        "  KEEP: 1\n"
+        "  # standalone comment stays\n"
+    )
+
+    removed = "".join(mo._removed_lines(before, after))
+    assert "# body note inside the block scalar" in removed
+    # The body line is scalar content, the inline comment is a real comment.
+    assert mo._count_comments(removed) == 1
+
+    roundtrip = mo.analyze_roundtrip(before, after)
+    assert roundtrip.order_changed is False
+    assert roundtrip.lost_comments == mo._count_comments(removed)
+
+
 def test_applied_hashes_bind_to_the_preview(applied, preview):
     report = applied["report"]
     protocol = applied["protocol"]
