@@ -892,9 +892,10 @@ Die Instanz validiert das Dokument **nach** Anwenden der Ops (bestehend + neu) m
 Prüfungen wie `PUT /api/config/project` der Admin-UI (AC-53): Schreibbarkeit der Abschnitte,
 `provider-options`, `context-profile` und `provider-overrides`, `commit`, Test-Umgebungen. Ein
 Verstoß ergibt `error/invalid_config`; die Datei bleibt unverändert. Ein `set` unterhalb eines
-bestehenden, aber leeren Abschnitts (Wert `null`) ist kein Zwischenknoten und ergibt
-`error/invalid_args`; ebenso ein `delete` auf einen nicht vorhandenen Pfad oder ein Pfad über
-einen Nicht-Mapping-Knoten.
+bestehenden, aber leeren Abschnitts (Wert `null`) legt das Mapping an — ein leerer Abschnitt
+verhält sich für `set` wie ein fehlender. `error/invalid_args` ergibt dagegen ein `delete` auf
+einen nicht vorhandenen Pfad (auch durch einen `null`-Abschnitt hindurch) sowie jeder Pfad über
+einen Nicht-Mapping-Knoten (String, Liste).
 
 ### Kommentare (D12, R-17)
 
@@ -932,7 +933,7 @@ ist ein No-op und liefert trotzdem `ok` mit Backup. Das Backup wird mit Modus `0
 | `path_not_writable` | `rejected` vor `accepted` | Pfad nicht in der Allowlist oder gesperrt |
 | `redacted_value` | `rejected` vor `accepted` | Wert enthält Redaktionsmarker |
 | `base_hash_mismatch` | `error` nach `accepted` | Datei hat sich seit `get-config` geändert; neu lesen |
-| `invalid_args` | `error` nach `accepted` | `apply_config_ops` scheitert (fehlender Pfad, Nicht-Mapping) |
+| `invalid_args` | `error` nach `accepted` | `apply_config_ops` scheitert: `delete` auf fehlenden Pfad oder durch einen `null`-Abschnitt, Pfad über einen Nicht-Mapping-Knoten (`set` legt fehlende **und** leere Abschnitte an) |
 | `invalid_config` | `error` nach `accepted` | Validierung des Gesamtdokuments |
 | `comments_lost` | `error` nach `accepted` | Schreiben würde Kommentare verlieren oder Reihenfolge ändern (siehe oben) |
 | `internal_error` | `error` nach `accepted` | unerwarteter Fehler, Details nur im Server-Log |
