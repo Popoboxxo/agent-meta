@@ -1389,4 +1389,12 @@ def test_unknown_command_type_rejected(tmp_path: Path) -> None:
     assert fleet_server.fleet_protocol.READ_COMMANDS.isdisjoint(
         fleet_server.fleet_protocol.WRITE_COMMANDS)
     audit = (tmp_path / "state" / "audit.log").read_text("utf-8")
+    # Both write types were refused by the same gate branch, and the audit
+    # names the reason (#1407): a denial without a ``detail`` is not actionable.
+    denials = [record for record in
+               (json.loads(line) for line in audit.splitlines() if line.strip())
+               if record["event"] == "write_gate_denied"]
+    assert {record["command"] for record in denials} == {
+        "trigger-sync", "put-config"}
+    assert {record["detail"] for record in denials} == {"write_disabled"}
     assert "command_enqueued" not in audit, "a rejected command is never queued"
