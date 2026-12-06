@@ -4,6 +4,7 @@ its own hooks_dir/settings_file, not silently fall back to Claude's paths.
 Run: python -m pytest tests/test_provider_hooks_config.py -v
 """
 
+import copy
 import sys
 from pathlib import Path
 
@@ -129,6 +130,13 @@ def test_no_hooks_providers_reserve_no_hooks_dir(provider):
 #   - context_file AGENTS.md: shared by Gemini/Opencode/Mammouth/Codex/ZCode/
 #     KimiCode (documented multi-provider context convergence),
 #   - checkpoint_dir .meta-viz: shared viz checkpoint dir for all providers.
+#
+# Issue #1427: the sweep reads the RESOLVED surface (surface profiles +
+# agent-discovery overlay), not the raw registry. Sweeping the raw block made
+# Gemini look like `.gemini/skills` forever, so the sweep could never see the
+# `.agents/skills` two-provider claim while `test_gemini_profiles.py` pinned
+# the `antigravity` resolution — two contradictory green tests, each blind to
+# the other's layer.
 # ---------------------------------------------------------------------------
 
 # Path keys that must be provider-exclusive. hooks_dir applies hooks.py's
@@ -144,40 +152,201 @@ _INTENTIONAL_AGENTS_MD_SHARERS = (
     "Gemini", "Opencode", "Mammouth", "Codex", "ZCode", "KimiCode",
 )
 
+#: Resolved (surface-profile aware) path -> exact provider set that may claim it.
+#: Both dimensions are asserted: a path shared by a DIFFERENT provider set is a
+#: new decision, not an inherited one. Adding an entry needs a documented reason
+#: here.
+#:
+#: `.agents/skills` (#1427, measured at the T6 base over all nine providers ×
+#: [unprofiled default + declared surface profiles]): Codex claims it in its
+#: unprofiled default and Gemini claims it only under the `antigravity` profile
+#: (`config/ai-providers.yaml`). The two write the same rule-channel bytes by
+#: design (AC-1427-1); the `--validate` shared-skills gate guards any future
+#: divergence.
+_DOCUMENTED_SHARED_PATHS = {".agents/skills": {"Codex", "Gemini"}}
+
+
+def _surface_variants(pcfg: dict) -> list:
+    """Variants to resolve for one provider: the unprofiled default plus every
+    declared surface profile (sorted, deterministic).
+
+    The unprofiled default is mandatory — a profile-less project keeps the block
+    values byte-for-byte (`scripts/lib/providers.py`), and that is the surface
+    most projects actually render.
+    """
+    from lib.surface_view import declared_surface_profiles
+
+    return [None] + sorted(declared_surface_profiles(pcfg))
+
+
+def _resolved_entry(provider: str, pcfg: dict, variant) -> dict:
+    """The provider entry as the sync sees it under *variant*.
+
+    Deep copy -> ``apply_surface_profiles`` with the variant selected through
+    ``provider-options.<P>.surface-profile`` (``None`` = no selection) ->
+    ``resolve_discovery_paths`` (the ``agent-discovery`` overlay). No provider
+    name is special-cased: the variant list comes from the registry data.
+    """
+    from lib.surface_view import apply_surface_profiles
+    from lib.sync_pipeline import resolve_discovery_paths
+
+    registry = copy.deepcopy({provider: pcfg})
+    options: dict = {} if variant is None else {provider: {"surface-profile": variant}}
+    apply_surface_profiles(registry, {"provider-options": options})
+    return resolve_discovery_paths(registry[provider])
+
 
 def _collect_sweep_paths(providers: dict) -> dict:
-    """provider -> {path_key: configured path} for the collision sweep.
+    """``(provider, profile_or_None) -> {path_key: resolved path}``.
 
-    Applies hooks.py's default (pc.get("hooks_dir", ".claude/hooks")) for
-    has_hooks providers without an explicit hooks_dir, so the sweep also sees
-    Claude's effective default.
+    The sweep runs over the cross product provider × (its declared surface
+    profiles + the unprofiled default) with ``apply_surface_profiles`` and
+    ``resolve_discovery_paths`` applied BEFORE reading the path keys. Keeping
+    the variant in the key makes the colliding surface visible instead of
+    collapsing two claims of one provider into a single entry.
+
+    Applies hooks.py's default (``.claude/hooks``) for has_hooks providers
+    without an explicit hooks_dir, so the sweep also sees Claude's effective
+    default.
     """
     sweep: dict = {}
     for provider, pcfg in providers.items():
-        paths = {}
-        for key in _COLLISION_PATH_KEYS:
-            value = pcfg.get(key)
-            if value is None and key == "hooks_dir" and pcfg.get("has_hooks"):
-                value = ".claude/hooks"  # default in scripts/lib/hooks.py
-            if value:
-                paths[key] = value
-        sweep[provider] = paths
+        for variant in _surface_variants(pcfg):
+            resolved = _resolved_entry(provider, pcfg, variant)
+            paths = {}
+            for key in _COLLISION_PATH_KEYS:
+                value = resolved.get(key)
+                if value is None and key == "hooks_dir" and resolved.get("has_hooks"):
+                    value = ".claude/hooks"  # default in scripts/lib/hooks.py
+                if value:
+                    paths[key] = value
+            sweep[(provider, variant)] = paths
     return sweep
 
 
-def test_path_collision_sweep_each_path_owned_by_one_provider():
-    """No path from _COLLISION_PATH_KEYS may be owned by more than one
-    (provider, key) across the whole registry."""
-    providers = _load_providers()["providers"]
+def _collision_owners(sweep: dict) -> dict:
+    """path -> set of providers claiming it (each provider counted once, even
+    when it claims the same path under several surface variants)."""
     owners: dict = {}
-    for provider, paths in _collect_sweep_paths(providers).items():
-        for key, rel in paths.items():
-            owners.setdefault(rel, []).append(f"{provider}:{key}")
+    for (_provider, _variant), paths in sweep.items():
+        for rel in paths.values():
+            owners.setdefault(rel, set()).add(_provider)
+    return owners
 
-    collisions = {p: who for p, who in owners.items() if len(who) > 1}
-    assert not collisions, (
-        f"Provider path collisions in config/ai-providers.yaml: {collisions}"
+
+def _collision_findings(owners: dict) -> tuple:
+    """``(unexpected, mismatched, stale)`` for a path -> provider-set map.
+
+    ``unexpected``: collisions on a path that is not allowlisted.
+    ``mismatched``: allowlisted path whose measured set differs (set equality,
+    never a subset — a third co-claimant or a swapped claimant is a new
+    decision).
+    ``stale``: allowlisted path that no longer collides.
+
+    Shared by the registry sweep and the synthetic-map test so both exercise the
+    same predicate.
+    """
+    collisions = {
+        path: claimants for path, claimants in owners.items() if len(claimants) > 1
+    }
+    unexpected = {
+        path: sorted(claimants)
+        for path, claimants in collisions.items()
+        if path not in _DOCUMENTED_SHARED_PATHS
+    }
+    mismatched = {
+        path: {"measured": sorted(claimants),
+               "documented": sorted(_DOCUMENTED_SHARED_PATHS[path])}
+        for path, claimants in collisions.items()
+        if path in _DOCUMENTED_SHARED_PATHS
+        and claimants != _DOCUMENTED_SHARED_PATHS[path]
+    }
+    stale = sorted(
+        path for path in _DOCUMENTED_SHARED_PATHS if path not in collisions
     )
+    return unexpected, mismatched, stale
+
+
+def test_path_collision_sweep_each_path_owned_by_one_provider():
+    """No RESOLVED path from _COLLISION_PATH_KEYS may be claimed by more than
+    one provider across the whole registry — except an explicitly documented
+    shared path whose provider set must match the allowlist EXACTLY.
+
+    The sweep fails in three directions:
+
+    * a collision on a path that is not allowlisted;
+    * an allowlisted path claimed by a provider set that differs from the
+      documented one (set equality, never a subset — a third co-claimant is a
+      new decision, and a swapped claimant is not the inherited one);
+    * a stale exemption — an allowlisted entry that no longer collides.
+
+    Both dimensions are asserted because the provider set IS the fact under
+    test: a path-only key would flap as soon as one provider legitimately
+    shares a path in one surface variant but not another, and a subset check
+    would silently accept a third claimant.
+    """
+    providers = _load_providers()["providers"]
+    owners = _collision_owners(_collect_sweep_paths(providers))
+
+    unexpected, mismatched, stale = _collision_findings(owners)
+    assert not unexpected and not mismatched and not stale, (
+        "Provider path collisions in config/ai-providers.yaml (resolved view) — "
+        f"unexpected: {unexpected}; documented-set mismatch: {mismatched}; "
+        f"stale exemptions: {stale}"
+    )
+
+
+def test_documented_shared_paths_have_no_stale_entries():
+    """Every entry in _DOCUMENTED_SHARED_PATHS must still be a real collision
+    with exactly the documented provider set, and the only one.
+
+    Keeps the allowlist honest: an exemption that outlives its cause would hide
+    the next genuine collision on the same path.
+    """
+    providers = _load_providers()["providers"]
+    owners = _collision_owners(_collect_sweep_paths(providers))
+    collisions = {
+        path: claimants for path, claimants in owners.items() if len(claimants) > 1
+    }
+    assert set(collisions) == set(_DOCUMENTED_SHARED_PATHS), (
+        "documented shared paths must be exactly the measured collisions: "
+        f"measured={ {p: sorted(c) for p, c in sorted(collisions.items())} }, "
+        f"documented={ {p: sorted(c) for p, c in sorted(_DOCUMENTED_SHARED_PATHS.items())} }"
+    )
+    for path, documented in _DOCUMENTED_SHARED_PATHS.items():
+        assert collisions[path] == documented, (
+            f"{path}: measured claimants {sorted(collisions[path])} != "
+            f"documented {sorted(documented)}"
+        )
+
+
+def test_collision_sweep_ignores_allowlisted_shared_path_and_fails_elsewhere():
+    """Synthetic owners maps through the sweep predicate: the allowlisted path
+    with its documented set passes; any other collision fails; a widened or
+    swapped set on the allowlisted path fails; a missing collision is stale."""
+    assert _collision_findings({}) == ({}, {}, [".agents/skills"])
+    assert _collision_findings(
+        {".agents/skills": {"Codex", "Gemini"}}) == ({}, {}, [])
+
+    unexpected, mismatched, stale = _collision_findings({
+        ".agents/skills": {"Codex", "Gemini"},
+        ".gemini/skills": {"Gemini", "Opencode"},
+    })
+    assert unexpected == {".gemini/skills": ["Gemini", "Opencode"]}
+    assert mismatched == {} and stale == []
+
+    # Subset is NOT accepted: a narrower allowlist must be reported, not pass.
+    unexpected, mismatched, stale = _collision_findings(
+        {".agents/skills": {"Codex", "Gemini", "Opencode"}})
+    assert unexpected == {}
+    assert mismatched == {".agents/skills": {
+        "measured": ["Codex", "Gemini", "Opencode"],
+        "documented": ["Codex", "Gemini"]}}
+    assert stale == []
+
+    # A lone claimant is not a collision — no exemption may linger implicitly.
+    assert _collision_findings({".agents/skills": {"Codex"}}) == (
+        {}, {}, [".agents/skills"])
 
 
 def test_intentionally_shared_context_file_agents_md():
@@ -202,15 +371,28 @@ def test_checkpoint_dir_meta_viz_shared_by_all_providers():
         )
 
 
-def test_codex_cross_tool_skills_dir_is_codex_only():
-    """.agents/skills is the cross-tool Codex convention — no other provider
-    may claim it (belt-and-braces on top of the sweep for the one path whose
-    owner is NOT the provider's own dot-directory)."""
+def test_codex_cross_tool_skills_dir_is_a_documented_shared_path():
+    """.agents/skills is the cross-tool convention claimed by Codex in its
+    unprofiled default AND by Gemini under the `antigravity` surface profile.
+
+    That sharing is deliberate (#1427): both write the same rule-channel bytes,
+    and the shared-skills gate guards future divergence. The allowlist pins the
+    exact provider set so a third claimant cannot slip in, and ``.agents/skills``
+    is the only documented shared path.
+    """
     providers = _load_providers()["providers"]
     assert providers["Codex"]["skills_dir"] == ".agents/skills"
-    claimants = [p for p, pcfg in providers.items()
-                 if pcfg.get("skills_dir") == ".agents/skills"]
-    assert claimants == ["Codex"]
+
+    # Resolved claimants: Gemini only via the `antigravity` profile, Codex in
+    # its unprofiled default. Built from the resolution helpers, not literals.
+    claimants = set()
+    for provider, pcfg in providers.items():
+        for variant in _surface_variants(pcfg):
+            if _resolved_entry(provider, pcfg, variant).get("skills_dir") == ".agents/skills":
+                claimants.add(provider)
+    assert claimants == {"Codex", "Gemini"}
+
+    assert _DOCUMENTED_SHARED_PATHS == {".agents/skills": {"Codex", "Gemini"}}
 
 
 def test_hook_registration_writers_match_supported_protocols():
