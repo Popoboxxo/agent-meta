@@ -265,13 +265,21 @@ and scrubbed from the URL after loading (`docs/ui/admin-ui.html`).
 |---|---|---|---|
 | `7420` | Admin UI (`admin-server.py`) | `--port` / `admin-ui.port` | `--mode network` / `--host` |
 | `8765` | Viz dashboard (`viz-report.py --serve`) | `viz.server.port` | hard `127.0.0.1` (`viz-report.py:912`) |
-| `9090` | MCP SSE (`viz-logger.py --http`) | `viz.mcp.port` | hard `127.0.0.1` (`viz-logger.py:580`) |
+| `9090` | MCP SSE (`viz-logger.py --http`) | `viz.mcp.port` | hard `127.0.0.1` (`viz-logger.py:654`) |
 
 Firewall: allow inbound TCP `7420` only from trusted networks (host firewall /
 security group). Security warning for network mode: the token is a shared
 secret (treat it like a password), terminate TLS / use a reverse proxy and
 restrict exposure with `--allowed-hosts`; alternatively stay in `local` mode
 and tunnel (`ssh -L 7420:127.0.0.1:7420 user@host`).
+
+The MCP SSE endpoint rejects foreign `Origin`/`Host` with `403` — on
+`GET /sse`, `POST /message` and `OPTIONS`. `Access-Control-Allow-Origin` is
+echoed only for loopback origins (`127.0.0.1`, `localhost` on the server port);
+the literal `*` is never sent. Requests without an `Origin` header (curl, MCP
+clients) stay usable as long as the `Host` header names the loopback bind
+(DNS-rebinding defence, #1272). The decision lives once in
+`scripts/lib/http_origin.py` and is shared with the admin server (#588).
 
 **Entscheidung 31 (N12)** — the documented roadmap decision for the open
 8765/9090 question: both sub-servers are to become network-configurable, each

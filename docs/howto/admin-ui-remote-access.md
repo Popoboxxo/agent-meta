@@ -89,9 +89,17 @@ Remote users reach only the Admin UI (`http://<host>:7420/`). The Viz dashboard
 and MCP SSE endpoint stay local; if you need them on another machine, tunnel
 them (see [Troubleshooting](#9-troubleshooting)).
 
+The MCP SSE endpoint rejects foreign `Origin`/`Host` with `403` — on
+`GET /sse`, `POST /message` and `OPTIONS`. `Access-Control-Allow-Origin` is
+echoed only for loopback origins (`127.0.0.1`, `localhost` on the server port);
+the literal `*` is never sent. Requests without an `Origin` header (curl, MCP
+clients) stay usable as long as the `Host` header names the loopback bind
+(DNS-rebinding defence, #1272). The decision lives once in
+`scripts/lib/http_origin.py` and is shared with the admin server (#588).
+
 > **Entscheidung 31 (N12):** both sub-servers are to become network-configurable,
 > each with its own option and a safe default. Today `viz-report.py:912` and
-> `viz-logger.py:580` hard-bind `127.0.0.1`; that gap is a documented, open
+> `viz-logger.py:654` hard-bind `127.0.0.1`; that gap is a documented, open
 > implementation item — no new option is introduced by the start-mode change.
 
 ---
