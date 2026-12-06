@@ -9,7 +9,12 @@ from pathlib import Path
 import pytest
 
 from scripts.lib.log import SyncLog
-from scripts.lib.rules import _build_always_apply_frontmatter, sync_rules
+from scripts.lib.rules import (
+    _build_always_apply_frontmatter,
+    render_skill_channel_bodies,
+    sync_embedded_rule_files,
+    sync_rules,
+)
 from scripts.lib.skill_channel import (
     first_body_line_after_h1,
     provider_supports_skill_channel,
@@ -236,3 +241,142 @@ def test_sync_rules_channel_skill_shares_index_with_external_skills(tmp_path):
 
     managed = set(index_path.read_text(encoding="utf-8").split())
     assert managed == {"graphify", "sync-interface"}
+
+
+# ---------------------------------------------------------------------------
+# render_skill_channel_bodies() — the single pure render source (IC-5, #1427)
+# ---------------------------------------------------------------------------
+
+def _lazy_provider_config(skills_dir: str = ".alpha/skills", **extra) -> dict:
+    """A synthetic lazy-skill provider: no native rules channel, has skills."""
+    return {"Alpha": {"skills_dir": skills_dir, "has_rules": False, **extra}}
+
+
+def _lazy_rules_config() -> dict:
+    return {"rules": {
+        "sync-interface": {"embed": False, "skill-description": "Use when syncing."},
+        "branch-guard": {"embed": False},
+    }}
+
+
+def test_render_skill_channel_bodies_matches_written_files(tmp_path):
+    """The renderer's dict IS the on-disk byte content (T14 precursor)."""
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _make_generic_rules(agent_meta_root)
+    config = _lazy_rules_config()
+    provider_config = _lazy_provider_config()
+
+    bodies = render_skill_channel_bodies(
+        agent_meta_root, project_root, config, "Alpha", provider_config,
+        {}, SyncLog(), active_set=frozenset(),
+    )
+    assert set(bodies) == {"sync-interface", "branch-guard"}
+
+    sync_embedded_rule_files(
+        agent_meta_root, project_root, config, SyncLog(), dry_run=False,
+        variables={}, provider="Alpha", provider_config=provider_config,
+        active_set=frozenset(),
+    )
+    for stem, text in bodies.items():
+        on_disk = (project_root / ".alpha" / "skills" / stem / "SKILL.md")
+        assert on_disk.read_text(encoding="utf-8") == text, stem
+        # Final content, frontmatter included — not a body that gets re-wrapped.
+        assert text.startswith(f"---\nname: {stem}\n")
+        assert 'description: "Use when syncing."' in text or stem == "branch-guard"
+
+
+def test_render_skill_channel_bodies_returns_empty_without_lazy_channel(tmp_path):
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _make_generic_rules(agent_meta_root)
+    config = _lazy_rules_config()
+
+    # Native-rules provider: its skill bodies come from sync_rules() instead.
+    native = {"Native": {"skills_dir": ".native/skills", "has_rules": True}}
+    assert render_skill_channel_bodies(
+        agent_meta_root, project_root, config, "Native", native, {}, SyncLog(),
+        active_set=frozenset(),
+    ) == {}
+
+    # No resolved skills_dir at all.
+    bare = {"Bare": {"has_rules": False}}
+    assert render_skill_channel_bodies(
+        agent_meta_root, project_root, config, "Bare", bare, {}, SyncLog(),
+        active_set=frozenset(),
+    ) == {}
+
+
+def test_render_skill_channel_bodies_emits_no_log_action(tmp_path):
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _make_generic_rules(agent_meta_root)
+    log = SyncLog()
+
+    bodies = render_skill_channel_bodies(
+        agent_meta_root, project_root, _lazy_rules_config(), "Alpha",
+        _lazy_provider_config(), {}, log, active_set=frozenset(),
+    )
+
+    assert bodies  # something to render
+    assert log.actions == []
+    assert log.skipped == []
+    assert log.unchanged == []
+    assert not project_root.exists()  # pure: no directory created either
+
+
+def test_render_skill_channel_bodies_uses_the_effective_entry(tmp_path):
+    """SKILLS_DIR renders the discovery-resolved value (IC-9, §C1.2)."""
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _write(
+        agent_meta_root / "rules" / "1-generic" / "artifact-locations.md",
+        "# Artifact Locations\n\nLazy skills live in `{{SKILLS_DIR}}`.\n",
+    )
+    config = {"rules": {"artifact-locations": {"embed": False}}}
+    provider_config = {"Alpha": {
+        "has_rules": False,
+        "skills_dir": ".alpha/skills",
+        "agent-discovery": True,
+        "discovery": {"skills_dir": ".agents/skills"},
+    }}
+
+    bodies = render_skill_channel_bodies(
+        agent_meta_root, project_root, config, "Alpha", provider_config,
+        {}, SyncLog(), active_set=frozenset(),
+    )
+    assert "`.agents/skills`" in bodies["artifact-locations"]
+    assert ".alpha/skills" not in bodies["artifact-locations"]
+
+
+def test_render_skill_channel_bodies_renders_discovery_only_skills_dir(tmp_path):
+    """A discovery-only ``skills_dir`` must render, not bail as unrenderable.
+
+    Reviewer finding on 1a67022b (§C1.3): the channel gate read the RAW entry,
+    so a provider that declares ``skills_dir`` only on the discovery surface
+    (``agent-discovery: true`` + ``discovery.skills_dir``) was reported as
+    having no resolved target while ``shared_skills.resolve_skills_targets``
+    -- the gate's target set -- reported the path. The provider then rendered
+    ``{}`` and failed closed on a supported configuration.
+    """
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _write(
+        agent_meta_root / "rules" / "1-generic" / "artifact-locations.md",
+        "# Artifact Locations\n\nLazy skills live in `{{SKILLS_DIR}}`.\n",
+    )
+    config = {"rules": {"artifact-locations": {"embed": False}}}
+    provider_config = {"Alpha": {
+        "has_rules": False,
+        "rules_read_channels": ["embedded", "skills"],
+        "agent-discovery": True,
+        "discovery": {"skills_dir": ".agents/skills"},
+        # Deliberately NO top-level skills_dir.
+    }}
+
+    bodies = render_skill_channel_bodies(
+        agent_meta_root, project_root, config, "Alpha", provider_config,
+        {}, SyncLog(), active_set=frozenset(),
+    )
+    assert bodies, "discovery-only skills_dir must render, not return {}"
+    assert "`.agents/skills`" in bodies["artifact-locations"]

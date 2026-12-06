@@ -37,6 +37,7 @@ from .skill_channel import (
     resolve_skill_description,
     write_skill_channel_managed_index,
     write_skill_channel_rule,
+    write_skill_channel_text,
 )
 from .skill_channel import yaml_quote as _yaml_quote
 
@@ -245,17 +246,26 @@ def _merged_rule_vars(
     variables: dict | None,
     *,
     active_set,
+    provider_config: dict | None = None,
 ) -> dict:
     """Build the merged variable dict used to substitute rule content.
 
     Shared by sync_rules() and sync_embedded_rule_files() so both channels
     substitute identical placeholders (extension/snippets paths, orchestrator
-    mode flags, MCP guardrails list). `variables` (project variables) win
-    over provider defaults, mirroring the historic merge order.
+    mode flags, runtime-gate tier bundle, MCP guardrails list). `variables`
+    (project variables) win over provider defaults, mirroring the historic
+    merge order — the provider-scoped blocks below are recomputed and win.
 
     ``active_set`` is the per-sync ActiveSet (IC-17), required keyword: the
     effective-topology seam must see exactly the same set the emission side
     used (AC-30), so it is never resolved or defaulted here.
+
+    ``provider_config`` is the *provider registry* (``ai-providers.yaml`` as
+    loaded by ``providers.load_providers_config``), not a single entry. The
+    tier seam is registry-shape sensitive (R15, SPEC-shared-skills-1427
+    §A2.2): ``None`` means "the caller holds no registry" and the registry is
+    loaded as a fallback, while an **empty mapping** means "no registry" --
+    the tier then resolves capability-only and no fallback load happens.
     """
     provider_vars = {
         'EXTENSION_DIR': pc.get('extension_dir', '.claude/3-project'),
@@ -277,7 +287,13 @@ def _merged_rule_vars(
     # position flags "false", so this path is fail-closed too (AC-18) and never
     # invents a derived position. Built here (not read from ``variables``) so
     # ``variables=None`` callers get the same contract (S23).
-    from .providers import load_provider_capabilities, load_providers_config
+    from .providers import (
+        effective_runtime_gate_tier,
+        load_provider_capabilities,
+        load_providers_config,
+        runtime_gate_vars,
+    )
+    from .surface_view import UnknownSurfaceProfile
     from .topology import (
         resolve_orchestrator_instances,
         resolve_topology,
@@ -285,7 +301,8 @@ def _merged_rule_vars(
     )
     from .variables import _instance_flags, _provider_topology_flags
 
-    _provider_capabilities = load_provider_capabilities(agent_meta_root).get(provider, {})
+    _gate_registry = load_provider_capabilities(agent_meta_root)
+    _provider_capabilities = _gate_registry.get(provider, {})
     _topology_resolution = resolve_topology(
         config,
         provider,
@@ -342,6 +359,46 @@ def _merged_rule_vars(
     # global bundle) so direct sync_rules/sync_embedded_rule_files callers —
     # including `variables=None` — see the provider-correct mode and block.
     provider_vars.update(resolve_subagent_permission_provider_vars(config, provider))
+
+    # Runtime-gate tier bundle (SPEC-shared-skills-1427 §A2.2): the one
+    # provider-scoped group that used to live ONLY in the caller's `variables`
+    # bundle now resolves here, so `variables=None` callers (the shared-skills
+    # gate reusing this renderer) see the same tier the writer saw instead of
+    # literal `{{ENFORCEMENT_TIER}}` / false-default `GATE_*` branches.
+    # It is a pure function of (provider, config, provider entry, capabilities)
+    # and `provider_vars` wins in the final merge, so the pipeline's own bundle
+    # is overwritten with the identical value — output stays byte-identical.
+    # Registry shape is semantic (IC-4, R15): `None` means "the caller holds no
+    # registry" -> the profile-applied registry is loaded as a fallback; an
+    # EMPTY mapping means "no registry" -> the tier resolves capability-only
+    # and no fallback load happens.
+    _gate_caps = _gate_registry.get(provider, {})
+    try:
+        _gate_provider_config = (
+            provider_config if provider_config is not None
+            else load_providers_config(agent_meta_root, config)
+        )
+        _gate_tier = effective_runtime_gate_tier(
+            provider, config, _gate_provider_config, _gate_registry,
+        )
+    except UnknownSurfaceProfile:
+        # `effective_runtime_gate_tier` (and the fallback load, which applies
+        # the selected profile) propagates an unknown surface profile by
+        # design: `sync.py --validate` must report it. A renderer must never
+        # abort a whole sync over it, so degrade to the machine-flag tier — the
+        # no-``tier`` contract of ``runtime_gate_vars``, i.e. exactly the
+        # pre-#1428 resolution. No SyncLog is in scope on this seam, so the
+        # degradation cannot be logged; the validation path still surfaces the
+        # real error through its own registry load (which keeps raising). Going
+        # through ``runtime_gate_vars`` (and not a new direct
+        # ``provider_runtime_gate_tier`` call) keeps the AC-1428.9 ratchet on
+        # that resolver intact: this seam does not bypass the surface tier, it
+        # only handles its error.
+        provider_vars.update(runtime_gate_vars(pc, _gate_caps, config))
+    else:
+        provider_vars.update(runtime_gate_vars(
+            pc, _gate_caps, config, tier=_gate_tier,
+        ))
 
     # Override hint if main-chat mode is active
     if _orch_mode == "main-chat":
@@ -488,6 +545,146 @@ def lazy_skill_stems(
     return stems
 
 
+def _lazy_skill_target_rel(
+    agent_meta_root: Path, provider: str, provider_config: dict | None,
+) -> str | None:
+    """Resolved ``skills_dir`` of *provider* iff it is the lazy skills channel.
+
+    The one gate the renderer and the thin writer share (issue #1427): a
+    provider WITHOUT the lazy channel (a native-rules provider -- its skill
+    bodies come from ``sync_rules()``) and one without a resolved
+    ``skills_dir`` both yield ``None``.
+
+    The entry is resolved *before* the gate
+    (``shared_skills._effective_entry_for_render``, IC-9) and both the channel
+    test and the returned path read that resolved entry: a provider that
+    declares ``skills_dir`` only on the discovery surface
+    (``agent-discovery: true`` + ``discovery.skills_dir``) has a target, and
+    ``shared_skills.resolve_skills_targets`` -- which resolves the same way --
+    must never see it as claimed while this gate reports ``None`` (§C1.3: the
+    gate renders the same effective entry the sync loop hands the writer).
+    The capability half (provider-capabilities.yaml merged over the resolved
+    entry) only decides the channel, never the path: the returned target is
+    always the entry's resolved ``skills_dir``, so a ``None`` target can never
+    reach a render or a write.
+    """
+    from .providers import load_provider_capabilities
+    from .rule_channels import lazy_skill_channel, merged_caps
+    from .shared_skills import _effective_entry_for_render
+
+    pc = (provider_config or {}).get(provider, {})
+    resolved_pc = _effective_entry_for_render(pc)
+    if not isinstance(resolved_pc, dict):
+        resolved_pc = pc
+    resolved_registry = dict(provider_config or {})
+    resolved_registry[provider] = resolved_pc
+
+    caps = merged_caps(
+        provider, resolved_registry, load_provider_capabilities(agent_meta_root),
+    )
+    if not lazy_skill_channel(caps):
+        return None
+    skills_dir_rel = resolved_pc.get("skills_dir")
+    return skills_dir_rel or None
+
+
+def render_skill_channel_bodies(
+    agent_meta_root: Path,
+    project_root: Path,
+    config: dict,
+    provider: str,
+    provider_config: dict | None,
+    variables: dict | None,
+    log: SyncLog,
+    *,
+    active_set,
+) -> dict[str, str]:
+    """Render the lazy-skill bodies this provider would write, as final text.
+
+    IC-5 (SPEC-shared-skills-1427 §C1.2): the single render source shared by
+    the writer (:func:`sync_embedded_rule_files`, which then only writes) and
+    the ``--validate`` conflict gate. Returns ``{rule_stem: SKILL.md text}``
+    where the value is the exact final file content -- YAML frontmatter
+    included -- so a caller comparing two providers compares what lands on
+    disk.
+
+    Pure by contract: writes nothing and emits no ``action``/``skip``/
+    ``note_unchanged``. ``log`` is threaded through only so ``substitute``'s
+    missing-variable warnings behave exactly as in the writer.
+
+    ``variables=None`` is legal for this writer/test signature but renders the
+    literal ``{{PLACEHOLDER}}`` text; the gate must never pass it (§C1.3 --
+    a byte comparison against such a body would compare placeholders).
+
+    Returns ``{}`` for a provider without the lazy skills channel (a
+    native-rules provider gets its skill bodies from :func:`sync_rules`) and
+    for one without a resolved ``skills_dir``.
+
+    The provider entry is rendered *discovery-resolved*
+    (``shared_skills._effective_entry_for_render``, IC-9), i.e. exactly the
+    entry the sync loop hands the writer, so ``SKILLS_DIR`` and
+    ``artifact-locations`` render identically on both sides.
+    """
+    from .shared_skills import (
+        _effective_entry_for_render, resolve_skills_targets, skills_dir_is_shared,
+    )
+    from .skill_channel import build_skill_frontmatter
+
+    if not _lazy_skill_target_rel(agent_meta_root, provider, provider_config):
+        return {}
+
+    pc = (provider_config or {}).get(provider, {})
+    resolved_pc = _effective_entry_for_render(pc)
+    if not isinstance(resolved_pc, dict):
+        resolved_pc = pc
+    resolved_registry = dict(provider_config or {})
+    resolved_registry[provider] = resolved_pc
+
+    merged_vars = _merged_rule_vars(
+        agent_meta_root, project_root, config, provider, resolved_pc, variables,
+        active_set=active_set, provider_config=resolved_registry,
+    )
+
+    # A2.1 overlay (#1427): where two providers write the same skills directory,
+    # the runtime-gate tier would otherwise leak one provider's value into the
+    # shared body. Force the pre-existing neutral branch
+    # (rules/1-generic/a2a-delegation-gates.md) instead. Lands *after*
+    # _merged_rule_vars because that ends with ``{**variables, **provider_vars}``
+    # -- the overlay must win over both. ENFORCEMENT_TIER stays in the dict; the
+    # neutral branch never references it.
+    if skills_dir_is_shared(
+            resolve_skills_targets(config, provider_config, agent_meta_root),
+            provider):
+        merged_vars.update({
+            "GATE_NEUTRAL": "true",
+            "GATE_ENFORCED": "false",
+            "GATE_PARTIAL": "false",
+            "GATE_ADVISORY": "false",
+        })
+
+    options = resolve_rules(config, agent_meta_root)
+    bodies: dict[str, str] = {}
+    for source_path, output_name in collect_rule_sources(
+            agent_meta_root, config.get("platforms", []), config=config):
+        rule_stem = Path(output_name).stem
+        opts = options.get(rule_stem, {})
+        if provider_opts_skip(opts, provider):
+            continue
+        # Same two flags the managed block checks before rendering its pointer.
+        if not rule_opts_lazy_channel(opts):
+            continue
+
+        layer = source_path.parts[-2]
+        rel_source = f"rules/{layer}/{source_path.name}"
+        content = source_path.read_text(encoding="utf-8")
+        content = substitute(content, merged_vars, rel_source, log)
+        content = strip_inactive_conditional_blocks(content, merged_vars)
+        bodies[rule_stem] = build_skill_frontmatter(
+            rule_stem, resolve_skill_description(opts, content), content,
+        )
+    return bodies
+
+
 def sync_embedded_rule_files(
     agent_meta_root: Path,
     project_root: Path,
@@ -500,7 +697,7 @@ def sync_embedded_rule_files(
     provider_config: dict | None = None,
     active_set,
 ):
-    """Render non-embedded rules as separate SKILL.md files (issue #192 Phase 2).
+    """Write non-embedded rules as separate SKILL.md files (issue #192 Phase 2).
 
     For providers WITHOUT a native rules_dir (``has_rules: false``) that
     declare a ``skills_dir``: rules flagged ``embed: false`` (or routed via
@@ -519,67 +716,47 @@ def sync_embedded_rule_files(
     here. A no-op for native-rules providers (sync_rules() covers them) and
     for providers without a skills channel (the managed block then embeds the
     rules as fallback, no content loss).
-    """
-    from .providers import load_provider_capabilities
-    from .rule_channels import lazy_skill_channel, merged_caps
 
-    pc = (provider_config or {}).get(provider, {})
-    caps = merged_caps(provider, provider_config or {}, load_provider_capabilities(agent_meta_root))
-    if not lazy_skill_channel(caps):
-        return
-    # Read from the provider entry (``pc``), not the merged caps the channel
-    # helper sees: shipped providers define ``skills_dir`` in ai-providers.yaml,
-    # but a consumer project may declare it in provider-capabilities.yaml only --
-    # the guard then keeps a None target path out.
-    skills_dir_rel = pc.get("skills_dir")
+    The bodies themselves come from :func:`render_skill_channel_bodies`
+    (IC-5, #1427) so the writer and the shared-skills gate compare the same
+    bytes; this function only writes them (:func:`write_skill_channel_text`)
+    and runs the cleanup/index tail.
+    """
+    skills_dir_rel = _lazy_skill_target_rel(agent_meta_root, provider, provider_config)
+    # Keep the historical no-op: a native-rules provider's skill bodies come
+    # from sync_rules(), and running the cleanup tail here would delete them
+    # (the renderer returns {} for it, so `now_managed` would be empty).
     if not skills_dir_rel:
         return
 
-    from .platform import substitute_platform
-
-    merged_vars = _merged_rule_vars(
-        agent_meta_root, project_root, config, provider, pc, variables,
-        active_set=active_set,
+    sources = collect_rule_sources(
+        agent_meta_root, config.get("platforms", []), config=config,
     )
-
-    platforms = config.get("platforms", [])
-    sources = collect_rule_sources(agent_meta_root, platforms, config=config)
     if not sources:
         return
 
-    rule_options = resolve_rules(config, agent_meta_root)
+    bodies = render_skill_channel_bodies(
+        agent_meta_root, project_root, config, provider, provider_config,
+        variables, log, active_set=active_set,
+    )
+    all_rule_stems = {Path(output_name).stem for _, output_name in sources}
 
     skills_target_dir = project_root / skills_dir_rel
     if not dry_run:
         skills_target_dir.mkdir(parents=True, exist_ok=True)
-    all_rule_stems = {Path(output_name).stem for _, output_name in sources}
-    now_managed_skill_rules: set[str] = set()
 
+    now_managed_skill_rules: set[str] = set()
     for source_path, output_name in sources:
         rule_stem = Path(output_name).stem
-        opts = rule_options.get(rule_stem, {})
-
-        if provider_opts_skip(opts, provider):
+        text = bodies.get(rule_stem)
+        if text is None:
             continue
-
-        # Only rules the managed block does NOT embed land here — exactly the
-        # two flags _build_managed_block checks before rendering its pointer
-        # (keeping block pointer and file set consistent).
-        if not rule_opts_lazy_channel(opts):
-            continue
-
-        source_content = source_path.read_text(encoding="utf-8")
         layer = source_path.parts[-2]
-        rel_source = f"rules/{layer}/{source_path.name}"
         src_label = f"rules/{layer}/{source_path.name}"
-
-        source_content = substitute(source_content, merged_vars, rel_source, log)
-        source_content = strip_inactive_conditional_blocks(source_content, merged_vars)
-
         now_managed_skill_rules.add(rule_stem)
-        write_skill_channel_rule(
-            rule_stem, source_content, opts, skills_target_dir, project_root,
-            log, dry_run, src_label,
+        write_skill_channel_text(
+            rule_stem, text, skills_target_dir, project_root, log, dry_run,
+            src_label,
         )
 
     # channel: skill stale-cleanup + shared managed-index merge in skills_dir,
@@ -630,7 +807,7 @@ def sync_rules(
     pc = (provider_config or {}).get(provider, {})
     merged_vars = _merged_rule_vars(
         agent_meta_root, project_root, config, provider, pc, variables,
-        active_set=active_set,
+        active_set=active_set, provider_config=provider_config,
     )
 
     platforms = config.get("platforms", [])

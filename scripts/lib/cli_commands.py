@@ -1986,6 +1986,19 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
         _surface_registry = {}
     _strict_findings += check_surface_tool_names(
         project_root, config, _provider_config, _surface_registry)
+    # #1427 §C1.7: divergent rule-channel bodies on one shared skills_dir
+    # (ERROR). Needs the PROFILE-APPLIED registry, not the profile-less
+    # `_provider_config` above: the latter renders `.gemini/skills` and would
+    # miss the very collision this check exists for (R16 -- the variable name
+    # is the contract, not the load count).
+    from lib.consistency.shared_skills import check_shared_skills_conflict
+    from lib.providers import load_providers_config as _load_shared_registry
+    try:
+        _shared_provider_config = _load_shared_registry(agent_meta_root, config)
+    except Exception:  # noqa: BLE001 - registry/profile errors are reported above
+        _shared_provider_config = {}
+    _strict_findings += check_shared_skills_conflict(
+        agent_meta_root, _shared_provider_config, config, ctx.variables, ctx.active_set)
     # Deployed-hook version drift (issue #630): warns when a project's
     # .claude/hooks/*.sh (or another provider's hooks_dir) has fallen behind
     # the current hooks/1-generic/ source -- sibling check to

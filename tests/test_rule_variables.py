@@ -2,6 +2,8 @@ import re
 import sys
 from pathlib import Path
 
+import yaml
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
@@ -35,7 +37,6 @@ REQUIRED_VARIABLES = {
         "{{INTERNAL_DOCS_LANGUAGE}}",
         "{{CODE_LANGUAGE}}"
     ],
-    "lifecycle-tasks.md": ["{{PENDING_TASKS_FILE}}"],
     "use-orchestrator.md": [
         "{{#if ORCH_MODE_STRICT}}",
         "{{#if ORCH_MODE_ADVISORY}}",
@@ -60,6 +61,49 @@ def test_rule_variables_present():
         content = filepath.read_text(encoding="utf-8")
         for var in variables:
             assert var in content, f"Variable/Placeholder '{var}' missing in {filename}"
+
+
+_PROVIDER_DIRS = (".claude/", ".codex/", ".gemini/", ".opencode/", ".continue/",
+                  ".github/")
+
+
+def test_lifecycle_tasks_rule_has_no_provider_scoped_pending_tasks_placeholder():
+    """T8 (inverted, SPEC-shared-skills-1427 §A3.3): the shared rule body names
+    no single provider's pending-tasks path.
+
+    The concrete path stays discoverable per provider (context render and the
+    native-rules channel keep the provider's own value); the shared *skill*
+    body -- which two co-located providers render into one directory -- must not
+    interpolate ``{{PENDING_TASKS_FILE}}`` or hardcode a provider path.
+    """
+    content = (REPO_ROOT / RULES_DIR / "lifecycle-tasks.md").read_text(encoding="utf-8")
+    assert "{{PENDING_TASKS_FILE}}" not in content
+    for provider_dir in _PROVIDER_DIRS:
+        assert provider_dir not in content, provider_dir
+
+
+def test_no_preset_skill_description_contains_a_provider_path():
+    """T7 (§A3.2): a preset ``skill-description`` is emitted into the shared
+    ``SKILL.md`` frontmatter for *every* provider, so it must not name one.
+
+    Comment lines in the YAML are not values -- loading the file settles that.
+    """
+    presets_path = REPO_ROOT / "config" / "rules-presets.yaml"
+    presets = yaml.safe_load(presets_path.read_text(encoding="utf-8"))["presets"]
+    _provider_path_re = re.compile(
+        r"\.(claude|codex|gemini|opencode|continue|github|mammoth|zcode|kimi)"
+    )
+    offenders = []
+    for preset_name, rules in presets.items():
+        if not isinstance(rules, dict):
+            continue
+        for rule_stem, opts in rules.items():
+            if not isinstance(opts, dict):
+                continue
+            value = opts.get("skill-description")
+            if isinstance(value, str) and _provider_path_re.search(value):
+                offenders.append((preset_name, rule_stem, value))
+    assert offenders == [], offenders
 
 
 def test_rule_placeholders_resolve_in_minimal_project():

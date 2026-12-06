@@ -54,7 +54,7 @@ rules/                     ← Generated, but NOT loaded by Codex (see Rules)
 | Slash commands | `.claude/commands/*.md` | Not generated — Codex custom prompts are user-global (`${CODEX_HOME}/prompts`, `/prompts:<name>`) and deprecated in favor of skills; no project-scoped prompt surface (openai/codex #9848 open). `has_commands: false` is a documented decision (issue #807) |
 | Hooks | `.claude/hooks/*.sh` + `settings.json` | Verified contract, but **deliberately not mirrored** (see Hooks) |
 | Settings | `.claude/settings.json` | **None** — everything lives in `.codex/config.toml` |
-| Skills | `.claude/skills/<name>/SKILL.md` | `.agents/skills/` (Codex reads user → repo → directory) |
+| Skills | `.claude/skills/<name>/SKILL.md` | `.agents/skills/` (Codex reads user → repo → directory); **shared** with Gemini/`antigravity`, see [multi-provider.md](multi-provider.md#geteiltes-skills-verzeichnis-agentsskills) |
 | MCP | `.mcp.json` / `settings.json` | `mcp_servers` in `.codex/config.toml` |
 
 ---
@@ -127,6 +127,17 @@ Since IC-15 Nr. 9 agent-meta configures `has_rules: false` (no `rules_dir`): rul
 embedded in `AGENTS.md`, lazy rules are written as `.agents/skills/<rule>/SKILL.md`
 (IC-15 Nr. 2). A root `rules/` written by an earlier version is removed on sync through
 its managed indexes (`retired_rules_dirs`); files you added there yourself stay.
+
+**Shared directory:** `.agents/skills` is not Codex-exclusive. `Gemini` under the
+`antigravity` surface profile resolves the same path (`config/ai-providers.yaml:200`), so the
+two providers are co-owners of one physical directory: both maintain their own stem namespace
+in the shared `.agent-meta-managed` index (merge mode), and their rule-channel bodies render
+byte-identically by design. Note the caveat: with the Gemini *default* profile the **write**
+targets differ (`.gemini/skills` vs `.agents/skills`), yet Gemini CLI still **reads** the
+`.agents/skills` alias with higher precedence — i.e. it loads Codex's bodies, which are not
+byte-identical in that configuration (sequenced onto #1432). The ownership model, the
+`shared-skills-conflict` gate and the full caveat live in
+[multi-provider.md](multi-provider.md#geteiltes-skills-verzeichnis-agentsskills).
 
 ---
 
@@ -234,7 +245,7 @@ Edit/Write tool; internal names `shell`/`exec_command` are **not** whitelisted).
 | `rules/*.rules` | Generated (`has_rules: true`) but not loaded by Codex (inert, 18,380 B) |
 | `.codex/hooks/` | Path reservation only — **nothing written** (no hook mirroring) |
 | `.codex/config.toml` (MCP) | Planned — `codex-toml-mcp` writer lands with the P3 commit; until then sync warns + skips |
-| `.agents/skills/` | Skills channel (Codex reads user → repo → directory) |
+| `.agents/skills/` | Skills channel (Codex reads user → repo → directory); shared with Gemini/`antigravity` — see [multi-provider.md](multi-provider.md#geteiltes-skills-verzeichnis-agentsskills) |
 | `.codex/snippets/`, `.codex/pending-tasks.md` (gitignored), `.codex/3-project/` | Standard agent-meta artifacts |
 
 ---

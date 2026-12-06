@@ -116,6 +116,38 @@ def write_skill_channel_rule(
         log.note_unchanged(rel_out)
 
 
+def write_skill_channel_text(
+    rule_stem: str,
+    text: str,
+    skills_target_dir: Path,
+    project_root: Path,
+    log: SyncLog,
+    dry_run: bool,
+    src_label: str,
+) -> None:
+    """Write *text* verbatim to <skills_target_dir>/<rule_stem>/SKILL.md.
+
+    Thin writer for callers that already hold the FINAL file content including
+    its YAML frontmatter (IC-6, issue #1427: ``rules.render_skill_channel_bodies``
+    renders once, this writes once). Re-wrapping it would double the
+    frontmatter, so no ``build_skill_frontmatter`` call happens here.
+
+    The write / ``log.action("WRITE", ...)`` / ``log.note_unchanged(...)`` body
+    is the one of :func:`write_skill_channel_rule` verbatim, so both helpers
+    produce byte-identical files and byte-identical log lines for the same
+    stem and content. ``write_skill_channel_rule`` keeps its own copy and stays
+    untouched for its rule/mcp/tool/context callers.
+    """
+    skill_target_path = safe_path(skills_target_dir, rule_stem, "SKILL.md")
+    rel_out = str(skill_target_path.relative_to(project_root))
+    if not dry_run:
+        skill_target_path.parent.mkdir(parents=True, exist_ok=True)
+    if write_checked(skill_target_path, text, log, src_label, dry_run=dry_run):
+        log.action("WRITE", rel_out, src_label)
+    else:
+        log.note_unchanged(rel_out)
+
+
 def cleanup_stale_skill_channel_rules(
     skills_target_dir: Path,
     project_root: Path,

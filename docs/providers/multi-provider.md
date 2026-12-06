@@ -98,6 +98,9 @@ Vollständiger Output — keine Einschränkungen:
 - `.gemini/commands/*.toml` — Slash-Commands (aus `commands/` transformiert, `.md` → `.toml`)
 - `.agents/hooks/*.sh` — gespiegelte Hook-Skripte (committed; Registrierung via `.agents/hooks.json`, siehe Hooks-Hinweis)
 - `.gemini/rules/*.md` — Rules (Gemini CLI besitzt ein natives Rules-Verzeichnis, `has_rules: true`)
+- `.gemini/skills/<rule>/SKILL.md` — Lazy-Rules im Default-Profil. Mit `surface-profile: antigravity`
+  wandert das Ziel auf **`.agents/skills`** (Discovery-Overlay) und wird damit mit Codex geteilt —
+  siehe [Geteiltes Skills-Verzeichnis](#geteiltes-skills-verzeichnis-agentsskills)
 
 > **Hooks (issue #674 Phase 3.1):** agent-meta spiegelt Hooks für Gemini über
 > `hook_protocol: antigravity-hooks-json` — den **verifizierten Antigravity-Vertrag**
@@ -223,7 +226,9 @@ TOML-nativer Provider — Agenten als TOML-Dokumente mit nativem Dispatch (Detai
 - `AGENTS.md` — Kontext-Datei (managed block, bei jedem sync aktualisiert; geteilt
   mit Gemini/Opencode/ZCode/KimiCode)
 - `rules/` — Rules im Projekt-Root (`has_rules: true`; `.rules`-Naming = offener P6-Check)
-- `.agents/skills/` — Skills-Kanal (Codex liest user → repo → directory)
+- `.agents/skills/` — Skills-Kanal (Codex liest user → repo → directory); **geteilt** mit
+  Gemini unter `surface-profile: antigravity`, siehe
+  [Geteiltes Skills-Verzeichnis](#geteiltes-skills-verzeichnis-agentsskills)
 - Dispatch via native `spawn_agent`/`wait_agent`-Toolcalls, JSON-Handoff;
   `.codex/hooks/` ist nur reserviert — **keine Hook-Spiegelung** (Payload-Deviations +
   Hash-Trust-Review, #630-Muster); MCP in `.codex/config.toml`
@@ -552,7 +557,99 @@ in `<agents_dir>/`, für Rules in `<rules_dir>/`, für Commands in `<commands_di
 Generierte MCP-/Tool-Rules nutzen eigene Sidecar-Indizes im selben Rules-Verzeichnis
 (`.agent-meta-managed-mcp` bzw. `.agent-meta-managed-tools`).
 
+> **Ausnahme:** Teilen sich mehrere Provider **ein physisches** Skills-Verzeichnis, gilt dort
+> statt „ein Index pro Provider" das Merge-Modell aus
+> [Geteiltes Skills-Verzeichnis (`.agents/skills`)](#geteiltes-skills-verzeichnis-agentsskills).
+
 Agenten die aus der Rollen-Whitelist entfernt werden, werden beim nächsten sync gelöscht.
+
+### Geteiltes Skills-Verzeichnis (`.agents/skills`)
+
+Normalerweise besitzt jeder Provider sein eigenes Skills-Verzeichnis. **Genau ein** geteilter
+Pfad ist dokumentiert und erlaubt: `.agents/skills` — der Interoperabilitäts-Pfad der
+Agent-Skills, den Codex und Gemini (Antigravity-Oberfläche) gemeinsam nutzen. Ein weiterer
+Anspruchsteller ist ein **neuer Entscheid, kein ererbter**: der Guard-Test prüft die exakte
+Provider-Menge (Punkt 7), und `--validate` meldet abweichende Bodies als ERROR.
+
+| Geteilter Pfad | Anspruchsteller | Bedingung | Quelle |
+|---|---|---|---|
+| `.agents/skills` | `Codex` | immer (`skills_dir: .agents/skills`) | `config/ai-providers.yaml` → `providers.Codex.skills_dir` |
+| `.agents/skills` | `Gemini` | nur mit `surface-profile: antigravity` (Profil setzt `agent-discovery: true`, das Discovery-Overlay `discovery.skills_dir` greift dann) | `config/ai-providers.yaml:200`, `:279`, aufgelöst von `scripts/lib/sync_pipeline.py:437-466` (`resolve_discovery_paths`) |
+
+**Der Pfad ist Vendor-Verhalten, keine agent-meta-Erfindung.** Gemini CLI behandelt
+`.agents/skills` als Alias von `.gemini/skills` und gibt ihm **innerhalb derselben Tier-Ebene
+Vorrang** ([geminicli.com/docs/cli/skills](https://geminicli.com/docs/cli/skills)); Codex
+scannt `.agents/skills` von `$CWD` bis zur Repo-Wurzel
+([developers.openai.com/codex/skills](https://developers.openai.com/codex/skills)). Reine Leser
+bleiben davon unberührt — Copilot etwa deklariert `.agents/skills` in `skills_discovery_dirs`
+(`config/provider-capabilities.yaml:495`), schreibt aber nicht dorthin. Ein
+`<provider>/`-Unterverzeichnis ist keine Alternative: das Agent-Skills-Layout
+(`<dir>/<skill>/SKILL.md`) würde es als Skill parsen.
+
+#### Ownership: Merge-Modus, kein Single-Writer
+
+Ein geteiltes Skills-Verzeichnis hat **einen** `.agent-meta-managed`-Index pro *physischem*
+Verzeichnis, nicht pro Provider. Diesen Index schreiben mehrere Writer; er ist deshalb im
+Merge-Modus, nicht im Voll-Ersetzen-Modus:
+
+1. **Ein Index pro Verzeichnis.** `skills._write_skills_managed_index`
+   (`scripts/lib/skills.py:57-87`) liest den bestehenden Index und schreibt
+   `(existing - universe) | now_managed` — mit `universe` als dem eigenen Stem-Namespace des
+   Aufrufers.
+2. **Jeder Writer pflegt nur seinen eigenen Stem-Namespace.** Der Rule-Kanal übergibt
+   `universe=all_rule_stems` (Abschluss von `sync_embedded_rule_files` in
+   `scripts/lib/rules.py`), der MCP-Kanal `universe=all_mcp_rule_stems`
+   (`scripts/lib/mcp.py:491-493`), der External-Tool-Kanal `universe=all_tool_rule_stems`
+   (`scripts/lib/external_tools.py:384-386`). Ein Stem außerhalb
+   des eigenen Universe wird nie angefasst.
+3. **Die Union aller Writer schützt einen lebenden Eintrag.**
+   `sync_pipeline._skill_channel_universe` (`scripts/lib/sync_pipeline.py:1308-1342`) vereinigt
+   die möglichen Stems aller vier Writer (Rules, MCP, External-Tools, externe Skills).
+4. **Entfernt wird nur, was kein Writer mehr beansprucht.** Der Orphan-Sweep
+   (`scripts/lib/skill_channel.py`, `sweep_orphan_skill_channel_rules`) löscht ausschließlich
+   Index-Einträge **außerhalb** dieser Union; alles, was irgendein Writer noch besitzen könnte,
+   bleibt stehen und seine `SKILL.md` bleibt erhalten.
+5. **`.agents/skills` gehört `Codex` und `Gemini` — nur unter `antigravity`.** Für dieses Paar
+   rendern die kollidierenden Rule-Channel-Bodies per Design **byte-identisch** (garantiert,
+   nicht erhofft): bei einem geteilten Ziel setzt der Rule-Renderer die providerspezifischen
+   Gate-Zusagen auf den neutralen Zustand `GATE_NEUTRAL`
+   (`scripts/lib/variables.py:80-82` registriert ihn als False-Default-Conditional; die neutrale
+   Verzweigung steht bereits in `rules/1-generic/a2a-delegation-gates.md:97-103`), und der
+   betroffene Regeltext `rules/1-generic/lifecycle-tasks.md` sowie die `skill-description` in
+   `config/rules-presets.yaml` verlieren in diesem Change den provider-gebundenen Pfad (Overlay
+   und Regeltext: §A2.1/§A3 der Spec). Damit gilt „Codex schreibt, Gemini liest dieselben Bytes"
+   **für diese Oberfläche**.
+6. **Caveat — Default-Profil (nicht abgeschwächt).** Ohne `surface-profile` schreibt Gemini nach
+   `.gemini/skills` (`config/ai-providers.yaml:363`), Codex weiterhin nach `.agents/skills` —
+   die **Schreib**ziele sind dann *nicht* geteilt. Gelesen wird trotzdem geteilt: die Gemini CLI
+   lädt den `.agents/skills`-Alias mit höherer Priorität und sieht damit **stillschweigend die
+   Codex-Bodies**, die in dieser Konfiguration *nicht* byte-identisch sind (u. a. die
+   `.codex/pending-tasks.md`-Anweisung in einer Gemini-Session). Dieser Read-Time-Drift wird
+   **weder** durch die neutralen Bodies **noch** durch den Gate abgedeckt: der Alias ist
+   Vendor-Verhalten und pro Provider nicht abschaltbar. Er ist bewusst auf **#1432**
+   (Default-Profil-Flip) sequenziert — deshalb muss #1427 vor #1432 landen. Vollständige
+   Evidenz: `docs/specs/2026-12-05-1427-shared-skills-spec.md` (§Problem, §Nicht-Ziele).
+7. **Erkennung: `--validate`.** Der Check meldet jede künftige Divergenz zweier Co-Claimants als
+   `shared-skills-conflict` (**ERROR**, fail-closed). Sein **Scope sind ausschließlich die
+   Rule-Channel-Stems** (die Lazy-Rules des Regel-Kanals).
+   `mcp-<server>`- und `tool-<name>`-Stems werden von
+   ihren eigenen Writern geschrieben und konvergieren heute durch Konstruktion (beide lösen
+   dasselbe geteilte `skills_dir` auf) — sie werden **nicht** verglichen. Nicht mehr behaupten
+   als das. Die maschinenlesbare Kopie von Punkt 5 ist `_DOCUMENTED_SHARED_PATHS` in
+   `tests/test_provider_hooks_config.py`: der Pfad-Sweep prüft Pfad **und** exakte
+   Provider-Menge und fällt bei einem dritten Anspruchsteller oder einem veralteten Eintrag durch.
+
+#### Nicht unterstützte Konfiguration (gewollt)
+
+Setzt ein Projekt auf einem geteilten Skills-Verzeichnis einen **provider-scoped Override**
+(Subagent-Permissions, Repo-Containment, Orchestrator-Modus), können die beiden Renders
+auseinanderlaufen — und `shared-skills-conflict` schlägt fehl. Das ist **beabsichtigtes
+fail-closed**, kein Bug: ein physisches Verzeichnis kann nicht zwei Wahrheiten halten. Auflösung:
+Override entfernen oder das Verzeichnis nicht mehr teilen (Spec §C1.4).
+
+> `.agent-meta-managed` nie von Hand bearbeiten — merge-Modus, selbstheilend. Rollback:
+> Submodule-Pointer zurück, der nächste Sync schreibt die Bodies wieder provider-spezifisch
+> (einmalige `--check`-Drift).
 
 ---
 
