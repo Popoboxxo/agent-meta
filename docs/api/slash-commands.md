@@ -16,6 +16,7 @@ Slash Commands are chat shortcuts that allow you to trigger specific workflows w
 | `/diagnose` | Health-check the agent-meta setup |
 | `/doc-now` | Update CODEBASE_OVERVIEW.md via documenter agent |
 | `/feedback` | Report bug/feature as standardized GitHub issue |
+| `/handoff` | Serialize the current working state into one resumable handoff prompt |
 | `/merge` | Create PR for current branch and merge into main |
 | `/open-docs` | Open docs/ folder or specific analysis document |
 | `/pipelines` | Show all quality pipelines — active/disabled status |

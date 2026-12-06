@@ -3,6 +3,22 @@
 ## [Unreleased]
 
 ### Added
+- **`/handoff` — serialize the working state into one resumable prompt (#1405).** A new
+  prompt-only generic command (`commands/1-generic/handoff.md`) reads the real state with
+  `git` and `gh` and emits one copy-pasteable Markdown block with six fixed sections
+  (`## Repo state`, `## Work state`, `## Plan state`, `## Framework obligations`,
+  `## Next steps`, `## Gaps`). It references `AGENTS.md`, `rules/` and the skills instead
+  of restating them, names `commit.trailers` verbatim, and takes plan/spec/scratch paths
+  from the `{{ARTIFACT_*}}` variables — no path literals. Its only write effect is
+  `{{ARTIFACT_SCRATCH_DIR}}/handoff-<YYYY-MM-DD>.md`; `git commit`, `git push`,
+  `git branch` and writes to `.meta-viz/` are forbidden, and it dispatches no agent
+  (`allowed-tools` without `Agent`, no `requires_roles`). Missing data is listed under
+  `## Gaps` instead of being estimated. New `tests/test_handoff_command.py` pins the
+  contract; guide, slash-command reference, README count and `docs/howto/handoff.md` are
+  updated. Rebaseline: one command renders into 7 providers (Codex and KimiCode declare
+  `has_commands: false`) — 7 new renders, 7 managed-index keys in three name shapes and
+  7 `generated-file-hashes.json` keys move, so `tests/fixtures/ac01-baseline/hashes.json`
+  and the AC-T4 digest are re-pinned.
 - **Optional `cwd` for stdio MCP servers (#814).** A catalog `connection.cwd` is now emitted for the formats whose stdio schema carries the new `cwd-capable` trait (`opencode-json`/`-v2`, `claude-settings`, `kimi-json`, `zcode-json`); every other format drops the key instead of risking a strict-schema rejection of the whole server entry. `--validate` gains three WARNINGs that make the silent-drop holes visible: a dropped `connection.cwd` naming server and format(s), an unsupported `connection` key, and an entry whose host config is written by an external tool (`config-generated-by`, e.g. `projectatlas init`).
 
 ### Fixed
