@@ -1349,7 +1349,14 @@ def _classify_candidates(project_root: Path, agent_meta_root: Path, config: Mapp
 
     return OptimizerProposal(
         project_yaml_sha256=hashlib.sha256(config_text.encode("utf-8")).hexdigest(),
-        agent_meta_version=_to_string(config.get("agent-meta-version")),
+        # AC-91: bind the proposal to the *running* framework, not to the
+        # project's optional pin. Since #1390 the sync never rewrites
+        # `agent-meta-version` (it only warns on divergence), so a project that
+        # pins an older version -- the documented, supported state -- would
+        # otherwise produce a proposal the applier always rejects with
+        # `version-mismatch`, because `apply_config_patch` compares against
+        # `read_version(agent_meta_root)`.
+        agent_meta_version=read_version(agent_meta_root),
         generator_options={
             "include_semantic": bool(include_semantic),
             "content_loss_threshold_bytes": CONTENT_LOSS_THRESHOLD_BYTES,

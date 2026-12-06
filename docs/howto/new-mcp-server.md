@@ -55,6 +55,92 @@ Regeln:
 - CLI-Tools (`kind: cli-tool`) erzeugen den Stem `tool-<name>` statt
   `mcp-<name>` (Beispiel: `graphify` → `tool-graphify`).
 
+### Optionales Arbeitsverzeichnis (`cwd`, #814)
+
+Ein stdio-Server darf ein Arbeitsverzeichnis mitbringen:
+
+```yaml
+    connection:
+      type: stdio
+      command: my-mcp-server
+      args: ['--db', '.mymcp/index.db', 'mcp']
+      cwd: '{{MCP_REPO_ROOT}}'
+      env:
+        MYMCP_TOKEN: '{{MCP_MY_TOKEN}}'
+```
+
+Regeln für `cwd`:
+
+- Gilt nur für `type: stdio`. Fehlt der Key oder ist er leer, wird **kein**
+  `cwd` geschrieben — es gibt keinen Default.
+- Wird **nur** in Formaten emittiert, deren Stdio-Schema `cwd` belegt
+  (`cwd-capable`-Trait in `scripts/lib/mcp_provider_config.py`). Ein nicht
+  belegtes Format bekommt **keinen** `cwd`-Key: ein striktes Provider-Schema
+  verwirft sonst den **ganzen** Server-Eintrag — ein verifizierter Hinweis auf
+  einen unbekannten Key ist besser als ein stiller Bruch. Die Format-Matrix
+  steht unten; emittiert wird in beiden Ausgabeformen, die das Trait tragen
+  (opencode `command` als Array, generisch `command`/`args`).
+- Wird `cwd` für ein aktives Format verworfen, ist das **nicht still**:
+  `sync.py --validate` warnt mit Servername und Format(en) (siehe Schritt 6).
+- Platzhalter laufen durch dieselbe Substitution wie alle anderen Strings:
+  `{{VAR}}` bleibt in der **committed** Config eine Env-Referenz (`${VAR}`
+  bzw. `{env:VAR}`) und wird nur im Secrets-Render aufgelöst. (`args` werden
+  derzeit unverändert durchgereicht — für repo-relative Pfade in `args` ist
+  deshalb `cwd` plus relativer Pfad der richtige Weg, kein Platzhalter.)
+- Keine absoluten Host-Pfade in committed Configs: `sync.py --check` läuft in
+  CI auf anderen Maschinen, ein host-lokaler Pfad würde die Datei bei jedem
+  Host umschreiben. Repo-bezogene Pfade immer über einen Platzhalter
+  (`{{MCP_REPO_ROOT}}`) ausdrücken, nie über den Sync-Zeitpunkt-cwd.
+- Reine Strings — `cwd` wird nie gegen `PATH`/`Path.cwd()` aufgelöst.
+- Ein `{{VAR}}` in `cwd` muss wie jeder andere Connection-Platzhalter unter
+  `secrets:` deklariert sein.
+
+#### Format-Matrix `cwd` (#814)
+
+| Format | `cwd` | Beleg |
+|---|---|---|
+| `opencode-json` / `opencode-json-v2` | **unterstützt** | Issue #814 AC-1 (lokaler Server, `cwd`-Key) |
+| `claude-settings` (`.mcp.json`) | **unterstützt** | Issue #814 AC-1 (generische `command`/`args`-Form) |
+| `kimi-json` | **unterstützt** | `docs/providers/kimi-code.md:103` (stdio: `command`/`args`/`env`/`cwd`) |
+| `zcode-json` | **unterstützt** | `docs/analysis/evidence/2026-09-30-runtime-codex-kimi-zcode.md:112` (striktes Schema mit `cwd: string().optional()`) |
+| `continue-yaml` | unverifiziert, aus | Continue-Zod verwirft unbekannte Keys still |
+| `gemini-settings` | unverifiziert, aus | kein belegter Stdio-`cwd`-Key |
+| `antigravity-mcp-json` | unverifiziert, aus | UNVERIFIED (AC-1416-6 / #860) |
+| `vscode-settings` | unverifiziert, aus | kein belegter Stdio-`cwd`-Key für `.vscode/mcp.json` |
+| `codex-toml-mcp` | unverifiziert, aus | nicht belegt (`codex mcp` im Probe nicht erreichbar) |
+
+Ein neues Format wird an **einer** Stelle freigeschaltet: `cwd-capable` in
+`_FORMAT_TRAITS` ergänzen (plus Beleg oben). Builder, `--validate`-Warnung und
+Tests lesen alle dasselbe Trait — keine zweite Format-Liste.
+
+### Host-Config von einem externen Tool erzeugen (`config-generated-by`)
+
+Manche Server lassen sich gar nicht als statisches `command`/`args`/`cwd`-Tripel
+beschreiben, weil ihre Aufrufzeile pro Repository von einem Installer erzeugt
+wird (Beispiel: `projectatlas` → `projectatlas init` schreibt versionierte
+Host-Configs mit `--require-version`, `--db`, `--config`). Für diesen Fall gibt
+es den dokumentierten External-Tool-Modus:
+
+```yaml
+  projectatlas:
+    kind: mcp-server
+    enabled-by-default: false
+    config-generated-by: projectatlas init   # dokumentarischer Marker
+    connection:
+      type: stdio
+      command: projectatlas
+      args: []
+```
+
+- Der Marker ersetzt **keine** echte Invocation. Das Feld ist bewusst nicht
+  maschinell ausgewertet — der Builder erfindet keine Aufrufzeile.
+- `--validate` warnt bei jedem **aktiven** Eintrag mit `config-generated-by`,
+  dass der emittierte Eintrag ohne den externen Lauf im Repo nicht lauffähig
+  sein kann. Warnung, kein Fehler; der Eintrag bleibt `enabled-by-default:
+  false`.
+- Ein unbekannter `connection`-Key (z. B. ein Tippfehler wie `working-dir`) warnt
+  ebenfalls, statt still verworfen zu werden.
+
 ## 2. Aktivieren
 
 Bevorzugt über den einheitlichen `plugins:`-Block:
@@ -129,6 +215,23 @@ python3 -m pytest tests/test_mcp_server_checklist.py -q
 `--validate` prüft unter anderem MCP-URLs und Secret-Referenzen (#1262):
 ungültiges URL-Schema oder Klartext-Credential → exit 1 mit Servername;
 ungesetzte Env-Variable → Warnung, kein Fehler.
+
+Drei zusätzliche Warnungen sichern die Katalog-Ehrlichkeit (#814):
+
+- **Unbekannter `connection`-Key** — ein Key, den der Provider-Config-Builder
+  nicht kennt (alles außer `type`, `command`, `args`, `env`, `url`, `headers`,
+  `cwd`, `disabled`, `timeout`, `oauth`), wurde bisher stillschweigend
+  verworfen. `--validate` nennt Server und Keys; der Sync-Lauf selbst bleibt
+  erfolgreich.
+- **`config-generated-by`** — ein Eintrag, dessen Host-Config ein externes Tool
+  schreibt (z. B. `projectatlas init`), warnt, dass der emittierte Eintrag ohne
+  diesen Lauf im Repo nicht lauffähig sein kann. Das ist der dokumentierte
+  Terminal-Zustand für solche Server, kein Fehler.
+- **`connection.cwd` in einem unverifizierten Format** — ein stdio-Server mit
+  `cwd`, für den ein aktives Provider-Format das Trait `cwd-capable` nicht trägt
+  (siehe Format-Matrix oben), bekommt keinen `cwd`-Key. `--validate` nennt
+  Server und jedes betroffene Format, damit die Lücke sichtbar bleibt; Warnung,
+  kein Fehler.
 
 Der Checklisten-Test (`tests/test_mcp_server_checklist.py`) parametrisiert
 über **alle** Katalog-Server und prüft:

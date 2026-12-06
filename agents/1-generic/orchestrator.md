@@ -1,6 +1,6 @@
 ---
 name: template-orchestrator
-version: "8.12.6"
+version: "8.12.8"
 description: "Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes, delegates."
 hint: "Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel"
 prompt_mode: modern
@@ -262,14 +262,14 @@ End your run with this report as your final message (via the harness hand-back t
 ```
 
 ## 7. BARRIER protocol
-BARRIER() actively collects ALL results. Results arrive as TOOL DATA — never fabricate a result, never paraphrase an outcome that has not arrived. "Wait" does not mean pause — it means process results as they arrive.
+{{#if SUBAGENT_BACKGROUND_ALWAYS}}BARRIER() collects ALL results from the report stream. Results arrive as `<background-result kind="subagent">` reports — later messages, not the tool response of the dispatch call. Never fabricate a result, never paraphrase an outcome that has not arrived. "Wait" does not mean pause — it means process reports as they arrive.{{else}}BARRIER() actively collects ALL results. Results arrive as TOOL DATA — never fabricate a result, never paraphrase an outcome that has not arrived. "Wait" does not mean pause — it means process results as they arrive.{{/if}}
 
-1. Capture each tool response as it arrives
+1. {{#if SUBAGENT_BACKGROUND_ALWAYS}}Capture each worker report as it arrives{{else}}Capture each tool response as it arrives{{/if}}
 2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by `scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)
-3. "[N] agents completed" only after exactly N tool responses — the count is derived, never assumed
+3. "[N] agents completed" only after {{#if SUBAGENT_BACKGROUND_ALWAYS}}N distinct reports (a worker may send several){{else}}exactly N tool responses{{/if}} — the count is derived, never assumed
 4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10) — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge
 5. `Full output: <checkpoint_ref>` lines are pointers into the archived raw output (§9) — follow the reference instead of re-requesting raw output
-6. A worker run that ends without its STATUS/RESULT report (empty or missing response) counts as `status: failed` — handle it via step 4 / §10 (retry budget, then ask `main_chat`)
+6. {{#if SUBAGENT_BACKGROUND_ALWAYS}}A worker that ends without its report counts as `status: failed`{{else}}A worker run that ends without its STATUS/RESULT report (empty or missing response) counts as `status: failed`{{/if}} — handle it via step 4 / §10 (retry budget, then ask `main_chat`)
 
 {{STATUS_TABLE_BLOCK}}
 

@@ -736,6 +736,8 @@ def test_render_never_leaks_raw_output():
 def test_engine_parallel_capability_is_capability_driven():
     """Codex/KimiCode are parallel per capabilities; Continue is not; unknown
     providers fail closed to sequential (replaces the hardcoded list)."""
+    from scripts.lib.delegation_syntax import has_async_fanout_mechanism
+
     for provider, expected in (
         ("Claude", True), ("Opencode", True), ("Gemini", True),
         ("Codex", True), ("KimiCode", True),
@@ -744,8 +746,8 @@ def test_engine_parallel_capability_is_capability_driven():
     ):
         engine = OrchestratorDryRun(provider, {"max-parallel-agents": 4})
         assert engine._parallel_supported is expected, provider
-        assert engine._parallel_supported == (
-            engine._fanout_mechanism in ("native-batch", "tool-mediated", "swarm")
+        assert engine._parallel_supported == has_async_fanout_mechanism(
+            engine._fanout_mechanism
         ), provider
 
 
@@ -903,8 +905,8 @@ def test_fanout_contract_missing_mechanism_while_parallel(tmp_path):
     root = _fixture_root(tmp_path)
     _rewrite_yaml(
         root / "config" / "provider-capabilities.yaml",
-        "    fanout_mechanism: native-batch\n    barrier_collect: true\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
-        "    barrier_collect: true\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
+        "    fanout_mechanism: background-report\n    barrier_collect: false\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
+        "    barrier_collect: false\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
     )
     findings = check_fanout_backend_contract(root)
     checks = {f.check for f in _error_findings(findings)}
@@ -915,8 +917,8 @@ def test_fanout_contract_unknown_mechanism(tmp_path):
     root = _fixture_root(tmp_path)
     _rewrite_yaml(
         root / "config" / "provider-capabilities.yaml",
-        "    fanout_mechanism: native-batch\n    barrier_collect: true\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
-        "    fanout_mechanism: warp-drive\n    barrier_collect: true\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
+        "    fanout_mechanism: background-report\n    barrier_collect: false\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
+        "    fanout_mechanism: warp-drive\n    barrier_collect: false\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
     )
     findings = check_fanout_backend_contract(root)
     checks = {f.check for f in _error_findings(findings)}
@@ -927,7 +929,7 @@ def test_fanout_contract_barrier_collect_mismatch(tmp_path):
     root = _fixture_root(tmp_path)
     _rewrite_yaml(
         root / "config" / "provider-capabilities.yaml",
-        "    fanout_mechanism: native-batch\n    barrier_collect: true\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
+        "    fanout_mechanism: background-report\n    barrier_collect: false\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
         "    fanout_mechanism: native-batch\n    barrier_collect: false\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
     )
     findings = check_fanout_backend_contract(root)

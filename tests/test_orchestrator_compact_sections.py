@@ -52,6 +52,15 @@ documented reason):
   byte-for-byte (AC-16/AC-27), pinned by
   ``tests/fixtures/topology-golden/orchestrator.unset-derived-subagent.*``.
   No other line changed.
+* Issue #1426 (template 8.12.6 -> 8.12.7): §7 gains a capability-conditional
+  barrier sentence. ``SUBAGENT_BACKGROUND_ALWAYS`` is false for Claude, so the
+  ``{{else}}`` branch reproduces the previous line byte-for-byte — both goldens
+  move by the two release pins only.
+* Issue #1426 F4 (template 8.12.7 -> 8.12.8): BARRIER steps 1, 3 and 6 are now
+  gated on ``SUBAGENT_BACKGROUND_ALWAYS`` as well, so the background render stops
+  describing the foreground (tool-response) model. Each ``{{else}}`` branch is
+  byte-identical to the previous step text — both goldens (Claude, gate closed)
+  move by the two release pins only.
 """
 from __future__ import annotations
 

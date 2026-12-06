@@ -12,11 +12,16 @@
 #                         (wait_agent-style) or a barrier tool
 #     swarm               one tool call fans out N items and returns an
 #                         aggregated report (barrier by construction)
+#     background-report   all calls in one response are dispatched in parallel,
+#                         but collection is report-based (later messages), not
+#                         a barrier — issue #1426, OpenCode v2.4.2 spike S-O2
 #     sequential-fallback no verified parallelism — FANOUT renders as a
 #                         sequential list (conservative default)
 #   barrier_collect — whether results are collected at a true barrier (all N
-#     outcomes arrive as tool data before generation continues). false only
-#     for sequential-fallback providers.
+#     outcomes arrive as tool data before generation continues). Must equal
+#     expects_barrier_collect(<mechanism>) in scripts/lib/delegation_syntax.py;
+#     false for sequential-fallback AND for background-report (issue #1426:
+#     parallel dispatch does not imply a barrier).
 # Values are verified conservatively: an UNVERIFIED parallel contract maps to
 # sequential-fallback/false, never to a speculative mechanism. Consumers:
 # scripts/lib/delegation_syntax.py (getters) and
@@ -247,12 +252,13 @@ capabilities:
     handoff_format: "json"
     handoff_envelope_support: true
     # Issue #265: all subagent() calls in one response run in parallel. Issue
-    # #1414: dispatch is always background (`subagent-background: always`), so
-    # there is NO automatic barrier — the orchestrator waits for the reports.
-    # OPEN (follow-up): `native-batch` / `barrier_collect: true` below still
-    # model a blocking batch and contradict `subagent-background: always`.
-    fanout_mechanism: native-batch
-    barrier_collect: true
+    # #1414/#1426: dispatch is always background (`subagent-background: always`)
+    # — the call returns a sessionID at once and each report arrives later as
+    # its own message, so there is NO synchronous barrier. Parallel dispatch,
+    # report-based collection: `background-report` / `barrier_collect: false`
+    # (issue #1426, OpenCode v2.4.2 spike S-O2).
+    fanout_mechanism: background-report
+    barrier_collect: false
     description: "Agent-Orchestrierung via subagent(agent=…) Dispatch, dateibasierte Agent-Registrierung."
     # --- IC-09 context budget / channel keys (SPEC-CONTEXT-PROFILES-2026-10-11, Task 0a.5): pure data, not yet consumed by the render.
     # Source: docs/analysis/2026-10-11-context-budget-provider-study.md. agents_md_precedence=nearest is UNVERIFIED (not in study). Keys marked UNVERIFIED here (not covered by surface_verified_state.context_file).

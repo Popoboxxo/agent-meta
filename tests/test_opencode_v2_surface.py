@@ -5622,9 +5622,9 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # ac01-baseline (ff7ae09b.. -> 96b7f64f.., the same 9 manager hash keys) recomputed from the
 # rebaselined bytes with `_fixture_tree_sha256`; compact-golden unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "6e26eb65560e8ace4e14c5a0f0bbc2c2dbdb614f1cf82d088a274b88bc4e73df",
-    "slimming-golden": "611d7259ce21bd1309eb13428d08e2fc6bb96c97368291c24be45d9b987952f2",
-    "compact-golden": "c56ad050e5b1d89e579882723ceb306813deaa75825381c626b0cbc770d30e15",
+    "ac01-baseline": "65a59f465f07b37e95b6ef49315b4dba15a8b14c8ce70606cc1429bb6bef941d",
+    "slimming-golden": "49315cb01611ce7621cab40dd24b5744169d1ff53cac037c275f2638faff9e27",
+    "compact-golden": "58d1032772048556443070161781bf756073c3b2c40c51468c8f1ba62bb4e134",
 }
 
 

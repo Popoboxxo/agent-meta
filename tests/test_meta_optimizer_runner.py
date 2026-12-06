@@ -31,6 +31,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib import meta_optimizer as mo  # noqa: E402
 from lib.active_set import compute_active_set  # noqa: E402
+from lib.config import read_version  # noqa: E402
 
 SINK_PARTS = ("scratch", "out")
 SINK_SUBDIR = ("scratch", "out", "meta-optimizer")
@@ -189,7 +190,13 @@ def test_proposal_candidate_fields(optimized):
     }
     assert proposal["generator_options"]["include_semantic"] is False
     assert proposal["generator_options"]["content_loss_threshold_bytes"] == 200
-    assert proposal["agent_meta_version"]
+    # AC-91: the proposal binds to the RUNNING framework, never to the project's
+    # optional `agent-meta-version` pin. Since #1390 the sync only warns on a
+    # pin divergence instead of rewriting it, so a pinned (older) project is a
+    # supported state -- stamping the pin here would make every such proposal
+    # unappliable (`version-mismatch`). Asserted against `read_version` so the
+    # runner cannot silently drift from the applier's comparison value again.
+    assert proposal["agent_meta_version"] == read_version(REPO_ROOT)
     candidate = next(c for c in proposal["candidates"] if c["deterministic"])
     assert set(candidate) == {
         "id", "kind", "yaml_path", "scope", "marks", "approval_level", "warnings",

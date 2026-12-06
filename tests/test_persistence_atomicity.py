@@ -296,17 +296,10 @@ def test_project_yaml_comment_writer_is_atomic(tmp_path, monkeypatch, full_dump)
     assert [p.name for p in tmp_path.iterdir()] == ["project.yaml"]
 
 
-def test_version_bookkeeping_write_is_atomic(tmp_path, monkeypatch):
-    from lib.log import SyncLog
-    from lib.sync_pipeline import sync_version_bookkeeping
-
-    path = tmp_path / "project.yaml"
-    path.write_text('agent-meta-version: "0.0.1"\n', encoding="utf-8")
-    _crash_fsync(monkeypatch)
-    with pytest.raises(OSError):
-        sync_version_bookkeeping(_REPO_ROOT, tmp_path, path,
-                                 {"agent-meta-version": "0.0.1"}, SyncLog(), False)
-    assert path.read_text(encoding="utf-8") == 'agent-meta-version: "0.0.1"\n'
+# test_version_bookkeeping_write_is_atomic was retired by issue #1390: the
+# silent write-back of `agent-meta-version` into project.yaml was removed, so
+# there is no write path left to make atomic. A divergence now logs a warning
+# instead (see tests/test_version_bookkeeping.py).
 
 
 # --- #1155 A3: project.yaml writers keep the (token-bearing) file 0600 -------

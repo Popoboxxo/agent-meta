@@ -113,6 +113,34 @@ def test_always_drops_contradicting_sync_rules(monkeypatch):
     assert '<background-result kind="subagent">' in rendered
 
 
+def test_always_barrier_steps_use_report_wording(monkeypatch):
+    """Issue #1426 F4: the §7 BARRIER steps must not describe the foreground
+    model (tool responses) on a background-dispatch provider — the section
+    contradicted its own header two lines apart."""
+    rendered = _render("Opencode", True, monkeypatch)
+    section = rendered[rendered.index("## 7. BARRIER protocol"):rendered.index("## 8.")]
+    steps = "\n".join(
+        line for line in section.splitlines() if re.match(r"^\d+\. ", line)
+    )
+    assert "tool response" not in steps, steps
+    assert "Capture each worker report as it arrives" in steps
+    assert "N distinct reports" in steps
+    assert "A worker that ends without its report" in steps
+
+
+def test_never_barrier_steps_keep_foreground_wording(monkeypatch):
+    """The ``{{else}}`` branch stays byte-identical: a foreground provider keeps
+    the tool-response formulation verbatim."""
+    rendered = _render("Opencode", False, monkeypatch)
+    section = rendered[rendered.index("## 7. BARRIER protocol"):rendered.index("## 8.")]
+    steps = "\n".join(
+        line for line in section.splitlines() if re.match(r"^\d+\. ", line)
+    )
+    assert "1. Capture each tool response as it arrives" in steps
+    assert "only after exactly N tool responses" in steps
+    assert "(empty or missing response)" in steps
+
+
 def test_opencode_delegation_syntax_text_has_no_barrier_claim():
     data = yaml.safe_load(
         (_ROOT / "config" / "delegation-syntax.yaml").read_text(encoding="utf-8")

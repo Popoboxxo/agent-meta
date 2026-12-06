@@ -728,7 +728,13 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
         print(f"  !  {exc}", file=sys.stderr)
         sys.exit(1)
     platforms = config.get("platforms", [])
-    source_version = config.get("agent-meta-version", read_version(agent_meta_root))
+    # The checkout's VERSION is the single source of truth for the deployed
+    # version (issue #1390): it is what the generated artifacts carry and what
+    # sync_version_bookkeeping() compares the optional pin against. Reading the
+    # pin here would make one sync run warn "the checkout is authoritative"
+    # while recording the pin as the source in sync.log and every backup
+    # manifest.
+    source_version = read_version(agent_meta_root)
 
     # Merge CLI viz-mode into config
     if args.viz_mode is not None:
@@ -2304,9 +2310,9 @@ def _handle_sync(ctx: _SyncContext) -> None:
     # 14 only has to touch the adjacent allowlist call, not this block.
     _sync_stage_artifact_locations_resolved(
         ctx.agent_meta_root, ctx.project_root, config, ctx.args, ctx.log)
-    # Stage 15: version bookkeeping (#720) -- write the actually-deployed
-    # agent-meta version back into project.yaml so it never silently drifts
-    # behind a submodule upgrade.
+    # Stage 15: version bookkeeping (#1390) -- compare the optional
+    # `agent-meta-version` pin against the checkout's VERSION and warn on a
+    # divergence. Never writes project.yaml (reversed #720 A).
     from lib.sync_pipeline import sync_version_bookkeeping
     sync_version_bookkeeping(ctx.agent_meta_root, ctx.project_root, ctx.config_path,
                              config, ctx.log, ctx.args.dry_run)

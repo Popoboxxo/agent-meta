@@ -8,7 +8,8 @@
 #
 # Capability gate (issue #265): the fanout/parallel_group entries must match
 # the provider's fanout_mechanism in config/provider-capabilities.yaml:
-#   native-batch / tool-mediated / swarm  → parallel dispatch text allowed
+#   native-batch / tool-mediated / swarm / background-report
+#                                         → parallel dispatch text allowed
 #   sequential-fallback                   → explicitly sequential wording only
 # The post-sync check scripts/lib/consistency/fanout_contracts.py fails on
 # drift (e.g. a parallel-batch instruction on an unverified-parallel provider).

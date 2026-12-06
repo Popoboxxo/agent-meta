@@ -69,13 +69,98 @@ _DEFAULT_SECURITY_CRITICAL_ROLES: frozenset[str] = frozenset(
 #                        them in parallel; turn returns when all complete
 #   tool-mediated        explicit collect step via a named harness tool
 #   swarm                one tool call fans out N items, aggregated report
+#   background-report    all calls in one response are dispatched in parallel,
+#                        but collection is report-based (later messages), not a
+#                        barrier (issue #1426; OpenCode v2.4.2, spike S-O2)
 #   sequential-fallback  no verified parallelism — FANOUT renders sequentially
 FANOUT_MECHANISMS: frozenset[str] = frozenset(
-    {"native-batch", "tool-mediated", "swarm", "sequential-fallback"}
+    {
+        "native-batch",
+        "tool-mediated",
+        "swarm",
+        "background-report",
+        "sequential-fallback",
+    }
 )
 
 # Mechanisms that actually dispatch in parallel (i.e. an async FANOUT exists).
 _ASYNC_FANOUT_MECHANISMS: frozenset[str] = FANOUT_MECHANISMS - {"sequential-fallback"}
+
+# Exhaustive barrier decision per mechanism — single source of truth
+# (issue #265/#1426), consumed by the post-sync drift check in
+# consistency/fanout_contracts.py. A MAPPING, not a derived set: every
+# mechanism carries an EXPLICIT True/False, so a mechanism added to
+# FANOUT_MECHANISMS cannot inherit a silent default that flips the failure
+# direction from fail-closed to fail-open.
+#   True   all N outcomes arrive as tool data before generation continues
+#   False  report-based collection, or no parallel collection at all
+# Deliberately NOT derived from _ASYNC_FANOUT_MECHANISMS: "async ⇒ barrier" is
+# exactly what #1426 disproves — ``background-report`` dispatches in parallel
+# but collects each result as a later message.
+_BARRIER_EXPECTATION: dict[str, bool] = {
+    "native-batch": True,
+    "tool-mediated": True,
+    "swarm": True,
+    "background-report": False,
+    "sequential-fallback": False,
+}
+
+
+def _assert_barrier_expectation_exhaustive() -> None:
+    """Import-time invariant: the mapping equals FANOUT_MECHANISMS exactly.
+
+    A mechanism added without an explicit True/False decision — or a stale
+    expectation for a removed one — is framework drift. Raising at import keeps
+    it loud and early instead of letting :func:`expects_barrier_collect` invent
+    a default for an undecided key.
+    """
+    missing = FANOUT_MECHANISMS - set(_BARRIER_EXPECTATION)
+    unknown = set(_BARRIER_EXPECTATION) - FANOUT_MECHANISMS
+    if missing or unknown:
+        raise RuntimeError(
+            "_BARRIER_EXPECTATION must cover FANOUT_MECHANISMS exactly: "
+            f"missing={sorted(missing)}, unknown={sorted(unknown)} — declare an "
+            "explicit True/False barrier decision for every mechanism"
+        )
+
+
+_assert_barrier_expectation_exhaustive()
+
+
+def has_async_fanout_mechanism(mechanism: str | None) -> bool:
+    """True when *mechanism* dispatches a FANOUT in parallel.
+
+    Pure function over the mechanism key (the engine method
+    :meth:`DelegationSyntaxEngine.has_async_fanout` resolves the provider
+    capability first). ``None`` (no mapping) is fail-closed ``False``.
+    """
+    return mechanism in _ASYNC_FANOUT_MECHANISMS
+
+
+def expects_barrier_collect(mechanism: str | None) -> bool:
+    """True when *mechanism* collects its results at a true BARRIER.
+
+    Looks the answer up in :data:`_BARRIER_EXPECTATION` (exhaustive over
+    :data:`FANOUT_MECHANISMS`). ``False`` for ``background-report`` (parallel
+    dispatch, report-based collection) and for ``sequential-fallback``;
+    ``None`` (no mapping) is fail-closed ``False`` — same as
+    :func:`has_async_fanout_mechanism`.
+
+    Raises:
+        ValueError: for a mechanism key that has no explicit barrier decision
+            — never a silent default, so a new mechanism cannot slip through
+            the async set while quietly demanding ``barrier_collect: false``.
+    """
+    if mechanism is None:
+        return False
+    try:
+        return _BARRIER_EXPECTATION[mechanism]
+    except KeyError:
+        raise ValueError(
+            f"Unknown fanout mechanism {mechanism!r} has no barrier expectation "
+            f"— declare it in _BARRIER_EXPECTATION (known: "
+            f"{', '.join(sorted(_BARRIER_EXPECTATION))})"
+        ) from None
 
 
 def _is_iso_datetime(value: str) -> bool:
@@ -785,14 +870,17 @@ class DelegationSyntaxEngine:
         without a mechanism mapping (fail-closed: no verified parallelism →
         no parallel FANOUT emission).
         """
-        return self.get_fanout_mechanism(provider) in _ASYNC_FANOUT_MECHANISMS
+        return has_async_fanout_mechanism(self.get_fanout_mechanism(provider))
 
     def get_barrier_collect(self, provider: str) -> bool:
-        """True when results are collected at a true BARRIER (issue #265).
+        """The provider's declared ``barrier_collect`` capability (issue #265).
 
-        All results arrive as tool data before generation continues —
-        ``True`` for every async mechanism, ``False`` for
-        ``sequential-fallback`` providers.
+        A true BARRIER means all N results arrive as tool data before
+        generation continues. That is **not** implied by parallel dispatch since
+        issue #1426: ``background-report`` dispatches in parallel and collects
+        later report messages instead. The expected value per mechanism lives in
+        :func:`expects_barrier_collect`; this getter returns the configured
+        value so the post-sync check can compare the two.
         """
         caps = self.get_capabilities(provider)
         return bool(caps.get("barrier_collect", False))

@@ -269,10 +269,13 @@ Heute gesetzt: `agent-meta-version` in `.meta-config/project.yaml` (Kommentar `:
 1. `git checkout v<TARGET>` im Submodul. Danach ist der in die generierten Agenten-Dateien
    eingebettete Platzhalter `{{AGENT_META_VERSION}}` **stale** — er wird zur Sync-Zeit aus
    `config.py:1187` befüllt und ändert sich erst durch einen neuen Sync.
-2. **Re-Sync zuerst:** `sync.py --config .meta-config/project.yaml`. Der Sync schreibt
-   `agent-meta-version` aus dem echten `VERSION` in `project.yaml` zurück
-   (`scripts/lib/sync_pipeline.py:386-411`) und frische `{{AGENT_META_VERSION}}`-Werte in die
-   generierten Dateien.
+2. **Re-Sync zuerst:** `sync.py --config .meta-config/project.yaml`. Der Sync aktualisiert die
+   `{{AGENT_META_VERSION}}`-Werte in den generierten Dateien. Den Pin `agent-meta-version` in
+   `project.yaml` schreibt er **nicht** zurück: `sync_version_bookkeeping`
+   (`scripts/lib/sync_pipeline.py`) warnt nur bei Divergenz zwischen Pin und `VERSION`. Die
+   `VERSION` des Checkouts ist maßgeblich, der Pin ist eine optionale Erwartung — bei
+   Divergenz den Pin von Hand auf den `VERSION`-Wert ziehen. Den Key zu **entfernen** ist kein
+   dauerhafter Zustand (der Auto-Fill desselben Sync-Laufs materialisiert ihn aus `VERSION` neu).
 3. **Dann** Re-Render der Badges-Zeile anstoßen (§5.3). Der `documenter` nutzt den durch den
    Re-Sync (Schritt 2) **erfrischten, sync-eingebetteten** `{{AGENT_META_VERSION}}` — die
    alte, im Manager-Prompt eingebettete Kopie ist zwischen Checkout und Re-Sync stale und darf
@@ -502,7 +505,7 @@ README-Anpassung wird dadurch rot.
 | `README_BADGES` | [`../../scripts/lib/config.py`](../../scripts/lib/config.py) (`:1259-1268`), [`../../scripts/lib/consistency/placeholders.py`](../../scripts/lib/consistency/placeholders.py) (`:20`), [`../../scripts/lib/standalone.py`](../../scripts/lib/standalone.py) (`:71`) |
 | Renderer-Regel (einziger Badge-Schreiber, B1) | [`../../agents/1-generic/documenter.md`](../../agents/1-generic/documenter.md) (§5, Badges-Row `:52-61`, agent-meta-Regel `:56-61`) |
 | Manager Upgrade/Update (Wert-Pflege + Re-Render-Trigger, **kein** README-Schreiber) | [`../../agents/1-generic/agent-meta-manager.md`](../../agents/1-generic/agent-meta-manager.md) (§4 `:70-87`, §5 `:89-102`) |
-| `agent-meta-version`-Rückschreibung nach Sync | [`../../scripts/lib/sync_pipeline.py`](../../scripts/lib/sync_pipeline.py) (`:386-411`) |
+| `agent-meta-version`-Abgleich nach Sync (Warnung statt Rückschreibung) | [`../../scripts/lib/sync_pipeline.py`](../../scripts/lib/sync_pipeline.py) (`sync_version_bookkeeping` — warnt nur bei Divergenz zwischen Pin und `VERSION`; die `VERSION` des Checkouts ist maßgeblich, `agent-meta-version` ist nur ein optionaler Pin, `project.yaml` wird nie umgeschrieben) |
 | Badge-Typen-Kommentar (Config-Beispiel) | [`../../templates/configs/project.yaml.example`](../../templates/configs/project.yaml.example) (`:76-83`) |
 | Meta-Repo Badge-Config-Beispiel | [`../../README.md`](../../README.md) (`:911-916`) |
 | Szenario README-Standard | [`../../tests/scenarios/registry.md`](../../tests/scenarios/registry.md) (`:58`), [`../../tests/scenarios/configs/11-readme-standard.project.yaml`](../../tests/scenarios/configs/11-readme-standard.project.yaml) |

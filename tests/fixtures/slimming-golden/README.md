@@ -209,3 +209,34 @@ output. Five orchestrator goldens re-pinned in their frontmatter pins only —
 authoritative source template. Frozen meta tokens, `{{PYTEST_BASETEMP}}` token, `model:` pins,
 normalization table and `_GOLDEN_ROLE_COUNT` (58) unchanged; every body line byte-identical.
 No assertion or whitelist weakened. AC-T4 digests recomputed with `_fixture_tree_sha256`.
+
+## Diff manifest — #1390 small-wins wave rebaseline (2026-12-06)
+
+**Reason:** #1390 removed the silent `agent-meta-version` write-back; the
+`agent-meta-manager` template (2.0.1 -> 2.0.2) now says so explicitly. Exactly one golden
+changed, re-derived from the real per-role sync render (`AGENT_META_TEST_REPO=… sync.py
+--validate`) with the documented inverse ports (frozen meta tokens `1.2.0-beta.2` /
+`2026-09-13`, the `model:` pin via `_GOLDEN_MODEL_MAP`, the stripped `{{AUTO_COMMIT_BLOCK}}`
+tail). The diff is the two frontmatter pins (`version:`, `generated-from: …@2.0.2`) plus the
+three #1390 text corrections: the `grep "agent-meta-version"` hint gains the "optional pin
+only — VERSION is authoritative" comment, the "rewritten automatically by the re-sync" comment
+becomes "optional pin — sync never rewrites it", and step 2 states that a pin/`VERSION`
+divergence is only warned about. No other golden changed: `_GOLDEN_ROLE_COUNT` (58), the
+normalization table, `compact-golden` and every other body byte are unchanged. No assertion or
+whitelist was weakened. This wave did **not** touch `standalone/agents/orchestrator.md`,
+`compact-golden/orchestrator.md` or the topology goldens (the #1426 `{{else}}` branch renders
+byte-identically). AC-T4 digest recomputed with `_fixture_tree_sha256`.
+
+## Diff manifest — #1390 small-wins wave second rebaseline (2026-12-06)
+
+**Reason:** the review findings on the small-wins wave moved `agents/1-generic/orchestrator.md`
+to 8.12.8 (BARRIER steps 1, 3 and 6 gated on `SUBAGENT_BACKGROUND_ALWAYS`), so the
+orchestrator golden moved again after the first #1390 entry above. Exactly one golden
+changed, re-derived from the real per-role sync render with the documented inverse ports
+(frozen meta tokens `1.2.0-beta.2` / `2026-09-13`, the `{{PYTEST_BASETEMP}}` token and the
+stripped `{{AUTO_COMMIT_BLOCK}}` tail). The diff is the two frontmatter pins
+(`version:` 8.12.7 -> 8.12.8, `generated-from: …@8.12.8`) only — Claude renders the
+`{{else}}` branch of all three gated steps byte-identically, so every body byte is
+unchanged. The other 57 goldens, `_GOLDEN_ROLE_COUNT` (58), the normalization table and
+`compact-golden`'s agent list are unchanged. No assertion or whitelist was weakened.
+AC-T4 digest recomputed with `_fixture_tree_sha256`.
