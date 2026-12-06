@@ -27,8 +27,10 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import Optional
 
 import yaml
+from yaml.tokens import ScalarToken
 
 logger = logging.getLogger("agent_meta.yaml_roundtrip")
 
@@ -82,18 +84,67 @@ class RoundTripReport:
         return prefix + "; ".join(parts)
 
 
-def _count_comments(text: str) -> int:
-    """Count lines carrying a YAML comment (``#`` outside quotes).
+def _yaml_scalar_spans(text: str) -> Optional[list[tuple[int, int, int, int]]]:
+    """Return the span of every YAML scalar in *text*, or ``None`` if unparsable.
+
+    Each span is ``(start_line, start_col, end_line, end_col)``, 0-based and
+    **end-exclusive**: a ``(line, col)`` pair belongs to the span when
+    ``start <= pair < end`` (lexicographic pair comparison).
+
+    PyYAML emits no comment token — the scanner skips comments while it builds
+    the tokens — so the only way to tell a comment from a ``#`` inside a scalar
+    is to mask the scalar ranges. Three details are load-bearing:
+
+    * ``start_mark`` of a block scalar sits on the ``|``/``>`` indicator, so
+      the mask starts on the line **after** the heading. A comment next to the
+      heading (``dev: |  # why``) is a real comment and must keep counting.
+    * ``end_mark`` of a block scalar sits one line behind the last content
+      line at column 0. Such an end collapses onto the end of the previous
+      line; otherwise the mask would swallow a following ``# real`` comment.
+    * ``yaml.scan`` is a generator, so a ``ScannerError`` surfaces while
+      iterating: the ``try`` has to wrap the whole loop. ``None`` means "not
+      YAML" and lets the caller use the historical line scanner.
+    """
+    lines = text.splitlines()
+    spans: list[tuple[int, int, int, int]] = []
+    try:
+        for token in yaml.scan(text, Loader=yaml.SafeLoader):
+            if not isinstance(token, ScalarToken):
+                continue
+            start_line, start_col = token.start_mark.line, token.start_mark.column
+            end_line, end_col = token.end_mark.line, token.end_mark.column
+            if token.style in ("|", ">"):
+                start_line, start_col = start_line + 1, 0
+            if end_col == 0 and end_line > start_line and end_line - 1 < len(lines):
+                end_line -= 1
+                end_col = len(lines[end_line])
+            spans.append((start_line, start_col, end_line, end_col))
+    except yaml.YAMLError:  # fragments handed in by meta_optimizer may be invalid
+        return None
+    return spans
+
+
+def _inside_span(spans: list[tuple[int, int, int, int]], line: int, col: int) -> bool:
+    """True when ``(line, col)`` lies inside one of the end-exclusive *spans*."""
+    position = (line, col)
+    return any((start_line, start_col) <= position < (end_line, end_col)
+               for start_line, start_col, end_line, end_col in spans)
+
+
+def _count_comments_lines(
+    text: str, spans: Optional[list[tuple[int, int, int, int]]] = None,
+) -> int:
+    """Line scanner: count comment lines, ignoring ``#`` inside *spans*.
 
     A ``#`` only starts a comment when it is at the start of a line or preceded
     by whitespace, so fragments like ``https://x#y`` do not count. Quoted
     strings are skipped so a literal ``"# not a comment"`` value does not count
-    either. The scanner is intentionally simple (per line, no cross-line state):
-    it needs to be *consistent* between the old and new text, not a full YAML
-    tokenizer.
+    either. This per-line scan has no cross-line state; *spans* corrects it for
+    multi-line scalars, whose continuation lines would otherwise look like
+    comment lines.
     """
     count = 0
-    for line in text.splitlines():
+    for line_no, line in enumerate(text.splitlines()):
         in_single = in_double = False
         i = 0
         length = len(line)
@@ -110,10 +161,27 @@ def _count_comments(text: str) -> int:
                     in_double = not in_double
             elif ch == "#" and not in_single and not in_double:
                 if i == 0 or line[i - 1] in " \t":
-                    count += 1
-                    break
+                    if not (spans and _inside_span(spans, line_no, i)):
+                        count += 1
+                        break
             i += 1
     return count
+
+
+def _count_comments(text: str) -> int:
+    """Count lines carrying a real YAML comment.
+
+    A ``#`` counts only outside every scalar span: quoted and block-scalar
+    content is data, not a comment (a block-scalar *heading* comment still
+    counts). When the text is not valid YAML — ``meta_optimizer`` counts the
+    removed-line fragment, which may be a partial document — the historical
+    context-free line scanner runs unchanged, so the counter never raises and
+    both sides of the optimizer invariant use the same path.
+    """
+    spans = _yaml_scalar_spans(text)
+    if spans is None:
+        return _count_comments_lines(text)
+    return _count_comments_lines(text, spans)
 
 
 def _flatten_keys(node, prefix: str = "") -> list[str]:
