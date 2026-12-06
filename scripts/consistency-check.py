@@ -71,6 +71,7 @@ from lib.consistency.python_compat import check_fstring_backslash_hazard, check_
 from lib.consistency.reference_standards import check_reference_standards
 from lib.consistency.repo_containment import check_repo_containment_templates
 from lib.consistency.report import Finding, Severity, print_json_report, print_report
+from lib.consistency.spec_plan import check_spec_plan_locations
 from lib.consistency.subagent_permissions import check_subagent_permission_templates
 from lib.consistency.temp_literals import check_temp_literals
 from lib.consistency.topology import check_orchestrator_topology
@@ -193,6 +194,9 @@ def run_checks(
     changed_only: bool = False,
     specific_file: Path | None = None,
     include_temp_literals: bool = True,
+    *,
+    project_root: Path | None = None,
+    config: dict | None = None,
 ) -> list[Finding]:
     """Run every framework consistency check and return the findings.
 
@@ -201,6 +205,12 @@ def run_checks(
     ``_strict_findings`` block (single report, no duplicate warnings). The
     standalone ``consistency-check.py`` CLI keeps the default and therefore
     always includes it.
+
+    ``root`` stays the **framework** tree — every existing check expects it.
+    ``project_root``/``config`` are the *consumer* project and are only used by
+    checks that must look at the project's own files (spec locations, #1406).
+    Without ``project_root`` (standalone CLI) no consumer project is known, so
+    those checks do not run.
     """
     findings: list[Finding] = []
 
@@ -274,6 +284,15 @@ def run_checks(
         # missing scoped directories and state-alias divergence. The framework
         # tree holds the role templates; the project tree holds the baseline.
         findings += check_artifact_locations(_AGENT_META_ROOT, root, project_config)
+
+        # Legacy spec locations (Issue #1406): the framework tree holds the
+        # seed config, the *project* tree holds the documents. Wiring the
+        # framework root in here would scan `<project>/.agent-meta` in a
+        # submodule layout and report nothing.
+        if project_root is not None:
+            findings += check_spec_plan_locations(
+                project_root, config, agent_meta_root=root,
+            )
 
         # Phase 5: Documentation & UI Consistency
         findings.extend(check_sync_cli_docs(_AGENT_META_ROOT))
