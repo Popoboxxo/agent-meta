@@ -24,6 +24,11 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+# The Origin/Host decision is shared with ``admin-server.py`` (#1272). When the
+# script runs directly, ``scripts/`` is ``sys.path[0]``; under pytest the repo
+# conftest inserts the same directory -- the same assumption
+# ``scripts/admin-server.py`` makes for ``lib.io``.
+from lib.http_origin import OriginRejected, check_origin_host  # noqa: E402
 
 # Try to find the project root (where .meta-viz lives).
 #
@@ -461,25 +466,90 @@ def run_mcp_server():
 _sse_sessions: dict[str, "queue.Queue[dict]"] = {}
 _sse_sessions_lock = threading.Lock()
 
+#: Hard loopback bind — the SSE transport is never exposed to the network
+#: (decision 31 / #896). Bind, startup message and origin guard all read this
+#: constant so they cannot drift apart.
+_BIND_HOST = "127.0.0.1"
+#: Host names a browser may use to reach the loopback bind. ``::1`` is
+#: deliberately absent: ``http://::1:<port>`` is not a valid origin (browsers
+#: send the bracketed form) and the server only binds IPv4 loopback (#1272).
+_ALLOWED_ORIGIN_HOSTS = ("127.0.0.1", "localhost")
+#: Mirror of ``admin-server.WILDCARD_HOSTS`` (#588) — a wildcard bind names no
+#: reachable address and therefore authorizes no origin.
+_WILDCARD_HOSTS = ("0.0.0.0", "::", "")
+
 
 class _MCPSSERequestHandler(http.server.BaseHTTPRequestHandler):
     """Handles MCP SSE transport: GET /sse (event stream) and POST /message (requests)."""
 
+    def _origin_guard(self) -> bool:
+        """Reject foreign Origin/Host before any transport work happens.
+
+        Runs as the first statement of every entry point, so a rejected
+        request never reaches ``_handle_sse``/``_handle_message``: no SSE
+        frame is written and no session is registered (#1272).
+        """
+        try:
+            check_origin_host(
+                origin=self.headers.get("Origin"),
+                host=self.headers.get("Host", ""),
+                allowed_hosts=_ALLOWED_ORIGIN_HOSTS,
+                bind_host=_BIND_HOST,
+                bind_port=self.server.server_port,
+                wildcard_hosts=_WILDCARD_HOSTS,
+            )
+        except OriginRejected:
+            self.send_response(403)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"Forbidden\n")
+            return False
+        return True
+
+    def _cors_origin(self) -> str | None:
+        """Return the request Origin if it is allowed, else ``None``.
+
+        Replaces the former unconditional ``Access-Control-Allow-Origin: *``.
+        """
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return None
+        try:
+            check_origin_host(
+                origin=origin,
+                host=self.headers.get("Host", ""),
+                allowed_hosts=_ALLOWED_ORIGIN_HOSTS,
+                bind_host=_BIND_HOST,
+                bind_port=self.server.server_port,
+                wildcard_hosts=_WILDCARD_HOSTS,
+            )
+        except OriginRejected:
+            return None
+        return origin
+
     def do_GET(self):
+        if not self._origin_guard():
+            return
         if self.path.startswith("/sse"):
             self._handle_sse()
         else:
             self.send_error(404)
 
     def do_POST(self):
+        if not self._origin_guard():
+            return
         if self.path.startswith("/message"):
             self._handle_message()
         else:
             self.send_error(404)
 
     def do_OPTIONS(self):
+        if not self._origin_guard():
+            return
+        origin = self._cors_origin()
         self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        if origin is not None:
+            self.send_header("Access-Control-Allow-Origin", origin)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
@@ -497,7 +567,9 @@ class _MCPSSERequestHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "keep-alive")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        cors_origin = self._cors_origin()
+        if cors_origin is not None:
+            self.send_header("Access-Control-Allow-Origin", cors_origin)
         self.end_headers()
 
         # Send endpoint event so client knows where to POST
@@ -543,7 +615,9 @@ class _MCPSSERequestHandler(http.server.BaseHTTPRequestHandler):
             return
 
         self.send_response(202)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        cors_origin = self._cors_origin()
+        if cors_origin is not None:
+            self.send_header("Access-Control-Allow-Origin", cors_origin)
         self.end_headers()
 
         method = msg.get("method")
@@ -577,8 +651,8 @@ class _MCPSSERequestHandler(http.server.BaseHTTPRequestHandler):
 
 def run_http_server(port: int = 9090):
     """Run the MCP server over HTTP with SSE transport."""
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), _MCPSSERequestHandler)
-    print(f"viz-logger MCP HTTP server listening on http://127.0.0.1:{port}/sse")
+    server = http.server.ThreadingHTTPServer((_BIND_HOST, port), _MCPSSERequestHandler)
+    print(f"viz-logger MCP HTTP server listening on http://{_BIND_HOST}:{port}/sse")
     print("Press Ctrl+C to stop.")
     try:
         server.serve_forever()
