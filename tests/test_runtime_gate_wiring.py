@@ -180,7 +180,13 @@ def test_tier_vars_reach_context_render(tmp_path, monkeypatch):
 
 
 def test_tier_vars_reach_rule_render(tmp_path, monkeypatch):
-    """IC-04 / F-02: the rules seam sees the resolved gate bundle."""
+    """IC-04 / F-02: the rules seam sees the resolved gate bundle.
+
+    The pipeline bundle is still asserted here (it reaches the renderer via
+    ``variables``). The invariant that the *renderer itself* resolves the tier —
+    independent of any caller bundle — lives in
+    ``test_tier_vars_reach_rule_render_without_caller_bundle`` (#1427 §A2.2).
+    """
     captured, _, _ = _run_per_provider(
         tmp_path, monkeypatch, "permission", {"orchestrator": {"mode": "strict"}},
     )
@@ -331,3 +337,102 @@ def test_gate_vars_registered_in_builtin_vars():
     findings = placeholders.check_placeholders(Path("probe.md"), content, _REPO_ROOT)
     unknown = [f for f in findings if f.check == "placeholders.unknown"]
     assert unknown == [], [f.message for f in unknown]
+
+
+# ---------------------------------------------------------------------------
+# #1427 §A2.2: the tier bundle resolves INSIDE _merged_rule_vars
+# ---------------------------------------------------------------------------
+
+def test_tier_vars_reach_rule_render_without_caller_bundle(tmp_path):
+    """§A2.2: the renderer resolves the tier, not the caller's bundle.
+
+    A renderer reused by the shared-skills gate gets no pipeline ``variables``
+    (``None``). Before §A2.2 it rendered literal ``{{ENFORCEMENT_TIER}}`` and
+    false-default ``GATE_*`` branches — byte-identical for two co-owners, i.e. a
+    silent false negative. Here the bundle must be present and real.
+    """
+    from lib.rules import _merged_rule_vars
+
+    root = _framework_root(tmp_path, PROVIDER, "permission")
+    merged = _merged_rule_vars(
+        root, tmp_path / "project", {"orchestrator": {"mode": "strict"}},
+        PROVIDER, _provider_config()[PROVIDER], None,
+        active_set=frozenset({"orchestrator"}),
+        provider_config={},
+    )
+
+    assert merged["ENFORCEMENT_TIER"] in {"advisory", "permission"}
+    assert merged["ENFORCEMENT_TIER"] == "permission"
+    for key in ("GATE_ENFORCED", "GATE_PARTIAL", "GATE_ADVISORY", "RUNTIME_GATE_PLUGIN_MODE"):
+        assert isinstance(merged[key], str), key
+    assert merged["GATE_PARTIAL"] == "true"
+    assert merged["GATE_ENFORCED"] == "false"
+
+
+def test_merged_rule_vars_empty_provider_config_does_not_reload(tmp_path, monkeypatch):
+    """§A2.2 / IC-4 / R15: ``{}`` is "no registry", ``None`` loads a fallback.
+
+    The tier is registry-shape sensitive: an empty mapping must resolve
+    capability-only (never silently load the real registry), ``None`` must load
+    the profile-applied registry. Counted, not assumed.
+    """
+    from lib import providers as providers_lib
+    from lib.rules import _merged_rule_vars
+
+    root = _framework_root(tmp_path, PROVIDER, "permission")
+    original = providers_lib.load_providers_config
+    calls: list = []
+
+    def _counting(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(providers_lib, "load_providers_config", _counting)
+
+    def _merged(provider_config):
+        calls.clear()
+        merged = _merged_rule_vars(
+            root, tmp_path / "project", {}, PROVIDER, {}, None,
+            active_set=frozenset(), provider_config=provider_config,
+        )
+        return merged, len(calls)
+
+    _empty, empty_calls = _merged({})
+    _none, none_calls = _merged(None)
+
+    # ``None`` triggers exactly one extra (the gate fallback); ``{}`` none.
+    assert none_calls == empty_calls + 1
+    # Capability-only tier: no machine flags on the entry -> the declared tier.
+    assert _empty["ENFORCEMENT_TIER"] == "permission"
+    assert _none["ENFORCEMENT_TIER"] == "permission"
+
+
+def test_merged_rule_vars_degrades_on_unknown_surface_profile(tmp_path):
+    """§A2.2: a bad profile must not abort a render; ``--validate`` still raises.
+
+    ``effective_runtime_gate_tier`` propagates ``UnknownSurfaceProfile`` by
+    design. The render seam degrades to the machine-flag tier instead of
+    crashing a whole sync mid-render.
+    """
+    from lib.providers import effective_runtime_gate_tier
+    from lib.rules import _merged_rule_vars
+    from lib.surface_view import UnknownSurfaceProfile
+
+    root = _framework_root(tmp_path, PROVIDER, "permission")
+    config = {"provider-options": {PROVIDER: {"surface-profile": "does-not-exist"}}}
+
+    merged = _merged_rule_vars(
+        root, tmp_path / "project", config, PROVIDER, {}, None,
+        active_set=frozenset(), provider_config={},
+    )
+    # Machine-flag tier of the entry ({} = no flags) capped by the declared
+    # capability -> ``permission``; the render did NOT abort.
+    assert merged["ENFORCEMENT_TIER"] == "permission"
+
+    # The validation path is untouched: its own registry load keeps raising.
+    try:
+        effective_runtime_gate_tier(PROVIDER, config, {}, {})
+    except UnknownSurfaceProfile:
+        pass
+    else:  # pragma: no cover - the contract under test
+        raise AssertionError("effective_runtime_gate_tier must propagate the error")

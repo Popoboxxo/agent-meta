@@ -245,17 +245,26 @@ def _merged_rule_vars(
     variables: dict | None,
     *,
     active_set,
+    provider_config: dict | None = None,
 ) -> dict:
     """Build the merged variable dict used to substitute rule content.
 
     Shared by sync_rules() and sync_embedded_rule_files() so both channels
     substitute identical placeholders (extension/snippets paths, orchestrator
-    mode flags, MCP guardrails list). `variables` (project variables) win
-    over provider defaults, mirroring the historic merge order.
+    mode flags, runtime-gate tier bundle, MCP guardrails list). `variables`
+    (project variables) win over provider defaults, mirroring the historic
+    merge order — the provider-scoped blocks below are recomputed and win.
 
     ``active_set`` is the per-sync ActiveSet (IC-17), required keyword: the
     effective-topology seam must see exactly the same set the emission side
     used (AC-30), so it is never resolved or defaulted here.
+
+    ``provider_config`` is the *provider registry* (``ai-providers.yaml`` as
+    loaded by ``providers.load_providers_config``), not a single entry. The
+    tier seam is registry-shape sensitive (R15, SPEC-shared-skills-1427
+    §A2.2): ``None`` means "the caller holds no registry" and the registry is
+    loaded as a fallback, while an **empty mapping** means "no registry" --
+    the tier then resolves capability-only and no fallback load happens.
     """
     provider_vars = {
         'EXTENSION_DIR': pc.get('extension_dir', '.claude/3-project'),
@@ -277,7 +286,13 @@ def _merged_rule_vars(
     # position flags "false", so this path is fail-closed too (AC-18) and never
     # invents a derived position. Built here (not read from ``variables``) so
     # ``variables=None`` callers get the same contract (S23).
-    from .providers import load_provider_capabilities, load_providers_config
+    from .providers import (
+        effective_runtime_gate_tier,
+        load_provider_capabilities,
+        load_providers_config,
+        runtime_gate_vars,
+    )
+    from .surface_view import UnknownSurfaceProfile
     from .topology import (
         resolve_orchestrator_instances,
         resolve_topology,
@@ -285,7 +300,8 @@ def _merged_rule_vars(
     )
     from .variables import _instance_flags, _provider_topology_flags
 
-    _provider_capabilities = load_provider_capabilities(agent_meta_root).get(provider, {})
+    _gate_registry = load_provider_capabilities(agent_meta_root)
+    _provider_capabilities = _gate_registry.get(provider, {})
     _topology_resolution = resolve_topology(
         config,
         provider,
@@ -342,6 +358,46 @@ def _merged_rule_vars(
     # global bundle) so direct sync_rules/sync_embedded_rule_files callers —
     # including `variables=None` — see the provider-correct mode and block.
     provider_vars.update(resolve_subagent_permission_provider_vars(config, provider))
+
+    # Runtime-gate tier bundle (SPEC-shared-skills-1427 §A2.2): the one
+    # provider-scoped group that used to live ONLY in the caller's `variables`
+    # bundle now resolves here, so `variables=None` callers (the shared-skills
+    # gate reusing this renderer) see the same tier the writer saw instead of
+    # literal `{{ENFORCEMENT_TIER}}` / false-default `GATE_*` branches.
+    # It is a pure function of (provider, config, provider entry, capabilities)
+    # and `provider_vars` wins in the final merge, so the pipeline's own bundle
+    # is overwritten with the identical value — output stays byte-identical.
+    # Registry shape is semantic (IC-4, R15): `None` means "the caller holds no
+    # registry" -> the profile-applied registry is loaded as a fallback; an
+    # EMPTY mapping means "no registry" -> the tier resolves capability-only
+    # and no fallback load happens.
+    _gate_caps = _gate_registry.get(provider, {})
+    try:
+        _gate_provider_config = (
+            provider_config if provider_config is not None
+            else load_providers_config(agent_meta_root, config)
+        )
+        _gate_tier = effective_runtime_gate_tier(
+            provider, config, _gate_provider_config, _gate_registry,
+        )
+    except UnknownSurfaceProfile:
+        # `effective_runtime_gate_tier` (and the fallback load, which applies
+        # the selected profile) propagates an unknown surface profile by
+        # design: `sync.py --validate` must report it. A renderer must never
+        # abort a whole sync over it, so degrade to the machine-flag tier — the
+        # no-``tier`` contract of ``runtime_gate_vars``, i.e. exactly the
+        # pre-#1428 resolution. No SyncLog is in scope on this seam, so the
+        # degradation cannot be logged; the validation path still surfaces the
+        # real error through its own registry load (which keeps raising). Going
+        # through ``runtime_gate_vars`` (and not a new direct
+        # ``provider_runtime_gate_tier`` call) keeps the AC-1428.9 ratchet on
+        # that resolver intact: this seam does not bypass the surface tier, it
+        # only handles its error.
+        provider_vars.update(runtime_gate_vars(pc, _gate_caps, config))
+    else:
+        provider_vars.update(runtime_gate_vars(
+            pc, _gate_caps, config, tier=_gate_tier,
+        ))
 
     # Override hint if main-chat mode is active
     if _orch_mode == "main-chat":
@@ -539,7 +595,7 @@ def sync_embedded_rule_files(
 
     merged_vars = _merged_rule_vars(
         agent_meta_root, project_root, config, provider, pc, variables,
-        active_set=active_set,
+        active_set=active_set, provider_config=provider_config,
     )
 
     platforms = config.get("platforms", [])
@@ -630,7 +686,7 @@ def sync_rules(
     pc = (provider_config or {}).get(provider, {})
     merged_vars = _merged_rule_vars(
         agent_meta_root, project_root, config, provider, pc, variables,
-        active_set=active_set,
+        active_set=active_set, provider_config=provider_config,
     )
 
     platforms = config.get("platforms", [])
