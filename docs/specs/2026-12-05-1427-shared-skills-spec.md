@@ -22,7 +22,7 @@
 
 ### The defect
 
-`config/ai-providers.yaml:998` (`Codex.skills_dir: .agents/skills`) and the Gemini
+`config/ai-providers.yaml` → `providers.Codex.skills_dir` (`.agents/skills`) and the Gemini
 `antigravity` surface profile (`config/ai-providers.yaml:200`, `:279`, resolved by
 `scripts/lib/sync_pipeline.py:437-466` `resolve_discovery_paths`) resolve to the **same
 physical directory**. Both providers write their lazy rules there through
@@ -382,6 +382,17 @@ file joins the per-provider values, and the native-rules channel keeps the provi
 path. No provider loses the information; the shared *skill* body loses only the misleading
 single-provider path.
 
+> **Correction (post-implementation, review finding):** the justification above does not
+> hold. `scripts/lib/context.py:2906` *assigns* `PENDING_TASKS_FILE`, but no `.md` template
+> in the tree consumes the `{{PENDING_TASKS_FILE}}` token (grep over `agents/`, `rules/`,
+> `snippets/`, `commands/` returns zero), so after this change no generated artifact names
+> a provider's pending-tasks path — the only generated mention is the generic lazy-skill
+> table row. The surviving channel is the `{{EXTENSION_DIR}}/{{PREFIX}}-<role>-ext.md`
+> pointer the agent templates render, resolved with the per-provider variables in
+> `scripts/lib/agent_sync.py:738` (the same mapping that carries `EXTENSION_DIR`, `:736`);
+> the variable itself stays registered (`scripts/lib/consistency/placeholders.py:42`).
+> The A3.1 decision (neutral wording) stands; only its reasoning is wrong.
+
 **A3.2 Description bug (pre-existing, fixed in the same change).**
 `config/rules-presets.yaml:134` hardcodes `.claude/pending-tasks.md` in
 `lifecycle-tasks.skill-description` for **every** provider (it is emitted into the
@@ -680,7 +691,7 @@ a **shared** skills directory (the existing text is per-provider only). It must 
    (`scripts/lib/sync_pipeline.py:1308-1342`);
 4. an entry is removed only when no writer claims it (`scripts/lib/skill_channel.py:150-197`);
 5. `.agents/skills` is claimed by `Codex` and by `Gemini` **only** under the `antigravity`
-   profile (`config/ai-providers.yaml:998`, `:200`, `:279`), and their **rule-channel** bodies
+   profile (`config/ai-providers.yaml` → `providers.Codex.skills_dir`, `:200`, `:279`), and their **rule-channel** bodies
    are byte-identical by design (AC-1427-1) — so "Codex writes, Gemini reads the same bytes"
    holds **for that surface**;
 6. **the default-profile caveat, stated here and not only in the Non-Goals:** with the Gemini

@@ -573,7 +573,7 @@ Provider-Menge (Punkt 7), und `--validate` meldet abweichende Bodies als ERROR.
 
 | Geteilter Pfad | Anspruchsteller | Bedingung | Quelle |
 |---|---|---|---|
-| `.agents/skills` | `Codex` | immer (`skills_dir: .agents/skills`) | `config/ai-providers.yaml:998` |
+| `.agents/skills` | `Codex` | immer (`skills_dir: .agents/skills`) | `config/ai-providers.yaml` → `providers.Codex.skills_dir` |
 | `.agents/skills` | `Gemini` | nur mit `surface-profile: antigravity` (Profil setzt `agent-discovery: true`, das Discovery-Overlay `discovery.skills_dir` greift dann) | `config/ai-providers.yaml:200`, `:279`, aufgelöst von `scripts/lib/sync_pipeline.py:437-466` (`resolve_discovery_paths`) |
 
 **Der Pfad ist Vendor-Verhalten, keine agent-meta-Erfindung.** Gemini CLI behandelt

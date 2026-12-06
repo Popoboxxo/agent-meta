@@ -652,7 +652,8 @@ zurücknehmen; kein Produktivcode betroffen.
 
 **Interfaces:** Consumes nichts aus dem Code (docs-only); referenziert
 `scripts/lib/skills.py:57-87`, `scripts/lib/sync_pipeline.py:1308-1342`,
-`scripts/lib/skill_channel.py:150-197`, `config/ai-providers.yaml:998`, `:200`, `:279`.
+`scripts/lib/skill_channel.py:150-197`, `config/ai-providers.yaml`
+→ `providers.Codex.skills_dir`, `:200`, `:279`.
 Produces die sieben D1-Punkte inkl. Default-Profil-Caveat.
 
 **Agent:** technical-writer
