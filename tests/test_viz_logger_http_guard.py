@@ -212,3 +212,50 @@ def test_source_never_sets_wildcard_cors():
     """AC-1272.8: the header value is never the literal ``*``."""
     source = _VIZ_LOGGER.read_text(encoding="utf-8")
     assert '"Access-Control-Allow-Origin", "*"' not in source
+
+
+# --------------------------------------------------------------------------- #
+# AC-1272.9 — bind / guard / startup message are coupled                      #
+# --------------------------------------------------------------------------- #
+
+
+def test_bind_host_is_accepted_without_growing_the_allowlist(monkeypatch):
+    """AC-1272.9: the guard follows ``_BIND_HOST``, the allow-list does not.
+
+    Setting a concrete bind host must make ``Origin: http://<bind>:<port>``
+    acceptable via the bind-host branch alone — ``_ALLOWED_ORIGIN_HOSTS``
+    stays untouched (that is the observable, not "the allow-list follows").
+    """
+    allowed_before = viz_logger._ALLOWED_ORIGIN_HOSTS
+    monkeypatch.setattr(viz_logger, "_BIND_HOST", "10.0.0.5")
+
+    handler = _handler(headers={"Origin": f"http://10.0.0.5:{_PORT}",
+                                "Host": f"10.0.0.5:{_PORT}"})
+    handler.do_OPTIONS()
+
+    status, headers, _ = _response(handler)
+    assert status == 200
+    assert headers["access-control-allow-origin"] == f"http://10.0.0.5:{_PORT}"
+    assert viz_logger._ALLOWED_ORIGIN_HOSTS == allowed_before
+    assert "10.0.0.5" not in viz_logger._ALLOWED_ORIGIN_HOSTS
+
+
+def test_run_http_server_binds_and_prints_the_same_host(monkeypatch, capsys):
+    """AC-1272.9: bind address and startup message read ``_BIND_HOST``."""
+    bound: list[tuple] = []
+
+    class _FakeServer:
+        def __init__(self, address, handler_cls):
+            bound.append((address, handler_cls))
+
+        def serve_forever(self):
+            raise KeyboardInterrupt
+
+        def shutdown(self):
+            pass
+
+    monkeypatch.setattr(viz_logger.http.server, "ThreadingHTTPServer", _FakeServer)
+    viz_logger.run_http_server(port=_PORT)
+
+    assert bound == [(("127.0.0.1", _PORT), viz_logger._MCPSSERequestHandler)]
+    assert f"http://{viz_logger._BIND_HOST}:{_PORT}/sse" in capsys.readouterr().out
