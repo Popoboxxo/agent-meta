@@ -63,6 +63,14 @@ LOOPBACK = HOST
 # Synthetic, clearly invalid credentials only -- never production values.
 SYNTHETIC_WRITE_TOKEN = "wt_" + secrets.token_urlsafe(32)
 
+#: Valid ``put-config`` args (issue #1407): the gate chain runs before the
+#: instance-side argument validation, but a valid shape keeps the tests honest.
+_PUT_CONFIG_ARGS = {
+    "key": "project",
+    "base_sha256": "a" * 64,
+    "ops": [{"op": "set", "path": "dod-preset", "value": "rapid-prototyping"}],
+}
+
 
 # --------------------------------------------------------------------------- #
 # Helpers                                                                     #
@@ -399,6 +407,17 @@ class TestServerWriteGates(unittest.TestCase):
         self.server = _WriteServer()
         self.addCleanup(self.server.close)
 
+    def _audit_text(self) -> str:
+        return (self.server.state_dir / "audit.log").read_text(encoding="utf-8")
+
+    def _gate_denials(self, command: str) -> list[dict]:
+        """``write_gate_denied`` audit records for *command* (JSONL)."""
+        return [record for record in
+                (json.loads(line) for line in self._audit_text().splitlines()
+                 if line.strip())
+                if record["event"] == "write_gate_denied"
+                and record["command"] == command]
+
     def _confirm_nonce(self, command_type: str = "trigger-sync",
                        args: dict | None = None) -> str:
         status, _headers, raw = self.server.command(
@@ -516,6 +535,59 @@ class TestServerWriteGates(unittest.TestCase):
             write_token=server.write_token)
         self.assertEqual(status, 428, raw)
         self.assertEqual(_error_code(raw), "confirmation_required")
+
+    def test_write_gate_denied_put_config_missing_write_token(self) -> None:
+        """put-config, 401 branch: the missing write token is audited."""
+        server = self.server
+        server.enroll(allow_remote_write=True)
+
+        status, _headers, raw = server.command("put-config", _PUT_CONFIG_ARGS)
+
+        self.assertEqual(status, 401, raw)
+        self.assertEqual(_error_code(raw), "write_reauth_required")
+        denials = self._gate_denials("put-config")
+        self.assertEqual(len(denials), 1, denials)
+        self.assertEqual(denials[0]["outcome"], "denied")
+        self.assertEqual(denials[0]["detail"], "write_reauth_required")
+        self.assertNotIn("command_enqueued", self._audit_text())
+
+    def test_write_gate_denied_put_config_write_disabled(self) -> None:
+        """put-config, 403 ``write_disabled``: audited detail, empty broker.
+
+        Extends ``tests/test_fleet_server.py:1373-1379``, which already covers
+        the 403 for ``put-config`` but neither the audit ``detail`` nor the
+        broker state.
+        """
+        server = self.server
+        server.enroll(allow_remote_write=False)
+
+        status, _headers, raw = server.command(
+            "put-config", _PUT_CONFIG_ARGS, write_token=server.write_token)
+
+        self.assertEqual(status, 403, raw)
+        self.assertEqual(_error_code(raw), "write_disabled")
+        self.assertNotIn("confirm_nonce", _decode(raw),
+                         "the nonce gate must not run before write_disabled")
+        denials = self._gate_denials("put-config")
+        self.assertEqual(len(denials), 1, denials)
+        self.assertEqual(denials[0]["detail"], "write_disabled")
+        self.assertNotIn("command_enqueued", self._audit_text())
+
+    def test_write_gate_denied_put_config_revoked(self) -> None:
+        """put-config, 403 ``instance_revoked``: audited detail, empty broker."""
+        server = self.server
+        server.enroll(allow_remote_write=True)
+        server.revoke_and_restart()
+
+        status, _headers, raw = server.command(
+            "put-config", _PUT_CONFIG_ARGS, write_token=server.write_token)
+
+        self.assertEqual(status, 403, raw)
+        self.assertEqual(_error_code(raw), "instance_revoked")
+        denials = self._gate_denials("put-config")
+        self.assertEqual(len(denials), 1, denials)
+        self.assertEqual(denials[0]["detail"], "instance_revoked")
+        self.assertNotIn("command_enqueued", self._audit_text())
 
     def test_rejected_ack_maps_to_http_200(self) -> None:
         """PA-7: ``rejected`` is terminal, so the dashboard POST answers 200."""

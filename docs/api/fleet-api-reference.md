@@ -294,8 +294,9 @@ ist an Instanz, Typ und `args` gebunden). Eine unbekannte `<id>` → `404 unknow
   `.meta-config/project.yaml`). Kein Feld `comments_lost`.
 - Prüfreihenfolge instanzseitig: Form (`invalid_args`), Pfade (`path_not_writable`), Werte
   (`redacted_value`) — jeweils `rejected` **vor** `accepted`. Danach `error` nach `accepted`:
-  `base_hash_mismatch`, `invalid_args` (auch Fehler aus `apply_config_ops`, z. B. fehlender Pfad
-  oder `set` in einen leeren Abschnitt), `invalid_config` (Validierung des zusammengeführten
+  `base_hash_mismatch`, `invalid_args` (auch Fehler aus `apply_config_ops`: ein `delete` auf einen
+  fehlenden Pfad oder durch einen `null`-Abschnitt, ein Pfad über einen Nicht-Mapping-Knoten; ein
+  `set` legt fehlende **und** leere (`null`) Abschnitte an), `invalid_config` (Validierung des zusammengeführten
   Dokuments, dieselben sechs Prüfungen wie die Admin-UI), `comments_lost` (Schreiben würde Kommentare
   verlieren oder die Schlüsselreihenfolge ändern: Datei nicht patchbar UND enthält Kommentare
   (oder die Reihenfolge ändert sich), Kommentar innerhalb eines
@@ -303,7 +304,8 @@ ist an Instanz, Typ und `args` gebunden). Eine unbekannte `<id>` → `404 unknow
   kein Backup, kein Remote-Opt-in; feste Meldung: "Write refused: it would drop comments or change key order (file with comments not patchable, comment in a changed section, or commented section deleted). Edit locally."), `internal_error`. Backups werden mit Modus `0600` angelegt (R-20).
 - Allowlist, Sperrliste und Kommentar-Semantik: Howto, Abschnitt „Schreibpfad (Phase 4:
   Remote-Config-Edit)". Ein Restfenster zwischen Hash-Prüfung und Schreiben bleibt (keine
-  Dateisperre; Admin-UI-Writes nicht über `base_sha256` gesichert).
+  Dateisperre; Admin-UI-Writes nicht über `base_sha256` gesichert) — the follow-up issue
+  recommended in SPEC-fleet-f2-followups-2026-12-06 D-2 (ein Schreib-Lock für Admin-UI und Fleet).
 - `error.message` ist nur bei `error`-Acks nach `accepted` redigiert und auf 200 Zeichen gekürzt;
   `rejected`-Acks sind weder gekürzt noch redigiert.
 - Redaktionsmarker: `[REDACTED]` oder jede Folge `***` im Wert. Ein `set` auf den aktuellen Wert
