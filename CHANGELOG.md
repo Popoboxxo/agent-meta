@@ -6,6 +6,24 @@
 - **Optional `cwd` for stdio MCP servers (#814).** A catalog `connection.cwd` is now emitted for the formats whose stdio schema carries the new `cwd-capable` trait (`opencode-json`/`-v2`, `claude-settings`, `kimi-json`, `zcode-json`); every other format drops the key instead of risking a strict-schema rejection of the whole server entry. `--validate` gains three WARNINGs that make the silent-drop holes visible: a dropped `connection.cwd` naming server and format(s), an unsupported `connection` key, and an entry whose host config is written by an external tool (`config-generated-by`, e.g. `projectatlas init`).
 
 ### Fixed
+- **Config optimizer proposals are appliable again on a pinned (older) project (#1390 follow-up).**
+  `--optimize-config` stamped `proposal.json.agent_meta_version` from the project's
+  `agent-meta-version` pin while `--apply-config-patch` compares it against
+  `read_version(agent_meta_root)`. Since #1390 the sync no longer rewrites the pin (it only warns on
+  divergence), so the documented "deliberately pinned, older version" state produced proposals that
+  could never be applied — every `--apply-config-patch` run exited 1 with
+  `meta-optimizer.version-mismatch`. The proposal now carries the **running** framework version, which
+  is the value the applier checks; the divergence warning on split `project.yaml` files is unchanged.
+  `tests/test_meta_optimizer_runner.py` now asserts that binding instead of mere non-emptiness, closing
+  the coverage hole that let the runner and applier disagree undetected.
+- **`test_ac1464_6_v1_render_is_byte_frozen` no longer reports a template edit as a map leak.**
+  The frozen digest is a *template-state* pin, so any legitimate `orchestrator.md` body edit moves it
+  (the 8.12.8 §7 capability gating did). The failure message claimed "the #1464 map leaked into v1" for
+  that case, which is wrong and sends the next reader down the wrong path. AC-6 is now guarded twice:
+  the digest (re-measured to 8.12.8, with the reason recorded inline) plus the new
+  `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map`, which computes the v1
+  `frontmatter_strip_fields` with and without `surface-provenance-strip-fields` and is the actual leak
+  guard. A red digest reports which of the two causes applies.
 - **OpenCode's `fanout_mechanism`/`barrier_collect` no longer contradict `subagent-background: always` (#1426).**
   The spike (OpenCode v2.4.2, S-O2) showed that every `subagent()` call is dispatched in the
   background: the call returns a sessionID immediately and each report arrives later as its own

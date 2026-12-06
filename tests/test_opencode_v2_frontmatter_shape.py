@@ -15,6 +15,12 @@ This module is the OpenCode counterpart of `tests/test_gemini_frontmatter_strip.
    *including* its pre-existing double comment; and a block scalar (`hint: |`)
    cannot break the one-line comment.
 
+   "Byte-frozen" here means the #1464 map does not reach v1 — it does **not**
+   mean the orchestrator template body may not be edited. AC-6 is therefore
+   guarded twice: a template-state digest (`_V1_ORCHESTRATOR_SHA256`, which
+   moves on any legitimate body edit and must then be re-measured) and a
+   mechanical map-independence test that answers the actual leak question.
+
 Everything renders in-process through the real
 `transform_agent_content_for_provider` — no subprocess, no `sync --init`, so the
 test needs no CI workflow registration (spec N8).
@@ -23,6 +29,7 @@ Run: python -m pytest tests/test_opencode_v2_frontmatter_shape.py -q
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import re
 import sys
@@ -44,7 +51,7 @@ from lib.agent_sync import (  # noqa: E402
 from lib.frontmatter import parse_frontmatter_text  # noqa: E402
 from lib.log import SyncLog  # noqa: E402
 from lib.provider_transform import transform_agent_content_for_provider  # noqa: E402
-from lib.providers import load_providers_config  # noqa: E402
+from lib.providers import _apply_surface_aux_selection, load_providers_config  # noqa: E402
 
 _PROVIDER = "Opencode"
 _PROVENANCE_PREFIX = "<!-- agent-meta-provenance:"
@@ -87,12 +94,29 @@ _ALLOWED_KEYS = frozenset({
     "request",
 })
 
-#: AC-6: sha256 of the v1 `orchestrator` render at the PR-1 base commit
-#: (`ea1fb9c5`), measured in V0 on the unchanged tree (map still `v2: []`, so
-#: this IS the frozen v1 state). The v1 surface is frozen by contract
-#: (spec E13, `config/ai-providers.yaml:434-438`/`:548-550`).
+#: AC-6: sha256 of the v1 `orchestrator` render at template version **8.12.8**.
+#:
+#: This is a *template-state* pin, not a leak detector. The v1 surface is frozen
+#: by contract (spec E13, `config/ai-providers.yaml:434-438`/`:548-550`), but
+#: "frozen" means "the #1464 map does not reach it" — it never meant "the
+#: template body may not be edited". Any body edit to
+#: `agents/1-generic/orchestrator.md` moves this digest, and that is expected.
+#:
+#: Re-measure history:
+#: - `ea1fb9c5` (PR-1 base, `0fb82f57…`): the committed v1 state V0 measured.
+#: - 8.12.8 (`a0588c47…`): orchestrator §7 gated steps 1/3/6 on
+#:   `SUBAGENT_BACKGROUND_ALWAYS` (#1414/#1426 follow-up). The v1 render of
+#:   OpenCode evaluates the `{{else}}` branch, so the v1 *text* is unchanged —
+#:   only the raw conditional source plus the `version:` bump differ, because
+#:   this helper calls `transform_agent_content_for_provider` directly and
+#:   therefore never runs the variable-substitution stage. Measured on the
+#:   branch: base render vs HEAD render differ by exactly those lines.
+#:
+#: The leak question is answered separately and mechanically by
+#: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
+#: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "0fb82f5760de8ab8f6621a70c12143100c8b0a60f9c9b7abb2d806066c43244f"
+    "a0588c4761a3946656e8c0f032ec7c257b309e30945f43733621ce1cb4e45e84"
 )
 
 
@@ -250,18 +274,85 @@ def test_ac1464_5_prompt_mode_appears_exactly_where_the_template_has_it(tmp_path
 
 
 def test_ac1464_6_v1_render_is_byte_frozen(tmp_path):
-    """AC-6: the v1 surface must not move — the map has no v1 entry.
+    """AC-6: the v1 render is pinned for the CURRENT template state (8.12.8).
 
-    The digest is the v1 `orchestrator` render at the v1 base commit. A v1
-    change means the surface-scoped map leaked into the frozen path (spec R3).
+    Read the failure message as two questions, in this order:
+
+    1. **Did the template body change?** — the common case. The digest is a
+       template-state pin; a §-text edit, a version bump or a new `{{#if}}`
+       moves it and the pin must be re-measured (record why in
+       `_V1_ORCHESTRATOR_SHA256`).
+    2. **Did the map leak?** — answered by
+       `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map`, never by
+       this digest. A leak would mean the v2 provenance map changed how v1
+       strips frontmatter, and that test compares the v1 strip set with and
+       without the map.
+
+    So a new digest here is NOT a leak claim. This test's job is to make a
+    *silent* v1 change impossible, not to classify it.
     """
     template = _TEMPLATES["orchestrator"]
     content = _render("orchestrator", template, "v1", tmp_path / "orchestrator")
     digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
-    assert digest == _V1_ORCHESTRATOR_SHA256, (
-        "the v1 OpenCode render is frozen; a new digest means the #1464 map "
-        f"leaked into v1 (expected {_V1_ORCHESTRATOR_SHA256}, got {digest})"
-    )
+    if digest != _V1_ORCHESTRATOR_SHA256:
+        declared = _template_frontmatter(template).get("version")
+        # Distinguish the two causes instead of asserting one of them.
+        strip_keys = _v1_strip_fields(with_map=True)
+        map_leaked = strip_keys != _v1_strip_fields(with_map=False)
+        if map_leaked:
+            pytest.fail(
+                "the #1464 v2 strip map LEAKED into the v1 surface: "
+                f"v1 strip fields {strip_keys} differ from the map-free "
+                f"{_v1_strip_fields(with_map=False)} (spec R3). "
+                "Revert the map resolution for v1.")
+        pytest.fail(
+            "the v1 render changed because the TEMPLATE changed, not because "
+            f"of map leakage. Template version is now {declared!r}; the v1 "
+            "strip fields are identical with and without the v2 map "
+            f"(resolved: {strip_keys}), so this is a legitimate body/pin move. "
+            "Re-measure _V1_ORCHESTRATOR_SHA256 and record the reason there "
+            f"(expected {_V1_ORCHESTRATOR_SHA256}, got {digest}).")
+    assert digest == _V1_ORCHESTRATOR_SHA256
+
+
+def _v1_strip_fields(*, with_map: bool) -> list[str]:
+    """Resolved v1 ``frontmatter_strip_fields``, optionally with the map removed.
+
+    Loads the *raw* registry (no project overrides) and runs the real
+    ``_apply_surface_aux_selection`` on a copy, so the two runs differ only by
+    the presence of ``surface-provenance-strip-fields``.
+    """
+    raw = yaml.safe_load(
+        (_REPO_ROOT / "config" / "ai-providers.yaml").read_text(encoding="utf-8"))
+    providers = copy.deepcopy(raw.get("providers", raw))
+    entry = providers[_PROVIDER]
+    entry["surface-version"] = "v1"
+    if not with_map:
+        entry["agent-transform"].pop("surface-provenance-strip-fields", None)
+    _apply_surface_aux_selection(providers)
+    return list(entry.get("frontmatter_strip_fields") or [])
+
+
+def test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map():
+    """AC-6/R3: the real leak guard — the v2 map must not reach v1 at all.
+
+    The frozen digest above cannot answer the leak question (a template edit
+    moves it too). This test does: the v1 strip set is computed twice from the
+    raw registry, with and without ``surface-provenance-strip-fields``. Identical
+    results mean the map is surface-scoped as claimed; any difference means v1
+    lost or gained strip keys and the map leaked.
+    """
+    with_map = _v1_strip_fields(with_map=True)
+    without_map = _v1_strip_fields(with_map=False)
+    assert with_map == without_map, (
+        "the #1464 map must be v2-only: v1 strip fields resolve to "
+        f"{with_map} with the map and {without_map} without it")
+
+    # And the five #1464 keys are absent from v1 by construction, not by luck.
+    provenance_keys = {"version", "hint", "prompt_mode", "generated-from", "based-on"}
+    assert not (provenance_keys & set(with_map)), (
+        "v1 must not strip #1464 provenance keys "
+        f"(got {sorted(provenance_keys & set(with_map))})")
 
 
 def test_ac1464_6_v1_keeps_its_pre_existing_double_comment(tmp_path):
