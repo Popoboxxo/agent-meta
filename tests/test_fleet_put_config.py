@@ -202,13 +202,29 @@ class TestApplyConfigOps(unittest.TestCase):
                                      REMOTE_WRITE_ALLOWLIST)
 
     def test_traverse_non_mapping_raises_value_error(self) -> None:
-        for current in ({"model-overrides": "scalar"}, {"model-overrides": ["a"]},
-                        {"model-overrides": None}):
+        for current in ({"model-overrides": "scalar"}, {"model-overrides": ["a"]}):
             for op in (_set("model-overrides.developer"),
                        {"op": "delete", "path": "model-overrides.developer"}):
                 with self.subTest(current=current, op=op["op"]):
-                    with self.assertRaises(ValueError):
+                    with self.assertRaisesRegex(ValueError,
+                                                "path segment is not a mapping"):
                         apply_config_ops(current, [op], REMOTE_WRITE_ALLOWLIST)
+
+    def test_set_into_null_section_creates_mapping(self) -> None:
+        # issue #1407: an existing but empty section is treated like a missing
+        # one for ``set`` — the mapping is created instead of raising.
+        out = apply_config_ops({"model-overrides": None},
+                               [_set("model-overrides.developer")],
+                               REMOTE_WRITE_ALLOWLIST)
+        self.assertEqual(out, {"model-overrides": {"developer": "x"}})
+
+    def test_delete_through_null_section_raises(self) -> None:
+        # ``delete`` stays strict: a null section has no path to delete.
+        with self.assertRaisesRegex(ValueError, "path does not exist"):
+            apply_config_ops({"model-overrides": None},
+                             [{"op": "delete",
+                               "path": "model-overrides.developer"}],
+                             REMOTE_WRITE_ALLOWLIST)
 
     def test_input_not_mutated(self) -> None:
         current = {"dod-preset": "a", "model-overrides": {"developer": "x"}}
