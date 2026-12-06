@@ -2,11 +2,11 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-11-28 — 456 Dateien unter `docs/`, davon 438 Markdown-Dateien.
+- Stand: 2026-12-06 — 499 Dateien unter `docs/`, davon 480 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
-- Nicht-Markdown-Dateien (18; nicht einzeln indexiert): .gitkeep in adr, analysis, audits, concepts, conclusions, plans, reports, reviews, runbooks, specs, spikes, traceability; `guides/project.yaml.example`; `guides/ci/github-actions-sync-check.yml`; HTML/PNG in `ui/` (live-dashboard.html, favicon.png, admin-ui.html, agent-graph.html).
+- Nicht-Markdown-Dateien (19; nicht einzeln indexiert): .gitkeep in adr, analysis, audits, concepts, conclusions, plans, reports, reviews, runbooks, specs, spikes, traceability; `guides/project.yaml.example`; `guides/ci/github-actions-sync-check.yml`; HTML/PNG in `ui/` (live-dashboard.html, fleet-ui.html, favicon.png, admin-ui.html, agent-graph.html).
 
 ## Root-Dateien
 
@@ -184,7 +184,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (100)
+## specs (104)
 
 ### 2026-09
 
@@ -300,6 +300,10 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-11-28-perf-test-cycles-spec.md](specs/2026-11-28-perf-test-cycles-spec.md) | Testzyklen verkuerzen (Perf-PR) — Spec | APPROVED (User-Freigabe 2026-11-28) | 2026-11-28 |
 | [specs/2026-11-28-admin-setup-mode-spec.md](specs/2026-11-28-admin-setup-mode-spec.md) | Admin-UI Setup-Modus — Spec | APPROVED (User-Freigabe 2026-11-28) | 2026-11-28 |
 | [specs/2026-12-04-bugfix-wave-2-spec.md](specs/2026-12-04-bugfix-wave-2-spec.md) | Bugfix-Welle 2: Surface-Runtime-Gate + Label-Namespace (#1428, #1201) — Spec | APPROVED (2026-12-04) | 2026-12-04 |
+| [specs/2026-12-06-viz-origin-guard-spec.md](specs/2026-12-06-viz-origin-guard-spec.md) | Viz-Logger Origin/Host-Guard (#1272) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
+| [specs/2026-12-06-specpath-and-digest-spec.md](specs/2026-12-06-specpath-and-digest-spec.md) | Spec-Pfad sichtbar machen (deaktivierter Workflow) + Digest-Test-Konsolidierung (#1406, #1425) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
+| [specs/2026-12-06-fleet-f2-followups-spec.md](specs/2026-12-06-fleet-f2-followups-spec.md) | Fleet F2 Phase-4 Follow-ups (Rest) (#1407) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
+| [specs/2026-12-06-handoff-command-spec.md](specs/2026-12-06-handoff-command-spec.md) | `/handoff` — resumable Session-Prompt erzeugen (#1405) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
 
 ### ohne Datum
 
