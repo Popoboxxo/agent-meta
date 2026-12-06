@@ -1933,6 +1933,36 @@ def _sync_stage_drift_and_plugins(
             log.debug("plugin-probe", f"skipped: {type(exc).__name__}: {exc}")  # noqa: PLE1205
 
 
+def _report_spec_plan_locations(
+    agent_meta_root: Path, project_root: Path, config: dict, log: SyncLog,
+) -> None:
+    """Name the canonical specs dir always; warn once per legacy candidate.
+
+    ``log.note`` is unconditional because ``spec-plan-workflow.paths.specs``
+    is the only place the path is declared and the scaffold below is
+    seed-gated (#1406, AC-1406.3). The warnings reuse
+    :func:`check_spec_plan_locations`, so the sync and ``--validate`` cannot
+    drift apart. Never raises: a sync must not fail on a reporting line.
+    """
+    block = config.get("spec-plan-workflow")
+    paths_block = block.get("paths") if isinstance(block, dict) else None
+    paths = paths_block if isinstance(paths_block, dict) else {}
+    canonical = str(paths.get("specs") or "docs/specs")
+    log.note("spec-plan-workflow", f"canonical specs dir is {canonical}")
+
+    try:
+        from lib.consistency.spec_plan import check_spec_plan_locations
+
+        findings = check_spec_plan_locations(
+            project_root, config, agent_meta_root=agent_meta_root,
+        )
+    except Exception as exc:  # noqa: BLE001 — reporting must not break sync
+        log.debug("spec-plan-workflow", f"location check skipped: {exc}")
+        return
+    for finding in findings:
+        log.warn(f"{finding.file}: {finding.message} — {finding.suggestion}")
+
+
 def _sync_stage_knowledge_and_isolation(
     agent_meta_root: Path, project_root: Path, config: dict,
     providers: list, provider_config: dict, variables: dict,
@@ -1951,6 +1981,13 @@ def _sync_stage_knowledge_and_isolation(
     except SyncError as exc:
         print(f"\n  !!  Spec/plan scaffolding aborted: {exc}", file=sys.stderr)
         sys.exit(1)
+
+    # Canonical spec/plan locations (Issue #1406): name the canonical specs
+    # directory on EVERY sync, independent of the seed — with the workflow off
+    # the scaffold above only reports [SKIP], so the path would otherwise be
+    # invisible. Legacy documents additionally get one WARN per candidate;
+    # check_spec_plan_locations is the single counter (no second scan here).
+    _report_spec_plan_locations(agent_meta_root, project_root, config, log)
 
     # Generalized artifact scaffolding (Issue #1186, T8): runs in addition to
     # the backward-compatible spec/plan wrapper.

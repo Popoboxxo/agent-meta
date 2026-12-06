@@ -5649,19 +5649,24 @@ def test_ac_t4_fixtures_unchanged():
     A changed fixture invalidates every golden comparison downstream, so this
     is the guard for the whole plan — the expected digests are embedded
     literals and the check runs in-process (no subprocess).
+
+    Single owner of the digest comparison (#1425): the fixture-name set is
+    asserted here as well, and the mismatch text comes from
+    ``_fixture_digest_report`` so a drifted tree points at
+    ``scripts/rebaseline.py``.
+
+    Name kept as hygiene: AC-T4 is evaluated in-process
+    (``scripts/lib/rebaseline.py``), so this name is not a pin — but do not
+    rename it, the detector entry there would become misleading.
     """
-    fixtures_root = _REPO_ROOT / "tests" / "fixtures"
-    mismatched = []
-    for name, expected in _FIXTURE_TREES.items():
-        root = fixtures_root / name
-        assert root.is_dir(), f"missing golden fixture directory: {root}"
-        actual = _fixture_tree_sha256(root)
-        if actual != expected:
-            mismatched.append(f"{name}: expected {expected}, got {actual}")
-    assert mismatched == [], (
-        "golden fixtures changed (AC-T4 requires them frozen):\n"
-        + "\n".join(mismatched)
+    # Deliberate: an added/removed fixture tree must be a conscious change.
+    assert set(_FIXTURE_TREES) == {
+        "ac01-baseline", "slimming-golden", "compact-golden",
+    }
+    problems = _fixture_digest_report(
+        _REPO_ROOT / "tests" / "fixtures", _FIXTURE_TREES
     )
+    assert problems == [], "\n".join(problems)
 
 
 def _fixture_digest_report(fixtures_root: Path, expected: dict) -> list:
@@ -5683,18 +5688,6 @@ def _fixture_digest_report(fixtures_root: Path, expected: dict) -> list:
     return problems
 
 
-def test_fixture_tree_digests_consistent():
-    """#1375: every _FIXTURE_TREES literal equals the computed tree digest."""
-    # Deliberate: a added/removed fixture tree must be a conscious change here.
-    assert set(_FIXTURE_TREES) == {
-        "ac01-baseline", "slimming-golden", "compact-golden",
-    }
-    problems = _fixture_digest_report(
-        _REPO_ROOT / "tests" / "fixtures", _FIXTURE_TREES
-    )
-    assert problems == [], "\n".join(problems)
-
-
 def test_fixture_digest_mismatch_message_names_rebaseline(tmp_path):
     """#1375: a drifted tree is reported with a pointer to rebaseline.py."""
     src = _REPO_ROOT / "tests" / "fixtures" / "compact-golden"
@@ -5708,6 +5701,64 @@ def test_fixture_digest_mismatch_message_names_rebaseline(tmp_path):
     assert len(problems) == 1
     assert "scripts/rebaseline.py" in problems[0]
     assert "compact-golden" in problems[0]
+
+
+def test_ac_t4_drift_is_reported_by_the_consolidated_test(monkeypatch):
+    """AC-1425.2: the consolidated test itself reports drift, with the helper text.
+
+    Drives the drift *through* ``test_ac_t4_fixtures_unchanged`` instead of
+    ``_fixture_digest_report`` directly: a return to a private mismatch list
+    would keep the digest red but lose the ``scripts/rebaseline.py`` pointer,
+    and only this assertion catches that.
+    """
+    monkeypatch.setitem(
+        _FIXTURE_TREES, "compact-golden", "0" * 64,
+    )
+    with pytest.raises(AssertionError, match="scripts/rebaseline.py"):
+        test_ac_t4_fixtures_unchanged()
+
+
+def test_ac_t4_fixture_name_set_is_pinned(monkeypatch):
+    """AC-1425.3: an added fixture tree makes the consolidated test fail."""
+    monkeypatch.setitem(_FIXTURE_TREES, "extra-golden", "0" * 64)
+    with pytest.raises(AssertionError):
+        test_ac_t4_fixtures_unchanged()
+
+
+def test_ac_t4_single_digest_owner():
+    """AC-1425.1: exactly one test compares fixtured trees, via the helper.
+
+    Source/AST assertion instead of a ``grep`` counter: the counter also
+    matched the pre-consolidation state, so it separates nothing. This pins
+    the *shape* — one function that calls ``_fixture_digest_report`` and also
+    asserts ``set(_FIXTURE_TREES)`` — and that its name is
+    ``test_ac_t4_fixtures_unchanged``.
+    """
+    source = Path(__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    # Built by concatenation so this test's own source does not match.
+    helper_call = "_fixture_digest" + "_report("
+    name_set = "set(" + "_FIXTURE_TREES)"
+    owners = []
+    for node in tree.body:
+        if not isinstance(node, ast.FunctionDef) or not node.name.startswith("test_"):
+            continue
+        body_src = ast.get_source_segment(source, node) or ""
+        if helper_call in body_src and name_set in body_src:
+            owners.append(node.name)
+    assert owners == ["test_ac_t4_fixtures_unchanged"]
+
+
+def test_ac_t4_status_is_active_not_not_applicable():
+    """AC-1425.6: AC-T4 is evaluated in-process and must resolve to ``ok``.
+
+    ``_ac_t4_status`` catches every import exception of this ~5800-line test
+    module and returns ``"n/a"``; ``"n/a"`` is not drift, so a broken rewrite
+    would silently disable AC-T4 detection behind a green ``--check-only``.
+    """
+    from lib.rebaseline import _ac_t4_status
+
+    assert _ac_t4_status(_REPO_ROOT) == "ok"
 
 
 # --- AC coverage + provider agnosticism meta-tests (Task 31, AC-T3/AC-T6) ----

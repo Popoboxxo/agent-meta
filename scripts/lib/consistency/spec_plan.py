@@ -44,6 +44,15 @@ _DEFAULT_SPECS_DIR = "docs/specs"
 _DEFAULT_PLANS_DIR = "docs/plans"
 _DEFAULT_SPIKES_DIR = "docs/spikes"
 
+#: Framework-owned conventions; deliberately NOT read from
+#: ``artifact-locations.legacy[]`` (that list serves the ``legacy-write``
+#: baseline check and has different semantics — two consumers would drift).
+LEGACY_SPEC_DIRS: tuple[str, ...] = (
+    "docs/superpowers/specs",
+    "docs/specifications",
+    "docs/design",
+)
+
 # Template name patterns (design §5.1 M6-cr): a file is a workflow artifact only
 # when it matches exactly one of these; anything else is legacy (WARNING).
 _SPIKE_RE = re.compile(r".*-spike\.md$")
@@ -208,6 +217,77 @@ def check_spec_plan_workflow(
     from .checkpoint_tracking import check_checkpoint_references
     findings.extend(check_checkpoint_references(project_root, plans))
     return findings
+
+
+def check_spec_plan_locations(
+    project_root: Path,
+    config: dict | None = None,
+    *,
+    agent_meta_root: Path | None = None,
+) -> list[Finding]:
+    """Report spec documents that live in a known legacy location.
+
+    Runs against the **consumer project** (``project_root``), unlike the rest
+    of this module: the framework checkout only provides the seed
+    (``agent_meta_root``). Fires only when the resolved Plan-Modus seed is
+    ``false`` — the state the issue describes; with the workflow active the
+    legacy tree is a normal, configured location and reporting it would be
+    noise (AC-1406.4).
+
+    Fail-closed, fail-soft: without a config or without ``agent_meta_root``
+    the seed cannot be proven, so nothing is reported (no ``raise``). A
+    missing or unreadable candidate directory yields no finding as well; only
+    top-level ``.md`` files are counted, never their content.
+    """
+    project_root = Path(project_root)
+    if not isinstance(config, dict) or agent_meta_root is None:
+        return []
+    root = Path(agent_meta_root)
+    try:
+        dod = _resolve_dod(config, root)
+        bundle = _spec_plan_bundle(config, root, dod)
+    except Exception:  # noqa: BLE001 — unprovable state must not raise
+        return []
+    if bundle.get("consistency-noop", True):
+        return []
+
+    block = config.get(_WORKFLOW_BLOCK)
+    block = block if isinstance(block, dict) else {}
+    paths_block = block.get("paths")
+    paths = paths_block if isinstance(paths_block, dict) else {}
+    canonical = str(paths.get("specs") or _DEFAULT_SPECS_DIR)
+
+    findings: list[Finding] = []
+    for legacy in LEGACY_SPEC_DIRS:
+        if Path(legacy) == Path(canonical):
+            continue
+        count = _count_top_level_md(project_root / legacy)
+        if not count:
+            continue
+        findings.append(
+            Finding(
+                Severity.WARNING,
+                "spec_plan_legacy_location",
+                _rel(project_root, project_root / legacy),
+                f"{count} spec document(s) in '{legacy}'; canonical is "
+                f"'{canonical}'",
+                suggestion=(
+                    f"set spec-plan-workflow.paths.specs: {canonical} or migrate "
+                    "the files; legacy locations are never adopted automatically"
+                ),
+            )
+        )
+    return findings
+
+
+def _count_top_level_md(directory: Path) -> int:
+    """Count top-level ``*.md`` files, treating an unreadable dir as empty."""
+    try:
+        if not directory.is_dir():
+            return 0
+        return sum(1 for path in directory.glob(*_DEFAULT_INCLUDE) if path.is_file())
+    except OSError:
+        return 0
 
 
 def _load_config(project_root: Path) -> dict:

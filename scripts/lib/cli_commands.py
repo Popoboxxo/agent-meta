@@ -160,12 +160,22 @@ def resolve_test_repo_path(config: dict, project_root: Path, log: SyncLog) -> Pa
     return resolved
 
 
-def _run_consistency_checks(agent_meta_root: Path) -> int:
+def _run_consistency_checks(
+    agent_meta_root: Path,
+    *,
+    project_root: Path | None = None,
+    config: dict | None = None,
+) -> int:
     """Run the full agent-meta consistency-check suite over the sources.
 
     Reuses the runner in scripts/consistency-check.py (loaded via importlib
     because the filename contains a hyphen). Prints the human-readable report
     and returns the number of ERROR-severity findings (0 = no errors).
+
+    ``agent_meta_root`` is the framework checkout; ``project_root``/``config``
+    are the consumer project (identical in a self-hosted checkout, different
+    under a submodule). Checks that read project files need both roots — see
+    #1406.
     """
     import importlib.util
 
@@ -182,7 +192,8 @@ def _run_consistency_checks(agent_meta_root: Path) -> int:
     from lib.consistency.report import Severity, print_report
 
     findings = module.run_checks(agent_meta_root, changed_only=False,
-                                 specific_file=None, include_temp_literals=False)
+                                 specific_file=None, include_temp_literals=False,
+                                 project_root=project_root, config=config)
     print_report(findings, agent_meta_root, changed_only=False)
     return sum(1 for f in findings if f.severity == Severity.ERROR)
 
@@ -1846,7 +1857,9 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
         # Consistency checks always run (no test repo required). These validate
         # agent templates, cross-references, dual-tree parity and handoff
         # contracts against the agent-meta sources themselves.
-        consistency_errors = _run_consistency_checks(agent_meta_root)
+        consistency_errors = _run_consistency_checks(
+            agent_meta_root, project_root=project_root, config=config,
+        )
     else:
         consistency_errors = 0
         print("[INFO] source consistency checks skipped (--validate-config-only); "
