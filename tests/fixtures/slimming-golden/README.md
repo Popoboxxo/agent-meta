@@ -226,3 +226,17 @@ normalization table, `compact-golden` and every other body byte are unchanged. N
 whitelist was weakened. This wave did **not** touch `standalone/agents/orchestrator.md`,
 `compact-golden/orchestrator.md` or the topology goldens (the #1426 `{{else}}` branch renders
 byte-identically). AC-T4 digest recomputed with `_fixture_tree_sha256`.
+
+## Diff manifest — #1390 small-wins wave second rebaseline (2026-12-06)
+
+**Reason:** the review findings on the small-wins wave moved `agents/1-generic/orchestrator.md`
+to 8.12.8 (BARRIER steps 1, 3 and 6 gated on `SUBAGENT_BACKGROUND_ALWAYS`), so the
+orchestrator golden moved again after the first #1390 entry above. Exactly one golden
+changed, re-derived from the real per-role sync render with the documented inverse ports
+(frozen meta tokens `1.2.0-beta.2` / `2026-09-13`, the `{{PYTEST_BASETEMP}}` token and the
+stripped `{{AUTO_COMMIT_BLOCK}}` tail). The diff is the two frontmatter pins
+(`version:` 8.12.7 -> 8.12.8, `generated-from: …@8.12.8`) only — Claude renders the
+`{{else}}` branch of all three gated steps byte-identically, so every body byte is
+unchanged. The other 57 goldens, `_GOLDEN_ROLE_COUNT` (58), the normalization table and
+`compact-golden`'s agent list are unchanged. No assertion or whitelist was weakened.
+AC-T4 digest recomputed with `_fixture_tree_sha256`.

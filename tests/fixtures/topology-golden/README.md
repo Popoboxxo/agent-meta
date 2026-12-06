@@ -151,3 +151,20 @@ property; `description`/`title`/`enum` values are explicitly out of scope
 
 Regenerate the `.md` goldens only with the helper above (a documented reason
 belongs in the test module's docstring). Do not hand-edit them.
+
+Rebaseline (issue #1390 small-wins wave, 2026-12-06): `agents/1-generic/orchestrator.md`
+8.12.7 -> 8.12.8 gates BARRIER steps 1, 3 and 6 on `SUBAGENT_BACKGROUND_ALWAYS`.
+Claude renders the `{{else}}` branch byte-identically, so the two Claude fixtures
+(`orchestrator.declared-primary.md`, `orchestrator.declared-subagent.md`) move by the
+two release pins only. Opencode renders the background branch, so both Opencode
+fixtures additionally take the three §7 step lines:
+
+- `orchestrator.derived-primary.opencode.md`: regenerated via `render_orchestrator`
+  (`topology=_UNSET`, `active_set={"orchestrator"}`) — the provenance pins and the
+  three §7 steps.
+- `orchestrator.unset-derived-subagent.opencode.md`: body regenerated via
+  `render_orchestrator` (`topology=_UNSET`, empty ActiveSet) as the body-identity
+  contract requires; the provenance pins stay frozen at the declared 8.11.1
+  baseline, so only the three §7 step lines change.
+
+No other fixture, no other body line and no `schema-property-paths.json` entry moved.
