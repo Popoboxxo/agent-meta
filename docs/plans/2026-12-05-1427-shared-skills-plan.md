@@ -1,7 +1,7 @@
 ---
 pipeline_stages:
   implement: 1          # Stage `implement` (plan-driven) -> Schritt 1 = Task 1 (Agent: senior-developer); Tasks 1-8 sind der PR-Umfang von #1427
-status: geplant
+status: umgesetzt
 date: 2026-12-05
 klasse: L
 branch: fix/shared-skills-1427-2026-12-05
@@ -93,7 +93,12 @@ anpassen statt einfrieren.
   Renderer dort importiert und geprüft wird),
   `tests/test_runtime_gate_wiring.py` (T2 — von der Spec als „Additional verification
   duty" benannt) und `tests/test_opencode_v2_surface.py` (abgeleiteter Golden-Digest,
-  Annahme 4). Das ergibt 19 geänderte Dateien. Kein `config/ai-providers.yaml`, kein
+  Annahme 4). Das sind 19 deklarierte Dateien, dazu `tests/test_shared_skills_wiring.py`
+  (im T5-Review ergänzt: die Spec vergibt T14 die `variables`-Plumbing-Note und §C1.7
+  verbietet `None` als Gate-Aufruf), die Plan- und Spec-Dokumente sowie eine von
+  `scripts/rebaseline.py` angehängte Zeile in `.meta-config/rebaseline-log.jsonl`
+  (dokumentiert in `docs/howto/rebaseline.md`, Präzedenz `fab3f7aa`) — zusammen 23
+  Einträge, davon 20 Code-/Config-/Test-Dateien. Kein `config/ai-providers.yaml`, kein
   `config/provider-capabilities.yaml`, kein `sync_pipeline.py`-`provider_variables`, kein
   `.meta-config/context-hashes.json`, kein `VERSION`/`CHANGELOG.md`, keine
   Golden-Fixtures `slimming-golden`/`compact-golden`.
@@ -258,7 +263,7 @@ gitignorierte Verzeichnisse. Kein Provider-Literal in neuen Assertions.
 **Agent:** senior-developer
 **Depends on:** —
 
-- [ ] Step 1: Tests schreiben (rot) in `tests/test_shared_skills_targets.py`:
+- [x] Step 1: Tests schreiben (rot) in `tests/test_shared_skills_targets.py`:
   `test_shared_skills_dirs_returns_only_two_plus_claimants` (T3-Form),
   `test_single_provider_is_not_shared` (T4-Form: `{"ai-providers": ["Codex"]}` →
   `skills_dir_is_shared` False), `test_partially_migrated_registry_is_order_independent`
@@ -267,10 +272,10 @@ gitignorierte Verzeichnisse. Kein Provider-Literal in neuen Assertions.
   `test_malformed_input_never_raises` (`None`, `[]`, `{"Gemini": "x"}`, fehlendes
   `skills_dir`), `test_effective_entry_for_render_is_idempotent` (zweifach angewandt ==
   einfach), `test_effective_entry_for_render_returns_non_mapping_unchanged`.
-- [ ] Step 2: Rot belegen:
+- [x] Step 2: Rot belegen:
   `python3 -m pytest -q tests/test_shared_skills_targets.py --basetemp=$PYTEST_BASETEMP-t1-red`
   (erwartet `ModuleNotFoundError`/`ImportError`).
-- [ ] Step 3: Implementieren. Regeln aus Spec §A1 wörtlich: (a) effektive
+- [x] Step 3: Implementieren. Regeln aus Spec §A1 wörtlich: (a) effektive
   Provider-Menge über `resolve_providers` (nicht `is_provider_active` allein), `[]` bei
   `TypeError`/`ValueError`; (b) **jeder** Eintrag wird selbst über
   `resolve_discovery_paths` aufgelöst, der Caller-Eintrag ist **nicht** autoritativ
@@ -279,14 +284,14 @@ gitignorierte Verzeichnisse. Kein Provider-Literal in neuen Assertions.
   ≥ 2 verschiedenen Providern, Provider-Liste sortiert; (e) unbekannter Provider →
   `False`; (f) nie werfen; (g) kein Modul-Cache. `_effective_entry_for_render(pc)` ist
   der **einzige** Auflösungs-Seam (IC-9), non-mapping → unverändert zurück.
-- [ ] Step 4: Grün + Neutralitätsbeweis:
+- [x] Step 4: Grün + Neutralitätsbeweis:
   `python3 -m pytest -q tests/test_shared_skills_targets.py --basetemp=$PYTEST_BASETEMP-t1-green`,
   dann `grep -rn "shared_skills" scripts/` → **nur**
   `scripts/lib/shared_skills.py` (kein Import in `rules.py`/`cli_commands.py`); dieser
   Nachweis ist die Zusicherung „noch kein Verhalten geändert".
-- [ ] Step 5: `python3 scripts/sync.py --check` (Exit 0, kein Diff) und
+- [x] Step 5: `python3 scripts/sync.py --check` (Exit 0, kein Diff) und
   `python3 scripts/sync.py --validate` (Exit 0).
-- [ ] Step 6: Commit `feat(sync): add shared skills target predicate`.
+- [x] Step 6: Commit `feat(sync): add shared skills target predicate`.
 
 **Acceptance:** Neue Testdatei grün; `resolve_skills_targets` liefert für
 `{Codex: raw, Gemini: raw}` mit `antigravity` genau einen Shared-Pfad
@@ -309,7 +314,7 @@ zweite Discovery-Auflösung, alle sieben IC-Randfälle durch je einen Test beleg
 **Agent:** senior-developer
 **Depends on:** —
 
-- [ ] Step 0 (**Blast Radius zuerst, vor jeder Änderung**): Baseline einfrieren —
+- [x] Step 0 (**Blast Radius zuerst, vor jeder Änderung**): Baseline einfrieren —
   (a) Render-Snapshot des In-Repo-Syncs nach
   `/tmp/opencode/1427-render-t2-before.txt` (Kommandoblock oben), (b) Pytest-Baseline
   der 8 Re-Verify-Dateien mit `--basetemp=$PYTEST_BASETEMP-t2-before`:
@@ -326,7 +331,7 @@ zweite Discovery-Auflösung, alle sieben IC-Randfälle durch je einen Test beleg
   `test_embed_rules_channel.py`) — die Liste der Spec ist **nicht** erschöpfend, sondern
   Ausgangspunkt. Ein rotes Ergebnis in dieser Baseline ist eine vorbestehende Rotstelle:
   **STOP**, melden, nicht in Task 2 hineinrechnen.
-- [ ] Step 1: Neuen Test (rot) in `tests/test_runtime_gate_wiring.py` ergänzen — die
+- [x] Step 1: Neuen Test (rot) in `tests/test_runtime_gate_wiring.py` ergänzen — die
   Spec (§Blast Radius, „Additional verification duty") benennt genau diese Datei als
   den Ort, an dem die nun geweakene Prämisse sichtbar gemacht wird; kein zweiter
   Test-Sitz für denselben Seam:
@@ -341,19 +346,19 @@ zweite Discovery-Auflösung, alle sieben IC-Randfälle durch je einen Test beleg
   `test_tier_vars_reach_rule_render` (`:182-192`) bleibt bestehen und wird um einen
   Docstring-Satz ergänzt, der auf den neuen Invarianten-Ort zeigt (Spec: „no behaviour
   assertion changes").
-- [ ] Step 2: Rot belegen (`$PYTEST_BASETEMP-t2-red`).
-- [ ] Step 3: Implementieren — genau der Spec-Block §A2.2: die beiden Helper zu dem
+- [x] Step 2: Rot belegen (`$PYTEST_BASETEMP-t2-red`).
+- [x] Step 3: Implementieren — genau der Spec-Block §A2.2: die beiden Helper zu dem
   bereits vorhandenen funktionslokalen `from .providers import load_provider_capabilities,
   load_providers_config` (`rules.py:280`) hinzufügen; Registry-Fallback **nur** bei `None`
   (`load_providers_config(agent_meta_root, config)`, nicht die profil-lose Variante von
   `:292`); `provider_vars.update(runtime_gate_vars(pc, registry.get(provider, {}),
   config, tier=tier))`. Beide Call-Sites (`:540-543`, `:631`) übergeben die bereits
   gehaltene Registry als `provider_config=provider_config`. Kein weiterer Hunk.
-- [ ] Step 4: Byte-Identität beweisen: Render-Snapshot „after" und `diff -u` gegen
+- [x] Step 4: Byte-Identität beweisen: Render-Snapshot „after" und `diff -u` gegen
   „before" → **leer**. `python3 scripts/sync.py --check` → Exit 0. Dann die Pytest-Liste
   aus Step 0 mit `$PYTEST_BASETEMP-t2-after` wiederholen. Jede Abweichung ist Evidenz
   gegen die Byte-Identität (**R13**): melden, Test nicht anpassen.
-- [ ] Step 5: Commit `refactor(rules): resolve runtime gate tier inside rule vars`.
+- [x] Step 5: Commit `refactor(rules): resolve runtime gate tier inside rule vars`.
 
 **Acceptance:** `diff` der beiden Render-Snapshots leer; alle 9 + 5 Testdateien aus Step 0
 vor/nach identisch grün; `--check` Exit 0; der neue Test zeigt `GATE_*` auch bei
@@ -384,10 +389,10 @@ ab Task 4 gilt Spec §Rollback Punkt 2 (beide oder keines).
 **Agent:** senior-developer
 **Depends on:** 1, 2
 
-- [ ] Step 1: Render-Snapshot „before" nach
+- [x] Step 1: Render-Snapshot „before" nach
   `/tmp/opencode/1427-render-t3-before.txt` (Kommandoblock) — das ist der
   Abnahmemaßstab für Byte-Identität.
-- [ ] Step 2: Tests schreiben (rot):
+- [x] Step 2: Tests schreiben (rot):
   - `tests/test_skill_channel_write_text.py`:
     `test_write_skill_channel_text_matches_write_skill_channel_rule_bytes` (gleicher
     Stem/Inhalt → identische Datei-Bytes), `test_write_skill_channel_text_log_lines_are_identical`
@@ -400,8 +405,8 @@ ab Task 4 gilt Spec §Rollback Punkt 2 (beide oder keines).
     das ist die Vorstufe von T14 für die private Provider-Menge,
     `test_render_skill_channel_bodies_returns_empty_without_lazy_channel`,
     `test_render_skill_channel_bodies_emits_no_log_action`.
-- [ ] Step 3: Rot belegen (`$PYTEST_BASETEMP-t3-red`).
-- [ ] Step 4: Implementieren:
+- [x] Step 3: Rot belegen (`$PYTEST_BASETEMP-t3-red`).
+- [x] Step 4: Implementieren:
   (a) `render_skill_channel_bodies` in `rules.py` — Reihenfolge exakt §C1.2:
   `lazy_skill_channel`-Gate + `skills_dir`-Guard (`:526-536`), `_merged_rule_vars`
   (`:540-543`), Effektiv-Eintrag via lazy `from .shared_skills import
@@ -413,11 +418,11 @@ ab Task 4 gilt Spec §Rollback Punkt 2 (beide oder keines).
   unverändert. (c) `write_skill_channel_text` in `skill_channel.py` extrahiert den
   Schreib-/Log-Rumpf von `write_skill_channel_rule` (`:92-116`) **verbatim**;
   `write_skill_channel_rule` bleibt für seine anderen vier Caller unverändert.
-- [ ] Step 5: Byte-Identität: Render-Snapshot „after", `diff -u` gegen „before" →
+- [x] Step 5: Byte-Identität: Render-Snapshot „after", `diff -u` gegen „before" →
   **leer**. `python3 scripts/sync.py --check` → Exit 0.
-- [ ] Step 6: Grün:
+- [x] Step 6: Grün:
   `python3 -m pytest -q tests/test_skill_channel_write_text.py tests/test_rules_skill_channel.py tests/test_embed_rules_channel.py tests/test_managed_index_alignment.py --basetemp=$PYTEST_BASETEMP-t3-green`
-- [ ] Step 7: Commit `refactor(rules): extract a single skill channel renderer`.
+- [x] Step 7: Commit `refactor(rules): extract a single skill channel renderer`.
 
 **Acceptance:** Render-Snapshot-Diff leer; `--check` Exit 0; Renderer-Dict ==
 Datei-Bytes in `tmp_path`; `write_skill_channel_rule`-Caller (`mcp.py`,
@@ -448,7 +453,7 @@ fängt es. Rollback: Commit allein zurücknehmen; keine Datenmigration.
 **Agent:** senior-developer
 **Depends on:** 1, 3
 
-- [ ] Step 1: Tests schreiben (rot):
+- [x] Step 1: Tests schreiben (rot):
   - `tests/test_rule_variables.py:38` **invertieren** (nicht löschen): neuer Test
     `test_lifecycle_tasks_rule_has_no_provider_scoped_pending_tasks_placeholder` —
     Regeltext enthält **kein** `{{PENDING_TASKS_FILE}}` und keinen Provider-Pfad
@@ -466,10 +471,10 @@ fängt es. Rollback: Commit allein zurücknehmen; keine Datenmigration.
     beide Bodies über `render_skill_channel_bodies` rendern; assertiert Byte-Gleichheit
     für `a2a-delegation-gates` und `lifecycle-tasks` und
     `"{{" not in body`.
-- [ ] Step 2: Rot belegen (`$PYTEST_BASETEMP-t4-red`): erwartet mindestens eine
+- [x] Step 2: Rot belegen (`$PYTEST_BASETEMP-t4-red`): erwartet mindestens eine
   divergierende Body-Gleichheit (`GATE_NEUTRAL` fehlt) und der invertierte
   `test_rule_variables`-Test grün-mit-alter-Regel → rot.
-- [ ] Step 3: Implementieren:
+- [x] Step 3: Implementieren:
   - `rules.py`: im Renderer **nach** `_merged_rule_vars` und vor
     `collect_rule_sources`/Substitution:
     `targets = resolve_skills_targets(config, provider_config, agent_meta_root)`;
@@ -481,15 +486,15 @@ fängt es. Rollback: Commit allein zurücknehmen; keine Datenmigration.
     pending-tasks-Datei?".
   - `config/rules-presets.yaml:134`: `skill-description: "Use at session start or when
     a pending-tasks file exists — covers pending-task handling."`
-- [ ] Step 4: Grün: T2-Test, `test_rule_variables.py`, `test_rules_skill_channel.py`,
+- [x] Step 4: Grün: T2-Test, `test_rule_variables.py`, `test_rules_skill_channel.py`,
   `test_rules_required_suffix.py`, `test_continue_rule_frontmatter.py` mit
   `--basetemp=$PYTEST_BASETEMP-t4-green`.
-- [ ] Step 5: Neutralitäts-Nachweis im Self-Host-Render: Render-Snapshot „after" und
+- [x] Step 5: Neutralitäts-Nachweis im Self-Host-Render: Render-Snapshot „after" und
   `diff` gegen `/tmp/opencode/1427-render-t3-before.txt` — erwartet **Änderungen genau
   in** `<provider>/lifecycle-tasks/SKILL.md` für Claude/Gemini/Opencode (Body ohne
   Platzhalter) und **keine** Änderung an `a2a-delegation-gates` (kein Shared-Target im
   Self-Host). Jede weitere Abweichung ist ein Befund.
-- [ ] Step 6: Commit `fix(rules): neutralise shared skill bodies for co-located providers`.
+- [x] Step 6: Commit `fix(rules): neutralise shared skill bodies for co-located providers`.
 
 **Acceptance:** T2 grün (zwei kollidierende Stems byte-identisch, kein `{{` im Body);
 invertierter `test_rule_variables`-Test grün; T7-Test grün; Self-Host-
@@ -519,7 +524,7 @@ verboten (Spec §Rollback 2).
 **Agent:** senior-developer
 **Depends on:** 1, 3, 4
 
-- [ ] Step 1: Tests schreiben (rot) in `tests/test_shared_skills_conflict.py`:
+- [x] Step 1: Tests schreiben (rot) in `tests/test_shared_skills_conflict.py`:
   T1 (synthetische Registry, divergente Bodies → genau ein
   `Finding(ERROR, "shared-skills-conflict")`), T3 (disjunkte `skills_dir`s → `[]`),
   T4 (ein Provider → nicht shared), T5 (Stem nur bei einem Anbieter → kein Finding),
@@ -536,26 +541,26 @@ verboten (Spec §Rollback 2).
   Fixture existiert, auf der Finding-Liste assertieren und das im Docstring sagen),
   T11 (kein `channel: skill`-Stem der Presets referenziert `PIPELINE_DETAILS_DIR`
   oder `ROUTING_DETAILS_PATH`).
-- [ ] Step 2: Rot belegen (`$PYTEST_BASETEMP-t5-red`).
-- [ ] Step 3: Implementieren — Modul nach IC-8/§C1.3: pro Pfad aus
+- [x] Step 2: Rot belegen (`$PYTEST_BASETEMP-t5-red`).
+- [x] Step 3: Implementieren — Modul nach IC-8/§C1.3: pro Pfad aus
   `shared_skills_dirs(targets)` jeden Anbieter rendern, **Schnittmenge** der Stems
   byte-weise vergleichen, ein ERROR je `(path, stem)`; unrenderable Claimant → ein
   ERROR je `(path, provider)`; `file="config/ai-providers.yaml"`; Meldung nennt
   ausdrücklich den Rule-Channel-Scope; Eingabedefekte → `[]` bzw. Stem überspringen;
   `SyncError` aus dem Render **nicht** schlucken.
-- [ ] Step 4: Verdrahtung in `scripts/lib/cli_commands.py` nach
+- [x] Step 4: Verdrahtung in `scripts/lib/cli_commands.py` nach
   `check_surface_tool_names` (`:1949-1950`), exakt §C1.7: neuer Name
   `_shared_provider_config = _load_shared_registry(agent_meta_root, config)` (profil-
   angewandt; **nicht** das profil-lose `_provider_config` von `:1894` wiederverwenden),
   `try/except Exception` mit `{}` (Präzedenz `:1944-1948`), Aufruf mit
   `ctx.variables` und `ctx.active_set`.
-- [ ] Step 5: Grün (`$PYTEST_BASETEMP-t5-green`) inkl. T14-Vergleich, dann
+- [x] Step 5: Grün (`$PYTEST_BASETEMP-t5-green`) inkl. T14-Vergleich, dann
   `python3 scripts/sync.py --validate` → Exit 0 und **keine** `shared-skills-conflict`-Zeile
   im Self-Host-Report (kein Shared-Target).
-- [ ] Step 6: Laufzeit messen (R3): `time python3 scripts/sync.py --validate` und die
+- [x] Step 6: Laufzeit messen (R3): `time python3 scripts/sync.py --validate` und die
   Zahl im Commit-Body nennen; erwartet deutlich unter 1 s Zusatz für 9 Provider × 23
   Stems.
-- [ ] Step 7: Commit `feat(validate): fail on divergent bodies in a shared skills dir`.
+- [x] Step 7: Commit `feat(validate): fail on divergent bodies in a shared skills dir`.
 
 **Acceptance:** Alle T-Tests grün; T12 beweist „grün **wegen** der Auflösung" (ungepatcht
 0 Findings, gepatchter Seam genau 1); T15 beweist „grün **wegen** Bundle + Overlay";
@@ -584,7 +589,7 @@ Rollback: Commit zurücknehmen; der Gate verschwindet, `--validate` bleibt sonst
 **Agent:** tester
 **Depends on:** —
 
-- [ ] Step 1 (**messen, nicht annehmen**): Wegwerf-Skript unter
+- [x] Step 1 (**messen, nicht annehmen**): Wegwerf-Skript unter
   `/tmp/opencode/1427-collision-probe.py` (nicht im Repo) berechnet über alle neun
   Provider × (`None` + deklarierte Surface-Profile) für `_COLLISION_PATH_KEYS` die Menge
   `{path: {provider_a, provider_b}}` und gibt sie sortiert aus. Ergebnis im Task-Log festhalten und
@@ -603,7 +608,7 @@ Rollback: Commit zurücknehmen; der Gate verschwindet, `--validate` bleibt sonst
   Pfade (`hooks_dir .agents/hooks:319`, `hooks_config_file .agents/hooks.json:320`)
   sind Top-Level-Einzelansprüche und nicht discovery-gesteuert. Erwartete Menge daher
   `{".agents/skills": {"Codex","Gemini"}}`; jede Abweichung ist ein Befund.
-- [ ] Step 2: Tests schreiben (rot): `_collect_sweep_paths` auf aufgelöste Pfade
+- [x] Step 2: Tests schreiben (rot): `_collect_sweep_paths` auf aufgelöste Pfade
   umstellen (Name und Rückgabeform bleiben), `_surface_variants`/`_resolved_entry`
   ergänzen, Aufrufstellen `:168-180` unverändert lassen. `_DOCUMENTED_SHARED_PATHS`
   einführen; der Sweep scheitert in **drei** Richtungen: unbekannter Pfad, falsche
@@ -611,17 +616,17 @@ Rollback: Commit zurücknehmen; der Gate verschwindet, `--validate` bleibt sonst
   `test_documented_shared_paths_have_no_stale_entries`,
   `test_collision_sweep_ignores_allowlisted_shared_path_and_fails_elsewhere`
   (synthetische Owners-Map).
-- [ ] Step 3: `test_codex_cross_tool_skills_dir_is_codex_only`
+- [x] Step 3: `test_codex_cross_tool_skills_dir_is_codex_only`
   (`:205-213`) umschreiben zu
   `test_codex_cross_tool_skills_dir_is_a_documented_shared_path`: `Codex.skills_dir ==
   ".agents/skills"`; aufgelöste Claimants exakt `["Codex", "Gemini"]` (Gemini nur via
   `antigravity`); `_DOCUMENTED_SHARED_PATHS == {".agents/skills": {"Codex","Gemini"}}`.
   Alle anderen Assertions der Datei bleiben (`:168-180`, `:183-192`, `:195-202`).
-- [ ] Step 4: Grün: `python3 -m pytest -q tests/test_provider_hooks_config.py
+- [x] Step 4: Grün: `python3 -m pytest -q tests/test_provider_hooks_config.py
   tests/test_gemini_profiles.py --basetemp=$PYTEST_BASETEMP-t6-green` (letztere, weil
   `:180` die `.agents/skills`-Auflösung pinnt — die beiden Tests dürfen sich nicht mehr
   widersprechen).
-- [ ] Step 5: Commit `test(providers): sweep resolved surfaces for path collisions`.
+- [x] Step 5: Commit `test(providers): sweep resolved surfaces for path collisions`.
 
 **Acceptance:** Sweep sieht `.agents/skills → {Codex, Gemini}` (nur unter
 `antigravity`); drei Fehlerrichtungen durch je einen Test belegt; stale-Guard-Test grün;
@@ -653,7 +658,7 @@ Produces die sieben D1-Punkte inkl. Default-Profil-Caveat.
 **Agent:** technical-writer
 **Depends on:** —
 
-- [ ] Step 1: In `docs/providers/multi-provider.md` (Abschnitt `## Stale-Tracking`,
+- [x] Step 1: In `docs/providers/multi-provider.md` (Abschnitt `## Stale-Tracking`,
   `:523-555`) einen Unterabschnitt „Geteiltes Skills-Verzeichnis" für die sieben
   D1-Punkte ergänzen: (1) ein `.agent-meta-managed` pro physischem Verzeichnis, nicht
   pro Provider; (2) jeder Writer merged nur in seinem Stem-Namespace; (3) die Union
@@ -667,17 +672,17 @@ Produces die sieben D1-Punkte inkl. Default-Profil-Caveat.
   die sequenzierte Schließung; (7) Erkennung ist `--validate`
   (`shared-skills-conflict`), Scope = Rule-Channel-Stems, und
   `_DOCUMENTED_SHARED_PATHS` ist die maschinenlesbare Kopie von Punkt 5.
-- [ ] Step 2: In `docs/providers/codex.md` Querverweise von der Skills-Zeile (`:57`) und
+- [x] Step 2: In `docs/providers/codex.md` Querverweise von der Skills-Zeile (`:57`) und
   dem Skills-Abschnitt (`:127`, `:237`) auf `Gemini`/`antigravity` als Co-Claimant plus
   der Default-Profil-Caveat in **einem** Satz. Kurz halten — das Modell lebt an einer
   Stelle.
-- [ ] Step 3: Prüfen, dass kein Link ins Leere zeigt:
+- [x] Step 3: Prüfen, dass kein Link ins Leere zeigt:
   `python3 -m pytest -q tests/ --collect-only` ist hier nicht nötig; stattdessen
   `grep -n "shared-skills-conflict\|multi-provider.md\|codex.md" docs/providers/*.md`
   und die Datei:Zeile-Referenzen gegen den Baum verifizieren
   (`scripts/lib/skills.py:57-87`, `sync_pipeline.py:1308-1342`,
   `skill_channel.py:150-197`).
-- [ ] Step 4: Commit `docs(providers): document shared skills dir ownership`.
+- [x] Step 4: Commit `docs(providers): document shared skills dir ownership`.
 
 **Acceptance:** Alle sieben D1-Punkte im Text auffindbar (Stichwort-Grep auf
 „agent-meta-managed", „antigravity", „Alias", „#1432", „shared-skills-conflict");
@@ -706,7 +711,7 @@ zurücknehmen, unabhängig von Code-Commits.
 **Agent:** senior-developer
 **Depends on:** 4
 
-- [ ] Step 1: Messen ohne Schreiben:
+- [x] Step 1: Messen ohne Schreiben:
   `python3 scripts/rebaseline.py --check-only --root . --reason "#1427 shared skills"`.
   Erwartet: genau **3** Keys in `.meta-config/generated-file-hashes.json` (`:11`
   `.claude/skills/lifecycle-tasks/SKILL.md`, `:170`
@@ -716,23 +721,23 @@ zurücknehmen, unabhängig von Code-Commits.
   (`:156` Claude-Rule, `:408` Continue-Rule, `:524` Copilot-Instructions, plus die
   sechs `AGENTS.md`-Keys `:282` Codex, `:743` Gemini, `:843` KimiCode, `:968` Mammouth,
   `:1096` Opencode, `:1224` ZCode).
-- [ ] Step 2: **STOP-Bedingung prüfen.** Weicht die gemessene Menge ab (mehr Keys,
+- [x] Step 2: **STOP-Bedingung prüfen.** Weicht die gemessene Menge ab (mehr Keys,
   andere Keys, ein `a2a-delegation-gates`-Key, ein `context-hashes.json`-Key, ein
   `slimming-golden`/`compact-golden`-Literal), dann **nicht** schreiben: melden und
   untersuchen. Rebaseline niemals erweitern, um einen unbeabsichtigten Render-Diff
   grün zu machen.
-- [ ] Step 3: Schreiben:
+- [x] Step 3: Schreiben:
   `python3 scripts/rebaseline.py --root . --reason "#1427 shared skills: neutral lifecycle-tasks body and description"`.
   Der Helper patcht zusätzlich `_FIXTURE_TREES["ac01-baseline"]`
   (`tests/test_opencode_v2_surface.py`), weil `hashes.json` **im** Fixture-Baum liegt
   (Annahme 4). Genau **ein** Literal darf sich ändern; `slimming-golden` und
   `compact-golden` müssen unverändert bleiben.
-- [ ] Step 4: Diffs prüfen:
+- [x] Step 4: Diffs prüfen:
   `git diff --stat` und `git diff -- tests/fixtures/ac01-baseline/hashes.json`
   (nur die 9 Keys), `git diff -- .meta-config/generated-file-hashes.json` (nur die
   3 Keys), `git diff -- tests/test_opencode_v2_surface.py` (nur das
   `ac01-baseline`-Literal).
-- [ ] Step 5: **CI-Parität** — exakt die Reihenfolge aus `.github/workflows/validate.yml:134-152`:
+- [x] Step 5: **CI-Parität** — exakt die Reihenfolge aus `.github/workflows/validate.yml:134-152`:
   `python3 scripts/sync.py --fail-on-p0` (Exit 0),
   `python3 scripts/sync.py` (voller Sync),
   `test -z "$(git status --porcelain -- . ':(exclude).meta-config')"` (**muss leer sein**),
@@ -740,13 +745,13 @@ zurücknehmen, unabhängig von Code-Commits.
   `CLAUDE.md` oder eine `.claude/skills/*`-Datei, ist das ein unerwarteter Leak des
   Bodies in den Embedded-Channel (**Befund**, nicht committen). Alle dabei erzeugten
   getrackten Änderungen gehören in **diesen** Commit, sonst ist CI rot.
-- [ ] Step 6: Ziel-Pins grün:
+- [x] Step 6: Ziel-Pins grün:
   `python3 -m pytest -q tests/test_ac01_render_identity.py tests/test_opencode_v2_surface.py::test_ac_t4_fixtures_unchanged tests/test_generated_file_drift.py tests/test_generated_file_drift_e2e.py tests/test_managed_index_alignment.py --basetemp=$PYTEST_BASETEMP-t8-green`
   (`test_generated_file_drift.py` und `test_generated_file_drift_e2e.py` existieren am
   Baum und pinnen `.meta-config/generated-file-hashes.json`;
   `test_managed_index_alignment.py` schützt den merge-mode-Index gegen ein
   versehentliches Neu-Schreiben.)
-- [ ] Step 7: Commit `chore: rebaseline shared skills render (#1427)` — die drei
+- [x] Step 7: Commit `chore: rebaseline shared skills render (#1427)` — die drei
   Dateien in **einem** Commit, damit der Branch nicht in einem rot-gepinnten Zustand
   landet.
 
@@ -795,10 +800,15 @@ Sync schreibt die zwei Bodies wieder provider-spezifisch (einmalige `--check`-Dr
 | AC-1427-6 (Gate und Writer können nicht driften) | T3, T5 | T14: Renderer-Dict == Datei-Bytes, `"{{" not in body` |
 
 Zusätzlich: `python3 scripts/sync.py --fail-on-p0` Exit 0, Drift-Gate leer,
-`python3 scripts/sync.py --validate` Exit 0, Diff-Menge == 19 Dateien (14 Spec-Dateien +
+`python3 scripts/sync.py --validate` Exit 0, Diff-Menge == 23 Einträge (14 Spec-Dateien +
 `tests/test_shared_skills_targets.py`, `tests/test_skill_channel_write_text.py`,
 `tests/test_rules_skill_channel.py`, `tests/test_runtime_gate_wiring.py`,
-`tests/test_opencode_v2_surface.py`).
+`tests/test_opencode_v2_surface.py`, `tests/test_shared_skills_wiring.py`
+(T5-Wiring-Guard für §C1.7, im Review ergänzt: die Spec vergibt T14 die
+`variables`-Plumbing-Note und §C1.7 verbietet `None`, damit die Closed-Scope-Aussage
+nicht überzogen ist) sowie Plan- und Spec-Dokument und die
+`.meta-config/rebaseline-log.jsonl`-Zeile aus `scripts/rebaseline.py`, Präzedenz
+`fab3f7aa`; das sind 20 Code-/Config-/Test-Dateien).
 
 ## Self-Review
 
