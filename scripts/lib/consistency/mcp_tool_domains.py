@@ -18,8 +18,10 @@ check                           severity  condition
                                           the manifest
 ``mcp.role-domains-missing``    ERROR     role opts into a manifest server but declares
                                           no domains
-``mcp.legacy-tool-keys``        ERROR     catalog entry still uses ``tools.allowed``/
-                                          ``tools.blocked``
+``mcp.legacy-tool-keys``        WARNING/  catalog entry uses the legacy ``tools.allowed``/
+                                ERROR     ``tools.blocked`` (WARNING: legacy-only, a
+                                          consumer catalog keeps working; ERROR: both
+                                          key forms on one entry are ambiguous)
 ==============================  ========  ==============================================
 
 Servers without a manifest and without a domain declaration (playwright,
@@ -130,19 +132,36 @@ def check_mcp_tool_domains(
     roles = load_roles_config(agent_meta_root).get("roles", {}) or {}
     declared_by_server, domain_owner = _all_domain_declarations(roles, project_config)
 
-    # IC-8 ``mcp.legacy-tool-keys`` — the key rename has no silent precedence.
+    # IC-8 ``mcp.legacy-tool-keys`` — the key rename has no silent precedence,
+    # but it must not break consumer catalogs either. A legacy-only entry keeps
+    # working (WARNING): the three block consumers fall back to ``tools.blocked``
+    # and never drop a block. An entry that carries both key forms is ambiguous
+    # (union semantics would be surprising), so that is an ERROR.
     for server in sorted(registry):
         entry = registry[server]
         tools = (entry or {}).get("tools") if isinstance(entry, dict) else None
         if not isinstance(tools, dict):
             continue
         legacy = [key for key in _LEGACY_TOOL_KEYS if key in tools]
-        if legacy:
+        if not legacy:
+            continue
+        ambiguous = [key for key in legacy if f"{key}_tools" in tools]
+        if ambiguous:
+            old_keys = "/tools.".join(ambiguous)
+            new_keys = "/tools.".join(f"{key}_tools" for key in ambiguous)
             findings.append(Finding(
                 Severity.ERROR, CHECK_LEGACY_TOOL_KEYS, CATALOG_FILE,
-                f"{CHECK_LEGACY_TOOL_KEYS}: server '{server}' still uses "
-                f"tools.{'/tools.'.join(legacy)} — use "
-                "tools.allowed_tools/tools.blocked_tools",
+                f"{CHECK_LEGACY_TOOL_KEYS}: server '{server}' mixes "
+                f"tools.{old_keys} with tools.{new_keys} — keep only the "
+                "suffixed form",
+            ))
+        else:
+            findings.append(Finding(
+                Severity.WARNING, CHECK_LEGACY_TOOL_KEYS, CATALOG_FILE,
+                f"{CHECK_LEGACY_TOOL_KEYS}: server '{server}' uses the legacy "
+                f"tools.{'/tools.'.join(legacy)} — migrate to "
+                "tools.allowed_tools/tools.blocked_tools (legacy form still "
+                "blocks until 2.1.0)",
             ))
 
     # Domain servers: declared somewhere, or a snapshot exists on disk.

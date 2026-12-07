@@ -87,7 +87,7 @@ reqogniloom:
 Regeln:
 
 - **Kein `allowed_domains` auf Server-Ebene.** Das Ceiling ist die Vereinigung der Rollen-Domänen; ein handgepflegtes Server-Ceiling wäre eine zweite driftende Liste (Review-Blocker F1). Der Katalog deklariert nur, was **immer** gesperrt ist.
-- `tools.allowed`/`tools.blocked` entfallen ersatzlos; ein Eintrag mit beiden Schlüsselformen ist ein `--validate`-ERROR (`mcp.legacy-tool-keys`, kein stiller Vorrang).
+- `tools.allowed`/`tools.blocked` entfallen für den Framework-Katalog ersatzlos. Für Consumer-/Projektkataloge bleibt die Legacy-Form **rückwärtskompatibel**: die drei Sperr-Konsumenten (IC-2) lesen `tools.blocked_tools` zuerst und fallen auf `tools.blocked` zurück; stehen beide Schlüssel im Eintrag, gilt die Union, damit keine Sperre verloren geht. `--validate` meldet die reine Legacy-Form als WARNING (`mcp.legacy-tool-keys`), einen Eintrag mit **beiden** Schlüsselformen als ERROR (mehrdeutig, kein stiller Vorrang).
 - `connection.headers` enthält **genau einen** Credential-Header; jeder weitere `Authorization`/`X-*-ID`-Header ist ein ERROR (`mcp.connection-header`). Der Check ist opt-in über `connection.auth-contract: single-credential` und läuft nur für Server, die diesen Schlüssel deklarieren — kein Server-Name im Code; nicht deklarierende Server behalten ihre (unverifizierten) Header-Semantiken.
 - `secrets` ist die vollständige Liste der Pflicht-Variablen; `secrets-deprecated` wird aufgelöst (IC-9), aber mit `mcp.secret-deprecated` gewarnt (ein Minor-Zyklus, Q2). Die drei Identitäts-Variablen (`…_PROJECT_ID`, `…_USER_ID`, `…_WORKSPACE_ID`) sind **obsolet und ersatzlos**; `MCP_REQOGNILOOM_API_KEY` ist durch `REQOGNILOOM_API_KEY` ersetzt; `MCP_REQOGNILOOM_URL` bleibt. Damit entfallen 4 der 5 Altnamen.
 - Der `agent-hint` (`:235-247`) wird auf Domänen-Leitfaden umgeschrieben (welche Domäne für welche Aufgabe) und enthält **keine** Einzeltool-Tabellen und keinen Doppel-Einbindungs-Absatz mehr.
@@ -102,7 +102,7 @@ Heute lesen drei Pfade `tools.blocked`, keiner davon ist der Agent-Generator (Re
 | Guardrails-Liste | `scripts/lib/registry_query.py:179-194` (`build_mcp_guardrails_list`) → `MCP_GUARDRAILS_LIST`, gerendert in `scripts/lib/context.py:2998-3001`, `:3181-3187` | always-on-Verbotsliste im Kontext |
 | Skill-Body | `scripts/lib/mcp.py:70-82` (Kommentar `:63-65`: Block-Listen sind **Instruktion** und werden nie gedroppt) | Prosa im `mcp-reqogniloom`-Skill |
 
-Contract: alle drei lesen künftig `tools.blocked_tools` (gleiche Semantik, neuer Key). Sie dürfen `allowed_domains` **nicht** interpretieren (Domänen sind Rollen-Sache). Regressionstest: die Deny-Regel-Menge und die Guardrail-Liste enthalten nach dem Umbau weiterhin jedes gesperrte Tool, mindestens `admin.*`, `permissions.*`, `user.*`, `audit.*`, `events.*`, `workspace.close|reactivate|delete`.
+Contract: alle drei lesen künftig `tools.blocked_tools` (gleiche Semantik, neuer Key) und fallen auf das Legacy-`tools.blocked` zurück, wenn `blocked_tools` fehlt; stehen beide im Eintrag, gilt die Union (IC-1). Sie dürfen `allowed_domains` **nicht** interpretieren (Domänen sind Rollen-Sache). Regressionstest: die Deny-Regel-Menge und die Guardrail-Liste enthalten nach dem Umbau weiterhin jedes gesperrte Tool, mindestens `admin.*`, `permissions.*`, `user.*`, `audit.*`, `events.*`, `workspace.close|reactivate|delete`.
 
 ### IC-3: Manifest-Snapshot `config/mcp-manifests/reqogniloom.tool-manifest.json`
 
@@ -207,7 +207,7 @@ Warum **nicht** `config/provider-capabilities.yaml`: dessen Keys sind provider-s
 | `mcp.domain-unknown` | ERROR | deklarierte Domäne hat 0 Manifest-Tools (Meldung nennt Domäne **und** die bekannten) |
 | `mcp.tool-unknown` | ERROR | `blocked_tools`/`allowed_tools`-Eintrag nicht im Manifest |
 | `mcp.role-domains-missing` | ERROR | Rolle hat `mcp-servers: [reqogniloom]`, aber keine Domänen |
-| `mcp.legacy-tool-keys` | ERROR | Server-Eintrag hat noch `tools.allowed`/`tools.blocked` |
+| `mcp.legacy-tool-keys` | WARNING / ERROR | WARNING: Eintrag hat nur die Legacy-Form (`tools.blocked`/`tools.allowed` ohne `*_tools`) — Consumer-Kataloge bleiben funktionsfähig, die Sperre greift weiter. ERROR: beide Schlüsselformen im selben Eintrag (mehrdeutig, kein stiller Vorrang) |
 | `mcp.secret-deprecated` | WARNING | nur `secrets-deprecated`-Variable gesetzt |
 | `mcp.connection-header` | ERROR | Server deklariert `connection.auth-contract: single-credential` **und** `connection.headers` trägt mehr als eine Credential oder einen `X-*-ID`-Header |
 | `mcp.plugin-preferred` | INFO | Katalog-Server wegen aktivem Plugin übersprungen |

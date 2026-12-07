@@ -51,7 +51,9 @@ Regeln:
 - Keine Klartext-Credentials — nur Env-Referenzen (`{{VAR}}` / `${VAR}`).
 - `tools.blocked_tools` ist die einzige Quelle für Verbote; die Prosa in
   `rules/1-generic/mcp-guardrails.md` und `permissions.deny` werden daraus
-  generiert.
+  generiert. Ein Projekt-/Consumer-Katalog darf weiterhin das Legacy
+  `tools.blocked` schreiben: die Konsumenten fallen darauf zurück (bei beiden
+  Schlüsseln gilt die Union), `--validate` warnt per `mcp.legacy-tool-keys`.
 - CLI-Tools (`kind: cli-tool`) erzeugen den Stem `tool-<name>` statt
   `mcp-<name>` (Beispiel: `graphify` → `tool-graphify`).
 - Server mit Tool-Domänen statt einer handgepflegten `allowed_tools`-Liste

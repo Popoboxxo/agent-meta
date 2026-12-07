@@ -143,7 +143,9 @@ def test_every_declared_role_domain_exists_in_the_manifest():
 
 # --- IC-8 negative fixtures -------------------------------------------------
 
-def test_legacy_tool_keys_are_an_error(tmp_path):
+def test_legacy_tool_keys_warn_for_a_consumer_catalog(tmp_path):
+    """IC-1/IC-8: legacy-only keeps working (the consumers fall back), so the
+    finding is a WARNING, not a hard error for unmigrated project catalogs."""
     root = _write_root(
         tmp_path,
         plugins={SERVER: _plugin({"allowed": ["alpha.read"], "blocked": ["a"]})},
@@ -151,7 +153,25 @@ def test_legacy_tool_keys_are_an_error(tmp_path):
     )
     findings = check_mcp_tool_domains(root, {})
     assert [f.check for f in findings].count(CHECK_LEGACY_TOOL_KEYS) == 1
-    assert findings[0].severity is Severity.ERROR
+    legacy = [f for f in findings if f.check == CHECK_LEGACY_TOOL_KEYS]
+    assert legacy[0].severity is Severity.WARNING
+    assert "tools.blocked" in legacy[0].message
+
+
+def test_legacy_tool_keys_mixed_with_the_suffixed_form_are_an_error(tmp_path):
+    """Both key forms on one entry are ambiguous -> ERROR (no silent precedence)."""
+    root = _write_root(
+        tmp_path,
+        plugins={SERVER: _plugin({
+            "blocked": ["a"],
+            "blocked_tools": ["a"],
+        })},
+        roles={},
+    )
+    findings = check_mcp_tool_domains(root, {})
+    legacy = [f for f in findings if f.check == CHECK_LEGACY_TOOL_KEYS]
+    assert len(legacy) == 1
+    assert legacy[0].severity is Severity.ERROR
 
 
 def test_manifest_missing_is_an_error_for_domain_servers(tmp_path):

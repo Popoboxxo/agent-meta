@@ -176,18 +176,39 @@ def resolve_active_mcp_servers(
     return active
 
 
+def blocked_tools_of(server_def: dict | None) -> list[str]:
+    """Blocked tool names of one catalog entry, legacy keys tolerated.
+
+    ``tools.blocked_tools`` is the current key (SPEC-REQOGNILOOM-ACTIVATION
+    IC-1). A consumer/project catalog that still writes the legacy
+    ``tools.blocked`` keeps working: the rename must never silently unblock a
+    tool. When both keys are present the union is returned, so a block that
+    exists on either surface survives; ``--validate`` reports that ambiguous
+    entry separately (``mcp.legacy-tool-keys``).
+    """
+    tools = (server_def or {}).get("tools") or {}
+    if not isinstance(tools, dict):
+        return []
+    merged = list(tools.get("blocked_tools") or [])
+    for tool in tools.get("blocked") or []:
+        if tool not in merged:
+            merged.append(tool)
+    return merged
+
+
 def build_mcp_guardrails_list(registry: dict, active_servers: list[str]) -> str:
     """Render the hard-prohibitions bullet list for rules/1-generic/mcp-guardrails.md.
 
     Generated from each active server's tools.blocked_tools (config/plugin-catalog.yaml)
     instead of being hand-copied — a server added/removed from the active list,
     or a blocked-tools edit, is picked up on the next sync instead of silently
-    going stale in a hand-authored always-on guardrail file.
+    going stale in a hand-authored always-on guardrail file. Servers that still
+    carry the legacy ``tools.blocked`` are honoured via :func:`blocked_tools_of`.
     """
     lines = [
         f"- **{name}:** " + ", ".join(f"`{t}`" for t in blocked) + " — absolut verboten."
         for name in sorted(active_servers)
-        if (blocked := (registry.get(name, {}).get("tools", {}).get("blocked_tools", [])))
+        if (blocked := blocked_tools_of(registry.get(name, {})))
     ]
     if not lines:
         return "- (keine aktiven MCP-Server mit gesperrten Tools)"

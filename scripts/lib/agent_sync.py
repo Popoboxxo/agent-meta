@@ -35,6 +35,7 @@ from .frontmatter import (
 from .io import SyncError, is_absent_gitignored_target, safe_path, write_checked
 from .log import SyncLog
 from .mcp_manifest import ManifestError
+from .registry_query import blocked_tools_of
 from .providers import (
     _surface_version_warnings,
     load_provider_capabilities,
@@ -283,8 +284,10 @@ def resolve_mcp_tools_for_role(
     * A server without domains (e.g. playwright for e2e-tester) contributes its
       explicit ``tools.allowed_tools`` entries.
 
-    ``tools.blocked_tools`` never leaks into either shape. A manifest problem
-    (missing/inconsistent manifest, unknown domain) raises
+    ``tools.blocked_tools`` never leaks into either shape, and the legacy
+    ``tools.blocked`` is subtracted the same way (union, SPEC IC-1), so a
+    consumer catalog cannot re-open a blocked tool through a domain. A manifest
+    problem (missing/inconsistent manifest, unknown domain) raises
     :class:`mcp_manifest.ManifestError` instead of returning a wrong set; the
     sync caller degrades the role to no tools and warns.
 
@@ -320,7 +323,9 @@ def resolve_mcp_tools_for_role(
         if server not in active:
             continue
         server_tools = (registry.get(server, {}) or {}).get("tools", {}) or {}
-        blocked = list(server_tools.get("blocked_tools") or [])
+        # Legacy ``tools.blocked`` still blocks (IC-1): a domain expansion must
+        # never bind a tool that a consumer catalog lists under the old key.
+        blocked = blocked_tools_of({"tools": server_tools})
         blocked += list(role_blocked.get(server) or [])
         allowed_tools = list(server_tools.get("allowed_tools") or [])
         allow_write = role_allow_write.get(server, True) is not False
