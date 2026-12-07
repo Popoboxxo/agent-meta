@@ -11,6 +11,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from lib import viz
@@ -25,6 +26,30 @@ assert _SPEC is not None and _SPEC.loader is not None
 _SPEC.loader.exec_module(viz_logger)
 
 _HOOK = _REPO_ROOT / "hooks" / "1-generic" / "lib" / "hook_gate_viz_log.py"
+_VIZ_REPORT = _REPO_ROOT / "scripts" / "viz-report.py"
+
+_T1 = "2026-01-01T00:00:00+00:00"
+_T2 = "2026-01-01T00:01:00+00:00"
+_T3 = "2026-01-01T00:02:00+00:00"
+
+
+def _load_viz_report():
+    spec = importlib.util.spec_from_file_location("viz_report", _VIZ_REPORT)
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def _session_events(trailing: dict) -> list[dict]:
+    # The trailing line is what exposes P1: every event with a ts used to
+    # overwrite session_end, so a config line after the last agent event
+    # stretched the window. Order: start, end, config.
+    return [
+        {"ts": _T1, "event": "agent_start", "agent": "a"},
+        {"ts": _T2, "event": "agent_end", "agent": "a", "status": "success"},
+        trailing,
+    ]
 
 
 def _load_hook_module():
@@ -221,3 +246,57 @@ def test_a3_hook_fail_open_without_script(tmp_path, monkeypatch):
     assert result == 0
     assert calls == []
     assert not (tmp_path / ".meta-viz").exists()
+
+
+# ---------------------------------------------------------------------------
+# A5 — consumer normalizes and shows config_change (Task 5)
+# ---------------------------------------------------------------------------
+
+
+def test_a5_config_change_is_not_in_session_window():
+    mod = _load_viz_report()
+    events = _session_events({
+        "ts": _T3,
+        "event": "config_change",
+        "agent": "admin-server",
+        "payload": {"type": "config-modified", "path": ".meta-config/project.yaml"},
+    })
+
+    state = mod.build_session_state(events, user_window=True)
+
+    assert state["session_start"] == datetime.fromisoformat(_T1)
+    assert state["session_end"] == datetime.fromisoformat(_T2)
+    assert state["duration_sec"] == 60.0
+    assert state["agents"]["a"]["ended_at"] == datetime.fromisoformat(_T2)
+
+
+def test_a5_legacy_config_line_does_not_move_window():
+    mod = _load_viz_report()
+    events = _session_events({
+        "ts": _T3,
+        "type": "config-modified",
+        "path": ".meta-config/project.yaml",
+    })
+
+    state = mod.build_session_state(events, user_window=True)
+
+    assert state["session_start"] == datetime.fromisoformat(_T1)
+    assert state["session_end"] == datetime.fromisoformat(_T2)
+    assert state["duration_sec"] == 60.0
+
+
+def test_a5_config_change_has_timeline_entry():
+    mod = _load_viz_report()
+    events = _session_events({
+        "ts": _T3,
+        "event": "config_change",
+        "agent": "admin-server",
+        "payload": {"type": "config-modified", "path": ".meta-config/project.yaml"},
+    })
+
+    timeline = mod.build_session_state(events, user_window=True)["timeline"]
+
+    entries = [entry for entry in timeline if entry["icon"] == "⚙"]
+    assert len(entries) == 1
+    assert "config-modified" in entries[0]["msg"]
+    assert ".meta-config/project.yaml" in entries[0]["msg"]
