@@ -166,7 +166,12 @@ class Snapshot:
         return [rel] if (self._root / rel).is_file() else []
 
     def restore(self) -> None:
-        """Undo every change under the snapshotted paths."""
+        """Undo every change under the snapshotted paths.
+
+        Files whose bytes already match the snapshot are left untouched
+        (issue #1434): a check-only run keeps a snapshot only to roll back an
+        accidental write, and must not rewrite artifacts it never touched.
+        """
         # 1. Remove files that appeared after ``take`` (not part of the baseline).
         for rel, magic in self._specs:
             for current in self._matches(rel, magic):
@@ -175,6 +180,11 @@ class Snapshot:
         # 2. Restore baseline bytes (also recreates deleted files).
         for rel, data in self._saved.items():
             target = self._root / rel
+            try:
+                if target.is_file() and target.read_bytes() == data:
+                    continue
+            except OSError:  # unreadable target: fall through to the write
+                pass
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
 

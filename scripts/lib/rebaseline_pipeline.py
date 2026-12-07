@@ -474,8 +474,9 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
         warnings.append("no pytest basetemp resolvable; detectors use pytest's default")
     pre = base_mod.impact_report(root, runner)
     key_before = _json_state(root)
-    # Check-only writes no artifact, so a rollback would only rewrite files (K2).
-    snap = Snapshot.take(root, () if check_only else base_mod.CLASS_ALLOWLIST)
+    # Check-only keeps the snapshot too (issue #1434): an accidental write is
+    # rolled back, and identical bytes are never rewritten on restore.
+    snap = Snapshot.take(root, base_mod.CLASS_ALLOWLIST)
 
     try:
         steps = base_mod.run_steps(root, options, runner)
@@ -510,6 +511,7 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
         files, keys = check_only_mod.would_be_delta(steps)
         drift = check_only_mod.check_only_drift(pre, steps)
         base_mod.reset_scratch(options.get("scratch"))  # K6: no render tree left
+        snap.restore()  # F5 (#1434): roll back any accidental check-only write
         return PipelineResult(EXIT_DRIFT if drift else EXIT_OK, pre=list(pre),
                               steps=list(steps), post=[], changed_files=files,
                               changed_keys=keys, warnings=warnings)
