@@ -59,9 +59,9 @@ mcp-role-overrides:
   - playwright
 ```
 
-Es werden ausschließlich die Tools unter `tools.allowed` gebunden.
-`tools.blocked` (u.a. `browser_evaluate`, `browser_run_code_unsafe`) landet
-nie im Frontmatter.
+Es werden ausschließlich die Tools unter `tools.allowed_tools` gebunden.
+`tools.blocked_tools` (u.a. `browser_evaluate`, `browser_run_code_unsafe`)
+landet nie im Frontmatter.
 
 ## Troubleshooting
 

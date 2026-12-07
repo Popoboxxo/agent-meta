@@ -32,6 +32,27 @@ _LEGACY_TOOLS = yaml.safe_load((_FIX / "external-tools-registry.yaml").read_text
 # Keys the catalog adds on top of the legacy schema (ignored by all renderers).
 _ADDED_KEYS = {"kind", "origin-type", "availability-probe", "binary", "external-plugin-id-prefix"}
 
+# Tool-list key rename (SPEC-REQOGNILOOM-ACTIVATION-2026-12-07 IC-1/IC-2): the
+# catalog now says ``allowed_tools``/``blocked_tools``. The frozen legacy
+# fixture keeps the historical names, so normalise them before comparing — only
+# the key names may differ, the lists themselves must stay byte-identical.
+_TOOL_KEY_MAP = {"allowed": "allowed_tools", "blocked": "blocked_tools"}
+
+#: ``reqogniloom`` migrates its tool surface deliberately
+#: (SPEC-REQOGNILOOM-ACTIVATION-2026-12-07 IC-1/IC-2/IC-4): the 54-tool
+#: allow-list becomes role tool-domains and the server block grows
+#: ``workspace.llm_system_prompt``. Every other key stays byte-identical; the
+#: new shape is asserted in test_reqogniloom_manifest_consistency.py.
+_MIGRATED_TOOL_SURFACE = {"reqogniloom"}
+
+
+def _normalize_tools(definition: dict) -> dict:
+    tools = definition.get("tools")
+    if not isinstance(tools, dict):
+        return definition
+    renamed = {_TOOL_KEY_MAP.get(key, key): value for key, value in tools.items()}
+    return {**definition, "tools": renamed}
+
 
 def _catalog():
     return load_plugin_catalog(agent_meta_root=REPO_ROOT)
@@ -47,7 +68,12 @@ def test_mcp_entry_data_is_byte_identical():
     mcp = plugins_of_kind(_catalog(), "mcp-server")
     for name, legacy_def in _LEGACY_MCP.items():
         migrated = {k: v for k, v in mcp[name].items() if k not in _ADDED_KEYS}
-        assert migrated == legacy_def, f"{name} data drifted from legacy registry"
+        expected = _normalize_tools(legacy_def)
+        if name in _MIGRATED_TOOL_SURFACE:
+            migrated = {k: v for k, v in migrated.items() if k != "tools"}
+            expected = {k: v for k, v in expected.items() if k != "tools"}
+            assert set(mcp[name]["tools"]) == {"allowed_tools", "blocked_tools"}
+        assert migrated == expected, f"{name} data drifted from legacy registry"
 
 
 def test_cli_tool_entry_data_is_byte_identical():
@@ -60,7 +86,10 @@ def test_cli_tool_entry_data_is_byte_identical():
 def test_rendered_rule_content_is_byte_identical():
     catalog = _catalog()
     for name, legacy_def in _LEGACY_MCP.items():
-        assert _generate_rule_content(name, catalog[name]) == _generate_rule_content(name, legacy_def)
+        if name in _MIGRATED_TOOL_SURFACE:
+            continue  # the domain migration changes this body on purpose
+        assert _generate_rule_content(name, catalog[name]) == _generate_rule_content(
+            name, _normalize_tools(legacy_def))
     for name, legacy_def in _LEGACY_TOOLS.items():
         got = _generate_tool_rule_content(name, catalog[name], {}, REPO_ROOT)
         want = _generate_tool_rule_content(name, legacy_def, {}, REPO_ROOT)

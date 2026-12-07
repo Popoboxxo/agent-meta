@@ -13,7 +13,7 @@ manuell bearbeitet.
 | 2 | Server aktivieren | `.meta-config/project.yaml` (`plugins:`) oder Platform-Bundle |
 | 3 | Lazy-Rule anlegen | `config/rules-presets.yaml` → `lazy` |
 | 4 | Pointer-Tabelle ergänzen | `rules/1-generic/use-lazy-rules.md` |
-| 5 | Guardrail prüfen | automatisch aus `tools.blocked` |
+| 5 | Guardrail prüfen | automatisch aus `tools.blocked_tools` |
 | 6 | Validieren | `sync.py --validate` + Checklisten-Test |
 
 ## 1. Registrieren (SSOT)
@@ -49,11 +49,18 @@ Regeln:
 
 - Jeder `{{VAR}}`-Platzhalter aus `connection` muss unter `secrets:` stehen.
 - Keine Klartext-Credentials — nur Env-Referenzen (`{{VAR}}` / `${VAR}`).
-- `tools.blocked` ist die einzige Quelle für Verbote; die Prosa in
+- `tools.blocked_tools` ist die einzige Quelle für Verbote; die Prosa in
   `rules/1-generic/mcp-guardrails.md` und `permissions.deny` werden daraus
-  generiert.
+  generiert. Ein Projekt-/Consumer-Katalog darf weiterhin das Legacy
+  `tools.blocked` schreiben: die Konsumenten fallen darauf zurück (bei beiden
+  Schlüsseln gilt die Union), `--validate` warnt per `mcp.legacy-tool-keys`.
 - CLI-Tools (`kind: cli-tool`) erzeugen den Stem `tool-<name>` statt
   `mcp-<name>` (Beispiel: `graphify` → `tool-graphify`).
+- Server mit Tool-Domänen statt einer handgepflegten `allowed_tools`-Liste
+  brauchen einen vendorten Snapshot unter
+  `config/mcp-manifests/<server>.tool-manifest.json`; Rollen optieren dann über
+  `mcp-tool-domains` ein. Fehlt der Snapshot, meldet `--validate`
+  `mcp.manifest-missing` (nur für Server, die Domänen deklarieren).
 
 ### Optionales Arbeitsverzeichnis (`cwd`, #814)
 
@@ -195,7 +202,7 @@ Ohne Tabellenzeile bleibt der generierte Skill für Agenten unsichtbar.
 
 ## 5. Guardrail
 
-Nichts manuell eintragen: Hat der Server `tools.blocked`, erscheint er
+Nichts manuell eintragen: Hat der Server `tools.blocked_tools`, erscheint er
 automatisch
 
 - als Bullet in `rules/1-generic/mcp-guardrails.md`

@@ -9,11 +9,11 @@ plugins:
     category: iot
     enabled-by-default: false
     tools:
-      allowed:
+      allowed_tools:
       - GetLiveContext
       - GetDateTime
       - todo_get_items
-      blocked:
+      blocked_tools:
       - HassTurnOn
       - HassTurnOff
       - HassLightSet
@@ -47,9 +47,9 @@ plugins:
     category: database
     enabled-by-default: false
     tools:
-      allowed:
+      allowed_tools:
       - query
-      blocked:
+      blocked_tools:
       - write
       - create_bucket
       - delete_bucket
@@ -87,7 +87,7 @@ plugins:
     category: agent-meta
     enabled-by-default: true
     tools:
-      allowed:
+      allowed_tools:
       - log_viz_event
     agent-hint: 'Nutze log_viz_event um Agenten-Starts, Delegationen und Beendigungen
       zu protokollieren.
@@ -111,14 +111,14 @@ plugins:
     category: memory
     enabled-by-default: false
     tools:
-      allowed:
+      allowed_tools:
       - chat
       - get_context
       - get_representation
       - search
       - list_conclusions
       - create_conclusion
-      blocked:
+      blocked_tools:
       - delete_conclusion
       - set_config
     agent-hint: 'Honcho bietet persistentes Cross-Session-Memory. Verwende diese Tools immer, wenn du Informationen über frühere Interaktionen, Architektur-Entscheidungen oder Nutzer-Präferenzen über Sessions hinweg benötigst oder speichern musst.
@@ -158,65 +158,11 @@ plugins:
     enabled-by-default: false
     external-plugin-id-prefix: reqogniloom@
     tools:
-      allowed:
-      - requirement.get
-      - requirement.query
-      - requirement.create
-      - requirement.update
-      - requirement.decompose
-      - requirement.validate
-      - requirement.derive
-      - requirement.check_consistency
-      - needs.read
-      - needs.create
-      - needs.update
-      - needs.get_traces
-      - needs.derive_requirements
-      - architecture.get
-      - architecture.query
-      - architecture.create
-      - architecture.update
-      - architecture.link
-      - architecture.decompose
-      - architecture.decompose_commit
-      - test.get
-      - test.query
-      - test.create
-      - test.update
-      - test.link
-      - test.run_create
-      - test.run_get
-      - test.run_report_results
-      - test.derive_from_requirement
-      - traceability.query
-      - traceability.suggest_links
-      - artifact.search
-      - artifact.get_tree
-      - workspace.get_context
-      - adr.read
-      - adr.create
-      - adr.update
-      - adr.delete
-      - risk.read
-      - risk.create
-      - risk.update
-      - risk.delete
-      - issue.read
-      - issue.create
-      - issue.update
-      - issue.delete
-      - glossary.read
-      - glossary.create
-      - glossary.update
-      - glossary.delete
-      - prompt_template.get
-      - ai_derivation.derive_requirements_from_need
-      - ai_derivation.suggest_architecture_for_requirement
-      - ai_derivation.decompose_requirement_next_level
-      blocked:
+      blocked_tools:
       - workspace.close
       - workspace.reactivate
       - workspace.delete
+      - workspace.llm_system_prompt
       - permissions.set_rule
       - permissions.list
       - permissions.revoke
@@ -232,6 +178,7 @@ plugins:
       - user.assign_role
       - user.list
       - user.deactivate
+      allowed_tools: []
     agent-hint: 'ReqogniLoom ist die Single-Source-of-Truth für Requirements, Architektur und Test-Traceability. Verwende es immer, wenn du Features validieren oder Architekturentscheidungen nachvollziehen musst.
 
       requirement.query/get: Wann nutzen? Zu Beginn jeder Aufgabe, um Anforderungen und deren Kontext zu verstehen.
@@ -264,7 +211,7 @@ plugins:
     category: testing
     enabled-by-default: false
     tools:
-      allowed:
+      allowed_tools:
       - browser_navigate
       - browser_navigate_back
       - browser_snapshot
@@ -281,7 +228,7 @@ plugins:
       - browser_network_requests
       - browser_network_request
       - browser_console_messages
-      blocked:
+      blocked_tools:
       - browser_run_code_unsafe
       - browser_evaluate
       - browser_file_upload
@@ -361,7 +308,7 @@ plugins:
     category: dev-tool
     enabled-by-default: false
     tools:
-      allowed: []
+      allowed_tools: []
     connection:
       type: stdio
       command: projectatlas
@@ -378,7 +325,7 @@ plugins:
     category: dev-tool
     enabled-by-default: false
     tools:
-      allowed:
+      allowed_tools:
       - headroom_compress
       - headroom_retrieve
       - headroom_stats

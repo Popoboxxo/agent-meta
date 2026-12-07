@@ -34,6 +34,8 @@ from .frontmatter import (
 )
 from .io import SyncError, is_absent_gitignored_target, safe_path, write_checked
 from .log import SyncLog
+from .mcp_manifest import ManifestError
+from .registry_query import blocked_tools_of
 from .providers import (
     _surface_version_warnings,
     load_provider_capabilities,
@@ -270,26 +272,48 @@ def resolve_mcp_tools_for_role(
 
     A role opts in via ``mcp-servers:`` in ``config/role-defaults.yaml`` (or
     ``mcp-role-overrides.<role>`` in project.yaml, which wins). Only servers
-    that are actually active for the project contribute tools, and only the
-    server's ``tools.allowed`` entries — ``tools.blocked`` never leaks in.
+    that are actually active for the project contribute tools.
+
+    Two server shapes are supported (SPEC-REQOGNILOOM-ACTIVATION-2026-12-07):
+
+    * A server with a vendored manifest expands the role's ``mcp-tool-domains``
+      through :func:`mcp_manifest.expand`; the catalog's ``tools.blocked_tools``
+      always wins over a domain, and ``mcp-allow-write: false`` keeps the set
+      read-only. ``mcp-role-tool-overrides.<role>.<server>`` in project.yaml
+      replaces the role's domains.
+    * A server without domains (e.g. playwright for e2e-tester) contributes its
+      explicit ``tools.allowed_tools`` entries.
+
+    ``tools.blocked_tools`` never leaks into either shape, and the legacy
+    ``tools.blocked`` is subtracted the same way (union, SPEC IC-1), so a
+    consumer catalog cannot re-open a blocked tool through a domain. A manifest
+    problem (missing/inconsistent manifest, unknown domain) raises
+    :class:`mcp_manifest.ManifestError` instead of returning a wrong set; the
+    sync caller degrades the role to no tools and warns.
 
     Without this the generated frontmatter lists just the base tools, so a role
     documented as MCP-capable (e2e-tester + playwright) starts a session with
     none of those tools bound (issue #467).
     """
     from .mcp import load_mcp_registry, resolve_active_mcp_servers
+    from .mcp_manifest import expand, load_manifest
     from .roles import load_roles_config
 
+    role_cfg = load_roles_config(agent_meta_root)["roles"].get(role, {}) or {}
     overrides = config.get("mcp-role-overrides", {}) or {}
     if role in overrides:
         wanted = overrides.get(role) or []
     else:
-        role_cfg = load_roles_config(agent_meta_root)["roles"].get(role, {}) or {}
         wanted = role_cfg.get("mcp-servers", []) or []
     if isinstance(wanted, str):
         wanted = [wanted]
     if not wanted:
         return []
+
+    project_domains = (config.get("mcp-role-tool-overrides", {}) or {}).get(role) or {}
+    role_domains = role_cfg.get("mcp-tool-domains", {}) or {}
+    role_allow_write = role_cfg.get("mcp-allow-write", {}) or {}
+    role_blocked = role_cfg.get("mcp-blocked-tools", {}) or {}
 
     registry = load_mcp_registry(agent_meta_root, config, project_root)
     active = set(resolve_active_mcp_servers(config, agent_meta_root, project_root, registry=registry))
@@ -298,8 +322,33 @@ def resolve_mcp_tools_for_role(
     for server in wanted:
         if server not in active:
             continue
-        allowed = (registry.get(server, {}).get("tools", {}) or {}).get("allowed", []) or []
-        for tool in allowed:
+        server_tools = (registry.get(server, {}) or {}).get("tools", {}) or {}
+        # Legacy ``tools.blocked`` still blocks (IC-1): a domain expansion must
+        # never bind a tool that a consumer catalog lists under the old key.
+        blocked = blocked_tools_of({"tools": server_tools})
+        blocked += list(role_blocked.get(server) or [])
+        allowed_tools = list(server_tools.get("allowed_tools") or [])
+        allow_write = role_allow_write.get(server, True) is not False
+
+        if server in project_domains:
+            domains = list(project_domains[server] or [])
+        elif server in role_domains:
+            domains = list(role_domains[server] or [])
+        else:
+            domains = None
+
+        if domains is None:
+            # No domain declaration: the explicit allow-list is the surface.
+            allowed_names = [
+                tool for tool in allowed_tools if tool not in set(blocked)
+            ]
+        else:
+            allowed_names = expand(
+                domains, blocked, allowed_tools, allow_write,
+                load_manifest(agent_meta_root, server),
+            )
+
+        for tool in allowed_names:
             name = f"mcp__{server}__{tool}"
             if name not in tools:
                 tools.append(name)
@@ -1473,7 +1522,13 @@ def _finalize_agent_content(
         # meaningful for providers declaring `mcp-agent-frontmatter-tools` (issue
         # #735); other providers surface MCP tools through their own config.
         if provider_has_capability((provider_config or {}).get(provider), "mcp-agent-frontmatter-tools"):
-            mcp_tools = resolve_mcp_tools_for_role(role, config, agent_meta_root, project_root)
+            # A manifest problem must never reach the render path with a wrong
+            # tool set (IC-5): degrade this role to no MCP tools and warn.
+            try:
+                mcp_tools = resolve_mcp_tools_for_role(role, config, agent_meta_root, project_root)
+            except ManifestError as exc:
+                log.warn(f"mcp.manifest-domain: role '{role}' bound no MCP tools: {exc}")
+                mcp_tools = []
             if mcp_tools:
                 before = content
                 content = append_frontmatter_tools(content, mcp_tools)

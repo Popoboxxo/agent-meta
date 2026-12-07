@@ -516,6 +516,19 @@
         }
       }
     },
+    "mcp-role-tool-overrides": {
+      "type": "object",
+      "description": "Override a role's MCP tool domains per server. Precedence: this > role-defaults.yaml mcp-tool-domains > (none); an empty list removes every domain for that server (there is no all-tools fallback). A server still never contributes tools its catalog entry lists under tools.blocked_tools.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "permission-mode-overrides": {
       "type": "object",
       "description": "Override the default permissionMode per role. Precedence: this > roles.config.json > (none).",

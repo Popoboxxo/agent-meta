@@ -22,6 +22,7 @@ from .io import (
 from .log import SyncLog
 from .registry_query import (  # noqa: F401 (re-exported for callers/tests; issue #613 ABI, sourced from registry_query since #478)
     SECRETS_LOCAL_FILE,
+    blocked_tools_of,
     build_mcp_guardrails_list,
     load_mcp_registry,
     resolve_active_mcp_servers,
@@ -68,8 +69,10 @@ def _generate_rule_content(server_name: str, server_def: dict, compact: bool = F
     lines: list[str] = [f"# MCP: {server_name}", "", f"> {desc}", "", "---", ""]
 
     tools = server_def.get("tools", {})
-    allowed = tools.get("allowed", [])
-    blocked = tools.get("blocked", [])
+    allowed = tools.get("allowed_tools", [])
+    # Legacy ``tools.blocked`` still blocks (consumer catalogs, IC-1): the
+    # rendered skill body must never lose a block because of the key rename.
+    blocked = blocked_tools_of(server_def)
 
     if allowed:
         lines += ["## Erlaubte Tools", ""]

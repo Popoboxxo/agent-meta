@@ -25,15 +25,15 @@ _BASE_REGISTRY = """\
 mcp-servers:
   honcho:
     tools:
-      blocked: [delete_conclusion, set_config]
+      blocked_tools: [delete_conclusion, set_config]
   playwright:
     enabled-by-default: true
     tools:
-      blocked: [browser_evaluate]
+      blocked_tools: [browser_evaluate]
   reqogniloom:
     enabled-by-default: false
     tools:
-      blocked: [workspace.close]
+      blocked_tools: [workspace.close]
 """
 
 
@@ -55,7 +55,7 @@ def test_load_mcp_registry_reads_base_registry(tmp_path):
     _write_registry(tmp_path)
     registry = load_mcp_registry(tmp_path)
     assert set(registry) == {"honcho", "playwright", "reqogniloom"}
-    assert registry["honcho"]["tools"]["blocked"] == ["delete_conclusion", "set_config"]
+    assert registry["honcho"]["tools"]["blocked_tools"] == ["delete_conclusion", "set_config"]
 
 
 def test_load_mcp_registry_missing_file_returns_empty_dict(tmp_path):
@@ -74,16 +74,16 @@ def test_load_mcp_registry_merges_project_override(tmp_path):
 
     assert registry["honcho"]["enabled-by-default"] is False
     # deep-merge preserves sibling keys instead of replacing the whole entry
-    assert registry["honcho"]["tools"]["blocked"] == ["delete_conclusion", "set_config"]
+    assert registry["honcho"]["tools"]["blocked_tools"] == ["delete_conclusion", "set_config"]
 
 
 def test_load_mcp_registry_merges_config_override(tmp_path):
     _write_registry(tmp_path)
-    config = {"plugin-catalog": {"honcho": {"tools": {"blocked": ["only_this_one"]}}}}
+    config = {"plugin-catalog": {"honcho": {"tools": {"blocked_tools": ["only_this_one"]}}}}
 
     registry = load_mcp_registry(tmp_path, config=config)
 
-    assert registry["honcho"]["tools"]["blocked"] == ["only_this_one"]
+    assert registry["honcho"]["tools"]["blocked_tools"] == ["only_this_one"]
 
 
 # --- resolve_active_mcp_servers ----------------------------------------------
@@ -137,8 +137,8 @@ def test_resolve_active_servers_reuses_preloaded_registry(tmp_path):
 
 def test_build_guardrails_list_renders_blocked_tools_sorted_by_server():
     registry = {
-        "honcho": {"tools": {"blocked": ["delete_conclusion", "set_config"]}},
-        "playwright": {"tools": {"blocked": ["browser_evaluate"]}},
+        "honcho": {"tools": {"blocked_tools": ["delete_conclusion", "set_config"]}},
+        "playwright": {"tools": {"blocked_tools": ["browser_evaluate"]}},
     }
     text = build_mcp_guardrails_list(registry, ["playwright", "honcho"])
 
@@ -155,5 +155,5 @@ def test_build_guardrails_list_skips_servers_without_blocked_tools():
 
 
 def test_build_guardrails_list_empty_active_servers():
-    text = build_mcp_guardrails_list({"honcho": {"tools": {"blocked": ["x"]}}}, [])
+    text = build_mcp_guardrails_list({"honcho": {"tools": {"blocked_tools": ["x"]}}}, [])
     assert text == "- (keine aktiven MCP-Server mit gesperrten Tools)"

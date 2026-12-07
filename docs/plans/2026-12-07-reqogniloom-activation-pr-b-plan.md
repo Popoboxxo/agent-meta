@@ -19,7 +19,7 @@ pipeline_stages:
 ## Global Constraints
 
 - **Eine Erlaubnisquelle:** Rollen-Domänen; kein Server-Ceiling/`allowed_domains` im Katalog (Review F1).
-- **Sperre gewinnt:** `tools.blocked_tools` überschreibt jede Domäne; die drei Konsumenten (Deny-Regeln, Guardrails-Liste, Skill-Body) lesen denselben Key (Review F2, AC-11).
+- **Sperre gewinnt:** `tools.blocked_tools` überschreibt jede Domäne; die drei Konsumenten (Deny-Regeln, Guardrails-Liste, Skill-Body) lesen denselben Key (Review F2, AC-11). Legacy-`tools.blocked` bleibt als Fallback gültig (Union bei beiden Schlüsseln) — die Key-Umbenennung darf keine Sperre verlieren und Consumer-Kataloge nicht brechen.
 - **Determinismus und Fail-closed:** `expand()` sortiert, dedupliziert, wirft `ManifestDomainError` bei unbekannter Domäne, meldet `mcp.domain-unknown`; `expand()` läuft einmal je Sync (Q7).
 - **Manifest-Integrität:** Snapshot stammt aus Tag `v1.9.0-beta.10` (318 Tools, 50 Präfixe, `source_commit` = `48153ad5d7a9240e4a6674352d2cedc05f188a7c`); `snapshot.tool_count == len(tools)`, `server_version`/`source_commit` nicht leer; Server ohne Manifest (`playwright`, `honcho`) bleiben grün (F7).
 - **Schreibschutz:** Am gepinnten Tag `v1.9.0-beta.10` existiert von den 13 geprüften Default-Sperren nur `workspace.llm_system_prompt`; die übrigen 12 sind HEAD-only und entfallen ersatzlos. Zusätzlich `mcp-allow-write: false` für `validator` und `knowledge-querier`.
@@ -34,8 +34,8 @@ pipeline_stages:
 | IC-6 | `scripts/lib/mcp_manifest.py` mit `load_manifest`/`domains`/`expand` |
 | IC-4 | sechs Rollen-Sets in `config/role-defaults.yaml` (requirements, validator, planner, concept-specifier, concept-architect, knowledge-querier) inkl. Präzedenzmatrix |
 | IC-5 | `agent_sync.resolve_mcp_tools_for_role` auf Domänen-Expansion umstellen |
-| IC-2 | `mcp_deny`, `registry_query.build_mcp_guardrails_list`, `mcp.py`-Skill-Body auf `tools.blocked_tools` |
-| IC-1-Rest | Katalog-Migration `tools.allowed`/`tools.blocked` → `tools.blocked_tools`; `mcp.legacy-tool-keys` |
+| IC-2 | `mcp_deny`, `registry_query.build_mcp_guardrails_list`, `mcp.py`-Skill-Body auf `tools.blocked_tools` mit Legacy-Fallback auf `tools.blocked` (`registry_query.blocked_tools_of`) |
+| IC-1-Rest | Katalog-Migration `tools.allowed`/`tools.blocked` → `tools.blocked_tools`; `mcp.legacy-tool-keys` (WARNING für reine Legacy-Einträge, ERROR bei beiden Schlüsselformen) |
 | IC-8-Rest | `mcp.manifest-missing`, `mcp.manifest-integrity`, `mcp.domain-unknown`, `mcp.tool-unknown`, `mcp.role-domains-missing` |
 | IC-10.5 | Guide-Tool-Tabelle nennt die Domänen der sechs Rollen-Sets, keine Einzeltools |
 

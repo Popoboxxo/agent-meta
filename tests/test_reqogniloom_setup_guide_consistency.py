@@ -1,7 +1,7 @@
-"""ReqogniLoom setup-guide consistency (PR A — IC-10 items 1–4 and 6).
+"""ReqogniLoom setup-guide consistency (PR A — IC-10 items 1–4 and 6; PR B — item 5).
 
-The guide, the plugin catalog and the secrets template must agree on the
-canonical activation contract:
+The guide, the plugin catalog, the role defaults and the secrets template must
+agree on the canonical activation contract:
 
 1. the variables named in the guide's code blocks == the catalog ``secrets``,
 2. the three former identity variables appear nowhere under ``docs/``,
@@ -9,10 +9,11 @@ canonical activation contract:
 3. the guide names ``X-API-Key`` and the ``reqlo_`` prefix, never
    ``Authorization: Bearer`` or an ``rf_`` key,
 4. the guide names the ``/mcp/sse/`` endpoint,
+5. the domain table names exactly the domains of the six role sets — never an
+   individual tool (PR B),
 6. the secrets template carries a ReqogniLoom section with exactly the two
    canonical names.
 
-Item 5 (domain table) belongs to PR B and is deliberately absent here.
 A negative test mutates a copy and expects ERROR, so the checks are proven
 capable of failing (AC-4).
 
@@ -40,6 +41,21 @@ _CODE_BLOCK_RE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 _ASSIGNMENT_RE = re.compile(r"^\s*(?:export\s+)?([A-Z][A-Z0-9_]{2,})\s*[:=]")
 _TEMPLATE_SECTION_RE = re.compile(r"^#\s*──\s*ReqogniLoom\b")
 _TEMPLATE_KEY_RE = re.compile(r"^([A-Z][A-Z0-9_]+):")
+_DOMAIN_SECTION_RE = re.compile(r"^##\s+Tool-Domänen\s*$")
+_SECTION_END_RE = re.compile(r"^##\s+")
+_BACKTICK_RE = re.compile(r"`([^`]+)`")
+#: A single tool name in the manifest shape ``prefix.tool`` (``requirement.get``).
+_TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
+
+#: The six binding role sets of SPEC IC-4.
+DOMAIN_ROLES = (
+    "requirements",
+    "validator",
+    "planner",
+    "concept-specifier",
+    "concept-architect",
+    "knowledge-querier",
+)
 
 
 def _catalog_secrets() -> set[str]:
@@ -79,6 +95,56 @@ def _reqogniloom_template_keys(text: str) -> list[str]:
     return keys
 
 
+def _role_domains() -> dict[str, list[str]]:
+    """Return the six role sets' ReqogniLoom domains from role-defaults.yaml."""
+    import yaml
+
+    roles = yaml.safe_load(
+        (REPO_ROOT / "config" / "role-defaults.yaml").read_text(encoding="utf-8")
+    )["roles"]
+    out: dict[str, list[str]] = {}
+    for role in DOMAIN_ROLES:
+        domains = (roles.get(role, {}).get("mcp-tool-domains") or {}).get("reqogniloom")
+        out[role] = list(domains or [])
+    return out
+
+
+def _guide_domain_rows(text: str) -> tuple[dict[str, list[str]], list[str]]:
+    """Parse the guide's ``## Tool-Domänen`` table.
+
+    Returns ``(role -> domains, individual_tool_tokens)``. A row counts as a
+    role row when its first cell carries a backticked role name, so the header
+    and separator rows are skipped. Any backticked ``prefix.tool`` token in the
+    section is reported as a stray individual tool (IC-10.5).
+    """
+    rows: dict[str, list[str]] = {}
+    stray: list[str] = []
+    in_section = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if _DOMAIN_SECTION_RE.match(stripped):
+            in_section = True
+            continue
+        if in_section and _SECTION_END_RE.match(stripped):
+            break
+        if not in_section:
+            continue
+        if not stripped.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        for cell in cells:
+            for token in _BACKTICK_RE.findall(cell):
+                if _TOOL_NAME_RE.match(token):
+                    stray.append(token)
+        if len(cells) < 2:
+            continue
+        role_match = _BACKTICK_RE.match(cells[0])
+        if not role_match:
+            continue
+        rows[role_match.group(1)] = _BACKTICK_RE.findall(cells[1])
+    return rows, stray
+
+
 def _forbidden_hits(scan_root: Path) -> list[str]:
     hits: list[str] = []
     for directory in SCAN_DIRS:
@@ -105,6 +171,7 @@ def check_guide(
     catalog_secrets: set[str],
     template_text: str,
     scan_root: Path | None = None,
+    role_domains: dict[str, list[str]] | None = None,
 ) -> list[str]:
     """Return ``['ERROR: ...']`` findings; an empty list means consistent."""
     findings: list[str] = []
@@ -153,6 +220,44 @@ def check_guide(
             "ERROR: guide presents /mcp/ alone as the SSE endpoint"
         )
 
+    # IC-10.5 — the domain table names exactly the six role sets' domains and
+    # no individual tool (PR B, only checked when the role config is passed).
+    if role_domains is not None:
+        rows, stray = _guide_domain_rows(guide_text)
+        if stray:
+            findings.append(
+                "ERROR: guide domain table names individual tool(s): "
+                + ", ".join(sorted(set(stray)))
+            )
+        guide_all = {domain for values in rows.values() for domain in values}
+        expected_all = {
+            domain for values in role_domains.values() for domain in values
+        }
+        missing = sorted(expected_all - guide_all)
+        extra = sorted(guide_all - expected_all)
+        if missing:
+            findings.append(
+                "ERROR: guide domain table is missing domain(s): "
+                + ", ".join(missing)
+            )
+        if extra:
+            findings.append(
+                "ERROR: guide domain table names unknown domain(s): "
+                + ", ".join(extra)
+            )
+        for role, expected in sorted(role_domains.items()):
+            actual = rows.get(role)
+            if actual is None:
+                findings.append(
+                    f"ERROR: guide domain table has no row for role '{role}'"
+                )
+            elif sorted(set(actual)) != sorted(set(expected)):
+                findings.append(
+                    f"ERROR: guide domain table row '{role}' must name "
+                    + ", ".join(sorted(expected))
+                    + f" (found: {', '.join(actual) or 'none'})"
+                )
+
     # IC-10.6 — secrets template section with exactly the two names.
     keys = _reqogniloom_template_keys(template_text)
     if set(keys) != catalog_secrets or len(keys) != len(set(keys)):
@@ -170,8 +275,52 @@ def test_guide_code_blocks_match_catalog_secrets():
         _catalog_secrets(),
         TEMPLATE.read_text(encoding="utf-8"),
         scan_root=REPO_ROOT,
+        role_domains=_role_domains(),
     )
     assert findings == []
+
+
+def test_guide_domain_table_matches_the_six_role_sets():
+    rows, stray = _guide_domain_rows(GUIDE.read_text(encoding="utf-8"))
+    assert stray == []
+    assert set(rows) == set(DOMAIN_ROLES)
+    assert rows == {role: domains for role, domains in _role_domains().items()}
+
+
+def test_negative_domain_table_with_individual_tool_is_an_error():
+    guide = GUIDE.read_text(encoding="utf-8")
+    mutated = guide.replace(
+        "| `requirements` | `requirement`, `needs`, `traceability` | ja |",
+        "| `requirements` | `requirement`, `needs`, `traceability`, `needs.create` | ja |",
+        1,
+    )
+    assert mutated != guide
+    findings = check_guide(
+        mutated, _catalog_secrets(), TEMPLATE.read_text(encoding="utf-8"),
+        role_domains=_role_domains(),
+    )
+    assert any(
+        finding.startswith("ERROR") and "individual tool" in finding
+        for finding in findings
+    ), findings
+
+
+def test_negative_domain_table_mismatch_is_an_error():
+    guide = GUIDE.read_text(encoding="utf-8")
+    mutated = guide.replace(
+        "| `validator` | `requirement`, `traceability`, `test` |",
+        "| `validator` | `requirement`, `traceability` |",
+        1,
+    )
+    assert mutated != guide
+    findings = check_guide(
+        mutated, _catalog_secrets(), TEMPLATE.read_text(encoding="utf-8"),
+        role_domains=_role_domains(),
+    )
+    assert any(
+        finding.startswith("ERROR") and "validator" in finding
+        for finding in findings
+    ), findings
 
 
 def test_forbidden_identity_variables_are_gone():

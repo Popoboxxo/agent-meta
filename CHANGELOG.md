@@ -13,9 +13,25 @@
   `mcp.secret-deprecated` naming the canonical target, and `--validate` reports
   `mcp.connection-header` for a second credential or any identity header. Setup guide, secrets template,
   the spec/plan index and a doc-consistency test (IC-10 items 1–4, 6) follow the same contract.
-  `tools.allowed`/`tools.blocked` stay unchanged until PR B migrates them to `tools.blocked_tools`.
   Rebaseline: the version bump moves the rendered version line in the generated context files and the
   `standalone/agents/**` headers.
+- **ReqogniLoom tool domains replace the 54-tool allow-list (PR B).** The catalog's tool keys are
+  renamed catalog-wide to `tools.allowed_tools`/`tools.blocked_tools`; `config/plugin-catalog.yaml`
+  drops `reqogniloom.tools.allowed` (54 entries) and keeps 19 `blocked_tools` (adds
+  `workspace.llm_system_prompt`). Six roles (`requirements`, `validator`, `planner`,
+  `concept-specifier`, `concept-architect`, `knowledge-querier`) opt in via `mcp-tool-domains` and
+  `mcp-allow-write` in `config/role-defaults.yaml`; the generator expands the prefixes through the new
+  `scripts/lib/mcp_manifest.py` against the vendored snapshot
+  `config/mcp-manifests/reqogniloom.tool-manifest.json` (tag `v1.9.0-beta.10`, 318 tools / 50
+  prefixes, `source_commit 48153ad5…`), fail-closed and deterministic. `mcp-role-overrides` >
+  `mcp-role-tool-overrides` > role defaults > `blocked_tools` precedence is implemented and
+  tested. The deny rules, the always-on guardrail list and the generated MCP skill body all read the
+  new block key. `--validate` gains `mcp.manifest-missing`, `mcp.manifest-integrity`,
+  `mcp.domain-unknown`, `mcp.tool-unknown`, `mcp.role-domains-missing` and `mcp.legacy-tool-keys`;
+  `config/project-config.schema.json` documents `mcp-role-tool-overrides`. Setup guide and
+  `docs/howto/new-mcp-server.md` document domains instead of individual tools. Rebaseline: the six
+  role frontmatters gain 10–40 `mcp__reqogniloom__*` entries, so the AC-01 baseline, the generated-file
+  hashes, the guarded context hashes and the standalone renders move.
 
 ### Added
 - **`/handoff` — serialize the working state into one resumable prompt (#1405).** A new

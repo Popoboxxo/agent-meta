@@ -34,7 +34,9 @@ def lint_entry(name: str, entry: dict, repo_root: Path) -> list:
                 if flag not in text:
                     problems.append(f"{name}: flag {flag} not found in {script}")
     tools = entry.get("tools") or {}
-    both = set(tools.get("allowed") or []) & set(tools.get("blocked") or [])
+    allowed = set(tools.get("allowed_tools") or []) | set(tools.get("allowed") or [])
+    blocked = set(tools.get("blocked_tools") or []) | set(tools.get("blocked") or [])
+    both = allowed & blocked
     if both:
         problems.append(f"{name}: tools both allowed and blocked: {sorted(both)}")
     used = set(_VAR.findall(str(conn.get("url", ""))))

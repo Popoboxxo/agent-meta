@@ -187,8 +187,8 @@ from scripts.lib.mcp import _generate_rule_content  # noqa: E402
 _SERVER_DEF = {
     "description": "Demo server",
     "tools": {
-        "allowed": ["a_tool"],
-        "blocked": ["b_delete"],
+        "allowed_tools": ["a_tool"],
+        "blocked_tools": ["b_delete"],
     },
     "agent-hint": "Use a_tool wisely.",
     "connection": {"type": "sse", "url": "{{DEMO_URL}}"},

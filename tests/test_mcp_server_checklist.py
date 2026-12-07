@@ -261,7 +261,7 @@ def test_generated_skill_has_expected_frontmatter(rendered_project, server):
 
 @pytest.mark.parametrize("server", MCP_SERVERS)
 def test_blocked_tools_reach_the_guardrail_list(server):
-    blocked = CATALOG[server].get("tools", {}).get("blocked", [])
+    blocked = CATALOG[server].get("tools", {}).get("blocked_tools", [])
     if not blocked:
         pytest.skip(f"server '{server}' declares no blocked tools")
 

@@ -33,6 +33,7 @@ from .hooks import CLAUDE_HOOKS_DIR
 from .io import read_json_lenient, safe_path, write_atomic, write_checked
 from .log import SyncLog
 from .providers import load_provider_capabilities, provider_hooks_supported
+from .registry_query import blocked_tools_of
 
 #: Capability in ``config/provider-capabilities.yaml`` (opt-in, fail-safe).
 MCP_DENY_CAPABILITY = "supports-permission-deny"
@@ -51,14 +52,16 @@ MCP_HOOK_MANIFEST_NAME = "mcp-deny.json"
 def build_mcp_deny_rules(registry: dict, active_servers: list[str]) -> list[str]:
     """Return sorted ``mcp__<server>__<tool>`` rules for active servers.
 
-    Only servers that are actually active and only their ``tools.blocked``
-    entries are projected; ``allowed`` tools and inactive servers never become
-    deny rules.
+    Only servers that are actually active and only their ``tools.blocked_tools``
+    entries are projected; ``allowed_tools`` and inactive servers never become
+    deny rules. A catalog entry that still uses the legacy ``tools.blocked``
+    stays enforced (:func:`registry_query.blocked_tools_of`) — an enforcement
+    surface must never widen when a key is renamed.
     """
     rules: set[str] = set()
     for name in active_servers:
         server = registry.get(name) or {}
-        blocked = (server.get("tools") or {}).get("blocked") or []
+        blocked = blocked_tools_of(server)
         for tool in blocked:
             rules.add(f"{MCP_TOOL_PREFIX}{name}__{tool}")
     return sorted(rules)
