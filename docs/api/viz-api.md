@@ -12,7 +12,7 @@ http://localhost:8765
 
 ### GET /
 
-Liefert das Live-Dashboard (`docs/live-dashboard.html`).
+Liefert das Live-Dashboard (`docs/ui/live-dashboard.html`).
 
 **Response:** `text/html`
 
@@ -60,9 +60,34 @@ Aktueller Session-State (Agenten, Edges, Timeline) für das gewählte Zeitfenste
   "duration_sec": 120.5,
   "session_start": "2026-05-11T14:32:00+00:00",
   "session_end": "2026-05-11T14:34:00+00:00",
-  "session_name": "Dashboard-Verbesserungen"
+  "session_name": "Dashboard-Verbesserungen",
+  "source": {
+    "configured": "hook",
+    "effective": "mcp",
+    "degraded": true,
+    "reason": "provider-without-hook-protocol",
+    "best_effort": true,
+    "resolved": true
+  }
 }
 ```
+
+#### `source`-Objekt
+
+`source` steht als zusätzlicher Top-Level-Key neben der unveränderten Session-Form. Es beschreibt, woher die Viz-Events kommen sollen:
+
+| Feld | Typ | Bedeutung |
+|------|-----|-----------|
+| `configured` | string \| null | Wert aus `viz.event_source` — die Absicht aus der Config: `hook`, `mcp` oder `none`. |
+| `effective` | string \| null | Capability: was tatsächlich schreiben kann (`hook`, `mcp`, `none`). Das Dashboard nutzt `effective` (Fallback `configured`) für den Badge-Text. |
+| `degraded` | boolean \| null | `true` nur, wenn `hook` konfiguriert ist, der Viz-Modus aktiv ist (`viz.enabled: true` und `viz.mode` in `dynamic`/`full`) und kein aktiver Provider ein verifiziertes `hook_protocol` hat. |
+| `reason` | string \| null | `null` oder einer von `viz-disabled`, `viz-mode-inactive`, `provider-without-hook-protocol`, `mcp-server-inactive`. |
+| `best_effort` | boolean \| null | `true` genau dann, wenn `effective` gleich `mcp` ist: Events entstehen nur, wenn der Agent `log_viz_event` aufruft. |
+| `resolved` | boolean | `false`, wenn noch kein Sync-Artefakt vorliegt oder es unlesbar ist; dann sind alle übrigen Felder `null` (HTTP bleibt 200). |
+
+Das Artefakt `.meta-viz/viz-source.json` schreibt `sync.py` in Stage 11b als **Sync-Artefakt** — kein Event, kein Render-Output: der Inhalt ist deterministisch (kein Timestamp), die Datei entsteht nur bei `viz.enabled: true` oder wenn sie bereits existiert, und `--check` schreibt sie nicht. `resolved: false` bedeutet damit „noch kein Artefakt vorhanden bzw. Viz nicht aktiv“ — nicht „Events fehlen“. Weil die Datei nur beim Sync entsteht, zeigt das Dashboard nach einer Config-Änderung ohne Sync den vorherigen Stand.
+
+Ohne Events (fehlendes oder leeres `events.jsonl`) antwortet `GET /api/state` mit **HTTP 200** und `agents: {}`, `edges: []`, `timeline: []`, `duration_sec: 0.0`. Der leere Graph ist kein Fehlerzustand; die Ursache nennt das Dashboard über `source`.
 
 ---
 

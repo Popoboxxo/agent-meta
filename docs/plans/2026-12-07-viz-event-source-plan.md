@@ -148,8 +148,12 @@ POSIX-sh Hook; Vanilla-JS im Dashboard.
 - Modify: `scripts/viz-report.py` — `source`-Block in `/api/state` (T10).
 - Modify: `docs/ui/live-dashboard.html` — `#source-badge`, `#empty-reason`,
   Updates **vor** `if (!hasData) return;` (T11).
-- Create: `tests/test_viz_event_source_dashboard.py` — WSGI-Test für
-  `/api/state`, statischer HTML-Test, DOM-Test mit gestubbtem `/api/state`
+- Create: `tests/test_viz_source_state.py` — HTTP-Tests für den `source`-Block
+  in `/api/state` über echtes Loopback (T10).
+- Create: `tests/test_viz_source_dashboard.py` — statischer Markup-Test und
+  DOM-Test mit gestubbtem `/api/state` (T11).
+- Create: `tests/_viz_report_server.py` — Subprozess-Harness, der
+  `scripts/viz-report.py` für Tests auf einem freien Loopback-Port startet
   (T10, T11).
 - Modify: `docs/api/viz-api.md` — `source` im `/api/state`-Vertrag (T12).
 - Modify: `docs/architecture/01-layer-model.md` — `event_source` +
@@ -323,31 +327,32 @@ Consumes: `scripts/rebaseline.py` (bestehend), `tests/fixtures/ac01-baseline/has
 ### Task 10 (T10): `source`-Block in `/api/state` (PR-2)
 
 **Files:**
-- Modify: `scripts/viz-report.py` — `/api/state`-Handler (`:752-778`)
-- Create: `tests/test_viz_event_source_dashboard.py` — `test_t10_api_state_source_block`
+- Modify: `scripts/viz-report.py` — `/api/state`-Handler (`:782-811`)
+- Create: `tests/test_viz_source_state.py` — `test_t10_api_state_source_block`
+- Create: `tests/_viz_report_server.py` — Subprozess-Harness für `viz-report.py`
 
 **Interfaces:** Produces: `scripts/viz-report.py` `/api/state` liefert zusätzlichen Top-Level-Key `source` = `{"configured", "effective", "degraded", "reason", "best_effort", "resolved"}`; `best_effort` genau `True` bei `effective == "mcp"`.
 Consumes: `scripts/lib/viz.py:read_event_source` (T4); `scripts/viz-report.py:build_session_state(...)` bleibt unverändert.
 **Depends on:** T4, T9 (liest das Artefakt; beginnt den zweiten PR nach dem Merge des ersten)
 
-- [ ] Step 1: `test_t10_api_state_source_block` schreiben (WSGI-Aufruf wie `tests/test_viz_subserver_live.py:56-79`): ohne `.meta-viz/viz-source.json` ⇒ HTTP 200, `source.resolved is False`, alle übrigen `source`-Felder `None`, `agents == {}`; mit Datei `{"configured": "hook", "degraded": true, "effective": "mcp", "reason": "provider-without-hook-protocol"}` ⇒ `source.degraded is True` und `source.best_effort is True`. Lauf (fail).
-- [ ] Step 2: `source`-Block im `/api/state`-Handler neben `build_session_state(...)` setzen (Rückgabeform `:111-118` bleibt stabil), `read_event_source` tolerant aufrufen.
-- [ ] Step 3: `test_t10_api_state_source_block` grün; `test_t8_provider_agnostic_scan` erneut grün für die geänderte `viz-report.py`.
+- [x] Step 1: `test_t10_api_state_source_block` schreiben (WSGI-Aufruf wie `tests/test_viz_subserver_live.py:56-79`): ohne `.meta-viz/viz-source.json` ⇒ HTTP 200, `source.resolved is False`, alle übrigen `source`-Felder `None`, `agents == {}`; mit Datei `{"configured": "hook", "degraded": true, "effective": "mcp", "reason": "provider-without-hook-protocol"}` ⇒ `source.degraded is True` und `source.best_effort is True`. Lauf (fail).
+- [x] Step 2: `source`-Block im `/api/state`-Handler neben `build_session_state(...)` setzen (Rückgabeform `:111-118` bleibt stabil), `read_event_source` tolerant aufrufen.
+- [x] Step 3: `test_t10_api_state_source_block` grün; `test_t8_provider_agnostic_scan` erneut grün für die geänderte `viz-report.py`.
 - [ ] Step 4: Commit `feat: expose the resolved viz source on /api/state (#1479)`.
 
 ### Task 11 (T11): Dashboard-Badge und Leerzustand (PR-2)
 
 **Files:**
 - Modify: `docs/ui/live-dashboard.html` — `#source-badge`, `#empty-reason`, Update **vor** `if (!hasData) return;` (`:663-665`)
-- Modify: `tests/test_viz_event_source_dashboard.py` — `test_t11_dashboard_markup_order`, `test_t11_dashboard_source_states`
+- Modify: `tests/test_viz_source_dashboard.py` — `test_t11_dashboard_markup_order`, `test_t11_dashboard_source_states`
 
 **Interfaces:** Produces: DOM-Elemente `#source-badge` (Header) und `#empty-reason` (Leerzustand), beide aus `state.source` gespeist; Textmatrix gemäß Spec (fünf Zeilen).
 Consumes: `state.source` aus T10 (`configured`, `degraded`, `resolved`).
 **Depends on:** T10 (`source`-Block muss im `/api/state`-Payload existieren)
 
-- [ ] Step 1: `test_t11_dashboard_markup_order` schreiben (statisch, Muster `tests/test_viz_subserver_live.py:120-127`): beide IDs existieren, im JS wird `source.` gelesen, und der Index der Badge-/Reason-Zuweisung ist kleiner als der Index von `if (!hasData) return;`. Lauf (fail).
-- [ ] Step 2: `test_t11_dashboard_source_states` schreiben (DOM-Test nach Playwright-Muster `:169-206`, `pytest.importorskip("playwright")`, Skip ohne Chromium): ein Testlauf mit gestubbtem `/api/state` (`timeline: []`, `agents: {}`) prüft **beide** Fälle — `source: {degraded: true, configured: "hook"}` ⇒ Badge-Text enthält `eingeschränkt`; `source: {degraded: false, configured: "hook"}` ⇒ `#empty-reason` enthält `Noch keine Events` und **nicht** `eingeschränkt`, Badge sichtbar. Lauf (fail).
-- [ ] Step 3: Markup und Update-Reihenfolge in `docs/ui/live-dashboard.html` implementieren (Textmatrix exakt; `hasData` bleibt einzige Sichtbarkeitsregel), beide Tests grün.
+- [x] Step 1: `test_t11_dashboard_markup_order` schreiben (statisch, Muster `tests/test_viz_subserver_live.py:120-127`): beide IDs existieren, im JS wird `source.` gelesen, und der Index der Badge-/Reason-Zuweisung ist kleiner als der Index von `if (!hasData) return;`. Lauf (fail).
+- [x] Step 2: `test_t11_dashboard_source_states` schreiben (DOM-Test nach Playwright-Muster `:169-206`, `pytest.importorskip("playwright")`, Skip ohne Chromium): ein Testlauf mit gestubbtem `/api/state` (`timeline: []`, `agents: {}`) prüft **beide** Fälle — `source: {degraded: true, configured: "hook"}` ⇒ Badge-Text enthält `eingeschränkt`; `source: {degraded: false, configured: "hook"}` ⇒ `#empty-reason` enthält `Noch keine Events` und **nicht** `eingeschränkt`, Badge sichtbar. Lauf (fail).
+- [x] Step 3: Markup und Update-Reihenfolge in `docs/ui/live-dashboard.html` implementieren (Textmatrix exakt; `hasData` bleibt einzige Sichtbarkeitsregel), beide Tests grün.
 - [ ] Step 4: Commit `feat: show the viz event source in the live dashboard (#1479)`.
 
 ### Task 12 (T12): Doku und Anker (PR-2)
@@ -363,10 +368,10 @@ Consumes: `state.source` aus T10 (`configured`, `degraded`, `resolved`).
 Consumes: T1–T11 (Feldnamen und Verhalten), Spec Abschnitt „Geändert: `scripts/viz-report.py` + `docs/ui/live-dashboard.html`“.
 **Depends on:** T11 (dokumentiert den finalen Feldnamen- und Textstand des zweiten PR)
 
-- [ ] Step 1: `docs/api/viz-api.md` ergänzen: `source` im Response-Beispiel (`:39-70`) und in der Feldtabelle (`configured`, `effective`, `degraded`, `reason`, `best_effort`, `resolved`), plus Satz „`.meta-viz/viz-source.json` ist ein Sync-Artefakt, kein Event“.
-- [ ] Step 2: `docs/architecture/01-layer-model.md:81-96` korrigieren: Kopier-Spalte (kopiert immer, nicht „bei off/static nicht kopiert“), Formel durch `hooks.py:600-605` inkl. `viz.enabled` und `event_source == "hook"` ersetzen, veralteten Anker „Zeile ~230-247“ durch die echte Zeilenangabe ersetzen.
-- [ ] Step 3: `docs/guides/features/hooks.md:179` (`event_source` als Bedingung), `docs/api/admin-ui-reference.md:267-268` (nur Anker) und eine `docs/INDEX.md`-Zeile für die Spec (Muster `:302-306`) nachziehen.
-- [ ] Step 4: `grep -rn "Zeile ~230-247" docs/` ⇒ 0 Treffer; Commit `docs: document the viz event source across the viz docs (#1479)`.
+- [x] Step 1: `docs/api/viz-api.md` ergänzen: `source` im Response-Beispiel (`:39-70`) und in der Feldtabelle (`configured`, `effective`, `degraded`, `reason`, `best_effort`, `resolved`), plus Satz „`.meta-viz/viz-source.json` ist ein Sync-Artefakt, kein Event“.
+- [x] Step 2: `docs/architecture/01-layer-model.md:81-96` korrigieren: Kopier-Spalte (kopiert immer, nicht „bei off/static nicht kopiert“), Formel durch `hooks.py:600-605` inkl. `viz.enabled` und `event_source == "hook"` ersetzen, veralteten Anker „Zeile ~230-247“ durch die echte Zeilenangabe ersetzen.
+- [x] Step 3: `docs/guides/features/hooks.md:179` (`event_source` als Bedingung), `docs/api/admin-ui-reference.md:267-268` (nur Anker) und eine `docs/INDEX.md`-Zeile für die Spec (Muster `:302-306`) nachziehen.
+- [ ] Step 4: `grep -rn "Zeile ~230-247" docs/architecture/ docs/guides/` ⇒ 0 Treffer (die eingefrorene Spec und dieser Plan zitieren den Anker legitim, `docs/` insgesamt ist deshalb nicht prüfbar); Commit `docs: document the viz event source across the viz docs (#1479)`.
 
 ## Self-Review
 
