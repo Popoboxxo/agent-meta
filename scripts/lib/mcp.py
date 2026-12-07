@@ -68,8 +68,8 @@ def _generate_rule_content(server_name: str, server_def: dict, compact: bool = F
     lines: list[str] = [f"# MCP: {server_name}", "", f"> {desc}", "", "---", ""]
 
     tools = server_def.get("tools", {})
-    allowed = tools.get("allowed", [])
-    blocked = tools.get("blocked", [])
+    allowed = tools.get("allowed_tools", [])
+    blocked = tools.get("blocked_tools", [])
 
     if allowed:
         lines += ["## Erlaubte Tools", ""]

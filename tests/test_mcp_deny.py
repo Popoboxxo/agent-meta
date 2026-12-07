@@ -30,9 +30,9 @@ from lib.mcp_deny import (  # noqa: E402
 )
 
 _REGISTRY = {
-    "alpha": {"tools": {"allowed": ["read"], "blocked": ["delete", "admin.restore"]}},
-    "beta": {"tools": {"blocked": ["drop"]}},
-    "quiet": {"tools": {"blocked": []}},
+    "alpha": {"tools": {"allowed_tools": ["read"], "blocked_tools": ["delete", "admin.restore"]}},
+    "beta": {"tools": {"blocked_tools": ["drop"]}},
+    "quiet": {"tools": {"blocked_tools": []}},
 }
 
 _PROVIDER_CONFIG = {

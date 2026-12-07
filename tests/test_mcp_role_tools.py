@@ -7,7 +7,7 @@ with base tools only and browser delegations failed structurally.
 
 `resolve_mcp_tools_for_role()` closes that gap: a role opts in via
 `mcp-servers:` in role-defaults.yaml, and only servers actually active for the
-project contribute their `tools.allowed` entries.
+project contribute their `tools.allowed_tools` entries.
 """
 
 import sys
@@ -156,6 +156,6 @@ def test_documented_toolset_matches_generated_tools(role, server):
     from lib.mcp import load_mcp_registry
 
     registry = load_mcp_registry(_REPO_ROOT)
-    allowed = registry[server]["tools"]["allowed"]
+    allowed = registry[server]["tools"]["allowed_tools"]
     tools = resolve_mcp_tools_for_role(role, _config(), _REPO_ROOT)
     assert {f"mcp__{server}__{t}" for t in allowed} <= set(tools)

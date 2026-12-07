@@ -51,14 +51,14 @@ MCP_HOOK_MANIFEST_NAME = "mcp-deny.json"
 def build_mcp_deny_rules(registry: dict, active_servers: list[str]) -> list[str]:
     """Return sorted ``mcp__<server>__<tool>`` rules for active servers.
 
-    Only servers that are actually active and only their ``tools.blocked``
-    entries are projected; ``allowed`` tools and inactive servers never become
+    Only servers that are actually active and only their ``tools.blocked_tools``
+    entries are projected; ``allowed_tools`` and inactive servers never become
     deny rules.
     """
     rules: set[str] = set()
     for name in active_servers:
         server = registry.get(name) or {}
-        blocked = (server.get("tools") or {}).get("blocked") or []
+        blocked = (server.get("tools") or {}).get("blocked_tools") or []
         for tool in blocked:
             rules.add(f"{MCP_TOOL_PREFIX}{name}__{tool}")
     return sorted(rules)

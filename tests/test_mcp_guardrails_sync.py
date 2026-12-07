@@ -104,9 +104,9 @@ def _write_catalog(agent_meta_root: Path, servers: dict) -> None:
 
 def test_prose_and_deny_list_agree_for_same_registry():
     registry = {
-        "alpha": {"tools": {"allowed": ["read"], "blocked": ["delete", "admin.restore"]}},
-        "beta": {"tools": {"blocked": ["drop"]}},
-        "quiet": {"tools": {"blocked": []}},
+        "alpha": {"tools": {"allowed_tools": ["read"], "blocked_tools": ["delete", "admin.restore"]}},
+        "beta": {"tools": {"blocked_tools": ["drop"]}},
+        "quiet": {"tools": {"blocked_tools": []}},
     }
     active = ["beta", "alpha", "quiet", "missing"]
 
@@ -122,7 +122,7 @@ def test_prose_and_deny_list_agree_for_same_registry():
 
 
 def test_empty_blocked_list_renders_no_entry_on_either_surface():
-    registry = {"quiet": {"tools": {"blocked": []}}, "also-quiet": {"tools": {}}}
+    registry = {"quiet": {"tools": {"blocked_tools": []}}, "also-quiet": {"tools": {}}}
     active = ["quiet", "also-quiet"]
 
     prose = build_mcp_guardrails_list(registry, active)
@@ -169,9 +169,9 @@ def test_rendered_rule_matches_deny_list_in_synced_project(tmp_path):
     project_root = tmp_path / "project"
     project_root.mkdir()
     _write_catalog(agent_meta_root, {
-        "alpha": {"tools": {"blocked": ["delete", "admin.restore"]}},
-        "beta": {"tools": {"blocked": ["drop"]}},
-        "quiet": {"tools": {"blocked": []}},
+        "alpha": {"tools": {"blocked_tools": ["delete", "admin.restore"]}},
+        "beta": {"tools": {"blocked_tools": ["drop"]}},
+        "quiet": {"tools": {"blocked_tools": []}},
     })
     config = {"plugins": {"alpha": {"enabled": True}, "beta": {"enabled": True}}}
     registry = load_mcp_registry(agent_meta_root, config, project_root)
@@ -205,8 +205,8 @@ def test_inactive_and_allowed_tools_never_reach_either_surface(tmp_path):
     project_root = tmp_path / "project"
     project_root.mkdir()
     _write_catalog(agent_meta_root, {
-        "alpha": {"tools": {"allowed": ["read"], "blocked": ["delete"]}},
-        "off": {"tools": {"blocked": ["nuke"]}},
+        "alpha": {"tools": {"allowed_tools": ["read"], "blocked_tools": ["delete"]}},
+        "off": {"tools": {"blocked_tools": ["nuke"]}},
     })
     config = {"plugins": {"alpha": {"enabled": True}, "off": {"enabled": False}}}
     registry = load_mcp_registry(agent_meta_root, config, project_root)

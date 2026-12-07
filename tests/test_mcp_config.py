@@ -265,9 +265,9 @@ def test_generate_provider_configs_warns_about_leftover_mcp_servers_key(tmp_path
 
 def test_build_mcp_guardrails_list_renders_active_servers_with_blocked_tools():
     registry = {
-        "honcho": {"tools": {"blocked": ["delete_conclusion", "set_config"]}},
-        "playwright": {"tools": {"blocked": ["browser_evaluate"]}},
-        "reqflow": {"tools": {"blocked": ["issue.delete"]}},  # not active
+        "honcho": {"tools": {"blocked_tools": ["delete_conclusion", "set_config"]}},
+        "playwright": {"tools": {"blocked_tools": ["browser_evaluate"]}},
+        "reqflow": {"tools": {"blocked_tools": ["issue.delete"]}},  # not active
     }
     result = build_mcp_guardrails_list(registry, ["honcho", "playwright"])
     lines = result.splitlines()
@@ -279,8 +279,8 @@ def test_build_mcp_guardrails_list_renders_active_servers_with_blocked_tools():
 
 def test_build_mcp_guardrails_list_sorted_regardless_of_input_order():
     registry = {
-        "zserver": {"tools": {"blocked": ["z_tool"]}},
-        "aserver": {"tools": {"blocked": ["a_tool"]}},
+        "zserver": {"tools": {"blocked_tools": ["z_tool"]}},
+        "aserver": {"tools": {"blocked_tools": ["a_tool"]}},
     }
     result = build_mcp_guardrails_list(registry, ["zserver", "aserver"])
     assert result.splitlines()[0].startswith("- **aserver:**")
@@ -288,8 +288,8 @@ def test_build_mcp_guardrails_list_sorted_regardless_of_input_order():
 
 def test_build_mcp_guardrails_list_excludes_servers_without_blocked_tools():
     registry = {
-        "honcho": {"tools": {"blocked": ["delete_conclusion"]}},
-        "viz-logger": {"tools": {"allowed": ["log_event"]}},  # no blocked list
+        "honcho": {"tools": {"blocked_tools": ["delete_conclusion"]}},
+        "viz-logger": {"tools": {"allowed_tools": ["log_event"]}},  # no blocked list
     }
     result = build_mcp_guardrails_list(registry, ["honcho", "viz-logger"])
     assert "viz-logger" not in result

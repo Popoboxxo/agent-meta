@@ -179,7 +179,7 @@ def resolve_active_mcp_servers(
 def build_mcp_guardrails_list(registry: dict, active_servers: list[str]) -> str:
     """Render the hard-prohibitions bullet list for rules/1-generic/mcp-guardrails.md.
 
-    Generated from each active server's tools.blocked (config/plugin-catalog.yaml)
+    Generated from each active server's tools.blocked_tools (config/plugin-catalog.yaml)
     instead of being hand-copied — a server added/removed from the active list,
     or a blocked-tools edit, is picked up on the next sync instead of silently
     going stale in a hand-authored always-on guardrail file.
@@ -187,7 +187,7 @@ def build_mcp_guardrails_list(registry: dict, active_servers: list[str]) -> str:
     lines = [
         f"- **{name}:** " + ", ".join(f"`{t}`" for t in blocked) + " — absolut verboten."
         for name in sorted(active_servers)
-        if (blocked := (registry.get(name, {}).get("tools", {}).get("blocked", [])))
+        if (blocked := (registry.get(name, {}).get("tools", {}).get("blocked_tools", [])))
     ]
     if not lines:
         return "- (keine aktiven MCP-Server mit gesperrten Tools)"
