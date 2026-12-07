@@ -3198,7 +3198,9 @@ def test_mcp_writer_passes_secret_gate_params_to_write_checked(tmp_path, monkeyp
 #
 # The plugin stays additive: ``MODE=observe`` means the permission deny of spec
 # §3.4 remains the gate (``isolation.permission_deny_required``), and the v2
-# template never registers a blocking ``ctx.permission.hook("evaluate")``
+# template registers its blocking ``ctx.permission.hook("evaluate")`` only in
+# the ``MODE === "enforce"`` branch (#1423), which the baked ``observe`` mode
+# never enters.
 
 
 def _resolved_surface_pc(surface: str | None = "v2") -> dict:
@@ -3263,15 +3265,24 @@ def test_ac_c12_v2_project_gets_plugin_file_and_tier_plugin(tmp_path):
     # through ctx.tool.hook("execute.before").
     assert "export default {" in content
     assert 'id: "agent-meta-runtime-gate"' in content
-    assert "async setup(ctx)" in content
+    assert "async setup(ctx" in content, (
+        "v2 loader calls setup(ctx); the decider is an optional 2nd parameter"
+    )
     assert 'ctx.tool.hook("execute.before"' in content
     assert "tool.execute.before" not in content, (
         "the v1 hook name is ignored by the v2 loader (spike Q4)"
     )
 
-    # Observe only: the blocking permission hook must not be registered
-    # (`await ctx.permission.hook(…)` is the only registration form).
-    assert "await ctx.permission.hook(" not in content
+    # #1423: the permission deny path now EXISTS, but only inside the
+    # `if (MODE === "enforce")` branch — observe never registers it, so this
+    # pin is structural (registration present, gated) instead of textual.
+    assert content.count("await ctx.permission.hook(") == 1
+    enforce_at = content.index('if (MODE === "enforce") {')
+    hook_at = content.index('await ctx.permission.hook("evaluate"')
+    assert hook_at > enforce_at, (
+        "the permission hook must be registered after the enforce gate "
+        "(#1423 AC-1423.3)"
+    )
 
 
 def test_ac_c12_v1_project_keeps_tier_permission_and_no_plugin_file(tmp_path):

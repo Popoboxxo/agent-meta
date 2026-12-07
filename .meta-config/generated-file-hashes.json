@@ -416,7 +416,7 @@
     ".opencode/commands/update-meta.md": "e735f45eacea1e94",
     ".opencode/commands/upgrade-meta.md": "a5daa40e333e8c09",
     ".opencode/commands/what-is.md": "0c122bb377b3c72c",
-    ".opencode/plugins/agent-meta-runtime-gate.js": "1cd541eae94c520a",
+    ".opencode/plugins/agent-meta-runtime-gate.js": "e8eb62a74b81f8d2",
     ".opencode/pipeline-details/bugfix.md": "5ce4a8c4f58338ff",
     ".opencode/pipeline-details/concept-development.md": "c34df0c7ee4f8c44",
     ".opencode/pipeline-details/concept-driven-dev.md": "05b5ca60970c0e72",

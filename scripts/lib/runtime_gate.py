@@ -135,8 +135,13 @@ def _baked_plugin_mode() -> str:
 
     Task 8 (Phase 1, observe) always bakes ``observe``: the ``enforce`` opt-in
     is unlocked only after the P6 real-repo verification (plan Task 9), so no
-    generated artifact ever carries ``MODE=enforce`` before then. The Phase-0
-    ``runtime-gate.plugin-mode`` schema key remains declarative here.
+    generated artifact ever carries ``MODE=enforce`` before then.
+
+    Known gap (#1423, owned by #1256): the Phase-0 ``runtime-gate.plugin-mode``
+    project-config key is validated and feeds the ``GATE_*`` bundle
+    (``providers.py``), but it does NOT reach this artifact — ``plugin-mode:
+    enforce`` still renders ``MODE = "observe"``. Wiring it would be a second
+    behaviour change; it is documented here only.
     """
     return PLUGIN_MODE_OBSERVE
 
