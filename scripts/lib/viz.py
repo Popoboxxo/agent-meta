@@ -1060,11 +1060,16 @@ def list_sessions(project_root: Path) -> list[str]:
 def cleanup_old_sessions(project_root: Path, retention_days: int = 7, log: SyncLog | None = None, dry_run: bool = False):
     """Lösche Sessions die älter als retention_days sind.
 
-    Sessions sind niemals Teil der Git-Ablage (via .gitignore).
+    Rotiert zu Beginn das Legacy-Log (D5) und prunt danach auch dessen
+    Archivdateien unter ``archive/events.jsonl.*``. Sessions sind niemals
+    Teil der Git-Ablage (via .gitignore); ``dry_run`` löscht nichts.
     """
     viz_dir = get_viz_dir(project_root)
     if not viz_dir.exists():
         return
+
+    rotate_legacy_event_log(
+        project_root, max_bytes=LEGACY_MAX_BYTES, log=log, dry_run=dry_run)
 
     cutoff = datetime.now(timezone.utc).timestamp() - (retention_days * 86400)
     removed = 0
@@ -1084,6 +1089,19 @@ def cleanup_old_sessions(project_root: Path, retention_days: int = 7, log: SyncL
 
     if log and removed:
         log.note("viz-cleanup", f"{removed} alte Session(s) entfernt")
+
+    # Rotated legacy logs live in a sub-directory, so the glob above never
+    # matches them (list_sessions stays unaffected); prune them separately.
+    for f in (viz_dir / ARCHIVE_DIRNAME).glob("events.jsonl.*"):
+        try:
+            if f.stat().st_mtime < cutoff:
+                if not dry_run:
+                    f.unlink()
+                if log:
+                    log.note("viz-cleanup", f"gelöscht: {ARCHIVE_DIRNAME}/{f.name}")
+        except Exception as exc:  # noqa: BLE001
+            if log:
+                log.warning(f"viz-cleanup: {exc}")
 
 
 def get_gitignore_entries() -> list[str]:
