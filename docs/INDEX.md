@@ -304,6 +304,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-06-specpath-and-digest-spec.md](specs/2026-12-06-specpath-and-digest-spec.md) | Spec-Pfad sichtbar machen (deaktivierter Workflow) + Digest-Test-Konsolidierung (#1406, #1425) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
 | [specs/2026-12-06-fleet-f2-followups-spec.md](specs/2026-12-06-fleet-f2-followups-spec.md) | Fleet F2 Phase-4 Follow-ups (Rest) (#1407) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
 | [specs/2026-12-06-handoff-command-spec.md](specs/2026-12-06-handoff-command-spec.md) | `/handoff` — resumable Session-Prompt erzeugen (#1405) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
+| [specs/2026-12-07-viz-event-source-spec.md](specs/2026-12-07-viz-event-source-spec.md) | Viz Event Source (`viz.event_source`) — Spec | APPROVED (2026-12-07) | 2026-12-07 |
 
 ### ohne Datum
 

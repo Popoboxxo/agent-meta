@@ -1,6 +1,10 @@
 # Viz Event Source (`viz.event_source`) — Spec
 
 > Status: APPROVED (2026-12-07)
+> **Rev. 1.6 (2026-12-07):** Anzeige-Regel an die Umsetzung angepasst — Badge
+> schlüsselt `degraded` zuerst, dann `effective || configured`; `effective: none` bei
+> `reason: viz-mode-inactive` rendert die `none`-Zeile (Wahrheit statt "hook"),
+> `reason` selbst bleibt bewusst ungerendert.
 > **Rev. 1.5 (2026-12-07):** Zweite Code-Review-Runde eingearbeitet —
 > `hook_drift`-Konsistenzprüfung muss dieselbe Regel nutzen wie `sync_hooks`
 > (sonst falsches `--validate`-ERROR, neue AC-1479.6(b)); `hook_deployed` ist
@@ -323,9 +327,10 @@ Geschlossene Wertebereiche:
   `configured == "mcp"` und `viz-logger` nicht in den aktiven MCP-Servern ist
   (explizites `plugins.viz-logger.enabled: false` schlägt das Plattform-Bundle,
   #1260 — genau das tut dieses Repo). Er gatet nichts und macht `degraded` nicht true.
-- Anzeige-Regel: Badge und Leerzustand lesen **ausschließlich** `configured`,
-  `degraded` und `resolved` — niemals `effective` (sonst behauptete die UI eine
-  Schreibfähigkeit, die nur der Modellaufruf einlöst).
+- Anzeige-Regel: Schlüssel-Reihenfolge ist `!resolved` → `degraded` →
+  `effective || configured`; `degraded` gewinnt, weil ein degradierter Hook
+  `effective: mcp` hat, und `effective` verhindert, dass ein inaktiver Modus als
+  `hook` erscheint.
 
 `effective`-Ableitung (eine Funktion, eine Wahrheit):
 
@@ -469,6 +474,9 @@ def _run_viz_source_gate(ctx) -> None:
 | `mcp` | `Quelle: mcp (best-effort)` | "Events entstehen nur, wenn der Agent `log_viz_event` aufruft" |
 | `none` | `Quelle: none` | "Event-Erfassung per Konfiguration deaktiviert" |
 | nicht `resolved` | `Quelle: unbekannt` | "Quelle nicht aufgelöst — Viz nicht aktiv oder noch kein Sync" |
+
+`effective: none` (z. B. `reason: viz-mode-inactive`, `viz-disabled` oder
+`configured: none`) rendert die `none`-Zeile; `reason` selbst bleibt ungerendert.
 
 Der Marker "eingeschränkt" erscheint **nur** in der zweiten Zeile (D3).
 

@@ -176,7 +176,7 @@ aktivierter Hook auch tatsächlich in `settings.json` landet.
 | `auto-github-release` | `PostToolUse` | `Bash` | off | Erstellt GitHub-Releases nach einem Tag (opt-in, Seiteneffekte) |
 | `graphify-read-guard` | `PreToolUse` | `Read`, `Glob` | off | Leitet Read/Glob an die lokale `graphify`-Binary weiter (0-external) |
 | `graphify-search-guard` | `PreToolUse` | `Bash`, `Grep` | off | Leitet Bash/Grep an die lokale `graphify`-Binary weiter (0-external) |
-| `viz-log` | `PreToolUse` | alle | off* | Loggt Tool-Events für das Viz-Dashboard; *auto-on bei `viz.enabled` + `mode: dynamic/full` |
+| `viz-log` | `PreToolUse` | alle | off* | Loggt Tool-Events für das Viz-Dashboard; *auto-on nur bei `viz.enabled: true` + `mode: dynamic/full` + `viz.event_source: hook` (Default `hook`) — das Skript wird unabhängig davon immer kopiert, nur die Registrierung ist bedingt ([Spec](../../specs/2026-12-07-viz-event-source-spec.md)) |
 | `pre-release-check` | `Manual` | — | off | Release-Gate-Dispatcher — wird explizit vom `release`-Agenten aufgerufen, **nie** registriert |
 
 **Helper (keine eigenständigen Hooks, werden nie registriert):**

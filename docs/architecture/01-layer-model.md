@@ -80,17 +80,21 @@ Hooks werden **immer kopiert**, aber nur ausgeführt wenn `enabled: true` in `pr
 
 ### Conditional Hooks: viz-log
 
-Der `viz-log` Hook ist ein Sonderfall — er wird **nicht** manuell in `project.yaml` aktiviert, sondern automatisch basierend auf `viz.mode`:
+Der `viz-log` Hook ist ein Sonderfall — er wird **nicht** manuell in `project.yaml` aktiviert, sondern nur dann automatisch registriert, wenn `viz.enabled: true`, `viz.mode` gleich `dynamic` oder `full` **und** `viz.event_source` gleich `hook` ist (Default: `hook`).
 
-| `viz.mode` | `viz-log.sh` kopiert? | In `settings.json` registriert? |
-|------------|----------------------|--------------------------------|
-| `off` | Nein | Nein (stale → gelöscht) |
-| `static` | Nein | Nein (stale → gelöscht) |
-| `dynamic` | Ja | Ja (auto-enabled) |
-| `full` | Ja | Ja (auto-enabled) |
+Die Skriptdatei wird davon **unabhängig immer** kopiert und in `.agent-meta-managed` geführt; bedingt ist ausschließlich die **Registrierung** in der Hook-Konfiguration des Providers:
 
-**Implementierung in `scripts/lib/hooks.py`:**
-- Zeile ~230-247: `viz_active = viz_mode in ("dynamic", "full")`
-- Wenn `viz-log` und `not viz_active` → Hook wird übersprungen, nicht in `now_managed` aufgenommen
-- Stale-Tracking: Wenn Hook vorher managed war, aber jetzt nicht mehr → DELETE + aus settings.json entfernt
-- Clean-up erfolgt vollautomatisch beim nächsten `sync.py`-Lauf
+| `viz.enabled` | `viz.mode` | `viz.event_source` | `viz-log.sh` kopiert? | Registriert? |
+|---------------|------------|--------------------|-----------------------|--------------|
+| `false` | egal | egal | Ja (managed) | Nein — `copied (not registered)`, Grund `viz.enabled is false` |
+| `true` | `off` / `static` | egal | Ja (managed) | Nein — `copied (not registered)`, Grund `viz.mode ... is not dynamic/full` |
+| `true` | `dynamic` / `full` | `mcp` / `none` | Ja (managed) | Nein — `copied (not registered)`, Grund `event_source: ...` |
+| `true` | `dynamic` / `full` | `hook` | Ja (managed) | Ja (auto-enabled) |
+
+`viz.event_source` ist für `viz-log` autoritativ: bei `mcp` oder `none` bleibt der Hook auch bei explizitem `hooks.viz-log.enabled: true` unregistriert, und der Sync gibt dazu eine Warnung aus. Die Gegenrichtung — `event_source: hook` plus explizites `enabled: false` — aktiviert den Hook weiterhin automatisch und ohne Warnung.
+
+**Implementierung:**
+- `scripts/lib/viz.py:539-553`: `viz_log_required(config)` ist die einzige Wahrheit (`viz.enabled is true` **und** `mode in ("dynamic", "full")` **und** `parse_event_source(...) == "hook"`); sie wird von `scripts/lib/hooks.py` (Registrierung) und von `scripts/lib/consistency/hook_drift.py:124` (Konsistenzprüfung `hooks.enabled-but-not-registered`) gemeinsam benutzt.
+- `scripts/lib/hooks.py:615`: `viz_active = viz_log_required(config)`; `scripts/lib/hooks.py:707-726` setzt für `viz-log` `is_enabled = viz_active` statt des allgemeinen `resolve_hook_enabled(...)`.
+- Kopie und Managed-Index entstehen unabhängig von der Registrierung in `scripts/lib/hooks.py:667-676` (`now_managed.add(...)` + `write_checked(...)`).
+- Stale-Tracking (`scripts/lib/hooks.py:779-791`) löscht nur Skripte, die gar nicht mehr deployed werden. Ein Wechsel von `viz.mode` oder `viz.event_source` lässt `viz-log.sh` deshalb auf der Platte und entfernt nur den Registrierungs-Eintrag. Clean-up erfolgt vollautomatisch beim nächsten `sync.py`-Lauf.

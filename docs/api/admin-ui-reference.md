@@ -264,8 +264,8 @@ and scrubbed from the URL after loading (`docs/ui/admin-ui.html`).
 | Port | Service | Configured by | Bind (current code) |
 |---|---|---|---|
 | `7420` | Admin UI (`admin-server.py`) | `--port` / `admin-ui.port` | `--mode network` / `--host` |
-| `8765` | Viz dashboard (`viz-report.py --serve`) | `viz.server.port` | hard `127.0.0.1` (`viz-report.py:912`) |
-| `9090` | MCP SSE (`viz-logger.py --http`) | `viz.mcp.port` | hard `127.0.0.1` (`viz-logger.py:654`) |
+| `8765` | Viz dashboard (`viz-report.py --serve`) | `viz.server.port` | hard `127.0.0.1` (`viz-report.py:945`) |
+| `9090` | MCP SSE (`viz-logger.py --http`) | `viz.mcp.port` | hard `127.0.0.1` (`viz-logger.py:654`; literal `_BIND_HOST` at `:472`, Origin-/Host-Guard at `:493-524`) |
 
 Firewall: allow inbound TCP `7420` only from trusted networks (host firewall /
 security group). Security warning for network mode: the token is a shared
