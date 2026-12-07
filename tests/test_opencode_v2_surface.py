@@ -5624,8 +5624,16 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # #1405 (2026-12-06): +1 command in 7 providers (7 new renders, 3 index shapes,
 # 6 provider generated-file-hashes keys -- Continue's gfh never tracks .continue/prompts,
 # 3 repo-local gfh keys); ac01-baseline re-pinned (96b7f64f.. -> b1a32f7f..).
+# NOTE (#1486, 2026-12-07): the "#1405" claim above is history, no longer true -- Continue's
+# command writer registers its renders in `.agent-meta-commands-managed`, and the baseline
+# reader now reads that declared index, so `.continue/prompts` IS tracked (25 keys).
+# #1486 (Continue command renders were blind in generated-file-hashes): exactly one manifest
+# line moved, the Continue `generated-file-hashes.json` key-name list (+25 command renders,
+# 97 -> 122 keys; Claude 158 / Gemini 138 / Opencode 103 / Copilot 122 / Mammouth 103
+# unchanged). ac01-baseline re-pinned (b1a32f7f.. -> 3ffc35e5..); slimming-golden and
+# compact-golden unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "b1a32f7fd6fd95d062fe8c46e20d39264b43a9b7f76f2520f1701fe11cc06aa3",
+    "ac01-baseline": "3ffc35e597c45297fe0d762cb0669411d09e7e12069d78d2f3d9c5f41fba77c4",
     "slimming-golden": "49315cb01611ce7621cab40dd24b5744169d1ff53cac037c275f2638faff9e27",
     "compact-golden": "58d1032772048556443070161781bf756073c3b2c40c51468c8f1ba62bb4e134",
 }

@@ -46,7 +46,7 @@ from .issue_conventions import (
 )
 from .log import SyncLog
 from .pipelines import resolve_pipeline_details_dir
-from .rule_index import read_managed_index
+from .rule_index import MANAGED_INDEX_FILENAME, read_managed_index
 
 GENERATED_FILE_HASHES_DIR = ".meta-config"
 GENERATED_FILE_HASHES_FILE = "generated-file-hashes.json"
@@ -135,17 +135,36 @@ def is_drift_detection_enabled(config: dict) -> bool:
     return bool(config.get("drift-detection", {}).get("enabled", True))
 
 
-def _managed_names(dir_path: Path, *extra_index_names: str) -> set[str]:
+#: Default managed-index filename in a generated directory lives in
+#: :mod:`lib.rule_index` and is re-exported here (imported at module top) so the
+#: drift reader and the coverage invariant cannot disagree. A provider may
+#: declare a different name for one surface (``commands_managed_index``, e.g.
+#: Continue's ``.agent-meta-commands-managed``) because that directory is
+#: shared with another writer's index (issue #1486: role prompts live in
+#: ``.continue/prompts`` under ``.agent-meta-managed``, command renders under
+#: ``.agent-meta-commands-managed``).
+
+
+def _managed_names(
+    dir_path: Path,
+    extra_index_names: tuple[str, ...] = (),
+    index_name: str = MANAGED_INDEX_FILENAME,
+) -> set[str]:
     """Union of every managed-index file's entries for dir_path.
 
-    A directory can carry more than one index (rules/ has
-    .agent-meta-managed, -mcp, -tools -- one per writer, issue
-    extra_index_names lists the sidecar suffixes beyond the base
-    .agent-meta-managed.
+    A directory can carry more than one index: the base
+    ``.agent-meta-managed`` (rules.py/agents.py), a per-writer sidecar
+    (``-mcp``/``-tools``, named by *extra_index_names*), and -- when the
+    provider declares one -- a differently named index for the same surface
+    (*index_name*, e.g. ``commands_managed_index``). The base index is always
+    read: a shared directory may list files in it that a specific writer
+    (role prompts, issue #1486) owns.
     """
-    names = read_managed_index(dir_path / ".agent-meta-managed")
+    names = read_managed_index(dir_path / MANAGED_INDEX_FILENAME)
+    if index_name != MANAGED_INDEX_FILENAME:
+        names |= read_managed_index(dir_path / index_name)
     for suffix in extra_index_names:
-        names |= read_managed_index(dir_path / f".agent-meta-managed-{suffix}")
+        names |= read_managed_index(dir_path / f"{MANAGED_INDEX_FILENAME}-{suffix}")
     return names
 
 
@@ -380,20 +399,43 @@ def _adapter_file_for_provider(
     return adapter_file
 
 
-def _pending_index_names(dir_path: Path, extra_index_names: tuple[str, ...]) -> set[str]:
+def _index_paths(
+    dir_path: Path,
+    extra_index_names: tuple[str, ...] = (),
+    index_name: str = MANAGED_INDEX_FILENAME,
+) -> list[Path]:
+    """Every index file a managed directory may carry, base index first.
+
+    The base ``.agent-meta-managed`` is always included (a shared directory's
+    other writer may own entries there), the provider-declared *index_name*
+    only when it differs, and the ``-mcp``/``-tools`` sidecars from
+    *extra_index_names*.
+    """
+    paths = [dir_path / MANAGED_INDEX_FILENAME]
+    if index_name != MANAGED_INDEX_FILENAME:
+        paths.append(dir_path / index_name)
+    paths.extend(
+        dir_path / f"{MANAGED_INDEX_FILENAME}-{suffix}" for suffix in extra_index_names
+    )
+    return paths
+
+
+def _pending_index_names(
+    dir_path: Path,
+    extra_index_names: tuple[str, ...] = (),
+    index_name: str = MANAGED_INDEX_FILENAME,
+) -> set[str]:
     """Index entries the dry run *would* have registered for *dir_path* (#1475).
 
     Empty when no overlay is open, so the real run's enumeration is untouched.
-    Mirrors :func:`_managed_names`' file layout (``.agent-meta-managed`` plus
-    the ``-mcp``/``-tools`` sidecars), but reads the overlay instead of disk.
+    Mirrors :func:`_managed_names`' file layout (the base index, a
+    provider-declared ``index_name`` and the ``-mcp``/``-tools`` sidecars), but
+    reads the overlay instead of disk.
     """
     if not dry_run_pending_writes():
         return set()
     names: set[str] = set()
-    index_paths = [dir_path / ".agent-meta-managed"] + [
-        dir_path / f".agent-meta-managed-{suffix}" for suffix in extra_index_names
-    ]
-    for index_path in index_paths:
+    for index_path in _index_paths(dir_path, extra_index_names, index_name):
         text = dry_run_pending_text(index_path)
         if isinstance(text, str):
             names |= {line.strip() for line in text.splitlines() if line.strip()}
@@ -402,6 +444,7 @@ def _pending_index_names(dir_path: Path, extra_index_names: tuple[str, ...]) -> 
 
 def _pending_managed_files(
     dir_path: Path, extra_index_names: tuple[str, ...] = (),
+    index_name: str = MANAGED_INDEX_FILENAME,
 ) -> list[Path]:
     """Files a dry run would create below a *not yet existing* managed dir.
 
@@ -440,9 +483,11 @@ def _pending_managed_files(
         except OSError:  # pragma: no cover - defensive
             return None
 
-    def _collect(index_dir: Path, extras: tuple[str, ...]) -> list[Path]:
+    def _collect(
+        index_dir: Path, extras: tuple[str, ...], index: str = MANAGED_INDEX_FILENAME,
+    ) -> list[Path]:
         out: list[Path] = []
-        for name in sorted(_pending_index_names(index_dir, extras)):
+        for name in sorted(_pending_index_names(index_dir, extras, index)):
             if _is_sync_backup_name(name):
                 continue
             candidate = safe_path(index_dir, name)
@@ -458,7 +503,7 @@ def _pending_managed_files(
             out.extend(path for path in pending_keys if resolved in path.parents)
         return out
 
-    files = _collect(dir_path, tuple(extra_index_names))
+    files = _collect(dir_path, tuple(extra_index_names), index_name)
     # One level of nested self-managed subdirectories (hooks/lib/,
     # hooks/release-gates/): same rule as the on-disk branch below, but the
     # index is a pending write instead of a file on disk.
@@ -521,22 +566,25 @@ def _iter_managed_files(
 
     from .measure_coverage import managed_dir_specs
 
-    dir_specs: list[tuple[str, list[str]]] = [
-        (dir_rel, list(extra)) for dir_rel, extra in managed_dir_specs(provider, pc)
+    dir_specs: list[tuple[str, list[str], str]] = [
+        (dir_rel, list(extra), index_name)
+        for dir_rel, extra, index_name in managed_dir_specs(provider, pc)
     ]
 
-    for dir_rel, extra_index_names in dir_specs:
+    for dir_rel, extra_index_names, index_name in dir_specs:
         dir_path = project_root / dir_rel
         if not dir_path.is_dir():
             # #1475/B2: a dry run may *create* the whole managed directory. The
             # overlay then holds the files, even though there is no directory to
             # enumerate yet.
-            files.extend(_pending_managed_files(dir_path))
+            files.extend(
+                _pending_managed_files(dir_path, tuple(extra_index_names), index_name)
+            )
             continue
-        names = _managed_names(dir_path, *extra_index_names)
+        names = _managed_names(dir_path, tuple(extra_index_names), index_name)
         # #1475/B2: entries the run would add to the index, so a file it would
         # CREATE enters the would-be baseline. Empty outside an overlay.
-        names |= _pending_index_names(dir_path, tuple(extra_index_names))
+        names |= _pending_index_names(dir_path, tuple(extra_index_names), index_name)
         for name in sorted(names):
             if _is_sync_backup_name(name):
                 continue
@@ -965,7 +1013,7 @@ def is_managed_artifact(path: Path) -> bool:
         return True
     if not path.parent.is_dir():
         return False
-    return path.name in _managed_names(path.parent, "mcp", "tools")
+    return path.name in _managed_names(path.parent, ("mcp", "tools"))
 
 
 def write_sync_backup(target: Path, ts: Optional[str] = None) -> Optional[Path]:
