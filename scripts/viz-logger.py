@@ -18,10 +18,8 @@ import os
 import queue
 import sys
 import threading
-import time
 import urllib.parse
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 
 # The Origin/Host decision is shared with ``admin-server.py`` (#1272). When the
@@ -29,6 +27,7 @@ from pathlib import Path
 # conftest inserts the same directory -- the same assumption
 # ``scripts/admin-server.py`` makes for ``lib.io``.
 from lib.http_origin import OriginRejected, check_origin_host  # noqa: E402
+from lib.viz import append_event  # noqa: E402
 
 # Try to find the project root (where .meta-viz lives).
 #
@@ -80,42 +79,8 @@ def _root_from_argv(argv: list[str]) -> str | None:
 
 
 def write_event_safe(event: dict):
-    """Writes an event to events.jsonl with a retry loop for Windows PermissionError."""
-    event.setdefault("ts", datetime.now(timezone.utc).isoformat())
-    VIZ_DIR.mkdir(parents=True, exist_ok=True)
-
-    retries = 10
-    delay = 0.1
-
-    # Simple lockfile mechanism for cross-process synchronization
-    lockfile = EVENT_LOG.with_suffix('.lock')
-
-    for attempt in range(retries):
-        try:
-            # Try to acquire lock
-            fd = os.open(str(lockfile), os.O_CREAT | os.O_EXCL | os.O_RDWR)
-            os.close(fd)
-        except FileExistsError:
-            time.sleep(delay)
-            continue
-
-        try:
-            with open(EVENT_LOG, "a", encoding="utf-8") as f:
-                f.write(json.dumps(event, ensure_ascii=False) + "\n")
-            return
-        except PermissionError:
-            # Fallback if file itself is locked by external process
-            pass
-        finally:
-            try:
-                os.remove(lockfile)
-            except OSError:
-                pass
-
-        time.sleep(delay)
-
-    # If we get here, writing failed after all retries.
-    print(f"Warnung: Konnte Event nicht schreiben nach {retries} Versuchen.", file=sys.stderr)
+    """Writes an event through the shared writer (fail-open, never raises)."""
+    append_event(PROJECT_ROOT, event)
 
 
 def _build_event_from_args(args: argparse.Namespace) -> dict:
@@ -148,6 +113,10 @@ def _build_event_from_args(args: argparse.Namespace) -> dict:
             event["payload"] = json.loads(args.payload)
         except json.JSONDecodeError:
             event["payload"] = {"message": args.payload}
+
+    tool = getattr(args, "tool", None)
+    if tool:
+        event["tool"] = tool
 
     _add_instance_fields(event, args)
     return event
@@ -687,6 +656,9 @@ def main():
     parser = argparse.ArgumentParser(description="Log viz events")
     parser.add_argument("--root", "--project-root", dest="root", default=None,
                         help="Project root where .meta-viz lives (override for submodule layout)")
+    parser.add_argument("--append-event", action="store_true",
+                        help="Append one event through the shared writer and exit")
+    parser.add_argument("--tool", default=None, help="Tool name for tool_call events")
     parser.add_argument("--event", required=True, help="Event type: agent_start, delegate_out, agent_end, etc.")
     parser.add_argument("--agent", required=True, help="The current agent role")
     parser.add_argument("--provider", default="unknown", help="The AI provider")
@@ -707,6 +679,10 @@ def main():
                         help="ISO 8601 spawn timestamp (P3, N>1 only)")
 
     args = parser.parse_args()
+
+    if args.append_event:
+        append_event(PROJECT_ROOT, _build_event_from_args(args))
+        return
 
     event = _build_event_from_args(args)
     write_event_safe(event)

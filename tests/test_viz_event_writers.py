@@ -7,16 +7,36 @@ Run: python3 -m pytest tests/test_viz_event_writers.py -q
 """
 from __future__ import annotations
 
+import importlib.util
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from lib import viz
 from lib.viz import append_event, normalize_event, write_event
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_VIZ_LOGGER = _REPO_ROOT / "scripts" / "viz-logger.py"
+
+_SPEC = importlib.util.spec_from_file_location("viz_logger", _VIZ_LOGGER)
+viz_logger = importlib.util.module_from_spec(_SPEC)
+assert _SPEC is not None and _SPEC.loader is not None
+_SPEC.loader.exec_module(viz_logger)
+
 
 def _read_events(root: Path) -> list[dict]:
     lines = (root / ".meta-viz" / "events.jsonl").read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines]
+
+
+def _run_viz_logger(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(_VIZ_LOGGER), *args],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -88,3 +108,50 @@ def test_a1_write_event_delegates(tmp_path, monkeypatch):
     write_event(tmp_path, {"event": "x"}, session_id="s1")
 
     assert calls == [(tmp_path, {"event": "x"}, "s1", None)]
+
+
+# ---------------------------------------------------------------------------
+# A2 — viz-logger facade and append CLI (Task 2)
+# ---------------------------------------------------------------------------
+
+
+def test_a2_write_event_safe_delegates(monkeypatch):
+    calls = []
+
+    def recorder(project_root, event, *, session_id=None, log=None):
+        calls.append((project_root, event))
+        return True
+
+    monkeypatch.setattr(viz_logger, "append_event", recorder)
+
+    viz_logger.write_event_safe({"event": "agent_start"})
+
+    assert calls == [(viz_logger.PROJECT_ROOT, {"event": "agent_start"})]
+
+
+def test_a2_append_event_cli_writes_one_line(tmp_path):
+    result = _run_viz_logger(
+        "--append-event", "--root", str(tmp_path),
+        "--event", "tool_call", "--agent", "tester", "--provider", "Claude",
+        "--tool", "Bash",
+    )
+
+    assert result.returncode == 0, result.stderr
+    events = _read_events(tmp_path)
+    assert len(events) == 1
+    assert events[0]["event"] == "tool_call"
+    assert events[0]["tool"] == "Bash"
+
+
+def test_a2_append_event_cli_fail_open(tmp_path):
+    root = tmp_path / "not-a-directory"
+    root.write_text("x", encoding="utf-8")
+
+    result = _run_viz_logger(
+        "--append-event", "--root", str(root),
+        "--event", "tool_call", "--agent", "tester",
+    )
+
+    assert result.returncode == 0
+    assert "Warnung:" in result.stderr
+    assert "Traceback" not in result.stderr
