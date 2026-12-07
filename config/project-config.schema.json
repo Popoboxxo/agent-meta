@@ -2807,6 +2807,12 @@
           "default": "off",
           "description": "Viz mode. 'off' = no event emission; other values reserved for future modes."
         },
+        "event_source": {
+          "type": "string",
+          "enum": ["hook", "mcp", "none"],
+          "default": "hook",
+          "description": "Where viz events come from. 'hook' = PreToolUse viz-log hook (automatic, requires a verified hook_protocol); 'mcp' = agent-driven via the log_viz_event MCP tool or the viz-logger CLI (best-effort, no tool_call events); 'none' = event capture disabled."
+        },
         "event_log": {
           "type": "string",
           "default": ".meta-viz/events.jsonl",

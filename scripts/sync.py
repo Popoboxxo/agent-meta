@@ -287,6 +287,29 @@ def _run_artifact_gate(ctx) -> None:
     sys.exit(1)
 
 
+def _run_viz_source_gate(ctx) -> None:
+    """Hard gate for ``viz.event_source``: unknown value -> ERROR, exit 1.
+
+    Mirrors ``_run_artifact_gate`` (spec #1479, AC-1479.12): applies to
+    ``--check``, ``--validate`` and ``--validate-config-only`` only. The check
+    deliberately lives outside ``load_config``/``_validate_config`` — a
+    ``sys.exit`` there would hit every runtime reader (e.g. the admin server's
+    viz config loader). ``none`` while viz is active is a WARNING (exit 0).
+    """
+    if not any((getattr(ctx.args, "check", False),
+                getattr(ctx.args, "validate", False),
+                getattr(ctx.args, "validate_config_only", False))):
+        return
+    from lib.viz import validate_event_source
+
+    errors = 0
+    for severity, message in validate_event_source(ctx.config):
+        print(f"  {'X' if severity == 'ERROR' else '!'}  {message}", file=sys.stderr)
+        errors += severity == "ERROR"
+    if errors:
+        sys.exit(1)
+
+
 def _build_arg_parser() -> argparse.ArgumentParser:
     """Construct the sync.py CLI argument parser (flag-based interface)."""
     # allow_abbrev=False: the bytecode guard above and the --doctor flag
@@ -1146,6 +1169,8 @@ def main() -> None:
             # Fail-loud artifact gate for the read-only CI modes (spec §5). A normal
             # sync never reaches this branch and stays fail-soft (rc 0).
             _run_artifact_gate(ctx)
+            # Fail-loud gate for an invalid viz.event_source (#1479).
+            _run_viz_source_gate(ctx)
 
             _dispatch(ctx)
             if not getattr(ctx, "read_only", False):

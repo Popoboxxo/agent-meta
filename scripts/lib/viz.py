@@ -5,13 +5,14 @@ import json
 import logging
 import re
 import threading
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .frontmatter import collect_sources, extract_frontmatter_field
 from .io import SyncError, _load_yaml_or_json, write_checked
 from .log import SyncLog
-from .providers import load_providers_config
+from .providers import load_providers_config, provider_hooks_supported
 from .roles import resolve_model
 
 # Module-level logger for best-effort/fail-soft branches below that have no
@@ -510,6 +511,238 @@ def generate_viz(agent_meta_root: Path, project_root: Path, config: dict, log: S
 VIZ_DIR = ".meta-viz"
 EVENT_LOG = "events.jsonl"
 SESSION_TIMEOUT_MIN = 5  # Konfigurierbar über project.yaml
+
+#: Allowed values for ``viz.event_source`` (spec #1479, D1).
+EVENT_SOURCES = ("hook", "mcp", "none")
+#: Documented default; keeps today's behaviour byte-identical (spec D4).
+DEFAULT_EVENT_SOURCE = "hook"
+
+
+def parse_event_source(value: object, log: SyncLog | None = None) -> str:
+    """Return a valid event source; absent -> DEFAULT_EVENT_SOURCE.
+
+    Lenient by design (mirrors the schema-warn path in config.py): a non-str
+    or unknown value warns once (when ``log`` is given) and yields the
+    default. Never raises. The hard rejection lives in
+    :func:`validate_event_source` (#1479).
+    """
+    if isinstance(value, str) and value in EVENT_SOURCES:
+        return value
+    if value is not None and log is not None:
+        log.warning(
+            f"viz.event_source: invalid value {value!r} — allowed values are "
+            f"{', '.join(EVENT_SOURCES)}; using default {DEFAULT_EVENT_SOURCE!r}"
+        )
+    return DEFAULT_EVENT_SOURCE
+
+
+def viz_log_required(config: dict) -> bool:
+    """Whether the ``viz-log`` hook is supposed to be registered at all.
+
+    Single source of truth shared by ``hooks.sync_hooks`` and the
+    ``hooks.enabled-but-not-registered`` consistency check
+    (``lib/consistency/hook_drift.py``) — spec #1479, Rev. 1.5, AC-1479.6(b).
+    True only when viz is enabled, ``mode`` is dynamic/full and
+    ``event_source`` is ``hook``; no provider name is involved.
+    """
+    viz_cfg = config.get("viz")
+    if not isinstance(viz_cfg, dict):
+        viz_cfg = {}
+    return (viz_cfg.get("enabled") is True
+            and viz_cfg.get("mode") in ("dynamic", "full")
+            and parse_event_source(viz_cfg.get("event_source")) == "hook")
+
+
+def validate_event_source(config: dict) -> list[tuple[str, str]]:
+    """Return ``[("ERROR"|"WARNING", message)]`` for ``--validate``/``--check``.
+
+    ERROR: value not in EVENT_SOURCES (message names the key and all allowed
+    values). WARNING: ``event_source == "none"`` while viz is enabled and
+    ``mode in ("dynamic", "full")`` — a valid but contradictory config
+    (AC-1479.13). Empty list when the config is fine.
+    """
+    viz_cfg = config.get("viz")
+    if not isinstance(viz_cfg, dict):
+        return []
+    findings: list[tuple[str, str]] = []
+    if "event_source" in viz_cfg and viz_cfg.get("event_source") not in EVENT_SOURCES:
+        findings.append((
+            "ERROR",
+            (
+                f"viz.event_source: invalid value {viz_cfg.get('event_source')!r} — "
+                f"allowed values are {', '.join(EVENT_SOURCES)}"
+            ),
+        ))
+    mode = viz_cfg.get("mode")
+    if (viz_cfg.get("event_source") == "none"
+            and viz_cfg.get("enabled") is True
+            and mode in ("dynamic", "full")):
+        findings.append((
+            "WARNING",
+            (
+                "viz.event_source: 'none' disables event capture, but viz.enabled is "
+                f"true and viz.mode is {mode!r} — nothing will feed the dashboard"
+            ),
+        ))
+    return findings
+
+
+def resolve_event_source(
+    config: dict,
+    *,
+    providers_with_hooks: Sequence[str],
+    all_providers: Sequence[str],
+    mcp_server_active: bool,
+) -> dict:
+    """Pure: build the resolved-source payload (no I/O, no clock).
+
+    Hook availability comes exclusively from the passed provider sets (the
+    caller uses ``provider_hooks_supported``) — no provider names here
+    (AC-1479.15). ``mcp_server_active`` is informational only and never flips
+    ``degraded`` (D2).
+    """
+    viz_cfg = config.get("viz")
+    if not isinstance(viz_cfg, dict):
+        viz_cfg = {}
+    configured = parse_event_source(viz_cfg.get("event_source"))
+    viz_enabled = viz_cfg.get("enabled") is True
+    viz_mode = viz_cfg.get("mode", "off")
+    mode_active = viz_mode in ("dynamic", "full")
+
+    ordered_all = list(dict.fromkeys(all_providers))
+    with_hooks = set(providers_with_hooks)
+    hook_providers = [p for p in ordered_all if p in with_hooks]
+    hook_missing_providers = [p for p in ordered_all if p not in with_hooks]
+
+    # Capability truth (spec Rev 1.5): the hook is only "deployed" when the
+    # viz mode is active and a hook-capable provider is present.
+    hook_deployed = (configured == "hook" and viz_enabled and mode_active
+                     and bool(hook_providers))
+    degraded = (viz_enabled and mode_active and configured == "hook"
+                and not hook_providers)
+
+    if not viz_enabled:
+        effective, reason = "none", "viz-disabled"
+    elif not mode_active:
+        # `viz.mode` is a real column of the derivation (spec Rev 1.4): without
+        # dynamic/full neither the hook nor the prompt block is active, so a
+        # "hook" capability claim would be false — and nothing is degraded.
+        effective, reason = "none", "viz-mode-inactive"
+    elif configured == "hook":
+        if hook_providers:
+            effective, reason = "hook", None
+        else:
+            effective, reason = "mcp", "provider-without-hook-protocol"
+    elif configured == "mcp":
+        effective = "mcp"
+        reason = None if mcp_server_active else "mcp-server-inactive"
+    else:  # configured == "none"
+        effective, reason = "none", None
+
+    return {
+        "schema_version": 1,
+        "configured": configured,
+        "effective": effective,
+        "degraded": degraded,
+        "hook_deployed": hook_deployed,
+        "reason": reason,
+        "viz_enabled": viz_enabled,
+        "viz_mode": viz_mode,
+        "hook_providers": hook_providers,
+        "hook_missing_providers": hook_missing_providers,
+        "mcp_server_active": bool(mcp_server_active),
+    }
+
+
+VIZ_SOURCE_FILENAME = "viz-source.json"
+
+
+def write_event_source(
+    project_root: Path,
+    agent_meta_root: Path,
+    config: dict,
+    *,
+    log: SyncLog,
+    dry_run: bool,
+    provider_config: dict,
+    active_providers: Sequence[str],
+) -> dict | None:
+    """Resolve and persist ``<viz-dir>/viz-source.json``; returns the payload.
+
+    Returns None (and writes nothing) when ``viz.enabled is not True`` and the
+    file does not exist yet (D7). Writes through ``io.write_checked`` so the
+    dry-run overlay, the #752 rule and atomic writes apply unchanged. Emits
+    the visible status note for ``none`` and degraded states (AC-1479.5).
+    """
+    viz_cfg = config.get("viz")
+    if not isinstance(viz_cfg, dict):
+        viz_cfg = {}
+    # Same directory as every event-log writer: they all resolve through
+    # get_viz_dir() (a custom `viz.event_log` is not honoured today).
+    target = get_viz_dir(project_root) / VIZ_SOURCE_FILENAME
+    if viz_cfg.get("enabled") is not True and not target.exists():
+        return None
+
+    with_hooks = [
+        p for p in active_providers
+        if provider_hooks_supported((provider_config or {}).get(p, {}))
+    ]
+    try:
+        from .registry_query import resolve_active_mcp_servers
+
+        mcp_server_active = "viz-logger" in resolve_active_mcp_servers(
+            config, agent_meta_root, project_root)
+    except Exception:  # noqa: BLE001 - informational only, never gates (D2)
+        mcp_server_active = False
+
+    payload = resolve_event_source(
+        config,
+        providers_with_hooks=with_hooks,
+        all_providers=list(active_providers),
+        mcp_server_active=mcp_server_active,
+    )
+
+    try:
+        rel_label = str(target.relative_to(project_root))
+    except ValueError:
+        rel_label = str(target)
+
+    if payload["configured"] == "none":
+        log.note("viz.event_source", "event_source: none — viz event capture disabled")
+    elif payload["degraded"]:
+        log.note(
+            "viz.event_source",
+            "event_source: hook is degraded (provider-without-hook-protocol) — "
+            "no active provider with a verified hook_protocol; events only via "
+            "log_viz_event/CLI",
+        )
+
+    content = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    changed = write_checked(
+        target, content, log=log, rel_label=rel_label, dry_run=dry_run,
+        allow_secrets=True, config=config)
+    if changed:
+        log.action(
+            "WRITE", rel_label,
+            f"viz.event_source {payload['configured']} -> {payload['effective']}")
+    elif not dry_run:
+        log.note_unchanged(rel_label)
+    return payload
+
+
+def read_event_source(project_root: Path) -> dict | None:
+    """Tolerant reader for viz-report.py: missing/corrupt -> None (no raise).
+
+    # PR-2 seam: consumed by viz-report.py
+    """
+    path = get_viz_dir(project_root) / VIZ_SOURCE_FILENAME
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("schema_version") != 1:
+        return None
+    return data
 
 
 def get_viz_dir(project_root: Path) -> Path:
