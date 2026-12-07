@@ -6,7 +6,6 @@ under the 600-line limit. Every subprocess goes through the injected runner.
 from __future__ import annotations
 
 import fnmatch
-import importlib
 import json
 import re
 import shutil
@@ -16,6 +15,7 @@ from pathlib import Path
 from typing import Any, Iterable, List, NamedTuple, Optional, Tuple
 
 from lib import rebaseline as base_mod
+from lib import rebaseline_check_only as check_only_mod
 from lib import rebaseline_sync_measure as measure
 from lib.rebaseline_ceilings import ceiling_repin_block  # also re-exported
 
@@ -139,28 +139,6 @@ def preflight(root: Path, options: Any, runner: Any = subprocess.run) -> Preflig
     return Preflight(base, warning, dirty, tuple(paths))
 
 
-def _render_matrix(root: Path, scratch: Optional[Path], runner: Any) -> dict:
-    """Render the AC-01 provider matrix into the scratch sink."""
-    module = base_mod._load_test_module(
-        root, "test_ac01_render_identity.py", "_rebaseline_ac01"
-    )
-    fixture_root = scratch or (Path(root) / "tests" / "fixtures" / "ac01-baseline")
-    return module.render_matrix_hashes(Path(fixture_root))
-
-
-def _render_topology(root: Path, scratch: Optional[Path], runner: Any) -> dict:
-    """Render the a2a topology fixtures (``auto`` action, schema paths stay manual)."""
-    module = base_mod._load_test_module(
-        root, "test_ac01_render_identity.py", "_rebaseline_topology"
-    )
-    prefix = "tests/fixtures/topology-golden/a2a-delegation-gates.role-"
-    render_root = base_mod.scratch_root(root, scratch)
-    return {
-        "{}active.md".format(prefix): module.render_topology_rule(True, render_root),
-        "{}inactive.md".format(prefix): module.render_topology_rule(False, render_root),
-    }
-
-
 _MANIFEST_REL = "tests/fixtures/ac01-baseline/hashes.json"
 
 
@@ -204,7 +182,7 @@ def step_standalone(root: Path, options: Any, runner: Any = subprocess.run) -> S
     """
     check_only = bool((options or {}).get("check_only"))
     if check_only:
-        return base_mod.standalone_dry_run(root, runner)
+        return check_only_mod.standalone_dry_run(root, runner)
     before = _porcelain_paths(root, runner)
     failed = base_mod._is_failure(base_mod.run_step(base_mod.build_sync_cmd(
         root, "--render-standalone"), root, runner=runner))
@@ -496,8 +474,9 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
         warnings.append("no pytest basetemp resolvable; detectors use pytest's default")
     pre = base_mod.impact_report(root, runner)
     key_before = _json_state(root)
-    # Check-only writes no artifact, so a rollback would only rewrite files (K2).
-    snap = Snapshot.take(root, () if check_only else base_mod.CLASS_ALLOWLIST)
+    # Check-only keeps the snapshot too (issue #1434): an accidental write is
+    # rolled back, and identical bytes are never rewritten on restore.
+    snap = Snapshot.take(root, base_mod.CLASS_ALLOWLIST)
 
     try:
         steps = base_mod.run_steps(root, options, runner)
@@ -529,9 +508,10 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
         )
 
     if check_only:  # spec: check-only = steps 1-7; no idempotency pass/verify/log
-        files, keys = base_mod.would_be_delta(steps)
-        drift = base_mod.check_only_drift(pre, steps)
+        files, keys = check_only_mod.would_be_delta(steps)
+        drift = check_only_mod.check_only_drift(pre, steps)
         base_mod.reset_scratch(options.get("scratch"))  # K6: no render tree left
+        snap.restore()  # F5 (#1434): roll back any accidental check-only write
         return PipelineResult(EXIT_DRIFT if drift else EXIT_OK, pre=list(pre),
                               steps=list(steps), post=[], changed_files=files,
                               changed_keys=keys, warnings=warnings)

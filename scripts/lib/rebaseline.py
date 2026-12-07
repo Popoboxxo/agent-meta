@@ -19,6 +19,13 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
+from lib.rebaseline_check_only import (  # noqa: F401  (re-exported, K2)
+    check_only_drift,
+    parse_standalone_dry_run,
+    standalone_dry_run,
+    would_be_delta,
+)
+
 CONFIG_REL = Path(".meta-config") / "project.yaml"
 SYNC_REL = Path("scripts") / "sync.py"
 
@@ -159,7 +166,12 @@ class Snapshot:
         return [rel] if (self._root / rel).is_file() else []
 
     def restore(self) -> None:
-        """Undo every change under the snapshotted paths."""
+        """Undo every change under the snapshotted paths.
+
+        Files whose bytes already match the snapshot are left untouched
+        (issue #1434): a check-only run keeps a snapshot only to roll back an
+        accidental write, and must not rewrite artifacts it never touched.
+        """
         # 1. Remove files that appeared after ``take`` (not part of the baseline).
         for rel, magic in self._specs:
             for current in self._matches(rel, magic):
@@ -168,6 +180,11 @@ class Snapshot:
         # 2. Restore baseline bytes (also recreates deleted files).
         for rel, data in self._saved.items():
             target = self._root / rel
+            try:
+                if target.is_file() and target.read_bytes() == data:
+                    continue
+            except OSError:  # unreadable target: fall through to the write
+                pass
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
 
@@ -479,74 +496,40 @@ def impact_report(root: Path, runner: Any = subprocess.run) -> List[PinStatus]:
     return statuses
 
 
-# --- K2: write-free check-only helpers ---------------------------------------
-
-_STANDALONE_DRIFT_PREFIXES = ("would write: ", "would remove: ")
-
-
-def parse_standalone_dry_run(stdout: str) -> Tuple[str, ...]:
-    """Repo-relative POSIX paths ``--render-standalone --dry-run`` would touch."""
-    paths: Set[str] = set()
-    for line in str(stdout or "").splitlines():
-        text = line.strip()
-        for prefix in _STANDALONE_DRIFT_PREFIXES:
-            if text.startswith(prefix):
-                paths.add(Path(text[len(prefix):].strip()).as_posix())
-    return tuple(sorted(paths))
+# --- K2: write-free check-only helpers (extracted, issue #1434) ---------------
+# The helpers themselves live in :mod:`lib.rebaseline_check_only` (imported at
+# the top of this module and re-exported). Nothing on this module's call path
+# imports the pipeline layer any more; only the ``__getattr__`` compatibility
+# shim below still resolves pipeline symbols on demand.
 
 
-def standalone_dry_run(root: Path, runner: Any = subprocess.run) -> Any:
-    """Check-only ``standalone`` step: dry-run render, would-be file list.
-
-    Exit 0 with listed paths is drift (``wrote`` = would-be count); only a
-    non-zero exit is a subprocess failure. stderr stays uncaptured so a real
-    failure remains visible.
-    """
-    from lib import rebaseline_pipeline as pipeline
-
-    result = run_step(
-        build_sync_cmd(root, "--render-standalone", "--dry-run"), root,
-        runner=runner, stdout=subprocess.PIPE, text=True, encoding="utf-8",
-        errors="replace",
-    )
-    if _is_failure(result):
-        return pipeline.StepResult("standalone", 0, "render-standalone failed", "failed")
-    files = parse_standalone_dry_run(getattr(result, "stdout", "") or "")
-    return pipeline.StepResult(
-        "standalone", len(files), "would write {} file(s)".format(len(files)),
-        "ok", files=files,
-    )
-
-
-def would_be_delta(steps: Iterable[Any]) -> Tuple[List[str], List[str]]:
-    """Union of the files/keys the steps would change, sorted (no writes)."""
-    files: Set[str] = set()
-    keys: Set[str] = set()
-    for step in steps:
-        files.update(getattr(step, "files", ()) or ())
-        keys.update(getattr(step, "keys", ()) or ())
-    return sorted(files), sorted(keys)
-
-
-def check_only_drift(pre: Iterable[Any], steps: Iterable[Any]) -> bool:
-    """Drift = a step would write, or a PRE detector is red (``betroffen``)."""
-    if any(getattr(step, "wrote", 0) for step in steps):
-        return True
-    return any(getattr(status, "status", "") == "betroffen" for status in pre)
+#: Prefix of the hand-patched a2a topology goldens (rendered by ``auto``).
+_TOPOLOGY_FIXTURE_PREFIX = "tests/fixtures/topology-golden/a2a-delegation-gates.role-"
 
 
 def _render_matrix(root: Path, scratch: Optional[Path], runner: Any) -> dict:
-    """Delegate to the pipeline implementation (lazy, avoids import cycles)."""
-    from lib import rebaseline_pipeline as pipeline
-
-    return pipeline._render_matrix(root, scratch, runner)
+    """Render the AC-01 provider matrix into the scratch sink."""
+    module = _load_test_module(
+        root, "test_ac01_render_identity.py", "_rebaseline_ac01"
+    )
+    fixture_root = scratch or (Path(root) / "tests" / "fixtures" / "ac01-baseline")
+    return module.render_matrix_hashes(Path(fixture_root))
 
 
 def _render_topology(root: Path, scratch: Optional[Path], runner: Any) -> dict:
-    """Delegate to the pipeline implementation (lazy, avoids import cycles)."""
-    from lib import rebaseline_pipeline as pipeline
-
-    return pipeline._render_topology(root, scratch, runner)
+    """Render the a2a topology fixtures (``auto`` action, schema paths stay manual)."""
+    module = _load_test_module(
+        root, "test_ac01_render_identity.py", "_rebaseline_topology"
+    )
+    render_root = scratch_root(root, scratch)
+    return {
+        "{}active.md".format(_TOPOLOGY_FIXTURE_PREFIX): module.render_topology_rule(
+            True, render_root
+        ),
+        "{}inactive.md".format(_TOPOLOGY_FIXTURE_PREFIX): module.render_topology_rule(
+            False, render_root
+        ),
+    }
 
 
 _PIPELINE_EXPORTS = frozenset(
