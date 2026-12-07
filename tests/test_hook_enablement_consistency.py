@@ -200,3 +200,72 @@ def test_project_yaml_opt_in_override_is_respected(tmp_path):
 
     assert len(findings) == 1
     assert findings[0].check == "hooks.enabled-but-missing-file"
+
+
+# ---------------------------------------------------------------------------
+# viz-log: same authority as sync_hooks (spec #1479, Rev. 1.5, AC-1479.6(b))
+# ---------------------------------------------------------------------------
+
+_VIZ_LOG_SOURCE = """\
+#!/bin/bash
+# hook: viz-log
+# version: 1.2.0
+# event: PreToolUse
+# enabled_by_default: false
+exit 0
+"""
+
+
+def _write_viz_log(agent_meta_root: Path, project_root: Path) -> None:
+    source_dir = agent_meta_root / "hooks" / "1-generic"
+    source_dir.mkdir(parents=True, exist_ok=True)
+    (source_dir / "viz-log.sh").write_text(_VIZ_LOG_SOURCE, encoding="utf-8")
+    hooks_dir = _write_managed(project_root, ["viz-log.sh"])
+    (hooks_dir / "viz-log.sh").write_text(_VIZ_LOG_SOURCE, encoding="utf-8")
+
+
+def test_viz_log_explicit_enable_without_required_source_is_not_flagged(tmp_path):
+    """An intentionally unregistered viz-log is not 'enabled but not registered'."""
+    cases = [
+        {"enabled": True, "mode": "full", "event_source": "mcp"},
+        {"enabled": True, "mode": "full", "event_source": "none"},
+        {"enabled": True, "mode": "off", "event_source": "hook"},
+        {"enabled": True, "mode": "static", "event_source": "hook"},
+        {"enabled": False, "mode": "full", "event_source": "hook"},
+    ]
+    for viz_cfg in cases:
+        agent_meta_root = tmp_path / ("agent-meta-" + "-".join(
+            str(v) for v in viz_cfg.values()))
+        project_root = agent_meta_root / "project"
+        _write_viz_log(agent_meta_root, project_root)
+        _write_settings(project_root, [])  # intentionally not registered
+        config = {
+            "platforms": [],
+            "viz": viz_cfg,
+            "hooks": {"viz-log": {"enabled": True}},
+        }
+
+        findings = check_hook_enablement_consistency(
+            project_root, agent_meta_root, config, _PROVIDER_CONFIG)
+
+        assert findings == [], (viz_cfg, [f.check for f in findings])
+
+
+def test_viz_log_required_but_unregistered_is_still_flagged(tmp_path):
+    """When the helper is true, the #714 guard still fires."""
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = agent_meta_root / "project"
+    _write_viz_log(agent_meta_root, project_root)
+    _write_settings(project_root, [])
+    config = {
+        "platforms": [],
+        "viz": {"enabled": True, "mode": "full", "event_source": "hook"},
+        "hooks": {"viz-log": {"enabled": True}},
+    }
+
+    findings = check_hook_enablement_consistency(
+        project_root, agent_meta_root, config, _PROVIDER_CONFIG)
+
+    assert len(findings) == 1
+    assert findings[0].severity == Severity.ERROR
+    assert findings[0].check == "hooks.enabled-but-not-registered"

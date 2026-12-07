@@ -10,6 +10,7 @@ from .hook_state import resolve_hook_enabled
 from .io import is_absent_gitignored_target, is_unchanged, load_json_file, safe_path, write_atomic, write_checked
 from .log import SyncLog
 from .providers import provider_has_capability, provider_hooks_supported
+from .viz import parse_event_source, viz_log_required
 
 HOOKS_DIR = "hooks"
 CLAUDE_HOOKS_DIR = ".claude/hooks"
@@ -530,6 +531,7 @@ def sync_hooks(
     dry_run: bool,
     provider: str = "Claude",
     provider_config: dict | None = None,
+    emit_viz_source_warning: bool = True,
 ) -> None:
     """Copy hook scripts from agent-meta/hooks/ layers to the provider hooks directory.
 
@@ -602,7 +604,15 @@ def sync_hooks(
     viz_cfg = config.get("viz", {})
     viz_enabled = _strict_enabled(viz_cfg.get("enabled", False), "viz.enabled", log)
     viz_mode = viz_cfg.get("mode", "off")
-    viz_active = viz_enabled and viz_mode in ("dynamic", "full")
+    event_source = parse_event_source(viz_cfg.get("event_source"), log)
+    # viz.event_source is authoritative for viz-log (spec #1479, D5, shared
+    # with the consistency check via viz_log_required): only `hook` registers
+    # the PreToolUse hook; `mcp`/`none` keep the script deployed (D6).
+    # Default `hook` stays behaviour-identical EXCEPT the documented cases in
+    # spec Rev. 1.5 AC-1479.3: viz off or mode off|static combined with an
+    # explicit hooks.viz-log.enabled: true (Vorrang table row 1/2 — no longer
+    # registered) and the corrected hook header comment.
+    viz_active = viz_log_required(config)
 
     if not dry_run:
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -688,9 +698,32 @@ def sync_hooks(
                      "copied (helper — invoked by another hook, not registered)")
             continue
 
-        # Auto-enable viz-log when viz mode is dynamic/full
-        if hook_stem == "viz-log" and viz_active:
-            is_enabled = True
+        # viz.event_source is authoritative for viz-log (spec #1479, D5). The
+        # contradiction warning fires only when the source is really `mcp` or
+        # `none`: with viz disabled the Vorrang table says `event_source` is not
+        # evaluated, so blaming `hook` there would be wrong. Suppressed under
+        # `--check` (AC-1479.7d: output stays byte-identical).
+        viz_log_inactive_reason: str | None = None
+        if hook_stem == "viz-log":
+            is_enabled = viz_active
+            if not is_enabled:
+                if not viz_enabled:
+                    viz_log_inactive_reason = "viz.enabled is false"
+                elif viz_mode not in ("dynamic", "full"):
+                    viz_log_inactive_reason = (
+                        f"viz.mode {viz_mode!r} is not dynamic/full")
+                else:
+                    viz_log_inactive_reason = f"event_source: {event_source}"
+                viz_log_cfg = project_hooks_cfg.get("viz-log")
+                if (emit_viz_source_warning and event_source != "hook"
+                        and isinstance(viz_log_cfg, dict)
+                        and viz_log_cfg.get("enabled") is True):
+                    log.warning(
+                        "hooks.viz-log.enabled: true has no effect — "
+                        f"viz.event_source {event_source!r} is authoritative "
+                        "for the viz-log hook (registered only with event_source: "
+                        "hook, viz.enabled true and mode dynamic/full)"
+                    )
         else:
             enabled_by_default = meta.get("enabled_by_default", "false").lower() == "true"
             is_enabled, invalid_value = resolve_hook_enabled(
@@ -731,8 +764,17 @@ def sync_hooks(
             log.note(rel_out,
                      f"copied (manual hook — run explicitly; not a runtime '{event}' hook)")
         else:
-            log.note(str(target_path.relative_to(project_root)),
-                     f"copied (not enabled) — add \"hooks\": {{\"{hook_stem}\": {{\"enabled\": true}}}} to activate")
+            if viz_log_inactive_reason is not None:
+                # Naming the real cause instead of the generic opt-in advice:
+                # `hooks.viz-log.enabled: true` is exactly what the adjacent
+                # warning declares ineffective for viz-log (spec #1479, D5).
+                # Always emitted — even under `--check`; only the warning is
+                # suppressed there (spec Rev. 1.5, AC-1479.7d).
+                log.note(rel_out,
+                         f"copied (not registered) — {viz_log_inactive_reason}")
+            else:
+                log.note(str(target_path.relative_to(project_root)),
+                         f"copied (not enabled) — add \"hooks\": {{\"{hook_stem}\": {{\"enabled\": true}}}} to activate")
 
     # Remove stale hook scripts
     if target_dir.exists():

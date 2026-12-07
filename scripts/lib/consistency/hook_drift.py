@@ -23,6 +23,7 @@ from ..hooks import (
     parse_hook_settings_command,
 )
 from ..io import read_json_lenient
+from ..viz import viz_log_required
 from .report import Finding, Severity
 
 
@@ -108,12 +109,11 @@ def check_hook_enablement_consistency(
     checked together in one function (see docs/superpowers/plans/
     2026-09-10-bug-batch-703-720.md Task 1 for why #712/#714 were merged).
 
-    Deliberately excludes the viz-log auto-enable special case
-    (``sync_hooks()``'s ``viz_active`` branch) -- a false negative there
-    (viz-log silently un-registered while viz is on) is safer than the
-    false-positive risk of duplicating that branch's logic here.
-    # ponytail: viz-log auto-enable not modeled here -- upgrade path: pass
-    # viz_cfg through if a real viz-log drift report is ever needed.
+    Deliberately excludes the viz-log auto-enable special case — for
+    ``viz-log`` the shared ``viz.viz_log_required(config)`` helper decides
+    (spec #1479, Rev. 1.5, AC-1479.6(b)): when it is false, an explicit
+    ``hooks.viz-log.enabled: true`` is intentionally not registered, so this
+    check must not report it.
     """
     findings: list[Finding] = []
     platforms = config.get("platforms", [])
@@ -121,6 +121,7 @@ def check_hook_enablement_consistency(
     if not sources:
         return findings
     project_hooks_cfg = config.get("hooks", {})
+    viz_log_active = viz_log_required(config)
     # Parse each source's metadata once up front, not once per provider inside
     # the loop below (matching check_stale_deployed_hooks' source_versions).
     source_metas = {
@@ -151,6 +152,11 @@ def check_hook_enablement_consistency(
                 continue  # not managed for this project -- not our call
             meta = source_metas[source_path]
             hook_stem = Path(output_name).stem
+            # viz-log is registered only when the shared authority allows it;
+            # otherwise an explicit hooks.viz-log.enabled: true is intentionally
+            # ineffective (spec #1479, D5) — no drift finding.
+            if hook_stem == "viz-log" and not viz_log_active:
+                continue
             # Helper scripts (no `# hook:` header) and non-runtime events
             # (`Manual`) are never registered by sync_hooks(), so they can
             # never be "enabled but not registered" — flagging them would be a

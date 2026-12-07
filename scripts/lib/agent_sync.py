@@ -1244,9 +1244,12 @@ def _apply_agent_body_injections(
     """
     viz_cfg = config.get('viz', {})
     if viz_cfg.get('enabled', False) is True and viz_cfg.get('mode') in ('dynamic', 'full'):
-        from .viz import inject_viz_prompt_block
-        content = inject_viz_prompt_block(content, role, provider, viz_enabled=viz_cfg.get('enabled', False), agent_meta_root=agent_meta_root,
-                                          viz_debug=viz_cfg.get("debug", False), config=config)
+        from .viz import inject_viz_prompt_block, parse_event_source
+        # `none` disables event capture entirely: no prompt block either
+        # (spec #1479, AC-1479.5). Invalid values parse to the default `hook`.
+        if parse_event_source(viz_cfg.get('event_source')) != 'none':
+            content = inject_viz_prompt_block(content, role, provider, viz_enabled=viz_cfg.get('enabled', False), agent_meta_root=agent_meta_root,
+                                              viz_debug=viz_cfg.get("debug", False), config=config)
 
     if debug_mode:
         content = inject_debug_block(content, name)

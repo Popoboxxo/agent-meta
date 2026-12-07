@@ -7,8 +7,10 @@
 # enabled_by_default: false
 #
 # This hook is managed by agent-meta sync.py.
-# It is ONLY copied and enabled when viz.mode is "dynamic" or "full".
-# When viz.mode is "off" or "static", sync.py removes this hook automatically.
+# It is ALWAYS copied (and tracked in .claude/hooks/.agent-meta-managed); only
+# its registration in the provider's hook configuration is conditional: sync.py
+# registers it only when viz.enabled is true, viz.mode is "dynamic" or "full",
+# and viz.event_source is "hook". Otherwise it stays on disk, unregistered.
 
 set -uo pipefail
 

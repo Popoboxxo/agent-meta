@@ -1327,7 +1327,8 @@ def is_host_local(path: str) -> bool:
 # The Stage 14c artifact-locations snapshot carries a wall-clock timestamp (#1186).
 _SKIP_RE = re.compile(
     r"(^|/)(\.git)(/|$)|(^|/)sync\.log$|\.sync-backup-"
-    r"|(^|/)artifact-locations\.resolved\.json$")
+    r"|(^|/)artifact-locations\.resolved\.json$"
+    r"|(^|/)\.meta-viz/viz-source\.json$")
 
 
 def _run_sync(project: Path, *extra: str) -> subprocess.CompletedProcess:

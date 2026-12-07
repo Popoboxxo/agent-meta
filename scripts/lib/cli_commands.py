@@ -101,7 +101,7 @@ from lib.sync_pipeline import (
     _track_writer_targets,
 )
 from lib.variables import _resolve_orch_mode
-from lib.viz import cleanup_old_sessions, generate_viz
+from lib.viz import cleanup_old_sessions, generate_viz, write_event_source
 
 # ---------------------------------------------------------------------------
 # Entrypoint constants (moved from sync.py, #481)
@@ -2279,6 +2279,16 @@ def _handle_sync(ctx: _SyncContext) -> None:
                                   ext_config, is_claude, gitignore_cfg,
                                   base_gitignore_entries, mcp_gitignore_extras,
                                   env_gitignore, ctx.args, ctx.viz_cfg, ctx.log)
+            # Stage 11b: resolved viz event source (#1479), AFTER stage 11 so a
+            # first sync of a viz-active project judges the file against an
+            # existing .meta-viz/ ignore rule. Never under --check: the
+            # read-only output must stay byte-identical (IC-11/AC-19).
+            if not getattr(ctx.args, "check", False):
+                write_event_source(
+                    ctx.project_root, ctx.agent_meta_root, config,
+                    log=ctx.log, dry_run=ctx.args.dry_run,
+                    provider_config=provider_config,
+                    active_providers=providers)
             # Stage 12: lightweight config-audit summary.
             _sync_stage_config_audit(ctx.agent_meta_root, ctx.config_path, ctx.log)
             # Stage 12a (#1188 T25): generated docs/issue-labels.md -- AFTER the

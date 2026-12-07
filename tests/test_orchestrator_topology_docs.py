@@ -1173,6 +1173,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "provider-options.Gemini.validate-allowed-keys",  # #1418: Gemini --validate frontmatter allow-list
     "repo_containment.allow-harness-scratchpad",  # #1415: containment scratchpad opt-out
     "repo_containment.extra-roots-sources",  # #1415: containment extra-root settings sources
+    "viz.event_source",  # #1479: viz event source (config -> sync -> dashboard wave)
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
