@@ -41,6 +41,7 @@ from ..artifact_validate import (
 )
 from ..providers import load_providers_config, resolve_providers
 from ..registry_query import load_mcp_registry
+from .mcp_tool_domains import check_mcp_tool_domains
 from .report import Finding, Severity
 
 #: Check label of the merged-catalog connection-key check (spec §3.5 (b)). The
@@ -254,6 +255,9 @@ def check_artifact_contracts(
     # Catalog-level check (spec §3.5 (b)): independent of the provider registry,
     # so it runs even when no provider config is resolvable.
     findings += check_mcp_connection_keys(agent_meta_root, project_config)
+    # SPEC-REQOGNILOOM-ACTIVATION-2026-12-07 IC-8: tool-domain/manifest contract
+    # (legacy tool keys, snapshot integrity, unknown domains/tools, role gaps).
+    findings += check_mcp_tool_domains(agent_meta_root, project_config)
 
     providers = load_providers_config(agent_meta_root, project_config)
     if not isinstance(providers, dict):

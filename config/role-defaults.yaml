@@ -176,6 +176,17 @@ roles:
     model: fast
     memory: project
     workflow_tier: recommended
+    # ReqogniLoom tool domains (SPEC IC-4): the vendored manifest expands every
+    # prefix to its tools at sync time; tools.blocked_tools always wins.
+    mcp-servers:
+    - reqogniloom
+    mcp-tool-domains:
+      reqogniloom:
+      - requirement
+      - needs
+      - traceability
+    mcp-allow-write:
+      reqogniloom: true
     description: Anforderungen aufnehmen, REQ-IDs vergeben, REQUIREMENTS.md pflegen
     routing:
       addressability: keyword
@@ -225,6 +236,17 @@ roles:
     model: balanced
     memory: ''
     workflow_tier: recommended
+    # ReqogniLoom domains: requirement, architecture, work_item, milestone.
+    mcp-servers:
+    - reqogniloom
+    mcp-tool-domains:
+      reqogniloom:
+      - requirement
+      - architecture
+      - work_item
+      - milestone
+    mcp-allow-write:
+      reqogniloom: true
     description: Erzeugt konkrete, geordnete Umsetzungspläne aus Konzepten/REQs/Bugs
     routing:
       addressability: keyword
@@ -397,6 +419,16 @@ roles:
     memory: project
     permission_mode: plan
     workflow_tier: recommended
+    # Read-only ReqogniLoom surface: mcp-allow-write drops every is_write tool.
+    mcp-servers:
+    - reqogniloom
+    mcp-tool-domains:
+      reqogniloom:
+      - requirement
+      - traceability
+      - test
+    mcp-allow-write:
+      reqogniloom: false
     description: Code gegen REQs prüfen, DoD-Checkliste, Traceability-Audit
     routing:
       addressability: keyword
@@ -1235,6 +1267,16 @@ roles:
     model: balanced
     memory: project
     workflow_tier: optional
+    # ReqogniLoom domains: requirement, architecture, glossary.
+    mcp-servers:
+    - reqogniloom
+    mcp-tool-domains:
+      reqogniloom:
+      - requirement
+      - architecture
+      - glossary
+    mcp-allow-write:
+      reqogniloom: true
     description: 'Erstellt technische Spezifikationen aus Anforderungen und Codebase-Kontext:
       Interface-Contracts, Datenfluss, Akzeptanzkriterien. Implementiert nicht (#370).'
     routing:
@@ -1266,6 +1308,17 @@ roles:
     model: powerful
     memory: project
     workflow_tier: optional
+    # ReqogniLoom domains: architecture, requirement, adr, risk.
+    mcp-servers:
+    - reqogniloom
+    mcp-tool-domains:
+      reqogniloom:
+      - architecture
+      - requirement
+      - adr
+      - risk
+    mcp-allow-write:
+      reqogniloom: true
     description: 'Systemdesign für komplexe Änderungen (XL, >20 Dateien): Komponenten-Grenzen,
       Schnittstellen-Contracts, Trade-off-Analyse. Implementiert nicht (#370).'
     routing:
@@ -1953,6 +2006,17 @@ roles:
     model: fast
     memory: ''  # Operational role, starts fresh each time to avoid context pollution.
     workflow_tier: optional
+    # Read-only ReqogniLoom surface: artifact, requirement, glossary, summary.
+    mcp-servers:
+    - reqogniloom
+    mcp-tool-domains:
+      reqogniloom:
+      - artifact
+      - requirement
+      - glossary
+      - summary
+    mcp-allow-write:
+      reqogniloom: false
     description: Fragen gegen das Knowledge Wiki beantworten. Index-First-Strategie,
       Drill-in, Synthese mit Citations. File-Back guter Antworten.
     routing:

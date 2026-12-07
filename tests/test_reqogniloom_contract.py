@@ -58,11 +58,15 @@ def test_connection_url_is_the_sse_endpoint(server):
     assert server["connection"]["url"].endswith("/mcp/sse/")
 
 
-def test_legacy_tool_keys_remain_until_pr_b(server):
-    """PR A keeps ``tools.allowed``/``tools.blocked``; PR B migrates them."""
-    assert server["tools"]["allowed"]
-    assert server["tools"]["blocked"]
-    assert "blocked_tools" not in server["tools"]
+def test_legacy_tool_keys_are_gone(server):
+    """IC-1/AC-2: the 54-tool allow-list is replaced by domains + blocked_tools."""
+    assert "allowed" not in server["tools"]
+    assert "blocked" not in server["tools"]
+    assert "allowed_domains" not in server["tools"]
+    assert server["tools"]["allowed_tools"] == []
+    blocked = server["tools"]["blocked_tools"]
+    assert len(blocked) == 19
+    assert "workspace.llm_system_prompt" in blocked
 
 
 def test_agent_hint_no_longer_asks_for_both_variable_sets(server):

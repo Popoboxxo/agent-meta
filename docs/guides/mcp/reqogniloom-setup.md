@@ -68,33 +68,24 @@ python .agent-meta/scripts/sync.py
 - Provider MCP-Konfigurationen (eingecheckt mit Variablen-Referenzen + lokale, ignorierte Dateien mit echten Werten)
 - `.gitignore`-Einträge für alle Secrets-Dateien
 
-## Tools
+## Tool-Domänen
 
-| Tool | Zweck |
-|------|---------|
-| `requirement.get` / `requirement.query` | Anforderungen abrufen oder suchen |
-| `requirement.create` / `.update` / `.decompose` / `.validate` / `.derive` | Anforderungen erstellen und weiterentwickeln (Schreibzugriff) |
-| `requirement.check_consistency` | Konsistenzprüfung über den gesamten Anforderungsbaum |
-| `needs.read` / `.create` / `.update` | Stakeholder-Bedürfnisse |
-| `needs.get_traces` / `.derive_requirements` | Traceability von Bedürfnissen und Ableitung von Anforderungen |
-| `architecture.get` / `.query` | Architekturelemente abrufen oder suchen |
-| `architecture.create` / `.update` / `.link` / `.decompose` / `.decompose_commit` | Architektur erstellen (Schreibzugriff) |
-| `test.get` / `.query` | Tests abrufen oder suchen |
-| `test.create` / `.update` / `.link` / `.run_create` / `.run_report_results` | Tests erstellen und Testdurchläufe dokumentieren (Schreibzugriff) |
-| `test.run_get` / `.derive_from_requirement` | Testdurchlauf lesen / Tests aus Anforderung ableiten |
-| `traceability.query` / `.suggest_links` | Artefaktübergreifende Traceability und Link-Vorschläge |
-| `artifact.search` / `.get_tree` | Volltextsuche und Artefaktbaum |
-| `workspace.get_context` | Aktiven Workspace-Kontext lesen |
-| `adr.read` / `.create` / `.update` / `.delete` | Architecture Decision Records (Schreibzugriff) |
-| `risk.read` / `.create` / `.update` / `.delete` | Risiken (Schreibzugriff) |
-| `issue.read` / `.create` / `.update` / `.delete` | Issues (Schreibzugriff) |
-| `glossary.read` / `.create` / `.update` / `.delete` | Glossareinträge (Schreibzugriff) |
-| `prompt_template.get` | Inhalt eines LLM-Prompt-Template-Slots lesen |
-| `ai_derivation.derive_requirements_from_need` / `.suggest_architecture_for_requirement` / `.decompose_requirement_next_level` | KI-gestützte Ableitung |
+Rollen optieren über **Tool-Domänen** (Präfix-Gruppen) statt über Einzeltools. Beim Sync expandiert jede Domäne deterministisch gegen den vendorten Manifest-Snapshot (`config/mcp-manifests/reqogniloom.tool-manifest.json`, Stand `1.9.0-beta.10`) zu `mcp__reqogniloom__<tool>`-Namen und landet so im Frontmatter des generierten Agenten. Die sechs Rollen-Sets stehen in `config/role-defaults.yaml` (`mcp-tool-domains`, `mcp-allow-write`):
+
+| Rolle | Domänen | Schreibzugriff |
+|---|---|---|
+| `requirements` | `requirement`, `needs`, `traceability` | ja |
+| `validator` | `requirement`, `traceability`, `test` | nein (nur `is_write: false`) |
+| `planner` | `requirement`, `architecture`, `work_item`, `milestone` | ja |
+| `concept-specifier` | `requirement`, `architecture`, `glossary` | ja |
+| `concept-architect` | `architecture`, `requirement`, `adr`, `risk` | ja |
+| `knowledge-querier` | `artifact`, `requirement`, `glossary`, `summary` | nein (nur `is_write: false`) |
+
+Eine Domäne ist gröber als eine handgepflegte Einzeltool-Liste: `requirement` bindet am gepinnten Tag 15 Tools statt der früheren 8. Deshalb gilt `mcp-allow-write: false` für die beiden Lese-Rollen, und einzelne Tools bleiben serverweit über `tools.blocked_tools` in `config/plugin-catalog.yaml` gesperrt — die Sperre gewinnt immer gegen eine erlaubte Domäne.
 
 Schreibende Tools erfordern die Rolle **Editor** oder **Admin** im ReqogniLoom Workspace (RBAC) — ein API-Schlüssel mit reinen Leserechten (Viewer) erhält `PERMISSION_DENIED`.
 
-Administrative und destruktive Namespaces sind in der Registry blockiert und erreichen ReqogniLoom niemals über diesen MCP-Server: `admin.*`, `user.*`, `permissions.*`, `audit.*`, `events.*`, `workspace.close` / `.reactivate` / `.delete`.
+Administrative und destruktive Namespaces sind in der Registry blockiert und erreichen ReqogniLoom niemals über diesen MCP-Server: `admin.*`, `user.*`, `permissions.*`, `audit.*`, `events.*`, `workspace.close` / `.reactivate` / `.delete` / `.llm_system_prompt`.
 
 ## Hinweise
 

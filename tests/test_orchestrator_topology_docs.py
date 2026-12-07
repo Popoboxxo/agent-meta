@@ -1174,6 +1174,9 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "repo_containment.allow-harness-scratchpad",  # #1415: containment scratchpad opt-out
     "repo_containment.extra-roots-sources",  # #1415: containment extra-root settings sources
     "viz.event_source",  # #1479: viz event source (config -> sync -> dashboard wave)
+    # #1264: ReqogniLoom tool-domain activation (mcp-tool-domains /
+    # mcp-role-tool-overrides) is a standalone MCP config wave, not topology.
+    "mcp-role-tool-overrides",
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1326,8 +1329,9 @@ def _ac26_unexpected_paths(current_paths: set[str], frozen_paths: set[str]) -> s
     config waves (project-context injection, artifact-locations matrix,
     auto_commit authority grant, issue conventions, fleet client, sync config
     family, Gemini surface profile #1411, Gemini validate allow-list #1418,
-    containment scratchpad/extra roots #1415), not the topology gate, so they are exempt. Everything else that is
-    newly added is AC-26 drift.
+    containment scratchpad/extra roots #1415, MCP role tool overrides #1264),
+    not the topology gate, so they are exempt. Everything else that is newly
+    added is AC-26 drift.
     """
     return {
         path
