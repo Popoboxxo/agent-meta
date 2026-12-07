@@ -60,7 +60,15 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/evidence/2026-09-30-runtime-opencode-v2.md](analysis/evidence/2026-09-30-runtime-opencode-v2.md) | Runtime Evidence — Opencode **v2** (installability + schema validation) | — | 2026-09-30 |
 | [analysis/evidence/2026-10-22-opencode-jsonc-loading.md](analysis/evidence/2026-10-22-opencode-jsonc-loading.md) | Evidence — Ladeverhalten 'opencode.json' + 'opencode.jsonc' | — | 2026-10-23 |
 
-## plans (102)
+## plans (105)
+
+### 2026-12
+
+| Datei | Titel | Status | Datum |
+|---|---|---|---|
+| [plans/2026-12-07-reqogniloom-activation-pr-a-plan.md](plans/2026-12-07-reqogniloom-activation-pr-a-plan.md) | ReqogniLoom Activation — PR A (Contract) Implementation Plan | APPROVED | 2026-12-07 |
+| [plans/2026-12-07-reqogniloom-activation-pr-b-plan.md](plans/2026-12-07-reqogniloom-activation-pr-b-plan.md) | ReqogniLoom Activation — PR B (Manifest + Domains) Implementation Plan | APPROVED | 2026-12-07 |
+| [plans/2026-12-07-reqogniloom-activation-pr-c-plan.md](plans/2026-12-07-reqogniloom-activation-pr-c-plan.md) | ReqogniLoom Activation — PR C (Plugin Preferred + Lazy) Implementation Plan | APPROVED | 2026-12-07 |
 
 ### 2026-09
 
@@ -184,7 +192,13 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (104)
+## specs (105)
+
+### 2026-12
+
+| Datei | Titel | Status | Datum |
+|---|---|---|---|
+| [specs/2026-12-07-reqogniloom-activation-spec.md](specs/2026-12-07-reqogniloom-activation-spec.md) | ReqogniLoom-Aktivierung — Spec | APPROVED | 2026-12-07 |
 
 ### 2026-09
 

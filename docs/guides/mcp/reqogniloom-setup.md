@@ -8,32 +8,36 @@ ReqogniLoom ist eine selbst gehostete Requirements-Engineering-Plattform (Anford
 
 Starten Sie eine lokale, selbst gehostete ReqogniLoom-Instanz (Backend + MCP-Server). Konsultieren Sie die Projektdokumentation von ReqogniLoom für aktuelle Setup- und Ausführungsanweisungen.
 
-Standardmäßig lauscht ein lokales ReqogniLoom-Backend auf `http://localhost:8000` (passen Sie dies an Ihr Setup an). Der MCP-Endpunkt wird über SSE bereitgestellt unter:
+Standardmäßig lauscht ein lokales ReqogniLoom-Backend auf `http://localhost:8000` (passen Sie dies an Ihr Setup an). Der von agent-meta genutzte MCP-Endpunkt wird über SSE bereitgestellt unter:
 
 ```
-{ReqogniLoom Basis-URL}/mcp/sse/
+{Basis-URL}/mcp/sse/
 ```
 
 ## 2. API-Schlüssel erstellen und Secrets konfigurieren
 
-Der MCP-Server von ReqogniLoom authentifiziert sich über einen API-Schlüssel, der im `X-API-Key`-Header gesendet wird. Schlüssel müssen mit dem Präfix `rf_` beginnen — jedes andere Format (einschließlich JWT-Bearer-Tokens) wird mit `AUTH_FAILED` abgelehnt. Generieren Sie einen Schlüssel für den Workspace, den Sie bereitstellen möchten, über die ReqogniLoom Admin-UI oder die REST-API.
+Der MCP-Server von ReqogniLoom akzeptiert genau **eine** Credential im Header `X-API-Key`. Schlüssel müssen mit dem Präfix `reqlo_` beginnen — jedes andere Format (einschließlich JWT-Bearer-Tokens) wird mit `AUTH_FAILED` abgelehnt. Generieren Sie einen Schlüssel für den Workspace, den Sie bereitstellen möchten, über die ReqogniLoom Admin-UI oder die REST-API.
 
 Fügen Sie die Werte zu Ihrer lokalen Secrets-Datei hinzu (diese wird niemals eingecheckt — sie ist in der `.gitignore` enthalten):
 
 ```yaml
 # .meta-config/secrets.local.yaml
 MCP_REQOGNILOOM_URL: "http://localhost:8000"
-MCP_REQOGNILOOM_API_KEY: "rf_xxxxxxxxxxxxxxxx"
+REQOGNILOOM_API_KEY: "reqlo_<workspace-key>"
 ```
 
 Alternativ können Sie diese als Umgebungsvariablen in Ihrer Shell exportieren, bevor Sie den Provider starten:
 
 ```bash
 export MCP_REQOGNILOOM_URL="http://localhost:8000"
-export MCP_REQOGNILOOM_API_KEY="rf_xxxxxxxxxxxxxxxx"
+export REQOGNILOOM_API_KEY="reqlo_<workspace-key>"
 ```
 
-Die eingecheckten Provider-Konfigurationen referenzieren die Variablen (`${MCP_REQOGNILOOM_URL}` / `{env:MCP_REQOGNILOOM_URL}`, selbes Muster für den API-Schlüssel) — die tatsächlichen Werte bleiben lokal.
+Die eingecheckten Provider-Konfigurationen referenzieren die Variablen (`${MCP_REQOGNILOOM_URL}` / `{env:MCP_REQOGNILOOM_URL}`, `MCP_REQOGNILOOM_URL` bleibt als URL-Variable bestehen; der API-Key wird als `REQOGNILOOM_API_KEY` referenziert) — die tatsächlichen Werte bleiben lokal.
+
+> **Altname:** Die frühere Variable `MCP_REQOGNILOOM_API_KEY` wird noch einen Minor-Zyklus lang als Alias gelesen und mit `mcp.secret-deprecated` gemeldet. Neu ist `REQOGNILOOM_API_KEY`; der Emitter schreibt ausschließlich den kanonischen Namen in die Provider-Konfiguration.
+
+Die drei früheren Identitätsvariablen (`…_PROJECT_ID`, `…_USER_ID`, `…_WORKSPACE_ID`) entfallen ersatzlos: Der Server liest die zugehörigen Header nicht für die Identitätsauflösung.
 
 ## 3. Aktivierung in `project.yaml`
 
@@ -49,9 +53,8 @@ Oder über den Slash-Befehl (sofern unterstützt): `/add-mcp-server reqogniloom`
 
 > **Hinweis: Doppel-Einbindung (Plugin und Katalog-Server)**
 >
-> Wird ReqogniLoom sowohl als Claude-Plugin (`reqogniloom@...` in `enabledPlugins` der `~/.claude/settings.json`) als auch als Projekt-MCP-Server aus dem Katalog eingebunden, existiert der Server doppelt. `sync.py` warnt dann mit `mcp.duplicate-plugin` (gelesen wird nur die User-Ebene `~/.claude/settings.json`; eine projekt- oder lokale Plugin-Aktivierung wird nicht erkannt).
-> Die Variablenpaare unterscheiden sich: Plugin `REQOGNILOOM_MCP_URL` (Variable für den API-Schlüssel nicht im Repo belegt), Katalog-Server `MCP_REQOGNILOOM_URL` / `MCP_REQOGNILOOM_API_KEY` (plus `..._PROJECT_ID`, `..._USER_ID`, `..._WORKSPACE_ID`).
-> Empfehlung: nur eine der beiden Einbindungen aktivieren — entweder das Plugin deaktivieren oder den Katalog-Server per `enabled: false` unter `plugins:` in `project.yaml` abschalten.
+> Wird ReqogniLoom sowohl als Claude-Plugin (`reqogniloom@...` in `enabledPlugins` der `~/.claude/settings.json`) als auch als Projekt-MCP-Server aus dem Katalog eingebunden, existiert der Server doppelt; `sync.py` warnt dann mit `mcp.duplicate-plugin` (gelesen wird nur die User-Ebene `~/.claude/settings.json`; eine projekt- oder lokale Plugin-Aktivierung wird nicht erkannt).
+> Aktivieren Sie genau einen Pfad: entweder das externe Plugin oder den Katalog-Server. Für den Katalog-Pfad reichen die zwei Secrets aus Abschnitt 2.
 
 ## 4. sync.py ausführen
 
@@ -96,4 +99,4 @@ Administrative und destruktive Namespaces sind in der Registry blockiert und err
 ## Hinweise
 
 - Es existieren noch keine dedizierten `reqogniloom:config` / `reqogniloom:setup` Skill-Dateien. Wenn später externe ReqogniLoom-Skills zu `config/skills-registry.yaml` hinzugefügt werden, verlinken Sie diese hier.
-- Siehe `howto/mcp-setup.md` für das generelle MCP-Konzept, die Handhabung von Secrets und das Layout der Provider-Konfigurationen.
+- Siehe `docs/guides/mcp-setup.md` für das generelle MCP-Konzept, die Handhabung von Secrets und das Layout der Provider-Konfigurationen.
