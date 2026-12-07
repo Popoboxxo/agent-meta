@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import sys
 import threading
+import time
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -762,22 +765,81 @@ def get_event_log_path(project_root: Path, session_id: str | None = None) -> Pat
     return viz_dir / EVENT_LOG
 
 
-def write_event(project_root: Path, event: dict, session_id: str | None = None, log: SyncLog | None = None):
-    """Schreibe ein Event in das Session-Event-Log.
+def append_event(
+    project_root: Path,
+    event: dict,
+    *,
+    session_id: str | None = None,
+    log: SyncLog | None = None,
+) -> bool:
+    """Append one event through the single writer. Never raises.
 
-    Thread-safe via RLock (serializes concurrent reads/writes).
+    Sets ``ts`` if missing, resolves the target via get_event_log_path() and
+    serializes under the cross-process lockfile (O_EXCL; unchanged in PR-A).
+    Returns True iff the line was written. Error path: one warning through
+    ``log`` and one stderr warning (mirroring viz-logger.py), then False.
     """
     event.setdefault("ts", datetime.now(timezone.utc).isoformat())
-
-    path = get_event_log_path(project_root, session_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    event_path = get_event_log_path(project_root, session_id)
+    lockfile = event_path.with_suffix(".lock")
+    retries = 10
+    delay = 0.1
 
     try:
-        with viz_lock, open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(event, ensure_ascii=False) + "\n")
-    except Exception as exc:  # noqa: BLE001
+        event_path.parent.mkdir(parents=True, exist_ok=True)
+        with viz_lock:
+            for _attempt in range(retries):
+                try:
+                    fd = os.open(str(lockfile), os.O_CREAT | os.O_EXCL | os.O_RDWR)
+                    os.close(fd)
+                except FileExistsError:
+                    time.sleep(delay)
+                    continue
+                try:
+                    with open(event_path, "a", encoding="utf-8") as f:
+                        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+                    return True
+                except PermissionError:
+                    pass
+                finally:
+                    try:
+                        os.remove(lockfile)
+                    except OSError:
+                        pass
+                time.sleep(delay)
+        raise OSError(f"Lockfile {lockfile} nach {retries} Versuchen belegt")
+    except Exception as exc:  # noqa: BLE001 -- fail-open: the writer never raises
         if log:
             log.warning(f"viz-event: konnte nicht schreiben: {exc}")
+        print(f"Warnung: Konnte Event nicht schreiben: {exc}", file=sys.stderr)
+        return False
+
+
+def normalize_event(raw: dict) -> dict:
+    """Map a persisted line to the documented event schema (D2/B).
+
+    Already-conforming lines pass through unchanged. A ConfigWatcher line
+    ({ts, type, path}) becomes {ts, event: "config_change", agent:
+    "admin-server", payload: {type, path}}. Unknown shapes keep their keys and
+    get event="" so the consumer's existing branches stay inert.
+    """
+    if "event" in raw:
+        return dict(raw)
+    if "type" in raw:
+        return {
+            "ts": raw.get("ts"),
+            "event": "config_change",
+            "agent": "admin-server",
+            "payload": {"type": raw.get("type"), "path": raw.get("path")},
+        }
+    normalized = dict(raw)
+    normalized["event"] = ""
+    return normalized
+
+
+def write_event(project_root: Path, event: dict, session_id: str | None = None, log: SyncLog | None = None):
+    """Schreibe ein Event in das Event-Log (delegiert an append_event)."""
+    append_event(project_root, event, session_id=session_id, log=log)
 
 
 def _tail_read_lines(path: Path, max_lines: int) -> list[str]:
