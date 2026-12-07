@@ -51,7 +51,9 @@ A second write run with no source change is a no-op (exit 0, no new log line).
    keys in `tests/fixtures/ac01-baseline/hashes.json`.
 2. `standalone` — `sync.py --render-standalone`, gate on `standalone/**`.
 3. `sync` — normal `sync.py`, gate on generated hash files and tracked sync
-   outputs.
+   outputs. In check-only it runs `sync.py --dry-run --hash-report
+   <tmp-sink file>` and diffs the reported sidecars against the stored
+   baseline (issue #1475).
 4. `topology` — regenerate the a2a delegation fixtures.
 5. `digests` — patch only the `_FIXTURE_TREES` digest literals in
    `tests/test_opencode_v2_surface.py`; the surrounding log comments are never
@@ -71,10 +73,74 @@ PRE pin can be red for a reason a write run cannot fix (report-only goldens
 such as slimming/compact): check-only then exits 1 and the write run exits 5.
 The write mode's idempotency pass uses the same dry-run, so standalone drift
 left after the write is residual drift (exit 6). The `--json` result lists the
-would-be delta as
-`changed_files` / `changed_keys` where it can be derived without writing
-(`ac01` keys, standalone files, a2a fixtures, `_FIXTURE_TREES`); keys of
-`generated-file-hashes.json` / `context-hashes.json` need a write run.
+would-be delta as `changed_files` / `changed_keys` for every step
+(`ac01` keys, standalone files, a2a fixtures, `_FIXTURE_TREES`, and — since
+issue #1475 — the keys of `generated-file-hashes.json` /
+`context-hashes.json`). The sync step measures the two hash sinks by running
+`sync.py --dry-run --hash-report <tmp-sink file>`: the dry run reports the
+payload it *would* have written into the sink. For the measured cases below
+check-only therefore reports the same key set a write run reports for the same
+edit, and nothing lands in the project. Each case is pinned by a
+real-subprocess test in `tests/test_rebaseline_measure_overlay.py`:
+
+- **all context files** — the hash store is a read-modify-write loop per
+  provider. The dry-run overlay models the *would-be file state* (writes and
+  removals), so a second provider's hash is not lost to the first one's
+  pending write: a project with `CLAUDE.md` + `AGENTS.md` reports both (B1).
+- **created files** — `write_managed_index` records its would-be content and
+  the baseline unions the pending writes with the on-disk managed index, so a
+  file the run would create is measured (B2).
+- **deleted files** — a would-be removal is recorded and leaves the would-be
+  baseline, so the removed key is reported (B4).
+- **absent gitignored trees** — a stored key whose target is absent *and*
+  gitignored is UNKNOWN, not removed (fresh `git archive` clone, CI runner,
+  submodule checkout — the #752 situation). Such a checkout reports zero
+  changed keys instead of hundreds of phantom deletions (B3). Two cases are
+  deliberately *not* unknown because the measurement does know: a key the run
+  recorded a removal for (B4), and a key that vanished from the payload while
+  its provider is no longer active (C7).
+- **no stale report** — the report file is unlinked before the run; a report
+  still missing afterwards makes the step `failed` instead of being read from
+  an earlier run (B6).
+
+Residual limitation: the overlay sees what the sync pipeline's own writers
+would write or remove. A generated path produced by a writer that bypasses both
+`write_checked` and `record_pending*` **and** logs no write/remove action remains
+invisible to the measurement. Every writer that logs an action is covered even
+when it bypasses `write_checked` — see the coverage invariant below.
+
+### The coverage invariant (complete or loud)
+
+The report also carries the measuring run's *coverage facts*: the managed output
+trees and registered single files the baseline hashes, every would-write/
+would-remove log line inside that population, and the overlay's captured paths.
+The `sync` step compares them and fails instead of returning a short delta:
+
+| Mismatch | Meaning | Result |
+|---|---|---|
+| A logged would-write/would-remove path was not captured | the path would change, the measurement cannot see it | `gate="failed"`, detail `cannot measure: <paths>`, exit 4 |
+| A captured write is not in the would-be baseline | the file would be written, then omitted from the baseline | same |
+| The coverage facts are missing/unresolvable | completeness cannot be claimed | same (`<coverage facts unavailable>`) |
+
+The invariant covers both directions per measured path, so a new writer cannot
+silently under-report: either it records (or writes through `write_checked`), or
+its action line is detected. What it cannot cover: a writer that writes a
+generated file with no write/remove action line **and** no overlay record — such
+a write leaves no trace on either side. `context-hashes.json` is derived from
+computed content rather than written files, so its chokepoint is pinned by the
+`B1` tests instead. Implementation: `scripts/lib/measure_coverage.py` (producer)
+and `rebaseline_sync_measure._coverage_gaps` (verdict).
+
+The seven writers named by the second review are measured: the shared skills
+index is read overlay-aware and unions with earlier pending writes (C1), a
+created skill *directory* is enumerated by its pending writes (C2), `hooks/lib/`
+records its index and its stale-file unlink (C3), `docs/issue-labels.md` and the
+tracker templates record their computed content (C4), a created
+`rules/speech-mode.md` enters the would-be index (C5), a skill deactivation
+records one removal per file including `additional_files` (C6). A stored key
+that vanished from the payload because its provider is no longer **active**
+counts as CHANGED, not UNKNOWN (C7): a tree-less checkout with a git-visible
+provider deactivation reports those keys instead of swallowing them.
 
 ## Exit codes
 

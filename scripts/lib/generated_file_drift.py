@@ -34,8 +34,9 @@ from typing import Optional
 
 from .deactivation import get_active_providers
 from .io import (
-    content_hash, load_json_file, load_yaml_file, run_git_check_ignore, safe_path,
-    write_atomic,
+    content_hash, dry_run_pending_json, dry_run_pending_removal,
+    dry_run_pending_text, dry_run_pending_writes, load_json_file,
+    load_yaml_file, run_git_check_ignore, safe_path, write_atomic,
 )
 from .issue_conventions import (
     ISSUE_LABELS_DOC_REL,
@@ -80,20 +81,35 @@ def _hashes_path(project_root: Path) -> Path:
 
 def _load_hashes(project_root: Path) -> dict[str, str]:
     """Read the hash-store sidecar; {} if absent or malformed (fail-soft,
-    same contract as context.py's _load_context_hashes)."""
-    data = load_json_file(_hashes_path(project_root), on_error="default", default={})
+    same contract as context.py's _load_context_hashes).
+
+    Overlay-aware (#1475): while a dry-run overlay is open, the payload the run
+    *would* have stored wins, so a repeated capture chains like a real write
+    instead of rebuilding from the unchanged on-disk baseline.
+    """
+    data = dry_run_pending_json(_hashes_path(project_root))
+    if data is None:
+        data = load_json_file(_hashes_path(project_root), on_error="default", default={})
     hashes = data.get("hashes") if isinstance(data, dict) else None
     return hashes if isinstance(hashes, dict) else {}
 
 
 def _save_hashes(project_root: Path, hashes: dict[str, str], dry_run: bool) -> None:
-    """Write the hash-store sidecar (no-op in dry_run)."""
-    if dry_run:
-        return
+    """Write the hash-store sidecar (no-op in dry_run).
+
+    In ``dry_run`` the payload that *would* be written is recorded in the
+    :func:`lib.io.dry_run_overlay` instead of being discarded (#1475), so a
+    measuring caller can diff the would-be baseline against the stored one.
+    """
     path = _hashes_path(project_root)
-    path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"version": 1, "hashes": hashes}
-    write_atomic(path, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    if dry_run:
+        from .io import record_pending  # noqa: PLC0415 - avoids an import cycle
+        record_pending(path, text)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(path, text)
 
 
 def _allowlist_path(project_root: Path) -> Path:
@@ -364,6 +380,121 @@ def _adapter_file_for_provider(
     return adapter_file
 
 
+def _pending_index_names(dir_path: Path, extra_index_names: tuple[str, ...]) -> set[str]:
+    """Index entries the dry run *would* have registered for *dir_path* (#1475).
+
+    Empty when no overlay is open, so the real run's enumeration is untouched.
+    Mirrors :func:`_managed_names`' file layout (``.agent-meta-managed`` plus
+    the ``-mcp``/``-tools`` sidecars), but reads the overlay instead of disk.
+    """
+    if not dry_run_pending_writes():
+        return set()
+    names: set[str] = set()
+    index_paths = [dir_path / ".agent-meta-managed"] + [
+        dir_path / f".agent-meta-managed-{suffix}" for suffix in extra_index_names
+    ]
+    for index_path in index_paths:
+        text = dry_run_pending_text(index_path)
+        if isinstance(text, str):
+            names |= {line.strip() for line in text.splitlines() if line.strip()}
+    return names
+
+
+def _pending_managed_files(
+    dir_path: Path, extra_index_names: tuple[str, ...] = (),
+) -> list[Path]:
+    """Files a dry run would create below a *not yet existing* managed dir.
+
+    Only used when the directory itself is absent (#1475/B2): a run that
+    creates the whole ``agents_dir``/``rules_dir`` has no on-disk index to
+    enumerate, so the overlay is the only source. Managed-index files are
+    bookkeeping and never part of the baseline.
+
+    The overlay is *not* taken as a path prefix (#1475 review round 5, N-2):
+    a writer may drop an unlisted file beside the managed ones -- the hook
+    fallback manifest ``hooks/lib/mcp-deny.json`` is written by ``mcp_deny``
+    into a directory whose index never names it, and the write-mode baseline
+    therefore never stores it. Taking every pending write below the absent tree
+    made check-only over-report exactly that file on a first run. The
+    enumeration therefore mirrors the on-disk branch: an entry is a managed file
+    only when a (pending) managed index names it, or when it lies below such a
+    named directory entry (the created-skill case, #1475/C2).
+    """
+    pending = dry_run_pending_writes()
+    if not pending:
+        return []
+    try:
+        base = dir_path.resolve()
+    except OSError:  # pragma: no cover - defensive
+        return []
+    pending_keys = [
+        path for path in pending
+        if base in path.parents and not dry_run_pending_removal(path)
+    ]
+    if not pending_keys:
+        return []
+
+    def _resolve(path: Path) -> Optional[Path]:
+        try:
+            return path.resolve()
+        except OSError:  # pragma: no cover - defensive
+            return None
+
+    def _collect(index_dir: Path, extras: tuple[str, ...]) -> list[Path]:
+        out: list[Path] = []
+        for name in sorted(_pending_index_names(index_dir, extras)):
+            if _is_sync_backup_name(name):
+                continue
+            candidate = safe_path(index_dir, name)
+            if dry_run_pending_removal(candidate):
+                continue
+            if dry_run_pending_text(candidate) is not None:
+                out.append(candidate)
+                continue
+            resolved = _resolve(candidate)
+            if resolved is None:  # pragma: no cover - defensive
+                continue
+            # A named DIRECTORY entry whose files the run would create (C2).
+            out.extend(path for path in pending_keys if resolved in path.parents)
+        return out
+
+    files = _collect(dir_path, tuple(extra_index_names))
+    # One level of nested self-managed subdirectories (hooks/lib/,
+    # hooks/release-gates/): same rule as the on-disk branch below, but the
+    # index is a pending write instead of a file on disk.
+    nested = {
+        path.parent for path in pending_keys
+        if path.name.startswith(".agent-meta-managed") and path.parent != dir_path
+    }
+    for child in sorted(nested):
+        files.extend(_collect(child, ()))
+    return list(dict.fromkeys(files))
+
+
+def _pending_files_below(path: Path) -> list[Path]:
+    """Pending writes strictly below *path* (a would-be created directory).
+
+    A created skill is a DIRECTORY whose only pending write is
+    ``<dir>/SKILL.md`` (#1475/C2): the managed index lists the directory name,
+    the overlay never holds an entry *at* the directory path, and in a
+    tree-less checkout the directory itself does not exist either -- so
+    ``is_file()``/``is_dir()`` are both false and the skill would silently stay
+    out of the would-be baseline. Unioning the pending writes below the
+    candidate models exactly the files the run would create there.
+    """
+    pending = dry_run_pending_writes()
+    if not pending:
+        return []
+    try:
+        base = path.resolve()
+    except OSError:  # pragma: no cover - defensive
+        return []
+    return sorted(
+        candidate for candidate in pending
+        if base in candidate.parents and not dry_run_pending_removal(candidate)
+    )
+
+
 def _iter_managed_files(
     agent_meta_root: Path, project_root: Path, provider: str, pc: dict,
     config: Optional[dict] = None,
@@ -378,35 +509,53 @@ def _iter_managed_files(
     Claude omits these keys from ai-providers.yaml while having the
     capability; any provider without the capability flag never reaches
     the fallback at all.
+
+    Overlay-aware (#1475): while a dry run is being measured the enumeration
+    is the *would-be* file set -- the index names the run would register are
+    unioned with the on-disk ones (a file the run would CREATE is otherwise
+    invisible: the on-disk index is the pre-run one), a would-be content wins
+    over the on-disk one, and paths the run would DELETE are dropped. Real
+    runs are unaffected (the overlay is empty outside a measuring caller).
     """
     files: list[Path] = []
 
+    from .measure_coverage import managed_dir_specs
+
     dir_specs: list[tuple[str, list[str]]] = [
-        (pc.get("skills_dir", ".claude/skills"), []),
-        (pc.get("agents_dir", ".claude/agents"), []),
+        (dir_rel, list(extra)) for dir_rel, extra in managed_dir_specs(provider, pc)
     ]
-    if pc.get("has_hooks", False):
-        dir_specs.append((pc.get("hooks_dir", ".claude/hooks"), []))
-    if pc.get("has_rules", False):
-        dir_specs.append((pc.get("rules_dir", ".claude/rules"), ["mcp", "tools"]))
-    if pc.get("has_commands", False):
-        dir_specs.append((pc.get("commands_dir", ".claude/commands"), []))
-    if pc.get("has_plugins", False) and pc.get("plugin_dir"):
-        # Runtime-gate plugin artifact (SPEC-OPENCODE-RUNTIME-GATE-2026-09-13,
-        # IC-14): tracked only when the provider declares the plugin capability.
-        dir_specs.append((pc["plugin_dir"], []))
-    dir_specs.append((resolve_pipeline_details_dir(pc, provider), []))
 
     for dir_rel, extra_index_names in dir_specs:
         dir_path = project_root / dir_rel
         if not dir_path.is_dir():
+            # #1475/B2: a dry run may *create* the whole managed directory. The
+            # overlay then holds the files, even though there is no directory to
+            # enumerate yet.
+            files.extend(_pending_managed_files(dir_path))
             continue
-        for name in sorted(_managed_names(dir_path, *extra_index_names)):
+        names = _managed_names(dir_path, *extra_index_names)
+        # #1475/B2: entries the run would add to the index, so a file it would
+        # CREATE enters the would-be baseline. Empty outside an overlay.
+        names |= _pending_index_names(dir_path, tuple(extra_index_names))
+        for name in sorted(names):
             if _is_sync_backup_name(name):
                 continue
             candidate = safe_path(dir_path, name)
-            if candidate.is_file():
+            if dry_run_pending_removal(candidate):
+                # The run would delete it: it must not enter the would-be set.
+                continue
+            pending_below = _pending_files_below(candidate)
+            if dry_run_pending_text(candidate) is not None:
+                # Would-be content for a file the run creates or rewrites.
                 files.append(candidate)
+            elif candidate.is_file():
+                files.append(candidate)
+            elif pending_below:
+                # #1475/C2: a created skill is a DIRECTORY whose only pending
+                # write is <dir>/SKILL.md -- no pending entry exists at the
+                # directory path itself, so the is_dir() branch never fires in
+                # a tree-less checkout.
+                files.extend(pending_below)
             elif candidate.is_dir():
                 # Skill-style index entries name a whole subdirectory (e.g.
                 # .claude/skills/.agent-meta-managed lists "a2a-delegation-gates",
@@ -417,6 +566,7 @@ def _iter_managed_files(
                 files.extend(sorted(
                     p for p in candidate.rglob("*")
                     if p.is_file() and not _is_sync_backup_name(p.name)
+                    and not dry_run_pending_removal(p)
                 ))
         # Nested self-managed subdirectories (hooks/lib/, hooks/release-gates/,
         # issue #558) carry their OWN .agent-meta-managed index -- recurse
@@ -424,24 +574,28 @@ def _iter_managed_files(
         # "child.is_dir() and (child / '.agent-meta-managed').exists()" check).
         for child in sorted(dir_path.iterdir()):
             if child.is_dir() and (child / ".agent-meta-managed").exists():
-                for name in sorted(_managed_names(child)):
+                nested_names = _managed_names(child) | _pending_index_names(child, ())
+                for name in sorted(nested_names):
                     if _is_sync_backup_name(name):
                         continue
                     nested_candidate = safe_path(child, name)
-                    if nested_candidate.is_file():
+                    if dry_run_pending_removal(nested_candidate):
+                        continue
+                    if (dry_run_pending_text(nested_candidate) is not None
+                            or nested_candidate.is_file()):
                         files.append(nested_candidate)
 
     # PR 4.1 / P26 (E-23): the lazy routing detail file is a generated artifact
     # (sibling of agents_dir). Register it so --check detects drift.
     from .intent_routing import resolve_routing_detail_path
     detail_path = project_root / resolve_routing_detail_path(pc, provider)
-    if detail_path.is_file():
+    if dry_run_pending_text(detail_path) is not None or detail_path.is_file():
         files.append(detail_path)
 
     adapter_file = _adapter_file_for_provider(config, provider, pc)
     if adapter_file:
         adapter_path = project_root / adapter_file
-        if adapter_path.is_file():
+        if dry_run_pending_text(adapter_path) is not None or adapter_path.is_file():
             files.append(adapter_path)
 
     return files
@@ -692,12 +846,19 @@ def backup_drifted_files(
 
 def capture_generated_file_hashes(
     agent_meta_root: Path, project_root: Path, config: dict, provider_config: dict, dry_run: bool,
-) -> None:
+) -> dict[str, str]:
     """Recompute and persist the complete hash baseline from the CURRENT
     on-disk state of every active provider's managed files. Called once,
     at the very end of the sync pipeline, after every writer has run --
     the on-disk content at this point is exactly what the next sync's
     scan_generated_file_drift() call should compare against.
+
+    Returns the computed ``{rel_path: hash}`` mapping (#1475): the value is
+    what *would* be stored, so a measuring caller can compare it against the
+    persisted baseline without writing. Existing callers rely on the write
+    side effect and may ignore the return value; a ``dry_run`` call persists
+    nothing and returns the same mapping, which is how the rebaseline
+    check-only sync measures the would-be generated state.
     """
     active_providers = set(get_active_providers(config, provider_config))
     hashes: dict[str, str] = {}
@@ -705,13 +866,27 @@ def capture_generated_file_hashes(
         if provider not in active_providers:
             continue
         for abs_path in _iter_managed_files(agent_meta_root, project_root, provider, pc, config):
+            if dry_run and dry_run_pending_removal(abs_path):
+                # The run would delete it: it must leave the baseline (#1475).
+                continue
             rel_path = abs_path.relative_to(project_root).as_posix()
-            hashes[rel_path] = content_hash(abs_path.read_text(encoding="utf-8"))
+            # #1475: in a dry run the content on disk is still the pre-sync
+            # state; the pending text is what the write would have produced.
+            text = dry_run_pending_text(abs_path) if dry_run else None
+            if text is None:
+                text = abs_path.read_text(encoding="utf-8")
+            hashes[rel_path] = content_hash(text)
     resolved_path = project_root / PLATFORM_DEFAULTS_RESOLVED_REL
-    if resolved_path.is_file():
+    resolved_text = (dry_run_pending_text(resolved_path) if dry_run else None)
+    if resolved_text is not None:
+        hashes[PLATFORM_DEFAULTS_RESOLVED_REL] = content_hash(resolved_text)
+    elif resolved_path.is_file() and not (dry_run and dry_run_pending_removal(resolved_path)):
         hashes[PLATFORM_DEFAULTS_RESOLVED_REL] = content_hash(resolved_path.read_text(encoding="utf-8"))
     labels_doc_path = project_root / ISSUE_LABELS_DOC_REL
-    if labels_doc_path.is_file():
+    labels_text = dry_run_pending_text(labels_doc_path) if dry_run else None
+    if labels_text is not None:
+        hashes[ISSUE_LABELS_DOC_REL] = content_hash(labels_text)
+    elif labels_doc_path.is_file() and not (dry_run and dry_run_pending_removal(labels_doc_path)):
         hashes[ISSUE_LABELS_DOC_REL] = content_hash(labels_doc_path.read_text(encoding="utf-8"))
     # #1188 T30 (D11/K-15): every existing candidate tracker template enters
     # the baseline -- ownership-gated, so an unmarked handwritten template is
@@ -721,6 +896,18 @@ def capture_generated_file_hashes(
     previous_hashes = _load_hashes(project_root)
     for rel_path in issue_template_rel_paths(agent_meta_root, config):
         candidate = project_root / rel_path
+        if dry_run and dry_run_pending_removal(candidate):
+            # The run would delete the template: it must leave the baseline.
+            continue
+        pending = dry_run_pending_text(candidate) if dry_run else None
+        if pending is not None:
+            # The only writer that records a pending value for a *template*
+            # candidate is this pipeline's own ``write_issue_templates``
+            # (#1475/C4), which renders exactly the marked content -- so
+            # ownership is settled the same way the marker decides it, without
+            # re-reading a file that does not exist yet.
+            hashes[rel_path] = content_hash(pending)
+            continue
         if not candidate.is_file():
             continue
         try:
@@ -730,6 +917,7 @@ def capture_generated_file_hashes(
         if carries_generated_marker(text) or rel_path in previous_hashes:
             hashes[rel_path] = content_hash(text)
     _save_hashes(project_root, hashes, dry_run)
+    return hashes
 
 
 # ---------------------------------------------------------------------------

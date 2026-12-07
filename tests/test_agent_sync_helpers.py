@@ -27,6 +27,7 @@ from lib.agent_sync import (
     plan_agent_cleanup,
     sync_agents_for_provider,
 )
+from lib.io import dry_run_overlay, dry_run_pending_text
 from lib.log import SyncLog
 from lib.providers import load_providers_config
   # noqa: E402
@@ -420,6 +421,22 @@ def test_missing_target_dir_is_a_noop(tmp_path):
     log = _LogRecorder()
     _cleanup(tmp_path / "does-not-exist", set(), tmp_path, log)
     assert log.events == []
+
+
+def test_missing_target_dir_records_index_in_dry_run_overlay(tmp_path):
+    """#1475 B2/B3: a dry run against an absent tree records the would-be
+    managed index in the overlay, so a measuring caller sees the agent files
+    the run would create -- while nothing touches the filesystem."""
+    target_dir = tmp_path / "does-not-exist"
+    expected = {"developer.md", "orchestrator.md"}
+
+    with dry_run_overlay():
+        _cleanup(target_dir, expected, tmp_path, _LogRecorder(), dry_run=True)
+        pending = dry_run_pending_text(target_dir / ".agent-meta-managed")
+
+    assert pending == "developer.md\norchestrator.md\n"
+    assert "developer.md" in pending.splitlines()
+    assert not target_dir.exists()
 
 
 def test_foreign_file_never_deleted_backed_up_or_rewritten(tmp_path):

@@ -92,7 +92,10 @@ from lib.gitignore import (
 )
 from lib.hook_plugins import sync_hook_lib, sync_release_gates
 from lib.hooks import sync_hooks
-from lib.io import SyncError, _write_yaml, safe_path, write_atomic, yaml_safe_load
+from lib.io import (
+    SyncError, _write_yaml, safe_path, write_atomic, yaml_document_text,
+    yaml_safe_load,
+)
 from lib.isolation import (
     sync_runtime_gate,
     gate_state_present,
@@ -1287,11 +1290,21 @@ def _sync_stage_platform_defaults_snapshot(
     overwrite a manual edit before the scan could flag it -- the exact
     invariant the drift scan documents.
     """
+    resolved = resolve_platform_defaults(
+        platforms, agent_meta_root / PLATFORM_CONFIGS_DIR, log=log)
     if args.dry_run:
+        # #1475/B2: a direct writer has to record its would-be content itself,
+        # or a measured run cannot see this generated file at all.
+        from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+
+        record_pending(
+            project_root / ".meta-config" / "platform-defaults.resolved.yaml",
+            yaml_document_text(resolved),
+        )
         return
     _write_yaml(
         project_root / ".meta-config" / "platform-defaults.resolved.yaml",
-        resolve_platform_defaults(platforms, agent_meta_root / PLATFORM_CONFIGS_DIR, log=log),
+        resolved,
     )
 
 
@@ -1670,7 +1683,14 @@ def _sync_stage_per_provider(
             detail_doc = render_routing_detail(routing_rules, root=agent_meta_root)
             detail_rel = resolve_routing_detail_path(pc, provider)
             detail_path = project_root / detail_rel
-            if not args.dry_run:
+            if args.dry_run:
+                # #1475/B2: a direct writer bypassing ``write_checked`` has to
+                # record its would-be content itself, or a routing detail file
+                # the run would create stays invisible to the measurement.
+                from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+
+                record_pending(detail_path, detail_doc)
+            else:
                 detail_path.parent.mkdir(parents=True, exist_ok=True)
                 detail_path.write_text(detail_doc, encoding="utf-8")
             log.note("routing-detail", f"wrote {detail_rel}")

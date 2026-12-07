@@ -261,6 +261,53 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     "ARTIFACT_SE_DECISIONS_MODE_FILES", "ARTIFACT_SE_DECISIONS_MODE_INLINE",
 })
 
+# ---------------------------------------------------------------------------
+# Consumer-only variables (#1476)
+# ---------------------------------------------------------------------------
+# Variables that ARE produced (a builder/provider bundle assigns them) but are
+# deliberately rendered by **no** template. They stay in ``_BUILTIN_VARS`` so
+# the builder-side check and ``check_placeholders`` keep accepting the producer,
+# but they must never become a template *consumer*: that would silently push a
+# provider-scoped value into a shared artifact -- exactly what #1427 removed
+# from the shared ``lifecycle-tasks`` rule.
+#
+# The mapping records the producers (repo-relative source of the assignment) so
+# ``--validate`` can fail when one disappears: a variable with no consumer AND
+# no producer is dead weight, not a contract. Shrink-only, like the two
+# ``*_RATCHET`` sets below -- new entries need an explicit decision.
+_CONSUMER_ONLY_VARS: dict[str, frozenset[str]] = {
+    "PENDING_TASKS_FILE": frozenset({
+        # Context render: the shared per-provider bundle (and its join for a
+        # physically shared context file).
+        "scripts/lib/context.py",
+        # Per-provider agent bundle (same mapping that carries EXTENSION_DIR).
+        "scripts/lib/agent_sync.py",
+        # Rule render seam (`_merged_rule_vars`).
+        "scripts/lib/rules.py",
+    }),
+}
+
+#: Roots scanned for a consumer of a consumer-only variable.
+_CONSUMER_SCAN_GLOBS: tuple[str, ...] = (
+    "agents/*/*.md",
+    "rules/*/*.md",
+    "snippets/*/*.md",
+    "commands/*/*.md",
+    "templates/**/*.md",
+    "standalone/**/*.md",
+)
+
+#: Fallback provider roots when ``config/ai-providers.yaml`` is unreadable
+#: (partial fixture roots). The live set is derived from the registry
+#: (:func:`_provider_roots`) so a newly registered provider is covered; this
+#: tuple only keeps a config-absent checkout checked against today's providers.
+_PROVIDER_ROOT_FALLBACK: tuple[str, ...] = (
+    ".claude", ".gemini", ".opencode", ".agents", ".continue", ".github",
+    ".mammouth", ".codex", ".zcode", ".kimi-code",
+)
+
+_CONSUMER_ONLY_CHECK = "placeholders.consumer-only"
+
 # Placeholder families resolved downstream, not by build_variables():
 # PAL_* by the DelegationSyntaxEngine, PIPELINE_*_BLOCK by inject_pipeline_blocks(),
 # SKILL_* by the skills layer (scripts/lib/skills.py:502-509, wrapper variables),
@@ -482,4 +529,108 @@ def check_single_brace_known_vars(agent_meta_root: Path) -> list[Finding]:
                 f"Known variable '{{{var}}}' uses single braces and is never substituted.",
                 f"Write '{{{{{var}}}}}'.",
             ))
+    return findings
+
+
+# --- #1476 consumer-only guard (bidirectional, shrink-only) ------------------
+def _provider_roots(agent_meta_root: Path) -> tuple[str, ...]:
+    """First path segments of every root ``config/ai-providers.yaml`` declares.
+
+    Derived from the registry (the same loader the other consistency modules
+    use) so a newly registered provider is covered without touching this file;
+    a checkout without the registry -- e.g. a partial fixture root -- falls back
+    to the static tuple. The first segment is what the render can be scanned
+    for: ``.github/copilot/`` and Copilot's ``.github/skills`` both live below
+    ``.github``.
+    """
+    data = load_yaml_file(agent_meta_root / "config" / "ai-providers.yaml",
+                          on_error="default", default={}) or {}
+    providers = data.get("providers") if isinstance(data.get("providers"), dict) else {}
+    roots: set[str] = set()
+    for provider in providers.values():
+        if not isinstance(provider, dict):
+            continue
+        values: list[str] = []
+        for key in ("provider_root_dirs", "agents_dir", "skills_dir"):
+            raw = provider.get(key)
+            values.extend(v for v in (raw if isinstance(raw, list) else [raw])
+                          if isinstance(v, str))
+        for value in values:
+            first = value.replace("\\", "/").strip().strip("/").split("/")[0]
+            if first and first not in (".", ".."):
+                roots.add(first)
+    return tuple(sorted(roots)) if roots else _PROVIDER_ROOT_FALLBACK
+
+
+def _provider_root_globs(agent_meta_root: Path) -> tuple[str, ...]:
+    """Render-scan patterns for the provider roots of one checkout."""
+    return tuple("{}/**/*.md".format(root) for root in _provider_roots(agent_meta_root))
+
+
+def _consuming_files(agent_meta_root: Path, var: str) -> list[Path]:
+    """Files below the template and provider roots that *render* ``var``.
+
+    Code spans and fenced blocks are deliberately NOT skipped here (unlike
+    ``check_placeholders``): the substitution engine is textual, so a token
+    inside backticks is rendered exactly like any other. An escaped
+    ``{{%VAR%}}`` example does not match the token and stays inert by itself.
+    """
+    token = "{{" + var + "}}"
+    roots = _CONSUMER_SCAN_GLOBS + _provider_root_globs(agent_meta_root)
+    matches: list[Path] = []
+    for pattern in roots:
+        for path in sorted(agent_meta_root.glob(pattern)):
+            if not path.is_file():
+                continue
+            try:
+                body = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if token in body:
+                matches.append(path)
+    return matches
+
+
+def check_consumer_only_vars(agent_meta_root: Path) -> list[Finding]:
+    """ERROR for consumer-only variables without their contract (#1476).
+
+    Two directions, both fail-closed:
+
+    * a template (or rendered provider artifact) that starts consuming a
+      consumer-only variable -- it would silently render a provider-scoped
+      value into a possibly shared artifact, undoing #1427;
+    * a consumer-only variable whose producers all disappeared -- it is then
+      neither produced nor consumed, so the entry is stale and must be removed
+      explicitly rather than kept as an unproven capability.
+
+    Shrink-only in the same sense as ``_UNREGISTERED_BUILDER_RATCHET`` and
+    ``_UNKNOWN_TEMPLATE_RATCHET``: nothing new may be absorbed silently.
+    """
+    findings: list[Finding] = []
+    for var, producers in sorted(_CONSUMER_ONLY_VARS.items()):
+        consumers = _consuming_files(agent_meta_root, var)
+        for path in consumers:
+            findings.append(Finding(
+                Severity.ERROR, _CONSUMER_ONLY_CHECK, _rel(path, agent_meta_root),
+                f"Consumer-only variable '{{{{{var}}}}}' is rendered here.",
+                "No template may render it (it carries a provider-scoped path). "
+                "Point at the per-provider extension file instead, or remove the "
+                "variable from _CONSUMER_ONLY_VARS if the render is intended.",
+            ))
+        # The producer side is only decidable on a full checkout: a partial
+        # fixture root legitimately carries no scripts/lib. Scanning it there
+        # would report every entry as orphaned.
+        if consumers or not (agent_meta_root / "scripts" / "lib").is_dir():
+            continue
+        if not consumers:
+            live = [rel for rel in producers if (agent_meta_root / rel).is_file()
+                    and var in (agent_meta_root / rel).read_text(encoding="utf-8")]
+            if not live:
+                findings.append(Finding(
+                    Severity.ERROR, _CONSUMER_ONLY_CHECK,
+                    "scripts/lib/consistency/placeholders.py",
+                    f"Consumer-only variable '{{{{{var}}}}}' has no live producer "
+                    f"left (expected one of: {', '.join(sorted(producers))}).",
+                    "Restore the producer, or delete the _CONSUMER_ONLY_VARS entry.",
+                ))
     return findings

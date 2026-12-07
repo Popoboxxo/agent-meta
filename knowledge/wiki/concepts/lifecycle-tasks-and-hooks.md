@@ -25,7 +25,7 @@ Das **Lifecycle-Task- und Hook-System** sorgt für eine automatische Reconciliat
 
 ## 2. Der `pending-tasks.md` Workflow
 
-1. **Datei-Standort**: Dynamisch injiziert via `{{PENDING_TASKS_FILE}}` (z.B. `.claude/pending-tasks.md` oder `.gemini/pending-tasks.md`).
+1. **Datei-Standort**: Die pending-tasks-Datei ist provider-spezifisch (z.B. `.claude/pending-tasks.md` oder `.gemini/pending-tasks.md`). Der Pfad wird **nicht** in geteilte Artefakte gerendert: die Variable `PENDING_TASKS_FILE` wird zwar weiterhin pro Provider zugewiesen (`scripts/lib/context.py`, `scripts/lib/agent_sync.py`, `scripts/lib/rules.py`), aber seit #1427 konsumiert **kein** Template sie mehr — sie ist in `scripts/lib/consistency/placeholders.py` als *consumer-only* klassifiziert und `--validate` schlägt fehl, sobald ein Template sie wieder rendert. Auffindbar ist der konkrete Pfad über den Extension-Pointer (`.claude/3-project/am-<role>-ext.md`), den die Agenten-Templates rendern.
 2. **Session-Start Check**: Zu Beginn jeder Agenten-Session prüft der Einstiegs-Agent, ob die Datei existiert und unerledigte Checkbox-Einträge (`- [ ]`) enthält.
 3. **User-Prompt**: Enthält die Datei offene Tasks, fragt der Agent den Nutzer, ob diese sofort ausgeführt oder delegiert werden sollen.
 4. **Cleanup**: Nach Erledigung wird die Datei gelöscht. Sie ist temporär und darf **niemals committet** werden.

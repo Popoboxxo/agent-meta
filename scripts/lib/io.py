@@ -26,6 +26,7 @@ wrong home for domain errors anyway.
 """
 from __future__ import annotations
 
+import contextlib
 import copy as _copy
 import hashlib
 import json
@@ -77,7 +78,203 @@ __all__ = [
     "read_json_lenient",
     "content_hash",
     "is_unchanged",
+    # Dry-run measurement overlay (#1475).
+    "dry_run_overlay",
+    "dry_run_pending_json",
+    "dry_run_pending_removal",
+    "dry_run_pending_text",
+    "dry_run_pending_writes",
+    "is_absent_ignored_target",
+    "pending_json",
+    "pending_text",
+    "record_pending",
+    "record_pending_removal",
+    "yaml_document_text",
 ]
+
+
+# ---------------------------------------------------------------------------
+# Dry-run overlay: would-be file state (#1475)
+# ---------------------------------------------------------------------------
+#: The *would-be file state* of a dry run: the content it would write and the
+#: paths it would remove. ``write_checked`` records writes instead of touching
+#: the filesystem, because a caller may have to compute "what would the
+#: generated state be" without writing -- the rebaseline helper's check-only
+#: sync measurement needs exactly that for the two hash sidecars, whose own
+#: capture stages are no-ops in dry-run mode.
+#:
+#: Modelling writes *only* is not enough (it was the design flaw behind #1475):
+#:
+#: * sequential read-modify-write loops (``context.py``'s per-provider
+#:   ``_record_static_hash``) must see their own earlier write, or every call
+#:   rebuilds the payload from the unchanged on-disk baseline and only the last
+#:   entry survives ("last write wins" per path);
+#: * files the run would CREATE are invisible unless the enumeration unions the
+#:   pending writes with the on-disk managed index;
+#: * files the run would DELETE are invisible unless removals are recorded;
+#: * a delta built from a partial "would-be" set against a full baseline reports
+#:   the missing part as deletion.
+#:
+#: Scope: only a caller that explicitly opens :func:`dry_run_overlay` sees the
+#: recorded state, and the state is process-global by necessity -- the sync
+#: pipeline is a single process with many writer modules holding their own
+#: ``from .io import write_checked`` binding. ``dry_run_overlay`` saves the
+#: previous state and restores it on exit, so a *nested* overlay is fully
+#: isolated from its enclosing one (inner recordings never reach the outer
+#: state) and the enclosing state becomes active again afterwards. Two
+#: genuinely interleaved overlays in one process would each see only whichever
+#: state was installed most recently -- the framework never does that (the sync
+#: pipeline is strictly sequential), and no caller relies on sharing. The
+#: would-be file state is per-run state, never a cache: nothing outside the
+#: ``with`` block reads it.
+class _DryRunState:
+    """Would-be file state of one dry run: ``writes`` and ``removals``."""
+
+    __slots__ = ("writes", "removals")
+
+    def __init__(self) -> None:
+        self.writes: dict[Path, str] = {}
+        self.removals: set[Path] = set()
+
+
+_DRY_RUN_STATE: "_DryRunState | None" = None
+
+
+@contextlib.contextmanager
+def dry_run_overlay():
+    """Collect the would-be file state of a dry run, for the duration of a block.
+
+    Usage::
+
+        with dry_run_overlay() as pending:
+            run_the_dry_run()
+        changed = pending_text(pending, some_path) != on_disk_text
+
+    Recording happens in :func:`write_checked` for ``dry_run=True`` calls and in
+    :func:`record_pending` / :func:`record_pending_removal` for writers that
+    bypass it. The overlay never changes what a dry run does -- it only observes
+    the state that would otherwise be discarded. The state installed before this
+    block is saved and restored on exit: nothing recorded inside reaches the
+    enclosing overlay, and the enclosing state is active again afterwards.
+    """
+    global _DRY_RUN_STATE
+    previous = _DRY_RUN_STATE
+    state = _DryRunState()
+    _DRY_RUN_STATE = state
+    try:
+        yield state
+    finally:
+        _DRY_RUN_STATE = previous
+
+
+def _resolve_overlay_key(path) -> Path | None:
+    """Absolute, symlink-resolved key for the overlay (``None`` on failure)."""
+    try:
+        return Path(path).resolve()
+    except OSError:  # pragma: no cover - defensive, e.g. unmountable paths
+        return None
+
+
+def _overlay_writes(pending) -> dict[Path, str]:
+    """The write mapping of an overlay state (a plain dict is accepted too)."""
+    writes = getattr(pending, "writes", None)
+    return writes if isinstance(writes, dict) else (pending or {})
+
+
+def _overlay_removals(pending) -> set:
+    removals = getattr(pending, "removals", None)
+    return removals if isinstance(removals, set) else set()
+
+
+def record_pending(path, content) -> None:
+    """Record the content a dry run *would* write to *path* (no-op otherwise).
+
+    A removal recorded earlier for the same path is superseded: the pipeline
+    would end with the file present.
+    """
+    if _DRY_RUN_STATE is None or not isinstance(content, str):
+        return
+    key = _resolve_overlay_key(path)
+    if key is None:
+        return
+    _DRY_RUN_STATE.removals.discard(key)
+    _DRY_RUN_STATE.writes[key] = content
+
+
+def record_pending_removal(path) -> None:
+    """Record that a dry run *would* remove *path* (no-op outside an overlay).
+
+    Supersedes an earlier pending write for the same path: the run would end
+    with the file gone.
+    """
+    if _DRY_RUN_STATE is None:
+        return
+    key = _resolve_overlay_key(path)
+    if key is None:
+        return
+    _DRY_RUN_STATE.writes.pop(key, None)
+    _DRY_RUN_STATE.removals.add(key)
+
+
+def pending_text(pending, path) -> str | None:
+    """The text *pending* holds for *path* (``None`` when not recorded/removed)."""
+    writes = _overlay_writes(pending)
+    if not writes:
+        return None
+    key = _resolve_overlay_key(path)
+    return None if key is None else writes.get(key)
+
+
+def overlay_snapshot(pending) -> tuple[dict[Path, str], set]:
+    """``(writes, removals)`` of an overlay state, as plain copies.
+
+    Public read access for consumers that only *observe* an overlay (the
+    coverage invariant of #1475): passing the state around already requires
+    knowing its two attributes, so a public snapshot is the honest interface --
+    a plain ``{Path: text}`` mapping is accepted too (``removals`` is empty
+    then), mirroring :func:`pending_text`.
+    """
+    return dict(_overlay_writes(pending)), set(_overlay_removals(pending))
+
+
+def dry_run_pending_text(path) -> str | None:
+    """The content the active :class:`dry_run_overlay` would write to *path*."""
+    return pending_text(_DRY_RUN_STATE, path)
+
+
+def dry_run_pending_removal(path) -> bool:
+    """True when the active overlay records *path* as would-be removed."""
+    removals = _overlay_removals(_DRY_RUN_STATE)
+    if not removals:
+        return False
+    key = _resolve_overlay_key(path)
+    return key is not None and key in removals
+
+
+def dry_run_pending_writes() -> dict[Path, str]:
+    """The would-be writes of the active overlay (empty without an overlay)."""
+    return dict(_overlay_writes(_DRY_RUN_STATE))
+
+
+def pending_json(pending, path) -> dict | None:
+    """The JSON payload *pending* holds for *path*; ``None`` when absent/invalid.
+
+    Lets a hash-sidecar reader prefer the would-be payload while a dry run is
+    being measured (#1475) without duplicating the overlaid-JSON plumbing.
+    """
+    text = pending_text(pending, path)
+    if not isinstance(text, str):
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def dry_run_pending_json(path) -> dict | None:
+    """The JSON payload the active dry-run overlay would write to *path*."""
+    return pending_json(_DRY_RUN_STATE, path)
 
 
 def _normalize_enabled_config(raw) -> dict:
@@ -364,11 +561,20 @@ def yaml_dump_preserving_multiline(yaml_module, data: dict, stream=None, **kwarg
     return yaml_module.dump(data, stream, Dumper=dumper_cls, **kwargs)
 
 
+def yaml_document_text(data: dict) -> str:
+    """The exact text :func:`_write_yaml` would persist for *data*.
+
+    Factored out so a dry-run measuring caller can record the would-be content
+    byte-identically (#1475) instead of re-implementing the serialisation.
+    """
+    return yaml_dump_preserving_multiline(
+        _yaml, data, allow_unicode=True, default_flow_style=False,
+        sort_keys=False, indent=2)
+
+
 def _write_yaml(path: Path, data: dict, *, private: bool = False) -> None:
     """Write data as YAML with consistent formatting (``private`` -> 0600)."""
-    write_atomic(path, yaml_dump_preserving_multiline(
-        _yaml, data, allow_unicode=True, default_flow_style=False, sort_keys=False, indent=2),
-        private=private)
+    write_atomic(path, yaml_document_text(data), private=private)
 
 
 def content_hash(text: str) -> str:
@@ -442,6 +648,13 @@ def write_checked(
     if dry_run:
         # Change detected but do not touch the filesystem (or scan secrets —
         # dry-run must never fail on secrets it would not write).
+        # #1475: a caller may be measuring the would-be generated state (the
+        # rebaseline check-only sync). Record the computed content FIRST, so the
+        # measurement also covers a target that is absent because its root is
+        # gitignored; the early return below still keeps `--check` free of the
+        # false drift that absence would otherwise cause (#752). Recording
+        # changes nothing about this (still write-free) dry run.
+        record_pending(path, content)
         if not path.exists() and _is_gitignored_target(path):
             # Legitimately absent: the target root is gitignored, so a fresh
             # checkout (or CI clone) simply has no such generated file.
@@ -588,6 +801,24 @@ def is_absent_gitignored_target(path: Path, dry_run: bool) -> bool:
     confirm the ignore rule.
     """
     return dry_run and not path.exists() and _is_gitignored_target(path)
+
+
+def is_absent_ignored_target(path: Path) -> bool:
+    """True when *path* is absent AND git positively confirms it is ignored.
+
+    Mode-independent form of :func:`is_absent_gitignored_target` for callers
+    that compare *would-be* state against *stored* state rather than deciding
+    whether a dry run should skip a write (#1475/B3). A stored hash whose
+    target is absent from this checkout but gitignored was never deleted by the
+    run -- a fresh ``git archive`` clone, CI runner or submodule checkout simply
+    does not carry the generated tree (#752 sequel).
+    """
+    try:
+        if path.exists():
+            return False
+    except OSError:  # pragma: no cover - unreadable path is "not ignorable"
+        return False
+    return _is_gitignored_target(path)
 
 
 def safe_path(base: Path, *parts: str) -> Path:

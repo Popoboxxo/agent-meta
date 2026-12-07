@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Iterable, List, NamedTuple, Optional, Tuple
 
 from lib import rebaseline as base_mod
+from lib import rebaseline_sync_measure as measure
 from lib.rebaseline_ceilings import ceiling_repin_block  # also re-exported
 
 # --- Task 5: preflight and write steps ---------------------------------------
@@ -213,11 +214,21 @@ def step_standalone(root: Path, options: Any, runner: Any = subprocess.run) -> S
 
 
 def step_sync(root: Path, options: Any, runner: Any = subprocess.run) -> StepResult:
-    """Regenerate generated-file-hashes.json and context-hashes.json via sync."""
+    """Regenerate generated-file-hashes.json and context-hashes.json via sync.
+
+    Check-only (#1475) runs ``sync.py --dry-run --hash-report <sink file>``:
+    the run stays write-free, and the report carries the two hash sidecars the
+    would-be write produces. Comparing it against the stored baseline yields the
+    same ``keys`` the write mode reports -- previously this step returned no
+    ``keys`` at all, so a hash-affecting edit looked like zero delta.
+    """
+    root = Path(root)
     check_only = bool((options or {}).get("check_only"))
-    before = None if check_only else _porcelain_paths(root, runner)
+    if check_only:
+        return measure.measure_step(root, options, runner)
+    before = _porcelain_paths(root, runner)
     failed = base_mod._is_failure(base_mod.run_step(base_mod.build_sync_cmd(
-        root, *(["--dry-run"] if check_only else [])), root, runner=runner))
+        root), root, runner=runner))
     return StepResult("sync", _wrote_after(root, before, failed, check_only, runner),
                       "sync", "failed" if failed else "ok")
 

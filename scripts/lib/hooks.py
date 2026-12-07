@@ -740,18 +740,28 @@ def sync_hooks(
             if existing.name not in now_managed and existing.name in previously_managed:
                 log.action("DELETE", str(existing.relative_to(project_root)),
                            "hook removed from agent-meta sources")
-                if not dry_run:
+                if dry_run:
+                    # #1475/B4: model the removal for a measuring caller.
+                    from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                    record_pending_removal(existing)
+                else:
                     existing.unlink()
 
     # Update .agent-meta-managed index. Also rewritten (to empty) when
     # now_managed is empty but previously_managed was not (issue #630
     # protocol-revocation cleanup) so the index doesn't keep listing files
     # that were just deleted by the stale-hook-script pass above.
-    if not dry_run and (now_managed or previously_managed):
-        write_atomic(
-            managed_index_path,
-            "\n".join(sorted(now_managed)) + ("\n" if now_managed else ""),
-        )
+    index_text = "\n".join(sorted(now_managed)) + ("\n" if now_managed else "")
+    if dry_run:
+        if now_managed or previously_managed:
+            # #1475/B2: record the index the run would have written, so newly
+            # deployed hooks are visible to the measurement.
+            from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+
+            record_pending(managed_index_path, index_text)
+    elif now_managed or previously_managed:
+        write_atomic(managed_index_path, index_text)
 
     # Merge hooks into the provider's registration artifact. The writer is
     # selected by `hook_protocol` (dispatch table above — never a provider

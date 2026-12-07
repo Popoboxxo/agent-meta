@@ -12,6 +12,7 @@ from .gitignore import GITIGNORE_BLOCK_BEGIN, GITIGNORE_BLOCK_END
 from .io import (
     SyncError,
     content_hash,
+    dry_run_pending_json,
     invalidate_yaml_cache,
     is_absent_gitignored_target,
     load_json_file,
@@ -72,23 +73,35 @@ def _load_context_hashes(project_root: Path) -> dict:
 
     Canonical JSON loader (Issue #479), fail-soft: absent or malformed file
     yields {} — same contract as the former hand-rolled loader.
+
+    Overlay-aware (#1475): while a :func:`lib.io.dry_run_overlay` is open the
+    sidecar the run *would* have written wins over the on-disk one, so a
+    sequential read-modify-write loop chains exactly like real writes. Without
+    an overlay (every non-dry-run caller) this is the plain disk read.
     """
     path = _context_hashes_path(project_root)
-    data = load_json_file(path, on_error="default", default={})
+    data = dry_run_pending_json(path)
+    if data is None:
+        data = load_json_file(path, on_error="default", default={})
     hashes = data.get("hashes") if isinstance(data, dict) else None
     return hashes if isinstance(hashes, dict) else {}
 
 
 def _save_context_hashes(project_root: Path, hashes: dict, dry_run: bool) -> None:
-    """Write the sidecar hash store (no-op in dry_run)."""
-    if dry_run:
-        return
+    """Write the sidecar hash store (no-op in dry_run).
+
+    In ``dry_run`` the payload that *would* be written is recorded in the
+    :func:`lib.io.dry_run_overlay` (#1475) so a measuring caller can diff it.
+    """
     path = _context_hashes_path(project_root)
-    path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"version": 1, "hashes": hashes}
-    path.write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    if dry_run:
+        from .io import record_pending  # noqa: PLC0415 - avoids an import cycle
+        record_pending(path, text)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def _record_static_hash(

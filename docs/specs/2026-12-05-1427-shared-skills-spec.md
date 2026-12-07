@@ -392,6 +392,11 @@ single-provider path.
 > `scripts/lib/agent_sync.py:738` (the same mapping that carries `EXTENSION_DIR`, `:736`);
 > the variable itself stays registered (`scripts/lib/consistency/placeholders.py:42`).
 > The A3.1 decision (neutral wording) stands; only its reasoning is wrong.
+>
+> **Follow-up (#1476):** the variable is now additionally classified as
+> *consumer-only* (`scripts/lib/consistency/placeholders.py::_CONSUMER_ONLY_VARS`) and
+> `--validate` enforces both directions of that contract, so the "no rendered consumer"
+> state above is pinned rather than merely observed.
 
 **A3.2 Description bug (pre-existing, fixed in the same change).**
 `config/rules-presets.yaml:134` hardcodes `.claude/pending-tasks.md` in
@@ -415,6 +420,18 @@ use in the context render (`scripts/lib/context.py:2906`, `:3697`,
 placeholder in this rule:** `tests/test_rule_variables.py:38`
 (`"lifecycle-tasks.md": ["{{PENDING_TASKS_FILE}}"]`). It must be **inverted**, not deleted:
 assert that the rule contains **no** provider-scoped pending-tasks placeholder (T8).
+
+> **Correction (post-implementation, review finding #1476):** "stays in use" above means
+> *is assigned*, not *is rendered*. After #1427 the variable has **no template consumer
+> at all** (grep over `agents/`, `rules/`, `snippets/`, `commands/`, `templates/`,
+> `standalone/` and the generated provider trees returns zero), so the sentence reads like
+> an unproven capability. The variable is now classified explicitly:
+> `scripts/lib/consistency/placeholders.py::_CONSUMER_ONLY_VARS` lists it with its
+> producers, and `check_consumer_only_vars` (run by `--validate`, bidirectional and
+> shrink-only) reports an ERROR if a template starts consuming it — that would re-insert a
+> provider-scoped path into a shared artifact — and an ERROR if all its producers vanish.
+> The provider path stays discoverable through the per-provider extension pointer
+> (`.claude/3-project/am-<role>-ext.md`), not through a rendered placeholder.
 
 ### C1 — Conflict gate (`scripts/lib/consistency/shared_skills.py`, new)
 

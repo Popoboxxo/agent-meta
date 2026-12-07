@@ -1777,6 +1777,16 @@ def _cleanup_stale_agents(
     implementation, so existing log assertions keep holding.
     """
     if not target_dir.exists():
+        # #1475 B2/B3: record the would-be managed index even though the tree is
+        # absent. The (pending) index is the only source that names the agent
+        # files this run would create, so without it a tree-less checkout (fresh
+        # ``git archive``/CI, gitignored provider trees) reports every agent key
+        # as unmeasured -- and check-only aborts instead of reporting zero
+        # changes. Dry-run only: the overlay is a no-op outside a measuring
+        # caller, and a write run still creates the tree before this point.
+        if dry_run:
+            write_managed_index(
+                target_dir / _MANAGED_INDEX_FILENAME, expected_filenames, dry_run)
         return
 
     managed_index = target_dir / _MANAGED_INDEX_FILENAME

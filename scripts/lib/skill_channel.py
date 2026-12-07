@@ -169,7 +169,12 @@ def cleanup_stale_skill_channel_rules(
         stale_skill_md = safe_path(skills_target_dir, stale_stem, "SKILL.md")
         if stale_skill_md.exists():
             log.action("DELETE", str(stale_skill_md.relative_to(project_root)), reason)
-            if not dry_run:
+            if dry_run:
+                # #1475/B4: model the removal for a measuring caller.
+                from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                record_pending_removal(stale_skill_md)
+            else:
                 stale_skill_md.unlink()
                 stale_dir = stale_skill_md.parent
                 try:
@@ -214,7 +219,12 @@ def sweep_orphan_skill_channel_rules(
                 "skill-channel orphan — stem no longer managed by any source "
                 "(removed from rules/mcp/tools/skills sources)",
             )
-            if not dry_run:
+            if dry_run:
+                # #1475/B4: model the removal for a measuring caller.
+                from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                record_pending_removal(stale_skill_md)
+            else:
                 stale_skill_md.unlink()
                 stale_dir = stale_skill_md.parent
                 try:

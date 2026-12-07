@@ -64,7 +64,8 @@ from lib.consistency.handoff_contracts import check_handoff_contracts
 from lib.consistency.issue_labels import check_issue_labels
 from lib.consistency.model_contracts import check_model_contracts
 from lib.consistency.placeholders import (
-    check_placeholders, check_single_brace_known_vars, load_project_vars,
+    check_consumer_only_vars, check_placeholders, check_single_brace_known_vars,
+    load_project_vars,
 )
 from lib.consistency.project_context_injection import check_project_context_injection
 from lib.consistency.python_compat import check_fstring_backslash_hazard, check_py39_union_syntax
@@ -272,6 +273,8 @@ def run_checks(
         findings += check_fstring_backslash_hazard(root)
         findings += check_repo_containment_templates(_AGENT_META_ROOT)
         findings += check_single_brace_known_vars(root)
+        # #1476: consumer-only variables stay consumer-less (both directions).
+        findings += check_consumer_only_vars(_AGENT_META_ROOT)
         findings += check_based_on_stale(root)  # ERROR since IC-15 Nr. 24 (#885 F-09)
 
         # Temp-literal check (SPEC-tmp-sink-injection AC-21/IC-11, WARNING only):

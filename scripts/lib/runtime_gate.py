@@ -297,14 +297,33 @@ def sync_runtime_gate_plugins(
                 str(stale.relative_to(project_root)),
                 "runtime-gate plugin removed (capability off)",
             )
-            if not dry_run:
+            if dry_run:
+                # #1475/B4: model the removal so a measuring caller sees it.
+                from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                record_pending_removal(stale)
+            else:
                 stale.unlink()
 
-    if not dry_run:
+    if dry_run:
+        # #1475/B2: record the index the run would have written.
+        from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+
         if now_managed:
-            managed_index_path.parent.mkdir(parents=True, exist_ok=True)
-            managed_index_path.write_text(
-                "\n".join(sorted(now_managed)) + "\n", encoding="utf-8"
+            record_pending(
+                managed_index_path,
+                "\n".join(sorted(now_managed)) + "\n",
             )
         elif managed_index_path.exists():
-            managed_index_path.unlink()
+            # #1475/D3: the real run UNLINKS the index, so model exactly that.
+            # Recording an empty *write* would leave the file in the would-be
+            # state -- one step away from what the run does.
+            record_pending_removal(managed_index_path)
+        return
+    if now_managed:
+        managed_index_path.parent.mkdir(parents=True, exist_ok=True)
+        managed_index_path.write_text(
+            "\n".join(sorted(now_managed)) + "\n", encoding="utf-8"
+        )
+    elif managed_index_path.exists():
+        managed_index_path.unlink()

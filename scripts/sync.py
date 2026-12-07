@@ -135,7 +135,14 @@ def _normalize_check_dry_run(args) -> None:
     """--check is a read-only CI gate: it must never allow real writes.
 
     If the caller forgot --dry-run, force it rather than silently writing files.
+
+    ``--hash-report`` is a measurement channel for a *dry run* (#1475): it makes
+    the run write exactly one JSON file inside the tmp sink, so it forces
+    dry-run for the same reason (the report must describe what a write WOULD
+    do, not what this run did).
     """
+    if getattr(args, "hash_report", None) and not getattr(args, "dry_run", False):
+        args.dry_run = True
     if getattr(args, "check", False) and not getattr(args, "dry_run", False):
         args.dry_run = True
 
@@ -160,6 +167,17 @@ def _validate_doctor_flags(parser, args) -> None:
         ("--out", args.out is not None and not out_allowed)) if used]
     if stray:
         parser.error(f"{', '.join(stray)} can only be used together with --doctor")
+
+
+def _validate_hash_report_flags(parser, args) -> None:
+    """``--hash-report`` measures a dry run; reject combinations it cannot serve."""
+    out = getattr(args, "hash_report", None)
+    if not out:
+        return
+    if any(getattr(args, flag, False) for flag in _STDOUT_CLEAN_MODES):
+        parser.error(
+            "--hash-report cannot be combined with a stdout-clean report mode "
+            "(the JSON contract would collide)")
 
 
 def _handle_health(ctx: _SyncContext) -> None:
@@ -385,6 +403,19 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                              "With --optimize-config: run directory inside "
                              "<tmp-sink>/meta-optimizer/ (default: a fresh timestamped "
                              "subdirectory).")
+    parser.add_argument("--hash-report", metavar="FILE", default=None,
+                        help="Measurement side channel for --check-only rebaselines "
+                             "(issue #1475): implies --dry-run and writes ONE JSON object "
+                             "to FILE (must lie inside the tmp sink, e.g. "
+                             ".tmp/rebaseline/hash-report.json) with the two hash sidecars "
+                             "the dry run WOULD have written "
+                             "(generated-file-hashes.json, context-hashes.json) plus the "
+                             "coverage facts of the run (dirs, singles, actions, "
+                             "captured_writes, captured_removals, complete). Nothing "
+                             "is written into the project; the dry run stays write-free. "
+                             "Exit 2 on a sink/containment violation "
+                             "(sync.tmp-sink.disabled, "
+                             "sync.hash-report.out-outside-tmp-sink).")
     parser.add_argument("--json", action="store_true",
                         help="With --status-artifacts, --context-report, --optimize-config "
                              "or --doctor: emit the report as JSON")
@@ -422,8 +453,13 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                              "if everything is up to date. "
                              "Use to fail CI when provider context files are out of sync.")
     parser.add_argument("--fail-on-p0", action="store_true",
-                        help="Opt-in: exit 1 after a plain sync if any [P0] finding or "
-                             "[ERROR] was recorded (default: exit 0). CI sets this itself.")
+                        help="Opt-in EXIT CODE only: exit 1 after a plain sync if any "
+                             "[P0] finding or [ERROR] was recorded (default: exit 0). "
+                             "The run itself is an ordinary WRITING sync: it rewrites "
+                             "the provider outputs (CLAUDE.md/AGENTS.md, .claude/, "
+                             ".gemini/, .opencode/, ...), the .meta-config sidecars "
+                             "(hash baselines, allowlist, resolved matrix) and "
+                             "sync.log exactly like a plain sync. CI sets this itself.")
     parser.add_argument("--validate", action="store_true",
                         help="Validate sync output against the configured test repository. "
                              "Resolves test-repo.path from project.yaml (relative or absolute), "
@@ -1049,6 +1085,7 @@ def main() -> None:
     _validate_optimize_flags(parser, args)
     _validate_apply_flags(parser, args)
     _normalize_check_dry_run(args)
+    _validate_hash_report_flags(parser, args)
     # Start every run with a fresh gitignore probe cache (#752): a long-lived
     # process must not reuse an ignore decision from a previous run.
     clear_gitignore_cache()
@@ -1077,29 +1114,101 @@ def main() -> None:
 
     log = SyncLog()
 
-    if any(getattr(args, flag, False) for flag in _STDOUT_CLEAN_MODES):
-        # IC-06 / IC-22: the preview/report must emit exactly one JSON object on
-        # stdout and write nothing outside its own sink. Context building is
-        # shared CLI plumbing that can print (auto-detect banner) and, when
-        # self-hosting, touch the schema enum — so run it with dry_run forced on
-        # and stdout redirected to stderr.
-        saved_dry_run = args.dry_run
-        args.dry_run = True
-        with contextlib.redirect_stdout(sys.stderr):
-            ctx = _build_context(args, agent_meta_root, log)
-        args.dry_run = saved_dry_run
-    else:
-        ctx = _build_context(args, agent_meta_root, log)
-    if ctx is None:
-        return
+    # #1475: --hash-report turns this run into a measuring dry run -- collect
+    # the content the two hash-capture stages would have written, then hand it
+    # to the report file after the sync tail.
+    ctx = None
+    with contextlib.ExitStack() as stack:
+        # The overlay state (a ``lib.io._DryRunState``), not a plain dict: it
+        # carries ``writes`` (path -> would-be content) and ``removals``.
+        pending = None
+        if getattr(args, "hash_report", None):
+            from lib import io as _io
 
-    # Fail-loud artifact gate for the read-only CI modes (spec §5). A normal
-    # sync never reaches this branch and stays fail-soft (rc 0).
-    _run_artifact_gate(ctx)
+            pending = stack.enter_context(_io.dry_run_overlay())
+        try:
+            if any(getattr(args, flag, False) for flag in _STDOUT_CLEAN_MODES):
+                # IC-06 / IC-22: the preview/report must emit exactly one JSON object
+                # on stdout and write nothing outside its own sink. Context building
+                # is shared CLI plumbing that can print (auto-detect banner) and, when
+                # self-hosting, touch the schema enum — so run it with dry_run forced
+                # on and stdout redirected to stderr.
+                saved_dry_run = args.dry_run
+                args.dry_run = True
+                with contextlib.redirect_stdout(sys.stderr):
+                    ctx = _build_context(args, agent_meta_root, log)
+                args.dry_run = saved_dry_run
+            else:
+                ctx = _build_context(args, agent_meta_root, log)
+            if ctx is None:
+                return
 
-    _dispatch(ctx)
-    if not getattr(ctx, "read_only", False):
-        _run_common_tail(ctx)
+            # Fail-loud artifact gate for the read-only CI modes (spec §5). A normal
+            # sync never reaches this branch and stays fail-soft (rc 0).
+            _run_artifact_gate(ctx)
+
+            _dispatch(ctx)
+            if not getattr(ctx, "read_only", False):
+                _run_common_tail(ctx)
+        finally:
+            # #1475: the report is written from ``finally`` (after every
+            # writer/compute stage ran) so the --check drift exit and this
+            # write do not race. It must not change the code path's exit
+            # semantics on success; a containment or write failure is the one
+            # exception and exits 2 (``_write_hash_report``).
+            if ctx is not None and getattr(args, "hash_report", None):
+                _write_hash_report(args, ctx, pending, log)
+
+
+def _coverage_facts(ctx, log, pending) -> dict:
+    """Producer-side coverage facts of this measuring run (#1475).
+
+    Collected here, after every writer ran, because only now are the log's
+    actions and the overlay's captured paths both complete. Fail-soft: a
+    resolution problem yields ``{"complete": False}`` so the consumer refuses
+    to claim completeness instead of trusting a partial fact set.
+    """
+    from lib.measure_coverage import coverage
+    from lib.providers import load_providers_config
+    from lib.deactivation import get_active_providers
+
+    try:
+        provider_config = load_providers_config(ctx.agent_meta_root, ctx.config)
+        active = get_active_providers(ctx.config, provider_config)
+        return coverage(
+            pending=pending,
+            log=log,
+            agent_meta_root=ctx.agent_meta_root,
+            project_root=ctx.project_root,
+            config=ctx.config,
+            provider_config=provider_config,
+            active_providers=active,
+        )
+    except Exception as exc:  # noqa: BLE001 - never break the measuring run
+        print(
+            f"warning: hash-report coverage unavailable ({type(exc).__name__}: {exc})",
+            file=sys.stderr,
+        )
+        return {"complete": False}
+
+
+def _write_hash_report(args, ctx, pending: dict, log=None) -> None:
+    """Write the ``--hash-report`` JSON (the only write of that mode, #1475)."""
+    from lib import hash_report
+
+    try:
+        target = hash_report.resolve_report_path(
+            ctx.project_root, ctx.config, args.hash_report)
+    except hash_report.HashReportError as exc:
+        print(f"error: {exc.code}: {exc.message}", file=sys.stderr)
+        sys.exit(2)
+    facts = _coverage_facts(ctx, log, pending) if log is not None else None
+    try:
+        hash_report.write_report(
+            target, hash_report.build_report(ctx.project_root, pending, facts))
+    except OSError as exc:
+        print(f"error: {hash_report.CHECK_ID_WRITE_FAILED}: {exc}", file=sys.stderr)
+        sys.exit(2)
 
 
 if __name__ == "__main__":
