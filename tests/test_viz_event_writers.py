@@ -24,6 +24,20 @@ viz_logger = importlib.util.module_from_spec(_SPEC)
 assert _SPEC is not None and _SPEC.loader is not None
 _SPEC.loader.exec_module(viz_logger)
 
+_HOOK = _REPO_ROOT / "hooks" / "1-generic" / "lib" / "hook_gate_viz_log.py"
+
+
+def _load_hook_module():
+    spec = importlib.util.spec_from_file_location("hook_gate_viz_log", _HOOK)
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def _flag_value(cmd: list[str], flag: str) -> str:
+    return cmd[cmd.index(flag) + 1]
+
 
 def _read_events(root: Path) -> list[dict]:
     lines = (root / ".meta-viz" / "events.jsonl").read_text(encoding="utf-8").splitlines()
@@ -155,3 +169,55 @@ def test_a2_append_event_cli_fail_open(tmp_path):
     assert result.returncode == 0
     assert "Warnung:" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+# ---------------------------------------------------------------------------
+# A3 — hook delegates to the append CLI (Task 3)
+# ---------------------------------------------------------------------------
+
+
+def test_a3_hook_delegates_with_explicit_root(tmp_path, monkeypatch):
+    hook = _load_hook_module()
+    script = tmp_path / "scripts" / "viz-logger.py"
+    script.parent.mkdir()
+    script.write_text("", encoding="utf-8")
+    monkeypatch.setenv("SOC_AGENT_META_ROOT", str(tmp_path))
+    monkeypatch.setenv("AM_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setenv("AGENT_NAME", "tester")
+    monkeypatch.setenv("AGENT_PROVIDER", "Claude")
+
+    calls = []
+
+    def recorder(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(hook.subprocess, "run", recorder)
+
+    result = hook.main([], json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}}))
+
+    assert result == 0
+    assert len(calls) == 1
+    cmd, kwargs = calls[0]
+    assert cmd[0] == sys.executable
+    assert _flag_value(cmd, "--root") == str(tmp_path)
+    assert _flag_value(cmd, "--event") == "tool_call"
+    assert _flag_value(cmd, "--tool") == "Bash"
+    assert _flag_value(cmd, "--payload") == '{"command_preview": "ls"}'
+    assert kwargs["timeout"] == 5
+
+
+def test_a3_hook_fail_open_without_script(tmp_path, monkeypatch):
+    hook = _load_hook_module()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SOC_AGENT_META_ROOT", raising=False)
+    monkeypatch.delenv("AM_PROJECT_DIR", raising=False)
+    monkeypatch.setattr(hook, "_find_append_script", lambda: None)
+    calls = []
+    monkeypatch.setattr(hook.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+
+    result = hook.main([], json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}}))
+
+    assert result == 0
+    assert calls == []
+    assert not (tmp_path / ".meta-viz").exists()
