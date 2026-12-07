@@ -8102,12 +8102,17 @@ async function viewProjectAutoCommit() {
     help: "Path to a project script. Exit code 0 means “commit now”. Required when mode is custom, or when “custom” appears in triggers under mode auto.",
     control: customScriptInput,
   }));
-  scriptPanel.appendChild(checkboxField(
-    "Secret scan",
-    ac.secret_scan !== false,
-    v => { ac.secret_scan = v; },
-    "Run the project's secret scan against the staged diff before any auto/custom commit (default: true)."
-  ));
+  // Issue #1482: three explicit modes. `commit` installs a managed Git
+  // pre-commit hook; `manual` names the command in the rendered prose; `off`
+  // renders that no scan runs. A legacy boolean is resolved for display only.
+  const scanMode = ac.secret_scan_mode
+    || (ac.secret_scan === true ? "commit" : (ac.secret_scan === false ? "off" : "manual"));
+  const scanModeState = { value: scanMode };
+  scriptPanel.appendChild(a11yField({
+    id: "auto-commit-secret-scan-mode", label: "Secret scan mode",
+    help: "commit installs a managed Git pre-commit hook that runs `python3 scripts/sync.py --scan-staged` and aborts the commit on a finding; manual (default) runs nothing automatically and names the command in the agent prose; off renders that no scan runs. The legacy `secret_scan` boolean is migrated to this key.",
+    control: selectField(["commit", "manual", "off"], scanMode, v => { scanModeState.value = v; }),
+  }));
   wrap.appendChild(scriptPanel);
 
   // ── Save ─────────────────────────────────────────────────────────────────
@@ -8146,7 +8151,8 @@ async function viewProjectAutoCommit() {
         delete out.file_count_threshold;
       }
       if (script) { out.custom_script = script; } else { delete out.custom_script; }
-      out.secret_scan = ac.secret_scan !== false;
+      out.secret_scan_mode = scanModeState.value;
+      delete out.secret_scan;
       try { await saveProjectSection("auto_commit", out, status); }
       catch { /* toast + inline status are surfaced by saveProjectSection */ }
     } }, ["Save"]),

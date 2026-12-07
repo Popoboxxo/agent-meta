@@ -30,6 +30,12 @@ from pathlib import Path
 
 from .frontmatter import parse_frontmatter_file
 from .hook_state import guard_hook_enabled
+from .secret_scan import (
+    normalized_mode,
+    render_scan_instruction,
+    resolve_resolved_mode,
+    resolve_secret_scan_mode,
+)
 
 _ELIGIBLE_TOOLS = {"Edit", "Write"}
 _SPAWN_TOOLS = {"Agent", "Task"}
@@ -335,7 +341,7 @@ _TRIGGERS = (
 )
 _STATIC_KEYS = frozenset(
     {"mode", "triggers", "file_count_threshold", "custom_script", "secret_scan",
-     "authority_overrides"})
+     "secret_scan_mode", "authority_overrides"})
 _SCHEMA_PATH = Path(__file__).resolve().parents[2] / "config" / "project-config.schema.json"
 
 
@@ -614,7 +620,8 @@ def resolve_auto_commit_config(
             "triggers": [],
             "file_count_threshold": 5,
             "custom_script": None,
-            "secret_scan": True,
+            "secret_scan_mode": "off",
+            "secret_scan": False,
             "authority_overrides": {},
         }
 
@@ -638,6 +645,8 @@ def resolve_auto_commit_config(
         if is_role_eligible(role, agent_meta_root, platform, overrides)
     )
 
+    secret_mode = normalized_mode(resolve_secret_scan_mode(config)[0])
+
     return {
         "version": ALLOWLIST_VERSION,
         "mode": mode,
@@ -646,7 +655,9 @@ def resolve_auto_commit_config(
         "file_count_threshold": _normalize_threshold(
             ac_cfg.get("file_count_threshold", 5)),
         "custom_script": ac_cfg.get("custom_script"),
-        "secret_scan": ac_cfg.get("secret_scan", True),
+        "secret_scan_mode": secret_mode,
+        # Legacy alias for consumers that still read the boolean.
+        "secret_scan": secret_mode == "commit",
         "authority_overrides": overrides,
     }
 
@@ -714,29 +725,13 @@ def render_auto_commit_block(
     if mode == "off" or authority == AUTHORITY_NONE:
         return ""
 
-    secret_scan = resolved.get("secret_scan", True)
-    scan_line = (
-        "Before committing, run the project's secret scan against your "
-        "staged changes; a finding blocks the commit -- report it and ask "
-        "for manual intervention instead of committing anyway."
-        if secret_scan
-        else "Secret scanning is disabled for this project (secret_scan: false)."
-    )
-    # F1 (issue #767): the `secret_scan` requirement must reach every
-    # write-capable authority, not just `direct`. For `delegate` the party
-    # performing the commit runs the scan; for `notify` the caller/orchestrator
-    # does. When `secret_scan: false` the requirement is simply omitted.
-    delegate_scan_line = (
-        "Before delegating the commit, run the project's secret scan against "
-        "the staged changes; a finding blocks the commit -- report it and ask "
-        "for manual intervention instead of delegating anyway."
-    )
-    notify_scan_line = (
-        "Before the reported message is committed, the caller/orchestrator "
-        "must run the project's secret scan against the reported files; a "
-        "finding blocks the commit -- report it and ask for manual "
-        "intervention."
-    )
+    # Issue #1482: the scan line states the CONFIGURED mode instead of
+    # asserting that a scan happens. `commit` names the installed pre-commit
+    # hook, `manual` names the executable command, `off` says no scan runs.
+    secret_mode = resolve_resolved_mode(resolved)
+    scan_line = render_scan_instruction(secret_mode, AUTHORITY_DIRECT)
+    delegate_scan_line = render_scan_instruction(secret_mode, AUTHORITY_DELEGATE)
+    notify_scan_line = render_scan_instruction(secret_mode, AUTHORITY_NOTIFY)
 
     lines = [
         "**Commit authority (issue #694):** this project has "
@@ -777,7 +772,7 @@ def render_auto_commit_block(
                 "handing it the changed files and a ready-to-use "
                 "Conventional-Commits message."
             )
-            if secret_scan:
+            if secret_mode != "off":
                 lines.append(delegate_scan_line)
         else:  # notify
             lines.append(
@@ -787,7 +782,7 @@ def render_auto_commit_block(
                 "message in your result/report. Do NOT run `git` yourself; "
                 "the caller/orchestrator applies the commit."
             )
-            if secret_scan:
+            if secret_mode != "off":
                 lines.append(notify_scan_line)
     else:  # auto
         triggers = _describe_triggers(resolved)
@@ -808,7 +803,7 @@ def render_auto_commit_block(
                 "agent, handing it the changed files and a ready-to-use "
                 "Conventional-Commits message."
             )
-            if secret_scan:
+            if secret_mode != "off":
                 lines.append(delegate_scan_line)
         else:  # notify
             lines.append(
@@ -818,7 +813,7 @@ def render_auto_commit_block(
                 "following is true: " + triggers + ". Do NOT run `git` "
                 "yourself; the caller/orchestrator applies the commit."
             )
-            if secret_scan:
+            if secret_mode != "off":
                 lines.append(notify_scan_line)
 
     trailer = _trailer_line(resolved, authority)

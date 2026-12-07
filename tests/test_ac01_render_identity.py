@@ -1257,6 +1257,16 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   (``measure_context_repin.py`` full + compact): the two new mandatory blocks exceed the 4 KB
   tolerance on ``always-loaded``/``harness-roster`` (+4,911 B roster per provider).
 
+- Issue #1482 (secret-scan modes, 2026-12-07): `auto_commit.secret_scan_mode` renders a
+  mode-specific scan sentence into every write-capable agent template, and the per-provider
+  `.meta-config/auto-commit-allowlist.json` gains the `secret_scan_mode` key (the derived
+  `secret_scan` boolean follows the mode). The provider matrix has no `auto_commit` block, so
+  exactly **9 of 1239 hashes moved; 0 added/removed** -- the nine allowlist sidecars. No agent
+  artifact, rule, `AGENTS.md` or `context-hashes.json` changed. Manifest regenerated with
+  `python3 tests/test_ac01_render_identity.py --write` and the delta inspected (expected
+  paths only); `AC01_EXCEPTIONS` is NOT extended. AC-T4 digest re-pinned via
+  `scripts/rebaseline.py`.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

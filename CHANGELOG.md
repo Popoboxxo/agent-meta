@@ -22,6 +22,20 @@
 - **Optional `cwd` for stdio MCP servers (#814).** A catalog `connection.cwd` is now emitted for the formats whose stdio schema carries the new `cwd-capable` trait (`opencode-json`/`-v2`, `claude-settings`, `kimi-json`, `zcode-json`); every other format drops the key instead of risking a strict-schema rejection of the whole server entry. `--validate` gains three WARNINGs that make the silent-drop holes visible: a dropped `connection.cwd` naming server and format(s), an unsupported `connection` key, and an entry whose host config is written by an external tool (`config-generated-by`, e.g. `projectatlas init`).
 
 ### Fixed
+- **`secret_scan` was a declared-but-unwired gate — now three explicit modes (#1482).**
+  `auto_commit.secret_scan` rendered "a finding blocks the commit" into ~40 generated
+  agent files while nothing ever invoked the scanner (no pre-commit hook, no CI step,
+  `custom_script` unset): a false-green. New key `auto_commit.secret_scan_mode`
+  (`commit` | `manual` | `off`, default `manual`). `commit` makes a sync install a
+  managed Git `pre-commit` hook (`<git-path hooks>/pre-commit`, marker
+  `# agent-meta:secret-scan`) that runs `python3 scripts/sync.py --scan-staged` and
+  aborts the commit on a finding; a foreign hook is never overwritten. `manual` runs
+  nothing automatically and names the command in the rendered prose; `off` renders an
+  explicit "no scan runs". The legacy boolean is kept as an alias (`true` → `commit`,
+  `false` → `off`; an explicit `secret_scan_mode` wins and `--validate` warns about the
+  legacy key). `--validate` now errors on an invalid mode or an unreachable scanner and
+  warns when `commit` is configured but no managed hook is installed. Rebaseline: the
+  changed prose moves the `generated-file-hashes.json` keys of the rendered agent files.
 - **Continue command renders are no longer blind to `generated-file-hashes.json` (#1486).**
   A fresh Continue project recorded 97 baseline keys, none under `.continue/prompts`, although
   25 command renders (and their `.agent-meta-commands-managed` index) were on disk — a hand edit of
@@ -2203,8 +2217,8 @@
   `.meta-config/auto-commit-allowlist.json`. `push`/`tag`/branch management
   remain exclusively the `git` role's job; the destructive-operation gate
   (issue #516) is completely unaffected. Optional secret scan
-  (`sync.py --scan-staged`, `secret_scan: true` default) gates every
-  auto/custom commit.
+  (`sync.py --scan-staged`, `secret_scan: true` default) was declared for
+  auto/custom commits but had no caller until #1482 (see Unreleased).
 
 ## [0.101.0-beta.6] — 2026-09-07
 

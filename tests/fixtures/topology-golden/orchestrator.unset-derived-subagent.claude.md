@@ -573,7 +573,7 @@ Verbotene `subagent_type`-Werte beim Dispatchen: `orchestrator`, `orchestrator-i
 
 **Commit authority (issue #694):** this project has `auto_commit.mode: auto` enabled for your role.
 Commit directly as soon as ANY of the following is true: task-boundary (a subtask is complete AND its tests are green); file-count-threshold (after 5 files have changed since the last commit).
-Before committing, run the project's secret scan against your staged changes; a finding blocks the commit -- report it and ask for manual intervention instead of committing anyway.
+Secret scanning is enforced on the commit path: a generated `pre-commit` hook runs `python3 scripts/sync.py --scan-staged` against your staged changes and aborts on a finding -- do not use `git commit --no-verify`.
 Prefix the Bash command with `#agent-meta:agent=<your-role-name>` as its first line before `git add`/`git commit` -- required for the guard hook to authorize the commit on hook-capable providers, harmless elsewhere.
 Ensure the commit message has no leading UTF-8 BOM — the subject must start at byte 0 with the Conventional-Commit type (issue #842); the guard hook rejects a BOM-prefixed commit.
 This commit authority never extends to pushing, tagging, or branch management -- those remain exclusively the `git` role's job.

@@ -2441,6 +2441,7 @@ def _build_core_variables(
         normalize_authority_overrides,
         render_auto_commit_block,
     )
+    from .secret_scan import normalized_mode, resolve_secret_scan_mode
     from .commit_trailers import commit_violations, render_commit_trailers
 
     # commit.trailers (E-19): an invalid block yields no trailers (sync stays
@@ -2470,7 +2471,8 @@ def _build_core_variables(
             "triggers": [],
             "file_count_threshold": 5,
             "custom_script": None,
-            "secret_scan": True,
+            "secret_scan_mode": "off",
+            "secret_scan": False,
             INVALID_CONFIG_MARKER: True,
             "commit_trailers": [],
             "authority_overrides": {},
@@ -2480,12 +2482,14 @@ def _build_core_variables(
         if isinstance(_threshold, float) and _threshold.is_integer():
             # schema type: integer -- 5.0 is valid, render it as 5.
             _threshold = int(_threshold)
+        _secret_mode = normalized_mode(resolve_secret_scan_mode(config)[0])
         _auto_commit_resolved = {
             "mode": _auto_commit_cfg.get("mode", "off"),
             "triggers": _auto_commit_cfg.get("triggers", []),
             "file_count_threshold": _threshold,
             "custom_script": _auto_commit_cfg.get("custom_script"),
-            "secret_scan": _auto_commit_cfg.get("secret_scan", True),
+            "secret_scan_mode": _secret_mode,
+            "secret_scan": _secret_mode == "commit",
             "commit_trailers": _commit_trailers.split("\n") if _commit_trailers else [],
             # D17: only normalized `direct` grants; no filtering against the
             # active roles here (T8/T9 own that step; config.py sees the block).
