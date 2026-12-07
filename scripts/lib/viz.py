@@ -516,6 +516,13 @@ EVENT_LOG = "events.jsonl"
 SESSION_TIMEOUT_MIN = 5  # Konfigurierbar über project.yaml
 #: A lockfile older than this is considered abandoned by a crashed writer (D4).
 LOCK_STALE_SECONDS = 30
+#: Size cap for the legacy event log; above it the file is archived (D5).
+#: Constants instead of config keys on purpose (R1/Q5).
+LEGACY_MAX_BYTES = 10 * 1024 * 1024
+#: Sub-directory of the viz dir that holds rotated event logs (D5). Kept out
+#: of the main directory so ``list_sessions``' ``events-*.jsonl`` glob never
+#: mistakes an archive for a session.
+ARCHIVE_DIRNAME = "archive"
 
 #: Allowed values for ``viz.event_source`` (spec #1479, D1).
 EVENT_SOURCES = ("hook", "mcp", "none")
@@ -767,6 +774,55 @@ def get_event_log_path(project_root: Path, session_id: str | None = None) -> Pat
     return viz_dir / EVENT_LOG
 
 
+def rotate_legacy_event_log(
+    project_root: Path,
+    *,
+    max_bytes: int = LEGACY_MAX_BYTES,
+    log: SyncLog | None = None,
+    dry_run: bool = False,
+) -> Path | None:
+    """Move an oversized events.jsonl into archive/; return the archive path.
+
+    No-op (None) below the cap or when the file is absent. ``dry_run`` reports
+    the action without writing. Called by append_event() under the lock and by
+    the sync cleanup stage. ``os.replace`` is attempted once plus exactly one
+    retry; after that the file stays untouched (no throw, no data loss).
+    """
+    path = get_event_log_path(project_root)
+    try:
+        if path.stat().st_size <= max_bytes:
+            return None
+    except OSError:
+        return None
+
+    target = (get_viz_dir(project_root) / ARCHIVE_DIRNAME
+              / f"{path.name}.{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}")
+    if dry_run:
+        if log:
+            log.note("viz-rotate", f"geplant: {target.name}")
+        return target
+
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        if log:
+            log.warning(f"viz-rotate: {exc}")
+        return None
+
+    for attempt in range(2):
+        try:
+            os.replace(path, target)
+            if log:
+                log.note("viz-rotate", f"archiviert: {target.name}")
+            return target
+        except OSError as exc:
+            if attempt == 1:
+                if log:
+                    log.warning(f"viz-rotate: {path.name} nicht archiviert: {exc}")
+                return None
+    return None
+
+
 def _acquire_lock(lockfile: Path) -> bool:
     """Acquire the cross-process lockfile, expiring stale locks (D4).
 
@@ -845,6 +901,10 @@ def append_event(
         with viz_lock:
             if _acquire_lock(lockfile):
                 try:
+                    # Rotate under the same lock; an explicit max_bytes pass
+                    # keeps a monkeypatched module constant effective.
+                    rotate_legacy_event_log(
+                        project_root, max_bytes=LEGACY_MAX_BYTES, log=log)
                     with open(event_path, "a", encoding="utf-8") as f:
                         f.write(line)
                     return True
@@ -1000,11 +1060,16 @@ def list_sessions(project_root: Path) -> list[str]:
 def cleanup_old_sessions(project_root: Path, retention_days: int = 7, log: SyncLog | None = None, dry_run: bool = False):
     """Lösche Sessions die älter als retention_days sind.
 
-    Sessions sind niemals Teil der Git-Ablage (via .gitignore).
+    Rotiert zu Beginn das Legacy-Log (D5) und prunt danach auch dessen
+    Archivdateien unter ``archive/events.jsonl.*``. Sessions sind niemals
+    Teil der Git-Ablage (via .gitignore); ``dry_run`` löscht nichts.
     """
     viz_dir = get_viz_dir(project_root)
     if not viz_dir.exists():
         return
+
+    rotate_legacy_event_log(
+        project_root, max_bytes=LEGACY_MAX_BYTES, log=log, dry_run=dry_run)
 
     cutoff = datetime.now(timezone.utc).timestamp() - (retention_days * 86400)
     removed = 0
@@ -1024,6 +1089,19 @@ def cleanup_old_sessions(project_root: Path, retention_days: int = 7, log: SyncL
 
     if log and removed:
         log.note("viz-cleanup", f"{removed} alte Session(s) entfernt")
+
+    # Rotated legacy logs live in a sub-directory, so the glob above never
+    # matches them (list_sessions stays unaffected); prune them separately.
+    for f in (viz_dir / ARCHIVE_DIRNAME).glob("events.jsonl.*"):
+        try:
+            if f.stat().st_mtime < cutoff:
+                if not dry_run:
+                    f.unlink()
+                if log:
+                    log.note("viz-cleanup", f"gelöscht: {ARCHIVE_DIRNAME}/{f.name}")
+        except Exception as exc:  # noqa: BLE001
+            if log:
+                log.warning(f"viz-cleanup: {exc}")
 
 
 def get_gitignore_entries() -> list[str]:

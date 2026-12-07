@@ -380,3 +380,140 @@ def test_b2_multiprocess_appends(tmp_path, monkeypatch):
         (f"w{worker_id}", i) for worker_id in range(4) for i in range(25)
     }
     assert not (tmp_path / ".meta-viz" / "events.lock").exists()
+
+
+# ---------------------------------------------------------------------------
+# C1 — legacy log rotation (PR-C, Task 1)
+# ---------------------------------------------------------------------------
+
+
+def test_c1_rotate_moves_oversized_log(tmp_path):
+    viz_dir = tmp_path / ".meta-viz"
+    viz_dir.mkdir()
+    legacy = viz_dir / "events.jsonl"
+    legacy.write_bytes(b"x" * 100)
+
+    archived = viz.rotate_legacy_event_log(tmp_path, max_bytes=10)
+
+    assert archived is not None
+    assert archived.parent == viz_dir / "archive"
+    assert archived.name.startswith("events.jsonl.")
+    assert not legacy.exists()
+    assert archived.read_bytes() == b"x" * 100
+
+
+def test_c1_rotate_noop_below_cap(tmp_path):
+    viz_dir = tmp_path / ".meta-viz"
+    viz_dir.mkdir()
+    legacy = viz_dir / "events.jsonl"
+    legacy.write_bytes(b"x" * 5)
+
+    assert viz.rotate_legacy_event_log(tmp_path, max_bytes=10) is None
+    assert legacy.read_bytes() == b"x" * 5
+
+
+def test_c1_rotate_dry_run_writes_nothing(tmp_path):
+    viz_dir = tmp_path / ".meta-viz"
+    viz_dir.mkdir()
+    legacy = viz_dir / "events.jsonl"
+    legacy.write_bytes(b"x" * 100)
+
+    planned = viz.rotate_legacy_event_log(tmp_path, max_bytes=10, dry_run=True)
+
+    assert planned is not None
+    assert planned.parent == viz_dir / "archive"
+    assert planned.name.startswith("events.jsonl.")
+    assert legacy.read_bytes() == b"x" * 100
+    archive = viz_dir / "archive"
+    assert not archive.exists() or list(archive.iterdir()) == []
+
+
+def test_c1_append_event_rotates_first(tmp_path, monkeypatch):
+    monkeypatch.setattr(viz, "LEGACY_MAX_BYTES", 10)
+    viz_dir = tmp_path / ".meta-viz"
+    viz_dir.mkdir()
+    (viz_dir / "events.jsonl").write_bytes(b"x" * 100)
+
+    assert append_event(tmp_path, {"event": "agent_start", "agent": "tester"}) is True
+
+    archives = list((viz_dir / "archive").glob("events.jsonl.*"))
+    assert len(archives) == 1
+    assert archives[0].read_bytes() == b"x" * 100
+    events = _read_events(tmp_path)
+    assert len(events) == 1
+    assert events[0]["event"] == "agent_start"
+
+
+def test_c1_rotate_replace_failure_is_bounded(tmp_path, monkeypatch):
+    viz_dir = tmp_path / ".meta-viz"
+    viz_dir.mkdir()
+    legacy = viz_dir / "events.jsonl"
+    legacy.write_bytes(b"x" * 100)
+    calls = []
+
+    def failing_replace(src, dst):
+        calls.append((src, dst))
+        raise OSError("simulated failure")
+
+    monkeypatch.setattr(viz.os, "replace", failing_replace)
+
+    assert viz.rotate_legacy_event_log(tmp_path, max_bytes=10) is None
+    assert len(calls) == 2
+    assert legacy.read_bytes() == b"x" * 100
+
+
+# ---------------------------------------------------------------------------
+# C2 — archive retention in cleanup (PR-C, Task 2)
+# ---------------------------------------------------------------------------
+
+
+def _age(path: Path, days: int) -> None:
+    old = time.time() - days * 86400
+    os.utime(path, (old, old))
+
+
+def test_c2_cleanup_prunes_archive_by_retention(tmp_path):
+    viz_dir = tmp_path / ".meta-viz"
+    archive = viz_dir / "archive"
+    archive.mkdir(parents=True)
+    archived = archive / "events.jsonl.20260101T000000000000Z"
+    archived.write_text("{}\n", encoding="utf-8")
+    session_file = viz_dir / "events-deadbeef.jsonl"
+    session_file.write_text("{}\n", encoding="utf-8")
+    _age(archived, 8)
+    _age(session_file, 8)
+
+    viz.cleanup_old_sessions(tmp_path, retention_days=7)
+
+    assert not archived.exists()
+    assert not session_file.exists()
+
+
+def test_c2_cleanup_dry_run_keeps_archive(tmp_path):
+    viz_dir = tmp_path / ".meta-viz"
+    archive = viz_dir / "archive"
+    archive.mkdir(parents=True)
+    archived = archive / "events.jsonl.20260101T000000000000Z"
+    archived.write_text("{}\n", encoding="utf-8")
+    session_file = viz_dir / "events-deadbeef.jsonl"
+    session_file.write_text("{}\n", encoding="utf-8")
+    _age(archived, 8)
+    _age(session_file, 8)
+
+    viz.cleanup_old_sessions(tmp_path, retention_days=7, dry_run=True)
+
+    assert archived.exists()
+    assert session_file.exists()
+
+
+def test_c2_cleanup_rotates_oversized_legacy(tmp_path, monkeypatch):
+    monkeypatch.setattr(viz, "LEGACY_MAX_BYTES", 10)
+    viz_dir = tmp_path / ".meta-viz"
+    viz_dir.mkdir()
+    (viz_dir / "events.jsonl").write_bytes(b"x" * 100)
+
+    viz.cleanup_old_sessions(tmp_path)
+
+    assert len(list((viz_dir / "archive").glob("events.jsonl.*"))) == 1
+    legacy = viz_dir / "events.jsonl"
+    assert not legacy.exists() or legacy.stat().st_size == 0
