@@ -174,6 +174,14 @@ verhalten sich exakt wie bisher.
   Gating-Pflicht verlangt. Szenario `58-spec-plan-spike` prüft deshalb nur den
   **enabled-Pfad**; der disabled-Pfad wird über die gated Master-Rule in
   `51-spec-plan-disabled` abgedeckt (dort fehlen die gated Rules vollständig).
+- **`sync.py --hash-report` and the `placeholders.consumer-only` consistency check**
+  (#1475/#1476): both are single-provider CLI paths with no `project.yaml`-driven
+  multi-provider surface to vary. Covered instead by real-subprocess tests —
+  `tests/test_rebaseline_check_only.py`, `tests/test_rebaseline_measure_overlay.py`
+  (tmp-sink containment, tree-less checkout) and `tests/test_placeholder_consumer_only.py`
+  (bidirectional ratchet), plus `tests/test_cli_docs_writing_flags.py` for the documented
+  write set. A scenario would re-run the same assertion through the harness without adding
+  a provider shape.
 
 ## Bekannte, unrelated Eigenheit
 

@@ -1149,7 +1149,8 @@ def test_entry_json_fields(entry, tmp_path, monkeypatch, capsys):
 
 _RB_LIB_PATHS = tuple(
     _SCRIPTS / "lib" / name
-    for name in ("rebaseline.py", "rebaseline_pipeline.py", "rebaseline_ceilings.py")
+    for name in ("rebaseline.py", "rebaseline_pipeline.py", "rebaseline_ceilings.py",
+                 "rebaseline_sync_measure.py")
 )
 _RB_ENTRY_PATH = _SCRIPTS / "rebaseline.py"
 _LINE_CEILING = 610

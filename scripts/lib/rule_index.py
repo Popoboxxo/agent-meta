@@ -32,7 +32,13 @@ def _relative_posix(path: Path, project_root: Path) -> str:
 
 
 def read_managed_index(index_path: Path) -> set[str]:
-    """Read a newline-delimited managed-index file. Empty set if missing."""
+    """Read a newline-delimited managed-index file. Empty set if missing.
+
+    Deliberately disk-only, even while a dry-run overlay is open: the index a
+    writer *would* replace is not the index it *reads* (every caller bootstraps
+    before it writes), and keeping the read on disk leaves ``sync.py --check``
+    byte-identical to the pre-#1475 behaviour.
+    """
     if not index_path.exists():
         return set()
     return {
@@ -145,6 +151,12 @@ def cleanup_stale_managed_files(
         log.action("DELETE", rel, reason)
         backup_path = stale_path.with_name(f"{stale_name}.sync-backup-{ts}")
         if dry_run:
+            # #1475: a dry run must model the removal, not only the writes --
+            # otherwise the would-be state still contains a file the run would
+            # delete, and a measuring caller cannot report the deletion.
+            from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+            record_pending_removal(stale_path)
             if backup:
                 backups.append(_relative_posix(backup_path, project_root))
             continue
@@ -182,14 +194,23 @@ def write_managed_index(index_path: Path, now_managed: set[str], dry_run: bool) 
 
     An empty set is a legitimate state (every server/tool got deactivated) —
     it must still be written so the index doesn't keep listing stale entries
-    that cleanup_stale_managed_files() already deleted from disk. No-op only
-    for dry_run.
+    that cleanup_stale_managed_files() already deleted from disk.
+
+    In ``dry_run`` nothing is written to disk, but the content the run *would*
+    have written is recorded in the :func:`lib.io.dry_run_overlay` (#1475). A
+    file the run would CREATE therefore becomes visible to a measuring caller:
+    the drift baseline enumerates managed indexes, and without this record a
+    newly added rule/agent/command could never enter the would-be baseline.
     """
+    content = "\n".join(sorted(now_managed))
+    text = f"{content}\n" if content else ""
     if dry_run:
+        from .io import record_pending  # noqa: PLC0415 - avoids an import cycle
+
+        record_pending(index_path, text)
         return
     index_path.parent.mkdir(parents=True, exist_ok=True)
-    content = "\n".join(sorted(now_managed))
-    index_path.write_text(f"{content}\n" if content else "", encoding="utf-8")
+    index_path.write_text(text, encoding="utf-8")
 
 
 def cleanup_retired_managed_dir(

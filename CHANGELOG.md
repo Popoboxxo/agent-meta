@@ -52,6 +52,121 @@
   Standalone `standalone/agents/agent-meta-manager.md` follows in the Wave-3 rebaseline.
 
 ### Changed
+- **`--fail-on-p0` is documented as a writing sync (#1474).** The flag is a modifier on a
+  plain sync: it only decides the exit code, and the run rewrites the provider outputs, the
+  `.meta-config` sidecars, the artifact-scaffold `.gitkeep` markers and `sync.log` exactly
+  like a plain sync. `--help` and `docs/api/cli-reference.md` now name that write set
+  instead of framing the flag as a measuring pre-step, and `cli-reference.md` states the
+  `--validate` consequence: `artifact-locations.legacy-write` reads its inventory from the
+  gitignored `.meta-config/artifact-locations.resolved.json`, so running `--fail-on-p0`
+  first changes that check's assertion outcome on identical repo content. The write set is
+  pinned by `tests/test_sync_write_set.py` (exhaustive literal allowlist + provider roots;
+  a new writer fails the test), the wording by `tests/test_cli_docs_writing_flags.py`.
+  No behaviour change.
+- **`rebaseline.py --check-only` measures both hash sinks (#1475).** The check-only sync
+  step runs `sync.py --dry-run --hash-report <tmp-sink file>`; the flag (which implies
+  `--dry-run` and writes only inside the tmp sink, same containment rule as `--doctor
+  --out`) reports the payload the two hash sidecars *would* have contained. For the
+  measured cases below, check-only therefore reports the same `changed_keys` a write run
+  reports for the same edit (previously `changed_keys: []` next to three keys). Each case
+  is pinned by a real-subprocess test in `tests/test_rebaseline_measure_overlay.py`:
+
+  - **every context file, not only the last** — the sidecar hash store is a
+    read-modify-write loop per provider, and the dry-run overlay now carries the *would-be
+    file state* (writes **and** removals), so a second provider's `_record_static_hash`
+    sees the first provider's pending entry. A two-provider project (`CLAUDE.md` +
+    `AGENTS.md`) reports both keys (B1).
+  - **files the run would create** — `write_managed_index` records its would-be content
+    under `dry_run`, and the drift baseline unions those pending writes with the on-disk
+    managed index, so a newly added `rules/*/zz-new.md` reaches the would-be baseline
+    (B2). That record also happens when the managed directory does not exist yet
+    (fresh `git archive`/CI checkout), so a tree-less run still names the agent
+    files it would create (B2/B3).
+  - **files the run would delete** — `cleanup_stale_managed_files` and the speech-mode
+    remover record a pending removal, so a deleted rule source leaves the would-be
+    baseline and the removed key is reported (B4).
+  - **a checkout without the gitignored generated trees is not a deletion** — a stored
+    key whose target is absent *and* gitignored counts as UNKNOWN (the #752 situation:
+    fresh `git archive` clone, CI runner, submodule checkout), so such a checkout reports
+    zero changed keys (B3). Two cases stay CHANGED because the measurement does know:
+    a key the run recorded a removal for (B4), and a key that vanished from the payload
+    while its provider is no longer active (C7 — a tree-less checkout used to swallow
+    exactly those keys).
+  - **a leftover report file is never read as this run's result** — the report path is
+    unlinked before the run, a report still missing afterwards is `gate="failed"` (B6).
+  - **the report path stays in the tmp sink even when the project tree is incomplete** —
+    `agent_sync._cleanup_stale_agents` records the managed agent index in `dry_run` even
+    when the provider's agent directory is absent, so a fresh `git archive`/CI/submodule
+    checkout reports zero changed keys instead of `cannot measure` (exit 4) (B2/B3).
+
+  `capture_generated_file_hashes` returns the computed mapping. **Residual limitation:**
+  the overlay models what the *sync pipeline's* writers would write and remove; a
+  generated path produced by a writer that bypasses both `write_checked` and
+  `record_pending*` **and** logs no `WRITE`/`COPY`/`CREATE`/`UPDATE`/`INIT`/`GENERATE`/
+  `CLEANUP`/`DELETE` action would still be invisible. Every writer that logs an action is
+  covered even when it bypasses `write_checked`.
+  `--check-only` keeps writing nothing into the project outside the tmp sink.
+
+- **The check-only measurement is now complete-or-loud (#1475).** Per-writer recording has
+  a structural dead end: every dry-run branch returns before a write funnel, so each new
+  writer had to remember to record — an unbounded tail. The `--hash-report` side channel
+  therefore also carries *coverage facts* of the measuring run: the managed output trees
+  and registered single files the baseline hashes, every would-write/would-remove log line
+  inside that population, and the overlay's captured paths. The sync step compares them
+  and fails loudly — `StepResult(..., "cannot measure: <paths>", "failed")`, exit 4 —
+  instead of reporting a short delta:
+
+  - a logged would-write/would-remove path the overlay did not capture;
+  - a captured write the would-be baseline did not store;
+  - a report whose coverage facts are missing or unresolvable (no completeness claim).
+
+  **What the invariant covers:** both directions, per measured path, including writers
+  that log an action but write outside `write_checked` — which is exactly the class
+  (`hooks/lib/*`, `docs/issue-labels.md`, issue templates, `rules/speech-mode.md`) that
+  used to slip through. **What it cannot cover:** a writer that writes a generated file
+  *without* logging a write/remove action *and* bypasses the overlay; such a write leaves
+  no trace on either side. `context-hashes.json` is derived from content the context
+  writer computes, not from the files it writes, so its chokepoint is pinned by the `B1`
+  tests rather than by this comparison. Code: `scripts/lib/measure_coverage.py`
+  (producer facts) and `rebaseline_sync_measure._coverage_gaps` (verdict).
+
+  The population is *complete by construction*: `registered_single_files` now registers
+  each active provider's `routing-details.md` **and** its context adapter (in
+  `per-provider` topology) — `resolve_routing_detail_path` returns a string, so the
+  previous `.as_posix()` raised `AttributeError` on every provider of every run, the
+  handler swallowed it and its `continue` also skipped the adapter. Both files were
+  therefore outside the population, a logged `WRITE` for them was dropped, and a sabotage
+  that removed only the `record_pending` of the routing detail file still reported
+  `gate=ok`. Two tests pin the property structurally instead of enumerating literals:
+  every active provider's detail file/adapter is a registered single, and every key
+  `capture_generated_file_hashes` stores is inside the population. Related contract
+  fixes: `coverage: {}` and an empty-but-`complete` population are `<coverage facts
+  unavailable>` (a negative `complete is False` check had let `build_report`'s
+  `setdefault` approve an empty population), and a would-be-created managed directory
+  enumerates only files a pending managed index names — an unindexed sibling such as
+  `hooks/lib/mcp-deny.json` is not baseline content and no longer makes a converged
+  checkout over-report on its first check-only run.
+
+  Seven measurement gaps the second review named are closed on top of that: the shared skills
+  managed index is read overlay-aware (C1), a created skill *directory* unions its pending
+  writes into the baseline (C2), `hooks/lib/` records both its index and its stale-file
+  unlink (C3), `docs/issue-labels.md` and the tracker templates record their computed
+  content (C4), a created `rules/speech-mode.md` enters the would-be index (C5), a skill
+  deactivation records a removal per file including `additional_files` (C6), and an
+  absent-and-gitignored key of a **deactivated** provider counts as CHANGED, not UNKNOWN
+  (C7 — a tree-less checkout used to swallow exactly those keys; the test pins one key, and
+  the same rule applies to that provider's whole baseline entry set).
+
+  One alignment is a behaviour change in the *real* path, not only in the measurement:
+  `sync_hook_lib` now rewrites the `hooks/lib/.agent-meta-managed` index when it previously
+  managed entries but ships none any more (mirroring `sync_hooks()`), instead of leaving a
+  stale index listing deleted files. `--check` is unaffected (it compares the same files
+  either way); the stale-index leak was pre-existing.
+
+  `--help` and `docs/api/cli-reference.md` document `--hash-report` together with that
+  containment rule, and `tests/test_rebaseline_check_only.py`'s `#1475` section drives a
+  real sync subprocess side by side (the old test mocked every `StepResult`, which is why
+  the bug survived).
 - **OpenCode v2: agent-meta bookkeeping keys leave the provider frontmatter (#1464).**
   `version`, `prompt_mode` and `generated-from` are no longer emitted as frontmatter keys on the
   OpenCode v2 surface; their values — plus `hint` and `based-on`, which the v2 builder used to drop
@@ -78,6 +193,15 @@
     `foreign-frontmatter-key` findings.
   See `docs/adr/0008-opencode-v2-frontmatter-provenance.md` and
   `docs/specs/2026-12-05-opencode-v2-frontmatter-spec.md`.
+
+### Fixed
+- **`{{PENDING_TASKS_FILE}}` is classified consumer-only (#1476).** The variable is
+  assigned by three producers but rendered by no template since #1427; it is now listed in
+  `scripts/lib/consistency/placeholders.py::_CONSUMER_ONLY_VARS` and `--validate` enforces
+  both directions: a template (or rendered provider artifact) that starts consuming it is
+  an ERROR — it would re-insert a provider path into a shared artifact — and an entry that
+  loses all its producers is an ERROR too. The wiki concept page and the #1427 spec no
+  longer claim a template renders it.
 
 ## [2.0.0-beta.10] - 2026-12-03
 

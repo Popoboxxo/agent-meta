@@ -152,10 +152,22 @@ def sync_release_gates(
             if existing.name not in now_managed and existing.name in previously_managed:
                 log.action("DELETE", str(existing.relative_to(project_root)),
                            "release gate removed from agent-meta sources")
-                if not dry_run:
+                if dry_run:
+                    # #1475/B4: model the removal for a measuring caller.
+                    from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                    record_pending_removal(existing)
+                else:
                     existing.unlink()
 
-    if not dry_run and now_managed:
+    if dry_run:
+        if now_managed:
+            # #1475/B2: record the index the run would have written.
+            from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+
+            record_pending(
+                managed_index_path, "\n".join(sorted(now_managed)) + "\n")
+    elif now_managed:
         managed_index_path.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(managed_index_path, "\n".join(sorted(now_managed)) + "\n")
 
@@ -342,9 +354,22 @@ def sync_hook_lib(
             if existing.name not in now_managed and existing.name in previously_managed:
                 log.action("DELETE", str(existing.relative_to(project_root)),
                            "hook lib file removed from agent-meta sources")
-                if not dry_run:
+                if dry_run:
+                    # #1475/C3: model the removal, mirroring sync_hooks().
+                    from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                    record_pending_removal(existing)
+                else:
                     existing.unlink()
 
-    if not dry_run and now_managed:
+    index_text = "\n".join(sorted(now_managed)) + ("\n" if now_managed else "")
+    if dry_run:
+        if now_managed or previously_managed:
+            # #1475/C3: record the index the run would have written, so a
+            # created hooks/lib/*.py enters the would-be baseline.
+            from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+
+            record_pending(managed_index_path, index_text)
+    elif now_managed or previously_managed:
         managed_index_path.parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(managed_index_path, "\n".join(sorted(now_managed)) + "\n")
+        write_atomic(managed_index_path, index_text)

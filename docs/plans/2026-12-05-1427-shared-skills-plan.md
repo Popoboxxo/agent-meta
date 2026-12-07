@@ -234,10 +234,13 @@ python3 scripts/sync.py --check
 # 3) Repo-weite Konsistenz inkl. neuem Gate
 python3 scripts/sync.py --validate
 
-# 4) CI-Paritaet (Task 8, und vor jedem Push)
+# 4) CI-Paritaet (Task 8, und vor jedem Push). ACHTUNG: --fail-on-p0 ist ein
+#    SCHREIBENDER Sync (nur der Exit-Code ist opt-in), kein Mess-Schritt --
+#    Reihenfolge wie in .github/workflows/validate.yml:137-152.
 python3 scripts/sync.py --fail-on-p0
 python3 scripts/sync.py
 test -z "$(git status --porcelain -- . ':(exclude).meta-config')" && echo "DRIFT-GATE: OK"
+python3 scripts/sync.py --validate
 
 # 5) Render-Snapshot fuer Byte-Identitaet (T2/T3/T4; schreibt nur gitignorierte Pfade)
 python3 scripts/sync.py --init > /tmp/opencode/1427-sync-t3.log 2>&1
@@ -247,8 +250,19 @@ diff -u /tmp/opencode/1427-render-t3-before.txt \
         /tmp/opencode/1427-render-t3-after.txt
 ```
 
-`--check` und `--validate` sind Lese-Pfade; `--init` schreibt ausschließlich in
-gitignorierte Verzeichnisse. Kein Provider-Literal in neuen Assertions.
+`--check` ist ein Lese-Pfad (erzwingt Dry-Run) und `--validate` schreibt nicht in
+den Projekt-Render (nur `sync.log`); `--init`, `--fail-on-p0` und der Plain-Sync
+schreiben dagegen den vollen Provider-Render plus die `.meta-config`-Sidecars.
+Kein Provider-Literal in neuen Assertions.
+
+> **Correction (post-implementation, review finding #1474):** die früheren
+> Fassungen dieses Blocks stellten `--fail-on-p0` in Schritt 4 als CI-Paritäts-
+> *Messung* vor den schreibenden Sync und behaupteten, `--check` und `--validate`
+> seien die einzigen Lese-Pfade. Beides war irreführend: `--fail-on-p0` ist ein
+> Modifier auf dem Plain-Sync (`scripts/sync.py:455`), der ausschließlich den
+> Exit-Code ändert und den vollen Schreibpfad durchläuft. Die Reihenfolge oben
+> entspricht jetzt exakt `validate.yml` (Generate → Drift-Gate → `--validate`)
+> und `sync.py --validate` steht wieder im Rezept.
 
 ---
 
@@ -712,6 +726,15 @@ zurücknehmen, unabhängig von Code-Commits.
 **Agent:** senior-developer
 **Depends on:** 4
 
+> **Correction (post-implementation, review finding #1475):** Step 1 was correct about the
+> *expected* key set, but it took "measure without writing" as a full-delta promise. For
+> `generated-file-hashes.json` and `context-hashes.json` the check-only run could not report
+> those keys at all — the dry run returned before every hash write funnel, so the payload was
+> discarded by construction, not mis-read. The key counts below were therefore produced by a
+> *writing* rebaseline, not by Step 1. The measurement now exists: `sync.py --hash-report`
+> reports the payload a dry run would have written, and `rebaseline.py --check-only` derives
+> the same key delta as a write run, or fails with `cannot measure: <paths>`.
+
 - [x] Step 1: Messen ohne Schreiben:
   `python3 scripts/rebaseline.py --check-only --root . --reason "#1427 shared skills"`.
   Erwartet: genau **3** Keys in `.meta-config/generated-file-hashes.json` (`:11`
@@ -738,14 +761,17 @@ zurücknehmen, unabhängig von Code-Commits.
   (nur die 9 Keys), `git diff -- .meta-config/generated-file-hashes.json` (nur die
   3 Keys), `git diff -- tests/test_opencode_v2_surface.py` (nur das
   `ac01-baseline`-Literal).
-- [x] Step 5: **CI-Parität** — exakt die Reihenfolge aus `.github/workflows/validate.yml:134-152`:
-  `python3 scripts/sync.py --fail-on-p0` (Exit 0),
+- [x] Step 5: **CI-Parität** — exakt die Reihenfolge aus `.github/workflows/validate.yml:135-152`:
+  `python3 scripts/sync.py --fail-on-p0` (voller **schreibender** Sync — das Flag ist
+  nur der Exit-Code, #1474; Exit 0),
   `python3 scripts/sync.py` (voller Sync),
   `test -z "$(git status --porcelain -- . ':(exclude).meta-config')"` (**muss leer sein**),
   `python3 scripts/sync.py --validate` (Exit 0). Zeigt das Drift-Gate `AGENTS.md`,
   `CLAUDE.md` oder eine `.claude/skills/*`-Datei, ist das ein unerwarteter Leak des
   Bodies in den Embedded-Channel (**Befund**, nicht committen). Alle dabei erzeugten
   getrackten Änderungen gehören in **diesen** Commit, sonst ist CI rot.
+  (Korrektur #1474: der Schritt ist keine Messung vor dem Sync — `--fail-on-p0`
+  schreibt dieselbe Menge wie der Plain-Sync.)
 - [x] Step 6: Ziel-Pins grün:
   `python3 -m pytest -q tests/test_ac01_render_identity.py tests/test_opencode_v2_surface.py::test_ac_t4_fixtures_unchanged tests/test_generated_file_drift.py tests/test_generated_file_drift_e2e.py tests/test_managed_index_alignment.py --basetemp=$PYTEST_BASETEMP-t8-green`
   (`test_generated_file_drift.py` und `test_generated_file_drift_e2e.py` existieren am

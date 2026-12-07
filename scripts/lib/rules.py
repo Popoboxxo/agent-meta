@@ -1039,15 +1039,32 @@ def sync_speech_mode(
         if target_path.exists():
             log.action("DELETE", str(target_path.relative_to(project_root)),
                        "speech-mode is 'full' — no rule needed")
-            if not dry_run:
+            if dry_run:
+                # #1475: model the removal, so a measuring caller sees the file
+                # leave the would-be state instead of it silently staying in.
+                from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                record_pending_removal(target_path)
+            else:
                 target_path.unlink()
         else:
             log.skip(str(target_path.relative_to(project_root)),
                      "speech-mode is 'full' — no rule needed")
-        if not dry_run and managed_index_path.exists():
-            lines = [l for l in managed_index_path.read_text(encoding="utf-8").splitlines()
-                     if l.strip() and l.strip() != SPEECH_RULE_FILENAME]
-            managed_index_path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        if dry_run:
+            # #1475/C5: the index the run would leave behind. Overlay-first:
+            # sync_rules recorded its own would-be index earlier in this run, and
+            # re-reading the on-disk index here would drop every pending entry.
+            lines = _speech_index_lines(managed_index_path)
+            remaining = [line for line in lines if line != SPEECH_RULE_FILENAME]
+            from .io import record_pending  # noqa: PLC0415 - cycle
+
+            record_pending(managed_index_path,
+                           "\n".join(remaining) + ("\n" if remaining else ""))
+        elif managed_index_path.exists():
+            lines = _speech_index_lines(managed_index_path)
+            remaining = [line for line in lines if line != SPEECH_RULE_FILENAME]
+            managed_index_path.write_text("\n".join(remaining) + ("\n" if remaining else ""),
+                                          encoding="utf-8")
         return
 
     source_content = load_speech_rule_text(agent_meta_root, config, log)
@@ -1061,16 +1078,41 @@ def sync_speech_mode(
     else:
         log.note_unchanged(rel_out)
 
-    if not dry_run:
-        currently_managed: list[str] = []
-        if managed_index_path.exists():
-            currently_managed = [l.strip() for l in
-                                  managed_index_path.read_text(encoding="utf-8").splitlines()
-                                  if l.strip()]
+    if dry_run:
+        # #1475/C5: a created speech-mode rule must also be listed by the
+        # would-be index -- that is what makes it visible to a measuring run in
+        # a tree-less checkout, where there is no on-disk index to union with.
+        currently_managed = _speech_index_lines(managed_index_path)
+        if SPEECH_RULE_FILENAME not in currently_managed:
+            currently_managed.append(SPEECH_RULE_FILENAME)
+        from .io import record_pending  # noqa: PLC0415 - cycle
+
+        record_pending(managed_index_path,
+                       "\n".join(sorted(currently_managed)) + "\n")
+    else:
+        currently_managed = _speech_index_lines(managed_index_path)
         if SPEECH_RULE_FILENAME not in currently_managed:
             currently_managed.append(SPEECH_RULE_FILENAME)
             managed_index_path.write_text("\n".join(sorted(currently_managed)) + "\n",
                                           encoding="utf-8")
+
+
+def _speech_index_lines(managed_index_path: Path) -> list[str]:
+    """Non-empty lines of a rules managed index, honouring a dry-run overlay.
+
+    The overlay's would-be text wins over the on-disk file (#1475/C5): within
+    one measuring run ``sync_rules`` records the index it would write before
+    this function appends ``speech-mode.md``, and reading the unchanged on-disk
+    index would drop every one of those pending entries.
+    """
+    from .io import dry_run_pending_text  # noqa: PLC0415 - avoids a cycle
+
+    text = dry_run_pending_text(managed_index_path)
+    if text is None:
+        if not managed_index_path.exists():
+            return []
+        text = managed_index_path.read_text(encoding="utf-8")
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 def create_rule(

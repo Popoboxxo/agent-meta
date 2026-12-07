@@ -55,6 +55,22 @@ Zeilenanker gegen `origin/main 53460042` gelesen (Datei:Zeile). Python 3.9-kompa
 - Soll, `.github/workflows/validate.yml:126`: `python scripts/sync.py` wird `python scripts/sync.py --fail-on-p0` (Schritt "Generate sync output", :125-126). Setzt das Flag in CI die Pipeline selbst (Entscheidung 4).
 - Fehlerpfade: Plain-Sync ohne Flag: Exit 0 unabhängig von `log.p0`/`log.errors`. `--check` unverändert (Exit-Pfad liegt vor der neuen Prüfung).
 
+> **Correction (post-implementation, review finding #1474):** the contract above is
+> an *exit-code* contract only — nothing in it names what the run writes, and the
+> flag was subsequently documented as a measuring pre-step. `--fail-on-p0` runs the
+> ordinary `_handle_sync` path (`scripts/sync.py:455`, no dry-run normalisation
+> analogous to `_normalize_check_dry_run`): it rewrites the provider outputs, the
+> `.meta-config` sidecars (`generated-file-hashes.json`, `context-hashes.json`,
+> `auto-commit-allowlist.json`, `artifact-locations.resolved.json`,
+> `platform-defaults.resolved.yaml`, `env.*`), the artifact-scaffold `.gitkeep`
+> markers and `sync.log`. Only the exit code is opt-in. Observable consequence:
+> `--validate`'s `artifact-locations.legacy-write` check reads its inventory from
+> `.meta-config/artifact-locations.resolved.json` and fail-opens (one stderr notice,
+> no finding) when that gitignored file is absent — running `--fail-on-p0` first
+> therefore changes that check's assertion outcome on identical repo content. The
+> AC list (AC-FOP-1..8) stands unchanged; `tests/test_sync_write_set.py` now pins
+> the write set.
+
 ### S3 — #1155-F10: Subprocess-Encoding (+ F4/F7 Verifikation)
 
 - Ist: `scripts/topology-probe.py:229-236`: `runner(list(argv), capture_output=True, text=True, timeout=timeout, check=False, env=env)` ohne `encoding` (Aufruf in `_run(argv, *, timeout, runner, env)` :215). Der bestehende Guard `tests/test_subprocess_encoding_guard.py` (`_offenders()` :16, Test :32) prüft nur Calls mit Receiver `subprocess` (:21-24) und übersieht deshalb den injizierten `runner(...)`.
@@ -123,7 +139,7 @@ Zeilenanker gegen `origin/main 53460042` gelesen (Datei:Zeile). Python 3.9-kompa
 
 ## Datenfluss
 
-- **Flag `--fail-on-p0`:** `detect_shadowed_provider_roots`/`detect_invisible_keep_paths` (`gitignore.py`) -> `log.warning("[P0] ...", p0=True)` (`sync_pipeline.py:1897/:1899`) -> `SyncLog.p0` -> `log.write` (:1726) -> `--check`-Block -> neue Prüfung -> `sys.exit(1)` nur mit Flag.
+- **Flag `--fail-on-p0`:** `detect_shadowed_provider_roots`/`detect_invisible_keep_paths` (`gitignore.py`) -> `log.warning("[P0] ...", p0=True)` (`sync_pipeline.py:1897/:1899`) -> `SyncLog.p0` -> `log.write` (:1726) -> `--check`-Block -> neue Prüfung -> `sys.exit(1)` nur mit Flag. Der Datenfluss endet also **nicht** am Exit-Code: alle Stages 1-15c laufen vorher unverändert und schreiben den vollen Provider-Render plus die `.meta-config`-Sidecars (Korrektur #1474, siehe S2).
 - **Backups:** `backup_drifted_files` (Dedup-Vergleich gegen neuestes Backup) -> `*.sync-backup-<ts>` neben der Datei -> nach Drift-Stage `_prune_managed_sync_backups` (:1128) -> `_managed_dirs_for_prune` -> `prune_sync_backups` -> `select_prunable_sync_backups` (Per-Source, dann Total-Cap + gitignore-Filter) -> `unlink`. CLI `--prune-sync-backups` und `--cleanup-preview` benutzen dieselbe Selektion.
 - **Compact-Render:** `variables` (`ORCH_MODE_*`, `CONTEXT_PROFILE_COMPACT`) + `config/context-anchors.yaml::gate_card_sections` -> `build_gate_card` -> `GATE_CARD` (+ Pointer-Zeile aus `skill_stems`) -> `agents-managed.md:8` -> `AGENTS.md`-Managed-Block; Warnungen `context.gate-card`/`context.rule-compacted-away` über `SyncLog.warn` -> `sync.log`.
 - **#1180-Check:** generierte Artefakte -> Regex `docs/...md` -> Existenzprüfung gegen `project_root` -> `Finding` -> `--validate`-Report.

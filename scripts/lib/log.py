@@ -12,6 +12,11 @@ class SyncLog:
     def __init__(self):
         """Initialize an empty sync log with action, warning, error, and info lists."""
         self.actions: list[str] = []
+        #: ``(tag, target)`` of every recorded action, unformatted (#1475).
+        #: ``actions`` holds the padded display lines; the coverage invariant
+        #: needs the raw target path, which the padded line no longer exposes
+        #: unambiguously (the column width depends on the tag length).
+        self.action_targets: list[tuple[str, str]] = []
         self.warnings: list[str] = []
         self.errors: list[str] = []
         self.skipped: list[str] = []
@@ -37,6 +42,7 @@ class SyncLog:
             source: Source file or origin of the action.
         """
         self.actions.append(f"[{tag:<8}]  {target:<50}  ({source})")
+        self.action_targets.append((str(tag), str(target)))
 
     def warn(self, message: str, p0: bool = False):
         """Record a warning message, deduplicating repeated warnings.

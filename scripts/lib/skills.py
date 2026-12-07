@@ -43,15 +43,24 @@ def _read_skills_managed_index(skills_dir: Path) -> set[str]:
     """Read the .agent-meta-managed index from skills_dir.
 
     Returns empty set if file doesn't exist.
+
+    Overlay-aware (#1475/C1): while a :func:`lib.io.dry_run_overlay` is open the
+    index text the run *would* have written wins over the on-disk one. Without
+    that, a second writer of the shared index (the lazy-rules ``channel: skill``
+    mechanism in :mod:`lib.skill_channel`, or the external-skill sync itself)
+    rebuilds its merge from the unchanged on-disk index and drops every entry
+    an earlier writer only recorded as pending -- the same "last write wins"
+    class as ``B1``, on the index side.
     """
+    from .io import dry_run_pending_text  # noqa: PLC0415 - avoids a cycle
+
     managed_index_path = skills_dir / ".agent-meta-managed"
-    if not managed_index_path.exists():
-        return set()
-    return {
-        line.strip()
-        for line in managed_index_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    }
+    text = dry_run_pending_text(managed_index_path)
+    if text is None:
+        if not managed_index_path.exists():
+            return set()
+        text = managed_index_path.read_text(encoding="utf-8")
+    return {line.strip() for line in text.splitlines() if line.strip()}
 
 
 def _write_skills_managed_index(
@@ -69,10 +78,16 @@ def _write_skills_managed_index(
     mode — only entries within `universe` (this caller's own name-space) are
     added/removed, so another writer's entries in the same shared index
     survive untouched.
+
+    In ``dry_run`` nothing reaches disk, but the index content the run *would*
+    have written is recorded in the :func:`lib.io.dry_run_overlay` (#1475/B2),
+    so a skill the run would create is visible to a measuring caller. An
+    emptied index is recorded as empty (the write would truncate it), not as
+    "no change".
     """
-    if dry_run:
-        return
     managed_index_path = skills_dir / ".agent-meta-managed"
+    if not dry_run:
+        managed_index_path.parent.mkdir(parents=True, exist_ok=True)
     if universe is None:
         if not now_managed:
             return
@@ -80,10 +95,20 @@ def _write_skills_managed_index(
     else:
         existing = _read_skills_managed_index(skills_dir)
         merged = (existing - universe) | now_managed
-    managed_index_path.parent.mkdir(parents=True, exist_ok=True)
     if merged:
-        managed_index_path.write_text("\n".join(sorted(merged)) + "\n", encoding="utf-8")
+        text = "\n".join(sorted(merged)) + "\n"
+        if dry_run:
+            from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+
+            record_pending(managed_index_path, text)
+            return
+        managed_index_path.write_text(text, encoding="utf-8")
     elif managed_index_path.exists():
+        if dry_run:
+            from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+
+            record_pending(managed_index_path, "")
+            return
         managed_index_path.unlink()
 
 
@@ -476,7 +501,23 @@ def sync_external_skills_for_provider(
 
         if not _skill_is_active(skill_name, skill_cfg, project_skills):
             log.note(role_label, f"skill '{skill_name}' is not active — skipping")
-            if not dry_run:
+            if dry_run:
+                # #1475/B4+C6: model the removal so a measuring caller sees the
+                # artifact leave the would-be state. The real branch's
+                # ``shutil.rmtree`` removes the WHOLE skill directory, including
+                # ``additional_files`` (the registry ships skills with up to
+                # nine) -- recording only ``<skill>/SKILL.md`` would leave every
+                # sibling file in the would-be baseline.
+                from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                record_pending_removal(agent_target)
+                if skill_target_dir.is_dir():
+                    for existing in sorted(skill_target_dir.rglob("*")):
+                        if existing.is_file():
+                            record_pending_removal(existing)
+                else:
+                    record_pending_removal(skill_target_dir / "SKILL.md")
+            else:
                 if agent_target.exists():
                     agent_target.unlink()
                 import shutil

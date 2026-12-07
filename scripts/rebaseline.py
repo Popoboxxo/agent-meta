@@ -40,7 +40,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
-        "--check-only", action="store_true", help="measure only, write nothing"
+        "--check-only", action="store_true",
+        help="measure only, write nothing (both hash sinks are measured through "
+             "sync.py --dry-run --hash-report inside the tmp sink, #1475)",
     )
     mode.add_argument("--dry-run", action="store_true", help="alias for --check-only")
     parser.add_argument("--root", type=Path, default=None, help="repository root")

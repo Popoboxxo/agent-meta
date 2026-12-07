@@ -1156,6 +1156,12 @@ def write_issue_labels_doc(project_root: Path, resolved: ResolvedTaxonomy, *,
         log.note_unchanged(ISSUE_LABELS_DOC_REL)
         return False
     if dry_run:
+        # #1475/C4: record the already-computed content, so the would-be
+        # baseline carries the doc this run would write (it bypasses
+        # write_checked, so nothing else would record it).
+        from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+
+        record_pending(target, content)
         log.action("GENERATE", ISSUE_LABELS_DOC_REL, "issue-conventions (dry-run)")
         return False
     try:
@@ -1397,6 +1403,12 @@ def write_issue_templates(project_root: Path, resolved: ResolvedTaxonomy, *,
                 continue
 
         if dry_run:
+            # #1475/C4: record the already-computed content, so a template the
+            # run would write/refresh enters the would-be baseline (the writer
+            # bypasses write_checked).
+            from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+
+            record_pending(path, content)
             log.action("GENERATE", rel_path, "issue-conventions (dry-run)")
             continue
         try:
