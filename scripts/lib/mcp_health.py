@@ -195,6 +195,11 @@ def check_mcp_health(
 SEVERITY_ERROR = "ERROR"
 SEVERITY_WARNING = "WARNING"
 
+#: Connection opt-in for the single-credential header contract (IC-1/IC-8).
+#: Only servers that declare this value are checked; the catalog key is data,
+#: so no server name enters the validator.
+AUTH_CONTRACT_SINGLE_CREDENTIAL = "single-credential"
+
 ALLOWED_MCP_URL_SCHEMES = frozenset({"http", "https", "ws", "wss"})
 
 # Env-reference forms seen in the committed outputs: ``${VAR}`` (shell /
@@ -374,7 +379,7 @@ def _iter_secret_slots(connection: Mapping):
             if _is_sensitive_key(str(key)):
                 yield f"env.{key}", value, False
     for key, value in connection.items():
-        if key in ("headers", "auth", "env", "url"):
+        if key in ("headers", "auth", "env", "url", "auth-contract"):
             continue
         if _is_sensitive_key(str(key)):
             yield str(key), value, False
@@ -430,8 +435,11 @@ def _check_connection_headers(
 ) -> None:
     """Append one ERROR per structural header-contract violation.
 
-    Exactly one credential-bearing header is allowed, and no ``X-*-ID``
-    identity header. Names only — header values are never echoed.
+    Called only for entries that opt in with
+    ``connection.auth-contract: single-credential`` (IC-8), so unrelated
+    servers keep their own header semantics. Exactly one credential-bearing
+    header is allowed, and no ``X-*-ID`` identity header. Names only — header
+    values are never echoed.
     """
     headers = connection.get("headers")
     if not isinstance(headers, Mapping):
@@ -587,7 +595,10 @@ def validate_mcp_health(
                 "so the key is not emitted",
             ))
         server_findings: list[tuple[str, str]] = []
-        _check_connection_headers(connection, server_findings)
+        if connection.get("auth-contract") == AUTH_CONTRACT_SINGLE_CREDENTIAL:
+            # Opt-in contract (IC-8): flagged only for entries that declare it,
+            # so untouched servers with unverified header semantics stay green.
+            _check_connection_headers(connection, server_findings)
         _check_url(connection, secrets, env_vars, server_findings)
         _check_secret_references(connection, secrets, env_vars, server_findings)
         for severity, message in server_findings:

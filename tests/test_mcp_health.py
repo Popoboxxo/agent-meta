@@ -612,6 +612,7 @@ def _header_findings(tmp_path, headers):
             "connection": {
                 "type": "sse",
                 "url": "https://api.test/mcp/sse/",
+                "auth-contract": mh.AUTH_CONTRACT_SINGLE_CREDENTIAL,
                 "headers": headers,
             }
         }

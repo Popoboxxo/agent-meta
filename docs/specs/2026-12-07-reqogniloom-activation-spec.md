@@ -77,6 +77,7 @@ reqogniloom:
   connection:
     type: sse
     url: '{{MCP_REQOGNILOOM_URL}}/mcp/sse/'
+    auth-contract: single-credential          # opt-in für mcp.connection-header
     headers:
       X-API-Key: '{{REQOGNILOOM_API_KEY}}'     # genau eine Credential
   secrets: [MCP_REQOGNILOOM_URL, REQOGNILOOM_API_KEY]
@@ -87,7 +88,7 @@ Regeln:
 
 - **Kein `allowed_domains` auf Server-Ebene.** Das Ceiling ist die Vereinigung der Rollen-Domänen; ein handgepflegtes Server-Ceiling wäre eine zweite driftende Liste (Review-Blocker F1). Der Katalog deklariert nur, was **immer** gesperrt ist.
 - `tools.allowed`/`tools.blocked` entfallen ersatzlos; ein Eintrag mit beiden Schlüsselformen ist ein `--validate`-ERROR (`mcp.legacy-tool-keys`, kein stiller Vorrang).
-- `connection.headers` enthält **genau einen** Credential-Header; jeder weitere `Authorization`/`X-*-ID`-Header ist ein ERROR (`mcp.connection-header`).
+- `connection.headers` enthält **genau einen** Credential-Header; jeder weitere `Authorization`/`X-*-ID`-Header ist ein ERROR (`mcp.connection-header`). Der Check ist opt-in über `connection.auth-contract: single-credential` und läuft nur für Server, die diesen Schlüssel deklarieren — kein Server-Name im Code; nicht deklarierende Server behalten ihre (unverifizierten) Header-Semantiken.
 - `secrets` ist die vollständige Liste der Pflicht-Variablen; `secrets-deprecated` wird aufgelöst (IC-9), aber mit `mcp.secret-deprecated` gewarnt (ein Minor-Zyklus, Q2). Die drei Identitäts-Variablen (`…_PROJECT_ID`, `…_USER_ID`, `…_WORKSPACE_ID`) sind **obsolet und ersatzlos**; `MCP_REQOGNILOOM_API_KEY` ist durch `REQOGNILOOM_API_KEY` ersetzt; `MCP_REQOGNILOOM_URL` bleibt. Damit entfallen 4 der 5 Altnamen.
 - Der `agent-hint` (`:235-247`) wird auf Domänen-Leitfaden umgeschrieben (welche Domäne für welche Aufgabe) und enthält **keine** Einzeltool-Tabellen und keinen Doppel-Einbindungs-Absatz mehr.
 
@@ -208,7 +209,7 @@ Warum **nicht** `config/provider-capabilities.yaml`: dessen Keys sind provider-s
 | `mcp.role-domains-missing` | ERROR | Rolle hat `mcp-servers: [reqogniloom]`, aber keine Domänen |
 | `mcp.legacy-tool-keys` | ERROR | Server-Eintrag hat noch `tools.allowed`/`tools.blocked` |
 | `mcp.secret-deprecated` | WARNING | nur `secrets-deprecated`-Variable gesetzt |
-| `mcp.connection-header` | ERROR | zusätzlicher Credential-/Identitäts-Header in `connection.headers` |
+| `mcp.connection-header` | ERROR | Server deklariert `connection.auth-contract: single-credential` **und** `connection.headers` trägt mehr als eine Credential oder einen `X-*-ID`-Header |
 | `mcp.plugin-preferred` | INFO | Katalog-Server wegen aktivem Plugin übersprungen |
 
 Alle Checks strukturell, ohne Netzwerk, ohne Secret-Echo — im Stil von `validate_mcp_health` (`scripts/lib/mcp_health.py:436-527`). Katalogwerte ohne JSON-Schema werden über `scripts/lib/consistency/artifact_contracts.py` geprüft (Präzedenz: `check_mcp_connection_keys`, `:95`).

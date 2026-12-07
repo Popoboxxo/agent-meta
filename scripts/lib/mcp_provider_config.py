@@ -329,6 +329,9 @@ _CONNECTION_KEYS = frozenset({
     "url",
     "headers",
     "cwd",
+    # Opt-in header contract read by ``mcp_health.validate_mcp_health`` only
+    # (never emitted); see ``AUTH_CONTRACT_SINGLE_CREDENTIAL`` there.
+    "auth-contract",
     # opencode v2 keys (``_v2_timeout``/``_v2_oauth`` + the ``disabled`` flag)
     "disabled",
     "timeout",

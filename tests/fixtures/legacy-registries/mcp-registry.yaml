@@ -162,8 +162,8 @@ mcp-servers:
     provider-skip:
     - Opencode  # @honcho-ai/opencode-honcho plugin handles this provider natively
   reqogniloom:
-    description: ReqogniLoom requirements-engineering platform — requirements, architecture,
-      tests, traceability and AI-assisted derivation
+    description: ReqogniLoom requirements-engineering platform — requirements, architecture, tests, traceability and AI-assisted
+      derivation
     category: requirements
     enabled-by-default: false
     tools:
@@ -241,33 +241,32 @@ mcp-servers:
       - user.assign_role
       - user.list
       - user.deactivate
-    agent-hint: 'ReqogniLoom ist die Single-Source-of-Truth für Requirements, Architektur und Test-Traceability. Verwende es immer, wenn du Features validieren oder Architekturentscheidungen nachvollziehen musst.
+    agent-hint: 'ReqogniLoom ist die Single-Source-of-Truth für Requirements, Architektur und Test-Traceability. Verwende es
+      immer, wenn du Features validieren oder Architekturentscheidungen nachvollziehen musst.
 
-      requirement.query/get: Wann nutzen? Zu Beginn jeder Aufgabe, um Anforderungen und deren Kontext zu verstehen.
-      requirement.create/update/decompose/derive: Wann nutzen? Während der Planungsphase, um große Features in überprüfbare Requirements zu zerlegen.
-      architecture.*, test.*: Wann nutzen? Beim Systemdesign (Architecture) und TDD-Prozess (Tests) zur Verknüpfung mit Code.
-      traceability.query/suggest_links: Wann nutzen? Beim Code-Review oder Validator-Gate, um die REQ-Abdeckung zu validieren.
-      artifact.search/get_tree: Wann nutzen? Für tiefgreifende Recherchen über den gesamten Artefakt-Baum.
-      ai_derivation.*: Wann nutzen? Wenn du komplexe, abstrakte Requirements systematisch in technische Sub-Tasks aufschlüsseln musst.
+      requirement.query/get: Wann nutzen? Zu Beginn jeder Aufgabe, um Anforderungen und deren Kontext zu verstehen. requirement.create/update/decompose/derive:
+      Wann nutzen? Während der Planungsphase, um große Features in überprüfbare Requirements zu zerlegen. architecture.*, test.*:
+      Wann nutzen? Beim Systemdesign (Architecture) und TDD-Prozess (Tests) zur Verknüpfung mit Code. traceability.query/suggest_links:
+      Wann nutzen? Beim Code-Review oder Validator-Gate, um die REQ-Abdeckung zu validieren. artifact.search/get_tree: Wann
+      nutzen? Für tiefgreifende Recherchen über den gesamten Artefakt-Baum. ai_derivation.*: Wann nutzen? Wenn du komplexe,
+      abstrakte Requirements systematisch in technische Sub-Tasks aufschlüsseln musst.
 
-      Schreibende Tools erfordern Editor- oder Admin-Rolle. Administrative/destruktive Namespaces (admin.*, user.*, etc.) sind aus Sicherheitsgründen hart blockiert.
+      Schreibende Tools erfordern Editor- oder Admin-Rolle. Administrative/destruktive Namespaces (admin.*, user.*, etc.) sind
+      aus Sicherheitsgründen hart blockiert.
 
-      Wenn das externe Plugin UND dieser Katalog-Server aktiv sind, beide Variablen (REQOGNILOOM_MCP_URL und MCP_REQOGNILOOM_URL) setzen oder eine Quelle deaktivieren.
-      '
+      Wenn das externe Plugin UND dieser Katalog-Server aktiv sind, warnt der Sync mit mcp.duplicate-plugin. Es sollte genau
+      eine Einbindung aktiv sein: entweder das externe Plugin oder dieser Katalog-Server. '
     connection:
       type: sse
       url: '{{MCP_REQOGNILOOM_URL}}/mcp/sse/'
+      auth-contract: single-credential
       headers:
-        Authorization: 'Bearer {{MCP_REQOGNILOOM_API_KEY}}'
-        X-Project-ID: '{{MCP_REQOGNILOOM_PROJECT_ID}}'
-        X-User-ID: '{{MCP_REQOGNILOOM_USER_ID}}'
-        X-Workspace-ID: '{{MCP_REQOGNILOOM_WORKSPACE_ID}}'
+        X-API-Key: '{{REQOGNILOOM_API_KEY}}'
     secrets:
     - MCP_REQOGNILOOM_URL
+    - REQOGNILOOM_API_KEY
+    secrets-deprecated:
     - MCP_REQOGNILOOM_API_KEY
-    - MCP_REQOGNILOOM_PROJECT_ID
-    - MCP_REQOGNILOOM_USER_ID
-    - MCP_REQOGNILOOM_WORKSPACE_ID
   playwright:
     description: Playwright MCP Server for browser automation and E2E tests
     category: testing

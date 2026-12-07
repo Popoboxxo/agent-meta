@@ -248,6 +248,7 @@ plugins:
     connection:
       type: sse
       url: '{{MCP_REQOGNILOOM_URL}}/mcp/sse/'
+      auth-contract: single-credential
       headers:
         X-API-Key: '{{REQOGNILOOM_API_KEY}}'
     secrets:

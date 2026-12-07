@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from scripts.lib.log import SyncLog
+from scripts.lib.mcp_health import SEVERITY_ERROR, validate_mcp_health
 from scripts.lib.mcp_provider_config import (
     _build_mcp_entries,
     _write_provider_config,
@@ -130,3 +131,70 @@ def test_canonical_secret_wins_when_both_are_set(server):
         ["reqogniloom"], {"reqogniloom": server}, secrets, fmt="claude-settings",
     )
     assert entries["reqogniloom"]["headers"]["X-API-Key"] == "reqlo_canonical"
+
+
+def test_connection_declares_single_credential_auth_contract(server):
+    """IC-1/IC-8 opt-in: the header check is data-driven, not server-named."""
+    assert server["connection"]["auth-contract"] == "single-credential"
+
+
+def test_reqogniloom_entry_passes_connection_header_check(tmp_path, server):
+    findings = validate_mcp_health(
+        tmp_path, tmp_path, {}, env={},
+        registry={"reqogniloom": server}, active=["reqogniloom"], formats=[],
+    )
+    assert [f for f in findings if f[1] == SEVERITY_ERROR] == []
+
+
+def test_server_without_auth_contract_is_not_flagged(tmp_path):
+    """A server that does not opt in keeps its unverified header semantics."""
+    registry = {
+        "legacy": {
+            "connection": {
+                "type": "sse",
+                "url": "https://api.test/mcp/sse/",
+                "headers": {
+                    "Authorization": "Bearer ${A}",
+                    "X-API-Key": "${B}",
+                },
+            }
+        }
+    }
+    findings = validate_mcp_health(
+        tmp_path, tmp_path, {}, env={"A": "a", "B": "b"},
+        registry=registry, active=["legacy"], formats=[],
+    )
+    assert findings == []
+
+
+def test_server_with_auth_contract_is_flagged(tmp_path):
+    registry = {
+        "strict": {
+            "connection": {
+                "type": "sse",
+                "url": "https://api.test/mcp/sse/",
+                "auth-contract": "single-credential",
+                "headers": {
+                    "Authorization": "Bearer ${A}",
+                    "X-API-Key": "${B}",
+                },
+            }
+        }
+    }
+    findings = validate_mcp_health(
+        tmp_path, tmp_path, {}, env={"A": "a", "B": "b"},
+        registry=registry, active=["strict"], formats=[],
+    )
+    errors = [f for f in findings if f[1] == SEVERITY_ERROR]
+    assert len(errors) == 1
+    assert "Authorization" in errors[0][2] and "X-API-Key" in errors[0][2]
+
+
+def test_auth_contract_key_is_not_emitted(server):
+    entries = _build_mcp_entries(
+        ["reqogniloom"], {"reqogniloom": server}, None, fmt="claude-settings",
+    )
+    assert "auth-contract" not in entries["reqogniloom"]
+    assert entries["reqogniloom"]["headers"] == {
+        "X-API-Key": "${REQOGNILOOM_API_KEY}",
+    }

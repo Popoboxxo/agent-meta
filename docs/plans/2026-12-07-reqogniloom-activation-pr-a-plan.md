@@ -83,7 +83,7 @@ pipeline_stages:
 ### A5 — `mcp.connection-header` (ERROR)
 
 - [ ] Step 1: Tests in `tests/test_mcp_health.py`: zwei Credential-Header (`Authorization` + `X-API-Key`) ⇒ ERROR; ein Identitäts-Header (`X-Project-ID`) ⇒ ERROR; genau `X-API-Key` ⇒ kein Finding; Meldung nennt Header-Namen, nie Werte.
-- [ ] Step 2: In `validate_mcp_health` Header strukturell prüfen: `_is_sensitive_key` zählt Credential-Header (>1 ⇒ ERROR), `X-<name>-ID` (case-insensitiv) ist ein Identitäts-Header (⇒ ERROR); Ergebnis als ein Finding pro Server mit allen betroffenen Namen.
+- [ ] Step 2: In `validate_mcp_health` Header nur für Server mit `connection.auth-contract: single-credential` prüfen (opt-in, kein Server-Name im Code): `_is_sensitive_key` zählt Credential-Header (>1 ⇒ ERROR), `X-<name>-ID` (case-insensitiv) ist ein Identitäts-Header (⇒ ERROR); Ergebnis als ein Finding pro Server mit allen betroffenen Namen. Server ohne den Schlüssel bleiben unangetastet.
 - [ ] Step 3: Tests grün; `test_validate_opens_no_network_socket` und die Plaintext-Redaktion bleiben grün.
 
 ### A6 — Setup-Guide und Secrets-Template
