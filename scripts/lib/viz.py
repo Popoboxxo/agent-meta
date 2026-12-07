@@ -514,6 +514,8 @@ def generate_viz(agent_meta_root: Path, project_root: Path, config: dict, log: S
 VIZ_DIR = ".meta-viz"
 EVENT_LOG = "events.jsonl"
 SESSION_TIMEOUT_MIN = 5  # Konfigurierbar über project.yaml
+#: A lockfile older than this is considered abandoned by a crashed writer (D4).
+LOCK_STALE_SECONDS = 30
 
 #: Allowed values for ``viz.event_source`` (spec #1479, D1).
 EVENT_SOURCES = ("hook", "mcp", "none")
@@ -765,6 +767,55 @@ def get_event_log_path(project_root: Path, session_id: str | None = None) -> Pat
     return viz_dir / EVENT_LOG
 
 
+def _acquire_lock(lockfile: Path) -> bool:
+    """Acquire the cross-process lockfile, expiring stale locks (D4).
+
+    A crashed writer leaves the lockfile behind; a lock older than
+    LOCK_STALE_SECONDS is removed only after a re-stat confirmed its mtime
+    did not change (R2: two holders must never both unlink). Returns True when
+    the lock is held, False after all attempts were exhausted.
+    """
+    retries = 10
+    delay = 0.1
+    for _attempt in range(retries):
+        try:
+            fd = os.open(str(lockfile), os.O_CREAT | os.O_EXCL | os.O_RDWR)
+            os.close(fd)
+            return True
+        except FileExistsError:
+            try:
+                mtime = lockfile.stat().st_mtime
+            except OSError:
+                continue  # lock vanished between open and stat: retry at once
+            if time.time() - mtime > LOCK_STALE_SECONDS:
+                try:
+                    if lockfile.stat().st_mtime == mtime:
+                        lockfile.unlink()
+                        continue  # expired: retry at once
+                except OSError:
+                    pass
+            time.sleep(delay)
+    return False
+
+
+def _append_without_lock(path: Path, line: str) -> bool:
+    """Append one line lock-free via ``O_APPEND`` (POSIX-atomic below PIPE_BUF).
+
+    Only used after the lockfile retries were exhausted; a single
+    ``os.write`` keeps the line from interleaving with other writers.
+    Returns True on success, False on OSError.
+    """
+    try:
+        fd = os.open(str(path), os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o644)
+        try:
+            os.write(fd, line.encode("utf-8"))
+        finally:
+            os.close(fd)
+        return True
+    except OSError:
+        return False
+
+
 def append_event(
     project_root: Path,
     event: dict,
@@ -775,29 +826,27 @@ def append_event(
     """Append one event through the single writer. Never raises.
 
     Sets ``ts`` if missing, resolves the target via get_event_log_path() and
-    serializes under the cross-process lockfile (O_EXCL; unchanged in PR-A).
+    serializes under the cross-process lockfile (O_EXCL; locks older than
+    LOCK_STALE_SECONDS are expired). When the lock stays busy, the event is
+    appended lock-free via ``O_APPEND`` with exactly one loud warning instead
+    of being lost. ``O_APPEND`` line atomicity holds on POSIX for lines below
+    ``PIPE_BUF``; the Windows boundary is not guaranteed, which is why the
+    multi-process test is POSIX-only (AC-1267.6).
     Returns True iff the line was written. Error path: one warning through
     ``log`` and one stderr warning (mirroring viz-logger.py), then False.
     """
     event.setdefault("ts", datetime.now(timezone.utc).isoformat())
     event_path = get_event_log_path(project_root, session_id)
     lockfile = event_path.with_suffix(".lock")
-    retries = 10
-    delay = 0.1
 
     try:
         event_path.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps(event, ensure_ascii=False) + "\n"
         with viz_lock:
-            for _attempt in range(retries):
-                try:
-                    fd = os.open(str(lockfile), os.O_CREAT | os.O_EXCL | os.O_RDWR)
-                    os.close(fd)
-                except FileExistsError:
-                    time.sleep(delay)
-                    continue
+            if _acquire_lock(lockfile):
                 try:
                     with open(event_path, "a", encoding="utf-8") as f:
-                        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+                        f.write(line)
                     return True
                 except PermissionError:
                     pass
@@ -806,8 +855,13 @@ def append_event(
                         os.remove(lockfile)
                     except OSError:
                         pass
-                time.sleep(delay)
-        raise OSError(f"Lockfile {lockfile} nach {retries} Versuchen belegt")
+            elif _append_without_lock(event_path, line):
+                print(
+                    "Warnung: Lock blockiert, Event ohne Lock geschrieben (O_APPEND).",
+                    file=sys.stderr,
+                )
+                return True
+        raise OSError(f"Lockfile {lockfile} nach 10 Versuchen belegt")
     except Exception as exc:  # noqa: BLE001 -- fail-open: the writer never raises
         if log:
             log.warning(f"viz-event: konnte nicht schreiben: {exc}")
