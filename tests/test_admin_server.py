@@ -3926,3 +3926,29 @@ class TestWritableSectionsDriftGuard(unittest.TestCase):
         )
         with self.assertRaises(AssertionError):
             self.assertEqual(naive, self._EXPECTED_WRITABLE_SECTIONS)
+
+
+class TestConfigWatcher(unittest.TestCase):
+    """ConfigWatcher writes the documented event schema (#1267, AC-1267.2)."""
+
+    def test_config_watcher_emit_uses_event_schema(self) -> None:
+        from datetime import datetime
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            watcher = admin_server.ConfigWatcher(root)
+
+            watcher._emit("config-modified", root / ".meta-config" / "project.yaml")
+
+            lines = (root / ".meta-viz" / "events.jsonl").read_text(
+                encoding="utf-8"
+            ).splitlines()
+            self.assertEqual(len(lines), 1)
+            entry = json.loads(lines[0])
+            self.assertEqual(entry["event"], "config_change")
+            self.assertEqual(entry["agent"], "admin-server")
+            self.assertEqual(
+                entry["payload"],
+                {"type": "config-modified", "path": ".meta-config/project.yaml"},
+            )
+            datetime.fromisoformat(entry["ts"])
