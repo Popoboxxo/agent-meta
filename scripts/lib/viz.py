@@ -798,6 +798,24 @@ def _acquire_lock(lockfile: Path) -> bool:
     return False
 
 
+def _append_without_lock(path: Path, line: str) -> bool:
+    """Append one line lock-free via ``O_APPEND`` (POSIX-atomic below PIPE_BUF).
+
+    Only used after the lockfile retries were exhausted; a single
+    ``os.write`` keeps the line from interleaving with other writers.
+    Returns True on success, False on OSError.
+    """
+    try:
+        fd = os.open(str(path), os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o644)
+        try:
+            os.write(fd, line.encode("utf-8"))
+        finally:
+            os.close(fd)
+        return True
+    except OSError:
+        return False
+
+
 def append_event(
     project_root: Path,
     event: dict,
@@ -823,11 +841,12 @@ def append_event(
 
     try:
         event_path.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps(event, ensure_ascii=False) + "\n"
         with viz_lock:
             if _acquire_lock(lockfile):
                 try:
                     with open(event_path, "a", encoding="utf-8") as f:
-                        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+                        f.write(line)
                     return True
                 except PermissionError:
                     pass
@@ -836,6 +855,12 @@ def append_event(
                         os.remove(lockfile)
                     except OSError:
                         pass
+            elif _append_without_lock(event_path, line):
+                print(
+                    "Warnung: Lock blockiert, Event ohne Lock geschrieben (O_APPEND).",
+                    file=sys.stderr,
+                )
+                return True
         raise OSError(f"Lockfile {lockfile} nach 10 Versuchen belegt")
     except Exception as exc:  # noqa: BLE001 -- fail-open: the writer never raises
         if log:

@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import multiprocessing
 import os
 import subprocess
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
+
+import pytest
 
 from lib import viz
 from lib.viz import append_event, normalize_event, write_event
@@ -321,3 +324,59 @@ def test_b1_stale_lock_is_expired(tmp_path):
     events = _read_events(tmp_path)
     assert len(events) == 1
     assert not lock.exists()
+
+
+# ---------------------------------------------------------------------------
+# B2 — lock-free O_APPEND fallback (PR-B, Task 2)
+# ---------------------------------------------------------------------------
+
+
+def _mp_append_worker(root: str, worker_id: int, count: int) -> None:
+    for i in range(count):
+        append_event(Path(root), {
+            "event": "tool_call",
+            "agent": f"w{worker_id}",
+            "payload": {"i": i},
+        })
+
+
+def test_b2_fresh_lock_falls_back_to_append(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".meta-viz").mkdir()
+    lock = tmp_path / ".meta-viz" / "events.lock"
+    lock.write_text("", encoding="utf-8")
+    monkeypatch.setattr(viz.time, "sleep", lambda seconds: None)
+
+    assert append_event(tmp_path, {"event": "tool_call", "agent": "a"}) is True
+
+    assert len(_read_events(tmp_path)) == 1
+    assert lock.exists()
+    err_lines = [line for line in capsys.readouterr().err.splitlines() if line]
+    assert len(err_lines) == 1
+    assert "O_APPEND" in err_lines[0]
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX O_APPEND atomicity; Windows boundary documented in append_event",
+)
+def test_b2_multiprocess_appends(tmp_path, monkeypatch):
+    monkeypatch.setattr(viz, "_acquire_lock", lambda lockfile: False)
+    ctx = multiprocessing.get_context("fork")
+    workers = [
+        ctx.Process(target=_mp_append_worker, args=(str(tmp_path), worker_id, 25))
+        for worker_id in range(4)
+    ]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=60)
+        assert worker.exitcode == 0
+
+    lines = (tmp_path / ".meta-viz" / "events.jsonl").read_text(
+        encoding="utf-8").splitlines()
+    assert len(lines) == 100
+    events = [json.loads(line) for line in lines]
+    assert {(ev["agent"], ev["payload"]["i"]) for ev in events} == {
+        (f"w{worker_id}", i) for worker_id in range(4) for i in range(25)
+    }
+    assert not (tmp_path / ".meta-viz" / "events.lock").exists()
