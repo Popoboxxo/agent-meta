@@ -57,6 +57,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
+from .rule_index import MANAGED_INDEX_FILENAME
+
 #: Action tags that mean "this path would be written" (content writes).
 WRITE_TAGS = frozenset(
     {"WRITE", "COPY", "CREATE", "UPDATE", "INIT", "GENERATE", "schema", "CLEANUP"}
@@ -65,21 +67,35 @@ WRITE_TAGS = frozenset(
 #: Action tags that mean "this path would be removed".
 REMOVE_TAGS = frozenset({"DELETE"})
 
-#: A managed-index file is bookkeeping, never baseline content.
-_INDEX_BASENAME_PREFIX = ".agent-meta-managed"
+#: A managed-index file is bookkeeping, never baseline content. The base index
+#: (``.agent-meta-managed``) and a writer-declared one (e.g. Continue's
+#: ``.agent-meta-commands-managed``, issue #1486) share the
+#: ``.agent-meta-*-managed`` shape; the sidecars are
+#: ``.agent-meta-managed-<suffix>``.
+_INDEX_BASENAME_PREFIX = MANAGED_INDEX_FILENAME
 
 #: A pre-overwrite safety copy is not a generated artifact.
 _BACKUP_MARK = ".sync-backup-"
 
 
-def managed_dir_specs(provider: str, pc: dict) -> List[Tuple[str, Tuple[str, ...]]]:
-    """``(dir_rel, extra_index_suffixes)`` per managed output tree of a provider.
+def managed_dir_specs(
+    provider: str, pc: dict,
+) -> List[Tuple[str, Tuple[str, ...], str]]:
+    """``(dir_rel, extra_index_suffixes, index_name)`` per managed output tree.
 
     The single source of truth for *which* directories a provider's writers
-    register in a ``.agent-meta-managed`` index. Consumed by
+    register in a managed index. Consumed by
     :func:`lib.generated_file_drift._iter_managed_files` (the baseline
     enumeration) and by :func:`coverage` (the invariant), so the measurement
     and the check can never disagree about the population.
+
+    *index_name* is the index filename the surface's writer declares. Every
+    surface uses ``.agent-meta-managed`` except the commands dir when the
+    provider declares ``commands_managed_index`` (issue #1486: Continue writes
+    ``.agent-meta-commands-managed`` into the role-prompt directory
+    ``.continue/prompts`` so its cleanup cannot sweep the role renders). The
+    baseline reader always unions the base index on top, so a shared directory
+    keeps the other writer's entries.
 
     Default literal fallbacks (".claude/hooks" etc.) mirror the established
     pattern in ``scan_injection_drift()`` -- correct today because only Claude
@@ -87,21 +103,26 @@ def managed_dir_specs(provider: str, pc: dict) -> List[Tuple[str, Tuple[str, ...
     """
     from .pipelines import resolve_pipeline_details_dir
 
-    specs: List[Tuple[str, Tuple[str, ...]]] = [
-        (pc.get("skills_dir", ".claude/skills"), ()),
-        (pc.get("agents_dir", ".claude/agents"), ()),
+    specs: List[Tuple[str, Tuple[str, ...], str]] = [
+        (pc.get("skills_dir", ".claude/skills"), (), MANAGED_INDEX_FILENAME),
+        (pc.get("agents_dir", ".claude/agents"), (), MANAGED_INDEX_FILENAME),
     ]
     if pc.get("has_hooks", False):
-        specs.append((pc.get("hooks_dir", ".claude/hooks"), ()))
+        specs.append((pc.get("hooks_dir", ".claude/hooks"), (), MANAGED_INDEX_FILENAME))
     if pc.get("has_rules", False):
-        specs.append((pc.get("rules_dir", ".claude/rules"), ("mcp", "tools")))
+        specs.append((
+            pc.get("rules_dir", ".claude/rules"), ("mcp", "tools"), MANAGED_INDEX_FILENAME,
+        ))
     if pc.get("has_commands", False):
-        specs.append((pc.get("commands_dir", ".claude/commands"), ()))
+        specs.append((
+            pc.get("commands_dir", ".claude/commands"), (),
+            pc.get("commands_managed_index", MANAGED_INDEX_FILENAME),
+        ))
     if pc.get("has_plugins", False) and pc.get("plugin_dir"):
         # Runtime-gate plugin artifact (SPEC-OPENCODE-RUNTIME-GATE-2026-09-13,
         # IC-14): a managed tree only when the capability is declared.
-        specs.append((pc["plugin_dir"], ()))
-    specs.append((resolve_pipeline_details_dir(pc, provider), ()))
+        specs.append((pc["plugin_dir"], (), MANAGED_INDEX_FILENAME))
+    specs.append((resolve_pipeline_details_dir(pc, provider), (), MANAGED_INDEX_FILENAME))
     return specs
 
 
@@ -168,9 +189,19 @@ def rel_posix(root: Path, target: Any) -> Optional[str]:
 
 
 def is_bookkeeping(rel: str) -> bool:
-    """True for managed-index files and pre-overwrite safety copies."""
+    """True for managed-index files and pre-overwrite safety copies.
+
+    Any ``.agent-meta-*-managed`` index name counts, not only the base
+    ``.agent-meta-managed``: a provider may declare its own index filename for
+    one surface (Continue's ``.agent-meta-commands-managed``, issue #1486), and
+    that file is bookkeeping exactly like the base index.
+    """
     name = Path(rel).name
-    return name.startswith(_INDEX_BASENAME_PREFIX) or _BACKUP_MARK in name
+    if _BACKUP_MARK in name:
+        return True
+    return name.startswith(_INDEX_BASENAME_PREFIX) or (
+        name.startswith(".agent-meta-") and name.endswith("-managed")
+    )
 
 
 def is_measured_path(rel: str, dirs: Iterable[str], singles: Iterable[str]) -> bool:
@@ -215,7 +246,8 @@ def coverage(
     active = list(active_providers)
     dirs: Set[str] = set()
     for provider in active:
-        for dir_rel, _extra in managed_dir_specs(provider, provider_config.get(provider) or {}):
+        pc = provider_config.get(provider) or {}
+        for dir_rel, _extra, _index in managed_dir_specs(provider, pc):
             dirs.add(Path(dir_rel).as_posix().rstrip("/"))
     singles = registered_single_files(
         agent_meta_root, project_root, config, provider_config, active)

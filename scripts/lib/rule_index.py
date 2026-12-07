@@ -22,6 +22,13 @@ from .log import SyncLog
 ContentPredicate = Callable[[Path, str], bool]
 # (path, file_text) -> True iff the file carries agent-meta provenance.
 
+#: Default managed-index filename inside a generated directory. A writer may
+#: declare a different name for its surface (``commands_managed_index``, e.g.
+#: Continue's ``.agent-meta-commands-managed``, issue #1486); the drift
+#: baseline always unions the base index on top so a shared directory keeps
+#: the other writer's entries.
+MANAGED_INDEX_FILENAME = ".agent-meta-managed"
+
 
 def _relative_posix(path: Path, project_root: Path) -> str:
     """Project-relative posix form of *path*; falls back to str() if outside."""

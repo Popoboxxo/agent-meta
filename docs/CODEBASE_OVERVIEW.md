@@ -1108,7 +1108,7 @@ in das `model:`-Frontmatter → die persistierte ID muss die lauffähige ID sein
 
 ### `scripts/lib/generated_file_drift.py`
 
-**Zweck:** Drift-Erkennung für sync.py-eigene Dateien (über `.agent-meta-managed`-Indizes getrackt) gegen eine Hash-Baseline (`.meta-config/generated-file-hashes.json`) — und Sicherung manuell editierter Dateien vor dem Überschreiben. Die Datei wird weiterhin in-place überschrieben; das Backup ist ein Sicherheitsnetz, keine Preservation.
+**Zweck:** Drift-Erkennung für sync.py-eigene Dateien (über `.agent-meta-managed`-Indizes getrackt) gegen eine Hash-Baseline (`.meta-config/generated-file-hashes.json`) — und Sicherung manuell editierter Dateien vor dem Überschreiben. Die Datei wird weiterhin in-place überschrieben; das Backup ist ein Sicherheitsnetz, keine Preservation. Pro Provider-Surface wird der *deklarierte* Indexname gelesen (`commands_managed_index`, z. B. Continue: `.agent-meta-commands-managed`) **plus** der Basis-Index `.agent-meta-managed` im selben Verzeichnis — so bleiben Rollen-Prompts und Command-Renders in `.continue/prompts` beide erfasst (#1486).
 
 **Exportierte API:**
 
