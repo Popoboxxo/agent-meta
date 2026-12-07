@@ -2,18 +2,49 @@
 """Best-effort tool-call event logger for the deployed viz-log hook.
 
 Issue #1238c2: importable replacement for the former inline Python heredoc.
-Malformed payloads and logging failures remain fail-open.
+Issue #1267: the hook no longer writes the event log itself -- it delegates to
+the shared append CLI (``scripts/viz-logger.py --append-event``) with an
+explicit project root. Malformed payloads and logging failures remain
+fail-open.
 """
 from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
-from datetime import datetime, timezone
+from pathlib import Path
+
+
+def _project_root(data: dict) -> Path:
+    """Resolve the project root: payload override, env anchor, then cwd."""
+    explicit = data.get("project_root")
+    if explicit:
+        return Path(explicit)
+    project_dir = os.environ.get("AM_PROJECT_DIR")
+    if project_dir:
+        return Path(project_dir)
+    return Path.cwd()
+
+
+def _find_append_script() -> Path | None:
+    """Locate ``viz-logger.py``: submodule anchor, deployment layout, then cwd."""
+    candidates = []
+    agent_meta_root = os.environ.get("SOC_AGENT_META_ROOT")
+    if agent_meta_root:
+        candidates.append(Path(agent_meta_root) / "scripts" / "viz-logger.py")
+    # Deployment layout: <root>/.claude/hooks/lib/hook_gate_viz_log.py.
+    candidates.append(Path(__file__).resolve().parents[3] / "scripts" / "viz-logger.py")
+    candidates.append(Path.cwd() / ".agent-meta" / "scripts" / "viz-logger.py")
+    candidates.append(Path.cwd() / "scripts" / "viz-logger.py")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def main(argv: list[str], stdin: str) -> int:
-    """Append one visualization event and always return 0."""
+    """Append one visualization event through the CLI and always return 0."""
     del argv
     try:
         data = json.loads(stdin)
@@ -24,26 +55,26 @@ def main(argv: list[str], stdin: str) -> int:
         agent_name = os.environ.get("AGENT_NAME", "system")
         provider = os.environ.get("AGENT_PROVIDER", "unknown")
 
-        # Build minimal event.
-        event = {
-            "ts": datetime.now(timezone.utc).isoformat(),
-            "event": "tool_call",
-            "agent": agent_name,
-            "tool": tool_name,
-            "provider": provider,
-        }
+        script = _find_append_script()
+        if script is None:
+            return 0
+
+        command = [
+            sys.executable, str(script), "--append-event",
+            "--root", str(_project_root(data)),
+            "--event", "tool_call",
+            "--agent", agent_name,
+            "--provider", provider,
+            "--tool", tool_name,
+        ]
 
         # Add command snippet if Bash tool.
         if tool_name == "Bash" and isinstance(tool_input, dict):
-            command = tool_input.get("command", "")
-            if command:
-                event["payload"] = {"command_preview": command[:120]}
+            command_preview = tool_input.get("command", "")[:120]
+            if command_preview:
+                command += ["--payload", json.dumps({"command_preview": command_preview})]
 
-        viz_dir = ".meta-viz"
-        os.makedirs(viz_dir, exist_ok=True)
-
-        with open(f"{viz_dir}/events.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps(event, ensure_ascii=False) + "\n")
+        subprocess.run(command, timeout=5, capture_output=True, check=False)
     except Exception:
         pass
     return 0

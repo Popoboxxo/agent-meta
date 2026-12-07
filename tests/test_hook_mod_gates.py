@@ -17,7 +17,6 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import get_type_hints
 
@@ -187,7 +186,7 @@ def test_module_contract_python39_stdlib_and_provider_neutral(filename):
         elif isinstance(node, ast.ImportFrom) and node.module:
             imports.add(node.module.split(".")[0])
     assert imports <= {
-        "__future__", "datetime", "glob", "json", "os", "subprocess", "sys",
+        "__future__", "datetime", "glob", "json", "os", "pathlib", "subprocess", "sys",
     }
     for provider_name in ("Claude", "Gemini", "Codex", "Copilot", "OpenCode"):
         assert provider_name not in source
@@ -311,33 +310,35 @@ def test_artifact_freshness_prefers_git_history_over_filesystem_mtime(
 
 
 def test_viz_log_builds_fixed_event_and_truncates_command(tmp_path, monkeypatch):
+    """#1267: the hook builds the CLI arguments; the shared writer persists them."""
     module = _load_module("hook_gate_viz_log.py")
-
-    class FixedDateTime:
-        @classmethod
-        def now(cls, tz):
-            assert tz is timezone.utc
-            return datetime(2026, 11, 25, 12, 30, tzinfo=timezone.utc)
-
-    monkeypatch.setattr(module, "datetime", FixedDateTime)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("AGENT_NAME", "tester")
     monkeypatch.setenv("AGENT_PROVIDER", "runtime")
     command = "printf 'ä'; " + "x" * 200
+    calls = []
+
+    def recorder(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", recorder)
 
     assert _call(module, [], json.dumps({
         "tool_name": "Bash", "tool_input": {"command": command},
     })) == (0, "", "")
-    raw = (tmp_path / ".meta-viz" / "events.jsonl").read_text(encoding="utf-8")
-    assert "ä" in raw
-    assert json.loads(raw) == {
-        "ts": "2026-11-25T12:30:00+00:00",
-        "event": "tool_call",
-        "agent": "tester",
-        "tool": "Bash",
-        "provider": "runtime",
-        "payload": {"command_preview": command[:120]},
-    }
+
+    assert len(calls) == 1
+    cmd, kwargs = calls[0]
+    payload = json.loads(cmd[cmd.index("--payload") + 1])
+    assert payload == {"command_preview": command[:120]}
+    assert "ä" in payload["command_preview"]
+    assert cmd[cmd.index("--event") + 1] == "tool_call"
+    assert cmd[cmd.index("--tool") + 1] == "Bash"
+    assert cmd[cmd.index("--agent") + 1] == "tester"
+    assert cmd[cmd.index("--provider") + 1] == "runtime"
+    assert cmd[cmd.index("--root") + 1] == str(tmp_path)
+    assert kwargs["timeout"] == 5
 
 
 def test_viz_log_appends_and_defaults_missing_fields(tmp_path, monkeypatch):
@@ -448,10 +449,19 @@ def test_deployed_artifact_freshness_resolves_sibling_lib_module(tmp_path):
 
 
 def test_deployed_viz_log_resolves_sibling_lib_module(tmp_path):
+    """#1267: the deployed hook finds the project's append CLI via its layout."""
     project = tmp_path / "consumer"
     hooks = _deploy_hooks(project)
     hook = hooks / "viz-log.sh"
     assert (hooks / "lib" / "hook_gate_viz_log.py").is_file()
+    marker = tmp_path / "append-args.json"
+    stub = project / "scripts" / "viz-logger.py"
+    stub.parent.mkdir()
+    stub.write_text(
+        "import json, sys\n"
+        f"open({str(marker)!r}, 'w', encoding='utf-8').write(json.dumps(sys.argv[1:]))\n",
+        encoding="utf-8",
+    )
 
     result = subprocess.run(
         [_BASH, str(hook)], input='{"tool_name":"Read","tool_input":{}}',
@@ -460,11 +470,11 @@ def test_deployed_viz_log_resolves_sibling_lib_module(tmp_path):
         timeout=SCRIPT_TIMEOUT,
     )
     assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
-    event = json.loads(
-        (project / ".meta-viz" / "events.jsonl").read_text(encoding="utf-8")
-    )
-    assert event["tool"] == "Read"
-    assert event["agent"] == "tester"
+    argv = json.loads(marker.read_text(encoding="utf-8"))
+    assert "--append-event" in argv
+    assert argv[argv.index("--root") + 1] == str(project)
+    assert argv[argv.index("--tool") + 1] == "Read"
+    assert argv[argv.index("--agent") + 1] == "tester"
 
 
 def test_gate_hook_versions_changelogs_and_module_paths():

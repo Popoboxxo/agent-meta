@@ -73,6 +73,7 @@ except ImportError:  # pragma: no cover
 # conftest, so the ``lib`` package is importable at module load.
 from lib.http_origin import OriginRejected, check_origin_host  # noqa: E402
 from lib.io import yaml_safe_load  # noqa: E402
+from lib.viz import append_event  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -2150,15 +2151,11 @@ class ConfigWatcher(threading.Thread):
             rel_path = str(path)
         entry = {
             "ts": datetime.now(timezone.utc).isoformat(),
-            "type": event_type,
-            "path": rel_path,
+            "event": "config_change",
+            "agent": "admin-server",
+            "payload": {"type": event_type, "path": rel_path},
         }
-        try:
-            self._events_path.parent.mkdir(parents=True, exist_ok=True)
-            with self._events_path.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        except OSError:  # pragma: no cover - best effort
-            pass
+        append_event(self.root, entry)
         # Fan out to live SSE subscribers regardless of file-write success.
         with self._subscribers_lock:
             subscribers = list(self._subscribers)

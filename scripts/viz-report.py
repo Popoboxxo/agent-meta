@@ -40,6 +40,8 @@ _SESSION_FALLBACK_MINUTES = 60
 _MIN_EVENTS_FALLBACK = 50
 _INACTIVITY_CHECK_INTERVAL_MAX = 30
 _STATUS_ICONS = {"idle": "○", "running": "▶", "done": "✓", "success": "✓", "error": "✗"}
+#: Only these events define the session window (#1267, AC-1267.3).
+_SESSION_WINDOW_EVENTS = frozenset({"session_start", "session_end", "agent_start", "agent_end"})
 
 # Add scripts/ directory to sys.path so lib/ is importable regardless of cwd
 _SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -52,6 +54,7 @@ from lib.viz import (
     get_event_log_path,
     get_viz_dir,
     list_sessions,
+    normalize_event,
     read_event_source,
     read_events,
     viz_lock,
@@ -138,6 +141,7 @@ def build_session_state(events: list[dict], user_window: bool = False) -> dict:
     session_name = "Unnamed Session"
 
     for ev in events:
+        ev = normalize_event(ev)
         ts_str = ev.get("ts", "")
         if not ts_str:
             continue  # Skip events without timestamp
@@ -145,9 +149,10 @@ def build_session_state(events: list[dict], user_window: bool = False) -> dict:
         event_type = ev.get("event", "")
         agent = ev.get("agent", "")
 
-        if not session_start:
-            session_start = ts
-        session_end = ts
+        if event_type in _SESSION_WINDOW_EVENTS:
+            if not session_start:
+                session_start = ts
+            session_end = ts
 
         if event_type == "session_start":
             task = ev.get('payload', {}).get('task', '')
@@ -197,6 +202,12 @@ def build_session_state(events: list[dict], user_window: bool = False) -> dict:
             msg = ev.get("payload", {}).get("message", "")
             icon = {"error": "⚠", "warn": "⚡", "info": "ℹ"}.get(level, "ℹ")
             timeline.append({"ts": ts, "icon": icon, "msg": f"{agent}: {msg}"})
+        elif event_type == "config_change":
+            payload = ev.get("payload", {})
+            timeline.append({
+                "ts": ts, "icon": "⚙",
+                "msg": f"Config {payload.get('type', '?')}: {payload.get('path', '?')}",
+            })
 
     duration = 0.0
     if session_start and session_end:
