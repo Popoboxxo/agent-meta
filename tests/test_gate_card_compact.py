@@ -44,6 +44,9 @@ Rebaseline log:
 - Release 2.0.0-beta.10 (VERSION bump 2.0.0 -> 2.0.0-beta.10): only the
   ``agent-meta v...`` version string in the compact gate-card header changed
   (line 4, ``v2.0.0`` -> ``v2.0.0-beta.10``). No substantive render change.
+- Release 2.0.0-beta.11 (VERSION bump 2.0.0-beta.10 -> 2.0.0-beta.11): only the
+  ``agent-meta v...`` version string in the compact gate-card header changed
+  (line 4, ``v2.0.0-beta.10`` -> ``v2.0.0-beta.11``). No substantive render change.
 - Issue #1157: the embedded ``a2a-delegation-gates`` gate 3 gains one sentence
   ("Ein Worker-Lauf, der ohne diesen Abschluss-Report endet, gilt als
   ``failed``."); exactly that one line changed (patched in place).
