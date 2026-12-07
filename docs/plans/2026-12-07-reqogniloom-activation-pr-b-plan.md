@@ -21,8 +21,8 @@ pipeline_stages:
 - **Eine Erlaubnisquelle:** Rollen-Domänen; kein Server-Ceiling/`allowed_domains` im Katalog (Review F1).
 - **Sperre gewinnt:** `tools.blocked_tools` überschreibt jede Domäne; die drei Konsumenten (Deny-Regeln, Guardrails-Liste, Skill-Body) lesen denselben Key (Review F2, AC-11).
 - **Determinismus und Fail-closed:** `expand()` sortiert, dedupliziert, wirft `ManifestDomainError` bei unbekannter Domäne, meldet `mcp.domain-unknown`; `expand()` läuft einmal je Sync (Q7).
-- **Manifest-Integrität:** `snapshot.tool_count == len(tools)`, 50 Präfixe, `server_version`/`source_commit` nicht leer; Server ohne Manifest (`playwright`, `honcho`) bleiben grün (F7).
-- **Schreibschutz:** 13 zusätzliche Server-Sperren (`artifact.delete`, `traceability.delete_link`, `prompt_template.delete|slot_delete|reset`, `workspace.create|clone|rebuild_context_graph|set_preset|set_review_policy|set_tiers|llm_system_prompt|update`); `mcp-allow-write: false` für `validator` und `knowledge-querier`.
+- **Manifest-Integrität:** Snapshot stammt aus Tag `v1.9.0-beta.10` (318 Tools, 50 Präfixe, `source_commit` = `48153ad5d7a9240e4a6674352d2cedc05f188a7c`); `snapshot.tool_count == len(tools)`, `server_version`/`source_commit` nicht leer; Server ohne Manifest (`playwright`, `honcho`) bleiben grün (F7).
+- **Schreibschutz:** Am gepinnten Tag `v1.9.0-beta.10` existiert von den 13 geprüften Default-Sperren nur `workspace.llm_system_prompt`; die übrigen 12 sind HEAD-only und entfallen ersatzlos. Zusätzlich `mcp-allow-write: false` für `validator` und `knowledge-querier`.
 - **Provider-Agnostik und Netzwerkfreiheit:** keine Provider-Literale, kein Netzwerk in `--validate`.
 - **Rebaseline:** Hash-/Golden-Bewegungen nur aus der Domänen-Expansion, mit Begründung im PR; kein zweiter VERSION-Bump.
 
@@ -30,7 +30,7 @@ pipeline_stages:
 
 | Spec-Baustein | Inhalt |
 |---|---|
-| IC-3 | Snapshot `config/mcp-manifests/reqogniloom.tool-manifest.json` (366 Tools, 50 Präfixe, Header mit `server_version`/`source_commit`) |
+| IC-3 | Snapshot `config/mcp-manifests/reqogniloom.tool-manifest.json` aus Tag `v1.9.0-beta.10` (318 Tools, 50 Präfixe, Header mit `server_version`/`source_commit`/`note` zu ReqogniLoom #2310) |
 | IC-6 | `scripts/lib/mcp_manifest.py` mit `load_manifest`/`domains`/`expand` |
 | IC-4 | sechs Rollen-Sets in `config/role-defaults.yaml` (requirements, validator, planner, concept-specifier, concept-architect, knowledge-querier) inkl. Präzedenzmatrix |
 | IC-5 | `agent_sync.resolve_mcp_tools_for_role` auf Domänen-Expansion umstellen |

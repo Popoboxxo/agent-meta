@@ -1,10 +1,17 @@
 # ReqogniLoom-Aktivierung — Spec
 
-> Status: APPROVED (2026-12-07) · Rev. 2 · Review: CHANGES_REQUESTED → eingearbeitet (2026-12-07) · Freigabe: Nutzer 2026-12-07, inkl. Q1–Q8-Defaults
+> Status: APPROVED (2026-12-07) · Rev. 3 (Tag-Pin) · Review: CHANGES_REQUESTED → eingearbeitet (2026-12-07) · Freigabe: Nutzer 2026-12-07, inkl. Q1–Q8-Defaults
 > Datum: 2026-12-07 | Basis: `main` @ `4484aedf` | Issues: #1261, #1264, #1265 (zusammengelegt)
 > Klasse: **L** (Architectural-Trigger: öffentlicher Contract + Datenmodell; ~20–24 Dateien)
 > Server-Evidenz: ReqogniLoom-Checkout `/home/hermes/repos/ReqogniLoom` (read-only), Version `1.9.0-beta.10`
 > Dokument: `docs/specs/2026-12-07-reqogniloom-activation-spec.md`
+
+## Rev. 3 (2026-12-07)
+
+- **Snapshot-Basis ist der Tag `v1.9.0-beta.10`, nicht der Checkout-HEAD.** Der Tag hat **318 Tools / 50 Präfixe**; HEAD `v1.9.0-beta.10-406-g9ac8b63e1` hat 366 Tools/50 Präfixe und ist **nicht** die Basis. HEAD-only-Tools dürfen in keiner Allow-/Blockliste, keinem Beispiel und keiner Test-Erwartung auftauchen.
+- Vendoring: `git -C <ReqogniLoom-Checkout> show v1.9.0-beta.10:docs/agent-templates/tool-manifest.json`; `snapshot.server_version: "1.9.0-beta.10"`, `snapshot.source_commit: "48153ad5d7a9240e4a6674352d2cedc05f188a7c"` (Tag-Commit), `snapshot.note` verweist auf ReqogniLoom #2310.
+- Upstream `generated_from: reqogniloom==unknown` wird verbatim übernommen; die belastbare Version liefert der Tag-Commit, nicht dieses Feld (ReqogniLoom #2310).
+- Alle Zahlen der Migration (13-Domänen-Summe, Rollen-Näherungen, AC-2/AC-5) sind auf den Tag-Stand 318 gerechnet. Die frühere 138/366-Angabe war HEAD-basiert und entfällt.
 
 ## Problem
 
@@ -12,14 +19,14 @@ Die ReqogniLoom-Anbindung in agent-meta ist heute ein Bündel widersprüchlicher
 
 1. **Zwei inkompatible Env-Verträge.** Katalog-Server `reqogniloom` (`config/plugin-catalog.yaml:151`) verlangt `MCP_REQOGNILOOM_URL` + vier weitere `MCP_REQOGNILOOM_*` (`:256-261`); das externe Claude-Plugin verlangt `REQOGNILOOM_MCP_URL` (Guide `docs/guides/mcp/reqogniloom-setup.md:53`). Der Guide nennt als Workaround, **beide** Variablensätze zu setzen (`:52-54`) — genau das ist der belegte Env-Drift. Praktisch scheiterten beide Einbindungen in der Planungssession an fehlenden Variablen (`INVALID_CONFIG`), `sync.py` warnt nur (`mcp.duplicate-plugin`, `scripts/lib/mcp_health.py:60-103`) und rendert weiter.
 2. **Auth- und Header-Drift.** Der Katalog sendet `Authorization: Bearer …` plus drei Identitäts-Header (`config/plugin-catalog.yaml:251-255`). Der Server akzeptiert genau **eine** Credential — `Authorization: Bearer <reqlo_*>` **oder** `X-API-Key: <reqlo_*>` (`backend/mcp_server/protocol_handler.py:545-562`; SSE-Pfad `views.py:1050-1062`) — und die drei Header sind **dekorativ**: ein Server-Test belegt, dass sie die aufgelöste Identität nie erreichen (`backend/mcp_server/tests/test_mcp_workspace_id_header_decorative.py:127`). Der Setup-Guide behauptet zusätzlich ein Schlüsselpräfix `rf_` (`docs/guides/mcp/reqogniloom-setup.md:19`), das der Server nicht akzeptiert.
-3. **Die Tool-Allowlist ist eine 54-Zeilen-Momentaufnahme.** `tools.allowed` (`config/plugin-catalog.yaml:161-215`) listet 54 Einzeltools (der Issue-Text nennt 55 — gemessen sind es 54), `tools.blocked` 18 (`:216-234`). Der Server hat 366 Tools in 50 Präfix-Gruppen (`/home/hermes/repos/ReqogniLoom/docs/agent-templates/tool-manifest.json`, `tool_count: 366`). Jedes Server-Update lässt die Liste verrotten; sie ist weder vollständig noch prüfbar.
+3. **Die Tool-Allowlist ist eine 54-Zeilen-Momentaufnahme.** `tools.allowed` (`config/plugin-catalog.yaml:161-215`) listet 54 Einzeltools (der Issue-Text nennt 55 — gemessen sind es 54), `tools.blocked` 18 (`:216-234`). Der Server hat am gepinnten Tag `v1.9.0-beta.10` 318 Tools in 50 Präfix-Gruppen (`docs/agent-templates/tool-manifest.json`, `tool_count: 318`; HEAD hat 366, siehe Rev. 3). Jedes Server-Update lässt die Liste verrotten; sie ist weder vollständig noch prüfbar.
 4. **Kein Rollen-Opt-in außer `e2e-tester`.** `mcp-servers:` existiert genau einmal (`config/role-defaults.yaml:344-345`, playwright). ReqogniLoom-Tools sind damit für `requirements`, `validator`, `planner`, `concept-specifier`, `concept-architect`, `knowledge-querier` nicht gebunden, obwohl genau diese Rollen die Domäne brauchen.
 
 Dazu drei belegte Drifts, die mit demselben Contract verschwinden:
 
 - Der Guide verweist auf Secrets-Einträge (`:25-27`), die im Template **nicht existieren**: `templates/configs/mcp-secrets.local-template.yaml` hat keinen ReqogniLoom-Abschnitt (nur ReqFlow, `:33-38`) — und ReqFlow ist ein anderes Produkt mit `rf_`-Keys.
 - Der Guide beschreibt den Doppel-Einbindungs-Sonderfall in Prosa (`:50-54`), der nach der Vereinheitlichung technisch behandelt wird.
-- `/home/hermes/repos/ReqogniLoom/docs/api/MCP-SURFACE.md:138-191` dokumentiert 50 Gruppen mit anderen Zahlen als das Manifest (`adr` 7 vs. 8, `artifact` 11 vs. 14, `workspace` 10 vs. 16): die Server-Doku driftet, das **Manifest** ist die belastbare Quelle.
+- `/home/hermes/repos/ReqogniLoom/docs/api/MCP-SURFACE.md:138-191` dokumentiert 50 Gruppen mit anderen Zahlen als das Manifest: die Server-Doku driftet, das **Manifest** ist die belastbare Quelle.
 
 ## Ziel
 
@@ -98,19 +105,20 @@ Contract: alle drei lesen künftig `tools.blocked_tools` (gleiche Semantik, neue
 
 ### IC-3: Manifest-Snapshot `config/mcp-manifests/reqogniloom.tool-manifest.json`
 
-- Vollständige Kopie von `/home/hermes/repos/ReqogniLoom/docs/agent-templates/tool-manifest.json` (366 Tools, `inputSchema` inklusive) mit **vorangestelltem** Header-Objekt:
+- Vollständige Kopie des Tag-Manifests `v1.9.0-beta.10` (`git -C <checkout> show v1.9.0-beta.10:docs/agent-templates/tool-manifest.json`; 318 Tools, `inputSchema` inklusive) mit **vorangestelltem** Header-Objekt:
 
 ```json
 { "snapshot": { "server": "reqogniloom", "server_version": "1.9.0-beta.10",
                 "source": "reqogniloom/docs/agent-templates/tool-manifest.json",
-                "source_commit": null,
+                "source_commit": "48153ad5d7a9240e4a6674352d2cedc05f188a7c",
                 "exported_with": "python manage.py export_tool_manifest",
-                "vendored_at": "2026-12-07", "tool_count": 366, "prefix_count": 50 },
-  "generated_from": "reqogniloom==unknown", "tool_count": 366, "tools": [ ... ] }
+                "vendored_at": "2026-12-07", "tool_count": 318, "prefix_count": 50,
+                "note": "upstream generated_from is reqogniloom==unknown (ReqogniLoom #2310)" },
+  "generated_from": "reqogniloom==unknown", "tool_count": 318, "tools": [ ... ] }
 ```
 
-- `server_version` und `source_commit` sind **Pflichtfelder und dürfen nicht `null` bleiben** (AC-5); `source_commit` wird beim Vendoring aus dem ReqogniLoom-Checkout gefüllt. Das Upstream-Feld `generated_from` ist `reqogniloom==unknown` (`tool-manifest.json:2`) und taugt nicht als Version — beide Felder bleiben erhalten (Upstream-Bug dokumentiert, nicht kaschiert).
-- Update-Prozedur (manuell, kein Netzwerk): Checkout aktualisieren → `python manage.py export_tool_manifest` → kopieren → Header (Version aus `VERSION`, Commit-Hash) setzen → `python scripts/sync.py --validate` → verschwundene Domänen sind ERRORs, bis Katalog/Rollen nachgezogen sind → Commit mit Diff-Zusammenfassung (`+N tools`, neue/entfernte Präfixe).
+- `server_version` und `source_commit` sind **Pflichtfelder und dürfen nicht `null` bleiben** (AC-5); `source_commit` wird beim Vendoring aus dem **Tag-Commit** `48153ad5…` gefüllt (nicht aus dem Checkout-HEAD). Das Upstream-Feld `generated_from` ist `reqogniloom==unknown` (`tool-manifest.json:2`) und taugt nicht als Version — beide Felder bleiben erhalten (Upstream-Bug dokumentiert, nicht kaschiert).
+- Update-Prozedur (manuell, kein Netzwerk): Checkout auf den Ziel-Tag bringen bzw. den Tag committen → `python manage.py export_tool_manifest` → kopieren → Header (Version aus dem Tag-`VERSION`, Tag-Commit-Hash, `note` mit ReqogniLoom #2310) setzen → `python scripts/sync.py --validate` → verschwundene Domänen sind ERRORs, bis Katalog/Rollen nachgezogen sind → Commit mit Diff-Zusammenfassung (`+N tools`, neue/entfernte Präfixe).
 - Fehlender Snapshot ist ERROR (`mcp.manifest-missing`) — **aber nur für Server, die Domänen deklarieren** (Review-Minor F7): `playwright`/`honcho` haben kein Manifest und dürfen nicht rot werden.
 
 ### IC-4: Rollen-Opt-in (`config/role-defaults.yaml`)
@@ -127,7 +135,7 @@ requirements:
 ```
 
 - Rollen-Domänen sind die **einzige** Quelle der Erlaubnis; sie werden gegen das Manifest geprüft (0 Tools → ERROR `mcp.domain-unknown`). Kein Ceiling-Cross-Check (entfällt mit IC-1).
-- Fehlt `mcp-tool-domains` bei gesetztem `mcp-servers`, ist das ein ERROR (`mcp.role-domains-missing`) — kein stiller Full-Server-Fallback, weil „alles" 366 Tools wären.
+- Fehlt `mcp-tool-domains` bei gesetztem `mcp-servers`, ist das ein ERROR (`mcp.role-domains-missing`) — kein stiller Full-Server-Fallback, weil „alles" 318 Tools wären.
 - `mcp-allow-write: false` filtert Domänen-Expansion auf Manifest-Tools mit `is_write: false` (Manifest-Feld existiert, `tool-manifest.json` je Tool). Default `true`.
 - Präzedenz (Review-Minor F10), von stark nach schwach:
 
@@ -248,40 +256,40 @@ Der Block `config/plugin-catalog.yaml:161-215` wird vollständig durch Rollen-Do
 
 | Domäne | heutige Einträge (entfallen als Einzelzeile) | Tools im Manifest |
 |---|---:|---:|
-| `requirement` | 8 | 17 |
-| `architecture` | 7 | 10 |
-| `test` | 9 | 15 |
-| `needs` | 5 | 9 |
-| `adr` | 4 | 8 |
+| `requirement` | 8 | 15 |
+| `architecture` | 7 | 9 |
+| `test` | 9 | 14 |
+| `needs` | 5 | 8 |
+| `adr` | 4 | 7 |
 | `risk` | 4 | 7 |
 | `issue` | 4 | 7 |
-| `glossary` | 4 | 10 |
+| `glossary` | 4 | 7 |
 | `ai_derivation` | 3 | 6 |
-| `artifact` | 2 | 14 |
-| `traceability` | 2 | 9 |
-| `prompt_template` | 1 | 10 |
-| `workspace` | 1 | 16 |
-| **Summe** | **54** | **138** |
+| `artifact` | 2 | 6 |
+| `traceability` | 2 | 7 |
+| `prompt_template` | 1 | 4 |
+| `workspace` | 1 | 8 |
+| **Summe** | **54** | **105** |
 
 Der `blocked`-Block (`:216-234`, 18 Einträge) wird zu `tools.blocked_tools` und bleibt inhaltlich vollständig:
 
 - **notwendig:** `workspace.close`, `workspace.reactivate`, `workspace.delete`.
 - **strukturell von keiner Rolle erreichbar, dennoch geführt** (Defense-in-Depth, Test erlaubt Redundanz): `permissions.*` (4), `admin.*` (3), `audit.query`, `audit.ai_review`, `events.*` (2), `user.create`, `user.assign_role`, `user.list`, `user.deactivate`.
 
-**Konsequenz, die im Plan nicht verloren gehen darf:** Domänen sind gröber als die 54er-Liste. Allein `requirement` liefert 17 statt 8 Tools; Rollen-Sets mit 3 Domänen liegen bei 30–45 gebundenen Tools. Deshalb zusätzlich **server-weit gesperrt** (waren nicht in der 54er-Liste): `artifact.delete`, `traceability.delete_link`, `prompt_template.delete`, `prompt_template.slot_delete`, `prompt_template.reset`, `workspace.create`, `workspace.clone`, `workspace.rebuild_context_graph`, `workspace.set_preset`, `workspace.set_review_policy`, `workspace.set_tiers`, `workspace.llm_system_prompt`, `workspace.update`.
+**Konsequenz, die im Plan nicht verloren gehen darf:** Domänen sind gröber als die 54er-Liste. Allein `requirement` liefert 15 statt 8 Tools; Rollen-Sets mit 3 Domänen liegen bei 30–40 gebundenen Tools. Von den 13 geprüften Default-Sperren existiert am gepinnten Tag nur `workspace.llm_system_prompt`; die übrigen 12 sind HEAD-only und entfallen ersatzlos. `workspace.llm_system_prompt` wird deshalb zusätzlich **server-weit gesperrt** (war nicht in der 54er-Liste).
 
-Bewusst weiterhin erlaubt (waren es heute schon): `adr.delete`, `risk.delete`, `issue.delete`, `glossary.delete`, `artifact.update`, `requirement.outdate`, `requirement.reactivate`, `architecture.release`, `requirement.release`. Außerhalb jeder Rollen-Domäne (Beispiel für rollenspezifische Sperre): `baseline.rollback_apply`.
+Bewusst weiterhin erlaubt (waren es heute schon und existieren am Tag): `adr.delete`, `risk.delete`, `issue.delete`, `glossary.delete`, `requirement.outdate`, `requirement.reactivate`. Außerhalb jeder Rollen-Domäne (Beispiel für rollenspezifische Sperre): `baseline.rollback_apply`.
 
 Rollen-Defaults (Vorschlag, bewusst schmal — Q4):
 
 | Rolle | Domänen | `allow_write` | gebundene Tools (abgeleitet, nicht handgepflegt) |
 |---|---|---|---|
-| `requirements` | requirement, needs, traceability | true | ~35 |
-| `validator` | requirement, traceability, test | **false** | ~26 (nur `is_write: false`) |
-| `planner` | requirement, architecture, work_item, milestone | true | ~40 |
-| `concept-specifier` | requirement, architecture, glossary | true | ~34 |
-| `concept-architect` | architecture, requirement, adr, risk | true | ~42 |
-| `knowledge-querier` | artifact, requirement, glossary, summary | **false** | ~20 |
+| `requirements` | requirement, needs, traceability | true | 30 |
+| `validator` | requirement, traceability, test | **false** | 11 (nur `is_write: false`) |
+| `planner` | requirement, architecture, work_item, milestone | true | 40 |
+| `concept-specifier` | requirement, architecture, glossary | true | 31 |
+| `concept-architect` | architecture, requirement, adr, risk | true | 38 |
+| `knowledge-querier` | artifact, requirement, glossary, summary | **false** | 10 |
 
 Die Zahlen in der letzten Spalte sind **Näherungen aus dem Manifest** und werden im Test berechnet, nicht in der Spec gepflegt (AC-2 prüft die Ableitung, keine Konstante).
 
@@ -291,7 +299,7 @@ Die Zahlen in der letzten Spalte sind **Näherungen aus dem Manifest** und werde
 - **AC-2** Kein `tools.allowed`/`tools.blocked`/`allowed_domains` mehr im Katalog-Eintrag; `tools.blocked_tools` vorhanden. Die Zahl der von den sechs Rollen erreichbaren Tools wird im Test aus dem Snapshot berechnet und gegen ein gepflegtes Erwartungsintervall geprüft (Change-Detector, kein Blocker bei Server-Updates).
 - **AC-3** Setup-Guide nennt `reqlo_`-Präfix, `X-API-Key`, `{URL}/mcp/sse/`, genau die zwei Secrets und keine Identitäts-Header; `templates/configs/mcp-secrets.local-template.yaml` hat den ReqogniLoom-Abschnitt mit denselben zwei Namen.
 - **AC-4** Der Doc-Consistency-Test (IC-10) schlägt fehl, wenn im Guide eine Variable fehlt/überzählig ist, ein verbotener Header oder das falsche Präfix genannt wird — nachgewiesen durch einen Negativtest (Fixture mutieren, Erwartung: ERROR).
-- **AC-5** `config/mcp-manifests/reqogniloom.tool-manifest.json` enthält 366 Tools, 50 Präfixe, `snapshot.server_version` und `snapshot.source_commit` **nicht leer**; `snapshot.tool_count == len(tools)`; die `tools`-Liste ist **semantisch** gleich dem Upstream-Manifest (`json.load`-Vergleich der Objekte, kein Byte-Vergleich nach Reserialisierung).
+- **AC-5** `config/mcp-manifests/reqogniloom.tool-manifest.json` enthält 318 Tools, 50 Präfixe, `snapshot.server_version` und `snapshot.source_commit` **nicht leer**; `snapshot.tool_count == len(tools)`; die `tools`-Liste ist **semantisch** gleich dem Upstream-Manifest (`json.load`-Vergleich der Objekte, kein Byte-Vergleich nach Reserialisierung).
 - **AC-6** `expand()` ist deterministisch (zweifacher Aufruf, gleiche Reihenfolge) und fail-closed: unbekannte Domäne → `ManifestDomainError` mit Domänenname und bekannter Liste; `--validate` meldet `mcp.domain-unknown` (ERROR).
 - **AC-7** `blocked_tools` überschreibt eine erlaubte Domäne (`workspace.delete` bleibt trotz `workspace`-Domäne gesperrt); `allowed_tools` ergänzt eine nicht erlaubte Domäne; `mcp-allow-write: false` liefert ausschließlich `is_write: false`-Tools; alle drei Verhalten sind getestet.
 - **AC-8** Jeder `blocked_tools`/`allowed_tools`-Eintrag existiert im Manifest; ein Tippfehler ist `mcp.tool-unknown` (ERROR).
@@ -314,10 +322,10 @@ Die Zahlen in der letzten Spalte sind **Näherungen aus dem Manifest** und werde
 
 ## Risiken
 
-- **R1 — Expansion weitet Rechte.** Domänen sind gröber als Einzelnamen: `requirement` 17 statt 8, `test` 15 statt 9. Gegenmittel: schmale Rollen-Sets, `mcp-allow-write: false`, 13 zusätzliche Default-Sperren, AC-11.
-- **R2 — Frontmatter-Wachstum.** 6 Rollen × ~20–42 Tools; Kontextbudget und Tool-Auswahlqualität sinken. Gegenmittel: 3–4 Domänen je Rolle, Read-Filter, Messung im Plan; hartes Cap pro Rolle als Option (Q9).
+- **R1 — Expansion weitet Rechte.** Domänen sind gröber als Einzelnamen: `requirement` 15 statt 8, `test` 14 statt 9. Gegenmittel: schmale Rollen-Sets, `mcp-allow-write: false`, die tag-verfügbare Default-Sperre `workspace.llm_system_prompt`, AC-11.
+- **R2 — Frontmatter-Wachstum.** 6 Rollen × 10–40 Tools; Kontextbudget und Tool-Auswahlqualität sinken. Gegenmittel: 3–4 Domänen je Rolle, Read-Filter, Messung im Plan; hartes Cap pro Rolle als Option (Q9).
 - **R3 — Manifest rot.** Snapshot ist eine Kopie; ohne Update-Prozedur veraltet er leise. Gegenmittel: Header mit Version/Commit (nicht `null`), Integritätstest, Update-Schritt im Guide.
-- **R4 — Plugin-Pfad umgeht das Rollen-Ceiling.** Bewusst (Plugin bevorzugt), aber es ist ein Sicherheits- und Erwartungsbruch: Plugin-Nutzer bekommen alle 366 Tools. Gegenmittel: im Guide und in `mcp.plugin-preferred` sichtbar, Risiko akzeptiert (Q3a).
+- **R4 — Plugin-Pfad umgeht das Rollen-Ceiling.** Bewusst (Plugin bevorzugt), aber es ist ein Sicherheits- und Erwartungsbruch: Plugin-Nutzer bekommen alle 318 Tools. Gegenmittel: im Guide und in `mcp.plugin-preferred` sichtbar, Risiko akzeptiert (Q3a).
 - **R5 — Durchsetzung.** Sperren wirken über Frontmatter, `permissions.deny` und Guardrails; ein Agent mit Shell könnte MCP-Tools anders erreichen. Serverseitige RBAC bleibt die Grenze (Nicht-Ziel).
 - **R6 — Test-Brüchigkeit.** Goldens/Hashes mit Tool-Namen und die drei Konsumenten-Assertions müssen mitgeführt werden; Rebaseline je PR.
 - **R7 — `generated_from: reqogniloom==unknown`.** Upstream liefert keine Version; unsere Version stammt aus dem Checkout. `source_commit` ist die belastbare Angabe.
@@ -334,7 +342,7 @@ Die Zahlen in der letzten Spalte sind **Näherungen aus dem Manifest** und werde
 | Q5 | Manifest-Namensschema `config/mcp-manifests/<server>.tool-manifest.json` für alle Server? | Ja, Schema generisch; Pflicht erst, wenn ein Server Domänen deklariert |
 | Q6 | Wo lebt die Secret-Kanonisierung? | Emitter (`mcp_provider_config`, IC-9); Loader und `secrets.local.yaml` bleiben unverändert |
 | Q7 | Läuft `expand()` je Sync oder je Provider? | Einmal je Sync, Manifest geparst, je Rolle expandiert (IC-5) |
-| Q8 | Reicht das Kontextbudget für 6 Rollen × ~20–42 Tools, oder braucht es ein hartes Cap? | Messen im Plan; Cap nur bei Überschreitung des Rollen-Budgets |
+| Q8 | Reicht das Kontextbudget für 6 Rollen × 10–40 Tools, oder braucht es ein hartes Cap? | Messen im Plan; Cap nur bei Überschreitung des Rollen-Budgets |
 | Q9 | Soll `MCP-SURFACE.md`-Drift als Issue an ReqogniLoom gemeldet werden? | Ja, `feedback`-Issue, nicht in diesem Scope |
 | Q10 | Sollen die drei Identitäts-Variablen repo-weit (inkl. `CHANGELOG`-Historie) verboten werden? | Nein: Verbot gilt für `docs/`, `rules/`, `templates/`, `config/`; Historie bleibt |
 
@@ -350,7 +358,7 @@ Begründung: A ist ohne Domänenmodell reviewbar (Contract/Security) und für si
 
 ## Lazy-Skill-Entscheidung
 
-`rules/1-generic/use-lazy-rules.md:20` (`mcp-reqogniloom`) **bleibt lazy**: 366 Tools/50 Domänen gehören nicht ins always-on-Kontextfenster. Der Body stammt aus dem Katalog-`agent-hint` (`scripts/lib/mcp.py:84`, Preset `config/rules-presets.yaml:147-149`). Inhalt wird auf Domänen-Leitfaden umgestellt (keine Tool-Tabellen), damit er nicht mit dem Manifest driftet; AC-16 prüft die Domänennamen gegen den Snapshot. Der Doppel-Einbindungs-Absatz entfällt aus dem Skill (er wird jetzt technisch behandelt).
+`rules/1-generic/use-lazy-rules.md:20` (`mcp-reqogniloom`) **bleibt lazy**: 318 Tools/50 Domänen gehören nicht ins always-on-Kontextfenster. Der Body stammt aus dem Katalog-`agent-hint` (`scripts/lib/mcp.py:84`, Preset `config/rules-presets.yaml:147-149`). Inhalt wird auf Domänen-Leitfaden umgestellt (keine Tool-Tabellen), damit er nicht mit dem Manifest driftet; AC-16 prüft die Domänennamen gegen den Snapshot. Der Doppel-Einbindungs-Absatz entfällt aus dem Skill (er wird jetzt technisch behandelt).
 
 ## Review Runde 1 (concept-reviewer, 2026-12-07)
 
