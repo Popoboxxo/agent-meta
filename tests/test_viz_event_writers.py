@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -300,3 +302,22 @@ def test_a5_config_change_has_timeline_entry():
     assert len(entries) == 1
     assert "config-modified" in entries[0]["msg"]
     assert ".meta-config/project.yaml" in entries[0]["msg"]
+
+
+# ---------------------------------------------------------------------------
+# B1 — stale lockfile expiry (PR-B, Task 1)
+# ---------------------------------------------------------------------------
+
+
+def test_b1_stale_lock_is_expired(tmp_path):
+    (tmp_path / ".meta-viz").mkdir()
+    lock = tmp_path / ".meta-viz" / "events.lock"
+    lock.write_text("", encoding="utf-8")
+    stale = time.time() - 60
+    os.utime(lock, (stale, stale))
+
+    assert append_event(tmp_path, {"event": "agent_start", "agent": "a"}) is True
+
+    events = _read_events(tmp_path)
+    assert len(events) == 1
+    assert not lock.exists()

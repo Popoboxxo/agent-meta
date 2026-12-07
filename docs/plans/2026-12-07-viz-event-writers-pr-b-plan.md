@@ -9,8 +9,8 @@ klasse: M / Bounded (PR-B of 3)
 pr: B
 pr-boundary: lock only (mtime expiry + lock-free O_APPEND fallback; no rotation)
 depends-on: [A]
-base-commit: bbc62ff8
-branch: feat/viz-event-writers-pr-b
+base-commit: 2f8035e9
+branch: feat/1267-viz-event-writers-b
 refs:
   - "#1267"
   - "#1479"
@@ -23,8 +23,8 @@ refs:
 > gemeinsamen Primitive. **Voraussetzung: PR-A ist gemerged** (`append_event`
 > und die übernommene `O_EXCL`-Schleife existieren in `scripts/lib/viz.py`).
 > **PR-C** (Rotation) startet erst nach dem Merge von PR-B.
-> Arbeit ausschließlich im Worktree `.tmp/worktrees/viz-writers-pr-b` auf
-> Branch `feat/viz-event-writers-pr-b`, Basis `main` (Stand nach PR-A-Merge).
+> Arbeit ausschließlich im Worktree `/tmp/opencode/agent-meta-1267-b` auf
+> Branch `feat/1267-viz-event-writers-b`, Basis `main` (Stand nach PR-A-Merge).
 
 **Goal:** Ein abgestürzter Writer hinterlässt kein dauerhaft blockierendes Lockfile mehr: Locks älter als `LOCK_STALE_SECONDS` (30 s) werden nach Re-Stat entfernt; nach erschöpften Retries wird die Zeile lock-frei per `O_APPEND` geschrieben (Rückgabe `True`, genau eine laute Warnung statt Event-Verlust).
 
