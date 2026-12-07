@@ -243,8 +243,40 @@ def _sh_quote(value: object) -> str:
     return "'" + str(value).replace("'", "'\\''") + "'"
 
 
-def _hook_body(agent_meta_root: Path, python_executable: str) -> str:
-    sync_primary = Path(agent_meta_root) / "scripts" / "sync.py"
+def _external_sync_candidate(
+    agent_meta_root: Path, project_root: Optional[Path]
+) -> Optional[Path]:
+    """Absolute ``sync.py`` path, but only for a genuinely external install.
+
+    An absolute path *inside* ``project_root`` is always shadowed by the first
+    checkout-relative candidate (``$ROOT/scripts/sync.py``) and only creates a
+    bug: linked worktrees share ``.git/hooks``, so embedding one worktree's
+    absolute path makes commits in every other checkout execute that
+    worktree's code (issue #1482 follow-up). Such paths are omitted entirely.
+    """
+    candidate = Path(agent_meta_root) / "scripts" / "sync.py"
+    if project_root is None:
+        return None
+    try:
+        candidate.resolve().relative_to(Path(project_root).resolve())
+    except (OSError, ValueError):
+        return candidate
+    return None
+
+
+def _hook_body(
+    agent_meta_root: Path,
+    python_executable: str,
+    project_root: Optional[Path] = None,
+) -> str:
+    candidates = [
+        '"$ROOT/scripts/sync.py"',
+        '"$ROOT/.agent-meta/scripts/sync.py"',
+        '"$ROOT/external/agent-meta/scripts/sync.py"',
+    ]
+    external = _external_sync_candidate(agent_meta_root, project_root)
+    if external is not None:
+        candidates.append(_sh_quote(external))
     return (
         "#!/bin/sh\n"
         f"{HOOK_MARKER} (managed by scripts/sync.py, issue #1482)\n"
@@ -261,10 +293,7 @@ def _hook_body(agent_meta_root: Path, python_executable: str) -> str:
         '  echo "secret-scan: no python3 interpreter; commit blocked (run sync.py)" >&2\n'
         "  exit 1\n"
         "fi\n"
-        f"for SYNC in {_sh_quote(sync_primary)} "
-        '"$ROOT/.agent-meta/scripts/sync.py" '
-        '"$ROOT/external/agent-meta/scripts/sync.py" '
-        '"$ROOT/scripts/sync.py"; do\n'
+        f"for SYNC in {' '.join(candidates)}; do\n"
         '  if [ -f "$SYNC" ]; then\n'
         '    "$PY" "$SYNC" --scan-staged\n'
         "    exit $?\n"
@@ -298,7 +327,9 @@ def install_commit_hook(
     if normalized == "commit":
         if state == "foreign":
             return "foreign-kept"
-        body = _hook_body(Path(agent_meta_root), python_executable)
+        body = _hook_body(
+            Path(agent_meta_root), python_executable, Path(project_root)
+        )
         current: Optional[str] = None
         if target.exists():
             try:
