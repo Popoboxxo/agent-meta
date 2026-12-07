@@ -66,6 +66,11 @@
         .mode-btn.active.replay-mode { background: rgba(192,132,252,.15); color: var(--replay-color); }
         .mode-btn:hover:not(.active) { background: rgba(255,255,255,.05); color: var(--text); }
         .header-spacer { flex: 1; }
+        #source-badge {
+            background: var(--surface-2); color: var(--text-muted);
+            border: 1px solid var(--border); border-radius: 999px;
+            padding: 4px 12px; font-size: 0.78rem; white-space: nowrap;
+        }
         .action-btn {
             background: rgba(255,107,107,.1); color: #ff8080; border: 1px solid rgba(255,107,107,.3);
             border-radius: 6px; padding: 5px 12px; font-size: 0.82rem; cursor: pointer; white-space: nowrap;
@@ -228,6 +233,7 @@
             <button id="btn-replay" class="mode-btn replay-mode">▶ Replay</button>
         </div>
         <div class="header-spacer"></div>
+        <span id="source-badge" title="Aufgelöste Viz-Event-Quelle">Quelle: unbekannt</span>
         <button id="btn-model-toggle" class="toggle-btn" title="Sprachmodell-Info ein/ausblenden">🤖 Modell</button>
         <button id="btn-clear-log" class="action-btn" title="Alle Events aus dem Log löschen">🗑 Log löschen</button>
     </header>
@@ -291,6 +297,7 @@
             <div id="empty-state">
                 <div style="font-size:2rem">🤖</div>
                 <div>Keine Session-Daten vorhanden</div>
+                <div id="empty-reason">Quelle nicht aufgelöst — Viz nicht aktiv oder noch kein Sync</div>
                 <div>Server starten: <code>python scripts/viz-server.py toggle</code></div>
             </div>
         </div>
@@ -639,6 +646,40 @@ function showToast(msg, duration = 3000) {
 }
 
 // ─────────────────────────────────────────────────────────────
+// Event source (#1479): badge + empty-state reason, text only
+// ─────────────────────────────────────────────────────────────
+function renderSource(source) {
+    const badge = document.getElementById('source-badge');
+    const reason = document.getElementById('empty-reason');
+    if (!badge || !reason) return;
+    const src = source || {};
+    // `effective` is the resolved value; `configured` is only the fallback for
+    // callers that omit it. `degraded` wins over both: a degraded hook resolves
+    // to `effective: "mcp"`, so it is the only discriminator that keeps
+    // "noch keine Events" and the degraded badge apart (AC-1479.11).
+    const eff = src.effective || src.configured;
+    let badgeText, reasonText;
+    if (!src.resolved) {
+        badgeText = 'Quelle: unbekannt';
+        reasonText = 'Quelle nicht aufgelöst — Viz nicht aktiv oder noch kein Sync';
+    } else if (src.degraded) {
+        badgeText = 'Quelle: hook (eingeschränkt)';
+        reasonText = 'Kein aktiver Provider mit verifiziertem Hook-Protokoll — Events kommen nur über `log_viz_event`/CLI';
+    } else if (eff === 'hook') {
+        badgeText = 'Quelle: hook';
+        reasonText = 'Noch keine Events';
+    } else if (eff === 'mcp') {
+        badgeText = 'Quelle: mcp (best-effort)';
+        reasonText = 'Events entstehen nur, wenn der Agent `log_viz_event` aufruft';
+    } else {
+        badgeText = 'Quelle: none';
+        reasonText = 'Event-Erfassung per Konfiguration deaktiviert';
+    }
+    badge.textContent = badgeText;
+    reason.textContent = reasonText;
+}
+
+// ─────────────────────────────────────────────────────────────
 // Live mode
 // ─────────────────────────────────────────────────────────────
 function checkDelegations(timeline) {
@@ -660,6 +701,9 @@ async function fetchLiveState() {
         const state = await r.json();
         hideError();
         document.getElementById('status-dot').className = 'live';
+        // #1479: source badge + empty-state reason must update BEFORE the
+        // early return — otherwise they stay dead exactly when the graph is empty.
+        renderSource(state.source);
         const hasData = Object.keys(state.agents || {}).length > 0 || (state.timeline||[]).length > 0;
         document.getElementById('empty-state').style.display = hasData ? 'none' : 'flex';
         if (!hasData) return;
