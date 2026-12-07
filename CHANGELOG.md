@@ -36,6 +36,23 @@
   legacy key). `--validate` now errors on an invalid mode or an unreachable scanner and
   warns when `commit` is configured but no managed hook is installed. Rebaseline: the
   changed prose moves the `generated-file-hashes.json` keys of the rendered agent files.
+- **Continue command renders are no longer blind to `generated-file-hashes.json` (#1486).**
+  A fresh Continue project recorded 97 baseline keys, none under `.continue/prompts`, although
+  25 command renders (and their `.agent-meta-commands-managed` index) were on disk — a hand edit of
+  a render produced no drift warning and no `.sync-backup-*`, and rebaseline/dedup tooling never saw
+  them. The blind writer was the command writer, not the role-prompt renderer: role prompts in the
+  same directory are tracked via `.agent-meta-managed` (72 keys with `generate-prompts: true`) and
+  stayed green. `measure_coverage.managed_dir_specs()` now returns the index filename the surface's
+  writer declares, and `generated_file_drift` unions it with the base `.agent-meta-managed` (so a
+  shared directory keeps both writers' entries; the declared index alone would have dropped the 72
+  role-prompt keys). Continue now records 122 keys (+25, Copilot parity: 122/25). No other provider
+  moved: Claude 158, Gemini 138, Opencode 103, Copilot 122, Mammouth 103 — identical key sets and
+  identical digests before/after. `measure_coverage.is_bookkeeping()` recognises any
+  `.agent-meta-*-managed` index, so the declared index itself never enters the measured population.
+  Regression tests: `tests/test_continue_command_hash_registration.py` (a new render gains a key, a
+  hand edit yields finding + backup, every non-declaring provider keeps its base-index-only
+  enumeration). Rebaseline: only the Continue `generated-file-hashes.json` key-name list moved, so
+  `tests/fixtures/ac01-baseline/hashes.json` and its AC-T4 digest are re-pinned (one manifest line).
 - **Config optimizer proposals are appliable again on a pinned (older) project (#1390 follow-up).**
   `--optimize-config` stamped `proposal.json.agent_meta_version` from the project's
   `agent-meta-version` pin while `--apply-config-patch` compares it against

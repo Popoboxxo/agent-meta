@@ -156,6 +156,7 @@ analyze-logs.md
 - Commands die in dieser Liste stehen aber nicht mehr in den Quellen existieren → werden gelöscht
 - Commands, deren `requires_roles` nicht vollständig aktiv sind → werden nicht generiert bzw. gelöscht
 - Commands die **nicht** in dieser Liste stehen (projekt-eigen) → werden nie angefasst, außer bei Namenskollision (Überschreiben ohne Backup)
+- Der deklarierte Indexname ist zugleich der Ownership-Vertrag der Drift-Erkennung: `generated_file_drift` liest für das Command-Verzeichnis genau diesen Index (`.agent-meta-commands-managed`) und zusätzlich den Basis-Index `.agent-meta-managed`; für jeden Eintrag entsteht ein Key in `.meta-config/generated-file-hashes.json`. Bei Continue sind das 25 Command-Renders zusätzlich zu den Rollen-Prompts im selben Verzeichnis (#1486).
 
 ---
 
