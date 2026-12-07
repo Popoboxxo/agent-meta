@@ -6,6 +6,7 @@ the full provider matrix. Scope mirrors docs/plans/2026-11-15-rebaseline-helper-
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -167,6 +168,39 @@ def test_snapshot_handles_directory_and_glob_paths(rb, tmp_path):
 
     assert kept.read_bytes() == b"keep original"
     assert not new.exists()
+
+
+def test_snapshot_restore_only_writes_changed_files(rb, tmp_path, monkeypatch):
+    """#1434: identical bytes are skipped, so a rollback writes no touch-up.
+
+    Check-only keeps a snapshot solely to undo an accidental write; rewriting
+    every unchanged artifact would make that rollback expensive and would bump
+    mtimes on files the run never touched.
+    """
+    root = tmp_path / "checkout"
+    unchanged = root / "dir" / "same.md"
+    changed = root / "dir" / "diff.md"
+    unchanged.parent.mkdir(parents=True)
+    unchanged.write_bytes(b"same")
+    changed.write_bytes(b"before")
+    stamp = 1_000_000_000
+    os.utime(unchanged, ns=(stamp, stamp))
+
+    snap = rb.Snapshot.take(root, ["dir/*.md"])
+    changed.write_bytes(b"after")
+    written = []
+    original = Path.write_bytes
+
+    def counting(self, data):
+        written.append(self.name)
+        return original(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", counting)
+    snap.restore()
+
+    assert written == ["diff.md"], "restore rewrote unchanged file(s)"
+    assert changed.read_bytes() == b"before"
+    assert unchanged.stat().st_mtime_ns == stamp
 
 
 # --- Task 3: diff gate -------------------------------------------------------

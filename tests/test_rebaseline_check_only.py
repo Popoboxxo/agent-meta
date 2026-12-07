@@ -170,6 +170,8 @@ def test_check_only_clean_exits_zero(rb, pbp, tmp_path, monkeypatch):
 
 
 # --- (b) no snapshot-restore writes in check-only ----------------------------
+# Check-only keeps a snapshot (#1434) but restore only rewrites files whose
+# bytes actually changed, so untouched artifacts keep their mtime.
 
 
 def _stamp(path: Path) -> int:
@@ -193,6 +195,39 @@ def test_check_only_failure_does_not_rewrite_artifacts(rb, pbp, tmp_path, monkey
     assert result.exit_code == rb.EXIT_SUBPROCESS
     for path, stamp in stamps.items():
         assert path.stat().st_mtime_ns == stamp, "rewritten: {}".format(path)
+
+
+def test_check_only_rolls_back_an_accidental_write(rb, pbp, tmp_path, monkeypatch):
+    """#1434 F5: check-only keeps its snapshot, so a stray write is undone.
+
+    The step reports an ok gate but writes allowlisted artifacts anyway -- the
+    run must still leave the checkout exactly as it found it, while drifting
+    (exit 1) because ``wrote`` is non-zero.
+    """
+    root = _root(tmp_path)
+    manifest = root / _MANIFEST
+    standalone = root / "standalone" / "agents" / "release.md"
+    standalone.parent.mkdir(parents=True)
+    standalone.write_text("old", encoding="utf-8")
+    untouched = root / "AGENTS.md"
+    untouched.write_text("untouched\n", encoding="utf-8")
+    stamp = _stamp(untouched)
+    _patch(rb, pbp, monkeypatch, tmp_path, [])
+
+    def steps_that_write(root_, options, runner):
+        manifest.write_text('{"x": "1"}', encoding="utf-8")
+        standalone.write_text("clobbered", encoding="utf-8")
+        return [rb.StepResult("ac01", 1, "wrote 1 hash", "ok")]
+
+    monkeypatch.setattr(rb, "run_steps", steps_that_write)
+
+    result = pbp.run_pipeline(root, {"check_only": True})
+
+    assert result.exit_code == rb.EXIT_DRIFT
+    assert manifest.read_text(encoding="utf-8") == "{}"
+    assert standalone.read_text(encoding="utf-8") == "old"
+    # The untouched artifact is in the snapshot but was never rewritten.
+    assert untouched.stat().st_mtime_ns == stamp
 
 
 def test_write_mode_failure_still_rolls_back(rb, pbp, tmp_path, monkeypatch):
