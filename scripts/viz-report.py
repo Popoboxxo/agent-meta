@@ -52,6 +52,7 @@ from lib.viz import (
     get_event_log_path,
     get_viz_dir,
     list_sessions,
+    read_event_source,
     read_events,
     viz_lock,
 )
@@ -219,6 +220,36 @@ class _DateTimeEncoder(json.JSONEncoder):
         if isinstance(o, datetime):
             return o.isoformat()
         return super().default(o)
+
+
+def build_source_state(project_root: Path) -> dict:
+    """Top-Level-``source``-Block für ``/api/state`` (Spec #1479, AC-1479.9).
+
+    Wird neben ``build_session_state(...)`` gesetzt, damit dessen dokumentierte
+    Rückgabeform stabil bleibt. Fehlt ``.meta-viz/viz-source.json`` oder ist sie
+    unlesbar, liefert ``read_event_source`` ``None`` — dann ist ``resolved``
+    ``False`` und jedes andere Feld ``None`` (HTTP 200, keine Ausnahme).
+    ``best_effort`` ist genau dann ``True``, wenn ``effective == "mcp"`` (D2).
+    """
+    artefact = read_event_source(project_root)
+    if artefact is None:
+        return {
+            "configured": None,
+            "effective": None,
+            "degraded": None,
+            "reason": None,
+            "best_effort": None,
+            "resolved": False,
+        }
+    effective = artefact.get("effective")
+    return {
+        "configured": artefact.get("configured"),
+        "effective": effective,
+        "degraded": artefact.get("degraded"),
+        "reason": artefact.get("reason"),
+        "best_effort": effective == "mcp",
+        "resolved": True,
+    }
 
 
 def render_terminal(events: list[dict], agent_filter: str | None = None) -> str:
@@ -704,7 +735,7 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
             n = sum(1 for ln in event_log.read_text(encoding="utf-8-sig").splitlines() if ln.strip())
             log.info(f"events in log: {n}")
         except Exception as e:  # noqa: BLE001
-            log.warning(f"cannot count events: {e}")
+            log.warn(f"cannot count events: {e}")
 
     class _SilentHandler(WSGIRequestHandler):
         """Suppress wsgiref's default stderr access log — we do our own."""
@@ -734,7 +765,7 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
                     log.req(method, path, 200, extra=f"{len(body)//1024}KB  src={html_path}")
                     start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
                     return [body]
-                log.warning(f"live-dashboard.html not found at {html_path}")
+                log.warn(f"live-dashboard.html not found at {html_path}")
                 start_response("404 Not Found", json_hdr)
                 return [b'{"error":"live-dashboard.html not found"}']
 
@@ -744,7 +775,7 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
                     start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
                     log.req(method, path, 200, extra=f"src={html_path}")
                     return [html_path.read_bytes()]
-                log.warning(f"agent-graph.html not found at {html_path}")
+                log.warn(f"agent-graph.html not found at {html_path}")
                 start_response("404 Not Found", json_hdr)
                 return [b'{"error":"agent-graph.html not found"}']
 
@@ -754,7 +785,7 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
                 user_window = window is not None
                 since       = _parse_window_param(window) if user_window else None
                 if user_window and window != "all" and since is None:
-                    log.warning(f"unbekanntes window-Format: {window}")
+                    log.warn(f"unbekanntes window-Format: {window}")
                 events      = read_events(project_root, since=since)
 
                 by_type: dict[str, int] = {}
@@ -764,6 +795,8 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
                     by_agent[ev.get("agent","?")] = by_agent.get(ev.get("agent","?"),0)+1
 
                 state = build_session_state(events, user_window=user_window)
+                # Resolved event source beside the stable session shape (#1479).
+                state["source"] = build_source_state(project_root)
                 body  = json.dumps(state, ensure_ascii=False, cls=_DateTimeEncoder).encode("utf-8")
 
                 log.req(method, path, 200, events=len(events),
@@ -773,7 +806,7 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
                               f"types={by_type}  "
                               f"by_agent={by_agent}")
                 if not state["agents"]:
-                    log.warning("state has no agents — check if session_start/agent_start events exist in log")
+                    log.warn("state has no agents — check if session_start/agent_start events exist in log")
                 start_response("200 OK", json_hdr)
                 return [body]
 
@@ -782,7 +815,7 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
                 window = qs_params.get("window", [None])[0]
                 since  = _parse_window_param(window) if window else None
                 if window and window != "all" and since is None:
-                    log.warning(f"unbekanntes window-Format: {window}")
+                    log.warn(f"unbekanntes window-Format: {window}")
                 events = read_events(project_root, since=since)
                 body   = json.dumps(events, ensure_ascii=False, default=str).encode("utf-8")
                 log.req(method, path, 200, events=len(events), extra=f"window={window or 'all'}")
