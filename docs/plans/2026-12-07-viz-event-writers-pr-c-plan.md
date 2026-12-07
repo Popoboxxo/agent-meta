@@ -9,8 +9,8 @@ klasse: M / Bounded (PR-C of 3)
 pr: C
 pr-boundary: rotation + archive retention + documentation
 depends-on: [A]
-base-commit: bbc62ff8
-branch: feat/viz-event-writers-pr-c
+base-commit: baba4d11
+branch: feat/1267-viz-event-writers-c
 refs:
   - "#1267"
   - "#1479"
@@ -23,8 +23,8 @@ refs:
 > Doku. **Voraussetzung: PR-A ist gemerged** (`append_event` existiert);
 > unabhängig von PR-B, aber der Merge von PR-B ist Voraussetzung für den Start
 > dieses PRs (Split-Reihenfolge A → B → C).
-> Arbeit ausschließlich im Worktree `.tmp/worktrees/viz-writers-pr-c` auf
-> Branch `feat/viz-event-writers-pr-c`, Basis `main` (Stand nach PR-B-Merge).
+> Arbeit ausschließlich im Worktree `/tmp/opencode/agent-meta-1267-c` auf
+> Branch `feat/1267-viz-event-writers-c`, Basis `main` (Stand nach PR-B-Merge).
 
 **Goal:** `events.jsonl` wächst nicht mehr unbegrenzt: über 10 MiB wird die Datei unter dem Writer-Lock atomar nach `.meta-viz/archive/events.jsonl.` plus UTC-Stempel (`%Y%m%dT%H%M%S%fZ`, z. B. `events.jsonl.20261207T120000000000Z`) verschoben und neu begonnen; die bestehende Cleanup-Logik entfernt Archivdateien nach `retention_days` (7 Tage Default) und erfasst `events-*.jsonl` unverändert.
 
