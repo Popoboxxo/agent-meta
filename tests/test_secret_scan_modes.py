@@ -10,6 +10,7 @@ hook it exercises).
 """
 from __future__ import annotations
 
+import shlex
 import shutil
 import subprocess
 import sys
@@ -182,6 +183,84 @@ def test_foreign_hook_is_never_overwritten(tmp_path):
     warnings = secret_scan.secret_scan_warnings(
         {"auto_commit": {"secret_scan_mode": "commit"}}, tmp_path)
     assert any("foreign pre-commit hook" in w for w in warnings)
+
+
+# --------------------------------------------------------------------------- #
+# Hook candidate ordering (issue #1482 follow-up)                             #
+#                                                                             #
+# Linked worktrees share ``.git/hooks``, so an absolute path embedded in the  #
+# generated hook makes every checkout run one worktree's ``scripts/sync.py``. #
+# The checkout-relative candidates must come first and an absolute path       #
+# inside the repo root must not be emitted at all.                            #
+# --------------------------------------------------------------------------- #
+
+def _hook_candidates(body: str) -> list[str]:
+    marker = "for SYNC in "
+    for line in body.splitlines():
+        if line.startswith(marker):
+            inner = line[len(marker):].split("; do", 1)[0]
+            return shlex.split(inner)
+    raise AssertionError("generated hook has no SYNC candidate list")
+
+
+def test_hook_relative_candidates_come_first():
+    body = secret_scan._hook_body(_REPO_ROOT, sys.executable, _REPO_ROOT)
+    candidates = _hook_candidates(body)
+    assert candidates[:3] == [
+        "$ROOT/scripts/sync.py",
+        "$ROOT/.agent-meta/scripts/sync.py",
+        "$ROOT/external/agent-meta/scripts/sync.py",
+    ]
+    assert candidates == candidates[:3], "no absolute path when inside the repo"
+    assert str(_REPO_ROOT) not in body
+
+
+def test_absolute_path_inside_repo_root_is_not_emitted(tmp_path):
+    root = tmp_path / "proj"
+    (root / ".agent-meta" / "scripts").mkdir(parents=True)
+    body = secret_scan._hook_body(root / ".agent-meta", sys.executable, root)
+    assert str(root) not in body
+    assert all(not candidate.startswith("/") for candidate in _hook_candidates(body))
+
+
+def test_external_absolute_path_is_emitted_last(tmp_path):
+    root = tmp_path / "proj"
+    external = tmp_path / "framework"
+    (root / "scripts").mkdir(parents=True)
+    (root / ".agent-meta" / "scripts").mkdir(parents=True)
+    (root / "external" / "agent-meta" / "scripts").mkdir(parents=True)
+    (external / "scripts").mkdir(parents=True)
+
+    body = secret_scan._hook_body(external, sys.executable, root)
+    candidates = _hook_candidates(body)
+    assert candidates == [
+        "$ROOT/scripts/sync.py",
+        "$ROOT/.agent-meta/scripts/sync.py",
+        "$ROOT/external/agent-meta/scripts/sync.py",
+        str(external / "scripts" / "sync.py"),
+    ]
+    relative_indexes = [body.index(f'"$ROOT/scripts/sync.py"')]
+    assert body.index(f"'{external / 'scripts' / 'sync.py'}'") > max(relative_indexes)
+
+
+def test_hook_installed_from_a_linked_worktree_has_no_absolute_path(tmp_path):
+    _init_repo(tmp_path)
+    (tmp_path / "a.txt").write_text("x\n", encoding="utf-8")
+    _git(tmp_path, "add", "a.txt")
+    assert _git(tmp_path, "commit", "-m", "init").returncode == 0
+
+    worktree = tmp_path / "wt"
+    added = _git(tmp_path, "worktree", "add", str(worktree), "-b", "wt-branch")
+    assert added.returncode == 0, added.stderr
+
+    assert secret_scan.install_commit_hook(
+        worktree, worktree, "commit", sys.executable) == "installed"
+    target = secret_scan.hook_target(worktree)
+    assert target is not None
+    assert target == secret_scan.hook_target(tmp_path), "worktrees share the hook"
+    body = target.read_text(encoding="utf-8")
+    assert '"$ROOT/scripts/sync.py"' in body
+    assert str(worktree) not in body
 
 
 # --------------------------------------------------------------------------- #

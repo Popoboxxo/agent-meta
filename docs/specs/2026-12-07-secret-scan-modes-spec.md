@@ -91,9 +91,13 @@ auto_commit:
 
 - Erste Kommentarzeile enthält den Marker `# agent-meta:secret-scan` (Erkennung als
   "unser" Hook; nur solche Dateien werden überschrieben/entfernt).
-- Ruft `"<python>" "<agent_meta_root>/scripts/sync.py" --scan-staged` auf, mit Fallbacks
-  auf `<root>/.agent-meta/scripts/sync.py`, `<root>/external/agent-meta/scripts/sync.py`
-  und `<root>/scripts/sync.py`.
+- Ruft `"<python>" "<candidate>" --scan-staged` auf. Kandidatenreihenfolge:
+  `$ROOT/scripts/sync.py` (self-hosted Framework-Repo), `$ROOT/.agent-meta/scripts/sync.py`
+  (vendored), `$ROOT/external/agent-meta/scripts/sync.py` (Submodule) und zuletzt der
+  absolute `<agent_meta_root>/scripts/sync.py` — dieser nur, wenn die Framework-Installation
+  außerhalb von `$ROOT` liegt. Ein absoluter Pfad innerhalb des Repos wird bewusst
+  weggelassen: Linked Worktrees teilen `.git/hooks`, ein eingebetteter Worktree-Pfad
+  ließe Commits in allen anderen Checkouts fremden Code ausführen (#1482 Follow-up).
 - Scanner nicht auffindbar ⇒ Exit 1 mit Hinweis (fail-closed, weil `commit` einen Gate
   verspricht); `AGENT_META_SECRET_SCAN_SKIP=1` und `git commit --no-verify` bleiben die
   dokumentierten Auswege (Convention boundary, keine Security boundary).
