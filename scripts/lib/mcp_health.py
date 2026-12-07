@@ -31,6 +31,7 @@ from .io import _load_yaml_or_json
 from .log import SyncLog
 from .mcp_provider_config import (
     _resolve_stdio_command,
+    deprecated_secret_targets,
     format_supports_cwd,
     unknown_connection_keys,
 )
@@ -147,7 +148,26 @@ def check_mcp_health(
             # advisory check (the loop runs outside the try above).
             continue
         required = [str(item) for item in (server.get("secrets") or []) if item]
-        missing = [item for item in required if not _is_set(item, secrets, env_vars)]
+        alias_targets = deprecated_secret_targets(server)
+        aliased: set[str] = set()
+        for old_name, new_name in alias_targets.items():
+            if not _is_set(old_name, secrets, env_vars):
+                continue
+            if _is_set(new_name, secrets, env_vars):
+                continue  # canonical name wins; nothing to warn about
+            aliased.add(new_name)
+            # One warning per server naming the canonical target (#1261, IC-9).
+            # The alias stays readable for one minor release (Q2); the sync
+            # continues and never echoes a value.
+            log.warn(
+                f"mcp.secret-deprecated: server '{name}': deprecated secret "
+                f"'{old_name}' is set — configure the canonical '{new_name}' "
+                "instead (the old name works for one minor release)"
+            )
+        missing = [
+            item for item in required
+            if item not in aliased and not _is_set(item, secrets, env_vars)
+        ]
         if missing:
             log.warn(
                 f"mcp.secret-empty: server '{name}': required secret(s) "
@@ -389,6 +409,53 @@ def _check_secret_references(
         ))
 
 
+#: Decorative identity headers (``X-Project-ID``, ``X-User-ID``, ...). The
+#: server never reads them for identity; the single credential header is the
+#: only auth-relevant slot (SPEC-REQOGNILOOM-ACTIVATION-2026-12-07, IC-1).
+_IDENTITY_HEADER_RE = re.compile(r"(?i)^x-[a-z0-9]+(?:-[a-z0-9]+)*-id$")
+
+
+def _identity_header_names(headers: Mapping) -> list[str]:
+    """Header names matching the decorative ``X-*-ID`` identity pattern."""
+    names: list[str] = []
+    for key in headers:
+        text = str(key)
+        if _IDENTITY_HEADER_RE.match(text) and text not in names:
+            names.append(text)
+    return names
+
+
+def _check_connection_headers(
+    connection: Mapping, out: list[tuple[str, str]],
+) -> None:
+    """Append one ERROR per structural header-contract violation.
+
+    Exactly one credential-bearing header is allowed, and no ``X-*-ID``
+    identity header. Names only — header values are never echoed.
+    """
+    headers = connection.get("headers")
+    if not isinstance(headers, Mapping):
+        return
+    credential = [
+        str(key) for key in headers if _is_sensitive_key(str(key))
+    ]
+    if len(credential) > 1:
+        out.append((
+            SEVERITY_ERROR,
+            "connection.headers carries "
+            f"{len(credential)} credential headers "
+            f"({', '.join(credential)}) — exactly one is expected",
+        ))
+    identity = _identity_header_names(headers)
+    if identity:
+        out.append((
+            SEVERITY_ERROR,
+            "identity header(s) "
+            f"{', '.join(identity)} in connection.headers are decorative and "
+            "must be removed — keep only the single credential header",
+        ))
+
+
 def _dropped_cwd_formats(connection: Mapping, formats: list[str]) -> list[str]:
     """Formats that would drop the connection's ``cwd`` (#814).
 
@@ -520,6 +587,7 @@ def validate_mcp_health(
                 "so the key is not emitted",
             ))
         server_findings: list[tuple[str, str]] = []
+        _check_connection_headers(connection, server_findings)
         _check_url(connection, secrets, env_vars, server_findings)
         _check_secret_references(connection, secrets, env_vars, server_findings)
         for severity, message in server_findings:

@@ -537,3 +537,125 @@ def test_active_mcp_formats_is_fail_soft(tmp_path):
     assert mh._active_mcp_formats(tmp_path, {"ai-providers": ["Nope"]}) == []
 
 
+
+
+# ---------------------------------------------------------------------------
+# Deprecated alias (SPEC-REQOGNILOOM-ACTIVATION-2026-12-07, IC-9 / Q2)
+# ---------------------------------------------------------------------------
+
+def _deprecated_registry():
+    return {
+        "reqo": {
+            "connection": {
+                "type": "sse",
+                "url": "{{MCP_REQ_URL}}/mcp/sse/",
+                "headers": {"X-API-Key": "{{MCP_REQ_KEY}}"},
+            },
+            "secrets": ["MCP_REQ_URL", "REQ_KEY"],
+            "secrets-deprecated": ["MCP_REQ_KEY"],
+        }
+    }
+
+
+def test_deprecated_alias_warns_once_and_names_canonical_target(tmp_path, monkeypatch):
+    registry = _deprecated_registry()
+    monkeypatch.setattr(mh, "load_mcp_registry", lambda *a, **k: registry)
+    monkeypatch.setattr(mh, "resolve_active_mcp_servers", lambda *a, **k: ["reqo"])
+    _secrets(tmp_path, 'MCP_REQ_URL: "u"\nMCP_REQ_KEY: "reqlo_value"\n')
+    log = SyncLog()
+
+    mh.check_mcp_health(tmp_path, tmp_path, {}, log, env={})
+
+    deprecated = [w for w in log.warnings if "mcp.secret-deprecated" in w]
+    assert len(deprecated) == 1
+    assert "MCP_REQ_KEY" in deprecated[0] and "REQ_KEY" in deprecated[0]
+    # the alias covers the canonical secret — no misleading "empty" warning
+    assert not [w for w in log.warnings if "mcp.secret-empty" in w]
+    # never echo the value
+    assert "reqlo_value" not in deprecated[0]
+
+
+def test_canonical_secret_suppresses_deprecated_warning(tmp_path, monkeypatch):
+    registry = _deprecated_registry()
+    monkeypatch.setattr(mh, "load_mcp_registry", lambda *a, **k: registry)
+    monkeypatch.setattr(mh, "resolve_active_mcp_servers", lambda *a, **k: ["reqo"])
+    _secrets(tmp_path, 'MCP_REQ_URL: "u"\nREQ_KEY: "canonical"\nMCP_REQ_KEY: "old"\n')
+    log = SyncLog()
+
+    mh.check_mcp_health(tmp_path, tmp_path, {}, log, env={})
+
+    assert not [w for w in log.warnings if "mcp.secret-deprecated" in w]
+    assert log.warnings == []
+
+
+def test_both_names_unset_keeps_secret_empty_warning(tmp_path, monkeypatch):
+    registry = _deprecated_registry()
+    monkeypatch.setattr(mh, "load_mcp_registry", lambda *a, **k: registry)
+    monkeypatch.setattr(mh, "resolve_active_mcp_servers", lambda *a, **k: ["reqo"])
+    _secrets(tmp_path, 'MCP_REQ_URL: "u"\n')
+    log = SyncLog()
+
+    mh.check_mcp_health(tmp_path, tmp_path, {}, log, env={})
+
+    empty = [w for w in log.warnings if "mcp.secret-empty" in w]
+    assert len(empty) == 1 and "REQ_KEY" in empty[0]
+    assert not [w for w in log.warnings if "mcp.secret-deprecated" in w]
+
+
+# ---------------------------------------------------------------------------
+# Connection header contract (IC-1 / IC-8, `mcp.connection-header`)
+# ---------------------------------------------------------------------------
+
+def _header_findings(tmp_path, headers):
+    registry = {
+        "srv": {
+            "connection": {
+                "type": "sse",
+                "url": "https://api.test/mcp/sse/",
+                "headers": headers,
+            }
+        }
+    }
+    return _findings(tmp_path, registry, ["srv"])
+
+
+def test_two_credential_headers_are_an_error_naming_headers_not_values(tmp_path):
+    findings = _header_findings(
+        tmp_path,
+        {
+            "Authorization": "Bearer ${TOKEN}",
+            "X-API-Key": "${API_KEY}",
+        },
+    )
+    errors = [f for f in findings if f[1] == mh.SEVERITY_ERROR]
+    assert len(errors) == 1
+    assert "Authorization" in errors[0][2] and "X-API-Key" in errors[0][2]
+    assert "${TOKEN}" not in errors[0][2] and "${API_KEY}" not in errors[0][2]
+
+
+def test_identity_header_is_an_error(tmp_path):
+    findings = _header_findings(
+        tmp_path,
+        {"X-API-Key": "${API_KEY}", "X-Project-ID": "${PROJECT_ID}"},
+    )
+    errors = [f for f in findings if f[1] == mh.SEVERITY_ERROR]
+    assert len(errors) == 1
+    assert "X-Project-ID" in errors[0][2]
+
+
+def test_single_credential_header_is_clean(tmp_path):
+    findings = _findings(
+        tmp_path,
+        {
+            "srv": {
+                "connection": {
+                    "type": "sse",
+                    "url": "https://api.test/mcp/sse/",
+                    "headers": {"X-API-Key": "${API_KEY}"},
+                }
+            }
+        },
+        ["srv"],
+        env={"API_KEY": "set"},
+    )
+    assert findings == []

@@ -71,7 +71,7 @@ bearer_token_env_var = "MCP_HONCHO_API_KEY"
 X-Honcho-User-Name = "${MCP_HONCHO_USER_NAME}"
 …
 [mcp_servers.reqogniloom.headers]
-X-Project-ID = "${MCP_REQOGNILOOM_PROJECT_ID}"
+# reqogniloom identity headers removed by SPEC-REQOGNILOOM-ACTIVATION-2026-12-07
 ```
 
 → **CX-1**: `[mcp_servers.<id>.headers]` is undocumented; the documented spelling is `http_headers`. The static

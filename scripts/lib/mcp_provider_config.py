@@ -100,6 +100,80 @@ _SUBST_BY_FORMAT = {
     "vscode-settings": _subst_vscode,
 }
 
+# ---------------------------------------------------------------------------
+# Deprecated-secret canonicalisation (SPEC-REQOGNILOOM-ACTIVATION-2026-12-07,
+# IC-9 / Q6)
+#
+# A catalog entry lists renamed variables in ``secrets-deprecated``. The
+# emitter resolves such a name to its canonical target *before* rendering, so a
+# provider artifact never carries the old placeholder (no second placeholder,
+# no secret value). The target is derived from the canonical ``secrets`` list
+# by suffix match (``MCP_REQOGNILOOM_API_KEY`` -> ``REQOGNILOOM_API_KEY``);
+# an ambiguous or unrelated pair keeps the connection verbatim.
+# ---------------------------------------------------------------------------
+
+_SECRET_PLACEHOLDER_RE = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
+
+
+def _deprecated_target(deprecated: str, canonical: list[str]) -> "str | None":
+    """Canonical secret that *deprecated* aliases, or ``None``.
+
+    Longest suffix match wins, so ``MCP_FOO_API_KEY`` resolves to
+    ``FOO_API_KEY`` rather than a shorter incidental overlap. A name never
+    aliases itself.
+    """
+    candidates = [
+        name for name in canonical
+        if name != deprecated
+        and (deprecated.endswith(name) or name.endswith(deprecated))
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=len)
+
+
+def deprecated_secret_targets(server_def: dict) -> dict:
+    """Return ``{deprecated_name: canonical_name}`` for one catalog server.
+
+    Only resolvable pairs are returned; consumers (emitter, health check)
+    treat an absent entry as "leave the connection untouched".
+    """
+    if not isinstance(server_def, dict):
+        return {}
+    canonical = [
+        str(item) for item in (server_def.get("secrets") or []) if item
+    ]
+    deprecated = [
+        str(item) for item in (server_def.get("secrets-deprecated") or []) if item
+    ]
+    targets: dict = {}
+    for name in deprecated:
+        target = _deprecated_target(name, canonical)
+        if target:
+            targets[name] = target
+    return targets
+
+
+def _canonicalize_placeholders(value, aliases: dict):
+    """Rewrite ``{{<deprecated>}}`` to ``{{<canonical>}}`` in *value*.
+
+    Recurses through mappings/lists (``connection.headers``, ``env``,
+    ``auth``) and leaves non-string leaves untouched. Returns a new structure;
+    the registry entry is never mutated.
+    """
+    if not aliases:
+        return value
+    if isinstance(value, str):
+        return _SECRET_PLACEHOLDER_RE.sub(
+            lambda match: "{{%s}}" % aliases.get(match.group(1), match.group(1)),
+            value,
+        )
+    if isinstance(value, dict):
+        return {key: _canonicalize_placeholders(item, aliases) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_canonicalize_placeholders(item, aliases) for item in value]
+    return value
+
 # Per-format entry-shape traits consumed by ``_build_connection_entry``.
 #
 # ``cwd-capable`` (#814) — the format's own stdio server schema accepts a
@@ -464,6 +538,11 @@ def _build_mcp_entries(
         conn = server_def.get("connection")
         if not conn:
             continue
+        aliases = deprecated_secret_targets(server_def)
+        if aliases:
+            # IC-9: canonicalise legacy placeholders before substitution so the
+            # emitted artifact references the canonical variable only.
+            conn = _canonicalize_placeholders(conn, aliases)
         entries[server_name] = _build_connection_entry(
             conn, secrets, fmt, resolve_interpreter=resolve_interpreter, mcp_entry=mcp_entry
         )

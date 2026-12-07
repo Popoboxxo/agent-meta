@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Changed
+- **ReqogniLoom activation contract: one URL var, one secret, one credential header (PR A).**
+  `config/plugin-catalog.yaml` now sends exactly `X-API-Key: {{REQOGNILOOM_API_KEY}}` to
+  `{{MCP_REQOGNILOOM_URL}}/mcp/sse/`; the `Authorization: Bearer` header and the three decorative
+  `X-{Project,User,Workspace}-ID` headers are gone, and the catalog declares
+  `secrets: [MCP_REQOGNILOOM_URL, REQOGNILOOM_API_KEY]` plus
+  `secrets-deprecated: [MCP_REQOGNILOOM_API_KEY]`. The provider-config emitter canonicalises a
+  deprecated placeholder to `${REQOGNILOOM_API_KEY}` (never the value), `check_mcp_health` warns with
+  `mcp.secret-deprecated` naming the canonical target, and `--validate` reports
+  `mcp.connection-header` for a second credential or any identity header. Setup guide, secrets template,
+  the spec/plan index and a doc-consistency test (IC-10 items 1–4, 6) follow the same contract.
+  `tools.allowed`/`tools.blocked` stay unchanged until PR B migrates them to `tools.blocked_tools`.
+  Rebaseline: the version bump moves the rendered version line in the generated context files and the
+  `standalone/agents/**` headers.
+
 ### Added
 - **`/handoff` — serialize the working state into one resumable prompt (#1405).** A new
   prompt-only generic command (`commands/1-generic/handoff.md`) reads the real state with
