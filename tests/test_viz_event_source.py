@@ -503,16 +503,11 @@ def _event_append_sites():
 
 
 def test_t7_no_fifth_event_log_writer():
-    """AC-1479.14: exactly the four baseline append sites on the event log."""
+    """AC-1267.1: exactly one append site on the event log (the shared primitive)."""
     sites = _event_append_sites()
     files = [rel for rel, _line in sites]
-    assert len(sites) == 4, sites
-    assert sorted(files) == [
-        "hooks/1-generic/lib/hook_gate_viz_log.py",
-        "scripts/admin-server.py",
-        "scripts/lib/viz.py",
-        "scripts/viz-logger.py",
-    ], sites
+    assert len(sites) == 1, sites
+    assert files == ["scripts/lib/viz.py"], sites
 
 
 # ---------------------------------------------------------------------------
