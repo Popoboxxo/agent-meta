@@ -168,3 +168,12 @@ fixtures additionally take the three §7 step lines:
   baseline, so only the three §7 step lines change.
 
 No other fixture, no other body line and no `schema-property-paths.json` entry moved.
+
+Rebaseline (issue #1482, 2026-12-07): `auto_commit.secret_scan` gained three explicit
+modes (`commit` | `manual` | `off`); the repo's own config now uses `commit`, so every
+orchestrator render moved by exactly ONE body line -- the secret-scan sentence
+("...generated `pre-commit` hook runs `python3 scripts/sync.py --scan-staged`...").
+The twelve `orchestrator.*.md` fixtures were re-pinned line-for-line (same reason as
+the #1157 entry: an intentional, topology-independent prose change). Topology wording,
+the role-active/role-inactive fragment difference and the provenance pins are unchanged;
+`schema-property-paths.json` is unchanged (`auto_commit.*` is already exempt).

@@ -5625,7 +5625,7 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 6 provider generated-file-hashes keys -- Continue's gfh never tracks .continue/prompts,
 # 3 repo-local gfh keys); ac01-baseline re-pinned (96b7f64f.. -> b1a32f7f..).
 _FIXTURE_TREES = {
-    "ac01-baseline": "b1a32f7fd6fd95d062fe8c46e20d39264b43a9b7f76f2520f1701fe11cc06aa3",
+    "ac01-baseline": "ddc04b7ba3343759481300d622c83b331e5909a74d0f3b108b72bc1431eec3ee",
     "slimming-golden": "49315cb01611ce7621cab40dd24b5744169d1ff53cac037c275f2638faff9e27",
     "compact-golden": "58d1032772048556443070161781bf756073c3b2c40c51468c8f1ba62bb4e134",
 }
