@@ -233,9 +233,14 @@ flowchart TD
     Q3 -->|"nein"| NT
 ```
 
-Die Anforderung `secret_scan` wird an jede schreibfähige Authority weitergereicht (`direct` scannt selbst,
-`delegate` verlangt den Scan beim Committenden, `notify` beim Aufrufer; `secret_scan: false` entfernt die
-Anforderung). Die Hook-Allowlist `eligible_roles` bleibt **direct-only**. Push, Tag und Branch-Management
+Der Secret-Scan ist über `auto_commit.secret_scan_mode` konfiguriert (Issue #1482):
+`commit` installiert beim Sync einen verwalteten Git-`pre-commit`-Hook, der
+`python3 scripts/sync.py --scan-staged` auf dem gestagten Diff ausführt und den Commit bei
+einem Fund abbricht (ein fremder Hook wird nie überschrieben); `manual` (Default) startet
+nichts automatisch und nennt den Befehl in der Prosa; `off` rendert ausdrücklich, dass kein
+Scan läuft. Der veraltete Boolean `secret_scan` bleibt als Alias lesbar (`true` → `commit`,
+`false` → `off`), ein explizites `secret_scan_mode` gewinnt. Die Hook-Allowlist
+`eligible_roles` bleibt **direct-only**. Push, Tag und Branch-Management
 bleiben ausschließlich Aufgabe der `git`-Rolle; das Destructive-Gate (Issue #516) bleibt unberührt.
 
 ## 5. Synchronisations- und SE-Variablen

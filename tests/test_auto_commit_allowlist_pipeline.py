@@ -89,7 +89,7 @@ def test_allowlist_excludes_gate_dropped_role(tmp_path):
     assert "developer" in data["eligible_roles"]
     assert sorted(data) == [
         "authority_overrides", "custom_script", "eligible_roles", "file_count_threshold",
-        "mode", "secret_scan", "triggers", "version",
+        "mode", "secret_scan", "secret_scan_mode", "triggers", "version",
     ]
 
 

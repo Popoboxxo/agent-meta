@@ -106,12 +106,26 @@ def test_resolve_config_auto_mode_lists_only_eligible_active_roles():
     assert result["triggers"] == ["task-boundary"]
 
 
-def test_resolve_config_defaults_secret_scan_true():
+def test_resolve_config_defaults_secret_scan_mode_manual():
+    # Issue #1482: an absent key resolves to the safe default `manual`; the
+    # legacy boolean alias is derived as False because no hook is installed.
     result = resolve_auto_commit_config(
         config={"auto_commit": {"mode": "auto", "triggers": ["per-edit"]}},
         active_roles=["developer"],
         agent_meta_root=_REPO_ROOT,
     )
+    assert result["secret_scan_mode"] == "manual"
+    assert result["secret_scan"] is False
+
+
+def test_resolve_config_legacy_secret_scan_true_maps_to_commit():
+    result = resolve_auto_commit_config(
+        config={"auto_commit": {"mode": "auto", "triggers": ["per-edit"],
+                                "secret_scan": True}},
+        active_roles=["developer"],
+        agent_meta_root=_REPO_ROOT,
+    )
+    assert result["secret_scan_mode"] == "commit"
     assert result["secret_scan"] is True
 
 

@@ -155,7 +155,15 @@ project:
 #   triggers: [task-boundary]
 #   file_count_threshold: 5
 #   custom_script: null
-#   secret_scan: true
+#   # secret_scan_mode (Issue #1482): commit | manual | off, Default: manual.
+#   #   commit -> sync installs a managed Git pre-commit hook that runs
+#   #     `python3 scripts/sync.py --scan-staged`; a finding aborts the commit.
+#   #   manual -> nothing automatic; the rendered agent prose names the command.
+#   #   off    -> neither; the prose claims no scan.
+#   secret_scan_mode: commit
+#   # secret_scan (DEPRECATED, Issue #1482): legacy alias, only read when
+#   #   secret_scan_mode is absent (true -> commit, false -> off).
+#   # secret_scan: true
 #   # authority_overrides (Issue #1181): optionaler Grant, der eine schreibfähige
 #   # Rolle (delegate/notify) auf `direct` eskaliert. NUR die Objektform mit
 #   # Pflicht-Ack ist gueltig; die Skalar-Kurzform (`documenter: direct`) ist

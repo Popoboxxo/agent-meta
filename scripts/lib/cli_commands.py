@@ -96,6 +96,7 @@ from lib.sync_pipeline import (
     _sync_stage_legacy_cleanup,
     _sync_stage_per_provider,
     _sync_stage_platform_defaults_snapshot,
+    _sync_stage_secret_scan_hook,
     _sync_stage_tmp_sink,
     _track_writer_targets,
 )
@@ -1917,6 +1918,17 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
         _audit_error("auto_commit", str(_ac_violation))
         consistency_errors += 1
 
+    # Secret-scan modes (issue #1482): an invalid mode value or a 'commit'
+    # mode whose scanner cannot be reached is a hard error; legacy-key usage
+    # and an unwired commit gate only warn (a fresh clone has no Git hook).
+    from lib.secret_scan import secret_scan_violations, secret_scan_warnings
+
+    for _ss_violation in secret_scan_violations(config, agent_meta_root):
+        _audit_error("auto_commit", str(_ss_violation))
+        consistency_errors += 1
+    for _ss_warning in secret_scan_warnings(config, project_root):
+        log.warning(f"config-audit [WARN] auto_commit: {_ss_warning}")
+
     # commit.trailers (E-19): format violations are errors, a Co-Authored-By
     # without email is only a warning.
     from lib.commit_trailers import commit_violations, commit_warnings
@@ -2310,6 +2322,11 @@ def _handle_sync(ctx: _SyncContext) -> None:
     # this file's own write isn't captured into that hash baseline.
     _sync_stage_auto_commit_allowlist(ctx.agent_meta_root, ctx.project_root,
                                       config, ctx.args, ctx.log, ctx.active_set)
+    # Stage 14a (issue #1482): secret-scan commit mode -- install, refresh or
+    # remove the managed Git pre-commit hook. Untracked file inside the Git
+    # dir, so no generated-file hash baseline is affected.
+    _sync_stage_secret_scan_hook(ctx.agent_meta_root, ctx.project_root,
+                                 config, ctx.args, ctx.log)
     # Stage 14b: context/active-set checks (IC-10/19/29) -- report-only (WARN/INFO,
     # ERROR for active-set.dangling-dispatch, in sync.log), fail-soft, no exit-code
     # or render effect.

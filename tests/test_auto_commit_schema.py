@@ -183,3 +183,21 @@ def test_authority_overrides_enum_is_exactly_direct():
     ac = _schema()["properties"]["auto_commit"]["properties"]["authority_overrides"]
     enum = ac["additionalProperties"]["properties"]["authority"]["enum"]
     assert set(enum) == {"direct"}
+
+
+# --- Issue #1482: secret_scan_mode enum ------------------------------------
+
+@pytest.mark.parametrize("mode", ["commit", "manual", "off"])
+def test_secret_scan_mode_accepts_documented_values(mode):
+    jsonschema.validate(_base_config({"mode": "off", "secret_scan_mode": mode}), _schema())
+
+
+def test_invalid_secret_scan_mode_rejected():
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            _base_config({"mode": "off", "secret_scan_mode": "sometimes"}), _schema())
+
+
+def test_legacy_secret_scan_boolean_still_valid():
+    jsonschema.validate(_base_config({"mode": "off", "secret_scan": True}), _schema())
+    jsonschema.validate(_base_config({"mode": "off", "secret_scan": False}), _schema())

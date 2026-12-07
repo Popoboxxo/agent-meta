@@ -149,15 +149,15 @@ def test_no_mode_ever_mentions_push_tag_or_branch():
 def test_auto_delegate_forwards_secret_scan_requirement():
     block = render_auto_commit_block(_AUTO, "delegate")
     assert "secret scan" in block.lower()
-    assert "Before delegating the commit" in block
-    assert "blocks the commit" in block
+    assert "enforced on the commit path" in block
+    assert "a finding aborts the commit" in block
 
 
 def test_auto_notify_forwards_secret_scan_requirement_to_caller():
     block = render_auto_commit_block(_AUTO, "notify")
     assert "secret scan" in block.lower()
     assert "caller/orchestrator" in block
-    assert "blocks the commit" in block
+    assert "aborts the commit" in block
 
 
 def test_custom_delegate_and_notify_forward_secret_scan_requirement():
@@ -196,7 +196,7 @@ _NOTRAILER_REFERENCE = {
     'direct': (
         '**Commit authority (issue #694):** this project has `auto_commit.mode: auto` enabled for your role.\n'
         'Commit directly as soon as ANY of the following is true: task-boundary (a subtask is complete AND its tests are green).\n'
-        "Before committing, run the project's secret scan against your staged changes; a finding blocks the commit -- report it and ask for manual intervention instead of committing anyway.\n"
+        "Secret scanning is enforced on the commit path: a generated `pre-commit` hook runs `python3 scripts/sync.py --scan-staged` against your staged changes and aborts on a finding -- do not use `git commit --no-verify`.\n"
         'Prefix the Bash command with `#agent-meta:agent=<your-role-name>` as its first line before `git add`/`git commit` -- required for the guard hook to authorize the commit on hook-capable providers, harmless elsewhere.\n'
         'Ensure the commit message has no leading UTF-8 BOM — the subject must start at byte 0 with the Conventional-Commit type (issue #842); the guard hook rejects a BOM-prefixed commit.\n'
         "This commit authority never extends to pushing, tagging, or branch management -- those remain exclusively the `git` role's job."
@@ -204,14 +204,14 @@ _NOTRAILER_REFERENCE = {
     'delegate': (
         '**Commit authority (issue #694):** this project has `auto_commit.mode: auto` enabled for your role.\n'
         'At each configured trigger boundary -- as soon as ANY of the following is true: task-boundary (a subtask is complete AND its tests are green) -- do NOT run `git` yourself. Instead delegate the commit to the `git` agent, handing it the changed files and a ready-to-use Conventional-Commits message.\n'
-        "Before delegating the commit, run the project's secret scan against the staged changes; a finding blocks the commit -- report it and ask for manual intervention instead of delegating anyway.\n"
+        "Secret scanning is enforced on the commit path: a generated `pre-commit` hook runs `python3 scripts/sync.py --scan-staged` against the staged changes; a finding aborts the commit -- do not advise `git commit --no-verify`.\n"
         'Ensure the commit message has no leading UTF-8 BOM — the subject must start at byte 0 with the Conventional-Commit type (issue #842); the guard hook rejects a BOM-prefixed commit.\n'
         "This commit authority never extends to pushing, tagging, or branch management -- those remain exclusively the `git` role's job."
     ),
     'notify': (
         '**Commit authority (issue #694):** this project has `auto_commit.mode: auto` enabled for your role.\n'
         'Include the changed files and a ready-to-use Conventional-Commits message in your result/report at each configured trigger boundary -- as soon as ANY of the following is true: task-boundary (a subtask is complete AND its tests are green). Do NOT run `git` yourself; the caller/orchestrator applies the commit.\n'
-        "Before the reported message is committed, the caller/orchestrator must run the project's secret scan against the reported files; a finding blocks the commit -- report it and ask for manual intervention.\n"
+        "Secret scanning is enforced on the caller/orchestrator's commit path through the project's `pre-commit` hook (`python3 scripts/sync.py --scan-staged`); a finding aborts the commit.\n"
         'Ensure the commit message has no leading UTF-8 BOM — the subject must start at byte 0 with the Conventional-Commit type (issue #842); the guard hook rejects a BOM-prefixed commit.\n'
         "This commit authority never extends to pushing, tagging, or branch management -- those remain exclusively the `git` role's job."
     ),
@@ -300,7 +300,7 @@ def test_role_none_is_byte_identical():
     _CUSTOM_DIRECT_REFERENCE = (
         '**Commit authority (issue #694):** this project has `auto_commit.mode: custom` enabled for your role.\n'
         'Commit directly whenever `scripts/should-commit.sh` exits 0 (the project\'s own commit-decision script has full control; no other trigger applies).\n'
-        "Before committing, run the project's secret scan against your staged changes; a finding blocks the commit -- report it and ask for manual intervention instead of committing anyway.\n"
+        "Secret scanning is enforced on the commit path: a generated `pre-commit` hook runs `python3 scripts/sync.py --scan-staged` against your staged changes and aborts on a finding -- do not use `git commit --no-verify`.\n"
         'Prefix the Bash command with `#agent-meta:agent=<your-role-name>` as its first line before `git add`/`git commit` -- required for the guard hook to authorize the commit on hook-capable providers, harmless elsewhere.\n'
         'Ensure the commit message has no leading UTF-8 BOM — the subject must start at byte 0 with the Conventional-Commit type (issue #842); the guard hook rejects a BOM-prefixed commit.\n'
         "This commit authority never extends to pushing, tagging, or branch management -- those remain exclusively the `git` role's job."

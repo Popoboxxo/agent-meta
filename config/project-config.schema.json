@@ -1800,10 +1800,21 @@
           "default": null,
           "description": "Path to a project script. Exit code 0 means 'commit now'. Required when mode is 'custom', or when 'custom' appears in triggers under mode 'auto'."
         },
+        "secret_scan_mode": {
+          "type": "string",
+          "enum": [
+            "commit",
+            "manual",
+            "off"
+          ],
+          "default": "manual",
+          "description": "Issue #1482: how the built-in secret scan is used. 'commit' installs a managed Git pre-commit hook that runs 'sync.py --scan-staged' and aborts a commit on a finding. 'manual' runs nothing automatically; the rendered prose and docs name the command. 'off' runs nothing and the prose claims no scan. Default 'manual'."
+        },
         "secret_scan": {
           "type": "boolean",
+          "deprecated": true,
           "default": true,
-          "description": "Run the project's existing secret scan (scripts/lib/secrets.py::scan_for_secrets) against the staged diff before any auto/custom commit. Default true; set false to skip (explicit opt-out, not a silent gap)."
+          "description": "DEPRECATED (issue #1482) -- use secret_scan_mode. Backwards-compatible alias read only when secret_scan_mode is absent: true maps to 'commit', false maps to 'off'. Declaring both makes secret_scan_mode win ('--validate' warns)."
         },
         "authority_overrides": {
           "type": "object",

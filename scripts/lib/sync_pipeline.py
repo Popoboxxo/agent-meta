@@ -2269,6 +2269,43 @@ def _shrink_reasons(previous: dict, resolved: dict, roles_cfg, active_set,
     return reasons
 
 
+def _sync_stage_secret_scan_hook(agent_meta_root, project_root, config, args, log) -> None:
+    """Issue #1482: install, refresh or remove the managed secret-scan hook.
+
+    Mode ``commit`` writes ``<git-path hooks>/pre-commit`` (an untracked file
+    inside the Git dir, so no hash baseline is affected); ``manual``/``off``
+    remove a hook that carries the agent-meta marker. A foreign hook is never
+    touched -- it is reported as a warning instead. Dry runs only report.
+    """
+    from .secret_scan import (
+        SCAN_COMMAND,
+        install_commit_hook,
+        normalized_mode,
+        resolve_secret_scan_mode,
+    )
+
+    mode = normalized_mode(resolve_secret_scan_mode(config)[0])
+    action = install_commit_hook(
+        project_root,
+        agent_meta_root,
+        mode,
+        sys.executable,
+        dry_run=bool(getattr(args, "dry_run", False)),
+    )
+    suffix = " (dry-run)" if getattr(args, "dry_run", False) else ""
+    if action == "installed":
+        log.note("secret-scan", f"managed pre-commit hook installed (mode: {mode}){suffix}")
+    elif action == "unchanged":
+        log.note_unchanged("secret-scan pre-commit hook")
+    elif action == "removed":
+        log.note("secret-scan", f"managed pre-commit hook removed (mode is not commit){suffix}")
+    elif action == "foreign-kept":
+        log.warn(
+            "secret-scan: a foreign pre-commit hook exists and is not overwritten; "
+            f"integrate '{SCAN_COMMAND}' into it or set auto_commit.secret_scan_mode: off"
+        )
+
+
 def _sync_stage_auto_commit_allowlist(agent_meta_root, project_root, config, args, log, active_set) -> None:
     """Issue #694: write .meta-config/auto-commit-allowlist.json reflecting
     the resolved auto_commit config for this sync. Runs on every sync,

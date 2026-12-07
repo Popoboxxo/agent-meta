@@ -345,7 +345,7 @@ auto_commit:
     - task-boundary
     - file-count-threshold
   file_count_threshold: 5
-  secret_scan: true
+  secret_scan_mode: commit
 model-inherit-main-chat:
   Opencode: true
   Claude: false

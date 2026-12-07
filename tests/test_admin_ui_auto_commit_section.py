@@ -31,3 +31,11 @@ def test_triggers_use_checkbox_group_not_tag_editor():
 def test_threshold_is_conditional_on_file_count_trigger():
     view = _auto_commit_view()
     assert "file-count-threshold" in view and "thresholdField.style.display" in view
+
+
+def test_secret_scan_is_a_three_mode_select_not_a_boolean_checkbox():
+    view = _auto_commit_view()
+    assert 'label: "Secret scan mode"' in view
+    assert 'selectField(["commit", "manual", "off"]' in view
+    assert "out.secret_scan_mode = scanModeState.value;" in view
+    assert "delete out.secret_scan;" in view
