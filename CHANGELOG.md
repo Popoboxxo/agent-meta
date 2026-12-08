@@ -3,6 +3,22 @@
 ## [Unreleased]
 
 ### Changed
+- **ReqogniLoom: plugin path preferred, catalog as fallback (PR C).** The catalog entry gains
+  `plugin-preferred: true`; when a provider's user-level plugin file (capability
+  `external_plugins_file`, e.g. `~/.claude/settings.json` → `enabledPlugins`) verifiably lists the
+  server's plugin id (`external-plugin-id-prefix`), the catalog server is no longer emitted for that
+  provider and the sync logs exactly one INFO `mcp.plugin-preferred` (server, provider, file). The new
+  `scripts/lib/mcp_plugin_preference.py` decides from capability data only — no provider or server
+  name in code. Precedence, strongest first: `plugins.<server>.enabled: false` > `provider-skip`
+  (now one INFO `mcp.provider-skip`) > plugin preference — one decision and one log line per
+  (server, provider), never an additional `mcp.duplicate-plugin` WARN. Undetectable activation (file
+  missing, project/local activation) keeps the old behaviour: entry emitted, WARN kept. The
+  `reqogniloom` `agent-hint` is rewritten as a domain guide (twelve domains mapped to the six role
+  sets, no per-tool table, no duplicate-binding prose); the setup guide documents the plugin path and
+  its limit explicitly — on that path the whole server surface is bound session-wide, so the per-role
+  domain narrowing does not apply (R4). `--validate` reports `mcp.plugin-preferred` as INFO, which
+  never affects the exit code. Version `2.0.0-beta.13`; rebaseline of the rendered version lines in
+  the generated context files and `standalone/**`.
 - **ReqogniLoom activation contract: one URL var, one secret, one credential header (PR A).**
   `config/plugin-catalog.yaml` now sends exactly `X-API-Key: {{REQOGNILOOM_API_KEY}}` to
   `{{MCP_REQOGNILOOM_URL}}/mcp/sse/`; the `Authorization: Bearer` header and the three decorative
