@@ -165,7 +165,9 @@ def fetch_issue(number: int, repo: Optional[str]) -> Dict[str, Any]:
     if repo:
         cmd += ["--repo", repo]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
     except OSError as exc:
         raise HygieneError(f"cannot run 'gh': {exc}") from exc
     if proc.returncode != 0:

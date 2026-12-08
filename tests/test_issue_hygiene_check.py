@@ -152,7 +152,7 @@ def test_missing_gh_exits_two_with_path_hint(monkeypatch, capsys):
 def test_unauthenticated_gh_exits_two_with_login_hint(monkeypatch, capsys):
     monkeypatch.setattr(ihc.shutil, "which", lambda name: "/usr/bin/gh")
 
-    def fake_run(cmd, capture_output=True, text=True):
+    def fake_run(cmd, capture_output=True, text=True, encoding=None, errors=None):
         return subprocess.CompletedProcess(
             cmd, 4, stdout="", stderr="To get started: gh auth login"
         )
