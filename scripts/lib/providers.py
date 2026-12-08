@@ -1130,6 +1130,19 @@ def context_topology(config: Optional[dict], provider: Optional[str] = None) -> 
 # antigravity-json-adapter.sh translates between the two contracts at runtime.
 SUPPORTED_HOOK_PROTOCOLS = {"claude-code-json", "antigravity-hooks-json"}
 
+#: protocol -> product that reads its registration artifact (#1430, IC-3).
+#: Consumed by the `hook-target` --validate check: a provider whose effective
+#: `hook_product` differs from the product this table assigns to its
+#: `hook_protocol` registers hooks where the declared product does not read
+#: them. Every SUPPORTED_HOOK_PROTOCOLS entry must have an entry here (parity
+#: test, AC-1430-3). The gemini-cli entry is added together with its writer
+#: (PR C) -- the protocol itself is not supported yet.
+HOOK_PROTOCOL_PRODUCT: dict[str, str] = {
+    "claude-code-json": "claude-code",
+    "antigravity-hooks-json": "antigravity",
+    # "gemini-cli-settings-json": "gemini-cli",   # erst mit PR C / Evidenz
+}
+
 # Plugin analogue of SUPPORTED_HOOK_PROTOCOLS: only a `plugin_protocol` listed
 # here counts as a verified native plugin runtime. `opencode-plugin-v2-js` is
 # added by SPEC-OPENCODE-V2-SUPPORT-2026-10-22 §3.6 (phase C3) after the C0

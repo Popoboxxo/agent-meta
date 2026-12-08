@@ -182,6 +182,15 @@ agent-meta kopiert Hook-Skripte nach `.agents/hooks/` und registriert aktivierte
 in `.agents/hooks.json` (Antigravity-Schema, `hook_protocol: antigravity-hooks-json`), nicht in
 `.gemini/settings.json` (dort steht `hooks: {}`). Unter dem Default (Gemini-CLI-Oberfläche) liegen die generierten Hooks also in `.agents/hooks.json` (Antigravity-Schema), während die Gemini CLI Hooks aus `.gemini/settings.json` liest; ob die CLI die generierten Hooks lädt, ist **UNVERIFIED** (gleiche Oberflächen-Trennung wie G4-1, #854/#860). Der Matcher `"*"` ist Absicht (matcht alle Tools; G4-6 widerlegt).
 
+**Übergangszustand (#1430):** Das Surface-Profil `gemini-cli` deklariert
+`hook_product: gemini-cli`, das Profil `antigravity` deklariert
+`hook_product: antigravity`. Bis der Gemini-CLI-Writer existiert (PR C), bleibt
+die Registrierung unter beiden Profilen in `.agents/hooks.json`
+(Antigravity-Schema) geerbt. `--validate` meldet die daraus folgende Abweichung
+als `hook-target`-Finding: **WARNING** ohne explizite Profilwahl, **ERROR**, wenn
+das Profil `gemini-cli` explizit gewählt ist. Das beabsichtigte Ziel der CLI ist
+`.gemini/settings.json`; es wird erst mit dem Writer umgestellt.
+
 ---
 
 ## agent-meta Konfiguration

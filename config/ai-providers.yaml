@@ -218,6 +218,10 @@ providers:
       gemini-cli:
         # Gemini CLI surface: .gemini/agents, .gemini/settings.json (MCP).
         agent-discovery: false
+        # #1430: the CLI reads hooks from .gemini/settings.json. Only the
+        # product token is set here; hook_protocol/hooks_dir/hooks_config_file
+        # stay inherited until the writer exists (sequence trap, spec §7A).
+        hook_product: gemini-cli
         # #1395 (spec rev 3.6, option A): no dispatch tool -- Gemini CLI
         # subagents cannot call agents (packages/core/src/agents/
         # local-executor.ts:206-210, "We do not allow agents to call other
@@ -277,6 +281,9 @@ providers:
         # .agents/mcp_config.json (discovery block above). UNVERIFIED at
         # runtime until #860.
         agent-discovery: true
+        # #1430: Antigravity reads the .agents/hooks.json registration (block
+        # hook_protocol/hooks_dir/hooks_config_file stay inherited).
+        hook_product: antigravity
         # #1395 (spec rev 3.6): the primary role gets the dispatch tool
         # `invoke_subagent` in its `tools:`. UNVERIFIED / [LIVE-OFFEN] until
         # #860 (source: config/delegation-syntax.yaml:100-107; open question
@@ -318,6 +325,11 @@ providers:
     hook_protocol: antigravity-hooks-json
     hooks_dir: .agents/hooks
     hooks_config_file: .agents/hooks.json
+    # #1430: product that reads the hook registration artifact. The block value
+    # is the DEFAULT surface (Gemini CLI per #1160); the surface profiles below
+    # override it. `hook-target` (--validate) compares it against
+    # HOOK_PROTOCOL_PRODUCT[hook_protocol] -- no provider-name branch.
+    hook_product: gemini-cli
     has_commands: true
     commands_dir: .gemini/commands
     commands_ext: .toml
