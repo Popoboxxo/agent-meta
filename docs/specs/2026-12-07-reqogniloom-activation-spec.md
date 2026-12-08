@@ -194,6 +194,8 @@ Präzedenz der drei Skip-Quellen (Review-Major F6), stark nach schwach:
 
 Testfall: Server trägt `provider-skip` **und** `plugin-preferred`, Plugin aktiv → genau eine Skip-Entscheidung, genau eine Log-Zeile (die des `provider-skip`), keine Doppel-Warnung.
 
+**Präzisierung aus der Implementierung (PR C):** Jede gewinnende Regel protokolliert genau eine INFO-Zeile — `mcp.provider-skip` bei deklariertem Skip, `mcp.plugin-preferred` bei erkannter Plugin-Aktivierung. Die Entscheidung fällt in `scripts/lib/mcp_plugin_preference.py` (`skip_decision`/`resolve_skip_decisions`) einmal je (Server, Provider); `mcp.duplicate-plugin` bleibt ausschließlich für Einträge ohne `plugin-preferred`, die weiterhin neben ihrem Plugin emittiert werden.
+
 Warum **nicht** `config/provider-capabilities.yaml`: dessen Keys sind provider-skopiert und werden per Invariant-Test auf Vollständigkeit je Provider geprüft (`config/provider-capabilities.yaml:89-129`); ein server-skopierter Schalter gehört dort nicht hin.
 
 **Bekannte Grenze (Review-Major F3):** Der Plugin-Pfad bindet die Tool-Oberfläche serverweit (das Plugin registriert den MCP-Server für die Session, nicht pro Agent-Frontmatter). Für Plugin-Nutzer gilt daher **kein** Rollen-Narrowing; Domänen-Opt-in wirkt nur auf dem Katalog-Pfad. Das ist eine bewusste Entscheidung (Plugin bevorzugt) und wird im Guide und in den Risiken (R4) ausgewiesen, nicht versteckt.
@@ -211,6 +213,7 @@ Warum **nicht** `config/provider-capabilities.yaml`: dessen Keys sind provider-s
 | `mcp.secret-deprecated` | WARNING | nur `secrets-deprecated`-Variable gesetzt |
 | `mcp.connection-header` | ERROR | Server deklariert `connection.auth-contract: single-credential` **und** `connection.headers` trägt mehr als eine Credential oder einen `X-*-ID`-Header |
 | `mcp.plugin-preferred` | INFO | Katalog-Server wegen aktivem Plugin übersprungen |
+| `mcp.provider-skip` | INFO | Katalog-Server wegen `provider-skip` nicht emittiert (genau eine Entscheidung je Server/Provider) |
 
 Alle Checks strukturell, ohne Netzwerk, ohne Secret-Echo — im Stil von `validate_mcp_health` (`scripts/lib/mcp_health.py:436-527`). Katalogwerte ohne JSON-Schema werden über `scripts/lib/consistency/artifact_contracts.py` geprüft (Präzedenz: `check_mcp_connection_keys`, `:95`).
 
