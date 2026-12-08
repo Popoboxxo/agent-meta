@@ -71,6 +71,9 @@ Rebaseline log:
   (``Trailer: Die per commit.trailers ...``). Re-derived from the real compact
   render through ``_render``; exactly that one line plus its blank separator
   changed (10,400 -> 10,671 characters). Nothing else.
+- Issue #1314: the new lazy rule ``doc-index-freshness`` adds one row to the
+  ``use-lazy-rules`` table in the compact render. Re-derived from the real
+  compact render through ``_render``; nothing else changed.
 """
 from __future__ import annotations
 

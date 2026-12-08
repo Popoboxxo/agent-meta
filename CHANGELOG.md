@@ -50,6 +50,20 @@
   hashes, the guarded context hashes and the standalone renders move.
 
 ### Added
+- **Doc-index freshness as a framework convention + reusable guard (#1314).** New lazy rule
+  `rules/1-generic/doc-index-freshness.md` with the per-directory policy
+  (`indexed` / `aggregate:<reason>` / `exempt:<reason>`), and
+  `scripts/lib/consistency/doc_index.py` implementing it: top-level `docs/<dir>` policy, root
+  pages `docs/*.md`, Markdown-link normalisation (no substring match), per-directory
+  `index.md` winning locally, aggregate heading/table forms, and `legacy[]`/`unmanaged[]`
+  skips through the existing artifact-locations matcher. New consumer CLI
+  `scripts/doc-index-check.py [--root PATH] [--index PATH] [--json]` (exit 0 no errors,
+  1 error, 2 CLI error) reuses the existing `spec-plan-workflow.index` /
+  `knowledge-engine.okf.auto-index` surface for its self-skip; `--index` always wins.
+  `scripts/consistency-check.py` wires it in report-only (ERRORs printed as WARNINGs marked
+  `[report-only]`) until the dogfood backfill slice flips it to ERROR. The rule is gated on
+  `spec-plan-workflow.enabled` (the workflow that owns `index.mode`/`fallback-index`), so
+  projects without that workflow are unchanged.
 - **Orchestrator waiting-handback contract (#1176).** A subagent report is now classified
   instead of blindly counted as completion: with `subagent-background: always` (Opencode
   today) every orchestrator report starts with exactly one state line

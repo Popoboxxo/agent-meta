@@ -1213,6 +1213,56 @@ def _forbidden_literals():
     return providers | models
 
 
+def _is_stdlib_import_root(name):
+    """True when ``name`` is a stdlib/builtin import root on this interpreter.
+
+    ``sys.stdlib_module_names`` exists from 3.10; on the 3.9 compatibility
+    floor a root is classified through the import machinery instead of a
+    filesystem glob: builtin/frozen modules count, and a module whose origin
+    is a file below an interpreter stdlib directory counts. ``lib`` is this
+    repo's own package and ``__future__`` is always allowed.
+    """
+    if name in {"lib", "__future__"}:
+        return True
+    if name in getattr(sys, "stdlib_module_names", ()):
+        return True
+    if name in sys.builtin_module_names:
+        return True
+    import importlib.util
+    import os
+    import sysconfig
+
+    try:
+        spec = importlib.util.find_spec(name)
+    except (ImportError, AttributeError, ValueError):
+        return False
+    if spec is None:
+        return False
+    if spec.origin in {"built-in", "frozen"}:
+        return True
+    if not spec.origin:
+        return False
+    origin = Path(spec.origin).resolve()
+    if not origin.is_file():
+        return False
+    stdlib_dirs = [
+        Path(value).resolve()
+        for value in (
+            sysconfig.get_paths().get("stdlib"),
+            sysconfig.get_paths().get("platstdlib"),
+            getattr(os, "__file__", None) and Path(os.__file__).parent,
+        )
+        if value
+    ]
+    for stdlib_dir in stdlib_dirs:
+        try:
+            origin.relative_to(stdlib_dir)
+        except ValueError:
+            continue
+        return True
+    return False
+
+
 def _literal_offenders(path, forbidden):
     """String constants exactly equal to a provider/model name, with lines."""
     import ast
@@ -1269,8 +1319,6 @@ def test_rebaseline_lib_imports_stdlib_only():
     transitive PyYAML via the importlib-loaded test module, not a direct import)."""
     import ast
 
-    stdlib = set(getattr(sys, "stdlib_module_names", ()))
-    allowed = stdlib | {"lib", "__future__"}
     offenders = []
     for path in _RB_LIB_PATHS:
         for node in ast.walk(_parse_module(path)):
@@ -1281,7 +1329,7 @@ def test_rebaseline_lib_imports_stdlib_only():
             else:
                 continue
             for root in roots:
-                if root and root not in allowed:
+                if root and not _is_stdlib_import_root(root):
                     offenders.append("{}:{}: {}".format(path.name, node.lineno, root))
     assert not offenders, (
         "non-stdlib import(s) in lib modules (ADR 0001: transitive PyYAML via "
