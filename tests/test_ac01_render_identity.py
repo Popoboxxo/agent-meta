@@ -1301,6 +1301,37 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``measure_context_repin.py`` measurement (+1,945 B each, new HANDOFF_STATE
   contract).
 
+- Issue #1176 PR2 (waiting-handback rebaseline + version bump, 2026-12-08,
+  ``chore/1176-rebaseline-version-changelog``; spec
+  ``docs/specs/2026-12-08-orchestrator-handback-waiting-spec.md`` §13): the
+  orchestrator version is bumped ``8.12.8`` -> ``8.13.0`` (Minor: additive,
+  capability-gated contract extension; no removed field, no renamed variable),
+  so only the release pins move. Exactly **9 of 1239 hashes changed; 0
+  added/removed** -- the orchestrator artifact of every provider
+  (``Claude/.claude/agents/orchestrator.md`` ``f40aa2ad…`` -> ``c71ca7d0…``,
+  ``Codex/.codex/agents/orchestrator.toml``, ``Continue``, ``Copilot``
+  ``.agent.md``, ``Gemini``, ``KimiCode``, ``Mammouth``,
+  ``Opencode/.opencode/agents/orchestrator.md`` ``4589c84d…`` -> ``da27fa9a…``,
+  ``ZCode``). No rule, ``AGENTS.md``, ``context-hashes.json`` or other agent
+  artifact changed; ``AC01_EXCEPTIONS`` is NOT extended. The manifest was
+  patched **per entry** (9 single-line replacements, 1232 of the 1241 lines
+  untouched) -- not via ``--write`` -- after re-rendering the matrix with the
+  harness's own ``render_matrix_hashes``. Because ``hashes.json`` is the only
+  ``ac01-baseline`` file, its AC-T4 digest in ``tests/test_opencode_v2_surface.py``
+  follows the rebaselined tree (``f4b820b0…`` -> ``5b597bdd…``);
+  ``slimming-golden`` (``49315cb0…`` -> ``4dd17d18…``) and ``compact-golden``
+  (``d535d0d8…`` -> ``6980128f…``) were re-pinned too: both moved by exactly
+  the two release pins, regenerated through ``test_orchestrator_compact_sections``'s
+  own renderer. The three ``topology-golden`` orchestrator fixtures
+  (``derived-primary.opencode``, ``declared-primary``, ``declared-subagent``)
+  were regenerated via ``render_orchestrator`` (version pin only). The
+  ``_V1_ORCHESTRATOR_SHA256`` template-state pin in
+  ``tests/test_opencode_v2_frontmatter_shape.py`` was re-measured
+  (``f3cba321…`` -> ``80c8b9b2…``). Context budgets are unchanged:
+  ``8.12.8`` and ``8.13.0`` have the same length, and
+  ``measure_context_repin.py`` reports no over-tolerance entry in both
+  profiles.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

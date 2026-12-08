@@ -50,6 +50,28 @@
   hashes, the guarded context hashes and the standalone renders move.
 
 ### Added
+- **Orchestrator waiting-handback contract (#1176).** A subagent report is now classified
+  instead of blindly counted as completion: with `subagent-background: always` (Opencode
+  today) every orchestrator report starts with exactly one state line
+  `HANDOFF_STATE: waiting | final`, a waiting report names `PENDING_REPORTS: <n>` (n >= 1)
+  plus a status table and is the regular turn end, and only a final report carries
+  `PLAN_STATUS` and the direct-answer contract. New pure helpers `parse_handback_state` /
+  `classify_handback` (`scripts/lib/handback.py`, re-exported from
+  `scripts.lib.orchestration`) return a `HandbackVerdict` and flag `final-with-pending`,
+  `final-with-open-ledger`, `orphan-pending` and `ambiguous-state`; `PLAN_STATUS: blocked`
+  stays a terminal escalation, not a violation. BARRIER step 3 counts only terminal
+  reports (a waiting report sets that worker's row to `in_progress`, keeps the completed
+  counter and creates no barrier entry) and step 4 escalates a final report with a
+  violation to `main_chat` instead of merging it into a success narrative. Reports without
+  the marker stay `legacy` (= final), so every non-orchestrator worker keeps its semantics
+  and the foreground `#506` sync-call contract is unchanged (IC-6). The contract is
+  capability-gated: only the background-provider render carries it (Opencode-only scope
+  today). Orchestrator `8.12.8` -> `8.13.0`; `tests/test_orchestrator_handback_contract.py`
+  pins both renders and the IC-2 truth table. Rebaseline: the version pin moves every
+  rendered orchestrator artifact, and the Opencode render changes substantively, so the
+  AC-01 manifest, the topology/compact/slimming goldens, the frontmatter SHA and the ac01
+  fixture-tree digest are re-pinned; the context budgets were re-measured and no entry
+  exceeds its tolerance (the version string keeps its length).
 - **`/handoff` — serialize the working state into one resumable prompt (#1405).** A new
   prompt-only generic command (`commands/1-generic/handoff.md`) reads the real state with
   `git` and `gh` and emits one copy-pasteable Markdown block with six fixed sections

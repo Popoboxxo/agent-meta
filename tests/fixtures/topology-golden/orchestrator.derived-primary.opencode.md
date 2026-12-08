@@ -20,7 +20,7 @@ permissions:
   resource: '*'
   effect: allow
 ---
-<!-- agent-meta-provenance: version=8.12.8 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.12.8 -->
+<!-- agent-meta-provenance: version=8.13.0 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.13.0 -->
 
 > **Extension:** If `.opencode/3-project/am-orchestrator-ext.md` exists → read and apply immediately.
 
