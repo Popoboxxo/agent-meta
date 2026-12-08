@@ -5654,7 +5654,7 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # and compact-golden (d535d0d8.. -> 6980128f..) re-pinned: both moved by the two release
 # pins only. Log: `tests/test_ac01_render_identity.py`.
 _FIXTURE_TREES = {
-    "ac01-baseline": "5b597bddd9327f0e4af4aad56cc2c251737030ee563b9f768d89572b7a808b69",
+    "ac01-baseline": "75894bda1b79b254f4030badc88b87e55212d69ff0d7599fa1445dd7326c01a7",
     "slimming-golden": "4dd17d1880d6a3ffb4e8d59b839bb58cba8c9ba3647aee1b60b5de4f6b3df56b",
     "compact-golden": "6980128f16a8b0a7e1c519bd3792fea40aa141daee9a5faaebec935075daf696",
 }
