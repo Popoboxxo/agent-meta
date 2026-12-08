@@ -13,7 +13,7 @@ case below ``positive/`` or ``negative/``. The doctor runs in-process
 (``run_doctor``; the CLI is covered by ``test_doctor_cli.py``); the active set,
 registry load and ``subprocess`` are the only things stubbed, see ``_run_case``.
 
-Coverage matrix (31 seeds): all registered seeds are fixturable except
+Coverage matrix (32 seeds): all registered seeds are fixturable except
 ``hooks-unknown-tool-name`` (#1323, framework-config-only); the retired
 ``instruction-soft-cap-chars`` seed owns no fixture directory either. Seeds that need a stub
 because the real environment cannot be put into a small tree are marked
@@ -98,6 +98,7 @@ EXPECTED_REF = {
     "gate-dropped-allowlist-role": "active-set.gate-dropped",
     "unresolved-placeholder-in-output": "active-set.unresolved-placeholder",
     "hooks-not-registered": "hooks.enabled-but-not-registered",
+    "hook-target-mismatch": "hook-target",
     "schema-validation-skipped": "doctor.environment",
     "declared-surface-empty": "context.declared-surface-empty",
     "legacy-artifact-present": "context.legacy-artifact-present",
@@ -310,6 +311,17 @@ def test_ac38_seed_fixture_matches_expected_finding_count(seed, kind, case):
 
 
 # ---------------------------------------------------- seed-specific assertions
+
+def test_ac38_hook_target_mismatch_keeps_the_raw_error_severity():
+    """#1430: registry severity is a ceiling (ERROR), so the raw ERROR of an
+    explicitly selected profile is not capped; the raw WARNING of the default
+    surface would still win the min-by-rank."""
+    case = FIXTURE_ROOT / "hook-target-mismatch" / "positive"
+    (finding,) = _of(_run_case(case, "hook-target-mismatch", "positive"),
+                     "hook-target-mismatch")
+    assert finding.severity is Severity.ERROR
+    assert finding.ref_check == "hook-target"
+
 
 def test_ac76_tmp_sink_not_gitignored_reports_warning_for_cases_a_and_b():
     for case in _cases("tmp-sink-not-gitignored", "positive"):

@@ -403,6 +403,22 @@ issues:
     introduced-in: 2.0.0
     fixed-in: null
 
+  - id: hook-target-mismatch
+    title: Hooks are registered where the declared hook product does not read them
+    applies_to: []
+    target: {artifact: hooks_config_file}
+    detector: {kind: finding-ref, check: hook-target, source: hooks}
+    # ERROR is the registry ceiling, not the default severity: the raw check is
+    # ERROR only when a surface profile is explicitly selected and WARNING
+    # otherwise, and the runner never raises a raw severity (min-by-rank).
+    severity: ERROR
+    verified-state: VERIFIED-SOURCE
+    evidence: {kind: source, ref: scripts/lib/consistency/hook_target.py, date: '2026-12-08'}
+    fix-hint: Select the surface profile matching the hook protocol's product, or register the hooks at the product's hook target.
+    fix-owner: project-config
+    introduced-in: 2.0.0
+    fixed-in: null
+
   - id: sync-pending
     title: Generated artifacts are out of date with the sources
     applies_to: []

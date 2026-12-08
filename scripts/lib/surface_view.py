@@ -127,6 +127,19 @@ def _registry_overlay(profile: Mapping) -> dict:
     return {key: value for key, value in profile.items() if key not in VIEW_ONLY_KEYS}
 
 
+def effective_entry(provider_entry: object, name: str | None) -> dict:
+    """Deep copy of *provider_entry* with surface profile *name* overlaid.
+
+    Single overlay definition shared by :func:`apply_surface_profiles` and the
+    resolve views: a missing profile key inherits, ``None`` unsets, and
+    view-only keys (:data:`VIEW_ONLY_KEYS`) never enter the registry entry.
+    Idempotent -- an already overlaid entry yields the same values.
+    """
+    entry = dict(provider_entry) if isinstance(provider_entry, Mapping) else {}
+    return merge_profile_override(
+        copy.deepcopy(entry), _registry_overlay(_profile_body(entry, name)))
+
+
 def apply_surface_profiles(provider_config: dict, project_config: object) -> dict:
     """Overlay every selected profile onto its registry entry (in place).
 
@@ -147,7 +160,9 @@ def apply_surface_profiles(provider_config: dict, project_config: object) -> dic
         name = selected_surface_profile(provider, project_config, entry)
         if name is None:
             continue
-        merge_profile_override(entry, _registry_overlay(_profile_body(entry, name)))
+        merged = effective_entry(entry, name)
+        entry.clear()
+        entry.update(merged)
     return provider_config
 
 
@@ -201,7 +216,7 @@ def resolve_dispatch_view(
     entry = entry if isinstance(entry, Mapping) else {}
     name = selected_surface_profile(provider, config, entry)
     profile = _profile_body(entry, name)
-    effective = merge_profile_override(copy.deepcopy(dict(entry)), _registry_overlay(profile))
+    effective = effective_entry(entry, name)
     transform = effective.get("agent-transform")
     transform = transform if isinstance(transform, Mapping) else {}
     if "dispatch_tool" in profile:
@@ -240,7 +255,7 @@ def resolve_surface_view(
     entry = entry if isinstance(entry, Mapping) else {}
     name = selected_surface_profile(provider, config, entry)
     profile = _profile_body(entry, name)
-    effective = merge_profile_override(copy.deepcopy(dict(entry)), _registry_overlay(profile))
+    effective = effective_entry(entry, name)
     transform = effective.get("agent-transform")
     transform = transform if isinstance(transform, Mapping) else {}
     tool_map = transform.get("tool-name-map")

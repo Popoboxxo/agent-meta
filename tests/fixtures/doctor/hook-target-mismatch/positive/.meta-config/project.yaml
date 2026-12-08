@@ -1,0 +1,5 @@
+ai-providers: [Gemini]
+platforms: []
+provider-options:
+  Gemini:
+    surface-profile: gemini-cli

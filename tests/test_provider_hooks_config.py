@@ -52,13 +52,16 @@ def test_codex_has_hooks_true_with_reserved_own_hooks_dir():
 
 
 def test_gemini_antigravity_hooks_supported():
-    """Gemini (Antigravity) declares the VERIFIED hooks.json contract with a
+    """Gemini declares the VERIFIED Antigravity hooks.json contract with a
     dedicated hook_protocol value (issue #674 Phase 3.1) — provider_hooks_supported()
     must return True so the orchestrator-strict.no-hook-support validate
     finding disappears. The protocol value is registered in
     scripts/lib/providers.py SUPPORTED_HOOK_PROTOCOLS (not a claude-code-json
     alias: registration artifact, payload keys and decision-JSON output all
-    deviate from the Claude contract — see the config block comment)."""
+    deviate from the Claude contract — see the config block comment).
+
+    Profile-aware (#1430): the Antigravity registration target is asserted on
+    the `antigravity` surface profile, which is the surface it belongs to."""
     import sys
 
     sys.path.insert(0, str(_REPO_ROOT / "scripts"))
@@ -71,30 +74,57 @@ def test_gemini_antigravity_hooks_supported():
     assert gemini.get("hook_protocol") == "antigravity-hooks-json"
     assert gemini.get("hook_protocol") in SUPPORTED_HOOK_PROTOCOLS
     assert provider_hooks_supported(gemini) is True
-    # Registration artifacts (verified Antigravity workspace locations):
-    # hooks.json at the documented .agents/ customization dir, mirrored
-    # scripts beside it — NOT under .gemini/ (AGY does not read hooks from
-    # Gemini CLI's settings surface there).
-    assert gemini.get("hooks_dir") == ".agents/hooks"
-    assert gemini.get("hooks_config_file") == ".agents/hooks.json"
+    # Registration artifacts on the Antigravity surface (verified Antigravity
+    # workspace locations): hooks.json at the documented .agents/ customization
+    # dir, mirrored scripts beside it.
+    antigravity = _resolved_entry("Gemini", gemini, "antigravity")
+    assert antigravity.get("hook_product") == "antigravity"
+    assert antigravity.get("hooks_dir") == ".agents/hooks"
+    assert antigravity.get("hooks_config_file") == ".agents/hooks.json"
 
 
-def test_gemini_hooks_paths_do_not_collide_with_gemini_settings():
-    """The Antigravity hook reservation must not collide with anything already
-    owned by the Gemini provider itself (settings_file .gemini/settings.json is
-    Gemini CLI's settings surface AND the MCP committed-file target — the
-    hooks registration artifact is a separate file at the documented AGY
-    workspace location)."""
+def test_gemini_cli_profile_declares_cli_product_without_switching_protocol():
+    """#1430: the `gemini-cli` surface names the Gemini CLI as the product that
+    reads the hooks. Its settings surface is `.gemini/settings.json` (intended
+    registration target, implemented together with the writer in PR C).
+
+    Until PR C the profile must NOT set the protocol or the hook paths: a
+    protocol outside SUPPORTED_HOOK_PROTOCOLS would make
+    provider_hooks_supported() false and silently stop deploying hooks
+    (sequence trap, spec §7A). So the Antigravity artifact stays inherited and
+    `hook-target` flags the mismatch."""
     providers = _load_providers()["providers"]
     gemini = providers["Gemini"]
-    assert gemini["hooks_dir"] != gemini["settings_file"]
-    assert gemini["hooks_config_file"] != gemini["settings_file"]
-    assert gemini["hooks_config_file"] != gemini["mcp-config"]["committed-file"]
-    # And nothing under .gemini/ may be claimed by the hooks reservation —
-    # .gemini/ stays exclusively the Gemini CLI surface (agents, commands,
-    # settings, skills, ...).
-    assert not gemini["hooks_dir"].startswith(".gemini/")
-    assert not gemini["hooks_config_file"].startswith(".gemini/")
+    cli = _resolved_entry("Gemini", gemini, "gemini-cli")
+    assert cli.get("hook_product") == "gemini-cli"
+    profile = gemini["surface-profiles"]["gemini-cli"]
+    for key in ("hook_protocol", "hooks_dir", "hooks_config_file"):
+        assert key not in profile, f"gemini-cli profile must not set {key} before PR C"
+    # Inherited today (no protocol switch in this PR):
+    assert cli.get("hook_protocol") == "antigravity-hooks-json"
+    # The target the writer will move to (PR C), not asserted as hooks today:
+    assert gemini["settings_file"] == ".gemini/settings.json"
+
+
+def test_gemini_antigravity_hooks_paths_do_not_collide_with_gemini_settings():
+    """On the `antigravity` surface the hook reservation must not collide with
+    anything already owned by the Gemini provider itself (settings_file
+    .gemini/settings.json is Gemini CLI's settings surface AND the MCP
+    committed-file target — the Antigravity registration artifact is a
+    separate file at the documented AGY workspace location).
+
+    Scoped to the profile: the `gemini-cli` surface deliberately targets
+    .gemini/settings.json (PR C), so "nothing under .gemini/ may be hooks" is
+    not a universal truth."""
+    providers = _load_providers()["providers"]
+    gemini = providers["Gemini"]
+    antigravity = _resolved_entry("Gemini", gemini, "antigravity")
+    assert antigravity["hooks_dir"] != gemini["settings_file"]
+    assert antigravity["hooks_config_file"] != gemini["settings_file"]
+    assert antigravity["hooks_config_file"] != gemini["mcp-config"]["committed-file"]
+    # On the Antigravity surface nothing under .gemini/ is claimed by hooks.
+    assert not antigravity["hooks_dir"].startswith(".gemini/")
+    assert not antigravity["hooks_config_file"].startswith(".gemini/")
 
 
 def test_gemini_hooks_registration_artifact_is_committed():

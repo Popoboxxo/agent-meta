@@ -2008,28 +2008,29 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     from lib.consistency.surface_profiles import check_surface_profiles
     _strict_findings += check_surface_profiles(
         config, _provider_config, Path(config_path).name)
+    # #1430/#1416/#1427: one PROFILE-APPLIED registry for every check that
+    # reads the effective surface -- the profile-less `_provider_config` above
+    # would hide the very mismatches these checks exist for (R16: the variable
+    # name is the contract, not the load count). A registry/profile error is
+    # already reported above.
+    from lib.providers import load_providers_config as _load_profile_registry
+    try:
+        _profile_provider_config = _load_profile_registry(agent_meta_root, config)
+    except Exception:  # noqa: BLE001 - registry/profile errors are reported above
+        _profile_provider_config = {}
+    # #1430: hook registration artifact vs. the product that reads it
+    # (WARNING by default, ERROR when a surface profile is explicitly selected).
+    from lib.consistency.hook_target import check_hook_targets
+    _strict_findings += check_hook_targets(
+        config, _profile_provider_config, Path(config_path).name)
     # #1416 9e: rendered/mapped tools outside a surface tool-allowlist (ERROR).
     from lib.consistency.surface_tool_names import check_surface_tool_names
-    from lib.providers import load_providers_config as _load_surface_registry
-    try:
-        _surface_registry = _load_surface_registry(agent_meta_root, config)
-    except Exception:  # noqa: BLE001 - registry/profile errors are reported above
-        _surface_registry = {}
     _strict_findings += check_surface_tool_names(
-        project_root, config, _provider_config, _surface_registry)
-    # #1427 §C1.7: divergent rule-channel bodies on one shared skills_dir
-    # (ERROR). Needs the PROFILE-APPLIED registry, not the profile-less
-    # `_provider_config` above: the latter renders `.gemini/skills` and would
-    # miss the very collision this check exists for (R16 -- the variable name
-    # is the contract, not the load count).
+        project_root, config, _provider_config, _profile_provider_config)
+    # #1427 §C1.7: divergent rule-channel bodies on one shared skills_dir (ERROR).
     from lib.consistency.shared_skills import check_shared_skills_conflict
-    from lib.providers import load_providers_config as _load_shared_registry
-    try:
-        _shared_provider_config = _load_shared_registry(agent_meta_root, config)
-    except Exception:  # noqa: BLE001 - registry/profile errors are reported above
-        _shared_provider_config = {}
     _strict_findings += check_shared_skills_conflict(
-        agent_meta_root, _shared_provider_config, config, ctx.variables, ctx.active_set)
+        agent_meta_root, _profile_provider_config, config, ctx.variables, ctx.active_set)
     # Deployed-hook version drift (issue #630): warns when a project's
     # .claude/hooks/*.sh (or another provider's hooks_dir) has fallen behind
     # the current hooks/1-generic/ source -- sibling check to

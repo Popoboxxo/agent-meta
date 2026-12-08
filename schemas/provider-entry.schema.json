@@ -257,6 +257,10 @@
         },
         "agent-transform": {
           "$ref": "#/definitions/agentTransform"
+        },
+        "hook_product": {
+          "type": "string",
+          "description": "Semantic product that reads the hook registration artifact on this surface (#1430); overlays the provider-entry value."
         }
       }
     },
@@ -364,6 +368,10 @@
         "hook_protocol": {
           "type": "string",
           "description": "Hook event/payload contract key (verified protocol only is synced)."
+        },
+        "hook_product": {
+          "type": "string",
+          "description": "Semantic product that reads the hook registration artifact (#1430); the hook-target check compares it against HOOK_PROTOCOL_PRODUCT."
         },
         "hooks_unmirrored_reason": {
           "type": "string",
