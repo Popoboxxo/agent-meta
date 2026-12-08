@@ -1332,6 +1332,27 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``measure_context_repin.py`` reports no over-tolerance entry in both
   profiles.
 
+- Issue #1379 (issue-body drift check, 2026-12-08,
+  ``improvement/1379-issue-body-drift-2026-12-08``; spec
+  ``docs/specs/2026-12-08-issue-body-drift-1379-spec.md``): the
+  ``issue-lifecycle`` rule gained the checkbox-sync-on-merge convention and the
+  repo-relative citation obligation. The rule is always-loaded, so exactly
+  **9 of 1239 hashes moved; 0 added/removed** -- the three separate rule files
+  (``Claude/.claude/rules/issue-lifecycle.md``,
+  ``Continue/.continue/rules/issue-lifecycle.md``,
+  ``Copilot/.github/instructions/issue-lifecycle.instructions.md``) and the six
+  ``AGENTS.md`` entry files that embed it (``Codex``, ``Gemini``, ``KimiCode``,
+  ``Mammouth``, ``Opencode``, ``ZCode``). No agent artifact,
+  ``context-hashes.json`` or other rule changed; ``AC01_EXCEPTIONS`` is NOT
+  extended. Rebaselined via ``scripts/rebaseline.py`` (``--steps
+  ac01,digests``, ``--expect-key "*/AGENTS.md"``); the write run's ``--json``
+  report lists exactly those nine keys, and the six ``AGENTS.md`` keys are the
+  rule-to-entry-file mapping (the rule source derives only the
+  ``issue-lifecycle`` stem). AC-T4: ``ac01-baseline`` ``5b597bdd…`` ->
+  ``75894bda…``; ``slimming-golden`` and ``compact-golden`` unchanged.
+  ``_IST_FULL``/``_IST_COMPACT`` re-pinned from ``measure_context_repin.py``
+  (full + compact): the rule text adds ~0.9 KB per always-loaded context.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

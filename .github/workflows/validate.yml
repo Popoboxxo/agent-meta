@@ -168,10 +168,68 @@ jobs:
           print(f'OK: {len(list(Path(\"agents\").rglob(\"*.md\")))} files checked')
           "
 
+  # Issue hygiene (#1379): a PR with a closing keyword must not leave open
+  # checkboxes in the referenced issue. Drift (exit 1) blocks; API/auth/network
+  # errors (exit 2) stay green with a notice -- a flaky API must not fail PRs.
+  issue-hygiene:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Detect closing keyword in PR body
+        id: detect
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if ! body="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body -q .body)"; then
+            echo "::notice::could not read the PR body -- skipping issue hygiene"
+            echo "has_closing=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if printf '%s\n' "$body" | grep -Eiq '(close[sd]?|fix(e[sd])?|resolve[sd]?)[^#]*#[0-9]+'; then
+            echo "has_closing=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_closing=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check referenced issues for open checkboxes
+        if: steps.detect.outputs.has_closing == 'true'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if ! gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body -q .body > "$RUNNER_TEMP/pr-body.md"; then
+            echo "::notice::could not read the PR body -- not blocking"
+            exit 0
+          fi
+          set +e
+          python3 scripts/issue_hygiene_check.py --pr-body "$RUNNER_TEMP/pr-body.md" \
+            --repo "$GITHUB_REPOSITORY" --check-citations
+          rc=$?
+          set -e
+          case "$rc" in
+            0) exit 0 ;;
+            1) exit 1 ;;
+            *)
+              echo "::notice::issue-hygiene could not check (exit $rc): API/auth/network error -- not blocking"
+              exit 0
+              ;;
+          esac
+
   # Single required check for this workflow. `if: always()` is mandatory: without
   # it a failed need makes the gate itself `skipped`, which counts as passed.
   validate-gate:
-    needs: [changes, scenarios, validate]
+    needs: [changes, scenarios, validate, issue-hygiene]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

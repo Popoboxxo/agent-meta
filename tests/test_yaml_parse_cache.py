@@ -507,7 +507,11 @@ def test_parse_race_stat_change_after_read_is_not_cached(tmp_path, monkeypatch, 
         return st
 
     monkeypatch.setattr(lib_yaml_cache, "_parse_yaml_file", parse_spy)
-    monkeypatch.setattr(os, "stat", flaky_stat)
+    # Patch Path.stat, not os.stat: on 3.9 pathlib binds the real os.stat into
+    # its accessor at import time, so an os.stat patch never reaches
+    # Path.stat() and the race under test would silently not happen (the parse
+    # would be cached and the assertion below would fail on the 3.9 leg).
+    monkeypatch.setattr(Path, "stat", flaky_stat)
     assert load_yaml_cached(path) == {"v": 1}
     assert not _cached(path)  # stale parse was discarded, not stored
 
