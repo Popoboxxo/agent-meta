@@ -36,6 +36,13 @@ from typing import Any, Literal, Optional, Protocol
 
 from .checkpoint import Checkpoint, CheckpointStore
 from .file_affinity import check_file_overlap
+from .handback import (
+    HANDOFF_STATE_FINAL,
+    HANDOFF_STATE_WAITING,
+    HandbackVerdict,
+    classify_handback,
+    parse_handback_state,
+)
 from .plan_closeout import close_out_plan_ledger
 from .plan_identity import make_task_ref, normalize_task_id
 from .roles import _TIER_SEQUENCE
@@ -44,15 +51,20 @@ _logger = logging.getLogger(__name__)
 
 __all__ = [
     "BARRIER_ENTRY_MARKER",
+    "HANDOFF_STATE_FINAL",
+    "HANDOFF_STATE_WAITING",
     "BarrierEntry",
     "BarrierResult",
     "Dispatcher",
     "FanoutPlan",
     "FanoutTask",
+    "HandbackVerdict",
     "check_plan_file_overlap",
     "checkpoint_from_barrier_entry",
+    "classify_handback",
     "execute_plan",
     "find_dependency_errors",
+    "parse_handback_state",
     "render_barrier_result",
     "summarize_result",
     "validate_plan",
