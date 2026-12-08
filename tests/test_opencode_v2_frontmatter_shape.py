@@ -111,12 +111,18 @@ _ALLOWED_KEYS = frozenset({
 #:   this helper calls `transform_agent_content_for_provider` directly and
 #:   therefore never runs the variable-substitution stage. Measured on the
 #:   branch: base render vs HEAD render differ by exactly those lines.
+#: - #1176 waiting-handback contract (`f3cba321…`): the orchestrator §7
+#:   barrier rules, the wait strategy and the output contract gained the
+#:   `HANDOFF_STATE` text (spec
+#:   `docs/specs/2026-12-08-orchestrator-handback-waiting-spec.md`). Same
+#:   situation as 8.12.8: the v1 render evaluates the `{{else}}` branch, so
+#:   only the raw conditional source differs, no version bump was made.
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "a0588c4761a3946656e8c0f032ec7c257b309e30945f43733621ce1cb4e45e84"
+    "f3cba321e39ef0aa9a298727fcfd79d6fcd7da5e29d60f9c40d6de854a840510"
 )
 
 

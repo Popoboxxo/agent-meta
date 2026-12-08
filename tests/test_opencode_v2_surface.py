@@ -5643,8 +5643,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 97 -> 122 keys; Claude 158 / Gemini 138 / Opencode 103 / Copilot 122 / Mammouth 103
 # unchanged). ac01-baseline re-pinned (b1a32f7f.. -> 3ffc35e5..); slimming-golden and
 # compact-golden unchanged.
+# #1176 waiting-handback contract (orchestrator 8.12.8, no version bump): ac01-baseline
+# re-pinned per entry (1 of 1239 hashes: Opencode/.opencode/agents/orchestrator.md, the only
+# provider with `subagent-background: always`; a6c1896a.. -> f4b820b0..). slimming-golden
+# and compact-golden unchanged (verified with _fixture_tree_sha256). Log:
+# `tests/test_ac01_render_identity.py`.
 _FIXTURE_TREES = {
-    "ac01-baseline": "a6c1896a74ad41658c776f71d5c6daa349a62591649abfa68ed9d734ef035154",
+    "ac01-baseline": "f4b820b097b04bb0b778f306fadc1414272754fbecb838d669f9bb99054ad3fd",
     "slimming-golden": "49315cb01611ce7621cab40dd24b5744169d1ff53cac037c275f2638faff9e27",
     "compact-golden": "d535d0d82692087003868d61303c4d3c653df343d9997ea1ebb124aee819371c",
 }

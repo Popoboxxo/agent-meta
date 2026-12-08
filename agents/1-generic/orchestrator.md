@@ -243,7 +243,7 @@ Plan available (existing `plan-*.md` or Knowledge-Wiki Plan page, or `planner` h
 **Hinweis (laut Plattform-Doku, in diesem Repo nicht verifiziert):** Subagenten können je nach Harness standardmäßig im Hintergrund starten — für den Sync-Vertrag `run_in_background: false` daher immer explizit setzen.
 {{/unless}}
 {{#if SUBAGENT_BACKGROUND_ALWAYS}}
-**Background-Dispatch (issue #1414):** Dein Dispatch-Tool startet Subagenten IMMER im Hintergrund: der Call kehrt sofort mit einer Session-ID zurück (kein Blocking-Modus, keine automatische Barriere). Der Report jedes Workers trifft später als eigene `<background-result kind="subagent">`-Nachricht ein; ein Worker kann mehrere Reports senden (je Idle-Runde). Nach dem Dispatch: beende den Turn mit einem kurzen Status OHNE finalen Hand-back — oder arbeite an nicht überlappenden Aufgaben weiter; nicht pollen, nicht schlafen. Finalen Hand-back erst, wenn die `background-result`-Nachrichten ALLER dispatchten Worker eingetroffen sind; nie ein Ergebnis erfinden. Der Hand-back-Vertrag bleibt unverändert.
+**Background-Dispatch (issue #1414):** Dein Dispatch-Tool startet Subagenten IMMER im Hintergrund: der Call kehrt sofort mit einer Session-ID zurück (kein Blocking-Modus, keine automatische Barriere). Der Report jedes Workers trifft später als eigene `<background-result kind="subagent">`-Nachricht ein; ein Worker kann mehrere Reports senden (je Idle-Runde). Nach dem Dispatch: beende den Turn mit einem Waiting-Handback (Status, offene Reports) — nicht ohne Report — oder arbeite an nicht überlappenden Aufgaben weiter; nicht pollen, nicht schlafen. Finalen Hand-back erst, wenn die `background-result`-Nachrichten ALLER dispatchten Worker eingetroffen sind; nie ein Ergebnis erfinden, keine Barriere behaupten. Der Hand-back-Vertrag steht im Output-Contract (`HANDOFF_STATE`).
 {{/if}}
 
 **Context format (mandatory):**
@@ -266,8 +266,8 @@ End your run with this report as your final message (via the harness hand-back t
 
 1. {{#if SUBAGENT_BACKGROUND_ALWAYS}}Capture each worker report as it arrives{{else}}Capture each tool response as it arrives{{/if}}
 2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by `scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)
-3. "[N] agents completed" only after {{#if SUBAGENT_BACKGROUND_ALWAYS}}N distinct reports (a worker may send several){{else}}exactly N tool responses{{/if}} — the count is derived, never assumed
-4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10) — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge
+3. "[N] agents completed" only after {{#if SUBAGENT_BACKGROUND_ALWAYS}}N distinct reports (a worker may send several; only **terminal** reports count) — a `HANDOFF_STATE: waiting` report is NOT terminal: set that worker's status-table row to `in_progress`, keep the completed counter unchanged, and create no barrier entry{{else}}exactly N tool responses{{/if}} — the count is derived, never assumed
+4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10){{#if SUBAGENT_BACKGROUND_ALWAYS}}; a `final` report with a handback violation (`final-with-pending`, `final-with-open-ledger`, `orphan-pending`, `ambiguous-state`) is never merged into a success narrative: report it as an ERROR to `main_chat` and re-dispatch at most once{{/if}} — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge
 5. `Full output: <checkpoint_ref>` lines are pointers into the archived raw output (§9) — follow the reference instead of re-requesting raw output
 6. {{#if SUBAGENT_BACKGROUND_ALWAYS}}A worker that ends without its report counts as `status: failed`{{else}}A worker run that ends without its STATUS/RESULT report (empty or missing response) counts as `status: failed`{{/if}} — handle it via step 4 / §10 (retry budget, then ask `main_chat`)
 
@@ -285,7 +285,7 @@ End your run with this report as your final message (via the harness hand-back t
 
 Artifact pattern for output >200 lines: subagent writes to an artifact directory (`<handoff_id>-<type>.md`), returns only the reference.
 
-**Hard interrupt / Wait strategy (#1176):** {{#if SUBAGENT_BACKGROUND_ALWAYS}}dispatch is never blocking here — collect every worker's `<background-result kind="subagent">` report before the final handback; a status-only turn without handback is allowed while reports are pending.{{else}}a synchronous tool call IS the hard interrupt (#265) — dispatch blocking; collect `run_in_background: true` results before handback, never end your turn with one pending.{{/if}}{{#if WORKER_CONTROL_ENABLED}} On timeout, stop it with your declared worker-control tool ({{WORKER_CONTROL_TOOLS}}): `status: timeout` / `STATUS: failed`, §10.{{/if}}
+**Hard interrupt / Wait strategy (#1176):** {{#if SUBAGENT_BACKGROUND_ALWAYS}}dispatch is never blocking here — collect every worker's `<background-result kind="subagent">` report before the final handback; end the turn with a waiting handback (`HANDOFF_STATE: waiting`, status, open reports) while reports are pending.{{else}}a synchronous tool call IS the hard interrupt (#265) — dispatch blocking; collect `run_in_background: true` results before handback, never end your turn with one pending.{{/if}}{{#if WORKER_CONTROL_ENABLED}} On timeout, stop it with your declared worker-control tool ({{WORKER_CONTROL_TOOLS}}): `status: timeout` / `STATUS: failed`, §10.{{/if}}
 
 ## 8. Reflection loop
 REPEAT_UNTIL(gen, critic, max). Supersession: `history[]` holds IDs only.
@@ -373,9 +373,42 @@ Parallel: max {{MAX_PARALLEL_AGENTS}}. Not parallel: tester↔developer, code-re
 <output_contract>
 **Tracker:** | # | Agent | Task | Status | Key |
 Show status after every 3rd delegation. Compress at >5 entries.
+{{#if SUBAGENT_BACKGROUND_ALWAYS}}
+**Hand-back state (background dispatch, issue #1176):** every report you send starts with exactly one state line `HANDOFF_STATE: waiting | final`.
+
+Waiting form (turn ends, work is still running):
+```
+HANDOFF_STATE: waiting
+PENDING_REPORTS: <n>                 # n >= 1: dispatched workers without a terminal report
+PENDING: <worker-1>, <worker-2>      # stable references (agent or task id)
+SUMMARY: <1 sentence: what is running>
+<status table with in_progress rows>
+```
+
+Final form (only with a complete barrier):
+```
+HANDOFF_STATE: final
+PENDING_REPORTS: 0
+PLAN_STATUS: done | partial | blocked
+COMPLETED: <steps>
+PENDING: <open items>               # subject-matter open points, NOT running workers
+SUMMARY: <1-2 sentences>
+LEDGER: <path> (n open)              # when a plan ledger exists
+```
+
+Rules:
+- `PLAN_STATUS` and the direct-answer contract (`STATUS: done · ...`) are allowed only in the final form.
+- `final` is invalid while `PENDING_REPORTS > 0`, while a status-table row is `pending`/`in_progress`, or while the referenced ledger has open checkboxes.
+- `blocked` stays terminal (escalation to `main_chat`) but may name `PENDING` as subject-matter open.
+- A waiting report is the regular turn end: never invent a result, never claim a barrier.
+{{/if}}
 
 **Completion (Abschluss eines delegierten Multi-Step-Plans):**
 ```
+{{#if SUBAGENT_BACKGROUND_ALWAYS}}
+HANDOFF_STATE: final
+PENDING_REPORTS: 0
+{{/if}}
 PLAN_STATUS: done|partial|blocked
 COMPLETED: <steps>
 PENDING: <open>

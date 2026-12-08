@@ -1277,6 +1277,30 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``a6c1896a..``; ``compact-golden`` (``agent-meta vX`` stamp) ``459ca372..`` -> ``d535d0d8..``;
   ``slimming-golden`` unchanged (``49315cb0..``). Re-pin records intended output, not a test fix.
 
+- Issue #1176 (orchestrator waiting-handback contract, 2026-12-08,
+  ``feat/1176-orchestrator-waiting-handback``; spec
+  ``docs/specs/2026-12-08-orchestrator-handback-waiting-spec.md``): the
+  orchestrator §7 barrier rules, the wait strategy and the output contract now
+  define the ``HANDOFF_STATE: waiting | final`` hand-back. The new text renders
+  only for providers with the ``subagent-background: always`` capability
+  (Opencode in the matrix), so exactly **1 of 1239 hashes moved; 0
+  added/removed** -- ``Opencode/.opencode/agents/orchestrator.md``
+  (``ee8ad166…`` -> ``4589c84d…``). No rule, ``AGENTS.md``,
+  ``context-hashes.json`` or other agent artifact changed; ``AC01_EXCEPTIONS``
+  is NOT extended. The manifest was patched **per entry** (1 single-line
+  replacement, 1239 of the 1241 lines untouched) -- not via ``--write`` --
+  after recomputing the digest from the rendered file bytes with the harness's
+  own ``_hash_file``. Because ``hashes.json`` is the only ``ac01-baseline``
+  file, its AC-T4 digest in ``tests/test_opencode_v2_surface.py`` follows the
+  rebaselined tree (recomputed from the fixture bytes: ``a6c1896a…`` ->
+  ``f4b820b0…``); ``slimming-golden`` and ``compact-golden`` were re-verified
+  as unchanged. The two Opencode ``topology-golden`` orchestrator fixtures were
+  regenerated with the documented ``render_orchestrator`` generators (see the
+  rebaseline notes in the two topology test modules). The ``_IST_FULL`` /
+  ``_IST_COMPACT`` Opencode/orchestrator pins were re-pinned from the
+  ``measure_context_repin.py`` measurement (+1,945 B each, new HANDOFF_STATE
+  contract).
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

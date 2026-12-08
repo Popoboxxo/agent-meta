@@ -15,6 +15,10 @@ containing file's directory; a missing target is a defect, not a warning.
 Rebaseline (issue #1344): the ``derived-primary.opencode`` golden was re-pinned
 via ``render_orchestrator`` after the Opencode dispatch form changed from
 ``task(subagent_type="orchestrator")`` to ``subagent(agent="orchestrator")``.
+Rebaseline (#1176 waiting-handback contract, 2026-12-08): the
+``derived-primary.opencode`` golden was regenerated via ``render_orchestrator``
+after the orchestrator output contract gained the HANDOFF_STATE block (the
+Opencode render is the only one with ``subagent-background: always``).
 
 Run: python3 -m pytest tests/test_orchestrator_topology_docs.py -q
 """
