@@ -5653,10 +5653,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 0 added/removed; f4b820b0.. -> 5b597bdd..). slimming-golden (49315cb0.. -> 4dd17d18..)
 # and compact-golden (d535d0d8.. -> 6980128f..) re-pinned: both moved by the two release
 # pins only. Log: `tests/test_ac01_render_identity.py`.
+# #1314 (doc-index-freshness lazy rule): compact-golden re-derived from the real
+# compact render (`_render`), one lazy-table row; compact-golden 6980128f.. -> 7cd7c8ba..
+# (ac01-baseline/slimming-golden unchanged).
 _FIXTURE_TREES = {
     "ac01-baseline": "75894bda1b79b254f4030badc88b87e55212d69ff0d7599fa1445dd7326c01a7",
     "slimming-golden": "4dd17d1880d6a3ffb4e8d59b839bb58cba8c9ba3647aee1b60b5de4f6b3df56b",
-    "compact-golden": "6980128f16a8b0a7e1c519bd3792fea40aa141daee9a5faaebec935075daf696",
+    "compact-golden": "7cd7c8ba83baa2c2fcd5e750d30eeff9fc189570e21f044b4ca3f82905b0cce9",
 }
 
 
