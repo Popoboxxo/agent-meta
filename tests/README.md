@@ -97,13 +97,19 @@ Deshalb:
 - Der Rest — alle übrigen Dateien — wird weiterhin per Testanzahl aufgeteilt
   (`--splits 3`); die 36 explizit platzierten Dateien (19 Subprozess + 17
   Heavy-Fixture) werden dort per `--ignore` ausgeschlossen.
-- Es ist **keine** `.test_durations`-Datei eingecheckt. `--splitting-algorithm
-  least_duration` hätte auf einem kalten Runner also keine Lerndaten; die
-  Platzierung beruht auf dem gemessenen Setup-Bracket, nicht auf erfundenen
-  Dauern.
-- Follow-up (optional): ein `workflow_dispatch`-Job mit `--store-durations` und
-  danach die Umstellung auf `--splitting-algorithm least_duration`, sobald die
-  Datei frisch ist.
+- `.test_durations` liegt in der Repo-Wurzel und versorgt
+  `--splitting-algorithm least_duration` mit den Gewichten für den Rest-Split.
+  Baseline-Stand: **2026-12-08**. Sie ist ein Messartefakt, kein
+  handgepflegter Inhalt; Tests ohne Eintrag erhalten die Durchschnittsdauer
+  der bekannten Einträge.
+- Auffrischen: `orchestration-test.yml` per `workflow_dispatch` starten. Der
+  Job `refresh-durations` fährt die volle Suite mit `--store-durations`, lädt
+  `.test_durations` als Artefakt hoch; das Artefakt wird über die Datei
+  committet. Nach jeder Änderung der Suite-Größe (Testdateien dazu/entfernt)
+  erneut erzeugen.
+- Fehlt die Datei, schneidet der Rest-Split nach Testanzahl. Kaputtes JSON
+  validiert der `test`-Job vor dem Split, meldet es per Notice und fällt
+  ebenfalls auf den Count-Split zurück (kein stiller pytest-split-Crash).
 
 ## Keine volle Suite lokal
 
@@ -253,8 +259,8 @@ allein im Job für Szenario 01 + `ac01` lassen.
 
 ### Folge-Issues (nicht Teil dieses Zyklus)
 
-1. `.test_durations` einchecken + `least_duration`
-   (`refresh-durations`, Workflow-Dispatch): Wirkung ungemessen.
+1. `.test_durations`: Baseline ist eingecheckt (#1362); vollständiger Refresh
+   per `refresh-durations`-Dispatch und Shard-Spread-Messung offen.
 2. Slow-Tier: Multi-Provider-Szenarien (71, 107) in den Nightly.
 3. Parallele Szenario-Matrix, nur falls nötig.
 4. `artifact_locations._iter_files` auf `os.walk` mit Pruning der

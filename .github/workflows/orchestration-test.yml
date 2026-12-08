@@ -58,14 +58,14 @@ name: Orchestration Tests
 #     dispatch, run 42493197179, was cancelled at the old 60-minute ceiling).
 #   - `changes` and `orchestration-gate`: 5.
 #
-# Why the heavy-fixture placement is explicit instead of duration-based:
-#   no `.test_durations` baseline is committed, so `--splitting-algorithm
-#   least_duration` would have nothing to learn from on a cold runner. The 17
-#   files are placed by their measured setup bracket; everything else is still
-#   split by test count (`--splits`, pytest-split default). Follow-up (not part
-#   of this change): an optional `workflow_dispatch` job with
-#   `--store-durations`, then switch to `--splitting-algorithm least_duration`
-#   once the file is fresh.
+# Why the heavy-fixture placement stays explicit despite duration-based splits:
+#   the 17 files are setup-dominated (40-260 s per fixture instantiation), so
+#   they are placed by their measured setup bracket. A `.test_durations`
+#   baseline is committed and the remainder is split by duration
+#   (`--splitting-algorithm least_duration`) when the baseline is usable. The
+#   baseline is a measurement artifact, not hand-maintained content: refresh it
+#   with the `refresh-durations` dispatch after suite-size changes (see
+#   tests/README.md).
 #
 # `-n auto` is banned everywhere: each worker copy spawns its own `sync.py`
 # children and `sync.py --validate` runs the full repo-wide consistency suite,
@@ -389,16 +389,32 @@ jobs:
       # workflow. Refresh the file with the `refresh-durations` job (workflow
       # dispatch) after suite-size changes; a missing file keeps CI green on the
       # count split instead of failing.
+      # A corrupt `.test_durations` must not crash pytest-split: the baseline is
+      # optional input, so an unparsable file is reported as a notice and the
+      # split falls back to test count (same as a missing file).
+      - name: Validate .test_durations baseline
+        id: durations
+        shell: bash
+        run: |
+          if [ -f .test_durations ] && python -c 'import json; json.load(open(".test_durations"))' 2>/dev/null; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+            echo "Using .test_durations baseline ($(python -c 'import json;print(len(json.load(open(".test_durations"))))') entries)."
+          else
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+            if [ -f .test_durations ]; then
+              echo "::notice file=.test_durations::.test_durations is not valid JSON -- falling back to count-based split."
+            else
+              echo "No .test_durations baseline -- falling back to count-based split."
+            fi
+          fi
+
       - name: Run remainder (shard ${{ matrix.shard }}/3, duration-balanced if baseline present)
         shell: bash
         timeout-minutes: 35
         run: |
           durations=()
-          if [ -f .test_durations ]; then
+          if [ "${{ steps.durations.outputs.usable }}" = "true" ]; then
             durations=(--durations-path=.test_durations --splitting-algorithm=least_duration)
-            echo "Using .test_durations baseline ($(python -c 'import json,sys;print(len(json.load(open(".test_durations"))))') entries)."
-          else
-            echo "No .test_durations baseline -- falling back to count-based split."
           fi
           # `bash -eo pipefail` (from `shell: bash`) keeps pytest's exit status
           # authoritative over `tee`; `-a` appends to the same per-cell log the
