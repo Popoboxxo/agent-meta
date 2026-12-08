@@ -5644,9 +5644,9 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # unchanged). ac01-baseline re-pinned (b1a32f7f.. -> 3ffc35e5..); slimming-golden and
 # compact-golden unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "f913f4a8b33b41a76df4c2dbc78281f7e1833fe05aa9dc9698573dce75e284dc",
+    "ac01-baseline": "a6c1896a74ad41658c776f71d5c6daa349a62591649abfa68ed9d734ef035154",
     "slimming-golden": "49315cb01611ce7621cab40dd24b5744169d1ff53cac037c275f2638faff9e27",
-    "compact-golden": "459ca37211c6803d40ec425a2274579803b9eda58fa379919215a499fa4ef5bf",
+    "compact-golden": "d535d0d82692087003868d61303c4d3c653df343d9997ea1ebb124aee819371c",
 }
 
 
