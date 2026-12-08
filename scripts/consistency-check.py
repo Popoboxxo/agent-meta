@@ -40,6 +40,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 
 _AGENT_META_ROOT = _SCRIPTS_DIR.parent
 
+from lib.artifact_locations import resolve_artifact_locations
 from lib.consistency.artifact_contracts import check_artifact_contracts
 from lib.consistency.artifact_locations import check_artifact_locations
 from lib.consistency.commands import check_command_frontmatter, check_duplicate_commands
@@ -53,6 +54,7 @@ from lib.consistency.crossrefs import (
     check_schema_refs,
 )
 from lib.consistency.depth_coherence import check_depth_coherence
+from lib.consistency.doc_index import check_doc_index_for_project
 from lib.consistency.docs import (
     check_readme_docs_index,
     check_sync_cli_docs,
@@ -301,6 +303,25 @@ def run_checks(
         findings.extend(check_sync_cli_docs(_AGENT_META_ROOT))
         findings.extend(check_ui_help_mappings(_AGENT_META_ROOT))
         findings.extend(check_readme_docs_index(_AGENT_META_ROOT))
+
+        # Doc-index freshness (Issue #1314, Spec IC-1314-5): per-directory
+        # index policy from rules/1-generic/doc-index-freshness.md. First
+        # introduction is report-only -- ERRORs are printed as WARNINGs marked
+        # `[report-only]` until the backfill slice flips them to ERROR. The
+        # check self-skips when the configured index mode is `off` or the
+        # knowledge engine owns indexing (IC-1314-3); --index in the standalone
+        # CLI always wins.
+        try:
+            _matrix = resolve_artifact_locations(
+                project_config or {}, _AGENT_META_ROOT, project_root or root)
+            _legacy_patterns = tuple(_matrix.legacy) + tuple(_matrix.unmanaged)
+        except Exception:  # noqa: BLE001 - the index check must not crash on matrix errors
+            _legacy_patterns = ()
+        findings += check_doc_index_for_project(
+            project_root or root,
+            legacy_patterns=_legacy_patterns,
+            report_only=True,
+        )
 
         # Context size guard (issue #540, C2): warn on oversized generated
         # provider context files without acknowledgment (WARNING only).
