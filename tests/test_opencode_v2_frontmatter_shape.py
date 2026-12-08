@@ -94,7 +94,7 @@ _ALLOWED_KEYS = frozenset({
     "request",
 })
 
-#: AC-6: sha256 of the v1 `orchestrator` render at template version **8.12.8**.
+#: AC-6: sha256 of the v1 `orchestrator` render at template version **8.13.0**.
 #:
 #: This is a *template-state* pin, not a leak detector. The v1 surface is frozen
 #: by contract (spec E13, `config/ai-providers.yaml:434-438`/`:548-550`), but
@@ -117,12 +117,16 @@ _ALLOWED_KEYS = frozenset({
 #:   `docs/specs/2026-12-08-orchestrator-handback-waiting-spec.md`). Same
 #:   situation as 8.12.8: the v1 render evaluates the `{{else}}` branch, so
 #:   only the raw conditional source differs, no version bump was made.
+#: - 8.13.0 (`80c8b9b2…`): the #1176 rebaseline PR bumps the orchestrator
+#:   version for the waiting-handback contract (8.12.8 -> 8.13.0, Minor:
+#:   additive, capability-gated). Compared to the entry above this is the
+#:   version pin only; the v1 render still evaluates the `{{else}}` branch.
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "f3cba321e39ef0aa9a298727fcfd79d6fcd7da5e29d60f9c40d6de854a840510"
+    "80c8b9b2e55e29a58f49b848160f97f388f2fcb3b1597a3c8d71795702fca8bf"
 )
 
 
@@ -280,7 +284,7 @@ def test_ac1464_5_prompt_mode_appears_exactly_where_the_template_has_it(tmp_path
 
 
 def test_ac1464_6_v1_render_is_byte_frozen(tmp_path):
-    """AC-6: the v1 render is pinned for the CURRENT template state (8.12.8).
+    """AC-6: the v1 render is pinned for the CURRENT template state (8.13.0).
 
     Read the failure message as two questions, in this order:
 

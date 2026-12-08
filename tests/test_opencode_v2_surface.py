@@ -5648,10 +5648,15 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # provider with `subagent-background: always`; a6c1896a.. -> f4b820b0..). slimming-golden
 # and compact-golden unchanged (verified with _fixture_tree_sha256). Log:
 # `tests/test_ac01_render_identity.py`.
+# #1176 PR2 (orchestrator 8.12.8 -> 8.13.0, version-pin-only rebaseline): ac01-baseline
+# re-pinned per entry (9 of 1239 hashes: the orchestrator artifact of every provider,
+# 0 added/removed; f4b820b0.. -> 5b597bdd..). slimming-golden (49315cb0.. -> 4dd17d18..)
+# and compact-golden (d535d0d8.. -> 6980128f..) re-pinned: both moved by the two release
+# pins only. Log: `tests/test_ac01_render_identity.py`.
 _FIXTURE_TREES = {
-    "ac01-baseline": "f4b820b097b04bb0b778f306fadc1414272754fbecb838d669f9bb99054ad3fd",
-    "slimming-golden": "49315cb01611ce7621cab40dd24b5744169d1ff53cac037c275f2638faff9e27",
-    "compact-golden": "d535d0d82692087003868d61303c4d3c653df343d9997ea1ebb124aee819371c",
+    "ac01-baseline": "5b597bddd9327f0e4af4aad56cc2c251737030ee563b9f768d89572b7a808b69",
+    "slimming-golden": "4dd17d1880d6a3ffb4e8d59b839bb58cba8c9ba3647aee1b60b5de4f6b3df56b",
+    "compact-golden": "6980128f16a8b0a7e1c519bd3792fea40aa141daee9a5faaebec935075daf696",
 }
 
 
