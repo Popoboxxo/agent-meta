@@ -172,6 +172,12 @@ presets:
     artifact-locations:
       channel: skill
       skill-description: "Use when deciding where any project artifact is written — 23-class output-location matrix, files/inline/off modes, naming and role output targets (issue #1186)."
+    # Doc-index freshness (issue #1314): per-directory index policy + the
+    # reusable doc-index-check guard. Lazy so the policy table stays out of
+    # the always-on context.
+    doc-index-freshness:
+      channel: skill
+      skill-description: "Use when adding or moving pages under docs/ or updating docs/INDEX.md — covers the per-directory index policy (indexed/aggregate/exempt) and the doc-index-check CLI."
     # Key = stripped output stem (rules.py:141 strips the platform prefix
     # "hacs-" from rules/2-platform/hacs-integration-development.md).
     integration-development:
