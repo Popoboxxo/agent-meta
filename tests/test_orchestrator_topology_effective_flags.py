@@ -32,6 +32,13 @@ Rebaseline (issue #1414, commit f250b454): the Opencode capability
 #1176 wait-strategy line in the Opencode render; exactly those two body lines
 were re-pinned in ``orchestrator.unset-derived-subagent.opencode.md`` and
 ``orchestrator.derived-primary.opencode.md`` (frontmatter pins unchanged).
+Rebaseline (#1176 waiting-handback contract, 2026-12-08): the Opencode render
+gained the waiting-handback text (§7 barrier rules 3/4, wait strategy, output
+contract block); the four changed/added body hunks were re-pinned in
+``orchestrator.unset-derived-subagent.opencode.md`` (frontmatter and provenance
+pins unchanged) and ``orchestrator.derived-primary.opencode.md`` (full render).
+No other provider golden changed (``subagent-background: always`` is
+Opencode-only).
 
 Run: python3 -m pytest tests/test_orchestrator_topology_effective_flags.py -q
 """

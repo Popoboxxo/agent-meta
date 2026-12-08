@@ -374,6 +374,19 @@ _PROVIDERS = ALL_PROVIDERS
 #     for consistency so component and aggregate pins agree.
 #   * Changelog: below the 4 KB tolerance for the non-roster providers
 #     (Continue/Copilot/Gemini rules +186..213 B), still re-pinned.
+#
+# RE-PIN (#1176 waiting-handback contract, 2026-12-08, orchestrator 8.12.8,
+# spec docs/specs/2026-12-08-orchestrator-handback-waiting-spec.md): measured
+# with `scripts/measure_context_repin.py --profile full` (the fixture's own
+# helper), never extrapolated. The new HANDOFF_STATE contract (§7 barrier
+# rules, wait strategy, output contract) renders only for providers with
+# `subagent-background: always` (Opencode in the matrix), so exactly one entry
+# exceeds its 4 KB tolerance and is re-pinned:
+#   * orchestrator: Opencode 36,176 -> 38,121 (+1,945). New ceiling
+#     38,121 + 4,096 = 42,217.
+# Opencode/always-loaded 658,159 -> 660,366 (+2,207) and harness-roster
+# 626,891 -> 629,067 (+2,176) follow the same cause but stay inside their
+# existing tolerance, so their pins are unchanged on purpose.
 _IST_FULL: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 656674, "entry-file": 2661, "harness-roster": 630372, "orchestrator": 36362, "rules": 23641},
     "Codex": {"always-loaded": 654657, "entry-file": 30333, "harness-roster": 624324, "orchestrator": 36294},
@@ -382,7 +395,7 @@ _IST_FULL: Dict[str, Dict[str, int]] = {
     "Gemini": {"always-loaded": 38976, "entry-file": 38976, "orchestrator": 43779},
     "KimiCode": {"always-loaded": 661918, "entry-file": 30350, "harness-roster": 631568, "orchestrator": 36911},
     "Mammouth": {"always-loaded": 657087, "entry-file": 30346, "harness-roster": 626741, "orchestrator": 35282},
-    "Opencode": {"always-loaded": 658159, "entry-file": 31268, "harness-roster": 626891, "orchestrator": 36176},
+    "Opencode": {"always-loaded": 658159, "entry-file": 31268, "harness-roster": 626891, "orchestrator": 38121},
     "ZCode": {"always-loaded": 659783, "entry-file": 31245, "harness-roster": 628538, "orchestrator": 35550},
 }
 
@@ -693,6 +706,16 @@ def test_ac07_missing_ceiling_is_a_violation():
 # Opencode) and `harness-roster` (+4,911) exceed the 4 KB tolerance; entry-file,
 # orchestrator and rules move inside it and are re-pinned so component and
 # aggregate pins agree.
+#
+# RE-PIN (#1176 waiting-handback contract, 2026-12-08, orchestrator 8.12.8,
+# spec docs/specs/2026-12-08-orchestrator-handback-waiting-spec.md): measured
+# with `scripts/measure_context_repin.py --profile compact`, never
+# extrapolated. Same cause as the `full` re-pin above; exactly one entry
+# exceeds the tolerance and is re-pinned:
+#   * orchestrator: Opencode 33,816 -> 35,761 (+1,945). New ceiling
+#     35,761 + 4,096 = 39,857.
+# Opencode/always-loaded 630,024 -> 632,194 (+2,170) and harness-roster
+# 624,543 -> 626,713 (+2,170) follow but stay inside tolerance (pins unchanged).
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 654246, "entry-file": 2611, "harness-roster": 627994, "orchestrator": 33972, "rules": 23641},
     "Codex": {"always-loaded": 626402, "entry-file": 4555, "harness-roster": 621847, "orchestrator": 33805},
@@ -701,7 +724,7 @@ _IST_COMPACT: Dict[str, Dict[str, int]] = {
     "Gemini": {"always-loaded": 12096, "entry-file": 12096, "orchestrator": 37104},
     "KimiCode": {"always-loaded": 633716, "entry-file": 4565, "harness-roster": 629151, "orchestrator": 34482},
     "Mammouth": {"always-loaded": 628928, "entry-file": 4563, "harness-roster": 624365, "orchestrator": 32894},
-    "Opencode": {"always-loaded": 630024, "entry-file": 5481, "harness-roster": 624543, "orchestrator": 33816},
+    "Opencode": {"always-loaded": 630024, "entry-file": 5481, "harness-roster": 624543, "orchestrator": 35761},
     "ZCode": {"always-loaded": 631585, "entry-file": 5468, "harness-roster": 626117, "orchestrator": 33117},
 }
 
