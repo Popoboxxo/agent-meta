@@ -229,6 +229,12 @@ presets:
 rule-gates:
   spec-plan-workflow:
     requires: spec-plan-workflow.enabled
+  # Doc-index freshness reads `spec-plan-workflow.index.*`; gating on the
+  # workflow keeps the rule out of projects that do not use that index
+  # configuration (and keeps the shared Codex/Gemini AGENTS.md entry file
+  # under Codex's 32 KiB hard cap there).
+  doc-index-freshness:
+    requires: spec-plan-workflow.enabled
   brainstorming-gate:
     requires: spec-plan-workflow.enabled
   writing-plans:

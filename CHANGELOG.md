@@ -61,8 +61,9 @@
   1 error, 2 CLI error) reuses the existing `spec-plan-workflow.index` /
   `knowledge-engine.okf.auto-index` surface for its self-skip; `--index` always wins.
   `scripts/consistency-check.py` wires it in report-only (ERRORs printed as WARNINGs marked
-  `[report-only]`) until the dogfood backfill slice flips it to ERROR. Re-pinned the full and
-  compact context-budget Ist-values (the rule is embedded under the default preset).
+  `[report-only]`) until the dogfood backfill slice flips it to ERROR. The rule is gated on
+  `spec-plan-workflow.enabled` (the workflow that owns `index.mode`/`fallback-index`), so
+  projects without that workflow are unchanged.
 - **Orchestrator waiting-handback contract (#1176).** A subagent report is now classified
   instead of blindly counted as completion: with `subagent-background: always` (Opencode
   today) every orchestrator report starts with exactly one state line
