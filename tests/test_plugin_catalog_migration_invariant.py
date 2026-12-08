@@ -30,7 +30,10 @@ _LEGACY_MCP = {
 _LEGACY_TOOLS = yaml.safe_load((_FIX / "external-tools-registry.yaml").read_text(encoding="utf-8"))["external-tools"]
 
 # Keys the catalog adds on top of the legacy schema (ignored by all renderers).
-_ADDED_KEYS = {"kind", "origin-type", "availability-probe", "binary", "external-plugin-id-prefix"}
+_ADDED_KEYS = {
+    "kind", "origin-type", "availability-probe", "binary",
+    "external-plugin-id-prefix", "plugin-preferred",
+}
 
 # Tool-list key rename (SPEC-REQOGNILOOM-ACTIVATION-2026-12-07 IC-1/IC-2): the
 # catalog now says ``allowed_tools``/``blocked_tools``. The frozen legacy
@@ -70,8 +73,14 @@ def test_mcp_entry_data_is_byte_identical():
         migrated = {k: v for k, v in mcp[name].items() if k not in _ADDED_KEYS}
         expected = _normalize_tools(legacy_def)
         if name in _MIGRATED_TOOL_SURFACE:
-            migrated = {k: v for k, v in migrated.items() if k != "tools"}
-            expected = {k: v for k, v in expected.items() if k != "tools"}
+            # PR C (IC-7/AC-16) also rewrites ``agent-hint`` into a domain guide
+            # and adds ``plugin-preferred``; both are intentional migrations.
+            migrated = {
+                k: v for k, v in migrated.items() if k not in ("tools", "agent-hint")
+            }
+            expected = {
+                k: v for k, v in expected.items() if k not in ("tools", "agent-hint")
+            }
             assert set(mcp[name]["tools"]) == {"allowed_tools", "blocked_tools"}
         assert migrated == expected, f"{name} data drifted from legacy registry"
 

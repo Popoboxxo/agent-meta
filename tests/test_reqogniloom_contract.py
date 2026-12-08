@@ -73,7 +73,9 @@ def test_agent_hint_no_longer_asks_for_both_variable_sets(server):
     hint = server["agent-hint"]
     assert "REQOGNILOOM_MCP_URL" not in hint
     assert "beide Variablen" not in hint
-    assert "duplicate-plugin" in hint
+    # IC-1/AC-16 (PR C): the duplicate-binding paragraph moved out of the skill
+    # body — the selection is handled technically (mcp.plugin-preferred).
+    assert "duplicate-plugin" not in hint
 
 
 def test_emitter_rewrites_deprecated_placeholder_in_emitted_file(tmp_path):

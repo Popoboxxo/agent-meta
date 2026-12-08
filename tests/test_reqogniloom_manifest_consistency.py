@@ -12,6 +12,7 @@ Run: python3 -m pytest tests/test_reqogniloom_manifest_consistency.py -q
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from lib.consistency.mcp_tool_domains import (  # noqa: E402
 )
 from lib.consistency.report import Severity  # noqa: E402
 from lib.mcp_manifest import MANIFEST_DIR, domains, load_manifest  # noqa: E402
+from lib.mcp import _generate_rule_content  # noqa: E402
 from lib.roles import load_roles_config  # noqa: E402
 
 SERVER = "reqogniloom"
@@ -281,3 +283,61 @@ def test_declared_domain_list_matches_the_guide_table_source():
     assert set(SIX) <= set(roles)
     for role in SIX:
         assert roles[role]["mcp-servers"] == [SERVER]
+
+
+# --- AC-16: the lazy skill stays lazy and never drifts from the manifest ----
+
+LAZY_RULES = _REPO_ROOT / "rules" / "1-generic" / "use-lazy-rules.md"
+_BACKTICK_TOKEN_RE = re.compile(r"`([^`\n]+)`")
+_TOOL_TOKEN_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
+_DOMAIN_TOKEN_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+def test_lazy_rules_keep_the_reqogniloom_row():
+    """AC-16: 318 tools must not enter the always-on context window."""
+    text = LAZY_RULES.read_text(encoding="utf-8")
+    row = re.search(r"^\|\s*mcp-reqogniloom\s*\|", text, re.MULTILINE)
+    assert row, "the mcp-reqogniloom row must stay in the lazy-load table"
+    row_line = text[row.start():text.find("\n", row.start())]
+    assert "SKILL.md" not in row_line  # the row points at the skill, not inline
+
+
+def test_agent_hint_names_only_manifest_domains():
+    """Every backticked domain of the hint exists in the vendored manifest."""
+    hint = CATALOG["plugins"][SERVER]["agent-hint"]
+    tokens = _BACKTICK_TOKEN_RE.findall(hint)
+    named = {token for token in tokens if _DOMAIN_TOKEN_RE.match(token)}
+    known = set(domains(load_manifest(_REPO_ROOT, SERVER)))
+    assert named, "the hint must name the tool domains"
+    assert named <= known, f"unknown domains in the agent-hint: {named - known}"
+    # Every tool token in the hint must be a manifest tool, never a typo.
+    tools = set(_TOOL_TOKEN_RE.findall(" ".join(tokens)))
+    manifest_tools = {
+        tool["name"] for tool in load_manifest(_REPO_ROOT, SERVER)["tools"]
+    }
+    assert tools <= manifest_tools, tools - manifest_tools
+
+
+def test_agent_hint_covers_every_role_domain():
+    """The guide maps tasks to the six role sets, so all their domains appear."""
+    hint = CATALOG["plugins"][SERVER]["agent-hint"]
+    tokens = set(_BACKTICK_TOKEN_RE.findall(hint))
+    roles = load_roles_config(_REPO_ROOT)["roles"]
+    for role in SIX:
+        for domain in roles[role]["mcp-tool-domains"][SERVER]:
+            assert domain in tokens, f"{role} domain '{domain}' missing from hint"
+
+
+def test_generated_skill_body_has_no_individual_tool_table():
+    """AC-16: the generated body carries prose and the block list, no tool table."""
+    entry = dict(CATALOG["plugins"][SERVER])
+    body = _generate_rule_content(SERVER, entry)
+    assert "## Erlaubte Tools" not in body
+    assert not [line for line in body.splitlines() if line.startswith("|")]
+    # Tool-shaped backtick tokens may only be blocked tools (IC-2).
+    tokens = set(_BACKTICK_TOKEN_RE.findall(body))
+    tools = {token for token in tokens if _TOOL_TOKEN_RE.match(token)}
+    assert tools <= set(entry["tools"]["blocked_tools"]), (
+        tools - set(entry["tools"]["blocked_tools"])
+    )
+
