@@ -1,4 +1,4 @@
-"""``--validate`` check ``hook-target`` (#1430, IC-2).
+"""``--validate`` checks for hook targets and event maps (#1430, IC-2/IC-4).
 
 Compares the product a provider's hook registration artifact is written for
 against the product its ``hook_protocol`` belongs to
@@ -23,8 +23,14 @@ sync's warning), and malformed input never raises.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Mapping
 
+from ..hooks import (
+    NON_RUNTIME_HOOK_EVENTS,
+    collect_hook_sources,
+    parse_hook_metadata,
+)
 from ..providers import HOOK_PROTOCOL_PRODUCT
 from ..surface_view import UnknownSurfaceProfile, effective_entry, selected_surface_profile
 from .report import Finding, Severity
@@ -77,4 +83,107 @@ def check_hook_targets(
             f"Register the hooks where {product!r} reads them, or align "
             f"hook_product with the protocol's product ({expected!r}).",
         ))
+    return findings
+
+
+def check_hook_event_maps(
+    config: object,
+    provider_config: object,
+    agent_meta_root: Path,
+    config_label: str = "project.yaml",
+) -> list[Finding]:
+    """Validate every effective ``hook_event_map`` (issue #1430, IC-4).
+
+    ``hook_event_map`` maps an agent-meta runtime event to the provider event
+    name the writer must register instead. No map is shipped yet (PR B ships
+    the validation only), so the key is checked only when present -- today's
+    registry stays finding-free. The canonical agent-meta event set is derived
+    from the hook sources' own ``# event:`` metadata minus
+    :data:`lib.hooks.NON_RUNTIME_HOOK_EVENTS`, never from a second list.
+
+    Severity is always ``WARNING``: until the writer exists (PR C) a bad map
+    cannot mis-register anything. An absent (or explicitly ``null``) map is
+    the unset convention from :mod:`lib.surface_view` and yields no finding.
+    Malformed input never raises.
+    """
+    config = config if isinstance(config, Mapping) else {}
+    if not isinstance(provider_config, Mapping):
+        return []
+    platforms = config.get("platforms", [])
+    canonical = _canonical_runtime_events(
+        agent_meta_root, platforms if isinstance(platforms, list) else [])
+    findings: list[Finding] = []
+    for provider in sorted(provider_config, key=str):
+        entry = provider_config.get(provider)
+        if not isinstance(entry, Mapping) or entry.get("has_hooks") is not True:
+            continue
+        try:
+            profile_name = selected_surface_profile(str(provider), config, entry)
+        except UnknownSurfaceProfile:
+            # The surface-profile check reports the unknown selection.
+            continue
+        effective = effective_entry(entry, profile_name)
+        findings.extend(
+            _event_map_findings(str(provider), effective, canonical, config_label))
+    return findings
+
+
+def _canonical_runtime_events(agent_meta_root: Path, platforms: list[str]) -> set[str]:
+    """Canonical agent-meta runtime event names (issue #1430, IC-4).
+
+    Derived from the ``# event:`` header of every collected hook source,
+    minus :data:`lib.hooks.NON_RUNTIME_HOOK_EVENTS` (``Manual`` is invoked
+    explicitly, never registered) -- there is deliberately no second
+    hardcoded event list.
+    """
+    events: set[str] = set()
+    for source_path, _ in collect_hook_sources(agent_meta_root, platforms):
+        event = parse_hook_metadata(source_path.read_text(encoding="utf-8")).get("event")
+        if event:
+            events.add(event)
+    return events - NON_RUNTIME_HOOK_EVENTS
+
+
+def _event_map_findings(
+    provider: str, entry: Mapping, canonical: set[str], config_label: str
+) -> list[Finding]:
+    """Findings for one provider's effective ``hook_event_map`` value."""
+    if "hook_event_map" not in entry:
+        return []
+    raw = entry.get("hook_event_map")
+    if raw is None:
+        return []  # explicit unset (surface_view convention): nothing to check
+    if not isinstance(raw, Mapping):
+        return [Finding(
+            Severity.WARNING,
+            CHECK_HOOK_TARGET,
+            config_label,
+            f"{CHECK_HOOK_TARGET}: {provider}: hook_event_map must be a mapping "
+            f"of agent-meta event -> provider event string, got "
+            f"{type(raw).__name__} {raw!r}",
+            "Declare hook_event_map as a YAML mapping, e.g. "
+            "``PreToolUse: <provider event>``.",
+        )]
+    findings: list[Finding] = []
+    known = ", ".join(sorted(canonical)) or "(none)"
+    for event, target in raw.items():
+        if not isinstance(event, str) or event not in canonical:
+            findings.append(Finding(
+                Severity.WARNING,
+                CHECK_HOOK_TARGET,
+                config_label,
+                f"{CHECK_HOOK_TARGET}: {provider}: hook_event_map key "
+                f"{event!r} is not an agent-meta runtime event (known: {known})",
+                "Use an event declared by a hook source (see hooks/*/ "
+                "``# event:`` headers) or remove the entry.",
+            ))
+        if not isinstance(target, str) or not target.strip():
+            findings.append(Finding(
+                Severity.WARNING,
+                CHECK_HOOK_TARGET,
+                config_label,
+                f"{CHECK_HOOK_TARGET}: {provider}: hook_event_map[{event!r}] "
+                f"must be a non-empty string, got {target!r}",
+                "Name the provider event this agent-meta event maps to.",
+            ))
     return findings

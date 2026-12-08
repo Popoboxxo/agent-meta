@@ -188,6 +188,41 @@ def test_antigravity_protocol_unregistered_hook_is_still_flagged(tmp_path):
     assert findings[0].check == "hooks.enabled-but-not-registered"
 
 
+def test_gemini_cli_protocol_registration_is_read_from_settings_file(tmp_path):
+    """#1430 IC-7: the event-keyed `hooks` block in settings_file is the
+    registration artifact for GEMINI_CLI_HOOK_PROTOCOL -- a deployed hook
+    registered there is not flagged, and an unregistered one is."""
+    import json
+
+    from lib.providers import GEMINI_CLI_HOOK_PROTOCOL
+
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _write_source(agent_meta_root, "my-guard.sh", enabled="true")
+    hooks_dir = project_root / ".gemini" / "hooks"
+    hooks_dir.mkdir(parents=True)
+    (hooks_dir / ".agent-meta-managed").write_text("my-guard.sh\n", encoding="utf-8")
+    (hooks_dir / "my-guard.sh").write_text(_HOOK_SOURCE.format(enabled="true"), encoding="utf-8")
+    settings = project_root / ".gemini" / "settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    provider_config = {"Gemini": {
+        "hooks_dir": ".gemini/hooks",
+        "settings_file": ".gemini/settings.json",
+        "hook_protocol": GEMINI_CLI_HOOK_PROTOCOL,
+    }}
+
+    settings.write_text(json.dumps({"hooks": {"BeforeTool": [
+        {"hooks": [{"type": "command", "command": "bash .gemini/hooks/my-guard.sh"}]}]}}),
+        encoding="utf-8")
+    findings = check_hook_enablement_consistency(project_root, agent_meta_root, _CONFIG, provider_config)
+    assert findings == [], findings
+
+    settings.write_text(json.dumps({"hooks": {}}), encoding="utf-8")
+    findings = check_hook_enablement_consistency(project_root, agent_meta_root, _CONFIG, provider_config)
+    assert len(findings) == 1
+    assert findings[0].check == "hooks.enabled-but-not-registered"
+
+
 def test_project_yaml_opt_in_override_is_respected(tmp_path):
     agent_meta_root = tmp_path / "agent-meta"
     project_root = tmp_path / "project"

@@ -14,6 +14,7 @@ source bump keeps running the old script version indefinitely, unnoticed.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Mapping
 
 from ..hooks import (
     CLAUDE_HOOKS_DIR,
@@ -23,6 +24,7 @@ from ..hooks import (
     parse_hook_settings_command,
 )
 from ..io import read_json_lenient
+from ..providers import GEMINI_CLI_HOOK_PROTOCOL
 from ..viz import viz_log_required
 from .report import Finding, Severity
 
@@ -205,13 +207,17 @@ def _registered_hook_stems(
     The registration ARTIFACT and format are provider-agnostic: they follow
     the provider's ``hook_protocol`` capability flag, mirroring sync's own
     ``_HOOK_REGISTRATION_WRITERS`` dispatch (lib/hooks.py) rather than
-    assuming Claude's settings.json shape for everyone. Two protocols exist
-    today; an unknown/absent protocol falls back to the same default sync
+    assuming Claude's settings.json shape for everyone. Three protocols are
+    understood; an unknown/absent protocol falls back to the same default sync
     uses (``claude-code-json``), so a new provider speaking an already
     implemented protocol needs zero changes here.
 
     - ``antigravity-hooks-json``: hooks live in ``hooks_config_file`` as
       top-level keys (the hook-name stem itself).
+    - ``gemini-cli-settings-json`` (:data:`lib.providers.GEMINI_CLI_HOOK_PROTOCOL`,
+      internal until PR C): an event-keyed ``hooks`` block in
+      ``settings_file``; the stem is derived from the command string like the
+      Claude form.
     - ``claude-code-json`` (and the default): hooks are ``bash
       <hooks_dir>/<file>`` command strings inside ``settings_file``'s
       ``hooks`` block; the stem is derived from ``<file>``.
@@ -235,8 +241,30 @@ def _registered_hook_stems(
     data = read_json_lenient(settings_path)
     if not isinstance(data, dict):
         return set()
+    hooks_block = data.get("hooks", {})
+    if protocol == GEMINI_CLI_HOOK_PROTOCOL:
+        # The Gemini CLI reader is defensive end-to-end: malformed settings are
+        # the writer's error path (IC-5), never a --validate crash -- including
+        # nested shapes like {"hooks": {"BeforeTool": [{"hooks": 3}]}}. The
+        # Claude branch keeps its historical behavior (not changed by PR B).
+        if not isinstance(hooks_block, dict):
+            return set()
+        try:
+            return _stems_from_event_entries(hooks_block, hooks_dir_rel)
+        except (AttributeError, TypeError):
+            return set()
+    return _stems_from_event_entries(hooks_block, hooks_dir_rel)
+
+
+def _stems_from_event_entries(event_entries_by_event: Mapping, hooks_dir_rel: str) -> set[str]:
+    """Stems of registered hook commands in an event-keyed ``hooks`` block.
+
+    Shared by the Claude and Gemini CLI settings protocols: both nest
+    ``{"<event>": [{"hooks": [{"command": ...}]}]}`` -- only the event
+    vocabulary differs, and the command parser is vocabulary-free.
+    """
     stems: set[str] = set()
-    for event_entries in data.get("hooks", {}).values():
+    for event_entries in event_entries_by_event.values():
         if not isinstance(event_entries, list):
             continue
         for entry in event_entries:

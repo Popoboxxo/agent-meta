@@ -5,6 +5,7 @@ Covers the version-drift comparison between a project's deployed hook copy
 version match, version mismatch (WARNING), missing deployed file, and a
 missing ``.agent-meta-managed`` index (nothing to compare against).
 """
+import json
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from lib.consistency.hook_drift import (
     check_stale_deployed_hooks,
 )
 from lib.consistency.report import Severity
+from lib.providers import GEMINI_CLI_HOOK_PROTOCOL
 
 _HOOK_SOURCE = """\
 #!/bin/bash
@@ -138,6 +140,85 @@ def test_registered_hook_stems_ignores_underscore_metadata_keys(tmp_path):
 
     assert stems == {"orchestrator-guard"}
     assert "_agent-meta" not in stems
+
+
+# --- Gemini CLI settings protocol (#1430, IC-7) -----------------------------
+
+_GEMINI_CLI_PROVIDER = {
+    "hooks_dir": ".gemini/hooks",
+    "settings_file": ".gemini/settings.json",
+    "hook_protocol": GEMINI_CLI_HOOK_PROTOCOL,
+}
+
+
+def _write_gemini_settings(project_root: Path, document) -> None:
+    d = project_root / ".gemini"
+    d.mkdir(parents=True, exist_ok=True)
+    text = document if isinstance(document, str) else json.dumps(document)
+    (d / "settings.json").write_text(text + "\n", encoding="utf-8")
+
+
+def test_gemini_cli_settings_branch_reads_event_keyed_hooks(tmp_path):
+    """An event-keyed `hooks` block in settings_file yields the registered
+    stems; foreign commands and non-hook keys are ignored."""
+    project_root = tmp_path / "project"
+    _write_gemini_settings(project_root, {
+        "mcpServers": {"server": {}},
+        "hooks": {
+            "BeforeTool": [
+                {"matcher": "*", "hooks": [
+                    {"type": "command", "command": "bash .gemini/hooks/my-guard.sh"},
+                    {"type": "command", "command": "echo foreign"},
+                ]},
+            ],
+            "AfterTool": [
+                {"hooks": [{"type": "command",
+                            "command": 'AM_PROJECT_DIR="${P}" bash "${P}"/.gemini/hooks/other.sh'}]},
+            ],
+        },
+    })
+
+    stems = _registered_hook_stems(project_root, _GEMINI_CLI_PROVIDER, ".gemini/hooks")
+
+    assert stems == {"my-guard", "other"}
+
+
+def test_gemini_cli_settings_branch_requires_settings_file(tmp_path):
+    assert _registered_hook_stems(tmp_path, _GEMINI_CLI_PROVIDER, ".gemini/hooks") == set()
+
+
+def test_gemini_cli_settings_branch_tolerates_malformed_hooks(tmp_path):
+    """Malformed settings are the writer's error path (IC-5): no raise here,
+    including nested malformed entry shapes and a null hooks block."""
+    project_root = tmp_path / "project"
+    for document in (
+        {"hooks": None},
+        {"hooks": []},
+        {"hooks": "nope"},
+        {"hooks": {"BeforeTool": [{"hooks": None}]}},
+        {"hooks": {"BeforeTool": [{"hooks": 3}]}},
+        {"hooks": {"BeforeTool": "not-a-list"}},
+    ):
+        _write_gemini_settings(project_root, document)
+        assert _registered_hook_stems(
+            project_root, _GEMINI_CLI_PROVIDER, ".gemini/hooks") == set(), document
+    _write_gemini_settings(project_root, "{not json")
+    assert _registered_hook_stems(project_root, _GEMINI_CLI_PROVIDER, ".gemini/hooks") == set()
+
+
+def test_unknown_protocol_still_falls_back_to_the_claude_form(tmp_path):
+    """Today's behavior is unchanged: only the three known protocols branch."""
+    project_root = tmp_path / "project"
+    d = project_root / ".claude"
+    d.mkdir(parents=True)
+    (d / "settings.json").write_text(json.dumps({
+        "hooks": {"PreToolUse": [{"hooks": [
+            {"type": "command", "command": "bash .claude/hooks/fallback.sh"}]}]},
+    }), encoding="utf-8")
+    pc = {"hook_protocol": "not-a-protocol", "hooks_dir": ".claude/hooks",
+          "settings_file": ".claude/settings.json"}
+
+    assert _registered_hook_stems(project_root, pc, ".claude/hooks") == {"fallback"}
 
 
 def test_underscore_managed_hook_key_is_not_a_registration(tmp_path):

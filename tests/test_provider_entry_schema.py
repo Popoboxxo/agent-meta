@@ -123,6 +123,32 @@ def test_capabilities_are_modelled_as_string_list():
     assert schema["definitions"]["stringList"]["items"] == {"type": "string"}
 
 
+def test_hook_event_map_is_modelled_at_block_and_profile_level():
+    """#1430 IC-4: the event map is a provider key AND a surface-profile key."""
+    schema = json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
+    definitions = schema["definitions"]
+    assert definitions["providerEntry"]["properties"]["hook_event_map"] == {
+        "$ref": "#/definitions/stringMap"}
+    assert definitions["surfaceProfile"]["properties"]["hook_event_map"] == {
+        "$ref": "#/definitions/stringMap"}
+
+
+def test_gemini_entry_with_hook_event_map_is_valid():
+    """A Gemini entry carrying an event map validates at block and profile level."""
+    document = {"providers": {"Gemini": _valid_entry(
+        has_hooks=True,
+        hook_protocol="antigravity-hooks-json",
+        hook_product="gemini-cli",
+        hook_event_map={"PreToolUse": "BeforeTool"},
+        **{"surface-profiles": {"gemini-cli": {
+            "hook_product": "gemini-cli",
+            "hook_event_map": {"PreToolUse": "BeforeTool"},
+        }}},
+    )}}
+    assert _validate(document, use_jsonschema=False) == []
+    assert _validate(document, use_jsonschema=True) == []
+
+
 # --- AC-1: the shipped registry is valid -----------------------------------
 
 
