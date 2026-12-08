@@ -157,6 +157,14 @@ plugins:
     category: requirements
     enabled-by-default: false
     external-plugin-id-prefix: reqogniloom@
+    # IC-7: the server has an external-plugin sibling with the same tool
+    # surface. When the plugin is verifiably active for a provider (user-level
+    # ``enabledPlugins`` mapping of that provider's ``external_plugins_file``),
+    # the catalog entry is not emitted for that provider and one INFO
+    # ``mcp.plugin-preferred`` is logged. Undetectable activation (missing file,
+    # project/local activation) keeps today's behaviour: entry emitted,
+    # ``mcp.duplicate-plugin`` WARN.
+    plugin-preferred: true
     tools:
       blocked_tools:
       - workspace.close
@@ -179,18 +187,35 @@ plugins:
       - user.list
       - user.deactivate
       allowed_tools: []
-    agent-hint: 'ReqogniLoom ist die Single-Source-of-Truth für Requirements, Architektur und Test-Traceability. Verwende es immer, wenn du Features validieren oder Architekturentscheidungen nachvollziehen musst.
+    agent-hint: 'ReqogniLoom ist die Single-Source-of-Truth für Requirements, Architektur und Test-Traceability. Jede Rolle bindet nur ihre eigenen Tool-Domänen (Präfix-Gruppen) — nutze die Tools der Domänen, die dir zur Verfügung stehen.
 
-      requirement.query/get: Wann nutzen? Zu Beginn jeder Aufgabe, um Anforderungen und deren Kontext zu verstehen.
-      requirement.create/update/decompose/derive: Wann nutzen? Während der Planungsphase, um große Features in überprüfbare Requirements zu zerlegen.
-      architecture.*, test.*: Wann nutzen? Beim Systemdesign (Architecture) und TDD-Prozess (Tests) zur Verknüpfung mit Code.
-      traceability.query/suggest_links: Wann nutzen? Beim Code-Review oder Validator-Gate, um die REQ-Abdeckung zu validieren.
-      artifact.search/get_tree: Wann nutzen? Für tiefgreifende Recherchen über den gesamten Artefakt-Baum.
-      ai_derivation.*: Wann nutzen? Wenn du komplexe, abstrakte Requirements systematisch in technische Sub-Tasks aufschlüsseln musst.
+      Domänen nach Aufgabe (nur die deiner Rolle zugewiesene Auswahl ist gebunden):
 
-      Schreibende Tools erfordern Editor- oder Admin-Rolle. Administrative/destruktive Namespaces (admin.*, user.*, etc.) sind aus Sicherheitsgründen hart blockiert.
+      - `requirement` — Anforderungen lesen, anlegen, zerlegen. Basis jeder REQ-Rolle.
 
-      Wenn das externe Plugin UND dieser Katalog-Server aktiv sind, warnt der Sync mit mcp.duplicate-plugin. Es sollte genau eine Einbindung aktiv sein: entweder das externe Plugin oder dieser Katalog-Server.
+      - `needs` — Stakeholder-Needs erfassen und auf Anforderungen abbilden (requirements).
+
+      - `traceability` — REQ-Abdeckung prüfen, Links zu Code und Tests vorschlagen (requirements, validator).
+
+      - `test` — Testfälle ableiten und verknüpfen; für den validator nur lesend.
+
+      - `architecture` — Architekturelemente und Schnittstellen pflegen (planner, concept-specifier, concept-architect).
+
+      - `work_item` — Umsetzungsaufgaben aus Anforderungen ableiten (planner).
+
+      - `milestone` — Lieferabschnitte planen (planner).
+
+      - `glossary` — Begriffe konsistent halten (concept-specifier, knowledge-querier).
+
+      - `adr` — Architekturentscheidungen dokumentieren (concept-architect).
+
+      - `risk` — Risiken erfassen und mit Anforderungen verknüpfen (concept-architect).
+
+      - `artifact` — Artefaktbaum durchsuchen und lesen (knowledge-querier).
+
+      - `summary` — Kurzfassungen für Antworten abrufen (knowledge-querier).
+
+      Schreibende Tools erfordern die Rolle Editor oder Admin im Workspace; ohne diese Rechte antwortet der Server mit PERMISSION_DENIED. Administrative und destruktive Domänen sind server-weit gesperrt (siehe Verbotsliste).
       '
     connection:
       type: sse

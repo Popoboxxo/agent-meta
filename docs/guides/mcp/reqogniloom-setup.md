@@ -39,9 +39,11 @@ Die eingecheckten Provider-Konfigurationen referenzieren die Variablen (`${MCP_R
 
 Die drei früheren Identitätsvariablen (`…_PROJECT_ID`, `…_USER_ID`, `…_WORKSPACE_ID`) entfallen ersatzlos: Der Server liest die zugehörigen Header nicht für die Identitätsauflösung.
 
+> **Plugin-Pfad:** Das ReqogniLoom-Plugin bringt seine eigene URL-Variable `REQOGNILOOM_MCP_URL` mit. Sie ist **plugin-eigen** — agent-meta liest und schreibt sie nie und nimmt sie in keine Provider-Konfiguration auf. Auf dem Plugin-Pfad (Abschnitt 3) brauchen Sie die beiden Variablen aus diesem Abschnitt nicht; sie gelten ausschließlich für den Katalog-Pfad.
+
 ## 3. Aktivierung in `project.yaml`
 
-Fügen Sie `reqogniloom` zur expliziten Serverliste hinzu:
+**Katalog-Pfad (Fallback):** Fügen Sie `reqogniloom` zur expliziten Serverliste hinzu:
 
 ```yaml
 # .meta-config/project.yaml
@@ -51,10 +53,21 @@ mcp-servers:
 
 Oder über den Slash-Befehl (sofern unterstützt): `/add-mcp-server reqogniloom`
 
-> **Hinweis: Doppel-Einbindung (Plugin und Katalog-Server)**
+> **Hinweis: Plugin-Pfad statt Doppel-Einbindung**
 >
-> Wird ReqogniLoom sowohl als Claude-Plugin (`reqogniloom@...` in `enabledPlugins` der `~/.claude/settings.json`) als auch als Projekt-MCP-Server aus dem Katalog eingebunden, existiert der Server doppelt; `sync.py` warnt dann mit `mcp.duplicate-plugin` (gelesen wird nur die User-Ebene `~/.claude/settings.json`; eine projekt- oder lokale Plugin-Aktivierung wird nicht erkannt).
-> Aktivieren Sie genau einen Pfad: entweder das externe Plugin oder den Katalog-Server. Für den Katalog-Pfad reichen die zwei Secrets aus Abschnitt 2.
+> Ist das ReqogniLoom-Plugin im Provider installiert und auf User-Ebene aktiviert (`enabledPlugins` in `~/.claude/settings.json`), erkennt `sync.py` das ohne weitere Konfiguration: Der Katalog-Server wird für diesen Provider **nicht** emittiert und der Sync protokolliert genau eine INFO-Zeile `mcp.plugin-preferred` mit Server, Provider und gelesener Datei. Möglich macht das der Katalog-Schalter `plugin-preferred: true` am Eintrag `reqogniloom`.
+>
+> Präzedenz, stark nach schwach:
+>
+> 1. `plugins.reqogniloom.enabled: false` in `project.yaml` — Server komplett inaktiv.
+> 2. `provider-skip: [<Provider>]` im Katalog — Server für diesen Provider nicht emittiert (explizite Server-Aussage, Log-Zeile `mcp.provider-skip`).
+> 3. `plugin-preferred` — Server nicht emittiert, weil das Plugin ihn nachweislich liefert (Log-Zeile `mcp.plugin-preferred`).
+>
+> Pro (Server, Provider) gibt es genau eine Entscheidung und genau eine Log-Zeile — nie zusätzlich eine `mcp.duplicate-plugin`-Warnung.
+>
+> Ist die Plugin-Aktivierung **nicht nachweisbar** (Datei fehlt, Plugin projekt- oder lokal statt auf User-Ebene aktiviert), bleibt es beim Katalog-Pfad: Der Server wird emittiert und `sync.py` warnt mit `mcp.duplicate-plugin`, damit die Doppel-Einbindung sichtbar bleibt. Aktivieren Sie dann genau einen Pfad — für den Katalog-Pfad reichen die zwei Secrets aus Abschnitt 2.
+>
+> **Grenze des Plugin-Pfads (R4):** Das Plugin registriert den MCP-Server für die gesamte Session. Damit ist die **komplette Tool-Oberfläche** gebunden (am gepinnten Tag `1.9.0-beta.10`: 318 Tools) — die Domänen-Auswahl aus `mcp-tool-domains` wirkt ausschließlich auf dem Katalog-Pfad. Wer das Rollen-Narrowing (Abschnitt „Tool-Domänen") braucht, wählt den Katalog-Pfad und deaktiviert das Plugin für dieses Projekt.
 
 ## 4. sync.py ausführen
 

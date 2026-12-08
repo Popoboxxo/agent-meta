@@ -30,6 +30,7 @@ import json
 import re
 import shutil
 from pathlib import Path
+from typing import Mapping
 
 from .io import (
     SyncError,
@@ -40,6 +41,11 @@ from .io import (
     write_checked,
 )
 from .log import SyncLog
+from .mcp_plugin_preference import (
+    REASON_PLUGIN_PREFERRED,
+    REASON_PROVIDER_SKIP,
+    resolve_skip_decisions,
+)
 from .registry_query import (
     SECRETS_LOCAL_FILE,
     load_mcp_registry,
@@ -522,11 +528,16 @@ def _build_mcp_entries(
     *,
     resolve_interpreter: bool = False,
     mcp_entry: dict | None = None,
+    skip_decisions: Mapping[str, object] | None = None,
 ) -> dict:
     """Build a {server_name: config_dict} map for insertion into provider configs.
 
     Respects per-server provider-skip: when a server lists the current provider
     in its provider-skip list, it is omitted (e.g. Honcho plugin for Opencode).
+    ``skip_decisions`` carries the already-resolved single skip decision per
+    server (IC-7: ``provider-skip`` before plugin preference); callers that pass
+    it must not expect the skipped servers in the result, and direct callers
+    keep the provider-skip behaviour without the plugin-preference check.
     ``resolve_interpreter`` is forwarded to :func:`_build_connection_entry` and
     must only be enabled for gitignored/local outputs (#1080/D17).
     """
@@ -534,6 +545,8 @@ def _build_mcp_entries(
     for server_name in active_servers:
         server_def = registry.get(server_name)
         if not server_def:
+            continue
+        if skip_decisions is not None and server_name in skip_decisions:
             continue
         skip = server_def.get("provider-skip", [])
         if isinstance(skip, list) and provider in skip:
@@ -964,12 +977,16 @@ def generate_provider_configs(
     dry_run: bool,
     provider: str,
     allow_committed_secrets: bool = False,
+    home: Path | None = None,
 ) -> None:
     """Generate committed and local MCP provider config files.
 
     For the committed file: substitutes {{VAR}} → ${VAR} (safe env-var references).
     For the local/secrets file: substitutes {{VAR}} → actual value from secrets.local.yaml
     (only generated when secrets.local.yaml exists).
+
+    ``home`` overrides the root of the provider's user-level plugin file
+    (IC-7 detection); ``None`` resolves against the real home directory.
 
     Raises SyncError if actual secrets are found in committed content and
     allow_committed_secrets is False.
@@ -1030,6 +1047,24 @@ def generate_provider_configs(
 
     _warn_stale_mcp_servers_key(project_root, pc, committed_file, secrets_file, log, dry_run, config)
 
+    # IC-7: one skip decision per (server, provider), resolved once per sync
+    # pass. Precedence: plugins.<server>.enabled: false (absent from
+    # ``active_servers``) > provider-skip > plugin preference. Exactly one log
+    # line per decision — never a duplicate-plugin WARN on top of it.
+    skip_decisions = resolve_skip_decisions(registry, active_servers, provider, pc, home)
+    for name, decision in skip_decisions.items():
+        if decision.reason == REASON_PLUGIN_PREFERRED:
+            log.note(
+                f"mcp.plugin-preferred: {name}",
+                f"{provider} plugin active ({decision.plugin_file}); "
+                "catalog entry not emitted",
+            )
+        elif decision.reason == REASON_PROVIDER_SKIP:
+            log.note(
+                f"mcp.provider-skip: {name}",
+                f"{provider} declared in provider-skip; catalog entry not emitted",
+            )
+
     # Load secrets.local.yaml if present
     secrets_path = project_root / SECRETS_LOCAL_FILE
     secrets: dict | None = None
@@ -1045,6 +1080,7 @@ def generate_provider_configs(
         provider=provider,
         resolve_interpreter=_is_gitignored_target(safe_path(project_root, committed_file)),
         mcp_entry=mcp_entry,
+        skip_decisions=skip_decisions,
     )
     # Local/secrets outputs are gitignored by contract, so the host-local
     # interpreter fallback is safe there (#1080/D17). The committed file above
@@ -1059,6 +1095,7 @@ def generate_provider_configs(
             provider=provider,
             resolve_interpreter=True,
             mcp_entry=mcp_entry,
+            skip_decisions=skip_decisions,
         )
         if secrets
         else {}

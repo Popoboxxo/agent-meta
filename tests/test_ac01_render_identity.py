@@ -1267,6 +1267,16 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   paths only); `AC01_EXCEPTIONS` is NOT extended. AC-T4 digest re-pinned via
   `scripts/rebaseline.py`.
 
+- Release 2.0.0-beta.13 (VERSION bump 2.0.0-beta.12 -> 2.0.0-beta.13, 2026-12-08, PR #1500): only
+  version strings moved -- exactly **82 of 1239 hashes; 0 added/removed** (the seven role templates
+  that embed ``AGENT_META_VERSION`` x 9 providers, the nine copied ``project.yaml`` files, the entry
+  files ``AGENTS.md``/``CLAUDE.md``/``copilot-instructions.md``/``.continue/config.yaml`` and the
+  Claude ``context-hashes.json``). No substantive render change; ``AC01_EXCEPTIONS`` is NOT extended.
+  The manifest was regenerated with this harness's own ``--write`` helper on a clean tree and the
+  delta verified as 82 same-key single-line replacements. AC-T4: ``ac01-baseline`` ``f913f4a8..`` ->
+  ``a6c1896a..``; ``compact-golden`` (``agent-meta vX`` stamp) ``459ca372..`` -> ``d535d0d8..``;
+  ``slimming-golden`` unchanged (``49315cb0..``). Re-pin records intended output, not a test fix.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

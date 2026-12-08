@@ -2092,7 +2092,9 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
         registry=_mcp_registry, active=_mcp_active,
     ):
         _strict_findings.append(Finding(
-            Severity.ERROR if _mcp_severity == "ERROR" else Severity.WARNING,
+            # IC-7/IC-8: ``INFO`` (plugin preferred, entry deliberately not
+            # emitted) must never be promoted to a WARNING.
+            Severity.__members__.get(_mcp_severity, Severity.WARNING),
             "mcp-health.invalid", Path(config_path).name, _mcp_message,
         ))
     # #1269: hand-edited extension managed blocks; error only with --strict (Q5).

@@ -19,7 +19,6 @@ the per-project secrets/env sources, never from a provider name.
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
@@ -29,6 +28,11 @@ from urllib.parse import urlparse
 
 from .io import _load_yaml_or_json
 from .log import SyncLog
+from .mcp_plugin_preference import (
+    REASON_PLUGIN_PREFERRED,
+    active_plugin_file,
+    skip_decision,
+)
 from .mcp_provider_config import (
     _resolve_stdio_command,
     deprecated_secret_targets,
@@ -70,38 +74,38 @@ def check_external_plugin_duplicates(
     Best-effort and read-only (#1261): missing/defective files only debug-log.
     Capability-driven (``external_plugins_file`` per provider, catalog
     ``external-plugin-id-prefix``) — no provider or plugin name in code.
+
+    Since IC-7 (SPEC-REQOGNILOOM-ACTIVATION) a server that sets
+    ``plugin-preferred: true`` is not emitted for a provider whose plugin is
+    verifiably active, so there is no duplicate to warn about: the skip path
+    owns that case and logs ``mcp.plugin-preferred`` once. The WARN therefore
+    only covers entries that still emit alongside their plugin.
     """
-    home_dir = Path.home() if home is None else Path(home)
     for name in active:
         server = registry.get(name)
         prefix = server.get("external-plugin-id-prefix") if isinstance(server, dict) else None
         if not isinstance(prefix, str) or not prefix:
             continue
+        preferred = isinstance(server, dict) and server.get("plugin-preferred") is True
         for provider, cfg in provider_cfgs.items():
-            flag = cfg.get("external_plugins_file") if isinstance(cfg, Mapping) else None
-            if not isinstance(flag, Mapping):
+            plugin_file = active_plugin_file(server, cfg, home)
+            if plugin_file is None:
                 continue
-            raw_path, key = flag.get("path"), flag.get("enabled_key")
-            if not isinstance(raw_path, str) or not isinstance(key, str):
-                continue
-            # shortcut: ``~/`` only, resolved against ``home`` (not $HOME).
-            path = home_dir / raw_path[2:] if raw_path.startswith("~/") else Path(raw_path)
-            try:
-                enabled = json.loads(path.read_text(encoding="utf-8")).get(key)
-            except (OSError, ValueError, AttributeError) as exc:
-                log.debug("mcp-health", f"plugin file {path} skipped: {exc}")
-                continue
-            if not isinstance(enabled, dict):
-                continue
-            if any(isinstance(k, str) and k.startswith(prefix) and v is True
-                   for k, v in enabled.items()):
-                log.warn(
-                    f"mcp.duplicate-plugin: server '{name}' is active in the "
-                    f"catalog AND enabled as external plugin ({path}, "
-                    f"{provider}). Set `enabled: false` for '{name}' under "
-                    "`plugins:` in project.yaml or disable the plugin; "
-                    "otherwise set both env-variable sets."
+            if preferred:
+                log.debug(
+                    "mcp-health",
+                    f"server '{name}' skipped for {provider} "
+                    f"(plugin-preferred, {plugin_file})",
                 )
+                continue
+            log.warn(
+                f"mcp.duplicate-plugin: server '{name}' is active in the "
+                f"catalog AND enabled as external plugin ({plugin_file}, "
+                f"{provider}). Set `enabled: false` for '{name}' under "
+                "`plugins:` in project.yaml or disable one of the two "
+                "bindings; the catalog entry is only skipped automatically "
+                "when it sets `plugin-preferred: true`."
+            )
 
 
 def check_mcp_health(
@@ -194,6 +198,10 @@ def check_mcp_health(
 
 SEVERITY_ERROR = "ERROR"
 SEVERITY_WARNING = "WARNING"
+#: Informational finding (IC-7/IC-8 ``mcp.plugin-preferred``): a catalog server
+#: is deliberately not emitted because its plugin sibling is active. Never
+#: affects the ``--validate`` exit code.
+SEVERITY_INFO = "INFO"
 
 #: Connection opt-in for the single-credential header contract (IC-1/IC-8).
 #: Only servers that declare this value are checked; the catalog key is data,
@@ -508,6 +516,47 @@ def _active_mcp_formats(agent_meta_root: Path, config: dict) -> list[str]:
         return []
 
 
+def _plugin_preferred_findings(
+    agent_meta_root: Path, config: dict, registry: dict, active: list,
+    home: Optional[Path] = None,
+) -> list[tuple[str, str, str]]:
+    """INFO per (server, provider) whose catalog entry is skipped (IC-7/IC-8).
+
+    Pure data: active providers, their ``external_plugins_file`` capability and
+    the catalog's ``plugin-preferred`` / ``external-plugin-id-prefix``. A plugin
+    that is not verifiably active yields no finding — the entry is emitted as
+    before and the ``mcp.duplicate-plugin`` WARN stays the signal.
+
+    Fail-soft like the rest of the advisory checks: an unreadable provider
+    registry yields no findings, so ``--validate`` can never break on it.
+    """
+    try:
+        from .deactivation import get_active_providers
+        from .providers import load_providers_config
+
+        provider_config = load_providers_config(Path(agent_meta_root), config)
+        out: list[tuple[str, str, str]] = []
+        for provider in get_active_providers(config, provider_config):
+            entry = provider_config.get(provider)
+            if not isinstance(entry, Mapping):
+                continue
+            for name in active or []:
+                decision = skip_decision(
+                    str(name), registry.get(name), provider, entry, home
+                )
+                if decision is None or decision.reason != REASON_PLUGIN_PREFERRED:
+                    continue
+                out.append((
+                    str(name),
+                    SEVERITY_INFO,
+                    f"server '{name}': catalog entry not emitted for {provider} — "
+                    f"plugin active ({decision.plugin_file})",
+                ))
+        return out
+    except Exception:  # noqa: BLE001 - advisory, never breaks --validate
+        return []
+
+
 def validate_mcp_health(
     agent_meta_root: Path,
     project_root: Path,
@@ -516,6 +565,7 @@ def validate_mcp_health(
     registry: Optional[dict] = None,
     active: Optional[list] = None,
     formats: Optional[list] = None,
+    home: Optional[Path] = None,
 ) -> list[tuple[str, str, str]]:
     """Return ``(server, severity, message)`` findings for ``--validate``.
 
@@ -530,7 +580,8 @@ def validate_mcp_health(
     resolved ``mcp-config.format`` values of the active providers (``None``
     resolves them the same way) and drive the ``cwd`` capability warning
     (#814). Malformed catalog entries are skipped, so an advisory check can
-    never break ``--validate``.
+    never break ``--validate``. ``home`` overrides the root of the provider's
+    user-level plugin file for the IC-7 ``mcp.plugin-preferred`` INFO finding.
     """
     env_vars = os.environ if env is None else env
     findings: list[tuple[str, str, str]] = []
@@ -603,4 +654,9 @@ def validate_mcp_health(
         _check_secret_references(connection, secrets, env_vars, server_findings)
         for severity, message in server_findings:
             findings.append((str(name), severity, f"server '{name}': {message}"))
+    findings.extend(
+        _plugin_preferred_findings(
+            Path(agent_meta_root), config, registry, list(active or []), home
+        )
+    )
     return findings
