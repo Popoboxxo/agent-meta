@@ -19,10 +19,12 @@ if str(_REPO_ROOT / "scripts") not in sys.path:
 
 from lib.consistency.hook_target import (  # noqa: E402
     CHECK_HOOK_TARGET,
+    check_hook_event_maps,
     check_hook_targets,
 )
 from lib.consistency.report import Severity  # noqa: E402
 from lib.providers import (  # noqa: E402
+    GEMINI_CLI_HOOK_PROTOCOL,
     HOOK_PROTOCOL_PRODUCT,
     SUPPORTED_HOOK_PROTOCOLS,
     load_providers_config,
@@ -162,6 +164,127 @@ def test_malformed_config_never_raises():
         {}, {"X": {"has_hooks": True, "hook_protocol": "claude-code-json",
                    "hook_product": {"nested": "mapping"}}})
     assert "{'nested': 'mapping'}" in finding.message
+
+
+def test_gemini_cli_protocol_is_internal_until_pr_c():
+    """PR B: the drift reader understands it, but it is not a supported
+    protocol (sequence trap, spec §7A) -- adding it early would silently stop
+    hook deployment."""
+    assert GEMINI_CLI_HOOK_PROTOCOL not in SUPPORTED_HOOK_PROTOCOLS
+    assert GEMINI_CLI_HOOK_PROTOCOL not in HOOK_PROTOCOL_PRODUCT
+
+
+# ------------------------------------------------------------- event map (IC-4)
+
+def _hook_root(tmp_path: Path, *events: str) -> Path:
+    """Synthetic agent-meta checkout whose hook sources declare *events*."""
+    d = tmp_path / "agent-meta" / "hooks" / "1-generic"
+    d.mkdir(parents=True, exist_ok=True)
+    for i, event in enumerate(events):
+        (d / f"h{i}.sh").write_text(
+            f"#!/bin/bash\n# hook: h{i}\n# version: 1.0.0\n# event: {event}\nexit 0\n",
+            encoding="utf-8",
+        )
+    return tmp_path / "agent-meta"
+
+
+def _event_findings(
+    tmp_path: Path,
+    event_map,
+    *,
+    events: tuple[str, ...] = ("PreToolUse", "PostToolUse"),
+    config: dict | None = None,
+    entry: dict | None = None,
+) -> list:
+    root = _hook_root(tmp_path, *events)
+    provider_entry = dict(entry or {"has_hooks": True})
+    if event_map is not _ABSENT:
+        provider_entry["hook_event_map"] = event_map
+    return check_hook_event_maps(config or {}, {"X": provider_entry}, root)
+
+
+class _Absent:
+    """Sentinel: the hook_event_map key is not written at all."""
+
+
+_ABSENT = _Absent()
+
+
+def test_valid_event_map_has_no_findings(tmp_path):
+    assert _event_findings(
+        tmp_path, {"PreToolUse": "BeforeTool", "PostToolUse": "AfterTool"}) == []
+
+
+def test_non_mapping_event_map_is_a_warning(tmp_path):
+    (finding,) = _event_findings(tmp_path, ["PreToolUse"])
+    assert finding.severity == Severity.WARNING
+    assert finding.check == CHECK_HOOK_TARGET
+    assert "must be a mapping" in finding.message
+
+
+def test_unknown_agent_meta_event_is_a_warning(tmp_path):
+    (finding,) = _event_findings(tmp_path, {"NotAnEvent": "BeforeTool"})
+    assert finding.severity == Severity.WARNING
+    assert finding.check == CHECK_HOOK_TARGET
+    assert "not an agent-meta runtime event" in finding.message
+    # The known set is named -- derived, never a second hardcoded list.
+    assert "PreToolUse" in finding.message
+
+
+def test_non_runtime_event_is_not_a_valid_key(tmp_path):
+    """`Manual` is declared by a source but excluded from the runtime set."""
+    (finding,) = _event_findings(
+        tmp_path, {"Manual": "BeforeTool"}, events=("PreToolUse", "Manual"))
+    assert "not an agent-meta runtime event" in finding.message
+
+
+def test_canonical_events_come_from_hook_metadata(tmp_path):
+    """A new `# event:` in a hook source is valid without editing code."""
+    assert _event_findings(tmp_path, {"CustomEvent": "X"}, events=("CustomEvent",)) == []
+
+
+def test_empty_or_non_string_target_is_a_warning(tmp_path):
+    findings = _event_findings(tmp_path, {"PreToolUse": "", "PostToolUse": 3})
+    assert [f.severity for f in findings] == [Severity.WARNING, Severity.WARNING]
+    assert all("non-empty string" in f.message for f in findings)
+
+
+def test_missing_or_null_event_map_has_no_findings(tmp_path):
+    """No map is shipped in PR B: absence stays silent (AC-1430-4)."""
+    assert _event_findings(tmp_path, _ABSENT) == []
+    assert _event_findings(tmp_path, None) == []
+
+
+def test_real_registry_has_no_event_map_findings_today():
+    """F5: PR B ships no map, so the shipped registry stays finding-free."""
+    assert check_hook_event_maps(
+        {}, load_providers_config(_REPO_ROOT, {}), _REPO_ROOT) == []
+
+
+def test_event_map_is_read_from_the_selected_profile(tmp_path):
+    entry = {
+        "has_hooks": True,
+        "surface-profiles": {"p": {"hook_event_map": {"Bogus": "X"}}},
+    }
+    assert _event_findings(tmp_path, _ABSENT, entry=entry) == []
+    findings = _event_findings(
+        tmp_path, _ABSENT, entry=entry,
+        config={"provider-options": {"X": {"surface-profile": "p"}}})
+    assert len(findings) == 1
+
+
+def test_event_map_never_raises_on_malformed_input(tmp_path):
+    root = _hook_root(tmp_path, "PreToolUse")
+    assert check_hook_event_maps(None, None, root) == []
+    assert check_hook_event_maps([], "not-a-mapping", root) == []
+    assert check_hook_event_maps({}, {"X": None}, root) == []
+    # has_hooks is not exactly true: not a hook provider, nothing to check.
+    assert check_hook_event_maps(
+        {}, {"X": {"has_hooks": "yes", "hook_event_map": ["x"]}}, root) == []
+    # Non-string key + non-string target: two findings, still no raise.
+    findings = check_hook_event_maps(
+        {}, {"X": {"has_hooks": True, "hook_event_map": {1: ["x"]}}}, root)
+    assert len(findings) == 2
 
 
 # ------------------------------------------------------ provider neutrality

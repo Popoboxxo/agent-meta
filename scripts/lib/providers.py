@@ -1130,6 +1130,14 @@ def context_topology(config: Optional[dict], provider: Optional[str] = None) -> 
 # antigravity-json-adapter.sh translates between the two contracts at runtime.
 SUPPORTED_HOOK_PROTOCOLS = {"claude-code-json", "antigravity-hooks-json"}
 
+#: Gemini CLI's native settings.json hook protocol (#1430). INTERNAL for now:
+#: the drift reader understands its event-keyed ``hooks`` block (PR B), but it
+#: is deliberately NOT in SUPPORTED_HOOK_PROTOCOLS / HOOK_PROTOCOL_PRODUCT
+#: until the writer exists (PR C, sequence trap spec §7A) -- listing it early
+#: would make provider_hooks_supported() false for a profile that sets it and
+#: silently stop hook deployment.
+GEMINI_CLI_HOOK_PROTOCOL = "gemini-cli-settings-json"
+
 #: protocol -> product that reads its registration artifact (#1430, IC-3).
 #: Consumed by the `hook-target` --validate check: a provider whose effective
 #: `hook_product` differs from the product this table assigns to its

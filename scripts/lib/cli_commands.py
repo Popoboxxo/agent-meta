@@ -2023,6 +2023,12 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     from lib.consistency.hook_target import check_hook_targets
     _strict_findings += check_hook_targets(
         config, _profile_provider_config, Path(config_path).name)
+    # #1430 IC-4: hook_event_map schema against the canonical agent-meta
+    # runtime events (WARNING). No map is shipped yet (PR B), so the current
+    # registry stays finding-free.
+    from lib.consistency.hook_target import check_hook_event_maps
+    _strict_findings += check_hook_event_maps(
+        config, _profile_provider_config, agent_meta_root, Path(config_path).name)
     # #1416 9e: rendered/mapped tools outside a surface tool-allowlist (ERROR).
     from lib.consistency.surface_tool_names import check_surface_tool_names
     _strict_findings += check_surface_tool_names(
