@@ -192,13 +192,14 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (105)
+## specs (106)
 
 ### 2026-12
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [specs/2026-12-07-reqogniloom-activation-spec.md](specs/2026-12-07-reqogniloom-activation-spec.md) | ReqogniLoom-Aktivierung — Spec | APPROVED | 2026-12-07 |
+| [specs/2026-12-08-orchestrator-handback-waiting-spec.md](specs/2026-12-08-orchestrator-handback-waiting-spec.md) | Orchestrator-Handback bei offenen Background-Reports — Spec | APPROVED | 2026-12-08 |
 
 ### 2026-09
 
