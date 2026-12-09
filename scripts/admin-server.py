@@ -3864,10 +3864,20 @@ class ModelsService:
         if not registry_slugs:
             return []
         selected = [m for m in models if m.get("provider") in registry_slugs]
-        return [
-            {"id": m.get("id"), "name": m.get("name") or m.get("id"), "provider": m.get("provider")}
-            for m in selected
-        ]
+        ids_by_provider = self._registry_model_ids_by_provider()
+        out: list[dict] = []
+        for m in selected:
+            provider = str(m.get("provider") or "")
+            model_id = str(m.get("id") or "")
+            # Namespaced ids of a mixed-convention provider are extras
+            # (OpenRouter entries under ``anthropic``), not runnable model
+            # ids: offering them invites a broken ``model:`` value.
+            if (provider and model_id.startswith(f"{provider}/")
+                    and not self._is_unanimously_namespaced(
+                        ids_by_provider.get(provider, set()), provider)):
+                continue
+            out.append({"id": model_id, "name": m.get("name") or model_id, "provider": provider})
+        return out
     def _registry_model_ids_by_provider(self) -> dict[str, set[str]]:
         """Map every registry provider slug to the set of its registry ids.
 
@@ -3887,6 +3897,16 @@ class ModelsService:
             if provider and model_id:
                 out.setdefault(provider, set()).add(model_id)
         return out
+    @staticmethod
+    def _is_unanimously_namespaced(ids: set[str], provider_slug: str) -> bool:
+        """True when every registry id of ``provider_slug`` is namespaced.
+
+        A provider with even one bare id follows the canonical bare
+        convention; its namespaced ids are then provider extras (e.g.
+        OpenRouter entries under ``anthropic``), never runnable ids to offer
+        or persist. An empty id set is not namespaced.
+        """
+        return bool(ids) and all(i.startswith(f"{provider_slug}/") for i in ids)
     def _resolve_registry_model_id(
         self,
         provider_slug: str,
@@ -3901,13 +3921,13 @@ class ModelsService:
         opencode-go namespaces every id. Resolution order:
 
         1. the bare id exists in the registry for this provider → bare;
-        2. the namespaced ``<slug>/<raw>`` id exists → namespaced;
-        3. neither exists (model not synced into the registry yet) →
-           namespaced only when EVERY registry id of this provider is
-           namespaced (unanimous convention), else bare — a not-yet-synced
-           opencode-go model stays runnable (``opencode-go/<raw>``) while a
-           mixed-convention provider (anthropic) defaults to the canonical
-           bare form.
+        2. EVERY registry id of this provider is namespaced (unanimous
+           convention) → namespaced, even when the exact id is not in the
+           registry yet (a not-yet-synced opencode-go model stays runnable
+           as ``opencode-go/<raw>``);
+        3. otherwise → bare. A mixed-convention provider (anthropic) follows
+           the canonical bare convention: a namespaced OpenRouter extra is
+           never promoted, even when the bare id is missing from the registry.
 
         No provider names are hardcoded; the convention is derived entirely
         from the registry. Callers resolving many ids should pass
@@ -3922,11 +3942,9 @@ class ModelsService:
         ids = ids_by_provider.get(provider_slug, set())
         if raw_id in ids:
             return raw_id
-        namespaced = f"{provider_slug}/{raw_id}"
-        if namespaced in ids:
-            return namespaced
-        fully_namespaced = bool(ids) and all(i.startswith(f"{provider_slug}/") for i in ids)
-        return namespaced if fully_namespaced else raw_id
+        if self._is_unanimously_namespaced(ids, provider_slug):
+            return f"{provider_slug}/{raw_id}"
+        return raw_id
     def _suggestions_from_models_dev(self, provider_name: str) -> list[dict]:
         """models.dev-sourced model suggestions for ``provider_name``.
 

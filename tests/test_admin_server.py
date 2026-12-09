@@ -1568,6 +1568,47 @@ class TestMixedConventionRegistryResolution(unittest.TestCase):
                 ["opencode-go/glm-5", "opencode-go/glm-5.3"],
             )
 
+    def test_namespaced_extra_is_not_promoted_for_mixed_registry(self) -> None:
+        """A namespaced OpenRouter extra must never win over the canonical
+        bare convention of a mixed provider: the registry contains
+        'anthropic/claude-opus-5' but no bare 'claude-opus-5', yet the bare
+        id is the runnable Claude id (roles.py persists it verbatim)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, self._mixed_registry_models())
+            resolver = handler._models_service()
+            ids_by_provider = {
+                "anthropic": {
+                    "claude-sonnet-4-6",
+                    "anthropic/claude-opus-5",
+                    "anthropic/claude-opus-5:batch",
+                },
+                "opencode-go": {"opencode-go/glm-5", "opencode-go/kimi-k3"},
+            }
+            self.assertEqual(
+                resolver._resolve_registry_model_id("anthropic", "claude-opus-5", ids_by_provider),
+                "claude-opus-5",
+            )
+            # Unanimously namespaced providers keep their runnable prefix,
+            # including not-yet-synced models.
+            self.assertEqual(
+                resolver._resolve_registry_model_id("opencode-go", "glm-5.3", ids_by_provider),
+                "opencode-go/glm-5.3",
+            )
+
+    def test_registry_suggestions_do_not_offer_namespaced_extras(self) -> None:
+        """Registry-mode datalist candidates for a bare-convention provider
+        must not include its namespaced extras either: the same non-runnable
+        id must not reappear on the degraded path."""
+        ai_providers = {"providers": {"Claude": {"model-tiers": {"powerful": "claude-sonnet-4-6"}}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(
+                root, self._mixed_registry_models(), ai_providers=ai_providers)
+            ids = [m["id"] for m in handler._models_service()._suggestions_from_registry("Claude")]
+            self.assertIn("claude-sonnet-4-6", ids)
+            self.assertFalse([i for i in ids if i.startswith("anthropic/")], ids)
+
     def test_import_key_matches_collect_models_overlay_lookup(self) -> None:
         """End-to-end: an imported anthropic price must be written under the
         registry id _collect_models() looks up — with the old provider-wide
