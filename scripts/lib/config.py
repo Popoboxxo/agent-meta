@@ -270,6 +270,21 @@ _VARIABLE_FALLBACKS: dict[str, str] = {
     "COMMIT_TRAILERS_SET": "false",
     "PROJECT_LANGUAGES": "",
     "CODE_CONVENTIONS": "",
+    # Issue #1517: the always-generated project-metadata partial
+    # (templates/context/partials/project-metadata.md) renders these five in
+    # the root context file (AGENTS.md/CLAUDE.md/...) of every consumer. A
+    # minimal hand-written project.yaml sets none of them, so the literal
+    # tokens shipped into every generated context file. Neutral empty default
+    # = blank field instead of a leaked placeholder (same policy as #733);
+    # an explicit variables: entry still wins, and the platform cascade
+    # (platform._CASCADED_VARIABLE_FIELDS for PLATFORM/BUILD_COMMAND/
+    # ENTRY_POINT_PATTERN) runs later in build_variables() and overrides the
+    # fallback when a platform-configs/<name>.defaults.yaml defines a value.
+    "PLATFORM": "",
+    "BUILD_COMMAND": "",
+    "DEV_STACK_RELOAD": "",
+    "ENTRY_POINT_PATTERN": "",
+    "KEY_PATTERNS": "",
 }
 
 

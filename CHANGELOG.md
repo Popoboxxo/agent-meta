@@ -128,6 +128,18 @@
 - **Optional `cwd` for stdio MCP servers (#814).** A catalog `connection.cwd` is now emitted for the formats whose stdio schema carries the new `cwd-capable` trait (`opencode-json`/`-v2`, `claude-settings`, `kimi-json`, `zcode-json`); every other format drops the key instead of risking a strict-schema rejection of the whole server entry. `--validate` gains three WARNINGs that make the silent-drop holes visible: a dropped `connection.cwd` naming server and format(s), an unsupported `connection` key, and an entry whose host config is written by an external tool (`config-generated-by`, e.g. `projectatlas init`).
 
 ### Fixed
+- **Minimal config no longer ships unresolved metadata placeholders (#1517).** A minimal
+  hand-written `project.yaml` (one provider, two roles, no optional variables) rendered
+  `{{PLATFORM}}`, `{{BUILD_COMMAND}}`, `{{DEV_STACK_RELOAD}}`, `{{ENTRY_POINT_PATTERN}}` and
+  `{{KEY_PATTERNS}}` literally into the always-generated root context file (`AGENTS.md`/
+  `CLAUDE.md` via `templates/context/partials/project-metadata.md`) and the Continue/Copilot
+  project-context files; the existing `active-set.unresolved-placeholder` warning missed
+  three of the five because they sit inside code fences/spans. The five now resolve to
+  neutral empty-string fallbacks in `_VARIABLE_FALLBACKS` (same policy as #733). An explicit
+  `variables:` entry still wins, and the platform cascade still overrides
+  `PLATFORM`/`BUILD_COMMAND`/`ENTRY_POINT_PATTERN` for hacs/homeassistant/sharkord.
+  Rebaseline: 17 AC-01 hashes (7 entry files, Continue/Copilot context, 8
+  `context-hashes.json`) and the AC-T4 `ac01-baseline` fixture digest.
 - **`secret_scan` was a declared-but-unwired gate — now three explicit modes (#1482).**
   `auto_commit.secret_scan` rendered "a finding blocks the commit" into ~40 generated
   agent files while nothing ever invoked the scanner (no pre-commit hook, no CI step,

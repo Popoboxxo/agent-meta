@@ -114,6 +114,73 @@ def test_project_goal_still_prefers_description_over_empty_fallback():
 
 
 # ---------------------------------------------------------------------------
+# Issue #1517: variables rendered by the always-generated metadata partial
+# ---------------------------------------------------------------------------
+
+# The exact five variables the issue measured (1x each) in AGENTS.md of a
+# minimal project (one provider, two roles, no optional variables).
+METADATA_LEAKING_VARIABLES = (
+    "PLATFORM",
+    "BUILD_COMMAND",
+    "DEV_STACK_RELOAD",
+    "ENTRY_POINT_PATTERN",
+    "KEY_PATTERNS",
+)
+
+
+def _render_project_metadata(variables: dict) -> str:
+    """Render the real partial that produces the AGENTS.md header."""
+    from scripts.lib.context_templates.builder import TemplateBuilder
+
+    partials = Path(__file__).resolve().parents[1] / "templates" / "context" / "partials"
+    return TemplateBuilder(partials).build("project-metadata", variables)
+
+
+def _minimal_metadata_variables(repo_root: Path, mode: str) -> dict:
+    config = _minimal_config()
+    config["context_file"] = {"mode": mode}
+    variables, _ = build_variables(config, repo_root)
+    return variables
+
+
+def test_minimal_project_resolves_metadata_variables():
+    """#1517: an absent key survives as a literal ``{{VAR}}`` (D3(a) grace),
+    so every token the metadata partial renders must be present."""
+    repo_root = Path(__file__).resolve().parents[1]
+    variables, _ = build_variables(_minimal_config(), repo_root)
+    missing = [v for v in METADATA_LEAKING_VARIABLES if v not in variables]
+    assert missing == [], f"still unresolved for a minimal project: {missing}"
+
+
+def test_minimal_project_metadata_partial_has_no_literal_tokens():
+    """The rendered AGENTS.md header carries no literal token for the five."""
+    repo_root = Path(__file__).resolve().parents[1]
+    for mode in ("compact", "full"):
+        rendered = _render_project_metadata(_minimal_metadata_variables(repo_root, mode))
+        for var in METADATA_LEAKING_VARIABLES:
+            assert "{{" + var + "}}" not in rendered, f"{mode}: {{{{{var}}}}}"
+
+
+def test_explicit_metadata_variables_win_and_render():
+    """Positive control (issue #1517): explicit values still resolve verbatim."""
+    repo_root = Path(__file__).resolve().parents[1]
+    values = {
+        "PLATFORM": "web",
+        "BUILD_COMMAND": "make build",
+        "DEV_STACK_RELOAD": "make reload",
+        "ENTRY_POINT_PATTERN": "src/main.py",
+        "KEY_PATTERNS": "- src/**",
+    }
+    config = _minimal_config()
+    config["variables"] = dict(values)
+    variables, _ = build_variables(config, repo_root)
+    rendered = _render_project_metadata(variables)
+    for var, value in values.items():
+        assert variables[var] == value
+        assert value in rendered, var
+
+
+# ---------------------------------------------------------------------------
 # Issue #737: --fill-defaults must populate the schema-required project.short
 # ---------------------------------------------------------------------------
 
