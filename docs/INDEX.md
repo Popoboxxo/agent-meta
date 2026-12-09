@@ -192,7 +192,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (108)
+## specs (109)
 
 ### 2026-12
 
@@ -202,6 +202,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-08-gemini-cli-hook-target-implementation-spec.md](specs/2026-12-08-gemini-cli-hook-target-implementation-spec.md) | Gemini-CLI-Hook-Ziel — Implementierungs-Spec | APPROVED | 2026-12-08 |
 | [specs/2026-12-08-orchestrator-handback-waiting-spec.md](specs/2026-12-08-orchestrator-handback-waiting-spec.md) | Orchestrator-Handback bei offenen Background-Reports — Spec | APPROVED | 2026-12-08 |
 | [specs/2026-12-08-report-contract-1278-spec.md](specs/2026-12-08-report-contract-1278-spec.md) | Report-Completeness-Contract für Analyse-/Audit-Berichte (#1278) — Spec | APPROVED | 2026-12-08 |
+| [specs/2026-12-08-worker-liveness-681-spec.md](specs/2026-12-08-worker-liveness-681-spec.md) | Liveness Verification für langlebige Subagent-Dispatches (#681) — Spec | APPROVED | 2026-12-09 |
 
 ### 2026-09
 
