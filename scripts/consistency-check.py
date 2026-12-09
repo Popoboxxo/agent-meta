@@ -20,6 +20,9 @@ Usage:
   # Strict mode: warnings also fail (exit 1):
   py scripts/consistency-check.py --strict
 
+  # Also lint report citations (opt-in, WARN-only):
+  py scripts/consistency-check.py --check-citations
+
 Exit codes:
   0 = no errors (warnings allowed unless --strict)
   1 = one or more errors found
@@ -74,6 +77,7 @@ from lib.consistency.python_compat import check_fstring_backslash_hazard, check_
 from lib.consistency.reference_standards import check_reference_standards
 from lib.consistency.repo_containment import check_repo_containment_templates
 from lib.consistency.report import Finding, Severity, print_json_report, print_report
+from lib.consistency.report_content import check_report_completeness
 from lib.consistency.spec_plan import check_spec_plan_locations
 from lib.consistency.subagent_permissions import check_subagent_permission_templates
 from lib.consistency.temp_literals import check_temp_literals
@@ -200,6 +204,7 @@ def run_checks(
     *,
     project_root: Path | None = None,
     config: dict | None = None,
+    check_citations: bool = False,
 ) -> list[Finding]:
     """Run every framework consistency check and return the findings.
 
@@ -214,6 +219,9 @@ def run_checks(
     checks that must look at the project's own files (spec locations, #1406).
     Without ``project_root`` (standalone CLI) no consumer project is known, so
     those checks do not run.
+
+    ``check_citations`` enables the opt-in citation lint of the
+    report-completeness check (WARN-only, never changes the exit code).
     """
     findings: list[Finding] = []
 
@@ -289,6 +297,21 @@ def run_checks(
         # missing scoped directories and state-alias divergence. The framework
         # tree holds the role templates; the project tree holds the baseline.
         findings += check_artifact_locations(_AGENT_META_ROOT, root, project_config)
+
+        # Report-completeness contract (#1278): status header, mandatory
+        # 'Nicht geprüft' section, pending markers on final reports and the
+        # opt-in citation lint. Scans the *project* tree when known (the
+        # framework checkout otherwise), scope from the artifact-location
+        # matrix. Completeness is ERROR only for changed files (ratchet);
+        # every other report.* finding is WARNING and never changes the rc.
+        scan_root = project_root if project_root is not None else root
+        findings += check_report_completeness(
+            scan_root,
+            config if config is not None else project_config,
+            agent_meta_root=root,
+            changed_files=changed_files,
+            check_citations=check_citations,
+        )
 
         # Legacy spec locations (Issue #1406): the framework tree holds the
         # seed config, the *project* tree holds the documents. Wiring the
@@ -391,6 +414,12 @@ def main() -> int:
         help="Exit 1 on warnings too (not just errors).",
     )
     parser.add_argument(
+        "--check-citations", action="store_true",
+        help="Also lint report citations (path:line / path:start-end): path "
+             "exists below the project root and the range is plausible. "
+             "WARN-only, never changes the exit code.",
+    )
+    parser.add_argument(
         "--root", metavar="DIR", default=None,
         help="agent-meta root directory (default: parent of scripts/).",
     )
@@ -408,7 +437,8 @@ def main() -> int:
     from lib.repo_containment import TmpSinkError
 
     try:
-        findings = run_checks(root, changed_only=args.changed, specific_file=specific_file)
+        findings = run_checks(root, changed_only=args.changed, specific_file=specific_file,
+                              check_citations=args.check_citations)
     except TmpSinkError as exc:
         # Exit 2 is shared with "File not found" (script error, K-8).
         if args.json:
