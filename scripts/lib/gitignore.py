@@ -47,14 +47,27 @@ FRAMEWORK_GENERATED_ENTRIES: tuple[str, ...] = (
     ".meta-config/artifact-locations.resolved.json",
 )
 
+#: Machine-local config overlays (issue #832): `load_effective_config()` merges
+#: `<config>.local` over the shared config, so the overlay must never be
+#: committed. Exactly the two standard YAML config names are listed (a JSON
+#: config has no overlay); an explicitly passed `foo.yml` base produces
+#: `foo.yml.local`, which is NOT auto-ignored -- use one of the standard names
+#: or add your own .gitignore entry.
+FRAMEWORK_LOCAL_ENTRIES: tuple[str, ...] = (
+    ".meta-config/project.yaml.local",
+    "agent-meta.config.yaml.local",
+)
+
 
 def framework_baseline_entries() -> list[str]:
     """Return the framework-wide baseline entries for the additive path (#1073).
 
     Used when no provider with a dedicated context file is active, so the
-    exact managed-block computation is skipped entirely.
+    exact managed-block computation is skipped entirely. Includes the
+    machine-local config overlays (issue #832) unconditionally.
     """
-    return ["sync.log", "*.sync-backup-*", *FRAMEWORK_GENERATED_ENTRIES]
+    return ["sync.log", "*.sync-backup-*", *FRAMEWORK_GENERATED_ENTRIES,
+            *FRAMEWORK_LOCAL_ENTRIES]
 
 # Category fallback for Claude's gitignore_entries when the provider config
 # carries none (mirrors the historical inline default in sync.py).
@@ -379,6 +392,10 @@ def compute_base_gitignore_entries(
     # Unconditional (#1073): pure snapshot, no CI contract, independent of any
     # category toggle or custom_entries.
     for _entry in FRAMEWORK_GENERATED_ENTRIES:
+        if _entry not in entries:
+            entries.append(_entry)
+    # Unconditional (#832): the machine-local config overlay is never shared.
+    for _entry in FRAMEWORK_LOCAL_ENTRIES:
         if _entry not in entries:
             entries.append(_entry)
 

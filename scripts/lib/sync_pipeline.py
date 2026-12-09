@@ -46,7 +46,7 @@ from lib.config import (
     _orch_mode_flags,
     _resolve_orch_mode,
     fill_defaults,
-    load_config,
+    load_effective_config,
     read_version,
 )
 from lib.config_audit import audit_config
@@ -192,7 +192,8 @@ def _sync_stage_config_and_presets(
     fill_defaults(config_path, agent_meta_root, log, args.dry_run, silent=True,
                   materialize_presets=bool(getattr(args, "init", False)))
     # Reload config after auto-fill to pick up newly written defaults
-    config = load_config(config_path)
+    config = load_effective_config(
+        config_path, local=not getattr(args, "no_local_config", False), log=log)
 
     provider_config = load_providers_config(agent_meta_root, config)
     providers = resolve_providers(config, provider_config)

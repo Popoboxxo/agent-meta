@@ -164,8 +164,8 @@ def update_deactivation_config(
     config_path: Path,
     provider_config: dict,
     deactivated_providers: list[str],
-    config: dict,
     log: SyncLog,
+    *,
     dry_run: bool = False,
     replace: bool = False,
 ) -> None:
@@ -177,7 +177,14 @@ def update_deactivation_config(
     (used by reactivation, which must be able to *clear* entries — issue #805).
     When the resulting list is empty, sets enabled: false so all providers are
     active again.
+
+    Always reads the BASE config (``load_config``) itself: this is a write-back
+    path, so a local overlay value must never be persisted into the shared
+    project.yaml (issue #832, AC-12b).
     """
+    from .config import load_config
+
+    config = load_config(config_path)
     dc = config.get("provider-deactivation", {})
     current = set(dc.get("providers", []) if isinstance(dc.get("providers"), list) else [])
     updated = set(deactivated_providers) if replace else current | set(deactivated_providers)

@@ -39,6 +39,7 @@ from lib.config import (
     build_variables,
     fill_defaults,
     load_config,
+    load_effective_config,
     read_git_version,
     read_version,
 )
@@ -724,7 +725,8 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
     # harness is active.
     harness = _resolve_and_guard_harness(args, agent_meta_root, project_root, log)
 
-    config = load_config(config_path)
+    config = load_effective_config(
+        config_path, local=not getattr(args, "no_local_config", False), log=log)
     # IC-17: single ActiveSet per sync, shared with the variable builder (IC-18
     # no. 18) and every other consumer via ctx.active_set. Unknown-role /
     # gate-dropped diagnostics go to the sync log below.
@@ -1294,7 +1296,9 @@ def _regenerate_active_providers(ctx: _SyncContext) -> None:
         return
     from lib.config import build_variables
 
-    config = load_config(ctx.config_path)
+    config = load_effective_config(
+        ctx.config_path, local=not getattr(ctx.args, "no_local_config", False),
+        log=ctx.log)
     ctx.config = config
     # Config was reloaded from disk: recompute so ctx.active_set matches it.
     ctx.active_set = compute_active_set(
@@ -1322,7 +1326,7 @@ def _handle_deactivate_providers(ctx: _SyncContext) -> None:
     # Update project.yaml so resolve_providers() reflects the change.
     deactivated_list = resolve_deactivation_targets(targets, provider_config)
     update_deactivation_config(config_path, provider_config, deactivated_list,
-                                config, log, args.dry_run)
+                                log, dry_run=args.dry_run)
     # Full regeneration so every active provider's artifact set converges to a
     # fresh sync result; the deactivated provider stays removed (issue #805).
     _regenerate_active_providers(ctx)
@@ -1355,7 +1359,7 @@ def _handle_activate_providers(ctx: _SyncContext) -> None:
     else:
         remaining = sorted(current - set(resolve_deactivation_targets(targets, provider_config)))
     update_deactivation_config(config_path, provider_config, remaining,
-                                config, log, args.dry_run, replace=True)
+                                log, dry_run=args.dry_run, replace=True)
     # Full regeneration after the restore so generated artifacts cannot
     # silently diverge from a fresh sync result (issue #805).
     _regenerate_active_providers(ctx)
@@ -1617,7 +1621,8 @@ def _handle_optimize_config(ctx: _SyncContext) -> None:
         config_path=ctx.config_path, config=ctx.config, active=ctx.active_set,
         providers=providers, mappings=mappings, as_json=args.json,
         include_semantic=getattr(args, "include_semantic", False),
-        out=getattr(args, "out", None))
+        out=getattr(args, "out", None),
+        local=not getattr(args, "no_local_config", False))
     sys.exit(code)
 
 
@@ -1651,7 +1656,8 @@ def _handle_apply_config_patch(ctx: _SyncContext) -> None:
         args.accept or (),
         accept_runtime_ids=args.accept_runtime or (),
         preview_path=Path(args.preview) if args.preview else None,
-        dry_run=bool(args.dry_run))
+        dry_run=bool(args.dry_run),
+        local=not getattr(args, "no_local_config", False))
     if getattr(args, "json", False):
         print(json.dumps(asdict(report), indent=2, ensure_ascii=False, default=list))
     else:
