@@ -5659,7 +5659,7 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 _FIXTURE_TREES = {
     "ac01-baseline": "63373ff5bdda13ae2a988af43d4b1d0059c24176684b6a69aa05201671ab1bed",
     "slimming-golden": "4dd17d1880d6a3ffb4e8d59b839bb58cba8c9ba3647aee1b60b5de4f6b3df56b",
-    "compact-golden": "f8918d85573a1c47b8c56c9f4d5351de273c92e03db21c8d1e1d1c40972aa768",
+    "compact-golden": "31cd5375026508b24366fef50b0e231be1114fd594c8e54d5d39849d7fb0fbce",
 }
 
 
