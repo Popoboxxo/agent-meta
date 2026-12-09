@@ -94,7 +94,7 @@ _ALLOWED_KEYS = frozenset({
     "request",
 })
 
-#: AC-6: sha256 of the v1 `orchestrator` render at template version **8.13.0**.
+#: AC-6: sha256 of the v1 `orchestrator` render at template version **8.14.0**.
 #:
 #: This is a *template-state* pin, not a leak detector. The v1 surface is frozen
 #: by contract (spec E13, `config/ai-providers.yaml:434-438`/`:548-550`), but
@@ -124,12 +124,17 @@ _ALLOWED_KEYS = frozenset({
 #: - 8.13.1 (`a1113974…`): #1400 adds the unconditional `delivery-contract`
 #:   pointer line in §12 and bumps the version (Patch). No conditional
 #:   involved, so the v1 render moves with the line and the pin.
+#: - 8.14.0 (`11225c76…`): #1337 approval delegation adds the
+#:   `{{#if SPEC_PLAN_APPROVAL_DELEGATED}}` approve-gate text to the
+#:   orchestrator template and bumps the version (Minor). The v1 render keeps
+#:   the raw conditional source, so it moves with the block and the pin; the
+#:   v2-strip-map independence guard below stays green (no map leakage).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "a111397458b39e92015f7edb2747d3060a7b35653b27944d8f6162f7c23a7494"
+    "11225c76f0524fd3cf3dea1690709643eb25c83bf050cbdda327d5ae614698b7"
 )
 
 
@@ -287,7 +292,7 @@ def test_ac1464_5_prompt_mode_appears_exactly_where_the_template_has_it(tmp_path
 
 
 def test_ac1464_6_v1_render_is_byte_frozen(tmp_path):
-    """AC-6: the v1 render is pinned for the CURRENT template state (8.13.0).
+    """AC-6: the v1 render is pinned for the CURRENT template state (8.14.0).
 
     Read the failure message as two questions, in this order:
 
