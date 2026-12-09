@@ -49,10 +49,11 @@ from tests.test_ac01_render_identity import _make_project, _run_sync  # noqa: E4
 # (measured in the docstring above) but are not re-rendered here.
 DEFAULT_MATRIX = ["Gemini", "Claude", "Codex"]
 # Skills listed in the source lazy table (rules/1-generic/use-lazy-rules.md):
-# 21 non-MCP skills after T34 plus the 4 MCP rows (mcp-home-assistant,
-# mcp-influxdb, mcp-reqogniloom, mcp-honcho) = 25. The 20th is
-# doc-index-freshness (#1314), the 21st report-contract (#1278).
-LAZY_TABLE_SKILLS = 25
+# 22 non-MCP skills after T34 plus the 4 MCP rows (mcp-home-assistant,
+# mcp-influxdb, mcp-reqogniloom, mcp-honcho) = 26. The 20th is
+# doc-index-freshness (#1314), the 21st report-contract (#1278), the 22nd
+# worker-liveness (#681).
+LAZY_TABLE_SKILLS = 26
 
 
 def _make_lazy_project(root: Path, provider: str) -> Path:
