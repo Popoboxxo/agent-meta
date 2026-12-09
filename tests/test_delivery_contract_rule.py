@@ -72,14 +72,10 @@ def test_dc1_one_issue_per_commit() -> None:
     assert "multiple focused commits for one issue are allowed" in lower
 
 
-def test_rule_gate_requires_spec_plan_workflow() -> None:
-    # #1400 follow-up (measured 2026-12-09): the shared Codex/Gemini AGENTS.md
-    # is 32,611 B -- 157 B below Codex's 32 KiB hard cap -- so the 327 B lazy
-    # pointer section does not fit. The rule rides with the spec/plan workflow
-    # like worker-liveness (#681) and doc-index-freshness (#1314). DC-5 stays
-    # independent of the root-cause gate (ADR-C): this is not dod.root-cause-required.
+def test_no_rule_gate_coupling() -> None:
+    # DC-5 never inherits the conditional root-cause gate (ADR-C).
     gates = load_rule_gates(REPO_ROOT)
-    assert gates["delivery-contract"]["requires"] == "spec-plan-workflow.enabled"
+    assert "delivery-contract" not in gates
 
 
 def test_templates_reference_rule() -> None:

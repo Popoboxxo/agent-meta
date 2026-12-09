@@ -12,7 +12,9 @@ Regression contract (data-driven, provider-agnostic):
   ``config/provider-capabilities.yaml`` — this test fails when it is reintroduced;
 * every generic-template text change is gated by a PAL key that is truthy only
   for Opencode, so all other providers keep their 41dd69ac bytes — with the one
-  intentional exception of #1255 (see ``_neutralize_extension_hook_lines``);
+  intentional exception of #1255 (see ``_neutralize_extension_hook_lines``) and
+  the #1400 delivery-contract pointer (see
+  ``_neutralize_delivery_contract_pointer``);
 * no generated provider output is written — rendering happens in ``tmp_path``.
 
 Run: python3 -m pytest tests/test_opencode_dispatch_form_1344.py -q
@@ -288,6 +290,18 @@ def _neutralize_extension_hook_lines(rendered: str) -> str:
 _ROLE_KEYWORD_LINE = re.compile(r"^[a-z0-9-]+\|[^|\n]*\|[^|\n]*\|[^|\n]*$", re.MULTILINE)
 _PIPELINE_KEYWORD_LINE = re.compile(r"^pipeline:[a-z0-9-]+\|[^|\n]*$", re.MULTILINE)
 
+#: #1400: the delivery-contract pointer in §12 is unconditional template text
+#: (the rule applies to every provider, so it is not PAL-gated); the baseline
+#: (41dd69ac) predates it. Drop exactly that line plus its separating blank line.
+_DELIVERY_CONTRACT_POINTER = re.compile(
+    r"\nDelivery sequence and proof at the handoff boundary: Rule `delivery-contract`\.\n"
+)
+
+
+def _neutralize_delivery_contract_pointer(rendered: str) -> str:
+    """Drop the #1400 delivery-contract pointer line added after the baseline."""
+    return _DELIVERY_CONTRACT_POINTER.sub("", rendered)
+
 
 def _neutralize_keyword_table(rendered: str) -> str:
     """Drop role/pipeline keyword rows on both sides of the byte comparison."""
@@ -298,7 +312,8 @@ def _neutralize_keyword_table(rendered: str) -> str:
 def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
     return _neutralize_keyword_table(
-        _neutralize_extension_hook_lines(_neutralize_version_metadata(rendered)))
+        _neutralize_extension_hook_lines(
+            _neutralize_delivery_contract_pointer(_neutralize_version_metadata(rendered))))
 
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
@@ -370,6 +385,18 @@ def test_neutralizer_only_drops_extension_hook_lines():
     # No hook line at all -> identity, so unrelated blank lines stay exact.
     plain = "---\nname: probe\n---\n\n\nbody\n"
     assert _neutralize_extension_hook_lines(plain) == plain
+
+
+def test_delivery_contract_pointer_neutralizer_is_exact():
+    """Negative probe: only the exact #1400 pointer line is dropped."""
+    sample = (
+        "keep\n\n"
+        "Delivery sequence and proof at the handoff boundary: Rule `delivery-contract`.\n"
+        "tail\n"
+    )
+    assert _neutralize_delivery_contract_pointer(sample) == "keep\ntail\n"
+    other = "keep\n\nDelivery sequence: Rule `something-else`.\n"
+    assert _neutralize_delivery_contract_pointer(other) == other
 
 
 def test_neutralizer_does_not_mask_dispatch_bytes(baseline_root: Path, tmp_path: Path):

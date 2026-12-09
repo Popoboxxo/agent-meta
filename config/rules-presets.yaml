@@ -48,15 +48,11 @@ presets:
 
   # Alle Rules immer laden — maximale Sicherheit, höchste Token-Last.
   # Impliziter Default wenn kein Preset gewählt.
-  # Delivery-contract (#1400) never embeds its body. Measured 2026-12-09 on the
-  # default matrix: the shared Codex/Gemini AGENTS.md is 32,075 B before the
-  # bootstrap block and 32,611 B with it -- 157 B below Codex's
-  # project_doc_max_bytes hard cap (32,768 B, silent truncation above it). The
-  # body is 4,092 B, and even the fixed 327 B "Übrige Regeln (Lazy-Load)"
-  # pointer section does not fit. The rule is therefore also gated on the
-  # spec/plan workflow (rule-gates below). alwaysApply stays true (no key); the
-  # body ships through the file channel (SKILL.md + pointer) when the gate is
-  # open.
+  # Delivery-contract (#1400) never embeds its body. Measured 2026-12-09:
+  # Codex AGENTS.md is 32,006 B on this base and Codex's project_doc_max_bytes
+  # hard cap is 32,768 B; embedding the 4,092 B rule would abort the sync with
+  # context.over-hard-cap. alwaysApply stays true (no key) -- the rule is
+  # delivered through the file channel (SKILL.md + pointer).
   default:
     delivery-contract:
       embed: false
@@ -254,9 +250,9 @@ presets:
       channel: skill
       skill-description: "Use when a dispatched subagent has been running long without any report or tool-round activity — detect a silent stall with read-only probes, one check-in, then recover (stop, fresh dispatch, unverified prior work)."
     # Delivery sequence and proof at the handoff boundary (issue #1400):
-    # gated on the spec/plan workflow (see rule-gates below); lazy keeps the
-    # contract text out of the always-on context as name + description (see the
-    # `default` entry above for the measured byte budget).
+    # unconditional (no rule-gate). Lazy keeps the contract text out of the
+    # always-on context as name + description (see the `default` entry above
+    # for why the body is never embedded).
     delivery-contract:
       channel: skill
       skill-description: "Use when delivering a change end-to-end (implement → commit → push → PR → merge) — sequence, proof rule (red-before), hook integrity, merge preconditions."
@@ -292,12 +288,4 @@ rule-gates:
   # concern, so the rule follows the spec/plan workflow switch like
   # plan-ledger. Off in the default matrix keeps every AC-01 render unchanged.
   worker-liveness:
-    requires: spec-plan-workflow.enabled
-  # Delivery-contract (#1400): rides with the spec/plan workflow like
-  # worker-liveness (#681) and doc-index-freshness (#1314). Measured
-  # 2026-12-09: the shared Codex/Gemini AGENTS.md is 32,611 B in the default
-  # matrix -- 157 B below Codex's 32 KiB hard cap -- so ANY delivered rule
-  # (4,092 B body embedded, or the fixed 327 B lazy pointer) aborts the sync
-  # with context.over-hard-cap. Fail-closed: off unless the workflow is on.
-  delivery-contract:
     requires: spec-plan-workflow.enabled
