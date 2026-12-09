@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "11db6cb46a04b4d028f1c4f819b8ae84a8ce338d8fc62c7735e42be2e82c3cd4"
+_GOLDEN_CORPUS_SHA256 = "8534e5079ab147eb566d8b891ddcdc804ee3396516541c57f16dab98b3696d07"
 
 
 def _golden_corpus_paths():
@@ -1008,7 +1008,9 @@ def test_golden_gate_file_untouched_by_this_issue():
     follows `e7031e92..` -> `8511b06b..`; #1176 waiting-handback rebaseline:
     orchestrator 8.12.8 -> 8.13.0 (capability-gated `HANDOFF_STATE` contract)
     moved the slimming golden by the two release pins only, so the corpus pin
-    follows `8511b06b..` -> `11db6cb4..`.
+    follows `8511b06b..` -> `11db6cb4..`; #1400 delivery-contract: the
+    unconditional pointer line lands in the orchestrator and git slimming
+    goldens, so the corpus pin follows `11db6cb4..` -> `8534e507..`.
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()
