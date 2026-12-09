@@ -178,6 +178,13 @@ presets:
     doc-index-freshness:
       channel: skill
       skill-description: "Use when adding or moving pages under docs/ or updating docs/INDEX.md — covers the per-directory index policy (indexed/aggregate/exempt) and the doc-index-check CLI."
+    # Report-completeness contract (issue #1278): status header + mandatory
+    # 'Nicht geprüft' section + pending markers for delivered analysis/audit
+    # reports, plus the opt-in citation lint. Lazy so the contract text stays
+    # out of the always-on context.
+    report-contract:
+      channel: skill
+      skill-description: "Use when writing or reviewing analysis/audit reports under docs/analysis or docs/audits — covers the status header, the mandatory 'Nicht geprüft' section, pending markers, the report.* finding ids and the opt-in path:line citation lint."
     # Key = stripped output stem (rules.py:141 strips the platform prefix
     # "hacs-" from rules/2-platform/hacs-integration-development.md).
     integration-development:

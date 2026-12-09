@@ -63,7 +63,7 @@ Trailer: Die per `commit.trailers` (Projekt-Config) konfigurierten Trailer stehe
 
 - **playwright:** `browser_run_code_unsafe`, `browser_evaluate`, `browser_file_upload`, `browser_handle_dialog` — absolut verboten.
 
-Weitere Regeln als Skills: a2a-delegation-gates, admin-ui, architecture, artifact-locations, brainstorming-gate, branch-guard, conventions, doc-index-freshness, issue-lifecycle, lifecycle-tasks, plan-ledger, provider-agnostic, se-cascade-adr-standard, se-cascade-artifact-taxonomy, se-cascade-review-lifecycle, security-paved-roads, session-conclusion, session-recovery, spec-plan-workflow, submodule-protection, sync-interface, threat-model-4-questions, writing-plans
+Weitere Regeln als Skills: a2a-delegation-gates, admin-ui, architecture, artifact-locations, brainstorming-gate, branch-guard, conventions, doc-index-freshness, issue-lifecycle, lifecycle-tasks, plan-ledger, provider-agnostic, report-contract, se-cascade-adr-standard, se-cascade-artifact-taxonomy, se-cascade-review-lifecycle, security-paved-roads, session-conclusion, session-recovery, spec-plan-workflow, submodule-protection, sync-interface, threat-model-4-questions, writing-plans
 
 
 
