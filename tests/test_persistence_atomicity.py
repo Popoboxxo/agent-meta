@@ -327,5 +327,5 @@ def test_deactivation_writes_project_yaml_owner_only(tmp_path):
     cfg = tmp_path / "project.yaml"
     cfg.write_text("project: {}\n", encoding="utf-8")
     os.chmod(cfg, 0o644)
-    update_deactivation_config(cfg, {}, ["Gemini"], {}, SyncLog())
+    update_deactivation_config(cfg, {}, ["Gemini"], SyncLog())
     assert (os.stat(cfg).st_mode & 0o777) == 0o600

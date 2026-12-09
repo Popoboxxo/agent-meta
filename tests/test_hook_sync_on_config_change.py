@@ -222,6 +222,41 @@ def test_non_config_write_does_not_run_sync(tmp_path):
     assert not marker.exists()
 
 
+@pytest.mark.parametrize("tool", ["Write", "Edit"])
+def test_successful_local_overlay_write_runs_sync_py(tmp_path, tool):
+    """#832: the watcher also reacts to the local config overlay."""
+    root = _project(tmp_path)
+    _install_sync_stub(root)
+    marker = tmp_path / "sync-called"
+    overlay = root / _CONFIG_REL.parent / "project.yaml.local"
+
+    result = _run(
+        _HOOK,
+        _payload(tool, overlay),
+        cwd=root,
+        env=_env(AM_PROJECT_DIR=str(root), SOC_TEST_MARKER=str(marker)),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert marker.exists(), f"a successful {tool} of the overlay must run sync.py"
+
+
+def test_other_yaml_write_does_not_run_sync(tmp_path):
+    root = _project(tmp_path)
+    _install_sync_stub(root)
+    marker = tmp_path / "sync-called"
+
+    result = _run(
+        _HOOK,
+        _payload("Write", root / "other.yaml"),
+        cwd=root,
+        env=_env(AM_PROJECT_DIR=str(root), SOC_TEST_MARKER=str(marker)),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert not marker.exists()
+
+
 def test_non_write_tool_does_not_run_sync(tmp_path):
     root = _project(tmp_path)
     _install_sync_stub(root)
@@ -511,7 +546,7 @@ def test_successful_sync_py_prints_no_hint(tmp_path):
 def test_hook_runs_sync_instead_of_a_lifecycle_wrapper():
     text = _HOOK.read_text(encoding="utf-8")
 
-    assert "# version: 1.4.0" in text
+    assert "# version: 1.5.0" in text
     assert "lifecycle_check" not in text, "the hook must not call the lifecycle wrapper"
     assert "scripts/sync.py" in text
     # No inline Python and no provider-name branching in the hook body.
