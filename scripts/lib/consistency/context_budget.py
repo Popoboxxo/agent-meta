@@ -13,15 +13,12 @@ expressed through those keys (``context_file``, ``rules_dir``, ``skills_dir``,
 ``rules_read_channels``, ``skills_discovery_dirs``, ``context_*_cap_*``) --
 never through provider names.
 
-Severity is centralised: ``SPEC_SEVERITY`` holds the level the spec prescribes
-per check, ``PHASE0_SEVERITY`` the Phase-0 level (everything WARNING) and
-``EMITTED_SEVERITY`` the level actually emitted: Phase 0 plus the checks in
-``PHASE1_PROMOTED`` at their spec level: ``context.dangling-pointer`` and
-``context.rule-unreachable`` (Task 1.24) plus ``context-profile.marker-in-rule``.
-``_warn`` reads ``EMITTED_SEVERITY``; promoting a further check is a
-one-line change in ``PHASE1_PROMOTED``. Sync end stays report-only (ERROR lands
-in the sync.log error list, exit code unchanged); ``--doctor`` exits 1 on an
-effective ERROR.
+The severity policy (``SPEC_SEVERITY`` & co.) and the entry-file cap checks
+(over-hard/over-soft/near-hard) live in :mod:`lib.consistency.context_caps` --
+split out to respect this module's 600-line ceiling -- and are re-exported here
+so call sites keep using ``context_budget.<name>``. Sync end stays report-only
+(ERROR lands in the sync.log error list, exit code unchanged); ``--doctor``
+exits 1 on an effective ERROR.
 
 Not part of this module: ``context.token-report`` (0a report). Known gap, Phase 1:
 the Copilot soft cap is per instruction file (checked here only against the entry file).
@@ -36,7 +33,11 @@ import re
 from pathlib import Path
 from typing import Mapping, Optional, Sequence
 
-from .report import Finding, Severity
+from .context_caps import (  # noqa: F401 - re-exported for call sites and tests
+    EMITTED_SEVERITY, NEAR_HARD_CAP_RATIO, PHASE0_SEVERITY, PHASE1_PROMOTED,
+    SPEC_SEVERITY, _read_text, _warn, check_near_hard_cap, check_over_hard_cap,
+    check_over_soft_cap,
+)
 from .surface_content import content_expected
 
 _ANCHORS_YAML = "config/context-anchors.yaml"
@@ -47,33 +48,6 @@ CHANNEL_NATIVE = "native-rules-dir"
 CHANNEL_PATH_SCOPED = "path-scoped"
 CHANNEL_SKILLS = "skills"
 _FILE_CHANNELS = (CHANNEL_NATIVE, CHANNEL_PATH_SCOPED)
-
-# Level the spec prescribes (IC-10) vs. the level emitted in Phase 0.
-SPEC_SEVERITY = {
-    "context.over-hard-cap": Severity.ERROR,
-    "context.over-soft-cap": Severity.WARNING,
-    "context.dangling-pointer": Severity.ERROR,   # WARN in Phase 0, ERROR from Phase 1
-    "context.rule-unreachable": Severity.ERROR,   # WARN in Phase 0, ERROR from Phase 1
-    "context.unread-channel": Severity.WARNING,
-    "context-profile.marker-in-rule": Severity.ERROR,
-    "context.declared-surface-empty": Severity.ERROR,   # WARN in Phase 0, ERROR from Phase 1
-    "context.legacy-artifact-present": Severity.WARNING,
-    "context.dangling-doc-pointer": Severity.ERROR,
-}
-PHASE0_SEVERITY = {check: Severity.WARNING for check in SPEC_SEVERITY}
-# Phase 1 (Task 1.24): checks promoted to their spec level once the matrix
-# 9 providers x rules presets reports zero findings (AC-11); rule-unreachable
-# (AC-12) followed in the 1.24 follow-up (Copilot declares its path-scoped
-# .github/instructions channel, Task 1.29). declared-surface-empty keeps its
-# WARN: gated by ``content_expected``, empty-by-design surfaces are not reported.
-PHASE1_PROMOTED = frozenset({
-    "context.dangling-pointer", "context.rule-unreachable",
-    "context-profile.marker-in-rule", "context.dangling-doc-pointer",
-})
-EMITTED_SEVERITY = {
-    check: (SPEC_SEVERITY[check] if check in PHASE1_PROMOTED else level)
-    for check, level in PHASE0_SEVERITY.items()
-}
 
 COMPACT_MARKER = "CONTEXT_PROFILE_COMPACT"
 #: Render-side markers that must never appear in a native rule source (IC-03 /
@@ -92,17 +66,6 @@ _FRONTMATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.DOTALL)
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
-
-def _warn(check: str, file: str, message: str, suggestion: str = "") -> Finding:
-    return Finding(EMITTED_SEVERITY[check], check, file, message, suggestion)
-
-
-def _read_text(path: Path) -> Optional[str]:
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-
 
 def _load_anchor_list(key: str) -> list:
     """Return ``context-anchors.yaml: <key>`` (a list), ``[]`` if absent/malformed."""
@@ -203,89 +166,6 @@ def _lazy_table_skills(text: str) -> list:
         else:
             in_table = False
     return skills
-
-
-def _int_cap(caps: Mapping, key: str) -> Optional[int]:
-    value = caps.get(key)
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
-# ---------------------------------------------------------------------------
-# context.over-hard-cap / context.over-soft-cap
-# ---------------------------------------------------------------------------
-
-def check_over_hard_cap(
-    project_root: Path,
-    active_providers: Sequence[str],
-    capabilities: Mapping[str, Mapping],
-    active_set,
-    report: Optional[Mapping] = None,
-) -> list:
-    """``context.over-hard-cap``: entry file >= ``context_hard_cap_bytes`` (WARN in Phase 0; spec: ERROR)."""
-    from ..context_report import measure_artifacts
-
-    root = Path(project_root)
-    findings = []
-    if report is None:  # sync-end passes one shared measurement
-        report = measure_artifacts(root, active_providers, capabilities)
-    for provider in active_providers:
-        stat = (report.get(provider) or {}).get("entry-file")
-        if not stat or stat.get("cap_kind") != "hard-bytes":
-            continue
-        if stat["bytes"] >= stat["cap"]:
-            caps = capabilities.get(provider) or {}
-            context_file = str(caps.get("context_file", ""))
-            others = [o for o in active_providers if o != provider and context_file and context_file == (capabilities.get(o) or {}).get("context_file")]
-            findings.append(_warn(
-                "context.over-hard-cap", context_file,
-                f"{provider}: entry file ({stat['bytes']} bytes) exceeds hard cap ({stat['cap']} bytes)"
-                + (f" (shared with: {', '.join(others)})" if others else ""),
-                "shrink the entry file (profile compact, move content into lazy skills)"))
-    return findings
-
-
-def check_over_soft_cap(
-    project_root: Path,
-    active_providers: Sequence[str],
-    capabilities: Mapping[str, Mapping],
-    active_set,
-    report: Optional[Mapping] = None,
-) -> list:
-    """``context.over-soft-cap``: entry file above ``context_soft_cap_{bytes,chars,lines}`` (WARN)."""
-    from ..context_report import measure_artifacts
-
-    root = Path(project_root)
-    findings = []
-    if report is None:  # sync-end passes one shared measurement
-        report = measure_artifacts(root, active_providers, capabilities)
-    for provider in active_providers:
-        stat = (report.get(provider) or {}).get("entry-file")
-        if not stat:
-            continue
-        caps = capabilities.get(provider) or {}
-        context_file = str(caps.get("context_file", ""))
-        others = [o for o in active_providers if o != provider and context_file and context_file == (capabilities.get(o) or {}).get("context_file")]
-        for key, unit in (("context_soft_cap_bytes", "bytes"),
-                          ("context_soft_cap_chars", "chars"),
-                          ("context_soft_cap_lines", "lines")):
-            cap = _int_cap(caps, key)
-            if cap is None:
-                continue
-            if unit == "chars":
-                # chars <= bytes: only read the file when bytes already exceed the cap
-                if stat["bytes"] <= cap:
-                    continue
-                text = _read_text(root / context_file)
-                value = len(text) if text is not None else stat["bytes"]
-            else:
-                value = stat[unit]
-            if value > cap:
-                findings.append(_warn(
-                    "context.over-soft-cap", context_file,
-                    f"{provider}: entry file has {value} {unit}, soft cap is {cap} {unit}"
-                    + (f" (shared with: {', '.join(others)})" if others else ""),
-                    "shrink the entry file or move reference content into lazy skills"))
-    return findings
 
 
 # ---------------------------------------------------------------------------
