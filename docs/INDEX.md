@@ -225,7 +225,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (131)
+## specs (132)
 
 ### 2026-12
 
@@ -252,6 +252,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-09-delivery-contract-spec.md](specs/2026-12-09-delivery-contract-spec.md) | Delivery-Contract (implement → commit → push → PR → merge) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-local-config-overlay-spec.md](specs/2026-12-09-local-config-overlay-spec.md) | Local Config Overlay (`project.yaml.local`) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-minimal-config-placeholders-spec.md](specs/2026-12-09-minimal-config-placeholders-spec.md) | Minimal-Config-Platzhalter im Root-Kontext (#1517) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
+| [specs/2026-12-09-subagent-depth-stale-spec.md](specs/2026-12-09-subagent-depth-stale-spec.md) | Subagent-Depth bleibt bei Re-Sync veraltet (#1519) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-subagent-write-scope-spec.md](specs/2026-12-09-subagent-write-scope-spec.md) | Subagent-Schreibbereiche (Permission-Profil) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 
 ### 2026-09
