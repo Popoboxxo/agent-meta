@@ -328,12 +328,11 @@ def run_checks(
         findings.extend(check_readme_docs_index(_AGENT_META_ROOT))
 
         # Doc-index freshness (Issue #1314, Spec IC-1314-5): per-directory
-        # index policy from rules/1-generic/doc-index-freshness.md. First
-        # introduction is report-only -- ERRORs are printed as WARNINGs marked
-        # `[report-only]` until the backfill slice flips them to ERROR. The
-        # check self-skips when the configured index mode is `off` or the
-        # knowledge engine owns indexing (IC-1314-3); --index in the standalone
-        # CLI always wins.
+        # index policy from rules/1-generic/doc-index-freshness.md. ERROR mode
+        # since the docs/INDEX.md backfill landed (Slice 2) -- a missing entry
+        # fails the consistency check. The check self-skips when the configured
+        # index mode is `off` or the knowledge engine owns indexing (IC-1314-3);
+        # --index in the standalone CLI always wins.
         try:
             _matrix = resolve_artifact_locations(
                 project_config or {}, _AGENT_META_ROOT, project_root or root)
@@ -343,7 +342,6 @@ def run_checks(
         findings += check_doc_index_for_project(
             project_root or root,
             legacy_patterns=_legacy_patterns,
-            report_only=True,
         )
 
         # Context size guard (issue #540, C2): warn on oversized generated
