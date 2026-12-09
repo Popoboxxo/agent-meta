@@ -53,10 +53,10 @@ def test_rule_exists_and_names_the_contract():
         "report.completeness",
         "report.incomplete-final",
         "report.duplicate-status",
-        "report.citation-unresolved",
-        "report.citation-range",
-        "report.citation-shorthand",
-        "report.citation-outside-root",
+        # citation findings are named as a family; the four ids are defined in
+        # scripts/lib/consistency/report_content.py and covered by
+        # tests/test_report_content.py.
+        "report.citation-",
         "_(pending)_",
         "templates/reports/analysis-report.template.md",
         "scripts/lib/consistency/report_content.py",

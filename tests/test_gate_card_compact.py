@@ -74,6 +74,9 @@ Rebaseline log:
 - Issue #1314: the new lazy rule ``doc-index-freshness`` adds one row to the
   ``use-lazy-rules`` table in the compact render. Re-derived from the real
   compact render through ``_render``; nothing else changed.
+- Issue #1278: the new lazy rule ``report-contract`` joins the
+  ``Weitere Regeln als Skills`` pointer list (that one line); nothing else
+  changed.
 """
 from __future__ import annotations
 
