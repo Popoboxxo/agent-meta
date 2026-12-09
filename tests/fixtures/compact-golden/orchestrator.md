@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-version: 8.13.0
+version: 8.13.1
 description: 'Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes,
   delegates.'
 hint: Entry point for ALL development tasks — decomposes complex tasks and dispatches
@@ -11,7 +11,7 @@ tools:
 - Agent
 - Read
 - Write
-generated-from: 1-generic/orchestrator.md@8.13.0
+generated-from: 1-generic/orchestrator.md@8.13.1
 model: claude-sonnet-5-5
 permissionMode: default
 ---
@@ -389,6 +389,8 @@ After 2 failures on the same intent → ask user for clarification.
 ## 12. Few-shot patterns
 Pattern catalog (Single Feature, Multi-Bug, Mixed, Refactoring, Analysis+Design)
 → read `.agent-meta/agents/1-generic/_wf-orchestrator-reference.md` when needed.
+
+Delivery sequence and proof at the handoff boundary: Rule `delivery-contract`.
 </workflow>
 
 <context>

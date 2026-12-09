@@ -1234,6 +1234,18 @@ def _body_diff(expected: str, actual: str) -> list[str]:
     ]
 
 
+#: #1400: unconditional line added after the frozen ``aaed14c2`` baseline. The
+#: baseline golden is the old template replay and must not be hand-edited, so
+#: the line is stripped before the baseline diff (it is orthogonal to topology).
+_UNCONDITIONAL_AFTER_BASELINE = (
+    "Delivery sequence and proof at the handoff boundary: Rule `delivery-contract`."
+)
+
+
+def _without_unconditional_after_baseline(text: str) -> str:
+    return text.replace("\n\n" + _UNCONDITIONAL_AFTER_BASELINE, "")
+
+
 def test_derived_primary_render_matches_intentional_golden(tmp_path):
     """AC-17/Rev.3: an unset key + primary role is INTENTIONALLY different.
 
@@ -1257,7 +1269,7 @@ def test_derived_primary_render_matches_intentional_golden(tmp_path):
     _, baseline_body = _split_frontmatter(baseline)
     assert _LEGACY_MARKER in baseline_body, "baseline lost the legacy branch"
 
-    diff = _body_diff(baseline, rendered)
+    diff = _body_diff(baseline, _without_unconditional_after_baseline(rendered))
     assert len(diff) == 2, (
         "derived primary vs baseline must differ by exactly one changed line; "
         f"got: {diff!r}"

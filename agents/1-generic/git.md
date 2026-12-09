@@ -1,6 +1,6 @@
 ---
 name: template-git
-version: "2.2.3"
+version: "2.2.4"
 description: "Commits, branches, tags, push/pull and all git operations"
 hint: "Commits, branches, tags, push/pull and all git operations"
 prompt_mode: modern
@@ -78,8 +78,11 @@ Depending on the instruction:
 | **Create branch** | `git checkout -b feat/<name>` |
 | **Tag** | `git tag -a vX.Y.Z -m "..."` → `git push --tags` |
 | **PR** | `gh pr create --title ... --body ...` |
+| **Merge** | `gh pr merge [<PR>] --merge` or REST API merge (preconditions: Rule `delivery-contract`) |
 
 **Merge dispatch (#1172):** Merges freigegebener PRs werden vom Main Chat direkt an `git` dispatched; der Pfad vom Orchestrator zum `git`-Agenten wurde 2026-11-06 vom Auto-Mode-Classifier als „Merge Without Review" blockiert (Ursache außerhalb des Repos, nicht reproduziert); Pfad bleibt Fallback, Verweis auf #783.
+
+Commit/push/PR/merge follow Rule `delivery-contract`.
 
 ## 4a. Content gate — inspect what you stage
 
@@ -89,6 +92,8 @@ Depending on the instruction:
 - **Artifacts:** `node_modules/`, `build/`, `dist/`, `*.log`, dumps, large binaries — confirm `.gitignore` covers each; missing entry → propose it.
 - **Hit → abort the commit.** Report file + line, propose the `.gitignore` rule. Never `git add -A` unseen.
 - **Leaked and already committed/pushed:** assume the credential is compromised — rotate/revoke it first, clean history only after explicit user approval (never `git commit --no-verify` to hide it).
+
+Hook integrity and the `--no-verify` boundary: Rule `delivery-contract` DC-4.
 
 ## 4b. Recovery (safe — the documented way back)
 
