@@ -48,7 +48,15 @@ presets:
 
   # Alle Rules immer laden — maximale Sicherheit, höchste Token-Last.
   # Impliziter Default wenn kein Preset gewählt.
-  default: {}
+  # Delivery-contract (#1400) is the exception: its body is not embedded even
+  # here. Measured 2026-12-09: Codex AGENTS.md is 32,006 B on this base and
+  # Codex's project_doc_max_bytes hard cap is 32,768 B; embedding the 4,092 B
+  # rule would abort the sync with context.over-hard-cap. alwaysApply stays
+  # true (no key) -- the rule is delivered through the file channel
+  # (SKILL.md + pointer).
+  default:
+    delivery-contract:
+      embed: false
 
   # Situative Rules auf alwaysApply: false — guter Kompromiss.
   # Kernregeln (branch-guard, commit-conventions, language) bleiben immer aktiv.
@@ -236,6 +244,13 @@ presets:
     worker-liveness:
       channel: skill
       skill-description: "Use when a dispatched subagent has been running long without any report or tool-round activity — detect a silent stall with read-only probes, one check-in, then recover (stop, fresh dispatch, unverified prior work)."
+    # Delivery sequence and proof at the handoff boundary (issue #1400):
+    # unconditional (no rule-gate). Lazy keeps the contract text out of the
+    # always-on context as name + description (see the `default` entry above
+    # for why the body is never embedded).
+    delivery-contract:
+      channel: skill
+      skill-description: "Use when delivering a change end-to-end (implement → commit → push → PR → merge) — sequence, proof rule (red-before), hook integrity, merge preconditions."
 
 # Preset-unabhaengige Gates: eine Rule wird nur ausgeliefert, wenn ihre
 # `requires`-Bedingung erfuellt ist. Fail-closed: unbekannte Bedingung oder
