@@ -17,7 +17,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib import plan_ledger  # noqa: E402
-from lib.consistency.spec_plan import parse_plan_ledger  # noqa: E402
+from lib.approval import (  # noqa: E402
+    PROVENANCE_RE,
+    is_approved_status,
+    provenance_line_numbers,
+)
+from lib.consistency.spec_plan import _APPROVED_RE, parse_plan_ledger  # noqa: E402
 from lib.plan_ledger import (  # noqa: E402
     MODE,
     handle_update_plan_ledger,
@@ -48,17 +53,19 @@ def _plan(tmp_path: Path, text: str = PLAN) -> Path:
 
 
 def _ctx(tmp_path: Path, *, plan=None, tasks=None, status=None, open_=False,
-         dry_run=False, project_root=None):
+         dry_run=False, project_root=None, approved_by=None, config=None):
     args = SimpleNamespace(
         update_plan_ledger=plan,
         task=tasks,
         status=status,
         open=open_,
         dry_run=dry_run,
+        approved_by=approved_by,
     )
     return SimpleNamespace(args=args,
                            project_root=project_root or tmp_path,
-                           log=MagicMock())
+                           log=MagicMock(),
+                           config=config)
 
 
 # ---------------------------------------------------------------------------
@@ -300,3 +307,225 @@ def test_handler_rejects_path_outside_project_root(tmp_path):
 
     assert exc.value.code == 1
     assert "- [ ] a" in outside.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# #1337 -- approval delegation guard, provenance maintenance, equivalence
+# ---------------------------------------------------------------------------
+
+_DATED_APPROVED = "APPROVED (2026-12-09)"
+_PROVENANCE = "> approved-by: user-instruction 2026-12-09"
+_DELEGATED = "delegated"
+
+# Same-line statuses the writer may see. The equivalence claim (AC-1337-19) is
+# that the writer's guard and the validator's marker regex agree on ALL of them.
+_STATUS_EQUIVALENCE_CORPUS = [
+    "APPROVED",
+    "APPROVED (2026-12-09)",
+    "**APPROVED**",
+    " APPROVED ",
+    "approved",
+    "APPROVED_WITH_NOTES",
+    "APPROVEDBY",
+    "draft",
+    "",
+]
+
+
+@pytest.mark.parametrize("status", _STATUS_EQUIVALENCE_CORPUS)
+def test_is_approved_status_equivalent_to_validator(status):
+    """AC-1337-19: writer view == validator view for single-line statuses."""
+    assert is_approved_status(status) == bool(
+        _APPROVED_RE.search("> Status: " + status)
+    )
+
+
+def test_writer_refuses_approved_in_user_only_mode(tmp_path):
+    """AC-1337-6: the default mode never writes an APPROVED status."""
+    path = _plan(tmp_path)
+    before = path.read_text(encoding="utf-8")
+    result = set_plan_status(path, _DATED_APPROVED)
+    assert result.ok is False
+    assert result.reason.startswith("approval-refused:")
+    assert "user-only" in result.reason
+    assert result.status is None and result.tasks_updated == ()
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_writer_bold_approved_detected_like_validator(tmp_path):
+    """AC-1337-19: ``**APPROVED**`` is caught by the guard, not smuggled."""
+    path = _plan(tmp_path)
+    before = path.read_text(encoding="utf-8")
+    result = set_plan_status(path, "**APPROVED**")
+    assert result.ok is False
+    assert "user-only" in result.reason
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_writer_refuses_approved_with_provenance_in_user_only_mode(tmp_path):
+    """AC-1337-9: --approved-by does not unlock a user-only project."""
+    path = _plan(tmp_path)
+    result = set_plan_status(path, _DATED_APPROVED, approved_by="user-instruction")
+    assert result.ok is False
+    assert "user-only" in result.reason
+
+
+def test_writer_refuses_undated_approved_in_delegated_mode(tmp_path):
+    path = _plan(tmp_path)
+    before = path.read_text(encoding="utf-8")
+    result = set_plan_status(path, "APPROVED", approved_by="user-instruction",
+                             approval_mode=_DELEGATED)
+    assert result.ok is False
+    assert "dated status" in result.reason
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_writer_refuses_delegated_approved_without_approved_by(tmp_path):
+    """AC-1337-7: delegated still needs the explicit provenance actor."""
+    path = _plan(tmp_path)
+    result = set_plan_status(path, _DATED_APPROVED, approval_mode=_DELEGATED)
+    assert result.ok is False
+    assert "--approved-by" in result.reason
+
+
+def test_writer_refuses_wrong_approved_by(tmp_path):
+    """AC-1337-10 (library path): only 'user-instruction' is accepted."""
+    path = _plan(tmp_path)
+    result = set_plan_status(path, _DATED_APPROVED, approved_by="orchestrator",
+                             approval_mode=_DELEGATED)
+    assert result.ok is False
+    assert result.reason == (
+        "approval-refused: approved-by must be exactly 'user-instruction'"
+    )
+
+
+def test_writer_refuses_approved_by_without_approved_status(tmp_path):
+    """AC-1337-7 (second half): provenance without an APPROVED status."""
+    path = _plan(tmp_path)
+    before = path.read_text(encoding="utf-8")
+    result = set_plan_status(path, "in progress", approved_by="user-instruction",
+                             approval_mode=_DELEGATED)
+    assert result.ok is False
+    assert "requires an APPROVED status" in result.reason
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_writer_refuses_multiline_status_without_creating_marker(tmp_path):
+    """AC-1337-18: a smuggled second line must not create an APPROVED marker."""
+    path = _plan(tmp_path)
+    before = path.read_text(encoding="utf-8")
+    result = set_plan_status(path, "draft\n> Status: APPROVED",
+                             approval_mode=_DELEGATED)
+    assert result.ok is False
+    assert "single line" in result.reason
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_writer_refuses_trailing_newline_status(tmp_path):
+    path = _plan(tmp_path)
+    result = set_plan_status(path, "APPROVED\n", approval_mode=_DELEGATED)
+    assert result.ok is False
+    assert "single line" in result.reason
+
+
+def test_writer_delegated_approved_writes_exactly_one_provenance_line(tmp_path):
+    """AC-1337-8: status + exactly one provenance line directly below it."""
+    path = _plan(tmp_path)
+    result = set_plan_status(path, _DATED_APPROVED, approved_by="user-instruction",
+                             approval_mode=_DELEGATED)
+    assert result.ok is True
+    text = path.read_text(encoding="utf-8")
+    assert "> Status: APPROVED (2026-12-09)\n" + _PROVENANCE + "\n" in text
+    lines = text.splitlines()
+    assert provenance_line_numbers(text) == [lines.index(_PROVENANCE)]
+    assert PROVENANCE_RE.fullmatch(_PROVENANCE)
+
+
+def test_writer_delegated_approved_is_idempotent(tmp_path):
+    path = _plan(tmp_path)
+    kwargs = dict(approved_by="user-instruction", approval_mode=_DELEGATED)
+    set_plan_status(path, _DATED_APPROVED, **kwargs)
+    once = path.read_text(encoding="utf-8")
+    result = set_plan_status(path, _DATED_APPROVED, **kwargs)
+    assert result.ok is True
+    assert path.read_text(encoding="utf-8") == once
+    assert once.count("approved-by:") == 1
+
+
+def test_writer_replaces_stale_provenance(tmp_path):
+    path = _plan(
+        tmp_path,
+        "# Demo\n> Status: APPROVED (2026-12-01)\n"
+        "> approved-by: user-instruction 2026-12-01\n",
+    )
+    set_plan_status(path, _DATED_APPROVED, approved_by="user-instruction",
+                    approval_mode=_DELEGATED)
+    text = path.read_text(encoding="utf-8")
+    assert "2026-12-01" not in text
+    assert text.count("approved-by:") == 1
+
+
+def test_writer_cleanup_on_non_approved_status_keeps_fenced_example(tmp_path):
+    """AC-1337-21: real provenance is removed, a quoted example in a fence stays."""
+    fenced = "```markdown\n> approved-by: user-instruction 2026-12-01\n```\n"
+    path = _plan(
+        tmp_path,
+        "# Demo\n> Status: APPROVED (2026-12-09)\n" + _PROVENANCE + "\n" + fenced,
+    )
+    result = set_plan_status(path, "in progress")
+    assert result.ok is True
+    text = path.read_text(encoding="utf-8")
+    assert "> Status: in progress" in text
+    assert provenance_line_numbers(text) == []
+    assert "> approved-by: user-instruction 2026-12-01" in text
+
+
+def test_writer_checkbox_only_update_keeps_header_and_provenance(tmp_path):
+    """AC-1337-21 (second half) / IC-5 #11: status=None changes no header."""
+    path = _plan(
+        tmp_path,
+        "# Demo\n> Status: APPROVED (2026-12-09)\n" + _PROVENANCE + "\n"
+        "### Task 1: A\n- [ ] a\n",
+    )
+    result = update_plan_ledger(path, {"task-1": True})
+    assert result.ok is True
+    text = path.read_text(encoding="utf-8")
+    assert "> Status: APPROVED (2026-12-09)" in text
+    assert text.count("approved-by:") == 1
+    assert "- [x] a" in text
+
+
+def test_writer_refusal_blocks_checkbox_updates_too(tmp_path):
+    """IC-5: the guard runs before any mutation, including checkbox updates."""
+    path = _plan(tmp_path)
+    before = path.read_text(encoding="utf-8")
+    result = update_plan_ledger(
+        path, {"task-1": True}, status="APPROVED",
+        approved_by="user-instruction", approval_mode=_DELEGATED,
+    )
+    assert result.ok is False
+    assert result.checkboxes_toggled == 0
+    assert result.tasks_updated == ()
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_handler_delegated_sets_approved_with_provenance(tmp_path):
+    path = _plan(tmp_path)
+    ctx = _ctx(
+        tmp_path, plan=PLAN_NAME, status=_DATED_APPROVED,
+        approved_by="user-instruction",
+        config={"spec-plan-workflow": {"approval": {"mode": "delegated"}}},
+    )
+    with pytest.raises(SystemExit) as exc:
+        handle_update_plan_ledger(ctx)
+    assert exc.value.code == 0
+    assert _PROVENANCE in path.read_text(encoding="utf-8")
+
+
+def test_handler_user_only_refuses_approved_exits_1(tmp_path):
+    path = _plan(tmp_path)
+    before = path.read_text(encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        handle_update_plan_ledger(_ctx(tmp_path, plan=PLAN_NAME, status="APPROVED"))
+    assert exc.value.code == 1
+    assert path.read_text(encoding="utf-8") == before

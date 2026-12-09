@@ -1364,6 +1364,17 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   entries. Manifest regenerated with the harness's own ``--write`` helper; no
   other hash moved.
 
+- Issue #1337 (approval delegation for spec/plan status, 2026-12-09,
+  ``improvement/approval-delegation-2026-12-09``): the default ``user-only``
+  matrix strips every new ``{{#if SPEC_PLAN_APPROVAL_DELEGATED}}`` block, so only
+  the four template version bumps move hashes -- ``orchestrator`` 8.14.0,
+  ``concept-specifier`` 1.5.0, ``concept-reviewer`` 1.10.0 and ``validator``
+  4.9.0 (validator is not part of this matrix). 27 hashes changed (3 roles x 9
+  provider keys); manifest regenerated with ``scripts/rebaseline.py`` and the
+  ``slimming-golden``/``compact-golden``/``topology-golden`` orchestrator pins
+  plus the fixture-tree digests rebaselined with the same reason. No other hash
+  moved.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

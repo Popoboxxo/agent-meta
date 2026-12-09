@@ -61,6 +61,10 @@ documented reason):
   describing the foreground (tool-response) model. Each ``{{else}}`` branch is
   byte-identical to the previous step text — both goldens (Claude, gate closed)
   move by the two release pins only.
+* Issue #1337 (approval delegation): template 8.13.1 -> 8.14.0 adds the
+  ``{{#if SPEC_PLAN_APPROVAL_DELEGATED}}`` approve-gate sentence. The default
+  ``user-only`` render strips it, so both goldens move by the two release pins
+  only (``version`` / ``generated-from``); no body line changed.
 """
 from __future__ import annotations
 

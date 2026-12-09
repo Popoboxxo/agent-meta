@@ -1,6 +1,6 @@
 ---
 name: concept-specifier
-version: 1.4.2
+version: 1.5.0
 description: 'Turns a concept or idea into a technical specification: interface contracts,
   data flow, acceptance criteria — before implementation. Does not implement.'
 hint: 'Turn a concept into a technical specification: interface contracts, data flow,
@@ -12,7 +12,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/concept-specifier.md@1.4.2
+generated-from: 1-generic/concept-specifier.md@1.5.0
 model: claude-sonnet-5
 memory: project
 ---

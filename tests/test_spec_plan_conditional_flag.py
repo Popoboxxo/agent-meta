@@ -3,6 +3,8 @@ placeholder and a false-flag in standalone rendering (R3)."""
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
@@ -90,3 +92,83 @@ def test_classify_gate_statement_is_identical_everywhere():
                 "agents/1-generic/orchestrator.md"):
         rendered = _spec_plan_render(rel, True)
         assert _CLASSIFY_GATE_CANON in rendered, rel
+
+
+# ---------------------------------------------------------------------------
+# #1337 -- SPEC_PLAN_APPROVAL_DELEGATED conditional + IC-4 render contract
+# ---------------------------------------------------------------------------
+
+def test_approval_delegation_conditional_true_keeps_false_strips():
+    text = "a{{#if SPEC_PLAN_APPROVAL_DELEGATED}}X{{/if}}b"
+    assert strip_inactive_conditional_blocks(
+        text, {"SPEC_PLAN_APPROVAL_DELEGATED": "true"},
+    ) == "aXb"
+    assert strip_inactive_conditional_blocks(
+        text, {"SPEC_PLAN_APPROVAL_DELEGATED": "false"},
+    ) == "ab"
+
+
+def test_approval_delegation_registered_as_builtin_and_standalone_flag():
+    assert "SPEC_PLAN_APPROVAL_DELEGATED" in _BUILTIN_VARS
+    assert _CONDITIONAL_FALSE_FLAGS["SPEC_PLAN_APPROVAL_DELEGATED"] == "false"
+
+
+def _approval_render(rel: str, delegated: bool) -> str:
+    text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+    return strip_inactive_conditional_blocks(text, {
+        "SPEC_PLAN_WORKFLOW_ENABLED": "true",
+        "SPEC_PLAN_APPROVAL_DELEGATED": "true" if delegated else "false",
+    })
+
+
+# AC-1337-4 / AC-1337-23: per-file substring contract of IC-4.
+_DELEGATED_ANCHORS = {
+    "rules/1-generic/spec-plan-workflow.md": (
+        "nur auf explizite Nutzeranweisung",
+        "approved-by: user-instruction",
+        "Provenienz-Zeile ist Pflicht",
+    ),
+    "agents/1-generic/orchestrator.md": (
+        "wörtlicher Nutzeranweisung",
+        "Provenienz-Zeile ist Pflicht",
+    ),
+    "agents/1-generic/concept-specifier.md": (
+        "nur auf explizite Nutzeranweisung",
+        "Provenienz-Zeile",
+    ),
+    "agents/1-generic/concept-reviewer.md": (
+        "nur auf explizite Nutzeranweisung",
+        "kein Dokument-Status",
+        "Verdict ist kein Dokument-Status",
+    ),
+    "agents/1-generic/validator.md": (
+        "nur auf explizite Nutzeranweisung",
+        "kein Dokument-Status",
+        "Verdict ist kein Dokument-Status",
+    ),
+    "rules/1-generic/plan-ledger.md": (
+        "--approved-by user-instruction",
+    ),
+}
+
+
+@pytest.mark.parametrize("rel,anchors", _DELEGATED_ANCHORS.items())
+def test_delegated_render_contains_contract_anchors(rel, anchors):
+    rendered = _approval_render(rel, True)
+    for anchor in anchors:
+        assert anchor in rendered, (rel, anchor)
+
+
+@pytest.mark.parametrize("rel,anchors", _DELEGATED_ANCHORS.items())
+def test_user_only_render_has_no_delegation_text(rel, anchors):
+    """AC-1337-5: the default branch is stripped -- no delegation text."""
+    user_only = _approval_render(rel, False)
+    for anchor in anchors:
+        assert anchor not in user_only, (rel, anchor)
+
+
+def test_planner_render_is_identical_in_both_modes():
+    """AC-1337-4: planner.md is unchanged (no delegation text)."""
+    assert _approval_render("agents/1-generic/planner.md", True) == (
+        _approval_render("agents/1-generic/planner.md", False)
+    )

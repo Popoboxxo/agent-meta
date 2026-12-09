@@ -1,6 +1,6 @@
 ---
 name: concept-reviewer
-version: 1.9.4
+version: 1.10.0
 description: 'Structural review of concepts and design docs before requirements: completeness,
   logic, assumptions, risks, feasibility, threat model.'
 hint: 'Review concept/design doc: completeness, logic, risks, threat model, Approve/Request-changes/Block
@@ -14,7 +14,7 @@ tools:
 - WebFetch
 - WebSearch
 - TodoWrite
-generated-from: 1-generic/concept-reviewer.md@1.9.4
+generated-from: 1-generic/concept-reviewer.md@1.10.0
 model: claude-opus-4-8
 ---
 

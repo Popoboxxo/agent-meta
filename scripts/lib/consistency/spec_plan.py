@@ -23,6 +23,14 @@ from typing import TYPE_CHECKING
 
 from .report import Finding, Severity
 from .ledger_drift import check_ledger_drift as _check_ledger_drift
+from ..approval import (
+    APPROVED_STATUS_RE,
+    PROVENANCE_RE,
+    is_valid_iso_date,
+    provenance_line_numbers,
+    resolve_approval_mode,
+    status_date,
+)
 from ..plan_identity import TASK_HEADER_RE, normalize_task_id
 
 if TYPE_CHECKING:
@@ -97,9 +105,9 @@ _SPEC_FIELD_RE = re.compile(
 _SPEC_ID_RE = re.compile(r"spec-id:[ \t]*([A-Za-z0-9._-]+)")
 # Approval marker: `> Status: APPROVED` and bold `**Status:** APPROVED` both
 # count (real design docs use the bold form; carry-forward from Task 9 review).
-_APPROVED_RE = re.compile(
-    r"(?im)^[ \t]*>?[ \t]*\**Status:\**[ \t]*\**APPROVED\b"
-)
+# Single source: lib/approval.py -- the ledger writer uses the same regex so
+# writer and validator can never diverge (issue #1337).
+_APPROVED_RE = APPROVED_STATUS_RE
 _PLACEHOLDER_PATTERNS = (
     ("TODO", re.compile(r"\bTODO\b")),
     ("TBD", re.compile(r"\bTBD\b")),
@@ -210,6 +218,10 @@ def check_spec_plan_workflow(
         project_root, specs, plans, texts, task_test_traceability, findings,
     )
     _check_approval_markers(project_root, plans, texts, findings)
+    _check_approval_provenance(
+        project_root, specs + plans, texts, findings,
+        resolve_approval_mode(block),
+    )
     _check_task_detection(project_root, plans, texts, findings)
     _check_ledger_format(project_root, plans, findings)
     _check_ledger_drift(project_root, plans, texts, findings, block.get("ledger-drift"))
@@ -598,6 +610,84 @@ def _check_approval_markers(
                                "scheduling plan tasks",
                 )
             )
+
+
+def _check_approval_provenance(
+    project_root: Path,
+    docs: list[Path],
+    texts: dict[Path, str],
+    findings: list[Finding],
+    approval_mode: str,
+) -> None:
+    """Audit the approval provenance trail (issue #1337, IC-6).
+
+    In ``delegated`` mode only: every APPROVED spec/plan needs exactly one
+    well-formed provenance line directly below its APPROVED status line, and
+    no other ``approved-by`` line anywhere outside fenced code blocks.
+
+    WARNING, never ERROR: a direct user edit is legitimate and
+    indistinguishable from an agent edit, so this check audits the trail -- it
+    cannot prove who wrote the marker. At most ONE finding per document is
+    emitted: rules run in order (count -> placement/format -> date binding)
+    and the first failing rule wins.
+    """
+    if approval_mode != "delegated":
+        return
+    for doc in docs:
+        text = texts.get(doc, "")
+        approved = _APPROVED_RE.search(text)
+        provenance = provenance_line_numbers(text)
+        expected = 1 if approved else 0
+        if len(provenance) != expected:
+            findings.append(Finding(
+                Severity.WARNING,
+                "spec_plan_approval_provenance",
+                _rel(project_root, doc),
+                f"approval provenance: expected {expected}, found {len(provenance)}",
+                suggestion="write exactly one '> approved-by: user-instruction "
+                           "<YYYY-MM-DD>' directly below an APPROVED status line, "
+                           "or remove stray approved-by lines",
+            ))
+            continue
+        if not approved:
+            continue
+        line_start = text.rfind("\n", 0, approved.start()) + 1
+        line_end = text.find("\n", approved.end())
+        status_line = text[
+            line_start: line_end if line_end != -1 else len(text)
+        ]
+        following = text[line_end + 1:] if line_end != -1 else ""
+        following_lines = following.splitlines()
+        # Strict binding: the provenance line must be the IMMEDIATELY next line.
+        # AC-1337-20 requires a blank line between status and provenance to
+        # WARN (an old line further down must not satisfy the check).
+        next_line = following_lines[0] if following_lines else ""
+        match = PROVENANCE_RE.fullmatch(next_line)
+        if match is None:
+            findings.append(Finding(
+                Severity.WARNING,
+                "spec_plan_approval_provenance",
+                _rel(project_root, doc),
+                "approval provenance line is missing directly below the "
+                "APPROVED status line (or is malformed)",
+                suggestion="the line directly below the status must be "
+                           "'> approved-by: user-instruction <YYYY-MM-DD>'",
+            ))
+            continue
+        provenance_date = match.group(1)
+        status_day = status_date(status_line)
+        if (not is_valid_iso_date(provenance_date)
+                or status_day is None
+                or provenance_date != status_day):
+            findings.append(Finding(
+                Severity.WARNING,
+                "spec_plan_approval_provenance",
+                _rel(project_root, doc),
+                "approval provenance date does not match the APPROVED status "
+                "date (or one of them is not a valid calendar date)",
+                suggestion="date the status as 'APPROVED (<YYYY-MM-DD>)' and "
+                           "repeat the same date in the provenance line",
+            ))
 
 
 def _check_task_detection(

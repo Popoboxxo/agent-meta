@@ -19,6 +19,12 @@ Rebaseline (#1176 waiting-handback contract, 2026-12-08): the
 ``derived-primary.opencode`` golden was regenerated via ``render_orchestrator``
 after the orchestrator output contract gained the HANDOFF_STATE block (the
 Opencode render is the only one with ``subagent-background: always``).
+Rebaseline (#1337 approval delegation, 2026-12-09): template 8.13.1 -> 8.14.0.
+The three equality-compared orchestrator goldens (``derived-primary.opencode``,
+``declared-primary``, ``declared-subagent``) were re-pinned in their release pins
+only (``version``/``generated-from``/provenance comment); the delegated
+convention block is stripped in the default ``user-only`` render, so no body
+line changed. The masked-baseline comparisons (8.11.1 fixtures) are untouched.
 
 Run: python3 -m pytest tests/test_orchestrator_topology_docs.py -q
 """
@@ -1181,6 +1187,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     # #1264: ReqogniLoom tool-domain activation (mcp-tool-domains /
     # mcp-role-tool-overrides) is a standalone MCP config wave, not topology.
     "mcp-role-tool-overrides",
+    "spec-plan-workflow.approval",  # #1337: approval delegation
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

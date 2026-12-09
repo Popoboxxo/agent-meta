@@ -90,6 +90,12 @@ Vollständiger Output — keine Einschränkungen:
 - `.claude/hooks/*.sh` — Hooks (registriert in `.claude/settings.json`)
 - `.claude/settings.json` — Skeleton + Hooks-Section
 
+**Nutzer-Freigabepfad (Approval-Relay):** Blockt der Auto-Mode-Classifier eine
+Approve-Aktion (z. B. den Dokument-Status `APPROVED` setzen), ist der manuelle
+Pfad: `/permissions` → Abschnitt „Recently blocked" → Eintrag mit `r` erlauben
+und die Aktion erneut ausführen. `approval.mode: delegated` ändert nur die
+Konvention im Repo, nicht dieses Harness-Gate.
+
 ### Gemini CLI
 
 - `.gemini/agents/*.md` — generierte Agenten (gleicher Markdown-Body wie Claude)

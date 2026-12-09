@@ -2728,6 +2728,18 @@
             }
           },
           "additionalProperties": false
+        },
+        "approval": {
+          "type": "object",
+          "description": "Who may set 'Status: APPROVED' on a spec/plan. Default user-only = today's behaviour. 'delegated' lets an agent set it only on an explicit user instruction in the current session and requires the provenance line 'approved-by: user-instruction <YYYY-MM-DD>' directly below the status.",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["user-only", "delegated"],
+              "default": "user-only"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

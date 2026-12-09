@@ -318,6 +318,7 @@ documented deviation, to be resolved by a later spec revision per AC-26; out of 
 | `--task ID...` | Task id(s) for `--update-plan-ledger` (normalized, e.g. `1` or `task-1`); for `--checkpoint` the first id is normalized and recorded. |
 | `--open` | With `--update-plan-ledger --task`: reset the task checkboxes to `- [ ]` instead of marking them done. |
 | `--status STATUS` | With `--update-plan-ledger`: value for the first `Status:` header line of the plan. See also the Session Resume & Checkpointing section. |
+| `--approved-by ACTOR` | With `--update-plan-ledger`: provenance actor for an `APPROVED` status; the only accepted value is `user-instruction` (argparse `choices` → exit 2 otherwise). Requires `spec-plan-workflow.approval.mode: delegated` and a dated status `APPROVED (<YYYY-MM-DD>)`; writes exactly one `> approved-by: user-instruction <date>` line directly below the status. A refused write leaves the plan unchanged and exits 1. |
 
 ## Extensions, Rules, Hooks
 

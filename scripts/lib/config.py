@@ -56,6 +56,7 @@ from .variables import (  # re-exported for callers/tests (Issue #565)
     substitute,  # noqa: F401
 )
 from .active_set import ActiveSet, active_set_variables, compute_active_set
+from .approval import VALID_MODES, resolve_approval_mode
 from .frontmatter import collect_sources
 from .subagent_permissions import (
     missing_tools_roles,
@@ -1321,6 +1322,7 @@ def _validate_config(config: dict, config_path: Path) -> None:
     _validate_repo_containment(config, config_path)
     _validate_artifact_locations(config, config_path, _framework_root())
     _validate_subagent_permissions(config, config_path)
+    _validate_spec_plan_approval(config, config_path)
     validate_test_environments(config, config_path)
     from .release_checklist import validate_release_checklist
     validate_release_checklist(config, config_path)
@@ -2026,6 +2028,51 @@ def _validate_subagent_permissions(config: dict, config_path: Path) -> None:
         file=sys.stderr,
     )
     sys.exit(1)
+
+
+def _validate_spec_plan_approval(config: dict, config_path: Path) -> None:
+    """Hard-validate ``spec-plan-workflow.approval`` (issue #1337, IC-2).
+
+    The ONLY place with a hard exit for the approval mode; every read path
+    uses the non-exiting ``approval.resolve_approval_mode`` instead. Runs
+    regardless of ``spec-plan-workflow.enabled`` -- structure checks always
+    run, so a later opt-in never surfaces a dormant misconfiguration.
+
+    ``approval.mode: null`` is rejected on purpose (unlike
+    ``_validate_subagent_permissions``, which skips a ``None`` mode): a
+    ``None`` value is a configuration error, not a default, and must never
+    reach the render.
+    """
+    block = config.get("spec-plan-workflow")
+    if not isinstance(block, dict) or "approval" not in block:
+        return
+    approval = block["approval"]
+    if not isinstance(approval, dict):
+        print(
+            f"ERROR: {config_path}: 'spec-plan-workflow.approval' must be a "
+            f"mapping, got {type(approval).__name__}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    unknown = sorted(set(approval) - {"mode"})
+    if unknown:
+        print(
+            f"ERROR: {config_path}: unknown key "
+            f"'spec-plan-workflow.approval.{unknown[0]}'. "
+            "Allowed keys: ['mode'].",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if "mode" in approval:
+        mode = approval["mode"]
+        if not isinstance(mode, str) or mode not in VALID_MODES:
+            print(
+                f"ERROR: {config_path}: invalid "
+                f"spec-plan-workflow.approval.mode {mode!r}. Valid values "
+                f"are: {sorted(VALID_MODES)}.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
 
 def _validate_model_inheritance(config: dict, config_path: Path) -> None:
@@ -3711,6 +3758,9 @@ def _build_dod_variables(variables: dict, config: dict, agent_meta_root: Path) -
         "true" if resolve_spec_plan_bundle(
             config, agent_meta_root, dod=dod_resolved,
         )["template-conditional"] else "false"
+    )
+    variables["SPEC_PLAN_APPROVAL_DELEGATED"] = (
+        "true" if resolve_approval_mode(sp_block) == "delegated" else "false"
     )
 
     # .get() defaults mirror resolve_dod()'s "full" fallback; standalone mode

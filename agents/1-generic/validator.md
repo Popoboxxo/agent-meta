@@ -1,6 +1,6 @@
 ---
 name: template-validator
-version: "4.8.1"
+version: "4.9.0"
 description: "Formal process gatekeeper: DoD checkboxes, REQ-ID presence, commit conventions. Does NOT judge code quality — that's code-reviewer."
 hint: "Internal quality checker: DoD checklist, traceability audit. Invoked by the orchestrator after implementation. Not for direct user questions or setup help."
 prompt_mode: modern
@@ -86,6 +86,9 @@ When validating behavior via ad-hoc container runs (e.g. `docker run`), diagnost
 | `APPROVED` | All criteria met | Release for merge |
 | `APPROVED_WITH_NOTES` | Met with minor notes | Release for merge + notes |
 | `REJECTED` | Criteria violated | Back to implementer with findings |
+{{#if SPEC_PLAN_APPROVAL_DELEGATED}}
+Dein Verdict ist kein Dokument-Status (`VERDICT: APPROVED` bewertet die Arbeit, nicht die Freigabe). In der Approve-Stage setzt du `Status: APPROVED` nur auf explizite Nutzeranweisung und schreibst die Provenienz-Zeile.
+{{/if}}
 </workflow>
 
 <context>
