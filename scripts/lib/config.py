@@ -1,6 +1,7 @@
 """Config loading, validation, variable building and substitution."""
 from __future__ import annotations
 
+import copy
 import io
 import json
 import os
@@ -581,34 +582,41 @@ def _normalize_non_mapping_blocks(config: dict) -> None:
                 hooks[name] = {}
 
 
-def load_config(config_path: Path) -> dict:
-    """Load .meta-config/project.yaml or .meta-config/project.yaml.
+def _resolve_config_path(config_path: Path) -> Path:
+    """Resolve the base config path exactly like ``load_config`` always did.
 
-    If the provided path ends in .json but a sibling .yaml file exists,
-    the YAML file is preferred (migration path: old --config still works).
+    A missing ``.json`` path falls back to its existing ``.yaml`` sibling
+    (migration path: old ``--config`` still works); a path that still does not
+    exist exits 1 with ``ERROR: config not found: <path>``.
     """
-    if not config_path.exists():
-        # Try YAML counterpart if a .json path was given
-        if config_path.suffix == ".json":
-            yaml_path = config_path.with_suffix(".yaml")
-            if yaml_path.exists():
-                config_path = yaml_path
-            else:
-                print(f"ERROR: config not found: {config_path}", file=sys.stderr)
-                sys.exit(1)
-        else:
-            print(f"ERROR: config not found: {config_path}", file=sys.stderr)
-            sys.exit(1)
+    if config_path.exists():
+        return config_path
+    if config_path.suffix == ".json":
+        yaml_path = config_path.with_suffix(".yaml")
+        if yaml_path.exists():
+            return yaml_path
+    print(f"ERROR: config not found: {config_path}", file=sys.stderr)
+    sys.exit(1)
 
+
+def _parse_config_file(config_path: Path, *, force_yaml: bool = False) -> dict:
+    """Parse one YAML/JSON config file with ``load_config``'s exact error contract.
+
+    ``force_yaml=True`` parses YAML regardless of the suffix: a local overlay is
+    ``<config>.local`` (suffix ``.local``), not ``.yaml``. Error messages:
+    ``ERROR: YAML parse error in <path> (line L, col C): ...``,
+    ``ERROR: PyYAML not installed but <name> requires it. Run: pip install pyyaml``
+    and ``ERROR: JSON parse error in <path> (line L, col C): ...``.
+    """
     suffix = config_path.suffix.lower()
-    if suffix in (".yaml", ".yml"):
+    if force_yaml or suffix in (".yaml", ".yml"):
         if not _YAML_AVAILABLE:
             print(f"ERROR: PyYAML not installed but {config_path.name} requires it. "
                   f"Run: pip install pyyaml", file=sys.stderr)
             sys.exit(1)
         try:
             with config_path.open(encoding="utf-8") as f:
-                config = yaml_safe_load(f) or {}
+                return yaml_safe_load(f) or {}
         except _yaml.YAMLError as exc:
             # Provide file name and line info for easier debugging
             mark = getattr(exc, "problem_mark", None)
@@ -618,17 +626,25 @@ def load_config(config_path: Path) -> dict:
                 file=sys.stderr,
             )
             sys.exit(1)
-    else:
-        try:
-            with config_path.open(encoding="utf-8") as f:
-                config = json.load(f)
-        except json.JSONDecodeError as exc:
-            print(
-                f"ERROR: JSON parse error in {config_path} (line {exc.lineno}, col {exc.colno}): {exc.msg}",
-                file=sys.stderr,
-            )
-            sys.exit(1)
+    try:
+        with config_path.open(encoding="utf-8") as f:
+            return json.load(f)
+    except json.JSONDecodeError as exc:
+        print(
+            f"ERROR: JSON parse error in {config_path} (line {exc.lineno}, col {exc.colno}): {exc.msg}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
+
+def _finalize_config(config: dict, config_path: Path) -> dict:
+    """Shared tail of the config load path: normalize, validate, coerce.
+
+    Order is part of the contract: ``_normalize_null_blocks``,
+    ``_normalize_auto_commit_mode``, ``_normalize_subagent_permissions_mode``,
+    ``normalize_release_checklist_mode``, ``_validate_config`` and finally
+    ``_normalize_non_mapping_blocks``. Mutates and returns *config*.
+    """
     _normalize_null_blocks(config)
     _normalize_auto_commit_mode(config)
     _normalize_subagent_permissions_mode(config)
@@ -639,6 +655,376 @@ def load_config(config_path: Path) -> dict:
     # (repo_containment: 'yes' -> exit 1) before the lenient coercion runs.
     _normalize_non_mapping_blocks(config)
     return config
+
+
+def load_config(config_path: Path) -> dict:
+    """Load exactly ONE config file (the base), without a local overlay.
+
+    If the provided path ends in .json but a sibling .yaml file exists,
+    the YAML file is preferred (migration path: old --config still works).
+
+    This is the loader for write-back paths that persist the whole mapping
+    through config-aware writers (``fill_defaults``,
+    ``update_deactivation_config``) and for every reader that deliberately
+    wants the shared, committed view. The sync read path uses
+    :func:`load_effective_config` instead.
+    """
+    resolved = _resolve_config_path(config_path)
+    return _finalize_config(_parse_config_file(resolved), resolved)
+
+
+# ---------------------------------------------------------------------------
+# Local config overlay (`.meta-config/project.yaml.local`, issue #832)
+# ---------------------------------------------------------------------------
+
+#: Suffix appended to a YAML config path for its local overlay.
+LOCAL_OVERLAY_SUFFIX = ".local"
+
+#: Schema annotation that admits a top-level key into a local overlay. It is an
+#: allowlist (absence = not allowed, fail-closed); the schema allows unknown
+#: keywords (``additionalProperties: true``), so it is pure metadata.
+_LOCAL_OVERLAY_ANNOTATION = "x-local-overlay"
+
+#: Authority blocks that never accept an overlay, even if a future schema edit
+#: annotates them by mistake (IC-3 rule 4). Dotted entries protect a subtree.
+_EXPLICITLY_BLOCKED: tuple[str, ...] = (
+    "orchestrator",
+    "repo_containment",
+    "auto_commit",
+    "subagent_permissions",
+    "provider-isolation",
+    "runtime-gate",
+    "hooks",
+    "provider-overrides",
+    "permission-mode-overrides",
+    "admin-ui",
+    "fleet",
+    "allow-committed-secrets",
+    "spec-plan-workflow.approval",
+)
+
+#: Runtime-reader registry (share of the authoritative source with the hooks).
+_RUNTIME_READER_REGISTRY_RELPATH = "config/runtime-config-readers.yaml"
+
+#: Sentinel for a dotted-path lookup that does not resolve.
+_MISSING = object()
+
+
+def local_overlay_path(config_path: Path) -> Path | None:
+    """Return ``<config>.local`` for YAML configs, ``None`` otherwise.
+
+    ``project.yaml`` -> ``project.yaml.local``;
+    ``agent-meta.config.yaml`` -> ``agent-meta.config.yaml.local``.
+    Built by string concatenation, never with ``with_suffix()`` (which would
+    replace ``.yaml`` with ``.local``). JSON configs have no overlay. A
+    ``.yml`` base works too, but only the two standard names are auto-ignored
+    in git (see ``lib.gitignore.FRAMEWORK_LOCAL_ENTRIES``); an explicitly
+    passed ``foo.yml.local`` is not.
+    """
+    if Path(config_path).suffix.lower() in (".yaml", ".yml"):
+        return Path(str(config_path) + LOCAL_OVERLAY_SUFFIX)
+    return None
+
+
+def merge_local_overlay(base: dict, overlay: dict) -> dict:
+    """Pure recursive merge; returns a new dict and never mutates its inputs.
+
+    dict -> recursive, list -> replace, scalar -> replace, ``None`` in the
+    overlay deletes the key from the result. An empty overlay mapping is a
+    no-op for that key.
+    """
+    result = copy.deepcopy(base)
+    _merge_overlay_into(result, overlay)
+    return result
+
+
+def _merge_overlay_into(target: dict, overlay: dict) -> None:
+    """Merge *overlay* into *target* (already a private copy) in place."""
+    for key, value in overlay.items():
+        if value is None:
+            target.pop(key, None)
+        elif isinstance(value, dict):
+            if not value:
+                continue  # empty mapping: no-op for that key
+            existing = target.get(key)
+            if not isinstance(existing, dict):
+                existing = {}
+                target[key] = existing
+            _merge_overlay_into(existing, value)
+        else:
+            target[key] = copy.deepcopy(value)
+
+
+def load_effective_config(
+    config_path: Path,
+    *,
+    local: bool = True,
+    log: SyncLog | None = None,
+) -> dict:
+    """Base config + optional local overlay, normalized and validated.
+
+    Exactly ``load_config`` semantics on the MERGED mapping. Without an
+    overlay the result is deep-equal to ``load_config`` and no extra log line
+    is emitted. Only YAML configs have an overlay: a JSON config with an
+    existing ``<config>.local`` gets a WARNING and is otherwise unchanged.
+    ``local=False`` (``--no-local-config``) ignores an existing overlay for CI
+    determinism and notes that once in the log.
+
+    Overlay values never reach the log (NFR-2): the ``local-config`` note
+    names the overlay path and its top-level key names only.
+    """
+    base = _resolve_config_path(config_path)
+    base_cfg = _parse_config_file(base)
+    overlay_path = local_overlay_path(base)
+    if overlay_path is None:
+        # JSON/other config: no overlay support, but never silently ignore one.
+        ignored = Path(str(base) + LOCAL_OVERLAY_SUFFIX)
+        if ignored.exists():
+            print(f"WARNING: {ignored} ignored: only YAML configs support a local overlay.",
+                  file=sys.stderr)
+        return _finalize_config(base_cfg, base)
+    if not overlay_path.exists():
+        return _finalize_config(base_cfg, base)
+    if not local:
+        if log is not None:
+            log.note("local-config", f"ignored {overlay_path} due to --no-local-config")
+        return _finalize_config(base_cfg, base)
+
+    _warn_overlay_permissions(overlay_path)
+    overlay_cfg = _parse_config_file(overlay_path, force_yaml=True)
+    _validate_local_overlay(overlay_cfg, base, overlay_path)
+    merged = merge_local_overlay(base_cfg, overlay_cfg)
+    _enforce_protected_equality(base_cfg, merged, overlay_path)
+    if log is not None:
+        keys = ", ".join(sorted(str(key) for key in overlay_cfg))
+        log.note("local-config", f"loaded {overlay_path} (keys: {keys})")
+    return _finalize_config(merged, base)
+
+
+def _overlay_reject(overlay_path: Path, message: str) -> None:
+    """Print ``ERROR: <overlay>: <message>`` and exit 1."""
+    print(f"ERROR: {overlay_path}: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def _overlay_allowed_error(overlay_path: Path, path: str,
+                           allowed: frozenset[str]) -> None:
+    _overlay_reject(
+        overlay_path,
+        f"key '{path}' is not allowed in a local overlay. "
+        f"Allowed: {', '.join(sorted(allowed))}.",
+    )
+
+
+def _local_overlay_allowed_paths(schema_path: Path | None = None) -> frozenset[str]:
+    """Top-level schema properties annotated ``x-local-overlay: true``.
+
+    ``schema_path`` defaults to ``<framework root>/config/project-config.schema.json``.
+    A missing, unreadable or invalid schema is fail-closed: ERROR + exit 1,
+    never a silent empty set. An empty annotation set is valid: every overlay
+    key is then rejected.
+    """
+    if schema_path is None:
+        schema_path = _framework_root() / "config" / "project-config.schema.json"
+    schema_path = Path(schema_path)
+    try:
+        with schema_path.open(encoding="utf-8") as f:
+            props = json.load(f).get("properties")
+        if not isinstance(props, dict):
+            raise ValueError("no 'properties' mapping")
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: cannot read local-overlay allowlist from {schema_path}: {exc}",
+              file=sys.stderr)
+        sys.exit(1)
+    return frozenset(
+        str(key) for key, prop in props.items()
+        if isinstance(prop, dict) and prop.get(_LOCAL_OVERLAY_ANNOTATION) is True
+    )
+
+
+def _registry_error(path: Path, reason: object) -> None:
+    print(f"ERROR: cannot read runtime-reader registry {path}: {reason}",
+          file=sys.stderr)
+    sys.exit(1)
+
+
+def _load_local_overlay_registry() -> tuple[list[str], list[str], list[re.Pattern]]:
+    """Return ``(reader keys, credential keys, credential name patterns)``.
+
+    Fail-closed: an unreadable or malformed registry exits 1. Only reached
+    when an overlay actually exists, so projects without one are unaffected.
+    """
+    path = _framework_root() / _RUNTIME_READER_REGISTRY_RELPATH
+    try:
+        with path.open(encoding="utf-8") as f:
+            data = yaml_safe_load(f)
+    except OSError as exc:
+        _registry_error(path, exc)
+    except Exception as exc:  # noqa: BLE001 - yaml.YAMLError without importing yaml
+        _registry_error(path, exc)
+    if not isinstance(data, dict):
+        _registry_error(path, "not a mapping")
+    readers = data.get("readers")
+    credentials = data.get("credentials")
+    if not isinstance(readers, list) or not isinstance(credentials, dict):
+        _registry_error(path, "missing readers/credentials block")
+    reader_keys = [
+        str(entry.get("key")) for entry in readers
+        if isinstance(entry, dict) and entry.get("key")
+    ]
+    credential_keys = [
+        str(entry.get("key")) for entry in (credentials.get("keys") or [])
+        if isinstance(entry, dict) and entry.get("key")
+    ]
+    patterns: list[re.Pattern] = []
+    for raw in credentials.get("name_patterns") or []:
+        try:
+            patterns.append(re.compile(str(raw), re.IGNORECASE))
+        except re.error as exc:
+            _registry_error(path, f"invalid credential name pattern {raw!r}: {exc}")
+    return reader_keys, credential_keys, patterns
+
+
+def _path_is_or_under(path: str, prefix: str) -> bool:
+    """True when *path* equals *prefix* or lies below it (dotted paths)."""
+    return path == prefix or path.startswith(prefix + ".")
+
+
+def _matches_name_pattern(segment: str, patterns: list[re.Pattern]) -> bool:
+    """True when a path segment matches a credential name pattern."""
+    return any(pattern.search(segment) for pattern in patterns)
+
+
+def _walk_overlay_paths(node: dict, prefix: str = ""):
+    """Yield ``(dotted path, value)`` for every key of an overlay mapping."""
+    for key, value in node.items():
+        path = f"{prefix}.{key}" if prefix else str(key)
+        yield path, value
+        if isinstance(value, dict) and value:
+            yield from _walk_overlay_paths(value, path)
+
+
+def _validate_local_overlay(
+    overlay: dict, config_path: Path, overlay_path: Path,
+) -> None:
+    """Hard-reject any overlay path that is not admissible (IC-3 rules 1-5).
+
+    ``config_path`` is the resolved base path (part of the contract; the
+    messages name the overlay). Reads the runtime-reader registry once and
+    fails closed if it is unreadable.
+    """
+    if not isinstance(overlay, dict):
+        _overlay_reject(
+            overlay_path,
+            f"local config must be a mapping, got {type(overlay).__name__}.",
+        )
+    for key, value in overlay.items():
+        if value is None:
+            _overlay_reject(
+                overlay_path,
+                f"local config value for '{key}' is null; a top-level null "
+                "cannot delete a key. Remove it from the overlay.",
+            )
+    allowed = _local_overlay_allowed_paths()
+    reader_keys, credential_keys, patterns = _load_local_overlay_registry()
+    for path, _value in _walk_overlay_paths(overlay):
+        top = path.split(".", 1)[0]
+        if top not in allowed:
+            _overlay_allowed_error(overlay_path, path, allowed)
+        if any(_path_is_or_under(path, key) for key in reader_keys):
+            _overlay_reject(
+                overlay_path,
+                f"key '{path}' is read at runtime from project.yaml "
+                "(config/runtime-config-readers.yaml) and cannot be "
+                "overridden locally.",
+            )
+        if (any(_path_is_or_under(path, key) for key in credential_keys)
+                or any(_matches_name_pattern(seg, patterns)
+                       for seg in path.split("."))):
+            _overlay_allowed_error(overlay_path, path, allowed)
+        if any(_path_is_or_under(path, key) or _path_is_or_under(key, path)
+               for key in _EXPLICITLY_BLOCKED):
+            _overlay_allowed_error(overlay_path, path, allowed)
+
+
+def _lookup_dotted(config: object, path: str):
+    """Dotted-path lookup; a walk through a non-mapping yields ``_MISSING``."""
+    current = config
+    for part in path.split("."):
+        if not isinstance(current, dict) or part not in current:
+            return _MISSING
+        current = current[part]
+    return current
+
+
+def _collect_credential_paths(config: dict,
+                              patterns: list[re.Pattern]) -> set[str]:
+    """Every path in *config* whose segment matches a credential pattern."""
+    found: set[str] = set()
+
+    def walk(node: object, prefix: str) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                path = f"{prefix}.{key}" if prefix else str(key)
+                if _matches_name_pattern(str(key), patterns):
+                    found.add(path)
+                walk(value, path)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item, prefix)
+
+    walk(config, "")
+    return found
+
+
+def _enforce_protected_equality(
+    base: dict, merged: dict, overlay_path: Path,
+) -> None:
+    """Hard-reject a merge result that changes a protected key's value (rule 6).
+
+    Protected are the runtime-reader keys, the registry credential keys and
+    every base path whose segment matches a credential pattern. Catches parent
+    replacements the path gate cannot see (``variables: "x"``,
+    ``variables: []``, ``variables: {TEST_COMMAND: null}``) and a type change
+    of a protected top-level block. Exits 1 with the documented message.
+    """
+    reader_keys, credential_keys, patterns = _load_local_overlay_registry()
+    protected = set(reader_keys) | set(credential_keys)
+    protected |= _collect_credential_paths(base, patterns)
+
+    def reject(path: str) -> None:
+        _overlay_reject(
+            overlay_path,
+            f"protected key '{path}' differs from project.yaml after merge "
+            "(read at runtime). Keep it unchanged or remove it from the overlay.",
+        )
+
+    for path in sorted(protected):
+        if _lookup_dotted(base, path) != _lookup_dotted(merged, path):
+            reject(path)
+    blocks = {path.split(".", 1)[0] for path in protected}
+    for block in sorted(blocks):
+        if block not in base:
+            continue
+        if type(base.get(block)) is not type(merged.get(block)):
+            reject(block)
+
+
+def _warn_overlay_permissions(overlay_path: Path) -> None:
+    """Warn once per load when the overlay is group/world-readable (POSIX).
+
+    The overlay is never written (and therefore never chmod-ed) by the syncer;
+    ``project.yaml`` itself stays hardened by ``harden_admin_config_files``.
+    """
+    if os.name != "posix":
+        return
+    try:
+        mode = overlay_path.stat().st_mode
+    except OSError:
+        return
+    if mode & 0o077:
+        print(f"WARNING: {overlay_path} is group/world-readable; "
+              f"run: chmod 600 {overlay_path}", file=sys.stderr)
 
 
 def _normalize_auto_commit_mode(config: dict) -> None:

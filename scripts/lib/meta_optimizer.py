@@ -75,6 +75,7 @@ from lib.config import (
     _VARIABLE_FALLBACKS,
     build_variables,
     config_field_defaults,
+    local_overlay_path,
     read_version,
 )
 from lib.context_report import merge_provider_mappings
@@ -103,11 +104,12 @@ __all__ = [
     "RegistryError", "credential_paths", "refill_keys", "collect_candidates",
     "sentinel_wrapped_names", "fan_out_counts", "prove",
     "comparison_file_digests", "advance_l0", "run_optimize_config",
-    "apply_config_patch", "apply_summary",
+    "apply_config_patch", "apply_summary", "local_overlay_sha256",
     "STALE_PROPOSAL_CODE", "VERSION_MISMATCH_CODE", "NOT_REMOVE_ONLY_CODE",
     "PREVIEW_MISMATCH_CODE", "CROSS_DEVICE_CODE", "USAGE_CODE",
     "REJECT_NOT_REPRODUCIBLE", "REJECT_HUNK_MISMATCH", "REJECT_NOT_APPLICABLE",
-    "REJECT_CREDENTIAL_KEY", "REJECT_NEEDS_RUNTIME", "APPROVAL_SOURCE_RELAYED",
+    "REJECT_CREDENTIAL_KEY", "REJECT_NEEDS_RUNTIME", "REJECT_OVERLAY_SHADOWED",
+    "APPROVAL_SOURCE_RELAYED",
 ]
 
 #: Sink subdirectory of the optimizer (IC-34).
@@ -182,6 +184,8 @@ REJECT_HUNK_MISMATCH = "hunk-mismatch"
 REJECT_NOT_APPLICABLE = "not-applicable"
 REJECT_CREDENTIAL_KEY = "credential-key"
 REJECT_NEEDS_RUNTIME = "needs-runtime-confirmation"
+#: A candidate whose config path is shadowed by the local overlay (#832).
+REJECT_OVERLAY_SHADOWED = "overlay-shadowed"
 #: ``applied.json.approval_source``: this spec only ever writes the *relayed*
 #: user answer; ``permission-prompt`` is reserved (ADR-17, N-1) and must never
 #: appear, so the value is a hard constant rather than a parameter.
@@ -270,6 +274,12 @@ class OptimizerProposal:
     candidates: Tuple[Candidate, ...]
     fan_out: Tuple[FanOutEntry, ...]
     diff: str
+    #: SHA-256 of the raw local overlay bytes (#832), None when absent or the
+    #: base config is JSON. Binds the proposal to base AND overlay.
+    local_overlay_sha256: Optional[str] = None
+    #: Candidates removed because the local overlay shadows their path:
+    #: ``(candidate id, reason)``.
+    dropped: Tuple[Tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -365,6 +375,23 @@ def _leaf_paths(node: Any, prefix: str = ""):
 
 def _matches_any(path: str, prefixes: Sequence[str]) -> bool:
     return any(path == prefix or path.startswith(prefix + ".") for prefix in prefixes)
+
+
+def _overlay_shadows(yaml_path: str, overlay: Mapping) -> bool:
+    """True when the local overlay replaces or deletes *yaml_path* after merge.
+
+    Follows the merge semantics of ``lib.config.merge_local_overlay``: a
+    non-mapping ancestor (scalar/list/null) replaces whole subtrees, and an
+    exact path present in the overlay wins even with a ``null`` value.
+    """
+    node: Any = overlay
+    for part in yaml_path.split("."):
+        if not isinstance(node, Mapping):
+            return True  # an ancestor was replaced by a scalar/list
+        if part not in node:
+            return False
+        node = node[part]
+    return True  # exact path present (any value, including null)
 
 
 def credential_paths(config: Mapping, agent_meta_root: Path) -> frozenset:
@@ -1174,7 +1201,9 @@ def collect_candidates(project_root: Path, agent_meta_root: Path, config: Mappin
                        providers: Optional[Sequence[str]] = None,
                        mappings: Optional[Mapping] = None,
                        include_semantic: bool = False,
-                       paths: Optional[TmpPaths] = None) -> OptimizerProposal:
+                       paths: Optional[TmpPaths] = None,
+                       local_overlay: Optional[Mapping] = None,
+                       local_overlay_sha256: Optional[str] = None) -> OptimizerProposal:
     """Collect removal candidates and the fan-out report (IC-24).
 
     Renders the sentinel config into *work_dir* (default: a fresh
@@ -1209,7 +1238,8 @@ def collect_candidates(project_root: Path, agent_meta_root: Path, config: Mappin
         return _classify_candidates(
             project_root, agent_meta_root, config, config_text, active, work_dir,
             providers=providers, mappings=mappings, include_semantic=include_semantic,
-            paths=paths)
+            paths=paths, local_overlay=local_overlay,
+            local_overlay_sha256=local_overlay_sha256)
     finally:
         if allocated:
             _discard_work_dir(work_dir, work_dir.parent.parent)
@@ -1218,7 +1248,9 @@ def collect_candidates(project_root: Path, agent_meta_root: Path, config: Mappin
 def _classify_candidates(project_root: Path, agent_meta_root: Path, config: Mapping,
                          config_text: str, active, work_dir: Path, *,
                          providers: Sequence[str], mappings: Mapping,
-                         include_semantic: bool, paths: TmpPaths) -> OptimizerProposal:
+                         include_semantic: bool, paths: TmpPaths,
+                         local_overlay: Optional[Mapping] = None,
+                         local_overlay_sha256: Optional[str] = None) -> OptimizerProposal:
     """Render, measure and classify; the scratch is owned by the caller."""
     resolved, _ = build_variables(config, agent_meta_root, project_root, active_set=active)
     raw_vars = dict(config.get("variables") or {})
@@ -1327,6 +1359,19 @@ def _classify_candidates(project_root: Path, agent_meta_root: Path, config: Mapp
     candidates = [_refill_guard(candidate, refill) for candidate in candidates]
     candidates.sort(key=lambda candidate: candidate.id)
 
+    # #832: a candidate whose path the local overlay shadows can never be
+    # applied -- the overlay wins after the merge. Drop it from the proposal
+    # and record why, instead of offering a removal that would be a no-op.
+    dropped: list[tuple[str, str]] = []
+    if local_overlay:
+        kept = []
+        for candidate in candidates:
+            if _overlay_shadows(candidate.yaml_path, local_overlay):
+                dropped.append((candidate.id, REJECT_OVERLAY_SHADOWED))
+            else:
+                kept.append(candidate)
+        candidates = kept
+
     fan_entries = tuple(
         FanOutEntry(variable=entry["variable"], value_bytes=entry["value_bytes"],
                     occurrences=entry["occurrences"], files=entry["files"],
@@ -1364,6 +1409,8 @@ def _classify_candidates(project_root: Path, agent_meta_root: Path, config: Mapp
         candidates=tuple(candidates),
         fan_out=fan_entries,
         diff=diff,
+        local_overlay_sha256=local_overlay_sha256,
+        dropped=tuple(dropped),
     )
 
 
@@ -1422,6 +1469,31 @@ def _sha256(path: Path) -> Optional[str]:
         return hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError:
         return None
+
+
+def local_overlay_sha256(config_path: Path) -> Optional[str]:
+    """SHA-256 of the raw local overlay bytes, or None when absent/JSON base.
+
+    ``local_overlay_path(config_path)`` is the single path authority (#832);
+    the hash binds an optimizer proposal to the overlay the candidates were
+    computed against.
+    """
+    overlay_path = local_overlay_path(Path(config_path))
+    if overlay_path is None:
+        return None
+    return _sha256(overlay_path)
+
+
+def _load_overlay_mapping(config_path: Path) -> Optional[Mapping]:
+    """Parse the local overlay (if any) for shadow detection; None when absent."""
+    overlay_path = local_overlay_path(Path(config_path))
+    if overlay_path is None or not overlay_path.exists():
+        return None
+    try:
+        data = yaml_safe_load(overlay_path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return None
+    return data if isinstance(data, Mapping) else None
 
 
 def comparison_file_digests(before_render: Path, after_render: Path,
@@ -1627,7 +1699,8 @@ def run_optimize_config(*, project_root: Path, agent_meta_root: Path, config_pat
                         mappings: Optional[Mapping] = None, as_json: bool = False,
                         include_semantic: bool = False,
                         out: Optional[str] = None,
-                        candidates: Optional[Sequence[Candidate]] = None) -> int:
+                        candidates: Optional[Sequence[Candidate]] = None,
+                        local: bool = True) -> int:
     """Run the read-only optimizer analysis; returns the process exit code.
 
     Exit 0 on success (also with candidates), 1 when the L0 proof fails
@@ -1675,6 +1748,9 @@ def run_optimize_config(*, project_root: Path, agent_meta_root: Path, config_pat
         mappings = merge_provider_mappings(
             provider_config, load_provider_capabilities(agent_meta_root))
     config_text = Path(config_path).read_text(encoding="utf-8")
+    # #832: bind the proposal to the local overlay as well (hash + shadow set).
+    local_overlay = _load_overlay_mapping(config_path) if local else None
+    overlay_hash = local_overlay_sha256(config_path) if local else None
 
     proposal: Optional[OptimizerProposal] = None
     digests: tuple = ()
@@ -1684,7 +1760,8 @@ def run_optimize_config(*, project_root: Path, agent_meta_root: Path, config_pat
             proposal = collect_candidates(
                 project_root, agent_meta_root, config, config_text, active,
                 work_dir=work_dir, providers=providers, mappings=mappings,
-                include_semantic=include_semantic, paths=paths)
+                include_semantic=include_semantic, paths=paths,
+                local_overlay=local_overlay, local_overlay_sha256=overlay_hash)
             removable = [candidate for candidate in proposal.candidates
                          if candidate.deterministic]
         else:
@@ -1912,12 +1989,14 @@ def _recompute_candidates(project_root: Path, agent_meta_root: Path, config: Map
 
 def _preview_body(accept_ids: Sequence[str], accept_runtime_ids: Sequence[str],
                   before_hash: str, version: str, generator_options: Mapping,
-                  entries: Sequence[Mapping], rejected: Sequence[Mapping]) -> dict:
+                  entries: Sequence[Mapping], rejected: Sequence[Mapping],
+                  local_overlay_sha256: Optional[str] = None) -> dict:
     """The deterministic preview/apply payload (IC-24 "Vorschau und Anwendung")."""
     return {
         "accept_ids": list(accept_ids),
         "accept_runtime_ids": list(accept_runtime_ids),
         "project_yaml_sha256": before_hash,
+        "local_overlay_sha256": local_overlay_sha256,
         "agent_meta_version": version,
         "generator_options": dict(generator_options),
         "candidates": [dict(entry) for entry in entries],
@@ -1974,7 +2053,8 @@ def _proposal_candidates(proposal: Mapping) -> Tuple[dict, dict]:
 
 def _check_preview_binding(preview: Mapping, accept_ids: Sequence[str],
                            accept_runtime_ids: Sequence[str], before_hash: str,
-                           version: str, stored_sha: str) -> Optional[str]:
+                           version: str, stored_sha: str,
+                           local_overlay_sha256: Optional[str] = None) -> Optional[str]:
     """Return a reason when *preview* does not bind, else ``None`` (AC-90)."""
     if _binding_digest(preview) != stored_sha:
         return "preview.json digest does not match its own preview_sha256"
@@ -1985,6 +2065,8 @@ def _check_preview_binding(preview: Mapping, accept_ids: Sequence[str],
         return "accepted runtime IDs differ from the preview"
     if _to_string(preview.get("project_yaml_sha256")) != before_hash:
         return "project.yaml hash differs from the preview"
+    if _to_string(preview.get("local_overlay_sha256")) != (local_overlay_sha256 or ""):
+        return "local overlay hash differs from the preview"
     if _to_string(preview.get("agent_meta_version")) != version:
         return "agent-meta version differs from the preview"
     return None
@@ -2014,7 +2096,7 @@ def _check_preview_hunks(preview: Mapping, accepted: Sequence[Candidate]) -> Opt
 def apply_config_patch(project_root: Path, agent_meta_root: Path, proposal_path: Path,
                        accept_ids: Sequence[str], *, accept_runtime_ids: Sequence[str] = (),
                        preview_path: Optional[Path] = None,
-                       dry_run: bool) -> ApplyReport:
+                       dry_run: bool, local: bool = True) -> ApplyReport:
     """Apply a remove-only config patch (IC-24 "Applier", AC-55/56/80/89/90/91).
 
     ``proposal.json`` is *only* consulted for ``project_yaml_sha256``, the
@@ -2083,6 +2165,19 @@ def apply_config_patch(project_root: Path, agent_meta_root: Path, proposal_path:
                            generator_options=generator_options,
                            errors=("project.yaml changed since the proposal was written",))
 
+    # #832: the proposal is bound to base AND local overlay. A changed overlay
+    # invalidates the whole proposal (exactly like a changed project.yaml).
+    overlay_hash = local_overlay_sha256(config_path) if local else None
+    declared_overlay_hash = _to_string(proposal.get("local_overlay_sha256"))
+    if declared_overlay_hash != (overlay_hash or ""):
+        return ApplyReport(dry_run=dry_run, exit_code=1, code=STALE_PROPOSAL_CODE,
+                           project_yaml_sha256_before=before_hash,
+                           project_yaml_sha256_after=before_hash,
+                           agent_meta_version=running_version,
+                           generator_options=generator_options,
+                           errors=("local overlay changed since the proposal was written",))
+    local_overlay = _load_overlay_mapping(config_path) if local else None
+
     # AC-90: cheap preview binding checks first, so a mismatching preview never
     # costs a recomputation.
     preview = None
@@ -2101,7 +2196,8 @@ def apply_config_patch(project_root: Path, agent_meta_root: Path, proposal_path:
         preview = dict(preview)
         stored_preview_sha = _to_string(preview.pop("preview_sha256", ""))
         reason = _check_preview_binding(preview, accept_ids, accept_runtime_ids,
-                                       before_hash, running_version, stored_preview_sha)
+                                       before_hash, running_version, stored_preview_sha,
+                                       overlay_hash)
         if reason:
             return ApplyReport(dry_run=dry_run, exit_code=1, code=PREVIEW_MISMATCH_CODE,
                                project_yaml_sha256_before=before_hash,
@@ -2129,6 +2225,11 @@ def apply_config_patch(project_root: Path, agent_meta_root: Path, proposal_path:
             continue
         seen.add(candidate_id)
         candidate = by_id.get(candidate_id)
+        if local_overlay is not None and _overlay_shadows(
+                candidate.yaml_path if candidate is not None
+                else candidate_id.partition(":")[2], local_overlay):
+            rejected.append((candidate_id, REJECT_OVERLAY_SHADOWED))
+            continue
         if candidate is None or candidate_id not in declared_ids:
             rejected.append((candidate_id, REJECT_NOT_REPRODUCIBLE))
             continue
@@ -2186,7 +2287,8 @@ def apply_config_patch(project_root: Path, agent_meta_root: Path, proposal_path:
     entries = [_preview_entry(candidate) for candidate in accepted]
     rejected_payload = [{"id": pid, "reason": reason} for pid, reason in rejected]
     body = _preview_body(accept_ids, accept_runtime_ids, before_hash, running_version,
-                         recomputed.generator_options, entries, rejected_payload)
+                         recomputed.generator_options, entries, rejected_payload,
+                         overlay_hash)
     preview_sha256 = _binding_digest(body)
 
     if rejected and not dry_run:

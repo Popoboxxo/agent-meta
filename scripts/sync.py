@@ -321,6 +321,9 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", required=False, default=None,
                         help="Path to project.yaml (default: auto-detect .meta-config/project.yaml "
                              "or legacy agent-meta.config.yaml). Not required for --add-skill.")
+    parser.add_argument("--no-local-config", action="store_true",
+                        help="Ignore the local config overlay (<config>.local) for this run "
+                             "(CI determinism).")
     parser.add_argument("--init", action="store_true",
                         help="Also generate CLAUDE.md from template (only if not present)")
     parser.add_argument("--only-variables", action="store_true",

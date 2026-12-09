@@ -103,7 +103,12 @@ class SyncLog:
             target: Resource or operation name.
             reason: Additional information or context.
         """
-        self.infos.append(f"[INFO]   {target:<50}  ({reason})")
+        line = f"[INFO]   {target:<50}  ({reason})"
+        # Dedupe identical entries: one sync run loads the config several times
+        # (e.g. the local-config overlay note, #832), but each distinct note
+        # must appear exactly once. The first position is kept.
+        if line not in self.infos:
+            self.infos.append(line)
 
     def debug(self, target: str, message: str):
         """Record a debug message.

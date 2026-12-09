@@ -40,6 +40,7 @@ Exit codes of `sync.py`:
 | Flag | Description |
 |------|-------------|
 | `--config CONFIG` | Path to the `project.yaml` (Default: `.meta-config/project.yaml`) |
+| `--no-local-config` | Ignores the local config overlay (`<config>.local`, e.g. `.meta-config/project.yaml.local`) for this run (CI determinism). Only YAML configs have an overlay; it is merged over the base config, restricted to schema-annotated (`x-local-overlay`) keys, and is never written back to the shared config. |
 | `--init` | Generates the provider-specific configuration (e.g., `CLAUDE.md`) from templates if they do not already exist. |
 | `--only-variables` | Substitutes variables (`{{VARIABLE}}`) in the existing configuration without generating new agents. |
 | `--cleanup-preview` | Planning-only, side-effect-free JSON preview of the stale agent files a sync would remove (dry-run gate). Emits exactly one JSON object on stdout and writes nothing (no index write, no unlink, no backup, no clone/submodule). Exit 0 even for a non-empty stale set, 1 only on internal failure. |

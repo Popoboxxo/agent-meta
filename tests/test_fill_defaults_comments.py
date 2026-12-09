@@ -91,7 +91,7 @@ def test_sync_stage_skips_presets_but_init_materializes(monkeypatch, tmp_path):
             captured.update(kwargs)
 
         monkeypatch.setattr(sp, "fill_defaults", fake_fill)
-        monkeypatch.setattr(sp, "load_config", lambda _p: {})
+        monkeypatch.setattr(sp, "load_effective_config", lambda *a, **k: {})
         monkeypatch.setattr(sp, "load_providers_config", lambda *a, **k: {})
         monkeypatch.setattr(sp, "resolve_providers", lambda *a, **k: [])
         monkeypatch.setattr(sp, "resolve_dod_preset_name", lambda *a, **k: "rapid-prototyping")

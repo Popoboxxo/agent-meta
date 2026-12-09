@@ -630,7 +630,12 @@ class FleetClient:
             else: high = mid - 1
         return {"source": source, "lines": rows[len(rows) - low:]}
     def _handle_get_config(self, args: Mapping[str, Any]) -> dict[str, Any]:
-        """``get-config``: only ``key: project``, allowlist-redacted, hashed (IC-3)."""
+        """``get-config``: only ``key: project``, allowlist-redacted, hashed (IC-3).
+
+        Deliberately reads the BASE ``project.yaml`` (``load_config``): the
+        machine-local overlay never leaves its machine, and ``sha256`` is the
+        hash of the base file's raw bytes.
+        """
         key = args.get("key")
         if not isinstance(key, str) or key != "project": raise _Reject("invalid_args", "key must be 'project'")
         path = self.root.joinpath(*CONFIG_RELATIVE_PATH)
