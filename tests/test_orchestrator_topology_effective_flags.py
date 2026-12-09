@@ -40,6 +40,12 @@ pins unchanged) and ``orchestrator.derived-primary.opencode.md`` (full render).
 No other provider golden changed (``subagent-background: always`` is
 Opencode-only).
 
+Deviation after the ``aaed14c2`` freeze (#1400): the working-tree orchestrator
+gained one unconditional line (Rule ``delivery-contract``). The frozen goldens
+are the baseline replay and must not be hand-edited (see
+``tests/fixtures/topology-golden/README.md``), so the line is stripped from the
+current render before the body comparison.
+
 Run: python3 -m pytest tests/test_orchestrator_topology_effective_flags.py -q
 """
 from __future__ import annotations
@@ -363,6 +369,21 @@ _BASELINE_TEMPLATE_FIXTURE = (
 #: (everything after the closing ``---``) must stay byte-identical.
 _VOLATILE_FRONTMATTER_KEYS = ("version", "generated-from")
 
+#: Deviation after the ``aaed14c2`` freeze: an unconditional orchestrator line
+#: (Rule ``delivery-contract``, #1400) was added to the working-tree template.
+#: It is orthogonal to the topology gate, so the baseline replay can never
+#: contain it; re-pinning the frozen fixtures would break the replay contract
+#: documented in ``tests/fixtures/topology-golden/README.md``. Strip exactly
+#: that line (and its preceding blank line) from the current body before the
+#: byte-identity comparison.
+_UNCONDITIONAL_AFTER_BASELINE = (
+    "Delivery sequence and proof at the handoff boundary: Rule `delivery-contract`."
+)
+
+
+def _strip_unconditional_after_baseline(body: str) -> str:
+    return body.replace("\n\n" + _UNCONDITIONAL_AFTER_BASELINE, "")
+
 
 def orchestrator_template_at(commit: str) -> str:
     """Return the orchestrator template frozen for *commit* (baseline source).
@@ -531,6 +552,7 @@ def _assert_body_identity(baseline: str, current: str) -> None:
     _, current_body = _split_frontmatter(current)
     baseline_body, baseline_pins = _provenance_pins(baseline_body)
     current_body, current_pins = _provenance_pins(current_body)
+    current_body = _strip_unconditional_after_baseline(current_body)
     assert baseline_body == current_body, (
         "an unset `orchestrator.topology` (derived subagent) changed the "
         "rendered body of the orchestrator — the topology gate must be a "
@@ -624,7 +646,9 @@ def test_unset_topology_golden_for_remaining_providers(provider, tmp_path):
     current = render_orchestrator(provider, tmp_path / "current")
 
     if provider == "Codex":
-        assert _codex_body(golden) == _codex_body(current), (
+        assert _strip_unconditional_after_baseline(
+            _codex_body(golden)
+        ) == _strip_unconditional_after_baseline(_codex_body(current)), (
             "Codex: the unset-topology render changed the orchestrator body"
         )
     else:

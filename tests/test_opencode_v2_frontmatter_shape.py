@@ -121,12 +121,15 @@ _ALLOWED_KEYS = frozenset({
 #:   version for the waiting-handback contract (8.12.8 -> 8.13.0, Minor:
 #:   additive, capability-gated). Compared to the entry above this is the
 #:   version pin only; the v1 render still evaluates the `{{else}}` branch.
+#: - 8.13.1 (`a1113974…`): #1400 adds the unconditional `delivery-contract`
+#:   pointer line in §12 and bumps the version (Patch). No conditional
+#:   involved, so the v1 render moves with the line and the pin.
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "80c8b9b2e55e29a58f49b848160f97f388f2fcb3b1597a3c8d71795702fca8bf"
+    "a111397458b39e92015f7edb2747d3060a7b35653b27944d8f6162f7c23a7494"
 )
 
 

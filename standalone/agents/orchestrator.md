@@ -211,6 +211,8 @@ After 2 failures on the same intent → ask user for clarification.
 ## 12. Few-shot patterns
 Pattern catalog (Single Feature, Multi-Bug, Mixed, Refactoring, Analysis+Design)
 → read `agents/1-generic/_wf-orchestrator-reference.md` when needed.
+
+Delivery sequence and proof at the handoff boundary: Rule `delivery-contract`.
 </workflow>
 
 <context>
