@@ -1,11 +1,11 @@
 #!/bin/bash
 # hook: sync-on-config-change
-# version: 1.4.0
+# version: 1.5.0
 # event: PostToolUse
 # matcher: Write|Edit
 # protocol: tool-hook-v1
 # description: Re-run scripts/sync.py when .meta-config/project.yaml changes
-# changelog: v1.4.0: #1410 -- the success gate reads the documented PostToolUse field `tool_response` (non-string and interrupted != true = success; a string = failure, no sync); `tool_result.exit_code`/`is_error` survive as the documented Legacy branch and are honoured in addition to `tool_response`; an empty-string tool_response is not distinguishable from an object (fail-open); a payload with neither keeps the fail-open reading. v1.3.0: MB-3 review fix (F1/F9, docs/plans/systemaudit-umsetzungsplan-2026-11-25.md) -- the sync.py lookup also accepts the documented submodule checkout at <project>/external/agent-meta (after <project>/.agent-meta, still cwd-independent), so a project that vendors agent-meta there syncs instead of silently skipping; the deployment-layout root is computed once and shared by the root fallback and the sync.py lookup (behaviour-neutral). v1.2.0: MB-3 -- the hook runs the project's real scripts/sync.py (subprocess with a hard timeout) instead of queueing a lifecycle task, so the hook name and its effect match. sync.py is located cwd-independently: explicit SOC_AGENT_META_ROOT override, else <project>/.agent-meta (submodule deployment), else the hook's deployment layout when that layout IS the project (agent-meta self-hosting). The project root comes from adapter-owned AM_PROJECT_DIR, else a payload-cwd walk-up (nested .agent-meta checkouts skipped, kept only as fallback), else the deployment layout. A successful-tool-result gate (see v1.4.0) and a SOC_SYNC_ON_CONFIG_CHANGE=1 child marker that stops the hook from feeding back into itself. Unchanged: the single-pass payload parse, the Write|Edit-only and config-path-only filtering, and the fail-open policy (always exit 0).
+# changelog: v1.5.0: #832 -- also watches the local config overlay `.meta-config/project.yaml.local` (the JSON config has no overlay; the legacy root paths stay unobserved). v1.4.0: #1410 -- the success gate reads the documented PostToolUse field `tool_response` (non-string and interrupted != true = success; a string = failure, no sync); `tool_result.exit_code`/`is_error` survive as the documented Legacy branch and are honoured in addition to `tool_response`; an empty-string tool_response is not distinguishable from an object (fail-open); a payload with neither keeps the fail-open reading. v1.3.0: MB-3 review fix (F1/F9, docs/plans/systemaudit-umsetzungsplan-2026-11-25.md) -- the sync.py lookup also accepts the documented submodule checkout at <project>/external/agent-meta (after <project>/.agent-meta, still cwd-independent), so a project that vendors agent-meta there syncs instead of silently skipping; the deployment-layout root is computed once and shared by the root fallback and the sync.py lookup (behaviour-neutral). v1.2.0: MB-3 -- the hook runs the project's real scripts/sync.py (subprocess with a hard timeout) instead of queueing a lifecycle task, so the hook name and its effect match. sync.py is located cwd-independently: explicit SOC_AGENT_META_ROOT override, else <project>/.agent-meta (submodule deployment), else the hook's deployment layout when that layout IS the project (agent-meta self-hosting). The project root comes from adapter-owned AM_PROJECT_DIR, else a payload-cwd walk-up (nested .agent-meta checkouts skipped, kept only as fallback), else the deployment layout. A successful-tool-result gate (see v1.4.0) and a SOC_SYNC_ON_CONFIG_CHANGE=1 child marker that stops the hook from feeding back into itself. Unchanged: the single-pass payload parse, the Write|Edit-only and config-path-only filtering, and the fail-open policy (always exit 0).
 # enabled_by_default: false
 
 set -uo pipefail
@@ -84,9 +84,11 @@ if _post_tool_failed "$_P_RESPONSE" "$_P_INTERRUPT" "$_P_EXIT_CODE" "$_P_IS_ERRO
   exit 0
 fi
 
-# Only fire when the edited file is the project config
+# Only fire when the edited file is the project config (or its local overlay,
+# #832). The JSON config has no overlay; the legacy root paths are not watched.
 case "$FILE_PATH" in
   *.meta-config/project.yaml) ;;
+  *.meta-config/project.yaml.local) ;;
   *) exit 0 ;;
 esac
 
