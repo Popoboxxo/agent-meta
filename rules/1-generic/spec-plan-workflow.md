@@ -62,7 +62,7 @@ keine Security boundary (Convention boundary = fail-closed nur gegen akzidentell
   eine Implementierung entstehen.
 {{#if SPEC_PLAN_APPROVAL_DELEGATED}}
 - Ist `approval.mode: delegated`, darf ein Agent `Status: APPROVED` nur auf explizite Nutzeranweisung in der aktuellen Session setzen und schreibt unmittelbar darunter `> approved-by: user-instruction <YYYY-MM-DD>` (Datum aus dem Status). Die Harness-Freigabe der Stage (`requires_approval`) ist keine solche Nutzeranweisung.
-- Grenze: Der Claude-Code-Classifier liegt außerhalb dieses Repos; `delegated` ändert nur die Konvention, nicht die Harness-Gates.
+- Grenze: Die Auto-Mode-Freigabe des Harness (Classifier) liegt außerhalb dieses Repos; `delegated` ändert nur die Konvention, nicht die Harness-Gates.
 {{/if}}
 
 ## Spec-Template (Pflichtsektionen)
