@@ -77,6 +77,9 @@ Rebaseline log:
 - Issue #1278: the new lazy rule ``report-contract`` joins the
   ``Weitere Regeln als Skills`` pointer list (that one line); nothing else
   changed.
+- Issue #681: the new lazy rule ``worker-liveness`` joins the
+  ``Weitere Regeln als Skills`` pointer list (that one line); nothing else
+  changed. Re-derived from the real compact render through ``_render``.
 """
 from __future__ import annotations
 

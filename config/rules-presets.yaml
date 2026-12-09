@@ -229,6 +229,13 @@ presets:
     root-cause-gate:
       channel: skill
       skill-description: "Use before every fix when the active DoD preset requires root-cause evidence — prove cause and prior attempts before changing code."
+    # Worker-liveness (#681): detection and recovery of a silently wedged
+    # dispatch. Gated on the spec/plan workflow (see rule-gates below), so it
+    # stays out of the default matrix and the shared AGENTS.md under Codex's
+    # 32 KiB hard cap.
+    worker-liveness:
+      channel: skill
+      skill-description: "Use when a dispatched subagent has been running long without any report or tool-round activity — detect a silent stall with read-only probes, one check-in, then recover (stop, fresh dispatch, unverified prior work)."
 
 # Preset-unabhaengige Gates: eine Rule wird nur ausgeliefert, wenn ihre
 # `requires`-Bedingung erfuellt ist. Fail-closed: unbekannte Bedingung oder
@@ -257,3 +264,8 @@ rule-gates:
   # rule body is authored separately (Task 16).
   root-cause-gate:
     requires: dod.root-cause-required
+  # Worker-liveness (#681): long-running dispatches are a plan-execution
+  # concern, so the rule follows the spec/plan workflow switch like
+  # plan-ledger. Off in the default matrix keeps every AC-01 render unchanged.
+  worker-liveness:
+    requires: spec-plan-workflow.enabled

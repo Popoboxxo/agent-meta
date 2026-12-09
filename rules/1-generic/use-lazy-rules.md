@@ -10,6 +10,7 @@
 | artifact-locations | Artefakt-Ausgabeorte: 23 Klassen, Modi, Variablen (bis #1180 manuell) |
 | doc-index-freshness | docs/-Index pflegen: neue Seite → Index-Zeile, Politik pro Verzeichnis |
 | report-contract | Berichte: Status, Pflichtsektion, Zitat-Lint |
+| worker-liveness | Langlebige Subagent-Dispatches: Stall erkennen, Recovery |
 | conventions | Vor Commits in agents/, config/, scripts/lib |
 | submodule-protection | .agent-meta/, external/, .gitmodules |
 | a2a-delegation-gates | A2A-Delegation an Subagenten |
