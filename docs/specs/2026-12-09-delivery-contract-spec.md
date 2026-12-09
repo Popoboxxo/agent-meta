@@ -17,6 +17,7 @@
 | 1 | 2026-12-09 | Erstdraft. |
 | 2 | 2026-12-09 | Review #1400 (4 Major / 5 Minor) eingearbeitet. Gruppen: **G1** DC-5 ohne Config-Key, Test prüft fehlende `rule-gates`-Kopplung statt String (Major 1); **G2** Pointer-Zählung „1 Ownership + max. 1 Abgrenzung" statt „genau 1x" (Major 2); **G3** Merge-Policy mit Plan-/ADR-Belegen entschieden, `merge.md:9` in denselben Slice, `gh pr merge`-Base-Checkout explizit, Nicht-Ziel 5 harmonisiert (Major 3); **G4** DC-1 „one issue per commit" statt „exactly one commit" (Major 4); **G5** AC-1400-12 nur noch `rules/…`, Exit-Code behandelt (Minor 5); **G6** Anker korrigiert: `orchestrator.md:328`/DoD-Flags `:333-337`, `git.md:74-80`, Hook-Ranges (Minor 6); **G7** Red-before-Evidence-Ort + Render-Assertion (Minor 7); **G8** DC-4 approval-konditional (Minor 8); **G9** CI-Wait als dispatchter Report (Minor 9). |
 | 3 | 2026-12-09 | Gezielte Runde 2: **Pointer-Zählung** auf „Nennungen" vereinheitlicht (AC-1400-4), dritte `use-orchestrator`-Nennung aus DC-9 entfernt (bleibt Präambel + DC-1); **Anker** `orchestrator.md:327-328` statt `:328` (Rev 2 nannte `</workflow>` selbst; DoD-Flags `:333-337` unverändert); **DC-8** `git fetch origin` vor dem Reverify ergänzt; **IC-3** Merge-Zeile nennt `gh pr merge --merge` oder REST-API-Merge. |
+| 4 | 2026-12-09 | CI-Fix PR #1513: `context.over-hard-cap` im geteilten Codex/Gemini-`AGENTS.md`. **Gemessen** (Default-Matrix, kompakter Bootstrap-Block): 32.611 B bei 32.768 B `project_doc_max_bytes` = **157 B Reserve**. Der feste 327-B-Pointer „Übrige Regeln (Lazy-Load)" passt nicht, der 4.092-B-Body erst recht nicht; **Kürzen der Rule hilft nicht**, weil der Body bei `embed: false` gar nicht in der Entry-Datei liegt (nur der feste Pointer). Entscheidung: **`rule-gates`-Eintrag `delivery-contract: requires: spec-plan-workflow.enabled`** (Muster #681/#1314). AC-1400-3/8, IC-2/IC-4 angepasst; der Context-Budget-Pin fällt auf den gemessenen Wert `{"cmd", "set.json"}` zurück. |
 
 ## Problem / Ziel / Nicht-Ziele
 
@@ -150,16 +151,34 @@ Nennungen je Nachbarregel sind verboten** (AC-1400-4) — Pointer, nie Kopie.
 
 Entscheidung: `channel: skill` im `lazy`-Preset (Muster wie
 `config/rules-presets.yaml:110-131`), damit Token-knappe Projekte nur Name + Description
-im Kontext halten; im `default`-Preset bleibt die Rule eingebettet
-(`config/rules-presets.yaml:45`: kein Eintrag = `alwaysApply: true`).
+im Kontext halten. In allen anderen Presets wird der Body nicht eingebettet
+(`embed: false`, File-Channel: `<skills_dir>/delivery-contract/SKILL.md` + Pointer).
+Zusätzlich ist die Rule über `rule-gates` an den Spec/Plan-Workflow gekoppelt
+(Muster `worker-liveness` #681, `doc-index-freshness` #1314):
 
 ```yaml
 presets:
+  default:
+    delivery-contract:
+      embed: false
   lazy:
     delivery-contract:
       channel: skill
       skill-description: "Use when delivering a change end-to-end (implement → commit → push → PR → merge) — sequence, proof rule (red-before), hook integrity, merge preconditions."
+rule-gates:
+  delivery-contract:
+    requires: spec-plan-workflow.enabled
 ```
+
+**Begründung (gemessen 2026-12-09, Rev 4):** Das geteilte Codex/Gemini-`AGENTS.md`
+ist im Default-Matrix-Projekt 32.611 B groß (inkl. kompaktem Bootstrap-Block) und
+liegt damit 157 B unter Codex' `project_doc_max_bytes`-Hard-Cap (32.768 B, darüber
+stille Truncation). Jede ausgelieferte Rule kostet dort mindestens den festen
+327-B-Pointer „Übrige Regeln (Lazy-Load)" (`templates/context/partials/rules-lazy.md`),
+eingebettet 4.092 B — beides über der Reserve. Kürzen der Rule ändert die
+Entry-Datei nicht (der Body ist bei `embed: false` nicht enthalten). Mit dem Gate
+bleibt das Default-Matrix-Projekt byte-identisch zu `main`; Projekte, die den
+Workflow aktivieren, erhalten die Rule wie bisher.
 
 Render-Pfad (verifiziert): `channel: skill` erzeugt für Provider mit
 `native-skill-channel`-Capability **und** `skills_dir` eine
@@ -167,8 +186,9 @@ Render-Pfad (verifiziert): `channel: skill` erzeugt für Provider mit
 alle anderen Provider fallen auf den Embed-Kanal zurück
 (`config/rules-presets.yaml:25-40`, `sync_embedded_rule_files`).
 
-Kein `rule-gates`-Eintrag (die Rule ist unconditional). `minimal`/`silent` bleiben
-unverändert.
+Das Gate ist **nicht** das Root-Cause-Gate (ADR-C bleibt gültig): DC-5 ist
+unabhängig von `dod.root-cause-required`; die Kopplung liegt allein auf
+`spec-plan-workflow.enabled`.
 
 ### IC-3 Referenzen in Templates + `merge.md`
 
@@ -198,15 +218,16 @@ Reiner Template-/Datei-Assertion-Test (Muster: `tests/test_git_template_commit_t
 def test_rule_exists_with_required_sections(): ...
 def test_normative_anchors_present(): ...            # DC-1..DC-10 strings
 def test_dc1_one_issue_per_commit(): ...             # "one issue per commit"; fokussierte Mehrfach-Commits erlaubt
-def test_no_rule_gate_coupling(): ...                # load_rule_gates(REPO_ROOT): "delivery-contract" not in gates
+def test_rule_gate_requires_spec_plan_workflow(): ...  # load_rule_gates(REPO_ROOT): "delivery-contract" requires "spec-plan-workflow.enabled"
 def test_templates_reference_rule(): ...             # orchestrator.md, git.md, commands/1-generic/merge.md enthalten "delivery-contract"
 def test_lazy_preset_entry_renders_skill_md(): ...   # load_rules_presets → lazy opts: rule_opts_lazy_channel(opts); build_skill_frontmatter("delivery-contract", resolve_skill_description(opts, RULE_TEXT), RULE_TEXT) enthält "name: delivery-contract"
 def test_neighbour_rules_pointer_not_copy(): ...     # je Nachbarregel 1..2 Nennungen
 def test_no_provider_names_in_rule(): ...            # pathlib-Read von rules/1-generic/delivery-contract.md
 ```
 
-`test_no_rule_gate_coupling` nutzt `lib.rules.load_rule_gates` (`scripts/lib/rules.py:61-67`)
-statt einer String-Suche im Rule-Body. `test_no_provider_names_in_rule` liest die Datei per
+`test_rule_gate_requires_spec_plan_workflow` nutzt `lib.rules.load_rule_gates`
+(`scripts/lib/rules.py:61-67`) statt einer String-Suche im Rule-Body.
+`test_no_provider_names_in_rule` liest die Datei per
 `pathlib` und assertet `"provider ==" not in text`; falls zusätzlich `grep` genutzt wird,
 gilt Returncode `1` (kein Treffer) als Erfolg, `0` als Fehler und `≥ 2` als Fehler (kein
 stiller Pass bei fehlendem Pfad).
@@ -245,12 +266,12 @@ Kein Laufzeit-Code, keine Config-Validierung, kein State.
 
 1. **AC-1400-1:** `rules/1-generic/delivery-contract.md` existiert, ist englisch, imperativ, und enthält die H2-Sektionen aus IC-1 in der dort festgelegten Reihenfolge.
 2. **AC-1400-2:** Jeder der Anker DC-1…DC-10 ist wörtlich im Text auffindbar (Test-Assertion, nicht nur Sichtprüfung).
-3. **AC-1400-3:** DC-5 enthält die Abgrenzung „test evidence, not cause evidence" und nennt `root-cause-gate.md` als Pointer; `config/rules-presets.yaml` hat **keinen** `rule-gates`-Eintrag für `delivery-contract` (Kopplung fehlt, geprüft via `load_rule_gates`).
+3. **AC-1400-3:** DC-5 enthält die Abgrenzung „test evidence, not cause evidence" und nennt `root-cause-gate.md` als Pointer; `config/rules-presets.yaml` koppelt `delivery-contract` über `rule-gates` an `spec-plan-workflow.enabled` (geprüft via `load_rule_gates`, Rev 4) — **nicht** an `dod.root-cause-required`.
 4. **AC-1400-4:** Jede Nachbarregel (`branch-guard`, `dod-criteria`, `commit-conventions`, `issue-lifecycle`, `root-cause-gate`, `use-orchestrator`) wird in der Rule 1- bis 2-mal genannt: genau einmal als Ownership-Pointer in der Präambel, höchstens einmal als Abgrenzung im zuständigen Anker; mehr als 2 Nennungen je Nachbarregel sind verboten (Pointer, nie Kopie).
 5. **AC-1400-5:** DC-4 verbietet `core.hooksPath`-Overrides, erlaubt `--no-verify` nur mit expliziter Nutzerfreigabe (Verweis `_reference-agent.md:167`), verbietet es zum Verstecken von Secrets (`git.md:91`), beschreibt die Eskalation an `main_chat` und sagt, dass der `git`-Sentinel eine Rollen-Deklaration ohne Bypass ist (`git.md:35-44`).
 6. **AC-1400-6:** DC-8 verlangt alle Checks grün + mergeable Zustand, echten Merge-Commit (kein Squash/Rebase/Force bei Trailer-tragenden Commits), Branch-Erhalt bis nach den Post-Merge-Checks und nennt explizit den lokalen Base-Branch-Checkout von `gh pr merge` (ADR 0008) samt REST-API-Alternative bzw. `--delete-branch=false`-Reverify. DC-9 verlangt `git fetch` + `rev-parse HEAD origin/main`, Issue-Status und Post-Merge-CI als dispatchten Worker-Report, nicht als Poll im Orchestrator-Turn.
 7. **AC-1400-7:** `agents/1-generic/orchestrator.md`, `agents/1-generic/git.md` und `commands/1-generic/merge.md` referenzieren `delivery-contract` (Grep).
-8. **AC-1400-8:** `config/rules-presets.yaml` enthält den `lazy`-Eintrag aus IC-2 mit nicht-leerer `skill-description`; `default` bleibt ohne Eintrag.
+8. **AC-1400-8:** `config/rules-presets.yaml` enthält den `lazy`-Eintrag aus IC-2 mit nicht-leerer `skill-description`, `embed: false` in `default`/`minimal`/`silent` und den `rule-gates`-Eintrag `delivery-contract: requires: spec-plan-workflow.enabled` (Rev 4).
 9. **AC-1400-9:** `tests/test_delivery_contract_rule.py` implementiert IC-4 und läuft isoliert grün (`python3 -m pytest tests/test_delivery_contract_rule.py -q`), ohne Netz und ohne Sync.
 10. **AC-1400-10:** Kein Hook und kein Script wird geändert (`git diff --name-only` enthält keine Datei unter `hooks/` oder `scripts/`).
 11. **AC-1400-11:** Render-Drift ist erklärt: alle geänderten Golden-/Pin-Dateien (Liste in IC-3) stehen in der Rebaseline-Notiz des PRs und wurden über den bestehenden Rebaseline-Flow (`scripts/lib/rebaseline.py`) mit explizitem Nutzer-OK neu gepinnt.
@@ -264,7 +285,7 @@ Kein Laufzeit-Code, keine Config-Validierung, kein State.
 | OQ-1 | Merge-Strategie: Merge-Commit vs. Rebase vs. Squash? | **Entschieden (Rev 2): Merge-Commit** (ADR-A; Belege in der Problem-Tabelle). Squash nur als eigener Slice, wenn der Trailer im PR-Body erzwungen wird. |
 | OQ-2 | Branch nach dem Merge behalten oder löschen? | **Entschieden (Rev 2): Behalten bis Post-Merge-Checks**, dann Cleanup nach `git.md:109-144`. |
 | OQ-3 | Gilt red-before auch für neue Features? | **Nein**: Fix/Regression ja; neue Features folgen der TDD-Stage (`tester`). |
-| OQ-4 | Kanal: immer eingebettet oder `lazy`-Skill? | **`lazy`-Skill** (IC-2); `default` bleibt eingebettet. |
+| OQ-4 | Kanal: immer eingebettet oder `lazy`-Skill? | **`lazy`-Skill** (IC-2); übrige Presets File-Channel (`embed: false`), an `spec-plan-workflow.enabled` gegated (Rev 4, gemessene 157-B-Reserve). |
 | OQ-5 | Soll die feature-lifecycle-`commit`-Stage (Text „+ PR", `role-defaults.yaml:2809`) um Push/Merge erweitert werden? | **Nein** in diesem Slice; die Rule ist die normative Quelle, Stage-Texte bleiben deskriptiv. |
 | OQ-6 | REST-API-Merge vs. `gh pr merge`? | **REST-API bevorzugt** (kein lokaler Checkout-Eingriff, `docs/plans/2026-12-05-opencode-v2-frontmatter-plan.md:754-769`); `gh pr merge` nur mit `--delete-branch=false` + Reverify. |
 

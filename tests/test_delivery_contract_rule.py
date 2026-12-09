@@ -72,10 +72,14 @@ def test_dc1_one_issue_per_commit() -> None:
     assert "multiple focused commits for one issue are allowed" in lower
 
 
-def test_no_rule_gate_coupling() -> None:
-    # DC-5 never inherits the conditional root-cause gate (ADR-C).
+def test_rule_gate_requires_spec_plan_workflow() -> None:
+    # #1400 follow-up (measured 2026-12-09): the shared Codex/Gemini AGENTS.md
+    # is 32,611 B -- 157 B below Codex's 32 KiB hard cap -- so the 327 B lazy
+    # pointer section does not fit. The rule rides with the spec/plan workflow
+    # like worker-liveness (#681) and doc-index-freshness (#1314). DC-5 stays
+    # independent of the root-cause gate (ADR-C): this is not dod.root-cause-required.
     gates = load_rule_gates(REPO_ROOT)
-    assert "delivery-contract" not in gates
+    assert gates["delivery-contract"]["requires"] == "spec-plan-workflow.enabled"
 
 
 def test_templates_reference_rule() -> None:
@@ -92,8 +96,9 @@ def test_templates_reference_rule() -> None:
 def test_lazy_preset_entry_renders_skill_md() -> None:
     presets = load_rules_presets(REPO_ROOT)
     # IC-2 deviation (#1400): every non-lazy preset also keeps the body out of
-    # the entry file -- embedding it blows Codex's 32 KiB AGENTS.md hard cap
-    # (measured 2026-12-09: 32,006 B base + 4,092 B rule = 36,101 B > 32,768 B).
+    # the entry file. Measured 2026-12-09 on the shared Codex/Gemini AGENTS.md:
+    # 32,611 B with the compact bootstrap block (157 B below Codex's 32 KiB
+    # cap) -- the 4,092 B body or the fixed 327 B lazy pointer both do not fit.
     for preset in ("default", "minimal", "silent"):
         assert presets[preset]["delivery-contract"].get("embed") is False, preset
     opts = presets["lazy"]["delivery-contract"]
