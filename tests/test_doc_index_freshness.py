@@ -386,7 +386,7 @@ def test_cli_missing_root_exits_2(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Report-only mode (wiring, Spec IC-1314-5)
+# Report-only parameter (consumer API, Spec IC-1314-5)
 # ---------------------------------------------------------------------------
 
 def test_report_only_downgrades_errors(tmp_path):
@@ -400,6 +400,51 @@ def test_report_only_downgrades_errors(tmp_path):
     assert _checks(findings) == [CHECK_MISSING_ENTRY]
     assert findings[0].severity is Severity.WARNING
     assert findings[0].message.startswith("[report-only]")
+
+
+# ---------------------------------------------------------------------------
+# ERROR-mode wiring (Slice 2): default is ERROR, consistency-check.py does not
+# pass report_only
+# ---------------------------------------------------------------------------
+
+def test_project_wrapper_defaults_to_error(tmp_path):
+    root = tmp_path / "p"
+    _write(root / "docs" / "concepts" / "a.md", "# A\n")
+    _index(root, "# Index\n")
+    findings = check_doc_index_for_project(
+        root, index_path=root / "docs" / "INDEX.md", policy={"concepts": "indexed"},
+    )
+    assert _checks(findings) == [CHECK_MISSING_ENTRY]
+    assert findings[0].severity is Severity.ERROR
+    assert not findings[0].message.startswith("[report-only]")
+
+
+def test_consistency_check_wiring_uses_error_mode():
+    """scripts/consistency-check.py calls the check without report_only=True."""
+    import ast
+
+    source = (REPO_ROOT / "scripts" / "consistency-check.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    calls = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "check_doc_index_for_project"
+    ]
+    assert calls, "check_doc_index_for_project is not called in consistency-check.py"
+    for call in calls:
+        assert not any(kw.arg == "report_only" for kw in call.keywords), (
+            "consistency-check.py must call the check in ERROR mode "
+            "(no report_only=True)"
+        )
+
+
+def test_shipped_index_is_clean():
+    """The repository's own docs/INDEX.md passes the guard (backfill complete)."""
+    findings = check_doc_index(
+        REPO_ROOT, index_path=REPO_ROOT / "docs" / "INDEX.md",
+    )
+    assert findings == []
 
 
 def test_policy_covers_known_agent_meta_dirs():
