@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-06 — 499 Dateien unter `docs/`, davon 480 Markdown-Dateien.
+- Stand: 2026-12-09 — 526 Dateien unter `docs/`, davon 507 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -13,6 +13,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [test-scenario.md](test-scenario.md) | Test-Szenario — Smart-Light IoT Controller | Entwurf | 2026-05-24 |
+| [hook-latency-baseline.md](hook-latency-baseline.md) | Hook latency baseline (#1169) | — | 2026-11-20 |
 | [CODEBASE_OVERVIEW.md](CODEBASE_OVERVIEW.md) | CODEBASE_OVERVIEW — agent-meta | — | — |
 | [RELEASE_GATES.md](RELEASE_GATES.md) | Mechanized Pre-Release Gates | — | — |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | Anforderungen — agent-meta | — | — |
@@ -21,7 +22,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [spec-plan-workflow-coverage.md](spec-plan-workflow-coverage.md) | Spec/Plan-Workflow — Coverage-Matrix | — | — |
 | [test-validation-checklist.md](test-validation-checklist.md) | Test Validation Checklist — SE Framework Extensions | — | — |
 
-## analysis (29)
+## analysis (36)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -45,6 +46,12 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/2026-11-15-fable-orchestration-rollout-audit.md](analysis/2026-11-15-fable-orchestration-rollout-audit.md) | Audit: Orchestrierungs-Einstellungen & -Modus — Rollout je Provider | Analyse (kein Beschluss) | 2026-11-15 |
 | [analysis/2026-11-15-fable-verification-of-unchecked.md](analysis/2026-11-15-fable-verification-of-unchecked.md) | Verifikation der „NICHT GEPRÜFT / Lücken“-Punkte der Audits 2026-11-14/15 | Analyse (kein Beschluss) | 2026-11-15 |
 | [analysis/2026-04-template-gap-analysis.md](analysis/2026-04-template-gap-analysis.md) | Template Gap-Analyse — Stand 2026-04-01 | — | — |
+| [analysis/2026-11-20-agent-id-evidence.md](analysis/2026-11-20-agent-id-evidence.md) | Evidence: `agent_id` / `agent_type` in the PreToolUse payload (#1250, #1210) | evidence note, not a design decision. Recorded 2026-11-20 for PR 4.2. | 2026-11-20 |
+| [analysis/2026-11-20-audit-top5-admin-ui-a11y.md](analysis/2026-11-20-audit-top5-admin-ui-a11y.md) | Audit: Admin-UI — Security + Accessibility (PR 0.5 / P32, Stufe A) | — | 2026-11-20 |
+| [analysis/2026-11-20-audit-top5-doc-truth.md](analysis/2026-11-20-audit-top5-doc-truth.md) | DOCUMENTATION-TRUTH Audit — Roadmap PR 0.5 / P32 (Stufe A) | done | 2026-11-20 |
+| [analysis/2026-11-20-audit-top5-knowledge-lint.md](analysis/2026-11-20-audit-top5-knowledge-lint.md) | Knowledge-Lint Audit — PR 0.5 / P32 (Stufe A) | — | 2026-11-20 |
+| [analysis/2026-11-20-audit-top5-test-suite.md](analysis/2026-11-20-audit-top5-test-suite.md) | Audit: Test-Suite (P32 / PR 0.5 / E-06) | — | 2026-11-20 |
+| [analysis/2026-11-20-issue-946-decision-table.md](analysis/2026-11-20-issue-946-decision-table.md) | Entscheidungstabelle #946 / PR 1.4 — Konfigurations-Hygiene (Entwurf) | **ENTWURF — dem Nutzer vorzulegen.** Es wurde **nichts gelöscht**, kein | 2026-11-20 |
 
 ### analysis/evidence
 
@@ -60,15 +67,40 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/evidence/2026-09-30-runtime-opencode-v2.md](analysis/evidence/2026-09-30-runtime-opencode-v2.md) | Runtime Evidence — Opencode **v2** (installability + schema validation) | — | 2026-09-30 |
 | [analysis/evidence/2026-10-22-opencode-jsonc-loading.md](analysis/evidence/2026-10-22-opencode-jsonc-loading.md) | Evidence — Ladeverhalten 'opencode.json' + 'opencode.jsonc' | — | 2026-10-23 |
 
-## plans (105)
+### analysis/runbooks
+
+| Datei | Titel | Status | Datum |
+|---|---|---|---|
+| [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity runtime probe runbook (#860) | **RUNBOOK ONLY — the external probe is out of scope for G-PR1.** | — |
+
+## plans (125)
 
 ### 2026-12
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
+| [plans/2026-12-03-bugfix-bundle-plan.md](plans/2026-12-03-bugfix-bundle-plan.md) | Bugfix-Bundle 2026-12-03 — Plan | umgesetzt | 2026-12-03 |
+| [plans/2026-12-04-bugfix-wave-2a-1428-plan.md](plans/2026-12-04-bugfix-wave-2a-1428-plan.md) | Bugfix-Welle 2 / PR-A (#1428) — Implementation Plan | umgesetzt (2026-12-04) | 2026-12-04 |
+| [plans/2026-12-04-bugfix-wave-2b-1201-plan.md](plans/2026-12-04-bugfix-wave-2b-1201-plan.md) | Bugfix-Welle 2 / PR-B (#1201) — Implementation Plan | umgesetzt (2026-12-04) | 2026-12-04 |
+| [plans/2026-12-04-framework-hygiene-wave-plan.md](plans/2026-12-04-framework-hygiene-wave-plan.md) | Framework-Hygiene-Welle (2026-12-04) — Implementation Plan | geplant | 2026-12-04 |
+| [plans/2026-12-05-1427-shared-skills-plan.md](plans/2026-12-05-1427-shared-skills-plan.md) | Shared `.agents/skills` Between Gemini and Codex (#1427) — Implementation Plan | umgesetzt | 2026-12-05 |
+| [plans/2026-12-05-doctor-skip-visibility-manager-handover-plan.md](plans/2026-12-05-doctor-skip-visibility-manager-handover-plan.md) | Doctor-Skip-Sichtbarkeit & Manager-Clean-Handover (#1461) — Implementation Plan | umgesetzt (PR #1469 offen, Merge ausstehend) | 2026-12-05 |
+| [plans/2026-12-05-foreign-frontmatter-allowlists-plan.md](plans/2026-12-05-foreign-frontmatter-allowlists-plan.md) | Fremd-Frontmatter-Allowlists für Claude/OpenCode (#1429) — Implementation Plan | umgesetzt (2026-12-05) | 2026-12-05 |
+| [plans/2026-12-05-opencode-v2-frontmatter-plan.md](plans/2026-12-05-opencode-v2-frontmatter-plan.md) | OpenCode-V2-Frontmatter-Shape + Metadaten im Provenance-Kommentar (#1464) — Implementation Plan | offen (2026-12-05) | 2026-12-05 |
+| [plans/2026-12-06-fleet-f2-followups-plan.md](plans/2026-12-06-fleet-f2-followups-plan.md) | Fleet F2 Phase-4 Follow-ups (2026-12-06) — Implementation Plan | geplant | 2026-12-06 |
+| [plans/2026-12-06-handoff-command-plan.md](plans/2026-12-06-handoff-command-plan.md) | `/handoff` Command (2026-12-06) — Implementation Plan | geplant | 2026-12-06 |
+| [plans/2026-12-06-specpath-digest-plan.md](plans/2026-12-06-specpath-digest-plan.md) | Spec-Pfad-Sichtbarkeit + Digest-Konsolidierung (2026-12-06) — Implementation Plan | geplant | 2026-12-06 |
+| [plans/2026-12-06-viz-origin-guard-plan.md](plans/2026-12-06-viz-origin-guard-plan.md) | Viz-Logger Origin/Host-Guard (2026-12-06) — Implementation Plan | geplant | 2026-12-06 |
+| [plans/2026-12-07-opencode-gate-deny-plan.md](plans/2026-12-07-opencode-gate-deny-plan.md) | OpenCode Runtime-Gate: Deny über `effect`/`message` — Implementation Plan | APPROVED (2026-12-07) — Spec rev 1.1 APPROVED (zweites Concept-Review, User-Freigabe | 2026-12-07 |
 | [plans/2026-12-07-reqogniloom-activation-pr-a-plan.md](plans/2026-12-07-reqogniloom-activation-pr-a-plan.md) | ReqogniLoom Activation — PR A (Contract) Implementation Plan | APPROVED | 2026-12-07 |
 | [plans/2026-12-07-reqogniloom-activation-pr-b-plan.md](plans/2026-12-07-reqogniloom-activation-pr-b-plan.md) | ReqogniLoom Activation — PR B (Manifest + Domains) Implementation Plan | APPROVED | 2026-12-07 |
 | [plans/2026-12-07-reqogniloom-activation-pr-c-plan.md](plans/2026-12-07-reqogniloom-activation-pr-c-plan.md) | ReqogniLoom Activation — PR C (Plugin Preferred + Lazy) Implementation Plan | APPROVED | 2026-12-07 |
+| [plans/2026-12-07-secret-scan-modes-plan.md](plans/2026-12-07-secret-scan-modes-plan.md) | Secret-Scan-Modi — Implementation Plan | ready | 2026-12-07 |
+| [plans/2026-12-07-viz-event-source-plan.md](plans/2026-12-07-viz-event-source-plan.md) | viz.event_source (#1479) Implementation Plan | geplant | 2026-12-07 |
+| [plans/2026-12-07-viz-event-writers-pr-a-plan.md](plans/2026-12-07-viz-event-writers-pr-a-plan.md) | Viz Event Writers PR-A Implementation Plan | geplant | 2026-12-07 |
+| [plans/2026-12-07-viz-event-writers-pr-b-plan.md](plans/2026-12-07-viz-event-writers-pr-b-plan.md) | Viz Event Writers PR-B Implementation Plan | geplant | 2026-12-07 |
+| [plans/2026-12-07-viz-event-writers-pr-c-plan.md](plans/2026-12-07-viz-event-writers-pr-c-plan.md) | Viz Event Writers PR-C Implementation Plan | geplant | 2026-12-07 |
+| [plans/2026-12-08-orchestrator-model-routing-plan.md](plans/2026-12-08-orchestrator-model-routing-plan.md) | Orchestrator Model Routing (OMR) Implementation Plan | geplant · Rev. 2 (Plan-Review RVW-PLAN-1…23 eingearbeitet, 2026-12-08) | 2026-12-08 |
 
 ### 2026-09
 
@@ -171,6 +203,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/plan-2026-11-27-commands-system-gaps.md](plans/plan-2026-11-27-commands-system-gaps.md) | Commands-System Restlücken Implementation Plan | geplant | 2026-11-27 |
 | [plans/plan-2026-11-28-perf-test-cycles.md](plans/plan-2026-11-28-perf-test-cycles.md) | Testzyklen verkürzen (Perf-PR) Implementation Plan | geplant | 2026-11-28 |
 | [plans/plan-2026-11-28-admin-setup-mode.md](plans/plan-2026-11-28-admin-setup-mode.md) | Admin-UI Setup-Modus Implementation Plan | erledigt | 2026-11-28 |
+| [plans/2026-11-30-harness-compat-wave-plan.md](plans/2026-11-30-harness-compat-wave-plan.md) | Harness-Kompatibilitäts-Welle Implementation Plan | APPROVED (2026-12-01) — Plan rev 11, Spec rev 3.7 APPROVED. Ablage: `docs/plans/2026-11-30-harness-compat-wave-plan.md`… | 2026-11-30 |
 
 ### ohne Datum
 
@@ -192,17 +225,32 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (109)
+## specs (129)
 
 ### 2026-12
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
+| [specs/2026-12-03-bugfix-bundle-spec.md](specs/2026-12-03-bugfix-bundle-spec.md) | Bugfix-Bundle 2026-12-03 — Spec | APPROVED (2026-12-03) | 2026-12-03 |
+| [specs/2026-12-04-framework-hygiene-wave-spec.md](specs/2026-12-04-framework-hygiene-wave-spec.md) | Framework-Hygiene-Welle (2026-12-04) — Spec | APPROVED (2026-12-04) | 2026-12-04 |
+| [specs/2026-12-05-1427-shared-skills-spec.md](specs/2026-12-05-1427-shared-skills-spec.md) | Shared `.agents/skills` Between Gemini and Codex (#1427) — Spec | APPROVED (2026-12-05, user gate: Option A + C) | 2026-12-05 |
+| [specs/2026-12-05-doctor-skip-visibility-manager-handover-spec.md](specs/2026-12-05-doctor-skip-visibility-manager-handover-spec.md) | Doctor-Skip-Sichtbarkeit & Manager-Clean-Handover (#1461) — Spec | APPROVED (2026-12-05) | 2026-12-05 |
+| [specs/2026-12-05-foreign-frontmatter-allowlists-spec.md](specs/2026-12-05-foreign-frontmatter-allowlists-spec.md) | Fremd-Frontmatter-Allowlists für Claude/OpenCode (#1429) — Spec | APPROVED (2026-12-05; Rev. 1.4 reviewed and approved 2026-12-05) | 2026-12-05 |
+| [specs/2026-12-05-gemini-cli-hook-target-design.md](specs/2026-12-05-gemini-cli-hook-target-design.md) | Gemini-CLI-Hook-Ziel — Design | Entwurf | 2026-12-05 |
+| [specs/2026-12-05-opencode-v2-frontmatter-spec.md](specs/2026-12-05-opencode-v2-frontmatter-spec.md) | OpenCode-V2-Frontmatter-Shape + Metadaten in den Provenance-Kommentar (#1464) — Spec | APPROVED (2026-12-05) | 2026-12-05 |
+| [specs/2026-12-07-opencode-gate-deny-spec.md](specs/2026-12-07-opencode-gate-deny-spec.md) | OpenCode Runtime-Gate: Deny über `effect`/`message` statt Throw — Spec | APPROVED (2026-12-07) | 2026-12-07 |
+| [specs/2026-12-07-orchestrator-model-routing-spec.md](specs/2026-12-07-orchestrator-model-routing-spec.md) | Orchestrator Model Routing (OMR) — Spec | APPROVED (2026-12-08) · Rev. 4 (Review Runde 3 eingearbeitet, 2026-12-08) | 2026-12-07 |
 | [specs/2026-12-07-reqogniloom-activation-spec.md](specs/2026-12-07-reqogniloom-activation-spec.md) | ReqogniLoom-Aktivierung — Spec | APPROVED | 2026-12-07 |
+| [specs/2026-12-07-secret-scan-modes-spec.md](specs/2026-12-07-secret-scan-modes-spec.md) | Configurable Secret-Scan Modes — Spec | APPROVED (2026-12-07) | 2026-12-07 |
+| [specs/2026-12-08-doc-index-freshness-1314-spec.md](specs/2026-12-08-doc-index-freshness-1314-spec.md) | Doc-Index-Freshness als Framework-Konvention + wiederverwendbarer Guard (#1314) — Spec | APPROVED (2026-12-08) | 2026-12-08 |
 | [specs/2026-12-08-gemini-cli-hook-target-implementation-spec.md](specs/2026-12-08-gemini-cli-hook-target-implementation-spec.md) | Gemini-CLI-Hook-Ziel — Implementierungs-Spec | APPROVED | 2026-12-08 |
+| [specs/2026-12-08-issue-body-drift-1379-spec.md](specs/2026-12-08-issue-body-drift-1379-spec.md) | Issue-Body-Drift: Checkbox-Sync-Konvention + mechanischer Check (#1379) — Spec | APPROVED (2026-12-08) | 2026-12-08 |
 | [specs/2026-12-08-orchestrator-handback-waiting-spec.md](specs/2026-12-08-orchestrator-handback-waiting-spec.md) | Orchestrator-Handback bei offenen Background-Reports — Spec | APPROVED | 2026-12-08 |
 | [specs/2026-12-08-report-contract-1278-spec.md](specs/2026-12-08-report-contract-1278-spec.md) | Report-Completeness-Contract für Analyse-/Audit-Berichte (#1278) — Spec | APPROVED | 2026-12-08 |
 | [specs/2026-12-08-worker-liveness-681-spec.md](specs/2026-12-08-worker-liveness-681-spec.md) | Liveness Verification für langlebige Subagent-Dispatches (#681) — Spec | APPROVED | 2026-12-09 |
+| [specs/2026-12-09-delivery-contract-spec.md](specs/2026-12-09-delivery-contract-spec.md) | Delivery-Contract (implement → commit → push → PR → merge) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
+| [specs/2026-12-09-local-config-overlay-spec.md](specs/2026-12-09-local-config-overlay-spec.md) | Local Config Overlay (`project.yaml.local`) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
+| [specs/2026-12-09-subagent-write-scope-spec.md](specs/2026-12-09-subagent-write-scope-spec.md) | Subagent-Schreibbereiche (Permission-Profil) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 
 ### 2026-09
 
@@ -317,6 +365,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-11-27-commands-system-gaps-spec.md](specs/2026-11-27-commands-system-gaps-spec.md) | Commands-System Restlücken (REQ-CMD-01..10) — Spec | APPROVED (2026-11-27) | 2026-11-27 |
 | [specs/2026-11-28-perf-test-cycles-spec.md](specs/2026-11-28-perf-test-cycles-spec.md) | Testzyklen verkuerzen (Perf-PR) — Spec | APPROVED (User-Freigabe 2026-11-28) | 2026-11-28 |
 | [specs/2026-11-28-admin-setup-mode-spec.md](specs/2026-11-28-admin-setup-mode-spec.md) | Admin-UI Setup-Modus — Spec | APPROVED (User-Freigabe 2026-11-28) | 2026-11-28 |
+| [specs/2026-11-30-fleet-server-rev-1.7-errata-spec.md](specs/2026-11-30-fleet-server-rev-1.7-errata-spec.md) | Errata zu SPEC-FLEET-SERVER-2026-10-23 Rev. 1.7 | — | 2026-11-30 |
+| [specs/2026-11-30-harness-compat-wave-spec.md](specs/2026-11-30-harness-compat-wave-spec.md) | Harness-Kompatibilitäts-Welle (Audit #1409-#1420, #1256-Kommentar) — Spec | APPROVED (2026-12-01) | 2026-11-30 |
 | [specs/2026-12-04-bugfix-wave-2-spec.md](specs/2026-12-04-bugfix-wave-2-spec.md) | Bugfix-Welle 2: Surface-Runtime-Gate + Label-Namespace (#1428, #1201) — Spec | APPROVED (2026-12-04) | 2026-12-04 |
 | [specs/2026-12-06-viz-origin-guard-spec.md](specs/2026-12-06-viz-origin-guard-spec.md) | Viz-Logger Origin/Host-Guard (#1272) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
 | [specs/2026-12-06-specpath-and-digest-spec.md](specs/2026-12-06-specpath-and-digest-spec.md) | Spec-Pfad sichtbar machen (deaktivierter Workflow) + Digest-Test-Konsolidierung (#1406, #1425) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
@@ -331,14 +381,20 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (2)
+## adr (8)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [adr/0001-pyyaml-runtime-ausnahme.md](adr/0001-pyyaml-runtime-ausnahme.md) | ADR 0001: PyYAML als dokumentierte Runtime-Ausnahme | Accepted | 2026-10-30 |
 | [adr/0002-orchestrator-mode-topology.md](adr/0002-orchestrator-mode-topology.md) | ADR 0002: Orchestrator 'mode' × 'topology' — Positionen, Gate-Zusagen und Defaults | Accepted | 2026-11-09 |
+| [adr/0003-entry-prefix-ic4-ausnahme.md](adr/0003-entry-prefix-ic4-ausnahme.md) | ADR 0003: `entry_prefix` — Ausnahme von IC-4 (byte-identische Migrations-Invariante) | Accepted | 2026-11-23 |
+| [adr/0004-gemini-frontmatter-foreign-keys.md](adr/0004-gemini-frontmatter-foreign-keys.md) | ADR 0004: Gemini-Fremd-Keys im Frontmatter — Strip über `frontmatter_strip_fields` plus `--validate`-Allowlist | Accepted | 2026-12-01 |
+| [adr/0005-opencode-surface-version-default.md](adr/0005-opencode-surface-version-default.md) | ADR 0005: OpenCode-Default `surface-version` bleibt v1 — SDK-Paketnamen V1 vs. V2 | Accepted | 2026-12-01 |
+| [adr/0006-containment-extra-roots.md](adr/0006-containment-extra-roots.md) | ADR 0006: Containment-Zusatzwurzeln (Harness-Scratchpad / `additionalDirectories`) | Accepted (2026-12-01) | 2026-12-01 |
+| [adr/0007-gemini-antigravity-surface-profiles.md](adr/0007-gemini-antigravity-surface-profiles.md) | ADR 0007: Gemini-/Antigravity-Surface-Profile per Config-Key, Default unverändert | Accepted | 2026-12-01 |
+| [adr/0008-opencode-v2-frontmatter-provenance.md](adr/0008-opencode-v2-frontmatter-provenance.md) | ADR 0008: OpenCode-v2-Frontmatter — Metadaten in den Provenance-Kommentar, surface-scoped gestrippt | Accepted | 2026-12-05 |
 
-## reviews (15)
+## reviews (25)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -357,6 +413,16 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/2026-11-03-orchestrator-topology-design-review.md](reviews/2026-11-03-orchestrator-topology-design-review.md) | Review — Orchestrator-Topologie (SPEC-orchestrator-topology-2026-11-03) | — | 2026-11-03 |
 | [reviews/2026-11-09-orchestrator-mode-topology-rereview.md](reviews/2026-11-09-orchestrator-mode-topology-rereview.md) | Re-Review — Orchestrator 'mode' × 'topology' (#1190), Rev. 2 | — | 2026-11-09 |
 | [reviews/2026-11-09-orchestrator-mode-topology-review.md](reviews/2026-11-09-orchestrator-mode-topology-review.md) | Review — Orchestrator 'mode' × 'topology' (#1190) | — | 2026-11-09 |
+| [reviews/2026-11-20-agent-loop-batch0-spec-review.md](reviews/2026-11-20-agent-loop-batch0-spec-review.md) | Concept-/Spec-Review — Agent-Verbesserungsschleife Batch 0 | — | 2026-11-20 |
+| [reviews/2026-11-23-decision-1323-doctor-check-spec-review.md](reviews/2026-11-23-decision-1323-doctor-check-spec-review.md) | Spec-Review — Doctor-Consistency-Check für unbekannte Tool-Namen (#1323) | — | 2026-11-23 |
+| [reviews/concept-review-systemaudit-umsetzungsplan-2026-11-25.md](reviews/concept-review-systemaudit-umsetzungsplan-2026-11-25.md) | Concept Review — Systemaudit-Umsetzungsplan | — | 2026-11-25 |
+| [reviews/2026-11-30-fleet-f2-threat-model-review.md](reviews/2026-11-30-fleet-f2-threat-model-review.md) | Threat-Model-Re-Review — Fleet-Server Schreibpfad (Phase 3+4) | — | 2026-11-30 |
+| [reviews/2026-12-04-framework-hygiene-wave-spec-review.md](reviews/2026-12-04-framework-hygiene-wave-spec-review.md) | Review — Framework-Hygiene-Welle (2026-12-04) — Spec, Runde 1 | — | 2026-12-04 |
+| [reviews/2026-12-05-doctor-skip-visibility-manager-handover-spec-review-r2.md](reviews/2026-12-05-doctor-skip-visibility-manager-handover-spec-review-r2.md) | Review — Doctor-Skip-Sichtbarkeit & Manager-Clean-Handover (#1461) — Spec, Runde 2 | — | 2026-12-05 |
+| [reviews/2026-12-05-doctor-skip-visibility-manager-handover-spec-review-r3.md](reviews/2026-12-05-doctor-skip-visibility-manager-handover-spec-review-r3.md) | Review — Doctor-Skip-Sichtbarkeit & Manager-Clean-Handover (#1461) — Spec, Runde 3 (FINAL) | — | 2026-12-05 |
+| [reviews/2026-12-05-doctor-skip-visibility-manager-handover-spec-review.md](reviews/2026-12-05-doctor-skip-visibility-manager-handover-spec-review.md) | Review — Doctor-Skip-Sichtbarkeit & Manager-Clean-Handover (#1461) — Spec, Runde 1 | — | 2026-12-05 |
+| [reviews/2026-12-05-opencode-v2-frontmatter-spec-review.md](reviews/2026-12-05-opencode-v2-frontmatter-spec-review.md) | Review — OpenCode-V2-Frontmatter-Shape & Metadaten-Provenance (#1464) — Spec | — | 2026-12-05 |
+| [reviews/spec-review-foreign-frontmatter-allowlists.md](reviews/spec-review-foreign-frontmatter-allowlists.md) | Spec-Review — Fremd-Frontmatter-Allowlists für Claude/OpenCode (#1429) | — | 2026-12-05 |
 
 ## guides (33)
 
@@ -416,10 +482,11 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [guides/setup/instantiate-project.md](guides/setup/instantiate-project.md) | Howto: Neues Projekt mit agent-meta einrichten | — | — |
 | [guides/setup/upgrade-guide.md](guides/setup/upgrade-guide.md) | Upgrade Guide — agent-meta auf neue Version aktualisieren | — | — |
 
-## api (7)
+## api (8)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
+| [api/fleet-api-reference.md](api/fleet-api-reference.md) | Fleet-Server API-Referenz (F1, F2 Phase 3 und 4) | — | 2026-10-23 |
 | [api/admin-ui-reference.md](api/admin-ui-reference.md) | Admin UI & Function Reference | — | — |
 | [api/cli-reference.md](api/cli-reference.md) | CLI Reference: 'sync.py' | — | — |
 | [api/composition-system.md](api/composition-system.md) | Agent-Meta Composition System | — | — |
@@ -428,11 +495,13 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [api/viz-api.md](api/viz-api.md) | Viz-Report API-Dokumentation | — | — |
 | [api/viz-event-schema.md](api/viz-event-schema.md) | Viz-Event-Schema | — | — |
 
-## concepts (37)
+## concepts (39)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [concepts/2026-08-18-convention-profiles.md](concepts/2026-08-18-convention-profiles.md) | Konzept: Konfigurierbare Namens-/Versionierungs-Konventionen ("Convention Profiles") | Draft für Review-Stufe. Kein REQ-ID vergeben — Ideation-Phas… | 2026-08-18 |
+| [concepts/cross-cutting-findings-778.md](concepts/cross-cutting-findings-778.md) | Konzept: Cross-cutting Role Findings (#778) — Dispositionen | APPROVED (Nutzergo 22.11 — Konzept auf Basis des freigegebenen Phasenplans 2026-11-11-phase-h-context-eval.md nachgetra… | 2026-11-11 |
+| [concepts/evidence-discipline-1014.md](concepts/evidence-discipline-1014.md) | Konzept: Evidence Discipline (#1014) — Muster, Dedupe und Abgrenzung | APPROVED (Nutzergo 22.11 — Konzept auf Basis des freigegebenen Phasenplans `2026-11-11-phase-h-context-eval.md` (Task 0… | 2026-11-11 |
 | [concepts/a2a-handoff-protocol.md](concepts/a2a-handoff-protocol.md) | A2A-Handoff-Protokoll — Implementationsnahe Konzeptschärfung | Konzept v2.1 — Implementation-nah, entschlackt | — |
 | [concepts/agent-meta-version-badge.md](concepts/agent-meta-version-badge.md) | Konzept — agent-meta Version-Badge | Draft (entschieden: Q1 Offer statt Force, Q2 tag-spezifische… | — |
 | [concepts/architecture_law.md](concepts/architecture_law.md) | Overall Architectural Systems Engineering Breakdown Rules | — | — |
@@ -494,13 +563,13 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 
 | Verzeichnis | Anzahl .md | Hinweis |
 |---|---|---|
-| [architecture/](architecture/) | 8 | Architektur-Dokumente |
+| [architecture/](architecture/) | 9 | Architektur-Dokumente |
 | [conclusions/](conclusions/) | 9 | Abschlussberichte |
-| [howto/](howto/) | 1 | Anleitungen |
+| [howto/](howto/) | 6 | Anleitungen |
 | [issues/](issues/) | 5 | Issue-Notizen |
 | [providers/](providers/) | 6 | Provider-Dokumentation |
 | [se-cascade/](se-cascade/) | 9 | SE-Kaskaden-Artefakte |
-| [spikes/](spikes/) | 4 | Spike-Ergebnisse |
+| [spikes/](spikes/) | 5 | Spike-Ergebnisse |
 | [superpowers/](superpowers/) | 42 | Massen-/generierte Artefakte; nur nach Anzahl gelistet, nicht einzeln indexiert |
 | [testing/](testing/) | 1 | Testdokumentation |
 | [ui/](ui/) | 1 | UI-Dateien (HTML/PNG, siehe Hinweis oben) plus Markdown |
