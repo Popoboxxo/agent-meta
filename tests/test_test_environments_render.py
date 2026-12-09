@@ -43,6 +43,13 @@ Rebaseline log:
   ``agent-meta``). The baseline was re-captured with this test's own ``--capture-baseline``
   helper (the fixture is never hand-written); the re-pin records the intended output, not a
   test fix. No other role drifted; no assertion or whitelist was weakened.
+- #1517 (neutral metadata defaults): exactly one of 30 hashes moved,
+  ``sharkord/docker``: the new empty-string ``BUILD_COMMAND`` fallback replaces
+  the literal ``{{BUILD_COMMAND}}`` token this baseline recorded (sharkord
+  defines no ``BUILD_COMMAND`` platform default, while the docker agent renders
+  it). The baseline was re-captured with this test's own ``--capture-baseline``
+  helper (the fixture is never hand-written); the re-pin records intended
+  output, not a test fix. No other role drifted.
 
 Run: ``python3 -m pytest tests/test_test_environments_render.py --basetemp="{{PYTEST_BASETEMP}}"``
 """

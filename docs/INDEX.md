@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-09 — 527 Dateien unter `docs/`, davon 508 Markdown-Dateien.
+- Stand: 2026-12-09 — 528 Dateien unter `docs/`, davon 509 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -225,7 +225,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (130)
+## specs (131)
 
 ### 2026-12
 
@@ -251,6 +251,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-09-approval-delegation-spec.md](specs/2026-12-09-approval-delegation-spec.md) | Approval-Delegation für Spec/Plan-Status (`spec-plan-workflow.approval`) — Spec | APPROVED | 2026-12-09 |
 | [specs/2026-12-09-delivery-contract-spec.md](specs/2026-12-09-delivery-contract-spec.md) | Delivery-Contract (implement → commit → push → PR → merge) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-local-config-overlay-spec.md](specs/2026-12-09-local-config-overlay-spec.md) | Local Config Overlay (`project.yaml.local`) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
+| [specs/2026-12-09-minimal-config-placeholders-spec.md](specs/2026-12-09-minimal-config-placeholders-spec.md) | Minimal-Config-Platzhalter im Root-Kontext (#1517) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-subagent-write-scope-spec.md](specs/2026-12-09-subagent-write-scope-spec.md) | Subagent-Schreibbereiche (Permission-Profil) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 
 ### 2026-09
