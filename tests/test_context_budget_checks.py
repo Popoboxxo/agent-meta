@@ -354,8 +354,10 @@ def test_surface_target_key_mapping():
 def test_declared_surface_empty_skips_surfaces_without_content_demand(tmp_path):
     # commands/settings are always written when declared; skills need lazy rules,
     # mcp needs an active server (content_expected).
+    # #1400: the default preset routes delivery-contract to the file channel, so
+    # the skills surface has content demand even without a project config.
     findings = cb.check_declared_surface_empty(tmp_path, ["P"], _empty_surface_caps(), None)
-    assert {f.file for f in findings} == {"cmd", "set.json"}
+    assert {f.file for f in findings} == {"sk", "cmd", "set.json"}
     assert {f.check for f in findings} == {"context.declared-surface-empty"}
     assert all(f.severity is Severity.WARNING and f.message.startswith("P: ") for f in findings)
     assert cb.SPEC_SEVERITY["context.declared-surface-empty"] is Severity.ERROR
