@@ -23,6 +23,10 @@ spec-plan-workflow:
   ledger-drift:
     enabled: true
     severity: WARNING
+  # #1337: the delegated approval path is the opt-in this scenario exercises
+  # (default user-only is covered by every other scenario without the key).
+  approval:
+    mode: delegated
 project:
   name: scenario-progress-ledger
   prefix: s59

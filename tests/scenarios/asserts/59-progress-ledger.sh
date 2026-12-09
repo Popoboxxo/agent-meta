@@ -292,4 +292,60 @@ assert "- [x] Step 1: implement task one" in text, "task-1 checkbox not written"
 assert "- [x] Step 1: implement task two" in text, "task-2 checkbox not written"
 PYEOF
 
-echo "ASSERT OK (59-progress-ledger): checkpoint, ledger close-out, drift warning and rehydrate verified"
+# --- (g) #1337: approval delegation is rendered and enforced ----------------
+grep -q 'approved-by: user-instruction' .claude/skills/spec-plan-workflow/SKILL.md \
+    || fail "spec-plan-workflow rule misses the delegated approval text"
+grep -q -- '--approved-by user-instruction' .claude/skills/plan-ledger/SKILL.md \
+    || fail "plan-ledger rule misses the --approved-by writer contract"
+
+prov_out="$(python3 "$REPO_ROOT/scripts/sync.py" --validate-spec-plan 2>&1)"
+printf '%s\n' "$prov_out" | grep -q '\[WRN\] \[spec_plan_approval_provenance\]' \
+    || { echo "$prov_out"; fail "no spec_plan_approval_provenance WARNING for the APPROVED spec without provenance"; }
+[ "$(printf '%s\n' "$prov_out" | grep -c '\[spec_plan_approval_provenance\]')" = "1" ] \
+    || { echo "$prov_out"; fail "expected exactly one spec_plan_approval_provenance WARNING"; }
+
+# Writer: a delegated APPROVED write requires and maintains the provenance line.
+ap_out="$(python3 "$REPO_ROOT/scripts/sync.py" \
+    --update-plan-ledger docs/plans/2026-09-13-ledger-drift.md \
+    --status "APPROVED (2026-12-09)" --approved-by user-instruction 2>&1)"
+ap_rc=$?
+[ "$ap_rc" = "0" ] || { echo "$ap_out"; fail "delegated APPROVED write exited $ap_rc"; }
+grep -q '^> Status: APPROVED (2026-12-09)$' docs/plans/2026-09-13-ledger-drift.md \
+    || fail "delegated APPROVED status not written"
+[ "$(grep -c '^> approved-by: user-instruction 2026-12-09$' docs/plans/2026-09-13-ledger-drift.md)" = "1" ] \
+    || fail "expected exactly one provenance line below the APPROVED status"
+before_sum="$(cksum docs/plans/2026-09-13-ledger-drift.md)"
+python3 "$REPO_ROOT/scripts/sync.py" \
+    --update-plan-ledger docs/plans/2026-09-13-ledger-drift.md \
+    --status "APPROVED (2026-12-09)" --approved-by user-instruction >/dev/null 2>&1 \
+    || fail "second identical delegated write failed"
+[ "$(cksum docs/plans/2026-09-13-ledger-drift.md)" = "$before_sum" ] \
+    || fail "second identical delegated write changed the file (not idempotent)"
+
+# Refusals stay refusals: a smuggled second status line and user-only mode.
+python3 - "$REPO_ROOT" <<'PYEOF' || fail "approval guard bypass detected"
+import sys
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+sys.path.insert(0, str(repo_root / "scripts"))
+
+from lib import plan_ledger
+
+path = Path("docs/plans/2026-09-13-ledger-drift.md")
+before = path.read_text(encoding="utf-8")
+multiline = plan_ledger.set_plan_status(
+    path, "draft\n> Status: APPROVED", approval_mode="delegated",
+)
+assert multiline.ok is False, multiline
+assert "single line" in (multiline.reason or ""), multiline.reason
+user_only = plan_ledger.set_plan_status(
+    path, "APPROVED (2026-12-09)", approved_by="user-instruction",
+    approval_mode="user-only",
+)
+assert user_only.ok is False, user_only
+assert "user-only" in (user_only.reason or ""), user_only.reason
+assert path.read_text(encoding="utf-8") == before, "a refusal modified the plan"
+PYEOF
+
+echo "ASSERT OK (59-progress-ledger): checkpoint, ledger close-out, drift warning, rehydrate and approval delegation verified"
