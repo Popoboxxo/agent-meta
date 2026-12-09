@@ -107,6 +107,13 @@ def _legacy_base_entries(
     ):
         if _snapshot not in base:
             base.append(_snapshot)
+    # Issue #832: the machine-local config overlays are never shared either.
+    for _local_entry in (
+        ".meta-config/project.yaml.local",
+        "agent-meta.config.yaml.local",
+    ):
+        if _local_entry not in base:
+            base.append(_local_entry)
     # IC-15 Nr. 26: tmp-sink entry is default ON even without a block.
     if ".tmp/" not in base:
         base.append(".tmp/")

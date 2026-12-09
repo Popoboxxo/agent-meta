@@ -108,7 +108,7 @@ def test_generation_and_check_resolve_identical_provider_config(tmp_path, monkey
 
     # --- generation path: _sync_stage_config_and_presets resolves the registry
     monkeypatch.setattr(sync_pipeline, "fill_defaults", lambda *a, **k: None)
-    monkeypatch.setattr(sync_pipeline, "load_config", lambda _path: project)
+    monkeypatch.setattr(sync_pipeline, "load_effective_config", lambda *a, **k: project)
     monkeypatch.setattr(
         sync_pipeline, "resolve_dod_preset_name", lambda *a, **k: "rapid-prototyping"
     )
