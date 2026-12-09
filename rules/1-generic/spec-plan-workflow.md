@@ -60,6 +60,10 @@ keine Security boundary (Convention boundary = fail-closed nur gegen akzidentell
 - Ad-hoc-Dispatches, `quick-fix` und `bugfix` haben keine Classify-/Approve-Stage — der Orchestrator klassifiziert sie regelbasiert vor dem Dispatch: S-Klasse ohne Artefakt direkt, M/L/XL erst nach freigegebener Spec/Plan (`Status: APPROVED`).
 - Ohne explizite Freigabe (`Status: APPROVED`) darf für M/L/XL weder ein Plan noch
   eine Implementierung entstehen.
+{{#if SPEC_PLAN_APPROVAL_DELEGATED}}
+- Ist `approval.mode: delegated`, darf ein Agent `Status: APPROVED` nur auf explizite Nutzeranweisung in der aktuellen Session setzen und schreibt unmittelbar darunter `> approved-by: user-instruction <YYYY-MM-DD>` (Datum aus dem Status). Die Harness-Freigabe der Stage (`requires_approval`) ist keine solche Nutzeranweisung.
+- Grenze: Der Claude-Code-Classifier liegt außerhalb dieses Repos; `delegated` ändert nur die Konvention, nicht die Harness-Gates.
+{{/if}}
 
 ## Spec-Template (Pflichtsektionen)
 
@@ -76,6 +80,9 @@ keine Security boundary (Convention boundary = fail-closed nur gegen akzidentell
 
 - Ablage: Specs liegen unter `{{SPEC_PLAN_SPECS_DIR}}`.
 - Approval-Marker: `Status: APPROVED` (maschinenlesbar, Datum ergänzen).
+{{#if SPEC_PLAN_APPROVAL_DELEGATED}}
+  Bei Agenten-Setzung gilt: die Provenienz-Zeile ist Pflicht; ein Review-Verdict `APPROVED` ist kein Dokument-Status.
+{{/if}}
 - Trace-Anker: `spec-id: SPEC-<slug>` — der Plan referenziert diesen Wert.
 - Plan-Umsetzungsstand: im selben PR wie die dokumentierte Phase committen und nur getrackte Pfade zitieren (nie `.meta-viz/`-Checkpoints).
 - Fragen werden einzeln gestellt (nicht als Fragenkatalog), Lösungen als 2–3 Ansätze

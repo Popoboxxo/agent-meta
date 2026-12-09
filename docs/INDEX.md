@@ -192,12 +192,13 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (109)
+## specs (110)
 
 ### 2026-12
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
+| [specs/2026-12-09-approval-delegation-spec.md](specs/2026-12-09-approval-delegation-spec.md) | Approval-Delegation für Spec/Plan-Status (`spec-plan-workflow.approval`) — Spec | APPROVED | 2026-12-09 |
 | [specs/2026-12-07-reqogniloom-activation-spec.md](specs/2026-12-07-reqogniloom-activation-spec.md) | ReqogniLoom-Aktivierung — Spec | APPROVED | 2026-12-07 |
 | [specs/2026-12-08-gemini-cli-hook-target-implementation-spec.md](specs/2026-12-08-gemini-cli-hook-target-implementation-spec.md) | Gemini-CLI-Hook-Ziel — Implementierungs-Spec | APPROVED | 2026-12-08 |
 | [specs/2026-12-08-orchestrator-handback-waiting-spec.md](specs/2026-12-08-orchestrator-handback-waiting-spec.md) | Orchestrator-Handback bei offenen Background-Reports — Spec | APPROVED | 2026-12-08 |

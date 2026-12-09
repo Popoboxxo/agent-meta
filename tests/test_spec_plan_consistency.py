@@ -8,6 +8,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib.checkpoint import Checkpoint, CheckpointStore
+from lib.approval import provenance_line_numbers
 from lib.consistency.report import Severity
 from lib.consistency.spec_plan import (
     _parse_plan_tasks,
@@ -418,3 +419,169 @@ def test_spec_suffix_file_is_not_blamed_for_missing_spec_field(tmp_path):
     assert not any("no '**Spec:**' reference" in f.message for f in spec_fs)
     assert any("spec-id 'SPEC-demo2' is not referenced by any plan" in f.message
                for f in spec_fs)
+
+
+# ---------------------------------------------------------------------------
+# #1337 -- approval provenance check (delegated mode only)
+# ---------------------------------------------------------------------------
+
+_DELEGATED = {
+    "spec-plan-workflow": {"enabled": True, "approval": {"mode": "delegated"}},
+}
+_PROVENANCE = "> approved-by: user-instruction 2026-09-13"
+
+
+def _provenance_findings(findings):
+    return [f for f in findings if f.check == "spec_plan_approval_provenance"]
+
+
+def _insert_after_status(spec: str, line: str) -> str:
+    status_line = next(
+        entry for entry in spec.splitlines() if "Status:" in entry
+    )
+    return spec.replace(status_line, status_line + "\n" + line, 1)
+
+
+def test_provenance_check_ignored_in_user_only(tmp_path):
+    """AC-1337-12: the default mode never emits the provenance check."""
+    _write(tmp_path, _GOOD_SPEC, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(tmp_path, _ENABLED, agent_meta_root=REPO_ROOT)
+    assert _provenance_findings(findings) == []
+
+
+def test_provenance_missing_warns_once_in_delegated(tmp_path):
+    """AC-1337-11: exactly one WARNING, never an ERROR."""
+    _write(tmp_path, _GOOD_SPEC, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    prov = _provenance_findings(findings)
+    assert len(prov) == 1
+    assert prov[0].severity == Severity.WARNING
+    assert "expected 1, found 0" in prov[0].message
+    assert not any(f.severity == Severity.ERROR and
+                   f.check == "spec_plan_approval_provenance" for f in findings)
+
+
+def test_provenance_valid_dated_pair_has_no_finding(tmp_path):
+    """AC-1337-13 (positive case)."""
+    spec = _insert_after_status(_GOOD_SPEC, _PROVENANCE)
+    _write(tmp_path, spec, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    assert _provenance_findings(findings) == []
+
+
+def test_provenance_invalid_calendar_date_warns(tmp_path):
+    """AC-1337-13: shape-valid but impossible calendar day."""
+    spec = _insert_after_status(
+        _GOOD_SPEC, "> approved-by: user-instruction 2026-13-99",
+    )
+    _write(tmp_path, spec, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    prov = _provenance_findings(findings)
+    assert len(prov) == 1
+    assert "date" in prov[0].message
+
+
+def test_provenance_undated_status_warns(tmp_path):
+    """AC-1337-13: provenance date cannot be bound without a status date."""
+    spec = _GOOD_SPEC.replace(
+        "> Status: APPROVED (2026-09-13)", "> Status: APPROVED",
+    )
+    spec = _insert_after_status(spec, _PROVENANCE)
+    _write(tmp_path, spec, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    assert len(_provenance_findings(findings)) == 1
+
+
+def test_provenance_mismatched_date_warns(tmp_path):
+    spec = _insert_after_status(
+        _GOOD_SPEC, "> approved-by: user-instruction 2026-01-01",
+    )
+    _write(tmp_path, spec, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    assert len(_provenance_findings(findings)) == 1
+
+
+def test_provenance_separated_by_blank_line_warns(tmp_path):
+    """AC-1337-20: a blank line breaks the binding to the status line."""
+    spec = _insert_after_status(_GOOD_SPEC, "\n" + _PROVENANCE)
+    _write(tmp_path, spec, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    prov = _provenance_findings(findings)
+    assert len(prov) == 1
+    assert "directly below" in prov[0].message
+
+
+def test_provenance_far_below_warns_once(tmp_path):
+    """At most one finding per document: rule 3 passes, rule 4 warns."""
+    spec = _insert_after_status(_GOOD_SPEC, "\n## Section\n\n" + _PROVENANCE)
+    _write(tmp_path, spec, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    assert len(_provenance_findings(findings)) == 1
+
+
+def test_provenance_fenced_example_does_not_count(tmp_path):
+    """A quoted example inside a fence is not a real provenance line."""
+    spec = (_GOOD_SPEC + "\n```markdown\n"
+            "> approved-by: user-instruction 2026-09-13\n```\n")
+    _write(tmp_path, spec, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    prov = _provenance_findings(findings)
+    assert len(prov) == 1
+    assert "expected 1, found 0" in prov[0].message
+
+
+def test_provenance_real_line_plus_fenced_example_counts_once(tmp_path):
+    spec = _insert_after_status(_GOOD_SPEC, _PROVENANCE)
+    spec += ("\n```markdown\n> approved-by: user-instruction 2026-01-01\n```\n")
+    _write(tmp_path, spec, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    assert _provenance_findings(findings) == []
+
+
+def test_provenance_check_covers_plans_too(tmp_path):
+    plan = _plan("> Status: APPROVED (2026-09-13)\n- [x] Task 1\n")
+    _write(tmp_path, _insert_after_status(_GOOD_SPEC, _PROVENANCE), plan)
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    plan_findings = [
+        f for f in _provenance_findings(findings)
+        if f.file.endswith("2026-09-13-demo.md")
+    ]
+    assert len(plan_findings) == 1
+
+
+def test_provenance_line_numbers_multiline_document():
+    """AC-1337-24: (?m) anchors per line, not just line 1."""
+    text = ("# Demo\n\nSome prose\n> Status: APPROVED (2026-12-09)\n"
+            + _PROVENANCE + "\n```\n> approved-by: quoted\n```\n")
+    assert provenance_line_numbers(text) == [4]
+
+
+def test_provenance_not_in_first_line_is_found(tmp_path):
+    """AC-1337-24: no false 'expected 1, found 0' for a multi-line document."""
+    spec = _insert_after_status(_GOOD_SPEC, _PROVENANCE)
+    assert spec.splitlines()[0].startswith("#")
+    _write(tmp_path, spec, _plan("- [x] Task 1\n"))
+    findings = check_spec_plan_workflow(
+        tmp_path, _DELEGATED, agent_meta_root=REPO_ROOT,
+    )
+    assert _provenance_findings(findings) == []

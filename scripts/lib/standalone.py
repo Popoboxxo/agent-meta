@@ -171,6 +171,9 @@ _CONDITIONAL_FALSE_FLAGS: dict[str, str] = {
     "A2A_PROTOCOL_ENABLED": "false",
     "KNOWLEDGE_ENGINE_ENABLED": "false",
     "SPEC_PLAN_WORKFLOW_ENABLED": "false",
+    # No project config in standalone mode: approval delegation is never active
+    # there, so the delegated convention text is stripped (#1337).
+    "SPEC_PLAN_APPROVAL_DELEGATED": "false",
     # The context-profile axis is opt-in: standalone always renders the `full`
     # branch, so the compact branch never leaks into the exported persona.
     "CONTEXT_PROFILE_COMPACT": "false",

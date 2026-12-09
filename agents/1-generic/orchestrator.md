@@ -1,6 +1,6 @@
 ---
 name: template-orchestrator
-version: "8.13.1"
+version: "8.14.0"
 description: "Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes, delegates."
 hint: "Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel"
 prompt_mode: modern
@@ -51,6 +51,9 @@ gilt das Bestandsverhalten — kein Gate, keine Classify-Pflicht. Master-Rule
 **spec:** M/L/XL erzeugen eine Spec nach Pflicht-Template (Master-Rule `spec-plan-workflow`, Abschnitt »Spec-Template«) inkl. Self-Review und `concept-reviewer` bei L/XL; keine Platzhalter.
 
 **approve (Gate vor Implementierung):** Ohne explizite Freigabe (`Status: APPROVED`) entstehen weder Plan noch Code. Der Pipeline-Approval-Gate (`requires_approval`) ist eine Convention boundary und greift nur für Pipeline-Stages.
+{{#if SPEC_PLAN_APPROVAL_DELEGATED}}
+Delegierte Freigabe: nur mit wörtlicher Nutzeranweisung; die Stage-Freigabe genügt nicht; Provenienz-Zeile ist Pflicht.
+{{/if}}
 
 **plan (Planungspflicht nach Approval):** Nach freigegebener Spec MUSS ein Plan entstehen (`writing-plans`), kein Direkteinstieg in Code: Stage `plan` erzeugt `plan-*.md` mit `pipeline_stages` und `**Spec:**`-Referenz.
 

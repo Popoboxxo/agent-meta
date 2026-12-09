@@ -570,6 +570,14 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                         help="With --update-plan-ledger: value for the first 'Status:' "
                              "header line of the plan. With --checkpoint: one of "
                              "completed|failed|timeout|in_progress.")
+    parser.add_argument("--approved-by", metavar="ACTOR", default=None,
+                        choices=["user-instruction"],
+                        help="With --update-plan-ledger: provenance actor for an "
+                             "APPROVED status. Requires spec-plan-workflow."
+                             "approval.mode='delegated' and a dated status "
+                             "'APPROVED (<YYYY-MM-DD>)'; writes "
+                             "'> approved-by: user-instruction <date>' directly "
+                             "below the status.")
     parser.add_argument("--test-plugin", metavar="ID", default=None,
                         help="Run the health check for one plugin from the catalog and exit.")
     parser.add_argument("--render-standalone", action="store_true",
