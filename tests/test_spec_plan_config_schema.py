@@ -12,6 +12,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "config" / "project-config.schema.json"
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from lib import config as config_mod  # noqa: E402
+from lib.approval import resolve_approval_mode  # noqa: E402
+
 
 def _schema():
     return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -274,3 +277,111 @@ def test_dod_rejects_resolved_render_key_spec_plan_enabled():
     jsonschema = pytest.importorskip("jsonschema")
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(_base_config(dod={"spec-plan-enabled": False}), _schema())
+
+
+# ---------------------------------------------------------------------------
+# #1337 -- approval delegation: schema, hard validator, resolver, render flag
+# ---------------------------------------------------------------------------
+
+def test_approval_block_accepted():
+    jsonschema = pytest.importorskip("jsonschema")
+    for mode in ("user-only", "delegated"):
+        jsonschema.validate(
+            _base_config(**{"spec-plan-workflow": {"approval": {"mode": mode}}}),
+            _schema(),
+        )
+    jsonschema.validate(
+        _base_config(**{"spec-plan-workflow": {"approval": {}}}), _schema(),
+    )
+
+
+def test_approval_unknown_subkey_and_bad_mode_rejected():
+    jsonschema = pytest.importorskip("jsonschema")
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            _base_config(**{"spec-plan-workflow": {"approval": {"auto": True}}}),
+            _schema(),
+        )
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            _base_config(**{"spec-plan-workflow": {"approval": {"mode": "auto"}}}),
+            _schema(),
+        )
+
+
+def _validate_approval(block, tmp_path):
+    config_mod._validate_spec_plan_approval(
+        {"spec-plan-workflow": block}, tmp_path / "project.yaml",
+    )
+
+
+def test_approval_hard_validator_accepts_missing_and_empty(tmp_path):
+    _validate_approval({}, tmp_path)
+    _validate_approval({"approval": {}}, tmp_path)
+    _validate_approval({"approval": {"mode": "user-only"}}, tmp_path)
+    _validate_approval({"approval": {"mode": "delegated"}}, tmp_path)
+
+
+def test_approval_null_block_exits_with_mapping_message(tmp_path, capsys):
+    """AC-1337-22: null is a config error, not a default."""
+    with pytest.raises(SystemExit) as exc:
+        _validate_approval({"approval": None}, tmp_path)
+    assert exc.value.code == 1
+    err = capsys.readouterr().err
+    assert "must be a mapping, got NoneType" in err
+
+
+@pytest.mark.parametrize("approval", [[], "delegated", 1])
+def test_approval_non_mapping_exits(tmp_path, approval):
+    with pytest.raises(SystemExit) as exc:
+        _validate_approval({"approval": approval}, tmp_path)
+    assert exc.value.code == 1
+
+
+def test_approval_unknown_subkey_exits_hard(tmp_path, capsys):
+    """AC-1337-3: the hard validator names the key, not only the schema."""
+    with pytest.raises(SystemExit) as exc:
+        _validate_approval({"approval": {"auto": True}}, tmp_path)
+    assert exc.value.code == 1
+    err = capsys.readouterr().err
+    assert "spec-plan-workflow.approval.auto" in err
+    assert "Allowed keys: ['mode']" in err
+
+
+@pytest.mark.parametrize("mode", ["auto", None, True, ["delegated"]])
+def test_approval_invalid_mode_exits_hard(tmp_path, mode, capsys):
+    """AC-1337-2 / AC-1337-22: {mode: null} etc. are rejected."""
+    with pytest.raises(SystemExit) as exc:
+        _validate_approval({"approval": {"mode": mode}}, tmp_path)
+    assert exc.value.code == 1
+    err = capsys.readouterr().err
+    assert "spec-plan-workflow.approval.mode" in err
+    assert "['delegated', 'user-only']" in err
+
+
+def test_resolve_approval_mode_fail_closed():
+    assert resolve_approval_mode(None) == "user-only"
+    assert resolve_approval_mode({}) == "user-only"
+    assert resolve_approval_mode({"approval": None}) == "user-only"
+    assert resolve_approval_mode({"approval": {"mode": None}}) == "user-only"
+    assert resolve_approval_mode({"approval": {"mode": "auto"}}) == "user-only"
+    assert resolve_approval_mode({"approval": {"mode": "user-only"}}) == "user-only"
+    assert resolve_approval_mode({"approval": {"mode": "delegated"}}) == "delegated"
+
+
+def test_render_variable_defaults_to_false_and_delegated_to_true():
+    """AC-1337-1 / AC-1337-5: the render flag is fail-closed."""
+    from lib.config import build_variables
+    base = {"platforms": [], "dod-preset": "full"}
+    variables, _ = build_variables(dict(base), REPO_ROOT)
+    assert variables["SPEC_PLAN_APPROVAL_DELEGATED"] == "false"
+    for approval in ({"mode": "user-only"}, {"mode": "auto"}, {"mode": None}, {}):
+        variables, _ = build_variables(
+            {**base, "spec-plan-workflow": {"approval": approval}}, REPO_ROOT,
+        )
+        assert variables["SPEC_PLAN_APPROVAL_DELEGATED"] == "false", approval
+    variables, _ = build_variables(
+        {**base, "spec-plan-workflow": {"approval": {"mode": "delegated"}}},
+        REPO_ROOT,
+    )
+    assert variables["SPEC_PLAN_APPROVAL_DELEGATED"] == "true"

@@ -22,6 +22,13 @@ from pathlib import Path
 from typing import Mapping, Optional, Tuple
 
 from .io import write_atomic
+from .approval import (
+    DEFAULT_MODE,
+    is_approved_status,
+    provenance_line_numbers,
+    resolve_approval_mode,
+    status_date,
+)
 from .plan_identity import TASK_HEADER_RE, normalize_task_id
 
 MODE = "update-plan-ledger"
@@ -35,9 +42,6 @@ _CHECKBOX_RE = re.compile(r"^- \[( |x|X)\]", re.MULTILINE)
 # ``parse_plan_ledger``'s single ``re.search``. Group 1 is the prefix so the
 # value is replaced without losing the ``>`` marker or indentation.
 _STATUS_LINE_RE = re.compile(r"(?m)^([ \t]*>?[ \t]*Status:)[ \t]*.*$")
-
-# The H1 title line -- the insertion anchor for a missing ``Status:`` header.
-_H1_RE = re.compile(r"(?m)^# .*$")
 
 
 @dataclass(frozen=True)
@@ -93,9 +97,103 @@ def _result(path: Path, *, ok: bool, reason: Optional[str], dry_run: bool,
     )
 
 
+def _approval_refusal(
+    status: Optional[str], approved_by: Optional[str], approval_mode: str,
+) -> tuple[Optional[str], Optional[str]]:
+    """Decide the approval guard BEFORE any mutation (IC-5, issue #1337).
+
+    Returns ``(reason, provenance_line)``: a non-None ``reason`` refuses the
+    whole write (file untouched); ``provenance_line`` is the exact line to
+    insert directly below the status line (only for a delegated APPROVED
+    write). Evaluation order is fixed: single-line check -> APPROVED
+    detection (validator view) -> mode/provenance.
+    """
+    if status is not None and status.splitlines() != [status]:
+        return "approval-refused: status must be a single line", None
+    if status is None:
+        if approved_by is not None:
+            return ("approval-refused: approved-by requires an APPROVED status",
+                    None)
+        return None, None
+    if not is_approved_status(status):
+        if approved_by is not None:
+            return ("approval-refused: approved-by requires an APPROVED status",
+                    None)
+        return None, None
+    if approval_mode != "delegated":
+        return (
+            "approval-refused: refusing to set an APPROVED status: approval "
+            "is user-only (spec-plan-workflow.approval.mode)",
+            None,
+        )
+    if approved_by is None:
+        return (
+            "approval-refused: delegated approval requires --approved-by "
+            "user-instruction",
+            None,
+        )
+    if approved_by != "user-instruction":
+        return ("approval-refused: approved-by must be exactly 'user-instruction'",
+                None)
+    documented = status_date(status)
+    if documented is None:
+        return (
+            "approval-refused: delegated approval requires a dated status "
+            "'APPROVED (<YYYY-MM-DD>)'",
+            None,
+        )
+    return None, f"> approved-by: user-instruction {documented}"
+
+
+def _rewrite_status(
+    text: str, status: str, provenance_line: Optional[str],
+) -> str:
+    """Write the first ``Status:`` line and maintain the provenance trail.
+
+    Every provenance line outside fenced code blocks is removed first, so a
+    non-APPROVED status cleans the trail up and a second run with the same
+    arguments is idempotent. For an APPROVED delegated write exactly one
+    provenance line is re-inserted directly below the status line.
+    """
+    drop = set(provenance_line_numbers(text))
+    lines = [
+        line for index, line in enumerate(text.splitlines(keepends=True))
+        if index not in drop
+    ]
+    status_index = next(
+        (index for index, line in enumerate(lines) if _STATUS_LINE_RE.match(line)),
+        None,
+    )
+    if status_index is not None:
+        line = lines[status_index]
+        match = _STATUS_LINE_RE.match(line)
+        ending = "\r\n" if line.endswith("\r\n") else "\n" if line.endswith("\n") else ""
+        lines[status_index] = match.group(1) + " " + status + ending
+    else:
+        title_index = next(
+            (index for index, line in enumerate(lines) if line.startswith("# ")),
+            None,
+        )
+        if title_index is None:
+            status_index = 0
+            lines.insert(0, "> Status: " + status + "\n")
+        else:
+            if not lines[title_index].endswith(("\n", "\r")):
+                lines[title_index] += "\n"
+            status_index = title_index + 1
+            lines.insert(status_index, "> Status: " + status + "\n")
+    if provenance_line is not None:
+        if not lines[status_index].endswith(("\n", "\r")):
+            lines[status_index] += "\n"
+        lines.insert(status_index + 1, provenance_line + "\n")
+    return "".join(lines)
+
+
 def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
                        status: Optional[str] = None,
-                       dry_run: bool = False) -> LedgerWriteResult:
+                       dry_run: bool = False,
+                       approved_by: Optional[str] = None,
+                       approval_mode: str = DEFAULT_MODE) -> LedgerWriteResult:
     """Rewrite task checkboxes and/or the first ``Status:`` line of a plan.
 
     ``updates["task-3"] = True`` rewrites every leading ``- [ ]`` / ``- [x]``
@@ -107,6 +205,16 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
     ``ok=False`` with ``reason="plan-not-found"``, an ``OSError`` yields
     ``reason="io-error:<ClassName>"`` and an unknown task id is reported in
     ``unmatched`` while the other updates are still applied.
+
+    Approval guard (issue #1337, IC-5): before ANY mutation an ``APPROVED``
+    status is checked against ``approval_mode`` (``spec-plan-workflow.approval``)
+    and ``approved_by``. A refusal writes nothing and returns
+    ``ok=False`` with ``reason="approval-refused: <detail>"``. In
+    ``delegated`` mode an APPROVED write requires
+    ``approved_by="user-instruction"`` plus a dated status; the writer then
+    maintains exactly one ``> approved-by: user-instruction <date>`` line
+    directly below the status. Writing a non-APPROVED status removes every
+    provenance line outside fenced code blocks.
     """
     path = Path(plan_path)
     normalized = {
@@ -122,6 +230,10 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
     except OSError as exc:
         return _result(path, ok=False, reason=f"io-error:{type(exc).__name__}",
                        dry_run=dry_run)
+
+    refusal, provenance_line = _approval_refusal(status, approved_by, approval_mode)
+    if refusal is not None:
+        return _result(path, ok=False, reason=refusal, dry_run=dry_run)
 
     updated = original
     toggled = 0
@@ -153,17 +265,7 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
 
     status_value = None
     if status is not None:
-        if _STATUS_LINE_RE.search(updated):
-            updated = _STATUS_LINE_RE.sub(
-                lambda match: match.group(1) + " " + status, updated, count=1
-            )
-        else:
-            title = _H1_RE.search(updated)
-            header = "> Status: " + status
-            if title is not None:
-                updated = updated[:title.end()] + "\n" + header + updated[title.end():]
-            else:
-                updated = header + "\n" + updated
+        updated = _rewrite_status(updated, status, provenance_line)
         status_value = status
 
     if updated == original:
@@ -188,13 +290,20 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
 
 
 def set_plan_status(plan_path: Path, status: str, *,
-                    dry_run: bool = False) -> LedgerWriteResult:
+                    dry_run: bool = False,
+                    approved_by: Optional[str] = None,
+                    approval_mode: str = DEFAULT_MODE) -> LedgerWriteResult:
     """Set the first ``Status:`` header line of a plan document.
 
     Thin wrapper over :func:`update_plan_ledger` with no checkbox updates. The
-    value is written verbatim and read back by ``parse_plan_ledger``.
+    value is written verbatim and read back by ``parse_plan_ledger``; the
+    approval guard and provenance handling are the ones documented there
+    (issue #1337).
     """
-    return update_plan_ledger(plan_path, {}, status=status, dry_run=dry_run)
+    return update_plan_ledger(
+        plan_path, {}, status=status, dry_run=dry_run,
+        approved_by=approved_by, approval_mode=approval_mode,
+    )
 
 
 def _print_result(result: LedgerWriteResult) -> None:
@@ -235,8 +344,12 @@ def handle_update_plan_ledger(ctx) -> None:
     raw_plan = getattr(args, "update_plan_ledger", None)
     task_ids = [str(task) for task in (getattr(args, "task", None) or [])]
     status = getattr(args, "status", None)
+    approved_by = getattr(args, "approved_by", None)
     reopen = bool(getattr(args, "open", False))
     dry_run = bool(getattr(args, "dry_run", False))
+    approval_mode = resolve_approval_mode(
+        (getattr(ctx, "config", None) or {}).get("spec-plan-workflow")
+    )
 
     # M3: required-argument validation belongs to the handler, so the exit
     # code is 1 (usage error) instead of argparse's 2.
@@ -264,9 +377,13 @@ def handle_update_plan_ledger(ctx) -> None:
 
     updates = {normalize_task_id(task): not reopen for task in task_ids}
     if log is not None:
-        log.note(MODE, f"{plan_path} tasks={sorted(updates)} status={status}")
+        log.note(MODE, f"{plan_path} tasks={sorted(updates)} status={status} "
+                       f"approved_by={approved_by} approval_mode={approval_mode}")
 
-    result = update_plan_ledger(plan_path, updates, status=status, dry_run=dry_run)
+    result = update_plan_ledger(
+        plan_path, updates, status=status, dry_run=dry_run,
+        approved_by=approved_by, approval_mode=approval_mode,
+    )
     _print_result(result)
 
     code = 0 if (result.ok and not result.unmatched) else 1

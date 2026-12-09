@@ -351,6 +351,18 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   assertion or whitelist weakened. AC-01 hashes (9 provider keys) and the
   fixture-tree digests rebaselined with the same reason.
 
+* Issue #1337 (approval delegation for spec/plan status): frontmatter pins only
+  -- ``orchestrator`` 8.13.1 -> 8.14.0, ``concept-specifier`` 1.4.2 -> 1.5.0,
+  ``concept-reviewer`` 1.9.4 -> 1.10.0, ``validator`` 4.8.1 -> 4.9.0 (new
+  ``{{#if SPEC_PLAN_APPROVAL_DELEGATED}}`` convention text; the default
+  ``user-only`` render strips every block, so the bodies are byte-identical).
+  All frozen meta tokens, the ``model:`` pins, the declared normalization
+  regions and ``_GOLDEN_ROLE_COUNT`` (58) stay untouched; the other 54 goldens
+  are unchanged and no assertion or whitelist was weakened. AC-01 hashes
+  (9 provider keys), the compact/topology orchestrator pins, the
+  ``_GOLDEN_CORPUS_SHA256`` gate and the fixture-tree digests were rebaselined
+  with the same reason.
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

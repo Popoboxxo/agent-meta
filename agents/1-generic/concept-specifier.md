@@ -1,6 +1,6 @@
 ---
 name: template-concept-specifier
-version: "1.4.2"
+version: "1.5.0"
 description: "Turns a concept or idea into a technical specification: interface contracts, data flow, acceptance criteria — before implementation. Does not implement."
 hint: "Turn a concept into a technical specification: interface contracts, data flow, acceptance criteria — never implements"
 reference_standards:
@@ -67,6 +67,9 @@ Spec rules:
 - Every acceptance criterion maps to at least one interface contract
 - Approval-Marker: keep `Status: Entwurf | APPROVED (Datum)` current — only an explicit
   `Status: APPROVED` releases the spec for planning (Approval-Gate)
+{{#if SPEC_PLAN_APPROVAL_DELEGATED}}
+- Bei `approval.mode: delegated` darfst du `Status: APPROVED` nur auf explizite Nutzeranweisung setzen und schreibst die Provenienz-Zeile.
+{{/if}}
 - Trace-Anker: assign `spec-id: SPEC-<slug>`; when an upstream design doc exists
   (Architectural), adopt its anchor unchanged
 - Undecidable decision → mark as open question, never guess

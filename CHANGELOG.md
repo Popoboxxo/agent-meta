@@ -50,6 +50,19 @@
   hashes, the guarded context hashes and the standalone renders move.
 
 ### Added
+- **Approval delegation for spec/plan status (#1337).** New
+  `spec-plan-workflow.approval.mode` config (`user-only` default, `delegated`
+  opt-in, fail-closed on anything else). In `delegated` mode an agent may set
+  `Status: APPROVED` only on an explicit user instruction and must write exactly
+  one `> approved-by: user-instruction <YYYY-MM-DD>` line directly below the
+  status; the ledger writer
+  (`sync.py --update-plan-ledger --status ... --approved-by user-instruction`)
+  enforces the same rule and keeps the provenance line in sync, and the
+  spec/plan consistency check audits it (WARNING only). `APPROVED` recognition
+  is one shared predicate (`scripts/lib/approval.py`) for writer and validator,
+  so a bold `**APPROVED**` or a smuggled second status line can no longer create
+  a marker the guard does not see. Default render is byte-identical
+  (`SPEC_PLAN_APPROVAL_DELEGATED` is stripped when not delegated).
 - **Worker-liveness guidance for long-running dispatches (#681).** New lazy rule
   `rules/1-generic/worker-liveness.md`: trigger (`status: running` >= 90 min and no
   report/tool-round notification >= 60 min), three read-only probes (commit/file activity,

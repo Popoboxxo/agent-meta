@@ -39,6 +39,9 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
   exakt der `parse_plan_ledger`-Semantik entsprechen.
 - `execute_plan` (IC-06) schreibt zusätzlich pro Entry einen Checkpoint und schließt den
   Ledger über `ledger_path` ab (nur `success`-Entries; Ledger-Fehler sind fail-soft).
+{{#if SPEC_PLAN_APPROVAL_DELEGATED}}
+- `--status APPROVED*` nur mit `--approved-by user-instruction` und datiertem Status; bei Nicht-APPROVED-Status entfernt der Writer die Provenienz-Zeile.
+{{/if}}
 - **Kein neues Ledger-Format:** Checkbox-Zustand ist die menschliche Sicht, der
   Checkpoint die maschinenlesbare Recovery-Quelle. Nach einem Abbruch wird aus dem
   Checkpoint wieder aufgesetzt.
