@@ -3752,9 +3752,16 @@ def _build_dod_variables(variables: dict, config: dict, agent_meta_root: Path) -
             DOD_AI_SECURITY_REVIEW, DOD_PROMPT_GOVERNANCE,
             DOD_LIFECYCLE_OWNERSHIP, DOD_PRESET,
             DOD_SE_REQUIRED/OPTIONAL/RECOMMENDED/STRICT,
-            DOD_REQ_BLOCK and DOD_TESTS_BLOCK.
+            DOD_REQ_BLOCK and DOD_TESTS_BLOCK, plus
+            SPEC_PLAN_{SPECS,PLANS}_DIR (aliases of the already resolved
+            ARTIFACT_* matrix values), SPEC_PLAN_WORKFLOW_ENABLED and
+            SPEC_PLAN_APPROVAL_DELEGATED.
         config: the loaded project.yaml dict (read-only).
         agent_meta_root: agent-meta source root (for dod-presets.yaml).
+
+    Precondition: `_build_artifact_variables()` has already run in this
+    `build_variables()` call, so the SPEC_PLAN path aliases can copy the
+    resolved matrix values.
 
     Returns:
         The resolved DoD dict (`resolve_dod(config, agent_meta_root)`) —
@@ -3765,10 +3772,14 @@ def _build_dod_variables(variables: dict, config: dict, agent_meta_root: Path) -
     # Precedence: dod (project override) > dod-preset > "full" (implicit default).
     dod_resolved = resolve_dod(config, agent_meta_root)
 
+    # D1 (#1510): the SPEC_PLAN path names are pure aliases of the resolved
+    # artifact-locations matrix -- never of the deprecated
+    # `spec-plan-workflow.paths` block (the matrix value wins, see
+    # _artifact_deprecation_warnings). _build_artifact_variables() has already
+    # run (build_variables ordering), so both names share one source.
+    variables["SPEC_PLAN_SPECS_DIR"] = variables["ARTIFACT_SPECS_DIR"]
+    variables["SPEC_PLAN_PLANS_DIR"] = variables["ARTIFACT_PLANS_DIR"]
     sp_block = config.get("spec-plan-workflow") or {}
-    sp_paths = sp_block.get("paths") or {}
-    variables["SPEC_PLAN_SPECS_DIR"] = sp_paths.get("specs", "docs/specs")
-    variables["SPEC_PLAN_PLANS_DIR"] = sp_paths.get("plans", "docs/plans")
     variables["SPEC_PLAN_WORKFLOW_ENABLED"] = (
         "true" if resolve_spec_plan_bundle(
             config, agent_meta_root, dod=dod_resolved,

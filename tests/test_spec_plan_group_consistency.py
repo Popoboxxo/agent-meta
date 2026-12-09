@@ -23,7 +23,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from lib.config import _build_dod_variables  # noqa: E402
+from lib.config import _build_artifact_variables, _build_dod_variables  # noqa: E402
 from lib.consistency.report import Severity  # noqa: E402
 from lib.consistency.spec_plan import check_spec_plan_workflow  # noqa: E402
 from lib.dod import (
@@ -438,7 +438,10 @@ def test_consumer_ratchet(tmp_path, case, extra, required, expected):
     assert observed_scaffold == bundle["scaffold"]
 
     # Template conditional: SPEC_PLAN_WORKFLOW_ENABLED is the seed projection.
+    # D1 (#1510): the SPEC_PLAN path aliases copy the resolved matrix, so the
+    # artifact builder must run first (same order as build_variables()).
     variables: dict = {}
+    _build_artifact_variables(variables, config, root, None)
     _build_dod_variables(variables, config, root)
     assert (variables["SPEC_PLAN_WORKFLOW_ENABLED"] == "true") == bundle["template-conditional"]
 
