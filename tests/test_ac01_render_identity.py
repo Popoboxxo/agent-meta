@@ -1353,6 +1353,17 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``_IST_FULL``/``_IST_COMPACT`` re-pinned from ``measure_context_repin.py``
   (full + compact): the rule text adds ~0.9 KB per always-loaded context.
 
+- Issue #1278 (report-contract lazy rule, 2026-12-09,
+  ``improvement/1278-report-contract-2026-12-08``): the new always-on rule adds
+  ``report-contract`` artifacts for the three providers with a native rules dir
+  (``Claude/.claude/rules/report-contract.md``,
+  ``Continue/.continue/rules/report-contract.md``,
+  ``Copilot/.github/instructions/report-contract.instructions.md``) plus their
+  managed indexes, the shared ``AGENTS.md`` of the six AGENTS.md providers (one
+  lazy-pointer list entry) and the dependent ``generated-file-hashes.json``
+  entries. Manifest regenerated with the harness's own ``--write`` helper; no
+  other hash moved.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

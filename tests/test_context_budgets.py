@@ -391,16 +391,21 @@ _PROVIDERS = ALL_PROVIDERS
 # citation obligation), and every provider embeds it in the always-loaded
 # context. Re-pinned with scripts/measure_context_repin.py (full + compact);
 # per-artifact tolerances were checked by the tool before adopting the block.
+# #1278: the new always-on rule report-contract (+740 B) and its lazy-table row
+# grow every embedded context: +743 B on always-loaded/entry-file (Codex,
+# Gemini, KimiCode, Mammouth, Opencode, ZCode, Claude/always-loaded) and
+# +882..890 B on Continue/Copilot (they also write the rule into their native
+# rules dir). Re-pinned with the same helper; every delta is listed there.
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 657834, "entry-file": 2661, "harness-roster": 630603, "orchestrator": 36362, "rules": 24570},
-    "Codex": {"always-loaded": 655818, "entry-file": 31263, "harness-roster": 624555, "orchestrator": 36294},
-    "Continue": {"always-loaded": 27965, "entry-file": 358, "orchestrator": 42398, "rules": 27607},
-    "Copilot": {"always-loaded": 38311, "entry-file": 10916, "orchestrator": 42269, "rules": 27395},
-    "Gemini": {"always-loaded": 39905, "entry-file": 39905, "orchestrator": 43779},
-    "KimiCode": {"always-loaded": 663075, "entry-file": 31276, "harness-roster": 631799, "orchestrator": 36911},
-    "Mammouth": {"always-loaded": 658245, "entry-file": 31273, "harness-roster": 626972, "orchestrator": 35282},
-    "Opencode": {"always-loaded": 661262, "entry-file": 32195, "harness-roster": 629067, "orchestrator": 38121},
-    "ZCode": {"always-loaded": 660944, "entry-file": 32175, "harness-roster": 628769, "orchestrator": 35550},
+    "Claude": {"always-loaded": 658593, "entry-file": 2661, "harness-roster": 630603, "orchestrator": 36362, "rules": 25329},
+    "Codex": {"always-loaded": 656561, "entry-file": 32006, "harness-roster": 624555, "orchestrator": 36294},
+    "Continue": {"always-loaded": 28847, "entry-file": 358, "orchestrator": 42398, "rules": 28489},
+    "Copilot": {"always-loaded": 39201, "entry-file": 10916, "orchestrator": 42269, "rules": 28285},
+    "Gemini": {"always-loaded": 40648, "entry-file": 40648, "orchestrator": 43779},
+    "KimiCode": {"always-loaded": 663818, "entry-file": 32019, "harness-roster": 631799, "orchestrator": 36911},
+    "Mammouth": {"always-loaded": 658988, "entry-file": 32016, "harness-roster": 626972, "orchestrator": 35282},
+    "Opencode": {"always-loaded": 662005, "entry-file": 32938, "harness-roster": 629067, "orchestrator": 38121},
+    "ZCode": {"always-loaded": 661687, "entry-file": 32918, "harness-roster": 628769, "orchestrator": 35550},
 }
 
 
@@ -722,11 +727,16 @@ def test_ac07_missing_ceiling_is_a_violation():
 # 624,543 -> 626,713 (+2,170) follow but stay inside tolerance (pins unchanged).
 # #1379 re-pin (same cause as `_IST_FULL`): compact profile, adopted from
 # scripts/measure_context_repin.py --profile compact.
+# #1278: the always-on report-contract rule (+740 B) and its lazy-table row
+# grow the compact renders exactly like the full ones: +759 B on
+# Claude/always-loaded (rules dir), +882 B on Continue and +890 B on Copilot
+# (native rules dir plus always-loaded). Re-pinned with
+# scripts/measure_context_repin.py --profile compact.
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 655400, "entry-file": 2611, "harness-roster": 628219, "orchestrator": 33972, "rules": 24570},
+    "Claude": {"always-loaded": 656159, "entry-file": 2611, "harness-roster": 628219, "orchestrator": 33972, "rules": 25329},
     "Codex": {"always-loaded": 626627, "entry-file": 4555, "harness-roster": 622072, "orchestrator": 33805},
-    "Continue": {"always-loaded": 27965, "entry-file": 358, "orchestrator": 35995, "rules": 27607},
-    "Copilot": {"always-loaded": 38311, "entry-file": 10916, "orchestrator": 35864, "rules": 27395},
+    "Continue": {"always-loaded": 28847, "entry-file": 358, "orchestrator": 35995, "rules": 28489},
+    "Copilot": {"always-loaded": 39201, "entry-file": 10916, "orchestrator": 35864, "rules": 28285},
     "Gemini": {"always-loaded": 12096, "entry-file": 12096, "orchestrator": 37104},
     "KimiCode": {"always-loaded": 633941, "entry-file": 4565, "harness-roster": 629376, "orchestrator": 34482},
     "Mammouth": {"always-loaded": 629153, "entry-file": 4563, "harness-roster": 624590, "orchestrator": 32894},
