@@ -64,7 +64,7 @@ from lib.artifact_validate import resolve_artifact_contract, validate_frontmatte
 from lib.consistency.artifact_contracts import check_artifact_contracts
 from lib.consistency.model_contracts import check_model_contracts
 from lib.context import apply_settings_surface_shape
-from lib.io import SyncError
+from lib.io import SyncError, invalidate_yaml_cache
 from lib.log import SyncLog
 from lib.mcp_provider_config import (
     _build_connection_entry,
@@ -427,10 +427,16 @@ def _read_state_doc(project_root: Path) -> dict:
 def _write_capabilities(root: Path, provider: str, required_depth: int) -> Path:
     """Framework root whose capability registry declares ``required_depth``."""
     (root / "config").mkdir(parents=True, exist_ok=True)
-    (root / "config" / "provider-capabilities.yaml").write_text(
+    path = root / "config" / "provider-capabilities.yaml"
+    path.write_text(
         yaml.safe_dump({"capabilities": {provider: {"required_depth": required_depth}}}),
         encoding="utf-8",
     )
+    # The registry is read through the process-local YAML parse cache
+    # (lib.providers.load_provider_capabilities); an in-place rewrite within
+    # one filesystem timestamp tick keeps the stat fingerprint identical, so
+    # the old parse would be served again (#1519).
+    invalidate_yaml_cache(path)
     return root
 
 
@@ -690,6 +696,28 @@ def test_ac_b6_capability_change_updates_value(tmp_path):
         "prior": None,
         "prior_absent": True,
     }
+
+
+def test_ac_b6_capability_rewrite_invalidates_parse_cache(tmp_path, monkeypatch):
+    """AC-B6 regression (#1519): a rewrite must not be served from the parse cache.
+
+    ``load_provider_capabilities`` reads through the process-local YAML parse
+    cache, keyed on the file's stat fingerprint. On a filesystem whose
+    timestamps come from a coarse clock, two same-size in-place writes can share
+    that fingerprint: the second read would hand out the old document and the
+    capability change (3 -> 4) would never reach the merge (the intermittent
+    ``assert 3 == 4``). Freezing the fingerprint makes the collision
+    deterministic instead of timing-dependent.
+    """
+    from lib import yaml_cache
+
+    framework = _write_capabilities(tmp_path / "fw", "Opencode", 3)
+    monkeypatch.setattr(yaml_cache, "_yaml_stat_fingerprint", lambda _st: ())
+    assert load_provider_capabilities(framework)["Opencode"]["required_depth"] == 3
+
+    _write_capabilities(framework, "Opencode", 4)
+
+    assert load_provider_capabilities(framework)["Opencode"]["required_depth"] == 4
 
 
 def test_ac_b7_v2_to_v1_removes_managed_keys_and_empty_containers(tmp_path):
