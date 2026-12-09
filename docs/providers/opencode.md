@@ -229,6 +229,30 @@ angehängt; die Agent-Ebene nutzt `resource: "*"`.
 nicht als Haupt-Agent gestartet. Die `primary-role` (orchestrator) erhält `mode: primary` und
 wird als `default_agent` eingetragen.
 
+### Schreibbereiche pro Rolle (Permission-Profil)
+
+| Ebene | Rolle | Schreibbereich | erzwungen durch | Grenze |
+|---|---|---|---|---|
+| Projekt-Ebene (`opencode.json`, Gate aktiv) | alle Agenten | `permissions[]`: edit + shell je `resource: "**"`, `effect: deny`, ans Listenende angehängt | `scripts/lib/isolation.py:1288-1293` (`_V2_GATE_ACTIONS`, `_V2_GATE_RESOURCE`, `_V2_GATE_EFFECT`), Builder `:1543-1546`, Aufruf `:2025-2028`, Writer `:2105-2107`; dokumentiert `docs/providers/opencode.md:112`, `:225-226` | Override-Kette: Agent-Level-Allows stehen am Listenende und überstimmen den globalen Deny bei last-match-wins (`provider_transform.py:610-617`); die Runtime-Merge-Reihenfolge Projekt-`permissions[]` vs. Agent-`permissions[]` ist **UNVERIFIED**. Wird nur bei effektivem Gate und gültigem `default_agent` geschrieben (D1a, `isolation.py:2030-2035`). |
+| Agent-Ebene (Gate aktiv) | Primary / `orchestrator` | edit: nur `.meta-viz/**` + `<tmp-sink>/**`; alles andere deny; shell/subagent unverändert | `provider_transform.py:344-368`, `:310-341`, `:654-670`; `config/provider-tools.yaml:73-74`; `scripts/lib/isolation.py:1594` (`_sync_opencode_v2_gate_permissions`) | Agent-Permission-Liste, last-match-wins; `**`-Pfad-Semantik ist laut `docs/specs/2026-10-22-opencode-entrypoint-1006-spec.md:568-574` nicht belegt |
+| Agent-Ebene (Gate inaktiv) | Primary / `orchestrator` | edit allow aus den Template-Tools | `provider_transform.py:1093-1138` | immer noch durch den Containment-Hook begrenzt |
+| Agent-Ebene | Worker-Subagent (z. B. `developer`) | edit allow `*`, wenn das Template `Write`/`Edit` deklariert; sonst deny | `provider_transform.py:1093-1138` | **kein pfadbasiertes Worker-Deny** durch agent-meta; Containment-Hook bleibt äußere Grenze |
+| Hook-Ebene (alle Agenten) | Container | innerhalb Projekt-Wurzel + tmp-sink + Harness-Temp-Wurzeln; außerhalb blockiert | `hooks/1-generic/repo-containment-impl.sh:633-730`, `:789-793`; `rules/1-generic/repo-containment.md:1-10` | Convention boundary, Bash-Indirektion bleibt möglich |
+| Harness-Ebene (außerhalb des Repos) | Session-Permissions | beobachtetes `permission.rejected` auf Repo-Pfade, `.tmp` erlaubt | kein pfadbasiertes Worker-Deny konfiguriert (agent-meta) | **UNVERIFIED**; vom Harness/Runtime gesetzt, nicht von agent-meta |
+
+`.tmp` ist nicht der einzige Schreibbereich von Subagenten. Innerhalb der Projekt-Wurzel
+schreiben Worker in jeden Pfad, den ihre Rolle per Tools erlaubt; der Containment-Hook
+blockiert nur außerhalb. Die einzige `.tmp`-nahe Sperre ist die Agent-Ebene des
+Orchestrators unter aktivem Gate (`.meta-viz/**` + tmp-sink); zusätzlich hängt das
+Projekt-Gate einen globalen `**`-Deny an, dessen Überlagerung durch Agent-Level-Allows
+von der unverifizierten Merge-Reihenfolge abhängt. Wird eine Session über die
+Harness-Ebene restringiert, ist das eine Runtime-Permission, keine agent-meta-Regel.
+
+Die Orchestrator-Sperre folgt dem Vertrag „Router, not Worker"; eine Freigabe von
+`docs/specs/**`/`docs/plans/**` wird bewusst **abgelehnt**, weil sie Self-Approval gegen
+#1337 ermöglichen würde. `subagent_permissions` ist eine Tool-/Rückgabe-Policy, keine
+Pfad-Policy.
+
 ---
 
 ## Kontextdatei und Rules

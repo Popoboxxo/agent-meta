@@ -345,6 +345,11 @@ keine schlafende Fehlkonfiguration freilegt.
   (:11–106) registriert werden. Der Sync bricht bei unbekannten Platzhaltern **nicht** ab; sie
   erzeugen lediglich ein `placeholders.unknown`-WARNING (:159–164).
 
+Repo-Containment ist eine **äußere** Grenze: es erlaubt Schreiben innerhalb der
+Projekt-Wurzel und blockiert außerhalb. Es ist **nicht** die Ursache von
+`.tmp`-only-Beschränkungen einzelner Rollen oder Subagenten-Sessions; die Rolle-×-Pfad
+Matrix steht in `../providers/opencode.md#schreibbereiche-pro-rolle-permission-profil`.
+
 ### 4.6 Hart vs. Konvention — ehrliche Einordnung
 
 | Ebene | Klasse | Begründung |
