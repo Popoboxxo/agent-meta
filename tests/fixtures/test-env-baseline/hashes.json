@@ -25,7 +25,7 @@
   "homeassistant/tester": "826f1e6100a21e6a569735b133425abcd82cf7f752446c13da9cd577dd4164bc",
   "sharkord/developer": "fe5e2ad90deab14636dd7424d08bc8241f0f005c29aaacf5c6001613f80a66e6",
   "sharkord/devops-engineer": "fb23c76ecea89207e284adf59724a805c5c8ee16c214669c983f37e1122e2981",
-  "sharkord/docker": "bae714c143656e4b754ee0804911d29920087e0bc99733428a1446f8cf597981",
+  "sharkord/docker": "24a7ca67c53d878b723674625f457af64d956b4773412ec66cf144a0f78a5381",
   "sharkord/e2e-tester": "4cc5deff1db29a201c8b429fc6ce6c08bd204ed998466e5ac61a0fab7e181220",
   "sharkord/test-executor": "cfcd9f0baf875b78f137aae878fcafdba550708fee7a48eba76ecef64bf2d269",
   "sharkord/tester": "b89778058592919f468d69cfc8f2546713ade9f94a011fcdd986c98fa122b421"
