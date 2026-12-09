@@ -50,6 +50,16 @@
   hashes, the guarded context hashes and the standalone renders move.
 
 ### Added
+- **Worker-liveness guidance for long-running dispatches (#681).** New lazy rule
+  `rules/1-generic/worker-liveness.md`: trigger (`status: running` >= 90 min and no
+  report/tool-round notification >= 60 min), three read-only probes (commit/file activity,
+  expected long-running processes, one `SendMessage` check-in with 60 s timeout and one
+  retry), the keep-waiting branch, and recovery (`TaskStop`, fresh dispatch, unverified
+  prior work, plan-state note). Waiting/hand-back stays with the orchestrator's #1176
+  guidance; the rule only adds detection and recovery. Registered in the `lazy` preset
+  (`channel: skill`) and gated on `spec-plan-workflow.enabled` like `plan-ledger`, so the
+  default render stays unchanged. The external `subagent-driven-development` skill is not
+  part of this repo: updating it remains follow-up work.
 - **Doc-index freshness as a framework convention + reusable guard (#1314).** New lazy rule
   `rules/1-generic/doc-index-freshness.md` with the per-directory policy
   (`indexed` / `aggregate:<reason>` / `exempt:<reason>`), and
