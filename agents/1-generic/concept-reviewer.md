@@ -1,6 +1,6 @@
 ---
 name: template-concept-reviewer
-version: "1.10.0"
+version: "1.10.1"
 description: "Structural review of concepts and design docs before requirements: completeness, logic, assumptions, risks, feasibility, threat model."
 hint: "Review concept/design doc: completeness, logic, risks, threat model, Approve/Request-changes/Block — writes structured review report"
 prompt_mode: modern
@@ -96,10 +96,10 @@ Then **write** the completed review report as an artifact under `{{ARTIFACT_REVI
 using the Write tool — sections: Scope · Findings by severity · Verdict + rationale.
 Link the file path in `REPORT_FILE`; the orchestrator consumes only the summary block.
 
-## 8. Spec-Review-Modus (Spec-Template der Master-Rule `spec-plan-workflow`)
+## 8. Spec-Review-Modus{{#if SPEC_PLAN_WORKFLOW_ENABLED}} (Spec-Template der Master-Rule `spec-plan-workflow`){{/if}}
 
-Bei einer Spec oder einem Design-Doc prüfst du zusätzlich die **Pflichtsektionen**
-(Master-Rule `spec-plan-workflow`, Abschnitt »Spec-Template«), den **Trace-Anker** und den **Approval-Marker** — jeder Verstoß wird als Finding
+Bei einer Spec oder einem Design-Doc (Ablage: `{{ARTIFACT_SPECS_DIR}}/`) prüfst du zusätzlich die **Pflichtsektionen**
+(Abschnitt »Spec-Template«), den **Trace-Anker** und den **Approval-Marker** — jeder Verstoß wird als Finding
 mit Dimension + Beschreibung + Verbesserungsvorschlag gemeldet:
 
 | Check | Regel | Verdict bei Verstoß |

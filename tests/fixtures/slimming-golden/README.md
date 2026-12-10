@@ -240,3 +240,21 @@ stripped `{{AUTO_COMMIT_BLOCK}}` tail). The diff is the two frontmatter pins
 unchanged. The other 57 goldens, `_GOLDEN_ROLE_COUNT` (58), the normalization table and
 `compact-golden`'s agent list are unchanged. No assertion or whitelist was weakened.
 AC-T4 digest recomputed with `_fixture_tree_sha256`.
+
+## Diff manifest — #1510 PR 1 rebaseline (2026-12-09)
+
+**Reason:** #1510 sources `SPEC_PLAN_{SPECS,PLANS}_DIR` from the artifact-locations matrix,
+renders the resolved spec/plan/spike paths into the agent prompts and binds Master-Rule
+references to `SPEC_PLAN_WORKFLOW_ENABLED`. Five goldens changed: `concept-reviewer.md`
+(1.10.0 -> 1.10.1), `concept-specifier.md` (1.5.0 -> 1.5.1), `ideation.md`
+(1.15.1 -> 1.15.2), `planner.md` (1.6.2 -> 1.6.3) and `requirements.md`
+(1.10.0 -> 1.10.1). Each diff is the two frontmatter pins (`version:`,
+`generated-from: …@<version>`) plus the intended body change: concept-reviewer names
+`docs/specs/` and drops the unconditional master-rule parenthetical, concept-specifier
+names `docs/specs/` in the handoff, ideation collapses its classification note to one
+parenthesized sentence, planner is pins-only and requirements gains the gated
+spec/plan path line. Frozen meta tokens, the `{{PYTEST_BASETEMP}}` token, `model:`
+pins, the normalization table and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion
+or whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were rebaselined
+with the same reason.

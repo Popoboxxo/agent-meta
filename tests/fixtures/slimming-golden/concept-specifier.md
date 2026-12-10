@@ -1,6 +1,6 @@
 ---
 name: concept-specifier
-version: 1.5.0
+version: 1.5.1
 description: 'Turns a concept or idea into a technical specification: interface contracts,
   data flow, acceptance criteria — before implementation. Does not implement.'
 hint: 'Turn a concept into a technical specification: interface contracts, data flow,
@@ -12,7 +12,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/concept-specifier.md@1.5.0
+generated-from: 1-generic/concept-specifier.md@1.5.1
 model: claude-sonnet-5
 memory: project
 ---
@@ -83,7 +83,8 @@ Spec rules:
 
 ## 5. Handoff
 
-On `APPROVED` (header marker `Status: APPROVED`): emit the spec path + `spec-id`. Der
+On `APPROVED` (header marker `Status: APPROVED`): write the spec under `docs/specs/`
+(matrix naming convention) and emit the spec path + `spec-id`. Der
 Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
 (specify → approve → plan) fort; implementation starts only after the plan exists
 (no direct jump into code). Ich dispatche nicht selbst.

@@ -1,6 +1,6 @@
 ---
 name: concept-reviewer
-version: 1.10.0
+version: 1.10.1
 description: 'Structural review of concepts and design docs before requirements: completeness,
   logic, assumptions, risks, feasibility, threat model.'
 hint: 'Review concept/design doc: completeness, logic, risks, threat model, Approve/Request-changes/Block
@@ -14,7 +14,7 @@ tools:
 - WebFetch
 - WebSearch
 - TodoWrite
-generated-from: 1-generic/concept-reviewer.md@1.10.0
+generated-from: 1-generic/concept-reviewer.md@1.10.1
 model: claude-opus-4-8
 ---
 
@@ -100,8 +100,8 @@ Link the file path in `REPORT_FILE`; the orchestrator consumes only the summary 
 
 ## 8. Spec-Review-Modus (Spec-Template der Master-Rule `spec-plan-workflow`)
 
-Bei einer Spec oder einem Design-Doc prüfst du zusätzlich die **Pflichtsektionen**
-(Master-Rule `spec-plan-workflow`, Abschnitt »Spec-Template«), den **Trace-Anker** und den **Approval-Marker** — jeder Verstoß wird als Finding
+Bei einer Spec oder einem Design-Doc (Ablage: `docs/specs/`) prüfst du zusätzlich die **Pflichtsektionen**
+(Abschnitt »Spec-Template«), den **Trace-Anker** und den **Approval-Marker** — jeder Verstoß wird als Finding
 mit Dimension + Beschreibung + Verbesserungsvorschlag gemeldet:
 
 | Check | Regel | Verdict bei Verstoß |

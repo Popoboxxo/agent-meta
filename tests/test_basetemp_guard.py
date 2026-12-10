@@ -26,9 +26,14 @@ guard = _load_conftest()
 
 
 def _fake_config(basetemp=None, recorded=None):
-    """Minimal stand-in exposing only what the guard touches."""
+    """Minimal stand-in exposing only what the guard touches.
+
+    ``addinivalue_line`` is part of the real ``pytest_configure`` surface
+    (slow-marker registration, issue #1362), so the fake mirrors it as a no-op.
+    """
     return SimpleNamespace(
         option=SimpleNamespace(basetemp=basetemp),
+        addinivalue_line=lambda *args, **kwargs: None,
         issue_config_time_warning=lambda warning, stacklevel=1: (
             recorded.append(warning) if recorded is not None else None
         ),

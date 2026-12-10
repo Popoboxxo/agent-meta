@@ -38,6 +38,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib import context_report as cr  # noqa: E402
+from lib.consistency import context_budget as cb  # noqa: E402
+from lib.consistency.report import Severity  # noqa: E402
 from lib.providers import load_provider_capabilities, load_providers_config  # noqa: E402
 from lib.tmp_paths import resolve_tmp_paths  # noqa: E402
 from tests.conftest import ALL_PROVIDERS  # noqa: E402
@@ -959,3 +961,170 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
         measured_compact_multi[p]["entry-file"]["bytes"] for p in _AGENTS_MD_CONTEXT_PROVIDERS
     }
     assert shared == {entry["bytes"]}
+
+
+# ---------------------------------------------------------------------------
+# #1514: near-hard-cap guard. The always-on entry block sits close to Codex'
+# 32 KiB `project_doc_max_bytes` hard cap, which truncates silently -- three
+# rules had to be gated in one week. Decision 2026-12-09: guard first (option
+# 3). Slimming (option 2) and lazy-by-default (option 1) are deferred; #1514
+# stays open. The guard warns from NEAR_HARD_CAP_RATIO (90 %) of the cap and
+# never replaces the hard-cap abort in scripts/lib/context.py.
+# ---------------------------------------------------------------------------
+
+#: Measured size of the rendered Codex entry file (AGENTS.md), 2026-12-09:
+#: 31,918 B of the 32,768 B hard cap = 97.4 %, 850 B headroom. NOT a budget pin
+#: (FULL_BUDGET_CEILINGS stays the profile guard): it only seeds the explicit
+#: acknowledgement table below, so growth is a decision instead of a silent re-pin.
+NEAR_CAP_CODEX_ENTRY_BYTES = 31918
+#: Jitter allowance for the render (scratch root path + date stamp). Measured
+#: drift between two --basetemp roots of different lengths
+#: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --
+#: the Codex entry file does not embed the scratch path. 32 B covers a
+#: date-stamp length change and stays far below the 850 B headroom.
+NEAR_CAP_RENDER_SLACK = 32
+
+#: Providers allowed to sit in the near-hard-cap band. Deliberately test-only:
+#: the guard itself is provider-agnostic (keyed on the `hard-bytes` capability).
+#: A new entry, or a raised `max_bytes`, is a decision -- name the issue and the
+#: reason instead of silently re-pinning.
+NEAR_HARD_CAP_ACKNOWLEDGED: Dict[str, Dict[str, object]] = {
+    "Codex": {
+        "max_bytes": NEAR_CAP_CODEX_ENTRY_BYTES + NEAR_CAP_RENDER_SLACK,
+        "issue": "#1514",
+        "reason": "32 KiB project_doc_max_bytes hard cap; always-on block at ~97 %",
+    },
+}
+
+
+def near_cap_violations(report: Mapping[str, Mapping]) -> List[str]:
+    """Violations of the near-hard-cap acknowledgement table (#1514).
+
+    * (i) a hard-capped provider at/above ``NEAR_HARD_CAP_RATIO`` without an ack,
+    * (ii) an acknowledged provider above its acknowledged ``max_bytes``,
+    * (iii) a stale ack for a provider below the ratio -- or one that disappeared
+      from the report / lost its hard cap (the ack must be removed, not silently
+      skipped).
+
+    The ack is resolved before the report entry is filtered, so a vanishing or
+    de-hard-capped provider still reports as stale.
+    """
+    violations = []
+    for provider in sorted(set(report) | set(NEAR_HARD_CAP_ACKNOWLEDGED)):
+        ack = NEAR_HARD_CAP_ACKNOWLEDGED.get(provider)
+        entry = ((report.get(provider) or {}).get("entry-file")) or {}
+        cap = entry.get("cap")
+        used = entry.get("bytes")
+        hard_capped = (
+            entry.get("cap_kind") == "hard-bytes"
+            and isinstance(cap, int) and not isinstance(cap, bool)
+            and isinstance(used, int) and not isinstance(used, bool)
+        )
+        if not hard_capped or used < cb.NEAR_HARD_CAP_RATIO * cap:
+            if ack is not None:
+                violations.append(
+                    f"{provider}: stale acknowledgement ({ack['issue']}) -- entry file "
+                    "is below the near-cap ratio, skipped or no longer hard-capped; "
+                    "remove it")
+            continue
+        if ack is None:
+            violations.append(
+                f"{provider}: {used}/{cap} bytes near the hard cap without an "
+                "acknowledgement -- measure it, then ack it in "
+                "NEAR_HARD_CAP_ACKNOWLEDGED (#1514)")
+        elif used > int(ack["max_bytes"]):
+            violations.append(
+                f"{provider}: {used} bytes exceed the acknowledged "
+                f"{ack['max_bytes']} bytes ({ack['issue']}) -- gate a rule or "
+                "raise the ack deliberately")
+    return violations
+
+
+def test_ac07_near_cap_violations_branches():
+    """All three ack-table branches on fabricated reports (deterministic, no render)."""
+    codex_limit = int(NEAR_HARD_CAP_ACKNOWLEDGED["Codex"]["max_bytes"])
+
+    def entry(used, cap=1000, kind="hard-bytes"):
+        return {"entry-file": {"bytes": used, "cap": cap, "cap_kind": kind}}
+
+    # (i) unacknowledged provider in the near band; the acked Codex is neutral
+    violations = near_cap_violations({"Alpha": entry(900), "Codex": entry(codex_limit, 32768)})
+    assert len(violations) == 1 and violations[0].startswith("Alpha:"), violations
+    # (ii) acknowledged provider above its max_bytes
+    violations = near_cap_violations({"Codex": entry(codex_limit + 1, 32768)})
+    assert len(violations) == 1 and "exceed the acknowledged" in violations[0], violations
+    # (iii) stale ack: below the ratio, gone from the report, or no longer hard-capped
+    for report in ({"Codex": entry(899)},
+                   {},
+                   {"Codex": entry(900, kind="soft-bytes")},
+                   {"Codex": {"entry-file": {"cap": 32768, "cap_kind": "hard-bytes"}}}):
+        violations = near_cap_violations(report)
+        assert len(violations) == 1 and "stale acknowledgement" in violations[0], (report, violations)
+
+
+def test_ac07_entry_file_near_hard_cap_guard(measured):
+    """#1514 AC-2: the near-cap guard is load-bearing on the real Codex entry file."""
+    projects, mappings = measured
+    report = _measure(projects, mappings)
+    entry = report["Codex"]["entry-file"]
+    cap = entry["cap"]
+    pct = 100.0 * entry["bytes"] / cap
+    headroom = cap - entry["bytes"]
+    assert entry["cap_kind"] == "hard-bytes"
+    assert entry["bytes"] >= cb.NEAR_HARD_CAP_RATIO * cap, (
+        f"Codex entry file: {entry['bytes']} B = {pct:.1f} % of the {cap} B hard "
+        f"cap, {headroom} B headroom -- below the {cb.NEAR_HARD_CAP_RATIO:.0%} "
+        "guard, so the guard would not be load-bearing")
+    (finding,) = cb.check_near_hard_cap(
+        projects["Codex"], ["Codex"], mappings, None, report=report)
+    assert finding.check == "context.near-hard-cap"
+    assert finding.severity is Severity.WARNING
+    for expected in ("Codex", str(entry["bytes"]), str(cap), f"{pct:.1f}%",
+                     f"{headroom} bytes headroom"):
+        assert expected in finding.message, (expected, finding.message)
+    assert "#1514" in finding.suggestion
+
+
+def _entry_report(provider: str, used: int, cap: int | None = 1000,
+                  cap_kind: str = "hard-bytes") -> dict:
+    return {provider: {"entry-file": {
+        "bytes": used, "lines": 1, "tokens_est": 1, "cap": cap, "cap_kind": cap_kind}}}
+
+
+def test_ac07_near_hard_cap_boundary():
+    """Inclusive at exactly 90 %, silent one byte below, no duplicate at the cap."""
+    caps = {"P": {"context_file": "ENTRY.md"}}
+
+    def findings(used: int, **kwargs) -> list:
+        return cb.check_near_hard_cap(
+            REPO_ROOT, ["P"], caps, None, report=_entry_report("P", used, **kwargs))
+
+    threshold = int(cb.NEAR_HARD_CAP_RATIO * 1000)  # cap 1000 -> exactly 900
+    assert cb.NEAR_HARD_CAP_RATIO == 0.90 and threshold == 900
+    assert [f.check for f in findings(threshold)] == ["context.near-hard-cap"]
+    assert findings(threshold - 1) == []
+    assert findings(1000) == []  # at the cap: context.over-hard-cap's job
+    assert findings(900, cap_kind="soft-bytes") == []  # only hard caps
+    assert findings(900, cap=None) == []  # no cap declared
+    # providers reading the same file are named in the finding
+    shared_caps = {"P": {"context_file": "ENTRY.md"}, "Q": {"context_file": "ENTRY.md"}}
+    shared_report = {**_entry_report("P", 900), "Q": {"entry-file": {
+        "bytes": 120, "lines": 1, "tokens_est": 1, "cap": 1000, "cap_kind": "hard-bytes"}}}
+    (finding,) = cb.check_near_hard_cap(
+        REPO_ROOT, ["P", "Q"], shared_caps, None, report=shared_report)
+    assert "shared with: Q" in finding.message
+
+
+def test_ac07_near_hard_cap_new_rule_is_caught(measured):
+    """A few appended bytes on the always-on entry file trip the ack table."""
+    projects, mappings = measured
+    target = projects["Codex"] / mappings["Codex"]["context_file"]
+    original = target.read_bytes()
+    assert near_cap_violations(_measure(projects, mappings)) == []
+    try:
+        target.write_bytes(original + b"x" * 64)
+        violations = near_cap_violations(_measure(projects, mappings))
+    finally:
+        target.write_bytes(original)
+    assert any(v.startswith("Codex:") for v in violations), violations
+    assert near_cap_violations(_measure(projects, mappings)) == []

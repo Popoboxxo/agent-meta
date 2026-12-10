@@ -363,6 +363,21 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   ``_GOLDEN_CORPUS_SHA256`` gate and the fixture-tree digests were rebaselined
   with the same reason.
 
+* Issue #1510 PR 1 (matrix-sourced spec/plan paths + bound master-rule
+  references): five goldens changed -- ``concept-specifier`` (1.5.0 -> 1.5.1),
+  ``concept-reviewer`` (1.10.0 -> 1.10.1), ``planner`` (1.6.2 -> 1.6.3),
+  ``ideation`` (1.15.1 -> 1.15.2) and ``requirements`` (1.10.0 -> 1.10.1).
+  Per file: the two frontmatter pins plus the intended body change --
+  ``concept-reviewer`` names ``docs/specs/`` and loses the unconditional
+  master-rule parenthetical, ``concept-specifier`` names ``docs/specs/`` in the
+  handoff, ``ideation`` collapses its classification note to one parenthesized
+  sentence, ``planner`` is pins-only, ``requirements`` gains the gated
+  spec/plan path line. Frozen meta tokens, ``{{PYTEST_BASETEMP}}`` tokens,
+  ``model:`` pins, the normalization table, ``_GOLDEN_ROLE_COUNT`` (58) and
+  every other golden are unchanged; no assertion or whitelist was weakened.
+  ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest were rebaselined with the same
+  reason (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

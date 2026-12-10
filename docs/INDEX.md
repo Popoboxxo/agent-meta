@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-09 — 530 Dateien unter `docs/`, davon 511 Markdown-Dateien.
+- Stand: 2026-12-09 — 532 Dateien unter `docs/`, davon 513 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -226,7 +226,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (133)
+## specs (134)
 
 ### 2026-12
 
@@ -254,8 +254,10 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-09-local-config-overlay-spec.md](specs/2026-12-09-local-config-overlay-spec.md) | Local Config Overlay (`project.yaml.local`) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-minimal-config-placeholders-spec.md](specs/2026-12-09-minimal-config-placeholders-spec.md) | Minimal-Config-Platzhalter im Root-Kontext (#1517) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-progress-reporting-1357-spec.md](specs/2026-12-09-progress-reporting-1357-spec.md) | Provider-agnostisches Progress-Reporting für Tasks und Plan-Umsetzung (#1357) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
+| [specs/2026-12-09-spec-plan-paths-1510-spec.md](specs/2026-12-09-spec-plan-paths-1510-spec.md) | Spec/Plan-Pfade erreichen die Agenten nicht (Legacy-Ablagen bleiben De-facto-Konvention) (#1510) — Spec | APPROVED (2026-12-09) · Rev. 2 | 2026-12-09 |
 | [specs/2026-12-09-subagent-depth-stale-spec.md](specs/2026-12-09-subagent-depth-stale-spec.md) | Subagent-Depth bleibt bei Re-Sync veraltet (#1519) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-subagent-write-scope-spec.md](specs/2026-12-09-subagent-write-scope-spec.md) | Subagent-Schreibbereiche (Permission-Profil) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
+| [specs/2026-12-09-test-suite-slow-tier-spec.md](specs/2026-12-09-test-suite-slow-tier-spec.md) | Test-Suite Slow Tier (#1362) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 
 ### 2026-09
 
