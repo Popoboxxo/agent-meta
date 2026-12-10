@@ -643,3 +643,86 @@ def read_progress(
             if current is None or rank > current[0]:
                 winners[event.key()] = (rank, event)
     return sorted((entry[1] for entry in winners.values()), key=_natural_key)
+
+
+# --------------------------------------------------------------------------
+# Plan projection and source merge (IC-4).
+# --------------------------------------------------------------------------
+
+
+def plan_progress(plan_path: Path) -> List[ProgressEvent]:
+    """Project a plan's per-task checkbox ledger into progress events.
+
+    Read-only: the plan file is only ever read. Uses the shared plan parser
+    (lazy import, same pattern as ``plan_closeout``) and iterates the task
+    headers in document order. Per task: ``done`` when complete, ``running``
+    when at least one box is checked, else ``pending``; ``step``/``total`` are
+    the checkbox counts, ``percent`` the :func:`effective_percent`, the title
+    comes from the header and the source is ``plan``. A missing or unreadable
+    plan yields ``[]``.
+    """
+    from .consistency.spec_plan import parse_task_ledgers
+    from .plan_identity import TASK_HEADER_RE, derive_plan_id, normalize_task_id
+
+    path = Path(plan_path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    ledgers = parse_task_ledgers(path)
+    plan_id = derive_plan_id(path, text)
+    events: List[ProgressEvent] = []
+    for header in TASK_HEADER_RE.finditer(text):
+        task_id = normalize_task_id(header.group(1).strip())
+        ledger = ledgers.get(task_id)
+        if ledger is None:
+            continue
+        checked = ledger["checked"]
+        if ledger["complete"]:
+            status = "done"
+        elif checked > 0:
+            status = "running"
+        else:
+            status = "pending"
+        event = ProgressEvent(
+            task_id=task_id,
+            plan_id=plan_id,
+            title=header.group(2).strip(),
+            step=checked,
+            total=ledger["total"],
+            status=status,
+            source="plan",
+        )
+        events.append(replace(event, percent=effective_percent(event)))
+    return events
+
+
+def merge_sources(
+    explicit: Iterable[ProgressEvent],
+    projected: Iterable[ProgressEvent],
+) -> List[ProgressEvent]:
+    """Combine explicit store events with plan projections.
+
+    Keyed by :meth:`ProgressEvent.key`. Projections come first in plan order;
+    an explicit event at the same key replaces the projection completely (no
+    field merge). An explicit event without a plan id has a different key and
+    therefore appears as a second row next to the projection. Explicit-only
+    events follow, sorted by
+    :func:`_natural_key`; for duplicate explicit keys the last one wins.
+    """
+    explicit_by_key: dict = {}
+    for event in explicit or ():
+        explicit_by_key[event.key()] = event
+    merged: List[ProgressEvent] = []
+    projected_keys = set()
+    for event in projected or ():
+        key = event.key()
+        if key in projected_keys:
+            continue
+        projected_keys.add(key)
+        merged.append(explicit_by_key.get(key, event))
+    extras = [
+        event for key, event in explicit_by_key.items() if key not in projected_keys
+    ]
+    extras.sort(key=_natural_key)
+    return merged + extras
