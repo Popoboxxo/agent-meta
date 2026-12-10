@@ -166,12 +166,12 @@ def test_malformed_config_never_raises():
     assert "{'nested': 'mapping'}" in finding.message
 
 
-def test_gemini_cli_protocol_is_internal_until_pr_c():
-    """PR B: the drift reader understands it, but it is not a supported
-    protocol (sequence trap, spec §7A) -- adding it early would silently stop
-    hook deployment."""
-    assert GEMINI_CLI_HOOK_PROTOCOL not in SUPPORTED_HOOK_PROTOCOLS
-    assert GEMINI_CLI_HOOK_PROTOCOL not in HOOK_PROTOCOL_PRODUCT
+def test_gemini_cli_protocol_is_supported_with_writer():
+    """PR C: the writer exists, so the protocol is whitelisted and mapped to
+    its product (sequence trap, spec §7A: profile activation follows)."""
+    assert GEMINI_CLI_HOOK_PROTOCOL in SUPPORTED_HOOK_PROTOCOLS
+    assert GEMINI_CLI_HOOK_PROTOCOL in HOOK_PROTOCOL_PRODUCT
+    assert HOOK_PROTOCOL_PRODUCT[GEMINI_CLI_HOOK_PROTOCOL] == "gemini-cli"
 
 
 # ------------------------------------------------------------- event map (IC-4)

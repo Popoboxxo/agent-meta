@@ -9,6 +9,7 @@ Run: python3 -m pytest tests/test_gemini_cli_hook_writer.py -q
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -21,8 +22,12 @@ from lib.hooks import (  # noqa: E402
     _gemini_cli_adapter_command,
     _update_gemini_cli_settings_hooks,
     parse_hook_settings_command,
+    sync_hooks,
 )
 from lib.log import SyncLog  # noqa: E402
+from lib.providers import GEMINI_CLI_HOOK_PROTOCOL  # noqa: E402
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
 
 _SETTINGS_REL = ".gemini/settings.json"
 _HOOKS_DIR = ".gemini/hooks"
@@ -355,3 +360,53 @@ def test_parse_hook_settings_command_rejects_extra_adapter_arguments():
         + " extra.sh"
     )
     assert parse_hook_settings_command(command, _HOOKS_DIR) is None
+
+
+# ---------------------------------------------------------------------------
+# Protocol dispatch through sync_hooks (Task 5)
+# ---------------------------------------------------------------------------
+
+_HOOK_SOURCE = """\
+#!/bin/bash
+# hook: orchestrator-guard
+# version: 1.0.0
+# event: PreToolUse
+# matcher: ""
+# description: test guard
+# enabled_by_default: true
+
+exit 0
+"""
+
+
+def test_protocol_dispatch_writes_settings_json(tmp_path):
+    """The protocol is dispatched to the settings.json writer, not the legacy
+    Claude writer: a synthetic hook root registers in .gemini/settings.json."""
+    agent_meta_root = tmp_path / "agent-meta"
+    generic = agent_meta_root / "hooks" / "1-generic"
+    generic.mkdir(parents=True)
+    (generic / "orchestrator-guard.sh").write_text(_HOOK_SOURCE, encoding="utf-8")
+    shutil.copy(
+        _REPO_ROOT / "hooks" / "1-generic" / GEMINI_CLI_ADAPTER_SCRIPT,
+        generic / GEMINI_CLI_ADAPTER_SCRIPT,
+    )
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+
+    log = SyncLog()
+    sync_hooks(
+        agent_meta_root, project_root, {"platforms": [], "hooks": {}}, log,
+        dry_run=False, provider="Gemini",
+        provider_config={"Gemini": {
+            "has_hooks": True,
+            "hook_protocol": GEMINI_CLI_HOOK_PROTOCOL,
+            "hooks_dir": _HOOKS_DIR,
+            "settings_file": _SETTINGS_REL,
+            "hook_event_map": {"PreToolUse": "BeforeTool"},
+            "hook-command-anchor": _ANCHOR,
+        }},
+    )
+
+    settings = _load_settings(project_root)
+    assert _commands(settings, "BeforeTool") == [_anchor_command()]
+    assert not (project_root / ".claude" / "settings.json").exists()

@@ -9,7 +9,11 @@ from pathlib import Path
 from .hook_state import resolve_hook_enabled
 from .io import is_absent_gitignored_target, is_unchanged, load_json_file, safe_path, write_atomic, write_checked
 from .log import SyncLog
-from .providers import provider_has_capability, provider_hooks_supported
+from .providers import (
+    GEMINI_CLI_HOOK_PROTOCOL,
+    provider_has_capability,
+    provider_hooks_supported,
+)
 from .viz import parse_event_source, viz_log_required
 
 HOOKS_DIR = "hooks"
@@ -998,6 +1002,7 @@ def _cleanup_predecessor_hook_surface(
 _HOOK_REGISTRATION_WRITERS: dict = {
     "claude-code-json": _update_settings_hooks,
     "antigravity-hooks-json": _update_antigravity_hooks_json,
+    GEMINI_CLI_HOOK_PROTOCOL: _update_gemini_cli_settings_hooks,
 }
 
 
