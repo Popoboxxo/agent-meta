@@ -418,8 +418,8 @@ def test_every_ci_pytest_call_passes_run_slow():
     parsed = "\n".join("%s (%s): %s" % call for call in calls)
     # Exact count: a parser regression must not silently pass by finding none.
     # Update this number deliberately when CI gains or loses a pytest call.
-    assert len(calls) == 5, (
-        "expected exactly 5 pytest invocations across .github/workflows/, got %d:\n%s"
+    assert len(calls) == 6, (
+        "expected exactly 6 pytest invocations across .github/workflows/, got %d:\n%s"
         % (len(calls), parsed)
     )
     missing = [

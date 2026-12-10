@@ -40,19 +40,37 @@ Durchsatz. CI nutzt bewusst `-n 2` (Runner-Größe wird als 2-Kern angenommen).
 ## Subprozess-lastige Module: `-n 0`
 
 Module, die `sync.py` wiederholt per Subprozess treiben, laufen **nie** in den
-parallelen Shards, sondern seriell (`-n 0`). Die einzige maßgebliche Quelle sind
-die drei `env:`-Gruppen `SUBPROCESS_SHARD_1`, `SUBPROCESS_SHARD_2` und
-`SUBPROCESS_SHARD_3` in `.github/workflows/orchestration-test.yml`. Der Job
-`subprocess-shard` übergibt genau eine Gruppe als Positionsargumente, die
+parallelen Shards, sondern seriell (`-n 0`). Die maßgebliche Mitglieder-Quelle
+sind die drei `env:`-Gruppen `SUBPROCESS_SHARD_1`, `SUBPROCESS_SHARD_2` und
+`SUBPROCESS_SHARD_3` in `.github/workflows/orchestration-test.yml`; die
 `test`-Shards bauen aus der Vereinigung ihre `--ignore=<file>`-Argumente.
-Aktuell sind es 19 Module mit 520 Tests in drei disjunkten Gruppen
-(140 / 190 / 190 Tests).
+Aktuell sind es 19 Module mit 563 Tests in drei disjunkten Gruppen
+(93 / 204 / 266 Tests).
 
 Die Gruppen sind modul-disjunkt, und der `test`-Job prüft das bei jedem Lauf:
 Vereinigung exakt 19 Dateien, keine Datei in zwei Gruppen, jede Datei existiert
-— sonst bricht der Job laut ab. Dadurch bleibt die Modul-Isolation erhalten:
-kein Modul liegt in zwei Jobs, seine Subprozesse können sich also nicht
-stapeln.
+— sonst bricht der Job laut ab. Die 3.12-Legs fahren diese statischen Gruppen
+(gemessen 178 / 179 / 139 s, max/median 1,01).
+
+Die 3.9-Legs schneiden stattdessen den ganzen Pool (19 Subprozess- plus 9
+TOML-Module, dedupliziert) per `--splitting-algorithm=least_duration` gegen
+`.test_durations-3.9`, sobald die Datei eingecheckt ist; sonst läuft die
+statische Gruppe plus der TOML-Satz als eigener Step auf Shard 2. Grund: 3.9
+ist der langsamere Endpunkt und ein einzelnes Modul kann die Hälfte der Arbeit
+tragen (`test_cli_smoke_multi_provider.py`: 584 s von 1297 s auf Run
+48491984461, gegen 681 / 246 / 261 s vor der Neugewichtung, max/median 2,61).
+Ein modul-atomarer Schnitt kann damit `max/median <= 1,3` nicht erreichen;
+pytest-split schneidet Items, ein Modul kann auf 3.9 also über Shards liegen
+und seine modul-scoped Fixtures werden je Shard neu instanziiert — derselbe
+akzeptierte Preis wie beim Count-Split des Rests.
+
+`.test_durations-3.9` ist bewusst **pool-scoped** (nur die 26 Module oben) und
+wird nur vom `subprocess-shard`-Job gelesen, nicht vom `test`-Rest-Split. Sie
+wird per `workflow_dispatch` mit `scope=subprocess-39` erzeugt (Job
+`refresh-durations`, ~20 min statt einer vollen 3.9-Suite) und als Artefakt
+`test-durations-39` hochgeladen, dann committet. `scope=full` erzeugt weiter
+`.test_durations` für den 3.12-Rest-Split. 3.12 wird im selben Lauf
+mitgemessen und muss `max/median <= 1,3` bleiben.
 
 Aufnahmekriterium: das Modul startet `sync.py` mehr als einmal pro Modul-Lauf
 (Fixture-Sync plus Test-Syncs) oder es ruft den repo-weiten `--validate`-Pfad.
@@ -366,9 +384,9 @@ prüfbar. Inhaltliche Abdeckung je Szenario: `tests/scenarios/registry.md`.
 | Workflow / Job | Was läuft | Parallelität |
 |----------------|-----------|--------------|
 | `orchestration-test.yml` → `changes` | Docs-only-PR-Filter (`run_tests`); ein manueller Dispatch schaltet die Suiten ab, damit nur `refresh-durations` läuft | – |
-| `orchestration-test.yml` → `test` | Erst der Heavy-Fixture-Slice des Shards (5 / 4 / 8 explizit platzierte, setup-dominierte Dateien, 121 / 101 / 224 Tests), dann der Rest der Suite ohne die 32 explizit platzierten Dateien; Python 3.12 auf allen drei Shards, Python 3.9 nur auf Shard 1, Timeout 45 min. Der Rest wird per `--splitting-algorithm=least_duration` gegen `.test_durations` geschnitten, sobald die Datei existiert, sonst per Count-Split | `-n 2 --dist loadfile`, Rest zusätzlich `--splits 3` |
-| `orchestration-test.yml` → `subprocess-shard` | `SUBPROCESS_SHARD_1..3` (8 / 5 / 6 Module, 140 / 190 / 190 Tests) auf Python 3.9 und 3.12, Timeout 45 min. Zusätzlich auf **3.9 / Shard 1** der ehemalige `compat-311`-Satz (TOML-Boundary + Code-Hygiene, u. a. `test_provider_matrix_sync.py`, `test_sync_validation_gate.py`) — `tomli` liegt unter 3.11, dort kann die Grenze regressieren | `-n 0` |
-| `orchestration-test.yml` → `refresh-durations` | Nur bei `workflow_dispatch`: kompletter Suite-Lauf mit `--store-durations --clean-durations`, Baseline wird als Artefakt hochgeladen (kein Push, Workflow bleibt auf `contents: read`) | `-n 2 --dist loadfile` |
+| `orchestration-test.yml` → `test` | Erst der Heavy-Fixture-Slice des Shards (5 / 4 / 8 explizit platzierte, setup-dominierte Dateien, 121 / 101 / 224 Tests), dann der Rest der Suite ohne die 36 explizit platzierten Dateien; Python 3.12 auf allen drei Shards, Python 3.9 nur auf Shard 1, Timeout 45 min. Der Rest wird per `--splitting-algorithm=least_duration` gegen `.test_durations` geschnitten, sobald die Datei existiert, sonst per Count-Split | `-n 2 --dist loadfile`, Rest zusätzlich `--splits 3` |
+| `orchestration-test.yml` → `subprocess-shard` | 3.12: `SUBPROCESS_SHARD_1..3` (5 / 6 / 8 Module, 93 / 204 / 266 Tests) statisch. 3.9: derselbe Pool plus `TOML_BOUNDARY_MODULES` (26 Module), per `least_duration` gegen `.test_durations-3.9` geschnitten; ohne Baseline statische Gruppe + TOML-Satz (ehemals `compat-311`, u. a. `test_provider_matrix_sync.py`, `test_sync_validation_gate.py`) auf Shard 2. Timeout 45 min | `-n 0` |
+| `orchestration-test.yml` → `refresh-durations` | Nur bei `workflow_dispatch`: `scope=full` (Default) fährt die komplette Suite auf 3.12 mit `--store-durations --clean-durations` nach `.test_durations`; `scope=subprocess-39` fährt den 26-Modul-Pool auf 3.9 nach `.test_durations-3.9`. Beide laden ein Artefakt hoch (kein Push, Workflow bleibt auf `contents: read`) | `-n 2 --dist loadfile` (full) / `-n 0` (Pool) |
 | `validate.yml` → `changes` | Pfad-Filter `run_scenarios`: Scenarios werden für PRs übersprungen, die nur `docs/`, `tests/` (außer `tests/scenarios/`), `.github/` oder `*.md` anfassen | – |
 | `validate.yml` → `scenarios` | `tests/scenarios/run.sh` in 4 Shards | kein pytest |
 | `validate.yml` → `validate` | Sync-Output erzeugen, Drift-Gate, `--validate`, Frontmatter-Lint | kein pytest |
