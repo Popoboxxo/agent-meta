@@ -3,14 +3,16 @@
 > **Zweck:** Diese Howto beschreibt den Betrieb von `scripts/fleet-server.py` (Instanz-Registry,
 > Enrollment, Rotation, Widerruf, TLS/Pinning) und die Anbindung von Instanzen (Consumer-Repos).
 > **Geltungsbereich:** Fleet-Server F1 (Read-Pfad: Heartbeat, `get-logs`, `get-config`) und
-> F2 Phase 3 (Schreibpfad `trigger-sync`) und F2 Phase 4 (Remote-Config-Edit `put-config`).
+> F2 Phase 3 (Schreibpfad `trigger-sync`), F2 Phase 4 (Remote-Config-Edit `put-config`) und
+> die optionale OIDC-Authentifizierung des `/api/*`-Pfads (Issue #1518).
 > **Datenquelle:** Verifiziert gegen den Code von `scripts/fleet-server.py` (`NonceStore`,
 > `check_write_gates`, `build_parser()`), `scripts/lib/fleet_protocol.py`,
 > `scripts/lib/fleet_client.py` (`_handle_write_command`, `FLEET_WRITE_GATE`),
-> `scripts/lib/redaction.py` und die Spec `docs/specs/2026-10-23-fleet-server-spec.md`
-> (SPEC-FLEET-SERVER-2026-10-23), Abschnitte IC-1, IC-6, IC-10, IC-11, IC-12, IC-14, R-5,
-> R-6, R-10, R-12, R-13, R-16, AC-37, AC-39, AC-46, AC-52, AC-55.
-> **Stand:** 2026-11-30 (Phase 4).
+> `scripts/lib/redaction.py`, `scripts/lib/fleet_auth.py` und die Specs
+> `docs/specs/2026-10-23-fleet-server-spec.md` (SPEC-FLEET-SERVER-2026-10-23), Abschnitte
+> IC-1, IC-6, IC-10, IC-11, IC-12, IC-14, R-5, R-6, R-10, R-12, R-13, R-16, AC-37, AC-39,
+> AC-46, AC-52, AC-55.
+> **Stand:** 2026-12-10 (Phase 4 + OIDC-Auth #1518).
 
 ---
 
@@ -473,6 +475,10 @@ Serverantworten haben die Form `{"error": {"code": "…", "message": "…"}}`.
 | `write_reauth_required` | 401 | Schreibkommando ohne/mit falschem `X-Fleet-Write-Token`, obwohl der Server mit `--write-token-file` läuft. | Write-Token im Dashboard eintragen bzw. Datei und Header vergleichen. |
 | `write_disabled` | 403 | Instanz meldet `allow_remote_write: false` (Default, fail closed bei unlesbarer Config). | `fleet.allow-remote-write: true` setzen; danach ein Heartbeat-Intervall abwarten (Abschnitt „Schreibpfad"). |
 | `confirmation_required` | 428 | Schreibkommando ohne gültigen `confirm_nonce`; Body enthält einen neuen Nonce, `expires_in` 60 s. | Kommando mit dem Nonce aus derselben Antwort wiederholen; Nonce ist einmalig und an Instanz/Typ/Args gebunden. |
+| `insufficient_role` | 403 | Gültiges OIDC-JWT, aber die Rolle reicht für die Aktion nicht (Lesen: Level ≥ 1, Kommandos lesen: ≥ 2, Kommandos schreiben: ≥ 3) oder sie vergibt gar keine Fleet-Rolle. | Rolle im IdP zuweisen bzw. `auth.oidc.role_map` prüfen (Abschnitt 12). |
+| `jwt_expired` | 401 | `exp` des JWT überschritten (inkl. Leeway). | Token erneuern; Uhrzeit/Leeway prüfen. |
+| `jwt_issuer_mismatch` | 401 | `iss` im JWT passt nicht zu `auth.oidc.issuer`. | Issuer in Config und IdP angleichen (Discovery-URL). |
+| `jwt_audience_mismatch` | 401 | `auth.oidc.audience` fehlt im `aud` des JWT. | Audience auf Zitadel-Projekt/App-Client-ID setzen. |
 
 Zusätzliche CLI-Fehler (Exit `1`, kein HTTP):
 
@@ -495,6 +501,7 @@ nicht ladbares Zertifikat/Key.
 ```text
 python3 scripts/fleet-server.py serve [--state-dir PATH] [--host 127.0.0.1] [--port 7430]
         [--tls-cert PATH --tls-key PATH] [--admin-token-file PATH] [--write-token-file PATH]
+        [--config PATH]
 python3 scripts/fleet-server.py issue-token --name NAME --out PATH [--state-dir PATH]
         [--enroll-hours 24] [--tls-cert PATH]
 python3 scripts/fleet-server.py rotate-token --instance ID --out PATH [--state-dir PATH]
@@ -505,9 +512,91 @@ python3 scripts/fleet-server.py list [--state-dir PATH] [--json]
 
 - `--write-token-file` gehört zum Schreibpfad (Abschnitt „Schreibpfad"); ohne die Datei
   akzeptiert der Server Schreibkommandos ohne Write-Token.
+- `--config` liest ausschließlich den `auth`-Block (`auth.oidc.*`, `auth.break_glass_token`)
+  aus einer Projekt-Config; ohne das Flag bleibt OIDC aus und das Verhalten ist exakt das
+  bisherige (Abschnitt 12).
 - Default-Port `7430`, Default-State-Dir `~/.agent-meta-fleet`, Default-Enroll-Fenster und
   Default-Grace je `24` Stunden.
 - Kein Flag akzeptiert einen Token-Wert; Tokens existieren nur in Dateien (`0600`).
+
+---
+
+## 12. OIDC-Authentifizierung (Zitadel, optional)
+
+> **Zweck:** Wie der Fleet-Server statt des statischen Admin-Tokens OIDC-Bearer-JWTs
+> akzeptiert (Issue #1518).
+> **Geltungsbereich:** nur `scripts/fleet-server.py` (`/api/*`). Die Admin-UI
+> (`scripts/admin-server.py`) bleibt unverändert token-basiert.
+> **Datenquelle:** `scripts/lib/fleet_auth.py`, `FleetHandler._api_principal`,
+> `serve --config`.
+> **Stand:** 2026-12-10.
+
+### 12.1 Konfiguration
+
+`auth.oidc.enabled: false` (oder kein `auth`-Block) bedeutet: unverändertes Verhalten,
+das Admin-Token ist der einzige `/api/*`-Zugang. Aktiviert wird OIDC so:
+
+```yaml
+auth:
+  oidc:
+    enabled: true
+    issuer: "https://172.20.5.64"        # erwarteter iss-Claim
+    audience: "agent-meta-fleet"        # Zitadel-Projekt/App-Client-ID
+    # jwks_uri: "https://172.20.5.64/oauth/v2/keys"   # optional, sonst Discovery
+    role_claim: "urn:zitadel:iam:org:project:roles"
+    role_map:
+      fleet-admin: fleet-admin
+      fleet-operator: fleet-operator
+      fleet-viewer: fleet-viewer
+    leeway_seconds: 30
+    jwks_ttl_seconds: 300
+  break_glass_token: true               # Default: Admin-Token bleibt gültig
+```
+
+Start: `python3 scripts/fleet-server.py serve --config .meta-config/project.yaml …`
+
+- `jwks_uri` fehlt → der Server liest `<issuer>/.well-known/openid-configuration` und
+  übernimmt `jwks_uri` (Issuer-Abgleich inklusive).
+- `role_map` ist eine Allowlist: nicht gemappte IdP-Rollen vergeben nichts; ein leerer
+  Rollensatz ergibt `403 insufficient_role`.
+- `sync.py --validate` warnt, wenn `enabled: true` ohne `issuer`/`audience` gesetzt ist;
+  der Server verweigert in dem Fall den Start (Exit `1`). Ein beim Start nicht erreichbarer
+  JWKS-Endpunkt bricht den Start ebenfalls ab (`jwks_unavailable`, fail closed).
+
+### 12.2 Rollen-Leiter und Routen
+
+`fleet-viewer < fleet-operator < fleet-admin` entsprechen Level 1/2/3; unbekannte Rollen = 0.
+
+| Route | Admin-Token | JWT-Mindestlevel |
+|---|---|---|
+| `GET /healthz`, `GET /` (UI-HTML) | öffentlich | öffentlich |
+| `GET /api/*` | Level 3 | 1 (`fleet-viewer`) |
+| `POST /api/instances/{id}/commands` (`get-logs`, `get-config`) | Level 3 | 2 (`fleet-operator`) |
+| dito (`trigger-sync`, `put-config`, Nonce-Gate) | Level 3 | 3 (`fleet-admin`) |
+| `/v1/*` (Instanz-Token) | unverändert | unverändert |
+
+### 12.3 Break-Glass und Audit
+
+- `break_glass_token: true` (Default): das statische `admin.token` bleibt zusätzlich gültig
+  (Notfallzugang, Level 3). `false` deaktiviert es, sobald OIDC aktiv ist.
+- Jeder OIDC-Versuch landet als `auth_oidc` im Audit-Log: nur `outcome` plus Rolle, Level und
+  ein gekürzter `sub`-Hash bzw. der Fehlercode. **Kein Token, kein Claims-Dump.**
+- Unbekannte `kid` lösen genau einen JWKS-Refresh aus (Key-Rotation ohne Neustart), danach
+  wird abgelehnt.
+
+### 12.4 TLS-Trust für den IdP
+
+Die JWKS-Abfrage verifiziert das IdP-Zertifikat. Bei einer IP-SAN-Kette einer lokalen CA
+wird die CA über `SSL_CERT_FILE` (oder `SSL_CERT_DIR`) bekannt gemacht:
+`SSL_CERT_FILE=/etc/fleet/zitadel-ca.pem python3 scripts/fleet-server.py serve …`.
+Die Verifikation wird niemals im Code abgeschaltet.
+
+### 12.5 Teststand
+
+RS256, `kid`-Refresh, Claims und Rollen-Leiter sind mit lokal erzeugten RSA-Keys und einem
+statischen JWKS in `tests/test_fleet_auth.py` und `tests/test_fleet_oidc.py` abgedeckt.
+Die Abnahme gegen eine echte Zitadel-Instanz (echter Issuer, echte JWKS, Trust-Store für
+`https://172.20.5.64`) ist extern und noch offen.
 
 ---
 

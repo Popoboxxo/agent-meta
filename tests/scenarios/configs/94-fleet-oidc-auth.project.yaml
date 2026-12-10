@@ -1,0 +1,43 @@
+agent-meta-version: 2.0.0-beta.13
+ai-providers:
+- Claude
+dod-preset: rapid-prototyping
+platforms: []
+roles:
+- orchestrator
+- developer
+- git
+project:
+  name: scenario-fleet-oidc
+  prefix: s94
+  short: scenario-fleet-oidc
+variables:
+  PROJECT_NAME: scenario-fleet-oidc
+  PROJECT_DESCRIPTION: Fleet server OIDC auth config (issue #1518).
+  PROJECT_GOAL: Verify auth.oidc schema validation and the fleet_auth config reader.
+  GIT_PLATFORM: GitHub
+  GIT_REMOTE_URL: https://github.com/example/scenario-fleet-oidc
+  GIT_MAIN_BRANCH: main
+rules-preset: default
+speech-mode: short
+tier-preset: Normal
+max-parallel-agents: 2
+conventions-preset: default
+debug-mode: false
+allow-committed-secrets: false
+# Fleet-server OIDC auth (issue #1518): validated by sync.py --validate against
+# config/project-config.schema.json and read by fleet-server.py --config.
+auth:
+  oidc:
+    enabled: true
+    issuer: https://idp.test
+    audience: agent-meta-fleet
+    jwks_uri: https://idp.test/oauth/v2/keys
+    role_claim: urn:zitadel:iam:org:project:roles
+    role_map:
+      fleet-admin: fleet-admin
+      fleet-operator: fleet-operator
+      fleet-viewer: fleet-viewer
+    leeway_seconds: 30
+    jwks_ttl_seconds: 300
+  break_glass_token: true

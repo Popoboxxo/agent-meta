@@ -715,6 +715,7 @@ _EXPLICITLY_BLOCKED: tuple[str, ...] = (
     "permission-mode-overrides",
     "admin-ui",
     "fleet",
+    "auth",
     "allow-committed-secrets",
     "spec-plan-workflow.approval",
 )
@@ -1336,6 +1337,7 @@ def _validate_config(config: dict, config_path: Path) -> None:
     _validate_orchestrator_topology(config, config_path)
     _validate_repo_containment(config, config_path)
     _validate_artifact_locations(config, config_path, _framework_root())
+    _validate_fleet_auth(config, config_path)
     _validate_subagent_permissions(config, config_path)
     _validate_spec_plan_approval(config, config_path)
     validate_test_environments(config, config_path)
@@ -1393,6 +1395,27 @@ def _validate_config(config: dict, config_path: Path) -> None:
         # Broken schema JSON, jsonschema.UnknownType, ...: warn, do not crash.
         print(f"  !  WARNING: schema validation skipped: "
               f"{type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def _validate_fleet_auth(config: dict, config_path: Path) -> None:
+    """Warn when ``auth.oidc.enabled`` lacks issuer/audience (issue #1518, AC 7).
+
+    Warn-only on purpose: sync.py never runs the fleet server, so this must not
+    abort a sync. The fleet server itself refuses to start in this state.
+    """
+    auth = config.get("auth")
+    if not isinstance(auth, dict):
+        return
+    oidc = auth.get("oidc")
+    if not isinstance(oidc, dict) or oidc.get("enabled") is not True:
+        return
+    missing = [name for name in ("issuer", "audience")
+               if not isinstance(oidc.get(name), str) or not oidc.get(name, "").strip()]
+    if missing:
+        print(f"  !  {config_path}: auth.oidc.enabled is true but "
+              f"{' and '.join('auth.oidc.' + name for name in missing)} "
+              f"missing — the fleet server will refuse to start.",
+              file=sys.stderr)
 
 
 def _validate_providers(config: dict, config_path: Path) -> None:

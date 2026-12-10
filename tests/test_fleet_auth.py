@@ -1,0 +1,612 @@
+"""Unit tests for ``scripts/lib/fleet_auth.py`` (issue #1518).
+
+Covers the RS256 validator (algorithm confusion, signature, kid refresh,
+claims/time window), the role ladder incl. the Zitadel role-keyed claim shape,
+the JWKS cache TTL/force semantics, OIDC discovery and the ``auth`` config
+loader (incl. the ``--validate`` warning contract, AC 7).
+
+No live IdP and no third-party crypto library: keys and tokens come from
+``tests/_fleet_auth_helpers.py``.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+from lib import fleet_auth  # noqa: E402
+
+from tests._fleet_auth_helpers import (  # noqa: E402
+    AUDIENCE,
+    ISSUER,
+    NOW,
+    OTHER_KEY,
+    ROLE_CLAIM,
+    CountingFetch,
+    b64url,
+    claims,
+    jwk,
+    make_jwks,
+    make_jwt,
+    role_claims,
+)
+
+
+# --------------------------------------------------------------------------- #
+# Helpers                                                                     #
+# --------------------------------------------------------------------------- #
+
+
+class Clock:
+    """Controllable clock for the validator/cache (no sleeping)."""
+
+    def __init__(self, value: float = NOW) -> None:
+        self.value = value
+
+    def __call__(self) -> float:
+        return self.value
+
+    def advance(self, seconds: float) -> None:
+        self.value += seconds
+
+
+def _validator(jwks: Any = None, **kwargs: Any) -> fleet_auth.OidcValidator:
+    kwargs.setdefault("clock", Clock())
+    return fleet_auth.OidcValidator(
+        ISSUER, AUDIENCE, make_jwks() if jwks is None else jwks, **kwargs)
+
+
+def _code(exc_info: Any) -> str:
+    return exc_info.value.code
+
+
+# --------------------------------------------------------------------------- #
+# Validator: happy path and algorithm confusion                               #
+# --------------------------------------------------------------------------- #
+
+
+def test_valid_token_returns_claims() -> None:
+    payload = claims()
+    assert _validator().verify(make_jwt(payload)) == payload
+
+    # A role claim is a normal claim and does not disturb verification.
+    with_roles = role_claims("fleet-viewer")
+    assert _validator().verify(make_jwt(with_roles)) == with_roles
+
+
+@pytest.mark.parametrize("alg", ["none", "HS256", "RS512", "rs256", ""])
+def test_non_rs256_algorithms_are_rejected_before_key_lookup(alg: str) -> None:
+    token = make_jwt(claims(), alg=alg)
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "invalid_token"
+
+
+def test_alg_none_is_rejected_even_with_a_key():
+    token = make_jwt(claims(), alg="none")
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "invalid_token"
+    assert "algorithm" in str(exc_info.value)
+
+
+def test_bad_signature_is_rejected() -> None:
+    token = make_jwt(claims(), key=OTHER_KEY)  # same kid, wrong private key
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "invalid_token"
+    assert "signature" in str(exc_info.value)
+
+
+def test_critical_header_is_rejected() -> None:
+    token = make_jwt(claims(), header={"crit": ["exp"]})
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "invalid_token"
+
+
+@pytest.mark.parametrize("token", [
+    "", "abc", "a.b.c", "..", "eyJhbGciOiJSUzI1NiJ9.payload.sig",
+])
+def test_malformed_tokens_are_rejected(token: str) -> None:
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "invalid_token"
+
+
+@pytest.mark.parametrize("header_extra", [
+    {"kid": None}, {"kid": ""}, {"kid": 7},
+])
+def test_missing_or_invalid_kid_is_rejected(header_extra: dict) -> None:
+    token = make_jwt(claims(), header=header_extra)
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "invalid_token"
+    assert "kid" in str(exc_info.value)
+
+
+def test_non_integer_signature_bytes_rejected() -> None:
+    token = make_jwt(claims())
+    head, payload, _ = token.split(".")
+    truncated = f"{head}.{payload}.{b64url(b'short')}"
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(truncated)
+    assert _code(exc_info) == "invalid_token"
+
+
+# --------------------------------------------------------------------------- #
+# Validator: claims and time window                                           #
+# --------------------------------------------------------------------------- #
+
+
+def test_expired_token_has_distinct_code() -> None:
+    token = make_jwt(claims(exp=NOW - 300))
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "jwt_expired"
+
+
+def test_expired_within_leeway_is_accepted() -> None:
+    token = make_jwt(claims(exp=NOW - 10))
+    assert _validator(leeway=30).verify(token)["exp"] == NOW - 10
+    with pytest.raises(fleet_auth.FleetAuthError):
+        _validator(leeway=5).verify(token)
+
+
+def test_wrong_issuer_has_distinct_code() -> None:
+    token = make_jwt(claims(iss="https://evil.test"))
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "jwt_issuer_mismatch"
+
+
+def test_trailing_slash_issuer_drift_is_tolerated() -> None:
+    assert _validator().verify(make_jwt(claims(iss=ISSUER + "/")))["iss"]
+
+
+def test_wrong_audience_has_distinct_code() -> None:
+    token = make_jwt(claims(aud="another-client"))
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "jwt_audience_mismatch"
+
+
+def test_audience_list_is_supported() -> None:
+    token = make_jwt(claims(aud=["other", AUDIENCE]))
+    assert _validator().verify(token)["aud"] == ["other", AUDIENCE]
+
+
+@pytest.mark.parametrize("name", ["exp", "iat", "iss", "aud"])
+def test_required_claims_are_enforced(name: str) -> None:
+    token = make_jwt(claims(**{name: None}))
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "invalid_token"
+    assert name in str(exc_info.value)
+
+
+@pytest.mark.parametrize("value", ["300", True, None, float("nan")])
+def test_non_numeric_exp_is_rejected(value: Any) -> None:
+    token = make_jwt(claims(exp=value))
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "invalid_token"
+
+
+def test_nbf_and_iat_future_are_rejected_but_leeway_applies() -> None:
+    future = NOW + 120
+    for token in (make_jwt(claims(nbf=future)), make_jwt(claims(iat=future))):
+        with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+            _validator().verify(token)
+        assert _code(exc_info) == "invalid_token"
+        assert _validator(leeway=300).verify(token)
+
+
+# --------------------------------------------------------------------------- #
+# Validator: kid refresh (AC 5)                                               #
+# --------------------------------------------------------------------------- #
+
+
+def test_unknown_kid_refreshes_exactly_once_then_rejects() -> None:
+    calls: list[int] = []
+
+    def refresh() -> dict:
+        calls.append(1)
+        return make_jwks()  # unchanged key set
+
+    monotonic = Clock(0.0)
+    validator = _validator(refresh=refresh, monotonic=monotonic)
+    token = make_jwt(claims(), kid="rotated-kid")
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        validator.verify(token)
+    assert _code(exc_info) == "invalid_token"
+    assert len(calls) == 1
+
+    # Inside the refresh cooldown the unknown kid is rejected from cache,
+    # without a second network fetch (unknown-kid flood protection).
+    with pytest.raises(fleet_auth.FleetAuthError):
+        validator.verify(token)
+    assert len(calls) == 1
+
+    # After the cooldown a verify is a new one-shot attempt: one more refresh, no loop.
+    monotonic.advance(fleet_auth.MIN_REFRESH_INTERVAL + 1)
+    with pytest.raises(fleet_auth.FleetAuthError):
+        validator.verify(token)
+    assert len(calls) == 2
+
+
+def test_unknown_kid_refresh_accepts_a_rotated_key() -> None:
+    refreshed = {"document": make_jwks()}
+    calls: list[int] = []
+    monotonic = Clock(0.0)
+
+    def refresh() -> dict:
+        calls.append(1)
+        return refreshed["document"]
+
+    validator = _validator(refresh=refresh, monotonic=monotonic)
+    rotated = make_jwt(claims(), key=OTHER_KEY, kid="rotated-kid")
+    with pytest.raises(fleet_auth.FleetAuthError):
+        validator.verify(rotated)
+    assert len(calls) == 1
+
+    refreshed["document"] = make_jwks(jwk(OTHER_KEY, kid="rotated-kid"))
+    monotonic.advance(fleet_auth.MIN_REFRESH_INTERVAL + 1)
+    assert validator.verify(rotated)["sub"] == "user-42"
+    assert len(calls) == 2
+
+
+def test_unknown_kid_without_refresh_rejects() -> None:
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(make_jwt(claims(), kid="other-kid"))
+    assert _code(exc_info) == "invalid_token"
+    assert "kid" in str(exc_info.value)
+
+
+def test_key_pinned_to_other_algorithm_is_not_used() -> None:
+    jwks = make_jwks(jwk(alg="RS512"))
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator(jwks).verify(make_jwt(claims()))
+    assert _code(exc_info) == "invalid_token"
+
+
+# --------------------------------------------------------------------------- #
+# Roles and access ladder                                                    #
+# --------------------------------------------------------------------------- #
+
+
+def test_roles_reads_the_keys_of_the_zitadel_role_map() -> None:
+    assert fleet_auth.OidcValidator.roles(role_claims("fleet-admin")) == {"fleet-admin"}
+
+
+def test_roles_accepts_a_list_shape_too() -> None:
+    assert fleet_auth.OidcValidator.roles(claims(**{ROLE_CLAIM: ["a", "b", 3]})) == {"a", "b"}
+    assert fleet_auth.OidcValidator.roles(claims(**{ROLE_CLAIM: "solo"})) == {"solo"}
+
+
+@pytest.mark.parametrize("value", [None, 7, {"not-a-map": 1}])
+def test_roles_tolerates_foreign_claim_shapes(value: Any) -> None:
+    if isinstance(value, dict):
+        assert fleet_auth.OidcValidator.roles(claims(**{ROLE_CLAIM: value})) == {"not-a-map"}
+    else:
+        assert fleet_auth.OidcValidator.roles(claims(**{ROLE_CLAIM: value})) == set()
+
+
+@pytest.mark.parametrize("roles,level", [
+    (("fleet-viewer",), 1),
+    (("fleet-operator",), 2),
+    (("fleet-admin",), 3),
+    (("fleet-viewer", "fleet-admin"), 3),
+    (("unknown-role",), 0),
+    ((), 0),
+])
+def test_access_level_ladder(roles: tuple, level: int) -> None:
+    assert _validator().access_level(role_claims(*roles)) == level
+
+
+def test_role_map_is_an_allowlist_and_maps_names() -> None:
+    validator = _validator(role_map={"idp-admin": "fleet-admin",
+                                     "idp-reader": "viewer"})
+    assert validator.access_level(role_claims("idp-admin")) == 3
+    assert validator.access_level(role_claims("idp-reader")) == 1
+    # Unmapped IdP roles grant nothing, even if they look like ladder names.
+    assert validator.access_level(role_claims("fleet-admin")) == 0
+
+
+def test_no_role_claim_means_no_access() -> None:
+    assert _validator().access_level(claims()) == 0
+
+
+# --------------------------------------------------------------------------- #
+# JWKS cache                                                                 #
+# --------------------------------------------------------------------------- #
+
+
+def test_jwks_cache_requires_https_uri() -> None:
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.JwksCache("http://idp.test/keys", fetch=CountingFetch(make_jwks()))
+    assert _code(exc_info) == "config_invalid"
+
+
+def test_jwks_cache_forced_refresh_respects_the_minimum_interval() -> None:
+    clock = Clock(0.0)
+    fetch = CountingFetch(make_jwks())
+    cache = fleet_auth.JwksCache("https://idp.test/keys", fetch=fetch, clock=clock)
+    cache.get()
+    cache.get(force=True)  # inside the cooldown: cached
+    assert len(fetch.calls) == 1
+    clock.advance(fleet_auth.MIN_REFRESH_INTERVAL)
+    cache.get(force=True)
+    assert len(fetch.calls) == 2
+
+
+def test_jwks_cache_ttl_and_force_refresh() -> None:
+    clock = Clock(0.0)
+    fetch = CountingFetch(make_jwks())
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    first = cache.get()
+    assert cache.get() is first  # cached within the TTL
+    assert len(fetch.calls) == 1
+    clock.advance(301)
+    cache.get()
+    assert len(fetch.calls) == 2
+    cache.get(force=True)  # forced fetch inside the cooldown: cached, no fetch
+    assert len(fetch.calls) == 2
+    clock.advance(fleet_auth.MIN_REFRESH_INTERVAL + 1)
+    cache.get(force=True)
+    assert len(fetch.calls) == 3
+    assert fetch.calls[0] == ("https://idp.test/keys", 5.0)
+
+
+def test_jwks_cache_zero_ttl_always_fetches() -> None:
+    fetch = CountingFetch(make_jwks())
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=0, fetch=fetch)
+    cache.get()
+    cache.get()
+    assert len(fetch.calls) == 2
+
+
+@pytest.mark.parametrize("document", [
+    {"keys": []}, {"keys": "nope"}, {}, [], {"other": 1},
+])
+def test_jwks_cache_rejects_invalid_documents(document: Any) -> None:
+    cache = fleet_auth.JwksCache("https://idp.test/keys",
+                                 fetch=CountingFetch(document))
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        cache.get()
+    assert _code(exc_info) == "invalid_token"
+
+
+def test_jwks_cache_wraps_fetch_failures() -> None:
+    def broken(uri: str, timeout: float) -> bytes:
+        raise OSError("connection refused")
+
+    cache = fleet_auth.JwksCache("https://idp.test/keys", fetch=broken)
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        cache.get()
+    assert _code(exc_info) == "invalid_token"
+
+
+def test_jwks_cache_accepts_bytes_and_text() -> None:
+    document = make_jwks()
+    for raw in (json.dumps(document).encode(), json.dumps(document)):
+        cache = fleet_auth.JwksCache("https://idp.test/keys",
+                                     fetch=lambda uri, timeout, raw=raw: raw)
+        assert cache.get() == document
+
+
+# --------------------------------------------------------------------------- #
+# Discovery                                                                  #
+# --------------------------------------------------------------------------- #
+
+
+def test_discovery_resolves_jwks_uri() -> None:
+    fetch = CountingFetch({"issuer": ISSUER,
+                           "jwks_uri": "https://idp.test/oauth/v2/keys"})
+    assert fleet_auth.discover_jwks_uri(ISSUER + "/", fetch=fetch) == \
+        "https://idp.test/oauth/v2/keys"
+    assert fetch.calls[0][0] == ISSUER + "/.well-known/openid-configuration"
+
+
+def test_discovery_rejects_issuer_mismatch() -> None:
+    fetch = CountingFetch({"issuer": "https://evil.test",
+                           "jwks_uri": "https://evil.test/keys"})
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.discover_jwks_uri(ISSUER, fetch=fetch)
+    assert _code(exc_info) == "config_invalid"
+
+
+def test_discovery_rejects_non_https_issuer_before_fetching() -> None:
+    fetch = CountingFetch({"issuer": "http://idp.test",
+                           "jwks_uri": "https://idp.test/keys"})
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.discover_jwks_uri("http://idp.test", fetch=fetch)
+    assert _code(exc_info) == "config_invalid"
+    assert fetch.calls == []  # rejected before any network access
+
+
+def test_discovery_rejects_non_https_jwks_uri() -> None:
+    fetch = CountingFetch({"issuer": ISSUER, "jwks_uri": "http://idp.test/keys"})
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.discover_jwks_uri(ISSUER, fetch=fetch)
+    assert _code(exc_info) == "config_invalid"
+
+
+@pytest.mark.parametrize("document", [{}, {"jwks_uri": ""}, {"jwks_uri": 7}])
+def test_discovery_requires_jwks_uri(document: dict) -> None:
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.discover_jwks_uri(ISSUER, fetch=CountingFetch(document))
+    assert _code(exc_info) == "config_invalid"
+
+
+# --------------------------------------------------------------------------- #
+# Config loading                                                             #
+# --------------------------------------------------------------------------- #
+
+
+def _write_config(tmp_path: Path, body: str) -> Path:
+    path = tmp_path / "project.yaml"
+    path.write_text(body, encoding="utf-8")
+    return path
+
+
+def test_load_auth_config_defaults_when_absent(tmp_path: Path) -> None:
+    config = fleet_auth.load_auth_config(
+        _write_config(tmp_path, "project:\n  name: demo\n"))
+    assert config.oidc.enabled is False
+    assert config.oidc.role_claim == ROLE_CLAIM
+    assert config.oidc.role_map == fleet_auth.DEFAULT_ROLE_MAP
+    assert config.break_glass_token is True
+
+
+def test_load_auth_config_full_block(tmp_path: Path) -> None:
+    config = fleet_auth.load_auth_config(_write_config(tmp_path, """
+auth:
+  oidc:
+    enabled: true
+    issuer: https://idp.test
+    audience: agent-meta-fleet
+    jwks_uri: https://idp.test/keys
+    role_claim: roles
+    role_map: {fleet-admin: admin}
+    leeway_seconds: 5
+    jwks_ttl_seconds: 60
+  break_glass_token: false
+"""))
+    assert config.oidc.enabled is True
+    assert config.oidc.issuer == "https://idp.test"
+    assert config.oidc.audience == "agent-meta-fleet"
+    assert config.oidc.jwks_uri == "https://idp.test/keys"
+    assert config.oidc.role_claim == "roles"
+    assert config.oidc.role_map == {"fleet-admin": "admin"}
+    assert config.oidc.leeway_seconds == 5
+    assert config.oidc.jwks_ttl_seconds == 60
+    assert config.break_glass_token is False
+
+
+@pytest.mark.parametrize("auth", [
+    {"oidc": "on"},
+    {"oidc": {"enabled": "yes"}},
+    {"oidc": {"leeway_seconds": -1}},
+    {"oidc": {"jwks_ttl_seconds": True}},
+    {"oidc": {"role_map": ["fleet-admin"]}},
+    {"oidc": {"role_map": {"fleet-admin": 3}}},
+    {"unknown": 1},
+    {"oidc": {"unknown": 1}},
+    {"break_glass_token": "no"},
+])
+def test_auth_config_rejects_invalid_values(auth: dict) -> None:
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.auth_config_from_mapping(auth)
+    assert _code(exc_info) == "config_invalid"
+
+
+def test_load_auth_config_reads_only_the_auth_block(tmp_path: Path) -> None:
+    path = _write_config(tmp_path, "other:\n  nested: true\n")
+    assert fleet_auth.load_auth_config(path) == fleet_auth.AuthConfig()
+
+
+def test_load_auth_config_missing_file(tmp_path: Path) -> None:
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.load_auth_config(tmp_path / "missing.yaml")
+    assert _code(exc_info) == "config_invalid"
+
+
+# --------------------------------------------------------------------------- #
+# Validator factory                                                          #
+# --------------------------------------------------------------------------- #
+
+
+def test_build_oidc_validator_disabled_returns_none() -> None:
+    assert fleet_auth.build_oidc_validator(fleet_auth.AuthConfig()) is None
+
+
+@pytest.mark.parametrize("oidc", [
+    {"enabled": True},
+    {"enabled": True, "issuer": ISSUER},
+    {"enabled": True, "audience": AUDIENCE},
+])
+def test_build_oidc_validator_requires_issuer_and_audience(oidc: dict) -> None:
+    config = fleet_auth.auth_config_from_mapping({"oidc": oidc})
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.build_oidc_validator(config)
+    assert _code(exc_info) == "config_invalid"
+
+
+def test_build_oidc_validator_rejects_non_https_issuer_and_jwks_uri() -> None:
+    fetch = CountingFetch(make_jwks())
+    for oidc in (
+        {"enabled": True, "issuer": "http://idp.test", "audience": AUDIENCE},
+        {"enabled": True, "issuer": ISSUER, "audience": AUDIENCE,
+         "jwks_uri": "http://idp.test/keys"},
+    ):
+        config = fleet_auth.auth_config_from_mapping({"oidc": oidc})
+        with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+            fleet_auth.build_oidc_validator(config, fetch=fetch)
+        assert _code(exc_info) == "config_invalid"
+    assert fetch.calls == []
+
+
+def test_build_oidc_validator_end_to_end() -> None:
+    import time
+
+    fetch = CountingFetch(make_jwks())
+    config = fleet_auth.auth_config_from_mapping({"oidc": {
+        "enabled": True, "issuer": ISSUER, "audience": AUDIENCE,
+        "jwks_uri": "https://idp.test/keys"}})
+    validator = fleet_auth.build_oidc_validator(config, fetch=fetch)
+    assert validator is not None
+    # The factory uses the real clock (unlike the unit validator).
+    token = make_jwt({"iss": ISSUER, "aud": AUDIENCE, "sub": "user-42",
+                      "exp": time.time() + 300, "iat": time.time() - 30})
+    assert validator.verify(token)["sub"] == "user-42"
+    assert fetch.calls  # JWKS was loaded through the injected transport
+
+
+def test_build_oidc_validator_reports_unreachable_jwks() -> None:
+    def broken(uri: str, timeout: float) -> bytes:
+        raise OSError("connection refused")
+
+    config = fleet_auth.auth_config_from_mapping({"oidc": {
+        "enabled": True, "issuer": ISSUER, "audience": AUDIENCE,
+        "jwks_uri": "https://idp.test/keys"}})
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.build_oidc_validator(config, fetch=broken)
+    assert _code(exc_info) == "jwks_unavailable"
+
+
+# --------------------------------------------------------------------------- #
+# sync.py --validate warning (AC 7)                                           #
+# --------------------------------------------------------------------------- #
+
+
+def test_validate_warns_when_oidc_enabled_without_issuer_and_audience(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from lib import config as sync_config
+
+    path = _write_config(tmp_path, "auth:\n  oidc:\n    enabled: true\n")
+    sync_config.load_config(path)
+    err = capsys.readouterr().err
+    assert "auth.oidc.enabled is true" in err
+    assert "auth.oidc.issuer" in err and "auth.oidc.audience" in err
+
+
+def test_validate_stays_silent_when_oidc_is_complete_or_disabled(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from lib import config as sync_config
+
+    for body in ("auth:\n  oidc:\n    enabled: false\n",
+                 "auth:\n  oidc:\n    enabled: true\n"
+                 "    issuer: https://idp.test\n    audience: fleet\n"):
+        path = tmp_path / f"config-{abs(hash(body))}.yaml"
+        path.write_text(body, encoding="utf-8")
+        sync_config.load_config(path)
+        assert "auth.oidc.enabled is true" not in capsys.readouterr().err

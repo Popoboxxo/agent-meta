@@ -2366,6 +2366,33 @@
         "heartbeat-interval": {"type": "integer", "default": 30, "minimum": 10, "maximum": 300}
       }
     },
+    "auth": {
+      "type": "object",
+      "description": "Authentication of the fleet server's /api/* surface (issue #1518). The Admin UI (admin-server.py) keeps its static token and ignores this block.",
+      "additionalProperties": false,
+      "properties": {
+        "oidc": {
+          "type": "object",
+          "description": "OIDC bearer-JWT authentication (RS256, e.g. Zitadel). Disabled by default: the static admin token keeps working unchanged.",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean", "default": false, "description": "Accept OIDC JWTs on /api/*. Requires issuer and audience."},
+            "issuer": {"type": "string", "description": "Expected 'iss' claim, e.g. https://172.20.5.64 (trailing slash tolerated)."},
+            "audience": {"type": "string", "description": "Expected audience in the 'aud' claim (Zitadel project/app client id or API audience)."},
+            "jwks_uri": {"type": "string", "description": "Optional JWKS endpoint override; without it the URI is discovered from <issuer>/.well-known/openid-configuration."},
+            "role_claim": {"type": "string", "default": "urn:zitadel:iam:org:project:roles", "description": "Claim carrying the roles. Zitadel uses a role-keyed map; its KEYS are the role names."},
+            "role_map": {
+              "type": "object",
+              "description": "IdP role -> fleet ladder role (viewer=1, operator=2, admin=3). An explicit map is an allowlist: unmapped roles grant nothing.",
+              "additionalProperties": {"type": "string"}
+            },
+            "leeway_seconds": {"type": "integer", "default": 30, "minimum": 0, "maximum": 300, "description": "Clock-skew tolerance for exp/nbf/iat."},
+            "jwks_ttl_seconds": {"type": "integer", "default": 300, "minimum": 0, "maximum": 86400, "description": "JWKS cache TTL; an unknown kid forces one refresh regardless."}
+          }
+        },
+        "break_glass_token": {"type": "boolean", "default": true, "description": "Keep accepting the static admin.token on /api/* when OIDC is enabled (emergency access). Set to false to require JWTs only."}
+      }
+    },
     "knowledge-engine": {
       "type": "object",
       "description": "Knowledge Engine — opt-in bundle for structured, queryable project/domain knowledge (Phase A: activation + scaffolding only, no agents yet).",
