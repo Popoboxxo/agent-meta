@@ -17,15 +17,19 @@ Run: python3 -m pytest tests/test_gemini_cli_hook_migration.py -q
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-_SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
-if str(_SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS_DIR))
+_TESTS_DIR = Path(__file__).resolve().parent
+_SCRIPTS_DIR = _TESTS_DIR.parent / "scripts"
+for _path in (str(_TESTS_DIR), str(_SCRIPTS_DIR)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
+import test_ac01_render_identity as matrix  # noqa: E402
 from lib.hooks import (  # noqa: E402
     GEMINI_CLI_ADAPTER_SCRIPT,
     _cleanup_predecessor_hook_surface,
@@ -413,3 +417,43 @@ def test_current_artifact_is_never_cleaned(tmp_path, monkeypatch):
     assert agy.read_text(encoding="utf-8") == before
     assert index.exists() and script.exists()
     assert not log.actions and not log.warnings
+
+
+# ---------------------------------------------------------------------------
+# End-to-end: real registry, one real sync
+# ---------------------------------------------------------------------------
+
+def test_profile_switch_end_to_end_cleans_antigravity_and_writes_settings(tmp_path):
+    """Real registry, one sync: a project carrying the old Antigravity artifact
+    and index (block default surface) that now selects gemini-cli gets the
+    settings.json registration and loses the predecessor surface (#1430 IC-6,
+    AC-1430-7, plan Task 6).
+    """
+    project = tmp_path / "switch"
+    (project / ".meta-config").mkdir(parents=True)
+    (project / ".meta-config" / "project.yaml").write_text(
+        'agent-meta-version: "2.0.0-beta.1"\n'
+        f"ai-providers:\n- {_PROVIDER}\n"
+        "dod-preset: rapid-prototyping\n"
+        "variables:\n  PROJECT_NAME: matrix\n  PROJECT_PREFIX: mx\n"
+        "  AGENT_META_REPO: example/agent-meta\n"
+        f"provider-options:\n  {_PROVIDER}:\n    surface-profile: gemini-cli\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    old_artifact = _write_json(project, _AGY_ARTIFACT, _agy_document("orchestrator-guard"))
+    old_index = _write_index(project, _AGY_HOOKS_DIR, ["orchestrator-guard.sh"])
+    old_script = _write_script(project, _AGY_HOOKS_DIR, "orchestrator-guard.sh")
+
+    result = matrix._run_sync(project, "--init")
+
+    assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-1500:]
+    settings = _load_json(project / _CLI_SETTINGS)
+    assert any(
+        f"{GEMINI_CLI_ADAPTER_SCRIPT} orchestrator-guard.sh" in command
+        for command in _handler_commands(settings, "BeforeTool")
+    ), settings.get("hooks")
+    assert (project / _CLI_HOOKS_DIR / "orchestrator-guard.sh").is_file()
+    assert not old_artifact.exists()
+    assert not old_index.exists()
+    assert not old_script.exists()

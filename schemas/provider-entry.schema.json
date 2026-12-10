@@ -262,6 +262,25 @@
           "type": "string",
           "description": "Semantic product that reads the hook registration artifact on this surface (#1430); overlays the provider-entry value."
         },
+        "hook_protocol": {
+          "type": "string",
+          "description": "Hook event/payload contract key for this surface (#1430); overlays the provider-entry value."
+        },
+        "hooks_dir": {
+          "type": "string",
+          "description": "Hooks output directory for this surface."
+        },
+        "hooks_config_file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Provider hook registration document for this surface; null = no dedicated document (registration in settings_file)."
+        },
+        "hook-command-anchor": {
+          "type": "string",
+          "description": "Prefix prepended to every registered hook command on this surface."
+        },
         "hook_event_map": {
           "$ref": "#/definitions/stringMap"
         }
