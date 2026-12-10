@@ -1375,6 +1375,17 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   plus the fixture-tree digests rebaselined with the same reason. No other hash
   moved.
 
+- Issue #1528 (hook kernel steps 2+3; ``hook_common.sh`` 1.15.0, both graphify
+  guards 1.2.1): ``hook_common.sh`` gains the kernel adapter surface
+  (``hook_norm_event`` / ``hook_decision_exit``) and the graphify guards replace
+  ``# provider: Claude`` with ``# requires: claude-code-json``. **4 of 1242
+  hashes moved; 0 added/removed** -- the two ``lib/hook_common.sh`` renders
+  (``Claude/.claude/hooks`` and ``Gemini/.agents/hooks``; one identical render,
+  the lib carries no placeholder) and the two Claude-only graphify guards. No
+  agent/rule artifact, ``AGENTS.md``, ``context-hashes.json`` or golden content
+  changed. The manifest was regenerated with the harness's own ``--write``
+  helper; ``AC01_EXCEPTIONS`` is NOT extended.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

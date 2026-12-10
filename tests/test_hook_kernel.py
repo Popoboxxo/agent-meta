@@ -1,15 +1,19 @@
-"""Contract tests for the provider-neutral hook kernel (issue #1257, step 1).
+"""Contract tests for the provider-neutral hook kernel (issue #1257).
 
 The kernel is a stdlib-only Python package under hooks/1-generic/lib/kernel/.
 It defines the NormEvent/Decision contract from the approved concept
-(docs/analysis/2026-11-14-fable-provider-hooks-audit.md section D.2) and the
-first pure-Python gates. It is NOT yet wired into the shell hooks — that
-rewiring is a later migration step and stays outside this bundle.
+(docs/analysis/2026-11-14-fable-provider-hooks-audit.md section D.2), the
+pure-Python gates and (since #1528) the JSON wire format `cli`
+(NormEvent JSON in, Decision JSON out), which hook_common.sh's
+`hook_norm_event` / `hook_decision_exit` adapter surface feeds.
 
 Run: python -m pytest tests/test_hook_kernel.py -v
 """
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -266,3 +270,64 @@ class TestDecide:
         ev = model.Decision.deny("x")  # not a NormEvent -> fail closed
         with pytest.raises((TypeError, AttributeError, ValueError)):
             kernel.decide(ev)
+
+
+# ---------------------------------------------------------------------------
+# cli -- the JSON wire format: NormEvent JSON -> Decision JSON (#1528)
+# ---------------------------------------------------------------------------
+class TestCli:
+    def _run(self, capsys, stdin, argv=()):
+        rc = kernel.cli.main(list(argv), stdin)
+        return rc, capsys.readouterr().out
+
+    def test_shell_mutation_is_denied(self, capsys):
+        rc, out = self._run(
+            capsys,
+            '{"tool_kind": "shell", "command": "git push origin main"}',
+        )
+        assert rc == 0
+        decision = json.loads(out)
+        assert decision["outcome"] == "deny"
+        assert decision["reason"] == "git.mutation"
+
+    def test_read_is_allowed(self, capsys):
+        rc, out = self._run(capsys, '{"tool_kind": "read", "event": "PreToolUse"}')
+        assert rc == 0
+        assert json.loads(out)["outcome"] == "allow"
+
+    @pytest.mark.parametrize("stdin", [
+        "not-json",
+        "[]",
+        '{"tool_kind": "teleport"}',
+        '{"tool_kind": "read", "identity_source": "guess"}',
+    ])
+    def test_invalid_event_fails_closed(self, capsys, stdin):
+        rc, out = self._run(capsys, stdin)
+        assert rc == 0
+        decision = json.loads(out)
+        assert decision["outcome"] == "deny"
+        assert decision["reason"] == "kernel.invalid-event"
+
+    def test_extra_keys_are_ignored(self, capsys):
+        rc, out = self._run(
+            capsys, '{"tool_kind": "read", "audit_hint": {"x": 1}}')
+        assert rc == 0
+        assert json.loads(out)["outcome"] == "allow"
+
+    def test_unexpected_argv_is_a_usage_error(self, capsys):
+        rc, out = self._run(capsys, '{"tool_kind": "read"}', argv=["--x"])
+        assert rc == 2
+        assert out == ""
+
+    def test_python_dash_m_entry_point(self):
+        """`python3 -m kernel` is the documented shell-facing entry point."""
+        result = subprocess.run(
+            [sys.executable, "-m", "kernel"],
+            input='{"tool_kind": "shell", "command": "git reset --hard"}',
+            capture_output=True, text=True,
+            env={**os.environ, "PYTHONPATH": str(_LIB_DIR)},
+        )
+        assert result.returncode == 0, result.stderr
+        decision = json.loads(result.stdout)
+        assert decision["outcome"] == "deny"
+        assert decision["reason"] == "git.destructive"
