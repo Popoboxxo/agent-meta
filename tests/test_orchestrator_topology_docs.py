@@ -1167,7 +1167,9 @@ _SCHEMA_BASELINE_COMMIT = "a41745e"
 # frontmatter allow-list for --validate), #1415 (containment harness scratchpad
 # opt-out and extra-roots sources) and #1411 (Gemini surface-profile selection,
 # ADR-B). Only those sections are exempt; any other newly added
-# property is still reported as AC-26 drift.
+# property is still reported as AC-26 drift. #1357 (progress display config:
+# documented defaults, deliberately not materialized by --fill-defaults) is
+# likewise its own config wave.
 # Entry format: prefix + issue number + one sentence on why the section is a
 # standalone config wave; mirrored in the golden-doc comment. See tests/README.md.
 _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
@@ -1188,6 +1190,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     # mcp-role-tool-overrides) is a standalone MCP config wave, not topology.
     "mcp-role-tool-overrides",
     "spec-plan-workflow.approval",  # #1337: approval delegation
+    "progress.display",  # #1357: progress display config wave (documented defaults, not materialized)
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1352,7 +1355,8 @@ def _ac26_unexpected_paths(current_paths: set[str], frozen_paths: set[str]) -> s
     config waves (project-context injection, artifact-locations matrix,
     auto_commit authority grant, issue conventions, fleet client, sync config
     family, Gemini surface profile #1411, Gemini validate allow-list #1418,
-    containment scratchpad/extra roots #1415, MCP role tool overrides #1264),
+    containment scratchpad/extra roots #1415, MCP role tool overrides #1264,
+    progress display #1357),
     not the topology gate, so they are exempt. Everything else that is newly
     added is AC-26 drift.
     """
