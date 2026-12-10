@@ -5,6 +5,7 @@ client, never emits HTML or ANSI and only ever shows the allowlisted event
 fields. ``render_bar`` is the opt-in bracket bar; ``render_progress`` degrades
 to ``""`` for an empty event list or ``style="off"`` (AC-1357.7/8/9).
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -12,10 +13,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from lib.progress import ProgressEvent  # noqa: E402
+from lib import config as config_module  # noqa: E402
+from lib.progress import DEFAULT_COLUMNS, STYLES, ProgressEvent  # noqa: E402
 from lib.progress import merge_sources, render_bar, render_progress  # noqa: E402
+from lib.progress import resolve_display_config  # noqa: E402
 
 _STYLES = ("auto", "bar", "table", "text", "off")
+_SCHEMA_PATH = REPO_ROOT / "config" / "project-config.schema.json"
 
 
 def _projection():
@@ -148,3 +152,72 @@ def test_render_bar_width_and_block_characters():
     assert render_bar(100) == "[" + "█" * 20 + "]"
     assert render_bar(0, width=5) == "[░░░░░]"
     assert render_bar(150) == render_bar(100)
+
+
+# ---------------------------------------------------------------------------
+# IC-6: display-config resolver and schema
+# ---------------------------------------------------------------------------
+
+
+def _schema_display():
+    schema = json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
+    return schema["properties"]["progress"]["properties"]["display"]
+
+
+def test_display_config_defaults():
+    resolved = resolve_display_config({})
+    assert resolved.enabled is True
+    assert resolved.style == "auto"
+    assert resolved.show_percent is True
+    assert resolved.update_interval_seconds == 15
+    assert resolved.columns == DEFAULT_COLUMNS
+    assert resolved.findings == ()
+
+
+def test_display_config_normalizes_bogus_values():
+    resolved = resolve_display_config(
+        {"progress": {"display": {
+            "style": "bogus",
+            "enabled": "yes",
+            "table": {"columns": ["task", "db"]},
+        }}}
+    )
+    assert resolved.style == "auto"
+    assert resolved.enabled is True
+    assert resolved.columns == ("task",)
+    assert len(resolved.findings) == 3
+    assert all(finding.startswith("progress.display.") for finding in resolved.findings)
+
+
+def test_display_config_filters_unknown_columns_one_finding_each():
+    resolved = resolve_display_config(
+        {"progress": {"display": {
+            "table": {"columns": ["task", "db", "host", "task"]},
+        }}}
+    )
+    assert resolved.columns == ("task",)
+    column_findings = [f for f in resolved.findings if "table.columns" in f]
+    assert len(column_findings) == 2
+
+
+def test_schema_declares_progress_display_block():
+    display = _schema_display()
+    assert display["additionalProperties"] is False
+    assert display["properties"]["table"]["additionalProperties"] is False
+    assert tuple(display["properties"]["style"]["enum"]) == STYLES
+
+
+def test_schema_rejects_unknown_display_key():
+    display = _schema_display()
+    assert set(display["properties"]) == {
+        "enabled",
+        "style",
+        "show-percent",
+        "update-interval-seconds",
+        "table",
+    }
+
+
+def test_schema_defaults_do_not_materialize_progress_display():
+    defaults = config_module._load_schema_defaults(REPO_ROOT)
+    assert [key for key in defaults if key.startswith("progress.display")] == []

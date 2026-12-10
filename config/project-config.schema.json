@@ -3358,6 +3358,51 @@
           "type": "string",
           "default": ".meta-viz/checkpoints",
           "description": "Directory (relative to the project root) for per-session checkpoint files. Framework default: .meta-viz/checkpoints."
+        },
+        "display": {
+          "type": "object",
+          "description": "Rendering options for progress reports (IC-6, issue #1357). Every value is a documented default: this block deliberately contains no nested 'default' keyword, because _load_schema_defaults() walks nested properties and would materialize them, breaking --fill-defaults byte-identity (AC-1357.14, OQ-13).",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether progress reports render at all (default true). Honoured by the CLI, not by render_progress."
+            },
+            "style": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "bar",
+                "table",
+                "text",
+                "off"
+              ],
+              "description": "Output style (default auto). Unknown values degrade to auto; 'off' prints nothing."
+            },
+            "show-percent": {
+              "type": "boolean",
+              "description": "Whether percent values appear in headers and text lines (default true)."
+            },
+            "update-interval-seconds": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Advisory refresh interval in seconds for the caller (default 15). The library never polls."
+            },
+            "table": {
+              "type": "object",
+              "description": "Table rendering options (IC-6).",
+              "properties": {
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Ordered table columns (default task, agent, scope, status, progress). Only task, agent, scope, status and progress are renderable; resolve_display_config drops unknown entries (db, host, port, path are structurally not representable) and duplicates."
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

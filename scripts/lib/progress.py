@@ -758,6 +758,155 @@ def _filter_columns(columns: Iterable[str]) -> Tuple[str, ...]:
     return tuple(filtered)
 
 
+DEFAULT_UPDATE_INTERVAL_SECONDS = 15
+
+_MISSING = object()
+
+
+@dataclass(frozen=True)
+class ProgressDisplayConfig:
+    """Normalized ``progress.display`` settings plus normalization findings.
+
+    ``findings`` is empty when the configured block was already valid; every
+    entry has the form ``progress.display.<key>: <problem>; using <default>``
+    so a caller can log it verbatim (IC-6).
+    """
+
+    enabled: bool = True
+    style: str = "auto"
+    show_percent: bool = True
+    update_interval_seconds: int = DEFAULT_UPDATE_INTERVAL_SECONDS
+    columns: Tuple[str, ...] = DEFAULT_COLUMNS
+    findings: Tuple[str, ...] = ()
+
+
+def _display_finding(key: str, problem: str, default: object) -> str:
+    """Format one finding: ``progress.display[.<key>]: <problem>; using <default>``."""
+    path = "progress.display" + ("." + key if key else "")
+    return "%s: %s; using %s" % (path, problem, default)
+
+
+def _display_bool(
+    block: Mapping,
+    key: str,
+    findings: List[str],
+) -> bool:
+    """Read a boolean display key; anything but ``bool`` yields ``True`` + finding."""
+    value = block.get(key, _MISSING)
+    if value is _MISSING:
+        return True
+    if isinstance(value, bool):
+        return value
+    findings.append(_display_finding(key, "expected a boolean", "true"))
+    return True
+
+
+def _display_style(block: Mapping, findings: List[str]) -> str:
+    """Read ``style``; only :data:`STYLES` values pass, else ``auto`` + finding."""
+    value = block.get("style", _MISSING)
+    if value is _MISSING:
+        return "auto"
+    text = value.strip().lower() if isinstance(value, str) else ""
+    if text in STYLES:
+        return text
+    findings.append(
+        _display_finding("style", "unknown style %r" % (value,), "auto")
+    )
+    return "auto"
+
+
+def _display_interval(block: Mapping, findings: List[str]) -> int:
+    """Read ``update-interval-seconds``: ``int`` (no bool) ``>= 0``, else 15."""
+    value = block.get("update-interval-seconds", _MISSING)
+    if value is _MISSING:
+        return DEFAULT_UPDATE_INTERVAL_SECONDS
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    findings.append(
+        _display_finding(
+            "update-interval-seconds",
+            "expected a non-negative integer",
+            DEFAULT_UPDATE_INTERVAL_SECONDS,
+        )
+    )
+    return DEFAULT_UPDATE_INTERVAL_SECONDS
+
+
+def _display_columns(block: Mapping, findings: List[str]) -> Tuple[str, ...]:
+    """Read ``table.columns``: a list of renderable names, deduplicated in order.
+
+    Non-list values and an empty result after filtering fall back to
+    :data:`DEFAULT_COLUMNS` with one finding; each unknown column is dropped
+    with exactly one finding of its own (IC-6).
+    """
+    table = block.get("table", _MISSING)
+    if table is _MISSING:
+        return DEFAULT_COLUMNS
+    if not isinstance(table, Mapping):
+        findings.append(
+            _display_finding("table", "expected a mapping", "default columns")
+        )
+        return DEFAULT_COLUMNS
+    value = table.get("columns", _MISSING)
+    if value is _MISSING:
+        return DEFAULT_COLUMNS
+    if not isinstance(value, list):
+        findings.append(
+            _display_finding("table.columns", "expected a list", "default columns")
+        )
+        return DEFAULT_COLUMNS
+    filtered: List[str] = []
+    for column in value:
+        if not isinstance(column, str) or column not in COLUMN_LABELS:
+            findings.append(
+                _display_finding(
+                    "table.columns",
+                    "unknown column %r" % (column,),
+                    "the column is dropped",
+                )
+            )
+            continue
+        if column not in filtered:
+            filtered.append(column)
+    if not filtered:
+        findings.append(
+            _display_finding("table.columns", "no known column", "default columns")
+        )
+        return DEFAULT_COLUMNS
+    return tuple(filtered)
+
+
+def resolve_display_config(config: object = None) -> ProgressDisplayConfig:
+    """Normalize ``progress.display`` from ``config``; never raises (IC-6).
+
+    A missing block yields the documented defaults without findings. A
+    non-mapping block yields the defaults with exactly one finding. Each
+    invalid scalar key falls back to its default with one finding, and every
+    unknown table column is dropped with one finding. This is the only place
+    that filters columns; :func:`render_progress` filters idempotently again.
+    """
+    block: object = _MISSING
+    if isinstance(config, Mapping):
+        progress = config.get("progress")
+        if isinstance(progress, Mapping):
+            block = progress.get("display")
+    if block is _MISSING:
+        return ProgressDisplayConfig()
+    if not isinstance(block, Mapping):
+        return ProgressDisplayConfig(
+            findings=(_display_finding("", "expected a mapping", "defaults"),)
+        )
+    findings: List[str] = []
+    return ProgressDisplayConfig(
+        enabled=_display_bool(block, "enabled", findings),
+        style=_display_style(block, findings),
+        show_percent=_display_bool(block, "show-percent", findings),
+        update_interval_seconds=_display_interval(block, findings),
+        columns=_display_columns(block, findings),
+        findings=tuple(findings),
+    )
+
+
 def _clean_cell(value: object) -> str:
     """Flatten one cell value: newlines to spaces, no ANSI, escaped ``|``.
 
