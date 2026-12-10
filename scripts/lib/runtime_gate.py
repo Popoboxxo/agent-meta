@@ -133,15 +133,16 @@ def runtime_gate_plugin_relpath(pc: Optional[dict]) -> Optional[str]:
 def _baked_plugin_mode() -> str:
     """Return the plugin mode baked into the generated artifact.
 
-    Task 8 (Phase 1, observe) always bakes ``observe``: the ``enforce`` opt-in
-    is unlocked only after the P6 real-repo verification (plan Task 9), so no
-    generated artifact ever carries ``MODE=enforce`` before then.
+    Always ``observe``. The #1256 enforce kernel is implemented in the
+    template, but the MODE flip is still gated on the P6 7-point matrix
+    (P1-P7) being green, so no generated artifact ever carries
+    ``MODE=enforce`` before then.
 
     Known gap (#1423, owned by #1256): the Phase-0 ``runtime-gate.plugin-mode``
     project-config key is validated and feeds the ``GATE_*`` bundle
     (``providers.py``), but it does NOT reach this artifact — ``plugin-mode:
-    enforce`` still renders ``MODE = "observe"``. Wiring it would be a second
-    behaviour change; it is documented here only.
+    enforce`` still renders ``MODE = "observe"``. Wiring it would flip the gate;
+    it is documented here only.
     """
     return PLUGIN_MODE_OBSERVE
 
@@ -150,9 +151,13 @@ def _plugin_agent_allowlist(agent_meta_root: Path) -> List[str]:
     """Return the delegated role names baked into the artifact allowlist.
 
     The allowlist is the framework's registered role inventory
-    (``config/role-defaults.yaml``) so a future enforce path never treats a
-    dispatched subagent role as the Main Chat. Provider-agnostic; a missing or
-    malformed registry yields ``[]`` (fail-safe, never raises).
+    (``config/role-defaults.yaml``) minus every role whose
+    ``routing.addressability`` is ``"excluded"``: an excluded role is an entry
+    point, not a delegated role, so allowlisting it would exempt the Main Chat
+    from the enforce path. Provider-agnostic and fail-closed: a missing or
+    malformed registry yields ``[]``, and a role entry with missing or
+    malformed routing data is treated as NOT delegated (excluded) rather than
+    allowlisted. Never raises.
     """
     data = load_yaml_file(
         agent_meta_root / "config" / "role-defaults.yaml",
@@ -162,18 +167,31 @@ def _plugin_agent_allowlist(agent_meta_root: Path) -> List[str]:
     roles = data.get("roles") if isinstance(data, dict) else None
     if not isinstance(roles, dict):
         return []
-    return sorted(str(name) for name in roles)
+    allowed: List[str] = []
+    for name, entry in roles.items():
+        routing = entry.get("routing") if isinstance(entry, dict) else None
+        if not isinstance(routing, dict):
+            # No usable routing data -> cannot prove it is delegated: exclude.
+            continue
+        if routing.get("addressability") == "excluded":
+            continue
+        allowed.append(str(name))
+    return sorted(allowed)
 
 
-def _render_plugin_template(template_text: str, mode: str, allowlist: List[str]) -> str:
+def _render_plugin_template(
+    template_text: str, mode: str, allowlist: List[str], strict: str = "false"
+) -> str:
     """Substitute the sync-time-baked constants into the plugin template.
 
-    ``STRICT`` is baked ``false`` in Task 8: the enforce path (which would use
-    it) is P6-gated (plan Task 9).
+    ``strict`` defaults to ``"false"`` so the production call is
+    behaviour-neutral: the enforce path is P6-gated. The parameter exists only
+    so tests can render the enforce+strict variant without changing the baked
+    default.
     """
     return (
         template_text.replace("{{RUNTIME_GATE_PLUGIN_MODE}}", mode)
-        .replace("{{RUNTIME_GATE_PLUGIN_STRICT}}", "false")
+        .replace("{{RUNTIME_GATE_PLUGIN_STRICT}}", strict)
         .replace("{{RUNTIME_GATE_PLUGIN_AGENT_ALLOWLIST}}", json.dumps(allowlist))
     )
 

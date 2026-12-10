@@ -1,6 +1,6 @@
 ---
 name: agent-meta-manager
-version: 2.0.2
+version: 2.0.3
 description: 'Manage agent-meta: upgrades, sync, feedback delegation, project-specific
   agents, external-skill lifecycle, and creating extensions.'
 hint: 'Manage agent-meta: upgrade, sync, feedback, create project-specific agents'
@@ -15,7 +15,7 @@ tools:
 - Agent
 - WebFetch
 - TodoWrite
-generated-from: 1-generic/agent-meta-manager.md@2.0.2
+generated-from: 1-generic/agent-meta-manager.md@2.0.3
 model: claude-haiku-4-5-20251001
 ---
 
@@ -375,6 +375,22 @@ Framework defects therefore travel upstream:
 
 Route framework findings via `meta-feedback` (§6) with the finding `issue_id`, the command output and the
 `file:line` evidence — one issue per defect, never a batch.
+
+## 10f. Runtime-Gate (Gate-Plugin)
+
+Wo das Runtime-Gate konfiguriert und dokumentiert ist:
+
+| Ebene | Ort | Inhalt |
+|---|---|---|
+| Capability | `config/provider-capabilities.yaml` → `runtime_gate` (pro Provider) | `hook` \| `plugin` \| `permission` \| `advisory` |
+| Surface | `config/ai-providers.yaml` → `surface-has-plugins` / `surface-plugin-protocols` | v2 löst auf Tier `plugin` auf |
+| Projekt | `.meta-config/project.yaml` → `runtime-gate.plugin-mode` | `observe` \| `enforce` — **nur deklarativ** |
+| Projekt | `.meta-config/project.yaml` → `orchestrator.require-runtime-gate` | `true` macht aus der `advisory`-Warnung im Strict-Check einen ERROR |
+| Artefakt | `.opencode/plugins/agent-meta-runtime-gate.js` + `.agent-meta-managed` | generiert von `scripts/lib/runtime_gate.py::sync_runtime_gate_plugins` |
+
+Doku: `docs/providers/opencode.md` (Gate-Plugin-Abschnitt), `docs/concepts/runtime-gate-tiers.md`, Specs `docs/specs/2026-09-13-opencode-runtime-gate-design.md` und `docs/specs/2026-12-07-opencode-gate-deny-spec.md`.
+
+**Harte Tatsache:** `enforce` ist code-gated, kein Config-Schalter. `_baked_plugin_mode()` backt immer `observe`; `runtime-gate.plugin-mode: enforce` erreicht das Artefakt nicht. Niemals „einfach `plugin-mode: enforce` setzen" empfehlen — der Flip (MODE + STRICT in einem PR) braucht die grüne P6-Matrix P1-P7 aus Issue #1256.
 
 ## 11. Improve CLAUDE.md
 

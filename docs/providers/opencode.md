@@ -354,7 +354,7 @@ ai-providers:
 | `opencode.json` | Einmalig als Skeleton angelegt; danach verwalteter Merge (v2-Pfade oben, dazu `default_agent` auf Tier `permission`) |
 | `cli.json` | Nur v2 mit gesetzter `cli`-Option; verwalteter Merge je Top-Level-Key |
 | `.opencode/commands/*.md` | Aus `commands/` kopiert, stale gelöscht |
-| `.opencode/plugins/agent-meta-runtime-gate.js` | Nur v2 (Tier `plugin`), immer `MODE=observe`; der Deny-Pfad liegt im gesperrten `enforce`-Zweig (inert bis #1256, siehe unten) |
+| `.opencode/plugins/agent-meta-runtime-gate.js` | Nur v2 (Tier `plugin`), immer `MODE=observe`; der #1256-Entscheidungs-Kernel liegt im gesperrten `enforce`-Zweig und verweigert bei `STRICT=false` nie (siehe unten) |
 | `.opencode/mcp.local.json` | Pro Sync neu geschrieben (Ersetzungs-Semantik) |
 | `.opencode/agent-meta-state.json` | Namespaced Managed-State |
 | Rules | In `AGENTS.md` eingebettet (kein eigenes Verzeichnis) |
@@ -366,44 +366,74 @@ das Artefakt annotiert nur. Nur im Zweig `MODE === "enforce"` registriert
 `async setup(ctx, decide = decidePermission)` genau einen Hook:
 
 - `ctx.permission.hook("evaluate", …)` läuft nach den statischen Regeln. Ein explizit
-  konfiguriertes `permissions[]`-`deny` ist final und ruft den Hook **nicht** auf
-  (Spike S-O4 Q2).
+  konfiguriertes `permissions[]`-`deny` ist final und ruft den Hook **nicht** auf (Spike
+  S-O4 Q2) — das Plugin enthält sich (`abstain`), kein doppelter Block.
 - Ein Blocking-Verdict wird als **Datenänderung** ausgedrückt: `effect = "deny"` und
   `message = "[agent-meta runtime-gate] <Grund>"`. Ein `throw`/`Promise.reject` im Hook
   erzeugt HTTP 500 `UnknownError` und verliert den Grund (Spike S-O4) — deshalb nie
-  werfen.
-- **Seam:** `decidePermission(event)` ist die Funktionsgrenze aus #1256 und liefert heute
-  immer `null` („keine Meinung"). Der Mechanismus ist damit **inert**, bis der Kernel ein
-  Verdict liefert; dieser Stand erzeugt keine neue Autorität.
-- `AGENT_ALLOWLIST` wird vom #1256-Entscheider gegen `event.agent` konsultiert, **nicht**
-  vom Wrapper — der Wrapper hat keine Policy und darf keine raten.
-- **Fail-open (Entscheidung Q7, #1423):** ein werfender Entscheider oder ein
-  eingefrorenes/nicht beschreibbares Event führt zu keiner Exception; der Call wird dann
-  nicht geblockt. Alternative (fail-closed) wurde verworfen, weil ein Defekt im Entscheider
-  sonst jeden Tool-Call blockt.
+  werfen; ein missgebildetes Event wird bei `STRICT=true` als `deny` (fail-closed)
+  behandelt, nicht als Exception (mit `STRICT=false` liefert der Kernel vor jeder
+  Policy-Prüfung `allow`).
+- **#1256-Entscheidungs-Kernel:** der enforce-Zweig trägt einen Kernel statt eines
+  Null-Seams: `normalizeEvent` → `classify` → `allow` | `deny` | `ask` | `abstain`.
+  `deny` und `ask` mutieren das Event (`effect`/`message`); `allow` und `abstain`
+  mutieren nicht.
+- **STRICT-gated:** `STRICT=false` ist der gebackene Default. Mit `STRICT=false` verweigert
+  das Plugin **nie**.
+- **Allowlist:** `AGENT_ALLOWLIST` = delegierte Rollennamen aus
+  `config/role-defaults.yaml`, ohne die Einstiegspunkt-Rolle (`routing.addressability:
+  excluded` → `orchestrator`). Konsultiert wird sie vom Kernel gegen `event.agent`,
+  **nicht** vom Wrapper — der Wrapper hat keine Policy und darf keine raten.
+- **Klassifikation (bei `STRICT=true`):** `edit`/Shell von einem nicht-delegierten
+  Agenten → `deny`; Subagent-Aktion → `allow` (unabhängig von der Allowlist); Agent auf
+  der Allowlist → `allow`; unbekannte Aktion → `ask`; missgebildetes Event (fehlend
+  `agent`/`action`) → `deny` (fail-closed). Mit `STRICT=false` liefert der Kernel
+  vorher `allow`.
+- **Statisches Deny ist final:** ein `permissions[]`-`deny` blockt bereits, der Kernel
+  liefert `abstain` (siehe oben) — kein doppelter Block.
+
+**MODE und STRICT bleiben gesperrt:** das Artefakt backt weiterhin `MODE=observe` und
+`STRICT=false`; der Flip beider Werte ist **ein** PR und erst nach grüner P6-Matrix
+(P1-P7) aus #1256 erlaubt.
 
 **Bekannte Config-Lücke (nur dokumentiert, gehört zu #1256):**
 `runtime-gate.plugin-mode: enforce` in der Projekt-Config wird validiert und speist das
 `GATE_*`-Bundle, erreicht aber das Artefakt nicht — `_baked_plugin_mode()` backt immer
-`observe`. Das zu verdrahten wäre ein zweiter Verhaltens-Change.
+`observe`. `enforce` ist damit code-gated, kein Config-Schalter: „einfach
+`plugin-mode: enforce` setzen" funktioniert nicht, die P6-Matrix aus #1256 entscheidet.
 
 **[LIVE-OFFEN] Laufzeitvertrag:** Ob die Runtime das mutierte Event liest, das
 Rückgabeobjekt braucht oder beides unterstützt, ist nicht belegt. `denyPermission` mutiert
 in place **und** gibt das Event zurück (beide Formen bedient); bis zur P6-Probe gilt der
-Vertrag als offen.
+Vertrag als offen. Er wird pro Probe festgehalten.
 
 #### P6-Probe-Protokoll (manuell)
 
-1. Gepinnte OpenCode-Version notieren (`opencode --version`) und ein Wegwerf-Projekt mit
-   Tier `plugin` verwenden — nicht dieses Repo.
-2. Gerendertes Artefakt dorthin kopieren, `MODE` lokal auf `"enforce"` setzen und
-   `decidePermission` mit einem statischen Grund überschreiben (z. B. `return "probe";`).
-3. Einen Main-Chat-Tool-Call auslösen, der nicht bereits durch `permissions[]` geblockt
-   ist.
-4. Erwartet: Deny **ohne** HTTP 500/`UnknownError`; der Grund
-   `[agent-meta runtime-gate] probe` ist für das Modell sichtbar.
-5. Festhalten, welche Form gelesen wurde (Mutation, Rückgabe oder beides) und das Ergebnis
-   in der Spec unter Q3 (`[LIVE-OFFEN]`) nachtragen.
+Die Matrix P1-P7 steht auf #1256 (gepostet 2026-12-09):
+
+| Punkt | Prüfung |
+|-------|---------|
+| P1 | Main-Chat-`edit` verweigert, Datei unverändert |
+| P2 | Main-Chat-Shell-Write verweigert |
+| P3 | Allowlist-Kind, Aktion `edit` → `allow` (`subagent` wäre ohnehin `allow`, unabhängig von der Allowlist) |
+| P4 | Kind ohne Allowlist-Eintrag, Aktion `edit`/`shell` → `deny`; unbekannte Aktion → `ask` (`subagent` → `allow`) |
+| P5 | P5a missgebildetes Event → `deny` (fail-closed); P5b werfender Decider → fail-open, Hook resolviert (Q7) — ein Throw im Hook kann zur Laufzeit HTTP 500 blocken, aber ohne Grund |
+| P6 | Deny-Pfad + `permissions[]`: genau ein Deny, genau eine Log-Zeile |
+| P7 | Kind-Session trägt korrekten `sessionID`/`agent` |
+
+**Beobachtung aus der Probe 2026-12-10:** In der Live-Probe (opencode v2.4.3) blockte ein Throw
+im `evaluate`-Hook den Call **und** der Grund war sichtbar; ein HTTP 500 `UnknownError` wurde
+nicht beobachtet. Der Spike-S-O4-Befund (Throw → HTTP 500) bleibt als dokumentierter Fehlermodus
+bestehen und ist runtime-versionsabhängig.
+
+Durchführung: gepinnte OpenCode-Version notieren (`opencode --version`) und ein
+Wegwerf-Projekt mit Tier `plugin` verwenden — nicht dieses Repo. Gerendertes Artefakt
+dorthin kopieren, `MODE` lokal auf `"enforce"` und `STRICT` auf `true` setzen. Je Probe
+festhalten, welche Form gelesen wurde (Mutation, Rückgabe oder beides) und das Ergebnis in
+der Spec unter Q3 (`[LIVE-OFFEN]`) nachtragen.
+
+**Exit:** alle sieben Punkte grün → MODE und STRICT in einem PR flippen; sonst bleibt
+`observe`.
 
 ---
 
@@ -430,12 +460,12 @@ Vertrag als offen.
    Tripeln — solange der Einstiegspunkt gültig ist.
 8. **Plugin ist observe-only** — das v2-Gate-Plugin protokolliert nur; es blockiert keine
    Tool-Calls. Die Durchsetzung trägt weiterhin der Permission-Deny. Der Deny-Mechanismus
-   des Plugins (`effect`/`message`, #1423) ist implementiert, liegt aber im gesperrten
-   `MODE=enforce`-Zweig und ist bis #1256 inert (`decidePermission` → `null`). Der
-   MODE-Flip bleibt bis zum bestandenen P6-Test gesperrt. Bei Tier `plugin` plus
-   `topology: subagent` läuft Spec A nicht und es gibt keinen Deny: das Gate ist effektiv
-   advisory; die Warnung `orchestrator-topology.gate-inactive` kommt aus
-   `reconcile_opencode_surface_gate` (`isolation.py`). Der Tier-Fold ist Gegenstand von
+   des Plugins (`effect`/`message`, #1423) und der #1256-Entscheidungs-Kernel sind
+   implementiert, liegen aber im gesperrten `MODE=enforce`-Zweig und verweigern bei
+   `STRICT=false` nie. Der MODE/STRICT-Flip bleibt bis zur bestandenen P6-Matrix gesperrt.
+   Bei Tier `plugin` plus `topology: subagent` läuft Spec A nicht und es gibt keinen Deny:
+   das Gate ist effektiv advisory; die Warnung `orchestrator-topology.gate-inactive` kommt
+   aus `reconcile_opencode_surface_gate` (`isolation.py`). Der Tier-Fold ist Gegenstand von
    #1257.
 9. **Legacy-Kompatibilität** — opencode liest auch `CLAUDE.md`; agent-meta erzeugt für Opencode
    dennoch ausschließlich `AGENTS.md`.

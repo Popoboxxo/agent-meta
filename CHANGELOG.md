@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Changed
+- **OpenCode v2 runtime gate enforce kernel (#1256).** The v2 gate plugin now normalizes
+  tool/permission events and classifies them (`allow`/`deny`/`ask`/`abstain`); the allowlist holds
+  delegated roles only (the entry-point role is excluded). A malformed event is denied
+  (fail-closed) while a statically denied event is left untouched (no double block). `MODE` stays
+  `observe` and `STRICT` stays `false` until the P6 matrix is green; `runtime-gate.plugin-mode`
+  remains declarative only.
 - **ReqogniLoom: plugin path preferred, catalog as fallback (PR C).** The catalog entry gains
   `plugin-preferred: true`; when a provider's user-level plugin file (capability
   `external_plugins_file`, e.g. `~/.claude/settings.json` → `enabledPlugins`) verifiably lists the

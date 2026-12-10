@@ -139,6 +139,7 @@ def test_plugin_mode_observe_by_default(tmp_path: Path) -> None:
 
     assert 'MODE = "observe"' in content
     assert 'MODE = "enforce"' not in content
+    assert "STRICT = false" in content
     assert "{{" not in content
 
 
@@ -153,14 +154,41 @@ def test_plugin_mode_stays_observe_until_p6(tmp_path: Path) -> None:
 
 
 def test_agent_allowlist_baked_from_role_registry(tmp_path: Path) -> None:
-    """IC-15: the delegated-role allowlist is baked at sync time."""
+    """IC-15: the allowlist holds delegated roles, never the entry point."""
     project_root = tmp_path / "project"
     _sync(project_root, _pc())
     content = (project_root / _PLUGIN_REL).read_text(encoding="utf-8")
 
     assert "AGENT_ALLOWLIST = [" in content
-    assert '"orchestrator"' in content
+    # orchestrator is addressability: excluded -> an entry point, not delegated
+    assert '"orchestrator"' not in content
+    assert '"developer"' in content
     assert "AGENT_ALLOWLIST = {{" not in content
+
+
+def test_agent_allowlist_fails_closed_on_broken_routing(tmp_path: Path) -> None:
+    """A role with missing/malformed routing is not provably delegated -> excluded."""
+    from lib.runtime_gate import _plugin_agent_allowlist
+
+    root = tmp_path / "agent-meta"
+    (root / "config").mkdir(parents=True)
+    (root / "config/role-defaults.yaml").write_text(
+        "roles:\n"
+        "  developer:\n"
+        "    routing:\n"
+        "      addressability: keyword\n"
+        "  entry-point:\n"
+        "    routing:\n"
+        "      addressability: excluded\n"
+        "  broken-string: not-a-mapping\n"
+        "  no-routing:\n"
+        "    model: fast\n"
+        "  broken-routing:\n"
+        "    routing: not-a-mapping\n",
+        encoding="utf-8",
+    )
+
+    assert _plugin_agent_allowlist(root) == ["developer"]
 
 
 def test_dry_run_writes_nothing(tmp_path: Path) -> None:

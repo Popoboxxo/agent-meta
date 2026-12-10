@@ -395,6 +395,22 @@ Mandatory rules:
 - **No manual edit of optimizer proposals:** an optimizer proposal is never applied by editing `project.yaml` via `Edit` or `Write` — the only apply path for proposals is `sync.py --apply-config-patch`. Other `project.yaml` changes follow §3/§5/§8/§13 (confirmation, schema check, re-sync, SE cascade).
 - **No `--fill-defaults`:** never pass `--fill-defaults` — it is lossy (`meta-optimizer.lossy-flag`).
 
+## 10f. Runtime-Gate (Gate-Plugin)
+
+Wo das Runtime-Gate konfiguriert und dokumentiert ist:
+
+| Ebene | Ort | Inhalt |
+|---|---|---|
+| Capability | `config/provider-capabilities.yaml` → `runtime_gate` (pro Provider) | `hook` \| `plugin` \| `permission` \| `advisory` |
+| Surface | `config/ai-providers.yaml` → `surface-has-plugins` / `surface-plugin-protocols` | v2 löst auf Tier `plugin` auf |
+| Projekt | `.meta-config/project.yaml` → `runtime-gate.plugin-mode` | `observe` \| `enforce` — **nur deklarativ** |
+| Projekt | `.meta-config/project.yaml` → `orchestrator.require-runtime-gate` | `true` macht aus der `advisory`-Warnung im Strict-Check einen ERROR |
+| Artefakt | `.opencode/plugins/agent-meta-runtime-gate.js` + `.agent-meta-managed` | generiert von `scripts/lib/runtime_gate.py::sync_runtime_gate_plugins` |
+
+Doku: `docs/providers/opencode.md` (Gate-Plugin-Abschnitt), `docs/concepts/runtime-gate-tiers.md`, Specs `docs/specs/2026-09-13-opencode-runtime-gate-design.md` und `docs/specs/2026-12-07-opencode-gate-deny-spec.md`.
+
+**Harte Tatsache:** `enforce` ist code-gated, kein Config-Schalter. `_baked_plugin_mode()` backt immer `observe`; `runtime-gate.plugin-mode: enforce` erreicht das Artefakt nicht. Niemals „einfach `plugin-mode: enforce` setzen" empfehlen — der Flip (MODE + STRICT in einem PR) braucht die grüne P6-Matrix P1-P7 aus Issue #1256.
+
 ## 11. Improve [CONTEXT_FILE — not available outside a full agent-meta install]
 
 Immediate rule: error observed → write an imperative rule → insert outside the managed block.

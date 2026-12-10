@@ -390,6 +390,18 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   and the AC-T4 digest were rebaselined with the same reason (diff manifest
   entry in ``tests/fixtures/slimming-golden/README.md``).
 
+* Issue #1256 (runtime-gate enforce kernel): the ``agent-meta-manager``
+  template gains the new section ``## 10f. Runtime-Gate (Gate-Plugin)`` (where
+  the runtime gate is configured, that ``enforce`` is code-gated and not a
+  config switch) and a PATCH bump ``2.0.2 -> 2.0.3``. One golden changed:
+  ``agent-meta-manager.md`` -- the diff is exactly the frontmatter pins
+  (``version:`` and ``generated-from: …@2.0.3``) plus the 16 rendered lines of
+  §10f. Frozen meta tokens, the ``model:`` pin, the declared normalization
+  region, ``_GOLDEN_ROLE_COUNT`` (58) and every other golden are unchanged; no
+  assertion or whitelist was weakened. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4
+  digest were rebaselined with the same reason (diff manifest entry in
+  ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """
