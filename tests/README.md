@@ -130,9 +130,10 @@ Per-Test-Messung ist bisher nicht erfasst. Heavy-Fixture-Kosten sind
 modul-scoped Setup (40–260 s pro Modul, dem ersten Test des Moduls
 zugerechnet), daher entscheidet eine Per-Test-Messung an einer begrenzten
 Auswahl — das Befüllen der Registry daraus ist ein Follow-up.
-`.test_durations` ist dafür **keine** Quelle: die Datei deckt nur den
-Rest-Split ab (Heavy-Fixture- und Subprozess-Module sind ausgeschlossen), ihr
-größter Eintrag der Baseline 2026-12-10 ist 45,25 s.
+`.test_durations` ist dafür **keine** Quelle: im CI wird sie nur für den
+Rest-Split gelesen (Heavy-Fixture- und Subprozess-Module sind dort per
+`--ignore` ausgeschlossen), ihr größter Eintrag der Baseline 2026-12-10 ist
+45,25 s.
 
 Registrierung in `tests/slow_tier.py`:
 
