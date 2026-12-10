@@ -17,7 +17,8 @@
 | 6 | [Versioning](docs/architecture/06-versioning.md) | Repo, agent, and snippet versioning |
 | 7 | [SE Cascade](docs/architecture/07-se-cascade.md) | Recursive 6-stage black-box → white-box decomposition |
 | 8 | [Viz-Logging MCP](docs/concepts/viz-logging-mcp.md) | MCP-based event logging with CLI fallback |
-| 9 | [A2A Protocol](docs/concepts/a2a-handoff-protocol.md) | Structured JSON envelopes for agent-to-agent contracts |
+| 9 | [Preset System](docs/architecture/09-preset-system.md) | Precedence pattern for DoD, tier, rules, conventions, issue and artifact presets |
+| 10 | [A2A Protocol](docs/concepts/a2a-handoff-protocol.md) | Structured JSON envelopes for agent-to-agent contracts |
 
 ---
 

@@ -91,6 +91,10 @@ For a single chat session without installing anything, use the pre-rendered pers
 [`standalone/`](standalone/README.md). Each file is self-contained and can be pasted as a system prompt
 or custom instructions. They have no delegation, DoD gate or A2A protocol; use the full setup for those.
 
+If someone linked you to this repository just to get help with a task (not to integrate it into a
+codebase), skip the setup below: pick the matching persona under `standalone/agents/` and adopt it for
+the conversation.
+
 ## Concepts
 
 ### Layers
