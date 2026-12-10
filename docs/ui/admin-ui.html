@@ -7345,11 +7345,122 @@ async function viewProjectRoles() {
 }
 
 /* ------------------------------- Orchestrator ---------------------------- */
+
+/* Orchestrator model-routing helpers (OMR-14, IC-10).
+ * setProviderKey is the single mutator for a provider's orchestrator override
+ * entry: it always preserves the other keys and deletes the entry only when it
+ * became empty (hazard fix, R7). */
+function setProviderKey(provOverrides, prov, key, value) {
+  const entry = (provOverrides[prov] && typeof provOverrides[prov] === "object")
+    ? { ...provOverrides[prov] } : {};
+  if (value === "" || value === null || value === undefined) delete entry[key];
+  else entry[key] = value;
+  if (Object.keys(entry).length === 0) delete provOverrides[prov];
+  else provOverrides[prov] = entry;
+}
+
+function orchestratorField(label, control, help) {
+  const field = el("div", { class: "field" });
+  field.appendChild(el("label", { class: "field-label" }, [label]));
+  field.appendChild(control);
+  if (help) field.appendChild(el("div", { class: "field-help" }, [help]));
+  return field;
+}
+
+/* Collector editor for free-models / preferred-models: model id + best_for. */
+function collectorEditorField(label, entries, onChange, help) {
+  const field = el("div", { class: "field" });
+  field.appendChild(el("label", { class: "field-label" }, [label]));
+  const rows = el("div", { style: "display:flex;flex-direction:column;gap:var(--space-2);" });
+  const items = (Array.isArray(entries) ? entries : []).map(e =>
+    typeof e === "string"
+      ? { model: e, best_for: "" }
+      : { model: e.model || "", best_for: e.best_for || "" });
+  const emit = () => onChange(items
+    .filter(it => (it.model || "").trim())
+    .map(it => ((it.best_for || "").trim()
+      ? { model: it.model.trim(), best_for: it.best_for.trim() }
+      : it.model.trim())));
+  const refresh = () => {
+    rows.innerHTML = "";
+    items.forEach((item, i) => {
+      const model = el("input", { type: "text", placeholder: "model id", value: item.model, style: "flex:1;" });
+      const bestFor = el("input", { type: "text", placeholder: "best_for (optional)", value: item.best_for, style: "flex:1;" });
+      model.addEventListener("change", () => { item.model = model.value; emit(); });
+      bestFor.addEventListener("change", () => { item.best_for = bestFor.value; emit(); });
+      const rm = el("button", { class: "btn btn-ghost", title: "Remove entry" }, ["×"]);
+      rm.addEventListener("click", () => { items.splice(i, 1); emit(); refresh(); });
+      rows.appendChild(el("div", { class: "flex-row", style: "gap:var(--space-2);" }, [model, bestFor, rm]));
+    });
+    const add = el("button", { class: "btn" }, ["+ add model"]);
+    add.addEventListener("click", () => { items.push({ model: "", best_for: "" }); refresh(); });
+    rows.appendChild(add);
+  };
+  refresh();
+  field.appendChild(rows);
+  if (help) field.appendChild(el("div", { class: "field-help" }, [help]));
+  return field;
+}
+
+/* Role -> literal editor (model-literal-overrides). Empty result = unset. */
+function literalOverridesField(label, overrides, roleNames, onChange, help) {
+  const field = el("div", { class: "field" });
+  field.appendChild(el("label", { class: "field-label" }, [label]));
+  const rows = el("div", { style: "display:flex;flex-direction:column;gap:var(--space-2);" });
+  const items = Object.entries(
+    overrides && typeof overrides === "object" ? overrides : {}
+  ).map(([role, literal]) => ({ role, literal: String(literal) }));
+  const emit = () => {
+    const out = {};
+    for (const it of items) if (it.role && it.literal) out[it.role] = it.literal;
+    onChange(Object.keys(out).length ? out : null);
+  };
+  const refresh = () => {
+    rows.innerHTML = "";
+    items.forEach((item, i) => {
+      let roleControl;
+      if (roleNames.length) {
+        roleControl = el("select", { class: "select" });
+        const known = roleNames.includes(item.role) ? roleNames : [item.role, ...roleNames];
+        for (const name of known) {
+          const o = el("option", { value: name }, [name]);
+          if (name === item.role) o.setAttribute("selected", "");
+          roleControl.appendChild(o);
+        }
+        roleControl.addEventListener("change", () => { item.role = roleControl.value; emit(); });
+      } else {
+        roleControl = el("input", { type: "text", placeholder: "role", value: item.role, style: "flex:1;" });
+        roleControl.addEventListener("change", () => { item.role = roleControl.value; emit(); });
+      }
+      const literal = el("input", { type: "text", placeholder: "literal (e.g. pro)", value: item.literal, style: "flex:1;" });
+      literal.addEventListener("change", () => { item.literal = literal.value; emit(); });
+      const rm = el("button", { class: "btn btn-ghost", title: "Remove entry" }, ["×"]);
+      rm.addEventListener("click", () => { items.splice(i, 1); emit(); refresh(); });
+      rows.appendChild(el("div", { class: "flex-row", style: "gap:var(--space-2);" }, [roleControl, literal, rm]));
+    });
+    const add = el("button", { class: "btn" }, ["+ add literal override"]);
+    add.addEventListener("click", () => {
+      items.push({ role: roleNames[0] || "", literal: "" });
+      refresh();
+    });
+    rows.appendChild(add);
+  };
+  refresh();
+  field.appendChild(rows);
+  if (help) field.appendChild(el("div", { class: "field-help" }, [help]));
+  return field;
+}
+
 async function viewProjectOrchestrator() {
   const wrap = el("div");
   wrap.appendChild(el("h1", {}, ["Project — Orchestrator"]));
   const data = await loadProject();
   const orch = (data.orchestrator && typeof data.orchestrator === "object") ? clone(data.orchestrator) : {};
+  // Role names feed the model-literal-overrides editor. Optional: an
+  // unavailable endpoint must not break the page.
+  let roleNames = [];
+  try { roleNames = ((await api.get("/api/roles")) || []).map(r => r.name).filter(Boolean); }
+  catch { /* editor falls back to free-text role names */ }
 
   const status = el("div", { class: "muted" }, ["Loaded from project.yaml."]);
   wrap.appendChild(status);
@@ -7371,6 +7482,31 @@ async function viewProjectOrchestrator() {
   genPanel.appendChild(modeField);
   genPanel.appendChild(checkboxField("Direct dispatch enabled", orch["direct-dispatch-enabled"], v => { orch["direct-dispatch-enabled"] = v; }));
   genPanel.appendChild(checkboxField("Checkpointing", orch.checkpointing, v => { orch.checkpointing = v; }));
+  // ── Model routing (OMR, IC-10) ──────────────────────────────────────────
+  // Orthogonal axis: model-routing selects HOW the orchestrator model is
+  // chosen (static pin vs. orchestrator-decides over tiers/free/preferred).
+  genPanel.appendChild(orchestratorField(
+    "Model pin",
+    textField(orch.model, v => {
+      if (v.trim()) orch.model = v.trim(); else delete orch.model;
+    }),
+    "Global pin: a portable tier or legacy alias (provider ids belong under Provider Overrides). A pin bypasses model-override-all/inherit-main-chat."));
+  genPanel.appendChild(orchestratorField(
+    "Model routing",
+    selectField(["", "static", "orchestrator-decides"], orch["model-routing"] || "", v => {
+      if (v) orch["model-routing"] = v; else delete orch["model-routing"];
+    }),
+    "static = fixed model pin (default); orchestrator-decides = the orchestrator picks from tiers/free/preferred at dispatch time."));
+  for (const [key, label, help] of [
+    ["ignore-tiers", "Ignore tiers", "Drop the tier source from the orchestrator pool."],
+    ["ignore-free", "Ignore free models", "Drop the free-models collector from the orchestrator pool."],
+    ["ignore-preferred", "Ignore preferred models", "Drop the preferred-models collector from the orchestrator pool."],
+    ["allow-free-for-security", "Allow free models for security roles", "Opt-in: security-critical roles may use the free pool (otherwise it is suppressed with a warning)."],
+  ]) {
+    genPanel.appendChild(checkboxField(label, orch[key], v => {
+      if (v) orch[key] = true; else delete orch[key];
+    }, help));
+  }
   wrap.appendChild(genPanel);
 
   // ── Native Extensions ────────────────────────────────────────────────────
@@ -7447,36 +7583,55 @@ async function viewProjectOrchestrator() {
   wrap.appendChild(delPanel);
 
   // ── Provider Overrides ──────────────────────────────────────────────────────
-  // Per-provider override of orchestrator.mode. Providers without an entry (or
-  // with "(inherit default)" selected) fall back to the global "mode" set above.
+  // Per-provider overrides (IC-1/IC-10): mode, model pin, routing mode,
+  // ignore flags, security opt-in, collectors and literal overrides.
+  // Providers without an entry (or an unset field) inherit the General value.
   const provOverrides = (orch["provider-overrides"] && typeof orch["provider-overrides"] === "object")
     ? clone(orch["provider-overrides"]) : {};
   const activeProviders = Array.isArray(data["ai-providers"]) ? data["ai-providers"] : [];
   const povPanel = el("div", { class: "panel" });
   povPanel.appendChild(el("h2", {}, ["Provider Overrides"]));
   povPanel.appendChild(el("p", { class: "muted" }, [
-    "Override the orchestrator mode for a single provider. Leave at “(inherit default)” to use the General mode above.",
+    "Per-provider overrides. Leave a field empty or at “(inherit default)” to use the General value above.",
   ]));
   const MODE_OPTIONS = ["", "strict", "advisory", "main-chat"];
+  const ROUTING_OPTIONS = ["", "static", "orchestrator-decides"];
   for (const prov of activeProviders) {
     const provEntry = (provOverrides[prov] && typeof provOverrides[prov] === "object") ? provOverrides[prov] : {};
-    const row = el("div", { class: "field-row" });
-    row.appendChild(el("label", { class: "field-label" }, [prov]));
-    const sel = el("select", { class: "select" });
-    for (const opt of MODE_OPTIONS) {
-      const o = el("option", { value: opt }, [opt || "(inherit default)"]);
-      if ((provEntry.mode || "") === opt) o.setAttribute("selected", "");
-      sel.appendChild(o);
+    const set = (key, value) => setProviderKey(provOverrides, prov, key, value);
+    povPanel.appendChild(el("h3", {}, [prov]));
+    povPanel.appendChild(orchestratorField(
+      "Mode",
+      selectField(MODE_OPTIONS, provEntry.mode || "", v => set("mode", v)),
+      "Override orchestrator.mode for this provider."));
+    povPanel.appendChild(orchestratorField(
+      "Model pin",
+      textField(provEntry.model, v => set("model", v.trim())),
+      "Concrete model id, tier/alias or free/preferred. Wins over the global pin."));
+    povPanel.appendChild(orchestratorField(
+      "Model routing",
+      selectField(ROUTING_OPTIONS, provEntry["model-routing"] || "", v => set("model-routing", v)),
+      "Override orchestrator.model-routing for this provider."));
+    for (const [key, label] of [
+      ["ignore-tiers", "Ignore tiers"],
+      ["ignore-free", "Ignore free models"],
+      ["ignore-preferred", "Ignore preferred models"],
+      ["allow-free-for-security", "Allow free models for security roles"],
+    ]) {
+      povPanel.appendChild(checkboxField(label, provEntry[key], v => set(key, v ? true : "")));
     }
-    sel.addEventListener("change", () => {
-      if (sel.value) {
-        provOverrides[prov] = { ...provEntry, mode: sel.value };
-      } else {
-        delete provOverrides[prov];
-      }
-    });
-    row.appendChild(sel);
-    povPanel.appendChild(row);
+    povPanel.appendChild(collectorEditorField(
+      "Free models", provEntry["free-models"],
+      entries => set("free-models", entries.length ? entries : ""),
+      "Replaces the provider free pool wholly. best_for is a one-line hint (max 120 chars)."));
+    povPanel.appendChild(collectorEditorField(
+      "Preferred models", provEntry["preferred-models"],
+      entries => set("preferred-models", entries.length ? entries : ""),
+      "Replaces the provider preferred pool wholly."));
+    povPanel.appendChild(literalOverridesField(
+      "Model literal overrides", provEntry["model-literal-overrides"], roleNames,
+      overrides => set("model-literal-overrides", overrides || ""),
+      "Role -> literal runtime token (e.g. pro). A literal for 'orchestrator' plus an effective pin is rejected as double-pin."));
   }
   if (activeProviders.length === 0) {
     povPanel.appendChild(el("p", { class: "empty" }, ["No active providers configured — set ai-providers first."]));
