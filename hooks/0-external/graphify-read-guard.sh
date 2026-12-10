@@ -1,12 +1,12 @@
 #!/bin/bash
 # hook: graphify-read-guard
-# version: 1.2.0
-# changelog: v1.2.0: exit status normalised to 0/2 -- only rc 2 with a guard message on stderr blocks, a graphify crash passes (#1151 F6-10)
+# version: 1.2.1
+# changelog: v1.2.1: issue #1528 -- the `# provider: Claude` header becomes `# requires: claude-code-json` (contract requirement, never a provider name); v1.2.0: exit status normalised to 0/2 -- only rc 2 with a guard message on stderr blocks, a graphify crash passes (#1151 F6-10)
 # event: PreToolUse
 # matcher: Read|Glob
 # description: Route Read/Glob calls through the locally installed graphify CLI's hook-guard (see config/external-tools-registry.yaml)
 # enabled_by_default: false
-# provider: Claude
+# requires: claude-code-json
 
 set -uo pipefail
 

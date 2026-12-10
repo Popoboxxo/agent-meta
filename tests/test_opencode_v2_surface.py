@@ -5684,8 +5684,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # #1314 (doc-index-freshness lazy rule): compact-golden re-derived from the real
 # compact render (`_render`), one lazy-table row; compact-golden 6980128f.. -> 7cd7c8ba..
 # (ac01-baseline/slimming-golden unchanged).
+# #1528 (hook kernel steps 2+3: hook_common.sh 1.15.0, graphify guards 1.2.1): ac01-baseline
+# re-pinned via its own --write helper (4 of 1242 hashes: both hook_common.sh renders + the two
+# Claude-only graphify guards; 0 added/removed). slimming-golden/compact-golden unchanged. Digest
+# recomputed from the rebaselined fixture bytes with `_fixture_tree_sha256`
+# (a0514f28.. -> 96bb29ed..). No assertion or whitelist weakened; re-pin records intended output.
 _FIXTURE_TREES = {
-    "ac01-baseline": "a0514f28141eb8cae654dce882bfd961a46fcb5ed417c4c564777c892db4292d",
+    "ac01-baseline": "96bb29ed105048c988f59c60ff4e1f57c6f8cd245f913e775ed01965a7a978f3",
     "slimming-golden": "9475c55faad9788359bd7b764ec2fbf651cc7e99f80a2095487316eea62fed2c",
     "compact-golden": "65f95906672b206b60df8ecbdf85c7a96e261c22db9b693ee68455324aa002e8",
 }

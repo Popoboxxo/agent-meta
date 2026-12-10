@@ -74,8 +74,9 @@ Jedes Hook-Skript beginnt mit Metadaten-Kommentaren:
 | `event` | `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SubagentStop` | Claude Code Hook-Event. `Manual` = kein Runtime-Event — wird explizit aufgerufen, nie in `settings.json` registriert |
 | `matcher` | `Bash`, `Read`, `Write`, … | Tool-Name-Filter (leer = alle Tools) |
 | `description` | Text | Kurzbeschreibung |
-| `provider` | Provider-Name | Optional: Skript nur für diesen Provider deployen (z.B. `Claude`) |
+| `requires` | Contract-Keys | Optional: Skript nur deployen, wenn der Provider jeden Eintrag erfüllt (Komma/Leerzeichen-getrennt). Eintrag ist entweder ein `hook_protocol`-Wert (z.B. `claude-code-json`) oder `capability:<name>` (Eintrag der Provider-`capabilities`, z.B. `capability:hook-agent-id`). Ersetzt den veralteten `provider`-Header (#1528) |
 | `hook_protocol` | Protokoll-Key | Optional: Skript nur deployen, wenn der Provider dasselbe `hook_protocol` spricht (z.B. `antigravity-hooks-json`) |
+| `provider` | Provider-Name | **Veraltet** (weiterhin lesbar für Bestands-Hooks externer Projekte): Skript nur für diesen Provider deployen. Neue Hooks nutzen `requires` (#1528) |
 | `enabled_by_default` | `true`/`false` | Default-Aktivierungszustand. `sync.py` registriert den Hook genau dann automatisch, wenn `true`; pro Projekt überschreibbar via `hooks.<name>.enabled` |
 
 **Hooks aktiver Tools (z.B. `graphify-*-guard`):** Ist ein Tool aktiv, wird
@@ -229,6 +230,26 @@ Claude Code führt Hooks als Shell-Befehle aus. Das Skript:
   }
 }
 ```
+
+### Hook-Kernel und Adapter (#1257 / #1528)
+
+Die Hook-Logik ist provider-neutral als Python-Kernel unter
+`hooks/1-generic/lib/kernel/` gekapselt: `NormEvent` → `decide(NormEvent)` →
+`Decision` (`allow` | `deny` | `ask`). Provider-Spezifika leben ausschließlich
+im Adapter.
+
+- **Normalisieren:** `hook_norm_event <payload-json>` (in
+  `hooks/1-generic/lib/hook_common.sh`) gibt ein `NormEvent`-JSON aus:
+  `tool_kind` (`write`/`shell`/`dispatch`/`read`), `path`, `command`, `cwd`,
+  `project_dir`, `agent_id`, `declared_agent`, `identity_source`, `event`.
+  `project_dir` kommt aus `AM_PROJECT_DIR`; `CLAUDE_PROJECT_DIR` löst nur der
+  Claude-Adapter auf (die `settings.json`-Kommandoform).
+- **Entscheiden:** `python3 -m kernel` liest `NormEvent`-JSON auf stdin und
+  schreibt `Decision`-JSON auf stdout.
+- **Abbilden:** `hook_decision_exit <decision-json>` ist der **einzige**
+  Mapper `Decision` → Claude-Exit-Protokoll: `allow` → 0, `deny` → 2 mit
+  Begründung auf stderr, `ask` → 0 mit `permissionDecision: "ask"`-JSON
+  (derselbe Berechtigungs-Kanal, kein zweites Block-Protokoll).
 
 ---
 

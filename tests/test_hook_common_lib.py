@@ -1029,3 +1029,192 @@ def test_subshell_closing_paren_stays_in_args_but_not_as_command():
     token. A containment detector must therefore read the command word, not
     args[0]."""
     assert _resolve("( git push )")[0] == ("git", ["push", ")"])
+
+
+# --- hook_norm_event / hook_decision_exit (issue #1528, steps 2+3) --------
+#
+# The ONLY bridge between a Claude-contract payload and the provider-neutral
+# kernel (lib/kernel/): payload -> NormEvent JSON -> decide() -> Decision
+# JSON -> Claude exit protocol. Provider specifics stay in the adapter.
+
+_KERNEL_LIB = str(_REPO_ROOT / "hooks" / "1-generic" / "lib")
+
+
+def _norm(payload, project_dir: str = "") -> dict:
+    call = f"hook_norm_event {shlex.quote(json.dumps(payload))}"
+    env = {"AM_PROJECT_DIR": project_dir} if project_dir else {}
+    r = _call(call, env=env)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.endswith("\n")
+    return json.loads(r.stdout)
+
+
+def _decision_exit(decision) -> subprocess.CompletedProcess:
+    raw = decision if isinstance(decision, str) else json.dumps(decision)
+    return _call(f"hook_decision_exit {shlex.quote(raw)}")
+
+
+def test_norm_event_write_payload():
+    event = _norm(
+        {"hook_event_name": "PreToolUse", "tool_name": "Write",
+         "tool_input": {"file_path": "/p/f.txt"}, "cwd": "/p"},
+        project_dir="/p",
+    )
+    assert event == {
+        "tool_kind": "write", "path": "/p/f.txt", "command": None,
+        "cwd": "/p", "project_dir": "/p", "agent_id": None,
+        "declared_agent": None, "identity_source": "none",
+        "event": "PreToolUse",
+    }
+
+
+@pytest.mark.parametrize("tool,kind", [
+    ("Bash", "shell"),
+    ("PowerShell", "shell"),
+    ("Write", "write"),
+    ("Edit", "write"),
+    ("MultiEdit", "write"),
+    ("NotebookEdit", "write"),
+    ("Agent", "dispatch"),
+    ("Task", "dispatch"),
+    ("SendMessage", "dispatch"),
+    ("Read", "read"),
+    ("Glob", "read"),
+    ("mcp__srv__tool", "read"),
+])
+def test_norm_event_tool_kind_mapping(tool, kind):
+    assert _norm({"tool_name": tool})["tool_kind"] == kind
+
+
+def test_norm_event_shell_command_and_cwd():
+    event = _norm({
+        "hook_event_name": "PreToolUse", "tool_name": "Bash",
+        "tool_input": {"command": "git status"}, "cwd": "/p/sub",
+    })
+    assert event["tool_kind"] == "shell"
+    assert event["command"] == "git status"
+    assert event["cwd"] == "/p/sub"
+
+
+def test_norm_event_project_dir_is_adapter_owned():
+    """Only AM_PROJECT_DIR feeds project_dir -- CLAUDE_PROJECT_DIR is the
+    Claude adapter's variable (it exports AM_PROJECT_DIR) and is never read
+    by shared code (AC-1)."""
+    event = _norm(
+        {"tool_name": "Read"},
+        project_dir="/real",
+    )
+    assert event["project_dir"] == "/real"
+    r = _call(
+        f"hook_norm_event {shlex.quote(json.dumps({'tool_name': 'Read'}))}",
+        env={"CLAUDE_PROJECT_DIR": "/decoy", "AM_PROJECT_DIR": ""},
+    )
+    assert r.returncode == 0
+    assert json.loads(r.stdout)["project_dir"] is None
+
+
+def test_norm_event_harness_agent_id():
+    event = _norm({"tool_name": "Bash", "agent_id": "abc123",
+                   "tool_input": {"command": "ls"}})
+    assert event["agent_id"] == "abc123"
+    assert event["identity_source"] == "harness"
+
+
+def test_norm_event_sentinel_declared_agent():
+    event = _norm({
+        "tool_name": "Bash",
+        "tool_input": {"command": "#agent-meta:agent=git\n git status"},
+    })
+    assert event["declared_agent"] == "git"
+    assert event["identity_source"] == "sentinel"
+
+
+def test_norm_event_harness_id_wins_over_sentinel():
+    event = _norm({
+        "tool_name": "Bash", "agent_id": "abc123",
+        "tool_input": {"command": "#agent-meta:agent=git\ngit status"},
+    })
+    assert event["agent_id"] == "abc123"
+    assert event["declared_agent"] == "git"
+    assert event["identity_source"] == "harness"
+
+
+@pytest.mark.parametrize("payload", ["not-json", "[]", "null"])
+def test_norm_event_invalid_payload_fails_without_output(payload):
+    r = _call(f"hook_norm_event {shlex.quote(payload)}")
+    assert r.returncode == 1
+    assert r.stdout == ""
+
+
+def test_decision_exit_allow_is_zero():
+    r = _decision_exit({"outcome": "allow", "reason": "kernel.read"})
+    assert r.returncode == 0
+    assert r.stdout == ""
+    assert r.stderr == ""
+
+
+def test_decision_exit_deny_is_two_with_reason_on_stderr():
+    r = _decision_exit({"outcome": "deny", "reason": "git.mutation"})
+    assert r.returncode == 2
+    assert "git.mutation" in r.stderr
+    assert r.stdout == ""
+
+
+def test_decision_exit_ask_uses_the_same_permission_protocol():
+    """AC-3: `ask` is a Decision variant, not a second block protocol --
+    it is the documented PreToolUse permissionDecision JSON with exit 0."""
+    r = _decision_exit({"outcome": "ask", "reason": "confirm delete"})
+    assert r.returncode == 0
+    assert r.stderr == ""
+    payload = json.loads(r.stdout)
+    assert payload == {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "ask",
+        "permissionDecisionReason": "confirm delete",
+    }}
+
+
+@pytest.mark.parametrize("decision", [
+    "not-json", "[]", '{"outcome": "maybe"}', "{}",
+])
+def test_decision_exit_fails_closed_on_malformed_input(decision):
+    r = _decision_exit(decision)
+    assert r.returncode == 2
+    assert r.stderr != ""
+
+
+def test_norm_decide_exit_chain_denies_a_git_mutation():
+    """AC-2/AC-3 end to end: the NormEvent JSON from hook_common.sh feeds the
+    single decide(NormEvent) entry point (kernel JSON CLI), whose Decision is
+    mapped back by the one exit mapper."""
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": "git push origin main"},
+        "cwd": "/p",
+    }
+    r = _call(
+        f"event=$(hook_norm_event {shlex.quote(json.dumps(payload))})\n"
+        "decision=$(printf '%s' \"$event\" | python3 -m kernel)\n"
+        "hook_decision_exit \"$decision\"\n",
+        env={"AM_PROJECT_DIR": "/p", "PYTHONPATH": _KERNEL_LIB},
+    )
+    assert r.returncode == 2, r.stderr
+    assert "git.mutation" in r.stderr
+
+
+def test_norm_decide_exit_chain_allows_a_contained_write(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    payload = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": str(root / "f.txt")},
+        "cwd": str(root),
+    }
+    r = _call(
+        f"event=$(hook_norm_event {shlex.quote(json.dumps(payload))})\n"
+        "decision=$(printf '%s' \"$event\" | python3 -m kernel)\n"
+        "hook_decision_exit \"$decision\"\n",
+        env={"AM_PROJECT_DIR": str(root), "PYTHONPATH": _KERNEL_LIB},
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == ""

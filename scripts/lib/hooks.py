@@ -84,7 +84,9 @@ def parse_hook_metadata(script_content: str) -> dict:
     """Read # key: value header comments from a hook script.
 
     Reads from the top of the file; stops at first non-comment / non-shebang line.
-    Expected keys: hook, version, event, matcher, description, enabled_by_default
+    Expected keys: hook, version, event, matcher, description, enabled_by_default,
+    requires (issue #1528; the legacy `provider` key stays parseable for
+    backwards compatibility but is deprecated)
     """
     meta: dict = {}
     for line in script_content.splitlines():
@@ -100,6 +102,30 @@ def parse_hook_metadata(script_content: str) -> dict:
                 value = value[1:-1]
             meta[key] = value
     return meta
+
+
+def hook_requirements(meta: dict) -> list[str]:
+    """Return a hook's ``# requires:`` contract requirements (issue #1528).
+
+    Comma/space separated. Each item names a CONTRACT the deploying provider
+    must satisfy, never a provider name:
+
+    * a ``hook_protocol`` value (e.g. ``claude-code-json``), or
+    * ``capability:<name>`` for an entry of the provider's ``capabilities``
+      list in config/ai-providers.yaml (e.g. ``capability:hook-agent-id``).
+
+    Replaces the deprecated ``# provider: <Name>`` header, which named the
+    provider instead of what the hook actually needs.
+    """
+    return [item for item in re.split(r"[,\s]+", meta.get("requires", "")) if item]
+
+
+def hook_requirement_met(requirement: str, provider_config: dict) -> bool:
+    """Whether one ``# requires:`` item is satisfied by a provider."""
+    if requirement.startswith("capability:"):
+        return provider_has_capability(
+            provider_config, requirement.split(":", 1)[1])
+    return requirement == provider_config.get("hook_protocol")
 
 
 def collect_hook_sources(
@@ -647,11 +673,24 @@ def sync_hooks(
 
 
         # `protocol:` is descriptive only; `hook_protocol:` scopes deployment.
-        # Provider filter: skip hook if it declares a specific provider that doesn't match
+        # Legacy provider filter (deprecated, issue #1528): kept so hooks in
+        # external projects that still declare `# provider: <Name>` behave as
+        # before. New hooks declare `# requires:` instead.
         hook_provider = meta.get("provider", "")
         if hook_provider and hook_provider != provider:
             log.skip(str(target_path.relative_to(project_root)),
                      f"provider-specific hook ({hook_provider} only)")
+            continue
+
+        # Contract requirements (issue #1528): `# requires:` replaces the
+        # provider-name header with what the hook actually needs -- a
+        # hook_protocol value or `capability:<name>`. A hook is deployed only
+        # where every requirement is met.
+        missing = [req for req in hook_requirements(meta)
+                   if not hook_requirement_met(req, pc)]
+        if missing:
+            log.skip(str(target_path.relative_to(project_root)),
+                     f"requirement not met ({', '.join(missing)})")
             continue
 
         # Protocol-scoped artifact: a script declaring `hook_protocol` is only

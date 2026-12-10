@@ -6,22 +6,25 @@ Public API::
     verdict = decide(NormEvent(tool_kind="shell", command="git status"))
 
 The kernel never reads a provider environment variable and never maps a
-Decision to a provider block protocol -- that is the adapter's job. Adapters
-and the shell-hook rewiring are later migration steps and are not part of
-this bundle.
+Decision to a provider block protocol -- that is the adapter's job. Since
+issue #1528 the JSON wire format lives in :mod:`kernel.cli`
+(``python3 -m kernel``), and the Claude adapter surface
+(``hook_norm_event`` / ``hook_decision_exit``) is in
+``hooks/1-generic/lib/hook_common.sh``.
 """
 from __future__ import annotations
 
 import re
 from typing import Optional
 
-from . import containment, git_gate, identity
+from . import cli, containment, git_gate, identity
 from .model import Decision, Identity, NormEvent
 
 __all__ = [
     "Decision",
     "Identity",
     "NormEvent",
+    "cli",
     "containment",
     "decide",
     "git_gate",

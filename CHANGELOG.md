@@ -48,6 +48,18 @@
   `docs/howto/new-mcp-server.md` document domains instead of individual tools. Rebaseline: the six
   role frontmatters gain 10–40 `mcp__reqogniloom__*` entries, so the AC-01 baseline, the generated-file
   hashes, the guarded context hashes and the standalone renders move.
+- **Hook kernel migration steps 2+3: normalize and adapterize Claude (#1528, part of #1257).**
+  `hooks/1-generic/lib/hook_common.sh` (1.15.0) gains the only bridge to the provider-neutral kernel:
+  `hook_norm_event` turns a Claude-contract payload into the `NormEvent` JSON (`tool_kind`, `path`,
+  `command`, `cwd`, `project_dir` from adapter-owned `AM_PROJECT_DIR`, `agent_id`, `declared_agent`,
+  `identity_source`, `event`) and `hook_decision_exit` is the ONE mapper from a kernel `Decision`
+  (`allow`/`deny`/`ask`) to Claude's exit protocol (`ask` is the existing `permissionDecision` JSON
+  variant, not a second block protocol). `hooks/1-generic/lib/kernel/cli.py` adds the JSON wire format
+  (`python3 -m kernel`: `NormEvent` in, `Decision` out). Hook headers name a contract, never a
+  provider: `# provider: Claude` becomes `# requires: claude-code-json` (graphify guards 1.2.1), and
+  `scripts/lib/hooks.py` deploys a hook only where every `requires` item (hook protocol or
+  `capability:<name>`) is satisfied. Rebaseline: the `hook_common.sh` and graphify-guard renders in
+  the AC-01 baseline.
 
 ### Added
 - **Approval delegation for spec/plan status (#1337).** New
