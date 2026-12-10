@@ -38,6 +38,7 @@ import argparse
 import contextlib
 import sys
 from pathlib import Path
+from typing import Optional
 
 # Windows consoles often default to cp1252 — the sync report contains UTF-8
 # characters (— → ✓), so force UTF-8 output to avoid UnicodeEncodeError.
@@ -112,6 +113,7 @@ from lib.se_validate import _handle_validate_se
 from lib.spec_plan_validate import _handle_validate_spec_plan
 from lib.checkpoint_record import _handle_checkpoint
 from lib.plan_ledger import handle_update_plan_ledger
+from lib.progress_paths import resolve_progress_paths
 from lib.rehydrate import _handle_rehydrate
 # Re-exported for tests: tests/test_knowledge_sync_integration.py reads
 # sync_module.sync_knowledge_engine (kept stable during the #481 split).
@@ -256,6 +258,236 @@ def _validate_apply_flags(parser, args) -> None:
     if args.preview is None and not getattr(args, "dry_run", False):
         parser.error(
             "--apply-config-patch requires --preview <preview.json> or --dry-run")
+
+
+def _validate_progress_flags(parser, args) -> None:
+    """Progress modes are exclusive with each other and every other mode (M1).
+
+    ``_dispatch`` is first-match-wins, so a combination would silently run only
+    one mode. Like ``_validate_optimize_flags`` this turns the ambiguity into a
+    usage error (Exit 2) instead.
+    """
+    report = getattr(args, "progress_report", None) is not None
+    update = getattr(args, "progress_update", False)
+    if not report and not update:
+        return
+    if report and update:
+        parser.error(
+            "--progress-report and --progress-update are separate modes; pick one")
+    matching = [handler for predicate, handler in _MODE_HANDLERS if predicate(args)]
+    if len(matching) > 1:
+        names = [
+            "--" + handler.__name__[len("_handle_"):].replace("_", "-")
+            for handler in matching
+            if handler not in (_handle_progress_report, _handle_progress_update)
+        ]
+        parser.error(
+            "--progress-report/--progress-update cannot be combined with "
+            + ", ".join(names))
+
+
+def _warn_progress(log, message) -> None:
+    """Emit a progress finding through ``log.warning`` when available."""
+    warning = getattr(log, "warning", None)
+    if callable(warning):
+        warning(str(message))
+
+
+def _progress_error(message: str) -> None:
+    """Report an invalid progress CLI input and exit 1 (handler layer, n4)."""
+    print(f"  !  progress: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def _progress_plan_arg(args):
+    """The plan path of a progress mode: ``--progress-report PLAN`` or ``--plan``."""
+    value = getattr(args, "progress_report", None)
+    if isinstance(value, str) and value.strip():
+        return value
+    return getattr(args, "plan", None)
+
+
+def _resolve_progress_plan(ctx) -> Optional[Path]:
+    """Resolve the plan inside the project root; exit 1 when missing/outside (n5).
+
+    A relative path is resolved against the project root (never the process
+    cwd); containment is checked on the resolved path so a ``..`` segment or a
+    symlink escape is rejected.
+    """
+    raw = _progress_plan_arg(ctx.args)
+    if not raw:
+        return None
+    root = Path(ctx.project_root).resolve()
+    plan_path = Path(raw)
+    if not plan_path.is_absolute():
+        plan_path = root / plan_path
+    try:
+        resolved = plan_path.resolve()
+        resolved.relative_to(root)
+    except (OSError, ValueError):
+        _progress_error("--plan must be inside the project root")
+    if not resolved.is_file():
+        _progress_error(f"plan not found: {raw}")
+    return resolved
+
+
+def _handle_progress_report(ctx: _SyncContext) -> None:
+    """Read-only ``--progress-report`` (IC-7, AC-1357.12).
+
+    Aggregates the store without ``--session-id`` (that session only with it),
+    merges the plan projection when a plan is given and renders with the
+    resolved display config. ``--style`` overrides ``progress.display.style``;
+    ``style: off`` or ``enabled: false`` print nothing (Exit 0). An empty result
+    is empty output (Exit 0); a corrupt store degrades to the projection.
+    """
+    from lib.progress import (
+        merge_sources,
+        plan_progress,
+        read_progress,
+        render_progress,
+        resolve_display_config,
+    )
+
+    ctx.read_only = True
+    ctx.mode = "progress-report"
+    args = ctx.args
+    config = getattr(ctx, "config", None)
+    log = getattr(ctx, "log", None)
+
+    display = resolve_display_config(config)
+    for finding in display.findings:
+        _warn_progress(log, finding)
+    paths = resolve_progress_paths(ctx.project_root, config)
+    for finding in paths.findings:
+        _warn_progress(log, getattr(finding, "message", finding))
+
+    plan_path = _resolve_progress_plan(ctx)
+    session_id = getattr(args, "session_id", None)
+    stored = read_progress(
+        ctx.project_root,
+        scope_id=session_id or None,
+        config=config,
+        progress_root=paths.progress_dir,
+    )
+    projected = plan_progress(plan_path) if plan_path is not None else []
+    events = merge_sources(stored, projected)
+
+    style = getattr(args, "style", None) or display.style
+    if not display.enabled or style == "off" or not events:
+        sys.exit(0)
+    output = render_progress(
+        events,
+        style=style,
+        columns=display.columns,
+        show_percent=display.show_percent,
+    )
+    if output:
+        print(output)
+    sys.exit(0)
+
+
+def _progress_status(raw) -> Optional[str]:
+    """Validate ``--status`` against STATUSES + STATUS_ALIASES; exit 1 when unknown."""
+    from lib.progress import STATUSES, STATUS_ALIASES
+
+    if raw is None:
+        return None
+    value = str(raw).strip().lower().replace("-", "_")
+    value = STATUS_ALIASES.get(value, value)
+    if value not in STATUSES:
+        _progress_error(
+            "--status must be one of: "
+            + ", ".join(STATUSES + tuple(STATUS_ALIASES)))
+    return value
+
+
+def _progress_int(args, name: str) -> Optional[int]:
+    """Parse an optional integer flag; exit 1 instead of a traceback."""
+    raw = getattr(args, name, None)
+    if raw is None:
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        _progress_error(f"--{name} must be an integer")
+    return None
+
+
+def _handle_progress_update(ctx: _SyncContext) -> None:
+    """Write mode ``--progress-update`` (IC-7, AC-1357.11/17).
+
+    Requires ``--task`` (first id, normalized) and a scope: ``--session-id``
+    wins over ``--plan-id``, which wins over the plan id derived from
+    ``--plan``. Status/percent/step validation runs before any write. The
+    progress paths are resolved exactly once and handed to ``merge_progress``;
+    a successful merge -- including a fail-soft warning -- exits 0.
+    """
+    from lib.plan_identity import derive_plan_id, normalize_task_id
+    from lib.progress import ProgressEvent, merge_progress
+
+    ctx.mode = "progress-update"
+    args = ctx.args
+    config = getattr(ctx, "config", None)
+    log = getattr(ctx, "log", None)
+
+    raw_tasks = [str(task) for task in (getattr(args, "task", None) or [])]
+    if not raw_tasks:
+        _progress_error("--progress-update requires --task")
+    task_id = normalize_task_id(raw_tasks[0])
+
+    plan_path = _resolve_progress_plan(ctx)
+    session_id = getattr(args, "session_id", None) or None
+    plan_id = getattr(args, "plan_id", None) or None
+    if not plan_id and plan_path is not None:
+        plan_id = derive_plan_id(plan_path)
+    if not session_id and not plan_id:
+        _progress_error(
+            "--progress-update requires --session-id, --plan or --plan-id")
+
+    status = _progress_status(getattr(args, "status", None))
+    percent = _progress_int(args, "percent")
+    step = _progress_int(args, "step")
+    total = _progress_int(args, "total")
+    if percent is not None and not 0 <= percent <= 100:
+        _progress_error("--percent must be an integer between 0 and 100")
+    if (step is not None and step < 0) or (total is not None and total < 0):
+        _progress_error("--step/--total must not be negative")
+    if step is not None and total is not None and step > total:
+        _progress_error("--step must not exceed --total")
+
+    paths = resolve_progress_paths(ctx.project_root, config)
+    for finding in paths.findings:
+        _warn_progress(log, getattr(finding, "message", finding))
+
+    event = ProgressEvent(
+        task_id=task_id,
+        plan_id=plan_id,
+        title=getattr(args, "title", None) or "",
+        phase=getattr(args, "phase", None) or "",
+        step=step,
+        total=total,
+        unit=getattr(args, "unit", None) or "",
+        status=status or "running",
+        percent=percent,
+        scope=getattr(args, "system_scope", None) or "",
+        impact=getattr(args, "impact", None) or "",
+        details=getattr(args, "details", None) or "",
+        artifacts=tuple(getattr(args, "artifact", None) or ()),
+        eta=getattr(args, "eta", None) or "",
+        agent=getattr(args, "agent", None) or "",
+        source="explicit",
+    )
+    written = merge_progress(
+        ctx.project_root,
+        [event],
+        session_id=session_id,
+        plan_id=plan_id,
+        config=config,
+        progress_root=paths.progress_dir,
+        log=log,
+    )
+    print(f"  i  progress: {task_id} -> {session_id or plan_id} ({written} event(s))")
+    sys.exit(0)
 
 
 def _run_artifact_gate(ctx) -> None:
@@ -570,6 +802,43 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                         help="With --update-plan-ledger: value for the first 'Status:' "
                              "header line of the plan. With --checkpoint: one of "
                              "completed|failed|timeout|in_progress.")
+    parser.add_argument("--progress-report", nargs="?", const="", default=None,
+                        metavar="PLAN",
+                        help="Read-only progress report: render the progress store "
+                             "(aggregated without --session-id, else that session) and, "
+                             "when PLAN is given, merge the plan's checkbox projection. "
+                             "--style overrides progress.display.style. Exit 1 for a "
+                             "missing plan or one outside the project root.")
+    parser.add_argument("--progress-update", action="store_true",
+                        help="Write mode: merge one progress event into the scoped "
+                             "store. Requires --task and a scope (--session-id, "
+                             "--plan-id or --plan). Exit 1 on invalid input.")
+    parser.add_argument("--style", metavar="STYLE", default=None,
+                        help="With --progress-report: auto|bar|table|text|off "
+                             "(overrides progress.display.style).")
+    parser.add_argument("--percent", metavar="N", default=None,
+                        help="With --progress-update: explicit progress percent (0-100).")
+    parser.add_argument("--step", metavar="N", default=None,
+                        help="With --progress-update: completed units of --total.")
+    parser.add_argument("--total", metavar="N", default=None,
+                        help="With --progress-update: total units.")
+    parser.add_argument("--unit", metavar="U", default=None,
+                        help="With --progress-update: unit label for --step/--total.")
+    parser.add_argument("--title", metavar="T", default=None,
+                        help="With --progress-update: task title.")
+    parser.add_argument("--phase", metavar="P", default=None,
+                        help="With --progress-update: phase label.")
+    parser.add_argument("--system-scope", metavar="TEXT", default=None,
+                        dest="system_scope",
+                        help="With --progress-update: affected system scope.")
+    parser.add_argument("--impact", metavar="TEXT", default=None,
+                        help="With --progress-update: impact description.")
+    parser.add_argument("--details", metavar="TEXT", default=None,
+                        help="With --progress-update: free-form details.")
+    parser.add_argument("--artifact", action="append", metavar="PATH", default=None,
+                        help="With --progress-update: artifact path (repeatable).")
+    parser.add_argument("--eta", metavar="TEXT", default=None,
+                        help="With --progress-update: ETA text.")
     parser.add_argument("--approved-by", metavar="ACTOR", default=None,
                         choices=["user-instruction"],
                         help="With --update-plan-ledger: provenance actor for an "
@@ -1066,6 +1335,8 @@ _MODE_HANDLERS = [
     (lambda a: a.check_commit_msg is not None, _handle_check_commit_msg),
     (lambda a: a.rehydrate, _handle_rehydrate),
     (lambda a: a.checkpoint, _handle_checkpoint),
+    (lambda a: a.progress_report is not None, _handle_progress_report),
+    (lambda a: a.progress_update, _handle_progress_update),
     (lambda a: a.update_plan_ledger is not None, handle_update_plan_ledger),
 ]
 
@@ -1118,6 +1389,7 @@ def main() -> None:
     _validate_doctor_flags(parser, args)
     _validate_optimize_flags(parser, args)
     _validate_apply_flags(parser, args)
+    _validate_progress_flags(parser, args)
     _normalize_check_dry_run(args)
     _validate_hash_report_flags(parser, args)
     # Start every run with a fresh gitignore probe cache (#752): a long-lived
