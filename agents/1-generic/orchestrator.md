@@ -1,6 +1,6 @@
 ---
 name: template-orchestrator
-version: "8.15.0"
+version: "8.16.0"
 description: "Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes, delegates."
 hint: "Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel"
 prompt_mode: modern
@@ -192,6 +192,25 @@ S: Pipeline überspringen, direkt delegieren. M–XL: erst {{#if PIPELINE_CONCEP
 - `metric` — quantifizierbar: z.B. `affected_files > 5` | `subsystems: 3` | `attempts: 2` | `timeout_sec > 600`
 
 **In-role escalation:** Eskalation muss kein Rollenwechsel sein — bei belegtem Blast-Radius-Wachstum (gültige `reason` + `metric`) bleibt die Rolle, der Dispatch steigt per `tier_override` auf `max`. Gültige ESCALATE-Card → straight to `recommended_tier`.
+{{#if ORCH_MODEL_ROUTING_DECIDES}}
+## 4a. Model routing (orchestrator-decides)
+
+{{#if ORCH_MODEL_FIXED_SET}}**Eigenes Modell (fixiert):** {{ORCH_MODEL_FIXED}}.{{/if}}
+**Aktive Auswahlquellen:**
+{{ORCH_MODEL_POOL_BLOCK}}
+
+Regeln:
+- Wähle pro Delegation anhand von Komplexität, Rolle und Aufgabe aus dem Pool.
+- `best_for` ist Entscheidungshilfe, kein Contract.
+- Sicherheitskritische Rollen (siehe `tier-override-policy.security-critical-roles`) NIE auf `free`, außer `allow-free-for-security: true`.
+- Ohne Runtime-Modell-Parameter ist dies **advisory**: statische Fallbacks gelten; keine erfundene Modellwahl.
+- Dokumentiere jede Wahl im Tracker: `model=<id> (source=<tier|free|preferred>, reason=<kurz>)`.
+{{#if ORCH_MODEL_ROUTING_DEGRADED}}
+> **Degradiert:** Dieser Provider hat keinen verifizierten Runtime-Modell-Parameter
+> (`runtime_model_override`). Die Auswahl ist Prompt-Guidance; das emittierte
+> Agent-Modell bleibt statisch.
+{{/if}}
+{{/if}}
 
 ## 5. Pre-delegation self-validation gate
 1. Agent fits the intent?

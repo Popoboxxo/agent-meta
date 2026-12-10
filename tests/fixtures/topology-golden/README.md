@@ -177,3 +177,12 @@ The twelve `orchestrator.*.md` fixtures were re-pinned line-for-line (same reaso
 the #1157 entry: an intentional, topology-independent prose change). Topology wording,
 the role-active/role-inactive fragment difference and the provenance pins are unchanged;
 `schema-property-paths.json` is unchanged (`auto_commit.*` is already exempt).
+
+Rebaseline (OMR-10 orchestrator §4a, 2026-12-10): template 8.15.0 -> 8.16.0
+(Minor: new optional, gated §4a model-routing section). The three equality-compared
+orchestrator goldens (`orchestrator.derived-primary.opencode.md`,
+`orchestrator.declared-primary.md`, `orchestrator.declared-subagent.md`) were
+regenerated via `render_orchestrator`; the diff is exactly the release pins
+(`version`/`generated-from`, plus the Opencode provenance comment). The masked-baseline
+comparisons (`orchestrator.unset-derived-subagent.*`) keep their frozen 8.11.1 pins and
+are untouched.

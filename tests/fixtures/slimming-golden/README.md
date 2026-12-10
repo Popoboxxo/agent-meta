@@ -330,3 +330,17 @@ meta tokens, the `{{PYTEST_BASETEMP}}` token, `model:` pins, the normalization t
 and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or whitelist was weakened.
 The `_GOLDEN_CORPUS_SHA256` gate in `tests/test_project_context_injection_render.py`
 and the AC-T4 digest were rebaselined with the same reason.
+
+## Diff manifest — OMR-10 orchestrator §4a + version rebaseline (2026-12-10)
+
+**Reason:** the orchestrator template gains the optional, gated section
+`## 4a. Model routing (orchestrator-decides)` (SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07,
+IC-6; wrapped in `{{#if ORCH_MODEL_ROUTING_DECIDES}}`) and a Minor version bump
+8.15.0 -> 8.16.0 (new optional section). This repository's own config sets no
+model-routing keys, so the section is inactive and the render is byte-identical
+except the two release pins (`version:`, `generated-from: …@8.16.0`). Rebaselined:
+`slimming-golden/orchestrator.md` (regenerated through the real per-role sync path
+plus the documented inverse ports) and `compact-golden/orchestrator.md` (regenerated
+through `test_orchestrator_compact_sections`'s renderer and normalization). Frozen
+meta tokens, the `{{PYTEST_BASETEMP}}` token, `model:` pins, the normalization table
+and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or whitelist was weakened.

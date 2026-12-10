@@ -13,6 +13,11 @@ branch survives) instead of keeping both ``{{#if}}`` branches. The two value
 variables (``ORCH_MODEL_FIXED``, ``ORCH_MODEL_POOL_BLOCK``) are never used as
 conditionals.
 
+The second half renders ``agents/1-generic/orchestrator.md`` itself: the
+``## 4a. Model routing (orchestrator-decides)`` section sits directly after §4
+and before §5, appears only under ``model-routing: orchestrator-decides`` and
+degrades loudly when the provider has no verified runtime model parameter.
+
 Run: python3 -m pytest tests/test_orchestrator_model_routing_render.py -q
 """
 from __future__ import annotations
@@ -24,15 +29,31 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts.lib.config import build_variables, load_config
+from scripts.lib.log import SyncLog
+from scripts.lib.providers import load_providers_config
 from scripts.lib.variables import (  # noqa: E402
     MODEL_POOL_LIMITS,
     _FALSE_DEFAULT_CONDITIONALS,
     _model_pool_block,
     _model_routing_flags,
     strip_inactive_conditional_blocks,
+    substitute,
 )
 
 _PROVIDER = "Alpha"
+
+_TEMPLATE = _REPO_ROOT / "agents" / "1-generic" / "orchestrator.md"
+_SLIMMING_GOLDEN = (
+    _REPO_ROOT / "tests" / "fixtures" / "slimming-golden" / "orchestrator.md"
+)
+
+#: Release pin of the template before this task's documented bump (Minor: a new
+#: optional section). Move it only together with a documented golden rebaseline.
+_PREVIOUS_ORCHESTRATOR_VERSION = "8.15.0"
+
+_SECTION_START = "## 4a. Model routing (orchestrator-decides)"
+_SECTION_END = "## 5. Pre-delegation self-validation gate"
 
 #: Boolean gates of the model-routing render state (IC-6). Exactly these are
 #: ``{{#if}}``-safe; the two value variables below never are.
@@ -182,3 +203,166 @@ def test_pool_truncates_full_budget():
     kept = pool.count("alpha-free-")
     assert kept < 40
     assert _truncation_count(pool) == 40 - kept
+
+
+# ---------------------------------------------------------------------------
+# Template render (IC-6): §4a between §4 and §5, gated, degrading loudly
+# ---------------------------------------------------------------------------
+
+
+def _routing_config(**orchestrator: object) -> dict:
+    """Repo config with explicit ``orchestrator`` routing overrides."""
+    config = load_config(_REPO_ROOT / ".meta-config" / "project.yaml")
+    merged = dict(config)
+    merged["orchestrator"] = {**(config.get("orchestrator") or {}), **orchestrator}
+    return merged
+
+
+def _render_template(
+    config: dict,
+    project_root: Path,
+    *,
+    provider: str = "Opencode",
+    provider_config: dict | None = None,
+) -> str:
+    """Substitute + strip the real orchestrator template for one provider."""
+    registry = (
+        provider_config
+        if provider_config is not None
+        else load_providers_config(_REPO_ROOT)
+    )
+    variables, _warnings = build_variables(config, _REPO_ROOT, project_root)
+    variables.update(_model_routing_flags(config, provider, registry))
+    rendered = substitute(
+        _TEMPLATE.read_text(encoding="utf-8"),
+        variables,
+        "orchestrator.md",
+        SyncLog(),
+    )
+    return strip_inactive_conditional_blocks(rendered, variables)
+
+
+def _section(text: str) -> str:
+    start = text.index(_SECTION_START)
+    end = text.index(_SECTION_END, start)
+    return text[start:end]
+
+
+def _template_version() -> str:
+    frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
+    match = re.search(r'^version:\s*"?([^"\n]+)"?', frontmatter, re.MULTILINE)
+    assert match, "orchestrator template has no frontmatter version"
+    return match.group(1)
+
+
+def _semver(version: str) -> tuple[int, int, int]:
+    major, minor, patch = version.split(".")
+    return int(major), int(minor), int(patch)
+
+
+def _pin_lines(text: str) -> str:
+    """Mask the two release pins so a golden diff shows body changes only."""
+    return re.sub(
+        r"^(version|generated-from):.*$", r"\1: <PIN>", text, flags=re.MULTILINE
+    )
+
+
+def test_section_absent_without_decides(tmp_path):
+    """Default routing (``static``) keeps the historic bytes: no §4a."""
+    rendered = _render_template(_routing_config(), tmp_path)
+
+    assert _SECTION_START not in rendered
+    assert "{{#if ORCH_MODEL_ROUTING_DECIDES}}" not in rendered
+    # The insertion point survives: §4 and §5 are both present and in order.
+    assert rendered.index("## 4. Developer tier selection") < rendered.index(
+        _SECTION_END
+    )
+
+
+def test_section_renders_pool_and_rules(tmp_path):
+    """``decides`` renders §4a between §4 and §5 with the real pool + rules."""
+    rendered = _render_template(
+        _routing_config(**{"model-routing": "orchestrator-decides"}), tmp_path
+    )
+
+    assert (
+        rendered.index("## 4. Developer tier selection")
+        < rendered.index(_SECTION_START)
+        < rendered.index(_SECTION_END)
+    )
+    section = _section(rendered)
+    assert "**Aktive Auswahlquellen:**" in section
+    # Opencode seeds every source in config/ai-providers.yaml.
+    assert "- tiers: " in section
+    assert "- free: " in section
+    assert "- preferred: " in section
+    for rule in (
+        "Wähle pro Delegation anhand von Komplexität, Rolle und Aufgabe aus dem Pool.",
+        "`best_for` ist Entscheidungshilfe, kein Contract.",
+        "`tier-override-policy.security-critical-roles`",
+        "Ohne Runtime-Modell-Parameter ist dies **advisory**",
+        "`model=<id> (source=<tier|free|preferred>, reason=<kurz>)`",
+    ):
+        assert rule in section
+    # No pin configured -> no fixed-model line.
+    assert "**Eigenes Modell (fixiert):**" not in section
+
+
+def test_section_renders_degraded_note(tmp_path, monkeypatch):
+    """A provider without a verified runtime model parameter degrades loudly."""
+    config = _routing_config(**{"model-routing": "orchestrator-decides"})
+    rendered = _render_template(config, tmp_path / "degraded", provider="Claude")
+
+    section = _section(rendered)
+    assert "> **Degradiert:**" in section
+    assert "`runtime_model_override`" in section
+    assert "Agent-Modell bleibt statisch" in section
+
+    from scripts.lib import surface_view
+
+    monkeypatch.setattr(
+        surface_view,
+        "resolve_runtime_model_capability",
+        lambda *args, **kwargs: {
+            "supported": True,
+            "verified_state": "VERIFIED-RUNTIME",
+        },
+    )
+    effective = _render_template(config, tmp_path / "effective", provider="Claude")
+    assert "> **Degradiert:**" not in _section(effective)
+
+
+def test_section_renders_fixed_model(tmp_path):
+    """A pin renders the resolved model ID in the fixed-model line."""
+    rendered = _render_template(
+        _routing_config(
+            **{"model-routing": "orchestrator-decides", "model": "balanced"}
+        ),
+        tmp_path,
+    )
+
+    section = _section(rendered)
+    assert "**Eigenes Modell (fixiert):** opencode-go/deepseek-v4.1-flash." in section
+
+
+def test_orchestrator_version_bumped(tmp_path):
+    """The template version is bumped and the golden tracks it exactly.
+
+    The golden comparison masks the ``version:`` / ``generated-from:`` pins, so
+    it proves the rebaseline moved nothing but those two release pins; the pin
+    assertions prove the golden is in lockstep with the template.
+    """
+    import tests.test_orchestrator_compact_sections as compact
+
+    version = _template_version()
+    assert _semver(version) > _semver(_PREVIOUS_ORCHESTRATOR_VERSION), (
+        "a template content change requires a version bump (conventions skill)"
+    )
+
+    golden = _SLIMMING_GOLDEN.read_text(encoding="utf-8")
+    assert f"version: {version}\n" in golden
+    assert f"generated-from: 1-generic/orchestrator.md@{version}\n" in golden
+
+    rendered, variables = compact._render_orchestrator(None, tmp_path / "orchestrator")
+    current = compact._normalize(rendered, variables)
+    assert _pin_lines(golden) == _pin_lines(current)
