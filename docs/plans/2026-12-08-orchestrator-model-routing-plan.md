@@ -1,13 +1,24 @@
 # Orchestrator Model Routing (OMR) Implementation Plan
 
-> Status: geplant · Rev. 2 (Plan-Review RVW-PLAN-1…23 eingearbeitet, 2026-12-08)
-> Branch: `feat/orchestrator-model-routing` (Branch-Guard: keine Änderungen direkt auf `main`)
+> Status: APPROVED (2026-12-10) · Rev. 2 (Plan-Review RVW-PLAN-1…23 eingearbeitet, 2026-12-08)
+> Branch: `feat/omr-1501` (gestapelt auf `feat/issue-batch-1106-1113-1278-1279-1349-1501-1518` / PR #1552; Branch-Guard: keine Änderungen direkt auf `main`)
 
 **Goal:** Eine orthogonale Orchestrator-Achse (`model-routing`, drei Auswahlquellen mit Ignore-Schaltern, Orchestrator-Modell-Pin, Runtime-Capability, Admin-UI) gemäß der approvten Spec umsetzen.
 **Architecture:** Datengetrieben über `project.yaml` → `orchestrator`, Provider-Registry und `provider-capabilities`; ein Resolver in `roles.py`, ein Render-Seam in `variables.py`/`agent_sync.py`, laute Degradation ohne verifizierten Runtime-Parameter. Kein Provider-Name im Syncer.
 **Tech Stack:** Python 3.9+ (stdlib + PyYAML), Markdown/YAML/JSON, pytest, bestehende Szenario-Suite.
 
 **Spec:** `docs/specs/2026-12-07-orchestrator-model-routing-spec.md` (`spec-id: SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07`)
+
+**Beschlossene Entscheidungen (User, 2026-12-10):**
+
+- **Q1 Gemini-Runtime-Tokens:** Probe im Plan vorsehen; `token_map: {}` bleibt vorerst (live unverifiziert, #860).
+- **Q2 Fallback-Reihenfolge:** Free vor Preferred (kostensicher).
+- **Q3 `payload.model_override`:** bleibt Teil des MVP (IC-8).
+- **Q4 `require-runtime-model-routing: true`:** wird NICHT eingeführt; WARNUNG statt ERROR bleibt Default-Verhalten.
+- **Q6 `model-catalog`:** Format-/Pattern-Prüfung überall; Catalog-Containment nur, wenn der Provider `model-catalog` deklariert.
+- **R1–R7:** mit den dokumentierten Defaults akzeptiert (keine zusätzlichen Maßnahmen in v1).
+
+**Hinweis Findings #1/#2 (Issue #1501):** laut Issue-AC in separaten PRs; nicht Teil dieses Branches (Follow-up).
 
 ## Global Constraints
 
