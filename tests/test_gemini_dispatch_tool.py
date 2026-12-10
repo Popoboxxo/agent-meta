@@ -176,13 +176,14 @@ def test_validate_prints_hint_for_gemini_cli_only(projects):
     cli_out, default_out = cli.stdout + cli.stderr, default.stdout + default.stderr
     assert _HINT in cli_out
     assert _HINT not in default_out
-    # #1430: the explicitly selected gemini-cli profile names a product that
-    # does not read the inherited Antigravity registration target -> the
-    # hook-target finding is an ERROR and --validate exits 1. The default
-    # surface (no profile selection) reports the same mismatch as WARNING,
-    # which never changes the exit code.
-    assert "[ERR] [hook-target]" in cli_out, cli_out[-1500:]
-    assert cli.returncode == 1
+    # #1430 PR C: both surfaces pin the hook-target severity behaviour. The
+    # selected gemini-cli profile is now consistent (it reads the hooks it
+    # registers), so no ERROR appears and --validate keeps exit 0. The default
+    # surface (no profile selection) still inherits the Antigravity protocol
+    # while naming the gemini-cli product -> WARNING, which never changes the
+    # exit code.
+    assert "[ERR] [hook-target]" not in cli_out, cli_out[-1500:]
+    assert cli.returncode == 0
     assert "[WRN] [hook-target]" in default_out, default_out[-1500:]
     assert default.returncode == 0
     assert "fanout.dispatch-tool-missing" not in cli_out + default_out
