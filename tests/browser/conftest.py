@@ -84,3 +84,18 @@ def browser_ctx(admin_server):
         finally:
             ctx.close()
             browser.close()
+
+
+@pytest.fixture
+def page(browser_ctx):
+    """Function-scoped Page: one fresh tab per test, closed afterwards.
+
+    Replaces the hand-rolled ``page = ctx.new_page(); try/finally: page.close()``
+    boilerplate that used to live in every test.
+    """
+    ctx, _base = browser_ctx
+    pg = ctx.new_page()
+    try:
+        yield pg
+    finally:
+        pg.close()
