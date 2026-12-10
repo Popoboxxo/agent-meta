@@ -478,3 +478,49 @@ def check_legacy_artifact_present(
                     f"{provider}: legacy artifact '{rel}' is still present and is no longer read",
                     "delete the file (it is not removed automatically)"))
     return findings
+
+
+# ---------------------------------------------------------------------------
+# context.agent-description-budget (#1244 Pkt 2) -- advisory, no cap
+# ---------------------------------------------------------------------------
+
+def check_agent_description_budget(
+    project_root: Path,
+    active_providers: Sequence[str],
+    capabilities: Mapping[str, Mapping],
+    active_set,
+) -> list:
+    """``context.agent-description-budget``: report the always-on description index (WARN).
+
+    Agent descriptions are injected into every session; role bodies are lazy.
+    The check reports each provider's description total and its largest
+    offenders, so the roster stays a visible lever (#1244). By decision (user
+    scope 2026-12-09) it is advisory: no hard cap, never an ERROR, never fails
+    a sync.
+
+    Measured 2026-12-10 in this repo (58 rendered roles per provider, parsed
+    description scalars): 7,895 B total; largest offenders developer 220 B,
+    copilot-expert 189 B, gemini-expert 187 B, mammouth-expert 182 B,
+    claude-expert 178 B.
+    """
+    from ..agent_report import description_budget, measure_description_index
+
+    root = Path(project_root)
+    findings = []
+    for provider in active_providers:
+        caps = capabilities.get(provider) or {}
+        agents_dir = caps.get("agents_dir")
+        if not agents_dir:
+            continue
+        index = measure_description_index(
+            root / agents_dir, caps.get("agent_ext") or ".md")
+        if not index:
+            continue
+        budget = description_budget(index)
+        offenders = ", ".join(f"{role} {size} B" for role, size in budget["top"])
+        findings.append(_warn(
+            "context.agent-description-budget", str(agents_dir),
+            f"{provider}: {budget['roles']} agent descriptions total {budget['bytes']} B; "
+            f"largest: {offenders}",
+            "shorten long descriptions -- they are always-on, the role body is lazy"))
+    return findings
