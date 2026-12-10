@@ -659,7 +659,11 @@ jobs:
   # which degrades the split towards a count split.
   refresh-durations:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    # 24.04, not ubuntu-latest: the `subprocess-39` scope sets up Python 3.9,
+    # which actions/setup-python does not provide for Ubuntu 26.04 (observed in
+    # dispatch run 48495341577: "version '3.9' ... not found for Ubuntu 26.04").
+    # The subprocess-shard job runs 3.9 on 24.04 for the same reason.
+    runs-on: ubuntu-24.04
     # One unserialised full suite on a 2-core runner. The first dispatch
     # (run 42493197179) was cancelled at exactly this ceiling, so 60 was too
     # tight: the same work spread over the three `test` shards already needs
