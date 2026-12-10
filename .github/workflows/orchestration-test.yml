@@ -552,6 +552,11 @@ jobs:
   #     the artifact contents to `.test_durations` on main by hand;
   #   * a stale or missing baseline only affects balance, never pass/fail.
   # Refresh after a suite-size change (test modules added or removed).
+  # `--clean-durations` drops entries for tests that no longer exist, so the
+  # committed baseline does not accumulate stale weights across refreshes.
+  # The committed file must be the full artifact of this run, not a sample:
+  # pytest-split gives every test without an entry the average known duration,
+  # which degrades the split towards a count split.
   refresh-durations:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -581,6 +586,7 @@ jobs:
         run: >-
           python -m pytest tests/ -q -n 2 --dist loadfile --run-slow
           --store-durations --durations-path=.test_durations
+          --clean-durations
           --durations=20 -ra
 
       - name: Upload baseline

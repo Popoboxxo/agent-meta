@@ -103,10 +103,14 @@ Deshalb:
   handgepflegter Inhalt; Tests ohne Eintrag erhalten die Durchschnittsdauer
   der bekannten Einträge.
 - Auffrischen: `orchestration-test.yml` per `workflow_dispatch` starten. Der
-  Job `refresh-durations` fährt die volle Suite mit `--store-durations`, lädt
-  `.test_durations` als Artefakt hoch; das Artefakt wird über die Datei
-  committet. Nach jeder Änderung der Suite-Größe (Testdateien dazu/entfernt)
-  erneut erzeugen.
+  Job `refresh-durations` fährt die volle Suite mit `--store-durations
+  --clean-durations`, lädt `.test_durations` als Artefakt hoch; das Artefakt
+  wird über die Datei committet. `--clean-durations` entfernt Einträge für
+  nicht mehr vorhandene Tests, damit die Datei nicht über die Jahre
+  veraltet. Nach jeder Änderung der Suite-Größe (Testdateien dazu/entfernt)
+  erneut erzeugen. Integritäts-Guards: `tests/test_test_durations_baseline.py`
+  (valides JSON, endliche positive Dauern, keine Einträge für gelöschte
+  Testdateien, Producer-Vertrag).
 - Fehlt die Datei, schneidet der Rest-Split nach Testanzahl. Kaputtes JSON
   validiert der `test`-Job vor dem Split, meldet es per Notice und fällt
   ebenfalls auf den Count-Split zurück (kein stiller pytest-split-Crash).
@@ -361,7 +365,7 @@ prüfbar. Inhaltliche Abdeckung je Szenario: `tests/scenarios/registry.md`.
 | `orchestration-test.yml` → `changes` | Docs-only-PR-Filter (`run_tests`); ein manueller Dispatch schaltet die Suiten ab, damit nur `refresh-durations` läuft | – |
 | `orchestration-test.yml` → `test` | Erst der Heavy-Fixture-Slice des Shards (5 / 4 / 8 explizit platzierte, setup-dominierte Dateien, 121 / 101 / 224 Tests), dann der Rest der Suite ohne die 32 explizit platzierten Dateien; Python 3.12 auf allen drei Shards, Python 3.9 nur auf Shard 1, Timeout 45 min. Der Rest wird per `--splitting-algorithm=least_duration` gegen `.test_durations` geschnitten, sobald die Datei existiert, sonst per Count-Split | `-n 2 --dist loadfile`, Rest zusätzlich `--splits 3` |
 | `orchestration-test.yml` → `subprocess-shard` | `SUBPROCESS_SHARD_1..3` (8 / 5 / 6 Module, 140 / 190 / 190 Tests) auf Python 3.9 und 3.12, Timeout 45 min. Zusätzlich auf **3.9 / Shard 1** der ehemalige `compat-311`-Satz (TOML-Boundary + Code-Hygiene, u. a. `test_provider_matrix_sync.py`, `test_sync_validation_gate.py`) — `tomli` liegt unter 3.11, dort kann die Grenze regressieren | `-n 0` |
-| `orchestration-test.yml` → `refresh-durations` | Nur bei `workflow_dispatch`: kompletter Suite-Lauf mit `--store-durations`, Baseline wird als Artefakt hochgeladen (kein Push, Workflow bleibt auf `contents: read`) | `-n 2 --dist loadfile` |
+| `orchestration-test.yml` → `refresh-durations` | Nur bei `workflow_dispatch`: kompletter Suite-Lauf mit `--store-durations --clean-durations`, Baseline wird als Artefakt hochgeladen (kein Push, Workflow bleibt auf `contents: read`) | `-n 2 --dist loadfile` |
 | `validate.yml` → `changes` | Pfad-Filter `run_scenarios`: Scenarios werden für PRs übersprungen, die nur `docs/`, `tests/` (außer `tests/scenarios/`), `.github/` oder `*.md` anfassen | – |
 | `validate.yml` → `scenarios` | `tests/scenarios/run.sh` in 4 Shards | kein pytest |
 | `validate.yml` → `validate` | Sync-Output erzeugen, Drift-Gate, `--validate`, Frontmatter-Lint | kein pytest |
