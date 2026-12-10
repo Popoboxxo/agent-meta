@@ -7,19 +7,25 @@ clamped and statuses are normalized to the canonical vocabulary. That keeps the
 store free of prompts, environment identifiers and file contents (AC-1357.1).
 
 Leaf-ish module: standard library plus the shared identity helper
-``lib.plan_identity`` and the progress path resolver ``lib.progress_paths``.
-No provider-specific code lives here.
+``lib.plan_identity``, the progress path resolver ``lib.progress_paths`` and
+the atomic writer ``lib.io``. No provider-specific code lives here.
 """
 from __future__ import annotations
 
+import json
+import logging
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
 
+from lib.io import write_atomic
 from lib.plan_identity import make_task_ref
 from lib.progress_paths import resolve_progress_paths
+
+_logger = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 1
 STATE_SUBDIR = "runs"  # <progress_dir>/runs/<scope>.json
@@ -337,3 +343,154 @@ def validate_event(event: ProgressEvent) -> List[str]:
     if _has_oversized_field(event):
         findings.append("field-too-long")
     return findings
+
+
+# --------------------------------------------------------------------------
+# Snapshot store (IC-3, part 2): map envelope, tolerant read, atomic merge.
+# --------------------------------------------------------------------------
+
+EVENTS_KEY = "events"
+
+
+def _warn(log: object, message: str) -> None:
+    """Emit ``message`` through ``log.warning`` when ``log`` provides it.
+
+    Never raises: a missing or minimal log object simply swallows the
+    warning. The message text is the stable, greppable contract.
+    """
+    warning = getattr(log, "warning", None)
+    if callable(warning):
+        warning(message)
+
+
+def _now_iso() -> str:
+    """Current UTC timestamp in ISO-8601 (the store's ``updated_at``/``ts``)."""
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _read_envelope(path: Path, log: object = None) -> Tuple[int, dict]:
+    """Return ``(schema_version, events)`` from ``path``; never raises.
+
+    A missing file is silently empty. An unreadable or unparseable store
+    warns ``progress: unreadable store`` and is treated as empty, so the next
+    merge can overwrite the damage. The schema-version *gate* is added in
+    IC-3, part 3; this helper already surfaces the version for it.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return SCHEMA_VERSION, {}
+    except (OSError, UnicodeDecodeError):
+        _warn(log, "progress: unreadable store")
+        return SCHEMA_VERSION, {}
+    try:
+        data = json.loads(text)
+    except ValueError:
+        _warn(log, "progress: unreadable store")
+        return SCHEMA_VERSION, {}
+    if not isinstance(data, dict):
+        _warn(log, "progress: unreadable store")
+        return SCHEMA_VERSION, {}
+    stored = data.get(EVENTS_KEY)
+    if stored is None:
+        stored = {}
+    if not isinstance(stored, dict):
+        _warn(log, "progress: unreadable store")
+        stored = {}
+    version = data.get("schema_version", SCHEMA_VERSION)
+    if isinstance(version, bool) or not isinstance(version, int):
+        version = SCHEMA_VERSION
+    return version, stored
+
+
+def _write_envelope(
+    path: Path, scope_id: str, schema_version: int, events: dict
+) -> None:
+    """Serialize the map envelope and write it atomically (LF, sorted keys)."""
+    envelope = {
+        "schema_version": schema_version,
+        "scope_id": scope_id,
+        "updated_at": _now_iso(),
+        "events": events,
+    }
+    write_atomic(
+        path,
+        json.dumps(envelope, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+    )
+
+
+def merge_progress(
+    project_root: Path,
+    events: Iterable[ProgressEvent],
+    *,
+    scope_id: Optional[str] = None,
+    session_id: Optional[str] = None,
+    plan_id: Optional[str] = None,
+    config: Optional[dict] = None,
+    progress_root: Optional[Path] = None,
+    log: object = None,
+) -> int:
+    """Merge ``events`` into the scoped snapshot; return how many were written.
+
+    Never raises and never invents a scope: without ``scope_id``/``session_id``
+    /``plan_id`` it warns ``progress: no scope``, writes nothing and returns
+    ``0``. Events without a task id are skipped, an empty ``ts`` is stamped,
+    and the map key is :meth:`ProgressEvent.key` (last value wins). A corrupt
+    store is read as empty and overwritten; an ``OSError`` on write warns
+    ``progress: write failed`` and returns ``0``.
+
+    The O_EXCL lock, stale expiry and schema gate wrap this read-modify-write
+    in IC-3, parts 3/4; the helpers above keep those seams explicit.
+    """
+    resolved = scope_id or resolve_scope_id(session_id=session_id, plan_id=plan_id)
+    if not resolved:
+        _warn(log, "progress: no scope")
+        return 0
+
+    pending: List[ProgressEvent] = []
+    for event in events or ():
+        if not event.task_id.strip():
+            continue
+        pending.append(event if event.ts else replace(event, ts=_now_iso()))
+    if not pending:
+        return 0
+
+    path = scope_file(project_root, resolved, config=config, progress_root=progress_root)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        schema_version, stored = _read_envelope(path, log)
+        merged = dict(stored)
+        for event in pending:
+            merged[event.key()] = event.to_dict()
+        _write_envelope(path, resolved, schema_version, merged)
+    except OSError:
+        _warn(log, "progress: write failed")
+        return 0
+    return len(pending)
+
+
+def read_progress(
+    project_root: Path,
+    *,
+    scope_id: Optional[str] = None,
+    config: Optional[dict] = None,
+    progress_root: Optional[Path] = None,
+) -> List[ProgressEvent]:
+    """Read one scoped snapshot; missing, corrupt or unscoped input is ``[]``.
+
+    A single scope file for now: cross-scope aggregation for ``scope_id=None``
+    is IC-3, part 3, so an unscoped read warns ``progress: no scope`` and
+    returns nothing rather than mixing runs. Corrupt entries are dropped by
+    :meth:`ProgressEvent.from_dict`, which never raises.
+    """
+    if not scope_id:
+        _warn(_logger, "progress: no scope")
+        return []
+    path = scope_file(project_root, scope_id, config=config, progress_root=progress_root)
+    _, stored = _read_envelope(path, _logger)
+    events: List[ProgressEvent] = []
+    for raw in stored.values():
+        event = ProgressEvent.from_dict(raw)
+        if event is not None:
+            events.append(event)
+    return events
