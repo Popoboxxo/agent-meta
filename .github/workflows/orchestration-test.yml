@@ -30,6 +30,11 @@ name: Orchestration Tests
 #     job. This is where the 3.9 floor is fully exercised.
 #   - `refresh-durations`: manual (`workflow_dispatch`) producer of the
 #     `.test_durations` baseline; uploads an artifact, never pushes.
+#   - Slow tier: a test with a MEASURED duration > 60 s is registered in
+#     tests/slow_tier.py and skipped locally unless `--run-slow` is passed
+#     (`-m slow` alone does not lift the skip). The tier is opt-in locally,
+#     while CI always passes `--run-slow` -- every pytest call below does, so
+#     no CI job loses slow tests (guarded by tests/test_slow_tier.py).
 #
 # Runner-minute budget (measured on run 42488240635, main, 2026-11-08):
 #   before: 15 jobs / 245 runner-minutes / 32.5 min wall. Long pole was
@@ -378,7 +383,7 @@ jobs:
         timeout-minutes: 15
         run: |
           python -m pytest ${{ steps.partition.outputs.heavy }} \
-            -q -n 2 --dist loadfile --durations=10 -ra \
+            -q -n 2 --dist loadfile --durations=10 -ra --run-slow \
             2>&1 | tee "$RUNNER_TEMP/pytest-${{ matrix.python-version }}-${{ matrix.shard }}.log"
 
       # Everything not explicitly placed is split by measured duration when a
@@ -423,7 +428,7 @@ jobs:
             ${{ steps.partition.outputs.ignore }} \
             "${durations[@]}" \
             --splits 3 --group ${{ matrix.shard }} \
-            --durations=10 -ra \
+            --durations=10 -ra --run-slow \
             2>&1 | tee -a "$RUNNER_TEMP/pytest-${{ matrix.python-version }}-${{ matrix.shard }}.log"
 
       # Diagnosis on abort: a step timeout or cancellation must not leave the
@@ -511,7 +516,7 @@ jobs:
           for module in $modules; do
             echo "  $module"
           done
-          python -m pytest $modules -n 0 -v --tb=short -ra --durations=10
+          python -m pytest $modules -n 0 -v --tb=short -ra --durations=10 --run-slow
 
       # The TOML boundary + code-hygiene set that used to be its own
       # `compat-311` job (9.6 min of a 245 runner-minute run, for nine files).
@@ -522,7 +527,7 @@ jobs:
       - name: TOML boundary + code hygiene (3.9 only)
         if: matrix.python-version == '3.9' && matrix.shard == 1
         run: >-
-          python -m pytest -q -n 0
+          python -m pytest -q -n 0 --run-slow
           tests/test_toml_writer.py
           tests/test_provider_toml_transform.py
           tests/test_provider_matrix_sync.py
@@ -574,7 +579,7 @@ jobs:
 
       - name: Run full suite and record per-test durations
         run: >-
-          python -m pytest tests/ -q -n 2 --dist loadfile
+          python -m pytest tests/ -q -n 2 --dist loadfile --run-slow
           --store-durations --durations-path=.test_durations
           --durations=20 -ra
 

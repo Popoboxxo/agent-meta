@@ -27,11 +27,10 @@ file's T5 matrix is deliberately in-process-cheap, while this test pays for a
 full ``--validate``. Keeping the two run profiles apart keeps the fast matrix
 fast.
 
-Runtime: ~26 s (one full ``--validate``). The repository defines no ``slow`` /
-integration pytest marker (no ``pytest.ini``, no ``[tool.pytest]`` section and
-no test marks itself), so this test is intentionally unmarked rather than
-inventing a marker that a default run would then silently skip -- a skipped
-guard is exactly the residual the reviewer rejected.
+Runtime: ~26 s (one full ``--validate``), below the 60 s threshold of the
+``slow`` pytest marker (``tests/slow_tier.py``), so this test stays
+intentionally unmarked: a slow-marked guard would be skipped in the default
+local run, and a skipped guard is exactly the residual the reviewer rejected.
 
 Run: python3 -m pytest -q tests/test_shared_skills_wiring.py \
         --basetemp=/var/tmp/pytest-1427-t5wire

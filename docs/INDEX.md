@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-09 — 528 Dateien unter `docs/`, davon 509 Markdown-Dateien.
+- Stand: 2026-12-09 — 530 Dateien unter `docs/`, davon 511 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -254,6 +254,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-09-minimal-config-placeholders-spec.md](specs/2026-12-09-minimal-config-placeholders-spec.md) | Minimal-Config-Platzhalter im Root-Kontext (#1517) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-subagent-depth-stale-spec.md](specs/2026-12-09-subagent-depth-stale-spec.md) | Subagent-Depth bleibt bei Re-Sync veraltet (#1519) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-subagent-write-scope-spec.md](specs/2026-12-09-subagent-write-scope-spec.md) | Subagent-Schreibbereiche (Permission-Profil) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
+| [specs/2026-12-09-test-suite-slow-tier-spec.md](specs/2026-12-09-test-suite-slow-tier-spec.md) | Test-Suite Slow Tier (#1362) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 
 ### 2026-09
 
