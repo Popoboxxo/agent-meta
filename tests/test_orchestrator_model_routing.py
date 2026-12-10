@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from scripts.lib import roles
+from scripts.lib.errors import SyncError
 from scripts.lib.roles import (
     _KNOWN_TIERS,
     _SOURCE_TOKENS,
@@ -431,14 +432,142 @@ def test_pinned_orchestrator_skips_collector_fallback():
     # No pin: the orchestrator takes the collector fallback like any role.
     assert _resolve(role="orchestrator", provider_config=provider_config) == _FREE_MODEL
 
-    # An effective pin suppresses the fallback (never a pinned silent choice).
+    # An effective pin suppresses the fallback (never a pinned silent choice):
+    # the concrete pin is returned verbatim, never the free pool.
     assert (
         _resolve(
             role="orchestrator",
             provider_config=provider_config,
-            orchestrator={"model": "balanced"},
+            orchestrator={"model": "synthetic/pinned-id"},
         )
-        == ""
+        == "synthetic/pinned-id"
+    )
+
+
+# --------------------------------------------------------------------------
+# Orchestrator model pin — stage 0 (IC-4, AC-7)
+# --------------------------------------------------------------------------
+
+def test_pin_wins_over_inherit_and_override_all(monkeypatch):
+    provider_config = _provider_config(
+        model_tiers={"balanced": _TIER_MODEL}, free=[_FREE_MODEL]
+    )
+    config = {
+        "tier-preset": "Empty",
+        "tier-presets": {"Empty": {}},
+        "orchestrator": {"model": "balanced"},
+        "model-override-all": {_PROVIDER: "synthetic/override-all"},
+        "model-inherit-main-chat": {_PROVIDER: True},
+    }
+
+    def _resolve_config(project_config: dict) -> str:
+        return roles.resolve_model(
+            "orchestrator",
+            project_config,
+            _REPO_ROOT,
+            provider=_PROVIDER,
+            provider_config=provider_config,
+        )
+
+    # Control: without the pin override-all wins; inherit alone yields "".
+    no_pin = {key: value for key, value in config.items() if key != "orchestrator"}
+    assert _resolve_config(no_pin) == "synthetic/override-all"
+    inherit_only = {key: value for key, value in no_pin.items() if key != "model-override-all"}
+    assert _resolve_config(inherit_only) == ""
+
+    # The pin bypasses both stages and is formatted exactly once.
+    calls: list[str] = []
+    original = roles.apply_model_format
+
+    def counting_apply(model: str, provider_config: dict | None, provider: str) -> str:
+        calls.append(model)
+        return original(model, provider_config, provider)
+
+    monkeypatch.setattr(roles, "apply_model_format", counting_apply)
+    assert _resolve_config(config) == _TIER_MODEL
+    assert calls == [_TIER_MODEL]
+
+
+def test_tier_pin_resolves_under_ignore_tiers():
+    provider_config = _provider_config(
+        model_tiers={"balanced": _TIER_MODEL}, free=[_FREE_MODEL]
+    )
+
+    # ignore-tiers would hand the role to the collector fallback ...
+    assert (
+        _resolve(
+            role="orchestrator",
+            orchestrator={"ignore-tiers": True},
+            provider_config=provider_config,
+        )
+        == _FREE_MODEL
+    )
+    # ... but the pin resolves through the provider tier table regardless.
+    assert (
+        _resolve(
+            role="orchestrator",
+            orchestrator={"model": "balanced", "ignore-tiers": True},
+            provider_config=provider_config,
+        )
+        == _TIER_MODEL
+    )
+
+
+def test_unresolved_pin_raises_sync_error():
+    # A free collector exists, yet an unmapped tier pin never falls back to it.
+    provider_config = _provider_config(model_tiers={}, free=[_FREE_MODEL])
+    with pytest.raises(SyncError, match="orchestrator-model.unresolved"):
+        _resolve(
+            role="orchestrator",
+            orchestrator={"model": "balanced"},
+            provider_config=provider_config,
+        )
+
+
+def test_free_pin_with_ignored_source_raises():
+    provider_config = _provider_config(free=[_FREE_MODEL], preferred=[_PREFERRED_MODEL])
+
+    with pytest.raises(SyncError, match="orchestrator-model.ignored-source"):
+        _resolve(
+            role="orchestrator",
+            orchestrator={"model": "free", "ignore-free": True},
+            provider_config=provider_config,
+        )
+    # A non-ignored source pin resolves to the collector entry.
+    assert (
+        _resolve(
+            role="orchestrator",
+            orchestrator={"model": "free"},
+            provider_config=provider_config,
+        )
+        == _FREE_MODEL
+    )
+
+
+def test_pin_not_applied_to_worker_roles():
+    provider_config = _provider_config(
+        model_tiers={"balanced": _TIER_MODEL, "fast": "synthetic/fast"}
+    )
+    orchestrator = {"model": "balanced"}
+
+    # Worker roles keep their own resolution, the pin never leaks into them.
+    assert (
+        _resolve(
+            role="developer",
+            token="fast",
+            orchestrator=orchestrator,
+            provider_config=provider_config,
+        )
+        == "synthetic/fast"
+    )
+    assert (
+        _resolve(
+            role="tester",
+            token="synthetic/concrete",
+            orchestrator=orchestrator,
+            provider_config=provider_config,
+        )
+        == "synthetic/concrete"
     )
 
 

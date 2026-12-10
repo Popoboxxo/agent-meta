@@ -14,6 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
+from .errors import SyncError
 from .io import _load_yaml_or_json
 from .providers import provider_has_capability
 
@@ -613,6 +614,67 @@ def _collector_fallback(
     return chosen
 
 
+def _resolve_orchestrator_pin(
+    role: str,
+    project_config: dict,
+    provider: str,
+    provider_config: dict,
+    log: Optional["SyncLog"] = None,
+) -> str | None:
+    """Stage 0 of the model resolution (IC-4): the orchestrator model pin.
+
+    Returns ``None`` when no pin applies (any worker role, or an empty pin) so
+    the caller continues with the normal stages. The effective pin
+    (``provider-overrides.<P>.model`` > ``orchestrator.model``) is resolved as a
+    tier, legacy alias or concrete model ID, independently of ``ignore-tiers``
+    and of the collector fallback, and bypasses ``model-override-all`` /
+    ``model-inherit-main-chat``.
+
+    Raises :class:`SyncError` when the pin resolves to ``""``
+    (``orchestrator-model.unresolved``) or selects an ignored collector
+    (``orchestrator-model.ignored-source``). This is defense-in-depth for
+    callers outside ``load_config`` (unit tests, admin server); the load-time
+    owner of the error codes stays the IC-5 validation.
+    """
+    if role != ORCHESTRATOR_ROLE:
+        return None
+    project_config = project_config or {}
+    pin = str(resolve_routing_scope(project_config, provider).get("model") or "")
+    if not pin:
+        return None
+    provider_config = provider_config or {}
+
+    if pin in _SOURCE_TOKENS:
+        collectors = resolve_model_collectors(provider, provider_config, project_config)
+        if (collectors.get("ignore") or {}).get(pin):
+            raise SyncError(
+                f"orchestrator-model.ignored-source: orchestrator pin '{pin}' "
+                f"selects an ignored collector for provider '{provider}'"
+            )
+        # Collector entries already carry the provider model-format (IC-4), so
+        # no second application is needed on this path.
+        resolved = _resolve_tier_to_model(pin, provider, provider_config, project_config)
+        if not resolved:
+            raise SyncError(
+                f"orchestrator-model.unresolved: orchestrator pin '{pin}' "
+                f"resolves to no model for provider '{provider}'"
+            )
+        if log:
+            log.debug(f"{provider}/{role}", f"Orchestrator pin '{pin}' resolved to: {resolved}")
+        return resolved
+
+    resolved = _resolve_tier_to_model(pin, provider, provider_config, project_config)
+    if not resolved:
+        raise SyncError(
+            f"orchestrator-model.unresolved: orchestrator pin '{pin}' resolves "
+            f"to no model for provider '{provider}'"
+        )
+    resolved = apply_model_format(resolved, provider_config, provider)
+    if log:
+        log.debug(f"{provider}/{role}", f"Orchestrator pin '{pin}' resolved to: {resolved}")
+    return resolved
+
+
 def resolve_model(
     role: str,
     project_config: dict,
@@ -626,12 +688,19 @@ def resolve_model(
     Thin wrapper around :func:`_resolve_model_raw` that enforces the emission
     contract shared by every provider (config-driven, no provider-name branch):
 
+    * stage 0: the orchestrator model pin (:func:`_resolve_orchestrator_pin`)
+      short-circuits every other stage for the orchestrator role;
     * a raw tier token never leaves the resolver — it is routed through the tier
       resolver once (`_resolve_tier_to_model`); a still-unresolvable tier yields
       ``""`` so no ``model:`` field is injected;
     * the provider's ``model-format`` is applied exactly once via
       :func:`apply_model_format`.
     """
+    pin_resolved = _resolve_orchestrator_pin(
+        role, project_config, provider, provider_config or {}, log
+    )
+    if pin_resolved is not None:
+        return pin_resolved
     resolved = _resolve_model_raw(
         role, project_config, agent_meta_root,
         provider=provider, provider_config=provider_config, log=log,
