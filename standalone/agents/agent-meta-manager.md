@@ -405,7 +405,7 @@ Wo das Runtime-Gate konfiguriert und dokumentiert ist:
 | Surface | `config/ai-providers.yaml` → `surface-has-plugins` / `surface-plugin-protocols` | v2 löst auf Tier `plugin` auf |
 | Projekt | `.meta-config/project.yaml` → `runtime-gate.plugin-mode` | `observe` \| `enforce` — **nur deklarativ** |
 | Projekt | `.meta-config/project.yaml` → `orchestrator.require-runtime-gate` | `true` macht aus der `advisory`-Warnung im Strict-Check einen ERROR |
-| Artefakt | `.opencode/plugins/agent-meta-runtime-gate.js` + `.agent-meta-managed` | generiert von `scripts/lib/runtime_gate.py::sync_runtime_gate_plugins` |
+| Artefakt | `<plugin_dir>/agent-meta-runtime-gate<plugin_ext>` + `.agent-meta-managed` | `plugin_dir`/`plugin_ext` stammen aus `config/ai-providers.yaml`; generiert von `scripts/lib/runtime_gate.py::sync_runtime_gate_plugins` |
 
 Doku: `docs/providers/opencode.md` (Gate-Plugin-Abschnitt), `docs/concepts/runtime-gate-tiers.md`, Specs `docs/specs/2026-09-13-opencode-runtime-gate-design.md` und `docs/specs/2026-12-07-opencode-gate-deny-spec.md`.
 

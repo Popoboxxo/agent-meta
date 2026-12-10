@@ -402,6 +402,18 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   digest were rebaselined with the same reason (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
 
+* Issue #1256 follow-up (provider-agnostic §10f): the ``templates.provider-literal``
+  check (IC-32) flagged the provider-specific plugin path in the §10f artifact
+  row. The row now reads ``<plugin_dir>/agent-meta-runtime-gate<plugin_ext>`` and
+  names ``plugin_dir``/``plugin_ext`` as provider-config keys; the
+  ``.agent-meta-managed`` index mention and the generator reference stay. Version
+  stays ``2.0.3``. One golden changed: ``agent-meta-manager.md`` -- the diff is
+  exactly that one table line (no frontmatter pin change). Frozen meta tokens,
+  the ``model:`` pin, the declared normalization region, ``_GOLDEN_ROLE_COUNT``
+  (58) and every other golden are unchanged; no assertion or whitelist was
+  weakened. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest were rebaselined with
+  the same reason (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """
