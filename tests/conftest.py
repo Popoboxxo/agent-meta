@@ -36,6 +36,16 @@ _SCRIPTS_DIR = _AGENT_META_ROOT / "scripts"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+# The tests directory itself -- appended, never inserted first, so a test
+# helper can never shadow a stdlib module. Needed so `slow_tier` imports both
+# in a normal run and when this file is loaded by path
+# (tests/test_basetemp_guard.py).
+_TESTS_DIR = Path(__file__).resolve().parent
+if str(_TESTS_DIR) not in sys.path:
+    sys.path.append(str(_TESTS_DIR))
+
+from slow_tier import apply_slow_tier, register_slow_marker  # noqa: E402
+
 
 def _load_all_providers():
     """Provider names from the registry, or a loud failure (no fallback).
@@ -99,12 +109,26 @@ def basetemp_inside_repo(config):
     return _is_within(effective_basetemp(config), _AGENT_META_ROOT)
 
 
+def pytest_addoption(parser):
+    """Register the slow-tier switch (issue #1362)."""
+    parser.addoption(
+        "--run-slow",
+        action="store_true",
+        default=False,
+        help=(
+            "run tests marked slow (measured > 60 s); CI passes this, "
+            "the default local run skips them"
+        ),
+    )
+
+
 def pytest_configure(config):
     """Default the test-only fsync opt-out; warn when basetemp is in the repo.
 
     ``setdefault`` keeps an explicitly exported ``AGENT_META_FSYNC`` (e.g. CI
     ``=1``) untouched, and subprocesses inherit the value.
     """
+    register_slow_marker(config)
     os.environ.setdefault("AGENT_META_FSYNC", "0")
     if not basetemp_inside_repo(config):
         return
@@ -119,6 +143,11 @@ def pytest_configure(config):
         ),
         stacklevel=2,
     )
+
+
+def pytest_collection_modifyitems(config, items):
+    """Skip slow items unless ``--run-slow`` was passed (issue #1362)."""
+    apply_slow_tier(items, run_slow=config.getoption("run_slow"))
 
 
 @pytest.fixture(autouse=True)

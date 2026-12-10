@@ -11,7 +11,7 @@
 ```bash
 scripts/ci-local.sh          # smoke: Venv in .tmp/ci-venv + sync.py --validate
 scripts/ci-local.sh full     # zusätzlich pytest -n 2 --dist loadfile (wie CI)
-PYTHONNOUSERSITE=1 python3 -m pytest -q -n 2 --dist loadfile   # manuell, CI-Flags
+PYTHONNOUSERSITE=1 python3 -m pytest -q -n 2 --dist loadfile   # manuell, CI-Flags ohne --run-slow
 python3 -m pytest -q -n 0 tests/test_sync_validation_gate.py   # ein Modul seriell
 ```
 
@@ -110,6 +110,48 @@ Deshalb:
 - Fehlt die Datei, schneidet der Rest-Split nach Testanzahl. Kaputtes JSON
   validiert der `test`-Job vor dem Split, meldet es per Notice und fällt
   ebenfalls auf den Count-Split zurück (kein stiller pytest-split-Crash).
+
+## Slow-Tier: `--run-slow`
+
+Tests mit **gemessener** Laufzeit über 60 s können als `slow` markiert werden.
+Der Standardlauf überspringt sie (Skip, kein Deselect — die Sammelzahl bleibt
+sichtbar), `--run-slow` hebt den Skip auf. `-m slow` allein hebt ihn **nicht**
+auf: `--run-slow` ist der einzige Schalter. CI übergibt `--run-slow` an jeden
+pytest-Aufruf, kein CI-Job verliert Slow-Tests (Guard:
+`tests/test_slow_tier.py`).
+
+Auswahlregel: nur **gemessene** Dauern > 60 s, nie geschätzt; eine
+Per-Test-Messung ist bisher nicht erfasst. Heavy-Fixture-Kosten sind
+modul-scoped Setup (40–260 s pro Modul, dem ersten Test des Moduls
+zugerechnet), daher entscheidet eine Per-Test-Messung an einer begrenzten
+Auswahl — das Befüllen der Registry daraus ist ein Follow-up.
+`.test_durations` ist dafür **keine** Quelle: die Datei deckt nur den
+Rest-Split ab (Heavy-Fixture- und Subprozess-Module sind ausgeschlossen), ihr
+größter Eintrag der Baseline 2026-12-08 ist 32,75 s.
+
+Registrierung in `tests/slow_tier.py`:
+
+- `SLOW_TEST_NODEIDS`: Modulpfad (`tests/test_x.py`), Test-ID
+  (`tests/test_x.py::test_y`, matcht alle Parametrisierungen dieses Tests)
+  oder vollständige exakte Nodeid (`tests/test_x.py::test_y[case-1]`). Ein
+  Teil-Präfix in eine Parametrisierung hinein (`tests/test_x.py::test_y[case`)
+  wird nicht unterstützt.
+- `SLOW_TIER_INVENTORY`: `(Test-ID, gemessene Sekunden, Lauf-Referenz)`,
+  1:1 zum Registry-Eintrag.
+
+Erweitern: eine begrenzte Auswahl mit `--durations=0` messen, dann
+Registry-Eintrag **und** Inventar-Zeile in derselben Änderung ergänzen und die
+Messung im PR belegen. `.test_durations` bleibt davon getrennt und wird hier
+nicht neu erzeugt.
+
+Lokale Aufrufe mit explizitem `tests/`-Pfad, weil die Option in
+`tests/conftest.py` registriert ist:
+
+```bash
+python3 -m pytest tests/ -q                 # Fast-Tier: Slow-Tests skip
+python3 -m pytest tests/ -q --run-slow      # alles
+python3 -m pytest tests/test_x.py -q        # gezielte Datei
+```
 
 ## Keine volle Suite lokal
 
@@ -261,7 +303,9 @@ allein im Job für Szenario 01 + `ac01` lassen.
 
 1. `.test_durations`: Baseline ist eingecheckt (#1362); vollständiger Refresh
    per `refresh-durations`-Dispatch und Shard-Spread-Messung offen.
-2. Slow-Tier: Multi-Provider-Szenarien (71, 107) in den Nightly.
+2. Slow-Tier: Mechanik umgesetzt (`tests/slow_tier.py`, `--run-slow`, #1362);
+   offen bleiben Multi-Provider-Szenarien (71, 107) in den Nightly und
+   Messungen, die weitere Tests über die 60-s-Schwelle heben.
 3. Parallele Szenario-Matrix, nur falls nötig.
 4. `artifact_locations._iter_files` auf `os.walk` mit Pruning der
    `_SKIP_DIRS` plus AST-Parse-Cache (`python_compat`, `temp_literals`).
