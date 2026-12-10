@@ -320,6 +320,44 @@ documented deviation, to be resolved by a later spec revision per AC-26; out of 
 | `--status STATUS` | With `--update-plan-ledger`: value for the first `Status:` header line of the plan. See also the Session Resume & Checkpointing section. |
 | `--approved-by ACTOR` | With `--update-plan-ledger`: provenance actor for an `APPROVED` status; the only accepted value is `user-instruction` (argparse `choices` → exit 2 otherwise). Requires `spec-plan-workflow.approval.mode: delegated` and a dated status `APPROVED (<YYYY-MM-DD>)`; writes exactly one `> approved-by: user-instruction <date>` line directly below the status. A refused write leaves the plan unchanged and exits 1. |
 
+## Progress Reporting
+
+`--progress-report` is read-only, `--progress-update` is the only writer. Both use the
+snapshot store `<progress.dir>/runs/<scope>.json` (framework default `.meta-viz/progress`,
+top-level `progress` block in `.meta-config/project.yaml`) with one writer per scope file
+under an `O_EXCL` lock. The store is a display/projection of the task progress, **not** a
+recovery source — `--rehydrate`/`--checkpoint` stay the recovery path. Without a plan the
+report reads the store; with `--plan` it projects the plan checkboxes (read-only) and
+merges explicit events over the projection.
+
+| Flag | Description |
+|------|-------------|
+| `--progress-report [PLAN]` | Read-only report. `PLAN` (inside the project root) is projected from its task checkboxes and merged with stored events; without `PLAN` the stored events are printed (`--session-id` filters one scope file, otherwise all scopes are aggregated). Empty output and exit 0 when neither a plan nor a store exists. `--style off` or `progress.display.enabled: false` prints nothing. |
+| `--progress-update` | Write mode: merges one event into the scope store. Requires `--task` and a scope. Exit 0 on a successful merge (also fail-soft), 1 on invalid input. |
+| `--session-id ID` | Scope for both commands; wins over `--plan-id`/`--plan`. |
+| `--plan PATH` / `--plan-id ID` | Scope source when no `--session-id` is given. `--plan-id` wins over `--plan`; the plan id is derived from the plan document. `PATH` must exist and lie inside the project root. |
+| `--task ID...` | Task id(s); `--progress-update` uses the first one, normalized (`1` and `task-1` hit the same key). |
+| `--status STATUS` | One of `pending`, `running`, `blocked`, `done`, `failed`; the aliases `in_progress`→`running`, `completed`→`done`, `timeout`→`failed` are accepted and persisted normalized. |
+| `--percent N` | Explicit percentage, `0`–`100`. |
+| `--step N` / `--total N` | Step and total units (checkbox-weighted); `step > total` is rejected. |
+| `--unit U` | Unit label for the progress cell. |
+| `--title T` / `--phase P` / `--agent A` | Event metadata (title, phase, agent name). |
+| `--system-scope TEXT` / `--impact TEXT` | Scope and impact of the change (rendered as `scope (impact: …)`). |
+| `--details TEXT` / `--eta TEXT` | Free-text details and ETA. |
+| `--artifact PATH` | Artifact path of the event; repeatable. |
+| `--style STYLE` | Report style: `auto` (default, table only), `bar` (table plus bar), `table`, `text`, `off`. An unknown style falls back to `auto`. |
+
+Display defaults come from the `progress.display` block (`enabled`, `style`,
+`show-percent`, `update-interval-seconds`, `table.columns`); the library never polls.
+
+Exit codes:
+
+| Exit | Meaning |
+|------|---------|
+| 0 | Run completed, including fail-soft warnings (lock timeout, corrupt store, schema gate, target outside the progress directory). |
+| 1 | Invalid input, scope or plan: missing `--task`, no scope (`--session-id`/`--plan`/`--plan-id`), unknown status, percent outside `0`–`100`, `step > total`, `--plan` missing or outside the project root. |
+| 2 | Usage error: progress flags combined with another mode (e.g. `--checkpoint`) or `--progress-report` together with `--progress-update`. |
+
 ## Extensions, Rules, Hooks
 
 | Flag | Description |

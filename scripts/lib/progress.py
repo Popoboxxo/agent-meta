@@ -643,3 +643,425 @@ def read_progress(
             if current is None or rank > current[0]:
                 winners[event.key()] = (rank, event)
     return sorted((entry[1] for entry in winners.values()), key=_natural_key)
+
+
+# --------------------------------------------------------------------------
+# Plan projection and source merge (IC-4).
+# --------------------------------------------------------------------------
+
+
+def plan_progress(plan_path: Path) -> List[ProgressEvent]:
+    """Project a plan's per-task checkbox ledger into progress events.
+
+    Read-only: the plan file is only ever read. Uses the shared plan parser
+    (lazy import, same pattern as ``plan_closeout``) and iterates the task
+    headers in document order. Per task: ``done`` when complete, ``running``
+    when at least one box is checked, else ``pending``; ``step``/``total`` are
+    the checkbox counts, ``percent`` the :func:`effective_percent`, the title
+    comes from the header and the source is ``plan``. A missing or unreadable
+    plan yields ``[]``.
+    """
+    from .consistency.spec_plan import parse_task_ledgers
+    from .plan_identity import TASK_HEADER_RE, derive_plan_id, normalize_task_id
+
+    path = Path(plan_path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    ledgers = parse_task_ledgers(path)
+    plan_id = derive_plan_id(path, text)
+    events: List[ProgressEvent] = []
+    for header in TASK_HEADER_RE.finditer(text):
+        task_id = normalize_task_id(header.group(1).strip())
+        ledger = ledgers.get(task_id)
+        if ledger is None:
+            continue
+        checked = ledger["checked"]
+        if ledger["complete"]:
+            status = "done"
+        elif checked > 0:
+            status = "running"
+        else:
+            status = "pending"
+        event = ProgressEvent(
+            task_id=task_id,
+            plan_id=plan_id,
+            title=header.group(2).strip(),
+            step=checked,
+            total=ledger["total"],
+            status=status,
+            source="plan",
+        )
+        events.append(replace(event, percent=effective_percent(event)))
+    return events
+
+
+def merge_sources(
+    explicit: Iterable[ProgressEvent],
+    projected: Iterable[ProgressEvent],
+) -> List[ProgressEvent]:
+    """Combine explicit store events with plan projections.
+
+    Keyed by :meth:`ProgressEvent.key`. Projections come first in plan order;
+    an explicit event at the same key replaces the projection completely (no
+    field merge). An explicit event without a plan id has a different key and
+    therefore appears as a second row next to the projection. Explicit-only
+    events follow, sorted by
+    :func:`_natural_key`; for duplicate explicit keys the last one wins.
+    """
+    explicit_by_key: dict = {}
+    for event in explicit or ():
+        explicit_by_key[event.key()] = event
+    merged: List[ProgressEvent] = []
+    projected_keys = set()
+    for event in projected or ():
+        key = event.key()
+        if key in projected_keys:
+            continue
+        projected_keys.add(key)
+        merged.append(explicit_by_key.get(key, event))
+    extras = [
+        event for key, event in explicit_by_key.items() if key not in projected_keys
+    ]
+    extras.sort(key=_natural_key)
+    return merged + extras
+
+
+# --------------------------------------------------------------------------
+# Rendering (IC-5): pure Markdown table, opt-in bar and text lines.
+# --------------------------------------------------------------------------
+
+_BAR_FULL = "█"
+_BAR_EMPTY = "░"
+EMPTY_CELL = "—"
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _normalize_style(style: object) -> str:
+    """Map ``style`` onto :data:`STYLES`; unknown values degrade to ``auto``."""
+    text = style.strip().lower() if isinstance(style, str) else ""
+    return text if text in STYLES else "auto"
+
+
+def _filter_columns(columns: Iterable[str]) -> Tuple[str, ...]:
+    """Idempotently keep only renderable columns, in order, without duplicates.
+
+    ``db``/``host``/``port``/``path`` are structurally not representable: they
+    are not keys of :data:`COLUMN_LABELS` and therefore always dropped.
+    """
+    filtered: List[str] = []
+    for column in columns or ():
+        if column in COLUMN_LABELS and column not in filtered:
+            filtered.append(column)
+    return tuple(filtered)
+
+
+DEFAULT_UPDATE_INTERVAL_SECONDS = 15
+
+_MISSING = object()
+
+
+@dataclass(frozen=True)
+class ProgressDisplayConfig:
+    """Normalized ``progress.display`` settings plus normalization findings.
+
+    ``findings`` is empty when the configured block was already valid; every
+    entry has the form ``progress.display.<key>: <problem>; using <default>``
+    so a caller can log it verbatim (IC-6).
+    """
+
+    enabled: bool = True
+    style: str = "auto"
+    show_percent: bool = True
+    update_interval_seconds: int = DEFAULT_UPDATE_INTERVAL_SECONDS
+    columns: Tuple[str, ...] = DEFAULT_COLUMNS
+    findings: Tuple[str, ...] = ()
+
+
+def _display_finding(key: str, problem: str, default: object) -> str:
+    """Format one finding: ``progress.display[.<key>]: <problem>; using <default>``."""
+    path = "progress.display" + ("." + key if key else "")
+    return "%s: %s; using %s" % (path, problem, default)
+
+
+def _display_bool(
+    block: Mapping,
+    key: str,
+    findings: List[str],
+) -> bool:
+    """Read a boolean display key; anything but ``bool`` yields ``True`` + finding."""
+    value = block.get(key, _MISSING)
+    if value is _MISSING:
+        return True
+    if isinstance(value, bool):
+        return value
+    findings.append(_display_finding(key, "expected a boolean", "true"))
+    return True
+
+
+def _display_style(block: Mapping, findings: List[str]) -> str:
+    """Read ``style``; only :data:`STYLES` values pass, else ``auto`` + finding."""
+    value = block.get("style", _MISSING)
+    if value is _MISSING:
+        return "auto"
+    text = value.strip().lower() if isinstance(value, str) else ""
+    if text in STYLES:
+        return text
+    findings.append(
+        _display_finding("style", "unknown style %r" % (value,), "auto")
+    )
+    return "auto"
+
+
+def _display_interval(block: Mapping, findings: List[str]) -> int:
+    """Read ``update-interval-seconds``: ``int`` (no bool) ``>= 0``, else 15."""
+    value = block.get("update-interval-seconds", _MISSING)
+    if value is _MISSING:
+        return DEFAULT_UPDATE_INTERVAL_SECONDS
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    findings.append(
+        _display_finding(
+            "update-interval-seconds",
+            "expected a non-negative integer",
+            DEFAULT_UPDATE_INTERVAL_SECONDS,
+        )
+    )
+    return DEFAULT_UPDATE_INTERVAL_SECONDS
+
+
+def _display_columns(block: Mapping, findings: List[str]) -> Tuple[str, ...]:
+    """Read ``table.columns``: a list of renderable names, deduplicated in order.
+
+    Non-list values and an empty result after filtering fall back to
+    :data:`DEFAULT_COLUMNS` with one finding; each unknown column is dropped
+    with exactly one finding of its own (IC-6).
+    """
+    table = block.get("table", _MISSING)
+    if table is _MISSING:
+        return DEFAULT_COLUMNS
+    if not isinstance(table, Mapping):
+        findings.append(
+            _display_finding("table", "expected a mapping", "default columns")
+        )
+        return DEFAULT_COLUMNS
+    value = table.get("columns", _MISSING)
+    if value is _MISSING:
+        return DEFAULT_COLUMNS
+    if not isinstance(value, list):
+        findings.append(
+            _display_finding("table.columns", "expected a list", "default columns")
+        )
+        return DEFAULT_COLUMNS
+    filtered: List[str] = []
+    for column in value:
+        if not isinstance(column, str) or column not in COLUMN_LABELS:
+            findings.append(
+                _display_finding(
+                    "table.columns",
+                    "unknown column %r" % (column,),
+                    "the column is dropped",
+                )
+            )
+            continue
+        if column not in filtered:
+            filtered.append(column)
+    if not filtered:
+        findings.append(
+            _display_finding("table.columns", "no known column", "default columns")
+        )
+        return DEFAULT_COLUMNS
+    return tuple(filtered)
+
+
+def resolve_display_config(config: object = None) -> ProgressDisplayConfig:
+    """Normalize ``progress.display`` from ``config``; never raises (IC-6).
+
+    A missing block yields the documented defaults without findings. A
+    non-mapping block yields the defaults with exactly one finding. Each
+    invalid scalar key falls back to its default with one finding, and every
+    unknown table column is dropped with one finding. This is the only place
+    that filters columns; :func:`render_progress` filters idempotently again.
+    """
+    block: object = _MISSING
+    if isinstance(config, Mapping):
+        progress = config.get("progress")
+        if isinstance(progress, Mapping):
+            block = progress.get("display")
+    if block is _MISSING:
+        return ProgressDisplayConfig()
+    if not isinstance(block, Mapping):
+        return ProgressDisplayConfig(
+            findings=(_display_finding("", "expected a mapping", "defaults"),)
+        )
+    findings: List[str] = []
+    return ProgressDisplayConfig(
+        enabled=_display_bool(block, "enabled", findings),
+        style=_display_style(block, findings),
+        show_percent=_display_bool(block, "show-percent", findings),
+        update_interval_seconds=_display_interval(block, findings),
+        columns=_display_columns(block, findings),
+        findings=tuple(findings),
+    )
+
+
+def _clean_cell(value: object) -> str:
+    """Flatten one cell value: newlines to spaces, no ANSI, escaped ``|``.
+
+    Returns the stripped, :data:`MAX_CELL_CHARS`-truncated text; an empty
+    string stays empty (the ``—`` placeholder is added by :func:`_cell`).
+    """
+    if value is None:
+        text = ""
+    elif isinstance(value, str):
+        text = value
+    else:
+        text = str(value)
+    text = text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    text = _ANSI_RE.sub("", text)
+    text = _CONTROL_RE.sub(" ", text)
+    text = text.replace("|", "\\|")
+    return text.strip()[:MAX_CELL_CHARS]
+
+
+def _progress_token(event: ProgressEvent) -> str:
+    """The progress cell: ``<p>%``, else ``<step>/<total> <unit>``, else ``""``."""
+    percent = effective_percent(event)
+    if percent is not None:
+        return "%d%%" % percent
+    if event.step is not None and event.total is not None:
+        token = "%d/%d" % (event.step, event.total)
+        return (token + " " + event.unit).strip() if event.unit else token
+    return ""
+
+
+def _cell(event: ProgressEvent, column: str) -> str:
+    """Render one table cell for ``column`` and sanitize it (``—`` if empty)."""
+    if column == "task":
+        value: object = event.title or event.task_id
+    elif column == "agent":
+        value = event.agent
+    elif column == "scope":
+        value = event.scope
+        if event.impact:
+            value = "%s (impact: %s)" % (value, event.impact)
+    elif column == "status":
+        value = event.status
+    elif column == "progress":
+        value = _progress_token(event)
+    else:
+        value = ""
+    return _clean_cell(value) or EMPTY_CELL
+
+
+def render_bar(percent: int, width: int = 20) -> str:
+    """Return only the bracket bar, exactly ``width`` characters inside.
+
+    ``round(width * clamp(percent) / 100)`` cells are ``█``, the rest ``░``;
+    e.g. ``render_bar(60) == "[████████████░░░░░░░░]"``. There is no percent
+    suffix: :func:`render_progress` appends it for ``style="bar"`` when
+    ``show_percent`` is set.
+    """
+    try:
+        value = int(percent)
+    except (TypeError, ValueError):
+        value = 0
+    size = max(0, int(width))
+    filled = round(size * _clamp_percent(value) / 100)
+    return "[" + _BAR_FULL * filled + _BAR_EMPTY * (size - filled) + "]"
+
+
+def _render_table(
+    events: List[ProgressEvent],
+    columns: Iterable[str],
+    labels: Optional[Mapping[str, str]],
+) -> str:
+    """GFM table over the filtered ``columns``; ``labels`` override headers."""
+    filtered = _filter_columns(columns)
+    if not filtered:
+        return ""
+    names = dict(COLUMN_LABELS)
+    if labels:
+        names.update({key: value for key, value in labels.items() if key in names})
+    header = "| " + " | ".join(names[column] for column in filtered) + " |"
+    divider = "| " + " | ".join("---" for _ in filtered) + " |"
+    rows = [
+        "| " + " | ".join(_cell(event, column) for column in filtered) + " |"
+        for event in events
+    ]
+    return "\n".join([header, divider] + rows)
+
+
+def _render_text(events: List[ProgressEvent], show_percent: bool) -> str:
+    """One ``- <task> [<status>] ...`` line per event plus a total line."""
+    lines: List[str] = []
+    for event in events:
+        line = "- %s [%s]" % (
+            _clean_cell(event.title or event.task_id) or EMPTY_CELL,
+            _clean_cell(event.status) or EMPTY_CELL,
+        )
+        token = _progress_token(event)
+        if show_percent and token:
+            line += " " + token
+        if event.scope or event.impact:
+            line += " — %s (impact: %s)" % (
+                _clean_cell(event.scope) or EMPTY_CELL,
+                _clean_cell(event.impact) or EMPTY_CELL,
+            )
+        lines.append(line)
+    done, units = totals(events)
+    total = "- total:"
+    if show_percent:
+        total += " %d%%" % overall_percent(events)
+    total += " (%d/%d)" % (done, units)
+    lines.append(total)
+    return "\n".join(lines)
+
+
+def render_progress(
+    events: Iterable[ProgressEvent],
+    *,
+    style: str = "auto",
+    columns: Iterable[str] = DEFAULT_COLUMNS,
+    show_percent: bool = True,
+    labels: Optional[Mapping[str, str]] = None,
+) -> str:
+    """Render ``events`` as provider-agnostic Markdown; never a bar in ``auto``.
+
+    An empty event list and ``style="off"`` both yield ``""``; an unknown
+    style is treated as ``auto``. ``auto``/``table`` print the
+    ``**Progress: <p>% (<done>/<units>)**`` header (``**Progress: 0%**`` when
+    nothing is measurable) followed by a blank line and a GFM table over the
+    :data:`COLUMN_LABELS`-filtered ``columns``. ``bar`` adds
+    :func:`render_bar` as its own line right after the header (percent suffix
+    only with ``show_percent``). ``text`` prints one line per event plus the
+    total. Output is plain text: no HTML and no ANSI sequences.
+    """
+    items = [event for event in (events or ()) if isinstance(event, ProgressEvent)]
+    if not items:
+        return ""
+    chosen = _normalize_style(style)
+    if chosen == "off":
+        return ""
+    if chosen == "text":
+        return _render_text(items, show_percent)
+
+    percent = overall_percent(items)
+    done, units = totals(items)
+    lines: List[str] = []
+    if show_percent:
+        if units:
+            lines.append("**Progress: %d%% (%d/%d)**" % (percent, done, units))
+        else:
+            lines.append("**Progress: 0%**")
+    if chosen == "bar":
+        bar = render_bar(percent)
+        lines.append(bar + (" %d%%" % percent if show_percent else ""))
+    table = _render_table(items, columns, labels)
+    if lines and table:
+        lines.append("")
+    if table:
+        lines.append(table)
+    return "\n".join(lines)
