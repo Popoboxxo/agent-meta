@@ -368,13 +368,46 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _read_envelope(path: Path, log: object = None) -> Tuple[int, dict]:
+_MIN_TS = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _parse_ts(value: object) -> datetime:
+    """Parse an event timestamp for ordering; never raises.
+
+    ``Z`` is normalized to ``+00:00`` for ``datetime.fromisoformat`` (which
+    does not accept ``Z`` on Python 3.9), a naive value is assumed UTC and an
+    unparseable one sorts first as ``datetime.min`` UTC. Ordering is always
+    parse-based, never a string comparison.
+    """
+    text = value if isinstance(value, str) else ""
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return _MIN_TS
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def _schema_ok(version: object) -> bool:
+    """A store is readable when its version is an ``int`` and not newer."""
+    return (
+        isinstance(version, int)
+        and not isinstance(version, bool)
+        and version <= SCHEMA_VERSION
+    )
+
+
+def _read_envelope(path: Path, log: object = None) -> Tuple[object, dict]:
     """Return ``(schema_version, events)`` from ``path``; never raises.
 
     A missing file is silently empty. An unreadable or unparseable store
     warns ``progress: unreadable store`` and is treated as empty, so the next
-    merge can overwrite the damage. The schema-version *gate* is added in
-    IC-3, part 3; this helper already surfaces the version for it.
+    merge can overwrite the damage. A missing ``schema_version`` is reported
+    as :data:`SCHEMA_VERSION`; any present value is surfaced verbatim so the
+    caller's gate can refuse non-int and newer versions.
     """
     try:
         text = path.read_text(encoding="utf-8")
@@ -398,8 +431,6 @@ def _read_envelope(path: Path, log: object = None) -> Tuple[int, dict]:
         _warn(log, "progress: unreadable store")
         stored = {}
     version = data.get("schema_version", SCHEMA_VERSION)
-    if isinstance(version, bool) or not isinstance(version, int):
-        version = SCHEMA_VERSION
     return version, stored
 
 
@@ -435,12 +466,16 @@ def merge_progress(
     Never raises and never invents a scope: without ``scope_id``/``session_id``
     /``plan_id`` it warns ``progress: no scope``, writes nothing and returns
     ``0``. Events without a task id are skipped, an empty ``ts`` is stamped,
-    and the map key is :meth:`ProgressEvent.key` (last value wins). A corrupt
-    store is read as empty and overwritten; an ``OSError`` on write warns
-    ``progress: write failed`` and returns ``0``.
+    and the map key is :meth:`ProgressEvent.key` (last value wins). A store
+    whose ``schema_version`` is newer than :data:`SCHEMA_VERSION` (or not an
+    int) is never overwritten: it warns ``progress: schema_version`` and
+    returns ``0`` with the file untouched. Invalid events warn
+    ``progress: invalid event: <finding>`` and only normalized values are
+    persisted. A corrupt store is read as empty and overwritten; an
+    ``OSError`` on write warns ``progress: write failed`` and returns ``0``.
 
-    The O_EXCL lock, stale expiry and schema gate wrap this read-modify-write
-    in IC-3, parts 3/4; the helpers above keep those seams explicit.
+    The O_EXCL lock and stale expiry wrap this read-modify-write in IC-3,
+    part 4; the helpers above keep those seams explicit.
     """
     resolved = scope_id or resolve_scope_id(session_id=session_id, plan_id=plan_id)
     if not resolved:
@@ -457,16 +492,29 @@ def merge_progress(
 
     path = scope_file(project_root, resolved, config=config, progress_root=progress_root)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
         schema_version, stored = _read_envelope(path, log)
+        if not _schema_ok(schema_version):
+            _warn(log, "progress: schema_version")
+            return 0
+        path.parent.mkdir(parents=True, exist_ok=True)
         merged = dict(stored)
         for event in pending:
-            merged[event.key()] = event.to_dict()
+            for finding in validate_event(event):
+                _warn(log, "progress: invalid event: " + finding)
+            normalized = replace(event, status=normalize_status(event.status))
+            merged[normalized.key()] = normalized.to_dict()
         _write_envelope(path, resolved, schema_version, merged)
     except OSError:
         _warn(log, "progress: write failed")
         return 0
     return len(pending)
+
+
+def _natural_key(event: ProgressEvent) -> Tuple[str, float, str]:
+    """Deterministic display order: plan id, task number, task id."""
+    match = re.search(r"(\d+)", event.task_id)
+    number = int(match.group(1)) if match else float("inf")
+    return (event.plan_id or "", number, event.task_id)
 
 
 def read_progress(
@@ -476,21 +524,44 @@ def read_progress(
     config: Optional[dict] = None,
     progress_root: Optional[Path] = None,
 ) -> List[ProgressEvent]:
-    """Read one scoped snapshot; missing, corrupt or unscoped input is ``[]``.
+    """Read the scoped snapshot, or aggregate every snapshot under the root.
 
-    A single scope file for now: cross-scope aggregation for ``scope_id=None``
-    is IC-3, part 3, so an unscoped read warns ``progress: no scope`` and
-    returns nothing rather than mixing runs. Corrupt entries are dropped by
-    :meth:`ProgressEvent.from_dict`, which never raises.
+    With ``scope_id`` only ``runs/<scope>.json`` is read. Without one, all
+    ``runs/*.json`` files are aggregated: per key the event with the largest
+    ``(parsed ts, scope id, filename)`` wins, so a newer timestamp beats an
+    older one and ties resolve deterministically to the lexicographically
+    larger scope id/file. A store with an unknown ``schema_version`` is read
+    best-effort: known fields survive, unknown ones are dropped, and
+    ``progress: schema_version`` is warned. Corrupt entries are dropped by
+    :meth:`ProgressEvent.from_dict`, which never raises. The result is sorted
+    by :func:`_natural_key`.
     """
-    if not scope_id:
-        _warn(_logger, "progress: no scope")
-        return []
-    path = scope_file(project_root, scope_id, config=config, progress_root=progress_root)
-    _, stored = _read_envelope(path, _logger)
-    events: List[ProgressEvent] = []
-    for raw in stored.values():
-        event = ProgressEvent.from_dict(raw)
-        if event is not None:
-            events.append(event)
-    return events
+    root = (
+        Path(progress_root)
+        if progress_root is not None
+        else progress_dir(project_root, config)
+    )
+    if scope_id:
+        paths = [
+            scope_file(
+                project_root, scope_id, config=config, progress_root=progress_root
+            )
+        ]
+    else:
+        runs = root / STATE_SUBDIR
+        paths = sorted(runs.glob("*.json")) if runs.is_dir() else []
+
+    winners: dict = {}
+    for path in paths:
+        version, stored = _read_envelope(path, _logger)
+        if not _schema_ok(version):
+            _warn(_logger, "progress: schema_version")
+        for raw in stored.values():
+            event = ProgressEvent.from_dict(raw)
+            if event is None:
+                continue
+            rank = (_parse_ts(event.ts), path.stem, path.name)
+            current = winners.get(event.key())
+            if current is None or rank > current[0]:
+                winners[event.key()] = (rank, event)
+    return sorted((entry[1] for entry in winners.values()), key=_natural_key)

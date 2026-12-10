@@ -171,3 +171,105 @@ def test_merge_without_scope_warns_and_writes_nothing(tmp_path):
     ) == 0
     assert "progress: no scope" in log.warnings
     assert not (tmp_path / "runs").exists()
+
+
+def test_newer_schema_refuses_write_and_keeps_file(tmp_path, caplog):
+    target = _store(tmp_path)
+    target.parent.mkdir(parents=True)
+    payload = {
+        "schema_version": 2,
+        "scope_id": "s1",
+        "updated_at": "2026-12-09T10:00:00+00:00",
+        "brand_new_field": {"nested": True},
+        "events": {
+            "p#task-1": {"task_id": "task-1", "plan_id": "p", "percent": 40},
+        },
+    }
+    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    before = target.read_bytes()
+
+    caplog.set_level(logging.WARNING)
+    events = read_progress(tmp_path, scope_id="s1", progress_root=tmp_path)
+    assert [(event.task_id, event.percent) for event in events] == [("task-1", 40)]
+    assert any("progress: schema_version" in message for message in caplog.messages)
+
+    log = _Log()
+    assert progress.merge_progress(
+        tmp_path, [ProgressEvent(task_id="task-1", percent=90)],
+        scope_id="s1", progress_root=tmp_path, log=log,
+    ) == 0
+    assert "progress: schema_version" in log.warnings
+    assert target.read_bytes() == before
+
+
+def test_missing_schema_version_is_one(tmp_path):
+    target = _store(tmp_path)
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        json.dumps({"events": {"task-1": {"task_id": "task-1"}}}), encoding="utf-8"
+    )
+
+    log = _Log()
+    assert progress.merge_progress(
+        tmp_path, [ProgressEvent(task_id="task-2")],
+        scope_id="s1", progress_root=tmp_path, log=log,
+    ) == 1
+    envelope = json.loads(target.read_text(encoding="utf-8"))
+    assert envelope["schema_version"] == 1
+    assert set(envelope["events"]) == {"task-1", "task-2"}
+
+    target.write_text(json.dumps({"schema_version": "2", "events": {}}), encoding="utf-8")
+    before = target.read_bytes()
+    log = _Log()
+    assert progress.merge_progress(
+        tmp_path, [ProgressEvent(task_id="task-3")],
+        scope_id="s1", progress_root=tmp_path, log=log,
+    ) == 0
+    assert "progress: schema_version" in log.warnings
+    assert target.read_bytes() == before
+
+
+def test_read_aggregates_by_parsed_ts_and_filename_tiebreak(tmp_path):
+    runs = tmp_path / "runs"
+    runs.mkdir()
+
+    def _write(name, events):
+        envelope = {"schema_version": 1, "scope_id": name, "events": events}
+        (runs / name).write_text(json.dumps(envelope), encoding="utf-8")
+
+    _write("older.json", {
+        "task-1": {"task_id": "task-1", "ts": "2026-12-09T10:00:00Z", "percent": 10},
+    })
+    _write("newer.json", {
+        "task-1": {"task_id": "task-1", "ts": "2026-12-09T11:00:00+00:00", "percent": 90},
+    })
+
+    events = read_progress(tmp_path, progress_root=tmp_path)
+    assert [(event.task_id, event.percent) for event in events] == [("task-1", 90)]
+
+    _write("a.json", {
+        "task-2": {"task_id": "task-2", "ts": "2026-12-09T10:00:00+00:00", "percent": 20},
+    })
+    _write("b.json", {
+        "task-2": {"task_id": "task-2", "ts": "2026-12-09T10:00:00+00:00", "percent": 80},
+    })
+    events = read_progress(tmp_path, progress_root=tmp_path)
+    assert {event.task_id: event.percent for event in events}["task-2"] == 80
+    assert [event.task_id for event in events] == ["task-1", "task-2"]
+
+
+def test_merge_normalizes_status_and_skips_empty_task_id(tmp_path):
+    log = _Log()
+    written = progress.merge_progress(
+        tmp_path,
+        [
+            ProgressEvent(task_id="task-1", status="bogus"),
+            ProgressEvent(task_id="", status="done"),
+        ],
+        scope_id="s1", progress_root=tmp_path, log=log,
+    )
+    assert written == 1
+    assert any("status-unknown" in message for message in log.warnings)
+    envelope = json.loads(_store(tmp_path).read_text(encoding="utf-8"))
+    assert list(envelope["events"]) == ["task-1"]
+    assert envelope["events"]["task-1"]["status"] == "running"
