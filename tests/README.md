@@ -45,14 +45,31 @@ die drei `env:`-Gruppen `SUBPROCESS_SHARD_1`, `SUBPROCESS_SHARD_2` und
 `SUBPROCESS_SHARD_3` in `.github/workflows/orchestration-test.yml`. Der Job
 `subprocess-shard` übergibt genau eine Gruppe als Positionsargumente, die
 `test`-Shards bauen aus der Vereinigung ihre `--ignore=<file>`-Argumente.
-Aktuell sind es 19 Module mit 520 Tests in drei disjunkten Gruppen
-(140 / 190 / 190 Tests).
+Aktuell sind es 19 Module mit 558 Tests in drei disjunkten Gruppen
+(96 / 204 / 263 Tests).
 
 Die Gruppen sind modul-disjunkt, und der `test`-Job prüft das bei jedem Lauf:
 Vereinigung exakt 19 Dateien, keine Datei in zwei Gruppen, jede Datei existiert
 — sonst bricht der Job laut ab. Dadurch bleibt die Modul-Isolation erhalten:
 kein Modul liegt in zwei Jobs, seine Subprozesse können sich also nicht
 stapeln.
+
+Die Gruppenzuordnung ist nach **Dauer auf Python 3.9** gewichtet, nicht nach
+Testanzahl: 3.9 ist der langsamere Endpunkt und bestimmt die Job-Wandzeit. Stand
+2026-12-10 (Runs 48460232506 / 48481249260): 681 / 246 / 261 s auf 3.9 gegenüber
+178 / 179 / 139 s auf 3.12. Die `--validate`-lastigen Dateien in Gruppe 1
+brauchten auf 3.9 je 50–99 s, auf 3.12 je 9–17 s. Deshalb wurde
+`test_gemini_dispatch_tool.py` nach Gruppe 2 und
+`test_gemini_profiles.py`/`test_gemini_surface_1416.py` nach Gruppe 3
+verschoben, und der TOML-Satz läuft auf Shard 2 statt Shard 1. Ein
+`.test_durations-3.9` gibt es bewusst nicht: pytest-split schneidet Items, nicht
+Dateien; ein per-Interpreter-Durationsfile würde Module über Jobs verteilen und
+ihre Repo-Copy-Fixtures duplizieren.
+
+Neu balancieren: die `--durations=10`-Zeilen der `subprocess-shard`-Legs im
+CI-Log lesen, ganze Module von der längsten in die kürzeste Gruppe verschieben,
+Vereinigung bei 19 Dateien halten (der `test`-Job erzwingt es). 3.12 wird im
+selben Lauf mitgemessen und muss `max/median <= 1,3` bleiben.
 
 Aufnahmekriterium: das Modul startet `sync.py` mehr als einmal pro Modul-Lauf
 (Fixture-Sync plus Test-Syncs) oder es ruft den repo-weiten `--validate`-Pfad.
@@ -367,7 +384,7 @@ prüfbar. Inhaltliche Abdeckung je Szenario: `tests/scenarios/registry.md`.
 |----------------|-----------|--------------|
 | `orchestration-test.yml` → `changes` | Docs-only-PR-Filter (`run_tests`); ein manueller Dispatch schaltet die Suiten ab, damit nur `refresh-durations` läuft | – |
 | `orchestration-test.yml` → `test` | Erst der Heavy-Fixture-Slice des Shards (5 / 4 / 8 explizit platzierte, setup-dominierte Dateien, 121 / 101 / 224 Tests), dann der Rest der Suite ohne die 32 explizit platzierten Dateien; Python 3.12 auf allen drei Shards, Python 3.9 nur auf Shard 1, Timeout 45 min. Der Rest wird per `--splitting-algorithm=least_duration` gegen `.test_durations` geschnitten, sobald die Datei existiert, sonst per Count-Split | `-n 2 --dist loadfile`, Rest zusätzlich `--splits 3` |
-| `orchestration-test.yml` → `subprocess-shard` | `SUBPROCESS_SHARD_1..3` (8 / 5 / 6 Module, 140 / 190 / 190 Tests) auf Python 3.9 und 3.12, Timeout 45 min. Zusätzlich auf **3.9 / Shard 1** der ehemalige `compat-311`-Satz (TOML-Boundary + Code-Hygiene, u. a. `test_provider_matrix_sync.py`, `test_sync_validation_gate.py`) — `tomli` liegt unter 3.11, dort kann die Grenze regressieren | `-n 0` |
+| `orchestration-test.yml` → `subprocess-shard` | `SUBPROCESS_SHARD_1..3` (5 / 6 / 8 Module, 96 / 204 / 263 Tests, nach 3.9-Dauer gewichtet) auf Python 3.9 und 3.12, Timeout 45 min. Zusätzlich auf **3.9 / Shard 2** der ehemalige `compat-311`-Satz (TOML-Boundary + Code-Hygiene, u. a. `test_provider_matrix_sync.py`, `test_sync_validation_gate.py`) — `tomli` liegt unter 3.11, dort kann die Grenze regressieren | `-n 0` |
 | `orchestration-test.yml` → `refresh-durations` | Nur bei `workflow_dispatch`: kompletter Suite-Lauf mit `--store-durations --clean-durations`, Baseline wird als Artefakt hochgeladen (kein Push, Workflow bleibt auf `contents: read`) | `-n 2 --dist loadfile` |
 | `validate.yml` → `changes` | Pfad-Filter `run_scenarios`: Scenarios werden für PRs übersprungen, die nur `docs/`, `tests/` (außer `tests/scenarios/`), `.github/` oder `*.md` anfassen | – |
 | `validate.yml` → `scenarios` | `tests/scenarios/run.sh` in 4 Shards | kein pytest |

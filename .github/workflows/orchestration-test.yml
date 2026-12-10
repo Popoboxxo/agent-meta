@@ -14,20 +14,38 @@ name: Orchestration Tests
 #     instantiates them; the measured 40-260 s is per fixture instantiation
 #     (per module), not per test. Placement weights are per file.
 #
+# Subprocess-shard rebalance (2026-12-10, runs 48460232506 / 48481249260 on
+#   main 7bc37484): the 3.9 legs measured 681 / 246 / 261 s (max/median 2.61;
+#   681 / 197 / 259 s on the second run) while 3.12 measured 178 / 179 / 139 s
+#   (1.01). Per-leg pytest sums on 3.9:
+#   559.9 / 171.4 / 238.1 s, plus the 95.7 s TOML set on shard 1 only. The
+#   validate-heavy tests in group 1 (test_cli_smoke_multi_provider.py,
+#   test_gemini_dispatch_tool.py, test_gemini_surface_1416.py,
+#   test_gemini_profiles.py) take 99 / 99 / 98 / 50 / 50 / 50 s on 3.9 but
+#   17 / 17 / 17 / 9 / 9 / 9 s on 3.12. Fix: move three modules out of group 1
+#   and the TOML set from shard 1 to shard 2. Deliberately a module-atomic
+#   static rebalance and not a `.test_durations-3.9` file: pytest-split splits
+#   items, not files, so a per-interpreter durations file would spread one
+#   module across jobs and duplicate its repo-copy fixtures -- exactly the
+#   module isolation this job exists for.
+#
 # Structure now:
 #   - `test` job: compatibility ceiling 3.12 x 3 shards, compatibility floor
 #     3.9 x 1 shard. Each shard first runs its explicit
 #     `HEAVY_FIXTURE_SHARD_<n>` slice (the 17 measured setup-dominated files,
 #     disjoint per shard), then the remainder (`--splits 3`) with all 32
-#     explicitly placed files (15 subprocess + 17 heavy-fixture) ignored.
+#     explicitly placed files (19 subprocess + 17 heavy-fixture) ignored.
 #     The remainder is split by measured duration when `.test_durations` is
 #     committed (`--splitting-algorithm=least_duration`) and by test count
 #     otherwise.
-#   - `subprocess-shard` job: the 15 sync.py-driving modules split into three
-#     disjoint groups (78 / 183 / 190 tests), still `-n 0`, 3 parallel groups
-#     per endpoint (3.9 and 3.12). The groups are module-disjoint, so no module
-#     is spread across jobs and their subprocesses cannot stack up inside one
-#     job. This is where the 3.9 floor is fully exercised.
+#   - `subprocess-shard` job: the 19 sync.py-driving modules split into three
+#     disjoint groups (rebalanced 2026-12-10, measured 96 / 204 / 263 tests),
+#     still `-n 0`, 3 parallel groups per endpoint (3.9 and 3.12). The groups
+#     are module-disjoint, so no module is spread across jobs and their
+#     subprocesses cannot stack up inside one job. This is where the 3.9 floor
+#     is fully exercised. The groups are weighted with the 3.9 measurement,
+#     not the 3.12 one: the same tests run 5x slower on 3.9 (see the
+#     SUBPROCESS_SHARD_* env comment).
 #   - `refresh-durations`: manual (`workflow_dispatch`) producer of the
 #     `.test_durations` baseline; uploads an artifact, never pushes.
 #   - Slow tier: a test with a MEASURED duration > 60 s is registered in
@@ -79,7 +97,7 @@ name: Orchestration Tests
 # one test module per worker, so a module's subprocesses never interleave
 # across workers mid-file. Workstation/shared-host runs cap at
 # `-n 8 --dist loadfile`. Note: `loadfile` only guarantees this WITHIN one
-# shard/job. The 32 explicitly placed files (15 subprocess + 17 heavy-fixture)
+# shard/job. The 36 explicitly placed files (19 subprocess + 17 heavy-fixture)
 # are module-atomic: each runs in exactly one job. The count-based remainder
 # can still spread one module across the three `test` shards (pytest-split
 # splits items, not files), which duplicates its repo-copy fixtures per shard
@@ -98,6 +116,18 @@ name: Orchestration Tests
 # lists; `subprocess-shard` passes exactly one group as positional arguments.
 # Never duplicate any of these lists in a second place.
 #
+# The SUBPROCESS_SHARD_* grouping is duration-weighted, not count-based, and
+# is balanced against the 3.9 leg: 3.9 is the slower endpoint and defines the
+# job wall-clock. Whole modules only -- never split one module across groups;
+# that module isolation (its repo-copy fixtures and sync.py children run in
+# exactly one job) is the reason the groups exist. Rebalanced 2026-12-10 from
+# measured 3.9 per-leg durations (see the measurement block above). To
+# rebalance again: read the per-leg `--durations=10` lines of a
+# subprocess-shard run, move whole modules from the longest to the shortest
+# group, and keep the union at 19 files -- the `test` job's partition check
+# enforces the union size and disjointness on every run. 3.12 is re-checked in
+# the same run and must stay within max/median <= 1.3.
+#
 # AGENT_META_FSYNC=1 is the measured decision, not a placeholder: the "Measure
 # fsync latency" step (50 calls per measured job; it runs only in the `test`
 # job) reported a median of 0.18-0.28 ms across the four `test` legs of main
@@ -115,15 +145,13 @@ env:
     tests/test_scan_staged.py
     tests/test_cleanup_preview_cli.py
     tests/test_platform_defaults_resolved_file.py
-    tests/test_gemini_profiles.py
-    tests/test_gemini_dispatch_tool.py
-    tests/test_gemini_surface_1416.py
   SUBPROCESS_SHARD_2: >-
     tests/test_provider_matrix_sync.py
     tests/test_sync_validation_gate.py
     tests/test_unread_channels_removed.py
     tests/test_continue_prompts_active_set.py
     tests/test_opencode_positions.py
+    tests/test_gemini_dispatch_tool.py
   SUBPROCESS_SHARD_3: >-
     tests/test_compact_matrix.py
     tests/test_knowledge_engine.py
@@ -131,6 +159,8 @@ env:
     tests/test_provider_reactivation_artifacts.py
     tests/test_sharkord_service_name_migration.py
     tests/test_auto_commit_allowlist_pipeline.py
+    tests/test_gemini_profiles.py
+    tests/test_gemini_surface_1416.py
 
   HEAVY_FIXTURE_SHARD_1: >-
     tests/test_context_header_noise.py
@@ -286,7 +316,7 @@ jobs:
       # One step that BOTH validates the explicit six-list partition and emits
       # the pytest args (a heredoc writing to $GITHUB_OUTPUT, no `eval`).
       # It fails the job loudly on a duplicate path, on a wrong union size
-      # (15 subprocess / 17 heavy-fixture files) or on a missing file, so the
+      # (19 subprocess / 17 heavy-fixture files) or on a missing file, so the
       # two suites can never silently drift apart.
       - name: Validate slice partition and build pytest args
         id: partition
@@ -454,24 +484,24 @@ jobs:
         if: matrix.shard == 1
         run: python scripts/sync.py --validate
 
-  # These 15 modules drive `sync.py` through subprocesses; several run the
+  # These 19 modules drive `sync.py` through subprocesses; several run the
   # repo-wide `sync.py --validate` (full consistency suite) and some copy the
   # whole repo tree. `-n 0` keeps exactly one pytest process alive per job, so
   # their sync.py children cannot stack up on the assumed 2-core runner.
   #
   # The old single serial job was the CI critical path (1864 s on 3.9). The
   # three groups are module-disjoint -- the `test` job asserts the union is
-  # exactly the same 15 files -- so splitting them across runners adds no
+  # exactly the same 19 files -- so splitting them across runners adds no
   # worker overlap and keeps the "two fully-tested endpoints" invariant.
   subprocess-shard:
     needs: changes
     if: needs.changes.outputs.run_tests == 'true'
     runs-on: ubuntu-24.04
-    # 451 tests in total, but strictly serial per job. The timeout is only a
+    # 558 tests in total, but strictly serial per job. The timeout is only a
     # backstop -- the per-subprocess timeouts in tests/timeouts.py are the real
     # guard -- and three-way module-disjoint splitting keeps every group below
     # it. The serial whole measured 1864 s on 3.9; on a loaded 3.12 runner a
-    # group reached 30 m 29 s at 99 % (runs 41491331808 / 41381909910, the last
+    # group reached 30 m 29 s at 99 % (runs 41381909910 / 41491331808, the last
     # test passed and the job was cancelled by this backstop), so it is 45 min.
     timeout-minutes: 45
     strategy:
@@ -524,8 +554,13 @@ jobs:
       # `tomllib` from 3.11 on, so the branch that can actually regress is the
       # `tomli` one -- and 3.12 already exercises `tomllib` in the `test` job.
       # `-n 0` because two of the nine files launch sync.py repeatedly.
+      # Shard 2, not shard 1: measured on run 48481249260 (2026-12-10), the
+      # three 3.9 subprocess groups took 559.9 / 171.4 / 238.1 s and this set
+      # another 95.7 s. It sat on shard 1, the slowest group, which produced
+      # the 681 s leg against 197 / 259 s. After the group rebalance (see the
+      # SUBPROCESS_SHARD_* env comment) shard 2 is the lightest 3.9 leg.
       - name: TOML boundary + code hygiene (3.9 only)
-        if: matrix.python-version == '3.9' && matrix.shard == 1
+        if: matrix.python-version == '3.9' && matrix.shard == 2
         run: >-
           python -m pytest -q -n 0 --run-slow
           tests/test_toml_writer.py
