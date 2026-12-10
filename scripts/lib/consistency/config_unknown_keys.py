@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 
 from ..io import load_yaml_file
+from .ast_cache import parse_python
 from .report import Finding, Severity
 
 SCHEMA_REL = "config/project-config.schema.json"
@@ -112,9 +113,8 @@ def _admin_writable_sections(agent_meta_root: Path) -> set[str]:
     single source of truth — it is read in place, never duplicated here.
     """
     source = agent_meta_root / ADMIN_SERVER_REL
-    try:
-        tree = ast.parse(source.read_text(encoding="utf-8"))
-    except (OSError, SyntaxError):
+    tree = parse_python(source)
+    if tree is None:
         return set()
     for node in ast.walk(tree):
         targets: list[ast.expr]

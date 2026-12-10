@@ -80,6 +80,7 @@ from ..frontmatter import parse_frontmatter_file
 from ..io import load_yaml_file
 from ..repo_containment import TmpSinkError
 from ..tmp_paths import resolve_tmp_paths
+from .ast_cache import parse_python
 from .report import Finding, Severity
 
 #: AC-01 pattern — the one definition in the repository. The boundary class
@@ -442,8 +443,10 @@ def _subprocess_env_findings(agent_meta_root: Path) -> List[Finding]:
         if any(part in _IGNORED_PARTS for part in source.parts):
             continue
         try:
-            tree = ast.parse(source.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, SyntaxError):
+            tree = parse_python(source)
+        except UnicodeDecodeError:
+            continue
+        if tree is None:
             continue
         symbols = _nodes_with_symbols(tree)
         scopes = _scope_map(tree)

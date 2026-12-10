@@ -165,6 +165,19 @@ def _reset_yaml_parse_cache():
 
 
 @pytest.fixture(autouse=True)
+def _reset_ast_parse_cache():
+    """Start every test with an empty process-local AST parse cache (IC-1362-3).
+
+    Same rationale as the YAML cache reset: parse-count assertions and the
+    bounded LRU stay deterministic regardless of test order.
+    """
+    from lib.consistency.ast_cache import clear_ast_cache
+
+    clear_ast_cache()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _reset_fsync_warned():
     """Re-arm the fsync warn-once flag so every test warns deterministically."""
     from lib import io as lib_io
