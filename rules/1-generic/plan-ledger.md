@@ -50,6 +50,9 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
   `<progress.dir>/runs/<scope>.json`. Der Store ist Anzeige/Projektion und keine
   Recovery-Quelle (Recovery bleibt der Checkpoint, siehe oben); einen Default-Bucket gibt
   es nicht: `--progress-update` verlangt `--session-id` oder `--plan`/`--plan-id`.
+  Der Report rendert zusätzlich read-only die Checkpoint-Sessions
+  (`<progress.checkpoint-dir>/<session>.json`, neueste zuerst) bzw. als Fallback
+  `<progress.dir>/current.md`; er schreibt nie.
 
 ## Ownership und Barrieren
 

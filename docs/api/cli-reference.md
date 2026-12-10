@@ -328,11 +328,16 @@ top-level `progress` block in `.meta-config/project.yaml`) with one writer per s
 under an `O_EXCL` lock. The store is a display/projection of the task progress, **not** a
 recovery source — `--rehydrate`/`--checkpoint` stay the recovery path. Without a plan the
 report reads the store; with `--plan` it projects the plan checkboxes (read-only) and
-merges explicit events over the projection.
+merges explicit events over the projection. `--progress-report` additionally renders the
+`CheckpointStore` session state read-only (`<progress.checkpoint-dir>/<session>.json`,
+newest first, completed/total per task identity) and falls back to
+`<progress.dir>/current.md` when no session file exists, so progress is visible during a
+running operation. An explicit `--session-id` scopes both views and never falls back to
+the progress file.
 
 | Flag | Description |
 |------|-------------|
-| `--progress-report [PLAN]` | Read-only report. `PLAN` (inside the project root) is projected from its task checkboxes and merged with stored events; without `PLAN` the stored events are printed (`--session-id` filters one scope file, otherwise all scopes are aggregated). Empty output and exit 0 when neither a plan nor a store exists. `--style off` or `progress.display.enabled: false` prints nothing. |
+| `--progress-report [PLAN]` | Read-only report. `PLAN` (inside the project root) is projected from its task checkboxes and merged with stored events; without `PLAN` the stored events are printed (`--session-id` filters one scope file, otherwise all scopes are aggregated). Also renders the checkpoint sessions (read-only, `.meta-viz/checkpoints`-style store) or the `current.md` progress file as a fallback. Empty output and exit 0 when neither a plan, a store nor a checkpoint session exists. `--style off` or `progress.display.enabled: false` prints nothing. |
 | `--progress-update` | Write mode: merges one event into the scope store. Requires `--task` and a scope. Exit 0 on a successful merge (also fail-soft), 1 on invalid input. |
 | `--session-id ID` | Scope for both commands; wins over `--plan-id`/`--plan`. |
 | `--plan PATH` / `--plan-id ID` | Scope source when no `--session-id` is given. `--plan-id` wins over `--plan`; the plan id is derived from the plan document. `PATH` must exist and lie inside the project root. |

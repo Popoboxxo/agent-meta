@@ -350,3 +350,26 @@ def test_optional_text_flags_reach_the_checkpoint(tmp_path):
     assert checkpoint["task_description"] == "do the thing"
     assert checkpoint["status_summary"] == "all good"
     assert checkpoint["next_step"] == "continue"
+
+
+# --- Issue #1279 slice 1: the orchestrator snippet names a concrete trigger ----
+
+
+def test_orchestrator_snippet_documents_barrier_trigger():
+    """The snippet must invoke the writer concretely and name the responsibility.
+
+    Issue #1279: the old text only said "written by the --checkpoint
+    production mode" (and "if the runtime calls ..."), so no caller existed.
+    The snippet now carries the exact CLI form and an explicit
+    runtime-responsibility statement instead of a conditional.
+    """
+    snippet = (
+        _REPO_ROOT / "snippets" / "orchestrator" / "checkpointing.md"
+    ).read_text(encoding="utf-8")
+
+    assert "BARRIER" in snippet
+    assert "python3 scripts/sync.py --checkpoint" in snippet
+    for flag in ("--session-id", "--task", "--agent", "--status"):
+        assert flag in snippet
+    assert "no shell tool" in snippet  # responsibility is explicit
+    assert "if the runtime calls" not in snippet

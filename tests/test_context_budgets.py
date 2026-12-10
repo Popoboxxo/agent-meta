@@ -406,16 +406,25 @@ _PROVIDERS = ALL_PROVIDERS
 # orchestrator pointer line and the git template edits: orchestrator +80 B,
 # always-loaded/harness-roster +319 B (orchestrator +80 + git +239). AC-26
 # "no silent adjustment": every value below is the measured Ist.
+# RE-PIN (#1279 checkpoint/progress read side + BARRIER trigger, 2026-12-10,
+# orchestrator 8.14.0 -> 8.15.0): measured with
+# `scripts/measure_context_repin.py --profile full`, never extrapolated. The
+# checkpointing snippet now carries the concrete `--checkpoint` BARRIER
+# invocation, the writer-responsibility statement and the `--progress-report`
+# read command. Exactly the nine orchestrator entries exceed their 4 KB
+# tolerance and are re-pinned (+1907 B each; Codex +1912 B).
+# always-loaded/harness-roster move by the same cause but stay inside their
+# existing tolerance, so their pins are unchanged. No AC-26 target changed.
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 658912, "entry-file": 2661, "harness-roster": 630922, "orchestrator": 36442, "rules": 25329},
-    "Codex": {"always-loaded": 656880, "entry-file": 32006, "harness-roster": 624874, "orchestrator": 36374},
-    "Continue": {"always-loaded": 28847, "entry-file": 358, "orchestrator": 42478, "rules": 28489},
-    "Copilot": {"always-loaded": 39201, "entry-file": 10916, "orchestrator": 42349, "rules": 28285},
-    "Gemini": {"always-loaded": 40648, "entry-file": 40648, "orchestrator": 43859},
-    "KimiCode": {"always-loaded": 664137, "entry-file": 32019, "harness-roster": 632118, "orchestrator": 36991},
-    "Mammouth": {"always-loaded": 659307, "entry-file": 32016, "harness-roster": 627291, "orchestrator": 35362},
-    "Opencode": {"always-loaded": 662324, "entry-file": 32938, "harness-roster": 629386, "orchestrator": 38201},
-    "ZCode": {"always-loaded": 662006, "entry-file": 32918, "harness-roster": 629088, "orchestrator": 35630},
+    "Claude": {"always-loaded": 658912, "entry-file": 2661, "harness-roster": 630922, "orchestrator": 38349, "rules": 25329},
+    "Codex": {"always-loaded": 656880, "entry-file": 32006, "harness-roster": 624874, "orchestrator": 38286},
+    "Continue": {"always-loaded": 28847, "entry-file": 358, "orchestrator": 44385, "rules": 28489},
+    "Copilot": {"always-loaded": 39201, "entry-file": 10916, "orchestrator": 44256, "rules": 28285},
+    "Gemini": {"always-loaded": 40648, "entry-file": 40648, "orchestrator": 45766},
+    "KimiCode": {"always-loaded": 664137, "entry-file": 32019, "harness-roster": 632118, "orchestrator": 38898},
+    "Mammouth": {"always-loaded": 659307, "entry-file": 32016, "harness-roster": 627291, "orchestrator": 37269},
+    "Opencode": {"always-loaded": 662324, "entry-file": 32938, "harness-roster": 629386, "orchestrator": 40108},
+    "ZCode": {"always-loaded": 662006, "entry-file": 32918, "harness-roster": 629088, "orchestrator": 37537},
 }
 
 
@@ -747,16 +756,20 @@ def test_ac07_missing_ceiling_is_a_violation():
 # compact`. The gated rule is not delivered to the default measurement
 # projects; the remaining deltas are the orchestrator pointer line and the git
 # template edits, re-pinned so component and aggregate pins agree.
+# RE-PIN (#1279, same cause as `_IST_FULL`): measured with
+# `scripts/measure_context_repin.py --profile compact`, never extrapolated.
+# Exactly the nine orchestrator entries exceed their 4 KB tolerance and are
+# re-pinned (+1907 B each; Codex +1912 B); the aggregate pins stay unchanged.
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 656478, "entry-file": 2611, "harness-roster": 628538, "orchestrator": 34052, "rules": 25329},
-    "Codex": {"always-loaded": 626946, "entry-file": 4555, "harness-roster": 622391, "orchestrator": 33885},
-    "Continue": {"always-loaded": 28847, "entry-file": 358, "orchestrator": 36075, "rules": 28489},
-    "Copilot": {"always-loaded": 39201, "entry-file": 10916, "orchestrator": 35944, "rules": 28285},
-    "Gemini": {"always-loaded": 12096, "entry-file": 12096, "orchestrator": 37184},
-    "KimiCode": {"always-loaded": 634260, "entry-file": 4565, "harness-roster": 629695, "orchestrator": 34562},
-    "Mammouth": {"always-loaded": 629472, "entry-file": 4563, "harness-roster": 624909, "orchestrator": 32974},
-    "Opencode": {"always-loaded": 632513, "entry-file": 5481, "harness-roster": 627032, "orchestrator": 35841},
-    "ZCode": {"always-loaded": 632129, "entry-file": 5468, "harness-roster": 626661, "orchestrator": 33197},
+    "Claude": {"always-loaded": 656478, "entry-file": 2611, "harness-roster": 628538, "orchestrator": 35959, "rules": 25329},
+    "Codex": {"always-loaded": 626946, "entry-file": 4555, "harness-roster": 622391, "orchestrator": 35797},
+    "Continue": {"always-loaded": 28847, "entry-file": 358, "orchestrator": 37982, "rules": 28489},
+    "Copilot": {"always-loaded": 39201, "entry-file": 10916, "orchestrator": 37851, "rules": 28285},
+    "Gemini": {"always-loaded": 12096, "entry-file": 12096, "orchestrator": 39091},
+    "KimiCode": {"always-loaded": 634260, "entry-file": 4565, "harness-roster": 629695, "orchestrator": 36469},
+    "Mammouth": {"always-loaded": 629472, "entry-file": 4563, "harness-roster": 624909, "orchestrator": 34881},
+    "Opencode": {"always-loaded": 632513, "entry-file": 5481, "harness-roster": 627032, "orchestrator": 37748},
+    "ZCode": {"always-loaded": 632129, "entry-file": 5468, "harness-roster": 626661, "orchestrator": 35104},
 }
 
 COMPACT_BUDGET_CEILINGS: Dict[str, Dict[str, int]] = {
