@@ -255,6 +255,63 @@ def test_existing_validate_contract_unchanged():
     assert providers.validate_provider_registry(REPO_ROOT) == []
 
 
+# --- OMR-02: model collectors and per-role literals (IC-2) -----------------
+#
+# SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07, IC-2 / AC-13 / AC-18:
+# ``free-models`` / ``preferred-models`` accept a bare model id AND the
+# ``{model, best_for}`` object form; ``best_for`` is one line, max 120 chars;
+# ``model-literal-overrides`` maps a role to a literal token. Unknown provider
+# keys stay hard errors (``additionalProperties: false``).
+
+
+def test_collector_forms_accepted():
+    """String and object collector entries plus the role-literal map validate."""
+    document = {"providers": {"Acme": _valid_entry(**{
+        "free-models": [
+            "acme/model-a",
+            {"model": "acme/model-b", "best_for": "cheap routine work"},
+        ],
+        "preferred-models": [
+            {"model": "acme/model-c", "best_for": "architecture and security review"},
+            "acme/model-d",
+        ],
+        "model-literal-overrides": {"orchestrator": "pro"},
+    })}}
+    assert _validate(document, use_jsonschema=False) == []
+    assert _validate(document, use_jsonschema=True) == []
+
+
+def test_best_for_over_120_chars_rejected():
+    """AC-13: best_for is capped at 120 characters (jsonschema path)."""
+    if not providers._JSONSCHEMA_AVAILABLE:
+        pytest.skip("jsonschema not installed")
+    document = {"providers": {"Acme": _valid_entry(**{
+        "free-models": [{"model": "acme/model-a", "best_for": "x" * 121}],
+    })}}
+    messages = _validate(document, use_jsonschema=True)
+    assert messages, "an over-long best_for must be rejected"
+    assert not any("unknown key" in message for message in messages), messages
+    assert any("free-models" in message for message in messages), messages
+
+
+def test_unknown_provider_key_still_rejected():
+    """AC-18: additionalProperties stays false around the new keys."""
+    document = {"providers": {"Acme": _valid_entry(**{
+        "free-modelz": ["acme/model-a"],
+    })}}
+    messages = _validate(document, use_jsonschema=False)
+    assert "provider 'Acme': unknown key 'free-modelz'" in messages
+
+
+def test_registry_with_collectors_validates():
+    """The shipped registry carries the collector defaults and stays valid."""
+    data = yaml.safe_load(_REGISTRY_PATH.read_text(encoding="utf-8"))
+    opencode = data["providers"]["Opencode"]
+    assert opencode["free-models"], "Opencode free-models default missing"
+    assert opencode["preferred-models"], "Opencode preferred-models default missing"
+    assert providers.validate_provider_registry(REPO_ROOT) == []
+
+
 # --- AC-3: merging the two capability sources (Q6) --------------------------
 #
 # ``config/ai-providers.yaml`` is the leading capability source (Q6). The

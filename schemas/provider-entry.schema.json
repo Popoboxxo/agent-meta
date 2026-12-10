@@ -23,6 +23,40 @@
         "type": "string"
       }
     },
+    "modelChoice": {
+      "description": "One model-collector entry (IC-2): a bare model id or an object with the id and a one-line best_for note (max 120 chars, AC-13).",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1
+            },
+            "best_for": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        }
+      ]
+    },
+    "modelChoiceList": {
+      "type": "array",
+      "description": "Ordered model collector; each entry is a modelChoice.",
+      "items": {
+        "$ref": "#/definitions/modelChoice"
+      }
+    },
     "mcpConfig": {
       "type": "object",
       "description": "MCP registration surface of the provider. 'format' is the dispatch key every MCP writer reads; surface-formats maps a surface-version value to a format key.",
@@ -327,6 +361,20 @@
         },
         "model-aliases": {
           "$ref": "#/definitions/stringMap"
+        },
+        "free-models": {
+          "$ref": "#/definitions/modelChoiceList"
+        },
+        "preferred-models": {
+          "$ref": "#/definitions/modelChoiceList"
+        },
+        "model-literal-overrides": {
+          "type": "object",
+          "description": "Role -> literal model token emitted verbatim instead of a resolved id (IC-2); takes precedence over model-literal for that role.",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "context_file": {
           "type": "string",
