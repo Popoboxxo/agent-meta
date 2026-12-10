@@ -258,3 +258,17 @@ pins, the normalization table and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No as
 or whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
 `tests/test_project_context_injection_render.py` and the AC-T4 digest were rebaselined
 with the same reason.
+
+## Diff manifest — #1510 PR 2 rebaseline (2026-12-10)
+
+**Reason:** #1510 PR 2 consolidates plan persistence onto `{{ARTIFACT_PLANS_DIR}}` and removes
+the Knowledge-Wiki plan alternative from `planner`/`requirements`. Two goldens changed:
+`planner.md` (1.6.3 -> 1.7.0) and `requirements.md` (1.10.1 -> 1.10.2). Each diff is the two
+frontmatter pins plus the intended body change: planner §5 becomes "Persist (one location)"
+(two bullets -> three, including one marked Bestand line), the Write tool bullet and the
+`**Persisted to:**` line lose the wiki target; requirements drops the wiki alternative from
+its planner-boundary line. Frozen meta tokens, the `{{PYTEST_BASETEMP}}` token, `model:`
+pins, the normalization table and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or
+whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were rebaselined with
+the same reason.

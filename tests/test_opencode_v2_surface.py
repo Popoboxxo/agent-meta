@@ -5685,8 +5685,8 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # compact render (`_render`), one lazy-table row; compact-golden 6980128f.. -> 7cd7c8ba..
 # (ac01-baseline/slimming-golden unchanged).
 _FIXTURE_TREES = {
-    "ac01-baseline": "9fae8f8262e04710fa36a039767823432dd930f0eaae9c62c67b043ab5995e1b",
-    "slimming-golden": "63d7b5d026ca1856a60e839c253d775ce7348900bca1c264860a942748316420",
+    "ac01-baseline": "a0514f28141eb8cae654dce882bfd961a46fcb5ed417c4c564777c892db4292d",
+    "slimming-golden": "9475c55faad9788359bd7b764ec2fbf651cc7e99f80a2095487316eea62fed2c",
     "compact-golden": "65f95906672b206b60df8ecbdf85c7a96e261c22db9b693ee68455324aa002e8",
 }
 
