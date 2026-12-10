@@ -312,6 +312,47 @@ def resolve_runtime_gate(
     return str(declared) if declared else "advisory"
 
 
+#: Capability key declaring the runtime model-override contract (IC-3,
+#: SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07).
+RUNTIME_MODEL_OVERRIDE_KEY = "runtime_model_override"
+
+#: Surface-scoped declaration map inside :data:`RUNTIME_MODEL_OVERRIDE_KEY`.
+RUNTIME_MODEL_BY_SURFACE_KEY = "by-surface"
+
+
+def resolve_runtime_model_capability(
+    provider: str,
+    config: dict,
+    provider_config: dict,
+    capabilities: dict,
+) -> dict:
+    """Effective runtime model-override capability of *provider* (IC-3).
+
+    ``provider-capabilities.yaml`` ``runtime_model_override`` is the base
+    declaration; when the project selects a surface profile
+    (``provider-options.<P>.surface-profile``) and its optional
+    ``by-surface`` map carries that profile, the overlay is merged onto the
+    base (same semantics as :func:`merge_profile_override`: a missing key
+    inherits, ``null`` unsets). Without a selection the base stays untouched.
+    An undeclared provider resolves to ``{}`` (fail-safe: no runtime model
+    override). Same errors as :func:`selected_surface_profile`.
+
+    The returned dict is the declaration only -- the effective predicate
+    (``supported is True and verified_state == "VERIFIED-RUNTIME"``) is the
+    consumer's decision.
+    """
+    entry = provider_config.get(provider) if isinstance(provider_config, Mapping) else None
+    name = selected_surface_profile(provider, config, entry)
+    _found, declaration = _capability_value(capabilities, provider, RUNTIME_MODEL_OVERRIDE_KEY)
+    resolved = copy.deepcopy(dict(declaration)) if isinstance(declaration, Mapping) else {}
+    by_surface = resolved.get(RUNTIME_MODEL_BY_SURFACE_KEY)
+    if name is not None and isinstance(by_surface, Mapping):
+        overlay = by_surface.get(name)
+        if isinstance(overlay, Mapping):
+            merge_profile_override(resolved, overlay)
+    return resolved
+
+
 #: ``agent-transform`` key holding a surface tool allow-list (#1416 9e).
 TOOL_ALLOWLIST_KEY = "tool-allowlist"
 

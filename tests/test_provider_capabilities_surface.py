@@ -29,7 +29,11 @@ from lib.providers import (  # noqa: E402
     provider_runtime_gate_tier,
 )
 from lib.runtime_gate import RUNTIME_GATE_TIER_RANK  # noqa: E402
-from lib.surface_view import resolve_runtime_gate  # noqa: E402
+from lib.surface_view import (  # noqa: E402
+    UnknownSurfaceProfile,
+    resolve_runtime_gate,
+    resolve_runtime_model_capability,
+)
 
 CAPS = yaml.safe_load(
     (REPO_ROOT / "config" / "provider-capabilities.yaml").read_text(encoding="utf-8")
@@ -215,3 +219,88 @@ def test_status_line_parity_with_effective_tier():
         assert lines and lines[0].startswith("Gemini: "), profile
         state = lines[0].rsplit("(", 1)[1].rstrip(")")
         assert state == _STATE_BY_TIER[tier], (profile, tier, lines)
+
+
+# --- IC-3 runtime model-override capability (SPEC-ORCHESTRATOR-MODEL-ROUTING) ---
+
+_RUNTIME_MODEL_BASE = {
+    "supported": False,
+    "verified_state": "UNVERIFIED",
+    "tool_param": None,
+    "value_kind": None,
+    "token_map": {},
+    "probe_ref": None,
+}
+
+
+def _runtime_caps(overlay=None):
+    declaration = dict(_RUNTIME_MODEL_BASE)
+    if overlay is not None:
+        declaration["by-surface"] = {"surface-a": overlay}
+    return {"X": {"runtime_model_override": declaration}}
+
+
+def _runtime_pcfg():
+    return {"X": {"surface-profiles": {"surface-a": {}}}}
+
+
+def test_resolve_runtime_model_capability_without_profile():
+    caps = _runtime_caps({"supported": True, "tool_param": "model"})
+    resolved = resolve_runtime_model_capability("X", {}, _runtime_pcfg(), caps)
+    assert resolved["supported"] is False
+    assert resolved["tool_param"] is None
+    assert resolved["verified_state"] == "UNVERIFIED"
+
+
+def test_resolve_runtime_model_capability_antigravity_overlay():
+    caps = _runtime_caps({
+        "supported": True,
+        "verified_state": "DOCUMENTED",
+        "tool_param": "model",
+        "value_kind": "enum-token",
+    })
+    config = {"provider-options": {"X": {"surface-profile": "surface-a"}}}
+    resolved = resolve_runtime_model_capability("X", config, _runtime_pcfg(), caps)
+    assert resolved["supported"] is True
+    assert resolved["verified_state"] == "DOCUMENTED"
+    assert resolved["tool_param"] == "model"
+    assert resolved["value_kind"] == "enum-token"
+    # base keys not overridden stay inherited
+    assert resolved["token_map"] == {}
+    assert resolved["probe_ref"] is None
+
+
+def test_gemini_runtime_model_capability_is_surface_scoped():
+    """AC-19: the Antigravity overlay never leaks into the CLI surface."""
+    base = resolve_runtime_model_capability("Gemini", {}, load_providers_config(REPO_ROOT), CAPS)
+    assert base["supported"] is False
+    assert base["tool_param"] is None
+
+    cli_config = _config("gemini-cli")
+    cli = resolve_runtime_model_capability(
+        "Gemini", cli_config, load_providers_config(REPO_ROOT, cli_config), CAPS)
+    assert cli["supported"] is False
+    assert cli["tool_param"] is None
+
+    ag_config = _config("antigravity")
+    antigravity = resolve_runtime_model_capability(
+        "Gemini", ag_config, load_providers_config(REPO_ROOT, ag_config), CAPS)
+    assert antigravity["supported"] is True
+    assert antigravity["verified_state"] == "UNVERIFIED"
+    assert antigravity["tool_param"] == "model"
+    assert antigravity["value_kind"] == "enum-token"
+    assert antigravity["token_map"] == {}
+
+
+def test_resolve_runtime_model_capability_wrapped_document_and_unknown_provider():
+    caps = {"capabilities": _runtime_caps()}
+    resolved = resolve_runtime_model_capability("X", {}, _runtime_pcfg(), caps)
+    assert resolved["supported"] is False
+    assert resolve_runtime_model_capability("Unknown", {}, {}, caps) == {}
+
+
+def test_resolve_runtime_model_capability_unknown_profile_raises():
+    caps = _runtime_caps()
+    config = {"provider-options": {"X": {"surface-profile": "bogus"}}}
+    with pytest.raises(UnknownSurfaceProfile):
+        resolve_runtime_model_capability("X", config, _runtime_pcfg(), caps)

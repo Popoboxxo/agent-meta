@@ -624,6 +624,112 @@ def test_every_provider_has_explicit_route_intent_tool_capability(provider):
     )
 
 
+#: Base keys every ``runtime_model_override`` declaration must carry (IC-3,
+#: SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07).
+_RUNTIME_MODEL_OVERRIDE_KEYS = (
+    "supported",
+    "verified_state",
+    "tool_param",
+    "value_kind",
+    "token_map",
+    "probe_ref",
+)
+_RUNTIME_MODEL_VERIFIED_STATES = frozenset({"VERIFIED-RUNTIME", "DOCUMENTED", "UNVERIFIED"})
+_RUNTIME_MODEL_VALUE_KINDS = frozenset({"model-id", "enum-token"})
+
+
+def _runtime_model_override_errors(declaration: object) -> list[str]:
+    """IC-3 invariant errors of one *effective* runtime-model capability.
+
+    ``VERIFIED-RUNTIME`` is only valid with a non-empty ``probe_ref`` and, for
+    ``value_kind: enum-token``, a non-empty ``token_map`` -- no guessed runtime
+    tokens.
+    """
+    if not isinstance(declaration, dict):
+        return [f"not a mapping: {declaration!r}"]
+    errors = [
+        f"missing key {key!r}"
+        for key in _RUNTIME_MODEL_OVERRIDE_KEYS
+        if key not in declaration
+    ]
+    if not isinstance(declaration.get("supported"), bool):
+        errors.append(f"supported must be a boolean, got {declaration.get('supported')!r}")
+    if declaration.get("verified_state") not in _RUNTIME_MODEL_VERIFIED_STATES:
+        errors.append(
+            f"verified_state {declaration.get('verified_state')!r} is not one of "
+            f"{sorted(_RUNTIME_MODEL_VERIFIED_STATES)}"
+        )
+    tool_param = declaration.get("tool_param")
+    if tool_param is not None and not isinstance(tool_param, str):
+        errors.append(f"tool_param must be a string or null, got {tool_param!r}")
+    if declaration.get("value_kind") not in _RUNTIME_MODEL_VALUE_KINDS | {None}:
+        errors.append(
+            f"value_kind {declaration.get('value_kind')!r} is not one of "
+            f"{sorted(_RUNTIME_MODEL_VALUE_KINDS)} or null"
+        )
+    if not isinstance(declaration.get("token_map"), dict):
+        errors.append(f"token_map must be a mapping, got {declaration.get('token_map')!r}")
+    probe_ref = declaration.get("probe_ref")
+    if probe_ref is not None and (not isinstance(probe_ref, str) or not probe_ref.strip()):
+        errors.append(f"probe_ref must be a non-empty string or null, got {probe_ref!r}")
+    if declaration.get("verified_state") == "VERIFIED-RUNTIME":
+        if not probe_ref:
+            errors.append("VERIFIED-RUNTIME requires a non-empty probe_ref")
+        if declaration.get("value_kind") == "enum-token" and not declaration.get("token_map"):
+            errors.append("VERIFIED-RUNTIME with value_kind 'enum-token' requires a non-empty token_map")
+    return errors
+
+
+@pytest.mark.parametrize("provider", _registered_providers())
+def test_runtime_model_override_declared_for_every_provider(provider):
+    """AC-19 (IC-3): every registered provider carries the runtime-model base
+    keys, and every ``by-surface`` overlay resolves to a valid capability."""
+    from lib.surface_view import merge_profile_override
+
+    declaration = _provider_capabilities().get(provider, {}).get("runtime_model_override")
+    assert declaration is not None, (
+        f"Provider '{provider}' has no 'runtime_model_override' entry in "
+        "config/provider-capabilities.yaml (IC-3)."
+    )
+    errors = _runtime_model_override_errors(declaration)
+    assert not errors, f"Provider '{provider}': {errors}"
+    by_surface = declaration.get("by-surface") or {}
+    assert isinstance(by_surface, dict), f"Provider '{provider}'.by-surface must be a mapping"
+    base = {key: value for key, value in declaration.items() if key != "by-surface"}
+    for profile, overlay in by_surface.items():
+        assert isinstance(overlay, dict), (provider, profile)
+        effective = merge_profile_override(dict(base), overlay)
+        errors = _runtime_model_override_errors(effective)
+        assert not errors, f"Provider '{provider}' surface '{profile}': {errors}"
+
+
+def test_verified_runtime_requires_probe_evidence():
+    """AC-19 (IC-3): synthetic capability dicts pin the invariant -- a
+    VERIFIED-RUNTIME state without ``probe_ref`` (or without ``token_map`` for
+    an enum-token value kind) is an error, never a silent claim."""
+    unverified = {
+        "supported": False,
+        "verified_state": "UNVERIFIED",
+        "tool_param": None,
+        "value_kind": None,
+        "token_map": {},
+        "probe_ref": None,
+    }
+    assert not _runtime_model_override_errors(unverified)
+
+    verified_without_probe = {**unverified, "supported": True, "verified_state": "VERIFIED-RUNTIME"}
+    assert _runtime_model_override_errors(verified_without_probe)
+
+    verified = {**verified_without_probe, "probe_ref": "docs/probes/runtime-model-override.md"}
+    assert not _runtime_model_override_errors(verified)
+
+    enum_without_tokens = {**verified, "value_kind": "enum-token"}
+    assert _runtime_model_override_errors(enum_without_tokens)
+    assert not _runtime_model_override_errors(
+        {**enum_without_tokens, "token_map": {"pro": "Pro"}}
+    )
+
+
 @pytest.mark.parametrize("provider", _registered_providers())
 def test_has_commands_flag_matches_capability(provider):
     has_commands = bool(_provider_configs().get(provider, {}).get("has_commands", False))
