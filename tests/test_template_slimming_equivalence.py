@@ -378,6 +378,18 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest were rebaselined with the same
   reason (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
 
+* Issue #1510 PR 2 (one plan location + legacy plan notice): two goldens
+  changed -- ``planner`` (1.6.3 -> 1.7.0) and ``requirements`` (1.10.1 ->
+  1.10.2). Per file: the two frontmatter pins plus the intended body change --
+  planner §5 becomes "Persist (one location)" (two bullets -> three, one marked
+  Bestand line), its Write bullet and ``**Persisted to:**`` line lose the wiki
+  target; requirements drops the wiki alternative from its planner-boundary
+  line. Frozen meta tokens, ``{{PYTEST_BASETEMP}}`` tokens, ``model:`` pins,
+  the normalization table, ``_GOLDEN_ROLE_COUNT`` (58) and every other golden
+  are unchanged; no assertion or whitelist was weakened. ``_GOLDEN_CORPUS_SHA256``
+  and the AC-T4 digest were rebaselined with the same reason (diff manifest
+  entry in ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

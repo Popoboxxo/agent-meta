@@ -1,6 +1,6 @@
 ---
 name: template-requirements
-version: "1.10.1"
+version: "1.10.2"
 description: "Capture requirements, assign REQ-IDs, maintain REQUIREMENTS.md and check traceability."
 hint: "Capture requirements, assign REQ-IDs, maintain REQUIREMENTS.md"
 prompt_mode: modern
@@ -74,7 +74,7 @@ On a changed requirement: identify affected files, tests, REQ dependencies.
 
 ## Boundary to `planner`
 
-`{{ARTIFACT_REQUIREMENTS_FILE}}` captures WHAT is needed, never HOW/WHEN it gets implemented. Implementation plans (ordered steps, agent assignment, effort estimate) are **never** a chapter in `REQUIREMENTS.md` — they are a separate artifact owned by `planner` (`{{ARTIFACT_PLANS_DIR}}/plan-<YYYY-MM-DD>-<topic>.md`, or `knowledge/wiki/plans/<topic>.md` when the Knowledge Engine is active; see `planner`'s "Persist" convention). A finished requirement that needs an implementation plan → reference `planner` in text, do not draft the plan yourself.
+`{{ARTIFACT_REQUIREMENTS_FILE}}` captures WHAT is needed, never HOW/WHEN it gets implemented. Implementation plans (ordered steps, agent assignment, effort estimate) are **never** a chapter in `REQUIREMENTS.md` — they are a separate artifact owned by `planner` (`{{ARTIFACT_PLANS_DIR}}/plan-<YYYY-MM-DD>-<topic>.md`; see `planner`'s "Persist" convention). A finished requirement that needs an implementation plan → reference `planner` in text, do not draft the plan yourself.
 {{#if SPEC_PLAN_WORKFLOW_ENABLED}}
 Specs and plans follow the Master-Rule `spec-plan-workflow`: specs live under `{{ARTIFACT_SPECS_DIR}}/`, plans under `{{ARTIFACT_PLANS_DIR}}/`.
 {{/if}}
