@@ -273,6 +273,30 @@ def test_adapter_map_covers_profile_tool_name_map(tmp_path):
         assert _received(out_file)["tool_name"] == claude, native
 
 
+def test_adapter_event_map_covers_profile_hook_event_map(tmp_path):
+    providers = yaml.safe_load(_PROVIDERS_CONFIG.read_text(encoding="utf-8"))["providers"]
+    claude_to_native = providers["Gemini"]["surface-profiles"]["gemini-cli"][
+        "hook_event_map"
+    ]
+    # The profile maps agent-meta -> native; the adapter must invert every pair.
+    native_to_claude = {native: claude for claude, native in claude_to_native.items()}
+    assert native_to_claude, "profile hook_event_map is empty"
+    assert len(native_to_claude) == len(claude_to_native), (
+        "profile hook_event_map has duplicate native names"
+    )
+
+    target_body, out_file = _capture(tmp_path)
+    hooks_dir = _adapter_fixture(tmp_path, target_body)
+    for native, claude in native_to_claude.items():
+        result = _run_adapter(
+            hooks_dir,
+            json.dumps({"hook_event_name": native}),
+            env={"ADAPTER_TEST_OUT": str(out_file)},
+        )
+        assert result.returncode == 0, result.stderr
+        assert _received(out_file)["hook_event_name"] == claude, native
+
+
 def test_adapter_is_valid_shell():
     result = subprocess.run(  # noqa: S603
         ["bash", "-n", str(_ADAPTER_SOURCE)],

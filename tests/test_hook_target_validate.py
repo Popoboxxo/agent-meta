@@ -260,13 +260,13 @@ def test_empty_or_non_string_target_is_a_warning(tmp_path):
 
 
 def test_missing_or_null_event_map_has_no_findings(tmp_path):
-    """No map is shipped in PR B: absence stays silent (AC-1430-4)."""
+    """An absent map stays silent (AC-1430-4)."""
     assert _event_findings(tmp_path, _ABSENT) == []
     assert _event_findings(tmp_path, None) == []
 
 
-def test_real_registry_has_no_event_map_findings_today():
-    """F5: PR B ships no map, so the shipped registry stays finding-free."""
+def test_real_registry_has_no_event_map_findings_without_profile():
+    """No profile selected: the block carries no map, so nothing to check."""
     assert check_hook_event_maps(
         {}, load_providers_config(_REPO_ROOT, {}), _REPO_ROOT) == []
 
@@ -299,6 +299,20 @@ def test_gemini_cli_event_map_validation_green_with_stop_hook_source(tmp_path):
     }
     root = _hook_root(tmp_path, "PreToolUse", "PostToolUse", "Stop")
     assert check_hook_event_maps(_GEMINI_CLI, registry, root) == []
+
+
+def test_gemini_cli_real_root_reports_only_the_expected_stop_warning():
+    """Pin the real-root behaviour: no hook source declares `Stop`, so the
+    shipped `Stop: AfterAgent` entry is the ONE expected WARNING.
+
+    If this fails because a `Stop` hook source now exists, remove the
+    expected-WARNING note from docs/providers/gemini-cli.md instead of
+    loosening this assertion."""
+    registry = load_providers_config(_REPO_ROOT, {})
+    findings = check_hook_event_maps(_GEMINI_CLI, registry, _REPO_ROOT)
+    assert [f.severity for f in findings] == [Severity.WARNING]
+    assert [f.check for f in findings] == [CHECK_HOOK_TARGET]
+    assert "'Stop'" in findings[0].message
 
 
 def test_event_map_never_raises_on_malformed_input(tmp_path):

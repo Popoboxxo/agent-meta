@@ -195,7 +195,10 @@ stellt Skripte und Registrierung auf die CLI-Oberfläche um.
 `--validate` vergleicht Registrierungs-Artefakt und `hook_product`: ohne explizite Profilwahl
 bleibt die Abweichung eine **WARNING** (der Block-Default registriert im Antigravity-Schema,
 das Produkt ist Gemini CLI), mit explizit gewähltem `gemini-cli` oder `antigravity` gibt es
-kein `hook-target`-Finding.
+kein `hook-target`-Finding. Einzige Ausnahme: unter `gemini-cli` erzeugt der
+`Stop: AfterAgent`-Eintrag der `hook_event_map` weiterhin eine **erwartete WARNING**,
+solange keine Hook-Quelle `# event: Stop` deklariert (gepinnt in
+`tests/test_hook_target_validate.py`).
 
 `.gemini/settings.json` ist geteilter Schreib-State (MCP-Server, `context`, Nutzer-Hooks). Der
 Writer liest die Datei vor jedem Write und merged: fremde Top-Level-Keys (`mcpServers`,

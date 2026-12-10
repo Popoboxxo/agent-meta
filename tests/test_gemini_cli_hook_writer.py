@@ -275,6 +275,39 @@ def test_noop_run_does_not_reformat_foreign_settings(tmp_path):
     assert not log.actions
 
 
+def test_active_but_nothing_registered_does_not_reformat_settings(tmp_path):
+    # Review finding: active entries existed but none was registered (no
+    # event map), so only a re-serialization would differ -- no rewrite.
+    original = '{"theme":"Default", "hooks":{}}'
+    path = _write_settings(tmp_path, original)
+
+    log = _run(tmp_path, now={"orchestrator-guard.sh"}, active=[_active()],
+               provider_config=_provider_config(hook_event_map=None))
+
+    assert path.read_text(encoding="utf-8") == original
+    assert any("hook_event_map" in w for w in log.warnings)
+    assert not log.actions
+
+
+def test_missing_settings_file_key_warns_and_writes_nothing(tmp_path):
+    log = _run(tmp_path, now={"orchestrator-guard.sh"}, active=[_active()],
+               provider_config=_provider_config(settings_file=None))
+
+    assert any("settings_file" in w for w in log.warnings), log.warnings
+    assert not (tmp_path / ".gemini").exists()
+
+
+def test_foreign_non_list_event_value_blocks_registration(tmp_path):
+    original = '{"hooks": {"BeforeTool": "not-a-list"}}'
+    path = _write_settings(tmp_path, original)
+
+    log = _run(tmp_path, now={"orchestrator-guard.sh"}, active=[_active()])
+
+    assert path.read_text(encoding="utf-8") == original
+    assert any("BeforeTool" in w and "not a list" in w for w in log.warnings)
+    assert not log.actions
+
+
 # ---------------------------------------------------------------------------
 # Event map: data-driven routing, no silent skip
 # ---------------------------------------------------------------------------

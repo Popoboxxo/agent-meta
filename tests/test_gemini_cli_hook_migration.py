@@ -33,6 +33,7 @@ import test_ac01_render_identity as matrix  # noqa: E402
 from lib.hooks import (  # noqa: E402
     GEMINI_CLI_ADAPTER_SCRIPT,
     _cleanup_predecessor_hook_surface,
+    _remove_predecessor_surface_files,
 )
 from lib.io import dry_run_overlay, overlay_snapshot  # noqa: E402
 from lib.log import SyncLog  # noqa: E402
@@ -299,6 +300,24 @@ def test_fully_managed_artifact_is_deleted_with_index_and_scripts(
     assert not (tmp_path / _AGY_HOOKS_DIR / "lib").exists()
     assert not (tmp_path / _AGY_HOOKS_DIR / "release-gates").exists()
     assert (tmp_path / _AGY_HOOKS_DIR).is_dir()
+
+
+def test_index_lines_are_only_unlinked_as_regular_files(tmp_path):
+    """`..` passes a bare-name check and a directory entry would abort the
+    sync: both are warned about and skipped, the regular file is removed."""
+    index = _write_index(tmp_path, _AGY_HOOKS_DIR, ["..", "subdir", "real.sh"])
+    subdir = tmp_path / _AGY_HOOKS_DIR / "subdir"
+    subdir.mkdir()
+    script = _write_script(tmp_path, _AGY_HOOKS_DIR, "real.sh")
+
+    log = SyncLog()
+    _remove_predecessor_surface_files(tmp_path, _AGY_HOOKS_DIR, log, dry_run=False)
+
+    assert subdir.is_dir()
+    assert not script.exists()
+    assert not index.exists()
+    assert any("'..'" in w and "bare filename" in w for w in log.warnings), log.warnings
+    assert any("'subdir'" in w and "regular file" in w for w in log.warnings), log.warnings
 
 
 def test_missing_predecessor_index_warns_and_deletes_nothing(tmp_path, monkeypatch):

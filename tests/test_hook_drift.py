@@ -18,6 +18,7 @@ from lib.consistency.hook_drift import (
     check_stale_deployed_hooks,
 )
 from lib.consistency.report import Severity
+from lib.hooks import _gemini_cli_adapter_command
 from lib.providers import GEMINI_CLI_HOOK_PROTOCOL
 
 _HOOK_SOURCE = """\
@@ -181,6 +182,24 @@ def test_gemini_cli_settings_branch_reads_event_keyed_hooks(tmp_path):
     stems = _registered_hook_stems(project_root, _GEMINI_CLI_PROVIDER, ".gemini/hooks")
 
     assert stems == {"my-guard", "other"}
+
+
+def test_gemini_cli_settings_branch_reads_the_real_adapter_command(tmp_path):
+    """The command the writer actually emits (adapter script + target hook
+    argument) is recognized by the drift reader -- writer and reader share one
+    format definition."""
+    project_root = tmp_path / "project"
+    _write_gemini_settings(project_root, {
+        "hooks": {"BeforeTool": [{"hooks": [
+            {"type": "command",
+             "command": _gemini_cli_adapter_command(
+                 "orchestrator-guard.sh", ".gemini/hooks", "${GEMINI_PROJECT_DIR}")},
+        ]}]},
+    })
+
+    stems = _registered_hook_stems(project_root, _GEMINI_CLI_PROVIDER, ".gemini/hooks")
+
+    assert stems == {"orchestrator-guard"}
 
 
 def test_gemini_cli_settings_branch_requires_settings_file(tmp_path):

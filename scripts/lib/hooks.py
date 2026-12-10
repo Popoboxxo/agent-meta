@@ -551,17 +551,14 @@ def _gemini_cli_adapter_command(
 ) -> str:
     """Command string registered in settings.json for one Gemini CLI hook.
 
-    Mirrors `_hook_settings_command` (same anchor/quoting semantics), but routes
-    the call through the protocol adapter and appends the deployed hook
+    Routes the call through the protocol adapter and appends the deployed hook
     filename as its argument: the adapter translates the CLI payload vocabulary
-    to the Claude contract the hook scripts parse (issue #1430, PR C)."""
-    anchor = (anchor or "").rstrip("/")
-    if anchor:
-        return (
-            f'AM_PROJECT_DIR="{anchor}" bash '
-            f'"{anchor}"/{hooks_dir_rel}/{GEMINI_CLI_ADAPTER_SCRIPT} {target_filename}'
-        )
-    return f"bash {hooks_dir_rel}/{GEMINI_CLI_ADAPTER_SCRIPT} {target_filename}"
+    to the Claude contract the hook scripts parse (issue #1430, PR C).
+    Quoting/anchor semantics are `_hook_settings_command`'s -- one format
+    definition, so writer and parser cannot drift apart."""
+    return _hook_settings_command(
+        f"{GEMINI_CLI_ADAPTER_SCRIPT} {target_filename}", hooks_dir_rel, anchor
+    )
 
 
 def _update_gemini_cli_settings_hooks(
@@ -712,6 +709,10 @@ def _update_gemini_cli_settings_hooks(
     stale = previously_managed - now_managed
     if not stale and not active_entries:
         return  # no effective change: never rewrite (reformat) a foreign settings.json
+    if not stale and not registered:
+        # Active entries existed but none was registered (missing mapping or a
+        # foreign non-list event value): only a re-serialization would differ.
+        return
 
     if is_absent_gitignored_target(settings_path, dry_run):
         log.skip(settings_rel, "absent (target root gitignored)")
@@ -789,10 +790,11 @@ def _remove_predecessor_surface_files(
     same directories stay, and a directory is removed only when it became
     empty (#1430 IC-6, AC-1430-7).
     """
+    from .hook_plugins import HOOK_LIB_SUBDIR, RELEASE_GATES_SUBDIR  # noqa: PLC0415 - cycle
     from .io import record_pending_removal  # noqa: PLC0415 - cycle
 
     hooks_dir = project_root / hooks_dir_rel
-    for subdir in ("", "lib", "release-gates"):
+    for subdir in ("", HOOK_LIB_SUBDIR, RELEASE_GATES_SUBDIR):
         directory = hooks_dir / subdir if subdir else hooks_dir
         index_path = directory / ".agent-meta-managed"
         if not index_path.exists():
@@ -801,7 +803,7 @@ def _remove_predecessor_surface_files(
             name = line.strip()
             if not name:
                 continue
-            if Path(name).name != name:
+            if name in (".", "..") or Path(name).name != name:
                 # An index line is a bare filename; never follow it out of
                 # the managed directory.
                 log.warning(
@@ -811,6 +813,14 @@ def _remove_predecessor_surface_files(
                 continue
             listed = directory / name
             if not listed.exists():
+                continue
+            if not listed.is_file():
+                # A directory (or other non-regular entry) is project state,
+                # not a deployed hook script: unlinking it would abort the sync.
+                log.warning(
+                    f"{index_path.relative_to(project_root)}: entry {name!r} is "
+                    "not a regular file — left untouched"
+                )
                 continue
             log.action("DELETE", str(listed.relative_to(project_root)),
                        "predecessor hook surface switched")
@@ -826,7 +836,7 @@ def _remove_predecessor_surface_files(
             index_path.unlink()
     if dry_run:
         return
-    for subdir in ("lib", "release-gates", ""):
+    for subdir in (HOOK_LIB_SUBDIR, RELEASE_GATES_SUBDIR, ""):
         directory = hooks_dir / subdir if subdir else hooks_dir
         if directory.is_dir() and not any(directory.iterdir()):
             directory.rmdir()

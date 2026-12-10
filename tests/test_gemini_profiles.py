@@ -255,6 +255,7 @@ def test_gemini_cli_profile_render_registers_hooks_in_settings_json(rendered_pro
     the Antigravity artifact is not created at all."""
     project = rendered_profiles["gemini-cli"]
     assert (project / ".gemini" / "hooks" / "orchestrator-guard.sh").is_file()
+    assert (project / ".gemini" / "hooks" / "gemini-cli-json-adapter.sh").is_file()
     settings = json.loads((project / ".gemini" / "settings.json").read_text(encoding="utf-8"))
     commands = [
         handler["command"]

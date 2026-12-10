@@ -237,6 +237,9 @@ providers:
         hook_event_map:
           PreToolUse: BeforeTool
           PostToolUse: AfterTool
+          # No hook source declares `# event: Stop` yet, so --validate reports
+          # an expected hook-target WARNING for this key while the profile is
+          # selected, until such a source exists.
           Stop: AfterAgent
         # #1395 (spec rev 3.6, option A): no dispatch tool -- Gemini CLI
         # subagents cannot call agents (packages/core/src/agents/

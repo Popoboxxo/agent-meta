@@ -95,16 +95,16 @@ def check_hook_event_maps(
     """Validate every effective ``hook_event_map`` (issue #1430, IC-4).
 
     ``hook_event_map`` maps an agent-meta runtime event to the provider event
-    name the writer must register instead. No map is shipped yet (PR B ships
-    the validation only), so the key is checked only when present -- today's
-    registry stays finding-free. The canonical agent-meta event set is derived
-    from the hook sources' own ``# event:`` metadata minus
+    name the writer must register instead. The map ships per surface profile
+    (a provider's surface-profile block), so the key is checked only when
+    present -- an absent map yields no finding. The canonical agent-meta event
+    set is derived from the hook sources' own ``# event:`` metadata minus
     :data:`lib.hooks.NON_RUNTIME_HOOK_EVENTS`, never from a second list.
 
-    Severity is always ``WARNING``: until the writer exists (PR C) a bad map
-    cannot mis-register anything. An absent (or explicitly ``null``) map is
-    the unset convention from :mod:`lib.surface_view` and yields no finding.
-    Malformed input never raises.
+    Severity is always ``WARNING``: a bad map mis-registers a hook, but never
+    corrupts write state. An absent (or explicitly ``null``) map is the unset
+    convention from :mod:`lib.surface_view` and yields no finding. Malformed
+    input never raises.
     """
     config = config if isinstance(config, Mapping) else {}
     if not isinstance(provider_config, Mapping):
