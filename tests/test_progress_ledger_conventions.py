@@ -43,6 +43,7 @@ _NEW_MODULES: Tuple[str, ...] = (
     "checkpoint_record",
     "plan_closeout",
     "consistency/ledger_drift",
+    "progress",
 )
 
 # Existing modules touched by the progress/ledger wiring (spec "Geänderte Dateien").

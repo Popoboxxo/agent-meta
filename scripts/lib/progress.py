@@ -1,0 +1,179 @@
+"""Metadata-only progress events for the progress/ledger system.
+
+The record is deliberately an allowlist: only the fields declared on
+:class:`ProgressEvent` ever reach the store or the renderer. Unknown keys are
+dropped on read, strings and artifact lists are truncated, numeric fields are
+clamped and statuses are normalized to the canonical vocabulary. That keeps the
+store free of prompts, environment identifiers and file contents (AC-1357.1).
+
+Leaf-ish module: standard library plus the shared identity helper
+``lib.plan_identity``. No provider-specific code lives here.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
+
+from lib.plan_identity import make_task_ref
+
+SCHEMA_VERSION = 1
+STATE_SUBDIR = "runs"  # <progress_dir>/runs/<scope>.json
+
+STATUSES = ("pending", "running", "blocked", "done", "failed")
+STATUS_ALIASES = {  # existing vocabularies, mapped one-way
+    "in_progress": "running",  # status-table.md
+    "completed": "done",  # checkpoint_record.py
+    "timeout": "failed",  # checkpoint_record.py
+}
+
+STYLES = ("auto", "bar", "table", "text", "off")
+DEFAULT_COLUMNS = ("task", "agent", "scope", "status", "progress")
+COLUMN_LABELS = {
+    "task": "Task",
+    "agent": "Agent",
+    "scope": "System scope & impact",
+    "status": "Status",
+    "progress": "Progress",
+}
+
+MAX_FIELD_CHARS = 500
+MAX_CELL_CHARS = 120
+MAX_ARTIFACTS = 20
+
+
+def normalize_status(raw: object) -> str:
+    """Map ``raw`` onto :data:`STATUSES`; unknown or empty values become ``running``."""
+    if isinstance(raw, str):
+        value = raw
+    elif raw is None:
+        value = ""
+    else:
+        value = str(raw)
+    value = value.strip().lower().replace("-", "_")
+    value = STATUS_ALIASES.get(value, value)
+    if value in STATUSES:
+        return value
+    return "running"
+
+
+def _as_text(value: object) -> str:
+    """Coerce ``value`` to a truncated string (``None`` -> ``""``)."""
+    if value is None:
+        return ""
+    text = value if isinstance(value, str) else str(value)
+    return text[:MAX_FIELD_CHARS]
+
+
+def _as_optional_text(value: object) -> Optional[str]:
+    text = _as_text(value)
+    return text or None
+
+
+def _as_optional_int(
+    value: object,
+    minimum: Optional[int] = None,
+    maximum: Optional[int] = None,
+) -> Optional[int]:
+    """Coerce to ``int`` and clamp; unparseable values become ``None``."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if minimum is not None and number < minimum:
+        number = minimum
+    if maximum is not None and number > maximum:
+        number = maximum
+    return number
+
+
+def _as_artifacts(value: object) -> Tuple[str, ...]:
+    """Normalize artifacts to a capped tuple of truncated strings."""
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        items: List[object] = [value]
+    elif isinstance(value, (list, tuple)):
+        items = list(value)
+    else:
+        return ()
+    return tuple(_as_text(item) for item in items[:MAX_ARTIFACTS])
+
+
+@dataclass(frozen=True)
+class ProgressEvent:
+    """One metadata-only progress event (see IC-1 of the #1357 spec)."""
+
+    task_id: str
+    plan_id: Optional[str] = None
+    title: str = ""
+    phase: str = ""
+    step: Optional[int] = None
+    total: Optional[int] = None
+    unit: str = ""
+    status: str = "running"
+    percent: Optional[int] = None
+    scope: str = ""
+    impact: str = ""
+    details: str = ""
+    artifacts: Tuple[str, ...] = ()
+    eta: str = ""
+    agent: str = ""
+    source: str = "explicit"  # "explicit" | "plan"
+    ts: str = ""  # datetime.now(timezone.utc).isoformat()
+
+    def key(self) -> str:
+        """Stable identity: ``<plan_id>#<task_id>`` when scoped, else the task id."""
+        return make_task_ref(self.plan_id, self.task_id) or self.task_id
+
+    def to_dict(self) -> dict:
+        """Emit exactly the allowlist fields (artifacts as a JSON-friendly list)."""
+        return {
+            "task_id": self.task_id,
+            "plan_id": self.plan_id,
+            "title": self.title,
+            "phase": self.phase,
+            "step": self.step,
+            "total": self.total,
+            "unit": self.unit,
+            "status": self.status,
+            "percent": self.percent,
+            "scope": self.scope,
+            "impact": self.impact,
+            "details": self.details,
+            "artifacts": list(self.artifacts),
+            "eta": self.eta,
+            "agent": self.agent,
+            "source": self.source,
+            "ts": self.ts,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: Mapping[str, object]) -> Optional["ProgressEvent"]:
+        """Build a tolerant, allowlisted event from ``raw``; no task id -> ``None``."""
+        if not isinstance(raw, Mapping):
+            return None
+        task_id = _as_text(raw.get("task_id")).strip()
+        if not task_id:
+            return None
+        return cls(
+            task_id=task_id,
+            plan_id=_as_optional_text(raw.get("plan_id")),
+            title=_as_text(raw.get("title")),
+            phase=_as_text(raw.get("phase")),
+            step=_as_optional_int(raw.get("step"), minimum=0),
+            total=_as_optional_int(raw.get("total"), minimum=0),
+            unit=_as_text(raw.get("unit")),
+            status=normalize_status(raw.get("status", "running")),
+            percent=_as_optional_int(raw.get("percent"), minimum=0, maximum=100),
+            scope=_as_text(raw.get("scope")),
+            impact=_as_text(raw.get("impact")),
+            details=_as_text(raw.get("details")),
+            artifacts=_as_artifacts(raw.get("artifacts")),
+            eta=_as_text(raw.get("eta")),
+            agent=_as_text(raw.get("agent")),
+            source=_as_text(raw.get("source")) or "explicit",
+            ts=_as_text(raw.get("ts")),
+        )
