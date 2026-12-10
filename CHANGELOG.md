@@ -62,6 +62,24 @@
   the AC-01 baseline.
 
 ### Added
+- **Gemini CLI hook target (PR C) (#1430).** Under the surface profile `gemini-cli` the
+  sync now deploys hook scripts to `.gemini/hooks/` and registers them in the
+  event-keyed `hooks` block of `.gemini/settings.json`
+  (`hook_protocol: gemini-cli-settings-json`) instead of inheriting the Antigravity
+  `.agents/hooks.json` artifact; the profile stays opt-in via `provider-options`. Changed
+  contracts: a read-modify-write merge that preserves `mcpServers`, `context`, user hooks
+  and an empty `hooks: {}`; the profile event map `PreToolUse→BeforeTool`,
+  `PostToolUse→AfterTool`, `Stop→AfterAgent` (the CLI has no `Stop` event); the
+  `gemini-cli-json-adapter.sh` that normalizes the native tool/event vocabulary to the
+  Claude contract; a `${GEMINI_PROJECT_DIR}` command anchor (the CLI working directory,
+  not a detected repo root); and predecessor cleanup on surface switches (only
+  index-listed stems, foreign registrations stay). The `antigravity` profile and the
+  default without a profile selection keep their `.agents/hooks.json` registration. No
+  live CLI probe: #860 stays blocked, trust-prompt behavior remains a documented
+  limitation. Spec: `SPEC-gemini-cli-hook-target-impl-2026-12-08`
+  (`docs/specs/2026-12-08-gemini-cli-hook-target-implementation-spec.md`); evidence pins:
+  `docs/analysis/evidence/2026-12-08-gemini-cli-hook-source-pin.md`,
+  `docs/analysis/evidence/2026-12-10-gemini-cli-hook-u3-payload-exit.md`.
 - **Progress reporting for tasks and plan execution (#1357).** New `--progress-report [PLAN]`
   (read-only) and `--progress-update` modes render a plan's task progress (checkbox
   projection merged with explicit events) as a Markdown table, an opt-in bar or text lines.

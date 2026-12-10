@@ -110,10 +110,13 @@ def test_gemini_target_surface_note_and_generated_paths():
     assert "g4-2" in notes and "g4-3" in notes
     doc = _read("docs/providers/gemini-cli.md")
     assert "agent-discovery: true" in doc
-    # Generator writes hooks to .agents/ and no longer writes .gemini/rules (#975).
+    # Generator writes hooks to .agents/ and no longer writes .gemini/rules (#975);
+    # both hook surfaces are documented since #1430 PR C (antigravity: .agents/,
+    # gemini-cli: .gemini/hooks + .gemini/settings.json).
     gem = yaml.safe_load(_read("config/ai-providers.yaml"))["providers"]["Gemini"]
     assert gem["hooks_config_file"] in doc and gem["hooks_dir"] in doc
-    assert "`.gemini/hooks" not in doc.replace("bash .gemini/hooks/my-hook.sh", "")
+    assert "`.gemini/hooks" in doc
+    assert "`.gemini/settings.json" in doc
     assert "has_rules: true" not in doc
 
 

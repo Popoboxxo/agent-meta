@@ -39,7 +39,7 @@ GEMINI.md                  ← Projekt-Kontext (analog zu CLAUDE.md)
     ...
   commands/                ← Slash-Commands als .toml-Dateien
     doc-now.toml           → /doc-now
-  (Hooks: `.agents/hooks/` + `.agents/hooks.json`, nicht `.gemini/`)
+  hooks/                   ← Hook-Skripte (Profil gemini-cli; sonst .agents/hooks/)
 
 ~/.gemini/
   settings.json            ← User-Level-Konfiguration
@@ -61,7 +61,7 @@ Unterstützt `@./path/file.md` für Modularisierung.
 | Sub-Agenten | `.claude/agents/*.md` | `.gemini/agents/*.md` |
 | Rules (auto-load) | `.claude/rules/` | eingebettet in `AGENTS.md` |
 | Slash-Commands | `.claude/commands/*.md` | `.gemini/commands/*.toml` |
-| Hooks | `.claude/hooks/*.sh` + `settings.json` | `.agents/hooks/*.sh` + `.agents/hooks.json` |
+| Hooks | `.claude/hooks/*.sh` + `settings.json` | `.gemini/hooks/*.sh` + `.gemini/settings.json` (Profil `gemini-cli`); `.agents/hooks/*.sh` + `.agents/hooks.json` (Antigravity) |
 | Frontmatter: model | `model:` | `model:` |
 | Frontmatter: memory | `memory:` | **Nicht unterstützt** |
 | Frontmatter: permissionMode | `permissionMode:` | **Nicht unterstützt** |
@@ -175,21 +175,114 @@ Hook-Konfiguration in `.gemini/settings.json` (Upstream-CLI-Format, Beispiel —
 }
 ```
 
-Kommunikation via JSON stdin/stdout (analog zu Claude Code Hooks).
-Projekt-Hooks werden fingerprinted — Gemini warnt bei Änderung (Security-Feature).
+Kommunikation via JSON stdin/stdout (analog zu Claude Code Hooks); die CLI führt Hook-Kommandos
+als Shell-Befehle aus und reicht den Payload als JSON auf stdin weiter.
 
-agent-meta kopiert Hook-Skripte nach `.agents/hooks/` und registriert aktivierte Hooks
-in `.agents/hooks.json` (Antigravity-Schema, `hook_protocol: antigravity-hooks-json`), nicht in
-`.gemini/settings.json` (dort steht `hooks: {}`). Unter dem Default (Gemini-CLI-Oberfläche) liegen die generierten Hooks also in `.agents/hooks.json` (Antigravity-Schema), während die Gemini CLI Hooks aus `.gemini/settings.json` liest; ob die CLI die generierten Hooks lädt, ist **UNVERIFIED** (gleiche Oberflächen-Trennung wie G4-1, #854/#860). Der Matcher `"*"` ist Absicht (matcht alle Tools; G4-6 widerlegt).
+### Hook-Ziel pro Surface-Profil
 
-**Übergangszustand (#1430):** Das Surface-Profil `gemini-cli` deklariert
-`hook_product: gemini-cli`, das Profil `antigravity` deklariert
-`hook_product: antigravity`. Bis der Gemini-CLI-Writer existiert (PR C), bleibt
-die Registrierung unter beiden Profilen in `.agents/hooks.json`
-(Antigravity-Schema) geerbt. `--validate` meldet die daraus folgende Abweichung
-als `hook-target`-Finding: **WARNING** ohne explizite Profilwahl, **ERROR**, wenn
-das Profil `gemini-cli` explizit gewählt ist. Das beabsichtigte Ziel der CLI ist
-`.gemini/settings.json`; es wird erst mit dem Writer umgestellt.
+agent-meta wählt Skript-Ablage und Registrierung über das Surface-Profil
+(`provider-options.Gemini.surface-profile`):
+
+| Profil | Skripte | Registrierung |
+|---|---|---|
+| ohne Profilwahl (Block-Default) | `.agents/hooks/` | `.agents/hooks.json` (Antigravity-Schema, `hook_protocol: antigravity-hooks-json`) |
+| `antigravity` | `.agents/hooks/` | `.agents/hooks.json` (geerbt) |
+| `gemini-cli` | `.gemini/hooks/` | `hooks`-Block in `.gemini/settings.json` (`hook_protocol: gemini-cli-settings-json`) |
+
+Unter `antigravity` bleibt das Antigravity-Artefakt unverändert. Erst das Profil `gemini-cli`
+stellt Skripte und Registrierung auf die CLI-Oberfläche um.
+
+`--validate` vergleicht Registrierungs-Artefakt und `hook_product`: ohne explizite Profilwahl
+bleibt die Abweichung eine **WARNING** (der Block-Default registriert im Antigravity-Schema,
+das Produkt ist Gemini CLI), mit explizit gewähltem `gemini-cli` oder `antigravity` gibt es
+kein `hook-target`-Finding.
+
+`.gemini/settings.json` ist geteilter Schreib-State (MCP-Server, `context`, Nutzer-Hooks). Der
+Writer liest die Datei vor jedem Write und merged: fremde Top-Level-Keys (`mcpServers`,
+`context`, …), fremde Hook-Events, Nutzer-Handler und ein leeres `hooks: {}` aus dem Template
+bleiben erhalten. Verwaltete Handler werden über ihre Kommandoform erkannt (nie über exakte
+Strings); ein Entry mit gemischten Handlern behält seine fremden Handler. Malformed JSON, ein
+Nicht-Objekt-Dokument oder ein `hooks`-Wert, der kein Objekt ist, erzeugen eine Warnung und
+lassen die Datei unangetastet. Ein zweiter Lauf ist idempotent.
+
+### Event-Map
+
+| agent-meta-Event | Gemini CLI Event |
+|---|---|
+| `PreToolUse` | `BeforeTool` |
+| `PostToolUse` | `AfterTool` |
+| `Stop` | `AfterAgent` |
+
+Die CLI kennt kein `Stop`-Event; `AfterAgent` ist ihr End-of-Turn-Event. Die Map steht als
+`hook_event_map` im Profil `gemini-cli`. Fehlt das Mapping für ein aktives Event, warnt der
+Sync und registriert den Hook **nicht** (Fehlerpfad statt stillem Skip).
+
+### Adapter und Tool-Namen
+
+Gemini-Tools heißen nativ `run_shell_command`, `write_file`, `replace`, `read_file`, …; die
+Hook-Skripte und die fail-closed Guards erwarten die Claude-Vokabel `Bash`, `Write`, `Edit`,
+`Read`. Jeder registrierte Command läuft deshalb durch
+`.gemini/hooks/gemini-cli-json-adapter.sh`: der Adapter übersetzt `tool_name` und
+`hook_event_name` (`BeforeTool` → `PreToolUse`, `AfterTool` → `PostToolUse`,
+`AfterAgent` → `Stop`), lässt alle übrigen Payload-Felder unverändert und reicht Exit-Code,
+stdout und stderr des Ziel-Hooks durch. Der Adapter ist ein Helper (kein `# hook:`-Header) und
+wird nie selbst registriert.
+
+Ein registrierter Command sieht so aus:
+
+```
+AM_PROJECT_DIR="${GEMINI_PROJECT_DIR}" bash "${GEMINI_PROJECT_DIR}"/.gemini/hooks/gemini-cli-json-adapter.sh orchestrator-guard.sh
+```
+
+Es wird **kein** `matcher` geschrieben: die Hook-Skripte prüfen den Tool-Namen selbst.
+
+### Projekt-Anker
+
+`$GEMINI_PROJECT_DIR` (und `$CLAUDE_PROJECT_DIR`) setzt die CLI auf `input.cwd` =
+`getWorkingDir()`: das **Arbeitsverzeichnis der CLI**, kein erkannter Repository-Root. Auch der
+Hook-Kindprozess erbt dieses cwd. Der Command löst Pfade deshalb nur über die Env-Variable bzw.
+das cwd auf, nie über ein angenommenes `../..`.
+
+### Trust
+
+Die Trust-Identität der CLI ist `${name}:${command}` (Ablage
+`~/.gemini/trusted_hooks.json`, kein Datei-Hash). Der Writer setzt kein `name`-Feld; der
+Command ist deterministisch und anchor-stabil. Ändert sich der Command-String, gilt der Hook
+als neu/untrusted und die CLI warnt. Ordner-Trust ist pfadbasiert
+(`~/.gemini/trustedFolders.json`); ein untrusted Ordner deaktiviert Projekt-Hooks vollständig.
+
+### Exit-Semantik
+
+| Exit | Bedeutung |
+|---|---|
+| `0` | erlaubt (`allow`) |
+| `1` | erlaubt mit Warnung (Non-Blocking-Error) |
+| `2` | blockiert (`deny`); `stderr` ist der Ablehnungsgrund |
+| anderer Wert ≠ 0 | blockiert ebenfalls |
+
+JSON auf stdout hat Vorrang vor dem Exit-Code: die CLI parst `stdout.trim()` (Fallback
+`stderr.trim()`) als `HookOutput`; der Exit-Code setzt dann nur noch `success`. Die
+Upstream-Doku beschreibt Exit `1` und diesen Vorrang nicht (docs-vs-code, siehe
+Evidenz-Pin).
+
+### Vorgänger-Cleanup beim Oberflächen-Wechsel
+
+Wechselt ein Projekt das Profil (z. B. `antigravity` → `gemini-cli`), entfernt der Sync vor dem
+Schreiben die verwalteten Einträge aus dem Vorgänger-Artefakt: nur Stems aus dem
+`.agent-meta-managed`-Index des Vorgänger-`hooks_dir`; fremde Registrierungen, Dateien und
+Indizes bleiben. Fehlt der Index oder ist das Artefakt malformed, warnt der Sync und löscht
+nichts. `settings.json` wird nie gelöscht; der `hooks`-Key bleibt notfalls als `{}`.
+
+### Einschränkungen
+
+- **Kein Live-Probe:** #860 ist blockiert; alle Aussagen stammen aus gepinnten Quellen
+  (`docs/analysis/evidence/2026-12-08-gemini-cli-hook-source-pin.md`,
+  `docs/analysis/evidence/2026-12-10-gemini-cli-hook-u3-payload-exit.md`).
+- **U5 Trust-Prompts:** neue oder geänderte Hook-Keys sind zunächst untrusted; die CLI warnt
+  und auto-trusted danach. Ein untrusted Ordner deaktiviert Projekt-Hooks vollständig.
+- **Subdir-Start:** startet die CLI in einem Unterverzeichnis, ist `$GEMINI_PROJECT_DIR`
+  dieses Unterverzeichnis, nicht der Repo-Root.
+- **MCP-Tool-Namen** unter Gemini sind unverifiziert (kein Mapping in der Evidenz).
 
 ---
 
@@ -227,9 +320,9 @@ model-overrides:
 | `.gemini/agents/*.md` | ✅ Überschrieben bei jedem sync, stale gelöscht |
 | `GEMINI.md` (managed block) | ✅ Aktualisiert bei jedem sync |
 | `GEMINI.md` (Rest) | ❌ Einmalig angelegt, dann manuell |
-| `.gemini/settings.json` | ⚠️ Skeleton einmalig angelegt; `context.fileName` wird bei jedem sync gemerged, Rest manuell |
+| `.gemini/settings.json` | ⚠️ Skeleton einmalig angelegt; `context.fileName` und (Profil `gemini-cli`) der `hooks`-Block werden bei jedem sync gemerged, Rest manuell |
 | `.gemini/commands/*.toml` | ✅ Aus `commands/` transformiert, stale gelöscht |
-| `.agents/hooks/*.sh` + `.agents/hooks.json` | ✅ Kopiert/registriert, stale gelöscht |
+| Hooks (Profil-abhängig) | ✅ Kopiert/registriert, stale gelöscht: `gemini-cli` → `.gemini/hooks/*.sh` + Registrierung in `.gemini/settings.json`; sonst `.agents/hooks/*.sh` + `.agents/hooks.json` |
 | Rules | ⚠️ Eingebettet in `AGENTS.md`; `.gemini/rules/` wird nicht mehr geschrieben (#975) |
 
 ---
