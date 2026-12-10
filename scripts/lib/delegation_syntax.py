@@ -247,6 +247,11 @@ class DelegationSyntaxEngine:
         "PAL_DISPATCH_REJECT_CALL": "dispatch_reject_call",
         "PAL_ROUTE_SOURCE_PHRASE": "route_source_phrase",
         "PAL_FAIL_CLOSED_DISPATCH": "fail_closed_dispatch",
+        # OMR-11 (IC-7): the runtime model slot of the dispatch expression.
+        # The caller (agent_sync) gates it by role and effective capability and
+        # passes the provider-agnostic runtime hint via ``apply(model_slot=...)``;
+        # the provider's ``model_slot`` entry declares the syntax shape.
+        "PAL_MODEL_SLOT": "model_slot",
     }
 
     def __init__(self, config_dir: Path | None = None) -> None:
@@ -751,7 +756,13 @@ class DelegationSyntaxEngine:
     # Template substitution
     # ------------------------------------------------------------------
 
-    def apply(self, content: str, provider: str, log=None) -> str:
+    def apply(
+        self,
+        content: str,
+        provider: str,
+        log=None,
+        model_slot: str | None = None,
+    ) -> str:
         """Apply provider-specific syntax to abstract placeholders in content.
 
         1. Evaluates {{#if PAL_*}}...{{/if}} blocks against this provider's
@@ -761,8 +772,20 @@ class DelegationSyntaxEngine:
 
         log: optional SyncLog — warns when content references a PAL placeholder
         that has no definition for this provider (likely a config gap).
+
+        model_slot (OMR-11, IC-7): caller-computed runtime model hint for
+        ``{{PAL_MODEL_SLOT}}``. ``None`` means the slot does not apply (role is
+        not the orchestrator or runtime routing is not effective) and the
+        placeholder is removed silently. A non-empty value emits the provider's
+        declared ``model_slot`` syntax; ``<model>`` is never filled at sync
+        time (the orchestrator chooses from the pool at dispatch time). An empty
+        string means the slot applies but the runtime token map cannot answer
+        it: the slot stays empty and ``model-slot.unmapped`` is warned.
         """
         syntax = self.get_syntax(provider)
+        model_slot_syntax = syntax.get("model_slot", "")
+        if not isinstance(model_slot_syntax, str):
+            model_slot_syntax = ""
 
         def eval_conditional(m: re.Match) -> str:
             syntax_key = self.PLACEHOLDERS.get(m.group(1), "")
@@ -779,14 +802,34 @@ class DelegationSyntaxEngine:
 
         for placeholder, syntax_key in self.PLACEHOLDERS.items():
             pattern = r"\{\{" + re.escape(placeholder) + r"\}\}"
-            replacement = syntax.get(syntax_key, "")
-            if not isinstance(replacement, str):
+            if placeholder == "PAL_MODEL_SLOT":
                 replacement = ""
-            if log is not None and not replacement and re.search(pattern, content):
-                log.warning(
-                    f"PAL: '{placeholder}' has no definition for provider "
-                    f"'{provider}' — placeholder removed (check config/delegation-syntax.yaml)"
-                )
+                if model_slot is not None:
+                    if not model_slot_syntax.strip():
+                        if log is not None and model_slot:
+                            log.warning(
+                                "PAL: 'PAL_MODEL_SLOT' has no definition for "
+                                f"provider '{provider}' — placeholder removed "
+                                "(check config/delegation-syntax.yaml)"
+                            )
+                    elif model_slot:
+                        replacement = model_slot_syntax
+                    elif log is not None:
+                        log.warning(
+                            "model-slot.unmapped: provider "
+                            f"'{provider}' declares a model slot but its "
+                            "runtime token map has no entry for the chosen "
+                            "model — slot left empty"
+                        )
+            else:
+                replacement = syntax.get(syntax_key, "")
+                if not isinstance(replacement, str):
+                    replacement = ""
+                if log is not None and not replacement and re.search(pattern, content):
+                    log.warning(
+                        f"PAL: '{placeholder}' has no definition for provider "
+                        f"'{provider}' — placeholder removed (check config/delegation-syntax.yaml)"
+                    )
             content = re.sub(pattern, lambda _m: replacement, content)  # noqa: B023
 
         # Remove any remaining {{PAL_*}} placeholders (no-ops for this provider)

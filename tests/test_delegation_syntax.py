@@ -250,11 +250,16 @@ def test_gemini_values_follow_string_encoding_conventions():
     """No {{var}} inside values (LLM would read them as unresolved sync
     placeholders); runtime slots use <angle-brackets> in the instructional
     entries (delegate/fanout/parallel_group). parallel_pattern follows the
-    repo-wide concrete-example style (see the Claude/Codex entries)."""
+    repo-wide concrete-example style (see the Claude/Codex entries).
+
+    OMR-11: ``{{PAL_MODEL_SLOT}}`` is the one allowed exception — it is a
+    build-time PAL token the delegation engine always resolves/removes before
+    the prompt reaches the LLM (never an unresolved sync.py placeholder).
+    """
     engine = DelegationSyntaxEngine()
     syntax = engine.get_syntax("Gemini")
     for key in ("delegate", "fanout", "parallel_group", "parallel_pattern"):
-        value = syntax.get(key, "")
+        value = syntax.get(key, "").replace("{{PAL_MODEL_SLOT}}", "")
         assert "{{" not in value, f"Gemini '{key}' must not contain {{...}} tokens"
     for key in ("delegate", "fanout", "parallel_group"):
         value = syntax.get(key, "")
@@ -442,3 +447,92 @@ def test_background_dispatch_providers_declare_no_barrier():
             f"provider '{provider}' is background-always but declares "
             "barrier_collect: true — contradictory contract (issue #1426)"
         )
+
+
+# ---------------------------------------------------------------------------
+# Model slot (OMR-11, SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07 IC-7)
+# ---------------------------------------------------------------------------
+
+def _write_slot_config(tmp_path, *, delegate="Dispatch{{PAL_MODEL_SLOT}}"):
+    """Minimal delegation-syntax registry declaring the model-slot extension."""
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "delegation-syntax.yaml").write_text(
+        "delegation_syntax:\n"
+        "  Claude:\n"
+        f"    delegate: '{delegate}'\n"
+        "    model_slot: ', model=\"<model>\"'\n",
+        encoding="utf-8",
+    )
+    return config_dir
+
+
+def test_apply_replaces_model_slot(tmp_path):
+    """An active slot renders the provider's declared slot shape verbatim.
+
+    ``<model>`` stays the runtime placeholder: the orchestrator picks the
+    concrete model from the pool at dispatch time, never at sync time.
+    """
+    engine = DelegationSyntaxEngine(config_dir=_write_slot_config(tmp_path))
+    resolved = engine.apply("{{PAL_DELEGATE}}", "Claude", model_slot="<model>")
+    assert resolved == 'Dispatch, model="<model>"'
+    assert "<model>" in resolved
+
+
+def test_apply_without_slot_keeps_delegate_bytes():
+    """Without a caller-computed slot the dispatch strings stay byte-identical."""
+    engine = DelegationSyntaxEngine()
+    syntax = engine.get_syntax("Claude")
+    expected = syntax["delegate"].removesuffix("{{PAL_MODEL_SLOT}}")
+    assert "{{PAL_MODEL_SLOT}}" in syntax["delegate"]
+    assert engine.apply("{{PAL_DELEGATE}}", "Claude") == expected
+    assert engine.apply("{{PAL_DELEGATE}}", "Claude", model_slot=None) == expected
+    # fanout carries no slot extension point: a single trailing model slot is
+    # ambiguous for a multi-call dispatch block.
+    assert engine.apply("{{PAL_FANOUT}}", "Claude") == syntax["fanout"]
+
+
+def test_slot_only_for_orchestrator_and_effective():
+    """The slot is built for the orchestrator role and an effective runtime
+    model override only, never for other roles of the same provider."""
+    from scripts.lib.agent_sync import _model_slot_for_role
+
+    effective = {"ORCH_MODEL_ROUTING_EFFECTIVE": "true"}
+    assert _model_slot_for_role("orchestrator", effective, {}) == "<model>"
+    assert _model_slot_for_role("developer", effective, {}) == ""
+    assert _model_slot_for_role(
+        "orchestrator", {"ORCH_MODEL_ROUTING_EFFECTIVE": "false"}, {}
+    ) == ""
+
+
+def test_unmapped_token_warns_and_emits_empty(tmp_path):
+    """Q1: no ``token_map`` values yet means no guessed runtime token.
+
+    The capability hint stays empty and the engine warns
+    ``model-slot.unmapped`` instead of emitting a slot.
+    """
+    from scripts.lib.agent_sync import _model_token_hint
+    from scripts.lib.log import SyncLog
+
+    hint = _model_token_hint("Gemini", {}, {"ORCH_MODEL_ROUTING_EFFECTIVE": "true"})
+    assert hint == ""
+
+    engine = DelegationSyntaxEngine(config_dir=_write_slot_config(tmp_path))
+    log = SyncLog()
+    resolved = engine.apply(
+        "{{PAL_DELEGATE}}", "Claude", log=log, model_slot=hint
+    )
+    assert resolved == "Dispatch"
+    assert any("model-slot.unmapped" in warning for warning in log.warnings)
+
+
+def test_tier_override_rejects_free():
+    """AC-3: ``free`` is a pool source, not an abstract tier."""
+    engine = DelegationSyntaxEngine()
+    result = engine.resolve_tier_override(
+        {"target_agent": "developer", "payload": {"tier_override": "free"}},
+        role="developer",
+    )
+    assert result["applied"] is False
+    assert result["effective"] is None
+    assert any("Unknown tier" in error for error in result["errors"])
