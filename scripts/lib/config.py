@@ -1300,6 +1300,11 @@ def _validate_config(config: dict, config_path: Path) -> None:
        the inheritance feature. Runs unconditionally — stdlib only, does
        NOT require jsonschema.
 
+    1b. Hard-fatal model-routing checks (_validate_model_routing, IC-5 of
+       SPEC-ORCHESTRATOR-MODEL-ROUTING): routing mode/pin/collector conflicts
+       abort with stderr + exit 1. Only runs when an orchestrator block is
+       configured; stdlib only, does NOT require jsonschema.
+
     2. Hard-fatal provider-registry checks (_validate_providers): unknown
        'ai-provider'/'ai-providers'/'default-provider' names abort the sync
        instead of silently falling back to Claude (issue #732).
@@ -1332,6 +1337,15 @@ def _validate_config(config: dict, config_path: Path) -> None:
        work unchanged.
     """
     _validate_model_inheritance(config, config_path)
+    if _orchestrator_scope(config):
+        _validate_model_routing(
+            config,
+            config_path,
+            load_providers_config(_framework_root(), config),
+            _resolve_active_set(
+                None, config, _framework_root(), config_path.parent.parent
+            ),
+        )
     _validate_providers(config, config_path)
     _validate_provider_registry(config_path)
     _validate_orchestrator_topology(config, config_path)
@@ -2233,6 +2247,452 @@ def _validate_model_inheritance(config: dict, config_path: Path) -> None:
                 "are ignored — remove them or disable inheritance.",
                 file=sys.stderr,
             )
+
+
+# ---------------------------------------------------------------------------
+# Orchestrator model routing (SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07, IC-5)
+# ---------------------------------------------------------------------------
+
+#: Enum values of ``orchestrator(.provider-overrides.<P>).model-routing``.
+_ROUTING_MODES = ("static", "orchestrator-decides")
+
+#: Boolean ignore switches (``model-routing.ignore-type`` is checked here).
+_ROUTING_IGNORE_FLAGS = ("ignore-tiers", "ignore-free", "ignore-preferred")
+
+#: Keys whose presence in the *project* turns on the empty-pool check; registry
+#: defaults alone never trigger it (IC-5).
+_ROUTING_PROJECT_KEYS = frozenset(
+    {
+        "model",
+        "model-routing",
+        "ignore-tiers",
+        "ignore-free",
+        "ignore-preferred",
+        "allow-free-for-security",
+        "free-models",
+        "preferred-models",
+        "model-literal-overrides",
+    }
+)
+
+#: ``best_for`` contract (AC-13): one line, at most this many characters.
+_BEST_FOR_MAX_LENGTH = 120
+
+
+def _orchestrator_scope(config: dict) -> dict:
+    """The global ``orchestrator`` block as a mapping (``{}`` when absent)."""
+    orchestrator = config.get("orchestrator")
+    return orchestrator if isinstance(orchestrator, dict) else {}
+
+
+def _provider_scope(config: dict, provider: str) -> dict:
+    """``orchestrator.provider-overrides.<provider>`` as a mapping."""
+    overrides = _orchestrator_scope(config).get("provider-overrides")
+    if not isinstance(overrides, dict):
+        return {}
+    scope = overrides.get(provider)
+    return scope if isinstance(scope, dict) else {}
+
+
+def _provider_entry(provider_config: dict, provider: str) -> dict:
+    """One provider registry entry as a mapping (``{}`` for absent/invalid)."""
+    entry = (provider_config or {}).get(provider)
+    return entry if isinstance(entry, dict) else {}
+
+
+def _routing_project_configured(config: dict, provider: str) -> bool:
+    """True when the project (global or provider scope) sets a routing key."""
+    if any(key in _orchestrator_scope(config) for key in _ROUTING_PROJECT_KEYS):
+        return True
+    return any(key in _provider_scope(config, provider) for key in _ROUTING_PROJECT_KEYS)
+
+
+def _routing_scopes(config: dict):
+    """Yield ``(label, scope)`` for the global block and every provider override."""
+    orchestrator = _orchestrator_scope(config)
+    if not orchestrator:
+        return
+    yield "orchestrator", orchestrator
+    overrides = orchestrator.get("provider-overrides")
+    if not isinstance(overrides, dict):
+        return
+    for provider in sorted(overrides):
+        scope = overrides[provider]
+        if isinstance(scope, dict):
+            yield f"orchestrator.provider-overrides.{provider}", scope
+
+
+def _collector_raw_list(
+    config: dict, provider_config: dict, provider: str, key: str
+) -> tuple[object, bool]:
+    """Effective raw collector list and whether it came from the project.
+
+    Mirrors :func:`scripts.lib.roles._collector_entries`: a project list replaces
+    the registry list wholly; the raw (un-normalized) entries are returned so the
+    validator can see type errors the resolver would silently coerce.
+    """
+    override = _provider_scope(config, provider)
+    if key in override:
+        return override[key], True
+    return _provider_entry(provider_config, provider).get(key), False
+
+
+def _collector_model_violation(
+    model: str, provider: str, provider_config: dict
+) -> str:
+    """Reason why a formatted collector model id violates the provider contract."""
+    entry = _provider_entry(provider_config, provider)
+    model_format = str(entry.get("model-format") or "{model}")
+    if "{model}" in model_format:
+        prefix, _, suffix = model_format.partition("{model}")
+        if prefix and model.startswith(prefix + prefix):
+            return (
+                f"model {model!r} carries the model-format prefix twice "
+                f"(model-format {model_format!r})"
+            )
+        if not (model.startswith(prefix) and model.endswith(suffix)):
+            return f"model {model!r} does not match model-format {model_format!r}"
+    transform = entry.get("agent-transform")
+    pattern = transform.get("model-pattern") if isinstance(transform, dict) else None
+    if pattern:
+        try:
+            if not re.fullmatch(str(pattern), model):
+                return f"model {model!r} does not match model-pattern {pattern!r}"
+        except re.error:
+            # A broken registry pattern is a registry defect, not an entry error.
+            pass
+    catalog = entry.get("model-catalog")
+    # Q6: catalog containment only when the provider declares a catalog.
+    if isinstance(catalog, list) and catalog:
+        catalog_ids = {str(item) for item in catalog}
+        if model.split("#", 1)[0] not in catalog_ids:
+            return f"model {model!r} is not in the provider model-catalog"
+    return ""
+
+
+def _effective_role_literal(
+    provider: str, provider_config: dict, config: dict, role: str = "orchestrator"
+) -> str:
+    """Effective per-role literal (project > registry), ``""`` when unset.
+
+    Mirrors :func:`scripts.lib.provider_transform._effective_model_literal` for
+    the role map only: the provider-wide ``model-literal`` is deliberately NOT
+    part of this value (it is the ``literal-shadow`` WARNING, not a double pin).
+    """
+    effective: dict = {}
+    registry = _provider_entry(provider_config, provider).get(
+        "model-literal-overrides"
+    )
+    project = _provider_scope(config, provider).get("model-literal-overrides")
+    if isinstance(registry, dict):
+        effective.update(registry)
+    if isinstance(project, dict):
+        effective.update(project)
+    literal = effective.get(role)
+    return str(literal) if literal else ""
+
+
+def _validate_collector_entries(
+    config: dict,
+    provider: str,
+    provider_config: dict,
+    error,
+) -> None:
+    """Validate the effective collector lists of one provider (AC-13)."""
+    from .roles import apply_model_format
+
+    seen: dict[str, str] = {}
+    for key in ("free-models", "preferred-models"):
+        raw, from_project = _collector_raw_list(config, provider_config, provider, key)
+        if not isinstance(raw, list):
+            # Wrong container types are a schema warning, not an IC-5 code; the
+            # resolver already treats them as "no entries".
+            continue
+        for index, item in enumerate(raw):
+            location = (
+                f"orchestrator.provider-overrides.{provider}.{key}[{index}]"
+                if from_project
+                else f"{provider}.{key}[{index}] (registry)"
+            )
+            if isinstance(item, dict):
+                model = item.get("model")
+                best_for = item.get("best_for")
+            elif isinstance(item, str):
+                model, best_for = item, None
+            else:
+                model, best_for = None, None
+            if not isinstance(model, str) or not model.strip():
+                error(
+                    "model-collector.empty-model",
+                    f"{location}: model must be a non-empty string "
+                    f"(got {model!r})",
+                )
+                continue
+            if best_for is not None and (
+                not isinstance(best_for, str)
+                or not best_for.strip()
+                or "\n" in best_for
+                or "\r" in best_for
+                or len(best_for) > _BEST_FOR_MAX_LENGTH
+            ):
+                error(
+                    "model-collector.best-for-invalid",
+                    f"{location}: best_for must be a non-empty single line of "
+                    f"at most {_BEST_FOR_MAX_LENGTH} characters "
+                    f"(got {best_for!r})",
+                )
+            formatted = apply_model_format(model, provider_config, provider)
+            if formatted in seen:
+                error(
+                    "model-collector.duplicate",
+                    f"{location}: model {formatted!r} duplicates {seen[formatted]}",
+                )
+            else:
+                seen[formatted] = location
+            violation = _collector_model_violation(formatted, provider, provider_config)
+            if violation:
+                error("model-collector.invalid-model", f"{location}: {violation}")
+
+
+def _validate_literal_roles(
+    config: dict, provider: str, provider_config: dict, error
+) -> None:
+    """``model-literal-overrides`` keys must exist in the roles registry."""
+    from .roles import load_roles_config
+
+    known_roles = set(load_roles_config(_framework_root()).get("roles") or {})
+    if not known_roles:
+        return
+    effective: dict = {}
+    registry = _provider_entry(provider_config, provider).get(
+        "model-literal-overrides"
+    )
+    project = _provider_scope(config, provider).get("model-literal-overrides")
+    if isinstance(registry, dict):
+        effective.update(registry)
+    if isinstance(project, dict):
+        effective.update(project)
+    for role in sorted(effective):
+        if role not in known_roles:
+            error(
+                "model-literal.unknown-role",
+                f"{provider}: model-literal-overrides role {role!r} is not in "
+                "the roles registry",
+            )
+
+
+def _validate_model_routing(
+    config: dict,
+    config_path: Path,
+    provider_config: dict,
+    active_set: ActiveSet,
+) -> None:
+    """Hard-validate the orchestrator model-routing block (IC-5, OMR-09).
+
+    Single load-time owner of every IC-5 ERROR code: all violations abort with
+    ``sys.exit(1)`` (stderr, one ``ERROR: <path>: <code>: <message>`` line per
+    finding). The consistency runner (OMR-13) reports WARNING/INFO only and
+    never duplicates these errors; warnings such as ``model-routing.inert``,
+    ``model-routing.degraded`` or ``model-routing.security-free-optin`` are
+    therefore deliberately NOT emitted here.
+
+    Checked here: ``model-routing.invalid`` / ``main-chat-conflict`` /
+    ``override-all-conflict`` / ``inherit-conflict`` / ``empty-pool`` /
+    ``security-free-only`` / ``ignore-type``, ``orchestrator-model.conflict`` /
+    ``unresolved`` / ``ignored-source`` / ``global-nonportable`` / ``double-pin``
+    and ``model-collector.duplicate`` / ``empty-model`` / ``best-for-invalid`` /
+    ``invalid-model`` / ``unknown-provider`` / ``model-literal.unknown-role``.
+
+    ``provider_config`` is the loaded provider registry (with the project's
+    surface selections applied) and ``active_set`` the per-sync ActiveSet (used
+    only to know whether a security-critical role is active). Data-driven: no
+    provider name is branched on.
+    """
+    from .roles import (
+        _CLAUDE_ALIASES,
+        _KNOWN_TIERS,
+        _SOURCE_TOKENS,
+        _resolve_tier_to_model,
+        _security_critical_roles,
+        has_routing_effective_tiers,
+        resolve_model_collectors,
+        resolve_routing_scope,
+    )
+
+    orchestrator = _orchestrator_scope(config)
+    if not orchestrator:
+        return
+    provider_config = provider_config or {}
+    errors: list[tuple[str, str]] = []
+
+    def error(code: str, message: str) -> None:
+        errors.append((code, message))
+
+    # --- Declared scopes: enum values, flag types, same-scope contradictions.
+    for label, scope in _routing_scopes(config):
+        mode_value = scope.get("model-routing")
+        if mode_value is not None and mode_value not in _ROUTING_MODES:
+            error(
+                "model-routing.invalid",
+                f"{label}.model-routing: {mode_value!r} is not one of "
+                f"{list(_ROUTING_MODES)}",
+            )
+        for flag in _ROUTING_IGNORE_FLAGS:
+            if flag in scope and not isinstance(scope[flag], bool):
+                error(
+                    "model-routing.ignore-type",
+                    f"{label}.{flag}: expected a boolean, got {scope[flag]!r}",
+                )
+        if (
+            mode_value == "orchestrator-decides"
+            and str(scope.get("mode") or "").strip().lower() == "main-chat"
+        ):
+            # Same scope only. Cross scope stays inert (WARNING, OMR-13).
+            error(
+                "model-routing.main-chat-conflict",
+                f"{label}: model-routing 'orchestrator-decides' conflicts "
+                "with mode 'main-chat' in the same scope",
+            )
+
+    # --- Global pin portability: a global pin applies to every provider.
+    global_pin = orchestrator.get("model")
+    if global_pin:
+        pin_text = str(global_pin)
+        if pin_text in _SOURCE_TOKENS:
+            error(
+                "orchestrator-model.global-nonportable",
+                f"orchestrator.model: {pin_text!r} is a provider-specific "
+                "source token; set it under provider-overrides.<P>.model",
+            )
+        elif pin_text not in _KNOWN_TIERS and pin_text not in _CLAUDE_ALIASES:
+            error(
+                "orchestrator-model.global-nonportable",
+                f"orchestrator.model: {pin_text!r} is not a portable tier "
+                "(or legacy alias); pin provider ids under "
+                "provider-overrides.<P>.model",
+            )
+
+    overrides = orchestrator.get("provider-overrides")
+    if isinstance(overrides, dict):
+        for provider in sorted(overrides):
+            if provider not in provider_config:
+                error(
+                    "model-collector.unknown-provider",
+                    f"orchestrator.provider-overrides.{provider}: "
+                    f"{provider!r} is not a registered provider",
+                )
+
+    try:
+        active_providers = resolve_providers(
+            config, provider_config, tolerate_unknown=True
+        )
+    except ValueError:  # _validate_providers() owns the hard failure
+        active_providers = []
+    targeted = set(active_providers)
+    if isinstance(overrides, dict):
+        targeted.update(p for p in overrides if p in provider_config)
+
+    override_all = config.get("model-override-all")
+    inherit = config.get("model-inherit-main-chat")
+
+    for provider in sorted(targeted):
+        scope = resolve_routing_scope(config, provider)
+        decides = scope.get("model-routing") == "orchestrator-decides"
+        override_all_active = isinstance(override_all, dict) and bool(
+            override_all.get(provider)
+        )
+        inherit_active = isinstance(inherit, dict) and bool(inherit.get(provider))
+
+        if decides and override_all_active:
+            error(
+                "model-routing.override-all-conflict",
+                f"{provider}: model-routing 'orchestrator-decides' conflicts "
+                f"with 'model-override-all.{provider}'",
+            )
+        if decides and inherit_active:
+            error(
+                "model-routing.inherit-conflict",
+                f"{provider}: model-routing 'orchestrator-decides' conflicts "
+                f"with 'model-inherit-main-chat.{provider}: true'",
+            )
+
+        # --- Orchestrator pin: conflicts, resolution, ignored source, double pin.
+        pin = str(scope.get("model") or "")
+        if pin:
+            if override_all_active or inherit_active:
+                conflicting = (
+                    "model-override-all" if override_all_active else "model-inherit-main-chat"
+                )
+                error(
+                    "orchestrator-model.conflict",
+                    f"{provider}: the orchestrator pin {pin!r} conflicts with "
+                    f"'{conflicting}'",
+                )
+            collectors = resolve_model_collectors(provider, provider_config, config)
+            ignore = collectors.get("ignore") or {}
+            if pin in _SOURCE_TOKENS and ignore.get(pin):
+                error(
+                    "orchestrator-model.ignored-source",
+                    f"{provider}: the orchestrator pin {pin!r} selects an "
+                    "ignored collector",
+                )
+            elif not _resolve_tier_to_model(pin, provider, provider_config, config):
+                error(
+                    "orchestrator-model.unresolved",
+                    f"{provider}: the orchestrator pin {pin!r} resolves to no "
+                    "model",
+                )
+            if _effective_role_literal(provider, provider_config, config):
+                error(
+                    "orchestrator-model.double-pin",
+                    f"{provider}: the orchestrator pin {pin!r} and "
+                    "model-literal-overrides.orchestrator are both set",
+                )
+
+        # --- Pool checks. main-chat emits no orchestrator artifact: the routing
+        # keys have no consumer there (cross-scope inert semantics).
+        mode = _resolve_orch_mode(
+            orchestrator, _provider_scope(config, provider), validate=False
+        )
+        if mode != "main-chat" and (
+            decides or _routing_project_configured(config, provider)
+        ):
+            collectors = resolve_model_collectors(provider, provider_config, config)
+            ignore = collectors.get("ignore") or {}
+            free_active = not ignore.get("free") and bool(collectors.get("free"))
+            preferred_active = not ignore.get("preferred") and bool(
+                collectors.get("preferred")
+            )
+            routing_tiers = has_routing_effective_tiers(
+                provider, provider_config, config
+            )
+            if not routing_tiers and not free_active and not preferred_active:
+                error(
+                    "model-routing.empty-pool",
+                    f"{provider}: the effective pool is empty (no "
+                    "routing-effective tiers, no active free/preferred entries)",
+                )
+            elif not routing_tiers and free_active and not preferred_active:
+                security_roles = sorted(
+                    _security_critical_roles()
+                    & (active_set.roles if active_set is not None else frozenset())
+                )
+                if security_roles and not scope.get("allow-free-for-security"):
+                    error(
+                        "model-routing.security-free-only",
+                        f"{provider}: the effective pool is free-only and "
+                        f"security-critical role(s) {', '.join(security_roles)} "
+                        "are active without 'allow-free-for-security'",
+                    )
+
+        # --- Collectors and literal role names (per provider, every scope).
+        _validate_collector_entries(config, provider, provider_config, error)
+        _validate_literal_roles(config, provider, provider_config, error)
+
+    if errors:
+        for code, message in errors:
+            print(f"ERROR: {config_path}: {code}: {message}", file=sys.stderr)
+        sys.exit(1)
 
 
 def find_agent_meta_root(script_path: Path) -> Path:
