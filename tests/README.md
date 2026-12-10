@@ -99,9 +99,10 @@ Deshalb:
   Heavy-Fixture) werden dort per `--ignore` ausgeschlossen.
 - `.test_durations` liegt in der Repo-Wurzel und versorgt
   `--splitting-algorithm least_duration` mit den Gewichten für den Rest-Split.
-  Baseline-Stand: **2026-12-08**. Sie ist ein Messartefakt, kein
-  handgepflegter Inhalt; Tests ohne Eintrag erhalten die Durchschnittsdauer
-  der bekannten Einträge.
+  Baseline-Stand: **2026-12-10**, vollständiges Artefakt des
+  `refresh-durations`-Laufs (13 298 Einträge, längster 45,25 s). Sie ist ein
+  Messartefakt, kein handgepflegter Inhalt; Tests ohne Eintrag erhalten die
+  Durchschnittsdauer der bekannten Einträge.
 - Auffrischen: `orchestration-test.yml` per `workflow_dispatch` starten. Der
   Job `refresh-durations` fährt die volle Suite mit `--store-durations
   --clean-durations`, lädt `.test_durations` als Artefakt hoch; das Artefakt
@@ -131,7 +132,7 @@ zugerechnet), daher entscheidet eine Per-Test-Messung an einer begrenzten
 Auswahl — das Befüllen der Registry daraus ist ein Follow-up.
 `.test_durations` ist dafür **keine** Quelle: die Datei deckt nur den
 Rest-Split ab (Heavy-Fixture- und Subprozess-Module sind ausgeschlossen), ihr
-größter Eintrag der Baseline 2026-12-08 ist 32,75 s.
+größter Eintrag der Baseline 2026-12-10 ist 45,25 s.
 
 Registrierung in `tests/slow_tier.py`:
 
@@ -305,8 +306,9 @@ allein im Job für Szenario 01 + `ac01` lassen.
 
 ### Folge-Issues (nicht Teil dieses Zyklus)
 
-1. `.test_durations`: Baseline ist eingecheckt (#1362); vollständiger Refresh
-   per `refresh-durations`-Dispatch und Shard-Spread-Messung offen.
+1. `.test_durations`: vollständige CI-Baseline ist eingecheckt (#1362);
+   verbleibend ist die periodische Auffrischung per `refresh-durations` nach
+   Suite-Änderungen (Doku oben).
 2. Slow-Tier: Mechanik umgesetzt (`tests/slow_tier.py`, `--run-slow`, #1362);
    offen bleiben Multi-Provider-Szenarien (71, 107) in den Nightly und
    Messungen, die weitere Tests über die 60-s-Schwelle heben.
