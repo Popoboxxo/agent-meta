@@ -7,15 +7,19 @@ clamped and statuses are normalized to the canonical vocabulary. That keeps the
 store free of prompts, environment identifiers and file contents (AC-1357.1).
 
 Leaf-ish module: standard library plus the shared identity helper
-``lib.plan_identity``. No provider-specific code lives here.
+``lib.plan_identity`` and the progress path resolver ``lib.progress_paths``.
+No provider-specific code lives here.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
 
 from lib.plan_identity import make_task_ref
+from lib.progress_paths import resolve_progress_paths
 
 SCHEMA_VERSION = 1
 STATE_SUBDIR = "runs"  # <progress_dir>/runs/<scope>.json
@@ -249,6 +253,64 @@ def overall_percent(events: Iterable[ProgressEvent]) -> int:
     if units == 0:
         return 0
     return round(100 * done / units)
+
+
+# --------------------------------------------------------------------------
+# Store paths and scope ids (IC-3, part 1).
+# --------------------------------------------------------------------------
+
+_SCOPE_ID_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+MAX_SCOPE_ID_CHARS = 64
+DEFAULT_SCOPE_ID = "unnamed"
+
+
+def progress_dir(project_root: Path, config: Optional[dict] = None) -> Path:
+    """Return the configured progress directory via the single path resolver."""
+    return resolve_progress_paths(project_root, config).progress_dir
+
+
+def safe_scope_id(value: str) -> str:
+    """Reduce ``value`` to one path-safe filename component.
+
+    Path separators and ``..`` escapes are impossible after this, so a scope
+    can only ever name a file directly under ``runs/``.
+    """
+    text = value if isinstance(value, str) else str(value)
+    text = _SCOPE_ID_UNSAFE_RE.sub("_", text)
+    text = text.replace("..", "_").strip("._")[:MAX_SCOPE_ID_CHARS]
+    return text or DEFAULT_SCOPE_ID
+
+
+def resolve_scope_id(
+    *, session_id: Optional[str], plan_id: Optional[str]
+) -> Optional[str]:
+    """Pick the scope: non-empty session id wins, then plan id, else ``None``.
+
+    There is deliberately no default bucket, so two runs without an id can
+    never mix in the same store file.
+    """
+    if session_id and session_id.strip():
+        return session_id
+    if plan_id and plan_id.strip():
+        return plan_id
+    return None
+
+
+def scope_file(
+    project_root: Path,
+    scope_id: str,
+    config: Optional[dict] = None,
+    progress_root: Optional[Path] = None,
+) -> Path:
+    """Return ``<progress_root|progress_dir>/runs/<safe_scope_id>.json``.
+
+    A given ``progress_root`` bypasses path resolution entirely.
+    """
+    if progress_root is not None:
+        root = Path(progress_root)
+    else:
+        root = progress_dir(project_root, config)
+    return root / STATE_SUBDIR / (safe_scope_id(scope_id) + ".json")
 
 
 def _has_oversized_field(event: ProgressEvent) -> bool:
