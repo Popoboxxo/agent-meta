@@ -42,6 +42,7 @@ SPEC_SEVERITY = {
     "context-profile.marker-in-rule": Severity.ERROR,
     "context.declared-surface-empty": Severity.ERROR,   # WARN in Phase 0, ERROR from Phase 1
     "context.legacy-artifact-present": Severity.WARNING,
+    "context.agent-description-budget": Severity.WARNING,
     "context.dangling-doc-pointer": Severity.ERROR,
 }
 PHASE0_SEVERITY = {check: Severity.WARNING for check in SPEC_SEVERITY}

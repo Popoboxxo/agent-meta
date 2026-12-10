@@ -2514,6 +2514,7 @@ def _sync_stage_context_checks(
             (context_budget, "check_marker_in_rule", {}),
             (context_budget, "check_declared_surface_empty", {}),
             (context_budget, "check_legacy_artifact_present", {}),
+            (context_budget, "check_agent_description_budget", {}),
             (doc_pointers, "check_dangling_doc_pointer", {}),
             (active_set_refs, "check_dangling_dispatch", {}),
             (active_set_refs, "check_dangling_mention", {}),

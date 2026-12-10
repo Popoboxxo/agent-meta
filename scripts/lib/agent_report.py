@@ -15,20 +15,40 @@ Implements SPEC-AGENT-LOOP-BATCH0-2026-11-20 IC-1/IC-1b:
 * :func:`render_agent_table` renders an ASCII table with ``TOTAL`` and
   ``SESSION-SUM`` rows.
 
+#1244 (session-total ceiling) adds a second, wider always-on view next to the
+OQ-3 sum -- deliberately without changing it: :data:`SESSION_COMPONENTS` is
+``rules`` + roster ``descriptions`` + ``context``/``entry-file`` + the
+``skill-index`` (the name+description index of every discovered ``SKILL.md``,
+the only always-on part of a skill). :func:`measure_session_budget` measures it
+per provider, :func:`description_budget` ranks the description offenders for the
+warn-only ``context.agent-description-budget`` check (no hard cap).
+
 Measurement reads rendered agent ``*.md`` files (OQ-4); the directory is
 always passed in by the caller, so source-template measurements stay possible.
-Stdlib only. No ``print()`` — this module is pure.
+Stdlib only (tokens are the documented bytes/4 proxy, ADR-1). No ``print()`` --
+this module is pure.
 """
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from lib.context_report import count_text_stats
+import yaml
+
+from lib.agent_description_lint import extract_frontmatter
+from lib.context_report import BYTES_PER_TOKEN, count_text_stats, measure_artifacts
+from lib.io import yaml_safe_load
 
 AGENT_EXT = ".md"
 SESSION_SUM_KEY = "session-sum"
 ALWAYS_ON_COMPONENTS = ("entry-file", "rules", "descriptions")
+#: #1244 session-total view: OQ-3's always-on set plus the always-on skill
+#: index. Kept separate so the approved OQ-3 CLI contract stays unchanged.
+SESSION_COMPONENTS = ("entry-file", "rules", "descriptions", "skill-index")
+SKILL_FILE = "SKILL.md"
+SKILL_INDEX_KEYS = ("name", "description")
+DESCRIPTION_KEY = "description"
+DESCRIPTION_TOP_N = 5
 _NO_ROLES = "no agent roles found"
 
 
@@ -181,3 +201,197 @@ def render_agent_table(report: Mapping) -> str:
              "-+-".join("-" * w for w in widths)]
     lines += [" | ".join(c.ljust(w) for c, w in zip(row, widths)) for row in rows]
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# #1244 session-total budget and the advisory description measurement
+# ---------------------------------------------------------------------------
+
+def _raw_index_bytes(lines: Sequence[str], keys: Sequence[str]) -> int:
+    """Fallback: bytes of frontmatter *lines* whose key is in *keys* (+ newline)."""
+    return sum(len(line.encode("utf-8")) + 1 for line in lines
+               if any(line.startswith(key + ":") for key in keys))
+
+
+def _parsed_index_bytes(text: str, keys: Sequence[str]) -> int:
+    """Injected-index bytes of the *parsed* frontmatter scalars named in *keys*.
+
+    The harness injects the resolved scalar value, not the YAML source lines, so
+    a block scalar (``>``/``|``) is measured by its full parsed text. Counting
+    only the key line would undercount multi-line descriptions badly (measured
+    37 % on a 72-role render). Malformed or absent frontmatter falls back to the
+    raw key lines (or 0 when there is no frontmatter block at all, e.g. a
+    provider whose agent files are TOML).
+    """
+    block = extract_frontmatter(text)
+    if not block:
+        return 0
+    try:
+        data = yaml_safe_load(block)
+    except yaml.YAMLError:
+        return _raw_index_bytes(block.splitlines(), keys)
+    if not isinstance(data, Mapping):
+        return _raw_index_bytes(block.splitlines(), keys)
+    total = 0
+    for key in keys:
+        value = data.get(key)
+        if value is not None:
+            total += len(str(value).encode("utf-8"))
+    return total
+
+
+def _bytes_stat(total: int) -> dict:
+    """``{bytes, tokens_est}`` -- tokens via the bytes/4 proxy (ADR-1, no tiktoken)."""
+    return {"bytes": total, "tokens_est": total // BYTES_PER_TOKEN}
+
+
+def _stat_total(stats: Mapping[str, Mapping]) -> dict:
+    """Sum the session components and derive the token proxy from the TOTAL bytes.
+
+    Never sum the per-component floored token counts: the floors can lose a
+    token against ``total_bytes // 4``.
+    """
+    total = sum(int(stats[name]["bytes"])
+                for name in SESSION_COMPONENTS if name in stats)
+    return _bytes_stat(total)
+
+
+def _skill_dirs(caps: Mapping) -> list:
+    """``skills_dir`` + discovery dirs, deduped -- same resolution as the checks."""
+    own = caps.get("skills_dir")
+    dirs = [own] if isinstance(own, str) and own else []
+    for extra in caps.get("skills_discovery_dirs") or []:
+        if isinstance(extra, str) and extra and extra not in dirs:
+            dirs.append(extra)
+    return dirs
+
+
+def measure_description_index(agents_dir: Path, ext: str = AGENT_EXT) -> dict:
+    """``{role: description bytes}`` of the parsed frontmatter descriptions.
+
+    The description is the always-on part of a role (role bodies are lazy).
+    Files starting with ``_`` are helpers, not roles, and are skipped (same rule
+    as the template lint); files without a YAML frontmatter (e.g. a provider
+    rendering TOML agents) or without a description contribute no entry, so the
+    caller can suppress its report when nothing is measurable.
+    """
+    index: dict = {}
+    directory = Path(agents_dir)
+    if not directory.is_dir():
+        return index
+    for path in sorted(directory.glob("*" + ext)):
+        if not path.is_file() or path.name.startswith("_"):
+            continue
+        size = _parsed_index_bytes(
+            path.read_text(encoding="utf-8", errors="replace"), (DESCRIPTION_KEY,))
+        if size:
+            index[path.stem] = size
+    return index
+
+
+def measure_skill_index(skill_dirs: Sequence[Path]) -> dict:
+    """``{resolved SKILL.md path: index bytes}`` for every discovered skill.
+
+    The index is the always-on part of a skill: its parsed frontmatter ``name``
+    and ``description`` values. Skill bodies are lazy and never counted. The
+    key is the resolved path, so same-named skills in different discovery
+    directories stay distinct (a provider may discover several directories).
+    """
+    index: dict = {}
+    for directory in skill_dirs:
+        base = Path(directory)
+        if not base.is_dir():
+            continue
+        for path in sorted(base.glob("*/" + SKILL_FILE)):
+            key = path.resolve().as_posix()
+            if key in index:
+                continue
+            size = _parsed_index_bytes(
+                path.read_text(encoding="utf-8", errors="replace"), SKILL_INDEX_KEYS)
+            if size:
+                index[key] = size
+    return index
+
+
+def measure_session_components(project_root: Path, provider: str,
+                               capabilities: Mapping[str, Mapping]) -> dict:
+    """Measure the always-on session components of one provider (#1244).
+
+    Components (:data:`SESSION_COMPONENTS`): ``entry-file`` (context file),
+    ``rules`` (rules artifact), ``descriptions`` (parsed frontmatter
+    description index of every rendered agent) and ``skill-index`` (parsed
+    name + description index of every discovered ``SKILL.md``). Missing
+    artifacts are omitted. Each component is ``{bytes, tokens_est}`` with the
+    bytes/4 token proxy (ADR-1 -- tiktoken is not a dependency of this repo).
+
+    ``entry-file``/``rules`` are taken from :func:`measure_artifacts` (the one
+    shared artifact measurement) instead of a second traversal. A provider
+    whose entry file sits inside its rules directory (e.g. Continue:
+    ``.continue/rules/project-context.md`` below ``.continue/rules``) counts
+    the entry file once: it is subtracted from the rules component.
+    """
+    root = Path(project_root)
+    caps = capabilities.get(provider) or {}
+    components: dict = {}
+
+    artifacts = measure_artifacts(root, [provider], capabilities).get(provider) or {}
+    entry = artifacts.get("entry-file")
+    if entry:
+        components["entry-file"] = _bytes_stat(entry["bytes"])
+    rules = artifacts.get("rules")
+    if rules:
+        rules_bytes = rules["bytes"]
+        rules_dir = caps.get("rules_dir")
+        context_file = caps.get("context_file")
+        if entry and rules_dir and context_file:
+            # measure_artifacts counts direct children of rules_dir; subtract
+            # the entry file only when it is one of them.
+            if (root / context_file).resolve().parent == (root / rules_dir).resolve():
+                rules_bytes = max(0, rules_bytes - entry["bytes"])
+        if rules_bytes:
+            components["rules"] = _bytes_stat(rules_bytes)
+
+    agents_dir = caps.get("agents_dir")
+    if agents_dir:
+        index = measure_description_index(
+            root / agents_dir, caps.get("agent_ext") or AGENT_EXT)
+        if index:
+            components["descriptions"] = _bytes_stat(sum(index.values()))
+
+    skill_index = measure_skill_index([root / d for d in _skill_dirs(caps)])
+    if skill_index:
+        components["skill-index"] = _bytes_stat(sum(skill_index.values()))
+    return components
+
+
+def measure_session_budget(project_root: Path, active_providers: Sequence[str],
+                           capabilities: Mapping[str, Mapping]) -> dict:
+    """``{provider: {component: {bytes, tokens_est}, "total": {...}}}`` (#1244).
+
+    Providers without any measured component are omitted, so the result only
+    names providers that actually have always-on artifacts.
+    """
+    report: dict = {}
+    for provider in active_providers:
+        components = measure_session_components(project_root, provider, capabilities)
+        if components:
+            view = dict(components)
+            view["total"] = _stat_total(components)
+            report[provider] = view
+    return report
+
+
+def description_budget(index: Mapping[str, int],
+                       top_n: int = DESCRIPTION_TOP_N) -> dict:
+    """Rank a description index: ``{bytes, roles, top: [(role, bytes), ...]}``.
+
+    Advisory input for the warn-only ``context.agent-description-budget``
+    check (#1244): it reports the total and the largest offenders, it never
+    defines a cap.
+    """
+    ranked = sorted(index.items(), key=lambda item: (-item[1], item[0]))
+    return {
+        "bytes": sum(index.values()),
+        "roles": len(index),
+        "top": ranked[:top_n],
+    }
