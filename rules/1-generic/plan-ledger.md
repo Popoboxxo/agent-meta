@@ -45,6 +45,11 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
 - **Kein neues Ledger-Format:** Checkbox-Zustand ist die menschliche Sicht, der
   Checkpoint die maschinenlesbare Recovery-Quelle. Nach einem Abbruch wird aus dem
   Checkpoint wieder aufgesetzt.
+- **Progress-Store ist Anzeige, keine Recovery:** `--progress-report [PLAN]` (read-only)
+  zeigt den Task-Fortschritt als Tabelle, `--progress-update` schreibt ein Event in
+  `<progress.dir>/runs/<scope>.json`. Der Store ist Anzeige/Projektion und keine
+  Recovery-Quelle (Recovery bleibt der Checkpoint, siehe oben); einen Default-Bucket gibt
+  es nicht: `--progress-update` verlangt `--session-id` oder `--plan`/`--plan-id`.
 
 ## Ownership und Barrieren
 

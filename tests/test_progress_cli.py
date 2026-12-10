@@ -297,3 +297,28 @@ def test_mode_exclusivity_report_plus_update_exits_2():
     with pytest.raises(SystemExit) as exc:
         _validate_progress_flags(parser, args)
     assert exc.value.code == 2
+
+
+# --- AC-1357.15: documentation pins -------------------------------------------
+
+
+def test_progress_report_documented_in_lazy_rule_and_cli_reference():
+    rule = (REPO_ROOT / "rules" / "1-generic" / "plan-ledger.md").read_text(encoding="utf-8")
+    cli_reference = (REPO_ROOT / "docs" / "api" / "cli-reference.md").read_text(encoding="utf-8")
+    orchestrator = (REPO_ROOT / "agents" / "1-generic" / "orchestrator.md").read_text(
+        encoding="utf-8"
+    )
+
+    for text in (rule, cli_reference):
+        assert "--progress-report" in text
+        assert "--progress-update" in text
+
+    # the progress store is display/projection, never a recovery source
+    # (whitespace-normalized: the rule is hard-wrapped)
+    rule_flat = " ".join(rule.split())
+    assert "Anzeige/Projektion" in rule_flat
+    assert "keine Recovery-Quelle" in rule_flat
+
+    # no progress guidance in the always-on orchestrator context (32-KiB cap)
+    assert "--progress-report" not in orchestrator
+    assert "--progress-update" not in orchestrator

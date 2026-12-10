@@ -50,6 +50,16 @@
   hashes, the guarded context hashes and the standalone renders move.
 
 ### Added
+- **Progress reporting for tasks and plan execution (#1357).** New `--progress-report [PLAN]`
+  (read-only) and `--progress-update` modes render a plan's task progress (checkbox
+  projection merged with explicit events) as a Markdown table, an opt-in bar or text lines.
+  The metadata-only snapshot store lives in `<progress.dir>/runs/<scope>.json` with one
+  writer per scope file under an `O_EXCL` lock, and display is configured via the new
+  `progress.display` block (`enabled`, `style`, `show-percent`, `update-interval-seconds`,
+  `table.columns`). Scope is mandatory (`--session-id` or `--plan`/`--plan-id`, no default
+  bucket), and the store is display/projection, not a recovery source (`CheckpointStore`
+  stays the recovery path). Documented in the lazy `plan-ledger` rule and
+  `docs/api/cli-reference.md`.
 - **Approval delegation for spec/plan status (#1337).** New
   `spec-plan-workflow.approval.mode` config (`user-only` default, `delegated`
   opt-in, fail-closed on anything else). In `delegated` mode an agent may set
