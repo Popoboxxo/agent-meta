@@ -214,10 +214,9 @@ def _registered_hook_stems(
 
     - ``antigravity-hooks-json``: hooks live in ``hooks_config_file`` as
       top-level keys (the hook-name stem itself).
-    - ``gemini-cli-settings-json`` (:data:`lib.providers.GEMINI_CLI_HOOK_PROTOCOL`,
-      internal until PR C): an event-keyed ``hooks`` block in
-      ``settings_file``; the stem is derived from the command string like the
-      Claude form.
+    - ``gemini-cli-settings-json`` (:data:`lib.providers.GEMINI_CLI_HOOK_PROTOCOL`):
+      an event-keyed ``hooks`` block in ``settings_file``; the stem is derived
+      from the command string like the Claude form.
     - ``claude-code-json`` (and the default): hooks are ``bash
       <hooks_dir>/<file>`` command strings inside ``settings_file``'s
       ``hooks`` block; the stem is derived from ``<file>``.

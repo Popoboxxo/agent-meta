@@ -218,10 +218,29 @@ providers:
       gemini-cli:
         # Gemini CLI surface: .gemini/agents, .gemini/settings.json (MCP).
         agent-discovery: false
-        # #1430: the CLI reads hooks from .gemini/settings.json. Only the
-        # product token is set here; hook_protocol/hooks_dir/hooks_config_file
-        # stay inherited until the writer exists (sequence trap, spec §7A).
+        # #1430 PR C: the CLI reads hooks from the event-keyed `hooks` block of
+        # .gemini/settings.json and executes the scripts mirrored to
+        # .gemini/hooks. Pin: v0.72.1 = dd310c7b
+        # (packages/cli/src/config/settings.ts:1650,
+        # packages/core/src/config/storage.ts:345,
+        # packages/core/src/hooks/types.ts:43-55). Stop -> AfterAgent: the CLI
+        # has no Stop event, AfterAgent is its end-of-turn event. The anchor is
+        # the CLI working directory ($GEMINI_PROJECT_DIR, hookRunner.ts:345-352),
+        # never an assumed repository root.
         hook_product: gemini-cli
+        hook_protocol: gemini-cli-settings-json
+        hooks_dir: .gemini/hooks
+        # Registration lives in settings_file -- shared write state (MCP,
+        # context, user hooks); there is no dedicated hooks document.
+        hooks_config_file: null
+        hook-command-anchor: "${GEMINI_PROJECT_DIR}"
+        hook_event_map:
+          PreToolUse: BeforeTool
+          PostToolUse: AfterTool
+          # No hook source declares `# event: Stop` yet, so --validate reports
+          # an expected hook-target WARNING for this key while the profile is
+          # selected, until such a source exists.
+          Stop: AfterAgent
         # #1395 (spec rev 3.6, option A): no dispatch tool -- Gemini CLI
         # subagents cannot call agents (packages/core/src/agents/
         # local-executor.ts:206-210, "We do not allow agents to call other

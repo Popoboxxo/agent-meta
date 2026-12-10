@@ -22,7 +22,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [spec-plan-workflow-coverage.md](spec-plan-workflow-coverage.md) | Spec/Plan-Workflow — Coverage-Matrix | — | — |
 | [test-validation-checklist.md](test-validation-checklist.md) | Test Validation Checklist — SE Framework Extensions | — | — |
 
-## analysis (36)
+## analysis (38)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -66,6 +66,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/evidence/2026-09-30-runtime-opencode-v1.md](analysis/evidence/2026-09-30-runtime-opencode-v1.md) | Runtime Evidence — Opencode **v1** (real harness load + dispatch errors) | — | 2026-09-30 |
 | [analysis/evidence/2026-09-30-runtime-opencode-v2.md](analysis/evidence/2026-09-30-runtime-opencode-v2.md) | Runtime Evidence — Opencode **v2** (installability + schema validation) | — | 2026-09-30 |
 | [analysis/evidence/2026-10-22-opencode-jsonc-loading.md](analysis/evidence/2026-10-22-opencode-jsonc-loading.md) | Evidence — Ladeverhalten 'opencode.json' + 'opencode.jsonc' | — | 2026-10-23 |
+| [analysis/evidence/2026-12-08-gemini-cli-hook-source-pin.md](analysis/evidence/2026-12-08-gemini-cli-hook-source-pin.md) | Gemini CLI hook source-pin evidence (PR C prerequisites, #1430) | — | 2026-12-08 |
+| [analysis/evidence/2026-12-10-gemini-cli-hook-u3-payload-exit.md](analysis/evidence/2026-12-10-gemini-cli-hook-u3-payload-exit.md) | Gemini CLI hook U3 (payload/exit semantics) + cwd anchor - source pin | — | 2026-12-10 |
 
 ### analysis/runbooks
 

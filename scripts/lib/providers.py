@@ -1128,14 +1128,19 @@ def context_topology(config: Optional[dict], provider: Optional[str] = None) -> 
 # "deny", "reason"} JSON on stdout instead of exit-code-2 + stderr) — so it is
 # a dedicated protocol value, not a claude-code-json alias. hooks/1-generic/
 # antigravity-json-adapter.sh translates between the two contracts at runtime.
-SUPPORTED_HOOK_PROTOCOLS = {"claude-code-json", "antigravity-hooks-json"}
+SUPPORTED_HOOK_PROTOCOLS = {
+    "claude-code-json",
+    "antigravity-hooks-json",
+    "gemini-cli-settings-json",
+}
 
-#: Gemini CLI's native settings.json hook protocol (#1430). INTERNAL for now:
-#: the drift reader understands its event-keyed ``hooks`` block (PR B), but it
-#: is deliberately NOT in SUPPORTED_HOOK_PROTOCOLS / HOOK_PROTOCOL_PRODUCT
-#: until the writer exists (PR C, sequence trap spec §7A) -- listing it early
-#: would make provider_hooks_supported() false for a profile that sets it and
-#: silently stop hook deployment.
+#: Gemini CLI's native settings.json hook protocol (#1430, PR C): the drift
+#: reader understands its event-keyed ``hooks`` block (PR B) and the
+#: settings.json writer/registration is implemented (PR C), so it is listed in
+#: SUPPORTED_HOOK_PROTOCOLS / HOOK_PROTOCOL_PRODUCT. The profile only opts in
+#: explicitly -- listing the protocol here never changes any provider's target
+#: on its own (sequence trap spec §7A: dispatch + whitelist first, profile
+#: second).
 GEMINI_CLI_HOOK_PROTOCOL = "gemini-cli-settings-json"
 
 #: protocol -> product that reads its registration artifact (#1430, IC-3).
@@ -1143,12 +1148,11 @@ GEMINI_CLI_HOOK_PROTOCOL = "gemini-cli-settings-json"
 #: `hook_product` differs from the product this table assigns to its
 #: `hook_protocol` registers hooks where the declared product does not read
 #: them. Every SUPPORTED_HOOK_PROTOCOLS entry must have an entry here (parity
-#: test, AC-1430-3). The gemini-cli entry is added together with its writer
-#: (PR C) -- the protocol itself is not supported yet.
+#: test, AC-1430-3).
 HOOK_PROTOCOL_PRODUCT: dict[str, str] = {
     "claude-code-json": "claude-code",
     "antigravity-hooks-json": "antigravity",
-    # "gemini-cli-settings-json": "gemini-cli",   # erst mit PR C / Evidenz
+    "gemini-cli-settings-json": "gemini-cli",
 }
 
 # Plugin analogue of SUPPORTED_HOOK_PROTOCOLS: only a `plugin_protocol` listed

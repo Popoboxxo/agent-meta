@@ -183,6 +183,7 @@ aktivierter Hook auch tatsächlich in `settings.json` landet.
 **Helper (keine eigenständigen Hooks, werden nie registriert):**
 `orchestrator-guard-impl.sh`, `repo-containment-impl.sh`,
 `antigravity-json-adapter.sh` (nur bei `hook_protocol: antigravity-hooks-json`),
+`gemini-cli-json-adapter.sh` (nur bei `hook_protocol: gemini-cli-settings-json`),
 `lib/hook_common.sh` (siehe `sync_hook_lib()`), `release-gates/*.sh`
 (Plugin-Verzeichnis des `pre-release-check`-Dispatchers).
 
@@ -230,6 +231,31 @@ Claude Code führt Hooks als Shell-Befehle aus. Das Skript:
   }
 }
 ```
+
+### Registrierungsziel, Event-Map und Adapter
+
+Registrierungs-Artefakt und Event-Vokabel hängen vom Provider bzw. Surface-Profil ab:
+
+| Provider / Profil | Skript-Ablage | Registrierung |
+|---|---|---|
+| Claude | `.claude/hooks/` | `.claude/settings.json` (`hooks.PreToolUse[...]`) |
+| Gemini (Default / `antigravity`) | `.agents/hooks/` | `.agents/hooks.json` (Antigravity-Schema) |
+| Gemini (`gemini-cli`) | `.gemini/hooks/` | `hooks`-Block in `.gemini/settings.json` |
+
+agent-meta-Events werden über die Profil-`hook_event_map` auf die Provider-Vokabel gemappt:
+
+| agent-meta-Event | Gemini CLI Event |
+|---|---|
+| `PreToolUse` | `BeforeTool` |
+| `PostToolUse` | `AfterTool` |
+| `Stop` | `AfterAgent` |
+
+Die Gemini CLI kennt kein `Stop`-Event; `AfterAgent` ist ihr End-of-Turn-Event. Unter dem Profil
+`gemini-cli` übersetzt `gemini-cli-json-adapter.sh` zusätzlich Tool- und Event-Namen
+(`run_shell_command` → `Bash`, `write_file` → `Write`, `replace` → `Edit`, `read_file` → `Read`;
+`BeforeTool` → `PreToolUse`, `AfterTool` → `PostToolUse`, `AfterAgent` → `Stop`) und reicht
+Exit-Code, stdout und stderr durch. Der Adapter ist ein Helper und wird nie selbst registriert.
+Details: `docs/providers/gemini-cli.md` §Hooks.
 
 ### Hook-Kernel und Adapter (#1257 / #1528)
 

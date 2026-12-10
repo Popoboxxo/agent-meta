@@ -234,6 +234,91 @@ def test_gemini_cli_profile_renders_cli_surface(rendered_profiles):
     assert not (project / ".agents" / "mcp_config.json").exists()
 
 
+def test_gemini_cli_profile_view_exposes_settings_hook_target():
+    """#1430 PR C: the selected profile overlays the settings.json hook target
+    onto the registry entry (the shared overlay definition, surface_view)."""
+    entry = surface_view.effective_entry(_raw_registry()[_PROVIDER], "gemini-cli")
+    assert entry["hook_protocol"] == "gemini-cli-settings-json"
+    assert entry["hooks_dir"] == ".gemini/hooks"
+    assert "hooks_config_file" not in entry
+    assert entry["hook-command-anchor"] == "${GEMINI_PROJECT_DIR}"
+    assert entry["hook_event_map"] == {
+        "PreToolUse": "BeforeTool",
+        "PostToolUse": "AfterTool",
+        "Stop": "AfterAgent",
+    }
+
+
+def test_gemini_cli_profile_render_registers_hooks_in_settings_json(rendered_profiles):
+    """#1430 PR C: under gemini-cli the hook scripts go to .gemini/hooks and the
+    registration into the event-keyed hooks block of .gemini/settings.json --
+    the Antigravity artifact is not created at all."""
+    project = rendered_profiles["gemini-cli"]
+    assert (project / ".gemini" / "hooks" / "orchestrator-guard.sh").is_file()
+    assert (project / ".gemini" / "hooks" / "gemini-cli-json-adapter.sh").is_file()
+    settings = json.loads((project / ".gemini" / "settings.json").read_text(encoding="utf-8"))
+    commands = [
+        handler["command"]
+        for entry in settings["hooks"]["BeforeTool"]
+        for handler in entry["hooks"]
+    ]
+    assert any(
+        "gemini-cli-json-adapter.sh orchestrator-guard.sh" in command
+        for command in commands
+    ), commands
+    assert not (project / ".agents" / "hooks.json").exists()
+
+
+# Golden of .agents/hooks.json for the fixed synthetic hook set the render
+# produces (orchestrator-guard + repo-containment, both enabled_by_default,
+# both PreToolUse). AC-1430-8: the antigravity surface stays byte-identical.
+_ANTIGRAVITY_HOOKS_GOLDEN = """\
+{
+  "_agent-meta": {
+    "managed": "agent-meta managed \u2014 do not edit manually"
+  },
+  "orchestrator-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ./hooks/antigravity-json-adapter.sh orchestrator-guard.sh"
+          }
+        ]
+      }
+    ]
+  },
+  "repo-containment": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ./hooks/antigravity-json-adapter.sh repo-containment.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
+"""
+
+
+def test_antigravity_profile_render_is_byte_identical(rendered_profiles):
+    """AC-1430-8: the antigravity surface and the unprofiled default keep the
+    .agents/hooks.json registration byte-for-byte; .gemini/settings.json never
+    receives a hook block there (no hash-fixture change is needed)."""
+    project = rendered_profiles["antigravity"]
+    assert (project / ".agents" / "hooks.json").read_text(
+        encoding="utf-8") == _ANTIGRAVITY_HOOKS_GOLDEN
+    settings = project / ".gemini" / "settings.json"
+    assert settings.is_file()
+    assert not json.loads(settings.read_text(encoding="utf-8")).get("hooks")
+
+
 def test_validate_is_green_with_discovery_profile(rendered_profiles):
     """AC-1411-2: agent-discovery set by the profile passes --validate.
 

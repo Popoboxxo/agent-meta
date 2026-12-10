@@ -86,6 +86,16 @@ STUB_CAPABILITIES = {
     "unread-channel": {
         "Gemini": {"has_rules": True, "rules_dir": ".gemini/rules"},
     },
+    # #1430 PR C: the pre-PR-C gemini-cli profile inherited the Antigravity
+    # hook protocol, so the positive fixture still produced the hook-target
+    # ERROR. The profile is now consistent; the stub restores the retired shape
+    # in the profile body so the ERROR detector stays exercised (the negative
+    # antigravity case stays finding-free). Nested values are only overlaid in
+    # the leading source -- see _apply_capability_stub.
+    "hook-target-mismatch": {
+        "Gemini": {"surface-profiles": {
+            "gemini-cli": {"hook_protocol": "antigravity-hooks-json"}}},
+    },
 }
 
 # finding-ref seeds: referenced check id that a positive must carry in `ref_check`.
@@ -158,7 +168,7 @@ _REAL = {
 }
 
 
-def _apply_capability_stub(provider_map, seed):
+def _apply_capability_stub(provider_map, seed, *, nested=False):
     """Overlay ``STUB_CAPABILITIES[seed]`` onto a provider mapping (in place).
 
     Applied to *both* capability sources: since Q6/T36 ``ai-providers.yaml`` leads
@@ -166,13 +176,25 @@ def _apply_capability_stub(provider_map, seed):
     Stubbing only the secondary source would therefore break every doctor run of
     a fixture that restores a retired provider shape, so the fixture restores the
     shape symmetrically and still exercises the intended detector.
+
+    Nested values (a surface-profile body) are overlaid only in the leading
+    source (``nested=True``): the secondary matrix declares no such body, so
+    inventing a partial one there would itself be a source conflict. A nested
+    value is merged into an existing mapping, never created from scratch.
     """
+    def overlay(target, overrides):
+        for key, value in overrides.items():
+            if isinstance(value, dict):
+                if nested and isinstance(target.get(key), dict):
+                    overlay(target[key], value)
+                continue
+            target[key] = copy.deepcopy(value)
+
     for provider, overrides in STUB_CAPABILITIES.get(seed, {}).items():
         entry = provider_map.get(provider)
-        if isinstance(entry, dict):
-            entry.update(overrides)
-        else:
-            provider_map[provider] = dict(overrides)
+        if not isinstance(entry, dict):
+            entry = provider_map[provider] = {}
+        overlay(entry, overrides)
     return provider_map
 
 
@@ -216,7 +238,7 @@ def _run_case(project, seed, kind, providers=None):
         # would never reach the detector under test.
         return _apply_capability_stub(
             copy.deepcopy(_REAL["load_providers_config"](agent_meta_root, project_config)),
-            seed)
+            seed, nested=True)
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(doctor, "load_known_issues", _cached_registry)

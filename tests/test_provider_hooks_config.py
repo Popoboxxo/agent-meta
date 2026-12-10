@@ -83,26 +83,40 @@ def test_gemini_antigravity_hooks_supported():
     assert antigravity.get("hooks_config_file") == ".agents/hooks.json"
 
 
-def test_gemini_cli_profile_declares_cli_product_without_switching_protocol():
-    """#1430: the `gemini-cli` surface names the Gemini CLI as the product that
-    reads the hooks. Its settings surface is `.gemini/settings.json` (intended
-    registration target, implemented together with the writer in PR C).
+def test_gemini_cli_profile_targets_settings_json_with_supported_protocol():
+    """#1430 PR C: the `gemini-cli` profile targets .gemini/settings.json.
 
-    Until PR C the profile must NOT set the protocol or the hook paths: a
-    protocol outside SUPPORTED_HOOK_PROTOCOLS would make
-    provider_hooks_supported() false and silently stop deploying hooks
-    (sequence trap, spec §7A). So the Antigravity artifact stays inherited and
-    `hook-target` flags the mismatch."""
+    The profile sets the settings.json protocol (writer + whitelist exist since
+    Task 5), the CLI hooks dir, unsets hooks_config_file and pins the event map
+    and the $GEMINI_PROJECT_DIR command anchor. provider_hooks_supported() must
+    stay true -- a protocol outside SUPPORTED_HOOK_PROTOCOLS would silently stop
+    deploying hooks (sequence trap, spec §7A)."""
+    from lib.providers import provider_hooks_supported
+
     providers = _load_providers()["providers"]
     gemini = providers["Gemini"]
+    profile = gemini["surface-profiles"]["gemini-cli"]
+    assert profile.get("hook_protocol") == "gemini-cli-settings-json"
+    assert profile.get("hooks_dir") == ".gemini/hooks"
+    assert "hooks_config_file" in profile and profile["hooks_config_file"] is None
+    assert profile.get("hook-command-anchor") == "${GEMINI_PROJECT_DIR}"
+    assert profile.get("hook_event_map") == {
+        "PreToolUse": "BeforeTool",
+        "PostToolUse": "AfterTool",
+        "Stop": "AfterAgent",
+    }
     cli = _resolved_entry("Gemini", gemini, "gemini-cli")
     assert cli.get("hook_product") == "gemini-cli"
-    profile = gemini["surface-profiles"]["gemini-cli"]
-    for key in ("hook_protocol", "hooks_dir", "hooks_config_file"):
-        assert key not in profile, f"gemini-cli profile must not set {key} before PR C"
-    # Inherited today (no protocol switch in this PR):
-    assert cli.get("hook_protocol") == "antigravity-hooks-json"
-    # The target the writer will move to (PR C), not asserted as hooks today:
+    assert cli.get("hook_protocol") == "gemini-cli-settings-json"
+    assert cli.get("hooks_dir") == ".gemini/hooks"
+    assert cli.get("hooks_config_file") is None
+    assert cli.get("hook-command-anchor") == "${GEMINI_PROJECT_DIR}"
+    assert cli.get("hook_event_map") == {
+        "PreToolUse": "BeforeTool",
+        "PostToolUse": "AfterTool",
+        "Stop": "AfterAgent",
+    }
+    assert provider_hooks_supported(cli) is True
     assert gemini["settings_file"] == ".gemini/settings.json"
 
 

@@ -41,17 +41,10 @@ def _findings(config) -> list:
 
 # ------------------------------------------------------------- real registry
 
-def test_explicit_gemini_cli_profile_is_an_error():
-    """The gemini-cli surface names the CLI, but the inherited Antigravity
-    protocol registers in .agents/hooks.json -> ERROR naming both sides."""
-    findings = _findings(_GEMINI_CLI)
-    assert len(findings) == 1
-    finding = findings[0]
-    assert finding.severity == Severity.ERROR
-    assert finding.check == CHECK_HOOK_TARGET
-    assert ".agents/hooks.json" in finding.message
-    assert "gemini-cli" in finding.message
-    assert "antigravity" in finding.message
+def test_explicit_gemini_cli_profile_is_clean():
+    """PR C: the gemini-cli profile registers the hooks in the artifact the CLI
+    reads (.gemini/settings.json), so the hook-target check has no finding."""
+    assert _findings(_GEMINI_CLI) == []
 
 
 def test_antigravity_profile_is_clean():
@@ -128,9 +121,26 @@ def test_unknown_or_unsupported_protocol_yields_no_finding():
 
 def test_supported_protocols_and_product_table_are_in_parity():
     """AC-1430-3: every supported protocol has a product entry and vice versa
-    (the gemini-cli entry arrives with its protocol in PR C)."""
+    (the gemini-cli entry is part of PR C)."""
     assert set(HOOK_PROTOCOL_PRODUCT) == SUPPORTED_HOOK_PROTOCOLS
     assert all(HOOK_PROTOCOL_PRODUCT.values())
+
+
+def test_profile_hook_protocols_are_whitelisted():
+    """Sequence trap (spec §7A, R8), invariant over the WHOLE registry: a
+    profile that sets hook_protocol must use a supported protocol -- otherwise
+    provider_hooks_supported() turns false for the selected profile and hooks
+    are silently not deployed."""
+    registry = load_providers_config(_REPO_ROOT, {})
+    declared = [
+        (provider, name, body.get("hook_protocol"))
+        for provider, entry in registry.items()
+        for name, body in (entry.get("surface-profiles") or {}).items()
+        if isinstance(body, dict) and body.get("hook_protocol") is not None
+    ]
+    assert declared, "no profile declares hook_protocol -- invariant would be vacuous"
+    for provider, name, protocol in declared:
+        assert protocol in SUPPORTED_HOOK_PROTOCOLS, (provider, name, protocol)
 
 
 # --------------------------------------------------------------- malformed
@@ -166,12 +176,12 @@ def test_malformed_config_never_raises():
     assert "{'nested': 'mapping'}" in finding.message
 
 
-def test_gemini_cli_protocol_is_internal_until_pr_c():
-    """PR B: the drift reader understands it, but it is not a supported
-    protocol (sequence trap, spec §7A) -- adding it early would silently stop
-    hook deployment."""
-    assert GEMINI_CLI_HOOK_PROTOCOL not in SUPPORTED_HOOK_PROTOCOLS
-    assert GEMINI_CLI_HOOK_PROTOCOL not in HOOK_PROTOCOL_PRODUCT
+def test_gemini_cli_protocol_is_supported_with_writer():
+    """PR C: the writer exists, so the protocol is whitelisted and mapped to
+    its product (sequence trap, spec §7A: profile activation follows)."""
+    assert GEMINI_CLI_HOOK_PROTOCOL in SUPPORTED_HOOK_PROTOCOLS
+    assert GEMINI_CLI_HOOK_PROTOCOL in HOOK_PROTOCOL_PRODUCT
+    assert HOOK_PROTOCOL_PRODUCT[GEMINI_CLI_HOOK_PROTOCOL] == "gemini-cli"
 
 
 # ------------------------------------------------------------- event map (IC-4)
@@ -250,13 +260,13 @@ def test_empty_or_non_string_target_is_a_warning(tmp_path):
 
 
 def test_missing_or_null_event_map_has_no_findings(tmp_path):
-    """No map is shipped in PR B: absence stays silent (AC-1430-4)."""
+    """An absent map stays silent (AC-1430-4)."""
     assert _event_findings(tmp_path, _ABSENT) == []
     assert _event_findings(tmp_path, None) == []
 
 
-def test_real_registry_has_no_event_map_findings_today():
-    """F5: PR B ships no map, so the shipped registry stays finding-free."""
+def test_real_registry_has_no_event_map_findings_without_profile():
+    """No profile selected: the block carries no map, so nothing to check."""
     assert check_hook_event_maps(
         {}, load_providers_config(_REPO_ROOT, {}), _REPO_ROOT) == []
 
@@ -271,6 +281,38 @@ def test_event_map_is_read_from_the_selected_profile(tmp_path):
         tmp_path, _ABSENT, entry=entry,
         config={"provider-options": {"X": {"surface-profile": "p"}}})
     assert len(findings) == 1
+
+
+def test_gemini_cli_event_map_validation_green_with_stop_hook_source(tmp_path):
+    """PR C: the shipped gemini-cli map names the CLI events, and a hook root
+    that declares every mapped agent-meta event validates without findings.
+
+    The real hook sources have no `Stop` event today (the map's `Stop` key
+    would warn -- plan R11); this synthetic root supplies one so the map itself
+    is proven complete."""
+    registry = load_providers_config(_REPO_ROOT, {})
+    profile = registry["Gemini"]["surface-profiles"]["gemini-cli"]
+    assert profile["hook_event_map"] == {
+        "PreToolUse": "BeforeTool",
+        "PostToolUse": "AfterTool",
+        "Stop": "AfterAgent",
+    }
+    root = _hook_root(tmp_path, "PreToolUse", "PostToolUse", "Stop")
+    assert check_hook_event_maps(_GEMINI_CLI, registry, root) == []
+
+
+def test_gemini_cli_real_root_reports_only_the_expected_stop_warning():
+    """Pin the real-root behaviour: no hook source declares `Stop`, so the
+    shipped `Stop: AfterAgent` entry is the ONE expected WARNING.
+
+    If this fails because a `Stop` hook source now exists, remove the
+    expected-WARNING note from docs/providers/gemini-cli.md instead of
+    loosening this assertion."""
+    registry = load_providers_config(_REPO_ROOT, {})
+    findings = check_hook_event_maps(_GEMINI_CLI, registry, _REPO_ROOT)
+    assert [f.severity for f in findings] == [Severity.WARNING]
+    assert [f.check for f in findings] == [CHECK_HOOK_TARGET]
+    assert "'Stop'" in findings[0].message
 
 
 def test_event_map_never_raises_on_malformed_input(tmp_path):
