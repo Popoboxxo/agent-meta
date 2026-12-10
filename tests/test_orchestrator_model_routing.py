@@ -12,8 +12,17 @@ Pins the OMR-04 contracts in ``scripts/lib/roles.py`` (IC-4):
   when the provider registry or the active preset defines tiers.
 * ``_TIER_SEQUENCE``/``_KNOWN_TIERS`` stay untouched; ``free``/``preferred`` are
   source tokens, never tiers.
+* The ignore switches are applied during resolution (OMR-05): ``ignore-tiers``
+  drops preset/provider tier overrides and the se-focus upgrade, the collector
+  fallback fills the gap (free before preferred), a pinned orchestrator and
+  security-critical roles without opt-in never fall back, and an unmapped tier
+  stays ``""`` instead of silently downgrading to the free pool.
 """
 from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
 
 from scripts.lib import roles
 from scripts.lib.roles import (
@@ -202,6 +211,234 @@ def test_routing_effective_tiers_false_when_ignored():
             {"tier-preset": "Empty", "tier-presets": {"Empty": {"mapping": {}}}},
         )
         is False
+    )
+
+
+# --------------------------------------------------------------------------
+# Ignore switches applied during resolution (IC-4 steps 3-5, AC-3..AC-6)
+# --------------------------------------------------------------------------
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_PROVIDER = "Synthetic"
+_TIER_MODEL = "synthetic/tier-balanced"
+_FREE_MODEL = "synthetic/free-a"
+_PREFERRED_MODEL = "synthetic/pref-a"
+
+
+def _provider_config(
+    *,
+    model_tiers: dict | None = None,
+    free: list | None = None,
+    preferred: list | None = None,
+    aliases: dict | None = None,
+) -> dict:
+    entry: dict = {}
+    if model_tiers is not None:
+        entry["model-tiers"] = model_tiers
+    if aliases is not None:
+        entry["model-aliases"] = aliases
+    if free is not None:
+        entry["free-models"] = free
+    if preferred is not None:
+        entry["preferred-models"] = preferred
+    return {_PROVIDER: entry}
+
+
+def _default_provider_config() -> dict:
+    return _provider_config(
+        model_tiers={"balanced": _TIER_MODEL},
+        free=[_FREE_MODEL],
+        preferred=[{"model": _PREFERRED_MODEL, "best_for": "preference"}],
+    )
+
+
+def _project(role: str = "developer", token: str = "balanced", orchestrator: dict | None = None) -> dict:
+    config: dict = {
+        # The empty project-local preset isolates registry tiers from preset
+        # tiers ("Empty" defines none).
+        "tier-preset": "Empty",
+        "tier-presets": {"Empty": {}},
+        "model-overrides": {_PROVIDER: {role: token}},
+    }
+    if orchestrator is not None:
+        config["orchestrator"] = orchestrator
+    return config
+
+
+class _RecordingLog:
+    def __init__(self) -> None:
+        self.warnings: list[str] = []
+        self.debugs: list[tuple[str, str]] = []
+
+    def warn(self, message: str, p0: bool = False) -> None:
+        self.warnings.append(message)
+
+    def debug(self, target: str, message: str) -> None:
+        self.debugs.append((target, message))
+
+
+def _resolve(
+    role: str = "developer",
+    token: str = "balanced",
+    orchestrator: dict | None = None,
+    provider_config: dict | None = None,
+    log: _RecordingLog | None = None,
+) -> str:
+    return roles.resolve_model(
+        role,
+        _project(role=role, token=token, orchestrator=orchestrator),
+        _REPO_ROOT,
+        provider=_PROVIDER,
+        provider_config=(
+            provider_config if provider_config is not None else _default_provider_config()
+        ),
+        log=log,
+    )
+
+
+@pytest.mark.parametrize(
+    "ignore_tiers, ignore_free, ignore_preferred, expected",
+    [
+        # Routing-effective tiers → the tier wins regardless of collector flags.
+        (False, False, False, _TIER_MODEL),
+        (False, False, True, _TIER_MODEL),
+        (False, True, False, _TIER_MODEL),
+        (False, True, True, _TIER_MODEL),
+        # ignore-tiers → collector fallback, free before preferred (Q2).
+        (True, False, False, _FREE_MODEL),
+        (True, False, True, _FREE_MODEL),
+        (True, True, False, _PREFERRED_MODEL),
+        (True, True, True, ""),
+    ],
+)
+def test_ignore_matrix(ignore_tiers, ignore_free, ignore_preferred, expected):
+    orchestrator = {
+        "ignore-tiers": ignore_tiers,
+        "ignore-free": ignore_free,
+        "ignore-preferred": ignore_preferred,
+    }
+    assert _resolve(orchestrator=orchestrator) == expected
+
+
+def test_concrete_id_survives_ignore_tiers():
+    provider_config = _provider_config(
+        model_tiers={"balanced": _TIER_MODEL}, free=[_FREE_MODEL]
+    )
+    assert (
+        _resolve(
+            token="synthetic/concrete-id",
+            orchestrator={"ignore-tiers": True},
+            provider_config=provider_config,
+        )
+        == "synthetic/concrete-id"
+    )
+
+
+def test_alias_resolved_with_and_without_ignore_tiers():
+    provider_config = _provider_config(
+        model_tiers={"fast": "synthetic/fast"},
+        aliases={"sonnet": "synthetic/sonnet-x"},
+        free=[_FREE_MODEL],
+    )
+    assert _resolve(token="sonnet", provider_config=provider_config) == "synthetic/sonnet-x"
+    assert (
+        _resolve(
+            token="sonnet",
+            orchestrator={"ignore-tiers": True},
+            provider_config=provider_config,
+        )
+        == "synthetic/sonnet-x"
+    )
+
+
+def test_unmapped_tier_does_not_downgrade_to_free():
+    provider_config = _provider_config(
+        model_tiers={"fast": "synthetic/fast"}, free=[_FREE_MODEL]
+    )
+    log = _RecordingLog()
+    assert _resolve(token="balanced", provider_config=provider_config, log=log) == ""
+    assert any("model-tier.unmapped" in warning for warning in log.warnings)
+
+
+def test_empty_tiers_falls_back_to_collector():
+    provider_config = _provider_config(
+        model_tiers={}, free=[_FREE_MODEL], preferred=[_PREFERRED_MODEL]
+    )
+    assert _resolve(provider_config=provider_config) == _FREE_MODEL
+
+
+def test_security_role_never_free_without_opt_in(capsys):
+    provider_config = _provider_config(model_tiers={}, free=[_FREE_MODEL])
+
+    assert _resolve(role="code-reviewer", provider_config=provider_config) == ""
+    assert "model-routing.security-free-blocked" in capsys.readouterr().err
+
+    assert (
+        _resolve(
+            role="code-reviewer",
+            provider_config=provider_config,
+            orchestrator={"allow-free-for-security": True},
+        )
+        == _FREE_MODEL
+    )
+
+
+@pytest.mark.parametrize(
+    "token, ignore_free, ignore_preferred, expected",
+    [
+        ("free", False, False, _FREE_MODEL),
+        ("free", True, False, _PREFERRED_MODEL),
+        ("free", True, True, ""),
+        ("preferred", False, False, _PREFERRED_MODEL),
+        ("preferred", False, True, _FREE_MODEL),
+        ("preferred", True, True, ""),
+    ],
+)
+def test_source_token_uses_collector_and_respects_ignore(
+    token, ignore_free, ignore_preferred, expected
+):
+    orchestrator = {"ignore-free": ignore_free, "ignore-preferred": ignore_preferred}
+    assert _resolve(token=token, orchestrator=orchestrator) == expected
+
+
+def test_resolve_model_skips_tier_reresolution_under_ignore_tiers(monkeypatch):
+    monkeypatch.setattr(roles, "_resolve_model_raw", lambda *args, **kwargs: "balanced")
+    provider_config = _provider_config(model_tiers={"balanced": _TIER_MODEL})
+
+    # Without ignore-tiers the wrapper re-resolves the raw tier token ...
+    assert (
+        roles.resolve_model(
+            "developer", {}, _REPO_ROOT, provider=_PROVIDER, provider_config=provider_config
+        )
+        == _TIER_MODEL
+    )
+    # ... under ignore-tiers it is skipped (the raw resolver owes a final value).
+    assert (
+        roles.resolve_model(
+            "developer",
+            {"orchestrator": {"ignore-tiers": True}},
+            _REPO_ROOT,
+            provider=_PROVIDER,
+            provider_config=provider_config,
+        )
+        == "balanced"
+    )
+
+
+def test_pinned_orchestrator_skips_collector_fallback():
+    provider_config = _provider_config(model_tiers={}, free=[_FREE_MODEL])
+
+    # No pin: the orchestrator takes the collector fallback like any role.
+    assert _resolve(role="orchestrator", provider_config=provider_config) == _FREE_MODEL
+
+    # An effective pin suppresses the fallback (never a pinned silent choice).
+    assert (
+        _resolve(
+            role="orchestrator",
+            provider_config=provider_config,
+            orchestrator={"model": "balanced"},
+        )
+        == ""
     )
 
 
