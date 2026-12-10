@@ -1,0 +1,645 @@
+"""Metadata-only progress events for the progress/ledger system.
+
+The record is deliberately an allowlist: only the fields declared on
+:class:`ProgressEvent` ever reach the store or the renderer. Unknown keys are
+dropped on read, strings and artifact lists are truncated, numeric fields are
+clamped and statuses are normalized to the canonical vocabulary. That keeps the
+store free of prompts, environment identifiers and file contents (AC-1357.1).
+
+Leaf-ish module: standard library plus the shared identity helper
+``lib.plan_identity``, the progress path resolver ``lib.progress_paths`` and
+the atomic writer ``lib.io``. No provider-specific code lives here.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterable, List, Optional, Tuple
+
+from lib.io import write_atomic
+from lib.plan_identity import make_task_ref
+from lib.progress_paths import resolve_progress_paths
+
+_logger = logging.getLogger(__name__)
+
+SCHEMA_VERSION = 1
+STATE_SUBDIR = "runs"  # <progress_dir>/runs/<scope>.json
+
+STATUSES = ("pending", "running", "blocked", "done", "failed")
+STATUS_ALIASES = {  # existing vocabularies, mapped one-way
+    "in_progress": "running",  # status-table.md
+    "completed": "done",  # checkpoint_record.py
+    "timeout": "failed",  # checkpoint_record.py
+}
+
+STYLES = ("auto", "bar", "table", "text", "off")
+DEFAULT_COLUMNS = ("task", "agent", "scope", "status", "progress")
+COLUMN_LABELS = {
+    "task": "Task",
+    "agent": "Agent",
+    "scope": "System scope & impact",
+    "status": "Status",
+    "progress": "Progress",
+}
+
+MAX_FIELD_CHARS = 500
+MAX_CELL_CHARS = 120
+MAX_ARTIFACTS = 20
+
+
+def normalize_status(raw: object) -> str:
+    """Map ``raw`` onto :data:`STATUSES`; unknown or empty values become ``running``."""
+    if isinstance(raw, str):
+        value = raw
+    elif raw is None:
+        value = ""
+    else:
+        value = str(raw)
+    value = value.strip().lower().replace("-", "_")
+    value = STATUS_ALIASES.get(value, value)
+    if value in STATUSES:
+        return value
+    return "running"
+
+
+def _as_text(value: object) -> str:
+    """Coerce ``value`` to a truncated string (``None`` -> ``""``)."""
+    if value is None:
+        return ""
+    text = value if isinstance(value, str) else str(value)
+    return text[:MAX_FIELD_CHARS]
+
+
+def _as_optional_text(value: object) -> Optional[str]:
+    text = _as_text(value)
+    return text or None
+
+
+def _as_optional_int(
+    value: object,
+    minimum: Optional[int] = None,
+    maximum: Optional[int] = None,
+) -> Optional[int]:
+    """Accept only ``int`` (never ``bool``/strings) and clamp; else ``None``."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    number = value
+    if minimum is not None and number < minimum:
+        number = minimum
+    if maximum is not None and number > maximum:
+        number = maximum
+    return number
+
+
+def _as_artifacts(value: object) -> Tuple[str, ...]:
+    """Normalize artifacts to a capped tuple of truncated strings."""
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        items: List[object] = [value]
+    elif isinstance(value, (list, tuple)):
+        items = list(value)
+    else:
+        return ()
+    return tuple(_as_text(item) for item in items[:MAX_ARTIFACTS])
+
+
+@dataclass(frozen=True)
+class ProgressEvent:
+    """One metadata-only progress event (see IC-1 of the #1357 spec)."""
+
+    task_id: str
+    plan_id: Optional[str] = None
+    title: str = ""
+    phase: str = ""
+    step: Optional[int] = None
+    total: Optional[int] = None
+    unit: str = ""
+    status: str = "running"
+    percent: Optional[int] = None
+    scope: str = ""
+    impact: str = ""
+    details: str = ""
+    artifacts: Tuple[str, ...] = ()
+    eta: str = ""
+    agent: str = ""
+    source: str = "explicit"  # "explicit" | "plan"
+    ts: str = ""  # datetime.now(timezone.utc).isoformat()
+
+    def key(self) -> str:
+        """Stable identity: ``<plan_id>#<task_id>`` when scoped, else the task id."""
+        return make_task_ref(self.plan_id, self.task_id) or self.task_id
+
+    def to_dict(self) -> dict:
+        """Emit exactly the allowlist fields (artifacts as a JSON-friendly list)."""
+        return {
+            "task_id": self.task_id,
+            "plan_id": self.plan_id,
+            "title": self.title,
+            "phase": self.phase,
+            "step": self.step,
+            "total": self.total,
+            "unit": self.unit,
+            "status": self.status,
+            "percent": self.percent,
+            "scope": self.scope,
+            "impact": self.impact,
+            "details": self.details,
+            "artifacts": list(self.artifacts),
+            "eta": self.eta,
+            "agent": self.agent,
+            "source": self.source,
+            "ts": self.ts,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: Mapping[str, object]) -> Optional["ProgressEvent"]:
+        """Build a tolerant, allowlisted event from ``raw``; no task id -> ``None``."""
+        if not isinstance(raw, Mapping):
+            return None
+        task_id = _as_text(raw.get("task_id")).strip()
+        if not task_id:
+            return None
+        return cls(
+            task_id=task_id,
+            plan_id=_as_optional_text(raw.get("plan_id")),
+            title=_as_text(raw.get("title")),
+            phase=_as_text(raw.get("phase")),
+            step=_as_optional_int(raw.get("step"), minimum=0),
+            total=_as_optional_int(raw.get("total"), minimum=0),
+            unit=_as_text(raw.get("unit")),
+            status=normalize_status(raw.get("status", "running")),
+            percent=_as_optional_int(raw.get("percent"), minimum=0, maximum=100),
+            scope=_as_text(raw.get("scope")),
+            impact=_as_text(raw.get("impact")),
+            details=_as_text(raw.get("details")),
+            artifacts=_as_artifacts(raw.get("artifacts")),
+            eta=_as_text(raw.get("eta")),
+            agent=_as_text(raw.get("agent")),
+            source=_normalize_source(raw.get("source")),
+            ts=_as_text(raw.get("ts")),
+        )
+
+
+def _normalize_source(value: object) -> str:
+    """Only ``explicit`` and ``plan`` are valid sources; anything else -> ``explicit``."""
+    text = _as_text(value)
+    return text if text in ("explicit", "plan") else "explicit"
+
+
+# --------------------------------------------------------------------------
+# Metrics (IC-2): checkbox-weighted progress, tolerant of partial events.
+# --------------------------------------------------------------------------
+
+_STATUS_PERCENT = {"done": 100, "pending": 0, "blocked": 0, "failed": 0}
+_TEXT_FIELDS = (
+    "plan_id",
+    "title",
+    "phase",
+    "unit",
+    "scope",
+    "impact",
+    "details",
+    "eta",
+    "agent",
+    "source",
+    "ts",
+)
+
+
+def _clamp_percent(value: int) -> int:
+    return max(0, min(100, value))
+
+
+def effective_percent(event: ProgressEvent) -> Optional[int]:
+    """Best available percent: explicit, then step/total, then status.
+
+    ``running`` without numbers is not measurable and returns ``None``.
+    """
+    if event.percent is not None:
+        return _clamp_percent(event.percent)
+    if event.total is not None and event.total > 0:
+        step = event.step or 0
+        return _clamp_percent(round(100 * step / event.total))
+    return _STATUS_PERCENT.get(event.status)
+
+
+def event_units(event: ProgressEvent) -> int:
+    """Weight of an event in the overall average: total, else 100, else 0."""
+    if event.total is not None and event.total > 0:
+        return event.total
+    if effective_percent(event) is not None:
+        return 100
+    return 0
+
+
+def totals(events: Iterable[ProgressEvent]) -> Tuple[int, int]:
+    """Return ``(done, units)`` as a checkbox-weighted sum over ``events``.
+
+    Pure percent events weigh 100 units, plan tasks weigh their checkbox count.
+    The caller can pass ``--total`` for plan-comparable weights (spec OQ-12).
+    """
+    units = 0
+    weighted = 0.0
+    for event in events:
+        unit = event_units(event)
+        units += unit
+        weighted += (effective_percent(event) or 0) * unit / 100
+    return round(weighted), units
+
+
+def overall_percent(events: Iterable[ProgressEvent]) -> int:
+    """Percent over all weighted events; ``0`` when nothing is measurable."""
+    done, units = totals(events)
+    if units == 0:
+        return 0
+    return round(100 * done / units)
+
+
+# --------------------------------------------------------------------------
+# Store paths and scope ids (IC-3, part 1).
+# --------------------------------------------------------------------------
+
+_SCOPE_ID_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+MAX_SCOPE_ID_CHARS = 64
+DEFAULT_SCOPE_ID = "unnamed"
+
+
+def progress_dir(project_root: Path, config: Optional[dict] = None) -> Path:
+    """Return the configured progress directory via the single path resolver."""
+    return resolve_progress_paths(project_root, config).progress_dir
+
+
+def safe_scope_id(value: str) -> str:
+    """Reduce ``value`` to one path-safe filename component.
+
+    Path separators and ``..`` escapes are impossible after this, so a scope
+    can only ever name a file directly under ``runs/``.
+    """
+    text = value if isinstance(value, str) else str(value)
+    text = _SCOPE_ID_UNSAFE_RE.sub("_", text)
+    text = text.replace("..", "_").strip("._")[:MAX_SCOPE_ID_CHARS]
+    return text or DEFAULT_SCOPE_ID
+
+
+def resolve_scope_id(
+    *, session_id: Optional[str], plan_id: Optional[str]
+) -> Optional[str]:
+    """Pick the scope: non-empty session id wins, then plan id, else ``None``.
+
+    There is deliberately no default bucket, so two runs without an id can
+    never mix in the same store file.
+    """
+    if session_id and session_id.strip():
+        return session_id
+    if plan_id and plan_id.strip():
+        return plan_id
+    return None
+
+
+def scope_file(
+    project_root: Path,
+    scope_id: str,
+    config: Optional[dict] = None,
+    progress_root: Optional[Path] = None,
+) -> Path:
+    """Return ``<progress_root|progress_dir>/runs/<safe_scope_id>.json``.
+
+    A given ``progress_root`` bypasses path resolution entirely.
+    """
+    if progress_root is not None:
+        root = Path(progress_root)
+    else:
+        root = progress_dir(project_root, config)
+    return root / STATE_SUBDIR / (safe_scope_id(scope_id) + ".json")
+
+
+def _has_oversized_field(event: ProgressEvent) -> bool:
+    for name in _TEXT_FIELDS:
+        value = getattr(event, name)
+        if isinstance(value, str) and len(value) > MAX_FIELD_CHARS:
+            return True
+    if len(event.artifacts) > MAX_ARTIFACTS:
+        return True
+    return any(len(item) > MAX_FIELD_CHARS for item in event.artifacts)
+
+
+def validate_event(event: ProgressEvent) -> List[str]:
+    """Return findings for one event; never guesses or repairs anything."""
+    findings: List[str] = []
+    if not event.task_id.strip():
+        findings.append("task_id-empty")
+    if event.status not in STATUSES:
+        findings.append("status-unknown")
+    if event.percent is not None and not 0 <= event.percent <= 100:
+        findings.append("percent-out-of-range")
+    if event.step is not None and event.total is not None and event.step > event.total:
+        findings.append("step-gt-total")
+    if _has_oversized_field(event):
+        findings.append("field-too-long")
+    return findings
+
+
+# --------------------------------------------------------------------------
+# Snapshot store (IC-3, part 2): map envelope, tolerant read, atomic merge.
+# --------------------------------------------------------------------------
+
+EVENTS_KEY = "events"
+
+# Cross-process lock around the read-modify-write (IC-3, part 4). A crashed
+# writer leaves the lockfile behind, so a lock older than LOCK_STALE_SECONDS
+# is expired after a re-stat; the retry budget bounds how long a live lock
+# holder can block us before we refuse the write.
+LOCK_STALE_SECONDS = 30
+LOCK_RETRIES = 10
+LOCK_DELAY = 0.1
+
+
+def _warn(log: object, message: str) -> None:
+    """Emit ``message`` through ``log.warning`` when ``log`` provides it.
+
+    Never raises: a missing or minimal log object simply swallows the
+    warning. The message text is the stable, greppable contract.
+    """
+    warning = getattr(log, "warning", None)
+    if callable(warning):
+        warning(message)
+
+
+def _now_iso() -> str:
+    """Current UTC timestamp in ISO-8601 (the store's ``updated_at``/``ts``)."""
+    return datetime.now(timezone.utc).isoformat()
+
+
+_MIN_TS = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _parse_ts(value: object) -> datetime:
+    """Parse an event timestamp for ordering; never raises.
+
+    ``Z`` is normalized to ``+00:00`` for ``datetime.fromisoformat`` (which
+    does not accept ``Z`` on Python 3.9), a naive value is assumed UTC and an
+    unparseable one sorts first as ``datetime.min`` UTC. Ordering is always
+    parse-based, never a string comparison.
+    """
+    text = value if isinstance(value, str) else ""
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return _MIN_TS
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def _schema_ok(version: object) -> bool:
+    """A store is readable when its version is an ``int`` and not newer."""
+    return (
+        isinstance(version, int)
+        and not isinstance(version, bool)
+        and version <= SCHEMA_VERSION
+    )
+
+
+def _read_envelope(path: Path, log: object = None) -> Tuple[object, dict]:
+    """Return ``(schema_version, events)`` from ``path``; never raises.
+
+    A missing file is silently empty. An unreadable or unparseable store
+    warns ``progress: unreadable store`` and is treated as empty, so the next
+    merge can overwrite the damage. A missing ``schema_version`` is reported
+    as :data:`SCHEMA_VERSION`; any present value is surfaced verbatim so the
+    caller's gate can refuse non-int and newer versions.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return SCHEMA_VERSION, {}
+    except (OSError, UnicodeDecodeError):
+        _warn(log, "progress: unreadable store")
+        return SCHEMA_VERSION, {}
+    try:
+        data = json.loads(text)
+    except ValueError:
+        _warn(log, "progress: unreadable store")
+        return SCHEMA_VERSION, {}
+    if not isinstance(data, dict):
+        _warn(log, "progress: unreadable store")
+        return SCHEMA_VERSION, {}
+    stored = data.get(EVENTS_KEY)
+    if stored is None:
+        stored = {}
+    if not isinstance(stored, dict):
+        _warn(log, "progress: unreadable store")
+        stored = {}
+    version = data.get("schema_version", SCHEMA_VERSION)
+    return version, stored
+
+
+def _write_envelope(
+    path: Path, scope_id: str, schema_version: int, events: dict
+) -> None:
+    """Serialize the map envelope and write it atomically (LF, sorted keys)."""
+    envelope = {
+        "schema_version": schema_version,
+        "scope_id": scope_id,
+        "updated_at": _now_iso(),
+        "events": events,
+    }
+    write_atomic(
+        path,
+        json.dumps(envelope, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+    )
+
+
+def _lock_file(path: Path) -> Path:
+    """The lockfile guarding one store file: ``<scope_file>.lock``."""
+    return path.with_name(path.name + ".lock")
+
+
+def _acquire_lock(lockfile: Path) -> bool:
+    """Acquire ``lockfile`` via ``O_CREAT|O_EXCL``; expire stale locks.
+
+    Returns True when the lock is held, False after :data:`LOCK_RETRIES`
+    attempts. A lock older than :data:`LOCK_STALE_SECONDS` is removed only
+    after a re-stat confirmed its mtime did not change, so two waiters never
+    both unlink a lock that a third process just re-acquired.
+    """
+    for _attempt in range(LOCK_RETRIES):
+        try:
+            fd = os.open(str(lockfile), os.O_CREAT | os.O_EXCL | os.O_RDWR)
+        except FileExistsError:
+            try:
+                mtime = lockfile.stat().st_mtime
+            except OSError:
+                continue  # lock vanished between open and stat: retry at once
+            if time.time() - mtime > LOCK_STALE_SECONDS:
+                try:
+                    if lockfile.stat().st_mtime == mtime:
+                        lockfile.unlink()
+                        continue  # expired: retry at once
+                except OSError:
+                    pass
+            time.sleep(LOCK_DELAY)
+            continue
+        os.close(fd)
+        return True
+    return False
+
+
+def _release_lock(lockfile: Path) -> None:
+    """Best-effort unlink of a lock this process acquired."""
+    try:
+        lockfile.unlink()
+    except OSError:
+        pass
+
+
+def merge_progress(
+    project_root: Path,
+    events: Iterable[ProgressEvent],
+    *,
+    scope_id: Optional[str] = None,
+    session_id: Optional[str] = None,
+    plan_id: Optional[str] = None,
+    config: Optional[dict] = None,
+    progress_root: Optional[Path] = None,
+    log: object = None,
+) -> int:
+    """Merge ``events`` into the scoped snapshot; return how many were written.
+
+    Never raises and never invents a scope: without ``scope_id``/``session_id``
+    /``plan_id`` it warns ``progress: no scope``, writes nothing and returns
+    ``0``. Events without a task id are skipped, an empty ``ts`` is stamped,
+    and the map key is :meth:`ProgressEvent.key` (last value wins). A store
+    whose ``schema_version`` is newer than :data:`SCHEMA_VERSION` (or not an
+    int) is never overwritten: it warns ``progress: schema_version`` and
+    returns ``0`` with the file untouched. Invalid events warn
+    ``progress: invalid event: <finding>`` and only normalized values are
+    persisted. A corrupt store is read as empty and overwritten; an
+    ``OSError`` on write warns ``progress: write failed`` and returns ``0``.
+
+    The whole read-modify-write runs under the ``<scope_file>.lock`` O_EXCL
+    lock (IC-3, part 4): a timeout warns ``progress: lock timeout`` and returns
+    ``0`` without writing (never a lock-free fallback), and a target that
+    resolves outside the progress root is refused with ``progress: target
+    outside progress dir`` before anything is written (symlink containment).
+    """
+    resolved = scope_id or resolve_scope_id(session_id=session_id, plan_id=plan_id)
+    if not resolved:
+        _warn(log, "progress: no scope")
+        return 0
+
+    pending: List[ProgressEvent] = []
+    for event in events or ():
+        if not event.task_id.strip():
+            continue
+        pending.append(event if event.ts else replace(event, ts=_now_iso()))
+    if not pending:
+        return 0
+
+    root = (
+        Path(progress_root)
+        if progress_root is not None
+        else progress_dir(project_root, config)
+    )
+    path = scope_file(project_root, resolved, progress_root=root)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        _warn(log, "progress: write failed")
+        return 0
+    # Defense-in-depth: a symlinked store must never write outside the root.
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        _warn(log, "progress: target outside progress dir")
+        return 0
+
+    lockfile = _lock_file(path)
+    if not _acquire_lock(lockfile):
+        _warn(log, "progress: lock timeout")
+        return 0
+    try:
+        schema_version, stored = _read_envelope(path, log)
+        if not _schema_ok(schema_version):
+            _warn(log, "progress: schema_version")
+            return 0
+        merged = dict(stored)
+        for event in pending:
+            for finding in validate_event(event):
+                _warn(log, "progress: invalid event: " + finding)
+            normalized = replace(event, status=normalize_status(event.status))
+            merged[normalized.key()] = normalized.to_dict()
+        _write_envelope(path, resolved, schema_version, merged)
+    except OSError:
+        _warn(log, "progress: write failed")
+        return 0
+    finally:
+        _release_lock(lockfile)
+    return len(pending)
+
+
+def _natural_key(event: ProgressEvent) -> Tuple[str, float, str]:
+    """Deterministic display order: plan id, task number, task id."""
+    match = re.search(r"(\d+)", event.task_id)
+    number = int(match.group(1)) if match else float("inf")
+    return (event.plan_id or "", number, event.task_id)
+
+
+def read_progress(
+    project_root: Path,
+    *,
+    scope_id: Optional[str] = None,
+    config: Optional[dict] = None,
+    progress_root: Optional[Path] = None,
+) -> List[ProgressEvent]:
+    """Read the scoped snapshot, or aggregate every snapshot under the root.
+
+    With ``scope_id`` only ``runs/<scope>.json`` is read. Without one, all
+    ``runs/*.json`` files are aggregated: per key the event with the largest
+    ``(parsed ts, scope id, filename)`` wins, so a newer timestamp beats an
+    older one and ties resolve deterministically to the lexicographically
+    larger scope id/file. A store with an unknown ``schema_version`` is read
+    best-effort: known fields survive, unknown ones are dropped, and
+    ``progress: schema_version`` is warned. Corrupt entries are dropped by
+    :meth:`ProgressEvent.from_dict`, which never raises. The result is sorted
+    by :func:`_natural_key`.
+    """
+    root = (
+        Path(progress_root)
+        if progress_root is not None
+        else progress_dir(project_root, config)
+    )
+    if scope_id:
+        paths = [
+            scope_file(
+                project_root, scope_id, config=config, progress_root=progress_root
+            )
+        ]
+    else:
+        runs = root / STATE_SUBDIR
+        paths = sorted(runs.glob("*.json")) if runs.is_dir() else []
+
+    winners: dict = {}
+    for path in paths:
+        version, stored = _read_envelope(path, _logger)
+        if not _schema_ok(version):
+            _warn(_logger, "progress: schema_version")
+        for raw in stored.values():
+            event = ProgressEvent.from_dict(raw)
+            if event is None:
+                continue
+            rank = (_parse_ts(event.ts), path.stem, path.name)
+            current = winners.get(event.key())
+            if current is None or rank > current[0]:
+                winners[event.key()] = (rank, event)
+    return sorted((entry[1] for entry in winners.values()), key=_natural_key)
