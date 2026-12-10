@@ -1199,6 +1199,16 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "mcp-role-tool-overrides",
     "spec-plan-workflow.approval",  # #1337: approval delegation
     "progress.display",  # #1357: progress display config wave (documented defaults, not materialized)
+    # SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07 (OMR, IC-1): the orthogonal
+    # model routing axis under `orchestrator` is a separate config wave, not
+    # the topology gate. `provider-overrides` is listed because every
+    # collector/literal key lives below its `additionalProperties` map, which
+    # the property-path walk never reaches.
+    "orchestrator.model",
+    "orchestrator.model-routing",
+    "orchestrator.ignore-",  # ignore-tiers / ignore-free / ignore-preferred
+    "orchestrator.allow-free-for-security",
+    "orchestrator.provider-overrides",
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

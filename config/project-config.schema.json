@@ -3135,9 +3135,43 @@
           },
           "additionalProperties": false
         },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Orchestrator model pin (SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07, IC-1). Fixes the orchestrator role only, independent of model-inherit-main-chat and model-override-all (both are hard conflicts). Global scope accepts only a tier or a legacy alias: a concrete model ID or the source tokens 'free'/'preferred' are non-portable across the active providers and are rejected (orchestrator-model.global-nonportable). provider-overrides.<P>.model accepts a concrete model ID, 'free' or 'preferred' and wins over the global pin."
+        },
+        "model-routing": {
+          "type": "string",
+          "description": "Model selection mode (IC-1). 'static' (default) keeps the sync-time model resolution. 'orchestrator-decides' renders the advisory routing section from the effective pool; it is only effective with a verified runtime model capability, otherwise it degrades loudly. Same-scope 'main-chat' mode is a hard conflict; cross-scope is inert.",
+          "enum": [
+            "static",
+            "orchestrator-decides"
+          ],
+          "default": "static"
+        },
+        "ignore-tiers": {
+          "type": "boolean",
+          "default": false,
+          "description": "Ignore the tier source when building the effective pool and during resolution (IC-1/IC-4). Any combination of the ignore flags is allowed as long as an effective pool remains."
+        },
+        "ignore-free": {
+          "type": "boolean",
+          "default": false,
+          "description": "Ignore the free-models collector (IC-1)."
+        },
+        "ignore-preferred": {
+          "type": "boolean",
+          "default": false,
+          "description": "Ignore the preferred-models collector (IC-1)."
+        },
+        "allow-free-for-security": {
+          "type": "boolean",
+          "default": false,
+          "description": "Opt-in: allow the free pool for security-critical roles (tier-override-policy.security-critical-roles). Without it a free-only pool for such a role is a hard error (IC-5); with it the choice is still surfaced as a WARNING (model-routing.security-free-optin)."
+        },
         "provider-overrides": {
           "type": "object",
-          "description": "Override orchestrator.mode and/or orchestrator.topology per provider. Keys are provider names (Claude, Gemini, Opencode, Continue, Copilot, Mammouth). Providers without an entry (or without the respective property set) inherit the global orchestrator value.",
+          "description": "Override orchestrator.mode, orchestrator.topology and the model-routing keys per provider. Keys are provider names (Claude, Gemini, Opencode, Continue, Copilot, Mammouth). Providers without an entry (or without the respective property set) inherit the global orchestrator value.",
           "additionalProperties": {
             "type": "object",
             "description": "Per-provider orchestrator overrides.",
@@ -3159,6 +3193,103 @@
                   "subagent",
                   "hybrid"
                 ]
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Orchestrator model pin for this provider only (IC-1). Accepts a concrete model ID, a tier/legacy alias, or the source tokens 'free'/'preferred'. Precedence: provider-overrides.<P>.model > orchestrator.model. Unset inherits the global pin."
+              },
+              "model-routing": {
+                "type": "string",
+                "description": "Model selection mode for this provider only. Same enum and semantics as orchestrator.model-routing. Unset inherits the global value (and its 'static' default).",
+                "enum": [
+                  "static",
+                  "orchestrator-decides"
+                ]
+              },
+              "ignore-tiers": {
+                "type": "boolean",
+                "description": "Ignore the tier source for this provider only. Unset inherits the global flag (default false)."
+              },
+              "ignore-free": {
+                "type": "boolean",
+                "description": "Ignore the free-models collector for this provider only. Unset inherits the global flag (default false)."
+              },
+              "ignore-preferred": {
+                "type": "boolean",
+                "description": "Ignore the preferred-models collector for this provider only. Unset inherits the global flag (default false)."
+              },
+              "allow-free-for-security": {
+                "type": "boolean",
+                "description": "Opt-in for the free pool on security-critical roles, for this provider only. Unset inherits the global flag (default false)."
+              },
+              "free-models": {
+                "type": "array",
+                "description": "Free model pool for this provider (IC-1). Replaces the provider-registry list wholly (explicit wins; no append, no merge). Each entry is a model ID or {model, best_for}; best_for is a one-line hint capped at 120 characters.",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "model"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "model": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "best_for": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "preferred-models": {
+                "type": "array",
+                "description": "Preferred model pool for this provider (IC-1). Replaces the provider-registry list wholly. Same entry shape as free-models.",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "model"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "model": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "best_for": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "model-literal-overrides": {
+                "type": "object",
+                "description": "Per-role model literal for this provider (IC-1/IC-2), e.g. {orchestrator: pro}. A role's literal wins over the provider-wide model-literal and over resolve_model(); an effective pin plus an effective orchestrator literal is a double-pin error. Roles are validated against the role registry.",
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             },
             "additionalProperties": false
