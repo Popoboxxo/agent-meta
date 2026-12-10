@@ -5690,8 +5690,8 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # recomputed from the rebaselined fixture bytes with `_fixture_tree_sha256`
 # (a0514f28.. -> 96bb29ed..). No assertion or whitelist weakened; re-pin records intended output.
 _FIXTURE_TREES = {
-    "ac01-baseline": "96bb29ed105048c988f59c60ff4e1f57c6f8cd245f913e775ed01965a7a978f3",
-    "slimming-golden": "9475c55faad9788359bd7b764ec2fbf651cc7e99f80a2095487316eea62fed2c",
+    "ac01-baseline": "d3ee8b9bbad822a5edbf5f13491243f769c444d8fc2c72bda216808098f5e17e",
+    "slimming-golden": "803c2f902c6d4c556f764eafe659a166be428a913c66a5e67d930f79fc91db90",
     "compact-golden": "65f95906672b206b60df8ecbdf85c7a96e261c22db9b693ee68455324aa002e8",
 }
 

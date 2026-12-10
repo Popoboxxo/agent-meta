@@ -272,3 +272,32 @@ pins, the normalization table and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No as
 whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
 `tests/test_project_context_injection_render.py` and the AC-T4 digest were rebaselined with
 the same reason.
+
+## Diff manifest — #1256 runtime-gate enforce kernel rebaseline (2026-12-10)
+
+**Reason:** #1256 documents the runtime-gate configuration and its code-gated `enforce` flip in
+the `agent-meta-manager` template (2.0.2 -> 2.0.3 + the new section
+`## 10f. Runtime-Gate (Gate-Plugin)`). Exactly one golden changed, re-derived from the real
+per-role sync render with the documented inverse ports (frozen meta tokens `1.2.0-beta.2` /
+`2026-09-13`, the `model:` pin via `_GOLDEN_MODEL_MAP`, the stripped `{{AUTO_COMMIT_BLOCK}}`
+tail): the diff is the two frontmatter pins (`version:`, `generated-from: …@2.0.3`) plus the
+16 rendered lines of §10f (the gate-location table, the doc references and the "enforce is
+code-gated, not a config switch" fact). No other golden changed: `_GOLDEN_ROLE_COUNT` (58), the
+normalization table, `compact-golden` and every other body byte are unchanged. No assertion or
+whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were rebaselined with
+the same reason.
+
+## Diff manifest — #1256 runtime-gate enforce kernel, provider-agnostic follow-up (2026-12-10)
+
+**Reason:** the `templates.provider-literal` check (IC-32) flagged the provider-specific plugin
+path in §10f of `agent-meta-manager.md`; the artifact row now reads
+``<plugin_dir>/agent-meta-runtime-gate<plugin_ext>`` and names `plugin_dir`/`plugin_ext` as
+provider-config keys (`config/ai-providers.yaml`), keeping the `.agent-meta-managed` index
+mention and the generator reference. Template version stays 2.0.3 (already bumped against
+main). Exactly one golden changed, re-derived from the real per-role sync render with the
+documented inverse ports: the diff is that one §10f table line (no frontmatter pin change). No
+other golden changed: `_GOLDEN_ROLE_COUNT` (58), the normalization table, `compact-golden` and
+every other body byte are unchanged. No assertion or whitelist was weakened. The
+`_GOLDEN_CORPUS_SHA256` gate in `tests/test_project_context_injection_render.py` and the AC-T4
+digest were rebaselined with the same reason.

@@ -15,47 +15,135 @@
 //             as a `throw`/`Promise.reject`: a thrown hook maps to HTTP 500
 //             `UnknownError` and loses the reason (spike S-O4, #1423).
 //
-// The enforce path is INERT until #1256 supplies a verdict: `decidePermission`
-// is the kernel seam and returns `null` ("no opinion") today.
+// #1256 kernel: `decidePermission` now normalizes the event and classifies it
+// (`normalizeEvent` -> `classify`). MODE stays "observe" and STRICT stays
+// false until the P6 7-point matrix (P1-P7) is green; flipping them is a
+// separate change.
+//
+// Policy summary:
+//   - when STRICT, fail-closed on a malformed event (missing/empty agent or
+//     action): deny (P5); with STRICT=false classify returns allow first
+//   - a statically configured `permissions[]` deny is final: the hook would not
+//     even run, and if it does the plugin abstains instead of double-blocking (P6)
+//   - the allowlist holds delegated roles only; the entry-point role is not
+//     delegated, so allowlisting it would exempt the Main Chat
+//   - the permission hook never throws: deny/ask are data, and a broken
+//     injected decider fails open (Q7)
 //
 // [LIVE-OFFEN] Whether the runtime reads the mutated event, the returned
-// object, or both is not yet proven; `denyPermission` mutates in place AND
+// object, or both is not yet proven; `applyDecision` mutates in place AND
 // returns the event, and the P6 probe (`docs/providers/opencode.md`) records
 // which form was actually consumed.
 //
 // Sync-time-baked constants (no runtime config lookups):
 //   MODE             — "observe" (enforce stays locked until P6)
 //   STRICT           — framework orchestrator strict flag (false until P6 unlock)
-//   AGENT_ALLOWLIST  — delegated role names. Consulted by the #1256 decider
-//                      (against `event.agent`), never by this wrapper: the
-//                      wrapper has no policy and must not guess one.
+//   AGENT_ALLOWLIST  — delegated role names, consulted by the #1256 decider
+//                      against `event.agent`; the entry-point role is excluded.
 export const MODE = "{{RUNTIME_GATE_PLUGIN_MODE}}";
 export const STRICT = {{RUNTIME_GATE_PLUGIN_STRICT}};
 export const AGENT_ALLOWLIST = {{RUNTIME_GATE_PLUGIN_AGENT_ALLOWLIST}};
 
 const MARKER = "[agent-meta runtime-gate]";
 
+// Tool name -> permission action, used only when the event carries no
+// explicit `action` (spike Q2/Q3 event shape).
+const ACTION_BY_TOOL = {
+  write: "edit",
+  edit: "edit",
+  patch: "edit",
+  multiedit: "edit",
+  bash: "shell",
+  shell: "shell",
+  task: "subagent",
+  subagent: "subagent",
+};
+
 /**
- * The #1256 kernel seam. Return a reason string to block, `null` to abstain.
- * Today: always `null` — no policy lives in this artifact. Exported so the
- * node test can call it directly; `setup` takes its decider as a parameter
- * because an ESM named export cannot be monkeypatched.
+ * Normalize a provider event into the kernel's stable shape.
+ *
+ * Never throws: a non-object input yields an all-empty object. `source`
+ * defaults to "permission" but an explicit `event.source` wins. `action`
+ * falls back to the tool-name mapping when absent.
  */
-export function decidePermission(event) {
-  return null;
+export function normalizeEvent(event, source = "permission") {
+  const empty = {
+    source,
+    agent: "",
+    action: "",
+    resources: [],
+    effect: "",
+    sessionID: "",
+    tool: "",
+  };
+  if (!event || typeof event !== "object") return empty;
+  const tool = typeof event.tool === "string" ? event.tool : "";
+  const action =
+    typeof event.action === "string" && event.action
+      ? event.action
+      : ACTION_BY_TOOL[tool] || "";
+  return {
+    source:
+      typeof event.source === "string" && event.source ? event.source : source,
+    agent: typeof event.agent === "string" ? event.agent : "",
+    action,
+    resources: Array.isArray(event.resources) ? event.resources : [],
+    effect: typeof event.effect === "string" ? event.effect : "",
+    sessionID: typeof event.sessionID === "string" ? event.sessionID : "",
+    tool,
+  };
 }
 
 /**
- * Deny as data, never as an exception (#1423).
- * Mutates the permission event in place and returns it, so a runtime that
- * expects either form sees the same result. Never throws: a non-object or a
- * frozen/hostile event is returned unchanged (fail-open, decision Q7).
+ * Classify a normalized event: "allow" | "deny" | "ask" | "abstain".
+ *
+ * STRICT false keeps the gate inert. STRICT true applies the policy:
+ * malformed -> deny (fail-closed, P5); a static deny -> abstain (P6);
+ * subagent delegation -> allow; allowlisted agent -> allow; edit/shell ->
+ * deny; anything else well-formed -> ask.
  */
-export function denyPermission(event, reason) {
+export function classify(norm) {
+  if (!STRICT) return "allow";
+  const agent = norm && typeof norm.agent === "string" ? norm.agent : "";
+  const action = norm && typeof norm.action === "string" ? norm.action : "";
+  const effect = norm && typeof norm.effect === "string" ? norm.effect : "";
+  // A statically configured deny is final and the hook would not even run;
+  // abstain before the malformed check so it is never re-denied/overwritten.
+  if (effect === "deny") return "abstain";
+  if (!agent || !action) return "deny";
+  if (action === "subagent") return "allow";
+  if (Array.isArray(AGENT_ALLOWLIST) && AGENT_ALLOWLIST.includes(agent)) {
+    return "allow";
+  }
+  if (action === "edit" || action === "shell") return "deny";
+  return "ask";
+}
+
+/** Human-readable reason naming the agent and action of a normalized event. */
+export function reasonFor(norm) {
+  const agent = norm && norm.agent ? norm.agent : "unknown";
+  const action = norm && norm.action ? norm.action : "unknown";
+  if (!norm || !norm.agent || !norm.action) {
+    return `malformed event: agent="${agent}" action="${action}"`;
+  }
+  if (norm.action === "edit" || norm.action === "shell") {
+    return `not a delegated role: agent="${agent}" action="${action}"`;
+  }
+  return `unclassified action: agent="${agent}" action="${action}"`;
+}
+
+/**
+ * Apply a decision to the permission event as data, never as an exception
+ * (#1423). Only "deny" and "ask" mutate (`effect` + `message`); "allow" and
+ * "abstain" leave the event untouched. A non-object or frozen/hostile event
+ * is returned unchanged (fail-open, decision Q7).
+ */
+export function applyDecision(event, decision, reason) {
   if (!event || typeof event !== "object") return event;
   if (Object.isFrozen(event)) return event;
+  if (decision !== "deny" && decision !== "ask") return event;
   try {
-    event.effect = "deny";
+    event.effect = decision;
     event.message = `${MARKER} ${reason}`;
   } catch {
     // Non-writable/sealed event: abstain rather than surface a 500.
@@ -63,25 +151,51 @@ export function denyPermission(event, reason) {
   return event;
 }
 
+/**
+ * Deny as data, kept as the named entry point used by the #1423 tests.
+ * Delegates to `applyDecision` so the mutation logic lives in one place.
+ */
+export function denyPermission(event, reason) {
+  return applyDecision(event, "deny", reason);
+}
+
+/**
+ * Default decider: normalize -> classify. Returns `{ effect, reason }` for a
+ * deny/ask verdict, `null` otherwise ("no opinion"). Exported so the node
+ * test can call it directly; `setup` takes its decider as a parameter because
+ * an ESM named export cannot be monkeypatched.
+ */
+export function decidePermission(event) {
+  const norm = normalizeEvent(event);
+  const decision = classify(norm);
+  if (decision === "deny" || decision === "ask") {
+    return { effect: decision, reason: reasonFor(norm) };
+  }
+  return null;
+}
+
 export default {
   id: "agent-meta-runtime-gate",
-  // `decide` is a parameter so tests can inject a double (default: the seam).
+  // `decide` is a parameter so tests can inject a double (default: kernel).
   async setup(ctx, decide = decidePermission) {
-    // Observe path: log the proposed tool call, never mutate `input`, never
-    // throw. The v2 event carries `tool`, `input`, `agent` and `sessionID`
-    // (spike Q2/Q3), so a future enforce path can tell a dispatched subagent
-    // session from the Main Chat without another hook registration.
+    // The tool hook always normalizes the event but never mutates it and
+    // never blocks: v2 has no blocking channel here (blocking belongs to the
+    // permission hook below).
     await ctx.tool.hook("execute.before", async (event) => {
-      const payload = event && typeof event === "object" ? event : {};
-      const tool = payload.tool || "unknown";
-      const agent = payload.agent || "unknown";
+      const norm = normalizeEvent(event, "tool");
       if (MODE !== "enforce") {
-        console.debug(`${MARKER} observe tool=${tool} agent=${agent}`);
+        console.debug(
+          `${MARKER} observe tool=${norm.tool || "unknown"} agent=${
+            norm.agent || "unknown"
+          }`
+        );
         return;
       }
-      // The tool-level enforce branch is intentionally absent: blocking in v2
-      // belongs to the permission hook below, which expresses a deny as data
-      // (`effect`/`message`) instead of throwing.
+      console.debug(
+        `${MARKER} enforce tool=${norm.tool || "unknown"} agent=${
+          norm.agent || "unknown"
+        } session=${norm.sessionID || "unknown"}`
+      );
     });
 
     // Permission deny, registered only in enforce mode: observe must not
@@ -95,7 +209,19 @@ export default {
           return; // fail-open (Q7): a broken decision never blocks
         }
         if (!verdict) return; // permitted / no opinion: never mutate
-        return denyPermission(event, verdict);
+        // Backward compat: a bare string verdict is a deny.
+        const effect = typeof verdict === "string" ? "deny" : verdict.effect;
+        const norm = normalizeEvent(event);
+        const reason =
+          (typeof verdict === "string" ? verdict : verdict.reason) ||
+          reasonFor(norm);
+        if (effect !== "deny" && effect !== "ask") return;
+        console.debug(
+          `${MARKER} ${effect} agent=${norm.agent || "unknown"} action=${
+            norm.action || "unknown"
+          } reason=${reason}`
+        );
+        return applyDecision(event, effect, reason);
       });
     }
   },

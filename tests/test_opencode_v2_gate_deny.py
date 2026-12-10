@@ -45,10 +45,21 @@ NODE = shutil.which("node")
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
-def _render(mode: str = "observe") -> str:
-    """Render the shipped template with *mode* (same substitution as sync)."""
+def _render(
+    mode: str = "observe",
+    strict: bool = False,
+    allowlist: list[str] | None = None,
+) -> str:
+    """Render the shipped template (same substitution as sync).
+
+    ``strict`` is a test-only knob: production always renders ``STRICT=false``
+    until the P6 matrix is green.
+    """
     return runtime_gate._render_plugin_template(
-        TEMPLATE_PATH.read_text(encoding="utf-8"), mode, ["orchestrator"]
+        TEMPLATE_PATH.read_text(encoding="utf-8"),
+        mode,
+        allowlist if allowlist is not None else ["developer"],
+        strict="true" if strict else "false",
     )
 
 
@@ -127,14 +138,18 @@ def test_evaluate_callback_denies_as_data_without_throw():
 
     assert "throw " not in block
     assert "Promise.reject" not in block
-    # deny is delegated to the frozen-safe mutator, not inlined as an exception
-    assert "denyPermission(event, verdict)" in block
+    # the verdict is applied by the frozen-safe mutator, never as an exception
+    assert "applyDecision(event, effect, reason)" in block
     assert "catch" in block, "the decider call must be fail-open (Q7)"
 
+    apply_fn = content[content.index("export function applyDecision") :]
+    assert "event.effect = decision" in apply_fn
+    assert "event.message = `${MARKER} ${reason}`" in apply_fn
+    assert "Object.isFrozen(event)" in apply_fn, "frozen events must not throw"
+
     deny_fn = content[content.index("export function denyPermission") :]
-    assert 'event.effect = "deny"' in deny_fn
-    assert "event.message = `${MARKER} ${reason}`" in deny_fn
-    assert "Object.isFrozen(event)" in deny_fn, "frozen events must not throw"
+    deny_body = deny_fn[: deny_fn.index("}")]
+    assert 'applyDecision(event, "deny", reason)' in deny_body
 
 
 def test_decider_is_injectable_setup_parameter():
@@ -144,6 +159,10 @@ def test_decider_is_injectable_setup_parameter():
     assert "async setup(ctx, decide = decidePermission)" in content
     assert "verdict = decide(event)" in content
     assert "export function decidePermission(event)" in content
+    # #1256 kernel: normalize -> classify is the default policy
+    assert "export function normalizeEvent(event, source" in content
+    assert "export function classify(norm)" in content
+    assert "const decision = classify(norm)" in content
 
 
 def test_gap_plugin_mode_enforce_does_not_reach_artifact(tmp_path):
@@ -178,7 +197,9 @@ def test_permissions_fallback_untouched_by_this_change():
 # executed behaviour (node-gated)
 # ---------------------------------------------------------------------------
 _NODE_DRIVER = r"""
-import plugin, { decidePermission, denyPermission } from "./plugin.mjs";
+import observePlugin, * as observe from "./observe.mjs";
+import enforcePlugin from "./enforce.mjs";
+import strictPlugin, * as strict from "./strict.mjs";
 
 function freshCtx() {
   const hooks = [];
@@ -189,9 +210,14 @@ function freshCtx() {
   return { ctx, hooks };
 }
 
-async function evaluateWith(decide) {
+async function hooksFor(plugin, decide) {
   const { ctx, hooks } = freshCtx();
-  await plugin.setup(ctx, decide);
+  if (decide === undefined) await plugin.setup(ctx);
+  else await plugin.setup(ctx, decide);
+  return hooks;
+}
+
+function evaluateFrom(hooks) {
   const entry = hooks.find(([name]) => name === "evaluate");
   if (!entry) throw new Error("no evaluate hook registered");
   return entry[1];
@@ -199,39 +225,119 @@ async function evaluateWith(decide) {
 
 const out = {};
 
-// blocking verdict -> deny as data
-const blockedEvent = { agent: "main-chat", action: "tool", resources: [] };
-const returned = await (await evaluateWith(() => "blocked: rule R1"))(blockedEvent);
-out.blockedEffect = blockedEvent.effect;
-out.blockedMessage = blockedEvent.message;
-out.blockedReturnedSameObject = returned === blockedEvent;
-out.seamAbstains = decidePermission({}) === null;
+// observe: only the tool hook, never the permission hook
+out.observeHookNames = (await hooksFor(observePlugin)).map(([name]) => name);
 
-// permitted verdict -> no mutation, no throw, undefined return
-const allowedEvent = { agent: "main-chat", effect: "allow", message: "keep" };
-const allowedReturn = await (await evaluateWith(() => null))(allowedEvent);
-out.allowedEffect = allowedEvent.effect;
-out.allowedMessage = allowedEvent.message;
-out.allowedOwnKeys = Object.keys(allowedEvent).sort();
-out.allowedReturnType = typeof allowedReturn;
+// enforce with STRICT false: evaluate is registered but inert
+const enforceHooks = await hooksFor(enforcePlugin);
+out.enforceHookNames = enforceHooks.map(([name]) => name);
+const enforceEvaluate = evaluateFrom(enforceHooks);
+const inertEvent = { agent: "orchestrator", action: "edit" };
+await enforceEvaluate(inertEvent);
+out.inertEffect = inertEvent.effect ?? null;
 
-// throwing decider -> fail-open (Q7), never rejects
-const openEvent = { agent: "main-chat" };
-const openReturn = await (await evaluateWith(() => {
-  throw new Error("decider exploded");
-}))(openEvent);
-out.failOpenEffect = openEvent.effect ?? null;
-out.failOpenReturnType = typeof openReturn;
+// enforce + strict, allowlist ["developer"]
+const strictHooks = await hooksFor(strictPlugin);
+const strictEvaluate = evaluateFrom(strictHooks);
 
-// frozen event -> returned unchanged, no TypeError (ESM is strict mode)
-const frozen = Object.freeze({ agent: "main-chat" });
-const frozenReturn = await (await evaluateWith(() => "blocked"))(frozen);
-out.frozenSameObject = frozenReturn === frozen;
-out.frozenEffect = frozen.effect ?? null;
+// entry-point (Main Chat) edit -> deny + marker message
+const routedEdit = { agent: "orchestrator", action: "edit" };
+const routedReturn = await strictEvaluate(routedEdit);
+out.routedEditEffect = routedEdit.effect;
+out.routedEditMessage = routedEdit.message;
+out.routedEditReturnedSame = routedReturn === routedEdit;
 
-// non-object event -> passthrough, no throw
-out.nullPassthrough = denyPermission(null, "x") === null;
-out.stringPassthrough = denyPermission("nope", "x") === "nope";
+// delegated role edit -> unmutated
+const delegatedEdit = { agent: "developer", action: "edit" };
+await strictEvaluate(delegatedEdit);
+out.delegatedEditEffect = delegatedEdit.effect ?? null;
+out.delegatedEditKeys = Object.keys(delegatedEdit).sort();
+
+// non-allowlisted child edit -> deny
+const rogueEdit = { agent: "rogue", action: "edit" };
+await strictEvaluate(rogueEdit);
+out.rogueEditEffect = rogueEdit.effect;
+
+// entry-point shell (tool name mapped to action) -> deny
+const routedShell = { agent: "orchestrator", tool: "bash" };
+await strictEvaluate(routedShell);
+out.routedShellEffect = routedShell.effect;
+
+// subagent delegation -> unmutated
+const subagent = { agent: "orchestrator", action: "subagent" };
+await strictEvaluate(subagent);
+out.subagentEffect = subagent.effect ?? null;
+
+// malformed (no agent) -> fail-closed deny, no throw
+const malformed = { action: "edit" };
+await strictEvaluate(malformed);
+out.malformedEffect = malformed.effect;
+
+// null event -> no throw, returned unchanged
+out.nullEventReturn = await strictEvaluate(null);
+
+// pre-set static deny -> abstain, never double-block
+const staticDeny = {
+  agent: "orchestrator",
+  action: "edit",
+  effect: "deny",
+  message: "static deny",
+};
+await strictEvaluate(staticDeny);
+out.staticDenyEffect = staticDeny.effect;
+out.staticDenyMessage = staticDeny.message;
+
+// static deny without an action (malformed) -> still abstain, not re-denied
+const staticDenyNoAction = {
+  agent: "orchestrator",
+  effect: "deny",
+  message: "static deny",
+};
+await strictEvaluate(staticDenyNoAction);
+out.staticDenyNoActionEffect = staticDenyNoAction.effect;
+out.staticDenyNoActionMessage = staticDenyNoAction.message;
+out.staticDenyNoActionDecision = strict.decidePermission(staticDenyNoAction);
+
+// frozen permission event -> returned unchanged, no throw (ESM strict mode)
+const frozenEvent = Object.freeze({ agent: "orchestrator", action: "edit" });
+const frozenReturn = await strictEvaluate(frozenEvent);
+out.frozenSameObject = frozenReturn === frozenEvent;
+out.frozenEffect = frozenEvent.effect ?? null;
+
+// bare-string decider -> backward-compatible deny
+const stringEvent = { agent: "orchestrator", action: "edit" };
+await evaluateFrom(await hooksFor(strictPlugin, () => "reason"))(stringEvent);
+out.stringVerdictEffect = stringEvent.effect;
+out.stringVerdictMessage = stringEvent.message;
+
+// ask decision through the hook -> effect ask + marker message
+const askEvent = { agent: "orchestrator", action: "custom" };
+await strictEvaluate(askEvent);
+out.askEffect = askEvent.effect;
+out.askMessage = askEvent.message;
+
+// throwing injected decider -> the hook resolves, never rejects
+const throwEvent = { agent: "orchestrator", action: "edit" };
+let throwRejected = false;
+try {
+  const throwingEvaluate = evaluateFrom(
+    await hooksFor(strictPlugin, () => { throw new Error("decider exploded"); })
+  );
+  await throwingEvaluate(throwEvent);
+} catch {
+  throwRejected = true;
+}
+out.throwingDeciderRejected = throwRejected;
+out.throwingDeciderEffect = throwEvent.effect ?? null;
+
+// kernel helpers
+out.normalizedBashAction = strict.normalizeEvent({ agent: "orchestrator", tool: "bash" }).action;
+out.normalizedNull = strict.normalizeEvent(null);
+out.classifyMalformed = strict.classify(strict.normalizeEvent({}));
+out.decideMalformed = strict.decidePermission({});
+out.observeDecideAbstains = observe.decidePermission({}) === null;
+out.denyPassthroughNull = strict.denyPermission(null, "x") === null;
+out.denyPassthroughString = strict.denyPermission("nope", "x") === "nope";
 
 console.log(JSON.stringify(out));
 """
@@ -239,8 +345,12 @@ console.log(JSON.stringify(out));
 
 @pytest.mark.skipif(NODE is None, reason="node not available")
 def test_runtime_deny_contract_executed(tmp_path):
-    """AC-1423.3/-4/-5 executed: deny + message, permitted no-op, fail-open."""
-    (tmp_path / "plugin.mjs").write_text(_render("enforce"), encoding="utf-8")
+    """AC-1423.3/-4/-5 + #1256 kernel executed against a fake ctx."""
+    (tmp_path / "observe.mjs").write_text(_render("observe"), encoding="utf-8")
+    (tmp_path / "enforce.mjs").write_text(_render("enforce"), encoding="utf-8")
+    (tmp_path / "strict.mjs").write_text(
+        _render("enforce", strict=True, allowlist=["developer"]), encoding="utf-8"
+    )
     (tmp_path / "driver.mjs").write_text(_NODE_DRIVER, encoding="utf-8")
 
     completed = subprocess.run(
@@ -253,25 +363,69 @@ def test_runtime_deny_contract_executed(tmp_path):
     assert completed.returncode == 0, completed.stderr
     result = json.loads(completed.stdout.strip().splitlines()[-1])
 
-    # AC-1423.2/-3: deny + human-readable reason, both forms served
-    assert result["blockedEffect"] == "deny"
-    assert result["blockedMessage"].startswith("[agent-meta runtime-gate] ")
-    assert "blocked: rule R1" in result["blockedMessage"]
-    assert result["blockedReturnedSameObject"] is True
+    # registration is mode-gated
+    assert result["observeHookNames"] == ["execute.before"]
+    assert result["enforceHookNames"] == ["execute.before", "evaluate"]
 
-    # AC-1423.4: permitted call is untouched
-    assert result["allowedEffect"] == "allow"
-    assert result["allowedMessage"] == "keep"
-    assert result["allowedOwnKeys"] == ["agent", "effect", "message"]
-    assert result["allowedReturnType"] == "undefined"
+    # STRICT false keeps the enforce hook inert
+    assert result["inertEffect"] is None
 
-    # AC-1423.5: neither a throwing decider nor a frozen event raises
-    assert result["failOpenEffect"] is None
-    assert result["failOpenReturnType"] == "undefined"
+    # strict policy: deny + human-readable reason, both forms served
+    assert result["routedEditEffect"] == "deny"
+    assert result["routedEditMessage"].startswith("[agent-meta runtime-gate] ")
+    assert 'agent="orchestrator"' in result["routedEditMessage"]
+    assert 'action="edit"' in result["routedEditMessage"]
+    assert result["routedEditReturnedSame"] is True
+
+    # delegated role and subagent delegation are untouched
+    assert result["delegatedEditEffect"] is None
+    assert result["delegatedEditKeys"] == ["action", "agent"]
+    assert result["subagentEffect"] is None
+
+    # non-allowlisted child and shell are denied
+    assert result["rogueEditEffect"] == "deny"
+    assert result["routedShellEffect"] == "deny"
+
+    # malformed is fail-closed; null never throws
+    assert result["malformedEffect"] == "deny"
+    assert result["nullEventReturn"] is None
+
+    # a static deny is final: no double block, even without an action
+    assert result["staticDenyEffect"] == "deny"
+    assert result["staticDenyMessage"] == "static deny"
+    assert result["staticDenyNoActionEffect"] == "deny"
+    assert result["staticDenyNoActionMessage"] == "static deny"
+    assert result["staticDenyNoActionDecision"] is None
+
+    # frozen permission event: returned unchanged, no throw
     assert result["frozenSameObject"] is True
     assert result["frozenEffect"] is None
-    assert result["nullPassthrough"] is True
-    assert result["stringPassthrough"] is True
 
-    # seam is inert until #1256 supplies a verdict
-    assert result["seamAbstains"] is True
+    # bare-string decider stays a deny
+    assert result["stringVerdictEffect"] == "deny"
+    assert result["stringVerdictMessage"].startswith("[agent-meta runtime-gate] ")
+
+    # ask is expressed as data
+    assert result["askEffect"] == "ask"
+    assert result["askMessage"].startswith("[agent-meta runtime-gate] ")
+
+    # a throwing decider fails open (Q7): never rejects
+    assert result["throwingDeciderRejected"] is False
+    assert result["throwingDeciderEffect"] is None
+
+    # kernel helpers
+    assert result["normalizedBashAction"] == "shell"
+    assert result["normalizedNull"] == {
+        "source": "permission",
+        "agent": "",
+        "action": "",
+        "resources": [],
+        "effect": "",
+        "sessionID": "",
+        "tool": "",
+    }
+    assert result["classifyMalformed"] == "deny"
+    assert result["decideMalformed"]["effect"] == "deny"
+    assert result["observeDecideAbstains"] is True
+    assert result["denyPassthroughNull"] is True
+    assert result["denyPassthroughString"] is True
