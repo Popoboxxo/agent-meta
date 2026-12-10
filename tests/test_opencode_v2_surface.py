@@ -5689,10 +5689,21 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # Claude-only graphify guards; 0 added/removed). slimming-golden/compact-golden unchanged. Digest
 # recomputed from the rebaselined fixture bytes with `_fixture_tree_sha256`
 # (a0514f28.. -> 96bb29ed..). No assertion or whitelist weakened; re-pin records intended output.
+# Issue #1278 (report-contract wired into the audit roles): ac01-baseline re-pinned -- 63
+# hashes (6 audit role templates x 9 providers + 3 native report-contract rule renders
+# + the 6 AGENTS.md entry files that embed the rule); slimming-golden/compact-golden
+# unchanged. Digest recomputed from the rebaselined fixture bytes with
+# `_fixture_tree_sha256` (d3ee8b9b.. -> 36973b9d..). Log: tests/test_ac01_render_identity.py.
+# Issue #1279 (checkpoint/progress read side + BARRIER trigger): ac01-baseline re-pinned -- 9
+# hashes (the per-provider orchestrator artifacts only); slimming-golden re-pinned (orchestrator
+# golden + README manifest entry) and compact-golden re-pinned (orchestrator golden). Digests
+# recomputed from the rebaselined fixture bytes with `_fixture_tree_sha256`
+# (36973b9d.. -> e3056cb5.., 803c2f90.. -> fb92c3d6.., 65f95906.. -> 31e2887c..).
+# Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "d3ee8b9bbad822a5edbf5f13491243f769c444d8fc2c72bda216808098f5e17e",
-    "slimming-golden": "803c2f902c6d4c556f764eafe659a166be428a913c66a5e67d930f79fc91db90",
-    "compact-golden": "65f95906672b206b60df8ecbdf85c7a96e261c22db9b693ee68455324aa002e8",
+    "ac01-baseline": "e3056cb507326e4c9822ba2df9ab8cd5aec00b58c3fbcf18fe50179d1e6a121e",
+    "slimming-golden": "fb92c3d6554c99e571a9c8f705c6a17fbab8dfd305651b23c395eefb83d52d96",
+    "compact-golden": "31e2887cdde4b614b16ed3a099a42e8e6c77d9bad3bd4a53264ca20a3903b4de",
 }
 
 

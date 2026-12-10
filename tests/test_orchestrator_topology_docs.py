@@ -25,6 +25,13 @@ The three equality-compared orchestrator goldens (``derived-primary.opencode``,
 only (``version``/``generated-from``/provenance comment); the delegated
 convention block is stripped in the default ``user-only`` render, so no body
 line changed. The masked-baseline comparisons (8.11.1 fixtures) are untouched.
+Rebaseline (issue #1279, 2026-12-10): template 8.14.0 -> 8.15.0 rewrites the
+checkpointing block (concrete ``--checkpoint`` BARRIER invocation,
+writer-responsibility table, ``--progress-report`` read command). The four
+equality-compared goldens (``derived-primary.opencode``,
+``unset-derived-subagent.opencode``, ``declared-primary``,
+``declared-subagent``) were re-pinned in their release pins plus exactly that
+block; the masked-baseline comparisons are untouched.
 
 Run: python3 -m pytest tests/test_orchestrator_topology_docs.py -q
 """
@@ -1179,6 +1186,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "auto_commit",  # #1181: auto_commit authority grant
     "issue-conventions",  # #1188: issue conventions schema family
     "fleet",  # #682: fleet server schema family
+    "auth",  # #1518: fleet OIDC auth schema family
     "sync",  # #1388/#1391: sync config family
     "sync.backup-retention",  # #1388/#1391: sync config family
     "provider-options.Gemini.surface-profile",  # #1411: Gemini surface profiles (ADR-B)
@@ -1353,7 +1361,8 @@ def _ac26_unexpected_paths(current_paths: set[str], frozen_paths: set[str]) -> s
 
     Paths under ``_AC26_ALLOWED_NEW_PROPERTY_PREFIXES`` belong to separate
     config waves (project-context injection, artifact-locations matrix,
-    auto_commit authority grant, issue conventions, fleet client, sync config
+    auto_commit authority grant, issue conventions, fleet client, fleet OIDC
+    auth #1518, sync config
     family, Gemini surface profile #1411, Gemini validate allow-list #1418,
     containment scratchpad/extra roots #1415, MCP role tool overrides #1264,
     progress display #1357),
@@ -1374,7 +1383,8 @@ def test_schema_has_no_new_properties():
     descriptions and enum values may change, the property tree may not. The
     ``project-context-injection.*`` (#1187), ``artifact-locations.*`` and
     ``se_output.*`` (#1186), ``auto_commit.*`` (#1181),
-    ``issue-conventions.*`` (#1188) and ``fleet.*`` (#682) sections belong to
+    ``issue-conventions.*`` (#1188), ``fleet.*`` (#682) and ``auth.*`` (#1518)
+    sections belong to
     separate config waves and are explicitly allowed.
     """
     import json

@@ -301,3 +301,32 @@ other golden changed: `_GOLDEN_ROLE_COUNT` (58), the normalization table, `compa
 every other body byte are unchanged. No assertion or whitelist was weakened. The
 `_GOLDEN_CORPUS_SHA256` gate in `tests/test_project_context_injection_render.py` and the AC-T4
 digest were rebaselined with the same reason.
+
+## Diff manifest — #1278 report-contract role wiring rebaseline (2026-12-10)
+
+**Reason:** #1278 wires the `report-contract` rule into every role whose
+`handoff.output_contract` is an audit report. Three active goldens changed
+(`app-lifecycle-governor.md` 1.4.3 -> 1.5.0, `dependency-auditor.md` 1.7.2 -> 1.8.0,
+`log-analyzer.md` 1.6.2 -> 1.7.0): each diff is the two frontmatter pins
+(`version:`, `generated-from: …@<new>`) plus exactly one body line
+(``Report shape: Rule `report-contract` — …``). The three remaining audit-contract
+roles (`ai-security-guardian`, `risk-based-audit-planner`, `template-auditor`) have no
+golden. Frozen meta tokens, the `{{PYTEST_BASETEMP}}` token, `model:` pins, the
+normalization table and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or
+whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were rebaselined
+with the same reason.
+
+## Diff manifest — #1279 checkpoint/progress read side + BARRIER trigger (2026-12-10)
+
+**Reason:** the `orchestrator` template now documents the concrete
+`--checkpoint` BARRIER trigger with the exact CLI form, the writer-responsibility
+table (harness `execute_plan` vs. standing CLI) and the `--progress-report` read
+command; template 8.14.0 -> 8.15.0. One golden changed: `orchestrator.md` — the two
+frontmatter pins (`version:`, `generated-from: …@8.15.0`) plus exactly the
+checkpointing block. `compact-golden` and the four equality-compared
+topology-orchestrator goldens were re-pinned for the same template change. Frozen
+meta tokens, the `{{PYTEST_BASETEMP}}` token, `model:` pins, the normalization table
+and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or whitelist was weakened.
+The `_GOLDEN_CORPUS_SHA256` gate in `tests/test_project_context_injection_render.py`
+and the AC-T4 digest were rebaselined with the same reason.

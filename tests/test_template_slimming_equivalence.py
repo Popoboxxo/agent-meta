@@ -414,6 +414,28 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   weakened. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest were rebaselined with
   the same reason (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
 
+* Issue #1278 follow-up (report-contract wired into the audit roles): three goldens
+  rebaselined after each audit role gained one `report-contract` reference line --
+  `app-lifecycle-governor` (1.4.3 -> 1.5.0), `dependency-auditor` (1.7.2 -> 1.8.0) and
+  `log-analyzer` (1.6.2 -> 1.7.0). Each diff is the two frontmatter pins plus exactly
+  that one body line (`app-lifecycle-governor` before the closing summary, the other
+  two after it). The three remaining audit-contract roles have no golden.
+  `_GOLDEN_ROLE_COUNT` (58), the normalization table and `compact-golden` are
+  unchanged. No assertion or whitelist was weakened. `_GOLDEN_CORPUS_SHA256` and the
+  AC-T4 digest were rebaselined with the same reason (diff manifest entry in
+  `tests/fixtures/slimming-golden/README.md`).
+
+* Issue #1279 (checkpoint/progress read side + BARRIER trigger): the
+  ``orchestrator`` template documents the concrete ``--checkpoint`` BARRIER
+  trigger, the writer-responsibility table and the ``--progress-report`` read
+  command (8.14.0 -> 8.15.0). One golden changed: ``orchestrator.md`` -- the two
+  frontmatter pins plus exactly the checkpointing block. ``compact-golden`` and
+  the four topology-orchestrator goldens were re-pinned for the same template
+  change. ``_GOLDEN_ROLE_COUNT`` (58) and the normalization table are unchanged.
+  No assertion or whitelist was weakened. `_GOLDEN_CORPUS_SHA256` and the AC-T4
+  digest were rebaselined with the same reason (diff manifest entry in
+  `tests/fixtures/slimming-golden/README.md`).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

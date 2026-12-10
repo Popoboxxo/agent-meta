@@ -3,6 +3,31 @@
 ## [Unreleased]
 
 ### Changed
+- **Report contract wired into the audit roles (#1278).** Every role whose
+  `handoff.output_contract` is an audit report (`audit-findings-v1`,
+  `audit-plan-v1`, `ai-security-audit-v1`, `dependency-audit-v1`,
+  `lifecycle-audit-v1`, `log-analysis-v1`) now references the `report-contract`
+  lazy rule in its template: status header (`> Status: WIP|ABGESCHLOSSEN`),
+  mandatory `## Nicht geprüft` section and `_(pending)_` markers until final.
+  `DRAFT` is accepted as an alias of `WIP` (explicit deviation from IC-1278-1,
+  noted in the spec). `tests/test_report_contract_docs.py` derives the role set from
+  `config/role-defaults.yaml` (never hardcoded) and fails when a new audit
+  contract role is not wired. `homeassistant-log-analyzer` re-pins
+  `based-on: 1-generic/log-analyzer.md@1.7.0`. Rebaselined pins: AC-01
+  manifest (63 hashes), AC-T4 fixture-tree digest, the three affected
+  `slimming-golden` files and `_GOLDEN_CORPUS_SHA256` (`fad63748..` ->
+  `9a36d457..`); `compact-golden`, the topology goldens and the context
+  budgets are unchanged.
+- **HACS entity-ID migration: dirty-registry robustness, error path, release gates (#1106).**
+  The `hacs-integration-development` rule now treats a dirty registry as the normal case: the
+  anchor is derived from the actual registry (≥ 2 supporting entities, majority-trimmed) instead
+  of a fixed constant, a single outlier degrades to `custom_entity_id` (warning, non-blocking)
+  instead of emptying the anchor, and `device_slug_ambiguous` is reserved for genuine ambiguity.
+  `MIGRATION_ERROR` is documented as "entry not loaded" (`state.recoverable = False`, restart
+  only) with a repair-issue path and a `.storage` recovery procedure. Pre-release test matrix
+  (`hacs-tester`), release gates for breaking migrations incl. the MINOR case (`hacs-release`),
+  CI duties (`hacs-devops-engineer`), a reviewer fail predicate F6 (`hacs-code-reviewer`) and a
+  developer anchor (`hacs-developer`) complement it; scenario assert 49 asserts the new tokens.
 - **OpenCode v2 runtime gate enforce kernel (#1256).** The v2 gate plugin now normalizes
   tool/permission events and classifies them (`allow`/`deny`/`ask`/`abstain`); the allowlist holds
   delegated roles only (the entry-point role is excluded). A malformed event is denied
@@ -68,6 +93,24 @@
   the AC-01 baseline.
 
 ### Added
+- **OIDC bearer-JWT authentication for the fleet server (#1518).** New
+  `scripts/lib/fleet_auth.py` (stdlib-only RS256 verification via `pow`, no
+  third-party crypto/JWT library) validates Zitadel JWTs for the `/api/*`
+  surface: only RS256 (`alg` none/HS* rejected before key lookup), mandatory
+  `exp`/`iat`/`iss`/`aud` with leeway, exactly one JWKS refresh per verify for an
+  unknown `kid` (rate-limited by a monotonic cooldown so a kid flood cannot force
+  one fetch per token), and stable error codes (`invalid_token`, `jwt_expired`,
+  `jwt_issuer_mismatch`, `jwt_audience_mismatch`, `insufficient_role`). The
+  viewer < operator < admin ladder maps Zitadel's role-keyed project-roles claim
+  through an allowlist `role_map`; attempts are audited as `auth_oidc` without
+  token or claims dump. `serve --config` reads the new `auth` block
+  (`auth.oidc.*`, `auth.break_glass_token`; schema in
+  `config/project-config.schema.json`), OIDC stays disabled by default and the
+  static admin token keeps working (break-glass). Issuer and JWKS URI must be
+  `https://`; TLS verification is never disabled (private CA via
+  `SSL_CERT_FILE`). `sync.py --validate` warns when OIDC is enabled without
+  issuer/audience. Documented in `docs/howto/fleet-server.md` §12 and
+  `docs/api/cli-reference.md`.
 - **Gemini CLI hook target (PR C) (#1430).** Under the surface profile `gemini-cli` the
   sync now deploys hook scripts to `.gemini/hooks/` and registers them in the
   event-keyed `hooks` block of `.gemini/settings.json`
@@ -96,6 +139,18 @@
   bucket), and the store is display/projection, not a recovery source (`CheckpointStore`
   stays the recovery path). Documented in the lazy `plan-ledger` rule and
   `docs/api/cli-reference.md`.
+- **Checkpoint read side for progress reporting (#1279).** `--progress-report`
+  additionally renders the `CheckpointStore` session state read-only
+  (`scripts/lib/progress_view.py`: one row per session, newest `updated_at`
+  first, completed/total per task identity, newest task with next step) and
+  falls back to the human-readable `<progress.dir>/current.md` (bounded,
+  verbatim, never parsed) when no session yields a checkpoint; an explicit
+  `--session-id` scopes the view and never falls back. Nothing is written,
+  resumed or dispatched. The `plan-ledger` rule, the CLI reference and the
+  progress-ledger design doc document the second read side. The orchestrator
+  `checkpointing` snippet now names the BARRIER trigger and the two writers
+  (`execute_plan(...)` in the harness vs. the standing `sync.py --checkpoint`
+  CLI) instead of implying the prompt writes the checkpoint itself.
 - **Approval delegation for spec/plan status (#1337).** New
   `spec-plan-workflow.approval.mode` config (`user-only` default, `delegated`
   opt-in, fail-closed on anything else). In `delegated` mode an agent may set
