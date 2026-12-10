@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import json
 import logging
+import multiprocessing
+import os
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -273,3 +276,121 @@ def test_merge_normalizes_status_and_skips_empty_task_id(tmp_path):
     envelope = json.loads(_store(tmp_path).read_text(encoding="utf-8"))
     assert list(envelope["events"]) == ["task-1"]
     assert envelope["events"]["task-1"]["status"] == "running"
+
+
+# --------------------------------------------------------------------------
+# Part 3: O_EXCL lock, concurrency and symlink containment (AC-1357.16/19).
+# --------------------------------------------------------------------------
+
+LOCK_STALE_SECONDS = 30
+
+
+def _lock_path(tmp_path, scope="s1"):
+    return tmp_path / "runs" / (scope + ".json.lock")
+
+
+def _seed_store(tmp_path, scope="s1"):
+    assert merge_progress(
+        tmp_path, [ProgressEvent(task_id="task-0", percent=5)],
+        scope_id=scope, progress_root=tmp_path, log=_Log(),
+    ) == 1
+    return _store(tmp_path, scope)
+
+
+def test_lock_timeout_writes_nothing(tmp_path):
+    target = _seed_store(tmp_path)
+    before = target.read_bytes()
+    lock = _lock_path(tmp_path)
+    lock.write_text("held", encoding="utf-8")
+    try:
+        log = _Log()
+        assert merge_progress(
+            tmp_path, [ProgressEvent(task_id="task-1", percent=90)],
+            scope_id="s1", progress_root=tmp_path, log=log,
+        ) == 0
+        assert "progress: lock timeout" in log.warnings
+        assert target.read_bytes() == before
+        assert lock.exists()
+    finally:
+        lock.unlink()
+
+
+def test_stale_lock_is_removed_after_restat(tmp_path):
+    lock = _lock_path(tmp_path)
+    lock.parent.mkdir(parents=True)
+    lock.write_text("stale", encoding="utf-8")
+    old = time.time() - (LOCK_STALE_SECONDS + 30)
+    os.utime(lock, (old, old))
+
+    log = _Log()
+    assert merge_progress(
+        tmp_path, [ProgressEvent(task_id="task-1", percent=42)],
+        scope_id="s1", progress_root=tmp_path, log=log,
+    ) == 1
+    assert not lock.exists()
+    assert "progress: lock timeout" not in log.warnings
+    envelope = json.loads(_store(tmp_path).read_text(encoding="utf-8"))
+    assert envelope["events"]["task-1"]["percent"] == 42
+
+
+def test_lock_is_held_during_write_and_removed_after(tmp_path, monkeypatch):
+    held_during_write = []
+    real_write_atomic = progress.write_atomic
+
+    def _observe(path, content, *args, **kwargs):
+        path = Path(path)
+        held_during_write.append((path.parent / (path.name + ".lock")).exists())
+        return real_write_atomic(path, content, *args, **kwargs)
+
+    monkeypatch.setattr(progress, "write_atomic", _observe)
+    assert merge_progress(
+        tmp_path, [ProgressEvent(task_id="task-1")],
+        scope_id="s1", progress_root=tmp_path, log=_Log(),
+    ) == 1
+    assert held_during_write == [True]
+    assert not _lock_path(tmp_path).exists()
+
+
+def _merge_worker(project_root, task_id, barrier):
+    barrier.wait(timeout=10)
+    merge_progress(
+        Path(project_root),
+        [ProgressEvent(task_id=task_id, percent=50)],
+        scope_id="s1",
+        progress_root=Path(project_root),
+        log=_Log(),
+    )
+
+
+def test_two_processes_do_not_lose_updates(tmp_path):
+    ctx = multiprocessing.get_context("fork")
+    barrier = ctx.Barrier(2)
+    processes = [
+        ctx.Process(target=_merge_worker, args=(str(tmp_path), task_id, barrier))
+        for task_id in ("task-a", "task-b")
+    ]
+    for process in processes:
+        process.start()
+    for process in processes:
+        process.join(timeout=30)
+        assert process.exitcode == 0
+
+    envelope = json.loads(_store(tmp_path).read_text(encoding="utf-8"))
+    assert {"task-a", "task-b"} <= set(envelope["events"])
+
+
+def test_symlink_escape_is_refused(tmp_path):
+    root = tmp_path / "progress"
+    runs = root / "runs"
+    runs.mkdir(parents=True)
+    outside = tmp_path / "outside.json"
+    outside.write_text("untouched", encoding="utf-8")
+    (runs / "s1.json").symlink_to(outside)
+
+    log = _Log()
+    assert merge_progress(
+        tmp_path, [ProgressEvent(task_id="task-1", percent=99)],
+        scope_id="s1", progress_root=root, log=log,
+    ) == 0
+    assert "progress: target outside progress dir" in log.warnings
+    assert outside.read_text(encoding="utf-8") == "untouched"

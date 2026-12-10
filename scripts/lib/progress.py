@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -351,6 +353,14 @@ def validate_event(event: ProgressEvent) -> List[str]:
 
 EVENTS_KEY = "events"
 
+# Cross-process lock around the read-modify-write (IC-3, part 4). A crashed
+# writer leaves the lockfile behind, so a lock older than LOCK_STALE_SECONDS
+# is expired after a re-stat; the retry budget bounds how long a live lock
+# holder can block us before we refuse the write.
+LOCK_STALE_SECONDS = 30
+LOCK_RETRIES = 10
+LOCK_DELAY = 0.1
+
 
 def _warn(log: object, message: str) -> None:
     """Emit ``message`` through ``log.warning`` when ``log`` provides it.
@@ -450,6 +460,49 @@ def _write_envelope(
     )
 
 
+def _lock_file(path: Path) -> Path:
+    """The lockfile guarding one store file: ``<scope_file>.lock``."""
+    return path.with_name(path.name + ".lock")
+
+
+def _acquire_lock(lockfile: Path) -> bool:
+    """Acquire ``lockfile`` via ``O_CREAT|O_EXCL``; expire stale locks.
+
+    Returns True when the lock is held, False after :data:`LOCK_RETRIES`
+    attempts. A lock older than :data:`LOCK_STALE_SECONDS` is removed only
+    after a re-stat confirmed its mtime did not change, so two waiters never
+    both unlink a lock that a third process just re-acquired.
+    """
+    for _attempt in range(LOCK_RETRIES):
+        try:
+            fd = os.open(str(lockfile), os.O_CREAT | os.O_EXCL | os.O_RDWR)
+        except FileExistsError:
+            try:
+                mtime = lockfile.stat().st_mtime
+            except OSError:
+                continue  # lock vanished between open and stat: retry at once
+            if time.time() - mtime > LOCK_STALE_SECONDS:
+                try:
+                    if lockfile.stat().st_mtime == mtime:
+                        lockfile.unlink()
+                        continue  # expired: retry at once
+                except OSError:
+                    pass
+            time.sleep(LOCK_DELAY)
+            continue
+        os.close(fd)
+        return True
+    return False
+
+
+def _release_lock(lockfile: Path) -> None:
+    """Best-effort unlink of a lock this process acquired."""
+    try:
+        lockfile.unlink()
+    except OSError:
+        pass
+
+
 def merge_progress(
     project_root: Path,
     events: Iterable[ProgressEvent],
@@ -474,8 +527,11 @@ def merge_progress(
     persisted. A corrupt store is read as empty and overwritten; an
     ``OSError`` on write warns ``progress: write failed`` and returns ``0``.
 
-    The O_EXCL lock and stale expiry wrap this read-modify-write in IC-3,
-    part 4; the helpers above keep those seams explicit.
+    The whole read-modify-write runs under the ``<scope_file>.lock`` O_EXCL
+    lock (IC-3, part 4): a timeout warns ``progress: lock timeout`` and returns
+    ``0`` without writing (never a lock-free fallback), and a target that
+    resolves outside the progress root is refused with ``progress: target
+    outside progress dir`` before anything is written (symlink containment).
     """
     resolved = scope_id or resolve_scope_id(session_id=session_id, plan_id=plan_id)
     if not resolved:
@@ -490,13 +546,33 @@ def merge_progress(
     if not pending:
         return 0
 
-    path = scope_file(project_root, resolved, config=config, progress_root=progress_root)
+    root = (
+        Path(progress_root)
+        if progress_root is not None
+        else progress_dir(project_root, config)
+    )
+    path = scope_file(project_root, resolved, progress_root=root)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        _warn(log, "progress: write failed")
+        return 0
+    # Defense-in-depth: a symlinked store must never write outside the root.
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        _warn(log, "progress: target outside progress dir")
+        return 0
+
+    lockfile = _lock_file(path)
+    if not _acquire_lock(lockfile):
+        _warn(log, "progress: lock timeout")
+        return 0
     try:
         schema_version, stored = _read_envelope(path, log)
         if not _schema_ok(schema_version):
             _warn(log, "progress: schema_version")
             return 0
-        path.parent.mkdir(parents=True, exist_ok=True)
         merged = dict(stored)
         for event in pending:
             for finding in validate_event(event):
@@ -507,6 +583,8 @@ def merge_progress(
     except OSError:
         _warn(log, "progress: write failed")
         return 0
+    finally:
+        _release_lock(lockfile)
     return len(pending)
 
 
