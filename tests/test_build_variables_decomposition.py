@@ -17,6 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib.config import (
+    _build_artifact_variables,
     _build_convention_variables,
     _build_core_variables,
     _build_dod_variables,
@@ -154,6 +155,9 @@ def test_build_platform_variables_developer_tiers_requires_both_roles():
 
 def test_build_dod_variables_returns_resolved_dict_and_sets_variables():
     variables = {}
+    # D1 (#1510): SPEC_PLAN path aliases copy the matrix -- the artifact
+    # builder runs first in build_variables(), so the direct caller mirrors it.
+    _build_artifact_variables(variables, _base_config(), AGENT_META_ROOT, None)
     dod_resolved = _build_dod_variables(variables, _base_config(), AGENT_META_ROOT)
     assert isinstance(dod_resolved, dict)
     assert isinstance(variables["DOD_PRESET"], str)
@@ -167,6 +171,7 @@ def test_build_dod_variables_returns_resolved_dict_and_sets_variables():
 
 def test_build_pipeline_variables_returns_effective_dict():
     variables = {}
+    _build_artifact_variables(variables, _base_config(), AGENT_META_ROOT, None)
     dod_resolved = _build_dod_variables(variables, _base_config(), AGENT_META_ROOT)
     unmapped = []
     effective = _build_pipeline_variables(

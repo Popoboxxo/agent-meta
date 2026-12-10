@@ -54,18 +54,22 @@ def test_default_paths_present():
     assert variables["SPEC_PLAN_PLANS_DIR"] == "docs/plans"
 
 
-def test_path_overrides_are_reflected():
+def test_matrix_path_overrides_are_reflected():
+    """D1 (#1510): the matrix is the path source -- not the deprecated alias."""
     config = {
         "platforms": [],
         "dod-preset": "full",
-        "spec-plan-workflow": {
-            "enabled": True,
-            "paths": {"specs": "custom/specs", "plans": "custom/plans"},
+        "spec-plan-workflow": {"enabled": True},
+        "artifact-locations": {
+            "classes": {
+                "specs": {"path": "custom/specs"},
+                "plans": {"path": "custom/plans"},
+            },
         },
     }
     variables, _ = build_variables(config, REPO_ROOT)
-    assert variables["SPEC_PLAN_SPECS_DIR"] == "custom/specs"
-    assert variables["SPEC_PLAN_PLANS_DIR"] == "custom/plans"
+    assert variables["SPEC_PLAN_SPECS_DIR"] == variables["ARTIFACT_SPECS_DIR"] == "custom/specs"
+    assert variables["SPEC_PLAN_PLANS_DIR"] == variables["ARTIFACT_PLANS_DIR"] == "custom/plans"
 
 
 def test_resolve_dod_called_once_via_fallback(monkeypatch):

@@ -81,10 +81,9 @@ Then **write** the completed review report as an artifact under `docs/reviews/` 
 using the Write tool — sections: Scope · Findings by severity · Verdict + rationale.
 Link the file path in `REPORT_FILE`; the orchestrator consumes only the summary block.
 
-## 8. Spec-Review-Modus (Spec-Template der Master-Rule `spec-plan-workflow`)
-
-Bei einer Spec oder einem Design-Doc prüfst du zusätzlich die **Pflichtsektionen**
-(Master-Rule `spec-plan-workflow`, Abschnitt »Spec-Template«), den **Trace-Anker** und den **Approval-Marker** — jeder Verstoß wird als Finding
+## 8. Spec-Review-Modus
+Bei einer Spec oder einem Design-Doc (Ablage: `docs/specs/`) prüfst du zusätzlich die **Pflichtsektionen**
+(Abschnitt »Spec-Template«), den **Trace-Anker** und den **Approval-Marker** — jeder Verstoß wird als Finding
 mit Dimension + Beschreibung + Verbesserungsvorschlag gemeldet:
 
 | Check | Regel | Verdict bei Verstoß |

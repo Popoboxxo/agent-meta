@@ -1,6 +1,6 @@
 ---
 name: ideation
-version: 1.15.1
+version: 1.15.2
 description: Use when an idea needs scoping and thoughts need sorting before a concept
   or REQ exists.
 hint: Nutze ideation zum Scopen einer rohen Idee, bevor ein Konzept oder REQ existiert.
@@ -13,7 +13,7 @@ tools:
 - WebFetch
 - WebSearch
 - TodoWrite
-generated-from: 1-generic/ideation.md@1.15.1
+generated-from: 1-generic/ideation.md@1.15.2
 model: claude-sonnet-5
 ---
 
@@ -47,9 +47,7 @@ Research: How do others solve this? Approach A vs. B trade-offs. `WebSearch`/`We
 
 ## 4. Klassifikation (S/M/L/XL ↔ Klasse)
 
-Jede Anfrage wird **vor** jeder Implementierung klassifiziert — die Route selbst
-deklariert die Master-Rule `spec-plan-workflow` in `config/role-defaults.yaml`
-(`quality_pipelines`); diese Tabelle nennt nur Klassen und Artefakte:
+Jede Anfrage wird **vor** jeder Implementierung klassifiziert (die Route selbst deklariert die Master-Rule `spec-plan-workflow` in `config/role-defaults.yaml` (`quality_pipelines`)); diese Tabelle nennt nur Klassen und Artefakte:
 
 | Task-Size | Klasse | Artefakt |
 |-----------|--------|----------|

@@ -22,7 +22,7 @@ You are the **Concept Specifier** for your project. You turn concepts, ideas and
 
 ## 3. Write the specification
 
-**Mandatory template (Master-Rule `spec-plan-workflow`, section "Spec-Template")** — every spec starts with
+**Mandatory spec template** — every spec starts with
 this header and these sections; the plan later references the trace anchor:
 
 ```markdown
@@ -66,7 +66,8 @@ Spec rules:
 
 ## 5. Handoff
 
-On `APPROVED` (header marker `Status: APPROVED`): emit the spec path + `spec-id`. Der
+On `APPROVED` (header marker `Status: APPROVED`): write the spec under `docs/specs/`
+(matrix naming convention) and emit the spec path + `spec-id`. Der
 Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
 (specify → approve → plan) fort; implementation starts only after the plan exists
 (no direct jump into code). Ich dispatche nicht selbst.
