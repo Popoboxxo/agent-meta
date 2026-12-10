@@ -584,11 +584,12 @@ jobs:
           split_args=""
           if [ "$PYTHON_VERSION" = "3.9" ]; then
             # One module per line (the YAML scalars are folded to one line
-            # each), then dedupe: 26 unique modules, shared TOML/subprocess
-            # files counted once.
+            # each), dedupe (26 unique modules: shared TOML/subprocess files
+            # counted once), then join back to ONE line -- $GITHUB_OUTPUT
+            # rejects a raw multi-line value ("Invalid format").
             pool="$(printf '%s\n%s\n%s\n%s\n' \
               "$SUBPROCESS_SHARD_1" "$SUBPROCESS_SHARD_2" "$SUBPROCESS_SHARD_3" \
-              "$TOML_BOUNDARY_MODULES" | tr ' ' '\n' | awk 'NF && !seen[$0]++')"
+              "$TOML_BOUNDARY_MODULES" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ')"
             if [ -f .test_durations-3.9 ] \
               && python -c 'import json; json.load(open(".test_durations-3.9"))' 2>/dev/null; then
               modules="$pool"
@@ -737,11 +738,11 @@ jobs:
       - name: Run subprocess pool and record 3.9 durations
         if: github.event.inputs.scope == 'subprocess-39'
         run: |
-          # One module per line, deduped (26 unique: 19 subprocess + 9 TOML
-          # minus the 2 files shared by both lists).
+          # Deduped on one line (26 unique: 19 subprocess + 9 TOML minus the
+          # 2 files shared by both lists).
           pool="$(printf '%s\n%s\n%s\n%s\n' \
             "$SUBPROCESS_SHARD_1" "$SUBPROCESS_SHARD_2" "$SUBPROCESS_SHARD_3" \
-            "$TOML_BOUNDARY_MODULES" | tr ' ' '\n' | awk 'NF && !seen[$0]++')"
+            "$TOML_BOUNDARY_MODULES" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ')"
           echo "3.9 pool: $(printf '%s\n' $pool | wc -l) modules"
           python -m pytest $pool -n 0 -q --run-slow \
             --store-durations --durations-path=.test_durations-3.9 \
