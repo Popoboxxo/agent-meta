@@ -17,8 +17,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .errors import SyncError
 from .io import load_yaml_cached
-from .roles import _TIER_SEQUENCE
+from .roles import (
+    _TIER_SEQUENCE,
+    _active_preset_data,
+    apply_model_format,
+    has_routing_effective_tiers,
+    resolve_model,
+    resolve_model_collectors,
+    resolve_routing_scope,
+)
 
 #: P3 instance identity fields (AC-11). Every field is optional at every N;
 #: at N>1 the four together form the audit record
@@ -196,6 +205,21 @@ def _iter_payload_task_lines(payload: Any):
         for idx, entry in enumerate(payload):
             if isinstance(entry, dict):
                 yield f"payload[{idx}].t", entry.get("t")
+
+
+def _iter_payload_entries(payload: Any):
+    """Yield ``(field_path, entry)`` for both IPayload shapes.
+
+    Covers the single-object form (``payload``) and the FANOUT batch form
+    (``payload[<index>]`` per entry). Non-dict entries are skipped — their
+    structure is the schema validator's concern.
+    """
+    if isinstance(payload, dict):
+        yield "payload", payload
+    elif isinstance(payload, list):
+        for idx, entry in enumerate(payload):
+            if isinstance(entry, dict):
+                yield f"payload[{idx}]", entry
 
 
 class DelegationSyntaxEngine:
@@ -505,6 +529,19 @@ class DelegationSyntaxEngine:
                     f"got {type(tier_override).__name__}"
                 )
 
+        # Tier 1.6b: model_override structural check (type only — pool
+        # containment and the security guard need provider context and live in
+        # resolve_model_override). Both payload shapes are checked.
+        for field_path, entry in _iter_payload_entries(payload):
+            if "model_override" not in entry:
+                continue
+            model_override = entry.get("model_override")
+            if not isinstance(model_override, str) or not model_override.strip():
+                errors.append(
+                    f"Invalid {field_path}.model_override: must be a non-empty "
+                    f"string model ID, got {type(model_override).__name__}"
+                )
+
         # Tier 1.7: optional P3 instance identity (AC-11). Stdlib-only, and
         # optional at every N (the count is unknown to the validator). The
         # dispatch target never carries the identity as a `#` suffix.
@@ -751,6 +788,315 @@ class DelegationSyntaxEngine:
         audit["decision"] = "applied"
         audit["reason"] = "within preset bounds, no tier-policy violation"
         return result
+
+    # ------------------------------------------------------------------
+    # Per-task model override (OMR-12, IC-8)
+    # ------------------------------------------------------------------
+
+    def _security_critical_roles(self) -> frozenset[str]:
+        """Security-critical roles from ``tier-override-policy`` in this root.
+
+        Same table (and fallback) as :meth:`resolve_tier_override`, read from
+        ``self.config_dir`` instead of the framework root so tests and
+        embedders can supply their own policy.
+        """
+        policy = self.role_defaults.get("tier-override-policy")
+        policy = policy if isinstance(policy, dict) else {}
+        configured = policy.get("security-critical-roles")
+        if isinstance(configured, list):
+            return frozenset(str(role) for role in configured)
+        return _DEFAULT_SECURITY_CRITICAL_ROLES
+
+    def _effective_model_pool(
+        self,
+        provider: str,
+        provider_config: dict[str, Any],
+        project_config: dict[str, Any],
+    ) -> dict[str, str]:
+        """Model ID → source (``free``/``preferred``/``tier``) for *provider*.
+
+        The effective pool is everything a dispatch may select for this
+        provider: the routing-effective tiers (provider registry, project
+        ``provider-tier-overrides`` and the active preset) plus the active
+        collector entries. Ignored collectors and tiers under ``ignore-tiers``
+        are excluded. A model listed by several sources keeps the most
+        conservative label (free > preferred > tier) so the security guard
+        sees a free model even when a tier maps onto it.
+        """
+        provider_config = provider_config or {}
+        project_config = project_config or {}
+        by_source: dict[str, list[str]] = {"tier": [], "preferred": [], "free": []}
+
+        if has_routing_effective_tiers(provider, provider_config, project_config):
+            registry_tiers = (provider_config.get(provider) or {}).get("model-tiers") or {}
+            by_source["tier"].extend(
+                str(model) for model in registry_tiers.values() if model
+            )
+            preset = _active_preset_data(project_config) or {}
+            preset_provider_tiers = (
+                ((preset.get("providers") or {}).get(provider) or {}).get("tiers") or {}
+            )
+            by_source["tier"].extend(
+                str(model) for model in preset_provider_tiers.values() if model
+            )
+            # Mirror the resolver's authority: a global preset fallback is
+            # shadowed by registry tiers unless the preset is project-local.
+            preset_name = str(project_config.get("tier-preset", "Normal") or "Normal")
+            if preset_name.endswith(" (SE)"):
+                preset_name = preset_name.replace(" (SE)", "")
+            project_presets = project_config.get("tier-presets") or {}
+            is_project_local = (
+                isinstance(project_presets, dict) and preset_name in project_presets
+            )
+            preset_global_tiers = preset.get("tiers") or {}
+            if preset_global_tiers and (is_project_local or not registry_tiers):
+                by_source["tier"].extend(
+                    str(model) for model in preset_global_tiers.values() if model
+                )
+            project_tiers = (
+                project_config.get("provider-tier-overrides") or {}
+            ).get(provider) or {}
+            by_source["tier"].extend(
+                str(model) for model in project_tiers.values() if model
+            )
+
+        collectors = resolve_model_collectors(provider, provider_config, project_config)
+        ignore = collectors.get("ignore") or {}
+        for source in ("preferred", "free"):
+            if ignore.get(source):
+                continue
+            for entry in collectors.get(source) or []:
+                model = entry.get("model")
+                if model:
+                    by_source[source].append(model)
+
+        pool: dict[str, str] = {}
+        for source in ("free", "preferred", "tier"):
+            for model in by_source[source]:
+                pool.setdefault(
+                    apply_model_format(model, provider_config, provider), source
+                )
+        return pool
+
+    def _role_default_model(
+        self,
+        role: str,
+        provider: str,
+        project_config: dict[str, Any],
+        provider_config: dict[str, Any],
+    ) -> str:
+        """Role default model for *provider* (never raises).
+
+        ``resolve_model`` is the single resolver; its orchestrator-pin errors
+        are load-time findings (IC-5), so this reference implementation treats
+        an unresolvable default as "no model" instead of propagating.
+        """
+        if not role:
+            return ""
+        try:
+            return resolve_model(
+                role,
+                project_config,
+                self.config_dir.parent,
+                provider=provider,
+                provider_config=provider_config,
+            )
+        except SyncError:
+            return ""
+
+    def resolve_model_override(
+        self,
+        envelope: dict[str, Any],
+        provider: str,
+        role: str | None = None,
+        project_config: dict[str, Any] | None = None,
+        provider_config: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Resolve the optional ``payload.model_override`` A2A envelope field.
+
+        Per-task model override (OMR-12, IC-8): ``payload.model_override:
+        <model-id>`` selects a concrete model from the effective pool of the
+        target provider for exactly one dispatch. Batch entries carry their own
+        ``payload[i].model_override``. ``payload.tier_override`` is unchanged
+        (abstract tiers only).
+
+        .. note:: **Dormant by design — reference implementation.**
+
+           Like :meth:`resolve_tier_override`, this is a manually-invokable
+           utility, not a runtime interception point: the orchestrator
+           dispatches through the provider's tool call, so the guardrails are
+           prompt-enforced via ``rules/1-generic/a2a-delegation-gates.md`` and
+           the orchestrator template. This method is the testable single
+           source of truth for their semantics.
+
+        ``provider`` is MANDATORY and comes from the caller (the orchestrator
+        knows its render provider) — it is NEVER derived from the envelope,
+        because roles exist once per provider. ``role`` falls back to
+        ``target_agent``.
+
+        Guardrails, evaluated per entry:
+
+        1. **Pool containment** — the model must be in the effective pool
+           after ``apply_model_format`` (tiers, free/preferred collectors with
+           their ignore flags); otherwise the override is discarded and the
+           role default is used.
+        2. **No free model for security-critical roles** unless
+           ``allow-free-for-security`` is set; with the opt-in the override is
+           applied and the audit reason records it (the visible WARNING
+           ``model-routing.security-free-optin`` is emitted by the consistency
+           channel, IC-9).
+        3. **Audit duty** — every attempt, applied or rejected, yields one
+           record ``{event, target_agent, role, provider, requested, source:
+           tier|free|preferred|unknown, decision: applied|rejected, reason}``.
+
+        Args:
+            envelope:        The A2A envelope dict (reads ``payload``).
+            provider:        Target provider name (mandatory, never derived).
+            role:            Role the envelope is dispatched to; falls back to
+                             ``target_agent``.
+            project_config:  Loaded project config (``orchestrator`` block,
+                             collectors, tier presets).
+            provider_config: Loaded provider registry (provider → entry).
+
+        Returns:
+            ``{requested, effective, applied, errors, audit}``, mirroring the
+            payload shape: for the single-object payload scalars
+            (``effective``: model ID, ``applied``: bool, ``audit``: record or
+            ``None``), for the batch array one element per payload entry
+            (``effective``: list, ``applied``: list of bools, ``audit``: list of
+            records for the entries that carried a value). ``requested`` is the
+            top-level default (the object form's value; the array form has no
+            slot for a sibling default, so it is ``None`` and each entry is
+            independent). ``effective`` is the accepted override model or the
+            role default when no override applied. ``errors`` collects every
+            guardrail violation as human-readable strings.
+
+        Raises:
+            ValueError: when ``provider`` is empty.
+        """
+        if not provider or not str(provider).strip():
+            raise ValueError(
+                "resolve_model_override() requires a provider — it is never "
+                "derived from the envelope (roles exist once per provider)"
+            )
+        project_config = project_config or {}
+        provider_config = provider_config or {}
+
+        target_agent = envelope.get("target_agent", "")
+        role_name = role or (str(target_agent) if target_agent else "")
+        scope = resolve_routing_scope(project_config, provider)
+        pool = self._effective_model_pool(provider, provider_config, project_config)
+        role_default = self._role_default_model(
+            role_name, provider, project_config, provider_config
+        )
+        critical = self._security_critical_roles()
+
+        payload = envelope.get("payload")
+        is_batch = isinstance(payload, list)
+        entries: list[Any] = payload if is_batch else [payload]
+        default_requested = (
+            payload.get("model_override") if isinstance(payload, dict) else None
+        )
+        requested = default_requested
+        if isinstance(requested, str) and requested.strip():
+            requested = apply_model_format(
+                requested.strip(), provider_config, provider
+            )
+
+        effective: list[str] = []
+        applied: list[bool] = []
+        audit: list[dict[str, Any]] = []
+        errors: list[str] = []
+
+        for entry in entries:
+            raw = None
+            if isinstance(entry, dict):
+                raw = entry.get("model_override", default_requested)
+            entry_effective = role_default
+            entry_applied = False
+            if raw is not None:
+                record: dict[str, Any] = {
+                    "event": "model_override",
+                    "target_agent": target_agent,
+                    "role": role_name,
+                    "provider": provider,
+                    "requested": raw,
+                    "source": "unknown",
+                    "decision": "rejected",
+                    "reason": "",
+                }
+                if not isinstance(raw, str) or not raw.strip():
+                    errors.append(
+                        "model-override.invalid-type: model_override must be a "
+                        f"non-empty string, got {type(raw).__name__}"
+                    )
+                    record["reason"] = (
+                        "type error: model_override must be a non-empty string"
+                    )
+                else:
+                    model = apply_model_format(
+                        raw.strip(), provider_config, provider
+                    )
+                    record["requested"] = model
+                    source = pool.get(model)
+                    if source is None:
+                        errors.append(
+                            f"model-override.outside-pool: '{model}' is not in "
+                            f"the effective model pool for provider '{provider}'"
+                        )
+                        record["reason"] = (
+                            f"model not in the effective pool of provider "
+                            f"'{provider}'"
+                        )
+                    else:
+                        record["source"] = source
+                        if (
+                            role_name in critical
+                            and source == "free"
+                            and not scope["allow-free-for-security"]
+                        ):
+                            errors.append(
+                                "model-routing.security-free-blocked: "
+                                f"security-critical role '{role_name}' may not "
+                                f"use free model '{model}' without "
+                                "allow-free-for-security"
+                            )
+                            record["reason"] = (
+                                "free model blocked for security-critical role "
+                                "without allow-free-for-security"
+                            )
+                        else:
+                            record["decision"] = "applied"
+                            if role_name in critical and source == "free":
+                                record["reason"] = (
+                                    "security-critical role using a free model "
+                                    "under the allow-free-for-security opt-in"
+                                )
+                            else:
+                                record["reason"] = (
+                                    f"model in the effective pool ({source})"
+                                )
+                            entry_effective = model
+                            entry_applied = True
+                audit.append(record)
+            effective.append(entry_effective)
+            applied.append(entry_applied)
+
+        if is_batch:
+            return {
+                "requested": requested,
+                "effective": effective,
+                "applied": applied,
+                "errors": errors,
+                "audit": audit,
+            }
+        return {
+            "requested": requested,
+            "effective": effective[0],
+            "applied": applied[0],
+            "errors": errors,
+            "audit": audit[0] if audit else None,
+        }
 
     # ------------------------------------------------------------------
     # Template substitution

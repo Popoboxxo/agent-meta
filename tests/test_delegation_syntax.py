@@ -536,3 +536,225 @@ def test_tier_override_rejects_free():
     assert result["applied"] is False
     assert result["effective"] is None
     assert any("Unknown tier" in error for error in result["errors"])
+
+
+# ---------------------------------------------------------------------------
+# OMR-12 (IC-8): A2A `model_override` contract
+# ---------------------------------------------------------------------------
+#
+# ``resolve_model_override()`` is the testable reference implementation of the
+# ``payload.model_override`` guardrails (dormant by design, like
+# ``resolve_tier_override``). The synthetic config root keeps the tests
+# independent of the shipped registry: only the local role-defaults table and
+# the tier-override policy are needed.
+
+_PROVIDER = "Test"
+_PROVIDER_CONFIG = {
+    "Test": {
+        "model-format": "test/{model}",
+        "model-tiers": {"fast": "cheap", "balanced": "mid", "powerful": "strong"},
+    },
+}
+
+
+@pytest.fixture()
+def routing_engine(tmp_path):
+    """Engine over a synthetic root: role defaults + security-critical policy.
+
+    The project-local empty ``Normal`` preset in :func:`_routing_project` keeps
+    the real framework preset out of the pool, so the expected model IDs below
+    are exactly the synthetic registry/collector entries.
+    """
+    config_dir = tmp_path / "agent-meta" / "config"
+    config_dir.mkdir(parents=True)
+    (config_dir / "role-defaults.yaml").write_text(
+        "roles:\n"
+        "  developer:\n    model: balanced\n"
+        "  security-auditor:\n    model: powerful\n"
+        "tier-override-policy:\n"
+        "  security-critical-roles:\n"
+        "  - security-auditor\n",
+        encoding="utf-8",
+    )
+    return DelegationSyntaxEngine(config_dir=config_dir)
+
+
+def _routing_project(**provider_scope):
+    """Project config with collectors for ``Test``; extra keys go in the scope."""
+    scope = {"free-models": ["free-a"], "preferred-models": ["pref-a"]}
+    scope.update(provider_scope)
+    return {
+        "tier-presets": {"Normal": {"tiers": {}}},
+        "orchestrator": {"provider-overrides": {_PROVIDER: scope}},
+    }
+
+
+def test_model_override_outside_pool_rejected(routing_engine):
+    """A model outside the effective pool is discarded; the role default wins."""
+    envelope = _base_envelope(
+        target_agent="developer",
+        payload={"t": "Fix", "model_override": "test/not-in-pool"},
+    )
+    result = routing_engine.resolve_model_override(
+        envelope,
+        _PROVIDER,
+        project_config=_routing_project(),
+        provider_config=_PROVIDER_CONFIG,
+    )
+    assert result["requested"] == "test/not-in-pool"
+    assert result["applied"] is False
+    assert result["effective"] == "test/mid"  # developer default: balanced
+    assert result["audit"]["decision"] == "rejected"
+    assert result["audit"]["source"] == "unknown"
+    assert result["audit"]["reason"]
+    assert any("model-override.outside-pool" in error for error in result["errors"])
+
+
+def test_model_override_requires_provider(routing_engine):
+    """``provider`` is mandatory and never derived from the envelope."""
+    envelope = _base_envelope(payload={"t": "x", "model_override": "test/mid"})
+    with pytest.raises(ValueError):
+        routing_engine.resolve_model_override(envelope, "")
+
+
+def test_model_override_batch_default_and_entry(routing_engine):
+    """The object form's top-level value is the default; batch entries are independent.
+
+    A JSON array has no slot for a sibling default, so in the batch form each
+    entry carries its own value (an entry without one keeps the role default).
+    """
+    project = _routing_project()
+
+    single = _base_envelope(
+        target_agent="developer",
+        payload={"t": "x", "model_override": "test/strong"},
+    )
+    result = routing_engine.resolve_model_override(
+        single, _PROVIDER, project_config=project, provider_config=_PROVIDER_CONFIG
+    )
+    assert result["requested"] == "test/strong"
+    assert result["applied"] is True
+    assert result["effective"] == "test/strong"
+    assert result["audit"]["source"] == "tier"
+
+    batch = _base_envelope(
+        batch=True,
+        target_agent="developer",
+        payload=[
+            {"task_id": "b1", "t": "x"},
+            {"task_id": "b2", "t": "y", "model_override": "test/cheap"},
+        ],
+    )
+    result = routing_engine.resolve_model_override(
+        batch, _PROVIDER, project_config=project, provider_config=_PROVIDER_CONFIG
+    )
+    assert result["requested"] is None
+    assert result["effective"] == ["test/mid", "test/cheap"]
+    assert result["applied"] == [False, True]
+    assert [record["requested"] for record in result["audit"]] == ["test/cheap"]
+
+
+def test_security_role_free_blocked_without_opt_in(routing_engine):
+    """Free models for security-critical roles need ``allow-free-for-security``."""
+    envelope = _base_envelope(
+        target_agent="security-auditor",
+        payload={"t": "Audit", "model_override": "test/free-a"},
+    )
+    blocked = routing_engine.resolve_model_override(
+        envelope,
+        _PROVIDER,
+        project_config=_routing_project(),
+        provider_config=_PROVIDER_CONFIG,
+    )
+    assert blocked["applied"] is False
+    assert blocked["effective"] == "test/strong"  # security-auditor default: powerful
+    assert blocked["audit"]["source"] == "free"
+    assert blocked["audit"]["decision"] == "rejected"
+    assert "allow-free-for-security" in blocked["audit"]["reason"]
+    assert any(
+        "model-routing.security-free-blocked" in error for error in blocked["errors"]
+    )
+
+    allowed = routing_engine.resolve_model_override(
+        envelope,
+        _PROVIDER,
+        project_config=_routing_project(**{"allow-free-for-security": True}),
+        provider_config=_PROVIDER_CONFIG,
+    )
+    assert allowed["applied"] is True
+    assert allowed["effective"] == "test/free-a"
+    assert allowed["audit"]["decision"] == "applied"
+    assert "allow-free-for-security" in allowed["audit"]["reason"]
+    assert allowed["errors"] == []
+
+
+def test_audit_record_applied_and_rejected(routing_engine):
+    """Every attempt yields a record with the fixed IC-8 field set."""
+    envelope = _base_envelope(
+        batch=True,
+        target_agent="developer",
+        payload=[
+            {"task_id": "b1", "t": "x", "model_override": "test/pref-a"},
+            {"task_id": "b2", "t": "y", "model_override": "test/nope"},
+        ],
+    )
+    result = routing_engine.resolve_model_override(
+        envelope,
+        _PROVIDER,
+        project_config=_routing_project(),
+        provider_config=_PROVIDER_CONFIG,
+    )
+    applied, rejected = result["audit"]
+    expected_keys = {
+        "event",
+        "target_agent",
+        "role",
+        "provider",
+        "requested",
+        "source",
+        "decision",
+        "reason",
+    }
+    assert set(applied) == expected_keys
+    assert set(rejected) == expected_keys
+    assert applied["event"] == "model_override"
+    assert applied["target_agent"] == "developer"
+    assert applied["role"] == "developer"
+    assert applied["provider"] == _PROVIDER
+    assert (applied["decision"], applied["source"]) == ("applied", "preferred")
+    assert (rejected["decision"], rejected["source"]) == ("rejected", "unknown")
+    assert applied["reason"] and rejected["reason"]
+    assert result["effective"] == ["test/pref-a", "test/mid"]
+    assert result["applied"] == [True, False]
+
+
+def test_schema_accepts_model_override():
+    """The schema declares the field on both payload shapes and the validator accepts it."""
+    import json
+
+    schema = json.loads(
+        (REPO_ROOT / "schemas" / "a2a-handoff.schema.json").read_text(encoding="utf-8")
+    )
+    payload = schema["properties"]["payload"]
+    assert payload["properties"]["model_override"]["type"] == "string"
+    assert payload["items"]["properties"]["model_override"]["type"] == "string"
+
+    engine = DelegationSyntaxEngine()
+    single = _base_envelope(
+        payload={"t": "x", "model_override": "claude-sonnet-5-5"}
+    )
+    assert engine.validate_envelope(single, agent_meta_root=REPO_ROOT) == []
+
+    batch = _base_envelope(
+        batch=True,
+        payload=[
+            {"task_id": "b1", "t": "x", "model_override": "claude-haiku-5-5"},
+        ],
+    )
+    assert engine.validate_envelope(batch, agent_meta_root=REPO_ROOT) == []
+
+    invalid = _base_envelope(payload={"t": "x", "model_override": 7})
+    assert any(
+        "model_override" in error
+        for error in engine.validate_envelope(invalid, agent_meta_root=REPO_ROOT)
+    )

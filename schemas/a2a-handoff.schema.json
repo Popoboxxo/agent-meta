@@ -90,6 +90,10 @@
         "tier_override": {
           "type": "string",
           "description": "Optional. Per-task tier override (issue #346): overrides the role→tier resolution (config/role-defaults.yaml → model) for exactly this dispatch. Guardrails: (1) preset bounds — the tier must exist in the active tier preset (config/tier-presets.yaml); unknown or out-of-preset tiers are rejected, falling back to the role default; (2) audit-log duty — every override attempt (applied OR rejected) must be recorded in the delegation tracker/checkpoint as 'tier_override=<tier> (applied|rejected: <reason>)'; (3) no downgrade of security-critical roles (config/role-defaults.yaml → tier-override-policy.security-critical-roles, default: security-auditor, code-reviewer). Reference implementation: resolve_tier_override() in scripts/lib/delegation_syntax.py (dormant by design — prompt-enforced via the orchestrator template and rules/1-generic/a2a-delegation-gates.md)."
+        },
+        "model_override": {
+          "type": "string",
+          "description": "Optional. Per-task model override (OMR-12, IC-8): a concrete model ID from the effective model pool of the target provider, overriding the role's resolved model for exactly this dispatch. Guardrails: (1) pool containment after tier resolution/apply_model_format (tiers plus active free/preferred collectors) — outside models are rejected and the role default is used; (2) no free model for security-critical roles unless allow-free-for-security is set (then visible as the model-routing.security-free-optin WARNING); (3) audit-log duty — every attempt is recorded in the delegation tracker/checkpoint as 'model_override=<id> (applied|rejected: <reason>)'. provider is mandatory caller input and is never derived from the envelope. Batch payloads carry the value per entry (payload[i].model_override). Reference implementation: resolve_model_override() in scripts/lib/delegation_syntax.py (dormant by design — prompt-enforced via the orchestrator template and rules/1-generic/a2a-delegation-gates.md)."
         }
       },
       "items": {
@@ -99,6 +103,10 @@
             "type": "string",
             "maxLength": 300,
             "description": "Short task description for this batch entry (IPayload.t). Independent per-entry ceiling of 300 characters (issue #812)."
+          },
+          "model_override": {
+            "type": "string",
+            "description": "Optional per-entry model override (OMR-12, IC-8). Same guardrails as the single-object payload.model_override (pool containment, security-free block, audit duty); each batch entry carries its own value."
           }
         }
       }
