@@ -724,6 +724,265 @@ def _update_gemini_cli_settings_hooks(
         write_atomic(settings_path, new_content)
 
 
+def _strip_predecessor_settings_hooks(
+    document: dict,
+    managed: set[str],
+    hooks_dir_rel: str,
+    artifact_rel: str,
+    log: SyncLog,
+) -> None:
+    """Remove managed handlers from a predecessor settings.json in place.
+
+    Same identity rule as the writers: a handler is managed when
+    `parse_hook_settings_command` (evaluated with the PREDECESSOR's
+    hooks_dir) extracts a filename whose stem is listed in that surface's
+    index. Foreign handlers, mixed entries and foreign event values stay.
+    """
+    hooks_section = document.get("hooks")
+    if not isinstance(hooks_section, dict):
+        return
+    for event_name in list(hooks_section):
+        event_entries = hooks_section[event_name]
+        if not isinstance(event_entries, list):
+            log.warning(
+                f"{artifact_rel}: hooks.{event_name} is not a list — left untouched"
+            )
+            continue
+        cleaned_entries = []
+        for entry in event_entries:
+            if not isinstance(entry, dict):
+                cleaned_entries.append(entry)
+                continue
+            handlers = entry.get("hooks")
+            if not isinstance(handlers, list):
+                cleaned_entries.append(entry)
+                continue
+            kept = []
+            for handler in handlers:
+                command = handler.get("command") if isinstance(handler, dict) else None
+                if isinstance(command, str):
+                    filename = parse_hook_settings_command(command, hooks_dir_rel)
+                    if filename is not None and Path(filename).stem in managed:
+                        continue
+                kept.append(handler)
+            if not kept:
+                continue  # empty entry
+            if len(kept) != len(handlers):
+                entry = {**entry, "hooks": kept}
+            cleaned_entries.append(entry)
+        if cleaned_entries:
+            hooks_section[event_name] = cleaned_entries
+        else:
+            del hooks_section[event_name]
+
+
+def _remove_predecessor_surface_files(
+    project_root: Path, hooks_dir_rel: str, log: SyncLog, dry_run: bool
+) -> None:
+    """Drop the predecessor's managed indexes, their listed files and emptied dirs.
+
+    Only files listed in an index are removed -- project-owned files in the
+    same directories stay, and a directory is removed only when it became
+    empty (#1430 IC-6, AC-1430-7).
+    """
+    from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+    hooks_dir = project_root / hooks_dir_rel
+    for subdir in ("", "lib", "release-gates"):
+        directory = hooks_dir / subdir if subdir else hooks_dir
+        index_path = directory / ".agent-meta-managed"
+        if not index_path.exists():
+            continue
+        for line in index_path.read_text(encoding="utf-8").splitlines():
+            name = line.strip()
+            if not name:
+                continue
+            if Path(name).name != name:
+                # An index line is a bare filename; never follow it out of
+                # the managed directory.
+                log.warning(
+                    f"{index_path.relative_to(project_root)}: entry {name!r} is "
+                    "not a bare filename — left untouched"
+                )
+                continue
+            listed = directory / name
+            if not listed.exists():
+                continue
+            log.action("DELETE", str(listed.relative_to(project_root)),
+                       "predecessor hook surface switched")
+            if dry_run:
+                record_pending_removal(listed)
+            else:
+                listed.unlink()
+        log.action("DELETE", str(index_path.relative_to(project_root)),
+                   "predecessor hook surface switched")
+        if dry_run:
+            record_pending_removal(index_path)
+        else:
+            index_path.unlink()
+    if dry_run:
+        return
+    for subdir in ("lib", "release-gates", ""):
+        directory = hooks_dir / subdir if subdir else hooks_dir
+        if directory.is_dir() and not any(directory.iterdir()):
+            directory.rmdir()
+
+
+def _cleanup_predecessor_artifact(
+    project_root: Path,
+    artifact_rel: str,
+    hooks_dir_rel: str,
+    kind: str,
+    log: SyncLog,
+    dry_run: bool,
+) -> None:
+    """Clean one predecessor registration artifact (``settings`` or ``hooks-file``)."""
+    artifact_path = project_root / artifact_rel
+    if not artifact_path.exists():
+        return  # the predecessor surface was never rendered in this project
+    document = load_json_file(artifact_path, on_error="default", default=None)
+    if document is None:
+        log.warning(
+            f"{artifact_rel} could not be parsed — predecessor hooks not cleaned up"
+        )
+        return
+    if not isinstance(document, dict):
+        log.warning(
+            f"{artifact_rel} is not a JSON object — predecessor hooks not cleaned up"
+        )
+        return
+    index_path = project_root / hooks_dir_rel / ".agent-meta-managed"
+    if not index_path.exists():
+        if kind == "settings" and not document.get("hooks"):
+            # settings.json is shared write state (MCP servers, context): it
+            # exists without a hook registration ever having been written
+            # here. Nothing could be managed -- no warning, no deletion.
+            return
+        log.warning(
+            f"hooks: predecessor index {hooks_dir_rel}/.agent-meta-managed is "
+            f"missing — {artifact_rel} left unchanged"
+        )
+        return
+    managed = {
+        Path(line.strip()).stem
+        for line in index_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+
+    if kind == "settings":
+        _strip_predecessor_settings_hooks(
+            document, managed, hooks_dir_rel, artifact_rel, log)
+        # settings.json is shared write state: the hooks key stays (`{}` when
+        # empty) and the file itself is never deleted.
+        registration_remains = bool(document.get("hooks"))
+    else:
+        for key in [k for k in document
+                    if k != "_agent-meta" and Path(k).stem in managed]:
+            del document[key]
+        if not any(k != "_agent-meta" and Path(k).stem in managed for k in document):
+            document.pop("_agent-meta", None)
+        registration_remains = any(not str(k).startswith("_") for k in document)
+        if not registration_remains:
+            log.action("DELETE", artifact_rel, "predecessor hook surface switched")
+            if dry_run:
+                from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                record_pending_removal(artifact_path)
+            else:
+                artifact_path.unlink()
+            _remove_predecessor_surface_files(project_root, hooks_dir_rel, log, dry_run)
+            return
+
+    new_content = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+    if is_unchanged(artifact_path, new_content):
+        log.note_unchanged(artifact_rel)
+    else:
+        log.action("UPDATE", artifact_rel, "removed predecessor hook registrations")
+        if dry_run:
+            from .io import record_pending  # noqa: PLC0415 - cycle
+
+            record_pending(artifact_path, new_content)
+        else:
+            write_atomic(artifact_path, new_content)
+
+    if not registration_remains:
+        _remove_predecessor_surface_files(project_root, hooks_dir_rel, log, dry_run)
+
+
+def _cleanup_predecessor_hook_surface(
+    agent_meta_root: Path,
+    project_root: Path,
+    provider: str,
+    config: dict,
+    current_entry: dict,
+    log: SyncLog,
+    dry_run: bool,
+) -> None:
+    """Remove the managed hook surface of the profile selected before a switch.
+
+    ``provider-options.<Provider>.surface-profile`` can move a provider to a
+    different hooks_dir and/or registration artifact (#1431 registry,
+    #1430 IC-6). Without cleanup the old artifact keeps registering hooks
+    that run twice, and the old hooks_dir keeps scripts no surface reads.
+
+    Every OTHER declared profile plus the block default is a candidate. A
+    candidate is skipped when it resolves to the current (artifact,
+    hooks_dir) pair. Its artifact is only touched when it exists, its own
+    ``.agent-meta-managed`` index is readable and the artifact is a JSON
+    object -- a missing index or a malformed artifact warns and deletes
+    nothing. Only stems listed in that index are removed; foreign
+    registrations, files and indexes stay (AC-1430-7).
+
+    Registry and surface helpers are imported locally (cycle pattern, see
+    sync_hooks); the registry is read WITHOUT the project overlay so a
+    candidate is always the profile's own declaration.
+    """
+    from .providers import load_providers_config  # noqa: PLC0415 - cycle
+    from .surface_view import (  # noqa: PLC0415 - cycle
+        declared_surface_profiles,
+        effective_entry,
+        selected_surface_profile,
+    )
+
+    registry = load_providers_config(agent_meta_root)
+    provider_entry = registry.get(provider) if isinstance(registry, dict) else None
+    if not isinstance(provider_entry, dict):
+        return
+    profiles = declared_surface_profiles(provider_entry)
+    if not profiles:
+        return
+    selected = selected_surface_profile(provider, config, provider_entry)
+    if selected is None:
+        return
+
+    current_artifact = (
+        current_entry.get("hooks_config_file") or current_entry.get("settings_file")
+    )
+    current_hooks_dir = current_entry.get("hooks_dir", CLAUDE_HOOKS_DIR)
+
+    seen: set[tuple] = set()
+    for name in [*profiles, None]:  # every other profile + block default
+        if name == selected:
+            continue
+        entry = effective_entry(provider_entry, name)
+        artifact_rel = entry.get("hooks_config_file") or entry.get("settings_file")
+        if not artifact_rel:
+            continue
+        hooks_dir_rel = entry.get("hooks_dir", CLAUDE_HOOKS_DIR)
+        key = (artifact_rel, hooks_dir_rel)
+        if key == (current_artifact, current_hooks_dir) or key in seen:
+            continue
+        seen.add(key)
+        kind = (
+            "settings"
+            if artifact_rel == entry.get("settings_file")
+            and not entry.get("hooks_config_file")
+            else "hooks-file"
+        )
+        _cleanup_predecessor_artifact(
+            project_root, artifact_rel, hooks_dir_rel, kind, log, dry_run)
+
+
 # Registration writer per hook_protocol (issue #674 Phase 3.1). Keys are
 # `hook_protocol` values from config/ai-providers.yaml — NOT provider names —
 # per the provider-agnostic syncer policy: a new provider speaking an already
@@ -1048,6 +1307,15 @@ def sync_hooks(
             record_pending(managed_index_path, index_text)
     elif now_managed or previously_managed:
         write_atomic(managed_index_path, index_text)
+
+    # A surface switch (#1430, IC-6) leaves the predecessor profile's
+    # registration artifact, indexes and scripts behind: hooks would run twice
+    # and scripts no surface reads would go stale. Only providers that declare
+    # surface profiles have a predecessor surface; the helper itself is a
+    # no-op when no profile is selected.
+    if pc.get("surface-profiles"):
+        _cleanup_predecessor_hook_surface(
+            agent_meta_root, project_root, provider, config, pc, log, dry_run)
 
     # Merge hooks into the provider's registration artifact. The writer is
     # selected by `hook_protocol` (dispatch table above — never a provider
