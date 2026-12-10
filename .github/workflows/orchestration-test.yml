@@ -601,6 +601,10 @@ jobs:
         with:
           name: test-durations
           path: .test_durations
+          # `.test_durations` is a dotfile: upload-artifact ignores hidden
+          # files unless this is set (dispatch run 48452266041 ran the full
+          # suite but uploaded nothing).
+          include-hidden-files: true
           if-no-files-found: error
 
   # Single required check for this workflow. `if: always()` is mandatory: without
