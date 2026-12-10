@@ -100,7 +100,8 @@ def _run(check, project: Path, provider: str, mappings):
 
 
 ALL_CHECKS = [
-    cb.check_over_hard_cap, cb.check_over_soft_cap, cb.check_dangling_pointer,
+    cb.check_over_hard_cap, cb.check_over_soft_cap, cb.check_near_hard_cap,
+    cb.check_dangling_pointer,
     cb.check_rule_unreachable, cb.check_unread_channel, cb.check_marker_in_rule,
 ]
 
@@ -306,12 +307,13 @@ def test_rule_reachable_via_skills_channel(tmp_path):
 
 
 def test_module_has_no_provider_literal_and_stays_small():
-    source = (REPO_ROOT / "scripts" / "lib" / "consistency" / "context_budget.py").read_text(encoding="utf-8")
-    assert len(source.splitlines()) <= 600
-    assert not re.search(r"\bprovider\w*\s*(==|!=|in)\s*[\(\[\"']", source)
     registered = yaml.safe_load((REPO_ROOT / "config" / "ai-providers.yaml").read_text(encoding="utf-8"))["providers"]
-    for name in registered:
-        assert not re.search(r"[\"']%s[\"']" % re.escape(name), source), name
+    for name in ("context_budget.py", "context_caps.py"):
+        source = (REPO_ROOT / "scripts" / "lib" / "consistency" / name).read_text(encoding="utf-8")
+        assert len(source.splitlines()) <= 600, name
+        assert not re.search(r"\bprovider\w*\s*(==|!=|in)\s*[\(\[\"']", source), name
+        for provider in registered:
+            assert not re.search(r"[\"']%s[\"']" % re.escape(provider), source), (name, provider)
 
 
 def test_first_heading_edge_cases():

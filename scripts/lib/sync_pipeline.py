@@ -2507,6 +2507,7 @@ def _sync_stage_context_checks(
         checks = [
             (context_budget, "check_over_hard_cap", {"report": report}),
             (context_budget, "check_over_soft_cap", {"report": report}),
+            (context_budget, "check_near_hard_cap", {"report": report}),
             (context_budget, "check_dangling_pointer", {}),
             (context_budget, "check_rule_unreachable", {}),
             (context_budget, "check_unread_channel", {}),
