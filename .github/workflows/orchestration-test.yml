@@ -570,6 +570,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          # The full suite contains golden-gate guards that diff against
+          # historical commits (e.g. `git archive 41dd69ac` in
+          # tests/test_opencode_dispatch_form_1344.py); a shallow clone makes
+          # them error with exit 128 and the refresh never produces an
+          # artifact (observed in dispatch run 48449118365). Same reason the
+          # `test` job fetches full history (#1187).
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Python 3.12
