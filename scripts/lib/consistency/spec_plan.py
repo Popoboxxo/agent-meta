@@ -61,6 +61,13 @@ LEGACY_SPEC_DIRS: tuple[str, ...] = (
     "docs/design",
 )
 
+#: Legacy plan storage (#1510). Each legacy candidate carries a role that
+#: selects its canonical comparison class: specs -> ``classes.specs.path``,
+#: plans -> ``classes.plans.path``.
+LEGACY_PLAN_DIRS: tuple[str, ...] = (
+    "docs/superpowers/plans",
+)
+
 # Template name patterns (design §5.1 M6-cr): a file is a workflow artifact only
 # when it matches exactly one of these; anything else is legacy (WARNING).
 _SPIKE_RE = re.compile(r".*-spike\.md$")
@@ -237,19 +244,26 @@ def check_spec_plan_locations(
     *,
     agent_meta_root: Path | None = None,
 ) -> list[Finding]:
-    """Report spec documents that live in a known legacy location.
+    """Report spec/plan documents that live in a known legacy location.
 
     Runs against the **consumer project** (``project_root``), unlike the rest
     of this module: the framework checkout only provides the seed
-    (``agent_meta_root``). Fires only when the resolved Plan-Modus seed is
-    ``false`` — the state the issue describes; with the workflow active the
-    legacy tree is a normal, configured location and reporting it would be
-    noise (AC-1406.4).
+    (``agent_meta_root``). Severity follows the resolved Plan-Modus seed:
+    ``WARNING`` while the workflow is off (the state the issue describes),
+    ``INFO`` once it is active — there the legacy tree is a normal, configured
+    location, so the message must not read as a defect (AC-1406.4 stays
+    warning-free).
+
+    The canonical comparison path is the resolved ``artifact-locations``
+    matrix (``classes.<role>.path``) — the same source the agent prompts use,
+    never the deprecated ``spec-plan-workflow.paths`` alias.
 
     Fail-closed, fail-soft: without a config or without ``agent_meta_root``
     the seed cannot be proven, so nothing is reported (no ``raise``). A
-    missing or unreadable candidate directory yields no finding as well; only
-    top-level ``.md`` files are counted, never their content.
+    missing or unreadable candidate directory, an invalid matrix preset
+    (``ArtifactLocationsError``) or a canonical path equal to the legacy one
+    yields no finding as well; only top-level ``.md`` files are counted, never
+    their content.
     """
     project_root = Path(project_root)
     if not isinstance(config, dict) or agent_meta_root is None:
@@ -260,17 +274,26 @@ def check_spec_plan_locations(
         bundle = _spec_plan_bundle(config, root, dod)
     except Exception:  # noqa: BLE001 — unprovable state must not raise
         return []
-    if bundle.get("consistency-noop", True):
+    severity = (
+        Severity.INFO if bundle.get("consistency-noop") else Severity.WARNING
+    )
+
+    try:
+        from ..artifact_locations import (
+            ArtifactLocationsError,
+            resolve_artifact_locations,
+        )
+
+        matrix = resolve_artifact_locations(config, root, project_root)
+    except ArtifactLocationsError:
         return []
 
-    block = config.get(_WORKFLOW_BLOCK)
-    block = block if isinstance(block, dict) else {}
-    paths_block = block.get("paths")
-    paths = paths_block if isinstance(paths_block, dict) else {}
-    canonical = str(paths.get("specs") or _DEFAULT_SPECS_DIR)
-
     findings: list[Finding] = []
-    for legacy in LEGACY_SPEC_DIRS:
+    for legacy, class_name, noun in (
+        *((path, "specs", "spec") for path in LEGACY_SPEC_DIRS),
+        *((path, "plans", "plan") for path in LEGACY_PLAN_DIRS),
+    ):
+        canonical = matrix.classes[class_name].path
         if Path(legacy) == Path(canonical):
             continue
         count = _count_top_level_md(project_root / legacy)
@@ -278,14 +301,17 @@ def check_spec_plan_locations(
             continue
         findings.append(
             Finding(
-                Severity.WARNING,
+                severity,
                 "spec_plan_legacy_location",
                 _rel(project_root, project_root / legacy),
-                f"{count} spec document(s) in '{legacy}'; canonical is "
+                f"{count} {noun} document(s) in '{legacy}'; canonical is "
                 f"'{canonical}'",
                 suggestion=(
-                    f"set spec-plan-workflow.paths.specs: {canonical} or migrate "
-                    "the files; legacy locations are never adopted automatically"
+                    f"set artifact-locations.classes.{class_name}.path: "
+                    f"{canonical} (the matrix is authoritative) or migrate the "
+                    "files; legacy locations are never adopted automatically. "
+                    f"To keep '{legacy}' deliberately, declare it in "
+                    "spec-plan-workflow.paths.legacy"
                 ),
             )
         )

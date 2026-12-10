@@ -1958,19 +1958,30 @@ def _sync_stage_drift_and_plugins(
 def _report_spec_plan_locations(
     agent_meta_root: Path, project_root: Path, config: dict, log: SyncLog,
 ) -> None:
-    """Name the canonical specs dir always; warn once per legacy candidate.
+    """Name the canonical spec/plan dirs always; report once per legacy candidate.
 
-    ``log.note`` is unconditional because ``spec-plan-workflow.paths.specs``
-    is the only place the path is declared and the scaffold below is
-    seed-gated (#1406, AC-1406.3). The warnings reuse
-    :func:`check_spec_plan_locations`, so the sync and ``--validate`` cannot
-    drift apart. Never raises: a sync must not fail on a reporting line.
+    The canonical line is resolved from the ``artifact-locations`` matrix --
+    the same source as :func:`check_spec_plan_locations` -- never from the
+    deprecated ``spec-plan-workflow.paths`` alias (#1510, IC-4). ``log.note``
+    is unconditional because the scaffold below is seed-gated (#1406,
+    AC-1406.3). The findings reuse :func:`check_spec_plan_locations`, so the
+    sync and ``--validate`` cannot drift apart; WARNING goes through
+    ``log.warn``, INFO through ``log.note``. Never raises: a sync must not
+    fail on a reporting line.
     """
-    block = config.get("spec-plan-workflow")
-    paths_block = block.get("paths") if isinstance(block, dict) else None
-    paths = paths_block if isinstance(paths_block, dict) else {}
-    canonical = str(paths.get("specs") or "docs/specs")
-    log.note("spec-plan-workflow", f"canonical specs dir is {canonical}")
+    from lib.consistency.report import Severity
+
+    try:
+        from lib.artifact_locations import resolve_artifact_locations
+
+        matrix = resolve_artifact_locations(config, agent_meta_root, project_root)
+        canonical_specs = matrix.classes["specs"].path
+        canonical_plans = matrix.classes["plans"].path
+    except Exception as exc:  # noqa: BLE001 — reporting must not break sync
+        log.debug("spec-plan-workflow", f"canonical location unresolved: {exc}")
+    else:
+        log.note("spec-plan-workflow", f"canonical specs dir is {canonical_specs}")
+        log.note("spec-plan-workflow", f"canonical plans dir is {canonical_plans}")
 
     try:
         from lib.consistency.spec_plan import check_spec_plan_locations
@@ -1982,7 +1993,11 @@ def _report_spec_plan_locations(
         log.debug("spec-plan-workflow", f"location check skipped: {exc}")
         return
     for finding in findings:
-        log.warn(f"{finding.file}: {finding.message} — {finding.suggestion}")
+        message = f"{finding.file}: {finding.message} — {finding.suggestion}"
+        if finding.severity == Severity.WARNING:
+            log.warn(message)
+        else:
+            log.note("spec-plan-workflow", message)
 
 
 def _sync_stage_knowledge_and_isolation(
