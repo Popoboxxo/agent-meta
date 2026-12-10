@@ -193,4 +193,4 @@ def test_template_versions():
         ver("agents/1-generic/release.md"),
         ver("agents/2-platform/hacs-release.md"),
         ver("agents/2-platform/sharkord-release.md"),
-    ) == ("1.13.3", "1.1.3", "1.3.6")
+    ) == ("1.13.3", "1.2.0", "1.3.6")

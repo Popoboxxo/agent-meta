@@ -1,6 +1,6 @@
 ---
 name: tester
-version: "1.0.10"
+version: "1.1.1"
 based-on: "1-generic/tester.md@2.10.4"
 description: "HACS Integration Tester — pytest ohne HA-Paket (Fake-Package), Logik zuerst, dann E2E auf Dev-Instanz."
 hint: "Schreibt HA-freie Unit-Tests (Fake-Package) und E2E-Tests für HACS-Integrationen"
@@ -20,6 +20,23 @@ patches:
       4. **Release:** erst nach E2E grün — Release-Dreiklang (Tag ↔ `manifest.version` ↔ GitHub-Release).
 
       **Post-Release-Phase (erst NACH dem Release-Dreiklang):** HACS kann nur freigegebene Releases ausliefern — der HACS-Update-Test auf der Dev-Instanz (Update von der Vorgängerversion) und der Alt-Entity-Cleanup gehören zur Post-Release-Abnahme, nicht zur Pre-Release-Kette. Vollständige Reihenfolge: 7-Schritte-Workflow im Skill `integration-development`.
+
+      ### Entity-ID-Migration: Pflicht-Testmatrix vor dem Release
+
+      Jede Zeile ist ein Test, kein Checklisten-Item. Ein Migrations-Release ohne diese Matrix ist nicht release-fähig.
+
+      | # | Szenario | Assertion |
+      |---|---|---|
+      | 1 | Frische Installation | Keine Migration läuft; Entities werden normal erzeugt |
+      | 2 | **Dirty registry: eine hand-umbenannte Entity** | Rest migriert, die umbenannte wird mit Warnung übersprungen, Version gebumpt, Entry lädt |
+      | 3 | Dirty registry: Entity mit Area/Labels/Aliases | Felder nach der Migration erhalten |
+      | 4 | Kollision (Ziel-`entity_id` belegt) | Quelle behält ihre ID, Warnung, **Version nicht gebumpt** |
+      | 5 | Nach HA-Neustart (Kollision aufgelöst) | Der zweite Lauf migriert die zuvor übersprungene Entity; bereits migrierte bleiben unverändert |
+      | 6 | Idempotenz | Zweiter Lauf ist ein No-op (keine Renames, kein Versionswechsel) |
+      | 7 | Downgrade-Fenster: bereits-v3-Entry trifft die Vorgängerversion | Dokumentiertes Verhalten verifiziert (kein Datenverlust, kein Crash) |
+      | 8 | Mehrere Config-Entries, einer dirty | Nur der dirty Entry betroffen; die anderen migrieren und laden |
+      | 9 | Custom-Marker / user-erzeugte Entities (`text`/`select`) | Nicht umbenannt; als `custom_entity_id` gemeldet |
+      | 10 | Migrationstest-Mocking | `AsyncMock` + `assert_awaited_once`; `MagicMock` für `async_migrate_entries` verboten (#1102) |
 
       Nie: Integrationstests als Ersatz für HA-freie Logik-Tests.
 ---

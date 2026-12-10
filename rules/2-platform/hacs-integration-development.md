@@ -44,9 +44,16 @@ prüfen, Dev-Instanz und Skills beim User erfragen — und die Werte in
    Abschnitt Release-Naming-Best-Practice unten.
 7. **Erst dann: Dev-Test & Alt-Cleanup** — HACS kann nur freigegebene Versionen
    ausliefern: der **HACS-Update-Test** (Update von der Vorgängerversion auf der
-   Dev-Instanz) und der **Alt-Entity-Cleanup** (verwaiste Alt-Entities entfernen —
-   Device-Ansicht prüfen, nicht nur Entitäten-Liste; entfernen statt umbiegen,
-   `unique_id` wird nie geändert) laufen **nach** dem Release-Dreiklang, nie davor.
+   Dev-Instanz) und der **Alt-Entity-Cleanup** laufen **nach** dem Release-Dreiklang,
+   nie davor. Nach einer Entity-ID-Migration zusätzlich Pflicht:
+   - **Orphan-Check als Set-Diff:** erwartete `unique_id`s gegen
+     `er.async_entries_for_config_entry(...)` vergleichen — nie über `hass.states`
+     (Orphans haben keinen State und erscheinen in der UI als `restored`).
+   - **`statistics_meta`-Cleanup:** das Entfernen eines Config-Entries lässt
+     Statistics-Zeilen zurück; sie pro Person/Gerät mit aufräumen.
+   - **Alt-Entity-Cleanup:** verwaiste Alt-Entities entfernen — Device-Ansicht prüfen,
+     nicht nur Entitäten-Liste; entfernen statt umbiegen, `unique_id` wird nie geändert.
+   Das Ergebnis in der Post-Release-Abnahme dokumentieren.
 
 ## Eiserne Regeln (Begründung + Fehlerklasse)
 
@@ -57,6 +64,12 @@ prüfen, Dev-Instanz und Skills beim User erfragen — und die Werte in
 | Tag allein reicht nicht — Release-Dreiklang (Commit → Tag → echtes GitHub Release mit Changelog) | HACS verteilt ausschließlich echte GitHub Releases, keine bloßen Tags | HACS zeigt kein Update; User bleibt auf Alt-Version |
 | Tag ↔ `manifest.version` synchron (z.B. `v1.2.3` ↔ `"version": "1.2.3"`) | Release-Asset und Integrations-Selbstauskunft müssen übereinstimmen | Installierte Version meldet Alt-Stand; Update-Erkennung kaputt |
 | `manifest.VERSION` nur mit registriertem `async_migrate_entry`-Handler erhöhen | HA ruft beim Entry-Update den Migrator für die neue VERSION auf | `Migration handler not found` beim User-Update |
+| Entity-ID-Migration: Migrations-Block **ganz oben** in Release-Notes und `CHANGELOG.md`, nicht unter „Changes“ — „Entity IDs change in this version“ mit Vorher/Nachher-Muster und betroffenen Entity-Klassen | User scannen nur die ersten Zeilen; eine Breaking-ID-Änderung, die wie ein Feature liest, entdecken sie erst, wenn Automatisierungen still nicht mehr feuern | Support-Last, stille Automations-Brüche, „hat vor dem Update funktioniert“-Reports |
+| Entity-ID-Migration: README-Callout-Box „Entity IDs from `<version>`“ mit derselben Pattern-Tabelle | Das README ist der erste Ort, den User nach einem Update nachschlagen; Release-Notes scrollen weg | User bauen Dashboards gegen die alten IDs neu |
+| Entity-ID-Migration: dokumentierter Recovery-Pfad (Vorgängerversion wiederherstellen, welche `.storage`-Datei vorher zu sichern ist, erwarteter Zustand danach: alte IDs zurück, Entry auf alter Version) | Eine fehlgeschlagene Migration macht den Entry unbrauchbar; ohne Recovery bleibt nur „auf den Fix warten“ | User verlieren die Integration für Tage; manche installieren neu und verlieren die History |
+| Entity-ID-Migration: MINOR-Release mit Breaking IDs ist eine bewusste Entscheidung und in den Release-Notes als solche zu begründen (warum MINOR, User-Impact, was den Impact klein hält) | Die Versionsnummer ist ein Versprechen; eine stille Abweichung untergräbt die SemVer-Regel, die das Framework selbst einfordert | User vertrauen Versionsnummern nicht mehr; die MAJOR-Regel wird nicht mehr durchsetzbar |
+| Fehlgeschlagene Migration = P0-Klasse, kein normaler Bug: das Release wird noch am selben Tag durch einen PATCH ersetzt, dessen Release-Notes den Failure-Mode benennen | Der Entry lädt gar nicht — jede Entity dieser Person/jedes Geräts fehlt in der UI | User warten auf einen unbestimmten Fix, während ihre Integration tot ist |
+| Recovery/Backup für geteilte Test-Instanzen: HA stoppen, **alle** `.storage`-Dateien auf dem Host kopieren (nicht nur die der Domain), neu starten | Die Registry ist eine einzige geteilte Datei über alle Domains; ein Teil-Backup lässt sich nicht sicher restoren | Restore einer Datei korrumpiert die geteilte Registry unverwandter Integrationen |
 
 ### Entities
 
@@ -175,19 +188,44 @@ Home-Assistant-Instanz):
 
 ### Entity-Registry-Migration bei Umbenennung
 
-Ein Rename ändert **nie** die `unique_id` (eiserne Regel Entities oben). Geändert werden
-ausschließlich `entity_id` und `original_name` — über den HA-Entity-Registry-Helper
+Ein Rename ändert **nie** die `unique_id` (eiserne Regel Entities oben). Geschrieben wird
+ausschließlich `entity_id` (`new_entity_id`) über den HA-Entity-Registry-Helper
 `er.async_migrate_entries`, aufgerufen **innerhalb** des registrierten
 `async_migrate_entry`-Handlers, zusammen mit einem `manifest.VERSION`-Bump
 (Breaking → MAJOR, siehe Release-Naming-Best-Practice unten). Das ist **nicht** das
 `entry.data → entry.options`-Rezept weiter oben: dort wandern Entry-Daten, hier werden
 Entity-Registry-Einträge umbenannt.
 
+**Die Registry ist nie sauber (#1106):** User benennen Entities um, vergeben Areas, benennen
+Devices um, löschen und erzeugen Config-Entries neu und editieren `entity_id`s von Hand. Eine
+Migration muss für diese Population korrekt sein, nicht für die frische Instanz des
+Entwicklers.
+
+| Regel | Begründung | Fehlerklasse bei Verstoß |
+|---|---|---|
+| **Identität nie aus einer angenommenen sauberen Registry ableiten.** Kein fester Präfix, keine feste Entity-Anzahl: Anker aus dem Ist-Bestand berechnen und dann validieren. | Die Registry einer echten Installation sieht nie aus wie eine frische | Ein Outlier kippt die globale Annahme → Migration bricht für den ganzen Entry ab (dieser Incident) |
+| **Ein Anker/Präfix braucht ≥ 2 unabhängige Entities.** Kandidaten-Tokens pro Entity ableiten, nur Tokens mit Support ≥ 2 behalten, dann per Majority trimmen. | Ein Anker aus einer Entity ist statistisch nicht von einem Zufall zu unterscheiden; ein Outlier ohne gemeinsames Token muss zu „ignoriert“ degradieren, nie zu „kein Anker“ | Anker kollabiert auf leer → `device_slug_ambiguous` für jede Entity → Entry unbrauchbar |
+| **Überlebt kein Anker, kein globaler Hard-Fail.** Pro Entity via `unique_id` entscheiden und un-anchorisierte Entities warnen. | Eine teilweise, aber wiederholbare Migration ist reparierbar; ein blockierter Entry ist es nicht | Integration lädt nicht; alle Entities des Entries verschwinden auf einmal |
+| **User-customised Entities sind keine Migrationskandidaten.** Weicht die `entity_id` vom Muster ab (hand-umbenannt), als `custom_entity_id` warnen und überspringen. | Eine hand-umbenannte `entity_id` ist eine bewusste User-Entscheidung; Zurückbenennen zerstört Automatisierungen/Dashboards, Als-Fehler-Behandeln blockiert alles andere | Entweder bricht die Migration ab (schlimmer) oder die User-Umbenennung wird still zurückgedreht (auch ein Break) |
+| **„Fail-closed“ ist für echte Mehrdeutigkeit reserviert** — ≥ 2 Kandidaten mit gleichem Support und kein Majority-Gewinner. Ein einzelner ungewöhnlicher Record ist keine Mehrdeutigkeit (`device_slug_ambiguous` nur dann). | Fail-closed schützt Daten nur bei echter Mehrdeutigkeit; ein False Positive macht aus einem kosmetischen Edge Case einen Ausfall | Über-triggerndes Fail-closed = Availability-Incident aus einem Datenqualitäts-Nit |
+| **Migrationen laufen pro Config-Entry, ein fehlschlagender Entry stoppt die anderen nicht.** HA ruft `async_migrate_entry` pro Entry; `False`/Exception lässt die übrigen Entries unangetastet. | Multi-Entry-Integrationen (ein Entry pro Person/Gerät/Account) scheitern unabhängig | Operator hält es für einen globalen Fehler und rollt mehr zurück als nötig, oder hält es für Erfolg und übersieht den kaputten Entry |
+| **`unique_id` und `original_name` bleiben unverändert.** Die Migration schreibt nur `new_entity_id`; `original_name` nur, wenn die *Absicht* ein Display-Rename ist, abgeleitet aus dem `translation_key`, nie aus einem Literal. | `unique_id` ist die Identität, an der Recorder, Statistics und Automatisierungen hängen; `original_name` steuert die nächste `entity_id`-Ableitung | Umbenannte Identität → neue Entities bei jedem Neustart, verwaiste History |
+| **Idempotenz:** ein zweiter Lauf über eine migrierte Registry ist ein No-op (kein Re-Rename, kein Versionswechsel, kein Warn-Spam). | Entries werden re-importiert, aus Backup restauriert oder nach Teil-Rollback doppelt migriert | Zweiter Lauf „benennt“ eine korrekte Entity auf sich selbst oder ein falsches Ziel um |
+| **Versions-Bump nur bei vollständigem Erfolg** — nie pro Entity, nie vor dem Registry-Write. | HA ruft den Migrator nur für eine ältere Version auf; ein vorzeitiger Bump macht eine fehlgeschlagene Migration permanent | Stille Halb-Migration; nur ein manueller Registry-Fix hilft |
+| **Kollision ist ein Skip, kein Move.** Ist das Ziel belegt, behält die Quelle ihre ID und wird gemeldet; keine `_2`-Variante. | Auto-Suffixe weichen vom deterministischen Ziel ab und brechen die Mapping-Tabelle beim nächsten Lauf | Instabile IDs; der zweite Lauf leitet erneut ein anderes Ziel ab |
+| **Feld-Erhalt wird asserted, nicht angenommen** — der Test prüft, dass `entity_category`, `labels`, `aliases`, `area_id`, `hidden_by`, `disabled_by` den Rename überleben (Regel: #1102, Test: dieses Issue). | `async_migrate_entries` erhält nur, was der Callback nicht überschreibt; ein Callback mit vollem Dict verliert User-Anpassungen still | User verliert Labels/Areas/Aliases, bis eine Automatisierung bricht |
+| **Genau ein aggregiertes `_LOGGER.warning` pro Entry**, das die übersprungenen Paare (`old_entity_id → Grund`) listet — keine Zeile pro Entity, keine Exception pro Entity. | Ein Log-Flood verdeckt die echte Ursache; eine Summary + Paarliste ist greppbar und support-freundlich | Undiagnostizierbare Incidents, Log-Spam, keine Reproduktionsdaten |
+| **Repair-Issue (`ir.async_create_issue`) bei blockierten Entities** (Kollision/Registry-Fehler), statt nur `False` zurückzugeben. Das Issue nennt: welche Entities übersprungen wurden, warum, und was der User tun kann. Ein bewusster `custom_entity_id`-Skip blockiert nicht und erzeugt kein Repair-Issue. | HA zeigt Repair-Issues in der UI; ein `MIGRATION_ERROR` im Log ist für nicht-technische User unsichtbar | User sieht eine kaputte Integration ohne Hinweis auf Ursache oder Ausweg |
+| **`MIGRATION_ERROR` ist definiert:** HA lädt den Entry **nicht** (`state.recoverable = False`), wiederholt nicht und entlädt nicht — nur ein Neustart (mit fester Version) oder ein manueller `.storage`-Fix hilft. | Ohne diesen Satz debuggt man den Integrations-Code statt den Entry-State | Verschwendete Diagnosezeit; falsche Fixes an einer Integration, die gar nicht geladen ist |
+| **Recovery gehört zum Fehlerpfad**, nicht nur in die Release-Notes: dokumentierter `.storage`-Backup+Restore-Schritt und der erwartete Zustand danach (alte IDs zurück, Entry auf alter Version). | Geteilte/Live-Instanzen lassen sich nicht „einfach zurücksetzen“; User brauchen einen nicht-destruktiven Weg zurück | Improvisierte Recovery zerstört Registry-Daten anderer Integrationen |
+| **`MIGRATION_ERROR` auf geteilten/live Instanzen ist ohne fremde Domains umkehrbar** — nur die betroffenen `.storage`-Dateien wiederherstellen, nie das ganze Verzeichnis. | Dev/Prod-Instanzen sind oft über mehrere Integrationen geteilt | Eine kaputte Migration löscht unverwandte Registry-Einträge |
+
 ```python
 # custom_components/<domain>/__init__.py
 from __future__ import annotations
 
 import logging
+from collections import Counter
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -198,68 +236,111 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-# Explicit map: unique_id -> (new_entity_id, original_name). Never derive targets from display names.
+# Explicit map: unique_id -> new entity_id. Targets never come from display names;
+# unique_id and original_name stay unchanged (a display rename is a separate intent).
 _RENAMES = {
-    "health_o_mat_power_old": ("sensor.health_o_mat_power", "Power"),
-    "health_o_mat_energy_old": ("sensor.health_o_mat_energy", "Energy"),
+    "health_o_mat_power_old": "sensor.health_o_mat_power",
+    "health_o_mat_energy_old": "sensor.health_o_mat_energy",
 }
-_ANCHOR = "sensor.health_o_mat_"  # common prefix of the integration's own entity_ids
+_ANCHOR_MIN_SUPPORT = 2  # an anchor token backed by one entity is a coincidence
+
+
+def _tokens(entity_id: str) -> set[str]:
+    return set(entity_id.split(".", 1)[1].split("_"))
+
+
+def _derive_anchor(entity_ids: list[str]) -> str:
+    """Majority-trimmed object-id prefix from the registry AS IT IS.
+
+    Entities whose leading token is backed by < 2 entities are outliers and
+    are dropped first; the anchor is the longest common token prefix of the
+    rest, and every anchor token must still be backed by a majority of all
+    entities. A single outlier therefore degrades to "ignored", never to
+    "no anchor".
+    """
+    stems = [entity_id.split(".", 1)[1].split("_") for entity_id in entity_ids]
+    support = Counter(stem[0] for stem in stems if stem)
+    kept = [stem for stem in stems if stem and support[stem[0]] >= _ANCHOR_MIN_SUPPORT]
+    anchor: list[str] = []
+    for position in range(min((len(stem) for stem in kept), default=0)):
+        column = Counter(stem[position] for stem in kept)
+        token, count = column.most_common(1)[0]
+        if count != len(kept) or count * 2 <= len(stems):
+            break
+        anchor.append(token)
+    return "_".join(anchor) + "_" if anchor else ""
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """v1 -> v2: rename entities, unique_id stays stable. Idempotent."""
+    """v1 -> v2: rename entities. Idempotent; one dirty entry never blocks the others."""
     if entry.version >= 2:
-        return True
+        return True  # idempotent: a second run over a migrated registry is a no-op
 
     registry = er.async_get(hass)
     own = er.async_entries_for_config_entry(registry, entry.entry_id)
-    # Warning guard only (no bump gate): the anchor is a fixed constant, a single entity proves little.
-    anchored = sum(1 for e in own if e.entity_id.startswith(_ANCHOR)) >= 2
+    anchor = _derive_anchor([reg_entry.entity_id for reg_entry in own])
+    if not anchor:
+        # No anchor survives -> per-entity decision via unique_id, never a global hard fail.
+        _LOGGER.warning(
+            "Anchor supported by < %d entities in %s - deciding per entity",
+            _ANCHOR_MIN_SUPPORT,
+            entry.entry_id,
+        )
+
+    skipped: list[str] = []  # "old_entity_id -> reason", aggregated into ONE warning
     collisions: list[str] = []  # target entity_ids that are taken
-    errors: list[str] = []  # registry errors (ValueError), logged only
+    blocked = False  # collision / registry error: repair issue, no version bump
 
     def _rename(reg_entry: er.RegistryEntry) -> dict[str, str] | None:
-        target = _RENAMES.get(reg_entry.unique_id)
-        if target is None:
+        nonlocal blocked
+        new_entity_id = _RENAMES.get(reg_entry.unique_id)
+        if new_entity_id is None:
             return None
-        new_entity_id, original_name = target
         if reg_entry.entity_id == new_entity_id:
             return None  # already migrated
-        if not reg_entry.entity_id.startswith(_ANCHOR):
-            # Per-entity decision (unique_id-based): a hand-renamed id is the user's.
-            _LOGGER.warning("Skip %s: user-renamed", reg_entry.entity_id)
+        if anchor and not reg_entry.entity_id.split(".", 1)[1].startswith(anchor):
+            # Deviates from the registry-derived pattern: the user's rename wins.
+            skipped.append(f"{reg_entry.entity_id} -> custom_entity_id (user-renamed)")
+            return None
+        if not anchor and not _tokens(reg_entry.entity_id) & _tokens(new_entity_id):
+            # No anchor: per-entity fallback against the integration's own target pattern.
+            skipped.append(f"{reg_entry.entity_id} -> custom_entity_id (user-renamed)")
             return None
         if registry.async_get(new_entity_id) is not None or not hass.states.async_available(new_entity_id):
-            _LOGGER.warning("Skip %s: target %s is taken", reg_entry.entity_id, new_entity_id)
+            skipped.append(f"{reg_entry.entity_id} -> collision:{new_entity_id}")
             collisions.append(new_entity_id)
+            blocked = True
             return None
-        # Rename fields only - never entity_category/labels/aliases/area_id/hidden_by/disabled_by.
-        return {"new_entity_id": new_entity_id, "original_name": original_name}
+        # Rename field only - never entity_category/labels/aliases/area_id/hidden_by/disabled_by.
+        return {"new_entity_id": new_entity_id}
 
     try:
         await er.async_migrate_entries(hass, entry.entry_id, _rename)
     except ValueError as err:
-        _LOGGER.warning("Entity registry migration failed: %s", err)
-        errors.append(str(err))
+        skipped.append(f"registry -> error:{err}")
+        blocked = True
 
-    if collisions or errors:
+    if skipped:
+        # ONE aggregated warning per entry - never one line per entity.
+        _LOGGER.warning("Entity migration %s skipped: %s", entry.entry_id, "; ".join(skipped))
+
+    issue_id = f"migration_blocked_{entry.entry_id}"
+    if blocked:
         ir.async_create_issue(
             hass,
             DOMAIN,
-            f"migration_blocked_{entry.entry_id}",
+            issue_id,
             is_fixable=False,
             severity=ir.IssueSeverity.ERROR,
             translation_key="migration_blocked",
-            translation_placeholders={"entities": ", ".join(collisions or [t for t, _ in _RENAMES.values()])},
+            translation_placeholders={"entities": ", ".join(collisions or list(_RENAMES.values()))},
         )
-        # No bump. False => MIGRATION_ERROR (not recoverable): retry only after a HA restart.
+        # No bump. False => MIGRATION_ERROR: the entry is NOT loaded (state.recoverable = False),
+        # no retry and no unload - only a HA restart (with a fixed version) or a .storage fix helps.
         return False
 
     # Resolved collision: clear the stale repair issue (no-op if none exists).
-    ir.async_delete_issue(hass, DOMAIN, f"migration_blocked_{entry.entry_id}")
-    if not anchored:
-        # Nothing is broken; warn once, but still bump (blocking would only mean v1 + warning on every start).
-        _LOGGER.warning("Anchor %s supported by < 2 entities", _ANCHOR)
+    ir.async_delete_issue(hass, DOMAIN, issue_id)
     hass.config_entries.async_update_entry(entry, version=2)
     return True
 ```
@@ -274,20 +355,29 @@ Rezept-Regeln:
   ist verboten (wirft `AttributeError`, schon in HA 2026.2.3 — `version` steht in
   `UPDATE_ENTRY_CONFIG_ENTRY_ATTRS`).
 - Zielnamen kommen aus der expliziten `unique_id`-Map. „User-umbenannt“ wird **pro Entity**
-  entschieden (Präfix passt nicht): Warnung, Skip (`None`), nicht überschrieben.
-  Grenze: eine User-Umbenennung, die den Präfix behält (z. B. `sensor.health_o_mat_my_power`),
-  ist von einer Alt-ID nicht unterscheidbar und wird auf das Ziel zurückbenannt.
-- Der Präfix-Anker (`_ANCHOR`, feste Konstante) ist nur ein Warn-Guard: Tragen weniger als
-  2 Entities den Anker, gibt es **eine** Warnung (kein Präfix aus einer Einzel-Entity ableiten),
-  die Migration läuft trotzdem pro Entity weiter. Er sperrt den Bump **nicht**. Gebumpt wird,
-  wenn keine Kollision und kein `ValueError` auftrat (dann ist jede gemappte Entity am Ziel
-  oder bewusst als user-umbenannt übersprungen); kein Repair-Issue, Rückgabe `True`.
+  entschieden: `custom_entity_id`-Warnung, Skip (`None`), nicht überschrieben, **kein**
+  Fehlschlag (der Bump läuft weiter). Grenze: eine User-Umbenennung, die einen Ziel-Token
+  behält (z. B. `sensor.health_o_mat_my_power`), ist von einer Alt-ID nicht unterscheidbar
+  und wird auf das Ziel zurückbenannt.
+- Der Anker wird **aus der Registry abgeleitet** (`_derive_anchor`), nie als Konstante
+  angenommen: nur Tokens mit Support ≥ 2 (`_ANCHOR_MIN_SUPPORT`), per Majority getrimmt,
+  Abbruch an der ersten Spalte ohne Majority. Ohne überlebenden Anker gibt es **eine**
+  Warnung; die Migration entscheidet per Entity anhand des Ziel-Musters weiter und sperrt
+  den Bump **nicht**. `device_slug_ambiguous` nur bei echter Mehrdeutigkeit (≥ 2 gleich
+  starke Kandidaten, kein Majority-Gewinner) melden.
+- Gebumpt wird, wenn keine Kollision und kein `ValueError` auftrat (dann ist jede gemappte
+  Entity am Ziel oder bewusst als user-umbenannt übersprungen); kein Repair-Issue,
+  Rückgabe `True`.
+- Skips werden in **einem** aggregierten `_LOGGER.warning` pro Entry gesammelt
+  (`old_entity_id → Grund`), nie pro Entity geloggt.
 - Kollision (`registry.async_get(target)` belegt oder `states.async_available` false):
   Callback gibt `None` zurück, Warnung, **ein** Repair-Issue, Rückgabe `False`. HA wirft sonst
   `ValueError` beim Rename; auch dieser Fall wird gefangen und genauso behandelt.
-  `False` setzt den Entry auf `MIGRATION_ERROR` (nicht recoverable): `async_unload`/Reload
-  werfen `OperationNotAllowed` (HA `config_entries.py`), ein Retry gibt es nur nach
-  HA-Neustart bzw. HA-Update, nicht nach dem Beheben im UI.
+  `False` setzt den Entry auf `MIGRATION_ERROR` (`state.recoverable = False`): der Entry wird
+  **nicht geladen**, `async_unload`/Reload werfen `OperationNotAllowed` (HA
+  `config_entries.py`), ein Retry gibt es nur nach HA-Neustart bzw. HA-Update, nicht nach dem
+  Beheben im UI. Recovery: HA stoppen, betroffene `.storage`-Dateien aus dem Backup
+  zurückholen (nie das ganze Verzeichnis), HA starten.
 - Der Callback liefert nur `new_entity_id`/`original_name` — Metadaten des Users bleiben erhalten.
 - Konvergent: teilmigrierte Entries (Ziel bereits erreicht) liefern `None`; nach Kollision/
   `ValueError` führt ein Neustart die Migration zu Ende. Nach dem Bump ist der Lauf ein No-op
@@ -324,7 +414,7 @@ AwesomeVersion (PEP-440), nicht per String-Parsing — Formatfehler führen zu
 | Beta-/Pre-Release-Tags als `vX.Y.Zb<N>` (z.B. `v1.3.0b0`) und das GitHub-Release als **pre-release** flaggen; `manifest.version` entspricht exakt dem Tag-Suffix (`v1.3.0b0` ↔ `"version": "1.3.0b0"`) | PEP-440-Beta-Suffix `b<N>` sortiert korrekt vor dem Stable-Release; HACS 2.0 liefert Pre-Releases nur über die `switch.<repo>_pre_release`-Entity (default OFF) aus | Beta ohne pre-release-Flag → alle User bekommen die Beta via Update-Check |
 | Promotion beta→stable = neuer Release (`v1.3.0`), nie den Tag mutieren; Tags/Releases sind immutable — nie verschieben, löschen, wiederverwenden | HACS cacht Versionen; verschobene/gelöschte Tags bleiben in bestehenden Installationen referenziert | Tag-Reset/Mutation → User bleiben auf Alt-Stand; Update-Check findet die Version nicht mehr |
 | Release-Notes-Mindeststruktur: Summary + ✨ New features + 💥 Breaking changes (je mit Migration-Hinweis; Breaking-Notes sind bei MAJOR Pflicht wegen der Migrator-Regel) + Full-Changelog-Link; optional zusätzlich `CHANGELOG.md` | HACS zeigt die letzten Releases in der Update-Auswahl; User entscheiden anhand der Notes über das Update | Fehlende Breaking-Notes → User aktualisieren ohne Migrationshinweis; Setup bricht beim Update |
-| SemVer-Disziplin: MAJOR = Breaking, MINOR = Feature, PATCH = Fix; `unique_id`-/Entity-Änderungen sind **immer** breaking → MAJOR; `v0.x` nicht ohne Hinweis als „stabil" deklarieren | Entity-Änderungen erzeugen bei HA neue Entity-IDs (eiserne Regel Entities) — für Bestands-User zwingend Breaking | Entity-Änderung als MINOR/PATCH → User verlieren stillschweigend Entities und Automatisierungen |
+| SemVer-Disziplin: MAJOR = Breaking, MINOR = Feature, PATCH = Fix; `unique_id`-/Entity-Änderungen sind **immer** breaking → MAJOR; eine MINOR-Version mit Breaking Entity-ID-Änderung ist nur als bewusste, in den Release-Notes begründete Ausnahme zulässig; `v0.x` nicht ohne Hinweis als „stabil" deklarieren | Entity-Änderungen erzeugen bei HA neue Entity-IDs (eiserne Regel Entities) — für Bestands-User zwingend Breaking | Entity-Änderung als MINOR/PATCH → User verlieren stillschweigend Entities und Automatisierungen |
 
 Quellen:
 
@@ -545,12 +635,17 @@ In dieser Reihenfolge durchgehen:
    fehlt oder Plattform-Name ≠ Dateiname (eiserne Regel Entities).
 3. **`Migration handler not found`** → `manifest.VERSION` ohne registrierten
    Migrator erhöht (eiserne Regel Releases).
-4. **HACS zeigt kein Update?** → Echtes GitHub-Release statt nur Tag vorhanden?
+4. **Migration nicht gelaufen / Entry lädt nicht?** → Reihenfolge: Registry-Einträge
+   des Entries → deren `unique_id`/`entity_id` gegen das erwartete Mapping →
+   Entry-`version` + `state` (`recoverable`) → Log auf `MIGRATION_ERROR`. `state`
+   zuerst zu prüfen ist immer falsch (Registry ist autoritativ, States/Logs sind
+   Sekundärsignale).
+5. **HACS zeigt kein Update?** → Echtes GitHub-Release statt nur Tag vorhanden?
    Tag ↔ `manifest.version` synchron? (eiserne Regel Releases).
-5. **Setup bricht sofort ab?** → Syntax-/Import-Fehler in EINER Plattform-Datei
+6. **Setup bricht sofort ab?** → Syntax-/Import-Fehler in EINER Plattform-Datei
    killt die ganze Integration (alle Plattformen teilen den `__init__`-Import).
-6. **Services finden nichts?** → `hass.data[DOMAIN][entry_id]`-Registry gefüllt?
+7. **Services finden nichts?** → `hass.data[DOMAIN][entry_id]`-Registry gefüllt?
    (eiserne Regel Architektur).
-7. **Unit-Tests grün, aber auf der Instanz falsch?** → Reihenfolge respektiert?
+8. **Unit-Tests grün, aber auf der Instanz falsch?** → Reihenfolge respektiert?
    Logik HA-frei testen; E2E vor Release manuell, HACS-Update-Test erst nach dem
    Release-Dreiklang (Workflow-Schritte 5–7).
