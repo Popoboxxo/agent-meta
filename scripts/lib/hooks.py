@@ -20,6 +20,13 @@ CLAUDE_HOOKS_DIR = ".claude/hooks"
 # next to the hook scripts like any other 1-generic script.
 ANTIGRAVITY_ADAPTER_SCRIPT = "antigravity-json-adapter.sh"
 
+# The translating adapter every Gemini CLI-protocol hook registration goes
+# through (issue #1430, PR C): it normalises the native tool-name vocabulary to
+# the Claude contract the hook scripts are written against and passes exit
+# code/streams through. Registered commands carry the deployed hook filename as
+# its argument; the script itself is a protocol-specific helper, never a hook.
+GEMINI_CLI_ADAPTER_SCRIPT = "gemini-cli-json-adapter.sh"
+
 # Antigravity events whose entry shape is a FLAT command list directly under
 # the event key (no matcher, no nested hooks array). PreToolUse/PostToolUse
 # use the matcher + nested hooks shape instead (verified contract,
@@ -205,6 +212,16 @@ _COMMAND_SHAPES = (
     rf'bash\s+(?P=a3)/{{dir}}/(?P<f3>{{fname}})',
     # old anchored form and legacy cwd-relative form
     rf'(?:exec\s+)?bash\s+(?:{_COMMAND_ANCHOR_VAR}/)?{{dir}}/(?P<f4>{{fname}})',
+    # adapter forms (protocol writers that route through an adapter script,
+    # issue #1430 PR C): the adapter takes exactly one argument, the deployed
+    # hook filename, so the captured target is the managed identity.
+    # quoted anchor:
+    rf'AM_PROJECT_DIR="(?P<a5>{_COMMAND_ANCHOR_VAR})"\s+(?:exec\s+)?'
+    rf'bash\s+"(?P=a5)"/{{dir}}/[A-Za-z0-9._-]+-adapter\.sh\s+(?P<f5>{{fname}})',
+    # unquoted anchor, or cwd-relative when the anchor prefix is absent; the
+    # conditional keeps the env prefix and the path anchor consistent.
+    rf'(?:AM_PROJECT_DIR=(?P<a6>{_COMMAND_ANCHOR_VAR})\s+)?(?:exec\s+)?'
+    rf'bash\s+(?(a6)(?P=a6)/){{dir}}/[A-Za-z0-9._-]+-adapter\.sh\s+(?P<f6>{{fname}})',
 )
 _HOOK_FILENAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]*\.sh"
 
@@ -240,8 +257,9 @@ def parse_hook_settings_command(command: str, hooks_dir: str = CLAUDE_HOOKS_DIR)
     Recognises the current quoted env-prefixed anchored form, the unquoted
     env-prefixed form, the old anchored form (``bash ${CLAUDE_PROJECT_DIR}/...``)
     and the legacy cwd-relative form (``bash .claude/hooks/...``), each with an
-    optional ``exec`` keyword, so already-deployed entries remain managed
-    during migration and no duplicates are created.
+    optional ``exec`` keyword, plus the adapter forms whose script takes the
+    deployed hook filename as its single argument, so already-deployed entries
+    remain managed during migration and no duplicates are created.
 
     Returns the filename, or None if `command` does not match the canonical
     format this module writes. Foreign commands and additional arguments are
@@ -257,7 +275,10 @@ def parse_hook_settings_command(command: str, hooks_dir: str = CLAUDE_HOOKS_DIR)
         m = re.match(r"^" + pattern + r"\s*$", stripped)
         if m:
             groups = m.groupdict()
-            return next(groups[k] for k in ("f1", "f2", "f3", "f4") if groups.get(k))
+            return next(
+                groups[k] for k in ("f1", "f2", "f3", "f4", "f5", "f6")
+                if groups.get(k)
+            )
     return None
 
 
@@ -517,6 +538,190 @@ def _update_antigravity_hooks_json(
     if not dry_run:
         config_path.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(config_path, new_content)
+
+
+def _gemini_cli_adapter_command(
+    target_filename: str,
+    hooks_dir_rel: str,
+    anchor: str = "",
+) -> str:
+    """Command string registered in settings.json for one Gemini CLI hook.
+
+    Mirrors `_hook_settings_command` (same anchor/quoting semantics), but routes
+    the call through the protocol adapter and appends the deployed hook
+    filename as its argument: the adapter translates the CLI payload vocabulary
+    to the Claude contract the hook scripts parse (issue #1430, PR C)."""
+    anchor = (anchor or "").rstrip("/")
+    if anchor:
+        return (
+            f'AM_PROJECT_DIR="{anchor}" bash '
+            f'"{anchor}"/{hooks_dir_rel}/{GEMINI_CLI_ADAPTER_SCRIPT} {target_filename}'
+        )
+    return f"bash {hooks_dir_rel}/{GEMINI_CLI_ADAPTER_SCRIPT} {target_filename}"
+
+
+def _update_gemini_cli_settings_hooks(
+    project_root: Path,
+    previously_managed: set[str],
+    now_managed: set[str],
+    active_entries: list[dict],
+    log: SyncLog,
+    dry_run: bool,
+    provider_config: dict,
+) -> None:
+    """Merge managed hook entries into the Gemini CLI settings.json.
+
+    Registration artifact for hook_protocol ``gemini-cli-settings-json``
+    (issue #1430, PR C). ``settings.json`` is shared write state (MCP servers,
+    context, user hooks), so this is a read-modify-write merge into the
+    event-keyed shape::
+
+        { "hooks": { "<CLI event>": [ {"hooks": [ {"type", "command"} ]} ] } }
+
+    - Managed handlers are identified through `parse_hook_settings_command`
+      (never an exact string) and removed from every event list. Foreign
+      handlers of a mixed entry stay, empty entries and empty events are
+      dropped, and the top-level ``hooks`` key is always kept (``{}`` instead
+      of removed, OQ-6) so the template's empty block survives.
+    - Active entries are appended WITHOUT a ``matcher`` (CLI events have no
+      tool matcher; the hook scripts gate on the tool name themselves) under
+      the CLI event name from the profile's ``hook_event_map``. A missing or
+      empty mapping warns and skips the hook instead of silently dropping it.
+    - A foreign event value that is not a list is left untouched (warning);
+      an active event that would have to write there is skipped.
+    - Malformed JSON, a non-object document or a non-object ``hooks`` value
+      warns and leaves the file untouched.
+    """
+    settings_rel = provider_config.get("settings_file")
+    if not settings_rel:
+        log.warning(
+            "hooks: hook_protocol 'gemini-cli-settings-json' requires a "
+            "'settings_file' key in config/ai-providers.yaml — "
+            "hooks registration skipped"
+        )
+        return
+    hooks_dir_rel = provider_config.get("hooks_dir", CLAUDE_HOOKS_DIR)
+    event_map = provider_config.get("hook_event_map")
+    if not isinstance(event_map, dict):
+        # Every active event then hits the per-entry "no mapping" warning
+        # below; stale managed entries are still cleaned up.
+        event_map = {}
+
+    settings_path = project_root / settings_rel
+    all_managed = previously_managed | now_managed
+
+    if not settings_path.exists() and not active_entries:
+        return  # nothing to do
+
+    if settings_path.exists():
+        settings = load_json_file(settings_path, on_error="default", default=None)
+        if settings is None:
+            log.warning(f"{settings_rel} could not be parsed — hooks section not updated")
+            return
+        if not isinstance(settings, dict):
+            log.warning(
+                f"{settings_rel} is not a JSON object — hooks section not updated"
+            )
+            return
+    else:
+        # Unlike the Claude writer: no permissions block, the Gemini CLI
+        # settings template has none.
+        settings = {}
+
+    hooks_section = settings.get("hooks", {})
+    if not isinstance(hooks_section, dict):
+        log.warning(
+            f"{settings_rel}: 'hooks' is not a JSON object — hooks section not updated"
+        )
+        return
+
+    def _is_managed_handler(handler: object) -> bool:
+        if not isinstance(handler, dict):
+            return False
+        command = handler.get("command")
+        if not isinstance(command, str):
+            # Foreign/malformed handler: keep it, never crash the sync.
+            return False
+        filename = parse_hook_settings_command(command, hooks_dir_rel)
+        return filename is not None and filename in all_managed
+
+    for event_name in list(hooks_section.keys()):
+        event_entries = hooks_section[event_name]
+        if not isinstance(event_entries, list):
+            log.warning(
+                f"{settings_rel}: hooks.{event_name} is not a list — left untouched"
+            )
+            continue
+        cleaned_entries = []
+        for entry in event_entries:
+            if not isinstance(entry, dict):
+                cleaned_entries.append(entry)
+                continue
+            handlers = entry.get("hooks")
+            if not isinstance(handlers, list):
+                cleaned_entries.append(entry)
+                continue
+            kept = [h for h in handlers if not _is_managed_handler(h)]
+            if not kept:
+                continue  # empty entry
+            if len(kept) != len(handlers):
+                entry = {**entry, "hooks": kept}  # keep matcher + foreign fields
+            cleaned_entries.append(entry)
+        if cleaned_entries:
+            hooks_section[event_name] = cleaned_entries
+        else:
+            del hooks_section[event_name]
+
+    anchor = str(provider_config.get("hook-command-anchor", "") or "").rstrip("/")
+    registered: list[str] = []
+    for entry_meta in active_entries:
+        event = entry_meta["event"]
+        cli_event = event_map.get(event)
+        if not isinstance(cli_event, str) or not cli_event:
+            log.warning(
+                f"hooks: no hook_event_map mapping for event '{event}' "
+                f"({entry_meta['name']}) — hook not registered in {settings_rel}"
+            )
+            continue
+        if cli_event in hooks_section and not isinstance(hooks_section[cli_event], list):
+            # Already warned above; never overwrite a foreign non-list value.
+            continue
+        command = _gemini_cli_adapter_command(entry_meta["file"], hooks_dir_rel, anchor)
+        hooks_section.setdefault(cli_event, []).append(
+            {"hooks": [{"type": "command", "command": command}]}
+        )
+        registered.append(entry_meta["name"])
+
+    if hooks_section or "hooks" in settings:
+        # OQ-6: keep the key (empty object), never pop it.
+        settings["hooks"] = hooks_section
+
+    if not settings:
+        return  # nothing to write (e.g. missing file and no registered hook)
+
+    new_content = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
+
+    if is_unchanged(settings_path, new_content):
+        log.note_unchanged(settings_rel)
+        return
+
+    stale = previously_managed - now_managed
+    if not stale and not active_entries:
+        return  # no effective change: never rewrite (reformat) a foreign settings.json
+
+    if is_absent_gitignored_target(settings_path, dry_run):
+        log.skip(settings_rel, "absent (target root gitignored)")
+        return
+
+    if stale:
+        log.action("UPDATE", settings_rel,
+                   f"removed stale hooks: {', '.join(Path(s).stem for s in sorted(stale))}")
+    if registered:
+        log.action("UPDATE", settings_rel, f"registered hooks: {', '.join(registered)}")
+
+    if not dry_run:
+        settings_path.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(settings_path, new_content)
 
 
 # Registration writer per hook_protocol (issue #674 Phase 3.1). Keys are
