@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 from lib.plan_identity import make_task_ref
 
@@ -75,13 +75,10 @@ def _as_optional_int(
     minimum: Optional[int] = None,
     maximum: Optional[int] = None,
 ) -> Optional[int]:
-    """Coerce to ``int`` and clamp; unparseable values become ``None``."""
-    if value is None or isinstance(value, bool):
+    """Accept only ``int`` (never ``bool``/strings) and clamp; else ``None``."""
+    if isinstance(value, bool) or not isinstance(value, int):
         return None
-    try:
-        number = int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
+    number = value
     if minimum is not None and number < minimum:
         number = minimum
     if maximum is not None and number > maximum:
@@ -174,6 +171,107 @@ class ProgressEvent:
             artifacts=_as_artifacts(raw.get("artifacts")),
             eta=_as_text(raw.get("eta")),
             agent=_as_text(raw.get("agent")),
-            source=_as_text(raw.get("source")) or "explicit",
+            source=_normalize_source(raw.get("source")),
             ts=_as_text(raw.get("ts")),
         )
+
+
+def _normalize_source(value: object) -> str:
+    """Only ``explicit`` and ``plan`` are valid sources; anything else -> ``explicit``."""
+    text = _as_text(value)
+    return text if text in ("explicit", "plan") else "explicit"
+
+
+# --------------------------------------------------------------------------
+# Metrics (IC-2): checkbox-weighted progress, tolerant of partial events.
+# --------------------------------------------------------------------------
+
+_STATUS_PERCENT = {"done": 100, "pending": 0, "blocked": 0, "failed": 0}
+_TEXT_FIELDS = (
+    "plan_id",
+    "title",
+    "phase",
+    "unit",
+    "scope",
+    "impact",
+    "details",
+    "eta",
+    "agent",
+    "source",
+    "ts",
+)
+
+
+def _clamp_percent(value: int) -> int:
+    return max(0, min(100, value))
+
+
+def effective_percent(event: ProgressEvent) -> Optional[int]:
+    """Best available percent: explicit, then step/total, then status.
+
+    ``running`` without numbers is not measurable and returns ``None``.
+    """
+    if event.percent is not None:
+        return _clamp_percent(event.percent)
+    if event.total is not None and event.total > 0:
+        step = event.step or 0
+        return _clamp_percent(round(100 * step / event.total))
+    return _STATUS_PERCENT.get(event.status)
+
+
+def event_units(event: ProgressEvent) -> int:
+    """Weight of an event in the overall average: total, else 100, else 0."""
+    if event.total is not None and event.total > 0:
+        return event.total
+    if effective_percent(event) is not None:
+        return 100
+    return 0
+
+
+def totals(events: Iterable[ProgressEvent]) -> Tuple[int, int]:
+    """Return ``(done, units)`` as a checkbox-weighted sum over ``events``.
+
+    Pure percent events weigh 100 units, plan tasks weigh their checkbox count.
+    The caller can pass ``--total`` for plan-comparable weights (spec OQ-12).
+    """
+    units = 0
+    weighted = 0.0
+    for event in events:
+        unit = event_units(event)
+        units += unit
+        weighted += (effective_percent(event) or 0) * unit / 100
+    return round(weighted), units
+
+
+def overall_percent(events: Iterable[ProgressEvent]) -> int:
+    """Percent over all weighted events; ``0`` when nothing is measurable."""
+    done, units = totals(events)
+    if units == 0:
+        return 0
+    return round(100 * done / units)
+
+
+def _has_oversized_field(event: ProgressEvent) -> bool:
+    for name in _TEXT_FIELDS:
+        value = getattr(event, name)
+        if isinstance(value, str) and len(value) > MAX_FIELD_CHARS:
+            return True
+    if len(event.artifacts) > MAX_ARTIFACTS:
+        return True
+    return any(len(item) > MAX_FIELD_CHARS for item in event.artifacts)
+
+
+def validate_event(event: ProgressEvent) -> List[str]:
+    """Return findings for one event; never guesses or repairs anything."""
+    findings: List[str] = []
+    if not event.task_id.strip():
+        findings.append("task_id-empty")
+    if event.status not in STATUSES:
+        findings.append("status-unknown")
+    if event.percent is not None and not 0 <= event.percent <= 100:
+        findings.append("percent-out-of-range")
+    if event.step is not None and event.total is not None and event.step > event.total:
+        findings.append("step-gt-total")
+    if _has_oversized_field(event):
+        findings.append("field-too-long")
+    return findings
