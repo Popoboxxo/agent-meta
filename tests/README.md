@@ -45,8 +45,8 @@ die drei `env:`-Gruppen `SUBPROCESS_SHARD_1`, `SUBPROCESS_SHARD_2` und
 `SUBPROCESS_SHARD_3` in `.github/workflows/orchestration-test.yml`. Der Job
 `subprocess-shard` übergibt genau eine Gruppe als Positionsargumente, die
 `test`-Shards bauen aus der Vereinigung ihre `--ignore=<file>`-Argumente.
-Aktuell sind es 19 Module mit 558 Tests in drei disjunkten Gruppen
-(96 / 204 / 263 Tests).
+Aktuell sind es 19 Module mit 563 Tests in drei disjunkten Gruppen
+(93 / 204 / 266 Tests).
 
 Die Gruppen sind modul-disjunkt, und der `test`-Job prüft das bei jedem Lauf:
 Vereinigung exakt 19 Dateien, keine Datei in zwei Gruppen, jede Datei existiert
@@ -384,7 +384,7 @@ prüfbar. Inhaltliche Abdeckung je Szenario: `tests/scenarios/registry.md`.
 |----------------|-----------|--------------|
 | `orchestration-test.yml` → `changes` | Docs-only-PR-Filter (`run_tests`); ein manueller Dispatch schaltet die Suiten ab, damit nur `refresh-durations` läuft | – |
 | `orchestration-test.yml` → `test` | Erst der Heavy-Fixture-Slice des Shards (5 / 4 / 8 explizit platzierte, setup-dominierte Dateien, 121 / 101 / 224 Tests), dann der Rest der Suite ohne die 32 explizit platzierten Dateien; Python 3.12 auf allen drei Shards, Python 3.9 nur auf Shard 1, Timeout 45 min. Der Rest wird per `--splitting-algorithm=least_duration` gegen `.test_durations` geschnitten, sobald die Datei existiert, sonst per Count-Split | `-n 2 --dist loadfile`, Rest zusätzlich `--splits 3` |
-| `orchestration-test.yml` → `subprocess-shard` | `SUBPROCESS_SHARD_1..3` (5 / 6 / 8 Module, 96 / 204 / 263 Tests, nach 3.9-Dauer gewichtet) auf Python 3.9 und 3.12, Timeout 45 min. Zusätzlich auf **3.9 / Shard 2** der ehemalige `compat-311`-Satz (TOML-Boundary + Code-Hygiene, u. a. `test_provider_matrix_sync.py`, `test_sync_validation_gate.py`) — `tomli` liegt unter 3.11, dort kann die Grenze regressieren | `-n 0` |
+| `orchestration-test.yml` → `subprocess-shard` | `SUBPROCESS_SHARD_1..3` (5 / 6 / 8 Module, 93 / 204 / 266 Tests, nach 3.9-Dauer gewichtet) auf Python 3.9 und 3.12, Timeout 45 min. Zusätzlich auf **3.9 / Shard 2** der ehemalige `compat-311`-Satz (TOML-Boundary + Code-Hygiene, u. a. `test_provider_matrix_sync.py`, `test_sync_validation_gate.py`) — `tomli` liegt unter 3.11, dort kann die Grenze regressieren | `-n 0` |
 | `orchestration-test.yml` → `refresh-durations` | Nur bei `workflow_dispatch`: kompletter Suite-Lauf mit `--store-durations --clean-durations`, Baseline wird als Artefakt hochgeladen (kein Push, Workflow bleibt auf `contents: read`) | `-n 2 --dist loadfile` |
 | `validate.yml` → `changes` | Pfad-Filter `run_scenarios`: Scenarios werden für PRs übersprungen, die nur `docs/`, `tests/` (außer `tests/scenarios/`), `.github/` oder `*.md` anfassen | – |
 | `validate.yml` → `scenarios` | `tests/scenarios/run.sh` in 4 Shards | kein pytest |

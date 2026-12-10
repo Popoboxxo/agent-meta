@@ -39,7 +39,7 @@ name: Orchestration Tests
 #     committed (`--splitting-algorithm=least_duration`) and by test count
 #     otherwise.
 #   - `subprocess-shard` job: the 19 sync.py-driving modules split into three
-#     disjoint groups (rebalanced 2026-12-10, measured 96 / 204 / 263 tests),
+#     disjoint groups (rebalanced 2026-12-10, collected 93 / 204 / 266 tests),
 #     still `-n 0`, 3 parallel groups per endpoint (3.9 and 3.12). The groups
 #     are module-disjoint, so no module is spread across jobs and their
 #     subprocesses cannot stack up inside one job. This is where the 3.9 floor
@@ -497,7 +497,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run_tests == 'true'
     runs-on: ubuntu-24.04
-    # 558 tests in total, but strictly serial per job. The timeout is only a
+    # 563 tests in total, but strictly serial per job. The timeout is only a
     # backstop -- the per-subprocess timeouts in tests/timeouts.py are the real
     # guard -- and three-way module-disjoint splitting keeps every group below
     # it. The serial whole measured 1864 s on 3.9; on a loaded 3.12 runner a
