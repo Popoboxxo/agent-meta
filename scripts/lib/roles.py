@@ -28,6 +28,14 @@ _ROLES_CONFIG_JSON = "roles.config.json"  # legacy fallback
 _KNOWN_TIERS = {"nano", "fast", "balanced", "powerful", "max", "ultra"}
 _TIER_SEQUENCE = ["nano", "fast", "balanced", "powerful", "max", "ultra"]
 
+# Source tokens (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-4): they select a model
+# collector, they are deliberately NOT tiers.
+_SOURCE_TOKENS = frozenset({"free", "preferred"})
+
+# Fallback root for framework config reads in helpers whose public signature
+# carries no agent_meta_root (same pattern as config.py/providers.py).
+_FRAMEWORK_ROOT = Path(__file__).resolve().parents[2]
+
 # Legacy Claude aliases — resolved only when no provider context is available
 _CLAUDE_ALIASES = {"haiku", "sonnet", "opus"}
 
@@ -346,6 +354,163 @@ def apply_model_format(model: str, provider_config: dict | None, provider: str) 
     if model.startswith(prefix) and model.endswith(suffix):
         return model
     return f"{prefix}{model}{suffix}"
+
+
+# ---------------------------------------------------------------------------
+# Orchestrator model routing sources (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-4)
+# ---------------------------------------------------------------------------
+
+# Shared scalar routing keys and their defaults (IC-1). Collector lists live in
+# the provider scope only and are resolved by resolve_model_collectors().
+_ROUTING_SCOPE_DEFAULTS: dict[str, object] = {
+    "model": "",
+    "model-routing": "static",
+    "ignore-tiers": False,
+    "ignore-free": False,
+    "ignore-preferred": False,
+    "allow-free-for-security": False,
+}
+
+
+def _orchestrator_block(project_config: dict) -> dict:
+    block = (project_config or {}).get("orchestrator") or {}
+    return block if isinstance(block, dict) else {}
+
+
+def _provider_orchestrator_scope(project_config: dict, provider: str) -> dict:
+    overrides = _orchestrator_block(project_config).get("provider-overrides") or {}
+    if not isinstance(overrides, dict):
+        return {}
+    scope = overrides.get(provider)
+    return scope if isinstance(scope, dict) else {}
+
+
+def resolve_routing_scope(project_config: dict, provider: str) -> dict:
+    """Effective routing values for ``provider``.
+
+    Precedence per key (highest to lowest): ``orchestrator.provider-overrides.
+    <provider>`` > global ``orchestrator`` > default (``static``, every ignore
+    flag ``false``, ``allow-free-for-security`` ``false``, empty pin). A
+    provider entry that sets a key explicitly wins, including a ``false`` that
+    overrides a global ``true``.
+    """
+    global_scope = _orchestrator_block(project_config)
+    provider_scope = _provider_orchestrator_scope(project_config, provider)
+    scope: dict[str, object] = {}
+    for key, default in _ROUTING_SCOPE_DEFAULTS.items():
+        if key in provider_scope:
+            scope[key] = provider_scope[key]
+        elif key in global_scope:
+            scope[key] = global_scope[key]
+        else:
+            scope[key] = default
+    return scope
+
+
+def _normalize_model_choice(entry: object) -> tuple[str, str]:
+    """Normalize a ``modelChoice`` (string | ``{model, best_for}``) to a pair."""
+    if isinstance(entry, dict):
+        model = entry.get("model")
+        best_for = entry.get("best_for")
+    else:
+        model, best_for = entry, None
+    return (
+        "" if model is None else str(model),
+        "" if best_for is None else str(best_for),
+    )
+
+
+def _collector_entries(
+    provider: str, provider_config: dict, project_config: dict, key: str
+) -> list[dict]:
+    """Effective, normalized collector list for ``key`` (``free-models``/...).
+
+    A project list replaces the registry list wholly (explicit wins wholly,
+    no append/merge). Every entry is normalized to ``{"model", "best_for"}``
+    and passes through :func:`apply_model_format` exactly once.
+    """
+    provider_scope = _provider_orchestrator_scope(project_config, provider)
+    if key in provider_scope:
+        raw_entries = provider_scope.get(key)
+    else:
+        raw_entries = ((provider_config or {}).get(provider) or {}).get(key)
+    if not isinstance(raw_entries, list):
+        # Wrong types are a load-time validation error (IC-5); the resolver
+        # treats them as "no entries" instead of iterating a string/dict.
+        raw_entries = []
+    entries: list[dict] = []
+    for raw_entry in raw_entries:
+        model, best_for = _normalize_model_choice(raw_entry)
+        entries.append(
+            {
+                "model": apply_model_format(model, provider_config, provider),
+                "best_for": best_for,
+            }
+        )
+    return entries
+
+
+def resolve_model_collectors(
+    provider: str, provider_config: dict, project_config: dict
+) -> dict:
+    """Resolve the model collectors and ignore flags for ``provider``.
+
+    Returns ``{free: [ModelEntry], preferred: [ModelEntry], ignore: {tiers,
+    free, preferred}}``. ``provider_config`` is the loaded provider registry
+    (provider name -> entry), ``project_config`` the loaded project config.
+    """
+    scope = resolve_routing_scope(project_config, provider)
+    return {
+        "free": _collector_entries(provider, provider_config, project_config, "free-models"),
+        "preferred": _collector_entries(
+            provider, provider_config, project_config, "preferred-models"
+        ),
+        "ignore": {
+            "tiers": bool(scope["ignore-tiers"]),
+            "free": bool(scope["ignore-free"]),
+            "preferred": bool(scope["ignore-preferred"]),
+        },
+    }
+
+
+def _active_preset_data(project_config: dict) -> dict:
+    """Data of the active tier preset (project-local beats the global file)."""
+    preset_name = (project_config or {}).get("tier-preset", "Normal") or "Normal"
+    # Backward compat: old configs may carry the " (SE)" suffix.
+    if preset_name.endswith(" (SE)"):
+        preset_name = preset_name.replace(" (SE)", "")
+    project_presets = (project_config or {}).get("tier-presets") or {}
+    if isinstance(project_presets, dict) and preset_name in project_presets:
+        return project_presets[preset_name] or {}
+    return load_tier_presets(_FRAMEWORK_ROOT).get(preset_name, {}) or {}
+
+
+def _preset_defines_tiers(preset_data: dict) -> bool:
+    """True when a preset carries any tier mapping (new or legacy format)."""
+    if not isinstance(preset_data, dict):
+        return False
+    if preset_data.get("tiers") or preset_data.get("mapping"):
+        return True
+    provider_entries = preset_data.get("providers")
+    if not isinstance(provider_entries, dict):
+        return False
+    return any(
+        isinstance(entry, dict) and bool(entry.get("tiers"))
+        for entry in provider_entries.values()
+    )
+
+
+def has_routing_effective_tiers(
+    provider: str, provider_config: dict, project_config: dict
+) -> bool:
+    """Routing-effective tiers: ``not ignore-tiers`` AND (provider model-tiers
+    OR tiers of the active preset, project-local included)."""
+    if bool(resolve_routing_scope(project_config, provider)["ignore-tiers"]):
+        return False
+    registry_tiers = ((provider_config or {}).get(provider) or {}).get("model-tiers") or {}
+    if registry_tiers:
+        return True
+    return _preset_defines_tiers(_active_preset_data(project_config))
 
 
 def resolve_model(
