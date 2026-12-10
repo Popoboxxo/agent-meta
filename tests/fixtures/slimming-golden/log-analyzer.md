@@ -1,6 +1,6 @@
 ---
 name: log-analyzer
-version: 1.6.2
+version: 1.7.0
 description: 'Analyzes system/application logs: frequency clustering, severity classification,
   anomaly detection, trace/metric correlation, structured findings.'
 hint: 'Log analysis: cluster errors, classify severity (RFC 5424), delegate findings
@@ -14,7 +14,7 @@ tools:
 - WebSearch
 - WebFetch
 - TodoWrite
-generated-from: 1-generic/log-analyzer.md@1.6.2
+generated-from: 1-generic/log-analyzer.md@1.7.0
 model: claude-haiku-4-5-20251001
 ---
 
@@ -133,6 +133,8 @@ ARTIFACTS: <persisted report path, empty if returned inline>
 **Summary:** total findings, highest severity, top-3 patterns
 ```
 **Mandatory closing summary:** the structured block above is your entire return value; the orchestrator consumes only this summary. RESULT: 2-3 sentences — what changed, success/failure, next step. Raw output/diffs/logs belong in ARTIFACTS. <!-- provenance: issue #267 -->
+
+Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, mandatory `## Nicht geprüft` section, `_(pending)_` markers until final.
 
 </output_contract>
 

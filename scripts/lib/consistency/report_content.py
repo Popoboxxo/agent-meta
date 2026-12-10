@@ -5,7 +5,8 @@ exactly like a finished report: same location, same headings, same file name.
 This check makes the difference machine-readable:
 
 * a status header in the first 20 lines (``> Status: WIP`` /
-  ``> Status: ABGESCHLOSSEN``, ``FINAL`` accepted as an alias),
+  ``> Status: ABGESCHLOSSEN``, ``DRAFT`` and ``FINAL`` accepted as documented
+  aliases),
 * the mandatory ``## Nicht geprüft`` / ``## Not verified`` section,
 * no leftover pending markers (``_(pending)_``, ``TODO``, ``TBD``,
   ``_(wird nach Abschluss befüllt)_``) in a report that claims to be final,
@@ -40,7 +41,7 @@ from .report import Finding, Severity
 # Public contract (Spec IC-1278-1 / IC-1278-2)
 # ---------------------------------------------------------------------------
 REPORT_STATUS_RE = re.compile(
-    r"(?im)^[ \t]*>?[ \t]*\**Status:\**[ \t]*\**?(WIP|ABGESCHLOSSEN|FINAL)\b"
+    r"(?im)^[ \t]*>?[ \t]*\**Status:\**[ \t]*\**?(WIP|ABGESCHLOSSEN|FINAL|DRAFT)\b"
 )
 
 PENDING_MARKERS: tuple[re.Pattern, ...] = (
@@ -70,6 +71,7 @@ _SKIP_NAMES = frozenset({"index.md", "readme.md"})
 #: A status header only counts inside this window (Spec IC-1278-1).
 _STATUS_WINDOW = 20
 
+#: ``DRAFT`` is the documented alias of ``WIP``, ``FINAL`` of ``ABGESCHLOSSEN``.
 _FINAL_STATUSES = frozenset({"ABGESCHLOSSEN", "FINAL"})
 
 #: Any ``Status:`` line (also an invalid value) -- only used to name the value

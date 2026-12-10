@@ -1,6 +1,6 @@
 ---
 name: app-lifecycle-governor
-version: 1.4.3
+version: 1.5.0
 description: 'App lifecycle governance: ownership/orphan audit, SLA validation, data
   classification, lifecycle stages, deprecation checks. Read-only recommendations.'
 hint: 'App inventory + lifecycle governance: ownership, orphan detection, SLA, data
@@ -12,7 +12,7 @@ tools:
 - Grep
 - Bash
 - TodoWrite
-generated-from: 1-generic/app-lifecycle-governor.md@1.4.3
+generated-from: 1-generic/app-lifecycle-governor.md@1.5.0
 model: claude-sonnet-5
 memory: project
 ---
@@ -103,6 +103,7 @@ ARTIFACTS: <report file path, or "none">
 ```
 
 Long reports → write the full report to `docs/audits/lifecycle-<YYYY-MM-DD>-<topic>.md` (kind: lifecycle), return path only. Raw evidence (logs, long tool output) stays on `.tmp/`; only the report artifact moves into the matrix.
+Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, mandatory `## Nicht geprüft` section, `_(pending)_` markers until final.
 **Mandatory closing summary:** the structured block above is your entire return value; the orchestrator consumes only this summary. RESULT: 2-3 sentences — what changed, success/failure, next step. Raw output/diffs/logs belong in ARTIFACTS. <!-- provenance: issue #267 -->
 
 </output_contract>

@@ -1,6 +1,6 @@
 ---
 name: template-template-auditor
-version: "1.0.0"
+version: "1.1.0"
 description: "Read-only framework-conformity audit of agent definitions: frontmatter, output contract, placeholders, delegation, override staleness. Reports file:line."
 hint: "Agenten-Definitionen prüfen — read-only, reportet Findings mit file:line"
 reference_standards:
@@ -136,6 +136,8 @@ NEXT: [priorisierter Fix-Schritt oder "no action"]
 value — the orchestrator consumes only this summary, never raw output. RESULT: compact summary
 (max 2-3 sentences) covering the audit result, the most severe finding, and the next step. Raw
 command output, diffs and logs never go into RESULT — they belong in ARTIFACTS (file paths).
+
+Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, mandatory `## Nicht geprüft` section, `_(pending)_` markers until final.
 
 </output_contract>
 

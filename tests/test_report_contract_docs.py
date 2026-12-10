@@ -1,12 +1,14 @@
 """Report-contract docs and template stay pinned to the implementation (#1278).
 
-Two drift guards:
+Three drift guards:
 
 * the shipped skeleton ``templates/reports/analysis-report.template.md`` must
-  itself satisfy the contract it documents (AC-1278.12), and
+  itself satisfy the contract it documents (AC-1278.12),
 * the lazy rule ``rules/1-generic/report-contract.md`` must stay registered in
   both channels (rules-presets ``lazy:`` block + the hand-maintained pointer
-  table) and must name the check ids it promises.
+  table) and must name the check ids it promises, and
+* every report-producing audit role (derived from ``config/role-defaults.yaml``
+  by output contract, AC-1278.15) must reference the rule in its template.
 
 Run: python3 -m pytest tests/test_report_contract_docs.py -q
 """
@@ -24,8 +26,36 @@ from lib.consistency.report_content import check_report_completeness
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RULE = REPO_ROOT / "rules" / "1-generic" / "report-contract.md"
 TEMPLATE = REPO_ROOT / "templates" / "reports" / "analysis-report.template.md"
+ROLE_DEFAULTS = REPO_ROOT / "config" / "role-defaults.yaml"
+GENERIC_AGENTS = REPO_ROOT / "agents" / "1-generic"
 RULES_PRESETS = REPO_ROOT / "config" / "rules-presets.yaml"
 USE_LAZY_RULES = REPO_ROOT / "rules" / "1-generic" / "use-lazy-rules.md"
+
+#: Output contracts whose producing role delivers a long-form analysis/audit
+#: report (Spec AC-1278.15). The contract ids are the taxonomy; the *roles*
+#: are always derived from role-defaults.yaml, never hardcoded.
+AUDIT_OUTPUT_CONTRACTS = frozenset({
+    "audit-findings-v1",
+    "audit-plan-v1",
+    "ai-security-audit-v1",
+    "dependency-audit-v1",
+    "lifecycle-audit-v1",
+    "log-analysis-v1",
+})
+
+
+def _audit_report_roles() -> set[str]:
+    """Roles whose declared output contract is an audit report."""
+    defaults = yaml.safe_load(ROLE_DEFAULTS.read_text(encoding="utf-8"))
+    roles = defaults.get("roles") or {}
+    return {
+        name
+        for name, role in roles.items()
+        if (
+            ((role or {}).get("handoff") or {}).get("output_contract")
+            in AUDIT_OUTPUT_CONTRACTS
+        )
+    }
 
 
 def test_template_exists_and_is_wip_skeleton():
@@ -58,6 +88,7 @@ def test_rule_exists_and_names_the_contract():
         # tests/test_report_content.py.
         "report.citation-",
         "_(pending)_",
+        "DRAFT",
         "templates/reports/analysis-report.template.md",
         "scripts/lib/consistency/report_content.py",
     ):
@@ -85,3 +116,19 @@ def test_standalone_cli_exposes_the_citation_flag():
     )
     assert result.returncode == 0, result.stderr
     assert "--check-citations" in result.stdout
+
+
+def test_audit_report_roles_reference_the_rule():
+    """AC-1278.15: the role set comes from config, each template names the rule."""
+    roles = _audit_report_roles()
+    assert roles, "role-defaults.yaml declares no audit output contract"
+
+    missing = sorted(
+        role for role in roles
+        if "report-contract" not in
+        (GENERIC_AGENTS / f"{role}.md").read_text(encoding="utf-8")
+    )
+    assert not missing, (
+        "audit-report roles do not reference the report-contract rule: "
+        f"{missing}"
+    )

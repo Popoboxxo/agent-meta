@@ -125,6 +125,8 @@ value — the orchestrator consumes only this summary, never raw output. RESULT:
 (max 2-3 sentences) covering the audit result, the most severe finding, and the next step. Raw
 command output, diffs and logs never go into RESULT — they belong in ARTIFACTS (file paths).
 
+Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, mandatory `## Nicht geprüft` section, `_(pending)_` markers until final.
+
 </output_contract>
 
 <constraints>

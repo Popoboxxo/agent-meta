@@ -1,6 +1,6 @@
 ---
 name: template-risk-based-audit-planner
-version: "1.1.0"
+version: "1.2.0"
 description: "Risk-based audit scoping: auditable area to objectives, risks, key controls and tests (RCM), with inherent/residual risk, scope, timing and resource plan."
 hint: "Plant risikobasierte Pruefungen und deren Umfang; prueft nicht selbst und behebt nichts."
 prompt_mode: modern
@@ -130,6 +130,8 @@ ARTIFACTS:     <written file paths: RCM, audit programme, planning memo>
 OPEN:          <what the inputs do not establish>
 ```
 {{CLOSING_SUMMARY_BLOCK}}
+
+Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, mandatory `## Nicht geprüft` section, `_(pending)_` markers until final.
 
 </output_contract>
 

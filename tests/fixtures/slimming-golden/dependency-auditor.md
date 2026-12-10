@@ -1,6 +1,6 @@
 ---
 name: dependency-auditor
-version: 1.7.2
+version: 1.8.0
 description: 'Supply-chain hygiene: SBOM analysis, license compatibility, version
   drift, deprecated packages. Categorizes findings by risk; not application security.'
 hint: 'Dependency audit: SBOM, license compatibility, version drift, outdated/vulnerable
@@ -13,7 +13,7 @@ tools:
 - Bash
 - WebFetch
 - TodoWrite
-generated-from: 1-generic/dependency-auditor.md@1.7.2
+generated-from: 1-generic/dependency-auditor.md@1.8.0
 model: claude-sonnet-5
 ---
 
@@ -145,6 +145,8 @@ ARTIFACTS: <audit report + SBOM paths, empty if returned inline>
 NEXT: [Feedback issue | Developer upgrade]
 ```
 **Mandatory closing summary:** the structured block above is your entire return value; the orchestrator consumes only this summary. RESULT: 2-3 sentences — what changed, success/failure, next step. Raw output/diffs/logs belong in ARTIFACTS. <!-- provenance: issue #267 -->
+
+Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, mandatory `## Nicht geprüft` section, `_(pending)_` markers until final.
 
 </output_contract>
 

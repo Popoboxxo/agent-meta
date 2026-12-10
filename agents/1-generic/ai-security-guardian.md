@@ -1,6 +1,6 @@
 ---
 name: template-ai-security-guardian
-version: "1.4.2"
+version: "1.5.0"
 description: "AI security risks: slopsquatting, fabricated IAM actions, insecure defaults, phantom endpoints, leaked training data. Read-only; complements security-auditor."
 hint: "AI security review: hallucinated deps, fabricated IAM, insecure defaults, brittle logic, phantom endpoints — static detection of AI-generated risk patterns, read-only"
 reference_standards:
@@ -109,6 +109,7 @@ ARTIFACTS: <report file path, or "none">
 ```
 
 Long reports → write the full report to `{{ARTIFACT_AUDITS_DIR}}/ai-security-<YYYY-MM-DD>-<topic>.md` (kind: ai-security), return path only. Raw evidence (logs, long tool output) stays on `{{TMP_SINK_PATH}}/`; only the report artifact moves into the matrix.
+Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, mandatory `## Nicht geprüft` section, `_(pending)_` markers until final.
 {{CLOSING_SUMMARY_BLOCK}}
 
 </output_contract>

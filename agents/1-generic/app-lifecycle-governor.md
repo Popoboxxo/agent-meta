@@ -1,6 +1,6 @@
 ---
 name: template-app-lifecycle-governor
-version: "1.4.3"
+version: "1.5.0"
 description: "App lifecycle governance: ownership/orphan audit, SLA validation, data classification, lifecycle stages, deprecation checks. Read-only recommendations."
 hint: "App inventory + lifecycle governance: ownership, orphan detection, SLA, data classification, deprecation plans — read-only findings"
 prompt_mode: modern
@@ -98,6 +98,7 @@ ARTIFACTS: <report file path, or "none">
 ```
 
 Long reports → write the full report to `{{ARTIFACT_AUDITS_DIR}}/lifecycle-<YYYY-MM-DD>-<topic>.md` (kind: lifecycle), return path only. Raw evidence (logs, long tool output) stays on `{{TMP_SINK_PATH}}/`; only the report artifact moves into the matrix.
+Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, mandatory `## Nicht geprüft` section, `_(pending)_` markers until final.
 {{CLOSING_SUMMARY_BLOCK}}
 
 </output_contract>
