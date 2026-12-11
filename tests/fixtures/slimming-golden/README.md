@@ -330,3 +330,27 @@ meta tokens, the `{{PYTEST_BASETEMP}}` token, `model:` pins, the normalization t
 and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or whitelist was weakened.
 The `_GOLDEN_CORPUS_SHA256` gate in `tests/test_project_context_injection_render.py`
 and the AC-T4 digest were rebaselined with the same reason.
+
+## Diff manifest — checkpointing PAL gate restore (2026-12-11)
+
+**Reason:** the checkpointing PAL gate (G1) restores the `41dd69ac` baseline text for every
+non-Opencode provider: the progress-report/checkpoint-writer variant is now gated on the
+provider capability instead of rendering unconditionally. The Claude orchestrator therefore
+renders the baseline checkpointing block again, so the two Claude orchestrator goldens were
+re-derived from the real render path (not hand-edited) with the documented inverse ports
+(frozen meta tokens `1.2.0-beta.2` / `2026-09-13`, the `{{PYTEST_BASETEMP}}` token, the
+`model:` pin via `_GOLDEN_MODEL_MAP`, the stripped `{{AUTO_COMMIT_BLOCK}}` tail).
+
+- `slimming-golden/orchestrator.md`: 612 -> 575 lines, 45187 -> 43280 bytes (-37 lines).
+- `compact-golden/orchestrator.md` (no README of its own): 505 -> 468 lines,
+  38352 -> 36445 bytes (-37 lines).
+
+Each diff is exactly the three checkpointing hunks (the BARRIER-trigger paragraph + writer
+table + CLI invocation collapse to the baseline paragraph; the `--progress-report` read
+sentence is removed; the progress-file paragraph returns to the conditional
+`CheckpointStore.save_checkpoint()` wording). No frontmatter pin, frozen meta token,
+`{{PYTEST_BASETEMP}}` token or `model:` pin changed, and `_GOLDEN_ROLE_COUNT` (58),
+the normalization table and every other golden are unchanged. No assertion or whitelist was
+weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were rebaselined with
+the same reason.
