@@ -204,12 +204,12 @@ pipeline_stages:
 - Produces: Entfernen von `AskUserQuestion` aus der finalen Frontmatter-Tool-Liste bei `ask_user_tool: false`, unabhängig vom tools-Modus und ohne WARNING; keine Entfernung bei `true`.
 - Consumes: tools-Mode-Block (`scripts/lib/provider_transform.py:850-899`), Whitelist-Validierung (`:870`), strip-fields-Block (`:901-904`).
 **Depends on:** AU-01 · **Parallel:** PG-D (mit AU-09)
-- [ ] Step 1: `test_ask_user_strip_matrix` schreiben: für einen false-Provider (KimiCode, `tools: keep`) und für alle Modi keep/skip/filter/map/remove ist `AskUserQuestion` nicht im Output; das Sync-Log enthält keine Warnung für diesen Token.
-- [ ] Step 2: `test_ask_user_token_kept_for_capable_provider` schreiben: für Claude/Opencode/Gemini bleibt der Token bei `ask_user_tool: true` erhalten.
-- [ ] Step 3: pytest → fail.
-- [ ] Step 4: Strip nach dem tools-Mode-Block und vor dem strip-fields-Block implementieren, gefüttert aus `has_ask_user_tool(provider)`.
-- [ ] Step 5: pytest → pass.
-- [ ] Step 6: Commit `feat: strip ask-user token for providers without capability`.
+- [x] Step 1: `test_ask_user_strip_matrix` schreiben: für einen false-Provider (KimiCode, `tools: keep`) und für alle Modi keep/skip/filter/map/remove ist `AskUserQuestion` nicht im Output; das Sync-Log enthält keine Warnung für diesen Token.
+- [x] Step 2: `test_ask_user_token_kept_for_capable_provider` schreiben: für Claude/Opencode/Gemini bleibt der Token bei `ask_user_tool: true` erhalten.
+- [x] Step 3: pytest → fail.
+- [x] Step 4: Strip nach dem tools-Mode-Block und vor dem strip-fields-Block implementieren, gefüttert aus `has_ask_user_tool(provider)`.
+- [x] Step 5: pytest → pass.
+- [x] Step 6: Commit `feat: strip ask-user token for providers without capability`.
 
 ### Task AU-09: Opencode-Permission und Gemini-Tool-Name-Map
 

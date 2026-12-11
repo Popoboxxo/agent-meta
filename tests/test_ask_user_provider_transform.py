@@ -1,0 +1,123 @@
+"""Ask-user capability strip and native mappings on the transform layer.
+
+Covers SPEC-ask-user-tool-2026-12-11 IC-1 on ``provider_transform``:
+a provider without ``ask_user_tool`` never receives the canonical
+``AskUserQuestion`` token in its final frontmatter tools -- in every tools
+mode (keep/skip/filter/map/remove) -- and the drop is silent (no WARNING:
+the token is capability-gated, not unknown). A capable provider keeps the
+token, the Gemini CLI surface renders its native tool name through the
+``tool-name-map`` and the Opencode permission maps the token to ``question``.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from scripts.lib.log import SyncLog
+from scripts.lib.provider_transform import transform_agent_content_for_provider
+from scripts.lib.providers import (
+    load_provider_capabilities,
+    load_providers_config,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+_AGENT_CONTENT = (
+    "---\n"
+    "name: template-orchestrator\n"
+    'version: "0.101.0"\n'
+    "description: old description\n"
+    "tools:\n"
+    "  - Read\n"
+    "  - AskUserQuestion\n"
+    "---\n"
+    "\n"
+    "Koordiniert alle Entwicklungsaufgaben.\n"
+    "Body-Ende.\n"
+)
+
+_CAPABLE = ("Claude", "Opencode", "Gemini")
+_MODES = ("keep", "skip", "filter", "map", "remove")
+_CAPABILITIES = load_provider_capabilities(REPO_ROOT)
+
+
+def _render(provider: str, *, mode: str | None = None,
+            project_config: dict | None = None):
+    """Render the synthetic orchestrator for one provider; return (text, log)."""
+    provider_config = load_providers_config(REPO_ROOT, project_config or {})
+    if mode is not None:
+        provider_config[provider]["agent-transform"]["tools-format"] = mode
+    log = SyncLog()
+    target_path = (
+        REPO_ROOT
+        / provider_config[provider].get("agents_dir", ".agents")
+        / "orchestrator.md"
+    )
+    text = transform_agent_content_for_provider(
+        _AGENT_CONTENT,
+        provider,
+        "orchestrator",
+        "orchestrator",
+        "desc",
+        "1-generic/orchestrator.md@0.101.0",
+        project_config or {},
+        REPO_ROOT,
+        REPO_ROOT,
+        target_path,
+        provider_config,
+        log,
+        provider_capabilities=_CAPABILITIES,
+    )
+    return text, log
+
+
+def _frontmatter(text: str) -> dict:
+    parsed = yaml.safe_load(text.split("---", 2)[1])
+    assert isinstance(parsed, dict)
+    return parsed
+
+
+def _tool_names(text: str) -> list:
+    """Frontmatter tool names, for both the list and the mapped object form."""
+    tools = _frontmatter(text).get("tools")
+    if isinstance(tools, dict):
+        return list(tools)
+    return list(tools or [])
+
+
+def _ask_user_warnings(log: SyncLog) -> list:
+    return [w for w in log.warnings if "AskUserQuestion" in w]
+
+
+# --- AU-08: silent capability strip ------------------------------------------
+
+@pytest.mark.parametrize("mode", _MODES)
+def test_ask_user_strip_matrix(mode):
+    """A false-capability provider loses the token in every tools mode, silently."""
+    text, log = _render("KimiCode", mode=mode)
+
+    assert "AskUserQuestion" not in _tool_names(text), (
+        f"tools mode {mode!r} leaked the ask-user token to a provider "
+        "without the ask_user_tool capability"
+    )
+    assert not _ask_user_warnings(log), (
+        "the capability strip must be silent (no WARNING for a "
+        f"capability-gated token): {log.warnings!r}"
+    )
+
+
+@pytest.mark.parametrize("provider", _CAPABLE)
+def test_ask_user_token_kept_for_capable_provider(provider):
+    """A true-capability provider keeps the token on its native surface."""
+    text, log = _render(provider)
+
+    assert not _ask_user_warnings(log), log.warnings
+    if provider == "Opencode":
+        # Opencode renders a permission map, not a tools list; the native
+        # mapping is asserted by
+        # test_opencode_permission_maps_ask_user_question_to_question.
+        assert "permission:" in text
+    else:
+        assert "AskUserQuestion" in _tool_names(text)

@@ -208,6 +208,54 @@ def _injected_dispatch_tool(
     return tool if isinstance(tool, str) and tool.strip() else None
 
 
+#: Canonical ask-user token in the template frontmatter (issue #1113, IC-1).
+_ASK_USER_TOKEN = 'AskUserQuestion'
+
+
+def _resolve_ask_user_capability(
+    provider: str,
+    caps: dict,
+    caps_provided: bool,
+    agent_meta_root: Path,
+) -> bool:
+    """Fail-safe ``ask_user_tool`` capability for the ask-user strip (IC-1).
+
+    Mirrors ``delegation_syntax.has_ask_user_tool``: only an explicit ``True``
+    grants the native token. When the caller passed no capability registry
+    (legacy direct calls), the registry on disk is read through the same
+    resolver; an unreadable registry degrades to ``False``.
+    """
+    if caps_provided:
+        return caps.get('ask_user_tool') is True
+    from .delegation_syntax import DelegationSyntaxEngine
+
+    try:
+        return DelegationSyntaxEngine(
+            config_dir=agent_meta_root / 'config',
+        ).has_ask_user_tool(provider)
+    except Exception:  # noqa: BLE001 - unreadable registry = no verified tool
+        return False
+
+
+def _strip_ask_user_token(content: str, token: str = _ASK_USER_TOKEN) -> str:
+    """Remove *token* from the frontmatter ``tools`` field.
+
+    The tools step can leave a YAML list (keep/skip/filter) or the mapped
+    object form (map). A missing field or another shape is returned unchanged.
+    """
+    fm = _parse_frontmatter_yaml(content)
+    tools = fm.get('tools')
+    if isinstance(tools, list):
+        kept = [t for t in tools if t != token]
+        if kept == tools:
+            return content
+        return _update_frontmatter_dict(content, {'tools': kept})
+    if isinstance(tools, dict) and token in tools:
+        kept = {name: value for name, value in tools.items() if name != token}
+        return _update_frontmatter_dict(content, {'tools': kept})
+    return content
+
+
 def _apply_tool_name_map(tools: list, tool_name_map: dict | None) -> list:
     """Translate Claude tool names to a provider vocabulary.
 
@@ -848,11 +896,19 @@ def _apply_agent_transform(
             content, {'subagents': sorted(set(_pool) - {role})})
 
     # --- 5. tools ---
+    _ask_user_capable = _resolve_ask_user_capability(
+        provider, _caps, _caps_provided, agent_meta_root,
+    )
     tools_format = spec.get('tools-format')
     tools_mode = tools_format if tools_format is not None else spec.get('tools', 'skip')
     if tools_mode != 'skip':
         _fm = _parse_frontmatter_yaml(content)
         _tools = _fm.get('tools')
+        # Ask-user capability (issue #1113, IC-1): the canonical token is
+        # capability-gated, not unknown. Drop it from the validation input so
+        # no WARNING is emitted for it, whatever the tools mode.
+        if isinstance(_tools, list) and not _ask_user_capable:
+            _tools = [t for t in _tools if t != _ASK_USER_TOKEN]
         if isinstance(_tools, list) and role == _primary_role:
             # Capability-declared worker-control tools of the primary role
             # (IC-1, #1176; e.g. Claude SendMessage/TaskStop). Data-driven from
@@ -897,6 +953,14 @@ def _apply_agent_transform(
                 )
         if tools_mode == 'remove':
             content = _remove_frontmatter_fields(content, ['tools'])
+
+    # --- 5b. ask-user capability strip (issue #1113, IC-1) ---
+    # Mode-independent: `skip` never enters the block above and `keep` keeps the
+    # original list, so the final frontmatter is authoritative. Silent by
+    # design -- the token is capability-gated, not unknown. No-op when the
+    # provider declares the native ask tool.
+    if not _ask_user_capable:
+        content = _strip_ask_user_token(content)
 
     # --- 6. strip frontmatter fields ---
     fields_to_strip = spec.get('strip-fields')
