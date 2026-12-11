@@ -442,3 +442,28 @@ def test_background_dispatch_providers_declare_no_barrier():
             f"provider '{provider}' is background-always but declares "
             "barrier_collect: true — contradictory contract (issue #1426)"
         )
+
+
+# ---------------------------------------------------------------------------
+# Progress-report gate of the checkpointing snippet (#1279)
+# ---------------------------------------------------------------------------
+
+#: The two complementary PAL keys around the checkpointing prose. PAL has no
+#: {{else}}, so exactly one of them is "true" for every provider: Opencode
+#: renders the expanded progress-report text, everyone else the baseline.
+_PROGRESS_REPORT_KEYS = ("progress_report", "progress_report_baseline")
+
+
+def test_every_provider_declares_exactly_one_progress_report_variant():
+    """Guard: no provider may render both or neither checkpointing variant."""
+    engine = DelegationSyntaxEngine()
+    registry = engine.syntax_registry.get("delegation_syntax") or {}
+    assert registry, "delegation-syntax.yaml is empty or unreadable"
+    for provider, block in registry.items():
+        declared = [
+            key for key in _PROGRESS_REPORT_KEYS if (block or {}).get(key) == "true"
+        ]
+        assert len(declared) == 1, (
+            f"provider '{provider}' declares {declared or 'no'} progress-report "
+            f"variant(s) as true — exactly one of {_PROGRESS_REPORT_KEYS} is required"
+        )

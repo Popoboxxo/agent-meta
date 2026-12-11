@@ -131,7 +131,7 @@ OPEN:          <what the inputs do not establish>
 ```
 {{CLOSING_SUMMARY_BLOCK}}
 
-Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, mandatory `## Nicht geprüft` section, `_(pending)_` markers until final.
+{{REPORT_SHAPE_BLOCK}}
 
 </output_contract>
 
