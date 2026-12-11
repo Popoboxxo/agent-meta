@@ -173,13 +173,13 @@ pipeline_stages:
 - Produces: `render_relay_block(question: dict) -> str`; `render_prose(question: dict) -> str`; `parse_relay_block(text: str) -> dict | None`; `classify_native_result(result: dict | None) -> str` mit `"ok"`, `"denied"`, `"auto-dismissed"`, `"empty"`.
 - Consumes: `normalize`/`validate` (AU-05).
 **Depends on:** AU-05 · **Parallel:** keine
-- [ ] Step 1: `test_render_relay_block_is_fenced_and_complete` (Header, Frage, nummerierte Optionen, `recommended:`, `abort: true`) und `test_render_prose_has_last_resort_label` schreiben.
-- [ ] Step 2: `test_parse_relay_block_valid_block`, `test_parse_relay_block_rejects_missing_header`, `test_parse_relay_block_rejects_option_count`, `test_parse_relay_block_rejects_bad_recommended`, `test_parse_relay_block_rejects_second_block` und `test_parse_relay_block_masks_content` (Zeilenumbrüche zu Leerzeichen, Backticks maskiert) schreiben.
-- [ ] Step 3: `test_classify_native_result_values` schreiben: `ok` bei mindestens einer nicht-leeren Antwort; `denied` bei Permission/Refusal; `auto-dismissed` bei Rückkehr ohne Antwort; `empty` bei leerer Antwortliste und bei `None`.
-- [ ] Step 4: pytest → fail.
-- [ ] Step 5: vier Funktionen implementieren; `render_relay_block` liefert exakt das Format aus Spec §6.4 ohne `HANDOFF_STATE`-Zeile.
-- [ ] Step 6: pytest → pass.
-- [ ] Step 7: Commit `feat: render and parse ask-user relay blocks`.
+- [x] Step 1: `test_render_relay_block_is_fenced_and_complete` (Header, Frage, nummerierte Optionen, `recommended:`, `abort: true`) und `test_render_prose_has_last_resort_label` schreiben.
+- [x] Step 2: `test_parse_relay_block_valid_block`, `test_parse_relay_block_rejects_missing_header`, `test_parse_relay_block_rejects_option_count`, `test_parse_relay_block_rejects_bad_recommended`, `test_parse_relay_block_rejects_second_block` und `test_parse_relay_block_masks_content` (Zeilenumbrüche zu Leerzeichen, Backticks maskiert) schreiben.
+- [x] Step 3: `test_classify_native_result_values` schreiben: `ok` bei mindestens einer nicht-leeren Antwort; `denied` bei Permission/Refusal; `auto-dismissed` bei Rückkehr ohne Antwort; `empty` bei leerer Antwortliste und bei `None`.
+- [x] Step 4: pytest → fail.
+- [x] Step 5: vier Funktionen implementieren; `render_relay_block` liefert exakt das Format aus Spec §6.4 ohne `HANDOFF_STATE`-Zeile.
+- [x] Step 6: pytest → pass.
+- [x] Step 7: Commit `feat: render and parse ask-user relay blocks`.
 
 ### Task AU-07: Orchestrator-Guide und Frontmatter-Token
 

@@ -141,3 +141,24 @@ def test_validate_single_question_only():
 
     assert ask_user.validate(_question(questions=[_question(), second])) != []
     assert ask_user.validate(_question(question=["first", "second"])) != []
+
+
+# --- classify_native_result ---------------------------------------------------
+
+def test_classify_native_result_values():
+    classify = ask_user.classify_native_result
+
+    # ok = at least one non-empty answer
+    assert classify({"answers": ["Staging"]}) == "ok"
+    assert classify({"answer": "Staging"}) == "ok"
+    # denied = permission/refusal
+    assert classify({"status": "denied"}) == "denied"
+    assert classify({"status": "refusal"}) == "denied"
+    assert classify({"denied": True}) == "denied"
+    # auto-dismissed = tool returned without an answer
+    assert classify({}) == "auto-dismissed"
+    assert classify({"answers": None}) == "auto-dismissed"
+    # empty = answered without content, and None
+    assert classify({"answers": []}) == "empty"
+    assert classify({"answer": ""}) == "empty"
+    assert classify(None) == "empty"
