@@ -133,6 +133,11 @@ _FALSE_DEFAULT_CONDITIONALS: frozenset[str] = frozenset({
     # the established fail-safe sentinel posture for renders that do not wire
     # _build_provider_vars (see the strip registration comment below).
     "GIT_PAYLOAD_ATTRIBUTION",
+    # Ask-user surface (issue #1113): opt-in render states. An absent value
+    # must read INACTIVE so an unwired render keeps the policy-only baseline
+    # (no native-tool guide) and no relay guide leaks into a shared artifact.
+    "ASK_USER_TOOL_ENABLED",
+    "ASK_USER_RELAY_ENABLED",
 }) | _MODEL_ROUTING_CONDITIONAL_FLAGS
 
 #: The four boolean topology flags as a static set. The strip helper builds
@@ -909,7 +914,7 @@ def strip_inactive_conditional_blocks(text: str, variables: dict) -> str:
     """
     conditional_vars = {k for k in variables if (k.startswith("DOD_") or k in ("SE_ENABLED", "VALIDATOR_ENABLED", "QUALITY_PIPELINES_ENABLED", "DEVELOPER_TIERS_ENABLED", "EFFORT_ESTIMATOR_ENABLED", "WEB_PROJECT_ENABLED", "KNOWLEDGE_ENGINE_ENABLED")) and k != "DOD_PRESET"}
     conditional_vars.update({k for k in variables if k.startswith("PIPELINE_") and k.endswith("_ENABLED")})
-    conditional_vars.update({k for k in variables if k in ("ORCHESTRATOR_ENABLED", "ORCHESTRATOR_STRICT", "DIRECT_DISPATCH_ENABLED", "UNKNOWN_FALLBACK_ASK_USER", "UNKNOWN_FALLBACK_META_FEEDBACK", "UNKNOWN_FALLBACK_MAIN_CHAT", "A2A_PROTOCOL_ENABLED", "ORCHESTRATOR_OUTCOME_CACHING", "CHECKPOINTING_ENABLED", "NATIVE_EXTENSIONS_ENABLED", "NATIVE_EXTENSIONS_WHITELIST_ACTIVE", "ANALYSIS_ENABLED", "FILE_BASED_AGENTS", "AUTO_COMMIT_ENABLED", "PROGRESS_CHAT_PUSH_ENABLED", "WORKER_CONTROL_ENABLED", "SPEC_PLAN_WORKFLOW_ENABLED", "SPEC_PLAN_APPROVAL_DELEGATED", "ROUTE_INTENT_CALLABLE", "SUBAGENT_BACKGROUND_ALWAYS")})
+    conditional_vars.update({k for k in variables if k in ("ORCHESTRATOR_ENABLED", "ORCHESTRATOR_STRICT", "DIRECT_DISPATCH_ENABLED", "UNKNOWN_FALLBACK_ASK_USER", "UNKNOWN_FALLBACK_META_FEEDBACK", "UNKNOWN_FALLBACK_MAIN_CHAT", "A2A_PROTOCOL_ENABLED", "ORCHESTRATOR_OUTCOME_CACHING", "CHECKPOINTING_ENABLED", "NATIVE_EXTENSIONS_ENABLED", "NATIVE_EXTENSIONS_WHITELIST_ACTIVE", "ANALYSIS_ENABLED", "FILE_BASED_AGENTS", "AUTO_COMMIT_ENABLED", "PROGRESS_CHAT_PUSH_ENABLED", "WORKER_CONTROL_ENABLED", "SPEC_PLAN_WORKFLOW_ENABLED", "SPEC_PLAN_APPROVAL_DELEGATED", "ROUTE_INTENT_CALLABLE", "SUBAGENT_BACKGROUND_ALWAYS", "ASK_USER_TOOL_ENABLED", "ASK_USER_RELAY_ENABLED")})
     # IC-05: mutually-exclusive runtime-gate tiers are strippable conditionals.
     conditional_vars.update({"GATE_ENFORCED", "GATE_PARTIAL", "GATE_ADVISORY", "GATE_NEUTRAL"})
     # IC-03: the opt-in context-profile flag. Whitelisted so profile

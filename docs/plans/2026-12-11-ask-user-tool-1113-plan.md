@@ -130,14 +130,14 @@ pipeline_stages:
 - Produces: `provider_vars`-Keys `ASK_USER_TOOL_ENABLED` (`true`/`false`), `ASK_USER_TOOL_NAME` (String, leer ohne Mapping), `ASK_USER_MAX_OPTIONS` (`str(min(5, max_options))`, Fallback `4`), `ASK_USER_RELAY_ENABLED` (`true` in jedem Provider-Render); Registrierung von `ASK_USER_TOOL_ENABLED` und `ASK_USER_RELAY_ENABLED` in `_FALSE_DEFAULT_CONDITIONALS`; Standalone-Werte `false`, leerer String, `4`, `false`; vier Einträge in der Platzhalter-Allowlist.
 - Consumes: `has_ask_user_tool` (AU-02); `provider-tools.yaml`-Mapping (AU-01); `_FALSE_DEFAULT_CONDITIONALS` (`scripts/lib/variables.py:104-136`); Standalone-Muster `ROUTE_INTENT_CALLABLE` (`scripts/lib/standalone.py:207-211`); Allowlist `scripts/lib/consistency/placeholders.py:110`.
 **Depends on:** AU-02 · **Parallel:** PG-B (mit AU-04)
-- [ ] Step 1: `test_provider_vars_for_ask_user_capable_provider` schreiben: Claude rendert `ASK_USER_TOOL_ENABLED=true`, `ASK_USER_TOOL_NAME=AskUserQuestion`, `ASK_USER_MAX_OPTIONS=4`, `ASK_USER_RELAY_ENABLED=true`.
-- [ ] Step 2: `test_provider_vars_for_incapable_provider` schreiben: KimiCode rendert `ASK_USER_TOOL_ENABLED=false`, `ASK_USER_TOOL_NAME` leer, `ASK_USER_MAX_OPTIONS=4`, `ASK_USER_RELAY_ENABLED=true`.
-- [ ] Step 3: `test_relay_flag_independent_of_tool_flag` und `test_ask_user_flags_registered_as_false_default` schreiben.
-- [ ] Step 4: `test_standalone_ask_user_flags_all_inactive` schreiben: der provider-neutrale Render enthält keinen `ask-user`-Block und kein `AskUserQuestion`.
-- [ ] Step 5: pytest → fail.
-- [ ] Step 6: `provider_vars` erweitern, `_FALSE_DEFAULT_CONDITIONALS` ergänzen, `standalone.py` belegen, Platzhalter allowlisten.
-- [ ] Step 7: pytest → pass; `python3 scripts/sync.py --render-standalone` erzeugt keine Diff in `standalone/agents/orchestrator.md`; `python scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 8: Commit `feat: expose ask-user template flags`.
+- [x] Step 1: `test_provider_vars_for_ask_user_capable_provider` schreiben: Claude rendert `ASK_USER_TOOL_ENABLED=true`, `ASK_USER_TOOL_NAME=AskUserQuestion`, `ASK_USER_MAX_OPTIONS=4`, `ASK_USER_RELAY_ENABLED=true`.
+- [x] Step 2: `test_provider_vars_for_incapable_provider` schreiben: KimiCode rendert `ASK_USER_TOOL_ENABLED=false`, `ASK_USER_TOOL_NAME` leer, `ASK_USER_MAX_OPTIONS=4`, `ASK_USER_RELAY_ENABLED=true`.
+- [x] Step 3: `test_relay_flag_independent_of_tool_flag` und `test_ask_user_flags_registered_as_false_default` schreiben.
+- [x] Step 4: `test_standalone_ask_user_flags_all_inactive` schreiben: der provider-neutrale Render enthält keinen `ask-user`-Block und kein `AskUserQuestion`.
+- [x] Step 5: pytest → fail.
+- [x] Step 6: `provider_vars` erweitern, `_FALSE_DEFAULT_CONDITIONALS` ergänzen, `standalone.py` belegen, Platzhalter allowlisten.
+- [x] Step 7: pytest → pass; `python3 scripts/sync.py --render-standalone` erzeugt keine Diff in `standalone/agents/orchestrator.md`; `python scripts/sync.py --dry-run` fehlerfrei.
+- [x] Step 8: Commit `feat: expose ask-user template flags`.
 
 ### Task AU-04: `ask_user_tool` aus dem Hook-Tool-Vokabular ausschließen
 
