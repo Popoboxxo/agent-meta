@@ -159,12 +159,12 @@ pipeline_stages:
 - Produces: Konstanten `HEADER_MAX = 12`, `QUESTION_MAX = 500`, `LABEL_MAX = 80`, `DESCRIPTION_MAX = 200`, `MIN_OPTIONS = 2`, `MAX_OPTIONS = 5`; `normalize(question: dict) -> dict`; `validate(question: dict) -> list[str]`.
 - Consumes: keine; nur Stdlib.
 **Depends on:** keine · **Parallel:** PG-C (mit AU-06)
-- [ ] Step 1: Tests `test_normalize_fills_defaults` (abort True, multi_select False, allow_free_text False, recommended None), `test_normalize_trims_strings` und `test_normalize_rejects_invalid_core` (`ValueError` bei fehlendem `header` oder fehlender `question`) schreiben.
-- [ ] Step 2: Tests `test_validate_header_required_and_max_12`, `test_validate_question_range`, `test_validate_options_2_to_5`, `test_validate_label_and_description_limits`, `test_validate_recommended_one_based_or_null`, `test_validate_abort_is_boolean` und `test_validate_single_question_only` schreiben; `validate` gibt eine leere Liste genau für gültige Objekte zurück.
-- [ ] Step 3: pytest → fail.
-- [ ] Step 4: `normalize` und `validate` implementieren; Limits 500/80/200 im Docstring als Design-Entscheidungen (Kontext-Budget), getrennt von nativen Limits.
-- [ ] Step 5: pytest → pass.
-- [ ] Step 6: Commit `feat: add ask-user question module`.
+- [x] Step 1: Tests `test_normalize_fills_defaults` (abort True, multi_select False, allow_free_text False, recommended None), `test_normalize_trims_strings` und `test_normalize_rejects_invalid_core` (`ValueError` bei fehlendem `header` oder fehlender `question`) schreiben.
+- [x] Step 2: Tests `test_validate_header_required_and_max_12`, `test_validate_question_range`, `test_validate_options_2_to_5`, `test_validate_label_and_description_limits`, `test_validate_recommended_one_based_or_null`, `test_validate_abort_is_boolean` und `test_validate_single_question_only` schreiben; `validate` gibt eine leere Liste genau für gültige Objekte zurück.
+- [x] Step 3: pytest → fail.
+- [x] Step 4: `normalize` und `validate` implementieren; Limits 500/80/200 im Docstring als Design-Entscheidungen (Kontext-Budget), getrennt von nativen Limits.
+- [x] Step 5: pytest → pass.
+- [x] Step 6: Commit `feat: add ask-user question module`.
 
 ### Task AU-06: Relay-/Prosa-Formate und Native-Result-Klassifikation
 
