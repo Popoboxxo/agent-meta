@@ -205,3 +205,17 @@ checkpointing PAL gate restore both apply after the merge. The equality-compared
 orchestrator goldens already match the merged `render_orchestrator` output
 (re-verified; no golden body was edited), so only the AC-T4 fixture-tree digest
 advances to the merged bytes. No `schema-property-paths.json` entry moved.
+
+Rebaseline (#1113 ask-user guide, 2026-12-11): template 8.16.0 -> 8.17.0
+(Minor: new optional, gated ask-user guide) adds the `AskUserQuestion`
+frontmatter token and two `ASK_USER_*`-gated guide blocks. The three
+equality-compared orchestrator goldens (`orchestrator.declared-primary.md`,
+`orchestrator.declared-subagent.md`, `orchestrator.derived-primary.opencode.md`)
+were regenerated via `render_orchestrator`; the diff is exactly the release pins
+(`version`/`generated-from`, plus the Opencode provenance comment), the
+`AskUserQuestion` tool line and the guide (Opencode renders the native name
+`question`). The masked-baseline comparisons
+(`orchestrator.unset-derived-subagent.*`) keep their frozen 8.11.1 pins and are
+untouched; the tests strip the topology-independent guide and the tool line as
+post-baseline deviations.
+

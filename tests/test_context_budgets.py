@@ -424,6 +424,10 @@ _PROVIDERS = ALL_PROVIDERS
 # component and aggregate pins agree (the orchestrator pins already matched).
 # The #1514 near-cap acknowledgement is raised to the measured Codex entry file
 # (see NEAR_CAP_CODEX_ENTRY_BYTES).
+# RE-PIN (#1113, ask-user guide): the orchestrator template gained the gated
+# ask-user guide; only Opencode/orchestrator crossed its 4 KB tolerance
+# (40108 -> 41581, measured with `scripts/measure_context_repin.py`). Every
+# other reported deviation stayed within tolerance and is not re-pinned here.
 _IST_FULL: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 663496, "entry-file": 2573, "harness-roster": 634829, "orchestrator": 38349, "rules": 26094},
     "Codex": {"always-loaded": 661473, "entry-file": 32683, "harness-roster": 628790, "orchestrator": 38286},
@@ -432,7 +436,7 @@ _IST_FULL: Dict[str, Dict[str, int]] = {
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 45766},
     "KimiCode": {"always-loaded": 668721, "entry-file": 32696, "harness-roster": 636025, "orchestrator": 38898},
     "Mammouth": {"always-loaded": 663891, "entry-file": 32693, "harness-roster": 631198, "orchestrator": 37269},
-    "Opencode": {"always-loaded": 666908, "entry-file": 33615, "harness-roster": 633293, "orchestrator": 40108},
+    "Opencode": {"always-loaded": 666908, "entry-file": 33615, "harness-roster": 633293, "orchestrator": 41581},
     "ZCode": {"always-loaded": 666590, "entry-file": 33595, "harness-roster": 632995, "orchestrator": 37537},
 }
 
@@ -773,6 +777,9 @@ def test_ac07_missing_ceiling_is_a_violation():
 # `scripts/measure_context_repin.py --profile compact`, never extrapolated. Every
 # reported deviation is re-pinned so component and aggregate pins agree; the
 # orchestrator pins already matched.
+# RE-PIN (#1113, same cause as `_IST_FULL`): Opencode/orchestrator
+# 37748 -> 39221 (`scripts/measure_context_repin.py --profile compact`);
+# every other reported deviation stays within tolerance.
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 661068, "entry-file": 2523, "harness-roster": 632451, "orchestrator": 35959, "rules": 26094},
     "Codex": {"always-loaded": 630780, "entry-file": 4467, "harness-roster": 626313, "orchestrator": 35797},
@@ -781,7 +788,7 @@ _IST_COMPACT: Dict[str, Dict[str, int]] = {
     "Gemini": {"always-loaded": 12008, "entry-file": 12008, "orchestrator": 39091},
     "KimiCode": {"always-loaded": 638085, "entry-file": 4477, "harness-roster": 633608, "orchestrator": 36469},
     "Mammouth": {"always-loaded": 633297, "entry-file": 4475, "harness-roster": 628822, "orchestrator": 34881},
-    "Opencode": {"always-loaded": 636338, "entry-file": 5393, "harness-roster": 630945, "orchestrator": 37748},
+    "Opencode": {"always-loaded": 636338, "entry-file": 5393, "harness-roster": 630945, "orchestrator": 39221},
     "ZCode": {"always-loaded": 635954, "entry-file": 5380, "harness-roster": 630574, "orchestrator": 35104},
 }
 

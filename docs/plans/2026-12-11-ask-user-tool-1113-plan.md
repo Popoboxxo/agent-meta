@@ -232,11 +232,11 @@ pipeline_stages:
 - Produces: aktualisierte Golden-Dateien für den um Version und Guide veränderten Orchestrator; unveränderter Standalone-Golden.
 - Consumes: dokumentierte Rebaseline-Generatoren der jeweiligen Suiten.
 **Depends on:** AU-07, AU-09 · **Parallel:** keine
-- [ ] Step 1: Betroffene Tests laufen lassen und die Diffs je Golden begründen (Version, zwei Guide-Absätze, Provider-Toolname).
-- [ ] Step 2: Goldens ausschließlich mit dem dokumentierten Generator neu erzeugen, nicht per Handedit.
-- [ ] Step 3: `tests/fixtures/ac01-baseline/hashes.json` über den dokumentierten AC-01-Rebaseline-Pfad erneuern und `AC01_EXCEPTIONS` nur für orchestrator-spezifische Muster prüfen.
-- [ ] Step 4: `python3 -m pytest tests/test_standalone_render.py tests/test_orchestrator_compact_sections.py tests/test_orchestrator_topology_render_parity.py -q --basetemp=/var/tmp/agent-meta-pytest` → pass.
-- [ ] Step 5: Commit `test: rebaseline ask-user render goldens` mit den Rebaseline-Gründen im Body.
+- [x] Step 1: Betroffene Tests laufen lassen und die Diffs je Golden begründen (Version, zwei Guide-Absätze, Provider-Toolname).
+- [x] Step 2: Goldens ausschließlich mit dem dokumentierten Generator neu erzeugen, nicht per Handedit.
+- [x] Step 3: `tests/fixtures/ac01-baseline/hashes.json` über den dokumentierten AC-01-Rebaseline-Pfad erneuern und `AC01_EXCEPTIONS` nur für orchestrator-spezifische Muster prüfen.
+- [x] Step 4: `python3 -m pytest tests/test_standalone_render.py tests/test_orchestrator_compact_sections.py tests/test_orchestrator_topology_render_parity.py -q --basetemp=/var/tmp/agent-meta-pytest` → pass.
+- [x] Step 5: Commit `test: rebaseline ask-user render goldens` mit den Rebaseline-Gründen im Body.
 
 ### Task AU-11: Szenario 112
 

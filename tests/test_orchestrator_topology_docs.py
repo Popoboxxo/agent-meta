@@ -1216,6 +1216,7 @@ from test_orchestrator_topology_effective_flags import (  # noqa: E402
     _UNSET,
     _provenance_pins,
     _split_frontmatter,
+    _strip_ask_user_guide,
     render_orchestrator,
 )
 
@@ -1271,7 +1272,9 @@ _UNCONDITIONAL_AFTER_BASELINE = (
 
 
 def _without_unconditional_after_baseline(text: str) -> str:
-    return text.replace("\n\n" + _UNCONDITIONAL_AFTER_BASELINE, "")
+    return _strip_ask_user_guide(
+        text.replace("\n\n" + _UNCONDITIONAL_AFTER_BASELINE, "")
+    )
 
 
 def test_derived_primary_render_matches_intentional_golden(tmp_path):

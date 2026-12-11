@@ -20,7 +20,7 @@ permissions:
   resource: '*'
   effect: allow
 ---
-<!-- agent-meta-provenance: version=8.16.0 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.16.0 -->
+<!-- agent-meta-provenance: version=8.17.0 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.17.0 -->
 
 > **Extension:** If `.opencode/3-project/am-orchestrator-ext.md` exists → read and apply immediately.
 
@@ -531,6 +531,32 @@ After 2 failures on the same intent → ask user for clarification.
 1. Max 1 clarifying question
 2. Fallback: ask-user via `main_chat` → meta-feedback → main-chat
 3. Never execute, guess, or abort on your own.
+
+**Frage-Tool:** Bietet die Session das native Tool `question`, nutze es zuerst (max. 4 Optionen, genau eine Frage pro Aufruf). Wird es nicht angeboten (z. B. in Subagent-Position), versuche es nicht, sondern nutze sofort den Relay-Block. Antwortet es `denied`, `auto-dismissed` oder leer: genau einmal degradieren, kein Retry, kein Warten, keine Antwort erfinden.
+**Frage-Guide (Relay/Prosa), wenn du den Nutzer etwas fragen musst:**
+Kanonisches Frage-Objekt: `header` (Pflicht, max. 12 Zeichen), `question` (max. 500), 2–5 `options` mit `label` (max. 80) und `description` (max. 200), `recommended` (1-basierter Index oder `null`), `abort` (Boolean), `multi_select`/`allow_free_text` nur opt-in (Default `false`). Genau eine Frage pro Gate.
+Relay-Format (fenced, als Text im Turn):
+```ask-user
+header: <max. 12>
+question: <eine Zeile>
+option 1: <label> :: <description>
+option 2: <label> :: <description>
+recommended: <index>
+multi_select: false
+allow_free_text: false
+abort: true
+```
+Der Relay-Block beendet den Turn mit `HANDOFF_STATE: waiting`; die Antwort kommt als neue Nutzer-Nachricht. Nie im selben Turn auf eine Antwort warten (kein Polling, kein Sleep).
+Prosa nur als LAST RESORT, wenn kein Antwortkanal verfügbar ist:
+```text
+[ASK-USER — LAST RESORT: kein Antwortkanal verfügbar]
+Kurzthema: <header>
+Frage: <...>
+1. <label> — <description>
+2. <label> — <description>
+Empfohlen: <index>
+Antworte mit der Nummer oder "abbrechen".
+```
 
 **Fail-closed named-role dispatch:** Resolve every dispatch target from `routing.rules`/`name_index`. If a named role is not available in the runtime, escalate to `main_chat` — never silently downgrade to `general` or another substitute role, and never dispatch without a resolved target.
 ## 12. Few-shot patterns
