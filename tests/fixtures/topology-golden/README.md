@@ -186,3 +186,22 @@ regenerated via `render_orchestrator`; the diff is exactly the release pins
 (`version`/`generated-from`, plus the Opencode provenance comment). The masked-baseline
 comparisons (`orchestrator.unset-derived-subagent.*`) keep their frozen 8.11.1 pins and
 are untouched.
+
+Rebaseline (checkpointing PAL gate restore, 2026-12-11): the PAL gate restores the
+`41dd69ac` baseline checkpointing text for every non-Opencode provider, so the two
+Claude orchestrator fixtures were regenerated via `render_orchestrator` (never
+hand-edited):
+- `orchestrator.declared-primary.md`: 618 -> 581 lines, 46243 -> 44336 bytes.
+- `orchestrator.declared-subagent.md`: 618 -> 581 lines, 46221 -> 44314 bytes.
+
+The diff is exactly the three checkpointing hunks (BARRIER trigger + writer table +
+concrete `--checkpoint` CLI collapse to the baseline paragraph, the `--progress-report`
+read sentence removed, the progress-file paragraph back to the conditional
+`CheckpointStore.save_checkpoint()` wording) -- 37 lines removed each, no other body
+line, no provenance pin and no `schema-property-paths.json` entry moved.
+
+Rebaseline (post-merge re-pin, 2026-12-11): OMR-10 §4a (8.16.0) and the
+checkpointing PAL gate restore both apply after the merge. The equality-compared
+orchestrator goldens already match the merged `render_orchestrator` output
+(re-verified; no golden body was edited), so only the AC-T4 fixture-tree digest
+advances to the merged bytes. No `schema-property-paths.json` entry moved.

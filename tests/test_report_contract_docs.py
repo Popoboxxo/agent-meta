@@ -22,6 +22,7 @@ from pathlib import Path
 import yaml
 
 from lib.consistency.report_content import check_report_completeness
+from lib.standalone import resolve_block_snippets
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RULE = REPO_ROOT / "rules" / "1-generic" / "report-contract.md"
@@ -125,8 +126,10 @@ def test_audit_report_roles_reference_the_rule():
 
     missing = sorted(
         role for role in roles
-        if "report-contract" not in
-        (GENERIC_AGENTS / f"{role}.md").read_text(encoding="utf-8")
+        if "report-contract" not in resolve_block_snippets(
+            (GENERIC_AGENTS / f"{role}.md").read_text(encoding="utf-8"),
+            REPO_ROOT,
+        )
     )
     assert not missing, (
         "audit-report roles do not reference the report-contract rule: "
