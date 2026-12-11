@@ -1,0 +1,59 @@
+agent-meta-version: 0.101.0
+ai-providers:
+- Claude
+- Opencode
+dod-preset: rapid-prototyping
+platforms: []
+roles:
+- orchestrator
+- developer
+# SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07 (AC-15/AC-20): the Opencode pin
+# must win over inheritance, so inheritance is explicitly off for it.
+model-inherit-main-chat:
+  Opencode: false
+orchestrator:
+  # Global switch: both providers render the advisory §4a section.
+  model-routing: orchestrator-decides
+  provider-overrides:
+    Opencode:
+      # Concrete pin: only the provider scope accepts a model ID.
+      model: opencode-go/kimi-k3
+      # Pool = free only: tiers and preferred are switched off, free stays on.
+      ignore-tiers: true
+      ignore-free: false
+      ignore-preferred: true
+      free-models:
+        - model: opencode-go/deepseek-v4.1-flash
+          best_for: "Schnelle Routine-Tasks, einfache Bugfixes"
+        - opencode-go/qwen3.7-plus
+      preferred-models:
+        - model: opencode-go/deepseek-v4-pro
+          best_for: "Komplexe Architektur, Security-Reviews"
+    Claude:
+      # No ignore override for Claude: all three sources stay active.
+      ignore-tiers: false
+      free-models:
+        - model: claude-haiku-5-5
+          best_for: "Schnelle Routine-Tasks"
+      preferred-models:
+        - model: claude-opus-5-5
+          best_for: "Komplexe Architektur"
+project:
+  name: scenario-orchestrator-model-routing
+  prefix: s109
+  short: orchestrator-model-routing
+variables:
+  PROJECT_NAME: scenario-orchestrator-model-routing
+  PROJECT_DESCRIPTION: Orchestrator model routing pool, pin and loud degradation.
+  PROJECT_GOAL: Verify per-provider pool rendering, the orchestrator pin and the degradation note.
+  GIT_PLATFORM: GitHub
+  GIT_REMOTE_URL: https://github.com/example/scenario-orchestrator-model-routing
+  GIT_MAIN_BRANCH: main
+rules-preset: default
+speech-mode: full
+tier-preset: Normal
+se-focus: false
+max-parallel-agents: 2
+conventions-preset: default
+debug-mode: false
+allow-committed-secrets: false
