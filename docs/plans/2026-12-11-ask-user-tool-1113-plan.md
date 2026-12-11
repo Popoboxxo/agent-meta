@@ -245,11 +245,11 @@ pipeline_stages:
 - Produces: Szenario `112-ask-user-tool` mit Providern Claude, Opencode, Gemini, KimiCode; Assert prüft Native-Guide bei den drei true-Providern, kein `AskUserQuestion` bei KimiCode, Relay-Absatz bei allen vier und den Gemini-Toolnamen `ask_user`.
 - Consumes: Szenario-Konvention `tests/scenarios/registry.md:14-25`; Implementierung AU-07..AU-09.
 **Depends on:** AU-10 · **Parallel:** keine
-- [ ] Step 1: `configs/112-ask-user-tool.project.yaml` mit den vier Providern, `roles: [orchestrator, developer]` und aktivierten Hooks anlegen.
-- [ ] Step 2: `asserts/112-ask-user-tool.sh` schreiben, `chmod +x`, mit `REPO_ROOT` und `$1` als Temp-Dir.
-- [ ] Step 3: Katalogzeile in `tests/scenarios/registry.md` ergänzen.
-- [ ] Step 4: `SCENARIO_PROFILE=dev tests/scenarios/run.sh 112` → PASS.
-- [ ] Step 5: Commit `test: add ask-user scenario`.
+- [x] Step 1: `configs/112-ask-user-tool.project.yaml` mit den vier Providern, `roles: [orchestrator, developer]` und aktivierten Hooks anlegen.
+- [x] Step 2: `asserts/112-ask-user-tool.sh` schreiben, `chmod +x`, mit `REPO_ROOT` und `$1` als Temp-Dir.
+- [x] Step 3: Katalogzeile in `tests/scenarios/registry.md` ergänzen.
+- [x] Step 4: `SCENARIO_PROFILE=dev tests/scenarios/run.sh 112` → PASS.
+- [x] Step 5: Commit `test: add ask-user scenario`.
 
 ### Task AU-12: Dokumentation, Changelog und Version
 
