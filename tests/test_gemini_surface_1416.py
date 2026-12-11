@@ -157,6 +157,7 @@ _CLI_MAP = {
     "Read": "read_file", "Write": "write_file", "Edit": "replace", "Glob": "glob",
     "Grep": "grep_search", "Bash": "run_shell_command", "WebFetch": "web_fetch",
     "WebSearch": "google_web_search", "TodoWrite": "write_todos",
+    "AskUserQuestion": "ask_user",
 }
 
 

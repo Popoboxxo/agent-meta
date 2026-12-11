@@ -359,7 +359,7 @@ multi_select: false
 allow_free_text: false
 abort: true
 ```
-Der Relay-Block beendet den Turn mit `HANDOFF_STATE: waiting`; die Antwort kommt als neue Nutzer-Nachricht. Nie im selben Turn auf eine Antwort warten (kein Polling, kein Sleep).
+Der Relay-Block beendet den Turn{{#if SUBAGENT_BACKGROUND_ALWAYS}} mit `HANDOFF_STATE: waiting`{{/if}}; die Antwort kommt als neue Nutzer-Nachricht. Nie im selben Turn auf eine Antwort warten (kein Polling, kein Sleep).
 Prosa nur als LAST RESORT, wenn kein Antwortkanal verfügbar ist:
 ```text
 [ASK-USER — LAST RESORT: kein Antwortkanal verfügbar]

@@ -58,6 +58,9 @@ def _render_guide(tool="false", relay="true", **extra):
     variables = {
         "ASK_USER_TOOL_ENABLED": tool,
         "ASK_USER_RELAY_ENABLED": relay,
+        # Always set in a real provider render; needed so the nested
+        # hand-back gate inside the relay paragraph resolves.
+        "SUBAGENT_BACKGROUND_ALWAYS": "true",
         **extra,
     }
     return strip_inactive_conditional_blocks(_guide(), variables)

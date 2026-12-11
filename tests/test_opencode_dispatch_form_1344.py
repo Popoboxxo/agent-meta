@@ -12,9 +12,10 @@ Regression contract (data-driven, provider-agnostic):
   ``config/provider-capabilities.yaml`` — this test fails when it is reintroduced;
 * every generic-template text change is gated by a PAL key that is truthy only
   for Opencode, so all other providers keep their 41dd69ac bytes — with the one
-  intentional exception of #1255 (see ``_neutralize_extension_hook_lines``) and
+  intentional exception of #1255 (see ``_neutralize_extension_hook_lines``),
   the #1400 delivery-contract pointer (see
-  ``_neutralize_delivery_contract_pointer``);
+  ``_neutralize_delivery_contract_pointer``) and the #1113 ask-user guide (see
+  ``_neutralize_ask_user_surface``);
 * no generated provider output is written — rendering happens in ``tmp_path``.
 
 Run: python3 -m pytest tests/test_opencode_dispatch_form_1344.py -q
@@ -303,6 +304,39 @@ def _neutralize_delivery_contract_pointer(rendered: str) -> str:
     return _DELIVERY_CONTRACT_POINTER.sub("", rendered)
 
 
+#: #1113: the ask-user guide is another post-baseline template addition, gated
+#: on the ASK_USER_* flags (topology-independent; the native tool name in it is
+#: provider data). Its bounds are markers, not a frozen literal, because the
+#: rendered text differs per provider.
+_ASK_USER_GUIDE_START = ("**Frage-Tool:**", "**Frage-Guide (Relay/Prosa)")
+_ASK_USER_GUIDE_END = ("\n\n## ", "\n\n**Fail-closed")
+#: Frontmatter lines the same template delta adds: the canonical tool token and
+#: its Opencode-family permission mapping.
+_ASK_USER_FRONTMATTER_LINES = ("- AskUserQuestion", "  question: allow")
+
+
+def _neutralize_ask_user_surface(rendered: str) -> str:
+    """Drop the #1113 ask-user surface added after the baseline."""
+    starts = [
+        index
+        for index in (rendered.find("\n\n" + marker) for marker in _ASK_USER_GUIDE_START)
+        if index != -1
+    ]
+    if starts:
+        start = min(starts)
+        ends = [
+            index
+            for index in (rendered.find(anchor, start) for anchor in _ASK_USER_GUIDE_END)
+            if index != -1
+        ]
+        end = min(ends) if ends else len(rendered)
+        rendered = rendered[:start] + rendered[end:]
+    return "".join(
+        line for line in rendered.splitlines(keepends=True)
+        if line.rstrip("\r\n") not in _ASK_USER_FRONTMATTER_LINES
+    )
+
+
 def _neutralize_keyword_table(rendered: str) -> str:
     """Drop role/pipeline keyword rows on both sides of the byte comparison."""
     text = _ROLE_KEYWORD_LINE.sub("", rendered)
@@ -312,8 +346,9 @@ def _neutralize_keyword_table(rendered: str) -> str:
 def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
     return _neutralize_keyword_table(
-        _neutralize_extension_hook_lines(
-            _neutralize_delivery_contract_pointer(_neutralize_version_metadata(rendered))))
+        _neutralize_ask_user_surface(
+            _neutralize_extension_hook_lines(
+                _neutralize_delivery_contract_pointer(_neutralize_version_metadata(rendered)))))
 
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
