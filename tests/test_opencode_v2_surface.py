@@ -5700,8 +5700,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # recomputed from the rebaselined fixture bytes with `_fixture_tree_sha256`
 # (36973b9d.. -> e3056cb5.., 803c2f90.. -> fb92c3d6.., 65f95906.. -> 31e2887c..).
 # Log: tests/test_ac01_render_identity.py.
+# Ask-user tool (#1113) version bump (2.0.0-beta.14 -> 2.0.0-beta.15): ac01-baseline re-pinned --
+# 82 hashes (version strings only: agent artifacts embedding AGENT_META_VERSION, entry files and
+# rendered project metadata). slimming-golden/compact-golden unchanged. Digest recomputed from the
+# rebaselined fixture bytes with `_fixture_tree_sha256` (ac2eac69.. -> 7326a1ea..).
+# Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "ac2eac69a4869c25aa7aab4f1908e0dcbaaf2e27875432829955f942aaa2b819",
+    "ac01-baseline": "7326a1ea0aa87921e044596dd27df985ffa6cda9294df72e5eb224d6e29b3c0a",
     "slimming-golden": "2c73a52bd83f995706254f5e9f4f2cbb06af6c48c5653971bbdc0e3c8f43de54",
     "compact-golden": "49aebe3f1a266cec522c76f5cb2ebda1453fadd093f88665d8468f29f3c209ee",
 }

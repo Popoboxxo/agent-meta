@@ -1411,6 +1411,19 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   per entry from ``render_matrix_hashes``; ``_FIXTURE_TREES['ac01-baseline']``
   re-pinned via ``step_digests``. ``AC01_EXCEPTIONS`` is NOT extended.
 
+- Ask-user tool (#1113) version bump (``2.0.0-beta.14`` -> ``2.0.0-beta.15``):
+  the VERSION bump changes only the embedded ``AGENT_META_VERSION`` strings.
+  **82 of 1242 hashes moved; 0 added/removed** -- the per-provider agent
+  artifacts whose templates embed the version, the entry files
+  (``AGENTS.md`` for Gemini/Opencode/Codex/ZCode/KimiCode/Mammouth,
+  ``CLAUDE.md``, ``copilot-instructions.md``, ``.continue/config.yaml``) and
+  the rendered ``.meta-config/project.yaml``/``context-hashes.json`` pins.
+  Reverting VERSION to ``2.0.0-beta.14`` made the harness pass again, proving the
+  remainder is byte-identical. Manifest regenerated with the harness's own
+  ``--write`` helper; ``_FIXTURE_TREES['ac01-baseline']`` re-pinned via
+  ``step_digests`` (``ac2eac69..`` -> ``7326a1ea..``). ``AC01_EXCEPTIONS`` is
+  NOT extended.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
