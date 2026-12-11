@@ -276,6 +276,12 @@ class DelegationSyntaxEngine:
         # passes the provider-agnostic runtime hint via ``apply(model_slot=...)``;
         # the provider's ``model_slot`` entry declares the syntax shape.
         "PAL_MODEL_SLOT": "model_slot",
+        # Progress-report variant of the checkpointing snippet (#1279): the
+        # expanded BARRIER/CLI/progress-file prose is declared only by
+        # Opencode; every other provider keeps the pre-#1279 baseline text.
+        # Two complementary keys because PAL has no {{else}}.
+        "PAL_PROGRESS_REPORT": "progress_report",
+        "PAL_PROGRESS_REPORT_BASELINE": "progress_report_baseline",
     }
 
     def __init__(self, config_dir: Path | None = None) -> None:

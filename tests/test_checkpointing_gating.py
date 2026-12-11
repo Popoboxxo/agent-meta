@@ -4,24 +4,38 @@ Before #743 the flag was a no-op: ``{{CHECKPOINTING_BLOCK}}`` was orphaned and
 §9 hard-coded the checkpoint instructions unconditionally. These tests pin the
 consumer-visible behavior end-to-end: ``checkpointing: true`` renders the
 checkpoint/live-progress documentation, ``false`` suppresses it.
+
+The render path mirrors the real pipeline: ``substitute`` -> PAL
+(``DelegationSyntaxEngine.apply``) -> ``strip_inactive_conditional_blocks``.
+The PAL pass must run before the strip, exactly like ``agent_sync``
+(issue #277), because the checkpointing snippet nests ``{{#if PAL_*}}``
+blocks inside ``{{#if CHECKPOINTING_ENABLED}}`` and the regex-based strip
+cannot resolve nested conditionals on its own.
 """
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
+import pytest
+
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 from lib.config import build_variables  # noqa: E402
+from lib.delegation_syntax import DelegationSyntaxEngine  # noqa: E402
 from lib.log import SyncLog  # noqa: E402
 from lib.variables import strip_inactive_conditional_blocks, substitute  # noqa: E402
 
+_PROVIDERS = ("Claude", "Opencode")
 
-def _render_orchestrator(checkpointing: bool) -> tuple[dict, str]:
+
+def _render_orchestrator(
+    checkpointing: bool, provider: str = "Claude"
+) -> tuple[dict, str]:
     config = {
         "project": {"name": "t", "prefix": "t"},
-        "ai-providers": ["Claude"],
+        "ai-providers": [provider],
         "roles": ["orchestrator"],
         "orchestrator": {"checkpointing": checkpointing},
     }
@@ -29,12 +43,15 @@ def _render_orchestrator(checkpointing: bool) -> tuple[dict, str]:
     template = (_REPO_ROOT / "agents" / "1-generic" / "orchestrator.md").read_text(encoding="utf-8")
     log = SyncLog()
     rendered = substitute(template, variables, "orchestrator.md", log)
+    pal_engine = DelegationSyntaxEngine(config_dir=_REPO_ROOT / "config")
+    rendered = pal_engine.apply(rendered, provider)
     rendered = strip_inactive_conditional_blocks(rendered, variables)
     return variables, rendered
 
 
-def test_checkpointing_true_renders_block():
-    variables, rendered = _render_orchestrator(True)
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_checkpointing_true_renders_block(provider: str):
+    variables, rendered = _render_orchestrator(True, provider)
     assert variables["CHECKPOINTING_ENABLED"] == "true"
     assert ".meta-viz/checkpoint-" in rendered
     assert ".meta-viz/progress/current.md" in rendered
@@ -42,9 +59,20 @@ def test_checkpointing_true_renders_block():
     assert "{{#if CHECKPOINTING_ENABLED}}" not in rendered
     assert "{{CHECKPOINTING_BLOCK}}" not in rendered
 
+    if provider == "Opencode":
+        # The expanded progress-report variant is Opencode-only.
+        assert "--progress-report" in rendered
+        assert "Exactly two writers" in rendered
+    else:
+        # Every other provider keeps the pre-#1279 baseline wording.
+        assert "The machine-readable store is written by the" in rendered
+        assert "--progress-report" not in rendered
+        assert "Exactly two writers" not in rendered
 
-def test_checkpointing_false_suppresses_block():
-    variables, rendered = _render_orchestrator(False)
+
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_checkpointing_false_suppresses_block(provider: str):
+    variables, rendered = _render_orchestrator(False, provider)
     assert variables["CHECKPOINTING_ENABLED"] == "false"
     assert ".meta-viz/checkpoint-" not in rendered
     assert ".meta-viz/progress/current.md" not in rendered
@@ -52,8 +80,9 @@ def test_checkpointing_false_suppresses_block():
     assert "{{CHECKPOINTING_BLOCK}}" not in rendered
 
 
-def test_checkpointing_block_and_control_differ():
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_checkpointing_block_and_control_differ(provider: str):
     """Consumer-visible difference: true vs false produce different agent text."""
-    _, enabled = _render_orchestrator(True)
-    _, disabled = _render_orchestrator(False)
+    _, enabled = _render_orchestrator(True, provider)
+    _, disabled = _render_orchestrator(False, provider)
     assert enabled != disabled

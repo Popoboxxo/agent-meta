@@ -41,6 +41,7 @@ delegation_syntax:
     fallback: "Delegiere diese Aufgabe via `Agent(subagent_type=\"orchestrator\", prompt=\"<task>\")` an den Orchestrator."
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
     route_source_phrase: '`route_intent` (or the derived routing rule)'
+    progress_report_baseline: "true"
     bootstrap: "file-based"
     tool_preamble: "true"
     parallel_pattern: "**Parallel-Pattern (konkret):**\n```\n# Vordergrund:\nAgent(subagent_type=\"validator\", prompt=\"DoD-Check für ...\")\n# Gleichzeitig im Hintergrund:\nAgent(subagent_type=\"documenter\", prompt=\"Update CODEBASE_OVERVIEW ...\", run_in_background=True)\n# Dann warten bis Hintergrund fertig, dann:\nAgent(subagent_type=\"git\", prompt=\"Commit und PR erstellen ...\")\n```\n"
@@ -88,6 +89,7 @@ delegation_syntax:
     dispatch_reject_call: '`subagent(agent="orchestrator")`'
     route_source_phrase: 'die abgeleitete Routing-Regel (`name_index`)'
     fail_closed_dispatch: "true"
+    progress_report: "true"
     bootstrap: "file-based"
     tool_preamble: "true"
     parallel_pattern: "**Parallel-Dispatch (Opencode):**\nFANOUT: Alle N subagent()-Calls in EINER Antwort-Nachricht. Kein separater Background-Marker.\nPARALLEL_GROUP: Mehrere subagent()-Calls mit verschiedenen agent-Namen in einer Antwort.\nReports abwarten: subagent() kehrt sofort mit einer Session-ID zurück; jeder Report kommt später als eigene <background-result kind=\"subagent\">-Nachricht — finalen Hand-back erst nach allen Reports.\n\n```\n# FANOUT(3, developer, [\"Fix A\", \"Fix B\", \"Fix C\"]):\nsubagent(agent=\"developer\", description=\"Fix Bug A\", prompt=\"...\")\nsubagent(agent=\"developer\", description=\"Fix Bug B\", prompt=\"...\")\nsubagent(agent=\"developer\", description=\"Fix Bug C\", prompt=\"...\")\n# Alle drei Calls in derselben Antwort → parallele Ausführung (Hintergrund)\n# Reports treffen einzeln später ein (ein Worker kann mehrere senden)\n```\n\nLimit: Kein hartes Limit. MAX_PARALLEL_AGENTS steuert die Anzahl.\n"
@@ -120,6 +122,7 @@ delegation_syntax:
     fallback: "Bearbeite folgende Aufgabe selbst, mit höchster Sorgfalt: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
     route_source_phrase: '`route_intent` (or the derived routing rule)'
+    progress_report_baseline: "true"
     bootstrap: "api-define_subagent"
     bootstrap_sequence:
       - type: "api_call"
@@ -149,6 +152,7 @@ delegation_syntax:
     fallback: "@orchestrator <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
     route_source_phrase: '`route_intent` (or the derived routing rule)'
+    progress_report_baseline: "true"
     bootstrap: "config-based"
     # OQ-2: this target is KEPT (annotated, not removed). The generated
     # `.continue/config.yaml` remains the config-based bootstrap surface; Task 10
@@ -200,6 +204,7 @@ delegation_syntax:
     fallback: "Bearbeite: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
     route_source_phrase: '`route_intent` (or the derived routing rule)'
+    progress_report_baseline: "true"
     bootstrap: "file-based"
     tool_preamble: "false"
     auto_parallel: false
@@ -230,6 +235,7 @@ delegation_syntax:
     fallback: "Bearbeite: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
     route_source_phrase: '`route_intent` (or the derived routing rule)'
+    progress_report_baseline: "true"
     bootstrap: "file-based"
     tool_preamble: "false"
     auto_parallel: false
@@ -260,6 +266,7 @@ delegation_syntax:
     fallback: "Bearbeite: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
     route_source_phrase: '`route_intent` (or the derived routing rule)'
+    progress_report_baseline: "true"
     bootstrap: "file-based"
     tool_preamble: "false"
     auto_parallel: false
@@ -293,6 +300,7 @@ delegation_syntax:
     fallback: "Bearbeite: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
     route_source_phrase: '`route_intent` (or the derived routing rule)'
+    progress_report_baseline: "true"
     bootstrap: "file-based"
     tool_preamble: "false"
     auto_parallel: false
@@ -322,6 +330,7 @@ delegation_syntax:
     fallback: "Bearbeite: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
     route_source_phrase: '`route_intent` (or the derived routing rule)'
+    progress_report_baseline: "true"
     bootstrap: "file-based"
     tool_preamble: "false"
     auto_parallel: false

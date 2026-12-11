@@ -58,6 +58,7 @@ MAX_DUPLICATE_OCCURRENCES = 172  # sum of files over those lines
 _DEDUPED_SNIPPETS = (
     "worker-role",
     "closing-summary",
+    "report-shape",
     "user-proxy",
     "user-proxy-caller",
     "worker-role-router",

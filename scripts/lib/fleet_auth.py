@@ -595,24 +595,19 @@ def auth_config_from_project(config: Any) -> AuthConfig:
 
 def load_auth_config(path: Any) -> AuthConfig:
     """Read a project YAML config and return its validated ``auth`` block."""
-    import yaml  # local import: only the file loader needs PyYAML
+    # Local import: the module stays stdlib-only until a caller loads a file.
+    from .yaml_cache import SyncError, load_yaml_file
 
     config_path = path if isinstance(path, Path) else Path(path)
+    # load_yaml_file treats a missing file as a default, but a missing config
+    # is an error here: check before loading so it still raises.
+    if not config_path.exists():
+        raise FleetAuthError(ERROR_CONFIG_INVALID,
+                             f"cannot read {config_path}: file does not exist")
     try:
-        text = config_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise FleetAuthError(ERROR_CONFIG_INVALID,
-                             f"cannot read {config_path}: {exc}") from exc
-    try:
-        data = yaml.safe_load(text)
-    except yaml.YAMLError as exc:
-        raise FleetAuthError(ERROR_CONFIG_INVALID,
-                             f"cannot parse {config_path}: {exc}") from exc
-    if data is None:
-        return AuthConfig()
-    if not isinstance(data, Mapping):
-        raise FleetAuthError(ERROR_CONFIG_INVALID,
-                             f"{config_path} is not a YAML mapping")
+        data = load_yaml_file(config_path, on_error="raise")
+    except SyncError as exc:
+        raise FleetAuthError(ERROR_CONFIG_INVALID, str(exc)) from exc
     return auth_config_from_project(data)
 
 

@@ -4473,6 +4473,7 @@ AGENT_BLOCK_SNIPPETS: tuple[tuple[str, str], ...] = (
     ("parse-input", "PARSE_INPUT"),
     ("escalate-card", "ESCALATE_CARD"),
     ("closing-summary", "CLOSING_SUMMARY"),
+    ("report-shape", "REPORT_SHAPE"),
     ("user-proxy", "USER_PROXY"),
     ("worker-role", "WORKER_ROLE"),
     # Wording variants that are verbatim shared across roles but differ from the
@@ -4497,9 +4498,10 @@ def _build_snippet_variables(variables: dict, agent_meta_root: Path) -> None:
             PROMPT_INJECTION_DEFENSE_BLOCK (from snippets/security/) and the
             block-inlining variables OUTPUT_GUARD_BLOCK,
             BACKGROUND_PROCESS_GUARD_BLOCK, PARSE_INPUT_BLOCK,
-            ESCALATE_CARD_BLOCK, CLOSING_SUMMARY_BLOCK, USER_PROXY_BLOCK,
-            WORKER_ROLE_BLOCK, USER_PROXY_CALLER_BLOCK, WORKER_ROLE_ROUTER_BLOCK
-            and WORKER_ROLE_BULLET_BLOCK (from snippets/agents/, run through
+            ESCALATE_CARD_BLOCK, CLOSING_SUMMARY_BLOCK, REPORT_SHAPE_BLOCK,
+            USER_PROXY_BLOCK, WORKER_ROLE_BLOCK, USER_PROXY_CALLER_BLOCK,
+            WORKER_ROLE_ROUTER_BLOCK and WORKER_ROLE_BULLET_BLOCK (from
+            snippets/agents/, run through
             `_load_block_snippet`).
         agent_meta_root: agent-meta source root (snippet file location).
     """

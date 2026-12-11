@@ -69,6 +69,9 @@ HOOK_EXCEPTION_START = {
     "hooks/1-generic/release-gates/action-pin-validation.sh": SYNC_RENDER_PATH,
     "hooks/1-generic/release-gates/artifact-freshness.sh": SYNC_RENDER_PATH,
     "hooks/1-generic/release-gates/docker-image-scan.sh": SYNC_RENDER_PATH,
+    # 2-platform release gate: its enable flag is baked in at sync time, the
+    # ``project.yaml`` mention is a comment only.
+    "hooks/2-platform/release-gates/hacs-release-migration-test-gate.sh": SYNC_RENDER_PATH,
     "hooks/1-generic/orchestrator-guard-impl.sh": DELEGATED_READER,
     "hooks/1-generic/repo-containment-impl.sh": DELEGATED_READER,
 }
