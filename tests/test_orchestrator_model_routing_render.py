@@ -345,6 +345,71 @@ def test_section_renders_fixed_model(tmp_path):
     assert "**Eigenes Modell (fixiert):** opencode-go/deepseek-v4.1-flash." in section
 
 
+# ---------------------------------------------------------------------------
+# Integration (OMR-16): the production seam wires the render state
+# ---------------------------------------------------------------------------
+
+
+def _render_via_provider_vars(
+    config: dict,
+    project_root: Path,
+    *,
+    provider: str = "Opencode",
+) -> tuple[str, dict]:
+    """Render the real template through ``_build_provider_vars`` only.
+
+    Unlike :func:`_render_template` this merges no model-routing flags by
+    hand: the production seam must supply them from the project config.
+    """
+    from scripts.lib.agent_sync import _build_provider_vars
+
+    registry = load_providers_config(_REPO_ROOT)
+    variables, _warnings = build_variables(config, _REPO_ROOT, project_root)
+    merged = _build_provider_vars(
+        registry.get(provider) or {},
+        provider,
+        variables,
+        _REPO_ROOT,
+        config=config,
+        active_set=frozenset(),
+    )
+    rendered = substitute(
+        _TEMPLATE.read_text(encoding="utf-8"),
+        merged,
+        "orchestrator.md",
+        SyncLog(),
+    )
+    return strip_inactive_conditional_blocks(rendered, merged), merged
+
+
+def test_provider_vars_seam_renders_section_and_pool(tmp_path):
+    """``orchestrator-decides`` reaches §4a through the production seam."""
+    config = _routing_config(**{"model-routing": "orchestrator-decides"})
+
+    rendered, merged = _render_via_provider_vars(config, tmp_path)
+
+    assert merged["ORCH_MODEL_ROUTING_DECIDES"] == "true"
+    # Booleans are gates only as the literal strings "true"/"false".
+    for name in _BOOLEAN_FLAGS:
+        assert merged[name] in ("true", "false"), name
+    assert _SECTION_START in rendered
+    section = _section(rendered)
+    assert "- tiers: " in section
+    assert "- free: " in section
+    assert "- preferred: " in section
+
+
+def test_provider_vars_seam_keeps_historic_render_without_routing(tmp_path):
+    """AC-1: a config that drives no routing/collector merges no flags."""
+    config = _routing_config()
+
+    rendered, merged = _render_via_provider_vars(config, tmp_path)
+
+    for name in _BOOLEAN_FLAGS + _VALUE_FLAGS:
+        assert name not in merged, name
+    assert _SECTION_START not in rendered
+
+
 def test_orchestrator_version_bumped(tmp_path):
     """The template version is bumped and the golden tracks it exactly.
 

@@ -741,6 +741,39 @@ def _git_sentinel_scope_vars(pc: dict) -> dict:
     }
 
 
+#: Orchestrator keys that actually drive the model-routing render state
+#: (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-6). A config without any of them keeps
+#: the historic render byte-identical (AC-1), so the seam merges nothing.
+_MODEL_ROUTING_DRIVER_KEYS = frozenset({
+    "model-routing",
+    "model",
+    "ignore-tiers",
+    "ignore-free",
+    "ignore-preferred",
+    "free-models",
+    "preferred-models",
+})
+
+
+def _model_routing_driven(config: dict, provider: str) -> bool:
+    """Whether ``config`` drives routing/collectors for ``provider``.
+
+    Provider-agnostic and data-only: the global ``orchestrator`` block or the
+    provider's ``provider-overrides`` entry names at least one routing key.
+    Absent keys (the historic default) stay unmerged so an unwired project
+    renders exactly the old bytes.
+    """
+    orchestrator = (config or {}).get("orchestrator")
+    if not isinstance(orchestrator, dict):
+        return False
+    overrides = orchestrator.get("provider-overrides")
+    provider_scope = overrides.get(provider) if isinstance(overrides, dict) else None
+    return any(
+        isinstance(block, dict) and _MODEL_ROUTING_DRIVER_KEYS.intersection(block)
+        for block in (orchestrator, provider_scope)
+    )
+
+
 def _build_provider_vars(
     pc: dict,
     provider: str,
@@ -861,7 +894,11 @@ def _build_provider_vars(
     # ActiveSet of this sync run — so reading it here would reopen the AC-30
     # hole for the agent templates. Same seam as the rules (T4) and context
     # (T5) renderers; imports stay lazy to avoid a module-level cycle.
-    from .variables import _provider_topology_flags, _resolve_orch_mode
+    from .variables import (
+        _model_routing_flags,
+        _provider_topology_flags,
+        _resolve_orch_mode,
+    )
 
     _config = config if isinstance(config, dict) else {}
     _orch_config = _config.get("orchestrator", {})
@@ -885,6 +922,16 @@ def _build_provider_vars(
             active_set=active_set,
         )
     )
+    # SPEC-ORCHESTRATOR-MODEL-ROUTING (IC-6): the §4a render state travels the
+    # same per-provider seam as the topology flags. Only a config that actually
+    # drives routing/collectors merges it, so absent keys keep the historic
+    # render byte-identical (AC-1); booleans are emitted as "true"/"false" only.
+    if _model_routing_driven(_config, provider):
+        provider_vars.update(
+            _model_routing_flags(
+                _config, provider, load_providers_config(agent_meta_root)
+            )
+        )
     # #1187 (T4): project-context provider defaults. Imported lazily because
     # config.py must not be imported at module load time (load-time cycle);
     # same seam as resolve_subagent_permission_provider_vars above.
