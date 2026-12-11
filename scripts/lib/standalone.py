@@ -209,6 +209,10 @@ _CONDITIONAL_FALSE_FLAGS: dict[str, str] = {
     "ROUTE_INTENT_CALLABLE": "false",
     # #1414: no provider capability surface standalone -> foreground wording.
     "SUBAGENT_BACKGROUND_ALWAYS": "false",
+    # Progress-report variant of the checkpointing snippet (#1279): standalone
+    # has no provider surface, so it renders the baseline variant.
+    "PAL_PROGRESS_REPORT": "false",
+    "PAL_PROGRESS_REPORT_BASELINE": "true",
     # Worker-control gate + tool list (SPEC-WORKER-CONTROL-CAPABILITY-2026-11-19):
     # standalone has no provider capability surface, so the gate stays closed
     # and the prose tool list falls back to an empty string (IC-3 fail-safe).
@@ -254,6 +258,7 @@ _EXCESS_BLANK_LINES_RE = re.compile(r"\n{3,}")
 # name -> variable mapping comes from config.AGENT_BLOCK_SNIPPETS.
 _STANDALONE_BLOCK_NAMES = frozenset({
     "closing-summary",
+    "report-shape",
     "user-proxy",
     "worker-role",
     "user-proxy-caller",

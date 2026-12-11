@@ -120,6 +120,8 @@ OPEN:          <what the inputs do not establish>
 ```
 **Mandatory closing summary:** the structured block above is your entire return value; the orchestrator consumes only this summary. RESULT: 2-3 sentences — what changed, success/failure, next step. Raw output/diffs/logs belong in ARTIFACTS. <!-- provenance: issue #267 -->
 
+Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, mandatory `## Nicht geprüft` section, `_(pending)_` markers until final.
+
 </output_contract>
 
 <constraints>

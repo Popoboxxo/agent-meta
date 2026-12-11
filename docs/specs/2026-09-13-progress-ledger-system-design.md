@@ -260,6 +260,12 @@ def _handle_rehydrate(ctx) -> None: ...
 - Registered in `scripts/sync.py` next to `--validate-spec-plan` (same handler convention as
   `spec_plan_validate.py`).
 
+**Read side of the checkpoint store (issue #1279):** `--progress-report` additionally renders the
+`CheckpointStore` session state read-only (`scripts/lib/progress_view.py`: one row per session,
+newest first, completed/total per task identity) and falls back to `progress.dir/current.md`
+when no session file exists. It writes nothing and never resumes. The Admin-UI does not expose
+this view yet (documented follow-up); the CLI is the `viz`-independent read path.
+
 ### IC-05 — `scripts/lib/plan_ledger.py` (new module)
 
 Writer for G-04. Semantics are defined by `parse_plan_ledger`, not the other way round.

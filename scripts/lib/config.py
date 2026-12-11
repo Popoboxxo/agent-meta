@@ -715,6 +715,7 @@ _EXPLICITLY_BLOCKED: tuple[str, ...] = (
     "permission-mode-overrides",
     "admin-ui",
     "fleet",
+    "auth",
     "allow-committed-secrets",
     "spec-plan-workflow.approval",
 )
@@ -1336,6 +1337,7 @@ def _validate_config(config: dict, config_path: Path) -> None:
     _validate_orchestrator_topology(config, config_path)
     _validate_repo_containment(config, config_path)
     _validate_artifact_locations(config, config_path, _framework_root())
+    _validate_fleet_auth(config, config_path)
     _validate_subagent_permissions(config, config_path)
     _validate_spec_plan_approval(config, config_path)
     validate_test_environments(config, config_path)
@@ -1393,6 +1395,27 @@ def _validate_config(config: dict, config_path: Path) -> None:
         # Broken schema JSON, jsonschema.UnknownType, ...: warn, do not crash.
         print(f"  !  WARNING: schema validation skipped: "
               f"{type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def _validate_fleet_auth(config: dict, config_path: Path) -> None:
+    """Warn when ``auth.oidc.enabled`` lacks issuer/audience (issue #1518, AC 7).
+
+    Warn-only on purpose: sync.py never runs the fleet server, so this must not
+    abort a sync. The fleet server itself refuses to start in this state.
+    """
+    auth = config.get("auth")
+    if not isinstance(auth, dict):
+        return
+    oidc = auth.get("oidc")
+    if not isinstance(oidc, dict) or oidc.get("enabled") is not True:
+        return
+    missing = [name for name in ("issuer", "audience")
+               if not isinstance(oidc.get(name), str) or not oidc.get(name, "").strip()]
+    if missing:
+        print(f"  !  {config_path}: auth.oidc.enabled is true but "
+              f"{' and '.join('auth.oidc.' + name for name in missing)} "
+              f"missing — the fleet server will refuse to start.",
+              file=sys.stderr)
 
 
 def _validate_providers(config: dict, config_path: Path) -> None:
@@ -3990,6 +4013,7 @@ AGENT_BLOCK_SNIPPETS: tuple[tuple[str, str], ...] = (
     ("parse-input", "PARSE_INPUT"),
     ("escalate-card", "ESCALATE_CARD"),
     ("closing-summary", "CLOSING_SUMMARY"),
+    ("report-shape", "REPORT_SHAPE"),
     ("user-proxy", "USER_PROXY"),
     ("worker-role", "WORKER_ROLE"),
     # Wording variants that are verbatim shared across roles but differ from the
@@ -4014,9 +4038,10 @@ def _build_snippet_variables(variables: dict, agent_meta_root: Path) -> None:
             PROMPT_INJECTION_DEFENSE_BLOCK (from snippets/security/) and the
             block-inlining variables OUTPUT_GUARD_BLOCK,
             BACKGROUND_PROCESS_GUARD_BLOCK, PARSE_INPUT_BLOCK,
-            ESCALATE_CARD_BLOCK, CLOSING_SUMMARY_BLOCK, USER_PROXY_BLOCK,
-            WORKER_ROLE_BLOCK, USER_PROXY_CALLER_BLOCK, WORKER_ROLE_ROUTER_BLOCK
-            and WORKER_ROLE_BULLET_BLOCK (from snippets/agents/, run through
+            ESCALATE_CARD_BLOCK, CLOSING_SUMMARY_BLOCK, REPORT_SHAPE_BLOCK,
+            USER_PROXY_BLOCK, WORKER_ROLE_BLOCK, USER_PROXY_CALLER_BLOCK,
+            WORKER_ROLE_ROUTER_BLOCK and WORKER_ROLE_BULLET_BLOCK (from
+            snippets/agents/, run through
             `_load_block_snippet`).
         agent_meta_root: agent-meta source root (snippet file location).
     """

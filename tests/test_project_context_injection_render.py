@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "f8318082d5d7c46540e33318007e4487120b8826bcf2fc0a65a82e572732659a"
+_GOLDEN_CORPUS_SHA256 = "f67ab13ca4d3e87cfac8bf8f58b75525656c5627c787efce7a4cbe66ce4b140a"
 
 
 def _golden_corpus_paths():
@@ -1023,6 +1023,19 @@ def test_golden_gate_file_untouched_by_this_issue():
     `792f30cc..`; #1510 PR 2: plan-persistence consolidation bumps planner
     (1.7.0) and requirements (1.10.2), moving those two goldens, so the corpus
     pin follows `792f30cc..` -> `fad63748..`.
+    #1278: report-contract wired into the audit roles rebaselines three
+    audit-role goldens (`app-lifecycle-governor`, `dependency-auditor`,
+    `log-analyzer`) and the equivalence-harness reason log, so the corpus pin
+    follows `fad63748..` -> `9a36d457..`.
+    #1279: the checkpoint/progress read-side documentation rewrites the
+    orchestrator checkpointing block (8.15.0), rebaselining the orchestrator
+    golden and the equivalence-harness reason log, so the corpus pin follows
+    `9a36d457..` -> `37a5d71a..`.
+    Checkpointing PAL gate restore: the gate renders the `41dd69ac` baseline
+    checkpointing text for every non-Opencode provider again, rebaselining the
+    Claude orchestrator slimming golden and its README manifest (the compact
+    and topology goldens are outside this corpus), so the corpus pin follows
+    `37a5d71a..` -> `f67ab13c..`.
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()

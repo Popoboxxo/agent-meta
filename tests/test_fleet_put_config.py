@@ -61,12 +61,14 @@ class TestValidatePutConfigArgs(unittest.TestCase):
                     _code(validate_put_config_args(_args([_set(path)]))),
                     "path_not_writable")
 
-    def test_ac41_never_writable_is_exact_ic15_set(self) -> None:
+    def test_ac41_never_writable_is_exact_set(self) -> None:
+        # IC-15 base set plus 'auth' (issue #1518): OIDC/break-glass settings
+        # must never be remotely writable, even via an extended allowlist.
         self.assertEqual(set(REMOTE_NEVER_WRITABLE), {
             "fleet", "admin-ui", "hooks", "repo_containment", "variables",
             "mcp-servers", "mcp-registry", "plugins", "environments",
-            "allow-committed-secrets", "provider-isolation"})
-        self.assertEqual(len(REMOTE_NEVER_WRITABLE), 11)
+            "allow-committed-secrets", "provider-isolation", "auth"})
+        self.assertEqual(len(REMOTE_NEVER_WRITABLE), 12)
 
     def test_delete_on_allowlisted_path_accepted(self) -> None:
         for path in ("dod-preset", "model-overrides.developer"):

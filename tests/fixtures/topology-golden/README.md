@@ -177,3 +177,16 @@ The twelve `orchestrator.*.md` fixtures were re-pinned line-for-line (same reaso
 the #1157 entry: an intentional, topology-independent prose change). Topology wording,
 the role-active/role-inactive fragment difference and the provenance pins are unchanged;
 `schema-property-paths.json` is unchanged (`auto_commit.*` is already exempt).
+
+Rebaseline (checkpointing PAL gate restore, 2026-12-11): the PAL gate restores the
+`41dd69ac` baseline checkpointing text for every non-Opencode provider, so the two
+Claude orchestrator fixtures were regenerated via `render_orchestrator` (never
+hand-edited):
+- `orchestrator.declared-primary.md`: 618 -> 581 lines, 46243 -> 44336 bytes.
+- `orchestrator.declared-subagent.md`: 618 -> 581 lines, 46221 -> 44314 bytes.
+
+The diff is exactly the three checkpointing hunks (BARRIER trigger + writer table +
+concrete `--checkpoint` CLI collapse to the baseline paragraph, the `--progress-report`
+read sentence removed, the progress-file paragraph back to the conditional
+`CheckpointStore.save_checkpoint()` wording) -- 37 lines removed each, no other body
+line, no provenance pin and no `schema-property-paths.json` entry moved.

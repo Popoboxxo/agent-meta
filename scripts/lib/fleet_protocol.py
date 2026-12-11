@@ -263,9 +263,9 @@ def validate_payload(schema: str, obj: object) -> list[str]:
 
 AUDIT_EVENTS: frozenset[str] = frozenset({
     "issue", "enroll", "rotate_start", "rotate_complete", "revoke", "deregister",
-    "expire", "auth_failed", "pin_mismatch", "tls_refused", "config_invalid",
-    "command_enqueued", "command_delivered", "command_ack", "command_rejected",
-    "write_gate_denied", "confirm_issued", "confirm_used",
+    "expire", "auth_failed", "auth_oidc", "pin_mismatch", "tls_refused",
+    "config_invalid", "command_enqueued", "command_delivered", "command_ack",
+    "command_rejected", "write_gate_denied", "confirm_issued", "confirm_used",
 })
 _ROTATE_ABOVE: int = 2000
 _ROTATE_KEEP: int = 1000

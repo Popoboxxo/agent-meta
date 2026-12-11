@@ -57,6 +57,11 @@ Ausgelieferte Analyse-/Audit-Berichte haben keinen Status und keinen Vollständi
 - Body-Empfehlung der Pflichtsektion: Für **finale** Berichte muss der Body mindestens eine nicht-leere Zeile enthalten, die nicht nur aus Pending-Markern besteht (erzwungen über `report.incomplete-final`). Für **WIP** ist ein reiner Pending-Body erlaubt.
 - Pending-Marker (kanonisch): `_(pending)_`; zusätzlich erkannt: die englischen Kürzel `T`+`ODO` und `T`+`BD` (Wortgrenze; hier absichtlich getrennt geschrieben, damit diese Spec ihren eigenen Platzhalter-Check nicht auslöst), `_(wird nach Abschluss befüllt)_`.
 
+> **Abweichung (implementiert):** `DRAFT` wird zusätzlich als Alias für `WIP` akzeptiert
+> (`REPORT_STATUS_RE` in `scripts/lib/consistency/report_content.py`); IC-1278-1 nennt nur
+> `WIP|ABGESCHLOSSEN|FINAL`. Semantisch identisch zu `WIP`: `DRAFT` zählt nicht als final
+> (keine `report.incomplete-final`-Prüfung).
+
 **Präzedenz (eindeutig):**
 
 | Fall | Findings |

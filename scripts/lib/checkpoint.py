@@ -308,11 +308,12 @@ class Checkpoint:
         return cp
 
 
-def _iter_valid_checkpoints(checkpoints) -> list:
+def iter_valid_checkpoints(checkpoints) -> list:
     """Return valid checkpoints from a raw list; corrupt entries are skipped.
 
-    Fail-soft (MINOR-A): non-list containers, non-dict entries and entries
-    missing hard-required fields are skipped, never raised.
+    Public read-side helper (also used by ``lib.progress_view``). Fail-soft
+    (MINOR-A): non-list containers, non-dict entries and entries missing
+    hard-required fields are skipped, never raised.
     """
     if not isinstance(checkpoints, list):
         return []
@@ -587,7 +588,7 @@ class CheckpointStore:
         so the most recent *valid* checkpoint is returned.
         """
         session = self.load_session(session_id)
-        valid = _iter_valid_checkpoints(session.get("checkpoints") if session else None)
+        valid = iter_valid_checkpoints(session.get("checkpoints") if session else None)
         return valid[-1] if valid else None
 
     def get_completed_steps(self, session_id: str) -> list[Checkpoint]:
@@ -598,7 +599,7 @@ class CheckpointStore:
         possibly tampered sessions and must never crash ``--validate-spec-plan``.
         """
         session = self.load_session(session_id)
-        valid = _iter_valid_checkpoints(session.get("checkpoints") if session else None)
+        valid = iter_valid_checkpoints(session.get("checkpoints") if session else None)
         return [cp for cp in valid if cp.status == "completed"]
 
     def get_checkpoint_for_task(self, session_id: str, task_ref: str) -> Optional[Checkpoint]:
@@ -614,7 +615,7 @@ class CheckpointStore:
             return None
         session = self.load_session(session_id)
         checkpoints = session.get("checkpoints") if session else None
-        for checkpoint in reversed(_iter_valid_checkpoints(checkpoints)):
+        for checkpoint in reversed(iter_valid_checkpoints(checkpoints)):
             if checkpoint.task_ref == task_ref:
                 return checkpoint
         return None

@@ -92,6 +92,17 @@ def test_wip_with_pending_markers_is_silent(tmp_path):
     assert check_report_completeness(project, {}, agent_meta_root=_REPO_ROOT) == []
 
 
+def test_draft_is_the_documented_wip_alias(tmp_path):
+    """IC-1278-1: DRAFT is accepted and treated like WIP (silent)."""
+    project = _project(tmp_path)
+    _report(
+        project, "a.md",
+        "# Report\n\n> Status: DRAFT\n\n## Ergebnis\n\n_(pending)_\n\n" + _SECTION,
+    )
+
+    assert check_report_completeness(project, {}, agent_meta_root=_REPO_ROOT) == []
+
+
 def test_missing_required_section_is_completeness(tmp_path):
     """AC-1278.4: valid status but no 'Nicht geprüft' section."""
     project = _project(tmp_path)
@@ -216,11 +227,11 @@ def test_duplicate_status_is_warned_and_first_wins(tmp_path):
 def test_invalid_status_value_is_named(tmp_path):
     """IC-1278-1: a Status: line without an enum value is named as invalid."""
     project = _project(tmp_path)
-    _report(project, "a.md", "# Report\n\n> Status: DRAFT\n\n" + _SECTION)
+    _report(project, "a.md", "# Report\n\n> Status: ENTWURF\n\n" + _SECTION)
 
     findings = check_report_completeness(project, {}, agent_meta_root=_REPO_ROOT)
     assert _checks(findings) == ["report.completeness"]
-    assert "DRAFT" in findings[0].message
+    assert "ENTWURF" in findings[0].message
     assert "invalid status" in findings[0].message
 
 

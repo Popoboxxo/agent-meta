@@ -1,6 +1,6 @@
 ---
 name: release
-version: "1.1.3"
+version: "1.2.0"
 based-on: "1-generic/release.md@1.13.3"
 description: "HACS Integration Release — Versioning, Release-Naming (Tag-Format, Pre-Release, Immutabilität), Tag↔manifest-Sync, VERSION nur mit Migrator, GitHub Release."
 hint: "Versioning, changelog, Build-Artifact und GitHub Release für HACS-Integrationen"
@@ -15,6 +15,9 @@ patches:
       - **Tag↔manifest-Sync:** `manifest.json` `version` MUSS dem Git-Tag entsprechen (z.B. `v1.2.3` ↔ `"version": "1.2.3"`).
       - **VERSION nur mit Migrator:** Erhöhung von `manifest.VERSION` erfordert registrierten `async_migrate_entry`-Handler, sonst `Migration handler not found` beim User-Update.
       - **Release-Dreiklang:** Commit → Tag → echtes GitHub Release (mit Changelog). HACS zeigt nur echte Releases.
+      - **Entity-ID-Migration:** Ändert das Release Entity-IDs, ist ein Migrations-Block **ganz oben** in den Release-Notes und `CHANGELOG.md` Pflicht (vor der Feature-Liste, unabhängig von MAJOR/MINOR): „Entity IDs change in this version“ mit Vorher/Nachher-Muster und den betroffenen Entity-Klassen. Zusätzlich README-Callout-Box „Entity IDs from `<version>`“ mit derselben Pattern-Tabelle.
+      - **Recovery-Pfad dokumentieren:** Vorgängerversion wiederherstellen, welche `.storage`-Datei vorher zu sichern ist, erwarteter Zustand danach (alte IDs zurück, Entry auf alter Version). Eine MINOR-Version mit Breaking IDs ist explizit zu begründen (warum MINOR, User-Impact, Mitigation).
+      - **Fehlgeschlagene Migration = P0:** Release am selben Tag durch einen PATCH ersetzen; die Notes des Fixes benennen den Failure-Mode.
 
       ### Release-Naming (Details: Skill `integration-development`, Abschnitt Release-Naming-Best-Practice)
 

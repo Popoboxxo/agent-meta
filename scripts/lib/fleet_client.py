@@ -79,7 +79,7 @@ REMOTE_WRITE_ALLOWLIST: Tuple[str, ...] = (
 REMOTE_NEVER_WRITABLE: Tuple[str, ...] = (
     "fleet", "admin-ui", "hooks", "repo_containment", "variables", "mcp-servers",
     "mcp-registry", "plugins", "environments", "allow-committed-secrets",
-    "provider-isolation")
+    "provider-isolation", "auth")
 MAX_CONFIG_OPS: int = 20
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _OP_PATH_RE = re.compile(r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$")

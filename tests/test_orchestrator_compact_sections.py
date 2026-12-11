@@ -65,6 +65,11 @@ documented reason):
   ``{{#if SPEC_PLAN_APPROVAL_DELEGATED}}`` approve-gate sentence. The default
   ``user-only`` render strips it, so both goldens move by the two release pins
   only (``version`` / ``generated-from``); no body line changed.
+* Issue #1279 (checkpoint/progress read side + BARRIER trigger): template
+  8.14.0 -> 8.15.0 rewrites the checkpointing block (concrete
+  ``--checkpoint`` invocation, writer-responsibility table,
+  ``--progress-report`` read command). Both goldens move by the two release
+  pins plus exactly that block; no other line changed.
 """
 from __future__ import annotations
 

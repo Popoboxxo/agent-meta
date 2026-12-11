@@ -19,6 +19,7 @@ fail() {
 SKILL=".claude/skills/integration-development/SKILL.md"
 REVIEWER=".claude/agents/code-reviewer.md"
 RELEASE=".claude/agents/release.md"
+TESTER=".claude/agents/tester.md"
 
 # (1) rule rendered as a lazy-loaded skill (requires rules-preset: lazy)
 [ -f "$SKILL" ] || fail "missing $SKILL (is rules-preset 'lazy' set?)"
@@ -26,6 +27,12 @@ RELEASE=".claude/agents/release.md"
 # (2) entity-naming + rename-migration reference tokens are present in the skill body
 for token in _attr_has_entity_name _attr_translation_key async_migrate_entries new_entity_id original_name; do
     grep -q "$token" "$SKILL" || fail "skill body missing token: $token"
+done
+
+# (2a) dirty-registry / error-path contract tokens (#1106): a fixed-prefix recipe
+# (the pre-#1106 `_ANCHOR` constant) or a silent MIGRATION_ERROR must fail here.
+for token in custom_entity_id _ANCHOR_MIN_SUPPORT async_create_issue MIGRATION_ERROR statistics_meta; do
+    grep -q "$token" "$SKILL" || fail "skill body missing #1106 token: $token"
 done
 
 # (2b) semantic check of the migration recipe (tokens alone do not prove an await).
@@ -110,5 +117,24 @@ grep -q '\*\*F4\*\*.*await er\.async_migrate_entries' "$REVIEWER" || fail "code-
 # (5) release notes rename-breaking marker
 grep -q 'Umbenennung' "$RELEASE" || fail "release.md missing 'Umbenennung'"
 grep -q '💥' "$RELEASE" || fail "release.md missing '💥' breaking marker"
+
+# (5a) migration release gates (#1106 E): notice above the feature list, README callout, recovery path
+grep -q 'Migrations-Block' "$RELEASE" || fail "release.md missing the migration-notice rule ('Migrations-Block')"
+grep -q 'Entity IDs from' "$RELEASE" || fail "release.md missing the README callout marker 'Entity IDs from'"
+grep -q 'Recovery-Pfad' "$RELEASE" || fail "release.md missing the recovery-path rule"
+
+# (5b) reviewer dirty-registry fail predicate (#1106 A/C)
+grep -q 'custom_entity_id' "$REVIEWER" || fail "code-reviewer.md missing 'custom_entity_id' (dirty-registry fail predicate)"
+
+# (5c) tester pre-release migration matrix (#1106 D)
+[ -f "$TESTER" ] || fail "missing $TESTER"
+grep -q 'Pflicht-Testmatrix' "$TESTER" || fail "tester.md missing the migration test-matrix obligation"
+grep -q 'Downgrade-Fenster' "$TESTER" || fail "tester.md matrix missing the downgrade-window row"
+
+# (6) the HACS platform release gate is deployed with the generic release gates (#1106 E)
+GATE=".claude/hooks/release-gates/release-migration-test-gate.sh"
+[ -f "$GATE" ] || fail "missing deployed platform release gate: $GATE"
+grep -q 'release-migration-test-gate' .claude/hooks/release-gates/.agent-meta-managed \
+    || fail "release-migration-test-gate not in the release-gates allowlist"
 
 echo "ASSERT OK (49-hacs-entity-naming): entity-naming contract, migration, Gate 11 and release markers verified"

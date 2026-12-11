@@ -50,6 +50,18 @@ Rebaseline log:
   it). The baseline was re-captured with this test's own ``--capture-baseline``
   helper (the fixture is never hand-written); the re-pin records intended
   output, not a test fix. No other role drifted.
+- #1106 follow-up (hacs-tester matrix row 5 wording): exactly 1 of 30 hashes
+  moved, ``hacs/tester``: row 5 now says the retry happens after an HA restart
+  (``MIGRATION_ERROR`` = entry not loaded), matching the documented semantics.
+  The baseline was re-captured with this test's own ``--capture-baseline``
+  helper (the fixture is never hand-written); the re-pin records intended
+  output, not a test fix. No other role drifted.
+- #1106 (HACS entity-ID migration paved road): exactly 3 of 30 hashes moved,
+  ``hacs/developer``, ``hacs/devops-engineer`` and ``hacs/tester``: the dirty-registry
+  anchor rule, the mandatory migration test matrix and the CI migration duty were added
+  to those HACS overrides. The baseline was re-captured with this test's own
+  ``--capture-baseline`` helper (the fixture is never hand-written); the re-pin records
+  intended output, not a test fix. No other role drifted.
 
 Run: ``python3 -m pytest tests/test_test_environments_render.py --basetemp="{{PYTEST_BASETEMP}}"``
 """
@@ -411,10 +423,10 @@ def test_settings_json_identical_and_no_secrets_file(tmp_path_factory):  # AC-EN
 OVERRIDES = {
     "homeassistant-developer.md": ("2.1.4", "1-generic/developer.md@4.9.1"),
     "sharkord-developer.md": ("3.0.5", "1-generic/developer.md@4.9.1"),
-    "hacs-developer.md": ("1.3.4", "1-generic/developer.md@4.9.1"),
+    "hacs-developer.md": ("1.3.5", "1-generic/developer.md@4.9.1"),
     "agent-meta-developer.md": ("2.0.5", "1-generic/developer.md@4.9.1"),
-    "hacs-tester.md": ("1.0.10", "1-generic/tester.md@2.10.4"),
-    "hacs-devops-engineer.md": ("1.0.4", "1-generic/devops-engineer.md@1.8.2"),
+    "hacs-tester.md": ("1.1.1", "1-generic/tester.md@2.10.4"),
+    "hacs-devops-engineer.md": ("1.0.5", "1-generic/devops-engineer.md@1.8.2"),
     "sharkord-docker.md": ("1.2.6", "1-generic/docker.md@1.10.1"),
 }
 

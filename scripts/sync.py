@@ -336,9 +336,12 @@ def _handle_progress_report(ctx: _SyncContext) -> None:
 
     Aggregates the store without ``--session-id`` (that session only with it),
     merges the plan projection when a plan is given and renders with the
-    resolved display config. ``--style`` overrides ``progress.display.style``;
-    ``style: off`` or ``enabled: false`` print nothing (Exit 0). An empty result
-    is empty output (Exit 0); a corrupt store degrades to the projection.
+    resolved display config. Since issue #1279 the read side also renders the
+    CheckpointStore session state (or ``current.md`` as a fallback) so progress
+    is visible during a running operation, not only post-hoc. ``--style``
+    overrides ``progress.display.style``; ``style: off`` or ``enabled: false``
+    print nothing (Exit 0). An empty result is empty output (Exit 0); a corrupt
+    store degrades to the projection.
     """
     from lib.progress import (
         merge_sources,
@@ -347,6 +350,7 @@ def _handle_progress_report(ctx: _SyncContext) -> None:
         render_progress,
         resolve_display_config,
     )
+    from lib.progress_view import render_checkpoint_progress
 
     ctx.read_only = True
     ctx.mode = "progress-report"
@@ -373,14 +377,28 @@ def _handle_progress_report(ctx: _SyncContext) -> None:
     events = merge_sources(stored, projected)
 
     style = getattr(args, "style", None) or display.style
-    if not display.enabled or style == "off" or not events:
+    if not display.enabled or style == "off":
         sys.exit(0)
-    output = render_progress(
-        events,
-        style=style,
-        columns=display.columns,
-        show_percent=display.show_percent,
+    # Only read the checkpoint store when something can be printed (N2).
+    checkpoint_view = render_checkpoint_progress(
+        ctx.project_root,
+        session_id=session_id or None,
+        config=config,
+        agent_meta_root=getattr(ctx, "agent_meta_root", None),
     )
+    if not events and not checkpoint_view:
+        sys.exit(0)
+    sections = []
+    if events:
+        sections.append(render_progress(
+            events,
+            style=style,
+            columns=display.columns,
+            show_percent=display.show_percent,
+        ))
+    if checkpoint_view:
+        sections.append(checkpoint_view)
+    output = "\n\n".join(section for section in sections if section)
     if output:
         print(output)
     sys.exit(0)
@@ -807,8 +825,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                         help="Read-only progress report: render the progress store "
                              "(aggregated without --session-id, else that session) and, "
                              "when PLAN is given, merge the plan's checkbox projection. "
-                             "--style overrides progress.display.style. Exit 1 for a "
-                             "missing plan or one outside the project root.")
+                             "Also renders the CheckpointStore session state (or the "
+                             "current.md progress file as a fallback), so a running "
+                             "operation is visible. --style overrides "
+                             "progress.display.style. Exit 1 for a missing plan or one "
+                             "outside the project root.")
     parser.add_argument("--progress-update", action="store_true",
                         help="Write mode: merge one progress event into the scoped "
                              "store. Requires --task and a scope (--session-id, "

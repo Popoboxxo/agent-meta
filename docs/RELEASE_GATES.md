@@ -10,7 +10,7 @@ Versionsbump). Manche Fehlerklassen lassen sich aber besser **mechanisch** prüf
 LLM-Agenten "gedanklich" abgehakt werden — z. B. "wurde das generierte Artefakt wirklich neu
 gebaut?", "hat das Docker-Base-Image bekannte HIGH/CRITICAL-CVEs?", "zeigt ein gepinnter
 GitHub-Action-Tag/SHA noch auf einen existierenden Commit upstream?". `pre-release-check.sh`
-bündelt das als eine **Plugin-Pipeline**: drei eingebaute Gates, beliebig erweiterbar um eigene.
+bündelt das als eine **Plugin-Pipeline**: eingebaute Gates, beliebig erweiterbar um eigene.
 
 ## Architektur: Dispatcher + Plugin-Verzeichnis
 
@@ -284,6 +284,24 @@ mit `[SKIP]` (alte Submodule Pin-Nachzug nötig).
 ist für lokale Iteration und PR-CI gedacht und darf nie als Release-Beweis
 dienen. Der Aspekt „identischer Katalog und identische Asserts“ bleibt in beiden
 Profilen erhalten; nur die Tiefe des Validate-Schritts unterscheidet sich.
+
+### `release-migration-test-gate` — HACS Migration Test Gate
+
+Plattformspezifisches Gate (nur bei `platforms: [hacs]` deployt, aus
+`hooks/2-platform/release-gates/`): blockiert ein Release, wenn
+`manifest.VERSION` vom letzten Git-Tag abweicht, die
+Integration einen `async_migrate_entry`-Handler definiert und **kein** Test die
+Migrations-Einstiegspunkte (`async_migrate_entry`/`async_migrate_entries`)
+referenziert.
+
+- **Vergleichsbasis:** der letzte Git-Tag (`git describe --tags --abbrev=0`,
+  `v`-Prefix gestrichen). Ohne Tag, ohne Git-Checkout oder ohne Manifest
+  überspringt sich das Gate (Exit 0).
+- **Nicht der Zweck:** eine vollständige Prüfung der Testmatrix. Es ist ein
+  Existenz-Gate: es erzwingt, dass die Entry-Version-Änderung überhaupt einen
+  Test hat, nicht dass er die Matrix aus dem `hacs-tester`-Agenten abdeckt.
+- **Default:** aus (`enabled_by_default: false`, in keinem DoD-Preset gepflegt).
+  Aktivierung wie bei jedem Gate über `release-gates.release-migration-test-gate.enabled: true`.
 
 ## Konfiguration: project.yaml + DoD-Preset
 

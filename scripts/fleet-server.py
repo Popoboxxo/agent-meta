@@ -30,6 +30,7 @@ import threading
 import time
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,8 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from lib import fleet_protocol
+from lib.fleet_auth import (FleetAuthError, OidcValidator, build_oidc_validator,
+                            load_auth_config)
 from lib.fleet_protocol import (
     AuditLog, FleetProtocolError, cert_fingerprint, cleanup_private_temps,
     create_private_file, hash_token, new_token, private_temp_path, resolve_secret,
@@ -76,6 +79,8 @@ ERROR_STATUS = {"invalid_token": 401, "instance_revoked": 403, "enroll_expired":
                 "payload_too_large": 413, "busy": 503, "queue_full": 503,
                 "write_reauth_required": 401, "write_disabled": 403,
                 "confirmation_required": 428, "command_timeout": 504,
+                "insufficient_role": 403, "jwt_expired": 401,
+                "jwt_issuer_mismatch": 401, "jwt_audience_mismatch": 401,
                 "internal_error": 500}
 stamp_now = fleet_protocol.utc_now_iso
 _BUSY_BODY = b'{"error":{"code":"busy","message":"connection limit reached"}}'
@@ -572,6 +577,16 @@ class _HttpError(Exception):
         self.code, self.message, self.status = code, message, status
 
 
+@dataclass(frozen=True)
+class _Principal:
+    """Authenticated /api/* caller: access level 1-3 plus audit-safe metadata."""
+
+    level: int
+    actor: str
+    roles: tuple[str, ...]
+    via_oidc: bool
+
+
 class _ConfirmRequired(_HttpError):
     """428 refusal that carries the freshly issued nonce in its body (IC-14)."""
 
@@ -691,11 +706,7 @@ class FleetHandler(BaseHTTPRequestHandler):
     # -- dashboard routes (fleet admin token only) -------------------------
 
     def _api(self, method: str, path: str) -> None:
-        header = self.headers.get("Authorization", "")
-        token = header[7:].strip() if header.startswith("Bearer ") else ""
-        if not token or not hmac.compare_digest(token, self.server.admin_token):
-            self.server.audit.aggregate("auth_failed", self.client_address[0])
-            raise _HttpError("invalid_token", "invalid admin token", 401)
+        principal = self._api_principal()
         parts = [segment for segment in path.split("/") if segment]
         if method == "GET" and parts == ["api", "instances"]:
             return self._reply(200, self.server.registry.instances_view())
@@ -703,7 +714,7 @@ class FleetHandler(BaseHTTPRequestHandler):
             return self._reply(200, self._instance_row(parts[2]))
         if method == "POST" and len(parts) == 4 and parts[1] == "instances" \
                 and parts[3] == "commands":
-            return self._command(parts[2])
+            return self._command(parts[2], principal)
         if method == "GET" and len(parts) == 3 and parts[1] == "commands":
             state = self.server.broker.state(parts[2])
             if state is None:
@@ -711,7 +722,54 @@ class FleetHandler(BaseHTTPRequestHandler):
             return self._reply(200, state)
         raise _HttpError("unknown_route", f"no route for {method} {path}", 404)
 
-    def _command(self, instance_id: str) -> None:
+    def _api_principal(self) -> _Principal:
+        """Authenticate ``/api/*``: break-glass admin token or OIDC JWT.
+
+        Without an OIDC validator this is exactly the historical admin-token
+        check (constant-time compare, aggregated ``auth_failed`` audit). With
+        OIDC enabled the static token is only accepted while
+        ``auth.break_glass_token`` is true; otherwise a JWT must verify and
+        grant at least the viewer level (issue #1518, AC 1/2/8).
+        """
+        server = self.server
+        header = self.headers.get("Authorization", "")
+        token = header[7:].strip() if header.startswith("Bearer ") else ""
+        admin_ok = bool(token) and hmac.compare_digest(token, server.admin_token)
+        validator = server.oidc_validator
+        if validator is None:
+            if not admin_ok:
+                server.audit.aggregate("auth_failed", self.client_address[0])
+                raise _HttpError("invalid_token", "invalid admin token", 401)
+            return _Principal(level=3, actor="admin-token", roles=("admin",),
+                              via_oidc=False)
+        if admin_ok and server.break_glass_token:
+            return _Principal(level=3, actor="admin-token", roles=("break-glass",),
+                              via_oidc=False)
+        try:
+            claims = validator.verify(token)
+        except FleetAuthError as exc:
+            if exc.code == "invalid_token":
+                server.audit.aggregate("auth_failed", self.client_address[0])
+            # Outcome + code only: never the token, never a claim value.
+            server.audit.append("auth_oidc", outcome="denied", actor="oidc",
+                                detail=exc.code)
+            raise _HttpError(exc.code, str(exc), ERROR_STATUS.get(exc.code, 401))
+        access = validator.access(claims)
+        subject = claims.get("sub")
+        subject_hash = (hashlib.sha256(subject.encode("utf-8")).hexdigest()[:12]
+                        if isinstance(subject, str) and subject else "-")
+        if access.level <= 0:
+            server.audit.append("auth_oidc", outcome="denied", actor="oidc",
+                                detail=f"insufficient_role sub={subject_hash}")
+            raise _HttpError("insufficient_role", "token grants no fleet role", 403)
+        server.audit.append(
+            "auth_oidc", outcome="ok", actor="oidc",
+            detail=f"role={','.join(access.roles) or '-'} "
+                   f"level={access.level} sub={subject_hash}")
+        return _Principal(level=access.level, actor="oidc", roles=access.roles,
+                          via_oidc=True)
+
+    def _command(self, instance_id: str, principal: _Principal) -> None:
         body = self._object(DASHBOARD_BODY_LIMIT)
         command_type = str(body.get("type", ""))
         if command_type not in fleet_protocol.READ_COMMANDS \
@@ -720,6 +778,18 @@ class FleetHandler(BaseHTTPRequestHandler):
         args = body.get("args", {})
         if not isinstance(args, dict):
             raise _HttpError("schema_invalid", "args must be an object", 400)
+        # Role ladder: reads need operator (2), writes need admin (3); the
+        # break-glass admin token always has level 3.
+        required = 3 if command_type in fleet_protocol.WRITE_COMMANDS else 2
+        if principal.level < required:
+            if principal.via_oidc:
+                self.server.audit.append(
+                    "auth_oidc", outcome="denied", actor="oidc",
+                    detail=f"insufficient_role command={command_type} "
+                           f"required={required} level={principal.level}")
+            raise _HttpError(
+                "insufficient_role",
+                f"role level {principal.level} cannot run {command_type}", 403)
         row = self._instance_row(instance_id)
         if command_type in fleet_protocol.WRITE_COMMANDS:
             nonce = body.get("confirm_nonce")
@@ -858,10 +928,15 @@ class FleetHTTPServer(ThreadingHTTPServer):
     def __init__(self, address: Any, handler: Any, *, registry: Registry,
                  broker: CommandBroker, admin_token: str, ui_path: Any,
                  ssl_context: ssl.SSLContext | None = None,
-                 write_token: str | None = None) -> None:
+                 write_token: str | None = None,
+                 oidc_validator: OidcValidator | None = None,
+                 break_glass_token: bool = True) -> None:
         self.registry, self.broker, self.audit = registry, broker, registry.audit
         self.admin_token, self.ui_path = admin_token, Path(ui_path)
         self.write_token = write_token
+        # None keeps the historical token-only behaviour (issue #1518, AC 1).
+        self.oidc_validator = oidc_validator
+        self.break_glass_token = break_glass_token
         self.nonces = NonceStore(ttl=NONCE_TTL)
         self.ssl_context = ssl_context
         self.connection_slots = threading.BoundedSemaphore(MAX_INSTANCES + RESERVED_SLOTS)
@@ -1191,6 +1266,24 @@ def cmd_serve(args: argparse.Namespace) -> int:
         if not write_token:
             print(f"write token file is empty: {write_token_path}", file=sys.stderr)
             return 1
+    auth_config = None
+    if args.config is not None:
+        try:
+            auth_config = load_auth_config(Path(args.config).expanduser())
+        except FleetAuthError as exc:
+            print(f"error: {exc.code}: {exc}", file=sys.stderr)
+            return 1
+    oidc_validator = None
+    break_glass_token = True if auth_config is None else auth_config.break_glass_token
+    if auth_config is not None and auth_config.oidc.enabled:
+        try:
+            oidc_validator = build_oidc_validator(auth_config)
+        except FleetAuthError as exc:
+            print(f"error: {exc.code}: {exc}", file=sys.stderr)
+            return 1
+        print(f"OIDC enabled: issuer {auth_config.oidc.issuer} "
+              f"(break-glass token "
+              f"{'accepted' if break_glass_token else 'disabled'})")
     ensure_no_serve_running(state_dir)
     context = build_ssl_context(cert, key) if cert and key else None
     fingerprint = _cert_fingerprint_from_file(cert) if cert else ""
@@ -1201,7 +1294,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         (host, args.port), FleetHandler, registry=registry, broker=CommandBroker(audit),
         admin_token=ensure_admin_token(state_dir, token_file),
         ui_path=_SCRIPTS_DIR.parent / "docs" / "ui" / "fleet-ui.html",
-        ssl_context=context, write_token=write_token)
+        ssl_context=context, write_token=write_token,
+        oidc_validator=oidc_validator, break_glass_token=break_glass_token)
     pid_file = state_dir / SERVE_PID_FILE
     try:
         pid_file.unlink()  # stale file: ensure_no_serve_running proved no owner
@@ -1395,6 +1489,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--write-token-file", type=Path, default=None,
                        help="enable write re-auth: write commands require a "
                             "matching X-Fleet-Write-Token header")
+    serve.add_argument("--config", default=None,
+                       help="project config file (YAML): reads auth.oidc.* and "
+                            "auth.break_glass_token; without it OIDC stays off")
 
     issue = command("issue-token", "issue a token for a new instance", cmd_issue_token)
     issue.add_argument("--name", required=True)

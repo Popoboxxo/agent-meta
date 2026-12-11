@@ -8,6 +8,7 @@ roles:
 - developer
 - code-reviewer
 - release
+- tester
 - git
 project:
   name: scenario-hacs-entity-naming

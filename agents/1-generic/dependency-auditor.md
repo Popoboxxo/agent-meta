@@ -1,6 +1,6 @@
 ---
 name: template-dependency-auditor
-version: "1.7.2"
+version: "1.8.0"
 description: "Supply-chain hygiene: SBOM analysis, license compatibility, version drift, deprecated packages. Categorizes findings by risk; not application security."
 hint: "Dependency audit: SBOM, license compatibility, version drift, outdated/vulnerable packages — files findings via feedback as an issue"
 reference_standards:
@@ -139,6 +139,8 @@ ARTIFACTS: <audit report + SBOM paths, empty if returned inline>
 NEXT: [{{#if ROLE_FEEDBACK_ACTIVE}}Feedback issue | {{/if}}{{#if ROLE_DEVELOPER_ACTIVE}}Developer upgrade{{else}}Upgrade{{/if}}]
 ```
 {{CLOSING_SUMMARY_BLOCK}}
+
+{{REPORT_SHAPE_BLOCK}}
 
 </output_contract>
 

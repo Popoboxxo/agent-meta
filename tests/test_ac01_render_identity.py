@@ -1386,6 +1386,31 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   changed. The manifest was regenerated with the harness's own ``--write``
   helper; ``AC01_EXCEPTIONS`` is NOT extended.
 
+- Issue #1278 follow-up (report-contract wired into the audit roles): each role
+  whose ``handoff.output_contract`` is an audit report (``ai-security-guardian``,
+  ``app-lifecycle-governor``, ``dependency-auditor``, ``log-analyzer``,
+  ``risk-based-audit-planner``, ``template-auditor``) gains one
+  ``report-contract`` reference line, and the rule text gains the documented
+  ``DRAFT`` alias. **63 of 1242 hashes moved; 0 added/removed** -- the six
+  per-provider agent artifacts (6 x 9), the three native rule renders
+  (``Claude/.claude/rules/report-contract.md``,
+  ``Continue/.continue/rules/report-contract.md``,
+  ``Copilot/.github/instructions/report-contract.instructions.md``) and the six
+  ``AGENTS.md`` entry files that embed the rule. Manifest patched per entry with
+  the harness's own ``_hash_file``; ``_FIXTURE_TREES['ac01-baseline']`` re-pinned
+  via ``step_digests`` (``d3ee8b9b..`` -> ``36973b9d..``). ``AC01_EXCEPTIONS`` is
+  NOT extended.
+
+- Issue #1279 (checkpoint/progress read side + BARRIER trigger): the
+  ``orchestrator`` template documents the concrete ``--checkpoint`` BARRIER
+  trigger, the writer-responsibility table and the ``--progress-report`` read
+  command (8.14.0 -> 8.15.0). **9 of 1242 hashes moved; 0 added/removed** -- the
+  nine per-provider orchestrator agent artifacts only (Claude, Codex, Continue,
+  Copilot, Gemini, KimiCode, Mammouth, Opencode, ZCode). No other render,
+  ``AGENTS.md`` or ``generated-file-hashes.json`` key changed. Manifest patched
+  per entry from ``render_matrix_hashes``; ``_FIXTURE_TREES['ac01-baseline']``
+  re-pinned via ``step_digests``. ``AC01_EXCEPTIONS`` is NOT extended.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

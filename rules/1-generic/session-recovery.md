@@ -45,3 +45,6 @@ ist (Rule-Gate `session-recovery`, `requires: spec-plan-workflow.enabled`).
   (Convention boundary = fail-closed nur gegen akzidentellen Missbrauch, Security boundary = auch gegen deliberate Umgehung).
 - Recovery ist read-only; Schreibzugriffe auf Store und Ledger liegen allein bei den
   dafür vorgesehenen Writer-Modi (`--checkpoint`, `--update-plan-ledger`).
+- Während eines laufenden Vorhabens zeigt `--progress-report` (read-only) die
+  Checkpoint-Sessions bzw. als Fallback `current.md`; der Resume-Pfad bleibt
+  `--rehydrate`.

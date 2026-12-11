@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-version: "2.0.5"
+version: "2.1.0"
 based-on: "1-generic/code-reviewer.md@1.9.5"
 description: "HACS Integration Code-Reviewer — prüft manifest/hacs.json-Hygiene, Entity-Identität, Flow-Validierung, Datenschutz und Release-Konsistenz zusätzlich zu generischen Clean-Code-Regeln."
 hint: "Reviewt HACS-Integration-Code auf HA-spezifische Gates (kein Funktionstest — das ist validator)"
@@ -24,7 +24,7 @@ patches:
       | 8 | **Datenschutz** | `diagnostics.py` ohne Geheimnisse/Gesundheitsdaten; Exporte nie nach `/config/www` |
       | 9 | **Store/Coordinator** | `.storage` Quelle der Wahrheit; Coordinator `update_interval=None` + `async_set_updated_data`; `entry.add_update_listener` |
       | 10 | **Release-Konsistenz** | `manifest.version` == Git-Tag; `VERSION` nur mit Migrator |
-      | 11 | **Entity-Namenslokalisierung & Rename-Migration** | Jede Entity: `_attr_has_entity_name = True` + `_attr_translation_key` (Key existiert in `strings.json` unter `entity.<platform>.<key>.name`); kein hartcodiertes `_attr_name`/`name`-Literal; bei Rename bleibt `unique_id` stabil, Rename via `await er.async_migrate_entries(...)` (Coroutine, `await` Pflicht; Callback liefert nur `new_entity_id`/`original_name`) + `manifest.VERSION`-Bump |
+      | 11 | **Entity-Namenslokalisierung & Rename-Migration** | Jede Entity: `_attr_has_entity_name = True` + `_attr_translation_key` (Key existiert in `strings.json` unter `entity.<platform>.<key>.name`); kein hartcodiertes `_attr_name`/`name`-Literal; bei Rename bleibt `unique_id` stabil, Rename via `await er.async_migrate_entries(...)` (Coroutine, `await` Pflicht; Callback liefert nur `new_entity_id`/`original_name`) + `manifest.VERSION`-Bump; Anker aus der Ist-Registry abgeleitet (≥ 2 Entities, Majority-Trim), user-umbenannte Entities sind `custom_entity_id`-Warnungen statt Fehlschläge, `device_slug_ambiguous` nur bei echter Mehrdeutigkeit |
 
       **Harte Fail-Prädikate (Gate 11 → `CHANGES_REQUESTED`):**
 
@@ -33,6 +33,7 @@ patches:
       - **F3** — `strings.json` (Master) enthält nicht-englische Strings (Master MUSS englisch sein; Übersetzungen nur in `translations/*.json`).
       - **F4** — Ein Rename ändert `unique_id`/`new_unique_id` statt `await er.async_migrate_entries(...)` mit `new_entity_id`/`original_name` und `manifest.VERSION`-Bump. Ebenfalls Fail: `async_migrate_entries` ohne `await` (Coroutine, stiller No-Op bei gebumpter Version); Callback liefert mehr als `new_entity_id`/`original_name` (Feld-Erhalt); Kollision liefert nicht `None` bzw. bumpt trotzdem die Version; mehr als ein `async_update_entry(version=)` oder Bump vor dem `await`; Fehlerpfad gibt still `MIGRATION_ERROR` zurück statt Warning + `ir.async_create_issue`; `entry.version = N` statt `async_update_entry(entry, version=..)`; Migrationstest mockt `async_migrate_entries` mit `MagicMock` statt `AsyncMock` + `assert_awaited_once`.
       - **F5** — `manifest.VERSION` wurde gebumpt (Rename = Breaking), aber kein `async_migrate_entry`-Handler vorhanden (verstärkt Gate 10) oder der Handler erfüllt F4 nicht (kein `await`, Bump vor erfolgreichem Durchlauf).
+      - **F6** — Die Migration nimmt eine saubere Registry an: Anker als feste Konstante bzw. globales Präfix über alle Entities, sodass ein einzelner Outlier den Anker leert und den ganzen Entry abbricht (statt pro Entity zu entscheiden); user-umbenannte Entities werden als Fehler statt als `custom_entity_id`-Warnung behandelt; `device_slug_ambiguous` ohne echte Mehrdeutigkeit; bei übersprungenen Entities fehlen die aggregierte Warnung bzw. das Repair-Issue.
 
       Zusätzlich gelten die generischen Clean-Code / SOLID / Blast-Radius-Regeln.
 ---
