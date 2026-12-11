@@ -86,6 +86,19 @@
 # (ROUTE_INTENT_CALLABLE), which gates the orchestrator §3 mandate against its
 # routing-rules fallback.
 #
+# ask_user_tool (issue #1113, SPEC-ask-user-tool-2026-12-11 IC-1): whether the
+# harness offers a NATIVE structured question tool. Capability = the tool CAN
+# exist, not that it is always callable: non-interactive runs may hide it,
+# deny it or auto-dismiss it, and the template degrades exactly once to the
+# main_chat relay in that case. Every registered provider MUST carry the key
+# explicitly; a missing key resolves fail-safe to `false`. `true` only after a
+# documented best-practice analysis AND a non-empty tool-name mapping in
+# config/provider-tools.yaml (ask_user_tool). NOT the same thing as the policy
+# `orchestrator.unknown-fallback.ask-user` (that policy decides WHETHER to ask
+# on an unknown intent; this capability decides HOW the question can be
+# delivered). Surface, not role: a spawned subagent never attempts the native
+# tool and uses the relay immediately.
+#
 # Capability flags (SPEC-PROVIDER-AUDIT-OPENCODE-V2-2026-09-30, §2.2; AC-15 /
 # AC-24 / AC-25). Every registered provider MUST carry:
 #   skills — whether the provider receives generated skills_dir artifacts.
@@ -179,6 +192,7 @@ capabilities:
     subagent-shell: true                # issue #1329/#1412: harness provides shell to spawned subagent workers (documented)
     subagent-shell-verified-state: VERIFIED-DOCS  # VERIFIED-RUNTIME only with a live harness proof (AC-1412-5)
     route_intent_tool: false            # no harness registers route_intent as a callable tool (conservative)
+    ask_user_tool: true                 # native AskUserQuestion (D7); degrades once to the relay when hidden/denied/empty
     runtime_model_override:
       supported: false
       verified_state: UNVERIFIED
@@ -257,6 +271,7 @@ capabilities:
     subagent-shell: true                # issue #1329: decision (a) grant — Opencode workers get the shell tool
     subagent-shell-verified-state: VERIFIED-RUNTIME  # verified harness support for spawned workers
     route_intent_tool: false            # no harness registers route_intent as a callable tool (conservative)
+    ask_user_tool: true                 # native question tool (D7); permission-gated, degrades once to the relay
     runtime_model_override:
       supported: false
       verified_state: UNVERIFIED
@@ -366,6 +381,7 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false       # no harness registers route_intent as a callable tool (conservative)
+    ask_user_tool: true            # native ask_user (D7, gemini-cli surface); degrades once to the relay
     runtime_model_override:
       supported: false
       verified_state: UNVERIFIED
@@ -461,6 +477,7 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false           # no harness registers route_intent as a callable tool (conservative)
+    ask_user_tool: false               # no verified native question tool
     runtime_model_override:
       supported: false
       verified_state: UNVERIFIED
@@ -533,6 +550,7 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false           # no harness registers route_intent as a callable tool (conservative)
+    ask_user_tool: false               # no verified native question tool
     runtime_model_override:
       supported: false
       verified_state: UNVERIFIED
@@ -613,6 +631,7 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false        # no harness registers route_intent as a callable tool (conservative)
+    ask_user_tool: false            # no verified native question tool
     runtime_model_override:
       supported: false
       verified_state: UNVERIFIED
@@ -707,6 +726,7 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
+    ask_user_tool: false              # no verified native question tool
     runtime_model_override:
       supported: false
       verified_state: UNVERIFIED
@@ -791,6 +811,7 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
+    ask_user_tool: false              # no verified native question tool
     runtime_model_override:
       supported: false
       verified_state: UNVERIFIED
@@ -871,6 +892,7 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
+    ask_user_tool: false              # AskUserQuestion is catalog-listed only — a catalog entry is not behavioral evidence (D7/R3)
     runtime_model_override:
       supported: false
       verified_state: UNVERIFIED
