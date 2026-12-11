@@ -146,11 +146,11 @@ pipeline_stages:
 - Produces: `ask_user_tool` als Mitglied von `_EXCLUDED_TOOLS_KEYS` (`scripts/lib/consistency/hook_known_tool_names.py:34-38`).
 - Consumes: bestehende Ausschluss-Tests des Hook-Vokabulars.
 **Depends on:** AU-01 · **Parallel:** PG-B (mit AU-03)
-- [ ] Step 1: Test schreiben, der `ask_user_tool` aus `provider-tools.yaml` als nicht-gemeldeten Key akzeptiert (kein Unknown-Tool-Finding).
-- [ ] Step 2: pytest → fail.
-- [ ] Step 3: `ask_user_tool` in `_EXCLUDED_TOOLS_KEYS` aufnehmen.
-- [ ] Step 4: pytest → pass.
-- [ ] Step 5: Commit `chore: exclude ask_user_tool from hook tool vocabulary`.
+- [x] Step 1: Test schreiben, der `ask_user_tool` aus `provider-tools.yaml` als nicht-gemeldeten Key akzeptiert (kein Unknown-Tool-Finding).
+- [x] Step 2: pytest → fail.
+- [x] Step 3: `ask_user_tool` in `_EXCLUDED_TOOLS_KEYS` aufnehmen.
+- [x] Step 4: pytest → pass.
+- [x] Step 5: Commit `chore: exclude ask_user_tool from hook tool vocabulary`.
 
 ### Task AU-05: Frage-Modul `scripts/lib/ask_user.py` (Kern)
 
