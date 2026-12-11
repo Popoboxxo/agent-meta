@@ -102,3 +102,41 @@ def test_mapping_nullable_fields():
     assert mapping["Opencode"]["free_text"] is None
     assert mapping["Gemini"]["multi_select"] is True
     assert mapping["Gemini"]["free_text"] is True
+
+
+# --- AU-02: resolver fail-safe ----------------------------------------------
+
+def _engine():
+    from lib.delegation_syntax import DelegationSyntaxEngine
+
+    return DelegationSyntaxEngine(config_dir=REPO_ROOT / "config")
+
+
+def test_has_ask_user_tool_known_providers():
+    engine = _engine()
+
+    assert engine.has_ask_user_tool("Claude") is True
+    assert engine.has_ask_user_tool("Opencode") is True
+    assert engine.has_ask_user_tool("Gemini") is True
+    for provider in _PROVIDERS:
+        if provider not in _CAPABLE:
+            assert engine.has_ask_user_tool(provider) is False, provider
+
+
+def test_has_ask_user_tool_unknown_provider_is_false():
+    assert _engine().has_ask_user_tool("NotAProvider") is False
+
+
+def test_has_ask_user_tool_missing_key_is_false(tmp_path):
+    """A provider dict without the key resolves fail-safe False, no exception."""
+    from lib.delegation_syntax import DelegationSyntaxEngine
+
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "provider-capabilities.yaml").write_text(
+        "capabilities:\n  Claude:\n    route_intent_tool: false\n",
+        encoding="utf-8",
+    )
+    engine = DelegationSyntaxEngine(config_dir=config_dir)
+
+    assert engine.has_ask_user_tool("Claude") is False

@@ -117,11 +117,11 @@ pipeline_stages:
 - Produces: `def has_ask_user_tool(self, provider: str) -> bool` in der Klasse, die heute `has_route_intent_tool` trägt; fail-safe `False`.
 - Consumes: `self.provider_capabilities`-Zugriffsmuster von `has_route_intent_tool` (`scripts/lib/delegation_syntax.py:1221-1230`).
 **Depends on:** AU-01 · **Parallel:** keine
-- [ ] Step 1: `test_has_ask_user_tool_known_providers` (Claude/Opencode/Gemini `True`), `test_has_ask_user_tool_unknown_provider_is_false` und `test_has_ask_user_tool_missing_key_is_false` (Provider-Dict ohne Key) schreiben.
-- [ ] Step 2: pytest → fail.
-- [ ] Step 3: `has_ask_user_tool` implementieren: `bool(self.provider_capabilities.get(provider, {}).get("ask_user_tool", False))`; kein Provider-Name-Branch.
-- [ ] Step 4: pytest → pass.
-- [ ] Step 5: Commit `feat: resolve ask_user_tool capability`.
+- [x] Step 1: `test_has_ask_user_tool_known_providers` (Claude/Opencode/Gemini `True`), `test_has_ask_user_tool_unknown_provider_is_false` und `test_has_ask_user_tool_missing_key_is_false` (Provider-Dict ohne Key) schreiben.
+- [x] Step 2: pytest → fail.
+- [x] Step 3: `has_ask_user_tool` implementieren: `bool(self.provider_capabilities.get(provider, {}).get("ask_user_tool", False))`; kein Provider-Name-Branch.
+- [x] Step 4: pytest → pass.
+- [x] Step 5: Commit `feat: resolve ask_user_tool capability`.
 
 ### Task AU-03: Template-Flags, Standalone und Platzhalter
 
