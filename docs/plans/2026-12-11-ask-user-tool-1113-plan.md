@@ -188,14 +188,14 @@ pipeline_stages:
 - Produces: Frontmatter-Tool `AskUserQuestion`; zwei getrennt gegatete Absätze nach der §11-Liste: Native-Schritt an `ASK_USER_TOOL_ENABLED` (Toolname, Optionslimit, Einmal-Degradation), Relay/Prosa-Guide an `ASK_USER_RELAY_ENABLED` (kanonisches Objekt, Relay-Format, Prosa als LAST RESORT, Handoff `HANDOFF_STATE: waiting`).
 - Consumes: Flags aus AU-03; §11-Struktur (`agents/1-generic/orchestrator.md:335-342`); Invariante `**Erfinde keinen Tool-Aufruf.**` (`:108`).
 **Depends on:** AU-03 · **Parallel:** keine
-- [ ] Step 1: `test_policy_block_is_byte_identical` schreiben: extrahiert die §11-Liste bis zum Listenende und vergleicht sie mit einer eingefrorenen Baseline-Zeichenkette aus der Spec-Struktur (zwei `{{#if ROLE_META_FEEDBACK_ACTIVE}}`-Branches, kein dritter).
-- [ ] Step 2: `test_two_independent_gates` schreiben: mit `ASK_USER_TOOL_ENABLED=false` und `ASK_USER_RELAY_ENABLED=true` fehlt der Native-Absatz, der Relay-Absatz ist vorhanden; mit `ASK_USER_RELAY_ENABLED=false` fehlt der Relay-Absatz.
-- [ ] Step 3: `test_channel_order_and_last_resort_label` (native vor relay vor Prosa, Prosa trägt LAST RESORT), `test_no_provider_literal_in_guide` (keiner der neun Provider-Namen), `test_policy_and_capability_are_independent` und `test_relay_block_requires_waiting_handoff` (`HANDOFF_STATE: waiting`, kein Wait/Poll im selben Turn) schreiben.
-- [ ] Step 4: `test_envelope_invariant_preserved` (`**Erfinde keinen Tool-Aufruf.**` wörtlich) schreiben.
-- [ ] Step 5: pytest → fail.
-- [ ] Step 6: Template ergänzen: Frontmatter-Token, zwei Guide-Absätze, Versions-Bump (minor).
-- [ ] Step 7: pytest → pass; `python scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 8: Commit `feat: add ask-user guide to the orchestrator template`.
+- [x] Step 1: `test_policy_block_is_byte_identical` schreiben: extrahiert die §11-Liste bis zum Listenende und vergleicht sie mit einer eingefrorenen Baseline-Zeichenkette aus der Spec-Struktur (zwei `{{#if ROLE_META_FEEDBACK_ACTIVE}}`-Branches, kein dritter).
+- [x] Step 2: `test_two_independent_gates` schreiben: mit `ASK_USER_TOOL_ENABLED=false` und `ASK_USER_RELAY_ENABLED=true` fehlt der Native-Absatz, der Relay-Absatz ist vorhanden; mit `ASK_USER_RELAY_ENABLED=false` fehlt der Relay-Absatz.
+- [x] Step 3: `test_channel_order_and_last_resort_label` (native vor relay vor Prosa, Prosa trägt LAST RESORT), `test_no_provider_literal_in_guide` (keiner der neun Provider-Namen), `test_policy_and_capability_are_independent` und `test_relay_block_requires_waiting_handoff` (`HANDOFF_STATE: waiting`, kein Wait/Poll im selben Turn) schreiben.
+- [x] Step 4: `test_envelope_invariant_preserved` (`**Erfinde keinen Tool-Aufruf.**` wörtlich) schreiben.
+- [x] Step 5: pytest → fail.
+- [x] Step 6: Template ergänzen: Frontmatter-Token, zwei Guide-Absätze, Versions-Bump (minor).
+- [x] Step 7: pytest → pass; `python scripts/sync.py --dry-run` fehlerfrei.
+- [x] Step 8: Commit `feat: add ask-user guide to the orchestrator template`.
 
 ### Task AU-08: Stummer Capability-Strip in `provider_transform.py`
 
