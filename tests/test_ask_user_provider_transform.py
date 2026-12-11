@@ -121,3 +121,42 @@ def test_ask_user_token_kept_for_capable_provider(provider):
         assert "permission:" in text
     else:
         assert "AskUserQuestion" in _tool_names(text)
+
+
+# --- AU-09: native surfaces (Opencode permission, Gemini name map) ----------
+
+def _gemini(profile: str) -> str:
+    text, _log = _render(
+        "Gemini",
+        project_config={"provider-options": {"Gemini": {"surface-profile": profile}}},
+    )
+    return text
+
+
+def test_opencode_permission_maps_ask_user_question_to_question():
+    """The Opencode permission comes from the mapping, not the default allow."""
+    text, _log = _render("Opencode")
+    permission = _frontmatter(text).get("permission") or {}
+
+    assert permission.get("question") == "allow", (
+        "AskUserQuestion must map to the opencode `question` permission "
+        "(the harness default allow is not a contract)"
+    )
+
+
+def test_gemini_cli_renders_native_ask_user_name():
+    """The Gemini CLI surface renders the native name via tool-name-map."""
+    names = _tool_names(_gemini("gemini-cli"))
+
+    assert "ask_user" in names
+    assert "AskUserQuestion" not in names
+
+
+def test_antigravity_surface_stays_live_open():
+    """Antigravity has no verified ask-user name: relay stays the default (OQ-4)."""
+    names = _tool_names(_gemini("antigravity"))
+
+    assert "ask_user" not in names
+    # The capability is provider-wide (OQ-3 default a); only the unverified
+    # surface degrades to the relay at runtime.
+    assert _CAPABILITIES["Gemini"]["ask_user_tool"] is True

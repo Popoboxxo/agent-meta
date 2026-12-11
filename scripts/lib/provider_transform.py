@@ -1147,6 +1147,7 @@ def _map_claude_tools_to_opencode_permissions(
       WebSearch -> websearch
       Agent -> task          (subagent invocation via task tool)
       TodoWrite -> todowrite
+      AskUserQuestion -> question  (native ask-user surface, #1113)
     """
     mapping = {
         "Agent": "task",
@@ -1159,6 +1160,10 @@ def _map_claude_tools_to_opencode_permissions(
         "Grep": "grep",
         "WebFetch": "webfetch",
         "WebSearch": "websearch",
+        # Native ask-user surface (#1113, AC-16): the template token maps to
+        # the opencode `question` permission -- the harness default allow is
+        # not a contract.
+        "AskUserQuestion": "question",
     }
     perms: dict[str, str] = {}
 

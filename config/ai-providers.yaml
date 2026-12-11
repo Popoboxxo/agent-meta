@@ -281,6 +281,10 @@ providers:
             WebFetch: web_fetch
             WebSearch: google_web_search
             TodoWrite: write_todos
+            # #1113: canonical ask-user token -> CLI native name (the
+            # tool-allowlist below already carries `ask_user`). UNVERIFIED
+            # headless: the policy engine denies it by default in `-p`.
+            AskUserQuestion: ask_user
           tool-allowlist:
           - read_file
           - read_many_files

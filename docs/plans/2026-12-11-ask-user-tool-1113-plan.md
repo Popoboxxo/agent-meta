@@ -218,12 +218,12 @@ pipeline_stages:
 - Produces: `"AskUserQuestion": "question"` im Opencode-Permission-Dict (`scripts/lib/provider_transform.py:1087-1098`); `AskUserQuestion: ask_user` in der `gemini-cli`-`tool-name-map` (`config/ai-providers.yaml:274-283`).
 - Consumes: Whitelist `ask_user` der Gemini-CLI-Surface (`config/ai-providers.yaml:296`).
 **Depends on:** AU-08 · **Parallel:** keine
-- [ ] Step 1: `test_opencode_permission_maps_ask_user_question_to_question` schreiben: der Opencode-Render enthält `question: allow` aus dem Mapping.
-- [ ] Step 2: `test_gemini_cli_renders_native_ask_user_name` schreiben: finaler Frontmatter-Toolname ist `ask_user`; `test_antigravity_surface_stays_live_open` dokumentiert die Relay-Surface.
-- [ ] Step 3: pytest → fail.
-- [ ] Step 4: Permission-Eintrag und `tool-name-map`-Eintrag ergänzen.
-- [ ] Step 5: pytest → pass; `python scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 6: Commit `feat: map ask-user tool names for Opencode and Gemini`.
+- [x] Step 1: `test_opencode_permission_maps_ask_user_question_to_question` schreiben: der Opencode-Render enthält `question: allow` aus dem Mapping.
+- [x] Step 2: `test_gemini_cli_renders_native_ask_user_name` schreiben: finaler Frontmatter-Toolname ist `ask_user`; `test_antigravity_surface_stays_live_open` dokumentiert die Relay-Surface.
+- [x] Step 3: pytest → fail.
+- [x] Step 4: Permission-Eintrag und `tool-name-map`-Eintrag ergänzen.
+- [x] Step 5: pytest → pass; `python scripts/sync.py --dry-run` fehlerfrei.
+- [x] Step 6: Commit `feat: map ask-user tool names for Opencode and Gemini`.
 
 ### Task AU-10: Golden-/Render-Rebaseline
 
