@@ -82,6 +82,34 @@ provider-options:
     generate-prompts: false
     prompt-mode: full
 
+# Optional: Orchestrator-Modell-Routing (Spec 2026-12-07, IC-1).
+# Ohne diese Keys bleibt das heutige Verhalten exakt erhalten:
+# static, alle Ignore-Flags false, allow-free-for-security false.
+# orchestrator:
+#   model: powerful                  # optional; global nur Tier/Legacy-Alias
+#   model-routing: static            # static (default) | orchestrator-decides
+#   ignore-tiers: false              # bool, default false
+#   ignore-free: false
+#   ignore-preferred: false
+#   allow-free-for-security: false   # Opt-in für Free-Only + Security-Rollen (global + per Provider)
+#   provider-overrides:
+#     Opencode:
+#       model: opencode-go/kimi-k3   # konkrete ID, free, preferred nur hier
+#       model-routing: orchestrator-decides
+#       ignore-tiers: true
+#       ignore-free: false
+#       ignore-preferred: true
+#       allow-free-for-security: false
+#       free-models:                 # ersetzt die Registry-Liste vollständig
+#         - model: opencode-go/deepseek-v4.1-flash
+#           best_for: "Schnelle Routine-Tasks, einfache Bugfixes, Suche"
+#         - opencode-go/qwen3.7-plus
+#       preferred-models:
+#         - model: opencode-go/deepseek-v4-pro
+#           best_for: "Komplexe Architektur, Security-Reviews, schwierige Bugs"
+#       model-literal-overrides:     # Provider-Literal je Rolle (Projekt-Override, IC-2)
+#         orchestrator: pro
+
 # Optional: Externe Skills aktivieren.
 # Nur Skills mit approved: true in external-skills.config.yaml können aktiviert werden.
 external-skills:

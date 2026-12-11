@@ -69,6 +69,7 @@ from lib.consistency.fanout_contracts import check_fanout_backend_contract
 from lib.consistency.handoff_contracts import check_handoff_contracts
 from lib.consistency.issue_labels import check_issue_labels
 from lib.consistency.model_contracts import check_model_contracts
+from lib.consistency.model_routing import check_model_routing
 from lib.consistency.placeholders import (
     check_consumer_only_vars, check_placeholders, check_single_brace_known_vars,
     load_project_vars,
@@ -84,6 +85,7 @@ from lib.consistency.subagent_permissions import check_subagent_permission_templ
 from lib.consistency.temp_literals import check_temp_literals
 from lib.consistency.topology import check_orchestrator_topology
 from lib.io import load_yaml_file
+from lib.providers import load_providers_config
 
 # ── git helpers ───────────────────────────────────────────────────────────────
 
@@ -279,6 +281,17 @@ def run_checks(
         )
         findings += check_artifact_contracts(root, project_config)
         findings += check_model_contracts(root, project_config)
+
+        # Orchestrator model routing (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-9/
+        # AC-11): WARNING/INFO only. The IC-5 ERROR codes stay owned by the
+        # load-time validation in config.py and are never repeated here.
+        findings += check_model_routing(
+            project_root or root,
+            config if config is not None else project_config,
+            load_providers_config(root, project_config),
+            root,
+        )
+
         findings += check_subagent_permission_templates(root)
         findings += check_py39_union_syntax(root)
         findings += check_fstring_backslash_hazard(root)

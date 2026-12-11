@@ -93,6 +93,21 @@
   the AC-01 baseline.
 
 ### Added
+- **Orchestrator model routing (OMR).** The orchestrator can now route its own
+  model at runtime: new `orchestrator.*` keys (`model`, `model-routing:
+  orchestrator-decides`, `ignore-tiers`, `ignore-free`, `ignore-preferred`,
+  `allow-free-for-security`) plus the per-provider `provider-overrides.<P>`
+  collectors `free-models`, `preferred-models` and `model-literal-overrides`.
+  The `free`/`preferred` source tokens resolve to those collectors (a documented
+  behaviour change: an unknown token used to be emitted verbatim), the pool is
+  rendered into the orchestrator prompt with the existing compact/full budgets,
+  and every unset key keeps today's output byte-identical. Consistency warnings
+  (one per cause, never duplicated), A2A `payload.model_override` (pool-bound,
+  audited) and the matching Admin-UI fields are included; provider differences
+  are capability keys only. Example block in
+  `templates/configs/agent-meta.config.example.yaml`, spec in
+  `docs/specs/2026-12-07-orchestrator-model-routing-spec.md`. Version
+  `2.0.0-beta.14`.
 - **OIDC bearer-JWT authentication for the fleet server (#1518).** New
   `scripts/lib/fleet_auth.py` (stdlib-only RS256 verification via `pow`, no
   third-party crypto/JWT library) validates Zitadel JWTs for the `/api/*`

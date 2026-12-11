@@ -93,6 +93,12 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     # variables._instance_flags via config.build_variables. Register here — the
     # builder ratchet is shrink-only and must not take new entries.
     "ORCH_MAX_INSTANCES", "ORCH_SINGLETON_DECLARED",
+    # Orchestrator model-routing render values (IC-6, OMR-08): emitted by
+    # variables._model_routing_flags from agent_sync (provider-scoped), not by
+    # config.build_variables. The boolean gates already live in
+    # variables._FALSE_DEFAULT_CONDITIONALS. They are values, never gates
+    # (RVW-OMR-08).
+    "ORCH_MODEL_FIXED", "ORCH_MODEL_POOL_BLOCK",
     "A2A_PROTOCOL_ENABLED", "CHECKPOINTING_ENABLED", "AUTO_COMMIT_ENABLED",
     # Issue-label taxonomy (SPEC-issue-label-taxonomy-2026-11-09, T9): rendered
     # by config._build_convention_variables, always set (neutral legacy block in

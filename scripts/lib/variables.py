@@ -67,6 +67,30 @@ _ORCH_STRICT_DEFAULT = True
 # re-introducing the historic import cycle (Issue #565).
 _VALID_SUBAGENT_PERMISSION_MODES: frozenset[str] = frozenset({"strict", "warn", "off"})
 
+#: Boolean gates of the orchestrator model-routing render state (IC-6,
+#: SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07). Opt-in exactly like the
+#: topology axis: an absent flag must read INACTIVE so a project without the
+#: new keys renders the historic branch. The two VALUE variables
+#: (``ORCH_MODEL_FIXED``, ``ORCH_MODEL_POOL_BLOCK``) are deliberately not in
+#: this set -- a non-empty model ID is not a boolean (RVW-OMR-08).
+_MODEL_ROUTING_CONDITIONAL_FLAGS: frozenset[str] = frozenset({
+    "ORCH_MODEL_ROUTING_DECIDES",
+    "ORCH_MODEL_ROUTING_EFFECTIVE",
+    "ORCH_MODEL_ROUTING_DEGRADED",
+    "ORCH_MODEL_FIXED_SET",
+    "ORCH_DYNAMIC_TIERS",
+    "ORCH_DYNAMIC_FREE",
+    "ORCH_DYNAMIC_PREFERRED",
+})
+
+#: Prompt-budget limits for the rendered model pool (IC-6, AC-14):
+#: context profile -> (max entries, max characters). Each ``best_for`` is
+#: capped at 120 characters by load-time validation, not here.
+MODEL_POOL_LIMITS: dict[str, tuple[int, int]] = {
+    "compact": (20, 1600),
+    "full": (40, 4000),
+}
+
 #: Conditionals whose *absence* means "inactive". The engine's generic default
 #: is the opposite (an absent variable keeps its ``{{#if}}`` block, see
 #: ``_conditional_active``), which is correct for opt-out feature flags. A
@@ -109,7 +133,7 @@ _FALSE_DEFAULT_CONDITIONALS: frozenset[str] = frozenset({
     # the established fail-safe sentinel posture for renders that do not wire
     # _build_provider_vars (see the strip registration comment below).
     "GIT_PAYLOAD_ATTRIBUTION",
-})
+}) | _MODEL_ROUTING_CONDITIONAL_FLAGS
 
 #: The four boolean topology flags as a static set. The strip helper builds
 #: its whitelist from the *present* variables; the static registration keeps an
@@ -516,6 +540,188 @@ def _instance_flags(max_instances, *, singleton_declared: bool) -> dict:
     }
 
 
+def _active_pool_sources(
+    provider: str, provider_config: dict, project_config: dict
+) -> dict[str, list[str]]:
+    """Active (not ignored, non-empty) pool entries per source (IC-6).
+
+    ``tiers`` entries carry the resolved model ID (``"<tier> → <id>"``,
+    RVW-OMR-13); collector entries are ``"<model>"`` or
+    ``"<model> (<best_for>)"``. The ``tiers``/``free``/``preferred`` order is
+    also the truncation priority: the budget drops from the tail, so tiers
+    survive longest.
+    """
+    from .roles import (
+        _TIER_SEQUENCE,
+        _resolve_tier_to_model,
+        apply_model_format,
+        resolve_model_collectors,
+    )
+
+    provider_config = provider_config or {}
+    project_config = project_config or {}
+    collectors = resolve_model_collectors(provider, provider_config, project_config)
+    ignore = collectors.get("ignore") or {}
+
+    tiers: list[str] = []
+    if not ignore.get("tiers"):
+        for tier in _TIER_SEQUENCE:
+            model = _resolve_tier_to_model(
+                tier, provider, provider_config, project_config
+            )
+            if model:
+                tiers.append(
+                    f"{tier} → {apply_model_format(model, provider_config, provider)}"
+                )
+
+    def _collector(source: str) -> list[str]:
+        if ignore.get(source):
+            return []
+        rendered: list[str] = []
+        for entry in collectors.get(source) or []:
+            model = entry.get("model") or ""
+            if not model:
+                continue
+            best_for = entry.get("best_for") or ""
+            rendered.append(f"{model} ({best_for})" if best_for else model)
+        return rendered
+
+    return {
+        "tiers": tiers,
+        "free": _collector("free"),
+        "preferred": _collector("preferred"),
+    }
+
+
+def _model_pool_limits(project_config: dict, provider: str) -> tuple[int, int]:
+    """``(max entries, max chars)`` for the provider's effective profile.
+
+    The compact/full profile is the existing per-provider context-profile axis;
+    an invalid value is a load-time error (``context-profile.invalid``), so the
+    renderer falls back to the larger budget instead of aborting a sync.
+    """
+    from .context_profile import resolve_context_profile
+
+    try:
+        profile = resolve_context_profile(project_config or {}, provider).profile
+    except ValueError:
+        profile = "full"
+    return MODEL_POOL_LIMITS.get(profile, MODEL_POOL_LIMITS["full"])
+
+
+def _render_pool_entries(entries: list[tuple[str, str]], *, dropped: int) -> str:
+    """Group kept ``(source, text)`` entries into ``- <source>: a; b`` lines."""
+    grouped: dict[str, list[str]] = {}
+    for source, item in entries:
+        grouped.setdefault(source, []).append(item)
+    lines = [
+        f"- {source}: " + "; ".join(grouped[source])
+        for source in ("tiers", "free", "preferred")
+        if grouped.get(source)
+    ]
+    if dropped and lines:
+        lines[-1] += f" … ({dropped} weitere gekürzt)"
+    return "\n".join(lines)
+
+
+def _model_pool_block(
+    provider: str, provider_config: dict, project_config: dict
+) -> str:
+    """Render the orchestrator prompt pool within the IC-6 budget.
+
+    Only active sources are rendered (ignored or empty ones disappear). The
+    budget from :data:`MODEL_POOL_LIMITS` is enforced by dropping entries from
+    the tail (preferred first, tiers last) until both the entry count and the
+    character count fit; a truncation ends with ``… (N weitere gekürzt)``.
+    Returns ``""`` when no source is active, so the enclosing template gate
+    stays closed.
+    """
+    sources = _active_pool_sources(provider, provider_config, project_config)
+    ordered = [
+        (source, item)
+        for source in ("tiers", "free", "preferred")
+        for item in sources.get(source, [])
+    ]
+    if not ordered:
+        return ""
+
+    max_entries, max_chars = _model_pool_limits(project_config, provider)
+    kept = list(ordered)
+    while kept:
+        text = _render_pool_entries(kept, dropped=len(ordered) - len(kept))
+        if len(kept) <= max_entries and len(text) <= max_chars:
+            return text
+        kept.pop()
+    return ""
+
+
+def _model_routing_flags(
+    config: dict, provider: str, provider_config: dict
+) -> dict[str, str]:
+    """Flat ``ORCH_MODEL_*``/``ORCH_DYNAMIC_*`` render state for one provider.
+
+    ``config`` is the loaded project config, ``provider_config`` the loaded
+    provider registry (provider name -> entry). Every boolean gate is emitted
+    as ``"true"``/``"false"``; the two values (``ORCH_MODEL_FIXED`` resolved pin
+    ID, ``ORCH_MODEL_POOL_BLOCK``) are never gates. ``EFFECTIVE`` requires both
+    ``orchestrator-decides`` AND an effective runtime capability
+    (``supported is True and verified_state == "VERIFIED-RUNTIME"``);
+    ``DEGRADED`` is the honest complement. No provider name is branched on --
+    capability, registry and project data decide.
+    """
+    from .providers import load_provider_capabilities
+    from .roles import (
+        ORCHESTRATOR_ROLE,
+        _resolve_orchestrator_pin,
+        resolve_routing_scope,
+    )
+    from .surface_view import resolve_runtime_model_capability
+
+    project_config = config or {}
+    provider_config = provider_config or {}
+    scope = resolve_routing_scope(project_config, provider)
+    decides = scope.get("model-routing") == "orchestrator-decides"
+
+    capability = resolve_runtime_model_capability(
+        provider,
+        project_config,
+        provider_config,
+        load_provider_capabilities(framework_root()),
+    )
+    effective = bool(
+        decides
+        and capability.get("supported") is True
+        and capability.get("verified_state") == "VERIFIED-RUNTIME"
+    )
+
+    pin = str(scope.get("model") or "")
+    fixed = ""
+    if pin:
+        try:
+            fixed = _resolve_orchestrator_pin(
+                ORCHESTRATOR_ROLE, project_config, provider, provider_config
+            ) or ""
+        except SyncError:
+            # Load-time validation owns the hard error (IC-5); the renderer
+            # stays fail-soft and shows the raw pin instead of aborting.
+            fixed = pin
+
+    sources = _active_pool_sources(provider, provider_config, project_config)
+    return {
+        "ORCH_MODEL_ROUTING_DECIDES": "true" if decides else "false",
+        "ORCH_MODEL_ROUTING_EFFECTIVE": "true" if effective else "false",
+        "ORCH_MODEL_ROUTING_DEGRADED": "true" if decides and not effective else "false",
+        "ORCH_MODEL_FIXED_SET": "true" if pin else "false",
+        "ORCH_DYNAMIC_TIERS": "true" if sources["tiers"] else "false",
+        "ORCH_DYNAMIC_FREE": "true" if sources["free"] else "false",
+        "ORCH_DYNAMIC_PREFERRED": "true" if sources["preferred"] else "false",
+        "ORCH_MODEL_FIXED": fixed,
+        "ORCH_MODEL_POOL_BLOCK": _model_pool_block(
+            provider, provider_config, project_config
+        ),
+    }
+
+
 def _repo_containment_block(enabled: bool, sink_active: bool, tmp_path: str) -> str:
     """Render the effective repo-containment policy text (spec §4.5).
 
@@ -729,6 +935,10 @@ def strip_inactive_conditional_blocks(text: str, variables: dict) -> str:
     # P3 instance flags (AC-8): statically whitelisted so an absent value is
     # inactive even when the variables dict does not carry it yet.
     conditional_vars.update(_INSTANCE_CONDITIONAL_FLAGS)
+    # Model-routing render state (IC-6): statically whitelisted so an absent
+    # flag resolves to its (inactive) historic branch instead of keeping both
+    # branches. The two value variables are never conditionals and stay out.
+    conditional_vars.update(_MODEL_ROUTING_CONDITIONAL_FLAGS)
     conditional_vars.update({k for k in variables if k.startswith("REPO_CONTAINMENT_")})
     # #1187: the project-context injection gate. Statically whitelisted so an
     # absent value keeps the historic `all` branch active (deliberately NOT in

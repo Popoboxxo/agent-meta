@@ -134,12 +134,16 @@ _ALLOWED_KEYS = frozenset({
 #:   `--progress-report` read command) and bumps the version (Minor). The v1
 #:   render moves with the block and the pin; the v2-strip-map independence
 #:   guard below stays green (no map leakage).
+#: - 8.16.0 (`a9a8b3ff…`): OMR-08/OMR-10 add the §4a model-routing section to
+#:   the orchestrator template and bump the version. The v1 render moves with
+#:   the block and the pin; the v2-strip-map independence guard stays green (no
+#:   map leakage).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "aa4b87190ec036f347180abfb0caf3528d4696a28f1ca6c27df10cfddee8e56c"
+    "a9a8b3ff695da441bcd544ff9028af36a6c7722e20e375641855f4c7a3f18397"
 )
 
 

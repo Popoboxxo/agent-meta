@@ -5701,9 +5701,9 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # (36973b9d.. -> e3056cb5.., 803c2f90.. -> fb92c3d6.., 65f95906.. -> 31e2887c..).
 # Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "5bc4a147b9b3b1c6c437de5ba4508ccaa0216bb0bcc97224e6e244f3695c2a9c",
-    "slimming-golden": "00249a8adff53b2e256a4904d1cab64caa131d0c161a5822679146719ac3afdb",
-    "compact-golden": "c5f08a34e61b12ceed4fe7aead2aa51a0cdefa497f58c35ca7a5bbf2878dfa40",
+    "ac01-baseline": "1ed68db31c620bada320637b20f08a782b1e69d2a5c64dc69f4f675128a0c838",
+    "slimming-golden": "9041edfa0be637c5dd24d5fa3fb729b32ca919bcb6243b0963d12d0e68405f50",
+    "compact-golden": "04229e39de37e33ed4194106237e77625170ef1a4330741497118332e52a4f4c",
 }
 
 

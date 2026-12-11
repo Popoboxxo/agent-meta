@@ -138,6 +138,23 @@
 #   config/provider-tools.yaml whitelist (unknown => WARNING, no abort).
 #   Approved mapping: Claude [SendMessage, TaskStop], Codex [send_input,
 #   close_agent, wait_agent], Gemini [send_message], all others [].
+#
+# runtime_model_override (IC-3, SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07):
+#   runtime model parameter of the dispatch tool, resolved per surface profile
+#   by surface_view.resolve_runtime_model_capability. Base keys:
+#     supported        bool
+#     verified_state   VERIFIED-RUNTIME | DOCUMENTED | UNVERIFIED
+#     tool_param       dispatch parameter name (e.g. "model") or null
+#     value_kind       "model-id" | "enum-token" | null
+#     token_map        tier/model -> runtime token, only filled after a probe
+#     probe_ref        path/issue of the probe; required for VERIFIED-RUNTIME
+#   Optional `by-surface: {<profile>: {...}}` overlays the selected profile
+#   (same merge semantics as surface-profiles: missing inherits, null unsets).
+#   Effective only when supported is true AND verified_state is
+#   VERIFIED-RUNTIME; otherwise the sync degrades loudly. Every registered
+#   provider MUST carry the base keys (invariant test:
+#   tests/test_provider_agnostic_dispatch.py); VERIFIED-RUNTIME requires a
+#   non-empty probe_ref and, for enum-token, a non-empty token_map.
 
 capabilities:
   Claude:
@@ -162,6 +179,13 @@ capabilities:
     subagent-shell: true                # issue #1329/#1412: harness provides shell to spawned subagent workers (documented)
     subagent-shell-verified-state: VERIFIED-DOCS  # VERIFIED-RUNTIME only with a live harness proof (AC-1412-5)
     route_intent_tool: false            # no harness registers route_intent as a callable tool (conservative)
+    runtime_model_override:
+      supported: false
+      verified_state: UNVERIFIED
+      tool_param: null
+      value_kind: null
+      token_map: {}
+      probe_ref: null
     native_agent_tools: ["Agent", "Task"]
     worker_control_tools: ["SendMessage", "TaskStop"]  # IC-1: worker control (#1176)
     structured_handoff: true
@@ -233,6 +257,13 @@ capabilities:
     subagent-shell: true                # issue #1329: decision (a) grant — Opencode workers get the shell tool
     subagent-shell-verified-state: VERIFIED-RUNTIME  # verified harness support for spawned workers
     route_intent_tool: false            # no harness registers route_intent as a callable tool (conservative)
+    runtime_model_override:
+      supported: false
+      verified_state: UNVERIFIED
+      tool_param: null
+      value_kind: null
+      token_map: {}
+      probe_ref: null
     # Issue #1344: OpenCode's built-in dispatch primitive is `subagent` with a
     # required `agent` param (source anomalyco/opencode@dev subagent.ts).
     native_agent_tools: ["subagent"]
@@ -335,6 +366,21 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false       # no harness registers route_intent as a callable tool (conservative)
+    runtime_model_override:
+      supported: false
+      verified_state: UNVERIFIED
+      tool_param: null
+      value_kind: null
+      token_map: {}
+      probe_ref: null
+      # IC-3: Antigravity injects a dispatch model parameter; the Gemini CLI
+      # surface keeps the base (no dispatch tool, no verified runtime, #860).
+      by-surface:
+        antigravity:
+          supported: true
+          verified_state: UNVERIFIED
+          tool_param: model
+          value_kind: enum-token
     # #1395: `invoke_subagent` is injected into the primary role's tools only by the
     # Antigravity surface profile (native-dispatch-tool: inject + dispatch_tool,
     # ai-providers.yaml surface-profiles; UNVERIFIED / [LIVE-OFFEN] until #860).
@@ -415,6 +461,13 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false           # no harness registers route_intent as a callable tool (conservative)
+    runtime_model_override:
+      supported: false
+      verified_state: UNVERIFIED
+      tool_param: null
+      value_kind: null
+      token_map: {}
+      probe_ref: null
     native_agent_tools: []
     worker_control_tools: []             # IC-1: no verified worker-control tool
     structured_handoff: false
@@ -480,6 +533,13 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false           # no harness registers route_intent as a callable tool (conservative)
+    runtime_model_override:
+      supported: false
+      verified_state: UNVERIFIED
+      tool_param: null
+      value_kind: null
+      token_map: {}
+      probe_ref: null
     native_agent_tools: ["agent"]    # must also be listed in `tools:` when `agents:` is non-empty — issue #855, UNDERCLAIM P-6 fixed
     worker_control_tools: []         # IC-1: no verified worker-control tool
     structured_handoff: false
@@ -553,6 +613,13 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false        # no harness registers route_intent as a callable tool (conservative)
+    runtime_model_override:
+      supported: false
+      verified_state: UNVERIFIED
+      tool_param: null
+      value_kind: null
+      token_map: {}
+      probe_ref: null
     native_agent_tools: []
     worker_control_tools: []             # IC-1: no verified worker-control tool
     structured_handoff: false
@@ -640,6 +707,13 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
+    runtime_model_override:
+      supported: false
+      verified_state: UNVERIFIED
+      tool_param: null
+      value_kind: null
+      token_map: {}
+      probe_ref: null
     native_agent_tools: ["spawn_agent", "send_input", "resume_agent", "wait_agent", "close_agent"]   # documented dispatch surface (V7)
     worker_control_tools: ["send_input", "close_agent", "wait_agent"]  # IC-1: worker control (#1176)
     structured_handoff: true
@@ -717,6 +791,13 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
+    runtime_model_override:
+      supported: false
+      verified_state: UNVERIFIED
+      tool_param: null
+      value_kind: null
+      token_map: {}
+      probe_ref: null
     native_agent_tools: ["Agent", "Task"]   # V17: Agent + legacy alias Task
     worker_control_tools: []                # IC-1: no verified worker-control tool
     structured_handoff: true
@@ -790,6 +871,13 @@ capabilities:
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
+    runtime_model_override:
+      supported: false
+      verified_state: UNVERIFIED
+      tool_param: null
+      value_kind: null
+      token_map: {}
+      probe_ref: null
     native_agent_tools: ["Agent", "AgentSwarm"]   # V16: Agent (prompt/description/subagent_type/resume/run_in_background) + AgentSwarm (prompt_template + items)
     worker_control_tools: []                      # IC-1: no verified worker-control tool
     structured_handoff: true

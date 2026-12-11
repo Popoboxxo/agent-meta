@@ -741,6 +741,39 @@ def _git_sentinel_scope_vars(pc: dict) -> dict:
     }
 
 
+#: Orchestrator keys that actually drive the model-routing render state
+#: (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-6). A config without any of them keeps
+#: the historic render byte-identical (AC-1), so the seam merges nothing.
+_MODEL_ROUTING_DRIVER_KEYS = frozenset({
+    "model-routing",
+    "model",
+    "ignore-tiers",
+    "ignore-free",
+    "ignore-preferred",
+    "free-models",
+    "preferred-models",
+})
+
+
+def _model_routing_driven(config: dict, provider: str) -> bool:
+    """Whether ``config`` drives routing/collectors for ``provider``.
+
+    Provider-agnostic and data-only: the global ``orchestrator`` block or the
+    provider's ``provider-overrides`` entry names at least one routing key.
+    Absent keys (the historic default) stay unmerged so an unwired project
+    renders exactly the old bytes.
+    """
+    orchestrator = (config or {}).get("orchestrator")
+    if not isinstance(orchestrator, dict):
+        return False
+    overrides = orchestrator.get("provider-overrides")
+    provider_scope = overrides.get(provider) if isinstance(overrides, dict) else None
+    return any(
+        isinstance(block, dict) and _MODEL_ROUTING_DRIVER_KEYS.intersection(block)
+        for block in (orchestrator, provider_scope)
+    )
+
+
 def _build_provider_vars(
     pc: dict,
     provider: str,
@@ -861,7 +894,11 @@ def _build_provider_vars(
     # ActiveSet of this sync run — so reading it here would reopen the AC-30
     # hole for the agent templates. Same seam as the rules (T4) and context
     # (T5) renderers; imports stay lazy to avoid a module-level cycle.
-    from .variables import _provider_topology_flags, _resolve_orch_mode
+    from .variables import (
+        _model_routing_flags,
+        _provider_topology_flags,
+        _resolve_orch_mode,
+    )
 
     _config = config if isinstance(config, dict) else {}
     _orch_config = _config.get("orchestrator", {})
@@ -885,6 +922,16 @@ def _build_provider_vars(
             active_set=active_set,
         )
     )
+    # SPEC-ORCHESTRATOR-MODEL-ROUTING (IC-6): the §4a render state travels the
+    # same per-provider seam as the topology flags. Only a config that actually
+    # drives routing/collectors merges it, so absent keys keep the historic
+    # render byte-identical (AC-1); booleans are emitted as "true"/"false" only.
+    if _model_routing_driven(_config, provider):
+        provider_vars.update(
+            _model_routing_flags(
+                _config, provider, load_providers_config(agent_meta_root)
+            )
+        )
     # #1187 (T4): project-context provider defaults. Imported lazily because
     # config.py must not be imported at module load time (load-time cycle);
     # same seam as resolve_subagent_permission_provider_vars above.
@@ -1084,6 +1131,65 @@ def _compose_role_content(
     description = description.replace('{{PROJECT_NAME}}', project_name)
     return content, _can_spawn, rel_source, source_version, description
 
+def _model_slot_for_role(
+    role: str, merged_vars: dict, provider_config: dict
+) -> str:
+    """The delegation model slot for *role*, or ``""`` when it does not apply.
+
+    OMR-11 (IC-7): the slot is built exclusively for the orchestrator role and
+    an effective runtime model override (``ORCH_MODEL_ROUTING_EFFECTIVE``, set
+    per provider by the variable builder) — never for other agents of the same
+    provider. The return value is the runtime ``<model>`` marker, never a
+    concrete model: the orchestrator chooses from the pool at dispatch time,
+    and the orchestrator pin fills the agent frontmatter, not this slot.
+
+    ``provider_config`` is the loaded provider registry. The effective gate is
+    already resolved into ``merged_vars`` by the variable builder; the
+    provider-scoped runtime-token part is :func:`_model_token_hint`.
+    """
+    from .roles import ORCHESTRATOR_ROLE
+
+    if role != ORCHESTRATOR_ROLE:
+        return ""
+    effective = str(merged_vars.get("ORCH_MODEL_ROUTING_EFFECTIVE", ""))
+    if effective.strip().lower() != "true":
+        return ""
+    return "<model>"
+
+
+def _model_token_hint(provider: str, provider_config: dict, merged_vars: dict) -> str:
+    """Runtime-token hint for the delegation model slot (OMR-11, IC-7).
+
+    Reads the provider's ``runtime_model_override`` declaration from
+    ``config/provider-capabilities.yaml`` (base declaration; the caller's
+    effective gate already reflects any surface overlay). ``token_map`` is the
+    only source of runtime tokens for ``enum-token`` surfaces: an empty map
+    returns ``""`` so the engine warns ``model-slot.unmapped`` and emits an
+    empty slot instead of guessing a token (Q1). For ``model-id`` surfaces the
+    runtime value is the model id itself, so ``<model>`` is the hint. The hint
+    is advisory: it never fills the slot at sync time.
+    """
+    from .providers import load_provider_capabilities
+    from .surface_view import resolve_runtime_model_capability
+    from .variables import framework_root
+
+    effective = str(merged_vars.get("ORCH_MODEL_ROUTING_EFFECTIVE", ""))
+    if effective.strip().lower() != "true":
+        return ""
+    capability = resolve_runtime_model_capability(
+        provider,
+        {},
+        provider_config or {},
+        load_provider_capabilities(framework_root()),
+    )
+    token_map = capability.get("token_map")
+    if isinstance(token_map, dict) and token_map:
+        return ", ".join(f"{key} → {token}" for key, token in token_map.items())
+    if capability.get("value_kind") == "model-id":
+        return "<model>"
+    return ""
+
+
 def _apply_content_pipeline(
     content: str,
     config: dict,
@@ -1093,6 +1199,9 @@ def _apply_content_pipeline(
     platform_vars: dict | None,
     agent_meta_root: Path,
     log: SyncLog,
+    *,
+    role: str | None = None,
+    provider_config: dict | None = None,
 ) -> str:
     """Apply the per-role content pipeline: pipeline-block injection →
     variable substitution → PAL → strip-inactive → platform substitution.
@@ -1106,6 +1215,11 @@ def _apply_content_pipeline(
     byte-identical even on the error path): an unknown dod-preset emits its
     stderr warning once per role. ``load_quality_pipelines()`` is lru_cached,
     so the per-role load is a cache hit.
+
+    ``role``/``provider_config`` (keyword-only, OMR-11) feed the delegation
+    model slot: only the orchestrator role with an effective runtime model
+    override receives one (see :func:`_model_slot_for_role`). Omitting them
+    keeps the historic byte-identical render (no slot).
     """
     from .pipelines import (
         PIPELINES_EFFECTIVE_KEY, apply_overrides, inject_pipeline_blocks,
@@ -1133,7 +1247,15 @@ def _apply_content_pipeline(
 
     content = substitute(content, merged_vars, rel_source, log)
     pal_engine = DelegationSyntaxEngine(config_dir=agent_meta_root / "config")
-    content = pal_engine.apply(content, provider, log=log)
+    # OMR-11 (IC-7): the model slot is caller-computed (role + effective gate)
+    # and only ever passed for the orchestrator; the engine keeps the
+    # provider-specific slot shape and never fills <model> at sync time.
+    slot = _model_slot_for_role(role or "", merged_vars, provider_config or {})
+    model_slot = (
+        _model_token_hint(provider, provider_config or {}, merged_vars)
+        if slot else None
+    )
+    content = pal_engine.apply(content, provider, log=log, model_slot=model_slot)
     # Evaluate {{#if}} gates against the provider-merged variables, so
     # per-provider overrides (e.g. WORKER_CONTROL_ENABLED / PROGRESS_CHAT_PUSH_ENABLED,
     # SPEC-WORKER-CONTROL-CAPABILITY-2026-11-19) take effect in the rendered agent.
@@ -2010,7 +2132,8 @@ def sync_agents_for_provider(agent_meta_root: Path, project_root: Path, config: 
             merged_vars, role, variables.get("_ISSUE_CONVENTIONS_RESOLVED"))
         content = _apply_content_pipeline(
             content, config, provider, merged_vars, rel_source,
-            platform_vars, agent_meta_root, log)
+            platform_vars, agent_meta_root, log,
+            role=role, provider_config=provider_config)
         # #1187 (T6): excluded roles lose the paragraph and get exactly one
         # pointer line instead. Runs after substitution/strip so the emptied
         # label can be cleaned up (spec §5.3 step 6, D-2). Injected roles keep

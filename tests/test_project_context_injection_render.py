@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "f67ab13ca4d3e87cfac8bf8f58b75525656c5627c787efce7a4cbe66ce4b140a"
+_GOLDEN_CORPUS_SHA256 = "1e8fd2fd07e861f7ea4cf85acc7764aeca0266a97db961e28ec7b32dce1abfc2"
 
 
 def _golden_corpus_paths():
@@ -1031,11 +1031,16 @@ def test_golden_gate_file_untouched_by_this_issue():
     orchestrator checkpointing block (8.15.0), rebaselining the orchestrator
     golden and the equivalence-harness reason log, so the corpus pin follows
     `9a36d457..` -> `37a5d71a..`.
+    #1501 (OMR-01..OMR-15): orchestrator model routing (§4a, 8.16.0) rebaselines
+    the orchestrator golden and the equivalence-harness/README reason log, so the
+    corpus pin follows `37a5d71a..` -> `8faee8cd..`.
     Checkpointing PAL gate restore: the gate renders the `41dd69ac` baseline
     checkpointing text for every non-Opencode provider again, rebaselining the
     Claude orchestrator slimming golden and its README manifest (the compact
     and topology goldens are outside this corpus), so the corpus pin follows
     `37a5d71a..` -> `f67ab13c..`.
+    Post-merge (2026-12-11): both rebaselines apply together, so the corpus pin
+    is the merged value `1e8fd2fd..` (neither `8faee8cd..` nor `f67ab13c..`).
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()

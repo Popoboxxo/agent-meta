@@ -193,7 +193,14 @@ def test_admin_jwt_equals_admin_token(tmp_path: Path) -> None:
             jwt_status, jwt_headers, jwt_raw = _http(
                 server, method, path, token=_jwt("fleet-admin"), body=body)
             assert token_status == jwt_status == 200
-            assert token_raw == jwt_raw
+            # /api/instances carries a wall-clock server_time, so two
+            # sequential requests can straddle a second boundary. Compare the
+            # parsed bodies without that volatile field.
+            token_body = json.loads(token_raw)
+            jwt_body = json.loads(jwt_raw)
+            token_body.pop("server_time", None)
+            jwt_body.pop("server_time", None)
+            assert token_body == jwt_body
             del token_headers, jwt_headers
         # Same error for a write command against an unknown instance: the JWT
         # passed exactly the same authorization points as the admin token.

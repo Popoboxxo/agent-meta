@@ -114,6 +114,43 @@ def _resolve_role_default_fallback(
     return apply_model_format(resolved, provider_config, provider)
 
 
+def _effective_model_literal(
+    role: str,
+    provider: str,
+    provider_entry: dict,
+    project_config: dict | None,
+) -> str:
+    """Resolve the literal model token for a role (IC-2 precedence).
+
+    Highest first: project
+    ``orchestrator.provider-overrides.<P>.model-literal-overrides.<role>`` >
+    registry ``model-literal-overrides.<role>`` > provider-wide
+    ``model-literal``. An empty result means "no literal" and the caller falls
+    back to :func:`scripts.lib.roles.resolve_model`. Role keys are looked up
+    verbatim (the roles registry is the single source of valid names; unknown
+    keys are rejected by config validation, never remapped here).
+    """
+    registry = provider_entry.get("model-literal-overrides")
+    orchestrator = (project_config or {}).get("orchestrator")
+    overrides = orchestrator.get("provider-overrides") if isinstance(orchestrator, dict) else None
+    provider_override = overrides.get(provider) if isinstance(overrides, dict) else None
+    project = (
+        provider_override.get("model-literal-overrides")
+        if isinstance(provider_override, dict) else None
+    )
+
+    effective: dict = {}
+    if isinstance(registry, dict):
+        effective.update(registry)
+    if isinstance(project, dict):
+        effective.update(project)
+
+    literal = effective.get(role)
+    if literal:
+        return str(literal)
+    return str(provider_entry.get("model-literal") or "")
+
+
 def _with_native_tools(tools: list, native: list | None) -> list:
     """Append a provider's declared native dispatch tools to a tool list.
 
@@ -476,9 +513,11 @@ def _apply_agent_transform(
                                          instead of Markdown+YAML frontmatter
 
     Provider-level keys honoured here: `model-literal` (emit the literal
-    verbatim, e.g. Antigravity `inherit`) and `primary-role` (the single
-    `mode: primary` entry, on v1 and v2 alike; absent -> never primary, so a
-    provider without the key, e.g. the Mammouth fork, stays byte-identical).
+    verbatim, e.g. Antigravity `inherit`), `model-literal-overrides` (role ->
+    literal; precedence project override > registry > `model-literal` >
+    `resolve_model()`, IC-2) and `primary-role` (the single `mode: primary`
+    entry, on v1 and v2 alike; absent -> never primary, so a provider without
+    the key, e.g. the Mammouth fork, stays byte-identical).
     """
     from .roles import (
         resolve_max_tokens,
@@ -724,9 +763,14 @@ def _apply_agent_transform(
     # --- 1. model ---
     model_mode = spec.get('model', 'skip')
     if model_mode == 'inject':
-        model_literal = (provider_config.get(provider) or {}).get('model-literal')
+        # IC-2 precedence: per-role literal (project > registry) > provider-wide
+        # model-literal > resolve_model(). The role keys are the roles registry
+        # names; no provider or role name is branched on here.
+        model_literal = _effective_model_literal(
+            role, provider, provider_config.get(provider) or {}, config,
+        )
         if model_literal:
-            model = str(model_literal)
+            model = model_literal
         else:
             model = resolve_model(role, config, agent_meta_root,
                                   provider=provider, provider_config=provider_config, log=log)

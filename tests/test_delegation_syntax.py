@@ -250,11 +250,16 @@ def test_gemini_values_follow_string_encoding_conventions():
     """No {{var}} inside values (LLM would read them as unresolved sync
     placeholders); runtime slots use <angle-brackets> in the instructional
     entries (delegate/fanout/parallel_group). parallel_pattern follows the
-    repo-wide concrete-example style (see the Claude/Codex entries)."""
+    repo-wide concrete-example style (see the Claude/Codex entries).
+
+    OMR-11: ``{{PAL_MODEL_SLOT}}`` is the one allowed exception — it is a
+    build-time PAL token the delegation engine always resolves/removes before
+    the prompt reaches the LLM (never an unresolved sync.py placeholder).
+    """
     engine = DelegationSyntaxEngine()
     syntax = engine.get_syntax("Gemini")
     for key in ("delegate", "fanout", "parallel_group", "parallel_pattern"):
-        value = syntax.get(key, "")
+        value = syntax.get(key, "").replace("{{PAL_MODEL_SLOT}}", "")
         assert "{{" not in value, f"Gemini '{key}' must not contain {{...}} tokens"
     for key in ("delegate", "fanout", "parallel_group"):
         value = syntax.get(key, "")
@@ -445,6 +450,315 @@ def test_background_dispatch_providers_declare_no_barrier():
 
 
 # ---------------------------------------------------------------------------
+# Model slot (OMR-11, SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07 IC-7)
+# ---------------------------------------------------------------------------
+
+def _write_slot_config(tmp_path, *, delegate="Dispatch{{PAL_MODEL_SLOT}}"):
+    """Minimal delegation-syntax registry declaring the model-slot extension."""
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "delegation-syntax.yaml").write_text(
+        "delegation_syntax:\n"
+        "  Claude:\n"
+        f"    delegate: '{delegate}'\n"
+        "    model_slot: ', model=\"<model>\"'\n",
+        encoding="utf-8",
+    )
+    return config_dir
+
+
+def test_apply_replaces_model_slot(tmp_path):
+    """An active slot renders the provider's declared slot shape verbatim.
+
+    ``<model>`` stays the runtime placeholder: the orchestrator picks the
+    concrete model from the pool at dispatch time, never at sync time.
+    """
+    engine = DelegationSyntaxEngine(config_dir=_write_slot_config(tmp_path))
+    resolved = engine.apply("{{PAL_DELEGATE}}", "Claude", model_slot="<model>")
+    assert resolved == 'Dispatch, model="<model>"'
+    assert "<model>" in resolved
+
+
+def test_apply_without_slot_keeps_delegate_bytes():
+    """Without a caller-computed slot the dispatch strings stay byte-identical."""
+    engine = DelegationSyntaxEngine()
+    syntax = engine.get_syntax("Claude")
+    expected = syntax["delegate"].removesuffix("{{PAL_MODEL_SLOT}}")
+    assert "{{PAL_MODEL_SLOT}}" in syntax["delegate"]
+    assert engine.apply("{{PAL_DELEGATE}}", "Claude") == expected
+    assert engine.apply("{{PAL_DELEGATE}}", "Claude", model_slot=None) == expected
+    # fanout carries no slot extension point: a single trailing model slot is
+    # ambiguous for a multi-call dispatch block.
+    assert engine.apply("{{PAL_FANOUT}}", "Claude") == syntax["fanout"]
+
+
+def test_slot_only_for_orchestrator_and_effective():
+    """The slot is built for the orchestrator role and an effective runtime
+    model override only, never for other roles of the same provider."""
+    from scripts.lib.agent_sync import _model_slot_for_role
+
+    effective = {"ORCH_MODEL_ROUTING_EFFECTIVE": "true"}
+    assert _model_slot_for_role("orchestrator", effective, {}) == "<model>"
+    assert _model_slot_for_role("developer", effective, {}) == ""
+    assert _model_slot_for_role(
+        "orchestrator", {"ORCH_MODEL_ROUTING_EFFECTIVE": "false"}, {}
+    ) == ""
+
+
+def test_unmapped_token_warns_and_emits_empty(tmp_path):
+    """Q1: no ``token_map`` values yet means no guessed runtime token.
+
+    The capability hint stays empty and the engine warns
+    ``model-slot.unmapped`` instead of emitting a slot.
+    """
+    from scripts.lib.agent_sync import _model_token_hint
+    from scripts.lib.log import SyncLog
+
+    hint = _model_token_hint("Gemini", {}, {"ORCH_MODEL_ROUTING_EFFECTIVE": "true"})
+    assert hint == ""
+
+    engine = DelegationSyntaxEngine(config_dir=_write_slot_config(tmp_path))
+    log = SyncLog()
+    resolved = engine.apply(
+        "{{PAL_DELEGATE}}", "Claude", log=log, model_slot=hint
+    )
+    assert resolved == "Dispatch"
+    assert any("model-slot.unmapped" in warning for warning in log.warnings)
+
+
+def test_tier_override_rejects_free():
+    """AC-3: ``free`` is a pool source, not an abstract tier."""
+    engine = DelegationSyntaxEngine()
+    result = engine.resolve_tier_override(
+        {"target_agent": "developer", "payload": {"tier_override": "free"}},
+        role="developer",
+    )
+    assert result["applied"] is False
+    assert result["effective"] is None
+    assert any("Unknown tier" in error for error in result["errors"])
+
+
+# ---------------------------------------------------------------------------
+# OMR-12 (IC-8): A2A `model_override` contract
+# ---------------------------------------------------------------------------
+#
+# ``resolve_model_override()`` is the testable reference implementation of the
+# ``payload.model_override`` guardrails (dormant by design, like
+# ``resolve_tier_override``). The synthetic config root keeps the tests
+# independent of the shipped registry: only the local role-defaults table and
+# the tier-override policy are needed.
+
+_PROVIDER = "Test"
+_PROVIDER_CONFIG = {
+    "Test": {
+        "model-format": "test/{model}",
+        "model-tiers": {"fast": "cheap", "balanced": "mid", "powerful": "strong"},
+    },
+}
+
+
+@pytest.fixture()
+def routing_engine(tmp_path):
+    """Engine over a synthetic root: role defaults + security-critical policy.
+
+    The project-local empty ``Normal`` preset in :func:`_routing_project` keeps
+    the real framework preset out of the pool, so the expected model IDs below
+    are exactly the synthetic registry/collector entries.
+    """
+    config_dir = tmp_path / "agent-meta" / "config"
+    config_dir.mkdir(parents=True)
+    (config_dir / "role-defaults.yaml").write_text(
+        "roles:\n"
+        "  developer:\n    model: balanced\n"
+        "  security-auditor:\n    model: powerful\n"
+        "tier-override-policy:\n"
+        "  security-critical-roles:\n"
+        "  - security-auditor\n",
+        encoding="utf-8",
+    )
+    return DelegationSyntaxEngine(config_dir=config_dir)
+
+
+def _routing_project(**provider_scope):
+    """Project config with collectors for ``Test``; extra keys go in the scope."""
+    scope = {"free-models": ["free-a"], "preferred-models": ["pref-a"]}
+    scope.update(provider_scope)
+    return {
+        "tier-presets": {"Normal": {"tiers": {}}},
+        "orchestrator": {"provider-overrides": {_PROVIDER: scope}},
+    }
+
+
+def test_model_override_outside_pool_rejected(routing_engine):
+    """A model outside the effective pool is discarded; the role default wins."""
+    envelope = _base_envelope(
+        target_agent="developer",
+        payload={"t": "Fix", "model_override": "test/not-in-pool"},
+    )
+    result = routing_engine.resolve_model_override(
+        envelope,
+        _PROVIDER,
+        project_config=_routing_project(),
+        provider_config=_PROVIDER_CONFIG,
+    )
+    assert result["requested"] == "test/not-in-pool"
+    assert result["applied"] is False
+    assert result["effective"] == "test/mid"  # developer default: balanced
+    assert result["audit"]["decision"] == "rejected"
+    assert result["audit"]["source"] == "unknown"
+    assert result["audit"]["reason"]
+    assert any("model-override.outside-pool" in error for error in result["errors"])
+
+
+def test_model_override_requires_provider(routing_engine):
+    """``provider`` is mandatory and never derived from the envelope."""
+    envelope = _base_envelope(payload={"t": "x", "model_override": "test/mid"})
+    with pytest.raises(ValueError):
+        routing_engine.resolve_model_override(envelope, "")
+
+
+def test_model_override_batch_default_and_entry(routing_engine):
+    """The object form's top-level value is the default; batch entries are independent.
+
+    A JSON array has no slot for a sibling default, so in the batch form each
+    entry carries its own value (an entry without one keeps the role default).
+    """
+    project = _routing_project()
+
+    single = _base_envelope(
+        target_agent="developer",
+        payload={"t": "x", "model_override": "test/strong"},
+    )
+    result = routing_engine.resolve_model_override(
+        single, _PROVIDER, project_config=project, provider_config=_PROVIDER_CONFIG
+    )
+    assert result["requested"] == "test/strong"
+    assert result["applied"] is True
+    assert result["effective"] == "test/strong"
+    assert result["audit"]["source"] == "tier"
+
+    batch = _base_envelope(
+        batch=True,
+        target_agent="developer",
+        payload=[
+            {"task_id": "b1", "t": "x"},
+            {"task_id": "b2", "t": "y", "model_override": "test/cheap"},
+        ],
+    )
+    result = routing_engine.resolve_model_override(
+        batch, _PROVIDER, project_config=project, provider_config=_PROVIDER_CONFIG
+    )
+    assert result["requested"] is None
+    assert result["effective"] == ["test/mid", "test/cheap"]
+    assert result["applied"] == [False, True]
+    assert [record["requested"] for record in result["audit"]] == ["test/cheap"]
+
+
+def test_security_role_free_blocked_without_opt_in(routing_engine):
+    """Free models for security-critical roles need ``allow-free-for-security``."""
+    envelope = _base_envelope(
+        target_agent="security-auditor",
+        payload={"t": "Audit", "model_override": "test/free-a"},
+    )
+    blocked = routing_engine.resolve_model_override(
+        envelope,
+        _PROVIDER,
+        project_config=_routing_project(),
+        provider_config=_PROVIDER_CONFIG,
+    )
+    assert blocked["applied"] is False
+    assert blocked["effective"] == "test/strong"  # security-auditor default: powerful
+    assert blocked["audit"]["source"] == "free"
+    assert blocked["audit"]["decision"] == "rejected"
+    assert "allow-free-for-security" in blocked["audit"]["reason"]
+    assert any(
+        "model-routing.security-free-blocked" in error for error in blocked["errors"]
+    )
+
+    allowed = routing_engine.resolve_model_override(
+        envelope,
+        _PROVIDER,
+        project_config=_routing_project(**{"allow-free-for-security": True}),
+        provider_config=_PROVIDER_CONFIG,
+    )
+    assert allowed["applied"] is True
+    assert allowed["effective"] == "test/free-a"
+    assert allowed["audit"]["decision"] == "applied"
+    assert "allow-free-for-security" in allowed["audit"]["reason"]
+    assert allowed["errors"] == []
+
+
+def test_audit_record_applied_and_rejected(routing_engine):
+    """Every attempt yields a record with the fixed IC-8 field set."""
+    envelope = _base_envelope(
+        batch=True,
+        target_agent="developer",
+        payload=[
+            {"task_id": "b1", "t": "x", "model_override": "test/pref-a"},
+            {"task_id": "b2", "t": "y", "model_override": "test/nope"},
+        ],
+    )
+    result = routing_engine.resolve_model_override(
+        envelope,
+        _PROVIDER,
+        project_config=_routing_project(),
+        provider_config=_PROVIDER_CONFIG,
+    )
+    applied, rejected = result["audit"]
+    expected_keys = {
+        "event",
+        "target_agent",
+        "role",
+        "provider",
+        "requested",
+        "source",
+        "decision",
+        "reason",
+    }
+    assert set(applied) == expected_keys
+    assert set(rejected) == expected_keys
+    assert applied["event"] == "model_override"
+    assert applied["target_agent"] == "developer"
+    assert applied["role"] == "developer"
+    assert applied["provider"] == _PROVIDER
+    assert (applied["decision"], applied["source"]) == ("applied", "preferred")
+    assert (rejected["decision"], rejected["source"]) == ("rejected", "unknown")
+    assert applied["reason"] and rejected["reason"]
+    assert result["effective"] == ["test/pref-a", "test/mid"]
+    assert result["applied"] == [True, False]
+
+
+def test_schema_accepts_model_override():
+    """The schema declares the field on both payload shapes and the validator accepts it."""
+    import json
+
+    schema = json.loads(
+        (REPO_ROOT / "schemas" / "a2a-handoff.schema.json").read_text(encoding="utf-8")
+    )
+    payload = schema["properties"]["payload"]
+    assert payload["properties"]["model_override"]["type"] == "string"
+    assert payload["items"]["properties"]["model_override"]["type"] == "string"
+
+    engine = DelegationSyntaxEngine()
+    single = _base_envelope(
+        payload={"t": "x", "model_override": "claude-sonnet-5-5"}
+    )
+    assert engine.validate_envelope(single, agent_meta_root=REPO_ROOT) == []
+
+    batch = _base_envelope(
+        batch=True,
+        payload=[
+            {"task_id": "b1", "t": "x", "model_override": "claude-haiku-5-5"},
+        ],
+    )
+    assert engine.validate_envelope(batch, agent_meta_root=REPO_ROOT) == []
+
+    invalid = _base_envelope(payload={"t": "x", "model_override": 7})
+    assert any(
+        "model_override" in error
+        for error in engine.validate_envelope(invalid, agent_meta_root=REPO_ROOT)
+    )
+
 # Progress-report gate of the checkpointing snippet (#1279)
 # ---------------------------------------------------------------------------
 

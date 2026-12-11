@@ -1,0 +1,47 @@
+agent-meta-version: 0.101.0
+ai-providers:
+- Opencode
+dod-preset: rapid-prototyping
+platforms: []
+# SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07 (IC-11, AC-10/AC-20): the
+# free-only pool meets an active security-critical role (code-reviewer). The
+# negative case (no opt-in -> exit 1) lives in
+# tests/test_orchestrator_model_routing_config.py::test_security_free_only.
+roles:
+- orchestrator
+- code-reviewer
+orchestrator:
+  # Global switch: the advisory §4a section renders.
+  model-routing: orchestrator-decides
+  provider-overrides:
+    Opencode:
+      # Pool = free only: tiers and preferred are switched off, free stays on.
+      ignore-tiers: true
+      ignore-free: false
+      ignore-preferred: true
+      # Opt-in: security-critical roles may receive a free model (WARNING
+      # model-routing.security-free-optin, visible in the release profile).
+      allow-free-for-security: true
+      free-models:
+        - model: opencode-go/deepseek-v4.1-flash
+          best_for: "Schnelle Routine-Tasks, einfache Bugfixes"
+        - model: opencode-go/qwen3.7-plus
+project:
+  name: scenario-orchestrator-model-routing-security
+  prefix: s110
+  short: orchestrator-model-routing-security
+variables:
+  PROJECT_NAME: scenario-orchestrator-model-routing-security
+  PROJECT_DESCRIPTION: Free-only orchestrator pool with the security opt-in.
+  PROJECT_GOAL: Verify a security role may use the free pool under allow-free-for-security and that the opt-in is visible.
+  GIT_PLATFORM: GitHub
+  GIT_REMOTE_URL: https://github.com/example/scenario-orchestrator-model-routing-security
+  GIT_MAIN_BRANCH: main
+rules-preset: default
+speech-mode: full
+tier-preset: Normal
+se-focus: false
+max-parallel-agents: 2
+conventions-preset: default
+debug-mode: false
+allow-committed-secrets: false

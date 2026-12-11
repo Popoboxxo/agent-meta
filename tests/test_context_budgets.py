@@ -415,16 +415,25 @@ _PROVIDERS = ALL_PROVIDERS
 # tolerance and are re-pinned (+1907 B each; Codex +1912 B).
 # always-loaded/harness-roster move by the same cause but stay inside their
 # existing tolerance, so their pins are unchanged. No AC-26 target changed.
+# RE-PIN (OMR-01..OMR-15 orchestrator model routing, 2026-12-10, orchestrator
+# 8.15.0 -> 8.16.0): measured with `scripts/measure_context_repin.py --profile
+# full`, never extrapolated. The `a2a-delegation-gates` rule gains the
+# `payload.model_override` section (embedded in every delegating agent and in the
+# shared entry files), the orchestrator gains §4a model routing and the touched
+# role templates bump their versions. Every reported deviation is re-pinned so
+# component and aggregate pins agree (the orchestrator pins already matched).
+# The #1514 near-cap acknowledgement is raised to the measured Codex entry file
+# (see NEAR_CAP_CODEX_ENTRY_BYTES).
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 658912, "entry-file": 2661, "harness-roster": 630922, "orchestrator": 38349, "rules": 25329},
-    "Codex": {"always-loaded": 656880, "entry-file": 32006, "harness-roster": 624874, "orchestrator": 38286},
-    "Continue": {"always-loaded": 28847, "entry-file": 358, "orchestrator": 44385, "rules": 28489},
-    "Copilot": {"always-loaded": 39201, "entry-file": 10916, "orchestrator": 44256, "rules": 28285},
-    "Gemini": {"always-loaded": 40648, "entry-file": 40648, "orchestrator": 45766},
-    "KimiCode": {"always-loaded": 664137, "entry-file": 32019, "harness-roster": 632118, "orchestrator": 38898},
-    "Mammouth": {"always-loaded": 659307, "entry-file": 32016, "harness-roster": 627291, "orchestrator": 37269},
-    "Opencode": {"always-loaded": 662324, "entry-file": 32938, "harness-roster": 629386, "orchestrator": 40108},
-    "ZCode": {"always-loaded": 662006, "entry-file": 32918, "harness-roster": 629088, "orchestrator": 37537},
+    "Claude": {"always-loaded": 663496, "entry-file": 2573, "harness-roster": 634829, "orchestrator": 38349, "rules": 26094},
+    "Codex": {"always-loaded": 661473, "entry-file": 32683, "harness-roster": 628790, "orchestrator": 38286},
+    "Continue": {"always-loaded": 29782, "entry-file": 443, "orchestrator": 44385, "rules": 29339},
+    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 44256, "rules": 29050},
+    "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 45766},
+    "KimiCode": {"always-loaded": 668721, "entry-file": 32696, "harness-roster": 636025, "orchestrator": 38898},
+    "Mammouth": {"always-loaded": 663891, "entry-file": 32693, "harness-roster": 631198, "orchestrator": 37269},
+    "Opencode": {"always-loaded": 666908, "entry-file": 33615, "harness-roster": 633293, "orchestrator": 40108},
+    "ZCode": {"always-loaded": 666590, "entry-file": 33595, "harness-roster": 632995, "orchestrator": 37537},
 }
 
 
@@ -760,16 +769,20 @@ def test_ac07_missing_ceiling_is_a_violation():
 # `scripts/measure_context_repin.py --profile compact`, never extrapolated.
 # Exactly the nine orchestrator entries exceed their 4 KB tolerance and are
 # re-pinned (+1907 B each; Codex +1912 B); the aggregate pins stay unchanged.
+# RE-PIN (OMR-01..OMR-15, same cause as `_IST_FULL`): measured with
+# `scripts/measure_context_repin.py --profile compact`, never extrapolated. Every
+# reported deviation is re-pinned so component and aggregate pins agree; the
+# orchestrator pins already matched.
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 656478, "entry-file": 2611, "harness-roster": 628538, "orchestrator": 35959, "rules": 25329},
-    "Codex": {"always-loaded": 626946, "entry-file": 4555, "harness-roster": 622391, "orchestrator": 35797},
-    "Continue": {"always-loaded": 28847, "entry-file": 358, "orchestrator": 37982, "rules": 28489},
-    "Copilot": {"always-loaded": 39201, "entry-file": 10916, "orchestrator": 37851, "rules": 28285},
-    "Gemini": {"always-loaded": 12096, "entry-file": 12096, "orchestrator": 39091},
-    "KimiCode": {"always-loaded": 634260, "entry-file": 4565, "harness-roster": 629695, "orchestrator": 36469},
-    "Mammouth": {"always-loaded": 629472, "entry-file": 4563, "harness-roster": 624909, "orchestrator": 34881},
-    "Opencode": {"always-loaded": 632513, "entry-file": 5481, "harness-roster": 627032, "orchestrator": 37748},
-    "ZCode": {"always-loaded": 632129, "entry-file": 5468, "harness-roster": 626661, "orchestrator": 35104},
+    "Claude": {"always-loaded": 661068, "entry-file": 2523, "harness-roster": 632451, "orchestrator": 35959, "rules": 26094},
+    "Codex": {"always-loaded": 630780, "entry-file": 4467, "harness-roster": 626313, "orchestrator": 35797},
+    "Continue": {"always-loaded": 29782, "entry-file": 443, "orchestrator": 37982, "rules": 29339},
+    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 37851, "rules": 29050},
+    "Gemini": {"always-loaded": 12008, "entry-file": 12008, "orchestrator": 39091},
+    "KimiCode": {"always-loaded": 638085, "entry-file": 4477, "harness-roster": 633608, "orchestrator": 36469},
+    "Mammouth": {"always-loaded": 633297, "entry-file": 4475, "harness-roster": 628822, "orchestrator": 34881},
+    "Opencode": {"always-loaded": 636338, "entry-file": 5393, "harness-roster": 630945, "orchestrator": 37748},
+    "ZCode": {"always-loaded": 635954, "entry-file": 5380, "harness-roster": 630574, "orchestrator": 35104},
 }
 
 COMPACT_BUDGET_CEILINGS: Dict[str, Dict[str, int]] = {
@@ -985,16 +998,20 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 # never replaces the hard-cap abort in scripts/lib/context.py.
 # ---------------------------------------------------------------------------
 
-#: Measured size of the rendered Codex entry file (AGENTS.md), 2026-12-09:
-#: 31,918 B of the 32,768 B hard cap = 97.4 %, 850 B headroom. NOT a budget pin
+#: Measured size of the rendered Codex entry file (AGENTS.md), 2026-12-10:
+#: 31,932 B of the 32,768 B hard cap = 97.4 %, 836 B headroom. NOT a budget pin
 #: (FULL_BUDGET_CEILINGS stays the profile guard): it only seeds the explicit
 #: acknowledgement table below, so growth is a decision instead of a silent re-pin.
-NEAR_CAP_CODEX_ENTRY_BYTES = 31918
+#: The a2a `payload.model_override` section (OMR-12) added 688 B. The explanatory
+#: singleton bullet in a2a `## Bekannte Grenzen` was then condensed by 751 B
+#: (1,349 -> 598 B) to stay below the 32,768 B hard cap. #1514 stays open; this
+#: acknowledgement remains a deliberate decision pin, not a budget target.
+NEAR_CAP_CODEX_ENTRY_BYTES = 31932
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --
 #: the Codex entry file does not embed the scratch path. 32 B covers a
-#: date-stamp length change and stays far below the 850 B headroom.
+#: date-stamp length change and stays far below the 836 B headroom.
 NEAR_CAP_RENDER_SLACK = 32
 
 #: Providers allowed to sit in the near-hard-cap band. Deliberately test-only:
@@ -1005,7 +1022,7 @@ NEAR_HARD_CAP_ACKNOWLEDGED: Dict[str, Dict[str, object]] = {
     "Codex": {
         "max_bytes": NEAR_CAP_CODEX_ENTRY_BYTES + NEAR_CAP_RENDER_SLACK,
         "issue": "#1514",
-        "reason": "32 KiB project_doc_max_bytes hard cap; always-on block at ~97 %",
+        "reason": "32 KiB project_doc_max_bytes hard cap; always-on block at ~97.4 %",
     },
 }
 

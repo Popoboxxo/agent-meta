@@ -178,6 +178,15 @@ the #1157 entry: an intentional, topology-independent prose change). Topology wo
 the role-active/role-inactive fragment difference and the provenance pins are unchanged;
 `schema-property-paths.json` is unchanged (`auto_commit.*` is already exempt).
 
+Rebaseline (OMR-10 orchestrator §4a, 2026-12-10): template 8.15.0 -> 8.16.0
+(Minor: new optional, gated §4a model-routing section). The three equality-compared
+orchestrator goldens (`orchestrator.derived-primary.opencode.md`,
+`orchestrator.declared-primary.md`, `orchestrator.declared-subagent.md`) were
+regenerated via `render_orchestrator`; the diff is exactly the release pins
+(`version`/`generated-from`, plus the Opencode provenance comment). The masked-baseline
+comparisons (`orchestrator.unset-derived-subagent.*`) keep their frozen 8.11.1 pins and
+are untouched.
+
 Rebaseline (checkpointing PAL gate restore, 2026-12-11): the PAL gate restores the
 `41dd69ac` baseline checkpointing text for every non-Opencode provider, so the two
 Claude orchestrator fixtures were regenerated via `render_orchestrator` (never
@@ -190,3 +199,9 @@ concrete `--checkpoint` CLI collapse to the baseline paragraph, the `--progress-
 read sentence removed, the progress-file paragraph back to the conditional
 `CheckpointStore.save_checkpoint()` wording) -- 37 lines removed each, no other body
 line, no provenance pin and no `schema-property-paths.json` entry moved.
+
+Rebaseline (post-merge re-pin, 2026-12-11): OMR-10 §4a (8.16.0) and the
+checkpointing PAL gate restore both apply after the merge. The equality-compared
+orchestrator goldens already match the merged `render_orchestrator` output
+(re-verified; no golden body was edited), so only the AC-T4 fixture-tree digest
+advances to the merged bytes. No `schema-property-paths.json` entry moved.

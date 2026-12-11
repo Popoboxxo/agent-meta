@@ -682,6 +682,22 @@ providers:
       kimi: opencode-go/kimi-k2.6
       kimi-code: opencode-go/kimi-k2.7-code
       qwen-max: opencode-go/qwen3.7-max
+    # OMR (SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07, IC-2): collector
+    # defaults for the orchestrator routing sources. Only providers with
+    # documented zero-cost models are seeded (opencode-go/* pricing lives in
+    # config/pricing-overlay.yaml); every other provider stays empty until a
+    # curated catalog exists. `model-literal-overrides` stays at the framework
+    # default (empty; projects override it per provider, IC-1).
+    free-models:
+    - model: opencode-go/deepseek-v4.1-flash
+      best_for: "Schnelle Routine-Tasks, einfache Bugfixes, Suche"
+    - model: opencode-go/qwen3.7-plus
+      best_for: "Großer Kontext, günstige Analyse und Zusammenfassung"
+    preferred-models:
+    - model: opencode-go/deepseek-v4-pro
+      best_for: "Komplexe Architektur, Security-Reviews, schwierige Bugs"
+    - model: opencode-go/kimi-k3
+      best_for: "Lange Kontexte, mehrstufige Planung und Reasoning"
   Continue:
     agents_dir: .continue/agents
     agent_ext: .md

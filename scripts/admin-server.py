@@ -6297,6 +6297,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             if "test-environments" in body or "environments" in body:
                 self._guard_test_environments_config(
                     self._deep_merge(existing, body))
+            # OMR-14 (IC-10): a full-document save must not persist an IC-5
+            # orchestrator model-routing conflict that would abort the next sync.
+            if "orchestrator" in body:
+                merged = self._deep_merge(existing, body)
+                self._guard_orchestrator_model_routing_write(
+                    "orchestrator", merged.get("orchestrator"), merged)
 
     def _write_project_section(self) -> None:
         """Partial update of one top-level section of ``project.yaml``."""
@@ -6328,6 +6334,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         if not isinstance(existing, dict):
             existing = {}
         self._guard_model_block_write(section, data, existing)
+        self._guard_orchestrator_model_routing_write(section, data, existing)
         self._guard_context_profile_write(section, data)
         self._guard_test_environments_write(section, data, existing)
         data = self._guard_release_checklist_write(section, data)
@@ -6663,6 +6670,76 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 "provider. Clear the conflicting "
                 f"'{other}' or '{section}' entry for each listed provider first."
             )
+
+    def _guard_orchestrator_model_routing_write(
+        self, section: str, data: Any, existing: dict
+    ) -> None:
+        """Reject IC-5 orchestrator model-routing conflicts before any write.
+
+        The single load-time owner of the IC-5 ERROR codes is
+        ``lib.config._validate_model_routing`` (it aborts a sync with
+        ``sys.exit(1)``). The admin write paths must give the Admin UI the same
+        guarantee *before* persisting, so this guard builds the candidate
+        project config and runs that exact validator, translating its
+        ``SystemExit`` into ``ValueError`` (mapped to HTTP 400 by
+        :meth:`do_POST` / :meth:`do_PUT`) with the captured error text. No rule
+        is duplicated here, so the error codes cannot drift from the sync path.
+
+        Effective for:
+
+        * partial ``orchestrator`` section writes (``data`` replaces the
+          section),
+        * ``orchestrator.provider-overrides`` writes (``section ==
+          "provider-overrides"`` replaces that nested block),
+        * full-document saves (:meth:`_validate_project_document` passes the
+          merged result).
+
+        A missing/non-mapping orchestrator block is left to the schema paths.
+        """
+        if section not in ("orchestrator", "provider-overrides"):
+            return
+        base = copy.deepcopy(existing) if isinstance(existing, dict) else {}
+        if section == "orchestrator":
+            base["orchestrator"] = copy.deepcopy(data)
+        else:
+            if not isinstance(data, dict):
+                return
+            orchestrator = base.get("orchestrator")
+            orchestrator = (
+                copy.deepcopy(orchestrator)
+                if isinstance(orchestrator, dict) else {}
+            )
+            orchestrator["provider-overrides"] = copy.deepcopy(data)
+            base["orchestrator"] = orchestrator
+        if not isinstance(base.get("orchestrator"), dict):
+            return
+
+        _ensure_scripts_on_path(self.__class__.root)
+        import contextlib
+        import io
+
+        from lib.config import (
+            _resolve_active_set,
+            _validate_model_routing,
+        )
+        from lib.providers import load_providers_config
+
+        context = self._service_context()
+        root = context.agent_meta_root()
+        provider_config = load_providers_config(root, base)
+        active_set = _resolve_active_set(None, base, root, context.root)
+        captured = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(captured):
+                _validate_model_routing(
+                    base, Path("project.yaml"), provider_config, active_set)
+        except SystemExit:
+            detail = captured.getvalue().strip()
+            detail = detail.replace("ERROR: project.yaml: ", "")
+            raise ValueError(
+                "invalid 'orchestrator': "
+                + (detail or "model routing conflict")
+            ) from None
 
     def _guard_context_profile_write(self, section: str, data: Any) -> None:
         """Reject context-profile writes that would abort the next sync.
