@@ -1,5 +1,5 @@
 #!/bin/bash
-# Scenario 94 (issue #1518): the generated project config is readable by the
+# Scenario 111 (issue #1518): the generated project config is readable by the
 # fleet server's auth loader and wires JWKS into a validator.
 # cwd = scenario temp project dir; $1/REPO_ROOT = this agent-meta checkout.
 set -euo pipefail

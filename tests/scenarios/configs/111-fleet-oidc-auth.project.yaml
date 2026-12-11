@@ -9,7 +9,7 @@ roles:
 - git
 project:
   name: scenario-fleet-oidc
-  prefix: s94
+  prefix: s111
   short: scenario-fleet-oidc
 variables:
   PROJECT_NAME: scenario-fleet-oidc
