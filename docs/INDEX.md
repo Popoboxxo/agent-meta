@@ -104,7 +104,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-07-viz-event-writers-pr-c-plan.md](plans/2026-12-07-viz-event-writers-pr-c-plan.md) | Viz Event Writers PR-C Implementation Plan | geplant | 2026-12-07 |
 | [plans/2026-12-08-orchestrator-model-routing-plan.md](plans/2026-12-08-orchestrator-model-routing-plan.md) | Orchestrator Model Routing (OMR) Implementation Plan | geplant · Rev. 2 (Plan-Review RVW-PLAN-1…23 eingearbeitet, 2026-12-08) | 2026-12-08 |
 | [plans/2026-12-09-progress-reporting-1357-plan.md](plans/2026-12-09-progress-reporting-1357-plan.md) | Provider-agnostic Progress Reporting (#1357) Implementation Plan | geplant | 2026-12-09 |
-| [plans/2026-12-11-ask-user-tool-1113-plan.md](plans/2026-12-11-ask-user-tool-1113-plan.md) | Ask-User Tool (#1113) Implementation Plan | geplant | 2026-12-11 |
+| [plans/2026-12-11-ask-user-tool-1113-plan.md](plans/2026-12-11-ask-user-tool-1113-plan.md) | Ask-User Tool (#1113) Implementation Plan | umgesetzt (2026-12-11) | 2026-12-11 |
 
 ### 2026-09
 

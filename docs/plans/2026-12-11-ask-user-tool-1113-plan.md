@@ -1,6 +1,6 @@
 # Ask-User Tool (#1113) Implementation Plan
 
-> Status: geplant
+> Status: complete (2026-12-11)
 > Branch: `feat/spec-1113-1349`
 > Rev.: 1 (2026-12-11) · gegen Spec Rev. 2 (`Status: APPROVED (2026-12-11)`)
 
@@ -258,12 +258,12 @@ pipeline_stages:
 - Produces: dokumentierte Trennung Policy/Capability/Relay; Provider-Matrix mit Degradation; Changelog-Eintrag; Versions-Bump.
 - Consumes: finales Verhalten aus AU-01..AU-11.
 **Depends on:** AU-11 · **Parallel:** keine
-- [ ] Step 1: `docs/guides/project.yaml.example` um einen Kommentar ergänzen: `ask-user` unter `unknown-fallback` ist Policy, nicht die native Tool-Capability; R5-Anker nennt `orchestrator.md:22`.
-- [ ] Step 2: `docs/providers/multi-provider.md` um die Matrix aus Spec §3 ergänzen (drei true-Provider mit Degradation, KimiCode false trotz Katalog, Antigravity `[LIVE-OFFEN]` mit Relay-Default, Subagent-Position sofort Relay).
-- [ ] Step 3: `CHANGELOG.md`-Eintrag unter Unreleased; `VERSION` per `conventions`-Skill bumpen; `AGENTS.md`/`CLAUDE.md` über `python scripts/sync.py` regenerieren.
-- [ ] Step 4: `docs/INDEX.md` um den Plan-Eintrag ergänzen.
-- [ ] Step 5: `python scripts/sync.py --validate` → rc 0.
-- [ ] Step 6: Commit `docs: document ask-user policy versus capability`.
+- [x] Step 1: `docs/guides/project.yaml.example` um einen Kommentar ergänzen: `ask-user` unter `unknown-fallback` ist Policy, nicht die native Tool-Capability; R5-Anker nennt `orchestrator.md:22`.
+- [x] Step 2: `docs/providers/multi-provider.md` um die Matrix aus Spec §3 ergänzen (drei true-Provider mit Degradation, KimiCode false trotz Katalog, Antigravity `[LIVE-OFFEN]` mit Relay-Default, Subagent-Position sofort Relay).
+- [x] Step 3: `CHANGELOG.md`-Eintrag unter Unreleased; `VERSION` per `conventions`-Skill bumpen; `AGENTS.md`/`CLAUDE.md` über `python scripts/sync.py` regenerieren.
+- [x] Step 4: `docs/INDEX.md` um den Plan-Eintrag ergänzen.
+- [x] Step 5: `python scripts/sync.py --validate` → rc 0.
+- [x] Step 6: Commit `docs: document ask-user policy versus capability`.
 
 ### Task AU-13: Gesamt-Verifikation und Self-Review
 
@@ -272,11 +272,11 @@ pipeline_stages:
 - Produces: aktualisierte Self-Review-Tabelle (jedes AC einem Task und Test zugeordnet) und Status-Zeile.
 - Consumes: alle vorherigen Tasks.
 **Depends on:** AU-12 · **Parallel:** keine
-- [ ] Step 1: `python3 -m pytest tests/test_ask_user_capability.py tests/test_ask_user_render.py tests/test_ask_user.py tests/test_ask_user_relay.py tests/test_ask_user_template.py tests/test_ask_user_provider_transform.py tests/test_hook_known_tool_names_consistency.py -q --basetemp=/var/tmp/agent-meta-pytest` → pass.
-- [ ] Step 2: `python scripts/sync.py --dry-run` und `python scripts/sync.py --validate` → fehlerfrei.
-- [ ] Step 3: `SCENARIO_PROFILE=dev tests/scenarios/run.sh 112` → PASS.
-- [ ] Step 4: Self-Review-Tabelle gegen die Spec prüfen; jedes AC hat mindestens einen Task und einen exakt benannten Test.
-- [ ] Step 5: Nur bei Fixbedarf committen (`fix: correct ask-user implementation detail`); ohne Änderung bleibt der Lauf ohne Commit.
+- [x] Step 1: `python3 -m pytest tests/test_ask_user_capability.py tests/test_ask_user_render.py tests/test_ask_user.py tests/test_ask_user_relay.py tests/test_ask_user_template.py tests/test_ask_user_provider_transform.py tests/test_hook_known_tool_names_consistency.py -q --basetemp=/var/tmp/agent-meta-pytest` → pass.
+- [x] Step 2: `python scripts/sync.py --dry-run` und `python scripts/sync.py --validate` → fehlerfrei.
+- [x] Step 3: `SCENARIO_PROFILE=dev tests/scenarios/run.sh 112` → PASS.
+- [x] Step 4: Self-Review-Tabelle gegen die Spec prüfen; jedes AC hat mindestens einen Task und einen exakt benannten Test.
+- [x] Step 5: Nur bei Fixbedarf committen (`fix: correct ask-user implementation detail`); ohne Änderung bleibt der Lauf ohne Commit.
 
 ## Self-Review (Spec ↔ Task ↔ Test)
 
@@ -301,3 +301,4 @@ pipeline_stages:
 | AC-1113-17 | AU-09 | `test_gemini_cli_renders_native_ask_user_name`, `test_antigravity_surface_stays_live_open` |
 
 **Self-Review-Ergebnis:** Jedes AC hat mindestens einen Task und einen exakt benannten Test. Jeder Task nennt Dateien, Symbole und Commit-Message. Die Ownership-Ketten sind disjunkt gehalten: `delegation_syntax.py` AU-02, `provider_transform.py` AU-08 → AU-09, Golden-Dateien nur AU-10, Szenario-Dateien nur AU-11. Die vier OQ-Defaults und die MINOR/NIT-Restpunkte sind den Tasks oben zugeordnet.
+Am 2026-12-11 gegen den Branch-Stand verifiziert: alle 24 oben benannten Tests existieren exakt und laufen grün (71 passed im AU-13-Set); AC-14 ist doku-only und durch den `docs/INDEX.md`-Eintrag sowie die Matrix in `docs/providers/multi-provider.md` erfüllt.
