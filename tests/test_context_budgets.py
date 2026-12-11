@@ -999,18 +999,19 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 # ---------------------------------------------------------------------------
 
 #: Measured size of the rendered Codex entry file (AGENTS.md), 2026-12-10:
-#: 32,683 B of the 32,768 B hard cap = 99.7 %, 85 B headroom. NOT a budget pin
+#: 31,932 B of the 32,768 B hard cap = 97.4 %, 836 B headroom. NOT a budget pin
 #: (FULL_BUDGET_CEILINGS stays the profile guard): it only seeds the explicit
 #: acknowledgement table below, so growth is a decision instead of a silent re-pin.
-#: OMR-01..OMR-15 (orchestrator model routing) grew the shared entry block by
-#: 677 B (a2a `payload.model_override` section + rule/template changes); the
-#: acknowledgement is raised deliberately, #1514 stays open.
-NEAR_CAP_CODEX_ENTRY_BYTES = 32683
+#: The a2a `payload.model_override` section (OMR-12) added 688 B. The explanatory
+#: singleton bullet in a2a `## Bekannte Grenzen` was then condensed by 751 B
+#: (1,349 -> 598 B) to stay below the 32,768 B hard cap. #1514 stays open; this
+#: acknowledgement remains a deliberate decision pin, not a budget target.
+NEAR_CAP_CODEX_ENTRY_BYTES = 31932
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --
 #: the Codex entry file does not embed the scratch path. 32 B covers a
-#: date-stamp length change and stays far below the 850 B headroom.
+#: date-stamp length change and stays far below the 836 B headroom.
 NEAR_CAP_RENDER_SLACK = 32
 
 #: Providers allowed to sit in the near-hard-cap band. Deliberately test-only:
@@ -1021,7 +1022,7 @@ NEAR_HARD_CAP_ACKNOWLEDGED: Dict[str, Dict[str, object]] = {
     "Codex": {
         "max_bytes": NEAR_CAP_CODEX_ENTRY_BYTES + NEAR_CAP_RENDER_SLACK,
         "issue": "#1514",
-        "reason": "32 KiB project_doc_max_bytes hard cap; always-on block at ~99.7 %",
+        "reason": "32 KiB project_doc_max_bytes hard cap; always-on block at ~97.4 %",
     },
 }
 

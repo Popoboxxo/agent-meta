@@ -1,7 +1,7 @@
 {
   "version": 1,
   "hashes": {
-    ".claude/skills/a2a-delegation-gates/SKILL.md": "bdf541155f1d4efb",
+    ".claude/skills/a2a-delegation-gates/SKILL.md": "72e9382f4a087470",
     ".claude/skills/admin-ui/SKILL.md": "64cf1b8a245dde86",
     ".claude/skills/architecture/SKILL.md": "e7cd8fbdd187db70",
     ".claude/skills/artifact-locations/SKILL.md": "6ef6bc06cfd187d1",
@@ -165,7 +165,7 @@
     ".claude/pipeline-details/quick-fix.md": "e1fdac3955c32e07",
     ".claude/pipeline-details/refactor.md": "1ca4896bf9a32e6f",
     ".claude/routing-details.md": "73fb60fedaf9fc78",
-    ".gemini/skills/a2a-delegation-gates/SKILL.md": "bdf541155f1d4efb",
+    ".gemini/skills/a2a-delegation-gates/SKILL.md": "72e9382f4a087470",
     ".gemini/skills/admin-ui/SKILL.md": "64cf1b8a245dde86",
     ".gemini/skills/architecture/SKILL.md": "e7cd8fbdd187db70",
     ".gemini/skills/artifact-locations/SKILL.md": "910e07a0917534ed",
@@ -318,7 +318,7 @@
     ".gemini/pipeline-details/quick-fix.md": "aa50d06e9194d355",
     ".gemini/pipeline-details/refactor.md": "6b949cae56e0e8c4",
     ".gemini/routing-details.md": "73fb60fedaf9fc78",
-    ".opencode/skills/a2a-delegation-gates/SKILL.md": "8a36e26333b1d1da",
+    ".opencode/skills/a2a-delegation-gates/SKILL.md": "0d8f60d61bc1936d",
     ".opencode/skills/admin-ui/SKILL.md": "64cf1b8a245dde86",
     ".opencode/skills/architecture/SKILL.md": "e7cd8fbdd187db70",
     ".opencode/skills/artifact-locations/SKILL.md": "31c8d20cbe4d0d9d",
