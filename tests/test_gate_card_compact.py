@@ -80,6 +80,9 @@ Rebaseline log:
 - Issue #681: the new lazy rule ``worker-liveness`` joins the
   ``Weitere Regeln als Skills`` pointer list (that one line); nothing else
   changed. Re-derived from the real compact render through ``_render``.
+- Release 2.0.0-beta.14 (VERSION bump 2.0.0-beta.13 -> 2.0.0-beta.14): only the
+  ``agent-meta v...`` version string in the compact gate-card header changed
+  (line 4). No substantive render change.
 """
 from __future__ import annotations
 
