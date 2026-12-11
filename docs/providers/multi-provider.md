@@ -81,6 +81,42 @@ erfunden. Der bestehende Fail-safe in
 bei `false` oder `UNVERIFIED` ⇒ `deny`. Der Post-Render-Gate gleicht Deklaration und
 gerendertes Artefakt ab und liefert bei Abweichung ein Finding mit Rolle, Datei und Mode.
 
+### Ask-User-Capability (#1113)
+
+`ask_user_tool` beschreibt die Provider-**Surface**, nicht die Rolle: **kann** das Harness
+ein natives strukturiertes Frage-Tool anbieten? `true` heißt nicht „immer aufrufbar" —
+nicht-interaktive Läufe verstecken, verweigern oder auto-dismissen das Tool. Quelle ist
+`config/provider-capabilities.yaml`; der Toolname kommt aus dem Mapping in
+`config/provider-tools.yaml` (`name`, `max_options`, `multi_select`, `free_text`).
+
+Das ist **nicht** die Policy `orchestrator.unknown-fallback.ask-user`: die Policy
+entscheidet, *ob* bei unbekanntem Intent an den Nutzer zurückgegeben wird; `ask_user_tool`
+entscheidet, *ob* ein natives Tool da ist; `ASK_USER_RELAY_ENABLED` entscheidet, *ob* ein
+Textkanal da ist. Die drei Werte hängen nicht voneinander ab.
+
+| Provider | Nativer Toolname | Interaktiv | Nicht-interaktiv (belegt) | Capability |
+|---|---|---|---|---|
+| `Claude` | `AskUserQuestion` | strukturiertes Multiple-Choice-Event an den Client | unter `claude -p` versteckt, wenn niemand antworten kann; `--permission-prompts none` entfernt es; Aufruf wird auto-dismissed, blockiert nicht | `true` (mit Degradation) |
+| `Opencode` | `question` | Permission-Action `question`; `build`/`plan` erlauben Fragen, `general`/`explore` verweigern sie | `opencode run` hat keinen Antwortenden: `ask`-Requests werden automatisch abgelehnt, kein Hängen | `true` (mit Degradation) |
+| `Gemini` (gemini-cli) | `ask_user` | Frage-Dialog (choice/text/yesno, optional Multi-Select) | headless (`-p`) verweigert die Policy-Engine `ask_user` per Default, kein Hängen | `true` (mit Degradation) |
+| `Gemini` (antigravity) | `ask_user` unverifiziert | — | — | `[LIVE-OFFEN]` — Relay als Default bis zur #860-Probe |
+| `KimiCode` | `AskUserQuestion` nur im Built-in-Katalog | Katalog-Eintrag, Verhalten nicht belegt | nicht belegt | `false` — Katalogtäuschung, keine Verhaltens-Evidenz |
+| `Continue`, `Copilot`, `Mammouth`, `Codex`, `ZCode` | kein verifizierter Frage-Tool | — | — | `false` |
+
+Degradationsregeln:
+
+- Reihenfolge der Kanäle: natives Tool → `main_chat`-Relay (fenced `ask-user`-Block) → Prosa
+  (klar als LAST RESORT gelabelt).
+- **Subagent-Position:** In gespawnten Subagenten ist das native Tool nicht verfügbar. Das
+  Template versucht es dort nie, sondern nutzt sofort den Relay-Block.
+- Ein fehlgeschlagener, verweigerter, auto-dismissed oder leerer nativer Aufruf führt zu
+  genau **einer** Degradation: kein Retry, kein Warten, kein Polling, keine erfundene Antwort.
+- Der Relay-Block beendet den Turn mit `HANDOFF_STATE: waiting`; die Antwort kommt als neue
+  Nutzer-Nachricht.
+- `multi_select`/`free_text` sind `true` | `false` | `null` (unbekannt): `false` degradiert
+  das Feld auf `false` und nennt die Einschränkung im Fragetext; `null` wird versucht und bei
+  Tool-Fehler einmal degradiert.
+
 ### Claude Code
 
 Vollständiger Output — keine Einschränkungen:

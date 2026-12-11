@@ -48,7 +48,7 @@ commands/0-external/ < commands/1-generic/ < commands/2-platform/ (spätere gewi
 <!-- agent-meta:managed-begin -->
 > **AI ROUTING:** Claude -> CLAUDE.md | Opencode, Gemini -> AGENTS.md
 > **ENTRY:** `orchestrator`-Agent (für alle Dev-Tasks).
-`agent-meta v2.0.0-beta.14` | DoD: `rapid-prototyping` | REQ-Trace: `false`
+`agent-meta v2.0.0-beta.15` | DoD: `rapid-prototyping` | REQ-Trace: `false`
 
 
 

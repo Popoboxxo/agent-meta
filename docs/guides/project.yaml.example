@@ -19,6 +19,12 @@ orchestrator:
   #   meta-feedback: true → Send anonymized feedback to agent-meta (default: true)
   #   main-chat: true     → Allow main chat to handle the task (default: true)
   #   ask-user: false     → Ask user for preference (default: false)
+  #                         POLICY only, not the native ask tool: whether a provider
+  #                         offers a native question tool is the separate capability
+  #                         `ask_user_tool` (see docs/providers/multi-provider.md).
+  #                         Both share the Mode line in agents/1-generic/orchestrator.md
+  #                         (R5 anchor `orchestrator.md:22`) — the line shows this policy
+  #                         value, never the capability.
   unknown-fallback:
     meta-feedback: true
     main-chat: true
@@ -155,7 +161,7 @@ test-repo:
 #   unknown-fallback:
 #     meta-feedback: true
 #     main-chat: true
-#     ask-user: false
+#     ask-user: false   # Policy only, not the ask_user_tool capability
 #   # delegation:
 #   #   max_depth: 10  # Maximale Delegations-Tiefe (Default: 10, Range: 1-50)
 #   #                   # Selbst-Delegation (source_agent == target_agent) ist immer verboten.
