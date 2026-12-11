@@ -1,6 +1,6 @@
 # Orchestrator Model Routing (OMR) Implementation Plan
 
-> Status: APPROVED (2026-12-10) · Rev. 2 (Plan-Review RVW-PLAN-1…23 eingearbeitet, 2026-12-08)
+> Status: complete (2026-12-11) · APPROVED (2026-12-10) · Rev. 2 (Plan-Review RVW-PLAN-1…23 eingearbeitet, 2026-12-08)
 > Branch: `feat/omr-1501` (gestapelt auf `feat/issue-batch-1106-1113-1278-1279-1349-1501-1518` / PR #1552; Branch-Guard: keine Änderungen direkt auf `main`)
 
 **Goal:** Eine orthogonale Orchestrator-Achse (`model-routing`, drei Auswahlquellen mit Ignore-Schaltern, Orchestrator-Modell-Pin, Runtime-Capability, Admin-UI) gemäß der approvten Spec umsetzen.
@@ -333,29 +333,48 @@ pipeline_stages:
 
 ## Self-Review (Spec ↔ Task ↔ Test)
 
-| AC | Task(s) | Test/Szenario (exakt) |
-|---|---|---|
-| AC-1 | OMR-08, OMR-10, OMR-18 | `test_flags_default_inactive`, `test_section_absent_without_decides`, Szenario `71-check-idempotency-all-providers` |
-| AC-2 | OMR-04, OMR-05 | `test_tier_sequence_unchanged`, `test_unmapped_tier_does_not_downgrade_to_free` |
-| AC-3 | OMR-05, OMR-11 | `test_ignore_matrix`, `test_tier_override_rejects_free` |
-| AC-4 | OMR-05 | `test_ignore_matrix` (8 Kombinationen) |
-| AC-5 | OMR-05 | `test_ignore_matrix`, `test_concrete_id_survives_ignore_tiers` |
-| AC-6 | OMR-05 | `test_empty_tiers_falls_back_to_collector`, `test_unmapped_tier_does_not_downgrade_to_free` |
-| AC-7 | OMR-06, OMR-07, OMR-09 | `test_pin_wins_over_inherit_and_override_all`, `test_tier_pin_resolves_under_ignore_tiers`, `test_role_literal_beats_provider_literal`, `test_orchestrator_pin` |
-| AC-8 | OMR-09 | `test_routing_mode_matrix` |
-| AC-9 | OMR-09 | `test_model_block_conflicts` |
-| AC-10 | OMR-09, OMR-17 | `test_security_free_only`, Szenario `110-orchestrator-model-routing-security` |
-| AC-11 | OMR-13 | `test_each_warning_emitted_once`, `test_no_load_time_error_duplicated` |
-| AC-12 | OMR-04 | `test_registry_list_replaced_not_appended` |
-| AC-13 | OMR-04, OMR-09 | `test_collector_format_applied_once`, `test_collector_entries` |
-| AC-14 | OMR-08, OMR-10 | `test_pool_truncates_compact_budget`, `test_pool_truncates_full_budget`, `test_tier_line_carries_resolved_model_id` |
-| AC-15 | OMR-16 | Szenario `109-orchestrator-model-routing` Assert „genau ein Orchestrator-Artefakt je Provider" |
-| AC-16 | OMR-12 | `test_model_override_outside_pool_rejected`, `test_model_override_batch_default_and_entry`, `test_schema_accepts_model_override` |
-| AC-17 | OMR-14 | `test_orchestrator_fields_roundtrip`, `test_mode_reset_preserves_other_provider_keys`, `test_empty_provider_entry_deleted`, `test_guard_rejects_decides_with_inherit`, `test_guard_rejects_empty_pool` |
-| AC-18 | OMR-02 | `test_registry_with_collectors_validates`, `test_unknown_provider_key_still_rejected` |
-| AC-19 | OMR-03 | `test_runtime_model_override_declared_for_every_provider`, `test_verified_runtime_requires_probe_evidence`, `test_resolve_runtime_model_capability_antigravity_overlay` |
-| AC-20 | OMR-16, OMR-17 | Szenarien 109/110 je `dev` **und** `release` |
-| AC-21 | OMR-15, OMR-18 | `sync.py --validate`, `--check`, INDEX/CHANGELOG |
-| AC-22 | OMR-09 | die acht Code-Gruppen-Tests aus IC-5 |
+| AC | Task(s) | Test/Szenario (exakt) | Ergebnis (Verifikation 2026-12-11) |
+|---|---|---|---|
+| AC-1 | OMR-08, OMR-10, OMR-18 | `test_flags_default_inactive`, `test_section_absent_without_decides`, Szenario `71-check-idempotency-all-providers` | ✔ beide Tests grün; Szenario 71 PASS |
+| AC-2 | OMR-04, OMR-05 | `test_tier_sequence_unchanged`, `test_unmapped_tier_does_not_downgrade_to_free` | ✔ grün |
+| AC-3 | OMR-05, OMR-11 | `test_ignore_matrix`, `test_tier_override_rejects_free` | ✔ `test_ignore_matrix` 8/8, `test_tier_override_rejects_free` grün |
+| AC-4 | OMR-05 | `test_ignore_matrix` (8 Kombinationen) | ✔ 8/8 grün |
+| AC-5 | OMR-05 | `test_ignore_matrix`, `test_concrete_id_survives_ignore_tiers` | ✔ grün; zusätzlich `test_resolve_model_skips_tier_reresolution_under_ignore_tiers`, `test_alias_resolved_with_and_without_ignore_tiers` |
+| AC-6 | OMR-05 | `test_empty_tiers_falls_back_to_collector`, `test_unmapped_tier_does_not_downgrade_to_free` | ✔ grün |
+| AC-7 | OMR-06, OMR-07, OMR-09 | `test_pin_wins_over_inherit_and_override_all`, `test_tier_pin_resolves_under_ignore_tiers`, `test_role_literal_beats_provider_literal`, `test_orchestrator_pin` | ✔ grün (`test_orchestrator_pin` 4/4; zusätzlich `test_pinned_orchestrator_skips_collector_fallback`) |
+| AC-8 | OMR-09 | `test_routing_mode_matrix` | ✔ `test_routing_mode_matrix_errors` 4/4 + `test_routing_mode_matrix_inert` grün |
+| AC-9 | OMR-09 | `test_model_block_conflicts` | ✔ 3/3 grün |
+| AC-10 | OMR-09, OMR-17 | `test_security_free_only`, Szenario `110-orchestrator-model-routing-security` | ✔ Test grün; Szenario 110 PASS (`dev` + `release`) |
+| AC-11 | OMR-13 | `test_each_warning_emitted_once`, `test_no_load_time_error_duplicated` | ✔ grün |
+| AC-12 | OMR-04 | `test_registry_list_replaced_not_appended` | ✔ grün |
+| AC-13 | OMR-04, OMR-09 | `test_collector_format_applied_once`, `test_collector_entries` | ✔ grün |
+| AC-14 | OMR-08, OMR-10 | `test_pool_truncates_compact_budget`, `test_pool_truncates_full_budget`, `test_tier_line_carries_resolved_model_id` | ✔ grün |
+| AC-15 | OMR-16 | Szenario `109-orchestrator-model-routing` Assert „genau ein Orchestrator-Artefakt je Provider" | ✔ Szenario 109 PASS (`dev` + `release`) |
+| AC-16 | OMR-12 | `test_model_override_outside_pool_rejected`, `test_model_override_batch_default_and_entry`, `test_schema_accepts_model_override` | ✔ grün |
+| AC-17 | OMR-14 | `test_orchestrator_fields_roundtrip`, `test_mode_reset_preserves_other_provider_keys`, `test_empty_provider_entry_deleted`, `test_guard_rejects_decides_with_inherit`, `test_guard_rejects_empty_pool` | ✔ 5/5 grün |
+| AC-18 | OMR-02 | `test_registry_with_collectors_validates`, `test_unknown_provider_key_still_rejected` | ✔ grün |
+| AC-19 | OMR-03 | `test_runtime_model_override_declared_for_every_provider`, `test_verified_runtime_requires_probe_evidence`, `test_resolve_runtime_model_capability_antigravity_overlay` | ✔ grün (`test_runtime_model_override_declared_for_every_provider` 9/9) |
+| AC-20 | OMR-16, OMR-17 | Szenarien 109/110 je `dev` **und** `release` | ✔ alle vier Läufe PASS |
+| AC-21 | OMR-15, OMR-18 | `sync.py --validate`, `--check`, INDEX/CHANGELOG | ✔ `--validate` rc 0, `--check` rc 0; Spec in `docs/INDEX.md`, CHANGELOG-Eintrag vorhanden |
+| AC-22 | OMR-09 | die acht Code-Gruppen-Tests aus IC-5 | ✔ `test_routing_mode_matrix_errors`/`_inert`, `test_model_block_conflicts`, `test_orchestrator_pin`, `test_ignore_flags`, `test_security_free_only`, `test_collector_entries`, `test_consistency_warnings` (7/7), `test_literal_shadow`; `model-slot.unmapped` in `test_unmapped_token_warns_and_emits_empty`, `security-free-blocked` in `test_security_role_never_free_without_opt_in` |
 
 **Self-Review-Ergebnis:** Jedes AC hat mindestens einen Task und einen exakt benannten Test. Jeder Task nennt Dateien, Symbole und Commit-Message. Datei-Ownership ist über `Depends on` disjunkt gehalten (roles.py-Kette OMR-04→05→06, delegation_syntax-Kette OMR-11→12, Registry-Datei OMR-16→17). Golden-/Rebaseline-Artefakte sind OMR-10 (Version) und OMR-12 (A2A-Rule) zugeordnet. Das Plan-Review RVW-PLAN-1…23 ist vollständig eingearbeitet.
+
+## Umsetzungsstand (OMR-18, 2026-12-11)
+
+Verifikation auf `feat/omr-1501` (Arbeitsbaum; finaler Rebaseline-Commit `8647a3c2`):
+
+- `python3 scripts/sync.py --dry-run` → rc 0 (`0 action(s) | 464 unchanged | 67 skipped | 12 warning(s)`).
+- `python3 scripts/sync.py --validate` → rc 0.
+- `python3 scripts/sync.py --check` → rc 0 (kein Drift; „Provider context files are up to date").
+- pytest der zehn OMR-Testdateien → **293 passed**, rc 0.
+- `SCENARIO_PROFILE=release tests/scenarios/run.sh` → 106 Szenarien, 105 PASS, 1 FAIL: `64-codex-toml-validity` (`validate=1`, `doc-index.missing-index` im Szenario-Temp-Projekt). Auf `HEAD` ohne die OMR-Arbeitsbaum-Änderungen identisch reproduziert → pre-existing, nicht OMR-verursacht. `109`/`110` PASS; `SCENARIO_PROFILE=dev` für `109`/`110` ebenfalls PASS.
+
+**Abweichungen (bewusst):**
+- Fanout-Model-Slot wird nicht angehängt (nur der Delegate-Pfad trägt den Slot).
+- `_model_token_hint` nutzt die Basis-Capability (kein Surface-Overlay).
+
+**Follow-ups:**
+- `scripts/lib/roles.py` > 1000 Zeilen → Modul-Split in separatem Ticket/PR.
+- Findings #1/#2 aus Issue #1501 → separate PRs.
+- Pre-existing, nicht OMR-verursachte Testausfälle: `tests/test_runtime_config_readers.py` (2), `tests/test_orchestrator_topology_effective_flags.py` (9, auch auf `HEAD` rot), Szenario `64-codex-toml-validity`.
