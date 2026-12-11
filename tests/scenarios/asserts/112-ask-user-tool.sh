@@ -72,10 +72,19 @@ for f in $ORCHESTRATORS; do
         || fail "$f missing the relay/prose guide (relay must stay enabled)"
     grep -qF '```ask-user' "$f" \
         || fail "$f missing the fenced ask-user relay block"
-    grep -qF 'HANDOFF_STATE: waiting' "$f" \
-        || fail "$f relay block does not end the turn with HANDOFF_STATE: waiting"
+    grep -qF 'beendet den Turn' "$f" \
+        || fail "$f relay block does not end the turn"
     grep -qF 'LAST RESORT' "$f" \
         || fail "$f prose fallback is not labelled LAST RESORT"
+done
+# The HANDOFF_STATE line belongs to the #1176 background-dispatch contract:
+# it renders only where the provider has that capability (Opencode here).
+grep -qF 'HANDOFF_STATE: waiting' "$ORCH_OPENCODE" \
+    || fail "$ORCH_OPENCODE relay block lacks the waiting hand-back state"
+for f in "$ORCH_CLAUDE" "$ORCH_GEMINI" "$ORCH_KIMI"; do
+    if grep -qF 'HANDOFF_STATE' "$f"; then
+        fail "$f renders HANDOFF_STATE without the background-dispatch capability"
+    fi
 done
 
 # --- (c) KimiCode: silent capability strip -----------------------------------
