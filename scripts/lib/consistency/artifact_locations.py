@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -120,19 +121,31 @@ def _relpath(path: Path, root: Path) -> str:
 
 
 def _iter_files(root: Path, *, suffix: str | None = None) -> Iterable[Path]:
-    """Yield files below *root*, skipping VCS/cache/sink directories."""
+    """Yield files below *root*, skipping VCS/cache/sink directories.
+
+    ``os.walk`` prunes the skipped directories *during* traversal, so a sink
+    such as ``.tmp/`` with hundreds of thousands of files is never descended
+    into (issue #1362). The collected paths are sorted before yielding to keep
+    the historical ``sorted(rglob)`` order (stable finding order).
+    """
     if not root.is_dir():
         return
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        # Check *relative* parts: a test fixture root may itself live under a
-        # directory named like a skip dir (e.g. `.tmp/pytest-…`).
-        if any(part in _SKIP_DIRS for part in path.relative_to(root).parts):
-            continue
-        if suffix is not None and path.suffix.lower() != suffix:
-            continue
-        yield path
+    paths: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        # Prune by *name* at every depth: equivalent to the old relative-parts
+        # check, and a fixture root that itself lives under a skip-named
+        # directory (e.g. `.tmp/pytest-…`) is unaffected (only its children
+        # are inspected).
+        dirnames[:] = [name for name in dirnames if name not in _SKIP_DIRS]
+        for filename in filenames:
+            if filename in _SKIP_DIRS:
+                continue  # parity with the old relative-parts check
+            path = Path(dirpath) / filename
+            if suffix is not None and path.suffix.lower() != suffix:
+                continue
+            if path.is_file():
+                paths.append(path)
+    yield from sorted(paths)
 
 
 def _load_baseline(project_root: Path) -> Optional[set[str]]:

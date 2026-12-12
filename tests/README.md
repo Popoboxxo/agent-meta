@@ -332,8 +332,11 @@ allein im Job für Szenario 01 + `ac01` lassen.
    offen bleiben Multi-Provider-Szenarien (71, 107) in den Nightly und
    Messungen, die weitere Tests über die 60-s-Schwelle heben.
 3. Parallele Szenario-Matrix, nur falls nötig.
-4. `artifact_locations._iter_files` auf `os.walk` mit Pruning der
-   `_SKIP_DIRS` plus AST-Parse-Cache (`python_compat`, `temp_literals`).
+4. `artifact_locations._iter_files`-Pruning: erledigt (#1362) — `os.walk`
+   pruned `_SKIP_DIRS` während des Laufs; gemessen 38,4 s -> 0,35 s für den
+   vollen Projekt-Walk (Median n=5, 272k Dateien in `.tmp/`). Der AST-Parse-Cache
+   (`python_compat`, `temp_literals`) wurde gemessen und **nicht** gemerged
+   (Netto-Regression, siehe Issue #1362).
 5. `io.py` ist über dem 600-Zeilen-Limit: Cache nach `lib/yaml_cache.py`
    auslagern (Re-Export aus `io`).
 6. Read-only-View für `load_provider_capabilities` statt Deep-Copy.

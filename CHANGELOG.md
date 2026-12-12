@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Changed
+- **Consistency scan: prune skipped directories during the walk (#1362).**
+  `artifact_locations._iter_files` now walks with `os.walk` and prunes
+  `_SKIP_DIRS` (`.tmp`, `.git`, `node_modules`, ...) instead of traversing them
+  and filtering afterwards. Output is identical (same files, same sorted
+  order). Measured on this repo: full project walk 38.4 s -> 0.35 s (median,
+  n=5) and `sync.py --validate` 69.2 s -> 32.2 s (median, n=3). The AST parse
+  cache from the same issue was measured as a net regression and is not
+  merged.
 - **Report contract wired into the audit roles (#1278).** Every role whose
   `handoff.output_contract` is an audit report (`audit-findings-v1`,
   `audit-plan-v1`, `ai-security-audit-v1`, `dependency-audit-v1`,
