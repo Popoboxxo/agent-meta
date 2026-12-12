@@ -1,6 +1,6 @@
 # Project-owned Rules (#1349) Implementation Plan
 
-> Status: geplant
+> Status: umgesetzt (2026-12-12)
 > Branch: `feat/spec-1113-1349`
 > Rev.: 1 (2026-12-11) · gegen Spec Rev. 2 (`Status: APPROVED (2026-12-11)`)
 
@@ -260,11 +260,11 @@ pipeline_stages:
 - Produces: aktualisierte Self-Review-Tabelle (jedes AC einem Task und Test zugeordnet) und Status-Zeile.
 - Consumes: alle vorherigen Tasks.
 **Depends on:** PRJ-11 · **Parallel:** keine
-- [ ] Step 1: `python3 -m pytest tests/test_project_rules_artifact.py tests/test_project_rules_validation.py tests/test_project_rules_channels.py tests/test_project_rules_schema.py tests/test_gitignore_keep.py -q --basetemp=/var/tmp/agent-meta-pytest` → pass.
-- [ ] Step 2: `python scripts/sync.py --dry-run` und `python scripts/sync.py --validate` → fehlerfrei.
-- [ ] Step 3: `SCENARIO_PROFILE=dev tests/scenarios/run.sh 74 113` → PASS.
-- [ ] Step 4: Self-Review-Tabelle gegen die Spec prüfen; jedes AC hat mindestens einen Task und einen exakt benannten Test.
-- [ ] Step 5: Nur bei Fixbedarf committen (`fix: correct project-rule implementation detail`); ohne Änderung bleibt der Lauf ohne Commit.
+- [x] Step 1: `python3 -m pytest tests/test_project_rules_artifact.py tests/test_project_rules_validation.py tests/test_project_rules_channels.py tests/test_project_rules_schema.py tests/test_gitignore_keep.py -q --basetemp=/var/tmp/agent-meta-pytest` → pass.
+- [x] Step 2: `python scripts/sync.py --dry-run` und `python scripts/sync.py --validate` → fehlerfrei.
+- [x] Step 3: `SCENARIO_PROFILE=dev tests/scenarios/run.sh 74 113` → PASS.
+- [x] Step 4: Self-Review-Tabelle gegen die Spec prüfen; jedes AC hat mindestens einen Task und einen exakt benannten Test.
+- [x] Step 5: Nur bei Fixbedarf committen (`fix: correct project-rule implementation detail`); ohne Änderung bleibt der Lauf ohne Commit.
 
 ## Follow-ups und offene Punkte
 
