@@ -1318,7 +1318,7 @@ def sync_rules(
     provider: str = "Claude",
     provider_config: dict | None = None,
     active_set,
-):
+) -> int:
     """Copy rule files from agent-meta/rules/ layers to <rules_dir>/ in the project.
 
     Layer priority (highest wins for same output filename):
@@ -1336,6 +1336,13 @@ def sync_rules(
     Stale agent-meta-managed rules (tracked in <rules_dir>/.agent-meta-managed) are removed.
     channel: skill rules share <skills_dir>/.agent-meta-managed with the external-skill
     sync (scripts/lib/skills.py) via merge-mode writes — see skill_channel.py.
+
+    A foreign (unmanaged) target file of the same name is never overwritten
+    (F-20, #1349): the rule is skipped for THIS provider only, an ERROR is
+    recorded and the other providers keep writing. Returns the number of such
+    provider errors (0 = clean); the caller aggregates the values across all
+    providers and exits 1 when the sum is non-zero. ``--check`` exits 1 through
+    the recorded ERROR in ``log.errors``.
     """
     from .platform import substitute_platform
 
@@ -1351,7 +1358,7 @@ def sync_rules(
     )
 
     if not sources:
-        return
+        return 0
 
     rule_options = resolve_rules(config, agent_meta_root)
 
@@ -1386,6 +1393,7 @@ def sync_rules(
         previously_managed = set()
 
     now_managed: set[str] = set()
+    ownership_errors = 0
 
     if not dry_run:
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -1476,6 +1484,22 @@ def sync_rules(
 
         target_path = safe_path(target_dir, target_name)
 
+        # F-20 (#1349): a target file this run does not own is never
+        # overwritten. Ownership is the managed index read above -- a file
+        # that exists but is not tracked there belongs to the project/user.
+        # ERROR + skip for THIS provider only; the caller aggregates the
+        # returned code across providers and exits 1 at the end.
+        if target_path.exists() and target_name not in previously_managed:
+            rel_out = str(target_path.relative_to(project_root))
+            log.error(
+                rel_out,
+                f"foreign file exists and is not managed -- rule '{rule_stem}' "
+                f"is skipped for {provider} and never overwritten",
+            )
+            log.skip(rel_out, "foreign target file in provider rules directory")
+            ownership_errors += 1
+            continue
+
         # IC-15 Nr. 10 / AC-10 (F-14): a provider that declares the
         # `rules-always-apply` capability (only Continue honours the flag)
         # reads its native rule files in full unless they opt out — study
@@ -1540,6 +1564,8 @@ def sync_rules(
     # (including the empty set), so a removed preset/rule can no longer strand
     # a stale index entry. write_managed_index() is a no-op only for dry_run.
     write_managed_index(managed_index_path, now_managed, dry_run)
+
+    return 1 if ownership_errors else 0
 
 
 def load_speech_rule_text(agent_meta_root: Path, config: dict, log: SyncLog) -> Optional[str]:

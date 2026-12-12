@@ -189,12 +189,12 @@ pipeline_stages:
 - Produces: Nicht verwaltete Zieldatei gleichen Namens wird nie überschrieben; `sync_rules` meldet ERROR und überspringt sie nur für diesen Provider; Prozess endet nach allen Providern mit Exit 1; `--check` endet ebenfalls 1.
 - Consumes: nativen Rules-Target-Loop in `sync_rules`.
 **Depends on:** PRJ-06 · **Parallel:** keine
-- [ ] Step 1: `test_foreign_target_file_is_never_overwritten` schreiben.
-- [ ] Step 2: `test_other_provider_still_writes` und `test_exit_code_one_on_provider_error` schreiben.
-- [ ] Step 3: pytest → fail.
-- [ ] Step 4: Ownership-Prüfung und Exit-Code-Sammlung implementieren.
-- [ ] Step 5: pytest → pass.
-- [ ] Step 6: Commit `fix: never overwrite foreign files in provider rule directories`.
+- [x] Step 1: `test_foreign_target_file_is_never_overwritten` schreiben.
+- [x] Step 2: `test_other_provider_still_writes` und `test_exit_code_one_on_provider_error` schreiben.
+- [x] Step 3: pytest → fail.
+- [x] Step 4: Ownership-Prüfung und Exit-Code-Sammlung implementieren.
+- [x] Step 5: pytest → pass.
+- [x] Step 6: Commit `fix: never overwrite foreign files in provider rule directories`.
 
 ### Task PRJ-08: `gitignore.keep`-Injektion und Ancestor-Dedupe
 

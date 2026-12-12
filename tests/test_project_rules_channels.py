@@ -1,8 +1,9 @@
 """Project-owned rules: source collection and channel routing (#1349).
 
 Covers plan tasks PRJ-02 (``RuleSource`` + project layer), PRJ-05 (options and
-channel routing), PRJ-06 (skill-channel universe) and PRJ-07 (foreign target
-ownership).
+channel routing), PRJ-06 (skill-channel universe), PRJ-07 (foreign target
+ownership) and the AC-23 follow-up (project rules survive the embedded skill
+table filter).
 """
 
 from pathlib import Path
@@ -184,3 +185,73 @@ def test_project_skill_rule_survives_two_syncs_without_delete(tmp_path):
     assert not any(
         "DELETE" in action and "house-style" in action for action in log.actions
     ), log.actions
+
+
+# ---------------------------------------------------------------------------
+# PRJ-07 -- foreign ownership in the provider rules directory
+# ---------------------------------------------------------------------------
+
+def _sync_claude(agent_meta_root, project_root, config, log, **kwargs):
+    return sync_rules(
+        agent_meta_root, project_root, config, log, dry_run=False,
+        provider="Claude", provider_config={"Claude": {"has_rules": True}},
+        variables={}, active_set=frozenset(), **kwargs,
+    )
+
+
+def test_foreign_target_file_is_never_overwritten(tmp_path):
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    foreign = project_root / ".claude" / "rules" / "house-style.md"
+    _write(foreign, "user-owned\n")
+    log = SyncLog()
+
+    exit_code = _sync_claude(
+        agent_meta_root, project_root, _project_config("# House\n"), log,
+    )
+
+    assert foreign.read_text(encoding="utf-8") == "user-owned\n"
+    assert exit_code == 1
+    assert any("house-style" in error for error in log.errors), log.errors
+    assert any("house-style" in skipped for skipped in log.skipped), log.skipped
+
+
+def test_other_provider_still_writes(tmp_path):
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _write(project_root / ".claude" / "rules" / "house-style.md", "user-owned\n")
+
+    claude_code = _sync_claude(
+        agent_meta_root, project_root, _project_config("# House\n"), SyncLog(),
+    )
+    continue_code = sync_rules(
+        agent_meta_root, project_root, _project_config("# House\n"), SyncLog(),
+        dry_run=False, provider="Continue",
+        provider_config={"Continue": {"has_rules": True}}, variables={},
+        rules_dir=".continue/rules", active_set=frozenset(),
+    )
+
+    assert claude_code == 1
+    assert continue_code == 0
+    assert (project_root / ".continue" / "rules" / "house-style.md").exists()
+
+
+def test_exit_code_one_on_provider_error(tmp_path):
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _write(project_root / ".claude" / "rules" / "house-style.md", "user-owned\n")
+
+    exit_code = 0
+    for provider, rules_dir in (
+        ("Claude", None),
+        ("Continue", ".continue/rules"),
+    ):
+        exit_code |= sync_rules(
+            agent_meta_root, project_root, _project_config("# House\n"), SyncLog(),
+            dry_run=False, provider=provider,
+            provider_config={"Claude": {"has_rules": True},
+                             "Continue": {"has_rules": True}},
+            variables={}, rules_dir=rules_dir, active_set=frozenset(),
+        )
+
+    assert exit_code == 1
