@@ -131,6 +131,21 @@ def test_load_expected_tool_names_reads_config_and_filters_meta_keys(tmp_path):
     assert not any(n.startswith("mcp__") for n in expected)
 
 
+def test_ask_user_tool_key_is_not_a_tool_name_source(tmp_path):
+    """``ask_user_tool`` is a capability mapping, never a provider tool list.
+
+    The shipped value is a mapping today, but the key is registered in
+    ``_EXCLUDED_TOOLS_KEYS`` so no shape of it can ever enter the expected
+    tool vocabulary (issue #1113, AU-04).
+    """
+    tools = _TOOLS + "ask_user_tool:\n  - AskUserQuestion\n"
+    project, root = _setup(tmp_path, tools=tools)
+
+    expected = load_expected_tool_names(root)
+    assert "askusertool" not in expected
+    assert check_unknown_tool_names(project, root, {}, {}) == []
+
+
 # --- AC-1 / AC-2: unknown tool -> INFO finding, rc 0, non-destructive --------
 
 def test_clean_config_has_no_deltas(tmp_path):

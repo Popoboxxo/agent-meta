@@ -138,12 +138,16 @@ _ALLOWED_KEYS = frozenset({
 #:   the orchestrator template and bump the version. The v1 render moves with
 #:   the block and the pin; the v2-strip-map independence guard stays green (no
 #:   map leakage).
+#: - 8.17.0 (`2a0e43cb…`): #1113 adds the gated ask-user guide and the
+#:   canonical `AskUserQuestion` frontmatter token to the orchestrator
+#:   template and bumps the version (Minor). The v1 render moves with both;
+#:   the v2-strip-map independence guard stays green (no map leakage).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "a9a8b3ff695da441bcd544ff9028af36a6c7722e20e375641855f4c7a3f18397"
+    "2a0e43cb6ab798310341cfe820d0120cb79bc3a8df4d5acd0ebb1edd432ae25e"
 )
 
 

@@ -1,0 +1,38 @@
+agent-meta-version: 2.0.0-beta.15
+ai-providers:
+- Claude
+- Opencode
+- Gemini
+- KimiCode
+dod-preset: rapid-prototyping
+platforms: []
+roles:
+- orchestrator
+- developer
+hooks:
+  orchestrator-guard:
+    enabled: true
+project:
+  name: scenario-ask-user-tool
+  prefix: s112
+  short: scenario-ask-user
+provider-options:
+  Gemini:
+    # The ask-user native name is only verified on the Gemini CLI surface
+    # (`gemini-cli`); Antigravity stays [LIVE-OFFEN] with the relay default.
+    surface-profile: gemini-cli
+variables:
+  PROJECT_NAME: scenario-ask-user-tool
+  PROJECT_DESCRIPTION: Ask-user capability, native mapping and relay degradation (issue #1113).
+  PROJECT_GOAL: Verify the ask-user guide gates per provider capability, that KimiCode loses the token silently, and that the relay stays enabled for every provider.
+  GIT_PLATFORM: GitHub
+  GIT_REMOTE_URL: https://github.com/example/scenario-ask-user-tool
+  GIT_MAIN_BRANCH: main
+rules-preset: default
+speech-mode: short
+tier-preset: Normal
+se-focus: false
+max-parallel-agents: 2
+conventions-preset: default
+debug-mode: false
+allow-committed-secrets: false

@@ -18,6 +18,7 @@ claude:
   - WebSearch
   - SendMessage         # continue/resume a worker (granted via worker_control_tools capability; whitelist is provider-wide, #1176)
   - TaskStop            # stop a background agent/task (granted via worker_control_tools capability; whitelist is provider-wide, #1176)
+  - AskUserQuestion     # native ask-user surface (capability ask_user_tool, #1113)
   - mcp__*              # MCP tool prefix (wildcard)
 
 opencode:
@@ -33,6 +34,7 @@ opencode:
   - WebSearch
   - Agent
   - TodoWrite
+  - AskUserQuestion     # native ask-user surface (capability ask_user_tool, #1113)
 
 gemini:
   # Gemini native tools: code_execution, google_search, url_context
@@ -49,6 +51,7 @@ gemini:
   - TodoWrite           # skipped silently (unsupported, keeps log clean)
   - send_message        # worker-control capability (SPEC-WORKER-CONTROL-CAPABILITY-2026-11-19, IC-1)
   - invoke_subagent     # dispatch tool of the primary role, injected only for surface profiles with native-dispatch-tool: inject (#1395; UNVERIFIED until #860)
+  - AskUserQuestion     # native ask-user surface (capability ask_user_tool, #1113)
 
 # Known-unsupported tools for Gemini — dropped by design (INFO instead of WARNING).
 # The Claude template tokens below have no Gemini counterpart; this does NOT
@@ -155,3 +158,14 @@ terminal_tool:
   Codex: Bash
   ZCode: Bash
   KimiCode: Bash
+
+# Ask-user tool mapping (issue #1113, SPEC-ask-user-tool-2026-12-11 IC-1).
+# Only providers with `ask_user_tool: true` in provider-capabilities.yaml may
+# appear here. `name` is the provider-native question tool; `max_options` is the
+# provider limit (effective contract limit = min(5, max_options), fallback 4);
+# `multi_select`/`free_text` are true|false|null (null = attempt, degrade once
+# on failure). This block is data, not a provider tool-name list.
+ask_user_tool:
+  Claude:   {name: AskUserQuestion, max_options: 4, multi_select: null, free_text: null}
+  Opencode: {name: question,        max_options: 4, multi_select: null, free_text: null}
+  Gemini:   {name: ask_user,        max_options: 4, multi_select: true, free_text: true}

@@ -382,7 +382,32 @@ _UNCONDITIONAL_AFTER_BASELINE = (
 
 
 def _strip_unconditional_after_baseline(body: str) -> str:
-    return body.replace("\n\n" + _UNCONDITIONAL_AFTER_BASELINE, "")
+    return _strip_ask_user_guide(
+        body.replace("\n\n" + _UNCONDITIONAL_AFTER_BASELINE, "")
+    )
+
+
+#: Ask-user guide markers (#1113): a second post-baseline, topology-independent
+#: template addition, gated on the ``ASK_USER_*`` flags. Its rendered text is
+#: provider-dependent (native tool name), so it is stripped by marker instead
+#: of a frozen literal.
+_ASK_USER_GUIDE_START = ("**Frage-Tool:**", "**Frage-Guide (Relay/Prosa)")
+_ASK_USER_GUIDE_END = ("\n\n## ", "\n\n**Fail-closed")
+
+
+def _strip_ask_user_guide(text: str) -> str:
+    """Remove the rendered ask-user guide between its markers and the next anchor."""
+    starts = [i for i in (
+        text.find("\n\n" + marker) for marker in _ASK_USER_GUIDE_START
+    ) if i != -1]
+    if not starts:
+        return text
+    start = min(starts)
+    ends = [i for i in (
+        text.find(anchor, start) for anchor in _ASK_USER_GUIDE_END
+    ) if i != -1]
+    end = min(ends) if ends else len(text)
+    return text[:start] + text[end:]
 
 
 def orchestrator_template_at(commit: str) -> str:
@@ -546,6 +571,12 @@ def _provenance_pins(body: str) -> tuple[str, dict[str, str]]:
     return "\n".join(lines), pins
 
 
+#: Ask-user surface lines (#1113): post-baseline template additions to the
+#: frontmatter -- the canonical tool token and its Opencode-family permission
+#: mapping. Topology-independent, like the guide stripped from the body above.
+_ASK_USER_FRONTMATTER_LINES = ("- AskUserQuestion", "  question: allow")
+
+
 def _assert_body_identity(baseline: str, current: str) -> None:
     """AC-16/AC-27: only the two version pins may differ, the body never does."""
     _, baseline_body = _split_frontmatter(baseline)
@@ -559,7 +590,11 @@ def _assert_body_identity(baseline: str, current: str) -> None:
         "no-op in that state (AC-16/AC-27)"
     )
 
-    delta = _frontmatter_delta(baseline, current)
+    delta = [
+        (expected, actual)
+        for expected, actual in _frontmatter_delta(baseline, current)
+        if actual not in _ASK_USER_FRONTMATTER_LINES
+    ]
     comment_keys = [
         key for key in _VOLATILE_FRONTMATTER_KEYS
         if baseline_pins.get(key) != current_pins.get(key)

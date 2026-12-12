@@ -35,6 +35,9 @@ _EXCLUDED_TOOLS_KEYS = frozenset({
     "opencode_deny_critical",
     "opencode_primary_edit_allow",
     "terminal_tool",
+    # ask_user_tool is a capability mapping (name/max_options/...), not a tool
+    # list (issue #1113) -- never part of the hook tool vocabulary.
+    "ask_user_tool",
 })
 
 

@@ -1229,6 +1229,17 @@ class DelegationSyntaxEngine:
         caps = self.get_capabilities(provider)
         return bool(caps.get("route_intent_tool", False))
 
+    def has_ask_user_tool(self, provider: str) -> bool:
+        """True when the harness offers a native structured ask-user tool.
+
+        Fail-safe ``False``: a missing capability entry / key means no verified
+        native ask tool, so the template must use its relay/prose path. This is
+        a provider *surface* property (issue #1113), not the role position and
+        not the ``orchestrator.unknown-fallback.ask-user`` policy.
+        """
+        caps = self.get_capabilities(provider)
+        return bool(caps.get("ask_user_tool", False))
+
     # ------------------------------------------------------------------
     # FANOUT/BARRIER capabilities (issue #265)
     # ------------------------------------------------------------------

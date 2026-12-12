@@ -93,6 +93,23 @@
   the AC-01 baseline.
 
 ### Added
+- **Provider-portable ask-user contract (#1113).** New capability `ask_user_tool` per
+  provider (`config/provider-capabilities.yaml`) with a native tool mapping in
+  `config/provider-tools.yaml` (`name`, `max_options`, `multi_select`, `free_text`) and a
+  fail-safe resolver `has_ask_user_tool`. The orchestrator template declares the frontmatter
+  token `AskUserQuestion` and gains two independently gated guide paragraphs after §11: a
+  native step (`ASK_USER_TOOL_ENABLED`, `ASK_USER_TOOL_NAME`, `ASK_USER_MAX_OPTIONS`) and a
+  relay/prose guide (`ASK_USER_RELAY_ENABLED`, always on in provider renders, off in
+  standalone). A silent, mode-independent capability strip removes the token for `false`
+  providers in every tools mode; Opencode maps `AskUserQuestion` to the `question`
+  permission and Gemini CLI resolves it to `ask_user` via the tool-name map. Initial matrix:
+  `true` only for Claude, Opencode and Gemini (each with documented degradation), `false`
+  for all others; KimiCode stays `false` despite its catalog entry. New stdlib-only module
+  `scripts/lib/ask_user.py` (normalize, validate, relay/prose render and parse,
+  native-result classification). The policy `orchestrator.unknown-fallback.ask-user` is
+  unchanged and independent of the capability (`docs/guides/project.yaml.example`,
+  `docs/providers/multi-provider.md`). Scenario `112-ask-user-tool`; the standalone render
+  stays byte-identical. Version `2.0.0-beta.15`.
 - **Orchestrator model routing (OMR).** The orchestrator can now route its own
   model at runtime: new `orchestrator.*` keys (`model`, `model-routing:
   orchestrator-decides`, `ignore-tiers`, `ignore-free`, `ignore-preferred`,

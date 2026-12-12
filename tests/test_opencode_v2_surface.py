@@ -5700,10 +5700,16 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # recomputed from the rebaselined fixture bytes with `_fixture_tree_sha256`
 # (36973b9d.. -> e3056cb5.., 803c2f90.. -> fb92c3d6.., 65f95906.. -> 31e2887c..).
 # Log: tests/test_ac01_render_identity.py.
+# Ask-user tool (#1113) version bump (2.0.0-beta.14 -> 2.0.0-beta.15): ac01-baseline re-pinned --
+# 91 hashes (version strings only: agent artifacts embedding AGENT_META_VERSION, entry files and
+# rendered project metadata). slimming-golden and compact-golden carry the same version stamp and
+# the orchestrator guide render, so both were re-pinned as well (compact-golden `agents-managed.md`
+# is the stamp line). Digests recomputed from the rebaselined fixture bytes with
+# `_fixture_tree_sha256` (ac2eac69.. -> 7326a1ea..). Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "1ed68db31c620bada320637b20f08a782b1e69d2a5c64dc69f4f675128a0c838",
-    "slimming-golden": "9041edfa0be637c5dd24d5fa3fb729b32ca919bcb6243b0963d12d0e68405f50",
-    "compact-golden": "04229e39de37e33ed4194106237e77625170ef1a4330741497118332e52a4f4c",
+    "ac01-baseline": "7326a1ea0aa87921e044596dd27df985ffa6cda9294df72e5eb224d6e29b3c0a",
+    "slimming-golden": "2c73a52bd83f995706254f5e9f4f2cbb06af6c48c5653971bbdc0e3c8f43de54",
+    "compact-golden": "d85ae3ece0495f110fc88916051a7c07a730a2d4ac7e0fc40324e1efb164fe60",
 }
 
 

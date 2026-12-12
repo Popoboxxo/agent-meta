@@ -182,6 +182,11 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     "ROUTE_INTENT_CALLABLE",
     # #1414: per-provider render flag from capability `subagent-background`.
     "SUBAGENT_BACKGROUND_ALWAYS",
+    # Ask-user surface (issue #1113, IC-2): provider-scoped render flags from
+    # agent_sync._build_provider_vars. Registered so --validate sees no
+    # unknown/unused placeholder; the tool name/limit are provider data.
+    "ASK_USER_TOOL_ENABLED", "ASK_USER_TOOL_NAME", "ASK_USER_MAX_OPTIONS",
+    "ASK_USER_RELAY_ENABLED",
     # Block-inlining variables loaded from snippets/agents/ by
     # config._load_block_snippet_variables (resolved in every sync)
     "OUTPUT_GUARD_BLOCK", "BACKGROUND_PROCESS_GUARD_BLOCK", "PARSE_INPUT_BLOCK",

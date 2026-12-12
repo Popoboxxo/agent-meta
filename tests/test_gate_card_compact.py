@@ -83,6 +83,10 @@ Rebaseline log:
 - Release 2.0.0-beta.14 (VERSION bump 2.0.0-beta.13 -> 2.0.0-beta.14): only the
   ``agent-meta v...`` version string in the compact gate-card header changed
   (line 4). No substantive render change.
+- Release 2.0.0-beta.15 (VERSION bump 2.0.0-beta.14 -> 2.0.0-beta.15): only the
+  ``agent-meta v...`` version string in the compact gate-card header changed
+  (line 4). Re-derived from the real compact render through ``_render``; no
+  substantive render change.
 """
 from __future__ import annotations
 
