@@ -1288,6 +1288,36 @@ def _validate_orchestrator_topology(config: dict, config_path: Path) -> None:
             )
 
 
+def _validate_project_rules(config: dict, config_path: Path) -> None:
+    """Hard-reject invalid project-owned rule declarations (#1349, IC-3).
+
+    Wires the semantic validator into config loading: every IC-3 hard error
+    (name, collision, duplicate source, path, self-reference) aborts before any
+    sync write. An options-only entry without a resolvable rule is only a
+    warning (inside the validator) and never aborts here.
+    """
+    from .rules import validate_project_rules
+
+    agent_meta_root = _framework_root()
+    project_root = config_path.parent.parent
+    try:
+        provider_config = load_providers_config(agent_meta_root, config)
+        active_set = set(resolve_providers(config, provider_config))
+    except (OSError, ValueError, TypeError):
+        provider_config = None
+        active_set = None
+
+    errors = validate_project_rules(
+        config, project_root, agent_meta_root,
+        active_set=active_set, provider_config=provider_config,
+    )
+    if not errors:
+        return
+    for message in errors:
+        print(f"ERROR: {config_path}: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
 def _validate_config(config: dict, config_path: Path) -> None:
     """Validate config before sync.
 
@@ -1354,6 +1384,7 @@ def _validate_config(config: dict, config_path: Path) -> None:
     _validate_fleet_auth(config, config_path)
     _validate_subagent_permissions(config, config_path)
     _validate_spec_plan_approval(config, config_path)
+    _validate_project_rules(config, config_path)
     validate_test_environments(config, config_path)
     from .release_checklist import validate_release_checklist
     validate_release_checklist(config, config_path)

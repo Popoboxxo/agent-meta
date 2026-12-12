@@ -127,15 +127,15 @@ pipeline_stages:
 - Produces: `MAX_PROJECT_RULE_BYTES = 32 * 1024`; `def validate_project_rules(config: dict, project_root: Path, agent_meta_root: Path, *, active_set: set[str] | None = None, provider_config: dict | None = None) -> list[str]`; Aufruf in der Config-Validierung vor jedem Sync-Write.
 - Consumes: `collect_rule_sources` (PRJ-02); `resolve_skills_targets` (`scripts/lib/shared_skills.py`); Provider-/Tool-Registries; `yaml_safe_load`-Grenze (`scripts/lib/yaml_cache.py:64-74`).
 **Depends on:** PRJ-02 · **Parallel:** keine
-- [ ] Step 1: `test_name_rules_only_for_declarations` schreiben: `bad name`, `_x`, `speech-mode` und reservierter Präfix `mcp-`/`tool-` sind für Deklarationen harte Fehler; `mcp-x: {channel: skill}` bleibt grün.
-- [ ] Step 2: `test_collision_with_framework_and_registry_names` schreiben: Framework-Stem, aktive `mcp-<server>`-Rule, `tool-<name>`-Rule und externe Skill-ID kollidieren.
-- [ ] Step 3: `test_duplicate_source_vs_file` schreiben: Deklaration plus vorhandene fremde Datei gleichen Namens im Projekt-Rule-Verzeichnis ist ein Fehler.
-- [ ] Step 4: `test_path_escape_and_symlink` (`../x.md`, `/etc/x.md`, Symlink aus der Wurzel), `test_path_must_be_regular_utf8_markdown_file`, `test_size_limit_source_and_text` (jeweils über 32 KiB) und `test_self_reference_rejected` schreiben.
-- [ ] Step 5: `test_options_only_entry_warns` (Warnung mit Migrationshinweis, kein harter Fehler) und `test_active_mcp_override_does_not_warn` schreiben.
-- [ ] Step 6: pytest → fail.
-- [ ] Step 7: Validator implementieren; Meldungen nennen immer Rule-Name und Pfad; `active_set`/`provider_config` wie in der Spec auflösen; in `config.py` verdrahten.
-- [ ] Step 8: pytest → pass; `python scripts/sync.py --validate` → rc 0.
-- [ ] Step 9: Commit `feat: validate project-owned rule declarations`.
+- [x] Step 1: `test_name_rules_only_for_declarations` schreiben: `bad name`, `_x`, `speech-mode` und reservierter Präfix `mcp-`/`tool-` sind für Deklarationen harte Fehler; `mcp-x: {channel: skill}` bleibt grün.
+- [x] Step 2: `test_collision_with_framework_and_registry_names` schreiben: Framework-Stem, aktive `mcp-<server>`-Rule, `tool-<name>`-Rule und externe Skill-ID kollidieren.
+- [x] Step 3: `test_duplicate_source_vs_file` schreiben: Deklaration plus vorhandene fremde Datei gleichen Namens im Projekt-Rule-Verzeichnis ist ein Fehler.
+- [x] Step 4: `test_path_escape_and_symlink` (`../x.md`, `/etc/x.md`, Symlink aus der Wurzel), `test_path_must_be_regular_utf8_markdown_file`, `test_size_limit_source_and_text` (jeweils über 32 KiB) und `test_self_reference_rejected` schreiben.
+- [x] Step 5: `test_options_only_entry_warns` (Warnung mit Migrationshinweis, kein harter Fehler) und `test_active_mcp_override_does_not_warn` schreiben.
+- [x] Step 6: pytest → fail.
+- [x] Step 7: Validator implementieren; Meldungen nennen immer Rule-Name und Pfad; `active_set`/`provider_config` wie in der Spec auflösen; in `config.py` verdrahten.
+- [x] Step 8: pytest → pass; `python scripts/sync.py --validate` → rc 0.
+- [x] Step 9: Commit `feat: validate project-owned rule declarations`.
 
 ### Task PRJ-04: Materialisierung, Managed Index und Dry-Run/Check
 

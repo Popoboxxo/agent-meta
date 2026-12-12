@@ -385,6 +385,288 @@ def resolve_project_rules(config: dict, project_root: Path) -> list[ProjectRule]
     return sorted(resolved, key=lambda rule: rule.name)
 
 
+# ---------------------------------------------------------------------------
+# Project-owned rules (#1349): semantic validation (IC-3)
+# ---------------------------------------------------------------------------
+
+#: Hard upper bound for one project rule (source file or inline text, UTF-8
+#: bytes). Derived from Codex' always-on document cap (#1514): one rule must
+#: not exhaust the provider's whole 32 KiB budget on its own.
+MAX_PROJECT_RULE_BYTES = 32 * 1024
+
+_PROJECT_RULE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_PROJECT_RULE_RESERVED_PREFIXES = ("mcp-", "tool-")
+_PROJECT_RULE_RESERVED_NAMES = frozenset({"speech-mode"})
+
+
+def _project_rule_error(name: str, detail: str) -> str:
+    """One validator message; always names the rule (IC-3 contract)."""
+    return f"project-rule '{name}': {detail}"
+
+
+def _project_rule_namespace(
+    config: dict,
+    project_root: Path,
+    agent_meta_root: Path,
+    provider_config: dict | None,
+    active_set: set[str] | None,
+) -> dict[str, str]:
+    """Map every existing rule/skill stem to a human-readable kind (IC-3 Nr. 2).
+
+    The framework stems come from ``collect_rule_sources`` with the
+    declarations removed, so a project rule never collides with itself.
+    """
+    from .providers import resolve_providers
+    from .shared_skills import resolve_skills_targets
+    from .skills import load_external_skills_config
+
+    rules_config = config.get("rules") or {}
+    namespace_config = dict(config)
+    namespace_config["rules"] = {
+        name: value for name, value in rules_config.items()
+        if not (isinstance(value, dict) and _declaration_content_keys(value))
+    }
+
+    namespace: dict[str, str] = {}
+    for source in collect_rule_sources(
+            agent_meta_root, config.get("platforms", []) or [],
+            config=namespace_config, project_root=project_root):
+        namespace.setdefault(Path(source.output_name).stem, "framework rule")
+
+    try:
+        mcp_registry = load_mcp_registry(agent_meta_root, config, project_root)
+        for server in resolve_active_mcp_servers(
+                config, agent_meta_root, project_root, registry=mcp_registry):
+            namespace[f"mcp-{server}"] = "active MCP server rule"
+        tool_registry = load_external_tools_registry(agent_meta_root, config, project_root)
+        for tool in resolve_active_external_tools(
+                config, agent_meta_root, project_root, registry=tool_registry):
+            namespace[f"tool-{tool}"] = "active external tool rule"
+    except (OSError, ValueError, KeyError, TypeError):
+        # Optional-registry semantics: an unreadable catalog must not turn the
+        # validator into an exception; the sync's own registry load still fails.
+        pass
+
+    try:
+        external_skills = load_external_skills_config(agent_meta_root).get("skills") or {}
+    except (OSError, ValueError):
+        external_skills = {}
+    for skill_id in external_skills:
+        namespace.setdefault(str(skill_id), "external skill")
+
+    # Skills already present in an active skills_dir would be clobbered by a
+    # project rule of the same stem in the skill channel.
+    targets = resolve_skills_targets(config, provider_config or {}, agent_meta_root)
+    if active_set is not None:
+        targets = {
+            provider: rel for provider, rel in targets.items() if provider in active_set
+        }
+    for rel_dir in sorted(set(targets.values())):
+        skills_dir = project_root / rel_dir
+        if not skills_dir.is_dir():
+            continue
+        try:
+            children = list(skills_dir.iterdir())
+        except OSError:
+            continue
+        for child in children:
+            if (child / "SKILL.md").exists():
+                namespace.setdefault(child.name, "existing skill")
+
+    return namespace
+
+
+def _validate_project_rule_path(
+    name: str, key: str, raw_value: object, project_root: Path,
+) -> list[str]:
+    """Error messages for one ``source``/``path`` value (IC-3 Nr. 4/5)."""
+    raw = str(raw_value or "")
+    if not raw:
+        return [_project_rule_error(name, f"{key} path is empty")]
+
+    rel = Path(raw)
+    if rel.is_absolute():
+        return [_project_rule_error(
+            name, f"{key} path '{raw}' must be relative to the project root",
+        )]
+
+    resolved_root = project_root.resolve()
+    try:
+        resolved = (project_root / rel).resolve()
+    except OSError as exc:
+        return [_project_rule_error(
+            name, f"{key} path '{raw}' cannot be resolved ({type(exc).__name__}: {exc})",
+        )]
+
+    if not resolved.is_relative_to(resolved_root):
+        return [_project_rule_error(
+            name, f"{key} path '{raw}' escapes the project root after resolution",
+        )]
+    if resolved.is_relative_to(resolved_root / PROJECT_RULES_DIR):
+        return [_project_rule_error(
+            name,
+            f"{key} path '{raw}' lies in the project rule directory "
+            f"'{PROJECT_RULES_DIR}' -- a rule cannot source itself",
+        )]
+    if not resolved.exists():
+        return [_project_rule_error(name, f"{key} path '{raw}' does not exist")]
+    if not resolved.is_file():
+        return [_project_rule_error(
+            name, f"{key} path '{raw}' is not a regular file",
+        )]
+    if resolved.suffix != ".md":
+        return [_project_rule_error(name, f"{key} path '{raw}' must be a .md file")]
+
+    size = resolved.stat().st_size
+    if size > MAX_PROJECT_RULE_BYTES:
+        return [_project_rule_error(
+            name,
+            f"{key} file '{raw}' is {size} bytes, over the "
+            f"{MAX_PROJECT_RULE_BYTES}-byte limit",
+        )]
+    try:
+        resolved.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return [_project_rule_error(name, f"{key} file '{raw}' is not valid UTF-8")]
+    except OSError as exc:
+        return [_project_rule_error(
+            name, f"{key} file '{raw}' is unreadable ({type(exc).__name__}: {exc})",
+        )]
+    return []
+
+
+def _validate_project_rule_declaration(
+    name: str,
+    declaration: dict,
+    project_root: Path,
+    namespace: dict[str, str],
+    managed: set[str],
+) -> list[str]:
+    """Error messages for one declaration (IC-3 Nr. 1-5)."""
+    errors: list[str] = []
+
+    if not _PROJECT_RULE_NAME_RE.match(name):
+        errors.append(_project_rule_error(
+            name, "name must match ^[a-z0-9][a-z0-9._-]{0,63}$",
+        ))
+    elif name.startswith(_PROJECT_RULE_RESERVED_PREFIXES):
+        prefix = next(
+            p for p in _PROJECT_RULE_RESERVED_PREFIXES if name.startswith(p)
+        )
+        errors.append(_project_rule_error(
+            name, f"reserved prefix '{prefix}' -- that namespace belongs to MCP/tool rules",
+        ))
+    elif name in _PROJECT_RULE_RESERVED_NAMES:
+        errors.append(_project_rule_error(
+            name, "name is reserved by the framework's speech-mode rule",
+        ))
+
+    kind = namespace.get(name)
+    if kind is not None:
+        errors.append(_project_rule_error(
+            name, f"collides with an existing {kind} of the same name",
+        ))
+
+    target_rel = f"{PROJECT_RULES_DIR}/{name}.md"
+    if (project_root / PROJECT_RULES_DIR / f"{name}.md").exists() and (
+            f"{name}.md" not in managed):
+        errors.append(_project_rule_error(
+            name,
+            f"target file '{target_rel}' already exists and is not managed -- "
+            "remove it or rename the declaration",
+        ))
+
+    if "text" in declaration:
+        text = str(declaration.get("text") or "")
+        size = len(text.encode("utf-8"))
+        if size > MAX_PROJECT_RULE_BYTES:
+            errors.append(_project_rule_error(
+                name,
+                f"inline text is {size} bytes, over the "
+                f"{MAX_PROJECT_RULE_BYTES}-byte limit",
+            ))
+    else:
+        key = "source" if "source" in declaration else "path"
+        errors.extend(_validate_project_rule_path(
+            name, key, declaration.get(key), project_root,
+        ))
+
+    return errors
+
+
+def validate_project_rules(
+    config: dict,
+    project_root: Path,
+    agent_meta_root: Path,
+    *,
+    active_set: set[str] | None = None,
+    provider_config: dict | None = None,
+) -> list[str]:
+    """Return hard-error messages for project rule declarations (empty = valid).
+
+    Checks IC-3 Nr. 1-5 as hard errors and reports IC-3 Nr. 6 (an options-only
+    entry that resolves to no known rule) as a logged warning, never an error.
+
+    ``agent_meta_root`` is explicit because it is not derivable from
+    ``config``/``project_root``. ``provider_config`` is the resolved provider
+    registry (``None`` loads the current stand); ``active_set`` is the set of
+    active provider names (``None`` resolves them from ``config``).
+    """
+    rules_config = config.get("rules") or {}
+    if not isinstance(rules_config, dict) or not rules_config:
+        return []
+    mapping_entries = {
+        str(name): value for name, value in rules_config.items()
+        if isinstance(value, dict)
+    }
+    if not mapping_entries:
+        return []
+
+    project_root = Path(project_root)
+    agent_meta_root = Path(agent_meta_root)
+
+    if provider_config is None:
+        try:
+            from .providers import load_providers_config
+
+            provider_config = load_providers_config(agent_meta_root, config)
+        except (OSError, ValueError, TypeError):
+            provider_config = {}
+    if active_set is None:
+        try:
+            from .providers import resolve_providers
+
+            active_set = set(resolve_providers(config, provider_config))
+        except (OSError, ValueError, TypeError):
+            active_set = set()
+
+    namespace = _project_rule_namespace(
+        config, project_root, agent_meta_root, provider_config, active_set,
+    )
+
+    managed_index_path = project_root / PROJECT_RULES_DIR / ".agent-meta-managed"
+    try:
+        managed = read_managed_index(managed_index_path)
+    except (OSError, UnicodeDecodeError):
+        managed = set()
+
+    errors: list[str] = []
+    for name in sorted(mapping_entries):
+        declaration = mapping_entries[name]
+        if not _declaration_content_keys(declaration):
+            if name not in namespace:
+                _logger.warning(_project_rule_error(
+                    name,
+                    "options override matches no known rule -- declare it with "
+                    "text/source/path or remove it",
+                ))
+            continue
+        errors.extend(_validate_project_rule_declaration(
+            name, declaration, project_root, namespace, managed,
+        ))
+    return errors
+
+
 def _merged_rule_vars(
     agent_meta_root: Path,
     project_root: Path,
