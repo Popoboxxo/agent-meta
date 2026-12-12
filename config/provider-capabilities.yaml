@@ -115,6 +115,16 @@
 # Every registered provider MUST carry both keys explicitly as booleans; an
 # absent key resolves fail-safe to false (same pattern as ask_user_tool).
 #
+# rule-paths-frontmatter (issue #1532, split from #1419 audit finding 12):
+# opt-in capability consumed by scripts/lib/rules.py. When true, a rule with a
+# declared glob list (config/rules-presets.yaml `rule-paths:` section, or a
+# project override `rules: {<stem>: {paths: [...]}}`) is written with `paths:`
+# frontmatter; Claude Code then loads that rule only when a matching file is
+# read/written/edited instead of at launch. Default off: an un-opted provider
+# keeps the pre-#1532 rule file byte-identical. Every registered provider MUST
+# carry the key explicitly as a boolean; an absent key resolves fail-safe to
+# false. Doc: https://code.claude.com/docs/en/memory (retrieved 2026-11-30).
+#
 # Capability flags (SPEC-PROVIDER-AUDIT-OPENCODE-V2-2026-09-30, §2.2; AC-15 /
 # AC-24 / AC-25). Every registered provider MUST carry:
 #   skills — whether the provider receives generated skills_dir artifacts.
@@ -237,6 +247,7 @@ capabilities:
     roster_in_harness: true
     agents_md_visible_to_subagents: false
     rules_read_channels: [native-rules-dir, path-scoped]  # path-scoped: capability only, generated from Phase 3
+    rule-paths-frontmatter: false
     skills_discovery_dirs: [".claude/skills"]
     main_agent_selectable: true
     agents_md_precedence: concatenate  # irrelevant; AGENTS.md ignored
@@ -335,6 +346,7 @@ capabilities:
     roster_in_harness: true
     agents_md_visible_to_subagents: true
     rules_read_channels: [embedded, skills]  # IC-15 Nr. 2: lazy rules as <skills_dir>/<rule>/SKILL.md (study 3.3)
+    rule-paths-frontmatter: false
     skills_discovery_dirs: [".opencode/skills"]
     main_agent_selectable: true
     # --- Orchestrator topology (SPEC-orchestrator-topology-2026-11-03, P0).
@@ -442,6 +454,7 @@ capabilities:
     roster_in_harness: false
     agents_md_visible_to_subagents: false
     rules_read_channels: [embedded, skills]  # IC-15 Nr. 8: rules embedded in AGENTS.md (read via context.fileName, see ai-providers.yaml context_filename_settings_key); IC-15 Nr. 2: .gemini/skills discovered (study 3.7)
+    rule-paths-frontmatter: false
     skills_discovery_dirs: [".gemini/skills"]
     main_agent_selectable: false
     # --- Orchestrator topology (SPEC-orchestrator-topology-2026-11-03, P0).
@@ -527,6 +540,7 @@ capabilities:
     roster_in_harness: false
     agents_md_visible_to_subagents: false
     rules_read_channels: [native-rules-dir, skills]  # skills: .continue/skills is a real runtime surface (study 3.8, H9)
+    rule-paths-frontmatter: false
     skills_discovery_dirs: [".continue/skills"]
     main_agent_selectable: true
     # --- Orchestrator topology (SPEC-orchestrator-topology-2026-11-03, P0).
@@ -602,6 +616,7 @@ capabilities:
     roster_in_harness: false
     agents_md_visible_to_subagents: false
     rules_read_channels: [path-scoped, skills]  # IC-15 Nr. 3 (Task 1.29): .github/instructions/*.instructions.md are read path-scoped (applyTo frontmatter); IC-15 Nr. 2: .github/skills
+    rule-paths-frontmatter: false
     skills_discovery_dirs: [".github/skills", ".claude/skills", ".agents/skills"]
     main_agent_selectable: false
     agents_md_precedence: nearest
@@ -685,6 +700,7 @@ capabilities:
     roster_in_harness: true
     agents_md_visible_to_subagents: true
     rules_read_channels: [embedded, skills]  # IC-15 Nr. 2: .mammouth/skills discovered (study 3.4, VERIFIED-RUNTIME)
+    rule-paths-frontmatter: false
     skills_discovery_dirs: [".mammouth/skills"]
     main_agent_selectable: false
     # --- Orchestrator topology (SPEC-orchestrator-topology-2026-11-03, P0).
@@ -784,6 +800,7 @@ capabilities:
     roster_in_harness: true
     agents_md_visible_to_subagents: true
     rules_read_channels: [embedded, skills]
+    rule-paths-frontmatter: false
     skills_discovery_dirs: [".agents/skills"]
     main_agent_selectable: false
     # --- Orchestrator topology (SPEC-orchestrator-topology-2026-11-03, P0).
@@ -871,6 +888,7 @@ capabilities:
     roster_in_harness: true
     agents_md_visible_to_subagents: true
     rules_read_channels: [embedded, skills]  # IC-15 Nr. 2: .zcode/skills (study 3.6)
+    rule-paths-frontmatter: false
     skills_discovery_dirs: [".zcode/skills"]
     main_agent_selectable: false
     # --- Orchestrator topology (SPEC-orchestrator-topology-2026-11-03, P0).
@@ -953,6 +971,7 @@ capabilities:
     roster_in_harness: true
     agents_md_visible_to_subagents: false
     rules_read_channels: [embedded, skills]  # IC-15 Nr. 2: .kimi-code/skills (study 3.5)
+    rule-paths-frontmatter: false
     skills_discovery_dirs: [".kimi-code/skills"]
     main_agent_selectable: true
     # --- Orchestrator topology (SPEC-orchestrator-topology-2026-11-03, P0).

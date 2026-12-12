@@ -101,6 +101,19 @@
   the AC-01 baseline.
 
 ### Added
+- **Path-scoped rules via `paths:` frontmatter (#1532).** New opt-in provider
+  capability `rule-paths-frontmatter` (`config/provider-capabilities.yaml`,
+  default `false`): when enabled, a rule with a declared glob list is written
+  with block-style `paths:` frontmatter, so Claude Code loads it only after a
+  matching file is read/written/edited instead of at launch
+  (https://code.claude.com/docs/en/memory, retrieved 2026-11-30). Glob lists are
+  data in the new top-level `rule-paths:` section of
+  `config/rules-presets.yaml`, overridable per project via
+  `rules: {<stem>: {paths: [...]}}`; a rule without a list stays always-loaded,
+  a source-declared `paths:` is never duplicated, and `channel: skill` rules are
+  untouched. `sync.py --validate` reports malformed declarations as
+  `rule-paths.invalid`. Default output stays byte-identical (`--check` = 0
+  actions); covered by `tests/test_rule_paths_frontmatter.py`.
 - **Project-owned rules as managed artifacts (#1349).** `project.yaml: rules:`
   accepts project-rule declarations (`text:` inline or `source:`/`path:` from a file,
   plus `description`/`channel`/`embed`/`alwaysApply`) next to the existing options

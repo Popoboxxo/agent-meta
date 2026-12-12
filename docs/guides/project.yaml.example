@@ -95,7 +95,9 @@ max-parallel-agents: 4
 # `rules:` accepts two kinds of entries:
 #   - a project-rule declaration: exactly one of `text`, `source` or `path`
 #     (source and path are synonyms) plus the optional keys `description`,
-#     `channel` (rule|skill), `embed` and `alwaysApply`;
+#     `channel` (rule|skill), `embed`, `alwaysApply` and `paths` (file-bound
+#     glob list, #1532 — emitted as `paths:` frontmatter when the provider
+#     enables the `rule-paths-frontmatter` capability);
 #   - an options override for an existing rule (no content key), e.g.
 #     `sync-interface: {channel: skill}` (project > rules-preset > default).
 #

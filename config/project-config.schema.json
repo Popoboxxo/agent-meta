@@ -4274,6 +4274,16 @@
         "alwaysApply": {
           "type": "boolean",
           "description": "Frontmatter alwaysApply hint for providers that support it (Continue)."
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)"
+          },
+          "minItems": 1,
+          "description": "File-bound glob list (#1532): emitted as `paths:` frontmatter into the native rule file when the provider enables the rule-paths-frontmatter capability. Project-relative, never absolute."
         }
       },
       "oneOf": [

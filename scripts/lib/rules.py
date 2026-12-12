@@ -63,6 +63,11 @@ _BOM_WARNED: set[tuple[str, str]] = set()
 
 RULES_PRESETS_CONFIG_YAML = "config/rules-presets.yaml"
 
+#: Opt-in capability (config/provider-capabilities.yaml): emit ``paths:``
+#: frontmatter into native rule files (issue #1532). Default off -- an
+#: un-opted provider keeps the pre-#1532 rule file byte-identical.
+RULE_PATHS_CAPABILITY = "rule-paths-frontmatter"
+
 
 def load_rules_presets(agent_meta_root: Path) -> dict:
     """Load config/rules-presets.yaml."""
@@ -137,6 +142,115 @@ def resolve_rules(config: dict, agent_meta_root: Path) -> dict:
     return resolved
 
 
+def load_rule_paths(agent_meta_root: Path) -> dict:
+    """Load the top-level ``rule-paths`` section of config/rules-presets.yaml.
+
+    Maps a rule stem to its file-bound glob list (issue #1532). Values are
+    returned as declared -- :func:`resolve_rule_paths` filters them and
+    :func:`rule_paths_violations` reports a malformed declaration.
+    """
+    data, _ = _load_yaml_or_json(agent_meta_root / RULES_PRESETS_CONFIG_YAML)
+    if not data:
+        return {}
+    paths = data.get("rule-paths", {})
+    if not isinstance(paths, dict):
+        return {}
+    return {
+        key: value for key, value in paths.items()
+        if isinstance(key, str) and not key.startswith("_")
+    }
+
+
+def rule_paths_enabled(caps: dict | None) -> bool:
+    """Strict opt-in for ``paths:`` frontmatter (issue #1532).
+
+    Only a real bool ``true`` enables it -- an absent key, ``null`` or a quoted
+    ``"true"`` never does (same fail-safe reading as the hook event flags).
+    """
+    return (caps or {}).get(RULE_PATHS_CAPABILITY) is True
+
+
+def _valid_rule_paths(value) -> list[str]:
+    """The usable globs of one ``paths`` value (list of non-empty strings)."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [p for p in value if isinstance(p, str) and p.strip()]
+
+
+def resolve_rule_paths(agent_meta_root: Path, config: dict) -> dict[str, list[str]]:
+    """Effective ``rule stem -> globs`` map (issue #1532).
+
+    Precedence: project override ``config['rules'][<stem>]['paths']`` >
+    ``rule-paths`` section of config/rules-presets.yaml. An entry that is not
+    a list of non-empty strings is ignored here (never guessed) --
+    :func:`rule_paths_violations` reports it instead.
+    """
+    merged = dict(load_rule_paths(agent_meta_root))
+    overrides = config.get("rules") or {}
+    if isinstance(overrides, dict):
+        for stem, opts in overrides.items():
+            if isinstance(opts, dict) and "paths" in opts:
+                merged[stem] = opts["paths"]
+    resolved: dict[str, list[str]] = {}
+    for stem, value in merged.items():
+        globs = _valid_rule_paths(value)
+        if globs:
+            resolved[stem] = globs
+    return resolved
+
+
+def rule_paths_violations(agent_meta_root: Path, config: dict) -> list[str]:
+    """Hard-error messages for ``rule-paths`` declarations (empty = valid).
+
+    Structural validation of the ``rule-paths`` section and the per-rule
+    ``paths`` option (issue #1532): a malformed entry would silently emit no
+    ``paths:`` frontmatter, so it is reported instead. Unknown stems are not
+    an error here -- a rule gated out of the active matrix is still a valid
+    declaration target.
+    """
+    errors: list[str] = []
+    data, _ = _load_yaml_or_json(agent_meta_root / RULES_PRESETS_CONFIG_YAML)
+    section = (data or {}).get("rule-paths")
+    if section is not None and not isinstance(section, dict):
+        errors.append(
+            "rules-presets.yaml: 'rule-paths' must be a mapping of rule stem "
+            "to a glob list"
+        )
+        section = None
+    declared: dict = dict(section or {})
+    overrides = config.get("rules") or {}
+    if isinstance(overrides, dict):
+        for stem, opts in overrides.items():
+            if isinstance(opts, dict) and "paths" in opts:
+                declared[stem] = opts["paths"]
+
+    for stem in sorted(declared, key=str):
+        value = declared[stem]
+        if not isinstance(value, list):
+            errors.append(
+                f"rule-paths '{stem}': expected a list of glob strings, "
+                f"got {type(value).__name__}"
+            )
+            continue
+        if not value:
+            errors.append(f"rule-paths '{stem}': empty glob list")
+            continue
+        for index, glob in enumerate(value):
+            if not isinstance(glob, str):
+                errors.append(
+                    f"rule-paths '{stem}'[{index}]: expected a string, "
+                    f"got {type(glob).__name__}"
+                )
+            elif not glob.strip():
+                errors.append(f"rule-paths '{stem}'[{index}]: empty glob")
+            elif glob.startswith("/"):
+                errors.append(
+                    f"rule-paths '{stem}'[{index}]: '{glob}' is absolute -- "
+                    "paths are project-relative globs"
+                )
+    return errors
+
+
 def _build_always_apply_frontmatter(content: str, description: str = "") -> str:
     """Prepend alwaysApply: false (+ description) frontmatter to a rule file.
 
@@ -202,6 +316,27 @@ def _build_rule_frontmatter(content: str, keys: dict[str, str]) -> str:
     if not keys:
         return content
     return "---\n" + "\n".join(f"{k}: {v}" for k, v in keys.items()) + "\n---\n" + content
+
+
+def _build_paths_frontmatter(content: str, paths: list[str]) -> str:
+    """Prepend (or inject) block-style ``paths:`` frontmatter into a rule file.
+
+    Issue #1532: a rule with ``paths`` is loaded by Claude Code only when a
+    matching file is read/written/edited; a rule without it is loaded at
+    launch (https://code.claude.com/docs/en/memory, retrieved 2026-11-30).
+    A ``paths`` key already declared by the source is never duplicated or
+    overwritten.
+    """
+    rendered = "paths:\n" + "\n".join(f"  - {_yaml_quote(p)}" for p in paths)
+    if content.startswith("---"):
+        fm_block, body = _split_frontmatter(content)
+        if not fm_block:
+            return content
+        inner = fm_block[3:-4]
+        if _frontmatter_declares_key(inner, "paths"):
+            return content
+        return "---" + inner + "\n" + rendered + "\n---" + body
+    return "---\n" + rendered + "\n---\n" + content
 
 
 @dataclass(frozen=True)
@@ -1457,6 +1592,10 @@ def sync_rules(
     if not (isinstance(rules_required_suffix, str) and rules_required_suffix):
         rules_required_suffix = None
     rules_apply_to = pc.get("rules_apply_to")
+    # Issue #1532: `paths:` frontmatter is an opt-in capability. Default off
+    # means the mapping is never even resolved -- output stays byte-identical.
+    paths_enabled = rule_paths_enabled(caps)
+    rule_paths = resolve_rule_paths(agent_meta_root, config) if paths_enabled else {}
 
     target_dir = project_root / (rules_dir or CLAUDE_RULES_DIR)
     managed_index_path = target_dir / ".agent-meta-managed"
@@ -1608,6 +1747,15 @@ def sync_rules(
             if description:
                 required_keys["description"] = _yaml_quote(description)
             source_content = _build_rule_frontmatter(source_content, required_keys)
+
+        # Issue #1532: path-scoped rule files. Only a provider that opted in
+        # via `rule-paths-frontmatter` gets `paths:`; a rule without a
+        # declared glob list stays always-loaded (no key, no behavior change).
+        if paths_enabled:
+            rule_path_globs = rule_paths.get(rule_stem)
+            if rule_path_globs:
+                source_content = _build_paths_frontmatter(
+                    source_content, rule_path_globs)
 
         rel_out = str(target_path.relative_to(project_root))
         now_managed.add(target_name)
