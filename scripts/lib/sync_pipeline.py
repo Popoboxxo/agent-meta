@@ -1828,7 +1828,8 @@ def _sync_stage_per_provider(
             # nothing new but still clean up any previously-deployed hooks.
             sync_hooks(agent_meta_root, project_root, config, log, args.dry_run,
                        provider=provider, provider_config=provider_config,
-                       emit_viz_source_warning=not getattr(args, "check", False))
+                       emit_viz_source_warning=not getattr(args, "check", False),
+                       provider_capabilities=caps)
             sync_hook_lib(agent_meta_root, project_root, config, log, args.dry_run,
                           provider=provider, provider_config=provider_config)
             sync_release_gates(agent_meta_root, project_root, config, log, args.dry_run,

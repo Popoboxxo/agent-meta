@@ -99,6 +99,22 @@
 # delivered). Surface, not role: a spawned subagent never attempts the native
 # tool and uses the relay immediately.
 #
+# hook-post-tool-use-failure / hook-file-changed (issue #1529, split from
+# #1419 audit finding 12): opt-in hook-event capabilities, consumed by
+# scripts/lib/hooks.py when a hook declares `# extra_events:` (default off, so
+# an un-opted provider keeps the pre-#1529 registration byte-identical).
+#   hook-post-tool-use-failure -- the harness fires PostToolUseFailure with the
+#     documented fields `error` and `is_interrupt`: the clean replacement for
+#     the dead `tool_result.exit_code` gate (sync-on-config-change.sh reads
+#     both in its failure gate).
+#   hook-file-changed -- the harness fires FileChanged with `file_path` and
+#     `event` (change|add|unlink, no decision control) no matter who wrote the
+#     file (editor, Bash, external process): replaces the tool-bound
+#     observation of sync-on-config-change.
+# Doc: https://code.claude.com/docs/en/hooks (retrieved 2026-11-30).
+# Every registered provider MUST carry both keys explicitly as booleans; an
+# absent key resolves fail-safe to false (same pattern as ask_user_tool).
+#
 # Capability flags (SPEC-PROVIDER-AUDIT-OPENCODE-V2-2026-09-30, §2.2; AC-15 /
 # AC-24 / AC-25). Every registered provider MUST carry:
 #   skills — whether the provider receives generated skills_dir artifacts.
@@ -180,6 +196,8 @@ capabilities:
     file_based_agents: true
     text_mentions: true
     hooks: true
+    hook-post-tool-use-failure: false   # issue #1529: register PostToolUseFailure (error/is_interrupt); opt-in
+    hook-file-changed: false           # issue #1529: register FileChanged (file_path/event); opt-in
     commands: true
     runtime_gate: hook                  # verified PreToolUse hook contract (hook_protocol claude-code-json)
     supports-permission-deny: true  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
@@ -260,6 +278,8 @@ capabilities:
     file_based_agents: true
     text_mentions: false
     hooks: false
+    hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
+    hook-file-changed: false           # issue #1529: no verified FileChanged contract
     commands: true
     # Issue #1412: PARTIAL gate. The native permission layer blocks Main-Chat
     # writes, but there is NO delegation provenance (no agent_id/agent_type
@@ -356,6 +376,8 @@ capabilities:
     file_based_agents: false
     text_mentions: false
     hooks: true                    # Antigravity hooks.json contract verified (issue #674 Phase 3.1) — mirrored via hook_protocol antigravity-hooks-json + translating adapter
+    hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract on the Antigravity surface
+    hook-file-changed: false           # issue #1529: no verified FileChanged contract on the Antigravity surface
     commands: true                 # .gemini/commands/*.toml (commands_dir/commands_ext/commands_format in ai-providers.yaml)
     runtime_gate: hook             # verified Antigravity hooks.json contract (hook_protocol antigravity-hooks-json)
     # #1412 (IC-1412, OF-1 = B): gate per surface profile (ai-providers.yaml
@@ -471,6 +493,8 @@ capabilities:
     file_based_agents: false
     text_mentions: true
     hooks: false
+    hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
+    hook-file-changed: false           # issue #1529: no verified FileChanged contract
     commands: true
     runtime_gate: advisory
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
@@ -544,6 +568,8 @@ capabilities:
     file_based_agents: true
     text_mentions: true
     hooks: false
+    hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
+    hook-file-changed: false           # issue #1529: no verified FileChanged contract
     commands: true                  # .github/prompts/*.prompt.md (VS Code / GitHub Copilot prompt files, `/name`) — issue #807, UNDERCLAIM P-6 fixed
     runtime_gate: advisory
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
@@ -625,6 +651,8 @@ capabilities:
     file_based_agents: true
     text_mentions: true
     hooks: false
+    hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
+    hook-file-changed: false           # issue #1529: no verified FileChanged contract
     commands: true                  # .mammouth/commands/*.md — Mammouth (OpenCode fork) runtime binary: "Add .md files to .mammouth/commands/ for reusable prompts" (issue #807)
     runtime_gate: advisory          # hook paths configured but no verified hook_protocol (#630) — no runtime enforcement
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
@@ -720,6 +748,8 @@ capabilities:
     file_based_agents: true           # .codex/agents/*.toml auto-loaded as config layers, personal + project-scoped, no registration step (V7)
     text_mentions: false
     hooks: false                      # contract verified (V1) but NOT mirrored: payload deviations vs Claude Code + hash-trust review gate (#630 pattern)
+    hook-post-tool-use-failure: false   # issue #1529: the hook mirror gate is closed, so no event registration
+    hook-file-changed: false           # issue #1529: the hook mirror gate is closed, so no event registration
     commands: false                   # verified decision (issue #807): Codex custom prompts are user-global (${CODEX_HOME}/prompts) + deprecated in favor of skills; no project-scoped prompt surface (openai/codex #9848 open)
     runtime_gate: advisory            # hook contract verified but not mirrored + hash-trust gate (#630) — no runtime enforcement
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
@@ -805,6 +835,8 @@ capabilities:
     file_based_agents: true           # REVISED per V18: user-level ~/.zcode/agents/*.md auto-load is verified; workspace-level auto-load = P6 real-repo-test; plugin route verified
     text_mentions: false
     hooks: false                      # project-level hooks are completely ignored by the harness (V2)
+    hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
+    hook-file-changed: false           # issue #1529: no verified FileChanged contract
     commands: true                    # .zcode/commands/*.md workspace command surface (zcode.z.ai/en/docs/commands) — issue #807, UNDERCLAIM ZC-2 fixed
     runtime_gate: advisory            # project-level hooks ignored by the harness (V2) — no runtime enforcement
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
@@ -886,6 +918,8 @@ capabilities:
     file_based_agents: true           # Option A determined (V10): plain Markdown + YAML frontmatter, auto-discovery (project .kimi-code/agents/ > user > plugin > built-in)
     text_mentions: false
     hooks: false                      # hooks exist (20 events, V11) but only user-level ~/.kimi-code/config.toml [[hooks]] documented — no project-level hook generation (#630 pattern)
+    hook-post-tool-use-failure: false   # issue #1529: no project-level hook surface, so no event registration
+    hook-file-changed: false           # issue #1529: no project-level hook surface, so no event registration
     commands: false                   # verified decision (issue #807): Kimi exposes slash commands as built-ins + Active Skills (/skill:<name>), no project custom-command dir; the synced .kimi-code/skills/ tree is the command surface
     runtime_gate: advisory            # hooks exist but user-level only, no project mirror (#630) — no runtime enforcement
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
