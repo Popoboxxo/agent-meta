@@ -160,14 +160,14 @@ pipeline_stages:
 - Produces: Options-Präzedenz `rules.<name>` > `rules-preset` > Default mit Voll-Ersetzung des Dicts; `resolve_skill_description` mit Präzedenz `skill-description` > `description` > erste Body-Zeile nach der H1; Projekt-Rules werden von `filter_skill_tables` nie verworfen; `embed: false`/`channel: skill` ohne Skill-Kanal betten ein statt zu verwerfen; `alwaysApply` wirkt wie heute.
 - Consumes: `resolve_rules` (`scripts/lib/rules.py:94-121`), `rule_opts_lazy_channel` (`:429-439`), `resolve_skill_description` (`scripts/lib/skill_channel.py:73-82`), `first_body_line_after_h1`.
 **Depends on:** PRJ-04 · **Parallel:** keine
-- [ ] Step 1: `test_options_override_replaces_whole_dict` schreiben: Preset `{channel: skill, alwaysApply: false}` plus Projekt `{channel: rule}` ergibt `{channel: rule}`.
-- [ ] Step 2: `test_description_precedence` schreiben: `skill-description` gewinnt vor `description`, `description` vor der ersten Body-Zeile.
-- [ ] Step 3: `test_skill_table_never_drops_project_rule` (Original eingebettet plus WARNUNG) und `test_no_skill_channel_embeds_project_rule` schreiben.
-- [ ] Step 4: `test_always_apply_for_continue` und `test_project_content_uses_placeholder_escape` (`{{%VAR%}}` bleibt literal) schreiben.
-- [ ] Step 5: pytest → fail.
-- [ ] Step 6: Präzedenz und Routing implementieren; `resolve_skill_description` um den `description`-Fall erweitern.
-- [ ] Step 7: pytest → pass.
-- [ ] Step 8: Commit `feat: route project rules through all rule channels`.
+- [x] Step 1: `test_options_override_replaces_whole_dict` schreiben: Preset `{channel: skill, alwaysApply: false}` plus Projekt `{channel: rule}` ergibt `{channel: rule}`.
+- [x] Step 2: `test_description_precedence` schreiben: `skill-description` gewinnt vor `description`, `description` vor der ersten Body-Zeile.
+- [x] Step 3: `test_skill_table_never_drops_project_rule` (Original eingebettet plus WARNUNG) und `test_no_skill_channel_embeds_project_rule` schreiben.
+- [x] Step 4: `test_always_apply_for_continue` und `test_project_content_uses_placeholder_escape` (`{{%VAR%}}` bleibt literal) schreiben.
+- [x] Step 5: pytest → fail.
+- [x] Step 6: Präzedenz und Routing implementieren; `resolve_skill_description` um den `description`-Fall erweitern.
+- [x] Step 7: pytest → pass.
+- [x] Step 8: Commit `feat: route project rules through all rule channels`.
 
 ### Task PRJ-06: Skill-Channel-Universe enthält die Projekt-Schicht
 

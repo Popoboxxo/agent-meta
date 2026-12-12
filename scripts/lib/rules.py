@@ -1442,14 +1442,24 @@ def sync_rules(
 
         # IC-15 Nr. 12: lazy-skill tables list only skills this sync writes for
         # the provider; a table without any existing skill drops the rule
-        # (stale cleanup below removes a previously written copy).
+        # (stale cleanup below removes a previously written copy). A PROJECT
+        # rule is never dropped: its content is user-owned, so the original
+        # stays embedded and a warning names the unresolvable table (F-15).
         if has_skill_table(source_content):
             filtered = filter_skill_tables(source_content, _available_skills())
             if filtered is None:
-                log.skip(str((target_dir / target_name).relative_to(project_root)),
-                         "lazy-skill table names no existing skill for this provider")
-                continue
-            source_content = filtered
+                if source.layer == "3-project":
+                    log.warning(
+                        f"project-rule '{rule_stem}': lazy-skill table names no "
+                        f"existing skill for {provider} -- keeping the original "
+                        f"content"
+                    )
+                else:
+                    log.skip(str((target_dir / target_name).relative_to(project_root)),
+                             "lazy-skill table names no existing skill for this provider")
+                    continue
+            else:
+                source_content = filtered
 
         # channel: skill — render into skills_dir instead of rules_dir, for
         # providers with real Skill lazy-loading support. Deliberately NOT

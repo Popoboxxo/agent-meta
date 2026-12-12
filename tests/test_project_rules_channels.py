@@ -9,12 +9,17 @@ from pathlib import Path
 
 import pytest
 
-from lib.rules import RuleSource, collect_rule_sources
+from lib.log import SyncLog
+from lib.rules import RuleSource, collect_rule_sources, sync_rules
 
 
 def _write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
+
+
+def _project_config(text: str, **options) -> dict:
+    return {"rules": {"house-style": {**options, "text": text}}}
 
 
 # ---------------------------------------------------------------------------
@@ -60,3 +65,85 @@ def test_rule_source_read_text_prefers_content(tmp_path):
     assert RuleSource(
         output_name="rule.md", layer="1-generic", path=file_path, content=None,
     ).read_text() == "from file\n"
+
+
+# ---------------------------------------------------------------------------
+# PRJ-05 -- options, description precedence and channel routing
+# ---------------------------------------------------------------------------
+
+def test_skill_table_never_drops_project_rule(tmp_path):
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    table = "# House\n\n| Skill | Wann |\n|---|---|\n| no-such-skill | never |\n"
+    log = SyncLog()
+
+    sync_rules(
+        agent_meta_root, project_root, _project_config(table), log, dry_run=False,
+        provider="Claude", provider_config={"Claude": {"has_rules": True}},
+        variables={}, active_set=frozenset(),
+    )
+
+    target = project_root / ".claude" / "rules" / "house-style.md"
+    assert target.exists(), "a project rule must never be dropped by the skill table"
+    assert "no-such-skill" in target.read_text(encoding="utf-8")
+    assert any("house-style" in warning for warning in log.warnings), log.warnings
+
+
+def test_no_skill_channel_embeds_project_rule(tmp_path):
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+
+    sync_rules(
+        agent_meta_root, project_root, _project_config("# House\n", channel="skill"),
+        SyncLog(), dry_run=False, provider="Gemini",
+        provider_config={"Gemini": {"has_rules": True}}, variables={},
+        rules_dir=".gemini/rules", active_set=frozenset(),
+    )
+
+    # No skill channel for this provider: embed instead of dropping.
+    assert (project_root / ".gemini" / "rules" / "house-style.md").exists()
+    assert not (project_root / ".gemini" / "skills" / "house-style" / "SKILL.md").exists()
+
+
+def test_always_apply_for_continue(tmp_path):
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    provider_config = {
+        "Continue": {"has_rules": True, "capabilities": ["rules-always-apply"]},
+    }
+    rule_path = project_root / ".continue" / "rules" / "house-style.md"
+
+    sync_rules(
+        agent_meta_root, project_root, _project_config("# House\n\nBody.\n"), SyncLog(),
+        dry_run=False, provider="Continue", provider_config=provider_config,
+        variables={}, rules_dir=".continue/rules", active_set=frozenset(),
+    )
+    text = rule_path.read_text(encoding="utf-8")
+    assert "alwaysApply: false" in text
+    assert "description:" in text
+
+    # An explicit alwaysApply: true wins over the capability default.
+    sync_rules(
+        agent_meta_root, project_root,
+        _project_config("# House\n\nBody.\n", alwaysApply=True), SyncLog(),
+        dry_run=False, provider="Continue", provider_config=provider_config,
+        variables={}, rules_dir=".continue/rules", active_set=frozenset(),
+    )
+    assert "alwaysApply: false" not in rule_path.read_text(encoding="utf-8")
+
+
+def test_project_content_uses_placeholder_escape(tmp_path):
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+
+    sync_rules(
+        agent_meta_root, project_root, _project_config("Literal {{%VAR%}} stays.\n"),
+        SyncLog(), dry_run=False, provider="Claude",
+        provider_config={"Claude": {"has_rules": True}}, variables={"VAR": "replaced"},
+        active_set=frozenset(),
+    )
+
+    text = (project_root / ".claude" / "rules" / "house-style.md").read_text(
+        encoding="utf-8")
+    assert "{{VAR}}" in text
+    assert "replaced" not in text
