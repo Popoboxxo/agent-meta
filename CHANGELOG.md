@@ -3,6 +3,17 @@
 ## [Unreleased]
 
 ### Changed
+- **`scripts/lib/roles.py` split into focused modules (#1556).** The role module is
+  now a facade: `role_config.py` (cached `role-defaults.yaml` loader with the legacy
+  `roles.config.yaml`/`roles.config.json` fallbacks, role map, security-critical
+  lookup), `model_resolution.py` (tier/alias/source-token -> model ID, provider
+  `model-format`, routing scope, collectors, orchestrator pin, `resolve_model`),
+  `tier_mapping.py` (tier sequence, SE-focus upgrade, cached `tier-presets.yaml`
+  loader) and `role_attributes.py` (`permissionMode`, memory scope, temperature, max
+  tokens, steps). `roles.py` keeps the canonical activation resolver and re-exports
+  every moved name, so all existing `from .roles import ...` call sites are
+  unchanged; the provider-agnostic allowlist follows the two legacy
+  default-parameter sites to `model_resolution.py`.
 - **Consistency scan: prune skipped directories during the walk (#1362).**
   `artifact_locations._iter_files` now walks with `os.walk` and prunes
   `_SKIP_DIRS` (`.tmp`, `.git`, `node_modules`, ...) instead of traversing them
@@ -101,6 +112,21 @@
   the AC-01 baseline.
 
 ### Added
+- **Opt-in hook events behind provider capability flags (#1529, split from #1419
+  audit finding 12).** Hook metadata gains `# extra_events: Event=capability[:matcher], ...`:
+  a hook opts into further event registrations only when the provider capability
+  (`hook-post-tool-use-failure`, `hook-file-changed`; both default `false` in
+  `config/provider-capabilities.yaml`) is enabled, with the matcher applied per
+  event. `sync-on-config-change.sh` (v1.6.0) opts into `PostToolUseFailure` on
+  `Write|Edit` and `FileChanged` on `project.yaml|project.yaml.local`: the failure
+  gate reads the documented `error`/`is_interrupt` fields (the dead
+  `tool_result.exit_code` gate stays as the documented legacy branch), and a
+  `FileChanged` payload (`file_path`, `event` change|add|unlink, no decision
+  control) syncs on change|add of the watched config paths, so editor and foreign
+  writes are caught too. The hook-target consistency check derives its canonical
+  event set from `# extra_events:` as well, and an un-opted provider keeps the
+  pre-#1529 registration byte-identical. Scenario `40-hooks-opt-in-toggle` and
+  `tests/test_hook_event_capabilities.py` cover parser, gating and registration.
 - **Path-scoped rules via `paths:` frontmatter (#1532).** New opt-in provider
   capability `rule-paths-frontmatter` (`config/provider-capabilities.yaml`,
   default `false`): when enabled, a rule with a declared glob list is written
