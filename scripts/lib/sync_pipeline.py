@@ -1337,6 +1337,13 @@ def _skill_channel_universe(
             agent_meta_root, platforms, config=config, project_root=project_root,
         )
     }
+    # Project layer (#1349, AC-16): a project rule routed to the skill channel
+    # owns its SKILL.md. collect_rule_sources already yields it today; the
+    # explicit union keeps the sweep protection from silently depending on that
+    # collection's filtering -- a missing stem here deletes the rule as orphan.
+    from lib.rules import resolve_project_rules
+
+    universe |= {rule.name for rule in resolve_project_rules(config, project_root)}
     from lib.mcp import load_mcp_registry
     from lib.external_tools import load_external_tools_registry
     from lib.skills import load_external_skills_config

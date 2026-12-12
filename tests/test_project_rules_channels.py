@@ -147,3 +147,40 @@ def test_project_content_uses_placeholder_escape(tmp_path):
         encoding="utf-8")
     assert "{{VAR}}" in text
     assert "replaced" not in text
+
+
+# ---------------------------------------------------------------------------
+# PRJ-06 -- the skill-channel universe contains the project layer
+# ---------------------------------------------------------------------------
+
+def test_project_skill_rule_survives_two_syncs_without_delete(tmp_path):
+    from lib.skill_channel import sweep_orphan_skill_channel_rules
+    from lib.sync_pipeline import _skill_channel_universe
+
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    config = {"platforms": [], "rules": {
+        "house-style": {"text": "# House\n\nBody.\n", "channel": "skill"},
+    }}
+    provider_config = {"Claude": {
+        "skills_dir": ".claude/skills", "capabilities": ["native-skill-channel"],
+    }}
+    skills_dir = project_root / ".claude" / "skills"
+    log = SyncLog()
+
+    for _run in range(2):
+        sync_rules(
+            agent_meta_root, project_root, config, log, dry_run=False,
+            provider="Claude", provider_config=provider_config, variables={},
+            active_set=frozenset(),
+        )
+        sweep_orphan_skill_channel_rules(
+            project_root, skills_dir,
+            _skill_channel_universe(agent_meta_root, config, project_root),
+            log, False,
+        )
+
+    assert (skills_dir / "house-style" / "SKILL.md").exists()
+    assert not any(
+        "DELETE" in action and "house-style" in action for action in log.actions
+    ), log.actions

@@ -176,11 +176,11 @@ pipeline_stages:
 - Produces: `_skill_channel_universe` enthält die Projekt-Schicht, sodass `cleanup_stale_skill_channel_rules`/`sweep_orphan_skill_channel_rules` eine Projekt-`SKILL.md` nicht als Waise löschen.
 - Consumes: `collect_rule_sources`-Projektlayer (PRJ-02) an `sync_pipeline.py:1334`.
 **Depends on:** PRJ-05 · **Parallel:** keine
-- [ ] Step 1: `test_project_skill_rule_survives_two_syncs_without_delete` schreiben: `channel: skill`, zwei Syncs, `SKILL.md` existiert danach, keine DELETE-Zeile für den Stem.
-- [ ] Step 2: pytest → fail.
-- [ ] Step 3: Universe erweitern.
-- [ ] Step 4: pytest → pass.
-- [ ] Step 5: Commit `fix: keep project skill-channel rules out of stale cleanup`.
+- [x] Step 1: `test_project_skill_rule_survives_two_syncs_without_delete` schreiben: `channel: skill`, zwei Syncs, `SKILL.md` existiert danach, keine DELETE-Zeile für den Stem.
+- [x] Step 2: pytest → pass statt fail: PRJ-02 hat `project_root` bereits an `_skill_channel_universe` durchgereicht; der Test ist die Regressionsabsicherung.
+- [x] Step 3: Universe erweitern.
+- [x] Step 4: pytest → pass.
+- [x] Step 5: Commit `fix: keep project skill-channel rules out of stale cleanup`.
 
 ### Task PRJ-07: Fremdbesitz in Provider-Rules-Verzeichnissen
 
