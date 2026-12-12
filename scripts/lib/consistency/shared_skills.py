@@ -67,6 +67,8 @@ def check_shared_skills_conflict(
     config: dict,
     variables: dict | None,
     active_set,
+    *,
+    project_root: Path | None = None,
 ) -> list[Finding]:
     """Report divergent rule-channel bodies on any shared ``skills_dir``.
 
@@ -76,6 +78,13 @@ def check_shared_skills_conflict(
     must be the ``build_variables`` bundle the writer receives and ``active_set``
     the ``--validate`` context's set; both are required for the render to be
     comparable (§C1.3).
+
+    ``project_root`` is the real project root the sync writes into; ``--validate``
+    passes it so project-owned rules with ``source:``/``path:`` resolve their
+    files (M1). Direct callers may omit it: ``agent_meta_root`` is then used as a
+    stand-in, which is safe only by the documented invariance for the
+    provider-agnostic inputs -- a source-based project rule needs the real root,
+    because its path is relative to the project, not to the framework checkout.
 
     One ``Severity.ERROR`` per ``(path, stem)`` whose bytes differ, and one per
     ``(path, provider)`` for a claimant this renderer cannot render. Never
@@ -110,7 +119,7 @@ def check_shared_skills_conflict(
                 continue
             rendered = _render_or_skip_unreadable(
                 agent_meta_root, config, provider, provider_config,
-                variables, active_set,
+                variables, active_set, project_root=project_root,
             )
             if rendered is None:
                 # The render failed as a whole (see the fallback contract in
@@ -141,6 +150,8 @@ def _render_or_skip_unreadable(
     provider_config: dict,
     variables: dict | None,
     active_set,
+    *,
+    project_root: Path | None = None,
 ) -> dict[str, str] | None:
     """Render *provider*'s bodies, skipping stems whose rule source is unreadable.
 
@@ -158,22 +169,22 @@ def _render_or_skip_unreadable(
 
     ``SyncError`` (unresolved placeholder) is deliberately **not** caught: it is
     the render layer's fail-loud contract, inherited from the writer.
+
+    ``project_root`` is the real project root when the caller has it
+    (``--validate``). Direct callers may omit it; ``agent_meta_root`` then stands
+    in for it. That is safe **by invariance** only for provider-agnostic inputs
+    (plugin-catalog merge, active-server list, MCP guardrail list): both
+    claimants of a path shift by the same delta, so ``gate_diff ==
+    writer_diff``. A source-based project rule breaks that assumption -- its
+    ``source:`` path is relative to the project, not the framework checkout --
+    which is exactly the false unrenderable ERROR M1 fixes by passing the real
+    root.
     """
+    effective_root = project_root if project_root is not None else agent_meta_root
     try:
         return render_skill_channel_bodies(
             agent_meta_root,
-            # The gate has no project-root parameter (IC-8), so ``agent_meta_root``
-            # stands in for it. Safe by **invariance**, not by luck: every
-            # project-root-sensitive input of the render (plugin-catalog merge,
-            # active-server list, MCP guardrail list) is provider-agnostic, so
-            # both claimants of a path shift by the same delta --
-            # ``gate_diff == writer_diff``. A false positive cannot be invented
-            # and a false negative cannot hide, because the writer also uses one
-            # shared project root for both claimants. Precondition, and the
-            # rule to keep: a project-root-sensitive input must never become
-            # provider-scoped; if one ever does, this substitution turns
-            # unsound and the gate needs a real project-root parameter.
-            agent_meta_root,
+            effective_root,
             config, provider, provider_config, variables, SyncLog(),
             active_set=active_set,
         )
@@ -185,12 +196,13 @@ def _render_or_skip_unreadable(
 
         platforms = config.get("platforms", []) if isinstance(config, Mapping) else []
         unreadable: set[str] = set()
-        for source_path, output_name in collect_rule_sources(
-                agent_meta_root, platforms, config=config):
+        for source in collect_rule_sources(
+                agent_meta_root, platforms, config=config,
+                project_root=effective_root):
             try:
-                source_path.read_text(encoding="utf-8")
+                source.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
-                unreadable.add(Path(output_name).stem)
+                unreadable.add(Path(source.output_name).stem)
         if not unreadable:
             return None
         skip_config = dict(config)
@@ -203,7 +215,7 @@ def _render_or_skip_unreadable(
             rules[stem] = override
         skip_config["rules"] = rules
         return render_skill_channel_bodies(
-            agent_meta_root, agent_meta_root, skip_config, provider,
+            agent_meta_root, effective_root, skip_config, provider,
             provider_config, variables, SyncLog(), active_set=active_set,
         )
     except (OSError, UnicodeDecodeError):

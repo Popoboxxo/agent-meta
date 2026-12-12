@@ -28,10 +28,12 @@ if str(_SCRIPTS_DIR) not in sys.path:
 
 from lib.context import ensure_gitignore_entries  # noqa: E402
 from lib.gitignore import (  # noqa: E402
+    PROJECT_RULES_KEEP_PATH,
     _group_keep_paths_by_root,
     _keep_reinclude_entries,
     compute_base_gitignore_entries,
     detect_invisible_keep_paths,
+    with_project_rules_keep,
 )
 from lib.log import SyncLog  # noqa: E402
 
@@ -82,6 +84,67 @@ def test_group_keep_paths_by_root():
         ".claude/": [".claude/3-project/"],
         ".gemini/": [".gemini/rules/test-scope.md"],
     }
+
+
+# ---------------------------------------------------------------------------
+# unit: project-owned rules keep injection (#1349, PRJ-08)
+# ---------------------------------------------------------------------------
+
+
+def test_with_project_rules_keep_toggle():
+    cfg = {"keep": [".claude/3-project/"]}
+    assert with_project_rules_keep(cfg, False) is cfg
+    assert cfg == {"keep": [".claude/3-project/"]}
+
+    injected = with_project_rules_keep(cfg, True)
+    assert injected is not cfg
+    assert injected["keep"] == [".claude/3-project/", PROJECT_RULES_KEEP_PATH]
+    # Idempotent when the path is already kept.
+    assert with_project_rules_keep(injected, True) == injected
+
+
+def test_keep_injection_does_not_mutate_project_config(tmp_path):
+    project_yaml = tmp_path / ".meta-config" / "project.yaml"
+    project_yaml.parent.mkdir(parents=True)
+    original_text = "gitignore:\n  keep:\n  - .claude/3-project/\n"
+    project_yaml.write_text(original_text, encoding="utf-8")
+    cfg = yaml.safe_load(original_text)["gitignore"]
+
+    with_project_rules_keep(cfg, True)
+
+    assert cfg == {"keep": [".claude/3-project/"]}
+    assert project_yaml.read_text(encoding="utf-8") == original_text
+
+
+def test_ancestor_keep_dedupes_derived_path():
+    roots = [".claude/"]
+    expected = {".claude/": [".claude/3-project/"]}
+    assert _group_keep_paths_by_root(
+        [".claude/3-project/", ".claude/3-project/rules/"], roots
+    ) == expected
+    # Order-independent: the derived path first is dropped too.
+    assert _group_keep_paths_by_root(
+        [".claude/3-project/rules/", ".claude/3-project/"], roots
+    ) == expected
+
+
+def test_claude_inactive_drops_keep_path_without_error():
+    provider_config = _load_provider_config()
+    entries = compute_base_gitignore_entries(
+        ["Gemini"], provider_config,
+        _toggle_cfg(keep=[PROJECT_RULES_KEEP_PATH]),
+    )
+    assert entries == []
+
+
+def test_project_rules_keep_chain_without_ancestor():
+    provider_config = _load_provider_config()
+    cfg = with_project_rules_keep(_toggle_cfg(), True)
+    entries = compute_base_gitignore_entries(["Claude"], provider_config, cfg)
+    assert "/.claude/*" in entries
+    assert "!/.claude/3-project/" in entries
+    assert "/.claude/3-project/*" in entries
+    assert f"!/{PROJECT_RULES_KEEP_PATH}" in entries
 
 
 # ---------------------------------------------------------------------------

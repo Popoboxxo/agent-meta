@@ -5706,10 +5706,16 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # the orchestrator guide render, so both were re-pinned as well (compact-golden `agents-managed.md`
 # is the stamp line). Digests recomputed from the rebaselined fixture bytes with
 # `_fixture_tree_sha256` (ac2eac69.. -> 7326a1ea..). Log: tests/test_ac01_render_identity.py.
+# Project-owned rules (#1349) version bump (2.0.0-beta.15 -> 2.0.0-beta.16): ac01-baseline
+# re-pinned -- 82 hashes (version strings only: agent artifacts embedding AGENT_META_VERSION,
+# entry files and rendered project metadata; 0 added/removed). compact-golden re-pinned (the
+# `agent-meta v...` stamp line in the compact gate card); slimming-golden unchanged. Digests
+# recomputed from the rebaselined fixture bytes with `_fixture_tree_sha256`
+# (7326a1ea.. -> 3ea717a8.., d85ae3ec.. -> 6a6e732d..). Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "7326a1ea0aa87921e044596dd27df985ffa6cda9294df72e5eb224d6e29b3c0a",
+    "ac01-baseline": "3ea717a8396ea6670c1cc03d91b0fe944a7300381770bb78cc958cc17530e970",
     "slimming-golden": "2c73a52bd83f995706254f5e9f4f2cbb06af6c48c5653971bbdc0e3c8f43de54",
-    "compact-golden": "d85ae3ece0495f110fc88916051a7c07a730a2d4ac7e0fc40324e1efb164fe60",
+    "compact-golden": "6a6e732d6529cd640c718a081340508a0f6340b72c841f7ef5f2e413f024cc0b",
 }
 
 

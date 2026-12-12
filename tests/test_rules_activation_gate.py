@@ -54,7 +54,12 @@ def _meta_root(tmp_path: Path) -> Path:
 
 
 def _names(root, config):
-    return {name for _, name in collect_rule_sources(root, [], config=config)}
+    return {
+        source.output_name
+        for source in collect_rule_sources(
+            root, [], config=config, project_root=root,
+        )
+    }
 
 
 def test_gate_delivers_rule_when_enabled(tmp_path):

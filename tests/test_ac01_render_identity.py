@@ -1424,6 +1424,16 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``step_digests`` (``ac2eac69..`` -> ``7326a1ea..``). ``AC01_EXCEPTIONS`` is
   NOT extended.
 
+- Project-owned rules (#1349) version bump (``2.0.0-beta.15`` ->
+  ``2.0.0-beta.16``): same class as the ask-user bump -- the VERSION bump
+  changes only the embedded ``AGENT_META_VERSION`` strings. **82 of 1242 hashes
+  moved; 0 added/removed** -- agent artifacts embedding the version, entry
+  files and the rendered ``.meta-config/project.yaml``/``context-hashes.json``
+  pins. Manifest regenerated with the harness's own ``--write`` helper;
+  ``_FIXTURE_TREES['ac01-baseline']`` re-pinned via ``step_digests``
+  (``7326a1ea..`` -> ``3ea717a8..``, ``compact-golden``
+  ``d85ae3ec..`` -> ``6a6e732d..``). ``AC01_EXCEPTIONS`` is NOT extended.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

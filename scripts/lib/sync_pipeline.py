@@ -89,6 +89,7 @@ from lib.gitignore import (
     framework_baseline_entries,
     project_memory_in_use,
     with_agent_memory_keep,
+    with_project_rules_keep,
 )
 from lib.hook_plugins import sync_hook_lib, sync_release_gates
 from lib.hooks import sync_hooks
@@ -358,6 +359,14 @@ def _sync_stage_claude_base(
     # `memory: project` agents keep `.claude/agent-memory/` versionable (#1420).
     gitignore_cfg = with_agent_memory_keep(
         config.get("gitignore", {}), project_memory_in_use(agent_meta_root, config)
+    )
+    # #1349 (D4): a declared project-owned rule keeps its managed directory
+    # versionable under an ignored provider root -- in-memory only, the config
+    # file is never mutated (AC-11).
+    from .rules import resolve_project_rules
+
+    gitignore_cfg = with_project_rules_keep(
+        gitignore_cfg, bool(resolve_project_rules(config, project_root))
     )
     # Base entries of the managed .gitignore block (local/generated/settings
     # categories, custom entries and — when gitignore.ignore-provider-dirs is
@@ -1331,7 +1340,19 @@ def _skill_channel_universe(
     hand (e.g. sync.py's per-provider loop).
     """
     platforms = config.get("platforms", [])
-    universe = {Path(output_name).stem for _, output_name in collect_rule_sources(agent_meta_root, platforms, config=config)}
+    universe = {
+        Path(source.output_name).stem
+        for source in collect_rule_sources(
+            agent_meta_root, platforms, config=config, project_root=project_root,
+        )
+    }
+    # Project layer (#1349, AC-16): a project rule routed to the skill channel
+    # owns its SKILL.md. collect_rule_sources already yields it today; the
+    # explicit union keeps the sweep protection from silently depending on that
+    # collection's filtering -- a missing stem here deletes the rule as orphan.
+    from lib.rules import resolve_project_rules
+
+    universe |= {rule.name for rule in resolve_project_rules(config, project_root)}
     from lib.mcp import load_mcp_registry
     from lib.external_tools import load_external_tools_registry
     from lib.skills import load_external_skills_config
@@ -1536,7 +1557,7 @@ def _sync_stage_per_provider(
     platform_vars: dict | None, debug_mode: bool, allow_committed_secrets: bool,
     mcp_gitignore_extras: list, args: argparse.Namespace, log: SyncLog,
     active_set,
-) -> None:
+) -> int:
     """Stage 6: per-provider main loop (pipeline details, agents, Continue
     prompts, rules, MCP, external tools, hooks, commands, snippets,
     external skills).
@@ -1551,6 +1572,10 @@ def _sync_stage_per_provider(
     reused across every active provider's MCP/external-tools/skill-channel
     steps below, instead of each step re-reading and re-parsing it per
     provider.
+
+    Returns the summed provider-rule ownership errors (``sync_rules`` return
+    values, #1349 AC-20): the caller turns a non-zero sum into exit code 1
+    after every provider has had its turn.
     """
     from lib.mcp import load_mcp_registry
     from lib.external_tools import load_external_tools_registry
@@ -1566,6 +1591,10 @@ def _sync_stage_per_provider(
     # act on a managed opencode file per sync run. Created here (never at module
     # level) so no claim leaks into the next run.
     opencode_claimed_files: set[str] = set()
+    # #1349 AC-20: summed provider-rule ownership errors (foreign target file
+    # in a provider rules dir). Returned to the caller, which exits 1 after
+    # every provider had its turn -- the failure must never stay silently green.
+    provider_rule_errors = 0
 
     # D2b grace (data-driven, provider-agnostic): projects that only inherit the
     # strict default get ONE run-level warning while the default flip is inside
@@ -1584,6 +1613,20 @@ def _sync_stage_per_provider(
         _active_provider_names, load_provider_capabilities(agent_meta_root)
     ):
         log.warning(_line)
+
+    # Project-owned rules (#1349, IC-4): materialize the resolved declarations
+    # as managed artifacts BEFORE the first channel write -- every provider
+    # below distributes from the declaration list, and --check sees a
+    # missing/divergent materialization as drift through the dry-run actions.
+    # Ordering nuance (m2): this runs at the top of stage 6, i.e. before this
+    # stage's per-provider rule writes. Earlier stages (3-5) do not write rule
+    # channels; the stage-4 context render reads the declarations directly,
+    # not this materialized directory, so it does not depend on the order.
+    from lib.rules import resolve_project_rules, sync_project_rules
+
+    sync_project_rules(
+        project_root, resolve_project_rules(config, project_root), log, args.dry_run,
+    )
 
     for provider in providers:
         pc = provider_config[provider]
@@ -1706,10 +1749,11 @@ def _sync_stage_per_provider(
                                       provider_config=provider_config,
                                       provider=provider, active_set=active_set)
         if pc.get("has_rules", False):
-            sync_rules(agent_meta_root, project_root, config, log, args.dry_run,
-                       platform_vars=platform_vars, variables=provider_variables,
-                       rules_dir=pc.get("rules_dir"), provider=provider,
-                       provider_config=provider_config, active_set=active_set)
+            provider_rule_errors += sync_rules(
+                agent_meta_root, project_root, config, log, args.dry_run,
+                platform_vars=platform_vars, variables=provider_variables,
+                rules_dir=pc.get("rules_dir"), provider=provider,
+                provider_config=provider_config, active_set=active_set)
         # Independent of has_rules: sync_speech_mode skips has_rules:false itself (#1300).
         sync_speech_mode(agent_meta_root, project_root, config, log, args.dry_run,
                          rules_dir=pc.get("rules_dir"), provider_config=pc)
@@ -1926,6 +1970,8 @@ def _sync_stage_per_provider(
             )
         except Exception as exc:  # noqa: BLE001 — a summary must not break sync
             log.debug("topology-summary", f"skipped: {type(exc).__name__}: {exc}")
+
+    return provider_rule_errors
 
 
 def _sync_stage_drift_and_plugins(

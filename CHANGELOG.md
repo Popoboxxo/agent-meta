@@ -93,6 +93,17 @@
   the AC-01 baseline.
 
 ### Added
+- **Project-owned rules as managed artifacts (#1349).** `project.yaml: rules:`
+  accepts project-rule declarations (`text:` inline or `source:`/`path:` from a file,
+  plus `description`/`channel`/`embed`/`alwaysApply`) next to the existing options
+  overrides. Declarations are validated (name, collision, path escape, symlink,
+  32 KiB size limit) and materialized under `.claude/3-project/rules/` with a managed
+  index and SHA-256 consistency check, then distributed into every provider channel
+  (managed block, native rules dir, skill channel). The directory is kept in
+  `gitignore.keep` in-memory while a rule is declared, and a foreign target file in a
+  provider rules dir is never overwritten (ERROR + skip for that provider, exit 1 at
+  the end). Schema, docs section and scenario 113 cover the feature.
+  Version `2.0.0-beta.16`.
 - **Provider-portable ask-user contract (#1113).** New capability `ask_user_tool` per
   provider (`config/provider-capabilities.yaml`) with a native tool mapping in
   `config/provider-tools.yaml` (`name`, `max_options`, `multi_select`, `free_text`) and a

@@ -990,6 +990,26 @@
       ],
       "default": "full"
     },
+    "rules": {
+      "type": "object",
+      "description": "Rule options and project-owned rules keyed by rule name. An entry with text/source/path declares a project rule rendered as a managed artifact into every provider channel; any other entry overrides options of an existing rule (project > rules-preset > default).",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/$defs/ruleOptionsLegacy"
+          },
+          {
+            "$ref": "#/$defs/projectRule"
+          }
+        ]
+      }
+    },
     "hooks": {
       "type": "object",
       "description": "Opt-in hook activation. Scripts are always synced; registration in settings.json requires enabled: true.",
@@ -4217,6 +4237,61 @@
         "retention": { "enum": ["manual", "keep", "prune"] },
         "subdirs": { "type": "object", "additionalProperties": { "type": "string" } },
         "event-log": { "type": "string" }
+      }
+    },
+    "projectRule": {
+      "type": "object",
+      "description": "Project-owned rule declaration (#1349, IC-1): exactly one of text/source/path plus optional rendering options. Materialized as a managed artifact under .claude/3-project/rules and distributed into every provider channel.",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Inline rule content (UTF-8; the 32 KiB limit is enforced by the semantic validator)."
+        },
+        "source": {
+          "type": "string",
+          "description": "Project-relative path to a Markdown file (the 32 KiB limit is enforced by the semantic validator).",
+          "pattern": "^(?!/)(?!.*//)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}/).+\\.md$"
+        },
+        "path": {
+          "type": "string",
+          "description": "Alias of source (kept for UI compatibility).",
+          "pattern": "^(?!/)(?!.*//)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}/).+\\.md$"
+        },
+        "description": {
+          "type": "string",
+          "description": "Skill-channel description (precedence: skill-description > description > first body line after the H1)."
+        },
+        "channel": {
+          "enum": ["rule", "skill"],
+          "description": "Output channel override for this rule."
+        },
+        "embed": {
+          "type": "boolean",
+          "description": "false routes the rule to the skill channel when the provider has one."
+        },
+        "alwaysApply": {
+          "type": "boolean",
+          "description": "Frontmatter alwaysApply hint for providers that support it (Continue)."
+        }
+      },
+      "oneOf": [
+        { "required": ["text"] },
+        { "required": ["source"] },
+        { "required": ["path"] }
+      ]
+    },
+    "ruleOptionsLegacy": {
+      "type": "object",
+      "description": "Legacy options-only rule entry: overrides channel/embed/alwaysApply/provider keys of an existing rule. It never carries content (text/source/path) -- that is a project-rule declaration.",
+      "additionalProperties": true,
+      "not": {
+        "anyOf": [
+          { "required": ["text"] },
+          { "required": ["source"] },
+          { "required": ["path"] }
+        ]
       }
     }
   }

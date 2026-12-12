@@ -412,8 +412,10 @@ def test_no_always_on_rule_added():
     # No generated <rules_dir>/artifact-locations.md: source stems that stay as
     # rule files (non-lazy, not provider-skipped) never contain the new rule.
     source_stems = {
-        Path(name).stem
-        for _src, name in collect_rule_sources(ROOT, [], config=config)
+        Path(source.output_name).stem
+        for source in collect_rule_sources(
+            ROOT, [], config=config, project_root=ROOT,
+        )
     }
     assert "artifact-locations" in source_stems
     rules_dir_files = {

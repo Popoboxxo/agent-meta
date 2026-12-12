@@ -1,15 +1,20 @@
 """Rules layer: collect, sync, speech-mode, create."""
 from __future__ import annotations
 
+import hashlib
+import logging
 import re
 import sys
+from dataclasses import dataclass
 from typing import Optional
 from pathlib import Path
 
 from .frontmatter import _split_frontmatter
-from .io import _load_yaml_or_json, safe_path, write_checked
+from .errors import SyncError
+from .io import _load_yaml_or_json, record_pending, safe_path, write_checked
 from .log import SyncLog
 from .rule_index import (
+    MANAGED_INDEX_FILENAME,
     cleanup_stale_managed_files,
     read_managed_index,
     write_managed_index,
@@ -43,8 +48,18 @@ from .skill_channel import yaml_quote as _yaml_quote
 
 RULES_DIR = "rules"
 CLAUDE_RULES_DIR = ".claude/rules"
+# Project-owned rule layer (3-project): the ONE path constant (#1349, F-16).
+# gitignore.py imports it -- never duplicate the string.
+PROJECT_RULES_DIR = ".claude/3-project/rules"
 SPEECH_RULE_FILENAME = "speech-mode.md"
 SPEECH_DIR = "speech"
+
+_logger = logging.getLogger(__name__)
+
+#: ``(rule name, project root)`` pairs whose BOM strip was already warned about
+#: in this process (m5): resolution runs once per provider/channel, the
+#: warning only once.
+_BOM_WARNED: set[tuple[str, str]] = set()
 
 RULES_PRESETS_CONFIG_YAML = "config/rules-presets.yaml"
 
@@ -189,25 +204,68 @@ def _build_rule_frontmatter(content: str, keys: dict[str, str]) -> str:
     return "---\n" + "\n".join(f"{k}: {v}" for k, v in keys.items()) + "\n---\n" + content
 
 
-def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
-                         config: dict | None) -> list[tuple[Path, str]]:
-    """Collect rule files from 0-external, 1-generic and 2-platform layers.
+@dataclass(frozen=True)
+class RuleSource:
+    """One rule source of the layered collection (IC-5, #1349).
 
-    Returns list of (source_path, output_filename) tuples.
-    Later entries override earlier ones with the same output filename —
-    platform rules override generic rules of the same name.
+    ``layer`` is the authoritative layer label ("0-external", "1-generic",
+    "2-platform", "3-project") -- callers render ``rules/{layer}/{name}`` from
+    it instead of guessing from the path. ``content`` carries an already
+    resolved body (inline project rule text, dry-run overlay); ``read_text``
+    prefers it over ``path``.
+    """
+
+    output_name: str
+    layer: str
+    path: Path | None
+    content: str | None
+
+    def read_text(self, encoding: str = "utf-8") -> str:
+        """Return ``content`` if set, else ``path.read_text(encoding)``."""
+        if self.content is not None:
+            return self.content
+        if self.path is None:
+            raise OSError(
+                f"rule source '{self.output_name}' has neither content nor path"
+            )
+        return self.path.read_text(encoding=encoding)
+
+
+def _project_rule_source_path(rule: ProjectRule, project_root: Path) -> Path | None:
+    """On-disk source of a file-based project rule (None for inline text)."""
+    if rule.origin == "text":
+        return None
+    _kind, _sep, rel_path = rule.origin.partition(":")
+    return project_root / rel_path
+
+
+def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
+                         config: dict | None,
+                         project_root: Path) -> list[RuleSource]:
+    """Collect rule sources from 0-external, 1-generic, 2-platform and 3-project.
+
+    Returns a list of :class:`RuleSource` in layer order. Later entries
+    override earlier ones with the same output filename — platform rules
+    override generic rules of the same name. The project layer is appended
+    after 2-platform, sorted by declaration name (F-14).
+
+    ``project_root`` is required keyword-only (F-06): resolving a project-rule
+    declaration needs the project tree, and a silent default would resolve
+    source paths against the wrong root.
 
     Gated rules (config/rules-presets.yaml `rule-gates` section) are only
     collected when their requirement is satisfied. Fail-closed: config=None
     or an unknown requirement leaves the rule out.
     """
-    seen: dict[str, Path] = {}
+    seen: dict[str, RuleSource] = {}
 
     # 0-external: rules from external skill repos
     ext_rules_dir = agent_meta_root / RULES_DIR / "0-external"
     if ext_rules_dir.exists():
         for f in sorted(ext_rules_dir.glob("*.md")):
-            seen[f.name] = f
+            seen[f.name] = RuleSource(
+                output_name=f.name, layer="0-external", path=f, content=None,
+            )
 
     # 1-generic (skip _ prefix — reserved for lazy-load knowledge files)
     gates = load_rule_gates(agent_meta_root)
@@ -222,7 +280,9 @@ def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
                 (gate or {}).get("requires", ""), config, agent_meta_root,
             ):
                 continue
-            seen[f.name] = f
+            seen[f.name] = RuleSource(
+                output_name=f.name, layer="1-generic", path=f, content=None,
+            )
 
     # 2-platform (platform-prefixed, e.g. sharkord-security.md → security.md)
     # Skip _ prefix files — reserved for lazy-load knowledge files
@@ -232,9 +292,563 @@ def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
             for f in sorted(platform_dir.glob(f"{platform}-*.md")):
                 if not f.name.startswith("_"):
                     output_name = f.name[len(platform) + 1:]
-                    seen[output_name] = f
+                    seen[output_name] = RuleSource(
+                        output_name=output_name, layer="2-platform", path=f,
+                        content=None,
+                    )
 
-    return [(src, name) for name, src in seen.items()]
+    # 3-project: resolved declarations, sorted by name, appended last.
+    if config is not None:
+        for rule in resolve_project_rules(config, project_root):
+            output_name = f"{rule.name}.md"
+            seen[output_name] = RuleSource(
+                output_name=output_name, layer="3-project",
+                path=_project_rule_source_path(rule, project_root),
+                content=rule.content,
+            )
+
+    return list(seen.values())
+
+
+# ---------------------------------------------------------------------------
+# Project-owned rules (#1349): declaration resolution
+# ---------------------------------------------------------------------------
+
+#: Content keys of a project-rule declaration; ``source``/``path`` are aliases.
+_PROJECT_RULE_CONTENT_KEYS = ("text", "source", "path")
+
+
+@dataclass(frozen=True)
+class ProjectRule:
+    """One resolved ``project.yaml: rules:`` declaration.
+
+    ``name`` is the declaration key and the output stem, ``content`` the
+    resolved body with a guaranteed final newline, ``origin`` one of
+    ``"text"``/``"source:<posix-rel>"``/``"path:<posix-rel>"`` and ``options``
+    the remaining declaration keys (channel/embed/alwaysApply/description/...).
+    """
+
+    name: str
+    content: str
+    origin: str
+    options: dict
+
+
+def _declaration_content_keys(declaration: dict) -> list[str]:
+    """Content keys present in *declaration* (empty = plain options override)."""
+    return [key for key in _PROJECT_RULE_CONTENT_KEYS if key in declaration]
+
+
+def _strip_bom(content: str, name: str, project_root: Path | None = None) -> str:
+    """Strip a leading UTF-8 BOM, warning once per rule (F-15, m5).
+
+    ``resolve_project_rules`` runs many times per sync (every provider and
+    channel resolves the same declarations), so the warning is deduplicated
+    by ``(name, project_root)`` instead of repeating for every resolution.
+    """
+    if not content.startswith("\ufeff"):
+        return content
+    key = (name, str(project_root) if project_root is not None else "")
+    if key not in _BOM_WARNED:
+        _BOM_WARNED.add(key)
+        _logger.warning(
+            "project-rule '%s': stripped a leading UTF-8 BOM from the content",
+            name,
+        )
+    return content[1:]
+
+
+def resolve_project_rules(config: dict, project_root: Path) -> list[ProjectRule]:
+    """Resolve every project-rule declaration, sorted by name (F-14).
+
+    A ``rules`` entry is a declaration exactly when its value is a mapping with
+    at least one of ``text``/``source``/``path``; every other entry keeps its
+    options-override semantics and is ignored here. ``source`` and ``path`` are
+    synonyms. The returned content always ends with a newline.
+
+    A source that cannot be read raises a ``SyncError`` naming the rule and the
+    path (m6) instead of leaking a raw ``OSError``/``UnicodeDecodeError``: the
+    declaration validator reports the same defect as a hard error first, so
+    this is the fail-loud backstop for callers that resolve without it.
+    """
+    rules_config = config.get("rules") or {}
+    if not isinstance(rules_config, dict):
+        return []
+
+    resolved: list[ProjectRule] = []
+    for name, declaration in rules_config.items():
+        if not isinstance(declaration, dict):
+            continue
+        content_keys = _declaration_content_keys(declaration)
+        if not content_keys:
+            continue
+
+        options = {
+            key: value for key, value in declaration.items()
+            if key not in _PROJECT_RULE_CONTENT_KEYS
+        }
+        if "text" in declaration:
+            content = str(declaration.get("text") or "")
+            origin = "text"
+        else:
+            key = "source" if "source" in declaration else "path"
+            rel_path = Path(str(declaration.get(key)))
+            try:
+                content = (project_root / rel_path).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise SyncError(
+                    f"project-rule '{name}': cannot read {key} "
+                    f"'{rel_path.as_posix()}' ({type(exc).__name__}: {exc})"
+                ) from exc
+            origin = f"{key}:{rel_path.as_posix()}"
+
+        content = _strip_bom(content, str(name), project_root)
+        if not content.endswith("\n"):
+            content += "\n"
+        resolved.append(ProjectRule(
+            name=str(name), content=content, origin=origin, options=options,
+        ))
+
+    return sorted(resolved, key=lambda rule: rule.name)
+
+
+def inline_project_rule_declarations(config: dict, project_root: Path) -> dict:
+    """Return *config* with every project-rule declaration inlined as ``text:``.
+
+    Used by the test-repo sync (m4): the test repository is a WRITE target,
+    while a ``source:``/``path:`` declaration is relative to the real project
+    root. Resolving the declarations once against that root and handing the
+    sync self-contained declarations keeps the render identical without
+    reading from -- or writing to -- the real project. Options (channel,
+    embed, alwaysApply, description, ...) are preserved.
+
+    Raises ``SyncError`` when a source cannot be read (see
+    ``resolve_project_rules``); the caller reports it instead of crashing.
+    """
+    resolved = resolve_project_rules(config, project_root)
+    if not resolved:
+        return config
+    rules_config = dict(config.get("rules") or {})
+    for rule in resolved:
+        declaration = dict(rules_config.get(rule.name) or {})
+        for key in _PROJECT_RULE_CONTENT_KEYS:
+            declaration.pop(key, None)
+        declaration["text"] = rule.content
+        rules_config[rule.name] = declaration
+    return {**config, "rules": rules_config}
+
+
+# ---------------------------------------------------------------------------
+# Project-owned rules (#1349): semantic validation (IC-3)
+# ---------------------------------------------------------------------------
+
+#: Hard upper bound for one project rule (source file or inline text, UTF-8
+#: bytes). Derived from Codex' always-on document cap (#1514): one rule must
+#: not exhaust the provider's whole 32 KiB budget on its own.
+MAX_PROJECT_RULE_BYTES = 32 * 1024
+
+_PROJECT_RULE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_PROJECT_RULE_RESERVED_PREFIXES = ("mcp-", "tool-")
+_PROJECT_RULE_RESERVED_NAMES = frozenset({"speech-mode"})
+
+
+def _project_rule_error(name: str, detail: str) -> str:
+    """One validator message; always names the rule (IC-3 contract)."""
+    return f"project-rule '{name}': {detail}"
+
+
+def _project_rule_namespace(
+    config: dict,
+    project_root: Path,
+    agent_meta_root: Path,
+    provider_config: dict | None,
+    active_set: set[str] | None,
+) -> dict[str, str]:
+    """Map every existing rule/skill stem to a human-readable kind (IC-3 Nr. 2).
+
+    The framework stems come from ``collect_rule_sources`` with the
+    declarations removed, so a project rule never collides with itself.
+
+    IC-3 Nr. 2 scopes the skills-dir part to **active external skill IDs**:
+    agent-meta's own generated lazy-rule skills (tracked in the shared skills
+    managed index) and the project's declared rules are materialized there on
+    every sync. Counting them would make the SECOND sync of a skill-channel
+    project rule fail against its own first-sync artifact (B1).
+    """
+    from .shared_skills import resolve_skills_targets
+    from .skills import (
+        _normalize_enabled_config,
+        _read_skills_managed_index,
+        _skill_is_active,
+        load_external_skills_config,
+    )
+
+    rules_config = config.get("rules") or {}
+    declared_stems = {
+        str(name) for name, value in rules_config.items()
+        if isinstance(value, dict) and _declaration_content_keys(value)
+    }
+    namespace_config = dict(config)
+    namespace_config["rules"] = {
+        name: value for name, value in rules_config.items()
+        if not (isinstance(value, dict) and _declaration_content_keys(value))
+    }
+
+    namespace: dict[str, str] = {}
+    for source in collect_rule_sources(
+            agent_meta_root, config.get("platforms", []) or [],
+            config=namespace_config, project_root=project_root):
+        namespace.setdefault(Path(source.output_name).stem, "framework rule")
+
+    try:
+        mcp_registry = load_mcp_registry(agent_meta_root, config, project_root)
+        for server in resolve_active_mcp_servers(
+                config, agent_meta_root, project_root, registry=mcp_registry):
+            namespace[f"mcp-{server}"] = "active MCP server rule"
+        tool_registry = load_external_tools_registry(agent_meta_root, config, project_root)
+        for tool in resolve_active_external_tools(
+                config, agent_meta_root, project_root, registry=tool_registry):
+            namespace[f"tool-{tool}"] = "active external tool rule"
+    except (OSError, ValueError, KeyError, TypeError):
+        # Optional-registry semantics: an unreadable catalog must not turn the
+        # validator into an exception; the sync's own registry load still fails.
+        pass
+
+    try:
+        external_skills = load_external_skills_config(agent_meta_root).get("skills") or {}
+    except (OSError, ValueError):
+        external_skills = {}
+    project_skills = _normalize_enabled_config(config.get("external-skills", {}))
+    active_external_skills = {
+        str(skill_id) for skill_id, skill_cfg in external_skills.items()
+        if _skill_is_active(str(skill_id), skill_cfg or {}, project_skills)
+    }
+    for skill_id in sorted(active_external_skills):
+        namespace.setdefault(skill_id, "external skill")
+
+    # An ACTIVE external skill already present in an active skills_dir would be
+    # clobbered by a project rule of the same stem in the skill channel. Every
+    # other SKILL.md there belongs to agent-meta itself (managed index) or to
+    # this project's own declarations -- never a collision (B1, IC-3 Nr. 2).
+    targets = resolve_skills_targets(config, provider_config or {}, agent_meta_root)
+    if active_set is not None:
+        targets = {
+            provider: rel for provider, rel in targets.items() if provider in active_set
+        }
+    for rel_dir in sorted(set(targets.values())):
+        skills_dir = project_root / rel_dir
+        if not skills_dir.is_dir():
+            continue
+        try:
+            children = list(skills_dir.iterdir())
+        except OSError:
+            continue
+        try:
+            managed_skills = _read_skills_managed_index(skills_dir)
+        except (OSError, UnicodeDecodeError):
+            managed_skills = set()
+        for child in children:
+            if child.name in managed_skills or child.name in declared_stems:
+                continue
+            if child.name not in active_external_skills:
+                continue
+            if (child / "SKILL.md").exists():
+                namespace.setdefault(child.name, "external skill")
+
+    return namespace
+
+
+def _validate_project_rule_path(
+    name: str, key: str, raw_value: object, project_root: Path,
+) -> list[str]:
+    """Error messages for one ``source``/``path`` value (IC-3 Nr. 4/5)."""
+    raw = str(raw_value or "")
+    if not raw:
+        return [_project_rule_error(name, f"{key} path is empty")]
+
+    rel = Path(raw)
+    if rel.is_absolute():
+        return [_project_rule_error(
+            name, f"{key} path '{raw}' must be relative to the project root",
+        )]
+
+    resolved_root = project_root.resolve()
+    try:
+        resolved = (project_root / rel).resolve()
+    except OSError as exc:
+        return [_project_rule_error(
+            name, f"{key} path '{raw}' cannot be resolved ({type(exc).__name__}: {exc})",
+        )]
+
+    if not resolved.is_relative_to(resolved_root):
+        return [_project_rule_error(
+            name, f"{key} path '{raw}' escapes the project root after resolution",
+        )]
+    if resolved.is_relative_to(resolved_root / PROJECT_RULES_DIR):
+        return [_project_rule_error(
+            name,
+            f"{key} path '{raw}' lies in the project rule directory "
+            f"'{PROJECT_RULES_DIR}' -- a rule cannot source itself",
+        )]
+    if not resolved.exists():
+        return [_project_rule_error(name, f"{key} path '{raw}' does not exist")]
+    if not resolved.is_file():
+        return [_project_rule_error(
+            name, f"{key} path '{raw}' is not a regular file",
+        )]
+    if resolved.suffix != ".md":
+        return [_project_rule_error(name, f"{key} path '{raw}' must be a .md file")]
+
+    size = resolved.stat().st_size
+    if size > MAX_PROJECT_RULE_BYTES:
+        return [_project_rule_error(
+            name,
+            f"{key} file '{raw}' is {size} bytes, over the "
+            f"{MAX_PROJECT_RULE_BYTES}-byte limit",
+        )]
+    try:
+        resolved.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return [_project_rule_error(name, f"{key} file '{raw}' is not valid UTF-8")]
+    except OSError as exc:
+        return [_project_rule_error(
+            name, f"{key} file '{raw}' is unreadable ({type(exc).__name__}: {exc})",
+        )]
+    return []
+
+
+def _validate_project_rule_declaration(
+    name: str,
+    declaration: dict,
+    project_root: Path,
+    namespace: dict[str, str],
+    managed: set[str],
+) -> list[str]:
+    """Error messages for one declaration (IC-3 Nr. 1-5)."""
+    errors: list[str] = []
+
+    if not _PROJECT_RULE_NAME_RE.match(name):
+        errors.append(_project_rule_error(
+            name, "name must match ^[a-z0-9][a-z0-9._-]{0,63}$",
+        ))
+    elif name.startswith(_PROJECT_RULE_RESERVED_PREFIXES):
+        prefix = next(
+            p for p in _PROJECT_RULE_RESERVED_PREFIXES if name.startswith(p)
+        )
+        errors.append(_project_rule_error(
+            name, f"reserved prefix '{prefix}' -- that namespace belongs to MCP/tool rules",
+        ))
+    elif name in _PROJECT_RULE_RESERVED_NAMES:
+        errors.append(_project_rule_error(
+            name, "name is reserved by the framework's speech-mode rule",
+        ))
+
+    kind = namespace.get(name)
+    if kind is not None:
+        errors.append(_project_rule_error(
+            name, f"collides with an existing {kind} of the same name",
+        ))
+
+    target_rel = f"{PROJECT_RULES_DIR}/{name}.md"
+    if (project_root / PROJECT_RULES_DIR / f"{name}.md").exists() and (
+            f"{name}.md" not in managed):
+        errors.append(_project_rule_error(
+            name,
+            f"target file '{target_rel}' already exists and is not managed -- "
+            "remove it or rename the declaration",
+        ))
+
+    if "text" in declaration:
+        text = str(declaration.get("text") or "")
+        size = len(text.encode("utf-8"))
+        if size > MAX_PROJECT_RULE_BYTES:
+            errors.append(_project_rule_error(
+                name,
+                f"inline text is {size} bytes, over the "
+                f"{MAX_PROJECT_RULE_BYTES}-byte limit",
+            ))
+    else:
+        key = "source" if "source" in declaration else "path"
+        errors.extend(_validate_project_rule_path(
+            name, key, declaration.get(key), project_root,
+        ))
+
+    return errors
+
+
+def validate_project_rules(
+    config: dict,
+    project_root: Path,
+    agent_meta_root: Path,
+    *,
+    active_set: set[str] | None = None,
+    provider_config: dict | None = None,
+) -> list[str]:
+    """Return hard-error messages for project rule declarations (empty = valid).
+
+    Checks IC-3 Nr. 1-5 as hard errors and reports IC-3 Nr. 6 (an options-only
+    entry that resolves to no known rule) as a logged warning, never an error.
+
+    ``agent_meta_root`` is explicit because it is not derivable from
+    ``config``/``project_root``. ``provider_config`` is the resolved provider
+    registry (``None`` loads the current stand); ``active_set`` is the set of
+    active provider names (``None`` resolves them from ``config``).
+    """
+    rules_config = config.get("rules") or {}
+    if not isinstance(rules_config, dict) or not rules_config:
+        return []
+    mapping_entries = {
+        str(name): value for name, value in rules_config.items()
+        if isinstance(value, dict)
+    }
+    if not mapping_entries:
+        return []
+
+    project_root = Path(project_root)
+    agent_meta_root = Path(agent_meta_root)
+
+    if provider_config is None:
+        try:
+            from .providers import load_providers_config
+
+            provider_config = load_providers_config(agent_meta_root, config)
+        except (OSError, ValueError, TypeError):
+            provider_config = {}
+    if active_set is None:
+        try:
+            from .providers import resolve_providers
+
+            active_set = set(resolve_providers(config, provider_config))
+        except (OSError, ValueError, TypeError):
+            active_set = set()
+
+    namespace = _project_rule_namespace(
+        config, project_root, agent_meta_root, provider_config, active_set,
+    )
+
+    managed_index_path = project_root / PROJECT_RULES_DIR / ".agent-meta-managed"
+    try:
+        managed = read_managed_index(managed_index_path)
+    except (OSError, UnicodeDecodeError):
+        managed = set()
+
+    errors: list[str] = []
+    for name in sorted(mapping_entries):
+        declaration = mapping_entries[name]
+        if not _declaration_content_keys(declaration):
+            if name not in namespace:
+                _logger.warning(_project_rule_error(
+                    name,
+                    "options override matches no known rule -- declare it with "
+                    "text/source/path or remove it",
+                ))
+            continue
+        errors.extend(_validate_project_rule_declaration(
+            name, declaration, project_root, namespace, managed,
+        ))
+    return errors
+
+
+def _project_rule_sha256(content: str) -> str:
+    """SHA-256 of one project rule's content (UTF-8) -- the drift identity."""
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def _materialized_sha256(path: Path) -> str | None:
+    """SHA-256 of a materialized file, or None when it is missing/unreadable."""
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def sync_project_rules(
+    project_root: Path,
+    rules: list[ProjectRule],
+    log: SyncLog,
+    dry_run: bool,
+) -> None:
+    """Materialize resolved project rules as managed artifacts (#1349, IC-4).
+
+    Writes ``<PROJECT_RULES_DIR>/<name>.md`` for every resolved declaration and
+    tracks them in the directory's ``.agent-meta-managed`` index. The
+    materialization is a managed artifact/cache, never the source: the
+    distribution reads the resolved declaration list (or this index), never a
+    glob over the directory, and foreign files are never distributed.
+
+    Idempotent by CONTENT: the drift decision compares SHA-256 hashes, never
+    mtimes (the index is rewritten every run). In a dry run nothing is
+    written; would-be writes and the would-be index go through
+    ``record_pending`` (#1475) and an action line is logged, so ``--check``
+    reports a declaration without a materialized file (or with a divergent
+    hash) as drift. Files that were managed before but are no longer declared
+    are removed; foreign files are never touched and produce a warning.
+    """
+    target_dir = project_root / PROJECT_RULES_DIR
+    index_path = target_dir / MANAGED_INDEX_FILENAME
+
+    # No declaration and no materialization yet: leave the tree untouched, so
+    # a project without project rules keeps byte-identical output (AC-11).
+    if not rules and not target_dir.exists():
+        return
+
+    try:
+        previously_managed = read_managed_index(index_path)
+    except (OSError, UnicodeDecodeError) as exc:
+        log.warning(
+            f"project-rules: managed index '{index_path}' is unreadable "
+            f"({type(exc).__name__}: {exc}) -- treating as empty (fail-closed)"
+        )
+        previously_managed = set()
+
+    now_managed: set[str] = set()
+    if not dry_run:
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+    for rule in rules:
+        target_name = f"{rule.name}.md"
+        target_path = safe_path(target_dir, target_name)
+        rel_out = str(target_path.relative_to(project_root))
+        src_label = f"project rule '{rule.name}' ({rule.origin})"
+        now_managed.add(target_name)
+
+        if _materialized_sha256(target_path) == _project_rule_sha256(rule.content):
+            log.note_unchanged(rel_out)
+            continue
+        if dry_run:
+            record_pending(target_path, rule.content)
+            log.action("WRITE", rel_out, src_label)
+        elif write_checked(target_path, rule.content, log, src_label, dry_run=False):
+            log.action("WRITE", rel_out, src_label)
+        else:
+            log.note_unchanged(rel_out)
+
+    cleanup_stale_managed_files(
+        target_dir, project_root, previously_managed, now_managed,
+        log, dry_run, "project rule no longer declared",
+    )
+
+    # Foreign files are neither distributed nor deleted -- but staying silent
+    # would hide that they are not covered by the managed index.
+    foreign: list[str] = []
+    if target_dir.is_dir():
+        for path in sorted(target_dir.glob("*.md")):
+            if path.name in now_managed or path.name in previously_managed:
+                continue
+            foreign.append(path.name)
+    if foreign:
+        log.warning(
+            f"project-rules: foreign file(s) in '{PROJECT_RULES_DIR}' are not "
+            f"managed and are never distributed: {', '.join(foreign)}"
+        )
+        if not rules:
+            log.warning(
+                f"project-rules: no project rule is declared anymore -- the "
+                f"gitignore keep protection for '{PROJECT_RULES_DIR}' ends; "
+                f"foreign file(s) stay on disk: {', '.join(foreign)}"
+            )
+
+    write_managed_index(index_path, now_managed, dry_run)
 
 
 def _merged_rule_vars(
@@ -522,9 +1136,12 @@ def lazy_skill_stems(
 
     options = resolve_rules(config, agent_meta_root)
     stems: set[str] = set()
-    for _src, output_name in collect_rule_sources(
-            agent_meta_root, config.get("platforms", []), config=config):
-        stem = Path(output_name).stem
+    for source in collect_rule_sources(
+            agent_meta_root, config.get("platforms", []), config=config,
+            # Optional default for direct/test callers (m1); production passes
+            # the real root. See consistency.shared_skills._render_or_skip_unreadable.
+            project_root=project_root or agent_meta_root):
+        stem = Path(source.output_name).stem
         opts = options.get(stem, {})
         if not provider_opts_skip(opts, provider) and routed(opts):
             stems.add(stem)
@@ -664,9 +1281,10 @@ def render_skill_channel_bodies(
 
     options = resolve_rules(config, agent_meta_root)
     bodies: dict[str, str] = {}
-    for source_path, output_name in collect_rule_sources(
-            agent_meta_root, config.get("platforms", []), config=config):
-        rule_stem = Path(output_name).stem
+    for source in collect_rule_sources(
+            agent_meta_root, config.get("platforms", []), config=config,
+            project_root=project_root):
+        rule_stem = Path(source.output_name).stem
         opts = options.get(rule_stem, {})
         if provider_opts_skip(opts, provider):
             continue
@@ -674,9 +1292,8 @@ def render_skill_channel_bodies(
         if not rule_opts_lazy_channel(opts):
             continue
 
-        layer = source_path.parts[-2]
-        rel_source = f"rules/{layer}/{source_path.name}"
-        content = source_path.read_text(encoding="utf-8")
+        rel_source = f"rules/{source.layer}/{source.output_name}"
+        content = source.read_text(encoding="utf-8")
         content = substitute(content, merged_vars, rel_source, log)
         content = strip_inactive_conditional_blocks(content, merged_vars)
         bodies[rule_stem] = build_skill_frontmatter(
@@ -731,6 +1348,7 @@ def sync_embedded_rule_files(
 
     sources = collect_rule_sources(
         agent_meta_root, config.get("platforms", []), config=config,
+        project_root=project_root,
     )
     if not sources:
         return
@@ -739,20 +1357,19 @@ def sync_embedded_rule_files(
         agent_meta_root, project_root, config, provider, provider_config,
         variables, log, active_set=active_set,
     )
-    all_rule_stems = {Path(output_name).stem for _, output_name in sources}
+    all_rule_stems = {Path(source.output_name).stem for source in sources}
 
     skills_target_dir = project_root / skills_dir_rel
     if not dry_run:
         skills_target_dir.mkdir(parents=True, exist_ok=True)
 
     now_managed_skill_rules: set[str] = set()
-    for source_path, output_name in sources:
-        rule_stem = Path(output_name).stem
+    for source in sources:
+        rule_stem = Path(source.output_name).stem
         text = bodies.get(rule_stem)
         if text is None:
             continue
-        layer = source_path.parts[-2]
-        src_label = f"rules/{layer}/{source_path.name}"
+        src_label = f"rules/{source.layer}/{source.output_name}"
         now_managed_skill_rules.add(rule_stem)
         write_skill_channel_text(
             rule_stem, text, skills_target_dir, project_root, log, dry_run,
@@ -783,7 +1400,7 @@ def sync_rules(
     provider: str = "Claude",
     provider_config: dict | None = None,
     active_set,
-):
+) -> int:
     """Copy rule files from agent-meta/rules/ layers to <rules_dir>/ in the project.
 
     Layer priority (highest wins for same output filename):
@@ -801,6 +1418,13 @@ def sync_rules(
     Stale agent-meta-managed rules (tracked in <rules_dir>/.agent-meta-managed) are removed.
     channel: skill rules share <skills_dir>/.agent-meta-managed with the external-skill
     sync (scripts/lib/skills.py) via merge-mode writes — see skill_channel.py.
+
+    A foreign (unmanaged) target file of the same name is never overwritten
+    (F-20, #1349): the rule is skipped for THIS provider only, an ERROR is
+    recorded and the other providers keep writing. Returns the number of such
+    provider errors (0 = clean); the caller aggregates the values across all
+    providers and exits 1 when the sum is non-zero. ``--check`` exits 1 through
+    the recorded ERROR in ``log.errors``.
     """
     from .platform import substitute_platform
 
@@ -811,10 +1435,12 @@ def sync_rules(
     )
 
     platforms = config.get("platforms", [])
-    sources = collect_rule_sources(agent_meta_root, platforms, config=config)
+    sources = collect_rule_sources(
+        agent_meta_root, platforms, config=config, project_root=project_root,
+    )
 
     if not sources:
-        return
+        return 0
 
     rule_options = resolve_rules(config, agent_meta_root)
 
@@ -849,6 +1475,7 @@ def sync_rules(
         previously_managed = set()
 
     now_managed: set[str] = set()
+    ownership_errors = 0
 
     if not dry_run:
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -857,7 +1484,7 @@ def sync_rules(
     # post-loop stale-cleanup below is correct even on a run where nothing
     # is currently flagged (e.g. rules-preset just switched away from a
     # preset that used channel: skill).
-    all_rule_stems = {Path(output_name).stem for _, output_name in sources}
+    all_rule_stems = {Path(source.output_name).stem for source in sources}
     supports_skill_channel = provider_supports_skill_channel(provider, pc)
     skills_dir_rel = pc.get("skills_dir")
     skills_target_dir = (project_root / skills_dir_rel) if (skills_dir_rel and supports_skill_channel) else None
@@ -876,15 +1503,15 @@ def sync_rules(
                 lazy_skill_stems(agent_meta_root, project_root, config, provider, caps))
         return _available_cache[0]
 
-    for source_path, output_name in sources:
-        rule_stem = Path(output_name).stem
+    for source in sources:
+        rule_stem = Path(source.output_name).stem
         opts = rule_options.get(rule_stem, {})
 
         # Native rule files may require a mandatory suffix that replaces the
         # default `.md` (Copilot `.instructions.md`, IC-15 Nr. 3 / AC-14).
-        target_name = output_name
-        if rules_required_suffix and output_name.endswith(".md"):
-            target_name = output_name[: -len(".md")] + rules_required_suffix
+        target_name = source.output_name
+        if rules_required_suffix and source.output_name.endswith(".md"):
+            target_name = source.output_name[: -len(".md")] + rules_required_suffix
 
         # Provider-aware: skip rule entirely when the rule opts out for this
         # provider (`<provider-lowercase>: skip` in rules-presets.yaml), issue #735.
@@ -893,10 +1520,9 @@ def sync_rules(
                      f"rules-preset: {provider.lower()}: skip for '{rule_stem}'")
             continue
 
-        source_content = source_path.read_text(encoding="utf-8")
-        layer = source_path.parts[-2]
-        rel_source = f"rules/{layer}/{source_path.name}"
-        src_label = f"rules/{layer}/{source_path.name}"
+        source_content = source.read_text(encoding="utf-8")
+        rel_source = f"rules/{source.layer}/{source.output_name}"
+        src_label = f"rules/{source.layer}/{source.output_name}"
 
         source_content = substitute(source_content, merged_vars, rel_source, log)
         source_content = strip_inactive_conditional_blocks(source_content, merged_vars)
@@ -906,14 +1532,24 @@ def sync_rules(
 
         # IC-15 Nr. 12: lazy-skill tables list only skills this sync writes for
         # the provider; a table without any existing skill drops the rule
-        # (stale cleanup below removes a previously written copy).
+        # (stale cleanup below removes a previously written copy). A PROJECT
+        # rule is never dropped: its content is user-owned, so the original
+        # stays embedded and a warning names the unresolvable table (F-15).
         if has_skill_table(source_content):
             filtered = filter_skill_tables(source_content, _available_skills())
             if filtered is None:
-                log.skip(str((target_dir / target_name).relative_to(project_root)),
-                         "lazy-skill table names no existing skill for this provider")
-                continue
-            source_content = filtered
+                if source.layer == "3-project":
+                    log.warning(
+                        f"project-rule '{rule_stem}': lazy-skill table names no "
+                        f"existing skill for {provider} -- keeping the original "
+                        f"content"
+                    )
+                else:
+                    log.skip(str((target_dir / target_name).relative_to(project_root)),
+                             "lazy-skill table names no existing skill for this provider")
+                    continue
+            else:
+                source_content = filtered
 
         # channel: skill — render into skills_dir instead of rules_dir, for
         # providers with real Skill lazy-loading support. Deliberately NOT
@@ -929,6 +1565,22 @@ def sync_rules(
             continue
 
         target_path = safe_path(target_dir, target_name)
+
+        # F-20 (#1349): a target file this run does not own is never
+        # overwritten. Ownership is the managed index read above -- a file
+        # that exists but is not tracked there belongs to the project/user.
+        # ERROR + skip for THIS provider only; the caller aggregates the
+        # returned code across providers and exits 1 at the end.
+        if target_path.exists() and target_name not in previously_managed:
+            rel_out = str(target_path.relative_to(project_root))
+            log.error(
+                rel_out,
+                f"foreign file exists and is not managed -- rule '{rule_stem}' "
+                f"is skipped for {provider} and never overwritten",
+            )
+            log.skip(rel_out, "foreign target file in provider rules directory")
+            ownership_errors += 1
+            continue
 
         # IC-15 Nr. 10 / AC-10 (F-14): a provider that declares the
         # `rules-always-apply` capability (only Continue honours the flag)
@@ -994,6 +1646,8 @@ def sync_rules(
     # (including the empty set), so a removed preset/rule can no longer strand
     # a stale index entry. write_managed_index() is a no-op only for dry_run.
     write_managed_index(managed_index_path, now_managed, dry_run)
+
+    return 1 if ownership_errors else 0
 
 
 def load_speech_rule_text(agent_meta_root: Path, config: dict, log: SyncLog) -> Optional[str]:

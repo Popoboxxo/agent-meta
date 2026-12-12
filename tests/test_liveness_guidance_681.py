@@ -171,7 +171,12 @@ def _project_config() -> dict:
 
 
 def _rule_names(config: dict) -> set:
-    return {name for _src, name in collect_rule_sources(REPO_ROOT, [], config=config)}
+    return {
+        source.output_name
+        for source in collect_rule_sources(
+            REPO_ROOT, [], config=config, project_root=REPO_ROOT,
+        )
+    }
 
 
 def test_ac681_10_registered_as_lazy_skill_in_active_preset():

@@ -2356,6 +2356,8 @@ def build_gate_card(
     config: dict,
     variables: dict,
     log: SyncLog,
+    *,
+    project_root: Path | None = None,
 ) -> str:
     """Render the compact gate card: rule sections extracted verbatim (IC-06).
 
@@ -2364,28 +2366,33 @@ def build_gate_card(
     rules are, so the card is never a hand-maintained copy. A section whose rule
     is missing aborts the sync with ``SyncError``; a missing heading (mode
     without that section) is warned about and the section is omitted.
+
+    ``project_root`` stays optional (m1): direct/test callers omit it and
+    ``agent_meta_root`` stands in; production passes the real root. The
+    fallback is sound only for provider-agnostic inputs (see
+    ``consistency.shared_skills._render_or_skip_unreadable``).
     """
     from .rules import collect_rule_sources
 
     sources = {
-        Path(output_name).stem: source_path
-        for source_path, output_name in collect_rule_sources(
-            agent_meta_root, config.get("platforms", []), config=config
+        Path(source.output_name).stem: source
+        for source in collect_rule_sources(
+            agent_meta_root, config.get("platforms", []), config=config,
+            project_root=project_root or agent_meta_root,
         )
     }
     sections: list[str] = []
     for spec in _load_gate_card_sections(agent_meta_root):
         stem, _sep, heading = spec.partition("#")
-        source_path = sources.get(stem)
-        if source_path is None:
+        source = sources.get(stem)
+        if source is None:
             raise SyncError(
                 f"context.gate-card: rule '{stem}' for section '{spec}' "
                 "(gate_card_sections) not found"
             )
-        layer = source_path.parts[-2]
-        rel_source = f"rules/{layer}/{source_path.name}"
+        rel_source = f"rules/{source.layer}/{source.output_name}"
         content = substitute(
-            source_path.read_text(encoding="utf-8"), variables, rel_source, log
+            source.read_text(encoding="utf-8"), variables, rel_source, log
         )
         content = strip_inactive_conditional_blocks(content, variables)
         section = _extract_rule_section(content, heading)
@@ -2418,7 +2425,8 @@ def _warn_compacted_away_rules(
         ])
         refs = {
             stem for stem, *_ in compact_reference_skill_rules(
-                agent_meta_root, config, variables, log, shared_users
+                agent_meta_root, config, variables, log, shared_users,
+                project_root=project_root,
             )
         }
         skill_stems = frozenset(lazy | refs)
@@ -2515,29 +2523,36 @@ def compact_reference_skill_rules(
     variables: dict,
     log: SyncLog,
     shared_users: list,
+    *,
+    project_root: Path | None = None,
 ) -> list:
     """(stem, reference, opts, rel_source) of rules whose REFERENCE becomes a skill.
 
     Single source for ``sync_compact_reference_skills`` (writer) and the block
     render (pointer line), so every written skill is named and none is missing.
+
+    ``project_root`` is optional for direct/test callers (m1) and falls back to
+    ``agent_meta_root``; production passes the real root. The fallback is only
+    sound for provider-agnostic inputs (see
+    ``consistency.shared_skills._render_or_skip_unreadable``).
     """
     from .rules import collect_rule_sources, provider_opts_skip, resolve_rules
 
     rule_options = resolve_rules(config, agent_meta_root)
     found = []
-    for source_path, output_name in collect_rule_sources(
-        agent_meta_root, config.get("platforms", []), config=config
+    for source in collect_rule_sources(
+        agent_meta_root, config.get("platforms", []), config=config,
+        project_root=project_root or agent_meta_root,
     ):
-        rule_stem = Path(output_name).stem
+        rule_stem = Path(source.output_name).stem
         if not _COMPACT_PLATFORM_RULES.get(rule_stem, {}).get("reference_skill"):
             continue
         opts = rule_options.get(rule_stem, {})
         if all(provider_opts_skip(opts, user) for user in shared_users):
             continue
-        layer = source_path.parts[-2]
-        rel_source = f"rules/{layer}/{source_path.name}"
+        rel_source = f"rules/{source.layer}/{source.output_name}"
         content = substitute(
-            source_path.read_text(encoding="utf-8"), variables, rel_source, log
+            source.read_text(encoding="utf-8"), variables, rel_source, log
         )
         content = strip_inactive_conditional_blocks(content, variables)
         _core, reference = _split_compact_rule(rule_stem, content)
@@ -2608,7 +2623,8 @@ def sync_compact_reference_skills(
     )
     skills_target_dir = project_root / skills_dir_rel
     for rule_stem, reference, opts, rel_source in compact_reference_skill_rules(
-        agent_meta_root, config, variables, log, shared_users
+        agent_meta_root, config, variables, log, shared_users,
+        project_root=project_root,
     ):
         if rule_stem in already_written:
             continue
@@ -2970,7 +2986,12 @@ def _build_managed_block(
     if not has_native_rules:
         rule_options = resolve_rules(config, agent_meta_root)
         platforms = config.get("platforms", [])
-        rule_sources = collect_rule_sources(agent_meta_root, platforms, config=config)
+        rule_sources = collect_rule_sources(
+            agent_meta_root, platforms, config=config,
+            # Optional default for direct/test callers (m1); production passes
+            # the real root. See consistency.shared_skills._render_or_skip_unreadable.
+            project_root=project_root or agent_meta_root,
+        )
 
         # Compact mode (issue #540): embedded MCP/external-tool sections and
         # knowledge hints render in the compressed, pointer-based variant.
@@ -3016,15 +3037,15 @@ def _build_managed_block(
         rules_file_channel = all(reads_rule_skills(c) for c in _sharer_caps.values())
         _available_cache: set | None = None
 
-        for src_path, output_name in rule_sources:
+        for src in rule_sources:
             # Key options by the OUTPUT stem ("admin-ui"), not the raw source
             # stem ("agent-meta-admin-ui"): rules-presets.yaml keys are output
             # names (2-platform prefix stripped by collect_rule_sources), and
             # sync_rules()/compact_embedded_rule() already resolve against the
-            # output stem. The embed loop previously used src_path.stem, which
+            # output stem. The embed loop previously used the path stem, which
             # silently dropped every preset option (channel: skill, embed,
             # per-provider skip) for 2-platform rules (#192 Phase 2 fix).
-            rule_stem = Path(output_name).stem
+            rule_stem = Path(src.output_name).stem
             opts = rule_options.get(rule_stem, {})
             # For a shared context_file, a rule is dropped only when EVERY
             # shared user opts out -- one provider's per-provider "skip" must
@@ -3045,9 +3066,8 @@ def _build_managed_block(
             # note: weak providers keep embedding; the former behaviour of
             # dropping embed:false rules here was silent content loss).
 
-            layer = src_path.parts[-2]
-            rel_source = f"rules/{layer}/{src_path.name}"
-            rule_content = src_path.read_text(encoding="utf-8")
+            rel_source = f"rules/{src.layer}/{src.output_name}"
+            rule_content = src.read_text(encoding="utf-8")
             rule_content = substitute(rule_content, local_vars, rel_source, log)
             rule_content = strip_inactive_conditional_blocks(rule_content, local_vars)
             if _global_compact:
@@ -3070,12 +3090,15 @@ def _build_managed_block(
                             "skills channel for its REFERENCE sections (spec 4.3)"
                         )
                 rule_content = compact_embedded_rule(
-                    Path(output_name).stem, rule_content,
+                    rule_stem, rule_content,
                     profile_compact=_profile_compact,
                     skills_channel=rules_file_channel,
                 )
             # IC-15 Nr. 12: a lazy-skill table lists only skills that exist for
             # EVERY active sharer; a table without any such skill is not embedded.
+            # A PROJECT rule is never dropped (#1349, AC-23): its content is
+            # user-owned, so the original stays embedded and a warning names the
+            # unresolvable table -- mirrors sync_rules().
             if has_skill_table(rule_content):
                 if _available_cache is None:
                     _available_cache = set.intersection(*[
@@ -3084,8 +3107,16 @@ def _build_managed_block(
                     ])
                 filtered = filter_skill_tables(rule_content, _available_cache)
                 if filtered is None:
-                    continue
-                rule_content = filtered
+                    if src.layer == "3-project":
+                        log.warning(
+                            f"project-rule '{rule_stem}': lazy-skill table names no "
+                            f"existing skill for {provider} -- keeping the original "
+                            f"content"
+                        )
+                    else:
+                        continue
+                else:
+                    rule_content = filtered
             embedded_rules.append({"content": rule_content})
         
         try:
@@ -3191,7 +3222,7 @@ def _build_managed_block(
                 ),
             )
         local_vars["GATE_CARD"] = build_gate_card(
-            agent_meta_root, config, local_vars, log
+            agent_meta_root, config, local_vars, log, project_root=project_root,
         )
         _warn_compacted_away_rules(
             agent_meta_root, project_root, config, local_vars, log, provider,

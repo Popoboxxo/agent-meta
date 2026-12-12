@@ -408,7 +408,12 @@ def test_consumer_ratchet(tmp_path, case, extra, required, expected):
     bundle = resolve_spec_plan_bundle(config, root)
 
     # Rule gate: the gated rule must only be delivered when rules-channel is on.
-    names = {name for _src, name in collect_rule_sources(root, [], config=config)}
+    names = {
+        source.output_name
+        for source in collect_rule_sources(
+            root, [], config=config, project_root=root,
+        )
+    }
     assert ("spec-plan-workflow.md" in names) == bundle["rules-channel"]
 
     # Pipeline gating: the conditional stage is only rendered when seed is on.

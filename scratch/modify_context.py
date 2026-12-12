@@ -50,7 +50,8 @@ new_functions = '''def _build_managed_block(
     if not has_native_rules:
         rule_options = resolve_rules(config, agent_meta_root)
         platforms = config.get("platforms", [])
-        rule_sources = collect_rule_sources(agent_meta_root, platforms, config=config)
+        rule_sources = collect_rule_sources(
+            agent_meta_root, platforms, config=config, project_root=agent_meta_root)
         
         embedded_rules = []
         for src_path, _ in rule_sources:

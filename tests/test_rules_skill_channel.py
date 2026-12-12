@@ -12,6 +12,7 @@ from scripts.lib.log import SyncLog
 from scripts.lib.rules import (
     _build_always_apply_frontmatter,
     render_skill_channel_bodies,
+    resolve_rules,
     sync_embedded_rule_files,
     sync_rules,
 )
@@ -63,6 +64,18 @@ def test_resolve_skill_description_falls_back_to_first_body_line():
     assert resolve_skill_description({}, content) == "Fallback text."
 
 
+def test_description_precedence():
+    content = "# Title\n\nFirst body line.\n"
+    # skill-description > description > first body line after the H1.
+    assert resolve_skill_description(
+        {"skill-description": "Skill desc.", "description": "Declared desc."}, content,
+    ) == "Skill desc."
+    assert resolve_skill_description(
+        {"description": "Declared desc."}, content,
+    ) == "Declared desc."
+    assert resolve_skill_description({}, content) == "First body line."
+
+
 # ---------------------------------------------------------------------------
 # provider_supports_skill_channel
 # ---------------------------------------------------------------------------
@@ -108,6 +121,26 @@ def test_build_always_apply_frontmatter_no_description_when_empty():
 # ---------------------------------------------------------------------------
 # sync_rules() — channel: skill routing
 # ---------------------------------------------------------------------------
+
+def test_options_override_replaces_whole_dict(tmp_path):
+    # Project override wins over the preset and REPLACES the whole options
+    # dict (no per-key merge): alwaysApply falls back to the default.
+    agent_meta_root = tmp_path / "agent-meta"
+    _write(
+        agent_meta_root / "config" / "rules-presets.yaml",
+        "presets:\n"
+        "  default:\n"
+        "    house-style:\n"
+        "      channel: skill\n"
+        "      alwaysApply: false\n",
+    )
+
+    resolved = resolve_rules(
+        {"rules": {"house-style": {"channel": "rule"}}}, agent_meta_root,
+    )
+
+    assert resolved["house-style"] == {"channel": "rule"}
+
 
 def test_sync_rules_channel_skill_writes_skill_md_not_rules_dir(tmp_path):
     agent_meta_root = tmp_path / "agent-meta"

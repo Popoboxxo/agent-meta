@@ -84,10 +84,11 @@ def _full_vs_compact(tmp_path, monkeypatch):
     compact, warns = _render_profile(tmp_path, monkeypatch, "compact")
     config = _fixture_config(profile="full", preset="default")
     missing = []
-    for src, out in collect_rule_sources(ROOT, config.get("platforms", []), config=config):
-        h1 = next((ln for ln in src.read_text(encoding="utf-8").splitlines() if ln.startswith("# ")), None)
+    for source in collect_rule_sources(
+            ROOT, config.get("platforms", []), config=config, project_root=tmp_path):
+        h1 = next((ln for ln in source.read_text(encoding="utf-8").splitlines() if ln.startswith("# ")), None)
         if h1 and h1 in full and h1 not in compact:
-            missing.append(Path(out).stem)
+            missing.append(Path(source.output_name).stem)
     ptr = [ln for ln in compact.splitlines() if ln.startswith("Weitere Regeln als Skills:")]
     pointed = {s.strip() for s in ptr[0].split(":", 1)[1].split(",")} if ptr else set()
     return missing, pointed, warns

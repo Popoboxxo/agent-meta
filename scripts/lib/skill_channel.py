@@ -73,12 +73,15 @@ def first_body_line_after_h1(content: str) -> str:
 def resolve_skill_description(opts: dict, content: str) -> str:
     """Resolve a one-line description for a rule.
 
-    Precedence: explicit 'skill-description' option (rules-presets.yaml) >
-    first body line after the rule's H1 heading.
+    Precedence (F-13): explicit 'skill-description' option > declared
+    'description' option > first body line after the rule's H1 heading.
     """
     explicit = (opts.get("skill-description") or "").strip()
     if explicit:
         return explicit
+    declared = (opts.get("description") or "").strip()
+    if declared:
+        return declared
     return first_body_line_after_h1(content)
 
 

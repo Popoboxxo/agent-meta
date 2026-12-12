@@ -16,6 +16,12 @@ gitignore:
   keep:
   - .claude/3-project/
   - .gemini/rules/test-scope.md
+rules:
+  house-style:
+    text: |
+      # House Style
+
+      Kept project rule for the ancestor-keep dedupe (#1349).
 project:
   name: scenario-gitignore-keep
   prefix: s74

@@ -109,6 +109,9 @@ def _run_per_provider(
 
     def _rules_spy(agent_meta_root, project_root, config, log, dry_run, **kwargs):
         captured["variables"] = dict(kwargs.get("variables") or {})
+        # sync_rules() returns int (provider error count, rules.py:1403); the
+        # per-provider stage aggregates it with ``+=`` (sync_pipeline.py:1752).
+        return 0
 
     monkeypatch.setattr(sync_pipeline, "sync_rules", _rules_spy)
     monkeypatch.setattr(sync_pipeline, "sync_speech_mode", lambda *a, **k: None)
