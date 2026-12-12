@@ -380,3 +380,19 @@ golden body was edited). Only the derived AC-T4 fixture-tree digest and
 `_GOLDEN_CORPUS_SHA256` advance to the merged bytes. Frozen meta tokens, the
 `{{PYTEST_BASETEMP}}` token, `model:` pins, the normalization table and
 `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or whitelist was weakened.
+
+## Diff manifest — #1549 dispatch verification rebaseline (2026-12-12)
+
+**Reason:** #1549 documents the dispatch-verification, follow-up and bounded-wait
+obligations in `rules/1-generic/worker-liveness.md`; the orchestrator template
+(8.17.0 -> 8.18.0) carries them as one dispatch-mechanics paragraph. Exactly one
+golden changed, `orchestrator.md`: the two frontmatter pins (`version:`,
+`generated-from: …@8.18.0`) plus that one paragraph. `compact-golden` and the
+three equality-compared `topology-golden/orchestrator.*` goldens were re-pinned
+for the same template change; the masked-baseline topology fixtures keep their
+frozen 8.11.1 pins and strip the paragraph as a post-baseline deviation. Frozen
+meta tokens, the `{{PYTEST_BASETEMP}}` token, `model:` pins, the normalization
+table and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or whitelist was
+weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were
+rebaselined with the same reason.

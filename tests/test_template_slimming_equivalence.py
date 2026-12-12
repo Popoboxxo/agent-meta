@@ -435,6 +435,17 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   No assertion or whitelist was weakened. `_GOLDEN_CORPUS_SHA256` and the AC-T4
   digest were rebaselined with the same reason (diff manifest entry in
   `tests/fixtures/slimming-golden/README.md`).
+* Issue #1549 (dispatch verification): the ``worker-liveness`` rule gains three
+  obligations and the orchestrator template (8.17.0 -> 8.18.0) carries them as
+  one dispatch-mechanics paragraph. One golden changed: ``orchestrator.md`` --
+  the two frontmatter pins plus exactly that paragraph. ``compact-golden`` and
+  the three equality-compared topology-orchestrator goldens were re-pinned for
+  the same template change; the masked-baseline topology fixtures keep their
+  frozen pins and strip the paragraph as a post-baseline deviation.
+  ``_GOLDEN_ROLE_COUNT`` (58) and the normalization table are unchanged. No
+  assertion or whitelist was weakened. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4
+  digest were rebaselined with the same reason (diff manifest entry in
+  ``tests/fixtures/slimming-golden/README.md``).
 
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).

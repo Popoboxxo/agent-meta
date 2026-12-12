@@ -219,3 +219,13 @@ were regenerated via `render_orchestrator`; the diff is exactly the release pins
 untouched; the tests strip the topology-independent guide and the tool line as
 post-baseline deviations.
 
+
+Rebaseline (#1549 dispatch verification, 2026-12-12): `agents/1-generic/orchestrator.md`
+8.17.0 -> 8.18.0 adds the dispatch-verification paragraph after the dispatch
+mechanics block. The three equality-compared orchestrator goldens
+(`orchestrator.declared-primary.md`, `orchestrator.declared-subagent.md`,
+`orchestrator.derived-primary.opencode.md`) were re-pinned for the release pins and
+that paragraph; the masked-baseline comparisons
+(`orchestrator.unset-derived-subagent.*`) keep their frozen 8.11.1 pins and strip
+the paragraph as a post-baseline deviation (`_UNCONDITIONAL_AFTER_BASELINE_1549`
+in the two test modules). `schema-property-paths.json` is unchanged.
