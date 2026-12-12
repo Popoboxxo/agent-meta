@@ -1413,7 +1413,7 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
 
 - Ask-user tool (#1113) version bump (``2.0.0-beta.14`` -> ``2.0.0-beta.15``):
   the VERSION bump changes only the embedded ``AGENT_META_VERSION`` strings.
-  **82 of 1242 hashes moved; 0 added/removed** -- the per-provider agent
+  **91 of 1242 hashes moved; 0 added/removed** -- the per-provider agent
   artifacts whose templates embed the version, the entry files
   (``AGENTS.md`` for Gemini/Opencode/Codex/ZCode/KimiCode/Mammouth,
   ``CLAUDE.md``, ``copilot-instructions.md``, ``.continue/config.yaml``) and

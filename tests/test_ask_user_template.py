@@ -54,13 +54,13 @@ def _guide():
     return section[section.index(_POLICY_END) + len(_POLICY_END):]
 
 
-def _render_guide(tool="false", relay="true", **extra):
+def _render_guide(tool="false", relay="true", background="true", **extra):
     variables = {
         "ASK_USER_TOOL_ENABLED": tool,
         "ASK_USER_RELAY_ENABLED": relay,
         # Always set in a real provider render; needed so the nested
         # hand-back gate inside the relay paragraph resolves.
-        "SUBAGENT_BACKGROUND_ALWAYS": "true",
+        "SUBAGENT_BACKGROUND_ALWAYS": background,
         **extra,
     }
     return strip_inactive_conditional_blocks(_guide(), variables)
@@ -139,11 +139,21 @@ def test_policy_and_capability_are_independent():
 
 
 def test_relay_block_requires_waiting_handoff():
-    relay = _render_guide(tool="false", relay="true")
+    # Background-dispatch providers stream reports as later turns, so the
+    # relay block ends the turn with a waiting handback (AC-1176-2).
+    relay = _render_guide(tool="false", relay="true", background="true")
 
     assert "HANDOFF_STATE: waiting" in relay
     assert "Nie im selben Turn auf eine Antwort warten" in relay
     assert "kein Polling" in relay
+
+    # Synchronous providers have no report stream: the relay block is the
+    # final answer and must NOT claim a waiting handback (issue #506).
+    sync_relay = _render_guide(tool="false", relay="true", background="false")
+
+    assert "HANDOFF_STATE: waiting" not in sync_relay
+    assert "Der Relay-Block beendet den Turn" in sync_relay
+    assert "Nie im selben Turn auf eine Antwort warten" in sync_relay
 
 
 def test_envelope_invariant_preserved():

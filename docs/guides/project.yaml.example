@@ -23,7 +23,7 @@ orchestrator:
   #                         offers a native question tool is the separate capability
   #                         `ask_user_tool` (see docs/providers/multi-provider.md).
   #                         Both share the Mode line in agents/1-generic/orchestrator.md
-  #                         (R5 anchor `orchestrator.md:22`) — the line shows this policy
+  #                         (R5 anchor `orchestrator.md:23`) — the line shows this policy
   #                         value, never the capability.
   unknown-fallback:
     meta-feedback: true

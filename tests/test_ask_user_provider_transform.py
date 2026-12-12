@@ -39,6 +39,11 @@ _AGENT_CONTENT = (
 )
 
 _CAPABLE = ("Claude", "Opencode", "Gemini")
+_PROVIDERS = (
+    "Claude", "Opencode", "Gemini", "Continue", "Copilot",
+    "Mammouth", "Codex", "ZCode", "KimiCode",
+)
+_INCAPABLE = tuple(p for p in _PROVIDERS if p not in _CAPABLE)
 _MODES = ("keep", "skip", "filter", "map", "remove")
 _CAPABILITIES = load_provider_capabilities(REPO_ROOT)
 
@@ -93,14 +98,17 @@ def _ask_user_warnings(log: SyncLog) -> list:
 
 # --- AU-08: silent capability strip ------------------------------------------
 
+@pytest.mark.parametrize("provider", _INCAPABLE)
 @pytest.mark.parametrize("mode", _MODES)
-def test_ask_user_strip_matrix(mode):
+def test_ask_user_strip_matrix(provider, mode):
     """A false-capability provider loses the token in every tools mode, silently."""
-    text, log = _render("KimiCode", mode=mode)
+    text, log = _render(provider, mode=mode)
 
-    assert "AskUserQuestion" not in _tool_names(text), (
-        f"tools mode {mode!r} leaked the ask-user token to a provider "
-        "without the ask_user_tool capability"
+    # Text-level: Codex renders TOML without a frontmatter tools field, so the
+    # token must be gone from the whole render, not only from a tools list.
+    assert "AskUserQuestion" not in text, (
+        f"{provider}: tools mode {mode!r} leaked the ask-user token to a "
+        "provider without the ask_user_tool capability"
     )
     assert not _ask_user_warnings(log), (
         "the capability strip must be silent (no WARNING for a "
@@ -109,16 +117,20 @@ def test_ask_user_strip_matrix(mode):
 
 
 @pytest.mark.parametrize("provider", _CAPABLE)
-def test_ask_user_token_kept_for_capable_provider(provider):
+@pytest.mark.parametrize("mode", _MODES)
+def test_ask_user_token_kept_for_capable_provider(provider, mode):
     """A true-capability provider keeps the token on its native surface."""
-    text, log = _render(provider)
+    text, log = _render(provider, mode=mode)
 
     assert not _ask_user_warnings(log), log.warnings
     if provider == "Opencode":
         # Opencode renders a permission map, not a tools list; the native
         # mapping is asserted by
         # test_opencode_permission_maps_ask_user_question_to_question.
-        assert "permission:" in text
+        assert _frontmatter(text).get("permission", {}).get("question") == "allow"
+    elif mode == "remove":
+        # remove drops the whole tools field, capability or not.
+        assert _tool_names(text) == []
     else:
         assert "AskUserQuestion" in _tool_names(text)
 
@@ -157,6 +169,12 @@ def test_antigravity_surface_stays_live_open():
     names = _tool_names(_gemini("antigravity"))
 
     assert "ask_user" not in names
+    # Pins the current behavior: the canonical token survives untranslated on
+    # the unverified surface (no tool-name-map entry). The guide degrades to
+    # the relay at runtime; stripping the token would need surface-aware
+    # capability resolution, which contradicts the provider-wide OQ-3a
+    # default. Revisit with the #860 probe.
+    assert "AskUserQuestion" in names
     # The capability is provider-wide (OQ-3 default a); only the unverified
     # surface degrades to the relay at runtime.
     assert _CAPABILITIES["Gemini"]["ask_user_tool"] is True

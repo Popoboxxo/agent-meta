@@ -20,6 +20,7 @@ from .artifact_validate import (
     validate_artifact,
     validate_mcp_document,
 )
+from .ask_user import MAX_OPTIONS as ASK_USER_MAX_OPTIONS
 from .consistency.report import Finding, Severity
 from .frontmatter import (
     AGENTS_DIR,
@@ -858,7 +859,7 @@ def _build_provider_vars(
         # (degradation path). Name and limit come from provider-tools.yaml.
         'ASK_USER_TOOL_ENABLED': 'true' if _ds_engine.has_ask_user_tool(provider) else 'false',
         'ASK_USER_TOOL_NAME': _ask_user_entry.get('name') or '',
-        'ASK_USER_MAX_OPTIONS': str(min(5, _ask_user_max)),
+        'ASK_USER_MAX_OPTIONS': str(min(ASK_USER_MAX_OPTIONS, _ask_user_max)),
         'ASK_USER_RELAY_ENABLED': 'true',
         # SUBAGENT_BACKGROUND_ALWAYS (issue #1414): capability flag
         # ``subagent-background: always`` -> dispatch never blocks, reports

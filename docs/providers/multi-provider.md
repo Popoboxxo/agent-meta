@@ -111,8 +111,13 @@ Degradationsregeln:
   Template versucht es dort nie, sondern nutzt sofort den Relay-Block.
 - Ein fehlgeschlagener, verweigerter, auto-dismissed oder leerer nativer Aufruf führt zu
   genau **einer** Degradation: kein Retry, kein Warten, kein Polling, keine erfundene Antwort.
-- Der Relay-Block beendet den Turn mit `HANDOFF_STATE: waiting`; die Antwort kommt als neue
-  Nutzer-Nachricht.
+- Der Relay-Block beendet den Turn; die Antwort kommt als neue Nutzer-Nachricht. Nur bei
+  Background-Dispatch-Providern endet der Turn mit `HANDOFF_STATE: waiting` (AC-1176-2);
+  synchron ist der Relay-Block die Turn-Antwort ohne Waiting-Platzhalter (#506).
+- **Antigravity-Surface (OQ-4):** Der unverifizierte Toolname bleibt als kanonischer Token
+  `AskUserQuestion` im Frontmatter (Capability ist provider-weit, OQ-3a); die Laufzeit nutzt
+  bis zur #860-Probe den Relay als Default. Gepinnt durch
+  `test_antigravity_surface_stays_live_open`.
 - `multi_select`/`free_text` sind `true` | `false` | `null` (unbekannt): `false` degradiert
   das Feld auf `false` und nennt die Einschränkung im Fragetext; `null` wird versucht und bei
   Tool-Fehler einmal degradiert.

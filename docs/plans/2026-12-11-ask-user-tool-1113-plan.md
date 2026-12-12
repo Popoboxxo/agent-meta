@@ -1,7 +1,7 @@
 # Ask-User Tool (#1113) Implementation Plan
 
 > Status: complete (2026-12-11)
-> Branch: `feat/spec-1113-1349`
+> Branch: `feat/ask-user-tool-1113`
 > Rev.: 1 (2026-12-11) · gegen Spec Rev. 2 (`Status: APPROVED (2026-12-11)`)
 
 **Goal:** Den provider-neutralen Ask-User-Vertrag umsetzen: `ask_user_tool`-Capability mit Provider-Mapping, vier gegatete Template-Flags, zwei getrennte Guide-Absätze hinter der unveränderten §11-Policy, das reine Frage-Modul `scripts/lib/ask_user.py` und ein stummer, modus-unabhängiger Capability-Strip.
@@ -19,7 +19,7 @@
 - **OQ-3** (provider-weit oder surface-/rollenabhängig): Default (a) — provider-weit mit dokumentierter Degradation: Subagent-Position versucht das native Tool nie, unverifizierte Surface nutzt Relay.
 - **OQ-4** (Antigravity `ask_user`): Default (a) — Relay bis zur #860-Probe; Surface bleibt `[LIVE-OFFEN]`.
 
-**Re-Review-Rest (MINOR/NIT) als verbindliche Task-Inhalte:** Header Pflicht und max. 12 Zeichen (M3) → AU-05/AU-06/AU-07; genau eine Abort-Repräsentation (m3) → AU-05/AU-06; 500/80/200 als Design-Limits (m4) → AU-05; `max_options`-Fallback 4 (m1) → AU-01/AU-03; `true|false|null`-Semantik für `multi_select`/`free_text` (m2) → AU-01/AU-05; `ask_user_tool` in `_EXCLUDED_TOOLS_KEYS` (n3) → AU-04; R5-Anker `orchestrator.md:22` (n1) → AU-12.
+**Re-Review-Rest (MINOR/NIT) als verbindliche Task-Inhalte:** Header Pflicht und max. 12 Zeichen (M3) → AU-05/AU-06/AU-07; genau eine Abort-Repräsentation (m3) → AU-05/AU-06; 500/80/200 als Design-Limits (m4) → AU-05; `max_options`-Fallback 4 (m1) → AU-01/AU-03; `true|false|null`-Semantik für `multi_select`/`free_text` (m2) → AU-01/AU-05; `ask_user_tool` in `_EXCLUDED_TOOLS_KEYS` (n3) → AU-04; R5-Anker `orchestrator.md:23` (n1) → AU-12.
 
 ## Global Constraints
 
@@ -185,7 +185,7 @@ pipeline_stages:
 
 **Files:** Modify `agents/1-generic/orchestrator.md`; Create `tests/test_ask_user_template.py`
 **Interfaces:**
-- Produces: Frontmatter-Tool `AskUserQuestion`; zwei getrennt gegatete Absätze nach der §11-Liste: Native-Schritt an `ASK_USER_TOOL_ENABLED` (Toolname, Optionslimit, Einmal-Degradation), Relay/Prosa-Guide an `ASK_USER_RELAY_ENABLED` (kanonisches Objekt, Relay-Format, Prosa als LAST RESORT, Handoff `HANDOFF_STATE: waiting`).
+- Produces: Frontmatter-Tool `AskUserQuestion`; zwei getrennt gegatete Absätze nach der §11-Liste: Native-Schritt an `ASK_USER_TOOL_ENABLED` (Toolname, Optionslimit, Einmal-Degradation), Relay/Prosa-Guide an `ASK_USER_RELAY_ENABLED` (kanonisches Objekt, Relay-Format, Prosa als LAST RESORT, Handoff `HANDOFF_STATE: waiting` **nur** bei Background-Dispatch (`SUBAGENT_BACKGROUND_ALWAYS`, AC-1176-2); synchron ist der Relay-Block die Turn-Antwort ohne Waiting-Platzhalter, #506).
 - Consumes: Flags aus AU-03; §11-Struktur (`agents/1-generic/orchestrator.md:335-342`); Invariante `**Erfinde keinen Tool-Aufruf.**` (`:108`).
 **Depends on:** AU-03 · **Parallel:** keine
 - [x] Step 1: `test_policy_block_is_byte_identical` schreiben: extrahiert die §11-Liste bis zum Listenende und vergleicht sie mit einer eingefrorenen Baseline-Zeichenkette aus der Spec-Struktur (zwei `{{#if ROLE_META_FEEDBACK_ACTIVE}}`-Branches, kein dritter).
@@ -258,7 +258,7 @@ pipeline_stages:
 - Produces: dokumentierte Trennung Policy/Capability/Relay; Provider-Matrix mit Degradation; Changelog-Eintrag; Versions-Bump.
 - Consumes: finales Verhalten aus AU-01..AU-11.
 **Depends on:** AU-11 · **Parallel:** keine
-- [x] Step 1: `docs/guides/project.yaml.example` um einen Kommentar ergänzen: `ask-user` unter `unknown-fallback` ist Policy, nicht die native Tool-Capability; R5-Anker nennt `orchestrator.md:22`.
+- [x] Step 1: `docs/guides/project.yaml.example` um einen Kommentar ergänzen: `ask-user` unter `unknown-fallback` ist Policy, nicht die native Tool-Capability; R5-Anker nennt `orchestrator.md:23`.
 - [x] Step 2: `docs/providers/multi-provider.md` um die Matrix aus Spec §3 ergänzen (drei true-Provider mit Degradation, KimiCode false trotz Katalog, Antigravity `[LIVE-OFFEN]` mit Relay-Default, Subagent-Position sofort Relay).
 - [x] Step 3: `CHANGELOG.md`-Eintrag unter Unreleased; `VERSION` per `conventions`-Skill bumpen; `AGENTS.md`/`CLAUDE.md` über `python scripts/sync.py` regenerieren.
 - [x] Step 4: `docs/INDEX.md` um den Plan-Eintrag ergänzen.
@@ -302,3 +302,15 @@ pipeline_stages:
 
 **Self-Review-Ergebnis:** Jedes AC hat mindestens einen Task und einen exakt benannten Test. Jeder Task nennt Dateien, Symbole und Commit-Message. Die Ownership-Ketten sind disjunkt gehalten: `delegation_syntax.py` AU-02, `provider_transform.py` AU-08 → AU-09, Golden-Dateien nur AU-10, Szenario-Dateien nur AU-11. Die vier OQ-Defaults und die MINOR/NIT-Restpunkte sind den Tasks oben zugeordnet.
 Am 2026-12-11 gegen den Branch-Stand verifiziert: alle 24 oben benannten Tests existieren exakt und laufen grün (71 passed im AU-13-Set); AC-14 ist doku-only und durch den `docs/INDEX.md`-Eintrag sowie die Matrix in `docs/providers/multi-provider.md` erfüllt.
+
+### Review-Fixes (2026-12-12)
+
+Code-Review (CHANGES_REQUESTED) auf dem Branch abgearbeitet:
+
+- **B-1**: `compact-golden`-Tree-Digest über `python3 scripts/rebaseline.py --steps digests` neu gepinnt (der AU-12-Versionsstamp änderte `compact-golden/agents-managed.md`); der Rebaseline-Kommentar behauptete fälschlich „unchanged" und nennt jetzt 91 statt 82 bewegte Hashes.
+- **M-1**: AC-15/REQ-18 gilt nur für Background-Dispatch-Provider: `HANDOFF_STATE: waiting` hängt an `SUBAGENT_BACKGROUND_ALWAYS` (AC-1176-2). Der Test prüft jetzt beide Provider-Realitäten (Flag `true` und `false`) statt nur forced-true.
+- **M-2**: Antigravity-Surface behält den kanonischen Token bewusst (provider-weite Capability, OQ-3a); das Verhalten ist explizit gepinnt (`test_antigravity_surface_stays_live_open`) und als OQ-4-Notiz in `docs/providers/multi-provider.md` dokumentiert. Ein Strip bräuchte surface-abhängige Capability-Auflösung und widerspräche dem provider-weiten Default vor der #860-Probe.
+- **M-3**: R5-Anker auf `agents/1-generic/orchestrator.md:23` korrigiert (Guide-Beispiel und Plan).
+- **M-4**: Strip-Matrix auf alle neun Provider × fünf Tools-Modi erweitert; Codex rendert TOML ohne Frontmatter und wird auf Textebene geprüft.
+- **M-5**: `ASK_USER_MAX_OPTIONS` nutzt `MAX_OPTIONS` aus `scripts/lib/ask_user.py` statt des Literals `5`.
+- **NITs**: 91-Hash-Wortlaut in `tests/test_ac01_render_identity.py`, Szenario-Config auf `2.0.0-beta.15`, Branch-Name im Plan.
