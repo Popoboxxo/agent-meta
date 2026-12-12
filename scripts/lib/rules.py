@@ -1,6 +1,7 @@
 """Rules layer: collect, sync, speech-mode, create."""
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import sys
@@ -9,9 +10,10 @@ from typing import Optional
 from pathlib import Path
 
 from .frontmatter import _split_frontmatter
-from .io import _load_yaml_or_json, safe_path, write_checked
+from .io import _load_yaml_or_json, record_pending, safe_path, write_checked
 from .log import SyncLog
 from .rule_index import (
+    MANAGED_INDEX_FILENAME,
     cleanup_stale_managed_files,
     read_managed_index,
     write_managed_index,
@@ -665,6 +667,108 @@ def validate_project_rules(
             name, declaration, project_root, namespace, managed,
         ))
     return errors
+
+
+def _project_rule_sha256(content: str) -> str:
+    """SHA-256 of one project rule's content (UTF-8) -- the drift identity."""
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def _materialized_sha256(path: Path) -> str | None:
+    """SHA-256 of a materialized file, or None when it is missing/unreadable."""
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def sync_project_rules(
+    project_root: Path,
+    rules: list[ProjectRule],
+    log: SyncLog,
+    dry_run: bool,
+) -> None:
+    """Materialize resolved project rules as managed artifacts (#1349, IC-4).
+
+    Writes ``<PROJECT_RULES_DIR>/<name>.md`` for every resolved declaration and
+    tracks them in the directory's ``.agent-meta-managed`` index. The
+    materialization is a managed artifact/cache, never the source: the
+    distribution reads the resolved declaration list (or this index), never a
+    glob over the directory, and foreign files are never distributed.
+
+    Idempotent by CONTENT: the drift decision compares SHA-256 hashes, never
+    mtimes (the index is rewritten every run). In a dry run nothing is
+    written; would-be writes and the would-be index go through
+    ``record_pending`` (#1475) and an action line is logged, so ``--check``
+    reports a declaration without a materialized file (or with a divergent
+    hash) as drift. Files that were managed before but are no longer declared
+    are removed; foreign files are never touched and produce a warning.
+    """
+    target_dir = project_root / PROJECT_RULES_DIR
+    index_path = target_dir / MANAGED_INDEX_FILENAME
+
+    # No declaration and no materialization yet: leave the tree untouched, so
+    # a project without project rules keeps byte-identical output (AC-11).
+    if not rules and not target_dir.exists():
+        return
+
+    try:
+        previously_managed = read_managed_index(index_path)
+    except (OSError, UnicodeDecodeError) as exc:
+        log.warning(
+            f"project-rules: managed index '{index_path}' is unreadable "
+            f"({type(exc).__name__}: {exc}) -- treating as empty (fail-closed)"
+        )
+        previously_managed = set()
+
+    now_managed: set[str] = set()
+    if not dry_run:
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+    for rule in rules:
+        target_name = f"{rule.name}.md"
+        target_path = safe_path(target_dir, target_name)
+        rel_out = str(target_path.relative_to(project_root))
+        src_label = f"project rule '{rule.name}' ({rule.origin})"
+        now_managed.add(target_name)
+
+        if _materialized_sha256(target_path) == _project_rule_sha256(rule.content):
+            log.note_unchanged(rel_out)
+            continue
+        if dry_run:
+            record_pending(target_path, rule.content)
+            log.action("WRITE", rel_out, src_label)
+        elif write_checked(target_path, rule.content, log, src_label, dry_run=False):
+            log.action("WRITE", rel_out, src_label)
+        else:
+            log.note_unchanged(rel_out)
+
+    cleanup_stale_managed_files(
+        target_dir, project_root, previously_managed, now_managed,
+        log, dry_run, "project rule no longer declared",
+    )
+
+    # Foreign files are neither distributed nor deleted -- but staying silent
+    # would hide that they are not covered by the managed index.
+    foreign: list[str] = []
+    if target_dir.is_dir():
+        for path in sorted(target_dir.glob("*.md")):
+            if path.name in now_managed or path.name in previously_managed:
+                continue
+            foreign.append(path.name)
+    if foreign:
+        log.warning(
+            f"project-rules: foreign file(s) in '{PROJECT_RULES_DIR}' are not "
+            f"managed and are never distributed: {', '.join(foreign)}"
+        )
+        if not rules:
+            log.warning(
+                f"project-rules: no project rule is declared anymore -- the "
+                f"gitignore keep protection for '{PROJECT_RULES_DIR}' ends; "
+                f"foreign file(s) stay on disk: {', '.join(foreign)}"
+            )
+
+    write_managed_index(index_path, now_managed, dry_run)
 
 
 def _merged_rule_vars(

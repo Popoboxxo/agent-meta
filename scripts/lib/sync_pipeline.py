@@ -1590,6 +1590,16 @@ def _sync_stage_per_provider(
     ):
         log.warning(_line)
 
+    # Project-owned rules (#1349, IC-4): materialize the resolved declarations
+    # as managed artifacts BEFORE the first channel write -- every provider
+    # below distributes from the declaration list, and --check sees a
+    # missing/divergent materialization as drift through the dry-run actions.
+    from lib.rules import resolve_project_rules, sync_project_rules
+
+    sync_project_rules(
+        project_root, resolve_project_rules(config, project_root), log, args.dry_run,
+    )
+
     for provider in providers:
         pc = provider_config[provider]
         if not is_provider_active(config, provider):

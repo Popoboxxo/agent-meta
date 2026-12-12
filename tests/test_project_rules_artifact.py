@@ -6,14 +6,46 @@ managed artifact under ``.claude/3-project/rules/`` (spec
 SPEC-project-owned-rules-2026-12-11).
 """
 
+import hashlib
 from pathlib import Path
 
-from lib.rules import resolve_project_rules
+from lib import io as io_mod
+from lib.log import SyncLog
+from lib.rules import (
+    PROJECT_RULES_DIR,
+    ProjectRule,
+    resolve_project_rules,
+    sync_project_rules,
+)
 
 
 def _write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
+
+
+def _rule(name: str, content: str, **options) -> ProjectRule:
+    return ProjectRule(name=name, content=content, origin="text", options=options)
+
+
+def _rules_dir(project_root: Path) -> Path:
+    return project_root / PROJECT_RULES_DIR
+
+
+def _index_entries(project_root: Path) -> set[str]:
+    index = _rules_dir(project_root) / ".agent-meta-managed"
+    if not index.exists():
+        return set()
+    return set(index.read_text(encoding="utf-8").split())
+
+
+def _content_hashes(directory: Path) -> dict[str, str]:
+    """SHA-256 per file -- the identity compared across syncs (never mtime)."""
+    return {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(directory.iterdir())
+        if path.is_file()
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -93,3 +125,109 @@ def test_resolve_strips_bom_with_warning(tmp_path, caplog):
     assert any(
         "bom-rule" in record.message for record in caplog.records
     ), "BOM strip must warn and name the rule"
+
+
+# ---------------------------------------------------------------------------
+# PRJ-04 -- materialization, managed index, dry-run/check
+# ---------------------------------------------------------------------------
+
+def test_materializes_rule_and_index(tmp_path):
+    log = SyncLog()
+    sync_project_rules(
+        tmp_path, [_rule("house-style", "# House style\n\nBody.\n")], log,
+        dry_run=False,
+    )
+
+    target = _rules_dir(tmp_path) / "house-style.md"
+    assert target.read_text(encoding="utf-8") == "# House style\n\nBody.\n"
+    assert _index_entries(tmp_path) == {"house-style.md"}
+    assert any("house-style.md" in action for action in log.actions)
+
+
+def test_second_sync_is_hash_identical(tmp_path):
+    rules = [
+        _rule("api-conventions", "# API\n\nNouns.\n"),
+        _rule("house-style", "# House style\n\nBody.\n"),
+    ]
+    sync_project_rules(tmp_path, rules, SyncLog(), dry_run=False)
+    first = _content_hashes(_rules_dir(tmp_path))
+
+    second_log = SyncLog()
+    sync_project_rules(tmp_path, rules, second_log, dry_run=False)
+    second = _content_hashes(_rules_dir(tmp_path))
+
+    assert second == first, "second sync must reproduce identical content hashes"
+    assert second_log.actions == [], "second sync must not rewrite any artifact"
+
+
+def test_stale_managed_file_removed(tmp_path):
+    sync_project_rules(
+        tmp_path, [_rule("keep-me", "# Keep\n"), _rule("drop-me", "# Drop\n")],
+        SyncLog(), dry_run=False,
+    )
+    assert (_rules_dir(tmp_path) / "drop-me.md").exists()
+
+    log = SyncLog()
+    sync_project_rules(tmp_path, [_rule("keep-me", "# Keep\n")], log, dry_run=False)
+
+    assert not (_rules_dir(tmp_path) / "drop-me.md").exists()
+    assert _index_entries(tmp_path) == {"keep-me.md"}
+    assert any("DELETE" in action and "drop-me.md" in action for action in log.actions)
+
+
+def test_foreign_file_untouched_with_warning(tmp_path):
+    foreign = _rules_dir(tmp_path) / "notes.md"
+    _write(foreign, "# Notes\n")
+
+    log = SyncLog()
+    sync_project_rules(tmp_path, [_rule("house-style", "# H\n")], log, dry_run=False)
+
+    assert foreign.read_text(encoding="utf-8") == "# Notes\n"
+    assert "notes.md" not in _index_entries(tmp_path)
+    assert any("notes.md" in warning for warning in log.warnings)
+
+    # Removing the last declaration ends the keep protection -- the foreign
+    # file stays, and the warning says so and names it (AC-21).
+    end_log = SyncLog()
+    sync_project_rules(tmp_path, [], end_log, dry_run=False)
+    assert foreign.exists()
+    assert any(
+        "notes.md" in warning and "keep" in warning.lower()
+        for warning in end_log.warnings
+    ), end_log.warnings
+
+
+def test_dry_run_writes_nothing_but_records_pending(tmp_path):
+    with io_mod.dry_run_overlay() as pending:
+        log = SyncLog()
+        sync_project_rules(
+            tmp_path, [_rule("house-style", "# H\n")], log, dry_run=True,
+        )
+        writes, _removals = io_mod.overlay_snapshot(pending)
+
+    assert not _rules_dir(tmp_path).exists(), "dry run must not write anything"
+    target = (_rules_dir(tmp_path) / "house-style.md").resolve()
+    index = (_rules_dir(tmp_path) / ".agent-meta-managed").resolve()
+    assert writes[target] == "# H\n"
+    assert writes[index] == "house-style.md\n"
+    assert any("house-style.md" in action for action in log.actions)
+
+
+def test_check_reports_declaration_without_file(tmp_path):
+    # A declaration without a materialized file is drift: the dry-run action
+    # line is what makes `sync.py --check` exit 1.
+    log = SyncLog()
+    sync_project_rules(tmp_path, [_rule("house-style", "# H\n")], log, dry_run=True)
+    assert any("house-style.md" in action for action in log.actions)
+
+    # Materialized and unchanged -- no drift.
+    sync_project_rules(tmp_path, [_rule("house-style", "# H\n")], SyncLog(), dry_run=False)
+    clean_log = SyncLog()
+    sync_project_rules(tmp_path, [_rule("house-style", "# H\n")], clean_log, dry_run=True)
+    assert not any("house-style.md" in action for action in clean_log.actions)
+    assert any("house-style.md" in entry for entry in clean_log.unchanged)
+
+    # Changed declaration -- hash divergence is drift again.
+    drift_log = SyncLog()
+    sync_project_rules(tmp_path, [_rule("house-style", "# H v2\n")], drift_log, dry_run=True)
+    assert any("house-style.md" in action for action in drift_log.actions)

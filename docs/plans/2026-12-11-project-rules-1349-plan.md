@@ -144,14 +144,14 @@ pipeline_stages:
 - Produces: `def sync_project_rules(project_root: Path, rules: list[ProjectRule], log, dry_run: bool) -> None`; Managed Index `.agent-meta-managed` im Projekt-Rule-Verzeichnis; SHA-256-Konsistenzprüfung; `record_pending`-Overlay im Dry-Run; Drift-Meldung in `--check`/`--validate`.
 - Consumes: `ProjectRule` (PRJ-01); Index-Muster `rule_index.py:212-220`; `record_pending` (`io.dry_run_overlay`).
 **Depends on:** PRJ-03 · **Parallel:** keine
-- [ ] Step 1: `test_materializes_rule_and_index` schreiben: Datei `<PROJECT_RULES_DIR>/<name>.md` und Index-Eintrag existieren.
-- [ ] Step 2: `test_second_sync_is_hash_identical` schreiben: verglichen werden Inhalt/SHA-256, nicht mtime.
-- [ ] Step 3: `test_stale_managed_file_removed` und `test_foreign_file_untouched_with_warning` schreiben.
-- [ ] Step 4: `test_dry_run_writes_nothing_but_records_pending` und `test_check_reports_declaration_without_file` schreiben.
-- [ ] Step 5: pytest → fail.
-- [ ] Step 6: `sync_project_rules` implementieren; im normalen Sync vor dem ersten Kanal-Write aufrufen.
-- [ ] Step 7: pytest → pass; `python scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 8: Commit `feat: materialize project-owned rules as managed artifacts`.
+- [x] Step 1: `test_materializes_rule_and_index` schreiben: Datei `<PROJECT_RULES_DIR>/<name>.md` und Index-Eintrag existieren.
+- [x] Step 2: `test_second_sync_is_hash_identical` schreiben: verglichen werden Inhalt/SHA-256, nicht mtime.
+- [x] Step 3: `test_stale_managed_file_removed` und `test_foreign_file_untouched_with_warning` schreiben.
+- [x] Step 4: `test_dry_run_writes_nothing_but_records_pending` und `test_check_reports_declaration_without_file` schreiben.
+- [x] Step 5: pytest → fail.
+- [x] Step 6: `sync_project_rules` implementieren; im normalen Sync vor dem ersten Kanal-Write aufrufen.
+- [x] Step 7: pytest → pass; `python scripts/sync.py --dry-run` fehlerfrei.
+- [x] Step 8: Commit `feat: materialize project-owned rules as managed artifacts`.
 
 ### Task PRJ-05: Optionen, Description-Präzedenz und Kanal-Routing
 
