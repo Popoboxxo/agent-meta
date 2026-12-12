@@ -1557,7 +1557,7 @@ def _sync_stage_per_provider(
     platform_vars: dict | None, debug_mode: bool, allow_committed_secrets: bool,
     mcp_gitignore_extras: list, args: argparse.Namespace, log: SyncLog,
     active_set,
-) -> None:
+) -> int:
     """Stage 6: per-provider main loop (pipeline details, agents, Continue
     prompts, rules, MCP, external tools, hooks, commands, snippets,
     external skills).
@@ -1572,6 +1572,10 @@ def _sync_stage_per_provider(
     reused across every active provider's MCP/external-tools/skill-channel
     steps below, instead of each step re-reading and re-parsing it per
     provider.
+
+    Returns the summed provider-rule ownership errors (``sync_rules`` return
+    values, #1349 AC-20): the caller turns a non-zero sum into exit code 1
+    after every provider has had its turn.
     """
     from lib.mcp import load_mcp_registry
     from lib.external_tools import load_external_tools_registry
@@ -1587,6 +1591,10 @@ def _sync_stage_per_provider(
     # act on a managed opencode file per sync run. Created here (never at module
     # level) so no claim leaks into the next run.
     opencode_claimed_files: set[str] = set()
+    # #1349 AC-20: summed provider-rule ownership errors (foreign target file
+    # in a provider rules dir). Returned to the caller, which exits 1 after
+    # every provider had its turn -- the failure must never stay silently green.
+    provider_rule_errors = 0
 
     # D2b grace (data-driven, provider-agnostic): projects that only inherit the
     # strict default get ONE run-level warning while the default flip is inside
@@ -1737,10 +1745,11 @@ def _sync_stage_per_provider(
                                       provider_config=provider_config,
                                       provider=provider, active_set=active_set)
         if pc.get("has_rules", False):
-            sync_rules(agent_meta_root, project_root, config, log, args.dry_run,
-                       platform_vars=platform_vars, variables=provider_variables,
-                       rules_dir=pc.get("rules_dir"), provider=provider,
-                       provider_config=provider_config, active_set=active_set)
+            provider_rule_errors += sync_rules(
+                agent_meta_root, project_root, config, log, args.dry_run,
+                platform_vars=platform_vars, variables=provider_variables,
+                rules_dir=pc.get("rules_dir"), provider=provider,
+                provider_config=provider_config, active_set=active_set)
         # Independent of has_rules: sync_speech_mode skips has_rules:false itself (#1300).
         sync_speech_mode(agent_meta_root, project_root, config, log, args.dry_run,
                          rules_dir=pc.get("rules_dir"), provider_config=pc)
@@ -1957,6 +1966,8 @@ def _sync_stage_per_provider(
             )
         except Exception as exc:  # noqa: BLE001 — a summary must not break sync
             log.debug("topology-summary", f"skipped: {type(exc).__name__}: {exc}")
+
+    return provider_rule_errors
 
 
 def _sync_stage_drift_and_plugins(

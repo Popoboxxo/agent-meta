@@ -489,6 +489,9 @@ class _SyncContext:
         # IC-17: computed once per sync by _build_context; no consumer reads
         # it yet (consumer migration is IC-18, later phase).
         self.active_set = None
+        # #1349 AC-20: summed provider-rule ownership errors from stage 6; the
+        # common tail turns a non-zero value into exit code 1.
+        self.provider_rule_errors = 0
         # Report-only modes (e.g. --audit-config) set this so main() skips the
         # common tail, which writes env.* scripts and sync.log (issue #738).
         self.read_only = False
@@ -2272,12 +2275,14 @@ def _handle_sync(ctx: _SyncContext) -> None:
             _sync_stage_platform_defaults_snapshot(ctx.agent_meta_root, ctx.project_root,
                                                    ctx.platforms, ctx.args, ctx.log)
             # Stage 6: per-provider main loop; mcp_gitignore_extras crosses the
-            # stage boundary by reference.
-            _sync_stage_per_provider(ctx.agent_meta_root, ctx.project_root, config,
-                                     provider_config, providers, ctx.variables,
-                                     platform_vars, debug_mode, allow_committed_secrets,
-                                     mcp_gitignore_extras, ctx.args, ctx.log,
-                                     ctx.active_set)
+            # stage boundary by reference. The returned ownership-error count
+            # (#1349 AC-20) is kept on ctx for the common tail's exit code.
+            ctx.provider_rule_errors = _sync_stage_per_provider(
+                ctx.agent_meta_root, ctx.project_root, config,
+                provider_config, providers, ctx.variables,
+                platform_vars, debug_mode, allow_committed_secrets,
+                mcp_gitignore_extras, ctx.args, ctx.log,
+                ctx.active_set)
             # Stage 7: injection-drift governance + plugin probe.
             _sync_stage_drift_and_plugins(ctx.agent_meta_root, ctx.project_root, config,
                                           provider_config, ctx.args, ctx.log)
@@ -2502,6 +2507,19 @@ def _run_common_tail(ctx: _SyncContext) -> None:
             sys.exit(1)
         print("  i  Provider context files are up to date.")
         sys.exit(0)
+
+    # #1349 AC-20: provider-rule ownership errors (a declared rule skipped
+    # because a foreign target file blocks it) must fail a normal sync too --
+    # not only --check (which exits above via log.errors). Other [ERROR]
+    # lines stay report-only (#1155, D6); this counter is the explicit
+    # exception the spec requires.
+    if getattr(ctx, "provider_rule_errors", 0):
+        print(
+            f"  X  {ctx.provider_rule_errors} provider rule error(s) recorded in "
+            f"{LOGFILE} — a declared rule was not delivered.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     if getattr(args, "fail_on_p0", False) and (log.p0 or log.errors):
         print(f"  X  {len(log.p0)} P0 finding(s), {len(log.errors)} error(s) "

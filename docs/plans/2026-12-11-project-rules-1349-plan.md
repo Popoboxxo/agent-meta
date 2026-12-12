@@ -270,6 +270,7 @@ pipeline_stages:
 
 - **AC-23 im eingebetteten Kanal (Follow-up, gefixt):** `context.py` filterte Lazy-Skill-Tabellen ohne Layer-Wissen; eine Projekt-Rule mit nicht auflösbarer Tabelle konnte im Managed Block still verworfen werden, obwohl `sync_rules()` sie behält. Fix: für `layer == "3-project"` bleibt der Original-Inhalt eingebettet und eine WARNUNG nennt die Rule (Test `test_project_rule_survives_embedded_skill_table_filter`).
 - **PRJ-04 offener Punkt:** `--validate` prüft die semantische Gültigkeit der Deklarationen (IC-3, `validate_project_rules`); Materialisierungs-Drift (Deklaration ohne Managed-Datei oder mit abweichendem SHA-256) meldet `--check` über das Dry-Run-Overlay (`record_pending`). `--validate` materialisiert bewusst nicht und vergleicht das Artefakt nicht.
+- **AC-20 Prozess-Exit (Follow-up, gefixt):** `sync_rules` gab die Zahl der Fremdbesitz-Fehler zurück, aber `sync_pipeline.py`/`cli_commands.py` verwarfen sie — ein normaler Sync blieb Exit 0, obwohl eine deklarierte Rule für einen Provider übersprungen wurde. Fix: `_sync_stage_per_provider` summiert die Rückgaben, `_SyncContext.provider_rule_errors` trägt sie, und der Common Tail beendet nach allen Providern mit Exit 1 (Test `test_process_exits_one_on_provider_error`). `--check` beendet weiterhin 1 über `log.errors`.
 
 ## Self-Review (Spec ↔ Task ↔ Test)
 

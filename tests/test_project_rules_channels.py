@@ -7,6 +7,8 @@ table filter).
 """
 
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -255,6 +257,38 @@ def test_exit_code_one_on_provider_error(tmp_path):
         )
 
     assert exit_code == 1
+
+
+def test_process_exits_one_on_provider_error(tmp_path):
+    """AC-20 at process level: a NORMAL sync must not stay green when a
+    declared rule could not be delivered to one provider (foreign target).
+
+    The unit above only proves the return value; without wiring the count
+    through the pipeline the CLI would still exit 0.
+    """
+    repo_root = Path(__file__).resolve().parents[1]
+    (tmp_path / ".meta-config").mkdir()
+    (tmp_path / ".meta-config" / "project.yaml").write_text(
+        "project:\n  name: t\n  prefix: t\n"
+        "ai-providers: [Claude, Continue]\n"
+        "roles: [orchestrator]\n"
+        "rules:\n"
+        "  house-style:\n"
+        "    text: '# House\\n'\n",
+        encoding="utf-8",
+    )
+    foreign = tmp_path / ".claude" / "rules" / "house-style.md"
+    _write(foreign, "user-owned\n")
+
+    result = subprocess.run(
+        [sys.executable, str(repo_root / "scripts" / "sync.py")],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+
+    assert result.returncode == 1, result.stdout[-2000:] + result.stderr[-2000:]
+    assert foreign.read_text(encoding="utf-8") == "user-owned\n"
+    # The other provider still received the rule (skip is provider-local).
+    assert (tmp_path / ".continue" / "rules" / "house-style.md").exists()
 
 
 # ---------------------------------------------------------------------------
