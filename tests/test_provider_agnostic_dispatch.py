@@ -318,8 +318,8 @@ _LEGACY_PROVIDER_DEFAULT_SITES = frozenset({
     ("hook_plugins.py", "sync_release_gates"),
     ("hook_plugins.py", "sync_hook_lib"),
     ("hooks.py", "sync_hooks"),
-    ("roles.py", "resolve_model"),
-    ("roles.py", "_resolve_model_raw"),
+    ("model_resolution.py", "resolve_model"),
+    ("model_resolution.py", "_resolve_model_raw"),
     ("rules.py", "sync_rules"),
 })
 
