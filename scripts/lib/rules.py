@@ -1,8 +1,10 @@
 """Rules layer: collect, sync, speech-mode, create."""
 from __future__ import annotations
 
+import logging
 import re
 import sys
+from dataclasses import dataclass
 from typing import Optional
 from pathlib import Path
 
@@ -43,8 +45,13 @@ from .skill_channel import yaml_quote as _yaml_quote
 
 RULES_DIR = "rules"
 CLAUDE_RULES_DIR = ".claude/rules"
+# Project-owned rule layer (3-project): the ONE path constant (#1349, F-16).
+# gitignore.py imports it -- never duplicate the string.
+PROJECT_RULES_DIR = ".claude/3-project/rules"
 SPEECH_RULE_FILENAME = "speech-mode.md"
 SPEECH_DIR = "speech"
+
+_logger = logging.getLogger(__name__)
 
 RULES_PRESETS_CONFIG_YAML = "config/rules-presets.yaml"
 
@@ -235,6 +242,89 @@ def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
                     seen[output_name] = f
 
     return [(src, name) for name, src in seen.items()]
+
+
+# ---------------------------------------------------------------------------
+# Project-owned rules (#1349): declaration resolution
+# ---------------------------------------------------------------------------
+
+#: Content keys of a project-rule declaration; ``source``/``path`` are aliases.
+_PROJECT_RULE_CONTENT_KEYS = ("text", "source", "path")
+
+
+@dataclass(frozen=True)
+class ProjectRule:
+    """One resolved ``project.yaml: rules:`` declaration.
+
+    ``name`` is the declaration key and the output stem, ``content`` the
+    resolved body with a guaranteed final newline, ``origin`` one of
+    ``"text"``/``"source:<posix-rel>"``/``"path:<posix-rel>"`` and ``options``
+    the remaining declaration keys (channel/embed/alwaysApply/description/...).
+    """
+
+    name: str
+    content: str
+    origin: str
+    options: dict
+
+
+def _declaration_content_keys(declaration: dict) -> list[str]:
+    """Content keys present in *declaration* (empty = plain options override)."""
+    return [key for key in _PROJECT_RULE_CONTENT_KEYS if key in declaration]
+
+
+def _strip_bom(content: str, name: str) -> str:
+    """Strip a leading UTF-8 BOM, warning with the rule name (F-15)."""
+    if content.startswith("\ufeff"):
+        _logger.warning(
+            "project-rule '%s': stripped a leading UTF-8 BOM from the content",
+            name,
+        )
+        return content[1:]
+    return content
+
+
+def resolve_project_rules(config: dict, project_root: Path) -> list[ProjectRule]:
+    """Resolve every project-rule declaration, sorted by name (F-14).
+
+    A ``rules`` entry is a declaration exactly when its value is a mapping with
+    at least one of ``text``/``source``/``path``; every other entry keeps its
+    options-override semantics and is ignored here. ``source`` and ``path`` are
+    synonyms. The returned content always ends with a newline.
+    """
+    rules_config = config.get("rules") or {}
+    if not isinstance(rules_config, dict):
+        return []
+
+    resolved: list[ProjectRule] = []
+    for name, declaration in rules_config.items():
+        if not isinstance(declaration, dict):
+            continue
+        content_keys = _declaration_content_keys(declaration)
+        if not content_keys:
+            continue
+
+        options = {
+            key: value for key, value in declaration.items()
+            if key not in _PROJECT_RULE_CONTENT_KEYS
+        }
+        if "text" in declaration:
+            content = str(declaration.get("text") or "")
+            origin = "text"
+        else:
+            key = "source" if "source" in declaration else "path"
+            rel_path = Path(str(declaration.get(key)))
+            content = (project_root / rel_path).read_text(encoding="utf-8")
+            origin = f"{key}:{rel_path.as_posix()}"
+
+        content = _strip_bom(content, str(name))
+        if not content.endswith("\n"):
+            content += "\n"
+        resolved.append(ProjectRule(
+            name=str(name), content=content, origin=origin, options=options,
+        ))
+
+    return sorted(resolved, key=lambda rule: rule.name)
 
 
 def _merged_rule_vars(
