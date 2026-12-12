@@ -16,9 +16,18 @@
 
 # Model slot (OMR-11, SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07 IC-7):
 # `model_slot` is an optional per-provider extension appended to the `delegate`
-# dispatch string via {{PAL_MODEL_SLOT}}. It renders only for the orchestrator
-# role with an effective runtime model override; <model> stays a runtime
-# placeholder and no provider declares a value until a probe verifies it.
+# and `fanout` dispatch strings via {{PAL_MODEL_SLOT}}. It renders only for the
+# orchestrator role with an effective runtime model override; <model> stays a
+# runtime placeholder and no provider declares a value until a probe verifies it.
+#
+# FANOUT CONTRACT: `fanout` values hold several calls but exactly ONE
+# {{PAL_MODEL_SLOT}} at the very end, and `model_slot` is a single per-provider
+# string shared with `delegate`. A call-syntax slot (e.g. ', model="<model>"')
+# would therefore attach the model to the LAST call only. For fanout the slot
+# MUST be self-contained prose that applies to every call, e.g.
+#   model_slot: 'Setze bei jedem Call model="<model>"'
+# No provider declares `model_slot:` today, so this is a contract note only —
+# the slot shape is deliberately NOT redesigned (per-call slots are out of scope).
 
 delegation_syntax:
   Claude:
@@ -36,7 +45,7 @@ delegation_syntax:
       sequential_start: ""
       sequential_item: '{index}. background(agent="{agent}", prompt="{task}")'
     delegate: "Delegiere via `Agent(subagent_type=\"<ziel-agent>\", prompt=\"<vollständiger-task-text>\"). Ersetze `<ziel-agent>` mit dem Agenten-Namen (z.B. `developer`) und `<vollständiger-task-text>` mit der vollständigen Aufgabenbeschreibung.{{PAL_MODEL_SLOT}}"
-    fanout: "FANOUT — Alle Agent()-Aufrufe in EINER Antwort absetzen, dann laufen sie parallel:\n```\nAgent(subagent_type=\"<agent_1>\", prompt=\"<task_1>\")\nAgent(subagent_type=\"<agent_2>\", prompt=\"<task_2>\")\n# Beide Calls in derselben Antwort → parallele Ausführung\n```"
+    fanout: "FANOUT — Alle Agent()-Aufrufe in EINER Antwort absetzen, dann laufen sie parallel:\n```\nAgent(subagent_type=\"<agent_1>\", prompt=\"<task_1>\")\nAgent(subagent_type=\"<agent_2>\", prompt=\"<task_2>\")\n# Beide Calls in derselben Antwort → parallele Ausführung\n```{{PAL_MODEL_SLOT}}"
     parallel_group: "PARALLEL_GROUP — Hintergrund-Tasks mit `run_in_background=True`, Vordergrund-Tasks normal:\n```\nAgent(subagent_type=\"<fg_agent>\", prompt=\"<fg_task>\")\nAgent(subagent_type=\"<bg_agent>\", prompt=\"<bg_task>\", run_in_background=True)\n# Beide Calls in derselben Antwort absetzen\n```"
     fallback: "Delegiere diese Aufgabe via `Agent(subagent_type=\"orchestrator\", prompt=\"<task>\")` an den Orchestrator."
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
@@ -83,7 +92,7 @@ delegation_syntax:
       sequential_start: ""
       sequential_item: '{index}. subagent(agent="{agent}", prompt="{task}")'
     delegate: "Delegiere via `subagent(agent=\"<ziel-agent>\", description=\"<kurzbeschreibung>\", prompt=\"<vollständiger-task-text>\")`. Ersetze `<ziel-agent>` mit einer benannten Rolle aus `routing.rules`/`name_index`.{{PAL_MODEL_SLOT}}"
-    fanout: "FANOUT — Alle subagent()-Calls in EINER Antwort absetzen, dann laufen sie parallel:\n```\nsubagent(agent=\"<agent_1>\", description=\"<desc_1>\", prompt=\"<task_1>\")\nsubagent(agent=\"<agent_2>\", description=\"<desc_2>\", prompt=\"<task_2>\")\n# Alle Calls in derselben Antwort → parallele Ausführung\n```"
+    fanout: "FANOUT — Alle subagent()-Calls in EINER Antwort absetzen, dann laufen sie parallel:\n```\nsubagent(agent=\"<agent_1>\", description=\"<desc_1>\", prompt=\"<task_1>\")\nsubagent(agent=\"<agent_2>\", description=\"<desc_2>\", prompt=\"<task_2>\")\n# Alle Calls in derselben Antwort → parallele Ausführung\n```{{PAL_MODEL_SLOT}}"
     parallel_group: "PARALLEL_GROUP — Mehrere subagent()-Calls mit verschiedenen agent-Namen in einer Antwort:\n```\nsubagent(agent=\"<agent_fg>\", description=\"<desc>\", prompt=\"<task>\")\nsubagent(agent=\"<agent_bg>\", description=\"<desc>\", prompt=\"<task>\")\n```"
     fallback: "Eskaliere an `main_chat`: benannte Rolle im Runtime nicht verfügbar — kein stiller Downgrade auf `general`."
     dispatch_reject_call: '`subagent(agent="orchestrator")`'
@@ -117,7 +126,7 @@ delegation_syntax:
     # separate: bootstrap remains api-define_subagent (session-start
     # registration), invoke_subagent is the dispatch tool afterwards.
     delegate: "Delegiere via nativen `invoke_subagent`-Toolcall: `invoke_subagent(\"<ziel-agent>\", \"<vollständiger-task-text>\")`. Ersetze `<ziel-agent>` mit dem Agenten-Namen (z.B. `developer`) und `<vollständiger-task-text>` mit der vollständigen Aufgabenbeschreibung.{{PAL_MODEL_SLOT}}"
-    fanout: "FANOUT — Alle invoke_subagent-Calls in EINER Antwort absetzen, dann laufen sie parallel:\n```\ninvoke_subagent(\"<agent_1>\", \"<task_1>\")\ninvoke_subagent(\"<agent_2>\", \"<task_2>\")\n# Beide Calls in derselben Antwort → parallele Ausführung\n```"
+    fanout: "FANOUT — Alle invoke_subagent-Calls in EINER Antwort absetzen, dann laufen sie parallel:\n```\ninvoke_subagent(\"<agent_1>\", \"<task_1>\")\ninvoke_subagent(\"<agent_2>\", \"<task_2>\")\n# Beide Calls in derselben Antwort → parallele Ausführung\n```{{PAL_MODEL_SLOT}}"
     parallel_group: "PARALLEL_GROUP — Mehrere invoke_subagent-Calls in EINER Antwort absetzen; die Gemini-Runtime führt unabhängige Tool-Calls automatisch parallel aus:\n```\ninvoke_subagent(\"<agent_1>\", \"<task_1>\")\ninvoke_subagent(\"<agent_2>\", \"<task_2>\")\n```"
     fallback: "Bearbeite folgende Aufgabe selbst, mit höchster Sorgfalt: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
@@ -147,7 +156,7 @@ delegation_syntax:
       sequential_start: ""
       sequential_item: "{index}. @{agent} {task}"
     delegate: "@<ziel-agent> <vollständiger-task-text>{{PAL_MODEL_SLOT}}"
-    fanout: "Führe folgende Aufgaben nacheinander aus (Continue unterstützt keine parallele Subagent-Ausführung):\n1. @<agent_1> <task_1>\n2. @<agent_2> <task_2>"
+    fanout: "Führe folgende Aufgaben nacheinander aus (Continue unterstützt keine parallele Subagent-Ausführung):\n1. @<agent_1> <task_1>\n2. @<agent_2> <task_2>{{PAL_MODEL_SLOT}}"
     parallel_group: "Führe folgende Aufgaben nacheinander aus:\n1. @<agent_1> <task_1>\n2. @<agent_2> <task_2>"
     fallback: "@orchestrator <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
@@ -199,7 +208,7 @@ delegation_syntax:
       sequential_start: ""
       sequential_item: "{index}. @{agent} {task}"
     delegate: "@<ziel-agent> Führe folgende Aufgabe aus: <vollständiger-task-text>{{PAL_MODEL_SLOT}}"
-    fanout: "Bearbeite diese Aufgaben der Reihe nach:\n1. @<agent_1> <task_1>\n2. @<agent_2> <task_2>"
+    fanout: "Bearbeite diese Aufgaben der Reihe nach:\n1. @<agent_1> <task_1>\n2. @<agent_2> <task_2>{{PAL_MODEL_SLOT}}"
     parallel_group: "Bearbeite diese Aufgaben der Reihe nach:\n1. @<agent_1> <task_1>\n2. @<agent_2> <task_2>"
     fallback: "Bearbeite: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
@@ -230,7 +239,7 @@ delegation_syntax:
       sequential_start: ""
       sequential_item: '{index}. background(agent="{agent}", prompt="{task}")'
     delegate: "@<ziel-agent> Führe folgende Aufgabe aus: <vollständiger-task-text>{{PAL_MODEL_SLOT}}"
-    fanout: "Bearbeite diese Aufgaben der Reihe nach:\n1. @<agent_1> <task_1>\n2. @<agent_2> <task_2>"
+    fanout: "Bearbeite diese Aufgaben der Reihe nach:\n1. @<agent_1> <task_1>\n2. @<agent_2> <task_2>{{PAL_MODEL_SLOT}}"
     parallel_group: "Bearbeite diese Aufgaben nacheinander:\n1. @<agent_1> <task_1>\n2. @<agent_2> <task_2>"
     fallback: "Bearbeite: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
@@ -261,7 +270,7 @@ delegation_syntax:
       sequential_start: ""
       sequential_item: '{index}. spawn_agent(agent_type="{agent}", message="{task}")'
     delegate: "Delegiere via nativen `spawn_agent`-Toolcall: `spawn_agent(agent_type=\"<ziel-agent>\", message=\"<vollständiger-task-text>\")`. Optionale Parameter: `items` (Batch-Aufträge) und `fork_context` (Kontext-Vererbung). Kontrolliere das Ergebnis via `wait_agent`.{{PAL_MODEL_SLOT}}"
-    fanout: "FANOUT — Alle spawn_agent-Calls in EINER Antwort absetzen (multi_agent ist stable default-on):\n```\nspawn_agent(agent_type=\"<agent_1>\", message=\"<task_1>\")\nspawn_agent(agent_type=\"<agent_2>\", message=\"<task_2>\")\n```\nErgebnisse via `wait_agent` einsammeln."
+    fanout: "FANOUT — Alle spawn_agent-Calls in EINER Antwort absetzen (multi_agent ist stable default-on):\n```\nspawn_agent(agent_type=\"<agent_1>\", message=\"<task_1>\")\nspawn_agent(agent_type=\"<agent_2>\", message=\"<task_2>\")\n```\nErgebnisse via `wait_agent` einsammeln.{{PAL_MODEL_SLOT}}"
     parallel_group: "PARALLEL_GROUP — Mehrere spawn_agent-Calls in einer Antwort (`fork_context` steuert die Kontext-Vererbung); `wait_agent` sammelt alle Ergebnisse ein."
     fallback: "Bearbeite: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
@@ -295,7 +304,7 @@ delegation_syntax:
       sequential_start: ""
       sequential_item: '{index}. Agent(subagent_type="{agent}", prompt="{task}")'
     delegate: "Delegiere via `Agent(subagent_type=\"<ziel-agent>\", prompt=\"<vollständiger-task-text>\")`. Für Hintergrund-Ausführung `run_in_background: true` setzen (Auto-Backgrounding via subagents.autoBackgroundMs, Ergebnis über /tasks).{{PAL_MODEL_SLOT}}"
-    fanout: "FANOUT — Bearbeite diese Aufgaben der Reihe nach (parallele Subagent-Ausführung ist für ZCode nicht verifiziert):\n1. Agent(subagent_type=\"<agent_1>\", prompt=\"<task_1>\")\n2. Agent(subagent_type=\"<agent_2>\", prompt=\"<task_2>\")"
+    fanout: "FANOUT — Bearbeite diese Aufgaben der Reihe nach (parallele Subagent-Ausführung ist für ZCode nicht verifiziert):\n1. Agent(subagent_type=\"<agent_1>\", prompt=\"<task_1>\")\n2. Agent(subagent_type=\"<agent_2>\", prompt=\"<task_2>\"){{PAL_MODEL_SLOT}}"
     parallel_group: "PARALLEL_GROUP — Bearbeite diese Aufgaben der Reihe nach:\n1. Agent(subagent_type=\"<agent_1>\", prompt=\"<task_1>\")\n2. Agent(subagent_type=\"<agent_2>\", prompt=\"<task_2>\")"
     fallback: "Bearbeite: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'
@@ -325,7 +334,7 @@ delegation_syntax:
       sequential_start: ""
       sequential_item: '{index}. Agent(subagent_type="{agent}", prompt="{task}")'
     delegate: "Delegiere via `Agent(prompt=\"<vollständiger-task-text>\", description=\"<kurzbeschreibung>\", subagent_type=\"<ziel-agent>\")`.{{PAL_MODEL_SLOT}}"
-    fanout: "FANOUT — Für gleichförmige Fan-out-Aufgaben `AgentSwarm` nutzen:\n```\nAgentSwarm(prompt_template=\"<task_template>\", items=[<item_1>, <item_2>, ...])\n```\n(bis 128 Items, aggregierter Report). Alternativ mehrere Agent-Calls in einer Antwort."
+    fanout: "FANOUT — Für gleichförmige Fan-out-Aufgaben `AgentSwarm` nutzen:\n```\nAgentSwarm(prompt_template=\"<task_template>\", items=[<item_1>, <item_2>, ...])\n```\n(bis 128 Items, aggregierter Report). Alternativ mehrere Agent-Calls in einer Antwort.{{PAL_MODEL_SLOT}}"
     parallel_group: "PARALLEL_GROUP — AgentSwarm mit prompt_template + items-Array für den Fan-out; einzelne abweichende Aufgaben als separate Agent-Calls in derselben Antwort."
     fallback: "Bearbeite: <task>"
     dispatch_reject_call: '`task(subagent_type="orchestrator")`'

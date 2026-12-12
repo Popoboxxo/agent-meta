@@ -453,7 +453,12 @@ def test_background_dispatch_providers_declare_no_barrier():
 # Model slot (OMR-11, SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07 IC-7)
 # ---------------------------------------------------------------------------
 
-def _write_slot_config(tmp_path, *, delegate="Dispatch{{PAL_MODEL_SLOT}}"):
+def _write_slot_config(
+    tmp_path,
+    *,
+    delegate="Dispatch{{PAL_MODEL_SLOT}}",
+    fanout="Fanout{{PAL_MODEL_SLOT}}",
+):
     """Minimal delegation-syntax registry declaring the model-slot extension."""
     config_dir = tmp_path / "config"
     config_dir.mkdir()
@@ -461,6 +466,7 @@ def _write_slot_config(tmp_path, *, delegate="Dispatch{{PAL_MODEL_SLOT}}"):
         "delegation_syntax:\n"
         "  Claude:\n"
         f"    delegate: '{delegate}'\n"
+        f"    fanout: '{fanout}'\n"
         "    model_slot: ', model=\"<model>\"'\n",
         encoding="utf-8",
     )
@@ -487,9 +493,39 @@ def test_apply_without_slot_keeps_delegate_bytes():
     assert "{{PAL_MODEL_SLOT}}" in syntax["delegate"]
     assert engine.apply("{{PAL_DELEGATE}}", "Claude") == expected
     assert engine.apply("{{PAL_DELEGATE}}", "Claude", model_slot=None) == expected
-    # fanout carries no slot extension point: a single trailing model slot is
-    # ambiguous for a multi-call dispatch block.
-    assert engine.apply("{{PAL_FANOUT}}", "Claude") == syntax["fanout"]
+    # IC-7: fanout is a slot extension point too (delegate/fanout + model_slot);
+    # without a caller-computed slot its bytes stay unchanged as well.
+    expected_fanout = syntax["fanout"].removesuffix("{{PAL_MODEL_SLOT}}")
+    assert engine.apply("{{PAL_FANOUT}}", "Claude") == expected_fanout
+    assert engine.apply("{{PAL_FANOUT}}", "Claude", model_slot=None) == expected_fanout
+
+
+def test_fanout_dispatch_renders_model_slot(tmp_path):
+    """(a) IC-7: the fanout dispatch carries the model slot like delegate.
+
+    Effective routing renders the provider's declared slot shape on the fanout
+    block; without the slot the fanout text stays unchanged.
+    """
+    engine = DelegationSyntaxEngine(config_dir=_write_slot_config(tmp_path))
+    assert engine.apply("{{PAL_FANOUT}}", "Claude", model_slot="<model>") == (
+        'Fanout, model="<model>"')
+    assert "<model>" not in engine.apply("{{PAL_FANOUT}}", "Claude")
+    assert "<model>" not in engine.apply("{{PAL_FANOUT}}", "Claude", model_slot=None)
+
+
+def test_every_provider_fanout_is_a_model_slot_extension_point():
+    """(a) Every registered provider's fanout string carries {{PAL_MODEL_SLOT}}.
+
+    Iterates config/ai-providers.yaml (the provider registry) rather than the
+    local capability matrix, so a newly registered provider cannot silently
+    skip this check (IC-7).
+    """
+    from scripts.lib.io import load_yaml_file
+    providers = load_yaml_file(REPO_ROOT / "config" / "ai-providers.yaml") or {}
+    engine = DelegationSyntaxEngine()
+    for provider in (providers.get("providers") or {}):
+        fanout = engine.get_syntax(provider).get("fanout", "")
+        assert "{{PAL_MODEL_SLOT}}" in fanout, provider
 
 
 def test_slot_only_for_orchestrator_and_effective():
@@ -524,6 +560,46 @@ def test_unmapped_token_warns_and_emits_empty(tmp_path):
     )
     assert resolved == "Dispatch"
     assert any("model-slot.unmapped" in warning for warning in log.warnings)
+
+
+def test_model_token_hint_uses_surface_overlay(monkeypatch):
+    """(b) IC-3/IC-7: the by-surface token_map applies to the selected surface.
+
+    The project config (``provider-options.<P>.surface-profile``) must reach
+    ``_model_token_hint``; with an empty config the ``by-surface`` overlay is
+    never merged and the hint stays empty.
+    """
+    from scripts.lib import agent_sync, providers
+
+    caps = {
+        "capabilities": {
+            "X": {
+                "runtime_model_override": {
+                    "supported": True,
+                    "verified_state": "VERIFIED-RUNTIME",
+                    "tool_param": "model",
+                    "value_kind": "enum-token",
+                    "token_map": {},
+                    "probe_ref": "probe/x",
+                    "by-surface": {
+                        "surface-a": {"token_map": {"balanced": "surface-token"}}
+                    },
+                }
+            }
+        }
+    }
+    monkeypatch.setattr(
+        providers, "load_provider_capabilities", lambda *a, **k: caps)
+    provider_config = {"X": {"surface-profiles": {"surface-a": {}}}}
+    merged_vars = {"ORCH_MODEL_ROUTING_EFFECTIVE": "true"}
+
+    # No selected profile: base declaration only (empty token_map -> no hint).
+    assert agent_sync._model_token_hint("X", provider_config, merged_vars) == ""
+
+    selected = {"provider-options": {"X": {"surface-profile": "surface-a"}}}
+    hint = agent_sync._model_token_hint(
+        "X", provider_config, merged_vars, selected)
+    assert "surface-token" in hint
 
 
 def test_tier_override_rejects_free():

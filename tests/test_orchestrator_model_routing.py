@@ -297,6 +297,23 @@ def _resolve(
     )
 
 
+def _single_unmapped_warning(
+    log: _RecordingLog, prefix: str = "model-tier.unmapped"
+) -> str:
+    """Return the one expected warning and pin its prefix, provider and role.
+
+    An ``any(... in warning)`` check would also pass on an unrelated warning,
+    so this asserts exactly one warning was recorded and that it carries the
+    provider and role context.
+    """
+    assert len(log.warnings) == 1, log.warnings
+    warning = log.warnings[0]
+    assert warning.startswith(prefix), warning
+    assert _PROVIDER in warning, warning
+    assert "'developer'" in warning, warning
+    return warning
+
+
 @pytest.mark.parametrize(
     "ignore_tiers, ignore_free, ignore_preferred, expected",
     [
@@ -359,6 +376,160 @@ def test_unmapped_tier_does_not_downgrade_to_free():
     log = _RecordingLog()
     assert _resolve(token="balanced", provider_config=provider_config, log=log) == ""
     assert any("model-tier.unmapped" in warning for warning in log.warnings)
+
+
+# --------------------------------------------------------------------------
+# #1501 finding #2: an unmapped tier must never silently yield "" (which
+# means "no model: field" → main-chat inheritance, a cost risk). Every path
+# that can return "" for a tier-shaped token warns; IC-4 is unchanged (an
+# unmapped tier still never downgrades to the free pool).
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "model_tiers",
+    [
+        {"fast": "synthetic/fast"},  # tier absent from the registry table
+        {"fast": "synthetic/fast", "balanced": ""},  # explicit empty value
+        {"fast": "synthetic/fast", "balanced": None},  # YAML null value
+    ],
+    ids=["absent", "empty-string", "yaml-null"],
+)
+def test_override_all_unmapped_tier_warns(model_tiers):
+    provider_config = _provider_config(model_tiers=model_tiers)
+    log = _RecordingLog()
+    config = _project()
+    config["model-override-all"] = {_PROVIDER: "balanced"}
+
+    resolved = roles.resolve_model(
+        "developer",
+        config,
+        _REPO_ROOT,
+        provider=_PROVIDER,
+        provider_config=provider_config,
+        log=log,
+    )
+
+    assert resolved == ""
+    warning = _single_unmapped_warning(log)
+    assert "'balanced'" in warning
+
+
+@pytest.mark.parametrize(
+    "aliases, model_tiers",
+    [
+        ({"sonnet": ""}, {}),  # empty alias mapping value
+        ({}, {}),  # alias unknown and no fallback tier mapping
+    ],
+    ids=["empty-alias-value", "no-alias-and-no-fallback-tier"],
+)
+def test_unmapped_alias_warns(aliases, model_tiers):
+    provider_config = _provider_config(model_tiers=model_tiers, aliases=aliases)
+    log = _RecordingLog()
+
+    assert _resolve(token="sonnet", provider_config=provider_config, log=log) == ""
+    warning = _single_unmapped_warning(log)
+    assert "'sonnet'" in warning
+
+
+@pytest.mark.parametrize(
+    "model_tiers",
+    [
+        {"balanced": "fast"},  # mapping value is a tier that does not resolve
+        {"balanced": "fast", "fast": "powerful"},  # still tier-shaped after re-resolution
+    ],
+    ids=["unresolvable-tier-value", "still-tier-after-reresolution"],
+)
+def test_tier_valued_mapping_that_never_resolves_warns(model_tiers):
+    provider_config = _provider_config(model_tiers=model_tiers)
+    log = _RecordingLog()
+
+    assert _resolve(provider_config=provider_config, log=log) == ""
+    _single_unmapped_warning(log)
+
+
+def test_empty_tier_override_warns():
+    """An explicit empty ``tier-overrides`` value must warn instead of
+    silently yielding '' (= main-chat inheritance)."""
+    provider_config = _provider_config(model_tiers={"balanced": _TIER_MODEL})
+    log = _RecordingLog()
+    config = _project()
+    config.pop("model-overrides")
+    config["tier-overrides"] = {"developer": ""}
+
+    resolved = roles.resolve_model(
+        "developer",
+        config,
+        _REPO_ROOT,
+        provider=_PROVIDER,
+        provider_config=provider_config,
+        log=log,
+    )
+
+    assert resolved == ""
+    _single_unmapped_warning(log)
+
+
+def test_unconfigured_role_does_not_warn():
+    """A project-added role without a role-defaults entry and without any
+    override is not an unmapped tier: it must stay silent (debug only) instead
+    of warning on every sync."""
+    provider_config = _provider_config(model_tiers={"balanced": _TIER_MODEL})
+    log = _RecordingLog()
+    config = {"tier-preset": "Empty", "tier-presets": {"Empty": {}}}
+
+    resolved = roles.resolve_model(
+        "project-added-role",
+        config,
+        _REPO_ROOT,
+        provider=_PROVIDER,
+        provider_config=provider_config,
+        log=log,
+    )
+
+    assert resolved == ""
+    assert log.warnings == []
+    assert any(
+        "project-added-role" in message for _, message in log.debugs
+    ), log.debugs
+
+
+@pytest.mark.parametrize(
+    "mapping, expected",
+    [
+        ({}, ""),
+        ({"balanced": None}, ""),
+        ({"balanced": ""}, ""),
+        ({"balanced": False}, ""),
+        ({"balanced": "synthetic/tier-balanced"}, "synthetic/tier-balanced"),
+    ],
+    ids=["missing", "yaml-null", "empty-string", "yaml-false", "model-id"],
+)
+def test_mapping_value_normalizes_empty_values(mapping, expected):
+    assert roles._mapping_value(mapping, "balanced") == expected
+
+
+def test_yaml_false_mapping_value_is_not_injected_as_model():
+    """``model-tiers: {balanced: false}`` means "no model", not the truthy
+    string "False" (which would be injected as a model ID)."""
+    provider_config = _provider_config(model_tiers={"balanced": False})
+    log = _RecordingLog()
+
+    assert _resolve(provider_config=provider_config, log=log) == ""
+    warning = _single_unmapped_warning(log)
+    assert warning == (
+        "model-tier.unmapped: tier 'balanced' has no mapping for "
+        f"provider '{_PROVIDER}' (role 'developer')"
+    )
+
+
+def test_source_token_without_active_collector_warns():
+    provider_config = _provider_config(model_tiers={})
+    log = _RecordingLog()
+
+    assert _resolve(token="free", provider_config=provider_config, log=log) == ""
+    warning = _single_unmapped_warning(log, prefix="model-source.unmapped")
+    assert "'free'" in warning
 
 
 def test_empty_tiers_falls_back_to_collector():
