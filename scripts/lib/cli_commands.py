@@ -2101,6 +2101,14 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     # consistency_errors nor the final exit code changes (AC-01/02/07).
     from lib.consistency.config_unknown_keys import check_unknown_config_keys
     _strict_findings += check_unknown_config_keys(agent_meta_root, config_path)
+    # Issue #1532: malformed `rule-paths` data (rules-presets.yaml) or a
+    # per-rule `paths` override would silently emit no `paths:` frontmatter.
+    from lib.rules import rule_paths_violations
+    for _rp_message in rule_paths_violations(agent_meta_root, config):
+        _strict_findings.append(Finding(
+            Severity.ERROR, "rule-paths.invalid", Path(config_path).name,
+            _rp_message,
+        ))
     # Issue #1167 (Task 20): canonical REQ-ID format in docs/REQUIREMENTS.md.
     # Silent with req-traceability off; Severity.ERROR findings fail --validate.
     from lib.consistency.req_format import check_req_ids

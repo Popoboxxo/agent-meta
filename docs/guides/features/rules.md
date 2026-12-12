@@ -122,6 +122,39 @@ lazy:
 
 ---
 
+## Path-scoped Rules (`paths:`) — opt-in
+
+Claude Code lädt eine Rule mit `paths:`-Frontmatter erst, wenn ein passendes
+File per Read/Write/Edit angefasst wird; eine Rule ohne `paths` wird beim Start
+geladen (`https://code.claude.com/docs/en/memory`, abgerufen 2026-11-30).
+
+Die Mechanik ist opt-in und hängt an einer Capability, nicht am Provider-Namen:
+
+1. **Provider-Capability** `rule-paths-frontmatter: true` in
+   `config/provider-capabilities.yaml` (Default `false` → Output unverändert,
+   `sync.py --check` = 0 Actions).
+2. **Glob-Listen** im Top-Level-Block `rule-paths:` in
+   `config/rules-presets.yaml` (Rule-Stem → Liste projekt-relativer Globs) oder
+   als Projekt-Override in `project.yaml`:
+
+```yaml
+rules:
+  sync-interface:
+    paths: ["scripts/**", "config/**"]
+```
+
+Der Override gewinnt gegen den `rule-paths`-Block. Regeln ohne Glob-Liste
+bleiben immer geladen. `paths:` landet nur in der nativen Rule-Datei
+(`<rules_dir>/<name>.md`) — `channel: skill`-Regeln (SKILL.md) kennen kein
+`paths:`.
+
+**Validierung:** `sync.py --validate` meldet fehlerhafte Deklarationen als
+`rule-paths.invalid` (kein Mapping, kein List-Wert, leere oder absolute Globs)
+als harte Fehler. Ein bereits vom Quell-Frontmatter deklariertes `paths:` wird
+nie dupliziert oder überschrieben.
+
+---
+
 ## Projekt-eigene Rules erstellen
 
 ### Manuell
@@ -174,7 +207,8 @@ rules:
 ```
 
 - Genau eines von `text`, `source`, `path` pro Deklaration; `source` und `path` sind Synonyme.
-- Zusätzliche Keys: `description`, `channel` (`rule`/`skill`), `embed`, `alwaysApply`;
+- Zusätzliche Keys: `description`, `channel` (`rule`/`skill`), `embed`, `alwaysApply`,
+  `paths` (file-bound Glob-Liste, #1532);
   jeder andere Key ist ein Schema-Fehler.
 - Ein Eintrag **ohne** Content-Key bleibt ein Options-Override für eine bestehende Rule
   (Präzedenz: Projekt > `rules-preset` > Default; der Override ersetzt den ganzen

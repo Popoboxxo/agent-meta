@@ -11,6 +11,7 @@ from .io import is_absent_gitignored_target, is_unchanged, load_json_file, safe_
 from .log import SyncLog
 from .providers import (
     GEMINI_CLI_HOOK_PROTOCOL,
+    load_provider_capabilities,
     provider_has_capability,
     provider_hooks_supported,
 )
@@ -97,7 +98,8 @@ def parse_hook_metadata(script_content: str) -> dict:
     Reads from the top of the file; stops at first non-comment / non-shebang line.
     Expected keys: hook, version, event, matcher, description, enabled_by_default,
     requires (issue #1528; the legacy `provider` key stays parseable for
-    backwards compatibility but is deprecated)
+    backwards compatibility but is deprecated), extra_events (issue #1529,
+    see hook_extra_events)
     """
     meta: dict = {}
     for line in script_content.splitlines():
@@ -137,6 +139,43 @@ def hook_requirement_met(requirement: str, provider_config: dict) -> bool:
         return provider_has_capability(
             provider_config, requirement.split(":", 1)[1])
     return requirement == provider_config.get("hook_protocol")
+
+
+def hook_extra_events(meta: dict) -> list[tuple[str, str, str]]:
+    """Additional ``(event, capability, matcher)`` registrations of a hook.
+
+    Declared as ``# extra_events: Event=capability[:matcher], ...`` (issue
+    #1529). Each entry is registered IN ADDITION to the hook's base
+    ``event``/``matcher`` pair, and only when the provider sets the named
+    capability flag to ``true`` in config/provider-capabilities.yaml (default
+    off -- an un-opted provider keeps the byte-identical legacy registration).
+
+    The matcher is per extra event on purpose: the base matcher filters the
+    base event's field (tool name) and must never leak into an event that
+    matches something else (FileChanged matchers build a literal-filename watch
+    list). An empty matcher means "match all" for that event.
+
+    Malformed items (no ``Event=capability`` pair) are ignored, never guessed.
+    """
+    entries: list[tuple[str, str, str]] = []
+    for item in re.split(r"\s*,\s*", meta.get("extra_events", "")):
+        if not item:
+            continue
+        event, _, rest = item.partition("=")
+        capability, _, matcher = rest.partition(":")
+        event, capability = event.strip(), capability.strip()
+        if event and capability:
+            entries.append((event, capability, matcher.strip()))
+    return entries
+
+
+def _capability_flag_enabled(provider_capabilities: dict, capability: str) -> bool:
+    """Strict opt-in: only a real bool ``true`` enables a capability flag.
+
+    Same fail-safe reading as ``provider_commands_supported``: an absent key,
+    ``null`` or a quoted ``"true"`` never enables the extra event.
+    """
+    return provider_capabilities.get(capability) is True
 
 
 def collect_hook_sources(
@@ -516,7 +555,15 @@ def _update_antigravity_hooks_json(
             handlers = [handler]
         else:
             handlers = [{"matcher": "*", "hooks": [handler]}]
-        hooks_json[entry_meta["name"]] = {event: handlers}
+        # One top-level key per hook name, possibly with several events
+        # (issue #1529: a hook may be registered for more than one event).
+        # Merge instead of overwrite so the second event does not drop the
+        # first; for the single-event case this is the identical assignment.
+        existing = hooks_json.get(entry_meta["name"])
+        if isinstance(existing, dict):
+            existing[event] = handlers
+        else:
+            hooks_json[entry_meta["name"]] = {event: handlers}
 
     new_content = json.dumps(hooks_json, indent=2, ensure_ascii=False) + "\n"
 
@@ -1037,6 +1084,7 @@ def sync_hooks(
     provider: str = "Claude",
     provider_config: dict | None = None,
     emit_viz_source_warning: bool = True,
+    provider_capabilities: dict | None = None,
 ) -> None:
     """Copy hook scripts from agent-meta/hooks/ layers to the provider hooks directory.
 
@@ -1049,6 +1097,12 @@ def sync_hooks(
       .meta-config/project.yaml:
         hooks: { dod-push-check: { enabled: true } }
 
+    ``provider_capabilities`` is this provider's entry from
+    config/provider-capabilities.yaml (loaded from *agent_meta_root* when
+    omitted). It gates the additional hook events a hook declares via
+    ``# extra_events:`` (issue #1529) -- default off, so an un-opted provider
+    keeps the byte-identical legacy registration.
+
     Stale managed hooks (tracked in <hooks_dir>/.agent-meta-managed) are deleted.
     Project-owned hook scripts (not in .agent-meta-managed) are never touched.
 
@@ -1059,6 +1113,8 @@ def sync_hooks(
     release time.
     """
     pc = (provider_config or {}).get(provider, {})
+    if provider_capabilities is None:
+        provider_capabilities = load_provider_capabilities(agent_meta_root).get(provider, {})
     hooks_dir_rel = pc.get("hooks_dir", CLAUDE_HOOKS_DIR)
     settings_file_rel = pc.get("settings_file", ".claude/settings.json")
     hook_command_anchor = str(pc.get("hook-command-anchor", "") or "").rstrip("/")
@@ -1263,11 +1319,14 @@ def sync_hooks(
             log.note(rel_out,
                      f"copied (manual hook — run explicitly, not registered as '{event}')")
         elif is_enabled:
+            command = _hook_settings_command(
+                output_name, hooks_dir_rel, hook_command_anchor)
+            artifact_rel = pc.get("hooks_config_file") or settings_file_rel
             active_entries.append({
                 "name": hook_stem,
                 "event": event,
                 "matcher": meta.get("matcher", ""),
-                "command": _hook_settings_command(output_name, hooks_dir_rel, hook_command_anchor),
+                "command": command,
                 # Deployed filename — the protocol-specific registration
                 # writers build their own command strings from it (the
                 # Antigravity writer routes every hook through the
@@ -1275,7 +1334,24 @@ def sync_hooks(
                 "file": output_name,
             })
             log.note(str(target_path.relative_to(project_root)),
-                     f"registered in {pc.get('hooks_config_file') or settings_file_rel} (event: {event})")
+                     f"registered in {artifact_rel} (event: {event})")
+            # Additional events (issue #1529): a hook opts into further
+            # registrations per provider capability flag (default off). The
+            # matcher is per event -- the base matcher filters the base event's
+            # field and must never leak into a different event's matcher.
+            for extra_event, capability, extra_matcher in hook_extra_events(meta):
+                if not _capability_flag_enabled(provider_capabilities, capability):
+                    continue
+                active_entries.append({
+                    "name": hook_stem,
+                    "event": extra_event,
+                    "matcher": extra_matcher,
+                    "command": command,
+                    "file": output_name,
+                })
+                log.note(str(target_path.relative_to(project_root)),
+                         f"registered in {artifact_rel} "
+                         f"(event: {extra_event}, capability: {capability})")
         elif event in NON_RUNTIME_HOOK_EVENTS:
             # Not a runtime hook and not enabled: it has no settings.json
             # registration path at all — invoked explicitly instead.

@@ -71,8 +71,9 @@ Jedes Hook-Skript beginnt mit Metadaten-Kommentaren:
 |------|-------|-----------|
 | `hook` | `<name>` | Eindeutiger Bezeichner. **Fehlt dieses Feld, ist die Datei kein Hook, sondern ein Helper** (siehe unten) |
 | `version` | Semver | Versionierung (unabhängig von agent-meta) |
-| `event` | `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SubagentStop` | Claude Code Hook-Event. `Manual` = kein Runtime-Event — wird explizit aufgerufen, nie in `settings.json` registriert |
-| `matcher` | `Bash`, `Read`, `Write`, … | Tool-Name-Filter (leer = alle Tools) |
+| `event` | `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `FileChanged`, `Notification`, `Stop`, `SubagentStop` | Claude Code Hook-Event. `Manual` = kein Runtime-Event — wird explizit aufgerufen, nie in `settings.json` registriert |
+| `matcher` | `Bash`, `Read`, `Write`, … | Event-spezifischer Filter (leer = alle): Tool-Name bei Tool-Events, bei `FileChanged` die beobachtete Dateinamen-Liste |
+| `extra_events` | `Event=capability[:matcher]`, … | Optional (#1529): zusätzliche Registrierungen je Provider-Capability-Flag aus `config/provider-capabilities.yaml` (Default off → Registrierung unverändert). Der Matcher gilt pro Event; ohne Angabe matcht das Event alle Vorkommen |
 | `description` | Text | Kurzbeschreibung |
 | `requires` | Contract-Keys | Optional: Skript nur deployen, wenn der Provider jeden Eintrag erfüllt (Komma/Leerzeichen-getrennt). Eintrag ist entweder ein `hook_protocol`-Wert (z.B. `claude-code-json`) oder `capability:<name>` (Eintrag der Provider-`capabilities`, z.B. `capability:hook-agent-id`). Ersetzt den veralteten `provider`-Header (#1528) |
 | `hook_protocol` | Protokoll-Key | Optional: Skript nur deployen, wenn der Provider dasselbe `hook_protocol` spricht (z.B. `antigravity-hooks-json`) |
@@ -172,7 +173,7 @@ aktivierter Hook auch tatsächlich in `settings.json` landet.
 | `orchestrator-guard` | `PreToolUse` | alle | **on** | Erzwingt die Orchestrator-Pflicht |
 | `repo-containment` | `PreToolUse` | alle | **on** | Repo-Containment (Schreibzugriffe auf die Projektwurzel) |
 | `dod-push-check` | `PreToolUse` | `Bash` | off | Blockiert `git push` wenn Tests nicht grün sind |
-| `sync-on-config-change` | `PostToolUse` | `Write`, `Edit` | off | Triggert `sync.py`-Re-run wenn `.meta-config/project.yaml` geändert wird |
+| `sync-on-config-change` | `PostToolUse` (+ opt-in `PostToolUseFailure`, `FileChanged`) | `Write`, `Edit` | off | Triggert `sync.py`-Re-run wenn `.meta-config/project.yaml` geändert wird; die Zusatz-Events sind per Provider-Capability `hook-post-tool-use-failure` / `hook-file-changed` opt-in (#1529) |
 | `lifecycle-check` | `PostToolUse` | `Bash` | off | Erkennt Git-Events (Release-Tag, Merge) und triggert Lifecycle-Tasks |
 | `auto-github-release` | `PostToolUse` | `Bash` | off | Erstellt GitHub-Releases nach einem Tag (opt-in, Seiteneffekte) |
 | `graphify-read-guard` | `PreToolUse` | `Read`, `Glob` | off | Leitet Read/Glob an die lokale `graphify`-Binary weiter (0-external) |
@@ -307,6 +308,10 @@ Dieser Hook startet bei jeder Änderung an `.meta-config/project.yaml` direkt ei
 **Trigger:**
 - PostToolUse auf einem erfolgreichen `Write`/`Edit` von `.meta-config/project.yaml`
 - Ein fehlgeschlagener Tool-Aufruf löst keinen Sync aus
+- Opt-in `hook-post-tool-use-failure` (#1529): zusätzlich `PostToolUseFailure`; die dokumentierten Felder `error`/`is_interrupt` speisen das Failure-Gate (sauberer Ersatz für das tote `tool_result.exit_code`-Gate)
+- Opt-in `hook-file-changed` (#1529): zusätzlich `FileChanged` (`file_path`, `event` change|add|unlink, keine Decision-Control) — fängt auch Editor- und Fremd-Schreibzugriffe auf die Config. Der Matcher baut die Watch-Liste; `.meta-config/`-Pfade müssen zusätzlich als `watchPaths` (SessionStart/CwdChanged-Hook) benannt sein, damit der Watcher sie beobachtet
+
+Beide Flags stehen default off in `config/provider-capabilities.yaml`; ohne Opt-in bleibt die Registrierung unverändert.
 
 **Aktion:**
 1. Hook ermittelt den Projekt-Root (`AM_PROJECT_DIR`, sonst Walk-up vom Payload-`cwd`, sonst Deployment-Layout)

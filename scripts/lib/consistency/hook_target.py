@@ -29,6 +29,7 @@ from typing import Mapping
 from ..hooks import (
     NON_RUNTIME_HOOK_EVENTS,
     collect_hook_sources,
+    hook_extra_events,
     parse_hook_metadata,
 )
 from ..providers import HOOK_PROTOCOL_PRODUCT
@@ -131,16 +132,19 @@ def check_hook_event_maps(
 def _canonical_runtime_events(agent_meta_root: Path, platforms: list[str]) -> set[str]:
     """Canonical agent-meta runtime event names (issue #1430, IC-4).
 
-    Derived from the ``# event:`` header of every collected hook source,
+    Derived from the ``# event:`` header of every collected hook source plus
+    every event a hook opts into via ``# extra_events:`` (issue #1529),
     minus :data:`lib.hooks.NON_RUNTIME_HOOK_EVENTS` (``Manual`` is invoked
     explicitly, never registered) -- there is deliberately no second
     hardcoded event list.
     """
     events: set[str] = set()
     for source_path, _ in collect_hook_sources(agent_meta_root, platforms):
-        event = parse_hook_metadata(source_path.read_text(encoding="utf-8")).get("event")
+        meta = parse_hook_metadata(source_path.read_text(encoding="utf-8"))
+        event = meta.get("event")
         if event:
             events.add(event)
+        events.update(extra_event for extra_event, _, _ in hook_extra_events(meta))
     return events - NON_RUNTIME_HOOK_EVENTS
 
 

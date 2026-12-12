@@ -32,4 +32,13 @@ grep -q "orchestrator-guard" .claude/settings.json \
 [ -f ".claude/hooks/orchestrator-guard.sh" ] \
     || fail "hook script .claude/hooks/orchestrator-guard.sh missing (scripts must always sync)"
 
+# Event capabilities (#1529) are opt-in and default off: the base PostToolUse
+# registration exists, no extra event key is written without the provider flag.
+grep -q "sync-on-config-change" .claude/settings.json \
+    || fail "settings.json: expected sync-on-config-change base registration (enabled: true), not found"
+grep -q '"PostToolUseFailure"' .claude/settings.json \
+    && fail "settings.json: PostToolUseFailure registered although hook-post-tool-use-failure defaults to false"
+grep -q '"FileChanged"' .claude/settings.json \
+    && fail "settings.json: FileChanged registered although hook-file-changed defaults to false"
+
 echo "ASSERT OK (40-hooks-opt-in-toggle): registration honours per-hook enabled flags, script still synced"

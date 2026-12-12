@@ -84,7 +84,7 @@ def _synthetic_precedence(monkeypatch: pytest.MonkeyPatch) -> tuple[dict, dict]:
         },
     }
     monkeypatch.setattr(
-        "scripts.lib.roles.load_tier_presets", lambda _root: {"Normal": preset}
+        "scripts.lib.model_resolution.load_tier_presets", lambda _root: {"Normal": preset}
     )
     mammouth = dict(_PROVIDER_CONFIG["Mammouth"])
     mammouth["model-tiers"] = {"powerful": _SENTINEL_REGISTRY_TIER}

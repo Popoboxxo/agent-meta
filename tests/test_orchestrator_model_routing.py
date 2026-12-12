@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.lib import roles
+from scripts.lib import model_resolution, roles
 from scripts.lib.errors import SyncError
 from scripts.lib.roles import (
     _KNOWN_TIERS,
@@ -132,7 +132,7 @@ def test_collector_format_applied_once(monkeypatch):
         calls.append(model)
         return original(model, provider_config, provider)
 
-    monkeypatch.setattr(roles, "apply_model_format", counting_apply)
+    monkeypatch.setattr(model_resolution, "apply_model_format", counting_apply)
 
     collectors = resolve_model_collectors("Mammouth", provider_config, {})
 
@@ -574,7 +574,7 @@ def test_source_token_uses_collector_and_respects_ignore(
 
 
 def test_resolve_model_skips_tier_reresolution_under_ignore_tiers(monkeypatch):
-    monkeypatch.setattr(roles, "_resolve_model_raw", lambda *args, **kwargs: "balanced")
+    monkeypatch.setattr(model_resolution, "_resolve_model_raw", lambda *args, **kwargs: "balanced")
     provider_config = _provider_config(model_tiers={"balanced": _TIER_MODEL})
 
     # Without ignore-tiers the wrapper re-resolves the raw tier token ...
@@ -654,7 +654,7 @@ def test_pin_wins_over_inherit_and_override_all(monkeypatch):
         calls.append(model)
         return original(model, provider_config, provider)
 
-    monkeypatch.setattr(roles, "apply_model_format", counting_apply)
+    monkeypatch.setattr(model_resolution, "apply_model_format", counting_apply)
     assert _resolve_config(config) == _TIER_MODEL
     assert calls == [_TIER_MODEL]
 

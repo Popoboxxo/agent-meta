@@ -546,7 +546,7 @@ def test_successful_sync_py_prints_no_hint(tmp_path):
 def test_hook_runs_sync_instead_of_a_lifecycle_wrapper():
     text = _HOOK.read_text(encoding="utf-8")
 
-    assert "# version: 1.5.0" in text
+    assert "# version: 1.6.0" in text
     assert "lifecycle_check" not in text, "the hook must not call the lifecycle wrapper"
     assert "scripts/sync.py" in text
     # No inline Python and no provider-name branching in the hook body.

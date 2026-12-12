@@ -3,6 +3,25 @@
 ## [Unreleased]
 
 ### Changed
+- **`scripts/lib/roles.py` split into focused modules (#1556).** The role module is
+  now a facade: `role_config.py` (cached `role-defaults.yaml` loader with the legacy
+  `roles.config.yaml`/`roles.config.json` fallbacks, role map, security-critical
+  lookup), `model_resolution.py` (tier/alias/source-token -> model ID, provider
+  `model-format`, routing scope, collectors, orchestrator pin, `resolve_model`),
+  `tier_mapping.py` (tier sequence, SE-focus upgrade, cached `tier-presets.yaml`
+  loader) and `role_attributes.py` (`permissionMode`, memory scope, temperature, max
+  tokens, steps). `roles.py` keeps the canonical activation resolver and re-exports
+  every moved name, so all existing `from .roles import ...` call sites are
+  unchanged; the provider-agnostic allowlist follows the two legacy
+  default-parameter sites to `model_resolution.py`.
+- **Consistency scan: prune skipped directories during the walk (#1362).**
+  `artifact_locations._iter_files` now walks with `os.walk` and prunes
+  `_SKIP_DIRS` (`.tmp`, `.git`, `node_modules`, ...) instead of traversing them
+  and filtering afterwards. Output is identical (same files, same sorted
+  order). Measured on this repo: full project walk 38.4 s -> 0.35 s (median,
+  n=5) and `sync.py --validate` 69.2 s -> 32.2 s (median, n=3). The AST parse
+  cache from the same issue was measured as a net regression and is not
+  merged.
 - **Report contract wired into the audit roles (#1278).** Every role whose
   `handoff.output_contract` is an audit report (`audit-findings-v1`,
   `audit-plan-v1`, `ai-security-audit-v1`, `dependency-audit-v1`,
@@ -93,6 +112,34 @@
   the AC-01 baseline.
 
 ### Added
+- **Opt-in hook events behind provider capability flags (#1529, split from #1419
+  audit finding 12).** Hook metadata gains `# extra_events: Event=capability[:matcher], ...`:
+  a hook opts into further event registrations only when the provider capability
+  (`hook-post-tool-use-failure`, `hook-file-changed`; both default `false` in
+  `config/provider-capabilities.yaml`) is enabled, with the matcher applied per
+  event. `sync-on-config-change.sh` (v1.6.0) opts into `PostToolUseFailure` on
+  `Write|Edit` and `FileChanged` on `project.yaml|project.yaml.local`: the failure
+  gate reads the documented `error`/`is_interrupt` fields (the dead
+  `tool_result.exit_code` gate stays as the documented legacy branch), and a
+  `FileChanged` payload (`file_path`, `event` change|add|unlink, no decision
+  control) syncs on change|add of the watched config paths, so editor and foreign
+  writes are caught too. The hook-target consistency check derives its canonical
+  event set from `# extra_events:` as well, and an un-opted provider keeps the
+  pre-#1529 registration byte-identical. Scenario `40-hooks-opt-in-toggle` and
+  `tests/test_hook_event_capabilities.py` cover parser, gating and registration.
+- **Path-scoped rules via `paths:` frontmatter (#1532).** New opt-in provider
+  capability `rule-paths-frontmatter` (`config/provider-capabilities.yaml`,
+  default `false`): when enabled, a rule with a declared glob list is written
+  with block-style `paths:` frontmatter, so Claude Code loads it only after a
+  matching file is read/written/edited instead of at launch
+  (https://code.claude.com/docs/en/memory, retrieved 2026-11-30). Glob lists are
+  data in the new top-level `rule-paths:` section of
+  `config/rules-presets.yaml`, overridable per project via
+  `rules: {<stem>: {paths: [...]}}`; a rule without a list stays always-loaded,
+  a source-declared `paths:` is never duplicated, and `channel: skill` rules are
+  untouched. `sync.py --validate` reports malformed declarations as
+  `rule-paths.invalid`. Default output stays byte-identical (`--check` = 0
+  actions); covered by `tests/test_rule_paths_frontmatter.py`.
 - **Project-owned rules as managed artifacts (#1349).** `project.yaml: rules:`
   accepts project-rule declarations (`text:` inline or `source:`/`path:` from a file,
   plus `description`/`channel`/`embed`/`alwaysApply`) next to the existing options

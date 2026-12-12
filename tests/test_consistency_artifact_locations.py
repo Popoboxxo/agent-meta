@@ -33,7 +33,7 @@ _SCRIPTS = _REPO_ROOT / "scripts"
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 
-from lib.consistency.artifact_locations import check_artifact_locations
+from lib.consistency.artifact_locations import _iter_files, check_artifact_locations
 from lib.consistency.report import Severity
 from lib.consistency.temp_literals import check_temp_literals
 
@@ -450,6 +450,39 @@ def test_project_docs_files_are_not_violations(tmp_path: Path) -> None:
 
     assert _by_check(findings, "artifact-locations.literal-path") == []
     assert _by_check(findings, "artifact-locations.missing-dir") == []
+
+
+def test_iter_files_prunes_skip_dirs(tmp_path: Path) -> None:
+    """#1362: skip dirs are pruned during the walk and the order stays sorted."""
+    root = tmp_path / "root"
+    _write(root, "z.md", "x")
+    _write(root, "a.md", "x")
+    _write(root, "sub/ok.md", "x")
+    _write(root, ".tmp/huge/lot.md", "x")
+    _write(root, ".git/HEAD.md", "x")
+    _write(root, "sub/node_modules/dep.md", "x")
+    _write(root, "__pycache__/c.md", "x")
+
+    assert [p.relative_to(root).as_posix() for p in _iter_files(root, suffix=".md")] == [
+        "a.md", "sub/ok.md", "z.md",
+    ]
+
+
+def test_iter_files_fixture_root_under_skip_named_dir(tmp_path: Path) -> None:
+    """A root that itself lives under `.tmp/` is scanned; only children prune."""
+    root = tmp_path / ".tmp" / "pytest-fixture"
+    _write(root, "file.md", "x")
+
+    assert [p.name for p in _iter_files(root)] == ["file.md"]
+
+
+def test_iter_files_skips_file_named_like_skip_dir(tmp_path: Path) -> None:
+    """Parity with the old relative-parts check: a *file* named `.tmp` skips."""
+    root = tmp_path / "root"
+    _write(root, "keep.md", "x")
+    _write(root, "nested/.tmp", "x")
+
+    assert [p.name for p in _iter_files(root)] == ["keep.md"]
 
 
 def test_registered_in_consistency_check() -> None:

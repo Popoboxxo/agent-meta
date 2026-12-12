@@ -41,6 +41,17 @@
 #   skill-description: "..." → Description im SKILL.md-Frontmatter (Englisch).
 #                        Fallback: erste Textzeile nach der H1-Überschrift des
 #                        Rule-Bodies. Nur relevant zusammen mit channel: skill.
+#   paths: [...]       → File-bound Rule (#1532): Glob-Liste, die als
+#                        `paths:`-Frontmatter in die native Rule-Datei
+#                        geschrieben wird. Claude Code lädt die Rule dann erst,
+#                        wenn ein passendes File gelesen/geschrieben/editiert
+#                        wird (statt beim Start). Default-Quelle ist der
+#                        Top-Level-Block `rule-paths` unten; ein `paths`-Key im
+#                        Projekt-Override (`project.yaml: rules:`) gewinnt.
+#                        Nur wirksam, wenn der Provider die Capability
+#                        `rule-paths-frontmatter` aktiviert hat
+#                        (config/provider-capabilities.yaml, Default aus →
+#                        Output unverändert).
 #
 # Kein Eintrag = alwaysApply: true, embed: true für alle Provider (Standardverhalten).
 
@@ -260,6 +271,32 @@ presets:
     delivery-contract:
       channel: skill
       skill-description: "Use when delivering a change end-to-end (implement → commit → push → PR → merge) — sequence, proof rule (red-before), hook integrity, merge preconditions."
+
+# File-bound Rules (#1532): Rule-Stem -> Glob-Liste (projekt-relativ). Wird als
+# `paths:`-Frontmatter in die native Rule-Datei geschrieben, sobald der Provider
+# die Capability `rule-paths-frontmatter` aktiviert hat (Default aus). Eine Rule
+# ohne Eintrag bleibt immer geladen. Projekt-Override:
+# `rules: {<stem>: {paths: [...]}}` in project.yaml gewinnt gegen diesen Block.
+rule-paths:
+  sync-interface:
+    - "scripts/**"
+    - "agents/**"
+    - "config/**"
+  conventions:
+    - "agents/**"
+    - "config/**"
+    - "scripts/lib/**"
+  submodule-protection:
+    - ".gitmodules"
+    - ".agent-meta/**"
+    - "external/**"
+  provider-agnostic:
+    - "agents/1-generic/**"
+  doc-index-freshness:
+    - "docs/**"
+  report-contract:
+    - "docs/analysis/**"
+    - "docs/audits/**"
 
 # Preset-unabhaengige Gates: eine Rule wird nur ausgeliefert, wenn ihre
 # `requires`-Bedingung erfuellt ist. Fail-closed: unbekannte Bedingung oder

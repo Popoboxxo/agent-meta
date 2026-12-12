@@ -92,7 +92,7 @@ verhalten sich exakt wie bisher.
 | `37-provider-isolation-disabled` | Claude, Gemini | strict (default) | `provider-isolation: disabled` unterdrückt die Cross-Provider-Deny-Einträge (`.gemini/**`) in `.claude/settings.json` |
 | `38-dod-custom-overrides` | Claude | strict (default) | `dod:`-Dict überschreibt einzelne Kriterien über dem Preset (rapid-prototyping + req-traceability/security-audit an), untouched bleibt Preset-Wert |
 | `39-conventions-custom-overrides` | Claude | strict (default) | `conventions:`-Dict überschreibt Einzelfeld (`issues.title_format`) über dem conventions-preset in `git.md` |
-| `40-hooks-opt-in-toggle` | Claude | strict (default) | `hooks:`-Registrierung: default-on Hook deaktiviert (orchestrator-guard nicht in settings.json), opt-in Hook aktiviert (dod-push-check), Skript stets synchronisiert |
+| `40-hooks-opt-in-toggle` | Claude | strict (default) | `hooks:`-Registrierung: default-on Hook deaktiviert (orchestrator-guard nicht in settings.json), opt-in Hook aktiviert (dod-push-check), Skript stets synchronisiert; Event-Capabilities (#1529) default off (sync-on-config-change nur auf PostToolUse, kein PostToolUseFailure/FileChanged) |
 | `41-quality-pipelines-custom` | Claude | strict (default) | `quality-pipelines.custom-pipelines` fügt Custom-Pipeline hinzu, gerendert in `orchestrator.md` PIPELINE_DETAIL_BLOCKS |
 | `42-external-skills-gitignore` | Claude | strict (default) | Approved+enabled External-Skill mit `gitignore: true` fügt Skill-Dir zum managed `.gitignore`-Block hinzu (offline, config-only) |
 | `43-tier-overrides` | Claude | strict (default) | `tier-overrides.<role>` hebt tester von 'fast' auf 'powerful' (claude-opus); developer behält Default — Ersatz für nicht-testbares `backup:` (siehe Auslassungen) |

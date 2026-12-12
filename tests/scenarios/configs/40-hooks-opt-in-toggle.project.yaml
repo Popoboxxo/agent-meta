@@ -11,6 +11,8 @@ hooks:
     enabled: false
   dod-push-check:
     enabled: true
+  sync-on-config-change:
+    enabled: true
 project:
   name: scenario-hooks-opt-in-toggle
   prefix: s40
