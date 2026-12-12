@@ -113,12 +113,12 @@ pipeline_stages:
 - Produces: `@dataclass(frozen=True) class RuleSource` mit `output_name: str`, `layer: str`, `path: Path | None`, `content: str | None` und `def read_text(self, encoding: str = "utf-8") -> str`; `def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *, config: dict | None, project_root: Path) -> list[RuleSource]` mit required keyword-only `project_root`.
 - Consumes: `resolve_project_rules` (PRJ-01); Call-Sites `rules.py:525`, `:667`, `:732`, `:814`, `context.py:2372`, `:2528`, `:2973`, `agent_sync.py:382`, `:443`, `sync_pipeline.py:1334`, `shared_skills.py:188`, `scratch/modify_context.py:53`.
 **Depends on:** PRJ-01 · **Parallel:** keine
-- [ ] Step 1: `test_collect_rule_sources_requires_project_root` schreiben: Aufruf ohne `project_root` wirft `TypeError`.
-- [ ] Step 2: `test_project_layer_appended_after_platform` (Reihenfolge `0-external`, `1-generic`, `2-platform`, `3-project`) und `test_rule_source_read_text_prefers_content` schreiben.
-- [ ] Step 3: pytest → fail.
-- [ ] Step 4: `RuleSource` einführen, `collect_rule_sources` erweitern und `project_root=project_root` an allen gelisteten Call-Sites durchreichen.
-- [ ] Step 5: `python3 -m pytest tests/test_project_rules_channels.py tests/test_rules_skill_channel.py tests/test_embed_rules_channel.py -q --basetemp=/var/tmp/agent-meta-pytest` → pass; `python scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 6: Commit `feat: include project-owned rules in the rule source collection`.
+- [x] Step 1: `test_collect_rule_sources_requires_project_root` schreiben: Aufruf ohne `project_root` wirft `TypeError`.
+- [x] Step 2: `test_project_layer_appended_after_platform` (Reihenfolge `0-external`, `1-generic`, `2-platform`, `3-project`) und `test_rule_source_read_text_prefers_content` schreiben.
+- [x] Step 3: pytest → fail.
+- [x] Step 4: `RuleSource` einführen, `collect_rule_sources` erweitern und `project_root=project_root` an allen gelisteten Call-Sites durchreichen.
+- [x] Step 5: `python3 -m pytest tests/test_project_rules_channels.py tests/test_rules_skill_channel.py tests/test_embed_rules_channel.py -q --basetemp=/var/tmp/agent-meta-pytest` → pass; `python scripts/sync.py --dry-run` fehlerfrei.
+- [x] Step 6: Commit `feat: include project-owned rules in the rule source collection`.
 
 ### Task PRJ-03: Semantischer Validator und Config-Verdrahtung
 

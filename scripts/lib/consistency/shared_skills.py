@@ -185,12 +185,17 @@ def _render_or_skip_unreadable(
 
         platforms = config.get("platforms", []) if isinstance(config, Mapping) else []
         unreadable: set[str] = set()
-        for source_path, output_name in collect_rule_sources(
-                agent_meta_root, platforms, config=config):
+        # The gate has no project-root parameter (IC-8): exactly like the
+        # render call above, agent_meta_root stands in for it by invariance.
+        # Project-rule path defects are already hard errors in the declaration
+        # validator, so this gate only needs the framework sources.
+        for source in collect_rule_sources(
+                agent_meta_root, platforms, config=config,
+                project_root=agent_meta_root):
             try:
-                source_path.read_text(encoding="utf-8")
+                source.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
-                unreadable.add(Path(output_name).stem)
+                unreadable.add(Path(source.output_name).stem)
         if not unreadable:
             return None
         skip_config = dict(config)

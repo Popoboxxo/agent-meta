@@ -369,6 +369,8 @@ def _extract_and_append_critical_footer(
     variables: dict,
     log: SyncLog,
     provider: str = "Claude",
+    *,
+    project_root: Path | None = None,
 ) -> str:
     """Append critical rules as a footer to generated agent content.
 
@@ -377,23 +379,26 @@ def _extract_and_append_critical_footer(
 
     Only rules that exist and are active (per rules-preset) are included.
     """
-    from .rules import collect_rule_sources, resolve_rules
+    from .rules import RuleSource, collect_rule_sources, resolve_rules
 
     rule_options = resolve_rules(config, agent_meta_root)
     platforms = config.get("platforms", [])
-    sources = collect_rule_sources(agent_meta_root, platforms, config=config)
+    sources = collect_rule_sources(
+        agent_meta_root, platforms, config=config,
+        project_root=project_root or agent_meta_root,
+    )
 
-    # Build a lookup: rule_stem -> source_path
-    source_map: dict[str, Path] = {}
-    for source_path, output_name in sources:
-        rule_stem = Path(output_name).stem
+    # Build a lookup: rule_stem -> rule source
+    source_map: dict[str, RuleSource] = {}
+    for source in sources:
+        rule_stem = Path(source.output_name).stem
         if rule_stem in _CRITICAL_RULES:
-            source_map[rule_stem] = source_path
+            source_map[rule_stem] = source
 
     footer_sections: list[str] = []
     for rule_name in _CRITICAL_RULES:
-        source_path = source_map.get(rule_name)
-        if not source_path or not source_path.exists():
+        source = source_map.get(rule_name)
+        if source is None:
             continue
 
         opts = rule_options.get(rule_name, {})
@@ -401,8 +406,11 @@ def _extract_and_append_critical_footer(
         if opts.get("alwaysApply") is False and opts.get("embed") is False:
             continue
 
-        rule_content = source_path.read_text(encoding="utf-8")
-        rel_source = f"rules/{source_path.parts[-2]}/{source_path.name}"
+        try:
+            rule_content = source.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rel_source = f"rules/{source.layer}/{source.output_name}"
         rule_content = substitute(rule_content, variables, rel_source, log)
 
         # Strip frontmatter if present
@@ -423,6 +431,8 @@ def apply_path_rules(
     variables: dict,
     log: SyncLog,
     role: str,
+    *,
+    project_root: Path | None = None,
 ) -> str:
     """Apply path-based contextual rules to agent content.
 
@@ -434,20 +444,23 @@ def apply_path_rules(
     Matching rules are read, variables substituted, and appended as
     "## Contextual Rules" section.
     """
-    from .rules import collect_rule_sources, resolve_rules
+    from .rules import RuleSource, collect_rule_sources, resolve_rules
 
     path_rules = config.get("pathRules", [])
     if not path_rules:
         return content
 
-    # Build rule lookup: stem -> source_path
+    # Build rule lookup: stem -> rule source
     platforms = config.get("platforms", [])
-    sources = collect_rule_sources(agent_meta_root, platforms, config=config)
+    sources = collect_rule_sources(
+        agent_meta_root, platforms, config=config,
+        project_root=project_root or agent_meta_root,
+    )
     rule_options = resolve_rules(config, agent_meta_root)
-    source_map: dict[str, Path] = {}
-    for source_path, output_name in sources:
-        rule_stem = Path(output_name).stem
-        source_map[rule_stem] = source_path
+    source_map: dict[str, RuleSource] = {}
+    for source in sources:
+        rule_stem = Path(source.output_name).stem
+        source_map[rule_stem] = source
 
     matched_sections: list[str] = []
     for rule_def in path_rules:
@@ -459,8 +472,8 @@ def apply_path_rules(
         if agents is not None and role not in agents:
             continue
 
-        source_path = source_map.get(rule_name)
-        if not source_path or not source_path.exists():
+        source = source_map.get(rule_name)
+        if source is None:
             log.warning(f"pathRules: rule file '{rule_name}' not found (pattern: '{path_pattern}')")
             continue
 
@@ -468,8 +481,12 @@ def apply_path_rules(
         if opts.get("alwaysApply") is False and opts.get("embed") is False:
             continue
 
-        rule_content = source_path.read_text(encoding="utf-8")
-        rel_source = f"rules/{source_path.parts[-2]}/{source_path.name}"
+        try:
+            rule_content = source.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            log.warning(f"pathRules: rule file '{rule_name}' unreadable (pattern: '{path_pattern}')")
+            continue
+        rel_source = f"rules/{source.layer}/{source.output_name}"
         rule_content = substitute(rule_content, variables, rel_source, log)
         body = _strip_frontmatter(rule_content).strip()
 
@@ -1426,6 +1443,7 @@ def _apply_agent_body_injections(
     log: SyncLog,
     agent_meta_root: Path,
     debug_mode: bool,
+    project_root: Path | None = None,
 ) -> str:
     """Apply the body-level injections to an agent body, in fixed order:
 
@@ -1453,13 +1471,15 @@ def _apply_agent_body_injections(
     footer_cfg = config.get('critical-rules-footer', {})
     if footer_cfg.get('enabled', False):
         content = _extract_and_append_critical_footer(
-            content, agent_meta_root, config, variables, log, provider
+            content, agent_meta_root, config, variables, log, provider,
+            project_root=project_root,
         )
 
     path_rules_cfg = config.get('pathRules', [])
     if path_rules_cfg:
         content = apply_path_rules(
-            content, agent_meta_root, config, variables, log, role
+            content, agent_meta_root, config, variables, log, role,
+            project_root=project_root,
         )
 
     xml_cfg = config.get('xml-section-wrapping', {})
@@ -1634,6 +1654,7 @@ def _finalize_agent_content(
             log=log,
             agent_meta_root=agent_meta_root,
             debug_mode=debug_mode,
+            project_root=project_root,
         )
 
     # Issue #1181 (T8, K-12/K-4): a granted role's `Bash` must enter the
@@ -1696,6 +1717,7 @@ def _finalize_agent_content(
             log=log,
             agent_meta_root=agent_meta_root,
             debug_mode=debug_mode,
+            project_root=project_root,
         )
 
     # Artifact validation (spec §5, plan Task 3): validate the finalized

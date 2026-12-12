@@ -196,25 +196,68 @@ def _build_rule_frontmatter(content: str, keys: dict[str, str]) -> str:
     return "---\n" + "\n".join(f"{k}: {v}" for k, v in keys.items()) + "\n---\n" + content
 
 
-def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
-                         config: dict | None) -> list[tuple[Path, str]]:
-    """Collect rule files from 0-external, 1-generic and 2-platform layers.
+@dataclass(frozen=True)
+class RuleSource:
+    """One rule source of the layered collection (IC-5, #1349).
 
-    Returns list of (source_path, output_filename) tuples.
-    Later entries override earlier ones with the same output filename —
-    platform rules override generic rules of the same name.
+    ``layer`` is the authoritative layer label ("0-external", "1-generic",
+    "2-platform", "3-project") -- callers render ``rules/{layer}/{name}`` from
+    it instead of guessing from the path. ``content`` carries an already
+    resolved body (inline project rule text, dry-run overlay); ``read_text``
+    prefers it over ``path``.
+    """
+
+    output_name: str
+    layer: str
+    path: Path | None
+    content: str | None
+
+    def read_text(self, encoding: str = "utf-8") -> str:
+        """Return ``content`` if set, else ``path.read_text(encoding)``."""
+        if self.content is not None:
+            return self.content
+        if self.path is None:
+            raise OSError(
+                f"rule source '{self.output_name}' has neither content nor path"
+            )
+        return self.path.read_text(encoding=encoding)
+
+
+def _project_rule_source_path(rule: ProjectRule, project_root: Path) -> Path | None:
+    """On-disk source of a file-based project rule (None for inline text)."""
+    if rule.origin == "text":
+        return None
+    _kind, _sep, rel_path = rule.origin.partition(":")
+    return project_root / rel_path
+
+
+def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
+                         config: dict | None,
+                         project_root: Path) -> list[RuleSource]:
+    """Collect rule sources from 0-external, 1-generic, 2-platform and 3-project.
+
+    Returns a list of :class:`RuleSource` in layer order. Later entries
+    override earlier ones with the same output filename — platform rules
+    override generic rules of the same name. The project layer is appended
+    after 2-platform, sorted by declaration name (F-14).
+
+    ``project_root`` is required keyword-only (F-06): resolving a project-rule
+    declaration needs the project tree, and a silent default would resolve
+    source paths against the wrong root.
 
     Gated rules (config/rules-presets.yaml `rule-gates` section) are only
     collected when their requirement is satisfied. Fail-closed: config=None
     or an unknown requirement leaves the rule out.
     """
-    seen: dict[str, Path] = {}
+    seen: dict[str, RuleSource] = {}
 
     # 0-external: rules from external skill repos
     ext_rules_dir = agent_meta_root / RULES_DIR / "0-external"
     if ext_rules_dir.exists():
         for f in sorted(ext_rules_dir.glob("*.md")):
-            seen[f.name] = f
+            seen[f.name] = RuleSource(
+                output_name=f.name, layer="0-external", path=f, content=None,
+            )
 
     # 1-generic (skip _ prefix — reserved for lazy-load knowledge files)
     gates = load_rule_gates(agent_meta_root)
@@ -229,7 +272,9 @@ def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
                 (gate or {}).get("requires", ""), config, agent_meta_root,
             ):
                 continue
-            seen[f.name] = f
+            seen[f.name] = RuleSource(
+                output_name=f.name, layer="1-generic", path=f, content=None,
+            )
 
     # 2-platform (platform-prefixed, e.g. sharkord-security.md → security.md)
     # Skip _ prefix files — reserved for lazy-load knowledge files
@@ -239,9 +284,22 @@ def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
             for f in sorted(platform_dir.glob(f"{platform}-*.md")):
                 if not f.name.startswith("_"):
                     output_name = f.name[len(platform) + 1:]
-                    seen[output_name] = f
+                    seen[output_name] = RuleSource(
+                        output_name=output_name, layer="2-platform", path=f,
+                        content=None,
+                    )
 
-    return [(src, name) for name, src in seen.items()]
+    # 3-project: resolved declarations, sorted by name, appended last.
+    if config is not None:
+        for rule in resolve_project_rules(config, project_root):
+            output_name = f"{rule.name}.md"
+            seen[output_name] = RuleSource(
+                output_name=output_name, layer="3-project",
+                path=_project_rule_source_path(rule, project_root),
+                content=rule.content,
+            )
+
+    return list(seen.values())
 
 
 # ---------------------------------------------------------------------------
@@ -612,9 +670,10 @@ def lazy_skill_stems(
 
     options = resolve_rules(config, agent_meta_root)
     stems: set[str] = set()
-    for _src, output_name in collect_rule_sources(
-            agent_meta_root, config.get("platforms", []), config=config):
-        stem = Path(output_name).stem
+    for source in collect_rule_sources(
+            agent_meta_root, config.get("platforms", []), config=config,
+            project_root=project_root or agent_meta_root):
+        stem = Path(source.output_name).stem
         opts = options.get(stem, {})
         if not provider_opts_skip(opts, provider) and routed(opts):
             stems.add(stem)
@@ -754,9 +813,10 @@ def render_skill_channel_bodies(
 
     options = resolve_rules(config, agent_meta_root)
     bodies: dict[str, str] = {}
-    for source_path, output_name in collect_rule_sources(
-            agent_meta_root, config.get("platforms", []), config=config):
-        rule_stem = Path(output_name).stem
+    for source in collect_rule_sources(
+            agent_meta_root, config.get("platforms", []), config=config,
+            project_root=project_root):
+        rule_stem = Path(source.output_name).stem
         opts = options.get(rule_stem, {})
         if provider_opts_skip(opts, provider):
             continue
@@ -764,9 +824,8 @@ def render_skill_channel_bodies(
         if not rule_opts_lazy_channel(opts):
             continue
 
-        layer = source_path.parts[-2]
-        rel_source = f"rules/{layer}/{source_path.name}"
-        content = source_path.read_text(encoding="utf-8")
+        rel_source = f"rules/{source.layer}/{source.output_name}"
+        content = source.read_text(encoding="utf-8")
         content = substitute(content, merged_vars, rel_source, log)
         content = strip_inactive_conditional_blocks(content, merged_vars)
         bodies[rule_stem] = build_skill_frontmatter(
@@ -821,6 +880,7 @@ def sync_embedded_rule_files(
 
     sources = collect_rule_sources(
         agent_meta_root, config.get("platforms", []), config=config,
+        project_root=project_root,
     )
     if not sources:
         return
@@ -829,20 +889,19 @@ def sync_embedded_rule_files(
         agent_meta_root, project_root, config, provider, provider_config,
         variables, log, active_set=active_set,
     )
-    all_rule_stems = {Path(output_name).stem for _, output_name in sources}
+    all_rule_stems = {Path(source.output_name).stem for source in sources}
 
     skills_target_dir = project_root / skills_dir_rel
     if not dry_run:
         skills_target_dir.mkdir(parents=True, exist_ok=True)
 
     now_managed_skill_rules: set[str] = set()
-    for source_path, output_name in sources:
-        rule_stem = Path(output_name).stem
+    for source in sources:
+        rule_stem = Path(source.output_name).stem
         text = bodies.get(rule_stem)
         if text is None:
             continue
-        layer = source_path.parts[-2]
-        src_label = f"rules/{layer}/{source_path.name}"
+        src_label = f"rules/{source.layer}/{source.output_name}"
         now_managed_skill_rules.add(rule_stem)
         write_skill_channel_text(
             rule_stem, text, skills_target_dir, project_root, log, dry_run,
@@ -901,7 +960,9 @@ def sync_rules(
     )
 
     platforms = config.get("platforms", [])
-    sources = collect_rule_sources(agent_meta_root, platforms, config=config)
+    sources = collect_rule_sources(
+        agent_meta_root, platforms, config=config, project_root=project_root,
+    )
 
     if not sources:
         return
@@ -947,7 +1008,7 @@ def sync_rules(
     # post-loop stale-cleanup below is correct even on a run where nothing
     # is currently flagged (e.g. rules-preset just switched away from a
     # preset that used channel: skill).
-    all_rule_stems = {Path(output_name).stem for _, output_name in sources}
+    all_rule_stems = {Path(source.output_name).stem for source in sources}
     supports_skill_channel = provider_supports_skill_channel(provider, pc)
     skills_dir_rel = pc.get("skills_dir")
     skills_target_dir = (project_root / skills_dir_rel) if (skills_dir_rel and supports_skill_channel) else None
@@ -966,15 +1027,15 @@ def sync_rules(
                 lazy_skill_stems(agent_meta_root, project_root, config, provider, caps))
         return _available_cache[0]
 
-    for source_path, output_name in sources:
-        rule_stem = Path(output_name).stem
+    for source in sources:
+        rule_stem = Path(source.output_name).stem
         opts = rule_options.get(rule_stem, {})
 
         # Native rule files may require a mandatory suffix that replaces the
         # default `.md` (Copilot `.instructions.md`, IC-15 Nr. 3 / AC-14).
-        target_name = output_name
-        if rules_required_suffix and output_name.endswith(".md"):
-            target_name = output_name[: -len(".md")] + rules_required_suffix
+        target_name = source.output_name
+        if rules_required_suffix and source.output_name.endswith(".md"):
+            target_name = source.output_name[: -len(".md")] + rules_required_suffix
 
         # Provider-aware: skip rule entirely when the rule opts out for this
         # provider (`<provider-lowercase>: skip` in rules-presets.yaml), issue #735.
@@ -983,10 +1044,9 @@ def sync_rules(
                      f"rules-preset: {provider.lower()}: skip for '{rule_stem}'")
             continue
 
-        source_content = source_path.read_text(encoding="utf-8")
-        layer = source_path.parts[-2]
-        rel_source = f"rules/{layer}/{source_path.name}"
-        src_label = f"rules/{layer}/{source_path.name}"
+        source_content = source.read_text(encoding="utf-8")
+        rel_source = f"rules/{source.layer}/{source.output_name}"
+        src_label = f"rules/{source.layer}/{source.output_name}"
 
         source_content = substitute(source_content, merged_vars, rel_source, log)
         source_content = strip_inactive_conditional_blocks(source_content, merged_vars)

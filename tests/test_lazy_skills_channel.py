@@ -52,8 +52,10 @@ def _lazy_stems(config: dict, provider: str) -> set:
     """Rules of this sync that leave the embedded context (embed: false / channel: skill)."""
     options = resolve_rules(config, REPO_ROOT)
     stems = set()
-    for _src, output_name in collect_rule_sources(REPO_ROOT, config.get("platforms", []), config=config):
-        stem = Path(output_name).stem
+    for source in collect_rule_sources(
+            REPO_ROOT, config.get("platforms", []), config=config,
+            project_root=REPO_ROOT):
+        stem = Path(source.output_name).stem
         opts = options.get(stem, {})
         if provider_opts_skip(opts, provider):
             continue
