@@ -67,8 +67,11 @@ kommen ausschließlich aus `.claude/3-project/rules/`.
 - `.claude/rules/.agent-meta-managed` — für reguläre Rules aus `rules/1-generic/` und `rules/2-platform/`
 - `.claude/rules/.agent-meta-managed-mcp` — für MCP-Server-Rules (automatisch aus `config/plugin-catalog.yaml` generiert)
 - `.claude/rules/.agent-meta-managed-tools` — für External-Tool-Rules (automatisch aus `config/plugin-catalog.yaml` generiert)
+- `.claude/3-project/rules/.agent-meta-managed` — für materialisierte Projekt-Rules (siehe „Project-owned rules")
 
-Rules die in einer dieser Indizes gelistet sind, aber nicht mehr in den agent-meta-Quellen existieren (z.B. weil ein MCP-Server deaktiviert oder ein Tool entfernt wurde), werden beim nächsten Sync **automatisch gelöscht**. Projekt-eigene Rules (nicht in den Indizes) werden niemals gelöscht.
+Rules die in einer dieser Indizes gelistet sind, aber nicht mehr in den agent-meta-Quellen existieren (z.B. weil ein MCP-Server deaktiviert oder ein Tool entfernt wurde), werden beim nächsten Sync **automatisch gelöscht**. Projekt-eigene Rules in `.claude/rules/` (dort nie in den Indizes) werden niemals gelöscht.
+
+Die Materialisierung in `.claude/3-project/rules/` hat einen **eigenen** Managed Index (`.agent-meta-managed`, siehe „Project-owned rules"): nicht mehr deklarierte, ehemals verwaltete Dateien werden dort beim nächsten Sync entfernt; fremde Dateien bleiben unangetastet.
 
 Die getrennten Index-Dateien verhindern, dass unterschiedliche Schreiber (rules.py, mcp.py, external_tools.py) sich gegenseitig überschreiben.
 

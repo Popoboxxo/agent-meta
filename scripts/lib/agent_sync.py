@@ -370,7 +370,7 @@ def _extract_and_append_critical_footer(
     log: SyncLog,
     provider: str = "Claude",
     *,
-    project_root: Path | None = None,
+    project_root: Path,
 ) -> str:
     """Append critical rules as a footer to generated agent content.
 
@@ -378,14 +378,18 @@ def _extract_and_append_critical_footer(
     and appends them as a '## Critical Rules' section at the end.
 
     Only rules that exist and are active (per rules-preset) are included.
+
+    ``project_root`` is required keyword-only (m1): this is a direct
+    ``collect_rule_sources`` seam, so a silent ``agent_meta_root`` fallback
+    would resolve project-owned rule sources against the wrong tree. The
+    caller always holds the real root.
     """
     from .rules import RuleSource, collect_rule_sources, resolve_rules
 
     rule_options = resolve_rules(config, agent_meta_root)
     platforms = config.get("platforms", [])
     sources = collect_rule_sources(
-        agent_meta_root, platforms, config=config,
-        project_root=project_root or agent_meta_root,
+        agent_meta_root, platforms, config=config, project_root=project_root,
     )
 
     # Build a lookup: rule_stem -> rule source
@@ -432,7 +436,7 @@ def apply_path_rules(
     log: SyncLog,
     role: str,
     *,
-    project_root: Path | None = None,
+    project_root: Path,
 ) -> str:
     """Apply path-based contextual rules to agent content.
 
@@ -443,6 +447,10 @@ def apply_path_rules(
 
     Matching rules are read, variables substituted, and appended as
     "## Contextual Rules" section.
+
+    ``project_root`` is required keyword-only (m1), same reason as
+    ``_extract_and_append_critical_footer``: a silent fallback here would
+    resolve project-owned rule sources against the framework checkout.
     """
     from .rules import RuleSource, collect_rule_sources, resolve_rules
 
@@ -453,8 +461,7 @@ def apply_path_rules(
     # Build rule lookup: stem -> rule source
     platforms = config.get("platforms", [])
     sources = collect_rule_sources(
-        agent_meta_root, platforms, config=config,
-        project_root=project_root or agent_meta_root,
+        agent_meta_root, platforms, config=config, project_root=project_root,
     )
     rule_options = resolve_rules(config, agent_meta_root)
     source_map: dict[str, RuleSource] = {}
@@ -1449,6 +1456,14 @@ def _apply_agent_body_injections(
 
     viz block, debug block, critical-rules footer, path rules, XML wrap.
 
+    ``project_root`` stays optional (m1): this wrapper is reached from many
+    single-repository and test paths where ``agent_meta_root`` *is* the
+    project, so a required parameter would be broad breakage. The two leaf
+    collectors (``_extract_and_append_critical_footer``/``apply_path_rules``)
+    are required keyword-only instead: when this wrapper has no root and one
+    of them would actually read rule sources, it raises ``SyncError`` rather
+    than silently resolving against the framework checkout.
+
     These blocks are part of the Markdown body. Providers whose serialization
     emits the whole body as a single trailing field (``codex-toml`` →
     ``developer_instructions = \"\"\"...\"\"\"``) must run this BEFORE the
@@ -1470,6 +1485,11 @@ def _apply_agent_body_injections(
 
     footer_cfg = config.get('critical-rules-footer', {})
     if footer_cfg.get('enabled', False):
+        if project_root is None:
+            raise SyncError(
+                "agent_sync: project_root is required to render the "
+                "critical-rules footer"
+            )
         content = _extract_and_append_critical_footer(
             content, agent_meta_root, config, variables, log, provider,
             project_root=project_root,
@@ -1477,6 +1497,10 @@ def _apply_agent_body_injections(
 
     path_rules_cfg = config.get('pathRules', [])
     if path_rules_cfg:
+        if project_root is None:
+            raise SyncError(
+                "agent_sync: project_root is required to render path rules"
+            )
         content = apply_path_rules(
             content, agent_meta_root, config, variables, log, role,
             project_root=project_root,

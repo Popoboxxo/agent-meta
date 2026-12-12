@@ -70,7 +70,7 @@ def test_collision_with_framework_and_registry_names():
         "mcp-playwright": {"text": "# Collision\n"},          # active MCP rule
         "tool-graphify": {"text": "# Collision\n"},            # active tool rule
         "reqogniloom-risk-analyst": {"text": "# Collision\n"},  # external skill id
-    }}}
+    }}, "external-skills": {"reqogniloom-risk-analyst": {"enabled": True}}}
 
     errors = validate_project_rules(config, REPO_ROOT, REPO_ROOT)
     collisions = [error for error in errors if "collides with" in error]
@@ -197,6 +197,52 @@ def test_self_reference_rejected(tmp_path):
     assert any(
         "loop" in error and "project rule directory" in error for error in errors
     ), _names(errors)
+
+
+# ---------------------------------------------------------------------------
+# Two syncs: the first sync's own skill-channel artifact is not a collision
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("with_managed_index", [True, False])
+def test_skill_channel_rule_survives_the_second_sync(tmp_path, with_managed_index):
+    """B1: the second sync must not collide with the first sync's SKILL.md.
+
+    Goes through ``load_config`` (which runs the same validator as a sync), so
+    the real entry point is covered, not only ``sync_rules()``. The generated
+    skill directory is excluded either by the shared skills managed index or,
+    when that index is missing, by the declared rule stem itself.
+    """
+    from lib.config import load_config
+
+    project = tmp_path / "project"
+    config_path = project / ".meta-config" / "project.yaml"
+    _write(config_path, (
+        'agent-meta-version: "2.0.0-beta.16"\n'
+        "ai-providers:\n- Claude\n"
+        "dod-preset: rapid-prototyping\n"
+        "roles:\n- orchestrator\n"
+        "project:\n  name: probe\n  prefix: pb\n  short: probe\n"
+        "rules:\n"
+        "  house-style:\n"
+        "    text: |\n"
+        "      # House Style\n"
+        "\n"
+        "      Body.\n"
+        "    channel: skill\n"
+    ))
+
+    # First sync: the declaration validates and renders to the skill channel.
+    config = load_config(config_path)
+    assert validate_project_rules(config, project, REPO_ROOT) == []
+    skills_dir = project / ".claude" / "skills"
+    _write(skills_dir / "house-style" / "SKILL.md", "# House Style\n\nBody.\n")
+    if with_managed_index:
+        _write(skills_dir / ".agent-meta-managed", "house-style\n")
+
+    # Second sync: the same config is loaded again, now with the generated
+    # skill on disk. It must not be reported as a colliding skill.
+    config = load_config(config_path)
+    assert validate_project_rules(config, project, REPO_ROOT) == []
 
 
 # ---------------------------------------------------------------------------

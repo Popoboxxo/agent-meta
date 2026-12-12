@@ -10,6 +10,7 @@ from typing import Optional
 from pathlib import Path
 
 from .frontmatter import _split_frontmatter
+from .errors import SyncError
 from .io import _load_yaml_or_json, record_pending, safe_path, write_checked
 from .log import SyncLog
 from .rule_index import (
@@ -54,6 +55,11 @@ SPEECH_RULE_FILENAME = "speech-mode.md"
 SPEECH_DIR = "speech"
 
 _logger = logging.getLogger(__name__)
+
+#: ``(rule name, project root)`` pairs whose BOM strip was already warned about
+#: in this process (m5): resolution runs once per provider/channel, the
+#: warning only once.
+_BOM_WARNED: set[tuple[str, str]] = set()
 
 RULES_PRESETS_CONFIG_YAML = "config/rules-presets.yaml"
 
@@ -333,15 +339,23 @@ def _declaration_content_keys(declaration: dict) -> list[str]:
     return [key for key in _PROJECT_RULE_CONTENT_KEYS if key in declaration]
 
 
-def _strip_bom(content: str, name: str) -> str:
-    """Strip a leading UTF-8 BOM, warning with the rule name (F-15)."""
-    if content.startswith("\ufeff"):
+def _strip_bom(content: str, name: str, project_root: Path | None = None) -> str:
+    """Strip a leading UTF-8 BOM, warning once per rule (F-15, m5).
+
+    ``resolve_project_rules`` runs many times per sync (every provider and
+    channel resolves the same declarations), so the warning is deduplicated
+    by ``(name, project_root)`` instead of repeating for every resolution.
+    """
+    if not content.startswith("\ufeff"):
+        return content
+    key = (name, str(project_root) if project_root is not None else "")
+    if key not in _BOM_WARNED:
+        _BOM_WARNED.add(key)
         _logger.warning(
             "project-rule '%s': stripped a leading UTF-8 BOM from the content",
             name,
         )
-        return content[1:]
-    return content
+    return content[1:]
 
 
 def resolve_project_rules(config: dict, project_root: Path) -> list[ProjectRule]:
@@ -351,6 +365,11 @@ def resolve_project_rules(config: dict, project_root: Path) -> list[ProjectRule]
     at least one of ``text``/``source``/``path``; every other entry keeps its
     options-override semantics and is ignored here. ``source`` and ``path`` are
     synonyms. The returned content always ends with a newline.
+
+    A source that cannot be read raises a ``SyncError`` naming the rule and the
+    path (m6) instead of leaking a raw ``OSError``/``UnicodeDecodeError``: the
+    declaration validator reports the same defect as a hard error first, so
+    this is the fail-loud backstop for callers that resolve without it.
     """
     rules_config = config.get("rules") or {}
     if not isinstance(rules_config, dict):
@@ -374,10 +393,16 @@ def resolve_project_rules(config: dict, project_root: Path) -> list[ProjectRule]
         else:
             key = "source" if "source" in declaration else "path"
             rel_path = Path(str(declaration.get(key)))
-            content = (project_root / rel_path).read_text(encoding="utf-8")
+            try:
+                content = (project_root / rel_path).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise SyncError(
+                    f"project-rule '{name}': cannot read {key} "
+                    f"'{rel_path.as_posix()}' ({type(exc).__name__}: {exc})"
+                ) from exc
             origin = f"{key}:{rel_path.as_posix()}"
 
-        content = _strip_bom(content, str(name))
+        content = _strip_bom(content, str(name), project_root)
         if not content.endswith("\n"):
             content += "\n"
         resolved.append(ProjectRule(
@@ -385,6 +410,32 @@ def resolve_project_rules(config: dict, project_root: Path) -> list[ProjectRule]
         ))
 
     return sorted(resolved, key=lambda rule: rule.name)
+
+
+def inline_project_rule_declarations(config: dict, project_root: Path) -> dict:
+    """Return *config* with every project-rule declaration inlined as ``text:``.
+
+    Used by the test-repo sync (m4): the test repository is a WRITE target,
+    while a ``source:``/``path:`` declaration is relative to the real project
+    root. Resolving the declarations once against that root and handing the
+    sync self-contained declarations keeps the render identical without
+    reading from -- or writing to -- the real project. Options (channel,
+    embed, alwaysApply, description, ...) are preserved.
+
+    Raises ``SyncError`` when a source cannot be read (see
+    ``resolve_project_rules``); the caller reports it instead of crashing.
+    """
+    resolved = resolve_project_rules(config, project_root)
+    if not resolved:
+        return config
+    rules_config = dict(config.get("rules") or {})
+    for rule in resolved:
+        declaration = dict(rules_config.get(rule.name) or {})
+        for key in _PROJECT_RULE_CONTENT_KEYS:
+            declaration.pop(key, None)
+        declaration["text"] = rule.content
+        rules_config[rule.name] = declaration
+    return {**config, "rules": rules_config}
 
 
 # ---------------------------------------------------------------------------
@@ -417,12 +468,26 @@ def _project_rule_namespace(
 
     The framework stems come from ``collect_rule_sources`` with the
     declarations removed, so a project rule never collides with itself.
+
+    IC-3 Nr. 2 scopes the skills-dir part to **active external skill IDs**:
+    agent-meta's own generated lazy-rule skills (tracked in the shared skills
+    managed index) and the project's declared rules are materialized there on
+    every sync. Counting them would make the SECOND sync of a skill-channel
+    project rule fail against its own first-sync artifact (B1).
     """
-    from .providers import resolve_providers
     from .shared_skills import resolve_skills_targets
-    from .skills import load_external_skills_config
+    from .skills import (
+        _normalize_enabled_config,
+        _read_skills_managed_index,
+        _skill_is_active,
+        load_external_skills_config,
+    )
 
     rules_config = config.get("rules") or {}
+    declared_stems = {
+        str(name) for name, value in rules_config.items()
+        if isinstance(value, dict) and _declaration_content_keys(value)
+    }
     namespace_config = dict(config)
     namespace_config["rules"] = {
         name: value for name, value in rules_config.items()
@@ -453,11 +518,18 @@ def _project_rule_namespace(
         external_skills = load_external_skills_config(agent_meta_root).get("skills") or {}
     except (OSError, ValueError):
         external_skills = {}
-    for skill_id in external_skills:
-        namespace.setdefault(str(skill_id), "external skill")
+    project_skills = _normalize_enabled_config(config.get("external-skills", {}))
+    active_external_skills = {
+        str(skill_id) for skill_id, skill_cfg in external_skills.items()
+        if _skill_is_active(str(skill_id), skill_cfg or {}, project_skills)
+    }
+    for skill_id in sorted(active_external_skills):
+        namespace.setdefault(skill_id, "external skill")
 
-    # Skills already present in an active skills_dir would be clobbered by a
-    # project rule of the same stem in the skill channel.
+    # An ACTIVE external skill already present in an active skills_dir would be
+    # clobbered by a project rule of the same stem in the skill channel. Every
+    # other SKILL.md there belongs to agent-meta itself (managed index) or to
+    # this project's own declarations -- never a collision (B1, IC-3 Nr. 2).
     targets = resolve_skills_targets(config, provider_config or {}, agent_meta_root)
     if active_set is not None:
         targets = {
@@ -471,9 +543,17 @@ def _project_rule_namespace(
             children = list(skills_dir.iterdir())
         except OSError:
             continue
+        try:
+            managed_skills = _read_skills_managed_index(skills_dir)
+        except (OSError, UnicodeDecodeError):
+            managed_skills = set()
         for child in children:
+            if child.name in managed_skills or child.name in declared_stems:
+                continue
+            if child.name not in active_external_skills:
+                continue
             if (child / "SKILL.md").exists():
-                namespace.setdefault(child.name, "existing skill")
+                namespace.setdefault(child.name, "external skill")
 
     return namespace
 
@@ -1058,6 +1138,8 @@ def lazy_skill_stems(
     stems: set[str] = set()
     for source in collect_rule_sources(
             agent_meta_root, config.get("platforms", []), config=config,
+            # Optional default for direct/test callers (m1); production passes
+            # the real root. See consistency.shared_skills._render_or_skip_unreadable.
             project_root=project_root or agent_meta_root):
         stem = Path(source.output_name).stem
         opts = options.get(stem, {})

@@ -9,6 +9,8 @@ SPEC-project-owned-rules-2026-12-11).
 import hashlib
 from pathlib import Path
 
+import pytest
+
 from lib import io as io_mod
 from lib.log import SyncLog
 from lib.rules import (
@@ -120,11 +122,35 @@ def test_resolve_strips_bom_with_warning(tmp_path, caplog):
         rules = resolve_project_rules(
             {"rules": {"bom-rule": {"source": "docs/bom.md"}}}, tmp_path,
         )
+        # m5: the same rule resolves for every provider/channel in a sync --
+        # the warning must be emitted once, not per resolution.
+        resolve_project_rules(
+            {"rules": {"bom-rule": {"source": "docs/bom.md"}}}, tmp_path,
+        )
 
     assert rules[0].content == "# BOM rule\n\nBody.\n"
-    assert any(
-        "bom-rule" in record.message for record in caplog.records
-    ), "BOM strip must warn and name the rule"
+    bom_records = [
+        record for record in caplog.records
+        if record.levelname == "WARNING" and "bom-rule" in record.message
+    ]
+    assert len(bom_records) == 1, [record.message for record in bom_records]
+
+
+def test_resolve_unreadable_source_raises_sync_error(tmp_path):
+    """m6: a missing/unreadable source is a clean SyncError, not a raw OSError."""
+    from lib.io import SyncError
+
+    with pytest.raises(SyncError, match="missing-rule"):
+        resolve_project_rules(
+            {"rules": {"missing-rule": {"source": "docs/missing.md"}}}, tmp_path,
+        )
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "binary.md").write_bytes(b"\xff\xfe\x00")
+    with pytest.raises(SyncError, match="binary"):
+        resolve_project_rules(
+            {"rules": {"binary": {"path": "docs/binary.md"}}}, tmp_path,
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -96,13 +96,15 @@ def _real_env(project_root: Path, config: dict | None = None):
     return _real_registry(project_root, config), variables, active_set
 
 
-def _gate(provider_config, config, variables, active_set):
+def _gate(provider_config, config, variables, active_set, **gate_kwargs):
     return check_shared_skills_conflict(
         _REPO_ROOT, provider_config, config, variables, active_set,
+        **gate_kwargs,
     )
 
 
-def _spy_gate(monkeypatch, provider_config, config, variables, active_set):
+def _spy_gate(monkeypatch, provider_config, config, variables, active_set,
+              **gate_kwargs):
     """Run the gate with a spy on its own render seam.
 
     Returns ``(findings, {provider: bodies})`` where ``bodies`` is exactly what
@@ -123,7 +125,7 @@ def _spy_gate(monkeypatch, provider_config, config, variables, active_set):
         return bodies
 
     monkeypatch.setattr(check_module, "render_skill_channel_bodies", _record)
-    findings = _gate(provider_config, config, variables, active_set)
+    findings = _gate(provider_config, config, variables, active_set, **gate_kwargs)
     gate_bodies: dict[str, dict[str, str]] = {}
     for provider, bodies in seen:
         gate_bodies.setdefault(provider, bodies)
@@ -586,10 +588,12 @@ def test_gate_render_matches_written_files_for_every_shared_provider(tmp_path, m
 
 def test_gate_ignores_the_project_root_when_it_moves_project_scoped_inputs(
         tmp_path, monkeypatch):
-    """T14 variant: the ``agent_meta_root``-as-project-root residual is safe
-    only by *invariance*, and this test exercises a project root where the
-    substitution actually changes bytes.
+    """T14 variant: a direct caller's ``agent_meta_root``-as-project-root
+    residual is safe only by *invariance*, and this test exercises a project
+    root where the substitution actually changes bytes.
 
+    ``--validate`` passes the real project root now (M1); this test calls the
+    gate directly (no ``project_root``), so the documented fallback applies.
     A consumer ``.meta-config/plugin-catalog.yaml`` overrides the blocked-tool
     list of ``home-assistant``; with ``mcp-guardrails`` routed to the lazy
     channel (``rules: {mcp-guardrails: {channel: skill}}``) that list reaches a
@@ -652,6 +656,35 @@ def test_gate_ignores_the_project_root_when_it_moves_project_scoped_inputs(
     assert "consumer-only-tool" in writer_bodies["Codex"]["mcp-guardrails"]
     assert (gate_bodies["Codex"]["mcp-guardrails"]
             != writer_bodies["Codex"]["mcp-guardrails"])
+
+
+# ===========================================================================
+# M1 -- a source-based project rule resolves against the real project root
+# ===========================================================================
+
+def test_source_based_project_rule_uses_the_real_project_root(tmp_path, monkeypatch):
+    """M1: ``--validate`` passes the real root, so a source rule renders.
+
+    Without it the gate resolves ``source: docs/team/house-style.md`` against
+    the framework checkout, raises ``FileNotFoundError`` and reports a false
+    ``shared-skills-conflict`` unrenderable ERROR.
+    """
+    project = tmp_path / "project"
+    _write(project / "docs" / "team" / "house-style.md", "# House\n\nBody.\n")
+    config = _shared_config(rules={"house-style": {
+        "source": "docs/team/house-style.md", "channel": "skill",
+    }})
+    provider_config, variables, active_set = _real_env(project, config)
+
+    findings, gate_bodies = _spy_gate(
+        monkeypatch, provider_config, config, variables, active_set,
+        project_root=project)
+
+    assert findings == [], [finding.message for finding in findings]
+    assert sorted(gate_bodies) == sorted(_PAIR), sorted(gate_bodies)
+    for provider in _PAIR:
+        assert "house-style" in gate_bodies[provider], (
+            provider, sorted(gate_bodies[provider]))
 
 
 # ===========================================================================

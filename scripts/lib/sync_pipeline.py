@@ -1618,6 +1618,10 @@ def _sync_stage_per_provider(
     # as managed artifacts BEFORE the first channel write -- every provider
     # below distributes from the declaration list, and --check sees a
     # missing/divergent materialization as drift through the dry-run actions.
+    # Ordering nuance (m2): this runs at the top of stage 6, i.e. before this
+    # stage's per-provider rule writes. Earlier stages (3-5) do not write rule
+    # channels; the stage-4 context render reads the declarations directly,
+    # not this materialized directory, so it does not depend on the order.
     from lib.rules import resolve_project_rules, sync_project_rules
 
     sync_project_rules(

@@ -2366,6 +2366,11 @@ def build_gate_card(
     rules are, so the card is never a hand-maintained copy. A section whose rule
     is missing aborts the sync with ``SyncError``; a missing heading (mode
     without that section) is warned about and the section is omitted.
+
+    ``project_root`` stays optional (m1): direct/test callers omit it and
+    ``agent_meta_root`` stands in; production passes the real root. The
+    fallback is sound only for provider-agnostic inputs (see
+    ``consistency.shared_skills._render_or_skip_unreadable``).
     """
     from .rules import collect_rule_sources
 
@@ -2525,6 +2530,11 @@ def compact_reference_skill_rules(
 
     Single source for ``sync_compact_reference_skills`` (writer) and the block
     render (pointer line), so every written skill is named and none is missing.
+
+    ``project_root`` is optional for direct/test callers (m1) and falls back to
+    ``agent_meta_root``; production passes the real root. The fallback is only
+    sound for provider-agnostic inputs (see
+    ``consistency.shared_skills._render_or_skip_unreadable``).
     """
     from .rules import collect_rule_sources, provider_opts_skip, resolve_rules
 
@@ -2978,6 +2988,8 @@ def _build_managed_block(
         platforms = config.get("platforms", [])
         rule_sources = collect_rule_sources(
             agent_meta_root, platforms, config=config,
+            # Optional default for direct/test callers (m1); production passes
+            # the real root. See consistency.shared_skills._render_or_skip_unreadable.
             project_root=project_root or agent_meta_root,
         )
 

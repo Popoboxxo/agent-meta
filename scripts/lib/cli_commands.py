@@ -249,8 +249,16 @@ def _admin_tmp_env_or_exit(root: Path) -> dict | None:
 
 
 def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict,
-                       log: SyncLog, dry_run: bool) -> bool:
+                       log: SyncLog, dry_run: bool, *,
+                       project_root: Path | None = None) -> bool:
     """Validate by performing a sync into the test repository and checking results.
+
+    ``project_root`` is the REAL project root (the directory owning the
+    ``.meta-config/project.yaml`` this *config* was read from). The test
+    repository is only the WRITE target: project-rule declarations with
+    ``source:``/``path:`` are relative to the real project, so they are
+    resolved there and inlined for the test-repo sync (m4). Without a real
+    root (direct callers/tests) the test repository stands in for it.
 
     Returns True if validation passed, False otherwise.
     """
@@ -266,6 +274,23 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
         return False
 
     log.note("test-repo", f"validating against: {test_repo_path}")
+
+    # m4: project rules belong to the REAL project. The test repo only
+    # receives the writes, so resolve the declarations against the real root
+    # once and hand every sync below self-contained `text:` declarations --
+    # otherwise a `source:` rule raises FileNotFoundError (the path is not
+    # below the test repo). Without a real root the test repo is the best
+    # available root. Runs before build_variables, which also resolves rules.
+    from lib.rules import inline_project_rule_declarations
+
+    source_project_root = (
+        Path(project_root) if project_root is not None else test_repo_path
+    )
+    try:
+        sync_config = inline_project_rule_declarations(config, source_project_root)
+    except SyncError as exc:
+        log.warning(f"test-repo: project rules could not be resolved: {exc}")
+        return False
 
     # Perform a sync into the test repository
     from lib.agent_sync import sync_agents_for_provider
@@ -295,9 +320,9 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
     from lib.skills import sync_external_skills_for_provider
 
     # IC-17/IC-18: one ActiveSet for the test-repo sync, shared by every consumer.
-    active_set = compute_active_set(config, agent_meta_root, test_repo_path, warn_sink=[])
+    active_set = compute_active_set(sync_config, agent_meta_root, test_repo_path, warn_sink=[])
     test_variables, _pre_warnings = build_variables(
-        config, agent_meta_root, test_repo_path, active_set=active_set)
+        sync_config, agent_meta_root, test_repo_path, active_set=active_set)
     # Override AGENT_META_REPO to point to test repo for validation context
     test_variables["PROJECT_NAME"] = test_variables.get("PROJECT_NAME", "agent-meta-test")
 
@@ -337,17 +362,20 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
                 test_repo_path, resolve_dod(config, agent_meta_root), log, dry_run,
             )
 
-        sync_agents_for_provider(agent_meta_root, test_repo_path, config, test_variables,
+        sync_agents_for_provider(agent_meta_root, test_repo_path, sync_config, test_variables,
                                  log, dry_run, provider, provider_config,
                                  active_set=active_set)
-        sync_context_for_provider(agent_meta_root, test_repo_path, config, test_variables,
+        sync_context_for_provider(agent_meta_root, test_repo_path, sync_config, test_variables,
                                   log, dry_run, provider, provider_config,
                                   active_set=active_set)
         if pc["has_rules"]:
-            sync_rules(agent_meta_root, test_repo_path, config, log, dry_run,
-                       variables=test_variables, rules_dir=pc.get("rules_dir"),
-                       provider=provider, provider_config=provider_config,
-                       active_set=active_set)
+            # n4: the return value is the provider-rule ownership error count
+            # (#1349 AC-20) -- a skipped declared rule must fail validation.
+            validation_errors += sync_rules(
+                agent_meta_root, test_repo_path, sync_config, log, dry_run,
+                variables=test_variables, rules_dir=pc.get("rules_dir"),
+                provider=provider, provider_config=provider_config,
+                active_set=active_set)
         sync_speech_mode(agent_meta_root, test_repo_path, config, log, dry_run,
                          rules_dir=pc.get("rules_dir"), provider_config=pc)
         if pc["has_hooks"]:
@@ -2045,7 +2073,8 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     # #1427 §C1.7: divergent rule-channel bodies on one shared skills_dir (ERROR).
     from lib.consistency.shared_skills import check_shared_skills_conflict
     _strict_findings += check_shared_skills_conflict(
-        agent_meta_root, _profile_provider_config, config, ctx.variables, ctx.active_set)
+        agent_meta_root, _profile_provider_config, config, ctx.variables,
+        ctx.active_set, project_root=project_root)
     # Deployed-hook version drift (issue #630): warns when a project's
     # .claude/hooks/*.sh (or another provider's hooks_dir) has fallen behind
     # the current hooks/1-generic/ source -- sibling check to
@@ -2152,7 +2181,8 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
                  f"Skipping test-repo sync validation — {reason}. "
                  "Consistency checks still ran.")
         sys.exit(1 if (consistency_errors or _strict_exit_code) else 0)
-    success = validate_test_repo(test_repo_path, agent_meta_root, config, log, args.dry_run)
+    success = validate_test_repo(test_repo_path, agent_meta_root, config, log,
+                                 args.dry_run, project_root=project_root)
     if not success or consistency_errors or _strict_exit_code:
         sys.exit(1)
 

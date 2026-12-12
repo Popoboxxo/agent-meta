@@ -282,8 +282,8 @@ pipeline_stages:
 | AC-1349-4 | PRJ-03 | `test_name_rules_only_for_declarations`, `test_collision_with_framework_and_registry_names` |
 | AC-1349-5 | PRJ-03 | `test_path_escape_and_symlink`, `test_size_limit_source_and_text` |
 | AC-1349-6 | PRJ-04 | `test_second_sync_is_hash_identical` |
-| AC-1349-7 | PRJ-05 | `test_options_override_replaces_whole_dict` |
-| AC-1349-8 | PRJ-05 | `test_no_skill_channel_embeds_project_rule`, `test_skill_table_never_drops_project_rule` |
+| AC-1349-7 | PRJ-05, PRJ-06 | `test_skill_table_never_drops_project_rule`, `test_no_skill_channel_embeds_project_rule`, `test_sync_rules_channel_skill_writes_skill_md_not_rules_dir` |
+| AC-1349-8 | PRJ-05 | `test_options_override_replaces_whole_dict` |
 | AC-1349-9 | PRJ-07 | `test_foreign_target_file_is_never_overwritten` |
 | AC-1349-10 | PRJ-08 | `test_with_project_rules_keep_toggle`, `test_ancestor_keep_dedupes_derived_path`, `test_claude_inactive_drops_keep_path_without_error` |
 | AC-1349-11 | PRJ-08 | `test_keep_injection_does_not_mutate_project_config` |
