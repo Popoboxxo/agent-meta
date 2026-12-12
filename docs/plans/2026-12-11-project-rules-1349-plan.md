@@ -219,11 +219,11 @@ pipeline_stages:
 - Produces: Szenario mit Claude und Opencode, je einer Inline- und einer Source-Rule; Assert prüft Materialisierung, Managed Index, Claude-native Datei, Opencode-Managed-Block, Keep-Kette, zweiten Sync ohne Diff und `--check` sauber.
 - Consumes: PRJ-01 bis PRJ-08.
 **Depends on:** PRJ-08 · **Parallel:** keine
-- [ ] Step 1: `configs/113-project-owned-rules.project.yaml` anlegen: `rules: {house-style: {text: ...}, api-conventions: {source: docs/team/api-conventions.md}}`, `ignore-provider-dirs: true`, Provider Claude und Opencode.
-- [ ] Step 2: `asserts/113-project-owned-rules.sh` schreiben und `chmod +x`; vergleicht Hashes aus zwei Sync-Läufen und sucht DELETE-Zeilen für die Rule-Stems.
-- [ ] Step 3: Katalogzeile in `tests/scenarios/registry.md` ergänzen.
-- [ ] Step 4: `SCENARIO_PROFILE=dev tests/scenarios/run.sh 113` → PASS.
-- [ ] Step 5: Commit `test: add project-owned rules scenario`.
+- [x] Step 1: `configs/113-project-owned-rules.project.yaml` anlegen: `rules: {house-style: {text: ...}, api-conventions: {source: docs/team/api-conventions.md}}`, `ignore-provider-dirs: true`, Provider Claude und Opencode.
+- [x] Step 2: `asserts/113-project-owned-rules.sh` schreiben und `chmod +x`; vergleicht Hashes aus zwei Sync-Läufen und sucht DELETE-Zeilen für die Rule-Stems.
+- [x] Step 3: Katalogzeile in `tests/scenarios/registry.md` ergänzen.
+- [x] Step 4: `SCENARIO_PROFILE=dev tests/scenarios/run.sh 113` → PASS.
+- [x] Step 5: Commit `test: add project-owned rules scenario`.
 
 ### Task PRJ-10: Schema für `rules:`
 
