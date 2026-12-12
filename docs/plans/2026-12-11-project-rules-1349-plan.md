@@ -232,13 +232,13 @@ pipeline_stages:
 - Produces: `rules`-Property mit Beschreibung, permissiven `propertyNames` (`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`) und `additionalProperties.oneOf` aus `null`, `$defs.ruleOptionsLegacy` und `$defs.projectRule`; `projectRule` mit `additionalProperties: false`, `text`/`source`/`path`/`description`/`channel`/`embed`/`alwaysApply` und `oneOf` über die drei Content-Keys; `ruleOptionsLegacy` mit `not.anyOf` auf denselben Keys.
 - Consumes: bestehende `$defs`-Konventionen des Schema-Files.
 **Depends on:** PRJ-09 · **Parallel:** keine
-- [ ] Step 1: `test_schema_accepts_inline_source_path_and_options` und `test_schema_rejects_unknown_project_rule_key` schreiben.
-- [ ] Step 2: `test_schema_rejects_text_and_source_together`, `test_schema_accepts_null_rule`, `test_schema_path_pattern_rejects_absolute_and_parent_segments` schreiben.
-- [ ] Step 3: `test_property_names_accepts_existing_stems` mit `mcp-playwright`, `speech-mode`, `threat-model-4-questions`, `tool-foo` und `a.b_c` schreiben.
-- [ ] Step 4: pytest → fail.
-- [ ] Step 5: Schema-Property und `$defs` ergänzen; `docs/guides/project.yaml.example` um die drei Deklarationsformen mit Optionen erweitern.
-- [ ] Step 6: pytest → pass; `python scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 7: Commit `feat: validate project rules in the project config schema`.
+- [x] Step 1: `test_schema_accepts_inline_source_path_and_options` und `test_schema_rejects_unknown_project_rule_key` schreiben.
+- [x] Step 2: `test_schema_rejects_text_and_source_together`, `test_schema_accepts_null_rule`, `test_schema_path_pattern_rejects_absolute_and_parent_segments` schreiben.
+- [x] Step 3: `test_property_names_accepts_existing_stems` mit `mcp-playwright`, `speech-mode`, `threat-model-4-questions`, `tool-foo` und `a.b_c` schreiben.
+- [x] Step 4: pytest → fail.
+- [x] Step 5: Schema-Property und `$defs` ergänzen; `docs/guides/project.yaml.example` um die drei Deklarationsformen mit Optionen erweitern.
+- [x] Step 6: pytest → pass; `python scripts/sync.py --dry-run` fehlerfrei.
+- [x] Step 7: Commit `feat: validate project rules in the project config schema`.
 
 ### Task PRJ-11: Dokumentation, Changelog und Version
 

@@ -90,6 +90,36 @@ max-parallel-agents: 4
 #   Gemini: false      # unset — normal per-role resolution applies
 
 # ============================================================
+# PROJECT-OWNED RULES (#1349)
+# ============================================================
+# `rules:` accepts two kinds of entries:
+#   - a project-rule declaration: exactly one of `text`, `source` or `path`
+#     (source and path are synonyms) plus the optional keys `description`,
+#     `channel` (rule|skill), `embed` and `alwaysApply`;
+#   - an options override for an existing rule (no content key), e.g.
+#     `sync-interface: {channel: skill}` (project > rules-preset > default).
+#
+# A declared rule is materialized as a managed artifact under
+# `.claude/3-project/rules/<name>.md` and distributed into every provider
+# channel (embedded block, native rules dir, skill channel). Names must be
+# unique across the framework namespace; the directory is kept in
+# `gitignore.keep` automatically while at least one rule is declared.
+#
+# rules:
+#   house-style:
+#     text: |
+#       Every public function gets a docstring.
+#   api-conventions:
+#     source: docs/team/api-conventions.md
+#   legacy-note:
+#     path: docs/team/legacy-note.md
+#     embed: false            # route to the skill channel when available
+#   lazy-style:
+#     text: "# Lazy style\n"
+#     channel: skill
+#     description: Lazy-routed house style.
+
+# ============================================================
 # TEST REPOSITORY VALIDATION
 # ============================================================
 # Enables validation of sync output against a separate test repository.
