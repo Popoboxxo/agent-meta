@@ -115,7 +115,9 @@ def _strict_sync(project_root: Path, framework: Path, provider_config: dict,
 def _run_per_provider(project_root: Path, framework: Path, monkeypatch,
                       config: dict, provider_config: dict, log: SyncLog) -> None:
     """Drive ``_sync_stage_per_provider`` with every unrelated writer stubbed."""
-    monkeypatch.setattr(sync_pipeline, "sync_rules", lambda *a, **k: None)
+    # sync_rules() returns int (provider error count, rules.py:1403); the
+    # per-provider stage aggregates it with ``+=`` (sync_pipeline.py:1752).
+    monkeypatch.setattr(sync_pipeline, "sync_rules", lambda *a, **k: 0)
     monkeypatch.setattr(sync_pipeline, "sync_speech_mode", lambda *a, **k: None)
     monkeypatch.setattr(sync_pipeline, "sync_agents_for_provider", lambda *a, **k: None)
     monkeypatch.setattr(sync_pipeline, "sync_prompts_for_continue", lambda *a, **k: None)

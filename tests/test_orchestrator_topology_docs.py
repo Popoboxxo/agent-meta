@@ -1176,7 +1176,8 @@ _SCHEMA_BASELINE_COMMIT = "a41745e"
 # ADR-B). Only those sections are exempt; any other newly added
 # property is still reported as AC-26 drift. #1357 (progress display config:
 # documented defaults, deliberately not materialized by --fill-defaults) is
-# likewise its own config wave.
+# likewise its own config wave. #1349 (project-owned rules: declarative
+# text/source/path entries) is a standalone rules config wave, not topology.
 # Entry format: prefix + issue number + one sentence on why the section is a
 # standalone config wave; mirrored in the golden-doc comment. See tests/README.md.
 _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
@@ -1199,6 +1200,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "mcp-role-tool-overrides",
     "spec-plan-workflow.approval",  # #1337: approval delegation
     "progress.display",  # #1357: progress display config wave (documented defaults, not materialized)
+    "rules",  # #1349: project-owned rules config wave (declarative rule sources)
     # SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07 (OMR, IC-1): the orthogonal
     # model routing axis under `orchestrator` is a separate config wave, not
     # the topology gate. `provider-overrides` is listed because every
