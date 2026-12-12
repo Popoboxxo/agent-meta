@@ -33,7 +33,8 @@ rules/
   0-external/       ← aus externen Skill-Repos (via Git Submodule)
   1-generic/        ← universell, von agent-meta bereitgestellt
   2-platform/       ← plattformspezifisch (überschreibt 1-generic bei gleichem Namen)
-  ← 3-project ist das Zielprojekt selbst: .claude/rules/ (nie von sync.py berührt)
+  3-project/        ← Projekt-eigene Rules: deklarativ in project.yaml,
+                      materialisiert nach .claude/3-project/rules/
 ```
 
 **Override-Priorität (höchste zuerst für gleichnamige Dateien):**
@@ -55,7 +56,11 @@ Ein `sharkord-security.md` in `2-platform/` ersetzt `security.md` aus `1-generic
 | `1-generic` | `rules/1-generic/<name>.md` | `<name>.md` | ✅ immer überschrieben |
 | `2-platform` | `rules/2-platform/<platform>-<name>.md` | `<name>.md` | ✅ überschreibt generic |
 | `0-external` | `rules/0-external/<name>.md` | `<name>.md` | ✅ kopiert (geringste Priorität) |
-| Projekt | `.claude/rules/<name>.md` | — | ❌ **nie angefasst** |
+| Projekt | `.claude/3-project/rules/<name>.md` | `<name>.md` | ✅ verteilt (nur deklarierte, siehe „Project-owned rules") |
+
+`.claude/rules/` ist für Projekt-Inhalte **native Claude-Ausgabe, nie Quelle**: fremde
+(unmanaged) Dateien dort werden nie überschrieben oder gelesen; deklarierte Projekt-Rules
+kommen ausschließlich aus `.claude/3-project/rules/`.
 
 **Stale-Cleanup:** sync.py führt Index-Dateien zur Verfolgung von generierten Rules:
 
@@ -118,7 +123,9 @@ lazy:
 
 ### Manuell
 
-Einfach eine Datei in `.claude/rules/` anlegen — sync.py fasst sie nie an.
+Einfach eine Datei in `.claude/rules/` anlegen — sync.py fasst fremde Dateien dort nie an.
+Das ist aber eine reine **Claude-native** Ausgabe: andere Provider sehen sie nicht.
+Für alle Provider: deklarativ über `project.yaml: rules:` (siehe „Project-owned rules").
 
 ### Via sync.py Template
 
@@ -128,6 +135,74 @@ py .agent-meta/scripts/sync.py --config .meta-config/project.yaml --create-rule 
 
 Erstellt `.claude/rules/security-policy.md` mit leerem Template.
 Existiert die Datei bereits: kein Überschreiben, nur ein `[SKIP]` im Log.
+
+---
+
+## Project-owned rules
+
+Projekt-eigene Rules können deklarativ in `.meta-config/project.yaml` stehen
+(`rules:`-Block). `sync.py` materialisiert sie als Managed Artifact und verteilt
+sie an **alle** aktiven Provider statt nur an Claude.
+
+### Drei Orte, klar getrennt
+
+| Ort | Rolle |
+|---|---|
+| `.claude/rules/` | Claude-only **native Ausgabe**; fremde Dateien sind unmanaged und werden **nie** als Quelle gelesen |
+| `.claude/3-project/rules/` | **Managed Source**: hier materialisiert `sync.py` jede deklarierte Rule (Managed Index `.agent-meta-managed`, SHA-256-Konsistenz) |
+| `rules/3-project/` | **Admin-Server-Legacy**, deprecated — der Admin-Server liest/schreibt diesen Pfad weiter; Migration offen |
+
+### Deklarationsformen
+
+```yaml
+rules:
+  house-style:                   # Inline
+    text: |
+      Jede öffentliche Funktion bekommt einen Docstring.
+  api-conventions:               # aus Datei
+    source: docs/team/api-conventions.md
+  legacy-note:
+    path: docs/team/legacy-note.md   # Alias für source
+    embed: false                    # in den Skill-Kanal routen
+  lazy-style:
+    text: "# Lazy style\n"
+    channel: skill
+    description: "Lazy geroutete Hausordnung."
+```
+
+- Genau eines von `text`, `source`, `path` pro Deklaration; `source` und `path` sind Synonyme.
+- Zusätzliche Keys: `description`, `channel` (`rule`/`skill`), `embed`, `alwaysApply`;
+  jeder andere Key ist ein Schema-Fehler.
+- Ein Eintrag **ohne** Content-Key bleibt ein Options-Override für eine bestehende Rule
+  (Präzedenz: Projekt > `rules-preset` > Default; der Override ersetzt den ganzen
+  Options-Dict, kein Merge).
+- `null` bleibt eine gültige Legacy-Option und verhält sich wie `{}`.
+
+### Verteilen und Validieren
+
+- Kanäle: dieselben Renderer wie für Framework-Rules (Managed Block, natives
+  Provider-Rules-Verzeichnis, Skill-Channel); das Artefakt folgt
+  `rules_read_channels` des Providers. `embed: false`/`channel: skill` ohne
+  Skill-Kanal bettet ein, statt zu verwerfen.
+- Harte Fehler vor dem ersten Write: ungültiger Name
+  (`^[a-z0-9][a-z0-9._-]{0,63}$`, kein führendes `_`, kein `mcp-`/`tool-`-Präfix,
+  nicht `speech-mode`), Namenskollision mit Framework-/MCP-/Tool-/Skill-Namen,
+  Pfad absolut oder außerhalb der Projektwurzel (auch per Symlink), fehlende Datei,
+  kein reguläres UTF-8-`.md`-File, > 32 KiB (`MAX_PROJECT_RULE_BYTES`, gilt für
+  `source` **und** `text:`), Selbstreferenz auf das Projekt-Rule-Verzeichnis.
+  Ein Options-Only-Eintrag, dessen Name nirgends auflöst, erzeugt nur eine
+  **Warnung** mit Migrationshinweis („declare it with text/source/path or remove it").
+- Ein fremdes (nicht verwaltetes) Ziel im Provider-Rules-Verzeichnis wird nie
+  überschrieben: ERROR + Skip nur für diesen Provider, Exit 1 am Ende des Prozesses.
+- **Doppelkey-Grenze:** der YAML-Loader erkennt keine doppelten Keys in `project.yaml`
+  (der letzte gewinnt still) — zwei Deklarationen mit gleichem Namen sind ohne
+  Loader-Eingriff nicht durchsetzbar. Kollisionen zwischen Deklaration und vorhandener
+  fremder Datei im Projekt-Rule-Verzeichnis sind dagegen harte Fehler.
+- Solange mindestens eine Rule deklariert ist, wird `.claude/3-project/rules/`
+  in-memory in `gitignore.keep` injiziert (wirkt mit `ignore-provider-dirs: true`);
+  `.meta-config/project.yaml` wird nie mutiert. Ist Claude nicht aktiv, entfällt der
+  Keep-Eintrag ohne Fehler. Bei Ancestor-Keep (z. B. `.claude/3-project/`) wird der
+  abgeleitete Pfad dedupliziert.
 
 ---
 

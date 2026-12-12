@@ -247,11 +247,11 @@ pipeline_stages:
 - Produces: Abschnitt „Project-owned rules" mit Pfad, Deklarationsformen, Kanälen, Validierung, `gitignore.keep` und Abgrenzung von `.claude/rules/` (Claude-only, unmanaged, nie Quelle), `.claude/3-project/rules/` (Managed Source) und `rules/3-project/` (Admin-Legacy, deprecated); Changelog-Eintrag; Versions-Bump.
 - Consumes: finales Verhalten aus PRJ-01 bis PRJ-10.
 **Depends on:** PRJ-10 · **Parallel:** keine
-- [ ] Step 1: `docs/guides/features/rules.md` um den Abschnitt ergänzen, inklusive Doppelkey-Grenze (OQ-2) und Admin-Legacy-Verweis (OQ-3).
-- [ ] Step 2: `CHANGELOG.md`-Eintrag unter Unreleased; `VERSION` per `conventions`-Skill bumpen; `AGENTS.md`/`CLAUDE.md` über `python scripts/sync.py` regenerieren.
-- [ ] Step 3: `docs/INDEX.md` um Plan- und Doku-Eintrag ergänzen.
-- [ ] Step 4: `python scripts/sync.py --validate` → rc 0.
-- [ ] Step 5: Commit `docs: document project-owned rules`.
+- [x] Step 1: `docs/guides/features/rules.md` um den Abschnitt ergänzen, inklusive Doppelkey-Grenze (OQ-2) und Admin-Legacy-Verweis (OQ-3).
+- [x] Step 2: `CHANGELOG.md`-Eintrag unter Unreleased; `VERSION` per `conventions`-Skill bumpen; `AGENTS.md`/`CLAUDE.md` über `python scripts/sync.py` regenerieren.
+- [x] Step 3: `docs/INDEX.md` um Plan- und Doku-Eintrag ergänzen.
+- [x] Step 4: `python scripts/sync.py --validate` → rc 0.
+- [x] Step 5: Commit `docs: document project-owned rules`.
 
 ### Task PRJ-12: Gesamt-Verifikation und Self-Review
 
