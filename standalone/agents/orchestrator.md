@@ -141,6 +141,8 @@ Plan available (existing `plan-*.md` or Knowledge-Wiki Plan page, or `planner` h
 
 **Sync-Call-Vertrag (issue #506):** Bei synchronen Calls (`run_in_background: false`) endet der Worker-Turn mit dem vollständigen Endergebnis — nie mit einem 'waiting'-Platzhalter (abgesichert durch den Background-Process Guard der Worker-Templates). Der Orchestrator erwartet KEINE Completion-Notification nach Turn-Ende. Langlaufende Übergaben → asynchroner Call (`run_in_background: true`); dessen Ergebnis kommt als Completion-Notification.**Hinweis (laut Plattform-Doku, in diesem Repo nicht verifiziert):** Subagenten können je nach Harness standardmäßig im Hintergrund starten — für den Sync-Vertrag `run_in_background: false` daher immer explizit setzen.
 
+**Dispatch verification (issue #1549, details: `rules/1-generic/worker-liveness.md`):** (1) After every dispatch, verify the child session really exists and runs (session ID resolves, first report/tool round arrives) — a tool-call block emitted as text is NOT a dispatch; resend it as a real tool call. (2) Never follow-up a completed child; new work always starts a FRESH session. (3) A passive wait needs a heartbeat and a timeout instead of waiting forever.
+
 **Context format (mandatory):**
 ```
 You are a subagent — reply only to the parent agent, never to the user.

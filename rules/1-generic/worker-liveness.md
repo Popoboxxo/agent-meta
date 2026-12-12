@@ -38,3 +38,26 @@ step is UNKNOWN — not alive — and without worker-control the decision goes t
 Examples: backend verification (test/build container), frontend E2E
 (browser/driver process), bulk refactoring (file mtimes). Related: shell-crash
 recovery, long-running-task-coordination.
+
+## Dispatch Verification
+
+Verify every dispatch immediately after sending it: the child session must
+really exist and run (the returned session ID resolves, and the first report
+or tool round arrives). A tool-call block emitted as plain text is NOT a
+dispatch — the runtime executes only real tool-call parts, so the block must be
+sent again as an actual tool call. Repeated identical call blocks in one
+message are a warning sign of exactly this failure.
+
+## Follow-up Policy
+
+Never send a follow-up to a completed child: a finished session does not start
+new work, it stays idle. New work always goes to a FRESH session (new dispatch
+with full context), never to a finished one. A follow-up is legitimate only
+while the child is verifiably still running.
+
+## Waiting
+
+A passive wait needs a heartbeat and a timeout instead of waiting forever:
+every wait round checks the child's status (running / idle / gone) and has a
+deadline. On timeout, escalate to `main_chat` or start a fresh dispatch
+instead of continuing to wait.

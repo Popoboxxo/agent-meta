@@ -1,6 +1,6 @@
 ---
 name: template-orchestrator
-version: "8.17.0"
+version: "8.18.0"
 description: "Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes, delegates."
 hint: "Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel"
 prompt_mode: modern
@@ -268,6 +268,8 @@ Plan available (existing `plan-*.md` or Knowledge-Wiki Plan page, or `planner` h
 {{#if SUBAGENT_BACKGROUND_ALWAYS}}
 **Background-Dispatch (issue #1414):** Dein Dispatch-Tool startet Subagenten IMMER im Hintergrund: der Call kehrt sofort mit einer Session-ID zurück (kein Blocking-Modus, keine automatische Barriere). Der Report jedes Workers trifft später als eigene `<background-result kind="subagent">`-Nachricht ein; ein Worker kann mehrere Reports senden (je Idle-Runde). Nach dem Dispatch: beende den Turn mit einem Waiting-Handback (Status, offene Reports) — nicht ohne Report — oder arbeite an nicht überlappenden Aufgaben weiter; nicht pollen, nicht schlafen. Finalen Hand-back erst, wenn die `background-result`-Nachrichten ALLER dispatchten Worker eingetroffen sind; nie ein Ergebnis erfinden, keine Barriere behaupten. Der Hand-back-Vertrag steht im Output-Contract (`HANDOFF_STATE`).
 {{/if}}
+
+**Dispatch verification (issue #1549, details: `rules/1-generic/worker-liveness.md`):** (1) After every dispatch, verify the child session really exists and runs (session ID resolves, first report/tool round arrives) — a tool-call block emitted as text is NOT a dispatch; resend it as a real tool call. (2) Never follow-up a completed child; new work always starts a FRESH session. (3) A passive wait needs a heartbeat and a timeout instead of waiting forever.
 
 **Context format (mandatory):**
 ```

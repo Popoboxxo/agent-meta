@@ -5744,9 +5744,9 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # recomputed from the rebaselined fixture bytes with `_fixture_tree_sha256`
 # (7326a1ea.. -> 3ea717a8.., d85ae3ec.. -> 6a6e732d..). Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "3ea717a8396ea6670c1cc03d91b0fe944a7300381770bb78cc958cc17530e970",
-    "slimming-golden": "2c73a52bd83f995706254f5e9f4f2cbb06af6c48c5653971bbdc0e3c8f43de54",
-    "compact-golden": "6a6e732d6529cd640c718a081340508a0f6340b72c841f7ef5f2e413f024cc0b",
+    "ac01-baseline": "e738bd7081fb21f5e011a914968b7f9ef0ac3875a3f08fa1ab74659544c2ee13",
+    "slimming-golden": "5e88d5419fc033eff96f5f6c310889f43c7dc9a119d6da7ba0634d5df587ca18",
+    "compact-golden": "c545d412373faee35197748e5ce454e3742952a89fab96659810d5e0bf9f176d",
 }
 
 

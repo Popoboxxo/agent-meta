@@ -558,6 +558,15 @@
   an ERROR — it would re-insert a provider path into a shared artifact — and an entry that
   loses all its producers is an ERROR too. The wiki concept page and the #1427 spec no
   longer claim a template renders it.
+- **Dispatch verification and follow-up policy for subagent work (#1549).** The
+  `worker-liveness` rule gains three obligations: verify each dispatch right after
+  sending it (the child session must really exist and run; a tool-call block emitted
+  as plain text is not a dispatch and must be resent as a real tool call), never send
+  a follow-up to a completed child (new work always starts a fresh session), and
+  bound passive waits with a heartbeat and a timeout. The orchestrator template
+  carries the same three rules in one line of its dispatch-mechanics section and
+  points at the rule instead of duplicating it (`template-orchestrator` 8.17.0 ->
+  8.18.0).
 
 ## [2.0.0-beta.10] - 2026-12-03
 

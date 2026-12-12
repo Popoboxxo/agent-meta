@@ -380,11 +380,18 @@ _UNCONDITIONAL_AFTER_BASELINE = (
     "Delivery sequence and proof at the handoff boundary: Rule `delivery-contract`."
 )
 
+#: #1549: second unconditional orchestrator paragraph added after the freeze
+#: (dispatch verification). Same rule as #1400: strip it from the current body,
+#: never re-pin the frozen baseline replay.
+_UNCONDITIONAL_AFTER_BASELINE_1549 = (
+    "**Dispatch verification (issue #1549, details: `rules/1-generic/worker-liveness.md`):** (1) After every dispatch, verify the child session really exists and runs (session ID resolves, first report/tool round arrives) — a tool-call block emitted as text is NOT a dispatch; resend it as a real tool call. (2) Never follow-up a completed child; new work always starts a FRESH session. (3) A passive wait needs a heartbeat and a timeout instead of waiting forever."
+)
+
 
 def _strip_unconditional_after_baseline(body: str) -> str:
-    return _strip_ask_user_guide(
-        body.replace("\n\n" + _UNCONDITIONAL_AFTER_BASELINE, "")
-    )
+    for line in (_UNCONDITIONAL_AFTER_BASELINE, _UNCONDITIONAL_AFTER_BASELINE_1549):
+        body = body.replace("\n\n" + line, "")
+    return _strip_ask_user_guide(body)
 
 
 #: Ask-user guide markers (#1113): a second post-baseline, topology-independent
