@@ -112,6 +112,45 @@ process.stdout.write(JSON.stringify(provOverrides));
     assert json.loads(out) == {}
 
 
+def _view_between(start_marker: str, end_marker: str) -> str:
+    html = _HTML_PATH.read_text(encoding="utf-8")
+    start = html.index(start_marker)
+    return html[start:html.index(end_marker, start)]
+
+
+def test_orchestrator_mode_reset_routes_through_set_provider_key():
+    """R7 wiring (finding #1, #1501): the mode select never drops the entry.
+
+    Guarding only the helper would not catch a re-introduced inline
+    ``delete provOverrides[prov]`` in the view.
+    """
+    view = _orchestrator_view()
+    assert "setProviderKey(provOverrides, prov, key, value)" in view
+    assert "delete provOverrides[prov]" not in view
+
+
+def test_other_provider_override_views_reuse_set_provider_key():
+    """Same hazard class as finding #1 (#1501) in the remaining editors.
+
+    Repo containment and subagent permissions reset through the shared helper,
+    so a provider entry is dropped only once it became empty.
+    """
+    views = {
+        "repo containment": _view_between(
+            "async function viewProjectRepoContainment()",
+            "/* -------------------------------- Artifacts"),
+        "subagent permissions": _view_between(
+            "async function viewProjectSubagentPermissions()",
+            "/* --------------------------------- Git"),
+    }
+    for name, view in views.items():
+        assert "setProviderKey(provOverrides, prov," in view, name
+        assert "delete provOverrides[prov]" not in view, name
+    # The wholesale delete lives in exactly one place: the shared helper.
+    assert _HTML_PATH.read_text(encoding="utf-8").count(
+        "delete provOverrides[prov]") == 1
+
+
 # --------------------------------------------------------------------------- #
 # Server guard: same hard conflicts as IC-5, before any write                 #
 # --------------------------------------------------------------------------- #

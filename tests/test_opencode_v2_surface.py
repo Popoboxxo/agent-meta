@@ -1088,6 +1088,7 @@ def _run_stage(
     log: SyncLog | None = None,
     gate_calls: list | None = None,
     plugin_calls: list | None = None,
+    rule_calls: list | None = None,
 ) -> tuple[Path, SyncLog, list]:
     """Drive ``_sync_stage_per_provider`` with every unrelated writer stubbed.
 
@@ -1096,7 +1097,9 @@ def _run_stage(
     while the v2 managed-key writer still ran (AC-B18). ``plugin_calls`` is an
     optional out-parameter that records the capability-gated plugin writer, so
     a test can pin the ``has_plugins`` dispatch of the same seam (QA-D-01)
-    instead of calling the writer directly.
+    instead of calling the writer directly. ``rule_calls`` records the
+    ``has_rules``-gated rule writer, so a test can prove it is dispatched (and
+    that it is not dispatched without ``has_rules``).
     """
     root = _stage_framework(tmp_path, tiers)
     project_root = tmp_path / "project"
@@ -1104,10 +1107,15 @@ def _run_stage(
     log = log if log is not None else SyncLog()
     calls = gate_calls if gate_calls is not None else []
     plugin_dispatches = plugin_calls if plugin_calls is not None else []
+    rule_dispatches = rule_calls if rule_calls is not None else []
 
     monkeypatch.setattr(sync_pipeline, "sync_agents_for_provider", lambda *a, **k: None)
     monkeypatch.setattr(sync_pipeline, "sync_prompts_for_continue", lambda *a, **k: None)
-    monkeypatch.setattr(sync_pipeline, "sync_rules", lambda *a, **k: None)
+    def _record_rules_call(*a, **k) -> int:
+        rule_dispatches.append((a, k))
+        return 0
+
+    monkeypatch.setattr(sync_pipeline, "sync_rules", _record_rules_call)
     monkeypatch.setattr(sync_pipeline, "sync_speech_mode", lambda *a, **k: None)
     monkeypatch.setattr(sync_pipeline, "sync_embedded_rule_files", lambda *a, **k: None)
     monkeypatch.setattr(sync_pipeline, "generate_mcp_artifacts", lambda *a, **k: [])
@@ -1174,16 +1182,39 @@ def test_ac_b13_option_ignored_on_non_v2_with_warning_and_no_write(
 def test_ac_b18_managed_key_written_under_advisory_tier(tmp_path, monkeypatch):
     """AC-B18: the managed-key writer is not gated by the permission tier."""
     config = _config(3, **{"experimental-todo": True})
+    rule_calls: list = []
 
     project, _, gate_calls = _run_stage(
         tmp_path, monkeypatch, {"Opencode": _v2_pc()}, ["Opencode"],
-        config, {"Opencode": "advisory"},
+        config, {"Opencode": "advisory"}, rule_calls=rule_calls,
     )
 
     assert gate_calls == [], "advisory must not dispatch the Spec-A gate writer"
+    assert rule_calls == [], "without has_rules the rule writer must not run"
     doc = _read_json(project / "opencode.json")
     assert doc["experimental"] == {"subagent_depth": 3, "todo": True}
     assert STATE_KEYS_KEY in _read_state_doc(project)
+
+
+def test_has_rules_dispatches_rule_writer(tmp_path, monkeypatch):
+    """The ``has_rules`` gate must actually dispatch ``sync_rules`` once.
+
+    A stubbed writer that swallows the call would keep this green even if the
+    dispatch were removed from ``_sync_stage_per_provider``; the recorder makes
+    the missing call visible.
+    """
+    pc = _v2_pc()
+    pc["has_rules"] = True
+    rule_calls: list = []
+
+    _run_stage(
+        tmp_path, monkeypatch, {"Opencode": pc}, ["Opencode"],
+        _config(), {"Opencode": "advisory"}, rule_calls=rule_calls,
+    )
+
+    assert len(rule_calls) == 1, (
+        "has_rules=True must dispatch sync_rules exactly once"
+    )
 
 
 def test_ac_b18_v1_rollback_runs_regardless_of_tier(tmp_path, monkeypatch):

@@ -939,8 +939,16 @@ def test_fanout_contract_barrier_collect_mismatch(tmp_path):
 
 def test_fanout_contract_sequential_wording_missing(tmp_path):
     root = _fixture_root(tmp_path)
+    syntax_path = root / "config" / "delegation-syntax.yaml"
+    # {{PAL_MODEL_SLOT}} is a build-time PAL token appended to delegate/fanout
+    # (spec IC-7, OMR-11) and never part of the sequential-wording contract.
+    # Strip it from the fixture copy so this test anchors on the wording only.
+    syntax_path.write_text(
+        syntax_path.read_text(encoding="utf-8").replace("{{PAL_MODEL_SLOT}}", ""),
+        encoding="utf-8",
+    )
     _rewrite_yaml(
-        root / "config" / "delegation-syntax.yaml",
+        syntax_path,
         '    fanout: "Bearbeite diese Aufgaben der Reihe nach:\\n1. @<agent_1> <task_1>\\n2. @<agent_2> <task_2>"\n    parallel_group: "Bearbeite diese Aufgaben der Reihe nach:\\n1. @<agent_1> <task_1>\\n2. @<agent_2> <task_2>"\n    fallback: "Bearbeite: <task>"\n    dispatch_reject_call: \'`task(subagent_type="orchestrator")`\'\n    route_source_phrase: \'`route_intent` (or the derived routing rule)\'\n    progress_report_baseline: "true"\n    bootstrap: "file-based"\n    tool_preamble: "false"\n    auto_parallel: false\n    parallel_pattern: "**Parallel-Pattern:**\\nGitHub Copilot',
         '    fanout: "Alle Agent-Calls in EINER Antwort absetzen"\n    parallel_group: "Mehrere Calls in einer Antwort"\n    fallback: "Bearbeite: <task>"\n    dispatch_reject_call: \'`task(subagent_type="orchestrator")`\'\n    route_source_phrase: \'`route_intent` (or the derived routing rule)\'\n    progress_report_baseline: "true"\n    bootstrap: "file-based"\n    tool_preamble: "false"\n    auto_parallel: false\n    parallel_pattern: "**Parallel-Pattern:**\\nGitHub Copilot',
     )

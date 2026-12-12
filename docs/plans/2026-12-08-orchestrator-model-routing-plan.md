@@ -370,9 +370,11 @@ Verifikation auf `feat/omr-1501` (Arbeitsbaum; finaler Rebaseline-Commit `8647a3
 - pytest der zehn OMR-Testdateien → **293 passed**, rc 0.
 - `SCENARIO_PROFILE=release tests/scenarios/run.sh` → 106 Szenarien, 105 PASS, 1 FAIL: `64-codex-toml-validity` (`validate=1`, `doc-index.missing-index` im Szenario-Temp-Projekt). Auf `HEAD` ohne die OMR-Arbeitsbaum-Änderungen identisch reproduziert → pre-existing, nicht OMR-verursacht. `109`/`110` PASS; `SCENARIO_PROFILE=dev` für `109`/`110` ebenfalls PASS.
 
-**Abweichungen (bewusst):**
-- Fanout-Model-Slot wird nicht angehängt (nur der Delegate-Pfad trägt den Slot).
-- `_model_token_hint` nutzt die Basis-Capability (kein Surface-Overlay).
+**Abweichungen (bewusst):** keine offenen.
+
+**Aufgelöst (2026-12-12):**
+- Fanout-Model-Slot: Der Fanout-Dispatch trägt den Slot jetzt für alle 9 Provider (IC-7; `{{PAL_MODEL_SLOT}}` in `config/delegation-syntax.yaml`).
+- `_model_token_hint`: erhält die echte Projekt-Config und wendet das Surface-Overlay an (IC-3; `resolve_runtime_model_capability`).
 
 **Follow-ups:**
 - `scripts/lib/roles.py` > 1000 Zeilen → Modul-Split in separatem Ticket/PR.

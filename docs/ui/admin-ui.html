@@ -7347,9 +7347,10 @@ async function viewProjectRoles() {
 /* ------------------------------- Orchestrator ---------------------------- */
 
 /* Orchestrator model-routing helpers (OMR-14, IC-10).
- * setProviderKey is the single mutator for a provider's orchestrator override
- * entry: it always preserves the other keys and deletes the entry only when it
- * became empty (hazard fix, R7). */
+ * setProviderKey is the single mutator for a provider override entry (used by
+ * the orchestrator, repo-containment and subagent-permission editors): it
+ * always preserves the other keys and deletes the entry only when it became
+ * empty (hazard fix, R7 / finding #1, #1501). */
 function setProviderKey(provOverrides, prov, key, value) {
   const entry = (provOverrides[prov] && typeof provOverrides[prov] === "object")
     ? { ...provOverrides[prov] } : {};
@@ -7785,8 +7786,10 @@ async function viewProjectRepoContainment() {
       sel.appendChild(o);
     }
     sel.addEventListener("change", () => {
-      if (sel.value === "") delete provOverrides[prov];
-      else provOverrides[prov] = { ...entry, enabled: sel.value === "true" };
+      // Shared hazard-safe mutator: drops only "enabled", and the entry only
+      // once it became empty (finding #1, #1501).
+      setProviderKey(provOverrides, prov, "enabled",
+        sel.value === "" ? "" : sel.value === "true");
     });
     row.appendChild(sel);
     povPanel.appendChild(row);
@@ -8077,11 +8080,9 @@ async function viewProjectSubagentPermissions() {
       sel.appendChild(o);
     }
     sel.addEventListener("change", () => {
-      if (sel.value) {
-        provOverrides[prov] = { ...provEntry, mode: sel.value };
-      } else {
-        delete provOverrides[prov];
-      }
+      // Shared hazard-safe mutator: drops only "mode", and the entry only
+      // once it became empty (finding #1, #1501).
+      setProviderKey(provOverrides, prov, "mode", sel.value);
     });
     row.appendChild(sel);
     povPanel.appendChild(row);

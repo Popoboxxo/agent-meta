@@ -1206,17 +1206,24 @@ def _model_slot_for_role(
     return "<model>"
 
 
-def _model_token_hint(provider: str, provider_config: dict, merged_vars: dict) -> str:
+def _model_token_hint(
+    provider: str,
+    provider_config: dict,
+    merged_vars: dict,
+    config: dict | None = None,
+) -> str:
     """Runtime-token hint for the delegation model slot (OMR-11, IC-7).
 
     Reads the provider's ``runtime_model_override`` declaration from
-    ``config/provider-capabilities.yaml`` (base declaration; the caller's
-    effective gate already reflects any surface overlay). ``token_map`` is the
-    only source of runtime tokens for ``enum-token`` surfaces: an empty map
-    returns ``""`` so the engine warns ``model-slot.unmapped`` and emits an
-    empty slot instead of guessing a token (Q1). For ``model-id`` surfaces the
-    runtime value is the model id itself, so ``<model>`` is the hint. The hint
-    is advisory: it never fills the slot at sync time.
+    ``config/provider-capabilities.yaml``. ``config`` is the project config:
+    it carries ``provider-options.<P>.surface-profile``, so the selected
+    surface's ``by-surface`` overlay is merged onto the base declaration
+    (IC-3). ``token_map`` is the only source of runtime tokens for
+    ``enum-token`` surfaces: an empty map returns ``""`` so the engine warns
+    ``model-slot.unmapped`` and emits an empty slot instead of guessing a
+    token (Q1). For ``model-id`` surfaces the runtime value is the model id
+    itself, so ``<model>`` is the hint. The hint is advisory: it never fills
+    the slot at sync time.
     """
     from .providers import load_provider_capabilities
     from .surface_view import resolve_runtime_model_capability
@@ -1227,7 +1234,7 @@ def _model_token_hint(provider: str, provider_config: dict, merged_vars: dict) -
         return ""
     capability = resolve_runtime_model_capability(
         provider,
-        {},
+        config or {},
         provider_config or {},
         load_provider_capabilities(framework_root()),
     )
@@ -1301,7 +1308,7 @@ def _apply_content_pipeline(
     # provider-specific slot shape and never fills <model> at sync time.
     slot = _model_slot_for_role(role or "", merged_vars, provider_config or {})
     model_slot = (
-        _model_token_hint(provider, provider_config or {}, merged_vars)
+        _model_token_hint(provider, provider_config or {}, merged_vars, config)
         if slot else None
     )
     content = pal_engine.apply(content, provider, log=log, model_slot=model_slot)

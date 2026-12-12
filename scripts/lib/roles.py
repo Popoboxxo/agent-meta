@@ -327,6 +327,18 @@ def resolve_active_roles(
     return [role for role in layer1 if role in universe]
 
 
+def _mapping_value(mapping: dict, key: str) -> str:
+    """Normalize a YAML mapping value to ``str`` (missing/``null``/``false`` → ``""``).
+
+    A provider mapping key may be present with an empty, ``null`` or boolean
+    ``false`` value; all of them mean "no model" and must behave exactly like a
+    missing key. Without the ``False`` guard a YAML boolean would become the
+    truthy string ``"False"`` and be injected as a model ID.
+    """
+    value = mapping.get(key)
+    return "" if value is None or value is False else str(value)
+
+
 def _resolve_tier_to_model(
     tier_or_alias: str,
     provider: str,
@@ -343,6 +355,12 @@ def _resolve_tier_to_model(
     2. Legacy alias (haiku/sonnet/opus) → provider model-aliases table
     3. Full model ID (e.g. claude-sonnet-5-5) → returned as-is
     4. Empty string → returned as-is (no model field injected)
+
+    Mapping values are normalized to ``str``: a present-but-empty (``""`` or
+    YAML ``null``) entry resolves exactly like a missing one. Callers that can
+    leak the resulting ``""`` are responsible for warning
+    (``model-tier.unmapped`` / ``model-source.unmapped``) so an unmapped tier
+    is never silent.
     """
     if not tier_or_alias:
         return ""
@@ -362,18 +380,17 @@ def _resolve_tier_to_model(
 
     # 1. Abstract tier
     if tier_or_alias in _KNOWN_TIERS:
-        resolved = model_tiers.get(tier_or_alias, "")
-        return resolved  # empty = provider has no model for this tier (e.g. Continue)
+        return _mapping_value(model_tiers, tier_or_alias)
 
     # 2. Legacy alias
     if tier_or_alias in _CLAUDE_ALIASES:
-        resolved = model_aliases.get(tier_or_alias, "")
+        resolved = _mapping_value(model_aliases, tier_or_alias)
         if resolved:
             return resolved
         # If provider has no alias table (non-Claude), try treating as fast/balanced/powerful
         legacy_tier_map = {"haiku": "fast", "sonnet": "balanced", "opus": "powerful"}
         fallback_tier = legacy_tier_map.get(tier_or_alias, "balanced")
-        return model_tiers.get(fallback_tier, "")
+        return _mapping_value(model_tiers, fallback_tier)
 
     # 3. Full model ID or unknown string — pass through
     return tier_or_alias
@@ -578,6 +595,22 @@ def _emit_warning(log: Optional["SyncLog"], message: str) -> None:
         _emit_warnings({message}, None)
 
 
+def _warn_unmapped_tier(
+    log: SyncLog | None, token: str, provider: str, role: str
+) -> None:
+    """Emit the shared ``model-tier.unmapped`` warning for a tier with no model.
+
+    A tier token that resolves to nothing means no ``model:`` field is
+    injected and the agent silently inherits the main-chat model (cost risk),
+    so every caller that can leak that empty result reports it here instead.
+    """
+    _emit_warning(
+        log,
+        f"model-tier.unmapped: tier '{token}' has no mapping for "
+        f"provider '{provider}' (role '{role}')",
+    )
+
+
 def _collector_fallback(
     provider: str, provider_config: dict, project_config: dict, role: str
 ) -> str:
@@ -709,11 +742,19 @@ def resolve_model(
     # collector model or "") and the tier re-resolution is skipped (IC-4).
     ignore_tiers = bool(resolve_routing_scope(project_config or {}, provider)["ignore-tiers"])
     if resolved in _KNOWN_TIERS and not ignore_tiers:
+        tier_token = resolved
         resolved = _resolve_tier_to_model(
             resolved, provider, provider_config or {}, project_config
         )
         if resolved in _KNOWN_TIERS:
+            _emit_warning(
+                log,
+                f"model-tier.unmapped: tier '{tier_token}' still resolves to tier "
+                f"token '{resolved}' for provider '{provider}' (role '{role}')",
+            )
             resolved = ""
+        elif not resolved:
+            _warn_unmapped_tier(log, tier_token, provider, role)
     return apply_model_format(resolved, provider_config, provider)
 
 
@@ -744,6 +785,10 @@ def _resolve_model_raw(
 
     tier_or_id = ""
     explicit_override = False
+    # True only when a project config key is present with an empty value
+    # (e.g. ``tier-overrides: {role: ""}``) — distinct from "nothing
+    # configured", which must stay silent (debug level) for project-added roles.
+    explicit_empty = False
 
     provider_config = provider_config or {}
     ignore_tiers = bool(
@@ -759,9 +804,12 @@ def _resolve_model_raw(
     if isinstance(override_all, dict):
         raw_all = override_all.get(provider)
         if raw_all:
+            token = str(raw_all)
             resolved_all = _resolve_tier_to_model(
-                str(raw_all), provider, provider_config, project_config
+                token, provider, provider_config, project_config
             )
+            if not resolved_all:
+                _warn_unmapped_tier(log, token, provider, role)
             if log:
                 log.debug(f"{provider}/{role}", f"GLOBAL override-all for provider '{provider}' (reversible): {resolved_all}")
             return resolved_all
@@ -785,6 +833,7 @@ def _resolve_model_raw(
     if isinstance(provider_specific, dict) and role in provider_specific:
         tier_or_id = str(provider_specific[role])
         explicit_override = True
+        explicit_empty = not tier_or_id
         if log:
             log.debug(f"{provider}/{role}", f"Model explicitly overriden for provider '{provider}': {tier_or_id}")
     elif isinstance(provider_overrides, dict) and role in provider_overrides:
@@ -795,6 +844,7 @@ def _resolve_model_raw(
             ):
                 tier_or_id = str(flat_value)
                 explicit_override = True
+                explicit_empty = not tier_or_id
                 if log:
                     log.debug(f"{provider}/{role}", f"Model explicitly overriden via flat map: {tier_or_id}")
 
@@ -810,6 +860,7 @@ def _resolve_model_raw(
         tier_overrides = project_config.get("tier-overrides", {})
         if role in tier_overrides:
             tier_or_id = tier_overrides[role]
+            explicit_empty = not tier_or_id
             if log:
                 log.debug(f"{provider}/{role}", f"Tier explicitly overridden: {tier_or_id}")
 
@@ -820,6 +871,17 @@ def _resolve_model_raw(
         resolved = _resolve_tier_to_model(
             tier_or_id, provider, provider_config, project_config
         )
+        if not resolved:
+            # Never a silent "": an empty result here means no model: field is
+            # injected and the agent inherits the main-chat model (cost risk).
+            if tier_or_id in _SOURCE_TOKENS:
+                _emit_warning(
+                    log,
+                    f"model-source.unmapped: source token '{tier_or_id}' selects "
+                    f"no active collector for provider '{provider}' (role '{role}')",
+                )
+            else:
+                _warn_unmapped_tier(log, tier_or_id, provider, role)
         if log:
             log.debug(f"{provider}/{role}", f"Tier '{tier_or_id}' resolved directly to: {resolved}")
         return resolved
@@ -925,10 +987,21 @@ def _resolve_model_raw(
     if not has_routing_effective_tiers(provider, provider_config, project_config):
         return _collector_fallback(provider, provider_config, project_config, role)
     if base_tier:
+        _warn_unmapped_tier(log, base_tier, provider, role)
+    elif explicit_empty:
+        # An explicitly empty tier/model value must not silently mean
+        # "inherit the main-chat model".
         _emit_warning(
             log,
-            f"model-tier.unmapped: tier '{base_tier}' has no mapping for "
-            f"provider '{provider}' (role '{role}')",
+            f"model-tier.unmapped: no tier or model configured for provider "
+            f"'{provider}' (role '{role}')",
+        )
+    elif log:
+        # Nothing configured at all (e.g. a project-added role without a
+        # role-defaults entry): not an unmapped tier, just no routing input.
+        log.debug(
+            f"{provider}/{role}",
+            f"No tier or model configured for provider '{provider}' (role '{role}')",
         )
     return ""
 
