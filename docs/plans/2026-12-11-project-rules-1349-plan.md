@@ -203,14 +203,14 @@ pipeline_stages:
 - Produces: `from .rules import PROJECT_RULES_DIR`; `PROJECT_RULES_KEEP_PATH = f"{PROJECT_RULES_DIR}/"`; `def with_project_rules_keep(gitignore_cfg: dict, has_project_rules: bool) -> dict`; `_drop_covered_keep_paths(paths: list[str]) -> list[str]`, aufgerufen in `_group_keep_paths_by_root`.
 - Consumes: `with_agent_memory_keep` (`scripts/lib/gitignore.py:239-250`), `_keep_reinclude_entries` (`:166-205`), `_group_keep_paths_by_root` (`:208-220`).
 **Depends on:** PRJ-02 · **Parallel:** keine
-- [ ] Step 1: `test_with_project_rules_keep_toggle` und `test_keep_injection_does_not_mutate_project_config` schreiben: ohne Projekt-Rule unverändert, mit Projekt-Rule enthält `keep` den Trailing-Slash-Pfad, idempotent; die Injektion ist in-memory, `.meta-config/project.yaml` bleibt unverändert.
-- [ ] Step 2: `test_ancestor_keep_dedupes_derived_path` schreiben: vorhandenes `.claude/3-project/` verdrängt den abgeleiteten `rules/`-Pfad.
-- [ ] Step 3: `test_claude_inactive_drops_keep_path_without_error` schreiben.
-- [ ] Step 4: Szenario 74 um eine Projekt-Rule und `.claude/3-project/NEW.md` erweitern; Assert prüft mit echtem `git check-ignore`, dass beide nicht ignoriert sind und keine `/.claude/3-project/*`-Zeile gekeep-te Geschwister ignoriert.
-- [ ] Step 5: pytest und `SCENARIO_PROFILE=dev tests/scenarios/run.sh 74` → fail.
-- [ ] Step 6: Injektor und Dedupe implementieren; in den Managed-Block-Pfad einhängen.
-- [ ] Step 7: pytest und Szenario 74 → pass.
-- [ ] Step 8: Commit `feat: keep project rule directory in gitignore`.
+- [x] Step 1: `test_with_project_rules_keep_toggle` und `test_keep_injection_does_not_mutate_project_config` schreiben: ohne Projekt-Rule unverändert, mit Projekt-Rule enthält `keep` den Trailing-Slash-Pfad, idempotent; die Injektion ist in-memory, `.meta-config/project.yaml` bleibt unverändert.
+- [x] Step 2: `test_ancestor_keep_dedupes_derived_path` schreiben: vorhandenes `.claude/3-project/` verdrängt den abgeleiteten `rules/`-Pfad.
+- [x] Step 3: `test_claude_inactive_drops_keep_path_without_error` schreiben.
+- [x] Step 4: Szenario 74 um eine Projekt-Rule und `.claude/3-project/NEW.md` erweitern; Assert prüft mit echtem `git check-ignore`, dass beide nicht ignoriert sind und keine `/.claude/3-project/*`-Zeile gekeep-te Geschwister ignoriert.
+- [x] Step 5: pytest und `SCENARIO_PROFILE=dev tests/scenarios/run.sh 74` → fail.
+- [x] Step 6: Injektor und Dedupe implementieren; in den Managed-Block-Pfad einhängen.
+- [x] Step 7: pytest und Szenario 74 → pass.
+- [x] Step 8: Commit `feat: keep project rule directory in gitignore`.
 
 ### Task PRJ-09: Szenario 113 (End-to-End)
 

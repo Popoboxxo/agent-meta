@@ -89,6 +89,7 @@ from lib.gitignore import (
     framework_baseline_entries,
     project_memory_in_use,
     with_agent_memory_keep,
+    with_project_rules_keep,
 )
 from lib.hook_plugins import sync_hook_lib, sync_release_gates
 from lib.hooks import sync_hooks
@@ -358,6 +359,14 @@ def _sync_stage_claude_base(
     # `memory: project` agents keep `.claude/agent-memory/` versionable (#1420).
     gitignore_cfg = with_agent_memory_keep(
         config.get("gitignore", {}), project_memory_in_use(agent_meta_root, config)
+    )
+    # #1349 (D4): a declared project-owned rule keeps its managed directory
+    # versionable under an ignored provider root -- in-memory only, the config
+    # file is never mutated (AC-11).
+    from .rules import resolve_project_rules
+
+    gitignore_cfg = with_project_rules_keep(
+        gitignore_cfg, bool(resolve_project_rules(config, project_root))
     )
     # Base entries of the managed .gitignore block (local/generated/settings
     # categories, custom entries and — when gitignore.ignore-provider-dirs is

@@ -28,6 +28,7 @@ from pathlib import Path
 
 from .io import run_git_check_ignore
 from .providers import resolve_providers
+from .rules import PROJECT_RULES_DIR
 from .tmp_paths import TmpPaths, resolve_tmp_paths
 
 # Markers of the agent-meta managed .gitignore block. Defined here (not in
@@ -209,15 +210,40 @@ def _group_keep_paths_by_root(keep_paths: list[str], roots: list[str]) -> dict[s
     """Map each provider root to the keep paths that live inside it (issue #746).
 
     Keep paths outside every provider root are dropped (nothing to re-include —
-    they are not ignored by the toggle in the first place).
+    they are not ignored by the toggle in the first place). Keep paths already
+    covered by an ancestor keep path are dropped first (#1349, F-04): a derived
+    ``.claude/3-project/rules/`` next to a kept ``.claude/3-project/`` would
+    otherwise emit a ``/.claude/3-project/*`` exclusion that re-ignores kept
+    siblings.
     """
     by_root: dict[str, list[str]] = {}
-    for kp in keep_paths:
+    for kp in _drop_covered_keep_paths(keep_paths):
         for root in roots:
             if is_inside_provider_root(kp, [root]):
                 by_root.setdefault(root, []).append(kp)
                 break
     return by_root
+
+
+def _drop_covered_keep_paths(paths: list[str]) -> list[str]:
+    """Drop keep paths covered by an ancestor keep path (#1349, F-04).
+
+    ``.claude/3-project/rules/`` is covered by ``.claude/3-project/`` (and by
+    ``.claude/`` itself). Duplicates collapse to their first occurrence; the
+    original spelling (trailing slash) of the surviving path is preserved and
+    the input is never mutated.
+    """
+    by_norm: dict[str, str] = {}
+    for path in paths:
+        by_norm.setdefault(path.rstrip("/"), path)
+    return [
+        original
+        for norm, original in by_norm.items()
+        if not any(
+            norm != other and norm.startswith(other + "/")
+            for other in by_norm
+        )
+    ]
 
 
 #: Project-scope agent memory (``memory: project``) lives here and is meant to
@@ -247,6 +273,28 @@ def with_agent_memory_keep(gitignore_cfg: dict, uses_project_memory: bool) -> di
     keep = list(gitignore_cfg.get("keep", []) or [])
     if AGENT_MEMORY_KEEP_PATH not in keep:
         keep.append(AGENT_MEMORY_KEEP_PATH)
+    return {**gitignore_cfg, "keep": keep}
+
+
+#: Managed project-rule directory re-included via ``gitignore.keep`` as soon as
+#: one project rule is declared (#1349, D4). Derived from the ONE path constant
+#: in rules.py (F-16) -- never a second literal.
+PROJECT_RULES_KEEP_PATH = f"{PROJECT_RULES_DIR}/"
+
+
+def with_project_rules_keep(gitignore_cfg: dict, has_project_rules: bool) -> dict:
+    """Return `gitignore_cfg` with the project-rule keep path added if needed.
+
+    In-memory only (#1349, D4/AC-11): returns a copy, never mutates the input
+    or ``.meta-config/project.yaml``. Without a declared project rule the config
+    is returned unchanged, so the managed block stays byte-identical (AC-10).
+    Idempotent when the path is already kept.
+    """
+    if not has_project_rules:
+        return gitignore_cfg
+    keep = list(gitignore_cfg.get("keep", []) or [])
+    if PROJECT_RULES_KEEP_PATH not in keep:
+        keep.append(PROJECT_RULES_KEEP_PATH)
     return {**gitignore_cfg, "keep": keep}
 
 
