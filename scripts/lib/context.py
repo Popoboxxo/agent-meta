@@ -3084,6 +3084,9 @@ def _build_managed_block(
                 )
             # IC-15 Nr. 12: a lazy-skill table lists only skills that exist for
             # EVERY active sharer; a table without any such skill is not embedded.
+            # A PROJECT rule is never dropped (#1349, AC-23): its content is
+            # user-owned, so the original stays embedded and a warning names the
+            # unresolvable table -- mirrors sync_rules().
             if has_skill_table(rule_content):
                 if _available_cache is None:
                     _available_cache = set.intersection(*[
@@ -3092,8 +3095,16 @@ def _build_managed_block(
                     ])
                 filtered = filter_skill_tables(rule_content, _available_cache)
                 if filtered is None:
-                    continue
-                rule_content = filtered
+                    if src.layer == "3-project":
+                        log.warning(
+                            f"project-rule '{rule_stem}': lazy-skill table names no "
+                            f"existing skill for {provider} -- keeping the original "
+                            f"content"
+                        )
+                    else:
+                        continue
+                else:
+                    rule_content = filtered
             embedded_rules.append({"content": rule_content})
         
         try:

@@ -255,3 +255,31 @@ def test_exit_code_one_on_provider_error(tmp_path):
         )
 
     assert exit_code == 1
+
+
+# ---------------------------------------------------------------------------
+# AC-23 follow-up -- project rules survive the embedded skill-table filter
+# ---------------------------------------------------------------------------
+
+def test_project_rule_survives_embedded_skill_table_filter(tmp_path):
+    from lib.config import build_variables, load_config
+    from lib.context import _build_managed_block
+    from lib.providers import load_providers_config
+
+    repo_root = Path(__file__).resolve().parents[1]
+    config = dict(load_config(repo_root / ".meta-config" / "project.yaml"))
+    config["ai-providers"] = ["Opencode"]
+    config["rules"] = {"house-style": {"text": (
+        "# House\n\n| Skill | Wann |\n|---|---|\n| no-such-skill | never |\n"
+    )}}
+    variables, _warnings = build_variables(config, repo_root, tmp_path)
+    log = SyncLog()
+
+    block = _build_managed_block(
+        repo_root, config, variables, log, provider="Opencode",
+        provider_config=load_providers_config(repo_root), project_root=tmp_path,
+        active_set=frozenset(),
+    )
+
+    assert "no-such-skill" in block, "project rule must not be dropped by the skill table"
+    assert any("house-style" in warning for warning in log.warnings), log.warnings

@@ -266,6 +266,11 @@ pipeline_stages:
 - [ ] Step 4: Self-Review-Tabelle gegen die Spec prüfen; jedes AC hat mindestens einen Task und einen exakt benannten Test.
 - [ ] Step 5: Nur bei Fixbedarf committen (`fix: correct project-rule implementation detail`); ohne Änderung bleibt der Lauf ohne Commit.
 
+## Follow-ups und offene Punkte
+
+- **AC-23 im eingebetteten Kanal (Follow-up, gefixt):** `context.py` filterte Lazy-Skill-Tabellen ohne Layer-Wissen; eine Projekt-Rule mit nicht auflösbarer Tabelle konnte im Managed Block still verworfen werden, obwohl `sync_rules()` sie behält. Fix: für `layer == "3-project"` bleibt der Original-Inhalt eingebettet und eine WARNUNG nennt die Rule (Test `test_project_rule_survives_embedded_skill_table_filter`).
+- **PRJ-04 offener Punkt:** `--validate` prüft die semantische Gültigkeit der Deklarationen (IC-3, `validate_project_rules`); Materialisierungs-Drift (Deklaration ohne Managed-Datei oder mit abweichendem SHA-256) meldet `--check` über das Dry-Run-Overlay (`record_pending`). `--validate` materialisiert bewusst nicht und vergleicht das Artefakt nicht.
+
 ## Self-Review (Spec ↔ Task ↔ Test)
 
 | AC | Task | Test |
@@ -292,6 +297,6 @@ pipeline_stages:
 | AC-1349-20 | PRJ-07 | `test_exit_code_one_on_provider_error` |
 | AC-1349-21 | PRJ-04 | `test_foreign_file_untouched_with_warning` |
 | AC-1349-22 | PRJ-08 | `test_claude_inactive_drops_keep_path_without_error` |
-| AC-1349-23 | PRJ-01, PRJ-05 | `test_resolve_strips_bom_with_warning`, `test_skill_table_never_drops_project_rule` |
+| AC-1349-23 | PRJ-01, PRJ-05, Follow-up | `test_resolve_strips_bom_with_warning`, `test_skill_table_never_drops_project_rule`, `test_project_rule_survives_embedded_skill_table_filter` |
 
 **Self-Review-Ergebnis:** Jedes AC hat mindestens einen Task und einen exakt benannten Test. Jeder Task nennt Dateien, Symbole und Commit-Message. Die Ownership-Ketten sind disjunkt gehalten: `rules.py` PRJ-01 → PRJ-02 → PRJ-03 → PRJ-04 → PRJ-05 → PRJ-06 → PRJ-07, `sync_pipeline.py` PRJ-02 → PRJ-06, `gitignore.py` nur PRJ-08, Schema nur PRJ-10, Doku nur PRJ-11. Die OQ-Defaults (kein Provider-Skip, kein Loader-Eingriff, Admin-Legacy nur deprecated) sind als Constraints und in PRJ-03/PRJ-11 verankert.
