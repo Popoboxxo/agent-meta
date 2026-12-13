@@ -40,6 +40,7 @@ from .skill_channel import (
     cleanup_stale_skill_channel_rules,
     provider_supports_skill_channel,
     resolve_skill_description,
+    skill_discovery_fields,
     write_skill_channel_managed_index,
     write_skill_channel_rule,
     write_skill_channel_text,
@@ -1415,6 +1416,11 @@ def render_skill_channel_bodies(
         })
 
     options = resolve_rules(config, agent_meta_root)
+    # Issue #1534: capability-gated SKILL.md discovery fields, resolved once
+    # per provider. Empty/None without an opt-in -> the file stays identical.
+    skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
+        agent_meta_root, config, provider, log,
+    )
     bodies: dict[str, str] = {}
     for source in collect_rule_sources(
             agent_meta_root, config.get("platforms", []), config=config,
@@ -1433,6 +1439,8 @@ def render_skill_channel_bodies(
         content = strip_inactive_conditional_blocks(content, merged_vars)
         bodies[rule_stem] = build_skill_frontmatter(
             rule_stem, resolve_skill_description(opts, content), content,
+            metadata=skill_metadata,
+            disable_model_invocation=skill_disable_model_invocation,
         )
     return bodies
 
@@ -1596,6 +1604,10 @@ def sync_rules(
     # means the mapping is never even resolved -- output stays byte-identical.
     paths_enabled = rule_paths_enabled(caps)
     rule_paths = resolve_rule_paths(agent_meta_root, config) if paths_enabled else {}
+    # Issue #1534: same opt-in contract for the SKILL.md discovery fields.
+    skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
+        agent_meta_root, config, provider, log,
+    )
 
     target_dir = project_root / (rules_dir or CLAUDE_RULES_DIR)
     managed_index_path = target_dir / ".agent-meta-managed"
@@ -1700,6 +1712,8 @@ def sync_rules(
             write_skill_channel_rule(
                 rule_stem, source_content, opts, skills_target_dir, project_root,
                 log, dry_run, src_label,
+                metadata=skill_metadata,
+                disable_model_invocation=skill_disable_model_invocation,
             )
             continue
 

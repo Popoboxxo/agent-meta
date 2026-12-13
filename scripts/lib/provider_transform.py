@@ -785,6 +785,12 @@ def _apply_agent_transform(
         # native v2 builder. `opencode-native` (v1 and providers without a
         # surface mechanism, e.g. the Mammouth fork) keeps the frozen v1 path.
         if mechanism == 'opencode-native-v2':
+            # Issue #1534: the documented v2 agent options render only when the
+            # provider opts into their capability flag; an option without its
+            # flag warns instead of disappearing silently.
+            _v2_agent_options = _opencode_agent_frontmatter_options(
+                config, provider, role, _caps, log,
+            )
             return _transform_frontmatter_for_opencode_v2(
                 content, name, description, model, steps, generated_from,
                 agent_meta_root, temperature,
@@ -794,6 +800,10 @@ def _apply_agent_transform(
                 subagent_shell=_subagent_shell,
                 subagent_shell_verified_state=_subagent_shell_state,
                 strip_ext_hook=should_strip_extension_hook(provider_config.get(provider)),
+                external_directory=provider_capability_flag_enabled(
+                    _caps, 'opencode-permission-external-directory',
+                ),
+                extra_fields=_v2_agent_options,
             )
         return _transform_frontmatter_for_opencode(
             content, name, description, model, steps, generated_from, agent_meta_root, temperature,
@@ -1031,7 +1041,28 @@ def _apply_agent_transform(
         else:
             content = _reassemble_body(content, body)
 
+    # --- 6b. opt-in Antigravity subagent fields (issue #1535) ---
+    # Only surfaces whose agent-transform declares `antigravity-frontmatter`
+    # (the antigravity profile override) emit them; each field is gated by its
+    # own capability flag and configured per role in
+    # provider-options.<P>.subagent-fields.<role>. Absent spec key or flag ->
+    # no field, so the default render stays byte-identical.
+    if spec.get('antigravity-frontmatter'):
+        antigravity_fields = _antigravity_agent_frontmatter_options(
+            config, provider, role, _caps, log)
+        if antigravity_fields:
+            content = _update_frontmatter_dict(content, antigravity_fields)
+    elif _antigravity_subagent_fields_configured(config, provider):
+        # A configured opt-in on a surface that cannot carry the fields would
+        # be a silent no-op: say so (deduped per identical message).
+        log.warning(
+            f"{provider}: subagent-fields are configured but this surface's "
+            "agent-transform declares no 'antigravity-frontmatter' step -- "
+            "the fields have no render effect here"
+        )
+
     return content
+
 
 def transform_agent_content_for_provider(
     content: str,
@@ -1252,6 +1283,7 @@ def map_tools_to_opencode_v2_permissions(
     deny_list: list[str] | None = None,
     subagent_shell=_SHELL_GRANT_UNSET,
     subagent_shell_verified_state=_SHELL_GRANT_UNSET,
+    external_directory: bool = False,
 ) -> list[dict[str, str]]:
     """Map Claude Code tool names to a closed-world opencode v2 permission list.
 
@@ -1275,6 +1307,13 @@ def map_tools_to_opencode_v2_permissions(
     ``shell`` is removed from the allowed actions unless the declared
     ``subagent-shell`` capability is runtime-verified (issue #1329). Omitting
     both capability arguments keeps the frozen direct-call behaviour.
+
+    ``external_directory`` (issue #1534, capability
+    ``opencode-permission-external-directory``) appends the documented
+    ``external_directory`` action as a ``*`` deny: the harness default allows
+    access outside the active location and project worktree, so an opt-in
+    project closes it explicitly. No template tool maps to the action, so the
+    entry is always a deny; the default ``False`` keeps the list byte-identical.
     """
     allowed = {
         _V2_CLAUDE_TOOL_ACTIONS[tool]
@@ -1285,7 +1324,7 @@ def map_tools_to_opencode_v2_permissions(
         subagent_shell, subagent_shell_verified_state
     ):
         allowed.discard("shell")
-    return [
+    entries = [
         {
             "action": action,
             "resource": "*",
@@ -1293,6 +1332,11 @@ def map_tools_to_opencode_v2_permissions(
         }
         for action in _V2_PERMISSION_ACTIONS
     ]
+    if external_directory:
+        entries.append(
+            {"action": "external_directory", "resource": "*", "effect": "deny"}
+        )
+    return entries
 
 def _transform_frontmatter_for_opencode(
     content: str,
@@ -1571,6 +1615,139 @@ def _v2_permissions_with_edit_deny(
     return scoped
 
 
+#: Hex color contract of the documented v2 agent ``color`` field (issue #1534).
+_V2_AGENT_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
+
+#: Opt-in v2 agent frontmatter option -> its capability flag (issue #1534).
+#: Data only: each documented agent option is gated by its own flag, never by a
+#: provider name.
+_V2_AGENT_OPTION_FLAGS = {
+    'hidden': 'opencode-agent-hidden',
+    'color': 'opencode-agent-color',
+    'steps': 'opencode-agent-steps',
+}
+
+
+def _valid_v2_agent_option(key: str, value: object) -> bool:
+    """Value contract of one documented v2 agent option (issue #1534)."""
+    if key == 'hidden':
+        return isinstance(value, bool)
+    if key == 'color':
+        return isinstance(value, str) and _V2_AGENT_COLOR_RE.match(value) is not None
+    if key == 'steps':
+        return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+    return False
+
+
+def _opencode_agent_frontmatter_options(
+    config: dict, provider: str, role: str, caps: dict, log: SyncLog,
+) -> dict:
+    """Opt-in v2 agent frontmatter fields for one role (issue #1534).
+
+    Source: ``provider-options.<P>.agent-frontmatter.<role>`` --
+    ``{hidden: bool, color: "#rrggbb", steps: int}``. A key renders ONLY when
+    the provider sets its capability flag
+    (:data:`_V2_AGENT_OPTION_FLAGS`); a configured option without its flag and
+    an invalid value are warned about and skipped, never silently dropped.
+    """
+    options = resolve_provider_options(config, provider)
+    role_options = options.get('agent-frontmatter')
+    role_options = role_options.get(role) if isinstance(role_options, dict) else None
+    if not isinstance(role_options, dict):
+        return {}
+    resolved: dict = {}
+    for key, flag in _V2_AGENT_OPTION_FLAGS.items():
+        if key not in role_options:
+            continue
+        if not provider_capability_flag_enabled(caps, flag):
+            log.warning(
+                f"{provider}: agent-frontmatter.{key} for role '{role}' is set but "
+                f"'{flag}' is off in config/provider-capabilities.yaml -- ignored"
+            )
+            continue
+        value = role_options[key]
+        if not _valid_v2_agent_option(key, value):
+            log.warning(
+                f"{provider}: agent-frontmatter.{key} for role '{role}' has the "
+                f"invalid value {value!r} -- skipped"
+            )
+            continue
+        resolved[key] = value
+    return resolved
+
+
+#: Opt-in Antigravity subagent frontmatter field -> its capability flag
+#: (issue #1535). Data only: each documented field is gated by its own flag,
+#: never by a provider name.
+_ANTIGRAVITY_AGENT_OPTION_FLAGS = {
+    'mainAgent': 'antigravity-agent-main-agent',
+    'subagent': 'antigravity-agent-subagent',
+    'commandExecutionPolicy': 'antigravity-agent-command-execution-policy',
+}
+
+#: Documented values of Antigravity's `commandExecutionPolicy` (default
+#: `sandbox`; https://antigravity.google/docs/subagents, retrieved 2026-11-30).
+_ANTIGRAVITY_COMMAND_EXECUTION_POLICIES = frozenset({'off', 'auto', 'eager', 'sandbox'})
+
+
+def _valid_antigravity_agent_option(key: str, value: object) -> bool:
+    """Value contract of one documented Antigravity subagent field (#1535)."""
+    if key in ('mainAgent', 'subagent'):
+        return isinstance(value, bool)
+    if key == 'commandExecutionPolicy':
+        return (
+            isinstance(value, str)
+            and value in _ANTIGRAVITY_COMMAND_EXECUTION_POLICIES
+        )
+    return False
+
+
+def _antigravity_subagent_fields_configured(config: dict, provider: str) -> bool:
+    """Whether the project configured any Antigravity subagent field (#1535)."""
+    options = resolve_provider_options(config, provider)
+    fields = options.get('subagent-fields')
+    return isinstance(fields, dict) and bool(fields)
+
+
+def _antigravity_agent_frontmatter_options(
+    config: dict, provider: str, role: str, caps: dict, log: SyncLog,
+) -> dict:
+    """Opt-in Antigravity subagent frontmatter fields for one role (#1535).
+
+    Source: ``provider-options.<P>.subagent-fields.<role>`` --
+    ``{mainAgent: bool, subagent: bool, commandExecutionPolicy: str}``
+    (https://antigravity.google/docs/subagents, retrieved 2026-11-30). A key
+    renders ONLY when the provider sets its capability flag
+    (:data:`_ANTIGRAVITY_AGENT_OPTION_FLAGS`); a configured option without its
+    flag and an invalid value are warned about and skipped, never silently
+    dropped.
+    """
+    options = resolve_provider_options(config, provider)
+    role_options = options.get('subagent-fields')
+    role_options = role_options.get(role) if isinstance(role_options, dict) else None
+    if not isinstance(role_options, dict):
+        return {}
+    resolved: dict = {}
+    for key, flag in _ANTIGRAVITY_AGENT_OPTION_FLAGS.items():
+        if key not in role_options:
+            continue
+        if not provider_capability_flag_enabled(caps, flag):
+            log.warning(
+                f"{provider}: subagent-fields.{key} for role '{role}' is set but "
+                f"'{flag}' is off in config/provider-capabilities.yaml -- ignored"
+            )
+            continue
+        value = role_options[key]
+        if not _valid_antigravity_agent_option(key, value):
+            log.warning(
+                f"{provider}: subagent-fields.{key} for role '{role}' has the "
+                f"invalid value {value!r} -- skipped"
+            )
+            continue
+        resolved[key] = value
+    return resolved
+
+
 def _transform_frontmatter_for_opencode_v2(
     content: str,
     name: str,
@@ -1589,6 +1766,8 @@ def _transform_frontmatter_for_opencode_v2(
     subagent_shell=_SHELL_GRANT_UNSET,
     subagent_shell_verified_state=_SHELL_GRANT_UNSET,
     strip_ext_hook: bool = True,
+    external_directory: bool = False,
+    extra_fields: dict | None = None,
 ) -> str:
     """Build the native opencode **v2** agent frontmatter.
 
@@ -1614,6 +1793,14 @@ def _transform_frontmatter_for_opencode_v2(
     `deny_edit=True` closes the primary role's `edit` scope (Spec A IC-3, §3.4
     "Agent-Ebene"): the `edit` allow becomes a `*` deny followed by the
     `edit_allow_paths` allows, so the gate survives on the agent level too.
+
+    `external_directory=True` (issue #1534, capability
+    `opencode-permission-external-directory`) appends the documented
+    `external_directory` deny to the permission list. `extra_fields` carries the
+    capability-gated v2 agent options (`hidden`, `color`, `steps`) resolved by
+    :func:`_opencode_agent_frontmatter_options`; it is applied last so an
+    explicit `steps` wins over the role default. Both default to the
+    byte-identical behaviour.
     """
     body = _strip_frontmatter(content)
     if strip_ext_hook:
@@ -1648,12 +1835,19 @@ def _transform_frontmatter_for_opencode_v2(
         updates["steps"] = template_fm["steps"]
     if "maxSteps" in template_fm:
         updates["steps"] = template_fm["maxSteps"]
+    # Capability-gated v2 agent options (issue #1534): applied last so an
+    # explicit project option wins over the resolved role default. The options
+    # are resolved (and flag-checked) by the caller -- this builder stays a
+    # plain data applier.
+    if extra_fields:
+        updates.update(extra_fields)
 
     template_tools = template_fm.get("tools")
     permissions = map_tools_to_opencode_v2_permissions(
         template_tools if isinstance(template_tools, list) else [],
         subagent_shell=subagent_shell,
         subagent_shell_verified_state=subagent_shell_verified_state,
+        external_directory=external_directory,
     )
     if deny_edit:
         permissions = _v2_permissions_with_edit_deny(permissions, edit_allow_paths)

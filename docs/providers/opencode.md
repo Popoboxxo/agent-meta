@@ -57,13 +57,14 @@ MCP-Format auf und verzweigt nie auf einen Provider-Namen.
 | Plugin-Key in `opencode.json` | `plugin` | `plugins` (Plural); Dateien unter `.opencode/plugins/` werden zusätzlich ohne Config-Eintrag geladen |
 | Subagent-Tiefe | Top-Level `subagent_depth` (der v2-Parser verwirft den Key) | `experimental.subagent_depth` |
 | Agent-Permissions | `permission`-Map | `permissions[]`-Liste aus `{action, resource, effect}` |
-| MCP-Server | flaches `mcp` mit `enabled: true` | `mcp.servers`; **kein** `enabled`, optional `disabled`, `timeout`, `oauth` (DOKU) |
+| MCP-Server | flaches `mcp` mit `enabled: true` | `mcp.servers`; **kein** `enabled`, optional `disabled`, `timeout`, `oauth`, `protocol` (DOKU) |
 | MCP-Managed-Pfade | keine (der `mcp`-Block wird ersetzt) | je Server `mcp.servers.<name>`; fremde Einträge bleiben erhalten |
 | `cli.json` | wird nicht erzeugt | nur bei gesetzter `cli`-Option; Top-Level-Keys werden durchgereicht |
 | Runtime-Tier (strict) | `permission` | `plugin` (Artefakt nur `observe`) **plus** `permissions[]`-Deny |
 
 **Feldevidenz (Spike C0):** `timeout` (`startup`/`catalog`/`execution`, Millisekunden), `oauth`
-(snake_case) und `disabled` sind **DOKU**-belegt, nicht in dieser Umgebung verifiziert.
+(snake_case), `disabled` und `protocol` (`auto`/`legacy`/`2026-07-28`) sind **DOKU**-belegt,
+nicht in dieser Umgebung verifiziert.
 `system` (Body statt Frontmatter-Feld) und `variant` (`#variant`) sind **VERIFIED**.
 
 ---
@@ -92,6 +93,15 @@ v2-Optionen unter `provider-options.Opencode`:
 | `providers` | Objekt, je Provider-ID als `providers.<id>` durchgereicht (Innenform `settings.baseURL` + `env`) |
 | `model-variants` | Rolle → Variante; wird als `#variant` an die Modell-ID gehängt |
 | `cli` | Inhalt von `cli.json` (Passthrough); ohne Key wird die Datei nicht erzeugt |
+| `instructions` | Dateien/Globs/HTTP(S)-URLs für den Top-Level-Key `instructions` (nur mit Capability `opencode-config-instructions`) |
+| `agent-frontmatter` | Rolle → `{hidden, color, steps}`; jedes Feld nur mit seinem Capability-Flag (`opencode-agent-*`) |
+| `command-frontmatter` | Command-Stem → `{subagent, model}`; jedes Feld nur mit seinem Capability-Flag (`opencode-command-*`) |
+| `skill-autoinvoke` | `metadata.opencode/autoinvoke` im SKILL.md (nur mit `opencode-skill-autoinvoke-metadata`) |
+| `skill-disable-model-invocation` | `disable-model-invocation` im SKILL.md (nur mit `opencode-skill-disable-model-invocation`) |
+
+Die Opt-in-Mechaniken hinter den `opencode-*`-Capability-Flags (Issue #1534) sind in
+`docs/providers/multi-provider.md` tabellarisch dokumentiert; ohne Flag bleibt der Output
+byte-identisch, ein gesetzter Options-Wert ohne Flag erzeugt eine WARNING.
 
 `experimental.subagent_depth`, `experimental.todo` und der Key `providers` sind laut Spike Q6
 **DOKU**-belegt (nicht in dieser Umgebung nachgemessen).
@@ -112,13 +122,14 @@ agent-meta besitzt in `opencode.json` nur die folgenden Pfade:
 - `permissions[]` — nur die Gate-Tripel, und nur solange das Gate effektiv aktiv ist
 - `permission.edit/bash["**"]` — der v1-Gate-Deny; auf v2 übernimmt `permissions[]`
 - `mcp.servers.<name>` — nur Server-Namen aus dem aktiven Katalog
+- `instructions` — nur mit Capability `opencode-config-instructions` und gesetzter Projekt-Option
 - `default_agent` — nur auf Tier `permission` (v1 und v2 vor C3)
 
 Der Deny (v1-Map wie v2-Tripel) wird nur geschrieben, solange die Datei einen gültigen `default_agent` trägt: Deny und funktionierender Einstiegspunkt sind **eine** Invariante (D1a, `bb7fd43c`, `f1030e12`). Fehlt der Wert oder ist er unbrauchbar (leer, kein String), wird ein verwalteter Deny zurückgenommen und genau eine laute Warnung nennt den Zustand („SUSPENDED").
 
 `cli.json` wird je Top-Level-Key des `cli`-Objekts verwaltet. Alles andere bleibt unangetastet:
-`plugin`/`plugins`, `instructions`, `model`, `$schema`, `theme`, fremde `mcp`-Server und
-User-Einträge in `permissions[]` überleben einen Sync unverändert.
+`plugin`/`plugins`, `model`, `$schema`, `theme`, ein nicht verwaltetes `instructions`, fremde
+`mcp`-Server und User-Einträge in `permissions[]` überleben einen Sync unverändert.
 
 **State und Rollback.** agent-meta merkt sich je verwaltetem Pfad `{value, prior, prior_absent}`
 in `.opencode/agent-meta-state.json`, getrennt in den Namespaces `opencode-v2-keys`,

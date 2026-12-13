@@ -251,6 +251,10 @@ def _is_managed_path_format(format_key: str | None) -> bool:
 # validation layer instead of being half-written or silently renamed.
 _V2_TIMEOUT_KEYS = ("catalog", "execution", "startup")
 _V2_OAUTH_KEYS = ("client_id", "client_secret", "scope")
+#: Documented MCP protocol values (https://opencode.ai/docs/mcp-servers,
+#: retrieved 2026-11-30). `auto` probes for the 2026-07-28 revision, `legacy`
+#: skips the probe, `2026-07-28` requires it.
+_V2_PROTOCOL_VALUES = ("auto", "legacy", "2026-07-28")
 
 
 def _is_positive_int(value: object) -> bool:
@@ -342,6 +346,9 @@ _CONNECTION_KEYS = frozenset({
     "disabled",
     "timeout",
     "oauth",
+    # opencode v2 per-server protocol (auto|legacy|2026-07-28); emitted only
+    # when the provider sets `opencode-mcp-protocol` (issue #1534).
+    "protocol",
 })
 
 
@@ -385,6 +392,7 @@ def _build_connection_entry(
     *,
     resolve_interpreter: bool = False,
     mcp_entry: dict | None = None,
+    capabilities: dict | None = None,
 ) -> dict:
     """Convert a registry connection block to a provider-config dict.
 
@@ -515,6 +523,15 @@ def _build_connection_entry(
         oauth = _v2_oauth(conn, secrets)
         if oauth is not None:
             entry["oauth"] = oauth
+        # Issue #1534: the documented per-server `protocol` key is opt-in
+        # (`opencode-mcp-protocol`). An invalid value never reaches the entry;
+        # the caller reports it.
+        protocol = conn.get("protocol")
+        if protocol in _V2_PROTOCOL_VALUES:
+            from .providers import provider_capability_flag_enabled
+
+            if provider_capability_flag_enabled(capabilities, "opencode-mcp-protocol"):
+                entry["protocol"] = protocol
 
     return entry
 
@@ -529,6 +546,7 @@ def _build_mcp_entries(
     resolve_interpreter: bool = False,
     mcp_entry: dict | None = None,
     skip_decisions: Mapping[str, object] | None = None,
+    capabilities: dict | None = None,
 ) -> dict:
     """Build a {server_name: config_dict} map for insertion into provider configs.
 
@@ -560,7 +578,8 @@ def _build_mcp_entries(
             # emitted artifact references the canonical variable only.
             conn = _canonicalize_placeholders(conn, aliases)
         entries[server_name] = _build_connection_entry(
-            conn, secrets, fmt, resolve_interpreter=resolve_interpreter, mcp_entry=mcp_entry
+            conn, secrets, fmt, resolve_interpreter=resolve_interpreter,
+            mcp_entry=mcp_entry, capabilities=capabilities,
         )
     return entries
 
@@ -1065,6 +1084,41 @@ def generate_provider_configs(
                 f"{provider} declared in provider-skip; catalog entry not emitted",
             )
 
+    # Issue #1534: the per-server `protocol` key is opt-in. Load the provider
+    # record once and report a declared-but-unusable value instead of dropping
+    # it silently in the builder.
+    from .providers import (
+        load_provider_capabilities,
+        provider_capability_flag_enabled,
+    )
+
+    try:
+        capabilities = (load_provider_capabilities(agent_meta_root) or {}).get(provider, {})
+    except Exception:  # noqa: BLE001 - unreadable registry = no opt-in
+        capabilities = {}
+    protocol_enabled = provider_capability_flag_enabled(
+        capabilities, "opencode-mcp-protocol",
+    )
+    # Only the v2 format can carry the key at all; every other format ignores
+    # the new connection keys silently (same contract as timeout/oauth).
+    for name in active_servers if fmt == "opencode-json-v2" else ():
+        if name in skip_decisions:
+            continue
+        conn = (registry.get(name) or {}).get("connection")
+        protocol = conn.get("protocol") if isinstance(conn, dict) else None
+        if protocol is None:
+            continue
+        if not protocol_enabled:
+            log.warning(
+                f"mcp: server '{name}' declares connection.protocol but "
+                f"'opencode-mcp-protocol' is off for {provider} -- key dropped"
+            )
+        elif protocol not in _V2_PROTOCOL_VALUES:
+            log.warning(
+                f"mcp: server '{name}' declares the invalid connection.protocol "
+                f"{protocol!r} (expected one of {_V2_PROTOCOL_VALUES}) -- key dropped"
+            )
+
     # Load secrets.local.yaml if present
     secrets_path = project_root / SECRETS_LOCAL_FILE
     secrets: dict | None = None
@@ -1081,6 +1135,7 @@ def generate_provider_configs(
         resolve_interpreter=_is_gitignored_target(safe_path(project_root, committed_file)),
         mcp_entry=mcp_entry,
         skip_decisions=skip_decisions,
+        capabilities=capabilities,
     )
     # Local/secrets outputs are gitignored by contract, so the host-local
     # interpreter fallback is safe there (#1080/D17). The committed file above
@@ -1096,6 +1151,7 @@ def generate_provider_configs(
             resolve_interpreter=True,
             mcp_entry=mcp_entry,
             skip_decisions=skip_decisions,
+            capabilities=capabilities,
         )
         if secrets
         else {}

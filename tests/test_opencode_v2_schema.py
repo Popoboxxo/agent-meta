@@ -79,6 +79,36 @@ def test_valid_v2_configuration_accepted():
     )
 
 
+def test_valid_opencode_mechanic_options_accepted():
+    """Issue #1534: the opt-in mechanic options validate in their documented shape."""
+    _validate(
+        **{
+            "instructions": ["CONTRIBUTING.md", "docs/guidelines/*.md"],
+            "agent-frontmatter": {
+                "developer": {"hidden": True, "color": "#ff6b6b", "steps": 8},
+            },
+            "command-frontmatter": {
+                "review": {"subagent": True, "model": "opencode-go/kimi-k3#high"},
+            },
+            "skill-autoinvoke": False,
+            "skill-disable-model-invocation": True,
+        }
+    )
+
+
+def test_invalid_opencode_mechanic_options_rejected():
+    """Issue #1534: wrong types / an invalid color are schema errors."""
+    for invalid in (
+        {"instructions": "CONTRIBUTING.md"},
+        {"agent-frontmatter": {"developer": {"color": "red"}}},
+        {"agent-frontmatter": {"developer": {"steps": 0}}},
+        {"command-frontmatter": {"review": {"subagent": "yes"}}},
+        {"skill-autoinvoke": "false"},
+    ):
+        with pytest.raises(jsonschema.ValidationError):
+            _validate(**invalid)
+
+
 def test_model_variant_with_space_rejected():
     """AC-D3: a variant is appended as ``#variant`` — blanks are not allowed."""
     with pytest.raises(jsonschema.ValidationError):
@@ -151,12 +181,13 @@ def test_connection_timeout_oauth_disabled_accepted():
         "timeout": {"startup": 1000, "catalog": 5000, "execution": 60000},
         "oauth": {"client_id": "id", "client_secret": "{env:MCP_SECRET}", "scope": "read"},
         "disabled": True,
+        "protocol": "legacy",
     }
     jsonschema.validate(_config_with_connection(connection), _schema())
 
     for conn in _connection_schemas():
         props = conn["properties"]
-        for key in ("timeout", "oauth", "disabled"):
+        for key in ("timeout", "oauth", "disabled", "protocol"):
             assert key in props, f"connection.{key} is not declared"
         timeout = props["timeout"]
         assert timeout["type"] == "object"
@@ -170,6 +201,8 @@ def test_connection_timeout_oauth_disabled_accepted():
         for key in ("client_id", "client_secret", "scope"):
             assert oauth["properties"][key]["type"] == "string"
         assert props["disabled"]["type"] == "boolean"
+        # Issue #1534: the documented protocol values, no open string.
+        assert props["protocol"]["enum"] == ["auto", "legacy", "2026-07-28"]
 
 
 def test_connection_timeout_non_integer_rejected():

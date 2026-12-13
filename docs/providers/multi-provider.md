@@ -155,6 +155,40 @@ Step hängt am transform-Key `inject-subagent-controls`
 (`config/ai-providers.yaml`) plus dem jeweiligen Capability-Flag; nur ein
 echtes Bool `true` aktiviert.
 
+### OpenCode v2 Mechaniken (#1534)
+
+Opt-in Mechaniken der OpenCode-Oberfläche, dokumentiert unter
+https://opencode.ai/docs/permissions, /build/plugins/server/, /skills, /agents,
+/commands, /config und /mcp-servers (retrieved 2026-11-30). Jede Mechanik hat
+ihr eigenes Capability-Flag in `config/provider-capabilities.yaml` (Default
+`false` auf allen Providern); ohne Opt-in bleibt der Output byte-identisch.
+Nur ein echtes Bool `true` aktiviert (`provider_capability_flag_enabled`).
+
+| Flag | Artefakt | Mechanik |
+|---|---|---|
+| `opencode-permission-external-directory` | Agent-Frontmatter | `permissions[]` erhält `{action: external_directory, resource: "*", effect: deny}` (Harness-Default ist allow) |
+| `opencode-plugin-hook-execute-after` | Gate-Plugin | registriert `ctx.tool.hook("execute.after")` (observe-only) |
+| `opencode-plugin-hook-shell-create-before` | Gate-Plugin | registriert `ctx.shell.hook("create.before")` (observe-only) |
+| `opencode-plugin-hook-session-compaction` | Gate-Plugin | registriert `ctx.session.hook("compaction")` (observe-only, setzt nie `result`) |
+| `opencode-plugin-hook-session-context` | Gate-Plugin | registriert `ctx.session.hook("context")` (read-only) |
+| `opencode-plugin-hook-session-prompt` | Gate-Plugin | registriert `ctx.session.hook("prompt")` (read-only, ändert nie den Prompt) |
+| `opencode-skill-autoinvoke-metadata` | SKILL.md | `metadata.opencode/autoinvoke` aus `skill-autoinvoke` |
+| `opencode-skill-disable-model-invocation` | SKILL.md | `disable-model-invocation` aus `skill-disable-model-invocation` |
+| `opencode-agent-hidden` | Agent-Frontmatter | `hidden` aus `agent-frontmatter.<role>.hidden` |
+| `opencode-agent-color` | Agent-Frontmatter | `color` (`#rrggbb`) aus `agent-frontmatter.<role>.color` |
+| `opencode-agent-steps` | Agent-Frontmatter | `steps` aus `agent-frontmatter.<role>.steps` (gewinnt gegen den Rollen-Default) |
+| `opencode-command-subagent` | Command-Frontmatter | `subagent` aus `command-frontmatter.<stem>.subagent` |
+| `opencode-command-model-variant` | Command-Frontmatter | `model` inkl. `#variant` aus `command-frontmatter.<stem>.model` |
+| `opencode-config-instructions` | `opencode.json` | managed den Top-Level-Key `instructions` aus `instructions` (Dateien, Globs, HTTP(S)-URLs) |
+| `opencode-mcp-protocol` | `mcp.servers.<name>` | `protocol` (`auto`\|`legacy`\|`2026-07-28`) aus der Katalog-Connection |
+
+Bereits vorher unconditional umgesetzt (kein neues Flag, bestehende AC-Tests):
+Agent-`steps` aus Template/Rollen-Defaults, Agent-`model#variant` und MCP-`timeout`.
+Ein konfigurierter Options-Wert ohne sein Flag oder mit ungültigem Wert erzeugt
+eine WARNING statt stillem Verwerfen. Projekt-Options-Keys (Schema in
+`config/project-config.schema.json`): `instructions`, `agent-frontmatter`,
+`command-frontmatter`, `skill-autoinvoke`, `skill-disable-model-invocation`.
+
 ### Claude Code
 
 Vollständiger Output — keine Einschränkungen:
@@ -191,6 +225,22 @@ Konvention im Repo, nicht dieses Harness-Gate.
 > statt Exit-Code-2. Jeder registrierte Hook läuft dadurch durch den Übersetzungs-Adapter
 > `hooks/1-generic/antigravity-json-adapter.sh` (AGY-Payload → Claude-Vertrag, Tool-Namen
 > normalisiert, deny-JSON). Runtime-Ausführung = P6 real-repo-test.
+>
+> **Opt-in Antigravity-Mechaniken (#1535):** `SessionStart`, `Stop`, `PreInvocation` und
+> `PostInvocation` registriert agent-meta nur, wenn ein Hook sie deklariert und das
+> Capability-Flag gesetzt ist (`hook-session-start`, `hook-stop`, `hook-pre-invocation`,
+> `hook-post-invocation`); der Adapter übersetzt Stop-Block → `decision: continue` und
+> SessionStart-Kontext → `injectSteps`. Weitere Opt-in-Flags:
+> `antigravity-plugin-export` (verwaltetes, manifest-only
+> `.agents/plugins/<slug>/plugin.json`, wirksam nur im Profil `antigravity`) und
+> `antigravity-agent-main-agent`,
+> `antigravity-agent-subagent`, `antigravity-agent-command-execution-policy`
+> (`mainAgent`/`subagent`/`commandExecutionPolicy` aus
+> `provider-options.Gemini.subagent-fields.<rolle>`, nur im Profil `antigravity`).
+> Quellen: https://antigravity.google/docs/hooks,
+> https://antigravity.google/docs/plugins,
+> https://antigravity.google/docs/subagents (abgerufen 2026-11-30). Details:
+> `docs/providers/gemini-cli.md`.
 >
 > **Cross-Provider-Interplay:** Ist zusätzlich Codex aktiv und
 > `gitignore.ignore-provider-dirs: true` in `project.yaml` gesetzt, ignoriert

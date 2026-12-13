@@ -36,8 +36,12 @@ GEMINI_CLI_ADAPTER_SCRIPT = "gemini-cli-json-adapter.sh"
 # Antigravity events whose entry shape is a FLAT command list directly under
 # the event key (no matcher, no nested hooks array). PreToolUse/PostToolUse
 # use the matcher + nested hooks shape instead (verified contract,
-# antigravity.google/docs/hooks — issue #674 Phase 3.1).
-ANTIGRAVITY_FLAT_SHAPE_EVENTS = frozenset({"Stop", "PreInvocation", "PostInvocation"})
+# antigravity.google/docs/hooks — issue #674 Phase 3.1; SessionStart added in
+# issue #1535: the docs state "For SessionStart, PreInvocation, PostInvocation,
+# and Stop, the structure is simpler (a list of handlers directly under the
+# event key) and the matcher is ignored", retrieved 2026-11-30).
+ANTIGRAVITY_FLAT_SHAPE_EVENTS = frozenset(
+    {"SessionStart", "Stop", "PreInvocation", "PostInvocation"})
 
 # Hook events that are NOT native runtime events. A script declaring one is
 # invoked explicitly (by an agent or a human), never registered in a provider's
@@ -631,8 +635,9 @@ def _update_antigravity_hooks_json(
       names (Bash/Edit/Write) would never match AGY's native tool names, and
       every generic hook script gates on the tool name internally anyway
       (after the adapter's tool-name translation).
-    - PreInvocation/PostInvocation/Stop handlers: flat
-      ``{"type": "command", "command": ...}`` list (verified flat shape).
+    - SessionStart/PreInvocation/PostInvocation/Stop handlers: flat
+      ``{"type": "command", "command": ...}`` list (verified flat shape,
+      issue #1535 for SessionStart).
     - Commands go through hooks/1-generic/antigravity-json-adapter.sh, which
       translates the AGY payload to the Claude contract and maps exit 2 +
       stderr to ``{"decision": "deny", "reason": ...}``.

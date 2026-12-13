@@ -150,6 +150,7 @@ from lib.rules import (
     sync_speech_mode,
 )
 from lib.runtime_gate import sync_runtime_gate_plugins
+from lib.plugin_export import sync_plugin_export
 from lib.settings_dirs import (
     STATUS_WRITTEN,
     basetemp_dirs,
@@ -1880,8 +1881,15 @@ def _sync_stage_per_provider(
         if pc.get("has_plugins", False):
             sync_runtime_gate_plugins(
                 agent_meta_root, project_root, config, log, args.dry_run,
-                provider, provider_config,
+                provider, provider_config, provider_capabilities=caps,
             )
+        # Issue #1535: the documented Antigravity plugin export -- a managed
+        # plugin.json manifest, capability-gated inside the writer (default
+        # off, so no directory is created and the output stays byte-identical).
+        sync_plugin_export(
+            project_root, config, pc, caps, log, args.dry_run,
+            agent_meta_root=agent_meta_root,
+        )
         if provider_runtime_gate_tier(pc, caps) == "permission":
             sync_runtime_gate(
                 project_root, config, provider, provider_config,

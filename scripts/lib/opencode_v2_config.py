@@ -110,6 +110,8 @@ _V2_ONLY_OPTION_KEYS = (
     "providers",
     "model-variants",
     "cli",
+    "instructions",
+    "agent-frontmatter",
 )
 
 # A plaintext finding is decided by the KEY NAME, never by the value pattern
@@ -497,6 +499,9 @@ def build_managed_keys(
     - ``providers.<id>`` per project entry, the whole object as a passthrough
       of the documented inner shape (``settings.baseURL``, ``env``, ...). The
       writer never interprets or validates that shape.
+    - ``instructions`` from the project option of the same name, only when the
+      provider sets the ``opencode-config-instructions`` capability (issue
+      #1534): the documented list of instruction files, globs or HTTP(S) URLs.
 
     A ``providers.<id>`` entry whose value is ``None`` is *not written* and is
     warned about (QA-B-11). That is **not** a "keep the existing block" promise:
@@ -519,13 +524,16 @@ def build_managed_keys(
     options = project_options(config, provider)
     managed: dict[str, object] = {}
 
+    try:
+        capabilities = providers.load_provider_capabilities(agent_meta_root)
+    except Exception:  # noqa: BLE001 - unreadable registry -> no opt-in
+        capabilities = {}
+    caps = capabilities.get(provider) if isinstance(capabilities, dict) else None
+    if not isinstance(caps, dict):
+        caps = {}
+
     depth = options.get("experimental-subagent-depth")
     if not _positive_int(depth):
-        try:
-            capabilities = providers.load_provider_capabilities(agent_meta_root)
-        except Exception:  # noqa: BLE001 - unreadable registry -> omit depth
-            capabilities = {}
-        caps = capabilities.get(provider) if isinstance(capabilities, dict) else None
         depth = required_depth_int(caps)
     if depth is not None:
         managed["experimental.subagent_depth"] = depth
@@ -533,6 +541,32 @@ def build_managed_keys(
     todo = options.get("experimental-todo")
     if isinstance(todo, bool):
         managed["experimental.todo"] = todo
+
+    # Issue #1534: the documented top-level `instructions` key (files, globs or
+    # HTTP(S) URLs) is managed only when the provider opts in. An option
+    # without its flag, or a malformed value, warns instead of disappearing.
+    instructions = options.get("instructions")
+    if instructions is not None:
+        if not providers.provider_capability_flag_enabled(
+            caps, "opencode-config-instructions",
+        ):
+            if log is not None:
+                log.warning(
+                    "opencode-v2-instructions-ignored: provider-options."
+                    "instructions requires the capability "
+                    "opencode-config-instructions"
+                )
+        elif (
+            isinstance(instructions, list)
+            and instructions
+            and all(isinstance(item, str) and item.strip() for item in instructions)
+        ):
+            managed["instructions"] = list(instructions)
+        elif log is not None:
+            log.warning(
+                "opencode-v2-instructions-invalid: provider-options.instructions "
+                "must be a non-empty list of non-empty strings"
+            )
 
     provider_entries = options.get("providers")
     if isinstance(provider_entries, dict):

@@ -85,11 +85,105 @@ def resolve_skill_description(opts: dict, content: str) -> str:
     return first_body_line_after_h1(content)
 
 
-def build_skill_frontmatter(name: str, description: str, body: str) -> str:
+def _yaml_scalar(value: object) -> str:
+    """Inline YAML scalar for skill frontmatter values (bools lowercased)."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    return yaml_quote(str(value))
+
+
+def build_skill_frontmatter(
+    name: str,
+    description: str,
+    body: str,
+    *,
+    metadata: dict | None = None,
+    disable_model_invocation: bool | None = None,
+) -> str:
     """Build SKILL.md content: YAML frontmatter (name + description) followed
-    by the unmodified rule body, per the Claude Code Skill format."""
+    by the unmodified rule body, per the Claude Code Skill format.
+
+    ``metadata`` renders as the nested ``metadata:`` map and
+    ``disable_model_invocation`` as the documented boolean field (issue #1534,
+    OpenCode skill discovery controls). Both default to ``None`` -- no field is
+    written, so the default file stays byte-identical.
+    """
     desc = description or name
-    return f"---\nname: {name}\ndescription: {yaml_quote(desc)}\n---\n\n{body}"
+    lines = ["---", f"name: {name}", f"description: {yaml_quote(desc)}"]
+    if metadata:
+        lines.append("metadata:")
+        for key, value in metadata.items():
+            lines.append(f"  {key}: {_yaml_scalar(value)}")
+    if disable_model_invocation is not None:
+        lines.append(
+            "disable-model-invocation: "
+            + ("true" if disable_model_invocation else "false")
+        )
+    lines.append("---")
+    return "\n".join(lines) + f"\n\n{body}"
+
+
+def skill_discovery_fields(
+    agent_meta_root: Path,
+    config: dict,
+    provider: str,
+    log: SyncLog | None = None,
+) -> tuple[dict, bool | None]:
+    """Capability-gated SKILL.md discovery fields for one provider (issue #1534).
+
+    Reads ``provider-options.<P>.skill-autoinvoke`` and
+    ``...skill-disable-model-invocation`` and emits each only when the provider
+    sets its capability flag (``opencode-skill-autoinvoke-metadata`` /
+    ``opencode-skill-disable-model-invocation``). Returns
+    ``(metadata, disable_model_invocation)``; ``({}, None)`` when nothing is
+    opted in, so the caller's default file stays byte-identical.
+
+    A configured option without its flag, or with a non-bool value, is warned
+    about instead of silently dropped.
+    """
+    from .providers import (
+        load_provider_capabilities,
+        provider_capability_flag_enabled,
+        resolve_provider_options,
+    )
+
+    try:
+        caps = (load_provider_capabilities(agent_meta_root) or {}).get(provider, {})
+    except Exception:  # noqa: BLE001 - unreadable registry = no opt-in
+        caps = {}
+    options = resolve_provider_options(config, provider)
+
+    def _resolve(option: str, flag: str) -> object:
+        value = options.get(option)
+        if value is None:
+            return None
+        if not provider_capability_flag_enabled(caps, flag):
+            if log is not None:
+                log.warning(
+                    f"{provider}: provider-options.{option} is set but '{flag}' is "
+                    "off in config/provider-capabilities.yaml -- ignored"
+                )
+            return None
+        if not isinstance(value, bool):
+            if log is not None:
+                log.warning(
+                    f"{provider}: provider-options.{option} must be a boolean, "
+                    f"got {value!r} -- ignored"
+                )
+            return None
+        return value
+
+    metadata: dict = {}
+    autoinvoke = _resolve("skill-autoinvoke", "opencode-skill-autoinvoke-metadata")
+    if autoinvoke is not None:
+        metadata["opencode/autoinvoke"] = autoinvoke
+    disable = _resolve(
+        "skill-disable-model-invocation",
+        "opencode-skill-disable-model-invocation",
+    )
+    return metadata, disable
 
 
 def write_skill_channel_rule(
@@ -101,14 +195,22 @@ def write_skill_channel_rule(
     log: SyncLog,
     dry_run: bool,
     src_label: str,
+    metadata: dict | None = None,
+    disable_model_invocation: bool | None = None,
 ) -> None:
     """Write <skills_target_dir>/<rule_stem>/SKILL.md.
 
     Caller must already have confirmed provider_supports_skill_channel() and
-    opts.get('channel') == 'skill'.
+    opts.get('channel') == 'skill'. ``metadata`` /
+    ``disable_model_invocation`` forward the capability-gated discovery fields
+    (:func:`skill_discovery_fields`, issue #1534); defaults write neither.
     """
     description = resolve_skill_description(opts, content)
-    skill_content = build_skill_frontmatter(rule_stem, description, content)
+    skill_content = build_skill_frontmatter(
+        rule_stem, description, content,
+        metadata=metadata,
+        disable_model_invocation=disable_model_invocation,
+    )
     skill_target_path = safe_path(skills_target_dir, rule_stem, "SKILL.md")
     rel_out = str(skill_target_path.relative_to(project_root))
     if not dry_run:

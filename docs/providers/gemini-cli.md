@@ -78,7 +78,8 @@ Frontmatter mit einem `.strict()`-Schema. Die dokumentierte Allowlist (abgerufen
   `description`, `kind`, `tools`, `mcpServers`, `model`, `temperature`, `max_turns`,
   `timeout_mins`; Tools werden validiert.
 - **Antigravity (S4, `https://antigravity.google/docs/subagents/`):** `mainAgent`,
-  `subagent`, `commandExecutionPolicy`, `skills`, `plugins`.
+  `subagent`, `commandExecutionPolicy`, `skills`, `plugins` — die ersten drei werden seit
+  #1535 opt-in auch emittiert (Flags `antigravity-agent-*`, Profil `antigravity`).
 
 `display_name` und `mcp_servers` sind **nicht** Teil der Allowlist. Dieselbe 14er-Union
 steht in `config/ai-providers.yaml` als `agent-transform.validate-allowed-keys` (Claude
@@ -239,6 +240,54 @@ AM_PROJECT_DIR="${GEMINI_PROJECT_DIR}" bash "${GEMINI_PROJECT_DIR}"/.gemini/hook
 
 Es wird **kein** `matcher` geschrieben: die Hook-Skripte prüfen den Tool-Namen selbst.
 
+### Antigravity-Mechaniken (opt-in, #1535)
+
+Die Antigravity-Doku (https://antigravity.google/docs/hooks, /plugins, /subagents,
+abgerufen 2026-11-30) beschreibt Mechaniken, die agent-meta nur auf Opt-in nutzt. Jede hängt
+an einem Capability-Flag in `config/provider-capabilities.yaml` (Default `false`, nur ein
+echtes Bool `true` aktiviert), der Default-Output bleibt byte-identisch:
+
+| Flag | Wirkung |
+|---|---|
+| `hook-stop` | registriert das `Stop`-Event; ein Block-Verdikt des Ziel-Hooks wird zu `{"decision": "continue", "reason": …}` |
+| `hook-pre-invocation` | registriert `PreInvocation` |
+| `hook-post-invocation` | registriert `PostInvocation` |
+| `hook-session-start` | registriert `SessionStart` (auch für Claude dokumentiert); der Adapter übersetzt `additionalContext` in `injectSteps` |
+| `antigravity-plugin-export` | schreibt das verwaltete Manifest `.agents/plugins/<projekt-slug>/plugin.json`; wirksam nur auf der Antigravity-Oberfläche (Profil `antigravity`) |
+| `antigravity-agent-main-agent` | emittiert `mainAgent` im Agent-Frontmatter |
+| `antigravity-agent-subagent` | emittiert `subagent` |
+| `antigravity-agent-command-execution-policy` | emittiert `commandExecutionPolicy` |
+
+Events deklariert ein Hook über `# event_capability:` (Basis-Event) bzw.
+`# extra_events: Event=<flag>` (Mechanik aus #1529/#1530). `SessionStart`, `Stop`,
+`PreInvocation` und `PostInvocation` nutzen die flache Handler-Liste (Matcher wird
+ignoriert); `PreToolUse`/`PostToolUse` behalten die Matcher-Form.
+
+Der Adapter `antigravity-json-adapter.sh` (v1.4.0) übersetzt zusätzlich:
+
+- `Stop`: Exit 2 + stderr oder `{"decision": "block"}` → `{"decision": "continue",
+  "reason": …}`; `continuationActive` wird als `stop_hook_active` an den Ziel-Hook gemappt
+  (Loop-Guard).
+- `SessionStart`: `additionalContext` (JSON) oder Plain-Text-stdout →
+  `{"injectSteps": [{"systemMessage": {"systemMessage": …}}]}`.
+- `PreInvocation`/`PostInvocation`: keine Ausgabe (ein Ziel-Verdikt hat dort keine
+  Antigravity-Bedeutung).
+
+Subagent-Felder kommen aus `provider-options.Gemini.subagent-fields.<rolle>`
+(`mainAgent`, `subagent`, `commandExecutionPolicy`) und werden nur im Profil
+`antigravity` emittiert (`agent-transform.antigravity-frontmatter`); ein konfigurierter
+Wert ohne Flag oder mit ungültigem Wert wird gewarnt und übersprungen.
+
+Der Plugin-Export ist bewusst **manifest-only**: Skills/Agents/Rules/Hooks sind auf
+Workspace-Ebene bereits aktiv; Kopien im Plugin würden doppelt geladen bzw. registrierte
+Hooks doppelt ausgeführt. Komponenten-Bündelung bleibt offen, bis der Harness eine
+Aktivierungs-Präzedenz dokumentiert.
+
+Der Writer läuft mit dem Gemini-Provider unabhängig vom gewählten Oberflächen-Profil (das
+Manifest wird auch unter `gemini-cli` geschrieben, damit das Rollback beim Flag-Aus
+funktioniert); **wirksam** wird es nur, wenn das Projekt das Profil `antigravity` fährt
+(andere Oberflächen lesen `.agents/plugins/` nicht).
+
 ### Projekt-Anker
 
 `$GEMINI_PROJECT_DIR` (und `$CLAUDE_PROJECT_DIR`) setzt die CLI auf `input.cwd` =
@@ -326,6 +375,7 @@ model-overrides:
 | `.gemini/settings.json` | ⚠️ Skeleton einmalig angelegt; `context.fileName` und (Profil `gemini-cli`) der `hooks`-Block werden bei jedem sync gemerged, Rest manuell |
 | `.gemini/commands/*.toml` | ✅ Aus `commands/` transformiert, stale gelöscht |
 | Hooks (Profil-abhängig) | ✅ Kopiert/registriert, stale gelöscht: `gemini-cli` → `.gemini/hooks/*.sh` + Registrierung in `.gemini/settings.json`; sonst `.agents/hooks/*.sh` + `.agents/hooks.json` |
+| `.agents/plugins/<slug>/plugin.json` | ⚠️ Nur mit `antigravity-plugin-export` (#1535) und nur auf der Antigravity-Oberfläche (Profil `antigravity`) wirksam: verwaltetes Manifest, manifest-only; Rollback beim Flag-Aus, projekt-eigene Dateien bleiben |
 | Rules | ⚠️ Eingebettet in `AGENTS.md`; `.gemini/rules/` wird nicht mehr geschrieben (#975) |
 
 ---

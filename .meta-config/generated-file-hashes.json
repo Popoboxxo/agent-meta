@@ -254,7 +254,7 @@
     ".gemini/agents/tester.md": "798c00f1a0f5b85e",
     ".gemini/agents/ui-ux-designer.md": "b876c00f1144d475",
     ".gemini/agents/validator.md": "81d390637e3a59d4",
-    ".agents/hooks/antigravity-json-adapter.sh": "ad97a9fc1c22af7f",
+    ".agents/hooks/antigravity-json-adapter.sh": "350b176d7a3f3839",
     ".agents/hooks/artifact-path-guard.sh": "83a7b86c908b793b",
     ".agents/hooks/auto-github-release.sh": "244669a71eba71aa",
     ".agents/hooks/config-change-guard.sh": "d8750f4df23ec46a",

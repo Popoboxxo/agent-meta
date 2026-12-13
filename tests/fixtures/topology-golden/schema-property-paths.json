@@ -185,6 +185,7 @@
     "provider-options.Gemini.agent-discovery",
     "provider-options.Gemini.frontmatter-keep-fields",
     "provider-options.Gemini.frontmatter-strip-fields",
+    "provider-options.Gemini.subagent-fields",
     "provider-options.Gemini.surface-version",
     "provider-options.Mammouth",
     "provider-options.Mammouth.agent-discovery",
@@ -193,13 +194,18 @@
     "provider-options.Mammouth.surface-version",
     "provider-options.Opencode",
     "provider-options.Opencode.agent-discovery",
+    "provider-options.Opencode.agent-frontmatter",
     "provider-options.Opencode.cli",
+    "provider-options.Opencode.command-frontmatter",
     "provider-options.Opencode.experimental-subagent-depth",
     "provider-options.Opencode.experimental-todo",
     "provider-options.Opencode.frontmatter-keep-fields",
     "provider-options.Opencode.frontmatter-strip-fields",
+    "provider-options.Opencode.instructions",
     "provider-options.Opencode.model-variants",
     "provider-options.Opencode.providers",
+    "provider-options.Opencode.skill-autoinvoke",
+    "provider-options.Opencode.skill-disable-model-invocation",
     "provider-options.Opencode.surface-version",
     "provider-overrides",
     "provider-tier-overrides",
@@ -345,5 +351,5 @@
     "viz.server.port",
     "viz.server.timeout_sec"
   ],
-  "_comment_ext": "commit, commit.trailers added by the git trailer contract (#1168), not topology"
+  "_comment_ext": "commit, commit.trailers added by the git trailer contract (#1168), not topology; provider-options.Opencode.{agent-frontmatter,command-frontmatter,instructions,skill-autoinvoke,skill-disable-model-invocation} and provider-options.Gemini.subagent-fields added by the #1534/#1535 provider-surface waves, not topology"
 }

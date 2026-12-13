@@ -2,6 +2,54 @@
 
 ## [Unreleased]
 
+### Added
+- **Antigravity documented mechanics behind capability flags (#1535, split from
+  #1419 audit finding 12).** Seven new `config/provider-capabilities.yaml` flags
+  (all explicit `false` on every provider, so the default sync output stays
+  byte-identical; only a real bool `true` opts in): the lifecycle events
+  `hook-stop`, `hook-pre-invocation`, `hook-post-invocation` (plus the existing
+  `hook-session-start`) register `Stop`, `PreInvocation`, `PostInvocation` and
+  `SessionStart` from a hook's `# event_capability:` / `# extra_events:` header.
+  `SessionStart` now uses the documented flat handler list;
+  `antigravity-json-adapter.sh` v1.4.0 translates a Stop block verdict to
+  `{"decision": "continue", "reason": …}` (mapping `continuationActive` to
+  `stop_hook_active`) and SessionStart context to `injectSteps`. The
+  `antigravity-agent-main-agent`, `antigravity-agent-subagent` and
+  `antigravity-agent-command-execution-policy` flags emit
+  `mainAgent`/`subagent`/`commandExecutionPolicy` from
+  `provider-options.Gemini.subagent-fields.<role>` on the `antigravity` profile;
+  `antigravity-plugin-export` writes the managed, manifest-only
+  `.agents/plugins/<project-slug>/plugin.json`. Docs:
+  `docs/providers/gemini-cli.md`, `docs/providers/multi-provider.md`
+  (https://antigravity.google/docs/hooks,
+  https://antigravity.google/docs/plugins,
+  https://antigravity.google/docs/build-plugins,
+  https://antigravity.google/docs/subagents, retrieved 2026-11-30).
+- **OpenCode documented mechanics behind capability flags (#1534, split from #1419
+  audit finding 12).** Fifteen new `config/provider-capabilities.yaml` flags (all
+  explicit `false` on every provider, so the default sync output stays
+  byte-identical; only a real bool `true` opts in):
+  `opencode-permission-external-directory` (the v2 agent `permissions[]` gains the
+  `external_directory` deny), the five observe-only plugin hooks
+  `opencode-plugin-hook-execute-after`, `opencode-plugin-hook-shell-create-before`,
+  `opencode-plugin-hook-session-compaction`, `opencode-plugin-hook-session-context`,
+  `opencode-plugin-hook-session-prompt`, the skill discovery controls
+  `opencode-skill-autoinvoke-metadata` and `opencode-skill-disable-model-invocation`,
+  the agent options `opencode-agent-hidden`, `opencode-agent-color`,
+  `opencode-agent-steps`, the command fields `opencode-command-subagent` and
+  `opencode-command-model-variant`, the managed `opencode.json` key
+  `opencode-config-instructions` and the per-server MCP key
+  `opencode-mcp-protocol`. Values come from `provider-options.<P>`
+  (`agent-frontmatter`, `command-frontmatter`, `instructions`, `skill-autoinvoke`,
+  `skill-disable-model-invocation`); a configured value without its flag warns
+  instead of disappearing. The pre-existing agent `steps`, agent `model#variant`
+  and MCP `timeout` emission is unchanged. Docs: `docs/providers/opencode.md`,
+  `docs/providers/multi-provider.md` (https://opencode.ai/docs/permissions,
+  https://opencode.ai/docs/build/plugins/server/, https://opencode.ai/docs/skills,
+  https://opencode.ai/docs/agents, https://opencode.ai/docs/commands,
+  https://opencode.ai/docs/config, https://opencode.ai/docs/mcp-servers,
+  retrieved 2026-11-30).
+
 ### Changed
 - **Subagent controls: opt-in, capability-gated worker frontmatter (#1531).**
   Five new `config/provider-capabilities.yaml` flags (all explicit `false` on every

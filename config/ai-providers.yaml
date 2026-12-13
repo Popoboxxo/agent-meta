@@ -331,6 +331,11 @@ providers:
         # surface vocabulary; `model: inherit` per OQ-6 above (UNVERIFIED).
         agent-transform:
           native-dispatch-tool: inject
+          # #1535: only this surface emits the documented Antigravity subagent
+          # fields (mainAgent/subagent/commandExecutionPolicy), each behind its
+          # own capability flag (default off). Default profile: key absent ->
+          # no emission, output unchanged.
+          antigravity-frontmatter: true
           tool-name-map:
             Bash: run_command
     context_file: AGENTS.md
@@ -353,6 +358,11 @@ providers:
     hook_protocol: antigravity-hooks-json
     hooks_dir: .agents/hooks
     hooks_config_file: .agents/hooks.json
+    # #1535: workspace plugin directory of the Antigravity surface
+    # (https://antigravity.google/docs/plugins, retrieved 2026-11-30). The
+    # managed plugin.json export is capability-gated (antigravity-plugin-export,
+    # default off) -- declaring the path changes no output on its own.
+    plugin_dir: .agents/plugins
     # #1430: product that reads the hook registration artifact. The block value
     # is the DEFAULT surface (Gemini CLI per #1160); the surface profiles below
     # override it. `hook-target` (--validate) compares it against

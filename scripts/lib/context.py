@@ -2603,12 +2603,16 @@ def sync_compact_reference_skills(
     from .context_profile import context_profile_variables
     from .rule_channels import lazy_skill_channel, provider_channel_caps
     from .rules import lazy_skill_stems
-    from .skill_channel import write_skill_channel_rule
+    from .skill_channel import skill_discovery_fields, write_skill_channel_rule
 
     pc = (provider_config or {}).get(provider, {})
     skills_dir_rel = pc.get("skills_dir")
     if not skills_dir_rel:
         return
+    # Issue #1534: capability-gated SKILL.md discovery fields, resolved once.
+    skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
+        agent_meta_root, config, provider, log,
+    )
     shared_users = _shared_context_users(provider, provider_config, config)
     if context_profile_variables(config, provider, shared_users)[
         "CONTEXT_PROFILE_COMPACT"
@@ -2631,6 +2635,8 @@ def sync_compact_reference_skills(
         write_skill_channel_rule(
             rule_stem, reference, opts, skills_target_dir, project_root, log,
             dry_run, rel_source,
+            metadata=skill_metadata,
+            disable_model_invocation=skill_disable_model_invocation,
         )
 
 

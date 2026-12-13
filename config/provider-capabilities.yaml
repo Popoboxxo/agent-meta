@@ -201,6 +201,135 @@
 # Every registered provider MUST carry all four keys explicitly as booleans;
 # an absent key resolves fail-safe to false (same pattern as ask_user_tool).
 #
+# OpenCode documented mechanics (issue #1534, split from #1419 audit finding
+# 12): opt-in capabilities consumed by the OpenCode writers
+# (scripts/lib/provider_transform.py, runtime_gate.py, skill_channel.py,
+# commands.py, opencode_v2_config.py, mcp_provider_config.py). Every flag
+# defaults to false and only a real bool true opts in
+# (lib.providers.provider_capability_flag_enabled); an un-opted provider keeps
+# its pre-#1534 output byte-identical.
+#
+# permission action external_directory (1 flag): the v2 agent `permissions:`
+# list gains the documented `external_directory` action with resource `*` and
+# effect `deny`, so reads/edits outside the active location and project
+# worktree are blocked instead of silently allowed (the harness default is
+# allow). The v1 `permission:` map is frozen and stays untouched.
+#   opencode-permission-external-directory
+# Doc: https://opencode.ai/docs/permissions (retrieved 2026-11-30).
+#
+# plugin hooks (5 flags): the generated opencode v2 runtime-gate plugin
+# additionally registers each hook as an OBSERVE-ONLY logger -- no event
+# mutation, no blocking; the baked MODE/STRICT gate is unchanged. Registration
+# API: ctx.<domain>.hook(<name>, callback).
+#   opencode-plugin-hook-execute-after -- ctx.tool.hook("execute.after"):
+#     inspect a successful result or a failure after tool execution.
+#   opencode-plugin-hook-shell-create-before -- ctx.shell.hook("create.before"):
+#     command, cwd, timeout, shell and env before a shell command runs.
+#   opencode-plugin-hook-session-compaction -- ctx.session.hook("compaction"):
+#     checkpoint summaries; the plugin never sets `result` (no model-call skip).
+#   opencode-plugin-hook-session-context -- ctx.session.hook("context"):
+#     messages before a model call; read-only.
+#   opencode-plugin-hook-session-prompt -- ctx.session.hook("prompt"): the
+#     prompt-admission draft; read-only (never rewrites text or files).
+# Doc: https://opencode.ai/docs/build/plugins/server/ (retrieved 2026-11-30).
+#
+# skills (2 flags): the generated SKILL.md frontmatter gains the documented
+# discovery-control fields from provider-options.<P> (absent option -> no
+# field, so the default skill file stays byte-identical).
+#   opencode-skill-autoinvoke-metadata -- `metadata.opencode/autoinvoke:
+#     <bool>` from `skill-autoinvoke` (false omits the skill from the model's
+#     available list; it stays loadable by ID).
+#   opencode-skill-disable-model-invocation -- `disable-model-invocation:
+#     <bool>` from `skill-disable-model-invocation` (true = same effect as
+#     autoinvoke false; opencode/autoinvoke wins when both are set).
+# Doc: https://opencode.ai/docs/skills (retrieved 2026-11-30).
+#
+# agents (3 flags): extra v2 agent frontmatter from
+# provider-options.<P>.agent-frontmatter.<role> (absent role/key -> no field;
+# an invalid value warns and is skipped). The pre-existing `steps` emission
+# from template/role resolution stays untouched.
+#   opencode-agent-hidden -- `hidden: <bool>`: hide the agent from listings and
+#     the subagent catalog (visibility, not security).
+#   opencode-agent-color -- `color: "#rrggbb"`: six-digit hex UI color.
+#   opencode-agent-steps -- `steps: <int>`: positive max model steps; wins
+#     over the resolved role default.
+# Doc: https://opencode.ai/docs/agents (retrieved 2026-11-30).
+#
+# commands (2 flags): extra command frontmatter from
+# provider-options.<P>.command-frontmatter.<command-stem> (only for commands
+# that carry a frontmatter block; absent entry -> no field).
+#   opencode-command-subagent -- `subagent: <bool>`: true runs the command in a
+#     background child session, false forces the current session.
+#   opencode-command-model-variant -- `model: <provider/model[#variant]>`: the
+#     documented model override including the `#variant` suffix.
+# Doc: https://opencode.ai/docs/commands (retrieved 2026-11-30).
+#
+# config instructions (1 flag): manages the top-level `instructions` key of
+# opencode.json from provider-options.<P>.instructions (list of files, globs
+# or HTTP(S) URLs), loaded alongside the discovered AGENTS.md files.
+#   opencode-config-instructions
+# Doc: https://opencode.ai/docs/config (retrieved 2026-11-30).
+#
+# mcp protocol (1 flag): a catalog `connection.protocol`
+# (auto|legacy|2026-07-28) is emitted into the v2 `mcp.servers.<name>` entry.
+# The `timeout` object is already emitted unconditionally (pre-existing
+# SPEC-OPENCODE-V2-SUPPORT behaviour, covered by its own AC test).
+#   opencode-mcp-protocol
+# Doc: https://opencode.ai/docs/mcp-servers (retrieved 2026-11-30).
+#
+# Every registered provider MUST carry all 15 keys explicitly as booleans; an
+# absent key resolves fail-safe to false (same pattern as ask_user_tool).
+#
+# Antigravity documented mechanics (issue #1535, split from #1419 audit
+# finding 12): opt-in capabilities consumed by the Antigravity hook writer
+# (scripts/lib/hooks.py), the translating adapter
+# (hooks/1-generic/antigravity-json-adapter.sh), the plugin-manifest export
+# (scripts/lib/plugin_export.py) and the agent-frontmatter transform
+# (scripts/lib/provider_transform.py). Every flag defaults to false and only a
+# real bool true opts in; an un-opted provider keeps its pre-#1535 output
+# byte-identical.
+#
+# lifecycle events (3 flags): extra Antigravity events registered for a hook
+# that declares them via `# extra_events: Event=capability` (the existing
+# mechanism of issue #1529). `hook-session-start` (documented above under the
+# Claude group) also covers Antigravity's SessionStart: the adapter translates
+# the hook's additionalContext into the documented `injectSteps` systemMessage.
+#   hook-stop -- the Stop event: a hook block verdict is translated to
+#     {"decision": "continue", "reason": ...} (re-enters the execution loop);
+#     `continuationActive` is mapped to the target's `stop_hook_active` guard.
+#   hook-pre-invocation -- the PreInvocation event (before each model call;
+#     injectSteps/terminationBehavior, no block translation).
+#   hook-post-invocation -- the PostInvocation event (after each model
+#     invocation; injectSteps/terminationBehavior).
+# Doc: https://antigravity.google/docs/hooks (retrieved 2026-11-30).
+#
+# plugins (1 flag): export the documented workspace plugin
+# (`.agents/plugins/<project-slug>/plugin.json`):
+#   antigravity-plugin-export -- write the managed plugin manifest. The export
+#     is manifest-only: workspace-level skills/agents/rules/hooks are already
+#     active, so bundling copies into the plugin would load and run them twice.
+#     Component bundling stays open until the harness documents activation
+#     precedence.
+# Doc: https://antigravity.google/docs/plugins and
+#      https://antigravity.google/docs/build-plugins (retrieved 2026-11-30).
+#
+# subagent frontmatter (3 fields): extra agent frontmatter from
+# provider-options.<P>.subagent-fields.<role>, emitted only on a surface whose
+# agent-transform declares `antigravity-frontmatter` (the antigravity
+# profile). An absent role/key emits no field; a configured option without its
+# flag warns.
+#   antigravity-agent-main-agent -- `mainAgent: <bool>` (harness default true:
+#     selectable as the primary agent).
+#   antigravity-agent-subagent -- `subagent: <bool>` (harness default true:
+#     invocable via invoke_subagent).
+#   antigravity-agent-command-execution-policy -- `commandExecutionPolicy:
+#     off|auto|eager|sandbox` (harness default sandbox).
+# Doc: https://antigravity.google/docs/subagents (retrieved 2026-11-30).
+#
+# Every registered provider MUST carry all seven new keys explicitly as
+# booleans; an absent key resolves fail-safe to false (same pattern as
+# ask_user_tool).
+#
 # Capability flags (SPEC-PROVIDER-AUDIT-OPENCODE-V2-2026-09-30, §2.2; AC-15 /
 # AC-24 / AC-25). Every registered provider MUST carry:
 #   skills — whether the provider receives generated skills_dir artifacts.
@@ -284,6 +413,13 @@ capabilities:
     hooks: true
     hook-post-tool-use-failure: false   # issue #1529: register PostToolUseFailure (error/is_interrupt); opt-in
     hook-file-changed: false           # issue #1529: register FileChanged (file_path/event); opt-in
+    hook-stop: false  # issue #1535: no Antigravity surface
+    hook-pre-invocation: false  # issue #1535: no Antigravity surface
+    hook-post-invocation: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
     hook-session-start: false        # issue #1530: register SessionStart (pending-tasks injection); opt-in
     hook-subagent-start: false       # issue #1530: register SubagentStart (role-extension injection); opt-in
     hook-subagent-stop: false        # issue #1530: register SubagentStop (DoD gate); opt-in
@@ -307,6 +443,21 @@ capabilities:
     hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
     hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
     permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
+    opencode-permission-external-directory: false  # issue #1534: v2 permission action external_directory (deny); opt-in
+    opencode-plugin-hook-execute-after: false     # issue #1534: plugin registers tool execute.after; opt-in
+    opencode-plugin-hook-shell-create-before: false  # issue #1534: plugin registers shell create.before; opt-in
+    opencode-plugin-hook-session-compaction: false  # issue #1534: plugin registers session compaction; opt-in
+    opencode-plugin-hook-session-context: false   # issue #1534: plugin registers session context; opt-in
+    opencode-plugin-hook-session-prompt: false    # issue #1534: plugin registers session prompt; opt-in
+    opencode-skill-autoinvoke-metadata: false     # issue #1534: SKILL.md metadata.opencode/autoinvoke; opt-in
+    opencode-skill-disable-model-invocation: false  # issue #1534: SKILL.md disable-model-invocation; opt-in
+    opencode-agent-hidden: false                  # issue #1534: v2 agent frontmatter hidden; opt-in
+    opencode-agent-color: false                   # issue #1534: v2 agent frontmatter color; opt-in
+    opencode-agent-steps: false                   # issue #1534: v2 agent frontmatter steps override; opt-in
+    opencode-command-subagent: false              # issue #1534: command frontmatter subagent; opt-in
+    opencode-command-model-variant: false         # issue #1534: command frontmatter model#variant; opt-in
+    opencode-config-instructions: false           # issue #1534: manage opencode.json instructions; opt-in
+    opencode-mcp-protocol: false                  # issue #1534: MCP server connection protocol; opt-in
     route_intent_tool: false            # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: true                 # native AskUserQuestion (D7); degrades once to the relay when hidden/denied/empty
     runtime_model_override:
@@ -379,6 +530,13 @@ capabilities:
     hooks: false
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
     hook-file-changed: false           # issue #1529: no verified FileChanged contract
+    hook-stop: false  # issue #1535: no Antigravity surface
+    hook-pre-invocation: false  # issue #1535: no Antigravity surface
+    hook-post-invocation: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
     hook-session-start: false        # issue #1530: no verified SessionStart contract
     hook-subagent-start: false       # issue #1530: no verified SubagentStart contract
     hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract
@@ -401,6 +559,21 @@ capabilities:
     hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
     hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
     permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
+    opencode-permission-external-directory: false  # issue #1534: v2 permission action external_directory (deny); opt-in
+    opencode-plugin-hook-execute-after: false     # issue #1534: plugin registers tool execute.after; opt-in
+    opencode-plugin-hook-shell-create-before: false  # issue #1534: plugin registers shell create.before; opt-in
+    opencode-plugin-hook-session-compaction: false  # issue #1534: plugin registers session compaction; opt-in
+    opencode-plugin-hook-session-context: false   # issue #1534: plugin registers session context; opt-in
+    opencode-plugin-hook-session-prompt: false    # issue #1534: plugin registers session prompt; opt-in
+    opencode-skill-autoinvoke-metadata: false     # issue #1534: SKILL.md metadata.opencode/autoinvoke; opt-in
+    opencode-skill-disable-model-invocation: false  # issue #1534: SKILL.md disable-model-invocation; opt-in
+    opencode-agent-hidden: false                  # issue #1534: v2 agent frontmatter hidden; opt-in
+    opencode-agent-color: false                   # issue #1534: v2 agent frontmatter color; opt-in
+    opencode-agent-steps: false                   # issue #1534: v2 agent frontmatter steps override; opt-in
+    opencode-command-subagent: false              # issue #1534: command frontmatter subagent; opt-in
+    opencode-command-model-variant: false         # issue #1534: command frontmatter model#variant; opt-in
+    opencode-config-instructions: false           # issue #1534: manage opencode.json instructions; opt-in
+    opencode-mcp-protocol: false                  # issue #1534: MCP server connection protocol; opt-in
     route_intent_tool: false            # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: true                 # native question tool (D7); permission-gated, degrades once to the relay
     runtime_model_override:
@@ -490,7 +663,14 @@ capabilities:
     hooks: true                    # Antigravity hooks.json contract verified (issue #674 Phase 3.1) — mirrored via hook_protocol antigravity-hooks-json + translating adapter
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract on the Antigravity surface
     hook-file-changed: false           # issue #1529: no verified FileChanged contract on the Antigravity surface
-    hook-session-start: false        # issue #1530: no verified SessionStart contract on the Antigravity surface
+    hook-stop: false  # issue #1535: register Stop (continue translation); opt-in
+    hook-pre-invocation: false  # issue #1535: register PreInvocation; opt-in
+    hook-post-invocation: false  # issue #1535: register PostInvocation; opt-in
+    antigravity-plugin-export: false  # issue #1535: export the managed plugin.json; opt-in
+    antigravity-agent-main-agent: false  # issue #1535: emit mainAgent frontmatter; opt-in
+    antigravity-agent-subagent: false  # issue #1535: emit subagent frontmatter; opt-in
+    antigravity-agent-command-execution-policy: false  # issue #1535: emit commandExecutionPolicy frontmatter; opt-in
+    hook-session-start: false        # issue #1535: Antigravity documents SessionStart (adapter translates to injectSteps); opt-in
     hook-subagent-start: false       # issue #1530: no verified SubagentStart contract on the Antigravity surface
     hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract on the Antigravity surface
     commands: true                 # .gemini/commands/*.toml (commands_dir/commands_ext/commands_format in ai-providers.yaml)
@@ -526,6 +706,21 @@ capabilities:
     hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
     hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
     permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
+    opencode-permission-external-directory: false  # issue #1534: v2 permission action external_directory (deny); opt-in
+    opencode-plugin-hook-execute-after: false     # issue #1534: plugin registers tool execute.after; opt-in
+    opencode-plugin-hook-shell-create-before: false  # issue #1534: plugin registers shell create.before; opt-in
+    opencode-plugin-hook-session-compaction: false  # issue #1534: plugin registers session compaction; opt-in
+    opencode-plugin-hook-session-context: false   # issue #1534: plugin registers session context; opt-in
+    opencode-plugin-hook-session-prompt: false    # issue #1534: plugin registers session prompt; opt-in
+    opencode-skill-autoinvoke-metadata: false     # issue #1534: SKILL.md metadata.opencode/autoinvoke; opt-in
+    opencode-skill-disable-model-invocation: false  # issue #1534: SKILL.md disable-model-invocation; opt-in
+    opencode-agent-hidden: false                  # issue #1534: v2 agent frontmatter hidden; opt-in
+    opencode-agent-color: false                   # issue #1534: v2 agent frontmatter color; opt-in
+    opencode-agent-steps: false                   # issue #1534: v2 agent frontmatter steps override; opt-in
+    opencode-command-subagent: false              # issue #1534: command frontmatter subagent; opt-in
+    opencode-command-model-variant: false         # issue #1534: command frontmatter model#variant; opt-in
+    opencode-config-instructions: false           # issue #1534: manage opencode.json instructions; opt-in
+    opencode-mcp-protocol: false                  # issue #1534: MCP server connection protocol; opt-in
     route_intent_tool: false       # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: true            # native ask_user (D7, gemini-cli surface); degrades once to the relay
     runtime_model_override:
@@ -620,6 +815,13 @@ capabilities:
     hooks: false
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
     hook-file-changed: false           # issue #1529: no verified FileChanged contract
+    hook-stop: false  # issue #1535: no Antigravity surface
+    hook-pre-invocation: false  # issue #1535: no Antigravity surface
+    hook-post-invocation: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
     hook-session-start: false        # issue #1530: no verified SessionStart contract
     hook-subagent-start: false       # issue #1530: no verified SubagentStart contract
     hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract
@@ -637,6 +839,21 @@ capabilities:
     hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
     hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
     permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
+    opencode-permission-external-directory: false  # issue #1534: v2 permission action external_directory (deny); opt-in
+    opencode-plugin-hook-execute-after: false     # issue #1534: plugin registers tool execute.after; opt-in
+    opencode-plugin-hook-shell-create-before: false  # issue #1534: plugin registers shell create.before; opt-in
+    opencode-plugin-hook-session-compaction: false  # issue #1534: plugin registers session compaction; opt-in
+    opencode-plugin-hook-session-context: false   # issue #1534: plugin registers session context; opt-in
+    opencode-plugin-hook-session-prompt: false    # issue #1534: plugin registers session prompt; opt-in
+    opencode-skill-autoinvoke-metadata: false     # issue #1534: SKILL.md metadata.opencode/autoinvoke; opt-in
+    opencode-skill-disable-model-invocation: false  # issue #1534: SKILL.md disable-model-invocation; opt-in
+    opencode-agent-hidden: false                  # issue #1534: v2 agent frontmatter hidden; opt-in
+    opencode-agent-color: false                   # issue #1534: v2 agent frontmatter color; opt-in
+    opencode-agent-steps: false                   # issue #1534: v2 agent frontmatter steps override; opt-in
+    opencode-command-subagent: false              # issue #1534: command frontmatter subagent; opt-in
+    opencode-command-model-variant: false         # issue #1534: command frontmatter model#variant; opt-in
+    opencode-config-instructions: false           # issue #1534: manage opencode.json instructions; opt-in
+    opencode-mcp-protocol: false                  # issue #1534: MCP server connection protocol; opt-in
     route_intent_tool: false           # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false               # no verified native question tool
     runtime_model_override:
@@ -708,6 +925,13 @@ capabilities:
     hooks: false
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
     hook-file-changed: false           # issue #1529: no verified FileChanged contract
+    hook-stop: false  # issue #1535: no Antigravity surface
+    hook-pre-invocation: false  # issue #1535: no Antigravity surface
+    hook-post-invocation: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
     hook-session-start: false        # issue #1530: no verified SessionStart contract
     hook-subagent-start: false       # issue #1530: no verified SubagentStart contract
     hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract
@@ -725,6 +949,21 @@ capabilities:
     hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
     hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
     permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
+    opencode-permission-external-directory: false  # issue #1534: v2 permission action external_directory (deny); opt-in
+    opencode-plugin-hook-execute-after: false     # issue #1534: plugin registers tool execute.after; opt-in
+    opencode-plugin-hook-shell-create-before: false  # issue #1534: plugin registers shell create.before; opt-in
+    opencode-plugin-hook-session-compaction: false  # issue #1534: plugin registers session compaction; opt-in
+    opencode-plugin-hook-session-context: false   # issue #1534: plugin registers session context; opt-in
+    opencode-plugin-hook-session-prompt: false    # issue #1534: plugin registers session prompt; opt-in
+    opencode-skill-autoinvoke-metadata: false     # issue #1534: SKILL.md metadata.opencode/autoinvoke; opt-in
+    opencode-skill-disable-model-invocation: false  # issue #1534: SKILL.md disable-model-invocation; opt-in
+    opencode-agent-hidden: false                  # issue #1534: v2 agent frontmatter hidden; opt-in
+    opencode-agent-color: false                   # issue #1534: v2 agent frontmatter color; opt-in
+    opencode-agent-steps: false                   # issue #1534: v2 agent frontmatter steps override; opt-in
+    opencode-command-subagent: false              # issue #1534: command frontmatter subagent; opt-in
+    opencode-command-model-variant: false         # issue #1534: command frontmatter model#variant; opt-in
+    opencode-config-instructions: false           # issue #1534: manage opencode.json instructions; opt-in
+    opencode-mcp-protocol: false                  # issue #1534: MCP server connection protocol; opt-in
     route_intent_tool: false           # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false               # no verified native question tool
     runtime_model_override:
@@ -804,6 +1043,13 @@ capabilities:
     hooks: false
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
     hook-file-changed: false           # issue #1529: no verified FileChanged contract
+    hook-stop: false  # issue #1535: no Antigravity surface
+    hook-pre-invocation: false  # issue #1535: no Antigravity surface
+    hook-post-invocation: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
     hook-session-start: false        # issue #1530: no verified SessionStart contract
     hook-subagent-start: false       # issue #1530: no verified SubagentStart contract
     hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract
@@ -821,6 +1067,21 @@ capabilities:
     hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
     hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
     permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
+    opencode-permission-external-directory: false  # issue #1534: v2 permission action external_directory (deny); opt-in
+    opencode-plugin-hook-execute-after: false     # issue #1534: plugin registers tool execute.after; opt-in
+    opencode-plugin-hook-shell-create-before: false  # issue #1534: plugin registers shell create.before; opt-in
+    opencode-plugin-hook-session-compaction: false  # issue #1534: plugin registers session compaction; opt-in
+    opencode-plugin-hook-session-context: false   # issue #1534: plugin registers session context; opt-in
+    opencode-plugin-hook-session-prompt: false    # issue #1534: plugin registers session prompt; opt-in
+    opencode-skill-autoinvoke-metadata: false     # issue #1534: SKILL.md metadata.opencode/autoinvoke; opt-in
+    opencode-skill-disable-model-invocation: false  # issue #1534: SKILL.md disable-model-invocation; opt-in
+    opencode-agent-hidden: false                  # issue #1534: v2 agent frontmatter hidden; opt-in
+    opencode-agent-color: false                   # issue #1534: v2 agent frontmatter color; opt-in
+    opencode-agent-steps: false                   # issue #1534: v2 agent frontmatter steps override; opt-in
+    opencode-command-subagent: false              # issue #1534: command frontmatter subagent; opt-in
+    opencode-command-model-variant: false         # issue #1534: command frontmatter model#variant; opt-in
+    opencode-config-instructions: false           # issue #1534: manage opencode.json instructions; opt-in
+    opencode-mcp-protocol: false                  # issue #1534: MCP server connection protocol; opt-in
     route_intent_tool: false        # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false            # no verified native question tool
     runtime_model_override:
@@ -914,6 +1175,13 @@ capabilities:
     hooks: false                      # contract verified (V1) but NOT mirrored: payload deviations vs Claude Code + hash-trust review gate (#630 pattern)
     hook-post-tool-use-failure: false   # issue #1529: the hook mirror gate is closed, so no event registration
     hook-file-changed: false           # issue #1529: the hook mirror gate is closed, so no event registration
+    hook-stop: false  # issue #1535: no Antigravity surface
+    hook-pre-invocation: false  # issue #1535: no Antigravity surface
+    hook-post-invocation: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
     hook-session-start: false        # issue #1530: the hook mirror gate is closed, so no event registration
     hook-subagent-start: false       # issue #1530: the hook mirror gate is closed, so no event registration
     hook-subagent-stop: false        # issue #1530: the hook mirror gate is closed, so no event registration
@@ -931,6 +1199,21 @@ capabilities:
     hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
     hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
     permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
+    opencode-permission-external-directory: false  # issue #1534: v2 permission action external_directory (deny); opt-in
+    opencode-plugin-hook-execute-after: false     # issue #1534: plugin registers tool execute.after; opt-in
+    opencode-plugin-hook-shell-create-before: false  # issue #1534: plugin registers shell create.before; opt-in
+    opencode-plugin-hook-session-compaction: false  # issue #1534: plugin registers session compaction; opt-in
+    opencode-plugin-hook-session-context: false   # issue #1534: plugin registers session context; opt-in
+    opencode-plugin-hook-session-prompt: false    # issue #1534: plugin registers session prompt; opt-in
+    opencode-skill-autoinvoke-metadata: false     # issue #1534: SKILL.md metadata.opencode/autoinvoke; opt-in
+    opencode-skill-disable-model-invocation: false  # issue #1534: SKILL.md disable-model-invocation; opt-in
+    opencode-agent-hidden: false                  # issue #1534: v2 agent frontmatter hidden; opt-in
+    opencode-agent-color: false                   # issue #1534: v2 agent frontmatter color; opt-in
+    opencode-agent-steps: false                   # issue #1534: v2 agent frontmatter steps override; opt-in
+    opencode-command-subagent: false              # issue #1534: command frontmatter subagent; opt-in
+    opencode-command-model-variant: false         # issue #1534: command frontmatter model#variant; opt-in
+    opencode-config-instructions: false           # issue #1534: manage opencode.json instructions; opt-in
+    opencode-mcp-protocol: false                  # issue #1534: MCP server connection protocol; opt-in
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false              # no verified native question tool
     runtime_model_override:
@@ -1014,6 +1297,13 @@ capabilities:
     hooks: false                      # project-level hooks are completely ignored by the harness (V2)
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
     hook-file-changed: false           # issue #1529: no verified FileChanged contract
+    hook-stop: false  # issue #1535: no Antigravity surface
+    hook-pre-invocation: false  # issue #1535: no Antigravity surface
+    hook-post-invocation: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
     hook-session-start: false        # issue #1530: no verified SessionStart contract
     hook-subagent-start: false       # issue #1530: no verified SubagentStart contract
     hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract
@@ -1031,6 +1321,21 @@ capabilities:
     hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
     hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
     permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
+    opencode-permission-external-directory: false  # issue #1534: v2 permission action external_directory (deny); opt-in
+    opencode-plugin-hook-execute-after: false     # issue #1534: plugin registers tool execute.after; opt-in
+    opencode-plugin-hook-shell-create-before: false  # issue #1534: plugin registers shell create.before; opt-in
+    opencode-plugin-hook-session-compaction: false  # issue #1534: plugin registers session compaction; opt-in
+    opencode-plugin-hook-session-context: false   # issue #1534: plugin registers session context; opt-in
+    opencode-plugin-hook-session-prompt: false    # issue #1534: plugin registers session prompt; opt-in
+    opencode-skill-autoinvoke-metadata: false     # issue #1534: SKILL.md metadata.opencode/autoinvoke; opt-in
+    opencode-skill-disable-model-invocation: false  # issue #1534: SKILL.md disable-model-invocation; opt-in
+    opencode-agent-hidden: false                  # issue #1534: v2 agent frontmatter hidden; opt-in
+    opencode-agent-color: false                   # issue #1534: v2 agent frontmatter color; opt-in
+    opencode-agent-steps: false                   # issue #1534: v2 agent frontmatter steps override; opt-in
+    opencode-command-subagent: false              # issue #1534: command frontmatter subagent; opt-in
+    opencode-command-model-variant: false         # issue #1534: command frontmatter model#variant; opt-in
+    opencode-config-instructions: false           # issue #1534: manage opencode.json instructions; opt-in
+    opencode-mcp-protocol: false                  # issue #1534: MCP server connection protocol; opt-in
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false              # no verified native question tool
     runtime_model_override:
@@ -1110,6 +1415,13 @@ capabilities:
     hooks: false                      # hooks exist (20 events, V11) but only user-level ~/.kimi-code/config.toml [[hooks]] documented — no project-level hook generation (#630 pattern)
     hook-post-tool-use-failure: false   # issue #1529: no project-level hook surface, so no event registration
     hook-file-changed: false           # issue #1529: no project-level hook surface, so no event registration
+    hook-stop: false  # issue #1535: no Antigravity surface
+    hook-pre-invocation: false  # issue #1535: no Antigravity surface
+    hook-post-invocation: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
     hook-session-start: false        # issue #1530: no project-level hook surface, so no event registration
     hook-subagent-start: false       # issue #1530: no project-level hook surface, so no event registration
     hook-subagent-stop: false        # issue #1530: no project-level hook surface, so no event registration
@@ -1127,6 +1439,21 @@ capabilities:
     hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
     hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
     permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
+    opencode-permission-external-directory: false  # issue #1534: v2 permission action external_directory (deny); opt-in
+    opencode-plugin-hook-execute-after: false     # issue #1534: plugin registers tool execute.after; opt-in
+    opencode-plugin-hook-shell-create-before: false  # issue #1534: plugin registers shell create.before; opt-in
+    opencode-plugin-hook-session-compaction: false  # issue #1534: plugin registers session compaction; opt-in
+    opencode-plugin-hook-session-context: false   # issue #1534: plugin registers session context; opt-in
+    opencode-plugin-hook-session-prompt: false    # issue #1534: plugin registers session prompt; opt-in
+    opencode-skill-autoinvoke-metadata: false     # issue #1534: SKILL.md metadata.opencode/autoinvoke; opt-in
+    opencode-skill-disable-model-invocation: false  # issue #1534: SKILL.md disable-model-invocation; opt-in
+    opencode-agent-hidden: false                  # issue #1534: v2 agent frontmatter hidden; opt-in
+    opencode-agent-color: false                   # issue #1534: v2 agent frontmatter color; opt-in
+    opencode-agent-steps: false                   # issue #1534: v2 agent frontmatter steps override; opt-in
+    opencode-command-subagent: false              # issue #1534: command frontmatter subagent; opt-in
+    opencode-command-model-variant: false         # issue #1534: command frontmatter model#variant; opt-in
+    opencode-config-instructions: false           # issue #1534: manage opencode.json instructions; opt-in
+    opencode-mcp-protocol: false                  # issue #1534: MCP server connection protocol; opt-in
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false              # AskUserQuestion is catalog-listed only — a catalog entry is not behavioral evidence (D7/R3)
     runtime_model_override:
