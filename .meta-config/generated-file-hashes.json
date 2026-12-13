@@ -126,6 +126,7 @@
     ".claude/hooks/release-gates/artifact-freshness.sh": "b7eca139415ae86f",
     ".claude/hooks/release-gates/docker-image-scan.sh": "e8c807c87f55140e",
     ".claude/hooks/release-gates/scenario-suite.sh": "c872871983b3272a",
+    ".claude/rules/agent-memory-boundary.md": "01749c66f43137b3",
     ".claude/rules/branch-guard.md": "96ded697c0154a04",
     ".claude/rules/commit-conventions.md": "d68bf44aa31051ae",
     ".claude/rules/dod-criteria.md": "01f0b8c20c4c5163",

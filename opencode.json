@@ -28,5 +28,72 @@
   },
   "experimental": {
     "subagent_depth": 3
-  }
+  },
+  "permissions": [
+    {
+      "action": "edit",
+      "resource": ".claude/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/CLAUDE.md",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".gemini/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".claude/agent-memory/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".claude/agent-memory/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".claude/agent-memory-local/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".claude/agent-memory-local/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.claude/settings.local.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/.claude/settings.local.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.claude/agent-meta-state.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/.claude/agent-meta-state.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.gemini/settings.local.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/.gemini/settings.local.json",
+      "effect": "deny"
+    }
+  ]
 }

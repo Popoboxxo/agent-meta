@@ -68,6 +68,24 @@ Halte MEMORY.md unter 150 Zeilen — lagere Details in separate Themen-Dateien a
 
 ---
 
+## Ownership-Grenze
+
+Memory ist rollenlokaler Zustand, kein Analyse-Subjekt:
+
+- Lesen und Schreiben nur für die **eigene** Rolle — fremdes Memory nie, auch nicht im selben Provider.
+- Provider-übergreifend technisch erzwungen: `isolation-private-paths` in
+  `config/ai-providers.yaml` listet `agent-memory`, `agent-memory-local`, lokale Settings und
+  Managed State; diese Pfade bleiben **vollständig gesperrt** (Lesen und Schreiben), auch unter
+  einem per `provider-isolation-exceptions` freigegebenen Eltern-Verzeichnis.
+- Innerhalb eines Providers ist das eine Konvention (Harness-Permissions sind provider-weit,
+  nicht pro Rolle): Details in `rules/1-generic/agent-memory-boundary.md`.
+- Grenzen: Der technische Deny deckt die harness-vermittelten Datei-Tools (Read/Edit/Write);
+  Shell-, Glob- und Grep-Enumeration bleiben ein dokumentiertes Limit. Provider-übergreifend
+  greift er nur bei mindestens zwei aktiven Providern und solange `provider-isolation` nicht
+  deaktiviert ist.
+
+---
+
 ## Konfiguration in agent-meta
 
 ### Meta-Defaults (`config/role-defaults.yaml`)

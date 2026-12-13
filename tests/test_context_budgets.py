@@ -1005,15 +1005,18 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 # never replaces the hard-cap abort in scripts/lib/context.py.
 # ---------------------------------------------------------------------------
 
-#: Measured size of the rendered Codex entry file (AGENTS.md), 2026-12-10:
-#: 31,932 B of the 32,768 B hard cap = 97.4 %, 836 B headroom. NOT a budget pin
+#: Measured size of the rendered Codex entry file (AGENTS.md), 2026-12-13:
+#: 32,094 B of the 32,768 B hard cap = 97.9 %, 674 B headroom. NOT a budget pin
 #: (FULL_BUDGET_CEILINGS stays the profile guard): it only seeds the explicit
 #: acknowledgement table below, so growth is a decision instead of a silent re-pin.
 #: The a2a `payload.model_override` section (OMR-12) added 688 B. The explanatory
 #: singleton bullet in a2a `## Bekannte Grenzen` was then condensed by 751 B
-#: (1,349 -> 598 B) to stay below the 32,768 B hard cap. #1514 stays open; this
-#: acknowledgement remains a deliberate decision pin, not a budget target.
-NEAR_CAP_CODEX_ENTRY_BYTES = 31932
+#: (1,349 -> 598 B) to stay below the 32,768 B hard cap. The always-on
+#: `agent-memory-boundary` rule is delivered through the file channel
+#: (embed: false, fixed lazy pointer) because its body does not fit; the
+#: pointer text was shortened at the same time (+162 B net). #1514 stays open;
+#: this acknowledgement remains a deliberate decision pin, not a budget target.
+NEAR_CAP_CODEX_ENTRY_BYTES = 32094
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --

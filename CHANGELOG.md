@@ -3,6 +3,32 @@
 ## [Unreleased]
 
 ### Added
+- **Provider isolation: role-declared analysis exceptions and a private-path
+  boundary (no issue).** `provider-isolation-exceptions` in `project.yaml`
+  (role -> foreign dirs) turns a matching isolation-dir from the full read+write
+  deny into READ-ONLY isolation, so an expert role (`claude-expert`,
+  `gemini-expert`, ...) can analyse a foreign provider configuration without
+  changing it: Claude gets `Edit(<glob>)`/`Write(<glob>)` instead of the bare
+  deny glob, Opencode v1 an `allow` in `read` before the deny globs (recorded in
+  the new `isolation-read-allow` namespace) plus an `edit` deny, Opencode v2 only
+  an `edit` deny triple (new `isolation-v2` namespace, sharing the list-merge
+  helper with the runtime gate), Gemini a TOML rule with the write tools only,
+  Continue a read-only section. The role map declares the owning expert
+  intent only: enforcement is provider-wide on every mechanism because the
+  permission surfaces are provider-wide (an Opencode v2 triple scopes an
+  action, not a role) -- per-role enforcement is a documented follow-up for
+  providers that offer agent-scoped permissions. The new
+  `isolation-private-paths` registry key
+  (agent memory, local settings, managed state) keeps the FULL read+write deny
+  below an exempt parent dir; the Claude, Opencode and Gemini entries declare
+  it, and the provider-entry schema accepts it. New always-on rule
+  `agent-memory-boundary` (delivered through the file channel in the `default`
+  preset, `embed: false`, because the Codex 32 KiB `project_doc_max_bytes` hard
+  cap leaves no room for its body; the fixed lazy pointer was shortened at the
+  same time). Docs: `docs/guides/project.yaml.example`,
+  `docs/guides/features/agent-memory.md`, `docs/providers/multi-provider.md`.
+  Scenario `114-provider-isolation-exceptions`, tests in
+  `tests/test_provider_isolation_exceptions.py`.
 - **Antigravity documented mechanics behind capability flags (#1535, split from
   #1419 audit finding 12).** Seven new `config/provider-capabilities.yaml` flags
   (all explicit `false` on every provider, so the default sync output stays
@@ -51,6 +77,12 @@
   retrieved 2026-11-30).
 
 ### Changed
+- **Provider isolation is ON by default (no issue).** `.meta-config/project.yaml`
+  no longer opts out (`provider-isolation: disabled` removed), so the
+  self-hosting repo now generates the cross-provider deny artifacts for Claude,
+  Opencode and Gemini; `disabled` stays the explicit opt-out. The Claude deny
+  merge now leads the list so the MCP-deny writer and the isolation writer no
+  longer reorder each other (`sync.py --check` stays clean).
 - **chore(agents): trim the always-on agent descriptions to the 100 B cap (#1546).**
   Shortening the frontmatter `description` scalars of the roster shrank the rendered
   description index of the 72-role roster from 10,021 to 6,622 B (-33.9 %); no role

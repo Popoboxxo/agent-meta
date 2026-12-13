@@ -23,6 +23,15 @@ reason, Spec AC-01):
     python tests/test_ac01_render_identity.py --write
 
 Rebaseline log (manifest is plain JSON, so reasons are kept here):
+- Provider-isolation exceptions + private-path boundary (no issue,
+  ``fix/provider-isolation-default-on``): new always-on rule ``agent-memory-boundary``,
+  delivered through the file channel in the ``default`` preset (``embed: false``: the Codex
+  32 KiB ``project_doc_max_bytes`` hard cap has no room for the body), and a shortened lazy
+  rules pointer (``templates/context/partials/rules-lazy.md`` v1.1.0). Changed: every
+  provider's entry/context file (lazy pointer), the native rule files and managed indexes of
+  Continue/Copilot, the Claude rules managed index, and all
+  ``generated-file-hashes.json``. No agent transcript, orchestrator artifact or golden
+  topology file changed.
 - Task 0e.2 (IC-28, AC-01 exception list ii/iii): new role ``meta-doctor`` (all provider
   artifacts, roster/enum/name_index rows in orchestrator, AGENTS.md, copilot-instructions,
   managed-file lists and generated-file-hashes) plus the ``agent-meta-manager`` 1.24.0

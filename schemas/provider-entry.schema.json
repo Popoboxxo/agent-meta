@@ -618,6 +618,9 @@
         "isolation-dirs": {
           "$ref": "#/definitions/stringList"
         },
+        "isolation-private-paths": {
+          "$ref": "#/definitions/stringList"
+        },
         "isolation-mechanism": {
           "type": "string",
           "description": "Isolation mechanism key (dispatch value, never a provider name)."

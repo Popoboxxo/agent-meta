@@ -95,6 +95,15 @@ providers:
     isolation-dirs:
     - .claude/
     - CLAUDE.md
+    # Paths that are never an analysis subject (agent memory, local settings and
+    # managed state). They keep the FULL read+write deny even below an exempt
+    # parent dir (provider-isolation-exceptions) -- see rules/1-generic/
+    # agent-memory-boundary.md.
+    isolation-private-paths:
+    - .claude/agent-memory/
+    - .claude/agent-memory-local/
+    - .claude/settings.local.json
+    - .claude/agent-meta-state.json
     isolation-mechanism: claude-settings-deny
     isolation-display-name: Claude Code
     bash_tool_name: Bash
@@ -390,6 +399,9 @@ providers:
     settings_local_file: .gemini/settings.local.json
     isolation-dirs:
     - .gemini/
+    # Owner-only state: full read+write deny even under an analysis exception.
+    isolation-private-paths:
+    - .gemini/settings.local.json
     isolation-mechanism: gemini-toml-policy
     isolation-display-name: Gemini CLI
     bash_tool_name: code_execution
@@ -524,6 +536,10 @@ providers:
     - .opencode/
     - opencode.json
     - AGENTS.md
+    # Owner-only state: full read+write deny even under an analysis exception.
+    isolation-private-paths:
+    - .opencode/agent-meta-state.json
+    - .opencode/settings.local.json
     isolation-mechanism: opencode-permissions
     # Runtime-gate plugin capability (SPEC-OPENCODE-RUNTIME-GATE-2026-09-13,
     # IC-02). This static default describes the v1 surface: with

@@ -71,12 +71,23 @@ presets:
   default:
     delivery-contract:
       embed: false
+    # Codex hard cap (project_doc_max_bytes, 32,768 B, silent truncation):
+    # measured 32,538 B for the shared Codex/Gemini AGENTS.md before this rule,
+    # so the always-on body cannot be embedded. alwaysApply stays true (no key)
+    # -- the rule stays active; delivery moves to the file channel
+    # (<skills_dir>/agent-memory-boundary/SKILL.md + the fixed lazy pointer),
+    # exactly like delivery-contract above.
+    agent-memory-boundary:
+      embed: false
 
   # Situative Rules auf alwaysApply: false — guter Kompromiss.
   # Kernregeln (branch-guard, commit-conventions, language) bleiben immer aktiv.
   minimal:
     # never embedded -- Codex hard cap, see the default entry above.
     delivery-contract:
+      embed: false
+    # never embedded -- Codex hard cap, see the default entry above.
+    agent-memory-boundary:
       embed: false
     lifecycle-tasks:
       alwaysApply: false
@@ -99,6 +110,9 @@ presets:
   silent:
     # never embedded -- Codex hard cap, see the default entry above.
     delivery-contract:
+      embed: false
+    # never embedded -- Codex hard cap, see the default entry above.
+    agent-memory-boundary:
       embed: false
     lifecycle-tasks:
       alwaysApply: false

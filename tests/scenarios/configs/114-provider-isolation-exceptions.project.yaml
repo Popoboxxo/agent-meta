@@ -1,0 +1,34 @@
+agent-meta-version: 0.101.0
+ai-providers:
+- Claude
+- Opencode
+- Gemini
+# Role-declared analysis exceptions: the expert role may READ .opencode/ but
+# still cannot write it. Private paths below it stay fully denied.
+provider-isolation-exceptions:
+  opencode-expert:
+  - .opencode/
+platforms: []
+roles:
+- developer
+- git
+project:
+  name: scenario-provider-isolation-exceptions
+  prefix: s114
+  short: provider-isolation-exceptions
+variables:
+  PROJECT_NAME: scenario-provider-isolation-exceptions
+  PROJECT_DESCRIPTION: Provider-isolation analysis exceptions test (read-only exception plus private-path deny).
+  PROJECT_GOAL: Verify that a role-declared exception yields read-only isolation forms and that private provider paths keep the full read+write deny.
+  GIT_PLATFORM: GitHub
+  GIT_REMOTE_URL: https://github.com/example/scenario-provider-isolation-exceptions
+  GIT_MAIN_BRANCH: main
+  DOCS_LANGUAGE: Deutsch
+rules-preset: default
+speech-mode: full
+tier-preset: Normal
+se-focus: false
+max-parallel-agents: 2
+conventions-preset: default
+debug-mode: false
+allow-committed-secrets: false

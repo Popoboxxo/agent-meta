@@ -98,6 +98,7 @@ from lib.io import (
     yaml_safe_load,
 )
 from lib.isolation import (
+    isolation_exceptions,
     sync_runtime_gate,
     gate_state_present,
     owns_gate_surface,
@@ -216,7 +217,10 @@ def _sync_stage_config_and_presets(
     if rules_resolved:
         rules_summary = ", ".join(
             f"{r}: {'+'.join(k for k, v in opts.items() if v is not False and v != 'skip') or 'alwaysApply=false'}"
-            for r, opts in rules_resolved.items()
+            # Sorted: resolve_rules builds its dict from a set, so the raw order
+            # differs between processes (string hash randomisation) and the log
+            # line would not be reproducible.
+            for r, opts in sorted(rules_resolved.items())
         )
         log.note("rules", f"preset '{rules_preset_name}' -> {rules_summary}")
     else:
@@ -2114,12 +2118,17 @@ def _sync_stage_knowledge_and_isolation(
         print(f"\n  !!  Release-process scaffolding aborted: {exc}", file=sys.stderr)
         sys.exit(1)
 
-    # Provider isolation: hard-block cross-provider directory access
+    # Provider isolation: hard-block cross-provider directory access.
+    # Default ON; `provider-isolation: disabled` is the explicit opt-out.
+    # Role-declared exceptions (provider-isolation-exceptions) keep a foreign
+    # dir READABLE for analysis while writes stay denied; private paths keep the
+    # full deny.
     isolation_mode = config.get("provider-isolation")
     if isolation_mode != "disabled":
         sync_provider_isolation(
             project_root, providers, provider_config, log, args.dry_run,
             agent_meta_root=agent_meta_root,
+            exceptions=isolation_exceptions(config),
         )
     else:
         log.skip("provider-isolation", "disabled in project.yaml")

@@ -433,6 +433,40 @@ Rules in `AGENTS.md` ein, Lazy-Rules landen als Skills im jeweiligen `skills_dir
 Codex reserviert lediglich `.codex/hooks/`, spiegelt aber keine Hooks (kein `hook_protocol`,
 #630-Muster).
 
+### Provider-Isolation (default ON)
+
+Bei mehr als einem aktiven Provider sperrt `sync.py` jeden Provider gegen die
+Verzeichnisse der anderen ab (`isolation-dirs` je Provider-Eintrag): Claude über
+`permissions.deny`, Opencode über `permission` (v1) bzw. `permissions[]`-Tripel
+(v2), Gemini über eine TOML-Policy, Continue über eine Soft-Rule. Die Isolation
+ist **standardmäßig aktiv**; `provider-isolation: disabled` ist der explizite
+Opt-out.
+
+Rollen mit Fremd-Analyse-Bedarf (z.B. `claude-expert`) behalten lesenden Zugriff
+über `provider-isolation-exceptions` (Rolle → Fremd-Verzeichnisse):
+
+```yaml
+provider-isolation-exceptions:
+  claude-expert:
+    - .claude/
+  opencode-expert:
+    - .opencode/
+    - opencode.json
+```
+
+Eine Ausnahme macht das Verzeichnis **read-only**: Lesen erlaubt, Schreiben
+bleibt verweigert. Die Rollen-Map deklariert dabei die besitzende Experten-Absicht,
+die Durchsetzung ist aber auf JEDEM Mechanismus provider-weit (Claude
+`settings.json`, Opencode `permission`-Map / `permissions[]`-Tripel, Gemini-TOML,
+Continue-Soft-Rule) — die Permission-Flächen sind provider-weit, ein
+Opencode-v2-Tripel scoped eine Aktion, keine Rolle. Per-Rollen-Durchsetzung ist
+ein dokumentiertes Follow-up für Provider mit agent-scoped Permissions.
+
+**Private Pfade** (`isolation-private-paths` in `config/ai-providers.yaml`:
+Agent-Memory, lokale Settings, Managed State) sind nie Analyse-Subjekt und
+behalten den vollen Read+Write-Deny auch unter einem exempten Eltern-Verzeichnis
+(siehe `rules/1-generic/agent-memory-boundary.md`).
+
 ---
 
 ## Kontext-Dateien
