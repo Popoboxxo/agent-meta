@@ -263,6 +263,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-09-subagent-depth-stale-spec.md](specs/2026-12-09-subagent-depth-stale-spec.md) | Subagent-Depth bleibt bei Re-Sync veraltet (#1519) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-subagent-write-scope-spec.md](specs/2026-12-09-subagent-write-scope-spec.md) | Subagent-Schreibbereiche (Permission-Profil) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-09-test-suite-slow-tier-spec.md](specs/2026-12-09-test-suite-slow-tier-spec.md) | Test-Suite Slow Tier (#1362) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
+| [specs/2026-12-11-ask-user-tool-1113-spec.md](specs/2026-12-11-ask-user-tool-1113-spec.md) | Provider-portables Ask-User-Tool (#1113) — Spec | APPROVED (2026-12-11) | 2026-12-11 |
+| [specs/2026-12-11-project-rules-1349-spec.md](specs/2026-12-11-project-rules-1349-spec.md) | Projekt-eigene Rules/Konventionen (#1349) — Spec | APPROVED (2026-12-11) | 2026-12-11 |
 
 ### 2026-09
 
