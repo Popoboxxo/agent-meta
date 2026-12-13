@@ -70,7 +70,8 @@ def entry_matches(entry: str, changed: str) -> bool:
 
 def _git(repo: Path, *args: str) -> list[str]:
     result = subprocess.run(
-        ["git", *args], cwd=repo, capture_output=True, text=True)
+        ["git", *args], cwd=repo, capture_output=True, text=True,
+        encoding="utf-8")
     if result.returncode != 0:
         raise RuntimeError(
             f"git {' '.join(args)} failed: {(result.stderr or result.stdout).strip()}")
