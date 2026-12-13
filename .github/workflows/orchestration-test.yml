@@ -1,4 +1,4 @@
-name: Orchestration Tests
+name: Check - Orchestration Tests
 
 # Validiert Orchestrator-/Runtime-Verhalten und Template-Konsistenz.
 # Konzept: docs/concepts/orchestrator-first-architecture.md (L3 — CI/CD Orchestration Tests)

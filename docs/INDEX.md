@@ -13,6 +13,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [test-scenario.md](test-scenario.md) | Test-Szenario — Smart-Light IoT Controller | Entwurf | 2026-05-24 |
+| [CI_GATES.md](CI_GATES.md) | CI Workflows and Approval Gates | — | 2026-12-13 |
 | [hook-latency-baseline.md](hook-latency-baseline.md) | Hook latency baseline (#1169) | — | 2026-11-20 |
 | [CODEBASE_OVERVIEW.md](CODEBASE_OVERVIEW.md) | CODEBASE_OVERVIEW — agent-meta | — | — |
 | [RELEASE_GATES.md](RELEASE_GATES.md) | Mechanized Pre-Release Gates | — | — |
@@ -435,10 +436,11 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/2026-12-05-opencode-v2-frontmatter-spec-review.md](reviews/2026-12-05-opencode-v2-frontmatter-spec-review.md) | Review — OpenCode-V2-Frontmatter-Shape & Metadaten-Provenance (#1464) — Spec | — | 2026-12-05 |
 | [reviews/spec-review-foreign-frontmatter-allowlists.md](reviews/spec-review-foreign-frontmatter-allowlists.md) | Spec-Review — Fremd-Frontmatter-Allowlists für Claude/OpenCode (#1429) | — | 2026-12-05 |
 
-## guides (33)
+## guides (34)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
+| [guides/ci-workflow-conventions.md](guides/ci-workflow-conventions.md) | CI Workflow Conventions | — | 2026-12-13 |
 | [guides/context-block-inventory.md](guides/context-block-inventory.md) | Context-Block-Inventory (Issue #540, Phase A3) | — | — |
 | [guides/cross-harness-dev-isolation.md](guides/cross-harness-dev-isolation.md) | Cross-Harness Dev-Isolation via Separate Git Checkouts | — | — |
 | [guides/framework-reference.md](guides/framework-reference.md) | Framework-Referenz | — | — |
