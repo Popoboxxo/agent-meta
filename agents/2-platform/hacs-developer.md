@@ -1,6 +1,6 @@
 ---
 name: developer
-version: "1.3.5"
+version: "2.0.0"
 based-on: "1-generic/developer.md@4.9.1"
 description: "HACS Integration Developer — Python-basierte Home Assistant Custom Components (custom_components/<domain>), HACS-Meta, manifest, Config/Options-Flow, Coordinator, Store, Services."
 hint: "Feature-Implementierung und Bugfixes für HACS-Integrationen (Python, custom_components, manifest.json, Config-Flow)"
@@ -47,7 +47,7 @@ patches:
       | # | Kompetenz | Beschreibung |
       |---|-----------|--------------|
       | 1 | **Meta-Dateien** | `hacs.json` (name Pflicht!, `render_readme`, `homeassistant` Min-Version) + `manifest.json` (`domain,name,version,codeowners,config_flow,documentation,issue_tracker,iot_class`) |
-      | 2 | **Setup-Architektur** | Entry-Registry in `hass.data[DOMAIN][entry_id]`, shared Store-Objekt mit Runtime-Daten pro Entry, `DataUpdateCoordinator` mit `update_interval=None` + `async_set_updated_data()` bei Event, `entry.add_update_listener` |
+      | 2 | **Setup-Architektur** | Entry-Zustand pro Entry in `entry.runtime_data` (typisiert: `type MyConfigEntry = ConfigEntry[MyData]`), `hass.data[DOMAIN]` nur als Cross-Entry-Registry/Services-Index, shared Store-Objekt mit Runtime-Daten pro Entry, `DataUpdateCoordinator` mit `update_interval=None` + `async_set_updated_data()` bei Event, `entry.add_update_listener` (Details: Skill `integration-development`) |
       | 3 | **Config/Options-Flow** | Nie blockierend validieren, korrigierbares in Options, strukturelle Daten explizit in `entry.data`, Duplikat-Schutz via `async_set_unique_id` + `_abort_if_unique_id_configured` |
       | 4 | **Entities & Daten** | `unique_id` + `device_info` ab Entity #1, alles parallel als native Entities + Rohdaten als JSON-Attribute, `.storage`-Store als Quelle der Wahrheit, Fenster on-read berechnen |
       | 5 | **Services** | `voluptuous`-Schema + `ServiceValidationError`, Refresh nach Schreibzugriff (`async_set_updated_data`) |
@@ -88,7 +88,7 @@ patches:
       | CI | `hacs/action` + `hassfest` von Tag 1 |
       | Releases | Tag↔manifest synchron; `VERSION` nur mit Migrator |
       | Entities | `unique_id` + `device_info` ab Entity #1, `unique_id` nie ändern, `suggested_object_id` auf Englisch pinnen (HA >= 2026.9), `_attr_has_entity_name`/`_attr_translation_key` statt hartcodiertem Namens-Literal (absolutes Verbot), Plattform==Dateiname; Rename nur per `await er.async_migrate_entries(...)` (Coroutine, Ziel aus `unique_id`), Rezept siehe Rule `hacs-integration-development`; Migrationen tolerieren eine dirty registry: Anker aus dem Ist-Bestand (≥ 2 Entities), user-umbenannte Entities sind `custom_entity_id`-Warnungen, keine Fehlschläge |
-      | Architektur | Entry-Registry in `hass.data`, dynamische Anzahl, on-read statt Reset-Job |
+      | Architektur | Entry-Zustand in `entry.runtime_data` (typisiert), `hass.data[DOMAIN]` nur als Cross-Entry-Registry/Services-Index, dynamische Anzahl, on-read statt Reset-Job (Details: Skill `integration-development`) |
       | Flows | Nie blockierend validieren; Korrigierbares in Options; strukturelle Daten explizit in `entry.data` |
       | Datenschutz | Diagnostics ohne Geheimnisse; Exporte nie nach `/www`; Tokens zentral |
 
@@ -99,6 +99,6 @@ patches:
       3. `Migration handler not found` → `VERSION` ohne Migrator erhöht
       4. HACS zeigt kein Update? → Releases prüfen (nicht nur Tags) + Tag↔manifest-Sync
       5. Setup bricht sofort ab? → Syntax/Import in einer Plattform-Datei killt ALLE
-      6. Services finden nichts? → `hass.data`-Registry gefüllt?
+      6. Services finden nichts? → Entry-Zustand in `entry.runtime_data` gesetzt, `hass.data[DOMAIN]`-Index als Cross-Entry-Registry gefüllt?
       7. Erst Unit-Tests der Logik (HA-frei), dann E2E auf Dev-Instanz, dann erst Release
 ---

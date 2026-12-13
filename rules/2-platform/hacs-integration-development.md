@@ -84,7 +84,8 @@ prüfen, Dev-Instanz und Skills beim User erfragen — und die Werte in
 
 | Regel | Begründung | Fehlerklasse bei Verstoß |
 |---|---|---|
-| Entry-Registry in `hass.data[DOMAIN][entry_id]` | Services und Diagnostics greifen zentral darauf zu | Services finden keine Daten / liefern leere Antworten |
+| Entry-Daten pro Entry in `entry.runtime_data` (typisiert: `type MyConfigEntry = ConfigEntry[MyData]`) | IQS-Bronze-Regel `runtime-data` fordert per-Entry-Zustand am typisierten ConfigEntry, `strict-typing` (Platinum) verlangt die Typisierung (Quelle: contributors.home-assistant.io/core/quality-scale/rules/runtime-data/ und .../strict-typing/, Stand 2026-12-13) | Untypisierter Zugriff → `AttributeError`/`None` nach Reload bzw. mypy-strict-Verstoß |
+| `hass.data[DOMAIN]` ausschließlich als Cross-Entry-Registry / Services-Index (z. B. `hass.data[DOMAIN][entry_id]` oder die Menge aller Entries) | Services und Diagnostics brauchen Zugriff über Entries hinweg | Services finden keine Daten, wenn der Index fehlt |
 | Dynamische Anzahl (beliebig viele Config-Entries, keine Singleton-Annahme) | HA erlaubt mehrere Entries derselben Integration | Zweiter Entry überschreibt den ersten; Setup bricht bei Reload |
 | On-read statt Reset-Job (Fenster/Aggregate beim Lesen berechnen) | Reset-Services/Automations sind Zombies nach Restart und verlieren Zustand | Datenverlust bei Restart; tote Reset-Automations im System |
 
@@ -157,6 +158,7 @@ class HealthOMatPowerSensor(HealthOMatEntity):
 | Regel | Begründung | Fehlerklasse |
 |---|---|---|
 | Jedes hartcodierte `_attr_name`/`name`-Literal ist **absolut verboten** — stattdessen `_attr_has_entity_name = True` + `_attr_translation_key`. Keine Ausnahme für `has_entity_name = False`. | Nur so zieht HA den Anzeigenamen aus `strings.json`/`translations` und respektiert den Sprachwechsel; ein Literal friert eine Sprache dauerhaft ein | `friendly_name` wechselt nicht mit der Systemsprache — identische Schadensklasse wie das Object-ID-Pinning (`unique_id` != object_id) |
+| Für Konfig- und Diagnose-Entities ist `_attr_entity_category` zu setzen: `_attr_entity_category = "config"` bzw. `_attr_entity_category = "diagnostic"` (`EntityCategory.CONFIG` / `EntityCategory.DIAGNOSTIC`). | Konfig-/Diagnosewerte sind keine Messwerte und gehören nicht in die normale Entity-Liste; HA filtert kategorisierte Entities in Automationen und UI aus der Standardliste aus | **beobachtbar:** Konfig-/Diagnosewerte erscheinen als normale Entities und sind in Automationen nicht ausfilterbar |
 
 **Master/Ableitung:** `strings.json` ist der englische Master; `translations/{de,en}.json`
 sind abgeleitet (siehe Meta-Dateien-Skelett unten) — der Master trägt die Identität,
@@ -545,6 +547,34 @@ sind abgeleitet und bei jeder Änderung mitzupflegen (hassfest prüft die Konsis
 (z.B. `entity.sensor.power.name` für `_attr_translation_key = "power"`); die
 `entity_id` bleibt davon unberührt.
 
+### `custom_components/<domain>/icons.json`
+
+Icon-Translations: das Icon wird je Entity (über den `translation_key`) gesetzt statt
+pauschal pro Entity-Klasse — Quelle:
+contributors.home-assistant.io/core/quality-scale/rules/icon-translations/ (Stand 2026-12-13).
+
+```json
+{
+  "entity": {
+    "sensor": {
+      "power": { "default": "mdi:flash" }
+    },
+    "number": {
+      "threshold": { "default": "mdi:tune", "range": { "min": 0, "max": 100 } }
+    }
+  }
+}
+```
+
+`default` ist Pflicht und trägt das Basis-Icon; `state` ist optional und liefert Icons je
+Zustand; `range` gilt nur für numerische Entities und pinnt das Icon an den Wertebereich.
+Der Key-Pfad ist `entity.<platform>.<translation_key>` — identisch zum
+`_attr_translation_key` der Entity.
+
+`icons.json` ist **zusätzlich** zu `strings.json`/`translations/` — kein Ersatz:
+`strings.json` trägt Namen und Texte, `icons.json` nur Icons. Die `entity_id` bleibt davon
+unberührt.
+
 ### `.github/workflows/validate.yml`
 
 ```yaml
@@ -644,8 +674,9 @@ In dieser Reihenfolge durchgehen:
    Tag ↔ `manifest.version` synchron? (eiserne Regel Releases).
 6. **Setup bricht sofort ab?** → Syntax-/Import-Fehler in EINER Plattform-Datei
    killt die ganze Integration (alle Plattformen teilen den `__init__`-Import).
-7. **Services finden nichts?** → `hass.data[DOMAIN][entry_id]`-Registry gefüllt?
-   (eiserne Regel Architektur).
+7. **Services finden nichts / Entry-Zustand fehlt?** → Beide Muster prüfen:
+   `entry.runtime_data` (Entry-Zustand, typisiert) gesetzt? Und `hass.data[DOMAIN]` als
+   Cross-Entry-Index für Services/Diagnostics gefüllt? (eiserne Regel Architektur).
 8. **Unit-Tests grün, aber auf der Instanz falsch?** → Reihenfolge respektiert?
    Logik HA-frei testen; E2E vor Release manuell, HACS-Update-Test erst nach dem
    Release-Dreiklang (Workflow-Schritte 5–7).

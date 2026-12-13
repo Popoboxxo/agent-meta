@@ -1105,6 +1105,164 @@ class TestTier2EntityMigrationRecipe:
 
 
 # ---------------------------------------------------------------------------
+# Tier 2d — HACS best-practice gaps (#676, REQ-534)
+# ---------------------------------------------------------------------------
+#
+# Content contracts for the HACS best-practice gaps that land as text-only
+# changes in the skill source and the hacs-* agents:
+#   - runtime_data as the primary per-entry storage (typed), hass.data[DOMAIN]
+#     only as the cross-entry registry/services index (IC-1), mirrored in
+#     hacs-developer.md and hacs-code-reviewer.md (IC-5.1/IC-5.3)
+#   - EntityCategory rule row (IC-3.5), icons.json skeleton after the
+#     strings.json/translations block (IC-3.6, Q6 verified 2026-12-13)
+# The assertions are additive marker pins: they are red until the text lands
+# and they must not touch the existing 6-row / 5-key pins.
+
+
+class TestTier2HacsBestPractice676:
+    """HACS best-practice contracts (#676) across skill source and agents.
+
+    REQ-534 / issue #676: runtime_data is the primary per-entry storage
+    (typed via `type MyConfigEntry = ConfigEntry[MyData]`); hass.data[DOMAIN]
+    only serves as the cross-entry registry/services index. EntityCategory
+    (`_attr_entity_category`) and the icons.json skeleton are pinned as
+    i18n-rest markers, mirrored by a reviewer gate row after gate 11.
+    Files are read with pathlib only — no subprocesses.
+    """
+
+    def test_req534_tier2_rule_architektur_names_runtime_data_and_index(self):
+        """REQ-534: Architektur iron rules teach runtime_data + the hass.data index."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        assert "## Eiserne Regeln" in content
+
+        rules_section = content.split("## Eiserne Regeln", 1)[1]
+        rules_section = rules_section.split("\n## ", 1)[0]  # cut at the next top-level section
+        assert "### Architektur" in rules_section
+        arch = rules_section.split("### Architektur", 1)[1].split("\n### ", 1)[0]
+
+        rule_rows = [
+            line for line in arch.splitlines()
+            if line.startswith("| ") and "Regel | Begründung" not in line
+        ]
+        assert len(rule_rows) >= 2, f"expected >= 2 architecture rule rows, found {len(rule_rows)}"
+
+        assert "runtime_data" in arch, "architecture rules miss the runtime_data marker"
+        assert "ConfigEntry[" in arch, "architecture rules miss the typed ConfigEntry[ marker"
+        assert any(
+            "hass.data" in row and "Index" in row and "runtime_data" not in row
+            for row in rule_rows
+        ), "no second rule row combines hass.data with the cross-entry Index wording"
+
+    def test_req534_tier2_rule_drops_entry_registry_wording(self):
+        """REQ-534: the old "Entry-Registry in" rule-row start is gone (negative assert)."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        rules_section = content.split("## Eiserne Regeln", 1)[1].split("\n## ", 1)[0]
+        assert "### Architektur" in rules_section
+        arch = rules_section.split("### Architektur", 1)[1].split("\n### ", 1)[0]
+
+        offenders = [line for line in arch.splitlines() if line.startswith("| Entry-Registry in")]
+        assert not offenders, f"old entry-registry wording still present: {offenders[0][:80]}"
+
+    def test_req534_tier2_rule_debugging_point7_names_both_patterns(self):
+        """REQ-534: debugging checklist point 7 names runtime_data AND hass.data."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        assert "## Debugging-Checkliste" in content
+
+        debugging = content.split("## Debugging-Checkliste", 1)[1].split("\n## ", 1)[0]
+        lines = debugging.splitlines()
+        start = next((idx for idx, line in enumerate(lines) if line.startswith("7.")), None)
+        assert start is not None, "debugging checklist has no point 7"
+
+        point7 = [lines[start]]
+        for line in lines[start + 1:]:
+            if re.match(r"^\d+\.\s", line):
+                break
+            point7.append(line)
+        point7_text = "\n".join(point7)
+
+        assert "runtime_data" in point7_text, "debugging point 7 does not name runtime_data"
+        assert "hass.data" in point7_text, "debugging point 7 does not name hass.data"
+
+    def test_req534_tier2_rule_has_entity_category_rule_row(self):
+        """REQ-534: naming table carries an _attr_entity_category (config/diagnostic) row."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        assert "## Sprache, Namen & Identität" in content
+
+        naming = content.split("## Sprache, Namen & Identität", 1)[1].split("\n### ", 1)[0]
+        table_rows = [
+            line for line in naming.splitlines()
+            if line.startswith("| ") and "| Regel |" not in line
+        ]
+        category_rows = [row for row in table_rows if "_attr_entity_category" in row]
+        assert category_rows, "naming table has no _attr_entity_category rule row"
+
+        row = category_rows[0]
+        assert "config" in row, "EntityCategory rule row does not name config entities"
+        assert "diagnostic" in row, "EntityCategory rule row does not name diagnostic entities"
+
+    def test_req534_tier2_rule_has_icons_json_skeleton(self):
+        """REQ-534: icons.json skeleton follows the translations block (Q6 verified)."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        anchor = "### `custom_components/<domain>/strings.json`"
+        assert anchor in content, "rule has no strings.json/translations section heading"
+
+        # The icons.json skeleton belongs to the i18n block: after the
+        # strings.json/translations fences, before the next top-level section.
+        region = content.split(anchor, 1)[1].split("\n## ", 1)[0]
+        icons_pos = region.find("icons.json")
+        assert icons_pos != -1, "no icons.json skeleton after the strings.json/translations block"
+
+        fence = re.search(r"```json\s*\n(.*?)```", region[icons_pos:], re.S)
+        assert fence, "icons.json marker is not followed by a ```json skeleton fence"
+        skeleton = fence.group(1)
+
+        assert re.search(r'"entity"\s*:\s*\{', skeleton), "icons.json skeleton has no entity object"
+        assert re.search(
+            r'"(sensor|binary_sensor|switch|number|select|button|light|climate|text)"\s*:\s*\{',
+            skeleton,
+        ), "icons.json skeleton has no platform level below entity"
+        assert '"default"' in skeleton, 'icons.json skeleton misses the "default" icon key'
+        assert "(Freigabe-Vorbehalt)" not in skeleton, (
+            "icons.json skeleton must not carry a reservation marker (Q6 verified)"
+        )
+
+    def test_req534_tier2_developer_anchor_names_runtime_data(self):
+        """REQ-534: hacs-developer carries the runtime_data primary-pattern anchor."""
+        content = _HACS_DEVELOPER_AGENT.read_text(encoding="utf-8")
+        assert "runtime_data" in content, "hacs-developer never names runtime_data"
+
+    def test_req534_tier2_reviewer_gate9_names_runtime_data(self):
+        """REQ-534: reviewer gate 9 (Store/Coordinator) names runtime_data."""
+        content = _HACS_CODE_REVIEWER.read_text(encoding="utf-8")
+        gate9 = [line for line in content.splitlines() if line.strip().startswith("| 9 |")]
+        assert len(gate9) == 1, f"expected exactly one gate 9 row, found {len(gate9)}"
+        assert "runtime_data" in gate9[0], "gate 9 does not require runtime_data"
+
+    def test_req534_tier2_reviewer_has_entity_category_gate(self):
+        """REQ-534: an EntityCategory gate row lands after gate 11; gates 1-11 stay numbered."""
+        content = _HACS_CODE_REVIEWER.read_text(encoding="utf-8")
+        lines = content.splitlines()
+
+        gate_index = {}
+        for number in range(1, 12):
+            matches = [
+                idx for idx, line in enumerate(lines)
+                if line.strip().startswith(f"| {number} |")
+            ]
+            assert len(matches) == 1, (
+                f"gate {number} row missing or duplicated (found {len(matches)})"
+            )
+            gate_index[number] = matches[0]
+
+        gate11_index = gate_index[11]
+        category_rows = [
+            idx for idx, line in enumerate(lines)
+            if idx > gate11_index and line.strip().startswith("| ") and "_attr_entity_category" in line
+        ]
+        assert category_rows, "no _attr_entity_category gate row after the gate 11 row"
+
+
+# ---------------------------------------------------------------------------
 # Tier 3 — Temp-project sync (the regression the task asks for)
 # ---------------------------------------------------------------------------
 

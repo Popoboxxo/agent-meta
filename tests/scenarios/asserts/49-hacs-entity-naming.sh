@@ -25,7 +25,7 @@ TESTER=".claude/agents/tester.md"
 [ -f "$SKILL" ] || fail "missing $SKILL (is rules-preset 'lazy' set?)"
 
 # (2) entity-naming + rename-migration reference tokens are present in the skill body
-for token in _attr_has_entity_name _attr_translation_key async_migrate_entries new_entity_id original_name; do
+for token in _attr_has_entity_name _attr_translation_key async_migrate_entries new_entity_id original_name runtime_data; do
     grep -q "$token" "$SKILL" || fail "skill body missing token: $token"
 done
 
