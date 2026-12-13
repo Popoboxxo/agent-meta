@@ -1,4 +1,4 @@
-name: Release Gate
+name: Release - Gate
 
 # Hard gate for a release: the FULL scenario catalog (every config, dry-run,
 # full `sync.py --validate`, every content assertion) plus the generated-file

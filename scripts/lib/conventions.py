@@ -19,6 +19,11 @@ from .platform import PLATFORM_CONFIGS_DIR, resolve_platform_defaults, resolve_p
 
 CONVENTIONS_PRESETS_CONFIG_YAML = "config/conventions-presets.yaml"
 
+#: Domains the renderer consumes (and therefore role-gates). Other domains in
+#: the free-form `conventions` block (e.g. `ci.workflow_naming`, issue #1562)
+#: are read by their own consumers and need no `applies_to_roles`.
+RENDERED_CONVENTIONS_DOMAINS = ("release", "issues")
+
 # Valid changelog.format / changelog.cutoff_method values — enforced by
 # resolve_conventions() (Finding 2, PR #742 review) so a typo in project.yaml's
 # `conventions:` override or a hand-edited preset fails loudly instead of
@@ -89,6 +94,8 @@ def resolve_conventions(config: dict, agent_meta_root: Path) -> dict:
 
     for domain, spec in resolved.items():
         if not isinstance(spec, dict):
+            continue
+        if domain not in RENDERED_CONVENTIONS_DOMAINS:
             continue
         declared_roles = spec.get("applies_to_roles", [])
         if len(declared_roles) != 1:

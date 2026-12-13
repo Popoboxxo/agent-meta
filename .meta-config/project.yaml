@@ -385,6 +385,10 @@ rules:
       block catalog (auth-flow, dependency-check, secret-scanning, ...) and enforcement
       points.
 conventions-preset: default
+conventions:
+  ci:
+    workflow_naming:
+      enabled: true
 repo_containment:
   enabled: true
   # Issue #1415 (ADR 0006): harness scratchpad + additionalDirectories as extra

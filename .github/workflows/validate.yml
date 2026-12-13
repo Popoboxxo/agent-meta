@@ -1,4 +1,4 @@
-name: Validate Generated Files
+name: Check - Validate Generated Files
 
 on:
   push:
@@ -150,6 +150,11 @@ jobs:
           fi
       - name: Validate sync output
         run: python scripts/sync.py --validate
+      # Issue #1562: workflow names follow the declared CI vocabulary, every
+      # exception is allowlisted with a reason, and docs/CI_GATES.md matches
+      # the workflows (regenerate with --write).
+      - name: Check CI workflow conventions
+        run: python3 scripts/ci_workflow_conventions.py --check
       - name: Lint agent frontmatter
         run: |
           python3 -c "
