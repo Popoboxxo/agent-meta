@@ -36,3 +36,9 @@ pathRules:
 xml-section-wrapping:
   enabled: true
 allow-committed-secrets: false
+# This scenario guards Codex TOML validity, not the doc-index convention: the
+# viz render generates docs/agent-mindmap.md, which would demand a docs/INDEX.md
+# (doc-index.missing-index) and fail the validate step for an unrelated reason.
+spec-plan-workflow:
+  index:
+    mode: off
