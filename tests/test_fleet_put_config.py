@@ -64,11 +64,14 @@ class TestValidatePutConfigArgs(unittest.TestCase):
     def test_ac41_never_writable_is_exact_set(self) -> None:
         # IC-15 base set plus 'auth' (issue #1518): OIDC/break-glass settings
         # must never be remotely writable, even via an extended allowlist.
+        # 'provider-isolation-exceptions' grants cross-provider read access and
+        # is an authority registry like 'provider-isolation' itself.
         self.assertEqual(set(REMOTE_NEVER_WRITABLE), {
             "fleet", "admin-ui", "hooks", "repo_containment", "variables",
             "mcp-servers", "mcp-registry", "plugins", "environments",
-            "allow-committed-secrets", "provider-isolation", "auth"})
-        self.assertEqual(len(REMOTE_NEVER_WRITABLE), 12)
+            "allow-committed-secrets", "provider-isolation",
+            "provider-isolation-exceptions", "auth"})
+        self.assertEqual(len(REMOTE_NEVER_WRITABLE), 13)
 
     def test_delete_on_allowlisted_path_accepted(self) -> None:
         for path in ("dod-preset", "model-overrides.developer"):

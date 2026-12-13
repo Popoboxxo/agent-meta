@@ -184,9 +184,8 @@ Anti-Recursion: Worker dürfen nicht an `orchestrator` zurück delegieren.
 
 ## Übrige Regeln (Lazy-Load)
 
-Nicht-Kern-Regeln werden NICHT in diesen Block eingebettet (Progressive Disclosure, #192):
-sie liegen pro Provider als separate Dateien in .gemini/skills bzw. .opencode/skills — jeweils `<rule-name>/SKILL.md`.
-Bei Bedarf mit `Read` laden; verfügbare Regeln via `ls` im jeweiligen Verzeichnis.
+Nicht-Kern-Regeln liegen als `<name>/SKILL.md` in .gemini/skills bzw. .opencode/skills (Progressive Disclosure, #192) — bei Bedarf per `Read` laden.
+
 
 
 ## Agent Directory

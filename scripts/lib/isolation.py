@@ -1,17 +1,25 @@
 """Provider isolation: prevent AI providers from reading each other's directories.
 
-When multiple providers are active (e.g. Claude + Gemini + Opencode), sync.py
-generates hard-block configurations so each provider cannot read or write files
-managed by other providers.
+Provider isolation is ON by default: whenever more than one provider is active
+(e.g. Claude + Gemini + Opencode), sync.py generates hard-block configurations
+so each provider cannot read or write files managed by other providers.
+``provider-isolation: disabled`` in project.yaml is the explicit opt-out.
 
 Mechanisms per provider:
   Claude   — permissions.deny in .claude/settings.json (glob patterns)
-  Opencode — permission.read + permission.edit in opencode.json (glob patterns, last-match-wins)
+  Opencode — permission.read + permission.edit in opencode.json (glob patterns,
+             last-match-wins) or permissions[] triples on the v2 surface
   Gemini   — TOML policy file .gemini/policies/provider-isolation.toml (regex on tool arguments)
   Continue — soft rule .continue/rules/provider-isolation.md (no native hard block available)
 
-Trigger: only when len(active_providers) > 1 AND project.yaml does not have
-provider-isolation: disabled.
+Analysis exceptions (``provider-isolation-exceptions``, role -> foreign dirs)
+downgrade a matching foreign dir to READ-ONLY: the declared expert role may
+read a foreign provider configuration, writing stays denied. The permission
+surfaces are provider-wide, so the exception is enforced provider-wide (the
+role map only declares the owning expert intent). Private provider paths
+(``isolation-private-paths`` plus the registry's declared secrets files) keep
+the FULL read+write deny even below an exempt parent dir: agent memory is
+owner-only state, never an analysis subject.
 """
 from __future__ import annotations
 
@@ -39,6 +47,12 @@ _OPENCODE_STATE_FILE = ".opencode/agent-meta-state.json"
 # ``runtime-gate-deny`` is the A2 namespace (dict[str, dict]) and
 # ``default-agent`` the entry-point namespace (dict).
 _STATE_ISOLATION_KEY = "isolation-deny"
+# Analysis exceptions (role-declared foreign dirs that stay readable): the v1
+# map records the globs it allowed in ``permission.read`` here, so a rollback can
+# tell them apart from a user allow. On the v2 list form the managed triples live
+# in ``isolation-v2`` (same shape as the runtime-gate namespace).
+_STATE_ISOLATION_READ_ALLOW_KEY = "isolation-read-allow"
+_STATE_ISOLATION_V2_KEY = "isolation-v2"
 _STATE_RUNTIME_GATE_KEY = "runtime-gate-deny"
 # Entry-point namespace (#1006/IC-5): value ``{"value": <role>,
 # "prior": <str | None>}`` where ``value`` is the ``default_agent`` the merge
@@ -74,11 +88,16 @@ _GATE_SETTINGS_FILE = "opencode.json"
 _STATE_DICT_KEYS = frozenset((
     _STATE_RUNTIME_GATE_KEY,
     _STATE_DEFAULT_AGENT_KEY,
+    _STATE_ISOLATION_V2_KEY,
     _STATE_V2_KEYS,
     _STATE_V2_PERMISSIONS,
     _STATE_V2_CLI,
     _STATE_V2_MCP,
 ))
+
+# Glob decision words of the v1 permission map (last match wins). Named so the
+# isolation writer never compares against an inline literal.
+_ALLOW = "allow"
 
 # A2 root-deny (IC-09): the managed glob and decision written INSIDE each
 # permission family mapping. The glob is disjoint from every ``_dir_to_glob``
@@ -124,6 +143,116 @@ def _provider_reads_dir(
     return isinstance(caps, dict) and caps.get("agents_md_visible_to_subagents") is True
 
 
+def isolation_exceptions(config: dict | None) -> dict[str, list[str]]:
+    """Role -> foreign dirs from project.yaml ``provider-isolation-exceptions``.
+
+    An exception keeps the dir READABLE for the named expert role (analysis),
+    while writes stay denied; private provider paths keep the full deny. Never
+    raises: a missing key, a non-mapping block, a non-list role value and
+    non-string/empty entries are skipped, so a config typo degrades to "no
+    exception" instead of aborting the sync.
+    """
+    if not isinstance(config, dict):
+        return {}
+    raw = config.get("provider-isolation-exceptions")
+    if not isinstance(raw, dict):
+        return {}
+    result: dict[str, list[str]] = {}
+    for role, dirs in raw.items():
+        if not isinstance(role, str) or not role or not isinstance(dirs, list):
+            continue
+        cleaned = [d.strip() for d in dirs if isinstance(d, str) and d.strip()]
+        if cleaned:
+            result[role] = cleaned
+    return result
+
+
+def _known_isolation_dirs(provider_config: dict) -> set[str]:
+    """Normalized isolation-dirs of EVERY registry entry (active or not)."""
+    known: set[str] = set()
+    if not isinstance(provider_config, dict):
+        return known
+    for entry in provider_config.values():
+        if not isinstance(entry, dict):
+            continue
+        for d in entry.get("isolation-dirs", []) or []:
+            if isinstance(d, str) and d.strip():
+                known.add(d.strip().rstrip("/"))
+    return known
+
+
+def _resolve_exception_dirs(
+    exceptions: dict[str, list[str]] | None,
+    provider_config: dict,
+    log: SyncLog,
+) -> set[str]:
+    """Validated, normalized exception dirs (union over all roles).
+
+    The registry is the authority: an exception that names no isolation-dir of
+    ANY provider entry is a typo and is ignored with a warning. Matching is by
+    normalized path (``rstrip("/")``), never by provider name. An unknown dir is
+    warned about once, not once per role that names it.
+    """
+    known = _known_isolation_dirs(provider_config)
+    resolved: set[str] = set()
+    if not isinstance(exceptions, dict):
+        return resolved
+    warned: set[str] = set()
+    for role, dirs in exceptions.items():
+        if not isinstance(dirs, list):
+            continue
+        for d in dirs:
+            if not isinstance(d, str) or not d.strip():
+                continue
+            normalized = d.strip().rstrip("/")
+            if normalized in known:
+                resolved.add(normalized)
+            elif normalized not in warned:
+                warned.add(normalized)
+                log.warning(
+                    f"provider-isolation: exception dir '{d}' of role '{role}' "
+                    "is not an isolation-dir of any provider -- ignored"
+                )
+    return resolved
+
+
+def _is_under(path: str, directory: str) -> bool:
+    """True iff *path* equals *directory* or lies strictly below it."""
+    return path == directory or path.startswith(directory + "/")
+
+
+def _declared_private_paths(provider_entry: dict) -> list[str]:
+    """Owner-only paths of ONE provider entry, deduped by normalized path.
+
+    Data-driven union of the explicit ``isolation-private-paths`` with the two
+    registry keys that declare a file secret-bearing by contract:
+    ``settings_local_file`` (local settings) and ``mcp-config.secrets-file``
+    (MCP credentials). A provider that declares neither contributes nothing;
+    never a provider-name branch.
+    """
+    entry = provider_entry if isinstance(provider_entry, dict) else {}
+    declared: list = list(entry.get("isolation-private-paths", []) or [])
+    local = entry.get("settings_local_file")
+    if isinstance(local, str) and local.strip():
+        declared.append(local)
+    mcp_config = entry.get("mcp-config")
+    if isinstance(mcp_config, dict):
+        secrets = mcp_config.get("secrets-file")
+        if isinstance(secrets, str) and secrets.strip():
+            declared.append(secrets)
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for path in declared:
+        if not isinstance(path, str) or not path.strip():
+            continue
+        normalized = path.strip().rstrip("/")
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        cleaned.append(path.strip())
+    return cleaned
+
+
 def sync_provider_isolation(
     project_root: Path,
     providers: list[str],
@@ -131,6 +260,8 @@ def sync_provider_isolation(
     log: SyncLog,
     dry_run: bool,
     agent_meta_root: Path | None = None,
+    *,
+    exceptions: dict[str, list[str]] | None = None,
 ) -> None:
     """Generate provider isolation blocks for all active providers.
 
@@ -143,6 +274,12 @@ def sync_provider_isolation(
     (IC-15 Nr. 16). ``agent_meta_root`` locates the capability registry; when it
     is omitted no capability data is available and every foreign dir is kept
     (fail-safe, byte-compatible with the previous behaviour).
+
+    ``exceptions`` (role -> dirs, see ``isolation_exceptions``) downgrades a
+    matching foreign dir from the full read+write deny to READ-ONLY: an expert
+    role may analyse a foreign provider configuration without being able to
+    change it. Private provider paths (``isolation-private-paths``: agent
+    memory, local settings) stay fully denied even below an exempt dir.
     """
     if len(providers) < 2:
         log.skip("provider-isolation", f"only {len(providers)} provider active — skipping")
@@ -154,6 +291,8 @@ def sync_provider_isolation(
             capabilities = load_provider_capabilities(agent_meta_root) or {}
         except Exception:
             capabilities = {}
+
+    exception_dirs = _resolve_exception_dirs(exceptions, provider_config, log)
 
     log.note("provider-isolation", f"generating isolation for: {', '.join(providers)}")
 
@@ -180,6 +319,41 @@ def sync_provider_isolation(
             log.skip(f"provider-isolation/{provider}", "no foreign dirs found")
             continue
 
+        hard_dirs: list[str] = []
+        analysis_dirs: list[str] = []
+        for d in foreign_dirs:
+            if d.rstrip("/") in exception_dirs:
+                analysis_dirs.append(d)
+            else:
+                hard_dirs.append(d)
+
+        # Private provider paths: only relevant BELOW an analysis exception
+        # (below a hard dir the full deny already covers them). Collected from
+        # every OTHER active provider, deduped, owner tracked like dir_owner.
+        # The set is the explicit isolation-private-paths UNION the paths the
+        # registry declares secret-bearing (settings_local_file,
+        # mcp-config.secrets-file) -- data-driven, see
+        # _declared_private_paths.
+        private_paths: list[str] = []
+        seen_private: set[str] = set()
+        hard_norm = [d.rstrip("/") for d in hard_dirs]
+        analysis_norm = [d.rstrip("/") for d in analysis_dirs]
+        for other in providers:
+            if other == provider:
+                continue
+            other_pc = provider_config.get(other, {})
+            for p in _declared_private_paths(other_pc):
+                normalized = p.rstrip("/")
+                if any(_is_under(normalized, h) for h in hard_norm):
+                    continue
+                if not any(_is_under(normalized, a) for a in analysis_norm):
+                    continue
+                if normalized in seen_private:
+                    continue
+                seen_private.add(normalized)
+                private_paths.append(p)
+                dir_owner.setdefault(p, other)
+
         # Which mechanism (if any) generates isolation for `provider` is a
         # capability flag from config/ai-providers.yaml::isolation-mechanism,
         # not a literal `if provider == "Name"` branch (issue #627) — a
@@ -196,7 +370,10 @@ def sync_provider_isolation(
             )
             raise SystemExit(1)
         if handler:
-            handler(project_root, foreign_dirs, dir_owner, provider_config, log, dry_run)
+            handler(
+                project_root, hard_dirs, analysis_dirs, private_paths,
+                dir_owner, provider_config, log, dry_run, provider,
+            )
         else:
             log.skip(f"provider-isolation/{provider}", "no isolation mechanism defined for this provider")
 
@@ -280,8 +457,9 @@ def _prune_state_file_if_empty(state_path: Path, dry_run: bool = False) -> bool:
     tracker would otherwise keep the provider directory alive and keep the file
     in the repository. Conservative by construction: the file is deleted ONLY
     when the provenance marker identifies it as agent-meta's product **and** no
-    namespace (isolation-deny, runtime-gate-deny, default-agent, opencode-v2-*)
-    is left. An unparseable/foreign file has no marker and is never touched.
+    namespace (isolation-deny, isolation-read-allow, isolation-v2,
+    runtime-gate-deny, default-agent, opencode-v2-*) is left. An
+    unparseable/foreign file has no marker and is never touched.
     """
     data = _load_state_data(state_path)
     if data.get(_STATE_PROVENANCE_KEY) != _STATE_PROVENANCE_VALUE:
@@ -379,11 +557,14 @@ def _permission_mapping(value) -> dict:
 
 def _sync_claude_isolation(
     project_root: Path,
-    foreign_dirs: list[str],
+    hard_dirs: list[str],
+    analysis_dirs: list[str],
+    private_paths: list[str],
     dir_owner: dict[str, str],
     provider_config: dict,
     log: SyncLog,
     dry_run: bool,
+    provider: str,
 ) -> None:
     """Inject/replace provider isolation entries in .claude/settings.json.
 
@@ -396,12 +577,25 @@ def _sync_claude_isolation(
     - Read existing settings.json; skip on parse error (data-loss guard).
     - Remove old managed deny entries from permissions.deny.
     - Append new managed entries; write settings.json + state file.
+
+    Deny forms: a hard foreign dir keeps the bare glob (read+write denied), an
+    analysis-exception dir becomes ``Edit(<glob>)`` + ``Write(<glob>)`` (read
+    stays allowed) and a private path adds ``Read(<glob>)`` on top. The Claude
+    settings surface is provider-wide, so an exception cannot be scoped to one
+    role here.
     """
     settings_path = safe_path(project_root, ".claude", "settings.json")
     state_path = safe_path(project_root, _CLAUDE_STATE_FILE)
 
     prev_managed = _read_state(state_path)
-    new_managed: list[str] = [_dir_to_glob(d) for d in foreign_dirs]
+    new_managed: list[str] = [_dir_to_glob(d) for d in hard_dirs]
+    for d in analysis_dirs:
+        glob = _dir_to_glob(d)
+        new_managed.extend([f"Edit({glob})", f"Write({glob})"])
+    for p in private_paths:
+        glob = _dir_to_glob(p)
+        new_managed.extend([f"Read({glob})", f"Edit({glob})", f"Write({glob})"])
+    new_managed = list(dict.fromkeys(new_managed))
 
     existing = _read_json_safe(settings_path, log)
     if existing is None and settings_path.exists():
@@ -411,15 +605,23 @@ def _sync_claude_isolation(
     permissions = existing.setdefault("permissions", {})
     current_deny: list[str] = permissions.get("deny", [])
     user_deny = [p for p in current_deny if p not in prev_managed]
-    permissions["deny"] = user_deny + new_managed
+    # The managed block LEADS the list: the mcp-deny writer (same document)
+    # rebuilds its own block as "everything else, then its rules", so appending
+    # here would make the two writers reorder each other on every run and
+    # `--check` would never be clean. A deny list has no order semantics.
+    permissions["deny"] = new_managed + user_deny
 
     settings_content = json.dumps(existing, indent=2, ensure_ascii=False) + "\n"
     rel_settings = ".claude/settings.json"
 
     if not dry_run:
         settings_path.parent.mkdir(parents=True, exist_ok=True)
+    summary = (
+        f"provider-isolation deny: {len(hard_dirs)} hard, "
+        f"{len(analysis_dirs)} read-only, {len(private_paths)} private"
+    )
     if write_checked(settings_path, settings_content, log, rel_settings, dry_run=dry_run):
-        log.action("WRITE", rel_settings, f"provider-isolation deny: {', '.join(new_managed)}")
+        log.action("WRITE", rel_settings, summary)
     else:
         log.note_unchanged(rel_settings)
     _write_state(state_path, new_managed, dry_run)
@@ -431,11 +633,14 @@ def _sync_claude_isolation(
 
 def _sync_opencode_isolation(
     project_root: Path,
-    foreign_dirs: list[str],
+    hard_dirs: list[str],
+    analysis_dirs: list[str],
+    private_paths: list[str],
     dir_owner: dict[str, str],
     provider_config: dict,
     log: SyncLog,
     dry_run: bool,
+    provider: str,
 ) -> None:
     """Inject/replace provider isolation entries in opencode.json.
 
@@ -443,14 +648,83 @@ def _sync_opencode_isolation(
     polluting opencode.json with unknown root keys — Opencode uses Zod .strict()
     validation and rejects the entire config when unknown root keys are present.
 
-    opencode uses last-match-wins glob permission rules.
-    """
-    settings_path = safe_path(project_root, "opencode.json")
-    state_path = safe_path(project_root, _OPENCODE_STATE_FILE)
+    opencode uses last-match-wins glob permission rules. Two surfaces:
 
-    prev_managed = _read_state(state_path)
-    new_entries: dict[str, str] = {_dir_to_glob(d): "deny" for d in foreign_dirs}
-    new_managed_keys = list(new_entries.keys())
+    * v1 (``permission.read`` / ``permission.edit`` maps): analysis-exception
+      globs are ``allow`` in ``read`` BEFORE the deny globs (so a deny wins by
+      last match), every foreign glob is ``deny`` in ``edit``. The read allows
+      are recorded in ``isolation-read-allow``.
+    * v2 (``permissions[]`` list of ``{action, resource, effect}``): hard dirs
+      and private paths get ``read``+``edit`` deny triples, an analysis dir only
+      an ``edit`` deny (read stays allowed). Recorded in ``isolation-v2``.
+
+    A surface switch first rolls back the other form's recorded entries.
+    """
+    from . import opencode_v2_config  # lazy: breaks the isolation <-> v2 cycle
+
+    root = Path(project_root)
+    # Owner resolution instead of path literals (same source as the v2 gate
+    # writer): the v2 committed file when the surface declares one, else the
+    # entry's own settings_file (the legacy ``opencode.json`` shape).
+    committed = _v2_committed_file(provider_config)
+    if committed is None:
+        committed = _provider_entry_of(provider_config, provider).get("settings_file")
+    if not (isinstance(committed, str) and committed):
+        committed = _GATE_SETTINGS_FILE
+    settings_path = safe_path(root, committed)
+    try:
+        state_rel = opencode_v2_config.opencode_state_path(
+            root, provider_config
+        ).relative_to(root)
+    except ValueError:
+        state_rel = Path(_OPENCODE_STATE_FILE)
+    state_path = safe_path(root, state_rel)
+
+    if opencode_v2_config.v2_active(provider_config, provider):
+        # The v1 map is inert on a v2 document: take the recorded entries back
+        # before the list form is written (same switch the runtime gate does).
+        _rollback_opencode_isolation_deny(project_root, log, dry_run)
+
+        wanted: list[dict] = []
+        for d in hard_dirs:
+            glob = _dir_to_glob(d)
+            wanted.append({"action": "read", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
+            wanted.append({"action": "edit", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
+        for d in analysis_dirs:
+            # Read stays allowed: only the write actions are denied.
+            wanted.append(
+                {"action": "edit", "resource": _dir_to_glob(d), "effect": _RUNTIME_GATE_DECISION}
+            )
+        for p in private_paths:
+            glob = _dir_to_glob(p)
+            wanted.append({"action": "read", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
+            wanted.append({"action": "edit", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
+        _merge_v2_permission_triples(
+            settings_path, state_path, _STATE_ISOLATION_V2_KEY, wanted,
+            log, dry_run, "provider-isolation",
+        )
+        return
+
+    # v1 surface: a recorded v2 triple is ineffective here (the document has no
+    # ``permissions[]``); take it back before the map merge.
+    _merge_v2_permission_triples(
+        settings_path, state_path, _STATE_ISOLATION_V2_KEY, [], log, dry_run,
+        "provider-isolation",
+    )
+
+    prev_denied = [g for g in _read_state(state_path) if isinstance(g, str)]
+    prev_allowed = [
+        g for g in _read_state(state_path, _STATE_ISOLATION_READ_ALLOW_KEY)
+        if isinstance(g, str)
+    ]
+    prev_managed = set(prev_denied) | set(prev_allowed)
+
+    analysis_globs = list(dict.fromkeys(_dir_to_glob(d) for d in analysis_dirs))
+    full_deny_globs = list(dict.fromkeys(
+        [_dir_to_glob(d) for d in hard_dirs]
+        + [_dir_to_glob(p) for p in private_paths]
+    ))
+    edit_globs = list(dict.fromkeys(analysis_globs + full_deny_globs))
 
     existing = _read_json_safe(settings_path, log)
     if existing is None and settings_path.exists():
@@ -466,8 +740,20 @@ def _sync_opencode_isolation(
                                    if k not in prev_managed}
     edit_perms: dict[str, str] = {k: v for k, v in _permission_mapping(permission.get("edit")).items()
                                    if k not in prev_managed}
-    read_perms.update(new_entries)
-    edit_perms.update(new_entries)
+    # Insertion order IS the evaluation order (last match wins): the analysis
+    # allow must come before the deny globs, otherwise it would win over them.
+    # pop() first: a pre-existing user key with the same glob would otherwise be
+    # rewritten IN PLACE at its old position, so a deny sitting at position 0
+    # would stay ahead of the appended allow and lose the last-match race.
+    for glob in analysis_globs:
+        read_perms.pop(glob, None)
+        read_perms[glob] = _ALLOW
+    for glob in full_deny_globs:
+        read_perms.pop(glob, None)
+        read_perms[glob] = _RUNTIME_GATE_DECISION
+    for glob in edit_globs:
+        edit_perms.pop(glob, None)
+        edit_perms[glob] = _RUNTIME_GATE_DECISION
     permission["read"] = read_perms
     permission["edit"] = edit_perms
 
@@ -476,11 +762,16 @@ def _sync_opencode_isolation(
 
     if not dry_run:
         settings_path.parent.mkdir(parents=True, exist_ok=True)
+    summary = (
+        f"provider-isolation deny: {len(edit_globs)} edit, "
+        f"{len(analysis_globs)} read-only"
+    )
     if write_checked(settings_path, settings_content, log, rel_settings, dry_run=dry_run):
-        log.action("WRITE", rel_settings, f"provider-isolation deny: {', '.join(new_managed_keys)}")
+        log.action("WRITE", rel_settings, summary)
     else:
         log.note_unchanged(rel_settings)
-    _write_state(state_path, new_managed_keys, dry_run)
+    _write_state(state_path, edit_globs, dry_run)
+    _write_state(state_path, analysis_globs, dry_run, _STATE_ISOLATION_READ_ALLOW_KEY)
 
 
 # ---------------------------------------------------------------------------
@@ -1150,7 +1441,12 @@ def sync_runtime_gate(
 def _rollback_opencode_isolation_deny(
     project_root: Path, log: SyncLog, dry_run: bool,
 ) -> None:
-    """Take back the provider-isolation globs recorded in ``isolation-deny``.
+    """Take back the provider-isolation globs recorded in the state file.
+
+    Covers BOTH v1 namespaces: ``isolation-deny`` (globs denied in ``read`` and
+    ``edit``) and ``isolation-read-allow`` (analysis-exception globs allowed in
+    ``read``). The v2 list form is tracked in ``isolation-v2`` and is rolled
+    back by the shared triple merge, not here.
 
     #1020 (b): only the Opencode surface keeps its isolation entries in a
     SHARED document (``opencode.json``); every other provider's artifact lives
@@ -1159,14 +1455,18 @@ def _rollback_opencode_isolation_deny(
     file is deleted with the directory, so the denies would stay unowned.
 
     Conservative: a glob is removed only while its value is still the managed
-    ``"deny"`` (a user-changed value is left alone), and the record is dropped
-    either way because the provider no longer manages it. An unparseable
-    document keeps the state for a later retry.
+    one (``"deny"`` / ``"allow"``; a user-changed value is left alone), and the
+    record is dropped either way because the provider no longer manages it. An
+    unparseable document keeps the state for a later retry.
     """
     root = Path(project_root)
     state_path = safe_path(root, _OPENCODE_STATE_FILE)
     managed = [glob for glob in _read_state(state_path) if isinstance(glob, str)]
-    if not managed:
+    read_allowed = [
+        glob for glob in _read_state(state_path, _STATE_ISOLATION_READ_ALLOW_KEY)
+        if isinstance(glob, str)
+    ]
+    if not managed and not read_allowed:
         return
 
     file_path = safe_path(root, _GATE_SETTINGS_FILE)
@@ -1189,6 +1489,11 @@ def _rollback_opencode_isolation_deny(
             if mapping.get(glob) == _RUNTIME_GATE_DECISION:
                 mapping.pop(glob, None)
                 changed = True
+        if family == "read":
+            for glob in read_allowed:
+                if mapping.get(glob) == _ALLOW:
+                    mapping.pop(glob, None)
+                    changed = True
         if mapping:
             permission[family] = mapping
         else:
@@ -1205,8 +1510,48 @@ def _rollback_opencode_isolation_deny(
         if write_checked(file_path, content, log, _GATE_SETTINGS_FILE, dry_run=dry_run):
             log.action("WRITE", _GATE_SETTINGS_FILE, "provider-isolation deny removed")
 
-    # Whether or not a value was still ours, we no longer manage it.
-    _write_state(state_path, [], dry_run)
+    # Whether or not a value was still ours, we no longer manage it. Only the
+    # namespaces that actually held entries are cleared: writing an absent one
+    # would just rewrite the state file for nothing.
+    if managed:
+        _write_state(state_path, [], dry_run)
+    if read_allowed:
+        _write_state(state_path, [], dry_run, _STATE_ISOLATION_READ_ALLOW_KEY)
+
+
+def _rollback_opencode_isolation_v2(
+    project_root: Path, provider_config: dict, log: SyncLog, dry_run: bool,
+) -> None:
+    """Take back the v2 isolation triples recorded in ``isolation-v2``.
+
+    Same shared list merge as the writer (``_merge_v2_permission_triples``) and
+    the same owner paths as the v2 gate writer (``_v2_committed_file`` +
+    ``opencode_v2_config.opencode_state_path``). Needed on provider removal:
+    the state file lives inside the removed ``.opencode/`` directory, so without
+    this the ``permissions[]`` denies would stay in the shared document forever
+    and the directory could never die.
+    """
+    from . import opencode_v2_config  # lazy: breaks the isolation <-> v2 cycle
+
+    root = Path(project_root)
+    committed = _v2_committed_file(provider_config)
+    if committed is None:
+        return
+    try:
+        state_rel = opencode_v2_config.opencode_state_path(
+            root, provider_config
+        ).relative_to(root)
+    except ValueError:
+        return
+    _merge_v2_permission_triples(
+        safe_path(root, committed),
+        safe_path(root, state_rel),
+        _STATE_ISOLATION_V2_KEY,
+        [],
+        log,
+        dry_run,
+        "provider-isolation",
+    )
 
 
 def rollback_runtime_gate(
@@ -1243,10 +1588,13 @@ def rollback_runtime_gate(
     ``config`` is unused (kept for symmetry with the writer) and may be ``None``.
 
     ``include_isolation_deny`` additionally takes back the provider-isolation
-    globs recorded in the ``isolation-deny`` namespace (#1020 (b)). Only the
-    provider-REMOVAL paths set it: the isolation stage runs after this helper
-    in a normal sync and re-writes the globs for active providers, so rolling
-    them back on a mere tier change would only cause write churn.
+    entries recorded in the state namespaces (#1020 (b)): the v1 globs
+    (``isolation-deny`` / ``isolation-read-allow``) and the v2 ``permissions[]``
+    triples (``isolation-v2``, via the shared list merge on the owner's
+    committed file). Only the provider-REMOVAL paths set it: the isolation stage
+    runs after this helper in a normal sync and re-writes the entries for active
+    providers, so rolling them back on a mere tier change would only cause write
+    churn.
     """
     if not owns_gate_surface(provider_config, provider):
         return
@@ -1255,6 +1603,8 @@ def rollback_runtime_gate(
 
     if include_isolation_deny:
         _rollback_opencode_isolation_deny(project_root, log, dry_run)
+        if opencode_v2_config.owns_opencode_surface(provider_config, provider):
+            _rollback_opencode_isolation_v2(project_root, provider_config, log, dry_run)
     sync_runtime_gate(
         Path(project_root), config or {}, provider, provider_config, None, log,
         dry_run, rollback_only=True,
@@ -1565,7 +1915,7 @@ def _triple_entry(triple: tuple) -> dict:
 
 
 def _triples_from_state(state: object) -> list[tuple]:
-    """The recorded triples of the ``opencode-v2-permissions`` namespace."""
+    """The recorded triples of a ``{"triples": [...]}`` state namespace."""
     if not isinstance(state, dict):
         return []
     raw = state.get(_V2_TRIPLES_KEY)
@@ -1591,17 +1941,42 @@ def _last_triple_index(permissions: list, triple: tuple) -> int | None:
     return None
 
 
-def _sync_opencode_v2_gate_permissions(
-    project_root: Path,
-    provider_config: dict,
-    entries: list[dict],
+def _wanted_triples(entries) -> list[tuple]:
+    """Unique ``(action, resource, effect)`` triples of *entries*.
+
+    Accepts the dict form (``{"action": ..., "resource": ..., "effect": ...}``,
+    what the runtime-gate builder produces) as well as a bare 3-tuple/list
+    (what the isolation writer composes). Malformed entries are skipped.
+    """
+    wanted: list[tuple] = []
+    for entry in entries or []:
+        if isinstance(entry, dict):
+            triple = _permission_triple(entry)
+        elif isinstance(entry, (list, tuple)) and len(entry) == 3:
+            triple = tuple(entry)
+            if not all(isinstance(part, str) and part for part in triple):
+                triple = None
+        else:
+            triple = None
+        if triple is not None and triple not in wanted:
+            wanted.append(triple)
+    return wanted
+
+
+def _merge_v2_permission_triples(
+    file_path: Path,
+    state_path: Path,
+    state_key: str,
+    wanted: list,
     log: SyncLog,
     dry_run: bool,
+    label: str,
 ) -> bool:
-    """Merge/roll back the v2 gate triples in the owner's ``permissions[]``.
+    """Merge/roll back managed ``permissions[]`` triples of ONE state namespace.
 
-    Writes only the triples in *entries* (the builder output) and removes only
-    the triples recorded in the ``opencode-v2-permissions`` state namespace:
+    Shared by the runtime gate (``opencode-v2-permissions``) and provider
+    isolation (``isolation-v2``) so both writers use the SAME list-form
+    algorithm:
 
     - insertion at the END of the list (Amendment B1: last match wins);
     - a triple that already exists — e.g. an identical user entry — is neither
@@ -1610,35 +1985,17 @@ def _sync_opencode_v2_gate_permissions(
       user reordering the list cannot make it delete the wrong entry;
     - the user's entries keep their relative order and are never rewritten.
 
-    Returns ``True`` when the document or the state changed. ``dry_run`` reports
-    the change without touching the file or the state. An unparseable document
-    or a non-list ``permissions`` value is left untouched (data-loss guard).
+    Reads and writes only *file_path* and the *state_key* namespace of
+    *state_path*; sibling namespaces are preserved verbatim. Returns ``True``
+    when the document or the state changed. ``dry_run`` reports the change
+    without touching the file or the state. An unparseable document or a
+    non-list ``permissions`` value is left untouched (data-loss guard).
     """
-    from . import opencode_v2_config  # lazy: breaks the isolation <-> v2 cycle
+    recorded = _triples_from_state(_read_state(state_path, state_key))
 
-    root = Path(project_root)
-    committed = _v2_committed_file(provider_config)
-    if committed is None:
-        return False
+    wanted_triples = _wanted_triples(wanted)
 
-    try:
-        state_rel = opencode_v2_config.opencode_state_path(
-            root, provider_config
-        ).relative_to(root)
-    except ValueError:
-        return False
-    state_path = safe_path(root, state_rel)
-    file_path = safe_path(root, committed)
-
-    recorded = _triples_from_state(_read_state(state_path, _STATE_V2_PERMISSIONS))
-
-    wanted: list[tuple] = []
-    for entry in entries or []:
-        triple = _permission_triple(entry)
-        if triple is not None and triple not in wanted:
-            wanted.append(triple)
-
-    if not wanted and not recorded:
+    if not wanted_triples and not recorded:
         return False
 
     existing = _read_json_safe(file_path, log)
@@ -1649,6 +2006,7 @@ def _sync_opencode_v2_gate_permissions(
     elif not isinstance(existing, dict):
         return False  # not ours to rewrite
 
+    rel_label = file_path.name
     raw_permissions = existing.get(_V2_PERMISSIONS_KEY)
     if raw_permissions is None:
         permissions: list = []
@@ -1656,11 +2014,12 @@ def _sync_opencode_v2_gate_permissions(
         permissions = list(raw_permissions)
     else:
         log.warning(
-            f"{committed}: '{_V2_PERMISSIONS_KEY}' is not a list — "
-            "leaving the v2 gate permissions untouched"
+            f"{rel_label}: '{_V2_PERMISSIONS_KEY}' is not a list — "
+            "leaving the managed permissions untouched"
         )
         return False
 
+    wanted = wanted_triples
     wanted_set = set(wanted)
     file_changed = False
 
@@ -1723,20 +2082,58 @@ def _sync_opencode_v2_gate_permissions(
             file_path,
             content,
             log,
-            committed,
+            rel_label,
             allow_secrets=False,
             config=None,
             dry_run=dry_run,
             verify_gitignored=False,
         ):
-            log.action("WRITE", committed, "opencode-v2 gate permissions")
+            log.action("WRITE", rel_label, label)
         else:
-            log.note_unchanged(committed)
+            log.note_unchanged(rel_label)
 
     if state_changed:
-        _write_state(state_path, new_state, dry_run, _STATE_V2_PERMISSIONS)
+        _write_state(state_path, new_state, dry_run, state_key)
 
     return file_changed or state_changed
+
+
+def _sync_opencode_v2_gate_permissions(
+    project_root: Path,
+    provider_config: dict,
+    entries: list[dict],
+    log: SyncLog,
+    dry_run: bool,
+) -> bool:
+    """Merge/roll back the v2 gate triples in the owner's ``permissions[]``.
+
+    Path resolution stays here (owner committed file + owner state file); the
+    list merge itself is the shared ``_merge_v2_permission_triples`` with the
+    ``opencode-v2-permissions`` namespace. See that helper for the algorithm.
+    """
+    from . import opencode_v2_config  # lazy: breaks the isolation <-> v2 cycle
+
+    root = Path(project_root)
+    committed = _v2_committed_file(provider_config)
+    if committed is None:
+        return False
+
+    try:
+        state_rel = opencode_v2_config.opencode_state_path(
+            root, provider_config
+        ).relative_to(root)
+    except ValueError:
+        return False
+
+    return _merge_v2_permission_triples(
+        safe_path(root, committed),
+        safe_path(root, state_rel),
+        _STATE_V2_PERMISSIONS,
+        entries,
+        log,
+        dry_run,
+        "opencode-v2 gate permissions",
+    )
 
 
 def _rollback_opencode_v1_gate_map(
@@ -2125,12 +2522,31 @@ def _isolation_display_name(provider: str, provider_config: dict) -> str:
     return provider_config.get(provider, {}).get("isolation-display-name", provider)
 
 
-def _build_gemini_toml_rule(directory: str, priority_offset: int, owner_provider: str, provider_config: dict) -> str:
+_GEMINI_READ_WRITE_TOOLS = ["read_file", "write_file", "replace", "list_directory"]
+_GEMINI_WRITE_TOOLS = ["write_file", "replace"]
+
+
+def _build_gemini_toml_rule(
+    directory: str,
+    priority_offset: int,
+    owner_provider: str,
+    provider_config: dict,
+    *,
+    tool_names: list[str] | None = None,
+    priority_base: int = 900,
+) -> str:
     """Build a single [[rule]] TOML block for a foreign directory.
 
     Gemini policy rules match on tool argument patterns (regex on JSON-serialised
     arguments). The argsPattern targets file_path and path keys commonly used by
     file-reading and file-writing tools.
+
+    ``tool_names`` defaults to the read+write tool list (full deny); the
+    analysis-exception caller passes the write-only list so reads stay allowed.
+    ``priority_base`` defaults to 900 (hard dirs); analysis rules pass a LOWER
+    base so they can never outrank a hard rule (Gemini evaluates higher
+    priorities first), and private-path rules use 990+ because they must win
+    over the analysis read-allow of their parent dir.
     """
     # Escape the directory path for use as a TOML inline string and regex literal
     # Dots must be escaped in regex; slashes are literal
@@ -2140,11 +2556,12 @@ def _build_gemini_toml_rule(directory: str, priority_offset: int, owner_provider
     display_dir = directory.rstrip("/")
     provider_name = _isolation_display_name(owner_provider, provider_config)
 
-    priority = 900 + priority_offset
+    tools = _GEMINI_READ_WRITE_TOOLS if tool_names is None else tool_names
+    priority = priority_base + priority_offset
 
     lines = [
         "[[rule]]",
-        'toolName = ["read_file", "write_file", "replace", "list_directory"]',
+        f"toolName = {json.dumps(tools)}",
         f'argsPattern = \'"(?:file_path|path)":"[^"]*{pattern_dir}\'',
         'decision = "deny"',
         f"priority = {priority}",
@@ -2155,33 +2572,59 @@ def _build_gemini_toml_rule(directory: str, priority_offset: int, owner_provider
 
 def _sync_gemini_isolation(
     project_root: Path,
-    foreign_dirs: list[str],
+    hard_dirs: list[str],
+    analysis_dirs: list[str],
+    private_paths: list[str],
     dir_owner: dict[str, str],
     provider_config: dict,
     log: SyncLog,
     dry_run: bool,
+    provider: str,
 ) -> None:
-    """Generate .gemini/policies/provider-isolation.toml with one rule per foreign dir."""
+    """Generate .gemini/policies/provider-isolation.toml with one rule per path.
+
+    Three rule modes (see the file header): hard dirs deny read+write, analysis
+    exception dirs deny only the write tools, private paths deny read+write at a
+    higher priority so they stay blocked below an exempt parent dir.
+    """
     target_path = safe_path(project_root, _GEMINI_ISOLATION_FILE)
     rel = _GEMINI_ISOLATION_FILE
 
     rule_blocks = []
-    for idx, d in enumerate(foreign_dirs):
+    for idx, d in enumerate(hard_dirs):
         rule_blocks.append(_build_gemini_toml_rule(d, idx, dir_owner.get(d, ""), provider_config))
+    for idx, d in enumerate(analysis_dirs):
+        # Lower base than the hard rules: an analysis exception may only narrow
+        # a read (write-only deny), never outrank the full deny of a hard dir.
+        rule_blocks.append(_build_gemini_toml_rule(
+            d, idx, dir_owner.get(d, ""), provider_config,
+            tool_names=_GEMINI_WRITE_TOOLS, priority_base=880,
+        ))
+    for idx, p in enumerate(private_paths):
+        # Higher priority: Gemini evaluates higher priority values first, so the
+        # private read+write deny wins over the analysis read-allow of its parent.
+        rule_blocks.append(_build_gemini_toml_rule(
+            p, idx, dir_owner.get(p, ""), provider_config, priority_base=990,
+        ))
 
     content_lines = [
         "# agent-meta managed — do not edit manually",
         "# Generated by sync.py — provider isolation rules for Gemini CLI",
-        "# One [[rule]] block per foreign provider directory.",
-        "",
+        "# Three rule modes (Gemini evaluates HIGHER priority values first):",
+        "#   hard     read + write denied                    (priority 900+)",
+        "#   analysis read allowed, write denied            (priority 880+, never outranks hard)",
+        "#   private  read + write denied, always wins       (priority 990+)",
     ]
-    content_lines.extend("\n".join(rule_blocks[i:i+1]) for i in range(len(rule_blocks)))
-    content = "\n\n".join(content_lines[:4] + rule_blocks) + "\n"
+    content = "\n".join(content_lines) + "\n\n" + "\n\n".join(rule_blocks) + "\n"
 
     if not dry_run:
         target_path.parent.mkdir(parents=True, exist_ok=True)
     if write_checked(target_path, content, log, rel, dry_run=dry_run):
-        log.action("WRITE", rel, f"provider-isolation ({len(foreign_dirs)} rule(s))")
+        log.action(
+            "WRITE", rel,
+            f"provider-isolation ({len(hard_dirs)} hard, "
+            f"{len(analysis_dirs)} read-only, {len(private_paths)} private)",
+        )
     else:
         log.note_unchanged(rel)
 
@@ -2192,24 +2635,44 @@ def _sync_gemini_isolation(
 
 def _sync_continue_isolation(
     project_root: Path,
-    foreign_dirs: list[str],
+    hard_dirs: list[str],
+    analysis_dirs: list[str],
+    private_paths: list[str],
     dir_owner: dict[str, str],
     provider_config: dict,
     log: SyncLog,
     dry_run: bool,
+    provider: str,
 ) -> None:
     """Generate .continue/rules/provider-isolation.md (soft guidance, no native hard block)."""
     target_path = safe_path(project_root, _CONTINUE_ISOLATION_FILE)
     rel = _CONTINUE_ISOLATION_FILE
 
-    # Build list items grouped by provider
-    dir_lines = []
-    for d in foreign_dirs:
-        provider_name = _isolation_display_name(dir_owner.get(d, ""), provider_config)
-        display = d.rstrip("/")
-        dir_lines.append(f"- `{display}` — {provider_name} only")
+    def _owned_lines(paths: list[str]) -> list[str]:
+        lines = []
+        for p in paths:
+            provider_name = _isolation_display_name(dir_owner.get(p, ""), provider_config)
+            lines.append(f"- `{p.rstrip('/')}` — {provider_name} only")
+        return lines
 
-    dirs_block = "\n".join(dir_lines)
+    sections: list[str] = []
+    if hard_dirs:
+        sections.append(
+            "## Hard-blocked (read and write)\n\n"
+            "Do not read or write:\n\n" + "\n".join(_owned_lines(hard_dirs))
+        )
+    if analysis_dirs:
+        sections.append(
+            "## Analysis exceptions (read-only)\n\n"
+            "Reading is allowed only to analyse the foreign provider configuration;\n"
+            "writing stays blocked:\n\n" + "\n".join(_owned_lines(analysis_dirs))
+        )
+    if private_paths:
+        sections.append(
+            "## Private provider state (never read or write)\n\n"
+            "Agent memory and local settings are owner-only state, even below an\n"
+            "analysis exception:\n\n" + "\n".join(_owned_lines(private_paths))
+        )
 
     content = (
         "# Provider Isolation\n"
@@ -2217,7 +2680,7 @@ def _sync_continue_isolation(
         "This project uses multiple AI providers. Do not read or write files in directories\n"
         "managed by other providers:\n"
         "\n"
-        f"{dirs_block}\n"
+        + "\n\n".join(sections) + "\n"
         "\n"
         "Only read files in your own provider directory (`.continue/`) unless explicitly\n"
         "asked by the user to inspect another provider's configuration.\n"
@@ -2228,7 +2691,11 @@ def _sync_continue_isolation(
     if not dry_run:
         target_path.parent.mkdir(parents=True, exist_ok=True)
     if write_checked(target_path, content, log, rel, dry_run=dry_run):
-        log.action("WRITE", rel, f"provider-isolation ({len(foreign_dirs)} dir(s))")
+        log.action(
+            "WRITE", rel,
+            f"provider-isolation ({len(hard_dirs)} hard, "
+            f"{len(analysis_dirs)} read-only, {len(private_paths)} private)",
+        )
     else:
         log.note_unchanged(rel)
 

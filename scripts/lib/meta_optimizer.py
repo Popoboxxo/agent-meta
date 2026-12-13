@@ -1027,6 +1027,7 @@ def _scope_for(path: str) -> str:
         return "roles"
     if head in ("ai-providers", "ai-provider", "default-provider", "providers",
                 "provider-overrides", "provider-deactivation", "provider-isolation",
+                "provider-isolation-exceptions",
                 "model-overrides", "model-inherit-main-chat", "model-source-preference"):
         return "providers"
     if head == "auto_commit":

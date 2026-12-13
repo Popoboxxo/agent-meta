@@ -1208,6 +1208,9 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "omit-claude-md-overrides",
     "progress.display",  # #1357: progress display config wave (documented defaults, not materialized)
     "rules",  # #1349: project-owned rules config wave (declarative rule sources)
+    # Provider-isolation analysis exceptions: a standalone provider-isolation
+    # config wave (role -> readable foreign dirs), not the topology gate.
+    "provider-isolation-exceptions",
     # SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07 (OMR, IC-1): the orthogonal
     # model routing axis under `orchestrator` is a separate config wave, not
     # the topology gate. `provider-overrides` is listed because every

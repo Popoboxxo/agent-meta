@@ -713,6 +713,7 @@ _EXPLICITLY_BLOCKED: tuple[str, ...] = (
     "auto_commit",
     "subagent_permissions",
     "provider-isolation",
+    "provider-isolation-exceptions",
     "runtime-gate",
     "hooks",
     "provider-overrides",

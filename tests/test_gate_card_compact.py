@@ -91,6 +91,11 @@ Rebaseline log:
   project-owned rules #1349): only the ``agent-meta v...`` version string in
   the compact gate-card header changed (line 4). Re-derived from the real
   compact render through ``_render``; no substantive render change.
+- Provider-isolation exceptions (``fix/provider-isolation-default-on``): the new
+  always-on rule ``agent-memory-boundary`` is delivered through the file channel
+  (``embed: false``), so it joins the ``Weitere Regeln als Skills`` pointer list
+  (that one line). Re-derived from the real compact render through ``_render``;
+  nothing else changed.
 """
 from __future__ import annotations
 

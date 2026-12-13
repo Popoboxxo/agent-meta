@@ -818,8 +818,12 @@ Tool-Whitelist/Blacklist, (2) Provider-Konfiguration mit `${ENV_VAR}`-Referenzen
 
 **Beschreibung:** Wenn mehrere AI-Provider gleichzeitig aktiv sind, generiert sync.py
 Hard-Blocks um zu verhindern, dass ein Provider auf Dateien eines anderen Providers zugreift.
-Claude → `permissions.deny` in settings.json. Opencode → `permission.read/edit` in opencode.json.
-Gemini → TOML-Policy-Datei. Continue → Soft-Guidance-Markdown (kein nativer Hard-Block).
+Claude → `permissions.deny` in settings.json. Opencode → `permission.read/edit` in opencode.json
+(v1) bzw. `permissions[]`-Tripel (v2). Gemini → TOML-Policy-Datei. Continue → Soft-Guidance-
+Markdown (kein nativer Hard-Block). Mit `provider-isolation-exceptions` (Rolle → Fremd-
+Verzeichnisse) wird ein Verzeichnis read-only freigegeben: Claude nutzt dann `Edit(...)`/
+`Write(...)` statt des Bare-Globs, Opencode v2 nur ein `edit`-Deny-Tripel, Gemini eine
+TOML-Regel mit den Schreib-Tools. Private Pfade behalten den vollen Read+Write-Deny.
 
 ### 7.1 Provider Isolation — Claude — permissions.deny in settings.json
 
@@ -837,6 +841,10 @@ Gemini → TOML-Policy-Datei. Continue → Soft-Guidance-Markdown (kein nativer 
 6. Prüfe: `.gemini/**` und `.opencode/**` sind in der Deny-Liste
 7. Prüfe: Claude's eigene Verzeichnisse sind NICHT in der Deny-Liste
 8. Prüfe: Companion-State-Datei `.claude/agent-meta-state.json` existiert
+9. Mit `provider-isolation-exceptions` für ein Fremd-Verzeichnis: Prüfe, dass
+   statt des Bare-Globs `Edit(<glob>)` und `Write(<glob>)` in der Deny-Liste stehen
+   (Lesen bleibt erlaubt) und dass private Pfade darunter zusätzlich `Read(<glob>)`
+   behalten
 
 **Erwartetes Ergebnis:**
 - `.claude/settings.json` blockiert Zugriff auf `.gemini/**`, `.opencode/**`, `.continue/**`
@@ -866,13 +874,18 @@ Gemini → TOML-Policy-Datei. Continue → Soft-Guidance-Markdown (kein nativer 
 3. Prüfe: Eine `[[rule]]` pro fremdem Provider-Verzeichnis
 4. Prüfe: `toolName` enthält relevante Tools (`read_file`, `write_file`, etc.)
 5. Prüfe: `argsPattern` matcht den fremden Pfad
-6. Prüfe: `decision = "deny"` und `priority = 9xx`
+6. Prüfe: `decision = "deny"` und `priority = 9xx` (hard 900+, analysis 880+, private 990+)
 7. Prüfe: `denyMessage` nennt den besitzenden Provider
+8. Mit `provider-isolation-exceptions`: Prüfe, dass die Ausnahme-Regel nur die
+   Schreib-Tools (`write_file`, `replace`) nennt und eine NIEDRIGERE Priorität als
+   die Hard-Regel hat (Hard-Regel gewinnt), während die Private-Regel bei 990+
+   bleibt
 
 **Erwartetes Ergebnis:**
 - TOML-Policy-Datei wird generiert mit einer Rule pro fremdem Verzeichnis
 - Rules haben korrekte Regex-Pattern für Dateipfade
-- Priorität ist hoch genug (900+)
+- Hard-Regeln haben die höchste Basis-Priorität (900+), Analyse-Ausnahmen eine
+  niedrigere (880+), Private-Pfade 990+
 - Verständliche denyMessage (z.B. "Provider isolation: .claude is managed by Claude Code only.")
 
 **Tatsächliches Ergebnis:**
@@ -897,6 +910,10 @@ Gemini → TOML-Policy-Datei. Continue → Soft-Guidance-Markdown (kein nativer 
 3. Prüfe: `permission.read` und `permission.edit` enthalten `"deny"`-Einträge für fremde Provider-Verzeichnisse
 4. Prüfe: Opencode verwendet last-match-wins — deny-Einträge sind nach allow-Einträgen sortiert
 5. Prüfe: `.opencode/`-Verzeichnis ist selbst nicht blockiert
+6. Auf der v2-Oberfläche (`permissions[]`-Liste): Prüfe, dass je Fremd-Verzeichnis
+   `{action, resource, effect}`-Tripel mit `effect: "deny"` stehen; mit
+   `provider-isolation-exceptions` nur ein `edit`-Tripel (kein `read`-Tripel) für
+   das exempte Verzeichnis und zusätzliche `read`+`edit`-Tripel für private Pfade
 
 **Erwartetes Ergebnis:**
 - Opencode-Konfiguration blockiert Lese-/Schreibzugriff auf `.claude/**`, `.gemini/**`, `.continue/**`

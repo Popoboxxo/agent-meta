@@ -616,6 +616,70 @@ _BATCH_REBASELINE_KEYS = frozenset({
     "Gemini/.agents/hooks/antigravity-json-adapter.sh",
 })
 
+#: The provider-isolation rebaseline (no issue): the always-on
+#: ``agent-memory-boundary`` rule is delivered through the file channel in the
+#: ``default`` preset (its body does not fit below the Codex 32 KiB hard cap),
+#: the lazy pointer was shortened and every provider's generated-file-hashes
+#: moved. Reasons: ``.meta-config/rebaseline-log.jsonl`` and the rebaseline log
+#: in ``tests/test_ac01_render_identity.py``. The viz-log.sh pins above are
+#: still not part of it.
+_PROVIDER_ISOLATION_REBASELINE_KEYS = frozenset({
+    "Claude/.claude/rules/.agent-meta-managed",
+    "Claude/.claude/rules/agent-memory-boundary.md",
+    "Claude/.meta-config/generated-file-hashes.json",
+    "Codex/.agents/skills/.agent-meta-managed",
+    "Codex/.agents/skills/agent-memory-boundary/SKILL.md",
+    "Codex/.meta-config/generated-file-hashes.json",
+    "Codex/AGENTS.md",
+    "Continue/.continue/rules/.agent-meta-managed",
+    "Continue/.continue/rules/agent-memory-boundary.md",
+    "Continue/.meta-config/generated-file-hashes.json",
+    "Copilot/.github/instructions/.agent-meta-managed",
+    "Copilot/.github/instructions/agent-memory-boundary.instructions.md",
+    "Copilot/.meta-config/generated-file-hashes.json",
+    "Gemini/.gemini/skills/.agent-meta-managed",
+    "Gemini/.gemini/skills/agent-memory-boundary/SKILL.md",
+    "Gemini/.meta-config/generated-file-hashes.json",
+    "Gemini/AGENTS.md",
+    "KimiCode/.kimi-code/skills/.agent-meta-managed",
+    "KimiCode/.kimi-code/skills/agent-memory-boundary/SKILL.md",
+    "KimiCode/.meta-config/generated-file-hashes.json",
+    "KimiCode/AGENTS.md",
+    "Mammouth/.mammouth/skills/.agent-meta-managed",
+    "Mammouth/.mammouth/skills/agent-memory-boundary/SKILL.md",
+    "Mammouth/.meta-config/generated-file-hashes.json",
+    "Mammouth/AGENTS.md",
+    "Opencode/.meta-config/generated-file-hashes.json",
+    "Opencode/.opencode/skills/.agent-meta-managed",
+    "Opencode/.opencode/skills/agent-memory-boundary/SKILL.md",
+    "Opencode/AGENTS.md",
+    "ZCode/.meta-config/generated-file-hashes.json",
+    "ZCode/.zcode/skills/.agent-meta-managed",
+    "ZCode/.zcode/skills/agent-memory-boundary/SKILL.md",
+    "ZCode/AGENTS.md",
+})
+
+
+def _expected_baseline_delta(expected, current: dict, head: dict) -> tuple:
+    """``(added, removed)`` line counts a rebaseline of *expected* keys produces.
+
+    Derived from the two manifest states instead of a magic number: a key absent
+    in HEAD is one added line, a key present in both with a different hash is one
+    added plus one removed line, a vanished key is one removed line.
+    """
+    added = removed = 0
+    for key in expected:
+        in_head, in_current = key in head, key in current
+        if in_head and in_current:
+            if head[key] != current[key]:
+                added += 1
+                removed += 1
+        elif in_current:
+            added += 1
+        elif in_head:
+            removed += 1
+    return added, removed
+
 
 def test_t9_rebaseline_scope():
     """AC-1479.3: header corrected, artefact skipped, viz-log pin unmoved.
@@ -648,15 +712,29 @@ def test_t9_rebaseline_scope():
         assert baseline[key] == _VIZ_LOG_SHA256, key
 
     # Before the PR is committed, the working tree may differ from HEAD; the
-    # diff then has to name exactly the expected baseline keys. #1535
-    # legitimately rebaselines the protocol-scoped Antigravity adapter (see
-    # ``_BATCH_REBASELINE_KEYS``); the viz-log.sh pins above must not move.
+    # diff then has to name only documented rebaseline keys. #1535 re-pins the
+    # protocol-scoped Antigravity adapter (``_BATCH_REBASELINE_KEYS``) and the
+    # provider-isolation change re-pins the memory-boundary delivery
+    # (``_PROVIDER_ISOLATION_REBASELINE_KEYS``); the viz-log.sh pins above must
+    # not move. A documented key that is not actually changed (its batch was
+    # committed meanwhile) is excluded instead of failing the equality.
     numstat = subprocess.run(
         ["git", "diff", "--numstat", "HEAD", "--", "tests/fixtures/ac01-baseline/hashes.json"],
         cwd=str(REPO_ROOT), capture_output=True, text=True)
     if numstat.stdout.strip():
         added, removed, _path = numstat.stdout.split()
-        assert (added, removed) == ("1", "1"), numstat.stdout
+        head_manifest = json.loads(subprocess.run(
+            ["git", "show", "HEAD:tests/fixtures/ac01-baseline/hashes.json"],
+            cwd=str(REPO_ROOT), capture_output=True, text=True, check=True).stdout)
+        documented = _BATCH_REBASELINE_KEYS | _PROVIDER_ISOLATION_REBASELINE_KEYS
+        expected_keys = {
+            key for key in documented
+            if head_manifest.get(key) != baseline.get(key)
+            or (key in head_manifest) != (key in baseline)
+        }
+        assert (added, removed) == tuple(
+            str(n) for n in _expected_baseline_delta(expected_keys, baseline, head_manifest)
+        ), numstat.stdout
         diff = subprocess.run(
             ["git", "diff", "-U0", "HEAD", "--", "tests/fixtures/ac01-baseline/hashes.json"],
             cwd=str(REPO_ROOT), capture_output=True, text=True).stdout
@@ -665,8 +743,8 @@ def test_t9_rebaseline_scope():
         changed_keys = {
             line[2:].strip().split('"')[1] for line in changed
         }
-        assert changed_keys == set(_BATCH_REBASELINE_KEYS), (
-            sorted(changed_keys ^ _BATCH_REBASELINE_KEYS), changed)
+        assert changed_keys == expected_keys, (
+            sorted(changed_keys ^ expected_keys), changed)
         for key in _VIZ_LOG_HASH_KEYS:
             assert key not in changed_keys, (key, changed)
 

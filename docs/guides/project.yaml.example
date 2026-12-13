@@ -146,6 +146,37 @@ max-parallel-agents: 4
 #     description: Lazy-routed house style.
 
 # ============================================================
+# PROVIDER ISOLATION
+# ============================================================
+# Provider isolation is ON by default: with more than one active provider each
+# one is denied read+write access to the other providers' directories (Claude
+# `permissions.deny`, Opencode `permission` map / `permissions[]` triples,
+# Gemini TOML policy, Continue soft rule). `disabled` is the explicit opt-out.
+#
+# provider-isolation: disabled
+#
+# Analysis exceptions (`provider-isolation-exceptions`, role -> foreign dirs):
+# the role map declares the owning expert intent (e.g. claude-expert reads
+# `.claude/`): the dir stays READABLE while writes stay denied. Enforcement is
+# provider-wide on EVERY mechanism (Claude settings.json, Opencode permission
+# map / permissions[] triples, Gemini TOML, Continue soft rule) because those
+# permission surfaces are provider-wide -- an Opencode v2 triple scopes an
+# action, not a role. Per-role enforcement is a documented follow-up for
+# providers that offer agent-scoped permissions.
+#
+# provider-isolation-exceptions:
+#   claude-expert:
+#     - .claude/
+#     - CLAUDE.md
+#   gemini-expert:
+#     - .gemini/
+#
+# Private carve-out: paths declared as `isolation-private-paths` in
+# config/ai-providers.yaml (agent memory, local settings, managed state) are
+# NEVER an analysis subject. They keep the full read+write deny even below an
+# exempt parent dir (rules/1-generic/agent-memory-boundary.md).
+
+# ============================================================
 # TEST REPOSITORY VALIDATION
 # ============================================================
 # Enables validation of sync output against a separate test repository.
@@ -171,8 +202,6 @@ test-repo:
 # ============================================================
 
 # agent-meta-version: 0.53.1
-#
-# provider-isolation: disabled
 #
 # ai-providers:
 #   - Claude

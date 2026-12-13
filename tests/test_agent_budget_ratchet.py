@@ -73,14 +73,13 @@ _ALWAYS_ON_IST_BYTES = 24_317
 # Measured 2026-12-13 by ``test_session_sum_ceiling`` on a freshly rendered
 # single-provider project (the first registry provider -- Claude today, a new
 # provider sorting first changes the measurement) with ``rules-preset: lazy`` at
-# agent-meta feat/1546-context-roster-reduction (description trim, #1546), via
+# agent-meta fix/provider-isolation-default-on (new always-on rule
+# ``agent-memory-boundary``, delivered through the file channel), via
 # ``agent_report.measure_session_budget``:
-#   entry-file 2,573 + rules 10,473 + descriptions 6,622 (72 roles)
-#   + skill-index 1,580 = 21,248 B
-# (was 24,647 B: descriptions 10,021 -> 6,622 B, -33.9 %, no role removed; the
-# pin is lowered deliberately with the change that earned it. Re-measured after
-# the #1546 review fixes (meta-doctor/meta-optimizer descriptions restored to
-# their contract wording): descriptions 6,634 -> 6,622 B, total 21,260 -> 21,248 B.)
+#   entry-file 2,573 + rules 11,522 + descriptions 6,622 (72 roles)
+#   + skill-index 1,580 = 22,297 B
+# (was 21,248 B; raised deliberately with the change that earned it. Earlier:
+# 24,647 B with descriptions 10,021 -> 6,622 B, -33.9 %, no role removed, #1546.)
 # (the always-on parts of a session: context file, rule text, the injected agent
 # descriptions and the always-on skill index; role and skill bodies are lazy).
 # Tokens are the bytes/4 proxy (ADR-1; no tiktoken in this stdlib+PyYAML repo).
@@ -93,7 +92,7 @@ _ALWAYS_ON_IST_BYTES = 24_317
 # absorbs that while staying below three added agent descriptions (~92 B
 # average now), so a real growth of the roster's description index still trips
 # the ceiling.
-SESSION_MEASURED_BYTES = 21_248
+SESSION_MEASURED_BYTES = 22_297
 SESSION_HEADROOM_BYTES = 256
 SESSION_TOTAL_CEILING_BYTES = SESSION_MEASURED_BYTES + SESSION_HEADROOM_BYTES
 

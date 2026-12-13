@@ -1935,7 +1935,17 @@
       "enum": [
         "disabled"
       ],
-      "description": "Set to 'disabled' to skip provider isolation generation (e.g. in the agent-meta meta-repo itself, which intentionally manages all provider directories)."
+      "description": "Provider isolation is ON by default. Set to 'disabled' to skip its generation entirely (no cross-provider deny artifacts)."
+    },
+    "provider-isolation-exceptions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": "Role -> foreign provider dirs that stay READABLE during provider isolation (analysis exceptions, e.g. claude-expert needs .claude/). An exempt dir becomes read-only: writes stay denied. Private provider paths (agent memory, local settings, managed state) keep the full read+write deny. See scripts/lib/isolation.py and rules/1-generic/agent-memory-boundary.md."
     },
     "allow-committed-secrets": {
       "type": "boolean",
