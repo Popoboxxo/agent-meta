@@ -82,7 +82,11 @@ from .analysis import FileAffinityAnalyzer, analyze_project
 from .consistency.placeholders import _BUILTIN_VARS
 from .consistency.report import Finding, Severity
 from .context_templates.builder import TemplateBuilder
-from .conventions import render_convention_block, resolve_conventions
+from .conventions import (
+    RENDERED_CONVENTIONS_DOMAINS,
+    render_convention_block,
+    resolve_conventions,
+)
 from .platform import apply_platform_variable_cascade
 from .delegation_table import (
     exclude_name_only,
@@ -4702,7 +4706,7 @@ def _build_convention_variables(
     variables.update(render_issue_variables(_resolved_issue))
     variables["_ISSUE_CONVENTIONS_RESOLVED"] = _resolved_issue
 
-    for _domain in ("release", "issues"):
+    for _domain in RENDERED_CONVENTIONS_DOMAINS:
         _domain_spec = _resolved_conventions.get(_domain)
         if not isinstance(_domain_spec, dict):
             continue

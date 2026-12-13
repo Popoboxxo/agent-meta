@@ -121,3 +121,21 @@ presets:
       title_format: "{type}: {description}"
       types: [feat, fix, docs, chore, refactor, test, perf, breaking]
       closing_keywords: [Fixes, Closes, Resolves]
+
+# CI workflow naming convention (issue #1562). Top-level, NOT a preset domain:
+# rendered convention domains (release/issues) are role-gated, CI naming is
+# repo plumbing. A project opts in via conventions.ci.workflow_naming in
+# project.yaml (the `conventions` block is free-form; deep-merged over this
+# default). Guard: scripts/ci_workflow_conventions.py --check.
+ci-workflow-naming:
+  enabled: false
+  separator: " - "
+  prefixes: [Check, Release, Publish, Ops, Docs]
+  meaning:
+    Check: validates or blocks; ships nothing
+    Release: tag-driven; ships artifacts; requires deployment approval
+    Publish: manual; ships to external stores
+    Ops: deploy, monitoring, operations
+    Docs: documentation publishing
+  # workflow filename -> reason; a violating workflow is only accepted here.
+  allowlist: {}

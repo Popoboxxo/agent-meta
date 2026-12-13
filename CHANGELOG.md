@@ -29,6 +29,21 @@
   `docs/guides/features/agent-memory.md`, `docs/providers/multi-provider.md`.
   Scenario `114-provider-isolation-exceptions`, tests in
   `tests/test_provider_isolation_exceptions.py`.
+- **Declarative CI workflow naming convention and generated approval-gate
+  table (#1562).** `conventions.ci.workflow_naming` (free-form `conventions`
+  block, framework default in the new top-level `ci-workflow-naming` section of
+  `config/conventions-presets.yaml`) declares a small prefix vocabulary
+  (`Check`, `Release`, `Publish`, `Ops`, `Docs`) and a separator. The guard
+  `scripts/ci_workflow_conventions.py --check` fails on a workflow whose
+  `name:` violates the pattern unless it is allowlisted WITH a reason (a stale
+  or reason-less allowlist entry is an error, so no workflow is silently
+  unguarded), and on a stale `docs/CI_GATES.md`; `--write` regenerates the table
+  (per workflow: triggers, declared `environment:`, approval-timeout source).
+  The non-rendered `ci` conventions domain no longer hits the one-role
+  invariant of the rendered domains (`resolve_conventions`). agent-meta
+  dogfoods it: its four workflows are renamed (`Check - ...`, `Release - Gate`)
+  and `validate.yml` runs the guard. Guide:
+  `docs/guides/ci-workflow-conventions.md`.
 - **Antigravity documented mechanics behind capability flags (#1535, split from
   #1419 audit finding 12).** Seven new `config/provider-capabilities.yaml` flags
   (all explicit `false` on every provider, so the default sync output stays
