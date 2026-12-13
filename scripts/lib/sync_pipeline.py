@@ -1887,13 +1887,6 @@ def _sync_stage_per_provider(
                 agent_meta_root, project_root, config, log, args.dry_run,
                 provider, provider_config, provider_capabilities=caps,
             )
-        # Issue #1535: the documented Antigravity plugin export -- a managed
-        # plugin.json manifest, capability-gated inside the writer (default
-        # off, so no directory is created and the output stays byte-identical).
-        sync_plugin_export(
-            project_root, config, pc, caps, log, args.dry_run,
-            agent_meta_root=agent_meta_root,
-        )
         if provider_runtime_gate_tier(pc, caps) == "permission":
             sync_runtime_gate(
                 project_root, config, provider, provider_config,
@@ -1976,6 +1969,15 @@ def _sync_stage_per_provider(
         sync_external_skills_for_provider(agent_meta_root, project_root, config, variables,
                                           log, args.dry_run, provider, provider_config,
                                           active_set=active_set)
+        # Issue #1535: the documented Antigravity plugin export -- a managed
+        # plugin.json manifest plus opt-in bundled components, capability-gated
+        # inside the writer (default off, so no directory is created and the
+        # output stays byte-identical). Runs last so bundled skills see every
+        # skills_dir writer of this run.
+        sync_plugin_export(
+            project_root, config, pc, caps, log, args.dry_run,
+            agent_meta_root=agent_meta_root,
+        )
 
     # Task 11 / AC-22: old-path migration runs AFTER every provider's writers
     # have written the new paths. The migration MAP drives dispatch and each
