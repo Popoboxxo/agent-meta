@@ -141,6 +141,10 @@
           "type": "boolean",
           "description": "Emit the permissionMode frontmatter field."
         },
+        "inject-subagent-controls": {
+          "type": "boolean",
+          "description": "Emit the capability-gated subagent controls (#1531: disallowedTools for workers, maxTurns, effort, skills, omitClaudeMd)."
+        },
         "inject-subagent-depth": {
           "type": "boolean",
           "description": "Emit subagent_depth from the required_depth capability."

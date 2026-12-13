@@ -70,6 +70,7 @@ def _run(
     active=(),
     provider_config=None,
     dry_run=False,
+    exec_args_form=False,
 ) -> SyncLog:
     log = SyncLog()
     _update_gemini_cli_settings_hooks(
@@ -80,6 +81,7 @@ def _run(
         log,
         dry_run,
         provider_config if provider_config is not None else _provider_config(),
+        exec_args_form,
     )
     return log
 
@@ -253,6 +255,32 @@ def test_second_run_is_idempotent(tmp_path):
 
     second = _run(tmp_path, previously={"orchestrator-guard.sh"},
                   now={"orchestrator-guard.sh"}, active=[_active()])
+
+    assert _settings_path(tmp_path).read_text(encoding="utf-8") == content
+    assert any(_SETTINGS_REL in u for u in second.unchanged)
+
+
+def test_exec_form_second_run_is_idempotent(tmp_path):
+    """Review finding: the writer must recognise its own exec-form output on
+    re-sync (`command` + `args`), not only the shell-string form -- otherwise
+    every run appends a duplicate entry."""
+    first = _run(tmp_path, now={"orchestrator-guard.sh"}, active=[_active()],
+                 exec_args_form=True)
+    assert any("registered hooks" in action for action in first.actions)
+    settings = _load_settings(tmp_path)
+    handlers = [
+        handler
+        for entry in settings["hooks"]["BeforeTool"]
+        for handler in entry.get("hooks", [])
+    ]
+    assert len(handlers) == 1
+    assert handlers[0]["command"] == "env"
+    assert "args" in handlers[0]
+    content = _settings_path(tmp_path).read_text(encoding="utf-8")
+
+    second = _run(tmp_path, previously={"orchestrator-guard.sh"},
+                  now={"orchestrator-guard.sh"}, active=[_active()],
+                  exec_args_form=True)
 
     assert _settings_path(tmp_path).read_text(encoding="utf-8") == content
     assert any(_SETTINGS_REL in u for u in second.unchanged)

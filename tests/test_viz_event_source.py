@@ -604,9 +604,42 @@ _VIZ_LOG_HASH_KEYS = (
 #: the post-commit test must not recompute it from the source it guards.
 _VIZ_LOG_SHA256 = "d55a156ac877ff4d5f064d6d6a591e4bc6ea54b6c61b906597a4440c59362528"
 
+#: Baseline keys the #1530/#1531/#1533 batch legitimately adds or re-pins.
+#: The opt-in hooks are always deployed (only their settings.json
+#: registration is capability-gated), so each provider's AC-01 render gains
+#: one entry per new hook script and the managed-file index plus
+#: ``generated-file-hashes.json`` follow. The shared hook lib is part of the
+#: same render: ``hook_common.sh`` (1.16.0) and the extracted
+#: ``hook_precompact_checkpoint.py`` move with their ``lib/.agent-meta-managed``
+#: index. The viz-log.sh pins above are deliberately NOT part of this set:
+#: AC-1479.3 keeps its value.
+_BATCH_REBASELINE_KEYS = frozenset({
+    "Claude/.claude/hooks/.agent-meta-managed",
+    "Claude/.claude/hooks/config-change-guard.sh",
+    "Claude/.claude/hooks/lib/.agent-meta-managed",
+    "Claude/.claude/hooks/lib/hook_common.sh",
+    "Claude/.claude/hooks/lib/hook_precompact_checkpoint.py",
+    "Claude/.claude/hooks/pre-compact-checkpoint.sh",
+    "Claude/.claude/hooks/subagent-lifecycle.sh",
+    "Claude/.meta-config/generated-file-hashes.json",
+    "Gemini/.agents/hooks/.agent-meta-managed",
+    "Gemini/.agents/hooks/config-change-guard.sh",
+    "Gemini/.agents/hooks/lib/.agent-meta-managed",
+    "Gemini/.agents/hooks/lib/hook_common.sh",
+    "Gemini/.agents/hooks/lib/hook_precompact_checkpoint.py",
+    "Gemini/.agents/hooks/pre-compact-checkpoint.sh",
+    "Gemini/.agents/hooks/subagent-lifecycle.sh",
+    "Gemini/.meta-config/generated-file-hashes.json",
+})
+
 
 def test_t9_rebaseline_scope():
-    """AC-1479.3: header corrected, artefact skipped, exactly 2 hashes moved."""
+    """AC-1479.3: header corrected, artefact skipped, viz-log pin unmoved.
+
+    Any uncommitted manifest diff must be exactly the documented #1530/#1533
+    hook rebaseline (``_BATCH_REBASELINE_KEYS``); the two viz-log.sh hashes
+    stay at their pinned value.
+    """
     header = (REPO_ROOT / "hooks" / "1-generic" / "viz-log.sh").read_text(
         encoding="utf-8").splitlines()[:18]
     assert not any("ONLY copied and enabled" in line for line in header)
@@ -631,21 +664,27 @@ def test_t9_rebaseline_scope():
         assert baseline[key] == _VIZ_LOG_SHA256, key
 
     # Before the PR is committed, the working tree may differ from HEAD; the
-    # diff then has to name exactly these two baseline keys (2 lines changed).
+    # diff then has to name exactly the expected baseline keys. #1530/#1533
+    # legitimately rebaselined the always-deployed opt-in hooks (see
+    # ``_BATCH_REBASELINE_KEYS``); the viz-log.sh pins above must not move.
     numstat = subprocess.run(
         ["git", "diff", "--numstat", "HEAD", "--", "tests/fixtures/ac01-baseline/hashes.json"],
         cwd=str(REPO_ROOT), capture_output=True, text=True)
     if numstat.stdout.strip():
         added, removed, _path = numstat.stdout.split()
-        assert (added, removed) == ("2", "2"), numstat.stdout
+        assert (added, removed) == ("16", "8"), numstat.stdout
         diff = subprocess.run(
             ["git", "diff", "-U0", "HEAD", "--", "tests/fixtures/ac01-baseline/hashes.json"],
             cwd=str(REPO_ROOT), capture_output=True, text=True).stdout
         changed = [line for line in diff.splitlines()
                    if line.startswith(("+", "-")) and not line.startswith(("+++", "---"))]
-        assert len(changed) == 4, changed
+        changed_keys = {
+            line[2:].strip().split('"')[1] for line in changed
+        }
+        assert changed_keys == set(_BATCH_REBASELINE_KEYS), (
+            sorted(changed_keys ^ _BATCH_REBASELINE_KEYS), changed)
         for key in _VIZ_LOG_HASH_KEYS:
-            assert sum(key in line for line in changed) == 2, (key, changed)
+            assert key not in changed_keys, (key, changed)
 
 
 def test_t4_write_event_source_ignores_custom_event_log(tmp_path):

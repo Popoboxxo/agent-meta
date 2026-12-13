@@ -14,6 +14,7 @@ hook_guard_policy.py
 hook_guard_scan.py
 hook_json_many.py
 hook_lifecycle_event.py
+hook_precompact_checkpoint.py
 hook_push_arg_parser.py
 hook_shell_resolver.py
 hook_shell_scan.py

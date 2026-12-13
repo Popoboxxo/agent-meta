@@ -155,6 +155,10 @@ from lib.settings_dirs import (
     basetemp_dirs,
     sync_allowed_directories,
 )
+from lib.settings_flags import (
+    STATUS_WRITTEN as FLAG_STATUS_WRITTEN,
+    sync_permission_flags,
+)
 from lib.skill_channel import sweep_orphan_skill_channel_rules
 from lib.skills import (
     check_pinned_commits,
@@ -1854,6 +1858,20 @@ def _sync_stage_per_provider(
                             f"pytest basetemp {directory} allowed via "
                             f"{pc.get('settings_local_file')}",
                         )
+
+        if pc.get("settings_file"):
+            # Issue #1533: opt-in permission flags in the committed settings
+            # file -- capability-gated inside the helper (strict bool true),
+            # additive merge that never overwrites a user value, so the
+            # default output stays byte-identical.
+            flag_status = sync_permission_flags(
+                project_root, pc, caps, log, args.dry_run,
+            )
+            if flag_status == FLAG_STATUS_WRITTEN:
+                log.note(
+                    "settings-flags",
+                    f"permission flags merged into {pc.get('settings_file')}",
+                )
 
         # IC-13: dispatch the two runtime-gate writers independent of the hook
         # branch and of the provider-isolation >=2 guard. Both key off config

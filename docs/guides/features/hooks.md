@@ -71,9 +71,10 @@ Jedes Hook-Skript beginnt mit Metadaten-Kommentaren:
 |------|-------|-----------|
 | `hook` | `<name>` | Eindeutiger Bezeichner. **Fehlt dieses Feld, ist die Datei kein Hook, sondern ein Helper** (siehe unten) |
 | `version` | Semver | Versionierung (unabhängig von agent-meta) |
-| `event` | `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `FileChanged`, `Notification`, `Stop`, `SubagentStop` | Claude Code Hook-Event. `Manual` = kein Runtime-Event — wird explizit aufgerufen, nie in `settings.json` registriert |
-| `matcher` | `Bash`, `Read`, `Write`, … | Event-spezifischer Filter (leer = alle): Tool-Name bei Tool-Events, bei `FileChanged` die beobachtete Dateinamen-Liste |
+| `event` | `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `FileChanged`, `PreCompact`, `ConfigChange`, `Notification`, `Stop`, `SubagentStop`, `SessionStart`, `SubagentStart` | Claude Code Hook-Event. `Manual` = kein Runtime-Event — wird explizit aufgerufen, nie in `settings.json` registriert |
+| `matcher` | `Bash`, `Read`, `Write`, … | Event-spezifischer Filter (leer = alle): Tool-Name bei Tool-Events, bei `FileChanged` die beobachtete Dateinamen-Liste, bei `SessionStart`/`SubagentStart`/`SubagentStop` die Event-Herkunft bzw. der Agent-Typ |
 | `extra_events` | `Event=capability[:matcher]`, … | Optional (#1529): zusätzliche Registrierungen je Provider-Capability-Flag aus `config/provider-capabilities.yaml` (Default off → Registrierung unverändert). Der Matcher gilt pro Event; ohne Angabe matcht das Event alle Vorkommen |
+| `event_capability` | `capability` | Optional (#1530): gated das **Basis-Event** selbst hinter ein Provider-Capability-Flag aus `config/provider-capabilities.yaml` (Default off → keine Registrierung des Basis-Events). Anders als `extra_events` fügt es nichts hinzu, sondern ersetzt die unbedingte Registrierung |
 | `description` | Text | Kurzbeschreibung |
 | `requires` | Contract-Keys | Optional: Skript nur deployen, wenn der Provider jeden Eintrag erfüllt (Komma/Leerzeichen-getrennt). Eintrag ist entweder ein `hook_protocol`-Wert (z.B. `claude-code-json`) oder `capability:<name>` (Eintrag der Provider-`capabilities`, z.B. `capability:hook-agent-id`). Ersetzt den veralteten `provider`-Header (#1528) |
 | `hook_protocol` | Protokoll-Key | Optional: Skript nur deployen, wenn der Provider dasselbe `hook_protocol` spricht (z.B. `antigravity-hooks-json`) |
@@ -174,6 +175,9 @@ aktivierter Hook auch tatsächlich in `settings.json` landet.
 | `repo-containment` | `PreToolUse` | alle | **on** | Repo-Containment (Schreibzugriffe auf die Projektwurzel) |
 | `dod-push-check` | `PreToolUse` | `Bash` | off | Blockiert `git push` wenn Tests nicht grün sind |
 | `sync-on-config-change` | `PostToolUse` (+ opt-in `PostToolUseFailure`, `FileChanged`) | `Write`, `Edit` | off | Triggert `sync.py`-Re-run wenn `.meta-config/project.yaml` geändert wird; die Zusatz-Events sind per Provider-Capability `hook-post-tool-use-failure` / `hook-file-changed` opt-in (#1529) |
+| `subagent-lifecycle` | `SessionStart` (+ opt-in `SubagentStart`, `SubagentStop`) | alle | off | Injiziert ausstehende Lifecycle-Tasks beim Session-Start und die Rollen-Extension in gespawnte Subagenten; DoD-Gate vor dem Hand-back. Jedes Event per Provider-Capability `hook-session-start` / `hook-subagent-start` / `hook-subagent-stop` opt-in (#1530) |
+| `pre-compact-checkpoint` | `PreCompact` | alle | off | Schreibt vor der Kompaktierung einen Resume-Checkpoint und kann sie per Exit 2 blockieren. Provider-Capability `hook-pre-compact` opt-in (#1533) |
+| `config-change-guard` | `ConfigChange` | `project_settings` | off | Blockiert den Settings-Reload, wenn ein Projekt-Settings-Edit alle verwalteten Guard-Hooks entfernt. Provider-Capability `hook-config-change` opt-in (#1533) |
 | `lifecycle-check` | `PostToolUse` | `Bash` | off | Erkennt Git-Events (Release-Tag, Merge) und triggert Lifecycle-Tasks |
 | `auto-github-release` | `PostToolUse` | `Bash` | off | Erstellt GitHub-Releases nach einem Tag (opt-in, Seiteneffekte) |
 | `graphify-read-guard` | `PreToolUse` | `Read`, `Glob` | off | Leitet Read/Glob an die lokale `graphify`-Binary weiter (0-external) |
@@ -339,6 +343,180 @@ Es gibt keinen zusätzlichen Lifecycle-Eintrag: der Hook heißt `sync-on-config-
 **Vorteil:** Keine manuellen `sync.py`-Aufrufe nötig — regeneration läuft vollautomatisch.
 
 **Wann sinnvoll:** Projekte die `.meta-config/project.yaml` öfters ändern (neue Provider, neue Rollen, Konfiguration-Tuning).
+
+---
+
+## subagent-lifecycle: Subagent-Lifecycle-Hooks (opt-in, #1530)
+
+Ein Hook-Skript bedient drei Events, jedes per Provider-Capability einzeln
+freigeschaltet (`config/provider-capabilities.yaml`, alle Default `false`) und
+zusätzlich per Projekt-Opt-in aktiviert:
+
+```yaml
+hooks:
+  subagent-lifecycle:
+    enabled: true
+```
+
+| Event | Capability | Mechanik |
+|---|---|---|
+| `SessionStart` | `hook-session-start` | Injiziert die Pending-Tasks-Datei des Providers (`{{PENDING_TASKS_FILE}}`, z.B. `.claude/pending-tasks.md`) als `additionalContext` — nur wenn sie mindestens einen offenen `- [ ]`-Eintrag enthält, gekappt auf 20 000 Zeichen |
+| `SubagentStart` | `hook-subagent-start` | Injiziert `{{EXTENSION_DIR}}/<agent_type>-ext.md` (bzw. die eindeutige `<prefix>-<agent_type>-ext.md`) als `additionalContext`. Subagent-Erzeugung ist nicht blockierbar, nur Kontext injizierbar |
+| `SubagentStop` | `hook-subagent-stop` | DoD-Gate vor dem Hand-back: fehlt die `STATUS:`-Zeile im Abschlussbericht, gibt der Hook `{"decision": "block", "reason": ...}` aus und der Subagent läuft weiter. `stop_hook_active` verhindert eine zweite Blockade; `failed`/`blocked`/`escalate` kommen immer durch |
+
+Das Basis-Event (`SessionStart`) wird über den Header `# event_capability:`
+gated, die beiden anderen über `# extra_events:`. Ohne Opt-in bleibt die
+Registrierung unverändert (`sync.py --check` = 0 Actions). Ist der Hook
+aktiviert, aber keine seiner Capabilities gesetzt, meldet der
+Consistency-Check `hooks.enabled-but-not-registered` keinen Drift — er
+spiegelt die Registrierungs-Entscheidung des Syncs.
+
+`{{PENDING_TASKS_FILE}}` und `{{EXTENSION_DIR}}` werden beim Sync aus
+`config/ai-providers.yaml` des jeweiligen Providers eingesetzt (Hook-Skripte
+erhalten sonst keine allgemeine `{{VARIABLE}}`-Substitution).
+
+**Payload-Verhalten (defensiv):** fehlende Felder, unbekannte Events, leere
+Nachrichten oder nicht auflösbare Rollen lassen das Event durch (Exit 0); der
+Hook ist keine Security-Grenze. Unsichere `agent_type`-Werte (Pfad-Traversal,
+Plugin-scoped Namen mit `:`) und mehrdeutige Extension-Treffer injizieren
+nichts. Die volle DoD (Tests, Regressionen) ist aus einem Stop-Payload nicht
+prüfbar — das Gate erzwingt den Berichts-Contract, nicht mehr.
+
+Doc: https://code.claude.com/docs/en/hooks (abgerufen 2026-11-30).
+
+---
+
+## pre-compact-checkpoint: Checkpoint vor der Kompaktierung (opt-in, #1533)
+
+`PreCompact` läuft, bevor Claude Code eine Kompaktierung ausführt (Matcher
+`manual` = `/compact`, `auto` = Auto-Compact/Idle-Compaction). Der Hook wird nur
+registriert bei Provider-Capability `hook-pre-compact: true`
+(`config/provider-capabilities.yaml`, Default `false`) und Projekt-Opt-in:
+
+```yaml
+hooks:
+  pre-compact-checkpoint:
+    enabled: true
+```
+
+**Was gespeichert wird:** `.meta-viz/checkpoints/pre-compact/<session>.json`
+(nicht-rekursives Unterverzeichnis des Default-Checkpoint-Verzeichnisses aus
+`scripts/lib/progress_paths.py`; `AM_PRECOMPACT_CHECKPOINT_DIR` überschreibt es
+für Tests, der Projekt-Override `progress.checkpoint-dir` wird von einem Hook
+nicht gelesen). Das Unterverzeichnis ist bewusst gewählt: `CheckpointStore`
+listet Sessions über `<checkpoint-dir>/*.json` (nicht rekursiv) und
+`cleanup_old_sessions()` löscht dort alte Dateien — eine flache
+`pre-compact-<session>.json` würde als Session gelten und könnte aufgeräumt
+werden. Schema `pre-compact-checkpoint-v1`, atomar geschrieben:
+
+| Feld | Inhalt |
+|---|---|
+| `session_id`, `trigger`, `cwd`, `transcript_path`, `custom_instructions` | Identität des Kompaktierungs-Events |
+| `pending_tasks_file`, `pending_tasks` | Pending-Tasks-Datei des Providers (`{{PENDING_TASKS_FILE}}`) und ihr Inhalt, gekappt auf 20 000 Zeichen |
+| `progress_file`, `progress` | `.meta-viz/progress/current.md` und ihr Inhalt, gekappt |
+
+Eine Datei pro Session, bei jeder Kompaktierung überschrieben (der letzte Stand
+vor der Kompaktierung ist der, den ein Resume braucht).
+
+**Exit-Codes:** Exit 0 lässt die Kompaktierung laufen. Exit 2 blockiert sie
+(dokumentierter PreCompact-Vertrag); der Hook blockiert aber nur auf Wunsch:
+`AM_PRECOMPACT_BLOCK_ON_FAILURE=1`, wenn der Checkpoint nicht geschrieben werden
+kann. Ohne diese Variable lässt ein fehlgeschlagener Checkpoint die
+Kompaktierung durch (nur eine stderr-Warnung) — ein kaputter Pfad darf keine
+Session einsperren. Fehlende Bibliothek, Interpreter oder Payload-Felder: Exit 0.
+
+Doc: https://code.claude.com/docs/en/hooks (abgerufen 2026-11-30).
+
+---
+
+## config-change-guard: Settings-Reload-Guard (opt-in, #1533)
+
+`ConfigChange` ist ein decision-fähiges Event: Es läuft, wenn eine
+Settings-/Policy-/Skill-Datei sich während einer Session ändert. Exit 2 oder
+`{"decision": "block"}` überspringt den Reload; `policy_settings` kann nie
+blockiert werden. Der Hook wird nur registriert bei Provider-Capability
+`hook-config-change: true` (Default `false`) und Projekt-Opt-in:
+
+```yaml
+hooks:
+  config-change-guard:
+    enabled: true
+```
+
+Registrierung mit Matcher `project_settings`. Der Hook blockiert den Reload
+genau dann, wenn **alle** folgenden Bedingungen gelten:
+
+1. Quelle ist `project_settings` (User-/Local-/Skills-/Policy-Settings: nie),
+2. die geänderte Datei liegt im Projekt und ist lesbar,
+3. `.agent-meta-managed` listet mindestens einen Guard-Hook
+   (`repo-containment`, `orchestrator-guard`) als deployed,
+4. die Datei hat einen `hooks`-Block, registriert aber **keinen** dieser Guards
+   mehr.
+
+**Bewusst eng:** Eine fehlende Datei, ungültiges JSON, ein Nicht-Objekt, ein
+fehlender `hooks`-Block oder ein unlesbares Index lassen die Änderung durch.
+Ein falsch-positiver Block ist schlimmer als ein verpasster Fall. Der Guard
+blockiert außerdem nur den **Reload**; die Datei-Änderung selbst wird nicht
+rückgängig gemacht. Ist der Block fälschlich: Guards wieder eintragen oder die
+Hooks in `.meta-config/project.yaml` deaktivieren, `sync.py` laufen lassen und
+die Session neu starten. Grund steht nur im Debug-Log (dokumentiertes
+ConfigChange-Verhalten).
+
+Doc: https://code.claude.com/docs/en/hooks (abgerufen 2026-11-30).
+
+---
+
+## Exec-Form (`args`) für Hook-Kommandos (opt-in, #1533)
+
+Standard ist die Shell-Form: ein `command`-String, in dem jeder Pfad-Platzhalter
+quoted werden muss. Mit Provider-Capability `hook-exec-args-form: true` schreibt
+der Settings-Writer stattdessen die dokumentierte Exec-Form (`command` +
+`args`): Claude Code spawnt das Executable direkt mit dem Argument-Vektor, ohne
+Shell. Jedes `args`-Element ist damit genau ein Argument, unabhängig von
+Leerzeichen oder Sonderzeichen im Pfad.
+
+```json
+// Shell-Form (Default, byte-identisch):
+{"type": "command",
+ "command": "AM_PROJECT_DIR=\"${CLAUDE_PROJECT_DIR}\" bash \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/x.sh"}
+// Exec-Form (Opt-in):
+{"type": "command", "command": "env",
+ "args": ["AM_PROJECT_DIR=${CLAUDE_PROJECT_DIR}", "bash",
+          "${CLAUDE_PROJECT_DIR}/.claude/hooks/x.sh"]}
+```
+
+`${CLAUDE_PROJECT_DIR}` wird von Claude Code auch in jedem `args`-Element als
+reiner String ersetzt (kein Shell-Parsing); `env` erhält den
+`AM_PROJECT_DIR`-Adapter-Vertrag. Ohne Anchor: `{"command": "bash",
+"args": ["<hooks_dir>/x.sh"]}`. Der inverse Parser `parse_hook_handler` erkennt
+beide Formen (Managed-Entry-Identität), ein Re-Sync ersetzt den Eintrag also
+statt ihn zu duplizieren.
+
+Doc: https://code.claude.com/docs/en/hooks (abgerufen 2026-11-30).
+
+---
+
+## permissions.blockWritesOutsideWorkingDirectories (opt-in, #1533)
+
+Mit Provider-Capability
+`permissions-block-writes-outside-working-directories: true` merged
+`sync.py` additiv
+
+```json
+{"permissions": {"blockWritesOutsideWorkingDirectories": true}}
+```
+
+in die Settings-Datei des Providers (`settings_file`, z. B.
+`.claude/settings.json`). Additiv heißt: ein bereits vorhandener Key wird nie
+überschrieben (auch nicht `false`), ein Nicht-Objekt-Container wird nur
+gewarnt, und die Datei wird nur bei tatsächlicher Änderung neu geschrieben.
+
+Ab Claude Code v2.1.314 verweigern die Tools `Write`, `Edit` und `NotebookEdit`
+damit Schreibzugriffe außerhalb der Working Directories. Das ist eine zweite
+Schicht neben `repo-containment`, **kein Ersatz**: der Key limitiert keine
+Shell-Kommandos, MCP-Tools oder Hook-Programme.
+
+Doc: https://code.claude.com/docs/en/permissions (abgerufen 2026-11-30).
 
 ---
 

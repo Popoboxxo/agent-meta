@@ -90,6 +90,30 @@ max-parallel-agents: 4
 #   Gemini: false      # unset — normal per-role resolution applies
 
 # ============================================================
+# SUBAGENT CONTROLS (#1531)
+# ============================================================
+# Opt-in frontmatter fields for spawned subagents (Claude provider surface,
+# https://code.claude.com/docs/en/sub-agents, retrieved 2026-11-30). Each
+# mechanic needs its capability flag enabled in config/provider-capabilities.yaml
+# AND a configured value; without opt-in the render is byte-identical.
+# Role-level defaults live in config/role-defaults.yaml (max_turns, effort,
+# subagent_skills, omit_claude_md); these project maps win over them.
+#
+# max-turns-overrides: runaway protection (positive integer per role).
+# effort-overrides: cost tuning, one of low|medium|high|xhigh|max per role.
+# subagent-skills-overrides: skills to preload per role (list of skill names).
+# omit-claude-md-overrides: slim worker context per role (boolean).
+#
+# max-turns-overrides:
+#   developer: 40
+# effort-overrides:
+#   senior-developer: high
+# subagent-skills-overrides:
+#   se-architect: [adr-authoring]
+# omit-claude-md-overrides:
+#   tester: true
+
+# ============================================================
 # PROJECT-OWNED RULES (#1349)
 # ============================================================
 # `rules:` accepts two kinds of entries:

@@ -32,10 +32,15 @@ from .frontmatter import (
 from .log import SyncLog
 from .providers import (
     explicit_primary_role,
+    provider_capability_flag_enabled,
     resolve_frontmatter_strip_fields,
     resolve_provider_options,
 )
 from .repo_containment import TmpSinkError
+from .subagent_controls import (
+    CAPABILITY_KEYS,
+    subagent_control_updates,
+)
 from .tmp_paths import resolve_tmp_paths
 
 def _validate_tools_against_whitelist(
@@ -490,6 +495,13 @@ def _apply_agent_transform(
                                          is active
       inject-memory: bool
       inject-permission-mode: bool
+      inject-subagent-controls: bool  — emit the capability-gated subagent
+                                        controls (#1531: disallowedTools for
+                                        workers, maxTurns, effort, skills,
+                                        omitClaudeMd) from project config /
+                                        role-defaults; every mechanic is a
+                                        separate `subagent-*` capability flag
+                                        in config/provider-capabilities.yaml
       inject-subagent-depth: bool     — for the opencode-native mechanism, emit
                                         `subagent_depth: <required_depth>` (the
                                         capability value) so a spawned
@@ -584,6 +596,20 @@ def _apply_agent_transform(
     # is a real render and fails safe to deny (issue #1329).
     _caps_provided = provider_capabilities is not None
     _caps = (provider_capabilities or {}).get(provider) or {}
+
+    # A subagent-control opt-in on a provider whose transform declares no
+    # `inject-subagent-controls` step would be a silent no-op: say so once
+    # (warnings dedupe per message). Key-driven, no provider-name branch.
+    if (
+        not spec.get('inject-subagent-controls')
+        and any(provider_capability_flag_enabled(_caps, key) for key in CAPABILITY_KEYS)
+    ):
+        log.warning(
+            f"{provider}: subagent controls are opted in "
+            "(config/provider-capabilities.yaml) but this provider's "
+            "agent-transform declares no 'inject-subagent-controls' step — "
+            "the flags have no render effect for it"
+        )
 
     def _model_note(model: str) -> None:
         po = config.get('model-overrides', {})
@@ -850,6 +876,24 @@ def _apply_agent_transform(
         if permission_mode:
             src = 'project override' if role in config.get('permission-mode-overrides', {}) else 'meta default'
             log.note(rel, f'permissionMode: {permission_mode} (from {src})')
+
+    # --- 3b. subagent controls (issue #1531) ---
+    # Every mechanic is a separate opt-in capability flag (`subagent-*` in
+    # config/provider-capabilities.yaml, strict `is True`): an un-opted
+    # provider keeps the pre-#1531 render byte-identical. Worker
+    # classification comes from role metadata (role-defaults.yaml
+    # subagent_controls.dispatcher_roles), never a provider-name branch.
+    if spec.get('inject-subagent-controls') and _caps:
+        _updates = subagent_control_updates(
+            role, _parse_frontmatter_yaml(content), config, agent_meta_root, _caps,
+        )
+        if _updates:
+            content = _update_frontmatter_dict(content, _updates)
+            log.note(
+                rel,
+                'subagent controls: '
+                + ', '.join(f'{key}={value!r}' for key, value in sorted(_updates.items())),
+            )
 
     # --- 4. literal frontmatter updates ---
     if spec.get('extra-fields') or spec.get('read-only-extra-fields'):

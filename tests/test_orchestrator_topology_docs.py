@@ -1199,6 +1199,13 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     # mcp-role-tool-overrides) is a standalone MCP config wave, not topology.
     "mcp-role-tool-overrides",
     "spec-plan-workflow.approval",  # #1337: approval delegation
+    # #1531: subagent controls (per-role subagent frontmatter overrides:
+    # maxTurns/effort/skills/omitClaudeMd) are a standalone config wave, not
+    # the topology gate.
+    "max-turns-overrides",
+    "effort-overrides",
+    "subagent-skills-overrides",
+    "omit-claude-md-overrides",
     "progress.display",  # #1357: progress display config wave (documented defaults, not materialized)
     "rules",  # #1349: project-owned rules config wave (declarative rule sources)
     # SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07 (OMR, IC-1): the orthogonal
@@ -1387,7 +1394,7 @@ def _ac26_unexpected_paths(current_paths: set[str], frozen_paths: set[str]) -> s
     auth #1518, sync config
     family, Gemini surface profile #1411, Gemini validate allow-list #1418,
     containment scratchpad/extra roots #1415, MCP role tool overrides #1264,
-    progress display #1357),
+    subagent controls #1531, progress display #1357),
     not the topology gate, so they are exempt. Everything else that is newly
     added is AC-26 drift.
     """

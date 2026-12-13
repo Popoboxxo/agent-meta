@@ -5743,8 +5743,16 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # `agent-meta v...` stamp line in the compact gate card); slimming-golden unchanged. Digests
 # recomputed from the rebaselined fixture bytes with `_fixture_tree_sha256`
 # (7326a1ea.. -> 3ea717a8.., d85ae3ec.. -> 6a6e732d..). Log: tests/test_ac01_render_identity.py.
+# Issue #1530 (subagent-lifecycle hook): ac01-baseline re-pinned via `step_digests`
+# (e738bd70.. -> 555d9271..). Log: tests/test_ac01_render_identity.py.
+# Issue #1533 (PreCompact/ConfigChange hooks, exec-form writer, permission flag):
+# ac01-baseline re-pinned via `step_digests` (555d9271.. -> da7be496..).
+# Log: tests/test_ac01_render_identity.py.
+# Review findings on the #1530/#1531/#1533 batch (shared hook_project_root,
+# pre-compact checkpoint module/subdirectory): ac01-baseline re-pinned via
+# `step_digests` (da7be496.. -> ed061c14..). Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "e738bd7081fb21f5e011a914968b7f9ef0ac3875a3f08fa1ab74659544c2ee13",
+    "ac01-baseline": "ed061c1445c85584d1d7888a2691e7622f318d09bd50e96d57c4daaae6a9f39d",
     "slimming-golden": "5e88d5419fc033eff96f5f6c310889f43c7dc9a119d6da7ba0634d5df587ca18",
     "compact-golden": "c545d412373faee35197748e5ce454e3742952a89fab96659810d5e0bf9f176d",
 }

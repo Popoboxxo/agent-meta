@@ -3,6 +3,21 @@
 ## [Unreleased]
 
 ### Changed
+- **Subagent controls: opt-in, capability-gated worker frontmatter (#1531).**
+  Five new `config/provider-capabilities.yaml` flags (all explicit `false` on every
+  provider, so the default render stays byte-identical): `subagent-disallowed-tools-agent`
+  merges `Agent` into a worker's `disallowedTools` (technical anti-recursion; the
+  dispatcher role from `role-defaults.yaml` `subagent_controls.dispatcher_roles` is
+  exempt), `subagent-max-turns`, `subagent-effort`, `subagent-skills` and
+  `subagent-omit-claude-md` emit `maxTurns`, `effort`, `skills` and `omitClaudeMd` from
+  `project.yaml` overrides (`max-turns-overrides`, `effort-overrides`,
+  `subagent-skills-overrides`, `omit-claude-md-overrides`) or role-defaults
+  (`max_turns`, `effort`, `subagent_skills`, `omit_claude_md`) with the usual precedence
+  project > role-defaults > unset. Wired through the data-driven transform key
+  `inject-subagent-controls` on the Claude entry; no provider-name branch. Values are
+  type-validated in `--validate` and by the project schema. Docs:
+  `docs/providers/multi-provider.md`, `docs/guides/project.yaml.example`
+  (https://code.claude.com/docs/en/sub-agents, retrieved 2026-11-30).
 - **`scripts/lib/roles.py` split into focused modules (#1556).** The role module is
   now a facade: `role_config.py` (cached `role-defaults.yaml` loader with the legacy
   `roles.config.yaml`/`roles.config.json` fallbacks, role map, security-critical
@@ -112,6 +127,52 @@
   the AC-01 baseline.
 
 ### Added
+- **Claude hook mechanics: PreCompact, ConfigChange, exec-form args and the
+  write-outside-dir permission (#1533, split from #1419 audit finding 12).**
+  Four new opt-in `config/provider-capabilities.yaml` flags, each explicit
+  `false` on every provider so the default output stays byte-identical:
+  `hook-pre-compact` registers the new `pre-compact-checkpoint.sh`
+  (`PreCompact`; writes `.meta-viz/checkpoints/pre-compact/<session>.json`
+  with session identity, the provider pending-tasks file and the progress file
+  before compaction, and blocks with exit 2 only when the checkpoint cannot be
+  written AND `AM_PRECOMPACT_BLOCK_ON_FAILURE=1`), `hook-config-change`
+  registers the new `config-change-guard.sh` (`ConfigChange`, matcher
+  `project_settings`; exit 2 blocks the settings reload when a project
+  settings edit removes every managed guard registration while
+  `.agent-meta-managed` still lists repo-containment/orchestrator-guard; every
+  unknown shape fails open), `hook-exec-args-form` emits handlers as
+  `command` + `args` (exec form: `env
+  AM_PROJECT_DIR=${CLAUDE_PROJECT_DIR} bash
+  ${CLAUDE_PROJECT_DIR}/.claude/hooks/<file>.sh`) so a path placeholder needs
+  no quoting, and
+  `permissions-block-writes-outside-working-directories` additively merges
+  `permissions.blockWritesOutsideWorkingDirectories: true` into the provider
+  settings (Claude Code v2.1.314+; Write/Edit/NotebookEdit only, a second
+  layer beside repo-containment, no shell limit; an existing user value is
+  never overwritten). `parse_hook_handler` recognises both handler forms
+  (managed-entry identity, no duplicates on re-sync). Docs:
+  https://code.claude.com/docs/en/hooks and
+  https://code.claude.com/docs/en/permissions (retrieved 2026-11-30).
+- **Subagent lifecycle hooks behind provider capability flags (#1530, split from
+  #1419 audit finding 12).** New hook `subagent-lifecycle.sh` (v1.0.0) serves
+  three events, each opt-in per provider capability in
+  `config/provider-capabilities.yaml` (all default `false`):
+  `hook-session-start` (`SessionStart` injects the provider's pending-tasks file
+  as `additionalContext`, only with open `- [ ]` items, capped),
+  `hook-subagent-start` (`SubagentStart` injects the role extension
+  `<extension_dir>/<agent_type>-ext.md` or the unique
+  `<prefix>-<agent_type>-ext.md`; creation cannot be blocked, context only) and
+  `hook-subagent-stop` (`SubagentStop` emits `decision: "block"` + `reason`
+  when the hand-back report has no `STATUS:` line, so the subagent keeps
+  running; `stop_hook_active` blocks at most once, and explicit
+  failed/blocked/escalate always hand back). Hook metadata gains
+  `# event_capability:` to gate the BASE event behind a flag (the other two
+  use the existing `# extra_events:`), and hook scripts can now render
+  `{{PENDING_TASKS_FILE}}` / `{{EXTENSION_DIR}}` from `ai-providers.yaml`.
+  Defensive payload parsing: missing fields, unknown events, unsafe or
+  ambiguous `agent_type` values allow (exit 0). An un-opted provider keeps the
+  pre-#1530 registration byte-identical; `tests/test_subagent_lifecycle_hooks.py`
+  covers data invariant, gating, registration and payload behaviour.
 - **Opt-in hook events behind provider capability flags (#1529, split from #1419
   audit finding 12).** Hook metadata gains `# extra_events: Event=capability[:matcher], ...`:
   a hook opts into further event registrations only when the provider capability

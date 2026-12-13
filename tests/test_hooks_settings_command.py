@@ -20,6 +20,8 @@ if str(_SCRIPTS_DIR) not in sys.path:
 
 from lib.hooks import (  # noqa: E402
     _hook_settings_command,
+    _hook_settings_handler,
+    parse_hook_handler,
     parse_hook_settings_command,
 )
 
@@ -92,3 +94,52 @@ def test_command_runs_in_project_path_with_spaces(tmp_path):
     )
     assert res.returncode == 0, res.stderr
     assert res.stdout == str(project)
+
+
+# --- issue #1533: exec form (`command` + `args`) ----------------------------
+
+
+def test_exec_form_generator_shape():
+    assert _hook_settings_handler(
+        "x.sh", _DIR, "${CLAUDE_PROJECT_DIR}", exec_args_form=True
+    ) == {
+        "type": "command",
+        "command": "env",
+        "args": [
+            "AM_PROJECT_DIR=${CLAUDE_PROJECT_DIR}",
+            "bash",
+            "${CLAUDE_PROJECT_DIR}/.claude/hooks/x.sh",
+        ],
+    }
+
+
+@pytest.mark.parametrize("hooks_dir", [_DIR, ".claude/hooks with space"])
+@pytest.mark.parametrize("anchor", ["${CLAUDE_PROJECT_DIR}", ""])
+def test_exec_form_roundtrips_through_parser(hooks_dir, anchor):
+    handler = _hook_settings_handler("x.sh", hooks_dir, anchor, exec_args_form=True)
+    assert parse_hook_handler(handler, hooks_dir) == "x.sh"
+
+
+@pytest.mark.parametrize("handler", [
+    # foreign executable
+    {"type": "command", "command": "sh", "args": [".claude/hooks/x.sh"]},
+    # extra arguments
+    {"type": "command", "command": "bash", "args": [".claude/hooks/x.sh", "--extra"]},
+    # path outside the managed hooks dir
+    {"type": "command", "command": "bash", "args": ["/tmp/x.sh"]},
+    # non-string argument
+    {"type": "command", "command": "bash", "args": [".claude/hooks/x.sh", 1]},
+    # env without the bash executable
+    {"type": "command", "command": "env",
+     "args": ["AM_PROJECT_DIR=${CLAUDE_PROJECT_DIR}", ".claude/hooks/x.sh"]},
+    # anchor mismatch is not required to parse, but an unknown anchor prefix is foreign
+    {"type": "command", "command": "bash", "args": ["/other/.claude/hooks/x.sh"]},
+])
+def test_exec_parser_rejects_foreign_handlers(handler):
+    assert parse_hook_handler(handler, _DIR) is None
+
+
+def test_string_form_handler_still_parses():
+    assert parse_hook_handler(
+        {"type": "command", "command": _QUOTED}, _DIR
+    ) == "x.sh"

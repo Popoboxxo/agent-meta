@@ -125,6 +125,82 @@
 # carry the key explicitly as a boolean; an absent key resolves fail-safe to
 # false. Doc: https://code.claude.com/docs/en/memory (retrieved 2026-11-30).
 #
+# hook-session-start / hook-subagent-start / hook-subagent-stop (issue #1530,
+# split from #1419 audit finding 12): opt-in hook-event capabilities for the
+# subagent lifecycle hook (hooks/1-generic/subagent-lifecycle.sh), consumed by
+# scripts/lib/hooks.py -- the base event is gated by `# event_capability:`, the
+# other two by `# extra_events:` (default off, so an un-opted provider keeps
+# the pre-#1530 registration byte-identical).
+#   hook-session-start -- the harness fires SessionStart: the hook injects the
+#     provider's pending-tasks file as additionalContext (context only, no
+#     decision control).
+#   hook-subagent-start -- the harness fires SubagentStart with `agent_type`:
+#     the hook injects <extension_dir>/<agent_type>-ext.md as
+#     additionalContext (can't block creation, context only).
+#   hook-subagent-stop -- the harness fires SubagentStop with
+#     `stop_hook_active`/`last_assistant_message`: the hook's
+#     `decision: "block"` + `reason` keeps the subagent running for the DoD
+#     gate.
+# Doc: https://code.claude.com/docs/en/hooks (retrieved 2026-11-30).
+# Every registered provider MUST carry all three keys explicitly as booleans;
+# an absent key resolves fail-safe to false (same pattern as ask_user_tool).
+#
+# Subagent controls (issue #1531): opt-in frontmatter fields for spawned
+# subagents, consumed by scripts/lib/subagent_controls.py on the
+# `inject-subagent-controls` transform step. Every flag defaults to false; an
+# un-opted provider keeps the pre-#1531 agent files byte-identical.
+#   subagent-disallowed-tools-agent -- a worker agent gets `Agent` merged into
+#     its `disallowedTools` (never duplicated): technical anti-recursion
+#     instead of prompt-only. A worker is every role except
+#     role-defaults.yaml `subagent_controls.dispatcher_roles` (the entry point
+#     that legitimately dispatches, derived from role metadata, never a
+#     provider name) and except roles whose template declares `Agent` in its
+#     own `tools` list (dispatchers by declaration -- denying the tool they
+#     hold would render a contradiction).
+#   subagent-max-turns -- emit `maxTurns: <positive int>` from project.yaml
+#     `max-turns-overrides` / role-defaults `max_turns` (runaway protection).
+#   subagent-effort -- emit `effort: low|medium|high|xhigh|max` from
+#     `effort-overrides` / role-defaults `effort` (cost tuning; the available
+#     levels depend on the model).
+#   subagent-skills -- emit `skills: [<skill>, ...]` from
+#     `subagent-skills-overrides` / role-defaults `subagent_skills` (preload
+#     skill content into the subagent context).
+#   subagent-omit-claude-md -- emit `omitClaudeMd: <bool>` from
+#     `omit-claude-md-overrides` / role-defaults `omit_claude_md` (slim worker
+#     context: no user/project/local CLAUDE.md at startup).
+# Doc: https://code.claude.com/docs/en/sub-agents (retrieved 2026-11-30).
+# Every registered provider MUST carry all five keys explicitly as booleans;
+# an absent key resolves fail-safe to false (same pattern as ask_user_tool).
+#
+# hook-pre-compact / hook-config-change / hook-exec-args-form /
+# permissions-block-writes-outside-working-directories (issue #1533):
+# opt-in Claude-mechanics capabilities, consumed by scripts/lib/hooks.py (the
+# three hook keys) and scripts/lib/settings_flags.py (the permission key).
+# Default off, so an un-opted provider keeps the pre-#1533 output
+# byte-identical.
+#   hook-pre-compact -- register the PreCompact event (hooks/1-generic/
+#     pre-compact-checkpoint.sh, base event gated via `# event_capability:`).
+#     Exit code 2 blocks compaction; the hook writes a checkpoint first and
+#     only blocks when the checkpoint fails AND blocking was requested.
+#   hook-config-change -- register the ConfigChange decision event
+#     (hooks/1-generic/config-change-guard.sh). Exit 2 (or a JSON
+#     `decision: "block"`) skips the settings reload; `policy_settings`
+#     changes can never be blocked.
+#   hook-exec-args-form -- emit registered command handlers in the exec form
+#     (`command` + `args` array) instead of one shell string. Each args
+#     element is passed as one argument with no shell and no quoting, so
+#     ${CLAUDE_PROJECT_DIR} needs no quotes.
+#   permissions-block-writes-outside-working-directories -- additively merge
+#     `permissions.blockWritesOutsideWorkingDirectories: true` into the
+#     provider settings file (Claude Code v2.1.314+): the Write, Edit and
+#     NotebookEdit tools refuse writes outside the working directories. A
+#     SECOND layer beside the repo-containment hook -- it does NOT limit
+#     shell commands, MCP tools or hook programs.
+# Doc: https://code.claude.com/docs/en/hooks and
+#      https://code.claude.com/docs/en/permissions (retrieved 2026-11-30).
+# Every registered provider MUST carry all four keys explicitly as booleans;
+# an absent key resolves fail-safe to false (same pattern as ask_user_tool).
+#
 # Capability flags (SPEC-PROVIDER-AUDIT-OPENCODE-V2-2026-09-30, §2.2; AC-15 /
 # AC-24 / AC-25). Every registered provider MUST carry:
 #   skills — whether the provider receives generated skills_dir artifacts.
@@ -208,6 +284,9 @@ capabilities:
     hooks: true
     hook-post-tool-use-failure: false   # issue #1529: register PostToolUseFailure (error/is_interrupt); opt-in
     hook-file-changed: false           # issue #1529: register FileChanged (file_path/event); opt-in
+    hook-session-start: false        # issue #1530: register SessionStart (pending-tasks injection); opt-in
+    hook-subagent-start: false       # issue #1530: register SubagentStart (role-extension injection); opt-in
+    hook-subagent-stop: false        # issue #1530: register SubagentStop (DoD gate); opt-in
     commands: true
     runtime_gate: hook                  # verified PreToolUse hook contract (hook_protocol claude-code-json)
     supports-permission-deny: true  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
@@ -219,6 +298,15 @@ capabilities:
     # is a data-truthfulness fix with NO render effect (Claude render byte-identical).
     subagent-shell: true                # issue #1329/#1412: harness provides shell to spawned subagent workers (documented)
     subagent-shell-verified-state: VERIFIED-DOCS  # VERIFIED-RUNTIME only with a live harness proof (AC-1412-5)
+    subagent-disallowed-tools-agent: false  # issue #1531: workers get Agent in disallowedTools; opt-in
+    subagent-max-turns: false               # issue #1531: emit maxTurns from config; opt-in
+    subagent-effort: false                  # issue #1531: emit effort from config; opt-in
+    subagent-skills: false                  # issue #1531: emit preloaded skills from config; opt-in
+    subagent-omit-claude-md: false          # issue #1531: emit omitClaudeMd from config; opt-in
+    hook-pre-compact: false                 # issue #1533: register PreCompact (checkpoint before compaction); opt-in
+    hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
+    hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
+    permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
     route_intent_tool: false            # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: true                 # native AskUserQuestion (D7); degrades once to the relay when hidden/denied/empty
     runtime_model_override:
@@ -291,6 +379,9 @@ capabilities:
     hooks: false
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
     hook-file-changed: false           # issue #1529: no verified FileChanged contract
+    hook-session-start: false        # issue #1530: no verified SessionStart contract
+    hook-subagent-start: false       # issue #1530: no verified SubagentStart contract
+    hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract
     commands: true
     # Issue #1412: PARTIAL gate. The native permission layer blocks Main-Chat
     # writes, but there is NO delegation provenance (no agent_id/agent_type
@@ -301,6 +392,15 @@ capabilities:
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     subagent-shell: true                # issue #1329: decision (a) grant — Opencode workers get the shell tool
     subagent-shell-verified-state: VERIFIED-RUNTIME  # verified harness support for spawned workers
+    subagent-disallowed-tools-agent: false  # issue #1531: workers get Agent in disallowedTools; opt-in
+    subagent-max-turns: false               # issue #1531: emit maxTurns from config; opt-in
+    subagent-effort: false                  # issue #1531: emit effort from config; opt-in
+    subagent-skills: false                  # issue #1531: emit preloaded skills from config; opt-in
+    subagent-omit-claude-md: false          # issue #1531: emit omitClaudeMd from config; opt-in
+    hook-pre-compact: false                 # issue #1533: register PreCompact (checkpoint before compaction); opt-in
+    hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
+    hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
+    permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
     route_intent_tool: false            # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: true                 # native question tool (D7); permission-gated, degrades once to the relay
     runtime_model_override:
@@ -390,6 +490,9 @@ capabilities:
     hooks: true                    # Antigravity hooks.json contract verified (issue #674 Phase 3.1) — mirrored via hook_protocol antigravity-hooks-json + translating adapter
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract on the Antigravity surface
     hook-file-changed: false           # issue #1529: no verified FileChanged contract on the Antigravity surface
+    hook-session-start: false        # issue #1530: no verified SessionStart contract on the Antigravity surface
+    hook-subagent-start: false       # issue #1530: no verified SubagentStart contract on the Antigravity surface
+    hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract on the Antigravity surface
     commands: true                 # .gemini/commands/*.toml (commands_dir/commands_ext/commands_format in ai-providers.yaml)
     runtime_gate: hook             # verified Antigravity hooks.json contract (hook_protocol antigravity-hooks-json)
     # #1412 (IC-1412, OF-1 = B): gate per surface profile (ai-providers.yaml
@@ -414,6 +517,15 @@ capabilities:
     # writes under ~/.gemini/antigravity-cli/ (repo containment).
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
+    subagent-disallowed-tools-agent: false  # issue #1531: workers get Agent in disallowedTools; opt-in
+    subagent-max-turns: false               # issue #1531: emit maxTurns from config; opt-in
+    subagent-effort: false                  # issue #1531: emit effort from config; opt-in
+    subagent-skills: false                  # issue #1531: emit preloaded skills from config; opt-in
+    subagent-omit-claude-md: false          # issue #1531: emit omitClaudeMd from config; opt-in
+    hook-pre-compact: false                 # issue #1533: register PreCompact (checkpoint before compaction); opt-in
+    hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
+    hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
+    permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
     route_intent_tool: false       # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: true            # native ask_user (D7, gemini-cli surface); degrades once to the relay
     runtime_model_override:
@@ -508,11 +620,23 @@ capabilities:
     hooks: false
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
     hook-file-changed: false           # issue #1529: no verified FileChanged contract
+    hook-session-start: false        # issue #1530: no verified SessionStart contract
+    hook-subagent-start: false       # issue #1530: no verified SubagentStart contract
+    hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract
     commands: true
     runtime_gate: advisory
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
+    subagent-disallowed-tools-agent: false  # issue #1531: workers get Agent in disallowedTools; opt-in
+    subagent-max-turns: false               # issue #1531: emit maxTurns from config; opt-in
+    subagent-effort: false                  # issue #1531: emit effort from config; opt-in
+    subagent-skills: false                  # issue #1531: emit preloaded skills from config; opt-in
+    subagent-omit-claude-md: false          # issue #1531: emit omitClaudeMd from config; opt-in
+    hook-pre-compact: false                 # issue #1533: register PreCompact (checkpoint before compaction); opt-in
+    hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
+    hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
+    permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
     route_intent_tool: false           # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false               # no verified native question tool
     runtime_model_override:
@@ -584,11 +708,23 @@ capabilities:
     hooks: false
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
     hook-file-changed: false           # issue #1529: no verified FileChanged contract
+    hook-session-start: false        # issue #1530: no verified SessionStart contract
+    hook-subagent-start: false       # issue #1530: no verified SubagentStart contract
+    hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract
     commands: true                  # .github/prompts/*.prompt.md (VS Code / GitHub Copilot prompt files, `/name`) — issue #807, UNDERCLAIM P-6 fixed
     runtime_gate: advisory
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
+    subagent-disallowed-tools-agent: false  # issue #1531: workers get Agent in disallowedTools; opt-in
+    subagent-max-turns: false               # issue #1531: emit maxTurns from config; opt-in
+    subagent-effort: false                  # issue #1531: emit effort from config; opt-in
+    subagent-skills: false                  # issue #1531: emit preloaded skills from config; opt-in
+    subagent-omit-claude-md: false          # issue #1531: emit omitClaudeMd from config; opt-in
+    hook-pre-compact: false                 # issue #1533: register PreCompact (checkpoint before compaction); opt-in
+    hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
+    hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
+    permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
     route_intent_tool: false           # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false               # no verified native question tool
     runtime_model_override:
@@ -668,11 +804,23 @@ capabilities:
     hooks: false
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
     hook-file-changed: false           # issue #1529: no verified FileChanged contract
+    hook-session-start: false        # issue #1530: no verified SessionStart contract
+    hook-subagent-start: false       # issue #1530: no verified SubagentStart contract
+    hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract
     commands: true                  # .mammouth/commands/*.md — Mammouth (OpenCode fork) runtime binary: "Add .md files to .mammouth/commands/ for reusable prompts" (issue #807)
     runtime_gate: advisory          # hook paths configured but no verified hook_protocol (#630) — no runtime enforcement
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
+    subagent-disallowed-tools-agent: false  # issue #1531: workers get Agent in disallowedTools; opt-in
+    subagent-max-turns: false               # issue #1531: emit maxTurns from config; opt-in
+    subagent-effort: false                  # issue #1531: emit effort from config; opt-in
+    subagent-skills: false                  # issue #1531: emit preloaded skills from config; opt-in
+    subagent-omit-claude-md: false          # issue #1531: emit omitClaudeMd from config; opt-in
+    hook-pre-compact: false                 # issue #1533: register PreCompact (checkpoint before compaction); opt-in
+    hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
+    hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
+    permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
     route_intent_tool: false        # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false            # no verified native question tool
     runtime_model_override:
@@ -766,11 +914,23 @@ capabilities:
     hooks: false                      # contract verified (V1) but NOT mirrored: payload deviations vs Claude Code + hash-trust review gate (#630 pattern)
     hook-post-tool-use-failure: false   # issue #1529: the hook mirror gate is closed, so no event registration
     hook-file-changed: false           # issue #1529: the hook mirror gate is closed, so no event registration
+    hook-session-start: false        # issue #1530: the hook mirror gate is closed, so no event registration
+    hook-subagent-start: false       # issue #1530: the hook mirror gate is closed, so no event registration
+    hook-subagent-stop: false        # issue #1530: the hook mirror gate is closed, so no event registration
     commands: false                   # verified decision (issue #807): Codex custom prompts are user-global (${CODEX_HOME}/prompts) + deprecated in favor of skills; no project-scoped prompt surface (openai/codex #9848 open)
     runtime_gate: advisory            # hook contract verified but not mirrored + hash-trust gate (#630) — no runtime enforcement
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
+    subagent-disallowed-tools-agent: false  # issue #1531: workers get Agent in disallowedTools; opt-in
+    subagent-max-turns: false               # issue #1531: emit maxTurns from config; opt-in
+    subagent-effort: false                  # issue #1531: emit effort from config; opt-in
+    subagent-skills: false                  # issue #1531: emit preloaded skills from config; opt-in
+    subagent-omit-claude-md: false          # issue #1531: emit omitClaudeMd from config; opt-in
+    hook-pre-compact: false                 # issue #1533: register PreCompact (checkpoint before compaction); opt-in
+    hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
+    hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
+    permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false              # no verified native question tool
     runtime_model_override:
@@ -854,11 +1014,23 @@ capabilities:
     hooks: false                      # project-level hooks are completely ignored by the harness (V2)
     hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
     hook-file-changed: false           # issue #1529: no verified FileChanged contract
+    hook-session-start: false        # issue #1530: no verified SessionStart contract
+    hook-subagent-start: false       # issue #1530: no verified SubagentStart contract
+    hook-subagent-stop: false        # issue #1530: no verified SubagentStop contract
     commands: true                    # .zcode/commands/*.md workspace command surface (zcode.z.ai/en/docs/commands) — issue #807, UNDERCLAIM ZC-2 fixed
     runtime_gate: advisory            # project-level hooks ignored by the harness (V2) — no runtime enforcement
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
+    subagent-disallowed-tools-agent: false  # issue #1531: workers get Agent in disallowedTools; opt-in
+    subagent-max-turns: false               # issue #1531: emit maxTurns from config; opt-in
+    subagent-effort: false                  # issue #1531: emit effort from config; opt-in
+    subagent-skills: false                  # issue #1531: emit preloaded skills from config; opt-in
+    subagent-omit-claude-md: false          # issue #1531: emit omitClaudeMd from config; opt-in
+    hook-pre-compact: false                 # issue #1533: register PreCompact (checkpoint before compaction); opt-in
+    hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
+    hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
+    permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false              # no verified native question tool
     runtime_model_override:
@@ -938,11 +1110,23 @@ capabilities:
     hooks: false                      # hooks exist (20 events, V11) but only user-level ~/.kimi-code/config.toml [[hooks]] documented — no project-level hook generation (#630 pattern)
     hook-post-tool-use-failure: false   # issue #1529: no project-level hook surface, so no event registration
     hook-file-changed: false           # issue #1529: no project-level hook surface, so no event registration
+    hook-session-start: false        # issue #1530: no project-level hook surface, so no event registration
+    hook-subagent-start: false       # issue #1530: no project-level hook surface, so no event registration
+    hook-subagent-stop: false        # issue #1530: no project-level hook surface, so no event registration
     commands: false                   # verified decision (issue #807): Kimi exposes slash commands as built-ins + Active Skills (/skill:<name>), no project custom-command dir; the synced .kimi-code/skills/ tree is the command surface
     runtime_gate: advisory            # hooks exist but user-level only, no project mirror (#630) — no runtime enforcement
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     subagent-shell: false               # issue #1329: harness provides shell to spawned subagent workers; fail-safe deny
     subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
+    subagent-disallowed-tools-agent: false  # issue #1531: workers get Agent in disallowedTools; opt-in
+    subagent-max-turns: false               # issue #1531: emit maxTurns from config; opt-in
+    subagent-effort: false                  # issue #1531: emit effort from config; opt-in
+    subagent-skills: false                  # issue #1531: emit preloaded skills from config; opt-in
+    subagent-omit-claude-md: false          # issue #1531: emit omitClaudeMd from config; opt-in
+    hook-pre-compact: false                 # issue #1533: register PreCompact (checkpoint before compaction); opt-in
+    hook-config-change: false               # issue #1533: register ConfigChange (guard the settings reload); opt-in
+    hook-exec-args-form: false              # issue #1533: exec-form handler (command + args, unquoted path); opt-in
+    permissions-block-writes-outside-working-directories: false  # issue #1533: merge the permission; opt-in
     route_intent_tool: false          # no harness registers route_intent as a callable tool (conservative)
     ask_user_tool: false              # AskUserQuestion is catalog-listed only — a catalog entry is not behavioral evidence (D7/R3)
     runtime_model_override:

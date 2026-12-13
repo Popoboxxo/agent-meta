@@ -20,11 +20,12 @@ from ..hooks import (
     CLAUDE_HOOKS_DIR,
     NON_RUNTIME_HOOK_EVENTS,
     collect_hook_sources,
+    hook_event_enabled_for_provider,
+    parse_hook_handler,
     parse_hook_metadata,
-    parse_hook_settings_command,
 )
 from ..io import read_json_lenient
-from ..providers import GEMINI_CLI_HOOK_PROTOCOL
+from ..providers import GEMINI_CLI_HOOK_PROTOCOL, load_provider_capabilities
 from ..viz import viz_log_required
 from .report import Finding, Severity
 
@@ -116,6 +117,13 @@ def check_hook_enablement_consistency(
     (spec #1479, Rev. 1.5, AC-1479.6(b)): when it is false, an explicit
     ``hooks.viz-log.enabled: true`` is intentionally not registered, so this
     check must not report it.
+
+    Also excludes a hook whose every event is capability-gated off for the
+    provider (``# event_capability:`` / ``# extra_events:``, issues
+    #1529/#1530) from the *registration* check: sync_hooks registers nothing
+    there by design. With at least one flag on, a missing registration is
+    still an error. The missing-file check (#712) is never gated -- a
+    vanished script fails open no matter which events it would serve.
     """
     findings: list[Finding] = []
     platforms = config.get("platforms", [])
@@ -130,15 +138,17 @@ def check_hook_enablement_consistency(
         source_path: parse_hook_metadata(source_path.read_text(encoding="utf-8"))
         for source_path, _ in sources
     }
+    provider_capabilities = load_provider_capabilities(agent_meta_root)
 
     seen_dirs: set[Path] = set()
-    for pc in provider_config.values():
+    for provider_name, pc in provider_config.items():
         hooks_dir_rel = pc.get("hooks_dir", CLAUDE_HOOKS_DIR)
         settings_file_rel = pc.get("settings_file", ".claude/settings.json")
         target_dir = project_root / hooks_dir_rel
         if target_dir in seen_dirs or not target_dir.is_dir():
             continue
         seen_dirs.add(target_dir)
+        capabilities = provider_capabilities.get(provider_name, {})
 
         managed_index = target_dir / ".agent-meta-managed"
         if not managed_index.is_file():
@@ -172,10 +182,13 @@ def check_hook_enablement_consistency(
             ) is True  # same rule as hooks.sync_hooks (#1155)
             if not should_be_active:
                 continue
-
             deployed = target_dir / output_name
             rel_deployed = str(deployed.relative_to(project_root))
             if not deployed.is_file():
+                # #712 is NOT capability-gated: an enabled hook whose script is
+                # gone fails open regardless of whether its event would be
+                # registered -- the guard is listed in the managed index and
+                # any tool call it should guard goes through unguarded.
                 findings.append(Finding(
                     Severity.ERROR,
                     "hooks.enabled-but-missing-file",
@@ -186,7 +199,15 @@ def check_hook_enablement_consistency(
                     "goes through UNGUARDED (issue #712).",
                     "python scripts/sync.py",
                 ))
-            elif hook_stem not in registered:
+                continue
+            # Capability-gated events (issues #1529/#1530): when every event of
+            # this hook is gated off for this provider, sync_hooks registers
+            # nothing by design -- not drift. With a flag on, a missing
+            # registration is still reported below. Only the registration half
+            # is gated; the missing-file check above always runs.
+            if not hook_event_enabled_for_provider(meta, capabilities):
+                continue
+            if hook_stem not in registered:
                 findings.append(Finding(
                     Severity.ERROR,
                     "hooks.enabled-but-not-registered",
@@ -272,9 +293,7 @@ def _stems_from_event_entries(event_entries_by_event: Mapping, hooks_dir_rel: st
             for h in entry.get("hooks", []):
                 if not isinstance(h, dict):
                     continue
-                filename = parse_hook_settings_command(
-                    str(h.get("command", "")), hooks_dir_rel
-                )
+                filename = parse_hook_handler(h, hooks_dir_rel)
                 if filename:
                     stems.add(Path(filename).stem)
     return stems

@@ -122,6 +122,39 @@ Degradationsregeln:
   das Feld auf `false` und nennt die Einschränkung im Fragetext; `null` wird versucht und bei
   Tool-Fehler einmal degradiert.
 
+### Subagent-Controls (#1531)
+
+Opt-in Frontmatter-Felder für gespawnte Subagenten, dokumentiert unter
+https://code.claude.com/docs/en/sub-agents (retrieved 2026-11-30). Jede Mechanik
+hat ihr eigenes Capability-Flag in `config/provider-capabilities.yaml` (Default
+`false`); ohne Opt-in bleibt der Agent-Render byte-identisch. Werte kommen pro
+Rolle aus `project.yaml`-Overrides oder `role-defaults.yaml` mit der üblichen
+Präzedenz: Projekt-Override > Role-Default > nicht gesetzt.
+
+| Flag | Feld | Mechanik |
+|---|---|---|
+| `subagent-disallowed-tools-agent` | `disallowedTools` | Worker bekommen `Agent` gemerged (technische Anti-Recursion statt Prompt-only), ohne Duplikate |
+| `subagent-max-turns` | `maxTurns` | Runaway-Schutz: maximale agentische Turns (positive Ganzzahl) |
+| `subagent-effort` | `effort` | Kosten-Tuning: `low` \| `medium` \| `high` \| `xhigh` \| `max` (verfügbare Stufen sind modellabhängig) |
+| `subagent-skills` | `skills` | Skill-Inhalte beim Start in den Subagenten-Kontext preloaden |
+| `subagent-omit-claude-md` | `omitClaudeMd` | Schlanker Worker-Kontext: kein User-/Projekt-/lokales `CLAUDE.md` beim Start |
+
+Projekt-Keys (Schema in `config/project-config.schema.json`): `max-turns-overrides`,
+`effort-overrides`, `subagent-skills-overrides`, `omit-claude-md-overrides` — je
+Rolle → Wert. Role-Defaults: `max_turns`, `effort`, `subagent_skills`,
+`omit_claude_md`.
+
+**Worker-Klassifikation** (nur für `disallowedTools: Agent`): ein Worker ist jede
+Rolle außer denen in `role-defaults.yaml::subagent_controls.dispatcher_roles`
+(dem Entry-Point, der legitim delegiert) **und** außer Rollen, deren Template
+`Agent` selbst in `tools` deklariert (sie delegieren per Deklaration; ihnen das
+Tool zu verbieten ergäbe einen widersprüchlichen Render). Das ist
+Rollen-Metadaten, nie ein Provider-Name; ohne diese Metadaten ist die Mechanik
+inert (fail-safe, damit der Entry-Point nie sein Dispatch-Tool verliert). Der
+Step hängt am transform-Key `inject-subagent-controls`
+(`config/ai-providers.yaml`) plus dem jeweiligen Capability-Flag; nur ein
+echtes Bool `true` aktiviert.
+
 ### Claude Code
 
 Vollständiger Output — keine Einschränkungen:

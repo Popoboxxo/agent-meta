@@ -139,6 +139,11 @@ providers:
       model-note-flat: true
       inject-memory: true
       inject-permission-mode: true
+      # #1531: capability-gated subagent frontmatter controls (disallowedTools
+      # for workers, maxTurns, effort, skills, omitClaudeMd). Each mechanic is
+      # a `subagent-*` flag in config/provider-capabilities.yaml; all default
+      # off, so the render stays byte-identical without opt-in.
+      inject-subagent-controls: true
       tools: keep
       tools-format: keep
       tool-name-map: {}
