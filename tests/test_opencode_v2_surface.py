@@ -5751,8 +5751,15 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # Review findings on the #1530/#1531/#1533 batch (shared hook_project_root,
 # pre-compact checkpoint module/subdirectory): ac01-baseline re-pinned via
 # `step_digests` (da7be496.. -> ed061c14..). Log: tests/test_ac01_render_identity.py.
+# Issue #1535 (Antigravity mechanics, adapter v1.4.0): only
+# hooks/1-generic/antigravity-json-adapter.sh changed (Stop block verdict ->
+# `decision: continue` with `continuationActive` -> `stop_hook_active`;
+# SessionStart context -> `injectSteps`). Protocol-scoped to
+# `antigravity-hooks-json`, so exactly one deployed copy moved:
+# `Gemini/.agents/hooks/antigravity-json-adapter.sh`. ac01-baseline re-pinned via
+# `step_digests` (ed061c14.. -> 601abced..). Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "ed061c1445c85584d1d7888a2691e7622f318d09bd50e96d57c4daaae6a9f39d",
+    "ac01-baseline": "601abced742c0f3ddf56f554f1d13b77feed071cad055728aef6677dfe1841fd",
     "slimming-golden": "5e88d5419fc033eff96f5f6c310889f43c7dc9a119d6da7ba0634d5df587ca18",
     "compact-golden": "c545d412373faee35197748e5ce454e3742952a89fab96659810d5e0bf9f176d",
 }

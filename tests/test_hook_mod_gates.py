@@ -66,6 +66,22 @@ _INLINE_PY_ALLOWLIST = {
         "the input, so a module would add a deployment dependency without "
         "sharing logic.",
     ),
+    # antigravity-json-adapter.sh v1.4.0 (#1535): two self-contained verdict
+    # translators at the Antigravity <-> Claude contract boundary.
+    ("antigravity-json-adapter.sh", r"\$_TARGET_EXIT"): (
+        '"$_TARGET_EXIT" <<\'PY\'',
+        "v1.4.0 (#1535): self-contained Stop verdict translator (block "
+        "verdict from exit 2 + stderr or the Claude decision JSON -> "
+        "Antigravity's continue decision); it only reads the two temp files "
+        "and shares no logic with the shell branch that selects it.",
+    ),
+    ("antigravity-json-adapter.sh", r'"\$PY" - "\$_OUT_FILE" <<'): (
+        '"$_OUT_FILE" <<\'PY\'',
+        "v1.4.0 (#1535): self-contained SessionStart context translator "
+        "(hookSpecificOutput.additionalContext or plain stdout -> "
+        "injectSteps systemMessage); a module would add a deployment "
+        "dependency for a single verdict shape.",
+    ),
 }
 
 

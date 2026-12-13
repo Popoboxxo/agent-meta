@@ -1,8 +1,8 @@
 #!/bin/bash
 # antigravity-json-adapter — Antigravity <-> Claude Code hook-contract adapter
-# version: 1.3.1
+# version: 1.4.0
 # hook_protocol: antigravity-hooks-json
-# changelog: 1.3.1: issue #1416 (9f) -- header lists the current Antigravity decision values with date; comment-only, behaviour unchanged. 1.3.0: issue #1251 -- discard inherited AM_PROJECT_DIR and derive the provider-neutral project anchor solely from the deployed adapter path (bounded 64-level walk to .meta-config/); payload cwd/workspacePaths never select the root
+# changelog: 1.4.0: issue #1535 -- Stop and SessionStart verdict translation (Stop: exit 2 / {"decision": "block"} -> {"decision": "continue", "reason"}; SessionStart: additionalContext / plain stdout -> injectSteps systemMessage) and Stop payload mapping continuationActive -> stop_hook_active; every other event keeps the empty-stdout contract. 1.3.1: issue #1416 (9f) -- header lists the current Antigravity decision values with date; comment-only, behaviour unchanged. 1.3.0: issue #1251 -- discard inherited AM_PROJECT_DIR and derive the provider-neutral project anchor solely from the deployed adapter path (bounded 64-level walk to .meta-config/); payload cwd/workspacePaths never select the root
 # description: Translates Google Antigravity's verified hook contract (hooks.json) to the Claude Code contract hooks/1-generic/*.sh are written against (issue #674 Phase 3.1)
 #
 # NOT a hook itself — no `# hook:`/`# event:` header, so scripts/lib/hooks.py
@@ -45,6 +45,20 @@
 #     (empty stdout = no hook opinion; it deliberately does NOT emit
 #     {"decision": "allow"} — that would auto-allow and bypass Antigravity's
 #     own permission prompts).
+#   * Stop (issue #1535): a target block verdict (exit 2 with stderr, or the
+#     Claude-contract JSON {"decision": "block", "reason": ...} on stdout) is
+#     translated to Antigravity's {"decision": "continue", "reason": ...},
+#     which re-enters the execution loop. The payload field
+#     `continuationActive` is mapped to the Claude-contract `stop_hook_active`
+#     so the target's own loop guard keeps working; no verdict -> no output.
+#   * SessionStart (issue #1535): the target's context output
+#     (hookSpecificOutput.additionalContext JSON, or plain stdout, both added
+#     to the session context in the Claude contract) is translated to
+#     Antigravity's {"injectSteps": [{"systemMessage": {"systemMessage": ...}}]}.
+#   * PreInvocation/PostInvocation (issue #1535): no output is emitted. Their
+#     Antigravity contract carries injectSteps/terminationBehavior, which the
+#     Claude-contract targets never produce; a target's stdout stays
+#     suppressed like on every non-translated event.
 #
 # Known limitation (P6 real-repo test, issue #674): the AGY runtime's exact
 # command-execution semantics (argv-split vs. literal path) are documented
@@ -162,6 +176,17 @@ out['hookEventName'] = event
 out['tool_name'] = TOOL_MAP.get(raw_name, raw_name)
 out['tool_input'] = tool_input
 out['cwd'] = cwd
+# Stop (issue #1535): Antigravity names the loop guard `continuationActive`,
+# the Claude contract the target hooks are written against names it
+# `stop_hook_active`. Map it (boolean, tolerant of the string forms) so a
+# target's own guard keeps working.
+if 'continuationActive' in d and 'stop_hook_active' not in out:
+    _cont = d.get('continuationActive')
+    if isinstance(_cont, str):
+        _cont = _cont.strip().lower() in ('1', 'true', 'yes')
+    else:
+        _cont = bool(_cont)
+    out['stop_hook_active'] = _cont
 json.dump(out, sys.stdout)
 ")
 _TRANSLATE_RC=$?
@@ -192,11 +217,13 @@ except Exception:
 " 2>/dev/null)
 
 # --- Run the real hook with the translated payload ------------------------
-# Target stdout is ALWAYS suppressed (Antigravity would parse it as the
-# decision JSON); stderr is captured for the deny reason.
+# Target stdout is captured (never passed through unfiltered: Antigravity
+# would parse it as the decision JSON). Only the translated verdicts below
+# reach Antigravity's stdout; on every other event the capture is discarded.
 _ERR_FILE=$(mktemp)
-trap 'rm -f "$_ERR_FILE"' EXIT
-printf '%s' "$TRANSLATED" | bash "$TARGET" >/dev/null 2>"$_ERR_FILE"
+_OUT_FILE=$(mktemp)
+trap 'rm -f "$_ERR_FILE" "$_OUT_FILE"' EXIT
+printf '%s' "$TRANSLATED" | bash "$TARGET" >"$_OUT_FILE" 2>"$_ERR_FILE"
 _TARGET_EXIT=$?
 
 # --- Translate the target's verdict back to the AGY contract --------------
@@ -212,6 +239,71 @@ print(json.dumps({'decision': 'deny', 'reason': reason}))
 " < "$_ERR_FILE"
     exit 0
   fi
+fi
+
+# --- Stop: block verdict -> continue decision (issue #1535) ---------------
+# Antigravity's Stop hook re-enters the loop with {"decision": "continue",
+# "reason": ...}; the Claude contract expresses the same intent as exit 2 +
+# stderr or {"decision": "block", "reason": ...} on stdout. Only a real block
+# verdict is translated -- otherwise nothing is emitted (no decision key
+# means "allow the stop").
+if [ "$EVENT" = "Stop" ]; then
+  "$PY" - "$_OUT_FILE" "$_ERR_FILE" "$_TARGET_EXIT" <<'PY'
+import json, sys
+out_path, err_path, exit_code = sys.argv[1], sys.argv[2], sys.argv[3]
+reason = None
+if exit_code == "2":
+    try:
+        with open(err_path, encoding="utf-8", errors="replace") as fh:
+            reason = fh.read().strip()
+    except OSError:
+        reason = ""
+    reason = reason or "blocked by agent-meta hook"
+else:
+    try:
+        with open(out_path, encoding="utf-8", errors="replace") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        data = None
+    if isinstance(data, dict) and data.get("decision") == "block":
+        reason = str(data.get("reason") or "blocked by agent-meta hook")
+if reason is not None:
+    print(json.dumps({"decision": "continue", "reason": reason}))
+PY
+  exit 0
+fi
+
+# --- SessionStart: context output -> injectSteps (issue #1535) -----------
+# Antigravity injects `injectSteps` at session start; the Claude contract adds
+# hookSpecificOutput.additionalContext (or plain stdout) to the context. Both
+# forms are translated into the documented systemMessage step.
+if [ "$EVENT" = "SessionStart" ]; then
+  "$PY" - "$_OUT_FILE" <<'PY'
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8", errors="replace") as fh:
+        raw = fh.read().strip()
+except OSError:
+    raw = ""
+if not raw:
+    sys.exit(0)
+try:
+    data = json.loads(raw)
+except ValueError:
+    data = None
+text = ""
+if isinstance(data, dict):
+    specific = data.get("hookSpecificOutput")
+    if isinstance(specific, dict):
+        text = str(specific.get("additionalContext") or "")
+    if not text:
+        text = str(data.get("additionalContext") or "")
+elif data is None:
+    text = raw  # plain stdout is context in the Claude contract
+if text:
+    print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]}))
+PY
+  exit 0
 fi
 
 exit 0

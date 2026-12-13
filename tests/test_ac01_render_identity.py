@@ -1467,6 +1467,18 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``_FIXTURE_TREES['ac01-baseline']`` re-pinned via ``step_digests``
   (``da7be496..`` -> ``ed061c14..``). ``AC01_EXCEPTIONS`` is NOT extended.
 
+- Issue #1535 (Antigravity mechanics, adapter v1.4.0): only
+  ``hooks/1-generic/antigravity-json-adapter.sh`` changed (Stop block verdict ->
+  ``decision: continue`` with ``continuationActive`` -> ``stop_hook_active``;
+  SessionStart context -> ``injectSteps``). It is protocol-scoped to
+  ``antigravity-hooks-json``, so exactly one deployed copy moved:
+  ``Gemini/.agents/hooks/antigravity-json-adapter.sh``. **1 hash changed; 0
+  added/removed.** Registration artifacts are unchanged (all seven new
+  capability flags default ``false``; ``SessionStart`` joins the flat handler
+  shape, the new events register nothing without opt-in).
+  ``_FIXTURE_TREES['ac01-baseline']`` re-pinned via ``step_digests``
+  (``ed061c14..`` -> ``601abced..``). ``AC01_EXCEPTIONS`` is NOT extended.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

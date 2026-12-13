@@ -317,6 +317,7 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
     )
     from lib.rules import sync_rules, sync_speech_mode
     from lib.runtime_gate import sync_runtime_gate_plugins
+    from lib.plugin_export import sync_plugin_export
     from lib.skills import sync_external_skills_for_provider
 
     # IC-17/IC-18: one ActiveSet for the test-repo sync, shared by every consumer.
@@ -395,6 +396,12 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
                 agent_meta_root, test_repo_path, config, log, dry_run,
                 provider, provider_config,
             )
+        # Issue #1535: same capability-gated plugin-manifest export as the
+        # production stage (default off -> no output change).
+        sync_plugin_export(
+            test_repo_path, config, pc, caps, log, dry_run,
+            agent_meta_root=agent_meta_root,
+        )
         if provider_runtime_gate_tier(pc, caps) == "permission":
             sync_runtime_gate(
                 test_repo_path, config, provider, provider_config,

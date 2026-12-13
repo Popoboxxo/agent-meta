@@ -245,6 +245,10 @@
             "inject"
           ],
           "description": "inject = append the resolved dispatch_tool (surface view: profile > provider-capabilities.yaml) to the tools of the primary role (#1395); decoupled from subagents-allowlist."
+        },
+        "antigravity-frontmatter": {
+          "type": "boolean",
+          "description": "Emit the capability-gated Antigravity subagent frontmatter fields (mainAgent, subagent, commandExecutionPolicy) from provider-options.<P>.subagent-fields.<role> (#1535). Set only by the antigravity surface profile; absent = no emission."
         }
       }
     },

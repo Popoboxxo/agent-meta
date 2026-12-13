@@ -36,6 +36,7 @@ from .rules import provider_opts_skip, resolve_rules
 from .skill_channel import (
     cleanup_stale_skill_channel_rules,
     provider_supports_skill_channel,
+    skill_discovery_fields,
     write_skill_channel_managed_index,
     write_skill_channel_rule,
 )
@@ -371,6 +372,10 @@ def generate_mcp_artifacts(
 
     pc = provider_config.get(provider, {})
     rule_options = resolve_rules(config, agent_meta_root)
+    # Issue #1534: capability-gated SKILL.md discovery fields, resolved once.
+    skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
+        agent_meta_root, config, provider, log,
+    )
     supports_skill_channel = provider_supports_skill_channel(provider, pc)
     skills_dir_rel = pc.get("skills_dir")
     skills_target_dir = (
@@ -434,6 +439,8 @@ def generate_mcp_artifacts(
                 write_skill_channel_rule(
                     rule_stem, content, opts, skills_target_dir, project_root,
                     log, dry_run, src_label,
+                    metadata=skill_metadata,
+                    disable_model_invocation=skill_disable_model_invocation,
                 )
                 continue
 
@@ -478,6 +485,8 @@ def generate_mcp_artifacts(
                 rule_stem, _generate_rule_content(server_name, server_def),
                 opts, embedded_rules_channel_dir, project_root, log, dry_run,
                 f"mcp-registry/{server_name}",
+                metadata=skill_metadata,
+                disable_model_invocation=skill_disable_model_invocation,
             )
 
     # Skill-channel stale-cleanup + managed-index merge — covers BOTH the

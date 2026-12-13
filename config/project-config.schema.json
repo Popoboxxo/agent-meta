@@ -1146,6 +1146,37 @@
                 null
               ],
               "description": "Surface profile (#1411, ADR-B): selects one entry of ai-providers.yaml Gemini surface-profiles (paths, tool vocabulary, dispatch tool). gemini-cli = .gemini/* CLI surface, antigravity = .agents/* surface (agent-discovery: true). The profile wins over a conflicting agent-discovery set here (--validate reports the conflict). An undeclared value fails the sync. Default: unset or null = legacy default output, unchanged until the #860 runtime probe."
+            },
+            "subagent-fields": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "mainAgent": {
+                    "type": "boolean",
+                    "description": "Antigravity-Frontmatter mainAgent (nur mit Capability antigravity-agent-main-agent und Profil antigravity)."
+                  },
+                  "subagent": {
+                    "type": "boolean",
+                    "description": "Antigravity-Frontmatter subagent (nur mit Capability antigravity-agent-subagent und Profil antigravity)."
+                  },
+                  "commandExecutionPolicy": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "auto",
+                      "eager",
+                      "sandbox"
+                    ],
+                    "description": "Antigravity-Frontmatter commandExecutionPolicy (nur mit Capability antigravity-agent-command-execution-policy und Profil antigravity)."
+                  }
+                }
+              },
+              "description": "Rolle -> dokumentierte Antigravity-Subagent-Frontmatter-Felder (mainAgent, subagent, commandExecutionPolicy); jedes Feld einzeln capability-gated und nur im Surface-Profil antigravity emittiert."
             }
           }
         },
@@ -1248,6 +1279,70 @@
             "cli": {
               "type": "object",
               "description": "v2: Inhalt von cli.json (Passthrough). Fehlt der Key, wird keine cli.json geschrieben."
+            },
+            "instructions": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "v2: Top-Level-Key instructions in opencode.json (Dateien, Globs oder HTTP(S)-URLs). Wirkt nur mit der Capability opencode-config-instructions. Default: nicht gesetzt (Key wird nicht verwaltet)."
+            },
+            "agent-frontmatter": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "hidden": {
+                    "type": "boolean",
+                    "description": "Agent-Frontmatter hidden (nur mit Capability opencode-agent-hidden)."
+                  },
+                  "color": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "description": "Agent-Frontmatter color als sechsstelliger Hex-Wert (nur mit Capability opencode-agent-color)."
+                  },
+                  "steps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Agent-Frontmatter steps (nur mit Capability opencode-agent-steps)."
+                  }
+                }
+              },
+              "description": "v2: Rolle -> zusaetzliche Agent-Frontmatter-Felder (hidden, color, steps); jedes Feld einzeln capability-gated."
+            },
+            "command-frontmatter": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "subagent": {
+                    "type": "boolean",
+                    "description": "Command-Frontmatter subagent (nur mit Capability opencode-command-subagent)."
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Command-Frontmatter model inkl. optionalem #variant-Suffix (nur mit Capability opencode-command-model-variant)."
+                  }
+                }
+              },
+              "description": "Command-Stem -> zusaetzliche Command-Frontmatter-Felder (subagent, model#variant); jedes Feld einzeln capability-gated."
+            },
+            "skill-autoinvoke": {
+              "type": "boolean",
+              "description": "SKILL.md metadata.opencode/autoinvoke (nur mit Capability opencode-skill-autoinvoke-metadata). false nimmt den Skill aus der Modell-Liste, per ID bleibt er ladbar."
+            },
+            "skill-disable-model-invocation": {
+              "type": "boolean",
+              "description": "SKILL.md disable-model-invocation (nur mit Capability opencode-skill-disable-model-invocation)."
             }
           }
         },
@@ -1596,6 +1691,11 @@
                 "disabled": {
                   "type": "boolean",
                   "description": "Deactivate this MCP server for the opencode v2 surface. Absence means active."
+                },
+                "protocol": {
+                  "type": "string",
+                  "enum": ["auto", "legacy", "2026-07-28"],
+                  "description": "MCP protocol negotiation for the server (opencode v2, emitted only with the opencode-mcp-protocol capability). `auto` probes the 2026-07-28 revision and falls back, `legacy` skips the probe, `2026-07-28` requires it. Absence keeps the harness default."
                 }
               }
             },
@@ -1740,6 +1840,11 @@
                     "disabled": {
                       "type": "boolean",
                       "description": "Deactivate this MCP server for the opencode v2 surface. Absence means active."
+                    },
+                    "protocol": {
+                      "type": "string",
+                      "enum": ["auto", "legacy", "2026-07-28"],
+                      "description": "MCP protocol negotiation for the server (opencode v2, emitted only with the opencode-mcp-protocol capability). `auto` probes the 2026-07-28 revision and falls back, `legacy` skips the probe, `2026-07-28` requires it. Absence keeps the harness default."
                     }
                   }
                 },

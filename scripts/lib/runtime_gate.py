@@ -179,8 +179,49 @@ def _plugin_agent_allowlist(agent_meta_root: Path) -> List[str]:
     return sorted(allowed)
 
 
+#: Opt-in hook registrations of the generated v2 runtime-gate plugin (issue
+#: #1534): capability flag -> JS statements appended to ``setup``. Every
+#: snippet is an OBSERVE-ONLY logger: it never mutates the event, never blocks
+#: and never changes MODE/STRICT. Data only -- adding a documented hook is one
+#: entry plus its capability key, never a provider-name branch.
+_OPTIONAL_HOOK_SNIPPETS: Dict[str, str] = {
+    "opencode-plugin-hook-execute-after": (
+        '    await ctx.tool.hook("execute.after", async (event) => {\n'
+        '      const status = event && typeof event.status === "string" ? event.status : "unknown";\n'
+        '      console.debug(`${MARKER} observe hook=execute.after status=${status}`);\n'
+        '    });\n'
+    ),
+    "opencode-plugin-hook-shell-create-before": (
+        '    await ctx.shell.hook("create.before", async (event) => {\n'
+        '      // First token only: a full command line can carry secrets.\n'
+        '      const command = event && typeof event.command === "string" ? event.command.split(/\\s+/)[0] : "";\n'
+        '      console.debug(`${MARKER} observe hook=shell.create.before command=${command}`);\n'
+        '    });\n'
+    ),
+    "opencode-plugin-hook-session-compaction": (
+        '    await ctx.session.hook("compaction", async () => {\n'
+        '      console.debug(`${MARKER} observe hook=session.compaction`);\n'
+        '    });\n'
+    ),
+    "opencode-plugin-hook-session-context": (
+        '    await ctx.session.hook("context", async (event) => {\n'
+        '      const count = event && Array.isArray(event.messages) ? event.messages.length : 0;\n'
+        '      console.debug(`${MARKER} observe hook=session.context messages=${count}`);\n'
+        '    });\n'
+    ),
+    "opencode-plugin-hook-session-prompt": (
+        '    await ctx.session.hook("prompt", async (event) => {\n'
+        '      const text = event && event.prompt && typeof event.prompt.text === "string" ? event.prompt.text : "";\n'
+        '      // Length only: prompt text can carry secrets.\n'
+        '      console.debug(`${MARKER} observe hook=session.prompt textLength=${text.length}`);\n'
+        '    });\n'
+    ),
+}
+
+
 def _render_plugin_template(
-    template_text: str, mode: str, allowlist: List[str], strict: str = "false"
+    template_text: str, mode: str, allowlist: List[str], strict: str = "false",
+    optional_hooks: Optional[dict] = None,
 ) -> str:
     """Substitute the sync-time-baked constants into the plugin template.
 
@@ -188,11 +229,30 @@ def _render_plugin_template(
     behaviour-neutral: the enforce path is P6-gated. The parameter exists only
     so tests can render the enforce+strict variant without changing the baked
     default.
+
+    ``optional_hooks`` is the provider's scoped capability record (as resolved
+    by :func:`_scoped_capabilities` in :func:`sync_runtime_gate_plugins`; the
+    full ``provider-capabilities.yaml`` registry is not scoped here). Every flag
+    of :data:`_OPTIONAL_HOOK_SNIPPETS` that is a real bool ``true`` appends its
+    observe-only hook registration; with no flag set the
+    ``{{RUNTIME_GATE_PLUGIN_EXTRA_HOOKS}}`` placeholder is replaced by the
+    empty string, so the rendered artifact is byte-identical to the
+    pre-#1534 output.
     """
+    # Lazy import: ``providers`` imports this module at its top, so a
+    # module-level import would cycle.
+    from .providers import provider_capability_flag_enabled
+
+    extra_hooks = "".join(
+        snippet
+        for flag, snippet in _OPTIONAL_HOOK_SNIPPETS.items()
+        if provider_capability_flag_enabled(optional_hooks, flag)
+    )
     return (
         template_text.replace("{{RUNTIME_GATE_PLUGIN_MODE}}", mode)
         .replace("{{RUNTIME_GATE_PLUGIN_STRICT}}", strict)
         .replace("{{RUNTIME_GATE_PLUGIN_AGENT_ALLOWLIST}}", json.dumps(allowlist))
+        .replace("{{RUNTIME_GATE_PLUGIN_EXTRA_HOOKS}}", extra_hooks)
     )
 
 
@@ -207,6 +267,20 @@ def _read_managed_index(path: Path) -> Set[str]:
     }
 
 
+def _scoped_capabilities(capabilities: Optional[dict], provider: str) -> dict:
+    """The per-provider capability record out of a registry or a single entry.
+
+    Same tolerance as ``isolation._capabilities_for``: callers pass either the
+    full ``provider-capabilities.yaml`` registry or one provider record.
+    """
+    if not isinstance(capabilities, dict):
+        return {}
+    scoped = capabilities.get(provider)
+    if isinstance(scoped, dict):
+        return scoped
+    return capabilities
+
+
 def sync_runtime_gate_plugins(
     agent_meta_root: Path,
     project_root: Path,
@@ -215,6 +289,7 @@ def sync_runtime_gate_plugins(
     dry_run: bool,
     provider: str,
     provider_config: Optional[dict] = None,
+    provider_capabilities: Optional[dict] = None,
 ) -> None:
     """Deploy the provider-native gate artifact, capability-gated (IC-08).
 
@@ -233,6 +308,11 @@ def sync_runtime_gate_plugins(
     template logs a warning and writes nothing — never silent, never a crash.
     ``dry_run`` never writes. Provider-agnostic: only config keys and the
     resolver are used, never a provider literal.
+
+    ``provider_capabilities`` is the capability registry (or this provider's
+    record). Its ``opencode-plugin-hook-*`` flags opt the generated v2 plugin
+    into extra observe-only hook registrations (issue #1534); with none set the
+    artifact is byte-identical to the pre-#1534 render.
     """
     pc = (provider_config or {}).get(provider, {}) if isinstance(provider_config, dict) else {}
     if not isinstance(pc, dict):
@@ -282,6 +362,9 @@ def sync_runtime_gate_plugins(
                     template_path.read_text(encoding="utf-8"),
                     _baked_plugin_mode(),
                     _plugin_agent_allowlist(agent_meta_root),
+                    optional_hooks=_scoped_capabilities(
+                        provider_capabilities, provider,
+                    ),
                 )
                 target_path = safe_path(target_dir, output_name)
                 now_managed.add(output_name)

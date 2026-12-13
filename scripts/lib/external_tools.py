@@ -47,6 +47,7 @@ from .rules import resolve_rules
 from .skill_channel import (
     cleanup_stale_skill_channel_rules,
     provider_supports_skill_channel,
+    skill_discovery_fields,
     write_skill_channel_managed_index,
     write_skill_channel_rule,
 )
@@ -257,6 +258,10 @@ def generate_external_tool_artifacts(
     # --- Rule file generation (only for providers that use rule files) ---
     pc = provider_config.get(provider, {})
     rule_options = resolve_rules(config, agent_meta_root)
+    # Issue #1534: capability-gated SKILL.md discovery fields, resolved once.
+    skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
+        agent_meta_root, config, provider, log,
+    )
     supports_skill_channel = provider_supports_skill_channel(provider, pc)
     skills_dir_rel = pc.get("skills_dir")
     skills_target_dir = (
@@ -322,6 +327,8 @@ def generate_external_tool_artifacts(
                 write_skill_channel_rule(
                     rule_stem, content, opts, skills_target_dir, project_root,
                     log, dry_run, src_label,
+                    metadata=skill_metadata,
+                    disable_model_invocation=skill_disable_model_invocation,
                 )
                 continue
 
@@ -368,6 +375,8 @@ def generate_external_tool_artifacts(
                 _generate_tool_rule_content(tool_name, tool_def, pc, project_root),
                 opts, embedded_rules_channel_dir, project_root,
                 log, dry_run, f"external-tools-registry/{tool_name}",
+                metadata=skill_metadata,
+                disable_model_invocation=skill_disable_model_invocation,
             )
 
     # Skill-channel stale-cleanup + managed-index merge — covers BOTH the

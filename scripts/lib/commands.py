@@ -273,6 +273,106 @@ def _backup_project_owned_command(
     )
 
 
+#: Command frontmatter option -> its capability flag (issue #1534). Data only:
+#: each documented command mechanic is gated by its own flag, never by a
+#: provider name.
+_COMMAND_OPTION_FLAGS = {
+    "subagent": "opencode-command-subagent",
+    "model": "opencode-command-model-variant",
+}
+
+
+def _set_frontmatter_field(content: str, field: str, value: str) -> str:
+    """Set ``field: value`` in an existing frontmatter block (add or replace).
+
+    A document without frontmatter is returned unchanged: injecting a block
+    would change the command's body/prompt split, so the caller warns instead.
+    The closing fence always starts on its own line -- a replacement must not
+    glue the value to ``---`` (``model: p/m2---``).
+    """
+    fm_block, body = _split_frontmatter(content)
+    if not fm_block:
+        return content
+    inner = fm_block[3:-4]  # strip surrounding '---'/'\n---' fences
+    pattern = re.compile(rf"^{re.escape(field)}:.*$", re.MULTILINE)
+    line = f"{field}: {value}"
+    if pattern.search(inner):
+        inner = pattern.sub(line, inner, count=1)
+    else:
+        inner = inner.rstrip("\n") + f"\n{line}\n"
+    return "---" + inner + ("" if inner.endswith("\n") else "\n") + "---" + body
+
+
+def _apply_command_capability_fields(
+    content: str,
+    stem: str,
+    provider: str,
+    capabilities: dict,
+    config: dict,
+    log: SyncLog,
+) -> str:
+    """Apply the opt-in command frontmatter mechanics (issue #1534).
+
+    Source: ``provider-options.<P>.command-frontmatter.<stem>`` --
+    ``{subagent: bool, model: "provider/model[#variant]"}``. Each key is written
+    only when the provider sets its capability flag
+    (:data:`_COMMAND_OPTION_FLAGS`); an option without its flag, an invalid
+    value or a command without a frontmatter block is warned about and left
+    unchanged.
+    """
+    from .providers import provider_capability_flag_enabled
+
+    options = config.get("provider-options", {}) if isinstance(config, dict) else {}
+    provider_options = options.get(provider) if isinstance(options, dict) else None
+    entries = (
+        provider_options.get("command-frontmatter")
+        if isinstance(provider_options, dict) else None
+    )
+    entry = entries.get(stem) if isinstance(entries, dict) else None
+    if not isinstance(entry, dict):
+        return content
+
+    for key, flag in _COMMAND_OPTION_FLAGS.items():
+        if key not in entry:
+            continue
+        value = entry[key]
+        if not provider_capability_flag_enabled(capabilities, flag):
+            log.warning(
+                f"{provider}: command-frontmatter.{key} for '{stem}' is set but "
+                f"'{flag}' is off in config/provider-capabilities.yaml -- ignored"
+            )
+            continue
+        if key == "subagent":
+            if not isinstance(value, bool):
+                log.warning(
+                    f"{provider}: command-frontmatter.subagent for '{stem}' must "
+                    f"be a boolean, got {value!r} -- ignored"
+                )
+                continue
+            rendered = "true" if value else "false"
+        else:
+            if (
+                not isinstance(value, str)
+                or not value.strip()
+                or len(value.split()) != 1
+            ):
+                log.warning(
+                    f"{provider}: command-frontmatter.model for '{stem}' must be "
+                    f"a single 'provider/model[#variant]' token, got {value!r} -- ignored"
+                )
+                continue
+            rendered = value
+        fm_block, _ = _split_frontmatter(content)
+        if not fm_block:
+            log.warning(
+                f"{provider}: command '{stem}' has no frontmatter block -- "
+                f"command-frontmatter.{key} not applied"
+            )
+            continue
+        content = _set_frontmatter_field(content, key, rendered)
+    return content
+
+
 def sync_commands_for_provider(
     agent_meta_root: Path,
     project_root: Path,
@@ -386,6 +486,12 @@ def sync_commands_for_provider(
             content = strip_inactive_conditional_blocks(content, variables)
 
         content = transform(content, stem)
+        # Issue #1534: opt-in command frontmatter mechanics (subagent,
+        # model#variant), capability-gated inside the helper. Without an
+        # opt-in the rendered command is byte-identical.
+        content = _apply_command_capability_fields(
+            content, stem, provider, capabilities, config, log,
+        )
 
         now_managed.add(final_name)
         rel_out = str(target_path.relative_to(project_root))
