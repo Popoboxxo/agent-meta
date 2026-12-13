@@ -13,6 +13,8 @@ hooks:
     enabled: true
   sync-on-config-change:
     enabled: true
+  subagent-lifecycle:
+    enabled: true
 project:
   name: scenario-hooks-opt-in-toggle
   prefix: s40

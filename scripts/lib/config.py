@@ -1383,6 +1383,7 @@ def _validate_config(config: dict, config_path: Path) -> None:
     _validate_artifact_locations(config, config_path, _framework_root())
     _validate_fleet_auth(config, config_path)
     _validate_subagent_permissions(config, config_path)
+    _validate_subagent_controls(config, config_path)
     _validate_spec_plan_approval(config, config_path)
     _validate_project_rules(config, config_path)
     validate_test_environments(config, config_path)
@@ -1949,6 +1950,27 @@ def _validate_artifact_locations(
                     code,
                     f"invalid 'artifact-locations.{key}': '{entry}' is also an active class path",
                 )
+
+
+def _validate_subagent_controls(config: dict, config_path: Path) -> None:
+    """Hard-validate the subagent-control values (issue #1531).
+
+    Every per-role value (project override maps and ``role-defaults.yaml``
+    attributes) must have the documented type before a render could silently
+    drop it: ``maxTurns`` a positive integer, ``effort`` one of the documented
+    levels, ``skills`` a non-empty list of non-empty strings, ``omitClaudeMd``
+    a boolean. The dispatcher metadata must be a list of role names. Shared
+    with the consistency path via
+    ``subagent_controls.subagent_control_violations``.
+    """
+    from .subagent_controls import subagent_control_violations
+
+    messages = subagent_control_violations(config, _framework_root())
+    if not messages:
+        return
+    for message in messages:
+        print(f"ERROR: {config_path}: {message}", file=sys.stderr)
+    sys.exit(1)
 
 
 def _validate_subagent_permissions(config: dict, config_path: Path) -> None:

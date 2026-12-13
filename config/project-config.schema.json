@@ -611,6 +611,46 @@
         "minimum": 1
       }
     },
+    "max-turns-overrides": {
+      "type": "object",
+      "description": "Per-role `maxTurns` for subagent frontmatter (runaway protection). Emitted only when the provider opts in via the `subagent-max-turns` capability. Positive integer.",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "effort-overrides": {
+      "type": "object",
+      "description": "Per-role `effort` level for subagent frontmatter (cost tuning). Emitted only when the provider opts in via the `subagent-effort` capability; available levels depend on the model.",
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      }
+    },
+    "subagent-skills-overrides": {
+      "type": "object",
+      "description": "Per-role skills to preload into a subagent's context at startup (`skills` frontmatter). Emitted only when the provider opts in via the `subagent-skills` capability.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "omit-claude-md-overrides": {
+      "type": "object",
+      "description": "Per-role `omitClaudeMd` for subagent frontmatter (slim worker context: no user/project/local CLAUDE.md at startup). Emitted only when the provider opts in via the `subagent-omit-claude-md` capability.",
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    },
     "dod-preset": {
       "x-local-overlay": true,
       "type": "string",

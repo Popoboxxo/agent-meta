@@ -41,4 +41,13 @@ grep -q '"PostToolUseFailure"' .claude/settings.json \
 grep -q '"FileChanged"' .claude/settings.json \
     && fail "settings.json: FileChanged registered although hook-file-changed defaults to false"
 
+# Subagent lifecycle events (#1530) are opt-in too: the script is synced, but
+# no lifecycle event key is written while the provider capabilities are false.
+[ -f ".claude/hooks/subagent-lifecycle.sh" ] \
+    || fail "hook script .claude/hooks/subagent-lifecycle.sh missing (scripts must always sync)"
+for event in SessionStart SubagentStart SubagentStop; do
+    grep -q "\"$event\"" .claude/settings.json \
+        && fail "settings.json: $event registered although its hook-* capability defaults to false"
+done
+
 echo "ASSERT OK (40-hooks-opt-in-toggle): registration honours per-hook enabled flags, script still synced"

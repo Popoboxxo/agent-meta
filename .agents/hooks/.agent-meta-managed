@@ -1,12 +1,15 @@
 antigravity-json-adapter.sh
 artifact-path-guard.sh
 auto-github-release.sh
+config-change-guard.sh
 dod-push-check.sh
 lifecycle-check.sh
 orchestrator-guard-impl.sh
 orchestrator-guard.sh
+pre-compact-checkpoint.sh
 pre-release-check.sh
 repo-containment-impl.sh
 repo-containment.sh
+subagent-lifecycle.sh
 sync-on-config-change.sh
 viz-log.sh

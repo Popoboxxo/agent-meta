@@ -1434,6 +1434,39 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   (``7326a1ea..`` -> ``3ea717a8..``, ``compact-golden``
   ``d85ae3ec..`` -> ``6a6e732d..``). ``AC01_EXCEPTIONS`` is NOT extended.
 
+- Issue #1530 (subagent lifecycle hook, ``hooks/1-generic/subagent-lifecycle.sh``
+  v1.0.0): the new hook script is shipped to every hook-capable provider
+  (Claude ``.claude/hooks/``, Gemini ``.agents/hooks/``) even while it is
+  unregistered, so its two copies, both ``.agent-meta-managed`` indexes and both
+  per-provider ``.meta-config/generated-file-hashes.json`` moved. **6 hashes
+  changed; 0 removed.** Registration artifacts are unchanged (all three
+  capability flags default ``false``). ``_FIXTURE_TREES['ac01-baseline']``
+  re-pinned via ``step_digests`` (``e738bd70..`` -> ``555d9271..``).
+  ``AC01_EXCEPTIONS`` is NOT extended.
+
+- Issue #1533 (Claude mechanics: ``PreCompact``/``ConfigChange`` hooks,
+  exec-form writer, permission flag): the two new hook scripts
+  (``pre-compact-checkpoint.sh``, ``config-change-guard.sh``) and the updated
+  ``subagent-lifecycle.sh`` are shipped to every hook-capable provider
+  (Claude ``.claude/hooks/``, Gemini ``.agents/hooks/``) even while
+  unregistered, so the hook copies, both ``.agent-meta-managed`` indexes and
+  both per-provider ``.meta-config/generated-file-hashes.json`` moved.
+  Registration artifacts are unchanged (all four capability flags default
+  ``false``; the exec-form writer and the permission merge only act under
+  opt-in). ``_FIXTURE_TREES['ac01-baseline']`` re-pinned via ``step_digests``
+  (``555d9271..`` -> ``da7be496..``). ``AC01_EXCEPTIONS`` is NOT extended.
+
+- Review findings on the #1530/#1531/#1533 batch: the shared
+  ``hook_project_root`` moved into ``lib/hook_common.sh`` (1.16.0, dirname
+  fixed-point break), the PreCompact checkpoint writer became the deployable
+  ``lib/hook_precompact_checkpoint.py`` and writes below ``pre-compact/``.
+  The three hook scripts (version/changelog) and both providers' hook lib
+  re-rendered: **14 hashes changed; 2 added** (the two
+  ``lib/hook_precompact_checkpoint.py`` renders; no removals). Registration
+  artifacts are unchanged (all flags stay ``false`` by default).
+  ``_FIXTURE_TREES['ac01-baseline']`` re-pinned via ``step_digests``
+  (``da7be496..`` -> ``ed061c14..``). ``AC01_EXCEPTIONS`` is NOT extended.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

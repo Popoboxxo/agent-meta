@@ -12,6 +12,7 @@ from .log import SyncLog
 from .providers import (
     GEMINI_CLI_HOOK_PROTOCOL,
     load_provider_capabilities,
+    provider_capability_flag_enabled,
     provider_has_capability,
     provider_hooks_supported,
 )
@@ -99,7 +100,8 @@ def parse_hook_metadata(script_content: str) -> dict:
     Expected keys: hook, version, event, matcher, description, enabled_by_default,
     requires (issue #1528; the legacy `provider` key stays parseable for
     backwards compatibility but is deprecated), extra_events (issue #1529,
-    see hook_extra_events)
+    see hook_extra_events), event_capability (issue #1530: gates the BASE event
+    on a provider capability flag, see hook_event_capability)
     """
     meta: dict = {}
     for line in script_content.splitlines():
@@ -169,13 +171,57 @@ def hook_extra_events(meta: dict) -> list[tuple[str, str, str]]:
     return entries
 
 
-def _capability_flag_enabled(provider_capabilities: dict, capability: str) -> bool:
-    """Strict opt-in: only a real bool ``true`` enables a capability flag.
+def hook_event_capability(meta: dict) -> str:
+    """Capability flag that gates a hook's BASE event (issue #1530).
 
-    Same fail-safe reading as ``provider_commands_supported``: an absent key,
-    ``null`` or a quoted ``"true"`` never enables the extra event.
+    Declared as ``# event_capability: <capability>``. Unlike ``extra_events``
+    (which adds registrations), this gates the base ``event``/``matcher`` pair
+    itself: the hook is registered for its base event only when the provider
+    sets the named flag to ``true`` in config/provider-capabilities.yaml.
+    Empty (absent header) means the legacy unconditional registration.
     """
-    return provider_capabilities.get(capability) is True
+    return str(meta.get("event_capability", "")).strip()
+
+
+def hook_registered_events(
+    meta: dict, provider_capabilities: dict,
+) -> tuple[bool, list[tuple[str, str, str]]]:
+    """Events of a hook that register for a provider -- ONE gating decision.
+
+    Returns ``(base_registered, extra_registrations)``:
+
+    * ``base_registered`` -- the base ``event``/``matcher`` pair registers
+      unless ``# event_capability:`` names a flag the provider does not set.
+    * ``extra_registrations`` -- ``(event, matcher, capability)`` for every
+      ``# extra_events:`` entry whose own flag is set.
+
+    Used by :func:`sync_hooks` (the writer) and
+    :func:`hook_event_enabled_for_provider` (the drift check), so the two can
+    never disagree about whether a hook registers (issues #1529/#1530).
+    """
+    capability = hook_event_capability(meta)
+    base_registered = (
+        not capability
+        or provider_capability_flag_enabled(provider_capabilities, capability)
+    )
+    extras = [
+        (event, matcher, flag)
+        for event, flag, matcher in hook_extra_events(meta)
+        if provider_capability_flag_enabled(provider_capabilities, flag)
+    ]
+    return base_registered, extras
+
+
+def hook_event_enabled_for_provider(meta: dict, provider_capabilities: dict) -> bool:
+    """Whether at least one of a hook's events registers for this provider.
+
+    Shared with the ``hooks.enabled-but-not-registered`` consistency check so
+    an enabled hook whose events are all capability-gated off is not reported
+    as drift (issue #1530) -- and is still reported when a flag is on but the
+    registration is missing.
+    """
+    base_registered, extras = hook_registered_events(meta, provider_capabilities)
+    return base_registered or bool(extras)
 
 
 def collect_hook_sources(
@@ -293,6 +339,99 @@ def _hook_settings_command(
     return f"bash {hooks_dir}/{output_filename}"
 
 
+def _hook_settings_handler(
+    output_filename: str,
+    hooks_dir: str = CLAUDE_HOOKS_DIR,
+    anchor: str = "",
+    exec_args_form: bool = False,
+) -> dict:
+    """Hook handler object registered in settings.json for one hook.
+
+    Default (``exec_args_form=False``) is the documented shell form: a single
+    ``command`` string, byte-identical to the pre-#1533 output.
+
+    ``exec_args_form=True`` emits the documented exec form (``command`` plus
+    ``args``): Claude Code spawns ``command`` directly with ``args`` as the
+    argument vector, no shell involved, so a path placeholder inside an
+    ``args`` element needs no quoting (issue #1533, exec form and shell form).
+    ``${CLAUDE_PROJECT_DIR}`` is still substituted by Claude Code into every
+    ``args`` element as a plain string; the ``AM_PROJECT_DIR`` adapter
+    contract is preserved by going through ``env`` (exec form has no inline
+    ``VAR=value`` prefix of its own).
+    """
+    if not exec_args_form:
+        return {
+            "type": "command",
+            "command": _hook_settings_command(output_filename, hooks_dir, anchor),
+        }
+    anchor = (anchor or "").rstrip("/")
+    parts = output_filename.split()
+    script_path = (
+        f"{anchor}/{hooks_dir}/{parts[0]}" if anchor else f"{hooks_dir}/{parts[0]}"
+    )
+    if anchor:
+        return {
+            "type": "command",
+            "command": "env",
+            "args": [f"AM_PROJECT_DIR={anchor}", "bash", script_path, *parts[1:]],
+        }
+    return {"type": "command", "command": "bash", "args": [script_path, *parts[1:]]}
+
+
+def _parse_hook_exec_args(tokens: list[str], hooks_dir: str) -> str | None:
+    """Inverse of the exec-form handler: extract the managed hook filename.
+
+    Accepts ``[AM_PROJECT_DIR=<anchor>] bash <anchor>/<hooks_dir>/<file>.sh``,
+    with the optional protocol-adapter executable taking the deployed hook
+    filename as its single trailing argument. Every token is one argument (no
+    shell, no quoting, issue #1533), so a ``hooks_dir`` containing spaces is
+    matched literally. Foreign executables, extra arguments and unmanaged
+    script names are rejected.
+    """
+    if tokens and re.fullmatch(rf"AM_PROJECT_DIR={_COMMAND_ANCHOR_VAR}", tokens[0]):
+        tokens = tokens[1:]
+    if len(tokens) < 2 or tokens[0] != "bash":
+        return None
+    script, rest = tokens[1], tokens[2:]
+    m = re.fullmatch(
+        rf"(?:{_COMMAND_ANCHOR_VAR}/)?{re.escape(hooks_dir)}/([A-Za-z0-9._-]+\.sh)",
+        script,
+    )
+    if not m:
+        return None
+    name = m.group(1)
+    if name.endswith("-adapter.sh"):
+        if len(rest) != 1 or not re.fullmatch(_HOOK_FILENAME_PATTERN, rest[0]):
+            return None
+        return rest[0]
+    if rest:
+        return None
+    return name if re.fullmatch(_HOOK_FILENAME_PATTERN, name) else None
+
+
+def parse_hook_handler(handler: dict, hooks_dir: str = CLAUDE_HOOKS_DIR) -> str | None:
+    """Managed hook filename of one settings.json handler, both command forms.
+
+    String form delegates to :func:`parse_hook_settings_command`; the exec
+    form (``args`` present, issue #1533) is the inverse of
+    :func:`_hook_settings_handler`'s ``exec_args_form`` output. Used for
+    managed-entry identity, so a re-sync replaces an entry instead of
+    duplicating it, and by the drift reader that must recognise both forms.
+    """
+    if not isinstance(handler, dict):
+        return None
+    command = handler.get("command")
+    if not isinstance(command, str):
+        return None
+    args = handler.get("args")
+    if args is None:
+        return parse_hook_settings_command(command, hooks_dir)
+    if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        return None
+    tokens = args if command == "env" else [command, *args]
+    return _parse_hook_exec_args(tokens, hooks_dir)
+
+
 def parse_hook_settings_command(command: str, hooks_dir: str = CLAUDE_HOOKS_DIR) -> str | None:
     """Inverse of `_hook_settings_command`: extract the hook filename from a
     registered command string.
@@ -335,6 +474,7 @@ def _update_settings_hooks(
     settings_path_rel: str = ".claude/settings.json",
     hooks_dir: str = CLAUDE_HOOKS_DIR,
     hook_command_anchor: str = "",
+    exec_args_form: bool = False,
 ) -> None:
     """Merge managed hook entries into settings.json.
 
@@ -342,10 +482,11 @@ def _update_settings_hooks(
     - Removes then re-adds entries for active hooks (clean replace)
     - Preserves all non-managed entries (user hooks, permissions, etc.)
 
-    Hooks are identified in settings.json by their command string (anchored or
-    legacy-relative, see `parse_hook_settings_command`) — never by an exact
-    string match, so a project migrating from the legacy relative form to the
-    anchored form does not get duplicate entries.
+    Hooks are identified in settings.json by their command (string form) or
+    argument vector (exec form, issue #1533) -- see `parse_hook_handler` --
+    never by an exact string match, so a project migrating from the legacy
+    relative form (or between the two handler forms) does not get duplicate
+    entries.
     """
     settings_path = project_root / settings_path_rel
 
@@ -372,7 +513,7 @@ def _update_settings_hooks(
 
     def _is_managed_entry(entry: dict) -> bool:
         for h in entry.get("hooks", []):
-            filename = parse_hook_settings_command(h.get("command", ""), hooks_dir)
+            filename = parse_hook_handler(h, hooks_dir)
             if filename and filename in all_managed:
                 return True
         return False
@@ -392,8 +533,12 @@ def _update_settings_hooks(
     for entry_meta in active_entries:
         event = entry_meta["event"]
         matcher = entry_meta.get("matcher", "")
-        command = entry_meta["command"]
-        hook_entry: dict = {"hooks": [{"type": "command", "command": command}]}
+        if entry_meta.get("file"):
+            handler = _hook_settings_handler(
+                entry_meta["file"], hooks_dir, hook_command_anchor, exec_args_form)
+        else:
+            handler = {"type": "command", "command": entry_meta["command"]}
+        hook_entry: dict = {"hooks": [handler]}
         if matcher:
             hook_entry["matcher"] = matcher
         hooks_section.setdefault(event, []).append(hook_entry)  # type: ignore[attr-defined]
@@ -472,6 +617,7 @@ def _update_antigravity_hooks_json(
     log: SyncLog,
     dry_run: bool,
     provider_config: dict,
+    exec_args_form: bool = False,
 ) -> None:
     """Merge managed hook entries into a provider's Antigravity hooks.json.
 
@@ -493,6 +639,10 @@ def _update_antigravity_hooks_json(
     - Removals/additions are keyed by top-level hook NAME (previously-/now_
       managed hold hook filenames; the stem is the hooks.json key), so user-
       authored hooks under other names are preserved untouched.
+
+    ``exec_args_form`` is accepted for dispatch uniformity only: the
+    Antigravity handler schema is its own contract (``command`` string through
+    the translating adapter) and has no ``args`` field (issue #1533).
     """
     config_path_rel = provider_config.get("hooks_config_file")
     hooks_dir_rel = provider_config.get("hooks_dir", CLAUDE_HOOKS_DIR)
@@ -608,6 +758,25 @@ def _gemini_cli_adapter_command(
     )
 
 
+def _gemini_cli_adapter_handler(
+    target_filename: str,
+    hooks_dir_rel: str,
+    anchor: str = "",
+    exec_args_form: bool = False,
+) -> dict:
+    """Handler object for one Gemini CLI hook (string or exec form).
+
+    Same one-format rule as `_gemini_cli_adapter_command`: the exec form is
+    `_hook_settings_handler`'s, with the adapter and the deployed filename as
+    separate argument-vector elements (issue #1533)."""
+    return _hook_settings_handler(
+        f"{GEMINI_CLI_ADAPTER_SCRIPT} {target_filename}",
+        hooks_dir_rel,
+        anchor,
+        exec_args_form,
+    )
+
+
 def _update_gemini_cli_settings_hooks(
     project_root: Path,
     previously_managed: set[str],
@@ -616,6 +785,7 @@ def _update_gemini_cli_settings_hooks(
     log: SyncLog,
     dry_run: bool,
     provider_config: dict,
+    exec_args_form: bool = False,
 ) -> None:
     """Merge managed hook entries into the Gemini CLI settings.json.
 
@@ -626,11 +796,12 @@ def _update_gemini_cli_settings_hooks(
 
         { "hooks": { "<CLI event>": [ {"hooks": [ {"type", "command"} ]} ] } }
 
-    - Managed handlers are identified through `parse_hook_settings_command`
-      (never an exact string) and removed from every event list. Foreign
-      handlers of a mixed entry stay, empty entries and empty events are
-      dropped, and the top-level ``hooks`` key is always kept (``{}`` instead
-      of removed, OQ-6) so the template's empty block survives.
+    - Managed handlers are identified through `parse_hook_handler` (never an
+      exact string; both the shell-string and the exec `command`+`args` form,
+      issue #1533) and removed from every event list. Foreign handlers of a
+      mixed entry stay, empty entries and empty events are dropped, and the
+      top-level ``hooks`` key is always kept (``{}`` instead of removed,
+      OQ-6) so the template's empty block survives.
     - Active entries are appended WITHOUT a ``matcher`` (CLI events have no
       tool matcher; the hook scripts gate on the tool name themselves) under
       the CLI event name from the profile's ``hook_event_map``. A missing or
@@ -686,11 +857,11 @@ def _update_gemini_cli_settings_hooks(
     def _is_managed_handler(handler: object) -> bool:
         if not isinstance(handler, dict):
             return False
-        command = handler.get("command")
-        if not isinstance(command, str):
-            # Foreign/malformed handler: keep it, never crash the sync.
-            return False
-        filename = parse_hook_settings_command(command, hooks_dir_rel)
+        # Both documented handler forms (shell string and `command`+`args`,
+        # issue #1533) go through the shared identity parser: a writer that
+        # emits exec form must recognise its own previous output on re-sync,
+        # otherwise it appends a duplicate entry every run.
+        filename = parse_hook_handler(handler, hooks_dir_rel)
         return filename is not None and filename in all_managed
 
     for event_name in list(hooks_section.keys()):
@@ -734,10 +905,9 @@ def _update_gemini_cli_settings_hooks(
         if cli_event in hooks_section and not isinstance(hooks_section[cli_event], list):
             # Already warned above; never overwrite a foreign non-list value.
             continue
-        command = _gemini_cli_adapter_command(entry_meta["file"], hooks_dir_rel, anchor)
-        hooks_section.setdefault(cli_event, []).append(
-            {"hooks": [{"type": "command", "command": command}]}
-        )
+        handler = _gemini_cli_adapter_handler(
+            entry_meta["file"], hooks_dir_rel, anchor, exec_args_form)
+        hooks_section.setdefault(cli_event, []).append({"hooks": [handler]})
         registered.append(entry_meta["name"])
 
     if hooks_section or "hooks" in settings:
@@ -811,9 +981,8 @@ def _strip_predecessor_settings_hooks(
                 continue
             kept = []
             for handler in handlers:
-                command = handler.get("command") if isinstance(handler, dict) else None
-                if isinstance(command, str):
-                    filename = parse_hook_settings_command(command, hooks_dir_rel)
+                if isinstance(handler, dict):
+                    filename = parse_hook_handler(handler, hooks_dir_rel)
                     if filename is not None and Path(filename).stem in managed:
                         continue
                 kept.append(handler)
@@ -1099,9 +1268,10 @@ def sync_hooks(
 
     ``provider_capabilities`` is this provider's entry from
     config/provider-capabilities.yaml (loaded from *agent_meta_root* when
-    omitted). It gates the additional hook events a hook declares via
-    ``# extra_events:`` (issue #1529) -- default off, so an un-opted provider
-    keeps the byte-identical legacy registration.
+    omitted). It gates both the additional hook events a hook declares via
+    ``# extra_events:`` and a hook's base event when it declares
+    ``# event_capability:`` (issues #1529/#1530) -- default off, so an
+    un-opted provider keeps the byte-identical legacy registration.
 
     Stale managed hooks (tracked in <hooks_dir>/.agent-meta-managed) are deleted.
     Project-owned hook scripts (not in .agent-meta-managed) are never touched.
@@ -1118,6 +1288,11 @@ def sync_hooks(
     hooks_dir_rel = pc.get("hooks_dir", CLAUDE_HOOKS_DIR)
     settings_file_rel = pc.get("settings_file", ".claude/settings.json")
     hook_command_anchor = str(pc.get("hook-command-anchor", "") or "").rstrip("/")
+    # Exec form for registered handlers (issue #1533): command + args array
+    # instead of one shell string, so a path placeholder needs no quoting.
+    # Strict bool opt-in per provider capability, default off -> the legacy
+    # shell-form registration stays byte-identical.
+    exec_args_form = provider_capability_flag_enabled(provider_capabilities, "hook-exec-args-form")
 
     platforms = config.get("platforms", [])
     sources = collect_hook_sources(agent_meta_root, platforms)
@@ -1182,12 +1357,10 @@ def sync_hooks(
         target_path = safe_path(target_dir, output_name)
         source_content = source_path.read_text(encoding="utf-8")
         # Hook scripts get no general {{VARIABLE}} substitution (unlike
-        # agents/rules) — this one placeholder is the exception. It lets a
-        # hook resolve `orchestrator.provider-overrides.<provider>` at
-        # runtime without the provider identity gap that affects everything
-        # else (see hooks/1-generic/orchestrator-guard.sh and issue #390):
-        # sync.py bakes the provider into each provider's own generated
-        # copy at build time instead.
+        # agents/rules) -- only the placeholders below are rendered, each one
+        # because the hook needs a value that only the syncer can resolve
+        # deterministically per provider (never a provider-name branch in the
+        # script itself).
         source_content = source_content.replace("{{AGENT_META_PROVIDER}}", provider)
         # Issue #1151 F6-05: whether this provider's hook payload carries a
         # harness-set agent_id (capability flag, never a provider-name branch).
@@ -1202,6 +1375,17 @@ def sync_hooks(
         source_content = source_content.replace(
             "{{AGENT_META_HOOK_ROLE_FIELD}}",
             "true" if provider_has_capability(pc, "hook-role-field") else "false")
+        # Issue #1530: provider-scoped paths a lifecycle hook needs at runtime
+        # (SessionStart pending tasks, SubagentStart role extension). Rendered
+        # per provider from ai-providers.yaml -- no provider-name branch and no
+        # runtime config lookup in the hook. Same placeholder names as the
+        # agent/rule render.
+        source_content = source_content.replace(
+            "{{PENDING_TASKS_FILE}}",
+            str(pc.get("pending_tasks_file", f".{provider.lower()}/pending-tasks.md")))
+        source_content = source_content.replace(
+            "{{EXTENSION_DIR}}",
+            str(pc.get("extension_dir", f".{provider.lower()}/3-project")))
         meta = parse_hook_metadata(source_content)
         layer = source_path.parts[-2]
         hook_stem = Path(output_name).stem
@@ -1322,26 +1506,33 @@ def sync_hooks(
             command = _hook_settings_command(
                 output_name, hooks_dir_rel, hook_command_anchor)
             artifact_rel = pc.get("hooks_config_file") or settings_file_rel
-            active_entries.append({
-                "name": hook_stem,
-                "event": event,
-                "matcher": meta.get("matcher", ""),
-                "command": command,
-                # Deployed filename — the protocol-specific registration
-                # writers build their own command strings from it (the
-                # Antigravity writer routes every hook through the
-                # translating adapter, issue #674 Phase 3.1).
-                "file": output_name,
-            })
-            log.note(str(target_path.relative_to(project_root)),
-                     f"registered in {artifact_rel} (event: {event})")
-            # Additional events (issue #1529): a hook opts into further
-            # registrations per provider capability flag (default off). The
-            # matcher is per event -- the base matcher filters the base event's
-            # field and must never leak into a different event's matcher.
-            for extra_event, capability, extra_matcher in hook_extra_events(meta):
-                if not _capability_flag_enabled(provider_capabilities, capability):
-                    continue
+            # Capability-gated events (issues #1529/#1530): the shared helper
+            # decides, so the writer and the drift check can never disagree.
+            event_capability = hook_event_capability(meta)
+            base_registered, extra_registrations = hook_registered_events(
+                meta, provider_capabilities)
+            if base_registered:
+                active_entries.append({
+                    "name": hook_stem,
+                    "event": event,
+                    "matcher": meta.get("matcher", ""),
+                    "command": command,
+                    # Deployed filename — the protocol-specific registration
+                    # writers build their own command strings from it (the
+                    # Antigravity writer routes every hook through the
+                    # translating adapter, issue #674 Phase 3.1).
+                    "file": output_name,
+                })
+                log.note(str(target_path.relative_to(project_root)),
+                         f"registered in {artifact_rel} (event: {event})")
+            else:
+                log.note(str(target_path.relative_to(project_root)),
+                         f"copied (base event {event} not registered) — capability "
+                         f"{event_capability} is not enabled")
+            # Additional events (issue #1529): the matcher is per event -- the
+            # base matcher filters the base event's field and must never leak
+            # into a different event's matcher.
+            for extra_event, extra_matcher, capability in extra_registrations:
                 active_entries.append({
                     "name": hook_stem,
                     "event": extra_event,
@@ -1427,22 +1618,24 @@ def sync_hooks(
             settings_path_rel=settings_file_rel,
             hooks_dir=hooks_dir_rel,
             hook_command_anchor=hook_command_anchor,
+            exec_args_form=exec_args_form,
         )
     else:
         registration_writer(
             project_root, previously_managed, now_managed, active_entries, log, dry_run,
             provider_config=pc,
+            exec_args_form=exec_args_form,
         )
 
     # Final verification: check all registered hook files exist on disk
     if not dry_run:
         for entry in active_entries:
-            # Recognise both the anchored and the legacy relative command form
-            # so the existence check never looks up a path that includes the
-            # anchor expression (issue #851).
-            filename = parse_hook_settings_command(entry["command"], hooks_dir_rel)
+            # "file" is the deployed filename for every registration; the
+            # command parser stays as a fallback for direct writer callers.
+            filename = entry.get("file") or parse_hook_settings_command(
+                entry.get("command", ""), hooks_dir_rel)
             if not filename:
-                filename = Path(entry["command"].split("/")[-1]).name
+                continue
             hook_file = project_root / hooks_dir_rel / filename
             if not hook_file.exists():
                 log.warning(

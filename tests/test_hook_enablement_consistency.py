@@ -238,6 +238,85 @@ def test_project_yaml_opt_in_override_is_respected(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# Capability-gated events (#1529/#1530): mirrors sync_hooks' registration
+# ---------------------------------------------------------------------------
+
+_GATED_HOOK_SOURCE = """\
+#!/bin/bash
+# hook: my-lifecycle
+# version: 1.0.0
+# event: SessionStart
+# event_capability: hook-session-start
+# extra_events: SubagentStart=hook-subagent-start
+# enabled_by_default: true
+exit 0
+"""
+
+
+def _write_gated_source(agent_meta_root: Path) -> None:
+    d = agent_meta_root / "hooks" / "1-generic"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "my-lifecycle.sh").write_text(_GATED_HOOK_SOURCE, encoding="utf-8")
+
+
+def _write_capabilities(agent_meta_root: Path, flags: dict) -> None:
+    d = agent_meta_root / "config"
+    d.mkdir(parents=True, exist_ok=True)
+    lines = ["capabilities:", "  Claude:"]
+    lines += [f"    {key}: {str(value).lower()}" for key, value in flags.items()]
+    (d / "provider-capabilities.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _gated_project(tmp_path: Path, flags: dict):
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _write_gated_source(agent_meta_root)
+    _write_capabilities(agent_meta_root, flags)
+    hooks_dir = _write_managed(project_root, ["my-lifecycle.sh"])
+    (hooks_dir / "my-lifecycle.sh").write_text(_GATED_HOOK_SOURCE, encoding="utf-8")
+    _write_settings(project_root, [])
+    config = {"platforms": [], "hooks": {"my-lifecycle": {"enabled": True}}}
+    return project_root, agent_meta_root, config
+
+
+def test_all_events_capability_gated_off_is_not_flagged(tmp_path):
+    """Enabled hook, but every event is gated off for the provider: not drift."""
+    project_root, agent_meta_root, config = _gated_project(
+        tmp_path, {"hook-session-start": False, "hook-subagent-start": False})
+
+    findings = check_hook_enablement_consistency(
+        project_root, agent_meta_root, config, _PROVIDER_CONFIG)
+
+    assert findings == [], [f.check for f in findings]
+
+
+def test_capability_on_but_unregistered_is_still_flagged(tmp_path):
+    """With one flag on, a missing registration stays an error (#714)."""
+    project_root, agent_meta_root, config = _gated_project(
+        tmp_path, {"hook-session-start": False, "hook-subagent-start": True})
+
+    findings = check_hook_enablement_consistency(
+        project_root, agent_meta_root, config, _PROVIDER_CONFIG)
+
+    assert len(findings) == 1
+    assert findings[0].check == "hooks.enabled-but-not-registered"
+
+
+def test_missing_file_is_reported_even_when_capability_gated_off(tmp_path):
+    """The missing-file check (#712) is not capability-gated: a vanished guard
+    script fails open regardless of which events would be registered."""
+    project_root, agent_meta_root, config = _gated_project(
+        tmp_path, {"hook-session-start": False, "hook-subagent-start": False})
+    (project_root / ".claude" / "hooks" / "my-lifecycle.sh").unlink()
+
+    findings = check_hook_enablement_consistency(
+        project_root, agent_meta_root, config, _PROVIDER_CONFIG)
+
+    assert [finding.check for finding in findings] == [
+        "hooks.enabled-but-missing-file"]
+
+
+# ---------------------------------------------------------------------------
 # viz-log: same authority as sync_hooks (spec #1479, Rev. 1.5, AC-1479.6(b))
 # ---------------------------------------------------------------------------
 

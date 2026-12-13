@@ -74,6 +74,10 @@ HOOK_EXCEPTION_START = {
     "hooks/2-platform/release-gates/hacs-release-migration-test-gate.sh": SYNC_RENDER_PATH,
     "hooks/1-generic/orchestrator-guard-impl.sh": DELEGATED_READER,
     "hooks/1-generic/repo-containment-impl.sh": DELEGATED_READER,
+    # #1533 opt-in ConfigChange hook: its enable flag (`hook-config-change`)
+    # is baked in at sync time and the hook reads no project.yaml value; the
+    # ``project.yaml`` mention is the repair hint in the block message only.
+    "hooks/1-generic/config-change-guard.sh": SYNC_RENDER_PATH,
 }
 
 

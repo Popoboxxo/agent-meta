@@ -38,8 +38,9 @@ def load_roles_config(agent_meta_root: Path) -> dict:
     Returns a dict with the keys ``roles`` (unchanged, back-compatible),
     ``activation_groups`` (the SPEC Block A single default table, empty when
     absent), ``anti_recursion`` (IC-18 no. 6 reference roles, empty when
-    absent) and ``tier-override-policy`` (issue #346 guardrails, empty when
-    absent). Existing readers of ``["roles"]`` are unaffected.
+    absent), ``tier-override-policy`` (issue #346 guardrails, empty when
+    absent) and ``subagent_controls`` (issue #1531 dispatcher metadata, empty
+    when absent). Existing readers of ``["roles"]`` are unaffected.
     """
     data, _ = _load_yaml_or_json(
         agent_meta_root / ROLES_CONFIG,
@@ -52,12 +53,14 @@ def load_roles_config(agent_meta_root: Path) -> dict:
             "activation_groups": {},
             "anti_recursion": {},
             "tier-override-policy": {},
+            "subagent_controls": {},
         }
     return {
         "roles": {k: v for k, v in data.get("roles", {}).items() if not k.startswith("_")},
         "activation_groups": data.get("activation_groups", {}) or {},
         "anti_recursion": data.get("anti_recursion", {}) or {},
         "tier-override-policy": data.get("tier-override-policy", {}) or {},
+        "subagent_controls": data.get("subagent_controls", {}) or {},
     }
 
 

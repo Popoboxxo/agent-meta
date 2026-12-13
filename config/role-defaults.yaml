@@ -2703,6 +2703,18 @@ anti_recursion:
   - documenter
   - requirements
   - validator
+# Subagent controls (issue #1531): role metadata for the capability-gated
+# subagent frontmatter controls (config/provider-capabilities.yaml
+# `subagent-*` flags). `dispatcher_roles` lists the roles that legitimately
+# spawn subagents; every other role is a worker and, with
+# `subagent-disallowed-tools-agent` opted in, gets `Agent` in its
+# `disallowedTools` (technical anti-recursion) -- unless its template already
+# declares `Agent` in `tools` (a dispatcher by declaration, exempt so the
+# rendered tools list and disallowedTools never contradict each other). Read
+# by scripts/lib/subagent_controls.py; never a provider-name branch.
+subagent_controls:
+  dispatcher_roles:
+  - orchestrator
 reflection_pairs:
 - id: dev-review-loop
   generator: developer

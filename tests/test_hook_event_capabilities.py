@@ -42,7 +42,9 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from lib.hooks import (  # noqa: E402
+    hook_event_enabled_for_provider,
     hook_extra_events,
+    hook_registered_events,
     sync_hooks,
 )
 from lib.log import SyncLog  # noqa: E402
@@ -177,6 +179,30 @@ def test_extra_events_parser():
     # Malformed entries are ignored, never guessed.
     assert hook_extra_events({"extra_events": "NoEquals, event=, =cap"}) == []
     assert hook_extra_events({}) == []
+
+
+def test_registered_events_is_the_single_gating_decision():
+    """The writer and the drift check share one gating helper (no second copy)."""
+    meta = {
+        "event": "SessionStart",
+        "event_capability": "hook-session-start",
+        "extra_events": "SubagentStart=hook-subagent-start:sub, "
+                        "FileChanged=hook-file-changed",
+    }
+    assert hook_registered_events(meta, {}) == (False, [])
+    assert hook_registered_events(meta, {"hook-subagent-start": True}) == (
+        False, [("SubagentStart", "sub", "hook-subagent-start")])
+    # A non-bool value never enables, same strict reading as everywhere else.
+    assert hook_registered_events(meta, {"hook-session-start": "true"}) == (False, [])
+    assert hook_registered_events(meta, {"hook-session-start": True}) == (True, [])
+
+    base, extras = hook_registered_events(
+        meta, {"hook-session-start": True, "hook-file-changed": True})
+    assert base is True
+    assert extras == [("FileChanged", "", "hook-file-changed")]
+
+    assert hook_event_enabled_for_provider(meta, {}) is False
+    assert hook_event_enabled_for_provider(meta, {"hook-file-changed": True}) is True
 
 
 # --- 3. script behaviour ----------------------------------------------------

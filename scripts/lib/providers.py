@@ -905,6 +905,17 @@ def provider_commands_supported(caps: dict | None) -> bool:
     return (caps or {}).get("commands") is True
 
 
+def provider_capability_flag_enabled(caps: dict | None, flag: str) -> bool:
+    """Strict opt-in for one boolean flag in config/provider-capabilities.yaml.
+
+    Only a real bool ``true`` enables a flag: an absent key, ``null`` or a
+    quoted ``"true"`` never does (same fail-safe reading as
+    ``provider_commands_supported``). The shared consumer for capability-gated
+    writers outside the hooks module (issue #1533).
+    """
+    return (caps or {}).get(flag) is True
+
+
 def registered_provider_names(agent_meta_root: Path) -> list[str]:
     """Return the canonical, sorted provider registry (issue #732).
 

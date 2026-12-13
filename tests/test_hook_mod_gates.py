@@ -52,6 +52,20 @@ _INLINE_PY_ALLOWLIST = {
         "Trivial one-line os.path.realpath bridge with no control flow; "
         "extracting it would add a module dependency to the security hot path.",
     ),
+    ("config-change-guard.sh", r"\$GUARDS"): (
+        '"$_PY" -',
+        "Self-contained decision heredoc (read the changed settings JSON, scan "
+        "for the managed guard names) with no logic shared with the shell; "
+        "extracting it would add a deployed-module dependency to an opt-in "
+        "fail-open hook.",
+    ),
+    ("subagent-lifecycle.sh", r"\$_PY"): (
+        '"$_PY" -c',
+        "Tiny JSON envelope emitter (json.dumps of one additionalContext "
+        "object from an event name plus capped text); the shell only builds "
+        "the input, so a module would add a deployment dependency without "
+        "sharing logic.",
+    ),
 }
 
 
@@ -475,6 +489,50 @@ def test_deployed_viz_log_resolves_sibling_lib_module(tmp_path):
     assert argv[argv.index("--root") + 1] == str(project)
     assert argv[argv.index("--tool") + 1] == "Read"
     assert argv[argv.index("--agent") + 1] == "tester"
+
+
+def test_precompact_checkpoint_module_writes_and_caps(tmp_path):
+    module = _load_module("hook_precompact_checkpoint.py")
+    project = tmp_path / "project"
+    (project / ".claude").mkdir(parents=True)
+    (project / ".claude" / "pending-tasks.md").write_text(
+        "- [ ] fix it\n", encoding="utf-8")
+    (project / ".meta-viz" / "progress").mkdir(parents=True)
+    (project / ".meta-viz" / "progress" / "current.md").write_text(
+        "progress\n", encoding="utf-8")
+    target = tmp_path / "checkpoints" / "s.json"
+    target.parent.mkdir()
+    payload = json.dumps({
+        "session_id": "s", "trigger": "manual", "cwd": str(project),
+        "transcript_path": "/tmp/t.jsonl", "custom_instructions": "y" * 25000,
+    })
+
+    rc, _, err = _call(
+        module, [str(target), str(project), ".claude/pending-tasks.md"], payload)
+    assert rc == 0, err
+    document = json.loads(target.read_text(encoding="utf-8"))
+    assert document["schema"] == "pre-compact-checkpoint-v1"
+    assert document["session_id"] == "s"
+    assert document["pending_tasks"] == "- [ ] fix it\n"
+    assert document["progress"] == "progress\n"
+    assert len(document["custom_instructions"]) < 25000
+    assert "truncated" in document["custom_instructions"]
+
+
+def test_precompact_checkpoint_module_is_defensive(tmp_path):
+    module = _load_module("hook_precompact_checkpoint.py")
+    target = tmp_path / "s.json"
+    # Malformed payload and unreadable files: still a valid checkpoint.
+    rc, _, err = _call(module, [str(target), str(tmp_path), "missing.md"], "{not json")
+    assert rc == 0, err
+    document = json.loads(target.read_text(encoding="utf-8"))
+    assert document["session_id"] is None
+    assert document["pending_tasks"] is None
+
+    # Unwritable target: rc 1 with a reason (the hook decides warn vs block).
+    rc, _, err = _call(module, [str(tmp_path / "no" / "s.json"), str(tmp_path), "x"], "{}")
+    assert rc == 1
+    assert "write failed" in err
 
 
 def test_gate_hook_versions_changelogs_and_module_paths():
