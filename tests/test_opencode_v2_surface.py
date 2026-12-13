@@ -5766,7 +5766,7 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # is unchanged. Logs: tests/test_ac01_render_identity.py and
 # tests/test_template_slimming_equivalence.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "7665d7c0bf5ea2036ee0e1694d50c08a6746b227ed610921d31e77c8e6be3322",
+    "ac01-baseline": "2b3e5952752e3578afc6004fd0bbaf6b1c281fbed20bb4c4993942a5a85350d1",
     "slimming-golden": "7a9efb2ffab79fd102d7cb2082cba80d8dec640d738dc63b6ac65bc4ba184d6e",
     "compact-golden": "92d3d607fdb1103a64e47df7a32ed3ccfce46643d0250bedf1ad8a998be07e34",
 }

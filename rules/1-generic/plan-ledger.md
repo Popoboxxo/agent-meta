@@ -68,6 +68,11 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
   über `ledger_path` den Plan-Ledger ab. **Nur** der G-08-Dispatcher-Backend
   (automatischer In-Harness-Dispatch) bleibt out-of-scope.
 
+## Scope-Lock
+
+- Vor dem Task-Abschluss: `scripts/check_plan_scope.py --plan <plan> --base origin/main` (vor Commit `--working-tree`) + `scripts/check_plan_refs.py --plans <plan> --ref origin/main`.
+- Datei ohne Plan-Deklaration = **Scope-Creep**: Task stoppen. Plan ohne Deklaration = Usage-Fehler (Exit 2).
+
 ## Worktree-Verbot (Adaption)
 
 - **Niemals** das Argument `isolation: "worktree"` beim Spawnen von Subagenten

@@ -103,3 +103,6 @@ entries:
   - path: "scripts/check_plan_refs.py"
     symbol: "_git"
     reason: "git-plumbing: read-only rev-parse/ls-tree/show/grep against a ref; git owns its temp files"
+  - path: "scripts/check_plan_scope.py"
+    symbol: "_git"
+    reason: "git-plumbing: read-only diff/ls-files against a ref; git owns its temp files"
