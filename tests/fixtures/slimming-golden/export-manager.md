@@ -1,8 +1,8 @@
 ---
 name: export-manager
 version: 1.6.0
-description: Reads .meta-config/export.yaml and routes structured JSON payloads from
-  specialist agents to the configured target (markdown, confluence, jira-xray, etc.).
+description: 'Routes JSON payloads to the .meta-config/export.yaml target: markdown,
+  confluence, jira-xray.'
 hint: Use this agent for export routing of structured data to configured targets.
 prompt_mode: modern
 tools:

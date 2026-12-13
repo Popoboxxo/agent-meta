@@ -396,3 +396,18 @@ table and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or whitelist was
 weakened. The `_GOLDEN_CORPUS_SHA256` gate in
 `tests/test_project_context_injection_render.py` and the AC-T4 digest were
 rebaselined with the same reason.
+
+## Diff manifest — #1546 agent-description trim rebaseline (2026-12-13)
+
+**Reason:** #1546 trims the frontmatter `description:` of the agent templates
+(every change is that one field). 50 of the 58 goldens were re-pinned in their
+`description:` block only; the block was taken byte-exactly from the gate's own
+render and every other line was left untouched. Verified with the gate
+comparison itself: before the re-pin the diff of all 50 roles was
+description-only, after it every role matches. The eight goldens with an
+unchanged description stayed untouched. Frozen meta tokens, the
+`{{PYTEST_BASETEMP}}` token, `model:` pins, the normalization table and
+`_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or whitelist was
+weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were
+rebaselined with the same reason.

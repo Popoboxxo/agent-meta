@@ -1,7 +1,7 @@
 ---
 name: template-principal-developer
 version: "1.6.1"
-description: "Last-resort escalation tier after repeated senior-developer failures. Root-cause diagnosis before code changes. Maximum thoroughness, maximum cost."
+description: "Last-resort escalation after repeated senior-developer failures; root-cause diagnosis first."
 hint: "Last-resort developer: only after senior-developer failed multiple times — root-cause analysis, systemic reasoning, no symptom fixes. The most expensive call in the system."
 prompt_mode: modern
 tools:

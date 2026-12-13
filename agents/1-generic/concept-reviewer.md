@@ -1,7 +1,7 @@
 ---
 name: template-concept-reviewer
 version: "1.10.1"
-description: "Structural review of concepts and design docs before requirements: completeness, logic, assumptions, risks, feasibility, threat model."
+description: "Review of concepts before requirements: completeness, logic, assumptions, risks, feasibility."
 hint: "Review concept/design doc: completeness, logic, risks, threat model, Approve/Request-changes/Block — writes structured review report"
 prompt_mode: modern
 tools:

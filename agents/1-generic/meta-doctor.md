@@ -1,7 +1,7 @@
 ---
 name: template-meta-doctor
 version: "1.0.0"
-description: "Installation doctor: runs `sync.py --doctor`, dedupes/prioritizes findings, hands fixes to agent-meta-manager — never repairs anything; reports to tmp-sink."
+description: "Installation doctor: ranks sync.py --doctor findings for agent-meta-manager; never repairs anything."
 hint: "Diagnoses the agent-meta installation (reports only to the tmp-sink)"
 reference_standards:
   - "Clean Code: separation of concerns"

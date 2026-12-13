@@ -1,8 +1,8 @@
 ---
 name: incident-responder
 version: 1.6.2
-description: 'Live incident coordination: correlates logs/metrics, runs runbooks,
-  drives RCA (5-Whys, Fishbone), classifies severity, produces report and hotfix list.'
+description: 'Live incident: logs/metrics correlation, runbooks, RCA, severity, report
+  and hotfix list.'
 hint: 'Incident coordination: triage logs/metrics, run runbook, produce RCA (5-Whys),
   prioritize hotfixes — RCA to documenter, fix to developer'
 prompt_mode: modern

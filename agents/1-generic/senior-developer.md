@@ -1,7 +1,7 @@
 ---
 name: template-senior-developer
 version: "1.11.2"
-description: "Complex features, architecture decisions, hard bugs and cross-cutting refactorings. Analyzes before implementing and documents decisions."
+description: "Complex features, architecture decisions, hard bugs, cross-cutting refactors; analyzes first."
 hint: "High-tier developer: architecture impact, complex/risky changes, hard bugs — analyzes first, then implements"
 prompt_mode: modern
 reference_standards:

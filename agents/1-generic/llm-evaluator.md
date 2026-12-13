@@ -1,7 +1,7 @@
 ---
 name: template-llm-evaluator
 version: "1.0.1"
-description: "Measures model or agent output quality against a golden dataset: offline evals, LLM-as-judge, rubrics, task-success metrics, regression gates. Not code review."
+description: "Measures agent output against golden data: offline evals, LLM-as-judge, rubrics. Not code review."
 hint: "LLM/agent output evaluation: golden datasets, rubrics, LLM-as-judge, task success rate, regression gates on prompt/model change — offline, evidence-based, not code review"
 prompt_mode: modern
 tools:

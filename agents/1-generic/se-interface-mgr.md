@@ -1,8 +1,7 @@
 ---
 name: se-interface-mgr
 version: 1.11.4
-description: Manages generic signal flow and deterministic synchronization across
-  systems. Persists interface registry to filesystem.
+description: "Signal flow and deterministic synchronization across systems; persists the interface registry."
 hint: Manages generic signal flow, deterministic sync across systems
 tools:
 - Read

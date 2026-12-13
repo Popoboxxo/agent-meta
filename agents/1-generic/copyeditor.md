@@ -1,7 +1,7 @@
 ---
 name: template-copyeditor
 version: "0.5.2"
-description: "Copyediting: style, sentence structure, word repetition, flow and consistency on clean text. Reports categorized findings; never silently rewrites the source."
+description: "Copyediting: style, structure, repetition, flow, consistency; reports findings, never rewrites."
 hint: "Lektorat: Stil, Satzbau, Wortwiederholungen, roter Faden, inhaltliche Konsistenz"
 reference_standards:
   - "ISO 24495-1:2023 Plain Language"

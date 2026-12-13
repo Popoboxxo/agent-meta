@@ -1,9 +1,7 @@
 ---
 name: se-integration-and-test-manager
 version: 2.2.5
-description: 'V&V-Orchestrator: Koordiniert Integrationsstrategie, Test-Ebenen und
-  Traceability-Feedback über L1-Ln. Persists test plan and V&V report. Federt Implementierungs-Befunde
-  bottom-up in die Kaskade zurück (Issue #339 B6).'
+description: "V&V-Orchestrator: Integrationstests, Test-Ebenen, Traceability L1-Ln; pflegt Testplan/V&V-Report."
 hint: Orchestriert den gesamten rechten Flügel der V&V-Kaskade — Bottom-Up, Top-Down,
   Integrationsplanung.
 tools:

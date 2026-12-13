@@ -1,7 +1,7 @@
 ---
 name: template-openscad-developer
 version: "1.6.0"
-description: "Specialized developer for parametric 3D models in OpenSCAD. Render-Inspect-Refine loop via MCP, printability knowledge, tolerance management."
+description: "Parametric 3D models in OpenSCAD: Render-Inspect-Refine loop via MCP, printability, tolerances."
 hint: "Generate OpenSCAD code: parametric 3D models, render feedback, STL export, print optimization"
 reference_standards:
   - "OpenSCAD User Manual"

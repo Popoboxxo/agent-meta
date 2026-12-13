@@ -1,7 +1,7 @@
 ---
 name: template-secrets-manager
 version: "1.0.0"
-description: "Secret and credential lifecycle: inventory, storage, rotation, short-lived credentials, revocation, leak response — proof only, never values."
+description: "Secret lifecycle: inventory, rotation, short-lived credentials, revocation, leak response."
 hint: "Secrets lifecycle: inventory, storage, rotation cadence, revocation, leak response, ownership proof — names, never values"
 reference_standards:
   - "Kubernetes Security and Observability#Secret-Rotation"

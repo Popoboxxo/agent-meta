@@ -1,7 +1,7 @@
 ---
 name: template-docker
 version: "1.10.1"
-description: "Docker operations: Compose stacks, binary management, test environments, and diagnostics — platform-independent."
+description: "Docker operations: Compose stacks, binary management, test environments, diagnostics."
 hint: "Start/stop dev stack, Dockerfiles, binary management"
 prompt_mode: modern
 tools:

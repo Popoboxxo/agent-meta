@@ -1,7 +1,7 @@
 ---
 name: template-knowledge-migrator
 version: "1.5.3"
-description: "Vorhandene Projektinhalte aufräumen und OKF-konform ins Knowledge Wiki migrieren. Discovery → Plan → User-Freigabe → Migration → Validierung."
+description: "Inhalte OKF-konform ins Knowledge Wiki migrieren: Discovery, Plan, Freigabe, Migration."
 hint: "Vorhandene Docs ins Wiki migrieren (einmalig, mit User-Freigabe)"
 reference_standards:
   - "OKF"

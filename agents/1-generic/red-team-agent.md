@@ -1,7 +1,7 @@
 ---
 name: template-red-team-agent
 version: "1.0.0"
-description: "Adversarial testing of agents: prompt injection via tool results, jailbreaks, tool abuse, exfiltration. Reports attack success rate. Authorized testing only."
+description: "Adversarial agent testing: prompt injection, jailbreaks, tool abuse, exfiltration. Authorized only."
 hint: "Red-team the agent, not the code: injection via tool output and documents, jailbreak, tool abuse, ASR per class — own systems only"
 reference_standards:
   - "Privacy and Security for Large Language Models#Red-Teaming"

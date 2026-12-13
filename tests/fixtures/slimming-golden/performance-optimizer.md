@@ -1,8 +1,8 @@
 ---
 name: performance-optimizer
 version: 1.8.0
-description: Data-driven identification and resolution of Big-O bottlenecks using
-  profiling data, without functional changes.
+description: Data-driven Big-O bottleneck identification and resolution via profiling,
+  no functional changes.
 hint: Use this agent for performance analysis, Big-O optimization, and bottleneck
   elimination.
 prompt_mode: modern

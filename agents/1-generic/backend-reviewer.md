@@ -1,7 +1,7 @@
 ---
 name: template-backend-reviewer
 version: "1.4.0"
-description: "Backend code review: API contracts, silent failures, concurrency, middleware, boundary validation. Two-pass evidence-based review with rules index."
+description: "Backend code review: API contracts, silent failures, concurrency, middleware, boundary validation."
 hint: "Backend review: API contracts, silent failures, concurrency, middleware — evidence-based findings with MERGE_SCORE"
 prompt_mode: modern
 tools:

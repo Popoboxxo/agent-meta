@@ -1,8 +1,8 @@
 ---
 name: test-executor
 version: 1.3.1
-description: Lightweight execution of existing test suites — pass/fail counts, exit
-  codes, stdout excerpts. Test design stays with tester.
+description: 'Runs existing test suites: pass/fail counts, exit codes, stdout excerpts.
+  Design stays with tester.'
 hint: Run existing test suites and report structured results — no test design, no
   code changes
 prompt_mode: modern

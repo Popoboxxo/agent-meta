@@ -1,7 +1,7 @@
 ---
 name: template-control-framework-assessor
 version: "1.2.0"
-description: "Assesses governance/risk/control processes against frameworks (COSO ICIF, COBIT, ITGCs); evidence-anchored findings incl. full-population CAAT analytics."
+description: "GRC processes vs frameworks (COSO, COBIT, ITGCs); evidence-anchored findings, CAAT analytics."
 hint: "Bewertet Kontrollen gegen ein benanntes Rahmenwerk; behebt nichts selbst."
 prompt_mode: modern
 tools:

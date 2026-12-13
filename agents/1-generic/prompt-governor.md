@@ -1,7 +1,7 @@
 ---
 name: template-prompt-governor
 version: "1.5.3"
-description: "Prompt governance: prompts as source code — PromptBOM, audit trail, provenance, version drift, banned patterns. Read-only; complements prompt-engineer."
+description: "Prompt governance: PromptBOM, audit trail, provenance, version drift, banned patterns. Read-only."
 hint: "Prompt governance: PromptBOM, audit trail, provenance, banned-pattern detection — read-only, findings via feedback"
 reference_standards:
   - "{{CONTEXT_FILE}}"

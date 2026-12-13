@@ -1,8 +1,8 @@
 ---
 name: validator
 version: 4.9.0
-description: 'Formal process gatekeeper: DoD checkboxes, REQ-ID presence, commit conventions.
-  Does NOT judge code quality — that''s code-reviewer.'
+description: 'Process gatekeeper: DoD, REQ-ID presence, commit conventions. Does not
+  judge code quality.'
 hint: 'Internal quality checker: DoD checklist, traceability audit. Invoked by the
   orchestrator after implementation. Not for direct user questions or setup help.'
 prompt_mode: modern

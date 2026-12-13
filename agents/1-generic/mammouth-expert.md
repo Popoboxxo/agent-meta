@@ -1,7 +1,7 @@
 ---
 name: template-mammouth-expert
 version: "2.0.0"
-description: "Analysis expert for an AI provider platform: config and adaptation best practices from the active platform override and registries — no hardcoded provider name."
+description: "Provider-analysis expert: config and adaptation best practices from overrides and registries."
 hint: "Provider expert: how the target platform works, configuration directory, best practices for optimal agent-meta adaptation"
 tools:
   - Bash

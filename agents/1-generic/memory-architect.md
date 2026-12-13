@@ -1,7 +1,7 @@
 ---
 name: template-memory-architect
 version: "1.0.0"
-description: "Agent memory architecture: working vs. long-term memory, write triggers, consolidation, TTL/decay and prompt-admission policy. rag-engineer owns retrieval."
+description: "Agent memory architecture: working vs. long-term memory, write triggers, consolidation, decay."
 hint: "Agent memory: working vs long-term, write triggers, consolidation, decay/forgetting, deletion path — policies for what an agent keeps, not the vector index"
 reference_standards:
   - "Enterprise Guide for Implementing Generative AI and Agentic AI"

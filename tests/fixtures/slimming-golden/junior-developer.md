@@ -1,8 +1,8 @@
 ---
 name: junior-developer
 version: 1.8.3
-description: 'Fast, well-scoped code changes: 1-2 files, no architecture impact. Escalates
-  in a structured way as soon as scope grows.'
+description: 'Fast, well-scoped code changes: 1-2 files, no architecture impact; escalates
+  when scope grows.'
 hint: 'Low-tier developer: trivial fixes, typos, small well-scoped changes — escalates
   on scope overrun'
 prompt_mode: modern

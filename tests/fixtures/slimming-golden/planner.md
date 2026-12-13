@@ -1,8 +1,8 @@
 ---
 name: planner
 version: 1.7.0
-description: Use when a concept, REQ, or bug needs to be turned into a concrete, ordered
-  implementation plan before work starts.
+description: Turns a concept, REQ or bug into a concrete, ordered implementation plan
+  before work starts.
 hint: Nutze planner wenn ein Konzept/REQ/Bug in konkrete, geordnete Umsetzungsschritte
   übersetzt werden muss.
 prompt_mode: modern

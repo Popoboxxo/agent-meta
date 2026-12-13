@@ -1,8 +1,8 @@
 ---
 name: frontend-component-engineer
 version: 0.6.1
-description: 'Builds production-ready UI components from a screen spec and token/variant
-  contract: props, state handling, accessibility baseline. No WCAG audit.'
+description: 'Builds UI components from screen spec and token contract: props, state,
+  a11y. No WCAG audit.'
 hint: 'Screen-Spec + Token-/Variant-Contract → produktionsreife UI-Komponenten: Props-Contract,
   State-Matrix (loading/error/empty/success), A11y-Baseline (kein Audit), Motion aus
   Tokens, Mobile-first, Test-Grundgerüst.'

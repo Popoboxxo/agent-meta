@@ -1,9 +1,8 @@
 ---
 name: gemini-expert
 version: 1.0.0
-description: 'Absoluter Analyse-Experte für die Plattform Gemini (Antigravity): Funktionsweise,
-  Konfiguration (.gemini), Best Practices (Formatter, Hooks, MCPs) zur optimalen Anpassung
-  von agent-meta.'
+description: 'Gemini-Experte (Antigravity): Funktionsweise, .gemini-Konfiguration,
+  Hooks/MCPs, Best Practices.'
 hint: 'Gemini Experte: Funktionsweise, .gemini Konfiguration, Best Practices'
 tools:
 - Bash

@@ -2,7 +2,7 @@
 name: agent-meta-developer
 version: "2.0.5"
 based-on: "1-generic/developer.md@4.9.1"
-description: "Developer-Agent für das agent-meta Meta-Repository. Erweitert den generischen Developer um Framework-Wissen: Schichten-Architektur, Platzhalter-Lifecycle, Python-Modulstruktur, Rollen-Anlegen-Prozess und Sync-Interface."
+description: "agent-meta-Developer: Schichten-Architektur, Platzhalter-Lifecycle, Python-Module, Rollen-Anlegen."
 hint: "Feature-Implementierung und Bugfixes im agent-meta Framework (Python, Markdown, YAML)"
 prompt_mode: modern
 tools:

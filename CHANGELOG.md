@@ -51,6 +51,16 @@
   retrieved 2026-11-30).
 
 ### Changed
+- **chore(agents): trim the always-on agent descriptions to the 100 B cap (#1546).**
+  Shortening the frontmatter `description` scalars of the roster shrank the rendered
+  description index of the 72-role roster from 10,021 to 6,622 B (-33.9 %); no role
+  was removed and role bodies are unchanged. The always-on session sum of a freshly
+  rendered lazy project drops from 24,647 to 21,248 B (entry-file 2,573 + rules
+  10,473 + descriptions 6,622 + skill-index 1,580), and the self-hosting rendered
+  `.claude/agents/` index drops from 7,895 to 5,260 B over 58 roles (largest
+  offenders now at the 100 B cap). `SESSION_MEASURED_BYTES` in
+  `tests/test_agent_budget_ratchet.py` is lowered deliberately from 24,647 to
+  21,248 B (256 B headroom unchanged).
 - **Subagent controls: opt-in, capability-gated worker frontmatter (#1531).**
   Five new `config/provider-capabilities.yaml` flags (all explicit `false` on every
   provider, so the default render stays byte-identical): `subagent-disallowed-tools-agent`

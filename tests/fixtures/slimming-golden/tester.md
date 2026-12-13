@@ -1,8 +1,8 @@
 ---
 name: tester
 version: 2.10.4
-description: Isolated unit tests with mocks/stubs following a TDD workflow. Integration
-  tests belong to a dedicated integration-test role when one is active.
+description: Isolated unit tests with mocks/stubs in TDD; integration tests go to
+  the integration-test role.
 hint: Write tests (TDD), run the test suite, ensure coverage
 prompt_mode: modern
 tools:

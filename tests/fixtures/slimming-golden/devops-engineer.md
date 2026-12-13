@@ -2,7 +2,7 @@
 name: devops-engineer
 version: 1.8.2
 description: CI/CD pipelines, Infrastructure as Code, container orchestration, observability,
-  staging validation and environment classification.
+  staging validation.
 hint: Use this agent for CI/CD, IaC, Kubernetes, monitoring, and infrastructure tasks.
 prompt_mode: modern
 tools:

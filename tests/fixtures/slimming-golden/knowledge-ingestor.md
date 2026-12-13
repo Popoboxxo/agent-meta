@@ -1,8 +1,8 @@
 ---
 name: knowledge-ingestor
 version: 1.6.2
-description: Sources einlesen, Key Information extrahieren, Wiki-Seiten erstellen/aktualisieren,
-  Cross-References pflegen.
+description: Sources einlesen, Key Info extrahieren, Wiki-Seiten und Cross-References
+  pflegen.
 hint: Sources verarbeiten, Wiki-Seiten schreiben, Cross-References pflegen
 tools:
 - Read

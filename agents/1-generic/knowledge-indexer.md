@@ -1,7 +1,7 @@
 ---
 name: template-knowledge-indexer
 version: "1.4.1"
-description: "Pflegt index.md (Content-Katalog, OKF §6) und log.md (Chronologisches Event-Log, OKF §7) im Knowledge Wiki."
+description: "Pflegt index.md (Content-Katalog, OKF §6) und log.md (Event-Log, OKF §7) im Knowledge Wiki."
 hint: "index.md und log.md pflegen — nur als Delegationsziel anderer Knowledge-Agenten"
 tools:
   - Read

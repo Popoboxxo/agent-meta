@@ -1,7 +1,7 @@
 ---
 name: template-meta-optimizer
 version: "1.0.0"
-description: "Read-only config optimizer: reads `sync.py --optimize-config` proposals and presents token-compact variants with warnings — never edits or applies."
+description: "Read-only config optimizer: presents sync.py --optimize-config variants; never edits or applies."
 hint: "Proposes compact project-config variants (proposal only)"
 reference_standards:
   - "Clean Code: separation of concerns"

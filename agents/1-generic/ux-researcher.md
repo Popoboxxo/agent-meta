@@ -1,7 +1,7 @@
 ---
 name: template-ux-researcher
 version: "1.0.2"
-description: "User research evidence: problem interviews, task-based usability tests, graded hypotheses with observation/quote/frequency. Read-only; no invented numbers."
+description: "User research: problem interviews, usability tests, graded hypotheses. Read-only."
 hint: "User research: past-behaviour interviews, usability tests on real tasks, graded findings — evidence before design, no invented numbers"
 prompt_mode: modern
 tools:

@@ -70,12 +70,17 @@ _WORKER_TARGET_BYTES = int(_WORKER_IST_BYTES * (1 - WORKER_AVG_REDUCTION_TARGET)
 _ALWAYS_ON_IST_BYTES = 24_317
 
 # --- #1244 Pkt 1: measured session-total ceiling (a ratchet, NOT the §5 target) ---
-# Measured 2026-12-10 by ``test_session_sum_ceiling`` on a freshly rendered
+# Measured 2026-12-13 by ``test_session_sum_ceiling`` on a freshly rendered
 # single-provider project (the first registry provider -- Claude today, a new
 # provider sorting first changes the measurement) with ``rules-preset: lazy`` at
-# agent-meta f423480d + this change, via ``agent_report.measure_session_budget``:
-#   entry-file 2,573 + rules 10,473 + descriptions 10,021 (72 roles)
-#   + skill-index 1,580 = 24,647 B
+# agent-meta feat/1546-context-roster-reduction (description trim, #1546), via
+# ``agent_report.measure_session_budget``:
+#   entry-file 2,573 + rules 10,473 + descriptions 6,622 (72 roles)
+#   + skill-index 1,580 = 21,248 B
+# (was 24,647 B: descriptions 10,021 -> 6,622 B, -33.9 %, no role removed; the
+# pin is lowered deliberately with the change that earned it. Re-measured after
+# the #1546 review fixes (meta-doctor/meta-optimizer descriptions restored to
+# their contract wording): descriptions 6,634 -> 6,622 B, total 21,260 -> 21,248 B.)
 # (the always-on parts of a session: context file, rule text, the injected agent
 # descriptions and the always-on skill index; role and skill bodies are lazy).
 # Tokens are the bytes/4 proxy (ADR-1; no tiktoken in this stdlib+PyYAML repo).
@@ -85,9 +90,10 @@ _ALWAYS_ON_IST_BYTES = 24_317
 # (TOLERANCE_MIN_BYTES in tests/test_context_budgets.py). The render varies with
 # the VERSION string length (it is embedded in generated files, so a version
 # bump shifts the measured bytes) -- not with the tmp path or a date stamp; 256 B
-# absorbs that while staying far below one agent description (~140 B each), so a
-# real growth of the roster's description index still trips the ceiling.
-SESSION_MEASURED_BYTES = 24_647
+# absorbs that while staying below three added agent descriptions (~92 B
+# average now), so a real growth of the roster's description index still trips
+# the ceiling.
+SESSION_MEASURED_BYTES = 21_248
 SESSION_HEADROOM_BYTES = 256
 SESSION_TOTAL_CEILING_BYTES = SESSION_MEASURED_BYTES + SESSION_HEADROOM_BYTES
 

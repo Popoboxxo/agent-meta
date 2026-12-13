@@ -1,7 +1,7 @@
 ---
 name: template-e2e-tester
 version: "1.7.2"
-description: "E2E-Tests, visuelle Regression und Accessibility-Audits via Playwright — User-Flows statt isolierter Units."
+description: "E2E-Tests, visuelle Regression und Accessibility-Audits via Playwright; User-Flows statt Units."
 hint: "Browser-Testing-Agent: E2E-Flows, visuelle Regression, Accessibility-Audit — nicht für Unit-Tests"
 prompt_mode: modern
 reference_standards:

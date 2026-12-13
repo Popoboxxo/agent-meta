@@ -1,8 +1,8 @@
 ---
 name: app-lifecycle-governor
 version: 1.5.0
-description: 'App lifecycle governance: ownership/orphan audit, SLA validation, data
-  classification, lifecycle stages, deprecation checks. Read-only recommendations.'
+description: 'App lifecycle: ownership audit, SLA, data classification, deprecation
+  checks. Read-only.'
 hint: 'App inventory + lifecycle governance: ownership, orphan detection, SLA, data
   classification, deprecation plans — read-only findings'
 prompt_mode: modern

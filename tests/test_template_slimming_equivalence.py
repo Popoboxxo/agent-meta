@@ -447,6 +447,17 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   digest were rebaselined with the same reason (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
 
+* Issue #1546 (context-roster reduction: agent descriptions trimmed): 50 of the
+  58 goldens were re-pinned in their frontmatter ``description:`` block only
+  (exact block from the gate's own render; all other lines untouched). Verified
+  with the gate comparison itself: after the re-pin every role matches, and the
+  diff before the re-pin was description-only for all 50 (8 goldens carry an
+  unchanged description and stayed untouched). Frozen meta tokens,
+  ``{{PYTEST_BASETEMP}}`` tokens, ``model:`` pins, normalization regions and
+  ``_GOLDEN_ROLE_COUNT`` (58) are unchanged; no assertion or whitelist was
+  weakened. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest follow (diff manifest
+  entry in ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

@@ -1,7 +1,7 @@
 ---
 name: template-knowledge-querier
 version: "1.5.2"
-description: "Fragen gegen das Knowledge Wiki beantworten. Index-First-Strategie, Drill-in, Synthese mit Citations. File-Back guter Antworten."
+description: "Fragen ans Knowledge Wiki: Index-First, Drill-in, Synthese mit Citations, File-Back guter Antworten."
 hint: "Wiki-Fragen beantworten, Index-First, Synthese mit Citations"
 tools:
   - Read

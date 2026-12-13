@@ -1,8 +1,8 @@
 ---
 name: knowledge-gardener
 version: 1.4.1
-description: 'Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter
-  ergänzen, Typos korrigieren, Timestamps aktualisieren.'
+description: 'Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter,
+  Typos.'
 hint: 'Wiki-Pflege: Links, Tags, Frontmatter, Typos, Timestamps'
 tools:
 - Read

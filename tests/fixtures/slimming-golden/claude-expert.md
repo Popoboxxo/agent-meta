@@ -1,9 +1,8 @@
 ---
 name: claude-expert
 version: 1.0.0
-description: 'Absoluter Analyse-Experte für die Plattform Claude Code: Funktionsweise,
-  Konfiguration (.claude), Best Practices (Formatter, Hooks, MCPs) zur optimalen Anpassung
-  von agent-meta.'
+description: 'Claude-Code-Experte: Funktionsweise, .claude-Konfiguration, Hooks/MCPs,
+  Best Practices.'
 hint: 'Claude Code Experte: Funktionsweise, .claude Konfiguration, Best Practices'
 tools:
 - Bash

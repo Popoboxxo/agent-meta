@@ -6,7 +6,7 @@
 # Not synced directly; no routing/intent_keywords of its own.
 name: template-provider-expert
 version: "1.5.1"
-description: "Absolute analysis expert for an AI provider: how it works, configuration, best practices for optimally adapting agent-meta."
+description: "Provider-analysis expert: operation, configuration, best practices for adapting agent-meta."
 hint: "Provider expert: how it works, configuration, best practices for optimal agent-meta adaptation"
 prompt_mode: modern
 tools:

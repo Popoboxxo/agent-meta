@@ -1,7 +1,7 @@
 ---
 name: "{{PREFIX}}mammouth-expert"
 version: "2.0.0"
-description: "Absoluter Analyse-Experte für die Plattform Mammouth Code: Funktionsweise, Konfiguration (.mammouth), Best Practices (Formatter, Hooks, MCPs) zur optimalen Anpassung von agent-meta."
+description: "Mammouth-Code-Experte: Funktionsweise, .mammouth-Konfiguration, Hooks/MCPs, Best Practices."
 hint: "Mammouth Code Experte: Funktionsweise, .mammouth Konfiguration, Best Practices"
 reference_standards:
   - "Mammouth Code Official Documentation"

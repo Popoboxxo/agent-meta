@@ -1,7 +1,7 @@
 ---
 name: template-ai-security-guardian
 version: "1.5.0"
-description: "AI security risks: slopsquatting, fabricated IAM actions, insecure defaults, phantom endpoints, leaked training data. Read-only; complements security-auditor."
+description: "AI security risks: slopsquatting, fake IAM actions, insecure defaults, phantom endpoints. Read-only."
 hint: "AI security review: hallucinated deps, fabricated IAM, insecure defaults, brittle logic, phantom endpoints — static detection of AI-generated risk patterns, read-only"
 reference_standards:
   - "OWASP GenAI Security Project (LLM Top 10)"
