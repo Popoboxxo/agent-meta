@@ -132,7 +132,7 @@
     ".claude/rules/dod-criteria.md": "01f0b8c20c4c5163",
     ".claude/rules/language.md": "a8a81851f7b2c7cb",
     ".claude/rules/mcp-guardrails.md": "67751afba29fedd0",
-    ".claude/rules/no-worktree-isolation.md": "ab4a457e394badaa",
+    ".claude/rules/no-worktree-isolation.md": "0db934224c086525",
     ".claude/rules/repo-containment.md": "361b7a951b4bd5fb",
     ".claude/rules/speech-mode.md": "ddd075cff1e8ecdb",
     ".claude/rules/use-lazy-rules.md": "ef2eaee7e6f38e9f",
