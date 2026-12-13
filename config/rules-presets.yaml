@@ -150,6 +150,9 @@ presets:
   # MCP hard tool-prohibitions stay always-on too, via the separate
   # rules/1-generic/mcp-guardrails.md rule (not a rules-preset entry).
   lazy:
+    # never embedded -- Codex hard cap, see the default entry above.
+    agent-memory-boundary:
+      embed: false
     sync-interface:
       channel: skill
       skill-description: "Use when running sync.py, changing agent templates or rules in agent-meta — covers CLI flags, branch policy for syncs, --check/context-hashes drift detection."
