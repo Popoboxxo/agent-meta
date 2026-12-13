@@ -1,8 +1,8 @@
 # No Worktree Isolation
 
 **Anti-Pattern:** Niemals das Argument `isolation: "worktree"` beim Spawnen von Subagenten verwenden.
-**Grund:** Agenten schreiben dann ihren Output in den internen Ordner `.claude/worktrees/agent-<id>/` anstatt in das eigentliche Projektverzeichnis. Das führt zu fehlgeleiteten Dateien und Datenverlust in der eigentlichen Codebase.
+**Grund:** Agenten schreiben dann in `.claude/worktrees/agent-<id>/` statt ins Projektverzeichnis (fehlgeleitete Dateien, Datenverlust).
 
-Davon zu unterscheiden: **Cross-Harness-Checkouts** (ein eigener Git-Checkout pro Harness) sind kein `isolation`-Argument und bleiben erlaubt.
+**Cross-Harness-Checkouts** (ein Checkout pro Harness) sind kein `isolation`-Argument und bleiben erlaubt.
 
-Alle Agenten müssen direkt im Projektverzeichnis arbeiten (Isolation deaktivieren oder weglassen). Der `.claude/` Ordner (sowie `.gemini/`, `.continue/`, `.mammouth/` etc.) ist strikt als Infrastruktur-Ordner zu betrachten und darf nicht für Arbeitskopien missbraucht werden.
+Alle Agenten müssen direkt im Projektverzeichnis arbeiten (Isolation deaktivieren oder weglassen). `.claude/` (wie `.gemini/`, `.continue/`, `.mammouth/` etc.) ist Infrastruktur-Ordner, kein Arbeitsverzeichnis.
