@@ -1018,8 +1018,8 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 #: this acknowledgement remains a deliberate decision pin, not a budget target.
 #: 2026-12-13 (RFC #548 follow-ups): the plan-scope-lock section in plan-ledger
 #: and the cross-harness clarification in no-worktree-isolation grew the render by
-#: 190 B (32,094 -> 32,284 B, 484 B headroom). Deliberate, not a re-pin.
-NEAR_CAP_CODEX_ENTRY_BYTES = 32284
+#: 144 B (32,094 -> 32,238 B, 530 B headroom). Deliberate, not a re-pin.
+NEAR_CAP_CODEX_ENTRY_BYTES = 32238
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --
