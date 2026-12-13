@@ -68,6 +68,14 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
   über `ledger_path` den Plan-Ledger ab. **Nur** der G-08-Dispatcher-Backend
   (automatischer In-Harness-Dispatch) bleibt out-of-scope.
 
+## Scope-Lock gegen den Plan
+
+- Vor dem Abschluss eines Tasks prüft der ausführende Agent die tatsächliche Änderung gegen die Datei-Deklarationen des Plans:
+  `python3 scripts/check_plan_scope.py --plan <plan> --base origin/main` (vor dem Commit mit `--working-tree`).
+- Eine geänderte Datei ohne Deklaration im Plan ist **Scope-Creep**: Task nicht abschließen, Befund melden und den Plan zuerst nachziehen.
+- Zusätzlich prüft `python3 scripts/check_plan_refs.py --plans <plan> --ref origin/main` tote Referenzen im Plan.
+- Der Check ist fail-loud: ein Plan ohne Datei-Deklaration ist ein Usage-Fehler (Exit 2), kein stiller Pass.
+
 ## Worktree-Verbot (Adaption)
 
 - **Niemals** das Argument `isolation: "worktree"` beim Spawnen von Subagenten
