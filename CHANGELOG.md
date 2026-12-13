@@ -137,6 +137,27 @@
   https://opencode.ai/docs/agents, https://opencode.ai/docs/commands,
   https://opencode.ai/docs/config, https://opencode.ai/docs/mcp-servers,
   retrieved 2026-11-30).
+- **Opt-in Antigravity plugin component bundling (#1535).** The Antigravity
+  plugin export can now bundle workspace artifacts on top of the manifest, each
+  behind its own capability flag (default `false` everywhere, so the default
+  output stays byte-identical; inert without `antigravity-plugin-export`):
+  `antigravity-plugin-skills` copies the workspace `skills_dir` tree into
+  `skills/<name>/` (multi-file skills, binary files byte-exact, exec bit kept,
+  symlinks skipped; the harness namespaces them as `<plugin>:<skill>`) and
+  `antigravity-plugin-mcp` writes `mcp_config.json` carrying only the
+  `mcpServers` object of the committed MCP config (no other settings; an empty
+  or invalid source writes nothing; server keys are namespaced as
+  `<plugin-name>_<server-key>`). Rules, hooks and agents stay unbundled on
+  purpose: the harness loads every rule it finds and runs plugin hooks in
+  addition to workspace hooks (double injection/execution), and agent
+  name-conflict precedence is undocumented. The plugin writer now reconciles
+  the managed file set (`.agent-meta-managed`) instead of writing a single
+  manifest: unwanted managed files are removed, empty parent chains pruned and
+  project-owned files are never overwritten. Docs:
+  `docs/providers/gemini-cli.md` (https://antigravity.google/docs/plugins,
+  https://antigravity.google/docs/build-plugins, retrieved 2026-12-13). Tests:
+  `tests/test_antigravity_plugin_export.py`,
+  `tests/test_antigravity_capability_flags.py`.
 
 ### Changed
 - **Provider isolation is ON by default (no issue).** `.meta-config/project.yaml`

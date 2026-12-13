@@ -77,7 +77,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity runtime probe runbook (#860) | **RUNBOOK ONLY — the external probe is out of scope for G-PR1.** | — |
 
-## plans (136)
+## plans (137)
 
 ### 2026-12
 
@@ -108,6 +108,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-09-progress-reporting-1357-plan.md](plans/2026-12-09-progress-reporting-1357-plan.md) | Provider-agnostic Progress Reporting (#1357) Implementation Plan | geplant | 2026-12-09 |
 | [plans/2026-12-11-ask-user-tool-1113-plan.md](plans/2026-12-11-ask-user-tool-1113-plan.md) | Ask-User Tool (#1113) Implementation Plan | umgesetzt (2026-12-11) | 2026-12-11 |
 | [plans/2026-12-11-project-rules-1349-plan.md](plans/2026-12-11-project-rules-1349-plan.md) | Project-owned Rules (#1349) Implementation Plan | umgesetzt (2026-12-12) | 2026-12-11 |
+| [plans/2026-12-13-antigravity-plugin-components-1535-plan.md](plans/2026-12-13-antigravity-plugin-components-1535-plan.md) | Antigravity Plugin Components (#1535, Teil 2) Implementation Plan | geplant | 2026-12-13 |
 | [plans/plan-2026-12-13-cross-cutting-778-rest.md](plans/plan-2026-12-13-cross-cutting-778-rest.md) | Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED) | 2026-12-13 |
 | [plans/2026-12-13-domain-subfolders-820-plan.md](plans/2026-12-13-domain-subfolders-820-plan.md) | Domain-Unterordner unter `agents/1-generic` (#820) Implementation Plan | APPROVED (2026-12-14) | 2026-12-13 |
 | [plans/2026-12-13-hacs-best-practice-676-plan.md](plans/2026-12-13-hacs-best-practice-676-plan.md) | HACS-Best-Practice-Lücken (#676) Implementation Plan | APPROVED (2026-12-13) | 2026-12-13 |

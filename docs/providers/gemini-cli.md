@@ -254,6 +254,8 @@ echtes Bool `true` aktiviert), der Default-Output bleibt byte-identisch:
 | `hook-post-invocation` | registriert `PostInvocation` |
 | `hook-session-start` | registriert `SessionStart` (auch für Claude dokumentiert); der Adapter übersetzt `additionalContext` in `injectSteps` |
 | `antigravity-plugin-export` | schreibt das verwaltete Manifest `.agents/plugins/<projekt-slug>/plugin.json`; wirksam nur auf der Antigravity-Oberfläche (Profil `antigravity`) |
+| `antigravity-plugin-skills` | bündelt den Workspace-`skills_dir`-Baum unter `skills/<name>/` ins Plugin (Multi-File-Skills inklusive, Binärdateien byte-exakt, Exec-Bit, Symlinks übersprungen); additiv, Namensraum `<plugin>:<skill>` |
+| `antigravity-plugin-mcp` | schreibt `mcp_config.json` mit ausschließlich dem `mcpServers`-Objekt der committed MCP-Config (keine übrigen Settings); additiv, Server-Namensraum `<plugin-name>_<server-key>` |
 | `antigravity-agent-main-agent` | emittiert `mainAgent` im Agent-Frontmatter |
 | `antigravity-agent-subagent` | emittiert `subagent` |
 | `antigravity-agent-command-execution-policy` | emittiert `commandExecutionPolicy` |
@@ -278,10 +280,27 @@ Subagent-Felder kommen aus `provider-options.Gemini.subagent-fields.<rolle>`
 `antigravity` emittiert (`agent-transform.antigravity-frontmatter`); ein konfigurierter
 Wert ohne Flag oder mit ungültigem Wert wird gewarnt und übersprungen.
 
-Der Plugin-Export ist bewusst **manifest-only**: Skills/Agents/Rules/Hooks sind auf
-Workspace-Ebene bereits aktiv; Kopien im Plugin würden doppelt geladen bzw. registrierte
-Hooks doppelt ausgeführt. Komponenten-Bündelung bleibt offen, bis der Harness eine
-Aktivierungs-Präzedenz dokumentiert.
+Der Plugin-Export bündelt **opt-in** zusätzlich Skills und MCP-Server; beide Flags sind
+Default `false` und ohne `antigravity-plugin-export` inert (dann nur Warnung + Rollback):
+
+- **Skills** (`antigravity-plugin-skills`): der Workspace-Skill-Baum wird unter
+  `skills/<name>/` ins Plugin kopiert (mehrere Dateien je Skill, Binärdateien byte-exakt,
+  Exec-Bit aus der Quelle, Symlinks übersprungen). Das Harness lädt Plugin-Skills additiv
+  unter dem Namensraum `<plugin>:<skill>`.
+- **MCP** (`antigravity-plugin-mcp`): `mcp_config.json` trägt ausschließlich das
+  `mcpServers`-Objekt der committed MCP-Datei (keine übrigen Settings; leere oder kaputte
+  Quelle schreibt nichts). Server-Keys werden vom Harness als
+  `<plugin-name>_<server-key>` adressiert. Die Payload wird verbatim aus der bereits
+  committeten MCP-Datei kopiert und nicht erneut auf Secrets gescannt — kein neuer
+  Exposure-Pfad (dieselben Werte stehen schon im Repo) und opt-in.
+
+**Rules, Hooks und Agents bleiben bewusst ausgeschlossen:** Rules im Plugin würden
+zusätzlich zu den Workspace-Rules geladen (das Harness „loads every rule it finds" →
+doppelte Injektion), Plugin-Hooks laufen zusätzlich zu Workspace-Hooks (doppelte
+Ausführung), und die Priorität bei Agent-Namenskonflikten ist nicht dokumentiert.
+Antigravity-Doku (abgerufen 2026-12-13): https://antigravity.google/docs/plugins,
+https://antigravity.google/docs/build-plugins, https://antigravity.google/docs/hooks,
+https://antigravity.google/docs/customization-discovery.
 
 Der Writer läuft mit dem Gemini-Provider unabhängig vom gewählten Oberflächen-Profil (das
 Manifest wird auch unter `gemini-cli` geschrieben, damit das Rollback beim Flag-Aus
@@ -375,7 +394,7 @@ model-overrides:
 | `.gemini/settings.json` | ⚠️ Skeleton einmalig angelegt; `context.fileName` und (Profil `gemini-cli`) der `hooks`-Block werden bei jedem sync gemerged, Rest manuell |
 | `.gemini/commands/*.toml` | ✅ Aus `commands/` transformiert, stale gelöscht |
 | Hooks (Profil-abhängig) | ✅ Kopiert/registriert, stale gelöscht: `gemini-cli` → `.gemini/hooks/*.sh` + Registrierung in `.gemini/settings.json`; sonst `.agents/hooks/*.sh` + `.agents/hooks.json` |
-| `.agents/plugins/<slug>/plugin.json` | ⚠️ Nur mit `antigravity-plugin-export` (#1535) und nur auf der Antigravity-Oberfläche (Profil `antigravity`) wirksam: verwaltetes Manifest, manifest-only; Rollback beim Flag-Aus, projekt-eigene Dateien bleiben |
+| `.agents/plugins/<slug>/` | ⚠️ Nur mit `antigravity-plugin-export` (#1535) und nur auf der Antigravity-Oberfläche (Profil `antigravity`) wirksam: verwaltetes `plugin.json`, opt-in zusätzlich `skills/**` (`antigravity-plugin-skills`) und `mcp_config.json` (`antigravity-plugin-mcp`); Rollback beim Flag-Aus, projekt-eigene Dateien bleiben |
 | Rules | ⚠️ Eingebettet in `AGENTS.md`; `.gemini/rules/` wird nicht mehr geschrieben (#975) |
 
 ---
