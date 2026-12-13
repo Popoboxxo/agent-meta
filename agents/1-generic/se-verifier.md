@@ -1,8 +1,7 @@
 ---
 name: se-verifier
 version: 1.8.3
-description: Multi-Level Verification L1-Ln. Validates that fully integrated systems/sub-systems
-  exactly fulfill architectural specifications and interfaces. Persists verification report.
+description: "Multi-level verification L1-Ln against architecture specs and interfaces; persists report."
 hint: Use this agent to verify integrated systems against their specifications on
   all architecture levels (L1 through Ln).
 tools:

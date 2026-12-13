@@ -1,7 +1,7 @@
 ---
 name: template-devops-engineer
 version: "1.8.2"
-description: "CI/CD pipelines, Infrastructure as Code, container orchestration, observability, staging validation and environment classification."
+description: "CI/CD pipelines, Infrastructure as Code, container orchestration, observability, staging validation."
 hint: "Use this agent for CI/CD, IaC, Kubernetes, monitoring, and infrastructure tasks."
 reference_standards:
   - "DORA Software Delivery Metrics"

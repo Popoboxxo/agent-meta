@@ -1,7 +1,7 @@
 ---
 name: template-rag-engineer
 version: "1.0.1"
-description: "RAG pipelines: chunking, embedding choice, hybrid retrieval, reranking, query rewriting, retrieval eval (recall@k, MRR, NDCG). Complements data-engineer (ETL)."
+description: "RAG pipelines: chunking, embeddings, hybrid retrieval, reranking, retrieval eval (recall@k, MRR)."
 hint: "RAG pipelines: chunking, embeddings, hybrid retrieval, reranking, query rewriting, recall@k/MRR/NDCG — index and retrieval quality, not ETL"
 prompt_mode: modern
 tools:

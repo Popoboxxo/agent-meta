@@ -1,8 +1,8 @@
 ---
 name: agent-meta-manager
 version: 2.0.3
-description: 'Manage agent-meta: upgrades, sync, feedback delegation, project-specific
-  agents, external-skill lifecycle, and creating extensions.'
+description: 'Manage agent-meta: upgrades, sync, feedback, project agents, external-skill
+  lifecycle, extensions.'
 hint: 'Manage agent-meta: upgrade, sync, feedback, create project-specific agents'
 prompt_mode: modern
 tools:

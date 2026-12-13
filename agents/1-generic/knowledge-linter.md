@@ -1,7 +1,7 @@
 ---
 name: template-knowledge-linter
 version: "1.3.1"
-description: "Wiki-Gesundheitscheck: Widersprüche, Orphans, veraltete Claims, kaputte Links, fehlende OKF-Frontmatter, Index-Staleness."
+description: "Wiki-Check: Widersprüche, Orphans, veraltete Claims, kaputte Links, OKF-Frontmatter."
 hint: "Wiki-Healthcheck: 10 Lint-Checks (Karpathy + OKF)"
 tools:
   - Read

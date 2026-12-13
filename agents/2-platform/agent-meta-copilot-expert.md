@@ -1,7 +1,7 @@
 ---
 name: "{{PREFIX}}copilot-expert"
 version: 1.0.0
-description: "Absoluter Analyse-Experte für die Plattform GitHub Copilot: Funktionsweise, Konfiguration (.github/copilot), Best Practices (Formatter, Hooks, MCPs) zur optimalen Anpassung von agent-meta."
+description: "Copilot-Experte: Funktionsweise, .github/copilot-Konfiguration, Hooks/MCPs, Best Practices."
 hint: "GitHub Copilot Experte: Funktionsweise, .github/copilot Konfiguration, Best Practices"
 tools:
   - Bash

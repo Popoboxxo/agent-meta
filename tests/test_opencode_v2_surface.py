@@ -5758,9 +5758,16 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # `antigravity-hooks-json`, so exactly one deployed copy moved:
 # `Gemini/.agents/hooks/antigravity-json-adapter.sh`. ac01-baseline re-pinned via
 # `step_digests` (ed061c14.. -> 601abced..). Log: tests/test_ac01_render_identity.py.
+# Issue #1546 (agent-description trim): ac01-baseline (AC-01 manifest regenerated
+# with --write: 567 of 1250 hashes, 63 agent files x 9 providers) and
+# slimming-golden (50 goldens, description block only) were rebaselined, so both
+# tree digests follow (601abced.. -> 02311f61.., 5e88d541.. -> 7a9efb2f..),
+# recomputed from the fixture bytes with `_fixture_tree_sha256`; compact-golden
+# is unchanged. Logs: tests/test_ac01_render_identity.py and
+# tests/test_template_slimming_equivalence.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "601abced742c0f3ddf56f554f1d13b77feed071cad055728aef6677dfe1841fd",
-    "slimming-golden": "5e88d5419fc033eff96f5f6c310889f43c7dc9a119d6da7ba0634d5df587ca18",
+    "ac01-baseline": "02311f61e9fb51b28b303910d7b23fd70d7c808a516240d19b1221e4d8c40aeb",
+    "slimming-golden": "7a9efb2ffab79fd102d7cb2082cba80d8dec640d738dc63b6ac65bc4ba184d6e",
     "compact-golden": "c545d412373faee35197748e5ce454e3742952a89fab96659810d5e0bf9f176d",
 }
 

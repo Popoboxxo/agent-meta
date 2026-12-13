@@ -1,8 +1,8 @@
 ---
 name: refactoring-specialist
 version: 0.5.2
-description: 'Large-scale code transformation with safety nets: Strangler Fig, incremental
-  refactoring, legacy modernization, feature-flag rewrites with compatibility.'
+description: 'Large-scale refactoring with safety nets: Strangler Fig, incremental
+  steps, legacy modernization.'
 hint: 'Systematische Transformation: Strangler Fig, inkrementelles Refactoring, Legacy-Modernisierung,
   Feature-Flag-Rewrites — braucht exklusiven Zugriff auf betroffene Module'
 prompt_mode: modern

@@ -1,7 +1,7 @@
 ---
 name: template-effort-estimator
 version: "1.4.1"
-description: "Estimates effort for development tasks based on task type and LLM capabilities — with named assumptions, lead time and slack instead of a bare point value."
+description: "Estimates effort from task type and LLM capabilities; named assumptions, not a bare point value."
 hint: "Effort estimation for tasks — delegate here when the user asks about time/cost"
 prompt_mode: modern
 tools:

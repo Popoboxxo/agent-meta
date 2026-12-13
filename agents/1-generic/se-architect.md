@@ -1,7 +1,7 @@
 ---
 name: se-architect
 version: 2.2.3
-description: "Designs system architecture via functional decomposition; processes arch_trigger flags and owns ADRs per the MADR-minimal standard."
+description: "System architecture via functional decomposition; arch_trigger flags; owns MADR-minimal ADRs."
 hint: Design L1 and L2 architectures from requirements.
 tools:
 - Read

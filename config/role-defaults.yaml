@@ -294,8 +294,8 @@ roles:
     model: fast
     memory: ''  # Operational role, starts fresh each time to avoid context pollution.
     workflow_tier: optional
-    description: 'Installation doctor: runs `sync.py --doctor`, dedupes/prioritizes findings,
-      hands fixes to agent-meta-manager — never repairs anything; reports to tmp-sink.'
+    description: 'Installation doctor: ranks sync.py --doctor findings for agent-meta-manager;
+      never repairs anything.'
     routing:
       addressability: name_only
       name_only_reason: Diagnostic meta role; invoked explicitly by name (e.g. 'run
@@ -314,8 +314,8 @@ roles:
     model: balanced
     memory: ''
     workflow_tier: optional
-    description: 'Read-only config optimizer: reads `sync.py --optimize-config` proposals
-      and presents token-compact variants with warnings — never edits or applies.'
+    description: 'Read-only config optimizer: presents sync.py --optimize-config variants;
+      never edits or applies.'
     routing:
       addressability: name_only
       name_only_reason: Config optimization meta role; produces proposals only and is

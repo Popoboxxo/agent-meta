@@ -62,6 +62,11 @@ Rebaseline log:
   to those HACS overrides. The baseline was re-captured with this test's own
   ``--capture-baseline`` helper (the fixture is never hand-written); the re-pin records
   intended output, not a test fix. No other role drifted.
+- #1546 (context roster reduction): description-only delta of the six matrix
+  roles across ``PLATFORM_MATRIX`` (agent descriptions shortened). The baseline
+  was re-captured with this test's own ``--capture-baseline`` helper (the
+  fixture is never hand-written): **23 of 30 hashes moved; 0 added/removed**.
+  The re-pin records intended output, not a test fix.
 
 Run: ``python3 -m pytest tests/test_test_environments_render.py --basetemp="{{PYTEST_BASETEMP}}"``
 """

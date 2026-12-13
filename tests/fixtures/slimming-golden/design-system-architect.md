@@ -1,8 +1,8 @@
 ---
 name: design-system-architect
 version: 0.6.1
-description: Turns a UI design-system schema into project-bound token artifacts (CSS/Tailwind)
-  plus color harmony, contrast gate, spacing, variants and motion tokens.
+description: 'Design-system schema to tokens (CSS/Tailwind): color harmony, contrast,
+  spacing, variants.'
 hint: 'Design-System-Schema → echte Token-Artefakte: Primitive/Semantic/Component-Ebenen,
   Farbharmonie + Kontrast-Gate (Design-time, kein WCAG-Audit), Spacing/Breakpoint-Methodik,
   Variant-Contracts, Motion-Tokens.'

@@ -1,7 +1,7 @@
 ---
 name: template-bug-feature-analyzer
 version: "1.6.0"
-description: "Analyzes and classifies incoming bug reports and feature requests before resource allocation. Distinguishes: real bug, user error, valid feature, out-of-scope."
+description: "Triages bug reports and feature requests: real bug, user error, valid feature, out-of-scope."
 hint: "Issue triage: classify bug vs. user-error vs. feature vs. out-of-scope — before developer/feature-lifecycle delegation"
 prompt_mode: modern
 tools:

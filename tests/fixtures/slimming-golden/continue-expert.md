@@ -1,9 +1,8 @@
 ---
 name: continue-expert
 version: 1.0.0
-description: 'Absoluter Analyse-Experte für die Plattform Continue: Funktionsweise,
-  Konfiguration (.continue), Best Practices (Formatter, Hooks, MCPs) zur optimalen
-  Anpassung von agent-meta.'
+description: 'Continue-Experte: Funktionsweise, .continue-Konfiguration, Hooks/MCPs,
+  Best Practices.'
 hint: 'Continue Experte: Funktionsweise, .continue Konfiguration, Best Practices'
 tools:
 - Bash

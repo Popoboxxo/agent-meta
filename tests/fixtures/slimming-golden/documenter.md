@@ -2,7 +2,7 @@
 name: documenter
 version: 1.11.3
 description: Maintains CODEBASE_OVERVIEW.md, ARCHITECTURE.md, README.md and session
-  insights — as artefacts that stand alone and stay traceable.
+  insights as artefacts.
 hint: 'Maintain docs: CODEBASE_OVERVIEW, ARCHITECTURE, README, insights'
 prompt_mode: modern
 tools:

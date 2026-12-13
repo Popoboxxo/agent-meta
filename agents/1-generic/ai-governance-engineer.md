@@ -1,7 +1,7 @@
 ---
 name: template-ai-governance-engineer
 version: "1.0.1"
-description: "Model-risk governance: AI risk classification, model cards, bias/fairness, regulatory mapping (EU AI Act, NIST RMF, ISO 42001). Use for AI governance."
+description: "AI governance: risk classification, model cards, bias/fairness, EU AI Act, NIST RMF."
 hint: "AI model-risk governance: risk classification, model card, bias/fairness, EU AI Act + NIST AI RMF mapping, decision records — method reuses the existing RCM, not a new framework"
 prompt_mode: modern
 tools:

@@ -1,7 +1,7 @@
 ---
 name: template-chaos-engineer
 version: "1.0.2"
-description: "Resilience testing via fault injection: hypothesis, abort criteria, kill switch, blast-radius control, re-measured restoration. sre-engineer owns SLOs."
+description: "Fault injection: hypothesis, abort criteria, kill switch, blast radius, re-measured restoration."
 hint: "Chaos/resilience: steady-state hypothesis, fault injection, blast radius, abort criteria, restore proof — measures failure paths, never production without explicit approval"
 reference_standards:
   - "Security as Code"

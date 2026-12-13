@@ -1,7 +1,7 @@
 ---
 name: "{{PREFIX}}opencode-expert"
 version: 1.0.0
-description: "Absoluter Analyse-Experte für die Plattform Opencode: Funktionsweise, Konfiguration (.opencode), Best Practices (Formatter, Hooks, MCPs) zur optimalen Anpassung von agent-meta."
+description: "Opencode-Experte: Funktionsweise, .opencode-Konfiguration, Hooks/MCPs, Best Practices."
 hint: "Opencode Experte: Funktionsweise, .opencode Konfiguration, Best Practices"
 tools:
   - Bash

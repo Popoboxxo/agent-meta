@@ -498,10 +498,11 @@ def check_agent_description_budget(
     scope 2026-12-09) it is advisory: no hard cap, never an ERROR, never fails
     a sync.
 
-    Measured 2026-12-10 in this repo (58 rendered roles per provider, parsed
-    description scalars): 7,895 B total; largest offenders developer 220 B,
-    copilot-expert 189 B, gemini-expert 187 B, mammouth-expert 182 B,
-    claude-expert 178 B.
+    Measured 2026-12-13 in this repo (58 rendered roles per provider, parsed
+    description scalars): 5,260 B total (was 7,895 B on 2026-12-10, #1546;
+    5,288 B before the #1546 review fixes); largest offenders are at or near
+    the 100 B cap: api-specialist, devops-engineer, knowledge-querier (100 B
+    each), accessibility-specialist and dependency-auditor 99 B each.
     """
     from ..agent_report import description_budget, measure_description_index
 

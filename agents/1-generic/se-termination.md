@@ -1,8 +1,7 @@
 ---
 name: se-termination
 version: 1.12.4
-description: Deterministic per-system leaf/continue decision with dynamic depth control.
-  Sets scope for downstream pipeline routing.
+description: "Deterministic per-system leaf/continue decision with dynamic depth control; sets downstream scope."
 hint: Dynamic depth termination with SE_MIN_DEPTH/SE_MAX_DEPTH control
 tools:
 - Read

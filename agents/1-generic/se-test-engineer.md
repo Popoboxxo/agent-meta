@@ -1,8 +1,7 @@
 ---
 name: se-test-engineer
 version: 1.7.1
-description: Develops MBSE test models and designs integration tests (interaction
-  of multiple SW units). Right wing of the V-model.
+description: "MBSE test models and integration tests across SW units; right wing of the V-model."
 hint: Use this agent to create model-based test models and integration test strategies
   from architectural decompositions.
 tools:

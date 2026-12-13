@@ -1,7 +1,7 @@
 ---
 name: template-risk-based-audit-planner
 version: "1.2.0"
-description: "Risk-based audit scoping: auditable area to objectives, risks, key controls and tests (RCM), with inherent/residual risk, scope, timing and resource plan."
+description: "Audit scoping: objectives, risks, key controls, RCM tests, residual risk, timing, resources."
 hint: "Plant risikobasierte Pruefungen und deren Umfang; prueft nicht selbst und behebt nichts."
 prompt_mode: modern
 tools:

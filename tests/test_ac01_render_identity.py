@@ -1479,6 +1479,16 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``_FIXTURE_TREES['ac01-baseline']`` re-pinned via ``step_digests``
   (``ed061c14..`` -> ``601abced..``). ``AC01_EXCEPTIONS`` is NOT extended.
 
+- Issue #1546 (context-roster reduction: agent descriptions trimmed): every
+  changed template carries a frontmatter ``description`` change only (95
+  templates, verified line-by-line against ``git diff``). Descriptions are
+  final, so the manifest was regenerated with the harness's own ``--write``
+  helper and the delta verified per key against the previous manifest:
+  **567 of 1250 hashes moved; 0 added/removed** -- exactly 63 agent artifacts
+  x 9 providers, every changed key an ``*/agents/*`` file. No rule, command,
+  hook, ``AGENTS.md``, ``generated-file-hashes.json`` or ``context-hashes.json``
+  key changed. ``AC01_EXCEPTIONS`` is NOT extended.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

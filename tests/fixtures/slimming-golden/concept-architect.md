@@ -1,9 +1,8 @@
 ---
 name: concept-architect
 version: 1.4.2
-description: 'System design for complex/cross-cutting changes (public interfaces,
-  data models, multiple subsystems): components, interfaces, trade-offs. Does not
-  implement.'
+description: 'System design for cross-cutting changes: components, interfaces, trade-offs.
+  Does not implement.'
 hint: 'System design for complex changes: components, interfaces, trade-offs — never
   implements'
 prompt_mode: modern

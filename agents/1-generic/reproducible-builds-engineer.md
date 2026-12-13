@@ -1,7 +1,7 @@
 ---
 name: template-reproducible-builds-engineer
 version: "1.0.2"
-description: "Build reproducibility and artifact origin: byte-identical builds, non-determinism countermeasures, hermetic checks, signed SBOM/provenance in the release gate."
+description: "Build reproducibility: byte-identical builds, non-determinism countermeasures, hermetic checks."
 hint: "Reproducible builds: hash-equal rebuilds, non-determinism sources with countermeasures, hermetic builds, signed provenance verified in the gate — determinism and origin, not license audit"
 reference_standards:
   - "SLSA@1.0"

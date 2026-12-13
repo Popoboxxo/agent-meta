@@ -1,7 +1,7 @@
 ---
 name: template-template-auditor
 version: "1.1.0"
-description: "Read-only framework-conformity audit of agent definitions: frontmatter, output contract, placeholders, delegation, override staleness. Reports file:line."
+description: "Read-only audit of agent templates: frontmatter, contract, placeholders, delegation, staleness."
 hint: "Agenten-Definitionen prüfen — read-only, reportet Findings mit file:line"
 reference_standards:
   - "Clean Code: separation of concerns"

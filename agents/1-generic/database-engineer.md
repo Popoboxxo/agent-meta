@@ -1,7 +1,7 @@
 ---
 name: template-database-engineer
 version: "1.4.2"
-description: "Relational schema design, migrations, query optimization, index strategy. Produces backwards-compatible migrations with rollback and a schema contract."
+description: "Schema design, migrations, query tuning, indexes; rollback-safe migrations and schema contracts."
 hint: "Database design: schema, migrations (Alembic/Flyway style), query optimization, index strategy — hands a schema contract to developer"
 reference_standards:
   - "PostgreSQL Indexes (official docs)"

@@ -1,7 +1,7 @@
 ---
 name: template-dependency-auditor
 version: "1.8.0"
-description: "Supply-chain hygiene: SBOM analysis, license compatibility, version drift, deprecated packages. Categorizes findings by risk; not application security."
+description: "Supply-chain hygiene: SBOM, licenses, version drift, deprecated packages; not application security."
 hint: "Dependency audit: SBOM, license compatibility, version drift, outdated/vulnerable packages — files findings via feedback as an issue"
 reference_standards:
   - "CycloneDX SBOM"

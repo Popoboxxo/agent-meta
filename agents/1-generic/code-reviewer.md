@@ -1,7 +1,7 @@
 ---
 name: template-code-reviewer
 version: "1.9.5"
-description: "Gatekeeper for code health: Clean Code, SOLID, blast-radius analysis, AI-origin analysis (VCAL), and REQ traceability in code paths."
+description: "Code-health gatekeeper: Clean Code, SOLID, blast radius, AI-origin (VCAL), REQ traceability."
 hint: "Checks code quality, blast radius, and Clean Code — not functional correctness (that's a dedicated validation role)."
 prompt_mode: modern
 tools:

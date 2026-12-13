@@ -1,8 +1,8 @@
 ---
 name: explorer
 version: 1.5.1
-description: Codebase research (read-only for code, Write only for reports), dependency
-  and impact mapping, file and symbol search.
+description: Codebase research (read-only for code), dependency and impact mapping,
+  file and symbol search.
 hint: Analyze codebase / dependencies / impact — read-only for code, writes reports
   only
 prompt_mode: modern

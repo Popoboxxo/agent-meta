@@ -1,7 +1,7 @@
 ---
 name: template-agent-meta-scout
 version: "1.5.2"
-description: "Scouts the AI ecosystem for new skills, agent patterns, rules, and workflows. Evaluates candidates and makes concrete extension proposals for agent-meta."
+description: "Scouts the AI ecosystem for skills, patterns, rules and workflows; proposes agent-meta extensions."
 hint: "Scout the AI ecosystem: discover new skills, roles, rules, and patterns for agent-meta"
 reference_standards:
   - "Model Context Protocol"

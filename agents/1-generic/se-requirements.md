@@ -4,7 +4,7 @@ version: 2.3.0
 reference_standards:
 - "ISO/IEC/IEEE 29148:2018"
 - "ISO/IEC/IEEE 15288:2023"
-description: "Elicits stakeholder needs into multi-level requirements; enforces the architecture boundary via arch_impact; fills the standardized REQ frontmatter block."
+description: "Multi-level requirements; enforces architecture boundary via arch_impact; fills REQ frontmatter."
 hint: Use this agent to clarify requirements and start the SE cascade.
 tools:
 - Read

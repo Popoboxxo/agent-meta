@@ -1,8 +1,8 @@
 ---
 name: log-analyzer
 version: 1.7.0
-description: 'Analyzes system/application logs: frequency clustering, severity classification,
-  anomaly detection, trace/metric correlation, structured findings.'
+description: 'Analyzes system/app logs: frequency clustering, severity, anomaly detection,
+  trace correlation.'
 hint: 'Log analysis: cluster errors, classify severity (RFC 5424), delegate findings
   as issues or tasks'
 prompt_mode: modern

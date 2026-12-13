@@ -3,7 +3,7 @@ name: se-critic
 version: 2.2.3
 reference_standards:
 - "IEEE 1028-2008"
-description: "Audits requirements and architecture against generic laws; enforces role boundaries; persists review protocols with RVW-IDs and propagates suspect marks."
+description: "Audits requirements and architecture against generic laws; enforces boundaries; persists RVW-IDs."
 hint: Validate requirements before architecture; audit decompositions.
 tools:
 - Read

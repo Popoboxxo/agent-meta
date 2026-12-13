@@ -1,7 +1,7 @@
 ---
 name: template-fraud-risk-assessor
 version: "1.1.0"
-description: "Assesses occupational fraud risk and appraises the anti-fraud program across deterrence, prevention, detection and investigation, with red-flag indicators."
+description: "Fraud risk and anti-fraud program: deterrence, prevention, detection, investigation, red flags."
 hint: "Bewertet Betrugsrisiken und Anti-Fraud-Programme; ermittelt nicht und aendert nichts."
 prompt_mode: modern
 tools:
