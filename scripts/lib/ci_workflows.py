@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from .io import _deep_merge, _load_yaml_or_json
+from .io import _deep_merge, _load_yaml_or_json, yaml_safe_load
 
 CONVENTIONS_PRESETS_CONFIG_YAML = "config/conventions-presets.yaml"
 WORKFLOWS_DIR = ".github/workflows"
@@ -166,7 +166,7 @@ def _environments(doc: dict) -> list[str]:
 def parse_workflow(path: Path) -> dict:
     """Workflow metadata; an unparsable file is reported, never skipped."""
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        doc = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
         return {"file": path.name, "error": str(exc), "name": None,
                 "triggers": [], "environments": []}

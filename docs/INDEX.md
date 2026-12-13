@@ -13,6 +13,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [test-scenario.md](test-scenario.md) | Test-Szenario — Smart-Light IoT Controller | Entwurf | 2026-05-24 |
+| [CI_GATES.md](CI_GATES.md) | CI Workflows and Approval Gates | — | 2026-12-13 |
 | [hook-latency-baseline.md](hook-latency-baseline.md) | Hook latency baseline (#1169) | — | 2026-11-20 |
 | [CODEBASE_OVERVIEW.md](CODEBASE_OVERVIEW.md) | CODEBASE_OVERVIEW — agent-meta | — | — |
 | [RELEASE_GATES.md](RELEASE_GATES.md) | Mechanized Pre-Release Gates | — | — |
