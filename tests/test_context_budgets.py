@@ -1016,10 +1016,11 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 #: (embed: false, fixed lazy pointer) because its body does not fit; the
 #: pointer text was shortened at the same time (+162 B net). #1514 stays open;
 #: this acknowledgement remains a deliberate decision pin, not a budget target.
-#: 2026-12-13 (RFC #548 follow-ups): the plan-scope-lock section in plan-ledger
-#: and the cross-harness clarification in no-worktree-isolation grew the render by
-#: 144 B (32,094 -> 32,238 B, 530 B headroom). Deliberate, not a re-pin.
-NEAR_CAP_CODEX_ENTRY_BYTES = 32238
+#: 2026-12-13 (RFC #548 follow-ups): the plan-scope-lock section is lazy here;
+#: the cross-harness clarification plus reclaimed redundant prose in
+#: no-worktree-isolation net -54 B (32,094 -> 32,040 B, 728 B headroom).
+#: Deliberate, not a silent re-pin.
+NEAR_CAP_CODEX_ENTRY_BYTES = 32040
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --
