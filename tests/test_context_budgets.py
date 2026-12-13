@@ -431,8 +431,8 @@ _PROVIDERS = ALL_PROVIDERS
 _IST_FULL: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 663496, "entry-file": 2573, "harness-roster": 634829, "orchestrator": 38349, "rules": 26094},
     "Codex": {"always-loaded": 661473, "entry-file": 32683, "harness-roster": 628790, "orchestrator": 38286},
-    "Continue": {"always-loaded": 29782, "entry-file": 443, "orchestrator": 44385, "rules": 29339},
-    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 44256, "rules": 29050},
+    "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 44385, "rules": 29955},
+    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 44256, "rules": 29674},
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 45766},
     "KimiCode": {"always-loaded": 668721, "entry-file": 32696, "harness-roster": 636025, "orchestrator": 38898},
     "Mammouth": {"always-loaded": 663891, "entry-file": 32693, "harness-roster": 631198, "orchestrator": 37269},
@@ -783,8 +783,8 @@ def test_ac07_missing_ceiling_is_a_violation():
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 661068, "entry-file": 2523, "harness-roster": 632451, "orchestrator": 35959, "rules": 26094},
     "Codex": {"always-loaded": 630780, "entry-file": 4467, "harness-roster": 626313, "orchestrator": 35797},
-    "Continue": {"always-loaded": 29782, "entry-file": 443, "orchestrator": 37982, "rules": 29339},
-    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 37851, "rules": 29050},
+    "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 37982, "rules": 29955},
+    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 37851, "rules": 29674},
     "Gemini": {"always-loaded": 12008, "entry-file": 12008, "orchestrator": 39091},
     "KimiCode": {"always-loaded": 638085, "entry-file": 4477, "harness-roster": 633608, "orchestrator": 36469},
     "Mammouth": {"always-loaded": 633297, "entry-file": 4475, "harness-roster": 628822, "orchestrator": 34881},
@@ -1016,7 +1016,10 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 #: (embed: false, fixed lazy pointer) because its body does not fit; the
 #: pointer text was shortened at the same time (+162 B net). #1514 stays open;
 #: this acknowledgement remains a deliberate decision pin, not a budget target.
-NEAR_CAP_CODEX_ENTRY_BYTES = 32094
+#: 2026-12-13 (RFC #548 follow-ups): the plan-scope-lock section in plan-ledger
+#: and the cross-harness clarification in no-worktree-isolation grew the render by
+#: 190 B (32,094 -> 32,284 B, 484 B headroom). Deliberate, not a re-pin.
+NEAR_CAP_CODEX_ENTRY_BYTES = 32284
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --
