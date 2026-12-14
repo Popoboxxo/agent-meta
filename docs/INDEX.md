@@ -281,7 +281,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-13-merge-policy-783-spec.md](specs/2026-12-13-merge-policy-783-spec.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) — Spec | PROPOSED — Freigabe durch den User steht aus · Rev. 2 | 2026-12-13 |
 | [specs/2026-12-14-template-conformity-residual-885-spec.md](specs/2026-12-14-template-conformity-residual-885-spec.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) — Spec | PROPOSED — Freigabe durch den User steht aus | 2026-12-14 |
 | [specs/2026-12-14-project-roles-958-spec.md](specs/2026-12-14-project-roles-958-spec.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) — Spec | PROPOSED — Freigabe durch den User steht aus (B1/B2 offen) | 2026-12-14 |
-| [specs/2026-12-14-antigravity-plugin-components-1535-spec.md](specs/2026-12-14-antigravity-plugin-components-1535-spec.md) | Antigravity Plugin Component Bundling (#1535, Teil 2) — Retro-Spec | PROPOSED | 2026-12-14 |
+| [specs/2026-12-14-antigravity-plugin-components-1535-spec.md](specs/2026-12-14-antigravity-plugin-components-1535-spec.md) | Antigravity Plugin Component Bundling (#1535, Teil 2) — Retro-Spec | APPROVED (2026-12-14) | 2026-12-14 |
 
 ### 2026-09
 

@@ -364,13 +364,14 @@ def _desired_plugin_files(
 ) -> dict[str, bytes]:
     """The files the plugin directory should contain, keyed plugin-relative.
 
-    Export flag off (or no agent-meta root) means an empty set, so the
-    reconcile is a full rollback of everything this writer managed. Components
-    (skills, MCP servers) are merged in behind their own flags, each inert
-    without the export flag.
+    Export flag off means an empty set, so the reconcile is a full rollback of
+    everything this writer managed. Components (skills, MCP servers) are merged
+    in behind their own flags, each inert without the export flag.
+
+    Requires ``agent_meta_root`` (the manifest version is read from it);
+    ``sync_plugin_export`` guards this before calling when the export flag is
+    on.
     """
-    if agent_meta_root is None:
-        return {}
     if not provider_capability_flag_enabled(capabilities, CAPABILITY_PLUGIN_EXPORT):
         return {}
     manifest = build_plugin_manifest(config, Path(agent_meta_root))
@@ -503,6 +504,9 @@ def _reconcile_plugin_dir(
         planned = {index_path, *stale} if dry_run else set()
         if not dry_run:
             index_path.unlink()
+        # Containment boundary: stop at plugin_dir.parent (the shared
+        # `.agents/plugins` root) -- never prune that root or `.agents` above
+        # it; project-owned siblings may still live there.
         _log_pruned(
             _prune_empty_parents(
                 plugin_dir, plugin_dir.parent, dry_run, planned,
@@ -527,6 +531,8 @@ def sync_plugin_export(
     :data:`CAPABILITY_PLUGIN_EXPORT` opts the export in. With the flag off the
     writer only removes a previously managed export, so turning the opt-in off
     is a clean rollback and the default output stays byte-identical.
+    Without agent_meta_root no reconcile happens, so previously exported
+    managed files are not removed (see F-10/R-3).
     """
     plugin_dir_rel = provider_config.get("plugin_dir")
     if not plugin_dir_rel:

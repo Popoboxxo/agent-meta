@@ -139,6 +139,40 @@ def test_rollback_removes_an_otherwise_empty_directory(tmp_path):
     assert not _plugin_dir(tmp_path).exists()
 
 
+def test_rollback_keeps_agents_plugins_root(tmp_path):
+    """F-12: the prune stops at plugin_dir.parent (containment boundary)."""
+    _sync(tmp_path, caps={CAPABILITY_PLUGIN_EXPORT: True})
+
+    _sync(tmp_path, caps={CAPABILITY_PLUGIN_EXPORT: False})
+
+    assert not _plugin_dir(tmp_path).exists()
+    plugins_root = tmp_path / ".agents" / "plugins"
+    assert plugins_root.is_dir()
+    assert list(plugins_root.iterdir()) == []
+    assert (tmp_path / ".agents").is_dir()
+
+
+def test_missing_agent_meta_root_warns_and_keeps_previous_export(tmp_path):
+    """F-10/R-3: no reconcile without agent_meta_root -- nothing is removed."""
+    _sync(tmp_path, caps={CAPABILITY_PLUGIN_EXPORT: True})
+    plugin_dir = _plugin_dir(tmp_path)
+    manifest_path = plugin_dir / MANIFEST_NAME
+    index_path = plugin_dir / MANAGED_INDEX_NAME
+    manifest_before = manifest_path.read_bytes()
+    index_before = index_path.read_bytes()
+
+    log = SyncLog()
+    sync_plugin_export(
+        tmp_path, _CONFIG, _PC, {CAPABILITY_PLUGIN_EXPORT: True},
+        log, dry_run=False, agent_meta_root=None,
+    )
+
+    assert any("no agent-meta root" in warning for warning in log.warnings)
+    assert manifest_path.read_bytes() == manifest_before
+    assert index_path.read_bytes() == index_before
+    assert log.actions == []
+
+
 def test_rollback_never_deletes_outside_the_plugin_dir(tmp_path):
     """Index entries are data: a traversal or absolute path must not delete."""
     _sync(tmp_path, caps={CAPABILITY_PLUGIN_EXPORT: True})

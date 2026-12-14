@@ -1,7 +1,7 @@
 # Antigravity Plugin Component Bundling (#1535, Teil 2) — Spec
 
-> Status: PROPOSED — **Retro-Spec: beschreibt den bereits implementierten Stand; die Freigabe fehlt und wird hiermit nachgeholt.**
-> Rev. 1 (2026-12-14): aus dem implementierten Code abgeleitet, nicht vorab freigegeben.
+> Status: APPROVED (2026-12-14) — freigegeben durch den User am 2026-12-14.
+> Rev. 1 (2026-12-14): aus dem implementierten Code abgeleitet; Freigabe durch den User nachgeholt.
 > **Issue:** #1535 (offen), Teil 2 „component bundling"; Parent #1419 (Split 2026-12-09)
 > **Basis:** Branch `feat/1535-plugin-component-bundling`, Commit `f551524b` — alle Zeilenanker in dieser Spec wurden gegen diesen Commit geprüft (Anhang A)
 > **Klassifikation:** **M** (5 Kerndateien + Tests/Docs/Version)
@@ -106,8 +106,9 @@ def _desired_plugin_files(
 ```
 
 - **Rückgabe:** `dict[str, bytes]`, Keys plugin-relativ und POSIX (`plugin.json`, `skills/<...>`,
-  `mcp_config.json`). `agent_meta_root is None` ⇒ `{}` (`:372-373`); Export-Flag nicht strikt `true`
-  ⇒ `{}` (`:374-375`) — die leere Sollmenge ist die Rollback-Anweisung.
+  `mcp_config.json`). Export-Flag nicht strikt `true` ⇒ `{}` — die leere Sollmenge ist die
+  Rollback-Anweisung. Vorbedingung `agent_meta_root` (im Docstring dokumentiert;
+  `sync_plugin_export` guardet bei aktivem Export, siehe F-8).
 - **Sollmenge:** Basis ist `{MANIFEST_NAME: <manifest json utf-8>}` (`:376-378`);
   `project_root is not None` ⇒ Skills (`:380-383`) und MCP (`:384-385`) nur bei aktivem jeweiligem
   Flag einmischen (`desired.update(...)`, Kollision würde überschreiben — praktisch ausgeschlossen,
@@ -442,9 +443,9 @@ je Zeile eine Empfehlung.
 | F-5 | `plugin_export.py:236-248` (`_skill_component`) | unsafe `skills_dir` (Warnung) bzw. „ist kein Verzeichnis" (Warnung) | **Test lohnt (2 Fälle):** `skills_dir: "../escape"` und `skills_dir` auf eine Datei; beides ist reine Datenkonfiguration und der Pfad ist heute unbelegt |
 | F-6 | `plugin_export.py:278-283` (`_skill_component`) | `OSError` beim Lesen einer Skill-Datei ⇒ Warnung + Skip | **Akzeptieren oder skip-if-root:** nur per `chmod 000` erzwingbar, als root wirkungslos; wenn, dann mit `pytest.mark.skipif(os.geteuid() == 0)` |
 | F-7 | `plugin_export.py:312-318` (`_mcp_component`) | unsafe `mcp-config.committed-file` ⇒ Warnung | **Test lohnt:** gleiche Bauart wie F-5, ein Traversal-Fall genügt |
-| F-8 | `plugin_export.py:373` (`_desired_plugin_files`) | `agent_meta_root is None` ⇒ `{}` | **Erst Toter-Pfad-Klärung, dann Test:** über `sync_plugin_export` unerreichbar, weil `:547-549` vorher zurückkehrt (siehe R-2) |
+| F-8 | `plugin_export.py:373` (`_desired_plugin_files`) | `agent_meta_root is None` ⇒ `{}` | **geklärt (2026-12-14):** toter Zweig entfernt; Vorbedingung `agent_meta_root` im Docstring dokumentiert (`sync_plugin_export` guardet) |
 | F-9 | `plugin_export.py:470-472` (`_reconcile_plugin_dir`) | `OSError` bei `os.chmod` ⇒ Warnung | **Akzeptieren:** nur mit einem Modus-Wechsel auf einem nicht chmod-baren Ziel erzwingbar; Aufwand/Nutzen unklar |
-| F-10 | `plugin_export.py:548-549` (`sync_plugin_export`) | Export an, `agent_meta_root is None` ⇒ Warnung + `return` | **Test lohnt:** direkter Aufruf mit `agent_meta_root=None`; dokumentiert zugleich, dass in diesem Fall **kein** Rollback läuft (IC-1, R-3) |
+| F-10 | `plugin_export.py:548-549` (`sync_plugin_export`) | Export an, `agent_meta_root is None` ⇒ Warnung + `return` | **geklärt (2026-12-14):** Verhalten bleibt (R-3); Docstring ergänzt, Test `test_missing_agent_meta_root_warns_and_keeps_previous_export` (Warnung, nichts gelöscht, Index bleibt) |
 
 ### (b) Löschsemantik von `_reconcile_plugin_dir` — braucht sie eine eigene Absicherung?
 
@@ -463,9 +464,10 @@ Zwei Lücken bleiben:
 - **F-12 (Prune-Obergrenze `plugin_dir.parent`):** beim vollständigen Rollback pruned der Walk von
   `plugin_dir` bis `plugin_dir.parent` (`:507-509`); `plugin_dir.parent` (`.agents/plugins`) bleibt
   als leeres Verzeichnis zurück, `.agents` ebenfalls. `test_rollback_removes_an_otherwise_empty_directory:134`
-  prüft nur die Abwesenheit des Plugin-Verzeichnisses. **Empfehlung:** entweder als gewollt
-  dokumentieren (Containment-Grenze) oder einen Test ergänzen, der den Verzeichnis-Rest festschreibt
-  — sonst ist unklar, ob ein künftiger Prune bis `.agents` ein Verhaltensbruch wäre.
+  prüft nur die Abwesenheit des Plugin-Verzeichnisses. **geklärt (2026-12-14):** als
+  Containment-Grenze im Prune-Code dokumentiert und per Test
+  `test_rollback_keeps_agents_plugins_root` festgeschrieben (`.agents` und leeres
+  `.agents/plugins` bleiben, Plugin-Verzeichnis fehlt).
 
 ### Risiken
 
@@ -474,9 +476,8 @@ Zwei Lücken bleiben:
   manipulierter Index, der auf eine **verwaltete** Datei zeigt, die inzwischen projekt-eigen ist —
   ohne Signatur/Checksumme ist das nicht unterscheidbar (bewusste Designentscheidung: der Index ist
   die Provenance).
-- **R-2 (toter Zweig):** `_desired_plugin_files:372-373` ist über den Produktionspfad unerreichbar,
-  weil `sync_plugin_export:547-549` vorher zurückkehrt. Entweder ist der Guard eine reine
-  Defensiv-Klausel (dann dokumentieren) oder er verdeckt einen geplanten Aufrufpfad.
+- **R-2 (toter Zweig):** geklärt (2026-12-14) — der unerreichbare `agent_meta_root is None`-Zweig in
+  `_desired_plugin_files` wurde entfernt; die Vorbedingung ist im Docstring dokumentiert.
 - **R-3 (kein Rollback ohne `agent_meta_root`):** bei aktivem Export und fehlendem `agent_meta_root`
   bleibt ein früherer Export stehen (kein Reconcile). Das ist heute nur eine Warnung; ein
   „Rollback statt No-op" wäre eine Verhaltensänderung und braucht eine eigene Freigabe.
@@ -543,6 +544,6 @@ Zwei Lücken bleiben:
 - **Implementierungsbasis:** Branch `feat/1535-plugin-component-bundling`, Commit
   `f551524b816de72c6bbdced2d4bb61396bf82f14`.
 - **Retro-Charakter:** Diese Spec wurde nach der Implementierung aus dem Code abgeleitet. Sie
-  begründet keine Vorab-Freigabe; die Freigabe (`Status: APPROVED`) steht aus und wird mit dieser
-  Datei nachgeholt. Abweichungen zwischen Spec und Code gelten zugunsten des Codes und sind als
-  Korrektur an dieser Datei nachzuziehen.
+  begründet keine Vorab-Freigabe; die Freigabe (`Status: APPROVED (2026-12-14)`) wurde am
+  2026-12-14 durch den User nachgeholt. Abweichungen zwischen Spec und Code gelten zugunsten des
+  Codes und sind als Korrektur an dieser Datei nachzuziehen.
