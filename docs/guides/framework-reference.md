@@ -178,6 +178,29 @@ tests/                       # pytest-Suite; tests/scenarios/ = persistierter pr
 VERSION, CHANGELOG.md, README.md
 ```
 
+### Rollen-Discovery (#820)
+
+Rollen-Templates werden an **genau einer** Stelle gefunden: `scripts/lib/discovery.py`
+(`iter_role_templates`, `role_path`, `resolve_extends_path`, `MAX_DEPTH = 1`). Verankert ist der
+Helper in `collect_sources()` (`scripts/lib/frontmatter.py`), dem zentralen Gate, das alle
+Konsumenten teilen — Render, Kontext-Tabelle, Viz, Admin-UI und Consistency-Scanner. Kein Modul
+baut mehr einen eigenen Rollen-`glob` auf.
+
+- **Flach (Default):** `agents/1-generic/<role>.md` — `domain is None`; Rollenidentität ist der
+  Dateistem und gilt global über alle Domänen.
+- **Domäne:** `agents/1-generic/<domain>/<role>.md` — **genau eine** Unterordnerebene
+  (`MAX_DEPTH = 1`). Eine Ebene tiefer wird nicht als Rolle gelesen, sondern als
+  `discovery.unknown-domain-folder` (**ERROR**) gemeldet — nicht still übersprungen.
+- **Allowlist:** zulässige Domänennamen stehen in `config/domains.yaml`. Ein Ordner ohne
+  Deklaration ist ein ERROR, eine deklarierte aber unbenutzte Domäne nur INFO.
+- **Keine Rollen:** `_`-präfixierte Dateien (`_README.md`, `_reference-agent.md`,
+  `_wf-orchestrator-reference.md`) und `WRAPPER_TEMPLATES` (`provider-expert`) — letzteres ist
+  Basis-Template der Provider-Experten und wird nicht instanziiert.
+
+Hintergrund, Entscheidungen und die benannte Grenze zwischen Contract und Helper-Verhalten:
+[ADR 0009](../adr/0009-domain-subfolders.md) und die Spec
+[`2026-12-13-domain-subfolders-820-spec.md`](../specs/2026-12-13-domain-subfolders-820-spec.md).
+
 ## 3. Orchestrator-Status und Progress-Snapshot
 
 **Status-Tabelle (Issue #678):** Nach jedem Abschluss eines FANOUT/PARALLEL_GROUP-Batch-Mitglieds und

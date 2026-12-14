@@ -1,10 +1,15 @@
 # Domänen-Unterordner unter `agents/1-generic` (#820) — Spec
 
-> Status: **PROPOSED** — Entwurf; die Freigabe durch den Menschen steht aus. Erst ein
-> explizites `Status: APPROVED (<Datum>)` gibt die Planung frei; der Review-Loop ändert daran nichts.
-> Keine Freigabe beantragt, keine Implementierung.
+> Status: APPROVED (2026-12-14) — Freigabe durch den User erteilt.
 > Rev. 1 (2026-12-13): Ersterstellung; alle `datei:zeile`-Anker in dieser Session nachgemessen
 > (Anhang A), sieben Triage-Anker korrigiert (Abschnitt „Korrekturen an der Triage").
+> Rev. 2 (2026-12-14): OQ-1 und OQ-3 entschieden (siehe Entscheidungen), Freigabe erteilt.
+> Rev. 3 (2026-12-14): Doku-Nachträge aus dem Implementierungsverlauf — AC-1 auf die gemessene Wahrheit
+> gezogen (98 Templates, 97 Rollen, 0 deprecated) und die Depth-Aussage contract-genau formuliert
+> (`MAX_DEPTH = 1`; Überschreitung wird als ERROR gemeldet, kein `ValueError` — ADR 0009 R11, IC-1).
+> Kein AC neu nummeriert, keine Entscheidung geändert.
+> Diese Spec enthält weiterhin keinen Produktivcode; die Umsetzung folgt dem Plan
+> `docs/plans/2026-12-13-domain-subfolders-820-plan.md`.
 > **Issue:** #820 (offen, Phase I, „needs design"; Block I-820-877 —
 > `docs/superpowers/plans/2026-11-11-phase-i-features-concept.md:90,173`)
 > **Verwandt, kein Duplikat:** #877 (Subplatform-/Familien-Layer) — der Phase-I-Plan führt beide als
@@ -18,9 +23,8 @@
 > (`discovery.py`, `config/domains.yaml`, `consistency/discovery.py`, ADR 0009, 8 Testdateien),
 > **0 physisch verschobene Templates**. Ausgeliefert in **sechs** Slices S1–S6.
 > **Trace-Anker:** `spec-id: SPEC-domain-subfolders-820`
-> **Ownership dieser Datei:** Diese Spec ist der einzige Schreibzugriff; `docs/INDEX.md` erhält den
-> Eintrag im selben PR, ist hier aber bewusst nicht enthalten (Fremddatei). Bis dahin meldet der
-> `doc_index`-Check diese Seite als nicht indiziert — erwartet, kein Defekt.
+> **Ownership dieser Datei:** Diese Spec ist der einzige Schreibzugriff auf ihren Inhalt; die Zeile in
+> `docs/INDEX.md` wurde am 2026-12-14 auf `APPROVED (2026-12-14)` gezogen.
 
 ## Problem
 
@@ -50,7 +54,7 @@ verschachtelte Templates ohne Warnung) — das ist der teurere Fehler.
 | 6 | Weitere Flach-Scanner | `config_audit.py:69-71,189-196,328-329` · `standalone.py:45-52,458,532` · `auto_commit.py:149` · `consistency/provider_literals.py:29` (`_SCAN_GLOBS = ("agents/1-generic/*.md",)`) · `consistency/issue_labels.py:51,113,180,211` · `consistency/project_context_injection.py:29,52,61,143` · `consistency-check.py:170-183` · `admin-server.py:2631-2637,2684` · `consistency/crossrefs.py:97,205-223` | Neun Module bauen Rollenpfade aus dem Stem | **bestätigt** |
 | 7 | Offene Frage „`domain:` in `role-defaults`?" | Es gibt `group:` (21 Rollen, s. o.), ausgeliefert an die Admin-UI in `admin-server.py:2732`; zusätzlich `activation_groups:` in `config/role-defaults.yaml:2650-2680` (Triage nannte `admin-server.py` — Korrektur K2) | Ein `domain:`-Feld existiert **nicht**; `group:` ist ein UI-/Aktivierungslabel, keine Ordnerwahrheit | **teilweise, anders benannt** |
 | 8 | Offene Frage „`config/domains.yaml`?" | Datei existiert nicht (`glob config/domains*`: 0 Treffer) | Kein Allowlist-Mechanismus vorhanden | **fehlt** |
-| 9 | Offene Frage „`standalone/agents/<domain>/<role>.md`?" | `standalone/agents/` = 98 flache Dateien (`standalone/agents/**/*` liefert ausschließlich flache Treffer) | Ist flach; Mirroring ist eine offene Design-Frage, kein Zwang | **offen** |
+| 9 | Offene Frage „`standalone/agents/<domain>/<role>.md`?" | `standalone/agents/` = 98 flache Dateien (`standalone/agents/**/*` liefert ausschließlich flache Treffer) | Ist flach; Mirroring ist kein Zwang und in diesem Slice abgelehnt (OQ-5, D8) | **entschieden (OQ-5/D8)** |
 
 ### Die vier stillen Skips (der Grund, warum „nur umziehen" nicht reicht)
 
@@ -89,7 +93,7 @@ Templates-Tab nicht adressierbar), `config_audit.py:328-341` würde eine verscha
 **Kein ADR schreibt die flache Struktur fest.** `docs/architecture/01-layer-model.md:5-15` regelt die
 Override-Priorität (0 < 1 < 2 < 3), nicht die Ordnertiefe; `docs/adr/` enthält zu `agents/` nur
 `0006-containment-extra-roots.md` und `0008-opencode-v2-frontmatter-provenance.md`. #820 ist damit kein
-Architektur-Widerspruch, sondern eine **offene Design-Entscheidung** — und die Vorarbeit
+Architektur-Widerspruch, sondern eine **Design-Entscheidung**, die diese Spec mit D1–D12 trifft — und die Vorarbeit
 (`context-profiles-spec.md:2599`, Q30) empfiehlt ausdrücklich „abgrenzen **mit** definiertem Pfad und
 **einem** Discovery-Helper, keine weitere `glob("*.md")`-Variante". Genau das setzt diese Spec um.
 
@@ -188,10 +192,17 @@ Anhang A gelisteten Stellen.
   def load_domains(agent_meta_root: Path) -> frozenset[str]: ...
   ```
 
-- **Depth-Verhalten:** `max_depth=0` liest ausschließlich `agents/1-generic/*.md`; `max_depth=1`
-  zusätzlich genau eine Ebene `agents/1-generic/<domain>/*.md`; `max_depth=2` ist implementiert,
-  aber von keinem Aufrufer gesetzt (N6). Tiefer liegende Dateien werden **nicht** gefunden — bewusst,
-  damit die Tiefe deterministisch bleibt.
+- **Depth-Verhalten (entschieden 2026-12-14, OQ-3):** `max_depth=0` liest ausschließlich
+  `agents/1-generic/*.md`; `max_depth=1` zusätzlich genau **eine** Ebene `agents/1-generic/<domain>/*.md`.
+  **Contract-Wert ist `MAX_DEPTH = 1`; Tiefe 2 ist nicht Teil des Contracts.** Der ausgelieferte Helper
+  akzeptiert zwar `max_depth=2` und wirft nur für `max_depth < 0` ein `ValueError`; kein
+  Produktionsaufrufer nutzt das — `collect_sources` übergibt `MAX_DEPTH` (`frontmatter.py:663`). Eine
+  Datei unterhalb einer Domäne (`<domain>/<sub>/<role>.md`) wird bei `max_depth=1` **nicht** als Rolle
+  gelesen; sie wird als Validierungsfehler (**ERROR**) gemeldet, nicht als `ValueError`:
+  `find_depth_violations()` speist `discovery.unknown-domain-folder`
+  (`consistency/discovery.py:173-176`). Die Abweichung zwischen dieser Spec-Formulierung und dem
+  Helper-Verhalten ist als **R11** in `docs/adr/0009-domain-subfolders.md` festgehalten; der Contract
+  (`MAX_DEPTH = 1`) ist davon unberührt.
 - **Namensregeln:** Rollendateien müssen `*.md` sein und dürfen nicht mit `_` beginnen
   (`include_reserved=False` überspringt `_README.md`, `_reference-agent.md`,
   `_wf-orchestrator-reference.md`). Domänenordner müssen `^[a-z][a-z0-9-]*$` erfüllen; Ordner, die mit
@@ -235,7 +246,8 @@ Anhang A gelisteten Stellen.
   reproduzierbar ist, solange IC-3 den Zustand als ERROR meldet.
 - **Invariante:** für den heutigen flachen Baum ist das Ergebnis **mengengleich** zu
   `{f.stem: f for f in glob("*.md") if not f.name.startswith("_") and f.stem not in WRAPPER_TEMPLATES}`
-  — 98 Rollen. Nachweis: `tests/test_collect_sources_parity.py` vergleicht beide Mengen auf dem
+  — 97 Rollen (von 98 Templates; `provider-expert` fällt als Wrapper heraus, AC-1). Nachweis:
+  `tests/test_collect_sources_parity.py` vergleicht beide Mengen auf dem
   echten Repo **und** auf einem Fixture-Baum.
 - **Consumer-Vertrag:** die 12 Aufrufstellen (Anhang A) bleiben **unverändert**; kein Consumer baut
   weiterhin eigene Rollenpfade. Für Stellen, die bisher `agent_meta_root/"agents"/"1-generic"/f"{role}.md"`
@@ -253,7 +265,7 @@ Anhang A gelisteten Stellen.
   | Finding-ID | Severity | Bedingung | Nachricht (gekürzt) |
   |---|---|---|---|
   | `discovery.duplicate-role-stem` | **ERROR** | `find_duplicate_stems()` liefert ≥ 1 Eintrag | „role stem '<x>' exists in N locations: <rel>, <rel>" |
-  | `discovery.unknown-domain-folder` | **ERROR** | Domänenordner ∉ `load_domains()` | „folder '<domain>' is not declared in config/domains.yaml" |
+  | `discovery.unknown-domain-folder` | **ERROR** | Domänenordner ∉ `load_domains()`, **oder** Ordner unterhalb einer Domäne (Tiefe 2, D1) | „folder '<domain>' is not declared in config/domains.yaml" bzw. „folder '<rel>' is below a domain folder (max depth 1)" |
   | `discovery.domains-unreadable` | **ERROR** | `config/domains.yaml` fehlt oder ist kein Mapping mit `domains:`-Liste | „cannot read config/domains.yaml: <Ursache>" |
   | `discovery.domain-inventory` | INFO | immer, wenn ≥ 1 Domänenordner existiert | „1 finding per domain: '<domain>': N roles" |
 
@@ -505,7 +517,10 @@ zugeordnet werden sollten — genau das ist nicht das Ziel (die Struktur soll si
 | (e1) genau eine Ebene | deterministisch, Stems bleiben global eindeutig und lesbar, `max_depth`-Erweiterung später möglich | `se/backend/…` geht nicht |
 | (e2) beliebige Tiefe (`**`) | maximal flexibel | Stem-Kollisionen werden wahrscheinlicher, Sortierung/Determinismus aufwendiger, Admin-UI-IDs beliebig lang |
 
-**Gewählt: (e1)** für den Contract, (e2) bleibt als `max_depth`-Parameter offen (OQ-3).
+**Gewählt: (e1)** für den Contract — **OQ-3 entschieden (2026-12-14):** Tiefe 2 ist **nicht**
+unterstützt (`MAX_DEPTH = 1`; ein tieferer Ordner wird nicht als Rolle gelesen und als
+Validierungsfehler (ERROR) gemeldet, Mechanik in ADR 0009 R11).
+(e2) ist damit abgelehnt und kein offener Punkt mehr.
 
 ### (f) Severity der Eindeutigkeits-Prüfung
 
@@ -529,9 +544,9 @@ zugeordnet werden sollten — genau das ist nicht das Ziel (die Struktur soll si
 
 | ID | Kontext | Entscheidung | Konsequenzen |
 |---|---|---|---|
-| **D1** | Tiefe (Option e) | Genau **eine** Unterordner-Ebene `<domain>/<role>.md`; `max_depth` bleibt Parameter, ist auf 1 fixiert | Deterministische Discovery; Tiefe 2 ist ein späterer Contract, kein heutiger Fehlerfall |
+| **D1** | Tiefe (Option e) — **entschieden 2026-12-14 (OQ-3)** | Genau **eine** Unterordner-Ebene `<domain>/<role>.md`; Contract-Wert ist `MAX_DEPTH = 1`, ein Ordner unterhalb einer Domäne wird nicht als Rolle gelesen und als ERROR gemeldet (Mechanik und Helper-Abweichung: ADR 0009 R11) | Deterministische Discovery; **Tiefe 2 ist nicht unterstützt** — ein Ordner unterhalb einer Domäne wird nicht gelesen und als Validierungsfehler (ERROR, IC-3) gemeldet; eine spätere Erlaubnis wäre eine neue Entscheidung mit `MAX_DEPTH`- und Regex-Änderung |
 | **D2** | Rollenidentität (#820-Claim 2) | Identität bleibt der **Dateistem**, global eindeutig über alle Domänen | `knowledge/deployer` ist administrativ adressierbar, die Rolle heißt `deployer`; keine qualifizierten Rollennamen in Prompts, Configs oder Pins |
-| **D3** | Gültigkeit von Domänennamen (Option a) | Allowlist `config/domains.yaml`; Startinhalt `se`, `knowledge`; unbenutzt = INFO, unbekannt = ERROR | Tippfehler-Schutz fail-closed; neue Framework-Datei ohne JSON-Schema, weil sie Framework- und nicht Projekt-Config ist (Muster `role-defaults.yaml`) |
+| **D3** | Gültigkeit von Domänennamen (Option a) — **entschieden 2026-12-14 (OQ-1)** | Allowlist `config/domains.yaml` startet **nicht leer**, sondern mit `se` und `knowledge` (Beleg: `config/role-defaults.yaml` trägt 14× `group: se` und 7× `group: knowledge`, zusammen 21 Rollen); unbenutzt = INFO, unbekannt = ERROR | Tippfehler-Schutz fail-closed; eine weitere Domäne ist später **ausschließlich ein Allowlist-Eintrag, keine Code-Änderung**; neue Framework-Datei ohne JSON-Schema, weil sie Framework- und nicht Projekt-Config ist (Muster `role-defaults.yaml`) |
 | **D4** | Domain-Feld (Option b) | Der **Pfad** ist die einzige Domänenquelle; kein `domain:` in Frontmatter oder `role-defaults.yaml` | Kein Drift-Zustand „Pfad sagt A, Feld sagt B"; `group:` bleibt unangetastet und behält seine UI-Bedeutung |
 | **D5** | Ort des Helpers (Option d) | Neues Modul `scripts/lib/discovery.py`, stdlib-only | `frontmatter.collect_sources` bleibt zentrales Gate, importiert aber nur noch; kein Zyklus zu `consistency/*` |
 | **D6** | Pin-Contract (IC-4) | `_BASED_ON_RE` bekommt optionales `domain/`-Präfix; flache Form byte-gleich gültig; nicht auflösbare Pins werden `based-on.unresolved`/`based-on.invalid` (WARNING) statt still übersprungen | 18 Bestands-Pins unverändert; das Regex-Duplikat im Test wird durch einen Import ersetzt (K3) |
@@ -560,7 +575,7 @@ Testdateien. **0 generierte Artefakte, 0 verschobene Templates.**
    `resolve_extends_path`, `DiscoveryError`)
 2. `config/domains.yaml` **neu** — IC-9 (`domains: [se, knowledge]`)
 3. `scripts/lib/frontmatter.py` — IC-2 (Delegation in `collect_sources`, `setdefault`, Determinismus)
-4. `tests/test_discovery_helper.py` **neu** — Depth 0/1/2, `_`-Skip, Symlink-Skip, Dot-Ordner,
+4. `tests/test_discovery_helper.py` **neu** — Depth 0/1 plus Ablehnung von Tiefe 2, `_`-Skip, Symlink-Skip, Dot-Ordner,
    `DiscoveryError`, `validate_role_id`-Matrix, Determinismus (AC-1, AC-2, AC-3)
 5. `tests/test_collect_sources_parity.py` **neu** — Mengengleichheit alt/neu auf dem echten Repo und
    auf einem Fixture-Baum mit Domäne (AC-1, AC-4)
@@ -630,12 +645,17 @@ verschoben und kein Render-Pfad geändert wird (AC-15, AC-16).
 
 Jedes AC nennt die ICs, die es beobachtet. Alle Prüfungen laufen ohne Netz, ohne Git-Schreibzugriff.
 
-1. **AC-1 (IC-1, IC-2 — Parität auf dem Bestand):** *Given* `agents/1-generic` mit 101 flachen
-   Einträgen, *when* `iter_role_templates(root)` läuft, *then* liefert es 98 `RoleTemplate`-Einträge
-   (`domain is None`, `role == f.stem`), und die Menge ist **gleich** der Menge aus
-   `collect_sources(root, [])`; *when* dieselbe Menge über den alten Glob-Ausdruck gebildet wird,
-   *then* sind beide identisch. Prüfung: `python3 -m pytest tests/test_discovery_helper.py
-   tests/test_collect_sources_parity.py -q`.
+1. **AC-1 (IC-1, IC-2 — Parität auf dem Bestand):** *Given* `agents/1-generic` mit **101** flachen
+   Einträgen (98 Templates + drei `_`-Dateien), *when* `iter_role_templates(root)` läuft, *then*
+   liefert es **98** `RoleTemplate`-Einträge (`domain is None`, `role == f.stem`); nach dem
+   WRAPPER-Skip in `collect_sources` (`provider-expert`, `frontmatter.py:62`) bleiben **97** Rollen,
+   und genau diese 97 sind **mengengleich** zur Menge aus `collect_sources(root, [])`. Die Differenz
+   98 → 97 ist Contract, kein Fehlbetrag: `provider-expert` ist das gemeinsame Basis-Template der fünf
+   Provider-Experten und wird bewusst nicht als eigenständige Rolle instanziiert (#736). Ein weiterer
+   Abgang entfällt, weil heute **0** Templates `deprecated: true` tragen (Deprecated-Filter
+   `frontmatter.py:704-712`). *When* die 97 über den alten Glob-Ausdruck gebildet werden, *then* sind
+   beide Mengen identisch. Gemessen 2026-12-14: **98 Templates, 97 Rollen, 0 deprecated**.
+   Prüfung: `python3 -m pytest tests/test_discovery_helper.py tests/test_collect_sources_parity.py -q`.
 2. **AC-2 (IC-1 — verschachteltes Template wird entdeckt):** *Given* ein Fixture-Baum mit
    `agents/1-generic/knowledge/knowledge-ingestor.md`, `agents/1-generic/_reserved/x.md` und
    `agents/1-generic/se/backend/deep.md`, *when* `iter_role_templates(root)` läuft, *then* erscheint
@@ -717,18 +737,21 @@ Jedes AC nennt die ICs, die es beobachtet. Alle Prüfungen laufen ohne Netz, ohn
 
 ## Offene Fragen + Risiken
 
-### Offene Fragen — **Mensch-Entscheidungen (vor dem jeweiligen Slice zu bestätigen)**
+### Offene Fragen — **Mensch-Entscheidung außerhalb dieses Slices**
 
 | ID | Frage | Warum der Mensch entscheidet | Default in dieser Spec | fällig vor |
 |---|---|---|---|---|
-| **OQ-1 ☐ MENSCH** | **Startinhalt von `config/domains.yaml`:** `[se, knowledge]` (aus den heutigen `group:`-Werten abgeleitet) oder leer, bis die Migrations-Spec die Domänen festlegt? | Die Deklaration ist der einzige Ort, an dem Domänennamen **vor** der Migration festgelegt werden; sie prägt die spätere Ordnerstruktur. | `[se, knowledge]` (IC-9), weil die beiden Namen heute schon 21 Rollen tragen | S1 |
 | **OQ-2 ☐ MENSCH** | **Wann und in welchem Zuschnitt findet die physische Neu-Clusterung statt?** Eigene Spec mit eigenem Freigabe-Gate (Vorschlag) oder als Teil eines späteren Sammel-PR? | Der Umzug berührt 18 Pins, ~150 Test-Literale, 26 Worktrees und parallel laufende Platform-Arbeit — Zeitpunkt und Zuschnitt sind eine Termin-/Risiko-Entscheidung. | Eigene Migrations-Spec **nach** S1–S6 (D10, Option g2) | nach S6 |
-| **OQ-3 ☐ MENSCH** | **Wird Tiefe 2 (`se/backend/…`) je gebraucht?** Der Helper kann sie, der Contract erlaubt sie nicht. | Tiefe ändert Eindeutigkeits- und UI-Semantik; sie ist billig zu erlauben und teuer zurückzunehmen. | Nein (D1, Option e1) | vor einer Migrations-Spec |
 
-### Offene Fragen — entschieden bzw. fachlich mit Default beantwortet
+**OQ-2 — vom User bestätigt (2026-12-14):** explizites **Nicht-Ziel** dieses Slices; die physische
+Migration ist nicht Teil dieser Spec (D10, N5) und wird hier nur zitiert, nie als Vorbedingung geprüft.
+
+### Offene Fragen — entschieden am 2026-12-14 (Entscheidung des Users) bzw. fachlich mit Default beantwortet
 
 | ID | Frage | Status / Default |
 |---|---|---|
+| **OQ-1 ✔ ENTSCHIEDEN (2026-12-14)** | Startinhalt von `config/domains.yaml`: `[se, knowledge]` oder leer? | **`[se, knowledge]` — die Datei startet nicht leer.** Beleg: `config/role-defaults.yaml` trägt 14× `group: se` (`:861-1196`) und 7× `group: knowledge` (`:1954-2116`), zusammen 21 Rollen. Eine später ergänzte Domäne ist ein zusätzlicher Allowlist-Eintrag, **keine Code-Änderung** (D3, IC-9). |
+| **OQ-3 ✔ ENTSCHIEDEN (2026-12-14)** | Wird Tiefe 2 (`se/backend/…`) gebraucht? | **Nein — genau eine Ebene** (`agents/1-generic/<domain>/<role>.md`). Tiefe 2 ist **nicht unterstützt**: der Contract-Wert ist `MAX_DEPTH = 1`, ein Ordner unterhalb einer Domäne wird nicht als Rolle gelesen und bei Fund als Validierungsfehler (ERROR) gemeldet (Helper-Abweichung und Mechanik: ADR 0009 R11). Kein Produktionsaufrufer nutzt `max_depth > 1`; keine Rekursion über eine Ebene hinaus (D1, IC-1, IC-3). |
 | **OQ-4** | `domain:` als Feld in `role-defaults.yaml` oder Frontmatter? | **entschieden: nein** (D4). Der Pfad ist die einzige Quelle; `group:` bleibt UI-Label. |
 | **OQ-5** | Ordner-Mirroring in `standalone/agents/` und im Hermes-Export? | **entschieden: nein** (D8). Flache Ausgabenamen; ein Bedarf wäre eine eigene Entscheidung mit Konsumenten-Nachweis. |
 | **OQ-6** | Severity für doppelte Stems: ERROR oder WARNING? | **entschieden: ERROR** (D7). Der Render blockiert nicht, nur `--validate`/CI. |

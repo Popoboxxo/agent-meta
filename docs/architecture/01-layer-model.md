@@ -14,6 +14,35 @@ graph LR
     C --> E
 ```
 
+## Ordner-Tiefe ist keine Layer-Priorität
+
+Der Layer ist immer die **erste Pfadkomponente unter `agents/`** — `0-external`,
+`1-generic` oder `2-platform`. Die Ordner-Tiefe darunter ändert daran nichts:
+Domänen sind Ordner **innerhalb** von `agents/1-generic` und führen **kein**
+neues Layer ein (D12, [ADR 0009](../adr/0009-domain-subfolders.md)):
+
+| Quelle | Layer |
+|--------|-------|
+| `agents/1-generic/developer.md` | `1-generic` |
+| `agents/1-generic/knowledge/knowledge-ingestor.md` | `1-generic` |
+| `agents/2-platform/claude-developer.md` | `2-platform` |
+
+Konsequenzen:
+
+- Die Override-Priorität `0-external < 1-generic < 2-platform < 3-project`
+  bleibt unverändert; eine Domäne verschiebt sie nicht.
+- Eine Domänen-Rolle ist eine `1-generic`-Rolle: sie wird von `2-platform`-
+  und `3-project`-Overrides wie jede andere generische Rolle überschrieben.
+- Die Layer-Spalte der Agent-Tabelle (`{{AGENT_TABLE}}`) wird aus der relativen
+  Quellposition unter `agents/` abgeleitet (`scripts/lib/agents.py`,
+  `_source_layer`) — nicht aus dem Elternordner des Templates.
+- Rollen-Discovery: `scripts/lib/discovery.py` (`iter_role_templates`), genau
+  eine Domänenebene (D1/OQ-3); Tiefe 2 ist nicht unterstützt.
+- `rules/`, `hooks/` und `commands/` bleiben unberührt; ein Top-Level
+  `3-domain/` gibt es nicht (N2/N3).
+- Der Bestand bleibt flach — das Verschieben von Rollen in Domänenordner ist
+  eine separate Entscheidung (D10).
+
 ## Rules — Auto-loaded in alle Agenten
 
 ```mermaid

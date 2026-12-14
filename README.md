@@ -46,7 +46,10 @@ configuration, into provider-specific agent, rule, hook and command files for yo
   Claude and Opencode are exercised day to day; the others generate correctly per `sync.py --validate`
   and the test suite but have not been run in a real project by a maintainer. See [Providers](#providers).
 - **Layout:** templates live in `agents/0-external`, `agents/1-generic`, `agents/2-platform`.
-  Output is generated, never edited by hand.
+  A generic role sits directly in `agents/1-generic/<role>.md` or in exactly one domain folder
+  `agents/1-generic/<domain>/<role>.md` (declared in `config/domains.yaml`). The existing templates
+  are still flat — the domain folders are a capability, not a migration. Output is generated, never
+  edited by hand.
 
 ## Quick start
 
@@ -263,6 +266,11 @@ Role templates are in `agents/1-generic/`. Each file has YAML frontmatter (`name
 `description`, `tools`) and uses semantic versioning. The full catalogue, with descriptions and
 versions, is in [docs/agent-mindmap.md](docs/agent-mindmap.md) and in the files themselves.
 
+A generic role may also live in exactly one domain subfolder, `agents/1-generic/<domain>/<role>.md`
+(declared in `config/domains.yaml`). The role name stays the file stem, so it must be unique across
+domains; the nested path is only an addressing form. Export names stay flat:
+`standalone/agents/<role>.md` and the Hermes pack keep `<role>`.
+
 Key roles:
 
 | Role | Purpose |
@@ -279,7 +287,7 @@ Key roles:
 | `git` | All git operations, including push, tag and branch management |
 | `agent-meta-manager` | Upgrades, sync and extension management for agent-meta itself |
 
-Specialist, workflow, knowledge and systems-engineering roles are in the same directory. Systems
+Specialist, workflow, knowledge and systems-engineering roles are in the same tree. Systems
 engineering roles (`se-*`) use the legacy format; see [docs/se-cascade/se-workflow.md](docs/se-cascade/se-workflow.md).
 
 Adding a role: see [Adding a new agent role](#adding-a-new-agent-role).
@@ -798,6 +806,10 @@ Types: `feat`, `fix`, `refactor`, `test`, `chore`, `docs`, `ci`. Description in 
    tools: [tool1, tool2]
    ---
    ```
+
+   For a domain role, use `agents/1-generic/<domain>/<role>.md` instead: the domain must be listed in
+   `config/domains.yaml` first, exactly one folder level is supported, and the file stem must be unique
+   across all domains. Existing templates are not moved by this — the re-clustering is a separate change.
 
 2. Add an entry to `config/role-defaults.yaml` (tier, memory, permission mode, routing).
 3. Update the agent table in [docs/guides/setup/instantiate-project.md](docs/guides/setup/instantiate-project.md).
