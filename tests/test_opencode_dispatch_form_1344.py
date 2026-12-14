@@ -15,8 +15,9 @@ Regression contract (data-driven, provider-agnostic):
   intentional exception of #1255 (see ``_neutralize_extension_hook_lines``),
   the #1400 delivery-contract pointer (see
   ``_neutralize_delivery_contract_pointer``), the #1113 ask-user guide (see
-  ``_neutralize_ask_user_surface``) and the #1549 dispatch-verification
-  paragraph (see ``_neutralize_dispatch_verification``);
+  ``_neutralize_ask_user_surface``), the #1549 dispatch-verification paragraph
+  (see ``_neutralize_dispatch_verification``) and the #960 §4 model-range
+  paragraph (see ``_neutralize_model_range_paragraph``);
 * no generated provider output is written — rendering happens in ``tmp_path``.
 
 Run: python3 -m pytest tests/test_opencode_dispatch_form_1344.py -q
@@ -319,6 +320,20 @@ def _neutralize_dispatch_verification(rendered: str) -> str:
     return rendered.replace("\n\n" + _DISPATCH_VERIFICATION_1549, "")
 
 
+#: #960: the §4 model-range tier-bracket paragraph is unconditional template
+#: text (it applies to every provider, so it is not PAL-gated); the baseline
+#: (41dd69ac) predates it. Drop exactly that paragraph plus its separating
+#: blank line.
+_MODEL_RANGE_PARAGRAPH_960 = (
+    "**Model range (Taskgröße → Tier-Klammer):** Die Tier-Klammer je Taskgröße (`S`/`M`/`L`/`XL`) stammt aus dem optionalen top-level Block `model_range` der Projekt-Config (`.meta-config/project.yaml`). Der Sync klemmt Rollen mit deklariertem `size_class` bereits beim Rendern in diese Klammer. Ein `payload.tier_override` gewinnt gegenüber der Klammer (AC-4), muss aber innerhalb der Klammer gewählt und als `tier_override=<tier> (applied|rejected: <reason>)` protokolliert werden. Keine zweite Wahrheit: die Empfehlungstabelle (P2) wird hier nicht dupliziert — maßgeblich sind `MODEL_RANGE_DEFAULT` (`scripts/lib/tier_mapping.py`) und ADR 0010 (`docs/adr/0010-model-range-tier-clamp.md`)."
+)
+
+
+def _neutralize_model_range_paragraph(rendered: str) -> str:
+    """Drop the #960 §4 model-range paragraph added after the baseline."""
+    return rendered.replace("\n\n" + _MODEL_RANGE_PARAGRAPH_960, "")
+
+
 #: #1113: the ask-user guide is another post-baseline template addition, gated
 #: on the ASK_USER_* flags (topology-independent; the native tool name in it is
 #: provider data). Its bounds are markers, not a frozen literal, because the
@@ -363,9 +378,10 @@ def _normalize(rendered: str) -> str:
     return _neutralize_keyword_table(
         _neutralize_ask_user_surface(
             _neutralize_dispatch_verification(
-                _neutralize_extension_hook_lines(
-                    _neutralize_delivery_contract_pointer(
-                        _neutralize_version_metadata(rendered))))))
+                _neutralize_model_range_paragraph(
+                    _neutralize_extension_hook_lines(
+                        _neutralize_delivery_contract_pointer(
+                            _neutralize_version_metadata(rendered)))))))
 
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
@@ -457,6 +473,14 @@ def test_dispatch_verification_neutralizer_is_exact():
     assert _neutralize_dispatch_verification(sample) == "keep\ntail\n"
     other = "keep\n\nDispatch verification: a shorter paraphrase.\n"
     assert _neutralize_dispatch_verification(other) == other
+
+
+def test_model_range_paragraph_neutralizer_is_exact():
+    """Negative probe: only the exact #960 §4 paragraph is dropped."""
+    sample = "keep\n\n" + _MODEL_RANGE_PARAGRAPH_960 + "\ntail\n"
+    assert _neutralize_model_range_paragraph(sample) == "keep\ntail\n"
+    other = "keep\n\n**Model range (Taskgröße → Tier-Klammer):** a paraphrase.\n"
+    assert _neutralize_model_range_paragraph(other) == other
 
 
 def test_neutralizer_does_not_mask_dispatch_bytes(baseline_root: Path, tmp_path: Path):
