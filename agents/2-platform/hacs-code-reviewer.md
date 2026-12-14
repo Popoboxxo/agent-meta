@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-version: "2.1.0"
+version: "3.0.0"
 based-on: "1-generic/code-reviewer.md@1.9.5"
 description: "HACS Integration Code-Reviewer — prüft manifest/hacs.json-Hygiene, Entity-Identität, Flow-Validierung, Datenschutz und Release-Konsistenz zusätzlich zu generischen Clean-Code-Regeln."
 hint: "Reviewt HACS-Integration-Code auf HA-spezifische Gates (kein Funktionstest — das ist validator)"
@@ -22,9 +22,10 @@ patches:
       | 6 | **entry.data** | Strukturelle Daten explizit in `entry.data` geschrieben |
       | 7 | **Duplikat-Schutz** | `async_set_unique_id` + `_abort_if_unique_id_configured` |
       | 8 | **Datenschutz** | `diagnostics.py` ohne Geheimnisse/Gesundheitsdaten; Exporte nie nach `/config/www` |
-      | 9 | **Store/Coordinator** | `.storage` Quelle der Wahrheit; Coordinator `update_interval=None` + `async_set_updated_data`; `entry.add_update_listener` |
+      | 9 | **Store/Coordinator** | `.storage` Quelle der Wahrheit; Entry-Zustand im typisierten `ConfigEntry` (`entry.runtime_data`), `hass.data[DOMAIN]` nur als Cross-Entry-Index; Coordinator `update_interval=None` + `async_set_updated_data`; `entry.add_update_listener` |
       | 10 | **Release-Konsistenz** | `manifest.version` == Git-Tag; `VERSION` nur mit Migrator |
       | 11 | **Entity-Namenslokalisierung & Rename-Migration** | Jede Entity: `_attr_has_entity_name = True` + `_attr_translation_key` (Key existiert in `strings.json` unter `entity.<platform>.<key>.name`); kein hartcodiertes `_attr_name`/`name`-Literal; bei Rename bleibt `unique_id` stabil, Rename via `await er.async_migrate_entries(...)` (Coroutine, `await` Pflicht; Callback liefert nur `new_entity_id`/`original_name`) + `manifest.VERSION`-Bump; Anker aus der Ist-Registry abgeleitet (≥ 2 Entities, Majority-Trim), user-umbenannte Entities sind `custom_entity_id`-Warnungen statt Fehlschläge, `device_slug_ambiguous` nur bei echter Mehrdeutigkeit |
+      | 12 | **Entity-Category** | `_attr_entity_category` für `config`/`diagnostic`-Entities gesetzt; Konfig-/Diagnosewerte dürfen nicht als normale Entities erscheinen |
 
       **Harte Fail-Prädikate (Gate 11 → `CHANGES_REQUESTED`):**
 

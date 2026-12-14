@@ -74,6 +74,7 @@ import ast
 import asyncio
 import builtins
 import enum
+import json
 import logging
 import re
 import sys
@@ -83,6 +84,7 @@ from typing import Optional
 from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
+import yaml
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _SCRIPTS_DIR = _REPO_ROOT / "scripts"
@@ -1102,6 +1104,661 @@ class TestTier2EntityMigrationRecipe:
         assert len(f4) == 1, f"expected exactly one F4 line, found {len(f4)}"
         assert "await er.async_migrate_entries" in f4[0], "F4 does not require await er.async_migrate_entries"
         assert "MagicMock" in f4[0], "F4 does not fail a MagicMock-mocked migration"
+
+
+# ---------------------------------------------------------------------------
+# Tier 2d — HACS best-practice gaps (#676, REQ-534)
+# ---------------------------------------------------------------------------
+#
+# Content contracts for the HACS best-practice gaps that land as text-only
+# changes in the skill source and the hacs-* agents:
+#   - runtime_data as the primary per-entry storage (typed), hass.data[DOMAIN]
+#     only as the cross-entry registry/services index (IC-1), mirrored in
+#     hacs-developer.md and hacs-code-reviewer.md (IC-5.1/IC-5.3)
+#   - EntityCategory rule row (IC-3.5), icons.json skeleton after the
+#     strings.json/translations block (IC-3.6, Q6 verified 2026-12-13)
+# The assertions are additive marker pins: they are red until the text lands
+# and they must not touch the existing 6-row / 5-key pins.
+
+
+class TestTier2HacsBestPractice676:
+    """HACS best-practice contracts (#676) across skill source and agents.
+
+    REQ-534 / issue #676: runtime_data is the primary per-entry storage
+    (typed via `type MyConfigEntry = ConfigEntry[MyData]`); hass.data[DOMAIN]
+    only serves as the cross-entry registry/services index. EntityCategory
+    (`_attr_entity_category`) and the icons.json skeleton are pinned as
+    i18n-rest markers, mirrored by a reviewer gate row after gate 11.
+    Files are read with pathlib only — no subprocesses.
+    """
+
+    def test_req534_tier2_rule_architektur_names_runtime_data_and_index(self):
+        """REQ-534: Architektur iron rules teach runtime_data + the hass.data index."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        assert "## Eiserne Regeln" in content
+
+        rules_section = content.split("## Eiserne Regeln", 1)[1]
+        rules_section = rules_section.split("\n## ", 1)[0]  # cut at the next top-level section
+        assert "### Architektur" in rules_section
+        arch = rules_section.split("### Architektur", 1)[1].split("\n### ", 1)[0]
+
+        rule_rows = [
+            line for line in arch.splitlines()
+            if line.startswith("| ") and "Regel | Begründung" not in line
+        ]
+        assert len(rule_rows) >= 2, f"expected >= 2 architecture rule rows, found {len(rule_rows)}"
+
+        assert "runtime_data" in arch, "architecture rules miss the runtime_data marker"
+        assert "ConfigEntry[" in arch, "architecture rules miss the typed ConfigEntry[ marker"
+        assert any(
+            "hass.data" in row and "Index" in row and "runtime_data" not in row
+            for row in rule_rows
+        ), "no second rule row combines hass.data with the cross-entry Index wording"
+
+    def test_req534_tier2_rule_drops_entry_registry_wording(self):
+        """REQ-534: the old "Entry-Registry in" rule-row start is gone (negative assert)."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        rules_section = content.split("## Eiserne Regeln", 1)[1].split("\n## ", 1)[0]
+        assert "### Architektur" in rules_section
+        arch = rules_section.split("### Architektur", 1)[1].split("\n### ", 1)[0]
+
+        offenders = [line for line in arch.splitlines() if line.startswith("| Entry-Registry in")]
+        assert not offenders, f"old entry-registry wording still present: {offenders[0][:80]}"
+
+    def test_req534_tier2_rule_debugging_point7_names_both_patterns(self):
+        """REQ-534: debugging checklist point 7 names runtime_data AND hass.data."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        assert "## Debugging-Checkliste" in content
+
+        debugging = content.split("## Debugging-Checkliste", 1)[1].split("\n## ", 1)[0]
+        lines = debugging.splitlines()
+        start = next((idx for idx, line in enumerate(lines) if line.startswith("7.")), None)
+        assert start is not None, "debugging checklist has no point 7"
+
+        point7 = [lines[start]]
+        for line in lines[start + 1:]:
+            if re.match(r"^\d+\.\s", line):
+                break
+            point7.append(line)
+        point7_text = "\n".join(point7)
+
+        assert "runtime_data" in point7_text, "debugging point 7 does not name runtime_data"
+        assert "hass.data" in point7_text, "debugging point 7 does not name hass.data"
+
+    def test_req534_tier2_rule_has_entity_category_rule_row(self):
+        """REQ-534: naming table carries an _attr_entity_category (config/diagnostic) row."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        assert "## Sprache, Namen & Identität" in content
+
+        naming = content.split("## Sprache, Namen & Identität", 1)[1].split("\n### ", 1)[0]
+        table_rows = [
+            line for line in naming.splitlines()
+            if line.startswith("| ") and "| Regel |" not in line
+        ]
+        category_rows = [row for row in table_rows if "_attr_entity_category" in row]
+        assert category_rows, "naming table has no _attr_entity_category rule row"
+
+        row = category_rows[0]
+        assert "config" in row, "EntityCategory rule row does not name config entities"
+        assert "diagnostic" in row, "EntityCategory rule row does not name diagnostic entities"
+
+    def test_req534_tier2_rule_has_icons_json_skeleton(self):
+        """REQ-534: icons.json skeleton follows the translations block (Q6 verified)."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        anchor = "### `custom_components/<domain>/strings.json`"
+        assert anchor in content, "rule has no strings.json/translations section heading"
+
+        # The icons.json skeleton belongs to the i18n block: after the
+        # strings.json/translations fences, before the next top-level section.
+        region = content.split(anchor, 1)[1].split("\n## ", 1)[0]
+        icons_pos = region.find("icons.json")
+        assert icons_pos != -1, "no icons.json skeleton after the strings.json/translations block"
+
+        fence = re.search(r"```json\s*\n(.*?)```", region[icons_pos:], re.S)
+        assert fence, "icons.json marker is not followed by a ```json skeleton fence"
+        skeleton = fence.group(1)
+
+        assert re.search(r'"entity"\s*:\s*\{', skeleton), "icons.json skeleton has no entity object"
+        assert re.search(
+            r'"(sensor|binary_sensor|switch|number|select|button|light|climate|text)"\s*:\s*\{',
+            skeleton,
+        ), "icons.json skeleton has no platform level below entity"
+        assert '"default"' in skeleton, 'icons.json skeleton misses the "default" icon key'
+        assert "(Freigabe-Vorbehalt)" not in skeleton, (
+            "icons.json skeleton must not carry a reservation marker (Q6 verified)"
+        )
+
+    def test_req534_tier2_developer_anchor_names_runtime_data(self):
+        """REQ-534: hacs-developer carries the runtime_data primary-pattern anchor."""
+        content = _HACS_DEVELOPER_AGENT.read_text(encoding="utf-8")
+        assert "runtime_data" in content, "hacs-developer never names runtime_data"
+
+    def test_req534_tier2_reviewer_gate9_names_runtime_data(self):
+        """REQ-534: reviewer gate 9 (Store/Coordinator) names runtime_data."""
+        content = _HACS_CODE_REVIEWER.read_text(encoding="utf-8")
+        gate9 = [line for line in content.splitlines() if line.strip().startswith("| 9 |")]
+        assert len(gate9) == 1, f"expected exactly one gate 9 row, found {len(gate9)}"
+        assert "runtime_data" in gate9[0], "gate 9 does not require runtime_data"
+
+    def test_req534_tier2_reviewer_has_entity_category_gate(self):
+        """REQ-534: an EntityCategory gate row lands after gate 11; gates 1-11 stay numbered."""
+        content = _HACS_CODE_REVIEWER.read_text(encoding="utf-8")
+        lines = content.splitlines()
+
+        gate_index = {}
+        for number in range(1, 12):
+            matches = [
+                idx for idx, line in enumerate(lines)
+                if line.strip().startswith(f"| {number} |")
+            ]
+            assert len(matches) == 1, (
+                f"gate {number} row missing or duplicated (found {len(matches)})"
+            )
+            gate_index[number] = matches[0]
+
+        gate11_index = gate_index[11]
+        category_rows = [
+            idx for idx, line in enumerate(lines)
+            if idx > gate11_index and line.strip().startswith("| ") and "_attr_entity_category" in line
+        ]
+        assert category_rows, "no _attr_entity_category gate row after the gate 11 row"
+
+
+# ---------------------------------------------------------------------------
+# Tier 2d — Brand assets, hacs.json options and publish checklist (#676 PR 2)
+# ---------------------------------------------------------------------------
+#
+# Contract source: docs/specs/2026-12-13-hacs-best-practice-676-spec.md,
+# IC-2 (rule), IC-7 (markers), AC-3/AC-4/AC-11/AC-12.
+#
+# Verified facts (2026-12-13, Rev. 2 of the spec):
+#   - Brand assets are mandatory for HACS: `custom_components/<domain>/brand/icon.png`
+#     OR a listing in the brands repo (hacs.xyz/docs/publish/integration/,
+#     hacs.xyz/docs/publish/include/). HACS only checks that `icon.png` exists;
+#     256x256/512x512 is a brands-repo rule, not a HACS check.
+#   - hacs.json: `name` is mandatory; documented optional keys are
+#     hide_default_branch, zip_release (only with filename), persistent_directory,
+#     country, homeassistant. `render_readme` is schema-accepted and undocumented.
+#   - Repository description and topics are mandatory (the HACS validator rejects
+#     repositories without them); the my.home-assistant.io badge is convenience only.
+#   - Releases: hacs.xyz/docs/publish/integration/ says "preferred but not required",
+#     hacs.xyz/docs/publish/include/ requires at least one release for store listing.
+#   - Lint/typing: `ruff check` + `mypy --strict` (project convention string in
+#     platform-configs/hacs.defaults.yaml); `pyright` is NOT the project typer.
+
+_HACS_RELEASE_PROCESS = _REPO_ROOT / "templates" / "docs" / "RELEASE_PROCESS.hacs.md"
+
+# hacs.json optional keys that the verified HACS docs actually document.
+_HACS_JSON_OPTIONAL_KEYS = (
+    "hide_default_branch",
+    "zip_release",
+    "filename",
+    "country",
+    "persistent_directory",
+)
+
+# Byte-exact sentences that must survive the PR 2 edit (hard `iot_class` ban).
+_IOT_CLASS_MANIFEST_SENTENCE = "`iot_class` gehört **nur hierhin**, nie ins `hacs.json`."
+_IOT_CLASS_STEP2_SENTENCE = "`iot_class` gehört nur ins `manifest.json`, nie ins `hacs.json`"
+
+
+def _rule_section(content: str, heading: str) -> str:
+    """Cut a markdown section: from `heading` up to the next top-level heading."""
+    assert heading in content, f"section heading missing: {heading}"
+    return content.split(heading, 1)[1].split("\n## ", 1)[0]
+
+
+def _numbered_item(section: str, number: int) -> str:
+    """Return one multi-line numbered list item (e.g. workflow step 4)."""
+    lines = section.splitlines()
+    start = next(
+        (idx for idx, line in enumerate(lines) if re.match(rf"^{number}\.\s", line)),
+        None,
+    )
+    assert start is not None, f"no numbered item {number} in section"
+    block = [lines[start]]
+    for line in lines[start + 1:]:
+        if re.match(r"^\d+\.\s", line):
+            break
+        block.append(line)
+    return "\n".join(block)
+
+
+def _first_fence(text: str) -> str:
+    """Return the body of the first markdown code fence in `text`."""
+    match = re.search(r"```[a-zA-Z]*\s*\n(.*?)```", text, re.S)
+    assert match, "no code fence found"
+    return match.group(1)
+
+
+def _hacs_json_fence(content: str) -> str:
+    """Extract the JSON body of the `### hacs.json (Repo-Root)` skeleton fence."""
+    marker = "### `hacs.json` (Repo-Root)"
+    assert marker in content, "rule has no `hacs.json` skeleton section"
+    tail = content.split(marker, 1)[1].split("\n### ", 1)[0]
+    match = re.search(r"```json\s*\n(.*?)```", tail, re.S)
+    assert match, "`hacs.json` skeleton section has no ```json fence"
+    return match.group(1)
+
+
+class TestTier2HacsBestPractice676P2:
+    """REQ-534 / #676 PR 2: brand assets, hacs.json options, publish checklist.
+
+    Red phase of PR 2: these eight pins describe the target state of
+    rules/2-platform/hacs-integration-development.md (P2-T2), the hacs agent
+    anchors (P2-T3/P2-T4) and templates/docs/RELEASE_PROCESS.hacs.md (P2-T5).
+    Files are read with pathlib only — no subprocesses.
+    """
+
+    def test_req534_tier2_rule_workflow_step4_names_brand_assets(self):
+        """REQ-534: workflow step 4 names brand assets as a day-1 meta file."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        workflow = _rule_section(content, "## 7-Schritte-Workflow")
+
+        step4 = _numbered_item(workflow, 4)
+        assert "brand/icon.png" in step4, "workflow step 4 does not name brand/icon.png"
+        assert "Brand-Asset" in step4, "workflow step 4 does not call brand assets by name"
+        assert "Tag 1" in step4, "brand assets are not pinned as a day-1 meta file"
+
+    def test_req534_tier2_rule_meta_skeleton_has_brand_dir(self):
+        """REQ-534: the meta-file skeleton shows the brand directory with icon.png."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        skeleton = _rule_section(content, "## Meta-Dateien-Skelett")
+
+        assert "brand/icon.png" in skeleton or ("brand/" in skeleton and "icon.png" in skeleton), (
+            "meta-file skeleton does not show the brand/ directory with icon.png"
+        )
+        assert "custom_components/<domain>" in skeleton, (
+            "brand/ block is not anchored under custom_components/<domain>"
+        )
+        # The brands-repo listing stays the documented alternative (not removed).
+        assert "brands" in skeleton, "brands-repo fallback is not documented next to brand/"
+
+    def test_req534_tier2_rule_hacs_json_lists_approved_optional_keys(self):
+        """REQ-534: hacs.json keeps name/render_readme/homeassistant + documented keys."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        fence = _hacs_json_fence(content)
+
+        skeleton = json.loads(fence)  # the fence must stay machine-readable JSON
+        for required in ("name", "render_readme", "homeassistant"):
+            assert required in skeleton, f"hacs.json skeleton dropped the {required} key"
+
+        optional_present = [key for key in _HACS_JSON_OPTIONAL_KEYS if key in skeleton]
+        assert optional_present, (
+            "hacs.json skeleton lists none of the documented optional keys "
+            f"({', '.join(_HACS_JSON_OPTIONAL_KEYS)})"
+        )
+        assert "iot_class" not in skeleton, "iot_class leaked into the hacs.json skeleton"
+
+        # No key besides `name` is presented as mandatory.
+        assert "`name` ist Pflicht" in content, "hacs.json section lost the `name` is mandatory line"
+
+    def test_req534_tier2_rule_keeps_iot_class_manifest_only_sentence(self):
+        """REQ-534: the hard 'iot_class only in manifest.json' wording stays verbatim."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+
+        assert _IOT_CLASS_MANIFEST_SENTENCE in content, (
+            "manifest.json section lost the byte-exact iot_class ban"
+        )
+        assert _IOT_CLASS_STEP2_SENTENCE in content, (
+            "workflow step 2 lost the byte-exact iot_class ban"
+        )
+        assert "iot_class" not in _hacs_json_fence(content), (
+            "iot_class appeared inside the hacs.json skeleton"
+        )
+
+    def test_req534_tier2_rule_has_publish_checklist(self):
+        """REQ-534: publish checklist after Release-Naming (that pin stays untouched)."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        heading = "## Publish-Checkliste"
+        assert heading in content, "rule has no Publish-Checkliste section"
+
+        naming_pos = content.index("## Release-Naming-Best-Practice")
+        naming_end = content.find("\n## ", naming_pos)
+        assert naming_end != -1, "release-naming block is the last section — cut point missing"
+        publish_pos = content.index(heading)
+        assert publish_pos > naming_end, (
+            "Publish-Checkliste must live outside the release-naming section "
+            "(the 6-row pin counts table rows up to the next top-level heading)"
+        )
+
+        checklist = _rule_section(content, heading)
+        for marker in ("description", "topics", "my.home-assistant.io", "brand/icon.png"):
+            assert marker in checklist, f"publish checklist misses the {marker} marker"
+
+        # Description + topics are mandatory (validator), the badge is convenience.
+        assert "Pflicht" in checklist, "publish checklist does not distinguish mandatory items"
+        assert "Komfort" in checklist, "publish checklist does not mark the badge as convenience"
+
+    def test_req534_tier2_developer_tree_has_brand_and_icons(self):
+        """REQ-534: the HACS architecture tree in hacs-developer shows brand/ + icons.json."""
+        content = _HACS_DEVELOPER_AGENT.read_text(encoding="utf-8")
+        assert "## HACS Architecture" in content, "hacs-developer has no HACS Architecture section"
+
+        tree = _first_fence(content.split("## HACS Architecture", 1)[1])
+        assert "brand/icon.png" in tree, "architecture tree does not show brand/icon.png"
+        assert "icons.json" in tree, "architecture tree does not show icons.json"
+
+    def test_req534_tier2_release_agent_references_publish_checklist(self):
+        """REQ-534: hacs-release points at the skill publish checklist."""
+        content = _HACS_RELEASE_AGENT.read_text(encoding="utf-8")
+        assert "Publish-Checkliste" in content, (
+            "hacs-release does not reference the skill Publish-Checkliste"
+        )
+
+    def test_req534_tier2_release_process_checklist_has_executable_lint(self):
+        """REQ-534: release template checklist lints executably (ruff + mypy --strict)."""
+        content = _HACS_RELEASE_PROCESS.read_text(encoding="utf-8")
+
+        checklist = _rule_section(content, "## 5. Pre-Release-Checkliste")
+        assert "ruff check" in checklist, "pre-release checklist has no executable ruff command"
+        assert "mypy --strict" in checklist, "pre-release checklist has no executable mypy command"
+        assert "pyright" not in checklist, "pre-release checklist still carries pyright"
+        assert "brand/icon.png" in checklist, "pre-release checklist has no brand/icon.png line"
+
+        versioning = _rule_section(content, "## 4. HACS-Versions-Erkennung")
+        assert "**NICHT** aus `hacs.json`" in versioning, (
+            "the 'NOT from hacs.json' statement disappeared from the version-detection section"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Tier 2e — IQS coverage matrix, pytest harness, lint job, repairs (#676 PR 3)
+# ---------------------------------------------------------------------------
+#
+# Contract source: docs/specs/2026-12-13-hacs-best-practice-676-spec.md,
+# IC-3 (IQS matrix), IC-4 (harness/lint/repairs), IC-5 (agent anchors),
+# AC-5/AC-7/AC-8/AC-9/AC-11.
+#
+# Verified facts (2026-12-13, Q1/Q2 verified):
+#   - The Integration Quality Scale has 54 rules (20 Bronze / 10 Silver /
+#     21 Gold / 3 Platinum). `entity-translations` is Gold; `test-coverage`
+#     (> 95 %) is Silver and is checked in review — there is no machine or
+#     hassfest gate for it; `runtime-data` is Bronze.
+#   - The project typer is `mypy --strict`; `pyright` is NOT verified and must
+#     not appear in the lint surfaces pinned here (CI fence, pyproject snippet).
+#   - Harness: `pytest-homeassistant-custom-component` with `MockConfigEntry`,
+#     `enable_custom_integrations` and `asyncio_mode = auto`. The existing
+#     fake-package trick (sys.modules) stays valid and is referenced as row 1
+#     of the decision table — it must not be replaced.
+#   - Repairs: `ir.async_create_issue` / `ir.async_delete_issue` plus a
+#     mandatory `translation_key` and an `issues` block in strings.json.
+#     `IssueError` is UNVERIFIED — every mention carries the literal
+#     `(unverifiziert)` marker and is never stated as a MUSS.
+
+_HACS_TESTER_AGENT = _REPO_ROOT / "agents" / "2-platform" / "hacs-tester.md"
+_HACS_DEVOPS_AGENT = _REPO_ROOT / "agents" / "2-platform" / "hacs-devops-engineer.md"
+
+# IQS rules the matrix must name (row presence, independent of their status).
+_IQS_REQUIRED_RULES = (
+    "config-flow",
+    "entity-unique-id",
+    "has-entity-name",
+    "entity-translations",
+    "runtime-data",
+    "test-before-configure",
+    "unique-config-entry",
+)
+
+# IQS rules the slice does not cover yet — they must stay visible as open items.
+_IQS_REQUIRED_UNCOVERED = (
+    "strict-typing",
+    "async-dependency",
+    "inject-websession",
+    "devices",
+    "diagnostics",
+    "test-coverage",
+)
+
+
+def _cell_text(cell: str) -> str:
+    """Normalise a markdown table cell (drop emphasis, backticks, case)."""
+    return cell.replace("*", "").replace("`", "").strip().lower()
+
+
+def _table_after_header(content: str, header_prefix: str) -> tuple:
+    """Return (header cells, data rows) of the first table whose header matches."""
+    lines = content.splitlines()
+    start = next(
+        (idx for idx, line in enumerate(lines) if line.strip().startswith(header_prefix)),
+        None,
+    )
+    assert start is not None, f"no table header starting with {header_prefix!r}"
+    header = [cell.strip() for cell in lines[start].strip().strip("|").split("|")]
+
+    rows = []
+    for line in lines[start + 1:]:
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            break
+        if set(stripped) <= set("|-: "):  # separator row
+            continue
+        rows.append([cell.strip() for cell in stripped.strip("|").split("|")])
+    return header, rows
+
+
+def _column_index(header: list, needle: str, label: str) -> int:
+    """Index of the first header cell containing `needle` (case-insensitive)."""
+    for idx, cell in enumerate(header):
+        if needle in cell.lower():
+            return idx
+    raise AssertionError(f"table header has no {label} column: {header}")
+
+
+def _fence_with(text: str, marker: str) -> str:
+    """Body of the first markdown code fence in `text` that contains `marker`."""
+    for match in re.finditer(r"```[a-zA-Z]*\s*\n(.*?)```", text, re.S):
+        if marker in match.group(1):
+            return match.group(1)
+    raise AssertionError(f"no code fence containing {marker!r}")
+
+
+def _h2_region(content: str, pattern: str) -> str:
+    """Region below the first `## ...pattern...` heading, up to the next `## `."""
+    match = re.search(rf"(?m)^## .*{pattern}.*$", content)
+    assert match, f"no `## ...{pattern}...` heading in the rule"
+    return content[match.end():].split("\n## ", 1)[0]
+
+
+def _heading_section(content: str, pattern: str) -> str:
+    """Region below the first `##`/`###` heading matching `pattern`."""
+    match = re.search(rf"(?m)^#{{2,3}} .*{pattern}.*$", content)
+    assert match, f"no heading matching {pattern!r}"
+    return re.split(r"(?m)^#{2,3} ", content[match.end():], maxsplit=1)[0]
+
+
+class TestTier2HacsBestPractice676P3:
+    """REQ-534 / #676 PR 3: IQS matrix, pytest harness, lint job and repairs.
+
+    Red phase of PR 3: these eight pins describe the target state of
+    rules/2-platform/hacs-integration-development.md (P3-T2 … P3-T4) and the
+    hacs-tester / hacs-devops-engineer anchors (P3-T5). Files are read with
+    pathlib only — no subprocesses.
+    """
+
+    def test_req534_tier2_rule_has_iqs_matrix_with_sources(self):
+        """REQ-534: the IQS matrix names covered rules with a source, open ones flagged."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        header, rows = _table_after_header(content, "| IQS-Regel |")
+        assert len(rows) >= 7, f"IQS matrix has {len(rows)} data rows, expected >= 7"
+
+        tier_idx = _column_index(header, "stufe", "Stufe")
+        status_idx = _column_index(header, "status", "Status")
+        source_idx = _column_index(header, "fundstelle", "Fundstelle")
+
+        matrix = []  # (rule, tier cell, status, row text)
+        for row in rows:
+            cells = row + [""] * (len(header) - len(row))
+            rule = cells[0]
+            status = _cell_text(cells[status_idx])
+            source = cells[source_idx]
+            row_text = " | ".join(cells)
+
+            if status.startswith("abgedeckt"):
+                assert re.search(r":\d+", source), (
+                    f"IQS row {rule!r} claims 'abgedeckt' without a source (`:NN` / `Datei:NN`)"
+                )
+            else:
+                assert "nicht abgedeckt" in status, (
+                    f"IQS row {rule!r} has an unknown status: {cells[status_idx]!r}"
+                )
+                assert "(Freigabe-Vorbehalt)" in row_text, (
+                    f"IQS row {rule!r} is marked as not covered but misses "
+                    "the (Freigabe-Vorbehalt) marker"
+                )
+                assert not re.search(r":\d+", source), (
+                    f"IQS row {rule!r} is marked as not covered but still names a "
+                    f"source in the Fundstelle cell: {source!r}"
+                )
+
+            matrix.append((rule, cells[tier_idx], status, row_text))
+
+        covered = [entry for entry in matrix if entry[2].startswith("abgedeckt")]
+        uncovered = [entry for entry in matrix if not entry[2].startswith("abgedeckt")]
+        assert covered, "no IQS rule is marked as covered"
+
+        for name in _IQS_REQUIRED_RULES:
+            assert any(name in entry[0] for entry in matrix), (
+                f"IQS matrix never names the rule {name!r}"
+            )
+        for name in _IQS_REQUIRED_UNCOVERED:
+            assert any(name in entry[0] for entry in uncovered), (
+                f"IQS rule {name!r} is not marked as 'nicht abgedeckt'"
+            )
+
+        entity_row = next((entry for entry in matrix if "entity-translations" in entry[0]), None)
+        assert entity_row is not None, "IQS matrix has no entity-translations row"
+        assert re.search(r"\bGold\b", entity_row[1]), (
+            f"entity-translations is not tiered Gold (tier cell: {entity_row[1]!r})"
+        )
+
+        coverage_row = next((entry for entry in matrix if "test-coverage" in entry[0]), None)
+        assert coverage_row is not None, "IQS matrix has no test-coverage row"
+        assert re.search(r"\bSilver\b", coverage_row[1]), (
+            f"test-coverage is not tiered Silver (tier cell: {coverage_row[1]!r})"
+        )
+
+    def test_req534_tier2_rule_harness_decision_table(self):
+        """REQ-534: the test section decides the pytest-homeassistant harness explicitly."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        test_section = _rule_section(content, "## Test-Trick")
+
+        for marker in (
+            "pytest-homeassistant-custom-component",
+            "MockConfigEntry",
+            "enable_custom_integrations",
+            "asyncio_mode",
+        ):
+            assert marker in test_section, (
+                f"the test section never names {marker!r} (harness decision table)"
+            )
+
+    def test_req534_tier2_rule_keeps_fake_module_section(self):
+        """REQ-534: the fake-package trick survives (one _FAKE_MODULES definition)."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        assert "## Test-Trick" in content, "the Test-Trick section disappeared from the rule"
+
+        # The harness table is anchored *above* the fake-package block (IC-4.1),
+        # so the section keeps referencing the real HA test harness as well.
+        test_section = _rule_section(content, "## Test-Trick")
+        assert "pytest-homeassistant-custom-component" in test_section, (
+            "the fake-package section was not kept next to the harness decision"
+        )
+
+        # Exactly one definition: the loop reference (`for _mod in _FAKE_MODULES`)
+        # is not a second definition, a duplicated fence would be.
+        assert content.count("_FAKE_MODULES = [") == 1, (
+            f"found {content.count('_FAKE_MODULES = [')} _FAKE_MODULES definitions, expected 1"
+        )
+        fake_fence = _fence_with(test_section, "_FAKE_MODULES = [")
+        assert "sys.modules" in fake_fence, "the fake-package fence no longer patches sys.modules"
+
+    def test_req534_tier2_validate_workflow_has_lint_job(self):
+        """REQ-534: CI keeps hacs + hassfest jobs and gains a ruff lint job."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        section = _rule_section(content, "### `.github/workflows/validate.yml`")
+
+        workflow = _fence_with(section, "jobs:")
+        parsed = yaml.safe_load(workflow)  # the fence must stay machine-readable YAML
+        assert isinstance(parsed, dict), "validate.yml fence is not a YAML mapping"
+        jobs = parsed.get("jobs")
+        assert isinstance(jobs, dict), "validate.yml fence has no jobs mapping"
+
+        assert "validate-hacs" in jobs, "the validate-hacs job disappeared"
+        assert "validate-hassfest" in jobs, "the validate-hassfest job disappeared"
+        assert "hacs/action" in json.dumps(jobs["validate-hacs"]), (
+            "validate-hacs no longer runs hacs/action"
+        )
+        assert "hassfest" in json.dumps(jobs["validate-hassfest"]), (
+            "validate-hassfest no longer runs hassfest"
+        )
+
+        extra_jobs = {
+            name: job for name, job in jobs.items()
+            if name not in ("validate-hacs", "validate-hassfest")
+        }
+        assert extra_jobs, "the CI fence has no third (lint) job"
+        assert any("ruff check" in json.dumps(job) for job in extra_jobs.values()), (
+            f"no third CI job runs `ruff check` (extra jobs: {sorted(extra_jobs)})"
+        )
+        assert "pyright" not in workflow, (
+            "the CI fence carries pyright — the project typer is `mypy --strict`"
+        )
+
+        pyproject = _fence_with(content, "[tool.ruff]")
+        assert "[tool.mypy]" in pyproject, "the pyproject snippet has no [tool.mypy] block"
+        assert re.search(r"(?i)strict\s*=\s*true", pyproject), (
+            "the pyproject snippet does not enable mypy strict mode"
+        )
+        assert "pyright" not in pyproject, "the pyproject snippet names pyright"
+
+    def test_req534_tier2_rule_has_repairs_section(self):
+        """REQ-534: a Repairs section teaches create/delete issue + translation_key."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+        repairs = _h2_region(content, "Repairs")
+
+        for marker in ("ir.async_create_issue", "ir.async_delete_issue", "translation_key"):
+            assert marker in repairs, f"the Repairs section misses {marker}"
+
+        strings_section = _heading_section(content, r"strings\.json")
+        assert re.search(r'"issues"\s*:', strings_section), (
+            "the strings.json skeleton has no `issues` block"
+        )
+
+    def test_req534_tier2_rule_never_requires_issue_error(self):
+        """REQ-534: every IssueError mention is flagged (unverifiziert), never a MUSS."""
+        content = _HACS_RULE.read_text(encoding="utf-8")
+
+        mentions = [line for line in content.splitlines() if "IssueError" in line]
+        assert mentions, "the unverified IssueError reservation is no longer pinned in the rule"
+
+        for line in mentions:
+            assert "(unverifiziert)" in line, (
+                f"IssueError mention without the (unverifiziert) marker: {line.strip()[:120]}"
+            )
+
+        for paragraph in re.split(r"\n\s*\n", content):
+            if "IssueError" not in paragraph:
+                continue
+            assert not re.search(r"\bMUSS\b", paragraph), (
+                "IssueError is stated as a MUSS requirement: "
+                + " ".join(paragraph.split())[:140]
+            )
+        assert not re.search(r"MUSS[^\n]*IssueError", content), "a line makes IssueError a MUSS"
+        assert not re.search(r"IssueError[^\n]*MUSS", content), "a line makes IssueError a MUSS"
+
+    def test_req534_tier2_tester_harness_line(self):
+        """REQ-534: hacs-tester anchors the custom-component harness for flows."""
+        content = _HACS_TESTER_AGENT.read_text(encoding="utf-8")
+        assert "pytest-homeassistant-custom-component" in content, (
+            "hacs-tester never names the pytest-homeassistant-custom-component harness"
+        )
+
+    def test_req534_tier2_devops_lint_obligation(self):
+        """REQ-534: hacs-devops-engineer makes the lint job a CI obligation."""
+        content = _HACS_DEVOPS_AGENT.read_text(encoding="utf-8")
+        assert "ruff" in content, "hacs-devops-engineer never names ruff"
+        assert "mypy --strict" in content, "hacs-devops-engineer never names mypy --strict"
 
 
 # ---------------------------------------------------------------------------

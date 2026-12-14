@@ -24,8 +24,9 @@ TESTER=".claude/agents/tester.md"
 # (1) rule rendered as a lazy-loaded skill (requires rules-preset: lazy)
 [ -f "$SKILL" ] || fail "missing $SKILL (is rules-preset 'lazy' set?)"
 
-# (2) entity-naming + rename-migration reference tokens are present in the skill body
-for token in _attr_has_entity_name _attr_translation_key async_migrate_entries new_entity_id original_name; do
+# (2) entity-naming + rename-migration reference tokens are present in the skill body,
+# plus the #676 harness/lint anchors (test harness, typing gate and repair-issue path).
+for token in _attr_has_entity_name _attr_translation_key async_migrate_entries new_entity_id original_name runtime_data pytest-homeassistant-custom-component MockConfigEntry "ruff check" mypy ir.async_create_issue; do
     grep -q "$token" "$SKILL" || fail "skill body missing token: $token"
 done
 

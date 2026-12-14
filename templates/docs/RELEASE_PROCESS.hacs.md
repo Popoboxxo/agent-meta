@@ -62,7 +62,8 @@ HACS liest die Version aus den **GitHub Releases** und aus `{{VERSION_FILE}}` �
 ## 5. Pre-Release-Checkliste
 
 - [ ] Tests grün
-- [ ] Linting ohne Fehler
+- [ ] Linting und Typprüfung ohne Fehler: `ruff check . && mypy --strict`
+- [ ] `brand/icon.png` vorhanden
 - [ ] `CHANGELOG.md` aktualisiert (`[Unreleased]` → neue Version + Datum)
 - [ ] Version in `{{VERSION_FILE}}` (`{{VERSION_FIELD}}`) angehoben
 - [ ] Version == geplanter Git-Tag

@@ -1,6 +1,6 @@
 ---
 name: release
-version: "1.2.0"
+version: "1.3.0"
 based-on: "1-generic/release.md@1.13.3"
 description: "HACS Integration Release — Versioning, Release-Naming (Tag-Format, Pre-Release, Immutabilität), Tag↔manifest-Sync, VERSION nur mit Migrator, GitHub Release."
 hint: "Versioning, changelog, Build-Artifact und GitHub Release für HACS-Integrationen"
@@ -18,6 +18,7 @@ patches:
       - **Entity-ID-Migration:** Ändert das Release Entity-IDs, ist ein Migrations-Block **ganz oben** in den Release-Notes und `CHANGELOG.md` Pflicht (vor der Feature-Liste, unabhängig von MAJOR/MINOR): „Entity IDs change in this version“ mit Vorher/Nachher-Muster und den betroffenen Entity-Klassen. Zusätzlich README-Callout-Box „Entity IDs from `<version>`“ mit derselben Pattern-Tabelle.
       - **Recovery-Pfad dokumentieren:** Vorgängerversion wiederherstellen, welche `.storage`-Datei vorher zu sichern ist, erwarteter Zustand danach (alte IDs zurück, Entry auf alter Version). Eine MINOR-Version mit Breaking IDs ist explizit zu begründen (warum MINOR, User-Impact, Mitigation).
       - **Fehlgeschlagene Migration = P0:** Release am selben Tag durch einen PATCH ersetzen; die Notes des Fixes benennen den Failure-Mode.
+      - **Publish-Checkliste vor dem Release:** Description und Topics sind Pflicht für die Store-Aufnahme, `brand/icon.png` ist Pflicht-Brand-Asset (lokal oder brands-Repo) und ein echtes GitHub Release ist Pflicht — ein Tag allein genügt HACS nicht; der `my.home-assistant.io`-Badge ist Komfort. Details: Skill `integration-development`, Abschnitt `## Publish-Checkliste`.
 
       ### Release-Naming (Details: Skill `integration-development`, Abschnitt Release-Naming-Best-Practice)
 
