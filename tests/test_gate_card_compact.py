@@ -96,6 +96,10 @@ Rebaseline log:
   (``embed: false``), so it joins the ``Weitere Regeln als Skills`` pointer list
   (that one line). Re-derived from the real compact render through ``_render``;
   nothing else changed.
+- Release 2.0.0-beta.17 (VERSION bump 2.0.0-beta.16 -> 2.0.0-beta.17, #1535
+  plugin components): only the ``agent-meta v...`` version string in the compact
+  gate-card header changed (line 4). No substantive render change; the #1535
+  capability flags default to ``false``.
 """
 from __future__ import annotations
 

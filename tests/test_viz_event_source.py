@@ -659,6 +659,101 @@ _PROVIDER_ISOLATION_REBASELINE_KEYS = frozenset({
     "ZCode/AGENTS.md",
 })
 
+#: The version-bump rebaseline for #1535: ``VERSION`` moves from
+#: ``2.0.0-beta.16`` to ``2.0.0-beta.17``, and every version-bearing render
+#: (agent frontmatter, AGENTS.md/CLAUDE.md headers, per-provider project.yaml
+#: and ``generated-file-hashes``) follows. Precedent: the rebaseline-log entry
+#: "PR A ReqogniLoom activation contract: VERSION 2.0.0-beta.11 moves the
+#: rendered version line". The #1535 plugin-component change itself is inert
+#: while its two new capability flags stay ``false``, so this set is the
+#: version line only. Reason: ``.meta-config/rebaseline-log.jsonl`` entry
+#: "version bump for #1535 plugin components". The viz-log.sh pins above are
+#: not part of it either.
+_VERSION_BUMP_REBASELINE_KEYS = frozenset({
+    "Claude/.claude/agents/agent-meta-manager.md",
+    "Claude/.claude/agents/agent-meta-scout.md",
+    "Claude/.claude/agents/control-framework-assessor.md",
+    "Claude/.claude/agents/documenter.md",
+    "Claude/.claude/agents/fraud-risk-assessor.md",
+    "Claude/.claude/agents/meta-feedback.md",
+    "Claude/.claude/agents/risk-based-audit-planner.md",
+    "Claude/.meta-config/context-hashes.json",
+    "Claude/.meta-config/project.yaml",
+    "Claude/CLAUDE.md",
+    "Codex/.codex/agents/agent-meta-manager.toml",
+    "Codex/.codex/agents/agent-meta-scout.toml",
+    "Codex/.codex/agents/control-framework-assessor.toml",
+    "Codex/.codex/agents/documenter.toml",
+    "Codex/.codex/agents/fraud-risk-assessor.toml",
+    "Codex/.codex/agents/meta-feedback.toml",
+    "Codex/.codex/agents/risk-based-audit-planner.toml",
+    "Codex/.meta-config/project.yaml",
+    "Codex/AGENTS.md",
+    "Continue/.continue/agents/agent-meta-manager.md",
+    "Continue/.continue/agents/agent-meta-scout.md",
+    "Continue/.continue/agents/control-framework-assessor.md",
+    "Continue/.continue/agents/documenter.md",
+    "Continue/.continue/agents/fraud-risk-assessor.md",
+    "Continue/.continue/agents/meta-feedback.md",
+    "Continue/.continue/agents/risk-based-audit-planner.md",
+    "Continue/.continue/config.yaml",
+    "Continue/.meta-config/project.yaml",
+    "Copilot/.github/agents/agent-meta-manager.agent.md",
+    "Copilot/.github/agents/agent-meta-scout.agent.md",
+    "Copilot/.github/agents/control-framework-assessor.agent.md",
+    "Copilot/.github/agents/documenter.agent.md",
+    "Copilot/.github/agents/fraud-risk-assessor.agent.md",
+    "Copilot/.github/agents/meta-feedback.agent.md",
+    "Copilot/.github/agents/risk-based-audit-planner.agent.md",
+    "Copilot/.github/copilot-instructions.md",
+    "Copilot/.meta-config/project.yaml",
+    "Gemini/.gemini/agents/agent-meta-manager.md",
+    "Gemini/.gemini/agents/agent-meta-scout.md",
+    "Gemini/.gemini/agents/control-framework-assessor.md",
+    "Gemini/.gemini/agents/documenter.md",
+    "Gemini/.gemini/agents/fraud-risk-assessor.md",
+    "Gemini/.gemini/agents/meta-feedback.md",
+    "Gemini/.gemini/agents/risk-based-audit-planner.md",
+    "Gemini/.meta-config/project.yaml",
+    "Gemini/AGENTS.md",
+    "KimiCode/.kimi-code/agents/agent-meta-manager.md",
+    "KimiCode/.kimi-code/agents/agent-meta-scout.md",
+    "KimiCode/.kimi-code/agents/control-framework-assessor.md",
+    "KimiCode/.kimi-code/agents/documenter.md",
+    "KimiCode/.kimi-code/agents/fraud-risk-assessor.md",
+    "KimiCode/.kimi-code/agents/meta-feedback.md",
+    "KimiCode/.kimi-code/agents/risk-based-audit-planner.md",
+    "KimiCode/.meta-config/project.yaml",
+    "KimiCode/AGENTS.md",
+    "Mammouth/.mammouth/agents/agent-meta-manager.md",
+    "Mammouth/.mammouth/agents/agent-meta-scout.md",
+    "Mammouth/.mammouth/agents/control-framework-assessor.md",
+    "Mammouth/.mammouth/agents/documenter.md",
+    "Mammouth/.mammouth/agents/fraud-risk-assessor.md",
+    "Mammouth/.mammouth/agents/meta-feedback.md",
+    "Mammouth/.mammouth/agents/risk-based-audit-planner.md",
+    "Mammouth/.meta-config/project.yaml",
+    "Mammouth/AGENTS.md",
+    "Opencode/.meta-config/project.yaml",
+    "Opencode/.opencode/agents/agent-meta-manager.md",
+    "Opencode/.opencode/agents/agent-meta-scout.md",
+    "Opencode/.opencode/agents/control-framework-assessor.md",
+    "Opencode/.opencode/agents/documenter.md",
+    "Opencode/.opencode/agents/fraud-risk-assessor.md",
+    "Opencode/.opencode/agents/meta-feedback.md",
+    "Opencode/.opencode/agents/risk-based-audit-planner.md",
+    "Opencode/AGENTS.md",
+    "ZCode/.meta-config/project.yaml",
+    "ZCode/.zcode/agents/agent-meta-manager.md",
+    "ZCode/.zcode/agents/agent-meta-scout.md",
+    "ZCode/.zcode/agents/control-framework-assessor.md",
+    "ZCode/.zcode/agents/documenter.md",
+    "ZCode/.zcode/agents/fraud-risk-assessor.md",
+    "ZCode/.zcode/agents/meta-feedback.md",
+    "ZCode/.zcode/agents/risk-based-audit-planner.md",
+    "ZCode/AGENTS.md",
+})
+
 
 def _expected_baseline_delta(expected, current: dict, head: dict) -> tuple:
     """``(added, removed)`` line counts a rebaseline of *expected* keys produces.
@@ -713,11 +808,13 @@ def test_t9_rebaseline_scope():
 
     # Before the PR is committed, the working tree may differ from HEAD; the
     # diff then has to name only documented rebaseline keys. #1535 re-pins the
-    # protocol-scoped Antigravity adapter (``_BATCH_REBASELINE_KEYS``) and the
+    # protocol-scoped Antigravity adapter (``_BATCH_REBASELINE_KEYS``), the
     # provider-isolation change re-pins the memory-boundary delivery
-    # (``_PROVIDER_ISOLATION_REBASELINE_KEYS``); the viz-log.sh pins above must
-    # not move. A documented key that is not actually changed (its batch was
-    # committed meanwhile) is excluded instead of failing the equality.
+    # (``_PROVIDER_ISOLATION_REBASELINE_KEYS``) and the #1535 version bump
+    # re-renders the version-bearing files (``_VERSION_BUMP_REBASELINE_KEYS``);
+    # the viz-log.sh pins above must not move. A documented key that is not
+    # actually changed (its batch was committed meanwhile) is excluded instead
+    # of failing the equality.
     numstat = subprocess.run(
         ["git", "diff", "--numstat", "HEAD", "--", "tests/fixtures/ac01-baseline/hashes.json"],
         cwd=str(REPO_ROOT), capture_output=True, text=True)
@@ -726,7 +823,11 @@ def test_t9_rebaseline_scope():
         head_manifest = json.loads(subprocess.run(
             ["git", "show", "HEAD:tests/fixtures/ac01-baseline/hashes.json"],
             cwd=str(REPO_ROOT), capture_output=True, text=True, check=True).stdout)
-        documented = _BATCH_REBASELINE_KEYS | _PROVIDER_ISOLATION_REBASELINE_KEYS
+        documented = (
+            _BATCH_REBASELINE_KEYS
+            | _PROVIDER_ISOLATION_REBASELINE_KEYS
+            | _VERSION_BUMP_REBASELINE_KEYS
+        )
         expected_keys = {
             key for key in documented
             if head_manifest.get(key) != baseline.get(key)
