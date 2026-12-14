@@ -1599,6 +1599,35 @@ def _singleton_applies(role: str, can_spawn: bool) -> bool:
     )
 
 
+def _source_label(source_path: Path, agent_meta_root: Path) -> str:
+    """Provenance label of a template: ``<layer>/<path below the layer>``.
+
+    Folder depth is not a layer priority (spec D12, #820; sibling of the
+    ``agents.py`` layer column): a domain role lives in
+    ``agents/1-generic/<domain>/<role>.md`` and stays a ``1-generic`` role, so
+    its label is ``1-generic/<domain>/<role>.md`` — the parent folder
+    (``<domain>/<role>.md``) is not the layer.
+
+    The layer itself comes from the shared derivation ``agents._source_layer``
+    (one implementation for every emitter, imported lazily like this module's
+    other heavier peers). Flat and platform templates keep their historic
+    two-level label byte-identically; a template outside *agent_meta_root*
+    keeps that helper's parent-folder fallback.
+    """
+    from .agents import _source_layer
+
+    layer = _source_layer(source_path, agent_meta_root)
+    try:
+        rel = source_path.relative_to(agent_meta_root)
+    except ValueError:
+        return f"{layer}/{source_path.name}"
+    if len(rel.parts) >= 3 and rel.parts[0] == AGENTS_DIR:
+        # parts[0] = "agents", parts[1] = the layer, the rest is the sub-path
+        # (domain folder included) plus the file name.
+        return f"{layer}/{'/'.join(rel.parts[2:])}"
+    return f"{layer}/{source_path.name}"
+
+
 def _finalize_agent_content(
     content: str,
     role: str,
@@ -1630,8 +1659,7 @@ def _finalize_agent_content(
     passes it in; a direct caller may omit it and it is loaded once here.
     """
     name = _agent_name_from_filename(filename, provider_config, provider)
-    layer = source_path.parts[-2]
-    source_label = f'{layer}/{source_path.name}'
+    source_label = _source_label(source_path, agent_meta_root)
     generated_from = f'{source_label}@{source_version}' if source_version else source_label
 
     # Singleton-Constraint: inject the guard block into the body BEFORE the

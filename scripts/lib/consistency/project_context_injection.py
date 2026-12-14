@@ -17,16 +17,25 @@ Fail-soft by contract: an absent section or any unexpected error yields no
 findings. Resolver-level hard errors (unknown role names, malformed pointer
 text) are owned by ``resolve_project_context_scope`` and are not duplicated
 here (spec §5.4).
+
+Role templates are resolved through :func:`lib.discovery.role_path` and
+:func:`lib.discovery.iter_role_templates` (flat, then one domain level, #1573 /
+#820 IC-8), so a template in ``agents/1-generic/<domain>/`` is inspected instead
+of being skipped silently.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
 from .report import Finding, Severity
+from ..discovery import (
+    DiscoveryError,
+    iter_role_templates,
+    role_path,
+)
 
 _SECTION = "project-context-injection"
 _PLACEHOLDER = "{{PROJECT_CONTEXT}}"
-_TEMPLATE_DIR = "agents/1-generic"
 _PROJECT_CONFIG = ".meta-config/project.yaml"
 
 # Framework root that owns the role registry and templates. Resolved from this
@@ -48,21 +57,32 @@ def _load_config(root: Path) -> dict:
     return config if isinstance(config, dict) else {}
 
 
-def _template_rel(role: str) -> str:
-    return f"{_TEMPLATE_DIR}/{role}.md"
+def _template_state(role: str) -> tuple[bool, str]:
+    """Return ``(has_placeholder, rel_source)`` for one role template.
 
+    Resolution goes through :func:`lib.discovery.role_path` (flat first, then
+    one domain level), so a domain template is inspected and named correctly
+    instead of being skipped silently (#1573, #820 IC-8).
 
-def _has_placeholder(role: str) -> bool:
-    """True when the generic template exists and contains the placeholder.
-
-    A missing/unreadable template is treated as "has placeholder" so the check
-    never warns about a file it could not inspect (fail-soft, no false positive).
+    Fail-soft: a missing or unreadable template reports ``(True, "")`` — the
+    check never warns about a file it could not inspect.
     """
-    path = _FRAMEWORK_ROOT / _TEMPLATE_DIR / f"{role}.md"
+    path = role_path(_FRAMEWORK_ROOT, role)
+    if path is None:
+        return True, ""
     try:
-        return _PLACEHOLDER in path.read_text(encoding="utf-8")
+        content = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
-        return True
+        return True, ""
+    return _PLACEHOLDER in content, _rel_source(path)
+
+
+def _rel_source(path: Path) -> str:
+    """Repository-relative template path used in findings."""
+    try:
+        return path.relative_to(_FRAMEWORK_ROOT).as_posix()
+    except ValueError:  # pragma: no cover - role_path resolves below the root
+        return path.name
 
 
 def _section_findings(section: dict, mode: str) -> list[Finding]:
@@ -80,8 +100,8 @@ def _section_findings(section: dict, mode: str) -> list[Finding]:
                        "whitelist.",
         ))
     for role in whitelist:
-        if not _has_placeholder(role):
-            rel = _template_rel(role)
+        has_placeholder, rel = _template_state(role)
+        if not has_placeholder:
             findings.append(Finding(
                 severity=Severity.WARNING,
                 check=_CHECK_WHITELIST,
@@ -91,8 +111,10 @@ def _section_findings(section: dict, mode: str) -> list[Finding]:
             ))
     if "orchestrator-roles" in section:
         for role in section["orchestrator-roles"] or []:
-            if isinstance(role, str) and not _has_placeholder(role):
-                rel = _template_rel(role)
+            if not isinstance(role, str):
+                continue
+            has_placeholder, rel = _template_state(role)
+            if not has_placeholder:
                 findings.append(Finding(
                     severity=Severity.WARNING,
                     check=_CHECK_ORCHESTRATOR,
@@ -101,6 +123,40 @@ def _section_findings(section: dict, mode: str) -> list[Finding]:
                             f"placeholder in {rel}; entry has no effect",
                 ))
     return findings
+
+
+def _artifact_paths(directory: Path) -> list[Path]:
+    """Rendered agent artifacts below one provider ``agents_dir``.
+
+    The flat render output is the primary source: sync writes
+    ``<agents_dir>/<role>.md`` for every role id (AC-9), including the
+    ``{{PREFIX}}``-generated 2-platform roles that have no ``agents/1-generic``
+    template of their own — a template-driven list would drop those silently.
+
+    One domain level is added from :func:`lib.discovery.iter_role_templates`
+    (#1573, #820 IC-8): a provider that mirrors the template tree into
+    ``<agents_dir>/<domain>/<role>.md`` must not hide an artifact from this
+    check. Unreadable role discovery contributes no nested candidates — the
+    module is fail-soft by contract (spec §5.4).
+
+    Args:
+        directory: existing ``<project>/<agents_dir>`` directory.
+
+    Returns:
+        Artifact paths, flat first, then the domain-mirrored ones that exist.
+    """
+    paths = sorted(directory.glob("*.md"))
+    try:
+        templates = list(iter_role_templates(_FRAMEWORK_ROOT))
+    except DiscoveryError:
+        return paths
+    for template in templates:
+        if template.domain is None:
+            continue
+        nested = directory / template.domain / f"{template.role}.md"
+        if nested.is_file():
+            paths.append(nested)
+    return paths
 
 
 def _pointer_findings(
@@ -140,7 +196,7 @@ def _pointer_findings(
         directory = root / agents_dir
         if not directory.is_dir():
             continue
-        for artifact in sorted(directory.glob("*.md")):
+        for artifact in _artifact_paths(directory):
             resolved = artifact.resolve()
             if resolved in seen_paths:
                 continue  # shared agents_dir: report each artifact once

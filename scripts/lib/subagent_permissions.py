@@ -10,14 +10,16 @@ Contract: every function here is pure/non-exiting. Invalid or absent values
 resolve to ``"off"`` — the hard ``sys.exit(1)`` lives exclusively in
 ``config._validate_subagent_permissions``.
 
-Imports are kept low-level (stdlib + ``.frontmatter`` + ``.variables``); the
-heavier ``agent_sync.compose_agent`` is imported lazily inside
-``role_declares_tools`` so the module never participates in an import cycle.
+Imports are kept low-level (stdlib + ``.frontmatter`` + ``.variables`` + the
+leaf ``.discovery``); the heavier ``agent_sync.compose_agent`` is imported
+lazily inside ``role_declares_tools`` so the module never participates in an
+import cycle.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
+from .discovery import resolve_extends_path
 from .frontmatter import parse_frontmatter_text
 from .variables import (
     _resolve_subagent_permissions_mode,
@@ -131,7 +133,10 @@ def _source_declares_tools(source_path: Path, agent_meta_root: Path) -> bool:
 
     Applies the ``extends:`` composition first (lazy ``agent_sync.compose_agent``)
     so a 2-platform override without its own ``tools:`` inherits the base
-    declaration.
+    declaration. The base is resolved through the shared
+    ``discovery.resolve_extends_path`` — an ``extends:`` value is a path
+    relative to ``agents/`` (IC-5), never relative to the repository root; this
+    is what makes a ``1-generic/<domain>/<role>.md`` base resolve at all.
     """
     try:
         content = source_path.read_text(encoding="utf-8")
@@ -140,9 +145,17 @@ def _source_declares_tools(source_path: Path, agent_meta_root: Path) -> bool:
 
     frontmatter = parse_frontmatter_text(content)
     extends_base = frontmatter.get("extends")
-    if isinstance(extends_base, str) and extends_base:
-        base_path = agent_meta_root / extends_base
-        if base_path.exists():
+    if isinstance(extends_base, str) and extends_base.strip():
+        try:
+            base_path: Path | None = resolve_extends_path(
+                agent_meta_root, extends_base
+            )
+        except ValueError:
+            # Traversal/absolute/invalid values never reach the filesystem here.
+            # The consistency scanner reports them (frontmatter.extends-not-found);
+            # this read layer stays non-exiting and composes nothing.
+            base_path = None
+        if base_path is not None and base_path.is_file():
             from .agent_sync import compose_agent
             from .log import SyncLog
 

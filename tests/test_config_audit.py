@@ -100,6 +100,53 @@ def test_templates_without_default_detects_missing_entry(meta_root: Path) -> Non
     assert report.by_category("templates_without_default")[0].severity == "info"
 
 
+def test_templates_without_default_domain_role_with_entry_is_clean(meta_root: Path) -> None:
+    """#820 AC-12: a domain role *with* a role-defaults entry is fully clean.
+
+    Red before S2-T1 (flat ``1-generic/*.md`` glob): the entry stayed
+    unmatched and the audit reported a false-positive
+    ``role_defaults_without_template`` for a perfectly configured role.
+    """
+    _write(
+        meta_root / "agents" / "1-generic" / "knowledge" / "knowledge-ingestor.md",
+        _template("knowledge-ingestor"),
+    )
+    _write(
+        meta_root / "config" / "role-defaults.yaml",
+        "roles:\n  developer:\n    model: powerful\n"
+        "  git:\n    model: fast\n"
+        "  old-role:\n    model: fast\n"
+        "  knowledge-ingestor:\n    model: fast\n",
+    )
+    cfg = _config_path(meta_root, "roles:\n  - developer\n  - knowledge-ingestor\n")
+    report = audit_config(meta_root, cfg)
+
+    assert report.by_category("templates_without_default") == []
+    assert report.by_category("roles_without_template") == []
+    assert report.by_category("role_defaults_without_template") == []
+
+
+def test_templates_without_default_domain_role_without_entry_is_sharp(meta_root: Path) -> None:
+    """#820 AC-12: the check stays sharp — a missing entry is still reported.
+
+    Red before S2-T1: the domain template was invisible to the flat glob, so a
+    role with no role-defaults entry produced *no* finding at all (a silent
+    false negative instead of one INFO).
+    """
+    _write(
+        meta_root / "agents" / "1-generic" / "knowledge" / "knowledge-ingestor.md",
+        _template("knowledge-ingestor"),
+    )
+    cfg = _config_path(meta_root, "roles:\n  - developer\n")
+    report = audit_config(meta_root, cfg)
+    flagged = report.by_category("templates_without_default")
+
+    # Exactly one finding, keyed by the role identity (the stem, IC-3).
+    assert [issue.role for issue in flagged] == ["knowledge-ingestor"]
+    assert flagged[0].severity == "info"
+    assert flagged[0].detail.endswith("knowledge-ingestor.md")
+
+
 def test_templates_without_default_ignores_known_wrapper_templates(meta_root: Path) -> None:
     # Regression test for audit #415: provider-expert.md is a real template
     # file (unlike the underscore partials) but is intentionally never

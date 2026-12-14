@@ -1,9 +1,17 @@
-"""Cross-reference checks: role-defaults, orchestrator table, CHANGELOG."""
+"""Cross-reference checks: role-defaults, orchestrator table, CHANGELOG.
+
+Role existence is resolved through :mod:`lib.discovery` (``role_path`` /
+``iter_role_templates``, spec #820 IC-1/IC-8) — never by joining
+``agents/1-generic/<role>.md`` here. A role in a domain folder
+(``agents/1-generic/<domain>/<role>.md``) is therefore found, while the flat
+form resolves exactly as before.
+"""
 
 import re
 from pathlib import Path
 
 from .report import Finding, Severity
+from ..discovery import iter_role_templates, role_path
 from ..frontmatter import parse_frontmatter_file
 from ..io import load_yaml_file
 
@@ -77,7 +85,9 @@ def get_based_on_role_names(agent_meta_root: Path) -> set[str]:
 def check_role_defaults_coverage(agent_meta_root: Path) -> list[Finding]:
     """Every 1-generic agent (non-workflow) must have an entry in role-defaults.yaml.
 
-    Skips base templates that are only used via based-on from 2-platform overrides.
+    Templates are enumerated by :func:`discovery.iter_role_templates`, so a
+    role in a domain folder is covered as well (IC-1/IC-8). Skips base
+    templates that are only used via based-on from 2-platform overrides.
     """
     findings = []
     roles_path = agent_meta_root / "config" / "role-defaults.yaml"
@@ -86,24 +96,19 @@ def check_role_defaults_coverage(agent_meta_root: Path) -> list[Finding]:
                         "config/role-defaults.yaml", "File not found.")]
 
     role_names = _load_role_names(roles_path)
-    agents_dir = agent_meta_root / "agents" / "1-generic"
-    if not agents_dir.exists():
-        return findings
 
     # Templates that serve as base for 2-platform overrides (via based-on)
     based_on_refs = _load_based_on_references(agent_meta_root)
     base_template_stems = set(based_on_refs.keys())
 
-    for md in sorted(agents_dir.glob("*.md")):
-        if md.name.startswith("_"):
-            continue  # workflow helpers (_wf-*.md) are not roles
-        role = md.stem
+    for template in iter_role_templates(agent_meta_root):
+        role = template.role
         if role in base_template_stems:
             continue  # base template used by 2-platform overrides
         if role not in role_names:
             findings.append(Finding(
                 Severity.ERROR, "crossrefs.role-not-in-role-defaults",
-                f"agents/1-generic/{md.name}",
+                template.rel_source,
                 f"Agent '{role}' has no entry in config/role-defaults.yaml.",
                 f"Add a '{role}:' block under 'roles:' in config/role-defaults.yaml.",
             ))
@@ -114,9 +119,9 @@ def check_orchestrator_table(agent_meta_root: Path) -> list[Finding]:
     """All required/recommended roles in role-defaults must appear in orchestrator agent table."""
     findings = []
     roles_path = agent_meta_root / "config" / "role-defaults.yaml"
-    orch_path = agent_meta_root / "agents" / "1-generic" / "orchestrator.md"
+    orch_path = role_path(agent_meta_root, "orchestrator")
 
-    if not roles_path.exists() or not orch_path.exists():
+    if not roles_path.exists() or orch_path is None:
         return findings
 
     roles_data = _load_roles_with_tiers(roles_path)
@@ -193,8 +198,10 @@ def check_changelog_mentions_new_files(agent_meta_root: Path,
 def check_role_defaults_has_generic_source(agent_meta_root: Path) -> list[Finding]:
     """Every role in role-defaults.yaml should have a corresponding 1-generic source file.
 
-    Also accepts roles that have a 2-platform override with based-on pointing
-    to an existing 1-generic base template (e.g. claude-expert → provider-expert.md).
+    Existence is resolved by :func:`discovery.role_path`, so a role template in
+    a domain folder counts as present (IC-1/IC-8). Also accepts roles that have
+    a 2-platform override with based-on pointing to an existing 1-generic base
+    template (e.g. claude-expert → provider-expert.md).
     """
     findings = []
     roles_path = agent_meta_root / "config" / "role-defaults.yaml"
@@ -202,18 +209,16 @@ def check_role_defaults_has_generic_source(agent_meta_root: Path) -> list[Findin
         return findings
 
     role_names = _load_role_names(roles_path)
-    agents_dir = agent_meta_root / "agents" / "1-generic"
 
     # Roles covered by 2-platform based-on references (generic_stem → {roles})
     based_on_refs = _load_based_on_references(agent_meta_root)
     covered_roles: set[str] = set()
     for generic_stem, roles in based_on_refs.items():
-        if (agents_dir / f"{generic_stem}.md").exists():
+        if _role_template_exists(agent_meta_root, generic_stem):
             covered_roles.update(roles)
 
     for role in role_names:
-        agent_file = agents_dir / f"{role}.md"
-        if not agent_file.exists() and role not in covered_roles:
+        if not _role_template_exists(agent_meta_root, role) and role not in covered_roles:
             findings.append(Finding(
                 Severity.WARNING, "crossrefs.role-defaults-orphan",
                 "config/role-defaults.yaml",
@@ -226,43 +231,68 @@ def check_role_defaults_has_generic_source(agent_meta_root: Path) -> list[Findin
 def check_schema_refs(agent_meta_root: Path) -> list[Finding]:
     """Every "schema_ref" value in an agent source file must point to an existing file.
 
-    Scans agents/1-generic/*.md and agents/2-platform/*.md (NOT generated outputs)
-    for occurrences of `"schema_ref": "<path>"` and reports an ERROR for each path
-    that does not resolve under the agent-meta root.
+    Scans every 1-generic template (flat and domain-scoped, via
+    :func:`discovery.iter_role_templates`) plus ``agents/2-platform/*.md``
+    (NOT generated outputs) for occurrences of `"schema_ref": "<path>"` and
+    reports an ERROR for each path that does not resolve under the agent-meta
+    root.
     """
     findings: list[Finding] = []
     pattern = re.compile(r'"schema_ref"\s*:\s*"([^"]+)"')
 
-    for layer in ("1-generic", "2-platform"):
-        layer_dir = agent_meta_root / "agents" / layer
-        if not layer_dir.exists():
-            continue
-        for md in sorted(layer_dir.glob("*.md")):
-            try:
-                content = md.read_text(encoding="utf-8")
-            except OSError:
-                continue
+    # ``include_reserved=True`` keeps the historic scan of ``_``-prefixed
+    # files (``_reference-agent.md`` documents the envelope); the helper only
+    # replaces the flat glob, it does not narrow the file set.
+    targets: list[tuple[Path, str]] = [
+        (template.path, template.rel_source)
+        for template in iter_role_templates(agent_meta_root, include_reserved=True)
+    ]
+    platform_dir = agent_meta_root / "agents" / "2-platform"
+    if platform_dir.exists():
+        # 2-platform stays a flat glob: overrides are never domain-scoped.
+        for md in sorted(platform_dir.glob("*.md")):
             rel_file = str(md.relative_to(agent_meta_root)).replace("\\", "/")
-            for match in pattern.finditer(content):
-                ref = match.group(1)
-                # Skip angle-bracket placeholders like "<schema-uri>" — these are
-                # documentation examples, not real file paths.
-                if ref.startswith("<") and ref.endswith(">"):
-                    continue
-                ref_path = agent_meta_root / ref
-                if not ref_path.exists():
-                    findings.append(Finding(
-                        Severity.ERROR, "crossrefs.schema-ref-missing",
-                        rel_file,
-                        f"schema_ref '{ref}' in {rel_file} does not exist.",
-                        f"Create '{ref}' or fix the schema_ref value.",
-                    ))
+            targets.append((md, rel_file))
+
+    for md, rel_file in targets:
+        try:
+            content = md.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for match in pattern.finditer(content):
+            ref = match.group(1)
+            # Skip angle-bracket placeholders like "<schema-uri>" — these are
+            # documentation examples, not real file paths.
+            if ref.startswith("<") and ref.endswith(">"):
+                continue
+            ref_path = agent_meta_root / ref
+            if not ref_path.exists():
+                findings.append(Finding(
+                    Severity.ERROR, "crossrefs.schema-ref-missing",
+                    rel_file,
+                    f"schema_ref '{ref}' in {rel_file} does not exist.",
+                    f"Create '{ref}' or fix the schema_ref value.",
+                ))
     return findings
 
 
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
+
+def _role_template_exists(agent_meta_root: Path, role: str) -> bool:
+    """True when a 1-generic template exists for ``role`` (flat or domain).
+
+    Delegates to :func:`discovery.role_path`. A name outside the role-id
+    grammar cannot address a template, so it counts as missing — the caller
+    reports it as an orphan instead of the check aborting (the former flat join
+    never raised either).
+    """
+    try:
+        return role_path(agent_meta_root, role) is not None
+    except ValueError:
+        return False
+
 
 def _load_role_names(roles_path: Path) -> set[str]:
     """Load role names from role-defaults.yaml.

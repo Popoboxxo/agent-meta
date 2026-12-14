@@ -43,8 +43,10 @@ Usage (from agent-meta repo root)::
 
 Design decisions (issue #527 open questions):
 
-1. Default role set: ALL non-deprecated 1-generic templates — the same skip
-   rules as :func:`scripts.lib.standalone.discover_standalone_roles`
+1. Default role set: ALL non-deprecated 1-generic templates — flat templates
+   and role templates one domain folder deep (``agents/1-generic/<domain>/``,
+   #820). Same skip rules as
+   :func:`scripts.lib.standalone.discover_standalone_roles`
    (``_``-prefixed files are reserved resources, ``deprecated: true``
    templates are excluded). A hardcoded curated list would rot as roles are
    added/renamed; consumers filter via ``--roles`` / ``--export-config`` or
@@ -111,6 +113,7 @@ except ImportError:  # pragma: no cover - exercised only without PyYAML
     _YAML_AVAILABLE = False
 
 from scripts.lib.config import read_version
+from scripts.lib.discovery import AGENTS_DIR, GENERIC_DIR, role_path
 from scripts.lib.frontmatter import is_deprecated_template, parse_frontmatter_text
 from scripts.lib.io import yaml_safe_load
 from scripts.lib.roles import load_roles_config
@@ -259,6 +262,54 @@ def resolve_abstract_tier(model_value: str) -> tuple[str, str | None]:
 # Role metadata -> manifest/SKILL payloads
 # ---------------------------------------------------------------------------
 
+def _generic_dir(agent_meta_root: Path) -> Path:
+    """Return ``<root>/agents/1-generic``, the role template container."""
+    return Path(agent_meta_root) / AGENTS_DIR / GENERIC_DIR
+
+
+def _role_template(agent_meta_root: Path, role: str) -> Path | None:
+    """Resolve ``role`` (``role`` or ``domain/role``) to its template file.
+
+    Delegates to :func:`scripts.lib.discovery.role_path` (#820, IC-6): a role
+    one domain folder deep resolves like a flat one, flat first. An id that
+    cannot be addressed (reserved ``_`` name, uppercase, path traversal) simply
+    has no template instead of raising — callers turn that into a skip reason.
+    """
+    try:
+        return role_path(agent_meta_root, role)
+    except ValueError:
+        return None
+
+
+def _rel_source(agent_meta_root: Path, role: str) -> str:
+    """Return the agent-meta-relative source path of a role template.
+
+    This is the value the export reports as its origin (#820, IC-6):
+    ``agents/1-generic/<domain>/<role>.md`` for a domain role, and the
+    unchanged ``agents/1-generic/<role>.md`` for a flat one.
+    """
+    template = _role_template(agent_meta_root, role)
+    if template is None:
+        # Only a role that vanished after discovery reaches this fallback; the
+        # flat form keeps the historic metadata value deterministic.
+        return f"{AGENTS_DIR}/{GENERIC_DIR}/{role}.md"
+    return template.relative_to(agent_meta_root).as_posix()
+
+
+def _normalize_role_id(agent_meta_root: Path, role: str) -> str:
+    """Map an addressable role id to the export role (the bare stem).
+
+    ``--roles`` / export-config entries may use the address form
+    ``<domain>/<role>`` (IC-1). The export itself stays flat (D8), so the stem
+    is the export identity. Anything unaddressable is returned unchanged and
+    reported through :func:`_skip_reason`.
+    """
+    if "/" not in role:
+        return role
+    template = _role_template(agent_meta_root, role)
+    return template.stem if template is not None else role
+
+
 def _role_description(role: str, entry: dict, agent_meta_root: Path) -> str:
     """Best-effort one-line description for a role.
 
@@ -267,8 +318,8 @@ def _role_description(role: str, entry: dict, agent_meta_root: Path) -> str:
     template wins because it is the user-facing role description; base
     templates (e.g. provider experts) have no role-defaults entry at all.
     """
-    template = agent_meta_root / "agents" / "1-generic" / f"{role}.md"
-    if template.exists():
+    template = _role_template(agent_meta_root, role)
+    if template is not None:
         fm = parse_frontmatter_text(template.read_text(encoding="utf-8"))
         text = str(fm.get("description", "") or "").strip()
         if text:
@@ -307,6 +358,7 @@ def collect_role_meta(
         tier, warning = DEFAULT_TIER, None
     meta = {
         "tier": tier,
+        "source": _rel_source(agent_meta_root, role),
         "description": _role_description(role, entry, agent_meta_root),
         "keywords": [str(k) for k in (patterns.get("keywords") or [])],
         "output_contract": handoff.get("output_contract"),
@@ -335,7 +387,7 @@ def _render_skill_md(role: str, meta: dict, version: str) -> str:
                 "agent-meta": {
                     "role": role,
                     "tier": meta["tier"],
-                    "source": f"agents/1-generic/{role}.md",
+                    "source": meta["source"],
                 },
                 "hermes": {
                     "category": _HERMES_CATEGORY,
@@ -393,7 +445,7 @@ def _render_skill_md(role: str, meta: dict, version: str) -> str:
         "contains NO model IDs.\n"
         "\n"
         "---\n"
-        f"Source: `agents/1-generic/{role}.md` (agent-meta v{version})\n"
+        f"Source: `{meta['source']}` (agent-meta v{version})\n"
     )
     return f"---\n{frontmatter}\n---\n\n{body}"
 
@@ -416,12 +468,21 @@ def _render_manifest(manifest_roles: dict, version: str) -> str:
 # ---------------------------------------------------------------------------
 
 def _skip_reason(agent_meta_root: Path, role: str) -> str:
-    """Human-readable reason why a requested role is not exported."""
-    source = agent_meta_root / "agents" / "1-generic" / f"{role}.md"
-    if not source.exists():
-        return "no template in agents/1-generic/"
-    if role.startswith("_"):
+    """Human-readable reason why a requested role is not exported.
+
+    Template lookup goes through :func:`scripts.lib.discovery.role_path`
+    (#820, IC-6), so a role in ``agents/1-generic/<domain>/`` reports the same
+    reasons as a flat one. ``_``-prefixed names are reserved resources, not
+    addressable role ids, and keep their dedicated message.
+    """
+    if "/" not in role and role.startswith("_"):
+        reserved = _generic_dir(agent_meta_root) / f"{role}.md"
+        if not reserved.is_file():
+            return "no template in agents/1-generic/"
         return "reserved resource (underscore-prefixed)"
+    source = _role_template(agent_meta_root, role)
+    if source is None:
+        return "no template in agents/1-generic/"
     if is_deprecated_template(source.read_text(encoding="utf-8")):
         return "template is deprecated: true"
     return "not an active 1-generic template"
@@ -512,7 +573,9 @@ def export_skill_pack(
         agent_meta_root: agent-meta repository root.
         output_dir: Target directory (created on demand; never cleaned).
         roles: Optional role filter (default: every non-deprecated
-            1-generic template, see module docstring decision #1).
+            1-generic template, flat or one domain folder deep, see module
+            docstring decision #1). Entries may use the address form
+            ``<domain>/<role>``; the export role stays the bare stem.
         tier_overrides: Optional ``{role: abstract_tier}`` map (validated).
         dry_run: When True, compute everything but write nothing.
 
@@ -531,7 +594,7 @@ def export_skill_pack(
             "PyYAML required for hermes skill-pack export (not installed). "
             "Install PyYAML and retry."
         )
-    generic_dir = agent_meta_root / "agents" / "1-generic"
+    generic_dir = _generic_dir(agent_meta_root)
     if not generic_dir.is_dir():
         raise FileNotFoundError(
             f"Not an agent-meta root (missing {generic_dir}): {agent_meta_root}"
@@ -549,8 +612,9 @@ def export_skill_pack(
     if roles:
         wanted: list[str] = []
         for role in roles:
-            if role not in wanted:
-                wanted.append(role)
+            stem = _normalize_role_id(agent_meta_root, role)
+            if stem not in wanted:
+                wanted.append(stem)
         selected = [role for role in available if role in wanted]
         skipped = [
             (role, _skip_reason(agent_meta_root, role))
