@@ -71,6 +71,14 @@ except ImportError:  # pragma: no cover
 # Central YAML loader (CSafeLoader-backed, shared with sync.py). ``scripts/``
 # is on sys.path both when this file runs as a script and under the test
 # conftest, so the ``lib`` package is importable at module load.
+from lib.discovery import (  # noqa: E402
+    DOMAINS_RELPATH,
+    DiscoveryError,
+    iter_role_templates,
+    load_domains,
+    role_path,
+    validate_role_id,
+)
 from lib.http_origin import OriginRejected, check_origin_host  # noqa: E402
 from lib.io import yaml_safe_load  # noqa: E402
 from lib.viz import append_event  # noqa: E402
@@ -2618,23 +2626,117 @@ class TemplateService:
     def find_schema_path(self) -> Path:
         return resolve_asset(self._ctx.root, "config", "project-config.schema.json")
 
+    def _validated_role_id(self, role_id: str) -> str:
+        """Validate a role id (``role`` or ``domain/role``), issue #820 IC-7.
+
+        The allowlist grammar of :func:`lib.discovery.validate_role_id` replaces
+        the historic "no slash/backslash/dot-dot" blocklist: lowercase kebab
+        segments only, so ``../etc/passwd``, ``a//b``, ``Knowledge/role`` and
+        backslashes are rejected by construction, not by enumeration. A grammar
+        violation stays a :class:`SecurityError` — the HTTP mapping (403) is
+        unchanged.
+
+        Raises:
+            SecurityError: the id is empty or violates the role-id grammar.
+        """
+        try:
+            return validate_role_id(role_id)
+        except ValueError as exc:
+            raise SecurityError(f"invalid role name: {role_id!r}") from exc
+
+    def _generic_dir(self) -> Path:
+        """Return ``<agent_meta_root>/agents/1-generic`` — the only write root."""
+        return self._ctx.agent_meta_root() / "agents" / "1-generic"
+
+    def _declared_domains(self) -> frozenset[str]:
+        """Return the domain allowlist from ``config/domains.yaml`` (IC-9).
+
+        Raises:
+            DiscoveryError: the allowlist is missing or malformed. Callers
+                decide how loud that is (403 on read, 400 on write) — an
+                unreadable allowlist never widens access.
+        """
+        return load_domains(self._ctx.agent_meta_root())
+
+    def _require_declared_domain(
+        self, domain: str, *, error: type[Exception] = SecurityError
+    ) -> None:
+        """Reject a domain folder that is not declared in the allowlist.
+
+        Domains are addressable only when declared (#820 IC-9): a slash alone no
+        longer grants access, which keeps the historic rejection of ids such as
+        ``foo/bar`` intact for undeclared folders. Fail-closed on an unreadable
+        allowlist.
+
+        Args:
+            domain: domain folder name taken from a role id.
+            error: exception type to raise — ``SecurityError`` (403) for reads,
+                ``ValueError`` (400) for writes, where the plan names a client
+                error with the scanner's finding wording.
+
+        Raises:
+            SecurityError: the default — undeclared domain or unreadable
+                allowlist.
+            ValueError: when ``error`` is ``ValueError``; same conditions.
+        """
+        try:
+            declared = self._declared_domains()
+        except DiscoveryError as exc:
+            raise error(
+                f"cannot verify domain {domain!r} "
+                f"(discovery.unknown-domain-folder): {exc}"
+            ) from exc
+        if domain not in declared:
+            raise error(
+                f"unknown domain folder {domain!r}: not declared in "
+                f"{DOMAINS_RELPATH} (discovery.unknown-domain-folder)"
+            )
+
     def template_path(self, role: str) -> Path | None:
         """Resolve the template path sync.py would actually use for this role.
 
-        Delegates to ``lib.frontmatter.collect_sources`` — the SAME resolution
-        sync.py itself uses (1-generic < 2-platform < 3-project, scoped to this
-        project's own active ``platforms`` list, in list order). Globbing all of
-        ``agents/2-platform/*.md`` instead would let an unrelated but
-        same-named platform override (e.g. ``sharkord-developer.md``) be loaded
-        AND saved in filesystem order — see the original method's history.
+        Two forms are addressable (#820 IC-7):
+
+        * ``role`` — flat resolution, unchanged: ``lib.frontmatter.
+          collect_sources`` first (the SAME resolution sync.py uses:
+          1-generic < 2-platform < 3-project, scoped to this project's own
+          active ``platforms`` list, in list order), then the flat
+          ``agents/1-generic/<role>.md`` candidate. Globbing all of
+          ``agents/2-platform/*.md`` instead would let an unrelated but
+          same-named platform override (e.g. ``sharkord-developer.md``) be
+          loaded AND saved in filesystem order — see the original method's
+          history.
+        * ``domain/role`` — resolved through :func:`lib.discovery.role_path`,
+          i.e. exactly ``agents/1-generic/<domain>/<role>.md``. The
+          stem-keyed platform/override map is deliberately not consulted here:
+          an override belongs to the role stem, not to the domain, so it must
+          never redirect a domain-qualified save. An undeclared domain is
+          refused before any path is built.
+
+        Raises:
+            SecurityError: invalid role id or undeclared domain folder.
         """
-        if not role or any(c in role for c in ("/", "\\", "..")):
-            raise SecurityError(f"invalid role name: {role!r}")
-        safe = "".join(ch for ch in role if ch.isalnum() or ch in ("-", "_"))
-        if safe != role:
-            raise SecurityError(f"invalid role name: {role!r}")
+        validated = self._validated_role_id(role)
+        domain, _, role_name = validated.rpartition("/")
         agent_meta_root = self._ctx.agent_meta_root()
-        candidate = agent_meta_root / "agents" / "1-generic" / f"{role}.md"
+
+        if domain:
+            self._require_declared_domain(domain)
+            nested = self._generic_dir() / domain / f"{role_name}.md"
+            resolved = role_path(agent_meta_root, validated)
+            # ``role_path`` prefers the flat file when the same stem exists in
+            # both places (duplicate-stem resolution, IC-1). A qualified id must
+            # never be redirected to that flat file — the consistency check
+            # reports the duplicate as ERROR, and a save through ``domain/role``
+            # must not silently overwrite the flat role.
+            if resolved is not None and resolved == nested:
+                return resolved
+            # Miss inside a declared domain: return the path a create WOULD use.
+            # ``write_template`` refuses the create itself (no auto-create in
+            # domain folders); the read path turns this into a plain 404.
+            return nested
+
+        candidate = self._generic_dir() / f"{role_name}.md"
         try:
             project_root = self._ctx.root
             _ensure_scripts_on_path(project_root)
@@ -2642,7 +2744,7 @@ class TemplateService:
             project_config = self._ctx.config_manager.read("project") or {}
             active_platforms = project_config.get("platforms", [])
             overrides, _ = collect_sources(agent_meta_root, active_platforms)
-            resolved = overrides.get(role)
+            resolved = overrides.get(role_name)
             if resolved is not None:
                 return resolved
         except Exception:  # noqa: BLE001
@@ -2675,16 +2777,34 @@ class TemplateService:
         return ""
 
     def list_agent_templates(self) -> dict:
-        """Return the agent templates available for generation (top-level
-        ``agents/1-generic`` first, then the submodule layout)."""
+        """Return the agent templates available for generation.
+
+        Entries stay plain id strings so every existing client keeps working
+        (``docs/ui/admin-ui.html`` interpolates the id straight into
+        ``/api/agent-template/<id>``): a flat role keeps its bare id, a domain
+        role is qualified as ``domain/role`` (#820 IC-7). The domain of each id
+        is reported in the sibling ``domains`` mapping (``id -> domain|None``)
+        — additive, no API form change.
+
+        Reserved resources (``_README.md``, ``_reference-agent.md``, ...) are
+        never roles and stay excluded; the list is sorted deterministically.
+        """
         templates_dir = resolve_asset(self._ctx.root, "agents", "1-generic")
         if not templates_dir.is_dir():
-            return {"templates": [], "available": False}
-        names = sorted(
-            p.stem for p in templates_dir.glob("*.md")
-            if p.is_file() and not p.name.startswith("_")
+            return {"templates": [], "domains": {}, "available": False}
+        entries = sorted(
+            (
+                (f"{tpl.domain}/{tpl.role}" if tpl.domain is not None else tpl.role,
+                 tpl.domain)
+                for tpl in iter_role_templates(self._ctx.agent_meta_root())
+            ),
+            key=lambda entry: entry[0],
         )
-        return {"templates": names, "available": True}
+        return {
+            "templates": [role_id for role_id, _domain in entries],
+            "domains": dict(entries),
+            "available": True,
+        }
 
     def build_agent_hierarchy(self) -> dict:
         """Derive a lightweight role hierarchy from ``config/role-defaults.yaml``.
@@ -2735,8 +2855,19 @@ class TemplateService:
 
     def write_template(self, role: str, body: Any) -> dict:
         """Validate and atomically write a template back to disk, returning the
-        result payload. Raises ValueError/FileNotFoundError for the handler to
-        map to 400/404."""
+        result payload.
+
+        Accepts the same ids as :meth:`template_path` (#820 IC-7). A
+        domain-qualified id always lands in ``agents/1-generic/<domain>/`` — no
+        write target outside that folder is reachable. Missing/undeclared
+        domains are a client error, never an auto-created folder.
+
+        Raises:
+            ValueError: empty/invalid body or an undeclared domain (HTTP 400).
+            FileNotFoundError: role missing in a declared domain (HTTP 404).
+            SecurityError: invalid role id or a write target outside the
+                requested domain folder (HTTP 403).
+        """
         if body is None:
             raise ValueError("empty body")
         # Frontend sends JSON ``{"content": "..."}``; a bare string body is
@@ -2749,9 +2880,27 @@ class TemplateService:
             content = None
         if not isinstance(content, str):
             raise ValueError("expected 'content' field with template text")  # noqa: TRY004
-        path = self.template_path(role)
-        if not path:
-            raise FileNotFoundError(f"template not found: {role}")
+        validated = self._validated_role_id(role)
+        domain, _, role_name = validated.rpartition("/")
+        if domain:
+            # The domain check runs before path resolution so an unknown domain
+            # is a 400 with the scanner's wording, not a 403/500.
+            self._require_declared_domain(domain, error=ValueError)
+            # A role that is missing inside a declared domain is NOT created:
+            # domain folders are curated, the flat fallback below is not.
+            nested = self._generic_dir() / domain / f"{role_name}.md"
+            path = role_path(self._ctx.agent_meta_root(), validated)
+            if path is None:
+                raise FileNotFoundError(f"template not found: {role}")
+            if path != nested:
+                raise SecurityError(
+                    f"refusing to write '{role}': the role stem resolves to "
+                    f"'{path}', not to the requested domain folder '{nested.parent}'"
+                )
+        else:
+            path = self.template_path(role)
+            if not path:
+                raise FileNotFoundError(f"template not found: {role}")
         cm = self._ctx.config_manager
         if path.exists():
             backup = cm._backup(path)
