@@ -14,6 +14,7 @@ source: "Issue #1535 (Scope-Entscheidung 2026-12-13 durch Parent-Auftrag)"
 # Antigravity Plugin Components (#1535, Teil 2) Implementation Plan
 
 > Status: umgesetzt · Rev. 1 (2026-12-13)
+> **Spec:** `docs/specs/2026-12-14-antigravity-plugin-components-1535-spec.md` — `spec-id: SPEC-antigravity-plugin-components-1535` (Retro-Spec, `Status: PROPOSED`)
 >
 > **Scope-Basis:** Issue #1535 und der am 2026-12-13 vom Parent-Auftrag entschiedene Scope. Es gibt
 > (noch) keine separate freigegebene Spec-Datei; die dokumentierten Harness-Fakten sind unten mit
