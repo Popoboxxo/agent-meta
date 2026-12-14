@@ -31,12 +31,15 @@ Dieser Bericht beantwortet das gate-weise, mit Rohbelegen und ohne die Lücke zu
 
 ## Deviatoren
 
-### D-1 — Adapter wirft bei **jedem** Hook `command not found` (H2-Nebenbefund)
+### D-1 — Adapter wirft bei **jedem** Hook `command not found` — Stderr-Rauschen, **kein** Funktionsausfall (H2-Nebenbefund)
 
 - **Anker:** `hooks/1-generic/antigravity-json-adapter.sh:179-181` — die Backticks stehen in einem Python-**Kommentar**, der seinerseits in einem doppelt gequoteten `python3 -c "…"`-Block (Zeilen 125–191) liegt. Die Shell führt Backticks in `"…"` als Command-Substitution aus; `agy` protokolliert die schließende Zeile des Blocks.
-- **Beobachtung:** `./hooks/antigravity-json-adapter.sh: line 191: continuationActive: command not found` / `…: line 191: stop_hook_active: command not found` — 7× innerhalb eines Laufs, bei jedem `PreToolUse`.
-- **Wirkung:** Das in derselben Datei dokumentierte Mapping `continuationActive` → `stop_hook_active` (Issue #1535) wird nie wirksam; der Ziel-Hook sieht das Feld nicht.
-- **Repro:** `agy --model gemini-4-hydrogen-low --output-format json --dangerously-skip-permissions -p '<tool probe>'` in einem Workspace mit `.agents/hooks.json` → **Exit 0** (der Lauf überlebt, der Hook scheitert still). Der Exit-Code des Adapters selbst steht nicht im Log.
+- **Beobachtung:** `./hooks/antigravity-json-adapter.sh: line 191: continuationActive: command not found` / `…: line 191: stop_hook_active: command not found` — 7× innerhalb eines Laufs, bei jedem `PreToolUse`. Nachgemessen bei `0ebd2fd`: genau diese zwei Zeilen auf **Stderr**, **Exit 0**, und der Ziel-Hook erhält `"stop_hook_active": true` — das Mapping funktioniert.
+- **Wirkung (nachgemessen 2026-12-14, Basis-Commit `0ebd2fd`):** Zwei `command not found`-Zeilen auf **Stderr** bei jedem `PreToolUse` (`continuationActive`, `stop_hook_active`); der Adapter endet mit **Exit 0** und das Mapping `continuationActive` → `stop_hook_active` (Issue #1535) **wirkt** — der Ziel-Hook erhält `"stop_hook_active": true`. Ursache: die Backticks stehen in **Python-Kommentaren** innerhalb des doppelt gequoteten `-c`-Strings, nicht in ausführbarem Code; Bash expandiert sie, die Substitution läuft leer, Python kompiliert unverändert weiter (der Kommentartext wird dabei verstümmelt). Restrisiko (**unbeobachtet**): der PATH-Lookup ist **unkontrolliert** — löst ein gleichnamiger Name auf, schreibt Fremd-Output in den `-c`-Quelltext; mehrzeiliger Output würde einen `-c`-Kompilierfehler auslösen und damit den Exit-3-Zweig des Adapters (`:194-199`) erreichen. Beides wurde nicht gemessen. Beleg der Gleichheit: Repo-Datei und `.agents/hooks/antigravity-json-adapter.sh` sind bei `0ebd2fd` byte-identisch (`cmp`).
+
+> **Korrektur 2026-12-14:** Die frühere Wirkungs-Aussage („das Mapping wird nie wirksam, der Ziel-Hook sieht das Feld nicht") war falsch. Nachmessung bei `0ebd2fd`: Exit 0, der Ziel-Hook erhält `"stop_hook_active": true`; die Backticks liegen in Python-Kommentaren, nicht in ausführbarem Code. Es bleibt Stderr-Rauschen plus unkontrollierter PATH-Lookup, kein Funktionsausfall.
+
+- **Repro:** `agy --model gemini-4-hydrogen-low --output-format json --dangerously-skip-permissions -p '<tool probe>'` in einem Workspace mit `.agents/hooks.json` → **Exit 0** (der Lauf überlebt; der Adapter liefert trotz des Stderr-Rauschens ein gültiges Ergebnis). Der Exit-Code des Adapters selbst steht nicht im Messlauf-Log — die Nachmessung vom 2026-12-14 bei `0ebd2fd` ergab Exit 0 mit wirksamem Mapping (siehe Korrektur oben).
 
 ### D-2 — Tool-Vokabular: Claude-Namen erreichen die AGY-Registry
 
@@ -154,7 +157,7 @@ Kurzfassungen für den `feedback`-Agenten; die Volltexte werden separat übergeb
 
 - **Titel:** **fix(hooks): backticks inside the antigravity adapter's python -c string run as shell commands**
 - **Labels:** `bug`, `hooks`
-- **Problem:** In `hooks/1-generic/antigravity-json-adapter.sh:179` und `:181` stehen Backticks **innerhalb** des doppelt gequoteten `"$PY" -c "…"`-Strings (`:125`–`:191`) → Bash führt Command Substitution aus und wirft bei **jedem** Aufruf `continuationActive: command not found` / `stop_hook_active: command not found`; der Python-Kommentar wird dabei verstümmelt.
+- **Problem:** In `hooks/1-generic/antigravity-json-adapter.sh:179` und `:181` stehen Backticks **innerhalb** des doppelt gequoteten `"$PY" -c "…"`-Strings (`:125`–`:191`) → Bash führt Command Substitution aus und schreibt bei **jedem** Aufruf `continuationActive: command not found` / `stop_hook_active: command not found` auf **Stderr**; der Python-Kommentar wird dabei verstümmelt. **Gemessen (2026-12-14, `0ebd2fd`):** Exit 0, der Ziel-Hook erhält `"stop_hook_active": true` — das Mapping fällt **nicht** aus. Der Defekt ist damit (a) Stderr-Rauschen, (b) **unkontrollierter PATH-Lookup** (ein auflösbarer Name würde Fremd-Output in den `-c`-Quelltext schreiben; mehrzeiliger Output ⇒ `-c`-Kompilierfehler ⇒ Exit-3-Zweig — **unbeobachtet**) und (c) Kommentar-Verstümmelung; ausdrücklich **kein** Mapping-Ausfall.
 - **Ursache/Anker:**
   - `hooks/1-generic/antigravity-json-adapter.sh:125`, `:179`, `:181`, `:190-191`, `:211`, `:235`
   - generierte Kopie in `.agents/hooks/antigravity-json-adapter.sh` — byte-identisch (gleiche Stellen 125/179/181/191), kopiert über `scripts/lib/hooks.py:1454`
@@ -163,5 +166,5 @@ Kurzfassungen für den `feedback`-Agenten; die Volltexte werden separat übergeb
   - Strukturell lösen (Single-Quoted oder Code über FD/Prozess-Substitution) statt zwei Backticks zu ersetzen.
   - `assert result.stderr == ""` für alle Event-Fixtures.
   - Adapter-Version/Changelog bumpen.
-- **AC-Kern:** `stderr == ""` bei Exit 0 für PreToolUse/PostToolUse/Stop/SessionStart; Grep-Assertion gegen Rückfall; `.agents`-Kopie nach Sync identisch.
+- **AC-Kern:** `stderr == ""` bei Exit 0 für PreToolUse/PostToolUse/Stop/SessionStart (Regressionstest `assert result.stderr == ""`, siehe Testlücke unter Ursache/Anker); der Mapping-Nachweis bleibt grün (`continuationActive: true` → `"stop_hook_active": true` im Adapter-Output); Grep-Assertion gegen Rückfall; `.agents`-Kopie nach Sync identisch.
 
