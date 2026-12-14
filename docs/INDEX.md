@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-14 — 584 Dateien unter `docs/`, davon 537 Markdown-Dateien.
+- Stand: 2026-12-14 — 592 Dateien unter `docs/`, davon 544 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -77,7 +77,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity runtime probe runbook (#860) | **RUNBOOK ONLY — the external probe is out of scope for G-PR1.** | — |
 
-## plans (133)
+## plans (136)
 
 ### 2026-12
 
@@ -113,6 +113,9 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-13-hacs-best-practice-676-plan.md](plans/2026-12-13-hacs-best-practice-676-plan.md) | HACS-Best-Practice-Lücken (#676) Implementation Plan | APPROVED (2026-12-13) | 2026-12-13 |
 | [plans/2026-12-13-merge-policy-783-plan.md](plans/2026-12-13-merge-policy-783-plan.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED; 4 Scheiben / 20 Tasks; Rev. 1) | 2026-12-13 |
 | [plans/2026-12-14-template-conformity-residual-885-plan.md](plans/2026-12-14-template-conformity-residual-885-plan.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED) | 2026-12-14 |
+| [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist APPROVED; Plan-Freigabe steht aus) | 2026-12-14 |
+| [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist DRAFT; keine User-Freigabe für #957) | 2026-12-14 |
+| [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #958) | 2026-12-14 |
 
 ### 2026-09
 
@@ -237,7 +240,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (142)
+## specs (143)
 
 ### 2026-12
 
@@ -276,6 +279,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-13-hacs-best-practice-676-spec.md](specs/2026-12-13-hacs-best-practice-676-spec.md) | HACS-Best-Practice-Lücken schließen (#676) — Spec | APPROVED (2026-12-13) | 2026-12-13 |
 | [specs/2026-12-13-merge-policy-783-spec.md](specs/2026-12-13-merge-policy-783-spec.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) — Spec | PROPOSED — Freigabe durch den User steht aus · Rev. 2 | 2026-12-13 |
 | [specs/2026-12-14-template-conformity-residual-885-spec.md](specs/2026-12-14-template-conformity-residual-885-spec.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) — Spec | PROPOSED — Freigabe durch den User steht aus | 2026-12-14 |
+| [specs/2026-12-14-project-roles-958-spec.md](specs/2026-12-14-project-roles-958-spec.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) — Spec | PROPOSED — Freigabe durch den User steht aus (B1/B2 offen) | 2026-12-14 |
 
 ### 2026-09
 
@@ -523,12 +527,13 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [api/viz-api.md](api/viz-api.md) | Viz-Report API-Dokumentation | — | — |
 | [api/viz-event-schema.md](api/viz-event-schema.md) | Viz-Event-Schema | — | — |
 
-## concepts (40)
+## concepts (41)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [concepts/2026-08-18-convention-profiles.md](concepts/2026-08-18-convention-profiles.md) | Konzept: Konfigurierbare Namens-/Versionierungs-Konventionen ("Convention Profiles") | Draft für Review-Stufe. Kein REQ-ID vergeben — Ideation-Phas… | 2026-08-18 |
 | [concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md](concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md) | Domain-Cluster und Familien-Layer (#877) — Concept | PROPOSED | 2026-12-14 |
+| [concepts/2026-12-14-project-roles-958-concept.md](concepts/2026-12-14-project-roles-958-concept.md) | Projektlokale Rollen (#958) — Concept | PROPOSED | 2026-12-14 |
 | [concepts/cross-cutting-findings-778.md](concepts/cross-cutting-findings-778.md) | Konzept: Cross-cutting Role Findings (#778) — Dispositionen | APPROVED (Nutzergo 22.11 — Konzept auf Basis des freigegebenen Phasenplans 2026-11-11-phase-h-context-eval.md nachgetra… | 2026-11-11 |
 | [concepts/evidence-discipline-1014.md](concepts/evidence-discipline-1014.md) | Konzept: Evidence Discipline (#1014) — Muster, Dedupe und Abgrenzung | APPROVED (Nutzergo 22.11 — Konzept auf Basis des freigegebenen Phasenplans `2026-11-11-phase-h-context-eval.md` (Task 0… | 2026-11-11 |
 | [concepts/a2a-handoff-protocol.md](concepts/a2a-handoff-protocol.md) | A2A-Handoff-Protokoll — Implementationsnahe Konzeptschärfung | Konzept v2.1 — Implementation-nah, entschlackt | — |
