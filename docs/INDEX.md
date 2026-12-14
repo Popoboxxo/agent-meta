@@ -76,7 +76,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity runtime probe runbook (#860) | **RUNBOOK ONLY — the external probe is out of scope for G-PR1.** | — |
 
-## plans (128)
+## plans (129)
 
 ### 2026-12
 
@@ -109,6 +109,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-11-project-rules-1349-plan.md](plans/2026-12-11-project-rules-1349-plan.md) | Project-owned Rules (#1349) Implementation Plan | umgesetzt (2026-12-12) | 2026-12-11 |
 | [plans/plan-2026-12-13-cross-cutting-778-rest.md](plans/plan-2026-12-13-cross-cutting-778-rest.md) | Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED) | 2026-12-13 |
 | [plans/2026-12-13-hacs-best-practice-676-plan.md](plans/2026-12-13-hacs-best-practice-676-plan.md) | HACS-Best-Practice-Lücken (#676) Implementation Plan | PROPOSED — freigabepflichtig | 2026-12-13 |
+| [plans/2026-12-13-merge-policy-783-plan.md](plans/2026-12-13-merge-policy-783-plan.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED; 4 Scheiben / 20 Tasks; Rev. 1) | 2026-12-13 |
 
 ### 2026-09
 
@@ -233,7 +234,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (136)
+## specs (137)
 
 ### 2026-12
 
@@ -269,6 +270,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-11-project-rules-1349-spec.md](specs/2026-12-11-project-rules-1349-spec.md) | Projekt-eigene Rules/Konventionen (#1349) — Spec | APPROVED (2026-12-11) | 2026-12-11 |
 | [specs/2026-12-13-cross-cutting-findings-778-spec.md](specs/2026-12-13-cross-cutting-findings-778-spec.md) | Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) — Spec | PROPOSED — Freigabe durch den User steht aus | 2026-12-13 |
 | [specs/2026-12-13-hacs-best-practice-676-spec.md](specs/2026-12-13-hacs-best-practice-676-spec.md) | HACS-Best-Practice-Lücken schließen (#676) — Spec | DRAFT | 2026-12-13 |
+| [specs/2026-12-13-merge-policy-783-spec.md](specs/2026-12-13-merge-policy-783-spec.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) — Spec | PROPOSED — Freigabe durch den User steht aus · Rev. 2 | 2026-12-13 |
 
 ### 2026-09
 
@@ -412,7 +414,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0007-gemini-antigravity-surface-profiles.md](adr/0007-gemini-antigravity-surface-profiles.md) | ADR 0007: Gemini-/Antigravity-Surface-Profile per Config-Key, Default unverändert | Accepted | 2026-12-01 |
 | [adr/0008-opencode-v2-frontmatter-provenance.md](adr/0008-opencode-v2-frontmatter-provenance.md) | ADR 0008: OpenCode-v2-Frontmatter — Metadaten in den Provenance-Kommentar, surface-scoped gestrippt | Accepted | 2026-12-05 |
 
-## reviews (25)
+## reviews (26)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -441,6 +443,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/2026-12-05-doctor-skip-visibility-manager-handover-spec-review.md](reviews/2026-12-05-doctor-skip-visibility-manager-handover-spec-review.md) | Review — Doctor-Skip-Sichtbarkeit & Manager-Clean-Handover (#1461) — Spec, Runde 1 | — | 2026-12-05 |
 | [reviews/2026-12-05-opencode-v2-frontmatter-spec-review.md](reviews/2026-12-05-opencode-v2-frontmatter-spec-review.md) | Review — OpenCode-V2-Frontmatter-Shape & Metadaten-Provenance (#1464) — Spec | — | 2026-12-05 |
 | [reviews/spec-review-foreign-frontmatter-allowlists.md](reviews/spec-review-foreign-frontmatter-allowlists.md) | Spec-Review — Fremd-Frontmatter-Allowlists für Claude/OpenCode (#1429) | — | 2026-12-05 |
+| [reviews/concept-review-merge-policy-783-2026-12-13.md](reviews/concept-review-merge-policy-783-2026-12-13.md) | Concept Review — Merge-Policy #783 (Spec `2026-12-13-merge-policy-783-spec.md`) | — | 2026-12-14 |
 
 ## guides (34)
 
