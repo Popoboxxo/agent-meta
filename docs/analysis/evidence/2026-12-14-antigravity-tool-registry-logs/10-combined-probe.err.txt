@@ -1,0 +1,9 @@
+error: failed to construct executor: failed to resolve components: unknown component: tool "__bogus_sentinel__" not found in registry
+unknown component: tool "web_fetch" not found in registry
+unknown component: tool "web_search" not found in registry
+unknown component: tool "fetch_url" not found in registry
+unknown component: tool "open_browser_url" not found in registry
+unknown component: tool "ask_user" not found in registry
+unknown component: tool "ask_user_question" not found in registry
+unknown component: tool "ask_followup_question" not found in registry
+AGY_ERROR: {"short_error":"failed to construct executor: failed to resolve components: unknown component: tool \"__bogus_sentinel__\" not found in registry\nunknown component: tool \"web_fetch\" not found in registry\nunknown component: tool \"web_search\" not found in registry\nunknown component: tool \"fetch_url\" not found in registry\nunknown component: tool \"open_browser_url\" not found in registry\nunknown component: tool \"ask_user\" not found in registry\nunknown component: tool \"ask_user_question\" not found in registry\nunknown component: tool \"ask_followup_question\" not found in registry","status":"UNKNOWN","error_code":2,"code_kind":"grpc","retryable":false,"error_id":"187cb76f-f7b6-4702-b2ac-2349a8fdbe02-1"}

@@ -1,0 +1,6 @@
+=== /home/hermes/.gemini/antigravity-cli/log/cli-20261214_213430.log
+E1214 21:34:33.334679    1381 errorreport.go:287] failed to construct executor: failed to resolve components: unknown component: tool "__bogus_sentinel__" not found in registry
+E1214 21:34:33.335185    1381 errorreport.go:287] failed to resolve components: unknown component: tool "__bogus_sentinel__" not found in registry
+E1214 21:34:33.349102       1 session.go:306] Print mode: run ended with error and no response: failed to construct executor: failed to resolve components: unknown component: tool "__bogus_sentinel__" not found in registry
+=== /home/hermes/.gemini/antigravity-cli/log/cli-20261214_213409.log
+=== /home/hermes/.gemini/antigravity-cli/log/cli-20261214_213406.log

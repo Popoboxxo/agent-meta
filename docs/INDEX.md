@@ -2,11 +2,11 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-14 — 592 Dateien unter `docs/`, davon 544 Markdown-Dateien.
+- Stand: 2026-12-14 — 611 Dateien unter `docs/`, davon 551 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
-- Nicht-Markdown-Dateien (47; nicht einzeln indexiert): .gitkeep in adr, analysis, audits, concepts, conclusions, plans, reports, reviews, runbooks, specs, spikes, traceability; `guides/project.yaml.example`; `guides/ci/github-actions-sync-check.yml`; HTML/PNG in `ui/` (live-dashboard.html, fleet-ui.html, favicon.png, admin-ui.html, agent-graph.html); 28 Rohlogs unter `analysis/evidence/2026-12-14-antigravity-logs/` (dort über `INDEX.md` erschlossen).
+- Nicht-Markdown-Dateien (60; nicht einzeln indexiert): .gitkeep in adr, analysis, audits, concepts, conclusions, plans, reports, reviews, runbooks, specs, spikes, traceability; `guides/project.yaml.example`; `guides/ci/github-actions-sync-check.yml`; HTML/PNG in `ui/` (live-dashboard.html, fleet-ui.html, favicon.png, admin-ui.html, agent-graph.html); 29 Rohlogs unter `analysis/evidence/2026-12-14-antigravity-logs/` (dort über `INDEX.md` erschlossen); 12 Rohlogs unter `analysis/evidence/2026-12-14-antigravity-tool-registry-logs/` (dort über `INDEX.md` erschlossen).
 
 ## Root-Dateien
 
@@ -23,7 +23,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [spec-plan-workflow-coverage.md](spec-plan-workflow-coverage.md) | Spec/Plan-Workflow — Coverage-Matrix | — | — |
 | [test-validation-checklist.md](test-validation-checklist.md) | Test Validation Checklist — SE Framework Extensions | — | — |
 
-## analysis (39)
+## analysis (40)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -70,6 +70,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/evidence/2026-12-08-gemini-cli-hook-source-pin.md](analysis/evidence/2026-12-08-gemini-cli-hook-source-pin.md) | Gemini CLI hook source-pin evidence (PR C prerequisites, #1430) | — | 2026-12-08 |
 | [analysis/evidence/2026-12-10-gemini-cli-hook-u3-payload-exit.md](analysis/evidence/2026-12-10-gemini-cli-hook-u3-payload-exit.md) | Gemini CLI hook U3 (payload/exit semantics) + cwd anchor - source pin | — | 2026-12-10 |
 | [analysis/evidence/2026-12-14-runtime-antigravity-gates.md](analysis/evidence/2026-12-14-runtime-antigravity-gates.md) | Runtime-Evidenz — Antigravity-Gates (#860 / #1432) | ABGESCHLOSSEN | 2026-12-14 |
+| [analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md](analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md) | Runtime-Evidenz — Antigravity Tool-Registry-Probe (#1577) | ABGESCHLOSSEN | 2026-12-14 |
 
 ### analysis/runbooks
 
@@ -77,7 +78,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity runtime probe runbook (#860) | **RUNBOOK ONLY — the external probe is out of scope for G-PR1.** | — |
 
-## plans (137)
+## plans (138)
 
 ### 2026-12
 
@@ -113,6 +114,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-13-domain-subfolders-820-plan.md](plans/2026-12-13-domain-subfolders-820-plan.md) | Domain-Unterordner unter `agents/1-generic` (#820) Implementation Plan | APPROVED (2026-12-14) | 2026-12-13 |
 | [plans/2026-12-13-hacs-best-practice-676-plan.md](plans/2026-12-13-hacs-best-practice-676-plan.md) | HACS-Best-Practice-Lücken (#676) Implementation Plan | APPROVED (2026-12-13) | 2026-12-13 |
 | [plans/2026-12-13-merge-policy-783-plan.md](plans/2026-12-13-merge-policy-783-plan.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED; 4 Scheiben / 20 Tasks; Rev. 1) | 2026-12-13 |
+| [plans/2026-12-14-antigravity-tool-vocabulary-1577-plan.md](plans/2026-12-14-antigravity-tool-vocabulary-1577-plan.md) | Antigravity-Tool-Vokabular (#1577) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
 | [plans/2026-12-14-template-conformity-residual-885-plan.md](plans/2026-12-14-template-conformity-residual-885-plan.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED) | 2026-12-14 |
 | [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
 | [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist DRAFT; keine User-Freigabe für #957) | 2026-12-14 |
@@ -241,7 +243,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (144)
+## specs (145)
 
 ### 2026-12
 
@@ -282,6 +284,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-14-template-conformity-residual-885-spec.md](specs/2026-12-14-template-conformity-residual-885-spec.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) — Spec | PROPOSED — Freigabe durch den User steht aus | 2026-12-14 |
 | [specs/2026-12-14-project-roles-958-spec.md](specs/2026-12-14-project-roles-958-spec.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) — Spec | PROPOSED — Freigabe durch den User steht aus (B1/B2 offen) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-plugin-components-1535-spec.md](specs/2026-12-14-antigravity-plugin-components-1535-spec.md) | Antigravity Plugin Component Bundling (#1535, Teil 2) — Retro-Spec | APPROVED (2026-12-14) | 2026-12-14 |
+| [specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md](specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md) | Antigravity-Tool-Vokabular (#1577) — Spec | APPROVED (2026-12-14) | 2026-12-14 |
 
 ### 2026-09
 

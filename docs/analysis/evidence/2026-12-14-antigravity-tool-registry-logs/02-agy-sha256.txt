@@ -1,0 +1,1 @@
+54665b3dac7445b08a0c2807e6db12de03ff5872e3d3adb59f8a0a8b1ead9c78  /home/hermes/.local/bin/agy
