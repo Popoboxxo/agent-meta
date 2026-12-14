@@ -27,7 +27,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "scripts"))
 
 from lib.consistency import placeholders as ph  # noqa: E402
-from lib.consistency.report import Severity  # noqa: E402
+from lib.consistency.report import Finding, Severity  # noqa: E402
 
 TOKEN = "{{PENDING_TASKS_FILE}}"
 CHECK = "placeholders.consumer-only"
@@ -156,14 +156,23 @@ def test_consumer_only_entries_carry_their_producers():
             assert var in path.read_text(encoding="utf-8"), (var, rel)
 
 
-def test_validate_runs_the_guard():
+def test_validate_runs_the_guard(tmp_path, monkeypatch):
     """The guard is wired into ``--validate``'s source-consistency suite."""
     runner = _load_runner()
     findings = runner.run_checks(_ROOT)
     assert [f for f in findings if f.check == CHECK] == []
-    import inspect
 
-    assert "check_consumer_only_vars(" in inspect.getsource(runner.run_checks)
+    sentinel = Finding(Severity.INFO, "test.consumer-only.sentinel", "x", "called")
+    seen: list[Path] = []
+
+    def fake_guard(agent_meta_root: Path) -> list[Finding]:
+        seen.append(agent_meta_root)
+        return [sentinel]
+
+    monkeypatch.setattr(runner, "check_consumer_only_vars", fake_guard)
+    findings = runner.run_checks(tmp_path)
+    assert len(seen) == 1
+    assert sentinel in findings
 
 
 def _load_runner():
