@@ -34,7 +34,9 @@ prüfen, Dev-Instanz und Skills beim User erfragen — und die Werte in
 3. **Logik in HA-freie Module** — Reine Logik (Aggregation, Fenster, Serialisierung)
    ohne `homeassistant`-Import. Das ist die Grundlage der Unit-Tests (Test-Trick unten).
 4. **Bauen** — Implementierung im Repo-Layout (siehe `hacs-developer`); Meta-Dateien
-   und CI von Tag 1 (Skelett unten).
+   und CI von Tag 1: `hacs.json`, `manifest.json`, `strings.json`/`translations/`,
+   **Brand-Assets (`brand/icon.png`)** und CI (Skelett unten). Ein fehlendes Icon ist
+   ein Aufnahme-Blocker, kein Kosmetik-Thema.
 5. **Tests grün** — HA-freie Unit-Tests komplett grün; danach **Pre-Release-E2E** auf
    der Dev-Instanz (Integration manuell installiert/kopiert: laden, Setup-Flow,
    Entities prüfen).
@@ -104,6 +106,33 @@ prüfen, Dev-Instanz und Skills beim User erfragen — und die Werte in
 | Diagnostics ohne Geheimnisse/Gesundheitsdaten | Der Diagnostics-Download geht ins öffentliche GitHub Issue | Secret-Leak im Issue-Tracker |
 | Exporte nie nach `/config/www` | `/www` ist über den HA-Webserver öffentlich erreichbar | Datenleck über HTTP |
 | Tokens zentral speichern (Storage/Entry-Data, nicht verteilt) | Verteilte Tokens landen in Entity-Attributen und Logs | Token im State-Objekt/Log sichtbar |
+
+## Integration Quality Scale — Abdeckung
+
+Die Matrix **referenziert** die bereits bestehenden Gates dieser Datei und der HACS-Agenten
+(`hacs-developer`, `hacs-code-reviewer`) — sie dupliziert sie nicht. Grundlage sind die
+**54 Integration-Quality-Scale-Regeln (20 Bronze / 10 Silver / 21 Gold / 3 Platinum)**,
+Quelle `contributors.home-assistant.io/core/quality-scale/rules/` (Stand 2026-12-13). Die Tabelle
+nennt die für diesen Slice relevanten Regeln; `nicht abgedeckt` heißt: das Framework prüft die
+Regel nirgends, es gilt `(Freigabe-Vorbehalt)` — keine Aussage ohne Freigabe. Kein DoD-Flag, kein
+neues Gate: die Matrix dokumentiert, was schon steht.
+
+| IQS-Regel | Stufe | Status im Framework | Fundstelle |
+|---|---|---|---|
+| `config-flow` | Bronze | abgedeckt — Config-/Options-Flow-Regeln, `config_flow` im `manifest.json` | `### Flows :94-100` |
+| `entity-unique-id` | Bronze | abgedeckt — `unique_id` + `device_info` ab Entity #1, `unique_id` nie ändern | `### Entities :80-81`; `agents/2-platform/hacs-code-reviewer.md:19` |
+| `has-entity-name` | Bronze | abgedeckt — `_attr_has_entity_name = True` + `_attr_translation_key`, Namens-Literal absolut verboten | `### Sprache, Namen & Identität :175-189`; `agents/2-platform/hacs-code-reviewer.md:27` |
+| `entity-translations` | Gold | abgedeckt — Anzeigename aus `strings.json`/`translations` unter `entity.<platform>.<translation_key>.name` | `:650-652`; `agents/2-platform/hacs-code-reviewer.md:27` |
+| `runtime-data` | Bronze | abgedeckt — typisierter `ConfigEntry`, `hass.data[DOMAIN]` nur als Cross-Entry-Index | `### Architektur :89` |
+| `test-before-configure` | Bronze | abgedeckt — Validierung im Config-Flow vorgeschrieben, blockierendes I/O verboten | `### Flows :98` |
+| `unique-config-entry` | Bronze | abgedeckt — `async_set_unique_id` + `_abort_if_unique_id_configured` | `agents/2-platform/hacs-developer.md:51`; `agents/2-platform/hacs-code-reviewer.md:23` |
+| `brands` | Bronze | abgedeckt — `brand/icon.png` als Aufnahme-Pflicht der Store-Checkliste | `Publish-Checkliste (brand/icon.png) :469-473` |
+| `strict-typing` | Platinum | nicht abgedeckt — kein `mypy`-strict-Gate im Framework, `.strict-typing`/`py.typed` fehlen | — (Freigabe-Vorbehalt) |
+| `async-dependency` | Platinum | nicht abgedeckt — keine Vorgabe an async-fähige Library-Abhängigkeiten | — (Freigabe-Vorbehalt) |
+| `inject-websession` | Platinum | nicht abgedeckt — keine Session-Injektion über den Config-Entry dokumentiert | — (Freigabe-Vorbehalt) |
+| `devices` | Gold | nicht abgedeckt — kein Device-Registry-Abschnitt, nur `device_info` als Entity-Feld | — (Freigabe-Vorbehalt) |
+| `diagnostics` | Gold | nicht abgedeckt — keine `diagnostics.py`-Plattform; der Abschnitt Datenschutz regelt nur die Redaktion, nicht die Plattform | — (Freigabe-Vorbehalt) |
+| `test-coverage` | Silver | nicht abgedeckt — `> 95 %` je Modul ist Review-Prüfung, kein Maschinen-/hassfest-Gate | — (Freigabe-Vorbehalt) |
 
 ## Sprache, Namen & Identität
 
@@ -401,6 +430,68 @@ Rezept-Regeln:
 Migrationshinweis. Verwaiste Alt-Entities werden erst im **Post-Release-Cleanup**
 (Workflow-Schritt 7) entfernt — nie durch Ändern der `unique_id`.
 
+## Repairs und Issue-Registry
+
+Ein Repair-Issue ist der einzige Kanal, der einen nicht-technischen User erreicht: HA zeigt
+es unter „Reparaturen“ in der UI, eine Log-Zeile sieht nur, wer die Logs liest. Die Wahl des
+Kanals ist deshalb eine Entscheidungsregel, keine Stilfrage:
+
+| Signal | Kanal | Begründung |
+|---|---|---|
+| Zustand ist user-aktionierbar und von der Integration selbst **nicht** behebbar (belegte `entity_id`, Kollision, unbrauchbare Entry-Daten, fehlendes Token) | Repair-Issue (`ir.async_create_issue`) | Nur der User kann den Konflikt auflösen; ohne Issue bleibt die Integration still funktionslos oder halb migriert |
+| Zustand heilt beim nächsten Lauf von selbst (zu schwacher Anker, einzelne Entity übersprungen, Retry erfolgreich) | genau **eine** aggregierte Log-Warnung | Ein Issue, das sich selbst erledigt, ist Rauschen und wird weggeklickt — die Warnung bleibt greppbar |
+| Betriebsdiagnose ohne User-Aktion (Rechenzeit, Payload-Größe, Cache) | Debug-Log | Kein Handlungsbedarf, kein UI-Eintrag |
+
+**Muster (belegt):** `ir.async_create_issue(...)` mit Pflicht-`translation_key` — der Text
+kommt aus `strings.json`, nie als Literal im Code:
+
+```python
+from homeassistant.helpers import issue_registry as ir
+
+issue_id = f"migration_blocked_{entry.entry_id}"  # stabil und pro Entry eindeutig
+ir.async_create_issue(
+    hass,
+    DOMAIN,
+    issue_id,
+    is_fixable=False,  # User löst den Konflikt; die UI zeigt keine Integrations-Aktion
+    severity=ir.IssueSeverity.ERROR,
+    translation_key="migration_blocked",
+    translation_placeholders={"entities": ", ".join(collisions)},
+)
+```
+
+`issue_id` ist der Schlüssel, unter dem dasselbe Issue später wieder gelöscht wird — nie aus
+Anzeigetexten ableiten. `severity=ir.IssueSeverity.ERROR` markiert den blockierenden Fall;
+die Skala liefert `ir.IssueSeverity`, dieser Abschnitt schreibt nur `ERROR` vor.
+
+**`ir.async_delete_issue(...)` gehört in den Erfolgspfad.** Wird der Konflikt behoben, das
+Issue aber nicht gelöscht, steht es dauerhaft in der UI — der User hält die Integration für
+weiterhin kaputt. Der Aufruf ist idempotent (No-op, wenn kein Issue existiert) und läuft vor
+dem Erfolgs-`return` bzw. dem Version-Bump:
+
+```python
+ir.async_delete_issue(hass, DOMAIN, issue_id)
+```
+
+**`issues`-Block in `strings.json`:** jeder `translation_key` braucht dort einen Eintrag mit
+`title` und `description` (Master `strings.json` englisch, `translations/<lang>.json`
+lokalisiert — Skelett im Abschnitt Meta-Dateien-Skelett unten). Fehlt der Eintrag, zeigt die
+Repairs-UI den rohen `translation_key`.
+
+**Verweis statt Duplikat:** der Kollisions- und `MIGRATION_ERROR`-Fall ist oben in
+`### Entity-Registry-Migration bei Umbenennung` (Rezept-Regeln) vollständig beschrieben —
+inklusive `is_fixable=False`, dem einen aggregierten Warn-Log, der Rückgabe `False` und dem
+Recovery-Pfad. Dieser Abschnitt verallgemeinert das Muster für Repairs **außerhalb** des
+Migrationspfads (fehlendes Token, unbrauchbare Options, dauerhaft nicht erreichbare Quelle)
+und wiederholt den Fehlerpfad nicht: dort nachschlagen.
+
+Ein Bezeichner `IssueError` ist in den geprüften Quellen nicht belegt `(unverifiziert)` — Muster ist `ir.async_create_issue`.
+
+Geprüfte Grundlage ist die IQS-Gold-Regel `repair-issues` (Stand 2026-12-13): sie nennt
+`ir.async_create_issue(...)` mit `ir.IssueSeverity.ERROR` und einen Pflicht-`translation_key`
+— keinen eigenen Bezeichner für Fehlerzustände im Repairs-Pfad. Wer einen solchen Namen in
+Code oder Doku findet, prüft ihn gegen die HA-Quelle, bevor er ihn als Vertrag übernimmt.
+
 ## Release-Naming-Best-Practice
 
 Verbindliches Naming für Tags, `manifest.version` und GitHub-Releases — ergänzt die
@@ -426,10 +517,66 @@ Quellen:
 - <https://semver.org/#is-v123-a-semantic-version> — FAQ: `v1.2.3` ist keine Semantic Version (der `v`-Prefix ist reine Tag-Konvention)
 - <https://github.com/hacs/integration/releases> — Vorbild für die Release-Notes-Struktur (What's Changed / ✨ New features / 💥 Breaking changes / Full Changelog)
 
+## Publish-Checkliste (vor dem ersten Store-Release)
+
+HACS nimmt ein Repository nur auf, wenn die Meta-Ebene stimmt — unabhängig von der
+Code-Qualität der Integration. Pflicht ist, was der HACS-Validator prüft; Komfort ist,
+was nur die Store-Seite hübscher macht.
+
+- [ ] **Repo-Description gesetzt** — Pflicht: GitHub-Feld `description` ausfüllen.
+      Repositories ohne Description werden vom HACS-Validator abgelehnt.
+- [ ] **Repo-Topics gesetzt** — Pflicht: GitHub-Feld `topics` füllen (üblich:
+      `home-assistant`, `hacs`, `integration`, `custom-component`). Ohne Topics wird
+      das Repository ebenfalls abgelehnt.
+- [ ] **`brand/icon.png` vorhanden** — Pflicht: entweder lokal unter
+      `custom_components/<domain>/brand/icon.png` **oder** als Listung im
+      [brands-Repo](https://github.com/home-assistant/brands). HACS prüft **nur die
+      Existenz** von `icon.png`; die 256×256/512×512-Vorgabe ist
+      brands-Repo-Spezifikation, kein HACS-Check.
+- [ ] **Echtes GitHub Release, nicht nur Tag** — die beiden Doku-Stellen widersprechen
+      sich: `hacs.xyz/docs/publish/integration/` nennt Releases „preferred but not
+      required", `hacs.xyz/docs/publish/include/` verlangt mindestens ein Release für
+      die Store-Aufnahme. Für die Aufnahme gilt die strengere Lesart: Release anlegen
+      (Tag-Format und Pre-Release-Flag: Abschnitt Release-Naming-Best-Practice).
+- [ ] **`iot_class` nicht in `hacs.json`** — gehört ausschließlich ins `manifest.json`
+      (eiserne Regel, Abschnitt `manifest.json` oben).
+- [ ] **`manifest.json`-Pflichtfelder vollständig** — mindestens `domain`,
+      `documentation`, `issue_tracker`, `codeowners`, `name`, `version` (hassfest).
+- [ ] **OSI-Lizenz im Repo** — Pflicht für die Aufnahme; `LICENSE` im Repo-Root.
+- [ ] **Issues enabled und Repo aktiv** — Pflicht: das Repository muss erreichbar und
+      die Issue-Funktion eingeschaltet sein.
+- [ ] **`my.home-assistant.io`-Badge im README** — Komfort, **keine** Anforderung.
+      Erzeugt einen „Add to my Home Assistant"-Link für die Installation.
+
+Quellen der Checkliste (Abruf 2026-12-13): <https://hacs.xyz/docs/publish/integration/>,
+<https://hacs.xyz/docs/publish/include/>,
+<https://raw.githubusercontent.com/home-assistant/brands/master/README.md>.
+
 ## Meta-Dateien-Skelett (händisch anlegen — kein Generator)
 
 Die Skelette sind Vorlagen zum Abtippen und ans Projekt anzupassen. Es gibt keinen
 Generator — Dateien nicht blind übernehmen.
+
+### Verzeichnis-Layout (Auszug)
+
+```
+custom_components/<domain>/
+├── manifest.json                ← domain, name, version, codeowners, config_flow,
+│                                  documentation, issue_tracker, iot_class
+├── __init__.py                  ← async_setup_entry / async_unload_entry, runtime_data
+├── brand/icon.png               ← Brand-Asset (Pflicht für die HACS-Aufnahme)
+├── icons.json                   ← Entity-Icons (i18n)
+├── strings.json                 ← Translation-Master
+└── translations/{de,en}.json
+```
+
+`brand/icon.png` ist **Pflicht** für die HACS-Aufnahme: entweder lokal unter
+`custom_components/<domain>/brand/icon.png` **oder** als Listung im
+[brands-Repo](https://github.com/home-assistant/brands). Lokal hat ab HA 2026.3
+Vorrang. HACS prüft **nur die Existenz** von `icon.png`; die 256×256/512×512-Vorgabe
+ist brands-Repo-Spezifikation, kein HACS-Check. Weitere Assets (`logo.png` u.ä.) sind
+optional. Im brands-Repo ist `custom_integrations/<domain>/` **legacy** (Core nutzt
+`core_integrations/<domain>/`) — neue Listings dort nicht mehr anlegen.
 
 ### `hacs.json` (Repo-Root)
 
@@ -437,11 +584,30 @@ Generator — Dateien nicht blind übernehmen.
 {
   "name": "Human readable integration name",
   "render_readme": true,
-  "homeassistant": "2024.1.0"
+  "homeassistant": "2024.1.0",
+  "hide_default_branch": true,
+  "country": "DE",
+  "persistent_directory": "my_integration",
+  "zip_release": true,
+  "filename": "my_integration.zip"
 }
 ```
 
 `name` ist Pflicht. `homeassistant` = unterstützte HA-Minimalversion.
+`render_readme` ist **schema-akzeptiert, aber undokumentiert** — HACS liest den Key,
+die Publish-Doku führt ihn nicht. Alle übrigen Keys sind **optional, projektabhängig**;
+die Beispielwerte oben sind Platzhalter, keine Empfehlung:
+
+| Key | Bedeutung |
+|---|---|
+| `hide_default_branch` | blendet den Default-Branch in der HACS-Versionsauswahl aus |
+| `zip_release` | Release wird als ZIP-Asset verteilt — **nur zusammen mit `filename`** |
+| `filename` | Dateiname des ZIP-Assets im Release |
+| `country` | Länder-Filter; **String oder Array** von ISO-3166-1-alpha-2 (die HACS-Doku ist hier widersprüchlich) |
+| `persistent_directory` | Verzeichnis, das Updates überlebt (nur Integrationen) |
+
+Semantik im Zweifel gegen <https://hacs.xyz/docs/publish/integration/> prüfen, nicht
+raten: ein ungültiger Key lässt die HACS-Validierung fehlschlagen.
 
 ### `custom_components/<domain>/manifest.json`
 
@@ -517,12 +683,20 @@ Identität, allein `translations/*.json` tragen die lokalisierten Anzeigewerte:
     "sensor": {
       "power": { "name": "Power" }
     }
+  },
+  "issues": {
+    "migration_blocked": {
+      "title": "Entity migration blocked",
+      "description": "The target entity IDs of {entities} are already taken, so the migration stopped. Rename or delete the conflicting entities and restart Home Assistant."
+    }
   }
 }
 ```
 
 Abgeleitet `translations/de.json` (nur Anzeige-Werte; die Identität bleibt im Master).
-Der `entity`-Key muss exakt zum `_attr_translation_key` der Entity passen:
+Der `entity`-Key muss exakt zum `_attr_translation_key` der Entity passen. Der
+`issues`-Block wird 1:1 mitübersetzt (gleicher `translation_key`, gleiche
+`{placeholders}`) — `title`/`description` sind die Texte, die die Repairs-UI rendert:
 
 ```json
 {
@@ -603,11 +777,65 @@ jobs:
       - uses: actions/checkout@v4
       - name: hassfest validation
         uses: home-assistant/actions/hassfest@master
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install lint tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff mypy homeassistant
+      - name: ruff check
+        run: ruff check .
+      - name: ruff format
+        run: ruff format --check .
+      - name: mypy strict
+        run: mypy --strict custom_components
 ```
 
-CI von Tag 1 (eiserne Regel: `hacs/action` + `hassfest`).
+CI von Tag 1 (eiserne Regel: `hacs/action` + `hassfest`). Der Job `lint` ist Pflicht ab
+dem ersten Commit: `ruff check .`, `ruff format --check .` und `mypy --strict` laufen
+gegen `custom_components` — Typisierung ist `mypy --strict`, kein zweiter Typer.
+
+### `pyproject.toml` (Lint & Typing)
+
+```toml
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+
+[tool.mypy]
+strict = true
+files = ["custom_components/<domain>"]
+```
+
+`[tool.ruff]` hält Format und Lint deckungsgleich mit dem CI-Job (`line-length` als
+einzige Wahrheit, `target-version` = unterstützte HA-Python-Version). `[tool.mypy]`
+schaltet `strict` projektweit; `files` begrenzt die Prüfung auf die Integration, damit
+`mypy --strict` ohne Pfadangabe genau dieses Paket prüft. Keine Versionspins im
+Snippet: die Tool-Versionen kommen aus der CI-Installation, nicht aus dem Repo.
 
 ## Test-Trick: pytest ohne Home-Assistant-Installation
+
+Die Harness-Wahl folgt der Testart — der Fake-Package-Trick unten bleibt für HA-freie
+Logik gültig, er wird nicht ersetzt:
+
+| Testart | Harness | Begründung |
+|---|---|---|
+| HA-freie Logik (Fenster, Serialisierung, Parser) | Fake-Package/Stub über `sys.modules` (Rezept unten) | Kein HA-Import im Spiel, die Tests laufen ohne HA-Installation in Millisekunden |
+| Config-Flow / Migration / Repairs | `pytest-homeassistant-custom-component` mit `MockConfigEntry`, `enable_custom_integrations` und `asyncio_mode = auto` | Nur dieser Harness liefert `hass`-Fixture und Entry-Setup; Config-Flow, Migration und Issue-Registry sind ohne ihn nicht testbar |
+| E2E (echter HA-Start, UI-Klickpfad) | Dev-Instanz mit installierter Integration | Registry, Store und Recorder spielen nur im echten HA zusammen |
+
+`asyncio_mode = auto` gehört in die `pyproject.toml`/`pytest.ini` des Integrations-Repos,
+`enable_custom_integrations` als Fixture in die betroffenen Flow-, Migrations- und
+Repairs-Tests.
 
 Reine Logik-Module importieren kein `homeassistant` (Workflow-Schritt 3). Der
 Integrations-Code selbst schon — für seine Tests wird HA via Fake-Package in

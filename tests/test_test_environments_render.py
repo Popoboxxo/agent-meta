@@ -67,6 +67,27 @@ Rebaseline log:
   was re-captured with this test's own ``--capture-baseline`` helper (the
   fixture is never hand-written): **23 of 30 hashes moved; 0 added/removed**.
   The re-pin records intended output, not a test fix.
+- #676 (HACS best-practice PR 2, P2-T6): exactly **2 of 30 hashes moved; 0
+  added/removed** — ``hacs/developer`` (version 1.3.5 -> 2.1.0) and
+  ``hacs/devops-engineer`` (version 1.0.5 -> 1.1.0). Both bodies gained the
+  HACS best-practice paved-road text added in P2-T1..P2-T5 (release
+  precondition, brand asset + real GitHub Release). ``_normalized_hash`` strips
+  frontmatter versions but NOT body content, so the content change legitimately
+  moved these two keys. The baseline was re-captured with this test's own
+  ``--capture-baseline`` helper (the fixture is never hand-written); the re-pin
+  records intended output, not a test fix. No other role drifted, and
+  ``hacs/tester`` is unchanged (bumped later, in P3-T5).
+- #676 P3-T5 harness/lint anchors (2026-12-14): exactly **2 of 30 hashes
+  moved; 0 added/removed** — ``hacs/tester`` (``0700a4db…`` -> ``1ae481b1…``)
+  and ``hacs/devops-engineer`` (``c44c2875…`` -> ``aa4aa74d…``). P3-T5 added
+  the harness/lint anchors (``pytest-homeassistant-custom-component``,
+  ``ruff check``/``mypy`` gate, ``ir.async_create_issue`` error path) to those
+  two HACS override bodies. ``_normalized_hash`` strips frontmatter versions
+  but NOT body content, so the added body text legitimately moved these two
+  keys. The baseline was re-captured with this test's own
+  ``--capture-baseline`` helper (the fixture is never hand-written); the re-pin
+  records intended output, not a test fix. No other role drifted, and
+  ``hacs/developer`` (already re-pinned in P2-T6) is unchanged.
 
 Run: ``python3 -m pytest tests/test_test_environments_render.py --basetemp="{{PYTEST_BASETEMP}}"``
 """
@@ -428,10 +449,10 @@ def test_settings_json_identical_and_no_secrets_file(tmp_path_factory):  # AC-EN
 OVERRIDES = {
     "homeassistant-developer.md": ("2.1.4", "1-generic/developer.md@4.9.1"),
     "sharkord-developer.md": ("3.0.5", "1-generic/developer.md@4.9.1"),
-    "hacs-developer.md": ("1.3.5", "1-generic/developer.md@4.9.1"),
+    "hacs-developer.md": ("2.1.0", "1-generic/developer.md@4.9.1"),
     "agent-meta-developer.md": ("2.0.5", "1-generic/developer.md@4.9.1"),
-    "hacs-tester.md": ("1.1.1", "1-generic/tester.md@2.10.4"),
-    "hacs-devops-engineer.md": ("1.0.5", "1-generic/devops-engineer.md@1.8.2"),
+    "hacs-tester.md": ("1.2.0", "1-generic/tester.md@2.10.4"),
+    "hacs-devops-engineer.md": ("1.2.0", "1-generic/devops-engineer.md@1.8.2"),
     "sharkord-docker.md": ("1.2.6", "1-generic/docker.md@1.10.1"),
 }
 

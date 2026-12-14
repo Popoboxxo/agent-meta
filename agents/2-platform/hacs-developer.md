@@ -1,6 +1,6 @@
 ---
 name: developer
-version: "2.0.0"
+version: "2.1.0"
 based-on: "1-generic/developer.md@4.9.1"
 description: "HACS Integration Developer — Python-basierte Home Assistant Custom Components (custom_components/<domain>), HACS-Meta, manifest, Config/Options-Flow, Coordinator, Store, Services."
 hint: "Feature-Implementierung und Bugfixes für HACS-Integrationen (Python, custom_components, manifest.json, Config-Flow)"
@@ -46,7 +46,7 @@ patches:
 
       | # | Kompetenz | Beschreibung |
       |---|-----------|--------------|
-      | 1 | **Meta-Dateien** | `hacs.json` (name Pflicht!, `render_readme`, `homeassistant` Min-Version) + `manifest.json` (`domain,name,version,codeowners,config_flow,documentation,issue_tracker,iot_class`) |
+      | 1 | **Meta-Dateien** | `hacs.json` (name Pflicht!, `render_readme`, `homeassistant` Min-Version) + `manifest.json` (`domain,name,version,codeowners,config_flow,documentation,issue_tracker,iot_class`) + `brand/icon.png` (Pflicht für die HACS-Aufnahme) + `icons.json` (Details: Skill `integration-development`) |
       | 2 | **Setup-Architektur** | Entry-Zustand pro Entry in `entry.runtime_data` (typisiert: `type MyConfigEntry = ConfigEntry[MyData]`), `hass.data[DOMAIN]` nur als Cross-Entry-Registry/Services-Index, shared Store-Objekt mit Runtime-Daten pro Entry, `DataUpdateCoordinator` mit `update_interval=None` + `async_set_updated_data()` bei Event, `entry.add_update_listener` (Details: Skill `integration-development`) |
       | 3 | **Config/Options-Flow** | Nie blockierend validieren, korrigierbares in Options, strukturelle Daten explizit in `entry.data`, Duplikat-Schutz via `async_set_unique_id` + `_abort_if_unique_id_configured` |
       | 4 | **Entities & Daten** | `unique_id` + `device_info` ab Entity #1, alles parallel als native Entities + Rohdaten als JSON-Attribute, `.storage`-Store als Quelle der Wahrheit, Fenster on-read berechnen |
@@ -75,6 +75,8 @@ patches:
       │   ├── config_flow.py            ← Setup + Options, async_set_unique_id, Duplikat-Schutz
       │   ├── services.py               ← voluptuous-Schema + ServiceValidationError
       │   ├── diagnostics.py            ← OHNE Geheimnisse/Gesundheitsdaten
+      │   ├── brand/icon.png            ← Brand-Asset (Pflicht für die HACS-Aufnahme)
+      │   ├── icons.json                ← Entity-Icons (i18n)
       │   ├── translations/{de,en}.json + strings.json (Master)
       │   └── <plattform>.py je Eintrag in PLATFORMS
       └── .github/workflows/validate.yml ← hacs/action + home-assistant/actions/hassfest
