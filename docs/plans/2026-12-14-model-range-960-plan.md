@@ -1,6 +1,11 @@
 # model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan
 
-> Status: PROPOSED — freigabepflichtig (Spec ist APPROVED; Plan-Freigabe steht aus)
+> Status: APPROVED (2026-12-14) — Freigabe durch den User erteilt.
+> Rev. 3 (2026-12-14): User-Entscheidung Option A zu AC-1 eingearbeitet (Spec-AC-1 präzisiert); S3-T1-Anmerkung ergänzt.
+> Anker-Hinweis (Rev. 3): Der Rev.-3-Vermerk der Spec ist eine **neue Kopfzeile** (`docs/specs/2026-11-11-model-range-960-spec.md:18`).
+> Die **vor Rev. 3** gemessenen „Spec :NN“-Referenzen in diesem Plan sind seither um **+1** verschoben
+> (AC-1 z. B. `:98` → `:99`, AC-2…AC-6 `:99-103` → `:100-104`); neu geschriebene Referenzen nutzen bereits die aktuelle Zahl.
+> Rev. 2 (2026-12-14): Plan-Freigabe erteilt; Gate 1 erfüllt.
 > Rev. 1 (2026-12-14): Ersterstellung gegen `SPEC-model-range-960` (APPROVED 2026-11-22). Die vier
 > offenen Fragen der Spec (OQ-1…OQ-4, `:107-110`) sind als Plan-Entscheidungen **P1–P4** entschieden;
 > die von der Spec an den Folgeplan delegierte Auswahlregel (`:89`) als **P5**.
@@ -50,9 +55,9 @@ weil alle Bausteine bereits existieren und der Rest ein schmaler Aufsatz ist:
 
 ## Ausführungs-Gate (bindend, vor jedem Task)
 
-- **Gate 1 — Plan-Approval: OFFEN.** Die Spec ist `APPROVED` (`:4`, `:6`), dieser Plan ist `PROPOSED`.
-  Kein Task startet vor `Status: APPROVED`. Approval-Form: Statuszeile auf `APPROVED (<Datum>)` setzen;
-  inhaltliche Änderungen an P1–P5 sind eine Revision, kein stilles Nachziehen.
+- **Gate 1 — Plan-Approval: ERFÜLLT (2026-12-14).** Die Spec ist `APPROVED` (`:4`, `:6`), dieser Plan
+  ist `APPROVED (2026-12-14)` (Freigabe durch den User erteilt). Inhaltliche Änderungen an P1–P5 bleiben
+  eine Revision, kein stilles Nachziehen.
 - **Gate 2 — OQ-1…OQ-4 der Spec: hier entschieden (P1–P4).** Die Spec hat sie ausdrücklich an den
   Folgeplan delegiert (`:107-110`, ADR-Hinweis `:113`). Sie sind mit diesem Plan **geschlossen** und
   werden nicht erneut geöffnet; Widerspruch nur über Gate 1.
@@ -68,10 +73,11 @@ weil alle Bausteine bereits existieren und der Rest ein schmaler Aufsatz ist:
 **P1 — Ablageort und Schlüsselname: Projekt-Override, ein top-level Block `model_range`.**
 Der Block lebt in `.meta-config/project.yaml` und als Property in `config/project-config.schema.json`;
 `config/role-defaults.yaml` erhält **keine aktiven Einträge**, nur einen Doku-Kommentar („`model_range`
-ist Projekt-Policy, kein Rollen-Default"). Begründung: (a) AC-1 verlangt Byte-Identität für Projekte
-*ohne* den Schlüssel — ein Framework-Default würde jedes Projekt ohne Opt-in klemmen; (b) die Klammer ist
-eine Taskgrößen-Policy des **Projekts**, keine Eigenschaft einer Rolle; (c) 98 Rollen × 4 Größen wären
-392 Einträge ohne Mehrwert gegenüber einer Tabelle; (d) `size_class` existiert bereits als
+ist Projekt-Policy, kein Rollen-Default"). Begründung: (a) AC-1 (Rev. 3) verlangt, dass ohne den
+Schlüssel **keine `model_range`-bedingte** Änderung entsteht — ein Framework-Default würde jedes Projekt
+ohne Opt-in klemmen (die zwei zulässigen Deltas §4-Absatz und Template-Versionszeile tragen keine
+Klammerwerte); (b) die Klammer ist eine Taskgrößen-Policy des **Projekts**, keine Eigenschaft einer
+Rolle; (c) 98 Rollen × 4 Größen wären 392 Einträge ohne Mehrwert gegenüber einer Tabelle; (d) `size_class` existiert bereits als
 Projekt-Override (`schema.json:3155`, innerhalb `routing.roles.<role>`) — `model_range` tritt daneben,
 nicht darunter. **Schlüsselname:** `model_range` **verbatim** aus der Spec (`:51`), bewusst abweichend von
 der kebab-case-Nachbarschaft (`tier-preset`, `tier-overrides`, `model-override-all`), damit
@@ -120,7 +126,7 @@ Tier-Listen vergleicht.
 bestehenden Kette (Rollen-Default → SE-Focus → Preset); `size_class` wird **gelesen**, nicht
 durchgereicht: `project_config["routing"]["roles"][role]["size_class"]`, sonst
 `config/role-defaults.yaml` → `roles.<role>.routing.size_class` (existiert heute genau 4×, Werte `S`/`M`).
-`min == max` wirkt damit als Pin. Kein Klemmen — und damit Byte-Identität — wenn: `model_range` fehlt ·
+`min == max` wirkt damit als Pin. Keine Klemme (und damit unveränderte Modellauflösung) wenn: `model_range` fehlt ·
 `size_class` fehlt · `ignore-tiers` aktiv ist (OMR-Schalter, siehe Abgrenzung) · `model-override-all`,
 `model-inherit-main-chat`, `model-overrides` oder `tier-overrides` greifen · `base_tier` kein Tier ist
 (konkrete Modell-ID, vgl. die Rang-Skip-Logik in `delegation_syntax.py:666-668`). Begründung: Klemmen ist
@@ -162,8 +168,10 @@ und `model_range` darf ihn nicht reaktivieren. Kein Task dieses Plans fasst §4a
 - **Provider-agnostisch:** kein `if provider ==` und keine provider-spezifische Verzweigung; die Klammer
   wirkt für alle Provider gleich (Spec `:35`, `provider-agnostic`-Skill). Preset-Wissen kommt aus
   `config/tier-presets.yaml`, nie aus einer Provider-Namensliste.
-- **Opt-in ist Vertrag:** ohne `model_range` bleibt Rendering, Auflösung und Validierung byte-identisch
-  (AC-1). Kein Default-Block in `role-defaults.yaml` (P1).
+- **Opt-in ist Vertrag:** ohne `model_range` entsteht keine `model_range`-bedingte Änderung (AC-1, Rev. 3);
+  die einzigen zulässigen Deltas sind der dokumentierende §4-Absatz in `orchestrator.md` und die daraus
+  folgende Template-Versionszeile (`conventions`-Pflicht). Jede weitere Render-Abweichung ist ein Fehler.
+  Kein Default-Block in `role-defaults.yaml` (P1).
 - **Vorrangordnung unverändert:** `model-override-all`/`model-inherit-main-chat` > `model-overrides` >
   `tier-overrides` > **`model_range`-Klemme** > Rollen-Default/SE-Focus/Preset (Spec IC-3 `:62`,
   nachgewiesen an `model_resolution.py:510-536` → `:538-556` → `:558-572` → `:596-611`).
@@ -185,6 +193,11 @@ und `model_range` darf ihn nicht reaktivieren. Kein Task dieses Plans fasst §4a
 
 Zählung: **14 handgeschriebene Dateien** (5 neu: 4 Tests + 1 ADR · 9 geändert · 0 verschoben) **+ 1
 generiertes Artefakt** (`.meta-config/generated-file-hashes.json`, Re-Pin in S3-T1).
+
+**AC-1 in dieser Datei (Rev. 3):** jede `→ AC-1`-Zuordnung unten meint die präzisierte Fassung (Spec
+`:99`): keine `model_range`-bedingte Änderung ohne den Schlüssel; **einzige zulässige Deltas** sind der
+§4-Absatz in `agents/1-generic/orchestrator.md` und die daraus folgende Template-Versionszeile
+(`8.18.0` → `8.19.0`, `conventions`-Pflicht) — beide fallen in S3-T1.
 
 **S1 — Vertrag und Vokabular (5)**
 
@@ -371,8 +384,8 @@ Preset über `project_config["tier-preset"]`/`tier-presets.yaml` (Muster `:604-6
 - [ ] Step 8: Commit `feat: clamp role tier into configured model range`.
 
 **Acceptance:** AC-3 (Klemme erhält Monotonie), AC-4 (Vorrangmatrix vollständig, Override gewinnt auch
-außerhalb der Klammer), AC-5 (gewählter Tier ∈ `[min, max]` und im aktiven Preset), AC-1 (Byte-Identität
-ohne Schlüssel, `--check` 0 Aktionen).
+außerhalb der Klammer), AC-5 (gewählter Tier ∈ `[min, max]` und im aktiven Preset), AC-1 (ohne Schlüssel
+keine `model_range`-bedingte Änderung an den aufgelösten Modell-IDs, `--check` 0 Aktionen — Rev. 3).
 
 ### Task S2-T2: `model-range.*`-Findings in der Consistency-Prüfung (IC-5-nah)
 
@@ -427,7 +440,10 @@ Versionssprung erzeugt also keine stalen Pins.
   den Absatz-Titel und die vier Aussagen (Marker-Strings, keine Volltext-Kopie); (b) die im Absatz
   genannte Größen-Menge ist `MODEL_RANGE_SIZES`, und die Tabelle im ADR/Test entspricht
   `MODEL_RANGE_DEFAULT` (Drift-Guard gegen eine zweite Wahrheit); (c) `model_range` **abwesend** →
-  gerenderter Orchestrator ist byte-identisch zum Stand `1998619e` (Fixture-Vergleich); (d) `model_range`
+  gerenderter Orchestrator weicht vom Stand `1998619e` **ausschließlich** im neuen §4-Absatz und in der
+  Template-Versionszeile (`8.18.0` → `8.19.0`) ab; die Ausnahmen sind im Test als **explizite Liste**
+  benannt und jeder weitere Diff ist ein Fehler (Fixture-Vergleich, AC-1 Rev. 3 — nicht literal
+  byte-identisch prüfbar, siehe Anmerkung unter dieser Task); (d) `model_range`
   **präsent** → Absatz unverändert (die Klammer-Werte stehen nicht im Template), aber die Routing-Detail-
   Datei enthält weiterhin **keine** `model_range`-Zeile (IC-5 bleibt ungenutzt, kein Re-Pin dort).
 - [ ] Step 2: Absatz schreiben; Formulierungen in der Sprache der Datei (Deutsch, Fachbegriffe englisch);
@@ -445,8 +461,17 @@ Versionssprung erzeugt also keine stalen Pins.
 - [ ] Step 7: Commit `feat: document model range in orchestrator tier selection`.
 
 **Acceptance:** AC-4 (§4-Text nennt den Vorrang des Overrides), AC-5 (Klammer als verbindliche
-Laufzeit-Policy, deckungsgleich mit der Empfehlungstabelle), AC-1 (fehlendes `model_range` → byte-
-identischer Orchestrator), AC-6 (Re-Pin ausschließlich mit dokumentiertem Grund).
+Laufzeit-Policy, deckungsgleich mit der Empfehlungstabelle), AC-1 in der Fassung Rev. 3 (ohne
+`model_range` nur §4-Absatz + Template-Versionszeile als Delta, kein weiterer Render- oder
+Auflösungs-Diff), AC-6 (Re-Pin ausschließlich mit dokumentiertem Grund).
+
+**Anmerkung zu AC-1 (Rev. 3, User-Entscheidung Option A):** „byte-identisch" ist für diese Task **nicht
+literal** prüfbar, weil der §4-Absatz unbedingt gerendert wird und die Template-Version `conventions`
+pflichtig mitsteigt. Der Test (`tests/test_model_range_render.py`, Step 1c) pinnt deshalb: ohne
+`model_range` **keine `model_range`-bedingte** Änderung — **ausgenommen** (1) der dokumentierende
+§4-Absatz „Model range (Taskgröße → Tier-Klammer)" und (2) die Template-Versionszeile
+`8.18.0` → `8.19.0`; beide Ausnahmen werden im Test **explizit benannt**, jeder Diff außerhalb dieser
+Liste lässt den Test rot werden. `--check` = 0 Aktionen bleibt zusätzlich Scheiben-Gate.
 
 ### Task S3-T2: ADR 0010 — `model_range` als Tier-Klemme (P1–P5)
 
@@ -474,6 +499,8 @@ Alternativen, Konsequenzen, OMR-Abgrenzung, Blast Radius). Nummer `0010` folgt a
 Entscheidung ohne Beleg-Task).
 
 ### Task S3-T3: CHANGELOG, Doku-Index und Abschlussverifikation (AC-8)
+
+**S3 Status (2026-12-14):** #960 abgeschlossen — 7 Tasks (S1–S3) umgesetzt; §4-Absatz „Model range (Taskgröße → Tier-Klammer)" + Version 8.19.0 im Orchestrator; 5 Validator-Codes (`_validate_model_range`), 3 Finding-IDs (`model-range.preset-gap/.inert/.summary`); Klemme in `_resolve_model_raw`; ADR 0010; Rebaseline mit Grund; AC-1 Rev. 3 (nur §4-Absatz + Versionszeile zulässig). Commit nicht ausgeführt.
 
 **Files:** Modify `CHANGELOG.md`; Modify `docs/INDEX.md`; Modify
 `docs/plans/2026-12-14-model-range-960-plan.md` (Statuszeile; **nicht** Teil der 14 Dateien)
@@ -529,9 +556,12 @@ und wird zurückgenommen (R-6).
   plötzlich die Klammer. Minderung: Einfügepunkt explizit **nach** dem Override-Block und **vor**
   `base_tier` (`:596`), Guard auf `explicit_override` **und** `role not in tier_overrides`, eigene
   Vorrangmatrix in S2-T1 Schritt 3 (fünf Fälle, inkl. Override **außerhalb** der Klammer).
-- **R-2 — Byte-Identität ohne `model_range` (AC-1).** Ein versehentlich aktiver Default (Framework-
+- **R-2 — Opt-in ohne `model_range` (AC-1, Rev. 3).** Ein versehentlich aktiver Default (Framework-
   Tabelle in `role-defaults.yaml`) würde jedes Projekt klemmen. Minderung: P1 (nur Kommentar, kein
-  Schlüssel), AC-1-Tests in S1-T2/S2-T1/S3-T1, `sync.py --check` = 0 Aktionen als Scheiben-Gate.
+  Schlüssel), AC-1-Tests in S1-T2/S2-T1/S3-T1, `sync.py --check` = 0 Aktionen als Scheiben-Gate. **Rev. 3:**
+  AC-1 verlangt keine literal byte-identischen Render-Artefakte mehr, sondern „keine
+  `model_range`-bedingte Änderung" mit den zwei benannten Ausnahmen (§4-Absatz, Template-Versionszeile —
+  beide S3-T1, Sonderfall unten R-6).
 - **R-3 — Doppeltes Tier-Vokabular (`provider_transform.py:85`).** `_KNOWN_TIER_TOKENS` dupliziert
   `_KNOWN_TIERS` (`tier_mapping.py:16`); eine neue Stufe oder ein Rename driftet still auseinander.
   Minderung: Drift-Guard-Test in S1-T1 (`_KNOWN_TIER_TOKENS == _KNOWN_TIERS`) macht jede Divergenz rot;
@@ -546,8 +576,13 @@ und wird zurückgenommen (R-6).
   Minderung: Normalisierung nach innen vor dem Klemmen (P3), leere Klammer → kein Klemmen +
   `model-range.preset-gap` (S2-T2), Empfehlungstabelle ohne `ultra` (maschinell geprüft, S1-T1).
 - **R-6 — Hash-/AC01-Churn (Spec `:112`).** Der §4-Absatz ändert das gerenderte
-  `orchestrator.md`. Minderung: eigener Re-Pin-Schritt **mit** `--reason` (S3-T1 Schritt 5), Diff-Gate
+  `orchestrator.md`, **unabhängig** vom Opt-in — und die `conventions`-Pflicht hebt die Template-`version`
+  `8.18.0` → `8.19.0`. Minderung: eigener Re-Pin-Schritt **mit** `--reason` (S3-T1 Schritt 5), Diff-Gate
   nur auf die zwei Hash-Dateien, `--check` = 0 Aktionen danach.
+  **Rev. 3 — entschieden (User, Option A, 2026-12-14):** Der in R-6 erkannte Widerspruch zu AC-1
+  („byte-identisch ohne Schlüssel") ist damit aufgelöst, dass AC-1 präzisiert wurde: §4-Absatz und
+  Template-Versionszeile sind die **einzigen zulässigen Deltas**, jeder weitere Diff bleibt ein Fehler.
+  Die Entscheidung wird hier historisch festgehalten, nicht gelöscht.
 - **R-7 — Schema vs. Validator divergieren.** `jsonschema` ist optional (`config.py:139`), Schema-Prüfung
   warning-only (`:1369-1372`); zwei Wahrheiten würden auseinanderlaufen. Minderung: Validator ist
   autoritativ (P4), Schema-Tier-Enum wird im Test gegen `_KNOWN_TIERS` verglichen (S1-T2 Schritt 2).
@@ -605,9 +640,16 @@ Die Spec trägt **sechs** nummerierte ACs (`:98-103`); die Auftragsnotiz nennt �
 AC-7/AC-8 hier **plan-abgeleitet** (Spec verlangt ADR, `:113`, und einen nachvollziehbaren Abschluss) und
 als solche markiert, nicht als Spec-ACs ausgegeben.
 
+**AC-1 in der Fassung Rev. 3 (User-Entscheidung Option A, 2026-12-14).** Die Spec-AC-1 fordert keine
+literal byte-identischen Render-Artefakte ohne `model_range`; sie fordert **keine `model_range`-bedingte**
+Änderung und benennt zwei zulässige Deltas: den dokumentierenden §4-Absatz im Orchestrator und die daraus
+folgende Template-Versionszeile (`conventions`-Pflicht). Beide liegen in S3-T1 und werden dort als
+Ausnahmen explizit getestet (S3-T1 Step 1c + Anmerkung). Kein anderer AC wurde umnummeriert; P1–P5 sind
+unverändert.
+
 | AC | Quelle | IC | Task(s) | Nachweis |
 |---|---|---|---|---|
-| AC-1 Opt-in/Byte-Identität | Spec `:98` | IC-1..IC-6 | S1-T2, S2-T1, S3-T1 | kein aktiver Default (P1), `--check` 0 Aktionen, byte-identischer Orchestrator-Render |
+| AC-1 Opt-in (Rev. 3) | Spec `:99` (präzisiert) | IC-1..IC-6 | S1-T2, S2-T1, S3-T1 | kein aktiver Default (P1), `--check` 0 Aktionen; S3-T1-Render-Diff **nur** im §4-Absatz und in der Template-Versionszeile (beide im Test explizit als Ausnahme benannt), jeder weitere Diff = Fehler |
 | AC-2 `min <= max` | Spec `:99` | IC-2, IC-3 | S1-T1, S1-T2 | `model-range.min-above-max` mit Größenangabe; `min == max` akzeptiert |
 | AC-3 Monotonie | Spec `:100` | IC-1, IC-2, IC-3 | S1-T1, S1-T2 | `MODEL_RANGE_DEFAULT` monoton (Test), `model-range.non-monotone`, über Teilmenge |
 | AC-4 `tier_override`-Vorrang | Spec `:101` | IC-3, IC-4 | S2-T1, S3-T1 | Vorrangmatrix (5 Fälle), §4-Absatz mit Audit-Pflicht |
@@ -631,7 +673,8 @@ Parallelgruppe ist **PG-S2-A** {S2-T2, S3-T2} (disjunkte Dateiliste: `consistenc
 Consistency-Test vs. ADR). `config.py` ist nach S1-T2 für keinen weiteren Task geöffnet,
 `agents/1-generic/orchestrator.md` ausschließlich für S3-T1.
 
-**Verbleibende Vorbehalte.** Gate 1 (Plan-Approval) ist **offen** — kein Task ist startfähig. Gate 2 ist
+**Verbleibende Vorbehalte.** Gate 1 (Plan-Approval) ist **erfüllt** (`APPROVED (2026-12-14)`); die
+Tasks sind ab Freigabe startfähig. Gate 2 ist
 mit P1–P5 geschlossen, Gate 3 bleibt als Quellenlücke benannt, Gate 4 regelt den einzigen Hash-Re-Pin.
 Alle Zeilenanker wurden am 2026-12-14 gegen `main @ 1998619e` gemessen; die Spec-Anker `87564958` sind
 durch die `roles.py`-Aufteilung (Issue #1556) überholt und hier korrigiert genannt.

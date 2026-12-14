@@ -22,6 +22,9 @@ Check IDs (spec IC-9)::
     orchestrator-model.literal-shadow pin set, provider-wide model-literal wins
     model-routing.prompt-budget       pool block over the IC-6 budget
     model-routing.summary            INFO line per provider
+    model-range.preset-gap           bracket bound missing from active preset
+    model-range.inert                model_range set, no active role has size_class
+    model-range.summary              INFO line: clamped roles and used brackets
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..io import load_yaml_file
+from ..model_resolution import _model_range_preset_tiers, _role_size_class
 from ..providers import load_provider_capabilities, resolve_providers
 from ..roles import (
     ORCHESTRATOR_ROLE,
@@ -36,8 +40,17 @@ from ..roles import (
     _preset_defines_tiers,
     _security_critical_roles,
     has_routing_effective_tiers,
+    load_roles_config,
+    resolve_active_roles,
     resolve_model_collectors,
     resolve_routing_scope,
+)
+from ..tier_mapping import (
+    MODEL_RANGE_SIZES,
+    _KNOWN_TIERS,
+    clamp_tier_to_range,
+    normalize_bracket_to_preset,
+    resolve_bracket,
 )
 from ..surface_view import resolve_runtime_model_capability
 from ..variables import (
@@ -61,6 +74,9 @@ CHECK_FREE_PRICED = "model-collector.free-priced"
 CHECK_LITERAL_SHADOW = "orchestrator-model.literal-shadow"
 CHECK_PROMPT_BUDGET = "model-routing.prompt-budget"
 CHECK_SUMMARY = "model-routing.summary"
+CHECK_MODEL_RANGE_PRESET_GAP = "model-range.preset-gap"
+CHECK_MODEL_RANGE_INERT = "model-range.inert"
+CHECK_MODEL_RANGE_SUMMARY = "model-range.summary"
 
 #: Ignore flag -> collector source it disables.
 _IGNORE_SOURCES = {
@@ -293,6 +309,200 @@ def _model_price(
     return 0.0
 
 
+# ── model_range (project-level, provider-agnostic) ─────────────────────────
+
+def _active_preset_name(config: dict) -> str:
+    """Effective preset name (legacy `` (SE)`` suffix stripped)."""
+    preset_name = str((config or {}).get("tier-preset") or "Normal")
+    if preset_name.endswith(" (SE)"):
+        preset_name = preset_name.replace(" (SE)", "")
+    return preset_name
+
+
+def _preset_data_tier_names(preset_data: dict) -> set[str]:
+    """Tier names carried by a preset document (global, legacy, providers)."""
+    if not isinstance(preset_data, dict):
+        return set()
+    tiers: set[str] = set()
+    for key in ("tiers", "mapping"):
+        mapping = preset_data.get(key)
+        if isinstance(mapping, dict):
+            tiers.update(mapping)
+    providers = preset_data.get("providers")
+    if isinstance(providers, dict):
+        for entry in providers.values():
+            if isinstance(entry, dict) and isinstance(entry.get("tiers"), dict):
+                tiers.update(entry["tiers"])
+    return tiers
+
+
+def _preset_tiers_for(provider: str, config: dict, root: Path) -> set[str]:
+    """Preset tiers available for ``provider`` (project-local wins)."""
+    if provider:
+        return _model_range_preset_tiers(config, root, provider)
+    return _preset_data_tier_names(_active_preset_data(config))
+
+
+def _role_clamp_disabled(role: str, provider: str, config: dict) -> bool:
+    """True when an explicit override or ``ignore-tiers`` skips the clamp."""
+    if bool(resolve_routing_scope(config, provider).get("ignore-tiers")):
+        return True
+    tier_overrides = config.get("tier-overrides")
+    if isinstance(tier_overrides, dict) and role in tier_overrides:
+        return True
+    override_all = config.get("model-override-all")
+    if isinstance(override_all, dict) and override_all.get(provider):
+        return True
+    inherit = config.get("model-inherit-main-chat")
+    if isinstance(inherit, dict) and inherit.get(provider):
+        return True
+    model_overrides = config.get("model-overrides")
+    if isinstance(model_overrides, dict):
+        provider_specific = model_overrides.get(provider)
+        if isinstance(provider_specific, dict) and role in provider_specific:
+            return True
+        if role in model_overrides and not isinstance(
+            model_overrides.get(role), dict
+        ):
+            return True
+    return False
+
+
+def _model_range_findings(
+    config: dict, providers: list[str], root: Path
+) -> list[Finding]:
+    """WARNING/INFO findings for the optional top-level ``model_range`` block.
+
+    Returns ``[]`` when the project sets no ``model_range`` mapping (opt-in,
+    byte-identical baseline). Never emits ``Severity.ERROR``.
+    """
+    block = (config or {}).get("model_range")
+    if not isinstance(block, dict):
+        return []
+
+    findings: list[Finding] = []
+    preset_name = _active_preset_name(config)
+
+    # 1. Bracket bound missing from the active preset (WARNING per gap).
+    for size in MODEL_RANGE_SIZES:
+        bracket = resolve_bracket(config, size)
+        if bracket is None:
+            continue
+        for bound, tier in (("min", bracket[0]), ("max", bracket[1])):
+            missing = sorted(
+                provider
+                for provider in (providers or [""])
+                if tier not in _preset_tiers_for(provider, config, root)
+            )
+            if not missing:
+                continue
+            provider_suffix = ""
+            if providers and len(missing) < len(providers):
+                provider_suffix = f" (Provider: {', '.join(missing)})"
+            findings.append(
+                Finding(
+                    severity=Severity.WARNING,
+                    check=CHECK_MODEL_RANGE_PRESET_GAP,
+                    file=_PROJECT_CONFIG,
+                    message=(
+                        f"model_range.{size}: Grenze '{bound}' ({tier}) existiert "
+                        f"nicht im aktiven Preset '{preset_name}'"
+                        f"{provider_suffix}."
+                    ),
+                    suggestion=(
+                        "Klammer-Grenze auf einen Tier im aktiven Preset setzen; "
+                        "die Auflösung normalisiert sie sonst still nach innen."
+                    ),
+                )
+            )
+
+    # 2. model_range set, but no active role declares a size_class (WARNING).
+    try:
+        active_roles = resolve_active_roles(root, config, require_template=False)
+    except Exception:  # noqa: BLE001 - malformed config stays fail-soft
+        active_roles = []
+    sized_roles = [
+        role for role in active_roles if _role_size_class(role, config, root)
+    ]
+    if not sized_roles:
+        findings.append(
+            Finding(
+                severity=Severity.WARNING,
+                check=CHECK_MODEL_RANGE_INERT,
+                file=_PROJECT_CONFIG,
+                message=(
+                    "model_range ist gesetzt, aber keine aktive Rolle deklariert "
+                    "size_class; die Klammer ist wirkungslos."
+                ),
+                suggestion=(
+                    "routing.roles.<rolle>.size_class in der Projekt-Config "
+                    "setzen oder model_range entfernen."
+                ),
+            )
+        )
+
+    # 3. INFO summary: clamped roles and the brackets used (one line).
+    used_sizes = [
+        size for size in MODEL_RANGE_SIZES
+        if any(_role_size_class(role, config, root) == size for role in sized_roles)
+    ]
+    bracket_parts: list[str] = []
+    for size in used_sizes:
+        bracket = resolve_bracket(config, size)
+        if bracket is not None:
+            bracket_parts.append(f"{size}=[{bracket[0]}, {bracket[1]}]")
+
+    roles_cfg = load_roles_config(root)
+    roles_map = roles_cfg.get("roles") if isinstance(roles_cfg, dict) else {}
+    roles_map = roles_map if isinstance(roles_map, dict) else {}
+    role_transitions: dict[str, set[tuple[str, str]]] = {}
+    for role in active_roles:
+        size_class = _role_size_class(role, config, root)
+        bracket = resolve_bracket(config, size_class)
+        if bracket is None:
+            continue
+        entry = roles_map.get(role)
+        base_tier = entry.get("model") if isinstance(entry, dict) else None
+        base_tier = str(base_tier) if base_tier is not None else ""
+        if base_tier not in _KNOWN_TIERS:
+            continue
+        for provider in (providers or [""]):
+            if provider and _role_clamp_disabled(role, provider, config):
+                continue
+            normalized = normalize_bracket_to_preset(
+                bracket[0],
+                bracket[1],
+                _preset_tiers_for(provider, config, root),
+            )
+            if normalized is None:
+                continue
+            clamped = clamp_tier_to_range(base_tier, normalized[0], normalized[1])
+            if clamped != base_tier:
+                role_transitions.setdefault(role, set()).add((base_tier, clamped))
+
+    clamped_parts = [
+        f"{role} ("
+        + "/".join(f"{old}->{new}" for old, new in sorted(transitions))
+        + ")"
+        for role, transitions in sorted(role_transitions.items())
+    ]
+    clamped_text = ", ".join(clamped_parts) if clamped_parts else "keine"
+    brackets_text = ", ".join(bracket_parts) if bracket_parts else "keine"
+    findings.append(
+        Finding(
+            severity=Severity.INFO,
+            check=CHECK_MODEL_RANGE_SUMMARY,
+            file=_PROJECT_CONFIG,
+            message=(
+                f"model_range aktiv (Preset '{preset_name}'): "
+                f"geklemmte Rollen: {clamped_text}; "
+                f"genutzte Klammern: {brackets_text}"
+            ),
+        )
+    )
+    return findings
+
+
 # ── per-provider check ──────────────────────────────────────────────────────
 
 def check_model_routing(
@@ -323,12 +533,17 @@ def check_model_routing(
         capabilities = {}
     prices = _load_prices(root)
 
-    for provider in _targeted_providers(config, provider_config):
+    targeted = _targeted_providers(config, provider_config)
+    for provider in targeted:
         findings.extend(
             _check_provider(
                 provider, config, provider_config, capabilities, prices
             )
         )
+    try:
+        findings.extend(_model_range_findings(config, targeted, root))
+    except Exception:  # noqa: BLE001 - malformed project data never raises
+        pass
     return findings
 
 

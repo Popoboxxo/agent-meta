@@ -113,7 +113,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-13-hacs-best-practice-676-plan.md](plans/2026-12-13-hacs-best-practice-676-plan.md) | HACS-Best-Practice-Lücken (#676) Implementation Plan | APPROVED (2026-12-13) | 2026-12-13 |
 | [plans/2026-12-13-merge-policy-783-plan.md](plans/2026-12-13-merge-policy-783-plan.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED; 4 Scheiben / 20 Tasks; Rev. 1) | 2026-12-13 |
 | [plans/2026-12-14-template-conformity-residual-885-plan.md](plans/2026-12-14-template-conformity-residual-885-plan.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED) | 2026-12-14 |
-| [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist APPROVED; Plan-Freigabe steht aus) | 2026-12-14 |
+| [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
 | [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist DRAFT; keine User-Freigabe für #957) | 2026-12-14 |
 | [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #958) | 2026-12-14 |
 
@@ -410,7 +410,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (9)
+## adr (10)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -423,6 +423,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0007-gemini-antigravity-surface-profiles.md](adr/0007-gemini-antigravity-surface-profiles.md) | ADR 0007: Gemini-/Antigravity-Surface-Profile per Config-Key, Default unverändert | Accepted | 2026-12-01 |
 | [adr/0008-opencode-v2-frontmatter-provenance.md](adr/0008-opencode-v2-frontmatter-provenance.md) | ADR 0008: OpenCode-v2-Frontmatter — Metadaten in den Provenance-Kommentar, surface-scoped gestrippt | Accepted | 2026-12-05 |
 | [adr/0009-domain-subfolders.md](adr/0009-domain-subfolders.md) | ADR 0009: Domänen-Unterordner in `agents/1-generic` — genau eine Ebene, global eindeutige Stems, Allowlist | Accepted | 2026-12-14 |
+| [adr/0010-model-range-tier-clamp.md](adr/0010-model-range-tier-clamp.md) | ADR 0010: `model_range` als Tier-Klemme — Projekt-Policy, Empfehlungstabelle, Klemmsemantik (P1–P5) | Accepted | 2026-12-14 |
 
 ## reviews (26)
 

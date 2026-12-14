@@ -3,6 +3,26 @@
 ## [Unreleased]
 
 ### Added
+- **Opt-in `model_range`: tier clamp per task size (#960).** A new optional
+  top-level `model_range` block in `.meta-config/project.yaml` (mirrored as
+  shape in `config/project-config.schema.json`) maps a task size (`S`/`M`/`L`/`XL`)
+  to a tier bracket `{min, max}` and clamps the resolved role tier into it at
+  sync time in `_resolve_model_raw` (`scripts/lib/tier_mapping.py`:
+  `tier_rank`, `clamp_tier_to_range`, `normalize_bracket_to_preset`,
+  `MODEL_RANGE_DEFAULT`). Project policy only, no role default: without the key
+  the model resolution is unchanged (AC-1, Rev. 3) — the only unconditional
+  deltas are the orchestrator §4 paragraph and the template version 8.19.0.
+  Brackets are normalized inward against the active preset; an empty bracket
+  skips the clamp. Explicit overrides (`model-override-all`,
+  `model-inherit-main-chat`, `model-overrides`, `tier-overrides`, `ignore-tiers`)
+  win, and a per-task `payload.tier_override` still wins inside the bracket
+  (audited). `_validate_model_range` in `scripts/lib/config.py` hard-rejects
+  invalid blocks with five ERROR codes (`model-range.invalid`,
+  `model-range.size-unknown`, `model-range.tier-unknown`,
+  `model-range.min-above-max`, `model-range.non-monotone`); the consistency
+  scanner adds three WARNING/INFO findings (`model-range.preset-gap`,
+  `model-range.inert`, `model-range.summary`). ADR:
+  `docs/adr/0010-model-range-tier-clamp.md` (Refs #960 — issue stays open).
 - **Domain subfolders for role templates — capability without migration (#820).**
   `scripts/lib/discovery.py` is the one role-discovery source (`iter_role_templates`,
   `find_duplicate_stems`, `find_depth_violations`, `load_domains`,

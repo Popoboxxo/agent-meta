@@ -15,6 +15,7 @@ klasse: "L — model_range quer durch Config, Schema, Orchestrator"
 # model_range — Spec (Issue #960, Phase H Task 16)
 
 > Status: APPROVED (Nutzergo 22.11 — Spezifikation auf Basis des freigegebenen Phasenplans 2026-11-11-phase-h-context-eval.md nachgetragen, keine neue Entscheidung)
+> Rev. 3 (2026-12-14): AC-1 präzisiert (User-Entscheidung Option A) — §4-Absatz + Template-Versionszeile sind als einzige zulässige Deltas benannt; keine anderen ACs umnummeriert, P1–P5 unverändert.
 > Datum: 2026-11-22 | Ist-Anker: Arbeitsstand `chore/phase-h-bundle @ 87564958` (Plan-Anker `origin/main 9aa0e0c0`, Review 2026-11-11) | Plan: `docs/superpowers/plans/2026-11-11-phase-h-context-eval.md` Task 16 (Z. 336-345), Plan-Review Z. 757
 > Issue: #960 (Klasse L, Gate Task 16). Diese Spec wurde nachgetragen; die Implementierung entsteht erst in einem Folgeplan (Plan-Task-16-Ziel: "Folgeplan danach").
 
@@ -95,7 +96,7 @@ Alle Anker gegen den Arbeitsstand `chore/phase-h-bundle @ 87564958` neu gemessen
 
 Die ACs stammen aus Plan-Task-16-Step-2 (Mapping, Klammerung, `tier_override`-Interaktion, Schema `min <= max`, Opt-in-Rückwärtskompatibilität).Der Issue-Text war im Checkout **nicht** verfügbar (siehe Offene Fragen); der exakte AC-Wortlaut und konkrete Werte sind im Folgeplan aus #960 nachzuziehen. Jede AC nennt ihre IC-Zuordnung.
 
-1. **Opt-in / Rückwärtskompatibilität** (→ IC-1..IC-6). Given ein Projekt ohne jeden `model_range`-Schlüssel (Stand `87564958`), When `python3 scripts/sync.py --validate` läuft und ein Sync-Render erfolgt, Then bleibt das Ergebnis byte-identisch zum aktuellen Stand und es treten keine neuen Validierungsfehler auf.
+1. **Opt-in / Rückwärtskompatibilität** (→ IC-1..IC-6). Given ein Projekt ohne jeden `model_range`-Schlüssel (Stand `87564958`), When `python3 scripts/sync.py --validate` läuft und ein Sync-Render erfolgt, Then entsteht keine **`model_range`-bedingte** Änderung. Zulässig sind ausschließlich der dokumentierende §4-Absatz im Orchestrator (`agents/1-generic/orchestrator.md`) und die daraus folgende Template-Versionszeile (`conventions`-Pflicht, `8.18.0` → `8.19.0`); jede weitere Abweichung in Render-Zielen ist ein Fehler. Es treten keine neuen Validierungsfehler auf.
 2. **Schema `min <= max`** (→ IC-2, IC-3). Given eine `model_range`-Klammer, bei der für eine Größe der `min`-Tier im `_TIER_SEQUENCE`-Rang über dem `max`-Tier liegt, When die Validierung läuft, Then wird sie mit einem die Größe benennenden Fehler abgelehnt; bei `min == max` wird sie akzeptiert.
 3. **Monotone Abbildung** (→ IC-1, IC-2, IC-3). Given die konfigurierten Klammern für S, M, L, XL, When ihre Tier-Ränge verglichen werden, Then gilt `rank(min_S) ≤ rank(min_M) ≤ rank(min_L) ≤ rank(min_XL)` und `rank(max_S) ≤ rank(max_M) ≤ rank(max_L) ≤ rank(max_XL)`. Konkrete Tier-Werte sind hier bewusst nicht festgelegt.
 4. **`tier_override`-Vorrang** (→ IC-3, IC-4). Given für eine Rolle ist `payload.tier_override` oder `tier-overrides`/`model-override-all` gesetzt, When die Modellauflösung erfolgt, Then gewinnt der explizite Override gegenüber einem aus `model_range` abgeleiteten Tier; die bestehende Reihenfolge (`:391-404`) bleibt erhalten.

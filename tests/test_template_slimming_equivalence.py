@@ -458,6 +458,19 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   weakened. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest follow (diff manifest
   entry in ``tests/fixtures/slimming-golden/README.md``).
 
+* Issue #960 (model range, S3-T1): the orchestrator template documents the §4
+  tier bracket as one unconditional paragraph (``Model range (Taskgröße →
+  Tier-Klammer)``) and bumps the version (8.18.0 -> 8.19.0, Minor). One golden
+  changed: ``orchestrator.md`` -- the two frontmatter pins plus exactly that
+  paragraph. ``compact-golden`` and the three equality-compared
+  topology-orchestrator goldens were re-pinned for the same template change; the
+  masked-baseline topology fixtures keep their frozen pins and strip the
+  paragraph as a post-baseline deviation (``_UNCONDITIONAL_AFTER_BASELINE_960``).
+  ``_GOLDEN_ROLE_COUNT`` (58) and the normalization table are unchanged. No
+  assertion or whitelist was weakened. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4
+  digest were rebaselined with the same reason (diff manifest entry in
+  ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

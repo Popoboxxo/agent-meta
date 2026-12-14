@@ -4,6 +4,12 @@
 # `handoff.output-not-consumed` only for a handoff carrying this data flag
 # (never for a role allowlist in code, issue #1031); every other producer must
 # still be consumed by one of its declared `target_roles`.
+#
+# `model_range` is project policy, not a role default (SPEC-model-range-960,
+# plan decision P1): it lives top-level in the project config
+# (`.meta-config/project.yaml`, schema property `model_range`). Do NOT add an
+# active `model_range` key here — AC-1 requires byte-identical output for
+# projects that do not opt in.
 roles:
   orchestrator:
     model: balanced
