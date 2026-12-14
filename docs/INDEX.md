@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-14 — 611 Dateien unter `docs/`, davon 551 Markdown-Dateien.
+- Stand: 2026-12-14 — 612 Dateien unter `docs/`, davon 552 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -430,7 +430,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0009-domain-subfolders.md](adr/0009-domain-subfolders.md) | ADR 0009: Domänen-Unterordner in `agents/1-generic` — genau eine Ebene, global eindeutige Stems, Allowlist | Accepted | 2026-12-14 |
 | [adr/0010-model-range-tier-clamp.md](adr/0010-model-range-tier-clamp.md) | ADR 0010: `model_range` als Tier-Klemme — Projekt-Policy, Empfehlungstabelle, Klemmsemantik (P1–P5) | Accepted | 2026-12-14 |
 
-## reviews (26)
+## reviews (27)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -460,6 +460,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/2026-12-05-opencode-v2-frontmatter-spec-review.md](reviews/2026-12-05-opencode-v2-frontmatter-spec-review.md) | Review — OpenCode-V2-Frontmatter-Shape & Metadaten-Provenance (#1464) — Spec | — | 2026-12-05 |
 | [reviews/spec-review-foreign-frontmatter-allowlists.md](reviews/spec-review-foreign-frontmatter-allowlists.md) | Spec-Review — Fremd-Frontmatter-Allowlists für Claude/OpenCode (#1429) | — | 2026-12-05 |
 | [reviews/concept-review-merge-policy-783-2026-12-13.md](reviews/concept-review-merge-policy-783-2026-12-13.md) | Concept Review — Merge-Policy #783 (Spec `2026-12-13-merge-policy-783-spec.md`) | — | 2026-12-14 |
+| [reviews/concept-review-hermes-plugin-provider-2026-12-14.md](reviews/concept-review-hermes-plugin-provider-2026-12-14.md) | Concept Review — Hermes Plugin + Provider Target + Fleet (`2026-12-14-hermes-plugin-and-provider-concept.md`) | CHANGES_REQUESTED | 2026-12-14 |
 
 ## guides (34)
 
@@ -533,13 +534,14 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [api/viz-api.md](api/viz-api.md) | Viz-Report API-Dokumentation | — | — |
 | [api/viz-event-schema.md](api/viz-event-schema.md) | Viz-Event-Schema | — | — |
 
-## concepts (41)
+## concepts (42)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [concepts/2026-08-18-convention-profiles.md](concepts/2026-08-18-convention-profiles.md) | Konzept: Konfigurierbare Namens-/Versionierungs-Konventionen ("Convention Profiles") | Draft für Review-Stufe. Kein REQ-ID vergeben — Ideation-Phas… | 2026-08-18 |
 | [concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md](concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md) | Domain-Cluster und Familien-Layer (#877) — Concept | PROPOSED | 2026-12-14 |
 | [concepts/2026-12-14-project-roles-958-concept.md](concepts/2026-12-14-project-roles-958-concept.md) | Projektlokale Rollen (#958) — Concept | PROPOSED | 2026-12-14 |
+| [concepts/2026-12-14-hermes-plugin-and-provider-concept.md](concepts/2026-12-14-hermes-plugin-and-provider-concept.md) | agent-meta Hermes-Plugin + Hermes-Provider-Ausbau inkl. Fleet-Anbindung — Concept | PROPOSED | 2026-12-14 |
 | [concepts/cross-cutting-findings-778.md](concepts/cross-cutting-findings-778.md) | Konzept: Cross-cutting Role Findings (#778) — Dispositionen | APPROVED (Nutzergo 22.11 — Konzept auf Basis des freigegebenen Phasenplans 2026-11-11-phase-h-context-eval.md nachgetra… | 2026-11-11 |
 | [concepts/evidence-discipline-1014.md](concepts/evidence-discipline-1014.md) | Konzept: Evidence Discipline (#1014) — Muster, Dedupe und Abgrenzung | APPROVED (Nutzergo 22.11 — Konzept auf Basis des freigegebenen Phasenplans `2026-11-11-phase-h-context-eval.md` (Task 0… | 2026-11-11 |
 | [concepts/a2a-handoff-protocol.md](concepts/a2a-handoff-protocol.md) | A2A-Handoff-Protokoll — Implementationsnahe Konzeptschärfung | Konzept v2.1 — Implementation-nah, entschlackt | — |
