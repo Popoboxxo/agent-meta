@@ -396,12 +396,6 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
                 agent_meta_root, test_repo_path, config, log, dry_run,
                 provider, provider_config,
             )
-        # Issue #1535: same capability-gated plugin-manifest export as the
-        # production stage (default off -> no output change).
-        sync_plugin_export(
-            test_repo_path, config, pc, caps, log, dry_run,
-            agent_meta_root=agent_meta_root,
-        )
         if provider_runtime_gate_tier(pc, caps) == "permission":
             sync_runtime_gate(
                 test_repo_path, config, provider, provider_config,
@@ -475,6 +469,13 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
         sync_external_skills_for_provider(agent_meta_root, test_repo_path, config, test_variables,
                                           log, dry_run, provider, provider_config,
                                           active_set=active_set)
+        # Issue #1535: same capability-gated plugin export as the production
+        # stage, in the same order -- after every skills_dir writer of this
+        # provider (default off -> no output change).
+        sync_plugin_export(
+            test_repo_path, config, pc, caps, log, dry_run,
+            agent_meta_root=agent_meta_root,
+        )
 
     # Errors recorded by THIS run (SR-A-24). The test repo's sync.log is a
     # leftover of an earlier run: reading it made a fixed problem fail

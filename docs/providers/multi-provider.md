@@ -231,8 +231,12 @@ Konvention im Repo, nicht dieses Harness-Gate.
 > Capability-Flag gesetzt ist (`hook-session-start`, `hook-stop`, `hook-pre-invocation`,
 > `hook-post-invocation`); der Adapter übersetzt Stop-Block → `decision: continue` und
 > SessionStart-Kontext → `injectSteps`. Weitere Opt-in-Flags:
-> `antigravity-plugin-export` (verwaltetes, manifest-only
-> `.agents/plugins/<slug>/plugin.json`, wirksam nur im Profil `antigravity`) und
+> `antigravity-plugin-export` (verwaltetes `.agents/plugins/<slug>/`, wirksam nur im
+> Profil `antigravity`; `plugin.json` plus opt-in `antigravity-plugin-skills` für
+> `skills/**` und `antigravity-plugin-mcp` für `mcp_config.json`; Rules, Hooks und
+> Agents bleiben bewusst ungebündelt: doppelte Injektion/Ausführung bzw.
+> undokumentierte Konfliktpriorität; Doku: https://antigravity.google/docs/plugins,
+> https://antigravity.google/docs/build-plugins, abgerufen 2026-12-13) sowie
 > `antigravity-agent-main-agent`,
 > `antigravity-agent-subagent`, `antigravity-agent-command-execution-policy`
 > (`mainAgent`/`subagent`/`commandExecutionPolicy` aus

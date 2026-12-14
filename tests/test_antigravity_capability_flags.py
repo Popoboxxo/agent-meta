@@ -6,10 +6,11 @@ default sync output stays byte-identical.
 
 Contract under test:
 
-1. Data invariant: every registered provider declares all seven new flags
+1. Data invariant: every registered provider declares all nine new flags
    explicitly as booleans and every one defaults to ``false`` (opt-in).
 2. Documentation: each flag's capability-header group records its doc URL and
-   the retrieval date (2026-11-30).
+   the retrieval date (2026-11-30 for the first batch, 2026-12-13 for the
+   plugin components).
 3. Strict reading: only a real bool ``true`` enables a flag.
 4. Provider-agnostic: the modules that consume the flags never compare against
    a registered provider name (the behaviour hangs off capability data).
@@ -46,9 +47,19 @@ FLAG_DOC_URLS: dict[str, tuple[str, ...]] = {
     "hook-pre-invocation": (_AGY_HOOKS,),
     "hook-post-invocation": (_AGY_HOOKS,),
     "antigravity-plugin-export": (_AGY_PLUGINS, _AGY_BUILD_PLUGINS),
+    "antigravity-plugin-skills": (_AGY_PLUGINS, _AGY_BUILD_PLUGINS),
+    "antigravity-plugin-mcp": (_AGY_PLUGINS, _AGY_BUILD_PLUGINS),
     "antigravity-agent-main-agent": (_AGY_SUBAGENTS,),
     "antigravity-agent-subagent": (_AGY_SUBAGENTS,),
     "antigravity-agent-command-execution-policy": (_AGY_SUBAGENTS,),
+}
+
+#: Retrieval date per flag: the first #1535 batch was documented 2026-11-30,
+#: the plugin components later on 2026-12-13.
+DEFAULT_RETRIEVED = "2026-11-30"
+FLAG_RETRIEVED: dict[str, str] = {
+    "antigravity-plugin-skills": "2026-12-13",
+    "antigravity-plugin-mcp": "2026-12-13",
 }
 
 ALL_FLAGS = tuple(FLAG_DOC_URLS)
@@ -72,7 +83,7 @@ def _providers() -> dict:
 
 
 def test_every_registered_provider_declares_every_flag():
-    """Every provider carries all seven flags explicitly, bool, default false."""
+    """Every provider carries all nine flags explicitly, bool, default false."""
     providers = _providers()
     assert providers, "sanity: no providers in provider-capabilities.yaml"
     for name, caps in providers.items():
@@ -91,7 +102,12 @@ def test_flags_document_their_doc_url_and_retrieval_date():
     """AC-1535-1: every flag records the doc URL and the retrieval date."""
     header = _CAPABILITIES.read_text(encoding="utf-8").split("capabilities:", 1)[0]
     for flag, urls in FLAG_DOC_URLS.items():
-        assert_flag_documented(header, flag, urls)
+        assert_flag_documented(
+            header,
+            flag,
+            urls,
+            retrieved=FLAG_RETRIEVED.get(flag, DEFAULT_RETRIEVED),
+        )
 
 
 # --- 3. strict reading -----------------------------------------------------

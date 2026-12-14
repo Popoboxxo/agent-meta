@@ -5765,10 +5765,15 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # recomputed from the fixture bytes with `_fixture_tree_sha256`; compact-golden
 # is unchanged. Logs: tests/test_ac01_render_identity.py and
 # tests/test_template_slimming_equivalence.py.
+# Release 2.0.0-beta.17 (VERSION bump 2.0.0-beta.16 -> 2.0.0-beta.17, #1535
+# plugin components): compact-golden re-pinned (92d3d607.. -> dfd2b2cf..) because
+# the compact gate-card header carries the version line; ac01-baseline and
+# slimming-golden are unchanged. Recomputed from the fixture bytes with
+# `_fixture_tree_sha256`. Log: tests/test_gate_card_compact.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "b23c148b5e5f48c36e9a447d057b420d15ef755f9a3762d86e7a7592432c9f68",
+    "ac01-baseline": "465d275c8144229ca24647878df7659fbe9980f279444c93471fc4f7c4a6938f",
     "slimming-golden": "0d9c99df74b27efa88a3fb0a89473f13532283f0500aca67ae932de96d79b977",
-    "compact-golden": "a84a8f282c984ba45feebe4e8d3c4d5896bded3b23573a8dcbe672b88541e273",
+    "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }
 
 

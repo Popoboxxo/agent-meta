@@ -313,6 +313,22 @@
 # Doc: https://antigravity.google/docs/plugins and
 #      https://antigravity.google/docs/build-plugins (retrieved 2026-11-30).
 #
+# plugin components (2 flags): opt-in bundling of workspace artifacts into the
+# exported plugin directory (`.agents/plugins/<project-slug>/`). Both flags are
+# inert without `antigravity-plugin-export`: a component flag that is true while
+# the export flag is false only warns and rolls back. The harness namespaces
+# bundled components (`<plugin>:<skill>`, `<plugin-name>_<server-key>`), so they
+# are additive instead of a second activation:
+#   antigravity-plugin-skills -- copy the workspace skills_dir tree into
+#     `skills/<name>/` (multi-file skills included, symlinks skipped). Rules,
+#     hooks and agents stay unbundled: the harness loads every rule it finds and
+#     runs plugin hooks in addition to workspace hooks (double injection /
+#     execution), and agent name-conflict precedence is undocumented.
+#   antigravity-plugin-mcp -- write `mcp_config.json` carrying only the
+#     `mcpServers` object of the committed MCP config (no other settings); an
+#     empty or unreadable source writes nothing.
+# Doc: https://antigravity.google/docs/plugins and https://antigravity.google/docs/build-plugins (retrieved 2026-12-13).
+#
 # subagent frontmatter (3 fields): extra agent frontmatter from
 # provider-options.<P>.subagent-fields.<role>, emitted only on a surface whose
 # agent-transform declares `antigravity-frontmatter` (the antigravity
@@ -326,7 +342,7 @@
 #     off|auto|eager|sandbox` (harness default sandbox).
 # Doc: https://antigravity.google/docs/subagents (retrieved 2026-11-30).
 #
-# Every registered provider MUST carry all seven new keys explicitly as
+# Every registered provider MUST carry all nine new keys explicitly as
 # booleans; an absent key resolves fail-safe to false (same pattern as
 # ask_user_tool).
 #
@@ -417,6 +433,8 @@ capabilities:
     hook-pre-invocation: false  # issue #1535: no Antigravity surface
     hook-post-invocation: false  # issue #1535: no Antigravity surface
     antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-skills: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-mcp: false  # issue #1535: no Antigravity surface
     antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
     antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
     antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
@@ -534,6 +552,8 @@ capabilities:
     hook-pre-invocation: false  # issue #1535: no Antigravity surface
     hook-post-invocation: false  # issue #1535: no Antigravity surface
     antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-skills: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-mcp: false  # issue #1535: no Antigravity surface
     antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
     antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
     antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
@@ -667,6 +687,8 @@ capabilities:
     hook-pre-invocation: false  # issue #1535: register PreInvocation; opt-in
     hook-post-invocation: false  # issue #1535: register PostInvocation; opt-in
     antigravity-plugin-export: false  # issue #1535: export the managed plugin.json; opt-in
+    antigravity-plugin-skills: false  # issue #1535: bundle workspace skills into the plugin; opt-in
+    antigravity-plugin-mcp: false  # issue #1535: bundle workspace MCP servers into the plugin; opt-in
     antigravity-agent-main-agent: false  # issue #1535: emit mainAgent frontmatter; opt-in
     antigravity-agent-subagent: false  # issue #1535: emit subagent frontmatter; opt-in
     antigravity-agent-command-execution-policy: false  # issue #1535: emit commandExecutionPolicy frontmatter; opt-in
@@ -819,6 +841,8 @@ capabilities:
     hook-pre-invocation: false  # issue #1535: no Antigravity surface
     hook-post-invocation: false  # issue #1535: no Antigravity surface
     antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-skills: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-mcp: false  # issue #1535: no Antigravity surface
     antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
     antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
     antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
@@ -929,6 +953,8 @@ capabilities:
     hook-pre-invocation: false  # issue #1535: no Antigravity surface
     hook-post-invocation: false  # issue #1535: no Antigravity surface
     antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-skills: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-mcp: false  # issue #1535: no Antigravity surface
     antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
     antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
     antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
@@ -1047,6 +1073,8 @@ capabilities:
     hook-pre-invocation: false  # issue #1535: no Antigravity surface
     hook-post-invocation: false  # issue #1535: no Antigravity surface
     antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-skills: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-mcp: false  # issue #1535: no Antigravity surface
     antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
     antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
     antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
@@ -1179,6 +1207,8 @@ capabilities:
     hook-pre-invocation: false  # issue #1535: no Antigravity surface
     hook-post-invocation: false  # issue #1535: no Antigravity surface
     antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-skills: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-mcp: false  # issue #1535: no Antigravity surface
     antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
     antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
     antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
@@ -1301,6 +1331,8 @@ capabilities:
     hook-pre-invocation: false  # issue #1535: no Antigravity surface
     hook-post-invocation: false  # issue #1535: no Antigravity surface
     antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-skills: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-mcp: false  # issue #1535: no Antigravity surface
     antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
     antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
     antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
@@ -1419,6 +1451,8 @@ capabilities:
     hook-pre-invocation: false  # issue #1535: no Antigravity surface
     hook-post-invocation: false  # issue #1535: no Antigravity surface
     antigravity-plugin-export: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-skills: false  # issue #1535: no Antigravity surface
+    antigravity-plugin-mcp: false  # issue #1535: no Antigravity surface
     antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
     antigravity-agent-subagent: false  # issue #1535: no Antigravity surface
     antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
