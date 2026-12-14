@@ -6,6 +6,10 @@ AC-1: a config key makes an Edit-only role eligible without touching agents/.
 Both functions under test expect the NORMALIZED map ``{role: "direct"}``
 (T2/K-8), not the config-object form. The grant only ever escalates
 (``delegate``/``notify`` -> ``direct``, D17); it never downgrades.
+
+#820 (K6): the role inventory this module iterates is derived from
+``discovery.iter_role_templates`` -- the one discovery source -- instead of a
+flat ``agents/1-generic/*.md`` glob, which could not see a domain folder.
 """
 
 from __future__ import annotations
@@ -21,7 +25,8 @@ from lib.auto_commit import (  # noqa: E402
     is_role_eligible,
     role_commit_authority,
 )
-from lib.frontmatter import _parse_frontmatter_yaml  # noqa: E402
+from lib.discovery import iter_role_templates  # noqa: E402
+from lib.frontmatter import WRAPPER_TEMPLATES, _parse_frontmatter_yaml  # noqa: E402
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -34,11 +39,23 @@ def _effective(role: str, platform=None, authority_overrides=None) -> str:
     return effective_commit_authority(role, _REPO_ROOT, platform, authority_overrides)
 
 
-_GENERIC_DIR = _REPO_ROOT / "agents" / "1-generic"
-_EXCLUDED = {"_README.md", "_reference-agent.md", "_wf-orchestrator-reference.md"}
-_DEPLOYABLE = sorted(
-    path.stem for path in _GENERIC_DIR.glob("*.md") if path.name not in _EXCLUDED
-)
+def _deployable_roles(agent_meta_root: Path) -> list[str]:
+    """Role templates below ``agent_meta_root``, derived via discovery (#820 K6).
+
+    The retired pin globbed ``agents/1-generic/*.md`` and went blind the moment
+    a role moved into a domain folder. ``iter_role_templates`` is the one
+    discovery source (flat + one domain level) and still excludes the
+    ``_``-prefixed reserved files (``include_reserved=False``).
+    """
+    return sorted(template.role for template in iter_role_templates(agent_meta_root))
+
+
+_DEPLOYABLE = _deployable_roles(_REPO_ROOT)
+# Two different counts, both measured on this repository (#820 K6): 98 role
+# templates, 97 roles. ``provider-expert`` is a WRAPPER_TEMPLATE
+# (frontmatter.WRAPPER_TEMPLATES) -- base-only material never instantiated as
+# a role, so it stays in the template loop but not in the role count.
+_DEPLOYABLE_ROLES = [role for role in _DEPLOYABLE if role not in WRAPPER_TEMPLATES]
 
 
 def test_notify_role_escalates_to_direct():
@@ -51,6 +68,7 @@ def test_delegate_role_escalates_to_direct():
 
 def test_no_override_is_identity():
     assert len(_DEPLOYABLE) == 98
+    assert len(_DEPLOYABLE_ROLES) == 97
     for role in _DEPLOYABLE:
         derived = role_commit_authority(role, _REPO_ROOT)
         assert _effective(role) == derived, role
@@ -90,6 +108,74 @@ def test_is_role_eligible_matches_effective_authority():
         assert with_grant == (_effective(role, None, granted) == AUTHORITY_DIRECT), role
         assert is_role_eligible(role, _REPO_ROOT, None, None) == without, role
         assert is_role_eligible(role, _REPO_ROOT, None, granted) == with_grant, role
+
+
+# --------------------------------------------------------------------------- #
+# #820 K6: domain subfolders -- the authority path via the discovery helper    #
+# --------------------------------------------------------------------------- #
+
+_FLAT_TEMPLATE = """---
+name: template-flat-fixture
+version: 1.0.0
+description: Flat role fixture for the domain-subfolder path resolution.
+tools: [Read, Write, Edit, Bash]
+---
+Body.
+"""
+
+_DOMAIN_TEMPLATE = """---
+name: template-domain-fixture
+version: 1.0.0
+description: Domain role fixture for the domain-subfolder path resolution.
+tools: [Read, Write, Edit]
+---
+Body.
+"""
+
+
+def _write_template(agent_meta_root: Path, rel: str, text: str) -> Path:
+    """Write one fixture template below ``agents/1-generic``."""
+    path = agent_meta_root / "agents" / "1-generic" / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_domain_role_resolves_its_commit_authority(tmp_path):
+    """A role in ``agents/1-generic/<domain>/`` is visible to the authority."""
+    _write_template(tmp_path, "flat-fixture.md", _FLAT_TEMPLATE)
+    _write_template(tmp_path, "knowledge/domain-fixture.md", _DOMAIN_TEMPLATE)
+
+    # Domain template: Edit/Write without Bash/spawn => notify, not none.
+    assert role_commit_authority("domain-fixture", tmp_path) == "notify"
+    # Flat template: unchanged resolution (byte-identical behavior).
+    assert role_commit_authority("flat-fixture", tmp_path) == "direct"
+    # Unknown roles still fail closed instead of raising.
+    assert role_commit_authority("no-such-role", tmp_path) == "none"
+
+
+def test_domain_role_is_counted_by_the_pin_derivation(tmp_path):
+    """The pin counts domain roles where the retired flat glob saw none."""
+    _write_template(tmp_path, "flat-fixture.md", _FLAT_TEMPLATE)
+    _write_template(tmp_path, "knowledge/domain-fixture.md", _DOMAIN_TEMPLATE)
+
+    assert _deployable_roles(tmp_path) == ["domain-fixture", "flat-fixture"]
+    # What the retired `glob("*.md")` would have counted: one.
+    flat_glob = sorted(
+        path.stem
+        for path in (tmp_path / "agents" / "1-generic").glob("*.md")
+        if not path.name.startswith("_")
+    )
+    assert flat_glob == ["flat-fixture"]
+
+
+def test_flat_template_wins_over_a_domain_duplicate(tmp_path):
+    """Flat-first resolution is the helper's contract, not a second resolver."""
+    _write_template(tmp_path, "shared-fixture.md", _FLAT_TEMPLATE)
+    _write_template(tmp_path, "knowledge/shared-fixture.md", _DOMAIN_TEMPLATE)
+
+    # The flat template wins (Bash => direct), matching collect_sources.
+    assert role_commit_authority("shared-fixture", tmp_path) == "direct"
 
 
 # --------------------------------------------------------------------------- #

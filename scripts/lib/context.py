@@ -3720,7 +3720,7 @@ def sync_prompts_for_continue(
     Works with any local LLM — no tool calling required.
     Slash-commands: /developer, /git, /orchestrator, ...
     """
-    from .agent_sync import compose_agent
+    from .agent_sync import _source_label, compose_agent
     from .frontmatter import (
         AGENTS_DIR,
         _strip_frontmatter,
@@ -3807,15 +3807,19 @@ def sync_prompts_for_continue(
         )
         final = fm + body
 
-        layer = source_path.parts[-2]
+        # Provenance label for the log only (no rendered artifact carries it).
+        # The shared derivation keeps a domain role at its layer
+        # (``1-generic/<domain>/<role>.md``) instead of reporting the domain
+        # folder as the layer (#820 D12).
+        source_label = _source_label(source_path, agent_meta_root)
         rel_out = str(target_path.relative_to(project_root))
         # Route through write_checked so an unchanged prompt is a no-op
         # (log.skip) instead of an unconditional WRITE action. Without this,
         # `sync.py --check` reported drift forever on a converged tree
         # (issue #802): the byte-identical content was still logged as pending.
-        if write_checked(target_path, final, log, f"{layer}/{source_path.name}",
+        if write_checked(target_path, final, log, source_label,
                          dry_run=dry_run):
-            log.action("WRITE", rel_out, f"{layer}/{source_path.name} [prompt/{prompt_mode}]")
+            log.action("WRITE", rel_out, f"{source_label} [prompt/{prompt_mode}]")
         else:
             log.note_unchanged(rel_out)
 

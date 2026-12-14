@@ -22,6 +22,7 @@ from .config_audit_apply import apply_audit  # noqa: F401 -- re-exported, see be
 from .config_audit_providers import find_missing_providers
 from .config_audit_types import AuditIssue, AuditReport  # noqa: F401 -- re-exported for API compat
 from .context_profile import VALID_PROFILES
+from .discovery import iter_role_templates, resolve_extends_path, role_path
 from .frontmatter import WRAPPER_TEMPLATES, parse_frontmatter_file
 from .io import load_yaml_file
 from .providers import (
@@ -33,11 +34,13 @@ from .reflection import load_reflection_pairs, resolve_stage_loop
 from .roles import load_roles_config
 
 
-# Matches a `based-on:` frontmatter value, e.g. ``1-generic/developer.md@3.1.1``.
-# Captures the generic template stem (group "stem") and the pinned version
-# (group "version").
+# Matches a `based-on:` frontmatter value, e.g. ``1-generic/developer.md@3.1.1``
+# or its domain-scoped form ``1-generic/knowledge/knowledge-ingestor.md@2.1.0``
+# (#820 IC-4). Group "path" is ``<stem>`` or ``<domain>/<stem>``; the stem is
+# derived with :func:`_stem_of`. The flat form matches byte-identically to the
+# pre-#820 pattern, so every existing pin keeps its meaning.
 _BASED_ON_RE = re.compile(
-    r"^1-generic/(?P<stem>[A-Za-z0-9_-]+)\.md@(?P<version>[\w.\-]+)$"
+    r"^1-generic/(?P<path>(?:[A-Za-z0-9_-]+/)?[A-Za-z0-9_-]+)\.md@(?P<version>[\w.\-]+)$"
 )
 
 # Leading integer run of a semver-ish string, e.g. "4" from "4.0.1" or
@@ -66,9 +69,38 @@ _STANDALONE_TAG_RE = re.compile(r"^(</?)([A-Za-z][A-Za-z0-9_-]*)>$")
 # callers import them from this module.
 
 
+def _stem_of(match: re.Match) -> str:
+    """Return the generic template stem of a ``based-on`` match.
+
+    ``path`` is ``<stem>`` or ``<domain>/<stem>``; the role identity is the
+    file stem, so the domain prefix is dropped (IC-3/#820).
+    """
+    return match.group("path").rsplit("/", 1)[-1]
+
+
 def _template_path_for_role(agent_meta_root: Path, role: str) -> Path:
-    """Return the expected generic template path for a role name."""
-    return agent_meta_root / "agents" / "1-generic" / f"{role}.md"
+    """Return the expected generic template path for a role name.
+
+    Resolution goes through :func:`discovery.role_path` so a domain-scoped
+    role (``knowledge/knowledge-ingestor``) resolves to
+    ``agents/1-generic/<domain>/<role>.md`` instead of being reported as
+    "no template" (#820 IC-8). When nothing resolves, the candidate path the
+    caller asked for is returned for the ``.exists()`` check and the finding
+    detail (unchanged behaviour for flat, unknown role names).
+    """
+    try:
+        found = role_path(agent_meta_root, role)
+    except ValueError:
+        # Not a valid role id (e.g. legacy free-form entry): keep the historic
+        # flat candidate instead of failing the whole audit.
+        found = None
+    if found is not None:
+        return found
+    domain, _, stem = role.rpartition("/")
+    generic_dir = agent_meta_root / "agents" / "1-generic"
+    if domain:
+        return generic_dir / domain / f"{stem}.md"
+    return generic_dir / f"{stem}.md"
 
 
 # WRAPPER_TEMPLATES (generic templates intentionally never instantiated as a
@@ -187,13 +219,21 @@ def _find_tool_privilege_mismatch(path: Path, agent_meta_root: Path) -> str | No
 
 
 def _collect_template_files(agent_meta_root: Path) -> list[Path]:
-    """Return all agent template Markdown files (1-generic + 2-platform)."""
-    files: list[Path] = []
-    for subdir in ("1-generic", "2-platform"):
-        directory = agent_meta_root / "agents" / subdir
-        if directory.is_dir():
-            files.extend(sorted(directory.glob("*.md")))
-    return files
+    """Return all agent template Markdown files (1-generic + 2-platform).
+
+    The 1-generic part comes from :func:`discovery.iter_role_templates` — the
+    single discovery source — so domain-scoped templates
+    (``1-generic/<domain>/<role>.md``) are scanned instead of being invisible
+    to the integrity checks (#820 IC-8). ``include_reserved=True`` preserves
+    the historic scope: ``_``-prefixed partials were always scanned here.
+    """
+    files = [
+        template.path
+        for template in iter_role_templates(agent_meta_root, include_reserved=True)
+    ]
+    # 2-platform stays a flat glob: overrides are never domain-scoped.
+    platform_files = sorted((agent_meta_root / "agents" / "2-platform").glob("*.md"))
+    return files + platform_files
 
 
 def _collect_pipeline_role_refs(config: dict, reflection_pairs: list | None = None) -> set[str]:
@@ -253,8 +293,15 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
         * ``orphaned_pipelines`` (warning): a quality pipeline references a role
           that is not part of the project's ``roles`` list.
         * ``stale_platform_overrides`` (warning): a 2-platform override's
-          ``based-on: "1-generic/<role>.md@<version>"`` pin has fallen 1+
-          major versions behind the current generic template (issue #560).
+          ``based-on: "1-generic/[<domain>/]<role>.md@<version>"`` pin has
+          fallen 1+ major versions behind the current generic template
+          (issue #560).
+        * ``based-on.unresolved`` (warning): a syntactically valid ``based-on:``
+          pin names a generic template that does not exist (#820 IC-4) — e.g.
+          a renamed base or a domain subpath with no file behind it.
+        * ``based-on.invalid`` (warning): a ``based-on:`` value matches none of
+          the accepted pin forms (#820 IC-4), e.g. no ``1-generic/`` prefix or
+          no ``@<version>``.
         * ``unpaired_closing_tags`` (error): a template has a standalone
           closing tag (e.g. ``</output>``) with no matching opening tag
           anywhere in the file (issue #567).
@@ -289,7 +336,6 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
     project_roles_set = set(project_roles)
 
     role_defaults = set(load_roles_config(agent_meta_root)["roles"].keys())
-    generic_dir = agent_meta_root / "agents" / "1-generic"
 
     # Roles produced by a 2-platform override via ``based-on:`` (e.g. the five
     # provider-expert instances). They have no own 1-generic template by design
@@ -325,21 +371,23 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
             )
 
     # --- 2. templates_without_default --------------------------------------
-    if generic_dir.is_dir():
-        for template in sorted(generic_dir.glob("*.md")):
-            if not _is_role_template(template):
-                continue
-            role_name = template.stem
-            if role_name not in role_defaults:
-                report.add(
-                    category="templates_without_default",
-                    severity="info",
-                    role=role_name,
-                    message=(
-                        f"Template '{role_name}' has no entry in role-defaults.yaml"
-                    ),
-                    detail=str(template),
-                )
+    # Inventory via the discovery helper, so domain-scoped templates are seen
+    # (#820 IC-8). Reserved partials are already filtered at depth 0; the
+    # _is_role_template guard still keeps the WRAPPER_TEMPLATES exemption.
+    role_templates = list(iter_role_templates(agent_meta_root))
+    for template in role_templates:
+        if not _is_role_template(template.path):
+            continue
+        if template.role not in role_defaults:
+            report.add(
+                category="templates_without_default",
+                severity="info",
+                role=template.role,
+                message=(
+                    f"Template '{template.role}' has no entry in role-defaults.yaml"
+                ),
+                detail=str(template.path),
+            )
 
     # --- 2b. role_defaults_without_template (framework-level drift, #736) ---
     # Reverse of templates_without_default: a role-defaults.yaml entry that
@@ -351,8 +399,8 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
     # wrappers are templates without a role entry, so they never appear in
     # role-defaults and cannot produce a false positive here.
     generic_role_stems = {
-        t.stem for t in generic_dir.glob("*.md") if _is_role_template(t)
-    } if generic_dir.is_dir() else set()
+        t.role for t in role_templates if _is_role_template(t.path)
+    }
     for role_name in sorted(role_defaults):
         if role_name in generic_role_stems:
             continue
@@ -390,13 +438,17 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
 
     # --- 5. stale_platform_overrides ----------------------------------------
     # Full-replacement 2-platform overrides pin the generic template they were
-    # copied from via `based-on: "1-generic/<role>.md@<version>"`. Unlike the
-    # `extends:`+`patches:` composition style, a full-replacement override does
-    # not automatically inherit changes to its generic base — including
-    # security-relevant workflow steps added later (issue #560). Flag any
-    # override whose pinned major version has fallen 1+ major versions behind
-    # the current generic template so the drift becomes visible instead of
-    # silently accumulating.
+    # copied from via `based-on: "1-generic/<domain>/<role>.md@<version>"`.
+    # Unlike the `extends:`+`patches:` composition style, a full-replacement
+    # override does not automatically inherit changes to its generic base —
+    # including security-relevant workflow steps added later (issue #560).
+    # Flag any override whose pinned major version has fallen 1+ major versions
+    # behind the current generic template so the drift becomes visible instead
+    # of silently accumulating.
+    #
+    # A pin that resolves to no file is a finding too (#820 IC-4): silently
+    # skipping it hid typos, stale renames and domain-scoped pins from the
+    # audit. Both new categories are WARNING — a pin is not a role defect.
     for override in _collect_platform_overrides(agent_meta_root):
         frontmatter = parse_frontmatter_file(override)
         based_on = frontmatter.get("based-on", "")
@@ -404,14 +456,37 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
             continue
         match = _BASED_ON_RE.match(based_on)
         if not match:
+            report.add(
+                category="based-on.invalid",
+                severity="warning",
+                role=override.stem,
+                message=(
+                    f"Override '{override.name}' has a malformed based-on pin "
+                    f"'{based_on}': expected "
+                    f"'1-generic/[<domain>/]<role>.md@<version>'"
+                ),
+                detail=str(override),
+            )
             continue
-        generic_stem = match.group("stem")
+        pin_path = match.group("path")
+        generic_stem = _stem_of(match)
         pinned_version = match.group("version")
 
-        generic_template = _template_path_for_role(agent_meta_root, generic_stem)
-        if not generic_template.exists():
-            # Missing base template is a different problem class entirely --
-            # not this check's concern.
+        generic_template = resolve_extends_path(
+            agent_meta_root, f"1-generic/{pin_path}.md"
+        )
+        if not generic_template.is_file():
+            report.add(
+                category="based-on.unresolved",
+                severity="warning",
+                role=override.stem,
+                message=(
+                    f"Override '{override.name}' pins based-on '{based_on}', "
+                    f"but base role '{generic_stem}' has no template at "
+                    f"'{generic_template}'"
+                ),
+                detail=str(generic_template),
+            )
             continue
         current_version = parse_frontmatter_file(generic_template).get("version")
         if not current_version:
@@ -430,7 +505,7 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
                 role=override.stem,
                 message=(
                     f"Override '{override.name}' is based-on "
-                    f"{generic_stem}.md@{pinned_version}, but the generic "
+                    f"{pin_path}.md@{pinned_version}, but the generic "
                     f"template is now at @{current_version} "
                     f"({major_diff} major version(s) behind)"
                 ),
@@ -559,6 +634,8 @@ def format_report(report: AuditReport) -> str:
         ("role_defaults_without_template", "Role-Default Entries Without Template (framework drift)", "[WARN] "),
         ("orphaned_pipelines", "Orphaned Pipeline References", "[WARN] "),
         ("stale_platform_overrides", "Stale Platform Overrides (based-on drift)", "[WARN] "),
+        ("based-on.unresolved", "Unresolved based-on Pins (missing template)", "[WARN] "),
+        ("based-on.invalid", "Invalid based-on Pins (unparseable value)", "[WARN] "),
         ("unpaired_closing_tags", "Unpaired Closing Tags", "[ERROR]"),
         ("tool_privilege_mismatch", "Tool-Privilege Mismatches (read-only vs. Write/Edit)", "[WARN] "),
         ("provider_registry_completeness", "Provider Registry Completeness (missing from a known enumeration)", "[WARN] "),
@@ -591,6 +668,8 @@ def report_to_dict(report: AuditReport) -> dict:
         "role_defaults_without_template",
         "orphaned_pipelines",
         "stale_platform_overrides",
+        "based-on.unresolved",
+        "based-on.invalid",
         "unpaired_closing_tags",
         "tool_privilege_mismatch",
         "provider_registry_completeness",

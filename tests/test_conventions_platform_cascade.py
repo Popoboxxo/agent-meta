@@ -17,6 +17,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts.lib.config_audit import _BASED_ON_RE, _stem_of
 from scripts.lib.conventions import resolve_conventions
 from scripts.lib.frontmatter import parse_frontmatter_file
 
@@ -68,9 +69,10 @@ def test_no_platforms_and_no_override_falls_back_to_default(tmp_path):
 # minor/patch lag (e.g. documenter 1.4.1 behind 1.9.0) stays invisible. This
 # test closes that gap for the roles touched by the spec/plan workflow.
 
-_BASED_ON_RE = re.compile(
-    r"^1-generic/(?P<stem>[A-Za-z0-9_-]+)\.md@(?P<version>[\w.\-]+)$"
-)
+# `based-on` pins are parsed with the production regex from config_audit: one
+# reader for the whole test corpus (spec IC-8 / AC-6). The pattern accepts the
+# domain-scoped form `1-generic/<domain>/<role>.md@<version>` too; the role
+# identity is the stem, extracted via `_stem_of` (IC-3).
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 # Roles changed by the spec/plan workflow (spec §9).
@@ -86,7 +88,7 @@ def _plan_changed_overrides() -> list[Path]:
     for path in sorted((_REPO_ROOT / "agents" / "2-platform").glob("*.md")):
         based_on = parse_frontmatter_file(path).get("based-on", "")
         match = _BASED_ON_RE.match(based_on) if isinstance(based_on, str) else None
-        if match and match.group("stem") in _PLAN_CHANGED_ROLES:
+        if match and _stem_of(match) in _PLAN_CHANGED_ROLES:
             overrides.append(path)
     return overrides
 
@@ -106,14 +108,16 @@ def test_plan_changed_overrides_track_current_generic_version():
         match = _BASED_ON_RE.match(based_on) if isinstance(based_on, str) else None
         assert match, f"{path.name}: malformed based-on {based_on!r}"
 
-        generic_stem = match.group("stem")
-        generic_path = _REPO_ROOT / "agents" / "1-generic" / f"{generic_stem}.md"
+        # `path` is `<stem>` or `<domain>/<stem>`; the pin must name exactly
+        # the file that exists, so the whole group is used for the path build.
+        pin_path = match.group("path")
+        generic_path = _REPO_ROOT / "agents" / "1-generic" / f"{pin_path}.md"
         assert generic_path.is_file(), f"{path.name}: missing base {generic_path}"
 
         generic_version = parse_frontmatter_file(generic_path).get("version")
-        assert based_on == f"1-generic/{generic_stem}.md@{generic_version}", (
+        assert based_on == f"1-generic/{pin_path}.md@{generic_version}", (
             f"{path.name}: based-on {based_on!r} is stale; base "
-            f"{generic_stem}.md is at @{generic_version}"
+            f"{pin_path}.md is at @{generic_version}"
         )
 
 

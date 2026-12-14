@@ -16,6 +16,10 @@ from pathlib import Path
 
 from .io import yaml_safe_load
 
+# Role discovery lives in its own leaf module (#820, IC-1) so every consumer
+# shares one implementation; it imports nothing from this package.
+from .discovery import MAX_DEPTH, iter_role_templates
+
 try:
     import yaml as _yaml
     _YAML_AVAILABLE = True
@@ -640,18 +644,28 @@ def collect_sources(
       writer (platform iteration order) still wins, unchanged behavior.
       Kept optional so the module stays dependency-free for callers that
       don't have a log handy (read-only helpers, admin-server display).
+
+    Step 1 is delegated to ``discovery.iter_role_templates`` (#820, IC-2): this
+    function stays the single central gate, the helper owns the rollen glob.
     """
     overrides: dict[str, Path] = {}
     known_ext_roles: set[str] = set()
     _platform_source: dict[str, tuple[str, Path]] = {}  # role -> (platform, path)
 
-    # 1. Generic agents (skip files starting with _ — reserved for resources/templates
-    #    — and WRAPPER_TEMPLATES, which are base-only files, not roles)
-    generic_dir = agent_meta_root / AGENTS_DIR / GENERIC_DIR
-    for f in sorted(generic_dir.glob("*.md")):
-        if not f.name.startswith("_") and f.stem not in WRAPPER_TEMPLATES:
-            role = f.stem
-            overrides[role] = f
+    # 1. Generic agents — the single discovery source (#820, IC-2): the helper
+    #    yields flat templates (domain is None) and one domain level,
+    #    ``agents/1-generic/<domain>/<role>.md``, sorted flat-first. Files
+    #    starting with _ are resources/templates, WRAPPER_TEMPLATES are
+    #    base-only files, not roles. ``setdefault`` (not assignment) documents
+    #    the duplicate-stem resolution: the flat file wins, reproducibly, until
+    #    the consistency check reports the duplicate as ERROR (#820 IC-3).
+    for tpl in sorted(
+        iter_role_templates(agent_meta_root, max_depth=MAX_DEPTH, log=log),
+        key=lambda t: (t.domain is not None, t.rel_source),
+    ):
+        if tpl.role in WRAPPER_TEMPLATES:
+            continue
+        overrides.setdefault(tpl.role, tpl.path)
 
     # 2. Platform agents
     platform_dir = agent_meta_root / AGENTS_DIR / PLATFORM_DIR

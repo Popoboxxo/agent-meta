@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .frontmatter import (
+    AGENTS_DIR,
     collect_sources,
     extract_frontmatter_field,
     target_filename,
@@ -224,6 +225,24 @@ def build_agent_hints(
 
     return "\n".join(lines)
 
+
+def _source_layer(source_path: Path, agent_meta_root: Path) -> str:
+    """Override layer of a template: first path component below ``agents/``.
+
+    Folder depth is not a layer priority (spec D12, #820): a domain role lives
+    in ``agents/1-generic/<domain>/<role>.md`` and stays a ``1-generic`` role.
+    ``source_path.parts[-2]`` reported the domain folder name instead of the
+    layer. Flat and platform templates keep their historic value unchanged.
+    """
+    try:
+        rel = source_path.relative_to(agent_meta_root)
+    except ValueError:
+        return source_path.parts[-2]
+    if len(rel.parts) >= 3 and rel.parts[0] == AGENTS_DIR:
+        return rel.parts[1]
+    return source_path.parts[-2]
+
+
 def build_agent_table(
     config: dict,
     agent_meta_root: Path,
@@ -255,7 +274,7 @@ def build_agent_table(
                     f"Role '{role}' ({source_path.name}) not in ROLE_MAP — skipped in AGENT_TABLE"
                 )
             continue
-        layer = source_path.parts[-2]
+        layer = _source_layer(source_path, agent_meta_root)
         rows.append(f"| `{role}` | `{source_path.name}` | {layer} |")
 
     header = "| Agent | Quelle | Layer |\n|-------|--------|-------|"

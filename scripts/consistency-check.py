@@ -57,6 +57,7 @@ from lib.consistency.crossrefs import (
     check_schema_refs,
 )
 from lib.consistency.depth_coherence import check_depth_coherence
+from lib.consistency.discovery import check_discovery
 from lib.consistency.doc_index import check_doc_index_for_project
 from lib.consistency.docs import (
     check_readme_docs_index,
@@ -84,6 +85,7 @@ from lib.consistency.spec_plan import check_spec_plan_locations
 from lib.consistency.subagent_permissions import check_subagent_permission_templates
 from lib.consistency.temp_literals import check_temp_literals
 from lib.consistency.topology import check_orchestrator_topology
+from lib.discovery import iter_role_templates
 from lib.io import load_yaml_file
 from lib.providers import load_providers_config
 
@@ -168,13 +170,20 @@ def get_new_files_vs_main(root: Path) -> list[str]:
 # ── file collection ───────────────────────────────────────────────────────────
 
 def collect_agent_files(root: Path, only: set[str] | None = None) -> list[Path]:
-    """Collect agent .md files from agents/ (1-generic and 2-platform)."""
+    """Collect agent .md files from agents/ (1-generic incl. domains, 2-platform).
+
+    ``agents/1-generic`` goes through :func:`iter_role_templates` (IC-8), so a
+    role in exactly one domain folder is collected as well; the ``only``
+    filter compares the template's ``rel_source``. ``agents/2-platform`` stays
+    a flat glob: platform overrides are not domain-addressable.
+    """
     files: list[Path] = []
-    for layer in ("1-generic", "2-platform"):
-        d = root / "agents" / layer
-        if not d.exists():
-            continue
-        for md in sorted(d.glob("*.md")):
+    for template in iter_role_templates(root):
+        if only is None or template.rel_source in only:
+            files.append(template.path)
+    platform_dir = root / "agents" / "2-platform"
+    if platform_dir.exists():
+        for md in sorted(platform_dir.glob("*.md")):
             if md.name.startswith("_"):
                 continue
             rel = str(md.relative_to(root)).replace("\\", "/")
@@ -267,6 +276,9 @@ def run_checks(
 
     # ── global cross-reference checks (skip in single-file mode) ─────────────
     if not specific_file:
+        # Role discovery contract (spec #820 IC-3): duplicate stems, unknown
+        # domain folders, depth > 1, unusable config/domains.yaml, inventory.
+        findings += check_discovery(root)
         findings += check_role_defaults_coverage(root)
         findings += check_role_defaults_has_generic_source(root)
         findings += check_orchestrator_table(root)

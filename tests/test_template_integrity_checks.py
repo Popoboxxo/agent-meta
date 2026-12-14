@@ -196,13 +196,26 @@ def test_provider_literal_indented_marker_is_not_recognized(tmp_path):
     assert len(findings) == 1 and "line 2" in findings[0].message
 
 
-def test_provider_literal_scope_is_agents_generic_top_level_only(tmp_path):
+def test_provider_literal_scope_is_agents_generic_one_domain_level(tmp_path):
+    """#820 IC-8 / #1573: flat templates plus one domain level are in scope.
+
+    ``rules/1-generic`` stays out (it has its own check) and depth 2 stays out
+    of the contract — but that is reported loudly by
+    ``discovery.unknown-domain-folder``, not by a silent skip.
+    """
     root = _mk_literal_repo(tmp_path, "clean\n")
     (root / "rules" / "1-generic").mkdir(parents=True)
     (root / "rules" / "1-generic" / "r.md").write_text("Acme\n", encoding="utf-8")
     (root / "agents" / "1-generic" / "sub").mkdir()
     (root / "agents" / "1-generic" / "sub" / "n.md").write_text("Acme\n", encoding="utf-8")
-    assert check_provider_literal(root) == []
+    (root / "agents" / "1-generic" / "sub" / "deeper").mkdir()
+    (root / "agents" / "1-generic" / "sub" / "deeper" / "x.md").write_text(
+        "Acme\n", encoding="utf-8")
+
+    findings = check_provider_literal(root)
+
+    assert [finding.file for finding in findings] == ["agents/1-generic/sub/n.md"]
+    assert findings[0].severity is Severity.ERROR
 
 
 def test_provider_literal_real_repo_clean():

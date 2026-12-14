@@ -1,0 +1,14 @@
+# Erlaubte Domänen-Ordner unter agents/1-generic/.
+# Eine Deklaration ohne Ordner ist erlaubt (Vorbereitung), ein Ordner ohne
+# Deklaration ist ein ERROR (Tippfehler-Schutz).
+#
+# Framework-Datei, keine Projekt-Config (D3, #820): bewusst nicht in
+# config/project-config.schema.json registriert. Gelesen von
+# scripts/lib/discovery.py:load_domains(); geprüft von der
+# Consistency-Prüfung discovery.unknown-domain-folder.
+#
+# Startinhalt (OQ-1): die beiden heutigen group:-Werte aus
+# config/role-defaults.yaml (14x se, 7x knowledge).
+domains:
+  - se
+  - knowledge

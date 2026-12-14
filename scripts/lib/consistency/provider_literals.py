@@ -1,10 +1,16 @@
 """Provider-literal check for generic templates (IC-30 / IC-32).
 
-Generic templates (``agents/1-generic/*.md``, not recursive; ``rules/1-generic``
-joins the scope with Q30) must stay provider-agnostic. The literal set is
-derived from ``config/ai-providers.yaml`` (provider keys, ``provider_root_dirs``,
-``context_file``); nothing is hardcoded. Matching is case-sensitive with word
-boundaries (a literal inside a longer word is not a hit).
+Generic templates (every role template below ``agents/1-generic`` — flat and one
+domain level ``<domain>/<role>.md``, delivered by
+:func:`lib.discovery.iter_role_templates` so no folder is skipped silently
+(#1573, #820 IC-8); ``rules/1-generic`` joins the scope with Q30) must stay
+provider-agnostic. Reserved ``_``-prefixed resources stay in scope because they
+are templates too; a folder deeper than one domain level is reported by
+``discovery.unknown-domain-folder`` instead of being skipped silently. The
+literal set is derived from ``config/ai-providers.yaml`` (provider keys,
+``provider_root_dirs``, ``context_file``); nothing is hardcoded. Matching is
+case-sensitive with word boundaries (a literal inside a longer word is not a
+hit).
 
 Severity: ERROR since IC-15 Nr. 23 / AC-73 — a provider literal outside the
 tolerated scope fails the check (Phase 0 shipped it as WARNING to measure the
@@ -22,11 +28,11 @@ import re
 from pathlib import Path
 
 from .report import Finding, Severity
+from ..discovery import iter_role_templates
 from ..io import load_yaml_file
 
 CHECK_ID = "templates.provider-literal"
 EXAMPLE_MARKER = "> **Example (provider-specific):**"
-_SCAN_GLOBS = ("agents/1-generic/*.md",)
 
 
 def _literals(root: Path) -> list:
@@ -66,26 +72,27 @@ def check_provider_literal(agent_meta_root: Path) -> list:
         return []
     compiled = [(lit, _compile(lit)) for lit in literals]
     findings = []
-    for pattern in _SCAN_GLOBS:
-        for path in sorted(root.glob(pattern)):
-            rel = path.relative_to(root).as_posix()
-            if _allowed(rel, allow):
+    # The scan set is the role discovery contract (flat + one domain level),
+    # never an own glob: a nested template must not disappear (#1573).
+    for template in iter_role_templates(root, include_reserved=True):
+        rel = template.rel_source
+        if _allowed(rel, allow):
+            continue
+        in_example = False
+        for lineno, line in enumerate(
+                template.path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.startswith(EXAMPLE_MARKER):
+                in_example = True
+            elif not line.lstrip().startswith(">"):
+                in_example = False
+            if in_example:
                 continue
-            in_example = False
-            for lineno, line in enumerate(
-                    path.read_text(encoding="utf-8").splitlines(), 1):
-                if line.startswith(EXAMPLE_MARKER):
-                    in_example = True
-                elif not line.lstrip().startswith(">"):
-                    in_example = False
-                if in_example:
-                    continue
-                hits = [lit for lit, rx in compiled if rx.search(line)]
-                if hits:
-                    findings.append(Finding(
-                        Severity.ERROR, CHECK_ID, rel,
-                        f"line {lineno}: provider literal(s) {', '.join(hits)}"
-                        " in generic template",
-                        "Use a placeholder or move into a "
-                        f"'{EXAMPLE_MARKER}' block"))
+            hits = [lit for lit, rx in compiled if rx.search(line)]
+            if hits:
+                findings.append(Finding(
+                    Severity.ERROR, CHECK_ID, rel,
+                    f"line {lineno}: provider literal(s) {', '.join(hits)}"
+                    " in generic template",
+                    "Use a placeholder or move into a "
+                    f"'{EXAMPLE_MARKER}' block"))
     return findings

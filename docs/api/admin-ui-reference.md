@@ -461,9 +461,41 @@ This schema maps out the diverse directory structures, file extensions, and synt
 
 ### Agent Templates
 <!-- help-id: workflows-agent_templates -->
-<!-- last-updated: 2026-07-19 -->
+<!-- last-updated: 2026-12-14 -->
 <!-- author: Agent Meta Admin -->
 Agent Templates are the raw, foundational Markdown files (`1-generic`) from which all concrete agents are born.
+
+#### Field: Template id (flat and domain-qualified)
+<!-- help-id: field-template_domain -->
+<!-- last-updated: 2026-12-14 -->
+<!-- author: Agent Meta Admin -->
+Every row in this view is addressed by a **template id** (issue #820, spec IC-7). A role living directly in `agents/1-generic/` keeps its bare id — `developer`. A role living in a declared domain folder is addressed as `<domain>/<role>` — `knowledge/knowledge-ingestor`. The domain is the first path segment of the id, not a separate form control: it is the prefix the list row sends to the server.
+
+Valid domains are the ones declared in `config/domains.yaml` (spec IC-9); an id whose domain is not declared there is refused. Ids must match `^(?:[a-z][a-z0-9-]*/)?[a-z][a-z0-9-]*$` — lowercase, one optional domain segment, no empty segment, no dotfile, no backslash, no `.md` suffix; deeper nesting (`se/backend/role`) is not part of the contract. Reserved files (`_README.md`, `_notes.md` and every other `_`-prefixed file) are never templates and are never listed.
+
+`GET /api/agents/templates` keeps `templates` a plain list of these id strings and adds the sibling mapping `domains` (`id -> domain | null`) — additive, so the API form of `templates` does not change:
+
+```json
+{
+  "available": true,
+  "templates": ["developer", "knowledge/knowledge-ingestor", "se/deployer"],
+  "domains": {"developer": null, "knowledge/knowledge-ingestor": "knowledge", "se/deployer": "se"}
+}
+```
+
+The order is deterministic (lexicographic id). Clients that know only flat names keep working: a flat role keeps its id, and the browser interpolates the id straight into `/api/agent-template/<id>`.
+
+The editor reads through `GET /api/agent-template/<id>` and writes through `PUT /api/agent-template/<id>` with `{"content": "..."}`. A domain id resolves to exactly `agents/1-generic/<domain>/<role>.md`; the atomic write, its `.bak` sibling and the response payload (`status`, `role`, `bytes`) are unchanged, and `role` echoes the id that was sent. The write target can never leave `agents/1-generic`.
+
+| Refusal | HTTP | Effect |
+|---|---|---|
+| id violates the grammar (traversal `../etc/passwd`, empty segment `a//b`, uppercase `Knowledge/role`, absolute path, backslash, dotfile, `.md` suffix, depth 2) | **403** | `{"error": "forbidden", …}` through the unchanged `SecurityError` mapping; no file is touched, neither inside nor outside `agents/1-generic` |
+| domain not declared in `config/domains.yaml` (e.g. `ghost/unknown-role`) | **400** | `{"error": "bad_request", …}` carrying the `discovery.unknown-domain-folder` text — a refusal, never a 500 |
+| role missing inside a declared domain | **404** | `{"error": "not_found", …}`; nothing is created and the domain folder is not populated automatically |
+
+These statuses are the contract values (IC-7, pinned by `tests/test_admin_templates_nested.py`, which accepts 400 or 403 for a `SecurityError` and requires exactly 400 / 404 for the two discovery cases). The role hierarchy stays unchanged — a domain is an id prefix, it does not replace the hierarchy's `group` field.
+
+**Output names stay flat (D8).** The domain exists only in the source tree and in the template id. Generated artifacts keep their flat names: `standalone/agents/<role>.md`, and in the Hermes skill pack `roles/agent-meta-<role>/SKILL.md` plus the `manifest.yaml` key `roles.<role>`. No domain folder is mirrored into the export layout; per IC-6/AC-9 only the provenance names the nested source path `agents/1-generic/<domain>/<role>.md` (`metadata.agent-meta.source`).
 
 ### Reflection Pairs
 <!-- help-id: workflows-reflection_pairs -->

@@ -45,12 +45,17 @@ from pathlib import Path
 from typing import Optional
 
 from .report import Finding, Severity
+from ..discovery import AGENTS_DIR, GENERIC_DIR, role_path
 
 _SECTION = "issue-conventions"
 _PROJECT_CONFIG = ".meta-config/project.yaml"
-_TEMPLATE_DIR = "agents/1-generic"
+
+#: Prefix of every role template (flat or domain) as used in findings.
+_TEMPLATE_DIR = f"{AGENTS_DIR}/{GENERIC_DIR}"
 
 #: The four issue-creating role templates inspected by the offline rules.
+#: Resolved through :func:`lib.discovery.role_path` (flat, then one domain
+#: level), so a domain template is inspected instead of being skipped (#1573).
 _ROLE_TEMPLATES = ("feedback", "meta-feedback", "bug-feature-analyzer", "git")
 
 #: Placeholders each role template is required to carry (spec §4.7 rule 5,
@@ -109,16 +114,29 @@ def _load_config(root: Path) -> dict:
     return config if isinstance(config, dict) else {}
 
 
-def _template_path(role: str) -> Path:
-    return _FRAMEWORK_ROOT / _TEMPLATE_DIR / f"{role}.md"
+def _template(role: str) -> Optional[tuple[str, str]]:
+    """Template text and ``rel_source``, or ``None`` when unreadable (fail-soft).
 
-
-def _read_template(role: str) -> Optional[str]:
-    """Template text, or ``None`` when it cannot be read (fail-soft)."""
+    Resolution goes through :func:`lib.discovery.role_path` (flat first, then
+    one domain level), so a role template in ``agents/1-generic/<domain>/`` is
+    found instead of being skipped silently (#1573, #820 IC-8).
+    """
+    path = role_path(_FRAMEWORK_ROOT, role)
+    if path is None:
+        return None
     try:
-        return _template_path(role).read_text(encoding="utf-8")
+        content = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return None
+    return content, _rel_source(path)
+
+
+def _rel_source(path: Path) -> str:
+    """Repository-relative template path used in findings."""
+    try:
+        return path.relative_to(_FRAMEWORK_ROOT).as_posix()
+    except ValueError:  # pragma: no cover - role_path resolves below the root
+        return f"{_TEMPLATE_DIR}/{path.name}"
 
 
 def _resolve(config: dict):
@@ -174,10 +192,10 @@ def _literal_findings(resolved) -> list:
         return []
     findings = []
     for role in _ROLE_TEMPLATES:
-        content = _read_template(role)
-        if content is None:
+        template = _template(role)
+        if template is None:
             continue
-        rel = f"{_TEMPLATE_DIR}/{role}.md"
+        content, rel = template
         hits = []
         for token in _BACKTICK.findall(content):
             text = token.strip()
@@ -205,10 +223,10 @@ def _placeholder_findings() -> list:
     """Rule 5: a role template lacks a placeholder it is required to carry."""
     findings = []
     for role in _ROLE_TEMPLATES:
-        content = _read_template(role)
-        if content is None:
+        template = _template(role)
+        if template is None:
             continue
-        rel = f"{_TEMPLATE_DIR}/{role}.md"
+        content, rel = template
         for name in _REQUIRED_PLACEHOLDERS.get(role, ()):
             placeholder = "{{" + name + "}}"
             if placeholder in content:

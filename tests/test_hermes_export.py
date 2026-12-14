@@ -556,6 +556,134 @@ class TestExportSkillPackMiniRepo:
 
 
 # ===========================================================================
+# Domain role templates / rel_source metadata (#820, IC-6)
+# ===========================================================================
+
+class TestDomainRoleExport:
+    """A role in ``agents/1-generic/<domain>/`` exports flat, source = rel_source.
+
+    Discovery yields domain roles already (``discover_standalone_roles`` ->
+    ``iter_role_templates``); this class pins that the Hermes pack keeps its
+    flat output names (D8) and that the source metadata names the REAL
+    template path instead of a guessed ``agents/1-generic/<role>.md``
+    (#820, IC-6, AC-9).
+    """
+
+    @pytest.fixture()
+    def domain_meta(self, tmp_path: Path) -> Path:
+        root = _make_mini_meta(tmp_path)
+        domain = root / "agents" / "1-generic" / "knowledge"
+        domain.mkdir()
+        _write_template(
+            domain / "knowledge-ingestor.md",
+            "knowledge-ingestor",
+            "Knowledge ingestor role.",
+        )
+        _write_template(
+            domain / "retired-ingestor.md",
+            "retired-ingestor",
+            "Retired ingestor role.",
+            deprecated=True,
+        )
+        return root
+
+    def test_domain_role_export_paths_stay_flat(
+        self, domain_meta: Path, tmp_path: Path
+    ) -> None:
+        out = tmp_path / "pack"
+        summary = hermes_export.export_skill_pack(domain_meta, out)
+        assert "knowledge-ingestor" in summary["roles"]
+        entry = summary["roles"]["knowledge-ingestor"]
+        assert entry["skill"] == "roles/agent-meta-knowledge-ingestor/SKILL.md"
+        assert entry["persona"] == (
+            "roles/agent-meta-knowledge-ingestor/references/persona.md"
+        )
+        assert (out / entry["skill"]).is_file()
+        assert (out / entry["persona"]).is_file()
+        assert not (out / "roles" / "knowledge").exists()
+        for rel_path in summary["written"]:
+            assert "knowledge/" not in rel_path
+
+    def test_domain_role_source_is_rel_source(
+        self, domain_meta: Path, tmp_path: Path
+    ) -> None:
+        out = tmp_path / "pack"
+        hermes_export.export_skill_pack(domain_meta, out)
+        text = (
+            out / "roles" / "agent-meta-knowledge-ingestor" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        fm = yaml.safe_load(text.split("\n---\n", 1)[0].removeprefix("---\n"))
+        assert fm["metadata"]["agent-meta"]["source"] == (
+            "agents/1-generic/knowledge/knowledge-ingestor.md"
+        )
+        assert (
+            "Source: `agents/1-generic/knowledge/knowledge-ingestor.md`"
+            in text
+        )
+
+    def test_domain_role_description_comes_from_domain_template(
+        self, domain_meta: Path, tmp_path: Path
+    ) -> None:
+        summary = hermes_export.export_skill_pack(domain_meta, tmp_path / "pack")
+        assert summary["roles"]["knowledge-ingestor"]["description"] == (
+            "Knowledge ingestor role."
+        )
+
+    def test_flat_role_source_stays_byte_identical(
+        self, mini_meta: Path, tmp_path: Path
+    ) -> None:
+        out = tmp_path / "pack"
+        hermes_export.export_skill_pack(mini_meta, out, roles=["alpha"])
+        text = (out / "roles" / "agent-meta-alpha" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        assert 'source: "agents/1-generic/alpha.md"' in text
+        assert (
+            "Source: `agents/1-generic/alpha.md` (agent-meta v9.9.9-test)"
+            in text
+        )
+
+    def test_domain_role_addressable_by_role_id(
+        self, domain_meta: Path, tmp_path: Path
+    ) -> None:
+        summary = hermes_export.export_skill_pack(
+            domain_meta, tmp_path / "pack", roles=["knowledge/knowledge-ingestor"]
+        )
+        assert list(summary["roles"]) == ["knowledge-ingestor"]
+        assert summary["skipped"] == []
+
+    def test_skip_reason_reports_deprecated_domain_template(
+        self, domain_meta: Path, tmp_path: Path
+    ) -> None:
+        summary = hermes_export.export_skill_pack(
+            domain_meta, tmp_path / "pack", roles=["retired-ingestor"]
+        )
+        assert dict(summary["skipped"])["retired-ingestor"] == (
+            "template is deprecated: true"
+        )
+
+    def test_skip_reason_reports_missing_domain_role(
+        self, domain_meta: Path, tmp_path: Path
+    ) -> None:
+        summary = hermes_export.export_skill_pack(
+            domain_meta, tmp_path / "pack", roles=["knowledge/ghost"]
+        )
+        assert dict(summary["skipped"])["knowledge/ghost"] == (
+            "no template in agents/1-generic/"
+        )
+
+    def test_reserved_role_keeps_its_skip_reason(
+        self, mini_meta: Path, tmp_path: Path
+    ) -> None:
+        summary = hermes_export.export_skill_pack(
+            mini_meta, tmp_path / "pack", roles=["_reserved"]
+        )
+        assert dict(summary["skipped"])["_reserved"] == (
+            "reserved resource (underscore-prefixed)"
+        )
+
+
+# ===========================================================================
 # Export config loading
 # ===========================================================================
 

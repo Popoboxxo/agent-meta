@@ -19,6 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .artifact_locations import artifact_mode_flags
+from .discovery import iter_role_templates, role_path
 from .frontmatter import _YAML_AVAILABLE, _parse_frontmatter_yaml, is_deprecated_template
 from .config import (
     AGENT_BLOCK_SNIPPETS,
@@ -41,16 +42,18 @@ def discover_standalone_roles(agent_meta_root: Path) -> tuple[str, ...]:
     of them. Mirrors the same skip rules as the main sync pipeline (see
     ``agents.py::resolve_agent_overrides``): files starting with ``_`` are
     reserved resources/templates, not roles; templates marked
-    ``deprecated: true`` are excluded."""
-    generic_dir = agent_meta_root / "agents" / "1-generic"
-    roles = []
-    for f in sorted(generic_dir.glob("*.md")):
-        if f.name.startswith("_"):
-            continue
-        if is_deprecated_template(f.read_text(encoding="utf-8")):
-            continue
-        roles.append(f.stem)
-    return tuple(roles)
+    ``deprecated: true`` are excluded.
+
+    Discovery delegates to :func:`scripts.lib.discovery.iter_role_templates`
+    (#820, IC-6): flat templates and role templates one domain folder deep are
+    both roles. The returned role ids stay bare stems — a domain is an
+    addressing detail, never part of the rendered file name (D8).
+    """
+    return tuple(
+        template.role
+        for template in iter_role_templates(agent_meta_root)
+        if not is_deprecated_template(template.path.read_text(encoding="utf-8"))
+    )
 
 # Identity/config placeholders that need real project.yaml data to resolve
 # meaningfully. Fallback values read as instructions to the LLM, not
@@ -451,11 +454,28 @@ def _role_title(role: str) -> str:
     return role.replace("-", " ").title()
 
 
+def _role_source_path(role: str, agent_meta_root: Path) -> Path:
+    """Resolve a role stem to its template file (flat first, then domain).
+
+    Raises:
+        FileNotFoundError: no template exists for ``role`` — the same error the
+            earlier direct ``agents/1-generic/<role>.md`` read produced.
+    """
+    path = role_path(agent_meta_root, role)
+    if path is None:
+        raise FileNotFoundError(
+            f"no 1-generic template for role {role!r} under "
+            f"{agent_meta_root / 'agents' / '1-generic'}"
+        )
+    return path
+
+
 def render_standalone_agent(role: str, agent_meta_root: Path) -> str:
-    """Render one ``agents/1-generic/<role>.md`` template as a fully-resolved,
+    """Render one ``agents/1-generic/<role>.md`` (or
+    ``agents/1-generic/<domain>/<role>.md``) template as a fully-resolved,
     English-only standalone persona. Raises FileNotFoundError if the source
     template doesn't exist."""
-    source_path = agent_meta_root / "agents" / "1-generic" / f"{role}.md"
+    source_path = _role_source_path(role, agent_meta_root)
     content = source_path.read_text(encoding="utf-8")
 
     # Drop the YAML frontmatter — its `tools:` list names Claude-Code-specific
@@ -529,7 +549,7 @@ def _role_summary(role: str, agent_meta_root: Path) -> str:
     `description:` across multiple lines (quoted or not), which a single-line
     regex silently truncates or misses.
     """
-    source_path = agent_meta_root / "agents" / "1-generic" / f"{role}.md"
+    source_path = _role_source_path(role, agent_meta_root)
     content = source_path.read_text(encoding="utf-8")
     if _YAML_AVAILABLE:
         desc = _parse_frontmatter_yaml(content).get("description", "")

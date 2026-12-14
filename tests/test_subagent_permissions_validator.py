@@ -46,9 +46,11 @@ def _make_fixture(root: Path, *, developer_tools: bool = True,
 
     # The 2-platform file is built line-by-line: an extends-override does NOT
     # redeclare tools (it inherits them), a plain override declares its own.
+    # ``extends:`` is relative to ``agents/`` (#820 IC-5) — a leading ``agents/``
+    # segment belongs to the repository-root form and would not resolve.
     expert_lines = ["---", "name: claude-expert"]
     if claude_expert_extends:
-        expert_lines.append("extends: agents/1-generic/provider-expert-base.md")
+        expert_lines.append("extends: 1-generic/provider-expert-base.md")
     else:
         expert_lines.append(expert_tools)
     expert_lines += ["---", "# claude-expert", ""]

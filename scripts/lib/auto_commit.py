@@ -28,6 +28,7 @@ import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
+from .discovery import role_path
 from .frontmatter import parse_frontmatter_file
 from .hook_state import guard_hook_enabled
 from .secret_scan import (
@@ -140,14 +141,25 @@ _DISABLED_LINE = (
 def _template_path(role: str, agent_meta_root: Path, platform: str | None = None) -> Path | None:
     """Resolve a role's own generic template path.
 
+    The path comes from ``discovery.role_path`` (#820, IC-1): flat first, then
+    one domain level (``agents/1-generic/<domain>/<role>.md``), i.e. the same
+    file ``collect_sources`` picks. A literal flat path would make a domain
+    role invisible here and silently downgrade it to authority ``none``.
+
     Platform overrides (agents/2-platform/<platform>-<role>.md) are not
     consulted here on purpose: authority must reflect the role's BASE tools
     contract, which platforms compose onto (extend), never replace the tools
     list of. If a future platform ever does replace `tools:`, revisit this --
     out of scope for issue #694/#767.
+
+    An id that violates the role-id grammar resolves to ``None`` instead of
+    propagating ``ValueError``: callers feed user config names in, and the
+    historic literal lookup simply found nothing for those (fail-closed).
     """
-    candidate = agent_meta_root / "agents" / "1-generic" / f"{role}.md"
-    return candidate if candidate.is_file() else None
+    try:
+        return role_path(agent_meta_root, role)
+    except ValueError:
+        return None
 
 
 def _normalize_tools(tools) -> set[str]:

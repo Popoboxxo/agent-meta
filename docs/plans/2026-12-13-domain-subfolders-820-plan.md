@@ -1,8 +1,10 @@
 # Domänen-Unterordner unter `agents/1-generic` (#820) Implementation Plan
 
-> Status: PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #820)
+> Status: APPROVED (2026-12-14) — Freigabe durch den User erteilt.
 > Rev. 1 (2026-12-13): Ersterstellung; Task-Schnitt gegen die Spec (9 ICs, 16 ACs, D1–D12) gelegt.
-> Rev.: 1 · Issue: #820 · Datum: 2026-12-13
+> Rev. 2 (2026-12-14): OQ-1 und OQ-3 entschieden (Gate 2 und Gate 4 erfüllt), Freigabe erteilt;
+> Task-Blöcke und Task-Nummern unverändert.
+> Rev.: 2 · Issue: #820 · Datum: 2026-12-13
 > Klassifikation: **XL** — 37 handgeschriebene Dateien, davon **12 neu**; **0 physisch verschobene Templates**.
 > Ausgeliefert in **6 Scheiben**: S1 6 · S2 6 · S3 6 · S4 8 · S5 4 · S6 7 → **5 × M + 1 × L** (S6 = L), alle
 > Scheiben zusammen XL. S2–S5 setzen S1 voraus.
@@ -31,20 +33,22 @@ Runtime-Ausnahme), pytest, `sync.py` (dry-run/validate), `scripts/consistency-ch
 
 ## Ausführungs-Gate (bindend, vor jedem Task)
 
-- **Gate 1 — Spec + Plan `APPROVED`:** Die Spec trägt heute `Status: PROPOSED`; dieser Plan ist ebenfalls
-  PROPOSED. Kein Task startet, bevor **beide** Dateien `Status: APPROVED (<Datum>)` tragen (Master-Rule
-  `spec-plan-workflow`, M/L/XL-Gate).
-- **Gate 2 — OQ-1 (Startinhalt `config/domains.yaml`) vor S1:** Mensch entscheidet `[se, knowledge]`
-  (Default der Spec, IC-9) **oder** leer. Ergebnis ist bindend für `S1-T2` und für die Fixture-Daten in
-  `S1-T1`/`S4-T1`; eine leere Liste kehrt den Default von `discovery.unknown-domain-folder` in jedem
-  Test-Fixture um (fail-closed laut IC-9).
+- **Gate 1 — Spec + Plan `APPROVED`: erfüllt (2026-12-14).** Spec und Plan tragen `Status: APPROVED
+  (2026-12-14)`; die Freigabe hat der User am 2026-12-14 erteilt. Kein weiterer Schritt offen — `S1-T1`
+  ist startfähig.
+- **Gate 2 — OQ-1 (Startinhalt `config/domains.yaml`) vor S1: entschieden (2026-12-14).** Der User hat
+  `[se, knowledge]` festgelegt (nicht leer; Beleg: `config/role-defaults.yaml` 14× `group: se`, 7×
+  `group: knowledge`). Verbindlich für `S1-T2` und für die Fixture-Daten in `S1-T1`/`S4-T1`; die
+  Alternative „leer" ist damit abgelehnt und kehrt den Default von `discovery.unknown-domain-folder`
+  nicht mehr um.
 - **Gate 3 — OQ-2 ist *kein* Gate dieses Plans:** Zeitpunkt und Zuschnitt der physischen Neu-Clusterung
-  (eigene Migrations-Spec vs. Sammel-PR) sind **außerhalb** dieses Plans (D10). OQ-2 wird hier nur als
-  Nicht-Ziel zitiert, nie als Vorbedingung geprüft.
-- **Gate 4 — OQ-3 (Bedarf für Tiefe 2) vor S1:** Die Tiefen-Entscheidung D1 prägt die Helper-Signatur
-  (`max_depth: int = MAX_DEPTH`, Default 1) und die Admin-UI-ID-Grammatik (`validate_role_id`). Wird
-  Tiefe 2 gewünscht, ändert sich `MAX_DEPTH` und die Regex aus IC-1, bevor `S1-T1` Testtext schreibt —
-  nachträglich ist die Änderung ein Contract-Bruch.
+  (eigene Migrations-Spec vs. Sammel-PR) sind **außerhalb** dieses Plans (D10) — vom User bestätigt
+  (2026-12-14) als Nicht-Ziel. OQ-2 wird hier nur als Nicht-Ziel zitiert, nie als Vorbedingung geprüft.
+- **Gate 4 — OQ-3 (Bedarf für Tiefe 2) vor S1: entschieden (2026-12-14).** Der User hat **genau eine
+  Ebene** festgelegt: `MAX_DEPTH = 1`, `max_depth > 1` ist ungültig, Tiefe 2 (`se/backend/…`) ist nicht
+  unterstützt und wird bei Fund als Validierungsfehler gemeldet (D1). Die Helper-Signatur bleibt damit
+  schlank (`max_depth: int = MAX_DEPTH`) und die Admin-UI-ID-Grammatik (`validate_role_id`) unverändert;
+  `S1-T1` schreibt seinen Testtext gegen diesen Contract.
 
 ## Global Constraints
 
@@ -83,11 +87,11 @@ Zählung: **37 Dateien** = 6 + 6 + 6 + 8 + 4 + 7; **12 neu** (`scripts/lib/disco
 - Create `scripts/lib/discovery.py` — IC-1/IC-5/IC-9: `RoleTemplate`, `iter_role_templates`,
   `role_path`, `validate_role_id`, `domain_of_rel`, `find_duplicate_stems`, `load_domains`,
   `resolve_extends_path`, `DiscoveryError`, `MAX_DEPTH=1`. → AC-1, AC-2, AC-3
-- Create `config/domains.yaml` — IC-9: Allowlist mit `domains: [se, knowledge]` (Gate 2 entscheidet den
-  Startinhalt). → AC-13
+- Create `config/domains.yaml` — IC-9: Allowlist mit `domains: [se, knowledge]` (Startinhalt per Gate 2
+  entschieden, 2026-12-14). → AC-13
 - Modify `scripts/lib/frontmatter.py` — IC-2: Schritt 1 in `collect_sources` (`:648-654`) delegiert an
   `iter_role_templates`, `setdefault`, WRAPPER-Skip bleibt. → AC-1, AC-4
-- Create `tests/test_discovery_helper.py` — IC-1: Depth 0/1/2, `_`-Skip, Symlink-Skip, Dot-Ordner,
+- Create `tests/test_discovery_helper.py` — IC-1: Depth 0/1 plus Ablehnung von Tiefe 2, `_`-Skip, Symlink-Skip, Dot-Ordner,
   `DiscoveryError`, `validate_role_id`-Matrix, Determinismus. → AC-1, AC-2, AC-3
 - Create `tests/test_collect_sources_parity.py` — IC-2: Mengengleichheit alt/neu auf dem echten Repo und
   auf Fixture-Baum inkl. Render-Fall. → AC-1, AC-4, AC-5
@@ -222,11 +226,13 @@ steht in der Tabelle „Agent-Tier je Task".
 `resolve_extends_path(agent_meta_root: Path, extends_value: str) -> Path`. Nur Stdlib-Importe
 (`pathlib`, `re`, `dataclasses`, `typing`).
 **Consumes:** `agents/1-generic` als Verzeichnisbaum, `config/domains.yaml` (für `load_domains`, kommt in
-S1-T2 — bis dahin lädt der Test eine Fixture-Datei); Gate 4 (OQ-3) muss den `MAX_DEPTH`-Default bestätigen.
-**Depends on:** Gate 1 (Spec + Plan APPROVED), Gate 4 (OQ-3) · **Parallel:** —
+S1-T2 — bis dahin lädt der Test eine Fixture-Datei); Gate 4 (OQ-3) ist entschieden: `MAX_DEPTH = 1`,
+Tiefe 2 nicht unterstützt.
+**Depends on:** Gate 1 (erfüllt 2026-12-14), Gate 4 (OQ-3 entschieden) · **Parallel:** —
 
 - [ ] Step 1: `tests/test_discovery_helper.py` schreiben: Depth-Matrix (`max_depth=0` nur flach,
-  `=1` zusätzlich `agents/1-generic/<domain>/*.md`, `=2` erreicht `agents/1-generic/se/backend/deep.md`);
+  `=1` zusätzlich `agents/1-generic/<domain>/*.md`, `=2` → `ValueError`, Tiefe 2 ist nicht unterstützt und
+  `agents/1-generic/se/backend/deep.md` bleibt unentdeckt);
   `_README.md`/`_reference-agent.md`/`_wf-orchestrator-reference.md` fehlen bei `include_reserved=False`
   und erscheinen bei `True`; Dot-Ordner (`.git`, `.ipynb_checkpoints`, `__pycache__`) und Nicht-`.md`-
   Dateien werden übersprungen; Sortierung `(domain is None, rel_source)`; `role == path.stem`;
@@ -254,18 +260,20 @@ S1-T2 — bis dahin lädt der Test eine Fixture-Datei); Gate 4 (OQ-3) muss den `
 ### Task S1-T2: Allowlist `config/domains.yaml` und `load_domains` (IC-9)
 
 **Files:** Create `config/domains.yaml`; Create `tests/test_config_domains_allowlist.py`
-**Interfaces:** IC-9. **Produces:** YAML-Datei mit `domains:`-Liste (Startinhalt nach Gate 2) und
+**Interfaces:** IC-9. **Produces:** YAML-Datei mit `domains:`-Liste (Startinhalt `[se, knowledge]`, Gate 2
+entschieden 2026-12-14) und
 `load_domains(agent_meta_root: Path) -> frozenset[str]` (in `discovery.py` implementiert, hier
 spezifiziert und gepinnt). **Consumes:** `scripts/lib/discovery.py` aus S1-T1, keine
 `project-config.schema.json`-Registrierung (D3, Framework-Config-Muster `role-defaults.yaml`).
-**Depends on:** S1-T1, Gate 2 (OQ-1) · **Parallel:** —
+**Depends on:** S1-T1, Gate 2 (OQ-1 entschieden) · **Parallel:** —
 
 - [ ] Step 1: `tests/test_config_domains_allowlist.py` schreiben: gültige Datei → `frozenset` mit exakt
   dem Startinhalt; fehlende Datei → `DiscoveryError`; Top-Level kein Mapping und `domains` keine Liste aus
   Strings → `DiscoveryError`; leere Liste → `frozenset()` und **kein** Domänenordner ist erlaubt
   (fail-closed); YAML-Syntaxfehler → `DiscoveryError` mit Ursache.
 - [ ] Step 2: `config/domains.yaml` anlegen — Kommentarkopf aus IC-9 („Eine Deklaration ohne Ordner ist
-  erlaubt, ein Ordner ohne Deklaration ist ein ERROR") plus die von Gate 2 freigegebene Liste.
+  erlaubt, ein Ordner ohne Deklaration ist ein ERROR") plus die per Gate 2 entschiedene Liste
+  (`[se, knowledge]`, 2026-12-14).
 - [ ] Step 3: `load_domains` in `discovery.py` an die Tests anpassen (falls S1-T1 nur den Fixture-Pfad
   bediente): `DiscoveryError` statt stillem `frozenset()`.
 - [ ] Step 4: `python3 -m pytest tests/test_config_domains_allowlist.py tests/test_discovery_helper.py -q
@@ -673,16 +681,32 @@ Hinweis „Bestand bleibt flach, Migration separat (D10)". **Consumes:** ADR 000
 
 ### Task S6-T4: CHANGELOG, Doku-Index und Abschlussverifikation
 
+**S6 Status (2026-12-14):** S6 abgeschlossen — ADR 0009, Layer-Model/Framework-Reference,
+Conventions-Checklist + README, CHANGELOG und Doku-Index liegen vor; ein Regressionsfund aus S1-T1 ist
+behoben (`scripts/lib/discovery.py` parste die Allowlist mit `_yaml.safe_load` statt über den zentralen
+Loader — jetzt `yaml_safe_load`; `tests/test_yaml_loader_parity.py`: 92 passed). Echter Sync-Lauf statt
+dry-run: 17 Aktionen, davon 3 × `conventions/SKILL.md` aus der S6-T3-Regeländerung und 12
+Drift-Reparaturen stale generierter Agenten (`2.0.0-beta.17` → `2.0.0-beta.16`, gitignored); als getrackte
+Datei ändert sich nur `.meta-config/generated-file-hashes.json` (3 Hash-Zeilen). Verifikation:
+`--validate` rc 0, `--check` rc 0 (0 Aktionen), `consistency-check.py` rc 0 (39 vorbestehende WARN),
+`doc-index-check.py` rc 1 ausschließlich mit dem fremden, untracked Finding
+`docs/reviews/concept-review-routing-language-779-780.md`; Tests 82 passed (Role-Routes/Auto-Commit),
+1870 passed / 16 skipped / 313 xfailed / 294 xpassed (`-k "admin or template or discover or domain or
+based_on or consistency or agents"`), 104 passed (Discovery/Allowlist/Azyklizität). AC-15/AC-16 belegt:
+Golden-Fixtures und `standalone/agents` ohne Diff, kein Rename/Delete unter `agents/1-generic`, keine
+`based-on`-Änderung in `agents/2-platform`.
+
 **Files:** Modify `CHANGELOG.md`; Modify `docs/INDEX.md`; Modify
 `docs/plans/2026-12-13-domain-subfolders-820-plan.md` (Statuszeile; **nicht** Teil der 37 Dateien)
 **Interfaces:** AC-15, AC-16. **Produces:** CHANGELOG-Eintrag „Fähigkeit: Domänen-Unterordner (keine
-Migration)"; `docs/INDEX.md` mit genau einer Zeile für die Spec und `## specs (n)`-Zähler konsistent;
+Migration)"; `docs/INDEX.md` mit genau einer Zeile je Dokument (beide existieren seit 2026-12-14 mit
+Status `APPROVED (2026-12-14)`, Zähler unverändert) und konsistentem `## specs (n)`/`## plans (n)`-Zähler;
 Plan-Status `complete` (bzw. `IN PROGRESS` je Scheibe). **Consumes:** alle Tasks S1–S6.
 **Depends on:** S6-T2, S6-T3 · **Parallel:** —
 
 - [ ] Step 1: CHANGELOG-Eintrag schreiben — Fähigkeit, Nicht-Migration (D10), Verweis auf ADR 0009.
-- [ ] Step 2: `docs/INDEX.md` um die Spec-Zeile ergänzen und den Zähler anpassen; die Plan-Zeile folgt der
-  `## plans`-Konvention der Nachbarzeilen.
+- [ ] Step 2: In `docs/INDEX.md` nur den Status der beiden bestehenden Zeilen fortschreiben (`complete`
+  bzw. Datum) — **keine** neue Zeile, keine Zähleränderung.
 - [ ] Step 3: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → keine
   `doc-index.missing-entry`-Findings für Spec und Plan.
 - [ ] Step 4: `python3 -m pytest tests/ -q -k "template or discovery or based_on or hermes or admin"
@@ -756,20 +780,23 @@ Grundlauf je Scheibe (alle fünf):
 
 ## Offene Punkte
 
-1. **OQ-1 ☐ MENSCH (Gate 2, vor S1):** Startinhalt `config/domains.yaml` — `[se, knowledge]` (Default der
-   Spec, abgeleitet aus den heutigen `group:`-Werten) oder leer bis zur Migrations-Spec. Wirkt auf S1-T2
-   und alle Fixtures mit Domänenordner.
-2. **OQ-3 ☐ MENSCH (Gate 4, vor S1):** Wird Tiefe 2 (`se/backend/<role>.md`) je gebraucht? `MAX_DEPTH` und die
-   `validate_role_id`-Regex sind der Contract; eine spätere Änderung ist ein Contract-Bruch (D1, N6).
-3. **OQ-2 — außerhalb dieses Plans:** Zeitpunkt und Zuschnitt der physischen Neu-Clusterung (eigene
-   Migrations-Spec vs. Sammel-PR) ist nach D10 **kein** Gate und kein Task; S6-T1/S6-T4 zitieren nur den
-   Blast Radius (18 Pins, ~150 Literale, 26 Worktrees).
+1. **OQ-1 ✔ ENTSCHIEDEN (2026-12-14, Gate 2 erfüllt):** Startinhalt `config/domains.yaml` =
+   **`[se, knowledge]`**, nicht leer. Beleg: `config/role-defaults.yaml` trägt 14× `group: se` und 7×
+   `group: knowledge` (21 Rollen). Verbindlich für S1-T2 und alle Fixtures mit Domänenordner; eine weitere
+   Domäne ist später ein Allowlist-Eintrag, keine Code-Änderung.
+2. **OQ-3 ✔ ENTSCHIEDEN (2026-12-14, Gate 4 erfüllt):** Tiefe 2 (`se/backend/<role>.md`) wird **nicht**
+   unterstützt. `MAX_DEPTH = 1`, `max_depth > 1` ist ungültig; ein Ordner unterhalb einer Domäne wird bei
+   Fund als Validierungsfehler gemeldet (D1, N6). Die Helper-Signatur bleibt schlank, keine Rekursion über
+   eine Ebene hinaus.
+3. **OQ-2 — außerhalb dieses Plans (vom User bestätigt: nicht in diesem Slice):** Zeitpunkt und Zuschnitt
+   der physischen Neu-Clusterung (eigene Migrations-Spec vs. Sammel-PR) ist nach D10 **kein** Gate und kein
+   Task; S6-T1/S6-T4 zitieren nur den Blast Radius (18 Pins, ~150 Literale, 26 Worktrees).
 4. **Entschieden (referenziert, nicht erneut zu klären):** OQ-4 = kein `domain:`-Feld (D4) · OQ-5 = keine
    Ordner-Spiegelung im Export (D8) · OQ-6 = Duplikat-Severity ERROR (D7) · OQ-7 = #877 wird benannt,
    nicht gebaut (N4) · OQ-8 = `group:`-vs-Domänen-Abweichung wird bewusst nicht geprüft · OQ-9 = keine
    A2A-Adressierung über `domain/role` (D2).
 5. **R-4 (Spec-Traceability):** Die Spec-Warnung „spec-id ohne Plan" (`spec_plan.py:552-566`) verschwindet
-   mit diesem Plan; bis zur Freigabe bleibt sie als WARNING bestehen und ist kein Task.
+   mit diesem Plan; sie ist ein WARNING und kein Task.
 
 ## Nicht-Ziele
 
@@ -834,6 +861,7 @@ gehört S4-T1; S4-T2 liest ihn und belegt dort nur seine drei Scanner-Fälle. Pa
 disjunkter Dateiliste: **PG-S2-A** {S2-T2, S2-T3}, **PG-S3-A** {S3-T1, S3-T3}, **PG-S4-A** {S4-T2,
 S4-T3}, **PG-S5-A** {S5-T2, S5-T3}, **PG-S6-A** {S6-T2, S6-T3}.
 
-**Verbleibende Vorbehalte.** Gate 1 (Spec + Plan APPROVED), Gate 2 (OQ-1) und Gate 4 (OQ-3) sind offen;
-ohne sie ist kein Task startfähig. OQ-2 wird von keinem Task behandelt (D10). Kein Task fasst
+**Verbleibende Vorbehalte.** Gate 1 (Spec + Plan `APPROVED`), Gate 2 (OQ-1 `[se, knowledge]`) und Gate 4
+(OQ-3 „genau eine Ebene") sind am **2026-12-14 erfüllt** — `S1-T1` ist startfähig. OQ-2 wird von keinem Task
+behandelt und ist Nicht-Ziel (D10). Kein Task fasst
 `agents/2-platform/**`, `rules/2-platform/hacs-*`-Regeln oder `tests/test_platform_hacs_preset.py` an.

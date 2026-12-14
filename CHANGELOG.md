@@ -3,6 +3,33 @@
 ## [Unreleased]
 
 ### Added
+- **Domain subfolders for role templates — capability without migration (#820).**
+  `scripts/lib/discovery.py` is the one role-discovery source (`iter_role_templates`,
+  `find_duplicate_stems`, `find_depth_violations`, `load_domains`,
+  `resolve_extends_path`); `frontmatter`, `standalone`, `hermes_export`, the four
+  consistency scanners and the admin server consume it instead of globbing
+  `agents/1-generic/*.md` on their own. A role template is either flat
+  (`agents/1-generic/<role>.md`) or sits in exactly one domain folder
+  (`agents/1-generic/<domain>/<role>.md`, `MAX_DEPTH = 1`); the new framework file
+  `config/domains.yaml` declares the legal folder names (start set `se`,
+  `knowledge`) and is validated like a framework file, not like project config. Role
+  identity stays the file stem, so a stem that appears twice is
+  `discovery.duplicate-role-stem` (ERROR) and an undeclared folder — or any folder
+  below a domain — is `discovery.unknown-domain-folder` (ERROR) instead of being
+  skipped silently; `discovery.domains-unreadable` fails closed on an unusable
+  allowlist and `discovery.domain-inventory` reports the per-domain role count as
+  INFO. `based-on:` accepts a domain subpath (`1-generic/<domain>/<role>.md@<version>`)
+  in both readers — the composition resolver and the permission inheritance — so a
+  pin stays one string. The admin server addresses a domain role as `<domain>/<role>`:
+  the listing keeps plain id strings plus one `domain` field per entry, an undeclared
+  domain is HTTP 400, a missing role inside a declared domain HTTP 404, and the
+  traversal refusal is an allowlist grammar instead of a slash blocklist (Refs #1572).
+  The four scanners that used to skip nested templates (`provider_literals`,
+  `issue_labels`, `project_context_injection`, `consistency-check.collect_agent_files`)
+  inspect them now (Refs #1573). No physical migration: no `git mv`, no rename or
+  delete under `agents/1-generic/`, and no change to the 18 `based-on` pins — see
+  `docs/adr/0009-domain-subfolders.md`, which also names the blast radius of the later
+  move (18 pins, ~150 path literals, 26 registered worktrees).
 - **Provider isolation: role-declared analysis exceptions and a private-path
   boundary (no issue).** `provider-isolation-exceptions` in `project.yaml`
   (role -> foreign dirs) turns a matching isolation-dir from the full read+write
