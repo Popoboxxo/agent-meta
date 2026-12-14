@@ -188,8 +188,14 @@ def test_antigravity_block_references_measurement():
     text = (_REPO_ROOT / "config" / "ai-providers.yaml").read_text(encoding="utf-8")
     block = text.split("      antigravity:", 1)[1].split("    context_file:", 1)[0]
     assert "no tool-allowlist until a live probe" not in block
-    assert "docs/analysis/evidence/2026-12-14-runtime-antigravity-gates.md" in block
-    assert "D-2" in block and "2026-12-14" in block
+    assert "docs/analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md" in block
+    assert "2026-12-14" in block
+    transform = block.split("agent-transform:", 1)[1]
+    assert "Grep: null" in transform
+    assert not any(
+        line.split(":", 1)[1].strip() in {"grep_search", "multi_replace_file_content"}
+        for line in transform.splitlines() if ":" in line
+    )
     assert "UNVERIFIED" in block and "#860" in block  # other axes stay marked
 
 

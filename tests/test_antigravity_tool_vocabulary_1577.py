@@ -2,8 +2,8 @@
 
 The Antigravity surface profile maps the Claude template tools onto the
 ag-y 1.5.30 registry vocabulary (measured 2026-12-14, evidence
-``docs/analysis/evidence/2026-12-14-runtime-antigravity-gates.md`` section
-D-2) and restricts the rendered ``tools:`` to the surface allow-list.
+``docs/analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md``)
+and restricts the rendered ``tools:`` to the surface allow-list.
 Grep/Glob/WebFetch have no effective target name and are dropped by the
 allow-list. Native injected tools (define_subagent, send_message,
 invoke_subagent) stay covered by the allow-list.
