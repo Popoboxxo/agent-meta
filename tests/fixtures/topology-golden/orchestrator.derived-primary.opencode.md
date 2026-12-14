@@ -20,7 +20,7 @@ permissions:
   resource: '*'
   effect: allow
 ---
-<!-- agent-meta-provenance: version=8.18.0 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.18.0 -->
+<!-- agent-meta-provenance: version=8.19.0 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.19.0 -->
 
 > **Extension:** If `.opencode/3-project/am-orchestrator-ext.md` exists → read and apply immediately.
 
@@ -312,6 +312,8 @@ Fallunterscheidungen nach dem `route_intent`-Ergebnis bzw. der abgeleiteten Rout
 | XL (>20 files) | `concept-architect` + `concept-reviewer` | `principal-developer` |
 
 S: Pipeline überspringen, direkt delegieren. M–XL: erst `concept-driven-dev` (explore → specify → review), dann Implementierung gegen die freigegebene Spec. XL-Implementierung → `principal-developer` NUR mit freigegebener Concept-Basis (Approved Spec/Design); ohne Concept-Basis gilt unverändert der Last-Resort-Eskalations-Gate (reason + metric gemäß ESCALATE-Card intake, plus task summary + failure log, `senior-developer` failed 2+).
+
+**Model range (Taskgröße → Tier-Klammer):** Die Tier-Klammer je Taskgröße (`S`/`M`/`L`/`XL`) stammt aus dem optionalen top-level Block `model_range` der Projekt-Config (`.meta-config/project.yaml`). Der Sync klemmt Rollen mit deklariertem `size_class` bereits beim Rendern in diese Klammer. Ein `payload.tier_override` gewinnt gegenüber der Klammer (AC-4), muss aber innerhalb der Klammer gewählt und als `tier_override=<tier> (applied|rejected: <reason>)` protokolliert werden. Keine zweite Wahrheit: die Empfehlungstabelle (P2) wird hier nicht dupliziert — maßgeblich sind `MODEL_RANGE_DEFAULT` (`scripts/lib/tier_mapping.py`) und ADR 0010 (`docs/adr/0010-model-range-tier-clamp.md`).
 
 **Per-task tier override (A2A, optional):** `payload.tier_override: <tier>` übersteuert die Rolle→Tier-Auflösung nur für genau diesen Dispatch. Guardrails (Rule `a2a-delegation-gates.md`):
 - Tier muss im aktiven tier-preset existieren (config/tier-presets.yaml) — sonst Override verwerfen, Fallback auf Rollen-Default.

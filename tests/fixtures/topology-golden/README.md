@@ -229,3 +229,14 @@ that paragraph; the masked-baseline comparisons
 (`orchestrator.unset-derived-subagent.*`) keep their frozen 8.11.1 pins and strip
 the paragraph as a post-baseline deviation (`_UNCONDITIONAL_AFTER_BASELINE_1549`
 in the two test modules). `schema-property-paths.json` is unchanged.
+
+Rebaseline (#960 model range, 2026-12-14): `agents/1-generic/orchestrator.md`
+8.18.0 -> 8.19.0 documents the §4 `model_range` tier bracket as one
+unconditional paragraph. The three equality-compared orchestrator goldens
+(`orchestrator.declared-primary.md`, `orchestrator.declared-subagent.md`,
+`orchestrator.derived-primary.opencode.md`) were re-pinned for the release pins and
+that paragraph; the masked-baseline comparisons
+(`orchestrator.unset-derived-subagent.*`) keep their frozen 8.11.1 pins and strip
+the paragraph as a post-baseline deviation (`_UNCONDITIONAL_AFTER_BASELINE_960`
+in the two test modules). `schema-property-paths.json` is unchanged by this
+rebaseline (the `model_range` schema property is a separate config wave).

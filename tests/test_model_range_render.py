@@ -1,0 +1,297 @@
+"""Render tests for the orchestrator §4 ``model_range`` paragraph (S3-T1, #960).
+
+Covers IC-4/IC-5 of ``SPEC-model-range-960``:
+
+* the rendered orchestrator carries the §4 paragraph
+  ``Model range (Taskgröße → Tier-Klammer)`` directly after the task-size table
+  and before the ``payload.tier_override`` block, with its four statements
+  (marker strings, no full-text copy);
+* the size set named in the paragraph equals ``MODEL_RANGE_SIZES`` and the
+  recommendation table in ADR 0010 equals ``MODEL_RANGE_DEFAULT`` (drift guard
+  against a second truth; the paragraph duplicates no tier values);
+* AC-1 (Rev. 3): without ``model_range`` the render differs from the frozen
+  ``1998619e`` golden (``tests/fixtures/slimming-golden/orchestrator.md``) only
+  by two explicitly named deltas — the documenting §4 paragraph and the
+  template version line (``8.18.0`` -> ``8.19.0``); every other line and the
+  routing detail file stay free of ``model_range``;
+* IC-5: with ``model_range`` present the paragraph is unchanged (clamp values
+  never enter the template) and the routing detail file carries no
+  ``model_range`` line.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.lib.config import build_variables, load_config
+from scripts.lib.intent_routing import render_routing_detail
+from scripts.lib.log import SyncLog
+from scripts.lib.providers import load_providers_config
+from scripts.lib.tier_mapping import MODEL_RANGE_DEFAULT, MODEL_RANGE_SIZES
+from scripts.lib.variables import (
+    _model_routing_flags,
+    strip_inactive_conditional_blocks,
+    substitute,
+)
+
+_TEMPLATE = _REPO_ROOT / "agents" / "1-generic" / "orchestrator.md"
+_GOLDEN_1998619E = _REPO_ROOT / "tests" / "fixtures" / "slimming-golden" / "orchestrator.md"
+_ADR_0010 = _REPO_ROOT / "docs" / "adr" / "0010-model-range-tier-clamp.md"
+
+_TITLE = "Model range (Taskgröße → Tier-Klammer)"
+_MARKER = f"**{_TITLE}:**"
+
+_TIER_OVERRIDE_START = "**Per-task tier override (A2A, optional):**"
+_TABLE_LAST_ROW = "| XL (>20 files) |"
+
+#: SHA-256 of the frozen ``1998619e`` slimming-golden bytes as they stood before
+#: #960 (template 8.18.0, no §4 ``model_range`` paragraph). The AC-1 gate
+#: rebuilds those bytes from the rebaselined golden by removing exactly the two
+#: named deltas; every other byte of the golden is pinned by this digest, so an
+#: unrelated edit fails loudly instead of hiding behind a re-pin.
+_FROZEN_GOLDEN_SHA256 = (
+    "3e8e1d84bb143112dede65a105c0bbfff90f111fa89604ece071fbc2d984d0b9"
+)
+
+
+def _render_full(project_root: Path) -> tuple[str, dict]:
+    """Render the orchestrator through the real Claude sync path."""
+    import tests.test_orchestrator_compact_sections as compact
+
+    return compact._render_orchestrator(None, project_root)
+
+
+def _render_with_config(config: dict, project_root: Path) -> str:
+    """Substitute + strip the real template for one explicit config."""
+    project_root.mkdir(parents=True, exist_ok=True)
+    registry = load_providers_config(_REPO_ROOT)
+    variables, _warnings = build_variables(config, _REPO_ROOT, project_root)
+    variables.update(_model_routing_flags(config, "Opencode", registry))
+    rendered = substitute(
+        _TEMPLATE.read_text(encoding="utf-8"),
+        variables,
+        "orchestrator.md",
+        SyncLog(),
+    )
+    return strip_inactive_conditional_blocks(rendered, variables)
+
+
+def _paragraph_line(text: str) -> str:
+    """Return the single rendered §4 model_range paragraph line."""
+    lines = [
+        line for line in text.splitlines() if line.startswith(_MARKER)
+    ]
+    assert len(lines) == 1, f"expected exactly one §4 model_range paragraph, got {len(lines)}"
+    return lines[0]
+
+
+def _without_paragraph(text: str) -> str:
+    """Drop the §4 model_range paragraph and its trailing blank line."""
+    lines = text.splitlines(keepends=True)
+    index = next(
+        (i for i, line in enumerate(lines) if line.startswith(_MARKER)), None
+    )
+    assert index is not None, "§4 model_range paragraph missing"
+    del lines[index]
+    if index < len(lines) and lines[index].strip() == "":
+        del lines[index]
+    return "".join(lines)
+
+
+def _pin_value(text: str, key: str) -> str:
+    """Return the value of one release pin line (``version``/``generated-from``).
+
+    Exactly one line per key is expected, so an ambiguous hit fails instead of
+    silently widening what the AC-1 comparison ignores.
+    """
+    matches = re.findall(r"^{}: (.+)$".format(re.escape(key)), text, re.MULTILINE)
+    assert len(matches) == 1, f"expected exactly one {key}: line, got {len(matches)}"
+    return matches[0]
+
+
+def _with_version_pin(text: str, version: str) -> str:
+    """Move both release pins of *text* to *version* (AC-1 exception 2).
+
+    Only the two pin *values* are rewritten; the labels, the provenance
+    comment and every body line stay untouched.
+    """
+    text = re.sub(
+        r"^version: .*$", f"version: {version}", text, count=1, flags=re.MULTILINE
+    )
+    return re.sub(
+        r"^generated-from: (\S+)/orchestrator\.md@\S+$",
+        lambda match: f"generated-from: {match.group(1)}/orchestrator.md@{version}",
+        text,
+        count=1,
+        flags=re.MULTILINE,
+    )
+
+
+def _routing_detail_lines(config: dict, project_root: Path) -> list[str]:
+    """Render the routing detail file for *config* and return its lines."""
+    project_root.mkdir(parents=True, exist_ok=True)
+    variables, _warnings = build_variables(config, _REPO_ROOT, project_root)
+    detail_doc = render_routing_detail(
+        variables.get("_ROUTING_MODEL_RULES") or [], root=_REPO_ROOT
+    )
+    return detail_doc.splitlines()
+
+
+def _adr_recommendation_table(text: str) -> dict[str, dict[str, str]]:
+    rows: dict[str, dict[str, str]] = {}
+    pattern = re.compile(
+        r"^\s*\|\s*`(S|M|L|XL)`\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|",
+        re.MULTILINE,
+    )
+    for match in pattern.finditer(text):
+        rows[match.group(1)] = {"min": match.group(2), "max": match.group(3)}
+    return rows
+
+
+def test_section4_paragraph_renders_the_four_statements(tmp_path):
+    rendered, _variables = _render_full(tmp_path / "full")
+    paragraph = _paragraph_line(rendered)
+
+    # (a) bracket source: model_range in the project config
+    assert "`model_range`" in paragraph
+    assert "Projekt-Config" in paragraph
+    # (b) sync clamps declared size_class roles at render time
+    assert "klemmt Rollen mit deklariertem `size_class`" in paragraph
+    assert "beim Rendern" in paragraph
+    # (c) tier_override wins (AC-4), stays inside the bracket, is audited
+    assert "`payload.tier_override` gewinnt gegenüber der Klammer (AC-4)" in paragraph
+    assert "innerhalb der Klammer" in paragraph
+    assert "`tier_override=<tier> (applied|rejected: <reason>)`" in paragraph
+    # (d) no second truth: pointer to MODEL_RANGE_DEFAULT / ADR 0010
+    assert "`MODEL_RANGE_DEFAULT`" in paragraph
+    assert "ADR 0010" in paragraph
+    assert "nicht dupliziert" in paragraph
+
+
+def test_paragraph_sits_between_task_size_table_and_tier_override(tmp_path):
+    rendered, _variables = _render_full(tmp_path / "full")
+    paragraph = _paragraph_line(rendered)
+
+    assert rendered.index(_TABLE_LAST_ROW) < rendered.index(paragraph)
+    assert rendered.index(paragraph) < rendered.index(_TIER_OVERRIDE_START)
+
+
+def test_paragraph_size_set_matches_model_range_sizes(tmp_path):
+    rendered, _variables = _render_full(tmp_path / "full")
+    paragraph = _paragraph_line(rendered)
+
+    sizes = tuple(re.findall(r"`(S|M|L|XL)`", paragraph))
+    assert sizes == MODEL_RANGE_SIZES
+
+
+def test_adr_recommendation_table_matches_model_range_default():
+    assert _ADR_0010.is_file(), f"ADR 0010 missing: {_ADR_0010}"
+    table = _adr_recommendation_table(_ADR_0010.read_text(encoding="utf-8"))
+
+    assert table == MODEL_RANGE_DEFAULT
+    assert tuple(table) == MODEL_RANGE_SIZES
+
+
+def test_paragraph_does_not_duplicate_the_recommendation_table(tmp_path):
+    rendered, _variables = _render_full(tmp_path / "full")
+    paragraph = _paragraph_line(rendered)
+
+    assert "|---" not in paragraph
+    assert not re.search(
+        r"\|\s*(?:nano|fast|balanced|powerful|max)\b", paragraph
+    )
+    for bounds in MODEL_RANGE_DEFAULT.values():
+        for tier in bounds.values():
+            assert f"`{tier}`" not in paragraph, tier
+
+
+def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
+    """AC-1 (Rev. 3): absent ``model_range`` => no ``model_range``-caused change.
+
+    User decision Option A (2026-12-14): the template change is allowed to move
+    the render in exactly two named places, both asserted here instead of being
+    masked away:
+
+    1. the documenting §4 paragraph ``Model range (Taskgröße → Tier-Klammer)``,
+       rendered unconditionally — present exactly once;
+    2. the template version line ``8.18.0`` -> ``8.19.0`` (``conventions``
+       obligation) together with its derived ``generated-from`` pin.
+
+    Every other line stays byte-identical to the frozen ``1998619e`` golden,
+    and no line outside the paragraph — nor the routing detail file — mentions
+    ``model_range``.
+    """
+    import difflib
+    import hashlib
+
+    import tests.test_orchestrator_compact_sections as compact
+
+    rendered, variables = _render_full(tmp_path / "full")
+    current = compact._normalize(rendered, variables)
+    golden = compact._normalize(
+        _GOLDEN_1998619E.read_text(encoding="utf-8"), variables
+    )
+
+    # No model_range-caused change: the render is exactly the rebaselined golden.
+    assert current == golden, "\n".join(
+        difflib.unified_diff(
+            golden.splitlines(), current.splitlines(), "golden", "render", lineterm="", n=2
+        )
+    )
+
+    # Exception 1: the documenting paragraph is present exactly once.
+    _paragraph_line(golden)
+
+    # Exception 2: the template version line and the pin derived from it.
+    assert _pin_value(golden, "version") == "8.19.0"
+    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.19.0")
+
+    # Everything else: byte-identical to the frozen pre-#960 golden once the two
+    # deltas are removed (paragraph dropped, pins ported back to 8.18.0).
+    without_deltas = _with_version_pin(_without_paragraph(golden), "8.18.0")
+    digest = hashlib.sha256(without_deltas.encode("utf-8")).hexdigest()
+    assert digest == _FROZEN_GOLDEN_SHA256, (
+        "the render moved outside the two named AC-1 deltas: "
+        f"expected frozen {_FROZEN_GOLDEN_SHA256}, got {digest}"
+    )
+
+    # No model_range mention survives outside the paragraph.
+    assert "model_range" not in without_deltas
+    assert all(
+        "model_range" not in line
+        for line in _routing_detail_lines(
+            load_config(_REPO_ROOT / ".meta-config" / "project.yaml"),
+            tmp_path / "routing",
+        )
+    )
+
+
+def test_model_range_present_leaves_paragraph_unchanged_and_detail_clean(tmp_path):
+    """IC-5: model_range enters neither the template nor the routing detail."""
+    base_config = load_config(_REPO_ROOT / ".meta-config" / "project.yaml")
+    with_range = dict(base_config)
+    with_range["model_range"] = {
+        size: dict(bounds) for size, bounds in MODEL_RANGE_DEFAULT.items()
+    }
+
+    without_render = _render_with_config(base_config, tmp_path / "without")
+    with_render = _render_with_config(with_range, tmp_path / "with")
+
+    assert _paragraph_line(with_render) == _paragraph_line(without_render)
+    assert with_render == without_render
+
+    detail_lines = _routing_detail_lines(with_range, tmp_path / "routing")
+    assert detail_lines
+    assert all("model_range" not in line for line in detail_lines)
+
+
+def test_orchestrator_version_bumped_to_8_19_0():
+    frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
+    match = re.search(r'^version:\s*"?([^"\n]+)"?', frontmatter, re.MULTILINE)
+    assert match, "orchestrator template has no frontmatter version"
+    assert match.group(1) == "8.19.0"

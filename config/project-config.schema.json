@@ -580,6 +580,76 @@
         "type": "string"
       }
     },
+    "model_range": {
+      "type": "object",
+      "description": "Optional project policy mapping task size class (S/M/L/XL) to a tier bracket {min, max} (SPEC-model-range-960). Absent means no clamping (opt-in). Shape is validated here; min <= max and monotonicity are enforced hard by scripts/lib/config.py _validate_model_range.",
+      "additionalProperties": false,
+      "propertyNames": {
+        "enum": ["S", "M", "L", "XL"]
+      },
+      "properties": {
+        "S": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": {
+            "min": {
+              "type": "string",
+              "enum": ["balanced", "fast", "max", "nano", "powerful", "ultra"]
+            },
+            "max": {
+              "type": "string",
+              "enum": ["balanced", "fast", "max", "nano", "powerful", "ultra"]
+            }
+          }
+        },
+        "M": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": {
+            "min": {
+              "type": "string",
+              "enum": ["balanced", "fast", "max", "nano", "powerful", "ultra"]
+            },
+            "max": {
+              "type": "string",
+              "enum": ["balanced", "fast", "max", "nano", "powerful", "ultra"]
+            }
+          }
+        },
+        "L": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": {
+            "min": {
+              "type": "string",
+              "enum": ["balanced", "fast", "max", "nano", "powerful", "ultra"]
+            },
+            "max": {
+              "type": "string",
+              "enum": ["balanced", "fast", "max", "nano", "powerful", "ultra"]
+            }
+          }
+        },
+        "XL": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": {
+            "min": {
+              "type": "string",
+              "enum": ["balanced", "fast", "max", "nano", "powerful", "ultra"]
+            },
+            "max": {
+              "type": "string",
+              "enum": ["balanced", "fast", "max", "nano", "powerful", "ultra"]
+            }
+          }
+        }
+      }
+    },
     "provider-tier-overrides": {
       "type": "object",
       "description": "Override the resolved tier per role for a specific provider. Keys are provider names (Claude, Gemini, Opencode, Continue, Copilot, Mammouth). Values are objects mapping role → tier name or model-id string.",

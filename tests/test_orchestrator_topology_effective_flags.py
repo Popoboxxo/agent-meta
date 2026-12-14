@@ -388,8 +388,20 @@ _UNCONDITIONAL_AFTER_BASELINE_1549 = (
 )
 
 
+#: #960: third unconditional orchestrator paragraph added after the freeze
+#: (the §4 model_range tier bracket). Same rule as #1400/#1549: strip it from
+#: the current body, never re-pin the frozen baseline replay.
+_UNCONDITIONAL_AFTER_BASELINE_960 = (
+    "**Model range (Taskgröße → Tier-Klammer):** Die Tier-Klammer je Taskgröße (`S`/`M`/`L`/`XL`) stammt aus dem optionalen top-level Block `model_range` der Projekt-Config (`.meta-config/project.yaml`). Der Sync klemmt Rollen mit deklariertem `size_class` bereits beim Rendern in diese Klammer. Ein `payload.tier_override` gewinnt gegenüber der Klammer (AC-4), muss aber innerhalb der Klammer gewählt und als `tier_override=<tier> (applied|rejected: <reason>)` protokolliert werden. Keine zweite Wahrheit: die Empfehlungstabelle (P2) wird hier nicht dupliziert — maßgeblich sind `MODEL_RANGE_DEFAULT` (`scripts/lib/tier_mapping.py`) und ADR 0010 (`docs/adr/0010-model-range-tier-clamp.md`)."
+)
+
+
 def _strip_unconditional_after_baseline(body: str) -> str:
-    for line in (_UNCONDITIONAL_AFTER_BASELINE, _UNCONDITIONAL_AFTER_BASELINE_1549):
+    for line in (
+        _UNCONDITIONAL_AFTER_BASELINE,
+        _UNCONDITIONAL_AFTER_BASELINE_1549,
+        _UNCONDITIONAL_AFTER_BASELINE_960,
+    ):
         body = body.replace("\n\n" + line, "")
     return _strip_ask_user_guide(body)
 

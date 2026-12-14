@@ -2,11 +2,18 @@
 
 Tier-mapping responsibility split out of ``roles.py`` (issue #1556): the
 ordered abstract tier sequence, the SE-focus upgrade helper and the cached
-``config/tier-presets.yaml`` loader. Pure data + helpers, provider-agnostic by
-construction. ``roles.py`` re-exports every name for backward compatibility.
+``config/tier-presets.yaml`` loader. Also owns the ``model_range`` tier
+vocabulary (issue #960): rank lookups over the single ``_TIER_SEQUENCE``
+ladder, tier clamping into a ``[min, max]`` bracket, inward preset
+normalization of bracket bounds, bracket lookup from a project config and the
+recommended ``MODEL_RANGE_DEFAULT`` table. Pure data + helpers, provider-agnostic
+by construction, no I/O in the model-range helpers and no import from
+``config.py`` (cycle-free). ``roles.py`` re-exports every name for backward
+compatibility.
 """
 from __future__ import annotations
 
+from collections.abc import Container
 from functools import lru_cache
 from pathlib import Path
 
@@ -15,6 +22,91 @@ from .io import _load_yaml_or_json
 # Abstract tier names defined in role-defaults.yaml
 _KNOWN_TIERS = {"nano", "fast", "balanced", "powerful", "max", "ultra"}
 _TIER_SEQUENCE = ["nano", "fast", "balanced", "powerful", "max", "ultra"]
+
+# Task size classes of the model_range policy (S/M/L/XL, canonical schema enum).
+MODEL_RANGE_SIZES: tuple[str, ...] = ("S", "M", "L", "XL")
+
+# Rank table derived from the single tier ladder above (never a second table).
+TIER_RANK = {tier: i for i, tier in enumerate(_TIER_SEQUENCE)}
+
+# Recommended S/M/L/XL -> tier bracket (plan decision P2). Calibrated so the
+# four developer roles are fixed points of their own size; portable across all
+# presets (nano..max, no ultra).
+MODEL_RANGE_DEFAULT: dict[str, dict[str, str]] = {
+    "S": {"min": "nano", "max": "balanced"},
+    "M": {"min": "fast", "max": "powerful"},
+    "L": {"min": "balanced", "max": "max"},
+    "XL": {"min": "powerful", "max": "max"},
+}
+
+
+def tier_rank(tier: str) -> int | None:
+    """Rank of an abstract tier, or ``None`` for an unknown token."""
+    return TIER_RANK.get(tier)
+
+
+def clamp_tier_to_range(tier: str, lo: str, hi: str) -> str:
+    """Clamp ``tier`` into the rank bracket ``[lo, hi]``.
+
+    Unknown tiers (or unknown bracket bounds) pass through unchanged, matching
+    the pass-through contract of the tier resolver. ``lo == hi`` acts as a pin.
+    """
+    rank = tier_rank(tier)
+    lo_rank = tier_rank(lo)
+    hi_rank = tier_rank(hi)
+    if rank is None or lo_rank is None or hi_rank is None:
+        return tier
+    clamped = min(max(rank, lo_rank), hi_rank)
+    return _TIER_SEQUENCE[clamped]
+
+
+def normalize_bracket_to_preset(
+    lo: str, hi: str, preset_tiers: Container[str]
+) -> tuple[str, str] | None:
+    """Normalize bracket bounds inward against the active preset tiers.
+
+    A missing ``lo`` moves up to the next tier present in the preset, a missing
+    ``hi`` moves down to the closest one below. Returns ``None`` when the
+    bracket is invalid (unknown tier, ``lo > hi``) or empty after normalization,
+    so callers skip clamping instead of forcing a tier.
+    """
+    lo_rank = tier_rank(lo)
+    hi_rank = tier_rank(hi)
+    if lo_rank is None or hi_rank is None or lo_rank > hi_rank:
+        return None
+    preset_scope = preset_tiers or ()
+    available = [
+        tier
+        for tier in _TIER_SEQUENCE
+        if tier in preset_scope and lo_rank <= TIER_RANK[tier] <= hi_rank
+    ]
+    if not available:
+        return None
+    return (available[0], available[-1])
+
+
+def resolve_bracket(
+    project_config: dict, size_class: str | None
+) -> tuple[str, str] | None:
+    """Return the configured ``(min, max)`` bracket for ``size_class``.
+
+    Reads the top-level ``model_range`` block of the project config. Missing
+    block, size or malformed entry yields ``None``. Unknown size keys are not
+    evaluated here (validator concern).
+    """
+    if not size_class or not isinstance(project_config, dict):
+        return None
+    block = project_config.get("model_range")
+    if not isinstance(block, dict):
+        return None
+    bracket = block.get(size_class)
+    if not isinstance(bracket, dict):
+        return None
+    lo = bracket.get("min")
+    hi = bracket.get("max")
+    if not isinstance(lo, str) or not isinstance(hi, str) or not lo or not hi:
+        return None
+    return (lo, hi)
 
 
 @lru_cache(maxsize=None)

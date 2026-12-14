@@ -411,3 +411,19 @@ unchanged description stayed untouched. Frozen meta tokens, the
 weakened. The `_GOLDEN_CORPUS_SHA256` gate in
 `tests/test_project_context_injection_render.py` and the AC-T4 digest were
 rebaselined with the same reason.
+
+## Diff manifest — #960 model-range §4 paragraph rebaseline (2026-12-14)
+
+**Reason:** #960 documents the `model_range` tier bracket (§4 of the orchestrator)
+as one unconditional paragraph; the orchestrator template carries it and bumps
+8.18.0 -> 8.19.0 (Minor, `conventions` obligation). Exactly one golden changed,
+`orchestrator.md`: the two frontmatter pins (`version:`,
+`generated-from: …@8.19.0`) plus that one paragraph. `compact-golden` and the
+three equality-compared `topology-golden/orchestrator.*` goldens were re-pinned
+for the same template change; the masked-baseline topology fixtures keep their
+frozen 8.11.1 pins and strip the paragraph as a post-baseline deviation. Frozen
+meta tokens, the `{{PYTEST_BASETEMP}}` token, `model:` pins, the normalization
+table and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or whitelist was
+weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were
+rebaselined with the same reason.
