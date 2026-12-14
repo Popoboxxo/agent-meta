@@ -1,0 +1,4 @@
+error: failed to construct executor: failed to resolve components: unknown component: tool "Edit" not found in registry
+unknown component: tool "Glob" not found in registry
+unknown component: tool "TodoWrite" not found in registry
+AGY_ERROR: {"short_error":"failed to construct executor: failed to resolve components: unknown component: tool \"Edit\" not found in registry\nunknown component: tool \"Glob\" not found in registry\nunknown component: tool \"TodoWrite\" not found in registry","status":"UNKNOWN","error_code":2,"code_kind":"grpc","retryable":false,"error_id":"be8e7293-d0c9-4bd0-8bb5-154eedf98ecf-1"}

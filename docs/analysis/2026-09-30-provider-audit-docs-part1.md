@@ -133,6 +133,9 @@ model: gemini-3.1-pro-low
 
 ### 2.4 Verdict: `DEVIATION(8)`
 
+Measurement 2026-12-14: `docs/analysis/evidence/2026-12-14-runtime-antigravity-gates.md` (`agy 1.5.30`, host with `pclmulqdq`).
+That run covers G-1, G-2, G-3, G-7 and the two former `[STATIC]` items H2/G-8 and H3/G-9 only; G-4, G-5 and G-6 stand unchanged.
+
 | ID | Sev | Generated excerpt | Doc quote | URL |
 |---|---|---|---|---|
 | **G-1** | HIGH | `agents_dir: .gemini/agents` → 58 files in `.gemini/agents/` | Discovery table: workspaces read `.agents/agents/<name>.md` (`<name>/agent.md` also allowed) | https://antigravity.google/docs/subagents/ |
@@ -144,6 +147,20 @@ model: gemini-3.1-pro-low
 | **G-7** | HIGH | `.gemini/settings.json` → `"mcpServers": {"reqogniloom": {"type":"sse","url":"${…}/mcp/sse/"}}` | Workspace MCP = `.agents/mcp_config.json`; *"you must define the `serverUrl` field. Legacy fields like `url` or `httpUrl` are not supported."* | https://antigravity.google/docs/mcp/ |
 | **G-8** | MED | `.agents/hooks.json` → `"command": "bash ./hooks/antigravity-json-adapter.sh orchestrator-guard.sh"` | Hook example uses `"./scripts/lint.sh"` (no statement of the resolution base) | https://antigravity.google/docs/hooks/ |
 
+**Runtime outcomes of the 2026-12-14 measurement** (commands and raw logs in `docs/analysis/evidence/2026-12-14-runtime-antigravity-gates.md`):
+
+* **G-1 — Discovery PASS (runtime).** Agents are discovered from `.agents/agents/<name>.md` (flat) **and**
+  `.agents/agents/<name>/agent.md`, in a **trusted workspace only**; the documented location table is thus confirmed at runtime, which
+  also means `.gemini/agents/` stays outside the scan — the deviation (generated dir) is not repaired, only proven.
+* **G-2 — PARTIAL, with deviations.** `run_command`, `view_file`, `replace_file_content`, `grep_search` and `read_file` are accepted,
+  but `Edit`, `Glob` and `TodoWrite` fail with **exit 3** (*"unknown component: tool … not found in registry"*), and the generated
+  `developer.md`/`orchestrator.md` carry exactly those three names → the load breaks, not merely a "may hang" risk.
+* **G-3 — PARTIAL, with deviations.** Only `inherit`, `flash` and `pro` load; a concrete model ID silently removes the agent from the
+  listing; `--model flash` exits **1**; `model: flash|pro` does not change the effective model.
+* **G-7 — RUNTIME-BLOCKED (not executable).** The workspace `mcp_config.json` is not observably loaded, so the field contract stays
+  unsettled at runtime; on the doc side `url` is canonical and `serverUrl` legacy only, which the generated `type: sse` + `serverUrl`
+  entry does not match (the 2026-09-30 excerpt above records the pre-measurement state).
+
 **G-8 detail (HYPOTHESIS on mechanism, VERIFIED on filesystem):** the adapter file is **not** at `<repo>/hooks/antigravity-json-adapter.sh`
 (root `hooks/` = `0-external`, `1-generic`, `2-platform`); it exists at `.agents/hooks/antigravity-json-adapter.sh` and
 `.claude/hooks/antigravity-json-adapter.sh`. The docs do not state whether hook commands resolve relative to the workspace root or to
@@ -152,16 +169,23 @@ model: gemini-3.1-pro-low
 → RUNTIME: **REFUTED `[STATIC]` (H2) — the command resolves.** The official in-binary hooks contract (actual `agy` binary) states the
 handler command runs via `sh -c` with *"The working directory … set to the directory containing `hooks.json`"* → base = `<repo>/.agents/`,
 so `./hooks/antigravity-json-adapter.sh` **exists**, and the adapter resolves `orchestrator-guard.sh` relative to itself (also exists).
-The "non-existent under a repo-root base" premise does not apply. Runtime layer still UNVERIFIABLE (`agy --help` SIGILLs on this CPU: no
-`pclmul`). Command: `ls .agents/hooks/antigravity-json-adapter.sh`; in-binary doc quote. Evidence:
-`docs/analysis/evidence/2026-09-30-runtime-claude-antigravity.md` §2.1.
+The "non-existent under a repo-root base" premise does not apply. The runtime layer was UNVERIFIABLE at that time (`agy --help` SIGILLed
+on that CPU: no `pclmul`); the 2026-12-14 run supersedes that limit. Command: `ls .agents/hooks/antigravity-json-adapter.sh`; in-binary
+doc quote. Evidence: `docs/analysis/evidence/2026-09-30-runtime-claude-antigravity.md` §2.1.
+
+→ MEASUREMENT 2026-12-14 **(H2): PASS** — the live hook run sets the cwd to `<workspace>/.agents`, so the command resolves as predicted;
+`agy --help` exits **0** on this host (`agy 1.5.30`, `pclmulqdq`), i.e. the SIGILL/exit-132 limitation no longer applies. Evidence:
+`docs/analysis/evidence/2026-12-14-runtime-antigravity-gates.md` §H2.
 
 **G-9 (HYPOTHESIS):** `"matcher": "*"` on `PreToolUse`. The doc states the matcher target is *"Tool name (e.g., run_command)"* and documents no
 wildcard; whether `*` is accepted is unverified.
 
 → RUNTIME: **VERIFIED `[STATIC]` (H3).** The actual in-binary hooks doc documents *"`"matcher": "*"` or `""`: **Matches all tools.**"* and
-the generated `.agents/hooks.json` uses `"matcher": "*"` on both `PreToolUse` groups → contract-conformant. Runtime layer UNVERIFIABLE
-(`agy` SIGILL, no `pclmul`). Evidence: `docs/analysis/evidence/2026-09-30-runtime-claude-antigravity.md` §2.2.
+the generated `.agents/hooks.json` uses `"matcher": "*"` on both `PreToolUse` groups → contract-conformant. The runtime layer was
+UNVERIFIABLE at that time (`agy` SIGILL, no `pclmul`). Evidence: `docs/analysis/evidence/2026-09-30-runtime-claude-antigravity.md` §2.2.
+
+→ MEASUREMENT 2026-12-14 **(H3): PASS** — `"matcher": "*"` fires on live tool calls under `agy 1.5.30`; the `[STATIC]` reading is
+confirmed at runtime. Evidence: `docs/analysis/evidence/2026-12-14-runtime-antigravity-gates.md` §H3.
 
 ---
 
@@ -346,12 +370,14 @@ object syntax, `todowrite` (v1-only) under the v1 table; Copilot `.vscode/mcp.js
 * **HYPOTHESES:** Phase-0 **4**, all **RESOLVED** — (a) Opencode `edit: allow` `Bad Request` mechanism → **REFUTED** (H1, provider-side);
   (b) Antigravity hook command resolution base → **REFUTED** (H2, resolves `[STATIC]`); (c) `matcher: "*"` acceptance → **VERIFIED** (H3,
   `[STATIC]`); (d) unknown Opencode agent options reaching the provider body → **VERIFIED** at harness layer / **UNVERIFIABLE** at provider
-  layer (H4). H2/H3 have no runtime layer (`agy` SIGILL, no `pclmul`).
+  layer (H4). H2/H3 were `[STATIC]`-only as of 2026-09-30 (`agy` SIGILL, no `pclmul`); the 2026-12-14 measurement added the runtime
+  layer (H2 PASS, H3 PASS — `docs/analysis/evidence/2026-12-14-runtime-antigravity-gates.md`).
 * **Blockers for Phase 0 → Phase 1:** none of the deviations is a *merge blocker by itself*; the runtime-corrected K1-class item is
   **Antigravity contract drift (G-1/G-2/G-7, agents invisible/unusable — unchanged)**. OC1-2's "`edit: allow` dispatch failure" is
   **withdrawn as an `edit` bug** (H1 REFUTED); the remaining Opencode action item is the **v2 migration + silent-drop guard** (OC2-*).
 * **Not covered here (sibling agents):** agent-artifact inventory for all 9 providers (a) and entry/context-file contract (b).
-* **No doc fact above is asserted without a fetched source; all accesses 2026-09-30.**
+* **No doc fact above is asserted without a fetched source; all doc accesses 2026-09-30** (the only later input is the runtime
+  measurement of 2026-12-14, cited in §2.4 and §8).
 
 ## 8. Runtime verification (2026-09-30)
 
@@ -361,8 +387,8 @@ per-deviation runtime annotations were added inline above (G-8, G-9, OC1-2, OC1-
 | Hypothesis | Verdict | Evidence file |
 |---|---|---|
 | H1 → OC1-2 `edit: allow` | **REFUTED** | `evidence/2026-09-30-runtime-opencode-v1.md` §H1 |
-| H2 → G-8 hook path | **REFUTED `[STATIC]`** | `evidence/2026-09-30-runtime-claude-antigravity.md` §2.1 |
-| H3 → G-9 `matcher:"*"` | **VERIFIED `[STATIC]`** | `evidence/2026-09-30-runtime-claude-antigravity.md` §2.2 |
+| H2 → G-8 hook path | **REFUTED `[STATIC]`** · runtime **PASS** (2026-12-14) | `evidence/2026-09-30-runtime-claude-antigravity.md` §2.1 · `evidence/2026-12-14-runtime-antigravity-gates.md` §H2 |
+| H3 → G-9 `matcher:"*"` | **VERIFIED `[STATIC]`** · runtime **PASS** (2026-12-14) | `evidence/2026-09-30-runtime-claude-antigravity.md` §2.2 · `evidence/2026-12-14-runtime-antigravity-gates.md` §H3 |
 | H4 → OC1-3 options passthrough | **VERIFIED** (provider layer UNVERIFIABLE) | `evidence/2026-09-30-runtime-opencode-v1.md` §H4 |
 
 Additional runtime deltas: Opencode v1 loads 58/58 generated agents (65 with built-ins), no runtime file shadow; Opencode v2 silently drops

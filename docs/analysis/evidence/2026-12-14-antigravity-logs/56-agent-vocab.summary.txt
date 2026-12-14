@@ -1,0 +1,8 @@
+=== probe-mapped EXIT=0 ===
+{"conversation_id":"a4be42d6-0595-454b-bc83-f5a294f8c0ba","status":"SUCCESS","response":"PONG\n","duration_seconds":4.754565622,"num_turns":1,"usage":{"input_tokens":16915,"output_tokens":28,"thinking_tokens":25,"cache_read_tokens":0,"total_tokens":16943}}
+
+=== probe-edit EXIT=3 ===
+{"conversation_id":"e5c2b02a-3d85-4a2f-a18c-abfee12e05d8","status":"ERROR","response":"","error":"failed to construct executor: failed to resolve components: unknown component: tool \"Edit\" not found in registry","duration_seconds":0,"num_turns":1,"usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":0},"finished_reason":"error"}
+
+=== probe-readfile EXIT=0 ===
+{"conversation_id":"3c03aba5-ab73-4066-9d85-c519f7a8895e","status":"SUCCESS","response":"PONG\n","duration_seconds":4.81637415,"num_turns":1,"usage":{"input_tokens":15825,"output_tokens":27,"thinking_tokens":24,"cache_read_tokens":0,"total_tokens":15852}}
