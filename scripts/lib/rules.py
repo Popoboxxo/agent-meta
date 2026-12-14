@@ -396,54 +396,94 @@ def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
     seen: dict[str, RuleSource] = {}
 
     # 0-external: rules from external skill repos
-    ext_rules_dir = agent_meta_root / RULES_DIR / "0-external"
-    if ext_rules_dir.exists():
-        for f in sorted(ext_rules_dir.glob("*.md")):
-            seen[f.name] = RuleSource(
-                output_name=f.name, layer="0-external", path=f, content=None,
-            )
-
+    _add_external_rule_sources(seen, agent_meta_root)
     # 1-generic (skip _ prefix — reserved for lazy-load knowledge files)
-    gates = load_rule_gates(agent_meta_root)
-
-    generic_dir = agent_meta_root / RULES_DIR / "1-generic"
-    if generic_dir.exists():
-        for f in sorted(generic_dir.glob("*.md")):
-            if f.name.startswith("_"):
-                continue
-            gate = gates.get(f.stem)
-            if f.stem in gates and not _rule_gate_satisfied(
-                (gate or {}).get("requires", ""), config, agent_meta_root,
-            ):
-                continue
-            seen[f.name] = RuleSource(
-                output_name=f.name, layer="1-generic", path=f, content=None,
-            )
-
+    _add_generic_rule_sources(seen, agent_meta_root, config)
     # 2-platform (platform-prefixed, e.g. sharkord-security.md → security.md)
-    # Skip _ prefix files — reserved for lazy-load knowledge files
-    platform_dir = agent_meta_root / RULES_DIR / "2-platform"
-    if platform_dir.exists():
-        for platform in platforms:
-            for f in sorted(platform_dir.glob(f"{platform}-*.md")):
-                if not f.name.startswith("_"):
-                    output_name = f.name[len(platform) + 1:]
-                    seen[output_name] = RuleSource(
-                        output_name=output_name, layer="2-platform", path=f,
-                        content=None,
-                    )
-
+    _add_platform_rule_sources(seen, agent_meta_root, platforms)
     # 3-project: resolved declarations, sorted by name, appended last.
     if config is not None:
-        for rule in resolve_project_rules(config, project_root):
-            output_name = f"{rule.name}.md"
-            seen[output_name] = RuleSource(
-                output_name=output_name, layer="3-project",
-                path=_project_rule_source_path(rule, project_root),
-                content=rule.content,
-            )
+        _add_project_rule_sources(seen, config, project_root)
 
     return list(seen.values())
+
+
+def _add_external_rule_sources(
+    seen: dict[str, RuleSource], agent_meta_root: Path,
+) -> None:
+    """Collect 0-external rule files into *seen*."""
+    ext_rules_dir = agent_meta_root / RULES_DIR / "0-external"
+    if not ext_rules_dir.exists():
+        return
+    for f in sorted(ext_rules_dir.glob("*.md")):
+        seen[f.name] = RuleSource(
+            output_name=f.name, layer="0-external", path=f, content=None,
+        )
+
+
+def _add_generic_rule_sources(
+    seen: dict[str, RuleSource],
+    agent_meta_root: Path,
+    config: dict | None,
+) -> None:
+    """Collect 1-generic rule files (skip _ prefix, honour rule gates)."""
+    gates = load_rule_gates(agent_meta_root)
+    generic_dir = agent_meta_root / RULES_DIR / "1-generic"
+    if not generic_dir.exists():
+        return
+    for f in sorted(generic_dir.glob("*.md")):
+        if f.name.startswith("_"):
+            continue
+        if not _generic_rule_allowed(f.stem, gates, config, agent_meta_root):
+            continue
+        seen[f.name] = RuleSource(
+            output_name=f.name, layer="1-generic", path=f, content=None,
+        )
+
+
+def _generic_rule_allowed(
+    stem: str, gates: dict, config: dict | None, agent_meta_root: Path,
+) -> bool:
+    """True unless *stem* has a gate whose requirement is unsatisfied."""
+    if stem not in gates:
+        return True
+    gate = gates.get(stem)
+    return _rule_gate_satisfied(
+        (gate or {}).get("requires", ""), config, agent_meta_root,
+    )
+
+
+def _add_platform_rule_sources(
+    seen: dict[str, RuleSource],
+    agent_meta_root: Path,
+    platforms: list[str],
+) -> None:
+    """Collect 2-platform rules (platform-prefixed; skip _ prefix files)."""
+    platform_dir = agent_meta_root / RULES_DIR / "2-platform"
+    if not platform_dir.exists():
+        return
+    for platform in platforms:
+        for f in sorted(platform_dir.glob(f"{platform}-*.md")):
+            if f.name.startswith("_"):
+                continue
+            output_name = f.name[len(platform) + 1:]
+            seen[output_name] = RuleSource(
+                output_name=output_name, layer="2-platform", path=f,
+                content=None,
+            )
+
+
+def _add_project_rule_sources(
+    seen: dict[str, RuleSource], config: dict, project_root: Path,
+) -> None:
+    """Collect resolved 3-project declarations, sorted by name."""
+    for rule in resolve_project_rules(config, project_root):
+        output_name = f"{rule.name}.md"
+        seen[output_name] = RuleSource(
+            output_name=output_name, layer="3-project",
+            path=_project_rule_source_path(rule, project_root),
+            content=rule.content,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -523,29 +563,46 @@ def resolve_project_rules(config: dict, project_root: Path) -> list[ProjectRule]
             key: value for key, value in declaration.items()
             if key not in _PROJECT_RULE_CONTENT_KEYS
         }
-        if "text" in declaration:
-            content = str(declaration.get("text") or "")
-            origin = "text"
-        else:
-            key = "source" if "source" in declaration else "path"
-            rel_path = Path(str(declaration.get(key)))
-            try:
-                content = (project_root / rel_path).read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError) as exc:
-                raise SyncError(
-                    f"project-rule '{name}': cannot read {key} "
-                    f"'{rel_path.as_posix()}' ({type(exc).__name__}: {exc})"
-                ) from exc
-            origin = f"{key}:{rel_path.as_posix()}"
-
-        content = _strip_bom(content, str(name), project_root)
-        if not content.endswith("\n"):
-            content += "\n"
+        content, origin = _resolve_project_rule_content(
+            name, declaration, project_root,
+        )
         resolved.append(ProjectRule(
             name=str(name), content=content, origin=origin, options=options,
         ))
 
     return sorted(resolved, key=lambda rule: rule.name)
+
+
+def _resolve_project_rule_content(
+    name, declaration: dict, project_root: Path,
+) -> tuple[str, str]:
+    """Resolve content and origin of one project-rule declaration."""
+    if "text" in declaration:
+        content = str(declaration.get("text") or "")
+        origin = "text"
+    else:
+        key = "source" if "source" in declaration else "path"
+        rel_path = Path(str(declaration.get(key)))
+        content = _read_project_rule_file(name, key, rel_path, project_root)
+        origin = f"{key}:{rel_path.as_posix()}"
+
+    content = _strip_bom(content, str(name), project_root)
+    if not content.endswith("\n"):
+        content += "\n"
+    return content, origin
+
+
+def _read_project_rule_file(
+    name, key: str, rel_path: Path, project_root: Path,
+) -> str:
+    """Read a project-rule source file, mapping read errors to SyncError."""
+    try:
+        return (project_root / rel_path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SyncError(
+            f"project-rule '{name}': cannot read {key} "
+            f"'{rel_path.as_posix()}' ({type(exc).__name__}: {exc})"
+        ) from exc
 
 
 def inline_project_rule_declarations(config: dict, project_root: Path) -> dict:
@@ -620,22 +677,63 @@ def _project_rule_namespace(
     )
 
     rules_config = config.get("rules") or {}
-    declared_stems = {
+    declared_stems = _declared_project_rule_stems(rules_config)
+    namespace_config = config.copy()
+    namespace_config["rules"] = _non_declaration_rules_config(rules_config)
+
+    namespace: dict[str, str] = {}
+    _add_framework_rule_namespace(
+        namespace, config, agent_meta_root, project_root, namespace_config,
+    )
+    _add_registry_rule_namespace(namespace, config, agent_meta_root, project_root)
+    active_external_skills = _active_external_skill_ids(config, agent_meta_root)
+    for skill_id in sorted(active_external_skills):
+        namespace.setdefault(skill_id, "external skill")
+
+    _add_skill_dir_namespace(
+        namespace, config, project_root, agent_meta_root, provider_config,
+        active_set, declared_stems, active_external_skills,
+    )
+    return namespace
+
+
+def _declared_project_rule_stems(rules_config: dict) -> set[str]:
+    """Names of entries that are real project-rule declarations."""
+    return {
         str(name) for name, value in rules_config.items()
         if isinstance(value, dict) and _declaration_content_keys(value)
     }
-    namespace_config = dict(config)
-    namespace_config["rules"] = {
+
+
+def _non_declaration_rules_config(rules_config: dict) -> dict:
+    """Rules config without declarations (only option overrides remain)."""
+    return {
         name: value for name, value in rules_config.items()
         if not (isinstance(value, dict) and _declaration_content_keys(value))
     }
 
-    namespace: dict[str, str] = {}
+
+def _add_framework_rule_namespace(
+    namespace: dict[str, str],
+    config: dict,
+    agent_meta_root: Path,
+    project_root: Path,
+    namespace_config: dict,
+) -> None:
+    """Add every framework rule stem as ``framework rule``."""
     for source in collect_rule_sources(
             agent_meta_root, config.get("platforms", []) or [],
             config=namespace_config, project_root=project_root):
         namespace.setdefault(Path(source.output_name).stem, "framework rule")
 
+
+def _add_registry_rule_namespace(
+    namespace: dict[str, str],
+    config: dict,
+    agent_meta_root: Path,
+    project_root: Path,
+) -> None:
+    """Add active MCP servers and external tools as namespaced rules."""
     try:
         mcp_registry = load_mcp_registry(agent_meta_root, config, project_root)
         for server in resolve_active_mcp_servers(
@@ -650,17 +748,35 @@ def _project_rule_namespace(
         # validator into an exception; the sync's own registry load still fails.
         pass
 
+
+def _active_external_skill_ids(config: dict, agent_meta_root: Path) -> set[str]:
+    """IDs of external skills that are active for this project."""
+    from .skills import _normalize_enabled_config, _skill_is_active, load_external_skills_config
+
     try:
         external_skills = load_external_skills_config(agent_meta_root).get("skills") or {}
     except (OSError, ValueError):
         external_skills = {}
     project_skills = _normalize_enabled_config(config.get("external-skills", {}))
-    active_external_skills = {
+    return {
         str(skill_id) for skill_id, skill_cfg in external_skills.items()
         if _skill_is_active(str(skill_id), skill_cfg or {}, project_skills)
     }
-    for skill_id in sorted(active_external_skills):
-        namespace.setdefault(skill_id, "external skill")
+
+
+def _add_skill_dir_namespace(
+    namespace: dict[str, str],
+    config: dict,
+    project_root: Path,
+    agent_meta_root: Path,
+    provider_config: dict | None,
+    active_set: set[str] | None,
+    declared_stems: set[str],
+    active_external_skills: set[str],
+) -> None:
+    """Flag active external skills already present in active skills dirs."""
+    from .shared_skills import resolve_skills_targets
+    from .skills import _read_skills_managed_index
 
     # An ACTIVE external skill already present in an active skills_dir would be
     # clobbered by a project rule of the same stem in the skill channel. Every
@@ -672,26 +788,37 @@ def _project_rule_namespace(
             provider: rel for provider, rel in targets.items() if provider in active_set
         }
     for rel_dir in sorted(set(targets.values())):
-        skills_dir = project_root / rel_dir
-        if not skills_dir.is_dir():
-            continue
-        try:
-            children = list(skills_dir.iterdir())
-        except OSError:
-            continue
-        try:
-            managed_skills = _read_skills_managed_index(skills_dir)
-        except (OSError, UnicodeDecodeError):
-            managed_skills = set()
-        for child in children:
-            if child.name in managed_skills or child.name in declared_stems:
-                continue
-            if child.name not in active_external_skills:
-                continue
-            if (child / "SKILL.md").exists():
-                namespace.setdefault(child.name, "external skill")
+        _add_skill_dir_children(
+            namespace, project_root / rel_dir, declared_stems,
+            active_external_skills, _read_skills_managed_index,
+        )
 
-    return namespace
+
+def _add_skill_dir_children(
+    namespace: dict[str, str],
+    skills_dir: Path,
+    declared_stems: set[str],
+    active_external_skills: set[str],
+    read_managed_skills,
+) -> None:
+    """Add active external skills found as ``<dir>/SKILL.md`` children."""
+    if not skills_dir.is_dir():
+        return
+    try:
+        children = list(skills_dir.iterdir())
+    except OSError:
+        return
+    try:
+        managed_skills = read_managed_skills(skills_dir)
+    except (OSError, UnicodeDecodeError):
+        managed_skills = set()
+    for child in children:
+        if child.name in managed_skills or child.name in declared_stems:
+            continue
+        if child.name not in active_external_skills:
+            continue
+        if (child / "SKILL.md").exists():
+            namespace.setdefault(child.name, "external skill")
 
 
 def _validate_project_rule_path(
@@ -716,25 +843,45 @@ def _validate_project_rule_path(
             name, f"{key} path '{raw}' cannot be resolved ({type(exc).__name__}: {exc})",
         )]
 
+    error = _validate_resolved_project_rule_path(name, key, raw, resolved, resolved_root)
+    if error is not None:
+        return [error]
+    return _validate_project_rule_file(name, key, raw, resolved)
+
+
+def _validate_resolved_project_rule_path(
+    name: str,
+    key: str,
+    raw: str,
+    resolved: Path,
+    resolved_root: Path,
+) -> str | None:
+    """Validate the resolved location; return one error message or None."""
     if not resolved.is_relative_to(resolved_root):
-        return [_project_rule_error(
+        return _project_rule_error(
             name, f"{key} path '{raw}' escapes the project root after resolution",
-        )]
+        )
     if resolved.is_relative_to(resolved_root / PROJECT_RULES_DIR):
-        return [_project_rule_error(
+        return _project_rule_error(
             name,
             f"{key} path '{raw}' lies in the project rule directory "
             f"'{PROJECT_RULES_DIR}' -- a rule cannot source itself",
-        )]
+        )
     if not resolved.exists():
-        return [_project_rule_error(name, f"{key} path '{raw}' does not exist")]
+        return _project_rule_error(name, f"{key} path '{raw}' does not exist")
     if not resolved.is_file():
-        return [_project_rule_error(
+        return _project_rule_error(
             name, f"{key} path '{raw}' is not a regular file",
-        )]
+        )
     if resolved.suffix != ".md":
-        return [_project_rule_error(name, f"{key} path '{raw}' must be a .md file")]
+        return _project_rule_error(name, f"{key} path '{raw}' must be a .md file")
+    return None
 
+
+def _validate_project_rule_file(
+    name: str, key: str, raw: str, resolved: Path,
+) -> list[str]:
+    """Validate size and UTF-8 readability of a project-rule source file."""
     size = resolved.stat().st_size
     if size > MAX_PROJECT_RULE_BYTES:
         return [_project_rule_error(
@@ -761,55 +908,74 @@ def _validate_project_rule_declaration(
     managed: set[str],
 ) -> list[str]:
     """Error messages for one declaration (IC-3 Nr. 1-5)."""
-    errors: list[str] = []
-
-    if not _PROJECT_RULE_NAME_RE.match(name):
-        errors.append(_project_rule_error(
-            name, "name must match ^[a-z0-9][a-z0-9._-]{0,63}$",
-        ))
-    elif name.startswith(_PROJECT_RULE_RESERVED_PREFIXES):
-        prefix = next(
-            p for p in _PROJECT_RULE_RESERVED_PREFIXES if name.startswith(p)
-        )
-        errors.append(_project_rule_error(
-            name, f"reserved prefix '{prefix}' -- that namespace belongs to MCP/tool rules",
-        ))
-    elif name in _PROJECT_RULE_RESERVED_NAMES:
-        errors.append(_project_rule_error(
-            name, "name is reserved by the framework's speech-mode rule",
-        ))
-
+    errors = _validate_project_rule_name(name)
     kind = namespace.get(name)
     if kind is not None:
         errors.append(_project_rule_error(
             name, f"collides with an existing {kind} of the same name",
         ))
+    errors.extend(_validate_project_rule_target_conflict(
+        name, project_root, managed,
+    ))
+    errors.extend(_validate_project_rule_declaration_content(
+        name, declaration, project_root,
+    ))
+    return errors
 
+
+def _validate_project_rule_name(name: str) -> list[str]:
+    """Validate the rule-name grammar and reserved names/prefixes."""
+    if not _PROJECT_RULE_NAME_RE.match(name):
+        return [_project_rule_error(
+            name, "name must match ^[a-z0-9][a-z0-9._-]{0,63}$",
+        )]
+    if name.startswith(_PROJECT_RULE_RESERVED_PREFIXES):
+        prefix = next(
+            p for p in _PROJECT_RULE_RESERVED_PREFIXES if name.startswith(p)
+        )
+        return [_project_rule_error(
+            name, f"reserved prefix '{prefix}' -- that namespace belongs to MCP/tool rules",
+        )]
+    if name in _PROJECT_RULE_RESERVED_NAMES:
+        return [_project_rule_error(
+            name, "name is reserved by the framework's speech-mode rule",
+        )]
+    return []
+
+
+def _validate_project_rule_target_conflict(
+    name: str, project_root: Path, managed: set[str],
+) -> list[str]:
+    """Reject an existing unmanaged target file of the same name."""
     target_rel = f"{PROJECT_RULES_DIR}/{name}.md"
     if (project_root / PROJECT_RULES_DIR / f"{name}.md").exists() and (
             f"{name}.md" not in managed):
-        errors.append(_project_rule_error(
+        return [_project_rule_error(
             name,
             f"target file '{target_rel}' already exists and is not managed -- "
             "remove it or rename the declaration",
-        ))
+        )]
+    return []
 
+
+def _validate_project_rule_declaration_content(
+    name: str, declaration: dict, project_root: Path,
+) -> list[str]:
+    """Validate inline-text size or the source/path declaration."""
     if "text" in declaration:
         text = str(declaration.get("text") or "")
         size = len(text.encode("utf-8"))
         if size > MAX_PROJECT_RULE_BYTES:
-            errors.append(_project_rule_error(
+            return [_project_rule_error(
                 name,
                 f"inline text is {size} bytes, over the "
                 f"{MAX_PROJECT_RULE_BYTES}-byte limit",
-            ))
-    else:
-        key = "source" if "source" in declaration else "path"
-        errors.extend(_validate_project_rule_path(
-            name, key, declaration.get(key), project_root,
-        ))
-
-    return errors
+            )]
+        return []
+    key = "source" if "source" in declaration else "path"
+    return _validate_project_rule_path(
+        name, key, declaration.get(key), project_root,
+    )
 
 
 def validate_project_rules(
@@ -842,7 +1008,30 @@ def validate_project_rules(
 
     project_root = Path(project_root)
     agent_meta_root = Path(agent_meta_root)
+    provider_config, active_set = _resolve_project_rule_gate_context(
+        config, agent_meta_root, provider_config, active_set,
+    )
 
+    namespace = _project_rule_namespace(
+        config, project_root, agent_meta_root, provider_config, active_set,
+    )
+    managed = _read_project_rule_validation_index(project_root)
+
+    errors: list[str] = []
+    for name in sorted(mapping_entries):
+        errors.extend(_validate_project_rule_entry(
+            name, mapping_entries[name], project_root, namespace, managed,
+        ))
+    return errors
+
+
+def _resolve_project_rule_gate_context(
+    config: dict,
+    agent_meta_root: Path,
+    provider_config: dict | None,
+    active_set: set[str] | None,
+) -> tuple[dict, set[str]]:
+    """Load provider config and active provider set if not supplied."""
     if provider_config is None:
         try:
             from .providers import load_providers_config
@@ -857,32 +1046,37 @@ def validate_project_rules(
             active_set = set(resolve_providers(config, provider_config))
         except (OSError, ValueError, TypeError):
             active_set = set()
+    return provider_config, active_set
 
-    namespace = _project_rule_namespace(
-        config, project_root, agent_meta_root, provider_config, active_set,
-    )
 
+def _read_project_rule_validation_index(project_root: Path) -> set[str]:
+    """Read the project-rule managed index for validation, fail-closed."""
     managed_index_path = project_root / PROJECT_RULES_DIR / ".agent-meta-managed"
     try:
-        managed = read_managed_index(managed_index_path)
+        return read_managed_index(managed_index_path)
     except (OSError, UnicodeDecodeError):
-        managed = set()
+        return set()
 
-    errors: list[str] = []
-    for name in sorted(mapping_entries):
-        declaration = mapping_entries[name]
-        if not _declaration_content_keys(declaration):
-            if name not in namespace:
-                _logger.warning(_project_rule_error(
-                    name,
-                    "options override matches no known rule -- declare it with "
-                    "text/source/path or remove it",
-                ))
-            continue
-        errors.extend(_validate_project_rule_declaration(
-            name, declaration, project_root, namespace, managed,
-        ))
-    return errors
+
+def _validate_project_rule_entry(
+    name: str,
+    declaration: dict,
+    project_root: Path,
+    namespace: dict[str, str],
+    managed: set[str],
+) -> list[str]:
+    """Validate one rules entry; warn for an options-only unknown override."""
+    if not _declaration_content_keys(declaration):
+        if name not in namespace:
+            _logger.warning(_project_rule_error(
+                name,
+                "options override matches no known rule -- declare it with "
+                "text/source/path or remove it",
+            ))
+        return []
+    return _validate_project_rule_declaration(
+        name, declaration, project_root, namespace, managed,
+    )
 
 
 def _project_rule_sha256(content: str) -> str:
@@ -928,42 +1122,75 @@ def sync_project_rules(
     if not rules and not target_dir.exists():
         return
 
-    try:
-        previously_managed = read_managed_index(index_path)
-    except (OSError, UnicodeDecodeError) as exc:
-        log.warning(
-            f"project-rules: managed index '{index_path}' is unreadable "
-            f"({type(exc).__name__}: {exc}) -- treating as empty (fail-closed)"
-        )
-        previously_managed = set()
+    previously_managed = _read_project_rule_managed_index(index_path, log)
 
     now_managed: set[str] = set()
     if not dry_run:
         target_dir.mkdir(parents=True, exist_ok=True)
 
     for rule in rules:
-        target_name = f"{rule.name}.md"
-        target_path = safe_path(target_dir, target_name)
-        rel_out = str(target_path.relative_to(project_root))
-        src_label = f"project rule '{rule.name}' ({rule.origin})"
-        now_managed.add(target_name)
-
-        if _materialized_sha256(target_path) == _project_rule_sha256(rule.content):
-            log.note_unchanged(rel_out)
-            continue
-        if dry_run:
-            record_pending(target_path, rule.content)
-            log.action("WRITE", rel_out, src_label)
-        elif write_checked(target_path, rule.content, log, src_label, dry_run=False):
-            log.action("WRITE", rel_out, src_label)
-        else:
-            log.note_unchanged(rel_out)
+        _materialize_project_rule(rule, target_dir, project_root, log, dry_run,
+                                  now_managed)
 
     cleanup_stale_managed_files(
         target_dir, project_root, previously_managed, now_managed,
         log, dry_run, "project rule no longer declared",
     )
 
+    foreign = _collect_foreign_project_rule_files(
+        target_dir, now_managed, previously_managed,
+    )
+    if foreign:
+        _warn_foreign_project_rule_files(foreign, rules, log)
+
+    write_managed_index(index_path, now_managed, dry_run)
+
+
+def _read_project_rule_managed_index(index_path: Path, log: SyncLog) -> set[str]:
+    """Read the project-rule managed index, failing closed with a warning."""
+    try:
+        return read_managed_index(index_path)
+    except (OSError, UnicodeDecodeError) as exc:
+        log.warning(
+            f"project-rules: managed index '{index_path}' is unreadable "
+            f"({type(exc).__name__}: {exc}) -- treating as empty (fail-closed)"
+        )
+        return set()
+
+
+def _materialize_project_rule(
+    rule: ProjectRule,
+    target_dir: Path,
+    project_root: Path,
+    log: SyncLog,
+    dry_run: bool,
+    now_managed: set[str],
+) -> None:
+    """Write one project rule if its content hash changed; track it."""
+    target_name = f"{rule.name}.md"
+    target_path = safe_path(target_dir, target_name)
+    rel_out = str(target_path.relative_to(project_root))
+    src_label = f"project rule '{rule.name}' ({rule.origin})"
+    now_managed.add(target_name)
+
+    if _materialized_sha256(target_path) == _project_rule_sha256(rule.content):
+        log.note_unchanged(rel_out)
+        return
+    if dry_run:
+        record_pending(target_path, rule.content)
+        log.action("WRITE", rel_out, src_label)
+    elif write_checked(target_path, rule.content, log, src_label, dry_run=False):
+        log.action("WRITE", rel_out, src_label)
+    else:
+        log.note_unchanged(rel_out)
+
+
+def _collect_foreign_project_rule_files(
+    target_dir: Path,
+    now_managed: set[str],
+    previously_managed: set[str],
+) -> list[str]:
+    """Return unmanaged ``*.md`` file names in the project rule directory."""
     # Foreign files are neither distributed nor deleted -- but staying silent
     # would hide that they are not covered by the managed index.
     foreign: list[str] = []
@@ -972,19 +1199,23 @@ def sync_project_rules(
             if path.name in now_managed or path.name in previously_managed:
                 continue
             foreign.append(path.name)
-    if foreign:
-        log.warning(
-            f"project-rules: foreign file(s) in '{PROJECT_RULES_DIR}' are not "
-            f"managed and are never distributed: {', '.join(foreign)}"
-        )
-        if not rules:
-            log.warning(
-                f"project-rules: no project rule is declared anymore -- the "
-                f"gitignore keep protection for '{PROJECT_RULES_DIR}' ends; "
-                f"foreign file(s) stay on disk: {', '.join(foreign)}"
-            )
+    return foreign
 
-    write_managed_index(index_path, now_managed, dry_run)
+
+def _warn_foreign_project_rule_files(
+    foreign: list[str], rules: list[ProjectRule], log: SyncLog,
+) -> None:
+    """Emit the two foreign-file warnings for the project rule directory."""
+    log.warning(
+        f"project-rules: foreign file(s) in '{PROJECT_RULES_DIR}' are not "
+        f"managed and are never distributed: {', '.join(foreign)}"
+    )
+    if not rules:
+        log.warning(
+            f"project-rules: no project rule is declared anymore -- the "
+            f"gitignore keep protection for '{PROJECT_RULES_DIR}' ends; "
+            f"foreign file(s) stay on disk: {', '.join(foreign)}"
+        )
 
 
 def _merged_rule_vars(
@@ -1253,25 +1484,53 @@ def lazy_skill_stems(
     providers with the native skill channel route ``channel: skill``; providers
     with the lazy skills channel route ``embed: false`` / ``channel: skill``.
     """
-    from .external_tools import TOOL_RULE_PREFIX
-    from .mcp import MCP_RULE_PREFIX
     from .rule_channels import lazy_skill_channel, reads_native_rules
 
     if not caps.get("skills_dir"):
         return set()
-    if reads_native_rules(caps):
-        if not provider_supports_skill_channel(provider, caps):
-            return set()
-
-        def routed(opts: dict) -> bool:
-            return opts.get("channel") == "skill"
-    elif lazy_skill_channel(caps):
-        routed = rule_opts_lazy_channel
-    else:
+    routed = _lazy_skill_router(provider, caps, reads_native_rules, lazy_skill_channel)
+    if routed is None:
         return set()
 
     options = resolve_rules(config, agent_meta_root)
     stems: set[str] = set()
+    _collect_lazy_rule_stems(
+        stems, agent_meta_root, project_root, config, provider, options, routed,
+    )
+    _collect_lazy_mcp_stems(
+        stems, agent_meta_root, project_root, config, provider, options, routed,
+    )
+    _collect_lazy_tool_stems(
+        stems, agent_meta_root, project_root, config, provider, options, routed,
+    )
+    return stems
+
+
+def _lazy_skill_router(provider: str, caps: dict, reads_native_rules,
+                       lazy_skill_channel):
+    """Return the opts->bool routing predicate, or None when nothing routes."""
+    if reads_native_rules(caps):
+        if not provider_supports_skill_channel(provider, caps):
+            return None
+
+        def routed(opts: dict) -> bool:
+            return opts.get("channel") == "skill"
+        return routed
+    if lazy_skill_channel(caps):
+        return rule_opts_lazy_channel
+    return None
+
+
+def _collect_lazy_rule_stems(
+    stems: set[str],
+    agent_meta_root: Path,
+    project_root: Path | None,
+    config: dict,
+    provider: str,
+    options: dict,
+    routed,
+) -> None:
+    """Add routed rule-source stems to *stems*."""
     for source in collect_rule_sources(
             agent_meta_root, config.get("platforms", []), config=config,
             # Optional default for direct/test callers (m1); production passes
@@ -1281,21 +1540,50 @@ def lazy_skill_stems(
         opts = options.get(stem, {})
         if not provider_opts_skip(opts, provider) and routed(opts):
             stems.add(stem)
+
+
+def _collect_lazy_mcp_stems(
+    stems: set[str],
+    agent_meta_root: Path,
+    project_root: Path | None,
+    config: dict,
+    provider: str,
+    options: dict,
+    routed,
+) -> None:
+    """Add routed active-MCP-server rule stems to *stems*."""
+    from .mcp import MCP_RULE_PREFIX
+
     registry = load_mcp_registry(agent_meta_root, config, project_root)
-    if registry:
-        for server in resolve_active_mcp_servers(config, agent_meta_root, project_root, registry=registry):
-            stem = f"{MCP_RULE_PREFIX}{server}"
-            opts = options.get(stem, {})
-            if server in registry and not provider_opts_skip(opts, provider) and routed(opts):
-                stems.add(stem)
+    if not registry:
+        return
+    for server in resolve_active_mcp_servers(config, agent_meta_root, project_root, registry=registry):
+        stem = f"{MCP_RULE_PREFIX}{server}"
+        opts = options.get(stem, {})
+        if server in registry and not provider_opts_skip(opts, provider) and routed(opts):
+            stems.add(stem)
+
+
+def _collect_lazy_tool_stems(
+    stems: set[str],
+    agent_meta_root: Path,
+    project_root: Path | None,
+    config: dict,
+    provider: str,
+    options: dict,
+    routed,
+) -> None:
+    """Add routed active-external-tool rule stems to *stems*."""
+    from .external_tools import TOOL_RULE_PREFIX
+
     tools = load_external_tools_registry(agent_meta_root, config, project_root)
-    if tools:
-        for tool in resolve_active_external_tools(config, agent_meta_root, project_root, registry=tools):
-            tool_def = tools.get(tool) or {}
-            stem = f"{TOOL_RULE_PREFIX}{tool}"
-            if tool_def and provider not in tool_def.get("provider-skip", []) and routed(options.get(stem, {})):
-                stems.add(stem)
-    return stems
+    if not tools:
+        return
+    for tool in resolve_active_external_tools(config, agent_meta_root, project_root, registry=tools):
+        tool_def = tools.get(tool) or {}
+        stem = f"{TOOL_RULE_PREFIX}{tool}"
+        if tool_def and provider not in tool_def.get("provider-skip", []) and routed(options.get(stem, {})):
+            stems.add(stem)
 
 
 def _lazy_skill_target_rel(
@@ -1378,13 +1666,35 @@ def render_skill_channel_bodies(
     entry the sync loop hands the writer, so ``SKILLS_DIR`` and
     ``artifact-locations`` render identically on both sides.
     """
-    from .shared_skills import (
-        _effective_entry_for_render, resolve_skills_targets, skills_dir_is_shared,
-    )
-    from .skill_channel import build_skill_frontmatter
-
     if not _lazy_skill_target_rel(agent_meta_root, provider, provider_config):
         return {}
+
+    (merged_vars, options, skill_metadata,
+     skill_disable_model_invocation) = _prepare_skill_channel_render(
+        agent_meta_root, project_root, config, provider, provider_config,
+        variables, log, active_set,
+    )
+
+    bodies: dict[str, str] = {}
+    for source in collect_rule_sources(
+            agent_meta_root, config.get("platforms", []), config=config,
+            project_root=project_root):
+        rule_stem = Path(source.output_name).stem
+        opts = options.get(rule_stem, {})
+        body = _render_one_skill_body(
+            source, rule_stem, opts, provider, merged_vars, log,
+            skill_metadata, skill_disable_model_invocation,
+        )
+        if body is not None:
+            bodies[rule_stem] = body
+    return bodies
+
+
+def _resolve_render_provider_entry(
+    provider: str, provider_config: dict | None,
+) -> tuple[dict, dict]:
+    """Return (discovery-resolved provider entry, resolved registry)."""
+    from .shared_skills import _effective_entry_for_render
 
     pc = (provider_config or {}).get(provider, {})
     resolved_pc = _effective_entry_for_render(pc)
@@ -1392,11 +1702,48 @@ def render_skill_channel_bodies(
         resolved_pc = pc
     resolved_registry = dict(provider_config or {})
     resolved_registry[provider] = resolved_pc
+    return resolved_pc, resolved_registry
 
+
+def _prepare_skill_channel_render(
+    agent_meta_root: Path,
+    project_root: Path,
+    config: dict,
+    provider: str,
+    provider_config: dict | None,
+    variables: dict | None,
+    log: SyncLog,
+    active_set,
+) -> tuple[dict, dict, object, object]:
+    """Build vars, rule options and discovery metadata for skill bodies."""
+    resolved_pc, resolved_registry = _resolve_render_provider_entry(
+        provider, provider_config,
+    )
     merged_vars = _merged_rule_vars(
         agent_meta_root, project_root, config, provider, resolved_pc, variables,
         active_set=active_set, provider_config=resolved_registry,
     )
+    _apply_shared_skills_gate_overlay(
+        merged_vars, config, provider, provider_config, agent_meta_root,
+    )
+    options = resolve_rules(config, agent_meta_root)
+    # Issue #1534: capability-gated SKILL.md discovery fields, resolved once
+    # per provider. Empty/None without an opt-in -> the file stays identical.
+    skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
+        agent_meta_root, config, provider, log,
+    )
+    return merged_vars, options, skill_metadata, skill_disable_model_invocation
+
+
+def _apply_shared_skills_gate_overlay(
+    merged_vars: dict,
+    config: dict,
+    provider: str,
+    provider_config: dict | None,
+    agent_meta_root: Path,
+) -> None:
+    """Force the neutral gate branch when providers share a skills dir."""
+    from .shared_skills import resolve_skills_targets, skills_dir_is_shared
 
     # A2.1 overlay (#1427): where two providers write the same skills directory,
     # the runtime-gate tier would otherwise leak one provider's value into the
@@ -1415,34 +1762,34 @@ def render_skill_channel_bodies(
             "GATE_ADVISORY": "false",
         })
 
-    options = resolve_rules(config, agent_meta_root)
-    # Issue #1534: capability-gated SKILL.md discovery fields, resolved once
-    # per provider. Empty/None without an opt-in -> the file stays identical.
-    skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
-        agent_meta_root, config, provider, log,
-    )
-    bodies: dict[str, str] = {}
-    for source in collect_rule_sources(
-            agent_meta_root, config.get("platforms", []), config=config,
-            project_root=project_root):
-        rule_stem = Path(source.output_name).stem
-        opts = options.get(rule_stem, {})
-        if provider_opts_skip(opts, provider):
-            continue
-        # Same two flags the managed block checks before rendering its pointer.
-        if not rule_opts_lazy_channel(opts):
-            continue
 
-        rel_source = f"rules/{source.layer}/{source.output_name}"
-        content = source.read_text(encoding="utf-8")
-        content = substitute(content, merged_vars, rel_source, log)
-        content = strip_inactive_conditional_blocks(content, merged_vars)
-        bodies[rule_stem] = build_skill_frontmatter(
-            rule_stem, resolve_skill_description(opts, content), content,
-            metadata=skill_metadata,
-            disable_model_invocation=skill_disable_model_invocation,
-        )
-    return bodies
+def _render_one_skill_body(
+    source,
+    rule_stem: str,
+    opts: dict,
+    provider: str,
+    merged_vars: dict,
+    log: SyncLog,
+    skill_metadata,
+    skill_disable_model_invocation,
+) -> str | None:
+    """Render one lazily-routed rule as SKILL.md text, or None to skip."""
+    from .skill_channel import build_skill_frontmatter
+
+    if provider_opts_skip(opts, provider):
+        return None
+    # Same two flags the managed block checks before rendering its pointer.
+    if not rule_opts_lazy_channel(opts):
+        return None
+    rel_source = f"rules/{source.layer}/{source.output_name}"
+    content = source.read_text(encoding="utf-8")
+    content = substitute(content, merged_vars, rel_source, log)
+    content = strip_inactive_conditional_blocks(content, merged_vars)
+    return build_skill_frontmatter(
+        rule_stem, resolve_skill_description(opts, content), content,
+        metadata=skill_metadata,
+        disable_model_invocation=skill_disable_model_invocation,
+    )
 
 
 def sync_embedded_rule_files(
@@ -1569,8 +1916,66 @@ def sync_rules(
     providers and exits 1 when the sum is non-zero. ``--check`` exits 1 through
     the recorded ERROR in ``log.errors``.
     """
-    from .platform import substitute_platform
+    prepared = _prepare_rules_sync(
+        agent_meta_root=agent_meta_root, project_root=project_root,
+        config=config, log=log, dry_run=dry_run,
+        platform_vars=platform_vars, variables=variables, rules_dir=rules_dir,
+        provider=provider, provider_config=provider_config, active_set=active_set,
+    )
+    if prepared is None:
+        return 0
+    return _run_rules_sync(*prepared)
 
+
+def _resolve_rule_sync_capabilities(
+    agent_meta_root: Path,
+    config: dict,
+    provider: str,
+    pc: dict,
+    provider_config: dict | None,
+    log: SyncLog,
+):
+    """Resolve capability-driven rule options and SKILL discovery fields."""
+    # IC-15 Nr. 3 / AC-14 (F-13): a provider whose native rule files require a
+    # mandatory suffix (Copilot `.instructions.md`) and path-scoped frontmatter
+    # declares this through data — `rules_required_suffix` (capability matrix)
+    # and `rules_apply_to` (provider config); no provider-name branch.
+    from .providers import load_provider_capabilities
+    from .rule_channels import merged_caps
+
+    caps = merged_caps(provider, provider_config or {provider: pc},
+                       load_provider_capabilities(agent_meta_root))
+    rules_required_suffix = _rules_required_suffix(caps)
+    rules_apply_to = pc.get("rules_apply_to")
+    # Issue #1532: `paths:` frontmatter is an opt-in capability. Default off
+    # means the mapping is never even resolved -- output stays byte-identical.
+    paths_enabled = rule_paths_enabled(caps)
+    rule_paths = resolve_rule_paths(agent_meta_root, config) if paths_enabled else {}
+    # Issue #1534: same opt-in contract for the SKILL.md discovery fields.
+    skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
+        agent_meta_root, config, provider, log,
+    )
+    return (
+        rules_required_suffix, rules_apply_to, paths_enabled, rule_paths,
+        skill_metadata, skill_disable_model_invocation,
+    )
+
+
+def _prepare_rules_sync(
+    *,
+    agent_meta_root: Path,
+    project_root: Path,
+    config: dict,
+    log: SyncLog,
+    dry_run: bool,
+    platform_vars: dict | None,
+    variables: dict | None,
+    rules_dir: str | None,
+    provider: str,
+    provider_config: dict | None,
+    active_set,
+):
+    """Collect sources and build the loop context; None when there are none."""
     pc = (provider_config or {}).get(provider, {})
     merged_vars = _merged_rule_vars(
         agent_meta_root, project_root, config, provider, pc, variables,
@@ -1581,32 +1986,14 @@ def sync_rules(
     sources = collect_rule_sources(
         agent_meta_root, platforms, config=config, project_root=project_root,
     )
-
     if not sources:
-        return 0
+        return None
 
     rule_options = resolve_rules(config, agent_meta_root)
-
-    # IC-15 Nr. 3 / AC-14 (F-13): a provider whose native rule files require a
-    # mandatory suffix (Copilot `.instructions.md`) and path-scoped frontmatter
-    # declares this through data — `rules_required_suffix` (capability matrix)
-    # and `rules_apply_to` (provider config); no provider-name branch.
-    from .providers import load_provider_capabilities
-    from .rule_channels import merged_caps
-
-    caps = merged_caps(provider, provider_config or {provider: pc},
-                       load_provider_capabilities(agent_meta_root))
-    rules_required_suffix = caps.get("rules_required_suffix")
-    if not (isinstance(rules_required_suffix, str) and rules_required_suffix):
-        rules_required_suffix = None
-    rules_apply_to = pc.get("rules_apply_to")
-    # Issue #1532: `paths:` frontmatter is an opt-in capability. Default off
-    # means the mapping is never even resolved -- output stays byte-identical.
-    paths_enabled = rule_paths_enabled(caps)
-    rule_paths = resolve_rule_paths(agent_meta_root, config) if paths_enabled else {}
-    # Issue #1534: same opt-in contract for the SKILL.md discovery fields.
-    skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
-        agent_meta_root, config, provider, log,
+    (rules_required_suffix, rules_apply_to, paths_enabled, rule_paths,
+     skill_metadata, skill_disable_model_invocation
+     ) = _resolve_rule_sync_capabilities(
+        agent_meta_root, config, provider, pc, provider_config, log,
     )
 
     target_dir = project_root / (rules_dir or CLAUDE_RULES_DIR)
@@ -1615,18 +2002,7 @@ def sync_rules(
     # IC-01/IC-08 (R-06): route the index read through the shared helper so a
     # corrupt/unreadable index is fail-closed (warn + treat as empty) instead of
     # propagating and aborting the sync.
-    try:
-        previously_managed: set[str] = read_managed_index(managed_index_path)
-    except (OSError, UnicodeDecodeError) as exc:
-        log.warning(
-            f"rules: managed index '{managed_index_path}' is unreadable "
-            f"({type(exc).__name__}: {exc}) — treating as empty (fail-closed); "
-            f"non-tracked files are left untouched"
-        )
-        previously_managed = set()
-
-    now_managed: set[str] = set()
-    ownership_errors = 0
+    previously_managed = _read_rules_managed_index(managed_index_path, log)
 
     if not dry_run:
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -1639,146 +2015,323 @@ def sync_rules(
     supports_skill_channel = provider_supports_skill_channel(provider, pc)
     skills_dir_rel = pc.get("skills_dir")
     skills_target_dir = (project_root / skills_dir_rel) if (skills_dir_rel and supports_skill_channel) else None
-    now_managed_skill_rules: set[str] = set()
-    _available_cache: list = []
+
+    context = _RuleSyncContext(
+        agent_meta_root=agent_meta_root, project_root=project_root, config=config,
+        log=log, dry_run=dry_run, provider=provider, pc=pc,
+        provider_config=provider_config, merged_vars=merged_vars,
+        platform_vars=platform_vars, target_dir=target_dir,
+        rules_required_suffix=rules_required_suffix, rules_apply_to=rules_apply_to,
+        paths_enabled=paths_enabled, rule_paths=rule_paths,
+        skill_metadata=skill_metadata,
+        skill_disable_model_invocation=skill_disable_model_invocation,
+        skills_target_dir=skills_target_dir,
+        previously_managed=previously_managed, now_managed=set(),
+        now_managed_skill_rules=set(),
+    )
+    return sources, rule_options, context, managed_index_path, all_rule_stems
+
+
+def _run_rules_sync(
+    sources: list[RuleSource],
+    rule_options: dict,
+    context: _RuleSyncContext,
+    managed_index_path: Path,
+    all_rule_stems: set[str],
+) -> int:
+    """Process every collected source and run the cleanup/index tail."""
+    available_cache: list = []
 
     def _available_skills() -> set:
         """Lazy-skill stems of this provider (computed once, only when a table needs it)."""
-        if not _available_cache:
-            from .providers import load_provider_capabilities
-            from .rule_channels import merged_caps
+        return _cached_lazy_skill_stems(
+            context.agent_meta_root, context.project_root, context.config,
+            context.provider, context.pc, context.provider_config,
+            available_cache,
+        )
 
-            caps = merged_caps(provider, provider_config or {provider: pc},
-                               load_provider_capabilities(agent_meta_root))
-            _available_cache.append(
-                lazy_skill_stems(agent_meta_root, project_root, config, provider, caps))
-        return _available_cache[0]
-
+    ownership_errors = 0
     for source in sources:
-        rule_stem = Path(source.output_name).stem
-        opts = rule_options.get(rule_stem, {})
+        ownership_errors += _sync_rule_source(
+            context, source, rule_options, _available_skills,
+        )
 
-        # Native rule files may require a mandatory suffix that replaces the
-        # default `.md` (Copilot `.instructions.md`, IC-15 Nr. 3 / AC-14).
-        target_name = source.output_name
-        if rules_required_suffix and source.output_name.endswith(".md"):
-            target_name = source.output_name[: -len(".md")] + rules_required_suffix
+    _finalize_rules_sync(
+        context, managed_index_path, all_rule_stems,
+    )
+    return 1 if ownership_errors else 0
 
-        # Provider-aware: skip rule entirely when the rule opts out for this
-        # provider (`<provider-lowercase>: skip` in rules-presets.yaml), issue #735.
-        if provider_opts_skip(opts, provider):
-            log.skip(str((target_dir / target_name).relative_to(project_root)),
-                     f"rules-preset: {provider.lower()}: skip for '{rule_stem}'")
-            continue
 
-        source_content = source.read_text(encoding="utf-8")
-        rel_source = f"rules/{source.layer}/{source.output_name}"
-        src_label = f"rules/{source.layer}/{source.output_name}"
+def _rules_required_suffix(caps: dict) -> str | None:
+    """Return the non-empty required rule suffix from capabilities, else None."""
+    rules_required_suffix = caps.get("rules_required_suffix")
+    if not (isinstance(rules_required_suffix, str) and rules_required_suffix):
+        return None
+    return rules_required_suffix
 
-        source_content = substitute(source_content, merged_vars, rel_source, log)
-        source_content = strip_inactive_conditional_blocks(source_content, merged_vars)
 
-        if platform_vars is not None:
-            source_content = substitute_platform(source_content, platform_vars, rel_source, log)
+def _read_rules_managed_index(managed_index_path: Path, log: SyncLog) -> set[str]:
+    """Read the rules managed index, failing closed with a warning."""
+    try:
+        return read_managed_index(managed_index_path)
+    except (OSError, UnicodeDecodeError) as exc:
+        log.warning(
+            f"rules: managed index '{managed_index_path}' is unreadable "
+            f"({type(exc).__name__}: {exc}) — treating as empty (fail-closed); "
+            f"non-tracked files are left untouched"
+        )
+        return set()
 
-        # IC-15 Nr. 12: lazy-skill tables list only skills this sync writes for
-        # the provider; a table without any existing skill drops the rule
-        # (stale cleanup below removes a previously written copy). A PROJECT
-        # rule is never dropped: its content is user-owned, so the original
-        # stays embedded and a warning names the unresolvable table (F-15).
-        if has_skill_table(source_content):
-            filtered = filter_skill_tables(source_content, _available_skills())
-            if filtered is None:
-                if source.layer == "3-project":
-                    log.warning(
-                        f"project-rule '{rule_stem}': lazy-skill table names no "
-                        f"existing skill for {provider} -- keeping the original "
-                        f"content"
-                    )
-                else:
-                    log.skip(str((target_dir / target_name).relative_to(project_root)),
-                             "lazy-skill table names no existing skill for this provider")
-                    continue
+
+def _cached_lazy_skill_stems(
+    agent_meta_root: Path,
+    project_root: Path,
+    config: dict,
+    provider: str,
+    pc: dict,
+    provider_config: dict | None,
+    cache: list,
+) -> set:
+    """Compute lazy-skill stems once per sync on first table inspection."""
+    if not cache:
+        from .providers import load_provider_capabilities
+        from .rule_channels import merged_caps
+
+        caps = merged_caps(provider, provider_config or {provider: pc},
+                           load_provider_capabilities(agent_meta_root))
+        cache.append(
+            lazy_skill_stems(agent_meta_root, project_root, config, provider, caps))
+    return cache[0]
+
+
+@dataclass
+class _RuleSyncContext:
+    """Loop-invariant state shared by the sync_rules helpers."""
+
+    agent_meta_root: Path
+    project_root: Path
+    config: dict
+    log: SyncLog
+    dry_run: bool
+    provider: str
+    pc: dict
+    provider_config: dict | None
+    merged_vars: dict
+    platform_vars: dict | None
+    target_dir: Path
+    rules_required_suffix: str | None
+    rules_apply_to: object
+    paths_enabled: bool
+    rule_paths: dict
+    skill_metadata: object
+    skill_disable_model_invocation: object
+    skills_target_dir: Path | None
+    previously_managed: set[str]
+    now_managed: set[str]
+    now_managed_skill_rules: set[str]
+
+
+def _sync_rule_source(
+    ctx: _RuleSyncContext,
+    source: RuleSource,
+    rule_options: dict,
+    available_skills,
+) -> int:
+    """Process one rule source; return 1 on a foreign-target ownership error."""
+    rule_stem = Path(source.output_name).stem
+    opts = rule_options.get(rule_stem, {})
+    target_name = _rule_target_name(source, ctx.rules_required_suffix)
+
+    # Provider-aware: skip rule entirely when the rule opts out for this
+    # provider (`<provider-lowercase>: skip` in rules-presets.yaml), issue #735.
+    if provider_opts_skip(opts, ctx.provider):
+        ctx.log.skip(str((ctx.target_dir / target_name).relative_to(ctx.project_root)),
+                     f"rules-preset: {ctx.provider.lower()}: skip for '{rule_stem}'")
+        return 0
+
+    source_content, rel_source = _render_rule_source_content(source, ctx)
+    src_label = rel_source
+
+    # IC-15 Nr. 12: lazy-skill tables list only skills this sync writes for
+    # the provider; a table without any existing skill drops the rule
+    # (stale cleanup below removes a previously written copy). A PROJECT
+    # rule is never dropped: its content is user-owned, so the original
+    # stays embedded and a warning names the unresolvable table (F-15).
+    if has_skill_table(source_content):
+        filtered = filter_skill_tables(source_content, available_skills())
+        if filtered is None:
+            if source.layer == "3-project":
+                ctx.log.warning(
+                    f"project-rule '{rule_stem}': lazy-skill table names no "
+                    f"existing skill for {ctx.provider} -- keeping the original "
+                    f"content"
+                )
             else:
-                source_content = filtered
-
-        # channel: skill — render into skills_dir instead of rules_dir, for
-        # providers with real Skill lazy-loading support. Deliberately NOT
-        # added to `now_managed` (rules_dir index): if this rule previously
-        # rendered as a plain rules_dir file (preset changed since), the
-        # normal stale-cleanup below removes that old copy automatically.
-        if opts.get("channel") == "skill" and skills_target_dir is not None:
-            now_managed_skill_rules.add(rule_stem)
-            write_skill_channel_rule(
-                rule_stem, source_content, opts, skills_target_dir, project_root,
-                log, dry_run, src_label,
-                metadata=skill_metadata,
-                disable_model_invocation=skill_disable_model_invocation,
-            )
-            continue
-
-        target_path = safe_path(target_dir, target_name)
-
-        # F-20 (#1349): a target file this run does not own is never
-        # overwritten. Ownership is the managed index read above -- a file
-        # that exists but is not tracked there belongs to the project/user.
-        # ERROR + skip for THIS provider only; the caller aggregates the
-        # returned code across providers and exits 1 at the end.
-        if target_path.exists() and target_name not in previously_managed:
-            rel_out = str(target_path.relative_to(project_root))
-            log.error(
-                rel_out,
-                f"foreign file exists and is not managed -- rule '{rule_stem}' "
-                f"is skipped for {provider} and never overwritten",
-            )
-            log.skip(rel_out, "foreign target file in provider rules directory")
-            ownership_errors += 1
-            continue
-
-        # IC-15 Nr. 10 / AC-10 (F-14): a provider that declares the
-        # `rules-always-apply` capability (only Continue honours the flag)
-        # reads its native rule files in full unless they opt out — study
-        # §3.8 measured 18,591 B always active (28 % of the local template
-        # window). Capability-driven (no provider literal): every rule file
-        # written to such a rules_dir gets `alwaysApply: false` + a
-        # `description` so the runtime lazy-loads it (model-decision) instead
-        # of pushing the whole set into every request. An explicit
-        # `alwaysApply: true` preset override still forces always-on.
-        if (provider_has_capability(pc, "rules-always-apply")
-                and opts.get("alwaysApply") is not True):
-            description = resolve_skill_description(opts, source_content)
-            source_content = _build_always_apply_frontmatter(source_content, description)
-            log.note(str(target_path.relative_to(project_root)),
-                     "alwaysApply: false + description (rules-always-apply capability)")
-
-        # IC-15 Nr. 3 / AC-14: native rule-file frontmatter a provider requires
-        # to read the file (Copilot `.instructions.md`: applyTo + description).
-        if rules_required_suffix:
-            required_keys: dict[str, str] = {}
-            if isinstance(rules_apply_to, str) and rules_apply_to:
-                required_keys["applyTo"] = _yaml_quote(rules_apply_to)
-            description = resolve_skill_description(opts, source_content)
-            if description:
-                required_keys["description"] = _yaml_quote(description)
-            source_content = _build_rule_frontmatter(source_content, required_keys)
-
-        # Issue #1532: path-scoped rule files. Only a provider that opted in
-        # via `rule-paths-frontmatter` gets `paths:`; a rule without a
-        # declared glob list stays always-loaded (no key, no behavior change).
-        if paths_enabled:
-            rule_path_globs = rule_paths.get(rule_stem)
-            if rule_path_globs:
-                source_content = _build_paths_frontmatter(
-                    source_content, rule_path_globs)
-
-        rel_out = str(target_path.relative_to(project_root))
-        now_managed.add(target_name)
-
-        if write_checked(target_path, source_content, log, rel_source, dry_run=dry_run):
-            log.action("COPY", rel_out, src_label)
+                ctx.log.skip(str((ctx.target_dir / target_name).relative_to(ctx.project_root)),
+                             "lazy-skill table names no existing skill for this provider")
+                return 0
         else:
-            log.note_unchanged(rel_out)
+            source_content = filtered
 
+    # channel: skill — render into skills_dir instead of rules_dir, for
+    # providers with real Skill lazy-loading support. Deliberately NOT
+    # added to `now_managed` (rules_dir index): if this rule previously
+    # rendered as a plain rules_dir file (preset changed since), the
+    # normal stale-cleanup below removes that old copy automatically.
+    if opts.get("channel") == "skill" and ctx.skills_target_dir is not None:
+        ctx.now_managed_skill_rules.add(rule_stem)
+        write_skill_channel_rule(
+            rule_stem, source_content, opts, ctx.skills_target_dir,
+            ctx.project_root, ctx.log, ctx.dry_run, src_label,
+            metadata=ctx.skill_metadata,
+            disable_model_invocation=ctx.skill_disable_model_invocation,
+        )
+        return 0
+
+    target_path = safe_path(ctx.target_dir, target_name)
+    return _sync_native_rule_target(
+        ctx, source, rule_stem, opts, target_name, target_path,
+        source_content, rel_source, src_label,
+    )
+
+
+def _rule_target_name(source: RuleSource, rules_required_suffix: str | None) -> str:
+    """Native target filename, honouring a required suffix in place of .md."""
+    # Native rule files may require a mandatory suffix that replaces the
+    # default `.md` (Copilot `.instructions.md`, IC-15 Nr. 3 / AC-14).
+    target_name = source.output_name
+    if rules_required_suffix and source.output_name.endswith(".md"):
+        target_name = source.output_name[: -len(".md")] + rules_required_suffix
+    return target_name
+
+
+def _render_rule_source_content(
+    source: RuleSource, ctx: _RuleSyncContext,
+) -> tuple[str, str]:
+    """Read and substitute one rule source; return (content, rel_source)."""
+    from .platform import substitute_platform
+
+    rel_source = f"rules/{source.layer}/{source.output_name}"
+    content = source.read_text(encoding="utf-8")
+    content = substitute(content, ctx.merged_vars, rel_source, ctx.log)
+    content = strip_inactive_conditional_blocks(content, ctx.merged_vars)
+    if ctx.platform_vars is not None:
+        content = substitute_platform(content, ctx.platform_vars, rel_source, ctx.log)
+    return content, rel_source
+
+
+def _sync_native_rule_target(
+    ctx: _RuleSyncContext,
+    source: RuleSource,
+    rule_stem: str,
+    opts: dict,
+    target_name: str,
+    target_path: Path,
+    source_content: str,
+    rel_source: str,
+    src_label: str,
+) -> int:
+    """Write one native rule file, honouring foreign-target ownership."""
+    # F-20 (#1349): a target file this run does not own is never
+    # overwritten. Ownership is the managed index read above -- a file
+    # that exists but is not tracked there belongs to the project/user.
+    # ERROR + skip for THIS provider only; the caller aggregates the
+    # returned code across providers and exits 1 at the end.
+    if target_path.exists() and target_name not in ctx.previously_managed:
+        rel_out = str(target_path.relative_to(ctx.project_root))
+        ctx.log.error(
+            rel_out,
+            f"foreign file exists and is not managed -- rule '{rule_stem}' "
+            f"is skipped for {ctx.provider} and never overwritten",
+        )
+        ctx.log.skip(rel_out, "foreign target file in provider rules directory")
+        return 1
+
+    source_content = _apply_native_rule_frontmatter(
+        ctx, opts, source_content, rule_stem, target_path,
+    )
+    rel_out = str(target_path.relative_to(ctx.project_root))
+    ctx.now_managed.add(target_name)
+    if write_checked(target_path, source_content, ctx.log, rel_source,
+                     dry_run=ctx.dry_run):
+        ctx.log.action("COPY", rel_out, src_label)
+    else:
+        ctx.log.note_unchanged(rel_out)
+    return 0
+
+
+def _apply_native_rule_frontmatter(
+    ctx: _RuleSyncContext,
+    opts: dict,
+    source_content: str,
+    rule_stem: str,
+    target_path: Path,
+) -> str:
+    """Apply the optional capability-driven native rule frontmatter blocks."""
+    source_content = _apply_always_apply_capability(ctx, opts, source_content, target_path)
+    source_content = _apply_required_suffix_frontmatter(ctx, opts, source_content)
+    return _apply_rule_paths_frontmatter(ctx, rule_stem, source_content)
+
+
+def _apply_always_apply_capability(
+    ctx: _RuleSyncContext, opts: dict, source_content: str, target_path: Path,
+) -> str:
+    # IC-15 Nr. 10 / AC-10 (F-14): a provider that declares the
+    # `rules-always-apply` capability (only Continue honours the flag)
+    # reads its native rule files in full unless they opt out — study
+    # §3.8 measured 18,591 B always active (28 % of the local template
+    # window). Capability-driven (no provider literal): every rule file
+    # written to such a rules_dir gets `alwaysApply: false` + a
+    # `description` so the runtime lazy-loads it (model-decision) instead
+    # of pushing the whole set into every request. An explicit
+    # `alwaysApply: true` preset override still forces always-on.
+    if (provider_has_capability(ctx.pc, "rules-always-apply")
+            and opts.get("alwaysApply") is not True):
+        description = resolve_skill_description(opts, source_content)
+        source_content = _build_always_apply_frontmatter(source_content, description)
+        ctx.log.note(str(target_path.relative_to(ctx.project_root)),
+                     "alwaysApply: false + description (rules-always-apply capability)")
+    return source_content
+
+
+def _apply_required_suffix_frontmatter(
+    ctx: _RuleSyncContext, opts: dict, source_content: str,
+) -> str:
+    # IC-15 Nr. 3 / AC-14: native rule-file frontmatter a provider requires
+    # to read the file (Copilot `.instructions.md`: applyTo + description).
+    if not ctx.rules_required_suffix:
+        return source_content
+    required_keys: dict[str, str] = {}
+    if isinstance(ctx.rules_apply_to, str) and ctx.rules_apply_to:
+        required_keys["applyTo"] = _yaml_quote(ctx.rules_apply_to)
+    description = resolve_skill_description(opts, source_content)
+    if description:
+        required_keys["description"] = _yaml_quote(description)
+    return _build_rule_frontmatter(source_content, required_keys)
+
+
+def _apply_rule_paths_frontmatter(
+    ctx: _RuleSyncContext, rule_stem: str, source_content: str,
+) -> str:
+    # Issue #1532: path-scoped rule files. Only a provider that opted in
+    # via `rule-paths-frontmatter` gets `paths:`; a rule without a
+    # declared glob list stays always-loaded (no key, no behavior change).
+    if not ctx.paths_enabled:
+        return source_content
+    rule_path_globs = ctx.rule_paths.get(rule_stem)
+    if rule_path_globs:
+        source_content = _build_paths_frontmatter(
+            source_content, rule_path_globs)
+    return source_content
+
+
+def _finalize_rules_sync(
+    ctx: _RuleSyncContext, managed_index_path: Path, all_rule_stems: set[str],
+) -> None:
+    """Run stale cleanup and managed-index writes after processing all rules."""
+    target_dir = ctx.target_dir
+    log = ctx.log
+    dry_run = ctx.dry_run
     # Remove stale managed rules no longer in current sources.
     # speech-mode.md is owned by sync_speech_mode (speech/ layer), not the rules/
     # hierarchy — never treat it as stale here or it gets deleted and recreated
@@ -1786,8 +2339,8 @@ def sync_rules(
     # IC-01/IC-08 (R-06): deletion routed through cleanup_stale_managed_files
     # (fail-soft per file, byte-identical DELETE log line).
     cleanup_stale_managed_files(
-        target_dir, project_root,
-        previously_managed - {SPEECH_RULE_FILENAME}, now_managed,
+        target_dir, ctx.project_root,
+        ctx.previously_managed - {SPEECH_RULE_FILENAME}, ctx.now_managed,
         log, dry_run, "rule removed from agent-meta sources",
     )
 
@@ -1795,21 +2348,21 @@ def sync_rules(
     # Scoped to `all_rule_stems` (this caller's full possible name-space) so
     # entries owned by the external-skill sync (scripts/lib/skills.py) in the
     # same shared index are never touched.
-    if skills_target_dir is not None:
+    if ctx.skills_target_dir is not None:
         cleanup_stale_skill_channel_rules(
-            skills_target_dir, project_root, all_rule_stems, now_managed_skill_rules,
-            log, dry_run, "rule no longer routed to channel: skill",
+            ctx.skills_target_dir, ctx.project_root, all_rule_stems,
+            ctx.now_managed_skill_rules, log, dry_run,
+            "rule no longer routed to channel: skill",
         )
         write_skill_channel_managed_index(
-            skills_target_dir, now_managed_skill_rules, dry_run, universe=all_rule_stems
+            ctx.skills_target_dir, ctx.now_managed_skill_rules, dry_run,
+            universe=all_rule_stems,
         )
 
     # OQ-4/IC-08: the managed index is written unconditionally after cleanup
     # (including the empty set), so a removed preset/rule can no longer strand
     # a stale index entry. write_managed_index() is a no-op only for dry_run.
-    write_managed_index(managed_index_path, now_managed, dry_run)
-
-    return 1 if ownership_errors else 0
+    write_managed_index(managed_index_path, ctx.now_managed, dry_run)
 
 
 def load_speech_rule_text(agent_meta_root: Path, config: dict, log: SyncLog) -> Optional[str]:
