@@ -1,0 +1,2 @@
+NAME         TYPE  STATUS   COMMAND/URL
+reqogniloom  http  enabled  http://172.20.5.64:8001/mcp/sse/

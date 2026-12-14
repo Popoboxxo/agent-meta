@@ -1,0 +1,3 @@
+CMD: agy --settings trusted --model flash --output-format json -p '<tool probe>' (cwd=ws/proj)
+EXIT=1
+DURATION_MS=2373

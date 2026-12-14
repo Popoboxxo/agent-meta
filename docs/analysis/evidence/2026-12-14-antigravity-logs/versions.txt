@@ -1,0 +1,24 @@
+=== host ===
+perfsandbox
+Linux perfsandbox 7.0.0-48-generic #48-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 13:12:37 UTC 2026 x86_64 GNU/Linux
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+
+=== agy ===
+1.5.30
+version_exit=0
+-rwxr-xr-x 1 hermes hermes 344859624 Dec 14 13:14 /home/hermes/.local/bin/agy
+54665b3dac7445b08a0c2807e6db12de03ff5872e3d3adb59f8a0a8b1ead9c78  /home/hermes/.local/bin/agy
+
+=== pclmul ===
+64
+
+=== tooling ===
+Python 3.14.4
+git version 2.53.0
+
+=== quota before/after ===
+Gemini Models	Weekly Limit Remaining	94%	2026-12-14T18:17:00Z
+Gemini Models	Five Hour Limit Remaining	98%	2026-12-14T18:21:40Z
+
+=== captured at ===
+2026-12-14T13:26:51+00:00

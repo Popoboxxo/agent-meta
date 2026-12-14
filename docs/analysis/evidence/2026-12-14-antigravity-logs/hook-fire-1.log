@@ -1,0 +1,5 @@
+=== FIRE 2026-12-14T13:21:46+00:00 ===
+PWD=/home/hermes/repos/agent-meta/.tmp/evidence/860-2026-12-14/ws/proj/.agents
+ARGV0=/home/hermes/repos/agent-meta/.tmp/evidence/860-2026-12-14/ws/probe-hook.sh
+PAYLOAD:
+{"artifactDirectoryPath":"/home/hermes/.gemini/antigravity-cli/brain/55df9581-7197-4b58-bcbe-8cb21aad33e4","conversationId":"55df9581-7197-4b58-bcbe-8cb21aad33e4","cwd":"/home/hermes/repos/agent-meta/.tmp/evidence/860-2026-12-14/ws/proj","hookEventName":"PreToolUse","lastUserInput":"Run the shell command 'echo hook-probe-ok', then read the file AGENTS.md and report its first line.","modelName":"gemini-4-hydrogen-low","rootConversationId":"55df9581-7197-4b58-bcbe-8cb21aad33e4","stepIdx":3,"toolCall":{"args":{"EndLine":1,"Path":"/home/hermes/repos/agent-meta/.tmp/evidence/860-2026-12-14/ws/proj/AGENTS.md","StartLine":1},"id":"call_7504170824439046253","name":"read_file"},"transcriptPath":"/home/hermes/.gemini/antigravity-cli/brain/55df9581-7197-4b58-bcbe-8cb21aad33e4/.system_generated/logs/transcript_full.jsonl","workspacePaths":["/home/hermes/repos/agent-meta/.tmp/evidence/860-2026-12-14/ws/proj"]}

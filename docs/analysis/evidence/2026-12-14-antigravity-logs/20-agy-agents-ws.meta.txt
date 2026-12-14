@@ -1,0 +1,3 @@
+CMD: cd ws/proj && agy agents
+EXIT=0
+DURATION_MS=3237

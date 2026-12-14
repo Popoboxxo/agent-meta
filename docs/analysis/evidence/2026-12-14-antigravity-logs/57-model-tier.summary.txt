@@ -1,0 +1,5 @@
+=== m-flash EXIT=0 ===
+{"conversation_id":"b11f7a11-9c6d-4dfb-b61e-d10def974715","status":"SUCCESS","response":"TADA\n","duration_seconds":5.485935527,"num_turns":1,"usage":{"input_tokens":15821,"output_tokens":3,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":15824}}
+
+=== m-pro EXIT=0 ===
+{"conversation_id":"70e9e525-cace-414a-99d2-53db1075ce13","status":"SUCCESS","response":"TADA\n","duration_seconds":5.163091002,"num_turns":1,"usage":{"input_tokens":15822,"output_tokens":27,"thinking_tokens":24,"cache_read_tokens":0,"total_tokens":15849}}
