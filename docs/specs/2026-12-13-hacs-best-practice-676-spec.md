@@ -1,7 +1,8 @@
 # HACS-Best-Practice-Lücken schließen (#676) — Spec
 
-> Status: DRAFT — Freigabe durch den Menschen steht aus. Erst ein explizites `Status: APPROVED`
-> (mit Datum) gibt die Planung frei; der Reviewer-Loop ändert daran nichts.
+> Status: APPROVED (2026-12-13) — Freigabe durch den User erteilt (User-Entscheidung 2026-12-13).
+> Rev. 2 (2026-12-13): Faktenprüfung Q1–Q4/Q6 gegen HA/HACS-Primärquellen; 22 Korrekturen eingearbeitet
+> (Quellenregister Anhang A, Vorbehalte-Status Anhang B).
 > **Issue:** #676 (offen, 2026-09-05, Labels `documentation`, `enhancement`, 0 Kommentare)
 > **Verwandt:** #1106 (Migrations-/Registry-Härtung, gleiche Zieldatei), #1102 (`await`/Repair-Issue im Migrationsrezept), #675 (Vorarbeit), #763/#766 (Entity-Naming, bereits umgesetzt), #728/#729 (Vorarbeit), #534 (HACS-Platform-Preset), #1314 (Doku-Index-Politik)
 > **Basis:** `agent-meta` v2.0.0-beta.17 (`README.md:3`); Arbeitsbaum-Stand 2026-12-13, Zeilenanker in dieser Spec selbst geprüft
@@ -35,7 +36,7 @@ gerechtfertigt, aber nur noch als Cross-Entry-Registry/Services-Index.
 | 3 | `ConfigEntry.runtime_data` fehlt; `hass.data` wird als DIE Architekturregel gelehrt | `rules/2-platform/hacs-integration-development.md:83-89` (Regelzeile `:87`), Debugging-Punkt 7 `:647`; `agents/2-platform/hacs-developer.md:50`, `:91`, `:102`; `agents/2-platform/hacs-code-reviewer.md:25` (Gate 9) | `runtime_data` repo-weit nur in `docs/plans/systemaudit-umsetzungsplan-2026-11-25.md:198` (Planungsnotiz) — in Rule und Agenten 0 Treffer; die typlose `hass.data`-Variante ist die einzige dokumentierte | **offen** |
 | 4 | Entity-Naming/i18n unvollständig (`has_entity_name`, `translation_key`, `EntityCategory`, `icons.json`) | `rules/2-platform/hacs-integration-development.md:141-171` (Pinning + Namenslokalisierung), `:157-159` (Verb-Tabelle), `:493-546` (`strings.json`-Master + `translations/de.json`, `entity.<platform>.<key>.name` `:544-546`); `agents/2-platform/hacs-code-reviewer.md:27` (Gate 11), `:31-33` (F1-F3) | `_attr_has_entity_name`/`_attr_translation_key` und das Literal-Verbot sind umgesetzt (Vorarbeit #763/#766) und getestet. **Offen:** `icons.json` → 0 Treffer repo-weit; `EntityCategory` → 0 Treffer; `entity_category` existiert nur als Feld-Erhalt-Assertion im Migrationsrezept (`:216`, `:314`) | **teilweise umgesetzt — Rest-Scope unten** |
 | 5 | `pytest-homeassistant-custom-component` als Community-Standard-Harness fehlt | `rules/2-platform/hacs-integration-development.md:580-626` („Test-Trick": Fake-Packages in `sys.modules`, Code-Fence `:586-614`); `agents/2-platform/hacs-tester.md:17` („Fake-Package") | `pytest-homeassistant-custom-component` repo-weit 0 Treffer; der Stub-Trick ist die einzige dokumentierte Testform, keine Abgrenzung „wann echte `hass`-Fixture nötig ist" | **offen** |
-| 6 | Lint/Typing fehlt (HA-Core: `ruff` + `pyright`) | `platform-configs/hacs.defaults.yaml:79-80` (`TEST_COMMANDS`, `CODE_CONVENTIONS+: "Python, ruff, mypy --strict"` — nur Konventions-String, kein ausführbares Kommando); CI-Skelett `rules/2-platform/hacs-integration-development.md:548-576` (nur `hacs/action` + `hassfest`) | `LINT_COMMAND` repo-weit 0 Treffer; `ruff`/`pyright`/`yamllint`/`pre-commit` in `rules/2-platform/` 0 Treffer; kein Lint-Job, kein `pyproject.toml`-Snippet; der Konventions-String nennt `mypy --strict`, obwohl HA-Core/IQS auf `pyright` setzt (Widerspruch, Q2) | **offen** |
+| 6 | Lint/Typing fehlt (HA-Core: `ruff` + `pyright`) | `platform-configs/hacs.defaults.yaml:79-80` (`TEST_COMMANDS`, `CODE_CONVENTIONS+: "Python, ruff, mypy --strict"` — nur Konventions-String, kein ausführbares Kommando); CI-Skelett `rules/2-platform/hacs-integration-development.md:548-576` (nur `hacs/action` + `hassfest`) | `LINT_COMMAND` repo-weit 0 Treffer; `ruff`/`pyright`/`yamllint`/`pre-commit` in `rules/2-platform/` 0 Treffer; kein Lint-Job, kein `pyproject.toml`-Snippet; der Konventions-String nennt bereits `mypy --strict` und deckt die IQS-`strict-typing`-Anforderung ab — es fehlt allein das ausführbare Kommando (Q2 verifiziert) | **offen** |
 | 7 | HACS-Publish-Details fehlen (Repo-Description/Topics, weitere `hacs.json`-Keys, Badge, Checkliste) | `rules/2-platform/hacs-integration-development.md:432-442` (`hacs.json`-Skelett mit genau `name`, `render_readme`, `homeassistant`), `:402-425` (Release-Naming, 6 Regeln) | Geprüfte Issue-Keywords (`hide_default_branch`, `zip_release`, `persistent_directory`, `my.home-assistant.io`) → 0 Treffer repo-weit; keine Publish-Checkliste, kein Badge, keine Topic-/Description-Pflicht | **offen** |
 | 8 | Repairs/Issues-Framework fehlt als moderne Fehlermeldung | `rules/2-platform/hacs-integration-development.md:189-221` (Migrations-Rezept mit Repair-Issue-Regel `:218`), `:223-346` (Code: `blocked` `:292`, `async_create_issue` `:327-337`, Cleanup `:342-343`), `:348-400` (Rezept-Regeln `:369-387`) | Repairs sind **nur** im Entity-Migrationskontext dokumentiert; `IssueError` repo-weit 0 Treffer; kein Abschnitt „Repair-Issue beim Setup/Coordinator-Fehler", keine `issues`-Sektion im `strings.json`-Skelett (`:498-520`) | **teilweise umgesetzt — Rest-Scope unten** |
 
@@ -68,11 +69,12 @@ Verhalten gepinnt in `tests/test_platform_hacs_preset.py:922-937,1012-1028,1064-
 ### Was am Stack fehlt (Kurzform)
 
 - Keine Abdeckungsmatrix gegen IQS: der Agent weiß nicht, welche IQS-Stufe das Framework stützt.
-- Kein Brand-Asset-Schritt: HACS-Integrations ohne `brand/icon.png` erscheinen ohne Icon.
+- Kein Brand-Asset-Schritt: ohne Brand-Asset bricht die HACS-Action ab (`exit(1)`); lokal gewinnt ab
+  HA 2026.3 `custom_components/<domain>/brand/`.
 - `hass.data` als Dogma: widerspricht `runtime_data` und der IQS-`strict-typing`-Stufe.
 - Kein Icon-/Entity-Category-Muster: `icons.json` und `EntityCategory` unbekannt.
 - Nur ein Testharness (Stub): Flows/Migration/Repairs sind damit nicht ehrlich testbar.
-- Kein ausführbares Lint: der Konventions-String ist nicht ausführbar und nennt den falschen Typer.
+- Kein ausführbares Lint: der Konventions-String (`mypy --strict`) ist nicht ausführbar.
 - Kein Publish-Pfad: `hacs.json`-Optionen, Topics/Description, Badge, Checkliste fehlen.
 - Repairs nur im Migrationskontext: der häufigste Fehlerpfad (Setup) hat kein Muster.
 
@@ -90,8 +92,9 @@ Verhalten gepinnt in `tests/test_platform_hacs_preset.py:922-937,1012-1028,1064-
 5. **Testharness-Wahl:** eine Drei-Zeilen-Entscheidungstabelle (HA-freie Logik → Fake-Package,
    Flow/Migration/Repairs → `pytest-homeassistant-custom-component`, E2E → Dev-Instanz), ohne
    den bestehenden Stub-Trick zu entwerten.
-6. **Lint/Typing:** CI-Snippet mit ausführbarem Lint-Job (`ruff`, `pyright`) und
-   `pyproject.toml`-Konfigurationsblock; der `mypy`/`pyright`-Widerspruch wird aufgelöst.
+6. **Lint/Typing:** CI-Snippet mit ausführbarem Lint-Job (`ruff`, `mypy --strict`) und
+   `pyproject.toml`-Konfigurationsblock; verifiziert ist `mypy --strict` (IQS `strict-typing`),
+   `pyright` ist nicht belegt.
 7. **Publish-Pfad:** `hacs.json`-Optionen (als optionale Keys), Repo-Description/Topics, Badge und
    eine Publish-Checkliste — in der Rule **und** in `templates/docs/RELEASE_PROCESS.hacs.md`.
 8. **Repairs vollständig:** Repairs-Muster für Setup-Fehler; `IssueError` nur mit Vorbehalt.
@@ -110,9 +113,9 @@ Verhalten gepinnt in `tests/test_platform_hacs_preset.py:922-937,1012-1028,1064-
   Placeholder-Registrierung (IC-6).
 - Kein neues DoD-Flag / keine neue `dod-presets.yaml`-Kategorie für IQS (D1).
 - Keine `hass.data`-Verbannung, kein Migrationszwang für Bestands-Integrationen (D2).
-- Keine Aussage über externe Fakten als „verifiziert": IQS-Regelnamen, brand-Pflicht seit HA 2026.3,
-  `hacs.json`-Key-Semantik, `IssueError`, `icons.json`-Keypfad, Harness-Version bleiben
-  Freigabe-Vorbehalte (Q1-Q6).
+- Keine Aussage über **offene** externe Fakten als „verifiziert": `IssueError` (Q5) und die
+  Harness-Details (Q7) bleiben Vorbehalte; Q1–Q4 sind verifiziert (Quellenregister Anhang A,
+  Vorbehalte-Status Anhang B).
 - Keine Änderung an Release-Naming-Abschnitt-Inhalt (6-Zeilen-Pin), keine Änderung am
   Migrationsrezept-Code-Fence.
 - Keine Implementierung durch diese Spec.
@@ -157,11 +160,12 @@ Fall.
   4. Neuer Unterabschnitt „Publish-Checkliste": Repo-Description gesetzt, Topics gesetzt,
      `my.home-assistant.io`-Badge, Release vorhanden (nicht nur Tag), `brand/icon.png` vorhanden,
      `iot_class` **nicht** in `hacs.json`.
-- **Fehlerpfade:** fehlendes Icon → Integration erscheint ohne Icon in der UI (dokumentierte
-  Fehlerklasse); unbekannter/ungültiger `hacs.json`-Key → HACS-Validierung schlägt fehl
-  (Aussage unverifiziert, Q4); `iot_class` in `hacs.json` bleibt hartes Verbot (`:460`).
+- **Fehlerpfade:** fehlendes Brand-Asset → die HACS-Action bricht ab (`exit(1)`); unbekannter/ungültiger
+  `hacs.json`-Key → HACS-Validierung schlägt fehl (Q4 verifiziert: `name` Pflicht, alle weiteren Keys
+  siehe Publish-Checkliste, Anhang A S11/S15); `iot_class` in
+  `hacs.json` bleibt hartes Verbot (`:460`).
 - **Grenze:** keine Werteempfehlung für die optionalen Keys; kein Verweis auf das brands-Repo als
-  Pflicht (Q3).
+  **einzigen** Weg (Q3: lokales `brand/` ab HA 2026.3 vorrangig).
 
 ### IC-3: `rules/2-platform/hacs-integration-development.md` — IQS-Matrix + i18n-Rest (Gaps 1, 4)
 
@@ -177,14 +181,21 @@ Fall.
      Jede Zeile mit Status `nicht abgedeckt` trägt wörtlich den Marker `(Freigabe-Vorbehalt)`
      und **keine** Fundstelle (betrifft mind. `strict-typing`, `async-dependency`,
      `inject-websession`, `devices`, `diagnostics`, `test-coverage > 95 %`).
-  2. Jede IQS-Regelzeile trägt ihre Stufe (`Bronze`/`Silver`/`Gold`/`Platinum`) aus dem Issue;
-     die Stufen-Zuordnung ist als unverifiziert markiert (Q1).
+  2. Jede IQS-Regelzeile trägt ihre Stufe (`Bronze`/`Silver`/`Gold`/`Platinum`); die Zuordnung ist
+     **verifiziert** (Q1, Anhang A S1/S2/S4–S7): 54 Regeln — 20 Bronze / 10 Silver / 21 Gold /
+     3 Platinum. `runtime-data` = Bronze; `config-entry-unloading` = Silver; `entity-translations` =
+     **Gold** (nicht Bronze); `devices`, `diagnostics` = Gold; `strict-typing`, `async-dependency`,
+     `inject-websession` = Platinum; `test-coverage` (> 95 %) = Silver, **Prüfung im Review**, kein
+     Maschinen-Gate. Die Regel-Liste des Issues ist damit **nicht** abschließend — maßgeblich sind
+     die 54 verifizierten Regeln.
   3. Neue Regelzeile in der Namenslokalisierungs-Tabelle: `_attr_entity_category` für
      `config`/`diagnostic`-Entities (Fehlerklasse: Konfig-/Diagnosewerte erscheinen als
      normale Entities, IQS-Silber-Regel `entity-category` verfehlt).
   4. Neues Mini-Skelett `icons.json` direkt nach dem `strings.json`/`translations`-Block:
-     Struktur `entity.<platform>.<translation_key>.default`, Werte als Platzhalter-Farbe
-     (`"default": "mdi:..."`), mit dem Hinweis, dass der exakte Keypfad unverifiziert ist (Q6).
+     Keypfad **verifiziert** (Q6, S8) —
+     `{"entity": {"<platform>": {"<translation_key>": {"default": "mdi:…", "state": {…}, "range": {"min": …, "max": …}}}}}`;
+     `default` ist Pflicht, `state` optional, `range` ausschließlich für numerische Entities;
+     Werte als Platzhalter-Farbe (`"default": "mdi:..."`).
 - **Fehlerpfade:** IQS-Zeile mit Status `abgedeckt`, aber ohne Fundstelle → AC-5 rot (Matrix
   behauptet Abdeckung ohne Beleg); Regelzeile für `EntityCategory` ohne Reviewer-Pendant → AC-6 rot.
 - **Grenze:** keine neue Regel-Datei, kein DoD-Flag, kein Gate (D1).
@@ -202,10 +213,10 @@ Fall.
      `enable_custom_integrations`, `asyncio_mode = auto`) · `E2E` → Dev-Instanz.
      Der bestehende Fake-Package-Abschnitt wird **nicht** ersetzt, sondern als Zeile 1 verankert.
   2. **Lint-Job** im CI-Fence: dritter Job `lint` mit `ruff check .`, `ruff format --check .`,
-     `pyright`; die bestehenden Jobs `validate-hacs` (`hacs/action`) und `validate-hassfest`
+     `mypy --strict`; die bestehenden Jobs `validate-hacs` (`hacs/action`) und `validate-hassfest`
      (`hassfest`) bleiben byte-gleich.
   3. **`pyproject.toml`-Snippet** als Textblock: `[tool.ruff]` (line-length, target-version) und
-     `[tool.pyright]` (strict-Modus für `custom_components/<domain>`), ohne Versionspins.
+     `[tool.mypy]` (`strict = true` für `custom_components/<domain>`), ohne Versionspins.
   4. **Repairs-Abschnitt:** `ir.async_create_issue(...)` mit Pflicht-`translation_key`, `issues`-Block
      im `strings.json`-Skelett, `ir.async_delete_issue(...)` im Erfolgspfad,
      Abgrenzung „Repair-Issue (nicht fixable, User-Aktion)" vs. „Log-Warnung",
@@ -254,8 +265,8 @@ Fall.
      (`custom_components_path`, `dev_instance_url`, `integration_repo_url`, `reference_repo_url`,
      `project_skills`) und die fünf Variablen (`PLATFORM`, `RUNTIME`, `PROJECT_LANGUAGES`,
      `TEST_COMMANDS`, `CODE_CONVENTIONS+`).
-  3. `CODE_CONVENTIONS+` (`:80`) wird **erst nach Freigabe von Q2** auf `pyright` statt
-     `mypy --strict` korrigiert (Inhalt des Strings, keine Struktur).
+  3. `CODE_CONVENTIONS+` (`:80`) bleibt **unverändert**: er nennt bereits `mypy --strict`, und Q2
+     ist verifiziert (`pyright` ist nicht belegt).
   4. **Falls D3 gekippt wird** (Variable `LINT_COMMAND` beschlossen), ist die Registrierung an
      genau vier Stellen Pflicht und Teil desselben PRs: Schema-Property im `variables`-Block
      (`:223-361`), Eintrag in `_CASCADED_VARIABLE_FIELDS` (`platform.py:329-334`), Fallback `""`
@@ -276,7 +287,7 @@ Fall.
 - **Kontrakt:** additive Tier-2-Tests in derselben Klasse (`TestTier2ReleaseNamingBlock`-Muster)
   pinnen die neuen Marker als `assert marker in skill_text`:
   `runtime_data`, `brand/icon.png`, `pytest-homeassistant-custom-component`, `MockConfigEntry`,
-  `enable_custom_integrations`, `asyncio_mode`, `ruff check`, `pyright`, `ir.async_create_issue`,
+  `enable_custom_integrations`, `asyncio_mode`, `ruff check`, `mypy`, `ir.async_create_issue`,
   `_attr_entity_category`, `icons.json`; für Gap 7 der freigegebene Key (Default:
   `hide_default_branch`) — bei D3-Ablehnung entfällt dieser Marker.
 - **Nicht-Kontrakt:** die neuen Regelzeilen landen **nicht** im Release-Naming-Abschnitt (6-Zeilen-Pin)
@@ -290,7 +301,7 @@ Fall.
 
 - **Fundstellen:** `:52-60` (HACS-Versions-Erkennung), `:62-68` (Pre-Release-Checkliste).
 - **Kontrakt:** die Checkliste erhält zwei Zeilen — „Linting ohne Fehler" wird zum ausführbaren
-  Kommando (`ruff check . && pyright`, Wortlaut wie IC-4) und „`brand/icon.png` vorhanden"; die
+  Kommando (`ruff check . && mypy --strict`, Wortlaut wie IC-4) und „`brand/icon.png` vorhanden"; die
   Aussage „HACS liest die Version **nicht** aus `hacs.json`" (`:54-60`) bleibt unverändert.
   Platzhalter (`{{VERSION_FILE}}`, `{{VERSION_FIELD}}`, `{{CHANGELOG_FORMAT}}`, `{{VERSIONING}}`)
   bleiben unverändert und unverdrahtet.
@@ -338,15 +349,15 @@ Regressionspfad
 |---|---|---|---|
 | **(a1) Eigene Regel-Datei `rules/2-platform/hacs-iqs.md`** | eigene Lazy-Ladung, klare Trennung | braucht neuen `rules-presets.yaml`-Eintrag (`integration-development`-Muster `config/rules-presets.yaml:233-237`), neuer Platform-Prefix, zweite Skill-Datei; die Matrix würde bestehende Gates **duplizieren** statt referenzieren (zwei Wahrheiten) | **abgelehnt** |
 | **(a2) Abschnitt in der bestehenden Rule (Referenz-Matrix)** | eine Wahrheit, referenziert bestehende Zeilen, keine Preset-/Prefix-Änderung, testbar über Marker | Rule wächst (heute 651 Zeilen) → Skill-Body länger (lazy, also nicht always-on) | **empfohlen** (D1) |
-| **(a3) Optionale DoD-Kategorie (`dod-presets.yaml` + Schema + Resolver)** | IQS wird erzwingbar | neuer DoD-Key, `config/dod-presets.yaml`, Schema, Resolver, Tests — L-Umfang; IQS-Regelnamen sind unverifiziert (Q1), ein Gate auf unverifizierten Namen ist riskant | **zurückgestellt** (Q8) |
+| **(a3) Optionale DoD-Kategorie (`dod-presets.yaml` + Schema + Resolver)** | IQS wird erzwingbar | neuer DoD-Key, `config/dod-presets.yaml`, Schema, Resolver, Tests — L-Umfang; die IQS-Regelnamen sind zwar verifiziert (Q1), ein Gate bleibt aber eigener Scope (Q8) | **zurückgestellt** (Q8) |
 
 ### (b) Lint: neue Variable vs. Konventions-String vs. festes HACS-Kommando
 
 | Option | Pro | Contra | Bewertung |
 |---|---|---|---|
 | **(b1) Neue Variable `LINT_COMMAND`** (Schema + Cascade + Fallback + `_BUILTIN_VARS` + Defaults) | Agenten können das Projektkommando ausführen; symmetrisch zu `TEST_COMMANDS` | fünf Framework-Stellen (`config/project-config.schema.json:223-361`, `platform.py:329-334`, `config.py:266-292`, `placeholders.py:12-70`, `hacs.defaults.yaml`), kuratierte Allowlist war bewusst v1/YAGNI (`platform.py:319-328`), Setup-Wizard-Prompt, Leak-Risiko bei fehlendem Fallback | **zurückgestellt** (Q9) |
-| **(b2) Nur Konventions-String (`CODE_CONVENTIONS+`)** — Status quo | null Aufwand | nicht ausführbar; Agent/CI kann Lint nicht fahren; widersprüchlicher Typer (`mypy` vs. HA-Core `pyright`) bleibt | **abgelehnt als alleinige Lösung** |
-| **(b3) Feste HACS-Kommandos in Skill + CI-Snippet** | plattformdeterminiert (HA-Core nutzt ruff/pyright), sofort ausführbar, keine Schema-/Placeholder-Änderung, `pyproject.toml`-Snippet dokumentiert die Konfig | Projekte mit anderem Toolchain müssen Skill-Override oder eigene CI nutzen | **empfohlen** (D3) |
+| **(b2) Nur Konventions-String (`CODE_CONVENTIONS+`)** — Status quo | null Aufwand | nicht ausführbar; Agent/CI kann Lint nicht fahren; der Typer bleibt ein Konventions-String ohne Kommando | **abgelehnt als alleinige Lösung** |
+| **(b3) Feste HACS-Kommandos in Skill + CI-Snippet** | plattformdeterminiert (HA-Core nutzt `ruff`, IQS-`strict-typing` verlangt `mypy --strict`), sofort ausführbar, keine Schema-/Placeholder-Änderung, `pyproject.toml`-Snippet dokumentiert die Konfig | Projekte mit anderem Toolchain müssen Skill-Override oder eigene CI nutzen | **empfohlen** (D3) |
 
 ### (c) `runtime_data` als Ersatz vs. beide Muster
 
@@ -371,9 +382,9 @@ keine neuen Dateien außer den Test-Ergänzungen.
 
 | ID | Kontext | Entscheidung | Konsequenzen |
 |---|---|---|---|
-| **D1** | IQS ist nirgends referenziert (Gap 1); Regelnamen unverifiziert (Q1) | IQS wird **Abschnitt** der bestehenden Rule (a2), als Abdeckungsmatrix mit Status + Fundstelle; kein DoD-Flag, keine eigene Datei | Eine Wahrheit, kein Preset-Eintrag; nicht abgedeckte Regeln bleiben sichtbar als Lücke; Gate-Fähigkeit erst nach Verifikation (Q8) |
+| **D1** | IQS ist nirgends referenziert (Gap 1); Regelnamen und Stufen sind verifiziert (Q1: 54 Regeln) | IQS wird **Abschnitt** der bestehenden Rule (a2), als Abdeckungsmatrix mit Status + Fundstelle; kein DoD-Flag, keine eigene Datei | Eine Wahrheit, kein Preset-Eintrag; nicht abgedeckte Regeln bleiben sichtbar als Lücke; Gate-Fähigkeit bleibt eigener Slice (Q8) |
 | **D2** | `hass.data`-Dogma (`:87`) vs. `runtime_data` + IQS `strict-typing` (Gap 3) | `runtime_data` = Primärmuster, `hass.data[DOMAIN]` = Cross-Entry-Index (c2); Rule-Zeile, Debugging-Punkt 7, `hacs-developer:50/91/102` und Reviewer-Gate 9 gleichlautend | Kein Verbot, kein Migrationszwang; Reviewer prüft künftig „typisierter Entry vorhanden oder begründete Ausnahme" |
-| **D3** | Lint fehlt (Gap 6); `mypy`-String widerspricht HA-Core | Kein `LINT_COMMAND` in diesem Slice (b3); Kommandos in Skill-CI + `pyproject`-Snippet; `CODE_CONVENTIONS+`-Korrektur mypy→pyright erst nach Q2-Freigabe | Fünf Framework-Dateien bleiben unangetastet; Lint ist ausführbar dokumentiert; Variable bleibt Follow-up (Q9) |
+| **D3** | Lint fehlt (Gap 6); `mypy`-String ohne ausführbares Kommando | Kein `LINT_COMMAND` in diesem Slice (b3); Kommandos in Skill-CI + `pyproject`-Snippet; `CODE_CONVENTIONS+` bleibt unverändert (Q2 verifiziert: `mypy --strict`) | Fünf Framework-Dateien bleiben unangetastet; Lint ist ausführbar dokumentiert; Variable bleibt Follow-up (Q9) |
 | **D4** | Testharness nur Stub (Gap 5) | Gestaffelte Harness-Wahl (d2): Fake-Package für HA-freie Logik, `pytest-homeassistant-custom-component` für Flow/Migration/Repairs, E2E auf Dev-Instanz | Bestehende Tests bleiben unverändert gültig; neue Integrationen haben ein ehrliches Muster; keine Dep-Pflicht im Framework |
 | **D5** | Brand-Assets + Publish fehlen (Gaps 2, 7) | Beides in die bestehende Rule (Workflow-Schritt 4, Skelett, neuer Publish-Abschnitt) **und** in `templates/docs/RELEASE_PROCESS.hacs.md` | Keine neue Datei, keine neuen `platform.hacs`-Keys; Publish wird Teil des Release-Prozesses statt Fußnote |
 | **D6** | Repairs nur im Migrationskontext (Gap 8-Rest) | Neuer Abschnitt „Repairs und Issue-Registry" nach dem Migrations-Rezept, mit Verweis statt Duplikat; `IssueError` nur mit `(unverifiziert)` | Kein Doppeltext zum Migrations-Fehlerpfad; `IssueError` bleibt Vorbehalt (Q5) |
@@ -450,7 +461,7 @@ einen IC). Prüfkommandos sind ohne Git-Zugriff formulierbar.
 8. **AC-8 (IC-4, Lint-Job):** *Given* das CI-Snippet (`:548-576`), *when* der YAML-Block geparst
    wird, *then* existieren die Jobs `validate-hacs` (`hacs/action`) und `validate-hassfest`
    (`hassfest`) unverändert **und** ein dritter Job mit `ruff check`; zusätzlich enthält der
-   `pyproject`-Snippet `[tool.ruff]` und `[tool.pyright]`.
+   `pyproject`-Snippet `[tool.ruff]` und `[tool.mypy]`.
    Prüfung: Fence per Regex extrahieren, `yaml.safe_load`, Job-Namen asserten (Muster der
    bestehenden Fence-Tests `:661-670`).
 9. **AC-9 (IC-4, Repairs + IssueError-Vorbehalt):** *Given* den Repairs-Abschnitt, *when* gelesen,
@@ -482,12 +493,12 @@ einen IC). Prüfkommandos sind ohne Git-Zugriff formulierbar.
 
 | ID | Frage | Default |
 |---|---|---|
-| **Q1** | Sind die im Issue zitierten IQS-Regelnamen und Stufen (Bronze/Silver/Gold/Platinum) aktuell und richtig zugeordnet? Externe Quelle im Repo **nicht** verifiziert. | Regelnamen wie im Issue übernehmen, jede Zeile mit `(Freigabe-Vorbehalt)` markieren; keine Aussage „verifiziert"; Korrektur nach menschlicher Prüfung der HA-Entwickler-Doku |
-| **Q2** | `pyright` (HA-Core/IQS `strict-typing`) vs. `mypy --strict` (`hacs.defaults.yaml:80`): welcher Typer ist verbindlich? | `pyright` in der Rule/Lint-Job (D3); `CODE_CONVENTIONS+` erst nach Freigabe ändern |
-| **Q3** | Ist `custom_components/<domain>/brand/` seit HA 2026.3 **Pflicht**, und hat es wirklich Vorrang vor dem brands-Repo? Unverifizierte Issue-Aussage. | `brand/` als **empfohlen/dokumentiert** (Schritt 4 + Skelett), nicht als harte Pflicht; Publish-Checkliste fragt es ab |
-| **Q4** | Semantik der `hacs.json`-Keys (`hide_default_branch`, `zip_release`/`filename`, `country`, `persistent_directory`, Mindest-`hacs`-Version) unverifiziert. | Keys als „optional, siehe HACS-Doku" listen, **ohne** Werteempfehlung; `name`/`homeassistant` bleiben die belegten Pflicht-/Minimal-Keys |
+| **Q1** | Sind die im Issue zitierten IQS-Regelnamen und Stufen (Bronze/Silver/Gold/Platinum) aktuell und richtig zugeordnet? | **verifiziert (2026-12-13, S1, S2, S4–S7):** 54 Regeln — 20 Bronze / 10 Silver / 21 Gold / 3 Platinum; `entity-translations` = **Gold** (nicht Bronze); `test-coverage` (> 95 %) = Silver, **Prüfung im Review**, kein Maschinen-Gate; `runtime-data` = Bronze; `config-entry-unloading` = Silver; `devices`, `diagnostics` = Gold; `strict-typing`, `async-dependency`, `inject-websession` = Platinum. Die Issue-Liste ist damit nicht abschließend (Anhang A/B) |
+| **Q2** | `pyright` (HA-Core/IQS `strict-typing`) vs. `mypy --strict` (`hacs.defaults.yaml:80`): welcher Typer ist verbindlich? | **verifiziert:** `mypy --strict` (IQS `strict-typing`), `pyright` ist nicht belegt; Rule/Lint-Job nutzen `mypy --strict`, `CODE_CONVENTIONS+` bleibt unverändert |
+| **Q3** | Sind Brand-Assets Pflicht, und welcher Weg gilt (lokal vs. brands-Repo)? | **verifiziert:** Brand-Assets sind **Pflicht für die HACS-Action** (`exit(1)` bei Fehlen); zwei Wege: `custom_components/<domain>/brand/icon.png` **oder** Listung im brands-Repo; lokal ab HA 2026.3 vorrangig, `custom_integrations/` im brands-Repo ist legacy. HACS prüft **nur Existenz**; 256×256/512×512-PNG ist brands-Repo-Spezifikation, kein HACS-Check |
+| **Q4** | Semantik der `hacs.json`-Keys (`hide_default_branch`, `zip_release`/`filename`, `country`, `persistent_directory`, Mindest-`hacs`-Version). | **verifiziert (2026-12-13, S11–S15):** `name` **Pflicht**; `render_readme` **nur schema-akzeptiert, undokumentiert**; `country` **String oder Array** (Doku widersprüchlich); `zip_release` **nur mit `filename`**; `persistent_directory` nur für Integrations; Description + Topics **Pflicht**; `my.home-assistant.io`-Badge **Komfort**; Releases: `publish/integration/` „preferred but not required" vs. `publish/include/` „at least one release" — beide nebeneinander nennen |
 | **Q5** | Existiert `IssueError` in der aktuellen HA-Version als öffentliche Klasse, und ab welcher Version? | Nur mit `(unverifiziert)` nennen; Repairs-Muster bleibt `ir.async_create_issue` (belegt im Repo `:327-343`) |
-| **Q6** | Keypfad in `icons.json`: `entity.<platform>.<key>.default` (oder `.state`, oder Attribute)? | Skelett nur strukturell, Wert unbestimmt; `(Freigabe-Vorbehalt)` am Block |
+| **Q6** | Keypfad in `icons.json`: `entity.<platform>.<key>.default` (oder `.state`, oder Attribute)? | **verifiziert (2026-12-13, S8):** `{"entity": {"<platform>": {"<translation_key>": {"default": "mdi:…", "state": {…}, "range": {"min": …, "max": …}}}}}` — `default` Pflicht, `state` optional, `range` nur numerisch |
 | **Q7** | `pytest-homeassistant-custom-component`: Version, `custom_components/__init__.py`-Notwendigkeit, `asyncio_mode`-Kollisionen mit Projekt-Plugins? | Harness ohne Versionspin dokumentieren; keine Pflicht-Dependency im Framework |
 | **Q8** | Soll IQS später eine DoD-Kategorie/Gate werden (neue `dod-presets.yaml`-Kategorie)? | Nicht in diesem Slice; Follow-up-Issue nach Q1-Verifikation |
 | **Q9** | Wird `LINT_COMMAND` als echte Variable gebraucht (zweites HACS-Projekt mit anderem Toolchain)? | Nein in diesem Slice (b3); Follow-up mit der Vier-Stellen-Registrierung aus IC-6 |
@@ -504,9 +515,9 @@ einen IC). Prüfkommandos sind ohne Git-Zugriff formulierbar.
 - **R3 (Dogmen-Widerstand):** Gap 3 widerspricht der bisherigen „eisernen Regel"; Autoren und
   Reviewer, die `hass.data` gewohnt sind, könnten die neue Zeile als Rückschritt lesen. Minderung:
   beide Muster mit Kriterium (D2), kein Verbot, Reviewer-Gate nur als Prüfpunkt.
-- **R4 (unverifizierte externe Fakten):** Q1-Q7 sind Issue-Behauptungen. Wenn falsch, muss die Rule
-  nachgezogen werden. Minderung: Vorbehalt-Marker im Text, keine harten Gates, Checkliste statt
-  Zwang — Korrektur ist eine Textänderung, kein Umbau.
+- **R4 (unverifizierte externe Fakten):** Q5 und Q7 sind weiterhin offene Issue-Behauptungen; Q1–Q4 sind
+  verifiziert (Anhang A/B), Q6 ebenfalls. Wenn eine der offenen Aussagen falsch ist, muss die Rule nachgezogen werden. Minderung: Vorbehalt-Marker im Text, keine harten Gates,
+  Checkliste statt Zwang — Korrektur ist eine Textänderung, kein Umbau.
 - **R5 (Kontext-Budget):** die Rule wächst über 651 Zeilen; im `lazy`-Preset ist nur die
   SKILL.md-Description always-on (`config/rules-presets.yaml:233-237`), der Body wird geladen —
   dennoch Skill-Größe nach PR 3 messen; keine Volltext-Duplikate in Agenten (IC-5).
@@ -522,3 +533,44 @@ einen IC). Prüfkommandos sind ohne Git-Zugriff formulierbar.
 - Issue #676. Verwandt: #1106, #1102, #675, #763/#766, #728/#729, #534, #1314.
 - Plan muss `**Spec:** docs/specs/2026-12-13-hacs-best-practice-676-spec.md` und diesen `spec-id`
   referenzieren.
+
+## Anhang A — Quellenregister (Abruf durchgängig 2026-12-13)
+
+| ID | URL |
+|---|---|
+| S1 | https://contributors.home-assistant.io/core/quality-scale/rules/ |
+| S2 | https://contributors.home-assistant.io/core/quality-scale/ |
+| S3 | https://contributors.home-assistant.io/core/quality-scale/rules/brands/ |
+| S4 | https://contributors.home-assistant.io/core/quality-scale/rules/test-coverage/ |
+| S5 | https://contributors.home-assistant.io/core/quality-scale/rules/strict-typing/ |
+| S6 | https://contributors.home-assistant.io/core/quality-scale/rules/entity-translations/ |
+| S7 | https://contributors.home-assistant.io/core/quality-scale/rules/runtime-data/ |
+| S8 | https://contributors.home-assistant.io/core/quality-scale/rules/icon-translations/ |
+| S9 | https://contributors.home-assistant.io/core/quality-scale/rules/repair-issues/ |
+| S10 | https://contributors.home-assistant.io/blog/2026/02/24/brands-proxy-api/ |
+| S11 | https://hacs.xyz/docs/publish/integration/ |
+| S12 | https://hacs.xyz/docs/publish/start/ |
+| S13 | https://hacs.xyz/docs/publish/include/ |
+| S14 | https://raw.githubusercontent.com/home-assistant/brands/master/README.md |
+| S15 | hacs/integration (HEAD): `custom_components/hacs/validate/*.py`, `utils/validate.py` |
+| S16 | https://contributors.home-assistant.io/core/integrations/file-structure/ |
+
+Hinweis: `developers.home-assistant.io/docs/core/integration-quality-scale/*` leitet auf `contributors.home-assistant.io` um — letztere Domain ist kanonisch.
+
+## Anhang B — Vorbehalte-Status
+
+| Frage | Status zum 2026-12-13 | Beleg |
+|---|---|---|
+| Q1 IQS-Regeln/Stufen | verifiziert | S1, S2, S4–S7 |
+| Q2 Typer | verifiziert — **mypy**, nicht pyright | S5 |
+| Q3 Brand-Assets | verifiziert — Pflicht, zwei Wege, lokal ab HA 2026.3 vorrangig, `custom_integrations/` legacy | S3, S10, S11, S14, S15 |
+| Q4 `hacs.json`/Publish | verifiziert; ein dokumentierter Widerspruch bei Releases | S11, S12, S13, S15 |
+| Q5 `IssueError` | **offen (UNVERIFIABLE)** — belegt ist `ir.async_create_issue` | S9 |
+| Q6 `icons.json`-Keypfad | verifiziert | S8 |
+| Q7 Harness-Details (`asyncio_mode`) | offen | — |
+| Q8–Q10 | offen (unberührt) | — |
+
+Summe: 5 verifiziert (Q1, Q2, Q3, Q4, Q6), 5 offen (Q5, Q7, Q8–Q10).
+
+## Anhang C — Trace
+`spec-id: SPEC-hacs-best-practice-676` — Plan-Referenz: `docs/plans/2026-12-13-hacs-best-practice-676-plan.md`.

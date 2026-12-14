@@ -1,7 +1,8 @@
 # HACS-Best-Practice-Lücken (#676) Implementation Plan
 
-> Status: PROPOSED — freigabepflichtig (Spec ist DRAFT, kein APPROVED)
-> Rev.: 1 (2026-12-13) · Issue: #676 · Klassifikation: **L (Bounded)** = 3 PR-Scheiben à **M**
+> Status: APPROVED (2026-12-13) — Freigabe durch den User erteilt (User-Entscheidung 2026-12-13).
+> Rev. 2 (2026-12-13): Faktenprüfung eingearbeitet — mypy statt pyright, Brand-Assets als Pflicht, `hacs.json`-Semantik, `icons.json`-Struktur.
+> Rev.: 2 (2026-12-13) · Issue: #676 · Klassifikation: **L (Bounded)** = 3 PR-Scheiben à **M**
 > Basis: `agent-meta` v2.0.0-beta.17 (`VERSION:1`, `README.md:3`); Arbeitsbaum-Stand 2026-12-13.
 > Ein Basis-Commit-SHA ist aus dieser Plan-Runtime nicht ermittelbar (keine Git-Werkzeuge); alle
 > Zeilenanker dieses Plans wurden am Arbeitsbaum gegengelesen.
@@ -26,19 +27,19 @@ Bash-Szenario-Asserts, `sync.py` (dry-run/validate), `doc-index-check`.
 
 ## Ausführungs-Gate (bindend, vor jedem Task)
 
-- **Gate 1 — Spec-Approval:** Dieser Plan darf **nicht** ausgeführt werden, solange die Spec nicht
-  `Status: APPROVED` (mit Datum) trägt. `PROPOSED` in diesem Plan ist kein Ausführungsstatus.
-- **Gate 2 — Fakten-Vorbehalte:** Kein Task behandelt HA/HACS-Fremdaussagen als verifiziert. Die Spec
-  führt Q1–Q10 als Vorbehalte; jeder betroffene Task trägt seine Faktenprüfung als **Vorbedingung**:
+- **Gate 1 — Spec-Approval:** Gate 1 ist erfüllt — die Spec trägt `Status: APPROVED` (2026-12-13,
+  User-Entscheidung); die Fakten-Vorbehalts-Tabelle bleibt als historischer Nachweis.
+- **Gate 2 — Fakten-Vorbehalte:** Kein Task behandelt eine offene HA/HACS-Fremdaussage als verifiziert.
+  Die Spec führt Q1–Q10; jeder betroffene Task trägt seine Faktenprüfung als **Vorbedingung**:
   | Vorbehalt | Vorbedingung für Task | Default, falls die Prüfung nicht stattfindet |
   |---|---|---|
-  | Q1 (IQS-Regelnamen/Stufen) | P3-T2 | Regelnamen aus dem Issue übernehmen, jede Zeile `(Freigabe-Vorbehalt)`, keine Zeile „verifiziert" |
-  | Q3 (`brand/` Pflicht seit HA 2026.3) | P2-T2, P2-T3, P2-T4 | `brand/` als **empfohlen/dokumentiert**, nicht als Pflicht |
+  | Q1 (IQS-Regelnamen/Stufen) | verifiziert (2026-12-13, Spec Anhang A/B) — Vorbedingung P3-T2 | Regelzeilen nur im verifizierten 54er-Satz (20/10/21/3), keine Zeile „unverifiziert"; `(Freigabe-Vorbehalt)` nur für Zeilen ohne Framework-Abdeckung |
+  | Q2 (`pyright` vs. `mypy --strict`) | verifiziert (mypy) — Vorbedingung P3-T3/P3-T5 | `CODE_CONVENTIONS+` bleibt unverändert (nennt bereits `mypy --strict`) |
+  | Q3 (Brand-Assets Pflicht) | verifiziert (Pflicht für die HACS-Action) — Vorbedingung P2-T2, P2-T3, P2-T4 | zwei Wege: lokales `brand/icon.png` (ab HA 2026.3 vorrangig) oder brands-Repo-Listung; `custom_integrations/` legacy |
   | Q4 (`hacs.json`-Key-Semantik) | P2-T2 | Keys als „optional, projektabhängig" ohne Werteempfehlung |
   | Q5 (`IssueError`) | P3-T4 | nur mit Marker `(unverifiziert)`, nie als Pflicht |
-  | Q6 (`icons.json`-Keypfad) | P1-T3 | Skelett rein strukturell, `(Freigabe-Vorbehalt)` am Block |
+  | Q6 (`icons.json`-Keypfad) | verifiziert (2026-12-13, Spec Anhang B/S8) — Vorbedingung P1-T3 erledigt | Struktur `default`/`state`/`range` belegt; kein `(Freigabe-Vorbehalt)` am Block |
   | Q7 (Harness-Version/`asyncio_mode`) | P3-T3, P3-T5 | Harness ohne Versionspin, keine Dep-Pflicht |
-  | Q2 (`pyright` vs. `mypy --strict`) | — (kein Task) | `CODE_CONVENTIONS+` bleibt unverändert; Follow-up, siehe Offene Punkte O-2 |
   | Q8/Q9/Q10 (DoD-Kategorie, `LINT_COMMAND`, Key-Kombination) | — (kein Task) | außerhalb dieses Slices; AC-10 prüft die Abwesenheit |
 - **Gate 3 — Kein Doppelaufwand:** Der Rest-Scope der Spec ist bindend. Bereits umgesetzt und **nicht**
   erneut zu schreiben: `_attr_has_entity_name`/`_attr_translation_key`/Literal-Verbot,
@@ -59,8 +60,9 @@ Bash-Szenario-Asserts, `sync.py` (dry-run/validate), `doc-index-check`.
   **nach** `:27`; F1–F6 (`:29-36`) unverändert; die F4-Zeile bleibt genau 1× (`:1098-1104`).
 - **Jede neue Aussage bekommt genau einen Marker** in `tests/test_platform_hacs_preset.py` (D7); Szenario-49-
   Tokens nur additiv, die bestehenden Token-Listen (`:28`, `:34`) und der AST-Check (`:38-101`) bleiben wörtlich.
-- **Vorbehalts-Marker sind Pflichttext:** `(Freigabe-Vorbehalt)` für nicht abgedeckte IQS-Zeilen und den
-  `icons.json`-Block, `(unverifiziert)` für `IssueError`. Kein Satz macht daraus eine Pflicht.
+- **Vorbehalts-Marker sind Pflichttext:** `(Freigabe-Vorbehalt)` für nicht abgedeckte IQS-Zeilen,
+  `(unverifiziert)` für `IssueError`. Kein Satz macht daraus eine Pflicht. Der `icons.json`-Block trägt seit
+  der Q6-Verifikation (2026-12-13, Spec Anhang B/S8) keinen Vorbehalts-Marker mehr.
 - **Ein Commit pro Task**, Conventional Commits, Englisch, erste Zeile ≤ 72 Zeichen; Tests grün vor dem Commit.
 - Nach jeder Textänderung `python3 scripts/sync.py --dry-run` fehlerfrei; vor dem Task-Commit
   `python3 scripts/sync.py --validate`.
@@ -141,7 +143,7 @@ Self-Review). Der Agent-Tier je Task steht in der Tabelle „Agent-Tier je Task"
 |---|---|---|---|
 | P1-T1 | neue Tier-2-Klasse, ~20 Marker-Asserts | M | `developer` |
 | P1-T2 | zwei Regelzeilen + Debugging-Punkt in 651-Zeilen-Rule | M | `developer` |
-| P1-T3 | Regelzeile + Skelett mit Vorbehalts-Marker (Q6) | M | `developer` |
+| P1-T3 | Regelzeile + `icons.json`-Skelett (Q6 verifiziert) | M | `developer` |
 | P1-T4 | drei Always-on-Zeilen in zwei Agenten | M | `developer` |
 | P1-T5 | Slice-Verifikation, Statuszeile | S | `junior-developer` |
 | P2-T1 | Marker-Pins PR 2 | M | `developer` |
@@ -185,7 +187,8 @@ Consumes: Modul-Globals `_HACS_RULE`, `_HACS_CODE_REVIEWER`, `_HACS_DEVELOPER`, 
 - [ ] Step 4: `test_req534_tier2_rule_has_entity_category_rule_row` schreiben: die Namenslokalisierungs-Tabelle
       enthält `_attr_entity_category` sowie `config` und `diagnostic`.
 - [ ] Step 5: `test_req534_tier2_rule_has_icons_json_skeleton` schreiben: nach dem `translations`-Skelett steht
-      ein `icons.json`-Block mit `entity.<platform.` und dem Marker `(Freigabe-Vorbehalt)`.
+      ein `icons.json`-Block mit `entity.<platform.` und `"default"`; der Test pinnt seit der Q6-Verifikation,
+      dass kein `(Freigabe-Vorbehalt)` mehr am Block steht (erledigt, Spec Anhang B/S8).
 - [ ] Step 6: `test_req534_tier2_developer_anchor_names_runtime_data` und
       `test_req534_tier2_reviewer_gate9_names_runtime_data` schreiben: je Datei `runtime_data` ≥ 1×, Gate-9-Zeile
       enthält `runtime_data`; `test_req534_tier2_reviewer_has_entity_category_gate` prüft eine Gate-Zeile mit
@@ -228,12 +231,13 @@ Consumes: bestehende Tabelle in `### Architektur` (`:83-89`), Regelzeilen-Format
 `_attr_entity_category` für `config`/`diagnostic`-Entities, Fehlerklasse „Konfig-/Diagnosewerte erscheinen als
 normale Entities, IQS-Silber-Regel `entity-category` verfehlt"; Mini-Skelett `icons.json` direkt nach dem
 `strings.json`/`translations`-Block mit `entity.<platform>.<translation_key>.default`, Wert als
-`"default": "mdi:..."` und dem Marker `(Freigabe-Vorbehalt)` (Q6). Consumes: Tabelle `:157-159`,
-`strings.json`-Skelett `:493-546`; Vorbedingung Faktenprüfung Q6.
+`"default": "mdi:..."` — Keypfad verifiziert (Q6, Spec Anhang B/S8). Consumes: Tabelle `:157-159`,
+`strings.json`-Skelett `:493-546`; Faktenprüfung Q6 abgeschlossen.
 **Depends on:** P1-T2 · **Parallel:** PG-P1-A (mit P1-T4)
 
-- [ ] Step 1: Vorbedingung Q6 prüfen (menschliche Freigabe des Keypfads); ohne Freigabe bleibt der Block
-      strukturell und trägt `(Freigabe-Vorbehalt)`.
+- [ ] Step 1: Vorbedingung Q6 — **erledigt (2026-12-13, Spec Anhang B/S8):** Keypfad
+      `entity.<platform>.<translation_key>` mit Pflicht-`default`, optional `state`/`range`; der Block bleibt
+      strukturell und trägt keinen Vorbehalts-Marker.
 - [ ] Step 2: `_attr_entity_category`-Regelzeile ergänzen; die sechs bestehenden Naming-Zeilen unverändert.
 - [ ] Step 3: `icons.json`-Skelett als eigener Unterabschnitt nach dem `translations`-Block einfügen; der
       `strings.json`-Fence bleibt byte-gleich.
@@ -305,7 +309,7 @@ Consumes: finale Formulierung aus P1-T2/P1-T3; Gate-Tabelle `:15-27`; F1–F6 `:
 - [ ] Step 4: `..._developer_tree_has_brand_and_icons` (Architektur-Baum `:62-81`) und
       `..._release_agent_references_publish_checklist` schreiben.
 - [ ] Step 5: `..._release_process_checklist_has_executable_lint` schreiben: `templates/docs/RELEASE_PROCESS.hacs.md`
-      enthält in `## 5. Pre-Release-Checkliste` ein Zeilenpaar `ruff check` + `pyright` und eine
+      enthält in `## 5. Pre-Release-Checkliste` ein Zeilenpaar `ruff check` + `mypy --strict` und eine
       `brand/icon.png`-Zeile; die Aussage „NICHT aus `hacs.json`" (`:54-55`) bleibt enthalten.
 - [ ] Step 6: `python3 -m pytest tests/test_platform_hacs_preset.py -q --basetemp=/var/tmp/agent-meta-pytest`
       → acht neue Tests rot, Bestandspins grün.
@@ -325,8 +329,8 @@ dem Hinweis „optional, projektabhängig" (`name` Pflicht, `homeassistant` Mini
 Consumes: `## Release-Naming-Best-Practice` bleibt als Abschnittsgrenze unberührt; `manifest.json`-Fence `:446-458`.
 **Depends on:** P2-T1 · **Parallel:** —
 
-- [ ] Step 1: Vorbedingung Faktenprüfung Q3/Q4 (menschliche Freigabe der `brand/`-Pflicht und der Key-Semantik);
-      ohne Freigabe: `brand/` als empfohlen, Keys als „optional, siehe HACS-Doku" ohne Werteempfehlung.
+- [ ] Step 1: Vorbedingung Faktenprüfung Q4 (menschliche Freigabe der Key-Semantik); Q3 ist verifiziert
+      (Brand-Assets sind Pflicht für die HACS-Action); Keys als „optional, siehe HACS-Doku" ohne Werteempfehlung.
 - [ ] Step 2: Workflow-Schritt 4 und Skelett um `brand/icon.png` erweitern.
 - [ ] Step 3: `hacs.json`-Fence um die freigegebenen Keys erweitern; `name` bleibt Pflichtzeile,
       `render_readme`/`homeassistant` bleiben; kein Key wird als Pflicht dargestellt.
@@ -377,7 +381,7 @@ GitHub Release statt Tag" als Release-Voraussetzung führt. Consumes: Publish-Ch
 
 **Files:** Modify `templates/docs/RELEASE_PROCESS.hacs.md`
 **Interfaces:** IC-8. Produces: in `## 5. Pre-Release-Checkliste` (`:62-68`) wird „Linting ohne Fehler" zum
-ausführbaren Kommando `ruff check . && pyright`; zusätzliche Zeile „`brand/icon.png` vorhanden". Unverändert:
+ausführbaren Kommando `ruff check . && mypy --strict`; zusätzliche Zeile „`brand/icon.png` vorhanden". Unverändert:
 `## 4. HACS-Versions-Erkennung` (`:52-60`) inklusive „**NICHT** aus `hacs.json`" und die Platzhalter
 `{{VERSION_FILE}}`, `{{VERSION_FIELD}}`, `{{CHANGELOG_FORMAT}}`, `{{VERSIONING}}`.
 Consumes: Lint-Kommandowortlaut aus dem CI-Snippet (P3-T3 wird nachgezogen, siehe Risiko R-4).
@@ -393,6 +397,8 @@ Consumes: Lint-Kommandowortlaut aus dem CI-Snippet (P3-T3 wird nachgezogen, sieh
 **Acceptance:** AC-12 (Template-Anteil).
 
 ### Task P2-T6: PR-2-Abschluss (Verifikation)
+
+**PR 2 Status (2026-12-14):** PR 2 implementiert — P2-T1…P2-T5 abgeschlossen; 111 Tests grün in den fünf P2-Suites; Szenario 49 PASS; `sync.py --dry-run` rc 0, `--validate` rc 0; Version-Pins rebaselined (`hacs-developer.md` 1.3.5 → 2.1.0, `hacs-devops-engineer.md` 1.0.5 → 1.1.0, `hacs-release.md` 1.2.0 → 1.3.0, Test-Env-Baseline 2/30 Keys: `hacs/developer`, `hacs/devops-engineer`); Commit nicht ausgeführt.
 
 **Files:** Modify `docs/plans/2026-12-13-hacs-best-practice-676-plan.md`
 **Interfaces:** Produces: Statuszeile `PR 2 complete`; Consumes: alle PR-2-Tasks.
@@ -429,7 +435,7 @@ Fence-Tests (`:661-670`), Zähl-Muster des 6-Row-Pins (`:555-561`), `_FAKE_MODUL
 - [ ] Step 3: `..._validate_workflow_has_lint_job` schreiben: der `validate.yml`-Fence wird per Regex
       extrahiert und mit `yaml.safe_load` geparst; die Jobs `validate-hacs` (`hacs/action`),
       `validate-hassfest` (`hassfest`) existieren unverändert und ein dritter Job enthält `ruff check`;
-      der `pyproject`-Snippet enthält `[tool.ruff]` und `[tool.pyright]`.
+      der `pyproject`-Snippet enthält `[tool.ruff]` und `[tool.mypy]` (mit `strict`).
 - [ ] Step 4: `..._has_repairs_section` schreiben: Marker `ir.async_create_issue`, `translation_key`,
       `issues`, `ir.async_delete_issue`; `..._never_requires_issue_error` prüft per Regex, dass jede
       `IssueError`-Nennung `(unverifiziert)` trägt und kein Satz `MUSS` mit `IssueError` kombiniert.
@@ -446,16 +452,23 @@ Fence-Tests (`:661-670`), Zähl-Muster des 6-Row-Pins (`:555-561`), `_FAKE_MODUL
 **Files:** Modify `rules/2-platform/hacs-integration-development.md`
 **Interfaces:** IC-3.1/3.2. Produces: neuer Abschnitt `## Integration Quality Scale — Abdeckung` zwischen
 `## Eiserne Regeln` (endet `:105`) und `## Sprache, Namen & Identität` (`:107`), Tabelle
-`| IQS-Regel | Stufe | Status im Framework | Fundstelle |`; Status `abgedeckt` nennt je eine bestehende
+`| IQS-Regel | Stufe | Status im Framework | Fundstelle |` über den **54 verifizierten IQS-Regeln**
+(Q1, Spec Anhang A/B); Status `abgedeckt` nennt je eine bestehende
 Fundstelle derselben Datei (`### Flows` `:91-97`, Entities `:78`, `:157-159`, IC-1-Zeilen aus P1-T2,
 `async_set_unique_id` in `agents/2-platform/hacs-developer.md:51`), Status `nicht abgedeckt` trägt wörtlich
 `(Freigabe-Vorbehalt)` und keine Fundstelle (mind. `strict-typing`, `async-dependency`, `inject-websession`,
-`devices`, `diagnostics`, `test-coverage > 95 %`); Stufen-Zuordnung als unverifiziert markiert.
+`devices`, `diagnostics`, `test-coverage > 95 %`); Pflicht-Regeln sind mind. `config-flow`,
+`entity-unique-id`, `has-entity-name`, `entity-translations`, `runtime-data`, `test-before-configure`,
+`unique-config-entry`; die Stufen-Zuordnung ist **verifiziert** (Q1): 54 Regeln = 20 Bronze / 10 Silver /
+21 Gold / 3 Platinum — `entity-translations` = Gold, `test-coverage` = Silver mit **Review**-Prüfung
+(kein Maschinen-Gate), `strict-typing` = Platinum mit `mypy`/`.strict-typing`/`py.typed`.
 Consumes: bestehende Abschnittsüberschriften der Datei; Vorbedingung Faktenprüfung Q1.
 **Depends on:** P3-T1 · **Parallel:** —
 
-- [ ] Step 1: Vorbedingung Faktenprüfung Q1 (menschliche Prüfung der HA-Entwickler-Doku); ohne Prüfung bleiben
-      Regelnamen aus dem Issue mit `(Freigabe-Vorbehalt)`.
+- [ ] Step 1: Vorbedingung Faktenprüfung Q1 ist erfüllt (verifiziert 2026-12-13, Spec Anhang A/B): 54 Regeln =
+      20 Bronze / 10 Silver / 21 Gold / 3 Platinum; `entity-translations` = Gold, `test-coverage` = Silver mit
+      **Review**-Prüfung (kein Maschinen-Gate), `strict-typing` = Platinum mit `mypy`/`.strict-typing`/`py.typed`.
+      Der Marker `(Freigabe-Vorbehalt)` gilt nur noch für Zeilen, deren Abdeckung im Framework fehlt.
 - [ ] Step 2: Abschnitt mit Tabellenkopf und ≥ 7 Datenzeilen einfügen; jede `abgedeckt`-Zeile erhält eine
       Fundstelle im selben Satzformat `:NN`.
 - [ ] Step 3: Einleitungssatz: die Matrix **referenziert** bestehende Gates und dupliziert sie nicht; kein
@@ -473,10 +486,10 @@ Consumes: bestehende Abschnittsüberschriften der Datei; Vorbedingung Faktenprü
 `Config-Flow / Migration / Repairs` → `pytest-homeassistant-custom-component` mit `MockConfigEntry`,
 `enable_custom_integrations`, `asyncio_mode = auto`, `E2E` → Dev-Instanz) im Test-Abschnitt, ohne den
 Fake-Package-Fence (`:586-614`) zu ersetzen; (2) dritter CI-Job `lint` mit `ruff check .`,
-`ruff format --check .`, `pyright` im `validate.yml`-Fence (`:548-576`), die Jobs `validate-hacs` und
+`ruff format --check .`, `mypy --strict` im `validate.yml`-Fence (`:548-576`), die Jobs `validate-hacs` und
 `validate-hassfest` byte-gleich; (3) `pyproject.toml`-Snippet mit `[tool.ruff]` (`line-length`,
-`target-version`) und `[tool.pyright]` (strict für `custom_components/<domain>`), ohne Versionspins.
-Consumes: Vorbedingung Faktenprüfung Q7 (Harness-Version), Q2-Hintergrund (kein `mypy`-Kommando einführen).
+`target-version`) und `[tool.mypy]` (`strict = true` für `custom_components/<domain>`), ohne Versionspins.
+Consumes: Vorbedingung Faktenprüfung Q7 (Harness-Version); Q2 ist verifiziert (`mypy --strict`).
 **Depends on:** P3-T2 · **Parallel:** —
 
 - [ ] Step 1: Harness-Tabelle als Zeile 1 über dem bestehenden Fake-Package-Text verankern; der Code-Fence
@@ -517,7 +530,7 @@ Consumes: Migrations-Fehlerpfad `:218`, `:327-343`; Vorbedingung Faktenprüfung 
 **Interfaces:** IC-5.4/5.5. Produces: in `hacs-tester.md` (`## HACS Test-Strategie`, `:13-20`) eine Zeile
 „Flows/Migration/Repairs: `pytest-homeassistant-custom-component`" mit Verweis auf den Skill; die
 Migrationsmatrix (`:24-39`) bleibt unverändert. In `hacs-devops-engineer.md` (`## HACS CI-Pflichten`,
-`:13-19`) eine Zeile „Lint-Job (`ruff`, `pyright`) ist CI-Pflicht". Consumes: Wortlaut aus P3-T3.
+`:13-19`) eine Zeile „Lint-Job (`ruff`, `mypy --strict`) ist CI-Pflicht". Consumes: Wortlaut aus P3-T3.
 **Depends on:** P3-T3 · **Parallel:** PG-P3-A (mit P3-T4)
 
 - [ ] Step 1: `hacs-tester.md` Harness-Zeile ergänzen; der bestehende Fake-Package-Satz (`:17`) bleibt
@@ -532,12 +545,17 @@ Migrationsmatrix (`:24-39`) bleibt unverändert. In `hacs-devops-engineer.md` (`
 
 ### Task P3-T6: Szenario-Tokens, Doku-Index und Abschlussverifikation
 
+**PR 3 Status (2026-12-14):** PR 3 implementiert — P3-T1…P3-T5 abgeschlossen; 119 Tests grün in den fünf
+P3-Suites; Szenario 49 PASS; `sync.py --dry-run` rc 0, `--validate` rc 0; Baseline-Capture 2 Keys
+(`hacs/tester`, `hacs/devops-engineer`); Index-Zeilen 2 ergänzt (#820-Paar, #676/#783 waren bereits indiziert);
+Commit nicht ausgeführt.
+
 **Files:** Modify `tests/scenarios/asserts/49-hacs-entity-naming.sh`; Modify `docs/INDEX.md`;
 Modify `docs/plans/2026-12-13-hacs-best-practice-676-plan.md`
 **Interfaces:** IC-7 (Szenario-Tokens), R7/AC-12 (Index). Produces: additive Tokens
-`pytest-homeassistant-custom-component`, `MockConfigEntry`, `ruff check`, `pyright`, `ir.async_create_issue`
+`pytest-homeassistant-custom-component`, `MockConfigEntry`, `ruff check`, `mypy`, `ir.async_create_issue`
 in der Skill-Token-Schleife; je eine Index-Zeile für die Spec (`## specs`, `:237-267`-Muster) und diesen Plan
-(`## plans`, `:81-111`-Muster) mit Status `DRAFT`/`PROPOSED`; Plan-Status `PR 3 complete`. Consumes: alle
+(`## plans`, `:81-111`-Muster) mit Status `APPROVED (2026-12-13)`; Plan-Status `PR 3 complete`. Consumes: alle
 vorherigen Tasks.
 **Depends on:** P3-T4, P3-T5 · **Parallel:** —
 
@@ -589,8 +607,8 @@ vorherigen Tasks.
   berührt `hacs-code-reviewer` Gate 9, dessen aktueller Text `.storage` als Quelle der Wahrheit führt.
   Minderung: beide Muster mit Entscheidungskriterium (D2), kein Verbot, Gate 9 wird **ergänzt** (Runtime-Daten
   vs. `.storage`-Persistenz), nicht ersetzt; P1-T4 prüft, dass Gates 1–11 und F1–F6 unverändert bleiben.
-- **R-4 (Wortlaut-Drift `ruff`/`pyright`):** P2-T5 (Template) nennt das Lint-Kommando, das P3-T3 (CI-Snippet)
-  erst später im Detail festlegt. Minderung: `ruff check . && pyright` ist als gemeinsamer Wortlaut in IC-4.2/IC-8
+- **R-4 (Wortlaut-Drift `ruff`/`mypy --strict`):** P2-T5 (Template) nennt das Lint-Kommando, das P3-T3 (CI-Snippet)
+  erst später im Detail festlegt. Minderung: `ruff check . && mypy --strict` ist als gemeinsamer Wortlaut in IC-4.2/IC-8
   vorgegeben; P3-T1 pinnt beide Stellen, P3-T6 prüft die Konsistenz im Abschlusslauf.
 - **R-5 (Kontext-Budget):** Die Rule wächst über 651 Zeilen; im `lazy`-Preset ist nur die SKILL.md-Description
   always-on. Minderung: Agenten erhalten je genau eine Zeile mit Verweis (IC-5), keine Volltext-Duplikate;
@@ -603,24 +621,32 @@ vorherigen Tasks.
 
 ## Offene Punkte (aus Spec Q1–Q10)
 
-1. **Q1 — IQS-Regelnamen und Stufen** sind unverifizierte Issue-Aussagen. Default: Namen übernehmen, jede
-   Zeile `(Freigabe-Vorbehalt)`, keine „verifiziert"-Aussage (P3-T2). Ein Follow-up-Issue (Q8) entsteht erst
-   nach Verifikation.
-2. **Q2 — `pyright` vs. `mypy --strict`:** D3 schließt die `CODE_CONVENTIONS+`-Korrektur
-   (`platform-configs/hacs.defaults.yaml:80`) aus diesem Slice aus (AC-10 prüft die Unverändertheit). Falls die
-   Freigabe den String-Wechsel verlangt, ist das ein vierter, eigener PR — nicht Teil dieser drei Scheiben.
-3. **Q3 — `brand/` als Pflicht seit HA 2026.3:** bis zur Freigabe „empfohlen/dokumentiert" (P2-T2/P2-T3/P2-T4),
-   Publish-Checkliste fragt es ab, keine Pflichtformulierung, kein brands-Repo-Verweis.
-4. **Q4 — `hacs.json`-Key-Semantik:** Keys nur als „optional, projektabhängig" mit Verweis auf die HACS-Doku,
-   ohne Werteempfehlung; `name`/`homeassistant` bleiben die belegten Keys (P2-T2).
+1. **Q1 — IQS-Regelnamen und Stufen** sind verifiziert (2026-12-13): 54 Regeln — 20 Bronze / 10 Silver /
+   21 Gold / 3 Platinum; `entity-translations` = **Gold** (nicht Bronze), `runtime-data` = Bronze,
+   `config-entry-unloading` = Silver, `devices`/`diagnostics` = Gold,
+   `strict-typing`/`async-dependency`/`inject-websession` = Platinum, `test-coverage` (> 95 %) = Silver mit
+   **Prüfung im Review** (kein Maschinen-Gate). P3-T2 stützt die Matrix damit auf Quellen statt auf
+   Vorbehalte (Spec Anhang A/B). Ein Follow-up-Issue (Q8) bleibt optional.
+2. **Q2 — `pyright` vs. `mypy --strict`:** verifiziert ist `mypy --strict` (`pyright` ist nicht belegt).
+   `CODE_CONVENTIONS+` (`platform-configs/hacs.defaults.yaml:80`) nennt bereits `mypy --strict` und bleibt
+   unverändert (AC-10 prüft die Unverändertheit); kein eigener PR nötig.
+3. **Q3 — Brand-Assets sind Pflicht:** verifiziert — die HACS-Action bricht ohne Brand-Asset mit `exit(1)` ab;
+   zwei Wege: lokales `custom_components/<domain>/brand/icon.png` (ab HA 2026.3 vorrangig) **oder** Listung im
+   brands-Repo (`custom_integrations/` dort ist legacy). HACS prüft nur die Existenz (P2-T2/P2-T3/P2-T4).
+4. **Q4 — `hacs.json`-Key-Semantik:** verifiziert (2026-12-13) — `name` ist **Pflicht**; `render_readme` ist
+   **nur schema-akzeptiert und undokumentiert**; `country` akzeptiert **String oder Array** (Doku
+   widersprüchlich); `zip_release` **nur mit `filename`**; `persistent_directory` nur für Integrations;
+   Description + Topics sind **Pflicht**; `my.home-assistant.io`-Badge ist **Komfort**; Releases:
+   `publish/integration/` sagt „preferred but not required", `publish/include/` sagt „at least one release"
+   (beide nebeneinander nennen, P2-T2).
 5. **Q5 — `IssueError`:** nur mit `(unverifiziert)`, nie Pflicht oder Ersatz für `async_create_issue` (P3-T4,
    Negativ-Assert in P3-T1).
-6. **Q6 — `icons.json`-Keypfad:** `(Freigabe-Vorbehalt)` am Block, Wert `"default": "mdi:..."` als Platzhalter-
-   Farbe, kein Anspruch auf den exakten Pfad (P1-T3).
+6. **Q6 — `icons.json`-Keypfad:** verifiziert (2026-12-13, Spec Anhang B/S8) — `entity.<platform>.<translation_key>`
+   mit Pflicht-`default`, optional `state`/`range`; kein Vorbehalts-Marker am Block (P1-T3 erledigt).
 7. **Q7 — Harness-Version und `asyncio_mode`:** `pytest-homeassistant-custom-component` ohne Versionspin
    dokumentiert, keine Pflicht-Dependency im Framework; `asyncio_mode = auto` als Empfehlung (P3-T3/P3-T5).
 8. **Q8 — IQS als DoD-Kategorie:** kein `dod-presets.yaml`-Eintrag, kein neues DoD-Flag in diesem Slice (D1);
-   Follow-up erst nach Q1-Verifikation.
+   Follow-up nach Q1-Verifikation (Q1 ist verifiziert, Spec Anhang B).
 9. **Q9 — `LINT_COMMAND` als Variable:** nicht eingeführt (D3/IC-6); die Vier-Stellen-Registrierung
    (`config/project-config.schema.json`, `platform.py:329-334`, `config.py:266-292`,
    `placeholders.py:12-70`) bleibt ein separates Follow-up.
@@ -672,5 +698,5 @@ die Test-Datei gehört je Scheibe genau einem Task (Red-Phase), spätere Tasks e
 Parallel-Gruppen nur bei disjunkter Datei-Ownership: PG-P1-A {P1-T3, P1-T4}, PG-P2-A {P2-T3, P2-T4, P2-T5},
 PG-P3-A {P3-T4, P3-T5}.
 
-**Verbleibende Risiken:** R-4 (Wortlaut `ruff`/`pyright` zwischen Template und CI-Snippet) wird erst im
+**Verbleibende Risiken:** R-4 (Wortlaut `ruff`/`mypy --strict` zwischen Template und CI-Snippet) wird erst im
 Abschlusslauf von PR 3 geschlossen; O-1 (devops-Zeile in PR 2) ist freigabepflichtig.
