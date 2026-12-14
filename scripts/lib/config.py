@@ -2563,9 +2563,6 @@ def _validate_model_range(config: dict, config_path: Path) -> None:
     ``model-range.non-monotone`` (names the offending size pair).
     Stdlib only, provider-agnostic.
     """
-    from .roles import _KNOWN_TIERS
-    from .tier_mapping import MODEL_RANGE_SIZES, tier_rank
-
     if "model_range" not in config:
         return
     block = config["model_range"]
@@ -2581,72 +2578,99 @@ def _validate_model_range(config: dict, config_path: Path) -> None:
             f"got {type(block).__name__}",
         )
     else:
-        for size in block:
-            if size not in MODEL_RANGE_SIZES:
-                error(
-                    "model-range.size-unknown",
-                    f"model_range key {size!r} is not one of "
-                    f"{list(MODEL_RANGE_SIZES)}",
-                )
-        brackets: dict[str, tuple[str, str]] = {}
-        for size in MODEL_RANGE_SIZES:
-            if size not in block:
-                continue
-            bracket = block[size]
-            if not isinstance(bracket, dict):
-                error(
-                    "model-range.invalid",
-                    f"model_range.{size} must be a mapping with 'min' and "
-                    f"'max', got {type(bracket).__name__}",
-                )
-                continue
-            lo = bracket.get("min")
-            hi = bracket.get("max")
-            if not isinstance(lo, str) or not isinstance(hi, str):
-                error(
-                    "model-range.invalid",
-                    f"model_range.{size}: 'min' and 'max' must be strings "
-                    f"(got min={lo!r}, max={hi!r})",
-                )
-                continue
-            if lo not in _KNOWN_TIERS or hi not in _KNOWN_TIERS:
-                error(
-                    "model-range.tier-unknown",
-                    f"model_range.{size}: unknown tier bound(s) "
-                    f"min={lo!r}, max={hi!r}; known tiers are "
-                    f"{sorted(_KNOWN_TIERS)}",
-                )
-                continue
-            if tier_rank(lo) > tier_rank(hi):
-                error(
-                    "model-range.min-above-max",
-                    f"model_range.{size}: min {lo!r} ranks above max {hi!r}",
-                )
-                continue
-            brackets[size] = (lo, hi)
-        ordered = [
-            (size, brackets[size])
-            for size in MODEL_RANGE_SIZES
-            if size in brackets
-        ]
-        for (prev_size, (p_lo, p_hi)), (next_size, (n_lo, n_hi)) in zip(
-            ordered, ordered[1:]
-        ):
-            for bound, prev_val, next_val in (
-                ("min", p_lo, n_lo),
-                ("max", p_hi, n_hi),
-            ):
-                if tier_rank(prev_val) > tier_rank(next_val):
-                    error(
-                        "model-range.non-monotone",
-                        f"model_range.{bound} decreases from {prev_size} "
-                        f"({prev_val!r}) to {next_size} ({next_val!r})",
-                    )
+        _collect_model_range_errors(block, error)
 
     if errors:
         for code, message in errors:
             print(f"ERROR: {config_path}: {code}: {message}", file=sys.stderr)
         sys.exit(1)
+
+
+def _validate_model_range_entry(
+    size: str, bracket: object, known_tiers: set[str], error
+) -> tuple[str, str] | None:
+    """Validate one ``model_range.<size>`` entry; return its bracket or None."""
+    from .tier_mapping import tier_rank
+
+    if not isinstance(bracket, dict):
+        error(
+            "model-range.invalid",
+            f"model_range.{size} must be a mapping with 'min' and "
+            f"'max', got {type(bracket).__name__}",
+        )
+        return None
+    lo = bracket.get("min")
+    hi = bracket.get("max")
+    if not isinstance(lo, str) or not isinstance(hi, str):
+        error(
+            "model-range.invalid",
+            f"model_range.{size}: 'min' and 'max' must be strings "
+            f"(got min={lo!r}, max={hi!r})",
+        )
+        return None
+    if lo not in known_tiers or hi not in known_tiers:
+        error(
+            "model-range.tier-unknown",
+            f"model_range.{size}: unknown tier bound(s) "
+            f"min={lo!r}, max={hi!r}; known tiers are "
+            f"{sorted(known_tiers)}",
+        )
+        return None
+    if tier_rank(lo) > tier_rank(hi):
+        error(
+            "model-range.min-above-max",
+            f"model_range.{size}: min {lo!r} ranks above max {hi!r}",
+        )
+        return None
+    return (lo, hi)
+
+
+def _validate_model_range_monotonicity(
+    ordered: list[tuple[str, tuple[str, str]]], error
+) -> None:
+    """Report ``min``/``max`` rank decreases between consecutive sizes."""
+    from .tier_mapping import tier_rank
+
+    for (prev_size, (p_lo, p_hi)), (next_size, (n_lo, n_hi)) in zip(
+        ordered, ordered[1:]
+    ):
+        for bound, prev_val, next_val in (
+            ("min", p_lo, n_lo),
+            ("max", p_hi, n_hi),
+        ):
+            if tier_rank(prev_val) > tier_rank(next_val):
+                error(
+                    "model-range.non-monotone",
+                    f"model_range.{bound} decreases from {prev_size} "
+                    f"({prev_val!r}) to {next_size} ({next_val!r})",
+                )
+
+
+def _collect_model_range_errors(block: dict, error) -> None:
+    """Validate the ``model_range`` mapping and report via ``error``."""
+    from .roles import _KNOWN_TIERS
+    from .tier_mapping import MODEL_RANGE_SIZES
+
+    for size in block:
+        if size not in MODEL_RANGE_SIZES:
+            error(
+                "model-range.size-unknown",
+                f"model_range key {size!r} is not one of "
+                f"{list(MODEL_RANGE_SIZES)}",
+            )
+    brackets: dict[str, tuple[str, str]] = {}
+    for size in MODEL_RANGE_SIZES:
+        if size not in block:
+            continue
+        checked = _validate_model_range_entry(size, block[size], _KNOWN_TIERS, error)
+        if checked is not None:
+            brackets[size] = checked
+    ordered = [
+        (size, brackets[size])
+        for size in MODEL_RANGE_SIZES
+        if size in brackets
+    ]
+    _validate_model_range_monotonicity(ordered, error)
 
 
 def _validate_model_routing(

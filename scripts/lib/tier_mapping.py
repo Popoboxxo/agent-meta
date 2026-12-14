@@ -85,6 +85,18 @@ def normalize_bracket_to_preset(
     return (available[0], available[-1])
 
 
+def _bracket_entry(block: dict, size_class: str) -> tuple[str, str] | None:
+    """Extract a well-formed ``(min, max)`` pair from one model_range entry."""
+    bracket = block.get(size_class)
+    if not isinstance(bracket, dict):
+        return None
+    lo = bracket.get("min")
+    hi = bracket.get("max")
+    if not isinstance(lo, str) or not isinstance(hi, str) or not lo or not hi:
+        return None
+    return (lo, hi)
+
+
 def resolve_bracket(
     project_config: dict, size_class: str | None
 ) -> tuple[str, str] | None:
@@ -99,14 +111,7 @@ def resolve_bracket(
     block = project_config.get("model_range")
     if not isinstance(block, dict):
         return None
-    bracket = block.get(size_class)
-    if not isinstance(bracket, dict):
-        return None
-    lo = bracket.get("min")
-    hi = bracket.get("max")
-    if not isinstance(lo, str) or not isinstance(hi, str) or not lo or not hi:
-        return None
-    return (lo, hi)
+    return _bracket_entry(block, size_class)
 
 
 @lru_cache(maxsize=None)

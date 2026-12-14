@@ -209,10 +209,11 @@ def test_depth_coherence_check_error_is_info(tmp_path, monkeypatch):
 
 # --- F10: wiring of check_depth_coherence into run_checks ---------------------
 
-def test_depth_coherence_wired_into_run_checks():
+def test_depth_coherence_wired_into_run_checks(tmp_path, monkeypatch):
     """F10: the consistency-check runner actually registers the checker."""
     import importlib.util
-    import inspect
+
+    from lib.consistency.report import Finding, Severity
 
     path = SCRIPTS / "consistency-check.py"
     spec = importlib.util.spec_from_file_location("_consistency_check_p10", path)
@@ -220,4 +221,14 @@ def test_depth_coherence_wired_into_run_checks():
     spec.loader.exec_module(module)
 
     assert callable(module.check_depth_coherence)
-    assert "check_depth_coherence(" in inspect.getsource(module.run_checks)
+    sentinel = Finding(Severity.INFO, "test.depth-coherence.sentinel", "x", "called")
+    calls: list[tuple] = []
+
+    def fake_check(*args, **kwargs):
+        calls.append((args, kwargs))
+        return [sentinel]
+
+    monkeypatch.setattr(module, "check_depth_coherence", fake_check)
+    findings = module.run_checks(tmp_path)
+    assert len(calls) == 1
+    assert sentinel in findings
