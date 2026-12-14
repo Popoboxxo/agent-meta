@@ -158,7 +158,14 @@
           "description": "Shape of the emitted tools block (keep, filter, map, skip)."
         },
         "tool-name-map": {
-          "$ref": "#/definitions/stringMap"
+          "type": "object",
+          "description": "Source tool name -> provider tool name; a null value explicitly unsets an inherited entry in a surface profile (merge_profile_override, ADR 0007).",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         },
         "reject-fields": {
           "$ref": "#/definitions/stringList"

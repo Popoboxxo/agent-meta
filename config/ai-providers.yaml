@@ -333,11 +333,18 @@ providers:
         # terminal_tool and tool-name-map["Bash"].
         bash_tool_name: run_command
         terminal_tool: run_command
-        # #1416 9e: the remaining Antigravity names inherited from the block
-        # tool-name-map (view_file, replace_file_content, grep_search) and the
-        # pass-through TodoWrite / send_message are UNVERIFIED / [LIVE-OFFEN]
-        # (AC-1416-6, #860) -- no tool-allowlist until a live probe names the
-        # surface vocabulary; `model: inherit` per OQ-6 above (UNVERIFIED).
+        # #1577 (agy 1.5.30, measured 2026-12-14, Sentinel method): tool
+        # vocabulary and allow-list follow the registry probe, evidence
+        # docs/analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md
+        # (raw logs:
+        # docs/analysis/evidence/2026-12-14-antigravity-tool-registry-logs/).
+        # tool-allowlist is the surface allow-list (10 entries, incl. native
+        # tools; grep_search is deprecated and not listed): names outside it
+        # are dropped with a note; the map targets accepted Antigravity names
+        # and covers natively injected tools (define_subagent, send_message,
+        # invoke_subagent). Grep/Glob/WebFetch are dropped by the allow-list;
+        # `Grep: null` unsets the inherited deprecated grep_search mapping.
+        # `model: inherit` per OQ-6 above (UNVERIFIED).
         agent-transform:
           native-dispatch-tool: inject
           # #1535: only this surface emits the documented Antigravity subagent
@@ -346,7 +353,26 @@ providers:
           # no emission, output unchanged.
           antigravity-frontmatter: true
           tool-name-map:
+            Read: view_file
+            Write: write_file
+            Edit: edit_file
             Bash: run_command
+            TodoWrite: manage_task
+            WebSearch: search_web
+            AskUserQuestion: ask_question
+            Agent: invoke_subagent
+            Grep: null
+          tool-allowlist:
+          - view_file
+          - write_file
+          - edit_file
+          - run_command
+          - manage_task
+          - search_web
+          - ask_question
+          - invoke_subagent
+          - send_message
+          - define_subagent
     context_file: AGENTS.md
     context_template: templates/configs/AGENTS.project-template.md
     # IC-15 Nr. 9 / F-07 (#971): Gemini does not read AGENTS.personal.md, so the

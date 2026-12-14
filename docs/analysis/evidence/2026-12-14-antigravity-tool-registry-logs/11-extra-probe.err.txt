@@ -1,0 +1,28 @@
+error: failed to construct executor: failed to resolve components: unknown component: tool "__bogus_sentinel__" not found in registry
+unknown component: tool "create_file" not found in registry
+unknown component: tool "code_search" not found in registry
+unknown component: tool "read_notebook" not found in registry
+unknown component: tool "execute_notebook" not found in registry
+unknown component: tool "browser_subagent" not found in registry
+unknown component: tool "open_browser_setup" not found in registry
+unknown component: tool "computer" not found in registry
+unknown component: tool "skill_search" not found in registry
+unknown component: tool "skill_lookup" not found in registry
+unknown component: tool "memory" not found in registry
+unknown component: tool "list_resources" not found in registry
+unknown component: tool "read_resource" not found in registry
+unknown component: tool "view_code_item" not found in registry
+unknown component: tool "knowledge_base_search" not found in registry
+unknown component: tool "internal_search" not found in registry
+unknown component: tool "trajectory_search" not found in registry
+unknown component: tool "mquery" not found in registry
+unknown component: tool "notify_user" not found in registry
+unknown component: tool "send_message_to_user" not found in registry
+unknown component: tool "read_file_multimodal" not found in registry
+unknown component: tool "search_codebase" not found in registry
+unknown component: tool "web" not found in registry
+unknown component: tool "browser" not found in registry
+unknown component: tool "tool_search" not found in registry
+unknown component: tool "find" not found in registry
+unknown component: tool "grep" not found in registry
+AGY_ERROR: {"short_error":"failed to construct executor: failed to resolve components: unknown component: tool \"__bogus_sentinel__\" not found in registry\nunknown component: tool \"create_file\" not found in registry\nunknown component: tool \"code_search\" not found in registry\nunknown component: tool \"read_notebook\" not found in registry\nunknown component: tool \"execute_notebook\" not found in registry\nunknown component: tool \"browser_subagent\" not found in registry\nunknown component: tool \"open_browser_setup\" not found in registry\nunknown component: tool \"computer\" not found in registry\nunknown component: tool \"skill_search\" not found in registry\nunknown component: tool \"skill_lookup\" not found in registry\nunknown component: tool \"memory\" not found in registry\nunknown component: tool \"list_resources\" not found in registry\nunknown component: tool \"read_resource\" not found in registry\nunknown component: tool \"view_code_item\" not found in registry\nunknown component: tool \"knowledge_base_search\" not found in registry\nunknown component: tool \"internal_search\" not found in registry\nunknown component: tool \"trajectory_search\" not found in registry\nunknown component: tool \"mquery\" not found in registry\nunknown component: tool \"notify_user\" not found in registry\nunknown component: tool \"send_message_to_user\" not found in registry\nunknown component: tool \"read_file_multimodal\" not found in registry\nunknown component: tool \"search_codebase\" not found in registry\nunknown component: tool \"web\" not found in registry\nunknown component: tool \"browser\" not found in registry\nunknown component: tool \"tool_search\" not found in registry\nunknown component: tool \"find\" not found in registry\nunknown component: tool \"grep\" not found in registry","status":"UNKNOWN","error_code":2,"code_kind":"grpc","retryable":false,"error_id":"a8f97779-a6b6-40ba-9b14-c04fd89719f1-1"}

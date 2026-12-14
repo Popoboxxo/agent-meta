@@ -1,0 +1,13 @@
+=== cli-20261214_213332.log
+W1214 21:33:35.846340    1174 registry.go:34] Tool "multi_replace_file_content" is deprecated and has no effect
+W1214 21:33:35.846425    1174 registry.go:34] Tool "read_url_content" is deprecated and has no effect
+W1214 21:33:35.847089    1174 registry.go:34] Tool "grep_search" is deprecated and has no effect
+=== cli-20261214_213354.log
+W1214 21:33:57.775648    1201 registry.go:34] Tool "list_dir" is deprecated and has no effect
+W1214 21:33:57.775877    1201 registry.go:34] Tool "find_by_name" is deprecated and has no effect
+W1214 21:33:57.775921    1201 registry.go:34] Tool "notebook_edit" is deprecated and has no effect
+W1214 21:33:57.776167    1201 registry.go:34] Tool "ask_permission" is deprecated and has no effect
+=== cli-20261214_213406.log
+=== cli-20261214_213409.log
+=== cli-20261214_213430.log
+=== cli-20261214_213448.log

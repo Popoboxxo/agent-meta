@@ -1,0 +1,34 @@
+error: failed to construct executor: failed to resolve components: unknown component: tool "__bogus_sentinel__" not found in registry
+unknown component: tool "sed" not found in registry
+unknown component: tool "list_peers" not found in registry
+unknown component: tool "ask" not found in registry
+unknown component: tool "question" not found in registry
+unknown component: tool "search_files" not found in registry
+unknown component: tool "glob_files" not found in registry
+unknown component: tool "view_image" not found in registry
+unknown component: tool "open_url" not found in registry
+unknown component: tool "launch_browser" not found in registry
+unknown component: tool "browser_action" not found in registry
+unknown component: tool "capture_browser_screenshot" not found in registry
+unknown component: tool "execute_browser_javascript" not found in registry
+unknown component: tool "run_extension_code" not found in registry
+unknown component: tool "manage_inbox" not found in registry
+unknown component: tool "send_input" not found in registry
+unknown component: tool "delete_file" not found in registry
+unknown component: tool "move_file" not found in registry
+unknown component: tool "apply_patch" not found in registry
+unknown component: tool "shell" not found in registry
+unknown component: tool "bash" not found in registry
+unknown component: tool "terminal" not found in registry
+unknown component: tool "AskUserQuestion" not found in registry
+unknown component: tool "WebFetch" not found in registry
+unknown component: tool "WebSearch" not found in registry
+unknown component: tool "Agent" not found in registry
+unknown component: tool "Read" not found in registry
+unknown component: tool "Write" not found in registry
+unknown component: tool "Edit" not found in registry
+unknown component: tool "Glob" not found in registry
+unknown component: tool "Grep" not found in registry
+unknown component: tool "Bash" not found in registry
+unknown component: tool "TodoWrite" not found in registry
+AGY_ERROR: {"short_error":"failed to construct executor: failed to resolve components: unknown component: tool \"__bogus_sentinel__\" not found in registry\nunknown component: tool \"sed\" not found in registry\nunknown component: tool \"list_peers\" not found in registry\nunknown component: tool \"ask\" not found in registry\nunknown component: tool \"question\" not found in registry\nunknown component: tool \"search_files\" not found in registry\nunknown component: tool \"glob_files\" not found in registry\nunknown component: tool \"view_image\" not found in registry\nunknown component: tool \"open_url\" not found in registry\nunknown component: tool \"launch_browser\" not found in registry\nunknown component: tool \"browser_action\" not found in registry\nunknown component: tool \"capture_browser_screenshot\" not found in registry\nunknown component: tool \"execute_browser_javascript\" not found in registry\nunknown component: tool \"run_extension_code\" not found in registry\nunknown component: tool \"manage_inbox\" not found in registry\nunknown component: tool \"send_input\" not found in registry\nunknown component: tool \"delete_file\" not found in registry\nunknown component: tool \"move_file\" not found in registry\nunknown component: tool \"apply_patch\" not found in registry\nunknown component: tool \"shell\" not found in registry\nunknown component: tool \"bash\" not found in registry\nunknown component: tool \"terminal\" not found in registry\nunknown component: tool \"AskUserQuestion\" not found in registry\nunknown component: tool \"WebFetch\" not found in registry\nunknown component: tool \"WebSearch\" not found in registry\nunknown component: tool \"Agent\" not found in registry\nunknown component: tool \"Read\" not found in registry\nunknown component: tool \"Write\" not found in registry\nunknown component: tool \"Edit\" not found in registry\nunknown component: tool \"Glob\" not found in registry\nunknown component: tool \"Grep\" not found in registry\nunknown component: tool \"Bash\" not found in registry\nunknown component: tool \"TodoWrite\" not found in registry","status":"UNKNOWN","error_code":2,"code_kind":"grpc","retryable":false,"error_id":"e5ffa5d2-8732-427f-9737-4f5770235334-1"}

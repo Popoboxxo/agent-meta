@@ -168,17 +168,35 @@ def test_gemini_cli_profile_vocabulary_data():
     assert "body-note" not in transform  # CLI auto-loads .gemini/agents (no define_subagent)
 
 
-def test_default_and_antigravity_have_no_tool_allowlist():
-    """Default (OF-1 = B) and Antigravity ([LIVE-OFFEN], AC-1416-6) stay permissive."""
+# #1577 (agy 1.5.30, measured 2026-12-14): Antigravity vocabulary + allow-list.
+_AGY_ALLOWLIST = {
+    "view_file", "write_file", "edit_file", "run_command", "manage_task",
+    "search_web", "ask_question", "invoke_subagent", "send_message", "define_subagent",
+}
+
+
+def test_default_has_no_allowlist_and_antigravity_is_restricted():
+    """Default (OF-1 = B) stays permissive; Antigravity is restricted (#1577)."""
     assert "tool-allowlist" not in _registry()[_PROVIDER]["agent-transform"]
     assert _registry()[_PROVIDER]["agent-transform"]["body-note"] == "gemini-registration"
-    assert "tool-allowlist" not in _registry(_select("antigravity"))[_PROVIDER]["agent-transform"]
+    allowlist = _registry(_select("antigravity"))[_PROVIDER]["agent-transform"]["tool-allowlist"]
+    assert isinstance(allowlist, list)
+    assert set(allowlist) == _AGY_ALLOWLIST
 
 
-def test_antigravity_tool_names_marked_unverified():
+def test_antigravity_block_references_measurement():
     text = (_REPO_ROOT / "config" / "ai-providers.yaml").read_text(encoding="utf-8")
     block = text.split("      antigravity:", 1)[1].split("    context_file:", 1)[0]
-    assert "UNVERIFIED" in block and "#860" in block and "AC-1416-6" in block
+    assert "no tool-allowlist until a live probe" not in block
+    assert "docs/analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md" in block
+    assert "2026-12-14" in block
+    transform = block.split("agent-transform:", 1)[1]
+    assert "Grep: null" in transform
+    assert not any(
+        line.split(":", 1)[1].strip() in {"grep_search", "multi_replace_file_content"}
+        for line in transform.splitlines() if ":" in line
+    )
+    assert "UNVERIFIED" in block and "#860" in block  # other axes stay marked
 
 
 def test_apply_tool_allowlist_drops_unmapped():

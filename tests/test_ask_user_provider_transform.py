@@ -164,17 +164,12 @@ def test_gemini_cli_renders_native_ask_user_name():
     assert "AskUserQuestion" not in names
 
 
-def test_antigravity_surface_stays_live_open():
-    """Antigravity has no verified ask-user name: relay stays the default (OQ-4)."""
+def test_antigravity_surface_maps_ask_user_to_ask_question():
+    """#1577: Antigravity maps AskUserQuestion to its registry name ask_question."""
     names = _tool_names(_gemini("antigravity"))
 
+    assert "ask_question" in names
+    assert "AskUserQuestion" not in names
     assert "ask_user" not in names
-    # Pins the current behavior: the canonical token survives untranslated on
-    # the unverified surface (no tool-name-map entry). The guide degrades to
-    # the relay at runtime; stripping the token would need surface-aware
-    # capability resolution, which contradicts the provider-wide OQ-3a
-    # default. Revisit with the #860 probe.
-    assert "AskUserQuestion" in names
-    # The capability is provider-wide (OQ-3 default a); only the unverified
-    # surface degrades to the relay at runtime.
+    # The capability is provider-wide; the surface profile supplies the name.
     assert _CAPABILITIES["Gemini"]["ask_user_tool"] is True
