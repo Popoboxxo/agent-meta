@@ -472,6 +472,26 @@ def resolve_model(
     return apply_model_format(resolved, provider_config, provider)
 
 
+def _size_class_of(entry: object) -> str | None:
+    """Return a non-empty string ``size_class`` from a mapping, else None."""
+    if not isinstance(entry, dict):
+        return None
+    size_class = entry.get("size_class")
+    if isinstance(size_class, str) and size_class:
+        return size_class
+    return None
+
+
+def _size_class_from_routing(routing: object, role: str) -> str | None:
+    """Return ``<routing>.roles.<role>.size_class`` or None."""
+    if not isinstance(routing, dict):
+        return None
+    roles = routing.get("roles")
+    if not isinstance(roles, dict):
+        return None
+    return _size_class_of(roles.get(role))
+
+
 def _role_size_class(
     role: str, project_config: dict, agent_meta_root: Path
 ) -> str | None:
@@ -485,26 +505,13 @@ def _role_size_class(
     if not isinstance(project_config, dict):
         project_config = {}
     for section in ("routing", "routing-overrides"):
-        routing = project_config.get(section)
-        if not isinstance(routing, dict):
-            continue
-        roles = routing.get("roles")
-        if not isinstance(roles, dict):
-            continue
-        entry = roles.get(role)
-        if not isinstance(entry, dict):
-            continue
-        size_class = entry.get("size_class")
-        if isinstance(size_class, str) and size_class:
+        size_class = _size_class_from_routing(project_config.get(section), role)
+        if size_class:
             return size_class
     roles_cfg = load_roles_config(agent_meta_root)
     entry = (roles_cfg.get("roles") or {}).get(role)
     routing = entry.get("routing") if isinstance(entry, dict) else None
-    if isinstance(routing, dict):
-        size_class = routing.get("size_class")
-        if isinstance(size_class, str) and size_class:
-            return size_class
-    return None
+    return _size_class_of(routing)
 
 
 def _model_range_bracket(
@@ -525,27 +532,21 @@ def _model_range_bracket(
     return resolve_bracket(project_config, size_class)
 
 
-def _model_range_preset_tiers(
-    project_config: dict, agent_meta_root: Path, provider: str
-) -> set[str]:
-    """Tier names available in the active preset for ``provider``.
-
-    Mirrors the active-preset lookup of :func:`_resolve_model_raw` (a
-    project-local preset shadows the global file) and includes the
-    provider-specific preset entry, so bracket normalization never clamps onto
-    a tier the active preset/provider combination cannot resolve.
-    """
-    project_config = project_config if isinstance(project_config, dict) else {}
+def _active_preset_data_for(
+    project_config: dict, agent_meta_root: Path
+) -> object:
+    """Return the preset document for the active preset (project-first)."""
     preset_name = project_config.get("tier-preset", "Normal") or "Normal"
     if preset_name.endswith(" (SE)"):
         preset_name = preset_name.replace(" (SE)", "")
     project_presets = project_config.get("tier-presets") or {}
     if isinstance(project_presets, dict) and preset_name in project_presets:
-        preset_data = project_presets[preset_name] or {}
-    else:
-        preset_data = load_tier_presets(agent_meta_root).get(preset_name, {}) or {}
-    if not isinstance(preset_data, dict):
-        return set()
+        return project_presets[preset_name] or {}
+    return load_tier_presets(agent_meta_root).get(preset_name, {}) or {}
+
+
+def _preset_tiers_for_provider(preset_data: dict, provider: str) -> set[str]:
+    """Tier names from ``tiers``, ``mapping`` and ``providers.<P>.tiers``."""
     tiers: set[str] = set()
     tiers_map = preset_data.get("tiers")
     if isinstance(tiers_map, dict):
@@ -561,6 +562,65 @@ def _model_range_preset_tiers(
             if isinstance(provider_tiers, dict):
                 tiers.update(provider_tiers)
     return tiers
+
+
+def _model_range_preset_tiers(
+    project_config: dict, agent_meta_root: Path, provider: str
+) -> set[str]:
+    """Tier names available in the active preset for ``provider``.
+
+    Mirrors the active-preset lookup of :func:`_resolve_model_raw` (a
+    project-local preset shadows the global file) and includes the
+    provider-specific preset entry, so bracket normalization never clamps onto
+    a tier the active preset/provider combination cannot resolve.
+    """
+    project_config = project_config if isinstance(project_config, dict) else {}
+    preset_data = _active_preset_data_for(project_config, agent_meta_root)
+    if not isinstance(preset_data, dict):
+        return set()
+    return _preset_tiers_for_provider(preset_data, provider)
+
+
+def _model_range_clamp_applies(
+    role: str,
+    tier_or_id: str,
+    project_config: dict,
+    explicit_override: bool,
+    ignore_tiers: bool,
+) -> bool:
+    """True when the resolved tier is subject to the model_range clamp."""
+    if explicit_override or ignore_tiers or tier_or_id not in _KNOWN_TIERS:
+        return False
+    return role not in (project_config.get("tier-overrides") or {})
+
+
+def _clamp_tier_by_model_range(
+    tier_or_id: str,
+    role: str,
+    provider: str,
+    project_config: dict,
+    agent_meta_root: Path,
+    log: Optional["SyncLog"],
+) -> str:
+    """Clamp ``tier_or_id`` into the role's normalized model_range bracket."""
+    bracket = _model_range_bracket(role, project_config, agent_meta_root)
+    if bracket is None:
+        return tier_or_id
+    normalized = normalize_bracket_to_preset(
+        bracket[0],
+        bracket[1],
+        _model_range_preset_tiers(project_config, agent_meta_root, provider),
+    )
+    if normalized is None:
+        return tier_or_id
+    clamped = clamp_tier_to_range(tier_or_id, normalized[0], normalized[1])
+    if log and clamped != tier_or_id:
+        log.debug(
+            f"{provider}/{role}",
+            f"Tier '{tier_or_id}' clamped to '{clamped}' by "
+            f"model_range [{normalized[0]}, {normalized[1]}]",
+        )
+    return clamped
 
 
 def _resolve_model_raw(
@@ -703,30 +763,12 @@ def _resolve_model_raw(
     # overrides (model-overrides, tier-overrides) and ignore-tiers always win
     # over the policy; the bracket is normalized inward against the active
     # preset before clamping so the result always exists in the preset (P3).
-    if (
-        not explicit_override
-        and not ignore_tiers
-        and tier_or_id in _KNOWN_TIERS
-        and role not in (project_config.get("tier-overrides") or {})
+    if _model_range_clamp_applies(
+        role, tier_or_id, project_config, explicit_override, ignore_tiers
     ):
-        bracket = _model_range_bracket(role, project_config, agent_meta_root)
-        if bracket is not None:
-            normalized = normalize_bracket_to_preset(
-                bracket[0],
-                bracket[1],
-                _model_range_preset_tiers(project_config, agent_meta_root, provider),
-            )
-            if normalized is not None:
-                clamped = clamp_tier_to_range(
-                    tier_or_id, normalized[0], normalized[1]
-                )
-                if log and clamped != tier_or_id:
-                    log.debug(
-                        f"{provider}/{role}",
-                        f"Tier '{tier_or_id}' clamped to '{clamped}' by "
-                        f"model_range [{normalized[0]}, {normalized[1]}]",
-                    )
-                tier_or_id = clamped
+        tier_or_id = _clamp_tier_by_model_range(
+            tier_or_id, role, provider, project_config, agent_meta_root, log
+        )
 
     base_tier = tier_or_id
 

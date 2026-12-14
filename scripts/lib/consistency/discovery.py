@@ -251,8 +251,18 @@ def _iter_domain_folders(agent_meta_root: Path) -> list[str]:
             abort, same contract as :func:`iter_role_templates`).
     """
     generic_dir = Path(agent_meta_root) / AGENTS_DIR / GENERIC_DIR
+    entries = _list_generic_entries(generic_dir)
+    return [
+        entry.name
+        for entry in entries
+        if _is_candidate_domain_folder(entry)
+    ]
+
+
+def _list_generic_entries(generic_dir: Path) -> list[Path]:
+    """Sorted entries of ``agents/1-generic``; [] when the dir is absent."""
     try:
-        entries = sorted(generic_dir.iterdir(), key=lambda p: p.name)
+        return sorted(generic_dir.iterdir(), key=lambda p: p.name)
     except FileNotFoundError:
         return []  # project mode without a framework tree
     except OSError as exc:
@@ -260,15 +270,13 @@ def _iter_domain_folders(agent_meta_root: Path) -> list[str]:
             f"cannot read role directory '{generic_dir}': {exc}"
         ) from exc
 
-    names: list[str] = []
-    for entry in entries:
-        name = entry.name
-        if name.startswith(".") or name.startswith("_") or name in _SKIP_DIR_NAMES:
-            continue
-        if entry.is_symlink() or not entry.is_dir():
-            continue
-        names.append(name)
-    return names
+
+def _is_candidate_domain_folder(entry: Path) -> bool:
+    """True for a non-reserved, non-symlink directory entry."""
+    name = entry.name
+    if name.startswith(".") or name.startswith("_") or name in _SKIP_DIR_NAMES:
+        return False
+    return not entry.is_symlink() and entry.is_dir()
 
 
 def _inventory(

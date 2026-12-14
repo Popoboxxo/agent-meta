@@ -128,6 +128,39 @@ def invalid_subagent_permission_entries(config: dict) -> list[str]:
     return entries
 
 
+def _resolve_extends_content(content: str, agent_meta_root: Path) -> str:
+    """Apply ``extends:`` composition when the template declares a base."""
+    frontmatter = parse_frontmatter_text(content)
+    extends_base = frontmatter.get("extends")
+    if not (isinstance(extends_base, str) and extends_base.strip()):
+        return content
+    try:
+        base_path: Path | None = resolve_extends_path(
+            agent_meta_root, extends_base
+        )
+    except ValueError:
+        # Traversal/absolute/invalid values never reach the filesystem here.
+        # The consistency scanner reports them (frontmatter.extends-not-found);
+        # this read layer stays non-exiting and composes nothing.
+        base_path = None
+    if base_path is not None and base_path.is_file():
+        from .agent_sync import compose_agent
+        from .log import SyncLog
+
+        return compose_agent(base_path, content, SyncLog())
+    return content
+
+
+def _tools_declared(frontmatter: dict) -> bool:
+    """True when the ``tools`` frontmatter value is non-empty."""
+    tools = frontmatter.get("tools")
+    if isinstance(tools, str):
+        return bool(tools.strip())
+    if isinstance(tools, list):
+        return any(isinstance(t, str) and t.strip() for t in tools)
+    return False
+
+
 def _source_declares_tools(source_path: Path, agent_meta_root: Path) -> bool:
     """True when a resolved source template declares a non-empty ``tools:``.
 
@@ -143,31 +176,8 @@ def _source_declares_tools(source_path: Path, agent_meta_root: Path) -> bool:
     except OSError:
         return False
 
-    frontmatter = parse_frontmatter_text(content)
-    extends_base = frontmatter.get("extends")
-    if isinstance(extends_base, str) and extends_base.strip():
-        try:
-            base_path: Path | None = resolve_extends_path(
-                agent_meta_root, extends_base
-            )
-        except ValueError:
-            # Traversal/absolute/invalid values never reach the filesystem here.
-            # The consistency scanner reports them (frontmatter.extends-not-found);
-            # this read layer stays non-exiting and composes nothing.
-            base_path = None
-        if base_path is not None and base_path.is_file():
-            from .agent_sync import compose_agent
-            from .log import SyncLog
-
-            content = compose_agent(base_path, content, SyncLog())
-            frontmatter = parse_frontmatter_text(content)
-
-    tools = frontmatter.get("tools")
-    if isinstance(tools, str):
-        return bool(tools.strip())
-    if isinstance(tools, list):
-        return any(isinstance(t, str) and t.strip() for t in tools)
-    return False
+    content = _resolve_extends_content(content, agent_meta_root)
+    return _tools_declared(parse_frontmatter_text(content))
 
 
 def role_declares_tools(role: str, agent_meta_root: Path, platforms: list[str]) -> bool:

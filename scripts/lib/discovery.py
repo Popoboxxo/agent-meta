@@ -190,6 +190,11 @@ def role_path(agent_meta_root: Path, role_id: str) -> Path | None:
     if domain:
         nested = generic_dir / domain / f"{stem}.md"
         return nested if nested.is_file() else None
+    return _find_domain_role(generic_dir, stem)
+
+
+def _find_domain_role(generic_dir: Path, stem: str) -> Path | None:
+    """Find ``<domain>/<stem>.md`` in sorted domain order, or None."""
     try:
         candidates = sorted(generic_dir.iterdir(), key=lambda p: p.name)
     except FileNotFoundError:
@@ -352,6 +357,12 @@ def resolve_extends_path(agent_meta_root: Path, extends_value: str) -> Path:
         ValueError: empty value, absolute path, backslashes, or ``..``
             traversal — no path outside ``agents/`` is ever built.
     """
+    parts = _extends_path_parts(extends_value)
+    return Path(agent_meta_root) / AGENTS_DIR / Path(*parts)
+
+
+def _extends_path_parts(extends_value: str) -> list[str]:
+    """Validate an ``extends:`` value and return its safe path segments."""
     if not isinstance(extends_value, str) or not extends_value.strip():
         raise ValueError("extends value must be a non-empty path relative to 'agents/'")
     raw = extends_value.strip()
@@ -360,7 +371,7 @@ def resolve_extends_path(agent_meta_root: Path, extends_value: str) -> Path:
     parts = [part for part in raw.split("/") if part not in ("", ".")]
     if not parts or any(part == ".." for part in parts):
         raise ValueError(f"extends value must not traverse: {extends_value!r}")
-    return Path(agent_meta_root) / AGENTS_DIR / Path(*parts)
+    return parts
 
 
 # ---------------------------------------------------------------------------
@@ -431,6 +442,116 @@ def _has_role_file(directory: Path, include_reserved: bool) -> bool:
     return False
 
 
+def _collect_entries(
+    directory: Path, *, missing_ok: bool
+) -> list[Path]:
+    """Return sorted directory entries, mapping read errors to DiscoveryError."""
+    try:
+        return sorted(directory.iterdir(), key=lambda p: p.name)
+    except FileNotFoundError:
+        if missing_ok:
+            return []
+        raise DiscoveryError(
+            f"role directory '{directory}' disappeared during discovery"
+        ) from None
+    except OSError as exc:
+        raise DiscoveryError(f"cannot read role directory '{directory}': {exc}") from exc
+
+
+def _collect_subdir(
+    entry: Path,
+    *,
+    depth: int,
+    domain: str | None,
+    rel_prefix: str,
+    max_depth: int,
+    include_reserved: bool,
+    templates: list[RoleTemplate],
+    violations: list[str],
+    log: Any | None,
+) -> None:
+    """Recurse into one candidate subdirectory or record a depth violation."""
+    name = entry.name
+    if name in _SKIP_DIR_NAMES or name.startswith(RESERVED_PREFIX):
+        return
+    if depth == 0 and not _DOMAIN_RE.match(name):
+        # Not a valid domain folder name (IC-1: ^[a-z][a-z0-9-]*$) and
+        # therefore not addressable through the role-id grammar either
+        # (``role_path`` rejects it). The consistency scanner reports
+        # the folder itself as ``discovery.unknown-domain-folder``, so
+        # this stays a reported state, not a silent one.
+        return
+    child_rel = f"{rel_prefix}/{name}"
+    if depth + 1 > max_depth:
+        if _has_role_file(entry, include_reserved):
+            violations.append(child_rel)
+        return
+    _collect(
+        entry,
+        depth=depth + 1,
+        domain=name if depth == 0 else domain,
+        rel_prefix=child_rel,
+        max_depth=max_depth,
+        include_reserved=include_reserved,
+        templates=templates,
+        violations=violations,
+        log=log,
+    )
+
+
+def _collect_entry(
+    entry: Path,
+    *,
+    depth: int,
+    domain: str | None,
+    rel_prefix: str,
+    max_depth: int,
+    include_reserved: bool,
+    templates: list[RoleTemplate],
+    violations: list[str],
+    log: Any | None,
+) -> None:
+    """Classify one directory entry (dot, symlink, subdir, role file)."""
+    name = entry.name
+    if name.startswith("."):
+        return  # dot files/folders: .git, .ipynb_checkpoints, .DS_Store
+    if entry.is_symlink():
+        # A symlinked folder could point outside the repo; skip, don't chase.
+        rel_source = f"{rel_prefix}/{name}"
+        _warn_once(
+            log,
+            ("symlink", rel_source),
+            f"role discovery skips symlink '{rel_source}': a role folder "
+            "may not resolve outside the repository",
+        )
+        return
+    if entry.is_dir():
+        _collect_subdir(
+            entry,
+            depth=depth,
+            domain=domain,
+            rel_prefix=rel_prefix,
+            max_depth=max_depth,
+            include_reserved=include_reserved,
+            templates=templates,
+            violations=violations,
+            log=log,
+        )
+        return
+    if not entry.is_file() or entry.suffix != ".md":
+        return
+    if name.startswith(RESERVED_PREFIX) and not include_reserved:
+        return
+    templates.append(
+        RoleTemplate(
+            path=entry,
+            role=entry.stem,
+            domain=domain,
+            rel_source=f"{rel_prefix}/{name}",
+        )
+    )
+
+
 def _collect(
     directory: Path,
     *,
@@ -445,67 +566,16 @@ def _collect(
     missing_ok: bool = False,
 ) -> None:
     """Walk one directory level (recursive) and append findings to the sinks."""
-    try:
-        entries = sorted(directory.iterdir(), key=lambda p: p.name)
-    except FileNotFoundError:
-        if missing_ok:
-            return
-        raise DiscoveryError(
-            f"role directory '{directory}' disappeared during discovery"
-        ) from None
-    except OSError as exc:
-        raise DiscoveryError(f"cannot read role directory '{directory}': {exc}") from exc
-
+    entries = _collect_entries(directory, missing_ok=missing_ok)
     for entry in entries:
-        name = entry.name
-        if name.startswith("."):
-            continue  # dot files/folders: .git, .ipynb_checkpoints, .DS_Store
-        if entry.is_symlink():
-            # A symlinked folder could point outside the repo; skip, don't chase.
-            rel_source = f"{rel_prefix}/{name}"
-            _warn_once(
-                log,
-                ("symlink", rel_source),
-                f"role discovery skips symlink '{rel_source}': a role folder "
-                "may not resolve outside the repository",
-            )
-            continue
-        if entry.is_dir():
-            if name in _SKIP_DIR_NAMES or name.startswith(RESERVED_PREFIX):
-                continue
-            if depth == 0 and not _DOMAIN_RE.match(name):
-                # Not a valid domain folder name (IC-1: ^[a-z][a-z0-9-]*$) and
-                # therefore not addressable through the role-id grammar either
-                # (``role_path`` rejects it). The consistency scanner reports
-                # the folder itself as ``discovery.unknown-domain-folder``, so
-                # this stays a reported state, not a silent one.
-                continue
-            child_rel = f"{rel_prefix}/{name}"
-            if depth + 1 > max_depth:
-                if _has_role_file(entry, include_reserved):
-                    violations.append(child_rel)
-                continue
-            _collect(
-                entry,
-                depth=depth + 1,
-                domain=name if depth == 0 else domain,
-                rel_prefix=child_rel,
-                max_depth=max_depth,
-                include_reserved=include_reserved,
-                templates=templates,
-                violations=violations,
-                log=log,
-            )
-            continue
-        if not entry.is_file() or entry.suffix != ".md":
-            continue
-        if name.startswith(RESERVED_PREFIX) and not include_reserved:
-            continue
-        templates.append(
-            RoleTemplate(
-                path=entry,
-                role=entry.stem,
-                domain=domain,
-                rel_source=f"{rel_prefix}/{name}",
-            )
+        _collect_entry(
+            entry,
+            depth=depth,
+            domain=domain,
+            rel_prefix=rel_prefix,
+            max_depth=max_depth,
+            include_reserved=include_reserved,
+            templates=templates,
+            violations=violations,
+            log=log,
         )

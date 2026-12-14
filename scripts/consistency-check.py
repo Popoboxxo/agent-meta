@@ -169,6 +169,21 @@ def get_new_files_vs_main(root: Path) -> list[str]:
 
 # ── file collection ───────────────────────────────────────────────────────────
 
+def _platform_agent_files(root: Path, only: set[str] | None) -> list[Path]:
+    """Collect non-reserved .md overrides from agents/2-platform."""
+    platform_dir = root / "agents" / "2-platform"
+    if not platform_dir.exists():
+        return []
+    files: list[Path] = []
+    for md in sorted(platform_dir.glob("*.md")):
+        if md.name.startswith("_"):
+            continue
+        rel = str(md.relative_to(root)).replace("\\", "/")
+        if only is None or rel in only:
+            files.append(md)
+    return files
+
+
 def collect_agent_files(root: Path, only: set[str] | None = None) -> list[Path]:
     """Collect agent .md files from agents/ (1-generic incl. domains, 2-platform).
 
@@ -181,14 +196,7 @@ def collect_agent_files(root: Path, only: set[str] | None = None) -> list[Path]:
     for template in iter_role_templates(root):
         if only is None or template.rel_source in only:
             files.append(template.path)
-    platform_dir = root / "agents" / "2-platform"
-    if platform_dir.exists():
-        for md in sorted(platform_dir.glob("*.md")):
-            if md.name.startswith("_"):
-                continue
-            rel = str(md.relative_to(root)).replace("\\", "/")
-            if only is None or rel in only:
-                files.append(md)
+    files.extend(_platform_agent_files(root, only))
     return files
 
 
@@ -207,6 +215,198 @@ def collect_command_files(root: Path, only: set[str] | None = None) -> list[Path
 
 
 # ── main check runner ─────────────────────────────────────────────────────────
+
+def _per_file_findings(
+    agent_files: list[Path],
+    cmd_files: list[Path],
+    root: Path,
+    changed_files: set[str] | None,
+    project_vars: dict,
+) -> list[Finding]:
+    """Per-file frontmatter, reference-standard and placeholder checks."""
+    findings: list[Finding] = []
+    for path in agent_files:
+        content = _read(path)
+        if content is None:
+            continue
+        findings += check_agent_frontmatter(path, content, root, changed_files)
+        findings += check_reference_standards(path, content, root, changed_files)
+        findings += check_placeholders(path, content, root, project_vars)
+    for path in cmd_files:
+        content = _read(path)
+        if content is None:
+            continue
+        findings += check_command_frontmatter(path, content, root)
+    return findings
+
+
+def _discovery_contract_checks(root: Path) -> list[Finding]:
+    """Role discovery and cross-reference structural checks."""
+    # Role discovery contract (spec #820 IC-3): duplicate stems, unknown
+    # domain folders, depth > 1, unusable config/domains.yaml, inventory.
+    findings: list[Finding] = []
+    findings += check_discovery(root)
+    findings += check_role_defaults_coverage(root)
+    findings += check_role_defaults_has_generic_source(root)
+    findings += check_orchestrator_table(root)
+    findings += check_duplicate_commands(root)
+    findings += check_schema_refs(root)
+    findings += check_handoff_contracts(root)
+    findings += check_fanout_backend_contract(root)
+    return findings
+
+
+def _model_and_template_checks(
+    root: Path,
+    project_root: Path | None,
+    config: dict | None,
+    project_config: dict,
+    include_temp_literals: bool,
+) -> list[Finding]:
+    """Artifact/model contracts and template hygiene checks."""
+    findings: list[Finding] = []
+    findings += check_artifact_contracts(root, project_config)
+    findings += check_model_contracts(root, project_config)
+
+    # Orchestrator model routing (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-9/
+    # AC-11): WARNING/INFO only. The IC-5 ERROR codes stay owned by the
+    # load-time validation in config.py and are never repeated here.
+    findings += check_model_routing(
+        project_root or root,
+        config if config is not None else project_config,
+        load_providers_config(root, project_config),
+        root,
+    )
+
+    findings += check_subagent_permission_templates(root)
+    findings += check_py39_union_syntax(root)
+    findings += check_fstring_backslash_hazard(root)
+    findings += check_repo_containment_templates(_AGENT_META_ROOT)
+    findings += check_single_brace_known_vars(root)
+    # #1476: consumer-only variables stay consumer-less (both directions).
+    findings += check_consumer_only_vars(_AGENT_META_ROOT)
+    findings += check_based_on_stale(root)  # ERROR since IC-15 Nr. 24 (#885 F-09)
+
+    # Temp-literal check (SPEC-tmp-sink-injection AC-21/IC-11, WARNING only):
+    # shipped text must not point at the machine temp directory.
+    if include_temp_literals:
+        findings += check_temp_literals(root, root, project_config)
+    return findings
+
+
+def _artifact_and_report_checks(
+    root: Path,
+    project_root: Path | None,
+    config: dict | None,
+    project_config: dict,
+    changed_files: set[str] | None,
+    check_citations: bool,
+) -> list[Finding]:
+    """Artifact-location matrix, report completeness and spec locations."""
+    findings: list[Finding] = []
+    # Artifact-location matrix (Issue #1186, AC-08/09/13, Spec §4.6):
+    # managed path literals, baseline-based legacy writes, inline promises,
+    # missing scoped directories and state-alias divergence. The framework
+    # tree holds the role templates; the project tree holds the baseline.
+    findings += check_artifact_locations(_AGENT_META_ROOT, root, project_config)
+
+    # Report-completeness contract (#1278): status header, mandatory
+    # 'Nicht geprüft' section, pending markers on final reports and the
+    # opt-in citation lint. Scans the *project* tree when known (the
+    # framework checkout otherwise), scope from the artifact-location
+    # matrix. Completeness is ERROR only for changed files (ratchet);
+    # every other report.* finding is WARNING and never changes the rc.
+    scan_root = project_root if project_root is not None else root
+    findings += check_report_completeness(
+        scan_root,
+        config if config is not None else project_config,
+        agent_meta_root=root,
+        changed_files=changed_files,
+        check_citations=check_citations,
+    )
+
+    # Legacy spec locations (Issue #1406): the framework tree holds the
+    # seed config, the *project* tree holds the documents. Wiring the
+    # framework root in here would scan `<project>/.agent-meta` in a
+    # submodule layout and report nothing.
+    if project_root is not None:
+        findings += check_spec_plan_locations(
+            project_root, config, agent_meta_root=root,
+        )
+    return findings
+
+
+def _docs_and_ui_checks(
+    root: Path, project_root: Path | None, project_config: dict
+) -> list[Finding]:
+    """Documentation, UI-help, doc-index and context-file checks."""
+    findings: list[Finding] = []
+    # Phase 5: Documentation & UI Consistency
+    findings.extend(check_sync_cli_docs(_AGENT_META_ROOT))
+    findings.extend(check_ui_help_mappings(_AGENT_META_ROOT))
+    findings.extend(check_readme_docs_index(_AGENT_META_ROOT))
+    findings.extend(check_requirements_no_plan_sections(_AGENT_META_ROOT))
+
+    # Doc-index freshness (Issue #1314, Spec IC-1314-5): per-directory
+    # index policy from rules/1-generic/doc-index-freshness.md. ERROR mode
+    # since the docs/INDEX.md backfill landed (Slice 2) -- a missing entry
+    # fails the consistency check. The check self-skips when the configured
+    # index mode is `off` or the knowledge engine owns indexing (IC-1314-3);
+    # --index in the standalone CLI always wins.
+    try:
+        _matrix = resolve_artifact_locations(
+            project_config or {}, _AGENT_META_ROOT, project_root or root)
+        _legacy_patterns = tuple(_matrix.legacy) + tuple(_matrix.unmanaged)
+    except Exception:  # noqa: BLE001 - the index check must not crash on matrix errors
+        _legacy_patterns = ()
+    findings += check_doc_index_for_project(
+        project_root or root,
+        legacy_patterns=_legacy_patterns,
+    )
+
+    # Context size guard (issue #540, C2): warn on oversized generated
+    # provider context files without acknowledgment (WARNING only).
+    findings.extend(check_context_file_size(root))
+
+    # Context topology consistency (SPEC-CONTEXT-FILE-MODES, AC-19):
+    # WARNING-only validation of context_file.topology / adapter keys.
+    findings.extend(check_context_topology_consistency(root))
+    return findings
+
+
+def _topology_and_taxonomy_checks(
+    root: Path, project_config: dict
+) -> list[Finding]:
+    """Project-context, label-taxonomy, orchestrator-topology, depth checks."""
+    findings: list[Finding] = []
+    # Project-context injection scope (issue #1187, T11): four check IDs
+    # on config consistency and rendered pointer lines. Silent when the
+    # project has no project-context-injection section.
+    findings.extend(check_project_context_injection(root, project_config))
+
+    # Issue-label taxonomy (issue #1188, T24, spec §4.7): offline rules
+    # 4-6 only — ``tracker=None`` keeps this path network-free (K-5/Q6).
+    # Rules 1-3 run from ``sync.py --labels`` with a tracker.
+    findings.extend(check_issue_labels(root, project_config))
+
+    # Orchestrator topology consistency (SPEC-orchestrator-topology, AC-3/
+    # AC-7/AC-14/AC-16/AC-20): WARNING-only, one finding per check ID and
+    # provider. A project without orchestrator.topology yields nothing.
+    findings.extend(check_orchestrator_topology(root, project_config))
+
+    # Depth coherence (PR 0.3 / E-05, O10): WARNING-only cross-check of
+    # delegation.max_depth / required_depth / emitted subagent depth.
+    findings.extend(check_depth_coherence(root, project_config))
+    return findings
+
+
+def _changelog_checks(root: Path) -> list[Finding]:
+    """Changelog check: only meaningful when checking changed/new files."""
+    new_files = get_new_files_vs_main(root)
+    if not new_files:
+        return []
+    return check_changelog_mentions_new_files(root, new_files)
+
 
 def run_checks(
     root: Path,
@@ -258,150 +458,28 @@ def run_checks(
         agent_files = collect_agent_files(root, only_set)
         cmd_files = collect_command_files(root, only_set)
 
-    # ── per-file: agent frontmatter + placeholders ────────────────────────────
-    for path in agent_files:
-        content = _read(path)
-        if content is None:
-            continue
-        findings += check_agent_frontmatter(path, content, root, changed_files)
-        findings += check_reference_standards(path, content, root, changed_files)
-        findings += check_placeholders(path, content, root, project_vars)
-
-    # ── per-file: command checks ──────────────────────────────────────────────
-    for path in cmd_files:
-        content = _read(path)
-        if content is None:
-            continue
-        findings += check_command_frontmatter(path, content, root)
+    findings += _per_file_findings(
+        agent_files, cmd_files, root, changed_files, project_vars
+    )
 
     # ── global cross-reference checks (skip in single-file mode) ─────────────
     if not specific_file:
-        # Role discovery contract (spec #820 IC-3): duplicate stems, unknown
-        # domain folders, depth > 1, unusable config/domains.yaml, inventory.
-        findings += check_discovery(root)
-        findings += check_role_defaults_coverage(root)
-        findings += check_role_defaults_has_generic_source(root)
-        findings += check_orchestrator_table(root)
-        findings += check_duplicate_commands(root)
-        findings += check_schema_refs(root)
-        findings += check_handoff_contracts(root)
-        findings += check_fanout_backend_contract(root)
+        findings += _discovery_contract_checks(root)
         project_config = load_yaml_file(
             root / ".meta-config" / "project.yaml",
             on_error="default",
             default={},
         )
-        findings += check_artifact_contracts(root, project_config)
-        findings += check_model_contracts(root, project_config)
-
-        # Orchestrator model routing (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-9/
-        # AC-11): WARNING/INFO only. The IC-5 ERROR codes stay owned by the
-        # load-time validation in config.py and are never repeated here.
-        findings += check_model_routing(
-            project_root or root,
-            config if config is not None else project_config,
-            load_providers_config(root, project_config),
-            root,
+        findings += _model_and_template_checks(
+            root, project_root, config, project_config, include_temp_literals
         )
-
-        findings += check_subagent_permission_templates(root)
-        findings += check_py39_union_syntax(root)
-        findings += check_fstring_backslash_hazard(root)
-        findings += check_repo_containment_templates(_AGENT_META_ROOT)
-        findings += check_single_brace_known_vars(root)
-        # #1476: consumer-only variables stay consumer-less (both directions).
-        findings += check_consumer_only_vars(_AGENT_META_ROOT)
-        findings += check_based_on_stale(root)  # ERROR since IC-15 Nr. 24 (#885 F-09)
-
-        # Temp-literal check (SPEC-tmp-sink-injection AC-21/IC-11, WARNING only):
-        # shipped text must not point at the machine temp directory.
-        if include_temp_literals:
-            findings += check_temp_literals(root, root, project_config)
-
-        # Artifact-location matrix (Issue #1186, AC-08/09/13, Spec §4.6):
-        # managed path literals, baseline-based legacy writes, inline promises,
-        # missing scoped directories and state-alias divergence. The framework
-        # tree holds the role templates; the project tree holds the baseline.
-        findings += check_artifact_locations(_AGENT_META_ROOT, root, project_config)
-
-        # Report-completeness contract (#1278): status header, mandatory
-        # 'Nicht geprüft' section, pending markers on final reports and the
-        # opt-in citation lint. Scans the *project* tree when known (the
-        # framework checkout otherwise), scope from the artifact-location
-        # matrix. Completeness is ERROR only for changed files (ratchet);
-        # every other report.* finding is WARNING and never changes the rc.
-        scan_root = project_root if project_root is not None else root
-        findings += check_report_completeness(
-            scan_root,
-            config if config is not None else project_config,
-            agent_meta_root=root,
-            changed_files=changed_files,
-            check_citations=check_citations,
+        findings += _artifact_and_report_checks(
+            root, project_root, config, project_config, changed_files,
+            check_citations,
         )
-
-        # Legacy spec locations (Issue #1406): the framework tree holds the
-        # seed config, the *project* tree holds the documents. Wiring the
-        # framework root in here would scan `<project>/.agent-meta` in a
-        # submodule layout and report nothing.
-        if project_root is not None:
-            findings += check_spec_plan_locations(
-                project_root, config, agent_meta_root=root,
-            )
-
-        # Phase 5: Documentation & UI Consistency
-        findings.extend(check_sync_cli_docs(_AGENT_META_ROOT))
-        findings.extend(check_ui_help_mappings(_AGENT_META_ROOT))
-        findings.extend(check_readme_docs_index(_AGENT_META_ROOT))
-        findings.extend(check_requirements_no_plan_sections(_AGENT_META_ROOT))
-
-        # Doc-index freshness (Issue #1314, Spec IC-1314-5): per-directory
-        # index policy from rules/1-generic/doc-index-freshness.md. ERROR mode
-        # since the docs/INDEX.md backfill landed (Slice 2) -- a missing entry
-        # fails the consistency check. The check self-skips when the configured
-        # index mode is `off` or the knowledge engine owns indexing (IC-1314-3);
-        # --index in the standalone CLI always wins.
-        try:
-            _matrix = resolve_artifact_locations(
-                project_config or {}, _AGENT_META_ROOT, project_root or root)
-            _legacy_patterns = tuple(_matrix.legacy) + tuple(_matrix.unmanaged)
-        except Exception:  # noqa: BLE001 - the index check must not crash on matrix errors
-            _legacy_patterns = ()
-        findings += check_doc_index_for_project(
-            project_root or root,
-            legacy_patterns=_legacy_patterns,
-        )
-
-        # Context size guard (issue #540, C2): warn on oversized generated
-        # provider context files without acknowledgment (WARNING only).
-        findings.extend(check_context_file_size(root))
-
-        # Context topology consistency (SPEC-CONTEXT-FILE-MODES, AC-19):
-        # WARNING-only validation of context_file.topology / adapter keys.
-        findings.extend(check_context_topology_consistency(root))
-
-        # Project-context injection scope (issue #1187, T11): four check IDs
-        # on config consistency and rendered pointer lines. Silent when the
-        # project has no project-context-injection section.
-        findings.extend(check_project_context_injection(root, project_config))
-
-        # Issue-label taxonomy (issue #1188, T24, spec §4.7): offline rules
-        # 4-6 only — ``tracker=None`` keeps this path network-free (K-5/Q6).
-        # Rules 1-3 run from ``sync.py --labels`` with a tracker.
-        findings.extend(check_issue_labels(root, project_config))
-
-        # Orchestrator topology consistency (SPEC-orchestrator-topology, AC-3/
-        # AC-7/AC-14/AC-16/AC-20): WARNING-only, one finding per check ID and
-        # provider. A project without orchestrator.topology yields nothing.
-        findings.extend(check_orchestrator_topology(root, project_config))
-
-        # Depth coherence (PR 0.3 / E-05, O10): WARNING-only cross-check of
-        # delegation.max_depth / required_depth / emitted subagent depth.
-        findings.extend(check_depth_coherence(root, project_config))
-
-        # Changelog check: only meaningful when checking changed/new files
-        new_files = get_new_files_vs_main(root)
-        if new_files:
-            findings += check_changelog_mentions_new_files(root, new_files)
+        findings += _docs_and_ui_checks(root, project_root, project_config)
+        findings += _topology_and_taxonomy_checks(root, project_config)
+        findings += _changelog_checks(root)
 
     return findings
 
