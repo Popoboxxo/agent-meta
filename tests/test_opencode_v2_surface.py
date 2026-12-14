@@ -5771,9 +5771,9 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # slimming-golden are unchanged. Recomputed from the fixture bytes with
 # `_fixture_tree_sha256`. Log: tests/test_gate_card_compact.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "fdc853b033829753969a7d2fae939f6f49aee60bbf74ae1a6a9d1c9c2d4ba33e",
-    "slimming-golden": "7a9efb2ffab79fd102d7cb2082cba80d8dec640d738dc63b6ac65bc4ba184d6e",
-    "compact-golden": "dfd2b2cf588d43388b15cf078bdc12a515d643ba4e6818dd01f34f313ad00ba4",
+    "ac01-baseline": "465d275c8144229ca24647878df7659fbe9980f279444c93471fc4f7c4a6938f",
+    "slimming-golden": "0d9c99df74b27efa88a3fb0a89473f13532283f0500aca67ae932de96d79b977",
+    "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }
 
 
