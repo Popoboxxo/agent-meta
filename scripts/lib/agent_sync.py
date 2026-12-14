@@ -393,40 +393,60 @@ def _extract_and_append_critical_footer(
     )
 
     # Build a lookup: rule_stem -> rule source
-    source_map: dict[str, RuleSource] = {}
-    for source in sources:
-        rule_stem = Path(source.output_name).stem
-        if rule_stem in _CRITICAL_RULES:
-            source_map[rule_stem] = source
-
-    footer_sections: list[str] = []
-    for rule_name in _CRITICAL_RULES:
-        source = source_map.get(rule_name)
-        if source is None:
-            continue
-
-        opts = rule_options.get(rule_name, {})
-        # Skip if rule is disabled via rules-preset
-        if opts.get("alwaysApply") is False and opts.get("embed") is False:
-            continue
-
-        try:
-            rule_content = source.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        rel_source = f"rules/{source.layer}/{source.output_name}"
-        rule_content = substitute(rule_content, variables, rel_source, log)
-
-        # Strip frontmatter if present
-        body = _strip_frontmatter(rule_content).strip()
-        if body:
-            footer_sections.append(body)
-
+    source_map: dict[str, RuleSource] = {
+        Path(source.output_name).stem: source
+        for source in sources
+        if Path(source.output_name).stem in _CRITICAL_RULES
+    }
+    footer_sections = _critical_rule_footer_sections(
+        source_map, rule_options, variables, log,
+    )
     if not footer_sections:
         return content
 
     footer = "\n\n---\n\n## Critical Rules\n\n" + "\n\n---\n\n".join(footer_sections)
     return content.rstrip() + footer
+
+
+def _critical_rule_footer_sections(
+    source_map: dict,
+    rule_options: dict,
+    variables: dict,
+    log: SyncLog,
+) -> list[str]:
+    """Render the body sections of the active critical rules in order."""
+    footer_sections: list[str] = []
+    for rule_name in _CRITICAL_RULES:
+        source = source_map.get(rule_name)
+        if source is None:
+            continue
+        body = _critical_rule_body(
+            rule_name, source, rule_options.get(rule_name, {}), variables, log,
+        )
+        if body:
+            footer_sections.append(body)
+    return footer_sections
+
+
+def _critical_rule_body(
+    rule_name: str,
+    source,
+    opts: dict,
+    variables: dict,
+    log: SyncLog,
+) -> str:
+    """Read, substitute and strip one critical rule body ('' if disabled)."""
+    # Skip if rule is disabled via rules-preset
+    if opts.get("alwaysApply") is False and opts.get("embed") is False:
+        return ""
+    try:
+        rule_content = source.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+    rel_source = f"rules/{source.layer}/{source.output_name}"
+    rule_content = substitute(rule_content, variables, rel_source, log)
+    # Strip frontmatter if present
+    return _strip_frontmatter(rule_content).strip()
 
 def apply_path_rules(
     content: str,
@@ -471,40 +491,56 @@ def apply_path_rules(
 
     matched_sections: list[str] = []
     for rule_def in path_rules:
-        path_pattern = rule_def.get("path", "")
-        rule_name = rule_def.get("rule", "")
-        agents = rule_def.get("agents")  # None = all agents
-
-        # Check if rule applies to this agent
-        if agents is not None and role not in agents:
-            continue
-
-        source = source_map.get(rule_name)
-        if source is None:
-            log.warning(f"pathRules: rule file '{rule_name}' not found (pattern: '{path_pattern}')")
-            continue
-
-        opts = rule_options.get(rule_name, {})
-        if opts.get("alwaysApply") is False and opts.get("embed") is False:
-            continue
-
-        try:
-            rule_content = source.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            log.warning(f"pathRules: rule file '{rule_name}' unreadable (pattern: '{path_pattern}')")
-            continue
-        rel_source = f"rules/{source.layer}/{source.output_name}"
-        rule_content = substitute(rule_content, variables, rel_source, log)
-        body = _strip_frontmatter(rule_content).strip()
-
-        if body:
-            matched_sections.append(f"### Rule for `{path_pattern}`\n\n{body}")
-
+        section = _path_rule_section(
+            rule_def, role, source_map, rule_options, variables, log,
+        )
+        if section is not None:
+            matched_sections.append(section)
     if not matched_sections:
         return content
 
     footer = "\n\n---\n\n## Contextual Rules\n\n" + "\n\n---\n\n".join(matched_sections)
     return content.rstrip() + footer
+
+
+def _path_rule_section(
+    rule_def: dict,
+    role: str,
+    source_map: dict,
+    rule_options: dict,
+    variables: dict,
+    log: SyncLog,
+) -> str | None:
+    """Render one matched path rule section, or None when it does not apply."""
+    path_pattern = rule_def.get("path", "")
+    rule_name = rule_def.get("rule", "")
+    agents = rule_def.get("agents")  # None = all agents
+
+    # Check if rule applies to this agent
+    if agents is not None and role not in agents:
+        return None
+
+    source = source_map.get(rule_name)
+    if source is None:
+        log.warning(f"pathRules: rule file '{rule_name}' not found (pattern: '{path_pattern}')")
+        return None
+
+    opts = rule_options.get(rule_name, {})
+    if opts.get("alwaysApply") is False and opts.get("embed") is False:
+        return None
+
+    try:
+        rule_content = source.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        log.warning(f"pathRules: rule file '{rule_name}' unreadable (pattern: '{path_pattern}')")
+        return None
+    rel_source = f"rules/{source.layer}/{source.output_name}"
+    rule_content = substitute(rule_content, variables, rel_source, log)
+    body = _strip_frontmatter(rule_content).strip()
+
+    if body:
+        return f"### Rule for `{path_pattern}`\n\n{body}"
+    return None
 
 def _find_section_bounds(lines: list[str], anchor: str) -> tuple[int, int] | None:
     """Find (start, end) line indices for a section.
@@ -1478,45 +1514,91 @@ def _apply_agent_body_injections(
     the document no longer parses (issue #862). For every other provider the
     historic order (transform first, then these injections) is preserved.
     """
+    content = _inject_viz_block_if_enabled(
+        content, role, provider, config, agent_meta_root,
+    )
+    if debug_mode:
+        content = inject_debug_block(content, name)
+    content = _inject_critical_footer_if_enabled(
+        content, agent_meta_root, config, variables, log, provider, project_root,
+    )
+    content = _inject_path_rules_if_configured(
+        content, agent_meta_root, config, variables, log, role, project_root,
+    )
+    return _inject_xml_wrapper_if_enabled(content, config)
+
+
+def _inject_viz_block_if_enabled(
+    content: str,
+    role: str,
+    provider: str,
+    config: dict,
+    agent_meta_root: Path,
+) -> str:
+    """Inject the viz prompt block when viz is enabled and mode permits."""
     viz_cfg = config.get('viz', {})
     if viz_cfg.get('enabled', False) is True and viz_cfg.get('mode') in ('dynamic', 'full'):
         from .viz import inject_viz_prompt_block, parse_event_source
         # `none` disables event capture entirely: no prompt block either
         # (spec #1479, AC-1479.5). Invalid values parse to the default `hook`.
         if parse_event_source(viz_cfg.get('event_source')) != 'none':
-            content = inject_viz_prompt_block(content, role, provider, viz_enabled=viz_cfg.get('enabled', False), agent_meta_root=agent_meta_root,
-                                              viz_debug=viz_cfg.get("debug", False), config=config)
+            return inject_viz_prompt_block(content, role, provider, viz_enabled=viz_cfg.get('enabled', False), agent_meta_root=agent_meta_root,
+                                           viz_debug=viz_cfg.get("debug", False), config=config)
+    return content
 
-    if debug_mode:
-        content = inject_debug_block(content, name)
 
+def _inject_critical_footer_if_enabled(
+    content: str,
+    agent_meta_root: Path,
+    config: dict,
+    variables: dict,
+    log: SyncLog,
+    provider: str,
+    project_root: Path | None,
+) -> str:
+    """Append the critical-rules footer when configured."""
     footer_cfg = config.get('critical-rules-footer', {})
-    if footer_cfg.get('enabled', False):
-        if project_root is None:
-            raise SyncError(
-                "agent_sync: project_root is required to render the "
-                "critical-rules footer"
-            )
-        content = _extract_and_append_critical_footer(
-            content, agent_meta_root, config, variables, log, provider,
-            project_root=project_root,
+    if not footer_cfg.get('enabled', False):
+        return content
+    if project_root is None:
+        raise SyncError(
+            "agent_sync: project_root is required to render the "
+            "critical-rules footer"
         )
+    return _extract_and_append_critical_footer(
+        content, agent_meta_root, config, variables, log, provider,
+        project_root=project_root,
+    )
 
+
+def _inject_path_rules_if_configured(
+    content: str,
+    agent_meta_root: Path,
+    config: dict,
+    variables: dict,
+    log: SyncLog,
+    role: str,
+    project_root: Path | None,
+) -> str:
+    """Apply configured path rules when any are declared."""
     path_rules_cfg = config.get('pathRules', [])
-    if path_rules_cfg:
-        if project_root is None:
-            raise SyncError(
-                "agent_sync: project_root is required to render path rules"
-            )
-        content = apply_path_rules(
-            content, agent_meta_root, config, variables, log, role,
-            project_root=project_root,
+    if not path_rules_cfg:
+        return content
+    if project_root is None:
+        raise SyncError(
+            "agent_sync: project_root is required to render path rules"
         )
+    return apply_path_rules(
+        content, agent_meta_root, config, variables, log, role,
+        project_root=project_root,
+    )
 
+
+def _inject_xml_wrapper_if_enabled(content: str, config: dict) -> str:
+    """Wrap sections in XML when configured."""
     xml_cfg = config.get('xml-section-wrapping', {})
     if xml_cfg.get('enabled', False):
-        content = wrap_sections_in_xml(content)
-
+        return wrap_sections_in_xml(content)
     return content
 
 
@@ -1662,36 +1744,79 @@ def _finalize_agent_content(
     source_label = _source_label(source_path, agent_meta_root)
     generated_from = f'{source_label}@{source_version}' if source_version else source_label
 
+    content, serialize_body_last = _prepare_content_before_transform(
+        content, role=role, name=name, can_spawn=can_spawn, config=config,
+        provider=provider, provider_config=provider_config,
+        variables=variables, log=log, agent_meta_root=agent_meta_root,
+        debug_mode=debug_mode, project_root=project_root,
+        active_set=active_set, extra_tools=extra_tools,
+    )
+
+    content = _transform_final_agent_content(
+        content=content, role=role, name=name, description=description,
+        generated_from=generated_from, provider=provider,
+        provider_config=provider_config, config=config,
+        agent_meta_root=agent_meta_root, project_root=project_root,
+        target_path=target_path, log=log, active_set=active_set,
+        provider_capabilities=provider_capabilities,
+    )
+
+    if not serialize_body_last:
+        # MCP toolset: bind the servers this role opted into (issue #467).
+        # Capability-gated — `mcp__<server>__<tool>` frontmatter binding is only
+        # meaningful for providers declaring `mcp-agent-frontmatter-tools` (issue
+        # #735); other providers surface MCP tools through their own config.
+        content = _inject_mcp_frontmatter_tools(
+            content, role=role, provider=provider,
+            provider_config=provider_config, config=config,
+            agent_meta_root=agent_meta_root, project_root=project_root,
+            target_path=target_path, log=log,
+        )
+
+        # Body-level injections run AFTER the transform for every other
+        # mechanism, preserving the historic byte order.
+        content = _run_agent_body_injections(
+            content, role=role, name=name, provider=provider, config=config,
+            variables=variables, log=log, agent_meta_root=agent_meta_root,
+            debug_mode=debug_mode, project_root=project_root,
+        )
+
+    _warn_artifact_contract_findings(
+        content, provider=provider, provider_config=provider_config,
+        provider_capabilities=provider_capabilities,
+        agent_meta_root=agent_meta_root, target_path=target_path,
+        project_root=project_root, log=log,
+    )
+    return content
+
+
+def _prepare_content_before_transform(
+    content: str,
+    *,
+    role: str,
+    name: str,
+    can_spawn: bool,
+    config: dict,
+    provider: str,
+    provider_config: dict,
+    variables: dict,
+    log: SyncLog,
+    agent_meta_root: Path,
+    debug_mode: bool,
+    project_root: Path,
+    active_set,
+    extra_tools: list[str] | None,
+) -> tuple[str, bool]:
+    """Apply pre-transform body steps; return (content, serialize_body_last)."""
     # Singleton-Constraint: inject the guard block into the body BEFORE the
     # provider serialization step. Injecting it afterwards (the pre-Task-3
     # order) appended it outside the Codex TOML ``developer_instructions``
     # string and produced the two invalid `.codex/agents/*.toml` files
     # (plan Task 3 / finding D1/N1).
-    # Only agents that can actually spawn sub-agents (Agent/Task tool) need
-    # the singleton guard — injecting it into non-spawning agents is wasted context.
-    if _singleton_applies(role, can_spawn):
-        # G4/AC-19: the block follows the provider-scoped effective topology.
-        # The global basis from ``variables`` is not authoritative (it cannot
-        # know this sync run's ActiveSet), so it is never read here; imports
-        # stay lazy to avoid a module-level cycle. No provider-name branch.
-        from .variables import _provider_topology_flags, _resolve_orch_mode
-
-        _orch_config = (config or {}).get("orchestrator", {}) or {}
-        _provider_override = (
-            (_orch_config.get("provider-overrides", {}) or {}).get(provider) or {}
-        )
-        _provider_mode = _resolve_orch_mode(_orch_config, _provider_override)
-        _topology = _provider_topology_flags(
-            config or {},
-            provider,
-            agent_meta_root=agent_meta_root,
-            mode=_provider_mode,
-            active_set=active_set if active_set is not None else frozenset(),
-        )
-        content = content.rstrip() + _singleton_constraint_block(
-            _topology["ORCH_TOPOLOGY_EFFECTIVE"],
-            inert=_topology["ORCH_TOPOLOGY_INERT"] == "true",
-        )
+    content = _maybe_inject_singleton_constraint(
+        content, role=role, can_spawn=can_spawn, config=config, provider=provider,
+        agent_meta_root=agent_meta_root, active_set=active_set,
+    )
 
     # Serialization mechanism (keyed on the provider spec, never on the
     # provider name): providers that emit the Markdown body as one trailing
@@ -1699,21 +1824,13 @@ def _finalize_agent_content(
     # the body-level injections BEFORE the transform. Appending them after the
     # transform would land them outside the string and produce an unparseable
     # document (issue #862).
-    transform_spec = ((provider_config or {}).get(provider) or {}).get("agent-transform") or {}
-    serialize_body_last = transform_spec.get("frontmatter-mechanism") == "codex-toml"
+    serialize_body_last = _serializes_body_last(provider, provider_config)
 
     if serialize_body_last:
-        content = _apply_agent_body_injections(
-            content,
-            role=role,
-            name=name,
-            provider=provider,
-            config=config,
-            variables=variables,
-            log=log,
-            agent_meta_root=agent_meta_root,
-            debug_mode=debug_mode,
-            project_root=project_root,
+        content = _run_agent_body_injections(
+            content, role=role, name=name, provider=provider, config=config,
+            variables=variables, log=log, agent_meta_root=agent_meta_root,
+            debug_mode=debug_mode, project_root=project_root,
         )
 
     # Issue #1181 (T8, K-12/K-4): a granted role's `Bash` must enter the
@@ -1725,8 +1842,56 @@ def _finalize_agent_content(
     # deliberately no separate subagent render path here.
     if extra_tools:
         content = append_frontmatter_tools(content, extra_tools)
+    return content, serialize_body_last
 
-    content = transform_agent_content_for_provider(
+
+def _run_agent_body_injections(
+    content: str,
+    *,
+    role: str,
+    name: str,
+    provider: str,
+    config: dict,
+    variables: dict,
+    log: SyncLog,
+    agent_meta_root: Path,
+    debug_mode: bool,
+    project_root: Path | None,
+) -> str:
+    """Call the body-injection stage with the agent's full context."""
+    return _apply_agent_body_injections(
+        content,
+        role=role,
+        name=name,
+        provider=provider,
+        config=config,
+        variables=variables,
+        log=log,
+        agent_meta_root=agent_meta_root,
+        debug_mode=debug_mode,
+        project_root=project_root,
+    )
+
+
+def _transform_final_agent_content(
+    content: str,
+    *,
+    role: str,
+    name: str,
+    description: str,
+    generated_from: str,
+    provider: str,
+    provider_config: dict,
+    config: dict,
+    agent_meta_root: Path,
+    project_root: Path,
+    target_path: Path,
+    log: SyncLog,
+    active_set,
+    provider_capabilities: dict | None,
+) -> str:
+    """Run the provider-specific content transform on the agent content."""
+    return transform_agent_content_for_provider(
         content=content,
         provider=provider,
         role=role,
@@ -1743,42 +1908,99 @@ def _finalize_agent_content(
         provider_capabilities=provider_capabilities,
     )
 
-    if not serialize_body_last:
-        # MCP toolset: bind the servers this role opted into (issue #467).
-        # Capability-gated — `mcp__<server>__<tool>` frontmatter binding is only
-        # meaningful for providers declaring `mcp-agent-frontmatter-tools` (issue
-        # #735); other providers surface MCP tools through their own config.
-        if provider_has_capability((provider_config or {}).get(provider), "mcp-agent-frontmatter-tools"):
-            # A manifest problem must never reach the render path with a wrong
-            # tool set (IC-5): degrade this role to no MCP tools and warn.
-            try:
-                mcp_tools = resolve_mcp_tools_for_role(role, config, agent_meta_root, project_root)
-            except ManifestError as exc:
-                log.warn(f"mcp.manifest-domain: role '{role}' bound no MCP tools: {exc}")
-                mcp_tools = []
-            if mcp_tools:
-                before = content
-                content = append_frontmatter_tools(content, mcp_tools)
-                if content != before:
-                    servers = ', '.join(sorted({t.split('__')[1] for t in mcp_tools}))
-                    log.note(str(target_path.relative_to(project_root)),
-                             f'mcp tools: +{len(mcp_tools)} from {servers}')
 
-        # Body-level injections run AFTER the transform for every other
-        # mechanism, preserving the historic byte order.
-        content = _apply_agent_body_injections(
-            content,
-            role=role,
-            name=name,
-            provider=provider,
-            config=config,
-            variables=variables,
-            log=log,
-            agent_meta_root=agent_meta_root,
-            debug_mode=debug_mode,
-            project_root=project_root,
-        )
+def _maybe_inject_singleton_constraint(
+    content: str,
+    *,
+    role: str,
+    can_spawn: bool,
+    config: dict,
+    provider: str,
+    agent_meta_root: Path,
+    active_set,
+) -> str:
+    """Inject the singleton guard block when the role can spawn sub-agents.
 
+    Only agents that can actually spawn sub-agents (Agent/Task tool) need
+    the singleton guard — injecting it into non-spawning agents is wasted context.
+    """
+    if not _singleton_applies(role, can_spawn):
+        return content
+    # G4/AC-19: the block follows the provider-scoped effective topology.
+    # The global basis from ``variables`` is not authoritative (it cannot
+    # know this sync run's ActiveSet), so it is never read here; imports
+    # stay lazy to avoid a module-level cycle. No provider-name branch.
+    from .variables import _provider_topology_flags, _resolve_orch_mode
+
+    _orch_config = (config or {}).get("orchestrator", {}) or {}
+    _provider_override = (
+        (_orch_config.get("provider-overrides", {}) or {}).get(provider) or {}
+    )
+    _provider_mode = _resolve_orch_mode(_orch_config, _provider_override)
+    _topology = _provider_topology_flags(
+        config or {},
+        provider,
+        agent_meta_root=agent_meta_root,
+        mode=_provider_mode,
+        active_set=active_set if active_set is not None else frozenset(),
+    )
+    return content.rstrip() + _singleton_constraint_block(
+        _topology["ORCH_TOPOLOGY_EFFECTIVE"],
+        inert=_topology["ORCH_TOPOLOGY_INERT"] == "true",
+    )
+
+
+def _serializes_body_last(provider: str, provider_config: dict) -> bool:
+    """True when the provider spec emits the body as a trailing field."""
+    transform_spec = ((provider_config or {}).get(provider) or {}).get("agent-transform") or {}
+    return transform_spec.get("frontmatter-mechanism") == "codex-toml"
+
+
+def _inject_mcp_frontmatter_tools(
+    content: str,
+    *,
+    role: str,
+    provider: str,
+    provider_config: dict,
+    config: dict,
+    agent_meta_root: Path,
+    project_root: Path,
+    target_path: Path,
+    log: SyncLog,
+) -> str:
+    """Bind the active MCP tools into the agent frontmatter."""
+    if not provider_has_capability((provider_config or {}).get(provider), "mcp-agent-frontmatter-tools"):
+        return content
+    # A manifest problem must never reach the render path with a wrong
+    # tool set (IC-5): degrade this role to no MCP tools and warn.
+    try:
+        mcp_tools = resolve_mcp_tools_for_role(role, config, agent_meta_root, project_root)
+    except ManifestError as exc:
+        log.warn(f"mcp.manifest-domain: role '{role}' bound no MCP tools: {exc}")
+        mcp_tools = []
+    if not mcp_tools:
+        return content
+    before = content
+    content = append_frontmatter_tools(content, mcp_tools)
+    if content != before:
+        servers = ', '.join(sorted({t.split('__')[1] for t in mcp_tools}))
+        log.note(str(target_path.relative_to(project_root)),
+                 f'mcp tools: +{len(mcp_tools)} from {servers}')
+    return content
+
+
+def _warn_artifact_contract_findings(
+    content: str,
+    *,
+    provider: str,
+    provider_config: dict,
+    provider_capabilities: dict | None,
+    agent_meta_root: Path,
+    target_path: Path,
+    project_root: Path,
+    log: SyncLog,
+) -> None:
+    """Validate the finalized artifact against the provider format contract."""
     # Artifact validation (spec §5, plan Task 3): validate the finalized
     # artifact against the provider's declared format contract before it is
     # written. A violation is fail-soft in a normal sync (a `[WARN]
@@ -1789,13 +2011,12 @@ def _finalize_agent_content(
     # preloaded once per provider by the caller; load lazily for direct callers.
     if provider_capabilities is None:
         provider_capabilities = _load_artifact_capabilities(agent_meta_root)
-    if _artifact_validation_enabled(provider, provider_capabilities):
-        _pc = (provider_config or {}).get(provider)
-        _rel_out = _relative_posix(target_path, project_root)
-        for _finding in _artifact_findings(content, _pc, _rel_out):
-            log.warn(f"artifact-contract: {_rel_out}: {_finding.message}")
-
-    return content
+    if not _artifact_validation_enabled(provider, provider_capabilities):
+        return
+    _pc = (provider_config or {}).get(provider)
+    _rel_out = _relative_posix(target_path, project_root)
+    for _finding in _artifact_findings(content, _pc, _rel_out):
+        log.warn(f"artifact-contract: {_rel_out}: {_finding.message}")
 
 def _write_agent_file(
     target_path: Path,
