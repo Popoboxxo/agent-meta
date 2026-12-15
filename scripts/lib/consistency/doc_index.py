@@ -117,8 +117,8 @@ def resolve_index_target(
         on_error="default",
         default={},
     ) or {}
-    index_cfg = (config.get("spec-plan-workflow") or {}).get("index") or {}
-    okf_cfg = (config.get("knowledge-engine") or {}).get("okf") or {}
+    index_cfg = _mapping_section(config, "spec-plan-workflow", "index")
+    okf_cfg = _mapping_section(config, "knowledge-engine", "okf")
     mode = index_cfg.get("mode")
     # YAML 1.1 parses an unquoted `off` as boolean False; treat it as the
     # documented string value instead of silently falling through to checking.
@@ -181,6 +181,21 @@ def _as_report_only(finding: Finding) -> Finding:
 # ---------------------------------------------------------------------------
 # Core check
 # ---------------------------------------------------------------------------
+def _mapping_section(config: object, *keys: str) -> Mapping:
+    """Walk nested config mappings; any non-mapping level counts as absent.
+
+    A malformed ``spec-plan-workflow: <scalar>`` (or ``index: <list>``) must
+    read like a missing section -- the check fails open to its defaults,
+    never to an AttributeError.
+    """
+    current: object = config
+    for key in keys:
+        if not isinstance(current, Mapping):
+            return {}
+        current = current.get(key)
+    return current if isinstance(current, Mapping) else {}
+
+
 def check_doc_index(
     project_root: Path,
     *,
@@ -214,7 +229,20 @@ def check_doc_index(
         if central_text is not None:
             reader.check_dangling(central_text, central)
 
-    for entry in sorted((p for p in docs.iterdir() if p.is_dir()), key=lambda p: p.name):
+    try:
+        doc_dirs = sorted((p for p in docs.iterdir() if p.is_dir()), key=lambda p: p.name)
+    except OSError as exc:
+        # The module contract is "never raises": an unlistable docs/ becomes
+        # one INFO finding instead of aborting the whole consistency run.
+        findings.append(Finding(
+            severity=Severity.INFO,
+            check=CHECK_SKIPPED,
+            file=_rel(docs, root),
+            message=f"doc-index: skipped (cannot list docs/: {exc})",
+        ))
+        return findings
+
+    for entry in doc_dirs:
         findings.extend(
             _check_directory(entry, root, central, policy_map, patterns, reader)
         )

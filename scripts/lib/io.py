@@ -358,7 +358,8 @@ def load_json_file(
     """Load a single known-path JSON file (Issue #479).
 
     Same ``on_error`` contract as `load_yaml_file` (missing file → ``default``,
-    ``"raise"``/``"default"``/``"warn"`` for OSError/JSONDecodeError). Unlike
+    ``"raise"``/``"default"``/``"warn"`` for OSError/UnicodeDecodeError/
+    JSONDecodeError). Unlike
     the YAML loader there is no mapping check — JSON lists/scalars are
     legitimate documents and are returned as-is. An empty file raises
     JSONDecodeError (JSON has no empty-document concept).
@@ -380,6 +381,13 @@ def load_json_file(
             return json.load(f)
     except OSError as exc:
         return _loader_fail(on_error, f"Cannot read JSON file '{path}': {exc}", default, log)
+    except UnicodeDecodeError as exc:
+        return _loader_fail(
+            on_error,
+            f"Cannot decode JSON file '{path}' as UTF-8: {exc}",
+            default,
+            log,
+        )
     except json.JSONDecodeError as exc:
         return _loader_fail(
             on_error,
@@ -433,7 +441,10 @@ def read_json_lenient(path: Path) -> dict | None:
     // comments plus trailing commas left behind after commenting out entries.
     Returns None when the file cannot be parsed even after cleanup.
     """
-    text = path.read_text(encoding="utf-8-sig")
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return None
     stripped = strip_jsonc_comments(text)
     stripped = re.sub(r',\s*([}\]])', r'\1', stripped)
     try:

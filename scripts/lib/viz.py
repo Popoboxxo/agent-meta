@@ -762,6 +762,17 @@ def get_viz_dir(project_root: Path) -> Path:
     return project_root / VIZ_DIR
 
 
+_SESSION_ID_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+MAX_SESSION_ID_CHARS = 64
+
+
+def _safe_session_component(session_id: str) -> str:
+    """Reduce a session id to path-safe filename component."""
+    text = _SESSION_ID_UNSAFE_RE.sub("_", str(session_id))
+    text = text.replace("..", "_").strip("._")[:MAX_SESSION_ID_CHARS]
+    return text or "unnamed"
+
+
 def get_event_log_path(project_root: Path, session_id: str | None = None) -> Path:
     """Gibt den Pfad zur Event-Log-Datei zurück.
 
@@ -770,7 +781,8 @@ def get_event_log_path(project_root: Path, session_id: str | None = None) -> Pat
     """
     viz_dir = get_viz_dir(project_root)
     if session_id:
-        return viz_dir / f"events-{session_id}.jsonl"
+        safe_id = _safe_session_component(session_id)
+        return viz_dir / f"events-{safe_id}.jsonl"
     return viz_dir / EVENT_LOG
 
 
@@ -858,18 +870,33 @@ def _append_without_lock(path: Path, line: str) -> bool:
     """Append one line lock-free via ``O_APPEND`` (POSIX-atomic below PIPE_BUF).
 
     Only used after the lockfile retries were exhausted; a single
-    ``os.write`` keeps the line from interleaving with other writers.
-    Returns True on success, False on OSError.
+    ``os.write`` keeps the line from interleaving with other writers. If a
+    lock-holding writer rotates the log between open and write, the write
+    lands in the archived inode; the inode check detects that and retries
+    once against the fresh active file so the event is not lost.
     """
-    try:
-        fd = os.open(str(path), os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o644)
+    data = line.encode("utf-8")
+    for _attempt in range(2):
         try:
-            os.write(fd, line.encode("utf-8"))
+            fd = os.open(str(path), os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o644)
+        except OSError:
+            return False
+        try:
+            os.write(fd, data)
+            try:
+                written_ino = os.fstat(fd).st_ino
+            except OSError:
+                return False
         finally:
             os.close(fd)
-        return True
-    except OSError:
-        return False
+        try:
+            if os.stat(str(path)).st_ino == written_ino:
+                return True
+        except OSError:
+            pass
+        # Rotated/unlinked between open and write: fall through and retry once
+        # against the current path.
+    return False
 
 
 def append_event(
@@ -1072,8 +1099,22 @@ def cleanup_old_sessions(project_root: Path, retention_days: int = 7, log: SyncL
     if not viz_dir.exists():
         return
 
-    rotate_legacy_event_log(
-        project_root, max_bytes=LEGACY_MAX_BYTES, log=log, dry_run=dry_run)
+    if dry_run:
+        rotate_legacy_event_log(
+            project_root, max_bytes=LEGACY_MAX_BYTES, log=log, dry_run=True)
+    else:
+        lockfile = get_event_log_path(project_root).with_suffix(".lock")
+        if _acquire_lock(lockfile):
+            try:
+                rotate_legacy_event_log(
+                    project_root, max_bytes=LEGACY_MAX_BYTES, log=log)
+            finally:
+                try:
+                    os.remove(lockfile)
+                except OSError:
+                    pass
+        elif log:
+            log.warning("viz-cleanup: Lock belegt, Rotation übersprungen")
 
     cutoff = datetime.now(timezone.utc).timestamp() - (retention_days * 86400)
     removed = 0

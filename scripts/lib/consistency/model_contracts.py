@@ -57,7 +57,7 @@ def _iter_artifacts(directory: Path, ext: str) -> Iterator[Path]:
 def _read(path: Path) -> str | None:
     try:
         return path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeError):
         return None
 
 

@@ -9,7 +9,8 @@ Supported subset (round-trip safe):
 - dict -> TOML document. Nested dicts become dotted ``[table.sub]`` sections;
   a homogeneous list of dicts becomes ``[[array-of-tables]]`` blocks.
 - Scalar values: str, int, float, bool (bool is checked before int, since
-  bool subclasses int in Python).
+  bool subclasses int in Python). Non-finite floats (inf/nan) have no TOML
+  literal and are rejected with ValueError.
 - Lists of scalars / lists of lists as inline arrays. Mixed lists (scalars
   and dicts together) fall back to inline arrays of inline tables.
 - Strings: single-line basic strings, or multi-line basic strings
@@ -33,6 +34,7 @@ silently producing lossy output.
 """
 from __future__ import annotations
 
+import math
 import re
 
 __all__ = ["dumps", "format_string", "format_multiline_string", "format_value"]
@@ -141,6 +143,10 @@ def _format_inline_value(value) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
+        if isinstance(value, float) and not math.isfinite(value):
+            # TOML has no inf/nan literals: repr() would emit `inf`/`nan`,
+            # which is invalid TOML. Reject instead of writing a broken file.
+            raise ValueError(f"non-finite float {value!r} is not valid TOML")
         return repr(value)
     if isinstance(value, str):
         return _format_string_single(value)

@@ -89,7 +89,12 @@ def _load_expected_tool_name_map(agent_meta_root: Path) -> dict[str, str]:
     root = Path(agent_meta_root)
     names: dict[str, str] = {}
 
-    caps = load_provider_capabilities(root)
+    try:
+        caps = load_provider_capabilities(root)
+    except Exception:  # noqa: BLE001 -- read-only INFO check: "never an exception"
+        # The module contract is fail-soft (no findings, never an exception);
+        # provider-tools.yaml below is still read.
+        caps = {}
     for provider in (caps or {}).values():
         if not isinstance(provider, dict):
             continue

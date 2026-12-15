@@ -136,10 +136,13 @@ def decide(command: str, release_spec: dict) -> dict | None:
     None when the feature is disabled, the command is not a matching tag push,
     or no configured tag_format is present.
     """
-    gh = release_spec.get("github_release") or {}
+    gh = release_spec.get("github_release")
+    gh = gh if isinstance(gh, dict) else {}
     if not gh.get("enabled", False):
         return None
-    tag_format = (release_spec.get("versioning") or {}).get("tag_format")
+    versioning = release_spec.get("versioning")
+    versioning = versioning if isinstance(versioning, dict) else {}
+    tag_format = versioning.get("tag_format")
     if not tag_format:
         return None
 

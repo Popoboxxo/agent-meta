@@ -219,7 +219,9 @@ def validate_frontmatter(
     if not isinstance(parsed, dict):
         return [_finding(path, "frontmatter does not parse to a YAML mapping")]
 
-    keys = set(parsed.keys())
+    # Normalize key types once: YAML keys may parse as int/bool, and the
+    # sorted() calls below would raise TypeError on a mixed str/int set.
+    keys = {str(key) for key in parsed}
 
     for field in sorted(required_fields - keys):
         findings.append(_finding(path, f"missing required frontmatter field '{field}'"))

@@ -28,7 +28,15 @@ def resolve_hook_enabled(
     ``enabled`` key falls back to ``enabled_by_default`` (already a bool) and
     is never invalid.
     """
-    raw = hooks_config.get(hook_stem, {}).get("enabled", enabled_by_default)
+    if hook_stem not in hooks_config:
+        raw = enabled_by_default
+    else:
+        entry = hooks_config[hook_stem]
+        if not isinstance(entry, Mapping):
+            # A malformed hook entry can never enable the hook -- same
+            # invalid-and-disabled contract as a non-bool `enabled` value.
+            return (False, True)
+        raw = entry.get("enabled", enabled_by_default)
     if not isinstance(raw, bool):
         return (False, True)
     return (raw is True, False)

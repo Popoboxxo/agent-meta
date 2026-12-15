@@ -183,11 +183,19 @@ def _run_consistency_checks(
 
     runner_path = agent_meta_root / "scripts" / "consistency-check.py"
     if not runner_path.exists():
-        return 0
+        print(
+            f"[ERROR] consistency runner not found: {runner_path}",
+            file=sys.stderr,
+        )
+        return 1
     spec = importlib.util.spec_from_file_location("_consistency_check_runner",
                                                   runner_path)
     if spec is None or spec.loader is None:
-        return 0
+        print(
+            f"[ERROR] cannot load consistency runner: {runner_path}",
+            file=sys.stderr,
+        )
+        return 1
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
@@ -1293,7 +1301,10 @@ def _handle_viz_cleanup(ctx: _SyncContext) -> None:
 
     mode = "viz-cleanup"
     viz_cfg = config.get("viz", {})
-    retention = viz_cfg.get("report", {}).get("retention_days", 7)
+    viz_cfg = viz_cfg if isinstance(viz_cfg, dict) else {}
+    report_cfg = viz_cfg.get("report", {})
+    report_cfg = report_cfg if isinstance(report_cfg, dict) else {}
+    retention = report_cfg.get("retention_days", 7)
     cleanup_old_sessions(project_root, retention_days=retention,
                          log=log, dry_run=args.dry_run)
 

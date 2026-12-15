@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .io import safe_path
+from .io import safe_path, write_atomic
 from .log import SyncLog
 from .managed_block import (
     ManagedBlockError, has_block, has_drift, replace_block, stamp_block,
@@ -162,7 +162,6 @@ def update_extensions(
     roles = list(build_role_map(agent_meta_root or Path(__file__).resolve().parent.parent.parent))
 
     for ext_file in sorted(ext_dir.glob(f"*{EXT_SUFFIX}.md")):
-        existing = ext_file.read_text(encoding="utf-8")
         rel = ext_file.relative_to(project_root)
         stem = ext_file.name[: -len(EXT_SUFFIX + ".md")]
         # longest role wins, so "am-senior-developer" is not the "developer" extension
@@ -171,6 +170,13 @@ def update_extensions(
         if role and owner != role:
             continue
         matched += 1
+        try:
+            existing = ext_file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            # One unreadable extension must not abort the whole update run.
+            log.warn(f"{rel}: could not read ({type(exc).__name__}) — skipped")
+            drifted.append(ext_file.name)
+            continue
         if owner is None:
             log.warn(f"{rel}: no template role for this extension (orphan)")
         new_managed = _render_extension_managed_block(
@@ -195,7 +201,8 @@ def update_extensions(
         else:
             log.action("UPDATE", str(ext_file.relative_to(project_root)), "managed block")
             if not dry_run:
-                ext_file.write_text(new_content, encoding="utf-8")
+                # Atomic: a crash mid-write must never truncate the user section.
+                write_atomic(ext_file, new_content)
     if role and not matched:
         log.warn(f"--role {role}: no extension file matches")
     return drifted

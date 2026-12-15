@@ -515,7 +515,10 @@ def build_resume_context(
     store = _store_for(project_root, store)
     config = _load_project_config(project_root)
 
-    merged = {s.session_id: s for s in _merge_sources(project_root, store, True)}
+    merged = {
+        s.session_id: s
+        for s in _merge_sources(project_root, store, _configured_include_legacy(config))
+    }
     source = merged.get(session_id)
     if source is None:
         return None

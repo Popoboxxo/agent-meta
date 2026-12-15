@@ -107,7 +107,12 @@ def _activation_from_config(config: dict) -> dict:
     plugins_cfg = config.get("plugins")
     if plugins_cfg is not None:
         return _normalize_enabled_config(plugins_cfg)
-    legacy = {s: {"enabled": True} for s in config.get("mcp-servers", []) or []}
+    legacy_servers = config.get("mcp-servers", []) or []
+    if not isinstance(legacy_servers, (list, tuple)):
+        legacy_servers = []
+    legacy = {
+        s: {"enabled": True} for s in legacy_servers if isinstance(s, str)
+    }
     legacy.update(_normalize_enabled_config(config.get("external-tools", {})))
     return legacy
 
@@ -144,6 +149,7 @@ def resolve_active_mcp_servers(
     (e.g. sync.py's per-provider loop, which would otherwise reload the same
     on-disk catalog once per active provider).
     """
+    config = config or {}
     if registry is None:
         registry = load_mcp_registry(agent_meta_root, config, project_root)
     activation = _activation_from_config(config)

@@ -79,8 +79,12 @@ def check_provider_literal(agent_meta_root: Path) -> list:
         if _allowed(rel, allow):
             continue
         in_example = False
-        for lineno, line in enumerate(
-                template.path.read_text(encoding="utf-8").splitlines(), 1):
+        try:
+            content = template.path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            # Read-only scan: an unreadable template is skipped, never fatal.
+            continue
+        for lineno, line in enumerate(content.splitlines(), 1):
             if line.startswith(EXAMPLE_MARKER):
                 in_example = True
             elif not line.lstrip().startswith(">"):

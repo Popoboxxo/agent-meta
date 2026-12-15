@@ -223,6 +223,11 @@ def _render_release_custom_checklist(spec: dict) -> str:
     return "\n".join(rows)
 
 
+def _as_mapping(value) -> dict:
+    """Normalize an optional preset field to a mapping (``null``/scalar -> ``{}``)."""
+    return value if isinstance(value, dict) else {}
+
+
 def _render_release_changelog(spec: dict) -> str:
     """Render spec['changelog'] into a markdown code block.
 
@@ -232,7 +237,7 @@ def _render_release_changelog(spec: dict) -> str:
     never carries the prefix even when one is set). angular renders a compact
     Angular-style changelog example.
     """
-    changelog = spec.get("changelog", {})
+    changelog = _as_mapping(spec.get("changelog"))
     fmt = changelog.get("format", CHANGELOG_FORMATS[0])
     sections = changelog.get("sections", [])
 
@@ -252,7 +257,9 @@ def _render_release_cutoff(spec: dict) -> str:
         that already reviewed and accept the duplicate-entry risk; renders a
         loud warning instead of silently doing the wrong thing.
     """
-    cutoff_method = spec.get("changelog", {}).get("cutoff_method", CHANGELOG_CUTOFF_METHODS[0])
+    cutoff_method = _as_mapping(spec.get("changelog")).get(
+        "cutoff_method", CHANGELOG_CUTOFF_METHODS[0]
+    )
     if cutoff_method == "calendar-day":
         return (
             "> ⚠️ **`cutoff_method: calendar-day`** (deprecated) — filtert PRs/Commits "

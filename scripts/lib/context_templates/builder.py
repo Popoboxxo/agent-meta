@@ -67,17 +67,25 @@ class TemplateBuilder:
         self.fallback_partials_dir = fallback_partials_dir
         self._log = log
 
-    def resolve_partials(self, template_str: str) -> str:
+    def resolve_partials(self, template_str: str, _chain: tuple[str, ...] = ()) -> str:
         """Resolve {{> partial-name }} inclusions by loading and embedding partial files.
 
         Args:
             template_str: Template string containing partial references.
+            _chain: partial names already on the current inclusion path; a name
+                reappearing here is a cycle and raises ``ValueError`` instead of
+                recursing until ``RecursionError``.
 
         Returns:
             Template string with partials replaced by their content (YAML frontmatter stripped).
         """
         def replace_partial(match):
             partial_name = match.group(1).strip()
+            if partial_name in _chain:
+                raise ValueError(
+                    "cyclic partial inclusion: "
+                    + " -> ".join((*_chain, partial_name))
+                )
             partial_path = self.templates_dir / 'partials' / f"{partial_name}.md"
             if not partial_path.exists() and self.fallback_partials_dir:
                 partial_path = self.fallback_partials_dir / f"{partial_name}.md"
@@ -86,7 +94,7 @@ class TemplateBuilder:
             # Canonical frontmatter strip (Issue #473) — replaces the former
             # inline content.split('---', 2) duplicate.
             content = strip_frontmatter(partial_path.read_text(encoding='utf-8'))
-            return self.resolve_partials(content)
+            return self.resolve_partials(content, (*_chain, partial_name))
             
         return re.sub(r'\{\{>\s*(.+?)\s*\}\}', replace_partial, template_str)
 

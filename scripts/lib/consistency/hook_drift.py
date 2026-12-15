@@ -46,10 +46,14 @@ def check_stale_deployed_hooks(
     sources = collect_hook_sources(agent_meta_root, platforms)
     if not sources:
         return findings
-    source_versions = {
-        name: parse_hook_metadata(src.read_text(encoding="utf-8")).get("version")
-        for src, name in sources
-    }
+    source_versions: dict[str, str | None] = {}
+    for src, name in sources:
+        try:
+            text = src.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            # Read-only drift check: an unreadable source cannot be compared.
+            continue
+        source_versions[name] = parse_hook_metadata(text).get("version")
 
     seen_dirs: set[Path] = set()
     for pc in provider_config.values():
@@ -134,10 +138,14 @@ def check_hook_enablement_consistency(
     viz_log_active = viz_log_required(config)
     # Parse each source's metadata once up front, not once per provider inside
     # the loop below (matching check_stale_deployed_hooks' source_versions).
-    source_metas = {
-        source_path: parse_hook_metadata(source_path.read_text(encoding="utf-8"))
-        for source_path, _ in sources
-    }
+    source_metas = {}
+    for source_path, _ in sources:
+        try:
+            text = source_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            # Unreadable source: its enablement cannot be judged, skip it.
+            continue
+        source_metas[source_path] = parse_hook_metadata(text)
     provider_capabilities = load_provider_capabilities(agent_meta_root)
 
     seen_dirs: set[Path] = set()
@@ -162,7 +170,9 @@ def check_hook_enablement_consistency(
         for source_path, output_name in sources:
             if output_name not in managed:
                 continue  # not managed for this project -- not our call
-            meta = source_metas[source_path]
+            meta = source_metas.get(source_path)
+            if meta is None:
+                continue  # unreadable source -- cannot judge its enablement
             hook_stem = Path(output_name).stem
             # viz-log is registered only when the shared authority allows it;
             # otherwise an explicit hooks.viz-log.enabled: true is intentionally

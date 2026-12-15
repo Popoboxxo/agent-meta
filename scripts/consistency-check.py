@@ -474,7 +474,16 @@ def run_checks(
 
     # Determine which files to check
     if specific_file:
-        rel = str(specific_file.relative_to(root)).replace("\\", "/")
+        try:
+            rel = str(specific_file.relative_to(root)).replace("\\", "/")
+        except ValueError:
+            # Containment: a --file outside the framework root cannot be
+            # addressed as a framework-relative source. Report, never crash.
+            return [Finding(
+                Severity.ERROR, "path.outside-root", str(specific_file),
+                f"--file '{specific_file}' is outside the agent-meta root '{root}'.",
+                "Pass a file inside the repository root.",
+            )]
         if "commands/" in str(specific_file):
             cmd_files = [specific_file]
             agent_files = []
@@ -564,6 +573,15 @@ def main() -> int:
         specific_file = Path(args.file).resolve()
         if not specific_file.exists():
             print(f"ERROR: File not found: {specific_file}", file=sys.stderr)
+            return 2
+        try:
+            specific_file.relative_to(root)
+        except ValueError:
+            print(
+                f"ERROR: File is outside the root: {specific_file} "
+                f"(root: {root})",
+                file=sys.stderr,
+            )
             return 2
 
     from lib.repo_containment import TmpSinkError

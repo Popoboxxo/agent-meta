@@ -354,7 +354,15 @@ def load_presets(agent_meta_root: Optional[Path]) -> dict[str, dict]:
         return {}
     try:
         payload = yaml_safe_load(preset_path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
+    except (OSError, yaml.YAMLError) as exc:
+        # Never degrade silently: a broken preset file would drop every preset
+        # value (and its attribution) without a trace.
+        from .log import SyncLog
+
+        SyncLog().warn(
+            f"artifact-locations: cannot read presets from {preset_path} "
+            f"({type(exc).__name__}) — falling back to code defaults"
+        )
         return {}
     if not isinstance(payload, dict):
         return {}

@@ -125,7 +125,11 @@ def check_orchestrator_table(agent_meta_root: Path) -> list[Finding]:
         return findings
 
     roles_data = _load_roles_with_tiers(roles_path)
-    orch_content = orch_path.read_text(encoding="utf-8")
+    try:
+        orch_content = orch_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        # Read-only check: an unreadable template is skipped, never fatal.
+        return findings
 
     # The agent table is generated at sync time from the {{AGENT_DELEGATION_TABLE}}
     # placeholder (see scripts/lib/delegation_table.py), which lists every role from
@@ -164,7 +168,10 @@ def check_changelog_mentions_new_files(agent_meta_root: Path,
     if not changelog_path.exists():
         return findings
 
-    content = changelog_path.read_text(encoding="utf-8")
+    try:
+        content = changelog_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return findings
     # Only check within the [Unreleased] section
     unreleased_match = re.search(r'## \[Unreleased\](.*?)(?=\n## \[|\Z)', content, re.DOTALL)
     if not unreleased_match:
@@ -324,7 +331,10 @@ def _load_roles_with_tiers(roles_path: Path) -> dict[str, str]:
 
 def _parse_role_names_regex(roles_path: Path) -> dict:
     """Minimal regex fallback to extract role names from role-defaults.yaml."""
-    content = roles_path.read_text(encoding="utf-8")
+    try:
+        content = roles_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return {"roles": {}}
     names = re.findall(r'^\s{2}(\w[\w-]+):\s*$', content, re.MULTILINE)
     return {"roles": {n: {} for n in names}}
 

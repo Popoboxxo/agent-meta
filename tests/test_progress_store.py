@@ -62,7 +62,11 @@ def test_safe_scope_id_blocks_traversal(tmp_path):
 
 def test_safe_scope_id_empty_and_length():
     assert safe_scope_id("") == "unnamed"
-    assert safe_scope_id("a" * 100) == "a" * 64
+    truncated = safe_scope_id("a" * 100)
+    assert len(truncated) == 64
+    assert truncated != "a" * 64
+    assert safe_scope_id("b" * 100) != truncated
+    assert safe_scope_id("a" * 64) == "a" * 64
 
 
 def test_resolve_scope_id_precedence():

@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .artifact_locations import artifact_mode_flags
 from .discovery import iter_role_templates, role_path
+from .io import write_atomic
 from .frontmatter import _YAML_AVAILABLE, _parse_frontmatter_yaml, is_deprecated_template
 from .config import (
     AGENT_BLOCK_SNIPPETS,
@@ -79,6 +80,20 @@ _IDENTITY_FALLBACKS: dict[str, str] = {
     "README_SECTIONS": "description, badges, setup, structure",
 }
 
+_STATUS_TABLE_SNIPPET = (
+    Path(__file__).resolve().parents[2] / "snippets" / "orchestrator" / "status-table.md"
+)
+
+
+def _load_status_table_block(snippet_path: Path | None = None) -> str:
+    """Read STATUS_TABLE_BLOCK lazily; missing/unreadable snippet -> empty."""
+    path = _STATUS_TABLE_SNIPPET if snippet_path is None else snippet_path
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
 # Multi-agent / orchestration blocks: no delegation infrastructure exists
 # outside a full agent-meta install, so these render empty — matching how
 # they already behave in a real project with A2A/DoD disabled.
@@ -87,13 +102,8 @@ _ORCHESTRATION_FALLBACKS: dict[str, str] = {
     "ANTI_RECURSION_BLOCK": "",
     "DOD_REQ_BLOCK": "",
     "DOD_TESTS_BLOCK": "",
-    # STATUS_TABLE_BLOCK (issue #682 §5): unlike SE_MODE_BLOCK/CHECKPOINTING_BLOCK/
-    # QUALITY_PIPELINES_BLOCK (built but not yet referenced by any template --
-    # pre-existing gap, out of scope here), this one IS referenced unconditionally
-    # in orchestrator.md §7 -- standalone rendering needs the real snippet text,
-    # not an empty string, since it's a mandatory rule the reader must see.
-    "STATUS_TABLE_BLOCK": (Path(__file__).resolve().parents[2] / "snippets" / "orchestrator" / "status-table.md").read_text(encoding="utf-8")
-    if (Path(__file__).resolve().parents[2] / "snippets" / "orchestrator" / "status-table.md").exists() else "",
+    # STATUS_TABLE_BLOCK is loaded lazily in _standalone_variables() via
+    # _load_status_table_block(): a missing snippet must never crash import.
     # AUTO_COMMIT_BLOCK (issue #694): like SE_MODE_BLOCK/CHECKPOINTING_BLOCK/
     # QUALITY_PIPELINES_BLOCK above -- never referenced unconditionally by
     # any template, only inside {{#if AUTO_COMMIT_ENABLED}} -- so an empty
@@ -404,6 +414,7 @@ def _standalone_variables(agent_meta_root: Path) -> dict:
     variables: dict = {}
     variables.update(_IDENTITY_FALLBACKS)
     variables.update(_ORCHESTRATION_FALLBACKS)
+    variables["STATUS_TABLE_BLOCK"] = _load_status_table_block()
     variables.update(_ARTIFACT_FALLBACKS)
     variables.update(_CONDITIONAL_FALSE_FLAGS)
     # Render-neutral source de-dup blocks (IC-31): plain English boilerplate
@@ -596,7 +607,7 @@ def render_index(agent_meta_root: Path, roles: tuple[str, ...] | None = None) ->
     if roles is None:
         roles = discover_standalone_roles(agent_meta_root)
     version = read_version(agent_meta_root)
-    roles_cfg = load_roles_config(agent_meta_root)["roles"]
+    roles_cfg = load_roles_config(agent_meta_root).get("roles") or {}
     lines = [
         "# Standalone Agent Personas",
         "",
@@ -650,6 +661,18 @@ def render_index(agent_meta_root: Path, roles: tuple[str, ...] | None = None) ->
     return "\n".join(lines)
 
 
+_STANDALONE_PROVENANCE_MARKER = "Generated from [agent-meta]("
+
+
+def _is_generated_standalone(path: Path) -> bool:
+    """True only when ``path`` carries agent-meta standalone provenance."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return _STANDALONE_PROVENANCE_MARKER in text
+
+
 def write_standalone_files(agent_meta_root: Path, *, dry_run: bool = False) -> dict:
     """Render every discovered standalone role + the index, write them to
     standalone/agents/, return a summary dict of what changed. Removes
@@ -670,12 +693,15 @@ def write_standalone_files(agent_meta_root: Path, *, dry_run: bool = False) -> d
             continue
         written.append(str(target.relative_to(agent_meta_root)))
         if not dry_run:
-            out_dir.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
+            write_atomic(target, content)
 
     if out_dir.exists():
         for stale in sorted(out_dir.glob("*.md")):
             if stale.stem not in rendered:
+                # Only delete files this exporter generated; project-owned
+                # markdown in the directory is never touched.
+                if not _is_generated_standalone(stale):
+                    continue
                 removed.append(str(stale.relative_to(agent_meta_root)))
                 if not dry_run:
                     stale.unlink()
@@ -686,7 +712,7 @@ def write_standalone_files(agent_meta_root: Path, *, dry_run: bool = False) -> d
     if index_existing != index_content:
         written.append(str(index_target.relative_to(agent_meta_root)))
         if not dry_run:
-            index_target.write_text(index_content, encoding="utf-8")
+            write_atomic(index_target, index_content)
     else:
         unchanged.append(str(index_target.relative_to(agent_meta_root)))
 

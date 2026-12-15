@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from .io import (
+    SyncError,
     _load_yaml_or_json,
     _normalize_enabled_config,
     _write_yaml,
@@ -31,7 +32,14 @@ def _rmtree_force(path) -> None:
     import shutil
 
     def _on_error(func, target_path, exc_info):
-        os.chmod(target_path, stat.S_IWRITE)
+        try:
+            existing_mode = stat.S_IMODE(os.stat(target_path).st_mode)
+        except OSError:
+            existing_mode = 0o666
+        try:
+            os.chmod(target_path, existing_mode | stat.S_IWRITE)
+        except OSError:
+            pass
         func(target_path)
 
     shutil.rmtree(path, onerror=_on_error)
@@ -443,7 +451,14 @@ def sync_external_skills_for_provider(
     from .providers import load_provider_capabilities
     try:
         provider_capabilities = load_provider_capabilities(agent_meta_root) or {}
-    except Exception:  # noqa: BLE001 — optional-file semantics: default enabled
+    except (OSError, UnicodeError, SyncError) as exc:
+        # Expected registry-read failures keep the optional-file default, but
+        # never silently: an unexpected exception still propagates instead of
+        # turning into a fail-open permission decision.
+        log.warning(
+            f"Provider capabilities unavailable ({exc}); "
+            "falling back to per-provider defaults"
+        )
         provider_capabilities = {}
 
     now_managed: set[str] = set()
@@ -539,14 +554,20 @@ def sync_external_skills_for_provider(
         is_project_admin = agent_meta_root != project_root
         if is_project_admin:
             repo_dir = project_root / local_path
-            skill_source_dir = repo_dir / source_rel
-            entry_path = skill_source_dir / entry_file
-            commit = get_skill_commit(project_root, local_path)
+            commit_root = project_root
         else:
             repo_dir = agent_meta_root / local_path
-            skill_source_dir = repo_dir / source_rel
-            entry_path = skill_source_dir / entry_file
-            commit = get_skill_commit(agent_meta_root, local_path)
+            commit_root = agent_meta_root
+        try:
+            skill_source_dir = safe_path(repo_dir, str(source_rel))
+            entry_path = safe_path(skill_source_dir, str(entry_file))
+            entry_target = safe_path(skill_target_dir, str(entry_file))
+        except ValueError as exc:
+            log.warn(
+                f"Skill '{skill_name}': unsafe source/entry path — skipped: {exc}"
+            )
+            continue
+        commit = get_skill_commit(commit_root, local_path)
 
         # Ensure repo directory is valid
         if not repo_dir.exists() or not any(repo_dir.iterdir()):
@@ -621,23 +642,31 @@ def sync_external_skills_for_provider(
 
         entry_content = entry_path.read_text(encoding="utf-8")
         entry_content = normalize_skill_paths(entry_content, skill_base_path)
-        rel_entry = str((skill_target_dir / entry_file).relative_to(project_root))
+        rel_entry = str(entry_target.relative_to(project_root))
         entry_src_label = f"{local_path}/{source_rel}/{entry_file}"
-        if write_checked(skill_target_dir / entry_file, entry_content, log, entry_src_label,
+        if write_checked(entry_target, entry_content, log, entry_src_label,
                          dry_run=dry_run, allow_secrets=True):
             log.action("COPY", rel_entry, entry_src_label)
         else:
             log.note_unchanged(rel_entry)
 
         for af in additional:
-            af_source = skill_source_dir / af
+            try:
+                af_source = safe_path(skill_source_dir, str(af))
+                af_target = safe_path(skill_target_dir, str(af))
+            except ValueError as exc:
+                log.warn(
+                    f"Skill '{skill_name}': unsafe additional_file {af!r} — "
+                    f"skipped: {exc}"
+                )
+                continue
             if not af_source.exists():
                 log.warn(f"additional_file not found: {af_source}")
                 continue
             af_content = af_source.read_text(encoding="utf-8")
-            rel_af = str((skill_target_dir / af).relative_to(project_root))
+            rel_af = str(af_target.relative_to(project_root))
             af_src_label = f"{local_path}/{source_rel}/{af}"
-            if write_checked(skill_target_dir / af, af_content, log, af_src_label,
+            if write_checked(af_target, af_content, log, af_src_label,
                              dry_run=dry_run, allow_secrets=True):
                 log.action("COPY", rel_af, af_src_label)
             else:

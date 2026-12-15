@@ -708,7 +708,19 @@ def collect_sources(
     # consumers (agent generation, viz, CLAUDE.md hints/table) inherit it.
     for role in list(overrides):
         source_path = overrides[role]
-        if is_deprecated_template(source_path.read_text(encoding="utf-8")):
+        try:
+            content = source_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            # The deprecation filter cannot judge an unreadable template.
+            # Keep the role (dropping it silently would hide the read error)
+            # and warn when a log is available.
+            if log is not None:
+                log.warn(
+                    f"deprecated-filter: cannot read {source_path}: "
+                    f"{type(exc).__name__}: {exc} — kept"
+                )
+            continue
+        if is_deprecated_template(content):
             del overrides[role]
 
     return overrides, known_ext_roles

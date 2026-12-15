@@ -71,9 +71,12 @@ def load_dod_presets(agent_meta_root: Path) -> dict:
     if not data:
         return {}
     presets = data.get("presets", {})
+    if not isinstance(presets, dict):
+        return {}
     # Strip comment keys (JSON legacy: keys starting with "_")
     return {k: {kk: vv for kk, vv in v.items() if not kk.startswith("_")}
-            for k, v in presets.items() if not k.startswith("_")}
+            for k, v in presets.items()
+            if isinstance(k, str) and not k.startswith("_") and isinstance(v, dict)}
 
 
 def resolve_dod_preset_name(config: dict, agent_meta_root: Path) -> str:
