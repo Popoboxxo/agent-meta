@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-14 — 612 Dateien unter `docs/`, davon 552 Markdown-Dateien.
+- Stand: 2026-12-14 — 615 Dateien unter `docs/`, davon 555 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -23,7 +23,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [spec-plan-workflow-coverage.md](spec-plan-workflow-coverage.md) | Spec/Plan-Workflow — Coverage-Matrix | — | — |
 | [test-validation-checklist.md](test-validation-checklist.md) | Test Validation Checklist — SE Framework Extensions | — | — |
 
-## analysis (40)
+## analysis (41)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -71,6 +71,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/evidence/2026-12-10-gemini-cli-hook-u3-payload-exit.md](analysis/evidence/2026-12-10-gemini-cli-hook-u3-payload-exit.md) | Gemini CLI hook U3 (payload/exit semantics) + cwd anchor - source pin | — | 2026-12-10 |
 | [analysis/evidence/2026-12-14-runtime-antigravity-gates.md](analysis/evidence/2026-12-14-runtime-antigravity-gates.md) | Runtime-Evidenz — Antigravity-Gates (#860 / #1432) | ABGESCHLOSSEN | 2026-12-14 |
 | [analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md](analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md) | Runtime-Evidenz — Antigravity Tool-Registry-Probe (#1577) | ABGESCHLOSSEN | 2026-12-14 |
+| [analysis/evidence/2026-12-14-hermes-source-probe.md](analysis/evidence/2026-12-14-hermes-source-probe.md) | Evidenzbericht — Hermes-Plugin-/Provider-Seams (O11 Quelltext-Probe) | ABGESCHLOSSEN | 2026-12-14 |
 
 ### analysis/runbooks
 
