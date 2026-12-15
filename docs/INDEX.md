@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-14 — 615 Dateien unter `docs/`, davon 555 Markdown-Dateien.
+- Stand: 2026-12-15 — 617 Dateien unter `docs/`, davon 557 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -79,7 +79,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity runtime probe runbook (#860) | **RUNBOOK ONLY — the external probe is out of scope for G-PR1.** | — |
 
-## plans (138)
+## plans (139)
 
 ### 2026-12
 
@@ -120,6 +120,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
 | [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist DRAFT; keine User-Freigabe für #957) | 2026-12-14 |
 | [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #958) | 2026-12-14 |
+| [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe) | 2026-12-15 |
 
 ### 2026-09
 
@@ -244,7 +245,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (145)
+## specs (146)
 
 ### 2026-12
 
@@ -286,6 +287,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-14-project-roles-958-spec.md](specs/2026-12-14-project-roles-958-spec.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) — Spec | PROPOSED — Freigabe durch den User steht aus (B1/B2 offen) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-plugin-components-1535-spec.md](specs/2026-12-14-antigravity-plugin-components-1535-spec.md) | Antigravity Plugin Component Bundling (#1535, Teil 2) — Retro-Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md](specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md) | Antigravity-Tool-Vokabular (#1577) — Spec | APPROVED (2026-12-14) | 2026-12-14 |
+| [specs/2026-12-15-hermes-plugin-and-provider-spec.md](specs/2026-12-15-hermes-plugin-and-provider-spec.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung — Spec | PROPOSED — Freigabe durch den User steht aus (O19 Runtime-Gate) | 2026-12-15 |
 
 ### 2026-09
 
