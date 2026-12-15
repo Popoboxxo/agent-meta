@@ -703,6 +703,12 @@ def _is_conditional(name: str, resolved: Mapping,
     return active == "BODY" and inactive == ""
 
 
+#: Variables that the builder path consumes as config inputs (not only as
+#: template text). Overwriting them with a probe marker would make the probe
+#: fail (e.g. ``GIT_PLATFORM`` drives adapter selection).
+_CONFIG_INPUT_VARS = frozenset({"GIT_PLATFORM"})
+
+
 def _builder_owned_names(names: Sequence[str], config: Mapping, agent_meta_root: Path,
                          project_root: Path, active) -> frozenset:
     """Names the builder sets unconditionally, discarding the user value.
@@ -710,7 +716,10 @@ def _builder_owned_names(names: Sequence[str], config: Mapping, agent_meta_root:
     Probes ``build_variables`` with a unique marker per name: a name whose
     resolved value differs from its marker is overwritten by the builder
     (e.g. ``ORCHESTRATOR_STRICT``, ``UNKNOWN_FALLBACK_*``, ``SE_BASE_DIR``).
+    Config-input variables keep their real value so the probe render stays
+    resolvable; they are never builder-owned.
     """
+    names = [name for name in names if name not in _CONFIG_INPUT_VARS]
     if not names:
         return frozenset()
     probe = copy.deepcopy(dict(config))

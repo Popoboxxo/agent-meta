@@ -2269,10 +2269,16 @@ def _sync_issue_labels_doc(
     from lib.issue_conventions import (
         IssueConfigError, resolve_issue_conventions, write_issue_labels_doc,
     )
+    project_section = config.get("project")
+    project_name = (
+        str(project_section.get("name") or "")
+        if isinstance(project_section, dict) else ""
+    )
     try:
         resolved = resolve_issue_conventions(config, agent_meta_root)
         write_issue_labels_doc(
-            project_root, resolved, dry_run=dry_run, force=False, log=log)
+            project_root, resolved, dry_run=dry_run, force=False, log=log,
+            project_name=project_name)
     except IssueConfigError as exc:
         log.warn(f"issue-labels: skipped the generated doc: {exc}")
 

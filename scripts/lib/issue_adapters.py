@@ -443,6 +443,23 @@ def _build_adapter(adapter_id: str, raw: dict, override: dict) -> AdapterConfig:
     )
 
 
+def _adapters_config_path(agent_meta_root: Path) -> Path:
+    """Path of the adapter registry for *agent_meta_root*.
+
+    The registry is framework data. A partial/fixture root without
+    ``config/issue-adapters.yaml`` (e.g. a minimal temp checkout or an archived
+    baseline tree) falls back to the registry shipped with this module so the
+    default-enabled issue conventions still resolve ``adapter: inherit``
+    (``variables.GIT_PLATFORM`` > ``git.platform`` > schema default). A present
+    but invalid file still fails closed in the loader below.
+    """
+    candidate = Path(agent_meta_root) / ISSUE_ADAPTERS_CONFIG_YAML
+    if candidate.exists():
+        return candidate
+    fallback = Path(__file__).resolve().parents[2] / ISSUE_ADAPTERS_CONFIG_YAML
+    return fallback if fallback.exists() else candidate
+
+
 def load_issue_adapters(agent_meta_root: Path, config: Optional[dict] = None) -> dict:
     """Load the adapter registry and merge project overrides onto it.
 
@@ -451,7 +468,7 @@ def load_issue_adapters(agent_meta_root: Path, config: Optional[dict] = None) ->
     path prefix, header template, ids, pagination and defaults — never the token
     source and never scheme/host.
     """
-    data, _ = _load_yaml_or_json(Path(agent_meta_root) / ISSUE_ADAPTERS_CONFIG_YAML)
+    data, _ = _load_yaml_or_json(_adapters_config_path(agent_meta_root))
     raw = (data or {}).get("adapters") or {}
     if not isinstance(raw, dict):
         raise IssueConfigError(
@@ -474,6 +491,18 @@ def load_issue_adapters(agent_meta_root: Path, config: Optional[dict] = None) ->
     return adapters
 
 
+#: The meta-optimizer sentinel render (IC-24) wraps every text variable as
+#: ``QZ<NAME>QZ<value>ZQ<NAME>ZQ``. Adapter selection inherits the platform
+#: from ``variables.GIT_PLATFORM``; unwrapping keeps the optimizer render on
+#: the same adapter as the real sync instead of failing on the sentinel token.
+_OPTIMIZER_SENTINEL = re.compile(r"^QZ([A-Z0-9_]+)QZ(.*)ZQ\1ZQ$", re.DOTALL)
+
+
+def _unwrap_optimizer_sentinel(value: str) -> str:
+    match = _OPTIMIZER_SENTINEL.match(value)
+    return match.group(2) if match else value
+
+
 def _configured_platform(config: Optional[dict]) -> str:
     """Resolve the platform used by ``adapter: inherit``.
 
@@ -485,6 +514,8 @@ def _configured_platform(config: Optional[dict]) -> str:
     config = config or {}
     variables = config.get("variables")
     platform = variables.get("GIT_PLATFORM") if isinstance(variables, dict) else None
+    if platform:
+        platform = _unwrap_optimizer_sentinel(str(platform))
     if not platform:
         git_section = config.get("git")
         platform = (

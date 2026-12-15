@@ -188,7 +188,7 @@ def test_marker_required_for_update(project, resolved):
 
     assert written is True
     assert path.read_text(encoding="utf-8") == render_issue_labels_doc(
-        resolved, path.parent.parent.name)
+        resolved, "")
 
 
 def test_dry_run_writes_nothing(project, resolved):

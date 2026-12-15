@@ -54,6 +54,7 @@ _EXPECTED_NON_PROVIDER_WRITES = frozenset({
     "sync.log",                               # run log (gitignored)
     "CLAUDE.md",                              # entry file
     "CLAUDE.local.md",                        # gitignored local reader file
+    "docs/issue-labels.md",                   # stage 12a generated issue taxonomy doc
     # artifact-scaffold markers for the resolved artifact classes (one
     # ``.gitkeep`` per enabled directory, see lib/artifact_scaffold.py:96)
     "docs/adr/.gitkeep",

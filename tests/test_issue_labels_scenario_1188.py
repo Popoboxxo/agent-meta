@@ -648,7 +648,7 @@ def test_generated_doc_carries_every_active_value_and_no_token(scenario):
     ) is True
 
     document = target.read_text(encoding="utf-8")
-    assert document == render_issue_labels_doc(resolved, "project")
+    assert document == render_issue_labels_doc(resolved, "")
     assert GENERATED_MARKER in document
     for name in _desired_names(resolved):
         assert f"`{name}`" in document

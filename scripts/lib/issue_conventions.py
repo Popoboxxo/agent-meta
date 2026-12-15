@@ -392,6 +392,21 @@ def _legacy_issue_language(config: dict, agent_meta_root: Path) -> str:
     return ""
 
 
+def _legacy_issue_title_format(config: dict) -> str:
+    """Explicit ``conventions.issues.title_format`` project override.
+
+    Read directly from the project's ``conventions`` block (not from the
+    conventions preset) so the legacy per-field override survives the #1211
+    legacy-block removal without shadowing the schema-default source of the
+    issue-conventions resolver.
+    """
+    conventions = config.get("conventions") if isinstance(config, dict) else None
+    issues = conventions.get("issues") if isinstance(conventions, dict) else None
+    if not isinstance(issues, dict):
+        return ""
+    return str(issues.get("title_format") or "")
+
+
 def _axis_scalar(resolver: _Resolver, axis_name: str, key: str,
                  fallback: SourcedValue):
     """Axis-level key wins over the adapter/projection default (T7).
@@ -559,6 +574,9 @@ def resolve_issue_conventions(config: dict, agent_meta_root: Path, *,
     levels = [
         (f"project:platform-overrides:{selected.id}", override_tree),
         ("project", _content_subtree(section)),
+        ("conventions:issues",
+         ({"defaults": {"title-format": _legacy_issue_title_format(config)}}
+          if _legacy_issue_title_format(config) else {})),
         (f"project:preset:{preset_name}", framework_preset if explicit_preset else {}),
         (f"framework:platform:{selected.id}",
          platform_defaults.get(selected.id) or {}),
@@ -1023,8 +1041,13 @@ def render_issue_labels_doc(resolved: ResolvedTaxonomy, project_name: str) -> st
 
 
 def write_issue_labels_doc(project_root: Path, resolved: ResolvedTaxonomy, *,
-                           dry_run: bool, force: bool, log) -> bool:
+                           dry_run: bool, force: bool, log,
+                           project_name: str = "") -> bool:
     """Write ``docs/issue-labels.md``; return whether the file changed (AC-22/IC-7).
+
+    ``project_name`` comes from the project config (``project.name``), never
+    from the directory name, so the header is deterministic across checkouts
+    and temp directories.
 
     Five cases:
 
@@ -1061,7 +1084,7 @@ def write_issue_labels_doc(project_root: Path, resolved: ResolvedTaxonomy, *,
         )
         return False
 
-    content = render_issue_labels_doc(resolved, Path(project_root).resolve().name)
+    content = render_issue_labels_doc(resolved, project_name)
     if existing == content:
         log.note_unchanged(ISSUE_LABELS_DOC_REL)
         return False
