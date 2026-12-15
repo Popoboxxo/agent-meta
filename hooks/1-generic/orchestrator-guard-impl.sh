@@ -1,6 +1,6 @@
 #!/bin/bash
-# version: 1.17.0
-# changelog: 1.17.0: issue #1238b2 -- delegate sentinel, allowlist, strict/ask policy and git/destructive classification to deployed flat hook_guard_*.py modules; preserve exit codes and fail-closed dependency checks; 1.16.0: issue #1251 -- resolve the project root exclusively from adapter-owned AM_PROJECT_DIR; preserve the payload-cwd walk-up and submodule fallback; 1.15.0: issue #1335 -- the existing #1210 payload role attribution (`_ROLE_ATTRIBUTION`/`_P_AGENT_TYPE`) becomes the authoritative role source for allow matching (`EFFECTIVE_ROLE`); sentinel is only a mismatch/audit signal when the role field is reliable; empty harness role on a payload-attributed subagent call fails closed with exit 2 (no sentinel fallback/grant), while a non-empty UNKNOWN role gets no role flags — read-only ops still pass (rc 0), mutation ops exit 2 at the mutation gate (never grants); audit lines carry `attribution=`; hook-less providers keep the exact sentinel path. 1.14.1: issue #1217 (review fix) -- ask-class requires a PURE delete: co-occurring hard flags (-f/--force/--force-with-lease/--mirror/--prune/+refspec, branch -f) make the statement hard (AC-02, strictest wins within one statement); the scan no longer breaks after the first destructive statement while ask is still eligible, so a later hard statement wins; 1.14.0: issue #1217 -- destructive gate gains a dormant, fail-closed user-approval (ask) subclass for `git branch -D` / `git push --delete` / `git push :ref` only; activation DEFAULT OFF (runtime config key + harness interactivity signal), never agent/sentinel-triggerable, never permissionDecision:allow; strict/mutation blocks still win (exit 2); 1.13.0: issue #1181 -- a granted role's sentinel is restricted to git add / non-amending git commit (all_git classifier field + IS_GRANT_SENTINEL gate); issues #1169/#1238 -- one interpreter start reads all payload fields via hook_json_get_many (importable hook_json_many.py module); issue #1210 -- harness payload role field (`agent_type`, gated by the `hook-role-field` capability) cross-checks the self-declared sentinel and rejects a mismatch; 1.12.0: issue #1258 -- `git branch` with read-only list-mode flags (--list/-l, --contains, --no-contains, --merged, --no-merged, --points-at, -a/--all, -r/--remotes, --show-current) is no longer misread as branch creation when it carries a positional; modifying flags and bare `git branch <name>` stay mutations. 1.11.0: issue #1151 (audit G1) -- NotebookEdit/MultiEdit are judged like Edit and PowerShell like Bash (F6-01); an Agent/Task call with isolation "worktree", or one from a subagent that spawns `orchestrator`, is blocked (F3-03); `git stash` (bare/push/apply/...), mv, apply, notes, replace, update-index, config writes, fast-import, init, submodule update/add/... and gc are mutations, `stash list/show` and config reads stay read-only (F6-04); a sentinel on a main-thread call is discarded when the provider's payload carries a reliable agent_id (sync-time capability `hook-agent-id`, F6-05); the body of a $(...)/backtick substitution -- also inside double quotes -- is classified as its own statement (F6-03, part of #592); the mutation block message names the subagent instead of the main chat when agent_id is set and the fork-bomb hint only appears on a fork-bomb verdict (F6-08). 1.10.0: the sentinel grammar accepts an optional audit-only instance id (`#agent-meta:agent=<role> id=<orchestrator-id>`); the id is appended to the orchestrator audit line as `orchestrator_id=<id|unset>` and is NEVER read by the allow/deny path (OQ-2 = A, AC-11 P3). The id token is validated against the instance grammar `[a-z0-9][a-z0-9._-]{0,39}` (no `..`); an invalid id makes the whole sentinel unparseable, exactly like a malformed role.
+# version: 1.18.0
+# changelog: 1.18.0: issue #783 -- configurable merge policy gate (merge-intent/merge-policy primitives, actor matrix via AGENT_ID/EFFECTIVE_ROLE/IS_GIT_SENTINEL/SENTINEL_DISCARDED, warn/deny enforcement, deny message with actor/source lines); 1.17.0: issue #1238b2 -- delegate sentinel, allowlist, strict/ask policy and git/destructive classification to deployed flat hook_guard_*.py modules; preserve exit codes and fail-closed dependency checks; 1.16.0: issue #1251 -- resolve the project root exclusively from adapter-owned AM_PROJECT_DIR; preserve the payload-cwd walk-up and submodule fallback; 1.15.0: issue #1335 -- the existing #1210 payload role attribution (`_ROLE_ATTRIBUTION`/`_P_AGENT_TYPE`) becomes the authoritative role source for allow matching (`EFFECTIVE_ROLE`); sentinel is only a mismatch/audit signal when the role field is reliable; empty harness role on a payload-attributed subagent call fails closed with exit 2 (no sentinel fallback/grant), while a non-empty UNKNOWN role gets no role flags — read-only ops still pass (rc 0), mutation ops exit 2 at the mutation gate (never grants); audit lines carry `attribution=`; hook-less providers keep the exact sentinel path. 1.14.1: issue #1217 (review fix) -- ask-class requires a PURE delete: co-occurring hard flags (-f/--force/--force-with-lease/--mirror/--prune/+refspec, branch -f) make the statement hard (AC-02, strictest wins within one statement); the scan no longer breaks after the first destructive statement while ask is still eligible, so a later hard statement wins; 1.14.0: issue #1217 -- destructive gate gains a dormant, fail-closed user-approval (ask) subclass for `git branch -D` / `git push --delete` / `git push :ref` only; activation DEFAULT OFF (runtime config key + harness interactivity signal), never agent/sentinel-triggerable, never permissionDecision:allow; strict/mutation blocks still win (exit 2); 1.13.0: issue #1181 -- a granted role's sentinel is restricted to git add / non-amending git commit (all_git classifier field + IS_GRANT_SENTINEL gate); issues #1169/#1238 -- one interpreter start reads all payload fields via hook_json_get_many (importable hook_json_many.py module); issue #1210 -- harness payload role field (`agent_type`, gated by the `hook-role-field` capability) cross-checks the self-declared sentinel and rejects a mismatch; 1.12.0: issue #1258 -- `git branch` with read-only list-mode flags (--list/-l, --contains, --no-contains, --merged, --no-merged, --points-at, -a/--all, -r/--remotes, --show-current) is no longer misread as branch creation when it carries a positional; modifying flags and bare `git branch <name>` stay mutations. 1.11.0: issue #1151 (audit G1) -- NotebookEdit/MultiEdit are judged like Edit and PowerShell like Bash (F6-01); an Agent/Task call with isolation "worktree", or one from a subagent that spawns `orchestrator`, is blocked (F3-03); `git stash` (bare/push/apply/...), mv, apply, notes, replace, update-index, config writes, fast-import, init, submodule update/add/... and gc are mutations, `stash list/show` and config reads stay read-only (F6-04); a sentinel on a main-thread call is discarded when the provider's payload carries a reliable agent_id (sync-time capability `hook-agent-id`, F6-05); the body of a $(...)/backtick substitution -- also inside double quotes -- is classified as its own statement (F6-03, part of #592); the mutation block message names the subagent instead of the main chat when agent_id is set and the fork-bomb hint only appears on a fork-bomb verdict (F6-08). 1.10.0: the sentinel grammar accepts an optional audit-only instance id (`#agent-meta:agent=<role> id=<orchestrator-id>`); the id is appended to the orchestrator audit line as `orchestrator_id=<id|unset>` and is NEVER read by the allow/deny path (OQ-2 = A, AC-11 P3). The id token is validated against the instance grammar `[a-z0-9][a-z0-9._-]{0,39}` (no `..`); an invalid id makes the whole sentinel unparseable, exactly like a malformed role.
 # Real orchestrator-guard logic. NOT a standalone hook — invoked by
 # orchestrator-guard.sh (thin self-health wrapper, issue #630), which pipes
 # the PreToolUse JSON payload to this script's stdin after syntax-checking
@@ -780,6 +780,142 @@ if [ -f "$CONFIG_FILE" ]; then
   if [ "$STRICT" != "true" ] && [ "$STRICT" != "false" ]; then
     echo "ORCHESTRATOR_GUARD: warning: strict-mode check produced no result; failing closed (STRICT=true)." >&2
     STRICT=true
+  fi
+
+  # --- Merge-policy gate: applies regardless of sentinel (issue #783) ---
+  # Placed BETWEEN the strict-mode resolution above and the strict-mode
+  # sentinel exit 0 below on purpose, so neither a `git`/allowlist sentinel
+  # nor strict mode can bypass it -- and it is not skipped by the mutation
+  # gate's strict exemption either. The policy is resolved through the flat
+  # merge-policy primitive (IC-2/IC-3 contract mirrored in
+  # hook_guard_policy.py) and merge commands through the merge-intent
+  # primitive. Active only when enforcement is warn or deny; the default
+  # manual/off leaves the guard byte-identical to today (AC-8).
+  if [ "$TOOL_NAME" = "Bash" ]; then
+    _MERGE_POLICY="manual"
+    _MERGE_ENFORCEMENT="off"
+    _MERGE_POLICY_SOURCE="default"
+    _MERGE_ENFORCEMENT_SOURCE="default"
+    _MERGE_POLICY_ERROR=""
+    _MERGE_POLICY_RC=0
+    _MERGE_POLICY_OUT=$("$_PY" "$_GUARD_MODULE_DIR/hook_guard_policy.py" merge-policy "$CONFIG_FILE" "$AGENT_META_PROVIDER" 2>/dev/null) || _MERGE_POLICY_RC=$?
+    if [ "$_MERGE_POLICY_RC" != "0" ]; then
+      _MERGE_POLICY_ERROR="unreadable"
+    else
+      case "$_MERGE_POLICY_OUT" in
+        ok\ *)
+          _MP_KIND=""
+          _MP_EXTRA=""
+          IFS=' ' read -r _MP_KIND _MERGE_POLICY _MERGE_ENFORCEMENT _MERGE_POLICY_SOURCE _MERGE_ENFORCEMENT_SOURCE _MP_EXTRA <<< "$_MERGE_POLICY_OUT"
+          if [ "$_MP_KIND" != "ok" ] || [ -n "$_MP_EXTRA" ]; then
+            _MERGE_POLICY_ERROR="unreadable"
+          fi
+          case "$_MERGE_POLICY" in
+            manual|agent-allowed) ;;
+            *) _MERGE_POLICY_ERROR="invalid" ;;
+          esac
+          case "$_MERGE_ENFORCEMENT" in
+            off|warn|deny) ;;
+            *) _MERGE_POLICY_ERROR="invalid" ;;
+          esac
+          if [ -z "$_MERGE_POLICY_ERROR" ]; then
+            case "$_MERGE_POLICY_SOURCE" in
+              project|default|invalid|provider-override:*) ;;
+              *) _MERGE_POLICY_ERROR="invalid" ;;
+            esac
+            case "$_MERGE_ENFORCEMENT_SOURCE" in
+              project|default|invalid|provider-override:*) ;;
+              *) _MERGE_POLICY_ERROR="invalid" ;;
+            esac
+          fi
+          ;;
+        error\ *)
+          _MERGE_POLICY_ERROR=${_MERGE_POLICY_OUT#error }
+          case "$_MERGE_POLICY_ERROR" in
+            missing-config|unreadable|invalid|incompatible) ;;
+            *) _MERGE_POLICY_ERROR="unreadable" ;;
+          esac
+          ;;
+        *)
+          _MERGE_POLICY_ERROR="unreadable"
+          ;;
+      esac
+    fi
+    if [ -n "$_MERGE_POLICY_ERROR" ]; then
+      # Fail-safe: an unresolved/unreadable policy disables enforcement; it
+      # never turns into a deny (IC-2/IC-4 error paths).
+      echo "ORCHESTRATOR_GUARD: warning: merge policy could not be resolved ($_MERGE_POLICY_ERROR); merge enforcement disabled." >&2
+      _MERGE_POLICY="manual"
+      _MERGE_ENFORCEMENT="off"
+      _MERGE_POLICY_SOURCE="invalid"
+      _MERGE_ENFORCEMENT_SOURCE="invalid"
+    fi
+
+    if [ "$_MERGE_ENFORCEMENT" = "warn" ] || [ "$_MERGE_ENFORCEMENT" = "deny" ]; then
+      _MERGE_INTENT="none"
+      _MERGE_INTENT_RC=0
+      _MERGE_INTENT_RAW=$(printf '%s' "$BASH_CMD" | "$_PY" "$_GUARD_MODULE_DIR/hook_guard_policy.py" merge-intent "$PAYLOAD_CWD") || _MERGE_INTENT_RC=$?
+      case "$_MERGE_INTENT_RAW" in
+        none|git-merge|pr-merge|api-merge)
+          if [ "$_MERGE_INTENT_RC" != "0" ]; then
+            echo "ORCHESTRATOR_GUARD: merge-intent check produced no result; merge classification skipped." >&2
+            _MERGE_INTENT="none"
+          else
+            _MERGE_INTENT="$_MERGE_INTENT_RAW"
+          fi
+          ;;
+        *)
+          echo "ORCHESTRATOR_GUARD: merge-intent check produced no result; merge classification skipped." >&2
+          _MERGE_INTENT="none"
+          ;;
+      esac
+
+      if [ "$_MERGE_INTENT" != "none" ]; then
+        # Actor matrix (IC-4, OQ-9 = e2): derived from already computed guard
+        # signals only, never from a new payload read. An actor that cannot be
+        # determined falls back to `human` (release, R11).
+        _MERGE_ACTOR="human"
+        if [ "$IS_GIT_SENTINEL" = "1" ]; then
+          _MERGE_ACTOR="agent:git"
+        elif [ "$SENTINEL_DISCARDED" = "1" ] || [ -n "$AGENT_ID" ] \
+             || [ -n "$EFFECTIVE_ROLE" ] \
+             || [ "$_ROLE_ATTRIBUTION" = "payload-field" ]; then
+          _MERGE_ACTOR="agent:other"
+        fi
+        # Subject of the gate: `human` is exempt (OQ-9); under `manual` both
+        # agent classes are addressed, under `agent-allowed` only agent:other.
+        _MERGE_SUBJECT=0
+        if [ "$_MERGE_ACTOR" != "human" ]; then
+          if [ "$_MERGE_POLICY" = "manual" ] || [ "$_MERGE_ACTOR" = "agent:other" ]; then
+            _MERGE_SUBJECT=1
+          fi
+        fi
+        if [ "$_MERGE_SUBJECT" = "1" ]; then
+          _MERGE_CMD_ECHO=$(printf '%s' "$BASH_CMD" | tr '\n\t' '  ' \
+            | sed -E 's/(^|[^A-Za-z0-9_])([Tt][Oo][Kk][Ee][Nn]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Pp][Aa][Ss][Ss][Ww][Dd]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Aa][Pp][Ii][_-]?[Kk][Ee][Yy])([=:][[:space:]]*)[^[:space:]]+/\1\2\3<redacted>/g' \
+            | head -c 200)
+          case "$_MERGE_POLICY_SOURCE" in
+            provider-override:*)
+              _MERGE_POLICY_DETAIL="git.provider-overrides.${_MERGE_POLICY_SOURCE#provider-override:}.merge-policy"
+              ;;
+            project) _MERGE_POLICY_DETAIL="git.merge-policy" ;;
+            default) _MERGE_POLICY_DETAIL="default" ;;
+            *) _MERGE_POLICY_DETAIL="invalid" ;;
+          esac
+          if [ "$_MERGE_ENFORCEMENT" = "deny" ]; then
+            echo "ORCHESTRATOR_GUARD: merge denied by policy '$_MERGE_POLICY' (issue #783, spec SPEC-merge-policy-783)." >&2
+          else
+            echo "ORCHESTRATOR_GUARD: merge allowed by policy '$_MERGE_POLICY' (warn mode, issue #783, spec SPEC-merge-policy-783)." >&2
+          fi
+          echo "Actor: $_MERGE_ACTOR — detected merge path: $_MERGE_INTENT — $_MERGE_CMD_ECHO" >&2
+          echo "Policy source: $_MERGE_POLICY_SOURCE ($_MERGE_POLICY_DETAIL), enforcement: $_MERGE_ENFORCEMENT ($_MERGE_ENFORCEMENT_SOURCE)" >&2
+          echo "To proceed: set git.merge-enforcement to 'off', or have the human merge outside the agent harness (GitHub web UI or a plain terminal). \`git merge\` in the main chat stays blocked by the git-mutation gate; in strict-mode projects main-chat Bash stays blocked as well." >&2
+          if [ "$_MERGE_ENFORCEMENT" = "deny" ]; then
+            exit 2
+          fi
+        fi
+      fi
+    fi
   fi
 
   # -z "$AGENT_ID": strict-mode main-chat blocking applies ONLY to the

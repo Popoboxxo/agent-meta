@@ -138,6 +138,11 @@ _FALSE_DEFAULT_CONDITIONALS: frozenset[str] = frozenset({
     # (no native-tool guide) and no relay guide leaks into a shared artifact.
     "ASK_USER_TOOL_ENABLED",
     "ASK_USER_RELAY_ENABLED",
+    # Merge-policy render gate (issue #783, IC-5/AC-7): opt-in exactly like
+    # the other render states. An absent value must read INACTIVE so the
+    # {{#if MERGE_GATE_ENABLED}} block falls back to "" and a default project
+    # renders byte-identically.
+    "MERGE_GATE_ENABLED",
 }) | _MODEL_ROUTING_CONDITIONAL_FLAGS
 
 #: The four boolean topology flags as a static set. The strip helper builds
@@ -957,6 +962,9 @@ def strip_inactive_conditional_blocks(text: str, variables: dict) -> str:
     # Statically whitelisted so an unwired render keeps the sentinel (else)
     # branch instead of emitting both branches with sentinel literals.
     conditional_vars.update({"GIT_PAYLOAD_ATTRIBUTION"})
+    # #783: the merge-policy render gate must be strippable, default inactive
+    # via _FALSE_DEFAULT_CONDITIONALS, so a default render leaves no blank line.
+    conditional_vars.update({"MERGE_GATE_ENABLED"})
     conditional_vars.update({k for k in variables if k.startswith("SUBAGENT_PERMISSIONS_")})
     conditional_vars.update({k for k in variables if k.startswith("RELEASE_CHECKLIST_")})
     conditional_vars.update({k for k in variables if k.endswith("_SET")})

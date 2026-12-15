@@ -850,6 +850,10 @@ def classify(command: str, root: str) -> str:
             ask_eligible = False
             break
         if cmd != 'git':
+            # Merge intents on non-git commands (e.g. `gh pr merge`) are
+            # classified by the separate `merge-intent` primitive in
+            # hook_guard_policy.py (issue #783, IC-3/N11). This scan keeps its
+            # exact five-word output format; do not add a field here.
             all_git = False
             continue
         subcmd, git_args, config_values = parse_git(args)

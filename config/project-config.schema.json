@@ -2316,7 +2316,10 @@
       "additionalProperties": false
     },
     "git": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "Repository and branch conventions surfaced in the Admin UI 'Git' section. Values are the canonical source for the generated {{GIT_PLATFORM}}/{{GIT_REMOTE_URL}}/{{GIT_MAIN_BRANCH}} variables. Backward compatible: an explicit variables.GIT_* entry in project.yaml still wins over this section. branch-prefixes are stored/displayed but not yet consumed (follow-up: branch-guard wiring, see design doc).",
       "properties": {
         "platform": {
@@ -2361,6 +2364,53 @@
             }
           },
           "additionalProperties": false
+        },
+        "merge-policy": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "agent-allowed"
+          ],
+          "default": "manual",
+          "description": "Merge authority: who may merge into the main branch. 'manual' = only a human merges; 'agent-allowed' = agents may merge. Default 'manual' is the desired authority, not the current state. Precedence: provider-overrides.<provider>.merge-policy > git.merge-policy > default 'manual'. Forbidden combinations: 'agent-allowed' + 'warn' and 'agent-allowed' + 'deny'; those combinations make no sense because enforcement must be 'off' when agents are allowed to merge."
+        },
+        "merge-enforcement": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warn",
+            "deny"
+          ],
+          "default": "off",
+          "description": "Merge enforcement: whether the guard checks merge operations. 'off' = no check; 'warn' = report violations; 'deny' = block the merge. Default 'off'. Precedence: provider-overrides.<provider>.merge-enforcement > git.merge-enforcement > default 'off'. Forbidden combinations: 'agent-allowed' + 'warn' and 'agent-allowed' + 'deny'."
+        },
+        "provider-overrides": {
+          "type": "object",
+          "description": "Override git merge policy per provider. Keys are provider names (Claude, Codex, Gemini, Opencode, ...). Providers without an entry (or without a value set) inherit the global git.merge-policy / git.merge-enforcement. Resolution: provider override > project value > framework default ('manual' / 'off'). The guard check is driven by the provider's declared capabilities, not by provider names.",
+          "additionalProperties": {
+            "type": "object",
+            "description": "Per-provider merge policy overrides. Forbidden combinations: 'agent-allowed' + 'warn' and 'agent-allowed' + 'deny'.",
+            "properties": {
+              "merge-policy": {
+                "type": "string",
+                "enum": [
+                  "manual",
+                  "agent-allowed"
+                ],
+                "description": "Merge authority for this provider only. Same semantics as git.merge-policy. When unset, inherits the global value."
+              },
+              "merge-enforcement": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "warn",
+                  "deny"
+                ],
+                "description": "Merge enforcement for this provider only. Same semantics as git.merge-enforcement. When unset, inherits the global value."
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

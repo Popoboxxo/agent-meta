@@ -3054,3 +3054,193 @@ def test_ask_multi_statement_hard_verdict_wins_no_asked_audit(tmp_path):
     audit = project / ".claude" / "hooks" / ".guard-audit.log"
     if audit.exists():
         assert "decision=asked" not in audit.read_text(encoding="utf-8")
+
+
+# --- Issue #783: configurable merge-policy gate (IC-4) -------------------
+
+
+def _merge_project(
+    tmp_path, *, strict=False, policy="manual", enforcement="off", raw_yaml=None
+) -> Path:
+    """Scratch project carrying a git.merge-policy/merge-enforcement block."""
+    project = tmp_path / "merge-project"
+    cfg_dir = project / ".meta-config"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    if raw_yaml is not None:
+        (cfg_dir / "project.yaml").write_text(raw_yaml, encoding="utf-8")
+        return project
+    # Quote the enum values: YAML 1.1 parses an unquoted `off` as boolean
+    # False, while the schema enum value is the string "off".
+    (cfg_dir / "project.yaml").write_text(
+        "orchestrator:\n"
+        f"  strict: {'true' if strict else 'false'}\n"
+        "git:\n"
+        f'  merge-policy: "{policy}"\n'
+        f'  merge-enforcement: "{enforcement}"\n',
+        encoding="utf-8",
+    )
+    return project
+
+
+def _merge_payload(command: str, *, agent_id: Optional[str] = None) -> dict:
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+    if agent_id is not None:
+        payload["agent_id"] = agent_id
+    return payload
+
+
+def test_merge_gate_manual_off_keeps_git_sentinel_merge_allowed_and_silent(tmp_path):
+    project = _merge_project(tmp_path, policy="manual", enforcement="off")
+    r = _run_hook_at(_bash_payload("#agent-meta:agent=git\ngit merge origin/main"), project)
+    assert r.returncode == 0, r.stderr
+    assert r.stderr.strip() == ""
+
+
+def test_merge_gate_agent_allowed_off_keeps_git_sentinel_merge_allowed(tmp_path):
+    project = _merge_project(tmp_path, policy="agent-allowed", enforcement="off")
+    r = _run_hook_at(_bash_payload("#agent-meta:agent=git\ngit merge origin/main"), project)
+    assert r.returncode == 0, r.stderr
+    assert "merge denied" not in r.stderr
+
+
+def test_merge_gate_deny_blocks_git_sentinel_merge_with_contract_message(tmp_path):
+    project = _merge_project(tmp_path, policy="manual", enforcement="deny")
+    r = _run_hook_at(_bash_payload("#agent-meta:agent=git\ngit merge origin/main"), project)
+    assert r.returncode == 2
+    assert (
+        "ORCHESTRATOR_GUARD: merge denied by policy 'manual' "
+        "(issue #783, spec SPEC-merge-policy-783)." in r.stderr
+    )
+    assert "Actor: agent:git — detected merge path: git-merge — " in r.stderr
+    assert "Policy source: project (git.merge-policy), enforcement: deny (project)" in r.stderr
+    assert "To proceed: set git.merge-enforcement to 'off'" in r.stderr
+    assert "merge from the main chat" not in r.stderr
+
+
+def test_merge_gate_deny_beats_strict_mode_sentinel_exit(tmp_path):
+    project = _merge_project(tmp_path, strict=True, policy="manual", enforcement="deny")
+    r = _run_hook_at(_bash_payload("#agent-meta:agent=git\ngit merge origin/main"), project)
+    assert r.returncode == 2
+    assert "ORCHESTRATOR_GUARD: merge denied by policy 'manual'" in r.stderr
+    assert "STRICT MODE" not in r.stderr
+
+
+def test_merge_gate_warn_reports_same_information_and_continues(tmp_path):
+    project = _merge_project(tmp_path, policy="manual", enforcement="warn")
+    r = _run_hook_at(_bash_payload("#agent-meta:agent=git\ngit merge origin/main"), project)
+    assert r.returncode == 0, r.stderr
+    assert "ORCHESTRATOR_GUARD: merge allowed by policy 'manual' (warn mode" in r.stderr
+    assert "Actor: agent:git — detected merge path: git-merge — " in r.stderr
+    assert "Policy source: project (git.merge-policy), enforcement: warn (project)" in r.stderr
+
+
+def test_merge_gate_deny_blocks_gh_pr_merge_for_attributed_subagent(tmp_path):
+    project = _merge_project(tmp_path, policy="manual", enforcement="deny")
+    payload = _merge_payload("gh pr merge 42", agent_id="subagent-123")
+    r = _run_hook_at(payload, project)
+    assert r.returncode == 2
+    assert "ORCHESTRATOR_GUARD: merge denied by policy 'manual'" in r.stderr
+    assert "Actor: agent:other — detected merge path: pr-merge — " in r.stderr
+
+
+def test_merge_gate_deny_allows_unattributed_human_gh_pr_merge(tmp_path):
+    project = _merge_project(tmp_path, policy="manual", enforcement="deny")
+    r = _run_hook_at(_merge_payload("gh pr merge 42"), project)
+    assert r.returncode == 0, r.stderr
+    assert "merge denied" not in r.stderr
+
+
+def test_merge_gate_deny_treats_discarded_sentinel_as_agent_other(tmp_path):
+    hook = _rendered_guard(tmp_path, "true")
+    project = _merge_project(tmp_path, policy="manual", enforcement="deny")
+    payload = _merge_payload("#agent-meta:agent=git\ngit merge origin/main")
+    payload["cwd"] = project.as_posix()
+    r = _run_rendered(hook, payload)
+    assert r.returncode == 2
+    assert "ORCHESTRATOR_GUARD: merge denied by policy 'manual'" in r.stderr
+    assert "Actor: agent:other — detected merge path: git-merge — " in r.stderr
+
+
+def test_merge_gate_unreadable_enforcement_warns_and_does_not_deny(tmp_path):
+    project = _merge_project(
+        tmp_path,
+        raw_yaml="orchestrator:\n  strict: false\ngit: [unclosed\n",
+    )
+    r = _run_hook_at(_bash_payload("#agent-meta:agent=git\ngit merge origin/main"), project)
+    assert r.returncode == 0, r.stderr
+    assert "merge enforcement disabled" in r.stderr
+    assert "merge denied" not in r.stderr
+
+
+def test_merge_gate_incompatible_policy_warns_and_does_not_deny(tmp_path):
+    project = _merge_project(tmp_path, policy="agent-allowed", enforcement="deny")
+    r = _run_hook_at(_bash_payload("#agent-meta:agent=git\ngit merge origin/main"), project)
+    assert r.returncode == 0, r.stderr
+    assert "merge enforcement disabled" in r.stderr
+    assert "merge denied" not in r.stderr
+
+
+def test_merge_gate_merge_intent_crash_warns_and_skips_classification(tmp_path):
+    hook = _rendered_guard(tmp_path, "false")
+    module = tmp_path / "rendered-hooks" / "lib" / "hook_guard_policy.py"
+    source = module.read_text(encoding="utf-8")
+    needle = (
+        "def _merge_intent(argv: list[str], stdin: str) -> int:\n"
+        "    if len(argv) != 1:\n"
+        "        return 1"
+    )
+    assert needle in source
+    module.write_text(
+        source.replace(
+            needle,
+            "def _merge_intent(argv: list[str], stdin: str) -> int:\n"
+            "    return 3\n"
+            "    if len(argv) != 1:\n"
+            "        return 1",
+        ),
+        encoding="utf-8",
+    )
+    project = _merge_project(tmp_path, policy="manual", enforcement="deny")
+    payload = _merge_payload("#agent-meta:agent=git\ngit merge origin/main")
+    payload["cwd"] = project.as_posix()
+    r = _run_rendered(hook, payload)
+    assert r.returncode == 0, r.stderr
+    assert (
+        "ORCHESTRATOR_GUARD: merge-intent check produced no result; "
+        "merge classification skipped." in r.stderr
+    )
+    assert "merge denied" not in r.stderr
+
+
+def test_merge_gate_message_redacts_secrets_and_caps_command_echo(tmp_path):
+    project = _merge_project(tmp_path, policy="manual", enforcement="deny")
+    cmd = (
+        "#agent-meta:agent=git\n"
+        "git merge origin/main token=placeholder_secret_value " + ("x" * 300)
+    )
+    r = _run_hook_at(_bash_payload(cmd), project)
+    assert r.returncode == 2
+    assert "placeholder_secret_value" not in r.stderr
+    assert "token=<redacted>" in r.stderr
+    actor_lines = [ln for ln in r.stderr.splitlines() if ln.startswith("Actor: ")]
+    assert len(actor_lines) == 1
+    prefix = "Actor: agent:git — detected merge path: git-merge — "
+    assert len(actor_lines[0]) <= len(prefix) + 200
+
+
+def test_merge_gate_does_not_disturb_destructive_ask_path(tmp_path):
+    project = tmp_path / "ask-merge"
+    (project / ".meta-config").mkdir(parents=True)
+    (project / ".meta-config" / "project.yaml").write_text(
+        "orchestrator:\n"
+        "  strict: false\n"
+        "  destructive-ask:\n"
+        "    enabled: true\n"
+        "git:\n"
+        '  merge-policy: "manual"\n'
+        '  merge-enforcement: "deny"\n',
+        encoding="utf-8",
+    )
+    r = _run_hook_at(_bash_payload("git branch -D x"), project, _ask_env())
+    assert r.returncode == 0
+    assert _decision(r) == "ask"

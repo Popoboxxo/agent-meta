@@ -42,6 +42,11 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     "CONTEXT_FILE", "SKILLS_DIR", "PENDING_TASKS_FILE", "FILE_BASED_AGENTS",
     # Git / platform
     "GIT_PLATFORM", "GIT_REMOTE_URL", "GIT_REMOTE_URL_SET", "COMMIT_TRAILERS", "COMMIT_TRAILERS_SET", "GIT_MAIN_BRANCH",
+    # Merge policy (issue #783, IC-5/IC-10): rendered block/notice/mode/
+    # enforcement/gate from build_variables, claim from agent_sync
+    # _build_provider_vars (capability-gated).
+    "MERGE_POLICY_BLOCK", "MERGE_POLICY_NOTICE", "MERGE_POLICY_MODE",
+    "MERGE_ENFORCEMENT", "MERGE_GATE_ENABLED", "MERGE_GATE_CLAIM",
     # Requirements
     "REQ_CATEGORIES", "REQ_CATEGORIES_LIST", "REQUIREMENTS_DOC_REF",
     # Knowledge Domain

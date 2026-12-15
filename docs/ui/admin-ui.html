@@ -8124,6 +8124,9 @@ async function viewProjectGit() {
   const git = (data.git && typeof data.git === "object") ? clone(data.git) : {};
   const prefixes = (git["branch-prefixes"] && typeof git["branch-prefixes"] === "object")
     ? clone(git["branch-prefixes"]) : {};
+  const providerOverrides = (git["provider-overrides"] && typeof git["provider-overrides"] === "object")
+    ? clone(git["provider-overrides"]) : {};
+  const activeProviders = Array.isArray(data["ai-providers"]) ? data["ai-providers"] : [];
 
   const status = el("p", {
     id: "git-status", class: "muted", role: "status", "aria-live": "polite",
@@ -8141,6 +8144,11 @@ async function viewProjectGit() {
         chore: prefixes.chore || "chore/",
       },
     };
+    // Default invariant (#783, IC-7): unset merge fields are never written —
+    // no silent materialisation of manual/off into project.yaml.
+    if (git["merge-policy"]) out["merge-policy"] = git["merge-policy"];
+    if (git["merge-enforcement"]) out["merge-enforcement"] = git["merge-enforcement"];
+    if (Object.keys(providerOverrides).length > 0) out["provider-overrides"] = providerOverrides;
     try { await saveProjectSection("git", out, status); }
     catch { /* toast + inline status are surfaced by saveProjectSection */ }
   } }, ["Save"]);
@@ -8189,6 +8197,122 @@ async function viewProjectGit() {
     }));
   }
   wrap.appendChild(prefixPanel);
+
+  // ── Merge policy (#783, IC-7) ─────────────────────────────────────────────
+  const mergePanel = el("div", { class: "panel" });
+  mergePanel.appendChild(el("h2", {}, ["Merge Policy"]));
+  mergePanel.appendChild(el("p", { class: "muted" }, [
+    "Merge authority and enforcement (issue #783). Resolution: provider override > project > " +
+    "default. Leave a field at its unset option to keep the key out of project.yaml.",
+  ]));
+
+  const policySourceEl = el("p", { id: "git-merge-policy-source", class: "muted" }, []);
+  const enforcementSourceEl = el("p", { id: "git-merge-enforcement-source", class: "muted" }, []);
+
+  function mergeSelectEl(id, options, labels, value, onChange) {
+    const sel = el("select", { id, class: "select" });
+    for (const opt of options) {
+      const o = el("option", { value: opt }, [labels[opt] || opt || "—"]);
+      if ((value || "") === opt) o.setAttribute("selected", "");
+      sel.appendChild(o);
+    }
+    sel.addEventListener("change", () => onChange(sel.value));
+    return sel;
+  }
+
+  mergePanel.appendChild(a11yField({
+    id: "git-merge-policy",
+    label: "Merge policy",
+    help: "manual = only the human merges (agent merges are denied); agent-allowed = the `git` role merges an approved PR under DC-8",
+    control: mergeSelectEl(
+      "git-merge-policy",
+      ["", "manual", "agent-allowed"],
+      { "": "(unset — framework default: manual)", manual: "manual", "agent-allowed": "agent-allowed" },
+      git["merge-policy"] || "",
+      v => {
+        if (v) git["merge-policy"] = v; else delete git["merge-policy"];
+        updateMergeSources();
+      }
+    ),
+  }));
+  mergePanel.appendChild(policySourceEl);
+
+  mergePanel.appendChild(a11yField({
+    id: "git-merge-enforcement",
+    label: "Merge enforcement",
+    help: "off = documentation only (today's behaviour); warn = agent merges are reported; deny = the orchestrator guard blocks agent merge commands",
+    control: mergeSelectEl(
+      "git-merge-enforcement",
+      ["", "off", "warn", "deny"],
+      { "": "(unset — framework default: off)", off: "off", warn: "warn", deny: "deny" },
+      git["merge-enforcement"] || "",
+      v => {
+        if (v) git["merge-enforcement"] = v; else delete git["merge-enforcement"];
+        updateMergeSources();
+      }
+    ),
+  }));
+  mergePanel.appendChild(enforcementSourceEl);
+  wrap.appendChild(mergePanel);
+
+  // ── Merge policy provider overrides ───────────────────────────────────────
+  const mergeOverridePanel = el("div", { class: "panel", id: "git-merge-policy-provider-override" });
+  mergeOverridePanel.appendChild(el("h2", {}, ["Merge Policy Provider Overrides"]));
+  mergeOverridePanel.appendChild(el("p", { class: "field-help" }, [
+    "Precedence: provider override > project > default",
+  ]));
+  mergeOverridePanel.appendChild(el("p", { class: "muted" }, [
+    "Override merge-policy for a single provider. Leave at “(inherit project value)” to use the project value above.",
+  ]));
+
+  const providerSourceEls = {};
+  for (const prov of activeProviders) {
+    const provEntry = (providerOverrides[prov] && typeof providerOverrides[prov] === "object")
+      ? providerOverrides[prov] : {};
+    const provFieldId = `git-merge-policy-provider-override-${prov}`;
+    const sourceEl = el("p", { id: `${provFieldId}-source`, class: "muted" }, []);
+    providerSourceEls[prov] = sourceEl;
+    const field = el("div", { class: "field" });
+    field.appendChild(el("label", { for: provFieldId, class: "field-label" }, [prov]));
+    field.appendChild(mergeSelectEl(
+      provFieldId,
+      ["", "manual", "agent-allowed"],
+      { "": "(inherit project value)", manual: "manual", "agent-allowed": "agent-allowed" },
+      provEntry["merge-policy"] || "",
+      v => {
+        setProviderKey(providerOverrides, prov, "merge-policy", v);
+        updateMergeSources();
+      }
+    ));
+    field.appendChild(sourceEl);
+    mergeOverridePanel.appendChild(field);
+  }
+  if (activeProviders.length === 0) {
+    mergeOverridePanel.appendChild(el("p", { class: "empty" }, [
+      "No active providers configured — set ai-providers first."
+    ]));
+  }
+  wrap.appendChild(mergeOverridePanel);
+
+  function resolveMergeField(field, fallback, prov) {
+    const entry = prov && providerOverrides[prov] && typeof providerOverrides[prov] === "object"
+      ? providerOverrides[prov] : null;
+    if (entry && entry[field]) return { value: entry[field], source: `provider-override:${prov}` };
+    if (git[field]) return { value: git[field], source: "project" };
+    return { value: fallback, source: "default" };
+  }
+
+  function updateMergeSources() {
+    const pol = resolveMergeField("merge-policy", "manual", null);
+    policySourceEl.textContent = `Resolved value: ${pol.value} — source: ${pol.source}`;
+    const enf = resolveMergeField("merge-enforcement", "off", null);
+    enforcementSourceEl.textContent = `Resolved value: ${enf.value} — source: ${enf.source}`;
+    for (const [prov, sourceEl] of Object.entries(providerSourceEls)) {
+      const provPol = resolveMergeField("merge-policy", "manual", prov);
+      sourceEl.textContent = `Resolved for ${prov}: ${provPol.value} — source: ${provPol.source}`;
+    }
+  }
+  updateMergeSources();
 
   // ── Save ─────────────────────────────────────────────────────────────────
   wrap.appendChild(el("div", { class: "btn-row" }, [saveBtn]));

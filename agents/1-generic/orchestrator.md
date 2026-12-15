@@ -309,6 +309,12 @@ End your run with this report as your final message (via the harness hand-back t
 {{#if ROLE_GIT_ACTIVE}}
 **Merge (#1172):** Merges freigegebener PRs werden vom Main Chat direkt an `git` dispatched; der Pfad vom Orchestrator zum `git`-Agenten wurde 2026-11-06 vom Auto-Mode-Classifier als „Merge Without Review" blockiert (Ursache außerhalb des Repos, nicht reproduziert); Pfad bleibt Fallback, Verweis auf #783.
 {{/if}}
+{{#if MERGE_GATE_ENABLED}}
+{{MERGE_POLICY_BLOCK}}
+Merge gate: {{MERGE_GATE_CLAIM}}.
+
+{{MERGE_POLICY_NOTICE}}
+{{/if}}
 
 Artifact pattern for output >200 lines: subagent writes to an artifact directory (`<handoff_id>-<type>.md`), returns only the reference.
 

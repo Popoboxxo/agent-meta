@@ -6,10 +6,15 @@ grammar, global-option walk, RCE config keys and destructive spellings). This
 module is a first extraction: it classifies a single command string and is
 importable/testable without a subprocess. The shell guards are not rewired to
 it yet -- that is migration step 1/3 and stays outside this bundle.
+
+Issue #783 (IC-3) mirrors the deployed ``merge-intent`` primitive here
+(``classify_merge_intent``) so the non-deployed kernel reports the same merge
+class as ``hook_guard_policy.py`` and does not fall behind.
 """
 from __future__ import annotations
 
 import os
+import re
 import shlex
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
@@ -76,6 +81,13 @@ BRANCH_LIST_FLAGS = {
     "--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged",
     "--points-at", "-a", "--all", "-r", "--remotes", "--show-current",
 }
+MERGE_INTENT_RANK = {
+    "none": 0,
+    "git-merge": 1,
+    "pr-merge": 2,
+    "api-merge": 3,
+}
+_MAX_SUBST_DEPTH = 8
 
 
 @dataclass(frozen=True)
@@ -305,3 +317,210 @@ def classify_git(command: Optional[str]) -> GitClass:
         )
         return GitClass("mutation", "narrow" if narrow else "broad", subcmd)
     return GitClass("none", "narrow", subcmd)
+
+
+def _skip_quoted(text: str, index: int, quote: str) -> int:
+    """Return the index after the closing quote (or len(text))."""
+    n = len(text)
+    while index < n:
+        c = text[index]
+        if c == "\\" and quote == '"' and index + 1 < n:
+            index += 2
+            continue
+        if c == quote:
+            return index + 1
+        index += 1
+    return n
+
+
+def _command_substitutions(text: str) -> List[str]:
+    """Extract ``$(...)`` and backtick command substitution bodies."""
+    out = []
+    i, n = 0, len(text)
+    quote = None
+    while i < n:
+        c = text[i]
+        if quote == "'":
+            if c == "'":
+                quote = None
+            i += 1
+            continue
+        if c == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if quote == '"':
+            if c == '"':
+                quote = None
+                i += 1
+                continue
+        elif c in ("'", '"'):
+            quote = c
+            i += 1
+            continue
+        if c == "`":
+            j = i + 1
+            while j < n and text[j] != "`":
+                j += 2 if text[j] == "\\" else 1
+            out.append(text[i + 1:j])
+            i = j + 1
+            continue
+        if c == "$" and text[i + 1:i + 2] == "(":
+            depth = 1
+            j = i + 2
+            while j < n:
+                ch = text[j]
+                if ch == "\\":
+                    j += 2
+                    continue
+                if ch in ("'", '"'):
+                    j = _skip_quoted(text, j + 1, ch)
+                    continue
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            out.append(text[i + 2:j])
+            i = j + 1
+            continue
+        i += 1
+    return out
+
+
+def _split_merge_statements(text: str, depth: int = 0) -> List[str]:
+    """Split into simple statements at unquoted shell operators/newlines."""
+    statements = []
+    buf: List[str] = []
+    quote = None
+    i, n = 0, len(text)
+    word_start = True
+
+    def flush():
+        stmt = "".join(buf).strip()
+        del buf[:]
+        if not stmt:
+            return
+        statements.append(stmt)
+        if depth < _MAX_SUBST_DEPTH:
+            for inner in _command_substitutions(stmt):
+                statements.extend(_split_merge_statements(inner, depth + 1))
+
+    while i < n:
+        c = text[i]
+        if quote is not None:
+            buf.append(c)
+            if c == "\\" and quote == '"' and i + 1 < n:
+                buf.append(text[i + 1])
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+            buf.append(c)
+            word_start = False
+            i += 1
+            continue
+        if c == "\\" and i + 1 < n:
+            buf.append(text[i:i + 2])
+            word_start = False
+            i += 2
+            continue
+        if c == "#" and word_start:
+            newline = text.find("\n", i)
+            if newline < 0:
+                break
+            i = newline
+            continue
+        if c in ";&|\n":
+            flush()
+            if c in "&|" and i + 1 < n and text[i + 1] == c:
+                i += 2
+            else:
+                i += 1
+            word_start = True
+            continue
+        buf.append(c)
+        word_start = c.isspace() or c == "("
+        i += 1
+    flush()
+    return statements
+
+
+def _merge_tokens(statement: str):
+    """Tokens for one statement; None when quotes are unbalanced."""
+    try:
+        lex = shlex.shlex(statement, posix=True, punctuation_chars="()")
+        lex.whitespace_split = True
+        lex.commenters = ""
+        return list(lex)
+    except ValueError:
+        return None
+
+
+def _is_pr_merge(args: List[str]) -> bool:
+    # Same adjacency rule as the deployed merge-intent primitive and
+    # hook_lifecycle_event.is_pr_merge: `pr` and `merge` adjacent after `gh`.
+    return any(
+        token == "pr" and args[index + 1] == "merge"
+        for index, token in enumerate(args[:-1])
+    )
+
+
+def _is_pull_merge_path(token: str) -> bool:
+    path = token.split("?", 1)[0].rstrip("/")
+    return re.search(r"/pulls/[^/]+/merge$", path) is not None
+
+
+def _is_api_merge(args: List[str]) -> bool:
+    if "api" not in args:
+        return False
+    has_put = False
+    for token in args:
+        upper = token.upper()
+        if upper == "PUT":
+            has_put = True
+        elif upper.startswith("--METHOD=") and upper.split("=", 1)[1] == "PUT":
+            has_put = True
+        elif upper.startswith("-X") and upper[2:] == "PUT":
+            has_put = True
+    return has_put and any(_is_pull_merge_path(token) for token in args)
+
+
+def _stronger_intent(current: str, candidate: str) -> str:
+    if MERGE_INTENT_RANK[candidate] > MERGE_INTENT_RANK[current]:
+        return candidate
+    return current
+
+
+def classify_merge_intent(command: Optional[str]) -> str:
+    """Classify a shell command as none/git-merge/pr-merge/api-merge.
+
+    Mirrors ``hook_guard_policy.py`` ``merge-intent`` (issue #783, IC-3).
+    """
+    if not command or not isinstance(command, str):
+        return "none"
+    intent = "none"
+    for statement in _split_merge_statements(command):
+        toks = _merge_tokens(statement)
+        if toks is None:
+            continue
+        start = command_start(toks)
+        if start >= len(toks):
+            continue
+        cmd = os.path.basename(toks[start])
+        args = toks[start + 1:]
+        if cmd == "git":
+            subcmd, _args, _config = parse_git(args)
+            if subcmd == "merge":
+                intent = _stronger_intent(intent, "git-merge")
+        elif cmd == "gh":
+            if _is_pr_merge(args):
+                intent = _stronger_intent(intent, "pr-merge")
+            elif _is_api_merge(args):
+                intent = _stronger_intent(intent, "api-merge")
+    return intent
