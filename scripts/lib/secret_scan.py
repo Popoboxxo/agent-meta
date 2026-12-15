@@ -286,7 +286,11 @@ def _hook_body(
         "# AGENT_META_SECRET_SCAN_SKIP=1 -- both are Convention boundaries only.\n"
         "set -u\n"
         '[ "${AGENT_META_SECRET_SCAN_SKIP:-0}" = "1" ] && exit 0\n'
-        'ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0\n'
+        'ROOT=$(git rev-parse --show-toplevel 2>/dev/null)\n'
+        'if [ -z "$ROOT" ]; then\n'
+        '  echo "secret-scan: cannot resolve git repository root; commit blocked" >&2\n'
+        "  exit 1\n"
+        "fi\n"
         f"PY={_sh_quote(python_executable)}\n"
         'if [ ! -x "$PY" ]; then PY=$(command -v python3 2>/dev/null || true); fi\n'
         'if [ -z "$PY" ]; then\n'

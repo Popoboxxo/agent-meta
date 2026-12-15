@@ -670,6 +670,11 @@ block_write() {
     echo "  target:    $target (relative to an unknown directory)" >&2
     echo "  reason:    a cd/pushd/popd to a computed path ('\$VAR', 'cd -', popd) hides where it lands (#1151)." >&2
     echo "  repair:    use a literal directory or an absolute target inside $REPO_ROOT" >&2
+  elif [ "$reason" = "unresolved-target" ]; then
+    echo "REPO_CONTAINMENT: write target contains an unresolved shell variable (prison mode)." >&2
+    echo "  target:    $target" >&2
+    echo "  reason:    the hook cannot resolve a '\$VAR' write target (#1592)." >&2
+    echo "  repair:    use a literal target or an absolute path inside $REPO_ROOT" >&2
   elif [ "$reason" = "protected" ]; then
     echo "REPO_CONTAINMENT: write target is inside a protected path (prison mode)." >&2
     echo "  target:    $absolute" >&2
@@ -763,6 +768,12 @@ if [ "$TOOL_NAME" = "Bash" ]; then
       if [ "${candidate:0:1}" = $'\x01' ]; then
         BLOCKED_TARGET="${candidate:1}"
         BLOCKED_REASON="cwd-unknown"
+        break
+      fi
+      # Target with an unresolved shell variable (fail-closed, #1592).
+      if [ "${candidate:0:1}" = $'\x02' ]; then
+        BLOCKED_TARGET="${candidate:1}"
+        BLOCKED_REASON="unresolved-target"
         break
       fi
       case "$(containment_verdict "$candidate")" in

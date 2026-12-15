@@ -583,6 +583,17 @@
 - **Optional `cwd` for stdio MCP servers (#814).** A catalog `connection.cwd` is now emitted for the formats whose stdio schema carries the new `cwd-capable` trait (`opencode-json`/`-v2`, `claude-settings`, `kimi-json`, `zcode-json`); every other format drops the key instead of risking a strict-schema rejection of the whole server entry. `--validate` gains three WARNINGs that make the silent-drop holes visible: a dropped `connection.cwd` naming server and format(s), an unsupported `connection` key, and an entry whose host config is written by an external tool (`config-generated-by`, e.g. `projectatlas init`).
 
 ### Fixed
+- **Security hardening cluster (#1592).** Write/delete sinks in
+  `scripts/lib/context.py`, `deactivation.py` and `sync_pipeline.py` stay inside the
+  project root and fail closed on absolute paths, `..` components and symlink
+  escapes; generated `env.sh`/`env.ps1` quote values, descriptions and variable names
+  against shell/PowerShell injection; the admin server bounds POST/PUT request bodies
+  (413/400) and preserves fail-closed token handling; `viz-report.py` static asset
+  resolution and the admin-UI markdown renderer reject traversal and escape
+  event-derived HTML; the repo-containment shell detector, kernel `git_gate`,
+  secret-scan pre-commit hook and `consistency-check --changed` fail closed on
+  unresolved/chained commands or git errors. Rebaseline: 4 hook renders (Claude +
+  Gemini) and the AC-T4 `ac01-baseline` fixture digest.
 - **Minimal config no longer ships unresolved metadata placeholders (#1517).** A minimal
   hand-written `project.yaml` (one provider, two roles, no optional variables) rendered
   `{{PLATFORM}}`, `{{BUILD_COMMAND}}`, `{{DEV_STACK_RELOAD}}`, `{{ENTRY_POINT_PATTERN}}` and

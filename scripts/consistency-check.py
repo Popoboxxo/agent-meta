@@ -127,27 +127,56 @@ def _tmp_sink_env(root: Path) -> dict | None:
         ) from exc
 
 
-def get_changed_files(root: Path) -> set[str]:
-    """Return set of files changed vs HEAD (staged + unstaged + untracked agents/commands)."""
-    changed: set[str] = set()
+class GitError(RuntimeError):
+    """Git failed while discovering changed files (fail-closed, #1592)."""
+
+
+def _git_run(root: Path, argv: list[str], env: dict | None) -> subprocess.CompletedProcess:
     try:
-        # Tracked changes vs HEAD
-        for flag in [["git", "diff", "--name-only", "HEAD"],
-                     ["git", "diff", "--name-only", "--cached"]]:
-            r = subprocess.run(flag, cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,  # noqa: PLW1510
-                               env=_tmp_sink_env(root))
-            if r.returncode == 0:
-                changed.update(l.strip() for l in r.stdout.splitlines() if l.strip())
-        # Untracked new files (agents + commands only)
-        r = subprocess.run(  # noqa: PLW1510
-            ["git", "ls-files", "--others", "--exclude-standard", "agents/", "commands/"],
-            cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
-            env=_tmp_sink_env(root),
+        return subprocess.run(
+            argv, cwd=str(root), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=10,
+            env=env if env is not None else _tmp_sink_env(root),
         )
-        if r.returncode == 0:
-            changed.update(l.strip() for l in r.stdout.splitlines() if l.strip())
-    except (OSError, subprocess.SubprocessError):
-        pass
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise GitError(f"{' '.join(argv)} failed: {exc}") from exc
+
+
+def get_changed_files(root: Path) -> set[str]:
+    """Return set of files changed vs HEAD (staged + unstaged + untracked agents/commands).
+
+    Raises :class:`GitError` on git failure instead of reporting an empty
+    change set (fail-closed for ``--changed``, #1592).
+    """
+    env = _tmp_sink_env(root)
+    probe = _git_run(root, ["git", "rev-parse", "--is-inside-work-tree"], env)
+    if probe.returncode != 0 or probe.stdout.strip() != "true":
+        detail = probe.stderr.strip() or f"exit {probe.returncode}"
+        raise GitError(f"cannot determine git work tree: {detail}")
+
+    changed: set[str] = set()
+    head = _git_run(root, ["git", "rev-parse", "--verify", "--quiet", "HEAD"], env)
+    if head.returncode not in (0, 1):
+        detail = head.stderr.strip() or f"exit {head.returncode}"
+        raise GitError(f"cannot resolve HEAD: {detail}")
+
+    diff_cmds = [["git", "diff", "--name-only", "--cached"]]
+    if head.returncode == 0:
+        diff_cmds.insert(0, ["git", "diff", "--name-only", "HEAD"])
+    for argv in diff_cmds:
+        r = _git_run(root, argv, env)
+        if r.returncode != 0:
+            detail = r.stderr.strip() or f"exit {r.returncode}"
+            raise GitError(f"{' '.join(argv)} failed: {detail}")
+        changed.update(l.strip() for l in r.stdout.splitlines() if l.strip())
+
+    # Untracked new files (agents + commands only)
+    argv = ["git", "ls-files", "--others", "--exclude-standard", "agents/", "commands/"]
+    r = _git_run(root, argv, env)
+    if r.returncode != 0:
+        detail = r.stderr.strip() or f"exit {r.returncode}"
+        raise GitError(f"{' '.join(argv)} failed: {detail}")
+    changed.update(l.strip() for l in r.stdout.splitlines() if l.strip())
     return changed
 
 
@@ -548,6 +577,12 @@ def main() -> int:
             print(json.dumps({"error": "tmp-sink.pin-unavailable", "detail": exc.message}))
         else:
             print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except GitError as exc:
+        if args.json:
+            print(json.dumps({"error": "git.failed", "detail": str(exc)}))
+        else:
+            print(f"error: git.failed: {exc}", file=sys.stderr)
         return 2
 
     if args.json:

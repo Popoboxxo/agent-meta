@@ -754,6 +754,19 @@ _VERSION_BUMP_REBASELINE_KEYS = frozenset({
     "ZCode/AGENTS.md",
 })
 
+#: The #1592 security-cluster rebaseline: ``repo-containment-impl.sh`` and
+#: ``lib/hook_containment_shell.py`` changed, so their two renders per
+#: hook-capable provider were re-pinned. The viz-log.sh pins above are still
+#: not part of it. Reason: ``.meta-config/rebaseline-log.jsonl`` entry
+#: "#1592 security cluster: hook containment and gate changes re-pin changed
+#: hook renders".
+_SECURITY_1592_REBASELINE_KEYS = frozenset({
+    "Claude/.claude/hooks/lib/hook_containment_shell.py",
+    "Claude/.claude/hooks/repo-containment-impl.sh",
+    "Gemini/.agents/hooks/lib/hook_containment_shell.py",
+    "Gemini/.agents/hooks/repo-containment-impl.sh",
+})
+
 
 def _expected_baseline_delta(expected, current: dict, head: dict) -> tuple:
     """``(added, removed)`` line counts a rebaseline of *expected* keys produces.
@@ -780,8 +793,8 @@ def test_t9_rebaseline_scope():
     """AC-1479.3: header corrected, artefact skipped, viz-log pin unmoved.
 
     Any uncommitted manifest diff must be exactly the documented #1530/#1533
-    hook rebaseline (``_BATCH_REBASELINE_KEYS``); the two viz-log.sh hashes
-    stay at their pinned value.
+    hook rebaseline (``_BATCH_REBASELINE_KEYS``) or one of the later documented
+    rebaseline sets; the two viz-log.sh hashes stay at their pinned value.
     """
     header = (REPO_ROOT / "hooks" / "1-generic" / "viz-log.sh").read_text(
         encoding="utf-8").splitlines()[:18]
@@ -827,6 +840,7 @@ def test_t9_rebaseline_scope():
             _BATCH_REBASELINE_KEYS
             | _PROVIDER_ISOLATION_REBASELINE_KEYS
             | _VERSION_BUMP_REBASELINE_KEYS
+            | _SECURITY_1592_REBASELINE_KEYS
         )
         expected_keys = {
             key for key in documented

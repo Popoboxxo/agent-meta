@@ -67,11 +67,15 @@ def main(argv: list[str], stdin: str) -> int:
     KNOWN_VARS = {"HOME": HOME, "AM_PROJECT_DIR": os.environ.get("AM_PROJECT_DIR")}
 
 
+    VAR_REF = re.compile(r"\$(?:\{|[A-Za-z_0-9@*#?$!-])")
+
+
     def expand_home(target):
         # '~', '~/x', '~user/x', '$HOME/x' and '${HOME}/x' name a real place
         # outside the repo (#1151 F6-06: they used to be skipped as literal text
         # or as a '$' variable); $AM_PROJECT_DIR is expanded from the hook
-        # environment the same way. Any other '$VAR' stays unresolved (known gap).
+        # environment the same way. Other '$VAR' targets stay unresolved and
+        # are reported as UNRESOLVED_TARGET (fail-closed, #1592).
         if target.startswith("~"):
             return os.path.expanduser(target)
         for name, value in KNOWN_VARS.items():
@@ -83,13 +87,16 @@ def main(argv: list[str], stdin: str) -> int:
         return target
 
 
+    def is_unresolved(target):
+        return bool(VAR_REF.search(target))
+
+
     def is_skippable(target):
         target = expand_home(target)
         return (
             not target
             or target == "-"
             or target.startswith("&")
-            or target.startswith("$")
             or is_dev_target(target)
         )
 
@@ -293,6 +300,7 @@ def main(argv: list[str], stdin: str) -> int:
 
 
     UNRESOLVED_CWD = "\x01"  # marks a relative target under an unknown directory
+    UNRESOLVED_TARGET = "\x02"  # marks a target with an unresolved shell variable
 
 
     def cd_destination(args, cwds):
@@ -405,7 +413,10 @@ def main(argv: list[str], stdin: str) -> int:
             elif positionals:
                 found.append(positionals[-1])
         elif cmd == "mv":
-            positionals, _target_dir = split_flags(args)
+            positionals, target_dir = split_flags(args)
+            if target_dir is not None:
+                if not is_skippable(target_dir):
+                    found.append(target_dir)
             found.extend(positionals)
         elif cmd == "dd":
             for arg in args:
@@ -426,6 +437,9 @@ def main(argv: list[str], stdin: str) -> int:
     def judge(found, cwds):
         for target in found:
             target = expand_home(target)
+            if is_unresolved(target):
+                targets.append(UNRESOLVED_TARGET + target)
+                continue
             if os.path.isabs(target):
                 targets.append(target)
                 continue

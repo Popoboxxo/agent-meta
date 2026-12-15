@@ -837,3 +837,20 @@ def safe_path(base: Path, *parts: str) -> Path:
             f"Resolved path: {path}, base: {base_resolved}"
         )
     return path
+
+
+def safe_delete_path(base: Path, *parts: str) -> Path:
+    """Resolve a destructive target strictly inside *base*.
+
+    Same containment check as :func:`safe_path` (rejects absolute paths,
+    ``..`` components and symlink escapes), and additionally refuses the base
+    root itself so a recursive delete can never remove the whole project.
+    Raises ValueError on any containment violation.
+    """
+    path = safe_path(base, *parts)
+    base_resolved = base.resolve()
+    if path == base_resolved:
+        raise ValueError(
+            f"Refusing to delete project root: {path}"
+        )
+    return path

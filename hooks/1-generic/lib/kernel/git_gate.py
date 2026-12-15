@@ -298,11 +298,12 @@ def is_mutation(subcmd, args) -> bool:
     return False
 
 
-def classify_git(command: Optional[str]) -> GitClass:
-    """Classify a shell command string as none/mutation/destructive."""
-    if not command or not isinstance(command, str):
-        return _NONE
-    toks = tokens_of(command)
+_CATEGORY_RANK = {"none": 0, "mutation": 1, "destructive": 2}
+_SCOPE_RANK = {"narrow": 0, "broad": 1}
+
+
+def _classify_statement(statement: str) -> GitClass:
+    toks = tokens_of(statement)
     start = command_start(toks)
     if start >= len(toks) or os.path.basename(toks[start]) != "git":
         return _NONE
@@ -317,6 +318,19 @@ def classify_git(command: Optional[str]) -> GitClass:
         )
         return GitClass("mutation", "narrow" if narrow else "broad", subcmd)
     return GitClass("none", "narrow", subcmd)
+
+
+def classify_git(command: Optional[str]) -> GitClass:
+    """Classify every git command in a shell string (fail-closed max)."""
+    if not command or not isinstance(command, str):
+        return _NONE
+    best = _NONE
+    for statement in _split_merge_statements(command):
+        result = _classify_statement(statement)
+        if ((_CATEGORY_RANK[result.category], _SCOPE_RANK[result.scope])
+                > (_CATEGORY_RANK[best.category], _SCOPE_RANK[best.scope])):
+            best = result
+    return best
 
 
 def _skip_quoted(text: str, index: int, quote: str) -> int:

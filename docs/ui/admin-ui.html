@@ -13048,10 +13048,21 @@ init();
     "live": "super_admin-live_events"
   };
 
-  // Convert markdown-lite to HTML
+  // Escape all dynamic text before any HTML is produced.
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  // Convert markdown-lite to HTML: input is escaped first, only <p>, <strong>
+  // and <code> are emitted (no raw HTML, links or event-handler attributes).
   function mdToHtml(md) {
     if(!md) return "";
-    return md.split('\\n\\n').map(p => `<p>${p}</p>`).join('');
+    const inline = (text) => escapeHtml(text)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+    return String(md).split(/\n{2,}/).map(p => `<p>${inline(p)}</p>`).join('');
   }
 
   let helpTimeout = null;

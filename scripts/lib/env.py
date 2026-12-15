@@ -7,6 +7,7 @@ Public interface:
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 ENV_DIR = ".meta-config"
@@ -14,6 +15,31 @@ SET_PS1 = f"{ENV_DIR}/env.ps1"
 SET_SH = f"{ENV_DIR}/env.sh"
 UNSET_PS1 = f"{ENV_DIR}/env.unset.ps1"
 UNSET_SH = f"{ENV_DIR}/env.unset.sh"
+
+# POSIX shell and PowerShell environment-variable names are identifiers.
+_VALID_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _is_valid_env_name(name: object) -> bool:
+    """Return True if *name* is safe to interpolate as a shell/env identifier."""
+    return isinstance(name, str) and bool(_VALID_ENV_NAME.match(name))
+
+
+def _sh_quote(value: object) -> str:
+    """Quote *value* as a POSIX shell single-quoted literal (no expansion)."""
+    text = str(value)
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
+def _ps_quote(value: object) -> str:
+    """Quote *value* as a PowerShell single-quoted literal (no interpolation)."""
+    text = str(value)
+    return "'" + text.replace("'", "''") + "'"
+
+
+def _comment_text(value: object) -> str:
+    """Flatten line breaks so values/descriptions stay inside a comment line."""
+    return re.sub(r"[\r\n]+", " ", str(value))
 
 
 def load_env_config(config: dict) -> dict:
@@ -35,6 +61,12 @@ def _generate_powershell_set(envs: dict) -> str:
         "",
     ]
     for name, cfg in sorted(envs.items()):
+        if not _is_valid_env_name(name):
+            lines.append(
+                f"# skipped invalid env var name: {_comment_text(name)}"
+            )
+            lines.append("")
+            continue
         desc = cfg.get("description", name)
         default = cfg.get("default", "")
         required = cfg.get("required", False)
@@ -44,18 +76,21 @@ def _generate_powershell_set(envs: dict) -> str:
             tag = " [REQUIRED]"
         if secret:
             tag += " [SECRET]"
-        lines.append(f"# {desc}{tag}")
+        lines.append(f"# {_comment_text(desc)}{tag}")
         lines.append(f"if (-not (Test-Path env:{name})) {{")
         if default:
             display = _mask(default) if secret else default
-            lines.append(f'    Write-Host "  + {name}={display} (default)"')
-            lines.append(f'    $env:{name} = "{default}"')
+            lines.append(
+                f"    Write-Host {_ps_quote(f'  + {name}={display} (default)')}"
+            )
+            lines.append(f"    $env:{name} = {_ps_quote(default)}")
         else:
-            lines.append(f'    Write-Host "  !  {name}=<not set> (set in project.yaml or env)"')
+            lines.append(
+                f"    Write-Host {_ps_quote(f'  !  {name}=<not set> (set in project.yaml or env)')}"
+            )
             lines.append(f'    $env:{name} = ""')
         lines.append("} else {")
-        _mask(f"$env:{name}") if secret else f"$env:{name}"
-        lines.append(f'    Write-Host "  i  {name} already set"')
+        lines.append(f"    Write-Host {_ps_quote(f'  i  {name} already set')}")
         lines.append("}")
         lines.append("")
     return "\n".join(lines)
@@ -71,8 +106,13 @@ def _generate_powershell_unset(envs: dict) -> str:
         "",
     ]
     for name in sorted(envs.keys()):
+        if not _is_valid_env_name(name):
+            lines.append(
+                f"# skipped invalid env var name: {_comment_text(name)}"
+            )
+            continue
         lines.append(f"Remove-Item env:{name} -ErrorAction SilentlyContinue")
-        lines.append(f'Write-Host "  -  {name}"')
+        lines.append(f"Write-Host {_ps_quote(f'  -  {name}')}")
     return "\n".join(lines)
 
 
@@ -85,6 +125,12 @@ def _generate_bash_set(envs: dict) -> str:
         "",
     ]
     for name, cfg in sorted(envs.items()):
+        if not _is_valid_env_name(name):
+            lines.append(
+                f"# skipped invalid env var name: {_comment_text(name)}"
+            )
+            lines.append("")
+            continue
         desc = cfg.get("description", name)
         default = cfg.get("default", "")
         required = cfg.get("required", False)
@@ -94,21 +140,25 @@ def _generate_bash_set(envs: dict) -> str:
             tag = " [REQUIRED]"
         if secret:
             tag += " [SECRET]"
-        lines.append(f"# {desc}{tag}")
+        lines.append(f"# {_comment_text(desc)}{tag}")
         if default:
             display = _mask(default) if secret else default
             lines.append(f'if [ -z "${{{name}}}" ]; then')
-            lines.append(f'    echo "  + {name}={display} (default)"')
-            lines.append(f'    export {name}="{default}"')
+            lines.append(
+                f"    echo {_sh_quote(f'  + {name}={display} (default)')}"
+            )
+            lines.append(f"    export {name}={_sh_quote(default)}")
             lines.append("else")
-            lines.append(f'    echo "  i  {name} already set"')
+            lines.append(f"    echo {_sh_quote(f'  i  {name} already set')}")
             lines.append("fi")
         else:
             lines.append(f'if [ -z "${{{name}}}" ]; then')
-            lines.append(f'    echo "  !  {name}=<not set> (set in project.yaml or env)"')
+            lines.append(
+                f"    echo {_sh_quote(f'  !  {name}=<not set> (set in project.yaml or env)')}"
+            )
             lines.append(f'    export {name}=""')
             lines.append("else")
-            lines.append(f'    echo "  i  {name} already set"')
+            lines.append(f"    echo {_sh_quote(f'  i  {name} already set')}")
             lines.append("fi")
         lines.append("")
     return "\n".join(lines)
@@ -122,8 +172,13 @@ def _generate_bash_unset(envs: dict) -> str:
         "",
     ]
     for name in sorted(envs.keys()):
+        if not _is_valid_env_name(name):
+            lines.append(
+                f"# skipped invalid env var name: {_comment_text(name)}"
+            )
+            continue
         lines.append(f"unset {name} 2>/dev/null")
-        lines.append(f'echo "  -  {name}"')
+        lines.append(f"echo {_sh_quote(f'  -  {name}')}")
     return "\n".join(lines)
 
 

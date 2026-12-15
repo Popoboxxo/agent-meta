@@ -94,8 +94,8 @@ from lib.gitignore import (
 from lib.hook_plugins import sync_hook_lib, sync_release_gates
 from lib.hooks import sync_hooks
 from lib.io import (
-    SyncError, _write_yaml, safe_path, write_atomic, yaml_document_text,
-    yaml_safe_load,
+    SyncError, _write_yaml, safe_delete_path, safe_path, write_atomic,
+    yaml_document_text, yaml_safe_load,
 )
 from lib.isolation import (
     isolation_exceptions,
@@ -970,6 +970,21 @@ def _sync_stage_legacy_cleanup(
         if prov not in providers or not is_provider_active(config, prov):
             pc = provider_config.get(prov, {})
 
+            # Default paths if missing from config
+            a_dir = pc.get("agents_dir", f".{prov.lower()}/agents")
+            c_file = resolve_context_filename(pc.get("context_file", f"{prov.upper()}.md"), prov, pc)
+            _isolation_dirs = pc.get("isolation-dirs") or [f".{prov.lower()}/"]
+            prov_dir_name = _isolation_dirs[0].rstrip("/")
+
+            # Containment: every destructive target derived from provider
+            # config must stay strictly inside the project root. Validate all
+            # three before any mutation (rollback or delete) so an escaping
+            # config entry blocks the provider cleanup fail-closed (#1592).
+            project_root_resolved = project_root.resolve()
+            agents_dir = safe_delete_path(project_root, a_dir)
+            context_file = safe_delete_path(project_root, c_file)
+            prov_dir = safe_delete_path(project_root, prov_dir_name)
+
             # #1020 (b): the per-provider stage never runs for a removed /
             # deactivated provider, so its managed gate record would survive
             # while the state file (inside the provider directory) is deleted —
@@ -982,20 +997,13 @@ def _sync_stage_legacy_cleanup(
                 config=config, include_isolation_deny=True,
             )
 
-            # Default paths if missing from config
-            a_dir = pc.get("agents_dir", f".{prov.lower()}/agents")
-            c_file = resolve_context_filename(pc.get("context_file", f"{prov.upper()}.md"), prov, pc)
-
-            agents_dir = project_root / a_dir
-            context_file = project_root / c_file
-
             if agents_dir.exists():
-                log.action("DELETE", str(agents_dir.relative_to(project_root)), f"provider {prov} removed")
+                log.action("DELETE", str(agents_dir.relative_to(project_root_resolved)), f"provider {prov} removed")
                 if not args.dry_run:
                     import shutil
                     shutil.rmtree(agents_dir)
             if context_file.exists() and c_file not in active_context_files:
-                log.action("DELETE", str(context_file.relative_to(project_root)), f"provider {prov} removed")
+                log.action("DELETE", str(context_file.relative_to(project_root_resolved)), f"provider {prov} removed")
                 if not args.dry_run:
                     context_file.unlink()
 
@@ -1004,16 +1012,13 @@ def _sync_stage_legacy_cleanup(
             # of a hardcoded per-provider string exception (issue #631) — e.g.
             # Copilot's ".github/copilot/" doesn't follow the ".<name>/"
             # convention every other provider uses.
-            _isolation_dirs = pc.get("isolation-dirs") or [f".{prov.lower()}/"]
-            prov_dir_name = _isolation_dirs[0].rstrip("/")
-            prov_dir = project_root / prov_dir_name
             if prov_dir.exists() and not args.dry_run:
                 import shutil
                 try:
                     remaining_files = [f for f in prov_dir.rglob("*") if f.is_file()]
                     if not remaining_files:
                         shutil.rmtree(prov_dir)
-                        log.action("DELETE", str(prov_dir.relative_to(project_root)), f"empty provider directory {prov} pruned")
+                        log.action("DELETE", str(prov_dir.relative_to(project_root_resolved)), f"empty provider directory {prov} pruned")
                 except OSError as e:
                     # Best-effort cleanup only — a permission error or a
                     # concurrent modification of prov_dir must not abort the

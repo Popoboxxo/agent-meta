@@ -1535,6 +1535,20 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``9fb8e805..`` -> ``fe31ba09..``). ``AC01_EXCEPTIONS`` is NOT extended.
   Re-pin records intended output, not a test fix.
 
+- Issue #1592 (security cluster): ``hooks/1-generic/repo-containment-impl.sh``
+  and ``hooks/1-generic/lib/hook_containment_shell.py`` changed. Both are
+  rendered by both hook-capable providers, so exactly **4 of 1265 hashes moved;
+  0 added/removed** -- the two ``Claude/.claude/hooks`` renders and their two
+  ``Gemini/.agents/hooks`` counterparts. No template, rule, agent,
+  ``AGENTS.md``, ``context-hashes.json`` or golden content changed. The manifest
+  was regenerated with ``scripts/rebaseline.py`` (``--steps ac01,digests``);
+  the diff gate verified exactly those four hook keys. Because ``hashes.json``
+  is the only ``ac01-baseline`` file, its AC-T4 digest in
+  ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree
+  (``_FIXTURE_TREES['ac01-baseline']`` re-pinned via ``step_digests``:
+  ``fe31ba09..`` -> ``1d2fbcd9..``). ``AC01_EXCEPTIONS`` is NOT extended.
+  Re-pin records intended output, not a test fix.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
