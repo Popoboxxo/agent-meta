@@ -66,6 +66,26 @@ _INLINE_PY_ALLOWLIST = {
         "the input, so a module would add a deployment dependency without "
         "sharing logic.",
     ),
+    # antigravity-json-adapter.sh v1.4.1 (#1579): payload translation and
+    # event read use quoted heredocs with the payload on fd 3 (no shell
+    # expansion of embedded Python, so backticks in comments are inert).
+    ("antigravity-json-adapter.sh", r'\$INPUT" \| "\$PY" - 3<&0 <<'): (
+        '"$PY" - 3<&0 <<\'PY\'',
+        "v1.4.1 (#1579): self-contained payload translator; the double-quoted "
+        "-c string expanded backticks in Python comments as shell command "
+        "substitution (stderr noise, uncontrolled PATH lookup).",
+    ),
+    ("antigravity-json-adapter.sh", r'\$TRANSLATED" \| "\$PY" - 3<&0 <<'): (
+        '"$PY" - 3<&0 <<\'PY\'',
+        "v1.4.1 (#1579): self-contained event-name reader; quoted heredoc with "
+        "the payload on fd 3, no shell expansion of embedded Python.",
+    ),
+    ("antigravity-json-adapter.sh", r'3<"\$_ERR_FILE" <<'): (
+        '"$PY" - 3<"$_ERR_FILE" <<\'PY\'',
+        "v1.4.1 (#1579): self-contained PreToolUse deny-reason emitter; "
+        "reads stderr via fd 3 from a quoted heredoc like the other verdict "
+        "translators.",
+    ),
     # antigravity-json-adapter.sh v1.4.0 (#1535): two self-contained verdict
     # translators at the Antigravity <-> Claude contract boundary.
     ("antigravity-json-adapter.sh", r"\$_TARGET_EXIT"): (

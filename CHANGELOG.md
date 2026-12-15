@@ -160,6 +160,13 @@
   `tests/test_antigravity_capability_flags.py`.
 
 ### Changed
+- **Antigravity adapter: embedded Python no longer expanded by the shell
+  (#1579).** `hooks/1-generic/antigravity-json-adapter.sh` v1.4.1 replaces
+  every double-quoted `python -c "…"` block with a single-quoted heredoc
+  (`"$PY" - … <<'PY'`, payload/reason via fd 3), so backticks in Python
+  comments (`` `continuationActive` ``, `` `stop_hook_active` ``) no longer run
+  as shell command substitutions and no longer emit `command not found` noise
+  on stderr; payload translation, verdict mapping and exit codes unchanged.
 - **Provider isolation is ON by default (no issue).** `.meta-config/project.yaml`
   no longer opts out (`provider-isolation: disabled` removed), so the
   self-hosting repo now generates the cross-provider deny artifacts for Claude,

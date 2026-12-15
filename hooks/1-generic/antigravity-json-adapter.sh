@@ -1,8 +1,8 @@
 #!/bin/bash
 # antigravity-json-adapter — Antigravity <-> Claude Code hook-contract adapter
-# version: 1.4.0
+# version: 1.4.1
 # hook_protocol: antigravity-hooks-json
-# changelog: 1.4.0: issue #1535 -- Stop and SessionStart verdict translation (Stop: exit 2 / {"decision": "block"} -> {"decision": "continue", "reason"}; SessionStart: additionalContext / plain stdout -> injectSteps systemMessage) and Stop payload mapping continuationActive -> stop_hook_active; every other event keeps the empty-stdout contract. 1.3.1: issue #1416 (9f) -- header lists the current Antigravity decision values with date; comment-only, behaviour unchanged. 1.3.0: issue #1251 -- discard inherited AM_PROJECT_DIR and derive the provider-neutral project anchor solely from the deployed adapter path (bounded 64-level walk to .meta-config/); payload cwd/workspacePaths never select the root
+# changelog: 1.4.1: issue #1579 -- move all inline Python out of double-quoted -c strings into single-quoted heredocs (payload via fd 3) so backticks in embedded comments can never run as shell command substitution; behaviour unchanged. 1.4.0: issue #1535 -- Stop and SessionStart verdict translation (Stop: exit 2 / {"decision": "block"} -> {"decision": "continue", "reason"}; SessionStart: additionalContext / plain stdout -> injectSteps systemMessage) and Stop payload mapping continuationActive -> stop_hook_active; every other event keeps the empty-stdout contract. 1.3.1: issue #1416 (9f) -- header lists the current Antigravity decision values with date; comment-only, behaviour unchanged. 1.3.0: issue #1251 -- discard inherited AM_PROJECT_DIR and derive the provider-neutral project anchor solely from the deployed adapter path (bounded 64-level walk to .meta-config/); payload cwd/workspacePaths never select the root
 # description: Translates Google Antigravity's verified hook contract (hooks.json) to the Claude Code contract hooks/1-generic/*.sh are written against (issue #674 Phase 3.1)
 #
 # NOT a hook itself — no `# hook:`/`# event:` header, so scripts/lib/hooks.py
@@ -122,11 +122,12 @@ fi
 # Adds the Claude-contract keys the generic hook scripts parse
 # (hook_event_name, tool_name, tool_input, cwd) while keeping the original
 # AGY fields for forward compatibility.
-TRANSLATED=$(printf '%s' "$INPUT" | "$PY" -c "
+TRANSLATED=$(printf '%s' "$INPUT" | "$PY" - 3<&0 <<'PY'
 import json, sys
 
 try:
-    d = json.load(sys.stdin)
+    with open(3, encoding="utf-8", errors="replace") as _fh:
+        d = json.load(_fh)
 except Exception:
     sys.exit(3)
 if not isinstance(d, dict):
@@ -188,7 +189,8 @@ if 'continuationActive' in d and 'stop_hook_active' not in out:
         _cont = bool(_cont)
     out['stop_hook_active'] = _cont
 json.dump(out, sys.stdout)
-")
+PY
+)
 _TRANSLATE_RC=$?
 
 if [ "$_TRANSLATE_RC" -ne 0 ]; then
@@ -208,13 +210,15 @@ fi
 # once. Translation succeeded above, so this parse cannot fail; an empty
 # result falls back to PreToolUse (the fail-closed direction for the
 # exit-2 verdict below).
-EVENT=$(printf '%s' "$TRANSLATED" | "$PY" -c "
+EVENT=$(printf '%s' "$TRANSLATED" | "$PY" - 3<&0 <<'PY' 2>/dev/null
 import json, sys
 try:
-    print(json.load(sys.stdin).get('hook_event_name') or 'PreToolUse')
+    with open(3, encoding="utf-8", errors="replace") as _fh:
+        print(json.load(_fh).get('hook_event_name') or 'PreToolUse')
 except Exception:
     print('PreToolUse')
-" 2>/dev/null)
+PY
+)
 
 # --- Run the real hook with the translated payload ------------------------
 # Target stdout is captured (never passed through unfiltered: Antigravity
@@ -232,11 +236,12 @@ if [ "$_TARGET_EXIT" = "2" ]; then
   # PostInvocation an exit 2 carries no AGY meaning (they cannot block);
   # emit nothing there.
   if [ "$EVENT" = "PreToolUse" ]; then
-    "$PY" -c "
+    "$PY" - 3<"$_ERR_FILE" <<'PY'
 import json, sys
-reason = sys.stdin.read().strip() or 'blocked by agent-meta hook'
+with open(3, encoding="utf-8", errors="replace") as _fh:
+    reason = _fh.read().strip() or 'blocked by agent-meta hook'
 print(json.dumps({'decision': 'deny', 'reason': reason}))
-" < "$_ERR_FILE"
+PY
     exit 0
   fi
 fi
