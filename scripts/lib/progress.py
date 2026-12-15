@@ -12,11 +12,13 @@ the atomic writer ``lib.io``. No provider-specific code lives here.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
 import re
 import time
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -285,7 +287,10 @@ def safe_scope_id(value: str) -> str:
     """
     text = value if isinstance(value, str) else str(value)
     text = _SCOPE_ID_UNSAFE_RE.sub("_", text)
-    text = text.replace("..", "_").strip("._")[:MAX_SCOPE_ID_CHARS]
+    text = text.replace("..", "_").strip("._")
+    if len(text) > MAX_SCOPE_ID_CHARS:
+        suffix = "-" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+        text = text[: MAX_SCOPE_ID_CHARS - len(suffix)] + suffix
     return text or DEFAULT_SCOPE_ID
 
 
@@ -465,25 +470,35 @@ def _lock_file(path: Path) -> Path:
     return path.with_name(path.name + ".lock")
 
 
-def _acquire_lock(lockfile: Path) -> bool:
+def _acquire_lock(lockfile: Path) -> Optional[str]:
     """Acquire ``lockfile`` via ``O_CREAT|O_EXCL``; expire stale locks.
 
-    Returns True when the lock is held, False after :data:`LOCK_RETRIES`
-    attempts. A lock older than :data:`LOCK_STALE_SECONDS` is removed only
-    after a re-stat confirmed its mtime did not change, so two waiters never
-    both unlink a lock that a third process just re-acquired.
+    Returns the ownership token when the lock is held, ``None`` after
+    :data:`LOCK_RETRIES` attempts. The token is stored in the lockfile so a
+    stale expiry or release can detect that another owner replaced the lock
+    (ABA race). A lock older than :data:`LOCK_STALE_SECONDS` is removed only
+    after re-stat and content check confirmed neither mtime nor token changed.
     """
     for _attempt in range(LOCK_RETRIES):
         try:
             fd = os.open(str(lockfile), os.O_CREAT | os.O_EXCL | os.O_RDWR)
         except FileExistsError:
             try:
-                mtime = lockfile.stat().st_mtime
+                stat_before = lockfile.stat()
+                mtime = stat_before.st_mtime
+                content = lockfile.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue  # lock vanished between open and stat: retry at once
             if time.time() - mtime > LOCK_STALE_SECONDS:
                 try:
-                    if lockfile.stat().st_mtime == mtime:
+                    stat_after = lockfile.stat()
+                    content_after = lockfile.read_text(
+                        encoding="utf-8", errors="replace"
+                    )
+                    if (
+                        stat_after.st_mtime == mtime
+                        and content_after == content
+                    ):
                         lockfile.unlink()
                         continue  # expired: retry at once
                 except OSError:
@@ -494,14 +509,35 @@ def _acquire_lock(lockfile: Path) -> bool:
             # Never raises: permission errors, a missing parent or a directory
             # at the lock path all surface as "lock not held" so the caller can
             # warn and return 0.
-            return False
-        os.close(fd)
-        return True
-    return False
+            return None
+        token = f"{os.getpid()}-{uuid.uuid4().hex}"
+        try:
+            os.write(fd, token.encode("utf-8"))
+        except OSError:
+            try:
+                lockfile.unlink()
+            except OSError:
+                pass
+            return None
+        finally:
+            os.close(fd)
+        return token
+    return None
 
 
-def _release_lock(lockfile: Path) -> None:
-    """Best-effort unlink of a lock this process acquired."""
+def _release_lock(lockfile: Path, token: Optional[str] = None) -> None:
+    """Best-effort unlink of a lock this process acquired.
+
+    With an ownership token, the lock is only removed when its content still
+    matches that token -- a lock replaced by another owner is never unlinked.
+    """
+    if token is not None:
+        try:
+            current = lockfile.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return
+        if current != token:
+            return
     try:
         lockfile.unlink()
     except OSError:
@@ -570,7 +606,8 @@ def merge_progress(
         return 0
 
     lockfile = _lock_file(path)
-    if not _acquire_lock(lockfile):
+    token = _acquire_lock(lockfile)
+    if not token:
         _warn(log, "progress: lock timeout")
         return 0
     try:
@@ -591,7 +628,7 @@ def merge_progress(
         _warn(log, "progress: write failed")
         return 0
     finally:
-        _release_lock(lockfile)
+        _release_lock(lockfile, token)
     return len(pending)
 
 
@@ -674,7 +711,7 @@ def plan_progress(plan_path: Path) -> List[ProgressEvent]:
     path = Path(plan_path)
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return []
     ledgers = parse_task_ledgers(path)
     plan_id = derive_plan_id(path, text)

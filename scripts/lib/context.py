@@ -1033,7 +1033,12 @@ def _sync_opencode_context(
     """
 
     pc = provider_config[provider]
-    context_file = target_name or pc["context_file"]  # AGENTS.md
+    context_file = target_name or pc.get("context_file")  # AGENTS.md
+    if not context_file:
+        raise SyncError(
+            f"Provider '{provider}' has no 'context_file' configured"
+            " and no target name was given"
+        )
     target_path = safe_path(project_root, context_file)
     template_name = pc.get("context_template")
     template_path = agent_meta_root / template_name if template_name else None
@@ -1338,17 +1343,19 @@ def _sync_continue_context(
             )
             # IC-15 Nr. 10 (F-14): omit lines with unset project variables.
             new_managed = omit_unresolved_placeholder_lines(new_managed, log, context_file)
+            managed_update_failed = False
             try:
                 updated = update_managed_block(existing, new_managed)
             except ManagedBlockError as exc:
                 log.warn(f"{ctx_path.relative_to(project_root.resolve())}: {exc} — skipped")
                 updated = existing
+                managed_update_failed = True
             if updated != existing:
                 log.action("UPDATE", str(ctx_path.relative_to(project_root.resolve())),
                            "managed block refreshed")
                 if not dry_run:
                     ctx_path.write_text(updated, encoding="utf-8")
-            else:
+            elif not managed_update_failed:
                 log.note_unchanged(str(ctx_path.relative_to(project_root.resolve())))
 
     settings_file = pc.get("settings_file")
@@ -2448,9 +2455,11 @@ def _warn_compacted_away_rules(
                 f"provider '{provider}' {cause}"
             )
     if pointed:
-        variables["GATE_CARD"] += (
-            "\nWeitere Regeln als Skills: " + ", ".join(sorted(pointed)) + "\n"
-        )
+        pointer = "\nWeitere Regeln als Skills: " + ", ".join(sorted(pointed)) + "\n"
+        gate_card = variables.get("GATE_CARD", "")
+        # The render dict is reused: append once, never duplicate the pointer.
+        if pointer not in gate_card:
+            variables["GATE_CARD"] = gate_card + pointer
 
 
 def _enforce_compact_hard_cap(
@@ -2475,8 +2484,12 @@ def _enforce_compact_hard_cap(
         return
     try:
         target_path = safe_path(project_root, name)
-    except SyncError:
-        return
+    except (SyncError, ValueError) as exc:
+        # safe_path raises ValueError for an escaping path; either way the
+        # guard must report the bad target instead of silently doing nothing.
+        raise SyncError(
+            f"context hard-cap check: cannot resolve context file '{name}': {exc}"
+        ) from exc
     enforce_context_hard_cap(
         agent_meta_root, project_root, config, provider_config, target_path, block
     )
@@ -2623,7 +2636,7 @@ def sync_compact_reference_skills(
         return
 
     already_written = lazy_skill_stems(
-        agent_meta_root, project_root, config, provider, sharer_caps[provider]
+        agent_meta_root, project_root, config, provider, sharer_caps.get(provider, {})
     )
     skills_target_dir = project_root / skills_dir_rel
     for rule_stem, reference, opts, rel_source in compact_reference_skill_rules(
@@ -3350,7 +3363,27 @@ def init_settings_json(
     instead of falling back to the global mode variable.
     """
     pc = provider_config or {}
-    active = providers if providers is not None else list(pc.keys())
+    requested = providers if providers is not None else list(pc.keys())
+    # Validate the provider list once: an unknown provider id or an unsafe
+    # settings path is a configuration error that is reported and skipped,
+    # never an index/traversal exception halfway through the init.
+    active: list[str] = []
+    for provider in requested:
+        prov_cfg = pc.get(provider)
+        if prov_cfg is None:
+            log.warn(
+                f"settings init: provider '{provider}' is not configured in "
+                "provider_config — skipped"
+            )
+            continue
+        settings_file = prov_cfg.get("settings_file")
+        if settings_file:
+            try:
+                safe_path(project_root, settings_file)
+            except (SyncError, ValueError) as exc:
+                log.warn(f"settings init: provider '{provider}': {exc} — skipped")
+                continue
+        active.append(provider)
     # The active set is only needed while a settings file is still to be
     # created and could carry an entry point; do not pay for it on every sync.
     needs_entry_point_check = any(
@@ -3358,7 +3391,6 @@ def init_settings_json(
         and pc[provider].get("primary-role")
         and not safe_path(project_root, pc[provider]["settings_file"]).exists()
         for provider in active
-        if provider in pc
     )
     if config is None and needs_entry_point_check:
         config = _project_config_for_init(project_root)

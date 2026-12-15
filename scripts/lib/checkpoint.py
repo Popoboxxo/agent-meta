@@ -213,6 +213,26 @@ def _trim_oldest_entries(content: str, max_bytes: int) -> str:
 
 
 @contextlib.contextmanager
+def _file_lock(lock_path: Path):
+    """Advisory cross-process file lock (POSIX fcntl.flock).
+
+    Degrades to no locking where fcntl is unavailable (Windows).
+    """
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "w") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
 def _progress_lock(progress_path: Path):
     """Serialize the Tier-B read-modify-write of the progress file across
     concurrent save_checkpoint() calls (PR #721, Finding 2). Without it two
@@ -223,19 +243,8 @@ def _progress_lock(progress_path: Path):
     (Windows) it degrades to no locking — acceptable, the orchestrator harness
     runs on POSIX. Upgrade to msvcrt.locking if Windows ever matters.
     """
-    try:
-        import fcntl
-    except ImportError:
+    with _file_lock(progress_path.with_name(progress_path.name + ".lock")):
         yield
-        return
-    lock_path = progress_path.with_name(progress_path.name + ".lock")
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock_path, "w") as lock_file:
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
 class Checkpoint:
@@ -513,19 +522,23 @@ class CheckpointStore:
         """
         self._ensure_dir()
         path = self._session_file(session_id)
+        lock_path = self.progress_dir / f".{path.name}.lock"
 
-        existing = load_json_document(path, default={})
-        checkpoints = existing.get("checkpoints", []) if isinstance(existing, dict) else []
+        # Lock spans the whole read-modify-write: two concurrent saves must
+        # not both read the same existing checkpoints and clobber each other.
+        with _file_lock(lock_path):
+            existing = load_json_document(path, default={})
+            checkpoints = existing.get("checkpoints", []) if isinstance(existing, dict) else []
 
-        checkpoints.append(checkpoint.to_dict())
+            checkpoints.append(checkpoint.to_dict())
 
-        session_data = {
-            "session_id": session_id,
-            "created_at": checkpoints[0].get("timestamp", time.time()) if checkpoints else time.time(),
-            "updated_at": time.time(),
-            "checkpoints": checkpoints,
-        }
-        save_json_document(path, session_data)
+            session_data = {
+                "session_id": session_id,
+                "created_at": checkpoints[0].get("timestamp", time.time()) if checkpoints else time.time(),
+                "updated_at": time.time(),
+                "checkpoints": checkpoints,
+            }
+            save_json_document(path, session_data)
         self._write_progress_file(session_data)
 
     def _write_progress_file(self, session_data: dict) -> None:
@@ -588,7 +601,8 @@ class CheckpointStore:
         so the most recent *valid* checkpoint is returned.
         """
         session = self.load_session(session_id)
-        valid = iter_valid_checkpoints(session.get("checkpoints") if session else None)
+        checkpoints = session.get("checkpoints") if isinstance(session, dict) else None
+        valid = iter_valid_checkpoints(checkpoints)
         return valid[-1] if valid else None
 
     def get_completed_steps(self, session_id: str) -> list[Checkpoint]:
@@ -599,7 +613,8 @@ class CheckpointStore:
         possibly tampered sessions and must never crash ``--validate-spec-plan``.
         """
         session = self.load_session(session_id)
-        valid = iter_valid_checkpoints(session.get("checkpoints") if session else None)
+        checkpoints = session.get("checkpoints") if isinstance(session, dict) else None
+        valid = iter_valid_checkpoints(checkpoints)
         return [cp for cp in valid if cp.status == "completed"]
 
     def get_checkpoint_for_task(self, session_id: str, task_ref: str) -> Optional[Checkpoint]:
@@ -614,7 +629,7 @@ class CheckpointStore:
         if not task_ref:
             return None
         session = self.load_session(session_id)
-        checkpoints = session.get("checkpoints") if session else None
+        checkpoints = session.get("checkpoints") if isinstance(session, dict) else None
         for checkpoint in reversed(iter_valid_checkpoints(checkpoints)):
             if checkpoint.task_ref == task_ref:
                 return checkpoint
@@ -639,7 +654,7 @@ class CheckpointStore:
         matches = []
         for session_id in self.list_sessions():
             session = self.load_session(session_id)
-            if not session:
+            if not isinstance(session, dict):
                 continue
             checkpoints = session.get("checkpoints")
             if not isinstance(checkpoints, list):
@@ -675,7 +690,7 @@ class CheckpointStore:
         deleted = 0
         for path in self.checkpoint_dir.glob("*.json"):
             data = load_json_document(path, default=None)
-            if data is None:
+            if not isinstance(data, dict):
                 continue
             if now - data.get("updated_at", 0) > max_age_seconds:
                 path.unlink()

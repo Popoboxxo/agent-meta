@@ -63,7 +63,13 @@ def scaffold_release_process(agent_meta_root: Path, project_root: Path,
                             config: dict, variables: dict, log: SyncLog,
                             dry_run: bool) -> None:
     """Render docs/RELEASE_PROCESS.md from the distribution template (no-op if unset)."""
-    release = config.get("release") or {}
+    release = config.get("release")
+    if release is not None and not isinstance(release, dict):
+        log.warn(
+            f"release: expected a mapping, got {type(release).__name__} — ignoring"
+        )
+        release = {}
+    release = release or {}
     distribution = release.get("distribution")
     if not distribution:
         log.skip("release-process", "no release.distribution configured")

@@ -322,6 +322,13 @@ def classify_native_result(result: dict | None) -> str:
         return "auto-dismissed"
     if isinstance(answers, str):
         answers = [answers]
+    elif isinstance(answers, dict):
+        # A mapping carries the answers in its values; iterating the mapping
+        # itself would classify its keys as answers.
+        answers = list(answers.values())
+    elif not isinstance(answers, (list, tuple)):
+        # Non-iterable payload (number/bool/object): nothing to inspect.
+        return "empty"
     for answer in answers:
         if isinstance(answer, str) and answer.strip():
             return "ok"

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import functools
 import re
+from copy import deepcopy
 from pathlib import Path
 
 from .frontmatter import _YAML_AVAILABLE
@@ -78,17 +79,19 @@ def load_platform_config(
 
     for platform in platforms:
         defaults_path = agent_meta_root / PLATFORM_CONFIGS_DIR / f'{platform}.defaults.yaml'
-        if not defaults_path.exists():
-            # No defaults file for this platform — skip silently (not all platforms need one)
-            continue
-
-        defaults_raw = load_yaml_file(
-            defaults_path, on_error="warn", default=None, log=log,
-        )
-        if defaults_raw is None:
-            # Malformed/unreadable defaults file — this platform contributes
-            # nothing (old behavior: warn + continue).
-            continue
+        defaults_platform: dict = {}
+        if defaults_path.exists():
+            defaults_raw = load_yaml_file(
+                defaults_path, on_error="warn", default=None, log=log,
+            )
+            if defaults_raw is None:
+                # Malformed/unreadable defaults file — this platform contributes
+                # no defaults (old behavior: warn + continue).
+                continue
+            defaults_platform = defaults_raw.get("platform", {})
+        # No defaults file for this platform: still merge project overrides
+        # below (not all platforms need defaults, but overrides must not be
+        # dropped just because the defaults file is absent).
 
         # Merge: defaults first, then overrides win. Flatten ONLY the
         # `platform` subtree at the source -- the defaults file may now carry
@@ -99,7 +102,7 @@ def load_platform_config(
         # otherwise break the locked 5-key {{platform.hacs.*}} audit contract
         # and leak into substitute_platform's key space).
         platform_flat = {
-            **_flatten_yaml_dict(defaults_raw.get("platform", {}), "platform"),
+            **_flatten_yaml_dict(defaults_platform, "platform"),
             **overrides_flat,
         }
 
@@ -195,10 +198,20 @@ _ADDITIVE_JOIN: dict[str, str] = {
 }
 
 
+class _WarningCollector:
+    """Minimal log sink capturing warnings from load_yaml_file."""
+
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+
+    def warning(self, message: str) -> None:
+        self.messages.append(message)
+
+
 @functools.lru_cache(maxsize=None)
 def _resolve_platform_defaults_cached(
     platforms: tuple[str, ...], platform_config_dir: Path,
-) -> dict:
+) -> tuple[dict, tuple[str, ...]]:
     """Cached core of resolve_platform_defaults() (see its docstring).
 
     Keyed on (platforms, platform_config_dir); both hashable. The per-role
@@ -206,16 +219,24 @@ def _resolve_platform_defaults_cached(
     per role x provider, so caching turns all but the first into a hit --
     same rationale as pipelines.load_quality_pipelines().
 
+    Returns ``(result, warnings)``: warnings from unreadable/malformed
+    defaults files are cached too and emitted by the public wrapper.
+
     ponytail: returns a shared dict, cached for the process lifetime; treat
     it as read-only (every current caller only reads) and expect staleness
     if platform-configs/*.yaml change mid-process -- matching
     load_quality_pipelines()'s identical caveat.
     """
     result: dict = {"dod-preset": None, "conventions-preset": None, "variables": {}}
+    warnings: list[str] = []
 
     for platform in platforms:
         defaults_path = platform_config_dir / f'{platform}.defaults.yaml'
-        raw = load_yaml_file(defaults_path, on_error="default", default={})
+        collector = _WarningCollector()
+        raw = load_yaml_file(
+            defaults_path, on_error="warn", default=None, log=collector,
+        )
+        warnings.extend(collector.messages)
         if not raw:
             continue
 
@@ -236,7 +257,7 @@ def _resolve_platform_defaults_cached(
             else:
                 result["variables"][key] = value
 
-    return result
+    return result, tuple(warnings)
 
 
 def resolve_platform_defaults(
@@ -289,7 +310,13 @@ def resolve_platform_defaults(
     if platform_config_dir is None:
         platform_config_dir = Path(__file__).resolve().parent.parent.parent / PLATFORM_CONFIGS_DIR
 
-    return _resolve_platform_defaults_cached(tuple(platforms), platform_config_dir)
+    result, warnings = _resolve_platform_defaults_cached(
+        tuple(platforms), platform_config_dir
+    )
+    if log is not None:
+        for warning in warnings:
+            log.warning(warning)
+    return deepcopy(result)
 
 
 def resolve_preset_name(

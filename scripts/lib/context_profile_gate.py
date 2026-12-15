@@ -49,6 +49,24 @@ def _evidence_status(doc: Mapping) -> Optional[str]:
     return None
 
 
+def _mean(values) -> Optional[float]:
+    """Mean of a non-empty all-numeric sequence, else ``None``.
+
+    Eval JSON is untrusted input: a metric "run list" can contain strings or
+    objects. Collapsing must never raise ``TypeError`` on those; ``None`` means
+    "not collapsible", so the raw value is passed through and ``eval_gate``
+    reports it as unevidenced.
+    """
+    if not isinstance(values, (list, tuple)) or not values:
+        return None
+    if not all(
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+        for value in values
+    ):
+        return None
+    return round(sum(values) / len(values), 6)
+
+
 def _as_candidate(doc: Mapping) -> Optional[dict]:
     """Present a result document as an ``eval_gate`` candidate.
 
@@ -63,14 +81,10 @@ def _as_candidate(doc: Mapping) -> Optional[dict]:
     for model_class, metrics in classes.items():
         if not isinstance(metrics, Mapping):
             continue
-        collapsed[model_class] = {
-            metric: (
-                round(sum(values) / len(values), 6)
-                if isinstance(values, (list, tuple)) and values
-                else values
-            )
-            for metric, values in metrics.items()
-        }
+        collapsed[model_class] = {}
+        for metric, values in metrics.items():
+            mean = _mean(values)
+            collapsed[model_class][metric] = mean if mean is not None else values
     candidate = {
         "status": doc.get("status"),
         "corpus_hash": doc.get("corpus_hash"),

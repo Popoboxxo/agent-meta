@@ -143,24 +143,37 @@ def resolve_stage_loop(stage, reflection_pairs):
 def validate_reflection_pairs(pairs, available_roles):
     """Validate that generator and critic roles exist."""
     errors = []
-    for pair in pairs:
+    for pair in pairs or []:
+        if not isinstance(pair, dict):
+            errors.append(f"Reflection pair {pair!r}: expected a mapping")
+            continue
+        pair_id = pair.get('id')
+        if not pair_id:
+            errors.append("Reflection pair without an 'id'")
+            continue
         gen = pair.get('generator')
         crit = pair.get('critic')
         if gen not in available_roles:
-            errors.append(f"Reflection pair '{pair['id']}': generator '{gen}' not found in available roles")
+            errors.append(f"Reflection pair '{pair_id}': generator '{gen}' not found in available roles")
         if crit not in available_roles:
-            errors.append(f"Reflection pair '{pair['id']}': critic '{crit}' not found in available roles")
+            errors.append(f"Reflection pair '{pair_id}': critic '{crit}' not found in available roles")
     return errors
 
 
 def inject_loop_config(template_content, pair_config):
     """Inject reflection loop placeholders into template content."""
+    pair_config = pair_config or {}
+
+    def _text(key: str, default: str) -> str:
+        value = pair_config.get(key)
+        return default if value is None else str(value)
+
     replacements = {
-        '{{MAX_ITERATIONS}}': str(pair_config.get('max_iterations', 3)),
-        '{{CRITIC_NAME}}': pair_config.get('critic', 'unknown'),
-        '{{GENERATOR_NAME}}': pair_config.get('generator', 'unknown'),
-        '{{PAIR_ID}}': pair_config.get('id', 'unknown'),
-        '{{ON_BLOCKED}}': pair_config.get('on_blocked', 'escalate_to_orchestrator'),
+        '{{MAX_ITERATIONS}}': _text('max_iterations', '3'),
+        '{{CRITIC_NAME}}': _text('critic', 'unknown'),
+        '{{GENERATOR_NAME}}': _text('generator', 'unknown'),
+        '{{PAIR_ID}}': _text('id', 'unknown'),
+        '{{ON_BLOCKED}}': _text('on_blocked', 'escalate_to_orchestrator'),
     }
     result = template_content
     for placeholder, value in replacements.items():

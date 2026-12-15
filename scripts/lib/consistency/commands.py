@@ -25,7 +25,15 @@ def check_command_frontmatter(path: Path, content: str, agent_meta_root: Path) -
     fm = _parse_frontmatter(fm_raw)
 
     # description: required
-    if not fm.get("description", "").strip():
+    description = fm.get("description", "")
+    if not isinstance(description, str):
+        findings.append(Finding(
+            Severity.ERROR, "commands.description-not-string", rel,
+            f"Command frontmatter 'description:' must be a string, got "
+            f"{type(description).__name__}.",
+            "Use: description: What this command does",
+        ))
+    elif not description.strip():
         findings.append(Finding(
             Severity.ERROR, "commands.description-missing", rel,
             "Command frontmatter has no 'description:' field.",

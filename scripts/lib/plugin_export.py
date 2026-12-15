@@ -118,14 +118,22 @@ def build_plugin_manifest(config: dict, agent_meta_root: Path) -> dict:
     }
 
 
-def _read_index(path: Path) -> set[str]:
+def _read_index(path: Path, log: SyncLog | None = None) -> set[str]:
     if not path.exists():
         return set()
-    return {
-        line.strip()
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    }
+    try:
+        return {
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        }
+    except (OSError, UnicodeDecodeError) as exc:
+        if log is not None:
+            log.warning(
+                f"plugin-export: cannot read managed index {path} -- "
+                f"{type(exc).__name__}: {exc}; treating as empty"
+            )
+        return set()
 
 
 def _project_relative(path: Path, project_root: Path) -> str:
@@ -168,7 +176,13 @@ def _prune_empty_parents(
     pruned: list[Path] = []
     path, stop = Path(path), Path(stop)
     planned = set(planned_removals)
+    originals = set(planned)
     while path != stop and stop in path.parents:
+        # Only prune directories that are (or are an ancestor of) something
+        # this run removes -- a pre-existing empty project-owned directory is
+        # never swept just because it happens to be empty.
+        if not any(path == item or path in item.parents for item in originals):
+            return pruned
         if dry_run:
             try:
                 remaining = set(path.iterdir()) - planned
@@ -420,7 +434,7 @@ def _reconcile_plugin_dir(
     3. The index is rewritten to the sorted set of files actually managed;
        an empty set removes the index and prunes the plugin directory.
     """
-    managed = _read_index(index_path)
+    managed = _read_index(index_path, log)
 
     stale: list[Path] = []
     for name in sorted(managed - set(desired)):
@@ -501,7 +515,7 @@ def _reconcile_plugin_dir(
     elif index_path.exists():
         log.action("DELETE", _project_relative(index_path, project_root),
                    "managed plugin index removed")
-        planned = {index_path, *stale} if dry_run else set()
+        planned = {index_path, *stale}
         if not dry_run:
             index_path.unlink()
         # Containment boundary: stop at plugin_dir.parent (the shared

@@ -48,8 +48,12 @@ def render_worker_control_tools(tools) -> str:
     Pure and provider-name-free: the caller passes the tool names read from
     ``capabilities.<provider>.worker_control_tools`` (config / agent_sync),
     so every provider is rendered through the same capability seam. Empty or
-    malformed input resolves to the empty-string fallback (IC-3 fail-safe).
+    malformed input resolves to the empty-string fallback (IC-3 fail-safe):
+    anything that is not a list/tuple (a bare string must not be iterated
+    character-wise) yields the fallback.
     """
+    if not isinstance(tools, (list, tuple)):
+        return WORKER_CONTROL_TOOLS_FALLBACK
     return ", ".join(
         f"`{tool}`" for tool in tools
         if isinstance(tool, str) and tool

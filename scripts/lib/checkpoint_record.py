@@ -42,6 +42,16 @@ _REQUIRED_FLAGS = (
 )
 
 
+class _NullLog:
+    """No-op stand-in when a caller has no ``SyncLog`` (``getattr(ctx, "log", None)``)."""
+
+    def warn(self, _message: str, _p0: bool = False) -> None:
+        """Drop the warning."""
+
+    def note(self, _target: str, _reason: str) -> None:
+        """Drop the note."""
+
+
 def record_checkpoint(
     project_root: Path,
     config: Optional[dict],
@@ -68,8 +78,10 @@ def record_checkpoint(
     Returns ``0`` on a successful write and ``1`` when the store raises
     ``OSError`` (nothing half-written: the store's atomic write is unchanged).
     ``config`` is passed to ``CheckpointStore.from_config`` so a project
-    ``progress`` override applies to the write path.
+    ``progress`` override applies to the write path. A ``None`` log (CLI context
+    without a logger) is tolerated via a no-op logger.
     """
+    log = log if log is not None else _NullLog()
     normalized_task_id = normalize_task_id(str(task_id))
     checkpoint = Checkpoint(
         task_id=normalized_task_id,

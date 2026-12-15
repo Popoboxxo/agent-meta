@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .frontmatter import _split_frontmatter
 from .errors import SyncError
-from .io import _load_yaml_or_json, record_pending, safe_path, write_checked
+from .io import _load_yaml_or_json, record_pending, safe_path, write_atomic, write_checked
 from .log import SyncLog
 from .rule_index import (
     MANAGED_INDEX_FILENAME,
@@ -127,7 +127,11 @@ def resolve_rules(config: dict, agent_meta_root: Path) -> dict:
 
     preset_values = presets.get(preset_name, {})
 
-    project_overrides = config.get("rules", {})
+    project_overrides = config.get("rules") or {}
+    if not isinstance(project_overrides, dict):
+        # A malformed `rules:` block is ignored: the preset stays in charge
+        # instead of the whole sync dying with an opaque AttributeError.
+        project_overrides = {}
 
     # Merge: collect all known rule names from both preset and overrides
     all_rules = set(preset_values.keys()) | set(project_overrides.keys())
@@ -882,7 +886,13 @@ def _validate_project_rule_file(
     name: str, key: str, raw: str, resolved: Path,
 ) -> list[str]:
     """Validate size and UTF-8 readability of a project-rule source file."""
-    size = resolved.stat().st_size
+    try:
+        size = resolved.stat().st_size
+    except OSError as exc:
+        return [_project_rule_error(
+            name,
+            f"{key} file '{raw}' is unreadable ({type(exc).__name__}: {exc})",
+        )]
     if size > MAX_PROJECT_RULE_BYTES:
         return [_project_rule_error(
             name,
@@ -2370,7 +2380,11 @@ def load_speech_rule_text(agent_meta_root: Path, config: dict, log: SyncLog) -> 
     mode = config.get("speech-mode", "full")
     if mode == "full":
         return None
-    source_path = agent_meta_root / SPEECH_DIR / f"{mode}.md"
+    try:
+        source_path = safe_path(agent_meta_root / SPEECH_DIR, f"{mode}.md")
+    except ValueError as exc:
+        log.warning(f"speech-mode '{mode}': unsafe path — skipping ({exc})")
+        return None
     if not source_path.exists():
         log.warning(f"speech-mode '{mode}': source file not found at {source_path} — skipping")
         return None
@@ -2432,8 +2446,11 @@ def sync_speech_mode(
         elif managed_index_path.exists():
             lines = _speech_index_lines(managed_index_path)
             remaining = [line for line in lines if line != SPEECH_RULE_FILENAME]
-            managed_index_path.write_text("\n".join(remaining) + ("\n" if remaining else ""),
-                                          encoding="utf-8")
+            _write_speech_index(
+                managed_index_path,
+                "\n".join(remaining) + ("\n" if remaining else ""),
+                log,
+            )
         return
 
     source_content = load_speech_rule_text(agent_meta_root, config, log)
@@ -2462,8 +2479,22 @@ def sync_speech_mode(
         currently_managed = _speech_index_lines(managed_index_path)
         if SPEECH_RULE_FILENAME not in currently_managed:
             currently_managed.append(SPEECH_RULE_FILENAME)
-            managed_index_path.write_text("\n".join(sorted(currently_managed)) + "\n",
-                                          encoding="utf-8")
+            _write_speech_index(
+                managed_index_path,
+                "\n".join(sorted(currently_managed)) + "\n",
+                log,
+            )
+
+
+def _write_speech_index(managed_index_path: Path, text: str, log: SyncLog) -> None:
+    """Write the rules managed index atomically; fail-soft on OSError."""
+    try:
+        write_atomic(managed_index_path, text)
+    except OSError as exc:
+        log.warning(
+            f"speech-mode: managed index {managed_index_path} not written: "
+            f"{type(exc).__name__}: {exc}"
+        )
 
 
 def _speech_index_lines(managed_index_path: Path) -> list[str]:

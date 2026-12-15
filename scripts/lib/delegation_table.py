@@ -167,7 +167,15 @@ def get_active_agents_data(
         warn_sink=warn_sink,
         active_set=active_set,
     ):
-        role_info = roles[role_name]
+        role_info = roles.get(role_name)
+        if not isinstance(role_info, dict):
+            # A role can be active (e.g. from a shared ActiveSet) without a
+            # role-defaults entry; dropping it with a warning beats KeyError.
+            _emit_warn_sink(
+                {f"routing.role-missing-config: role '{role_name}' has no role-defaults entry — dropped"},
+                warn_sink,
+            )
+            continue
         addressability, _derived = _derive_addressability(role_info)
         if not include_name_only and addressability == "name_only":
             continue

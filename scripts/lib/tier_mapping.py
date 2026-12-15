@@ -50,11 +50,14 @@ def clamp_tier_to_range(tier: str, lo: str, hi: str) -> str:
 
     Unknown tiers (or unknown bracket bounds) pass through unchanged, matching
     the pass-through contract of the tier resolver. ``lo == hi`` acts as a pin.
+    An inverted bracket (``lo`` ranked above ``hi``) also passes ``tier``
+    through unchanged: clamping would return a tier outside the requested
+    range (issue #1593).
     """
     rank = tier_rank(tier)
     lo_rank = tier_rank(lo)
     hi_rank = tier_rank(hi)
-    if rank is None or lo_rank is None or hi_rank is None:
+    if rank is None or lo_rank is None or hi_rank is None or lo_rank > hi_rank:
         return tier
     clamped = min(max(rank, lo_rank), hi_rank)
     return _TIER_SEQUENCE[clamped]

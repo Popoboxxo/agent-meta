@@ -260,9 +260,15 @@ def _read_managed_index(path: Path) -> Set[str]:
     """Return the tracked filenames from a ``.agent-meta-managed`` index."""
     if not path.is_file():
         return set()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        # Fail soft: an unreadable index must not abort the sync. Worst case
+        # every file in the directory counts as project-owned (never pruned).
+        return set()
     return {
         line.strip()
-        for line in path.read_text(encoding="utf-8").splitlines()
+        for line in text.splitlines()
         if line.strip()
     }
 

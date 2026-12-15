@@ -363,10 +363,19 @@ def apply_tool_allowlist(tools: list, allowlist: object) -> tuple[list, list]:
     ``allowlist`` is ``agent-transform.tool-allowlist`` (#1416 9e); entries
     ending in ``*`` match by prefix. Without a list (``None``/non-list) every
     tool is kept -- the surface is unrestricted. Order is preserved.
+
+    An explicitly empty (or pattern-less) list is a configuration error, not
+    "allow nothing": silently dropping every tool would leave the agent with
+    no tools at all. Remove the key to leave the surface unrestricted.
     """
     if not isinstance(allowlist, list):
         return list(tools), []
-    patterns = [str(item) for item in allowlist if isinstance(item, str)]
+    patterns = [str(item) for item in allowlist if isinstance(item, str) and item]
+    if not patterns:
+        raise ValueError(
+            "tool-allowlist is empty -- it would silently drop every tool; "
+            "remove the key for an unrestricted surface or list the allowed tools"
+        )
 
     def _allowed(name: object) -> bool:
         return isinstance(name, str) and any(

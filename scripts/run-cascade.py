@@ -125,6 +125,32 @@ def create_session_dir(session_id: str) -> Path:
     return root
 
 
+def _validated_session_dir(session_id: str) -> Path:
+    """Resolve a session id as a single contained path component.
+
+    Rejects empty ids, path separators, ``..`` and any escape from the
+    cascade root (including symlinks) with exit code 1.
+    """
+    root = _get_cascade_root()
+    if (
+        not session_id
+        or session_id in (".", "..")
+        or ".." in session_id
+        or "/" in session_id
+        or "\\" in session_id
+        or Path(session_id).is_absolute()
+    ):
+        print(f"ERROR: Invalid session id: {session_id}", file=sys.stderr)
+        sys.exit(1)
+    session_dir = root / session_id
+    try:
+        session_dir.resolve().relative_to(root.resolve())
+    except ValueError:
+        print(f"ERROR: Invalid session id: {session_id}", file=sys.stderr)
+        sys.exit(1)
+    return session_dir
+
+
 def _write_session_meta(session_dir: Path, initial_input: str, session_id: str) -> None:
     """Write session metadata JSON."""
     meta = {
@@ -319,7 +345,7 @@ def _start_session(initial_input: str) -> Path:
 
 def _resume_session(session_id: str) -> None:
     """Resume a session by finding the next incomplete stage and regenerating its prompt."""
-    session_dir = _get_cascade_root() / session_id
+    session_dir = _validated_session_dir(session_id)
     if not session_dir.exists():
         print(f"ERROR: Session not found: {session_id}", file=sys.stderr)
         sys.exit(1)
@@ -359,7 +385,7 @@ def _resume_session(session_id: str) -> None:
 
 def _session_status(session_id: str) -> None:
     """Print the status of a session."""
-    session_dir = _get_cascade_root() / session_id
+    session_dir = _validated_session_dir(session_id)
     if not session_dir.exists():
         print(f"ERROR: Session not found: {session_id}", file=sys.stderr)
         sys.exit(1)
@@ -405,6 +431,12 @@ def _list_sessions() -> None:
 
 def _clean_old_sessions(max_age_days: int) -> None:
     """Remove sessions older than max_age_days."""
+    if max_age_days <= 0:
+        print(
+            f"ERROR: --max-age must be greater than 0 (got {max_age_days})",
+            file=sys.stderr,
+        )
+        return
     root = _get_cascade_root()
     if not root.exists():
         print("No sessions to clean.")
@@ -428,6 +460,17 @@ def _clean_old_sessions(max_age_days: int) -> None:
 # ---------------------------------------------------------------------------
 # CLI Entrypoint
 # ---------------------------------------------------------------------------
+
+def _positive_int_days(value: str) -> int:
+    """argparse type for --max-age: a strictly positive number of days."""
+    try:
+        days = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid int value: {value!r}")
+    if days <= 0:
+        raise argparse.ArgumentTypeError("must be greater than 0")
+    return days
+
 
 def _build_arg_parser() -> argparse.ArgumentParser:
     """Build and return the CLI argument parser."""
@@ -472,7 +515,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-age",
         dest="max_age",
-        type=int,
+        type=_positive_int_days,
         default=7,
         help="Maximum age in days for --clean-old (default: 7).",
     )
