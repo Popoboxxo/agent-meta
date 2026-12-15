@@ -56,3 +56,19 @@ def test_merge_pattern_in_rule_source_once_and_ungated() -> None:
     lines = text.splitlines()
     idx = next(i for i, line in enumerate(lines) if "**Merge-Muster (#1172):**" in line)
     assert _gate_depth_before(lines, idx) == 0
+
+
+# SPEC-merge-policy-783 IC-8 (RVW-783-6): the sentence-location pin stays on the
+# rule source; git.md and orchestrator.md get exact counter pins so the new
+# policy text can reference SPEC-merge-policy-783 without a second #783.
+_COUNTER_PIN_TEMPLATES = [
+    "agents/1-generic/git.md",
+    "agents/1-generic/orchestrator.md",
+]
+
+
+@pytest.mark.parametrize("rel", _COUNTER_PIN_TEMPLATES)
+def test_merge_pattern_counters_in_agent_sources(rel: str) -> None:
+    text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+    assert text.count("#783") == 1, f"{rel}: expected exactly one #783 reference"
+    assert text.count("#1172") == 1, f"{rel}: expected exactly one #1172 reference"

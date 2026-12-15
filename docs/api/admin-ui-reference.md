@@ -190,6 +190,24 @@ Configures the `subagent_permissions` policy for this project. `mode` is one of 
 <!-- author: Agent Meta Admin -->
 Repository and branch conventions surfaced in the `git` section of `project.yaml`. `platform` (`GitHub`, `GitLab`, `Gitea`, `Codeberg`), `remote-url` and `main-branch` are the canonical source for the generated `{{GIT_PLATFORM}}`, `{{GIT_REMOTE_URL}}` and `{{GIT_MAIN_BRANCH}}` variables — an explicit `variables.GIT_*` entry in `project.yaml` still wins over this section. `branch-prefixes` (`feat`, `fix`, `chore`) are stored and displayed only; the branch-guard enforcement wiring is a follow-up issue and the historic `feat/ fix/ chore/` prefixes in `branch-guard.md` remain unchanged.
 
+#### Field: Merge policy
+<!-- help-id: field-git-merge-policy -->
+<!-- last-updated: 2026-12-15 -->
+<!-- author: Agent Meta Admin -->
+Merge authority for agent merges to `main` (issue #783, `git.merge-policy`). `manual` (framework default) = only the human merges (agent merges are denied); `agent-allowed` = the `git` role merges an approved PR under DC-8. Leave the field unset to keep the key out of `project.yaml` (the resolver falls back to the framework default). Resolution order: provider override > project value > framework default.
+
+#### Field: Merge enforcement
+<!-- help-id: field-git-merge-enforcement -->
+<!-- last-updated: 2026-12-15 -->
+<!-- author: Agent Meta Admin -->
+Merge gate enforcement (issue #783, `git.merge-enforcement`). `off` (framework default) = documentation only (today's behaviour); `warn` = agent merges are reported; `deny` = the orchestrator guard blocks agent merge commands. The incompatible combinations `agent-allowed` + `warn` and `agent-allowed` + `deny` are rejected with HTTP 400 before anything is written. Leave the field unset to keep the key out of `project.yaml`.
+
+#### Field: Merge policy provider override
+<!-- help-id: field-git-merge-policy-provider-override -->
+<!-- last-updated: 2026-12-15 -->
+<!-- author: Agent Meta Admin -->
+Per-provider override of the merge authority (`git.provider-overrides.<provider>.merge-policy`, issue #783). Precedence: provider override > project > default. Leave a provider at “(inherit project value)” to use the project value above; an empty override is never written to `project.yaml`.
+
 ### Auto-Commit
 <!-- help-id: project_instance-auto_commit -->
 <!-- last-updated: 2026-11-22 -->

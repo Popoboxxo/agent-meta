@@ -6493,6 +6493,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         # disk write so a bad payload is rejected with HTTP 400 (ValueError)
         # and leaves project.yaml byte-identical (AC-06).
         self._guard_artifact_locations_write(section, data)
+        # SPEC-merge-policy-783 (IC-7): reject invalid merge-policy fields in
+        # the ``git`` section before the disk write so project.yaml stays
+        # byte-unchanged on HTTP 400.
+        self._guard_merge_policy_write(section, data, existing)
         existing[section] = data
         return self._send_json(self.__class__.config_manager.write(
             "project", existing, allow_lossy=allow_lossy))
@@ -6504,6 +6508,45 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         errors = commit_violations(cfg)
         if errors:
             raise ValueError("invalid 'commit': " + "; ".join(errors))
+
+    def _guard_merge_policy_write(
+        self, section: str, data: Any, existing: dict
+    ) -> None:
+        """Reject invalid merge-policy writes in the ``git`` section (HTTP 400).
+
+        SPEC-merge-policy-783 (IC-7): reuses the IC-2/IC-6 rules from
+        ``lib.merge_policy`` (``merge_policy_violations`` — same enum and
+        ``INCOMPATIBLE`` constants, no second copy of the rules here) for the
+        resulting ``git`` block. Additionally, every key under
+        ``git.provider-overrides`` must name a provider declared in
+        ``config/ai-providers.yaml`` (loaded via ``load_providers_config``; no
+        provider-name literal in code). Raises ``ValueError`` (mapped to HTTP
+        400 by ``do_PUT``/``do_POST``) before any disk write; other sections
+        pass through untouched.
+        """
+        if section != "git":
+            return
+        _ensure_scripts_on_path(self.__class__.root)
+        from lib.merge_policy import merge_policy_violations  # noqa: PLC0415
+        from lib.providers import load_providers_config  # noqa: PLC0415
+
+        errors = merge_policy_violations({**existing, "git": data})
+        if not errors and isinstance(data, dict):
+            overrides = data.get("provider-overrides")
+            if isinstance(overrides, dict):
+                known_providers = load_providers_config(
+                    self._service_context().agent_meta_root()
+                )
+                unknown = sorted(
+                    str(name) for name in overrides
+                    if name not in known_providers
+                )
+                errors = [
+                    f"merge-policy.unknown-key: git.provider-overrides.{name}"
+                    for name in unknown
+                ]
+        if errors:
+            raise ValueError("invalid 'git': " + "; ".join(errors))
 
     def _guard_routing_overrides_write(self, section: str, data: Any, _existing: dict) -> None:
         """Fail-closed guard for ``routing-overrides`` (PR 5.4 / P27, AC-R5).

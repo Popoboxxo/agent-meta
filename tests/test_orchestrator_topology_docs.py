@@ -1180,11 +1180,17 @@ _SCHEMA_BASELINE_COMMIT = "a41745e"
 # text/source/path entries) is a standalone rules config wave, not topology.
 # Entry format: prefix + issue number + one sentence on why the section is a
 # standalone config wave; mirrored in the golden-doc comment. See tests/README.md.
+# #783: the configurable merge policy (`git.merge-policy`,
+# `git.merge-enforcement`, `git.provider-overrides`) is a standalone git config
+# wave, not the topology gate.
 _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "project-context-injection",
     "artifact-locations",
     "se_output",
     "auto_commit",  # #1181: auto_commit authority grant
+    "git.merge-policy",  # #783: configurable merge policy is a standalone git config wave, not topology
+    "git.merge-enforcement",  # #783: merge policy enforcement is part of the same standalone git config wave
+    "git.provider-overrides",  # #783: per-provider merge policy overrides belong to the same standalone config wave
     "issue-conventions",  # #1188: issue conventions schema family
     "fleet",  # #682: fleet server schema family
     "auth",  # #1518: fleet OIDC auth schema family
@@ -1412,7 +1418,7 @@ def _ac26_unexpected_paths(current_paths: set[str], frozen_paths: set[str]) -> s
     auth #1518, sync config
     family, Gemini surface profile #1411, Gemini validate allow-list #1418,
     containment scratchpad/extra roots #1415, MCP role tool overrides #1264,
-    subagent controls #1531, progress display #1357),
+    subagent controls #1531, progress display #1357, merge policy #783),
     not the topology gate, so they are exempt. Everything else that is newly
     added is AC-26 drift.
     """

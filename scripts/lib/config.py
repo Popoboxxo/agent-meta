@@ -289,6 +289,15 @@ _VARIABLE_FALLBACKS: dict[str, str] = {
     "DEV_STACK_RELOAD": "",
     "ENTRY_POINT_PATTERN": "",
     "KEY_PATTERNS": "",
+    # Merge-policy render variables (issue #783, IC-5): derived by
+    # build_variables from git.merge-policy/merge-enforcement; these defaults
+    # keep {{MERGE_*}} placeholders resolved on paths that never run
+    # build_variables, with the neutral manual/off state and a closed gate.
+    "MERGE_POLICY_BLOCK": "",
+    "MERGE_POLICY_NOTICE": "",
+    "MERGE_POLICY_MODE": "manual",
+    "MERGE_ENFORCEMENT": "off",
+    "MERGE_GATE_ENABLED": "false",
 }
 
 
@@ -3690,6 +3699,39 @@ def _build_core_variables(
     return unmapped
 
 
+def _build_merge_policy_variables(
+    variables: dict, config: dict, agent_meta_root: Path,
+) -> None:
+    """Populate the five merge-policy render variables (issue #783, IC-5).
+
+    Resolves ``git.merge-policy``/``git.merge-enforcement`` for the first
+    active provider (so ``git.provider-overrides.<provider>`` applies) and
+    renders block, fail-safe notice and machine-readable mode/enforcement.
+
+    Gate invariant (AC-7): ``MERGE_GATE_ENABLED`` is ``"true"`` iff the
+    rendered block or the fail-safe notice is non-empty. One assignment keeps
+    block and gate from drifting apart; invalid/unreadable/incompatible
+    configs always produce a non-empty notice, so the fail-safe renders.
+    """
+    from .merge_policy import (
+        render_merge_policy_block,
+        render_merge_policy_notice,
+        resolve_merge_policy,
+    )
+
+    active_providers = resolve_providers(
+        config, load_providers_config(agent_meta_root))
+    provider = active_providers[0] if active_providers else ""
+    resolution = resolve_merge_policy(config, provider)
+    block = render_merge_policy_block(resolution)
+    notice = render_merge_policy_notice(resolution)
+    variables["MERGE_POLICY_BLOCK"] = block
+    variables["MERGE_POLICY_NOTICE"] = notice
+    variables["MERGE_POLICY_MODE"] = resolution.policy
+    variables["MERGE_ENFORCEMENT"] = resolution.enforcement
+    variables["MERGE_GATE_ENABLED"] = "true" if (block or notice) else "false"
+
+
 def _build_provider_variables(
     variables: dict,
     config: dict,
@@ -4883,6 +4925,7 @@ def build_variables(
         variables, config, agent_meta_root, project_root, active_set=active_set)
     # IC-17/IC-18: ACTIVE_ROLES and ROLE_<ROLE>_ACTIVE come from the ActiveSet.
     variables.update(active_set_variables(active_set))
+    _build_merge_policy_variables(variables, config, agent_meta_root)
     _build_provider_variables(
         variables, config, agent_meta_root, warn_sink=unmapped, active_set=active_set)
     _build_orch_variables(

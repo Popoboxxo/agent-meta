@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-15 — 620 Dateien unter `docs/`, davon 560 Markdown-Dateien.
+- Stand: 2026-12-15 — 621 Dateien unter `docs/`, davon 561 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -116,7 +116,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/plan-2026-12-13-cross-cutting-778-rest.md](plans/plan-2026-12-13-cross-cutting-778-rest.md) | Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) Implementation Plan | APPROVED (2026-12-15) | 2026-12-13 |
 | [plans/2026-12-13-domain-subfolders-820-plan.md](plans/2026-12-13-domain-subfolders-820-plan.md) | Domain-Unterordner unter `agents/1-generic` (#820) Implementation Plan | APPROVED (2026-12-14) | 2026-12-13 |
 | [plans/2026-12-13-hacs-best-practice-676-plan.md](plans/2026-12-13-hacs-best-practice-676-plan.md) | HACS-Best-Practice-Lücken (#676) Implementation Plan | APPROVED (2026-12-13) | 2026-12-13 |
-| [plans/2026-12-13-merge-policy-783-plan.md](plans/2026-12-13-merge-policy-783-plan.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED; 4 Scheiben / 20 Tasks; Rev. 1) | 2026-12-13 |
+| [plans/2026-12-13-merge-policy-783-plan.md](plans/2026-12-13-merge-policy-783-plan.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) Implementation Plan | APPROVED (2026-12-15) · 4 Scheiben / 20 Tasks · Rev. 1 | 2026-12-13 |
 | [plans/2026-12-14-antigravity-tool-vocabulary-1577-plan.md](plans/2026-12-14-antigravity-tool-vocabulary-1577-plan.md) | Antigravity-Tool-Vokabular (#1577) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
 | [plans/2026-12-14-template-conformity-residual-885-plan.md](plans/2026-12-14-template-conformity-residual-885-plan.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED) | 2026-12-14 |
 | [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
@@ -284,7 +284,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-13-cross-cutting-findings-778-spec.md](specs/2026-12-13-cross-cutting-findings-778-spec.md) | Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) — Spec | APPROVED (2026-12-15) | 2026-12-13 |
 | [specs/2026-12-13-domain-subfolders-820-spec.md](specs/2026-12-13-domain-subfolders-820-spec.md) | Domain-Unterordner unter `agents/1-generic` (#820) — Spec | APPROVED (2026-12-14) | 2026-12-13 |
 | [specs/2026-12-13-hacs-best-practice-676-spec.md](specs/2026-12-13-hacs-best-practice-676-spec.md) | HACS-Best-Practice-Lücken schließen (#676) — Spec | APPROVED (2026-12-13) | 2026-12-13 |
-| [specs/2026-12-13-merge-policy-783-spec.md](specs/2026-12-13-merge-policy-783-spec.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) — Spec | PROPOSED — Freigabe durch den User steht aus · Rev. 2 | 2026-12-13 |
+| [specs/2026-12-13-merge-policy-783-spec.md](specs/2026-12-13-merge-policy-783-spec.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) — Spec | APPROVED (2026-12-15) · Rev. 2.1 | 2026-12-13 |
 | [specs/2026-12-14-template-conformity-residual-885-spec.md](specs/2026-12-14-template-conformity-residual-885-spec.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) — Spec | PROPOSED — Freigabe durch den User steht aus | 2026-12-14 |
 | [specs/2026-12-14-project-roles-958-spec.md](specs/2026-12-14-project-roles-958-spec.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) — Spec | PROPOSED — Freigabe durch den User steht aus (B1/B2 offen) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-plugin-components-1535-spec.md](specs/2026-12-14-antigravity-plugin-components-1535-spec.md) | Antigravity Plugin Component Bundling (#1535, Teil 2) — Retro-Spec | APPROVED (2026-12-14) | 2026-12-14 |
@@ -421,7 +421,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (10)
+## adr (11)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -435,6 +435,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0008-opencode-v2-frontmatter-provenance.md](adr/0008-opencode-v2-frontmatter-provenance.md) | ADR 0008: OpenCode-v2-Frontmatter — Metadaten in den Provenance-Kommentar, surface-scoped gestrippt | Accepted | 2026-12-05 |
 | [adr/0009-domain-subfolders.md](adr/0009-domain-subfolders.md) | ADR 0009: Domänen-Unterordner in `agents/1-generic` — genau eine Ebene, global eindeutige Stems, Allowlist | Accepted | 2026-12-14 |
 | [adr/0010-model-range-tier-clamp.md](adr/0010-model-range-tier-clamp.md) | ADR 0010: `model_range` als Tier-Klemme — Projekt-Policy, Empfehlungstabelle, Klemmsemantik (P1–P5) | Accepted | 2026-12-14 |
+| [adr/0011-merge-policy.md](adr/0011-merge-policy.md) | ADR 0011: Konfigurierbare Merge-Policy — `manual` als gewünschte Autorität, Durchsetzung opt-in (#783) | Proposed | 2026-12-13 |
 
 ## reviews (27)
 

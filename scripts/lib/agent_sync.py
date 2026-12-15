@@ -776,6 +776,29 @@ _GIT_SENTINEL_BASH_RULE_WITH_BOTH_CAPS = (
 )
 
 
+# Merge gate hook claim (SPEC-merge-policy-783, IC-10). Exact spec literals —
+# do not reword. Capability-derived only: no provider name, no I/O.
+_MERGE_GATE_CLAIM_ENFORCED = (
+    "enforced by the orchestrator guard for attributed agent calls"
+)
+_MERGE_GATE_CLAIM_CONVENTION_ONLY = (
+    "prompt-level convention only, no verified hook wiring"
+)
+
+
+def _merge_gate_claim_vars(pc: dict) -> dict[str, str]:
+    """Resolve the merge-gate claim text for one provider.
+
+    Pure function driven only by the ``merge-gate-hook`` capability — no
+    provider names, no I/O. Absent capability is an explicit ``False``
+    (fail-safe), yielding the convention-only claim. Consumed by
+    :func:`_build_provider_vars`.
+    """
+    if provider_has_capability(pc, "merge-gate-hook"):
+        return {"MERGE_GATE_CLAIM": _MERGE_GATE_CLAIM_ENFORCED}
+    return {"MERGE_GATE_CLAIM": _MERGE_GATE_CLAIM_CONVENTION_ONLY}
+
+
 def _git_sentinel_scope_vars(pc: dict) -> dict:
     """Resolve the two inline git-sentinel texts for one provider.
 
@@ -947,6 +970,8 @@ def _build_provider_vars(
     # capabilities drop it entirely (variant C), and every other provider keeps
     # the byte-identical legacy text.
     provider_vars.update(_git_sentinel_scope_vars(pc))
+    # SPEC-merge-policy-783 (IC-10): capability-gated merge-gate claim text.
+    provider_vars.update(_merge_gate_claim_vars(pc))
     # #1335 IC-6: pure render derivation from the SAME capabilities — "true"
     # only when the harness payload carries both a reliable agent_id and role
     # field. Not an attribution source, not a new grant, no provider-name check.

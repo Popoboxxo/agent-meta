@@ -92,6 +92,12 @@ Abkürzung für „Test ist rot". Begründung als Präfix + Issue-Nummer + ein S
 warum die Sektion eigenständig ist, und zwar an beiden Stellen: im
 Tupel-Kommentar und im Kommentar über dem Golden-Doku-Block.
 
+Aktuell gespiegelt:
+
+- #783: the configurable merge policy (`git.merge-policy`,
+  `git.merge-enforcement`, `git.provider-overrides`) is a standalone git config
+  wave, not the topology gate.
+
 Der Gate bleibt scharf: alles außerhalb der Allowlist ist weiterhin AC-26-Drift
 und läuft über die Golden-Baseline bzw. `_SCHEMA_BASELINE_COMMIT` — nie über
 einen zusätzlichen Allowlist-Eintrag.

@@ -3,6 +3,29 @@
 ## [Unreleased]
 
 ### Added
+- **Configurable merge policy for agent merges to `main` (#783).** New `git` keys
+  `merge-policy` (`manual` | `agent-allowed`, default `manual`) and
+  `merge-enforcement` (`off` | `warn` | `deny`, default `off`) plus
+  `git.provider-overrides.<provider>.*` (precedence provider override > project >
+  default), mirrored in `config/project-config.schema.json` and validated by the
+  stdlib resolver `scripts/lib/merge_policy.py` (`SPEC-merge-policy-783`, ADR
+  `docs/adr/0011-merge-policy.md`). Default invariant: `manual`/`off` is the default,
+  the rendered templates stay byte-identical and no golden baseline is rebaselined.
+  Enforcement is opt-in via `merge-enforcement` in {`warn`, `deny`} and covers the
+  orchestrator guard scope `git merge`, `gh pr merge` and REST merge
+  (`gh api … -X PUT …/pulls/<N>/merge`, OQ-3) before the strict-mode/sentinel exits,
+  with an actor matrix (human / `agent:git` / `agent:other`). The new declared
+  provider capability `merge-gate-hook` (`config/ai-providers.yaml`) gates the prompt
+  claim (no provider names in code; undeclared = prompt-level convention only).
+  Consistency checks `merge-policy.*` (invalid, incompatible, unreadable,
+  unknown-key, no-hook-support, capability-mismatch, render-drift), Admin-UI fields
+  in the `git` section (`git-merge-policy`, `git-merge-enforcement`,
+  `git-merge-policy-provider-override` with HTTP 400 validation and help-ids in
+  `docs/api/admin-ui-reference.md`) are included.
+  - Correction note: `docs/plans/2026-10-06-bugfix-wave-plan.md:307` listed #783 as a
+    follow-up fix to #528 (output-contract ratchet). That was a misassignment — #783
+    is this configurable merge policy (`SPEC-merge-policy-783`); the historical plan
+    file stays unchanged.
 - **Opt-in `model_range`: tier clamp per task size (#960).** A new optional
   top-level `model_range` block in `.meta-config/project.yaml` (mirrored as
   shape in `config/project-config.schema.json`) maps a task size (`S`/`M`/`L`/`XL`)

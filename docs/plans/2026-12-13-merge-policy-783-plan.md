@@ -1,6 +1,9 @@
 # Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) Implementation Plan
 
-> Status: PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #783)
+> Status: APPROVED (2026-12-15) — Freigabe durch den User (Mandat 2026-12-15); Spec APPROVED (2026-12-15)
+> Slice-Status: S1 complete (2026-12-15) · S2 complete (2026-12-15) · S3 complete (2026-12-15) · S4 complete (2026-12-15)
+> Plan-Status: complete (2026-12-15) — 0 generierte Render-Rebaselines; Restrisiken R10 (Push-to-main) / R11 (Attribuierbarkeit) dokumentiert.
+> Hinweis S1-T3: ADR als `docs/adr/0011-merge-policy.md` nummeriert (0009 war durch 0009-domain-subfolders.md belegt).
 > Rev.: 1 (2026-12-13) · Issue: #783 (offen, Phase I, „needs design"; Policy-Entscheidung des
 > Nutzers, per Nutzer-Anweisung nicht autonom — `docs/plans/2026-10-07-bugfix-batch-2.md:283`)
 > **Spec:** `docs/specs/2026-12-13-merge-policy-783-spec.md` — `spec-id: SPEC-merge-policy-783`
@@ -43,22 +46,22 @@ pytest, `sync.py` (dry-run / validate / check), `scripts/consistency-check.py`,
 
 ## Ausführungs-Gate (bindend, vor jedem Task)
 
-- **Gate 1 — Freigabe von Spec und Plan:** Kein Task startet, solange die Spec nicht
+- **Gate 1 — Freigabe von Spec und Plan:** **erfüllt (2026-12-15)** — Kein Task startet, solange die Spec nicht
   `Status: APPROVED (<Datum>)` trägt; dieser Plan trägt bis dahin `Status: PROPOSED`. Die
   Freigabe erfolgt durch den Menschen (Issue #783 ist ausdrücklich nicht autonom entscheidbar,
   `docs/plans/2026-10-07-bugfix-batch-2.md:283`). Reviewer-Loops ersetzen die Freigabe nicht.
-- **Gate 2 — OQ-3 (vor S2):** Gehört `gh pr merge` und der REST-Merge (`gh api -X PUT` auf
+- **Gate 2 — OQ-3 (vor S2):** **Erfüllt (2026-12-15, User-Mandat): OQ-3 = Ja** — Gehört `gh pr merge` und der REST-Merge (`gh api -X PUT` auf
   `/pulls/<N>/merge`) in den Geltungsbereich des Guards, inklusive der Sicherheitsgrenze? Die
   Spec spezifiziert **ja** (IC-3/D6). Ohne bestätigte Entscheidung bleibt S2 bei `git merge`/
   `merge`-Token und **dokumentiert `gh pr merge` als offene Lücke** in der Denial-Message und im
   ADR; `merge-intent` gibt dann für `gh`-Formen `none` aus, AC-3 verliert die beiden `gh`-Fälle.
-- **Gate 3 — OQ-4 (vor S3):** Default bei Providern ohne verifizierte Hook-Verdrahtung, wenn
+- **Gate 3 — OQ-4 (vor S3):** **Erfüllt (2026-12-15, User-Mandat): OQ-4 = (i)** — Default bei Providern ohne verifizierte Hook-Verdrahtung, wenn
   `merge-enforcement ∈ {warn, deny}` gesetzt ist. Spec-Default ist Prosa-Text
   (`merge-policy.no-hook-support` WARNING, `rc 0`, Claim „prompt-level convention only"); die
   Alternative wäre ein Deny-Seiteneffekt auf Config-Ebene. Ohne Entscheidung gilt der
   Spec-Default, und `MERGE_GATE_CLAIM` bleibt für nicht deklarierte Provider bei der schwachen
   Variante.
-- **Gate 4 — OQ-9 (vor S2):** Gate-Ausnahme und Aktor-Klasse bestätigen — Vorschlag (e2) aus
+- **Gate 4 — OQ-9 (vor S2):** **Erfüllt (2026-12-15, User-Mandat): OQ-9 = (e2)** — Gate-Ausnahme und Aktor-Klasse bestätigen — Vorschlag (e2) aus
   IC-4/D12: `human` (kein `AGENT_ID`, keine Rolle, kein verworfener Sentinel) ist ausgenommen,
   `agent:git` und `agent:other` sind Adressaten; `git merge` im Main-Chat bleibt unabhängig
   davon durch das Mutations-Gate (`impl:826`) verboten. Ohne Bestätigung wird S2 nicht gestartet,
@@ -117,7 +120,7 @@ Zusätzlich führt jede Abschluss-Aufgabe die Begleitdatei dieses Plans
   `INCOMPATIBLE`, `CHECK_PREFIX`, `MergePolicyResolution`, `resolve_merge_policy`,
   `merge_policy_violations`, `render_merge_policy_block`, `render_merge_policy_notice`. → AC-1,
   AC-2, AC-10
-- Create `docs/adr/0009-merge-policy.md` — ADR zu D1/D2/D4/D12/D13/D14 inklusive Pflichtsatz
+- Create `docs/adr/0011-merge-policy.md` — ADR zu D1/D2/D4/D12/D13/D14 inklusive Pflichtsatz
   „Default `manual` = gewünschte Autorität, nicht Ist-Zustand; Ist-Zustand heute =
   `agent-allowed`" (RVW-783-15). → AC-17
 - Create `tests/test_merge_policy_schema.py` — Schema-Enum, Default-Invariante,
@@ -325,18 +328,18 @@ Normalisierung, IC-1-Enum-Mengen.
 
 **Acceptance:** AC-2, AC-1 (Validator-Hälfte), AC-10 (Violation-Anteil).
 
-### Task S1-T3: ADR `docs/adr/0009-merge-policy.md`
+### Task S1-T3: ADR `docs/adr/0011-merge-policy.md`
 
-**Files:** Create `docs/adr/0009-merge-policy.md`
+**Files:** Create `docs/adr/0011-merge-policy.md`
 **Interfaces:** IC-1, IC-4, IC-8, IC-10 (Dokumentation der Entscheidungen D1, D2, D4, D12, D13,
 D14). Produces: MADR-konformes ADR mit Kontext, Entscheidung, Konsequenzen; enthält wörtlich
 „Default `manual` = gewünschte Autorität, nicht Ist-Zustand; Ist-Zustand heute = `agent-allowed`"
 (RVW-783-15), die Aktor-Matrix-Kurzform (D12, offene Bestätigung OQ-9), die
 Null-Rebaseline-Entscheidung (D13) und den Verweis `SPEC-merge-policy-783`.
-Consumes: `docs/adr/0001`–`0008` als Nummern- und Formvorlage.
+Consumes: `docs/adr/0001`–`0010` als Nummern- und Formvorlage.
 **Depends on:** S1-T2 · **Parallel:** —
 
-- [ ] Step 1: Nächste freie Nummer bestätigen (`docs/adr/0001`–`0008` belegt) und den Kopf nach
+- [ ] Step 1: Nächste freie Nummer bestätigen (`docs/adr/0001`–`0010` belegt, 0011 frei) und den Kopf nach
       dem bestehenden ADR-Format anlegen (Status `proposed`, Datum 2026-12-13, Issue #783).
 - [ ] Step 2: Kontext: heutige Prosa-Lage (`rules/1-generic/delivery-contract.md:33`,
       `agents/1-generic/git.md:81`, `agents/1-generic/orchestrator.md:308`), der blinde Fleck
@@ -965,11 +968,11 @@ Dateien.
 | AC-14 | IC-8 | S3-T4, S3-T5 | drei Zähler-Pins (`use-orchestrator.md`, `git.md`, `orchestrator.md`), keine zweite `#783`-Nennung |
 | AC-15 | IC-5, IC-10 | S3-T3, S4-T5 | Provider-Literal-Negativprobe, `provider_literals`-Suite grün |
 | AC-16 | IC-4, IC-9 | S2-T2, S3-T4, S2-T5, S4-T5 | `dod-push-check.sh`/`repo-containment-impl.sh`/`branch-guard.md`/`use-orchestrator.md` unverändert, Ask-Pfad unverändert, 5-Wort-Format |
-| AC-17 | IC-6, IC-7, IC-9 | S1-T3, S4-T3, S4-T4, S4-T5 | `help-id`-Blöcke, ADR 0009 inkl. Default-Satz, `CHANGELOG.md`-Feature und -Korrektur, `docs/INDEX.md`-Zähler |
+| AC-17 | IC-6, IC-7, IC-9 | S1-T3, S4-T3, S4-T4, S4-T5 | `help-id`-Blöcke, ADR 0011 inkl. Default-Satz, `CHANGELOG.md`-Feature und -Korrektur, `docs/INDEX.md`-Zähler |
 
 **Datei-Abdeckung:** alle 34 Dateien der File Structure stehen in mindestens einem `Files:`-Block —
 `config/project-config.schema.json` (S1-T1), `scripts/lib/merge_policy.py` (S1-T2),
-`docs/adr/0009-merge-policy.md` (S1-T3), `tests/test_merge_policy_schema.py` (S1-T1),
+`docs/adr/0011-merge-policy.md` (S1-T3), `tests/test_merge_policy_schema.py` (S1-T1),
 `tests/test_merge_policy_resolver.py` (S1-T2), `tests/test_orchestrator_topology_docs.py` (S1-T4),
 `tests/fixtures/topology-golden/schema-property-paths.json` (S1-T4), `tests/README.md` (S1-T4),
 `hooks/1-generic/lib/hook_guard_policy.py` (S2-T1), `hooks/1-generic/lib/hook_guard_scan.py`

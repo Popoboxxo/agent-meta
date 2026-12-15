@@ -1474,11 +1474,15 @@ def _variant_b_provider_config(pc: dict) -> dict:
     rendered with the B capability set -- the same setup as
     ``_render_git(_pc("hook-agent-id"))`` in ``tests/test_git_sentinel_gh_scope.py``.
     Every other provider key is copied unchanged from the real configuration.
+
+    #783 added ``merge-gate-hook`` to Claude's capabilities as well; variant B
+    is the historical ``hook-agent-id``-only capability set, so that capability
+    is dropped here too (additive filter only, no golden expectation moves).
     """
     variant_b = dict(pc)
     variant_b["capabilities"] = [
         cap for cap in (pc.get("capabilities") or [])
-        if cap != "hook-role-field"
+        if cap not in ("hook-role-field", "merge-gate-hook")
     ]
     return variant_b
 

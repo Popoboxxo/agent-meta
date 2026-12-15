@@ -894,6 +894,12 @@ def _handle_audit_config(ctx: _SyncContext) -> None:
     _unknown_key_findings = check_unknown_config_keys(agent_meta_root, config_path)
     if _unknown_key_findings:
         _print_unknown_key_report(_unknown_key_findings, ctx.project_root, changed_only=False)
+    # Issue #783 (IC-6): merge-policy.* consistency findings on the audit path.
+    from lib.consistency.merge_policy import check_merge_policy
+    from lib.consistency.report import print_report as _print_merge_policy_report
+    _merge_policy_findings = check_merge_policy(agent_meta_root, config_path)
+    if _merge_policy_findings:
+        _print_merge_policy_report(_merge_policy_findings, ctx.project_root, changed_only=False)
     if args.apply:
         if args.dry_run:
             log.note("audit-config",
@@ -2109,6 +2115,10 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     # consistency_errors nor the final exit code changes (AC-01/02/07).
     from lib.consistency.config_unknown_keys import check_unknown_config_keys
     _strict_findings += check_unknown_config_keys(agent_meta_root, config_path)
+    # Issue #783 (IC-6): merge-policy.* findings; ERROR fails --validate,
+    # WARNING (no-hook-support) leaves rc unchanged.
+    from lib.consistency.merge_policy import check_merge_policy
+    _strict_findings += check_merge_policy(agent_meta_root, config_path)
     # Issue #1532: malformed `rule-paths` data (rules-presets.yaml) or a
     # per-rule `paths` override would silently emit no `paths:` frontmatter.
     from lib.rules import rule_paths_violations

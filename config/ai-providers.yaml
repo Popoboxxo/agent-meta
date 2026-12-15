@@ -73,6 +73,9 @@ providers:
     # placeholder: a sentinel that contradicts this role is rejected (issue
     # #1210). Providers without it keep the sentinel-only convention boundary.
     - hook-role-field
+    # Merge gate hook (SPEC-merge-policy-783, IC-10): declared only for
+    # providers whose entry satisfies provider_hooks_supported(pc).
+    - merge-gate-hook
     # channel: skill support (issue #751) — see the rationale comment next
     # to provider_supports_skill_channel() in scripts/lib/skill_channel.py.
     - native-skill-channel
@@ -418,6 +421,9 @@ providers:
     - skills
     - context-embedded-rules
     - mcp
+    # Merge gate hook (SPEC-merge-policy-783, IC-10): declared only for
+    # providers whose entry satisfies provider_hooks_supported(pc).
+    - merge-gate-hook
     artifact_dir: .gemini/artifacts
     checkpoint_dir: .meta-viz
     settings_file: .gemini/settings.json

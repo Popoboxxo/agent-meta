@@ -9,6 +9,7 @@ import time and shared across test cases.
 from __future__ import annotations
 
 import ast
+import hashlib
 import importlib.util
 import io
 import json
@@ -3794,6 +3795,139 @@ class TestCommitSectionGuard(TestWriteProjectSectionFeatureBSections):
             handler._route_put_config("project")
             self.assertEqual(handler.config_manager.read("project")["commit"],
                              {"trailers": ["Signed-off-by: X"]})
+
+
+class TestMergePolicySectionGuard(TestWriteProjectSectionFeatureBSections):
+    """SPEC-merge-policy-783 (IC-7): server-side validation of the merge-policy
+    fields in the ``git`` section write path.
+
+    Invalid enum values, forbidden policy/enforcement combinations and unknown
+    provider-override keys are rejected with ``ValueError`` (HTTP 400) *before*
+    any disk write — ``project.yaml`` stays byte-identical (sha256 compare).
+    """
+
+    _PROVIDERS_YAML = (
+        "providers:\n"
+        "  Claude:\n"
+        "    has_hooks: true\n"
+        "  Opencode:\n"
+        "    has_hooks: true\n"
+    )
+
+    def _seed_project(self, handler: Any, data: dict | None = None) -> None:
+        handler.config_manager.write(
+            "project", data if data is not None else {"project": {"name": "demo"}}
+        )
+
+    def _config_hash(self, root: Path) -> str:
+        return hashlib.sha256(
+            (root / ".meta-config" / "project.yaml").read_bytes()
+        ).hexdigest()
+
+    def test_valid_merge_policy_values_written(self) -> None:
+        data = {"merge-policy": "agent-allowed", "merge-enforcement": "off"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = self._make_handler(root)
+            handler._read_body = lambda: {"section": "git", "data": data}
+            handler._write_project_section()
+            self.assertEqual(handler.config_manager.read("project")["git"], data)
+
+    def test_valid_provider_override_written(self) -> None:
+        data = {
+            "merge-policy": "manual",
+            "merge-enforcement": "off",
+            "provider-overrides": {"Claude": {"merge-policy": "agent-allowed"}},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "config").mkdir()
+            (root / "config" / "ai-providers.yaml").write_text(
+                self._PROVIDERS_YAML, encoding="utf-8")
+            handler = self._make_handler(root)
+            handler._read_body = lambda: {"section": "git", "data": data}
+            handler._write_project_section()
+            self.assertEqual(handler.config_manager.read("project")["git"], data)
+
+    def test_invalid_merge_policy_enum_rejected_byte_identical(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = self._make_handler(root)
+            self._seed_project(handler)
+            before = self._config_hash(root)
+            handler._read_body = lambda: {
+                "section": "git", "data": {"merge-policy": "aot"}}
+            with self.assertRaises(ValueError):
+                handler._write_project_section()
+            self.assertEqual(self._config_hash(root), before)
+            self.assertNotIn("git", handler.config_manager.read("project"))
+
+    def test_invalid_merge_enforcement_enum_rejected_byte_identical(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = self._make_handler(root)
+            self._seed_project(handler)
+            before = self._config_hash(root)
+            handler._read_body = lambda: {
+                "section": "git", "data": {"merge-enforcement": "block"}}
+            with self.assertRaises(ValueError):
+                handler._write_project_section()
+            self.assertEqual(self._config_hash(root), before)
+
+    def test_incompatible_policy_combination_rejected_byte_identical(self) -> None:
+        for enforcement in ("warn", "deny"):
+            with self.subTest(enforcement=enforcement), \
+                    tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                handler = self._make_handler(root)
+                self._seed_project(handler)
+                before = self._config_hash(root)
+                handler._read_body = lambda enforcement=enforcement: {
+                    "section": "git",
+                    "data": {
+                        "merge-policy": "agent-allowed",
+                        "merge-enforcement": enforcement,
+                    },
+                }
+                with self.assertRaises(ValueError):
+                    handler._write_project_section()
+                self.assertEqual(self._config_hash(root), before)
+                self.assertNotIn("git", handler.config_manager.read("project"))
+
+    def test_unknown_provider_override_key_rejected_byte_identical(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "config").mkdir()
+            (root / "config" / "ai-providers.yaml").write_text(
+                self._PROVIDERS_YAML, encoding="utf-8")
+            handler = self._make_handler(root)
+            self._seed_project(handler)
+            before = self._config_hash(root)
+            handler._read_body = lambda: {
+                "section": "git",
+                "data": {
+                    "merge-policy": "manual",
+                    "provider-overrides": {
+                        "BogusProvider": {"merge-policy": "agent-allowed"}},
+                },
+            }
+            with self.assertRaises(ValueError) as ctx:
+                handler._write_project_section()
+            self.assertIn("BogusProvider", str(ctx.exception))
+            self.assertEqual(self._config_hash(root), before)
+
+    def test_unset_fields_do_not_materialize_keys(self) -> None:
+        data = {"platform": "GitHub", "main-branch": "main"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = self._make_handler(root)
+            handler._read_body = lambda: {"section": "git", "data": data}
+            handler._write_project_section()
+            persisted = handler.config_manager.read("project")["git"]
+            self.assertEqual(persisted, data)
+            self.assertNotIn("merge-policy", persisted)
+            self.assertNotIn("merge-enforcement", persisted)
+            self.assertNotIn("provider-overrides", persisted)
 
 
 # --- #1289: pidfile start time + re-identity before SIGKILL ------------------
