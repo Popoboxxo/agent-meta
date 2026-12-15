@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-15 — 621 Dateien unter `docs/`, davon 561 Markdown-Dateien.
+- Stand: 2026-12-15 — 624 Dateien unter `docs/`, davon 564 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -247,7 +247,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (147)
+## specs (148)
 
 ### 2026-12
 
@@ -289,6 +289,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-14-project-roles-958-spec.md](specs/2026-12-14-project-roles-958-spec.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) — Spec | PROPOSED — Freigabe durch den User steht aus (B1/B2 offen) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-plugin-components-1535-spec.md](specs/2026-12-14-antigravity-plugin-components-1535-spec.md) | Antigravity Plugin Component Bundling (#1535, Teil 2) — Retro-Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md](specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md) | Antigravity-Tool-Vokabular (#1577) — Spec | APPROVED (2026-12-14) | 2026-12-14 |
+| [specs/2026-12-15-complexity-tier-routing-spec.md](specs/2026-12-15-complexity-tier-routing-spec.md) | Complexity-basiertes Tier-Routing mit Rollen-Tier-Floors, Free-Tier-Nutzung und direkter Modellwahl — Spec | PROPOSED — Freigabe durch den User steht aus (O1–O16 offen) · Rev. 4 | 2026-12-15 |
 | [specs/2026-12-15-hermes-plugin-and-provider-spec.md](specs/2026-12-15-hermes-plugin-and-provider-spec.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung — Spec | PROPOSED — Freigabe durch den User steht aus (O19 Runtime-Gate) | 2026-12-15 |
 | [specs/2026-12-15-memory-consolidation-1569-spec.md](specs/2026-12-15-memory-consolidation-1569-spec.md) | Memory-Konsolidierung für `agent-memory` (#1569) — Spec | PROPOSED — Freigabe durch den User steht aus · Rev. 1 | 2026-12-15 |
 
@@ -437,7 +438,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0010-model-range-tier-clamp.md](adr/0010-model-range-tier-clamp.md) | ADR 0010: `model_range` als Tier-Klemme — Projekt-Policy, Empfehlungstabelle, Klemmsemantik (P1–P5) | Accepted | 2026-12-14 |
 | [adr/0011-merge-policy.md](adr/0011-merge-policy.md) | ADR 0011: Konfigurierbare Merge-Policy — `manual` als gewünschte Autorität, Durchsetzung opt-in (#783) | Proposed | 2026-12-13 |
 
-## reviews (27)
+## reviews (29)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -468,6 +469,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/spec-review-foreign-frontmatter-allowlists.md](reviews/spec-review-foreign-frontmatter-allowlists.md) | Spec-Review — Fremd-Frontmatter-Allowlists für Claude/OpenCode (#1429) | — | 2026-12-05 |
 | [reviews/concept-review-merge-policy-783-2026-12-13.md](reviews/concept-review-merge-policy-783-2026-12-13.md) | Concept Review — Merge-Policy #783 (Spec `2026-12-13-merge-policy-783-spec.md`) | — | 2026-12-14 |
 | [reviews/concept-review-hermes-plugin-provider-2026-12-14.md](reviews/concept-review-hermes-plugin-provider-2026-12-14.md) | Concept Review — Hermes Plugin + Provider Target + Fleet (`2026-12-14-hermes-plugin-and-provider-concept.md`) | CHANGES_REQUESTED | 2026-12-14 |
+| [reviews/concept-review-complexity-tier-routing-2026-12-15.md](reviews/concept-review-complexity-tier-routing-2026-12-15.md) | Spec Review — Complexity Tier Routing (`2026-12-15-complexity-tier-routing-spec.md`) | APPROVE | 2026-12-15 |
 
 ## guides (34)
 
@@ -541,7 +543,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [api/viz-api.md](api/viz-api.md) | Viz-Report API-Dokumentation | — | — |
 | [api/viz-event-schema.md](api/viz-event-schema.md) | Viz-Event-Schema | — | — |
 
-## concepts (42)
+## concepts (43)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -549,6 +551,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md](concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md) | Domain-Cluster und Familien-Layer (#877) — Concept | PROPOSED | 2026-12-14 |
 | [concepts/2026-12-14-project-roles-958-concept.md](concepts/2026-12-14-project-roles-958-concept.md) | Projektlokale Rollen (#958) — Concept | PROPOSED | 2026-12-14 |
 | [concepts/2026-12-14-hermes-plugin-and-provider-concept.md](concepts/2026-12-14-hermes-plugin-and-provider-concept.md) | agent-meta Hermes-Plugin + Hermes-Provider-Ausbau inkl. Fleet-Anbindung — Concept | PROPOSED | 2026-12-14 |
+| [concepts/2026-12-15-complexity-tier-routing-concept.md](concepts/2026-12-15-complexity-tier-routing-concept.md) | Complexity-basiertes Tier-Routing mit Rollen-Tier-Floors, Free-Tier-Nutzung und direkter Modellwahl — Concept | PROPOSED | 2026-12-15 |
 | [concepts/cross-cutting-findings-778.md](concepts/cross-cutting-findings-778.md) | Konzept: Cross-cutting Role Findings (#778) — Dispositionen | APPROVED (Nutzergo 22.11 — Konzept auf Basis des freigegebenen Phasenplans 2026-11-11-phase-h-context-eval.md nachgetra… | 2026-11-11 |
 | [concepts/evidence-discipline-1014.md](concepts/evidence-discipline-1014.md) | Konzept: Evidence Discipline (#1014) — Muster, Dedupe und Abgrenzung | APPROVED (Nutzergo 22.11 — Konzept auf Basis des freigegebenen Phasenplans `2026-11-11-phase-h-context-eval.md` (Task 0… | 2026-11-11 |
 | [concepts/a2a-handoff-protocol.md](concepts/a2a-handoff-protocol.md) | A2A-Handoff-Protokoll — Implementationsnahe Konzeptschärfung | Konzept v2.1 — Implementation-nah, entschlackt | — |
