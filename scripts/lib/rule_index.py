@@ -154,7 +154,7 @@ def cleanup_stale_managed_files(
         stale_path = safe_path(target_dir, stale_name)
         if not stale_path.exists():
             continue
-        rel = str(stale_path.relative_to(project_root))
+        rel = _relative_posix(stale_path, project_root)
         log.action("DELETE", rel, reason)
         backup_path = stale_path.with_name(f"{stale_name}.sync-backup-{ts}")
         if dry_run:

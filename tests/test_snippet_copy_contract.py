@@ -189,6 +189,13 @@ def test_copy_path_removes_stale_target_snippets(tmp_path):
     target_root = project_root / ".claude" / "snippets"
     _write(target_root, "tester/obsolete.md", "old\n")
     _write(target_root, "orchestrator/stray.md", "old\n")
+    # Only files recorded in the managed index are agent-meta's to delete
+    # (fail-closed cleanup, issue #1592 C3).
+    _write(
+        target_root,
+        ".agent-meta-managed",
+        "tester/obsolete.md\norchestrator/stray.md\n",
+    )
 
     _run_copy(am_root, project_root, _copy_config())
 

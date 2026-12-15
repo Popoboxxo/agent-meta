@@ -50,9 +50,10 @@ def main(argv: list[str], stdin: str) -> int:
 
     def newest_mtime(pattern):
         matches = globmod.glob(pattern, recursive=True)
-        if not matches:
+        files = [m for m in matches if os.path.isfile(m)]
+        if not files:
             return None
-        return max(os.path.getmtime(m) for m in matches if os.path.isfile(m))
+        return max(os.path.getmtime(m) for m in files)
 
     def git_mtime(pattern):
         try:

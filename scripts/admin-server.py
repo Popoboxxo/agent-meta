@@ -1427,6 +1427,12 @@ def _label_transport():
 # --------------------------------------------------------------------------- #
 
 
+# C26 / #1592: project.yaml writes are read-modify-write cycles executed by the
+# ThreadingHTTPServer, so concurrent requests can interleave and lose updates.
+# This process-wide lock serializes the two request paths; never nest it.
+_PROJECT_CONFIG_WRITE_LOCK = threading.Lock()
+
+
 class ConfigManager:
     """Read/write YAML configuration files with backup + atomic write.
 
@@ -1759,8 +1765,17 @@ def _publish_create_only(tmp: Path, target: Path) -> None:
             raise
     data = tmp.read_bytes()
     fd = os.open(str(target), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(data)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+    except BaseException:
+        # C24 / #1592: a failed write leaves a truncated/empty target behind;
+        # unlink it so create-only publication stays all-or-nothing.
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 class SyncExecutor:
@@ -3631,6 +3646,47 @@ class ModelsService:
         _ensure_scripts_on_path(root)
         from lib.curation import save_curation  # type: ignore[import]
         save_curation(str(self._curation_root()), curation)
+    @staticmethod
+    def _load_registry_models(path: Path) -> list[dict] | None:
+        """Load the ``models`` list from a registry JSON file.
+
+        Returns ``None`` (after logging a warning) when the file is unreadable
+        or malformed so callers can fall back to the next registry source
+        instead of surfacing HTTP 500 (C25 / #1592).
+        """
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            logger.warning("model registry %s unreadable: %s", path, exc)
+            return None
+        if not isinstance(payload, dict):
+            logger.warning("model registry %s: expected a JSON object", path)
+            return None
+        models = payload.get("models", [])
+        if not isinstance(models, list):
+            logger.warning("model registry %s: 'models' is not a list", path)
+            return None
+        return [m for m in models if isinstance(m, dict)]
+
+    @staticmethod
+    def _load_pricing_overlay(path: Path) -> dict:
+        """Load ``pricing-overlay.yaml``; corrupt/unreadable files yield ``{}``.
+
+        Logs a warning instead of propagating a parse error to the request
+        handler (C25 / #1592).
+        """
+        if not path.exists():
+            return {}
+        try:
+            data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            logger.warning("pricing overlay %s unreadable: %s", path, exc)
+            return {}
+        if not isinstance(data, dict):
+            logger.warning("pricing overlay %s: expected a mapping", path)
+            return {}
+        return data
+
     def _collect_models(self) -> list[dict]:
         """Resolve the model registry + pricing overlay + curation into the
         enriched ``models`` list that powers both ``/api/models`` and
@@ -3651,16 +3707,19 @@ class ModelsService:
         pricing_path = config_dir / "pricing-overlay.yaml"
 
         override_registry = Path(self._ctx.root) / ".meta-config" / "generated" / "model-registry.json"
-        
-        models: list[dict] = []
-        if override_registry.exists():
-            models = json.loads(override_registry.read_text(encoding="utf-8")).get("models", [])
-        elif registry_path.exists():
-            models = json.loads(registry_path.read_text(encoding="utf-8")).get("models", [])
 
-        pricing: dict = {}
-        if pricing_path.exists():
-            pricing = yaml_safe_load(pricing_path.read_text(encoding="utf-8")) or {}
+        # C25 / #1592: corrupt or unreadable registry/pricing files must degrade
+        # to an empty fragment (with a warning) instead of raising HTTP 500.
+        models: list[dict] = []
+        for candidate in (override_registry, registry_path):
+            if not candidate.exists():
+                continue
+            loaded = self._load_registry_models(candidate)
+            if loaded is not None:
+                models = loaded
+                break
+
+        pricing = self._load_pricing_overlay(pricing_path)
         prices = pricing.get("prices", {}) if isinstance(pricing, dict) else {}
 
         curation = self._load_curation()
@@ -4957,17 +5016,18 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
                 body = dict(body)
                 allow_lossy = bool(body.pop(ALLOW_LOSSY_KEY, False))
-            existing = self.__class__.config_manager.read("project")
-            if not isinstance(existing, dict):
-                existing = {}
-            # Validate before mutating so a rejected section never leaves a
-            # partial write (WP3 / #730). The merge result must be persisted
-            # explicitly — it used to be discarded, silently dropping every
-            # full-document save while still reporting success.
-            self._validate_project_document(body, existing)
-            result = self.__class__.config_manager.write(
-                "project", self._deep_merge(existing, body),
-                allow_lossy=allow_lossy)
+            with _PROJECT_CONFIG_WRITE_LOCK:
+                existing = self.__class__.config_manager.read("project")
+                if not isinstance(existing, dict):
+                    existing = {}
+                # Validate before mutating so a rejected section never leaves a
+                # partial write (WP3 / #730). The merge result must be persisted
+                # explicitly — it used to be discarded, silently dropping every
+                # full-document save while still reporting success.
+                self._validate_project_document(body, existing)
+                result = self.__class__.config_manager.write(
+                    "project", self._deep_merge(existing, body),
+                    allow_lossy=allow_lossy)
         else:
             result = self.__class__.config_manager.write(
                 key, body, allow_lossy=allow_lossy)
@@ -6552,27 +6612,29 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # disk write so a bad value is rejected with HTTP 400 and leaves
             # the persisted file untouched.
             self._validate_project_provider_options(data)
-        existing = self.__class__.config_manager.read("project")
-        if not isinstance(existing, dict):
-            existing = {}
-        self._guard_model_block_write(section, data, existing)
-        self._guard_orchestrator_model_routing_write(section, data, existing)
-        self._guard_context_profile_write(section, data)
-        self._guard_test_environments_write(section, data, existing)
-        data = self._guard_release_checklist_write(section, data)
-        self._guard_commit_write({section: data})
-        self._guard_routing_overrides_write(section, data, existing)
-        # Issue #1186 (T18): validate the artifact-location matrix before the
-        # disk write so a bad payload is rejected with HTTP 400 (ValueError)
-        # and leaves project.yaml byte-identical (AC-06).
-        self._guard_artifact_locations_write(section, data)
-        # SPEC-merge-policy-783 (IC-7): reject invalid merge-policy fields in
-        # the ``git`` section before the disk write so project.yaml stays
-        # byte-unchanged on HTTP 400.
-        self._guard_merge_policy_write(section, data, existing)
-        existing[section] = data
-        return self._send_json(self.__class__.config_manager.write(
-            "project", existing, allow_lossy=allow_lossy))
+        with _PROJECT_CONFIG_WRITE_LOCK:
+            existing = self.__class__.config_manager.read("project")
+            if not isinstance(existing, dict):
+                existing = {}
+            self._guard_model_block_write(section, data, existing)
+            self._guard_orchestrator_model_routing_write(section, data, existing)
+            self._guard_context_profile_write(section, data)
+            self._guard_test_environments_write(section, data, existing)
+            data = self._guard_release_checklist_write(section, data)
+            self._guard_commit_write({section: data})
+            self._guard_routing_overrides_write(section, data, existing)
+            # Issue #1186 (T18): validate the artifact-location matrix before
+            # the disk write so a bad payload is rejected with HTTP 400
+            # (ValueError) and leaves project.yaml byte-identical (AC-06).
+            self._guard_artifact_locations_write(section, data)
+            # SPEC-merge-policy-783 (IC-7): reject invalid merge-policy fields
+            # in the ``git`` section before the disk write so project.yaml
+            # stays byte-unchanged on HTTP 400.
+            self._guard_merge_policy_write(section, data, existing)
+            existing[section] = data
+            result = self.__class__.config_manager.write(
+                "project", existing, allow_lossy=allow_lossy)
+        return self._send_json(result)
 
     def _guard_commit_write(self, cfg: Any) -> None:
         """Reject an invalid ``commit`` block (HTTP 400) before any disk write."""

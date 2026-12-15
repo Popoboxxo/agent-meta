@@ -740,9 +740,10 @@ const replay = {
     timeouts: [],
     currentIdx: 0,
     isPaused: false,
-    pausedAt: 0,         // wall-clock ms at pause
-    pausedTotal: 0,      // total ms spent paused (subtracted from delays)
-    playStartTime: 0,    // wall-clock ms when play() was last called
+    pausedAt: 0,         // wall-clock ms at pause (0 = not paused)
+    pausedTotal: 0,      // total ms spent paused across resumes
+    playStartTime: 0,    // virtual wall-clock ms corresponding to playAnchorEv
+    playAnchorEv: 0,     // event timestamp (ms) of the timeline anchor
     speedFactor: 5,
 
     // Build incremental state up to eventIndex (inclusive)
@@ -844,13 +845,24 @@ const replay = {
         const eventsToPlay = this.events.slice(startIdx);
         if (eventsToPlay.length === 0) { this.reset(); this.play(); return; }
 
-        const t0Real = new Date(eventsToPlay[0].ts).getTime();
-        this.playStartTime = performance.now();
+        const now = performance.now();
+        if (this.pausedAt) {
+            const pausedDur = now - this.pausedAt;
+            this.pausedTotal += pausedDur;
+            this.playStartTime += pausedDur;
+            this.pausedAt = 0;
+        } else if (!this.playStartTime) {
+            // Fresh start or seek: anchor the timeline on the first played event.
+            this.playAnchorEv = new Date(eventsToPlay[0].ts).getTime();
+            this.playStartTime = now;
+            this.pausedTotal = 0;
+        }
+        const elapsed = performance.now() - this.playStartTime;
 
         eventsToPlay.forEach((ev, i) => {
             const evTs = new Date(ev.ts).getTime();
-            const rawDelay = (evTs - t0Real) / speed;
-            const delay = Math.max(0, rawDelay - this.pausedTotal);
+            const rawDelay = (evTs - this.playAnchorEv) / speed;
+            const delay = Math.max(0, rawDelay - elapsed);
             const t = setTimeout(() => {
                 if (this.isPaused) return;
                 this._updateUI(startIdx + i);
@@ -862,9 +874,7 @@ const replay = {
 
     pause() {
         this.isPaused = true;
-        if (this.playStartTime) {
-            this.pausedTotal += performance.now() - this.playStartTime;
-        }
+        this.pausedAt = performance.now();
         this.timeouts.forEach(clearTimeout);
         this.timeouts = [];
         document.getElementById('btn-rplay').disabled  = false;
@@ -879,6 +889,8 @@ const replay = {
         this.currentIdx = 0;
         this.pausedTotal = 0;
         this.playStartTime = 0;
+        this.pausedAt = 0;
+        this.playAnchorEv = 0;
         // Reset graph to empty
         if (cy) { cy.elements().remove(); }
         document.getElementById('agent-list').innerHTML = '';
@@ -902,6 +914,8 @@ const replay = {
         this.currentIdx = Math.max(0, Math.min(idx, this.events.length - 1));
         this.pausedTotal = 0;
         this.playStartTime = 0;
+        this.pausedAt = 0;
+        this.playAnchorEv = 0;
         this._updateUI(this.currentIdx);
         document.getElementById('btn-rplay').disabled  = false;
         document.getElementById('btn-rpause').disabled = true;

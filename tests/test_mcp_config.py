@@ -858,10 +858,10 @@ def test_write_provider_config_vscode_settings_idempotent(tmp_path):
     assert path.read_text(encoding="utf-8") == first
 
 
-def test_vscode_settings_replaces_managed_key_preserving_user_keys(tmp_path):
-    """The shared JSON writer replaces the managed "servers" key wholesale
-    (same semantics as mcpServers for every other JSON format) while
-    unrelated top-level keys (e.g. VS Code "inputs") are preserved."""
+def test_vscode_settings_merges_managed_key_preserving_user_entries(tmp_path):
+    """The shared JSON writer merges generated entries into the existing
+    "servers" object (preserving manual server entries, issue #1592 C36)
+    while unrelated top-level keys (e.g. VS Code "inputs") are preserved."""
     path = tmp_path / ".vscode" / "mcp.json"
     _write(path, json.dumps({"servers": {"mine": {"type": "stdio", "command": "x"}},
                              "inputs": [{"type": "promptString", "id": "k"}]}))
@@ -873,7 +873,8 @@ def test_vscode_settings_replaces_managed_key_preserving_user_keys(tmp_path):
     )
 
     written = json.loads(path.read_text(encoding="utf-8"))
-    assert set(written["servers"]) == {"srv"}
+    assert set(written["servers"]) == {"srv", "mine"}
+    assert written["servers"]["mine"] == {"type": "stdio", "command": "x"}
     assert written["inputs"] == [{"type": "promptString", "id": "k"}]  # preserved
 
 

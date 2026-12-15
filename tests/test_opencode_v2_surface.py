@@ -5785,8 +5785,12 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # hook_containment_shell.py for Claude + Gemini) re-pinned; no template/golden
 # change. ac01-baseline re-pinned via `step_digests` (fe31ba09.. -> 1d2fbcd9..).
 # Log: tests/test_ac01_render_identity.py.
+# Issue #1592 (correctness cluster): the two hook_gate_artifact_freshness.py
+# renders (Claude + Gemini) re-pinned; no template/golden change. ac01-baseline
+# re-pinned via `step_digests` (1d2fbcd9.. -> 577c5879..). Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "1d2fbcd93b815b3c183fff6a5864cb85ea44098f8be6e9ca77f72515e2df5b62",
+    "ac01-baseline": "577c5879651e578b33a096ddf34cee6386409a8889ca282bb888e7479ccb7adf",
     "slimming-golden": "a4fc0da94ea043786bc0e8f52935035ed0d0c739e385f898d57113c4f2258432",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }

@@ -10192,7 +10192,7 @@ async function viewProviderDeactivation() {
   const actions = el("div");
 
   // Enable/disable toggle
-  const enabled = deactStatus.enabled === true;
+  let enabled = deactStatus.enabled === true;
   const toggleRow = el("div", { class: "btn-row", style: "gap:var(--space-3);" });
   toggleRow.appendChild(el("span", {}, ["Global: "]));
   const modeSel = el("select");
@@ -10200,9 +10200,11 @@ async function viewProviderDeactivation() {
   modeSel.appendChild(el("option", { value: "selective" }, ["Selective"]));
   if (deactStatus.mode === "selective") modeSel.value = "selective";
   else modeSel.value = "all";
+  modeSel.disabled = !enabled;
   toggleRow.appendChild(modeSel);
+  const enabledToggle = el("input", { type: "checkbox", checked: enabled, onchange: (ev) => { enabled = ev.target.checked; modeSel.disabled = !enabled; } });
   toggleRow.appendChild(el("label", { style: "display:flex; align-items:center; gap:var(--space-1);" }, [
-    el("input", { type: "checkbox", checked: enabled, onchange: () => { modeSel.disabled = !event.target.checked; } }),
+    enabledToggle,
     el("span", {}, ["Enable deactivation"]),
   ]));
   actions.appendChild(toggleRow);
@@ -10632,12 +10634,14 @@ async function viewProjectTestEnvironments() {
       render();
     }
 
-    const activatesRemote = (isRemoteKind(kind) && !isRemoteKind(prevKind))
-      || (access === "deploy" && prevAccess !== "deploy")
-      || (remoteAccess === "allow" && prevRemote !== "allow");
+    function activatesRemote() {
+      return (isRemoteKind(kind) && !isRemoteKind(prevKind))
+        || (access === "deploy" && prevAccess !== "deploy")
+        || (remoteAccess === "allow" && prevRemote !== "allow");
+    }
 
     const saveBtn = el("button", { class: "btn btn-primary", onclick: () => {
-      if (activatesRemote) {
+      if (activatesRemote()) {
         confirmDestructive(
           "This enables remote access for the test environment. Agents may then contact or deploy to the remote target.",
           persist,

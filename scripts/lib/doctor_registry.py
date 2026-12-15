@@ -61,6 +61,11 @@ _MESSAGE_ONLY_BOUND = {"reason", "length"}
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
 
+def _enum_ok(value, allowed):
+    """Membership test that never raises on unhashable or mistyped values."""
+    return isinstance(value, str) and value in allowed
+
+
 # ---------------------------------------------------------------- key binding
 
 def _walk(node, parts):
@@ -126,20 +131,21 @@ def _validate_predicate(pred, ctx, where, errors, bound):
         return
     path = pred[kind]
     op = pred.get("op")
-    if op not in _PRED_OPS:
+    if not _enum_ok(op, _PRED_OPS):
         errors.append(f"{where}: bad op {op!r}")
     if kind == "capability":
         if not _key_resolves(path, ctx):
             errors.append(f"{where}: capability key {path!r} not found in provider-capabilities/ai-providers")
-        if path == "name" or path.startswith("name."):
-            errors.append(f"{where}: provider identity predicate (name) is forbidden")
-        if "*" in path.split("."):
-            bound.add("key")
+        if isinstance(path, str):
+            if path == "name" or path.startswith("name."):
+                errors.append(f"{where}: provider identity predicate (name) is forbidden")
+            if "*" in path.split("."):
+                bound.add("key")
     else:
         if not isinstance(path, str) or path.split(".")[0] not in ctx["schema_top"]:
             errors.append(f"{where}: config key {path!r} not in project-config schema")
     has_value, has_value_key = "value" in pred, "value_key" in pred
-    if op in _OPS_WITH_VALUE:
+    if _enum_ok(op, _OPS_WITH_VALUE):
         if has_value == has_value_key:
             errors.append(f"{where}: op {op} needs exactly one of value|value_key")
     elif has_value or has_value_key:
@@ -170,7 +176,7 @@ def _validate_detector(det, ctx, where, errors, bound, nested=False):
             _validate_detector(sub, ctx, f"{where}.any_of[{i}]", errors, bound, nested=True)
         return
     kind = det.get("kind")
-    if kind not in _DETECTOR_KINDS:
+    if not _enum_ok(kind, _DETECTOR_KINDS):
         errors.append(f"{where}: unsupported detector kind {kind!r}")
         return
     keys = set(det) - {"kind"}
@@ -202,16 +208,21 @@ def _validate_detector(det, ctx, where, errors, bound, nested=False):
         if det.get("expect") not in ("match", "no-match"):
             errors.append(f"{where}: bad regex expect")
         if "pattern" in det:
-            try:
-                re.compile(det["pattern"], re.MULTILINE)
-            except re.error as exc:
-                errors.append(f"{where}: invalid regex ({exc})")
+            if not isinstance(det["pattern"], str):
+                errors.append(f"{where}: pattern must be a string")
+            else:
+                try:
+                    re.compile(det["pattern"], re.MULTILINE)
+                except re.error as exc:
+                    errors.append(f"{where}: invalid regex ({exc})")
             for extra in ("literal", "default", "optional_suffix"):
                 if extra in det:
                     errors.append(f"{where}: {extra} requires pattern_from_config")
         else:
-            if det["pattern_from_config"].split(".")[0] not in ctx["schema_top"]:
-                errors.append(f"{where}: pattern_from_config {det['pattern_from_config']!r} not in schema")
+            pattern_from_config = det["pattern_from_config"]
+            if (not isinstance(pattern_from_config, str)
+                    or pattern_from_config.split(".")[0] not in ctx["schema_top"]):
+                errors.append(f"{where}: pattern_from_config {pattern_from_config!r} not in schema")
             if "literal" in det and det["literal"] is not True:
                 errors.append(f"{where}: literal must be true (re.escape semantics)")
         if det.get("scope", "all") not in ("frontmatter", "body", "all"):
@@ -229,7 +240,7 @@ def _validate_detector(det, ctx, where, errors, bound, nested=False):
             errors.append(f"{where}: require_suffix_key not found")
         local = set(bound)
         if "bind" in det:
-            if det["bind"] not in _BINDABLE:
+            if not _enum_ok(det["bind"], _BINDABLE):
                 errors.append(f"{where}: bind must be one of {sorted(_BINDABLE)}")
             local.add(det["bind"])
             bound.add(det["bind"])
@@ -247,9 +258,9 @@ def _validate_detector(det, ctx, where, errors, bound, nested=False):
         if kind == "yaml-key":
             optional.add("subject")
         need({"key", "op"}, optional)
-        if det.get("op") not in _PRED_OPS:
+        if not _enum_ok(det.get("op"), _PRED_OPS):
             errors.append(f"{where}: bad op")
-        if det.get("op") in _OPS_WITH_VALUE and ("value" in det) == ("value_key" in det):
+        if _enum_ok(det.get("op"), _OPS_WITH_VALUE) and ("value" in det) == ("value_key" in det):
             errors.append(f"{where}: op {det['op']} needs exactly one of value|value_key")
         if "value_key" in det and not _key_resolves(det["value_key"], ctx):
             errors.append(f"{where}: value_key {det['value_key']!r} not found")
@@ -292,7 +303,7 @@ def _validate_detector(det, ctx, where, errors, bound, nested=False):
             errors.append(f"{where}: expect_exit must be int")
     elif kind == "finding-ref":
         need({"check", "source"}, {"match"})
-        if det.get("source") not in _FINDING_SOURCES:
+        if not _enum_ok(det.get("source"), _FINDING_SOURCES):
             errors.append(f"{where}: bad finding-ref source {det.get('source')!r}")
         if det.get("source") == "doctor" and not str(det.get("check", "")).startswith("doctor."):
             errors.append(f"{where}: source doctor needs a doctor.* check")
@@ -318,7 +329,7 @@ def _validate_verified_by_capability(spec, ctx, where, errors):
             errors.append(f"{where}: capability key {cap_key!r} not found")
         values = mapped.values() if isinstance(mapped, dict) else [mapped]
         for state in values:
-            if state not in _VERIFIED:
+            if not _enum_ok(state, _VERIFIED):
                 errors.append(f"{where}: bad verified-state {state!r}")
 
 
@@ -343,20 +354,20 @@ def validate_entry(entry, ctx):
         errors.append(f"{where}: id must be kebab-case")
     if not isinstance(entry["title"], str) or "\n" in entry["title"].strip():
         errors.append(f"{where}: title must be one line")
-    if entry["severity"] not in _SEVERITIES:
+    if not _enum_ok(entry["severity"], _SEVERITIES):
         errors.append(f"{where}: bad severity")
-    if entry["verified-state"] not in _VERIFIED:
+    if not _enum_ok(entry["verified-state"], _VERIFIED):
         errors.append(f"{where}: bad verified-state")
     elif entry["verified-state"] == "UNVERIFIED" and entry["severity"] == "ERROR":
         errors.append(f"{where}: UNVERIFIED entries must not declare severity ERROR (ADR-11 cap)")
-    if entry["fix-owner"] not in _FIX_OWNERS:
+    if not _enum_ok(entry["fix-owner"], _FIX_OWNERS):
         errors.append(f"{where}: bad fix-owner")
     for field in ("introduced-in", "fixed-in"):
         if entry[field] is not None and not isinstance(entry[field], str):
             errors.append(f"{where}: {field} must be a version string or null")
     ev = entry["evidence"]
     if (not isinstance(ev, dict) or set(ev) != {"kind", "ref", "date"}
-            or ev["kind"] not in _EVIDENCE_KINDS or not ev["ref"]):
+            or not _enum_ok(ev["kind"], _EVIDENCE_KINDS) or not ev["ref"]):
         errors.append(f"{where}: evidence must be {{kind, ref, date}} with valid kind")
     else:
         try:
@@ -375,7 +386,7 @@ def validate_entry(entry, ctx):
         if extra_t:
             errors.append(f"{where}: unknown target fields {sorted(extra_t)}")
         art = target["artifact"]
-        if art not in _ARTIFACTS and not _key_resolves(art, {**ctx, "caps": {}}):
+        if not _enum_ok(art, _ARTIFACTS) and not _key_resolves(art, {**ctx, "caps": {}}):
             errors.append(f"{where}: target.artifact {art!r} is neither a known artifact nor an ai-providers key")
     # predicates
     bound = set(_ALWAYS_BOUND)

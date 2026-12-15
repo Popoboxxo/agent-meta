@@ -14,6 +14,7 @@ store API.
 """
 from __future__ import annotations
 
+import math
 import time
 from pathlib import Path
 from typing import List, Optional
@@ -67,9 +68,15 @@ def _session_rows(store: CheckpointStore, session_id: Optional[str]) -> list:
         latest = max(tasks, key=lambda cp: cp.timestamp or 0)
         completed = sum(1 for cp in tasks if cp.status == "completed")
         updated = session.get("updated_at")
-        if not isinstance(updated, (int, float)):
+        if isinstance(updated, bool) or not isinstance(updated, (int, float)):
             updated = latest.timestamp or 0
-        rows.append((float(updated), current, latest, completed, len(tasks)))
+        try:
+            updated_value = float(updated)
+        except (TypeError, ValueError, OverflowError):
+            updated_value = 0.0
+        if not math.isfinite(updated_value):
+            updated_value = 0.0
+        rows.append((updated_value, current, latest, completed, len(tasks)))
     rows.sort(key=lambda row: (row[0], row[1]), reverse=True)
     return rows
 
@@ -103,11 +110,20 @@ def _render_sessions(
     return "\n".join(lines)
 
 
-def _time_text(timestamp: float) -> str:
-    """Local ``YYYY-MM-DD HH:MM:SS`` for an epoch timestamp (``0`` -> ``—``)."""
+def _time_text(timestamp: object) -> str:
+    """Local ``YYYY-MM-DD HH:MM:SS`` for an epoch timestamp; corrupt -> ``—``."""
     if not timestamp:
         return "—"
-    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(timestamp))
+    try:
+        value = float(timestamp)
+    except (TypeError, ValueError, OverflowError):
+        return "—"
+    if not math.isfinite(value):
+        return "—"
+    try:
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(value))
+    except (OverflowError, OSError, ValueError):
+        return "—"
 
 
 def _bounded(text: str) -> str:

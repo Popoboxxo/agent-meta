@@ -117,7 +117,10 @@ def _file_findings(provider: str, entry: dict, allowed: frozenset[str],
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        rel = path.relative_to(project_root).as_posix()
+        try:
+            rel = path.relative_to(project_root).as_posix()
+        except ValueError:
+            rel = str(path)
         for key in foreign_frontmatter_keys(text, allowed):
             findings.append(Finding(
                 Severity.ERROR, CHECK_FOREIGN_FRONTMATTER_KEY, rel,

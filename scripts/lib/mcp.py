@@ -11,12 +11,14 @@ Public interface:
 from __future__ import annotations
 
 import re
+import threading
 from pathlib import Path
 
 from .io import (
     _load_yaml_or_json,
     is_absent_gitignored_target,
     safe_path,
+    write_atomic,
     write_checked,
 )
 from .log import SyncLog
@@ -49,6 +51,10 @@ DEFAULT_RULES_DIR = ".claude/rules"
 # from rules.py's ".agent-meta-managed" (which tracks the rules/ layer sources)
 # so the two independent write loops never fight over the same index file.
 MCP_MANAGED_INDEX_FILENAME = ".agent-meta-managed-mcp"
+
+# C10 / #1592: secrets.local.yaml is updated via read-modify-write; serialize
+# concurrent sync runs in this process so appended keys are not lost.
+_SECRETS_TEMPLATE_LOCK = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -265,50 +271,53 @@ def sync_secrets_template(
 
     target_path = project_root / SECRETS_LOCAL_FILE
 
-    if not target_path.exists():
-        if is_absent_gitignored_target(target_path, dry_run):
-            log.skip(SECRETS_LOCAL_FILE, "absent (target root gitignored)")
+    with _SECRETS_TEMPLATE_LOCK:
+        if not target_path.exists():
+            if is_absent_gitignored_target(target_path, dry_run):
+                log.skip(SECRETS_LOCAL_FILE, "absent (target root gitignored)")
+                return
+            content = _render_secrets_template(required)
+            log.action("INIT", SECRETS_LOCAL_FILE, "MCP secrets template (gitignored)")
+            if not dry_run:
+                write_atomic(target_path, content, private=True)
             return
-        content = _render_secrets_template(required)
-        log.action("INIT", SECRETS_LOCAL_FILE, "MCP secrets template (gitignored)")
-        if not dry_run:
-            target_path.parent.mkdir(parents=True, exist_ok=True)
-            target_path.write_text(content, encoding="utf-8")
-        return
 
-    existing_data, _ = _load_yaml_or_json(target_path)
-    existing_keys = set((existing_data or {}).keys())
+        existing_data, _ = _load_yaml_or_json(target_path)
+        existing_keys = set((existing_data or {}).keys())
 
-    added_lines: list[str] = []
-    added_count = 0
-    for server_name, secrets in required.items():
-        missing = [s for s in secrets if s not in existing_keys]
-        if not missing:
-            continue
-        added_lines.append(f"# ── {server_name} (neu aktiviert) ──")
-        for secret in missing:
-            added_lines.append(f'{secret}: ""')
-            added_count += 1
-        added_lines.append("")
+        added_lines: list[str] = []
+        added_count = 0
+        for server_name, secrets in required.items():
+            missing = [s for s in secrets if s not in existing_keys]
+            if not missing:
+                continue
+            added_lines.append(f"# ── {server_name} (neu aktiviert) ──")
+            for secret in missing:
+                added_lines.append(f'{secret}: ""')
+                added_count += 1
+            added_lines.append("")
 
-    if not added_lines:
-        log.skip(SECRETS_LOCAL_FILE, "all required secrets already present")
-        return
+        if not added_lines:
+            log.skip(SECRETS_LOCAL_FILE, "all required secrets already present")
+            return
 
-    log.action(
-        "UPDATE", SECRETS_LOCAL_FILE,
-        f"appended {added_count} new secret key(s) for newly active MCP server(s)",
-    )
-    if dry_run:
-        return
+        log.action(
+            "UPDATE", SECRETS_LOCAL_FILE,
+            f"appended {added_count} new secret key(s) for newly active MCP server(s)",
+        )
+        if dry_run:
+            return
 
-    existing_text = target_path.read_text(encoding="utf-8")
-    if not existing_text.endswith("\n"):
-        existing_text += "\n"
-    target_path.write_text(
-        existing_text + "\n" + "\n".join(added_lines).rstrip() + "\n",
-        encoding="utf-8",
-    )
+        existing_text = target_path.read_text(encoding="utf-8")
+        if not existing_text.endswith("\n"):
+            existing_text += "\n"
+        # C10 / #1592: atomic replace with private permissions instead of an
+        # in-place write_text() that can truncate the secrets file on crash.
+        write_atomic(
+            target_path,
+            existing_text + "\n" + "\n".join(added_lines).rstrip() + "\n",
+            private=True,
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -3882,15 +3882,38 @@ def sync_snippets_for_provider(
         if k.endswith("_SNIPPETS_PATH") and v
     ]
 
-    # Remove stale snippet files no longer referenced in config
+    # Remove stale snippet files no longer referenced in config. Fail-closed:
+    # only files recorded in the managed index are deleted; a missing index
+    # adopts nothing (per the shared managed-index contract).
     expected_rel_paths: set[str] = set(snippet_paths)
-    if target_root.exists():
-        for existing in target_root.rglob("*.md"):
-            rel = existing.relative_to(target_root).as_posix()
-            if rel not in expected_rel_paths:
-                log.action("DELETE", str(existing.relative_to(project_root)), "stale snippet")
-                if not dry_run:
-                    existing.unlink()
+    if target_root.exists() or expected_rel_paths:
+        managed_index = target_root / ".agent-meta-managed"
+        previously_managed = bootstrap_previously_managed(
+            target_root, managed_index, "*.md"
+        )
+        for stale_name in sorted(previously_managed - expected_rel_paths):
+            try:
+                stale_path = safe_path(target_root, stale_name)
+            except ValueError as exc:
+                log.warning(f"snippet stale cleanup skipped '{stale_name}': {exc}")
+                continue
+            if not stale_path.is_file():
+                continue
+            log.action(
+                "DELETE", str(stale_path.relative_to(project_root)), "stale snippet",
+            )
+            if dry_run:
+                from .io import record_pending_removal
+                record_pending_removal(stale_path)
+                continue
+            try:
+                stale_path.unlink()
+            except OSError as exc:
+                log.warning(
+                    f"snippet stale cleanup could not delete '{stale_name}': "
+                    f"{type(exc).__name__}: {exc}"
+                )
+        write_managed_index(managed_index, expected_rel_paths, dry_run)
 
     if not snippet_paths:
         return

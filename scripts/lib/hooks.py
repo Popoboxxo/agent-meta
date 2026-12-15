@@ -512,11 +512,29 @@ def _update_settings_hooks(
             return
         settings = {"permissions": {"allow": [], "deny": []}}
 
-    hooks_section: dict = settings.get("hooks", {})
+    if not isinstance(settings, dict):
+        log.warning(f"{settings_path_rel} has unexpected JSON shape — hooks section not updated")
+        return
+
+    hooks_section = settings.get("hooks", {})
+    if not isinstance(hooks_section, dict):
+        log.warning(f"{settings_path_rel} has unexpected JSON shape — hooks section not updated")
+        return
+    for event_name, event_entries in hooks_section.items():
+        if not isinstance(event_entries, list) or not all(
+            isinstance(entry, dict) for entry in event_entries
+        ):
+            log.warning(
+                f"{settings_path_rel} has unexpected JSON shape — hooks section not updated"
+            )
+            return
 
 
     def _is_managed_entry(entry: dict) -> bool:
-        for h in entry.get("hooks", []):
+        entry_hooks = entry.get("hooks", [])
+        if not isinstance(entry_hooks, list):
+            return False
+        for h in entry_hooks:
             filename = parse_hook_handler(h, hooks_dir)
             if filename and filename in all_managed:
                 return True

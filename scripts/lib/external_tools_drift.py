@@ -124,7 +124,7 @@ def render_injection_drift_artifacts(
         if rules_providers and provider == rules_providers[0]:
             findings = findings + extras
 
-        rules_dir = project_root / pc.get("rules_dir", DEFAULT_RULES_DIR)
+        rules_dir = project_root / (pc.get("rules_dir") or DEFAULT_RULES_DIR)
         target_path = rules_dir / DRIFT_FILENAME
 
         if not findings:
@@ -376,11 +376,11 @@ def scan_injection_drift(
         # lacking the key (e.g. Opencode: no hooks_dir/rules_dir at all) would
         # silently fall through to Claude's ".claude/hooks"/".claude/rules"
         # defaults and misattribute Claude's own dir content to it.
-        dir_specs = [("skill", pc.get("skills_dir", ".claude/skills"))]
+        dir_specs = [("skill", pc.get("skills_dir") or ".claude/skills")]
         if pc.get("has_hooks", False):
-            dir_specs.append(("hook", pc.get("hooks_dir", ".claude/hooks")))
+            dir_specs.append(("hook", pc.get("hooks_dir") or ".claude/hooks"))
         if pc.get("has_rules", False):
-            dir_specs.append(("rule", pc.get("rules_dir", ".claude/rules")))
+            dir_specs.append(("rule", pc.get("rules_dir") or ".claude/rules"))
         for kind, dir_rel in dir_specs:
             dir_path = project_root / dir_rel
             if not dir_path.is_dir():
@@ -433,7 +433,7 @@ def scan_injection_drift(
         # Only an explicit kind: config/other entry (permitted_root_extra)
         # can excuse a finding here; the existing .agent-meta-managed index
         # (agents.py:1498) still excuses agent-meta's own generated roles.
-        agents_dir_path = project_root / pc.get("agents_dir", ".claude/agents")
+        agents_dir_path = project_root / (pc.get("agents_dir") or ".claude/agents")
         if agents_dir_path.is_dir():
             managed = _read_managed_index(agents_dir_path)
             for child in sorted(agents_dir_path.iterdir()):

@@ -140,7 +140,11 @@ def _canonical_runtime_events(agent_meta_root: Path, platforms: list[str]) -> se
     """
     events: set[str] = set()
     for source_path, _ in collect_hook_sources(agent_meta_root, platforms):
-        meta = parse_hook_metadata(source_path.read_text(encoding="utf-8"))
+        try:
+            text = source_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        meta = parse_hook_metadata(text)
         event = meta.get("event")
         if event:
             events.add(event)

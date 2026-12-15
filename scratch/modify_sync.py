@@ -15,6 +15,7 @@ else:
     cleanup_code = """
         # Cleanup legacy files for removed providers
         all_known_providers = provider_config.keys()
+        root_resolved = project_root.resolve()
         for prov in all_known_providers:
             if prov == "providers": continue # Skip the top-level key if present
             if prov not in providers:
@@ -31,18 +32,24 @@ else:
                 context_file = project_root / c_file
                 
                 if agents_dir.exists():
+                    resolved_agents = agents_dir.resolve()
+                    if not resolved_agents.is_relative_to(root_resolved) or resolved_agents == root_resolved:
+                        raise RuntimeError(f"Refusing to delete outside project root: {resolved_agents}")
                     log.action("DELETE", str(agents_dir.relative_to(project_root)), f"provider {prov} removed")
                     if not args.dry_run:
                         import shutil
                         shutil.rmtree(agents_dir)
                 if context_file.exists():
+                    resolved_context = context_file.resolve()
+                    if not resolved_context.is_relative_to(root_resolved) or resolved_context == root_resolved:
+                        raise RuntimeError(f"Refusing to delete outside project root: {resolved_context}")
                     log.action("DELETE", str(context_file.relative_to(project_root)), f"provider {prov} removed")
                     if not args.dry_run:
                         context_file.unlink()
 """
     
-    # insert after search_str
-    parts = content.split(search_str)
+    # insert after search_str (maxsplit=1 keeps the rest of the file intact)
+    parts = content.split(search_str, 1)
     new_content = parts[0] + search_str + cleanup_code + parts[1]
     with open('scripts/sync.py', 'w', encoding='utf-8') as f:
         f.write(new_content)

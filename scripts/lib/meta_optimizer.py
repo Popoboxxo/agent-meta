@@ -939,15 +939,22 @@ def _key_spans(lines: Sequence[str], names: Sequence[str]) -> dict:
         if path not in wanted:
             continue
         end = index + 1
+        span_end = end
         while end < len(lines):
             raw = lines[end].rstrip("\r\n")
-            if not raw.strip():
-                break
+            stripped = raw.strip()
+            if not stripped:
+                end += 1
+                continue
             next_indent = len(raw) - len(raw.lstrip(" "))
             if next_indent <= indent:
+                if stripped.startswith("#"):
+                    end += 1
+                    continue
                 break
             end += 1
-        spans[path] = (index, end)
+            span_end = end
+        spans[path] = (index, span_end)
     return spans
 
 

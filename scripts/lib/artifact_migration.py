@@ -318,12 +318,38 @@ def _block_end(lines: list[str], start: int, parent_indent: int) -> int:
     return index
 
 
+def _detect_indent_step(lines: list[str]) -> int:
+    """Detect the mapping indentation step from the first nested key block."""
+    for index, raw in enumerate(lines):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if _indent(raw) != 0 or _key_of(raw) is None:
+            continue
+        for child in lines[index + 1:]:
+            child_stripped = child.strip()
+            if not child_stripped or child_stripped.startswith("#"):
+                continue
+            child_indent = _indent(child)
+            if child_indent == 0:
+                break
+            if _key_of(child) is not None:
+                return child_indent
+    positives = [
+        _indent(raw)
+        for raw in lines
+        if raw.strip() and not raw.lstrip().startswith("#") and _indent(raw) > 0
+    ]
+    return min(positives) if positives else 2
+
+
 def _ensure_yaml_path(lines: list[str], tokens: tuple[str, ...], value: str) -> None:
     """Insert a missing dotted mapping path into ``lines``, leaving existing lines alone."""
+    step = _detect_indent_step(lines)
     parent_start = 0
     parent_indent = -1
     for position, key in enumerate(tokens):
-        indent = 2 * position
+        indent = 0 if position == 0 else parent_indent + step
         is_leaf = position == len(tokens) - 1
         end = _block_end(lines, parent_start, parent_indent)
         found: Optional[int] = None
