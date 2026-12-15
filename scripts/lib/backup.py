@@ -32,6 +32,7 @@ import tempfile
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import unquote
 
 from .io import invalidate_yaml_cache
 from .log import SyncLog
@@ -79,6 +80,96 @@ def _relative_path(path: Path, root: Path) -> str:
         return path.relative_to(root).as_posix()
     except ValueError:
         return path.as_posix()
+
+
+class BackupPathError(ValueError):
+    """Raised when a manifest-supplied or archive-member path is unsafe (#1591)."""
+
+
+def _validate_relative_variant(raw: str, *, field: str, original: str) -> list[str]:
+    """Validate one variant of a project-relative path and return its parts."""
+    normalized = raw.replace("\\", "/")
+    if normalized.startswith("/"):
+        raise BackupPathError(f"{field}: absolute path not allowed: {original!r}")
+    # Drive-qualified paths (``C:/x``, ``C:x``) never belong in a
+    # project-relative manifest reference.
+    if len(normalized) >= 2 and normalized[1] == ":" and normalized[0].isalpha():
+        raise BackupPathError(f"{field}: drive-qualified path not allowed: {original!r}")
+    parts = normalized.split("/")
+    if any(part == ".." for part in parts):
+        raise BackupPathError(f"{field}: '..' path component not allowed: {original!r}")
+    cleaned = [part for part in parts if part not in ("", ".")]
+    if not cleaned:
+        raise BackupPathError(f"{field}: path resolves to the project root: {original!r}")
+    return cleaned
+
+
+def _normalize_relative_path(value: object, *, field: str) -> str:
+    """Return a cleaned project-relative POSIX path or raise BackupPathError.
+
+    The manifest and zip member list are untrusted archive content: reject
+    empty paths, NUL bytes, absolute/drive paths, ``..`` components (also in
+    percent-encoded or mixed-separator form) and paths that collapse to the
+    project root itself.
+    """
+    if not isinstance(value, str):
+        raise BackupPathError(
+            f"{field}: expected a string path, got {type(value).__name__}"
+        )
+    if not value or not value.strip():
+        raise BackupPathError(f"{field}: path must not be empty")
+    if "\x00" in value:
+        raise BackupPathError(f"{field}: path contains a NUL byte: {value!r}")
+
+    cleaned = _validate_relative_variant(value, field=field, original=value)
+    # Inspect the percent-decoded variant too so ``%2e%2e`` or ``%2f`` cannot
+    # slip past the component checks.
+    decoded = unquote(value)
+    if decoded != value:
+        _validate_relative_variant(decoded, field=field, original=value)
+    return "/".join(cleaned)
+
+
+def _resolve_contained_path(
+    project_root: Path,
+    value: object,
+    *,
+    field: str,
+    allow_root: bool = False,
+) -> tuple[str, Path]:
+    """Validate *value* and resolve it strictly inside *project_root*.
+
+    ``resolve()`` follows symlinks, so an intermediate symlink escaping the
+    project root is rejected as well. Returns ``(cleaned_relative, resolved)``.
+    """
+    cleaned = _normalize_relative_path(value, field=field)
+    root_resolved = project_root.resolve()
+    candidate = (root_resolved / cleaned).resolve()
+    try:
+        candidate.relative_to(root_resolved)
+    except ValueError:
+        raise BackupPathError(
+            f"{field}: path escapes project root: {value!r} -> {candidate}"
+        ) from None
+    if not allow_root and candidate == root_resolved:
+        raise BackupPathError(f"{field}: path resolves to the project root: {value!r}")
+    return cleaned, candidate
+
+
+def _guard_rmtree_target(project_root: Path, target_dir: Path) -> None:
+    """Defense in depth: never delete project_root or anything outside it."""
+    root_resolved = project_root.resolve()
+    resolved = target_dir.resolve()
+    if resolved == root_resolved:
+        raise BackupPathError(
+            f"refusing to delete project root: {resolved}"
+        )
+    try:
+        resolved.relative_to(root_resolved)
+    except ValueError:
+        raise BackupPathError(
+            f"refusing to delete path outside project root: {resolved}"
+        ) from None
 
 
 def _member_under_directory(member: str, directory: str) -> bool:
@@ -528,11 +619,73 @@ def restore_backup(
             # step below tries to open the same archive_path.
             log.debug("backup", f"could not infer providers from archive: {type(e).__name__}: {e}")  # noqa: PLE1205
 
+    def _abort_unsafe(message: str) -> dict:
+        """Fail closed before any filesystem mutation (#1591)."""
+        log.error("backup", message)
+        result["success"] = False
+        result["error"] = message
+        return result
+
+    # Validate every path coming from the untrusted archive *before* the first
+    # mutation (rmtree/write/extract). Any escape aborts the whole restore.
+    validated_members: dict[str, str] = {}
+    try:
+        for member in archive_names:
+            stripped = member[:-1] if member.endswith("/") else member
+            cleaned, _resolved = _resolve_contained_path(
+                project_root, stripped, field=f"archive member {member!r}"
+            )
+            validated_members[member] = cleaned
+    except BackupPathError as exc:
+        return _abort_unsafe(f"unsafe archive path: {exc}")
+
     # Provider key -> archived root directory (e.g. "Claude" -> ".claude").
     manifest_dirs: dict[str, str] = {}
-    for pname, pinfo in (manifest.get("providers", {}) or {}).items():
-        if isinstance(pinfo, dict) and pinfo.get("directory"):
-            manifest_dirs[pname] = str(pinfo["directory"]).rstrip("/")
+    try:
+        for pname, pinfo in (manifest.get("providers", {}) or {}).items():
+            if isinstance(pinfo, dict) and pinfo.get("directory"):
+                cleaned, _resolved = _resolve_contained_path(
+                    project_root,
+                    pinfo["directory"],
+                    field=f"manifest providers.{pname}.directory",
+                )
+                manifest_dirs[pname] = cleaned
+    except BackupPathError as exc:
+        return _abort_unsafe(f"unsafe manifest path: {exc}")
+
+    # Restore extra meta-config files (project config + local secrets).
+    extra_entries = list(manifest.get("extra_files") or []) if manifest else []
+    if not extra_entries and manifest and ".meta-config/project.yaml" in archive_names:
+        extra_entries = [{"file": ".meta-config/project.yaml",
+                          "relative": ".meta-config/project.yaml"}]
+
+    validated_extra: list[tuple[str, str, Path]] = []
+    try:
+        for idx, entry in enumerate(extra_entries):
+            if not isinstance(entry, dict):
+                raise BackupPathError(
+                    f"manifest extra_files[{idx}]: expected an object, got "
+                    f"{type(entry).__name__}"
+                )
+            member = entry.get("file")
+            if not isinstance(member, str) or not member:
+                raise BackupPathError(
+                    f"manifest extra_files[{idx}].file: missing path"
+                )
+            _resolve_contained_path(
+                project_root, member, field=f"manifest extra_files[{idx}].file"
+            )
+            rel_target = entry.get("relative") or member
+            cleaned_rel, resolved_target = _resolve_contained_path(
+                project_root,
+                rel_target,
+                field=f"manifest extra_files[{idx}].relative",
+            )
+            if member not in archive_names:
+                continue
+            validated_extra.append((member, cleaned_rel, resolved_target))
+    except BackupPathError as exc:
+        return _abort_unsafe(f"unsafe manifest path: {exc}")
 
     restore_targets = providers if providers else archive_providers
     if isinstance(restore_targets, list):
@@ -540,37 +693,76 @@ def restore_backup(
         # Normalize: strip trailing slash
         restore_targets = [p.rstrip("/") for p in restore_targets]
 
-    for target in restore_targets:
-        prov_result: dict = {"provider": target, "restored": False}
+    # Build a validated restore plan before mutating anything (#1591).
+    restore_plans: list[dict] = []
+    try:
+        for target in restore_targets:
+            # Resolve the archived directory that belongs to this provider. The
+            # manifest records it (e.g. ".claude/"); fall back to the provider
+            # config, then to the target name itself for legacy archives whose
+            # provider keys were directory names.
+            raw_candidates: list[str] = []
+            manifest_dir = manifest_dirs.get(target)
+            if manifest_dir:
+                raw_candidates.append(manifest_dir)
+            provider_root_dir = _get_provider_root_dir(target, provider_config)
+            if provider_root_dir:
+                raw_candidates.append(provider_root_dir.rstrip("/"))
+            raw_candidates.append(target)
 
-        # Resolve the archived directory that belongs to this provider. The
-        # manifest records it (e.g. ".claude/"); fall back to the provider
-        # config, then to the target name itself for legacy archives whose
-        # provider keys were directory names.
-        candidates: list[str] = []
-        manifest_dir = manifest_dirs.get(target)
-        if manifest_dir:
-            candidates.append(manifest_dir)
-        provider_root_dir = _get_provider_root_dir(target, provider_config)
-        if provider_root_dir:
-            candidates.append(provider_root_dir.rstrip("/"))
-        candidates.append(target)
+            candidates: list[str] = []
+            for cand in raw_candidates:
+                if not cand:
+                    continue
+                cleaned, _resolved = _resolve_contained_path(
+                    project_root,
+                    cand,
+                    field=f"restore candidate for provider '{target}'",
+                )
+                candidates.append(cleaned)
 
-        match_dir = next(
-            (d for d in candidates
-             if d and any(_member_under_directory(m, d) for m in archive_names)),
-            candidates[0],
-        )
-        members = [m for m in archive_names if _member_under_directory(m, match_dir)]
-
-        if not members:
-            prov_result["error"] = (
-                f"no files for provider '{target}' (directory '{match_dir}') in archive"
+            match_dir = next(
+                (d for d in candidates
+                 if any(_member_under_directory(m, d) for m in archive_names)),
+                candidates[0] if candidates else "",
             )
+            members = [m for m in archive_names if _member_under_directory(m, match_dir)]
+
+            if not members:
+                restore_plans.append({
+                    "target": target,
+                    "error": (
+                        f"no files for provider '{target}' "
+                        f"(directory '{match_dir}') in archive"
+                    ),
+                })
+                continue
+
+            _cleaned_match, target_dir = _resolve_contained_path(
+                project_root,
+                match_dir,
+                field=f"manifest directory for provider '{target}'",
+            )
+            restore_plans.append({
+                "target": target,
+                "match_dir": match_dir,
+                "members": members,
+                "target_dir": target_dir,
+            })
+    except BackupPathError as exc:
+        return _abort_unsafe(f"unsafe manifest path: {exc}")
+
+    for plan in restore_plans:
+        target = plan["target"]
+        prov_result: dict = {"provider": target, "restored": False}
+        if plan.get("error"):
+            prov_result["error"] = plan["error"]
             result["provider_results"][target] = prov_result
             continue
 
-        target_dir = project_root / match_dir
+        match_dir = plan["match_dir"]
+        members = plan["members"]
+        target_dir = plan["target_dir"]
 
         if dry_run:
             log.note("backup", f"DRY-RUN: would restore '{match_dir}' from archive")
@@ -583,12 +775,13 @@ def restore_backup(
             # Without --force, extract over the existing tree (merge). With
             # --force, replace it first for a clean restore.
             if force and target_dir.exists():
+                _guard_rmtree_target(project_root, target_dir)
                 shutil.rmtree(target_dir)
             with zipfile.ZipFile(archive_path, "r") as zf:
                 for member in members:
                     zf.extract(member, str(project_root))
                     # In-place rewrite (admin-server restores in-process).
-                    invalidate_yaml_cache(project_root / member)
+                    invalidate_yaml_cache(project_root / validated_members[member])
             log.note(
                 "backup",
                 f"restored '{match_dir}' for provider '{target}' ({len(members)} files)",
@@ -601,30 +794,17 @@ def restore_backup(
             prov_result["error"] = error
         result["provider_results"][target] = prov_result
 
-    # Restore extra meta-config files (project config + local secrets).
-    extra_entries = list(manifest.get("extra_files") or []) if manifest else []
-    if not extra_entries and manifest and ".meta-config/project.yaml" in archive_names:
-        extra_entries = [{"file": ".meta-config/project.yaml",
-                          "relative": ".meta-config/project.yaml"}]
-
-    if extra_entries and not dry_run:
+    if validated_extra and not dry_run:
         restored_extra: list[str] = []
-        for entry in extra_entries:
-            if not isinstance(entry, dict):
-                continue
-            member = entry.get("file")
-            rel_target = entry.get("relative") or member
-            if not member or member not in archive_names:
-                continue
-            display = str(rel_target).rsplit("/", 1)[-1]
+        for member, rel_target, target_file in validated_extra:
+            display = rel_target.rsplit("/", 1)[-1]
             try:
-                target_file = project_root / rel_target
                 target_file.parent.mkdir(parents=True, exist_ok=True)
                 with zipfile.ZipFile(archive_path, "r") as zf, zf.open(member) as src:
                     target_file.write_bytes(src.read())
                 invalidate_yaml_cache(target_file)
-                restored_extra.append(str(rel_target))
-                if str(rel_target) == ".meta-config/project.yaml":
+                restored_extra.append(rel_target)
+                if rel_target == ".meta-config/project.yaml":
                     result["config_restored"] = True
                 log.note("backup", f"restored {display} from backup")
             except (OSError, zipfile.BadZipFile, KeyError) as e:
