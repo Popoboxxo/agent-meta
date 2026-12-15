@@ -601,7 +601,7 @@
  "Copilot/docs/traceability/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
  "Gemini/.agents/hooks.json": "0ae3d93246ae3dde43e3a02ee43e1bc4277e44b231b4acd7533eaea64c81bbfb",
  "Gemini/.agents/hooks/.agent-meta-managed": "1bfbb4437dfe1c624508db10ba9f2ccf83aef05d72f38f0b78c2ab349ceae32b",
- "Gemini/.agents/hooks/antigravity-json-adapter.sh": "350b176d7a3f3839fff38cda7d57de61a94a7154666e10713c5d2087a2c6c05b",
+ "Gemini/.agents/hooks/antigravity-json-adapter.sh": "7594079d50b2f0cc5b8dad62b3f411ea74e91f8501a63004b45fd7c6d7081013",
  "Gemini/.agents/hooks/artifact-path-guard.sh": "83a7b86c908b793bc12dfa59c98470138be9f79d88ba9b910e61628ec0574870",
  "Gemini/.agents/hooks/auto-github-release.sh": "244669a71eba71aadcd18011cac843bf8a62b6250931f910da986d2e3783d03d",
  "Gemini/.agents/hooks/config-change-guard.sh": "d8750f4df23ec46a49a193e791dfafe3b083e914df44de18c47c9f97f1cdb697",

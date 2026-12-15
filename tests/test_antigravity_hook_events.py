@@ -212,6 +212,7 @@ def test_adapter_stop_exit2_becomes_continue(tmp_path):
     result = _run_adapter(fixture, _STOP_PAYLOAD)
 
     assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
     decision = json.loads(result.stdout)
     assert decision == {"decision": "continue", "reason": "pending tasks remain"}
 
@@ -225,6 +226,7 @@ def test_adapter_stop_block_json_becomes_continue(tmp_path):
     result = _run_adapter(fixture, _STOP_PAYLOAD)
 
     assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
     assert json.loads(result.stdout) == {"decision": "continue", "reason": "DoD gate"}
 
 
@@ -234,6 +236,7 @@ def test_adapter_stop_without_verdict_emits_nothing(tmp_path):
     result = _run_adapter(fixture, _STOP_PAYLOAD)
 
     assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
     assert result.stdout == ""
 
 
@@ -242,9 +245,11 @@ def test_adapter_stop_maps_continuation_active_to_stop_hook_active(tmp_path):
     fixture = _adapter_fixture(
         tmp_path, '#!/bin/bash\ncat > "$ADAPTER_TEST_OUT"\nexit 0\n')
 
-    _run_adapter(fixture, {**_STOP_PAYLOAD, "continuationActive": True},
-                 env_out=out_file)
+    result = _run_adapter(fixture, {**_STOP_PAYLOAD, "continuationActive": True},
+                          env_out=out_file)
 
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
     received = json.loads(out_file.read_text(encoding="utf-8"))
     assert received["hook_event_name"] == "Stop"
     assert received["stop_hook_active"] is True
@@ -260,6 +265,7 @@ def test_adapter_session_start_translates_additional_context(tmp_path):
     result = _run_adapter(fixture, _SESSION_START_PAYLOAD)
 
     assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
     assert json.loads(result.stdout) == {
         "injectSteps": [{"systemMessage": {"systemMessage": "pending: 2"}}],
     }
@@ -271,6 +277,7 @@ def test_adapter_session_start_translates_plain_stdout(tmp_path):
     result = _run_adapter(fixture, _SESSION_START_PAYLOAD)
 
     assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
     assert json.loads(result.stdout) == {
         "injectSteps": [{"systemMessage": {"systemMessage": "plain context"}}],
     }
@@ -282,6 +289,7 @@ def test_adapter_session_start_without_context_emits_nothing(tmp_path):
     result = _run_adapter(fixture, _SESSION_START_PAYLOAD)
 
     assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
     assert result.stdout == ""
 
 
@@ -298,4 +306,64 @@ def test_adapter_non_blocking_events_never_emit_a_verdict(tmp_path, event):
                                     "workspacePaths": ["/ws"]})
 
     assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
     assert result.stdout == ""
+
+
+_PRETOOL_USE_PAYLOAD = {
+    "hookEventName": "PreToolUse",
+    "toolCall": {
+        "name": "run_command",
+        "args": {"CommandLine": "echo ok", "Cwd": "/ws"},
+    },
+    "stepIdx": 1,
+    "conversationId": "conv-1",
+    "workspacePaths": ["/ws"],
+    "transcriptPath": "/ws/transcript.json",
+}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        _PRETOOL_USE_PAYLOAD,
+        _STOP_PAYLOAD,
+        _SESSION_START_PAYLOAD,
+        {"hookEventName": "PreInvocation", "workspacePaths": ["/ws"]},
+        {"hookEventName": "PostInvocation", "workspacePaths": ["/ws"]},
+    ],
+)
+def test_adapter_real_event_payloads_emit_no_shell_expansion_stderr(
+    tmp_path, payload
+):
+    """Issue #1579: backticks in embedded Python must never run as shell commands."""
+    out_file = tmp_path / "received.json"
+    fixture = _adapter_fixture(
+        tmp_path, '#!/bin/bash\ncat > "$ADAPTER_TEST_OUT"\nexit 0\n')
+
+    result = _run_adapter(fixture, payload, env_out=out_file)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout == ""
+    received = json.loads(out_file.read_text(encoding="utf-8"))
+    assert received["hook_event_name"] == payload["hookEventName"]
+    if payload is _STOP_PAYLOAD:
+        assert received["stop_hook_active"] is False
+
+
+def test_adapter_stop_continuation_active_reaches_target_without_stderr(tmp_path):
+    """Issue #1579 regression: mapping arrives, shell stays silent."""
+    out_file = tmp_path / "received.json"
+    fixture = _adapter_fixture(
+        tmp_path, '#!/bin/bash\ncat > "$ADAPTER_TEST_OUT"\nexit 0\n')
+
+    result = _run_adapter(
+        fixture, {**_STOP_PAYLOAD, "continuationActive": True},
+        env_out=out_file,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    received = json.loads(out_file.read_text(encoding="utf-8"))
+    assert received["stop_hook_active"] is True

@@ -1488,6 +1488,15 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``_FIXTURE_TREES['ac01-baseline']`` re-pinned via ``step_digests``
   (``ed061c14..`` -> ``601abced..``). ``AC01_EXCEPTIONS`` is NOT extended.
 
+- Issue #1579 (antigravity-json-adapter v1.4.1): only
+  ``hooks/1-generic/antigravity-json-adapter.sh`` changed (inline Python moved
+  from double-quoted ``-c`` strings to single-quoted heredocs, payload/reason
+  via fd 3; comment-only backtick expansion eliminated). It is protocol-scoped
+  to ``antigravity-hooks-json``, so exactly one deployed copy moved:
+  ``Gemini/.agents/hooks/antigravity-json-adapter.sh``. **1 hash changed; 0
+  added/removed** (``350b176d..`` -> ``7594079d..``). Registration artifacts
+  are unchanged. ``AC01_EXCEPTIONS`` is NOT extended.
+
 - Issue #1546 (context-roster reduction: agent descriptions trimmed): every
   changed template carries a frontmatter ``description`` change only (95
   templates, verified line-by-line against ``git diff``). Descriptions are

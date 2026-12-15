@@ -265,7 +265,7 @@ Events deklariert ein Hook über `# event_capability:` (Basis-Event) bzw.
 `PreInvocation` und `PostInvocation` nutzen die flache Handler-Liste (Matcher wird
 ignoriert); `PreToolUse`/`PostToolUse` behalten die Matcher-Form.
 
-Der Adapter `antigravity-json-adapter.sh` (v1.4.0) übersetzt zusätzlich:
+Der Adapter `antigravity-json-adapter.sh` (v1.4.1) übersetzt zusätzlich:
 
 - `Stop`: Exit 2 + stderr oder `{"decision": "block"}` → `{"decision": "continue",
   "reason": …}`; `continuationActive` wird als `stop_hook_active` an den Ziel-Hook gemappt
