@@ -125,7 +125,7 @@ NEXT: [Review | Developer feature work | Documenter]
 - No breaking change to a public contract without versioning/deprecation
 - No removal of the old path in the same change as its replacement
 
-**Delegation (reference only):** missing tests / characterization tests → `tester` · feature development (behavior change) → `developer` · map blast radius upfront → `explorer` · document refactoring plan → `documenter`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

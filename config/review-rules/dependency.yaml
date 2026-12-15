@@ -1,0 +1,48 @@
+# Review rules index — dependency domain
+#
+# Per-rule semantics (full rationale in review-rules/ai.yaml):
+#   blocking    true -> must be resolved before merge; false -> advisory
+#   claim_type  verifiable -> falsifiable by re-reading code or re-running data
+#               judgment   -> requires expert opinion, cannot be proven
+# Source: "comment signals" taxonomy, "Looks Good to Me" ch. 6.
+version: 1
+domain: dependency
+rules:
+  - id: DEP-01
+    title: Known CVE affecting the used package version
+    severity_hint: critical
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - CWE-1104
+  - id: DEP-02
+    title: Version drift / EOL approaching (version far behind latest)
+    severity_hint: medium
+    blocking: false
+    claim_type: verifiable
+    standard_ref: []
+  - id: DEP-03
+    title: License conflict (incompatible with project license, including transitive and missing/unclear licenses)
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - "SPDX (ISO/IEC 5962)"
+  - id: DEP-04
+    title: Deprecated or archived/unmaintained package
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref: []
+  - id: DEP-05
+    title: Transitive dependency gap (vulnerable, conflicting or deprecated package in the transitive closure despite pinned direct dependency)
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref: []
+  - id: DEP-06
+    title: Missing provenance/supplier for a component (registry, maintainer or vendor assurance evidence not traceable)
+    severity_hint: medium
+    blocking: false
+    claim_type: verifiable
+    standard_ref: []

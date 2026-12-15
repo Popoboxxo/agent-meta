@@ -1,6 +1,6 @@
 ---
 name: template-release
-version: "1.13.3"
+version: "1.13.4"
 description: "Manage versioning, changelogs, build processes and GitHub releases."
 reference_standards:
   - "SemVer 2.0.0"
@@ -139,11 +139,7 @@ ARTIFACTS: [list of attached files]
 - No release without build artifact coupled to its source commit/tag (reproducible artifact↔tag traceability)
 - No direct commits to main with >1 file — branch guard
 
-**Delegation (reference only):**
-- Tests missing/broken → `tester`
-- DoD not met → `validator`
-- Docs outdated → `documenter`
-- Commit, tag, push → `git`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations from there carry user authority.
 

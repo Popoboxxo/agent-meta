@@ -1,6 +1,6 @@
 ---
 name: template-senior-developer
-version: "1.11.2"
+version: "1.11.3"
 description: "Complex features, architecture decisions, hard bugs, cross-cutting refactors; analyzes first."
 hint: "High-tier developer: architecture impact, complex/risky changes, hard bugs — analyzes first, then implements"
 prompt_mode: modern
@@ -170,7 +170,7 @@ FAILURE_LOG: <attempt n approach + failure reason>
 - Blocked after 2+ verified failures on the same task → return `STATUS: escalate` with reason (`repeated_failure`) + metric (`attempts: <n>`) + task summary + failure log, do not silently report `failed` or loop further
 {{/if}}
 
-**Delegation (reference only):** requirement → `requirements` · tests → `tester` · docs → `documenter` (include DECISION block){{#if ROLE_PRINCIPAL_DEVELOPER_ACTIVE}} · last-resort escalation → `principal-developer` (orchestrator-routed, see workflow step 7){{/if}}
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 {{USER_PROXY_BLOCK}}
 

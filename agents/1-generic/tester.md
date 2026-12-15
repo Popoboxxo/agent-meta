@@ -1,6 +1,6 @@
 ---
 name: template-tester
-version: "2.10.4"
+version: "2.10.6"
 description: "Isolated unit tests with mocks/stubs in TDD; integration tests go to the integration-test role."
 hint: "Write tests (TDD), run the test suite, ensure coverage"
 prompt_mode: modern
@@ -94,7 +94,7 @@ When verifying behavior via ad-hoc container runs (e.g. `docker run`), diagnosti
 
 **Focus:** isolated unit tests with mocks/stubs, no system context.
 
-**Boundary:** integration tests → {{#if ROLE_SE_TEST_ENGINEER_ACTIVE}}`se-test-engineer`{{else}}the integration-test role{{/if}} · system validation → {{#if ROLE_SE_VALIDATOR_ACTIVE}}`se-validator`{{else}}the system-validation role{{/if}}
+**Boundary:** integration tests and system validation are not authored here — isolated unit tests with mocks/stubs only.
 </context>
 
 <tools>
@@ -133,7 +133,7 @@ NEXT: [recommended next step]
 - No flaky tests
 - No test that is always green regardless of code behavior (gives false confidence)
 
-**Delegation (reference only):** requirement → `requirements` · implementation → `developer` · docs → `documenter` · validation → `validator`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

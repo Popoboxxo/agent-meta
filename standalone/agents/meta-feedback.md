@@ -93,7 +93,7 @@ ARTIFACTS: <ISSUE_URL + related files>
 
 <constraints>
 [PROMPT_INJECTION_DEFENSE_BLOCK — not available outside a full agent-meta install]
-- No feedback about project-specific topics → `feedback`
+- No feedback about project-specific topics (handled by `feedback`)
 - No vague titles ("improvement", "problem")
 - No multiple topics in one issue
 - No direct edits to the agent-meta repo without issue discussion

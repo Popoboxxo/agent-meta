@@ -427,3 +427,56 @@ table and `_GOLDEN_ROLE_COUNT` (58) are unchanged. No assertion or whitelist was
 weakened. The `_GOLDEN_CORPUS_SHA256` gate in
 `tests/test_project_context_injection_render.py` and the AC-T4 digest were
 rebaselined with the same reason.
+
+## Diff manifest — #778 F-2 routing pointer consolidation rebaseline (2026-12-15)
+
+**Reason:** #778 F-2 consolidates routing pointers across the S3-changed
+templates: the rendered `**Delegation (reference only):**` line becomes the
+central handoff pointer (`**Handoff:** declared centrally in
+`config/role-defaults.yaml` (`handoff`) — do not restate targets here.`),
+delegation-arrow boundary prose becomes arrow-free, and the templates carry
+their version / `generated-from` pins. 29 goldens were rebaselined through the
+real per-role sync render with the documented inverse ports (frozen meta tokens
+`1.2.0-beta.2` / `2026-09-13`, the `{{PYTEST_BASETEMP}}` token, the `model:` pin
+via `_GOLDEN_MODEL_MAP`, the stripped `{{AUTO_COMMIT_BLOCK}}` tail); the
+existing B2b normalization-region variants were preserved byte-for-byte so the
+diff is limited to the intended rendered template changes:
+
+`accessibility-specialist.md` (0.6.1 -> 0.6.3, version pins + P3 rules-index
+section + handoff line), `app-lifecycle-governor.md` (1.5.0 -> 1.5.2, pins +
+arrow-free boundary + handoff line), `bug-feature-analyzer.md` (1.6.0 -> 1.6.1,
+pins + arrow-free triage rows/next steps), `code-reviewer.md` (1.9.5 -> 1.9.7,
+pins + P3 rules-index section + handoff line), `concept-architect.md` (1.4.2 ->
+1.4.3, pins + arrow-free boundary/don't lines), `concept-reviewer.md` (1.10.1
+-> 1.10.3, pins + P3 rules-index section + arrow-free boundary/don't lines),
+`concept-specifier.md` (1.5.1 -> 1.5.2, pins + arrow-free boundary/don't lines),
+`data-engineer.md` (0.7.2 -> 0.7.4, pins + arrow-free boundary + handoff line),
+`dependency-auditor.md` (1.8.0 -> 1.8.2, pins + P3 rules-index/evidence hunks +
+handoff line), `design-system-architect.md` (0.6.1 -> 0.6.2, pins + handoff
+line), `documenter.md` (1.11.3 -> 1.11.4, pins + handoff line), `e2e-tester.md`
+(1.7.2 -> 1.7.3, pins + handoff line), `feedback.md` (1.8.1 -> 1.8.2, pins +
+arrow-free scope/don't lines), `frontend-component-engineer.md` (0.6.1 ->
+0.6.2, pins + handoff line), `ideation.md` (1.15.2 -> 1.15.3, pins + arrow-free
+persona line), `incident-responder.md` (1.6.2 -> 1.6.4, pins + arrow-free
+workflow bullets + handoff line), `meta-feedback.md` (2.7.0 -> 2.7.1, pins +
+arrow-free don't line), `planner.md` (1.7.0 -> 1.7.1, pins + arrow-free
+ideation-boundary line), `principal-developer.md` (1.6.1 -> 1.6.2, pins +
+handoff line + "never delegate scope work" sentence), `product-manager.md`
+(0.4.1 -> 0.4.3, pins + arrow-free boundary + handoff line),
+`refactoring-specialist.md` (0.5.2 -> 0.5.3, pins + handoff line),
+`release.md` (1.13.3 -> 1.13.4, pins + delegation bullet list -> handoff line),
+`requirements.md` (1.10.2 -> 1.10.3, pins + arrow-free planner-boundary prose),
+`senior-developer.md` (1.11.2 -> 1.11.3, pins + handoff line),
+`technical-writer.md` (0.4.1 -> 0.4.2, pins + handoff line),
+`test-executor.md` (1.3.1 -> 1.3.2, pins + handoff line), `tester.md` (2.10.4 ->
+2.10.6, pins + arrow-free boundary + handoff line), `ui-ux-designer.md` (1.6.2
+-> 1.6.3, pins + handoff line), `validator.md` (4.9.0 -> 4.9.1, pins +
+arrow-free boundary). `ai-security-guardian` has no golden; its new rules are
+not part of this fixture set.
+
+The other 29 goldens, `_GOLDEN_ROLE_COUNT` (58), the normalization table, the
+frozen meta tokens, the `{{PYTEST_BASETEMP}}` token and the `model:` pins are
+unchanged; `intern-developer.md` and `orchestrator.md` were not touched (F-6).
+No assertion or whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were
+rebaselined with the same reason.

@@ -1,6 +1,6 @@
 ---
 name: se-senior-developer
-version: 1.8.4
+version: 1.8.5
 description: Implements complex SE leaf nodes. Pre-analyzes interfaces before coding. Persists output.
 hint: "Complex SE leaf nodes: cross-cutting, boundary, security/performance-critical, 5+ interfaces."
 tools:
@@ -148,7 +148,7 @@ ARTIFACTS: <Step-Persistence-Dateien, sonst leer>
 {{ANTI_RECURSION_BLOCK}}
 
 `status: escalate` ist kein Delegation, sondern reguläres Ergebnis.
-Erlaubte Eskalationen: Interface-Change → `se-interface-mgr`/`se-architect` | Boundary → `se-architect` | Unklare/contradictory specs | Critic loop exhausted → `blocked`
+Erlaubte Eskalationen: Interface-Change an `se-interface-mgr`/`se-architect` | Boundary an `se-architect` | Unklare/contradictory specs | Critic loop exhausted ergibt `blocked`
 
 ## Language
 Code comments + Commits → {{CODE_LANGUAGE}}. Communication → Rule `language.md`.

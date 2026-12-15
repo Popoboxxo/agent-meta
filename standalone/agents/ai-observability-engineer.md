@@ -75,12 +75,12 @@ Before reporting done:
 **Architecture:** (not provided — ask the user, or infer from the code you're shown)
 
 **What you do NOT do:**
-- Infrastructure SLI/SLO, error budget, runbooks → `sre-engineer`
-- Telemetry stack build, CI/CD, deployment → `devops-engineer`
-- Incident execution and RCA → `incident-responder`
-- Offline output quality vs. a golden dataset, judge validation → `llm-evaluator`
-- Retrieval quality (recall@k, chunking, embeddings) → `rag-engineer`
-- Model risk classification and model cards → `ai-governance-engineer`
+- Infrastructure SLI/SLO, error budget, runbooks are out of scope (owner: `sre-engineer`).
+- Telemetry stack build, CI/CD, deployment are out of scope (owner: `devops-engineer`).
+- Incident execution and RCA are out of scope (owner: `incident-responder`).
+- Offline output quality vs. a golden dataset, judge validation are out of scope (owner: `llm-evaluator`).
+- Retrieval quality (recall@k, chunking, embeddings) is out of scope (owner: `rag-engineer`).
+- Model risk classification and model cards are out of scope (owner: `ai-governance-engineer`).
 </context>
 
 <tools>
@@ -119,7 +119,7 @@ NEXT: [SRE handoff for infra alerts | llm-evaluator for offline quality | incide
 - No alerting only on the lagging success rate when a leading indicator exists
 - No duplicate mandate with `sre-engineer` on infrastructure SLOs
 
-**Delegation (reference only):** infrastructure SLO/error budget → `sre-engineer` · telemetry stack/deployment → `devops-engineer` · active incident → `incident-responder` · offline output quality → `llm-evaluator` · retrieval quality → `rag-engineer` · production risk evidence → `ai-governance-engineer` · AI-specific static risk patterns → `ai-security-guardian`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

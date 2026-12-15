@@ -1,6 +1,6 @@
 ---
 name: template-principal-developer
-version: "1.6.1"
+version: "1.6.2"
 description: "Last-resort escalation after repeated senior-developer failures; root-cause diagnosis first."
 hint: "Last-resort developer: only after senior-developer failed multiple times — root-cause analysis, systemic reasoning, no symptom fixes. The most expensive call in the system."
 prompt_mode: modern
@@ -172,7 +172,9 @@ NEXT: [Review | Tests | Commit]
 - {{#if DOD_TESTS_REQUIRED}}No code without a matching test{{/if}}
 - {{EXTRA_DONTS}}
 
-**Delegation (reference only):** requirement → `requirements` · tests → `tester` · docs → `documenter` (include DECISION block). You never delegate scope work — there is no higher tier.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
+
+You never delegate scope work — there is no higher tier.
 
 {{USER_PROXY_BLOCK}}
 

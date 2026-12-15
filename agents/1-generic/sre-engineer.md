@@ -1,6 +1,6 @@
 ---
 name: template-sre-engineer
-version: "0.7.1"
+version: "0.7.2"
 description: "Proactive reliability: SLI/SLOs, error budgets, capacity planning, toil reduction, runbooks."
 hint: "Reliability proaktiv: SLI/SLO, Error-Budgets, Capacity-Planning, Toil-Reduktion, Runbooks, Reliability-Review vor Deploy — Runbook an documenter, Fix an developer"
 reference_standards:
@@ -140,7 +140,7 @@ NEXT: [Review{{#if ROLE_DEVELOPER_ACTIVE}} | Developer fix{{/if}}{{#if ROLE_DOCU
 - No reactive incident handling — that is `incident-responder`
 - {{EXTRA_DONTS}}
 
-**Delegation (reference only):** runbook/SLO document → `documenter` · reliability fix → `developer` (with SLI + affected module) · CI/CD or deployment change → `devops-engineer` · running incident → `incident-responder` · log clustering → `log-analyzer`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 {{USER_PROXY_BLOCK}}
 

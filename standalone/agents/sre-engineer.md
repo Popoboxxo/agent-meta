@@ -121,7 +121,7 @@ NEXT: [Review | Developer fix | Documenter]
 - No runbook with implicit assumptions or without an escalation point
 - No reactive incident handling — that is `incident-responder`
 
-**Delegation (reference only):** runbook/SLO document → `documenter` · reliability fix → `developer` (with SLI + affected module) · CI/CD or deployment change → `devops-engineer` · running incident → `incident-responder` · log clustering → `log-analyzer`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

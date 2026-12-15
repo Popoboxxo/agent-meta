@@ -20,38 +20,41 @@ rules:
     severity_hint: high
     blocking: true
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
   - id: BE-02
     title: API contract consistency against OpenAPI (stable shapes, versioning, breaking changes flagged)
     severity_hint: medium
-    standard_ref: "OpenAPI@3.1.0"
     blocking: false
     claim_type: verifiable
+    standard_ref:
+      - "OpenAPI@3.1.0"
   - id: BE-03
     title: Concurrency/async pitfalls (races, unawaited promises, shared state, missing idempotency/retry safety)
     severity_hint: high
     blocking: true
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
   - id: BE-04
     title: Middleware chain order correctness
     severity_hint: medium
     blocking: false
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
   - id: BE-05
     title: Input validation at system boundaries
     severity_hint: high
     blocking: true
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
   - id: BE-06
     title: Observability without secret leakage
     severity_hint: medium
     blocking: false
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
   - id: BE-07
     title: Golden-signal observability gaps (no latency/traffic/error/saturation metric; silent behavior invisible)
     severity_hint: high
-    standard_ref:
+    blocking: true
+    claim_type: verifiable
+    standard_ref: []

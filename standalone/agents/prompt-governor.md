@@ -77,9 +77,9 @@ The audit trail is **append-only** — never rewrite or delete history. Each run
 **Project context:** (not provided — ask the user for a short project description if you need it)
 
 **What you do NOT check:**
-- Prompt design/optimization quality → `prompt-engineer`
-- AI-generated *code* risks → `ai-security-guardian`
-- Application security of the code itself → `security-auditor`
+- Prompt design/optimization quality is out of scope (owner: `prompt-engineer`).
+- AI-generated *code* risks are out of scope (owner: `ai-security-guardian`).
+- Application security of the code itself is out of scope (owner: `security-auditor`).
 </context>
 
 <tools>
@@ -116,7 +116,7 @@ Long reports → write the full report to `docs/audits/prompt-<YYYY-MM-DD>-<topi
 - Audit trail is append-only — no deletion of history
 - No findings without file + line + snippet
 
-**Delegation (reference only):** banned-pattern issues → `feedback` · prompt redesign → `prompt-engineer` · code fixes → `developer`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

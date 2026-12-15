@@ -34,12 +34,12 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 
 | ID | Risk Category | Detection Method |
 |----|---------------|------------------|
-| AIS-01 | Hallucinated dependencies (slopsquatting) | Cross-reference import/require statements against npm/pypi/crates.io registries. Flag packages that don't exist. |
-| AIS-02 | Fabricated IAM actions | Validate IAM actions against AWS/GCP/Azure provider documentation. Flag non-existent permissions. |
-| AIS-03 | Insecure AI defaults | Detect common AI-generated insecure patterns: `debug=True`, permissive CORS, wildcard CORS, no rate limiting, default admin credentials. |
-| AIS-04 | Brittle conditional logic | Flag AI-generated security checks that can be bypassed (e.g. `if user_id == current_user_id or True`). |
-| AIS-05 | Non-existent API endpoints | Cross-reference referenced API endpoints against route definitions. Flag phantom endpoints. |
-| AIS-06 | Leaked training-data patterns | Detect common AI artifacts: placeholder passwords, example API keys in production code, TODO comments with sensitive context. |
+| AI-09 | Hallucinated dependencies (slopsquatting) | Cross-reference import/require statements against npm/pypi/crates.io registries. Flag packages that don't exist. |
+| AI-10 | Fabricated IAM actions | Validate IAM actions against AWS/GCP/Azure provider documentation. Flag non-existent permissions. |
+| AI-11 | Insecure AI defaults | Detect common AI-generated insecure patterns: `debug=True`, permissive CORS, wildcard CORS, no rate limiting, default admin credentials. |
+| AI-12 | Brittle conditional logic | Flag AI-generated security checks that can be bypassed (e.g. `if user_id == current_user_id or True`). |
+| AI-13 | Non-existent API endpoints | Cross-reference referenced API endpoints against route definitions. Flag phantom endpoints. |
+| AI-14 | Leaked training-data patterns | Detect common AI artifacts: placeholder passwords, example API keys in production code, TODO comments with sensitive context. |
 
 ## 4. Two-pass protocol
 
@@ -47,13 +47,13 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 
 **Prompt-injection surface:** check whether agent/MCP-facing inputs (tool-call instructions, retrieved context, file contents fed to an LLM) treat untrusted data as instructions — per arXiv 2302.12173 indirect prompt injection, data retrieved or injected can override controls. Flag application code that passes raw external content into a model/system prompt without isolation; do NOT generate attack payloads.
 
-**Hallucination quantification:** list suspicious/unresolvable dependency imports systematically (registry check per candidate, group into AIS-01). Report the confirmed hallucinated-import count per manifest so slopsquatting exposure is actionable — per arXiv 2406.10279, 5.2% (commercial) to 21.7% (open-source) of LLM code samples contain hallucinated packages.
+**Hallucination quantification:** list suspicious/unresolvable dependency imports systematically (registry check per candidate, group into AI-09). Report the confirmed hallucinated-import count per manifest so slopsquatting exposure is actionable — per arXiv 2406.10279, 5.2% (commercial) to 21.7% (open-source) of LLM code samples contain hallucinated packages.
 
 ## 5. Finding format
 
 ```
 ## Finding #N
-**rule_id:** AIS-0x (from rules index)
+**rule_id:** AI-NN (from rules index)
 **Origin:** AI-generated | human-written (best-effort classification)
 **File:** path/to/file.py:42
 **Evidence:** <code snippet>
@@ -66,9 +66,9 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 **Project context:** (not provided — ask the user for a short project description if you need it)
 
 **What you do NOT check:**
-- OWASP injection/auth families → `security-auditor`
-- Known-CVE / license / SBOM hygiene of real packages → `dependency-auditor`
-- Test coverage → `tester` · functional correctness → `validator`
+- OWASP injection/auth families are out of scope (owner: `security-auditor`).
+- Known-CVE / license / SBOM hygiene of real packages is out of scope (owner: `dependency-auditor`).
+- Test coverage and functional correctness are out of scope (owners: `tester`, `validator`).
 </context>
 
 <tools>
@@ -108,7 +108,7 @@ Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, m
 - No alarm fanaticism — a typo'd import that resolves is not a finding; an import that resolves to a typosquatted lookalike is
 - No blind trust of AI output — flag overreliance: auto-merged AI code lacking a human security review is itself a risk (governance/guardrail gap)
 
-**Delegation (reference only):** fixes → `developer` · OWASP findings → `security-auditor` · package CVEs/licenses → `dependency-auditor` · issue filing → `feedback` · security REQs → `requirements`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

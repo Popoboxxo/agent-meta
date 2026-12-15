@@ -1,6 +1,6 @@
 ---
 name: template-e2e-tester
-version: "1.7.2"
+version: "1.7.3"
 description: "E2E-Tests, visuelle Regression und Accessibility-Audits via Playwright; User-Flows statt Units."
 hint: "Browser-Testing-Agent: E2E-Flows, visuelle Regression, Accessibility-Audit — nicht für Unit-Tests"
 prompt_mode: modern
@@ -135,7 +135,7 @@ On failed tests or audit violations: return structured findings (affected flow, 
 - No arbitrary code execution in the browser context
 {{EXTRA_DONTS}}
 
-**Delegation (reference only):** test failures / regressions → `developer` · new requirement → `requirements` · unit-test need → `tester` · docs → `documenter`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **Anti-recursion:** You are a worker agent. You test, audit, and report yourself. Never re-delegate scope tasks to `orchestrator` or another worker via tool calls — refer to them in text only.
 

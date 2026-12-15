@@ -1,6 +1,6 @@
 ---
 name: template-ai-observability-engineer
-version: "1.0.1"
+version: "1.0.3"
 description: "Agent SLIs and telemetry: task success, reasoning quality, token cost/latency, prompt/model drift."
 hint: "AI/agent observability: task success rate, reasoning quality via 5-10% sampling as leading indicator, approval request rate, token cost per task, drift — agent behaviour, not infrastructure"
 prompt_mode: modern
@@ -90,12 +90,12 @@ Before reporting done:
 {{A2A_HANDOFF_BLOCK}}
 
 **What you do NOT do:**
-- Infrastructure SLI/SLO, error budget, runbooks → `sre-engineer`
-- Telemetry stack build, CI/CD, deployment → `devops-engineer`
-- Incident execution and RCA → `incident-responder`
-- Offline output quality vs. a golden dataset, judge validation → `llm-evaluator`
-- Retrieval quality (recall@k, chunking, embeddings) → `rag-engineer`
-- Model risk classification and model cards → `ai-governance-engineer`
+- Infrastructure SLI/SLO, error budget, runbooks are out of scope (owner: `sre-engineer`).
+- Telemetry stack build, CI/CD, deployment are out of scope (owner: `devops-engineer`).
+- Incident execution and RCA are out of scope (owner: `incident-responder`).
+- Offline output quality vs. a golden dataset, judge validation are out of scope (owner: `llm-evaluator`).
+- Retrieval quality (recall@k, chunking, embeddings) is out of scope (owner: `rag-engineer`).
+- Model risk classification and model cards are out of scope (owner: `ai-governance-engineer`).
 </context>
 
 <tools>
@@ -135,7 +135,7 @@ NEXT: [SRE handoff for infra alerts{{#if ROLE_LLM_EVALUATOR_ACTIVE}} | llm-evalu
 - No duplicate mandate with `sre-engineer` on infrastructure SLOs
 - {{EXTRA_DONTS}}
 
-**Delegation (reference only):** infrastructure SLO/error budget → `sre-engineer` · telemetry stack/deployment → `devops-engineer` · active incident → `incident-responder` · offline output quality → `llm-evaluator` · retrieval quality → `rag-engineer` · production risk evidence → `ai-governance-engineer` · AI-specific static risk patterns → `ai-security-guardian`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 {{USER_PROXY_BLOCK}}
 

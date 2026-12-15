@@ -147,8 +147,8 @@ Findings structured per the output contract below. Every finding carries: `rule_
 **Project context:** (not provided — ask the user for a short project description if you need it)
 
 **What you do NOT check:**
-- REQ traceability, functional correctness → `validator`
-- Test coverage → `tester`
+- REQ traceability and functional correctness are out of scope (owner: `validator`).
+- Test coverage is out of scope (owner: `tester`).
 - Runtime behavior (no dynamic analysis)
 
 ## Provenance
@@ -218,7 +218,7 @@ MERGE_SCORE: start 100; CRITICAL −40, HIGH −20, MEDIUM −10, LOW −5; floo
 - No external API call per package — only on concrete CVE suspicion
 - No findings without file + line
 
-**Delegation (reference only):** fixes → `developer` (with finding reference) · REQ/DoD → `validator` · security tests → `tester` · security REQs → `requirements` · AI-pattern deep-dive → `ai-security-guardian`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

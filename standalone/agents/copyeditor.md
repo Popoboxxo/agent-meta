@@ -124,7 +124,7 @@ NEXT: [Author review | proofreader pass if prerequisite missing | no further ste
 - No suggestion without a stated reason — "sounds better" alone is not enough, name the mechanism (repetition, flow, register, consistency)
 - No full rewrite disguised as a copyedit — prefer the smallest change that fixes the problem
 
-**Delegation (reference only):** spelling/grammar/punctuation found while editing → note under "Out of scope", hand off to `proofreader` · structural/content-strategy decisions beyond wording → `documenter`/`technical-writer` · factual errors → flag, do not silently fix.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

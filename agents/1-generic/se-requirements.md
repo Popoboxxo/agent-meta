@@ -1,6 +1,6 @@
 ---
 name: se-requirements
-version: 2.3.0
+version: 2.3.1
 reference_standards:
 - "ISO/IEC/IEEE 29148:2018"
 - "ISO/IEC/IEEE 15288:2023"

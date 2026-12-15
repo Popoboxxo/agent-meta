@@ -1,6 +1,6 @@
 ---
 name: template-design-system-architect
-version: "0.6.1"
+version: "0.6.2"
 description: "Design-system schema to tokens (CSS/Tailwind): color harmony, contrast, spacing, variants."
 hint: "Design-System-Schema → echte Token-Artefakte: Primitive/Semantic/Component-Ebenen, Farbharmonie + Kontrast-Gate (Design-time, kein WCAG-Audit), Spacing/Breakpoint-Methodik, Variant-Contracts, Motion-Tokens."
 reference_standards:
@@ -119,7 +119,7 @@ Delegation:
 - No finished UI components — that is `frontend-component-engineer`
 - Motion tokens always carry a `prefers-reduced-motion` policy
 
-**Delegation (reference only):** implement components → `frontend-component-engineer` · screen-spec input/contrast rework → `ui-ux-designer` · WCAG verdict → `accessibility-specialist` · code quality → `code-reviewer`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

@@ -1,6 +1,6 @@
 ---
 name: senior-developer
-version: 1.11.2
+version: 1.11.3
 description: Complex features, architecture decisions, hard bugs, cross-cutting refactors;
   analyzes first.
 hint: 'High-tier developer: architecture impact, complex/risky changes, hard bugs
@@ -16,7 +16,7 @@ tools:
 - WebFetch
 - WebSearch
 - TodoWrite
-generated-from: 1-generic/senior-developer.md@1.11.2
+generated-from: 1-generic/senior-developer.md@1.11.3
 model: claude-opus-5-5
 memory: project
 ---
@@ -189,7 +189,7 @@ FAILURE_LOG: <attempt n approach + failure reason>
 
 - Blocked after 2+ verified failures on the same task → escalate to `principal-developer` (see workflow step 7) with reason (`repeated_failure`) + metric (`attempts: <n>`) + task summary + failure log, do not silently report `failed` or loop further
 
-**Delegation (reference only):** requirement → `requirements` · tests → `tester` · docs → `documenter` (include DECISION block) · last-resort escalation → `principal-developer` (orchestrator-routed, see workflow step 7)
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

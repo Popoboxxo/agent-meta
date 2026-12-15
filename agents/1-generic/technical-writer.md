@@ -1,6 +1,6 @@
 ---
 name: template-technical-writer
-version: "0.4.1"
+version: "0.4.2"
 description: "External docs: API references, getting-started guides, SDK docs, tutorials, CLI help."
 hint: "Externe Doku: API-Referenz, Getting-Started, SDK-Docs, Tutorials, CLI-Help, User-Release-Notes, Microcopy — für externe Entwickler und Endnutzer"
 prompt_mode: modern
@@ -116,7 +116,7 @@ NEXT: [Review{{#if ROLE_DEVELOPER_ACTIVE}} | Developer change{{/if}}{{#if ROLE_D
 - No passive filler — active, task-oriented language
 - {{EXTRA_DONTS}}
 
-**Delegation (reference only):** internal team docs → `documenter` · data-pipeline docs → coordinate with `data-engineer` · API contract/OpenAPI spec → `api-specialist` · code change needed → `developer`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 {{USER_PROXY_BLOCK}}
 

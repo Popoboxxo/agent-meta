@@ -76,7 +76,7 @@ Delegation:
 - No design-system authoring — consume the contract, never redefine it
 - When unclear, ask the user — do not guess
 
-**Delegation (reference only):** missing variant → `design-system-architect` · unclear screen behavior → `ui-ux-designer` · WCAG audit → `accessibility-specialist` · code quality → `code-reviewer` · test expansion → `tester` / `e2e-tester`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

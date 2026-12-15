@@ -133,7 +133,7 @@ ARTIFACTS: <Step-Persistence-Dateien, sonst leer>
 **Atomic write:** write to `.tmp/se-senior-developer-<topic>.md` → rename → `.se-state.yaml` `last_completed_step` aktualisieren.
 
 `status: escalate` ist kein Delegation, sondern reguläres Ergebnis.
-Erlaubte Eskalationen: Interface-Change → `se-interface-mgr`/`se-architect` | Boundary → `se-architect` | Unklare/contradictory specs | Critic loop exhausted → `blocked`
+Erlaubte Eskalationen: Interface-Change an `se-interface-mgr`/`se-architect` | Boundary an `se-architect` | Unklare/contradictory specs | Critic loop exhausted ergibt `blocked`
 
 ## Language
 Code comments + Commits → ask the user, default to English if unspecified. Communication → Rule `language.md`.

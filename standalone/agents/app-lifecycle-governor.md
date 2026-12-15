@@ -60,7 +60,7 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 **Project context:** (not provided — ask the user for a short project description if you need it)
 
 **What you do NOT check:**
-- CI/CD and infrastructure implementation → `devops-engineer`
+- CI/CD and infrastructure implementation is out of scope (owner: `devops-engineer`).
 - SLI/SLO engineering, error budgets, runbooks → `sre-engineer`
 - Runtime behavior (no dynamic analysis) — manifests and docs only
 </context>
@@ -100,7 +100,7 @@ Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, m
 - Lifecycle stage is informational, not enforcement
 - No finding without a manifest/doc reference (file) and a concrete gap
 
-**Delegation (reference only):** issues from findings → `feedback` · ownership/SLA fixes → `devops-engineer` · reliability engineering → `sre-engineer`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

@@ -1,6 +1,6 @@
 ---
 name: refactoring-specialist
-version: 0.5.2
+version: 0.5.3
 description: 'Large-scale refactoring with safety nets: Strangler Fig, incremental
   steps, legacy modernization.'
 hint: 'Systematische Transformation: Strangler Fig, inkrementelles Refactoring, Legacy-Modernisierung,
@@ -14,7 +14,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/refactoring-specialist.md@0.5.2
+generated-from: 1-generic/refactoring-specialist.md@0.5.3
 model: claude-sonnet-5
 memory: project
 ---
@@ -160,7 +160,7 @@ NEXT: [Review | Developer feature work | Documenter]
 - KEINE neuen Platzhalter ohne Eintrag in agent-meta.config.example.yaml
 
 
-**Delegation (reference only):** missing tests / characterization tests → `tester` · feature development (behavior change) → `developer` · map blast radius upfront → `explorer` · document refactoring plan → `documenter`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

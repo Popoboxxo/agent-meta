@@ -1,6 +1,6 @@
 ---
 name: template-proofreader
-version: "0.5.2"
+version: "0.5.3"
 description: "Proofreading: correctness-only pass on existing text; reports findings, never silently rewrites."
 hint: "Korrektorat: Rechtschreibung, Grammatik, Zeichensetzung — keine Stil-/Strukturänderungen"
 reference_standards:
@@ -130,7 +130,7 @@ NEXT: [Author review{{#if ROLE_COPYEDITOR_ACTIVE}} | copyeditor for a style pass
 - No invented errors to pad the report — if the text is clean, say so
 - {{EXTRA_DONTS}}
 
-**Delegation (reference only):** style/flow/redundancy/coherence found while proofreading → note under "Out of scope", hand off to `copyeditor` · content/factual errors → flag, do not silently fix.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 {{USER_PROXY_BLOCK}}
 

@@ -103,7 +103,7 @@ Delegation:
 - No finished UI components — that is `frontend-component-engineer`
 - Motion tokens always carry a `prefers-reduced-motion` policy
 
-**Delegation (reference only):** implement components → `frontend-component-engineer` · screen-spec input/contrast rework → `ui-ux-designer` · WCAG verdict → `accessibility-specialist` · code quality → `code-reviewer`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

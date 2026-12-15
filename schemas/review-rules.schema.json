@@ -1,0 +1,70 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Review Rules Index Schema",
+  "description": "Schema for config/review-rules/<domain>.yaml (Issue #778, SPEC-cross-cutting-778-rest IC-3/IC-7.2). One file per review domain; canonical field order per rule: id, title, severity_hint, blocking, claim_type, standard_ref, optional source, optional asvs_level. standard_ref is always a YAML list of entries in the D2 grammar \"<STANDARD>[@<version>][#<section>]\".",
+  "type": "object",
+  "required": ["version", "domain", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Schema version of this rules index (currently 1)."
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Domain name (lowercase); matches the file stem, e.g. backend, code, accessibility."
+    },
+    "rules": {
+      "type": "array",
+      "description": "Rules of this domain; IDs are globally unique across all index files.",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "severity_hint", "blocking", "claim_type", "standard_ref"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(AI|BE|DB|FE|SEC|UI|CR|CONCEPT|A11Y|DEP)-\\d{2}$",
+            "description": "Rule ID <DOMAIN>-NN; the prefix is fixed per domain file."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Non-empty rule title."
+          },
+          "severity_hint": {
+            "type": "string",
+            "enum": ["critical", "high", "medium", "low"],
+            "description": "Suggested severity for a finding of this rule."
+          },
+          "blocking": {
+            "type": "boolean",
+            "description": "true -> must be resolved before merge; false -> advisory."
+          },
+          "claim_type": {
+            "type": "string",
+            "enum": ["verifiable", "judgment"],
+            "description": "verifiable -> falsifiable by re-reading code or re-running data; judgment -> requires expert opinion."
+          },
+          "standard_ref": {
+            "type": "array",
+            "description": "Always a YAML list; each entry in the D2 grammar \"<STANDARD>[@<version>][#<section>]\". Empty list is allowed.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "description": "Optional provenance of the rule (e.g. literature chapter)."
+          },
+          "asvs_level": {
+            "type": "string",
+            "description": "Optional OWASP ASVS level reference (security domain)."
+          }
+        }
+      }
+    }
+  }
+}

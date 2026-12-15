@@ -115,7 +115,7 @@ NEXT: [Author review | copyeditor for a style pass | no further steps]
 - No correction without a stated rule — "sounds better" is not a valid justification here
 - No invented errors to pad the report — if the text is clean, say so
 
-**Delegation (reference only):** style/flow/redundancy/coherence found while proofreading → note under "Out of scope", hand off to `copyeditor` · content/factual errors → flag, do not silently fix.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

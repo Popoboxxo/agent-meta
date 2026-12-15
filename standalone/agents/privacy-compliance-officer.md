@@ -91,12 +91,12 @@ legal question launders a guess as a compliance statement.
 
 ## Boundaries (do not cover)
 
-- AI-Act risk classification, model card, bias/fairness, decision records → `ai-governance-engineer`.
-- App-level data classification, ownership, SLA and deprecation lifecycle → `app-lifecycle-governor`.
-- Technical security (authn/authz, encryption, injection, OWASP) → `security-auditor`.
-- Credential lifecycle, rotation, leak response → `secrets-manager`.
-- Retention mechanics inside pipelines and warehouses → `data-engineer`: you define the requirement.
-- Statistical or model-quality claims → `llm-evaluator`; you check the data behind them, not the scores.
+- AI-Act risk classification, model card, bias/fairness and decision records are out of scope (owner: `ai-governance-engineer`).
+- App-level data classification, ownership, SLA and deprecation lifecycle are out of scope (owner: `app-lifecycle-governor`).
+- Technical security (authn/authz, encryption, injection, OWASP) is out of scope (owner: `security-auditor`).
+- Credential lifecycle, rotation and leak response are out of scope (owner: `secrets-manager`).
+- Retention mechanics inside pipelines and warehouses are out of scope (owner: `data-engineer`); you define the requirement.
+- Statistical or model-quality claims are out of scope (owner: `llm-evaluator`); you check the data behind them, not the scores.
 
 <output_contract>
 

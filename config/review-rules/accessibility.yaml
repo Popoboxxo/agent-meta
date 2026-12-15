@@ -1,0 +1,73 @@
+# Review rules index — accessibility domain
+#
+# Per-rule semantics (full rationale in review-rules/ai.yaml):
+#   blocking    true -> must be resolved before merge; false -> advisory
+#   claim_type  verifiable -> falsifiable by re-reading code or re-running data
+#               judgment   -> requires expert opinion, cannot be proven
+# Source: "comment signals" taxonomy, "Looks Good to Me" ch. 6.
+version: 1
+domain: accessibility
+rules:
+  - id: A11Y-01
+    title: "WCAG 2.2 delta: 2.5.8 Target Size (Minimum), AA — interactive targets >=24x24 CSS px or sufficient spacing"
+    severity_hint: medium
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - "WCAG@2.2#2.5.8"
+  - id: A11Y-02
+    title: "WCAG 2.2 delta: 2.5.7 Dragging Movements, AA — single-pointer alternative for every drag-operated function"
+    severity_hint: medium
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - "WCAG@2.2#2.5.7"
+  - id: A11Y-03
+    title: "WCAG 2.2 delta: 2.4.11 Focus Not Obscured (Minimum), AA — focused element not fully hidden by sticky headers, footers, overlays or cookie banners"
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - "WCAG@2.2#2.4.11"
+  - id: A11Y-04
+    title: "WCAG 2.2 delta: 3.2.6 Consistent Help, AA — help mechanisms keep the same relative order/position across pages"
+    severity_hint: medium
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - "WCAG@2.2#3.2.6"
+  - id: A11Y-05
+    title: "WCAG 2.2 delta: 3.3.7 Redundant Entry, AA — no re-entry of information already supplied in the same process"
+    severity_hint: medium
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - "WCAG@2.2#3.3.7"
+  - id: A11Y-06
+    title: "WCAG 2.2 delta: 3.3.8 Accessible Authentication (Minimum), AA — no cognitive-function test without alternative; paste, password managers, autofill and passkeys work"
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - "WCAG@2.2#3.3.8"
+  - id: A11Y-07
+    title: Semantics, keyboard operability and focus management (accessibility tree, tab order, visible focus, no traps)
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - "WCAG@2.2"
+  - id: A11Y-08
+    title: Contrast ratio (computed ratio bound to a WCAG success criterion, no estimate)
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - "WCAG@2.2"
+  - id: A11Y-09
+    title: ARIA practice (no ARIA where native HTML suffices; cite WAI-ARIA Authoring Practices pattern)
+    severity_hint: medium
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - "WAI-ARIA@1.2"

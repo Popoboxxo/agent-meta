@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
-version: "3.0.0"
-based-on: "1-generic/code-reviewer.md@1.9.5"
+version: "3.0.2"
+based-on: "1-generic/code-reviewer.md@1.9.7"
 description: "HACS Integration Code-Reviewer — prüft manifest/hacs.json-Hygiene, Entity-Identität, Flow-Validierung, Datenschutz und Release-Konsistenz zusätzlich zu generischen Clean-Code-Regeln."
 hint: "Reviewt HACS-Integration-Code auf HA-spezifische Gates (kein Funktionstest — das ist validator)"
 prompt_mode: modern

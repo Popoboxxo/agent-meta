@@ -1,7 +1,7 @@
 ---
 name: documenter
-version: "1.2.2"
-based-on: "1-generic/documenter.md@1.11.3"
+version: "1.2.4"
+based-on: "1-generic/documenter.md@1.11.4"
 description: "Home Assistant Documenter — generiert und pflegt MkDocs-Dokumentation aus YAML-Packages, Architektur-Diagrammen und Git-History."
 hint: "HA-Doku pflegen: MkDocs-Seiten, Package-Übersichten, Architektur-Diagramme (Mermaid)"
 prompt_mode: modern
@@ -255,7 +255,7 @@ patches:
       5. **Existierende Docs erhalten**: `addons/mkdocs/help.md` und `assets/` NICHT überschreiben
       6. **Inkrementelle Updates**: Wenn Docs bereits existieren, aktualisiere nur geänderte Seiten
 
-      **Delegation (reference only):** code changes → `developer` · missing tests → `tester` · unclear requirement → `requirements` · validation → `validator`
+      **Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
       {{USER_PROXY_BLOCK}}
 

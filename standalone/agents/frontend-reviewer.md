@@ -65,11 +65,11 @@ MERGE_SCORE semantics (P5): start 100; CRITICAL −40, HIGH −20, MEDIUM −10,
 **Project context:** (not provided — ask the user for a short project description if you need it)
 
 **Boundaries (do NOT cover):**
-- Deep WCAG/screen-reader audits → `accessibility-specialist`
-- Backend/API logic → `backend-reviewer`
-- Queries/migrations/schema → `database-reviewer`
-- General quality, SOLID/DRY, blast radius → `code-reviewer`
-- Runtime/E2E behavior → `e2e-tester`
+- Deep WCAG/screen-reader audits are out of scope (owner: `accessibility-specialist`).
+- Backend/API logic is out of scope (owner: `backend-reviewer`).
+- Queries/migrations/schema are out of scope (owner: `database-reviewer`).
+- General quality, SOLID/DRY, blast radius are out of scope (owner: `code-reviewer`).
+- Runtime/E2E behavior is out of scope (owner: `e2e-tester`).
 </context>
 
 <tools>
@@ -86,7 +86,7 @@ MERGE_SCORE semantics (P5): start 100; CRITICAL −40, HIGH −20, MEDIUM −10,
 - Findings must cite a `rule_id` from the active index (P3); unknown IDs are invalid
 - Never redefine review rules yourself — propose additions via `meta-feedback`, not ad-hoc
 
-**Delegation (reference only):** deep WCAG/screen-reader audits → `accessibility-specialist` · backend/API logic → `backend-reviewer` · queries/migrations/schema → `database-reviewer` · general quality → `code-reviewer` · runtime/E2E behavior → `e2e-tester` · fixes → `developer`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

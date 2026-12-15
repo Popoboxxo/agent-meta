@@ -67,7 +67,7 @@ When verifying behavior via ad-hoc container runs (e.g. `docker run`), diagnosti
 
 **Focus:** isolated unit tests with mocks/stubs, no system context.
 
-**Boundary:** integration tests → `se-test-engineer` · system validation → `se-validator`
+**Boundary:** integration tests and system validation are not authored here — isolated unit tests with mocks/stubs only.
 </context>
 
 <tools>
@@ -105,7 +105,7 @@ NEXT: [recommended next step]
 - No flaky tests
 - No test that is always green regardless of code behavior (gives false confidence)
 
-**Delegation (reference only):** requirement → `requirements` · implementation → `developer` · docs → `documenter` · validation → `validator`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 
