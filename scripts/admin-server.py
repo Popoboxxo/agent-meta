@@ -6531,6 +6531,18 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         from lib.providers import load_providers_config  # noqa: PLC0415
 
         errors = merge_policy_violations({**existing, "git": data})
+        # IC-6 vs IC-7: top-level unknown keys under ``git`` (e.g.
+        # ``git.auto_commit``) are a Consistency-ERROR owned by
+        # ``check_merge_policy``, not a server write-gate. IC-7 lists only
+        # unknown enum values, incompatible combinations and unknown provider
+        # keys under ``git.provider-overrides.<p>.<key>`` as HTTP 400 paths.
+        errors = [
+            msg for msg in errors
+            if not (
+                msg.startswith("merge-policy.unknown-key: git.")
+                and "." not in msg[len("merge-policy.unknown-key: git."):]
+            )
+        ]
         if not errors and isinstance(data, dict):
             overrides = data.get("provider-overrides")
             if isinstance(overrides, dict):
