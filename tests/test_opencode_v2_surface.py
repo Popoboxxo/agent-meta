@@ -5773,8 +5773,12 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # the compact gate-card header carries the version line; ac01-baseline and
 # slimming-golden are unchanged. Recomputed from the fixture bytes with
 # `_fixture_tree_sha256`. Log: tests/test_gate_card_compact.py.
+# Issue #783 (configurable merge policy + guard hooks): the six hook renders
+# (hook_guard_policy.py, hook_guard_scan.py, orchestrator-guard-impl.sh for
+# Claude + Gemini) re-pinned; no template/golden change. ac01-baseline re-pinned
+# via `step_digests` (271957be.. -> 9fb8e805..). Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "271957beb3ab9a2df0bac045237741bb3a607f06dffc87fa80fbaf5d77e7c016",
+    "ac01-baseline": "9fb8e8057f31a3ca3420793a9456e435c548986707be3a4e9d3323919c8040c9",
     "slimming-golden": "a4fc0da94ea043786bc0e8f52935035ed0d0c739e385f898d57113c4f2258432",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }

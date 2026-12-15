@@ -150,12 +150,18 @@ _ALLOWED_KEYS = frozenset({
 #:   tier-bracket paragraph to the orchestrator template and bumps the version
 #:   (Minor). The v1 render moves with the paragraph and the pin; the
 #:   v2-strip-map independence guard stays green (no map leakage).
+#: - 8.19.0 (`6f10e871…`): #783 adds the gated merge-policy block
+#:   (`{{#if MERGE_GATE_ENABLED}}` / `{{MERGE_GATE_CLAIM}}`) to the
+#:   orchestrator template without a version bump (the default render is
+#:   unchanged). The v1 render keeps the raw conditional source, so it moves
+#:   with the block and the pin; the v2-strip-map independence guard stays
+#:   green (no map leakage).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "985ca9bfca1d21ee54e06b9bcf2454186ee67dd643b6fc0df6894132f7311088"
+    "6f10e871e765d6b8e2545b5559b4f8c24387f8b935ecd4e318debda158e6ffcc"
 )
 
 

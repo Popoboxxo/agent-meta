@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "cf6423a9d338c8609ed6553b2a0b1e88f21b968e0d4b93023f054c348c3e9823"
+_GOLDEN_CORPUS_SHA256 = "946d813fcf35ed44710f97c6f38b0269a5d12abb0a6c1b393bf7a25320bc36e6"
 
 
 def _golden_corpus_paths():
@@ -1055,6 +1055,11 @@ def test_golden_gate_file_untouched_by_this_issue():
     model_range tier-bracket paragraph and the 8.18.0 -> 8.19.0 pins (plus the
     equivalence-harness reason log and the golden README manifest entry), so
     the corpus pin follows `dee50c89..` -> `0c3beedb..`.
+    #783 configurable merge policy: the equivalence harness rolls itself back
+    to the historical `hook-agent-id`-only variant B by also dropping the new
+    `merge-gate-hook` capability (additive filter only) and documents that in
+    its docstring; no slimming-golden content changed, so the corpus pin
+    follows `0c3beedb..` -> `946d813f..`.
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()

@@ -1507,6 +1507,20 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   hook, ``AGENTS.md``, ``generated-file-hashes.json`` or ``context-hashes.json``
   key changed. ``AC01_EXCEPTIONS`` is NOT extended.
 
+- Issue #783 (configurable merge policy + guard hooks): the hook changes
+  (``hook_guard_policy.py``, ``hook_guard_scan.py``, ``orchestrator-guard-impl.sh``)
+  are rendered by both hook-capable providers, so exactly **6 of 1265 hashes
+  moved; 0 added/removed** -- the three ``Claude/.claude/hooks`` renders and the
+  three ``Gemini/.agents/hooks`` counterparts. No agent, rule, ``AGENTS.md``,
+  ``context-hashes.json`` or golden content changed (the orchestrator merge-policy
+  block is gated and the default render is byte-identical). The manifest was
+  regenerated with ``scripts/rebaseline.py`` (``--steps ac01,digests``); the diff
+  gate verified exactly those six hook keys. ``AC01_EXCEPTIONS`` is NOT extended.
+  Because ``hashes.json`` is the only ``ac01-baseline`` file, its AC-T4 digest in
+  ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree (recomputed
+  from the fixture bytes with ``_fixture_tree_sha256``: ``271957be..`` ->
+  ``9fb8e805..``). Re-pin records intended output, not a test fix.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
