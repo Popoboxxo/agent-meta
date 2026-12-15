@@ -247,7 +247,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (146)
+## specs (147)
 
 ### 2026-12
 
@@ -290,6 +290,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-14-antigravity-plugin-components-1535-spec.md](specs/2026-12-14-antigravity-plugin-components-1535-spec.md) | Antigravity Plugin Component Bundling (#1535, Teil 2) — Retro-Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md](specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md) | Antigravity-Tool-Vokabular (#1577) — Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-15-hermes-plugin-and-provider-spec.md](specs/2026-12-15-hermes-plugin-and-provider-spec.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung — Spec | PROPOSED — Freigabe durch den User steht aus (O19 Runtime-Gate) | 2026-12-15 |
+| [specs/2026-12-15-memory-consolidation-1569-spec.md](specs/2026-12-15-memory-consolidation-1569-spec.md) | Memory-Konsolidierung für `agent-memory` (#1569) — Spec | PROPOSED — Freigabe durch den User steht aus · Rev. 1 | 2026-12-15 |
 
 ### 2026-09
 

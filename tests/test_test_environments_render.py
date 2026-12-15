@@ -88,6 +88,18 @@ Rebaseline log:
   ``--capture-baseline`` helper (the fixture is never hand-written); the re-pin
   records intended output, not a test fix. No other role drifted, and
   ``hacs/developer`` (already re-pinned in P2-T6) is unchanged.
+- #778 F-2/IC-2.5 (2026-12-15): exactly **15 of 30 hashes moved; 0
+  added/removed** — ``base``, ``homeassistant``, ``sharkord``, ``hacs`` and
+  ``agent-meta`` × ``tester``, ``e2e-tester``, ``test-executor``. S3 replaced
+  the per-template delegation target lists with the byte-identical central
+  handoff pointer line (``**Handoff:** declared centrally in
+  `config/role-defaults.yaml` (`handoff`) — do not restate targets here.``)
+  and made the ``tester`` boundary arrow-free. ``_normalized_hash`` strips
+  frontmatter versions but NOT body content, so these body edits legitimately
+  moved exactly those three roles; ``developer``, ``docker`` and
+  ``devops-engineer`` are unchanged. The baseline was re-captured with this
+  test's own ``--capture-baseline`` helper (the fixture is never
+  hand-written); the re-pin records intended output, not a test fix.
 
 Run: ``python3 -m pytest tests/test_test_environments_render.py --basetemp="{{PYTEST_BASETEMP}}"``
 """
@@ -141,12 +153,12 @@ OVERRIDE_COVERAGE = {
 
 #: Task 8: the minor version bump each base template receives with the gate.
 BASE_VERSIONS = {
-    "tester": "2.10.4",
-    "e2e-tester": "1.7.2",
+    "tester": "2.10.6",
+    "e2e-tester": "1.7.3",
     "developer": "4.9.1",
     "docker": "1.10.1",
     "devops-engineer": "1.8.2",
-    "test-executor": "1.3.1",
+    "test-executor": "1.3.2",
 }
 
 #: Static role line inside the gate, directly below {{TEST_ENVIRONMENT_BLOCK}}.
@@ -451,7 +463,7 @@ OVERRIDES = {
     "sharkord-developer.md": ("3.0.5", "1-generic/developer.md@4.9.1"),
     "hacs-developer.md": ("2.1.0", "1-generic/developer.md@4.9.1"),
     "agent-meta-developer.md": ("2.0.5", "1-generic/developer.md@4.9.1"),
-    "hacs-tester.md": ("1.2.0", "1-generic/tester.md@2.10.4"),
+    "hacs-tester.md": ("1.2.1", "1-generic/tester.md@2.10.6"),
     "hacs-devops-engineer.md": ("1.2.0", "1-generic/devops-engineer.md@1.8.2"),
     "sharkord-docker.md": ("1.2.6", "1-generic/docker.md@1.10.1"),
 }

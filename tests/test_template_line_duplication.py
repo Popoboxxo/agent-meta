@@ -35,7 +35,7 @@ _MIN_FILES = 5
 # Ratchet ceilings (actual state after IC-31 / Tasks 1.06 + 1.07, measured by
 # ``_duplicate_lines()``). Lower them when duplicates disappear; raise only for
 # a documented, structurally unavoidable reason (see the pin note below).
-MAX_DUPLICATE_LINES = 17        # distinct lines present in >= 5 files
+MAX_DUPLICATE_LINES = 18        # distinct lines present in >= 5 files
 # IC-15 Nr. 24 (Task 1.43) bumped the `based-on: "1-generic/provider-expert.md@<v>"`
 # pin in the 2-platform provider-expert overrides, and IC-15 Nr. 6 (Task 1.27)
 # added `agent-meta-mammouth-expert` as a sixth override carrying the same pin.
@@ -47,7 +47,16 @@ MAX_DUPLICATE_LINES = 17        # distinct lines present in >= 5 files
 # (16 -> 17) and +7 occurrences (165 -> 172). It is a shared constraint, not
 # boilerplate fitting an existing {{..._BLOCK}} snippet (extraction would touch
 # all 7 templates), so the ceilings are raised with reason; logic unchanged.
-MAX_DUPLICATE_OCCURRENCES = 172  # sum of files over those lines
+# #778 F-2/IC-2.5 added the central handoff pointer line
+# ('**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`)
+# -- do not restate targets here.') to 35 templates, replacing the per-template
+# delegation blocks: +1 distinct duplicate line (17 -> 18) and +35 occurrences
+# (172 -> 207). The line must not be reworded: the guard test
+# test_no_role_routes_in_templates.py::test_central_handoff_pointer_is_byte_identical
+# enforces byte-identity of _CENTRAL_POINTER. It is not snippet-able (it already
+# appears across all 35 templates as the canonical pointer), so the ceiling is
+# raised with reason; logic unchanged.
+MAX_DUPLICATE_OCCURRENCES = 207  # sum of files over those lines
 
 # Snippets whose body must no longer occur inline in a source template.
 # The first three are the canonical IC-31 blocks; the last three are wording
