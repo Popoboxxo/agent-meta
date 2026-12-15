@@ -5777,8 +5777,12 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # (hook_guard_policy.py, hook_guard_scan.py, orchestrator-guard-impl.sh for
 # Claude + Gemini) re-pinned; no template/golden change. ac01-baseline re-pinned
 # via `step_digests` (271957be.. -> 9fb8e805..). Log: tests/test_ac01_render_identity.py.
+# Issue #1591 (sink symlink containment): the two hook_containment_path.py
+# renders (Claude + Gemini) re-pinned; no template/golden change. ac01-baseline
+# re-pinned via `step_digests` (9fb8e805.. -> fe31ba09..). Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "9fb8e8057f31a3ca3420793a9456e435c548986707be3a4e9d3323919c8040c9",
+    "ac01-baseline": "fe31ba09de11a976225031fad1583582e273f12223c6587a61652a5b7040d7a7",
     "slimming-golden": "a4fc0da94ea043786bc0e8f52935035ed0d0c739e385f898d57113c4f2258432",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }

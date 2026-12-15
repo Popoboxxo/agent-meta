@@ -240,8 +240,9 @@ def path_verdict(
     if not raw:
         return "BLOCK"
 
+    root_real = os.path.realpath(root)
     target = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(workdir, raw))
-    sink_root = os.path.realpath(os.path.join(root, sink_path))
+    sink_root = os.path.realpath(os.path.join(root_real, sink_path))
 
     # The override deliberately bypasses only this protected-path gate.  Root
     # containment and the tmp-sink rule below remain unchanged.
@@ -250,10 +251,16 @@ def path_verdict(
             if within(protected_root, target):
                 return "BLOCK_PROTECTED"
 
-    if within(sink_root, target):
+    # Issue #1591 finding 2: a symlink at the sink root (e.g. <root>/.tmp ->
+    # outside) must never turn the sink gate into an escape from the root.
+    # The resolved sink root has to be a strict descendant of the root; an
+    # escaping/absolute sink path is ignored and falls through to the normal
+    # root containment check (fail closed as BLOCK).
+    sink_in_root = sink_root != root_real and within(root_real, sink_root)
+    if sink_in_root and within(sink_root, target):
         return "ALLOW" if sink_enabled else "BLOCK_SINK"
 
-    if within(root, target):
+    if within(root_real, target):
         return "ALLOW"
 
     for extra_root in extra_roots:
