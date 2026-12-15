@@ -5,7 +5,8 @@
   of stdio entries -- ``gemini-settings`` stdio entries carry only
   ``command``/``args``/``env``. Remote entries keep the format's URL shape.
   The Antigravity discovery document (``.agents/mcp_config.json``) keeps its
-  shape (explicit ``omit-type: false`` in ``discovery.mcp-config``).
+  stdio ``type`` (explicit ``omit-type: false``) and follows the agy 1.5.30
+  remote contract (#1578: ``url``, no ``type``).
   Data-driven: no format or provider name decides it.
 * 9c (AC-1416-1) is deferred (orchestrator option C): ``.agents/skills`` is
   Codex's skills_dir and 4/23 SKILL.md bodies differ per provider; Gemini's

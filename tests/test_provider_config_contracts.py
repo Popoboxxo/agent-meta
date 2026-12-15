@@ -256,7 +256,7 @@ def test_gemini_antigravity_default_paths_unchanged():
 
 
 def test_gemini_antigravity_discovery_surface_is_gated_data():
-    """OQ-1/AC-9: the ``.agents/*`` discovery surface paths + ``serverUrl``
+    """OQ-1/AC-9: the ``.agents/*`` discovery surface paths + the Antigravity
     MCP format are declared as data reachable only when agent-discovery is on."""
     cfg = _PROVIDERS["Gemini"]
     discovery = cfg.get("discovery")
@@ -292,8 +292,13 @@ def test_discovery_surface_shape_is_pinned_and_bool_gated(provider):
     expected_mcp = dict(_DISCOVERY_MCP)
     if provider == "Gemini":
         # #1416 (b5de6ae8, review F1): keep the omit-type leak out of
-        # Antigravity's MCP document.
-        expected_mcp["mcp-entry"] = {"omit-type": False}
+        # Antigravity's MCP document. #1578: agy 1.5.30 remote contract
+        # (url key, no type field on remote entries).
+        expected_mcp["mcp-entry"] = {
+            "omit-type": False,
+            "remote-url-key": "url",
+            "omit-remote-type": True,
+        }
     assert discovery.get("mcp-config") == expected_mcp, (
         f"{provider}.discovery.mcp-config must be {expected_mcp!r}"
     )

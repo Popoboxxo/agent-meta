@@ -220,10 +220,19 @@ providers:
         format: antigravity-mcp-json
         # #1416 9b: explicit false -- the discovery overlay merges onto the
         # block mcp-config (resolve_discovery_paths, shallow update), so the
-        # Gemini CLI omit-type would otherwise leak into this document. The
-        # Antigravity entry shape stays unchanged (UNVERIFIED, AC-1416-6, #860).
+        # Gemini CLI omit-type would otherwise leak into this document.
+        # #1578 (agy 1.5.30 contract, evidence
+        # docs/analysis/evidence/2026-12-14-antigravity-logs/
+        # 34-static-legacy-serverurl.txt): remote entries use `url` (the legacy
+        # `serverUrl` is accepted but not emitted) and carry no `type` field;
+        # only stdio is documented as a transport choice. The legacy HTTP+SSE
+        # transport is unsupported (point `url` at Streamable HTTP). Whether
+        # agy actually loads a workspace `.agents/mcp_config.json` remains
+        # unobserved/unverified (G-7, #860).
         mcp-entry:
           omit-type: false
+          remote-url-key: url
+          omit-remote-type: true
     # #1411 (ADR-B, OF-1 = B): explicit surfaces, selected per project via
     # provider-options.Gemini.surface-profile (lib.surface_view). Without the
     # selection this entry renders unchanged (legacy mixed state: CLI paths,

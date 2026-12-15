@@ -67,7 +67,7 @@ cross-provider summary), `docs/analysis/2026-09-30-provider-audit-runtime-consol
 | **G-1** | Agent discovery | Generated agents are read from `.agents/agents/<name>.md` (not `.gemini/agents/`); the actual discovery directory on a live AGY workspace. |
 | **G-2** | Tool vocabulary | `tools:` names (e.g. `run_command`, `view_file`) are accepted; an unmapped name must not hang the subagent. |
 | **G-3** | Model tier | `model:` values resolve on a live invocation (`inherit` / `flash` / `pro`); the concrete model IDs used by generated agents are accepted. |
-| **G-7** | MCP servers | Workspace MCP config is `.agents/mcp_config.json` and uses `serverUrl`; legacy `url` / `httpUrl` in `.gemini/settings.json` are rejected. |
+| **G-7** | MCP servers | Whether agy loads workspace `.agents/mcp_config.json` at all (unverified, #860); generated remote entries follow the agy 1.5.30 doc contract (`url`, no `type`; legacy `serverUrl` accepted by agy, #1578). |
 | **H2** | Hook command base | Hook handler command resolves with working directory = directory containing `hooks.json` (i.e. `<repo>/.agents/`), so `./hooks/antigravity-json-adapter.sh` exists. Related: **#1032** (hook cwd semantics; pinned as STATIC documentation, runtime confirmation still open). |
 | **H3** | Hook matcher | `"matcher": "*"` is accepted and matches all tools on both `PreToolUse` groups. |
 
@@ -103,9 +103,10 @@ Capture the exact command and output for the evidence template (§5).
    `model:` tier/model resolves. Record the effective model from the session
    output (secrets redacted).
 
-6. **G-7 — MCP config.** Confirm `.agents/mcp_config.json` with `serverUrl`
-   is loaded and that a legacy `url`-only entry in `.gemini/settings.json` is
-   rejected as documented.
+6. **G-7 — MCP config.** Confirm whether agy loads workspace
+   `.agents/mcp_config.json` and accepts the documented remote shape
+   (`url`, no `type`; legacy `serverUrl` also accepted per agy 1.5.30 docs,
+   #1578).
 
 Any step that requires a live provider call needs the G-O3 cost estimate and
 explicit user approval first; otherwise mark it `not run — no cost approval`.

@@ -646,18 +646,58 @@ def test_write_provider_config_non_kimi_format_has_no_kimi_env_warning(tmp_path)
     assert not any("UNVERIFIED" in w for w in log.warnings)
 
 
-def test_build_connection_entry_antigravity_uses_server_url():
+def test_build_connection_entry_antigravity_uses_url_without_type():
+    """#1578: agy 1.5.30 documents `url` (legacy `serverUrl` accepted) and no
+    `type` field for remote entries; the flags are data-driven via mcp-entry."""
+    mcp_entry = {
+        "omit-type": False,
+        "remote-url-key": "url",
+        "omit-remote-type": True,
+    }
     conn = {"type": "sse", "url": "{{URL}}", "headers": {"X": "{{Y}}"}}
-    entry = _build_connection_entry(conn, None, "antigravity-mcp-json")
-    assert entry["serverUrl"] == "${URL}"
-    assert "url" not in entry
+    entry = _build_connection_entry(conn, None, "antigravity-mcp-json", mcp_entry=mcp_entry)
+    assert entry["url"] == "${URL}"
+    assert "serverUrl" not in entry
+    assert "type" not in entry
     assert entry["headers"] == {"X": "${Y}"}
+
+    stdio = _build_connection_entry(
+        {"type": "stdio", "command": "npx", "args": ["-y", "srv"]},
+        None,
+        "antigravity-mcp-json",
+        mcp_entry=mcp_entry,
+    )
+    assert stdio["type"] == "stdio"
+    assert stdio["command"] == "npx"
+
+
+def test_remote_url_key_and_omit_remote_type_defaults_are_unchanged():
+    """#1578: without the flags every other format keeps `url` + its `type`."""
+    conn = {"type": "sse", "url": "{{URL}}", "headers": {"X": "{{Y}}"}}
+    expectations = {
+        "claude-settings": {"type": "sse", "url": "${URL}", "headers": {"X": "${Y}"}},
+        "gemini-settings": {"type": "sse", "url": "${URL}", "headers": {"X": "${Y}"}},
+        "opencode-json": {
+            "type": "remote", "url": "{env:URL}", "headers": {"X": "{env:Y}"}, "enabled": True,
+        },
+        "vscode-settings": {
+            "type": "http", "url": "${env:URL}", "headers": {"X": "${env:Y}"},
+        },
+        "kimi-json": {"transport": "sse", "url": "${URL}", "headers": {"X": "${Y}"}},
+        "continue-yaml": {
+            "type": "sse", "url": "${URL}", "requestOptions": {"headers": {"X": "${Y}"}},
+        },
+    }
+    for fmt, expected in expectations.items():
+        entry = _build_connection_entry(conn, None, fmt, mcp_entry=None)
+        assert entry == expected, fmt
+        assert "serverUrl" not in entry, fmt
 
 
 def test_write_provider_config_antigravity_writes_mcp_servers(tmp_path):
     path = tmp_path / ".agents" / "mcp_config.json"
     log = SyncLog()
-    entries = {"srv": {"type": "sse", "serverUrl": "${URL}", "headers": {"X": "${Y}"}}}
+    entries = {"srv": {"url": "${URL}", "headers": {"X": "${Y}"}}}
 
     _write_provider_config(path, entries, "antigravity-mcp-json", log, dry_run=False, allow_secrets=True)
 
