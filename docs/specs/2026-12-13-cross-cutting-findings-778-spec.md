@@ -1,7 +1,6 @@
 # Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) — Spec
 
-> Status: PROPOSED — Freigabe durch den User steht aus. Erst ein explizites `Status: APPROVED`
-> (mit Datum) gibt die Planung frei; der Reviewer-Loop ändert daran nichts.
+> Status: APPROVED (2026-12-15) — Freigabe durch den User (Mandat 2026-12-15: #778 vollständig umsetzen).
 > **Issue:** #778 (offen; Dispositionen im APPROVED-Konzept vom 2026-11-22, Commit `9fa3815`)
 > **Verwandt:** #1014 (Per-Role-Evidenz-Rollout, offen), #885 (Framework-Konformitäts-Audit, offen),
 > #1510 / `docs/specs/2026-12-09-spec-plan-paths-1510-spec.md` (APPROVED, Plan-Ablage),
@@ -632,7 +631,9 @@ einen IC).
 
 ## Offene Fragen + Risiken
 
-### Offene Fragen (jeweils mit Default)
+### Offene Fragen (jeweils mit Default) — entschieden mit Default (2026-12-15)
+
+Alle zehn Fragen Q1–Q10 sind am 2026-12-15 mit dem jeweiligen Default entschieden (User-Freigabe); der Default ist damit die bindende Entscheidung.
 
 | ID | Frage | Default |
 |---|---|---|

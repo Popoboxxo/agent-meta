@@ -1,6 +1,6 @@
 ---
 name: template-security-auditor
-version: "2.8.1"
+version: "2.8.3"
 description: "Static security analysis: OWASP Top 10, secrets, dependencies, crypto; read-only, no execution."
 hint: "Security audit: OWASP, secrets, dependencies, supply chain, frontend security, auth policy, RLS validation, DIY crypto, AI code risks — static analysis without code execution"
 reference_standards:
@@ -163,8 +163,8 @@ Findings structured per the output contract below. Every finding carries: `rule_
 **Project context:** {{PROJECT_CONTEXT}}
 
 **What you do NOT check:**
-- REQ traceability, functional correctness → `validator`
-- Test coverage → `tester`
+- REQ traceability and functional correctness are out of scope (owner: `validator`).
+- Test coverage is out of scope (owner: `tester`).
 - Runtime behavior (no dynamic analysis)
 
 ## Provenance
@@ -234,7 +234,7 @@ MERGE_SCORE: start 100; CRITICAL −40, HIGH −20, MEDIUM −10, LOW −5; floo
 - No external API call per package — only on concrete CVE suspicion
 - No findings without file + line
 
-**Delegation (reference only):** fixes → `developer` (with finding reference) · REQ/DoD → `validator` · security tests → `tester` · security REQs → `requirements` · AI-pattern deep-dive → `ai-security-guardian`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

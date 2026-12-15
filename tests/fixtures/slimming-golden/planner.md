@@ -1,6 +1,6 @@
 ---
 name: planner
-version: 1.7.0
+version: 1.7.1
 description: Turns a concept, REQ or bug into a concrete, ordered implementation plan
   before work starts.
 hint: Nutze planner wenn ein Konzept/REQ/Bug in konkrete, geordnete Umsetzungsschritte
@@ -12,7 +12,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/planner.md@1.7.0
+generated-from: 1-generic/planner.md@1.7.1
 model: claude-sonnet-5
 ---
 
@@ -95,9 +95,7 @@ Report the plan using `<output_contract>`. Do not auto-trigger the `feature-life
 **Goal:** Generische Agent-Templates bereitstellen, die via sync.py in Zielprojekte instanziiert werden. Einmal definieren, überall nutzen.
 **Languages:** Python, Markdown, YAML
 
-## Boundary to `ideation`
-
-`ideation` scopes a raw idea (no ordered plan, no agent assignment). `planner` starts once the input is a concept, REQ, or bug — it never runs the initial scoping conversation.
+**Scope:** starts on a concept, REQ, or bug; raw-idea scoping is not repeated here.
 </context>
 
 <tools>

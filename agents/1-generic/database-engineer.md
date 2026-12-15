@@ -1,6 +1,6 @@
 ---
 name: template-database-engineer
-version: "1.4.2"
+version: "1.4.3"
 description: "Schema design, migrations, query tuning, indexes; rollback-safe migrations and schema contracts."
 hint: "Database design: schema, migrations (Alembic/Flyway style), query optimization, index strategy — hands a schema contract to developer"
 reference_standards:
@@ -137,7 +137,7 @@ NEXT: [Review{{#if ROLE_DEVELOPER_ACTIVE}} | Developer implementation{{/if}} | T
 {{#if DOD_REQ_TRACEABILITY}}- No schema change without REQ-ID (`REQ-<AREA>-<NN>`){{/if}}
 - {{EXTRA_DONTS}}
 
-**Delegation (reference only):** implementation against the schema → `developer` (with `db-schema-v1`) · new requirement → `requirements` · API contract → `api-specialist` · tests → `tester` · docs → `documenter`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 {{USER_PROXY_BLOCK}}
 

@@ -471,6 +471,32 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   digest were rebaselined with the same reason (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
 
+* Issue #778 F-2 (routing pointer consolidation, S3-T5 follow-up): 29 goldens
+  rebaselined through the real per-role sync render plus the documented inverse
+  ports (frozen meta tokens, ``{{PYTEST_BASETEMP}}``, the ``model:`` pin via
+  ``_GOLDEN_MODEL_MAP``, the stripped ``{{AUTO_COMMIT_BLOCK}}`` tail) while
+  preserving every existing B2b normalization-region variant. The diffs are the
+  intended rendered template changes: the ``**Delegation (reference only):**``
+  line becomes the central ``**Handoff:**`` pointer, delegation-arrow boundary
+  text becomes arrow-free, and the frontmatter ``version:`` /
+  ``generated-from:`` pins advance. Affected roles:
+  ``accessibility-specialist``, ``app-lifecycle-governor``,
+  ``bug-feature-analyzer``, ``code-reviewer``, ``concept-architect``,
+  ``concept-reviewer``, ``concept-specifier``, ``data-engineer``,
+  ``dependency-auditor``, ``design-system-architect``, ``documenter``,
+  ``e2e-tester``, ``feedback``, ``frontend-component-engineer``, ``ideation``,
+  ``incident-responder``, ``meta-feedback``, ``planner``,
+  ``principal-developer``, ``product-manager``, ``refactoring-specialist``,
+  ``release``, ``requirements``, ``senior-developer``, ``technical-writer``,
+  ``test-executor``, ``tester``, ``ui-ux-designer`` and ``validator``. Four of
+  them (``accessibility-specialist``, ``code-reviewer``, ``concept-reviewer``,
+  ``dependency-auditor``) also carry the worktree's P3 rules-index hunks;
+  ``intern-developer`` and ``orchestrator`` were not touched (F-6). Frozen meta
+  tokens, ``{{PYTEST_BASETEMP}}`` tokens, ``model:`` pins, the normalization
+  table, ``_GOLDEN_ROLE_COUNT`` (58) and the other 29 goldens are unchanged.
+  ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest were rebaselined with the same
+  reason (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

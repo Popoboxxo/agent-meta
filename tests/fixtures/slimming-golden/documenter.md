@@ -1,6 +1,6 @@
 ---
 name: documenter
-version: 1.11.3
+version: 1.11.4
 description: Maintains CODEBASE_OVERVIEW.md, ARCHITECTURE.md, README.md and session
   insights as artefacts.
 hint: 'Maintain docs: CODEBASE_OVERVIEW, ARCHITECTURE, README, insights'
@@ -12,7 +12,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/documenter.md@1.11.3
+generated-from: 1-generic/documenter.md@1.11.4
 model: claude-haiku-4-5-20251001
 memory: project
 ---
@@ -195,7 +195,7 @@ NOTES: [short summary of changes]
 - Every artefact states its purpose, scope, data source and date on its face
 - No wholesale rewrite of a reviewed artefact to make a small correction
 
-**Delegation (reference only):** code changes → `developer` · missing tests → `tester` · unclear requirement → `requirements` · validation → `validator`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

@@ -80,9 +80,7 @@ Report the plan using `<output_contract>`. Do not auto-trigger the `feature-life
 **Goal:** (not provided — ask the user what they're trying to achieve)
 **Languages:** (not provided — ask the user, or infer from the code you're shown)
 
-## Boundary to `ideation`
-
-`ideation` scopes a raw idea (no ordered plan, no agent assignment). `planner` starts once the input is a concept, REQ, or bug — it never runs the initial scoping conversation.
+**Scope:** starts on a concept, REQ, or bug; raw-idea scoping is not repeated here.
 </context>
 
 <tools>

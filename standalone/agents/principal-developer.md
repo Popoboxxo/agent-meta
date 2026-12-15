@@ -153,7 +153,9 @@ NEXT: [Review | Tests | Commit]
 - No "done" report without reproducing the original failure scenario
 - - 
 
-**Delegation (reference only):** requirement → `requirements` · tests → `tester` · docs → `documenter` (include DECISION block). You never delegate scope work — there is no higher tier.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
+
+You never delegate scope work — there is no higher tier.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

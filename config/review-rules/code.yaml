@@ -1,0 +1,47 @@
+# Review rules index — code domain
+#
+# Per-rule semantics (full rationale in review-rules/ai.yaml):
+#   blocking    true -> must be resolved before merge; false -> advisory
+#   claim_type  verifiable -> falsifiable by re-reading code or re-running data
+#               judgment   -> requires expert opinion, cannot be proven
+# Source: "comment signals" taxonomy, "Looks Good to Me" ch. 6.
+version: 1
+domain: code
+rules:
+  - id: CR-01
+    title: Single Responsibility violations / god objects (SOLID-SRP)
+    severity_hint: medium
+    blocking: false
+    claim_type: judgment
+    standard_ref:
+      - ISO/IEC 25010
+  - id: CR-02
+    title: DRY violations (duplicated code in two or more places)
+    severity_hint: medium
+    blocking: false
+    claim_type: verifiable
+    standard_ref: []
+  - id: CR-03
+    title: KISS/YAGNI violations (over-complex solutions, premature optimization, unrequested features)
+    severity_hint: medium
+    blocking: false
+    claim_type: judgment
+    standard_ref: []
+  - id: CR-04
+    title: Blast radius not analysed at SIGNIFICANT or CRITICAL level
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref: []
+  - id: CR-05
+    title: Claim without evidence (no concrete file:line anchor)
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref: []
+  - id: CR-06
+    title: Overall rating without worst-case precedence (worst finding dominates)
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref: []

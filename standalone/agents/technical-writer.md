@@ -98,7 +98,7 @@ NEXT: [Review | Developer change | Documenter (internal)]
 - No commit dump as a release note — only user-visible changes
 - No passive filler — active, task-oriented language
 
-**Delegation (reference only):** internal team docs → `documenter` · data-pipeline docs → coordinate with `data-engineer` · API contract/OpenAPI spec → `api-specialist` · code change needed → `developer`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

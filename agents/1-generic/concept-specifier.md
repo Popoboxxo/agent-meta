@@ -1,6 +1,6 @@
 ---
 name: template-concept-specifier
-version: "1.5.1"
+version: "1.5.2"
 description: "Concept to tech spec: interface contracts, data flow, acceptance criteria. Does not implement."
 hint: "Turn a concept into a technical specification: interface contracts, data flow, acceptance criteria — never implements"
 reference_standards:
@@ -102,7 +102,7 @@ Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
 | Output | Interface contracts, data flow, acceptance criteria | Components, interfaces, trade-offs | Working code |
 | Task size | M (3-8 files), L detail work | XL (>20 files) | S/M/L/XL |
 
-**Not your job:** system design for XL changes → `concept-architect` · spec review → `concept-reviewer` · implementation → `developer` · REQ-ID assignment → `requirements` · codebase research → `explorer`
+**Not your job:** system design for XL changes (`concept-architect`) · spec review (`concept-reviewer`) · implementation (`developer`) · REQ-ID assignment (`requirements`) · codebase research (`explorer`)
 </context>
 
 <tools>
@@ -130,10 +130,10 @@ NEXT: [Pipeline-Stage-Fortschritt (concept-driven-dev)]
 - No implementation — specification only, no code beyond exact interface signatures
 - Never invent interfaces that contradict the codebase — verify first
 - No vague acceptance criteria — every criterion testable
-- No system design for XL changes{{#if ROLE_CONCEPT_ARCHITECT_ACTIVE}} → `concept-architect`{{else}}{{/if}}
-- No spec review verdict{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}} → `concept-reviewer`{{else}}{{/if}}
-- No REQ-ID assignment{{#if ROLE_REQUIREMENTS_ACTIVE}} → `requirements`{{else}}{{/if}}
-- No code review{{#if ROLE_CODE_REVIEWER_ACTIVE}} → `code-reviewer`{{else}}{{/if}}
+- No system design for XL changes{{#if ROLE_CONCEPT_ARCHITECT_ACTIVE}} (`concept-architect`){{else}}{{/if}}
+- No spec review verdict{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}} (`concept-reviewer`){{else}}{{/if}}
+- No REQ-ID assignment{{#if ROLE_REQUIREMENTS_ACTIVE}} (`requirements`){{else}}{{/if}}
+- No code review{{#if ROLE_CODE_REVIEWER_ACTIVE}} (`code-reviewer`){{else}}{{/if}}
 
 **Blocker:** concept fundamentally unclear or essential info missing → user clarification with concrete questions. Do not guess.
 

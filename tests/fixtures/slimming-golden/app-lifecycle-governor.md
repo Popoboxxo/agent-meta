@@ -1,6 +1,6 @@
 ---
 name: app-lifecycle-governor
-version: 1.5.0
+version: 1.5.2
 description: 'App lifecycle: ownership audit, SLA, data classification, deprecation
   checks. Read-only.'
 hint: 'App inventory + lifecycle governance: ownership, orphan detection, SLA, data
@@ -12,7 +12,7 @@ tools:
 - Grep
 - Bash
 - TodoWrite
-generated-from: 1-generic/app-lifecycle-governor.md@1.5.0
+generated-from: 1-generic/app-lifecycle-governor.md@1.5.2
 model: claude-sonnet-5
 memory: project
 ---
@@ -75,7 +75,7 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 **Project context:** agent-meta ist ein Git-Repository das als Submodul in Projekte eingebunden wird. Es stellt standardisierte Claude-Agenten-Templates bereit (1-generic, 2-platform, 0-external) und generiert via sync.py projektfertige Agenten-Dateien in .claude/agents/. Das Repo verwendet sich selbst — die hier generierten Agenten koordinieren die Weiterentwicklung von agent-meta.
 
 **What you do NOT check:**
-- CI/CD and infrastructure implementation → `devops-engineer`
+- CI/CD and infrastructure implementation is out of scope (owner: `devops-engineer`).
 - SLI/SLO engineering, error budgets, runbooks → reliability engineering
 - Runtime behavior (no dynamic analysis) — manifests and docs only
 </context>
@@ -115,7 +115,7 @@ Report shape: Rule `report-contract` — `> Status: WIP|ABGESCHLOSSEN` header, m
 - Lifecycle stage is informational, not enforcement
 - No finding without a manifest/doc reference (file) and a concrete gap
 
-**Delegation (reference only):** issues from findings → `feedback` · ownership/SLA fixes → `devops-engineer` · reliability engineering → a reliability engineering role
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

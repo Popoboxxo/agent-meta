@@ -1,6 +1,6 @@
 ---
 name: principal-developer
-version: 1.6.1
+version: 1.6.2
 description: Last-resort escalation after repeated senior-developer failures; root-cause
   diagnosis first.
 hint: 'Last-resort developer: only after senior-developer failed multiple times —
@@ -17,7 +17,7 @@ tools:
 - WebFetch
 - WebSearch
 - TodoWrite
-generated-from: 1-generic/principal-developer.md@1.6.1
+generated-from: 1-generic/principal-developer.md@1.6.2
 model: claude-opus-4-8
 memory: project
 ---
@@ -200,7 +200,9 @@ NEXT: [Review | Tests | Commit]
 - KEINE neuen Platzhalter ohne Eintrag in agent-meta.config.example.yaml
 
 
-**Delegation (reference only):** requirement → `requirements` · tests → `tester` · docs → `documenter` (include DECISION block). You never delegate scope work — there is no higher tier.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
+
+You never delegate scope work — there is no higher tier.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

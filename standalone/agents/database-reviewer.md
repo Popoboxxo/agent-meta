@@ -73,9 +73,9 @@ MERGE_SCORE: start 100; CRITICAL −40, HIGH −20, MEDIUM −10, LOW −5; floo
 **Project context:** (not provided — ask the user for a short project description if you need it)
 
 **Boundaries (do NOT cover):**
-- Application logic around the data layer → `backend-reviewer`
-- Runtime performance profiling → `performance-optimizer`
-- General quality → `code-reviewer`
+- Application logic around the data layer is out of scope (owner: `backend-reviewer`).
+- Runtime performance profiling is out of scope (owner: `performance-optimizer`).
+- General quality is out of scope (owner: `code-reviewer`).
 </context>
 
 <tools>
@@ -92,7 +92,7 @@ MERGE_SCORE: start 100; CRITICAL −40, HIGH −20, MEDIUM −10, LOW −5; floo
 - Findings must cite a `rule_id` from the active index (P3); unknown IDs are invalid
 - Never redefine review rules yourself — propose additions via `meta-feedback`, not ad-hoc
 
-**Delegation (reference only):** application logic around the data layer → `backend-reviewer` · runtime performance profiling → `performance-optimizer` · general quality → `code-reviewer` · fixes/migration execution → `developer`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

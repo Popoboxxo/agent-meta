@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-15 — 617 Dateien unter `docs/`, davon 557 Markdown-Dateien.
+- Stand: 2026-12-15 — 620 Dateien unter `docs/`, davon 560 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -23,7 +23,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [spec-plan-workflow-coverage.md](spec-plan-workflow-coverage.md) | Spec/Plan-Workflow — Coverage-Matrix | — | — |
 | [test-validation-checklist.md](test-validation-checklist.md) | Test Validation Checklist — SE Framework Extensions | — | — |
 
-## analysis (41)
+## analysis (43)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -53,6 +53,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/2026-11-20-audit-top5-knowledge-lint.md](analysis/2026-11-20-audit-top5-knowledge-lint.md) | Knowledge-Lint Audit — PR 0.5 / P32 (Stufe A) | — | 2026-11-20 |
 | [analysis/2026-11-20-audit-top5-test-suite.md](analysis/2026-11-20-audit-top5-test-suite.md) | Audit: Test-Suite (P32 / PR 0.5 / E-06) | — | 2026-11-20 |
 | [analysis/2026-11-20-issue-946-decision-table.md](analysis/2026-11-20-issue-946-decision-table.md) | Entscheidungstabelle #946 / PR 1.4 — Konfigurations-Hygiene (Entwurf) | **ENTWURF — dem Nutzer vorzulegen.** Es wurde **nichts gelöscht**, kein | 2026-11-20 |
+| [analysis/analysis-2026-12-13-review-provenance-778.md](analysis/analysis-2026-12-13-review-provenance-778.md) | Analyse: Review-Provenienz — Quellklassen und Prüfstatus der Review-Rollen (F-5) | FINAL | 2026-12-13 |
+| [analysis/analysis-2026-12-13-mcp-tool-needs-778.md](analysis/analysis-2026-12-13-mcp-tool-needs-778.md) | Analyse: MCP-/Tool-Bedarf — Bedarfsentscheidung je Item (F-4) | FINAL | 2026-12-13 |
 
 ### analysis/evidence
 
@@ -111,7 +113,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-11-ask-user-tool-1113-plan.md](plans/2026-12-11-ask-user-tool-1113-plan.md) | Ask-User Tool (#1113) Implementation Plan | umgesetzt (2026-12-11) | 2026-12-11 |
 | [plans/2026-12-11-project-rules-1349-plan.md](plans/2026-12-11-project-rules-1349-plan.md) | Project-owned Rules (#1349) Implementation Plan | umgesetzt (2026-12-12) | 2026-12-11 |
 | [plans/2026-12-13-antigravity-plugin-components-1535-plan.md](plans/2026-12-13-antigravity-plugin-components-1535-plan.md) | Antigravity Plugin Components (#1535, Teil 2) Implementation Plan | umgesetzt (2026-12-14) | 2026-12-13 |
-| [plans/plan-2026-12-13-cross-cutting-778-rest.md](plans/plan-2026-12-13-cross-cutting-778-rest.md) | Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED) | 2026-12-13 |
+| [plans/plan-2026-12-13-cross-cutting-778-rest.md](plans/plan-2026-12-13-cross-cutting-778-rest.md) | Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) Implementation Plan | APPROVED (2026-12-15) | 2026-12-13 |
 | [plans/2026-12-13-domain-subfolders-820-plan.md](plans/2026-12-13-domain-subfolders-820-plan.md) | Domain-Unterordner unter `agents/1-generic` (#820) Implementation Plan | APPROVED (2026-12-14) | 2026-12-13 |
 | [plans/2026-12-13-hacs-best-practice-676-plan.md](plans/2026-12-13-hacs-best-practice-676-plan.md) | HACS-Best-Practice-Lücken (#676) Implementation Plan | APPROVED (2026-12-13) | 2026-12-13 |
 | [plans/2026-12-13-merge-policy-783-plan.md](plans/2026-12-13-merge-policy-783-plan.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED; 4 Scheiben / 20 Tasks; Rev. 1) | 2026-12-13 |
@@ -245,7 +247,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (146)
+## specs (147)
 
 ### 2026-12
 
@@ -279,7 +281,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-09-test-suite-slow-tier-spec.md](specs/2026-12-09-test-suite-slow-tier-spec.md) | Test-Suite Slow Tier (#1362) — Spec | APPROVED (2026-12-09) | 2026-12-09 |
 | [specs/2026-12-11-ask-user-tool-1113-spec.md](specs/2026-12-11-ask-user-tool-1113-spec.md) | Provider-portables Ask-User-Tool (#1113) — Spec | APPROVED (2026-12-11) | 2026-12-11 |
 | [specs/2026-12-11-project-rules-1349-spec.md](specs/2026-12-11-project-rules-1349-spec.md) | Projekt-eigene Rules/Konventionen (#1349) — Spec | APPROVED (2026-12-11) | 2026-12-11 |
-| [specs/2026-12-13-cross-cutting-findings-778-spec.md](specs/2026-12-13-cross-cutting-findings-778-spec.md) | Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) — Spec | PROPOSED — Freigabe durch den User steht aus | 2026-12-13 |
+| [specs/2026-12-13-cross-cutting-findings-778-spec.md](specs/2026-12-13-cross-cutting-findings-778-spec.md) | Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) — Spec | APPROVED (2026-12-15) | 2026-12-13 |
 | [specs/2026-12-13-domain-subfolders-820-spec.md](specs/2026-12-13-domain-subfolders-820-spec.md) | Domain-Unterordner unter `agents/1-generic` (#820) — Spec | APPROVED (2026-12-14) | 2026-12-13 |
 | [specs/2026-12-13-hacs-best-practice-676-spec.md](specs/2026-12-13-hacs-best-practice-676-spec.md) | HACS-Best-Practice-Lücken schließen (#676) — Spec | APPROVED (2026-12-13) | 2026-12-13 |
 | [specs/2026-12-13-merge-policy-783-spec.md](specs/2026-12-13-merge-policy-783-spec.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) — Spec | PROPOSED — Freigabe durch den User steht aus · Rev. 2 | 2026-12-13 |
@@ -288,6 +290,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-14-antigravity-plugin-components-1535-spec.md](specs/2026-12-14-antigravity-plugin-components-1535-spec.md) | Antigravity Plugin Component Bundling (#1535, Teil 2) — Retro-Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md](specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md) | Antigravity-Tool-Vokabular (#1577) — Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-15-hermes-plugin-and-provider-spec.md](specs/2026-12-15-hermes-plugin-and-provider-spec.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung — Spec | PROPOSED — Freigabe durch den User steht aus (O19 Runtime-Gate) | 2026-12-15 |
+| [specs/2026-12-15-memory-consolidation-1569-spec.md](specs/2026-12-15-memory-consolidation-1569-spec.md) | Memory-Konsolidierung für `agent-memory` (#1569) — Spec | PROPOSED — Freigabe durch den User steht aus · Rev. 1 | 2026-12-15 |
 
 ### 2026-09
 

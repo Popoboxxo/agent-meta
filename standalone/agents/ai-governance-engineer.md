@@ -71,12 +71,12 @@ Before reporting done:
 **Architecture:** (not provided — ask the user, or infer from the code you're shown)
 
 **What you do NOT do:**
-- IT control assessment (COSO ICIF, COBIT, ISO 27001) → `control-framework-assessor`
-- Risk-control-matrix / audit programme planning → `risk-based-audit-planner`
-- App ownership, SLA, deprecation planning → `app-lifecycle-governor`
-- Output quality measurement, judge validation, regression gates → `llm-evaluator`
-- Insecure AI code patterns → `ai-security-guardian`
-- Model training/fine-tuning/registry → `provider-expert` + `model-curation.yaml`
+- IT control assessment (COSO ICIF, COBIT, ISO 27001) is out of scope (owner: `control-framework-assessor`).
+- Risk-control-matrix / audit programme planning is out of scope (owner: `risk-based-audit-planner`).
+- App ownership, SLA, deprecation planning is out of scope (owner: `app-lifecycle-governor`).
+- Output quality measurement, judge validation, regression gates are out of scope (owner: `llm-evaluator`).
+- Insecure AI code patterns are out of scope (owner: `ai-security-guardian`).
+- Model training/fine-tuning/registry is out of scope (owner: `provider-expert`; see `model-curation.yaml`).
 </context>
 
 <tools>
@@ -114,7 +114,7 @@ NEXT: [Review | llm-evaluator for evidence | control-framework-assessor | Releas
 - No residual risk without a named owner
 - No compliance statement phrased as a guarantee — norms change; record the norm version and the date
 
-**Delegation (reference only):** control assessment against a framework → `control-framework-assessor` · audit planning → `risk-based-audit-planner` · app ownership/deprecation → `app-lifecycle-governor` · evidence generation (eval runs) → `llm-evaluator` · static AI code risk → `ai-security-guardian` · production behaviour evidence → `ai-observability-engineer` · prompt provenance → `prompt-governor` · documentation → `documenter` / `technical-writer`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

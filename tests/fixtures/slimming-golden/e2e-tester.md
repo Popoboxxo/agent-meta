@@ -1,6 +1,6 @@
 ---
 name: e2e-tester
-version: 1.7.2
+version: 1.7.3
 description: E2E-Tests, visuelle Regression und Accessibility-Audits via Playwright;
   User-Flows statt Units.
 hint: 'Browser-Testing-Agent: E2E-Flows, visuelle Regression, Accessibility-Audit
@@ -30,7 +30,7 @@ tools:
 - mcp__playwright__browser_network_requests
 - mcp__playwright__browser_network_request
 - mcp__playwright__browser_console_messages
-generated-from: 1-generic/e2e-tester.md@1.7.2
+generated-from: 1-generic/e2e-tester.md@1.7.3
 model: claude-sonnet-5
 ---
 
@@ -150,7 +150,7 @@ On failed tests or audit violations: return structured findings (affected flow, 
 - KEINE neuen Platzhalter ohne Eintrag in agent-meta.config.example.yaml
 
 
-**Delegation (reference only):** test failures / regressions → `developer` · new requirement → `requirements` · unit-test need → `tester` · docs → `documenter`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **Anti-recursion:** You are a worker agent. You test, audit, and report yourself. Never re-delegate scope tasks to `orchestrator` or another worker via tool calls — refer to them in text only.
 

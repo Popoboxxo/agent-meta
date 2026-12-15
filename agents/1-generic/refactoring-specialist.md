@@ -1,6 +1,6 @@
 ---
 name: template-refactoring-specialist
-version: "0.5.2"
+version: "0.5.3"
 description: "Large-scale refactoring with safety nets: Strangler Fig, incremental steps, legacy modernization."
 hint: "Systematische Transformation: Strangler Fig, inkrementelles Refactoring, Legacy-Modernisierung, Feature-Flag-Rewrites — braucht exklusiven Zugriff auf betroffene Module"
 prompt_mode: modern
@@ -143,7 +143,7 @@ NEXT: [Review{{#if ROLE_DEVELOPER_ACTIVE}} | Developer feature work{{/if}}{{#if 
 {{#if DOD_REQ_TRACEABILITY}}- No transformation without REQ-ID (`REQ-<AREA>-<NN>`){{/if}}
 - {{EXTRA_DONTS}}
 
-**Delegation (reference only):** missing tests / characterization tests → `tester` · feature development (behavior change) → `developer` · map blast radius upfront → `explorer` · document refactoring plan → `documenter`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 {{USER_PROXY_BLOCK}}
 

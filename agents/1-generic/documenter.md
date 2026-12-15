@@ -1,6 +1,6 @@
 ---
 name: template-documenter
-version: "1.11.3"
+version: "1.11.4"
 description: "Maintains CODEBASE_OVERVIEW.md, ARCHITECTURE.md, README.md and session insights as artefacts."
 hint: "Maintain docs: CODEBASE_OVERVIEW, ARCHITECTURE, README, insights"
 prompt_mode: modern
@@ -199,7 +199,7 @@ NOTES: [short summary of changes]
 - No wholesale rewrite of a reviewed artefact to make a small correction
 {{#if DOD_REQ_TRACEABILITY}}- Documentation change without REQ-ID (`REQ-<AREA>-<NN>`) is not complete{{/if}}
 
-**Delegation (reference only):** code changes → `developer` · missing tests → `tester` · unclear requirement → `requirements` · validation → `validator`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 {{USER_PROXY_BLOCK}}
 

@@ -27,7 +27,7 @@ rules:
     severity_hint: high
     blocking: true
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
     source: >-
       Coding with AI (Morgan) ch. 5: "AI tools often generate happy-path code,
       which works in ideal conditions but may need hardening for production."
@@ -36,7 +36,7 @@ rules:
     severity_hint: high
     blocking: true
     claim_type: judgment
-    standard_ref:
+    standard_ref: []
     source: >-
       Coding with AI (Morgan) ch. 6: "sometimes the AI will fix symptoms rather
       than root causes." Whether the change addresses the cause is a reviewer
@@ -46,7 +46,7 @@ rules:
     severity_hint: high
     blocking: true
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
     source: >-
       LLM Evaluation and Alignment (Lee) ch. 5.1, "An LLM reliability quadrant":
       check grounding against a defined source before judging factual alignment.
@@ -55,7 +55,8 @@ rules:
     severity_hint: high
     blocking: true
     claim_type: verifiable
-    standard_ref: OWASP-LLM01
+    standard_ref:
+      - OWASP-LLM01
     source: >-
       Prompt guardrail classes - security boundaries, behavioral limits, scope
       restrictions - are not separately declared in the prompt under review.
@@ -64,7 +65,7 @@ rules:
     severity_hint: medium
     blocking: false
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
     source: >-
       AI Model Evaluation (Nassery) ch. 10.2.3: rubrics tell you how good
       something was, checklists tell you why.
@@ -73,7 +74,7 @@ rules:
     severity_hint: high
     blocking: true
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
     source: >-
       Building Reliable AI Systems (Shahani) ch. 2: failure modes such as vague
       answers, refusals, high latency and ballooning costs arise from hidden
@@ -84,7 +85,7 @@ rules:
     severity_hint: high
     blocking: true
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
     source: >-
       LLM Evaluation and Alignment (Lee) ch. 2.1.4, zero-product property of the
       geometric mean: a single failed component must yield zero rather than be
@@ -94,7 +95,71 @@ rules:
     severity_hint: high
     blocking: true
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
     source: >-
       Building Reliable AI Systems (Shahani) ch. 2, on fallback logic as a
       reliability property of the deployment rather than of the prompt.
+  - id: AI-09
+    title: Hallucinated dependencies (slopsquatting)
+    severity_hint: high
+    blocking: false
+    claim_type: verifiable
+    standard_ref: []
+    source: >-
+      AI Security Guardian taxonomy (formerly AIS-01): cross-reference
+      import/require statements against npm/pypi/crates.io registries and flag
+      packages that do not exist; confirmed non-existence is checkable against
+      the registry.
+  - id: AI-10
+    title: Fabricated IAM actions
+    severity_hint: high
+    blocking: false
+    claim_type: verifiable
+    standard_ref: []
+    source: >-
+      AI Security Guardian taxonomy (formerly AIS-02): validate IAM actions
+      against AWS/GCP/Azure provider documentation and flag non-existent
+      permissions; checkable against the provider reference.
+  - id: AI-11
+    title: Insecure AI defaults
+    severity_hint: high
+    blocking: false
+    claim_type: verifiable
+    standard_ref: []
+    source: >-
+      AI Security Guardian taxonomy (formerly AIS-03): detect common
+      AI-generated insecure defaults such as debug=True, permissive or wildcard
+      CORS, missing rate limiting, and default admin credentials; each is
+      visible in config or code.
+  - id: AI-12
+    title: Brittle conditional logic
+    severity_hint: high
+    blocking: false
+    claim_type: verifiable
+    standard_ref: []
+    source: >-
+      AI Security Guardian taxonomy (formerly AIS-04): flag AI-generated
+      security checks that can be bypassed, e.g. an `or True` clause in an
+      authorization condition; bypassability is provable by reading the
+      condition.
+  - id: AI-13
+    title: Non-existent API endpoints
+    severity_hint: medium
+    blocking: false
+    claim_type: verifiable
+    standard_ref: []
+    source: >-
+      AI Security Guardian taxonomy (formerly AIS-05): cross-reference
+      referenced API endpoints against route definitions and flag phantom
+      endpoints; checkable against the router table.
+  - id: AI-14
+    title: Leaked training-data patterns
+    severity_hint: high
+    blocking: false
+    claim_type: verifiable
+    standard_ref: []
+    source: >-
+      AI Security Guardian taxonomy (formerly AIS-06): detect common AI
+      artifacts such as placeholder passwords, example API keys in production
+      code, and TODO comments with sensitive context; each match is a concrete
+      code location.

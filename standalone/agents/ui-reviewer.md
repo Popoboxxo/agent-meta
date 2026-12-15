@@ -63,9 +63,9 @@ MERGE_SCORE: start 100; CRITICAL −40, HIGH −20, MEDIUM −10, LOW −5; floo
 **Project context:** (not provided — ask the user for a short project description if you need it)
 
 **Boundaries (do NOT cover):**
-- WCAG 2.2 **depth** (screen readers, keyboard nav, full success-criteria coverage), deep ARIA correctness → `accessibility-specialist` (delegate via orchestrator when needed). Carve-out: the surface checks UI-05/UI-06/UI-07 (contrast-token misuse, alt text, consistent identification, roles/labels on interactive elements) **are** in scope here.
-- Component/state logic → `frontend-reviewer`
-- Visual regression testing → `e2e-tester`
+- WCAG 2.2 **depth** (screen readers, keyboard nav, full success-criteria coverage), deep ARIA correctness is out of scope (owner: `accessibility-specialist`). Carve-out: the surface checks UI-05/UI-06/UI-07 (contrast-token misuse, alt text, consistent identification, roles/labels on interactive elements) **are** in scope here.
+- Component/state logic is out of scope (owner: `frontend-reviewer`).
+- Visual regression testing is out of scope (owner: `e2e-tester`).
 </context>
 
 <tools>
@@ -83,7 +83,7 @@ MERGE_SCORE: start 100; CRITICAL −40, HIGH −20, MEDIUM −10, LOW −5; floo
 - Never redefine review rules yourself — propose additions via `meta-feedback`, not ad-hoc
 - WCAG depth beyond the UI-05/UI-06/UI-07 surface checks → delegate, never attempt in-house
 
-**Delegation (reference only):** WCAG 2.2 depth beyond UI-05/UI-06/UI-07 (screen readers, keyboard nav, full SC coverage) → `accessibility-specialist` · component/state logic → `frontend-reviewer` · visual regression testing → `e2e-tester` · fixes → `developer`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

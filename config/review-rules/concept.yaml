@@ -1,0 +1,54 @@
+# Review rules index — concept domain
+#
+# Per-rule semantics (full rationale in review-rules/ai.yaml):
+#   blocking    true -> must be resolved before merge; false -> advisory
+#   claim_type  verifiable -> falsifiable by re-reading code or re-running data
+#               judgment   -> requires expert opinion, cannot be proven
+# Source: "comment signals" taxonomy, "Looks Good to Me" ch. 6.
+version: 1
+domain: concept
+rules:
+  - id: CONCEPT-01
+    title: Completeness (goals/non-goals, users, problem, solution, NFRs, stakeholders, trade-offs)
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref:
+      - ISO/IEC/IEEE 29148
+  - id: CONCEPT-02
+    title: Logic gaps (conclusion does not follow from premises, unresolved jumps, contradictions)
+    severity_hint: critical
+    blocking: true
+    claim_type: judgment
+    standard_ref: []
+  - id: CONCEPT-03
+    title: Unchecked assumptions (implicit assumptions that would topple the concept)
+    severity_hint: high
+    blocking: true
+    claim_type: judgment
+    standard_ref: []
+  - id: CONCEPT-04
+    title: Missing alternatives (other approaches, trade-offs, "do nothing" not weighed)
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref: []
+  - id: CONCEPT-05
+    title: Risks without mitigation (technical, organizational, schedule)
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref: []
+  - id: CONCEPT-06
+    title: Feasibility (effort, competencies, tools, showstoppers)
+    severity_hint: medium
+    blocking: false
+    claim_type: judgment
+    standard_ref: []
+  - id: CONCEPT-07
+    title: Consistency (approach addresses the goal, success criteria coherent)
+    severity_hint: high
+    blocking: true
+    claim_type: judgment
+    standard_ref:
+      - ISO/IEC/IEEE 29148

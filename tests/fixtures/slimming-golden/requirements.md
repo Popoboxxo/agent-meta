@@ -1,6 +1,6 @@
 ---
 name: requirements
-version: 1.10.2
+version: 1.10.3
 description: Capture requirements, assign REQ-IDs, maintain REQUIREMENTS.md and check
   traceability.
 hint: Capture requirements, assign REQ-IDs, maintain REQUIREMENTS.md
@@ -12,7 +12,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/requirements.md@1.10.2
+generated-from: 1-generic/requirements.md@1.10.3
 model: claude-haiku-4-5-20251001
 memory: project
 ---
@@ -71,9 +71,7 @@ On a changed requirement: identify affected files, tests, REQ dependencies.
 
 **File:** `docs/REQUIREMENTS.md` — single source of truth. Reading `docs/CODEBASE_OVERVIEW.md` allowed, writing NOT.
 
-## Boundary to `planner`
-
-`docs/REQUIREMENTS.md` captures WHAT is needed, never HOW/WHEN it gets implemented. Implementation plans (ordered steps, agent assignment, effort estimate) are **never** a chapter in `REQUIREMENTS.md` — they are a separate artifact owned by `planner` (`docs/plans/plan-<YYYY-MM-DD>-<topic>.md`; see `planner`'s "Persist" convention). A finished requirement that needs an implementation plan → reference `planner` in text, do not draft the plan yourself.
+`docs/REQUIREMENTS.md` captures WHAT is needed, never HOW/WHEN it gets implemented. Implementation plans (ordered steps, agent assignment, effort estimate) are **never** a chapter in `REQUIREMENTS.md` — they are a separate artifact persisted at `docs/plans/plan-<YYYY-MM-DD>-<topic>.md`; a finished requirement that needs an implementation plan references that path in text and never drafts the plan here.
 Specs and plans follow the Master-Rule `spec-plan-workflow`: specs live under `docs/specs/`, plans under `docs/plans/`.
 </context>
 

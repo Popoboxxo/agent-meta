@@ -1,6 +1,7 @@
 # Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) Implementation Plan
 
-> Status: PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #778)
+> Status: APPROVED (2026-12-15) — Freigabe durch den User (Mandat 2026-12-15); Spec APPROVED (2026-12-15)
+> Scheiben-Status: S1 complete (2026-12-15) · S2 complete (2026-12-15) · S3 complete (2026-12-15; Q3: 1 Datei / 1 Block agents/2-platform/homeassistant-documenter.md:258; Welle 2c: 12 Templates / 53 Pfeile; Goldens: 29 Rollen) · S4 complete (2026-12-15) · S5 complete (2026-12-15)
 > Rev.: 1 (2026-12-13) · Issue: #778 · Klassifikation: **XL (Architectural)** =
 > fünf PR-Scheiben (S1 L, S2 M, S3 XL in 2 Wellen à L + Guard/Rebaseline, S4 S, S5 S)
 > Basis: `agent-meta` `v2.0.0-beta.17`; Arbeitsbaum-Stand 2026-12-13. Alle Datei-Mengen dieses
@@ -38,9 +39,7 @@ pytest (bestehende Suite), `scripts/sync.py` (dry-run/validate), `scripts/rebase
 
 ## Ausführungs-Gate (bindend, vor jedem Task)
 
-- **Gate 1 — Spec- und Plan-Approval:** **nicht erfüllt.** Die Spec steht auf `Status: PROPOSED`,
-  dieser Plan ebenfalls. Ausführung erst, wenn der User **beide** auf `Status: APPROVED` setzt;
-  ein Reviewer-Loop ändert daran nichts (Spec §„Status"). Dieser Plan ist keine Freigabe.
+- **Gate 1 — Spec- und Plan-Approval:** **erfüllt (2026-12-15).** Spec und Plan stehen auf `Status: APPROVED (2026-12-15)` (User-Freigabe).
 - **Gate 2 — D-778-1 ist aufgelöst:** Der Folgeplan liegt unter `{{ARTIFACT_PLANS_DIR}}`
   (= `docs/plans/`) als `plan-2026-12-13-cross-cutting-778-rest.md` und referenziert
   `spec-id: SPEC-cross-cutting-778-rest`. Die Frage „Phase-H-Folgeplan vs. Loop-Rubrik" wird

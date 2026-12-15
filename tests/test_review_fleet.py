@@ -7,6 +7,8 @@ P5 (MERGE_SCORE) and P6 (explicit model tier) for the five domain reviewer roles
 import re
 from pathlib import Path
 
+import yaml
+
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 AGENTS = _REPO_ROOT / "agents" / "1-generic"
 RULES_DIR = _REPO_ROOT / "config" / "review-rules"
@@ -19,6 +21,13 @@ FLEET_ROLES = {
     "ui-reviewer": "balanced",
     # security-auditor is a refactor of an existing role; tier asserted below.
     "security-auditor": "powerful",
+}
+
+RULES_DOMAIN_BY_ROLE: dict[str, str] = {
+    "code-reviewer": "code",
+    "concept-reviewer": "concept",
+    "accessibility-specialist": "accessibility",
+    "dependency-auditor": "dependency",
 }
 
 SEVERITY_ENUM = "CRITICAL | HIGH | MEDIUM | LOW"
@@ -78,6 +87,39 @@ def test_rules_indexes_cite_ids_matching_templates():
         index_text = (RULES_DIR / f"{domain}.yaml").read_text(encoding="utf-8")
         for rid in ids_in_template:
             assert f"id: {rid}" in index_text, f"{rid} cited by {role} but missing in {domain}.yaml"
+
+
+def test_domain_rules_index_section():
+    for role, domain in RULES_DOMAIN_BY_ROLE.items():
+        text = _template(role)
+        assert "<rules-index>" in text, f"{role}: rules-index section missing"
+        assert "</rules-index>" in text, f"{role}: rules-index closing tag missing"
+        block = text.split("<rules-index>", 1)[1].split("</rules-index>", 1)[0]
+        assert "## Rules index (P3)" in block, f"{role}: rules-index header missing"
+        assert (RULES_DIR / f"{domain}.yaml").is_file(), (
+            f"{role}: {domain} rules index file missing"
+        )
+
+
+def test_domain_rules_indexes_cite_ids_matching_templates():
+    for role, domain in RULES_DOMAIN_BY_ROLE.items():
+        text = _template(role)
+        assert "<rules-index>" in text, f"{role}: rules-index section missing"
+        block = text.split("<rules-index>", 1)[1].split("</rules-index>", 1)[0]
+        # IDs are cited in fleet-table form (| ID | Rule |, see frontend-reviewer.md),
+        # so match whole tokens anywhere in the block instead of full lines.
+        ids_in_template = set(
+            re.findall(r"\b(?:CR|CONCEPT|A11Y|DEP)-\d{2}\b", block)
+        )
+        assert ids_in_template, f"{role}: no rule ids referenced in rules-index block"
+        index_path = RULES_DIR / f"{domain}.yaml"
+        assert index_path.is_file(), f"{role}: {domain} rules index file missing"
+        data = yaml.safe_load(index_path.read_text(encoding="utf-8"))
+        ids_in_file = {str(rule["id"]) for rule in (data or {}).get("rules", [])}
+        missing = sorted(ids_in_template - ids_in_file)
+        assert not missing, (
+            f"{role}: ids {missing} cited by template but missing in {domain}.yaml"
+        )
 
 
 def test_p4_evidence_fields_in_security_contract():

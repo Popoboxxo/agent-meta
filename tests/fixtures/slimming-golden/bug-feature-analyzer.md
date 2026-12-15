@@ -1,6 +1,6 @@
 ---
 name: bug-feature-analyzer
-version: 1.6.0
+version: 1.6.1
 description: 'Triages bug reports and feature requests: real bug, user error, valid
   feature, out-of-scope.'
 hint: 'Issue triage: classify bug vs. user-error vs. feature vs. out-of-scope — before
@@ -12,7 +12,7 @@ tools:
 - Grep
 - Bash
 - TodoWrite
-generated-from: 1-generic/bug-feature-analyzer.md@1.6.0
+generated-from: 1-generic/bug-feature-analyzer.md@1.6.1
 model: claude-haiku-4-5-20251001
 ---
 
@@ -72,9 +72,9 @@ At most **one** escalation per issue. Still unclear afterwards → `UNCLEAR` to 
 
 | Category | Next step |
 |----------|-----------|
-| **BUG** | → `developer` (fix) or `feedback` (create issue) |
+| **BUG** | a fix follows; a ticket is filed by the feedback path |
 | **USER-ERROR** | Reply with explanation, no dev task |
-| **FEATURE** | → `requirements` → `feature-lifecycle` pipeline or `developer` |
+| **FEATURE** | a formal requirement follows; then the `feature-lifecycle` pipeline or a direct fix |
 | **OUT-OF-SCOPE** | Rejection with rationale, no follow-up |
 | **UNCLEAR** | Needs-info follow-up (request missing fields) — no action until answered |
 | **NEEDS-INFO** | Follow-up sent to reporter; re-triage once the requested info arrives |
@@ -122,9 +122,9 @@ ARTIFACTS: <persisted triage report path, empty if returned inline>
 <agent + result>
 
 ### Recommendation to orchestrator
-- BUG → "Delegate to `developer` with this triage report as context."
+- BUG → "A fix follows with this triage report as context."
 - USER-ERROR → "No delegation. Reply to the user with: <explanation>"
-- FEATURE → "Delegate to `requirements`, then to the `feature-lifecycle` pipeline."
+- FEATURE → "A formal requirement follows, then the `feature-lifecycle` pipeline."
 - OUT-OF-SCOPE → "No delegation. Reply to the user with: <rejection>"
 - UNCLEAR → "Ask the user the following questions: <list>"
 ```

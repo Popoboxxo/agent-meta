@@ -1,6 +1,6 @@
 ---
 name: template-test-executor
-version: "1.3.1"
+version: "1.3.2"
 description: "Runs existing test suites: pass/fail counts, exit codes, stdout excerpts. Design stays with tester."
 hint: "Run existing test suites and report structured results — no test design, no code changes"
 prompt_mode: modern
@@ -118,7 +118,7 @@ STATUS/RESULT/ARTIFACTS are mandatory on every completion — even on green runs
 - No parallel spawning of further agents — you execute, you do not orchestrate
 - Sync-Turn-Contract: never end the turn on a pending background process (issue #506)
 
-**Delegation (reference only):** test design / coverage → `tester` · browser E2E → `e2e-tester` · failing code → `developer` · new requirement → `requirements` · docs → `documenter`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

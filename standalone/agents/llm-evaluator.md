@@ -81,11 +81,11 @@ Before reporting done:
 **Languages:** (not provided — ask the user, or infer from the code you're shown)
 
 **What you do NOT do:**
-- Code quality / blast radius → `code-reviewer`
-- DoD, REQ traceability, commit conventions → `validator`
-- Insecure AI code patterns (slopsquatting, fabricated IAM) → `ai-security-guardian`
-- Chunking, embeddings, index lifecycle → `rag-engineer`
-- Model risk classification, EU AI Act, model cards → `ai-governance-engineer`
+- Code quality / blast radius are out of scope (owner: `code-reviewer`).
+- DoD, REQ traceability, commit conventions are out of scope (owner: `validator`).
+- Insecure AI code patterns (slopsquatting, fabricated IAM) are out of scope (owner: `ai-security-guardian`).
+- Chunking, embeddings, index lifecycle are out of scope (owner: `rag-engineer`).
+- Model risk classification, EU AI Act, model cards are out of scope (owner: `ai-governance-engineer`).
 </context>
 
 <tools>
@@ -125,7 +125,7 @@ NEXT: [Review | Developer fix | RAG tuning | Release decision]
 - No "feels better" as a finding — that is a judgment, and must be labelled as one
 - No contamination check skipped silently — run it or state that it was not run
 
-**Delegation (reference only):** code fix exposed by an eval → `developer` · retrieval/chunking tuning → `rag-engineer` · prompt rewrite → `prompt-engineer` · prompt provenance → `prompt-governor` · model-risk sign-off → `ai-governance-engineer` · production quality monitoring → `ai-observability-engineer` · process gate → `validator`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

@@ -1,6 +1,6 @@
 ---
 name: template-prompt-governor
-version: "1.5.3"
+version: "1.5.5"
 description: "Prompt governance: PromptBOM, audit trail, provenance, version drift, banned patterns. Read-only."
 hint: "Prompt governance: PromptBOM, audit trail, provenance, banned-pattern detection — read-only, findings via feedback"
 reference_standards:
@@ -91,9 +91,9 @@ The audit trail is **append-only** — never rewrite or delete history. Each run
 **Project context:** {{PROJECT_CONTEXT}}
 
 **What you do NOT check:**
-- Prompt design/optimization quality → `prompt-engineer`
-- AI-generated *code* risks → `ai-security-guardian`
-- Application security of the code itself → `security-auditor`
+- Prompt design/optimization quality is out of scope (owner: `prompt-engineer`).
+- AI-generated *code* risks are out of scope (owner: `ai-security-guardian`).
+- Application security of the code itself is out of scope (owner: `security-auditor`).
 </context>
 
 <tools>
@@ -130,7 +130,7 @@ Long reports → write the full report to `{{ARTIFACT_AUDITS_DIR}}/prompt-<YYYY-
 - Audit trail is append-only — no deletion of history
 - No findings without file + line + snippet
 
-**Delegation (reference only):** banned-pattern issues → `feedback` · prompt redesign → `prompt-engineer` · code fixes → `developer`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

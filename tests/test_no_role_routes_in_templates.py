@@ -29,8 +29,7 @@ Allowed documentation forms (``D-*``)
 * ``D-BOUNDARY``      — lines inside a ``<context>`` block that carries a
   ``Role and boundary`` heading, lines starting with ``**Not your job:**``, and
   list items under a boundary label (``Not this role``, ``Out of scope``,
-  ``What you do NOT do``, ``Boundaries``, ``Delegation (reference only)``).
-* ``D-REFERENCE``     — lines starting with ``**Delegation (reference only):**``.
+  ``What you do NOT do``, ``Boundaries``).
 * ``D-PIPELINE``      — the detected construct itself names a pipeline/pair id
   (``quality_pipelines.*`` / ``reflection_pairs.*``) instead of a bare role. This
   is a *construct-scoped* rule: a line that merely mentions a pipeline id no
@@ -114,7 +113,7 @@ _LIST_ITEM_RE = re.compile(r"^\s*(?:[-*]|\d+\.)\s")
 # Header lines that open a boundary list (items below are role boundaries, not routes).
 _BOUNDARY_LABEL_RE = re.compile(
     r"not this role|out of scope|do(?:es)? not (?:do|cover|check)|\bnot your job\b"
-    r"|boundaries|reference only",
+    r"|boundaries",
     re.IGNORECASE,
 )
 _DISPATCH_PHRASES_FILE = Path("config") / "active-set-references.yaml"
@@ -159,10 +158,17 @@ _ESCALATION_TARGETS = frozenset({"principal-developer"})
 # scope file stays subject to the route guard.
 _ORCHESTRATOR_FILE = "agents/1-generic/orchestrator.md"
 
-_REFERENCE_PREFIX = "**Delegation (reference only):**"
+# IC-1.2 / IC-2.5: every template names the single central handoff source
+# (``config/role-defaults.yaml`` -> ``handoff``) with exactly this pointer line,
+# byte-identical (no templating, no role names).
+_CENTRAL_POINTER = (
+    "**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`)"
+    " — do not restate targets here."
+)
 _NOT_YOUR_JOB_PREFIX = "**Not your job:**"
-_BOUNDARY_PREFIXES = (_NOT_YOUR_JOB_PREFIX, "**Boundary:**", "**Scope:**")
-_FORBIDDEN_REFERENCE_TOKENS = ("background(", "invoke_subagent", "task(subagent_type")
+# IC-2.2: only the out-of-scope label remains; ``**Boundary:**``/``**Scope:**``
+# no longer exempt a line. Arrows are checked before this line-level exemption.
+_BOUNDARY_PREFIXES = (_NOT_YOUR_JOB_PREFIX,)
 
 _BLOCK_IF_RE = re.compile(r"^\s*\{\{#if (\w+)\}\}\s*$")
 _BLOCK_ELSE_RE = re.compile(r"^\s*\{\{else\}\}\s*$")
@@ -437,20 +443,21 @@ def classify_line(
         return role in block_roles or any(
             start <= pos < end and span_role == role for start, end, span_role in spans)
 
-    reasons: list[str] = []
+    # IC-2.2: arrow checks run before the line-level boundary exemption, so a
+    # ``**Not your job:**`` or ``Out of scope`` line no longer shields arrows.
+    arrow_base_reasons: list[str] = []
+    if is_orchestrator:
+        arrow_base_reasons.append("D-ORCHESTRATOR")
+    reasons: list[str] = list(arrow_base_reasons)
     if is_boundary or line.lstrip().startswith(_BOUNDARY_PREFIXES):
         reasons.append("D-BOUNDARY")
-    if line.lstrip().startswith(_REFERENCE_PREFIX):
-        reasons.append("D-REFERENCE")
-    if is_orchestrator:
-        reasons.append("D-ORCHESTRATOR")
 
     if _ROUTE_COL_RE.search(line):
         constructs.append(("T-ROUTE-COL", list(reasons)))
 
     for arrow in _ARROW_RE.finditer(line):
         first, second = arrow.group(1), arrow.group(2)
-        arrow_reasons = list(reasons)
+        arrow_reasons = list(arrow_base_reasons)
         if _pipeline_target(first, pipeline_ids) or _pipeline_target(second, pipeline_ids):
             arrow_reasons.append("D-PIPELINE")
         if not (first in roles and second in roles):
@@ -465,7 +472,7 @@ def classify_line(
     for text_match in text_targets:
         target = text_match.group(1)
         # ``text -> role``: only exempt when the right side is not a role (D-NONROLE).
-        text_reasons = list(reasons)
+        text_reasons = list(arrow_base_reasons)
         if _pipeline_target(target, pipeline_ids):
             text_reasons.append("D-PIPELINE")
         if target not in roles:
@@ -574,10 +581,9 @@ def inactive_role_mentions(repo_root: Path = REPO_ROOT) -> list[Finding]:
 
     Allow reasons mirror ``classify_line``: ``D-CONDITIONAL`` (positive
     ``ROLE_<ROLE>_ACTIVE`` block/inline branch), ``D-PROVENANCE`` (frontmatter
-    source block or ``<!-- agent-meta-provenance: ... -->`` comment),
-    ``D-BOUNDARY`` (``**Not your job:**`` and boundary sections) and
-    ``D-REFERENCE`` (``**Delegation (reference only):**``). A finding carries an
-    empty ``reasons`` list, like the route findings.
+    source block or ``<!-- agent-meta-provenance: ... -->`` comment) and
+    ``D-BOUNDARY`` (``**Not your job:**`` and boundary sections). A finding
+    carries an empty ``reasons`` list, like the route findings.
     """
     from lib.active_set import compute_active_set
     from lib.consistency import active_set_refs as asr
@@ -612,8 +618,6 @@ def inactive_role_mentions(repo_root: Path = REPO_ROOT) -> list[Finding]:
             if (number in boundary
                     or line.lstrip().startswith(_BOUNDARY_PREFIXES)):
                 reasons.append("D-BOUNDARY")
-            if line.lstrip().startswith(_REFERENCE_PREFIX):
-                reasons.append("D-REFERENCE")
             is_provenance = number in prov or asr._is_provenance_comment(line)
             if is_provenance:
                 reasons.append("D-PROVENANCE")
@@ -630,16 +634,6 @@ def inactive_role_mentions(repo_root: Path = REPO_ROOT) -> list[Finding]:
             if not reasons:
                 findings.append(Finding(rel, number, _INACTIVE_MENTION_KIND, line))
     return findings
-
-
-def _reference_lines(repo_root: Path = REPO_ROOT) -> list[tuple[str, int, str]]:
-    lines: list[tuple[str, int, str]] = []
-    for path in iter_scope_files(repo_root):
-        rel = path.relative_to(repo_root).as_posix()
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            if line.lstrip().startswith(_REFERENCE_PREFIX):
-                lines.append((rel, number, line))
-    return lines
 
 
 def _key(finding: Finding) -> str:
@@ -750,11 +744,6 @@ def test_inactive_mention_provenance_comment_is_allowed(tmp_path):
     assert inactive_role_mentions(_inactive_fixture(tmp_path, body)) == []
 
 
-def test_inactive_mention_reference_line_is_allowed(tmp_path):
-    body = "# Tester\n\n**Delegation (reference only):** security-auditor\n"
-    assert inactive_role_mentions(_inactive_fixture(tmp_path, body)) == []
-
-
 def test_gate_dropped_role_template_is_not_scanned(tmp_path):
     # ``se-test-engineer`` stays in ``roles:`` but the SE gate is off, so
     # ``compute_active_set`` drops it; the guard uses that source, not the
@@ -856,14 +845,70 @@ def test_885_negative_anchors_are_flagged():
         assert any(reasons == [] for _, reasons in constructs), f"not flagged: {line!r}"
 
 
-def test_delegation_reference_lines_have_no_dispatch_semantics():
-    # The former ``"reference only" in line`` assertion was tautological: the
-    # marker constant already contains that phrase. Reference-only headings may
-    # be bare (the delegated items follow as bullets), so the meaningful
-    # invariant is the absence of executable dispatch semantics.
-    for rel, number, line in _reference_lines():
-        for token in _FORBIDDEN_REFERENCE_TOKENS:
-            assert token not in line, f"{rel}:{number}: dispatch token {token!r} in reference line"
+# The former exemption prefix (D-REFERENCE) is gone; no template may carry it.
+_DELEGATION_REFERENCE_PREFIX = "**Delegation (reference only):**"
+
+
+def test_no_delegation_reference_blocks_remain():
+    offenders: list[str] = []
+    for path in iter_scope_files():
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if line.lstrip().startswith(_DELEGATION_REFERENCE_PREFIX):
+                offenders.append(f"{rel}:{number}")
+    assert offenders == [], (
+        "Delegation reference blocks remain (use the central handoff pointer):\n"
+        + "\n".join(offenders)
+    )
+    assert [
+        str(f) for f in find_findings() if _DELEGATION_REFERENCE_PREFIX in f.text
+    ] == [], "find_findings() reports findings on delegation reference lines"
+
+
+def test_no_imperative_delegate_prose():
+    """IC-2.6: no imperative ``delegate to <role>`` prose in scope files.
+
+    Negative self-restrictions (``never delegate to <role>``) and
+    ``re-delegate to <role>`` stay allowed; generic prose without a role target
+    is not a route. ``config/active-set-references.yaml`` stays unchanged.
+    """
+    roles = load_roles()
+    offenders: list[str] = []
+    pattern = re.compile(
+        r"(?<![\w-])delegate to\s+(?:the\s+)?`?([A-Za-z0-9_-]+)`?", re.IGNORECASE
+    )
+    for path in iter_scope_files():
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            for match in pattern.finditer(line):
+                if match.group(1).lower() not in roles:
+                    continue
+                prefix = line[:match.start()].lower().rstrip()
+                if re.search(r"(?:never|not|no)$", prefix):
+                    continue
+                offenders.append(f"{rel}:{number}: {line.strip()}")
+    assert offenders == [], (
+        "Imperative delegate-to prose with a role target remains:\n" + "\n".join(offenders)
+    )
+
+
+def test_central_handoff_pointer_is_byte_identical():
+    """IC-2.5: every pointer line is byte-identical to ``_CENTRAL_POINTER``."""
+    occurrences: list[tuple[str, int, str]] = []
+    for path in iter_scope_files():
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if line.lstrip().startswith("**Handoff:**"):
+                occurrences.append((rel, number, line))
+    assert occurrences, "expected the central handoff pointer in scope templates"
+    for rel, number, line in occurrences:
+        candidate = line if rel.startswith("agents/1-generic/") else line.strip()
+        assert candidate == _CENTRAL_POINTER, (
+            f"{rel}:{number}: handoff pointer deviates from _CENTRAL_POINTER"
+        )
+        assert "{{" not in line and "}}" not in line, (
+            f"{rel}:{number}: handoff pointer must not contain templating"
+        )
 
 
 def test_next_role_labels_absent_in_spec_plan_workflow_scope():
@@ -1039,13 +1084,18 @@ def test_list_arrow_to_non_role_is_allowed(tmp_path):
     assert new_findings(root) == []
 
 
-def test_list_arrow_under_out_of_scope_label_is_allowed(tmp_path):
+def test_list_arrow_under_out_of_scope_label_is_flagged(tmp_path):
+    """IC-2.3: a boundary label no longer exempts role arrows in list items."""
     body = (
         "# X\n\n**What you do NOT do:**\n- Code quality → `code-reviewer`\n"
         "- Tests → `tester`\n\nOther text.\n\n- Docs → `documenter`\n"
     )
     root = _fixture_repo(tmp_path, body)
-    assert [(h.kind, h.line) for h in new_findings(root)] == [("T-ROLE-ARROW", 9)]
+    assert [(h.kind, h.line) for h in new_findings(root)] == [
+        ("T-ROLE-ARROW", 4),
+        ("T-ROLE-ARROW", 5),
+        ("T-ROLE-ARROW", 9),
+    ]
 
 
 def test_section_label_variants_open_boundary_sections():

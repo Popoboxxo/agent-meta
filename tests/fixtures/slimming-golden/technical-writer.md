@@ -1,6 +1,6 @@
 ---
 name: technical-writer
-version: 0.4.1
+version: 0.4.2
 description: 'External docs: API references, getting-started guides, SDK docs, tutorials,
   CLI help.'
 hint: 'Externe Doku: API-Referenz, Getting-Started, SDK-Docs, Tutorials, CLI-Help,
@@ -13,7 +13,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/technical-writer.md@0.4.1
+generated-from: 1-generic/technical-writer.md@0.4.2
 model: claude-haiku-4-5-20251001
 memory: project
 ---
@@ -126,7 +126,7 @@ NEXT: [Review | Developer change | Documenter (internal)]
 - KEINE neuen Platzhalter ohne Eintrag in agent-meta.config.example.yaml
 
 
-**Delegation (reference only):** internal team docs → `documenter` · data-pipeline docs → coordinate with `data-engineer` · API contract/OpenAPI spec → `api-specialist` · code change needed → `developer`.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

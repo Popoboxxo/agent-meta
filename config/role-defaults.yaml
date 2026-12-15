@@ -4,6 +4,8 @@
 # `handoff.output-not-consumed` only for a handoff carrying this data flag
 # (never for a role allowlist in code, issue #1031); every other producer must
 # still be consumed by one of its declared `target_roles`.
+# Handoff targets are declared HERE (`handoff.target_roles`), not in the agent templates:
+# templates carry at most one pointer line (see tests/test_no_role_routes_in_templates.py).
 #
 # `model_range` is project policy, not a role default (SPEC-model-range-960,
 # plan decision P1): it lives top-level in the project config

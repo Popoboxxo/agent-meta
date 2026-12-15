@@ -161,7 +161,7 @@ NOTES: [short summary of changes]
 - Every artefact states its purpose, scope, data source and date on its face
 - No wholesale rewrite of a reviewed artefact to make a small correction
 
-**Delegation (reference only):** code changes → `developer` · missing tests → `tester` · unclear requirement → `requirements` · validation → `validator`
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

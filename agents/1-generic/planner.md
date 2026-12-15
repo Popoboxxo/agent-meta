@@ -1,6 +1,6 @@
 ---
 name: template-planner
-version: "1.7.0"
+version: "1.7.1"
 description: "Turns a concept, REQ or bug into a concrete, ordered implementation plan before work starts."
 hint: "Nutze planner wenn ein Konzept/REQ/Bug in konkrete, geordnete Umsetzungsschritte übersetzt werden muss."
 prompt_mode: modern
@@ -91,9 +91,7 @@ Report the plan using `<output_contract>`. Do not auto-trigger the `feature-life
 **Goal:** {{PROJECT_GOAL}}
 **Languages:** {{PROJECT_LANGUAGES}}
 
-## Boundary to `ideation`
-
-`ideation` scopes a raw idea (no ordered plan, no agent assignment). `planner` starts once the input is a concept, REQ, or bug — it never runs the initial scoping conversation.
+**Scope:** starts on a concept, REQ, or bug; raw-idea scoping is not repeated here.
 </context>
 
 <tools>

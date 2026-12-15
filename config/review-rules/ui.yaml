@@ -13,40 +13,43 @@ rules:
     severity_hint: medium
     blocking: false
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
   - id: UI-02
     title: Layout consistency (spacing/grid/breakpoints)
     severity_hint: low
     blocking: false
     claim_type: judgment
-    standard_ref:
+    standard_ref: []
   - id: UI-03
     title: Interaction states present (loading/error/empty; focus/hover/disabled variants defined)
     severity_hint: medium
     blocking: true
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
   - id: UI-04
     title: i18n readiness (no hardcoded user-facing strings)
     severity_hint: medium
     blocking: false
     claim_type: verifiable
-    standard_ref:
+    standard_ref: []
   - id: UI-05
     title: Surface WCAG basics (deep audits -> accessibility-specialist)
     severity_hint: high
-    standard_ref: "WCAG@2.2"
     blocking: false
     claim_type: judgment
+    standard_ref:
+      - "WCAG@2.2"
   - id: UI-06
     title: Consistent identification - same function maps to same label/icon (SC 3.2.4)
     severity_hint: medium
-    standard_ref: "WCAG@2.2#3.2.4"
     blocking: false
     claim_type: judgment
+    standard_ref:
+      - "WCAG@2.2#3.2.4"
   - id: UI-07
     title: Accessible semantics on interactive elements (roles/labels/landmarks/alt)
     severity_hint: high
-    standard_ref: "WCAG@2.2"
     blocking: true
     claim_type: verifiable
+    standard_ref:
+      - "WCAG@2.2"

@@ -1,6 +1,6 @@
 ---
 name: incident-responder
-version: 1.6.2
+version: 1.6.4
 description: 'Live incident: logs/metrics correlation, runbooks, RCA, severity, report
   and hotfix list.'
 hint: 'Incident coordination: triage logs/metrics, run runbook, produce RCA (5-Whys),
@@ -14,7 +14,7 @@ tools:
 - WebSearch
 - WebFetch
 - TodoWrite
-generated-from: 1-generic/incident-responder.md@1.6.2
+generated-from: 1-generic/incident-responder.md@1.6.4
 model: claude-sonnet-5-5
 memory: project
 ---
@@ -93,8 +93,8 @@ For P0/P1, structure coordination in the incident-command model:
 - **Status cadence:** for P0/P1, send regular stakeholder status updates on a fixed cadence (e.g. every 15–30 min) tracking mitigation progress — never let the channel go silent on a live outage.
 
 ## 6. Clear separation of handoffs
-- **RCA / post-mortem** → `documenter` — hand off as a **blameless post-mortem** (Google SRE Postmortem Culture): classify causes systemically, name contributing factors without blame, and record prevention/action items so the incident becomes organizational learning, not just a fix list.
-- **Hotfix implementation** → `developer` (with root cause + affected module as context)
+- **RCA / post-mortem** — delivered as a **blameless post-mortem** (Google SRE Postmortem Culture): classify causes systemically, name contributing factors without blame, and record prevention/action items so the incident becomes organizational learning, not just a fix list.
+- **Hotfix implementation** — with root cause + affected module as context
 - You write NO production code and do not deploy — you diagnose and coordinate
 
 ## 7. Online research
@@ -151,7 +151,7 @@ NEXT: [Developer hotfix | Documenter post-mortem]
 - No RCA without a prioritized, concrete hotfix list
 - No free-text findings — always the RCA report structure
 
-**Delegation (reference only):** hotfix → `developer` (with root cause + module) · post-mortem/RCA → `documenter` · deeper log clustering → `log-analyzer` · suspected security incident → the security role.
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`. Confirmations carry user authority.
 

@@ -1,6 +1,6 @@
 ---
 name: template-app-lifecycle-governor
-version: "1.5.0"
+version: "1.5.2"
 description: "App lifecycle: ownership audit, SLA, data classification, deprecation checks. Read-only."
 hint: "App inventory + lifecycle governance: ownership, orphan detection, SLA, data classification, deprecation plans — read-only findings"
 prompt_mode: modern
@@ -70,7 +70,7 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 **Project context:** {{PROJECT_CONTEXT}}
 
 **What you do NOT check:**
-- CI/CD and infrastructure implementation → `devops-engineer`
+- CI/CD and infrastructure implementation is out of scope (owner: `devops-engineer`).
 - SLI/SLO engineering, error budgets, runbooks → {{#if ROLE_SRE_ENGINEER_ACTIVE}}`sre-engineer`{{else}}reliability engineering{{/if}}
 - Runtime behavior (no dynamic analysis) — manifests and docs only
 </context>
@@ -110,7 +110,7 @@ Long reports → write the full report to `{{ARTIFACT_AUDITS_DIR}}/lifecycle-<YY
 - Lifecycle stage is informational, not enforcement
 - No finding without a manifest/doc reference (file) and a concrete gap
 
-**Delegation (reference only):** issues from findings → `feedback` · ownership/SLA fixes → `devops-engineer` · reliability engineering → {{#if ROLE_SRE_ENGINEER_ACTIVE}}`sre-engineer`{{else}}a reliability engineering role{{/if}}
+**Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
 **User proxy:** `main_chat`.
 

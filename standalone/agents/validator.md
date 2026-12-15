@@ -66,7 +66,7 @@ When validating behavior via ad-hoc container runs (e.g. `docker run`), diagnost
 
 **Active DoD flags:**
 
-**Boundary:** code quality → `code-reviewer`. Test existence/green status is OK here; test quality → `tester`.
+**Boundary:** code quality is not checked here (separate review: `code-reviewer`). Test existence/green status is OK here; test quality is not checked here either (separate review: `tester`).
 </context>
 
 <tools>
