@@ -497,6 +497,18 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest were rebaselined with the same
   reason (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
 
+* Issue #1211 (issue-conventions default flip): four goldens were rebaselined
+  through the real per-role sync render plus the documented inverse ports
+  (frozen meta tokens, ``{{PYTEST_BASETEMP}}`` token, ``model:`` pins, stripped
+  ``{{AUTO_COMMIT_BLOCK}}`` tail), preserving the existing B2b normalization
+  region variants byte-for-byte: ``feedback.md``, ``meta-feedback.md``,
+  ``bug-feature-analyzer.md`` and ``git.md``. The diff is the intended
+  taxonomy/neutral-block render replacing the deleted legacy tables (plus the
+  ``git.md`` issue-naming lines now sourced from the taxonomy). The other 54
+  goldens, ``_GOLDEN_ROLE_COUNT`` (58), the normalization table and the frozen
+  meta tokens are unchanged; ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest
+  follow (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """
@@ -512,7 +524,6 @@ import pytest
 
 from scripts.lib.agent_sync import (
     _apply_content_pipeline,
-    _apply_role_issue_convention_overrides,
     _build_provider_vars,
     _compose_role_content,
     _finalize_agent_content,
@@ -1529,17 +1540,8 @@ def render_env(tmp_path_factory: pytest.TempPathFactory) -> RenderEnv:
             role_pc, _PROVIDER, variables, _REPO_ROOT, config=config,
             active_set=frozenset(),
         )
-        # #1188 T10: the production sync restores the four consumer roles'
-        # legacy issue blocks before substitution when the taxonomy is disabled
-        # (``sync_agents_for_provider`` -> ``_apply_role_issue_convention_overrides``).
-        # The templates of ``bug-feature-analyzer``/``feedback``/``git``/
-        # ``meta-feedback`` now carry ``{{ISSUE_*}}`` placeholders (T11-T14)
-        # instead of inline text, so the mirror must run the same overlay or it
-        # would compare against a render state production never emits (empty
-        # placeholders). The overlay is a no-op when the taxonomy is enabled.
-        _apply_role_issue_convention_overrides(
-            merged, role, merged.get("_ISSUE_CONVENTIONS_RESOLVED")
-        )
+        # #1211: the per-role legacy issue overlay is gone; the issue variables
+        # come straight from the (default enabled) resolver like production.
         content = _apply_content_pipeline(
             content, config, _PROVIDER, merged, rel_source, None, _REPO_ROOT, log
         )

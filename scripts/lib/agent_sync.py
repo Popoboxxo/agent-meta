@@ -205,65 +205,6 @@ def _apply_role_auto_commit_overrides(
     return render_bash
 
 
-def _split_git_issue_naming_block(block):
-    """Split the rendered GIT_ISSUE_NAMING_BLOCK into its three lines.
-
-    Returns None unless the block is exactly the three lines emitted by
-    conventions._render_git_issue_naming (prefix-checked), so a project
-    override keeps rendering while the default stays byte-identical.
-    """
-    if not block:
-        return None
-    lines = block.split("\n")
-    if len(lines) != 3:
-        return None
-    title, labels, closing = lines
-    if not title.startswith("**Issue-Titel-Format:** "):
-        return None
-    if not labels.startswith("**Labels:** "):
-        return None
-    if not closing.startswith("**Closing-Keywords:** "):
-        return None
-    return {
-        "ISSUE_TITLE_FORMAT": title,
-        "ISSUE_LABEL_MAP": labels,
-        "ISSUE_CLOSING_KEYWORDS": closing,
-    }
-
-
-def _apply_role_issue_convention_overrides(
-    merged_vars: dict, role: str, resolved,
-) -> None:
-    """T10 (AC-6/AC-9): restore the role's legacy issue blocks when disabled.
-
-    In disabled mode the global six issue variables are the neutral legacy
-    block. This overlay replaces them for exactly the four consumer roles with
-    their own frozen text (K-1), keeping the rendered output byte-identical.
-
-    For ``git`` the already-rendered ``GIT_ISSUE_NAMING_BLOCK`` wins over the
-    frozen constants when it is splittable: the frozen text must not hide a
-    project's ``conventions.issues.*`` override (scenario 39), while the
-    default render stays byte-identical (its three lines equal the constants).
-
-    In enabled mode the global render is already taxonomy-based and identical
-    for every role, so this is a no-op.
-    """
-    if resolved is None or getattr(resolved, "enabled", False):
-        return
-    from .issue_conventions import LEGACY_ROLE_BLOCKS
-
-    legacy = LEGACY_ROLE_BLOCKS.get(role)
-    if legacy:
-        if role == "git":
-            legacy = dict(legacy)
-            split = _split_git_issue_naming_block(
-                merged_vars.get("GIT_ISSUE_NAMING_BLOCK"))
-            if split:
-                legacy.update(split)
-            legacy["ISSUE_TAXONOMY_TABLE"] = ""
-        merged_vars.update(legacy)
-
-
 def resolve_mcp_tools_for_role(
     role: str,
     config: dict,
@@ -2477,11 +2418,6 @@ def sync_agents_for_provider(agent_meta_root: Path, project_root: Path, config: 
             config=config, provider=provider, provider_capabilities=pc,
             log=log, guard_off_logged=guard_off_logged,
         )
-        # T10 (AC-6/AC-9): disabled mode restores this role's legacy issue
-        # blocks. Runs before _apply_content_pipeline and is a no-op when the
-        # taxonomy is enabled (global render is role-independent).
-        _apply_role_issue_convention_overrides(
-            merged_vars, role, variables.get("_ISSUE_CONVENTIONS_RESOLVED"))
         content = _apply_content_pipeline(
             content, config, provider, merged_vars, rel_source,
             platform_vars, agent_meta_root, log,

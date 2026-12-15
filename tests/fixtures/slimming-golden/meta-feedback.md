@@ -47,10 +47,31 @@ Other new capability?                               → feat
 Per type: description, problem, motivation, proposed solution, affected areas, acceptance criteria.
 
 ## 4. Issue labels (per agent-meta conventions)
-
-- `bug`, `enhancement`, `improvement`, `documentation`, `design`, `feature-request`
-- Platform label if platform-specific
-- Severity: P0-P3 (as in the `bug-feature-analyzer` matrix)
+| Axis | Value | Label | Color | Description |
+|------|-------|-------|-------|-------------|
+| priority | `P0` | `priority/p0` | `b60205` | Hotfix — production broken |
+| priority | `P1` | `priority/p1` | `d93f0b` | Next release |
+| priority | `P2` | `priority/p2` | `fbca04` | Planned |
+| priority | `P3` | `priority/p3` | `0e8a16` | Maybe |
+| type | `bug` | `type/bug` | `d73a4a` | Reproducible misbehaviour |
+| type | `documentation` | `type/documentation` | `0075ca` | Docs missing, outdated or confusing |
+| type | `feature` | `type/feature` | `0e8a16` | New capability |
+| type | `improvement` | `type/improvement` | `a2eeef` | Improve an existing capability |
+| type | `maintenance` | `type/maintenance` | `fef2c0` | Chore / tech debt |
+| type | `question` | `type/question` | `d876e3` | Needs clarification |
+| type | `security` | `type/security` | `b60205` | Security-relevant |
+- `chore` → `maintenance`
+- `docs` → `documentation`
+- `feat` → `feature`
+- `fix` → `bug`
+- `perf` → `improvement`
+- `refactor` → `improvement`
+- `test` → `maintenance`
+- Apply exactly one value per single-cardinality axis per issue.
+- Missing label on create: `warn-and-omit` (warn-and-omit | create | fail).
+- Missing label on create — active mode: `warn-and-omit`.
+- If a label is missing: warn and omit that label; the issue is still created.
+- Modes: `warn-and-omit` (default, omit and warn) | `create` (sync the labels first) | `fail` (abort).
 
 ## 5. Create issue
 

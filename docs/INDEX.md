@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-15 — 624 Dateien unter `docs/`, davon 564 Markdown-Dateien.
+- Stand: 2026-12-15 — 625 Dateien unter `docs/`, davon 565 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -16,6 +16,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [CI_GATES.md](CI_GATES.md) | CI Workflows and Approval Gates | — | 2026-12-13 |
 | [hook-latency-baseline.md](hook-latency-baseline.md) | Hook latency baseline (#1169) | — | 2026-11-20 |
 | [CODEBASE_OVERVIEW.md](CODEBASE_OVERVIEW.md) | CODEBASE_OVERVIEW — agent-meta | — | — |
+| [issue-labels.md](issue-labels.md) | Issue labels — agent-meta (generiert von `sync.py`) | — | — |
 | [RELEASE_GATES.md](RELEASE_GATES.md) | Mechanized Pre-Release Gates | — | — |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | Anforderungen — agent-meta | — | — |
 | [agent-mindmap.md](agent-mindmap.md) | Agenten-Übersicht | — | — |

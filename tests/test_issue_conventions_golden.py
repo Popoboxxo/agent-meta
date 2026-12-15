@@ -1,10 +1,17 @@
-"""Golden byte-identity for disabled-mode role text (Issue #1188, T10).
+"""Rendered issue-block contract after the #1211 default flip.
 
-Since T11-T14 the four templates only carry ``{{ISSUE_*}}`` placeholders, so
-byte identity is no longer provable by template substrings. Instead the real
-production path is rendered (``build_variables`` → per-role overlay →
-``substitute`` → ``strip_inactive_conditional_blocks``) and each role's frozen
-pre-change fragment must appear exactly once, byte-for-byte.
+The four issue-creating templates carry only ``{{ISSUE_*}}`` placeholders
+(#1188 T11-T14). With the default flip (#1211 AC-1..AC-3):
+
+* the default (section absent, or ``enabled: true``) renders the resolved
+  taxonomy and never any frozen legacy table;
+* an explicit ``enabled: false`` renders neutral empty issue variables — no
+  legacy tables, no unresolved ``{{ISSUE_*}}`` placeholder, no crash;
+* neither a template nor a code constant still carries the legacy tables.
+
+The real production path is rendered (``build_variables`` → ``substitute`` →
+``strip_inactive_conditional_blocks``); ``agent_sync`` has no role overlay
+anymore.
 
 Run: python -m pytest tests/test_issue_conventions_golden.py -q
 """
@@ -17,9 +24,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib import agent_sync  # noqa: E402
+from lib import issue_conventions  # noqa: E402
 from lib.config import build_variables  # noqa: E402
 from lib.issue_conventions import (  # noqa: E402
-    LEGACY_ROLE_BLOCKS,
     ResolvedTaxonomy,
     render_issue_variables,
     resolve_issue_conventions,
@@ -36,15 +43,19 @@ ISSUE_VARS = (
     "ISSUE_TRIAGE_LABELS",
     "ISSUE_TAXONOMY_ENABLED",
 )
+NEUTRAL_DISABLED = {
+    "ISSUE_TAXONOMY_TABLE": "",
+    "ISSUE_LABEL_MAP": "",
+    "ISSUE_TITLE_FORMAT": "",
+    "ISSUE_CLOSING_KEYWORDS": "",
+    "ISSUE_TRIAGE_LABELS": "",
+    "ISSUE_TAXONOMY_ENABLED": "false",
+}
 
 
 def _template(role: str) -> str:
     return (REPO_ROOT / "agents" / "1-generic" / f"{role}.md").read_text(
         encoding="utf-8")
-
-
-def _disabled_resolved() -> ResolvedTaxonomy:
-    return ResolvedTaxonomy(enabled=False)
 
 
 def _enabled_resolved() -> ResolvedTaxonomy:
@@ -54,161 +65,148 @@ def _enabled_resolved() -> ResolvedTaxonomy:
 
 
 # ---------------------------------------------------------------------------
-# Frozen pre-change fragments (literal copies, NOT imported from LEGACY_ROLE_BLOCKS)
+# Frozen legacy fragments as absence pins (literal copies, not code constants)
 # ---------------------------------------------------------------------------
 
-FEEDBACK_FRAGMENT = (
-    "## 3. Type matrix\n"
-    "\n"
-    "| Type | Title prefix | Label(s) | When |\n"
-    "|------|--------------|----------|------|\n"
-    "| `bug` | `fix:` | `bug` | Reproducible misbehavior |\n"
-    "| `feat` | `feat:` | `enhancement` | New capability / feature |\n"
-    "| `improvement` | `improvement:` | `improvement` | Improve existing function |\n"
-    "| `docs` | `docs:` | `documentation` | Doc gap or outdated |\n"
-    "| `security` | `security:` | `security` | Security-relevant problem |\n"
-    "| `question` | `question:` | `question` | Need for clarification |\n"
-)
+LEGACY_FRAGMENTS = {
+    "feedback": (
+        "| Type | Title prefix | Label(s) | When |\n"
+        "|------|--------------|----------|------|\n"
+        "| `bug` | `fix:` | `bug` | Reproducible misbehavior |\n"
+        "| `feat` | `feat:` | `enhancement` | New capability / feature |\n"
+        "| `improvement` | `improvement:` | `improvement` | Improve existing function |\n"
+        "| `docs` | `docs:` | `documentation` | Doc gap or outdated |\n"
+        "| `security` | `security:` | `security` | Security-relevant problem |\n"
+        "| `question` | `question:` | `question` | Need for clarification |\n"
+    ),
+    "meta-feedback": (
+        "## 4. Issue labels (per agent-meta conventions)\n"
+        "\n"
+        "- `bug`, `enhancement`, `improvement`, `documentation`, `design`, `feature-request`\n"
+        "- Platform label if platform-specific\n"
+        "- Severity: P0-P3 (as in the `bug-feature-analyzer` matrix)\n"
+    ),
+    "bug-feature-analyzer": (
+        "**Label schema:** apply triage labels consistently: `triage` (awaiting triage), "
+        "`needs-info` (follow-up outstanding), `bug` / `feature` (confirmed classification).\n"
+        "\n"
+        "**Priority rating:**\n"
+        "\n"
+        "| Criterion | P0 | P1 | P2 | P3 |\n"
+        "|-----------|----|----|----|----|\n"
+        "| BUG | Data-loss, security | Feature broken | Cosmetic | Typos |\n"
+        "| FEATURE | \u2014 | Blocks others | Important | Nice-to-have |\n"
+        "| USER-ERROR | \u2014 | Frequent | Occasional | One-off |\n"
+    ),
+    "git": (
+        "**Issue conventions:**\n"
+        "\n"
+        "**Issue-Titel-Format:** `<type>: <description>` \u2014 Types: `feat`, `fix`, "
+        "`docs`, `chore`, `refactor`, `test`, `perf` (identisch zum "
+        "Commit-Type-Vokabular, siehe `commit-conventions.md`).\n"
+        "**Labels:** exactly one label per issue type from the project's label "
+        "taxonomy.\n"
+        "**Closing-Keywords:** `Fixes #123`, `Closes #123`, `Resolves #123` im PR/Commit.\n"
+    ),
+}
 
-META_FEEDBACK_FRAGMENT = (
-    "## 4. Issue labels (per agent-meta conventions)\n"
-    "\n"
-    "- `bug`, `enhancement`, `improvement`, `documentation`, `design`, `feature-request`\n"
-    "- Platform label if platform-specific\n"
-    "- Severity: P0-P3 (as in the `bug-feature-analyzer` matrix)\n"
-)
-
-BFA_FRAGMENT = (
-    "**Label schema:** apply triage labels consistently: `triage` (awaiting triage), "
-    "`needs-info` (follow-up outstanding), `bug` / `feature` (confirmed classification).\n"
-    "\n"
-    "**Priority rating:**\n"
-    "\n"
-    "| Criterion | P0 | P1 | P2 | P3 |\n"
-    "|-----------|----|----|----|----|\n"
-    "| BUG | Data-loss, security | Feature broken | Cosmetic | Typos |\n"
-    "| FEATURE | \u2014 | Blocks others | Important | Nice-to-have |\n"
-    "| USER-ERROR | \u2014 | Frequent | Occasional | One-off |\n"
-)
-
-GIT_FRAGMENT = (
-    "**Issue conventions:**\n"
-    "\n"
-    "**Issue-Titel-Format:** `<type>: <description>` \u2014 Types: `feat`, `fix`, "
-    "`docs`, `chore`, `refactor`, `test`, `perf` (identisch zum "
-    "Commit-Type-Vokabular, siehe `commit-conventions.md`).\n"
-    "**Labels:** exactly one label per issue type from the project's label "
-    "taxonomy.\n"
-    "**Closing-Keywords:** `Fixes #123`, `Closes #123`, `Resolves #123` im PR/Commit.\n"
-)
+_TAXONOMY_HEADER = "| Axis | Value | Label | Color | Description |"
 
 
-def _render_disabled(role: str) -> str:
-    """Render one role through the production path with ``issue-conventions`` off."""
-    variables, _warnings = build_variables({}, REPO_ROOT)
-    agent_sync._apply_role_issue_convention_overrides(
-        variables, role, variables.get("_ISSUE_CONVENTIONS_RESOLVED"))
+def _render(role: str, config: dict) -> tuple[str, dict]:
+    """Render one role through the production path with the given config."""
+    variables, _warnings = build_variables(config, REPO_ROOT)
     text = substitute(_template(role), variables, f"{role}.md", SyncLog())
-    return strip_inactive_conditional_blocks(text, variables)
+    return strip_inactive_conditional_blocks(text, variables), variables
 
 
 # ---------------------------------------------------------------------------
-# Golden fragments appear byte-identically exactly once when disabled
+# AC-3: no legacy fragment in a template, a code constant or a default render
 # ---------------------------------------------------------------------------
 
-def test_feedback_block_byte_identical_when_disabled():
-    rendered = _render_disabled("feedback")
-    assert rendered.count(FEEDBACK_FRAGMENT) == 1
-
-
-def test_meta_feedback_block_byte_identical_when_disabled():
-    rendered = _render_disabled("meta-feedback")
-    assert rendered.count(META_FEEDBACK_FRAGMENT) == 1
-
-
-def test_bug_feature_analyzer_block_byte_identical_when_disabled():
-    rendered = _render_disabled("bug-feature-analyzer")
-    assert rendered.count(BFA_FRAGMENT) == 1
-
-
-def test_git_issue_block_byte_identical_when_disabled():
-    rendered = _render_disabled("git")
-    assert rendered.count(GIT_FRAGMENT) == 1
-
-
-# ---------------------------------------------------------------------------
-# Overlay behaviour
-# ---------------------------------------------------------------------------
-
-def test_disabled_overlay_sets_exactly_the_role_legacy_fields():
+def test_templates_are_placeholder_only():
     for role in CONSUMER_ROLES:
-        merged = {name: "sentinel" for name in ISSUE_VARS}
-        agent_sync._apply_role_issue_convention_overrides(
-            merged, role, _disabled_resolved())
-        assert merged == LEGACY_ROLE_BLOCKS[role], role
+        source = _template(role)
+        assert LEGACY_FRAGMENTS[role] not in source, role
+        assert "{{ISSUE_TAXONOMY_TABLE}}" in source, role
 
 
-def test_disabled_overlay_leaves_other_roles_untouched():
-    merged = {name: "sentinel" for name in ISSUE_VARS}
-    agent_sync._apply_role_issue_convention_overrides(
-        merged, "developer", _disabled_resolved())
-    assert merged == {name: "sentinel" for name in ISSUE_VARS}
+def test_legacy_fragments_absent_from_code_constants():
+    source = issue_conventions.__file__
+    text = Path(source).read_text(encoding="utf-8")
+    legacy_constant = "LEGACY_" + "ROLE_BLOCKS"
+    legacy_prefix = "_" + "LEGACY_"
+    for marker in (
+        "| Type | Title prefix",
+        "**Priority rating:**",
+        "**Issue-Titel-Format:**",
+        legacy_constant,
+        legacy_prefix,
+    ):
+        assert marker not in text, marker
+    assert not hasattr(issue_conventions, legacy_constant)
+    for fragment in LEGACY_FRAGMENTS.values():
+        assert fragment not in text
 
 
-def test_git_overlay_keeps_custom_conventions_override():
-    custom = (
-        "**Issue-Titel-Format:** `[<type>] <description>` — Types: `feat` (custom).\n"
-        "**Labels:** `type: <type>` (Namespace-Label je Issue-Type).\n"
-        "**Closing-Keywords:** `Fixes #123` im PR/Commit."
-    )
-    merged = {name: "sentinel" for name in ISSUE_VARS}
-    merged["GIT_ISSUE_NAMING_BLOCK"] = custom
-    agent_sync._apply_role_issue_convention_overrides(
-        merged, "git", _disabled_resolved())
-    title, labels, closing = custom.split("\n")
-    assert merged["ISSUE_TITLE_FORMAT"] == title
-    assert merged["ISSUE_LABEL_MAP"] == labels
-    assert merged["ISSUE_CLOSING_KEYWORDS"] == closing
-    assert merged["ISSUE_TAXONOMY_TABLE"] == ""
-
-
-def test_git_overlay_falls_back_when_block_is_not_splittable():
-    merged = {name: "sentinel" for name in ISSUE_VARS}
-    merged["GIT_ISSUE_NAMING_BLOCK"] = "garbage"
-    agent_sync._apply_role_issue_convention_overrides(
-        merged, "git", _disabled_resolved())
-    for name, value in LEGACY_ROLE_BLOCKS["git"].items():
-        assert merged[name] == value, name
-
-
-def test_enabled_overlay_leaves_taxonomy_variables_untouched():
-    values = render_issue_variables(_enabled_resolved())
-    for role in CONSUMER_ROLES:
-        merged = dict(values)
-        agent_sync._apply_role_issue_convention_overrides(
-            merged, role, _enabled_resolved())
-        assert merged == values, role
-
-
-def test_enabled_blocks_are_role_independent():
-    resolved = _enabled_resolved()
-    tables = set()
-    for role in CONSUMER_ROLES:
-        merged = render_issue_variables(resolved)
-        agent_sync._apply_role_issue_convention_overrides(merged, role, resolved)
-        tables.add(merged["ISSUE_TAXONOMY_TABLE"])
-    assert len(tables) == 1
-    assert "| type |" in tables.pop()
-
-
-# ---------------------------------------------------------------------------
-# Call-site contract
-# ---------------------------------------------------------------------------
-
-def test_overlay_runs_after_auto_commit_overlay():
+def test_agent_sync_has_no_legacy_issue_overlay():
     source = Path(agent_sync.__file__).read_text(encoding="utf-8")
-    assert "def _apply_role_issue_convention_overrides(" in source
-    auto_call = source.index("render_bash = _apply_role_auto_commit_overrides(")
-    overlay_call = source.index(
-        "_apply_role_issue_convention_overrides(\n            merged_vars, role,")
-    assert auto_call < overlay_call
+    assert "_apply_role_issue_convention_overrides" not in source
+    assert "_split_git_issue_naming_block" not in source
+    assert ("LEGACY_" + "ROLE_BLOCKS") not in source
+
+
+# ---------------------------------------------------------------------------
+# Default (section absent) renders taxonomy, never legacy
+# ---------------------------------------------------------------------------
+
+def test_default_render_contains_taxonomy_and_no_legacy_fragment():
+    for role in CONSUMER_ROLES:
+        rendered, variables = _render(role, {})
+        assert variables["ISSUE_TAXONOMY_ENABLED"] == "true", role
+        assert LEGACY_FRAGMENTS[role] not in rendered, role
+        assert _TAXONOMY_HEADER in rendered, role
+        assert "{{ISSUE_" not in rendered, role
+
+
+def test_default_render_variables_are_enabled():
+    variables, _warnings = build_variables({}, REPO_ROOT)
+    assert variables["ISSUE_TAXONOMY_ENABLED"] == "true"
+    assert "| type |" in variables["ISSUE_TAXONOMY_TABLE"]
+    assert "`fix` \u2192 `bug`" in variables["ISSUE_LABEL_MAP"]
+    assert variables["ISSUE_TITLE_FORMAT"] == "{type}: {description}"
+
+
+# ---------------------------------------------------------------------------
+# AC-1: explicit opt-out renders neutral empty variables, no legacy, no crash
+# ---------------------------------------------------------------------------
+
+def test_disabled_render_is_neutral_without_legacy_or_placeholder_leak():
+    config = {"issue-conventions": {"enabled": False}}
+    for role in CONSUMER_ROLES:
+        rendered, variables = _render(role, config)
+        assert variables["ISSUE_TAXONOMY_ENABLED"] == "false", role
+        assert LEGACY_FRAGMENTS[role] not in rendered, role
+        assert _TAXONOMY_HEADER not in rendered, role
+        assert "{{ISSUE_" not in rendered, role
+
+
+def test_explicit_disabled_variables_are_neutral():
+    variables, _warnings = build_variables(
+        {"issue-conventions": {"enabled": False}}, REPO_ROOT)
+    for name in ISSUE_VARS:
+        assert variables[name] == NEUTRAL_DISABLED[name], name
+
+
+# ---------------------------------------------------------------------------
+# Variables are role-independent (no per-role overlay exists anymore)
+# ---------------------------------------------------------------------------
+
+def test_issue_variables_are_role_independent():
+    resolved = _enabled_resolved()
+    values = render_issue_variables(resolved)
+    assert values["ISSUE_TAXONOMY_ENABLED"] == "true"
+    assert "| type |" in values["ISSUE_TAXONOMY_TABLE"]
+    for role in CONSUMER_ROLES:
+        assert render_issue_variables(resolved) == values, role
+        assert _TAXONOMY_HEADER in values["ISSUE_TAXONOMY_TABLE"], role

@@ -1,4 +1,5 @@
-"""Role-block legacy constants, registration and renderers (Issue #1188, T9).
+"""Issue-block renderers, variable registration and placeholder-only templates
+(Issue #1188 T9; default flip and legacy removal #1211).
 
 Run: python -m pytest tests/test_issue_conventions_role_blocks.py -q
 """
@@ -15,8 +16,8 @@ from lib.consistency.placeholders import (  # noqa: E402
     _BUILTIN_VARS,
     _UNREGISTERED_BUILDER_RATCHET,
 )
+from lib import issue_conventions as issue_conventions_module  # noqa: E402
 from lib.issue_conventions import (  # noqa: E402
-    LEGACY_ROLE_BLOCKS,
     TRIAGE_LABELS,
     ResolvedTaxonomy,
     project_label,
@@ -52,17 +53,29 @@ def test_enabled_table_has_all_axes_and_values():
     assert "`type::bug`" in table
 
 
-def test_disabled_block_is_role_legacy():
-    blobs = {role: tuple(sorted(LEGACY_ROLE_BLOCKS[role].items()))
-             for role in ("feedback", "meta-feedback", "bug-feature-analyzer", "git")}
-    assert len(set(blobs.values())) == 4
-    assert "| Type | Title prefix" in LEGACY_ROLE_BLOCKS["feedback"]["ISSUE_TAXONOMY_TABLE"]
-    assert "design" in LEGACY_ROLE_BLOCKS["meta-feedback"]["ISSUE_LABEL_MAP"]
-    assert "**Priority rating:**" in (
-        LEGACY_ROLE_BLOCKS["bug-feature-analyzer"]["ISSUE_TAXONOMY_TABLE"])
-    assert "Issue-Titel-Format" in LEGACY_ROLE_BLOCKS["git"]["ISSUE_TITLE_FORMAT"]
-    for value in LEGACY_ROLE_BLOCKS["__default__"].values():
-        assert value == "" or value == "false"
+def test_disabled_block_is_neutral_empty():
+    """#1211: disabled mode renders neutral empty variables, no legacy tables."""
+    neutral = render_issue_variables(ResolvedTaxonomy())
+    assert neutral == {
+        "ISSUE_TAXONOMY_TABLE": "",
+        "ISSUE_LABEL_MAP": "",
+        "ISSUE_TITLE_FORMAT": "",
+        "ISSUE_CLOSING_KEYWORDS": "",
+        "ISSUE_TRIAGE_LABELS": "",
+        "ISSUE_TAXONOMY_ENABLED": "false",
+    }
+
+
+def test_legacy_role_blocks_constant_removed():
+    """#1211 AC-2: the legacy constants no longer exist in the module."""
+    assert not hasattr(
+        issue_conventions_module, "LEGACY_" + "ROLE_BLOCKS")
+    assert not hasattr(issue_conventions_module, "_legacy")
+    prefix = "_" + "LEGACY_"
+    assert not [
+        name for name in vars(issue_conventions_module)
+        if name.startswith(prefix) or name == "_ISSUE_VARIABLES"
+    ]
 
 
 def test_new_vars_registered():
@@ -71,11 +84,24 @@ def test_new_vars_registered():
         assert name not in _UNREGISTERED_BUILDER_RATCHET, name
 
 
-def test_build_variables_with_empty_config_does_not_raise():
+def test_build_variables_with_empty_config_uses_default_enabled():
     variables, _warnings = build_variables({}, REPO_ROOT)
     for name in NEW_VARS:
         assert name in variables, name
+    assert variables["ISSUE_TAXONOMY_ENABLED"] == "true"
+    assert "| type |" in variables["ISSUE_TAXONOMY_TABLE"]
+    assert variables["ISSUE_LANGUAGE"] == "english"
+
+
+def test_build_variables_with_explicit_disabled_is_neutral():
+    variables, _warnings = build_variables(
+        {"issue-conventions": {"enabled": False}}, REPO_ROOT)
+    for name in NEW_VARS:
+        assert name in variables, name
     assert variables["ISSUE_TAXONOMY_ENABLED"] == "false"
+    for name in NEW_VARS:
+        if name != "ISSUE_TAXONOMY_ENABLED":
+            assert variables[name] == "", name
     assert variables["ISSUE_LANGUAGE"] == "english"
 
 
@@ -98,8 +124,14 @@ def test_triage_labels_are_not_in_desired_set():
 
 
 def test_render_issue_variables_disabled_is_neutral():
-    assert render_issue_variables(ResolvedTaxonomy()) == (
-        LEGACY_ROLE_BLOCKS["__default__"])
+    assert render_issue_variables(ResolvedTaxonomy()) == {
+        "ISSUE_TAXONOMY_TABLE": "",
+        "ISSUE_LABEL_MAP": "",
+        "ISSUE_TITLE_FORMAT": "",
+        "ISSUE_CLOSING_KEYWORDS": "",
+        "ISSUE_TRIAGE_LABELS": "",
+        "ISSUE_TAXONOMY_ENABLED": "false",
+    }
 
 
 def test_label_map_renderer_contains_mapping():
@@ -177,7 +209,7 @@ def test_bfa_has_no_triage_literal():
     """Scope is the <context> block: line 26's `needs-info` workflow prose stays.
 
     Decision: that prose line is out of scope because rewriting it would change
-    the disabled-mode output and break AC-9 byte identity.
+    the rendered context block; the label guidance itself comes from the placeholder.
     """
     block = _context_block(_template("bug-feature-analyzer"))
     assert "`triage`" not in block

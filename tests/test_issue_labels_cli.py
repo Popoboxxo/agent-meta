@@ -622,12 +622,25 @@ def test_transport_policy_violation_exits_2_without_http(roots, monkeypatch, cap
 def test_disabled_section_is_silent_exit_0_without_http(roots, monkeypatch, capsys):
     agent_meta_root, project_root = roots
     _no_transport(monkeypatch)
-    ctx = _Ctx(config={"git": {"platform": "gitlab"}},
+    ctx = _Ctx(config={"issue-conventions": {"enabled": False},
+                       "git": {"platform": "gitlab"}},
                agent_meta_root=agent_meta_root, project_root=project_root)
 
     assert _run(ctx) == 0
     assert capsys.readouterr().out.strip() == (
         "issue-conventions disabled: nothing to do")
+
+
+def test_absent_section_defaults_to_enabled_without_http(
+        roots, monkeypatch, capsys):
+    """#1211 AC-1: a missing section is enabled and reaches the resolve phase."""
+    agent_meta_root, project_root = roots
+    _no_transport(monkeypatch)
+    ctx = _Ctx(config={"git": {"platform": "gitlab"}},
+               agent_meta_root=agent_meta_root, project_root=project_root)
+
+    assert _run(ctx) == 2
+    assert "Cannot determine the tracker repository" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------------------

@@ -480,3 +480,29 @@ unchanged; `intern-developer.md` and `orchestrator.md` were not touched (F-6).
 No assertion or whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
 `tests/test_project_context_injection_render.py` and the AC-T4 digest were
 rebaselined with the same reason.
+
+
+## Diff manifest — #1211 issue-conventions default flip rebaseline (2026-12-15)
+
+**Reason:** #1211 flips `issue-conventions.enabled` to `true` by default and
+deletes `LEGACY_ROLE_BLOCKS` and the per-role overlay. Four goldens were
+rebaselined through the real per-role sync render with the documented inverse
+ports (frozen meta tokens `1.2.0-beta.2` / `2026-09-13`, the
+`{{PYTEST_BASETEMP}}` token, the `model:` pin and the stripped
+`{{AUTO_COMMIT_BLOCK}}` tail); the existing B2b normalization-region variants
+were preserved byte-for-byte:
+
+- `feedback.md`: the legacy type matrix is replaced by the rendered taxonomy
+  table.
+- `meta-feedback.md`: the legacy label bullets are replaced by the taxonomy
+  table plus label map.
+- `bug-feature-analyzer.md`: the legacy triage/priority table is replaced by
+  the triage-labels line and the taxonomy table.
+- `git.md`: the legacy issue-naming block is replaced by the taxonomy table,
+  title format, label map and closing keywords.
+
+The other 54 goldens, `_GOLDEN_ROLE_COUNT` (58), the normalization table, the
+frozen meta tokens and the `model:` pins are unchanged. No assertion or
+whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were
+rebaselined with the same reason.

@@ -91,6 +91,14 @@ def test_inherit_uses_git_platform():
     assert select_adapter(adapters, "inherit", {"git": {"platform": "GitLab"}}).id == "gitlab"
 
 
+def test_inherit_without_git_platform_uses_schema_default_and_variables():
+    adapters = load_issue_adapters(REPO_ROOT, {})
+    assert select_adapter(adapters, "inherit", {}).id == "github"
+    assert select_adapter(
+        adapters, "inherit", {"variables": {"GIT_PLATFORM": "GitLab"}}
+    ).id == "gitlab"
+
+
 def test_explicit_adapter_wins_over_platform():
     adapters = load_issue_adapters(REPO_ROOT, {})
     assert select_adapter(adapters, "github", {"git": {"platform": "GitLab"}}).id == "github"

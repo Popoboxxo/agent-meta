@@ -474,6 +474,25 @@ def load_issue_adapters(agent_meta_root: Path, config: Optional[dict] = None) ->
     return adapters
 
 
+def _configured_platform(config: Optional[dict]) -> str:
+    """Resolve the platform used by ``adapter: inherit``.
+
+    Mirrors the canonical ``GIT_PLATFORM`` resolution (explicit
+    ``variables.GIT_PLATFORM`` > ``git.platform`` > schema default ``GitHub``)
+    so a project without a ``git`` section — the common case since #1211 —
+    still resolves an adapter instead of failing the whole sync.
+    """
+    config = config or {}
+    variables = config.get("variables")
+    platform = variables.get("GIT_PLATFORM") if isinstance(variables, dict) else None
+    if not platform:
+        git_section = config.get("git")
+        platform = (
+            git_section.get("platform") if isinstance(git_section, dict) else None
+        )
+    return str(platform or "GitHub").strip()
+
+
 def _alias_target(adapters: dict, platform: str) -> str:
     """Resolve a platform name through the ``aliases`` data (K-3)."""
     lowered = platform.strip().lower()
@@ -500,8 +519,8 @@ def select_adapter(adapters: dict, configured: str, config: Optional[dict] = Non
     # targets already resolve to lower case).
     by_id = {str(key).lower(): value for key, value in adapters.items()}
     if not name or name == "inherit":
-        platform = ((config or {}).get("git") or {}).get("platform") or ""
-        candidate = str(platform).strip().lower()
+        platform = _configured_platform(config)
+        candidate = platform.lower()
         alias = _alias_target(adapters, candidate)
         if alias:
             candidate = alias

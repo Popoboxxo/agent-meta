@@ -94,6 +94,34 @@ def test_off_writes_nothing(project):
     assert not (project / ".github").exists()
 
 
+def test_sync_stage_default_enabled_creates_templates(project):
+    """#1211: the template stage uses the enabled default when the section is absent."""
+    from lib import cli_commands
+
+    config = {
+        "variables": {"GIT_PLATFORM": "GitHub"},
+        "issue-conventions": {"templates": {"mode": "scaffold"}},
+    }
+    cli_commands._sync_issue_templates(
+        REPO_ROOT, project, config, dry_run=False, log=SyncLog())
+
+    assert (project / GITHUB_REL).is_file()
+
+
+def test_sync_stage_skips_explicit_opt_out(project):
+    from lib import cli_commands
+
+    config = {
+        "issue-conventions": {
+            "enabled": False, "templates": {"mode": "scaffold"},
+        },
+    }
+    cli_commands._sync_issue_templates(
+        REPO_ROOT, project, config, dry_run=False, log=SyncLog())
+
+    assert not (project / GITHUB_REL).exists()
+
+
 def test_scaffold_creates_missing_only(project):
     handwritten = project / GITHUB_REL
     handwritten.parent.mkdir(parents=True)

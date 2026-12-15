@@ -340,7 +340,19 @@ def test_silent_when_disabled(framework, project):
 
     assert check_issue_labels(project, config) == []
     assert check_issue_labels(project, config, tracker=_Tracker([])) == []
-    assert check_issue_labels(project, {"git": {"platform": "gitlab"}}) == []
+    assert check_issue_labels(
+        project, {"issue-conventions": {"enabled": False},
+                  "git": {"platform": "gitlab"}}) == []
+
+
+def test_absent_section_defaults_to_enabled(framework, project):
+    """#1211 AC-1: a missing section activates the offline checks."""
+    _write_template(framework, "feedback",
+                    "{{ISSUE_TAXONOMY_TABLE}}\nHardcoded `type/bug`.\n")
+
+    findings = check_issue_labels(project, {"git": {"platform": "gitlab"}})
+
+    assert _TEMPLATE_LITERAL in _ids(findings)
 
 
 def test_offline_rules_never_call_transport(framework, project, monkeypatch):

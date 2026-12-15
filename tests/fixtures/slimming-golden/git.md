@@ -158,10 +158,33 @@ Report the candidates (local + remote) to the user.
 **Version everything that ships:** prompts, templates and config artifacts follow the same VCS discipline as code — SemVer, changelog, stored alongside the code they drive. Ship, test and roll back a model+prompt/template pair as one unit for reproducible behavior.
 
 **Issue conventions:**
+| Axis | Value | Label | Color | Description |
+|------|-------|-------|-------|-------------|
+| priority | `P0` | `priority/p0` | `b60205` | Hotfix — production broken |
+| priority | `P1` | `priority/p1` | `d93f0b` | Next release |
+| priority | `P2` | `priority/p2` | `fbca04` | Planned |
+| priority | `P3` | `priority/p3` | `0e8a16` | Maybe |
+| type | `bug` | `type/bug` | `d73a4a` | Reproducible misbehaviour |
+| type | `documentation` | `type/documentation` | `0075ca` | Docs missing, outdated or confusing |
+| type | `feature` | `type/feature` | `0e8a16` | New capability |
+| type | `improvement` | `type/improvement` | `a2eeef` | Improve an existing capability |
+| type | `maintenance` | `type/maintenance` | `fef2c0` | Chore / tech debt |
+| type | `question` | `type/question` | `d876e3` | Needs clarification |
+| type | `security` | `type/security` | `b60205` | Security-relevant |
+{type}: {description}
+- `chore` → `maintenance`
+- `docs` → `documentation`
+- `feat` → `feature`
+- `fix` → `bug`
+- `perf` → `improvement`
+- `refactor` → `improvement`
+- `test` → `maintenance`
+- Apply exactly one value per single-cardinality axis per issue.
+- Missing label on create: `warn-and-omit` (warn-and-omit | create | fail).
+- Missing label on create — active mode: `warn-and-omit`.
+- If a label is missing: warn and omit that label; the issue is still created.
+- Modes: `warn-and-omit` (default, omit and warn) | `create` (sync the labels first) | `fail` (abort).
 
-**Issue-Titel-Format:** `<type>: <description>` — Types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` (identisch zum Commit-Type-Vokabular, siehe `commit-conventions.md`).
-**Labels:** exactly one label per issue type from the project's label taxonomy.
-**Closing-Keywords:** `Fixes #123`, `Closes #123`, `Resolves #123` im PR/Commit.
 </context>
 
 <tools>

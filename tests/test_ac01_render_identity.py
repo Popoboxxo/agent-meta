@@ -1562,6 +1562,24 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``1d2fbcd9..`` -> ``577c5879..``). ``AC01_EXCEPTIONS`` is NOT extended.
   Re-pin records intended output, not a test fix.
 
+- Issue #1211 (issue-conventions default flip): the default flip renders the
+  taxonomy into the four issue-creating roles and generates ``docs/issue-labels.md``
+  per project; the legacy role blocks are deleted. Exactly **54 of 1274 hashes
+  moved; 9 added** -- per provider (9): the four role renders
+  (``feedback``, ``meta-feedback``, ``bug-feature-analyzer``, ``git``), the
+  dependent ``.meta-config/generated-file-hashes.json`` and the newly generated
+  ``docs/issue-labels.md``. No rule, hook, ``AGENTS.md`` or
+  ``context-hashes.json`` changed. The manifest was regenerated with
+  ``scripts/rebaseline.py`` (``--steps ac01,digests``); the diff gate verified
+  exactly those 54 keys. Because ``hashes.json`` is the only ``ac01-baseline``
+  file, its AC-T4 digest in ``tests/test_opencode_v2_surface.py`` follows the
+  rebaselined tree (``_FIXTURE_TREES['ac01-baseline']`` re-pinned via
+  ``step_digests``: ``577c5879..`` -> ``0ffb46b9..``); ``slimming-golden`` was
+  rebaselined separately (four role goldens + README manifest;
+  ``a4fc0da9..`` -> ``4336485a..``); ``compact-golden`` unchanged.
+  ``AC01_EXCEPTIONS`` is NOT extended.
+  Re-pin records intended output, not a test fix.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

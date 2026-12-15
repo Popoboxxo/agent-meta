@@ -79,15 +79,21 @@ At most **one** escalation per issue. Still unclear afterwards → `UNCLEAR` to 
 | **UNCLEAR** | Needs-info follow-up (request missing fields) — no action until answered |
 | **NEEDS-INFO** | Follow-up sent to reporter; re-triage once the requested info arrives |
 
-**Label schema:** apply triage labels consistently: `triage` (awaiting triage), `needs-info` (follow-up outstanding), `bug` / `feature` (confirmed classification).
+apply triage labels consistently: `triage` (awaiting triage), `needs-info` (follow-up outstanding) — these are status labels, not part of the taxonomy.
 
-**Priority rating:**
-
-| Criterion | P0 | P1 | P2 | P3 |
-|-----------|----|----|----|----|
-| BUG | Data-loss, security | Feature broken | Cosmetic | Typos |
-| FEATURE | — | Blocks others | Important | Nice-to-have |
-| USER-ERROR | — | Frequent | Occasional | One-off |
+| Axis | Value | Label | Color | Description |
+|------|-------|-------|-------|-------------|
+| priority | `P0` | `priority/p0` | `b60205` | Hotfix — production broken |
+| priority | `P1` | `priority/p1` | `d93f0b` | Next release |
+| priority | `P2` | `priority/p2` | `fbca04` | Planned |
+| priority | `P3` | `priority/p3` | `0e8a16` | Maybe |
+| type | `bug` | `type/bug` | `d73a4a` | Reproducible misbehaviour |
+| type | `documentation` | `type/documentation` | `0075ca` | Docs missing, outdated or confusing |
+| type | `feature` | `type/feature` | `0e8a16` | New capability |
+| type | `improvement` | `type/improvement` | `a2eeef` | Improve an existing capability |
+| type | `maintenance` | `type/maintenance` | `fef2c0` | Chore / tech debt |
+| type | `question` | `type/question` | `d876e3` | Needs clarification |
+| type | `security` | `type/security` | `b60205` | Security-relevant |
 </context>
 
 <tools>
