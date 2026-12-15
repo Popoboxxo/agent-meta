@@ -763,10 +763,10 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
 </div>
 <div id="toast-container"></div>
 <div id="modal-overlay" hidden>
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
     <div class="modal-header">
       <h2 id="modal-title">Title</h2>
-      <button class="modal-close" id="modal-close">&times;</button>
+      <button class="modal-close" id="modal-close" aria-label="Close dialog">&times;</button>
     </div>
     <div class="modal-body" id="modal-body"></div>
     <div class="modal-footer" id="modal-footer"></div>
@@ -818,7 +818,20 @@ function toast(message, type = "info", duration = 3500) {
 /* =========================================================================
  * Modal overlay
  * ========================================================================= */
+let modalReturnFocus = null;
+
+function modalFocusables() {
+  const dialog = document.querySelector("#modal-overlay .modal");
+  if (!dialog) return [];
+  return Array.from(dialog.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )).filter((node) => node.getClientRects().length > 0);
+}
+
 function showModal(title, body, footer = []) {
+  const overlay = document.getElementById("modal-overlay");
+  const wasHidden = overlay.hidden;
+  if (wasHidden) modalReturnFocus = document.activeElement;
   document.getElementById("modal-title").textContent = title;
   const bodyEl = document.getElementById("modal-body");
   // Reset previous content via replaceChildren (no innerHTML, no XSS).
@@ -832,9 +845,48 @@ function showModal(title, body, footer = []) {
   const footerEl = document.getElementById("modal-footer");
   footerEl.replaceChildren();
   for (const f of footer) footerEl.appendChild(f);
-  document.getElementById("modal-overlay").hidden = false;
+  overlay.hidden = false;
+  const focusables = modalFocusables();
+  if (focusables.length > 0) focusables[0].focus();
+  else overlay.querySelector(".modal").focus();
 }
-function hideModal() { document.getElementById("modal-overlay").hidden = true; }
+function hideModal() {
+  const overlay = document.getElementById("modal-overlay");
+  if (overlay.hidden) return;
+  overlay.hidden = true;
+  const target = modalReturnFocus;
+  modalReturnFocus = null;
+  if (target && typeof target.focus === "function" && document.contains(target)) target.focus();
+}
+document.addEventListener("keydown", (ev) => {
+  const overlay = document.getElementById("modal-overlay");
+  if (overlay.hidden) return;
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    hideModal();
+    return;
+  }
+  if (ev.key === "Tab") {
+    const focusables = modalFocusables();
+    if (focusables.length === 0) {
+      ev.preventDefault();
+      overlay.querySelector(".modal").focus();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (ev.shiftKey) {
+      if (active === first || active === overlay.querySelector(".modal") || !overlay.contains(active)) {
+        ev.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !overlay.contains(active)) {
+      ev.preventDefault();
+      first.focus();
+    }
+  }
+});
 
 // Shared destructive-action confirmation (Task 17/18 of the admin-ui
 // consistency plan): replaces native confirm() dialogs, which break out of
@@ -1253,11 +1305,18 @@ function applyReadOnlyLock(hash, container) {
 /* ── Shared Toggle Component ────────────────────────────────────── */
 function makeToggle(ignored, onChange, readonly = false) {
    let isIgnored = ignored;
-   const w = el("div", { style: "display:flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; font-size: 11px; user-select: none;" });
-   const btnIgnore = el("div", { style: `padding: 4px 12px; transition: all 0.2s; ${readonly ? "opacity:0.8; cursor:not-allowed;" : "cursor:pointer;"} ${isIgnored ? "background: #2563eb; color: white; font-weight:bold;" : "background: var(--bg-card); color: var(--text-muted);"}` }, ["IGNORED"]);
-   const btnTrack = el("div", { style: `padding: 4px 12px; transition: all 0.2s; ${readonly ? "opacity:0.8; cursor:not-allowed;" : "cursor:pointer;"} ${!isIgnored ? "background: var(--accent-yellow); color: white; font-weight:bold;" : "background: var(--bg-card); color: var(--text-muted);"}` }, ["TRACKED"]);
+   const w = el("div", { role: "group", style: "display:flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; font-size: 11px; user-select: none;" });
+   const mkBtn = (label) => {
+     const btn = el("button", { type: "button", style: `padding: 4px 12px; border: 0; font: inherit; transition: all 0.2s; ${readonly ? "opacity:0.8; cursor:not-allowed;" : "cursor:pointer;"}` }, [label]);
+     if (readonly) btn.disabled = true;
+     return btn;
+   };
+   const btnIgnore = mkBtn("IGNORED");
+   const btnTrack = mkBtn("TRACKED");
    
    const setUI = (val) => {
+       btnIgnore.setAttribute("aria-pressed", val ? "true" : "false");
+       btnTrack.setAttribute("aria-pressed", val ? "false" : "true");
        btnIgnore.style.background = val ? "#2563eb" : "var(--bg-card)";
        btnIgnore.style.color = val ? "white" : "var(--text-muted)";
        btnIgnore.style.fontWeight = val ? "bold" : "normal";
@@ -1268,9 +1327,10 @@ function makeToggle(ignored, onChange, readonly = false) {
    };
 
    if (!readonly) {
-       btnIgnore.onclick = () => { if(!isIgnored) { isIgnored = true; setUI(true); if(onChange) onChange(true); } };
-       btnTrack.onclick = () => { if(isIgnored) { isIgnored = false; setUI(false); if(onChange) onChange(false); } };
+       btnIgnore.addEventListener("click", () => { if(!isIgnored) { isIgnored = true; setUI(true); if(onChange) onChange(true); } });
+       btnTrack.addEventListener("click", () => { if(isIgnored) { isIgnored = false; setUI(false); if(onChange) onChange(false); } });
    }
+   setUI(isIgnored);
    
    w.appendChild(btnIgnore);
    w.appendChild(btnTrack);
@@ -1432,18 +1492,25 @@ function labelize(key) {
  * Delegation Canvas (Phase 3)
  * ========================================================================= */
 class DelegationCanvas {
-  constructor(canvas, roles) {
+  constructor(canvas, roles, a11yContainer = null) {
+    if (DelegationCanvas._active) DelegationCanvas._active.destroy();
+    DelegationCanvas._active = this;
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
+    this.a11y = a11yContainer;
     this.nodes = new Map();
     this.edges = [];
     this.dragging = null;
     this.linkSource = null;
     this.pan = { x: 0, y: 0 };
     this.scale = 1;
+    this._winMove = null;
+    this._winUp = null;
+    this._winKey = null;
     this.layout(roles || []);
     this._bind();
     this._render();
+    this._renderA11y();
   }
   layout(roles) {
     this.nodes.clear();
@@ -1466,6 +1533,7 @@ class DelegationCanvas {
   setEdges(edges) {
     this.edges = edges.filter(e => this.nodes.has(e.from) && this.nodes.has(e.to));
     this._render();
+    this._renderA11y();
   }
   addEdge(from, to) {
     if (from === to) return;
@@ -1477,6 +1545,7 @@ class DelegationCanvas {
       return;
     }
     this._render();
+    this._renderA11y();
   }
   hasCycle() {
     const adj = new Map();
@@ -1511,7 +1580,10 @@ class DelegationCanvas {
         else this.dragging = { node: hit, dx: p.x - hit.x, dy: p.y - hit.y };
       }
     });
-    this.canvas.addEventListener("mousemove", (ev) => {
+    // Window-level move/up listeners ensure a drag always ends even when the
+    // pointer leaves the canvas (no sticky drag state).
+    this._winMove = (ev) => {
+      if (!this.dragging && !this.linkSource) return;
       mouse = this._localPoint(ev);
       if (this.dragging) {
         this.dragging.node.x = mouse.x - this.dragging.dx;
@@ -1520,8 +1592,9 @@ class DelegationCanvas {
       } else if (this.linkSource) {
         this._render(mouse);
       }
-    });
-    this.canvas.addEventListener("mouseup", (ev) => {
+    };
+    this._winUp = (ev) => {
+      if (!this.dragging && !this.linkSource) return;
       const p = this._localPoint(ev);
       if (this.linkSource) {
         const hit = this._hit(p);
@@ -1529,10 +1602,90 @@ class DelegationCanvas {
           this.addEdge(this.linkSource.name, hit.name);
         }
         this.linkSource = null;
+        this._renderA11y();
       }
       this.dragging = null;
       this._render();
+    };
+    this._winKey = (ev) => {
+      if (ev.key === "Escape" && (this.dragging || this.linkSource)) {
+        ev.preventDefault();
+        this.dragging = null;
+        this.linkSource = null;
+        this._render();
+        this._renderA11y();
+      }
+    };
+    window.addEventListener("mousemove", this._winMove);
+    window.addEventListener("mouseup", this._winUp);
+    window.addEventListener("keydown", this._winKey);
+  }
+  destroy() {
+    if (this._winMove) window.removeEventListener("mousemove", this._winMove);
+    if (this._winUp) window.removeEventListener("mouseup", this._winUp);
+    if (this._winKey) window.removeEventListener("keydown", this._winKey);
+    this._winMove = null;
+    this._winUp = null;
+    this._winKey = null;
+    if (DelegationCanvas._active === this) DelegationCanvas._active = null;
+  }
+  _renderA11y() {
+    if (!this.a11y) return;
+    this.a11y.replaceChildren();
+    this.a11y.appendChild(el("h3", {}, ["Keyboard controls"]));
+    this.a11y.appendChild(el("p", { class: "field-help" }, [
+      "Tab to a node and press Enter/Space to start an edge, then activate another node to connect. Arrow keys move the focused node. Escape cancels a pending edge.",
+    ]));
+    const nodeGroup = el("div", { role: "group", "aria-label": "Delegation nodes", style: "display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;" });
+    for (const node of this.nodes.values()) {
+      const btn = el("button", { type: "button", class: "btn btn-ghost", "aria-pressed": String(this.linkSource === node) }, [node.name]);
+      btn.addEventListener("click", () => {
+        if (!this.linkSource) {
+          this.linkSource = node;
+        } else if (this.linkSource === node) {
+          this.linkSource = null;
+        } else {
+          const from = this.linkSource.name;
+          this.linkSource = null;
+          this.addEdge(from, node.name);
+        }
+        this._render();
+        this._renderA11y();
+      });
+      btn.addEventListener("keydown", (ev) => {
+        let dx = 0, dy = 0;
+        const step = ev.shiftKey ? 1 : 10;
+        if (ev.key === "ArrowLeft") dx = -step;
+        else if (ev.key === "ArrowRight") dx = step;
+        else if (ev.key === "ArrowUp") dy = -step;
+        else if (ev.key === "ArrowDown") dy = step;
+        else return;
+        ev.preventDefault();
+        node.x += dx;
+        node.y += dy;
+        this._render();
+      });
+      nodeGroup.appendChild(btn);
+    }
+    this.a11y.appendChild(nodeGroup);
+    const edgeGroup = el("div", { role: "group", "aria-label": "Delegation edges", style: "display:flex; flex-wrap:wrap; gap:6px;" });
+    if (!this.edges.length) {
+      edgeGroup.appendChild(el("span", { class: "muted" }, ["(no edges)"]));
+    }
+    this.edges.forEach((edge, index) => {
+      const rm = el("button", {
+        type: "button",
+        class: "btn btn-ghost",
+        "aria-label": `Remove delegation edge ${edge.from} to ${edge.to}`,
+      }, [`${edge.from} → ${edge.to} ×`]);
+      rm.addEventListener("click", () => {
+        this.edges.splice(index, 1);
+        this._render();
+        this._renderA11y();
+      });
+      edgeGroup.appendChild(rm);
     });
+    this.a11y.appendChild(edgeGroup);
   }
   _localPoint(ev) {
     const r = this.canvas.getBoundingClientRect();
@@ -2255,7 +2408,7 @@ async function viewRoles() {
   wrap.appendChild(grid);
 
   wrap.appendChild(el("h2", {}, ["Delegation graph"]));
-  wrap.appendChild(el("p", { class: "muted" }, ["Shift+drag from one node onto another to draw a delegation edge. Cycles are rejected automatically."]));
+  wrap.appendChild(el("p", { class: "muted" }, ["Shift+drag from one node onto another to draw a delegation edge, or use the keyboard controls below. Cycles are rejected automatically."]));
   const canvasWrap = el("div", { class: "canvas-wrap" });
   const canvas = el("canvas", { id: "delegation-canvas", width: 1200, height: 560 });
   const relayoutBtn = el("button", { class: "btn btn-ghost" }, ["Relayout"]);
@@ -2264,6 +2417,8 @@ async function viewRoles() {
   canvasWrap.appendChild(canvas);
   canvasWrap.appendChild(toolbar);
   wrap.appendChild(canvasWrap);
+  const kbdControls = el("div", { class: "panel", style: "margin-top:var(--space-3);" });
+  wrap.appendChild(kbdControls);
 
   // Single setTimeout: wait one frame for layout to settle, then instantiate
   // the canvas once and bind the toolbar handlers to the live instance. No
@@ -2278,7 +2433,8 @@ async function viewRoles() {
   }
   setTimeout(() => {
     canvas.width = canvas.parentElement.clientWidth - 2;
-    const dg = new DelegationCanvas(canvas, roles);
+    const dg = new DelegationCanvas(canvas, roles, kbdControls);
+    window.addEventListener("hashchange", () => dg.destroy(), { once: true });
     dg.setEdges(initialEdges);
     relayoutBtn.addEventListener("click", () => {
       dg.layout(roles);
@@ -2289,6 +2445,7 @@ async function viewRoles() {
       confirmDestructive(`Clear all ${dg.edges.length} delegation edge(s) from the graph?`, () => {
         dg.edges = [];
         dg._render();
+        dg._renderA11y();
         toast("Cleared edges", "info");
       }, { confirmLabel: "Clear edges" });
     });
@@ -2579,7 +2736,7 @@ function renderOverridePanel(opts) {
     const toggleBox = el("div", { style: "display:flex; align-items:center; gap: var(--space-2);" });
     const activeToggle = makeToggle(isActive, onToggleActive);
     // Relabel for context: ACTIVE (blue) / INACTIVE (orange)
-    const btns = activeToggle.element.querySelectorAll("div");
+    const btns = activeToggle.element.querySelectorAll("button");
     btns[0].textContent = "ACTIVE";
     btns[1].textContent = "INACTIVE";
     toggleBox.appendChild(activeToggle.element);
@@ -4651,7 +4808,7 @@ async function viewProjectKnowledgeEngine() {
   const status = el("div", { class: "muted" });
   const contentWrap = el("div");
 
-  const render = () => {
+  const render = (restoreFocusKey) => {
     contentWrap.replaceChildren();
 
     // Panel 0 — Preset Selector
@@ -4660,7 +4817,7 @@ async function viewProjectKnowledgeEngine() {
     presetPanel.appendChild(el("p", { class: "muted" }, [
       "Presets are a starting point, not a lock-in: applying one fills in sensible defaults for a domain (which concept types are allowed, how aggressively to lint, whether ingest cross-references automatically). You can change every field below afterwards — the preset is not re-applied automatically.",
     ]));
-    presetPanel.appendChild(dropdownField(
+    const presetField = dropdownField(
       "Apply preset",
       ["", "research", "personal", "business", "book", "internal-docs", "custom"],
       "",
@@ -4670,33 +4827,44 @@ async function viewProjectKnowledgeEngine() {
         if (!preset) return;
         Object.assign(ke, clone(preset));
         ke.enabled = true;
-        render();
+        render("preset");
       },
       { "": "(select to apply — overwrites all fields below)", ...KNOWLEDGE_PRESET_LABELS },
       "Overwrites General, OKF, Operations, Migration and Search below with the preset's values. Does not touch Enabled state of the sync itself — you still need to Save.",
-    ));
-    if (ke.domain && KNOWLEDGE_PRESET_DESCRIPTIONS[ke.domain]) {
-      presetPanel.appendChild(el("p", { class: "field-help" }, [
-        el("b", {}, ["Current domain (", ke.domain, "): "]), KNOWLEDGE_PRESET_DESCRIPTIONS[ke.domain],
-      ]));
-    }
+    );
+    presetField.querySelector("select").setAttribute("data-ke-focus", "preset");
+    presetPanel.appendChild(presetField);
+    const domainDesc = el("p", { class: "field-help" });
+    const updateDomainDesc = () => {
+      const known = ke.domain && KNOWLEDGE_PRESET_DESCRIPTIONS[ke.domain];
+      domainDesc.replaceChildren();
+      if (known) {
+        domainDesc.appendChild(el("b", {}, ["Current domain (", ke.domain, "): "]));
+        domainDesc.appendChild(document.createTextNode(KNOWLEDGE_PRESET_DESCRIPTIONS[ke.domain]));
+      }
+      domainDesc.hidden = !known;
+    };
+    updateDomainDesc();
+    presetPanel.appendChild(domainDesc);
     contentWrap.appendChild(presetPanel);
 
     // Panel 1 — General
     const generalPanel = el("div", { class: "panel" });
     generalPanel.appendChild(el("h2", {}, ["General"]));
     generalPanel.appendChild(checkboxField(
-      "Enabled", !!ke.enabled, (v) => { ke.enabled = v; render(); },
+      "Enabled", !!ke.enabled, (v) => { ke.enabled = v; },
       "Master switch. Off: no knowledge-* agents are generated and no knowledge/ routing is added on the next sync — zero overhead. On: sync.py scaffolds knowledge/schema.md, knowledge/sources/, knowledge/wiki/ (with index.md and log.md) if they don't exist yet, and generates the 7 knowledge-* agents.",
     ));
-    generalPanel.appendChild(dropdownField(
+    const domainField = dropdownField(
       "Domain",
       ["research", "personal", "business", "book", "internal-docs", "custom"],
       ke.domain || "custom",
-      (v) => { ke.domain = v; render(); },
+      (v) => { ke.domain = v; updateDomainDesc(); },
       KNOWLEDGE_PRESET_LABELS,
       "Documents the intended use case in schema.md so agents know what kind of source material and concept types to expect. Applying a preset above sets this automatically; changing it manually here does NOT change the OKF/Operations/Migration settings — use the preset selector for that.",
-    ));
+    );
+    domainField.querySelector("select").setAttribute("data-ke-focus", "domain");
+    generalPanel.appendChild(domainField);
     generalPanel.appendChild(labeledTextField(
       "Bundle path", ke["bundle-path"] || "knowledge", (v) => { ke["bundle-path"] = v; },
       "Root folder of the Knowledge Bundle, relative to the project root. Contains schema.md plus the Sources and Wiki directories below. Default: knowledge/",
@@ -4822,18 +4990,20 @@ async function viewProjectKnowledgeEngine() {
     searchPanel.appendChild(el("p", { class: "muted" }, [
       "How knowledge-querier finds relevant wiki pages before answering a question.",
     ]));
-    searchPanel.appendChild(dropdownField(
+    const engineField = dropdownField(
       "Engine",
       ["index-only", "mcp-qmd", "custom"],
       ke.search.engine || "index-only",
-      (v) => { ke.search.engine = v; render(); },
+      (v) => { ke.search.engine = v; render("engine"); },
       {
         "index-only": "Index-only — read index.md, no extra tooling (default, zero setup)",
         "mcp-qmd": "MCP: qmd — delegate search to a qmd MCP server",
         "custom": "Custom — delegate search to another configured MCP server",
       },
       "\"index-only\" scales fine for wikis up to a few hundred pages and needs no setup. Switch to an MCP-backed engine only once index.md alone becomes too large to scan efficiently.",
-    ));
+    );
+    engineField.querySelector("select").setAttribute("data-ke-focus", "engine");
+    searchPanel.appendChild(engineField);
     if (ke.search.engine !== "index-only") {
       searchPanel.appendChild(labeledTextField(
         "MCP server", ke.search["mcp-server"] || "", (v) => { ke.search["mcp-server"] = v; },
@@ -4841,6 +5011,10 @@ async function viewProjectKnowledgeEngine() {
       ));
     }
     contentWrap.appendChild(searchPanel);
+    if (restoreFocusKey) {
+      const target = contentWrap.querySelector(`[data-ke-focus="${restoreFocusKey}"]`);
+      if (target) target.focus();
+    }
   };
   render();
 
@@ -6567,6 +6741,8 @@ async function viewProjectGeneral() {
   matrixHead.appendChild(el("strong", {}, ["Rules Preset Matrix"]));
   const matrixHint = el("span", { style: "font-size:0.8em; color:var(--text-muted);" });
   matrixHead.appendChild(matrixHint);
+  const rulesStatus = el("span", { role: "status", "aria-live": "polite", style: "font-size:0.8em; color:var(--text-muted); margin-left:var(--space-2);" });
+  matrixHead.appendChild(rulesStatus);
   rulesMatrix.appendChild(matrixHead);
 
   rulesMatrix.appendChild(el("p", { class: "field-help", style: "margin:0 0 var(--space-2);" }, [
@@ -6579,7 +6755,7 @@ async function viewProjectGeneral() {
     el("span", { style: "color:var(--accent-red)" }, ["✗"]), " off, ",
     el("span", { style: "color:var(--text-muted)" }, ["—"]), "/", el("span", { style: "color:var(--text-muted)" }, ["·"]), " preset default (nothing set), ",
     el("span", { style: "color:var(--accent-yellow);font-weight:bold" }, ["★"]), " overridden. ",
-    "Click a row to toggle a project override for that rule (creates one if none exists, removes it if one does).",
+    "Click a row or activate the rule button (Enter/Space) to toggle a project override for that rule (creates one if none exists, removes it if one does). Changes are buffered and written with Save below.",
   ]));
 
   const matrixTable = el("table", { class: "data-table", style: "font-size:0.82em;" });
@@ -6595,6 +6771,22 @@ async function viewProjectGeneral() {
   const tbody = el("tbody");
   matrixTable.appendChild(tbody);
   rulesMatrix.appendChild(matrixTable);
+  
+  function toggleRuleOverride(ruleName) {
+    const presetOpts = (presetsData[top["rules-preset"] || "default"] || {})[ruleName] || {};
+    if (projectRules[ruleName] && Object.keys(projectRules[ruleName]).length > 0) {
+      // Remove override
+      delete projectRules[ruleName];
+    } else {
+      // Toggle: suppress if currently active, activate if suppressed
+      const effEm = presetOpts.embed !== false;
+      const effAA = presetOpts.alwaysApply !== false;
+      projectRules[ruleName] = { embed: !effEm, alwaysApply: !effAA };
+    }
+    rulesStatus.textContent = "Unsaved rule overrides — click Save below.";
+    rulesStatus.style.color = "var(--accent-yellow)";
+    refreshMatrix();
+  }
   
   const refreshMatrix = () => {
     const activeP = top["rules-preset"] || "default";
@@ -6629,7 +6821,15 @@ async function viewProjectGeneral() {
       ]);
 
       const tr = el("tr", { style: "border-bottom:1px solid var(--border-color);" + (isSuppressed ? " opacity:0.55;" : "") });
-      tr.appendChild(el("td", { style: "padding:3px 8px; font-family:monospace; font-size:0.9em;" }, [rule]));
+      const ruleBtn = el("button", {
+        type: "button",
+        class: "btn btn-ghost",
+        style: "padding:0; margin:0; border:0; background:transparent; color:inherit; font:inherit; font-family:monospace; font-size:0.9em; text-align:left; cursor:pointer;",
+        "aria-pressed": String(hasOverride),
+        "aria-label": `Toggle project override for rule ${rule}`,
+      }, [rule]);
+      ruleBtn.addEventListener("click", () => toggleRuleOverride(rule));
+      tr.appendChild(el("td", { style: "padding:3px 8px; font-family:monospace; font-size:0.9em;" }, [ruleBtn]));
       tr.appendChild(el("td", { style: "text-align:center;padding:3px 4px;" }, [cellAA]));
       tr.appendChild(el("td", { style: "text-align:center;padding:3px 4px;" }, [cellEm]));
       tr.appendChild(el("td", { style: "text-align:center;padding:3px 4px;" }, [cellOv]));
@@ -6638,34 +6838,17 @@ async function viewProjectGeneral() {
     }
     matrixHint.textContent = `${activeP} | ${allRulesArr.length} rules | ${suppressedTotal} suppressed | ${overridesCount} overridden`;
     
-    // Click a rule row to toggle override (embed: false)
+    // Click a rule row to toggle the buffered override. The rule button handles
+    // its own click/keyboard activation; row clicks remain a pointer convenience.
     if (!rulesMatrix._eventsBound) {
       rulesMatrix._eventsBound = true;
-      tbody.addEventListener("click", async (e) => {
+      tbody.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;
         const tr = e.target.closest("tr");
         if (!tr) return;
         const td = tr.querySelector("td");
         if (!td) return;
-        const ruleName = td.textContent;
-        
-        const presetOpts = (presetsData[top["rules-preset"] || "default"] || {})[ruleName] || {};
-        if (projectRules[ruleName] && Object.keys(projectRules[ruleName]).length > 0) {
-          // Remove override
-          delete projectRules[ruleName];
-        } else {
-          // Toggle: suppress if currently active, activate if suppressed
-          const effEm = presetOpts.embed !== false;
-          const effAA = presetOpts.alwaysApply !== false;
-          projectRules[ruleName] = { embed: !effEm, alwaysApply: !effAA };
-        }
-        
-        try {
-          await api.put("/api/config/project/section", { section: "rules", data: projectRules });
-          refreshMatrix();
-          toast(`Rule '${ruleName}' ${ruleName in projectRules ? 'overridden' : 'reset'}`, "success");
-        } catch (err) {
-          toast(`Save failed: ${err.message}`, "error");
-        }
+        toggleRuleOverride(td.textContent);
       });
     }
   };
@@ -6844,6 +7027,7 @@ async function viewProjectGeneral() {
           ["project", project],
           ["dod-preset", top["dod-preset"]],
           ["rules-preset", top["rules-preset"]],
+          ["rules", projectRules],
           ["conventions-preset", top["conventions-preset"]],
           ["speech-mode", top["speech-mode"]],
           ["tier-preset", top["tier-preset"]],
@@ -6851,6 +7035,8 @@ async function viewProjectGeneral() {
           ["context_file", contextFile],
           ["context-profile", contextProfile],
         ], status);
+        rulesStatus.textContent = "Saved.";
+        rulesStatus.style.color = "var(--accent-green)";
       } catch { /* toast already shown */ }
     } }, ["Save"]),
     el("button", { class: "btn", onclick: () => runDryRun() }, ["Dry-run"]),
@@ -8866,7 +9052,7 @@ async function viewProjectRouting() {
         }, "Keyword triggers; leaving this at the framework default keeps the badge on Default."));
       row.appendChild(trigCell);
 
-      const addrSel = el("select", { class: "select" });
+      const addrSel = el("select", { class: "select", "aria-label": `Addressability — ${name}` });
       for (const v of ["keyword", "name_only", "excluded"]) {
         const o = el("option", { value: v }, [v]);
         if ((info.addressability || "keyword") === v) o.setAttribute("selected", "");
@@ -8882,7 +9068,7 @@ async function viewProjectRouting() {
       addrCell.appendChild(sourceBadge(`roles.${name}.addressability`));
       row.appendChild(addrCell);
 
-      const sizeSel = el("select", { class: "select" });
+      const sizeSel = el("select", { class: "select", "aria-label": `Size class — ${name}` });
       for (const v of ["S", "M", "L", "XL"]) {
         const o = el("option", { value: v }, [v]);
         if ((info.size_class || "M") === v) o.setAttribute("selected", "");
@@ -8899,6 +9085,7 @@ async function viewProjectRouting() {
       row.appendChild(sizeCell);
 
       const prio = el("input", { type: "number", class: "input", style: "width:70px;",
+        "aria-label": `Priority — ${name}`,
         value: info.priority === null || info.priority === undefined ? "" : String(info.priority) });
       prio.addEventListener("change", () => {
         if (!overrides.roles) overrides.roles = {};
@@ -8911,7 +9098,7 @@ async function viewProjectRouting() {
       prioCell.appendChild(sourceBadge(`roles.${name}.priority`));
       row.appendChild(prioCell);
 
-      const ddCb = el("input", { type: "checkbox" });
+      const ddCb = el("input", { type: "checkbox", "aria-label": `Direct dispatch — ${name}` });
       ddCb.checked = !!info.direct_dispatch;
       ddCb.addEventListener("change", () => {
         if (!overrides.roles) overrides.roles = {};
@@ -8924,7 +9111,7 @@ async function viewProjectRouting() {
       row.appendChild(ddCell);
 
       row.appendChild(el("td", {}, [
-        el("button", { class: "btn btn-ghost", title: "Reset to default", onclick: () => {
+        el("button", { class: "btn btn-ghost", title: "Reset to default", "aria-label": `Reset ${name} to default`, onclick: () => {
           if (overrides.roles) {
             delete overrides.roles[name];
             if (!Object.keys(overrides.roles).length) delete overrides.roles;
@@ -11566,19 +11753,38 @@ async function viewModels() {
     const configuredHasData = configuredFirst.some(pid => getEffectiveModelsDevRows(pid).length > 0);
 
     // Provider quick-filter strip: configured providers first, then rest.
+    // Filtering updates only the table body (updateRows) so focus stays on
+    // the active control while typing or selecting.
     const strip = el("div", { class: "quick-filter-strip", style: "margin-bottom:var(--space-2);" });
+    const providerStripButtons = new Map();
+    let otherProviderSelect = null;
+    const syncProviderStrip = () => {
+      providerStripButtons.forEach((btn, pid) => {
+        btn.classList.toggle("active", (state.filterProvider || "") === pid);
+      });
+      if (otherProviderSelect) {
+        otherProviderSelect.value = providerStripButtons.has(state.filterProvider) ? "" : state.filterProvider;
+      }
+    };
+    const setProviderFilter = (pid) => {
+      state.filterProvider = pid;
+      syncProviderStrip();
+      updateRows();
+    };
     const allBtn = el("button", { class: "badge" + (!state.filterProvider ? " active" : "") }, [
       state.showAllProviders ? "All Providers" : "All Configured"
     ]);
-    allBtn.addEventListener("click", () => { state.filterProvider = ""; render(); });
+    allBtn.addEventListener("click", () => setProviderFilter(""));
     strip.appendChild(allBtn);
+    providerStripButtons.set("", allBtn);
 
     configuredFirst.forEach(pid => {
       const count = getEffectiveModelsDevRows(pid).length;
       const active = state.filterProvider === pid;
       const btn = el("button", { class: "badge" + (active ? " active" : ""), style: "font-weight:600;" }, [mdProviderName(pid) + " (" + count + ")"]);
-      btn.addEventListener("click", () => { state.filterProvider = pid; render(); });
+      btn.addEventListener("click", () => setProviderFilter(pid));
       strip.appendChild(btn);
+      providerStripButtons.set(pid, btn);
     });
     // "Other" dropdown — only relevant once "Show all providers" is on.
     if (otherProviders.length > 0) {
@@ -11589,8 +11795,9 @@ async function viewModels() {
         if (state.filterProvider === pid) opt.selected = true;
         sel.appendChild(opt);
       });
-      sel.addEventListener("change", e => { state.filterProvider = e.target.value; render(); });
+      sel.addEventListener("change", e => setProviderFilter(e.target.value));
       strip.appendChild(sel);
+      otherProviderSelect = sel;
     }
     // "Show all providers" toggle — reuses the shared toggleField() slider,
     // pushed to the far right of the flex strip.
@@ -11610,54 +11817,37 @@ async function viewModels() {
     for (const [k, label] of Object.entries({ reasoning: "🧠", toolCall: "🔧", attachment: "📎", vision: "👁", structured: "📋" })) {
       const active = state.filterCap[k];
       const btn = el("button", { class: "badge" + (active ? " active" : "") }, [label]);
-      btn.addEventListener("click", () => { state.filterCap[k] = !state.filterCap[k]; render(); });
+      btn.addEventListener("click", () => {
+        state.filterCap[k] = !state.filterCap[k];
+        btn.classList.toggle("active", state.filterCap[k]);
+        updateRows();
+      });
       capsStrip.appendChild(btn);
     }
     ctrl.appendChild(capsStrip);
     parent.appendChild(ctrl);
 
     // Collect models from the candidate provider set (respecting the
-    // active provider filter, if any).
-    const providerFilter = state.filterProvider ? d.providers[state.filterProvider] : null;
-    const provIds = providerFilter ? [state.filterProvider] : allProviderIds;
-    let allModels = [];
-    provIds.forEach(pid => { allModels.push(...getEffectiveModelsDevRows(pid)); });
-
-    // Apply model-name + capability filters
-    allModels = allModels.filter(m => {
-      const nm = ((m.name || "") + " " + (m.id || "") + " " + (m.description || "")).toLowerCase();
-      const q = state.filterModel.toLowerCase();
-      if (q && !nm.includes(q)) return false;
-      const mi = (m.modalities && m.modalities.input) || [];
-      const mo = (m.modalities && m.modalities.output) || [];
-      if (state.filterCap.reasoning && !m.reasoning) return false;
-      if (state.filterCap.toolCall && !m.tool_call) return false;
-      if (state.filterCap.attachment && !m.attachment) return false;
-      if (state.filterCap.vision && !mi.includes("image") && !mo.includes("image")) return false;
-      if (state.filterCap.structured && !m.structured_output) return false;
-      return true;
-    });
-
-    if (allModels.length === 0) {
-      if (d.source === "error") {
-        // The catalog itself failed to load — say so (with the server-provided
-        // reason) instead of the generic "no data" message, and point at the
-        // registry fallback / remediation options.
-        parent.appendChild(el("div", { class: "empty" }, [
-          "models.dev catalog unavailable" + (d.error ? " (" + d.error + ")" : "") +
-          ". Configured providers fall back to model-registry.json rows where possible — check connectivity, press ↻ to retry, or switch the provider source to registry above.",
-        ]));
-        return;
-      }
-      if (!state.showAllProviders && !configuredHasData) {
-        parent.appendChild(el("div", { class: "empty" }, [
-          'No models.dev data for configured providers. Toggle "Show all providers" to browse the full catalog.'
-        ]));
-      } else {
-        parent.appendChild(el("div", { class: "empty" }, ["No models match filters."]));
-      }
-      return;
-    }
+    // active provider filter, if any) and apply model-name + capability filters.
+    const collectFilteredModels = () => {
+      const providerFilter = state.filterProvider ? d.providers[state.filterProvider] : null;
+      const provIds = providerFilter ? [state.filterProvider] : allProviderIds;
+      let models = [];
+      provIds.forEach(pid => { models.push(...getEffectiveModelsDevRows(pid)); });
+      return models.filter(m => {
+        const nm = ((m.name || "") + " " + (m.id || "") + " " + (m.description || "")).toLowerCase();
+        const q = state.filterModel.toLowerCase();
+        if (q && !nm.includes(q)) return false;
+        const mi = (m.modalities && m.modalities.input) || [];
+        const mo = (m.modalities && m.modalities.output) || [];
+        if (state.filterCap.reasoning && !m.reasoning) return false;
+        if (state.filterCap.toolCall && !m.tool_call) return false;
+        if (state.filterCap.attachment && !m.attachment) return false;
+        if (state.filterCap.vision && !mi.includes("image") && !mo.includes("image")) return false;
+        if (state.filterCap.structured && !m.structured_output) return false;
+        return true;
+      });
+    };
 
     // Header inline filters — mirrors renderRegistryTable's mkSelect/mkText-in-<th> pattern.
     const mkHeaderSelect = (opts, value, onChange) => {
@@ -11684,9 +11874,9 @@ async function viewModels() {
       el("th", {}, ["Provider", el("br"), mkHeaderSelect(
         allProviderIds.map(pid => ({ id: pid, label: mdProviderName(pid) + " (" + getEffectiveModelsDevRows(pid).length + ")" })),
         state.filterProvider,
-        v => { state.filterProvider = v; render(); }
+        v => { state.filterProvider = v; syncProviderStrip(); updateRows(); }
       )]),
-      el("th", {}, ["Model (Name & ID)", el("br"), mkHeaderText(state.filterModel, v => { state.filterModel = v; render(); })]),
+      el("th", {}, ["Model (Name & ID)", el("br"), mkHeaderText(state.filterModel, v => { state.filterModel = v; updateRows(); })]),
       el("th", {}, ["Capabilities"]),
       el("th", {}, ["Input Cost ($/1M)"]),
       el("th", {}, ["Output Cost ($/1M)"]),
@@ -11697,7 +11887,14 @@ async function viewModels() {
     tbl.appendChild(thead);
 
     const tbody = el("tbody");
-    allModels.forEach(m => {
+    tbl.appendChild(tbody);
+    parent.appendChild(tbl);
+    const footerInfo = el("div", { style: "margin-top:var(--space-2);font-size:0.85em;opacity:0.5;" });
+    parent.appendChild(footerInfo);
+    const emptyNote = el("div", { class: "empty" });
+    parent.appendChild(emptyNote);
+
+    const buildModelRow = (m) => {
       const tr = el("tr");
 
       tr.appendChild(el("td", {}, [m._providerName || m._providerId]));
@@ -11773,11 +11970,34 @@ async function viewModels() {
       }
       tr.appendChild(imp);
 
-      tbody.appendChild(tr);
-    });
-    tbl.appendChild(tbody);
-    parent.appendChild(tbl);
-    parent.appendChild(el("div", { style: "margin-top:var(--space-2);font-size:0.85em;opacity:0.5;" }, [allModels.length + " models shown"]));
+      return tr;
+    };
+
+    const updateRows = () => {
+      tbody.replaceChildren();
+      emptyNote.replaceChildren();
+      emptyNote.hidden = true;
+      footerInfo.textContent = "";
+      const models = collectFilteredModels();
+      if (models.length === 0) {
+        if (d.source === "error") {
+          // The catalog itself failed to load — say so (with the server-provided
+          // reason) instead of the generic "no data" message, and point at the
+          // registry fallback / remediation options.
+          emptyNote.textContent = "models.dev catalog unavailable" + (d.error ? " (" + d.error + ")" : "") +
+            ". Configured providers fall back to model-registry.json rows where possible — check connectivity, press ↻ to retry, or switch the provider source to registry above.";
+        } else if (!state.showAllProviders && !configuredHasData) {
+          emptyNote.textContent = 'No models.dev data for configured providers. Toggle "Show all providers" to browse the full catalog.';
+        } else {
+          emptyNote.textContent = "No models match filters.";
+        }
+        emptyNote.hidden = false;
+        return;
+      }
+      models.forEach(m => tbody.appendChild(buildModelRow(m)));
+      footerInfo.textContent = models.length + " models shown";
+    };
+    updateRows();
   }
 
   // Data loading

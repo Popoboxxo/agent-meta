@@ -369,6 +369,7 @@
   var instances = [];
   var selectedId = null;
   var pollBusy = false;
+  var lastInstancesSignature = null;
   var detailBusy = false;
   var writeBusy = false;
 
@@ -516,6 +517,7 @@
   }
 
   function renderNoToken() {
+    lastInstancesSignature = null;
     clearChildren(nodes.tableBody);
     nodes.listEmpty.hidden = false;
     nodes.listEmpty.textContent = "Kein Token gesetzt.";
@@ -644,7 +646,11 @@
       }
       var doc = res.payload && typeof res.payload === "object" ? res.payload : {};
       instances = Array.isArray(doc.instances) ? doc.instances : [];
-      renderTable(doc);
+      var signature = JSON.stringify(instances);
+      if (signature !== lastInstancesSignature) {
+        lastInstancesSignature = signature;
+        renderTable(doc);
+      }
       setStatus("Verbunden. Aktualisierung alle 5 s.", "ok");
       refreshDetailHeader();
     }, function (err) {

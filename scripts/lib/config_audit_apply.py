@@ -29,6 +29,11 @@ _AUTO_DISABLED_MARKER = "# AUTO-DISABLED"
 # Captures leading indentation (group "indent") and the role name (group "role").
 _ROLE_LINE_RE = re.compile(r"^(?P<indent>\s*)-\s+(?P<role>[A-Za-z0-9_-]+)\s*$")
 
+# Top-level ``roles:`` section header (indent 0, optional inline comment).
+# Only lines inside this section may be disabled -- a deprecated role name in
+# any other list (``platforms:``, nested blocks, ...) must stay untouched.
+_ROLES_SECTION_RE = re.compile(r"^roles:[ \t]*(?:#[^\r\n]*)?$")
+
 
 def apply_audit(report: AuditReport, project_config_path: Path) -> int:
     """Comment out deprecated role lines in project.yaml (line-based, idempotent).
@@ -62,10 +67,9 @@ def apply_audit(report: AuditReport, project_config_path: Path) -> int:
     today = date.today().isoformat()  # noqa: DTZ011
     changed = 0
 
+    in_roles_section = False
+
     for index, line in enumerate(lines):
-        # Idempotency: never touch lines we already disabled.
-        if _AUTO_DISABLED_MARKER in line:
-            continue
         # Separate the line body from its trailing newline to rebuild cleanly.
         stripped_newline = ""
         body = line
@@ -75,6 +79,27 @@ def apply_audit(report: AuditReport, project_config_path: Path) -> int:
         elif body.endswith("\n"):
             stripped_newline = "\n"
             body = body[:-1]
+
+        # Section tracking: start at the top-level ``roles:`` key and stop at
+        # the next top-level key. Blank lines, comments and zero-indent list
+        # items remain part of the section.
+        if _ROLES_SECTION_RE.match(body):
+            in_roles_section = True
+            continue
+        if in_roles_section:
+            stripped = body.strip()
+            if (
+                stripped
+                and not stripped.startswith("#")
+                and not body[:1].isspace()
+                and not stripped.startswith("-")
+            ):
+                in_roles_section = False
+        if not in_roles_section:
+            continue
+        # Idempotency: never touch lines we already disabled.
+        if _AUTO_DISABLED_MARKER in line:
+            continue
 
         match = _ROLE_LINE_RE.match(body)
         if not match:

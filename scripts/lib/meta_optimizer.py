@@ -1011,14 +1011,19 @@ def _redact_hunks(hunks: tuple, credential_lines: Mapping) -> tuple:
 def _credential_source_lines(text: str, credentials: Sequence[str], config: Mapping) -> dict:
     """Map exact credential source line text -> redaction marker (AC-89)."""
     lines = text.splitlines()
-    markers: dict = {}
+    padded = [line + "\n" for line in lines]
+    spans = _key_spans(padded, sorted(credentials))
+    if not spans:
+        return {}
     leaves = dict(_leaf_paths(config))
-    for path, index, _indent in _mapping_key_lines([line + "\n" for line in lines]):
-        if path not in credentials:
-            continue
+    markers: dict = {}
+    for path, (start, end) in spans.items():
         value_bytes = len(_to_string(leaves.get(path, "")).encode("utf-8"))
-        markers[lines[index]] = "{}: {}".format(
+        marker = "{}: {}".format(
             path.split(".")[-1], _REDACTION_MARKER.format(value_bytes))
+        for index in range(start, end):
+            if index < len(lines) and lines[index].strip():
+                markers[lines[index]] = marker
     return markers
 
 
@@ -1928,18 +1933,36 @@ def _redacted_config_text(config_text: str, config: Mapping,
     if not lines:
         return config_text, ()
     leaves = dict(_leaf_paths(config))
+    padded = [line + "\n" for line in lines]
+    spans = _key_spans(padded, sorted(credentials))
+    if not spans:
+        return config_text, ()
+    key_lines = {}
+    for path, index, indent in _mapping_key_lines(padded):
+        if path in spans:
+            key_lines[path] = (index, indent)
     names: set = set()
-    for path, index, indent in _mapping_key_lines([line + "\n" for line in lines]):
-        if path not in credentials:
+    replacement: dict = {}
+    dropped: set = set()
+    for path, (start, end) in sorted(spans.items(), key=lambda item: item[1][0]):
+        if start in dropped:
             continue
+        index, indent = key_lines[path]
         key = path.split(".")[-1]
         value_bytes = len(_to_string(leaves.get(path, "")).encode("utf-8"))
-        lines[index] = "{}{}: {}".format(
+        replacement[index] = "{}{}: {}".format(
             " " * indent, key, _REDACTION_MARKER.format(value_bytes))
         names.add(key)
-    if not names:
-        return config_text, ()
-    text = "\n".join(lines)
+        dropped.update(range(start + 1, end))
+    out_lines = []
+    for index, line in enumerate(lines):
+        if index in replacement:
+            out_lines.append(replacement[index])
+        elif index in dropped:
+            continue
+        else:
+            out_lines.append(line)
+    text = "\n".join(out_lines)
     if config_text.endswith("\n"):
         text += "\n"
     return text, tuple(sorted(names))

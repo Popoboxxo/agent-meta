@@ -320,9 +320,9 @@
 
 <!-- Confirm dialog -->
 <div id="confirm-overlay">
-    <div id="confirm-box">
-        <h2>Log löschen?</h2>
-        <p>Alle Events in <code>.meta-viz/events.jsonl</code> werden unwiderruflich gelöscht.</p>
+    <div id="confirm-box" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc">
+        <h2 id="confirm-title">Log löschen?</h2>
+        <p id="confirm-desc">Alle Events in <code>.meta-viz/events.jsonl</code> werden unwiderruflich gelöscht.</p>
         <div class="confirm-btns">
             <button class="btn-cancel" id="confirm-cancel">Abbrechen</button>
             <button class="btn-danger" id="confirm-ok">Löschen</button>
@@ -355,6 +355,7 @@ let currentWindow = '60m';
 let liveTimer = null;
 let lastTimelineLength = 0;
 let showModel = false;
+let confirmReturnFocus = null;
 
 // ─────────────────────────────────────────────────────────────
 // Particle canvas
@@ -974,11 +975,24 @@ function switchMode(mode) {
 // Clear log
 // ─────────────────────────────────────────────────────────────
 function showConfirm() {
+    confirmReturnFocus = document.activeElement;
     document.getElementById('confirm-overlay').style.display = 'flex';
+    document.getElementById('confirm-cancel').focus();
 }
 function hideConfirm() {
     document.getElementById('confirm-overlay').style.display = 'none';
+    if (confirmReturnFocus && typeof confirmReturnFocus.focus === 'function') {
+        confirmReturnFocus.focus();
+    }
+    confirmReturnFocus = null;
 }
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (document.getElementById('confirm-overlay').style.display === 'flex') {
+        e.preventDefault();
+        hideConfirm();
+    }
+});
 async function clearLog() {
     hideConfirm();
     try {

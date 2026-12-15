@@ -119,6 +119,7 @@ gantt
     <script src="https://d3js.org/d3.v7.min.js"></script>
     <script>
         (function() {
+            const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
             const nodes = [{id:"orchestrator",status:"success",color:"#69db7c"},{id:"developer",status:"success",color:"#69db7c"},{id:"tester",status:"success",color:"#69db7c"},{id:"git",status:"success",color:"#69db7c"}];
             const links = [{source:"orchestrator",target:"developer",ts:"2026-05-10 19:00:02+00:00"},{source:"developer",target:"tester",ts:"2026-05-10 19:00:45+00:00"},{source:"orchestrator",target:"git",ts:"2026-05-10 19:01:31+00:00"}];
             const container = document.getElementById("delegation-graph");
@@ -194,7 +195,7 @@ gantt
                 .style("transition", "opacity 0.2s");
 
             node.on("mouseover", (event, d) => {
-                tooltip.style("opacity", 1).html(`<strong>${d.id}</strong><br>status: ${d.status}`);
+                tooltip.style("opacity", 1).html(`<strong>${escapeHtml(d.id)}</strong><br>status: ${escapeHtml(d.status)}`);
             })
             .on("mousemove", (event) => {
                 tooltip.style("left", (event.pageX + 10) + "px").style("top", (event.pageY + 10) + "px");
