@@ -1299,9 +1299,9 @@ def _sync_continue_context(
             position=variables.get("ORCH_TOPOLOGY_EFFECTIVE", "neutral"),
         )
         variables["AGENT_HINTS"] = hints["AGENT_HINTS"]
-        ctx_path = project_root / context_file
+        ctx_path = safe_path(project_root, context_file)
         template_path = agent_meta_root / pc["context_template"]
-        rel_ctx = str(ctx_path.relative_to(project_root))
+        rel_ctx = str(ctx_path.relative_to(project_root.resolve()))
         if is_absent_gitignored_target(ctx_path, dry_run):
             log.skip(rel_ctx, "absent (target root gitignored)")
         elif not ctx_path.exists():
@@ -1341,25 +1341,25 @@ def _sync_continue_context(
             try:
                 updated = update_managed_block(existing, new_managed)
             except ManagedBlockError as exc:
-                log.warn(f"{ctx_path.relative_to(project_root)}: {exc} — skipped")
+                log.warn(f"{ctx_path.relative_to(project_root.resolve())}: {exc} — skipped")
                 updated = existing
             if updated != existing:
-                log.action("UPDATE", str(ctx_path.relative_to(project_root)),
+                log.action("UPDATE", str(ctx_path.relative_to(project_root.resolve())),
                            "managed block refreshed")
                 if not dry_run:
                     ctx_path.write_text(updated, encoding="utf-8")
             else:
-                log.note_unchanged(str(ctx_path.relative_to(project_root)))
+                log.note_unchanged(str(ctx_path.relative_to(project_root.resolve())))
 
     settings_file = pc.get("settings_file")
     if settings_file:
-        settings_path = project_root / settings_file
+        settings_path = safe_path(project_root, settings_file)
         if settings_path.exists():
             _update_continue_config_managed_block(
                 settings_path, variables, log, dry_run, project_root
             )
         else:
-            rel_settings = str(settings_path.relative_to(project_root))
+            rel_settings = str(settings_path.relative_to(project_root.resolve()))
             if is_absent_gitignored_target(settings_path, dry_run):
                 log.skip(rel_settings, "absent (target root gitignored)")
             else:

@@ -587,11 +587,12 @@ function renderAgents(agents) {
             container.appendChild(card);
         }
         const toolCount = info.tool_calls || 0;
-        card.className = `agent-card status-${status}`;
+        const safeStatus = esc(status);
+        card.className = `agent-card status-${safeStatus}`;
         card.innerHTML = `
             <div class="agent-header">
                 <span class="agent-name">${esc(name)}</span>
-                <span class="agent-badge status-${status}">${status}</span>
+                <span class="agent-badge status-${safeStatus}">${safeStatus}</span>
             </div>
             <div class="agent-duration">⏱ ${dur > 0 ? ds : '—'}${toolCount > 0 ? ` · 🔧 ${toolCount}` : ''}</div>`;
     });
@@ -606,7 +607,7 @@ function renderTimeline(timeline, highlightNewAfter) {
         const isNew = highlightNewAfter !== undefined && origIdx >= highlightNewAfter;
         return `<tr class="${isNew ? 'new-row' : ''}" data-idx="${origIdx}" style="cursor:pointer" title="${currentMode === 'replay' ? 'Klick: zu diesem Event springen' : ''}">
             <td class="ts">${ts}</td>
-            <td class="ico">${t.icon}</td>
+            <td class="ico">${esc(t.icon)}</td>
             <td class="msg">${esc(t.msg)}</td></tr>`;
     }).join('');
 }

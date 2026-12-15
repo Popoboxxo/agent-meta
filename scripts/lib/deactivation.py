@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .backup import backup_provider_dir as _backup_single
 from .backup import restore_provider_dir as _restore_single
-from .io import _write_yaml
+from .io import _write_yaml, safe_delete_path
 from .log import SyncLog
 
 DEFAULT_BACKUP_DIR = ".backup/provider-deactivation"
@@ -261,7 +261,14 @@ def remove_provider_dir(
         log.warning(f"deactivation: cannot determine root directory for provider '{provider}'")
         return False
 
-    target_dir = project_root / provider_root
+    try:
+        target_dir = safe_delete_path(project_root, provider_root)
+    except ValueError as exc:
+        log.error(
+            str(provider_root),
+            f"deactivation: refusing unsafe provider directory: {exc}",
+        )
+        return False
 
     from .isolation import rollback_runtime_gate
 

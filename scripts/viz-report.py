@@ -32,6 +32,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import unquote
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -368,10 +369,22 @@ def _render_mermaid_sequence(state: dict) -> str:
     return "\n".join(lines)
 
 
+def _json_for_script(value) -> str:
+    """Serialize *value* as JSON safe to embed in an inline <script> block."""
+    return (
+        json.dumps(value, ensure_ascii=False)
+        .replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def render_html(events: list[dict], live_mode: bool = False) -> str:
     """Rendere HTML-Report mit Mermaid-Gantt und D3.js Delegations-Graph."""
     state = build_session_state(events)
-    session_name = state.get("session_name", "Unnamed Session")
+    session_name = html.escape(str(state.get("session_name", "Unnamed Session")))
     live_meta = '<meta http-equiv="refresh" content="5">\n' if live_mode else ''
 
     # Agenten-Karten
@@ -399,21 +412,21 @@ def render_html(events: list[dict], live_mode: bool = False) -> str:
         msg = html.escape(item["msg"])
         timeline_rows.append(f"<tr><td>{ts_str}</td><td>{icon}</td><td>{msg}</td></tr>")
 
-    # Mermaid Gantt
-    gantt = _render_mermaid_gantt(state)
+    # Mermaid Gantt (escaped: the name lines are embedded in HTML text)
+    gantt = html.escape(_render_mermaid_gantt(state))
 
     # D3.js Daten (JSON-serialisiert für XSS-Sicherheit)
     nodes_data = []
     for name, info in state["agents"].items():
         color = {"running": "#ffd43b", "success": "#69db7c", "done": "#69db7c", "error": "#ff6b6b"}.get(info["status"], "#868e96")
         nodes_data.append({"id": name, "status": info["status"], "color": color})
-    nodes_json = json.dumps(nodes_data, ensure_ascii=False)
+    nodes_json = _json_for_script(nodes_data)
 
     edges_sorted = sorted(state["edges"], key=lambda e: e["ts"])
     links_data = []
     for e in edges_sorted:
         links_data.append({"source": e["from"], "target": e["to"], "ts": e["ts"]})
-    links_json = json.dumps(links_data, ensure_ascii=False)
+    links_json = _json_for_script(links_data)
 
     d3_script = f"""
     <script src="https://d3js.org/d3.v7.min.js"></script>
@@ -480,7 +493,8 @@ def render_html(events: list[dict], live_mode: bool = False) -> str:
                 .attr("font-weight", "bold")
                 .style("pointer-events", "none");
 
-            // Tooltip
+            // Tooltip (dynamic values are HTML-escaped before insertion)
+            const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[c]));
             const tooltip = d3.select("body").append("div")
                 .style("position", "absolute")
                 .style("background", "#1a1a2e")
@@ -494,7 +508,7 @@ def render_html(events: list[dict], live_mode: bool = False) -> str:
                 .style("transition", "opacity 0.2s");
 
             node.on("mouseover", (event, d) => {{
-                tooltip.style("opacity", 1).html(`<strong>${{d.id}}</strong><br>status: ${{d.status}}`);
+                tooltip.style("opacity", 1).html(`<strong>${{escapeHtml(d.id)}}</strong><br>status: ${{escapeHtml(d.status)}}`);
             }})
             .on("mousemove", (event) => {{
                 tooltip.style("left", (event.pageX + 10) + "px").style("top", (event.pageY + 10) + "px");
@@ -714,24 +728,39 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
     shutdown_event = threading.Event()
     last_request_time = [time.time()]  # updated on every HTTP request
 
-    def _resolve_docs_asset(rel_path: str) -> Path:
-        """Resolve a docs asset path with fallback to the submodule layout.
+    def _resolve_docs_asset(rel_path: str) -> Path | None:
+        """Resolve a docs asset strictly within the allowed docs roots.
 
         Mirrors the resolution order used by SyncExecutor / VizManager:
           1. ``<project_root>/docs/<rel_path>``              -- top-level checkout
           2. ``<project_root>/.agent-meta/docs/<rel_path>``  -- submodule layout
 
-        Returns the primary path even when neither file exists, so callers can
-        log the expected location in their 404 responses.
+        Returns ``None`` for traversal (``..`` segments, percent-encoded or
+        absolute paths), symlink escapes, directories or missing files.
         """
-        rel_clean = rel_path.lstrip("/")
-        primary  = docs_dir / rel_clean
-        fallback = project_root / ".agent-meta" / "docs" / rel_clean
-        if primary.exists():
-            return primary
-        if fallback.exists():
-            return fallback
-        return primary
+        if not rel_path or "\x00" in rel_path or "\\" in rel_path:
+            return None
+        # Defend against percent-encoding regardless of WSGI decoding; reject
+        # "//" before stripping the single URL-path leading slash.
+        decoded = unquote(rel_path)
+        if "\x00" in decoded or "\\" in decoded or decoded.startswith("//"):
+            return None
+        rel = decoded[1:] if decoded.startswith("/") else decoded
+        if not rel or rel.startswith("/"):
+            return None
+        parts = rel.split("/")
+        if any(part in ("", ".", "..") for part in parts):
+            return None
+        for root in (docs_dir, project_root / ".agent-meta" / "docs"):
+            try:
+                base = root.resolve()
+                candidate = (base / rel).resolve()
+                candidate.relative_to(base)
+            except (OSError, RuntimeError, ValueError):
+                continue
+            if candidate.is_file():
+                return candidate
+        return None
 
     # ── Startup info ────────────────────────────────────────────────────────
     log.info(f"=== viz-server start ===  port={port}  debug={debug}")
@@ -739,8 +768,8 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
     log.info(f"event_log    : {event_log}  exists={event_log.exists()}")
     log.info(f"docs_dir     : {docs_dir}  exists={docs_dir.exists()}")
     _dashboard_path = _resolve_docs_asset("ui/live-dashboard.html")
-    log.info(f"dashboard    : {_dashboard_path}  "
-             f"exists={_dashboard_path.exists()}")
+    log.info(f"dashboard    : {docs_dir / 'ui' / 'live-dashboard.html'}  "
+             f"exists={_dashboard_path is not None}")
     if event_log.exists():
         try:
             n = sum(1 for ln in event_log.read_text(encoding="utf-8-sig").splitlines() if ln.strip())
@@ -771,22 +800,22 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
             # ── Static HTML files ──────────────────────────────────────────
             if path in ("/", "/live-dashboard.html"):
                 html_path = _resolve_docs_asset("ui/live-dashboard.html")
-                if html_path.exists():
+                if html_path is not None:
                     body = html_path.read_bytes()
                     log.req(method, path, 200, extra=f"{len(body)//1024}KB  src={html_path}")
                     start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
                     return [body]
-                log.warn(f"live-dashboard.html not found at {html_path}")
+                log.warn(f"live-dashboard.html not found under {docs_dir}")
                 start_response("404 Not Found", json_hdr)
                 return [b'{"error":"live-dashboard.html not found"}']
 
             if path == "/agent-graph.html":
                 html_path = _resolve_docs_asset("ui/agent-graph.html")
-                if html_path.exists():
+                if html_path is not None:
                     start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
                     log.req(method, path, 200, extra=f"src={html_path}")
                     return [html_path.read_bytes()]
-                log.warn(f"agent-graph.html not found at {html_path}")
+                log.warn(f"agent-graph.html not found under {docs_dir}")
                 start_response("404 Not Found", json_hdr)
                 return [b'{"error":"agent-graph.html not found"}']
 
@@ -897,7 +926,7 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
 
             # ── Static files from docs/ ────────────────────────────────────
             static_path = _resolve_docs_asset(path)
-            if static_path.exists() and static_path.is_file():
+            if static_path is not None:
                 ctype, _ = mimetypes.guess_type(str(static_path))
                 start_response("200 OK", [("Content-Type", (ctype or "application/octet-stream") + "; charset=utf-8")])
                 log.req(method, path, 200, extra=f"src={static_path}")

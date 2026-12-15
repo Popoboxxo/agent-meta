@@ -1261,8 +1261,15 @@ def _resolve_admin_token(
     if config_token_file:
         try:
             return Path(config_token_file).read_text().strip()
-        except OSError:
-            pass
+        except (OSError, UnicodeError) as exc:
+            # Fail closed: do not silently pretend a token was configured.
+            # Non-loopback and network mode keep refusing/generating a token
+            # (see AdminServer.__init__); loopback-only mode stays local.
+            logger.warning(
+                "admin-ui token-file %r could not be read (%s); ignoring it",
+                config_token_file,
+                exc,
+            )
     return None
 
 
@@ -4251,25 +4258,59 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _read_body(self) -> Any:
-        length = int(self.headers.get("Content-Length", "0") or 0)
-        if length <= 0:
-            return None
+    def _content_length(self) -> int:
+        """Validate the request's ``Content-Length`` before any body read.
+
+        Fail-closed (issue #1592): a malformed or negative length raises
+        ``ValueError`` (HTTP 400), an oversized or unsupported chunked body
+        raises ``PayloadTooLargeError`` (HTTP 413) / ``ValueError`` without
+        touching ``rfile``. ``close_connection`` is set so the server does
+        not try to parse an unread/ambiguous body as the next request.
+        """
+        raw = self.headers.get("Content-Length")
+        if raw is None or str(raw).strip() == "":
+            length = 0
+        else:
+            try:
+                length = int(str(raw).strip())
+            except (TypeError, ValueError) as exc:
+                self.close_connection = True
+                raise ValueError(f"invalid Content-Length header: {raw!r}") from exc
+            if length < 0:
+                self.close_connection = True
+                raise ValueError(f"negative Content-Length header: {length}")
+        transfer_encoding = self.headers.get("Transfer-Encoding")
+        if transfer_encoding and transfer_encoding.strip().lower() != "identity":
+            self.close_connection = True
+            raise ValueError(
+                f"unsupported Transfer-Encoding: {transfer_encoding!r}"
+            )
         if length > MAX_BODY_SIZE:
             # Reject BEFORE calling self.rfile.read(length) — that call would
             # itself allocate/buffer up to `length` bytes, so checking first
             # is what actually bounds memory use (issue #585: an oversized
             # or forged Content-Length must not reach read()).
+            self.close_connection = True
             raise PayloadTooLargeError(
                 f"request body of {length} bytes exceeds the "
                 f"{MAX_BODY_SIZE}-byte limit"
             )
-        raw = self.rfile.read(length)
+        return length
+
+    def _read_raw_body(self) -> bytes:
+        """Read the raw request body only after ``_content_length`` validated it."""
+        length = self._content_length()
+        if length <= 0:
+            return b""
+        return self.rfile.read(length) or b""
+
+    def _read_body(self) -> Any:
+        raw = self._read_raw_body()
         if not raw:
             return None
         try:
             return json.loads(raw.decode("utf-8"))
-        except json.JSONDecodeError as exc:
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"invalid JSON body: {exc}") from exc
 
     # ------------------------------------------------------------------ #
@@ -5512,10 +5553,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         Body shape: ``{"ids": ["model-id-1", ...]}``. Raises ``ValueError``
         on an empty or invalid body so the dispatcher returns HTTP 400.
         """
-        length = int(self.headers.get("Content-Length", 0))
-        if length <= 0:
+        raw_bytes = self._read_raw_body()
+        if not raw_bytes:
             raise ValueError("empty body")
-        raw = self.rfile.read(length).decode("utf-8")
+        raw = raw_bytes.decode("utf-8")
         try:
             data = json.loads(raw)
         except json.JSONDecodeError as exc:
@@ -5569,6 +5610,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 "blacklisted_count": added,
                 "total": len(blacklist),
             })
+        except PayloadTooLargeError as exc:
+            return self._send_json(
+                {"error": "payload_too_large", "detail": str(exc)}, status=413)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODELS_EXCLUDE")
             return self._send_json(body, status=status)
@@ -5603,6 +5647,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 "disabled_count": added,
                 "total": len(disabled),
             })
+        except PayloadTooLargeError as exc:
+            return self._send_json(
+                {"error": "payload_too_large", "detail": str(exc)}, status=413)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODELS_DISABLE")
             return self._send_json(body, status=status)
@@ -5637,6 +5684,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 "enabled_count": removed,
                 "total": len(new_disabled),
             })
+        except PayloadTooLargeError as exc:
+            return self._send_json(
+                {"error": "payload_too_large", "detail": str(exc)}, status=413)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODELS_ENABLE")
             return self._send_json(body, status=status)
@@ -5644,11 +5694,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
     def _handle_post_pricing_update(self) -> None:
         """Update pricing-overlay.yaml with new prices from UI."""
         try:
-            length = int(self.headers.get("Content-Length", 0))
-            if length <= 0:
+            raw = self._read_raw_body()
+            if not raw:
                 return self._send_json({"error": "Empty body"}, status=400)
-            body = self.rfile.read(length).decode("utf-8")
-            data = json.loads(body)
+            data = json.loads(raw.decode("utf-8"))
 
             pricing_path = resolve_asset(self.__class__.root, "config") / "pricing-overlay.yaml"
 
@@ -5682,16 +5731,22 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 yaml.dump(pricing, fh, default_flow_style=False, sort_keys=False)
                 
             return self._send_json({"success": True})
+        except PayloadTooLargeError as exc:
+            return self._send_json(
+                {"error": "payload_too_large", "detail": str(exc)}, status=413)
+        except ValueError as exc:
+            return self._send_json(
+                {"error": "bad_request", "detail": str(exc)}, status=400)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_PRICING_UPDATE")
             return self._send_json(body, status=status)
 
     def _handle_post_pricing_reset(self) -> None:
         try:
-            length = int(self.headers.get("Content-Length", 0))
-            if length <= 0:
+            raw = self._read_raw_body()
+            if not raw:
                 return self._send_json({"error": "Empty body"}, status=400)
-            data = json.loads(self.rfile.read(length).decode("utf-8"))
+            data = json.loads(raw.decode("utf-8"))
 
             pricing_path = resolve_asset(self.__class__.root, "config") / "pricing-overlay.yaml"
 
@@ -5710,6 +5765,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                             yaml.dump(pricing, fh, default_flow_style=False, sort_keys=False)
                             
             return self._send_json({"success": True})
+        except PayloadTooLargeError as exc:
+            return self._send_json(
+                {"error": "payload_too_large", "detail": str(exc)}, status=413)
+        except ValueError as exc:
+            return self._send_json(
+                {"error": "bad_request", "detail": str(exc)}, status=400)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_PRICING_RESET")
             return self._send_json(body, status=status)
@@ -6043,8 +6104,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _handle_post_ai_providers_update(self) -> None:
         try:
-            length = int(self.headers.get("Content-Length", 0))
-            data = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+            raw = self._read_raw_body()
+            data = json.loads(raw.decode("utf-8")) if raw else {}
             allow_lossy = False
             if isinstance(data, dict):
                 # REV-R1: strip the reserved read-only ``active-surface`` key —
@@ -6108,6 +6169,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
             invalidate_yaml_cache(path)
             return self._send_json({"success": True})
+        except PayloadTooLargeError as exc:
+            return self._send_json(
+                {"error": "payload_too_large", "detail": str(exc)}, status=413)
+        except ValueError as exc:
+            return self._send_json(
+                {"error": "bad_request", "detail": str(exc)}, status=400)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_AI_PROVIDERS_UPDATE")
             return self._send_json(body, status=status)
@@ -6172,8 +6239,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _handle_post_tier_presets_update(self) -> None:
         try:
-            length = int(self.headers.get("Content-Length", 0))
-            data = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+            raw = self._read_raw_body()
+            data = json.loads(raw.decode("utf-8")) if raw else {}
             if not isinstance(data, dict):
                 return self._send_json({"error": "Payload must be a JSON object"}, status=400)
             from lib.yaml_roundtrip import ALLOW_LOSSY_KEY
@@ -6233,6 +6300,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
             invalidate_yaml_cache(path)
             return self._send_json({"success": True})
+        except PayloadTooLargeError as exc:
+            return self._send_json(
+                {"error": "payload_too_large", "detail": str(exc)}, status=413)
+        except ValueError as exc:
+            return self._send_json(
+                {"error": "bad_request", "detail": str(exc)}, status=400)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_TIER_PRESETS_UPDATE")
             return self._send_json(body, status=status)
