@@ -673,7 +673,11 @@ def _update_json_config(
     # Bereinigung der Legacy-Keys wurde auf Wunsch des Users entfernt,
     # um manuelle Einträge in den Config-Dateien zu erhalten.
 
-    existing[mcp_key] = mcp_entries
+    current = existing.get(mcp_key)
+    if isinstance(current, dict):
+        existing[mcp_key] = {**current, **mcp_entries}
+    else:
+        existing[mcp_key] = mcp_entries
     _write_json_config(path, existing, rel, log, dry_run, allow_secrets, config,
                        verify_gitignored, f"mcp-registry → {mcp_key}")
 

@@ -62,9 +62,17 @@ from lib.viz import (
 )
 
 
-def _parse_ts(ts_str: str) -> datetime:
-    """Parse ISO8601 timestamp."""
-    return datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+def _parse_ts(ts_str: object) -> datetime | None:
+    """Parse ISO8601 timestamp; return ``None`` for missing or invalid values."""
+    if not isinstance(ts_str, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
 
 
 def _format_duration(seconds: float) -> str:
@@ -98,10 +106,11 @@ def _extract_latest_session(events: list[dict], user_window: bool = False) -> li
 
     # Fallback: letzte N Minuten
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=_SESSION_FALLBACK_MINUTES)
-    recent = [
-        ev for ev in events
-        if _parse_ts(ev.get("ts", "1970-01-01T00:00:00Z")) >= cutoff
-    ]
+    recent = []
+    for ev in events:
+        ts = _parse_ts(ev.get("ts", "1970-01-01T00:00:00Z"))
+        if ts is not None and ts >= cutoff:
+            recent.append(ev)
     return recent if recent else events[-_MIN_EVENTS_FALLBACK:]  # Immer mindestens N Events zeigen
 
 
@@ -147,6 +156,8 @@ def build_session_state(events: list[dict], user_window: bool = False) -> dict:
         if not ts_str:
             continue  # Skip events without timestamp
         ts = _parse_ts(ts_str)
+        if ts is None:
+            continue  # Skip events with an invalid timestamp
         event_type = ev.get("event", "")
         agent = ev.get("agent", "")
 

@@ -786,9 +786,13 @@ def sync_opencode_v2_managed_keys(
     # Route the derived state path through ``safe_path`` exactly like the
     # managed file below (QA-B-05): a ``committed-file`` with ``..`` must not be
     # able to move the state file outside the project root.
-    state_path = isolation.safe_path(
-        root, opencode_state_path(root, pc).relative_to(root)
-    )
+    try:
+        state_path = isolation.safe_path(
+            root, opencode_state_path(root, pc).relative_to(root)
+        )
+    except (ValueError, io.SyncError) as exc:
+        log.warning(f"opencode-v2-managed: unresolved state path — {exc}")
+        return
     state = isolation._read_state(state_path, STATE_KEYS_KEY)
     targets = build_managed_keys(config, provider, pc, agent_meta_root, log)
 
@@ -985,7 +989,11 @@ def sync_opencode_mcp_managed(
         return  # unreachable behind the ownership guard; keeps types local
 
     root = Path(project_root)
-    state_path = _mcp_state_path(root, pc)
+    try:
+        state_path = _mcp_state_path(root, pc)
+    except (ValueError, io.SyncError) as exc:
+        log.warning(f"opencode-v2-mcp: unresolved state path — {exc}")
+        return
     state = isolation._read_state(state_path, STATE_MCP_KEY)
     targets = _mcp_targets(entries)
 
@@ -1093,7 +1101,11 @@ def rollback_opencode_mcp(
         return
 
     root = Path(project_root)
-    state_path = _mcp_state_path(root, pc)
+    try:
+        state_path = _mcp_state_path(root, pc)
+    except (ValueError, io.SyncError) as exc:
+        log.warning(f"opencode-v2-mcp: unresolved state path — {exc}")
+        return
     state = isolation._read_state(state_path, STATE_MCP_KEY)
     if not state:
         return

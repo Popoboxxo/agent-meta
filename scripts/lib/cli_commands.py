@@ -1886,6 +1886,35 @@ def _handle_doctor(ctx: _SyncContext) -> None:
     sys.exit(2 if write_failed else _doctor_exit_code(report, strict))
 
 
+def _collect_extension_drift_findings(project_root: Path, strict: bool, log: SyncLog) -> list:
+    """Find hand-edited extension managed blocks; unreadable files are skipped."""
+    from lib.consistency.report import Finding, Severity
+    from lib.extensions import CLAUDE_EXT_DIR, EXT_SUFFIX
+    from lib.managed_block import ManagedBlockError, has_block, has_drift
+
+    findings = []
+    for _ext in sorted((project_root / CLAUDE_EXT_DIR).glob(f"*{EXT_SUFFIX}.md")):
+        try:
+            _text = _ext.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            log.warning(
+                f"extension drift check skipped for '{_ext.name}': "
+                f"{type(exc).__name__}: {exc}"
+            )
+            continue
+        try:
+            _drift = has_block(_text) and has_drift(_text)
+            _why = "managed block edited manually (hash drift); update-ext skips it unless --force"
+        except ManagedBlockError as _exc:
+            _drift, _why = True, f"broken managed block markers: {_exc}"
+        if _drift:
+            findings.append(Finding(
+                Severity.ERROR if strict else Severity.WARNING,
+                "extension.drift", _ext.name, _why,
+            ))
+    return findings
+
+
 def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     """Handle --validate (may sys.exit; falls through on full success).
 
@@ -2169,20 +2198,9 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
             "mcp-health.invalid", Path(config_path).name, _mcp_message,
         ))
     # #1269: hand-edited extension managed blocks; error only with --strict (Q5).
-    from lib.extensions import CLAUDE_EXT_DIR, EXT_SUFFIX
-    from lib.managed_block import ManagedBlockError, has_block, has_drift
-    for _ext in sorted((project_root / CLAUDE_EXT_DIR).glob(f"*{EXT_SUFFIX}.md")):
-        _text = _ext.read_text(encoding="utf-8")
-        try:
-            _drift = has_block(_text) and has_drift(_text)
-            _why = "managed block edited manually (hash drift); update-ext skips it unless --force"
-        except ManagedBlockError as _exc:
-            _drift, _why = True, f"broken managed block markers: {_exc}"
-        if _drift:
-            _strict_findings.append(Finding(
-                Severity.ERROR if args.strict else Severity.WARNING,
-                "extension.drift", _ext.name, _why,
-            ))
+    _strict_findings += _collect_extension_drift_findings(
+        project_root, bool(args.strict), log,
+    )
     _strict_exit_code = 0
     if _strict_findings:
         _strict_exit_code = print_report(_strict_findings, project_root, changed_only=False)

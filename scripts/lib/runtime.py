@@ -53,7 +53,8 @@ class SubagentBarrierRuntime:
         results: dict[str, SubagentResult] = {}
         futures = {}
 
-        with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
+        executor = ThreadPoolExecutor(max_workers=self.max_workers)
+        try:
             for task in tasks:
                 # Wrap each task to track its individual start time and duration, and capture exceptions
                 def worker(t=task) -> SubagentResult:
@@ -122,6 +123,10 @@ class SubagentBarrierRuntime:
                         status="failed",
                         error=f"{e!s}\n{tb}"
                     )
+        finally:
+            # Never block the caller past the timeout: cancel queued work and
+            # do not wait for still-running workers on shutdown.
+            executor.shutdown(wait=False, cancel_futures=True)
 
         # Ensure all tasks have a result (e.g. if ThreadPoolExecutor exited otherwise)
         for task in tasks:

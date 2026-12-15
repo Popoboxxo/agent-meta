@@ -29,7 +29,7 @@ def load_json_document(path: Path, default: Any = None) -> Any:
         return default
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError) as e:
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError) as e:
         _logger.warning("corrupt JSON file %s: %s: %s", path, type(e).__name__, e)
         return default
 

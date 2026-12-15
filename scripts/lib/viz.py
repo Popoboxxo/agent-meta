@@ -1008,6 +1008,8 @@ def read_events(project_root: Path, session_id: str | None = None, since: dateti
                     continue
                 try:
                     ev = json.loads(line)
+                    if not isinstance(ev, dict):
+                        continue
                     if since:
                         ev_ts = datetime.fromisoformat(ev.get("ts", "").replace("Z", "+00:00"))
                         if ev_ts < since:
@@ -1026,6 +1028,8 @@ def read_events(project_root: Path, session_id: str | None = None, since: dateti
                             continue
                         try:
                             ev = json.loads(line)
+                            if not isinstance(ev, dict):
+                                continue
                             if since:
                                 ev_ts = datetime.fromisoformat(ev.get("ts", "").replace("Z", "+00:00"))
                                 if ev_ts < since:

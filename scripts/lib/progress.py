@@ -490,6 +490,11 @@ def _acquire_lock(lockfile: Path) -> bool:
                     pass
             time.sleep(LOCK_DELAY)
             continue
+        except OSError:
+            # Never raises: permission errors, a missing parent or a directory
+            # at the lock path all surface as "lock not held" so the caller can
+            # warn and return 0.
+            return False
         os.close(fd)
         return True
     return False
@@ -577,7 +582,9 @@ def merge_progress(
         for event in pending:
             for finding in validate_event(event):
                 _warn(log, "progress: invalid event: " + finding)
-            normalized = replace(event, status=normalize_status(event.status))
+            normalized = ProgressEvent.from_dict(event.to_dict())
+            if normalized is None:
+                continue
             merged[normalized.key()] = normalized.to_dict()
         _write_envelope(path, resolved, schema_version, merged)
     except OSError:

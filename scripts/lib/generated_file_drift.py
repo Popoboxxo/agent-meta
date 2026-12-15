@@ -909,6 +909,7 @@ def capture_generated_file_hashes(
     check-only sync measures the would-be generated state.
     """
     active_providers = set(get_active_providers(config, provider_config))
+    previous_hashes = _load_hashes(project_root)
     hashes: dict[str, str] = {}
     for provider, pc in provider_config.items():
         if provider not in active_providers:
@@ -922,26 +923,42 @@ def capture_generated_file_hashes(
             # state; the pending text is what the write would have produced.
             text = dry_run_pending_text(abs_path) if dry_run else None
             if text is None:
-                text = abs_path.read_text(encoding="utf-8")
+                try:
+                    text = abs_path.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    if rel_path in previous_hashes:
+                        hashes[rel_path] = previous_hashes[rel_path]
+                    continue
             hashes[rel_path] = content_hash(text)
     resolved_path = project_root / PLATFORM_DEFAULTS_RESOLVED_REL
     resolved_text = (dry_run_pending_text(resolved_path) if dry_run else None)
     if resolved_text is not None:
         hashes[PLATFORM_DEFAULTS_RESOLVED_REL] = content_hash(resolved_text)
     elif resolved_path.is_file() and not (dry_run and dry_run_pending_removal(resolved_path)):
-        hashes[PLATFORM_DEFAULTS_RESOLVED_REL] = content_hash(resolved_path.read_text(encoding="utf-8"))
+        try:
+            resolved_text = resolved_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            if PLATFORM_DEFAULTS_RESOLVED_REL in previous_hashes:
+                hashes[PLATFORM_DEFAULTS_RESOLVED_REL] = previous_hashes[PLATFORM_DEFAULTS_RESOLVED_REL]
+        else:
+            hashes[PLATFORM_DEFAULTS_RESOLVED_REL] = content_hash(resolved_text)
     labels_doc_path = project_root / ISSUE_LABELS_DOC_REL
     labels_text = dry_run_pending_text(labels_doc_path) if dry_run else None
     if labels_text is not None:
         hashes[ISSUE_LABELS_DOC_REL] = content_hash(labels_text)
     elif labels_doc_path.is_file() and not (dry_run and dry_run_pending_removal(labels_doc_path)):
-        hashes[ISSUE_LABELS_DOC_REL] = content_hash(labels_doc_path.read_text(encoding="utf-8"))
+        try:
+            labels_text = labels_doc_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            if ISSUE_LABELS_DOC_REL in previous_hashes:
+                hashes[ISSUE_LABELS_DOC_REL] = previous_hashes[ISSUE_LABELS_DOC_REL]
+        else:
+            hashes[ISSUE_LABELS_DOC_REL] = content_hash(labels_text)
     # #1188 T30 (D11/K-15): every existing candidate tracker template enters
     # the baseline -- ownership-gated, so an unmarked handwritten template is
     # never blessed as generated. Ownership is IC-7: the marker decides, plus
     # an already-stored entry (a template that lost its marker must stay
     # detectable as drift instead of silently dropping out of the baseline).
-    previous_hashes = _load_hashes(project_root)
     for rel_path in issue_template_rel_paths(agent_meta_root, config):
         candidate = project_root / rel_path
         if dry_run and dry_run_pending_removal(candidate):

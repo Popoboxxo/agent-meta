@@ -463,9 +463,14 @@ def execute_plan(
     Status aggregation (deterministic, mirrors the tested semantics of
     ``runtime.SubagentBarrierRuntime``):
     - any entry ``timeout`` → ``"timeout"``
-    - all entries ``failed`` → ``"failed"``
+    - all entries ``failed`` (including plan tasks the dispatcher did not
+      return) → ``"failed"``
     - some ``failed`` (with successes present) → ``"partial"``
     - otherwise → ``"success"``
+
+    Missing plan tasks (dispatcher returned no entry for a ``plan.tasks``
+    entry) are logged and counted as ``failed`` for status aggregation —
+    fail-closed, never a silent ``"success"``.
 
     When ``store`` and ``session_id`` are given and ``write_checkpoints`` is
     true, one checkpoint is appended per resolved entry via
@@ -495,9 +500,22 @@ def execute_plan(
             extras.append(entry)  # defensive: unexpected duplicate dispatch id
         else:
             by_task_id[entry.task_id] = entry
-    ordered = [by_task_id.pop(task.task_id) for task in plan.tasks if task.task_id in by_task_id]
+    ordered: list[BarrierEntry] = []
+    missing_task_ids: list[str] = []
+    for task in plan.tasks:
+        entry = by_task_id.pop(task.task_id, None)
+        if entry is None:
+            missing_task_ids.append(task.task_id)
+        else:
+            ordered.append(entry)
     ordered.extend(by_task_id.values())   # missing-from-plan entries keep arrival order
     ordered.extend(extras)
+    if missing_task_ids:
+        _logger.warning(
+            "execute_plan: dispatcher returned no entry for task(s) %s — "
+            "counting them as failed (fail-closed)",
+            ", ".join(missing_task_ids),
+        )
 
     resolved_entries: list[BarrierEntry] = []
     for entry in ordered:
@@ -531,6 +549,7 @@ def execute_plan(
                 )
 
     statuses = [entry.status for entry in resolved_entries]
+    statuses.extend("failed" for _ in missing_task_ids)
     if "timeout" in statuses:
         status: Literal["success", "partial", "failed", "timeout"] = "timeout"
     elif statuses and all(s == "failed" for s in statuses):

@@ -440,7 +440,11 @@ def _standalone_variables(agent_meta_root: Path) -> dict:
     # to a "not available" safety-net note. active_roles=None => all roles active.
     from .conventions import render_convention_block, resolve_conventions
     _conv_log = SyncLog()
-    _resolved = resolve_conventions({}, agent_meta_root)
+    try:
+        _resolved = resolve_conventions({}, agent_meta_root)
+    except ValueError as _conv_exc:
+        _conv_log.warning(f"conventions: {_conv_exc} — Konventions-Injektion übersprungen")
+        _resolved = {}
     for _domain in ("release", "issues"):
         _spec = _resolved.get(_domain)
         if isinstance(_spec, dict):
