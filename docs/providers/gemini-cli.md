@@ -357,6 +357,26 @@ nichts. `settings.json` wird nie gelöscht; der `hooks`-Key bleibt notfalls als 
 
 ---
 
+## MCP-Konfiguration
+
+### Antigravity-Oberfläche (`.agents/mcp_config.json`, #1578)
+
+Der Antigravity-MCP-Vertrag folgt dem belegten `agy`-1.5.30-Vertrag (Binary-Doku,
+Evidence `docs/analysis/evidence/2026-12-14-antigravity-logs/34-static-legacy-serverurl.txt`):
+
+| Verbindung | Emittierter Eintrag |
+|---|---|
+| Remote (`type: sse` im Katalog) | `{ "url": "<HTTP(S)-Endpoint>", "headers"?: { ... } }` — kein `type`, kein `serverUrl` |
+| Stdio (`type: stdio`) | `{ "type": "stdio", "command": ..., "args": [...], "env"?: { ... } }` |
+
+- Remote-Einträge nutzen `url`; das Legacy-Feld `serverUrl` wird von `agy` zwar akzeptiert, aber nicht emittiert.
+- Remote-Einträge tragen kein `type`-Feld — die Doku nennt für Remote keine Transportwahl.
+- Der Legacy-HTTP+SSE-Transport (MCP-Spec 2024-11-05) wird nicht unterstützt; `url` muss auf den Streamable-HTTP-Endpoint zeigen (oft `/mcp` statt `/sse`).
+- Die Form ist datengetrieben über `discovery.mcp-config.mcp-entry` in `config/ai-providers.yaml` (`remote-url-key: url`, `omit-remote-type: true`, `omit-type: false`); im Builder existiert kein Provider-Name-Zweig.
+- **Offen (G-7, #860):** Ob `agy` eine Workspace-`.agents/mcp_config.json` tatsächlich lädt, ist nicht runtime-belegt/unverifiziert.
+
+---
+
 ## agent-meta Konfiguration
 
 ### Gemini aktivieren

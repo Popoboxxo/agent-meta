@@ -13,7 +13,8 @@
 #      `antigravity-mcp-json`) is declared as data.
 #   2. OPT-IN SURFACE: with `agent-discovery: true` the generator emits the
 #      `.agents/agents` and `.agents/skills` directories and
-#      `.agents/mcp_config.json`, whose remote entries use `serverUrl`. Gemini's
+#      `.agents/mcp_config.json`, whose remote entries use `url` and carry no
+#      `type` field (agy 1.5.30 contract, #1578). Gemini's
 #      rules stay embedded in AGENTS.md (has_rules: false, Task 1.28), so
 #      `.agents/rules` is intentionally absent.
 #      Because the flag is REGISTRY-level data (no project.yaml key consumes
@@ -119,7 +120,7 @@ roles:
 - developer
 # Active MCP servers so the discovery-surface MCP file (.agents/mcp_config.json)
 # is emitted with entries. `home-assistant` is a REMOTE (`type: sse`) catalog
-# server — required so the `serverUrl`-vs-`url` contract below is non-vacuous.
+# server — required so the `url`-vs-`serverUrl` contract below is non-vacuous.
 # `playwright` contributes a stdio entry alongside it.
 plugins:
   home-assistant:
@@ -161,28 +162,29 @@ EOF
 [ -d "$PROJ/.agents/skills" ] || fail "opt-in surface missing: .agents/skills"
 [ -f "$PROJ/.agents/mcp_config.json" ] || fail "opt-in surface missing: .agents/mcp_config.json"
 
-python3 - "$PROJ/.agents/mcp_config.json" <<'PY' || fail "serverUrl contract violated in .agents/mcp_config.json"
+python3 - "$PROJ/.agents/mcp_config.json" <<'PY' || fail "url/type contract violated in .agents/mcp_config.json"
 import json
 import sys
 with open(sys.argv[1], encoding="utf-8") as fh:
     doc = json.load(fh)
 servers = doc.get("mcpServers", doc)
 assert isinstance(servers, dict) and servers, "no MCP servers in .agents/mcp_config.json"
-# Antigravity marks a remote transport with `type: sse` (opencode remaps to
-# `remote`, VS Code to `http`). Require at least one remote entry so the
-# serverUrl-vs-url/headers contract below is non-vacuous.
+# agy 1.5.30 remote entries carry `url` and no `type` key. Require at least one
+# remote entry so the url-vs-serverUrl/type contract below is non-vacuous.
 remote_types = {"sse", "remote", "http", "streamable-http"}
 remote = {n: e for n, e in servers.items()
-          if e.get("type") in remote_types or "serverUrl" in e}
+          if "url" in e or "serverUrl" in e or e.get("type") in remote_types}
 assert remote, (
-    "expected >=1 remote MCP server in .agents/mcp_config.json so the serverUrl "
+    "expected >=1 remote MCP server in .agents/mcp_config.json so the url "
     f"contract is non-vacuous (got servers: {sorted(servers)})"
 )
-# Remote entries must use `serverUrl` and never the `url`/`httpUrl` spellings.
+# Remote entries must use `url`, never `serverUrl`/`httpUrl`, and carry no
+# `type` field (#1578; agy 1.5.30 docs).
 for name, entry in remote.items():
-    assert "serverUrl" in entry, f"{name}: remote entry must carry serverUrl, got {entry}"
-    assert "url" not in entry, f"{name}: remote entry must not carry 'url', got {entry}"
+    assert "url" in entry, f"{name}: remote entry must carry 'url', got {entry}"
+    assert "serverUrl" not in entry, f"{name}: remote entry must not carry 'serverUrl', got {entry}"
     assert "httpUrl" not in entry, f"{name}: remote entry must not carry 'httpUrl', got {entry}"
+    assert "type" not in entry, f"{name}: remote entry must not carry 'type', got {entry}"
 PY
 
-echo "ASSERT OK (68-antigravity-discovery-paths): .agents/* discovery surface generated on opt-in (remote entry uses serverUrl, no url/httpUrl); shipped default agent-discovery: false suppresses .agents/* while .gemini/* remains"
+echo "ASSERT OK (68-antigravity-discovery-paths): .agents/* discovery surface generated on opt-in (remote entry uses url, no serverUrl/httpUrl/type); shipped default agent-discovery: false suppresses .agents/* while .gemini/* remains"

@@ -583,6 +583,17 @@
 - **Optional `cwd` for stdio MCP servers (#814).** A catalog `connection.cwd` is now emitted for the formats whose stdio schema carries the new `cwd-capable` trait (`opencode-json`/`-v2`, `claude-settings`, `kimi-json`, `zcode-json`); every other format drops the key instead of risking a strict-schema rejection of the whole server entry. `--validate` gains three WARNINGs that make the silent-drop holes visible: a dropped `connection.cwd` naming server and format(s), an unsupported `connection` key, and an entry whose host config is written by an external tool (`config-generated-by`, e.g. `projectatlas init`).
 
 ### Fixed
+- **Antigravity MCP entry contract now matches the agy 1.5.30 documentation
+  (#1578).** Generated `.agents/mcp_config.json` remote entries emit the
+  documented `url` key without a `type` field; the undocumented
+  `type: sse` + legacy `serverUrl` spelling is gone. The shape is data-driven
+  via `discovery.mcp-config.mcp-entry` in `config/ai-providers.yaml`
+  (`remote-url-key: url`, `omit-remote-type: true`, `omit-type: false`),
+  modelled in `schemas/provider-entry.schema.json` and read by
+  `mcp_provider_config._build_connection_entry` with no provider-name branch;
+  all other formats keep their historic shape. Stdio entries are unchanged.
+  Whether agy actually loads a workspace `.agents/mcp_config.json` remains
+  unobserved/unverified (G-7, #860).
 - **Security hardening cluster (#1592).** Write/delete sinks in
   `scripts/lib/context.py`, `deactivation.py` and `sync_pipeline.py` stay inside the
   project root and fail closed on absolute paths, `..` components and symlink

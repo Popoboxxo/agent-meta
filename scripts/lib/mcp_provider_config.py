@@ -196,7 +196,9 @@ def _canonicalize_placeholders(value, aliases: dict):
 # Without the trait — unverified, key dropped:
 #   continue-yaml        zod strips unknown keys silently
 #   gemini-settings      no verified stdio ``cwd`` key
-#   antigravity-mcp-json UNVERIFIED (AC-1416-6 / #860)
+#   antigravity-mcp-json UNVERIFIED (AC-1416-6 / #860; remote entry shape is
+#                        data-driven via mcp-entry.remote-url-key /
+#                        omit-remote-type, #1578)
 #   vscode-settings      no verified stdio ``cwd`` key for ``.vscode/mcp.json``
 #   codex-toml-mcp       not verified (``codex mcp`` unreachable in the probe)
 # A strict schema rejects the WHOLE server entry on an unknown key, so an
@@ -206,7 +208,9 @@ _FORMAT_TRAITS = {
     "opencode-json": frozenset({"opencode", "enabled-flag", "cwd-capable"}),
     "opencode-json-v2": frozenset({"opencode", "opencode-v2", "cwd-capable"}),
     "vscode-settings": frozenset({"vscode"}),
-    "antigravity-mcp-json": frozenset({"antigravity"}),
+    # Empty trait set on purpose (#1578): the remote shape (url key, no type)
+    # is controlled by the provider's mcp-entry data flags, not a format trait.
+    "antigravity-mcp-json": frozenset(),
     "continue-yaml": frozenset({"continue"}),
     "kimi-json": frozenset({"kimi", "cwd-capable"}),
     "claude-settings": frozenset({"cwd-capable"}),
@@ -397,8 +401,11 @@ def _build_connection_entry(
     """Convert a registry connection block to a provider-config dict.
 
     ``mcp_entry`` carries the per-format shape flags of the provider's
-    ``mcp-config.mcp-entry`` block (#1416 9b): ``omit-type: true`` drops the
-    ``type`` key of stdio entries (data-driven, default ``false``).
+    ``mcp-config.mcp-entry`` block (#1416 9b, #1578): ``omit-type: true``
+    drops the ``type`` key of stdio entries, ``remote-url-key`` selects the
+    remote URL key (default ``url``) and ``omit-remote-type: true`` drops the
+    ``type`` key of remote (SSE) entries (all data-driven, defaults keep the
+    historic shape).
 
     ``resolve_interpreter`` opt-in (#1080/D17): only a gitignored/local output
     may substitute a host-local interpreter fallback; the default keeps the
@@ -420,8 +427,11 @@ def _build_connection_entry(
         ``oauth`` instead (spec §3.5, AC-C7/C8/C9).
       - ``vscode-settings``: remote type ``http`` (VS Code deprecates ``sse``),
         ``${env:VAR}`` interpolation.
-      - ``antigravity-mcp-json``: remote URL uses the documented ``serverUrl``
-        key (``url``/``httpUrl`` are unsupported — F6/G-7).
+      - ``antigravity-mcp-json``: remote shape follows the agy 1.5.30
+        documented contract via the provider's ``mcp-entry`` flags (#1578):
+        ``url`` key, no ``type`` field (the legacy HTTP+SSE transport is
+        unsupported). Workspace ``.agents/mcp_config.json`` loading stays
+        unobserved/unverified (G-7).
       - ``continue-yaml``: SSE auth headers live under
         ``requestOptions.headers`` — a top-level ``headers`` key is dropped by
         Continue's config schema (F7/H8).
@@ -439,7 +449,6 @@ def _build_connection_entry(
     is_opencode = "opencode" in traits
     is_opencode_v2 = "opencode-v2" in traits
     is_vscode = "vscode" in traits
-    is_antigravity = "antigravity" in traits
     is_continue = "continue" in traits
     is_kimi = "kimi" in traits
     is_cwd_capable = CWD_CAPABLE_TRAIT in traits
@@ -454,6 +463,13 @@ def _build_connection_entry(
         conn_type = "http"
 
     entry: dict = {}
+    mcp_entry_flags = mcp_entry if isinstance(mcp_entry, dict) else {}
+    omit_remote_type = mcp_entry_flags.get("omit-remote-type") is True
+    configured_url_key = mcp_entry_flags.get("remote-url-key")
+    remote_url_key = (
+        configured_url_key if isinstance(configured_url_key, str) and configured_url_key
+        else "url"
+    )
     if is_kimi:
         # KimiCode discriminates transport by field presence, not a `type`
         # key: remote SSE requires `transport: "sse"`, stdio is inferred
@@ -461,15 +477,16 @@ def _build_connection_entry(
         if orig_type == "sse":
             entry["transport"] = "sse"
     else:
-        omit_type = isinstance(mcp_entry, dict) and mcp_entry.get("omit-type") is True
-        if not (omit_type and orig_type == "stdio"):
+        omit_type = mcp_entry_flags.get("omit-type") is True
+        omit_remote = omit_remote_type and orig_type == "sse"
+        if not ((omit_type and orig_type == "stdio") or omit_remote):
             entry["type"] = conn_type
         if "enabled-flag" in traits:
             entry["enabled"] = True
 
     if orig_type == "sse":
         raw_url = conn.get("url", "")
-        entry["serverUrl" if is_antigravity else "url"] = subst(raw_url, secrets)
+        entry[remote_url_key] = subst(raw_url, secrets)
         headers = conn.get("headers", {})
         if headers:
             rendered = {k: subst(str(v), secrets) for k, v in headers.items()}
