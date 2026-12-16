@@ -155,7 +155,8 @@ def find_depth_violations(
         include_reserved: count ``_``-prefixed role files as roles too.
 
     Returns:
-        Sorted, de-duplicated ``agents/1-generic/...`` folder paths.
+        ``agents/1-generic/...`` folder paths in traversal order (sorted
+        directory entries; no explicit sort or de-duplication of the result).
     """
     _, violations = _scan(
         agent_meta_root,

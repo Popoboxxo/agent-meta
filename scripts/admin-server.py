@@ -3941,8 +3941,9 @@ class ModelsService:
           with a provenance badge instead of the previous strikethrough
           workaround.
 
-        Returns a new dict; ``providers`` is not mutated in place (the caller
-        may hold a reference to the cached models.dev payload).
+        Returns a new dict when the overlay applies; the early exits return
+        ``providers`` unchanged. ``providers`` is never mutated in place (the
+        caller may hold a reference to the cached models.dev payload).
         """
         config_dir = resolve_asset(self._ctx.root, "config")
         pricing_path = config_dir / "pricing-overlay.yaml"

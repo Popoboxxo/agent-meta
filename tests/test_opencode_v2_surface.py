@@ -5835,8 +5835,11 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # hook_guard_policy.py renders (Claude + Gemini) re-pinned; no template/golden change.
 # ac01-baseline re-pinned via `step_digests` (525786e1.. -> 17e73b7b..). Log:
 # tests/test_ac01_render_identity.py.
+# Issue #1594: the hook_containment_config.py render (Claude + Gemini) re-pinned;
+# no template/golden change. ac01-baseline re-pinned via `step_digests`
+# (17e73b7b.. -> e83a72e4..). Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "17e73b7bbff556324af4b75b1c98a859022dde0297b461eeeab69f2bf259feb8",
+    "ac01-baseline": "e83a72e44d7fc887a2be8293639b2afc0f006db937e1d03ed204a97b5504b45c",
     "slimming-golden": "be33f7c9a262ca2b0e21070a3ca8209fbde030082710ae0fcabfc66ea8ea7693",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }
