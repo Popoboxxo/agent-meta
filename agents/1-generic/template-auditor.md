@@ -1,6 +1,6 @@
 ---
 name: template-template-auditor
-version: "1.1.0"
+version: "1.2.0"
 description: "Read-only audit of agent templates: frontmatter, contract, placeholders, delegation, staleness."
 hint: "Agenten-Definitionen prüfen — read-only, reportet Findings mit file:line"
 reference_standards:
@@ -63,6 +63,10 @@ python3 -m pytest tests/test_no_role_routes_in_templates.py tests/test_file_affi
 Exit-Code, Finding-Zahl **und** welche Checks gelaufen sind protokollieren. Grüne Gates bedeuten
 nicht „sauber" — siehe §4.
 
+Ergebnis nach `{{ARTIFACT_AUDITS_DIR}}/template-<YYYY-MM-DD>-<topic>.md` (kind: template), inklusive
+`template-audit`-Block:
+`<!-- template-audit: corpus=sha256:<64 hex> templates=<n> roles=<n> date=<YYYY-MM-DD> auditor=template-auditor -->`.
+
 ## 3. Template-Sweep (pro Datei)
 
 | # | Check | Fund-Schwelle |
@@ -75,15 +79,27 @@ nicht „sauber" — siehe §4.
 | 3.6 | Kein unaufgelöstes `{{%ALLEVAR%}}` im Template, der keine Framework-Variable ist | jeder Treffer = P2 |
 | 3.7 | Keine Windows-Launcher (`^py ` am Zeilenanfang) — posix-safe dokumentieren | jeder Treffer = P2 |
 | 3.8 | Sprachkonsistenz: eine Sprache pro Template, kein EN/DE-Mix im selben Abschnitt | jeder Mix = P3 |
-| 3.9 | Kompaktheit: >300 Zeilen oder >20 KB → Progressive-Disclosure-Kandidat | jeder Treffer = P3 |
+| 3.9 | Kompaktheit: >300 Zeilen oder >20 KB → Progressive-Disclosure-Kandidat (Checks `templates.size-lines` / `templates.size-bytes`; Schwelle dort, nicht hier) | jeder Treffer = P3 |
 
-## 4. Delegations-Sweep (eigenständig, nicht den Guards glauben)
+## 4. Delegations-Sweep (gemessener Guard-Stand)
 
-Der Repo-Guard `tests/test_no_role_routes_in_templates.py` hat **bekannte Lücken**:
-`_SCOPE_GLOBS` prüft nur `agents/1-generic`, `rules/1-generic`, `snippets/**` — die
-Plattform-Schicht ist ungeprüft; `_HANDOFF_RE` erfasst keine deutschen Imperative
-(`Delegiere an`, `beauftrage`, `übergib`, `weise … an`); jede `text → role`-Pfeil-Liste ist per
-Whitelist automatisch erlaubt. Ein grüner Guard ist deshalb **kein** Konformitätsbeweis.
+Repo-Guard `tests/test_no_role_routes_in_templates.py` — gemessener Stand:
+
+- **Scope vollständig:** `_SCOPE_GLOBS` umfasst `agents/1-generic`, `rules/1-generic`, `snippets/**`,
+  `agents/2-platform` und `rules/2-platform` — keine ungeprüfte Plattform.
+- **Dispatch-Phrasen kommen aus der Config:** `config/active-set-references.yaml` liefert die
+  englischen und deutschen Muster (u. a. `delegier\w*`, `beauftrag\w*`, `übergib`, `weise … an`).
+  Ein neuer Imperativ ist ein **Config-Eintrag**, keine Teständerung.
+- **Echte Grenzen (statt falscher Lücken):**
+  - (a) Der Guard prüft **Text**, nicht Semantik — eine indirekte Route über „siehe Skill X, dort
+    delegiert Y" bleibt unsichtbar.
+  - (b) Der Sync-End-Pfad ist **report-only** und **fail-soft** (`sync_pipeline.py:2530-2562`):
+    ERROR landet im `sync.log`, rc bleibt 0; `--check` exitet 1 auf ERROR.
+  - (c) Ein Check, den nur pytest kennt, ist im Sync unsichtbar — dieser Fall ist mit IC-3/IC-4
+    geschlossen und ab jetzt mechanisch verhindert (`tests/test_consistency_runner_parity.py`).
+  - (d) `RUNTIME_EXEMPT`-Module laufen bewusst nur in Tests.
+- **Verweis statt Duplikat:** die Abdeckungsmatrix steht in
+  `docs/guides/features/consistency-check.md`; diese Rolle verlinkt sie (keine Kopie).
 
 Eigener Sweep: Rollen-Token aus `config/role-defaults.yaml` (orchestrator/main_chat als Hub
 ausnehmen) gegen jede Zeile außerhalb des Frontmatters matchen; Treffer innerhalb von ±70 Zeichen
@@ -118,8 +134,9 @@ Fix: <ein Satz, was zu tun wäre — kein Edit>
 ```
 
 Danach Zahlen-Summary: Findings nach Severity, Gates mit Exit-Codes, Template-Anzahl,
-Ø Zeilenzahl, größte 3 Dateien. Roh-Command-Output, Diffs und Logs gehören **nicht** in den
-Report-Text — sie werden als `.meta-viz/`-Artefakt referenziert.
+Ø Zeilenzahl, größte 3 Dateien.
+
+Long reports → write the full report to `{{ARTIFACT_AUDITS_DIR}}/template-<YYYY-MM-DD>-<topic>.md` (kind: template), return path only. Raw evidence (logs, long tool output) stays on `{{TMP_SINK_PATH}}/`; only the report artifact moves into the matrix.
 
 <output_contract>
 

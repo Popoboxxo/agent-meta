@@ -199,7 +199,7 @@ def test_kind_enum_is_class_scoped():
     """AC-13: kind enums belong to four classes only; elsewhere they are empty."""
     matrix = _resolve({})
     assert len(matrix.classes["reviews"].kinds) == 6
-    assert len(matrix.classes["audits"].kinds) == 6
+    assert len(matrix.classes["audits"].kinds) == 7  # issue #885: + "template"
     assert len(matrix.classes["analysis"].kinds) == 7
     assert matrix.classes["reports"].kinds == ("vv",)
     for name, cls in matrix.classes.items():

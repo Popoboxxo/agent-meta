@@ -439,13 +439,13 @@ class _ProjectContext:
             rel = self._relative_path(path)
             if rel is None:
                 continue
-            parts = set(path.parts)
-            if parts & _INDEX_SKIP_DIRS:
+            parts = rel.split("/")[:-1]
+            if set(parts) & _INDEX_SKIP_DIRS:
                 continue
             # Hidden filter on project-relative parts: an absolute root below
             # a dot-directory (e.g. ~/.local/src/project) must not hide every
             # file of the project.
-            if any(part.startswith(".") for part in Path(rel).parts[:-1]):
+            if any(part.startswith(".") for part in parts):
                 continue
             try:
                 if path.stat().st_size > _MAX_FILE_BYTES:

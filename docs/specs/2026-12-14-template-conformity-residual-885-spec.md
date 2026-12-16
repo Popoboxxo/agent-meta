@@ -1,6 +1,6 @@
 # Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) — Spec
 
-> Status: PROPOSED (2026-12-14) — noch keine Freigabe; Review über `reflection_pairs.concept-specify-loop`.
+> Status: APPROVED (2026-12-16) — Freigabe durch den User (Welle B, 2026-12-15/16); Umsetzung gemäß Plan.
 > Rev. 1 (2026-12-14): Ersterstellung. Alle `datei:zeile`-Anker in dieser Session am Arbeitsbaum geprüft;
 > jede Zahl ist im Anhang A als **gemessen**, **abgeleitet** oder **nicht gemessen** markiert.
 > Diese Spec enthält keinen Produktivcode; die Umsetzung folgt einem Plan, der diesen `spec-id` referenziert.

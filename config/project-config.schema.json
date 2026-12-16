@@ -4428,7 +4428,8 @@
       "enum": [
         "code", "concept", "domain", "copyedit", "proofread", "se", "vv",
         "security", "dependency", "a11y", "lifecycle", "prompt", "ai-security",
-        "analysis", "triage", "perf", "log", "research", "estimate", "conclusion"
+        "analysis", "triage", "perf", "log", "research", "estimate", "conclusion",
+        "template"
       ]
     },
     "artifactClassName": {

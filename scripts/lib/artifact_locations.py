@@ -90,11 +90,12 @@ def artifact_mode_flags(mode: str) -> tuple[str, str]:
     return "false", "false"
 
 
-#: Closed artifact-kind enum from the schema (20 values).
+#: Closed artifact-kind enum from the schema (21 values).
 ALL_KINDS = (
     "code", "concept", "domain", "copyedit", "proofread", "se", "vv",
     "security", "dependency", "a11y", "lifecycle", "prompt", "ai-security",
     "analysis", "triage", "perf", "log", "research", "estimate", "conclusion",
+    "template",
 )
 
 #: Closed naming-token canon (Spec §3.2.1, D3).
@@ -174,7 +175,8 @@ CLASS_REGISTRY: dict[str, ClassSpec] = {
         ),
         _spec(
             "audits", "directory", "docs/audits", "{kind}-{date}-{slug}.md",
-            ("security", "dependency", "a11y", "lifecycle", "prompt", "ai-security"),
+            ("security", "dependency", "a11y", "lifecycle", "prompt", "ai-security",
+             "template"),
         ),
         _spec(
             "analysis", "directory", "docs/analysis", "{kind}-{date}-{slug}.md",

@@ -433,6 +433,12 @@ _PROVIDERS = ALL_PROVIDERS
 # bumps 8.18.0 -> 8.19.0; only Opencode/orchestrator crossed its 4 KB tolerance
 # (41581 -> 42744, measured with `scripts/measure_context_repin.py`). Every
 # other reported deviation stayed within tolerance and is not re-pinned here.
+# RE-PIN (#885 template-auditor role update): the role template gains the measured
+# guard state, the audit-evidence path (kind: template) and the canonical report
+# sentence, growing every harness roster/always-loaded set by ~1,238 B rendered.
+# Only Opencode/always-loaded crossed its 4 KB tolerance (666,908 -> 671,998,
+# measured by the failing test_context_budgets run); compact and every other
+# artifact stayed within tolerance and is not re-pinned here.
 # RE-PIN (#1211 issue-conventions default flip, 2026-12-15): the four
 # issue-creating role renders (feedback, meta-feedback, bug-feature-analyzer,
 # git) now carry the taxonomy blocks instead of the deleted legacy tables.
@@ -447,7 +453,7 @@ _IST_FULL: Dict[str, Dict[str, int]] = {
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 45766},
     "KimiCode": {"always-loaded": 668721, "entry-file": 32696, "harness-roster": 636025, "orchestrator": 38898},
     "Mammouth": {"always-loaded": 663891, "entry-file": 32693, "harness-roster": 631198, "orchestrator": 37269},
-    "Opencode": {"always-loaded": 666908, "entry-file": 33615, "harness-roster": 637602, "orchestrator": 42744},
+    "Opencode": {"always-loaded": 671998, "entry-file": 33615, "harness-roster": 637602, "orchestrator": 42744},
     "ZCode": {"always-loaded": 666590, "entry-file": 33595, "harness-roster": 632995, "orchestrator": 37537},
 }
 
