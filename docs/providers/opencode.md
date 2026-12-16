@@ -398,9 +398,11 @@ registriert über `async setup(ctx, decide = decidePermission)` genau einen Hook
   **nicht** vom Wrapper — der Wrapper hat keine Policy und darf keine raten.
 - **Klassifikation (bei `STRICT=true`):** `edit`/Shell von einem nicht-delegierten
   Agenten → `deny`; Subagent-Aktion → `allow` (unabhängig von der Allowlist); Agent auf
-  der Allowlist → `allow`; unbekannte Aktion → `ask`; missgebildetes Event (fehlend
-  `agent`/`action`) → `deny` (fail-closed). Mit `STRICT=false` liefert der Kernel
-  vorher `allow`.
+  der Allowlist → `allow`; read-only-Aktionen (`read`, `glob`, `grep`, `list`,
+  `webfetch`, `websearch`, `question`, `todowrite`, `skill`) → `allow` (auch für den
+  Einstiegspunkt, damit z. B. `grep` des Orchestrators nicht in `ask` fällt);
+  unbekannte Aktion → `ask`; missgebildetes Event (fehlend `agent`/`action`) → `deny`
+  (fail-closed). Mit `STRICT=false` liefert der Kernel vorher `allow`.
 - **Statisches Deny ist final:** ein `permissions[]`-`deny` blockt bereits, der Kernel
   liefert `abstain` (siehe oben) — kein doppelter Block.
 

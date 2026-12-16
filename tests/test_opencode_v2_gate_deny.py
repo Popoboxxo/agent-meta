@@ -350,6 +350,60 @@ out.observeDecideAbstains = observe.decidePermission({}) === null;
 out.denyPassthroughNull = strict.denyPermission(null, "x") === null;
 out.denyPassthroughString = strict.denyPermission("nope", "x") === "nope";
 
+// read-only action family: allow for entry-point and non-allowlisted agents,
+// in both explicit-action and tool-only normalize forms, with no mutation.
+const readOnlyActions = [
+  "read", "glob", "grep", "list", "webfetch",
+  "websearch", "question", "todowrite", "skill",
+];
+out.readOnlyEffects = {};
+out.readOnlyToolEffects = {};
+out.readOnlyToolNormalized = {};
+out.readOnlyUnmutated = {};
+out.readOnlyToolUnmutated = {};
+out.readOnlyClassify = {};
+for (const action of readOnlyActions) {
+  out.readOnlyToolNormalized[action] = strict.normalizeEvent({
+    agent: "orchestrator",
+    tool: action,
+  }).action;
+  out.readOnlyClassify[action] = strict.classify({
+    agent: "orchestrator",
+    action,
+  });
+  for (const agent of ["orchestrator", "rogue"]) {
+    out.readOnlyEffects[agent] ??= {};
+    out.readOnlyToolEffects[agent] ??= {};
+    out.readOnlyUnmutated[agent] ??= {};
+    out.readOnlyToolUnmutated[agent] ??= {};
+    const byAction = { agent, action };
+    await strictEvaluate(byAction);
+    out.readOnlyEffects[agent][action] = byAction.effect ?? null;
+    out.readOnlyUnmutated[agent][action] =
+      byAction.effect === undefined && byAction.message === undefined &&
+      Object.keys(byAction).sort().join(",") === "action,agent";
+    const byTool = { agent, tool: action };
+    await strictEvaluate(byTool);
+    out.readOnlyToolEffects[agent][action] = byTool.effect ?? null;
+    out.readOnlyToolUnmutated[agent][action] =
+      byTool.effect === undefined && byTool.message === undefined &&
+      Object.keys(byTool).sort().join(",") === "agent,tool";
+  }
+}
+
+// explicit deny branches stay unchanged
+out.classifyEdit = strict.classify({ agent: "orchestrator", action: "edit" });
+out.classifyShell = strict.classify({ agent: "orchestrator", action: "shell" });
+out.classifyUnknown = strict.classify({ agent: "orchestrator", action: "custom" });
+out.classifyAllowlistedEdit = strict.classify({ agent: "developer", action: "edit" });
+out.classifyMalformedNoAgent = strict.classify({ action: "grep" });
+out.classifyMalformedNoAction = strict.classify({ agent: "orchestrator" });
+out.classifyStaticDeny = strict.classify({
+  agent: "orchestrator",
+  action: "grep",
+  effect: "deny",
+});
+
 console.log(JSON.stringify(out));
 """
 
@@ -440,3 +494,27 @@ def test_runtime_deny_contract_executed(tmp_path):
     assert result["observeDecideAbstains"] is True
     assert result["denyPassthroughNull"] is True
     assert result["denyPassthroughString"] is True
+
+    # read-only family: allow for entry point and non-allowlisted agent in
+    # action and tool-only forms, event untouched (no ask).
+    read_only_actions = (
+        "read", "glob", "grep", "list", "webfetch",
+        "websearch", "question", "todowrite", "skill",
+    )
+    for action in read_only_actions:
+        assert result["readOnlyClassify"][action] == "allow"
+        assert result["readOnlyToolNormalized"][action] == action
+        for agent in ("orchestrator", "rogue"):
+            assert result["readOnlyEffects"][agent][action] is None
+            assert result["readOnlyToolEffects"][agent][action] is None
+            assert result["readOnlyUnmutated"][agent][action] is True
+            assert result["readOnlyToolUnmutated"][agent][action] is True
+
+    # edit/shell deny, unknown ask, allowlist unchanged, malformed/static deny.
+    assert result["classifyEdit"] == "deny"
+    assert result["classifyShell"] == "deny"
+    assert result["classifyUnknown"] == "ask"
+    assert result["classifyAllowlistedEdit"] == "allow"
+    assert result["classifyMalformedNoAgent"] == "deny"
+    assert result["classifyMalformedNoAction"] == "deny"
+    assert result["classifyStaticDeny"] == "abstain"

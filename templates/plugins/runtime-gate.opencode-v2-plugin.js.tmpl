@@ -27,6 +27,11 @@
 //     even run, and if it does the plugin abstains instead of double-blocking (P6)
 //   - the allowlist holds delegated roles only; the entry-point role is not
 //     delegated, so allowlisting it would exempt the Main Chat
+//   - read-only actions (READ_ONLY_ACTIONS: read, glob, grep, list, webfetch,
+//     websearch, question, todowrite, skill) are allowed by default for every
+//     agent, including the entry point, so exploration does not fall into ask
+//   - edit/shell remain deny for non-allowlisted agents; unknown well-formed
+//     actions remain ask
 //   - the permission hook never throws: deny/ask are data, and a broken
 //     injected decider fails open (Q7)
 //
@@ -46,7 +51,8 @@ export const AGENT_ALLOWLIST = {{RUNTIME_GATE_PLUGIN_AGENT_ALLOWLIST}};
 const MARKER = "[agent-meta runtime-gate]";
 
 // Tool name -> permission action, used only when the event carries no
-// explicit `action` (spike Q2/Q3 event shape).
+// explicit `action` (spike Q2/Q3 event shape). Read-only tool names map to
+// their canonical lowercase action so tool-only events classify as allow.
 const ACTION_BY_TOOL = {
   write: "edit",
   edit: "edit",
@@ -56,7 +62,31 @@ const ACTION_BY_TOOL = {
   shell: "shell",
   task: "subagent",
   subagent: "subagent",
+  read: "read",
+  glob: "glob",
+  grep: "grep",
+  list: "list",
+  webfetch: "webfetch",
+  websearch: "websearch",
+  question: "question",
+  todowrite: "todowrite",
+  skill: "skill",
 };
+
+// Canonical lowercase read-only actions of the OpenCode v2 read-only tool
+// family: they never mutate files or run shell commands and are allowed by
+// default for every agent (including the entry point).
+const READ_ONLY_ACTIONS = [
+  "read",
+  "glob",
+  "grep",
+  "list",
+  "webfetch",
+  "websearch",
+  "question",
+  "todowrite",
+  "skill",
+];
 
 /**
  * Normalize a provider event into the kernel's stable shape.
@@ -99,7 +129,7 @@ export function normalizeEvent(event, source = "permission") {
  * STRICT false keeps the gate inert. STRICT true applies the policy:
  * malformed -> deny (fail-closed, P5); a static deny -> abstain (P6);
  * subagent delegation -> allow; allowlisted agent -> allow; edit/shell ->
- * deny; anything else well-formed -> ask.
+ * deny; read-only action -> allow; anything else well-formed -> ask.
  */
 export function classify(norm) {
   if (!STRICT) return "allow";
@@ -115,6 +145,7 @@ export function classify(norm) {
     return "allow";
   }
   if (action === "edit" || action === "shell") return "deny";
+  if (READ_ONLY_ACTIONS.includes(action)) return "allow";
   return "ask";
 }
 
