@@ -3617,7 +3617,7 @@
     },
     "runtime-gate": {
       "type": "object",
-      "description": "Native runtime-gate plugin configuration (Phase 1). The plugin artifact is generated only for a provider with a verified plugin runtime; Phase 0 ships the schema key only (IC-16, AC-24).",
+      "description": "Native runtime-gate plugin configuration (Phase 1; enforce shipped since the P6 verification passed 2026-12-16, #1256). The plugin artifact is generated only for a provider with a verified plugin runtime (IC-16, AC-24).",
       "properties": {
         "plugin-mode": {
           "type": "string",
@@ -3625,8 +3625,8 @@
             "observe",
             "enforce"
           ],
-          "default": "observe",
-          "description": "Baked into the generated native gate plugin at sync time. 'observe' logs only; 'enforce' is unlocked only after the P6 real-repo verification (AC-21). Default: observe."
+          "default": "enforce",
+          "description": "Declarative plugin mode mirrored into the GATE_* bundle. Since P6 is green (2026-12-16, #1256) the generated native gate artifact always bakes MODE=enforce and STRICT=true; an explicit 'observe' does not downgrade the artifact. Default: enforce."
         }
       },
       "additionalProperties": false

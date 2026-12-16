@@ -231,8 +231,10 @@ PLUGIN=".opencode/plugins/agent-meta-runtime-gate.js"
 [ -f "$PLUGIN" ] || fail "v2 must deploy the runtime-gate plugin artifact: $PLUGIN"
 grep -qF "export default {" "$PLUGIN" \
     || fail "the v2 plugin artifact must use the object default export (spike Q4)"
-grep -qF 'MODE = "observe"' "$PLUGIN" \
-    || fail "the v2 plugin artifact must bake MODE = \"observe\" (AC-19 / OQ-B12)"
+grep -qF 'MODE = "enforce"' "$PLUGIN" \
+    || fail "the v2 plugin artifact must bake MODE = \"enforce\" (P6 green, #1256)"
+grep -qF 'STRICT = true' "$PLUGIN" \
+    || fail "the v2 plugin artifact must bake STRICT = true (P6 green, #1256)"
 [ ! -e "$PROJ_UNSET/.opencode/plugins/agent-meta-runtime-gate.js" ] \
     || fail "the v1 baseline must not receive any plugin artifact (B-D7 / AC-C13)"
 

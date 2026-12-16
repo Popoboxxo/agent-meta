@@ -403,13 +403,13 @@ Wo das Runtime-Gate konfiguriert und dokumentiert ist:
 |---|---|---|
 | Capability | `config/provider-capabilities.yaml` → `runtime_gate` (pro Provider) | `hook` \| `plugin` \| `permission` \| `advisory` |
 | Surface | `config/ai-providers.yaml` → `surface-has-plugins` / `surface-plugin-protocols` | v2 löst auf Tier `plugin` auf |
-| Projekt | `.meta-config/project.yaml` → `runtime-gate.plugin-mode` | `observe` \| `enforce` — **nur deklarativ** |
+| Projekt | `.meta-config/project.yaml` → `runtime-gate.plugin-mode` | `observe` \| `enforce`, Default `enforce` — **nur deklarativ** (überschreibt das Artefakt nicht) |
 | Projekt | `.meta-config/project.yaml` → `orchestrator.require-runtime-gate` | `true` macht aus der `advisory`-Warnung im Strict-Check einen ERROR |
 | Artefakt | `<plugin_dir>/agent-meta-runtime-gate<plugin_ext>` + `.agent-meta-managed` | `plugin_dir`/`plugin_ext` stammen aus `config/ai-providers.yaml`; generiert von `scripts/lib/runtime_gate.py::sync_runtime_gate_plugins` |
 
 Doku: `docs/providers/opencode.md` (Gate-Plugin-Abschnitt), `docs/concepts/runtime-gate-tiers.md`, Specs `docs/specs/2026-09-13-opencode-runtime-gate-design.md` und `docs/specs/2026-12-07-opencode-gate-deny-spec.md`.
 
-**Harte Tatsache:** `enforce` ist code-gated, kein Config-Schalter. `_baked_plugin_mode()` backt immer `observe`; `runtime-gate.plugin-mode: enforce` erreicht das Artefakt nicht. Niemals „einfach `plugin-mode: enforce` setzen" empfehlen — der Flip (MODE + STRICT in einem PR) braucht die grüne P6-Matrix P1-P7 aus Issue #1256.
+**Harte Tatsache:** Seit der bestandenen P6-Matrix (2026-12-16, P1-P7 grün, opencode v2.5.1, Issue #1256) backt `_baked_plugin_mode()` `enforce` und `STRICT=true`; das Artefakt blockt nicht-delegierte Agenten per `effect`/`message`, und der statische `permissions[]`-Deny bleibt als Fallback (P6b: final, kein Doppelblock). `runtime-gate.plugin-mode` bleibt deklarativ (Schema-/Bundle-Default `enforce`): ein explizites `observe` degradiert das Artefakt nicht.
 
 ## 11. Improve [CONTEXT_FILE — not available outside a full agent-meta install]
 

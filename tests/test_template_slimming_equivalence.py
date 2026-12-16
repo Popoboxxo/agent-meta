@@ -414,6 +414,17 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   weakened. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest were rebaselined with
   the same reason (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
 
+* Issue #1256 (P6 green, 2026-12-16; MODE=enforce/STRICT=true flip): the
+  ``agent-meta-manager`` template §10f updates the declarative ``plugin-mode``
+  row and the "Harte Tatsache" paragraph and bumps the PATCH version
+  ``2.0.3 -> 2.0.4``. One golden changed: ``agent-meta-manager.md`` -- the diff
+  is exactly the two frontmatter pins plus the two §10f lines. Frozen meta
+  tokens, the ``model:`` pin, the declared normalization region,
+  ``_GOLDEN_ROLE_COUNT`` (58) and every other golden are unchanged; no
+  assertion or whitelist was weakened. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4
+  digest were rebaselined with the same reason (diff manifest entry in
+  ``tests/fixtures/slimming-golden/README.md``).
+
 * Issue #1278 follow-up (report-contract wired into the audit roles): three goldens
   rebaselined after each audit role gained one `report-contract` reference line --
   `app-lifecycle-governor` (1.4.3 -> 1.5.0), `dependency-auditor` (1.7.2 -> 1.8.0) and

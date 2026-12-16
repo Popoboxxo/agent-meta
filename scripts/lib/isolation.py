@@ -1653,22 +1653,22 @@ def permission_deny_required(
     """True iff the deny must be enforced through permissions (IC-4 companion).
 
     A pure function over already-resolved data: ``True`` iff the resolved gate
-    tier is ``"permission"``, or the tier is ``"plugin"`` while the baked plugin
-    runs in ``"observe"`` mode. A plugin in ``observe`` never blocks, so the
-    deny list stays additive; in ``"enforce"`` mode the plugin blocks on its own
-    and the redundant deny is dropped.
+    tier is ``"permission"`` or ``"plugin"``. Since P6 passed (2026-12-16,
+    #1256) the static ``permissions[]`` deny stays as fallback in both plugin
+    modes: P6b proved a statically configured deny is final and the permission
+    hook is not called, so keeping it causes no double block.
 
     ``provider_config`` is ONE resolved provider entry (``pc``), ``capabilities``
     its ``provider-capabilities.yaml`` record. ``plugin_mode`` comes from
-    ``runtime_gate._baked_plugin_mode``. Never a provider-name literal — the tier
-    comes from the shared IC-03 resolver.
+    ``runtime_gate._baked_plugin_mode``; the parameter is kept for callers and
+    the mode-invariant fallback (observe and enforce both require the deny).
+    Never a provider-name literal — the tier comes from the shared IC-03
+    resolver.
     """
     pc = provider_config if isinstance(provider_config, dict) else {}
     caps = capabilities if isinstance(capabilities, dict) else {}
     tier = providers.provider_runtime_gate_tier(pc, caps)
-    if tier == "permission":
-        return True
-    return tier == "plugin" and plugin_mode == "observe"
+    return tier in ("permission", "plugin")
 
 
 def _capabilities_for(capabilities: dict, provider: str) -> dict:
@@ -2359,10 +2359,11 @@ def reconcile_surface_gate(
        the unchanged ones) and empty the namespace — regardless of tier; the v1
        map is then written by Spec A on the ``permission`` tier.
     3. v2, tier ``permission``, strict off: entries ``[]`` → remove the triples.
-    4. v2, tier ``plugin`` + ``observe``, strict on: ``permission_deny_required``
-       true → the triples stay/get written (the plugin never weakens the gate).
-    5. v2, tier ``plugin`` + ``enforce`` or tier ``advisory``: entries ``[]`` →
-       remove the triples, even when the Spec-A writer never ran.
+    4. v2, tier ``plugin`` (observe or enforce), strict on:
+       ``permission_deny_required`` true → the triples stay/get written as the
+       static fallback (P6b: the static deny is final, no double block).
+    5. v2, tier ``advisory``: entries ``[]`` → remove the triples, even when the
+       Spec-A writer never ran.
     6. v2, no entry point: entries ``[]`` → remove the triples; when the tier is
        not ``permission`` (Spec A step 2 does not run) this function emits the
        ``primary-role`` warning itself, otherwise Spec A's warning stays the only

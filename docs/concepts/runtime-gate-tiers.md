@@ -1,6 +1,6 @@
 # Konzept — Runtime-Gate-Tiers des CRITICAL GATE
 
-- **Status:** Accepted (Phase 0 implementiert und abgenommen; **Phase 1 / Plugin-Tier für die Opencode-v2-Surface geliefert (C3, Modus `observe`)**; `MODE=enforce` bleibt durch P6 gesperrt; v1 bleibt `permission`)
+- **Status:** Accepted (Phase 0 implementiert und abgenommen; **Phase 1 / Plugin-Tier für die Opencode-v2-Surface geliefert (C3); seit P6 grün (2026-12-16) `MODE=enforce`/`STRICT=true`**; v1 bleibt `permission`)
 - **Spec:** [`../specs/2026-09-13-opencode-runtime-gate-design.md`](../specs/2026-09-13-opencode-runtime-gate-design.md)
   (`spec-id: SPEC-OPENCODE-RUNTIME-GATE-2026-09-13`, Status APPROVED)
 - **Plan:** [`../plans/2026-09-13-opencode-runtime-gate.md`](../plans/2026-09-13-opencode-runtime-gate.md)
@@ -34,7 +34,7 @@ Kanonische Vokabel: `scripts/lib/runtime_gate.py::RUNTIME_GATE_TIERS =
 | Tier | Runtime-Zusage | Stand |
 |---|---|---|
 | `hook` | Verifizierter PreToolUse-Hook-Vertrag: das Runtime blockiert den Tool-Call (`GATE_ENFORCED`). | Phase 0 aktiv, wo `hooks: true` + verifiziertes `hook_protocol` deklariert ist. |
-| `plugin` | Native Plugin-Tier; das Artefakt ist ausschließlich auf den Modus `observe` (nur Logging) ausgelegt. | **Seit C3 geliefert für Opencode v2:** aufgelöst über die Daten `surface-has-plugins.v2: true` und `surface-plugin-protocols.v2: opencode-plugin-v2-js`; v1 behält das statische `has_plugins: false` und bleibt `permission`. `MODE=enforce` bleibt gesperrt, bis P6 bestanden ist. |
+| `plugin` | Native Plugin-Tier; das Artefakt blockt im Modus `enforce` per `ctx.permission.hook("evaluate")` + `effect`/`message`, `observe` bleibt renderbare Test-/Legacy-Variante. | **Seit C3 geliefert für Opencode v2:** aufgelöst über die Daten `surface-has-plugins.v2: true` und `surface-plugin-protocols.v2: opencode-plugin-v2-js`; v1 behält das statische `has_plugins: false` und bleibt `permission`. Seit P6 grün (2026-12-16, #1256) backt der Generator `MODE=enforce` + `STRICT=true`; der statische `permissions[]`-Deny bleibt als Fallback. |
 | `permission` | Native Permission-Schicht blockiert Main-Chat-Writes (A2-Root-Deny). **PARTIAL**: keine Delegations-Provenienz. | Phase 0 (aktueller Status des permission-fähigen Providers), **best-effort — nicht garantiert**. |
 | `advisory` | Rein prompt-basiert, ohne Runtime-Gate. | Fail-safe-Default für unbekannte/fehlende Konfiguration. |
 
@@ -42,17 +42,19 @@ Kanonische Vokabel: `scripts/lib/runtime_gate.py::RUNTIME_GATE_TIERS =
 - `plugin` ist nur über aufgelöste Daten erreichbar: truthy `has_plugins` **und** ein
   `plugin_protocol` aus `SUPPORTED_PLUGIN_PROTOCOLS`. Das statische `has_plugins: false` bleibt,
   damit v1 nie `plugin` wird; Opencode v2 löst über `surface-has-plugins.v2` und
-  `surface-plugin-protocols.v2` nach `plugin` auf. `MODE=enforce` bleibt bis zum bestandenen
-  P6-Test gesperrt (siehe §7).
+  `surface-plugin-protocols.v2` nach `plugin` auf. `MODE=enforce`/`STRICT=true` sind seit
+  bestandenem P6-Test gebacken (siehe §7).
 
 **Fixierte, ehrliche Garantie.** Auf OpenCode v1 gilt die Zusage `permission` —
 **best-effort, nicht garantiert** (PARTIAL: keine Delegations-Provenienz, Child-Session-
-Propagation unverifiziert). Auf OpenCode v2 löst die Oberfläche nach `plugin` auf, das Artefakt
-läuft aber ausschließlich im Modus `observe` (nur Logging); die Durchsetzung trägt dort
-weiterhin der `permissions[]`-Deny (`permission_deny_required`: Tier `plugin` **und** Modus
-`observe`). Auf Providern ohne Hook gilt `advisory` (rein prompt-basiert). Nirgends wird eine
-vollständig erzwungene Zusage behauptet; der einzige verifizierte Runtime-Gate bleibt der
-`hook`-Tier.
+Propagation unverifiziert). Auf OpenCode v2 löst die Oberfläche nach `plugin` auf; das
+Artefakt läuft seit P6 (2026-12-16, opencode v2.5.1) mit `MODE=enforce`/`STRICT=true` und
+blockt nicht-delegierte Agenten per `effect`/`message`. Die `permissions[]`-Deny-Tripel
+bleiben als statischer Fallback aktiv (`permission_deny_required`: Tier `permission` **oder**
+`plugin`; P6b belegte, dass ein statisches Deny final ist und der Hook nicht doppelt
+blockt). Auf Providern ohne Hook gilt `advisory` (rein prompt-basiert). Die Zusage bleibt
+eine Convention boundary; die Tier `permission` darf **niemals als vollständig erzwungen**
+beschrieben werden.
 
 ## 3. Resolver-Präzedenz & Fail-safe
 
@@ -117,8 +119,8 @@ Offene Phase-0-Risiken (dokumentiert, nicht versteckt):
 `provider_variables` injiziert (Context und Rules).
 
 - `GATE_ENFORCED` = `true` für `hook` **und** `plugin` (so liefert es das Bundle). Auf Opencode
-  v2 läuft das Plugin dennoch ausschließlich `observe`; die tragende Schicht ist der
-  `permissions[]`-Deny.
+  v2 blockt das Plugin seit P6 (`MODE=enforce`/`STRICT=true`); der `permissions[]`-Deny bleibt
+  als Fallback erhalten.
 - `GATE_PARTIAL` = `true` nur für `permission`.
 - `GATE_ADVISORY` = `true` nur für `advisory`.
 
@@ -127,8 +129,8 @@ genau einen der drei zueinander exklusiven Blöcke. Die `GATE_ENFORCED`-Variante
 reproduziert den bisherigen Strict-Wortlaut **verbatim** (`# CRITICAL GATE` +
 `… ALLES -> \`orchestrator\`. Keine Ausnahmen.`), sodass die Ausgabe
 Hook-fähiger Provider byte-identisch bleibt (F-05). Opencode v2 rendert wegen des
-aufgelösten Tiers `plugin` ebenfalls diesen Block; durchgesetzt wird die Zusage dort vom
-`permissions[]`-Deny, nicht vom `observe`-Plugin. Die Provenienz trägt der
+aufgelösten Tiers `plugin` ebenfalls diesen Block; durchgesetzt wird die Zusage dort seit
+P6 vom `enforce`-Plugin, mit dem `permissions[]`-Deny als Fallback. Die Provenienz trägt der
 Tier-Hinweis in `rules/1-generic/a2a-delegation-gates.md` (mit `{{ENFORCEMENT_TIER}}`
 und Verweis auf „Bekannte Grenzen").
 
@@ -150,42 +152,43 @@ dort hat der Key keinen Konsumenten (die Orchestrator-Rolle wird nicht emittiert
 oder `advisory` ist er wirksam und es entsteht kein Finding.
 
 `orchestrator.require-runtime-gate` ist ein Boolean-Sibling-Key (Default `false`,
-D-C2). `runtime-gate.plugin-mode` (`enum: [observe, enforce]`, Default `observe`) ist
-der Phase-1-Schema-Key (IC-16) und beeinflusst die Erzeugung des Artefakts nicht:
-`runtime_gate._baked_plugin_mode()` liefert immer `observe`. P6 gated damit
-ausschließlich `MODE=enforce`; für das Artefakt bleibt der Key deklarativ.
+D-C2). `runtime-gate.plugin-mode` (`enum: [observe, enforce]`, Default `enforce` seit P6)
+ist der Phase-1-Schema-Key (IC-16), speist das `GATE_*`-Bundle und beeinflusst die
+Erzeugung des Artefakts nicht: `runtime_gate._baked_plugin_mode()` liefert immer
+`enforce`. Ein explizites `observe` degradiert das Artefakt nicht; der Key bleibt
+deklarativ.
 
-## 7. Phase-1-Grenze (P6) — `MODE=enforce` bleibt gesperrt
+## 7. Phase-1-Grenze (P6) — `MODE=enforce` seit 2026-12-16 freigeschaltet
 
-Die native OpenCode-Plugin-Tier ist für die v2-Surface **geliefert**, aber ausschließlich im
-Modus `observe`:
+Die native OpenCode-Plugin-Tier ist für die v2-Surface geliefert. Die P6-Live-Verifikation
+wurde am **2026-12-16** mit opencode **v2.5.1** (node v22.22.1) durchgeführt; alle Punkte
+P1-P7 sind **grün** (Main-Edit/-Shell deny mit unveränderter Datei, Allowlist-Kind allow,
+Rogue-Kind deny, malformed deny, Throw blockt ohne HTTP 500, statisches Deny final ohne
+Doppelblock, Kind-Session-Provenienz korrekt). Der Flip ist in #1256 umgesetzt:
 
-- Der P6-Real-Repo-Test ist in dieser Umgebung nicht durchführbar. Ein unverifizierter
-  „enforce"-Flip würde einen „erzwungen"-Anspruch ohne Nachweis ausliefern; das wird
-  ausdrücklich **nicht** getan. P6 gated daher ausschließlich `MODE=enforce`.
-- Das Plugin-Artefakt wird immer mit `MODE=observe` erzeugt
-  (`runtime_gate._baked_plugin_mode()`); `permission_deny_required` hält deshalb die
-  `permissions[]`-Tripel aktiv. Das Plugin ist additiv, nie Ersatz.
+- Das Plugin-Artefakt wird mit `MODE=enforce` und `STRICT=true` erzeugt
+  (`runtime_gate._baked_plugin_mode()`); die `permissions[]`-Tripel bleiben als statischer
+  Fallback aktiv (`permission_deny_required` für Tier `permission` **oder** `plugin`). Ein
+  statisches `permissions[]`-deny ist final und ruft den Hook nicht auf (P6b) — es gibt
+  keinen Doppelblock.
+- Geklärter Laufzeitvertrag (ersetzt `[LIVE-OFFEN]`): die Runtime liest die **Mutation** des
+  Events in place; ein reines Rückgabeobjekt wird ignoriert. `applyDecision` mutiert in
+  place **und** gibt das Event zurück.
 - `runtime_gate: plugin` bleibt in `config/provider-capabilities.yaml` uneingesetzt; die
-  Tier `plugin` entsteht allein aus den aufgelösten Daten `surface-has-plugins.v2: true` und
+  Tier `plugin` entsteht für v2 aus den aufgelösten Daten `surface-has-plugins.v2: true` und
   `surface-plugin-protocols.v2: opencode-plugin-v2-js`. Das statische `has_plugins: false`
-  bleibt, damit v1 `permission` behält.
-- Die v1-Artefakte (`templates/plugins/runtime-gate.opencode-plugin.js.tmpl`,
-  `has_plugins: false`) bleiben unverändert; das v2-Template
-  `templates/plugins/runtime-gate.opencode-v2-plugin.js.tmpl` ist observe-only und trägt
-  keine enforce-Zusage.
-- Es wird nie „vollständig erzwungen" behauptet; die fixierte Zusage ist auf OpenCode v1
-  `permission` (best-effort, nicht garantiert), auf OpenCode v2 `plugin`+`observe` mit
-  Permission-Deny und auf hook-losen Providern `advisory`.
+  bleibt, damit v1 `permission` behält. Die provider-weite Deklaration bleibt `permission`.
+- Der Modus `observe` bleibt als renderbare Test-/Legacy-Variante des Templates erhalten
+  (registriert keinen Permission-Hook); das Legacy-v1-Template bleibt unverändert in seiner
+  Semantik (kein Provider deployt es).
+- Es wird weiterhin kein „vollständig erzwungen" behauptet: die Zusage bleibt eine
+  Convention boundary, die `permission`-Tier laut §4 PARTIAL und Child-Session-Propagation
+  (#765) unverifiziert.
 
-**P6-Befunde (read-only Verifikation, belegen die observe-Grenze):**
-
-- `tool.execute.before` kann nur per `throw` verweigern (kein anderer Blockier-Kanal).
-- Das Hook-`input` trägt **keine Agent-Identität** (`{tool, sessionID, callID}`); die
-  Bedingung „Main Chat im `input` unterscheidbar" (AN-5/OQ-2) ist damit **widerlegt**.
-- AN-3/AN-4 (Child-Session-Propagation bzw. Feuern in Subagent-Sessions) sind nur
-  ableitbar, **nicht bewiesen**; AN-6 (Root-Deny vs. Per-Agent-Frontmatter-Präzedenz)
-  bleibt **ungeklärt**.
+**P6-Befunde (historisch eingeordnet):** Die früheren read-only Befunde (2026-10) galten dem
+v1-Hook `tool.execute.before` (nur `throw`, keine Agent-Identität). Für die v2-Surface ist
+der Permission-Hook `ctx.permission.hook("evaluate")` mit `agent`/`action`/`effect`/`message`
+durch die P6-Live-Probe belegt; die Matrix P1-P7 ist geschlossen.
 
 ## 8. #747-Avoidance
 
@@ -212,6 +215,6 @@ gekoppelt). Auf v2 läuft zusätzlich der tierunabhängige
 - `scripts/lib/isolation.py::_sync_opencode_runtime_gate` — A2-Root-Deny/Merge.
 - `scripts/lib/isolation.py::permission_deny_required` / `::reconcile_opencode_surface_gate` — v2-Gate-Ebene.
 - `config/ai-providers.yaml:Opencode.surface-has-plugins` / `:surface-plugin-protocols` — Daten, die die Tier `plugin` für v2 auflösen.
-- `templates/plugins/runtime-gate.opencode-v2-plugin.js.tmpl` — v2-Artefakt (observe-only).
+- `templates/plugins/runtime-gate.opencode-v2-plugin.js.tmpl` — v2-Artefakt (`enforce` seit P6; `observe` renderbar).
 - `scripts/lib/consistency/orchestrator_strict.py` — tier-abgeleitete Severity.
 - `rules/1-generic/use-orchestrator.md`, `rules/1-generic/a2a-delegation-gates.md` — gestufte Zusage.

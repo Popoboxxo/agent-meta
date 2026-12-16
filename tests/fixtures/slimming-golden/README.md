@@ -273,6 +273,21 @@ whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
 `tests/test_project_context_injection_render.py` and the AC-T4 digest were rebaselined with
 the same reason.
 
+## Diff manifest — #1256 P6 green: MODE=enforce/STRICT=true flip (2026-12-16)
+
+**Reason:** the P6 live verification passed on 2026-12-16 (opencode v2.5.1, P1-P7 all
+green, read contract = in-place mutation); the runtime-gate plugin now bakes
+`MODE=enforce` and `STRICT=true`. The `agent-meta-manager` template §10f documents the
+declarative `plugin-mode` default `enforce` and the shipped enforce kernel, with a PATCH
+bump `2.0.3 -> 2.0.4`. Exactly one golden changed, re-derived from the real per-role sync
+render with the documented inverse ports: the diff is the two frontmatter pins
+(`version:`, `generated-from: …@2.0.4`) plus the two §10f lines (the plugin-mode table row
+and the "Harte Tatsache" paragraph). No other golden changed: `_GOLDEN_ROLE_COUNT` (58),
+the normalization table, `compact-golden` and every other body byte are unchanged. No
+assertion or whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were rebaselined
+with the same reason.
+
 ## Diff manifest — #1256 runtime-gate enforce kernel rebaseline (2026-12-10)
 
 **Reason:** #1256 documents the runtime-gate configuration and its code-gated `enforce` flip in

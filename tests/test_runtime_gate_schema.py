@@ -7,7 +7,7 @@ SPEC-OPENCODE-RUNTIME-GATE-2026-09-13:
   a non-boolean is rejected; absence resolves to ``false``.
 - AC-24: ``runtime-gate.plugin-mode`` (IC-16) is a typed enum
   (``observe``/``enforce``) under a closed ``runtime-gate`` root block;
-  a missing key resolves to ``observe``.
+  a missing key resolves to ``enforce`` (P6 green, #1256).
 
 Run: python -m pytest tests/test_runtime_gate_schema.py -v
 """
@@ -100,10 +100,10 @@ def test_plugin_mode_non_string_rejected():
         )
 
 
-def test_plugin_mode_missing_defaults_to_observe():
+def test_plugin_mode_missing_defaults_to_enforce():
     jsonschema.validate(_config(**{"runtime-gate": {}}), _schema())
     plugin_mode = _runtime_gate_schema()["properties"]["plugin-mode"]
-    assert plugin_mode["default"] == "observe"
+    assert plugin_mode["default"] == "enforce"
     assert plugin_mode["enum"] == ["observe", "enforce"]
 
 

@@ -10,8 +10,9 @@ speaks the same four tiers:
     Verified PreToolUse hook contract (the provider mirrors the framework hook
     scripts and the runtime blocks the tool call).
 ``plugin``
-    Verified native plugin runtime (Phase 1, capability-gated; DEFERRED until
-    the P6 real-repo verification is recorded).
+    Verified native plugin runtime (Phase 1, capability-gated). The P6
+    real-repo verification passed on 2026-12-16 (opencode v2.5.1, P1-P7), so
+    the generated artifact now ships ``MODE=enforce`` + ``STRICT=true``.
 ``permission``
     Native permission layer blocks Main-Chat writes. **Partial**: the block
     carries no delegation provenance (a delegated child session is not
@@ -84,11 +85,11 @@ def weakest_runtime_gate_tier(tiers: Iterable[str]) -> str:
 #
 # Capability-gated native gate artifact. It maps a provider's declared
 # ``plugin_protocol`` (a config key, never a provider name) to a template and
-# deploys it into the provider's ``plugin_dir``. Task 8 ships ``MODE=observe``
-# only: the artifact annotates proposed tool calls and never blocks. The
-# ``enforce`` mode stays locked until the P6 real-repo verification (plan
-# Task 9) records that ``tool.execute.before`` fires in subagent sessions and
-# that the Main Chat is distinguishable.
+# deploys it into the provider's ``plugin_dir``. Since the P6 real-repo
+# verification passed (2026-12-16, opencode v2.5.1, P1-P7 all green, #1256) the
+# artifact bakes ``MODE=enforce`` and ``STRICT=true``: the permission hook
+# decides by agent provenance and blocks via ``effect``/``message``. The
+# ``observe`` mode remains renderable for tests/legacy runs.
 
 PLUGIN_TEMPLATE_BY_PROTOCOL: Dict[str, str] = {
     "opencode-plugin-js": "templates/plugins/runtime-gate.opencode-plugin.js.tmpl",
@@ -108,10 +109,10 @@ PLUGIN_STEM = "agent-meta-runtime-gate"
 
 MANAGED_INDEX_NAME = ".agent-meta-managed"
 
-#: The only plugin mode this module ever bakes. ``"enforce"`` is intentionally
-#: not modelled here: it stays locked until the P6 real-repo verification
-#: (plan Task 9), so no code path can emit it early.
+#: Canonical plugin modes. ``PLUGIN_MODE_OBSERVE`` stays as the explicit test
+#: variant; ``PLUGIN_MODE_ENFORCE`` is the shipped default since P6 (2026-12-16).
 PLUGIN_MODE_OBSERVE = "observe"
+PLUGIN_MODE_ENFORCE = "enforce"
 
 
 def runtime_gate_plugin_relpath(pc: Optional[dict]) -> Optional[str]:
@@ -133,18 +134,16 @@ def runtime_gate_plugin_relpath(pc: Optional[dict]) -> Optional[str]:
 def _baked_plugin_mode() -> str:
     """Return the plugin mode baked into the generated artifact.
 
-    Always ``observe``. The #1256 enforce kernel is implemented in the
-    template, but the MODE flip is still gated on the P6 7-point matrix
-    (P1-P7) being green, so no generated artifact ever carries
-    ``MODE=enforce`` before then.
+    Always ``enforce`` since the P6 real-repo verification passed on
+    2026-12-16 (opencode v2.5.1, P1-P7 all green, #1256). The same PR flips
+    ``STRICT`` to ``true``.
 
-    Known gap (#1423, owned by #1256): the Phase-0 ``runtime-gate.plugin-mode``
-    project-config key is validated and feeds the ``GATE_*`` bundle
-    (``providers.py``), but it does NOT reach this artifact — ``plugin-mode:
-    enforce`` still renders ``MODE = "observe"``. Wiring it would flip the gate;
-    it is documented here only.
+    The ``runtime-gate.plugin-mode`` project-config key stays declarative: it
+    feeds the ``GATE_*`` bundle (``providers.py``, default ``enforce``) but does
+    NOT override the baked artifact — an explicit ``observe`` still renders
+    ``MODE = "enforce"``.
     """
-    return PLUGIN_MODE_OBSERVE
+    return PLUGIN_MODE_ENFORCE
 
 
 def _plugin_agent_allowlist(agent_meta_root: Path) -> List[str]:
@@ -220,15 +219,14 @@ _OPTIONAL_HOOK_SNIPPETS: Dict[str, str] = {
 
 
 def _render_plugin_template(
-    template_text: str, mode: str, allowlist: List[str], strict: str = "false",
+    template_text: str, mode: str, allowlist: List[str], strict: str = "true",
     optional_hooks: Optional[dict] = None,
 ) -> str:
     """Substitute the sync-time-baked constants into the plugin template.
 
-    ``strict`` defaults to ``"false"`` so the production call is
-    behaviour-neutral: the enforce path is P6-gated. The parameter exists only
-    so tests can render the enforce+strict variant without changing the baked
-    default.
+    ``strict`` defaults to ``"true"`` (shipped since P6 passed 2026-12-16).
+    The parameter exists so tests can render the observe/false variant without
+    changing the baked default.
 
     ``optional_hooks`` is the provider's scoped capability record (as resolved
     by :func:`_scoped_capabilities` in :func:`sync_runtime_gate_plugins`; the
@@ -306,9 +304,9 @@ def sync_runtime_gate_plugins(
     verified ``plugin_protocol``). When the capability is off, the previously
     managed artifact is removed and project-owned files are left untouched.
 
-    Task 8 ships ``MODE=observe`` only: the artifact annotates tool calls and
-    never blocks. ``enforce`` stays locked until the P6 real-repo verification
-    (plan Task 9).
+    Since the P6 real-repo verification is green (2026-12-16, #1256) the
+    artifact bakes ``MODE=enforce`` + ``STRICT=true``: the permission hook
+    decides by agent provenance and blocks via ``effect``/``message``.
 
     Error paths (AC-18): an unsupported ``plugin_protocol`` or a missing
     template logs a warning and writes nothing — never silent, never a crash.

@@ -723,7 +723,8 @@ def _apply_agent_transform(
         # SPEC-OPENCODE-V2-SUPPORT Amendment B3 (AC-C14 applies to the agent
         # level too): the AGENT level must use the SAME predicate as the v2
         # config triples — `permission_deny_required`, i.e. tier `permission`
-        # OR tier `plugin` while the baked plugin only observes. The frozen
+        # OR tier `plugin` (the static deny stays as fallback in both plugin
+        # modes since P6b proved it does not double-block). The frozen
         # `opencode_runtime_gate_wanted` (tier `permission` only) stays
         # untouched for the Spec-A writer; it would leave `edit: allow` in
         # place on tier `plugin` + `observe`, and that agent-level allow is
