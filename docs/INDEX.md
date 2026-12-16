@@ -563,7 +563,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [concepts/integrations-framework.md](concepts/integrations-framework.md) | Generalisiertes Integrations-Framework für agent-meta — paket-verwaltete MCP-Tools (Referenz-Implementierung: semble v0.3.4) | — | — |
 | [concepts/knowledge-engine-concept.md](concepts/knowledge-engine-concept.md) | Knowledge Engine für agent-meta — Konzept v4 (Final Deep-Dive) | Implementiert (Phase A-C abgeschlossen, main gemerged). Zwei… | — |
 | [concepts/repo-containment-prison-mode.md](concepts/repo-containment-prison-mode.md) | Konzept — Repo-Containment („Gefängnis-Modus") & '.tmp'-Scratch-Sink | Accepted (Implementierung freigegeben; Umsetzung in diesem L… | — |
-| [concepts/runtime-gate-tiers.md](concepts/runtime-gate-tiers.md) | Konzept — Runtime-Gate-Tiers des CRITICAL GATE | Accepted (Phase 0 implementiert und abgenommen; Phase 1 / Pl… | — |
+| [concepts/runtime-gate-tiers.md](concepts/runtime-gate-tiers.md) | Konzept — Runtime-Gate-Tiers des CRITICAL GATE | Accepted (Phase 0 abgenommen; Phase 1 Plugin-Tier v2 seit P6 grün `MODE=enforce`/`STRICT=true`; v1 `permission`) | — |
 | [concepts/subagent-permissions-git-admin-ui.md](concepts/subagent-permissions-git-admin-ui.md) | Technische Spezifikation — Subagent-Permission-Policy & Admin-UI-Sektion „Git" | Draft v2 (Review-CHANGES_REQUESTED B1/B2/M1-M5/m1-m8/n1-n3 e… | — |
 | [concepts/viz-logging-mcp.md](concepts/viz-logging-mcp.md) | Konzept: Visualisierung & Logging Simplifizierung (MCP / CLI Fallback) | — | — |
 

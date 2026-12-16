@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "7009506ba3438e54b4274b8bef47510081865cb0bd1185a6f269587bb204b897"
+_GOLDEN_CORPUS_SHA256 = "add6ee9ec3f2edcfb65b7a0440c20fe4fb05683037bc9824d433e7b46170fc0e"
 
 
 def _golden_corpus_paths():
@@ -1063,7 +1063,10 @@ def test_golden_gate_file_untouched_by_this_issue():
     #1211 issue-conventions default flip: four goldens (`feedback`,
     `meta-feedback`, `bug-feature-analyzer`, `git`) render the taxonomy instead
     of the deleted legacy tables, so the corpus pin follows `946d813f..` ->
-    `{new[:8]}..`.
+    `add6ee9e..`; #1256 P6 green (2026-12-16): the `agent-meta-manager`
+    template §10f flip rebaselines one golden (`agent-meta-manager.md`,
+    2.0.3 -> 2.0.4) plus the equivalence-harness reason log and README
+    manifest, same final pin `add6ee9e..`.
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()

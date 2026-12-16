@@ -1301,7 +1301,8 @@ def _runtime_gate_bundle(tier: str, config: Optional[dict]) -> dict:
     - ``GATE_PARTIAL``         — ``"true"`` iff tier ``permission``
     - ``GATE_ADVISORY``        — ``"true"`` iff tier ``advisory``
     - ``RUNTIME_GATE_PLUGIN_MODE`` — ``config["runtime-gate"]["plugin-mode"]``
-      validated against ``{observe, enforce}``, fail-safe ``"observe"``
+      validated against ``{observe, enforce}``, default/fail-safe ``"enforce"``
+      (P6 green 2026-12-16, #1256; the artifact itself always bakes ``enforce``)
 
     Never raises: a non-mapping ``config`` is treated as ``{}``.
     """
@@ -1310,9 +1311,9 @@ def _runtime_gate_bundle(tier: str, config: Optional[dict]) -> dict:
     runtime_gate = config.get("runtime-gate", {})
     if not isinstance(runtime_gate, dict):
         runtime_gate = {}
-    plugin_mode = runtime_gate.get("plugin-mode", "observe")
+    plugin_mode = runtime_gate.get("plugin-mode", "enforce")
     if plugin_mode not in ("observe", "enforce"):
-        plugin_mode = "observe"
+        plugin_mode = "enforce"
     return {
         "ENFORCEMENT_TIER": tier,
         "GATE_ENFORCED": "true" if tier in ("hook", "plugin") else "false",

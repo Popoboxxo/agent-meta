@@ -1625,11 +1625,12 @@ def _run_runtime_gate(
 
 
 def test_permission_deny_required_truth_table():
-    """A pure decision over resolved data: permission tier, or plugin+observe.
+    """A pure decision over resolved data: permission tier or plugin tier.
 
-    ``plugin`` + ``enforce`` is False because the baked plugin then blocks on
-    its own (the deny would double up); ``advisory`` never blocks. The tier is
-    the IC-03 resolver's output — no provider literal participates.
+    Since P6 (2026-12-16, #1256) the static deny is kept in both plugin modes
+    as the ``permissions[]`` fallback (P6b proved it is final: exactly one
+    deny, no double block). ``advisory`` never blocks. The tier is the IC-03
+    resolver's output — no provider literal participates.
     """
     permission_caps = {"runtime_gate": "permission"}
     plugin_pc = {"has_plugins": True, "plugin_protocol": "opencode-plugin-js"}
@@ -1637,7 +1638,7 @@ def test_permission_deny_required_truth_table():
     assert isolation.permission_deny_required({}, permission_caps, "observe") is True
     assert isolation.permission_deny_required({}, permission_caps, "enforce") is True
     assert isolation.permission_deny_required(plugin_pc, {}, "observe") is True
-    assert isolation.permission_deny_required(plugin_pc, {}, "enforce") is False
+    assert isolation.permission_deny_required(plugin_pc, {}, "enforce") is True
     assert (
         isolation.permission_deny_required({}, {"runtime_gate": "advisory"}, "observe")
         is False
@@ -1821,9 +1822,10 @@ def test_v2_gate_permissions_empty_without_entry_point(tmp_path):
         _EDIT_DENY,
         _SHELL_DENY,
     ], "plugin + observe keeps the deny"
-    assert build({"Opencode": plugin_pc}, _gate_config(), mode="enforce") == [], (
-        "plugin + enforce relies on the plugin, not on the deny"
-    )
+    assert build({"Opencode": plugin_pc}, _gate_config(), mode="enforce") == [
+        _EDIT_DENY,
+        _SHELL_DENY,
+    ], "plugin + enforce keeps the static deny as fallback (P6b: no double block)"
 
 
 def test_v2_gate_permissions_empty_under_provider_scoped_main_chat(tmp_path):
@@ -2346,8 +2348,13 @@ def test_ac_b22_v2_to_v1_empties_permissions_namespace_and_list(tmp_path):
 # --- AC-C14 (tier plugin) --------------------------------------------------
 
 
-def test_ac_c14_observe_keeps_triples_enforce_removes(tmp_path, monkeypatch):
-    """AC-C14: ``observe`` keeps the deny, ``enforce`` drops it without Spec A."""
+def test_ac_c14_plugin_keeps_triples_in_observe_and_enforce(tmp_path, monkeypatch):
+    """AC-C14 / #1256: the static deny stays as fallback in both plugin modes.
+
+    P6b (2026-12-16) proved a static ``permissions[]`` deny is final and the
+    permission hook is not called, so the fallback causes no double block; the
+    deny is kept in ``observe`` and ``enforce`` alike.
+    """
     project = tmp_path / "project"
     framework = _write_caps(tmp_path / "fw", "Opencode", "advisory")
     plugin_config = {"Opencode": _plugin_pc()}
@@ -2369,10 +2376,14 @@ def test_ac_c14_observe_keeps_triples_enforce_removes(tmp_path, monkeypatch):
     monkeypatch.setattr(runtime_gate, "_baked_plugin_mode", lambda: "enforce")
     _reconcile(project, _gate_config(), plugin_config, framework)
 
-    assert "permissions" not in _read_json(project / "opencode.json"), (
-        "enforce removes the triples although sync_runtime_gate never ran"
-    )
-    assert _V2_GATE_STATE_KEY not in _read_state_doc(project)
+    assert _read_json(project / "opencode.json")["permissions"] == [
+        _EDIT_DENY,
+        _SHELL_DENY,
+    ], "enforce keeps the static deny as fallback (P6b: no double block)"
+    assert _read_state_doc(project)[_V2_GATE_STATE_KEY]["triples"] == [
+        ["edit", "**", "deny"],
+        ["shell", "**", "deny"],
+    ]
 
 
 # --- AC-B20 / AC-B8 (provider binding, idempotency) ------------------------
@@ -2491,14 +2502,18 @@ def _matrix_plugin_observe(project: Path, framework: Path) -> None:
 
 
 def _matrix_tier_downgrade(project: Path, framework: Path, monkeypatch) -> None:
-    # Tier plugin + enforce: the plugin blocks on its own, the deny goes.
+    # Tier plugin + enforce keeps the static deny as fallback (P6b, #1256):
+    # the fallback never double-blocks, so there is no enforce-drop branch.
     _seed_v2_triples(project)
     monkeypatch.setattr(runtime_gate, "_baked_plugin_mode", lambda: "enforce")
     _reconcile(project, _gate_config(), {"Opencode": _plugin_pc()}, framework)
-    assert _read_json(project / "opencode.json")["permissions"] == _USER_PERMISSIONS
-    assert _V2_GATE_STATE_KEY not in _read_state_doc(project)
+    assert _read_json(project / "opencode.json")["permissions"][-2:] == [
+        _EDIT_DENY,
+        _SHELL_DENY,
+    ]
+    assert _V2_GATE_STATE_KEY in _read_state_doc(project)
 
-    # Tier advisory: same removal, Spec A never runs.
+    # Tier advisory: entries [] -> removal, Spec A never runs.
     alternative = project / "advisory"
     _seed_v2_triples(alternative)
     _reconcile(alternative, _gate_config(), {"Opencode": _v2_pc()}, framework)
@@ -3255,11 +3270,12 @@ def test_mcp_writer_passes_secret_gate_params_to_write_checked(tmp_path, monkeyp
 # ``has_plugins`` keys. The static ``has_plugins: false`` stays, so a v1 project
 # never reaches tier ``plugin`` and never gets an artifact (B-D7 / AC-C13).
 #
-# The plugin stays additive: ``MODE=observe`` means the permission deny of spec
-# §3.4 remains the gate (``isolation.permission_deny_required``), and the v2
-# template registers its blocking ``ctx.permission.hook("evaluate")`` only in
-# the ``MODE === "enforce"`` branch (#1423), which the baked ``observe`` mode
-# never enters.
+# Since P6 is green (2026-12-16, #1256) the baked artifact is
+# ``MODE=enforce`` + ``STRICT=true``; it registers its blocking
+# ``ctx.permission.hook("evaluate")`` inside the ``MODE === "enforce"`` branch
+# (#1423). The static ``permissions[]`` deny stays as fallback
+# (``isolation.permission_deny_required``; P6b proved the static deny is final
+# and the hook is not called twice).
 
 
 def _resolved_surface_pc(surface: str | None = "v2") -> dict:
@@ -3316,9 +3332,11 @@ def test_ac_c12_v2_project_gets_plugin_file_and_tier_plugin(tmp_path):
     content = target.read_text(encoding="utf-8")
 
     # Same sync-time substitution as the v1 artifact: no placeholder survives.
+    # Since P6 is green (2026-12-16, #1256) the artifact bakes enforce + strict.
     assert "{{" not in content
-    assert 'MODE = "observe"' in content
-    assert 'MODE = "enforce"' not in content
+    assert 'MODE = "enforce"' in content
+    assert "STRICT = true" in content
+    assert 'MODE = "observe"' not in content
 
     # Spike Q4: default export OBJECT with id + setup(ctx), hook registration
     # through ctx.tool.hook("execute.before").
@@ -3521,8 +3539,8 @@ def test_ac_c14_real_v2_registry_plugin_observe_keeps_deny_triples(
     assert isolation.permission_deny_required(pc, caps, "observe") is True, (
         "a plugin in observe mode never blocks, so the deny must stay"
     )
-    assert isolation.permission_deny_required(pc, caps, "enforce") is False, (
-        "an enforcing plugin blocks on its own; the redundant deny is dropped"
+    assert isolation.permission_deny_required(pc, caps, "enforce") is True, (
+        "the static deny stays as fallback in enforce too (P6b: no double block)"
     )
 
     project = tmp_path / "project"
@@ -3545,10 +3563,14 @@ def test_ac_c14_real_v2_registry_plugin_observe_keeps_deny_triples(
     monkeypatch.setattr(runtime_gate, "_baked_plugin_mode", lambda: "enforce")
     _reconcile(project, _gate_config(), {"Opencode": pc}, _REPO_ROOT)
 
-    assert "permissions" not in _read_json(project / "opencode.json"), (
-        "enforce removes the triples although the Spec-A writer never ran"
-    )
-    assert _V2_GATE_STATE_KEY not in _read_state_doc(project)
+    assert _read_json(project / "opencode.json")["permissions"] == [
+        _EDIT_DENY,
+        _SHELL_DENY,
+    ], "enforce keeps the triples as fallback although Spec A never ran"
+    assert _read_state_doc(project)[_V2_GATE_STATE_KEY]["triples"] == [
+        ["edit", "**", "deny"],
+        ["shell", "**", "deny"],
+    ]
     assert not any(
         "runtime gate (permission.edit/bash deny)" in warning
         for warning in log.warnings
@@ -4294,17 +4316,17 @@ def test_ac_c16b_orchestrator_artifact_has_edit_deny_when_gate_active(tmp_path):
     """AC-C16(b) + AC-C14: with an active gate the primary edit scope is closed.
 
     The rendered registry resolves tier ``plugin`` (not ``permission``) and the
-    baked plugin runs in ``observe``, so ``permission_deny_required`` is what
-    keeps the deny in place here — the shared predicate, exactly as Amendment B3
-    requires at the agent level. ``strict`` is the project-side switch that makes
-    the gate active at all.
+    baked plugin runs in ``enforce``; ``permission_deny_required`` keeps the
+    static deny in place as fallback in both modes — the shared predicate,
+    exactly as Amendment B3 requires at the agent level. ``strict`` is the
+    project-side switch that makes the gate active at all.
     """
     registry = _registry_for_surface("v2")
     caps = load_provider_capabilities(_REPO_ROOT)
     assert provider_runtime_gate_tier(registry["Opencode"], caps.get("Opencode")) == (
         "plugin"
     ), "precondition: the v2 registry resolves tier plugin, not permission"
-    assert runtime_gate._baked_plugin_mode() == "observe"
+    assert runtime_gate._baked_plugin_mode() == "enforce"
 
     project_config = {"orchestrator": {"mode": "strict"}}
     fm = _render_orchestrator(tmp_path, project_config, registry=registry)
@@ -4329,19 +4351,20 @@ def test_ac_c16b_no_edit_deny_without_gate(tmp_path):
     ]
 
 
-def test_ac_c14_orchestrator_artifact_has_edit_deny_at_plugin_observe(tmp_path):
-    """AC-C14 (Amendment B3): tier `plugin` + `observe` still denies at the agent level.
+def test_ac_c14_orchestrator_artifact_has_edit_deny_at_plugin_tier(tmp_path):
+    """AC-C14 (Amendment B3): tier `plugin` denies at the agent level in both modes.
 
     The config triples use `permission_deny_required`, and the agent level MUST
     use the same predicate: with the frozen `opencode_runtime_gate_wanted`
     (tier `permission` only) this artifact would keep `edit: allow` and, being
-    appended last, overrule the global deny.
+    appended last, overrule the global deny. Since P6 the shipped mode is
+    ``enforce``; the static deny stays as fallback.
     """
     registry = _registry_for_surface("v2")
     pc = registry["Opencode"]
     caps = load_provider_capabilities(_REPO_ROOT)
     assert provider_runtime_gate_tier(pc, caps.get("Opencode")) == "plugin"
-    assert runtime_gate._baked_plugin_mode() == "observe"
+    assert runtime_gate._baked_plugin_mode() == "enforce"
     assert isolation.permission_deny_required(
         pc, caps.get("Opencode"), runtime_gate._baked_plugin_mode(),
     ) is True
@@ -5803,9 +5826,14 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # the 9 docs/issue-labels.md renders; 0 added/removed. ac01-baseline re-pinned
 # via `step_digests` (0ffb46b9.. -> f9b928f3..). Log:
 # tests/test_ac01_render_identity.py.
+# Issue #1256 (P6 green 2026-12-16, MODE=enforce/STRICT=true flip): agent-meta-manager
+# 2.0.3 -> 2.0.4 rebaselines 9 per-provider agent renders in ac01-baseline; slimming-golden
+# re-pinned for the manager golden + README manifest; compact-golden unchanged. Digests
+# recomputed with `_fixture_tree_sha256` (ac01 f9b928f3.. -> 525786e1.., slimming
+# 4336485a.. -> be33f7c9..). Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "f9b928f33fefc66e638d6291584e6434e56c4f871a45d69fb8912ff26e678cb5",
-    "slimming-golden": "4336485af96f9cbac646180dc55ed7e448fadc95a294480c1e4ec3b8fa9d8290",
+    "ac01-baseline": "525786e1010191e6146f29ce33d3482502469be2e09954d56f9a4c6a8e522b6d",
+    "slimming-golden": "be33f7c9a262ca2b0e21070a3ca8209fbde030082710ae0fcabfc66ea8ea7693",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }
 

@@ -7,18 +7,18 @@
 // `ctx.permission.hook(…)`.
 //
 // Modes (sync-time baked, see `scripts/lib/runtime_gate.py`):
-//   observe — the only shipped mode: annotate proposed tool calls, never
-//             block, never register a permission hook. The `permissions[]`
-//             deny stays the gate and this plugin stays additive.
-//   enforce — registers `ctx.permission.hook("evaluate")` and expresses a
-//             blocking verdict as data (`effect="deny"` + `message`), never
-//             as a `throw`/`Promise.reject`: a thrown hook maps to HTTP 500
-//             `UnknownError` and loses the reason (spike S-O4, #1423).
+//   enforce — shipped since the P6 live verification passed (2026-12-16,
+//             opencode v2.5.1, P1-P7 all green, #1256): registers
+//             `ctx.permission.hook("evaluate")` and expresses a blocking
+//             verdict as data (`effect="deny"` + `message`), never as a
+//             `throw`/`Promise.reject` (spike S-O4, #1423).
+//   observe — renderable test/legacy variant: annotate proposed tool calls,
+//             never block, never register a permission hook.
 //
-// #1256 kernel: `decidePermission` now normalizes the event and classifies it
-// (`normalizeEvent` -> `classify`). MODE stays "observe" and STRICT stays
-// false until the P6 7-point matrix (P1-P7) is green; flipping them is a
-// separate change.
+// #1256 kernel: `decidePermission` normalizes the event and classifies it
+// (`normalizeEvent` -> `classify`). MODE="enforce" and STRICT=true are baked
+// by default since P6 is green; the `permissions[]` static deny stays as the
+// fallback (P6b proved it is final: one deny, no double block).
 //
 // Policy summary:
 //   - when STRICT, fail-closed on a malformed event (missing/empty agent or
@@ -30,14 +30,13 @@
 //   - the permission hook never throws: deny/ask are data, and a broken
 //     injected decider fails open (Q7)
 //
-// [LIVE-OFFEN] Whether the runtime reads the mutated event, the returned
-// object, or both is not yet proven; `applyDecision` mutates in place AND
-// returns the event, and the P6 probe (`docs/providers/opencode.md`) records
-// which form was actually consumed.
+// Read contract (proven by P6, 2026-12-16, opencode v2.5.1): the runtime reads
+// the MUTATED event in place; a pure return object without mutation is ignored.
+// `applyDecision` therefore mutates in place AND returns the event.
 //
 // Sync-time-baked constants (no runtime config lookups):
-//   MODE             — "observe" (enforce stays locked until P6)
-//   STRICT           — framework orchestrator strict flag (false until P6 unlock)
+//   MODE             — "enforce" (shipped since P6 passed 2026-12-16)
+//   STRICT           — true (shipped since P6 passed 2026-12-16)
 //   AGENT_ALLOWLIST  — delegated role names, consulted by the #1256 decider
 //                      against `event.agent`; the entry-point role is excluded.
 export const MODE = "{{RUNTIME_GATE_PLUGIN_MODE}}";

@@ -43,11 +43,27 @@ führt zu HTTP 500 `UnknownError`; der Call ist zwar blockiert, aber die beabsic
 Deny-Nachricht geht verloren (Issue-Body #1423). Der gewünschte Weg ist deshalb das
 Setzen von `effect`/`message` statt einer Exception.
 
-**Zusatzbefund:** `runtime-gate.plugin-mode` in der Projekt-Config wird zwar validiert und
-in das `GATE_*`-Bundle gelegt (`scripts/lib/providers.py:1267-1269`, `:1277-1285`), steuert
-aber **nicht** das Plugin-Artefakt (dieses nutzt `_baked_plugin_mode()`,
-`runtime_gate.py:133-141`). Ein Projekt mit `plugin-mode: enforce` erhält weiterhin
-`MODE = "observe"`.
+**Zusatzbefund (2026-12-07; geschlossen durch #1256, siehe Nachtrag unten):**
+`runtime-gate.plugin-mode` in der Projekt-Config wird zwar validiert und in das
+`GATE_*`-Bundle gelegt (`scripts/lib/providers.py:1267-1269`, `:1277-1285`), steuerte
+damals aber **nicht** das Plugin-Artefakt (`_baked_plugin_mode()`,
+`runtime_gate.py:133-141`). Seit P6 grün (2026-12-16, #1256) ist der Schema-/Bundle-Default
+`enforce`, das Artefakt backt `MODE=enforce`/`STRICT=true`; der Key bleibt deklarativ.
+
+## Nachtrag 2026-12-16 — P6-Live-Verifikation grün, Flip umgesetzt (#1256)
+
+- **Ergebnis:** opencode v2.5.1, node v22.22.1; P1-P7 alle **PASS** (jeder Deny
+  verhinderte die Aktion; Datei-Hashes unverändert). P5b: Throw im Hook blockt in v2.5.1,
+  kein HTTP 500 beobachtet; der shipped Decider fängt Fehler und ist fail-open (Q7).
+  P6b: statisches `permissions[]`-deny = genau 1 Fehler, Hook nicht aufgerufen, kein
+  Doppelblock.
+- **Read-Vertrag:** Mutation; reines Rückgabeobjekt wird ignoriert (Q3 geschlossen).
+- **Quelle:** `_baked_plugin_mode()` → `enforce`, `_render_plugin_template` STRICT-Default
+  `true`; Template-Kommentare angepasst; `runtime-gate.plugin-mode` Schema-/Bundle-Default
+  `enforce`; statischer `permissions[]`-Fallback bleibt (`permission_deny_required`).
+- **Supersedes:** AC-1423.6 (Gap-Pin „MODE bleibt observe") ist mit dem Flip gegenstandslos;
+  der Nachfolger-Test pinnt `_baked_plugin_mode() == "enforce"` und `MODE=enforce` +
+  `STRICT=true` im Artefakt. `[LIVE-OFFEN]`-Marker zu Q3/Q4/Q5 sind geschlossen.
 
 ## Ziel
 
@@ -228,23 +244,29 @@ Kernel. Empfehlung: A.
 (`if (MODE === "enforce")`). Immer-Registrieren mit Early-Return wäre einfacher zu testen,
 würde aber den bestehenden Observe-Pin bewusst brechen.
 
-**Q3 (Laufzeit-Vertrag) [LIVE-OFFEN]:** In-Place-Mutation vs. Rückgabeobjekt ist nicht
-belegt. Default: beides bedienen (mutieren + zurückgeben); die P6-Probe entscheidet, das
-Ergebnis wird in der Spec nachgetragen.
+**Q3 (Laufzeit-Vertrag) [GESCHLOSSEN 2026-12-16, P6-Live-Probe]:** Die Runtime liest die
+**In-Place-Mutation** des Events; ein reines Rückgabeobjekt ohne Mutation wird ignoriert.
+`applyDecision`/`denyPermission` mutieren in place **und** geben das Event zurück (beide
+Formen bedient); wirksam ist die Mutation. Belegt mit opencode v2.5.1: `variant-mutate`
+blockt (`permission.rejected`), `variant-return` blockt nicht (Datei geändert),
+`variant-throw` blockt mit sichtbarer Nachricht und ohne HTTP 500.
 
-**Q4 (Config-Lücke):** `runtime-gate.plugin-mode: enforce` erreicht das Artefakt nicht.
-Default: nur dokumentieren, nicht verdrahten (ein Verdrahten wäre ein zweiter Verhaltens-
-Change und gehört zu #1256).
+**Q4 (Config-Lücke) [GESCHLOSSEN 2026-12-16, #1256]:** `_baked_plugin_mode()` liefert
+seit P6 grün `enforce`, `STRICT` ist `true`; der Schema-/Bundle-Default von
+`runtime-gate.plugin-mode` ist `enforce`. Der Key bleibt deklarativ und überschreibt das
+Artefakt nicht (ein explizites `observe` degradiert es nicht); die statischen
+`permissions[]`-Tripel bleiben als Fallback erhalten (P6b: final, kein Doppelblock).
 
-**Q5 (Toter Pfad):** Der Deny-Zweig ist bis #1256 unerreichbar, weil `MODE` nie
-`enforce` wird. Default: akzeptiert als dokumentierter Seam; die Probe kann ihn mit einer
-lokalen `MODE`-Überschreibung im Wegwerf-Artefakt ausüben (nicht im Repo).
+**Q5 (Toter Pfad) [GESCHLOSSEN 2026-12-16, #1256]:** Der Deny-Zweig ist mit
+`MODE=enforce`/`STRICT=true` der produktive Pfad; P1-P7 sind grün. Die Node- und
+Static-Pins testen weiterhin beide Render-Varianten.
 
 **Q6 (Autorität) — Darf der Plugin-Hook einen statisch erlaubten Call übersteuern?**
-Default: Ja, aber ausschließlich mit einem Verdict aus dem #1256-Kernel; in diesem PR ist
-der Seam inert (`null`), also entsteht keine neue Autorität. Der P6-Probe muss die
-Reihenfolge (statische Regeln → Hook) bestätigen; bis dahin bleibt es R2. Wird eine
-eigene Policy in den Scope gezogen, ist sie Architectural und gehört zu #1256.
+Default: Ja, aber ausschließlich mit einem Verdict aus dem #1256-Kernel. Die P6-Probe
+bestätigte die Reihenfolge: ein statisch konfiguriertes `permissions[]`-`deny` ist final
+und ruft den Hook **nicht** auf (genau ein Deny, kein Doppelblock); der Evaluate-Hook
+blockt nicht-delegierte Agenten per Kernel-Verdict (`effect`/`message`). Die Autorität
+bleibt auf den Kernel-Verdict begrenzt, nicht auf den Surface-Tier.
 
 **R1.** Ein falscher Hook-Vertrag reproduziert den HTTP-500-Fehler. Minderung:
 AC-1423.2/-5, Probe vor dem MODE-Flip.

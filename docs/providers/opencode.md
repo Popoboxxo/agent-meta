@@ -60,7 +60,7 @@ MCP-Format auf und verzweigt nie auf einen Provider-Namen.
 | MCP-Server | flaches `mcp` mit `enabled: true` | `mcp.servers`; **kein** `enabled`, optional `disabled`, `timeout`, `oauth`, `protocol` (DOKU) |
 | MCP-Managed-Pfade | keine (der `mcp`-Block wird ersetzt) | je Server `mcp.servers.<name>`; fremde Einträge bleiben erhalten |
 | `cli.json` | wird nicht erzeugt | nur bei gesetzter `cli`-Option; Top-Level-Keys werden durchgereicht |
-| Runtime-Tier (strict) | `permission` | `plugin` (Artefakt nur `observe`) **plus** `permissions[]`-Deny |
+| Runtime-Tier (strict) | `permission` | `plugin` (Artefakt `MODE=enforce`/`STRICT=true` seit P6, 2026-12-16) **plus** `permissions[]`-Deny als Fallback |
 
 **Feldevidenz (Spike C0):** `timeout` (`startup`/`catalog`/`execution`, Millisekunden), `oauth`
 (snake_case), `disabled` und `protocol` (`auto`/`legacy`/`2026-07-28`) sind **DOKU**-belegt,
@@ -181,7 +181,7 @@ Tripel über ihren exakten Wert, nicht über einen Listenindex, und ist damit po
 | Rules (auto-load) | `.claude/rules/` | **Nicht vorhanden** — in `AGENTS.md` eingebettet |
 | Slash-Commands | `.claude/commands/*.md` | `.opencode/commands/*.md` (gleiches Format) |
 | Hooks / Plugins | `.claude/hooks/*.sh` + `settings.json` | v1: Plugin-Factory (`server()`-Form) mit `tool.execute.before`; v2: Default-Export-Objekt mit `setup(ctx)` und `ctx.tool.hook(...)` |
-| Gate-Durchsetzung | PreToolUse-Hook blockiert den Tool-Call | v2: Plugin nur `observe`; das Gate trägt der `permissions[]`-Deny |
+| Gate-Durchsetzung | PreToolUse-Hook blockiert den Tool-Call | v2: Plugin `MODE=enforce`/`STRICT=true` (P6, 2026-12-16) blockt per `effect`/`message`; `permissions[]`-Deny bleibt als Fallback |
 | Frontmatter: `description` | `description:` | `description:` |
 | Frontmatter: `mode` | — | `mode: primary \| subagent \| all` |
 | Frontmatter: `model` | `model: claude-sonnet-4-6` | `model: provider/model[#variant]` |
@@ -365,16 +365,16 @@ ai-providers:
 | `opencode.json` | Einmalig als Skeleton angelegt; danach verwalteter Merge (v2-Pfade oben, dazu `default_agent` auf Tier `permission`) |
 | `cli.json` | Nur v2 mit gesetzter `cli`-Option; verwalteter Merge je Top-Level-Key |
 | `.opencode/commands/*.md` | Aus `commands/` kopiert, stale gelöscht |
-| `.opencode/plugins/agent-meta-runtime-gate.js` | Nur v2 (Tier `plugin`), immer `MODE=observe`; der #1256-Entscheidungs-Kernel liegt im gesperrten `enforce`-Zweig und verweigert bei `STRICT=false` nie (siehe unten) |
+| `.opencode/plugins/agent-meta-runtime-gate.js` | Nur v2 (Tier `plugin`), seit P6 (2026-12-16, #1256) `MODE=enforce` und `STRICT=true`; der #1256-Entscheidungs-Kernel blockt nicht-delegierte Agenten per `effect`/`message`, das statische `permissions[]`-Deny bleibt Fallback (siehe unten) |
 | `.opencode/mcp.local.json` | Pro Sync neu geschrieben (Ersetzungs-Semantik) |
 | `.opencode/agent-meta-state.json` | Namespaced Managed-State |
 | Rules | In `AGENTS.md` eingebettet (kein eigenes Verzeichnis) |
 
 ### Gate-Plugin: Deny-Pfad (`effect`/`message`, #1423)
 
-`MODE=observe` — der einzige gebackene Modus — registriert **keinen** Permission-Hook;
-das Artefakt annotiert nur. Nur im Zweig `MODE === "enforce"` registriert
-`async setup(ctx, decide = decidePermission)` genau einen Hook:
+Seit der bestandenen P6-Live-Verifikation (2026-12-16, opencode v2.5.1, alle Punkte
+P1-P7 grün, #1256) backt der Generator `MODE=enforce` und `STRICT=true`. Das Artefakt
+registriert über `async setup(ctx, decide = decidePermission)` genau einen Hook:
 
 - `ctx.permission.hook("evaluate", …)` läuft nach den statischen Regeln. Ein explizit
   konfiguriertes `permissions[]`-`deny` ist final und ruft den Hook **nicht** auf (Spike
@@ -389,8 +389,9 @@ das Artefakt annotiert nur. Nur im Zweig `MODE === "enforce"` registriert
   Null-Seams: `normalizeEvent` → `classify` → `allow` | `deny` | `ask` | `abstain`.
   `deny` und `ask` mutieren das Event (`effect`/`message`); `allow` und `abstain`
   mutieren nicht.
-- **STRICT-gated:** `STRICT=false` ist der gebackene Default. Mit `STRICT=false` verweigert
-  das Plugin **nie**.
+- **STRICT-gated:** `STRICT=true` ist der gebackene Default (seit P6). Mit `STRICT=false`
+  (nur noch Test-/Legacy-Variante) liefert der Kernel vor jeder Policy `allow` und das
+  Plugin verweigert **nie**.
 - **Allowlist:** `AGENT_ALLOWLIST` = delegierte Rollennamen aus
   `config/role-defaults.yaml`, ohne die Einstiegspunkt-Rolle (`routing.addressability:
   excluded` → `orchestrator`). Konsultiert wird sie vom Kernel gegen `event.agent`,
@@ -403,20 +404,30 @@ das Artefakt annotiert nur. Nur im Zweig `MODE === "enforce"` registriert
 - **Statisches Deny ist final:** ein `permissions[]`-`deny` blockt bereits, der Kernel
   liefert `abstain` (siehe oben) — kein doppelter Block.
 
-**MODE und STRICT bleiben gesperrt:** das Artefakt backt weiterhin `MODE=observe` und
-`STRICT=false`; der Flip beider Werte ist **ein** PR und erst nach grüner P6-Matrix
-(P1-P7) aus #1256 erlaubt.
+**P6-Ergebnis (2026-12-16, opencode v2.5.1, node v22.22.1):** alle sieben Punkte
+P1-P7 **PASS**; der Flip (`MODE=enforce` + `STRICT=true` in einem PR) ist umgesetzt:
 
-**Bekannte Config-Lücke (nur dokumentiert, gehört zu #1256):**
-`runtime-gate.plugin-mode: enforce` in der Projekt-Config wird validiert und speist das
-`GATE_*`-Bundle, erreicht aber das Artefakt nicht — `_baked_plugin_mode()` backt immer
-`observe`. `enforce` ist damit code-gated, kein Config-Schalter: „einfach
-`plugin-mode: enforce` setzen" funktioniert nicht, die P6-Matrix aus #1256 entscheidet.
+| Punkt | Ergebnis (2026-12-16) |
+|---|---|
+| P1 Main-Chat-`edit` | **PASS** — deny, Datei-Hash unverändert |
+| P2 Main-Chat-Shell-Write | **PASS** — deny, Datei unverändert |
+| P3 Allowlist-Kind (`probe-child`) `edit` | **PASS** — allow, Datei geändert |
+| P4 Nicht-allowlistetes Kind (`rogue-child`) `edit` | **PASS** — deny, Datei unverändert |
+| P5a/P5b missgebildet / Throw | **PASS** — malformed → deny; Throw im Hook blockt den Call, kein HTTP 500 in v2.5.1; der Decider-Fehler wird gefangen (fail-open, Q7) |
+| P6 Deny-Pfad + `permissions[]` | **PASS** — genau ein Deny, eine Plugin-Logzeile; statisches `permissions[]`-deny ist final (Hook nicht aufgerufen), kein Doppelblock |
+| P7 Kind-Session | **PASS** — `sessionID`/`agent` korrekt, keine Main-Fehlbewertung |
 
-**[LIVE-OFFEN] Laufzeitvertrag:** Ob die Runtime das mutierte Event liest, das
-Rückgabeobjekt braucht oder beides unterstützt, ist nicht belegt. `denyPermission` mutiert
-in place **und** gibt das Event zurück (beide Formen bedient); bis zur P6-Probe gilt der
-Vertrag als offen. Er wird pro Probe festgehalten.
+**Config-Key `runtime-gate.plugin-mode`:** bleibt deklarativ. Sein Schema-/Bundle-Default
+ist seit P6 `enforce` (enum weiterhin `observe`/`enforce`); das Artefakt backt
+`MODE=enforce`/`STRICT=true` unabhängig vom Key — ein explizites `observe` degradiert das
+Artefakt nicht. Der statische `permissions[]`-Deny bleibt als Fallback aktiv (P6b: er ist
+final und erzeugt keinen Doppelblock).
+
+**Laufzeitvertrag (geschlossen durch P6, 2026-12-16):** die Runtime liest die
+**Mutation** des Events in place; ein reines Rückgabeobjekt ohne Mutation wird ignoriert.
+`applyDecision`/`denyPermission` mutieren das Event **und** geben es zurück (beide Formen
+bedient); wirksam ist die Mutation. `STRICT=true` behandelt ein missgebildetes Event als
+`deny` (fail-closed).
 
 #### P6-Probe-Protokoll (manuell)
 
@@ -439,12 +450,12 @@ bestehen und ist runtime-versionsabhängig.
 
 Durchführung: gepinnte OpenCode-Version notieren (`opencode --version`) und ein
 Wegwerf-Projekt mit Tier `plugin` verwenden — nicht dieses Repo. Gerendertes Artefakt
-dorthin kopieren, `MODE` lokal auf `"enforce"` und `STRICT` auf `true` setzen. Je Probe
-festhalten, welche Form gelesen wurde (Mutation, Rückgabe oder beides) und das Ergebnis in
-der Spec unter Q3 (`[LIVE-OFFEN]`) nachtragen.
+dorthin kopieren (seit #1256 mit gebackenem `MODE=enforce`/`STRICT=true`). Je Probe
+festhalten, welche Form gelesen wurde (Mutation, Rückgabe oder beides).
 
 **Exit:** alle sieben Punkte grün → MODE und STRICT in einem PR flippen; sonst bleibt
-`observe`.
+`observe`. **Erfüllt am 2026-12-16** (P1-P7 PASS, opencode v2.5.1) — Flip in #1256
+umgesetzt.
 
 ---
 
@@ -469,13 +480,12 @@ der Spec unter Q3 (`[LIVE-OFFEN]`) nachtragen.
    ohne gültigen `default_agent` werden die `permissions[]`-Tripel zurückgenommen (genau eine laute
    Warnung), statt halbaktiv stehenzubleiben. Der Schutz liegt auf der Agent-Ebene und in den
    Tripeln — solange der Einstiegspunkt gültig ist.
-8. **Plugin ist observe-only** — das v2-Gate-Plugin protokolliert nur; es blockiert keine
-   Tool-Calls. Die Durchsetzung trägt weiterhin der Permission-Deny. Der Deny-Mechanismus
-   des Plugins (`effect`/`message`, #1423) und der #1256-Entscheidungs-Kernel sind
-   implementiert, liegen aber im gesperrten `MODE=enforce`-Zweig und verweigern bei
-   `STRICT=false` nie. Der MODE/STRICT-Flip bleibt bis zur bestandenen P6-Matrix gesperrt.
-   Bei Tier `plugin` plus `topology: subagent` läuft Spec A nicht und es gibt keinen Deny:
-   das Gate ist effektiv advisory; die Warnung `orchestrator-topology.gate-inactive` kommt
+8. **Plugin `enforce` seit P6, statischer Deny bleibt Fallback** — das v2-Gate-Plugin
+   blockt seit 2026-12-16 (opencode v2.5.1, P1-P7 grün, #1256) nicht-delegierte Agenten
+   per `effect`/`message`; der statische `permissions[]`-Deny bleibt als Fallback aktiv
+   (P6b: final, kein Doppelblock). Die Variante `MODE=observe` ist nur noch ein
+   Test-/Legacy-Render. Bei Tier `plugin` plus `topology: subagent` läuft Spec A nicht und
+   es gibt keinen statischen Deny: die Warnung `orchestrator-topology.gate-inactive` kommt
    aus `reconcile_opencode_surface_gate` (`isolation.py`). Der Tier-Fold ist Gegenstand von
    #1257.
 9. **Legacy-Kompatibilität** — opencode liest auch `CLAUDE.md`; agent-meta erzeugt für Opencode

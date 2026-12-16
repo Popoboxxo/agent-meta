@@ -179,7 +179,7 @@ def test_tier_vars_reach_context_render(tmp_path, monkeypatch):
     assert variables["GATE_PARTIAL"] == "true"
     assert variables["GATE_ENFORCED"] == "false"
     assert variables["GATE_ADVISORY"] == "false"
-    assert variables["RUNTIME_GATE_PLUGIN_MODE"] == "observe"
+    assert variables["RUNTIME_GATE_PLUGIN_MODE"] == "enforce"
 
 
 def test_tier_vars_reach_rule_render(tmp_path, monkeypatch):
@@ -198,7 +198,7 @@ def test_tier_vars_reach_rule_render(tmp_path, monkeypatch):
     assert variables["GATE_PARTIAL"] == "true"
     assert variables["GATE_ENFORCED"] == "false"
     assert variables["GATE_ADVISORY"] == "false"
-    assert variables["RUNTIME_GATE_PLUGIN_MODE"] == "observe"
+    assert variables["RUNTIME_GATE_PLUGIN_MODE"] == "enforce"
 
 
 def test_strict_sync_writes_mapping_deny(tmp_path, monkeypatch):
@@ -304,7 +304,7 @@ def test_plugin_dispatch_fires_with_capability(tmp_path, monkeypatch):
 
 
 def test_plugin_artifact_generated_with_capability(tmp_path, monkeypatch):
-    """IC-13 / AC-16 / AC-19: the real generator writes the observe artifact."""
+    """IC-13 / AC-16 / AC-19: the real generator writes the enforce artifact."""
     _, _, project_root = _run_per_provider(
         tmp_path, monkeypatch, "plugin", {},
         has_plugins=True, agent_meta_root=_REPO_ROOT,
@@ -313,8 +313,9 @@ def test_plugin_artifact_generated_with_capability(tmp_path, monkeypatch):
     artifact = project_root / ".opencode" / "plugins" / "agent-meta-runtime-gate.js"
     assert artifact.is_file()
     content = artifact.read_text(encoding="utf-8")
-    assert 'MODE = "observe"' in content
-    assert 'MODE = "enforce"' not in content
+    assert 'MODE = "enforce"' in content
+    assert "STRICT = true" in content
+    assert 'MODE = "observe"' not in content
 
 
 def test_context_file_modes_paths_untouched_without_capability(tmp_path, monkeypatch):

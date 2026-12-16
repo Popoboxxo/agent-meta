@@ -1,8 +1,8 @@
-"""Runtime-gate plugin generator contract (Phase 1, observe).
+"""Runtime-gate plugin generator contract (Phase 1, enforce shipped since P6).
 
 Covers the capability-gated plugin generator
 (SPEC-OPENCODE-RUNTIME-GATE-2026-09-13, IC-08/IC-15) in its shipped,
-**observe-only** form:
+**enforce** form (P6 live verification 2026-12-16, all P1-P7 green):
 
 - AC-16: a provider with ``has_plugins`` + verified ``plugin_protocol`` gets the
   artifact written and recorded in the ``.agent-meta-managed`` index; without
@@ -11,11 +11,12 @@ Covers the capability-gated plugin generator
   and leaves project-owned files in the plugin directory untouched.
 - AC-18: an unknown ``plugin_protocol`` or a missing template warns and writes
   nothing (never silent, never a crash).
-- AC-19: the artifact bakes ``MODE=observe``; ``enforce`` stays locked until
-  the P6 real-repo verification (plan Task 9).
+- AC-19: the artifact bakes ``MODE=enforce`` and ``STRICT=true`` since the
+  P6 real-repo verification (2026-12-16) is green.
 
-The plugin never blocks: the generated artifact only annotates via
-``tool.execute.before``.
+The generated v2 artifact registers its permission hook and enforces via
+``effect``/``message``; the declarative ``runtime-gate.plugin-mode`` project
+key does not override the baked constants.
 
 Run: python -m pytest tests/test_runtime_gate_plugins.py -v
 """
@@ -131,26 +132,32 @@ def test_missing_plugin_dir_warns_without_write(tmp_path: Path) -> None:
     assert any("no plugin_dir" in w for w in log.warnings)
 
 
-def test_plugin_mode_observe_by_default(tmp_path: Path) -> None:
-    """AC-19: the artifact bakes ``MODE=observe`` and never ``enforce``."""
+def test_plugin_mode_enforce_and_strict_by_default(tmp_path: Path) -> None:
+    """AC-19: the artifact bakes ``MODE=enforce`` and ``STRICT=true`` (P6 green)."""
     project_root = tmp_path / "project"
     _sync(project_root, _pc())
     content = (project_root / _PLUGIN_REL).read_text(encoding="utf-8")
 
-    assert 'MODE = "observe"' in content
-    assert 'MODE = "enforce"' not in content
-    assert "STRICT = false" in content
+    assert 'MODE = "enforce"' in content
+    assert 'MODE = "observe"' not in content
+    assert "STRICT = true" in content
+    assert "STRICT = false" not in content
     assert "{{" not in content
 
 
-def test_plugin_mode_stays_observe_until_p6(tmp_path: Path) -> None:
-    """AC-19 (P6 lock): a configured ``enforce`` is not baked before Task 9."""
-    project_root = tmp_path / "project"
-    _sync(project_root, _pc(), config={"runtime-gate": {"plugin-mode": "enforce"}})
-    content = (project_root / _PLUGIN_REL).read_text(encoding="utf-8")
+def test_plugin_mode_is_code_baked_and_config_stays_declarative(tmp_path: Path) -> None:
+    """AC-19: the declarative project key never overrides the baked enforce mode."""
+    for configured in ("observe", "enforce"):
+        project_root = tmp_path / f"project-{configured}"
+        _sync(
+            project_root, _pc(),
+            config={"runtime-gate": {"plugin-mode": configured}},
+        )
+        content = (project_root / _PLUGIN_REL).read_text(encoding="utf-8")
 
-    assert 'MODE = "observe"' in content
-    assert 'MODE = "enforce"' not in content
+        assert 'MODE = "enforce"' in content
+        assert "STRICT = true" in content
+        assert 'MODE = "observe"' not in content
 
 
 def test_agent_allowlist_baked_from_role_registry(tmp_path: Path) -> None:
@@ -222,8 +229,8 @@ def test_plugin_relpath_is_config_driven() -> None:
     assert runtime_gate_plugin_relpath({}) is None
 
 
-def test_template_mapping_targets_existing_observe_template() -> None:
-    """IC-08/IC-15: the protocol maps to the shipped observe template."""
+def test_template_mapping_targets_existing_plugin_template() -> None:
+    """IC-08/IC-15: the protocol maps to the shipped plugin template."""
     rel = PLUGIN_TEMPLATE_BY_PROTOCOL["opencode-plugin-js"]
     template = _REPO_ROOT / rel
     assert template.is_file()

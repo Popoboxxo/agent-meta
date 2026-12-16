@@ -565,8 +565,14 @@ capabilities:
     # writes, but there is NO delegation provenance (no agent_id/agent_type
     # in a verified hook payload), so Main-Chat vs. subagent writes cannot be
     # told apart at runtime. `--validate` reports this as `permission (partial)`.
-    # Flips to `plugin` only after P6 (verified plugin_protocol); never claim more.
-    runtime_gate: permission            # native permission layer blocks Main-Chat writes; PARTIAL (no delegation provenance) — Phase 0, flips to plugin only after P6
+    # P6 is green (2026-12-16, #1256): the v2 surface resolves `plugin` via the
+    # surface data (`surface-has-plugins.v2` + `surface-plugin-protocols.v2`)
+    # and the plugin artifact now bakes MODE=enforce/STRICT=true. This
+    # provider-wide declaration stays `permission`: the static v1 surface keeps
+    # `has_plugins: false` and must stay on the PARTIAL permission tier (the
+    # resolver only reads `permission` beyond the machine flags; declaring
+    # `plugin` would silently downgrade v1 to `advisory`). Never claim more.
+    runtime_gate: permission            # v1: native permission layer blocks Main-Chat writes; PARTIAL (no delegation provenance) — v2 resolves plugin from the surface keys
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     subagent-shell: true                # issue #1329: decision (a) grant — Opencode workers get the shell tool
     subagent-shell-verified-state: VERIFIED-RUNTIME  # verified harness support for spawned workers

@@ -12,7 +12,8 @@ IC-01/IC-03):
   stronger than ``advisory``).
 - AC-22: the plugin tier is unreachable without verified plugin flags.
 - IC-03/IC-04: ``runtime_gate_vars`` produces the five string keys the
-  rules/context renderers consume, with a fail-safe ``observe`` plugin mode.
+  rules/context renderers consume, with an ``enforce`` plugin mode default
+  (P6 green 2026-12-16; ``observe`` remains an explicit enum value).
 
 Run: python -m pytest tests/test_runtime_gate_config.py -v
 """
@@ -240,10 +241,12 @@ def test_runtime_gate_vars_bundle_is_strings():
 
 
 def test_runtime_gate_vars_plugin_mode_failsafe():
-    """AC-24 (resolver side): ``plugin-mode`` is enum-validated, default observe.
+    """AC-24 (resolver side): ``plugin-mode`` is enum-validated, default enforce.
 
     The schema key itself is covered by the Task-5 schema tests; here the
-    rendering bundle must never emit an out-of-enum mode.
+    rendering bundle must never emit an out-of-enum mode. Since P6 is green
+    (#1256, 2026-12-16) the default is ``enforce``; ``observe`` stays a valid
+    explicit value.
     """
     assert (
         runtime_gate_vars({}, {}, {"runtime-gate": {"plugin-mode": "enforce"}})[
@@ -259,22 +262,22 @@ def test_runtime_gate_vars_plugin_mode_failsafe():
     )
     assert (
         runtime_gate_vars({}, {}, {"runtime-gate": {}})["RUNTIME_GATE_PLUGIN_MODE"]
-        == "observe"
+        == "enforce"
     )
-    assert runtime_gate_vars({}, {}, {})["RUNTIME_GATE_PLUGIN_MODE"] == "observe"
+    assert runtime_gate_vars({}, {}, {})["RUNTIME_GATE_PLUGIN_MODE"] == "enforce"
     assert (
         runtime_gate_vars({}, {}, {"runtime-gate": {"plugin-mode": "bogus"}})[
             "RUNTIME_GATE_PLUGIN_MODE"
         ]
-        == "observe"
+        == "enforce"
     )
     assert (
         runtime_gate_vars({}, {}, {"runtime-gate": "not-a-mapping"})[
             "RUNTIME_GATE_PLUGIN_MODE"
         ]
-        == "observe"
+        == "enforce"
     )
-    assert runtime_gate_vars({}, {}, None)["RUNTIME_GATE_PLUGIN_MODE"] == "observe"
+    assert runtime_gate_vars({}, {}, None)["RUNTIME_GATE_PLUGIN_MODE"] == "enforce"
 
 
 # --- IC-1428-2: bundle kwargs (tier=, declared_by_user=) ------------------
@@ -306,7 +309,7 @@ def test_runtime_gate_vars_without_tier_matches_historical_bundle(
         "GATE_ENFORCED": enforced,
         "GATE_PARTIAL": partial,
         "GATE_ADVISORY": advisory,
-        "RUNTIME_GATE_PLUGIN_MODE": "observe",
+        "RUNTIME_GATE_PLUGIN_MODE": "enforce",
     }
     assert runtime_gate_vars(pc, capabilities, {}) == expected
     assert set(runtime_gate_vars(pc, capabilities, {})) == set(expected)

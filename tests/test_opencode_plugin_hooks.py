@@ -125,7 +125,9 @@ def test_writer_default_artifact_is_byte_identical(tmp_path):
     )
     artifact = tmp_path / ".opencode" / "plugins" / "agent-meta-runtime-gate.js"
     expected = runtime_gate._render_plugin_template(
-        _TEMPLATE, "observe", runtime_gate._plugin_agent_allowlist(_REPO_ROOT),
+        _TEMPLATE,
+        runtime_gate._baked_plugin_mode(),
+        runtime_gate._plugin_agent_allowlist(_REPO_ROOT),
     )
     assert artifact.read_text(encoding="utf-8") == expected
 

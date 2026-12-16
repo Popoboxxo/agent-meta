@@ -183,6 +183,23 @@
   `tests/test_antigravity_capability_flags.py`.
 
 ### Changed
+- **OpenCode v2 runtime-gate plugin flipped to `MODE=enforce`/`STRICT=true` (#1256).**
+  After the P6 live verification passed (2026-12-16, opencode v2.5.1, node v22.22.1,
+  all points P1-P7 green, every deny prevented the action), the generator now bakes
+  `MODE=enforce` and `STRICT=true` (`scripts/lib/runtime_gate.py::_baked_plugin_mode`,
+  `_render_plugin_template` default; template comments updated). The P6 read contract is
+  closed: the runtime consumes the in-place **mutation** of the permission event (a pure
+  return object is ignored); `applyDecision` mutates and returns. The static
+  `permissions[]` deny remains the fallback in both plugin modes (P6b: a static deny is
+  final, hook not called, no double block). `runtime-gate.plugin-mode` stays declarative;
+  its schema/`GATE_*` bundle default flips to `enforce` (explicit `observe` remains valid
+  but does not downgrade the artifact). `config/provider-capabilities.yaml` keeps
+  Opencode's provider-wide `runtime_gate: permission` so the static v1 surface stays on
+  the PARTIAL permission tier (v2 resolves `plugin` from the surface keys). Docs
+  (`docs/providers/opencode.md`, `docs/concepts/runtime-gate-tiers.md`,
+  `docs/process-capability-gaps.md`, `docs/specs/2026-12-07-opencode-gate-deny-spec.md`),
+  `agent-meta-manager` §10f (2.0.3 -> 2.0.4), scenario 69 and the AC-01/golden
+  baselines follow.
 - **`issue-conventions.enabled` defaults to `true`; legacy role label blocks removed (#1211).**
   A project without an `issue-conventions` section now renders the resolved taxonomy into
   `feedback`, `meta-feedback`, `bug-feature-analyzer` and `git` and generates

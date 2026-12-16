@@ -5,10 +5,11 @@ Spec: ``docs/specs/2026-12-07-opencode-gate-deny-spec.md``
 
 Two layers, deliberately separated:
 
-* **Static** (always runs): the template keeps the observe mode, registers the
-  permission hook **only** inside the ``if (MODE === "enforce")`` branch
-  (brace-balanced, not a line-order guess), and the evaluate callback contains
-  no ``throw``/``Promise.reject`` (AC-1423.1/-2/-3/-6).
+* **Static** (always runs): the template can render observe and enforce,
+  registers the permission hook **only** inside the ``if (MODE === "enforce")``
+  branch (brace-balanced, not a line-order guess), and the evaluate callback
+  contains no ``throw``/``Promise.reject`` (AC-1423.1/-2/-3/-6). Since P6 is
+  green (2026-12-16) production bakes ``MODE=enforce`` and ``STRICT=true``.
 * **Executed** (``node``-gated): the rendered enforce artifact is imported as
   ESM, the decider is injected, and a fake ``ctx`` captures the hook. Asserts
   deny + message, permitted no-op, frozen event and throwing decider never
@@ -52,8 +53,8 @@ def _render(
 ) -> str:
     """Render the shipped template (same substitution as sync).
 
-    ``strict`` is a test-only knob: production always renders ``STRICT=false``
-    until the P6 matrix is green.
+    ``strict`` selects the test variant; production renders ``STRICT=true``
+    since the P6 matrix is green (2026-12-16).
     """
     return runtime_gate._render_plugin_template(
         TEMPLATE_PATH.read_text(encoding="utf-8"),
@@ -165,24 +166,34 @@ def test_decider_is_injectable_setup_parameter():
     assert "const decision = classify(norm)" in content
 
 
-def test_gap_plugin_mode_enforce_does_not_reach_artifact(tmp_path):
-    """AC-1423.6 (gap pin, owned by #1256): config `enforce` still bakes observe."""
-    assert runtime_gate._baked_plugin_mode() == "observe"
+def test_plugin_mode_baked_enforce_and_config_stays_declarative(tmp_path):
+    """#1256 (closes AC-1423.6 gap): production bakes enforce + strict true.
 
-    log = SyncLog()
-    runtime_gate.sync_runtime_gate_plugins(
-        REPO_ROOT,
-        tmp_path,
-        {"runtime-gate": {"plugin-mode": "enforce"}},
-        log,
-        dry_run=False,
-        provider="Opencode",
-        provider_config={"Opencode": _v2_provider_config()},
-    )
-    artifact = tmp_path / ".opencode/plugins/agent-meta-runtime-gate.js"
+    The P6 matrix is green (2026-12-16), so ``_baked_plugin_mode()`` returns
+    ``enforce``. The project key ``runtime-gate.plugin-mode`` stays declarative:
+    an explicit ``observe`` does not downgrade the generated artifact.
+    """
+    assert runtime_gate._baked_plugin_mode() == "enforce"
 
-    assert artifact.is_file(), log.warnings
-    assert 'MODE = "observe"' in artifact.read_text(encoding="utf-8")
+    for configured in ("observe", "enforce"):
+        target = tmp_path / configured
+        log = SyncLog()
+        runtime_gate.sync_runtime_gate_plugins(
+            REPO_ROOT,
+            target,
+            {"runtime-gate": {"plugin-mode": configured}},
+            log,
+            dry_run=False,
+            provider="Opencode",
+            provider_config={"Opencode": _v2_provider_config()},
+        )
+        artifact = target / ".opencode/plugins/agent-meta-runtime-gate.js"
+
+        assert artifact.is_file(), log.warnings
+        content = artifact.read_text(encoding="utf-8")
+        assert 'MODE = "enforce"' in content
+        assert "STRICT = true" in content
+        assert 'MODE = "observe"' not in content
 
 
 def test_permissions_fallback_untouched_by_this_change():

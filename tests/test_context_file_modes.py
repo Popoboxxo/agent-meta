@@ -163,7 +163,7 @@ def test_shared_runtime_gate_vars_failsafe_never_raises():
         shared_runtime_gate_vars(["Absent"], provider_config, capabilities, {
             "runtime-gate": {"plugin-mode": "bogus"}
         })["RUNTIME_GATE_PLUGIN_MODE"]
-        == "observe"
+        == "enforce"
     )
 
 
@@ -259,7 +259,7 @@ def test_effective_shared_tier_is_weakest_active_sharer(loaded_config):
                 "GATE_ENFORCED": "true",
                 "GATE_PARTIAL": "false",
                 "GATE_ADVISORY": "false",
-                "RUNTIME_GATE_PLUGIN_MODE": "observe",
+                "RUNTIME_GATE_PLUGIN_MODE": "enforce",
             },
         ),
         (
@@ -271,7 +271,7 @@ def test_effective_shared_tier_is_weakest_active_sharer(loaded_config):
                 "GATE_ENFORCED": "true",
                 "GATE_PARTIAL": "false",
                 "GATE_ADVISORY": "false",
-                "RUNTIME_GATE_PLUGIN_MODE": "observe",
+                "RUNTIME_GATE_PLUGIN_MODE": "enforce",
             },
         ),
         (
@@ -295,7 +295,7 @@ def test_effective_shared_tier_is_weakest_active_sharer(loaded_config):
                 "GATE_ENFORCED": "false",
                 "GATE_PARTIAL": "false",
                 "GATE_ADVISORY": "true",
-                "RUNTIME_GATE_PLUGIN_MODE": "observe",
+                "RUNTIME_GATE_PLUGIN_MODE": "enforce",
             },
         ),
     ],

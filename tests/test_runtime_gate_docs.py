@@ -85,16 +85,20 @@ def test_tier_concept_doc_states_convention_boundary():
     )
 
 
-def test_tier_concept_doc_marks_plugin_phase1_observe():
+def test_tier_concept_doc_marks_plugin_phase1_enforce():
     content = _concept_text()
     lowered = _normalized(content)
     assert "observe" in lowered, (
-        "runtime-gate-tiers.md must state that the Phase-1 plugin runs in "
-        "observe mode by default."
+        "runtime-gate-tiers.md must keep naming the observe mode as the "
+        "renderable/test variant (not the shipped default)."
+    )
+    assert "enforce" in lowered, (
+        "runtime-gate-tiers.md must state that MODE=enforce is shipped since "
+        "the P6 verification is green (2026-12-16)."
     )
     assert "p6" in lowered, (
         "runtime-gate-tiers.md must name the P6 real-repo verification that "
-        "gates the plugin tier flip and MODE=enforce."
+        "unlocked the plugin tier flip and MODE=enforce."
     )
     assert "phase 1" in lowered or "phase-1" in lowered, (
         "runtime-gate-tiers.md must mark the 'plugin' tier as Phase 1."

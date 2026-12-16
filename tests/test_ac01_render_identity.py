@@ -1594,6 +1594,18 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is NOT extended.
   Re-pin records intended output, not a test fix.
 
+- Issue #1256 (P6 green 2026-12-16, runtime-gate MODE=enforce/STRICT=true):
+  ``agent-meta-manager`` 2.0.3 -> 2.0.4 (§10f) changed exactly **9 of 1274
+  hashes; 0 added/removed** -- the per-provider ``agent-meta-manager`` renders.
+  No other render changed. The manifest was regenerated with
+  ``scripts/rebaseline.py`` (``--steps ac01,standalone,sync,digests``); the
+  diff gate verified exactly those keys. ``slimming-golden`` re-pinned for the
+  manager golden + README manifest and ``ac01-baseline`` for the 9 hashes;
+  ``_FIXTURE_TREES`` follows (``ac01-baseline`` ``f9b928f3..`` ->
+  ``525786e1..``; ``slimming-golden`` ``4336485a..`` -> ``be33f7c9..``;
+  ``compact-golden`` unchanged). ``AC01_EXCEPTIONS`` is NOT extended.
+  Re-pin records intended output, not a test fix.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
