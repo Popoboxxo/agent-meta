@@ -2093,7 +2093,7 @@ def _update_continue_config_managed_block(
         else:
             log.note_unchanged(rel)
     else:
-        # Prepend block before first non-comment line
+        # Prepend block before the existing content
         updated = new_block + "\n" + existing
         log.action("UPDATE", rel, "inject managed comment block")
         if not dry_run:

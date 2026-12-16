@@ -16,8 +16,9 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
+from typing import Any, NamedTuple
 
 from lib.rebaseline_check_only import (  # noqa: F401  (re-exported, K2)
     check_only_drift,
@@ -39,12 +40,12 @@ def _load_test_module(root: Path, filename: str, alias: str) -> Any:
     return module
 
 
-def scratch_root(root: Path, scratch: Optional[Path]) -> Path:
+def scratch_root(root: Path, scratch: Path | None) -> Path:
     """Mock-project root for topology rendering; never the repository root."""
     return Path(scratch) if scratch is not None else Path(root)
 
 
-def reset_scratch(scratch: Optional[Path]) -> None:
+def reset_scratch(scratch: Path | None) -> None:
     """Clear the scratch sink between render passes."""
     if scratch is not None:
         shutil.rmtree(Path(scratch), ignore_errors=True)
@@ -54,7 +55,7 @@ class RebaselineError(Exception):
     """Raised on invocation/preflight errors that map to CLI exit code 2."""
 
 
-def resolve_root(script_file: Path, override: Optional[Path] = None) -> Path:
+def resolve_root(script_file: Path, override: Path | None = None) -> Path:
     """Return the repository root, derived from the helper's own location.
 
     ``cwd`` is deliberately never consulted: a helper invoked from a foreign
@@ -70,13 +71,13 @@ def _config_path(root: Path) -> Path:
     return Path(root) / CONFIG_REL
 
 
-def build_sync_cmd(root: Path, *extra: object) -> List[str]:
+def build_sync_cmd(root: Path, *extra: object) -> list[str]:
     """Build the argument vector for a ``sync.py`` subprocess.
 
     Every call carries an explicit ``--config`` so config auto-detection via
     ``cwd`` (and its setup wizard) can never fire in the helper's worktree.
     """
-    parts: List[str] = [
+    parts: list[str] = [
         sys.executable,
         str(Path(root) / SYNC_REL),
         "--config",
@@ -109,7 +110,7 @@ def run_step(
 _GLOB_MAGIC = frozenset("*?[")
 
 
-def _normalize_rel(root: Path, spec: object) -> Optional[str]:
+def _normalize_rel(root: Path, spec: object) -> str | None:
     """Return a POSIX repo-relative path for *spec*, or None if outside root."""
     path = Path(str(spec))
     if path.is_absolute():
@@ -131,7 +132,7 @@ class Snapshot:
 
     def __init__(self) -> None:
         self._root = Path(".")
-        self._specs: List[Tuple[str, bool]] = []
+        self._specs: list[tuple[str, bool]] = []
         self._saved: dict = {}
 
     @classmethod
@@ -149,7 +150,7 @@ class Snapshot:
                 snap._saved[found] = (snap._root / found).read_bytes()
         return snap
 
-    def _matches(self, rel: str, magic: bool) -> List[str]:
+    def _matches(self, rel: str, magic: bool) -> list[str]:
         """Current files matching a path spec, as POSIX relative paths."""
         if magic:
             pattern = str(self._root / rel)
@@ -192,7 +193,7 @@ class Snapshot:
 #: Repo-relative path globs whose changes the gate tolerates (spec "Diff-Gate",
 #: section 1). This is also the definition of "rebaseline artifacts" used by
 #: preflight; hand-patched goldens and ceiling tables are deliberately absent.
-CLASS_ALLOWLIST: Tuple[str, ...] = (
+CLASS_ALLOWLIST: tuple[str, ...] = (
     "tests/fixtures/ac01-baseline/hashes.json",
     ".meta-config/generated-file-hashes.json",
     ".meta-config/context-hashes.json",
@@ -208,14 +209,14 @@ CLASS_ALLOWLIST: Tuple[str, ...] = (
 _STEM_SOURCE_PREFIXES = ("agents/", "rules/", "hooks/", "templates/")
 
 
-def derive_expected_stems(changed_sources: Iterable[object]) -> Set[str]:
+def derive_expected_stems(changed_sources: Iterable[object]) -> set[str]:
     """Map changed source paths to role/rule/hook stems.
 
     Sources without a stem mapping (``config/**``, ``scripts/lib/**``) produce
     nothing: the caller must pass an explicit ``--expect-key`` for them, so an
     unanticipated hash key cannot slip through the gate (fail-closed).
     """
-    stems: Set[str] = set()
+    stems: set[str] = set()
     for source in changed_sources:
         rel = Path(str(source)).as_posix()
         if any(rel.startswith(prefix) for prefix in _STEM_SOURCE_PREFIXES):
@@ -231,7 +232,7 @@ def check_gate(
     expect: Iterable[object],
     expect_key: Iterable[object],
     stems: Iterable[str],
-) -> List[str]:
+) -> list[str]:
     """Return gate violations; an empty list means the diff is allowed.
 
     File paths are matched against the class allowlist plus explicit
@@ -239,7 +240,7 @@ def check_gate(
     globs plus the derived stems (``**/<stem>*``); with no stem and no glob a
     key is always a violation.
     """
-    violations: List[str] = []
+    violations: list[str] = []
     file_globs = list(CLASS_ALLOWLIST) + [str(g) for g in (expect or [])]
     key_globs = [str(g) for g in (expect_key or [])]
     expected_stems = set(stems)
@@ -266,15 +267,15 @@ class PinSpec(NamedTuple):
     """One rebaseline target: artifacts, detectors and the write action."""
 
     klass: str
-    paths: Tuple[str, ...]
-    detector: Tuple[str, ...]
+    paths: tuple[str, ...]
+    detector: tuple[str, ...]
     action: str
 
 
 #: Pin registry as data (spec C5). A new pin class is one more entry here, not
 #: another branch in the pipeline. Topology has two entries: a2a fixtures are
 #: regenerated by the helper, the schema path list stays human-patched.
-PINS: Tuple[PinSpec, ...] = (
+PINS: tuple[PinSpec, ...] = (
     PinSpec(
         "AC",
         ("tests/fixtures/ac01-baseline/hashes.json",),
@@ -353,7 +354,7 @@ class PinStatus(NamedTuple):
     action: str
 
 
-def _load_fixture_digester(root: Path) -> Tuple[Any, Any]:
+def _load_fixture_digester(root: Path) -> tuple[Any, Any]:
     """Load the AC-T4 digest helpers from the existing test module.
 
     The fixture module uses ``from tests.changelog_sections import ...``; under
@@ -413,7 +414,7 @@ def _is_failure(result: Any) -> bool:
 _DETECTOR_BASETEMP_SUBDIR = "rebaseline"
 
 
-def detector_basetemp(root: Path) -> Optional[str]:
+def detector_basetemp(root: Path) -> str | None:
     """Dedicated ``--basetemp`` for pytest detectors, or None (K3).
 
     Derived from the project's pytest basetemp
@@ -440,7 +441,7 @@ def detector_basetemp(root: Path) -> Optional[str]:
     return "{}-{}".format(os.path.normpath(value), _DETECTOR_BASETEMP_SUBDIR)
 
 
-def _detector_cmd(root: Path, detector: str, basetemp: Optional[str] = None) -> List[str]:
+def _detector_cmd(root: Path, detector: str, basetemp: str | None = None) -> list[str]:
     """Build the runner argv for a detector descriptor.
 
     pytest detectors run without the cache plugin (no ``.pytest_cache`` in the
@@ -463,7 +464,7 @@ def _path_present(root: Path, spec: str) -> bool:
     return (root / spec).exists()
 
 
-def impact_report(root: Path, runner: Any = subprocess.run) -> List[PinStatus]:
+def impact_report(root: Path, runner: Any = subprocess.run) -> list[PinStatus]:
     """Report ``ok`` / ``betroffen`` / ``n/a`` per registered pin.
 
     Each distinct detector descriptor runs at most once per call (memo local
@@ -471,8 +472,8 @@ def impact_report(root: Path, runner: Any = subprocess.run) -> List[PinStatus]:
     red detector shared by several pins marks all of them ``betroffen``.
     """
     root = Path(root)
-    statuses: List[PinStatus] = []
-    detector_failed: Dict[str, bool] = {}
+    statuses: list[PinStatus] = []
+    detector_failed: dict[str, bool] = {}
     basetemp = detector_basetemp(root)
     for pin in PINS:
         if pin.klass == "AC-T4":
@@ -507,7 +508,7 @@ def impact_report(root: Path, runner: Any = subprocess.run) -> List[PinStatus]:
 _TOPOLOGY_FIXTURE_PREFIX = "tests/fixtures/topology-golden/a2a-delegation-gates.role-"
 
 
-def _render_matrix(root: Path, scratch: Optional[Path], runner: Any) -> dict:
+def _render_matrix(root: Path, scratch: Path | None, runner: Any) -> dict:
     """Render the AC-01 provider matrix into the scratch sink."""
     module = _load_test_module(
         root, "test_ac01_render_identity.py", "_rebaseline_ac01"
@@ -516,7 +517,7 @@ def _render_matrix(root: Path, scratch: Optional[Path], runner: Any) -> dict:
     return module.render_matrix_hashes(Path(fixture_root))
 
 
-def _render_topology(root: Path, scratch: Optional[Path], runner: Any) -> dict:
+def _render_topology(root: Path, scratch: Path | None, runner: Any) -> dict:
     """Render the a2a topology fixtures (``auto`` action, schema paths stay manual)."""
     module = _load_test_module(
         root, "test_ac01_render_identity.py", "_rebaseline_topology"

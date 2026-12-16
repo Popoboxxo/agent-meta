@@ -1260,7 +1260,7 @@ def _warn_kimi_unresolved_env_refs(
     explicit, actionable warning per affected server naming the file.
 
     The check is format-keyed (``fmt == "kimi-json"``), never provider-name
-    keyed (H-1 / AC-14/AC-23). It uses ``log.warn`` only — it never calls
+    keyed (H-1 / AC-14/AC-23). It uses ``log.warning`` only — it never calls
     ``log.action``, so ``--check`` (which counts actions as "would write")
     stays rc 0. A fully resolved entries map (secrets provided) contains no
     ``${VAR}`` and therefore warns nothing; repeated calls are idempotent
@@ -1275,7 +1275,7 @@ def _warn_kimi_unresolved_env_refs(
             json.dumps(entry, ensure_ascii=False, default=str)
         ):
             continue
-        log.warn(
+        log.warning(
             f"mcp: '{rel}' server '{server_name}' uses inline '${{VAR}}' env "
             "references, but KimiCode's inline env-var expansion is UNVERIFIED — "
             "validate the generated config manually, or use the Kimi-native "

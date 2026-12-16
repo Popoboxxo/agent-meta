@@ -69,7 +69,7 @@ class HandbackVerdict:
 
 
 def _state_values(report: str) -> list[str]:
-    """Every normalized HANDOFF_STATE value, in order (first one wins)."""
+    """Every normalized HANDOFF_STATE value, in document order."""
     return [m.group(1).strip().lower() for m in _STATE_LINE_RE.finditer(report or "")]
 
 

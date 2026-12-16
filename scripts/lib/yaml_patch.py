@@ -8,7 +8,8 @@ This is deliberately *not* a YAML parser. The document is split on top-level
 key lines (column 0) into segments; an unchanged segment is copied verbatim,
 a changed one is re-rendered through the caller's ``dump_fn``. Leading
 comment/blank lines belong to the key that follows them, so a changed
-section keeps its explanatory comment. A trailing comment/blank block after
+section keeps its explanatory comment; a removed key drops its segment,
+including those leading comments. A trailing comment/blank block after
 the last key is kept as a separate tail: new keys are inserted *before* it,
 so a footer keeps documenting the document, not the newly added key.
 

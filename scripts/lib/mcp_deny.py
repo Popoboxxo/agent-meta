@@ -70,9 +70,9 @@ def build_mcp_deny_rules(registry: dict, active_servers: list[str]) -> list[str]
 def _load_json_object(path: Path) -> dict | None:
     """Return a dict for an existing parseable JSON(C) file, else ``None``.
 
-    ``None`` means either "absent" (the caller may create it) or "unparseable"
-    (the caller must skip the write to avoid data loss); the distinction is
-    made by the caller checking ``path.exists()``.
+    An absent file yields ``{}`` (the caller may create it); ``None`` means
+    the file exists but is not a JSON(C) object (the caller must skip the
+    write to avoid data loss).
     """
     if not path.exists():
         return {}

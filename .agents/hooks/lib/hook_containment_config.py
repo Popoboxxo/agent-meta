@@ -92,6 +92,9 @@ def _gitmodules_paths(root):
     return _dedupe_protected_paths(paths)
 
 
+_UNSET = object()
+
+
 def effective_protected_paths(config_file, config):
     """Resolve the same protected-path merge contract as the syncer.
 
@@ -127,9 +130,6 @@ def effective_protected_paths(config_file, config):
     paths = [value for value in paths if value is not None]
     paths.extend(_gitmodules_paths(root))
     return _dedupe_protected_paths(paths)
-
-
-_UNSET = object()
 
 
 def path_error(path):

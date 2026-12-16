@@ -13,9 +13,10 @@ re-introducing the historic agents ↔ config ↔ context import cycle
   * Topology flags          — _topology_flags() (IC-4),
     _effective_topology_flags()/_provider_topology_flags() (G2/G3)
 
-This module depends only on the neutral low-level layer (io, log) and the
-stdlib. It must never import agents/config/context/rules or any higher-level
-sync module — that invariant is what keeps the dependency graph acyclic.
+This module depends only on the neutral low-level layer (io, log,
+substitution) and the stdlib. It must never import agents/config/context/rules
+or any higher-level sync module — that invariant is what keeps the dependency
+graph acyclic.
 """
 from __future__ import annotations
 

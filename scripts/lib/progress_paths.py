@@ -121,8 +121,8 @@ def _finding_suffix(raw: str) -> str:
     """Classify a rejected value as ``traversal`` or ``invalid``.
 
     A ``..`` segment is an active upward escape attempt (``traversal``); any
-    other rejection (absolute path, drive-letter path, ``.``/``..``) keeps the
-    stable ``invalid`` code.
+    other rejection (absolute path, drive-letter path, a lone ``.`` segment)
+    keeps the stable ``invalid`` code.
     """
     segments = raw.replace("\\", "/").split("/")
     return "traversal" if ".." in segments else "invalid"

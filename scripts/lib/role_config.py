@@ -78,10 +78,11 @@ def _security_critical_roles() -> frozenset[str]:
 
 
 def build_role_map(agent_meta_root: Path) -> dict[str, str]:
-    """Build ROLE_MAP dynamically from roles.config.yaml.
+    """Build ROLE_MAP dynamically from config/role-defaults.yaml.
 
     Returns a dict mapping role name → role name (identity mapping).
-    All roles listed in roles.config.yaml are included.
+    All roles listed in config/role-defaults.yaml are included (the legacy
+    roles.config.yaml/json fallback is honored by the loader).
     """
     roles_cfg = load_roles_config(agent_meta_root)
     return {role: role for role in roles_cfg["roles"]}

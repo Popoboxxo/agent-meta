@@ -956,8 +956,10 @@ def resolve_providers(config: dict, provider_config: dict, filter_deactivated: b
     - "ai-provider":  "Claude"               (legacy, backward-compat)
 
     Falls back to config["default-provider"] if neither key is set (issue #631)
-    -- itself defaulting to "Claude" for backward compatibility, but expressed
-    as an explicit, overridable config key instead of a hardcoded literal.
+    -- whose own default is the literal "Claude" for backward compatibility
+    (documented in config/project-config.schema.json). This literal is a
+    deliberate absent-key default, not a silent typo fallback: unknown names in
+    any of the three keys still fail loud via ``_reject`` below (#732).
 
     When filter_deactivated is True (default), providers marked as deactivated in
     provider-deactivation config are excluded.
@@ -1012,6 +1014,8 @@ def resolve_providers(config: dict, provider_config: dict, filter_deactivated: b
                 providers = [p]
 
     if not providers:
+        # Absent-key backward-compatibility default (schema-documented);
+        # misspelled names are rejected above/at load time (#732).
         default_provider = config.get("default-provider", "Claude")
         if default_provider not in registered:
             _reject(default_provider, "default-provider")
