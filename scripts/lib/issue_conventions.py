@@ -5,9 +5,10 @@ presets + platform projection defaults) and ``config/issue-adapters.yaml``
 (tracker adapter registry). No adapter name appears in this module: every
 behavioural branch goes through a capability flag or through loaded data.
 
-Nothing in here is active while ``issue-conventions.enabled`` is false — that is
-the default, and in that case the rendered output stays byte-identical to the
-output without the section (AC-9).
+The section is enabled by default (issue #1211). With an explicit
+``issue-conventions.enabled: false`` the section is inert: the six template
+variables stay neutral/empty, no generated doc or tracker templates are written
+and the consistency check stays silent.
 
 Layer overview:
     T2  preset loaders
@@ -16,7 +17,7 @@ Layer overview:
     T6  axis gate / ``enabled: false`` neutral model
     T7  projection and label-name limits
     T8  ``--explain`` model
-    T9  rendered template blocks + legacy role constants
+    T9  rendered template blocks
 """
 from __future__ import annotations
 
@@ -391,6 +392,21 @@ def _legacy_issue_language(config: dict, agent_meta_root: Path) -> str:
     return ""
 
 
+def _legacy_issue_title_format(config: dict) -> str:
+    """Explicit ``conventions.issues.title_format`` project override.
+
+    Read directly from the project's ``conventions`` block (not from the
+    conventions preset) so the legacy per-field override survives the #1211
+    legacy-block removal without shadowing the schema-default source of the
+    issue-conventions resolver.
+    """
+    conventions = config.get("conventions") if isinstance(config, dict) else None
+    issues = conventions.get("issues") if isinstance(conventions, dict) else None
+    if not isinstance(issues, dict):
+        return ""
+    return str(issues.get("title_format") or "")
+
+
 def _axis_scalar(resolver: _Resolver, axis_name: str, key: str,
                  fallback: SourcedValue):
     """Axis-level key wins over the adapter/projection default (T7).
@@ -516,10 +532,11 @@ def resolve_issue_conventions(config: dict, agent_meta_root: Path, *,
     does not activate the taxonomy must not change today's ``ISSUE_LANGUAGE``
     (AC-9).
 
-    Disabled or missing section: returns ``ResolvedTaxonomy(enabled=False)``
-    immediately with only the legacy language — no adapter load, no separator
-    resolution, no repository resolution (K-4). ``project`` / ``adapters`` are
-    never touched in that case, so ``derive_builder_vars`` stays safe.
+    A missing section uses the enabled default (issue #1211). Only an explicit
+    ``enabled: false`` returns ``ResolvedTaxonomy(enabled=False)`` immediately
+    with only the legacy language — no adapter load, no separator resolution,
+    no repository resolution (K-4). ``project`` / ``adapters`` are never touched
+    in that case, so ``derive_builder_vars`` stays safe.
     """
     config = config or {}
     section = config.get("issue-conventions")
@@ -528,7 +545,7 @@ def resolve_issue_conventions(config: dict, agent_meta_root: Path, *,
     project_language = ((section.get("defaults") or {}).get("language")
                         if isinstance(section.get("defaults"), dict) else None)
 
-    if not section.get("enabled", False):
+    if section.get("enabled", True) is False:
         language = legacy_language or "english"
         return ResolvedTaxonomy(enabled=False, language=language,
                                 defaults={"language": language})
@@ -557,6 +574,9 @@ def resolve_issue_conventions(config: dict, agent_meta_root: Path, *,
     levels = [
         (f"project:platform-overrides:{selected.id}", override_tree),
         ("project", _content_subtree(section)),
+        ("conventions:issues",
+         ({"defaults": {"title-format": _legacy_issue_title_format(config)}}
+          if _legacy_issue_title_format(config) else {})),
         (f"project:preset:{preset_name}", framework_preset if explicit_preset else {}),
         (f"framework:platform:{selected.id}",
          platform_defaults.get(selected.id) or {}),
@@ -775,100 +795,6 @@ def _explain_line(key: str, source: str, overruled) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Legacy role blocks (T9, AC-6 / AC-9)
-# ---------------------------------------------------------------------------
-# Verbatim copies of the hardcoded fragments in the four consumer templates,
-# frozen before the templates are switched to the placeholders (T11-T14). In
-# disabled mode the per-role overlay restores exactly these strings, so the
-# output stays byte-identical (AC-9). No trailing newline.
-
-_LEGACY_FEEDBACK_TABLE = (
-    "| Type | Title prefix | Label(s) | When |\n"
-    "|------|--------------|----------|------|\n"
-    "| `bug` | `fix:` | `bug` | Reproducible misbehavior |\n"
-    "| `feat` | `feat:` | `enhancement` | New capability / feature |\n"
-    "| `improvement` | `improvement:` | `improvement` | Improve existing function |\n"
-    "| `docs` | `docs:` | `documentation` | Doc gap or outdated |\n"
-    "| `security` | `security:` | `security` | Security-relevant problem |\n"
-    "| `question` | `question:` | `question` | Need for clarification |"
-)
-
-_LEGACY_META_LABEL_MAP = (
-    "- `bug`, `enhancement`, `improvement`, `documentation`, `design`, `feature-request`\n"
-    "- Platform label if platform-specific\n"
-    "- Severity: P0-P3 (as in the `bug-feature-analyzer` matrix)"
-)
-
-_LEGACY_BFA_TAXONOMY_TABLE = (
-    "**Priority rating:**\n"
-    "\n"
-    "| Criterion | P0 | P1 | P2 | P3 |\n"
-    "|-----------|----|----|----|----|\n"
-    "| BUG | Data-loss, security | Feature broken | Cosmetic | Typos |\n"
-    "| FEATURE | \u2014 | Blocks others | Important | Nice-to-have |\n"
-    "| USER-ERROR | \u2014 | Frequent | Occasional | One-off |"
-)
-
-_LEGACY_BFA_TRIAGE_LABELS = (
-    "**Label schema:** apply triage labels consistently: `triage` (awaiting triage), "
-    "`needs-info` (follow-up outstanding), `bug` / `feature` (confirmed classification)."
-)
-
-_LEGACY_GIT_TITLE_FORMAT = (
-    "**Issue-Titel-Format:** `<type>: <description>` — Types: `feat`, `fix`, "
-    "`docs`, `chore`, `refactor`, `test`, `perf` (identisch zum "
-    "Commit-Type-Vokabular, siehe `commit-conventions.md`)."
-)
-# #1201: single source is conventions._NEUTRAL_GIT_LABEL_LINE (no cross-import,
-# the equality is pinned by tests/test_issue_label_namespace.py).
-_LEGACY_GIT_LABEL_MAP = (
-    "**Labels:** exactly one label per issue type from the project's label "
-    "taxonomy."
-)
-_LEGACY_GIT_CLOSING_KEYWORDS = (
-    "**Closing-Keywords:** `Fixes #123`, `Closes #123`, `Resolves #123` im PR/Commit."
-)
-
-_ISSUE_VARIABLES = (
-    "ISSUE_TAXONOMY_TABLE",
-    "ISSUE_LABEL_MAP",
-    "ISSUE_TITLE_FORMAT",
-    "ISSUE_CLOSING_KEYWORDS",
-    "ISSUE_TRIAGE_LABELS",
-    "ISSUE_TAXONOMY_ENABLED",
-)
-
-
-def _legacy(**overrides) -> dict:
-    block = {name: "" for name in _ISSUE_VARIABLES}
-    block["ISSUE_TAXONOMY_ENABLED"] = "false"
-    block.update(overrides)
-    return block
-
-
-#: Per-role legacy fragments (K-1). ``__default__`` is the neutral block used
-#: globally in disabled mode; the four roles restore their own text.
-LEGACY_ROLE_BLOCKS = {
-    "__default__": _legacy(),
-    "feedback": _legacy(ISSUE_TAXONOMY_TABLE=_LEGACY_FEEDBACK_TABLE),
-    "meta-feedback": _legacy(
-        ISSUE_LABEL_MAP=_LEGACY_META_LABEL_MAP,
-        ISSUE_TAXONOMY_TABLE="",
-    ),
-    "bug-feature-analyzer": _legacy(
-        ISSUE_TAXONOMY_TABLE=_LEGACY_BFA_TAXONOMY_TABLE,
-        ISSUE_TRIAGE_LABELS=_LEGACY_BFA_TRIAGE_LABELS,
-    ),
-    "git": _legacy(
-        ISSUE_TITLE_FORMAT=_LEGACY_GIT_TITLE_FORMAT,
-        ISSUE_LABEL_MAP=_LEGACY_GIT_LABEL_MAP,
-        ISSUE_CLOSING_KEYWORDS=_LEGACY_GIT_CLOSING_KEYWORDS,
-        ISSUE_TAXONOMY_TABLE="",
-    ),
-}
-
-
-# ---------------------------------------------------------------------------
 # Missing-label policy on issue creation (T19, AC-17)
 # ---------------------------------------------------------------------------
 
@@ -1010,6 +936,8 @@ def render_closing_keywords(resolved: ResolvedTaxonomy) -> str:
 
 def render_triage_labels(resolved: ResolvedTaxonomy) -> str:
     """Triage labels from the framework constant — never from the taxonomy (D15)."""
+    if not resolved.enabled:
+        return ""
     return (
         "apply triage labels consistently: "
         "`triage` (awaiting triage), `needs-info` (follow-up outstanding) — "
@@ -1113,8 +1041,13 @@ def render_issue_labels_doc(resolved: ResolvedTaxonomy, project_name: str) -> st
 
 
 def write_issue_labels_doc(project_root: Path, resolved: ResolvedTaxonomy, *,
-                           dry_run: bool, force: bool, log) -> bool:
+                           dry_run: bool, force: bool, log,
+                           project_name: str = "") -> bool:
     """Write ``docs/issue-labels.md``; return whether the file changed (AC-22/IC-7).
+
+    ``project_name`` comes from the project config (``project.name``), never
+    from the directory name, so the header is deterministic across checkouts
+    and temp directories.
 
     Five cases:
 
@@ -1151,7 +1084,7 @@ def write_issue_labels_doc(project_root: Path, resolved: ResolvedTaxonomy, *,
         )
         return False
 
-    content = render_issue_labels_doc(resolved, Path(project_root).resolve().name)
+    content = render_issue_labels_doc(resolved, project_name)
     if existing == content:
         log.note_unchanged(ISSUE_LABELS_DOC_REL)
         return False
@@ -1427,11 +1360,19 @@ def write_issue_templates(project_root: Path, resolved: ResolvedTaxonomy, *,
 def render_issue_variables(resolved: ResolvedTaxonomy) -> dict:
     """The six template variables for one resolved taxonomy (T9).
 
-    Enabled: taxonomy-derived text. Disabled: the neutral legacy block, so a
-    template never sees an unresolved placeholder.
+    Enabled: taxonomy-derived text. Disabled (#1211): neutral empty values with
+    ``ISSUE_TAXONOMY_ENABLED="false"``, so a template never sees an unresolved
+    placeholder and no legacy table is rendered.
     """
     if not resolved.enabled:
-        return dict(LEGACY_ROLE_BLOCKS["__default__"])
+        return {
+            "ISSUE_TAXONOMY_TABLE": "",
+            "ISSUE_LABEL_MAP": "",
+            "ISSUE_TITLE_FORMAT": "",
+            "ISSUE_CLOSING_KEYWORDS": "",
+            "ISSUE_TRIAGE_LABELS": "",
+            "ISSUE_TAXONOMY_ENABLED": "false",
+        }
     return {
         "ISSUE_TAXONOMY_TABLE": render_taxonomy_table(resolved),
         "ISSUE_LABEL_MAP": render_label_map(resolved),

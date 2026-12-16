@@ -44,14 +44,19 @@ Question / need for clarification?                 → question
 
 ## 3. Type matrix
 
-| Type | Title prefix | Label(s) | When |
-|------|--------------|----------|------|
-| `bug` | `fix:` | `bug` | Reproducible misbehavior |
-| `feat` | `feat:` | `enhancement` | New capability / feature |
-| `improvement` | `improvement:` | `improvement` | Improve existing function |
-| `docs` | `docs:` | `documentation` | Doc gap or outdated |
-| `security` | `security:` | `security` | Security-relevant problem |
-| `question` | `question:` | `question` | Need for clarification |
+| Axis | Value | Label | Color | Description |
+|------|-------|-------|-------|-------------|
+| priority | `P0` | `priority/p0` | `b60205` | Hotfix — production broken |
+| priority | `P1` | `priority/p1` | `d93f0b` | Next release |
+| priority | `P2` | `priority/p2` | `fbca04` | Planned |
+| priority | `P3` | `priority/p3` | `0e8a16` | Maybe |
+| type | `bug` | `type/bug` | `d73a4a` | Reproducible misbehaviour |
+| type | `documentation` | `type/documentation` | `0075ca` | Docs missing, outdated or confusing |
+| type | `feature` | `type/feature` | `0e8a16` | New capability |
+| type | `improvement` | `type/improvement` | `a2eeef` | Improve an existing capability |
+| type | `maintenance` | `type/maintenance` | `fef2c0` | Chore / tech debt |
+| type | `question` | `type/question` | `d876e3` | Needs clarification |
+| type | `security` | `type/security` | `b60205` | Security-relevant |
 
 ## 4. Duplicate / known-problem pre-check
 

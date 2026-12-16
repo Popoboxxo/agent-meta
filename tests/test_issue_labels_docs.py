@@ -126,6 +126,30 @@ def test_disabled_writes_nothing(project):
     assert not _doc_path(project).exists()
 
 
+def test_sync_stage_writes_doc_without_section(project):
+    """#1211: the sync stage uses the enabled default when the section is absent."""
+    from lib import cli_commands
+
+    log = SyncLog()
+    cli_commands._sync_issue_labels_doc(
+        REPO_ROOT, project, {"variables": {"GIT_PLATFORM": "GitHub"}},
+        dry_run=False, log=log)
+
+    assert _doc_path(project).is_file()
+    assert GENERATED_MARKER in _doc_path(project).read_text(encoding="utf-8")
+
+
+def test_sync_stage_skips_explicit_opt_out(project):
+    from lib import cli_commands
+
+    log = SyncLog()
+    cli_commands._sync_issue_labels_doc(
+        REPO_ROOT, project, {"issue-conventions": {"enabled": False}},
+        dry_run=False, log=log)
+
+    assert not _doc_path(project).exists()
+
+
 def test_handwritten_file_is_not_overwritten(project, resolved):
     path = _doc_path(project)
     path.parent.mkdir(parents=True)
@@ -164,7 +188,7 @@ def test_marker_required_for_update(project, resolved):
 
     assert written is True
     assert path.read_text(encoding="utf-8") == render_issue_labels_doc(
-        resolved, path.parent.parent.name)
+        resolved, "")
 
 
 def test_dry_run_writes_nothing(project, resolved):

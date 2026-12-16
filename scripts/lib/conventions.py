@@ -314,8 +314,7 @@ def _render_changelog_angular(sections: list) -> str:
 #: Neutral labels line (#1201, IC-1201-1). The framework never emits a
 #: ``<axis>: <value>`` label literal: real label names come from the
 #: platform-projected taxonomy (``ISSUE_TAXONOMY_TABLE`` / ``project_label``).
-#: Kept identical to ``issue_conventions._LEGACY_GIT_LABEL_MAP``; no cross-import
-#: so the two modules stay cycle-free (the equality is pinned by a test).
+#: Single source for the neutral line (the legacy constant was removed in #1211).
 _NEUTRAL_GIT_LABEL_LINE = (
     "**Labels:** exactly one label per issue type from the project's label "
     "taxonomy."

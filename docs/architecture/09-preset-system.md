@@ -43,7 +43,7 @@ Die Auflösung passiert zur Sync-Zeit in `scripts/lib/` (zum Beispiel `config.py
 | Tier | `config/tier-presets.yaml` | `tier-preset` | `tier-overrides`, `se-focus` | `Normal` |
 | Rules | `config/rules-presets.yaml` | `rules-preset` | `rules` | `default` |
 | Conventions | `config/conventions-presets.yaml` | `conventions-preset` | `conventions` | `default` |
-| Issue-Conventions | `config/issue-conventions-presets.yaml` | `issue-conventions.preset` | `issue-conventions.*` | `default`, aber `enabled: false` |
+| Issue-Conventions | `config/issue-conventions-presets.yaml` | `issue-conventions.preset` | `issue-conventions.*` | `default`, `enabled: true` (Opt-out `enabled: false`) |
 | Artifact-Locations | `config/artifact-locations-presets.yaml` | `artifact-locations.preset` | `artifact-locations.classes`, `.defaults` | `default`, `enabled: true` |
 
 Die konkreten Preset-Namen und Feldlisten stehen ausschließlich in den jeweiligen

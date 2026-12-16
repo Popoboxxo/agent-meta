@@ -281,8 +281,18 @@ def test_area_disabled_yields_no_labels(tmp_path):
                    for path in resolved.sources)
 
 
-def test_disabled_returns_neutral_model():
+def test_missing_section_defaults_to_enabled():
+    """#1211 AC-1: an absent section uses the enabled default."""
     resolved = resolve_issue_conventions({}, _real_root())
+    assert resolved.enabled is True
+    assert resolved.adapter == "github"
+    assert resolved.axes["type"].enabled is True
+    assert resolved.axes["type"].values
+
+
+def test_disabled_returns_neutral_model():
+    resolved = resolve_issue_conventions(
+        {"issue-conventions": {"enabled": False}}, _real_root())
     assert resolved.enabled is False
     assert resolved.axes == {}
     assert resolved.mapping == {}
@@ -292,7 +302,8 @@ def test_disabled_returns_neutral_model():
 
 def test_language_still_resolves_when_disabled():
     resolved = resolve_issue_conventions(
-        {"conventions": {"issues": {"language": "german"}}}, _real_root())
+        {"issue-conventions": {"enabled": False},
+         "conventions": {"issues": {"language": "german"}}}, _real_root())
     assert resolved.enabled is False
     assert resolved.language == "german"
 

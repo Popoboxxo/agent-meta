@@ -4871,7 +4871,7 @@ def _build_convention_variables(
     # Always computed — consumed by feedback.md, not gated to the 'git' role.
     #
     # The six issue-taxonomy variables are ALWAYS set (T9): in disabled mode to
-    # the neutral legacy block so check_placeholders never sees an unknown
+    # neutral empty values (#1211) so check_placeholders never sees an unknown
     # variable. The resolved model travels to agent_sync through the hidden
     # `_ISSUE_CONVENTIONS_RESOLVED` key (leading underscore: filtered from the
     # builder-known-set check, same precedent as `_AUTO_COMMIT_RESOLVED`).

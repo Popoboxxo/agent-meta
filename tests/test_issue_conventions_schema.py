@@ -5,7 +5,7 @@ SPEC-issue-label-taxonomy-2026-11-09 §IC-1 contract:
 - ``issue-conventions`` is an optional root section, closed on every level
   (``additionalProperties: false``); the only open key is the adapter id under
   ``platform-overrides``.
-- Defaults: ``enabled: false``, ``preset: "default"``, ``adapter: "inherit"``,
+- Defaults: ``enabled: true``, ``preset: "default"``, ``adapter: "inherit"``,
   ``sync.prune: false``, ``sync.prune-allow: []``,
   ``enforcement.single-axis-per-issue: "error"``, ``templates.mode: "off"``,
   ``templates.force: false``.
@@ -95,14 +95,15 @@ def test_section_is_closed():
         jsonschema.validate(_config(**_section(bogus=1)), _schema())
 
 
-def test_section_is_inert_by_default():
-    """The section is optional: a config without it stays valid (additive, AC-9)."""
+def test_section_is_optional():
+    """The section is optional: a config without it stays valid and uses the default."""
     jsonschema.validate(_config(), _schema())
+    assert _section_schema()["properties"]["enabled"]["default"] is True
 
 
 def test_defaults_match_ic1():
     props = _section_schema()["properties"]
-    assert props["enabled"]["default"] is False
+    assert props["enabled"]["default"] is True
     assert props["preset"]["default"] == "default"
     assert props["adapter"]["default"] == "inherit"
     assert props["sync"]["properties"]["prune"]["default"] is False
@@ -240,6 +241,7 @@ def test_examples_contain_closed_section(example):
     unknown = sorted(set(section) - IC1_KEYS)
     assert not unknown, f"{example}: unexpected keys {unknown}"
     _validate_section(section)
+    assert section.get("enabled", True) is True, example
     # documented but inert keys must be visible in the example text
     for key in ("repository:", "platform-overrides:", "taxonomy:"):
         assert key in text, f"{example}: {key} not documented"

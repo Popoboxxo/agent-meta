@@ -22,8 +22,10 @@ dod-preset: full
 #
 # Deklarative Label-Taxonomie (type / area / priority) als Single Source of Truth
 # für die Rollen feedback, meta-feedback, bug-feature-analyzer und git. Der
-# Standard ist `enabled: false`: in diesem Fall ist die gerenderte Ausgabe
-# byte-identisch zu einem Projekt ohne diese Sektion.
+# Standard ist `enabled: true` (Issue #1211): die Rollen rendern die aufgelöste
+# Taxonomie und `docs/issue-labels.md` wird erzeugt. Mit `enabled: false` bleibt
+# die Sektion inaktiv: neutrale/leere Issue-Variablen, keine generierte Doku und
+# keine Tracker-Templates, stiller Consistency-Check.
 #
 #`platform-overrides.<adapter>` ist der EINZIGE Ort für Projekt-Overrides je
 # Adapter — Inhalt (taxonomy, mapping) UND Transport (base-url nur Pfad, api, ids,
@@ -37,7 +39,7 @@ dod-preset: full
 #   manage   = zusätzlich Dateien mit unserem Marker
 #   force: true überschreibt auch Dateien ohne Marker.
 issue-conventions:
-  enabled: false
+  enabled: true
   preset: default            # presets.<name> aus config/issue-conventions-presets.yaml
   adapter: inherit           # inherit = git.platform + Alias-Tabelle (z.B. Codeberg)
   # defaults:

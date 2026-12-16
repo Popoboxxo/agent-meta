@@ -5025,8 +5025,10 @@ def test_lab_diff_v1_v2(tmp_path):
     The diff report names every changed / added / removed path, so a regression
     is diagnosable from the failure alone.
     """
-    v1_root = tmp_path / "v1"
-    v2_root = tmp_path / "v2"
+    # Same leaf directory name so directory-derived generated content
+    # (docs/issue-labels.md title) stays comparable across both renders.
+    v1_root = tmp_path / "v1" / "project"
+    v2_root = tmp_path / "v2" / "project"
     _sync_scenario_79(v1_root, _scenario_79_project(surface="v1"), init=True)
     _sync_scenario_79(v2_root, _scenario_79_project(surface="v2"), init=True)
 
@@ -5300,8 +5302,10 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
     * ``.meta-config/generated-file-hashes.json`` — only its Opencode entries
       may differ (developer, orchestrator, runtime-gate plugin).
     """
-    v1_root = tmp_path / "opencode-v1"
-    v2_root = tmp_path / "opencode-v2"
+    # Same leaf directory name so directory-derived generated content
+    # (docs/issue-labels.md title) stays comparable across both renders.
+    v1_root = tmp_path / "opencode-v1" / "project"
+    v2_root = tmp_path / "opencode-v2" / "project"
     _sync_four_providers(v1_root, "v1")
     _sync_four_providers(v2_root, "v2")
 
@@ -5789,9 +5793,19 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # renders (Claude + Gemini) re-pinned; no template/golden change. ac01-baseline
 # re-pinned via `step_digests` (1d2fbcd9.. -> 577c5879..). Log:
 # tests/test_ac01_render_identity.py.
+# Issue #1211 (issue-conventions default flip): 54 keys moved (four role renders
+# x 9 providers, 9 generated-file-hashes, 9 new docs/issue-labels.md renders);
+# slimming-golden rebaselined for the four role goldens. ac01-baseline re-pinned
+# via `step_digests` (577c5879.. -> 0ffb46b9..), slimming-golden
+# (a4fc0da9.. -> 4336485a..); compact-golden unchanged. Logs:
+# tests/test_ac01_render_identity.py and tests/test_template_slimming_equivalence.py.
+# Issue #1211 (issue-labels doc header): deterministic header (project name) in
+# the 9 docs/issue-labels.md renders; 0 added/removed. ac01-baseline re-pinned
+# via `step_digests` (0ffb46b9.. -> f9b928f3..). Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "577c5879651e578b33a096ddf34cee6386409a8889ca282bb888e7479ccb7adf",
-    "slimming-golden": "a4fc0da94ea043786bc0e8f52935035ed0d0c739e385f898d57113c4f2258432",
+    "ac01-baseline": "f9b928f33fefc66e638d6291584e6434e56c4f871a45d69fb8912ff26e678cb5",
+    "slimming-golden": "4336485af96f9cbac646180dc55ed7e448fadc95a294480c1e4ec3b8fa9d8290",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }
 

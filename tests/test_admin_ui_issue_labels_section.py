@@ -163,6 +163,19 @@ def test_preview_disabled_returns_flag(tmp_path):
     }
 
 
+def test_preview_missing_section_defaults_to_enabled(tmp_path):
+    """#1211 AC-1: an absent issue-conventions section previews as enabled."""
+    h = _make_handler(tmp_path)
+    _write_project(h, {"variables": {"GIT_PLATFORM": "GitHub"}})
+
+    status, payload = _post_preview(h)
+
+    assert status == 200
+    assert payload["success"] is True and payload["enabled"] is True
+    assert payload["explain"] and all("←" in line for line in payload["explain"])
+    assert payload["diff"] is None
+
+
 def test_preview_never_includes_token(tmp_path, monkeypatch):               # AC-8
     h = _make_handler(tmp_path)
     _write_project(h, ENABLED_CONFIG)

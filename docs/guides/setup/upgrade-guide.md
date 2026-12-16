@@ -70,6 +70,30 @@ cat .agent-meta/howto/agent-meta.config.example.json
 
 ---
 
+## Issue-Konventionen ab #1211 (Default `enabled: true`)
+
+Seit #1211 ist `issue-conventions.enabled` standardmäßig `true`. Projekte ohne
+`issue-conventions`-Sektion in `.meta-config/project.yaml` rendern jetzt die
+aufgelöste Label-Taxonomie in `feedback`, `meta-feedback`,
+`bug-feature-analyzer` und `git` und erzeugen `docs/issue-labels.md`
+(Adapter-Vererbung: `variables.GIT_PLATFORM` > `git.platform` > `GitHub`).
+Die bisherigen Legacy-Tabellen und `LEGACY_ROLE_BLOCKS` sind entfernt.
+
+Opt-out (bisheriges Verhalten „keine Taxonomie“):
+
+```yaml
+issue-conventions:
+  enabled: false
+```
+
+Damit bleiben die sechs Issue-Variablen neutral/leer
+(`ISSUE_TAXONOMY_ENABLED: "false"`), es wird keine `docs/issue-labels.md` und
+keine Tracker-Templates geschrieben, und die `issue-labels.*`-Checks bleiben
+still. Projekte mit eigenem Tracker-Label-Schema sollten vor dem Upgrade
+`docs/issue-labels.md` prüfen bzw. `enabled: false` setzen.
+
+---
+
 ## Upgrade mit Extension-Dateien
 
 Der **managed block** in jeder Extension-Datei enthält auto-generierten Kontext

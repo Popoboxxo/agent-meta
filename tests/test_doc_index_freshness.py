@@ -17,6 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib.consistency.doc_index import (  # noqa: E402
+    GENERATED_PAGE_PREFIX,
     CHECK_DANGLING_ENTRY,
     CHECK_MISSING_ENTRY,
     CHECK_MISSING_INDEX,
@@ -251,6 +252,19 @@ def test_root_page_linked_in_root_section(tmp_path):
     root = tmp_path / "p"
     _write(root / "docs" / "hook-latency-baseline.md", "# Baseline\n")
     _index(root, "# Index\n\n## Root-Dateien\n\n| [hook-latency-baseline.md](hook-latency-baseline.md) |\n")
+    assert check_doc_index(
+        root, index_path=root / "docs" / "INDEX.md", policy={},
+    ) == []
+
+
+def test_generated_root_page_is_exempt(tmp_path):
+    """Sync-owned root pages (docs/issue-labels.md) need no manual index row."""
+    root = tmp_path / "p"
+    _write(
+        root / "docs" / "issue-labels.md",
+        GENERATED_PAGE_PREFIX + " issue-labels; do not edit -->\n\n# Issue labels\n",
+    )
+    _index(root, "# Index\n\n## Root-Dateien\n")
     assert check_doc_index(
         root, index_path=root / "docs" / "INDEX.md", policy={},
     ) == []

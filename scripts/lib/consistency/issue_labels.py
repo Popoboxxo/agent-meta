@@ -34,9 +34,11 @@ Duck-typed tracker protocol (no provider name in any branch):
   ``description`` keys (the already-fetched ``list`` payload);
 * ``tracker.source`` -> optional human-readable provenance label.
 
-Fail-soft by contract: a missing or disabled ``issue-conventions`` section, an
-unreadable template or any unexpected error yields no findings instead of
-raising — ``--validate`` must never break because of this check (AC-9).
+The section is enabled by default (#1211); only an explicit
+``issue-conventions.enabled: false`` disables the check. Fail-soft by
+contract: a disabled section, an unreadable template or any unexpected error
+yields no findings instead of raising — ``--validate`` must never break
+because of this check.
 """
 from __future__ import annotations
 
@@ -403,8 +405,9 @@ def _check(root: Path, project_config: Optional[dict], tracker) -> list:
     config = (project_config if isinstance(project_config, dict)
               else _load_config(root))
     section = config.get(_SECTION)
-    if not isinstance(section, dict) or not section.get("enabled", False):
-        return []  # disabled/absent -> silent (AC-9)
+    section = section if isinstance(section, dict) else {}
+    if section.get("enabled", True) is False:
+        return []  # explicit opt-out -> silent
 
     resolved = _resolve(config)
     if resolved is None or not resolved.enabled:
@@ -431,8 +434,8 @@ def check_issue_labels(
     duck-typed ``tracker`` (``labels()``, optional ``source``) the three online
     rules 1-3 run as well — the ``sync.py --labels`` context.
 
-    Fail-soft: a disabled/absent section or any unexpected error returns an
-    empty list instead of raising.
+    Fail-soft: an explicitly disabled section or any unexpected error returns
+    an empty list instead of raising.
     """
     try:
         return _check(Path(root), project_config, tracker)

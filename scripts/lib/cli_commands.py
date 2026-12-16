@@ -2256,22 +2256,29 @@ def _sync_issue_labels_doc(
 ) -> None:
     """Stage 12a: write the generated ``docs/issue-labels.md`` (AC-22, D11).
 
-    Only when ``issue-conventions.enabled`` is true; the CLI never passes
-    ``force`` (an unmarked handwritten file is preserved, IC-7). The drift
-    baseline entry is produced by stage 13's capture, which runs after this
-    writer in the same sync. Fail-soft: a resolve error is a warning, never an
-    aborted sync.
+    Only when ``issue-conventions.enabled`` is true (the default, #1211); the
+    CLI never passes ``force`` (an unmarked handwritten file is preserved,
+    IC-7). The drift baseline entry is produced by stage 13's capture, which
+    runs after this writer in the same sync. Fail-soft: a resolve error is a
+    warning, never an aborted sync.
     """
     section = config.get("issue-conventions")
-    if not isinstance(section, dict) or not section.get("enabled", False):
+    section = section if isinstance(section, dict) else {}
+    if section.get("enabled", True) is False:
         return
     from lib.issue_conventions import (
         IssueConfigError, resolve_issue_conventions, write_issue_labels_doc,
     )
+    project_section = config.get("project")
+    project_name = (
+        str(project_section.get("name") or "")
+        if isinstance(project_section, dict) else ""
+    )
     try:
         resolved = resolve_issue_conventions(config, agent_meta_root)
         write_issue_labels_doc(
-            project_root, resolved, dry_run=dry_run, force=False, log=log)
+            project_root, resolved, dry_run=dry_run, force=False, log=log,
+            project_name=project_name)
     except IssueConfigError as exc:
         log.warn(f"issue-labels: skipped the generated doc: {exc}")
 
@@ -2284,13 +2291,14 @@ def _sync_issue_templates(
 
     Runs directly after the generated doc and before stage 13's hash capture,
     so a template written here enters the drift baseline in the same sync
-    (D11). Off by default (``templates.mode: off``): with the section inert the
-    sync output stays byte-identical. ``force`` comes from the resolved
-    ``templates`` config. Fail-soft: a resolve error is a warning, never an
-    aborted sync.
+    (D11). ``templates.mode: off`` is the default, so no file is written until
+    a project opts in; ``issue-conventions.enabled: false`` disables the stage
+    completely. ``force`` comes from the resolved ``templates`` config.
+    Fail-soft: a resolve error is a warning, never an aborted sync.
     """
     section = config.get("issue-conventions")
-    if not isinstance(section, dict) or not section.get("enabled", False):
+    section = section if isinstance(section, dict) else {}
+    if section.get("enabled", True) is False:
         return
     from lib.issue_conventions import (
         IssueConfigError, resolve_issue_conventions, write_issue_templates,

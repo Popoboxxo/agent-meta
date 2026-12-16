@@ -839,13 +839,13 @@
     },
     "issue-conventions": {
       "type": "object",
-      "description": "Declarative issue-label taxonomy — the single source of truth for the type/area/priority labels that feedback, meta-feedback, bug-feature-analyzer and git reference. Purely additive and inert by default: with 'enabled: false' (or the section absent) the rendered output and --validate are byte-identical to the output without this section. 'platform-overrides.<adapter>' is the ONLY place for project overrides per adapter — content (taxonomy, mapping) AND transport (base-url path, api, ids, pagination, auth.header, defaults); 'auth.env' is never overridable, scheme and host stay pinned by the framework. 'repository' is level 0 of the repository-identity precedence (beats git.remote-url and the GITHUB_REPOSITORY/CI_PROJECT_PATH env fallbacks). 'templates.mode' drives the optional tracker templates: off = nothing, scaffold = only missing files, manage = additionally files carrying our marker; 'force: true' also overwrites unmarked files.",
+      "description": "Declarative issue-label taxonomy — the single source of truth for the type/area/priority labels that feedback, meta-feedback, bug-feature-analyzer and git reference. Enabled by default (issue #1211): the four issue-creating roles render the resolved taxonomy and docs/issue-labels.md is generated; set 'enabled: false' to opt out (neutral empty issue variables, no generated doc or tracker templates, silent consistency check). 'platform-overrides.<adapter>' is the ONLY place for project overrides per adapter — content (taxonomy, mapping) AND transport (base-url path, api, ids, pagination, auth.header, defaults); 'auth.env' is never overridable, scheme and host stay pinned by the framework. 'repository' is level 0 of the repository-identity precedence (beats git.remote-url and the GITHUB_REPOSITORY/CI_PROJECT_PATH env fallbacks). 'templates.mode' drives the optional tracker templates: off = nothing, scaffold = only missing files, manage = additionally files carrying our marker; 'force: true' also overwrites unmarked files.",
       "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean",
-          "default": false,
-          "description": "Master switch for the whole taxonomy. Default false — no byte changes in any rendered agent, no extra --validate finding."
+          "default": true,
+          "description": "Master switch for the whole taxonomy. Default true — renders the resolved taxonomy into the four issue-creating roles and writes docs/issue-labels.md; set false to opt out (neutral empty issue variables, no generated doc/templates, no --validate finding)."
         },
         "preset": {
           "type": "string",
