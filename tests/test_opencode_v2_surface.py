@@ -5799,8 +5799,12 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # via `step_digests` (577c5879.. -> 0ffb46b9..), slimming-golden
 # (a4fc0da9.. -> 4336485a..); compact-golden unchanged. Logs:
 # tests/test_ac01_render_identity.py and tests/test_template_slimming_equivalence.py.
+# Issue #1211 (issue-labels doc header): deterministic header (project name) in
+# the 9 docs/issue-labels.md renders; 0 added/removed. ac01-baseline re-pinned
+# via `step_digests` (0ffb46b9.. -> f9b928f3..). Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "0ffb46b919c97f1b62aa60ea381fce753a350e0613f1b9f5289f2c2ee8972768",
+    "ac01-baseline": "f9b928f33fefc66e638d6291584e6434e56c4f871a45d69fb8912ff26e678cb5",
     "slimming-golden": "4336485af96f9cbac646180dc55ed7e448fadc95a294480c1e4ec3b8fa9d8290",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }
