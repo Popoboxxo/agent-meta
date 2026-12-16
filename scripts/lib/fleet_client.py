@@ -30,6 +30,7 @@ import re
 import ssl
 import sys
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +71,9 @@ FLEET_WRITE_GATE: threading.Semaphore = threading.Semaphore(1)
 #: ack before the worker runs a handler, and the error-message cut length.
 WRITE_QUEUE_SIZE, WRITE_DEDUPE_LIMIT = 1, 256
 WRITE_ACCEPT_WAIT: float = 25.0
+#: Slice of ``WRITE_ACCEPT_WAIT``: the wait is polled in these steps so a
+#: ``stop()`` is honoured instead of blocking the worker for the full timeout.
+WRITE_ACCEPT_SLICE: float = 0.5
 MAX_WRITE_ERROR_MESSAGE: int = 500
 #: ``put-config`` allowlist (O-F3-Default) and the never-writable sections
 #: (AC-41); the blocklist wins over any allowlist, even an extended one.
@@ -493,6 +497,14 @@ class FleetClient:
             while len(self._seen_commands) > WRITE_DEDUPE_LIMIT:
                 self._seen_commands.popitem(last=False)
         return not known
+    def _forget_command_id(self, command_id: str) -> None:
+        """Drop a dedupe entry again: a ``busy``-rejected command never ran.
+
+        Without this the retry of the same command would be rejected as a
+        duplicate even though the gate rejection means it was never executed.
+        """
+        with self._seen_lock:
+            self._seen_commands.pop(command_id, None)
     def _handle_write_command(self, command: Mapping[str, Any]) -> dict[str, Any]:
         """Poll-thread part of a write command: gates, dedupe, args, then enqueue."""
         command_id = str(command.get("command_id", ""))
@@ -517,6 +529,7 @@ class FleetClient:
         # The only busy source (D11/IC-4): held until the worker sent its
         # terminal ack, so a queue that is already drained still reports busy.
         if not FLEET_WRITE_GATE.acquire(blocking=False):
+            self._forget_command_id(command_id)
             return self._reject_write(command_id, kind, "busy", "a fleet write is already running")
         with self._jobs_lock:
             self._jobs[command_id] = job
@@ -539,6 +552,20 @@ class FleetClient:
         with self._jobs_lock:
             job = self._jobs.get(str(ack.get("command_id", "")))
         if job is not None: job.accepted_sent.set()
+    def _wait_accepted(self, job: "_WriteJob") -> bool:
+        """Wait for the ``accepted`` ack in stop-aware slices (PA-3 fallback).
+
+        Returns ``False`` when ``stop()`` was requested before the ack: the
+        handler is then never started during shutdown. A full timeout still
+        returns ``True`` (the PA-3 fallback runs the handler without the ack).
+        """
+        deadline = time.monotonic() + WRITE_ACCEPT_WAIT
+        while not job.accepted_sent.is_set():
+            if self._stop.is_set(): return False
+            remaining = deadline - time.monotonic()
+            if remaining <= 0: return True
+            job.accepted_sent.wait(min(WRITE_ACCEPT_SLICE, remaining))
+        return True
     def _write_loop(self) -> None:
         """Run accepted write jobs one at a time and ack each with a terminal state."""
         while not self._stop.is_set():
@@ -547,7 +574,8 @@ class FleetClient:
             except queue.Empty:
                 continue
             try:
-                job.accepted_sent.wait(timeout=WRITE_ACCEPT_WAIT)  # PA-3 fallback
+                if not self._wait_accepted(job):
+                    continue  # stopping: never start a handler after stop()
                 body = self._run_write_job(job)
                 self._post_ack(job.command_id, body)
                 error = body.get("error")

@@ -105,6 +105,10 @@ DEFAULT_PORT = 7420
 DEFAULT_HOST = "127.0.0.1"
 MAX_BACKUPS = 5
 SSE_HEARTBEAT_SECONDS = 15
+#: Per-subscriber SSE queue bound (issue #1593). A slow/stalled client must
+#: not grow server memory without bound; on overflow the oldest queued event
+#: is dropped so the consumer keeps the freshest state.
+SSE_QUEUE_MAXSIZE = 256
 # Upper bound on a single PUT/POST request body (issue #585). Every current
 # use case — model config edits, pricing overlays, pipeline/reflection-pair
 # definitions — is well under 1 MB; 10 MB leaves generous headroom while
@@ -613,7 +617,9 @@ def _load_viz_config(root: Path) -> dict:
             "retention_days":      int(report_cfg.get("retention_days", _DEFAULT_VIZ_RETENTION)),
             "session_timeout_min": int(report_cfg.get("session_timeout_min", _DEFAULT_VIZ_SESSION_TIMEOUT)),
         }
-    except Exception:
+    # lib.config.load_config aborts via sys.exit(1) on a malformed file; as a
+    # runtime config reader this helper must degrade to defaults instead.
+    except (Exception, SystemExit):
         return _viz_defaults()
 
 
@@ -653,8 +659,13 @@ def _load_admin_ui_config(root: Path) -> dict:
         }
     # lib.config.load_config aborts via sys.exit(1) on a malformed project.yaml.
     # As a runtime config reader this helper must degrade to defaults instead —
-    # the detached start's _tmp_sink_env still reports the real parse error.
-    except (Exception, SystemExit):
+    # but never silently: an unreadable config discards admin-ui.token /
+    # bind-host, so surface the fallback with a warning.
+    except (Exception, SystemExit) as exc:
+        logger.warning(
+            "admin-ui config %s unreadable (%s); falling back to defaults: %s",
+            config_path, type(exc).__name__, exc,
+        )
         return {
             "bind_host":     DEFAULT_HOST,
             "token":         None,
@@ -964,29 +975,33 @@ class VizManager:
 
         # The child inherits a duplicate of this FD, so the parent closes
         # its own copy once Popen() returns to avoid a handle leak.
-        with open(log_file, "a", encoding="utf-8") as log_fh:
-            if sys.platform == "win32":
-                si = subprocess.STARTUPINFO()
-                si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                si.wShowWindow = 0
-                proc = subprocess.Popen(
-                    args,
-                    stdout=log_fh,
-                    stderr=subprocess.STDOUT,
-                    startupinfo=si,
-                    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
-                    cwd=str(self.root),
-                    env=child_env,
-                )
-            else:
-                proc = subprocess.Popen(
-                    args,
-                    stdout=log_fh,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                    cwd=str(self.root),
-                    env=child_env,
-                )
+        try:
+            with open(log_file, "a", encoding="utf-8") as log_fh:
+                if sys.platform == "win32":
+                    si = subprocess.STARTUPINFO()
+                    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                    si.wShowWindow = 0
+                    proc = subprocess.Popen(
+                        args,
+                        stdout=log_fh,
+                        stderr=subprocess.STDOUT,
+                        startupinfo=si,
+                        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+                        cwd=str(self.root),
+                        env=child_env,
+                    )
+                else:
+                    proc = subprocess.Popen(
+                        args,
+                        stdout=log_fh,
+                        stderr=subprocess.STDOUT,
+                        start_new_session=True,
+                        cwd=str(self.root),
+                        env=child_env,
+                    )
+        except OSError as exc:
+            print(f"  !  {label} not started: {exc}")
+            return False
 
         _write_pid(pid_file, proc.pid)
         # A healthy child never exits, so success is only provable by the
@@ -2077,9 +2092,10 @@ class SyncExecutor:
         if status_path.exists():
             try:
                 saved = json.loads(status_path.read_text(encoding="utf-8"))
-                for key in ("last_run_timestamp", "last_run_exit_code", "last_run_summary"):
-                    status[key] = saved.get(key)
-            except (OSError, json.JSONDecodeError):
+                if isinstance(saved, dict):
+                    for key in ("last_run_timestamp", "last_run_exit_code", "last_run_summary"):
+                        status[key] = saved.get(key)
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
                 pass
         return status
 
@@ -2093,7 +2109,7 @@ class SyncExecutor:
                 line.lstrip().startswith("- [ ]")
                 for line in pending.read_text(encoding="utf-8").splitlines()
             )
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             return False
 
 
@@ -2132,7 +2148,7 @@ class ConfigWatcher(threading.Thread):
         :class:`queue.Empty` for heartbeats. The SSE handler owns one queue per
         open connection.
         """
-        q: queue.Queue = queue.Queue()
+        q: queue.Queue = queue.Queue(maxsize=SSE_QUEUE_MAXSIZE)
         with self._subscribers_lock:
             self._subscribers.append(q)
         return q
@@ -2192,8 +2208,14 @@ class ConfigWatcher(threading.Thread):
         for q in subscribers:
             try:
                 q.put_nowait(entry)
-            except queue.Full:  # pragma: no cover - best effort
-                pass
+            except queue.Full:
+                # Slow consumer: drop the oldest queued event to keep memory
+                # bounded and deliver the newest event instead.
+                try:
+                    q.get_nowait()
+                    q.put_nowait(entry)
+                except (queue.Empty, queue.Full):
+                    pass
 
 
 # --------------------------------------------------------------------------- #
@@ -4046,7 +4068,12 @@ class ModelsService:
         path = self._ai_providers_path()
         if not path.exists():
             return {}
-        data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
+        try:
+            data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
+        except (OSError, ValueError, yaml.YAMLError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
         providers = data.get("providers") or {}
         conf = providers.get(provider_name) or {} if isinstance(providers, dict) else {}
         tiers = conf.get("model-tiers") or {} if isinstance(conf, dict) else {}
@@ -4905,32 +4932,40 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             project_config = {}
             
         restore_default = body.get("restore_default", False)
+        enabled = body.get("enabled", True)
+        override_text = body.get("override_text", "")
+        # Validate all field types before any mutation/unlink so a rejected
+        # request (mapped to HTTP 400) leaves the config and override files
+        # untouched.
+        if not isinstance(restore_default, bool):
+            raise ValueError("restore_default must be a boolean")
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be a boolean")
+        if not isinstance(override_text, str):
+            raise ValueError("override_text must be a string")
         # Validate before any mutation/unlink so a non-writable section never
         # causes a partial write (WP3 / #730).
         self._assert_project_sections_writable(("submodule-protection", "rules"))
-        enabled = body.get("enabled", True)
-        override_text = body.get("override_text", "")
-        
+
         if restore_default:
             # Remove from project.yaml
-            if "submodule-protection" in project_config:
-                del project_config["submodule-protection"]
-            if "submodule_protection" in project_config:
-                del project_config["submodule_protection"]
-            if "rules" in project_config and isinstance(project_config["rules"], dict) and "submodule-protection" in project_config["rules"]:
-                del project_config["rules"]["submodule-protection"]
-                
-            # Delete override files
+            project_config.pop("submodule-protection", None)
+            project_config.pop("submodule_protection", None)
+            rules_cfg = project_config.get("rules")
+            if isinstance(rules_cfg, dict):
+                rules_cfg.pop("submodule-protection", None)
+
+            # Persist the config change BEFORE deleting the override files:
+            # if the write fails, no override file is lost.
+            self.__class__.config_manager.write("project", project_config)
             for p in [
                 root / ".claude" / "rules" / "submodule-protection.md",
                 root / "rules" / "3-project" / "submodule-protection.md",
                 root / ".meta-config" / "submodule-protection.md"
             ]:
                 p.unlink(missing_ok=True)
-                
-            self.__class__.config_manager.write("project", project_config)
             return self._send_json({"status": "restored"})
-            
+
         if not enabled:
             project_config["submodule-protection"] = False
         else:
@@ -4991,7 +5026,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             body = dict(body)
             # issue #847: explicit opt-in for a lossy (comment-dropping) save.
             # Consumed here so it is never persisted as a provider key.
-            allow_lossy = bool(body.pop(ALLOW_LOSSY_KEY, False))
+            allow_lossy = body.pop(ALLOW_LOSSY_KEY, False) is True
             body.pop("active-surface", None)
             if isinstance(body.get("providers"), dict):
                 providers = dict(body["providers"])
@@ -5015,7 +5050,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 from lib.yaml_roundtrip import ALLOW_LOSSY_KEY
 
                 body = dict(body)
-                allow_lossy = bool(body.pop(ALLOW_LOSSY_KEY, False))
+                allow_lossy = body.pop(ALLOW_LOSSY_KEY, False) is True
             with _PROJECT_CONFIG_WRITE_LOCK:
                 existing = self.__class__.config_manager.read("project")
                 if not isinstance(existing, dict):
@@ -6178,7 +6213,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 data = dict(data)
                 # issue #847: explicit opt-in for a lossy (comment-dropping)
                 # save — consumed here so it is never persisted.
-                allow_lossy = bool(data.pop(ALLOW_LOSSY_KEY, False))
+                allow_lossy = data.pop(ALLOW_LOSSY_KEY, False) is True
                 data.pop("active-surface", None)
                 if isinstance(data.get("providers"), dict):
                     providers = dict(data["providers"])
@@ -6308,7 +6343,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             data = dict(data)
             # issue #1173: consume the lossy-save opt-in before preset
             # validation so it is neither rejected nor persisted.
-            allow_lossy = bool(data.pop(ALLOW_LOSSY_KEY, False))
+            allow_lossy = data.pop(ALLOW_LOSSY_KEY, False) is True
             for preset_id, preset_val in data.items():
                 if not isinstance(preset_val, dict) or (
                     "tiers" not in preset_val and "mapping" not in preset_val
@@ -6596,7 +6631,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             from lib.yaml_roundtrip import ALLOW_LOSSY_KEY
 
             body = dict(body)
-            allow_lossy = bool(body.pop(ALLOW_LOSSY_KEY, False))
+            allow_lossy = body.pop(ALLOW_LOSSY_KEY, False) is True
         if isinstance(body, dict) and "section" in body and "data" in body:
             section = body["section"]
             data = body["data"]
@@ -7374,6 +7409,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         :meth:`AuditService.deactivate_providers` (issue #572).
         """
         body = self._read_body() or {}
+        if not isinstance(body, dict):
+            raise ValueError("expected JSON body object")
         providers = body.get("providers", [])
         if not isinstance(providers, list):
             providers = []
@@ -7390,6 +7427,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         :meth:`AuditService.activate_providers` (issue #572).
         """
         body = self._read_body() or {}
+        if not isinstance(body, dict):
+            raise ValueError("expected JSON body object")
         providers = body.get("providers", [])
         if not isinstance(providers, list):
             providers = []

@@ -892,14 +892,17 @@ document.addEventListener("keydown", (ev) => {
 // consistency plan): replaces native confirm() dialogs, which break out of
 // the app's dark theme, with the existing showModal() component. Button
 // order/labels match openEnvModal's established convention (primary action
-// first, Cancel second). onConfirm may be async; its errors are not
-// swallowed here so existing per-call-site try/catch and toast handling
-// keeps working unchanged.
+// first, Cancel second). onConfirm may be async; a rejected action is
+// surfaced as an error toast so the modal click never fails silently.
 function confirmDestructive(message, onConfirm, opts) {
   const title = (opts && opts.title) || "Confirm";
   const confirmLabel = (opts && opts.confirmLabel) || "Delete";
   const body = el("p", {}, [message]);
-  const confirmBtn = el("button", { class: "btn btn-danger", onclick: async () => { hideModal(); await onConfirm(); } }, [confirmLabel]);
+  const confirmBtn = el("button", { class: "btn btn-danger", onclick: async () => {
+    hideModal();
+    try { await onConfirm(); }
+    catch (err) { toast(`Action failed: ${err.message || err}`, "error"); }
+  } }, [confirmLabel]);
   const cancelBtn = el("button", { class: "btn", onclick: hideModal }, ["Cancel"]);
   showModal(title, body, [confirmBtn, cancelBtn]);
 }
@@ -6312,10 +6315,13 @@ async function viewLive() {
  * Views — Project instance sub-pages (project.yaml split by theme)
  * ========================================================================= */
 
-/** Load project.yaml; returns {} on error so forms still render. */
+/** Load project.yaml; surfaces load errors instead of masking them as empty data. */
 async function loadProject() {
   try { return await api.get("/api/config/project"); }
-  catch { return {}; }
+  catch (err) {
+    toast(`Failed to load project config: ${err.message}`, "error");
+    throw err;
+  }
 }
 
 /** Save one top-level section of project.yaml via the partial-update route. */
@@ -6331,10 +6337,19 @@ async function saveProjectSection(key, value, statusEl) {
   }
 }
 
-/** Save multiple sections sequentially. */
+/** Save multiple sections sequentially, reporting partial progress on failure. */
 async function saveProjectSections(entries, statusEl) {
+  const saved = [];
   for (const [key, value] of entries) {
-    await saveProjectSection(key, value, null);
+    try {
+      await saveProjectSection(key, value, null);
+      saved.push(key);
+    } catch (err) {
+      const msg = `Save failed at section "${key}" after saving ${saved.length}/${entries.length} section(s): ${err.message}`;
+      toast(msg, "error");
+      if (statusEl) { statusEl.textContent = msg; statusEl.style.color = "var(--accent-red)"; }
+      throw err;
+    }
   }
   toast("All sections saved", "success");
   if (statusEl) { statusEl.textContent = "Saved."; statusEl.style.color = "var(--accent-green)"; }
@@ -10663,7 +10678,8 @@ async function viewProjectEnvironments() {
         const pre = el("pre", { style: "max-height:400px;overflow:auto;background:var(--bg-code);padding:var(--space-3);border-radius:6px;font-size:0.85em;" }, [scripts[active] || "(empty)"]);
         content.appendChild(pre);
         const copyBtn = el("button", { class: "btn btn-sm", style: "margin-top:var(--space-2);", onclick: () => {
-          navigator.clipboard.writeText(scripts[active] || "").then(() => toast("Copied!", "success"));
+          navigator.clipboard.writeText(scripts[active] || "").then(() => toast("Copied!", "success"))
+            .catch((err) => toast(`Copy failed: ${err.message || err}`, "error"));
         } }, ["📋 Copy"]);
         content.appendChild(copyBtn);
         // Update active tab styles

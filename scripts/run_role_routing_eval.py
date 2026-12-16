@@ -102,6 +102,32 @@ def _load_cases(path: Path) -> list:
     return list(data.get("cases") or [])
 
 
+def _validate_case_ids(cases: Sequence[dict]) -> None:
+    """Reject missing, empty or duplicate case ids (never overwrite outcomes)."""
+    seen: Dict[str, int] = {}
+    missing: List[str] = []
+    duplicates: List[str] = []
+    for index, case in enumerate(cases):
+        case_id = case.get("id") if isinstance(case, Mapping) else None
+        if not isinstance(case_id, str) or not case_id.strip():
+            missing.append(str(index))
+            continue
+        if case_id in seen:
+            if case_id not in duplicates:
+                duplicates.append(case_id)
+        else:
+            seen[case_id] = index
+    problems: List[str] = []
+    if missing:
+        problems.append(
+            "missing/empty case id at index(es): {}".format(", ".join(missing))
+        )
+    if duplicates:
+        problems.append("duplicate case id(s): {}".format(", ".join(duplicates)))
+    if problems:
+        raise ValueError("; ".join(problems))
+
+
 def load_catalog(out_dir: Path = ROLES_DIR) -> Tuple[list, str]:
     """Return ``(cases, sha256)`` for the generated + manual catalogs."""
     out_dir = Path(out_dir)
@@ -112,6 +138,7 @@ def load_catalog(out_dir: Path = ROLES_DIR) -> Tuple[list, str]:
                 out_dir, GENERATED_NAME, MANUAL_NAME
             )
         )
+    _validate_case_ids(cases)
     return cases, gen.corpus_hash(out_dir)
 
 
@@ -194,6 +221,7 @@ def compute_case_outcomes(
     ``ambiguous_expected``, ``wrong_pipeline``, ``clarified``) are guaranteed.
     """
     outcomes: Dict[str, dict] = {}
+    _validate_case_ids(cases)
     for case in cases:
         expected = case.get("expected") or {}
         expected_target = normalize_target(expected.get("target")) or ""
@@ -243,6 +271,23 @@ def compute_metrics(cases: Sequence[dict], predictions: Mapping[str, Optional[di
             continue
         deltas.append((1 if de_grade["correct"] else 0) - (1 if en_grade["correct"] else 0))
 
+    active_roles = {
+        g["expected_target"]
+        for g in grades
+        if g["expected_target"]
+        and g["expected_target"] != "ASK"
+        and not g["expected_target"].startswith("pipeline:")
+    }
+    inactive_dispatches = [
+        bool(
+            g["target"]
+            and g["target"] != "ASK"
+            and not g["target"].startswith("pipeline:")
+            and g["target"] not in active_roles
+        )
+        for g in grades
+    ]
+
     return {
         "top1_accuracy": _rate([g["correct"] for g in grades]),
         "collision_accuracy": _rate([g["correct"] for g in collisions]),
@@ -252,9 +297,8 @@ def compute_metrics(cases: Sequence[dict], predictions: Mapping[str, Optional[di
         "escalation_correct": _rate(
             [g["tier_escalation"] == g["expected_tier"] for g in grades]
         ),
-        # The subset variant (IC-13) is not part of the full-profile corpus;
-        # full has no inactive roles, so the absolute target is 0.
-        "inactive_role_dispatch": 0.0,
+        # Dispatch to a role that is not among the corpus' active target roles.
+        "inactive_role_dispatch": _rate(inactive_dispatches),
         "language_delta": round(100.0 * sum(deltas) / len(deltas), 4)
         if deltas
         else 0.0,
@@ -325,7 +369,11 @@ def build_baseline(
             for run in runs:
                 value = (run.get("metrics") or {}).get(metric)
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
-                    value = 0.0
+                    raise ValueError(
+                        "class '{}' run {} is missing metric '{}'".format(
+                            model_class, run.get("run"), metric
+                        )
+                    )
                 values.append(round(float(value), 4))
             metrics[metric] = values
         model_classes[model_class] = metrics
@@ -735,16 +783,17 @@ def parse_model_classes(
 
 
 def _shell() -> str:
-    for name in ("bash", "sh"):
-        path = shutil.which(name)
-        if path:
-            return path
-    raise ProviderError(
-        "bash/sh not found; the provider wrappers are POSIX shell scripts"
-    )
+    path = shutil.which("bash")
+    if not path:
+        raise ProviderError(
+            "bash not found; the provider wrappers are bash scripts"
+        )
+    return path
 
 
-def _tmp_sink_env(base: dict | None = None) -> dict:
+def _tmp_sink_env(
+    base: dict | None = None, *, root: Path | None = None
+) -> dict:
     """Merge the tmp-sink pin into a child-process environment (IC-18/ADR-12).
 
     The provider wrappers are shell scripts that may create temp files, so
@@ -755,11 +804,12 @@ def _tmp_sink_env(base: dict | None = None) -> dict:
     the paid eval aborts before any spend instead of running unpinned (#1189).
     """
     env = dict(os.environ if base is None else base)
-    config_path = _REPO_ROOT / ".meta-config" / "project.yaml"
+    base_root = Path(root) if root is not None else _REPO_ROOT
+    config_path = base_root / ".meta-config" / "project.yaml"
     if not config_path.exists():
         return env
     try:
-        paths = resolve_tmp_paths(_REPO_ROOT, load_config(config_path))
+        paths = resolve_tmp_paths(base_root, load_config(config_path))
         if not paths.enabled:
             return env
         return tmp_env(paths, env)
@@ -778,6 +828,7 @@ def call_provider(
     timeout: float,
     eval_dir: Path = EVAL_DIR,
     env: dict | None = None,
+    root: Path | None = None,
 ) -> str:
     """Invoke one provider wrapper and return its stdout.
 
@@ -788,7 +839,9 @@ def call_provider(
     if not script.is_file():
         raise ProviderError("provider wrapper not found: {}".format(script))
     shell = _shell()
-    child_env = dict(_tmp_sink_env(os.environ.copy()) if env is None else env)
+    child_env = dict(
+        _tmp_sink_env(os.environ.copy(), root=root) if env is None else env
+    )
     prefix = re.sub(r"[^A-Za-z0-9]+", "_", provider).upper()
     model_var = "{}_ROUTING_EVAL_MODEL".format(prefix)
     child_env[model_var] = model_id
@@ -836,10 +889,11 @@ def run_class(
     contract: Path,
     timeout: float,
     eval_dir: Path = EVAL_DIR,
+    root: Path | None = None,
 ) -> dict:
     runs: List[dict] = []
     # Resolve the pin once, before any paid call (#1189): a broken pin aborts.
-    pinned_env = _tmp_sink_env(os.environ.copy())
+    pinned_env = _tmp_sink_env(os.environ.copy(), root=root)
     for index in range(1, repeat + 1):
         predictions: Dict[str, Optional[dict]] = {}
         errors: List[dict] = []
@@ -853,13 +907,14 @@ def run_class(
                     timeout,
                     eval_dir,
                     env=pinned_env,
+                    root=root,
                 )
                 predictions[str(case["id"])] = parse_prediction(text)
             except ProviderError:
                 raise
             except TmpSinkError:
                 raise
-            except Exception as exc:  # timeout, parse error: count as a miss
+            except (subprocess.TimeoutExpired, ValueError) as exc:
                 predictions[str(case["id"])] = None
                 errors.append(
                     {
@@ -1005,9 +1060,11 @@ def _print_evidence_preview(model_classes: Sequence[Mapping], repeat: int) -> No
 def main(
     argv: Optional[Sequence[str]] = None,
     *,
-    root: Path = _REPO_ROOT,
+    root: Optional[Path] = None,
     eval_dir: Path = EVAL_DIR,
 ) -> int:
+    if root is None:
+        root = _REPO_ROOT
     parser = build_parser()
     args = parser.parse_args(argv)
     out_dir = Path(args.out_dir)
@@ -1089,6 +1146,7 @@ def main(
                 contract=contract,
                 timeout=args.timeout,
                 eval_dir=eval_dir,
+                root=root,
             )
 
         return _runner
@@ -1113,6 +1171,23 @@ def main(
         )
         return 2
     if result["status"] == eval_gate.SKIPPED_BY_USER:
+        try:
+            record = json.loads(skip_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(
+                "error: skip record unreadable at {}: {}".format(skip_path, exc),
+                file=sys.stderr,
+            )
+            return 1
+        skip_errors = validate_skip_record(record)
+        if skip_errors:
+            print(
+                "error: skip record schema validation failed: {}".format(
+                    "; ".join(skip_errors)
+                ),
+                file=sys.stderr,
+            )
+            return 1
         print("status: SKIPPED-BY-USER -- wrote {}".format(skip_path))
         return 3
 

@@ -19,7 +19,6 @@ registry template with bindings; artifact content only appears in ``quoted``
 """
 from __future__ import annotations
 
-import json
 import re
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -37,8 +36,9 @@ from .doctor_detectors import (
     DetectorSkipped, DetectorUnavailable, Hit, detect,
 )
 from .doctor_formats import (
-    QUOTED_MAX, SkippedCheck, clip, record_skip, skipped_detail_json, skipped_detail_tuple,
-    skipped_projection, skipped_severity_counts)
+    QUOTED_MAX, SCHEMA_VERSION, SkippedCheck, clip, print_doctor_json, record_skip,
+    report_to_dict, skipped_detail_json, skipped_detail_tuple, skipped_projection,
+    skipped_severity_counts)
 from .doctor_predicates import (
     Env, base_bindings, evaluate_predicates, fixed_in_reached, needs_provider,
     passes_deferred, render, resolve_verified_state,
@@ -56,7 +56,6 @@ CHECK_PROVIDER_FILTER = "doctor.provider-filter"
 # Issue #1389: additive read-only health mode (``sync.py --health``). The checks
 # are not registry entries: they describe the installation state itself, so they
 # always emit exactly one finding per check (INFO when healthy).
-SCHEMA_VERSION = "doctor-findings-v1"
 HEALTH_FRAMEWORK_CHECKOUT = "doctor.health.framework-checkout"
 HEALTH_GENERATED_ROLES = "doctor.health.generated-roles"
 HEALTH_VERSION_DRIFT = "doctor.health.version-drift"
@@ -100,6 +99,10 @@ class DoctorReport:
     mode: str = "doctor"          # "doctor" (registry) | "health" (issue #1389)
     # Canonical skip metadata (issue #1461); ``skipped`` is its projection.
     skipped_detail: tuple[SkippedCheck, ...] = ()
+    # Active-set warnings collected during the run (issue #1593): they used to
+    # be discarded via ``warn_sink=[]``. Kept on the report (and in the JSON
+    # summary) so a configuration problem is never silently swallowed.
+    warnings: tuple[str, ...] = ()
 
 
 # ------------------------------------------------------------------- registry
@@ -285,9 +288,11 @@ def run_doctor(project_root: Path, agent_meta_root: Path, config: dict, *,
     caps_map = merge_provider_mappings(
         provider_config, load_provider_capabilities(agent_meta_root))
     effective = resolve_effective_repo_containment(config)
+    active_warnings: list[str] = []
     base = Env(
         project_root=project_root, agent_meta_root=agent_meta_root, config=config,
-        active_set=compute_active_set(config, agent_meta_root, project_root, warn_sink=[]),
+        active_set=compute_active_set(
+            config, agent_meta_root, project_root, warn_sink=active_warnings),
         caps_map=caps_map, provider_config=provider_config, providers=tuple(names),
         bindings=base_bindings("", {}, effective.tmp_sink_path),
         sink_enabled=effective.tmp_sink_enabled,
@@ -307,7 +312,8 @@ def run_doctor(project_root: Path, agent_meta_root: Path, config: dict, *,
     return DoctorReport(
         findings=tuple(_dedupe(findings)), skipped=skipped_projection(skipped_detail),
         registry_version=REGISTRY_VERSION if entries else 0,
-        agent_meta_version=version, skipped_detail=skipped_detail)
+        agent_meta_version=version, skipped_detail=skipped_detail,
+        warnings=tuple(active_warnings))
 
 
 # ---------------------------------------------------------------------- health
@@ -376,8 +382,15 @@ def _check_generated_roles(project_root: Path, agent_meta_root: Path, config: di
         from .roles import resolve_active_roles
 
         expected = set(resolve_active_roles(agent_meta_root, config))
-    except Exception:  # noqa: BLE001 -- a health check must never crash the mode
-        expected = set()
+    except Exception as exc:  # noqa: BLE001 -- a health check must never crash the mode
+        # A resolution failure is a configuration ERROR, not a healthy
+        # "nothing configured" state (the empty set used to fall through to
+        # the INFO success finding below).
+        return _health_finding(
+            HEALTH_GENERATED_ROLES, Severity.ERROR, "",
+            f"could not resolve the active role set: {type(exc).__name__}: {exc}",
+            "fix the role configuration (config/role-defaults.yaml) and re-run",
+            "source: scripts/lib/doctor.py")
     problems, counts = [], []
     for provider in providers:
         rel = (caps_map.get(provider) or {}).get("agents_dir")
@@ -533,54 +546,6 @@ def run_health(project_root: Path, agent_meta_root: Path, config: dict, *,
 
 
 # ---------------------------------------------------------------------- output
-
-def report_to_dict(report: DoctorReport) -> dict:
-    """JSON-serialisable form (doctor-findings-v1).
-
-    Fields: top-level ``findings`` and ``summary`` (``total``/``errors``/``warnings``/
-    ``infos``, ``registry_version``, ``agent_meta_version``, ``mode``, ``schema``).
-    Additive since #1461: ``skipped_detail`` + ``skipped_by_severity`` (exit-neutral).
-    """
-    findings = [{
-        "severity": f.severity.value, "check": f.check, "file": f.file,
-        "message": f.message, "suggestion": f.suggestion, "issue_id": f.issue_id,
-        "provider": f.provider, "verified_state": f.verified_state,
-        "evidence": f.evidence, "fix_owner": f.fix_owner, "quoted": f.quoted,
-        "ref_check": f.ref_check, "severity_registry": f.severity_registry,
-        "severity_effective": f.severity.value,
-    } for f in report.findings]
-    count = lambda sev: sum(1 for f in report.findings if f.severity == sev)  # noqa: E731
-    return {
-        "findings": findings,
-        "summary": {
-            "total": len(findings), "errors": count(Severity.ERROR),
-            "warnings": count(Severity.WARNING), "infos": count(Severity.INFO),
-            "registry_version": report.registry_version,
-            "agent_meta_version": report.agent_meta_version,
-            "mode": report.mode,
-            "schema": SCHEMA_VERSION,
-            "skipped": [{"issue_id": i, "reason": r} for i, r in report.skipped],
-            "skipped_detail": skipped_detail_json(report.skipped_detail),
-            "skipped_by_severity": skipped_severity_counts(report.skipped_detail),
-            "severity": [{
-                "issue_id": f["issue_id"], "provider": f["provider"], "file": f["file"],
-                "severity_registry": f["severity_registry"],
-                "severity_effective": f["severity_effective"],
-            } for f in findings],
-        },
-    }
-
-
-def print_doctor_json(report: DoctorReport) -> int:
-    """Print the deterministic JSON report; exit code 1 if an effective ERROR exists.
-
-    The return value is deliberately **not** an exit source (ADR-3, #1461): the only
-    caller discards it and ``_doctor_exit_code`` (strict-aware) decides.
-    """
-    data = report_to_dict(report)
-    print(json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True))
-    return 1 if data["summary"]["errors"] else 0
-
 
 def print_health_text(report: DoctorReport) -> None:
     """Human-readable health report on stdout (issue #1389)."""

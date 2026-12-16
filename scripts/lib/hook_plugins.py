@@ -123,7 +123,6 @@ def sync_release_gates(
                      f"provider-specific release gate ({gate_provider} only)")
             continue
 
-        now_managed.add(output_name)
         rel_out = str(target_path.relative_to(project_root))
         rel_source = str(source_path.relative_to(agent_meta_root))
         if not dry_run:
@@ -136,6 +135,10 @@ def sync_release_gates(
         except Exception as exc:
             log.warning(f"Failed to deploy release gate {rel_out}: {exc}")
             continue
+        # Only a successful deploy is managed: a failed one must not be
+        # recorded in .agent-meta-managed (it is retried, and a stale entry
+        # would keep the half-deployed file alive forever).
+        now_managed.add(output_name)
         # Issue #603: checksum of the *deployed* bytes (source_content is
         # exactly what write_atomic persisted / what is already on disk for
         # an unchanged skip). Only successfully deployed gates get an entry —

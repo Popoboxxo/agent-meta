@@ -229,21 +229,45 @@ def _ordered_common_keys(before: list[str], after: list[str]) -> tuple[list[str]
     )
 
 
+#: Sentinel for "this side of the comparison is not valid YAML" -- distinct
+#: from a valid document that parses to ``None`` (empty text, ``null``).
+_PARSE_ERROR = object()
+
+
+def _load_document(text: str):
+    """Parsed YAML document, or :data:`_PARSE_ERROR` when *text* is not YAML."""
+    try:
+        return yaml.safe_load(text)
+    except yaml.YAMLError:
+        return _PARSE_ERROR
+
+
 def analyze_roundtrip(original_text: str, new_text: str) -> RoundTripReport:
     """Compare *original_text* (on disk) with *new_text* (about to be written)."""
     comments_before = _count_comments(original_text)
     comments_after = _count_comments(new_text)
-    try:
-        before_doc = yaml.safe_load(original_text)
-        after_doc = yaml.safe_load(new_text)
-    except yaml.YAMLError:  # pragma: no cover - callers pass valid YAML
-        before_doc = after_doc = None
-    order_before, order_after = _ordered_common_keys(
-        _flatten_keys(before_doc), _flatten_keys(after_doc))
+    before_doc = _load_document(original_text)
+    after_doc = _load_document(new_text)
+    if before_doc is _PARSE_ERROR or after_doc is _PARSE_ERROR:
+        # One unparseable side must not switch the order check off for BOTH
+        # sides: the parsable side keeps its key order, and an unparseable
+        # *replacement* can never be proven to preserve order (the original
+        # may legitimately be a fragment).
+        order_before = (
+            tuple(_first_seen_order(_flatten_keys(before_doc)))
+            if before_doc is not _PARSE_ERROR else ())
+        order_after = (
+            tuple(_first_seen_order(_flatten_keys(after_doc)))
+            if after_doc is not _PARSE_ERROR else ())
+        order_changed = after_doc is _PARSE_ERROR and bool(order_before)
+    else:
+        order_before, order_after = _ordered_common_keys(
+            _flatten_keys(before_doc), _flatten_keys(after_doc))
+        order_changed = order_before != order_after
     return RoundTripReport(
         comments_before=comments_before,
         comments_after=comments_after,
-        order_changed=order_before != order_after,
+        order_changed=order_changed,
         order_before=tuple(order_before),
         order_after=tuple(order_after),
     )

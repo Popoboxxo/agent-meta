@@ -8,11 +8,12 @@ in that module.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
-from .io import _load_yaml_or_json, _write_yaml, write_atomic
+from .io import _load_yaml_or_json, _write_yaml, write_atomic, SyncError
 from .log import SyncLog
 from .skills import (
     _EXTERNAL_SKILLS_CONFIG_JSON,
@@ -20,6 +21,28 @@ from .skills import (
     EXTERNAL_SKILLS_CONFIG,
     get_skill_commit,
 )
+
+
+#: A submodule name becomes one path segment below ``external/``: no
+#: separators, no traversal, no drive/URL syntax.
+_SUBMODULE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def _submodule_name(repo_url: str) -> str:
+    """Derive the submodule directory name; reject anything that is not a segment.
+
+    ``https://host/org/..`` or ``.../.git`` would otherwise yield ``..``/``""``
+    and point the clone target (and the registry ``local_path``) outside
+    ``external/``.
+    """
+    name = repo_url.rstrip("/").split("/")[-1].removesuffix(".git")
+    if not name or name in (".", "..") or not _SUBMODULE_NAME_RE.fullmatch(name):
+        raise SyncError(
+            f"Cannot derive a safe submodule name from repo URL {repo_url!r} "
+            f"(got {name!r}); the last path segment must be a plain name "
+            "(letters, digits, '.', '_' or '-')."
+        )
+    return name
 
 
 def add_skill(
@@ -38,7 +61,7 @@ def add_skill(
     Then updates external-skills.config.yaml (or .json fallback) with the new entry.
     """
     # Derive submodule name from repo URL (last path segment without .git)
-    submodule_name = repo_url.rstrip("/").split("/")[-1].removesuffix(".git")
+    submodule_name = _submodule_name(repo_url)
     local_path = f"external/{submodule_name}"
 
     # Run git clone (skip if already exists)
@@ -65,6 +88,16 @@ def add_skill(
     raw, used_path = _load_yaml_or_json(yaml_path, legacy_path, json_path)
     if not raw:
         raw = {"repos": {}, "skills": {}}
+    for section in ("repos", "skills"):
+        # A top-level mapping is already enforced by _load_yaml_or_json, but a
+        # section can still be a list/scalar and would fail later with an
+        # opaque TypeError on item assignment.
+        value = raw.setdefault(section, {})
+        if not isinstance(value, dict):
+            raise SyncError(
+                f"Invalid config '{used_path}': section '{section}' must be a "
+                f"mapping, got {type(value).__name__}."
+            )
     # Write to the new yaml_path even when legacy_path was the read source
     # (migrates off the legacy filename); json_path is preserved as-is since
     # switching an existing JSON registry to YAML on a routine add would be

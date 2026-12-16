@@ -1,5 +1,6 @@
 """Outcome-Cache für Orchestrator-Delegationen."""
 from __future__ import annotations
+import copy
 import time
 from pathlib import Path
 from typing import Any
@@ -85,7 +86,10 @@ def write(cache_path: str, key: str, result: Any, max_entries: int = 100) -> Non
     path = Path(cache_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    data = load_json_document(path, default=dict(_EMPTY_CACHE))
+    # Deep copy: a shallow dict() shares the nested ``entries``/``stats``
+    # objects with the module default, so the stat updates below would mutate
+    # the global default for every later call.
+    data = load_json_document(path, default=copy.deepcopy(_EMPTY_CACHE))
     entries = data.get("entries", {})
 
     # LRU Eviction

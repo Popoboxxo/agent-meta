@@ -227,13 +227,22 @@ def resolve_routing_detail_path(provider_config: dict, provider: str) -> str:
     return str(Path(agents_dir).parent / _ROUTING_DETAILS_BASENAME)
 
 
-def routing_detail_pointer(agents_dir: str) -> str:
+def routing_detail_pointer(
+    agents_dir: str,
+    provider_config: dict | None = None,
+    provider: str = "",
+) -> str:
     """Single provider-agnostic pointer line for the orchestrator prompt.
 
-    ``agents_dir`` is provider *data* (never a hardcoded provider name); the
-    pointer always resolves to ``<agents_dir>/../routing-details.md``.
+    ``agents_dir`` is provider *data* (never a hardcoded provider name). The
+    path comes from the same resolver the detail writer uses
+    (:func:`resolve_routing_detail_path`), so an explicit
+    ``routing_detail_file`` is honored instead of always pointing beside
+    ``agents_dir``.
     """
-    path = str(Path(agents_dir).parent / _ROUTING_DETAILS_BASENAME)
+    resolved_config = dict(provider_config or {})
+    resolved_config.setdefault("agents_dir", agents_dir)
+    path = resolve_routing_detail_path(resolved_config, provider)
     return (
         f"Volle Routing-Details (Intents, alle Beispiele, Priorität, Contracts) "
         f"bei Bedarf: `Read {path}`."

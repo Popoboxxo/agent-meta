@@ -239,7 +239,13 @@ def _ask_enabled(argv: list[str]) -> int:
             if str(value).strip().lower() in ('true', '1', 'yes', 'on')
             else '0'
         )
-    except Exception:
+    except Exception as exc:
+        sys.stderr.write(
+            'ORCHESTRATOR_GUARD: warning: could not read project.yaml for '
+            'destructive-ask ('
+            + type(exc).__name__
+            + '); treating ask as disabled (ASK=false).\n'
+        )
         print('0')
     return 0
 

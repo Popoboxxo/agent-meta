@@ -251,7 +251,12 @@ def _dir_is_fully_managed(directory: Path) -> bool:
     reported as a finding (never silently excused) — one managed decoy must not
     hide an unmanaged neighbour. Unreadable containers fail closed (foreign).
     """
-    if (directory / ".agent-meta-managed").is_file():
+    if directory.is_symlink():
+        # Never follow a symlinked directory: its target has no provenance in
+        # this tree and a link loop would recurse without bound.
+        return False
+    index = directory / ".agent-meta-managed"
+    if index.is_file() and not index.is_symlink():
         return True
     try:
         entries = sorted(directory.iterdir())
@@ -270,6 +275,10 @@ def _dir_is_fully_managed(directory: Path) -> bool:
             # injection (issue #1084).
             saw_backup = True
             continue
+        if entry.is_symlink():
+            # symlink / socket / fifo -- provenance unknown, never assume
+            # managed and never recurse through the link (is_dir follows it).
+            return False
         if entry.is_dir():
             if not _dir_is_fully_managed(entry):
                 return False
@@ -279,7 +288,7 @@ def _dir_is_fully_managed(directory: Path) -> bool:
                 return False
             saw_managed = True
         else:
-            # symlink / socket / fifo — provenance unknown, never assume managed
+            # socket / fifo — provenance unknown, never assume managed
             return False
     return saw_managed or saw_backup
 

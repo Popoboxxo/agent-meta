@@ -69,10 +69,13 @@ def test_mapping_shaped_providers_use_keys(tmp_path):
 
 
 def test_scalar_providers_are_rejected_without_traceback(tmp_path):
+    # `ai-providers:\n42` is not valid YAML: config loading fails and the
+    # script must fail closed (rc 1) with a readable message, not a traceback.
     root = _project(tmp_path, "42\n")
     result = _run(["on-config-change", "--project-root", str(root)], tmp_path)
-    assert result.returncode == 0
+    assert result.returncode == 1
     assert "Traceback" not in result.stderr
+    assert "could not load config" in result.stderr
 
 
 def test_valid_provider_list_still_writes_pending_tasks(tmp_path):

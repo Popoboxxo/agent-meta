@@ -852,8 +852,19 @@
     return true;
   }
 
+  function setDetailBusy(busy) {
+    detailBusy = busy;
+    nodes.logsLoad.disabled = busy;
+    nodes.configLoad.disabled = busy;
+  }
+
   function loadLogs() {
-    if (!selectedId || detailBusy) {
+    if (!selectedId) {
+      nodes.logsMeta.textContent = "Keine Instanz ausgewählt.";
+      return;
+    }
+    if (detailBusy) {
+      nodes.logsMeta.textContent = "Bitte warten – eine Anfrage läuft noch.";
       return;
     }
     var rawLines = parseInt(nodes.logsLines.value, 10);
@@ -864,8 +875,7 @@
     nodes.logsLines.value = String(lines);
     var source = nodes.logsSource.value === "admin-server" ? "admin-server" : "sync";
 
-    detailBusy = true;
-    nodes.logsLoad.disabled = true;
+    setDetailBusy(true);
     nodes.logsMeta.textContent = "lade ...";
     nodes.logsOutput.textContent = "Lade Logs ...";
 
@@ -888,17 +898,20 @@
       nodes.logsOutput.textContent = displaySafe("Netzwerkfehler: " + String(err), true);
       nodes.logsMeta.textContent = "";
     }).then(function () {
-      detailBusy = false;
-      nodes.logsLoad.disabled = false;
+      setDetailBusy(false);
     });
   }
 
   function loadConfig() {
-    if (!selectedId || detailBusy) {
+    if (!selectedId) {
+      nodes.configMeta.textContent = "Keine Instanz ausgewählt.";
       return;
     }
-    detailBusy = true;
-    nodes.configLoad.disabled = true;
+    if (detailBusy) {
+      nodes.configMeta.textContent = "Bitte warten – eine Anfrage läuft noch.";
+      return;
+    }
+    setDetailBusy(true);
     nodes.configMeta.textContent = "lade ...";
     nodes.configOutput.textContent = "Lade Config ...";
 
@@ -927,8 +940,7 @@
       nodes.configOutput.textContent = displaySafe("Netzwerkfehler: " + String(err), true);
       nodes.configMeta.textContent = "";
     }).then(function () {
-      detailBusy = false;
-      nodes.configLoad.disabled = false;
+      setDetailBusy(false);
     });
   }
 
@@ -1334,7 +1346,11 @@
   }
 
   function openConfigEditor(instance) {
-    if (!instance || !instance.instance_id || detailBusy) {
+    if (!instance || !instance.instance_id) {
+      return;
+    }
+    if (detailBusy) {
+      nodes.editMeta.textContent = "Bitte warten – eine Anfrage läuft noch.";
       return;
     }
     var status = statusOf(instance);
@@ -1342,7 +1358,7 @@
       nodes.editMeta.textContent = "403 write_disabled: Remote-Schreiben ist deaktiviert.";
       return;
     }
-    detailBusy = true;
+    setDetailBusy(true);
     nodes.editButton.disabled = true;
     nodes.editMeta.textContent = "lade Config-Hash ...";
     postReadCommand(String(instance.instance_id), { type: "get-config", args: { key: CONFIG_KEY } })
@@ -1390,7 +1406,7 @@
         closeConfigEditor();
         nodes.editMeta.textContent = displaySafe("Netzwerkfehler: " + String(err));
       }).then(function () {
-        detailBusy = false;
+        setDetailBusy(false);
         nodes.editButton.disabled = false;
       });
   }

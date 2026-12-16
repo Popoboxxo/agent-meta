@@ -133,12 +133,25 @@ def skip_detail_lines(skipped_detail) -> list:
 
 # ------------------------------------------------------------------ versions
 
+def _prerelease_key(pre: str) -> tuple:
+    """Tokenised prerelease: numeric tokens compare numerically (rc2 < rc10).
+
+    Each token is ``(0, int)`` for a digit run and ``(1, str)`` for text, so the
+    two kinds never compare against each other and numeric identifiers sort
+    before alphanumeric ones (semver precedence).
+    """
+    return tuple(
+        (0, int(token)) if token.isdigit() else (1, token)
+        for token in re.split(r"(\d+)", pre) if token
+    )
+
+
 def version_key(version: str) -> tuple:
     """Orderable key: numeric parts, a release sorts after its prerelease."""
     text = str(version or "").strip().lstrip("v")
     core, _, pre = text.partition("-")
     nums = tuple(int(p) for p in re.findall(r"\d+", core))
-    return nums, 0 if pre else 1, pre
+    return nums, 0 if pre else 1, _prerelease_key(pre)
 
 
 # ---------------------------------------------------------------- TOML subset
@@ -162,9 +175,15 @@ def _strip_comment(line: str) -> str:
 
 def _split_top(text: str, sep: str) -> list:
     parts, depth, quote, cur = [], 0, "", []
+    escaped = False
     for ch in text:
         if quote:
-            quote = "" if ch == quote else quote
+            if escaped:
+                escaped = False
+            elif ch == "\\" and quote == '"':
+                escaped = True
+            elif ch == quote:
+                quote = ""
         elif ch in "\"'":
             quote = ch
         elif ch in "[{":
@@ -369,3 +388,65 @@ def schema_from_capability_value(value) -> dict:
         "properties": {name: {} for name in value},
         "additionalProperties": False,
     }
+
+
+# ------------------------------------------------------------- report output
+# Lives here (not in doctor.py) since #1593: the report serialisation is a
+# format concern shared by text and JSON, and doctor.py is at its 600-line
+# module budget.
+
+#: Machine schema name of the doctor JSON report.
+SCHEMA_VERSION = "doctor-findings-v1"
+
+
+def report_to_dict(report) -> dict:
+    """JSON-serialisable form of a ``DoctorReport`` (doctor-findings-v1).
+
+    Fields: top-level ``findings`` and ``summary`` (``total``/``errors``/``warnings``/
+    ``infos``, ``registry_version``, ``agent_meta_version``, ``mode``, ``schema``).
+    Additive since #1461: ``skipped_detail`` + ``skipped_by_severity`` (exit-neutral).
+    Additive since #1593: ``active_set_warnings``.
+    """
+    findings = [{
+        "severity": f.severity.value, "check": f.check, "file": f.file,
+        "message": f.message, "suggestion": f.suggestion, "issue_id": f.issue_id,
+        "provider": f.provider, "verified_state": f.verified_state,
+        "evidence": f.evidence, "fix_owner": f.fix_owner, "quoted": f.quoted,
+        "ref_check": f.ref_check, "severity_registry": f.severity_registry,
+        "severity_effective": f.severity.value,
+    } for f in report.findings]
+    count = lambda sev: sum(  # noqa: E731
+        1 for f in report.findings if getattr(f.severity, "value", f.severity) == sev)
+    return {
+        "findings": findings,
+        "summary": {
+            "total": len(findings), "errors": count("ERROR"),
+            "warnings": count("WARNING"), "infos": count("INFO"),
+            "registry_version": report.registry_version,
+            "agent_meta_version": report.agent_meta_version,
+            "mode": report.mode,
+            "schema": SCHEMA_VERSION,
+            "skipped": [{"issue_id": i, "reason": r} for i, r in report.skipped],
+            "skipped_detail": skipped_detail_json(report.skipped_detail),
+            "skipped_by_severity": skipped_severity_counts(report.skipped_detail),
+            # Additive (issue #1593): active-set warnings are no longer
+            # discarded in the runner; they are exit-neutral like skips.
+            "active_set_warnings": list(report.warnings),
+            "severity": [{
+                "issue_id": f["issue_id"], "provider": f["provider"], "file": f["file"],
+                "severity_registry": f["severity_registry"],
+                "severity_effective": f["severity_effective"],
+            } for f in findings],
+        },
+    }
+
+
+def print_doctor_json(report) -> int:
+    """Print the deterministic JSON report; exit code 1 if an effective ERROR exists.
+
+    The return value is deliberately **not** an exit source (ADR-3, #1461): the only
+    caller discards it and ``_doctor_exit_code`` (strict-aware) decides.
+    """
+    data = report_to_dict(report)
+    print(json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True))
+    return 1 if data["summary"]["errors"] else 0
