@@ -30,6 +30,14 @@ def main(argv: list[str], stdin: str) -> int:
         )
         return 0
 
+    if not isinstance(data, dict):
+        print(
+            "FAIL:artifact-path-guard: WARN: unexpected data file shape "
+            "(top-level %s, expected object); allowing (fail-open)"
+            % type(data).__name__
+        )
+        return 0
+
     def matches(relpath, pattern):
         """Mirror lib.artifact_status._pattern_matches (framework preset shapes)."""
         pattern = pattern.replace("\\", "/")

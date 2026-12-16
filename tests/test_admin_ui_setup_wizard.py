@@ -172,7 +172,12 @@ def test_save_project_sections_success_toast_only_after_all_saved():
     start = HTML.index("async function saveProjectSections(")
     body = HTML[start:HTML.index("/* ====", start)]
     assert body.index("await saveProjectSection(") < body.index('"All sections saved"')
-    assert "catch" not in body  # a failing section propagates, no success toast
+    # #1593 WP-F: a failing section surfaces partial progress and rethrows, and
+    # the success toast still only appears after the loop (all sections saved).
+    assert "catch (err)" in body
+    assert 'toast(msg, "error")' in body
+    assert "throw err;" in body
+    assert body.index('toast("All sections saved", "success")') > body.index("catch (err)")
 
 
 def test_every_direct_project_write_has_error_branch_without_success_toast():

@@ -27,7 +27,9 @@ from __future__ import annotations
 import fnmatch
 import glob
 import json
+import os
 import re
+import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
@@ -1008,6 +1010,36 @@ _MANAGED_MARKERS = (
     "agent-meta managed — do not edit manually",
 )
 
+#: A managed marker only counts in its real position: at the start of a line
+#: (after optional comment syntax). A user file that merely *mentions* the
+#: marker in prose is not agent-meta's product -- and this predicate gates the
+#: destructive delete/migrate path (issue #1593).
+_MANAGED_MARKER_LINE = re.compile(
+    r"^\s*(?:<!--|#|//|;)\s*(?:"
+    + "|".join(re.escape(marker) for marker in _MANAGED_MARKERS[:2])
+    + r")"
+)
+#: The provenance sentence is also written as a structured value (JSON/TOML
+#: state files: ``"_agent-meta": "agent-meta managed — do not edit manually"``),
+#: so a quoted value under a key is an accepted position too.
+_MANAGED_PROVENANCE_VALUE = re.compile(
+    r"\"[\w-]+\"\s*:\s*\"" + re.escape(_MANAGED_MARKERS[2]) + r"\""
+)
+#: TOML/INI comment form of the provenance sentence.
+_MANAGED_PROVENANCE_COMMENT = re.compile(
+    r"^\s*(?:#|//|;|<!--)\s*" + re.escape(_MANAGED_MARKERS[2])
+)
+
+
+def _carries_managed_marker(content: str) -> bool:
+    """True when *content* carries a managed marker in a real marker position."""
+    for line in content.splitlines():
+        if (_MANAGED_MARKER_LINE.match(line)
+                or _MANAGED_PROVENANCE_COMMENT.match(line)
+                or _MANAGED_PROVENANCE_VALUE.search(line)):
+            return True
+    return False
+
 
 def is_managed_artifact(path: Path) -> bool:
     """True when *path* is an agent-meta-managed artifact.
@@ -1026,7 +1058,7 @@ def is_managed_artifact(path: Path) -> bool:
         content = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return False
-    if any(marker in content for marker in _MANAGED_MARKERS):
+    if _carries_managed_marker(content):
         return True
     if not path.parent.is_dir():
         return False
@@ -1127,6 +1159,29 @@ def remove_managed_artifact(
     return result
 
 
+def _verify_planned(verify, path: Path, payload: Optional[bytes], dry_run: bool):
+    """Run *verify* against what the run would leave at *path*.
+
+    In a dry run the new artifact is never written, so verifying *path*
+    directly would always fail on a fresh migration. The planned payload is
+    materialised in a throw-away temp file (same suffix, so suffix-driven
+    verifiers dispatch identically) and removed again -- nothing is written
+    inside the project tree.
+    """
+    if not dry_run or path.exists() or payload is None:
+        return verify(path)
+    fd, tmp_name = tempfile.mkstemp(suffix=path.suffix)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+        return verify(Path(tmp_name))
+    finally:
+        try:
+            Path(tmp_name).unlink()
+        except OSError:
+            pass
+
+
 def migrate_managed_artifact(
     old_path: Path,
     new_path: Path,
@@ -1164,6 +1219,7 @@ def migrate_managed_artifact(
         return result
 
     # 1. write new.
+    payload: Optional[bytes] = None
     if not new_path.exists():
         try:
             payload = old_path.read_bytes()
@@ -1183,7 +1239,7 @@ def migrate_managed_artifact(
     # 2. verify new before anything is removed.
     if verify is not None:
         try:
-            verdict = verify(new_path)
+            verdict = _verify_planned(verify, new_path, payload, dry_run)
         except Exception as exc:  # noqa: BLE001 - any verifier error aborts the removal
             verdict = f"{type(exc).__name__}: {exc}"
         if verdict is not True:

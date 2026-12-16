@@ -5831,8 +5831,12 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # re-pinned for the manager golden + README manifest; compact-golden unchanged. Digests
 # recomputed with `_fixture_tree_sha256` (ac01 f9b928f3.. -> 525786e1.., slimming
 # 4336485a.. -> be33f7c9..). Log: tests/test_ac01_render_identity.py.
+# Issue #1593 batch 2 (error handling): the two hook_guard_artifact.py and
+# hook_guard_policy.py renders (Claude + Gemini) re-pinned; no template/golden change.
+# ac01-baseline re-pinned via `step_digests` (525786e1.. -> 17e73b7b..). Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "525786e1010191e6146f29ce33d3482502469be2e09954d56f9a4c6a8e522b6d",
+    "ac01-baseline": "17e73b7bbff556324af4b75b1c98a859022dde0297b461eeeab69f2bf259feb8",
     "slimming-golden": "be33f7c9a262ca2b0e21070a3ca8209fbde030082710ae0fcabfc66ea8ea7693",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }

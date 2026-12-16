@@ -59,7 +59,9 @@ def _pattern_matches(relpath: str, pattern: str) -> bool:
     if pattern.endswith("/"):
         return relpath.startswith(pattern)
     if "**" in pattern:
-        return relpath.startswith(pattern.split("**", 1)[0])
+        # `**` in the middle is a recursive wildcard, not a prefix: the rest of
+        # the pattern still has to match (fnmatch's `*` spans `/`).
+        return fnmatch.fnmatchcase(relpath, pattern.replace("**", "*"))
     if any(char in pattern for char in "*?["):
         return fnmatch.fnmatchcase(relpath, pattern)
     return relpath == pattern or relpath.startswith(pattern + "/")

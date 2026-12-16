@@ -436,10 +436,16 @@ class _ProjectContext:
         for path in self.project_root.rglob(f"*{suffix}"):
             if not path.is_file():
                 continue
+            rel = self._relative_path(path)
+            if rel is None:
+                continue
             parts = set(path.parts)
             if parts & _INDEX_SKIP_DIRS:
                 continue
-            if any(part.startswith(".") for part in path.parts[:-1]):
+            # Hidden filter on project-relative parts: an absolute root below
+            # a dot-directory (e.g. ~/.local/src/project) must not hide every
+            # file of the project.
+            if any(part.startswith(".") for part in Path(rel).parts[:-1]):
                 continue
             try:
                 if path.stat().st_size > _MAX_FILE_BYTES:

@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 from typing import Mapping
 
-from .io import safe_path
+from .io import SyncError, safe_path
 
 _BLOCK_BEGIN = "# agent-meta:agents-begin"
 _BLOCK_END = "# agent-meta:agents-end"
@@ -94,7 +94,14 @@ def write_dispatch_depth_config(
     path = safe_path(project_root, rel)
     block = _render_block(depth)
     if path.exists():
-        existing = path.read_text(encoding="utf-8")
+        try:
+            existing = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            # Unreadable/non-UTF-8 provider config: report it, never continue
+            # with a raw traceback and never overwrite the file blindly.
+            raise SyncError(
+                f"dispatch-depth: cannot read provider config {rel}: {exc}"
+            ) from exc
         new_content = _merge(existing, block)
         if new_content == existing:
             return []

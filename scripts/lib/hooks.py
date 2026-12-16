@@ -1445,7 +1445,6 @@ def sync_hooks(
                      f"protocol-specific script ({declared_protocol} only)")
             continue
 
-        now_managed.add(output_name)
         rel_out = str(target_path.relative_to(project_root))
         rel_source = f"hooks/{layer}/{source_path.name}"
         if not dry_run:
@@ -1458,6 +1457,10 @@ def sync_hooks(
         except Exception as exc:
             log.warning(f"Failed to deploy hook {rel_out}: {exc}")
             continue
+        # Only a successful deploy is managed: a failed one must not be
+        # recorded in .agent-meta-managed (it is retried, and a stale entry
+        # would keep the half-deployed file alive forever).
+        now_managed.add(output_name)
 
         # Post-write verification: confirm hook file exists on disk
         if not dry_run and not target_path.exists():

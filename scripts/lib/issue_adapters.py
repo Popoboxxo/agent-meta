@@ -707,6 +707,12 @@ def _repository_override(config: dict) -> Optional[RepositoryIdentity]:
     owner = str(override.get("owner") or "").strip()
     repo = str(override.get("repo") or "").strip()
     project_id = str(override.get("project-id") or "").strip()
+    if project_id:
+        # The identity contract stores the id URL-encoded and inserts it into
+        # the request path verbatim: accept a raw path ("group/sub/repo") as
+        # well as an already-encoded id, but always keep the single-encoded
+        # form (no "%252F" double encoding, no extra path segments).
+        project_id = quote(unquote(project_id), safe="")
     if owner and repo:
         return RepositoryIdentity(
             owner=owner,
@@ -1364,6 +1370,7 @@ def iter_pages(
         size = 100
     declared = bool(pagination)
     page = 1
+    status, payload = 0, None
     while page <= MAX_PAGES:
         query = {page_param: str(page)}
         if size_param:
@@ -1396,6 +1403,15 @@ def iter_pages(
         if not declared or len(payload) < size:
             break
         page += 1
+    else:
+        # Still a full page at the cap: the tracker holds more labels than we
+        # read. Never return the subset as if it were the complete set.
+        raise TrackerRequestError(
+            status,
+            f"adapter '{adapter.id}' list request hit the pagination cap "
+            f"(MAX_PAGES={MAX_PAGES}) with a full page; the label set is incomplete.",
+            payload,
+        )
     return entries
 
 
@@ -2257,12 +2273,27 @@ def scoped_separator(labels) -> str:
     return "::"
 
 
-def _axis_scopes(labels, separator: str) -> dict:
+def _label_scope(name) -> tuple:
+    """``(scope, separator)`` of one label; ``::`` wins over ``/`` within a name.
+
+    Mixed label sets (some ``type::bug``, some ``area/core``) are the reason
+    this is per label: one global separator silently hides the labels that use
+    the other form from the single-axis rule.
+    """
+    text = str(name)
+    for separator in ("::", "/"):
+        scope, found, _value = text.partition(separator)
+        if found:
+            return scope, separator
+    return "", ""
+
+
+def _axis_scopes(labels) -> dict:
     """``{scope: sorted(names)}`` for the labels that carry a scope prefix."""
     scopes = {}
     for name in labels:
-        scope, found, _value = str(name).partition(separator)
-        if not found:
+        scope, _separator = _label_scope(name)
+        if not scope:
             continue
         scopes.setdefault(scope, []).append(str(name))
     return {scope: sorted(names) for scope, names in scopes.items()}
@@ -2290,8 +2321,7 @@ def enforce_single_axis(adapter: AdapterConfig, labels, *, mode: str = "error"):
             + f", not {mode!r}."
         )
     names = tuple(str(name) for name in (labels or ()))
-    separator = scoped_separator(names)
-    scopes = _axis_scopes(names, separator)
+    scopes = _axis_scopes(names)
     conflicts = {scope: values for scope, values in scopes.items() if len(values) > 1}
 
     if "scoped-labels" in adapter.capabilities:
@@ -2303,8 +2333,8 @@ def enforce_single_axis(adapter: AdapterConfig, labels, *, mode: str = "error"):
         kept = []
         dropped = []
         for name in names:
-            scope, found, _value = name.partition(separator)
-            if found and scope in winners and name != winners[scope]:
+            scope, _separator = _label_scope(name)
+            if scope in winners and name != winners[scope]:
                 dropped.append(name)
                 continue
             kept.append(name)

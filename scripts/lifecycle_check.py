@@ -131,9 +131,27 @@ def _read_existing_tasks(path: Path) -> list[str]:
     return [l for l in lines if l.startswith("- [ ]")]
 
 
+def _safe_pending_path(project_root: Path, pending_file: str) -> Path:
+    """Resolve *pending_file* inside *project_root*; reject containment escapes.
+
+    Mirrors ``lib.io.safe_path`` (absolute paths, ``..`` components and symlink
+    escapes outside the project root raise ``ValueError``) without importing
+    ``lib`` so the deployed bare-script layout keeps working.
+    """
+    root_resolved = project_root.resolve()
+    path = (root_resolved / pending_file).resolve()
+    try:
+        path.relative_to(root_resolved)
+    except ValueError:
+        raise ValueError(
+            f"pending-tasks path escapes project root: {pending_file!r}"
+        ) from None
+    return path
+
+
 def write_pending_tasks(project_root: Path, event: str, tasks: list[dict], pending_file: str) -> None:
     """Append new pending tasks to the given pending-tasks file."""
-    pending_path = project_root / pending_file
+    pending_path = _safe_pending_path(project_root, pending_file)
     pending_path.parent.mkdir(parents=True, exist_ok=True)
 
     existing = _read_existing_tasks(pending_path)
@@ -198,7 +216,7 @@ def main() -> None:
         config = _load_config(config_path)
     except Exception as e:  # noqa: BLE001
         print(f"lifecycle-check: could not load config: {e}", file=sys.stderr)
-        sys.exit(0)
+        sys.exit(1)
 
     triggers = config.get("lifecycle-triggers", {})  # runtime-reader:lifecycle-triggers
     tasks = triggers.get(event, [])
@@ -231,7 +249,12 @@ def main() -> None:
                   f"({type(provider).__name__})", file=sys.stderr)
             continue
         pending_file = pending_files.get(provider, _DEFAULT_PENDING_FILE)
-        write_pending_tasks(project_root, event, tasks, pending_file)
+        try:
+            write_pending_tasks(project_root, event, tasks, pending_file)
+        except ValueError as e:
+            print(f"lifecycle-check: refusing pending-tasks path for provider "
+                  f"'{provider}': {e}", file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":

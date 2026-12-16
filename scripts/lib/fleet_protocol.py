@@ -10,6 +10,7 @@ secrets, no chmod window after file creation, no stat-before-open on token files
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import hashlib
 import hmac
@@ -21,8 +22,13 @@ import sys
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # non-POSIX: fall back to the in-process lock only
+    fcntl = None  # type: ignore[assignment]
 
 from lib.redaction import redact_text
 
@@ -315,15 +321,42 @@ class AuditLog:
         except Exception as exc:
             self._fail(exc)
 
-    def _write(self, line: str) -> None:
-        fd = os.open(os.fspath(self.path),
-                     os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+    @contextlib.contextmanager
+    def _process_lock(self) -> Iterator[None]:
+        """Serialize append+rotation across processes via a sibling lock file.
+
+        Locking the log inode itself is not enough: rotation replaces that
+        inode, so a waiter would append to the old unlinked file.  The lock
+        file is stable for the lifetime of ``self.path``.
+        """
+        if fcntl is None:
+            yield
+            return
+        lock_path = self.path.with_name(self.path.name + ".lock")
+        fd = os.open(os.fspath(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
         try:
-            os.fchmod(fd, 0o600)  # covers pre-existing files; mode set at creation
-            os.write(fd, line.encode("utf-8"))
+            try:
+                os.fchmod(fd, 0o600)
+            except OSError:
+                pass
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
-        self._rotate_if_needed()
+
+    def _write(self, line: str) -> None:
+        with self._process_lock():
+            fd = os.open(os.fspath(self.path),
+                         os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+            try:
+                os.fchmod(fd, 0o600)  # covers pre-existing files; mode set at creation
+                os.write(fd, line.encode("utf-8"))
+            finally:
+                os.close(fd)
+            self._rotate_if_needed()
 
     def _rotate_if_needed(self) -> None:
         with open(self.path, "r", encoding="utf-8", errors="replace") as handle:

@@ -226,7 +226,10 @@ def role_commit_authority(
     but not consulted (base contract only).
     """
     tools = _role_tools(role, agent_meta_root, platform)
-    if not (_ELIGIBLE_TOOLS & tools) or is_report_write_only(role, agent_meta_root, platform):
+    # A `*` wildcard grants every tool -- same rule as `_can_spawn` below, so
+    # it is write-eligible too (never downgraded to "none").
+    write_capable = bool(_ELIGIBLE_TOOLS & tools) or "*" in tools
+    if not write_capable or is_report_write_only(role, agent_meta_root, platform):
         return AUTHORITY_NONE
     if "Bash" in tools:
         return AUTHORITY_DIRECT

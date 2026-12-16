@@ -32,6 +32,13 @@ REPORTED_SIDECARS = (
 )
 
 SCHEMA_VERSION = 2
+
+#: Fact keys of a full producer payload (``lib.measure_coverage.coverage``).
+#: ``build_report`` only infers completeness when the producer did not state it.
+_COVERAGE_FACT_KEYS = (
+    "dirs", "singles", "actions", "captured_writes", "captured_removals",
+)
+
 CHECK_ID_OUTSIDE_SINK = "sync.hash-report.out-outside-tmp-sink"
 CHECK_ID_SINK_DISABLED = "sync.tmp-sink.disabled"
 CHECK_ID_WRITE_FAILED = "sync.hash-report.write-failed"
@@ -87,8 +94,12 @@ def build_report(
     sidecars = {}
     for rel in REPORTED_SIDECARS:
         sidecars[rel] = pending_json(pending, project_root / rel)
-    facts = dict(coverage) if isinstance(coverage, dict) else {"complete": False}
-    facts.setdefault("complete", True)
+    facts = dict(coverage) if isinstance(coverage, dict) else {}
+    # A coverage block that does not state its completeness is only trusted
+    # when it is a FULL producer payload (every documented fact key present).
+    # A partial dict must never be upgraded to a completeness claim -- the
+    # consumer refuses to trust an empty population anyway (#1593).
+    facts.setdefault("complete", all(key in facts for key in _COVERAGE_FACT_KEYS))
     return {
         "schema_version": SCHEMA_VERSION,
         "sidecars": sidecars,
