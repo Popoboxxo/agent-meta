@@ -98,20 +98,20 @@ Starte agent-meta-manager und sage:
 
 ### Frontmatter-Checks (`lib/consistency/frontmatter.py`)
 
-| Check-ID | Severity | Was geprüft wird |
-|---|---|---|
-| `frontmatter.missing` | ERROR | Keine `---` Frontmatter im Agent gefunden |
-| `frontmatter.version-missing` | ERROR | Kein `version:` Feld vorhanden |
-| `frontmatter.version-format` | WARNING | Version entspricht nicht semver `X.Y.Z` |
-| `frontmatter.version-bump` | ERROR | Datei geändert, aber `version:` nicht erhöht (git-diff-basiert) |
-| `frontmatter.name-missing` | WARNING | Kein `name:` Feld vorhanden |
-| `frontmatter.description-missing` | WARNING | Kein `description:` Feld vorhanden |
-| `frontmatter.tools-not-list` | ERROR | `tools:` ist kein YAML-Array |
-| `frontmatter.workflow-tier-invalid` | ERROR | `workflow_tier` hat ungültigen Wert |
-| `frontmatter.based-on-missing` | WARNING | 2-platform Agent hat kein `based-on:` Feld |
-| `frontmatter.extends-not-found` | ERROR | `extends:` Datei existiert nicht |
-| `frontmatter.patch-anchor-missing` | WARNING | `patches[n]` hat kein `anchor:` (für ops die es benötigen) |
-| `frontmatter.patch-anchor-not-found` | ERROR | Anchor-String nicht in der Basis-Datei gefunden |
+| Check-ID | Severity | Was geprüft wird | Läuft in |
+|---|---|---|---|
+| `frontmatter.missing` | ERROR | Keine `---` Frontmatter im Agent gefunden | Runner |
+| `frontmatter.version-missing` | ERROR | Kein `version:` Feld vorhanden | Runner |
+| `frontmatter.version-format` | WARNING | Version entspricht nicht semver `X.Y.Z` | Runner |
+| `frontmatter.version-bump` | ERROR | Datei geändert, aber `version:` nicht erhöht (git-diff-basiert) | Runner |
+| `frontmatter.name-missing` | WARNING | Kein `name:` Feld vorhanden | Runner |
+| `frontmatter.description-missing` | WARNING | Kein `description:` Feld vorhanden | Runner |
+| `frontmatter.tools-not-list` | ERROR | `tools:` ist kein YAML-Array | Runner |
+| `frontmatter.workflow-tier-invalid` | ERROR | `workflow_tier` hat ungültigen Wert | Runner |
+| `frontmatter.based-on-missing` | WARNING | 2-platform Agent hat kein `based-on:` Feld | Runner |
+| `frontmatter.extends-not-found` | ERROR | `extends:` Datei existiert nicht | Runner |
+| `frontmatter.patch-anchor-missing` | WARNING | `patches[n]` hat kein `anchor:` (für ops die es benötigen) | Runner |
+| `frontmatter.patch-anchor-not-found` | ERROR | Anchor-String nicht in der Basis-Datei gefunden | Runner |
 
 **Version-Bump-Konvention:**
 
@@ -123,20 +123,20 @@ Starte agent-meta-manager und sage:
 
 ### Cross-Reference-Checks (`lib/consistency/crossrefs.py`)
 
-| Check-ID | Severity | Was geprüft wird |
-|---|---|---|
-| `crossrefs.role-not-in-role-defaults` | ERROR | `agents/1-generic/<rolle>.md` hat keinen Eintrag in `config/role-defaults.yaml` |
-| `crossrefs.role-defaults-orphan` | WARNING | Eintrag in `role-defaults.yaml` ohne zugehörige `1-generic/<rolle>.md` |
-| `crossrefs.orchestrator-table-incomplete` | WARNING | Rolle mit `workflow_tier: required/recommended` fehlt in Orchestrator-Tabelle |
-| `crossrefs.changelog-no-unreleased` | WARNING | Neue Datei hinzugefügt, aber kein `[Unreleased]` Abschnitt in CHANGELOG |
-| `crossrefs.changelog-missing-entry` | WARNING | Neue Agent/Command-Datei nicht im `[Unreleased]` Abschnitt erwähnt |
+| Check-ID | Severity | Was geprüft wird | Läuft in |
+|---|---|---|---|
+| `crossrefs.role-not-in-role-defaults` | ERROR | `agents/1-generic/<rolle>.md` hat keinen Eintrag in `config/role-defaults.yaml` | Runner |
+| `crossrefs.role-defaults-orphan` | WARNING | Eintrag in `role-defaults.yaml` ohne zugehörige `1-generic/<rolle>.md` | Runner |
+| `crossrefs.orchestrator-table-incomplete` | WARNING | Rolle mit `workflow_tier: required/recommended` fehlt in Orchestrator-Tabelle | Runner |
+| `crossrefs.changelog-no-unreleased` | WARNING | Neue Datei hinzugefügt, aber kein `[Unreleased]` Abschnitt in CHANGELOG | Runner |
+| `crossrefs.changelog-missing-entry` | WARNING | Neue Agent/Command-Datei nicht im `[Unreleased]` Abschnitt erwähnt | Runner |
 
 ### Platzhalter-Checks (`lib/consistency/placeholders.py`)
 
-| Check-ID | Severity | Was geprüft wird |
-|---|---|---|
-| `placeholders.typo` | ERROR | Bekannter Tippfehler in `{{VAR}}` (z.B. `DOCS_LANGAUGE`) |
-| `placeholders.unknown` | WARNING | `{{VAR}}` ist kein bekannter Built-in-Platzhalter |
+| Check-ID | Severity | Was geprüft wird | Läuft in |
+|---|---|---|---|
+| `placeholders.typo` | ERROR | Bekannter Tippfehler in `{{VAR}}` (z.B. `DOCS_LANGAUGE`) | Runner |
+| `placeholders.unknown` | WARNING | `{{VAR}}` ist kein bekannter Built-in-Platzhalter | Runner |
 
 > **Hinweis:** `placeholders.unknown` ist eine Warnung, kein Fehler — Projekte können
 > eigene Variablen in `project.yaml variables:` definieren. Nur echte Typos sind ERRORs.
@@ -145,16 +145,29 @@ Alle bekannten Built-in-Variablen: `scripts/lib/consistency/placeholders.py` →
 
 ### Command-Checks (`lib/consistency/commands.py`)
 
-| Check-ID | Severity | Was geprüft wird |
-|---|---|---|
-| `commands.frontmatter-missing` | ERROR | Command-Datei hat keine Frontmatter |
-| `commands.description-missing` | ERROR | Kein `description:` Feld |
-| `commands.allowed-tools-missing` | WARNING | Kein `allowed-tools:` Feld |
-| `commands.allowed-tools-not-list` | ERROR | `allowed-tools` ist String statt Array |
-| `commands.argument-hint-missing` | INFO | Kein `argument-hint:` Feld |
-| `commands.arguments-not-used` | WARNING | `argument-hint` deutet auf Argumente, `$ARGUMENTS` aber nicht im Body |
-| `commands.requires-roles-invalid` | ERROR | `requires_roles` ist keine Liste von Rollennamen oder nennt Rollen, die nicht in `config/role-defaults.yaml` stehen |
-| `commands.duplicate-in-layer` | WARNING | Zwei Command-Dateien gleichen Namens in derselben Schicht |
+| Check-ID | Severity | Was geprüft wird | Läuft in |
+|---|---|---|---|
+| `commands.frontmatter-missing` | ERROR | Command-Datei hat keine Frontmatter | Runner |
+| `commands.description-missing` | ERROR | Kein `description:` Feld | Runner |
+| `commands.allowed-tools-missing` | WARNING | Kein `allowed-tools:` Feld | Runner |
+| `commands.allowed-tools-not-list` | ERROR | `allowed-tools` ist String statt Array | Runner |
+| `commands.argument-hint-missing` | INFO | Kein `argument-hint:` Feld | Runner |
+| `commands.arguments-not-used` | WARNING | `argument-hint` deutet auf Argumente, `$ARGUMENTS` aber nicht im Body | Runner |
+| `commands.requires-roles-invalid` | ERROR | `requires_roles` ist keine Liste von Rollennamen oder nennt Rollen, die nicht in `config/role-defaults.yaml` stehen | Runner |
+| `commands.duplicate-in-layer` | WARNING | Zwei Command-Dateien gleichen Namens in derselben Schicht | Runner |
+
+### Template-Checks (`lib/consistency/template_*.py`, `provider_literals.py`)
+
+| Check-ID | Severity | Was geprüft wird | Läuft in |
+|---|---|---|---|
+| `templates.rubric` | INFO/ERROR | Sechs Rubrik-Regeln (R1, R2, R4, R5, R9, R11) gegen die gemessene, schrumpfende Baseline (`config/template-rubric-baseline.yaml`); unbaselinete Verletzung = ERROR | Runner |
+| `templates.size-lines` | WARNING | Rollen-Template über 300 Zeilen (Progressive-Disclosure-Kandidat) | Runner |
+| `templates.size-bytes` | WARNING | Rollen-Template über 20 KB | Runner |
+| `templates.audit-evidence-missing` | WARNING | Kein `docs/audits/template-*.md` mit gültigem `template-audit`-Block | Runner |
+| `templates.audit-evidence-stale` | WARNING | Jüngster `template-audit`-Block passt nicht zum Inventar-Digest (`corpus_digest()`) | Runner |
+| `templates.audit-evidence-unreadable` | WARNING | `template-audit`-Block vorhanden, aber nicht parsebar oder `templates`/`roles` fehlen | Runner |
+| `templates.provider-literal` | ERROR | Provider-Literale in generischen Templates (Ausnahmen in `config/active-set-references.yaml`) | Runner |
+| `templates.provider-literal-allow-dead` | WARNING | Tote Ausnahmen in `provider_literal_allow` | Runner |
 
 ---
 

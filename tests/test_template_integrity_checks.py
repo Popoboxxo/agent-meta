@@ -137,7 +137,10 @@ def test_builder_known_set_scans_snippets_too(tmp_path):
 
 # --- templates.provider-literal (IC-32) ---
 
-from lib.consistency.provider_literals import check_provider_literal  # noqa: E402
+from lib.consistency.provider_literals import (  # noqa: E402
+    check_provider_literal,
+    check_provider_literal_allow_dead,
+)
 
 
 def _mk_literal_repo(tmp_path: Path, body: str, allow=()) -> Path:
@@ -221,3 +224,130 @@ def test_provider_literal_scope_is_agents_generic_one_domain_level(tmp_path):
 def test_provider_literal_real_repo_clean():
     """AC-73: the source repo has 0 provider literals outside the allowlist."""
     assert check_provider_literal(ROOT) == []
+
+
+# --- templates.provider-literal-allow-dead (IC-3, F-06) ---
+
+
+def test_provider_literal_allow_dead_live_entry_is_clean(tmp_path):
+    root = _mk_literal_repo(
+        tmp_path, "clean\n", allow=["agents/1-generic/mammouth-expert.md"])
+    (root / "agents" / "1-generic" / "mammouth-expert.md").write_text(
+        "clean\n", encoding="utf-8")
+    assert check_provider_literal_allow_dead(root) == []
+
+
+def test_provider_literal_allow_dead_entry_is_warning(tmp_path):
+    root = _mk_literal_repo(
+        tmp_path, "clean\n", allow=["agents/1-generic/not-there.md"])
+    findings = check_provider_literal_allow_dead(root)
+    assert len(findings) == 1
+    assert findings[0].check == "templates.provider-literal-allow-dead"
+    assert findings[0].severity is Severity.WARNING
+    assert "agents/1-generic/not-there.md" in findings[0].message
+
+
+def test_provider_literal_allow_dead_missing_allowlist_is_clean(tmp_path):
+    root = _mk_literal_repo(tmp_path, "clean\n")
+    (root / "config" / "active-set-references.yaml").write_text(
+        "dispatch_phrases: {}\n", encoding="utf-8")
+    assert check_provider_literal_allow_dead(root) == []
+
+
+# --- templates.size-lines / templates.size-bytes / templates.size-unreadable (IC-5) ---
+
+from lib.consistency.template_size import (  # noqa: E402
+    MAX_TEMPLATE_BYTES,
+    MAX_TEMPLATE_LINES,
+    check_template_size,
+)
+
+
+def _mk_size_repo(
+    tmp_path: Path, content: str, name: str = "a.md"
+) -> Path:
+    (tmp_path / "agents" / "1-generic").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "agents" / "1-generic" / name).write_text(
+        content, encoding="utf-8")
+    return tmp_path
+
+
+def test_template_size_thresholds_match_contract():
+    assert MAX_TEMPLATE_LINES == 300
+    assert MAX_TEMPLATE_BYTES == 20 * 1024
+
+
+def test_template_size_at_300_lines_is_clean(tmp_path):
+    root = _mk_size_repo(tmp_path, "x\n" * 300)
+    assert check_template_size(root) == []
+
+
+def test_template_size_at_301_lines_is_one_line_warning(tmp_path):
+    root = _mk_size_repo(tmp_path, "x\n" * 301)
+    findings = check_template_size(root)
+    assert len(findings) == 1
+    assert findings[0].check == "templates.size-lines"
+    assert findings[0].severity is Severity.WARNING
+    assert "a.md" in findings[0].message and "301" in findings[0].message
+
+
+def test_template_size_at_20480_bytes_is_clean(tmp_path):
+    root = _mk_size_repo(tmp_path, "x" * 20480)
+    assert check_template_size(root) == []
+
+
+def test_template_size_at_20481_bytes_is_one_byte_warning(tmp_path):
+    root = _mk_size_repo(tmp_path, "x" * 20481)
+    findings = check_template_size(root)
+    assert len(findings) == 1
+    assert findings[0].check == "templates.size-bytes"
+    assert findings[0].severity is Severity.WARNING
+    assert "a.md" in findings[0].message and "20481" in findings[0].message
+
+
+def test_template_size_empty_template_is_clean(tmp_path):
+    root = _mk_size_repo(tmp_path, "")
+    assert check_template_size(root) == []
+
+
+def test_template_size_unreadable_is_warning_not_exception(tmp_path, monkeypatch):
+    root = _mk_size_repo(tmp_path, "ok\n")
+    target = root / "agents" / "1-generic" / "a.md"
+    original = Path.read_text
+
+    def _boom(self, *args, **kwargs):
+        if self == target:
+            raise PermissionError("denied")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", _boom)
+    findings = check_template_size(root)
+    assert len(findings) == 1
+    assert findings[0].check == "templates.size-unreadable"
+    assert findings[0].severity is Severity.WARNING
+    assert "a.md" in findings[0].message
+
+
+def test_template_size_all_findings_are_warning(tmp_path):
+    root = _mk_size_repo(tmp_path, ("x" * 100 + "\n") * 301)
+    findings = check_template_size(root)
+    assert {f.check for f in findings} == {
+        "templates.size-lines", "templates.size-bytes"}
+    assert all(f.severity is Severity.WARNING for f in findings)
+
+
+def test_template_size_includes_reserved_templates(tmp_path):
+    root = _mk_size_repo(tmp_path, "x\n" * 301, name="_reserved.md")
+    findings = check_template_size(root)
+    assert [f.check for f in findings] == ["templates.size-lines"]
+
+
+def test_template_size_real_repo_count():
+    """Ratchet: measured on 2026-12-16 over 101 templates (include_reserved).
+
+    The pinned count may only shrink; growth is a deliberate diff line.
+    """
+    findings = check_template_size(ROOT)
+    assert len(findings) == 6
+    assert sum(1 for f in findings if f.check == "templates.size-lines") == 4
+    assert sum(1 for f in findings if f.check == "templates.size-bytes") == 2

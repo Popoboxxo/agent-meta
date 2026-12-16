@@ -32,7 +32,9 @@ from ..discovery import iter_role_templates
 from ..io import load_yaml_file
 
 CHECK_ID = "templates.provider-literal"
+ALLOW_DEAD_CHECK_ID = "templates.provider-literal-allow-dead"
 EXAMPLE_MARKER = "> **Example (provider-specific):**"
+_ALLOWLIST_FILE = "config/active-set-references.yaml"
 
 
 def _literals(root: Path) -> list:
@@ -99,4 +101,31 @@ def check_provider_literal(agent_meta_root: Path) -> list:
                     " in generic template",
                     "Use a placeholder or move into a "
                     f"'{EXAMPLE_MARKER}' block"))
+    return findings
+
+
+def check_provider_literal_allow_dead(agent_meta_root: Path) -> list:
+    """WARNING for ``provider_literal_allow`` entries that match no template.
+
+    An allowlist entry that matches none of the role templates from the
+    discovery contract is an invisible exception: it suppresses nothing and
+    only hides drift (F-06).
+    """
+    root = Path(agent_meta_root)
+    refs = load_yaml_file(root / _ALLOWLIST_FILE) or {}
+    allow = [str(p) for p in (refs.get("provider_literal_allow") or [])]
+    if not allow:
+        return []
+    rel_sources = [
+        template.rel_source
+        for template in iter_role_templates(root, include_reserved=True)
+    ]
+    findings = []
+    for pattern in allow:
+        if any(fnmatch.fnmatch(rel, pattern) for rel in rel_sources):
+            continue
+        findings.append(Finding(
+            Severity.WARNING, ALLOW_DEAD_CHECK_ID, _ALLOWLIST_FILE,
+            f"provider_literal_allow entry '{pattern}' matches no role template",
+            "Remove the stale allowlist entry or fix its glob pattern"))
     return findings

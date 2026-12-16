@@ -51,6 +51,7 @@ _ensure_repo_scripts_importable()
 
 from scripts.lib.file_affinity import (  # noqa: E402
     BOUNDARY_NOTE,
+    _ProjectContext,
     check_file_overlap,
     extract_file_references,
     format_overlap_report,
@@ -267,6 +268,75 @@ def test_nonexistent_planned_files_still_overlap(tmp_path):
         project_root=tmp_path,
     )
     assert result["conflict"] == [("task_1", "task_2", ["scripts/lib/newmod.py"])]
+
+
+def test_dot_directory_above_project_does_not_skip_everything(tmp_path):
+    """IC-2/AC-1: a dot ancestor (e.g. ``~/.local/src/proj``) is not a skip."""
+    project = tmp_path / ".dotparent" / "proj"
+    project.mkdir(parents=True)
+    (project / "alpha.py").write_text(
+        "def resolve_alpha_value():\n    pass\n", encoding="utf-8"
+    )
+    (project / "beta.py").write_text(
+        "def resolve_beta_value():\n    pass\n", encoding="utf-8"
+    )
+    ctx = _ProjectContext(project)
+    found = list(ctx._iter_project_files(".py"))
+    assert len(found) > 0
+    ctx._build_symbol_index()
+    assert ctx._symbols
+    assert "resolve_alpha_value" in ctx._symbols
+    assert "resolve_beta_value" in ctx._symbols
+
+
+def test_dot_directory_in_project_is_skipped(tmp_path):
+    """IC-2/AC-2: dot dirs inside the project and skip dirs stay excluded."""
+    (tmp_path / "pkg.py").write_text(
+        "def public_symbol():\n    pass\n", encoding="utf-8"
+    )
+    hidden = tmp_path / ".hidden"
+    hidden.mkdir()
+    (hidden / "pkg.py").write_text(
+        "def hidden_symbol():\n    pass\n", encoding="utf-8"
+    )
+    external = tmp_path / "external"
+    external.mkdir()
+    (external / "dep.py").write_text(
+        "def external_symbol():\n    pass\n", encoding="utf-8"
+    )
+    venv = tmp_path / "venv"
+    venv.mkdir()
+    (venv / "vendored.py").write_text(
+        "def venv_symbol():\n    pass\n", encoding="utf-8"
+    )
+    ctx = _ProjectContext(tmp_path)
+    rels = sorted(
+        p.relative_to(tmp_path).as_posix() for p in ctx._iter_project_files(".py")
+    )
+    assert rels == ["pkg.py"]
+
+
+def test_skip_dirs_are_relative_to_project_root(tmp_path):
+    """IC-2: ``_INDEX_SKIP_DIRS`` must only match parts below the project root."""
+    project = tmp_path / "external" / "proj"
+    project.mkdir(parents=True)
+    (project / "mod.py").write_text(
+        "def module_symbol():\n    pass\n", encoding="utf-8"
+    )
+    ctx = _ProjectContext(project)
+    rels = [
+        p.relative_to(project).as_posix() for p in ctx._iter_project_files(".py")
+    ]
+    assert rels == ["mod.py"]
+
+
+def test_symbol_index_is_stable_across_fresh_contexts():
+    """IC-2 invariant: no dot ancestor in this checkout -> same symbol set."""
+    first = _ProjectContext(_REPO_ROOT)
+    first._build_symbol_index()
+    second = _ProjectContext(_REPO_ROOT)
+    second._build_symbol_index()
+    assert first._symbols == second._symbols
 
 
 # ---------------------------------------------------------------------------

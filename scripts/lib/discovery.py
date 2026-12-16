@@ -20,6 +20,7 @@ anything deeper than the requested depth is reported via
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -287,6 +288,29 @@ def find_duplicate_stems(agent_meta_root: Path) -> dict[str, tuple[RoleTemplate,
         for role, templates in sorted(buckets.items())
         if len(templates) > 1
     }
+
+
+def corpus_digest(agent_meta_root: Path) -> tuple[str, int, int]:
+    """Return the inventory digest ``(sha256:<hex>, templates, roles)``.
+
+    The digest covers the sorted ``rel_source`` of the role discovery only
+    (names, not contents): it answers "has somebody looked at this corpus?",
+    not "is the text unchanged" (IC-6, Q4/D5). Reserved ``_``-prefixed
+    resources are not roles and stay out of the inventory.
+
+    Args:
+        agent_meta_root: agent-meta repository root.
+
+    Returns:
+        ``("sha256:<64 hex>", template_count, distinct_role_count)``.
+
+    Raises:
+        DiscoveryError: see :func:`iter_role_templates`.
+    """
+    templates = list(iter_role_templates(agent_meta_root))
+    rel_sources = sorted(template.rel_source for template in templates)
+    digest = hashlib.sha256("\n".join(rel_sources).encode("utf-8")).hexdigest()
+    return "sha256:" + digest, len(templates), len({template.role for template in templates})
 
 
 def load_domains(agent_meta_root: Path) -> frozenset[str]:

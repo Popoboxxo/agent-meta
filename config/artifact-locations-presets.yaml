@@ -44,7 +44,7 @@ presets:
         mode: files
         git: tracked
         naming: "{kind}-{date}-{slug}.md"
-        kind: [security, dependency, a11y, lifecycle, prompt, ai-security]
+        kind: [security, dependency, a11y, lifecycle, prompt, ai-security, template]
       analysis:
         path: docs/analysis
         mode: files

@@ -76,6 +76,10 @@ from lib.consistency.placeholders import (
     load_project_vars,
 )
 from lib.consistency.project_context_injection import check_project_context_injection
+from lib.consistency.provider_literals import (
+    check_provider_literal,
+    check_provider_literal_allow_dead,
+)
 from lib.consistency.python_compat import check_fstring_backslash_hazard, check_py39_union_syntax
 from lib.consistency.reference_standards import check_reference_standards
 from lib.consistency.repo_containment import check_repo_containment_templates
@@ -84,6 +88,9 @@ from lib.consistency.report_content import check_report_completeness
 from lib.consistency.spec_plan import check_spec_plan_locations
 from lib.consistency.subagent_permissions import check_subagent_permission_templates
 from lib.consistency.temp_literals import check_temp_literals
+from lib.consistency.template_audit_evidence import check_template_audit_evidence
+from lib.consistency.template_rubric import check_template_rubric
+from lib.consistency.template_size import check_template_size
 from lib.consistency.topology import check_orchestrator_topology
 from lib.discovery import iter_role_templates
 from lib.io import load_yaml_file
@@ -311,6 +318,11 @@ def _model_and_template_checks(
     findings += check_py39_union_syntax(root)
     findings += check_fstring_backslash_hazard(root)
     findings += check_repo_containment_templates(_AGENT_META_ROOT)
+    findings += check_provider_literal(_AGENT_META_ROOT)
+    findings += check_provider_literal_allow_dead(_AGENT_META_ROOT)
+    findings += check_template_rubric(_AGENT_META_ROOT)
+    findings += check_template_size(_AGENT_META_ROOT)
+    findings += check_template_audit_evidence(_AGENT_META_ROOT)
     findings += check_single_brace_known_vars(root)
     # #1476: consumer-only variables stay consumer-less (both directions).
     findings += check_consumer_only_vars(_AGENT_META_ROOT)

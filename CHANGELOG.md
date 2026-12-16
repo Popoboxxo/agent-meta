@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- **Fähigkeit: Template-Konformität ist rotfähig und nachweisbar (#885).** Die Rubrik
+  (`templates.rubric`) läuft gegen eine gemessene, nur schrumpfende Baseline statt
+  `xfail(strict=False)`; `tests/test_consistency_runner_parity.py` verhindert, dass Check-Module
+  wieder still aus den Runnern fallen; die Größen-Checks `templates.size-lines` /
+  `templates.size-bytes` warnen oberhalb der Soft-Caps (300 Zeilen / 20 KB); und
+  `templates.audit-evidence-*` prüft den Inventar-Digest des `template-audit`-Nachweises
+  in `docs/audits/` (Kind `template`). `template-auditor.md` (1.2.0) beschreibt den gemessenen
+  Guard-Stand; die Abdeckungsmatrix steht in `docs/guides/features/consistency-check.md`.
 - **Configurable merge policy for agent merges to `main` (#783).** New `git` keys
   `merge-policy` (`manual` | `agent-allowed`, default `manual`) and
   `merge-enforcement` (`off` | `warn` | `deny`, default `off`) plus

@@ -1640,6 +1640,23 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   unchanged. ``AC01_EXCEPTIONS`` is NOT extended. Re-pin records intended
   output, not a test fix.
 
+- Issue #885 S5 (template-auditor role update, ``template-auditor`` 1.1.0 ->
+  1.2.0): the role template gains the measured guard state (§4), the size-check
+  references (§3.9), the audit-evidence path/block (§2) and the canonical report
+  sentence (§6). **9 of 1274 hashes moved; 0 added/removed** -- the nine
+  per-provider ``template-auditor`` agent renders only. No rule, entry file,
+  ``AGENTS.md``, ``context-hashes.json`` or golden content changed.
+  ``standalone/agents/template-auditor.md`` follows via the ``standalone`` step.
+  Rebaselined via ``scripts/rebaseline.py`` (``--steps standalone,ac01,digests
+  --expect-key '*template-auditor*'``); diff gate and verify green. AC-T4:
+  ``_FIXTURE_TREES['ac01-baseline']`` re-pinned via ``step_digests``
+  (``e83a72e4..`` -> ``ecabd11b..``); ``slimming-golden`` (role is not part of
+  the 58 active goldens) and ``compact-golden`` unchanged. ``_IST_FULL``
+  Opencode/always-loaded re-pinned (666,908 -> 671,998) because the rendered
+  roster grows by ~1.2 KB; compact and every other budget stayed within
+  tolerance. ``AC01_EXCEPTIONS`` is NOT extended. Re-pin records intended
+  output, not a test fix.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

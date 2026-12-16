@@ -221,7 +221,6 @@ def test_role_not_in_any_routing_keywords_of_other_roles():
 
 _MANAGER = REPO_ROOT / "agents" / "1-generic" / "agent-meta-manager.md"
 _MANAGER_VERSION_BEFORE = "1.23.1"
-_MANAGER_PROVIDER_LITERAL_BASELINE = 8
 
 
 def _manager_text() -> str:
@@ -280,8 +279,7 @@ def test_manager_version_bumped_and_no_new_provider_literal():
     ver = str(fm["version"])
     assert tuple(map(int, ver.split("."))) > tuple(map(int, _MANAGER_VERSION_BEFORE.split(".")))
     hits = [f for f in check_provider_literal(REPO_ROOT) if "agent-meta-manager" in str(f.file)]
-    # Baseline: 8 hits in agent-meta-manager before the 0e.3 consumer section (section adds none).
-    assert len(hits) <= _MANAGER_PROVIDER_LITERAL_BASELINE, len(hits)
+    assert hits == [], hits          # exakt 0 — identisch mit test_provider_literal_real_repo_clean
 
 
 # --- #1461: clean-handover contract (§10c/§10d) and the corrected §10b semantics ---

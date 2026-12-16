@@ -38,6 +38,8 @@ mention_allow:
 provider_literal_allow:
   # Provider experts document one provider by design.
   - 'agents/2-platform/agent-meta-*-expert.md'
+  # F-06 (open, Q6): provider-specific expert in the generic layer; kept as a
+  # documented exception until the structural move.
   - 'agents/1-generic/mammouth-expert.md'
   # False positive: the English word "Continue" matches a provider name (case-sensitive).
   - 'agents/1-generic/se-termination.md'

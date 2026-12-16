@@ -1,6 +1,6 @@
 # Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) Implementation Plan
 
-> Status: PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #885).
+> Status: APPROVED (2026-12-16) — Freigabe durch den User (Welle B); Spec APPROVED (2026-12-16).
 > Rev. 1 (2026-12-14): Ersterstellung; Task-Schnitt gegen die Spec (8 ICs, 15 ACs, D1–D9) gelegt.
 > Rev.: 1 · Issue: #885 · Datum: 2026-12-14
 > Klassifikation: **L** — 22 handgeschriebene Dateien (14 bestehend + 8 neu) in **fünf** Scheiben:
@@ -37,10 +37,10 @@ dokumentierte Runtime-Ausnahme), pytest, `scripts/consistency-check.py`, `script
 
 ## Ausführungs-Gate (bindend, vor jedem Task)
 
-- **Gate 1 — Spec + Plan `APPROVED`: OFFEN.** Die Spec trägt `Status: PROPOSED` und dieser Plan ebenso;
-  eine User-Freigabe für #885 liegt nicht vor. Ohne beidseitiges `APPROVED` startet **kein** Task; der
-  Orchestrator hat die Freigabe einzuholen (Review-Pfad `reflection_pairs.concept-specify-loop`).
-- **Gate 2 — Q2/Q3 sind ungemessene Zahlen: OFFEN, blockiert S3 und S4.** Die Größe der
+- **Gate 1 — Spec + Plan `APPROVED`: erfüllt (2026-12-16).** Die Spec und dieser Plan tragen
+  `Status: APPROVED (2026-12-16)`; die User-Freigabe für #885 liegt vor (Welle B, 2026-12-15/16).
+  Damit ist beidseitiges `APPROVED` gegeben und Tasks dürfen starten.
+- **Gate 2 — Q2/Q3 sind ungemessene Zahlen: OFFEN, blockiert S3 und S4.** **Freigabe erteilt; Messung erfolgt in S1-T3.** Die Größe der
   Rubrik-Baseline (`>300 Zeilen`/`>20 KB`-Trefferzahl, Anhang A M7/M8, Q2/Q3) ist **nicht** gemessen;
   Anhang A M7 führt wörtlich „nicht gemessen". Vor S3-T2 (Trefferzahl-Pin) und vor S4-T2
   (Baseline-Datei) werden die Werte **gemessen und gepinnt, nicht geschätzt** — Messschritt ist
