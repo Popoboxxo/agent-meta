@@ -622,13 +622,21 @@
 - **Optional `cwd` for stdio MCP servers (#814).** A catalog `connection.cwd` is now emitted for the formats whose stdio schema carries the new `cwd-capable` trait (`opencode-json`/`-v2`, `claude-settings`, `kimi-json`, `zcode-json`); every other format drops the key instead of risking a strict-schema rejection of the whole server entry. `--validate` gains three WARNINGs that make the silent-drop holes visible: a dropped `connection.cwd` naming server and format(s), an unsupported `connection` key, and an entry whose host config is written by an external tool (`config-generated-by`, e.g. `projectatlas init`).
 
 ### Fixed
-- **OpenCode v2 runtime gate allows read-only actions by default.** `classify()` in
-  `templates/plugins/runtime-gate.opencode-v2-plugin.js.tmpl` now returns `allow` for
-  canonical read-only actions (`read`, `glob`, `grep`, `list`, `webfetch`, `websearch`,
-  `question`, `todowrite`, `skill`) and `ACTION_BY_TOOL` maps those tool names so
-  tool-only events derive the action; `edit`/`shell` deny, malformed fail-closed,
-  static-deny abstain, subagent/allowlist allow and unknown `ask` stay unchanged.
-  Docs (`docs/providers/opencode.md`), plugin artifact/hash baseline and tests follow.
+- **OpenCode v2 runtime gate defaults unclassified actions to allow.** `classify()` in
+  `templates/plugins/runtime-gate.opencode-v2-plugin.js.tmpl` now returns `allow` for any
+  well-formed event not classified as `edit`/`shell` (deny) or `subagent` (allow); the
+  former `ask` fallback is removed and the gate default never emits `ask` (injected
+  deciders may still). Read-only actions (`read`, `glob`, `grep`, `list`, `webfetch`,
+  `websearch`, `question`, `todowrite`, `todoread`, `skill`, `lsp`) are explicitly listed
+  and allowed. Tool-only events normalize case-insensitively: write/shell aliases
+  (incl. `apply_patch` → `edit`) still deny, read-only and unknown tools fall back to
+  their lowercased tool name and allow; explicit actions canonicalize case-insensitively
+  through the same alias table (unknown actions stay lowercased and allow), with an
+  own-property lookup so prototype keys (`constructor`, `__proto__`) resolve to themselves.
+  `MODE=enforce` and `STRICT=true` stay baked because `edit`/`shell` deny, malformed
+  fail-closed (missing `agent` or missing `action` without `tool`), static-deny abstain
+  and allowlist provenance remain CRITICAL-GATE protections. Docs
+  (`docs/providers/opencode.md`), plugin artifact/hash baseline and tests follow.
 - **Antigravity MCP entry contract now matches the agy 1.5.30 documentation
   (#1578).** Generated `.agents/mcp_config.json` remote entries emit the
   documented `url` key without a `type` field; the undocumented
