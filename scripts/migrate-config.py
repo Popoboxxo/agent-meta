@@ -52,7 +52,6 @@ except ImportError:
 
 from lib.io import yaml_safe_load  # noqa: E402
 
-
 # ---------------------------------------------------------------------------
 # YAML representer: use block style for multiline strings
 # ---------------------------------------------------------------------------

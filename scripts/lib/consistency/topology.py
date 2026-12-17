@@ -65,7 +65,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from .report import Finding, Severity
 from ..topology import (
     DEFAULT_MAX_INSTANCES,
     VALID_TOPOLOGIES,
@@ -73,6 +72,7 @@ from ..topology import (
     resolve_topology,
     topology_explicit,
 )
+from .report import Finding, Severity
 
 _PROJECT_CONFIG = ".meta-config/project.yaml"
 
@@ -148,13 +148,13 @@ def _user_owned_default_agent(
     if effective == "primary":
         return None
 
+    from ..io import read_json_lenient
     from ..isolation import (
         _OPENCODE_STATE_FILE,
         _STATE_DEFAULT_AGENT_KEY,
         _read_state,
         owns_gate_surface,
     )
-    from ..io import read_json_lenient
     from ..providers import explicit_primary_role
 
     if not owns_gate_surface(provider_config, provider):

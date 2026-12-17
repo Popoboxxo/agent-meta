@@ -36,9 +36,16 @@ from typing import Optional
 
 from .deactivation import get_active_providers
 from .io import (
-    content_hash, dry_run_pending_json, dry_run_pending_removal,
-    dry_run_pending_text, dry_run_pending_writes, load_json_file,
-    load_yaml_file, run_git_check_ignore, safe_path, write_atomic,
+    content_hash,
+    dry_run_pending_json,
+    dry_run_pending_removal,
+    dry_run_pending_text,
+    dry_run_pending_writes,
+    load_json_file,
+    load_yaml_file,
+    run_git_check_ignore,
+    safe_path,
+    write_atomic,
 )
 from .issue_conventions import (
     ISSUE_LABELS_DOC_REL,
@@ -47,7 +54,6 @@ from .issue_conventions import (
     issue_template_targets,
 )
 from .log import SyncLog
-from .pipelines import resolve_pipeline_details_dir
 from .rule_index import MANAGED_INDEX_FILENAME, read_managed_index
 
 GENERATED_FILE_HASHES_DIR = ".meta-config"

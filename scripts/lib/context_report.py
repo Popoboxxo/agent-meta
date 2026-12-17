@@ -34,21 +34,22 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Mapping, Optional, Sequence
+from typing import Optional
 
 import yaml
 
 from lib.context_profile import resolve_context_profile
 from lib.io import yaml_safe_load
 from lib.providers import merge_capability_sources
-from lib.rules import CLAUDE_RULES_DIR
 from lib.repo_containment import (
     TmpSinkError,
     resolve_output_dir,
     resolve_work_dir,
 )
+from lib.rules import CLAUDE_RULES_DIR
 from lib.tmp_paths import TmpPaths, resolve_tmp_paths, tmp_env
 
 REPORT_SUBDIR = "context-report"

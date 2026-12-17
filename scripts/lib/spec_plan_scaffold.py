@@ -14,14 +14,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from .artifact_scaffold import (
-    DEFAULT_PLANS_DIR,
-    DEFAULT_SPECS_DIR,
-    DEFAULT_SPIKES_DIR,
     scaffold_legacy_spec_plan_dirs,
 )
+from .dod import resolve_spec_plan_bundle
 from .io import safe_path, write_checked
 from .log import SyncLog
-from .dod import resolve_spec_plan_bundle
 
 DEFAULT_FALLBACK_INDEX = "docs/INDEX.md"
 _FILE_INDEX_SKELETON = "# INDEX\n\n> File-based index fallback (spec-plan-workflow, D8).\n"

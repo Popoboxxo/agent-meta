@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import http.server
 import json
-import os
 import queue
 import sys
 import threading
@@ -28,6 +27,7 @@ from pathlib import Path
 # ``scripts/admin-server.py`` makes for ``lib.io``.
 from lib.http_origin import OriginRejected, check_origin_host  # noqa: E402
 from lib.viz import append_event  # noqa: E402
+
 
 # Try to find the project root (where .meta-viz lives).
 #

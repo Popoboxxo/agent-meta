@@ -54,8 +54,9 @@ a quiet zero.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .rule_index import MANAGED_INDEX_FILENAME
 
@@ -142,13 +143,13 @@ def registered_single_files(
     topology only). Fail-soft: an unresolvable piece contributes nothing, same
     contract as the drift stages themselves.
     """
-    from .intent_routing import resolve_routing_detail_path
     from .generated_file_drift import (
         ISSUE_LABELS_DOC_REL,
         PLATFORM_DEFAULTS_RESOLVED_REL,
         _adapter_file_for_provider,
         issue_template_rel_paths,
     )
+    from .intent_routing import resolve_routing_detail_path
 
     rels: Set[str] = {PLATFORM_DEFAULTS_RESOLVED_REL, ISSUE_LABELS_DOC_REL}
     rels.update(issue_template_rel_paths(agent_meta_root, config or {}))

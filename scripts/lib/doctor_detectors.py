@@ -24,11 +24,21 @@ import yaml
 
 from .consistency.report import Severity
 from .doctor_formats import (
-    TomlUnsupported, clip, parse_toml, schema_from_capability_value,
+    TomlUnsupported,
+    clip,
+    parse_toml,
+    schema_from_capability_value,
     validate_schema_subset,
 )
 from .doctor_predicates import (
-    MISSING, Env, compare, expected_value, get_path, is_present, iter_paths, render,
+    MISSING,
+    Env,
+    compare,
+    expected_value,
+    get_path,
+    is_present,
+    iter_paths,
+    render,
 )
 from .doctor_registry import COMMAND_ALLOWLIST, FORBIDDEN_ARGV
 from .frontmatter import parse_frontmatter_text, split_frontmatter

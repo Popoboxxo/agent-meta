@@ -286,8 +286,8 @@ def check_orchestrator_strict_hook_support(project_root: Path, config: dict,
             f"orchestrator.strict is active for provider '{provider}', but this "
             f"provider has no runtime enforcement (tier 'advisory') -- the "
             f"setting is prompt-only and has no runtime effect there.",
-            f"Add a provider-overrides entry to scope strict mode to providers "
-            f"with runtime enforcement (hook/plugin/permission), or set "
-            f"orchestrator.require-runtime-gate to true to fail the check.",
+            "Add a provider-overrides entry to scope strict mode to providers "
+            "with runtime enforcement (hook/plugin/permission), or set "
+            "orchestrator.require-runtime-gate to true to fail the check.",
         ))
     return findings

@@ -17,11 +17,11 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Optional, Tuple
+from typing import Optional, Tuple
 
-from .io import write_atomic
 from .approval import (
     DEFAULT_MODE,
     is_approved_status,
@@ -29,6 +29,7 @@ from .approval import (
     resolve_approval_mode,
     status_date,
 )
+from .io import write_atomic
 from .plan_identity import TASK_HEADER_RE, normalize_task_id
 
 MODE = "update-plan-ledger"

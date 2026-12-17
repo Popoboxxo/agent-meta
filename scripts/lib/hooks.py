@@ -7,7 +7,14 @@ import re
 from pathlib import Path
 
 from .hook_state import resolve_hook_enabled
-from .io import is_absent_gitignored_target, is_unchanged, load_json_file, safe_path, write_atomic, write_checked
+from .io import (
+    is_absent_gitignored_target,
+    is_unchanged,
+    load_json_file,
+    safe_path,
+    write_atomic,
+    write_checked,
+)
 from .log import SyncLog
 from .providers import (
     GEMINI_CLI_HOOK_PROTOCOL,
@@ -1029,7 +1036,10 @@ def _remove_predecessor_surface_files(
     same directories stay, and a directory is removed only when it became
     empty (#1430 IC-6, AC-1430-7).
     """
-    from .hook_plugins import HOOK_LIB_SUBDIR, RELEASE_GATES_SUBDIR  # noqa: PLC0415 - cycle
+    from .hook_plugins import (  # noqa: PLC0415 - cycle
+        HOOK_LIB_SUBDIR,
+        RELEASE_GATES_SUBDIR,
+    )
     from .io import record_pending_removal  # noqa: PLC0415 - cycle
 
     hooks_dir = project_root / hooks_dir_rel

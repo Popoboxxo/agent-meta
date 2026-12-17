@@ -10,9 +10,7 @@ from __future__ import annotations
 import fnmatch
 import glob as glob_module
 import importlib.util
-import json
 import os
-import re
 import shutil
 import subprocess
 import sys

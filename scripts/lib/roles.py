@@ -22,10 +22,10 @@ from pathlib import Path
 # Re-exported for existing callers (issue #1556) -- the facade is the stable
 # import surface, the implementations live in the focused sibling modules.
 from .model_resolution import (  # noqa: F401 - re-exported for existing callers
-    ORCHESTRATOR_ROLE,
     _CLAUDE_ALIASES,
     _ROUTING_SCOPE_DEFAULTS,
     _SOURCE_TOKENS,
+    ORCHESTRATOR_ROLE,
     _active_collector_models,
     _active_preset_data,
     _collector_entries,
@@ -54,11 +54,11 @@ from .role_attributes import (  # noqa: F401 - re-exported for existing callers
     resolve_temperature,
 )
 from .role_config import (  # noqa: F401 - re-exported for existing callers
-    ROLES_CONFIG,
     _DEFAULT_SECURITY_CRITICAL_ROLES,
     _FRAMEWORK_ROOT,
     _ROLES_CONFIG_JSON,
     _ROLES_CONFIG_LEGACY,
+    ROLES_CONFIG,
     _security_critical_roles,
     build_role_map,
     load_roles_config,
@@ -69,7 +69,6 @@ from .tier_mapping import (  # noqa: F401 - re-exported for existing callers
     _upgrade_tier,
     load_tier_presets,
 )
-
 
 # ---------------------------------------------------------------------------
 # Canonical activation resolver (SPEC dynamic-routing-template-slimming, A2)

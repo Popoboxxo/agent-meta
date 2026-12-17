@@ -1174,8 +1174,7 @@ def _get_terminal_tool(provider: str, agent_meta_root: Path | None = None,
         return None
     if config:
         from .frontmatter import load_provider_tools_config
-        from .providers import load_provider_capabilities
-        from .providers import load_providers_config
+        from .providers import load_provider_capabilities, load_providers_config
         from .surface_view import resolve_surface_view
         return resolve_surface_view(
             provider, config, load_providers_config(agent_meta_root, config),
