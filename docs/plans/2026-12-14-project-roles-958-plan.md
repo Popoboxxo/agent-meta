@@ -599,15 +599,15 @@ Gates; Common-Tail: bei `ctx.project_role_errors > 0` endet der **normale** Sync
 `:2537-2552` unverändert.
 **Depends on:** S3-T2 · **Parallel:** PG-S3-A (mit S3-T3)
 
-- [ ] Step 1: **Rot** (Render-/Cleanup-Kontext oder `test_project_role_audit_doctor.py`-Vorlauf):
+- [x] Step 1: **Rot** (Render-/Cleanup-Kontext oder `test_project_role_audit_doctor.py`-Vorlauf):
   normaler Sync mit Kollision endet rc 1, ohne dass `--validate` aufgerufen wird; ohne Projektrollen
   bleibt rc 0 (AC-7 rc-Anteil).
-- [ ] Step 2: **Rot**: `--check` zählt die Kollision als offene Aktion (rc 1), führt aber nichts aus.
-- [ ] Step 3: Attribut initialisieren, im Gate-Zähler hochzählen, Common-Tail um den neuen Zähler
+- [x] Step 2: **Rot**: `--check` zählt die Kollision als offene Aktion (rc 1), führt aber nichts aus.
+- [x] Step 3: Attribut initialisieren, im Gate-Zähler hochzählen, Common-Tail um den neuen Zähler
   erweitern — Meldungstext analog „N project role error(s) recorded".
-- [ ] Step 4: `python3 -m pytest tests/ -q -k "sync or check or validate" 
+- [x] Step 4: `python3 -m pytest tests/ -q -k "sync or check or validate" 
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --validate` rc 0 im Bestand.
-- [ ] Step 5: Commit `feat: fail the sync on project role errors`.
+- [x] Step 5: Commit `feat: fail the sync on project role errors`.
 
 **Acceptance:** AC-7 (rc 1 im normalen Sync bei Kollision), Exit-Vertrag unverändert für den Bestand.
 

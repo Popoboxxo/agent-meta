@@ -338,3 +338,63 @@ def test_strict_permission_scan_passes_the_project_root_to_the_source_gate(
     assert any(call.get("project_root") == project for call in calls), calls
     # The project role is actually in the scanned set, not just resolvable.
     assert "auditor" in scanned, scanned
+
+
+# ---------------------------------------------------------------------------
+# AC-7 -- exit contract: a collision fails the normal sync (S3-T4, IC-2/IC-11)
+# ---------------------------------------------------------------------------
+
+def _colliding_project(tmp_path: Path, providers: tuple[str, ...]) -> Path:
+    """Declare a role with a framework stem -- always a collision (D3/B2-a).
+
+    ``developer`` is in the fixture whitelist, so the project stays otherwise
+    clean: the only error the sync records is the stem collision itself.
+    """
+    return _project(
+        tmp_path, providers=providers, declared={"developer": dict(_PROJECT_ROLE)}
+    )
+
+
+def test_collision_fails_the_normal_sync_without_validate(tmp_path: Path):
+    provider = _md_providers()[0]
+    project = _colliding_project(tmp_path, (provider,))
+
+    result = _run_sync(project)
+
+    assert result.returncode == 1, result.stdout[-2000:]
+    assert "stem collision" in result.stderr, result.stderr[-2000:]
+    assert "project role error(s) recorded" in result.stderr, result.stderr[-2000:]
+    # The colliding role is dropped, never rendered (D3) -- the rest still syncs.
+    entry = _agent_providers()[provider]
+    project_template = (project / ".meta-config" / "agents" / "developer.md").read_text(
+        encoding="utf-8"
+    )
+    rendered = (project / entry["agents_dir"] / "developer.md").read_text(encoding="utf-8")
+    assert "PROJECT-LOCAL-DEVELOPER" in project_template
+    assert "PROJECT-LOCAL-DEVELOPER" not in rendered
+
+
+def test_without_project_roles_the_normal_sync_stays_rc_0(tmp_path: Path):
+    project = _project(tmp_path, providers=(_md_providers()[0],), declared={})
+
+    result = _run_sync(project)
+
+    assert result.returncode == 0, result.stderr[-2000:]
+
+
+def test_check_counts_the_collision_as_open_action_and_writes_nothing(tmp_path: Path):
+    provider = _md_providers()[0]
+    project = _colliding_project(tmp_path, (provider,))
+    # Two runs converge the tree: the first writes, the second changes nothing,
+    # so --check below has no pending action left to mask the collision.
+    for _ in range(2):
+        run = _run_sync(project)
+        assert run.returncode == 1, run.stdout[-2000:]
+    before = _snapshot(project)
+
+    check = _run_sync(project, "--check")
+
+    assert check.returncode == 1
+    assert "stem collision" in check.stderr, check.stderr[-2000:]
+    assert "error(s) recorded" in check.stderr, check.stderr[-2000:]
+    assert _snapshot(project) == before, "--check must not write"
