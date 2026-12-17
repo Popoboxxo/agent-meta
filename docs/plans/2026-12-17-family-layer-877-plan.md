@@ -492,7 +492,7 @@ ignoriert + WARN), AC-23 (keine Netz-/Git-Fläche).
   (`lib.errors`); `RuleSource` (`rules.py:364-388`), `collect_rule_sources` (`:399-429`).
 **Depends on:** S2-T1 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_rules_channel.py` schreiben (fail): Fixture-Kanon mit
+- [x] Step 1: `tests/test_family_rules_channel.py` schreiben (fail): Fixture-Kanon mit
   `rules/entity-naming.md`; `collect_rule_sources(..., config=family_config, project_root=...,
   log=log)` liefert `output_name == "ha-gauge-entity-naming.md"`, `layer == "family"`,
   `read_text()` enthält `family-source: "ha-gauge@<canon>@<sha>"` und
@@ -500,12 +500,12 @@ ignoriert + WARN), AC-23 (keine Netz-/Git-Fläche).
   `rules/1-generic/ha-gauge-entity-naming.md`): Family-Eintrag fehlt im Ergebnis, Framework-Eintrag
   bleibt, `log.errors` enthält `family.rule-collision`, kein Overwrite; `FamilyError` bei kaputtem
   Pin ⇒ `SyncError`.
-- [ ] Step 2: `RuleSource`-Feld/Signatur/Docstring, `read_text`-Stempelung, `_add_family_rule_sources`
+- [x] Step 2: `RuleSource`-Feld/Signatur/Docstring, `read_text`-Stempelung, `_add_family_rule_sources`
   und Aufruf nach `_add_project_rule_sources` (`rules.py:427`) implementieren; bei `log=None`
   lokales `SyncLog()` für Warnungen verwenden, Fehler aber immer in den übergebenen Log schreiben.
-- [ ] Step 3: pytest `tests/test_family_rules_channel.py` → grün; `python3 scripts/sync.py --validate`
+- [x] Step 3: pytest `tests/test_family_rules_channel.py` → grün; `python3 scripts/sync.py --validate`
   → rc 0.
-- [ ] Step 4: Commit `feat: deliver family rules as a fifth rule source slot`.
+- [x] Step 4: Commit `feat: deliver family rules as a fifth rule source slot`.
 
 **Acceptance:** AC-9 (Name, Layer, Frontmatter + Kopfzeile), AC-10 (Kollision: Framework bleibt,
 Skip, `log.error`).
