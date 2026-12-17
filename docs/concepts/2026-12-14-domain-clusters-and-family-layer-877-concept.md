@@ -1,6 +1,6 @@
 # Domain-Cluster und Familien-Layer (#877) — Concept
 
-> Status: PROPOSED (Rev. 2 — Review-Befunde RVW-FAM877-01..17 adressiert; O1–O9 bindend entschieden)
+> Status: APPROVED (2026-12-17) — Review-Runde 2 erteilt; Rev. 2 mit RVW-FAM877-19..21 nachgezogen (O1–O9 bindend entschieden)
 > concept-id: CONCEPT-family-layer-877
 > Datum: 2026-12-14 · Revision: 2026-12-17
 > Block: I-820-877 (Phase I, `docs/superpowers/plans/2026-11-11-phase-i-features-concept.md:90`, `:176`; User-Freigabe I-N11)
@@ -19,7 +19,7 @@ Daraus folgen drei Defekte:
 - **Keine Provenance.** Keine Kopie trägt die Herkunft „stammt aus Kanon X@Commit Y"; im Zweifel ist nicht entscheidbar, ob eine Abweichung Absicht (lokale Ergänzung) oder Drift (vergessene Kopie) ist.
 - **Drift ohne Signal.** Weil Kopien byte-gleich aussehen, meldet kein Check die veraltete Kopie. Der Schaden tritt beim Konsumenten auf (HACS-Entity-Vertrag bricht), nicht im Repo, das die Änderung vergessen hat.
 
-**Warum jetzt.** #820 hat die Fähigkeit geliefert, Rollen in genau einer Domänenebene zu discoveren (`MAX_DEPTH = 1`, `scripts/lib/discovery.py:43`) und die Rollen-Discovery auf **ein** Gate zu ziehen (`frontmatter.collect_sources`, `:627-668`). Parallel existiert ein **zweites, davon getrenntes Gate** für Rules (`rules.collect_rule_sources`, `scripts/lib/rules.py:399-429`), das bereits vier Quellen in Layer-Reihenfolge sammelt und einen project-owned Rules-Kanal besitzt. #877 dockt für v1 ausschließlich am **Rules-Inhaltskanal** an (F2, F6); die Rollen-Discovery bleibt unberührt.
+**Warum jetzt.** #820 hat die Fähigkeit geliefert, Rollen in genau einer Domänenebene zu discoveren (`MAX_DEPTH = 1`, `scripts/lib/discovery.py:43`) und die Rollen-Discovery auf **ein** Gate zu ziehen (`frontmatter.collect_sources`, `:627-668`). Parallel existiert ein **zweites, davon getrenntes Gate** für Rules (`rules.collect_rule_sources`, `scripts/lib/rules.py:399-429`), das bereits vier Quellen in Layer-Reihenfolge sammelt und einen project-owned Rules-Kanal besitzt. #877 dockt für v1 ausschließlich an den **Inhaltskanälen** (Rules, Snippets, Vertrags-Daten; F2/F6/O7) an, **nicht** an der Rollen-Discovery; die Rollen-Discovery bleibt unberührt.
 
 **Begriffs-Klärung (für dieses Concept verbindlich).** Eine „Familie" ist eine Menge von Repos mit **einem gemeinsamen Inhalts-Kanon** (Dokumente, Regeln, Vertrags-Daten) und **nicht** eine Plattform (kein Provider, keine Tool-Oberfläche, keine Vorrangstufe). Diese Unterscheidung ist die tragende Annahme des Concepts und in Abschnitt 4 gegen die Issue-Formulierung „analogous to the existing platform layer" abgewogen.
 
@@ -54,7 +54,7 @@ Daraus folgen drei Defekte:
 
 **Vorregistrierte Wechselwirkung:** `docs/specs/2026-10-11-context-profiles-spec.md:2600` (Q31) hält bereits fest, dass `ActiveSet.sources` den Wert `family` erhalten würde und Familien-Rules Reachability, Anker und `rules_read_channels` unterliegen. Diese Spec ist nicht umgesetzt; ein Familien-Kanal muss ihren Kontrakt respektieren, nicht neu definieren.
 
-**Plan-Lage (Widerspruch, entschieden in O9):** `2026-11-11-phase-i-features-concept.md:90` nennt als Artefakt `domain-clusters-and-family-layer-820-877.md`, während derselbe Plan `:174` „kein Concept" und `:178` „Concept in Teilen" schreibt. Dieses Dokument schließt die Lücke; die Plan-Zeilen werden auf den realen Pfad dieses Concepts gezogen.
+**Plan-Lage (Widerspruch, entschieden in O9, erledigt):** `2026-11-11-phase-i-features-concept.md:90` nennt als Artefakt `domain-clusters-and-family-layer-820-877.md`, während derselbe Plan `:174` „kein Concept" und `:178` „Concept in Teilen" schreibt. Dieses Dokument schließt die Lücke; die Plan-Zeilen (`:37`, `:90`, `:174`, `:178`) sind auf den realen Pfad dieses Concepts gezogen (RVW-FAM877-20).
 
 ## 3. Ziel / Nicht-Ziele
 
@@ -229,7 +229,7 @@ consequences: Manipulierter/fehlerhafter Kanon bleibt ein Supply-Chain-Vektor in
 | **Config-Block** `family:` | Opt-in, Kanon-Referenz (Repo-URL/Pfad), Checkout-Pfad (relativ), Pin, Inhaltsklassen, Familien-Slug | `.meta-config/project.yaml`; Schema `config/project-config.schema.json` (Root `:4023`, `additionalProperties: true`) |
 | **Familien-Resolver** | Checkout auflösen, Containment + Pin == Checkout prüfen, Kanon-Dateien nach Allowlist klassifizieren, Provenance bilden, Fehlerbild | neu, neben `scripts/lib/skills.py`-Pinning (`:152-177, 336-350`) |
 | **Rules-Source-Slot** | Familien-Rules in `collect_rule_sources` nach `3-project` einspeisen, Präfix/No-Overwrite, Kollision melden; Verteilung über `rule_channels` | `scripts/lib/rules.py:399-429`; `scripts/lib/rule_channels.py` |
-| **Snippet-Namespace** | Familien-Snippets als `{{FAMILY_<STEM>_BLOCK}}` in `build_variables` (dynamischer Namespace, nicht `AGENT_BLOCK_SNIPPETS`) | `scripts/lib/config.py:4732-4816` |
+| **Snippet-Namespace** | Familien-Snippets als `{{FAMILY_<STEM>_BLOCK}}` in `build_variables` (dynamischer Namespace, nicht `AGENT_BLOCK_SNIPPETS`) | `scripts/lib/config.py:4930` (`build_variables`; Aufruf `_build_snippet_variables` `:5072`) / `:4732-4816` (`_build_snippet_variables`) |
 | **Vertrags-Daten-Renderer** | Kanon-`contracts/` normalisiert nach `.meta-config/family/<name>.json` + Sidecar | neu; `managed_block.py`-Muster |
 | **Provenance/Drift** | Quelle+Pin je Artefakt, Abweichung melden; `--check`/Consistency-Modul | `managed_block.py:19,46` (Body-Hash unverändert); Muster `based-on`/`generated-from`; `consistency-check.py` |
 | **Validierung** | Kollision, unbekannte Familie, Pfad außerhalb Mitglied, fehlender Pin/Mismatch, Roster-Mismatch, gleicher Slug mit verschiedener Kanon-Referenz | `scripts/sync.py --validate`; `scripts/consistency-check.py`-Module |
@@ -282,7 +282,7 @@ Die Fragen O1–O9 sind durch die Nutzer-Freigabe bindend entschieden (2026-12-1
 | **O6** | **Kanon führt Roster (`family.yaml`) + Mitglied deklariert Opt-in/Pin**; Mismatch = **WARN**; gleicher Slug mit verschiedener Kanon-Referenz = **ERROR** | Autoritativer Schlüssel: Kanon-Slug + Kanon-Repo-Referenz; Forks/Test-Mitglieder bleiben über WARN möglich. |
 | **O7** | Inhaltsklassen v1: **Rules + Snippets/Doku-Fragmente + Vertrags-Daten**; keine Rollen, `hooks/`, `commands` | Konkrete Zielrouten siehe §6 (Tabelle + Klassifikation `rules/`/`snippets/`/`contracts/`). |
 | **O8** | **Tag im Kanon, Commit-Pin im Mitglied, Bump per PR**; kein Auto-Merge | Entity-Vertrag bindend; Renovate/Dependabot-fähig. |
-| **O9** | Plan-Zeilen auf **realen Concept-Pfad** `docs/concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md` ziehen | Plan referenziert sonst ein nicht existierendes Dokument. |
+| **O9** | Plan-Zeilen auf **realen Concept-Pfad** `docs/concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md` ziehen | Erledigt in `docs/superpowers/plans/2026-11-11-phase-i-features-concept.md:37, :90, :174, :178` (RVW-FAM877-20). |
 | **B1-a** | `0-external < 1-generic < 2-platform < 3-project`; **`0-external` ist eine Quelle, keine Stufe**; Korrektur bleibt bei **#958 S5-T3** | #877 nennt nur die Abhängigkeit, keine Doppelplanung. |
 
 ## 10. Risiken
@@ -328,7 +328,7 @@ Die Zahlen sind **Schätzungen** aus der Komponentenliste in Abschnitt 7; Rollen
 
 ## 13. Handoff
 
-Nächster Schritt: **`concept-reviewer`** (Iteration 2 gegen Rev. 2), danach **`concept-specifier`** mit `spec-id: SPEC-family-layer-877`.
+Nächster Schritt: **`concept-specifier`** (Review-Runde 2 `APPROVED` 2026-12-17) → Spec `docs/specs/2026-12-17-family-layer-877-spec.md` mit `spec-id: SPEC-family-layer-877`.
 
 Nicht Teil dieses Concepts und ausdrücklich der Spec vorbehalten: exakte Config-Feldnamen jenseits von O1, das Schema-Fragment, Fehlercodes, die Testliste und die exakte Variablen-/Sidecar-Namensform.
 
@@ -337,7 +337,7 @@ Nicht Teil dieses Concepts und ausdrücklich der Spec vorbehalten: exakte Config
 - `config/project-config.schema.json:4574-4583` (`projectRule.source`-Pattern projektrelativ); `:4564-4615` (`projectRule`); `:4023` (Root `additionalProperties: true`).
 - `scripts/lib/rules.py:54` (`PROJECT_RULES_DIR`), `:399-429` (`collect_rule_sources`, vier Quellen), `:497-508` (`_add_project_rule_sources`).
 - `scripts/lib/sync_pipeline.py:1639-1643` (`sync_project_rules`).
-- `scripts/lib/config.py:1305-1332` (`_validate_project_rules`), `:4713-4729` (`AGENT_BLOCK_SNIPPETS`), `:4732-4816` (`_build_snippet_variables`).
+- `scripts/lib/config.py:1305-1332` (`_validate_project_rules`), `:4713-4729` (`AGENT_BLOCK_SNIPPETS`), `:4732-4816` (`_build_snippet_variables`), `:4930` (`build_variables`), `:5072` (Aufruf `_build_snippet_variables`).
 - `scripts/lib/managed_block.py:19, 32-39, 42-46, 49-60` (`v=` = Body-Hash).
 - `scripts/lib/discovery.py:43` (`MAX_DEPTH = 1`).
 - `scripts/lib/frontmatter.py:627-668` (`collect_sources`, Rollen-Gate).
