@@ -72,6 +72,33 @@ Exit codes of `sync.py`:
 | `--labels --check` | Read-only CI drift gate: exit 1 when the diff has actionable drift, 0 when clean. It never emits a `delete` (`prune` is ignored) and is mutually exclusive with `--labels --apply` — combining them is a usage error (exit 2, no tracker request). |
 | `--explain` (with `--labels`) | Prints the resolved value and its source per axis/value (`<key> <- <source>`) ahead of the diff. Without `--apply`/`--check` no tracker request is made. |
 
+### PR Templates (Issue #957)
+
+The PR template family is opt-in through the `pr-templates` block in
+`project.yaml` (`enabled: false` by default; `mode: off|scaffold|manage`).
+Generated PR templates live next to the issue templates under `.github/` and
+are tracked in the dedicated sidecar index `.meta-config/pr-template-index.json`.
+All three flags below are read-only with respect to the PR sidecar index and
+respect `--dry-run` / `--check` (which forces a dry run and therefore writes
+neither a target file nor the index).
+
+| Flag | Description |
+|------|-------------|
+| `--create-pr-template NAME` | Copy the effective PR template for `NAME` (resolved across project > platform > generic) as a project override into `.meta-config/pr-templates/NAME.md`, marked with the project-override comment. It **never overwrites**: a second call leaves the existing override byte-identical, prints a skip hint and exits 0. An unknown name fails with `SyncError` and lists the available names. With `--dry-run` or `--check` nothing is written. Exit codes: 0 on success or existing override, 1 on an unknown name / configuration error. |
+| `--pr-template-status` | Read-only status table: per configured template name the effective layer, source, version and index status/divergence. Phase 2, read-only — writes neither target files nor the sidecar index. Respects `--dry-run` / `--check`; exits 0. |
+| `--pr-template-diff NAME` | Read-only unified diff of the project override against the framework template (`1-generic` or `2-platform`). Phase 2, read-only — writes neither target files nor the sidecar index; exits 0 on equal and different content, `SyncError` on an unknown name. Respects `--dry-run` / `--check`. |
+
+Example invocations:
+
+```bash
+# create .meta-config/pr-templates/default.md from the effective template
+python scripts/sync.py --create-pr-template default
+
+# read-only status and override-vs-framework diff (Phase 2)
+python scripts/sync.py --pr-template-status
+python scripts/sync.py --pr-template-diff default
+```
+
 ### The SUMMARY `action(s)` counter and `sync.log`
 
 A run that reaches the common tail ends with a SUMMARY line like

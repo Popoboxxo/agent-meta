@@ -1071,6 +1071,52 @@
         }
       }
     },
+    "pr-templates": {
+      "type": "object",
+      "description": "Pull-request templates (issue #957). Default off: enabled false and mode off emit nothing and keep the sync byte-stable. mode uses the issue-templates vocabulary (off | scaffold | manage); force (only with mode manage) also overwrites unmarked files. default names the template written to pull_request_template.md; templates adds named templates (release picks release.<distribution>.md). variables are exposed as {{PR_VARS.<key>}}.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Master switch. Default false: no output and no rule gate."
+        },
+        "mode": {
+          "enum": [
+            "off",
+            "scaffold",
+            "manage"
+          ],
+          "default": "off",
+          "description": "off = nothing; scaffold = only missing files; manage = additionally files carrying our marker."
+        },
+        "force": {
+          "type": "boolean",
+          "default": false,
+          "description": "Only relevant with mode manage: also overwrites unmarked files."
+        },
+        "default": {
+          "type": "string",
+          "default": "default",
+          "description": "Template name written to the default pull-request template path."
+        },
+        "templates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true,
+          "description": "Additional named templates to write."
+        },
+        "variables": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Project-local values exposed as {{PR_VARS.<key>}}."
+        }
+      }
+    },
     "debug-mode": {
       "type": "boolean",
       "description": "When true, sync.py injects a debug block into every generated agent. Active agents announce themselves ([Agent: <name>]), log every delegation (→ Delegiere an: ...), and confirm completion (✓ [Agent: <name>] fertig). Default: false — no change to any agent file.",

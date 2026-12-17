@@ -2,7 +2,7 @@
 pipeline_stages:
   implement: 1   # Stage `implement` (plan-driven) -> Zeile 1 der Task-Übersicht (S1-T1).
                  # Die 24 Folgetasks laufen im selben Implement-Slot, sequenziell je Scheibe.
-status: PROPOSED
+status: complete
 date: 2026-12-14
 rev: "1"
 spec-id: SPEC-PR-TEMPLATES-2026-10-11
@@ -14,7 +14,7 @@ closes:
 
 # PR-Templates (#957) Implementation Plan
 
-> Status: PROPOSED — freigabepflichtig (Spec ist DRAFT; keine User-Freigabe für #957)
+> Status: complete (2026-12-16) — APPROVED (2026-12-16), Freigabe durch den User (Welle B); Spec APPROVED (2026-12-16).
 > Rev. 1 (2026-12-14): Ersterstellung gegen **Spec Rev. 2** — Task-Schnitt gegen 12 ICs, 21 ACs und
 > die fünf offenen Fragen F-1…F-5 gelegt; Dateiliste der Spec (26) plus fünf Begleitdateien, die die
 > Spec-Dateiliste nicht führt.
@@ -33,7 +33,7 @@ Template-Schichten (Projekt > Plattform > Generic), drei zur Sync-Zeit aufgelös
 Rule, die `git`/`release` vom freien PR-Body auf `--body-file` zwingt. Default **aus**: ohne
 `pr-templates`-Block bleibt der Sync byte-identisch (AC-01).
 
-**Architecture:** **Arbeitsannahme F-1 = Option (b)** (Spec-Empfehlung, §3.6): die PR-Familie lebt in
+**Architecture:** **Entscheidung: F-1 = Option (b)** (Spec §3.6, entschieden 2026-12-16): die PR-Familie lebt in
 `scripts/lib/issue_conventions.py` neben der bestehenden Issue-Template-Familie. Wiederverwendet
 werden wörtlich: Adapter-Auflösung (`issue_adapters.select_adapter(..., "inherit", config)` liest
 `git.platform` + Alias-Tabelle, `issue_adapters.py:487-514`), Capability-Gate
@@ -53,18 +53,16 @@ pytest, `sync.py` (`--dry-run`/`--check`/`--validate`), `scripts/consistency-che
 
 ## Ausführungs-Gate (bindend, vor jedem Task)
 
-- **Gate 1 — Spec `APPROVED` + Plan `APPROVED`: OFFEN.** Die Spec trägt `status: DRAFT`, `revision: 2`
-  (`docs/specs/2026-10-11-pr-templates-spec.md:4-6`); dieser Plan trägt `Status: PROPOSED`. Ohne beide
-  Approval-Marker startet **kein** Task. Solange das Gate offen ist, erzeugt
-  `scripts/lib/consistency/spec_plan.py:628-638` bewusst ein ERROR-Finding
-  (`spec_plan_approval_marker`: „spec is not APPROVED although the plan has tasks") — siehe
-  Offene Punkte P-1. Kein Task dieses Plans darf diese Prüfung abschwächen.
-- **Gate 2 — F-1 (Konsolidierung) muss entschieden sein, bevor S1-T1 startet.** Der Plan nimmt
-  **Option (b)** als Arbeitsannahme: zweite Ausgabefamilie **in** `issue_conventions.py`, geteilte
+- **Gate 1 — Spec `APPROVED` + Plan `APPROVED`: erfüllt (2026-12-16).** Beide Marker sind gesetzt:
+  `status: APPROVED` in `docs/specs/2026-10-11-pr-templates-spec.md:4` (Rev. 3) und `status: APPROVED`
+  in diesem Plan. Damit erzeugt `scripts/lib/consistency/spec_plan.py:628-638` kein
+  `spec_plan_approval_marker`-ERROR-Finding mehr (siehe Offene Punkte P-1). Kein Task dieses Plans
+  darf diese Prüfung abschwächen.
+- **Gate 2 — F-1 (Konsolidierung): erfüllt (2026-12-16, F-1 = Option (b)).** Entscheidung: F-1 = Option (b):
+  zweite Ausgabefamilie **in** `issue_conventions.py`, geteilte
   Host-Map, Ownership, Modi, Capability-Map; Drift-Basis getrennt (Q1/F-2). Jeder Task, dessen
   Dateiliste sich bei **(a)** oder **(c)** verschiebt, ist mit `F-1:` markiert; die Verschiebung ist
-  dort benannt. **Ohne Entscheidung kein S1-T1** — sonst entsteht genau der Doppelbau, den §1.2 Ziel 6
-  verbietet.
+  dort benannt. Mit der Entscheidung entfällt der Doppelbau, den §1.2 Ziel 6 verbietet.
   - **(a)** eigenes Modul + eigene Host-Config: Tasks S1-T1, S1-T2, S1-T3, S3-T1, S3-T2, S4-T2 ändern
     ihre Dateiliste; **AC-20 ist unter (a) nicht erfüllbar** (zweite Pfad-Quelle, `config/pr-template-hosts.yaml`),
     d. h. (a) verlangt eine Spec-Änderung, nicht nur einen anderen Plan.
@@ -72,15 +70,15 @@ pytest, `sync.py` (`--dry-run`/`--check`/`--validate`), `scripts/consistency-che
     wandern nach `scripts/lib/pr_templates.py` (+1 Modul), plus ein Extra-Refactor-Task für die
     Umbenennung `ISSUE_TEMPLATE_MODES` → `TEMPLATE_MODES` / `template_marker(fmt, core)`; AC-20 bleibt
     erfüllbar (Daten-Map bleibt genau einmal vorhanden).
-- **Gate 3 — F-2 (eigener Index vs. `#1188`/D11) muss entschieden sein**, bevor S3-T2 startet. IC-12
+- **Gate 3 — F-2 (eigener Index vs. `#1188`/D11): erfüllt (2026-12-16, zwei getrennte Sidecars).** IC-12
   und AC-21 hängen vollständig davon ab: eigener Sidecar `.meta-config/pr-template-index.json`
-  (Plan-Annahme, Entscheidung 32 Q1) vs. Aufnahme in `generated-file-hashes.json` (D11). Bei
-  „gemeinsamer Store" ändern S3-T2 und S4-T1 ihre Dateiliste, und
-  `scripts/lib/generated_file_drift.py` wird von „Berührung" zu „Registrierung".
+  (Entscheidung 32 Q1); `generated-file-hashes.json` (D11/#1188) bleibt für die Issue-Familie
+  unverändert, gemeinsame Schreib-API. Damit bleiben S3-T2 und S4-T1 in ihrer Dateiliste, und
+  `scripts/lib/generated_file_drift.py` bleibt bei „Berührung" statt „Registrierung".
 
 **Keine Gates:** F-3 (MVP-Schnitt), F-4 (Rückmeldeweg `#548`), F-5 (Ablageort vs. `#1186`) sind
 Entscheidungen **im Plan** (F-3, F-5) bzw. Verweis (F-4) und blockieren keinen Start; sie stehen
-unten unter „Offene Punkte" mit der jeweils getroffenen Arbeitsannahme.
+unten unter „Offene Punkte" mit der jeweils getroffenen Entscheidung.
 
 ## Global Constraints
 
@@ -223,8 +221,8 @@ Spec-Dateiliste nicht geführt) und **9 Re-Render-Artefakte** (generiert, S6-T4)
 
 - Create `docs/guides/features/pr-templates.md` — IC-11: Nutzer-Guide (Konfiguration, Schichten,
   Modi, Index, Flags, Fehlerfälle) → AC-17
-- Modify `tests/scenarios/registry.md` — IC-11: Szenario **`88-pr-templates`** (letzte vergebene
-  Nummer ist 87, `registry.md:200-208`) mit ≥ 6 Asserts → AC-17
+- Modify `tests/scenarios/registry.md` — IC-11: Szenario **`115-pr-templates`** (nächste freie
+  Nummer nach 114, `registry.md`) mit ≥ 6 Asserts → AC-17
 - Modify `CHANGELOG.md` — IC-11: Feature-Eintrag inkl. Hinweis auf den `2.1.0`-Flip (R5) → AC-11
 
 **Bedingte Spec-Datei (nur F-1 = a/c)**
@@ -295,7 +293,7 @@ Reihenfolge der Übersicht. Der Agent-Tier je Task steht in der Übersicht; L-Ta
 | 20 | S5-T3 Manager-Vorschlags-Workflow | `developer` | 15 | AC-16 |
 | 21 | S5-T4 `meta-feedback`-Labels | `junior-developer` | 18 | AC-16 |
 | 22 | S6-T1 Nutzer-Guide und Doku-Index | `developer` | 15 | AC-17 |
-| 23 | S6-T2 Szenario `88-pr-templates` | `developer` | 21 | AC-17 |
+| 23 | S6-T2 Szenario `115-pr-templates` | `developer` | 21 | AC-17 |
 | 24 | S6-T3 CHANGELOG und `2.1.0`-Hinweis | `junior-developer` | 18 | AC-11 |
 | 25 | S6-T4 Gesamtverifikation, Re-Pin, Plan-Status | `senior-developer` | 22, 23, 24 | AC-01, AC-17, AC-18, AC-19 |
 
@@ -320,29 +318,29 @@ dem `carries_generated_marker` (`:1183-1189`) delegiert); `carries_pr_template_m
 `ISSUE_TEMPLATE_MODES` (`:46`) unverändert.
 **Depends on:** Gate 1, Gate 2 (F-1 = b) · **Parallel:** —
 
-- [ ] Step 1: `tests/test_pr_templates.py` **rot** schreiben: `pr_template_targets` liefert für einen
+- [x] Step 1: `tests/test_pr_templates.py` **rot** schreiben: `pr_template_targets` liefert für einen
   GitHub-Adapter mit Capability `pull-request-templates` genau
   `.github/pull_request_template.md` (default) und `.github/PULL_REQUEST_TEMPLATE/<name>.md` (named);
   für einen GitLab-Adapter mit `merge-request-templates` `.gitlab/merge_request_templates/<Name>.md`;
   für einen Adapter **ohne** die Capability `[]`; für `git.platform: ""`/unbekannt `[]` plus genau
   eine Warnung `pr-templates.unknown-host` (Severity Warning, Exit bleibt 0).
-- [ ] Step 2: Guard-Tests für AC-18/AC-20 ergänzen: `pr_template_targets` liefert für **denselben**
+- [x] Step 2: Guard-Tests für AC-18/AC-20 ergänzen: `pr_template_targets` liefert für **denselben**
   Registry-Eintrag dieselbe Adapter-id wie `issue_template_targets`; der Quelltext von
   `issue_conventions.py` enthält keinen der Adapter-Namen (`github`, `gitlab`, `gitea`, `codeberg`)
   in einer `if`-Bedingung (Grep-Guard auf Zeilen mit `if`); `config/pr-template-hosts.yaml` existiert
   nicht (`Path.exists()` ist falsch) und `_PR_TEMPLATE_FAMILIES` ist die **einzige** PR-Pfad-Map.
-- [ ] Step 3: `config/issue-adapters.yaml` erweitern — `github.capabilities` (`:59-62`) um
+- [x] Step 3: `config/issue-adapters.yaml` erweitern — `github.capabilities` (`:59-62`) um
   `pull-request-templates`, `gitlab.capabilities` (`:96-99`) um `merge-request-templates`,
   Kopfkommentar `:16-17` um beide Capability-Namen; bestehende `tests/test_issue_adapters_registry.py`
   nutzt Teilmengen-Asserts (`:71-73`) und bleibt grün.
-- [ ] Step 4: Marker-Helfer implementieren — `_carries_marker(text, core)` als gemeinsamer Kern,
+- [x] Step 4: Marker-Helfer implementieren — `_carries_marker(text, core)` als gemeinsamer Kern,
   `carries_generated_marker` delegiert darauf (Issue-Marker byte-gleich), `PR_TEMPLATE_MARKER_CORE`,
   `PR_TEMPLATE_MARKER`, `carries_pr_template_marker`, `pr_template_marker("markdown")`.
-- [ ] Step 5: `_PR_TEMPLATE_FAMILIES` und `pr_template_targets` als **Daten-getriebene** Ableitung
+- [x] Step 5: `_PR_TEMPLATE_FAMILIES` und `pr_template_targets` als **Daten-getriebene** Ableitung
   implementieren (lazy Import von `issue_adapters`, Capability-Gate, `safe_path` für jedes Ziel).
-- [ ] Step 6: `python3 -m pytest tests/test_pr_templates.py tests/test_issue_adapters_registry.py
+- [x] Step 6: `python3 -m pytest tests/test_pr_templates.py tests/test_issue_adapters_registry.py
   tests/test_provider_agnostic_dispatch.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün.
-- [ ] Step 7: Commit `feat: add pr template family and capability gate`.
+- [x] Step 7: Commit `feat: add pr template family and capability gate`.
 
 **Acceptance:** AC-14 (fehlende Capability/unbekannter Host → Warnung `pr-templates.unknown-host`,
 keine Ziele, Exit 0), AC-18 (Pfade nur aus Registry + Daten-Map, kein Literal in einer Verzweigung,
@@ -363,23 +361,23 @@ Sequence[str]) -> dict[str, ResolvedPrTemplate]`; `_load_pr_template_frontmatter
 `config["release"]["distribution"]`; `platforms` aus `_handle_sync`.
 **Depends on:** S1-T1 · **Parallel:** —
 
-- [ ] Step 1: Tests **rot**: `default: default` + `templates: [default, bugfix, release]` löst drei
+- [x] Step 1: Tests **rot**: `default: default` + `templates: [default, bugfix, release]` löst drei
   Namen auf; Projekt-Override `.meta-config/pr-templates/default.md` gewinnt gegen
   `pr-templates/1-generic/default.md` und setzt `layer == "project"`; `pr-templates/2-platform/<p>-default.md`
   gewinnt gegen generic und verliert gegen project (Fixture unter `tmp_path`); bei zwei aktiven
   Plattformen mit derselben Variante gewinnt die Reihenfolge in `platforms:` und es entsteht genau
   eine Warnung (Q4).
-- [ ] Step 2: Tests für die Fehler- und Skip-Pfade ergänzen: unbekannter Name in `default:` oder
+- [x] Step 2: Tests für die Fehler- und Skip-Pfade ergänzen: unbekannter Name in `default:` oder
   `templates:` → `SyncError` mit der Liste **aller** verfügbaren Namen; `release` ohne
   `release.distribution` → kein Eintrag, `log.skip`-Zähler erhöht, kein Fehler; `release` mit
   Distribution ohne Datei → Warnung mit vollem Pfad und Skip (kein Abbruch); fehlende
   `required-sections` im Frontmatter → `SyncError` (IC-01).
-- [ ] Step 3: Frontmatter-Loader und Resolver implementieren — Reihenfolge project > platform >
+- [x] Step 3: Frontmatter-Loader und Resolver implementieren — Reihenfolge project > platform >
   generic, `required_sections` als `tuple[str, ...]`, `source` absolut, `distribution` nur bei
   `release`.
-- [ ] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
+- [x] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
   → grün (S1-T1-Fälle unverändert).
-- [ ] Step 5: Commit `feat: resolve pr templates across three layers`.
+- [x] Step 5: Commit `feat: resolve pr templates across three layers`.
 
 **Acceptance:** AC-04 (Projekt-Override gewinnt), AC-09 (unbekannter Name → `SyncError` + Namensliste),
 AC-12 (Plattform-Schicht, `platforms:`-Reihenfolge + Warnung), AC-03 (Namens- und
@@ -399,20 +397,20 @@ Fill-Hinweis-Zeile `<!-- fill: write the PR body in the language configured in {
 `ResolvedPrTemplate` (S1-T2), `PR_TEMPLATE_MARKER` (S1-T1).
 **Depends on:** S1-T2 · **Parallel:** —
 
-- [ ] Step 1: Tests **rot**: gerenderte Datei beginnt mit dem PR-Marker (HTML-Kommentar) und enthält
+- [x] Step 1: Tests **rot**: gerenderte Datei beginnt mit dem PR-Marker (HTML-Kommentar) und enthält
   **keinen** YAML-Frontmatter-Block; der Fill-Hinweis steht in der zweiten Zeile; `{{PROJECT_NAME}}`,
   `{{GIT_MAIN_BRANCH}}`, `{{DOCS_LANGUAGE}}`, `{{platform.x.key}}` sind substituiert; ein
   `{{#if DOD_REQ_TRACEABILITY}}`-Block bleibt bzw. verschwindet korrekt; zwei Render-Läufe liefern
   byte-identische Ausgabe (Determinismus, AC-02-Idempotenz).
-- [ ] Step 2: Platzhalter-Grenzfall **rot** (AC-11-Anteil): ein unbekanntes `{{NOPE}}` im **aktiven**
+- [x] Step 2: Platzhalter-Grenzfall **rot** (AC-11-Anteil): ein unbekanntes `{{NOPE}}` im **aktiven**
   Zweig erzeugt heute genau eine Warnung, die den künftigen `SyncError` und `2.1.0` wörtlich nennt;
   dasselbe Token in einem **inaktiven** `{{#if}}`-Zweig erzeugt keine Warnung;
   `substitute(..., strict=True)` bricht sofort (kein Grace-Pfad).
-- [ ] Step 3: `render_pr_template` implementieren; `PR_TEMPLATE_NAME` wird auf einer Kopie der
+- [x] Step 3: `render_pr_template` implementieren; `PR_TEMPLATE_NAME` wird auf einer Kopie der
   Variablen-Map gesetzt (der Aufrufer-Map darf nicht mutiert werden).
-- [ ] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
+- [x] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
   → grün; `python3 -c "import scripts.lib.issue_conventions"` importfehlerfrei.
-- [ ] Step 5: Commit `feat: render pr templates through the shared substitution`.
+- [x] Step 5: Commit `feat: render pr templates through the shared substitution`.
 
 **Acceptance:** AC-01 (deterministische Ausgabe mit Marker, kein Frontmatter-Leak), AC-02
 (aufgelöste Variablen, englischer Body, `DOCS_LANGUAGE`-Hinweis, idempotent), AC-11 (Platzhalter-
@@ -429,24 +427,24 @@ Vertrag greift im Render-Pfad; Registrierung folgt in S2-T1/S2-T2).
 `<distribution>`-Kopplung.
 **Depends on:** S1-T3 · **Parallel:** —
 
-- [ ] Step 1: In `tests/test_pr_templates.py` **rot**: alle drei Dateien existieren, parsen als
+- [x] Step 1: In `tests/test_pr_templates.py` **rot**: alle drei Dateien existieren, parsen als
   YAML-Frontmatter + Markdown, tragen die vier Pflichtfelder, jede `required-sections`-Überschrift
   kommt im Body als `##`-Zeile vor, jeder Body ist ASCII-Englisch (kein Umlaut, keine deutschen
   Wörter aus einer kurzen Blockliste), `release.hacs.md` trägt `distribution: hacs`.
-- [ ] Step 2 (F-5-Check): `scripts/lib/artifact_locations.py` und
+- [x] Step 2 (F-5-Check): `scripts/lib/artifact_locations.py` und
   `config/artifact-locations-presets.yaml` gegen die Pfade prüfen — die 23 Artefakt-Klassen regeln
   `docs/`-Artefakte, **keine** Framework-Template-Quellen (Ergebnis am 2026-12-14 verifiziert); den
   Befund als Kommentar am Kopf von `default.md` festhalten und `PR_TEMPLATE_SOURCE_ROOT` als den
   einen Umschaltpunkt benennen.
-- [ ] Step 3: `default.md` schreiben (Summary, Motivation, Changes, Test-Plan,
+- [x] Step 3: `default.md` schreiben (Summary, Motivation, Changes, Test-Plan,
   `{{#if DOD_REQ_TRACEABILITY}}`-REQ-Abschnitt, `{{#if DOD_TESTS_REQUIRED}}`-Test-Abschnitt,
   `{{DOD_CHECKLIST_BLOCK}}`, `Closes #`-Zeile).
-- [ ] Step 4: `bugfix.md` schreiben (Repro, Root-Cause, Fix, Regressionstest, Rollback).
-- [ ] Step 5: `release.hacs.md` schreiben (Version, Distribution, Breaking Changes, Migration,
+- [x] Step 4: `bugfix.md` schreiben (Repro, Root-Cause, Fix, Regressionstest, Rollback).
+- [x] Step 5: `release.hacs.md` schreiben (Version, Distribution, Breaking Changes, Migration,
   Release-Gates-Checkliste) und `distribution: hacs` im Frontmatter setzen.
-- [ ] Step 6: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
+- [x] Step 6: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
   → grün.
-- [ ] Step 7: Commit `docs: add generic pr template sources`.
+- [x] Step 7: Commit `docs: add generic pr template sources`.
 
 **Acceptance:** AC-02 (englischer Body + Fill-Hinweis + aufgelöste Variablen), AC-03
 (`release.hacs.md` als `<distribution>`-Variante), AC-13 (Vorstufe: `required-sections` ist die
@@ -469,24 +467,24 @@ Label = Schlüssel mit `-` → Leerzeichen und Title-Case, nicht-boolesche Schl�
 `_UNREGISTERED_BUILDER_RATCHET` (`placeholders.py:482-498`).
 **Depends on:** S1-T3 · **Parallel:** —
 
-- [ ] Step 1: Tests **rot**: `build_variables` liefert `PR_TEMPLATE_NAME` und je `variables`-Key ein
+- [x] Step 1: Tests **rot**: `build_variables` liefert `PR_TEMPLATE_NAME` und je `variables`-Key ein
   `PR_VARS.<key>`; `DOD_CHECKLIST_BLOCK` enthält genau die truthy Gates des aktiven Presets in
   Preset-Reihenfolge (Test vergleicht gegen `resolve_dod(...)` — **kein** hartkodierter Text);
   `security-audit: false` fehlt, `req-traceability: true` ist enthalten; ein anderer Preset
   (`rapid-prototyping`) liefert eine andere, kürzere Liste.
-- [ ] Step 2: Test für die Registrierung: `check_placeholders`/`--validate` meldet
+- [x] Step 2: Test für die Registrierung: `check_placeholders`/`--validate` meldet
   `{{PR_VARS.ticket_prefix}}` **nicht** als unbekannt, `{{NOPE}}` weiterhin schon; der
   Builder-Ratchet-Test (`placeholders.py:482-498`) ist grün, weil beide Namen in `_BUILTIN_VARS`
   stehen.
-- [ ] Step 3: `_build_pr_template_variables` implementieren und aus `build_variables` aufrufen;
+- [x] Step 3: `_build_pr_template_variables` implementieren und aus `build_variables` aufrufen;
   `PR_VARS.<key>` nur für string-/skalare Werte, Nicht-Strings über `str(...)`.
-- [ ] Step 4: `DOD_CHECKLIST_BLOCK` in `_build_dod_variables` ergänzen (eine Iteration über
+- [x] Step 4: `DOD_CHECKLIST_BLOCK` in `_build_dod_variables` ergänzen (eine Iteration über
   `dod_resolved.items()`, `bool`-Werte, `True` → Checkbox).
-- [ ] Step 5: `placeholders.py` erweitern — zwei Einzelnamen in `_BUILTIN_VARS`, `PR_VARS`-Familie
+- [x] Step 5: `placeholders.py` erweitern — zwei Einzelnamen in `_BUILTIN_VARS`, `PR_VARS`-Familie
   in die Familien-Regex-Liste (`:329`).
-- [ ] Step 6: `python3 -m pytest tests/test_pr_templates.py tests/test_build_variables.py -q
+- [x] Step 6: `python3 -m pytest tests/test_pr_templates.py tests/test_build_variables.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --validate` rc 0.
-- [ ] Step 7: Commit `feat: add pr template and dod checklist variables`.
+- [x] Step 7: Commit `feat: add pr template and dod checklist variables`.
 
 **Acceptance:** AC-08 (`{{#if DOD_*}}` schaltet Abschnitte, `DOD_CHECKLIST_BLOCK` entspricht der
 aufgelösten DoD-Menge in Preset-Reihenfolge), AC-11 (alle neuen Variablen registriert, kein
@@ -503,17 +501,17 @@ inaktiven `{{#if}}`/`{{#unless}}`-Zweig → weder Warnung noch Abbruch; `strict=
 **Consumes:** `render_pr_template` (S1-T3), registrierte Variablen (S2-T1), `VERSION` (`VERSION:1`).
 **Depends on:** S2-T1 · **Parallel:** —
 
-- [ ] Step 1: Test für die Grace-Phase schreiben: bei `VERSION` `2.0.0-beta.16` bleibt das Token
+- [x] Step 1: Test für die Grace-Phase schreiben: bei `VERSION` `2.0.0-beta.16` bleibt das Token
   stehen, es entsteht **genau eine** Warnung, und die Warnung enthält den Substring `2.1.0`.
-- [ ] Step 2: Test für die Flip-Phase schreiben: `_UNRESOLVED_PLACEHOLDER_GRACE_UNTIL` wird per
+- [x] Step 2: Test für die Flip-Phase schreiben: `_UNRESOLVED_PLACEHOLDER_GRACE_UNTIL` wird per
   `monkeypatch` auf eine bereits erreichte Version gesetzt → derselbe Render-Aufruf wirft `SyncError`;
   der Test benennt die Konstante, damit die Aussage versionsunabhängig bleibt.
-- [ ] Step 3: Test für den inaktiven Zweig und für `strict=True` ergänzen (je ein Fall).
-- [ ] Step 4: Test für den fehlenden `PR_VARS`-Schlüssel ergänzen: identische Warnung wie ein
+- [x] Step 3: Test für den inaktiven Zweig und für `strict=True` ergänzen (je ein Fall).
+- [x] Step 4: Test für den fehlenden `PR_VARS`-Schlüssel ergänzen: identische Warnung wie ein
   gewöhnlicher unbekannter Platzhalter (Beleg, dass es keine Sonderbehandlung gibt).
-- [ ] Step 5: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
+- [x] Step 5: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
   → grün; `python3 scripts/sync.py --dry-run` unverändert fehlerfrei.
-- [ ] Step 6: Commit `test: pin the placeholder grace contract for pr templates`.
+- [x] Step 6: Commit `test: pin the placeholder grace contract for pr templates`.
 
 **Acceptance:** AC-11 (Fail-fast ab `2.1.0`, Grace heute, inaktive Zweige still, `PR_VARS` ohne
 Sonderweg) — als **beobachteter** Test, nicht als Prosa.
@@ -530,18 +528,18 @@ Platzierung neben `issue-conventions.templates` (`:919-937`) als eigenständige 
 (folgt).
 **Depends on:** Gate 1 · **Parallel:** —
 
-- [ ] Step 1: In `tests/test_issue_conventions_schema.py` **rot**: `_config(pr-templates={"enabled":
+- [x] Step 1: In `tests/test_issue_conventions_schema.py` **rot**: `_config(pr-templates={"enabled":
   False})` validiert; ein unbekannter Schlüssel im Block wird abgelehnt (geschlossen); `mode: "auto"`
   wird abgelehnt; `mode: "manage"`, `force: True` und `variables: {ticket_prefix: "PROJ"}` validieren;
   ein Projekt **ohne** den Block bleibt gültig (`test_section_is_inert_by_default`-Muster, `:98-101`).
-- [ ] Step 2: Defaultwerte pinnen: `enabled.default is False`, `mode.default == "off"`,
+- [x] Step 2: Defaultwerte pinnen: `enabled.default is False`, `mode.default == "off"`,
   `force.default is False`, `default.default == "default"`.
-- [ ] Step 3: Block im Schema ergänzen (Enum aus den drei Modi, `required` nur für sinnvolle Felder,
+- [x] Step 3: Block im Schema ergänzen (Enum aus den drei Modi, `required` nur für sinnvolle Felder,
   keine `$defs`-Kollision).
-- [ ] Step 4: `python3 -m pytest tests/test_issue_conventions_schema.py -q
+- [x] Step 4: `python3 -m pytest tests/test_issue_conventions_schema.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/consistency-check.py` ohne neues
   Finding (`check_schema_refs`, `crossrefs.py`).
-- [ ] Step 5: Commit `feat: add pr-templates config schema`.
+- [x] Step 5: Commit `feat: add pr-templates config schema`.
 
 **Acceptance:** AC-01 (Default `enabled: false`/`mode: off` ist im Schema verankert), AC-05
 (`mode`-Enum ist wörtlich das Familien-Vokabular).
@@ -556,16 +554,16 @@ in **beiden** Dateien (Default `enabled: false`, `mode: off`, `default: default`
 (der Paritätstest aus S2-T3 ist hier die Red-Phase).
 **Depends on:** S2-T3 · **Parallel:** —
 
-- [ ] Step 1: `python3 -m pytest tests/test_issue_conventions_schema.py -q
+- [x] Step 1: `python3 -m pytest tests/test_issue_conventions_schema.py -q
   --basetemp=/var/tmp/agent-meta-pytest` laufen lassen und den **roten** Beispiel-Paritätstest aus
   S2-T3 als Red-Beleg notieren (beide Dateien kennen den Block noch nicht).
-- [ ] Step 2: `howto/configs/project.yaml.example` ergänzen — Abschnitt an der Stelle der übrigen
+- [x] Step 2: `howto/configs/project.yaml.example` ergänzen — Abschnitt an der Stelle der übrigen
   optionalen Blöcke, Default aus, Kommentarzeilen für `mode`/`force`/`variables`.
-- [ ] Step 3: `templates/configs/project.yaml.example` mit **wortgleichem** Abschnitt ergänzen
+- [x] Step 3: `templates/configs/project.yaml.example` mit **wortgleichem** Abschnitt ergänzen
   (keine inhaltliche Abweichung zwischen den beiden Dateien).
-- [ ] Step 4: `python3 -m pytest tests/test_issue_conventions_schema.py -q
+- [x] Step 4: `python3 -m pytest tests/test_issue_conventions_schema.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --validate` rc 0.
-- [ ] Step 5: Commit `docs: document the pr-templates config block`.
+- [x] Step 5: Commit `docs: document the pr-templates config block`.
 
 **Acceptance:** AC-02 (ein Projekt kann den Block aus der Vorlage übernehmen), AC-11 (die Vorlage
 zeigt nur registrierte Variablen).
@@ -589,25 +587,25 @@ Stale-Cleanup (Name aus `templates:` entfernt) nur in `manage`.
 (`is_unchanged`/`record_pending`, `:1401-1411`).
 **Depends on:** S1-T3, S1-T4 · **Parallel:** —
 
-- [ ] Step 1: Matrix-Test **rot**, Zeile für Zeile gegen `write_issue_templates`: `off` schreibt
+- [x] Step 1: Matrix-Test **rot**, Zeile für Zeile gegen `write_issue_templates`: `off` schreibt
   nichts; `scaffold` + vorhandene Datei (mit und ohne Marker) → byte-identisch, **keine** Warnung,
   **kein** Backup; `manage` + Marker → überschrieben; `manage` + markerlos → unangetastet + genau ein
   `pr-templates.foreign-file`; `manage` + `force` → überschrieben. Der Test benennt im Docstring
   ausdrücklich, dass es **dieselbe** Mechanik ist und keine zweite (AC-05).
-- [ ] Step 2: Divergenz-Test: Datei mit Index-Eintrag wird lokal geändert → nicht überschrieben,
+- [x] Step 2: Divergenz-Test: Datei mit Index-Eintrag wird lokal geändert → nicht überschrieben,
   `pr-templates.diverged`, eine `.sync-backup-<stamp>`-Datei; mit `force` überschrieben und Index
   aktualisiert.
-- [ ] Step 3: Stale-Cleanup-Test: `templates: [default, bugfix]` nach `[default]` entfernt die
+- [x] Step 3: Stale-Cleanup-Test: `templates: [default, bugfix]` nach `[default]` entfernt die
   unveränderte Named-Datei in `manage`, **nicht** in `scaffold`; eine lokal geänderte Datei wird
   nicht gelöscht, sondern gewarnt.
-- [ ] Step 4: Fail-soft-Test: `OSError` beim Schreiben einer Zieldatei (Fixture mit nicht
+- [x] Step 4: Fail-soft-Test: `OSError` beim Schreiben einer Zieldatei (Fixture mit nicht
   schreibbarem Verzeichnis) → Warnung, die übrigen Ziele werden geschrieben, der Sync endet
   erfolgreich.
-- [ ] Step 5: `sync_pr_templates` implementieren (Modus-Matrix, Backup, Cleanup), Zieldateien über
+- [x] Step 5: `sync_pr_templates` implementieren (Modus-Matrix, Backup, Cleanup), Zieldateien über
   `safe_path`.
-- [ ] Step 6: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
+- [x] Step 6: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
   → grün.
-- [ ] Step 7: Commit `feat: write pr templates with the family mode semantics`.
+- [x] Step 7: Commit `feat: write pr templates with the family mode semantics`.
 
 **Acceptance:** AC-05 (identische Modus-/Force-Semantik, ausdrücklich benannt), AC-06 (Divergenz,
 Backup, `force`), AC-02 (wiederholter Lauf idempotent, `--check` grün).
@@ -627,21 +625,21 @@ oder unverändert bestätigter Datei); in `generated_file_drift.py` **kein** PR-
 API und Kommentarziel ins neue Modul; **F-2:** „gemeinsamer Store" ersetzt den Sidecar durch
 Registrierung in `generated-file-hashes.json` und macht aus dem Kommentar echten Code.
 
-- [ ] Step 1: Tests **rot**: nach einem `manage`-Lauf existiert `.meta-config/pr-template-index.json`
+- [x] Step 1: Tests **rot**: nach einem `manage`-Lauf existiert `.meta-config/pr-template-index.json`
   mit genau den geschriebenen Pfaden, `version: 1`, je Eintrag `hash`/`name`/`layer`/`source`;
   `--dry-run` und `--check` erzeugen die Datei **nicht**; ein zweiter Lauf ändert die Datei nicht
   (Idempotenz).
-- [ ] Step 2: Grenz-Tests für AC-21: `.meta-config/generated-file-hashes.json` enthält **keinen**
+- [x] Step 2: Grenz-Tests für AC-21: `.meta-config/generated-file-hashes.json` enthält **keinen**
   `.github/pull_request_template*`-Schlüssel (auch nicht nach einem Lauf);
   `issue_template_rel_paths(...)` (aus `generated_file_drift`) listet keine PR-Pfade; eine generierte
   Datei **ohne** Index-Eintrag gilt als fremd (kein Überschreiben ohne `force`).
-- [ ] Step 3: Index-Lese/Schreib-API in `issue_conventions.py` implementieren, in
+- [x] Step 3: Index-Lese/Schreib-API in `issue_conventions.py` implementieren, in
   `sync_pr_templates` verdrahten (Reihenfolge: Datei schreiben → Eintrag setzen → Index schreiben).
-- [ ] Step 4: `generated_file_drift.py` um den Q1-Kommentar an `:723-727`/`:945` ergänzen; keine
+- [x] Step 4: `generated_file_drift.py` um den Q1-Kommentar an `:723-727`/`:945` ergänzen; keine
   Verhaltensänderung, kein neuer Scan-Zweig.
-- [ ] Step 5: `python3 -m pytest tests/test_pr_templates.py tests/test_generated_file_drift.py -q
+- [x] Step 5: `python3 -m pytest tests/test_pr_templates.py tests/test_generated_file_drift.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --check` rc 0.
-- [ ] Step 6: Commit `feat: track generated pr templates in a sidecar index`.
+- [x] Step 6: Commit `feat: track generated pr templates in a sidecar index`.
 
 **Acceptance:** AC-21 (Sidecar geschrieben/gelesen, `--check`/`--dry-run` schreiben nicht, keine
 Einträge in `generated-file-hashes.json` und `issue_template_rel_paths`, Datei ohne Eintrag = fremd),
@@ -659,21 +657,21 @@ bleibt Exit 0 (Unterschied zur Issue-Familie, die still `[]` liefert).
 (S2-T1).
 **Depends on:** S3-T2, S2-T1 · **Parallel:** —
 
-- [ ] Step 1: Test **rot**: ein Sync-Lauf mit `pr-templates.enabled: false` erzeugt **keine**
+- [x] Step 1: Test **rot**: ein Sync-Lauf mit `pr-templates.enabled: false` erzeugt **keine**
   `.github/`-Datei, **keinen** Index und **keine** Warnung; ein Lauf mit `mode: off` ebenso; die
   Aktionszahl des Laufs ist identisch zu einem Lauf ohne den Block (AC-01-Kern).
-- [ ] Step 2: Reihenfolge-Test: mit beiden Familien aktiv entsteht die Issue-Datei **vor** der
+- [x] Step 2: Reihenfolge-Test: mit beiden Familien aktiv entsteht die Issue-Datei **vor** der
   PR-Datei (Reihenfolge der `log`-Einträge `12a2` → `12a3`), und der PR-Index wird im selben Lauf
   geschrieben.
-- [ ] Step 3: Host-Ausfall-Test: `git.platform: ""` → genau eine Warnung `pr-templates.unknown-host`,
+- [x] Step 3: Host-Ausfall-Test: `git.platform: ""` → genau eine Warnung `pr-templates.unknown-host`,
   keine Datei, `sync.py` Exit 0.
-- [ ] Step 4: Stage 12a3 in `_handle_sync` einhängen (Kommentar analog `:2364-2366`, Positionsregel
+- [x] Step 4: Stage 12a3 in `_handle_sync` einhängen (Kommentar analog `:2364-2366`, Positionsregel
   „nach Drift-Scan, vor Capture").
-- [ ] Step 5: `python3 -m pytest tests/test_pr_templates.py tests/test_ac01_render_identity.py -q
+- [x] Step 5: `python3 -m pytest tests/test_pr_templates.py tests/test_ac01_render_identity.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; AC-01-Harness ohne Diff.
-- [ ] Step 6: `python3 scripts/sync.py --dry-run --check` auf dem Repo (Block ist nicht gesetzt) →
+- [x] Step 6: `python3 scripts/sync.py --dry-run --check` auf dem Repo (Block ist nicht gesetzt) →
   0 Aktionen, rc 0.
-- [ ] Step 7: Commit `feat: add pr template sync stage 12a3`.
+- [x] Step 7: Commit `feat: add pr template sync stage 12a3`.
 
 **Acceptance:** AC-01 (Default aus = byte-identisch, kein Index, keine Datei, kein Regelzuwachs),
 AC-14 (unbekannter Host → Warnung, kein Schreiben, Exit 0).
@@ -691,17 +689,17 @@ Handler delegiert (Implementierung S4-T2/S4-T3); alle drei respektieren `--dry-r
 (S4-T2, folgt), Stage-Verdrahtung (S3-T3).
 **Depends on:** S3-T3 · **Parallel:** PG-S3-A (mit S3-T5)
 
-- [ ] Step 1: Test **rot**: `--create-pr-template default` legt
+- [x] Step 1: Test **rot**: `--create-pr-template default` legt
   `.meta-config/pr-templates/default.md` mit dem Override-Marker an; ein zweiter Aufruf überschreibt
   die Datei **nicht** und endet mit Exit 0 + Hinweis; `--create-pr-template nosuchname` → `SyncError`
   mit Namensliste; `--create-pr-template default --check` schreibt nichts.
-- [ ] Step 2: Test für die read-only-Varianten: `--pr-template-status --check` und
+- [x] Step 2: Test für die read-only-Varianten: `--pr-template-status --check` und
   `--pr-template-diff default --check` schreiben weder Index noch Override.
-- [ ] Step 3: Flags und Dispatch in `sync.py` ergänzen (keine neue Codepfad-Verzweigung über den
+- [x] Step 3: Flags und Dispatch in `sync.py` ergänzen (keine neue Codepfad-Verzweigung über den
   Host); Handler-Aufrufe an `cli_commands` delegieren.
-- [ ] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
+- [x] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
   → grün; `python3 scripts/sync.py --help` nennt alle drei Flags.
-- [ ] Step 5: Commit `feat: add pr template cli flags`.
+- [x] Step 5: Commit `feat: add pr template cli flags`.
 
 **Acceptance:** AC-07 (`--create-pr-template` überschreibt nie), AC-15 (Status/Diff-Flags existieren
 und sind an Handler gebunden; inhaltliche Abnahme in S4-T2/S4-T3).
@@ -716,14 +714,14 @@ damit `check_sync_cli_docs` (`scripts/lib/consistency/docs.py:9-40`) jedes `add_
 S3-T4).
 **Depends on:** S3-T3 · **Parallel:** PG-S3-A (mit S3-T4)
 
-- [ ] Step 1: Abschnitt „PR-Templates" an der Systematik der Datei ausrichten; bestehende
+- [x] Step 1: Abschnitt „PR-Templates" an der Systematik der Datei ausrichten; bestehende
   Tabellenspalten unverändert.
-- [ ] Step 2: Je Flag eine Zeile plus ein Beispielaufruf; `--create-pr-template` mit dem
+- [x] Step 2: Je Flag eine Zeile plus ein Beispielaufruf; `--create-pr-template` mit dem
   „überschreibt nie"-Hinweis, `--pr-template-status`/`--pr-template-diff` mit „Phase 2, read-only".
-- [ ] Step 3: `python3 scripts/consistency-check.py --only docs` bzw. der Gesamtlauf meldet kein
+- [x] Step 3: `python3 scripts/consistency-check.py --only docs` bzw. der Gesamtlauf meldet kein
   `docs.sync-cli-*`-Finding; Abgleich gegen `python3 scripts/sync.py --help` (alle drei Flags
   vorhanden).
-- [ ] Step 4: Commit `docs: document pr template cli flags`.
+- [x] Step 4: Commit `docs: document pr template cli flags`.
 
 **Acceptance:** AC-07 und AC-15 (Dokumentationsanteil; keine Aussage, die S3-T4/S4-T2/S4-T3 nicht
 deckt).
@@ -746,22 +744,22 @@ wenn `pr-templates.enabled`; Registrierung in `scripts/consistency-check.py` (Im
 Konventionen der übrigen Checks.
 **Depends on:** S3-T2 · **Parallel:** —
 
-- [ ] Step 1: Tests **rot** je Finding: Projekt-Override ohne eine `required-sections`-Überschrift →
+- [x] Step 1: Tests **rot** je Finding: Projekt-Override ohne eine `required-sections`-Überschrift →
   genau ein `missing-required-section` (Error, Name + Überschrift in der Meldung);
   `{{NOPE}}` im Body → `unknown-placeholder` (Error); `git.platform: "unknown"` →
   `unknown-host` (Warning, rc 0); markerlose Zieldatei in `manage` → `foreign-file` (Warning);
   Hash-Abweichung → `diverged` (Warning); Frontmatter ohne `version` → `frontmatter` (Error);
   generierte Datei ohne Index-Eintrag → `index-missing` (Warning).
-- [ ] Step 2: Abschalt-Test: ohne `pr-templates`-Block bzw. mit `enabled: false` entsteht **kein**
+- [x] Step 2: Abschalt-Test: ohne `pr-templates`-Block bzw. mit `enabled: false` entsteht **kein**
   Finding — der Bestand bleibt bei den heutigen 39 WARN (Referenzzahl aus dem 820-Abschluss, hier als
   Ist-Wert beim Lauf zu bestätigen und im Test nicht hart zu kodieren).
-- [ ] Step 3: Modul implementieren, Severity-Matrix aus IC-09 wörtlich übernehmen.
-- [ ] Step 4: Registrierung in `scripts/consistency-check.py` ergänzen (Import + Aufruf), `--only`-Name
+- [x] Step 3: Modul implementieren, Severity-Matrix aus IC-09 wörtlich übernehmen.
+- [x] Step 4: Registrierung in `scripts/consistency-check.py` ergänzen (Import + Aufruf), `--only`-Name
   `pr-templates` vergeben.
-- [ ] Step 5: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
+- [x] Step 5: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
   → grün; `python3 scripts/consistency-check.py` auf dem Bestand ohne neue Findings;
   `python3 scripts/consistency-check.py --only pr-templates` rc 0.
-- [ ] Step 6: Commit `feat: add pr template consistency checks`.
+- [x] Step 6: Commit `feat: add pr template consistency checks`.
 
 **Acceptance:** AC-11 (`unknown-placeholder` in `--validate`), AC-13
 (`missing-required-section` als Error), AC-14 (`unknown-host` als Warning), AC-21 (`index-missing`),
@@ -777,18 +775,18 @@ Handler `_run_pr_template_status(...)`, der eine Tabelle auf stdout druckt und E
 **Consumes:** `resolve_pr_templates` (S1-T2), `load_pr_template_index` (S3-T2), Flag aus S3-T4.
 **Depends on:** S3-T2, S3-T4 · **Parallel:** —
 
-- [ ] Step 1: Test **rot**: Status-Tabelle enthält je konfiguriertem Namen eine Zeile mit
+- [x] Step 1: Test **rot**: Status-Tabelle enthält je konfiguriertem Namen eine Zeile mit
   Schicht, Quelle, Version und Index-Status; nach einem Lauf mit Divergenz zeigt genau dieser Name
   `diverged`, ein nie geschriebener Name `missing`; ein fehlender Block liefert eine leere Tabelle und
   Exit 0.
-- [ ] Step 2: Test für die read-only-Garantie: `--pr-template-status` verändert weder Zieldatei noch
+- [x] Step 2: Test für die read-only-Garantie: `--pr-template-status` verändert weder Zieldatei noch
   Index (mtimes + Inhalte vor/nach).
-- [ ] Step 3: `pr_template_status` implementieren (nutzt denselben Index wie der Writer, keine zweite
+- [x] Step 3: `pr_template_status` implementieren (nutzt denselben Index wie der Writer, keine zweite
   Bewertung), Handler in `cli_commands.py` ergänzen.
-- [ ] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
+- [x] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
   → grün; `python3 scripts/sync.py --pr-template-status` auf dem Repo (Block ungesetzt) → leere
   Tabelle, rc 0.
-- [ ] Step 5: Commit `feat: report pr template status`.
+- [x] Step 5: Commit `feat: report pr template status`.
 
 **Acceptance:** AC-15 (Status zeigt Schicht, Quelle, Version, Index-/Divergenz-Status).
 
@@ -802,16 +800,16 @@ read-only. **Consumes:** `resolve_pr_templates` + `render_pr_template` (S1-T2/S1
 `difflib.unified_diff` (Stdlib).
 **Depends on:** S4-T2 · **Parallel:** —
 
-- [ ] Step 1: Test **rot**: Override mit einer abweichenden Zeile → Diff enthält genau diese Zeile
+- [x] Step 1: Test **rot**: Override mit einer abweichenden Zeile → Diff enthält genau diese Zeile
   mit `-`/`+`-Präfix und die Dateinamen als Header; identischer Inhalt → leerer Diff, Exit 0;
   unbekannter Name → `SyncError` mit Namensliste.
-- [ ] Step 2: Test für die read-only-Garantie (keine Datei-/Index-Änderung) und für den
+- [x] Step 2: Test für die read-only-Garantie (keine Datei-/Index-Änderung) und für den
   Plattform-Fall (Override gegen `2-platform`-Variante, Fixture unter `tmp_path`).
-- [ ] Step 3: Handler implementieren; Rendering über `render_pr_template` statt über eine zweite
+- [x] Step 3: Handler implementieren; Rendering über `render_pr_template` statt über eine zweite
   Substitution (sonst zwei Wahrheiten für Marker/Fill-Hinweis).
-- [ ] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
+- [x] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
   → grün.
-- [ ] Step 5: Commit `feat: diff project pr template overrides`.
+- [x] Step 5: Commit `feat: diff project pr template overrides`.
 
 **Acceptance:** AC-15 (Diff Override↔Framework).
 
@@ -824,16 +822,16 @@ Index, aber ein Exit-Code-Gate, das eine fehlende bzw. divergente Zieldatei als 
 im Log). **Consumes:** Writer (S3-T1), Index (S3-T2), Stage (S3-T3), Status (S4-T2).
 **Depends on:** S3-T3 · **Parallel:** —
 
-- [ ] Step 1: Test **rot**: `enabled: true, mode: manage` und fehlende Zieldatei →
+- [x] Step 1: Test **rot**: `enabled: true, mode: manage` und fehlende Zieldatei →
   `--check` Exit 1, keine Datei; `--dry-run` Exit 0, Datei fehlt weiterhin; Zieldatei vorhanden und
   aktuell → `--check` Exit 0; Zieldatei divergiert → `--check` Exit 1, Index unverändert.
-- [ ] Step 2: Interaktions-Test: `--check` in einem Projekt **ohne** `pr-templates`-Block bleibt bei
+- [x] Step 2: Interaktions-Test: `--check` in einem Projekt **ohne** `pr-templates`-Block bleibt bei
   der heutigen Semantik (0 Aktionen, Exit 0).
-- [ ] Step 3: Check-Zweig in der Stage ergänzen (Muster: bestehende `--check`-Pfade der Hash-Capture,
+- [x] Step 3: Check-Zweig in der Stage ergänzen (Muster: bestehende `--check`-Pfade der Hash-Capture,
   keine neue Exit-Code-Konvention erfinden).
-- [ ] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
+- [x] Step 4: `python3 -m pytest tests/test_pr_templates.py -q --basetemp=/var/tmp/agent-meta-pytest`
   → grün; `python3 scripts/sync.py --check` auf dem Repo rc 0.
-- [ ] Step 5: Commit `feat: gate pr template drift under check`.
+- [x] Step 5: Commit `feat: gate pr template drift under check`.
 
 **Acceptance:** AC-01 (`--check` bleibt byte-identisch, schreibt nichts), AC-21 (`--check` schreibt
 keinen Index).
@@ -852,19 +850,19 @@ jeden Abschnitt füllen, Checkboxen nicht löschen, `Closes #n` verknüpfen, Bod
 `rule-gates`-Semantik (fail-closed), Config-Key aus S2-T3.
 **Depends on:** S2-T3 · **Parallel:** — (Startpunkt von PG-S5-A)
 
-- [ ] Step 1: Test **rot**: mit `pr-templates.enabled: true` erscheint `pr-template` im gerenderten
+- [x] Step 1: Test **rot**: mit `pr-templates.enabled: true` erscheint `pr-template` im gerenderten
   Regel-Kontext (Text der Rule bzw. `skill`-Eintrag), mit `enabled: false` bzw. ohne Block **nicht**;
   der Default-Render bleibt byte-identisch (AC-01-Gegenprobe über `tests/test_ac01_render_identity.py`).
-- [ ] Step 2: Test für das Gate selbst: `rule-gates["pr-template"]["requires"] ==
+- [x] Step 2: Test für das Gate selbst: `rule-gates["pr-template"]["requires"] ==
   "pr-templates.enabled"`; eine unbekannte `requires`-Bedingung lässt die Rule draußen (fail-closed).
-- [ ] Step 3: `rules/1-generic/pr-template.md` schreiben (kurz halten: der Body wird als Skill-Text
+- [x] Step 3: `rules/1-generic/pr-template.md` schreiben (kurz halten: der Body wird als Skill-Text
   ausgeliefert, nicht always-on).
-- [ ] Step 4: `config/rules-presets.yaml` ergänzen (Eintrag + Gate + Kommentarzeile mit der
+- [x] Step 4: `config/rules-presets.yaml` ergänzen (Eintrag + Gate + Kommentarzeile mit der
   Begründung „Default aus, kein Always-on-Zuwachs wegen 32-KiB-Cap").
-- [ ] Step 5: `python3 -m pytest tests/test_pr_templates.py tests/test_rules_presets*.py -q
+- [x] Step 5: `python3 -m pytest tests/test_pr_templates.py tests/test_rules_presets*.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --dry-run` ohne
   Regel-Diff im Default.
-- [ ] Step 6: Commit `feat: add pr template rule with a config gate`.
+- [x] Step 6: Commit `feat: add pr template rule with a config gate`.
 
 **Acceptance:** AC-10 (Rule nur bei `pr-templates.enabled: true` im Kontext; `rule-gates`-Eintrag
 vorhanden).
@@ -880,17 +878,17 @@ die zwei `based-on`-Pins (`hacs-release.md:4`, `sharkord-release.md:4`) auf
 `1-generic/<role>.md@<version>` (`config_audit._BASED_ON_RE`).
 **Depends on:** S5-T1 · **Parallel:** PG-S5-A (mit S5-T3, S5-T4)
 
-- [ ] Step 1: Test/Beleg **rot**: `python3 scripts/sync.py --validate` meldet nach der Body-Änderung
+- [x] Step 1: Test/Beleg **rot**: `python3 scripts/sync.py --validate` meldet nach der Body-Änderung
   ohne Versionsbump ein `frontmatter.*`/`based-on.stale`-Finding (Red-Beleg notieren, nicht committen).
-- [ ] Step 2: `git.md` PR-Zeile umschreiben: Rule nennen, `--body-file <pfad>` als einzigen Weg,
+- [x] Step 2: `git.md` PR-Zeile umschreiben: Rule nennen, `--body-file <pfad>` als einzigen Weg,
   `Closes #n`-Pflicht, kein Heredoc; `version:` bumpen.
-- [ ] Step 3: `release.md` Release-PR-Abschnitt analog umschreiben; `version:` bumpen.
-- [ ] Step 4: Die zwei `agents/2-platform/*-release.md`-Pins auf die neue Version ziehen (nur die
+- [x] Step 3: `release.md` Release-PR-Abschnitt analog umschreiben; `version:` bumpen.
+- [x] Step 4: Die zwei `agents/2-platform/*-release.md`-Pins auf die neue Version ziehen (nur die
   `based-on`-Zeile, kein weiterer Inhalt).
-- [ ] Step 5: `python3 scripts/sync.py --validate` rc 0 (keine `based-on.stale`-Findings);
+- [x] Step 5: `python3 scripts/sync.py --validate` rc 0 (keine `based-on.stale`-Findings);
   `python3 -m pytest tests/test_config_audit.py tests/test_agent_frontmatter*.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün.
-- [ ] Step 6: Commit `docs: route pr bodies through the pr template rule`.
+- [x] Step 6: Commit `docs: route pr bodies through the pr template rule`.
 
 **Acceptance:** AC-10 (`git.md` verweist auf die Rule; kein freier Body mehr), plus Pin-Konsistenz
 (`based-on` zeigt auf die tatsächlich veröffentlichte Version).
@@ -908,13 +906,13 @@ Plattformbezug; Gegenrichtung „adopt framework version" bei unverändertem Ove
 (Nutzerbestätigung), `#548` als Themenquelle (F-4, Verweis statt eigenem RFC).
 **Depends on:** S4-T2 · **Parallel:** PG-S5-A (mit S5-T2, S5-T4)
 
-- [ ] Step 1: Abschnitt schreiben; Aufbau und Ton an §7 ausrichten, keine neuen Werkzeuge erfinden.
-- [ ] Step 2: Pflichtschritte als nummerierte Liste mit den exakten Flag-Namen aus IC-05.
-- [ ] Step 3: Verweis auf `#548` (Themenquelle) und auf `docs/guides/features/pr-templates.md`
+- [x] Step 1: Abschnitt schreiben; Aufbau und Ton an §7 ausrichten, keine neuen Werkzeuge erfinden.
+- [x] Step 2: Pflichtschritte als nummerierte Liste mit den exakten Flag-Namen aus IC-05.
+- [x] Step 3: Verweis auf `#548` (Themenquelle) und auf `docs/guides/features/pr-templates.md`
   (folgt in S6-T1) als Detailquelle eintragen.
-- [ ] Step 4: `version:` bumpen; `python3 scripts/sync.py --validate` rc 0
+- [x] Step 4: `version:` bumpen; `python3 scripts/sync.py --validate` rc 0
   (`context.*`-Budgets unverändert grün).
-- [ ] Step 5: Commit `docs: let the manager propose pr template upstream`.
+- [x] Step 5: Commit `docs: let the manager propose pr template upstream`.
 
 **Acceptance:** AC-16 (Manager-Template enthält den Abschnitt inkl. Nutzerbestätigung und
 Variablisierung).
@@ -927,12 +925,12 @@ Labels erweitert, je mit einer Zeile „wann"; `version:` bumpen.
 **Consumes:** Manager-Abschnitt aus S5-T3 (dortige Scope-Tabelle als Semantik-Quelle).
 **Depends on:** S5-T1 · **Parallel:** PG-S5-A (mit S5-T2, S5-T3)
 
-- [ ] Step 1: Label-Tabelle ergänzen (`new-pr-template`, `new-platform-pr-template`) und
+- [x] Step 1: Label-Tabelle ergänzen (`new-pr-template`, `new-platform-pr-template`) und
   `ISSUE_TYPE`-Enum-Zeile erweitern; die bestehende Zeilenform unverändert lassen.
-- [ ] Step 2: `version:` bumpen.
-- [ ] Step 3: `python3 scripts/sync.py --validate` rc 0; `python3 scripts/consistency-check.py`
+- [x] Step 2: `version:` bumpen.
+- [x] Step 3: `python3 scripts/sync.py --validate` rc 0; `python3 scripts/consistency-check.py`
   ohne neues Finding (Label-/Template-Konsistenz).
-- [ ] Step 4: Commit `docs: add pr template feedback labels`.
+- [x] Step 4: Commit `docs: add pr template feedback labels`.
 
 **Acceptance:** AC-16 (`ISSUE_TYPE`-Enum und Label-Tabelle kennen beide Labels).
 
@@ -948,35 +946,35 @@ Index-Erklärung (Q1), den drei Flags, den sieben Finding-IDs und einer Fehlerbe
 `docs/guides/features/consistency-check.md` als Form-Vorbild.
 **Depends on:** S4-T2 · **Parallel:** PG-S6-A (mit S6-T2, S6-T3)
 
-- [ ] Step 1: Guide schreiben (Deutsch, Fachbegriffe englisch); Beispielkonfiguration wortgleich zum
+- [x] Step 1: Guide schreiben (Deutsch, Fachbegriffe englisch); Beispielkonfiguration wortgleich zum
   Schema, keine erfundenen Flags.
-- [ ] Step 2: Fehlerbehebungs-Sektion aus den sieben Finding-IDs plus
+- [x] Step 2: Fehlerbehebungs-Sektion aus den sieben Finding-IDs plus
   `pr-templates.unknown-host`-Warnung aufbauen, je Finding Ursache und Abhilfe.
-- [ ] Step 3: `docs/INDEX.md` um die zwei Zeilen ergänzen, Abschnittszähler nachziehen.
-- [ ] Step 4: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → keine
+- [x] Step 3: `docs/INDEX.md` um die zwei Zeilen ergänzen, Abschnittszähler nachziehen.
+- [x] Step 4: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → keine
   `doc-index.missing-entry`-Findings für `docs/plans/` und `docs/guides/features/`.
-- [ ] Step 5: Commit `docs: add pr templates feature guide`.
+- [x] Step 5: Commit `docs: add pr templates feature guide`.
 
 **Acceptance:** AC-17 (Doku vorhanden und im Index erreichbar), AC-07/AC-15 (dokumentierte
 Flags stimmen mit dem Code überein).
 
-### Task S6-T2: Szenario `88-pr-templates` (IC-11, AC-17)
+### Task S6-T2: Szenario `115-pr-templates` (IC-11, AC-17)
 
 **Files:** Modify `tests/scenarios/registry.md`
-**Interfaces:** IC-11. **Produces:** ein Eintrag `| 88 | 88-pr-templates | … |` (nächste freie Nummer
-nach 87, `registry.md:200-208`) mit ≥ 6 Asserts: (1) Default aus → keine Datei, kein Index;
+**Interfaces:** IC-11. **Produces:** ein Eintrag `| 115 | 115-pr-templates | … |` (nächste freie Nummer
+nach 114, `registry.md`) mit ≥ 6 Asserts: (1) Default aus → keine Datei, kein Index;
 (2) `scaffold` schreibt `default`; (3) Named-Template entsteht; (4) Projekt-Override gewinnt;
 (5) Divergenz erzeugt Backup + Warnung; (6) `--create-pr-template` überschreibt nie; (7) unbekannter
 Host → Warnung, Exit 0. **Consumes:** Verhalten aus S1–S4, `registry.md`-Format der Nachbarszenarien.
 **Depends on:** S5-T4 · **Parallel:** PG-S6-A (mit S6-T1, S6-T3)
 
-- [ ] Step 1: Szenario im Format der bestehenden Einträge anlegen; Nummer 88 gegen die Tabelle prüfen
-  (87 ist vergeben).
-- [ ] Step 2: Die sieben Asserts als prüfbare Aussagen formulieren (Erwartung + Prüfkommando je
+- [x] Step 1: Szenario im Format der bestehenden Einträge anlegen; Nummer 115 gegen die Tabelle prüfen
+  (114 ist die höchste vergebene, 88 ist `88-release-checklist-off`).
+- [x] Step 2: Die sieben Asserts als prüfbare Aussagen formulieren (Erwartung + Prüfkommando je
   Assert), damit der Lauf nicht interpretiert werden muss.
-- [ ] Step 3: `python3 scripts/consistency-check.py` → rc 0 bzw. unveränderte Findings; Szenario-Zeile
+- [x] Step 3: `python3 scripts/consistency-check.py` → rc 0 bzw. unveränderte Findings; Szenario-Zeile
   wird von den Szenario-Checks erkannt.
-- [ ] Step 4: Commit `test: register the pr templates scenario`.
+- [x] Step 4: Commit `test: register the pr templates scenario`.
 
 **Acceptance:** AC-17 (Szenario mit ≥ 6 Asserts, `consistency-check.py` grün).
 
@@ -991,12 +989,12 @@ drei Schichten, Default aus, Sidecar-Index, neue Flags, Rule) plus ausdrücklich
 Dateien, `crossrefs.py`).
 **Depends on:** S5-T1 · **Parallel:** PG-S6-A (mit S6-T1, S6-T2)
 
-- [ ] Step 1: Eintrag schreiben; Stil der Nachbareinträge übernehmen, Issue `#957` und Spec-`spec-id`
+- [x] Step 1: Eintrag schreiben; Stil der Nachbareinträge übernehmen, Issue `#957` und Spec-`spec-id`
   nennen.
-- [ ] Step 2: Den `2.1.0`-Absatz als eigenen Unterpunkt formulieren (keine Formulierung „seit 2.1.0").
-- [ ] Step 3: `python3 scripts/consistency-check.py` → kein `changelog.*`-Finding für die neuen
+- [x] Step 2: Den `2.1.0`-Absatz als eigenen Unterpunkt formulieren (keine Formulierung „seit 2.1.0").
+- [x] Step 3: `python3 scripts/consistency-check.py` → kein `changelog.*`-Finding für die neuen
   Dateien.
-- [ ] Step 4: Commit `docs: changelog entry for pr templates`.
+- [x] Step 4: Commit `docs: changelog entry for pr templates`.
 
 **Acceptance:** AC-11 (Release-Notiz benennt den Fail-fast-Flip und die Registrierungspflicht).
 
@@ -1007,24 +1005,24 @@ Dateien, `crossrefs.py`).
 **Consumes:** alle Tasks S1–S6.
 **Depends on:** S6-T1, S6-T2, S6-T3 · **Parallel:** —
 
-- [ ] Step 1: `python3 scripts/rebaseline.py --check-only --reason "pr templates"` laufen lassen und
+- [x] Step 1: `python3 scripts/rebaseline.py --check-only --reason "pr templates"` laufen lassen und
   die erwartete Änderungsmenge prüfen: genau die vier `standalone/agents/*` und die vier
   `slimming-golden/*` plus Hash-Capture; jede weitere Datei ist ein Befund und wird vor dem
   Schreiben erklärt oder zurückgenommen.
-- [ ] Step 2: Re-Render ausführen (`--render-standalone`), dann Rebaseline im Schreibmodus mit
+- [x] Step 2: Re-Render ausführen (`--render-standalone`), dann Rebaseline im Schreibmodus mit
   Begründung und expliziten `--expect`-Pfaden für die acht Dateien.
-- [ ] Step 3: Gesamtverifikation: `python3 -m pytest -q --basetemp=/var/tmp/agent-meta-pytest`;
+- [x] Step 3: Gesamtverifikation: `python3 -m pytest -q --basetemp=/var/tmp/agent-meta-pytest`;
   `python3 scripts/sync.py --validate` rc 0; `python3 scripts/sync.py --check` rc 0 (0 Aktionen ohne
   `pr-templates`-Block); `python3 scripts/consistency-check.py` rc 0 bzw. ausschließlich der
   dokumentierte P-1-Befund; `python3 scripts/doc-index-check.py --index docs/INDEX.md` ohne neue
   Findings; `python3 -m pytest tests/test_provider_agnostic_dispatch.py
   tests/test_ac01_render_identity.py -q --basetemp=/var/tmp/agent-meta-pytest` grün.
-- [ ] Step 4: AC-01-Gegenprobe dokumentieren: `git diff --stat -- .github` ist leer, kein
+- [x] Step 4: AC-01-Gegenprobe dokumentieren: `git diff --stat -- .github` ist leer, kein
   `.meta-config/pr-template-index.json` entstanden, AC-01-Harness ohne Diff (Ausführung durch den
   Orchestrator/`git`, der Planer führt kein Git aus).
-- [ ] Step 5: Python-3.11-Beleg (AC-19): Testlauf auf der CI-Matrix bzw. lokal gegen 3.11; kein
+- [x] Step 5: Python-3.11-Beleg (AC-19): Testlauf auf der CI-Matrix bzw. lokal gegen 3.11; kein
   Import außerhalb Stdlib + PyYAML (`grep` über die neuen Module auf `^import`/`^from`).
-- [ ] Step 6: Plan-Status auf `IN PROGRESS` bzw. `complete` setzen; Commit
+- [x] Step 6: Plan-Status auf `IN PROGRESS` bzw. `complete` setzen; Commit
   `chore: rebaseline generated agents for pr templates`.
 
 **Acceptance:** AC-01 (byte-identischer Default, belegt), AC-17 (Gesamtlauf grün inkl. Szenario),
@@ -1057,7 +1055,7 @@ Grundlauf je Scheibe (alle sechs):
 ## Risiken
 
 - **R-1 Doppelbau neben `issue_conventions.py` (Host, Ownership, Modi, Drift).** Das ist das
-  Kernrisiko der Spec (§3.6, R6) und der Grund für Gate 2. Minderung: F-1 = (b) als Arbeitsannahme,
+  Kernrisiko der Spec (§3.6, R6) und der Grund für Gate 2. Minderung: F-1 = (b) entschieden (2026-12-16),
   Wiederverwendung von `select_adapter`, `ISSUE_TEMPLATE_MODES`, `_carries_marker`; AC-20 als
   **Test** (S1-T1: genau eine PR-Pfad-Map, keine `config/pr-template-hosts.yaml`); der Grep-Guard
   schlägt fehl, sobald eine zweite Wahrheit entsteht. Restrisiko: `issue_conventions.py` wächst über
@@ -1114,27 +1112,28 @@ Grundlauf je Scheibe (alle sechs):
 
 ## Offene Punkte
 
-1. **F-1 — Konsolidierung (Gate 2, blockiert S1-T1).** Arbeitsannahme **(b)**. Bei **(a)** ist AC-20
+1. **F-1 — Konsolidierung (Gate 2): entschieden (2026-12-16) = Option (b).** Bei **(a)** ist AC-20
    nicht erfüllbar (zweite Pfad-Quelle) → Spec-Änderung nötig; bei **(c)** wandern S1-T1/S1-T2/S1-T3/
    S3-T1/S3-T2 nach `scripts/lib/pr_templates.py` (+1 Modul, +1 Refactor-Task), die bedingte 26. Datei
    der Spec wird real.
-2. **F-2 — eigener Index vs. D11 (Gate 3, blockiert S3-T2).** Arbeitsannahme: eigener Sidecar
-   `.meta-config/pr-template-index.json` (Entscheidung 32 Q1). Bei „gemeinsamer Store" werden S3-T2
-   und S4-T1 umgebaut und `generated_file_drift.py` bekommt eine echte Registrierung statt eines
-   Kommentars.
-3. **F-3 — MVP-Schnitt (im Plan entschieden).** `default`, `bugfix`, `release` (als
+2. **F-2 — eigener Index vs. D11 (Gate 3): entschieden (2026-12-16) = zwei getrennte Sidecars.** Eigener
+   Sidecar `.meta-config/pr-template-index.json` (Entscheidung 32 Q1); `generated-file-hashes.json`
+   (D11/#1188) bleibt für die Issue-Familie unverändert, gemeinsame Schreib-API. Der Fall „gemeinsamer
+   Store" (S3-T2/S4-T1 umgebaut, `generated_file_drift.py` mit echter Registrierung) ist damit
+   ausgeschlossen.
+3. **F-3 — MVP-Schnitt (im Plan entschieden, 2026-12-16).** `default`, `bugfix`, `release` (als
    `release.hacs.md`, einzige im Repo belegte Distribution); `docs` ist Phase 1 und **nicht** Teil der
    26 Dateien. Ein weiteres Template ist danach eine Datei, keine Code-Änderung.
-4. **F-4 — Rückmeldeweg ins Framework (im Plan entschieden).** `#548` wird als Themenquelle
+4. **F-4 — Rückmeldeweg ins Framework (im Plan entschieden, 2026-12-16).** `#548` wird als Themenquelle
    verlinkt (S5-T3), kein eigener RFC, keine neue Issue-Art.
-5. **F-5 — Ablageort der Framework-Quellen (#1186).** Arbeitsannahme `pr-templates/` an der
+5. **F-5 — Ablageort der Framework-Quellen (#1186): entschieden (2026-12-16) = `pr-templates/`.** An der
    Repo-Wurzel (Spec §3.1), umschaltbar über **eine** Konstante `PR_TEMPLATE_SOURCE_ROOT`
    (S1-T1/S1-T4). Am 2026-12-14 geprüft: die 23 Artefakt-Klassen
    (`config/artifact-locations-presets.yaml`, `scripts/lib/artifact_locations.py`) regeln
    `docs/`-Artefakte und enthalten **keine** Klasse für Framework-Template-Quellen; der Framework-
    Präzedenzfall `templates/docs/RELEASE_PROCESS.<distribution>.md` spricht für
-   `templates/pr-templates/` — die Entscheidung ist ein Ein-Wort-Wechsel plus drei Dateipfade
-   (S1-T4), kein Umbau.
+   `templates/pr-templates/` — die Entscheidung fiel auf die kleinste konforme Wahl `pr-templates/`
+   (Ein-Wort-Wechsel plus drei Dateipfade, S1-T4), kein Umbau.
 6. **P-1 — erwarteter Consistency-Befund bis Gate 1.** `spec_plan_approval_marker` (ERROR) und
    `doc-index.missing-entry` für die neue Plandatei, solange Spec/Plan nicht `APPROVED` sind bzw. die
    Index-Zeile (B-2) fehlt. Beide sind Gate-Artefakte, keine Defekte; sie verschwinden mit Gate 1 und
@@ -1168,7 +1167,7 @@ Grundlauf je Scheibe (alle sechs):
 | AC-14 | IC-03, IC-09 | S1-T1, S3-T3, S4-T1 | Capability-Gate + `pr-templates.unknown-host` (Warning), kein Schreiben, Exit 0; Finding spiegelt den Fall |
 | AC-15 | IC-05 | S3-T4, S4-T2, S4-T3 | Status-Tabelle (Schicht, Quelle, Version, Index-Status), Unified-Diff Override↔Framework |
 | AC-16 | IC-08 | S5-T3, S5-T4 | Manager-Abschnitt inkl. Nutzerbestätigung/Variablisierung; `ISSUE_TYPE`-Enum + Label-Tabelle |
-| AC-17 | IC-11 | S6-T1, S6-T2, S6-T4 | Guide im `docs/INDEX.md`; Szenario `88-pr-templates` mit sieben Asserts; `consistency-check.py` grün |
+| AC-17 | IC-11 | S6-T1, S6-T2, S6-T4 | Guide im `docs/INDEX.md`; Szenario `115-pr-templates` mit sieben Asserts; `consistency-check.py` grün |
 | AC-18 | IC-03, AC-18 | S1-T1, S6-T4 | Registry-/Daten-Map-Ableitung, Grep-Guard gegen Host-Literale; `test_no_provider_literal_usage_in_lib` grün |
 | AC-19 | Quer | S6-T4 | Import-Audit der neuen Module (Stdlib + PyYAML), Lauf auf Python 3.11 |
 | AC-20 | §3.5, §3.6 | S1-T1 | Genau eine PR-Pfad-Map, keine `config/pr-template-hosts.yaml`, keine zweite Adapter-Liste; PR-/Issue-Ziele aus demselben Registry |

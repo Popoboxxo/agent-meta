@@ -331,3 +331,91 @@ def test_scoped_separator_without_multi_axis_is_silent():
     )
     assert warnings == ()
 
+
+
+# ── pr-templates section (Issue #957, IC-11, §3.3) ─────────────────────────
+
+PR_TEMPLATES_KEYS = frozenset(
+    {"enabled", "mode", "force", "default", "templates", "variables"}
+)
+PR_TEMPLATES_DOC_REF = "docs/guides/features/pr-templates.md"
+
+
+def _pr_section_schema() -> dict:
+    return _schema()["properties"]["pr-templates"]
+
+
+def _validate_pr_section(section: dict) -> None:
+    jsonschema.validate(_config(**{"pr-templates": section}), _schema())
+
+
+def test_pr_templates_section_is_closed_and_optional():
+    jsonschema.validate(_config(), _schema())
+    _validate_pr_section({"enabled": False})
+    with pytest.raises(jsonschema.ValidationError):
+        _validate_pr_section({"bogus": 1})
+    with pytest.raises(jsonschema.ValidationError):
+        _validate_pr_section({"enabled": False, "unknown": True})
+
+
+def test_pr_templates_section_accepts_valid_values():
+    _validate_pr_section({
+        "enabled": True,
+        "mode": "manage",
+        "force": True,
+        "default": "default",
+        "templates": ["default", "bugfix", "release"],
+        "variables": {"ticket_prefix": "PROJ"},
+    })
+    with pytest.raises(jsonschema.ValidationError):
+        _validate_pr_section({"mode": "auto"})
+
+
+def test_pr_templates_defaults_are_pinned():
+    props = _pr_section_schema()["properties"]
+    assert props["enabled"]["default"] is False
+    assert props["mode"]["default"] == "off"
+    assert props["force"]["default"] is False
+    assert props["default"]["default"] == "default"
+
+
+def test_pr_templates_mode_enum_matches_issue_template_modes():
+    from lib.issue_conventions import ISSUE_TEMPLATE_MODES
+
+    enum = _pr_section_schema()["properties"]["mode"]["enum"]
+    assert tuple(enum) == tuple(ISSUE_TEMPLATE_MODES)
+
+
+def test_pr_templates_templates_and_variables_shapes():
+    _validate_pr_section({"templates": ["default", "bugfix"]})
+    with pytest.raises(jsonschema.ValidationError):
+        _validate_pr_section({"templates": ["default", "default"]})
+    with pytest.raises(jsonschema.ValidationError):
+        _validate_pr_section({"templates": "default"})
+    _validate_pr_section({"variables": {"ticket_prefix": "PROJ"}})
+    with pytest.raises(jsonschema.ValidationError):
+        _validate_pr_section({"variables": {"ticket_prefix": 42}})
+
+
+@pytest.mark.parametrize("example", EXAMPLE_FILES, ids=lambda p: p.parent.parent.name)
+def test_examples_contain_pr_templates_section(example):
+    text = example.read_text(encoding="utf-8")
+    data = yaml_safe_load(text)
+    assert isinstance(data, dict), example
+    assert "pr-templates" in data, f"{example}: pr-templates section missing"
+    section = data["pr-templates"]
+    assert isinstance(section, dict), example
+    assert set(section) <= PR_TEMPLATES_KEYS
+    assert section["enabled"] is False
+    assert section["mode"] == "off"
+    assert section["default"] == "default"
+    assert section["templates"] == ["default", "bugfix", "release"]
+    assert "ticket_prefix" in (section.get("variables") or {})
+    _validate_pr_section(section)
+    assert PR_TEMPLATES_DOC_REF in text, f"{example}: doc reference missing"
+
+
+def test_examples_carry_identical_pr_templates_section():
+    sections = [yaml_safe_load(p.read_text(encoding="utf-8"))["pr-templates"]
+                for p in EXAMPLE_FILES]
+    assert sections[0] == sections[1]

@@ -1,6 +1,6 @@
 ---
 name: template-release
-version: "1.13.4"
+version: "1.14.0"
 description: "Manage versioning, changelogs, build processes and GitHub releases."
 reference_standards:
   - "SemVer 2.0.0"
@@ -95,6 +95,8 @@ Check before every release:
 3. `git` agent: commit + tag + push
 4. Create GitHub release with the CHANGELOG section
 5. Optional: attach build artifact
+
+For any release pull request, the body follows Rule `pr-template`: read the effective PR template, fill every section, keep the checkboxes, link the issue with `Closes #n`, and pass the body via `--body-file <path>` — never a heredoc.
 
 ## 5. Return
 

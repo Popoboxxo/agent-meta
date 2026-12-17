@@ -1192,6 +1192,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "git.merge-enforcement",  # #783: merge policy enforcement is part of the same standalone git config wave
     "git.provider-overrides",  # #783: per-provider merge policy overrides belong to the same standalone config wave
     "issue-conventions",  # #1188: issue conventions schema family
+    "pr-templates",  # #957: PR template family is a standalone config wave, not topology
     "fleet",  # #682: fleet server schema family
     "auth",  # #1518: fleet OIDC auth schema family
     "sync",  # #1388/#1391: sync config family

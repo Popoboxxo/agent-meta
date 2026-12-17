@@ -5844,8 +5844,8 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # compact-golden unchanged (template-auditor is not one of the 58 goldens).
 # Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "ecabd11b59a527ba3b0705c6b95fc79fad44ab3f998510aa7aa2e13cd3c07fc3",
-    "slimming-golden": "be33f7c9a262ca2b0e21070a3ca8209fbde030082710ae0fcabfc66ea8ea7693",
+    "ac01-baseline": "09d3e594c4250261d4865284a844323dbe30187c464b4433623a38dcc1538a14",
+    "slimming-golden": "ff1477b83663bcb31a6f22ff6c548992702a910daf9a00346dd58ef3cb0f547c",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }
 

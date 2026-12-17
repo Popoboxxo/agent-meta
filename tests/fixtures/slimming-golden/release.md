@@ -1,6 +1,6 @@
 ---
 name: release
-version: 1.13.4
+version: 1.14.0
 description: Manage versioning, changelogs, build processes and GitHub releases.
 hint: Versioning, changelog, build artifact, create GitHub release
 prompt_mode: modern
@@ -12,7 +12,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/release.md@1.13.4
+generated-from: 1-generic/release.md@1.14.0
 model: claude-haiku-5-5
 ---
 
@@ -117,6 +117,8 @@ gh pr list --base main --search "merged:>YYYY-MM-DDTHH:MM:SSZ" --json number,tit
 3. `git` agent: commit + tag + push
 4. Create GitHub release with the CHANGELOG section
 5. Optional: attach build artifact
+
+For any release pull request, the body follows Rule `pr-template`: read the effective PR template, fill every section, keep the checkboxes, link the issue with `Closes #n`, and pass the body via `--body-file <path>` — never a heredoc.
 
 ## 5. Return
 

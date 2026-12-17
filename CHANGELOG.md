@@ -3,6 +3,32 @@
 ## [Unreleased]
 
 ### Added
+- **Opt-in PR-Templates (`pr-templates`, #957, `SPEC-PR-TEMPLATES-2026-10-11`).** New
+  `pr-templates` block in `.meta-config/project.yaml` (schema-mirrored in both example
+  configs, default off): a three-layer resolver (`project > platform > generic`) over
+  `pr-templates/1-generic/{default,bugfix,release.<distribution>}.md`,
+  `pr-templates/2-platform/<platform>-<variant>.md` and the project-owned override
+  `.meta-config/pr-templates/<name>.md`; sync stage 12a3 writes the rendered PR
+  templates under `.github/` with the PR ownership marker, in modes `off` / `scaffold` /
+  `manage` (+ `force`), with stale cleanup and fail-soft OS errors. Generated PR
+  templates are tracked in their own versioned sidecar
+  `.meta-config/pr-template-index.json` (Q1/F-2; `generated-file-hashes.json` stays
+  reserved for the issue family). New flags `--create-pr-template NAME` (never
+  overwrites), `--pr-template-status` and `--pr-template-diff NAME` (both read-only),
+  documented in `docs/api/cli-reference.md`. Consistency module
+  `scripts/lib/consistency/pr_templates.py` reports seven `pr-templates.*` findings
+  (`missing-required-section`, `unknown-placeholder`, `unknown-host`, `foreign-file`,
+  `diverged`, `frontmatter`, `index-missing`) only while `pr-templates.enabled` is true.
+  Rule `rules/1-generic/pr-template.md` is gated fail-closed on
+  `pr-templates.enabled` and referenced by the `git` and `release` agents; the
+  `agent-meta-manager` gained a PR-template proposal workflow and `meta-feedback` knows
+  the labels `new-pr-template` / `new-platform-pr-template`. Includes the user guide
+  `docs/guides/features/pr-templates.md` and scenario `115-pr-templates`.
+  - **Registration duty from 2.1.0:** starting with `2.1.0` an unresolved placeholder
+    aborts the sync (`_UNRESOLVED_PLACEHOLDER_GRACE_UNTIL`, `scripts/lib/variables.py`).
+    `PR_TEMPLATE_NAME`, `DOD_CHECKLIST_BLOCK` and `PR_VARS.<key>` are built-in;
+    project-defined variables used in a PR template must be registered under
+    `pr-templates.variables` (or the ordinary `variables:` block).
 - **Fähigkeit: Template-Konformität ist rotfähig und nachweisbar (#885).** Die Rubrik
   (`templates.rubric`) läuft gegen eine gemessene, nur schrumpfende Baseline statt
   `xfail(strict=False)`; `tests/test_consistency_runner_parity.py` verhindert, dass Check-Module

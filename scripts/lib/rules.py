@@ -103,6 +103,23 @@ def _rule_gate_satisfied(requires: str, config: dict | None,
         return bool(
             resolve_dod(config, agent_meta_root).get("root-cause-required", False)
         )
+    if requires == "pr-templates.enabled":
+        # Issue #957 (IC-07, AC-01): the rule is active only when the PR
+        # template family is switched on *and* its effective mode is not
+        # "off". The block is opt-in (schema default enabled: false, mode:
+        # off), so the default matrix stays byte-identical. Must stay
+        # decoupled from issue-conventions.enabled.
+        from .issue_conventions import ISSUE_TEMPLATE_MODES
+
+        pr_block = config.get("pr-templates")
+        if not isinstance(pr_block, dict) or pr_block.get("enabled") is not True:
+            return False
+        mode = pr_block.get("mode", "off")
+        return (
+            isinstance(mode, str)
+            and mode in ISSUE_TEMPLATE_MODES
+            and mode != "off"
+        )
     return False
 
 

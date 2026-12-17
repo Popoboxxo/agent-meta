@@ -14,7 +14,8 @@
 #   * auth.env is mandatory and can never be overridden by a project
 #
 # Behaviour is branched on capabilities, never on an adapter name:
-#   labels | scoped-labels | issue-labels | issue-forms | issue-templates
+#   labels | scoped-labels | issue-labels | issue-forms | issue-templates |
+#   pull-request-templates | merge-request-templates
 
 adapters:
   github:
@@ -60,6 +61,7 @@ adapters:
       - labels
       - issue-labels
       - issue-forms
+      - pull-request-templates
 
   gitlab:
     kind: http
@@ -97,6 +99,7 @@ adapters:
       - labels
       - scoped-labels
       - issue-templates
+      - merge-request-templates
 
   # Covers Forgejo / Codeberg — the alias below is data, not a code branch (K-3).
   gitea:

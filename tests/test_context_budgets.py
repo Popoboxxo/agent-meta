@@ -445,16 +445,23 @@ _PROVIDERS = ALL_PROVIDERS
 # Only Opencode/harness-roster crossed its 4 KB tolerance (633293 -> 637602,
 # measured with `scripts/measure_context_repin.py`); every other reported
 # deviation stayed within tolerance and is not re-pinned here.
+# RE-PIN (#957 pr templates, 2026-12-16): the agent templates gained the
+# pr-template rule references (git/release), the manager §7b PR-template
+# proposal workflow and the meta-feedback labels. Measured with
+# `scripts/measure_context_repin.py` (full and compact), not extrapolated; only
+# the always-loaded/harness-roster entries exceeding tolerance are re-pinned
+# (Claude, Codex, KimiCode, Mammouth, ZCode), every other reported deviation
+# stayed within tolerance and is not re-pinned here.
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 663496, "entry-file": 2573, "harness-roster": 634829, "orchestrator": 38349, "rules": 26094},
-    "Codex": {"always-loaded": 661473, "entry-file": 32683, "harness-roster": 628790, "orchestrator": 38286},
+    "Claude": {"always-loaded": 669347, "entry-file": 2573, "harness-roster": 640436, "orchestrator": 38349, "rules": 26094},
+    "Codex": {"always-loaded": 666049, "entry-file": 32683, "harness-roster": 634009, "orchestrator": 38286},
     "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 44385, "rules": 29955},
     "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 44256, "rules": 29674},
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 45766},
-    "KimiCode": {"always-loaded": 668721, "entry-file": 32696, "harness-roster": 636025, "orchestrator": 38898},
-    "Mammouth": {"always-loaded": 663891, "entry-file": 32693, "harness-roster": 631198, "orchestrator": 37269},
+    "KimiCode": {"always-loaded": 673299, "entry-file": 32696, "harness-roster": 641243, "orchestrator": 38898},
+    "Mammouth": {"always-loaded": 668486, "entry-file": 32693, "harness-roster": 636434, "orchestrator": 37269},
     "Opencode": {"always-loaded": 671998, "entry-file": 33615, "harness-roster": 637602, "orchestrator": 42744},
-    "ZCode": {"always-loaded": 666590, "entry-file": 33595, "harness-roster": 632995, "orchestrator": 37537},
+    "ZCode": {"always-loaded": 671164, "entry-file": 33595, "harness-roster": 638213, "orchestrator": 37537},
 }
 
 
@@ -805,16 +812,21 @@ def test_ac07_missing_ceiling_is_a_violation():
 # Opencode/always-loaded 636338 -> 640670 and Opencode/harness-roster
 # 630945 -> 635254 (`scripts/measure_context_repin.py --profile compact`);
 # every other reported deviation stays within tolerance.
+# RE-PIN (#957 pr templates, 2026-12-16): same agent-template growth as the
+# full profile (manager §7b, meta-feedback labels, git/release rule
+# references); measured with `scripts/measure_context_repin.py --profile
+# compact`. Only the always-loaded/harness-roster entries exceeding tolerance
+# are re-pinned (Claude, Codex, KimiCode, Mammouth, ZCode).
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 661068, "entry-file": 2523, "harness-roster": 632451, "orchestrator": 35959, "rules": 26094},
-    "Codex": {"always-loaded": 630780, "entry-file": 4467, "harness-roster": 626313, "orchestrator": 35797},
+    "Claude": {"always-loaded": 666919, "entry-file": 2523, "harness-roster": 638058, "orchestrator": 35959, "rules": 26094},
+    "Codex": {"always-loaded": 636022, "entry-file": 4467, "harness-roster": 631532, "orchestrator": 35797},
     "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 37982, "rules": 29955},
     "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 37851, "rules": 29674},
     "Gemini": {"always-loaded": 12008, "entry-file": 12008, "orchestrator": 39091},
-    "KimiCode": {"always-loaded": 638085, "entry-file": 4477, "harness-roster": 633608, "orchestrator": 36469},
-    "Mammouth": {"always-loaded": 633297, "entry-file": 4475, "harness-roster": 628822, "orchestrator": 34881},
+    "KimiCode": {"always-loaded": 643326, "entry-file": 4477, "harness-roster": 638826, "orchestrator": 36469},
+    "Mammouth": {"always-loaded": 638556, "entry-file": 4475, "harness-roster": 634058, "orchestrator": 34881},
     "Opencode": {"always-loaded": 640670, "entry-file": 5393, "harness-roster": 635254, "orchestrator": 40384},
-    "ZCode": {"always-loaded": 635954, "entry-file": 5380, "harness-roster": 630574, "orchestrator": 35104},
+    "ZCode": {"always-loaded": 641195, "entry-file": 5380, "harness-roster": 635792, "orchestrator": 35104},
 }
 
 COMPACT_BUDGET_CEILINGS: Dict[str, Dict[str, int]] = {

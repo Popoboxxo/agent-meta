@@ -69,6 +69,10 @@ def issue_template_rel_paths(agent_meta_root: Path, config: dict) -> list[str]:
     file names live in one place -- nothing here is hardcoded. Fail-soft: an
     unresolvable configuration yields no candidates instead of aborting the
     sync's drift stages.
+
+    Q1/F-2 (#957): PR templates are intentionally absent -- they are tracked
+    in their own sidecar index (``.meta-config/pr-template-index.json``),
+    never in this family's baseline.
     """
     try:
         targets = issue_template_targets(agent_meta_root, config or {})
@@ -726,6 +730,9 @@ def scan_generated_file_drift(
     # generated files too -- registered explicitly like the doc above. Only a
     # path that already has a stored hash is compared, so a handwritten
     # template the sync never owned is not reported.
+    # Q1/F-2 (#957): PR templates are deliberately NOT listed here. They have
+    # their own sidecar index (.meta-config/pr-template-index.json, IC-12);
+    # generated-file-hashes.json stays reserved for the issue family.
     for rel_path in issue_template_rel_paths(agent_meta_root, config):
         stored = stored_hashes.get(rel_path)
         if stored is None:
@@ -961,6 +968,8 @@ def capture_generated_file_hashes(
     # never blessed as generated. Ownership is IC-7: the marker decides, plus
     # an already-stored entry (a template that lost its marker must stay
     # detectable as drift instead of silently dropping out of the baseline).
+    # Q1/F-2 (#957): PR templates are deliberately NOT captured here; their
+    # drift baseline is the dedicated sidecar index (IC-12, PR writer stage).
     for rel_path in issue_template_rel_paths(agent_meta_root, config):
         candidate = project_root / rel_path
         if dry_run and dry_run_pending_removal(candidate):

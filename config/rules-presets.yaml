@@ -288,6 +288,13 @@ presets:
     delivery-contract:
       channel: skill
       skill-description: "Use when delivering a change end-to-end (implement → commit → push → PR → merge) — sequence, proof rule (red-before), hook integrity, merge preconditions."
+    # PR-Template rule (issue #957, IC-07): rides the PR-templates master
+    # switch (rule-gates: pr-templates.enabled, default off) so the default
+    # matrix gains nothing; channel: skill keeps only name + description in
+    # context when the switch is on (no always-on growth under the 32 KiB cap).
+    pr-template:
+      channel: skill
+      skill-description: "Use before gh pr create / glab mr create — read the effective PR template, fill every section, keep the checkboxes, link the issue with Closes #n, pass the body via --body-file (no heredoc)."
 
 # File-bound Rules (#1532): Rule-Stem -> Glob-Liste (projekt-relativ). Wird als
 # `paths:`-Frontmatter in die native Rule-Datei geschrieben, sobald der Provider
@@ -355,3 +362,8 @@ rule-gates:
   # with context.over-hard-cap. Fail-closed: off unless the workflow is on.
   delivery-contract:
     requires: spec-plan-workflow.enabled
+  # PR-Template rule (#957, IC-07): opt-in via the PR-templates master switch
+  # (schema default false). Fail-closed: absent/unknown values keep the rule
+  # out, so the default matrix is byte-identical (AC-01).
+  pr-template:
+    requires: pr-templates.enabled
