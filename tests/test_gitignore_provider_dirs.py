@@ -17,6 +17,7 @@ Covered cases:
 Run: python3 -m pytest tests/test_gitignore_provider_dirs.py -q
 """
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -27,6 +28,7 @@ _SCRIPTS_DIR = _REPO_ROOT / "scripts"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from lib.context import ensure_gitignore_entries  # noqa: E402
 from lib.gitignore import (  # noqa: E402
     collect_provider_roots,
     compute_base_gitignore_entries,
@@ -34,6 +36,7 @@ from lib.gitignore import (  # noqa: E402
     is_inside_provider_root,
     provider_root_dirs_for,
 )
+from lib.log import SyncLog  # noqa: E402
 from tests.conftest import ALL_PROVIDERS  # noqa: E402
 
 _PROVIDERS_CONFIG = _REPO_ROOT / "config" / "ai-providers.yaml"
@@ -201,16 +204,16 @@ def test_toggle_on_emits_provider_root_dirs_for_every_provider():
         list(ALL_PROVIDERS), provider_config, _toggle_on_cfg()
     )
     for root in (
-        ".claude/",
-        ".gemini/",
-        ".opencode/",
-        ".continue/",
-        ".github/copilot/",
-        ".mammouth/",
-        ".codex/",
-        ".agents/",
-        ".zcode/",
-        ".kimi-code/",
+        "/.claude/",
+        "/.gemini/",
+        "/.opencode/",
+        "/.continue/",
+        "/.github/copilot/",
+        "/.mammouth/",
+        "/.codex/",
+        "/.agents/",
+        "/.zcode/",
+        "/.kimi-code/",
     ):
         assert root in entries, f"missing provider root entry: {root}"
 
@@ -222,8 +225,9 @@ def test_toggle_on_copilot_ignores_only_copilot_subdir_not_github():
     entries = compute_base_gitignore_entries(
         ["Claude", "Copilot"], provider_config, _toggle_on_cfg()
     )
-    assert ".github/copilot/" in entries
+    assert "/.github/copilot/" in entries
     assert ".github/" not in entries
+    assert "/.github/" not in entries
 
 
 def test_toggle_on_codex_roots_include_agents_dir_but_never_rules():
@@ -247,6 +251,36 @@ def test_toggle_on_does_not_affect_repo_root_local_files():
     assert "CLAUDE.personal.md" in entries
     assert "sync.log" in entries
     assert ".mcp.json" in entries
+
+
+def test_e2e_anchored_whole_dir_exclude_matches_root_only(tmp_path):
+    """Real git semantics: `/.claude/` ignores the repo-root provider dir but
+    must NOT match a nested directory of the same name (e.g. under external/)."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    provider_config = _load_provider_config()
+    entries = compute_base_gitignore_entries(
+        ["Claude"], provider_config, _toggle_on_cfg()
+    )
+    assert "/.claude/" in entries
+    ensure_gitignore_entries(
+        tmp_path, SyncLog(), dry_run=False, exact_entries=entries
+    )
+    for rel in (
+        ".claude/agents/gen.md",
+        "external/vendor/.claude/agents/gen.md",
+    ):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x", encoding="utf-8")
+
+    def _ignored(rel: str) -> bool:
+        return subprocess.run(
+            ["git", "check-ignore", "-q", rel],
+            cwd=tmp_path, capture_output=True, check=False,
+        ).returncode == 0
+
+    assert _ignored(".claude/agents/gen.md")
+    assert not _ignored("external/vendor/.claude/agents/gen.md")
 
 
 def test_fallback_derivation_from_agents_dir():
@@ -332,7 +366,8 @@ def test_toggle_on_filters_provider_internal_local_entries():
     assert ".claude/settings.local.json" not in entries
     assert ".claude/agent-memory-local/" not in entries
     assert ".claude/pending-tasks.md" not in entries
-    assert ".claude/" in entries
+    assert "/.claude/" in entries
+    assert ".claude/" not in entries
 
 
 def test_toggle_on_filters_generated_dirs_inside_roots():
@@ -409,7 +444,8 @@ def test_toggle_on_exceptions_can_exclude_provider_root():
         ["Claude", "Gemini"], provider_config, cfg
     )
     assert ".claude/" not in entries
-    assert ".gemini/" in entries
+    assert "/.claude/" not in entries
+    assert "/.gemini/" in entries
 
 
 def test_exceptions_match_legacy_behavior_without_toggle():
@@ -434,7 +470,7 @@ def test_exception_on_sub_path_inside_ignored_root_is_redundant():
         exceptions=[".claude/settings.local.json"],
     )
     entries = compute_base_gitignore_entries(["Claude"], provider_config, cfg)
-    assert ".claude/" in entries
+    assert "/.claude/" in entries
     assert ".claude/settings.local.json" not in entries
 
 

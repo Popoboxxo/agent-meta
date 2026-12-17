@@ -10,8 +10,8 @@ config/ai-providers.yaml (`provider_root_dirs`, `agents_dir`,
 module (provider-agnostic policy).
 
 Toggle semantics (`gitignore.ignore-provider-dirs: true` in project.yaml):
-the managed block receives whole provider-root directory entries (`<root>/`)
-instead of the provider-internal sub-path allowlist. Entries inside an
+the managed block receives root-anchored whole provider-root directory entries
+(`/<root>/`) instead of the provider-internal sub-path allowlist. Entries inside an
 ignored provider root are redundant and filtered out. Repo-root files
 (sync.log, CLAUDE.personal.md, .mcp.json, opencode.json, top-level context
 files, ...) keep their per-category behavior.
@@ -377,7 +377,10 @@ def compute_base_gitignore_entries(
     # Whole provider-root directories (toggle mode only; exceptions respected —
     # e.g. `exceptions: [".claude/"]` keeps Claude's dirs committed). Roots with
     # keep paths emit a content-exclude (`/.claude/*`) + re-include negations
-    # instead of the whole-dir exclude (`.claude/`), so Git honors the keeps.
+    # instead of the whole-dir exclude (`/.claude/`), so Git honors the keeps.
+    # The whole-dir exclude is root-anchored (leading `/`) just like the
+    # content-exclude and negations, so a nested directory with the same name
+    # (e.g. `external/vendor/.claude/`) is not matched outside the repo root.
     for root in roots:
         if not _should_ignore(root, True):
             continue
@@ -386,7 +389,7 @@ def compute_base_gitignore_entries(
             for kp in keep_by_root[root]:
                 entries.extend(_keep_reinclude_entries(root, kp))
         else:
-            entries.append(root)
+            entries.append(f"/{root.lstrip('/')}")
 
     # Category "local" (default true): personal/machine-local files. Repo-root
     # files (CLAUDE.personal.md, sync.log, .mcp.json) survive toggle mode; only
