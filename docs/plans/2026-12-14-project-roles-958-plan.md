@@ -708,15 +708,15 @@ gelesen; `enabled: false` als dokumentierter Opt-out (D11).
 **Consumes:** finaler Kontrakt aus S1-T2/S3-T2; IC-11-Finding-Namen für den Fehlerabschnitt.
 **Depends on:** S4-T1 · **Parallel:** PG-S4-A (mit S4-T3)
 
-- [ ] Step 1: **rot** (Grep-Guard im Audit-Test): `commands/1-generic/add-project-role.md` enthält die
+- [x] Step 1: **rot** (Grep-Guard im Audit-Test): `commands/1-generic/add-project-role.md` enthält die
   Zeichenfolge „Sync will never overwrite it" nicht mehr.
-- [ ] Step 2: Override-Abschnitt auf die zweiteilige Deklaration umschreiben; bestehende Struktur und
+- [x] Step 2: Override-Abschnitt auf die zweiteilige Deklaration umschreiben; bestehende Struktur und
   Frontmatter des Commands unverändert lassen.
-- [ ] Step 3: Fehler-/Legacy-Abschnitt ergänzen — die zehn Finding-IDs aus IC-11 als Tabelle, plus
+- [x] Step 3: Fehler-/Legacy-Abschnitt ergänzen — die zehn Finding-IDs aus IC-11 als Tabelle, plus
   Hinweis auf die erwartete `roles:`-Enum-Warnung bei installiertem `jsonschema` (O9).
-- [ ] Step 4: `python3 scripts/consistency-check.py` läuft ohne neue Findings für
+- [x] Step 4: `python3 scripts/consistency-check.py` läuft ohne neue Findings für
   `commands/1-generic/`; `python3 scripts/doc-index-check.py --index docs/INDEX.md` unverändert.
-- [ ] Step 5: Commit `docs: correct project role command instructions`.
+- [x] Step 5: Commit `docs: correct project role command instructions`.
 
 **Acceptance:** AC-14 (Command-Anteil: Grep-Guard, Legacy-Hinweis, kein Override-Versprechen).
 

@@ -589,3 +589,27 @@ def test_project_role_doctor_seed_is_fixed_and_detector_no_longer_fires(
     assert [
         f for f in report.findings if f.issue_id == "project-role-not-generated"
     ] == []
+
+
+# ---------------------------------------------------------------------------
+# S4-T4 -- add-project-role command documentation (IC-9, F-25)
+# ---------------------------------------------------------------------------
+
+def test_add_project_role_command_has_no_false_override_promise():
+    command = _ROOT / "commands" / "1-generic" / "add-project-role.md"
+    text = command.read_text(encoding="utf-8")
+
+    assert "Sync will never overwrite it" not in text
+
+
+def test_add_project_role_command_documents_two_part_declaration_and_errors():
+    command = _ROOT / "commands" / "1-generic" / "add-project-role.md"
+    text = command.read_text(encoding="utf-8")
+
+    assert "project-roles:" in text
+    assert ".meta-config/agents/<role>.md" in text
+    assert "enabled: false" in text
+    assert ".claude/3-project/<role>.md" in text
+    assert "jsonschema" in text
+    for finding_id in _EXPECTED_IDS:
+        assert finding_id in text, finding_id
