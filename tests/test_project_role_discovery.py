@@ -249,3 +249,197 @@ def test_legacy_path_is_reported_but_not_read(project: Path):
     assert _kinds(issues) == ["legacy-path"]
     assert issues[0].role == "auditor"
     assert ".claude/3-project/auditor.md" in issues[0].detail
+
+
+# ---------------------------------------------------------------------------
+# Deklaration (IC-3, S1-T2)
+# ---------------------------------------------------------------------------
+
+_SCHEMA_PATH = _ROOT / "config" / "project-config.schema.json"
+
+
+def _schema() -> dict:
+    import json
+
+    with _SCHEMA_PATH.open(encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _config(**extra) -> dict:
+    base = {
+        "project": {"name": "t", "prefix": "t", "short": "t"},
+        "ai-providers": ["Claude"],
+    }
+    base.update(extra)
+    return base
+
+
+def _project_yaml(project: Path, text: str) -> Path:
+    return _write(project / ".meta-config" / "project.yaml", text)
+
+
+def test_schema_accepts_valid_project_role_entry():
+    jsonschema = pytest.importorskip("jsonschema")
+    config = _config(**{"project-roles": {
+        "auditor": {"short_desc": "audits one contract", "model": "balanced"},
+    }})
+    jsonschema.validate(config, _schema())
+
+
+@pytest.mark.parametrize("entry", [
+    {"short_desc": "x", "bogus": 1},
+    {"model": "balanced"},
+    {"short_desc": ""},
+    {"short_desc": "x", "enabled": "false"},
+])
+def test_schema_rejects_bad_project_role_entries(entry):
+    jsonschema = pytest.importorskip("jsonschema")
+    config = _config(**{"project-roles": {"auditor": entry}})
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(config, _schema())
+
+
+@pytest.mark.parametrize("key", ["Contract/Auditor", "Auditor", "auditor_x"])
+def test_schema_rejects_invalid_project_role_keys(key):
+    jsonschema = pytest.importorskip("jsonschema")
+    config = _config(**{"project-roles": {key: {"short_desc": "x"}}})
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(config, _schema())
+
+
+@pytest.mark.parametrize("template", ["/abs/p.md", "../x.md", "a\\b.md", "notes.txt"])
+def test_schema_rejects_escaping_template_paths(template):
+    jsonschema = pytest.importorskip("jsonschema")
+    config = _config(**{"project-roles": {
+        "auditor": {"short_desc": "x", "template": template},
+    }})
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(config, _schema())
+
+
+def test_load_project_roles_missing_project_yaml_is_empty(project: Path):
+    from lib.project_roles import load_project_roles
+
+    assert load_project_roles(project) == {}
+
+
+def test_load_project_roles_reads_the_block(project: Path):
+    from lib.project_roles import load_project_roles
+
+    _project_yaml(project, "project:\n  name: t\nproject-roles:\n  auditor:\n"
+                          "    short_desc: audit\n    model: balanced\n")
+    declared = load_project_roles(project)
+    assert declared == {"auditor": {"short_desc": "audit", "model": "balanced"}}
+
+
+def test_load_project_roles_rejects_non_mapping_block(project: Path):
+    from lib.io import SyncError
+    from lib.project_roles import load_project_roles
+
+    _project_yaml(project, "project:\n  name: t\nproject-roles:\n  - auditor\n")
+    with pytest.raises(SyncError):
+        load_project_roles(project)
+
+
+def test_load_project_roles_malformed_yaml_raises(project: Path):
+    from lib.io import SyncError
+    from lib.project_roles import load_project_roles
+
+    _project_yaml(project, "project-roles: [unclosed\n")
+    with pytest.raises(SyncError):
+        load_project_roles(project)
+
+
+def _template(project: Path, role: str, frontmatter_name: str | None = None) -> ProjectRoleTemplate:
+    path = _write(
+        project / ".meta-config" / "agents" / f"{role}.md",
+        _role_template(frontmatter_name or role),
+    )
+    return ProjectRoleTemplate(
+        path=path.resolve(),
+        role=role,
+        rel_source=f".meta-config/agents/{role}.md",
+        declared=True,
+    )
+
+
+def test_validate_project_roles_accepts_a_valid_entry(project: Path):
+    from lib.project_roles import validate_project_roles
+
+    declared = {"auditor": {"short_desc": "audit", "model": "balanced"}}
+    assert validate_project_roles(declared, [_template(project, "auditor")]) == []
+
+
+@pytest.mark.parametrize("key", ["Contract/Auditor", "Auditor"])
+def test_validate_project_roles_rejects_invalid_keys(key):
+    from lib.project_roles import validate_project_roles
+
+    issues = validate_project_roles({key: {"short_desc": "x"}}, [])
+    assert _kinds(issues) == ["invalid-name"]
+    assert issues[0].role == key
+
+
+def test_validate_project_roles_rejects_unknown_entry_key(project: Path):
+    from lib.io import SyncError
+    from lib.project_roles import validate_project_roles
+
+    declared = {"auditor": {"short_desc": "x", "bogus": 1}}
+    with pytest.raises(SyncError):
+        validate_project_roles(declared, [_template(project, "auditor")])
+
+
+def test_validate_project_roles_requires_short_desc(project: Path):
+    from lib.io import SyncError
+    from lib.project_roles import validate_project_roles
+
+    with pytest.raises(SyncError):
+        validate_project_roles({"auditor": {"model": "balanced"}},
+                               [_template(project, "auditor")])
+
+
+def test_validate_project_roles_rejects_non_bool_enabled(project: Path):
+    from lib.io import SyncError
+    from lib.project_roles import validate_project_roles
+
+    declared = {"auditor": {"short_desc": "x", "enabled": "false"}}
+    with pytest.raises(SyncError):
+        validate_project_roles(declared, [_template(project, "auditor")])
+
+
+@pytest.mark.parametrize("template", ["/abs/p.md", "../x.md", "sub\\x.md"])
+def test_validate_project_roles_rejects_escaping_template(template):
+    from lib.project_roles import validate_project_roles
+
+    declared = {"auditor": {"short_desc": "x", "template": template}}
+    issues = validate_project_roles(declared, [])
+    assert _kinds(issues) == ["path-escape"]
+    assert issues[0].role == "auditor"
+
+
+def test_validate_project_roles_template_missing(project: Path):
+    from lib.project_roles import validate_project_roles
+
+    issues = validate_project_roles({"auditor": {"short_desc": "x"}}, [])
+    assert _kinds(issues) == ["template-missing"]
+    assert issues[0].role == "auditor"
+    assert "auditor" in issues[0].detail and "project-roles" in issues[0].detail
+
+
+def test_validate_project_roles_metadata_missing(project: Path):
+    from lib.project_roles import validate_project_roles
+
+    issues = validate_project_roles({}, [_template(project, "auditor")])
+    assert _kinds(issues) == ["metadata-missing"]
+    assert issues[0].role == "auditor"
+    assert ".meta-config/agents/auditor.md" in issues[0].detail
+    assert "project-roles" in issues[0].detail
+
+
+def test_validate_project_roles_name_mismatch(project: Path):
+    from lib.project_roles import validate_project_roles
+
+    template = _template(project, "auditor", frontmatter_name="other")
+    issues = validate_project_roles({"auditor": {"short_desc": "x"}}, [template])
+    assert _kinds(issues) == ["name-mismatch"]
+    assert issues[0].role == "auditor"
+    assert "auditor" in issues[0].detail and "other" in issues[0].detail

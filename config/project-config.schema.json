@@ -1151,6 +1151,16 @@
       ],
       "default": "full"
     },
+    "project-roles": {
+      "type": "object",
+      "description": "Project-local roles (#958, IC-3): role → dispatch metadata. The template is a file under .meta-config/agents/<role>.md (or at template:). Project roles are a second role source, not a fourth override stage. The role key must not collide with a framework role stem.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/projectRole"
+      }
+    },
     "rules": {
       "type": "object",
       "description": "Rule options and project-owned rules keyed by rule name. An entry with text/source/path declares a project rule rendered as a managed artifact into every provider channel; any other entry overrides options of an existing rule (project > rules-preset > default).",
@@ -4618,6 +4628,31 @@
         { "required": ["source"] },
         { "required": ["path"] }
       ]
+    },
+    "projectRole": {
+      "type": "object",
+      "description": "Project-local role dispatch metadata (#958, IC-3). The template lives at .meta-config/agents/<role>.md or at the project-relative path in template:.",
+      "additionalProperties": false,
+      "required": ["short_desc"],
+      "properties": {
+        "model": {
+          "enum": ["nano", "fast", "balanced", "powerful", "max"]
+        },
+        "memory": { "type": "string" },
+        "permission_mode": { "type": "string" },
+        "workflow_tier": { "type": "string" },
+        "description": { "type": "string", "minLength": 1 },
+        "short_desc": { "type": "string", "minLength": 1 },
+        "enabled": { "type": "boolean", "default": true },
+        "template": {
+          "type": "string",
+          "description": "Project-relative .md path; default .meta-config/agents/<role>.md.",
+          "pattern": "^(?!/)(?!.*//)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}/).+\\.md$"
+        },
+        "routing": { "type": "object" },
+        "routing_patterns": { "type": "object" },
+        "handoff": { "type": "object" }
+      }
     },
     "ruleOptionsLegacy": {
       "type": "object",

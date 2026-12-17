@@ -707,7 +707,7 @@ def iter_project_role_templates(
     #    otherwise the rendered agent and the routing entry would diverge.
     kept: list[ProjectRoleTemplate] = []
     for template in templates:
-        name = _frontmatter_name(template.path)
+        name = project_role_frontmatter_name(template.path)
         if name is not None and name != template.role:
             issues.append(
                 ProjectRoleIssue(
@@ -771,7 +771,7 @@ def _contained_path(path: Path, root: Path) -> Path | None:
     return resolved
 
 
-def _frontmatter_name(path: Path) -> str | None:
+def project_role_frontmatter_name(path: Path) -> str | None:
     """Read the frontmatter ``name:`` of a template, or ``None`` when absent.
 
     Deliberately a local minimal reader: importing ``frontmatter`` here would
