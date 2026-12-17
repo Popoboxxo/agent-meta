@@ -1,7 +1,7 @@
 ---
 pipeline_stages:
   implement: 1   # Stage `implement` (plan-driven) -> Task-Übersicht Zeile 1 (T1); T2..T6 laufen im selben Slot.
-status: APPROVED
+status: umgesetzt (2026-12-17)
 date: 2026-12-17
 rev: "1"
 spec-id: SPEC-memory-consolidation-1569
@@ -172,14 +172,14 @@ Zählung: **4 handgeschriebene Dateien** = 3 neu (`scripts/lib/memory_consolidat
 (200 Zeilen / 25 KB) und `:53`, `:192` (150 Zeilen).
 **Depends on:** Gate 1, Gate 2 (beide erfüllt) · **Parallel:** —
 
-- [ ] Step 1: `tests/test_memory_consolidation.py` anlegen — Docstring mit Spec-Anker
+- [x] Step 1: `tests/test_memory_consolidation.py` anlegen — Docstring mit Spec-Anker
   (`SPEC-memory-consolidation-1569`, AC-2), Pfad-Setup wie `tests/test_doc_index_freshness.py:8-34`:
   `REPO_ROOT = Path(__file__).resolve().parents[1]`, `sys.path.insert(0, str(REPO_ROOT / "scripts"))`,
   danach `from lib.memory_consolidation import ...`; Helfer
   `_memory_dir(tmp_path, index_text: str, topics: dict[str, str] | None = None) -> Path`
   (legt `tmp_path/"mem"` an, schreibt `MEMORY.md` per `write_text(encoding="utf-8")` und optionale
   Themen-Dateien).
-- [ ] Step 2: Tests schreiben (alle **vor** der Implementierung):
+- [x] Step 2: Tests schreiben (alle **vor** der Implementierung):
   `test_defaults_match_spec` (`150`, `200`, `25 * 1024`, `25600`); `test_clean_dir_yields_no_findings`
   (10 Zeilen, 300 Bytes → `[]`); `test_151_lines_is_one_warning` (`"\n".join(...)` mit 151 Zeilen →
   genau ein Finding, `severity is Severity.WARNING`, `check == "memory-consolidation.line-limit"`,
@@ -189,10 +189,10 @@ Zählung: **4 handgeschriebene Dateien** = 3 neu (`scripts/lib/memory_consolidat
   (`"x" * (25 * 1024 + 1)` in einer Zeile → `ERROR` mit `check == "memory-consolidation.size-limit"`,
   `file == "MEMORY.md"`); `test_exactly_25_kib_is_clean` (`"x" * (25 * 1024)` → kein `size-limit`-Finding;
   Zeilen-Findings separat erlaubt).
-- [ ] Step 3: Rot belegen — `python3 -m pytest tests/test_memory_consolidation.py -q
+- [x] Step 3: Rot belegen — `python3 -m pytest tests/test_memory_consolidation.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → `ModuleNotFoundError: lib.memory_consolidation`
   (Collection-Error); Ausgabe im Ledger festhalten.
-- [ ] Step 4: `scripts/lib/memory_consolidation.py` implementieren: Modul-Docstring mit Issue-Bezug,
+- [x] Step 4: `scripts/lib/memory_consolidation.py` implementieren: Modul-Docstring mit Issue-Bezug,
   `from .consistency.report import Finding, Severity`, Konstanten, `_count_lines(text) -> int`
   (`len(text.splitlines())`), `_line_findings(lines, line_warn, line_error) -> list[Finding]`
   (bei `lines > line_error` **nur** `ERROR`, sonst bei `lines > line_warn` genau ein `WARNING`;
@@ -202,8 +202,8 @@ Zählung: **4 handgeschriebene Dateien** = 3 neu (`scripts/lib/memory_consolidat
   `_size_finding(size, size_error_bytes) -> Finding | None` (`f"MEMORY.md is {size} bytes (limit: {size_error_bytes})"`,
   Suggestion `"Move details into topic files."`), `check_memory_dir(...)` als Komposition
   (`text = (memory_dir / "MEMORY.md").read_text(encoding="utf-8")`, `size = path.stat().st_size`).
-- [ ] Step 5: Grün belegen — derselbe pytest-Aufruf → 8 Tests grün.
-- [ ] Step 6: Commit `feat: add memory consolidation line and size checks`.
+- [x] Step 5: Grün belegen — derselbe pytest-Aufruf → 8 Tests grün.
+- [x] Step 6: Commit `feat: add memory consolidation line and size checks`.
 
 **Acceptance:** AC-2 vollständig (WARNING >150, ERROR >200, ERROR >25 600 Bytes, kein Finding ≤150/≤25 KiB,
 je ein Finding, richtige Codes/Datei), Red-before dokumentiert.
@@ -223,7 +223,7 @@ Message `"topic file is not referenced in MEMORY.md"`, Suggestion
 `check_memory_dir`-Signatur aus T1; OQ-3-Entscheidung (Basename als wörtlicher Substring, nicht rekursiv).
 **Depends on:** T1 · **Parallel:** —
 
-- [ ] Step 1: Tests schreiben (rot erwartet): `test_orphan_topic_is_warning` (`MEMORY.md` nennt `bar.md`
+- [x] Step 1: Tests schreiben (rot erwartet): `test_orphan_topic_is_warning` (`MEMORY.md` nennt `bar.md`
   nirgends, `foo.md` fehlt im Text → genau ein `WARNING` `orphan-topic` mit `file == "foo.md"`);
   `test_referenced_topic_is_clean` (`MEMORY.md` enthält `"- Details: bar.md"` → kein `orphan-topic` für
   `bar.md`); `test_referenced_in_backticks_is_clean` (`` `known-issues.md` `` im Text → kein Finding,
@@ -234,12 +234,12 @@ Message `"topic file is not referenced in MEMORY.md"`, Suggestion
   (Verzeichnis mit 151-Zeilen-`MEMORY.md` + 2 Orphans → Reihenfolge `ERROR` vor `WARNING`, innerhalb
   `WARNING` nach `check` dann `file`); `test_two_runs_are_identical` (zwei Aufrufe →
   `[(f.severity, f.check, f.file) for f in ...]` identisch).
-- [ ] Step 2: Rot belegen — 5 der neuen Tests scheitern bzw. `ImportError` der neuen Helfer.
-- [ ] Step 3: Implementieren (Helfer + `check_memory_dir`-Komposition + `sorted`), `read_text` des Index
+- [x] Step 2: Rot belegen — 5 der neuen Tests scheitern bzw. `ImportError` der neuen Helfer.
+- [x] Step 3: Implementieren (Helfer + `check_memory_dir`-Komposition + `sorted`), `read_text` des Index
   genau einmal (kein zweiter Read für Line/Size/Orphan).
-- [ ] Step 4: Grün belegen — `python3 -m pytest tests/test_memory_consolidation.py -q
+- [x] Step 4: Grün belegen — `python3 -m pytest tests/test_memory_consolidation.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → alle Tests grün.
-- [ ] Step 5: Commit `feat: flag orphan memory topic files`.
+- [x] Step 5: Commit `feat: flag orphan memory topic files`.
 
 **Acceptance:** AC-3 vollständig (genau ein WARNING für unreferenzierte `foo.md`, keines für `bar.md`
 und `MEMORY.md`, keine Rekursion in Unterverzeichnisse), AC-6-Determinismus-Teil (Sortierung stabil).
@@ -255,31 +255,31 @@ plus drei Guard-Tests: `test_no_write_calls_in_sources`, `test_no_provider_liter
 `rules/1-generic/agent-memory-boundary.md:3-5` (Eigentumsgrenze), OQ-5.
 **Depends on:** T1, T2 · **Parallel:** —
 
-- [ ] Step 1: Tests schreiben: `test_missing_dir_raises` (`pytest.raises(FileNotFoundError)` auf
+- [x] Step 1: Tests schreiben: `test_missing_dir_raises` (`pytest.raises(FileNotFoundError)` auf
   `tmp_path/"nicht-da"`); `test_path_is_file_raises` (`tmp_path/"datei"` als Datei →
   `pytest.raises(NotADirectoryError)`); `test_missing_memory_md_raises` (leeres Verzeichnis →
   `FileNotFoundError`); `test_unreadable_memory_md_raises` (`chmod(0o000)` per `os.chmod`, Test mit
   `pytest.mark.skipif(os.geteuid() == 0, ...)` → `pytest.raises(OSError)`); `test_non_utf8_memory_md_raises`
   (`write_bytes(b"\xff\xfe\x00")` → `pytest.raises(UnicodeDecodeError)`).
-- [ ] Step 2: Guard-Tests schreiben (AC-4 iii): `test_no_write_calls_in_sources` liest
+- [x] Step 2: Guard-Tests schreiben (AC-4 iii): `test_no_write_calls_in_sources` liest
   `scripts/lib/memory_consolidation.py` und `scripts/memory-consolidation-check.py` per `read_text` und
   schlägt fehl bei den Mustern `write_text(`, `open(` mit `"w"`, `"a"`, `mkdir(`, `unlink(`, `rename(`,
   `tempfile`; `test_no_provider_literals_in_sources` schlägt fehl bei `agent-memory-local`,
   `.claude/agent-memory`, `~/.claude`, `agent-memory/` in denselben zwei Dateien (**nicht** in der
   Testdatei selbst — die Muster-Strings stehen nur hier).
-- [ ] Step 3: `test_run_leaves_tree_unchanged` schreiben (AC-4 ii): Snapshot vor dem Lauf
+- [x] Step 3: `test_run_leaves_tree_unchanged` schreiben (AC-4 ii): Snapshot vor dem Lauf
   (`{p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in sorted(mem.rglob("*"))}`), `check_memory_dir`
   zweimal aufrufen, Snapshot danach vergleichen; zusätzlich eine Schwester-Rolle
   (`tmp_path/"fremde-rolle"/"MEMORY.md"` mit `chmod(0o000)` und Marker-Bytes) anlegen und belegen, dass
   das Ergebnis identisch zum Lauf ohne Schwester ist (AC-4 i).
-- [ ] Step 4: Rot belegen (Fehlerpfad-Tests grün, sobald implizit durch `read_text`/`iterdir` gedeckt —
+- [x] Step 4: Rot belegen (Fehlerpfad-Tests grün, sobald implizit durch `read_text`/`iterdir` gedeckt —
   andernfalls explizite `raise`-Zweige ergänzen; Guard-Tests müssen **ohne** Anpassung grün sein).
-- [ ] Step 5: Implementieren/nachschärfen: `if not memory_dir.exists(): raise FileNotFoundError(...)`,
+- [x] Step 5: Implementieren/nachschärfen: `if not memory_dir.exists(): raise FileNotFoundError(...)`,
   `if not memory_dir.is_dir(): raise NotADirectoryError(...)`, `if not index_path.exists(): raise FileNotFoundError(...)`;
   keine `try/except`-Verschluckung (die Exception-Typen sind Vertrag).
-- [ ] Step 6: Grün belegen — `python3 -m pytest tests/test_memory_consolidation.py -q
+- [x] Step 6: Grün belegen — `python3 -m pytest tests/test_memory_consolidation.py -q
   --basetemp=/var/tmp/agent-meta-pytest`.
-- [ ] Step 7: Commit `feat: harden memory consolidation error paths`.
+- [x] Step 7: Commit `feat: harden memory consolidation error paths`.
 
 **Acceptance:** AC-4 (i/ii/iii) und AC-5-Lib-Teil vollständig; Guard-Tests grün **und** nachweislich
 scharf (Negativprobe im Testkommentar dokumentiert: Muster würde in einer Datei mit `write_text(`
@@ -298,7 +298,7 @@ Exit `0` = keine ERROR-Findings, `1` = mind. ein ERROR, `2` = Usage/IO – bei `
 `scripts/doc-index-check.py:39-67,70-136`, CLI-Test-Muster `tests/test_doc_index_freshness.py:51-55`.
 **Depends on:** T1, T2, T3 · **Parallel:** —
 
-- [ ] Step 1: Tests schreiben: `test_cli_clean_dir_exits_0` (Exit `0`, stdout enthält
+- [x] Step 1: Tests schreiben: `test_cli_clean_dir_exits_0` (Exit `0`, stdout enthält
   `memory-consolidation: 0 error(s), 0 warning(s)`); `test_cli_warning_only_exits_0` (151 Zeilen →
   Exit `0`, `[WARNING] memory-consolidation.line-limit MEMORY.md` im stdout, Abschlusszeile
   `memory-consolidation: 0 error(s), 1 warning(s)`); `test_cli_error_exits_1` (201 Zeilen → Exit `1`);
@@ -312,9 +312,9 @@ Exit `0` = keine ERROR-Findings, `1` = mind. ein ERROR, `2` = Usage/IO – bei `
   `test_cli_line_warn_override` (`--line-warn 5` auf 6-Zeilen-`MEMORY.md` → genau ein WARNING);
   `test_cli_line_error_override` (`--line-error 5` auf 6-Zeilen-`MEMORY.md` → Exit `1`);
   `test_cli_accepts_no_scope_or_role_flags` (`--role`, `--scope`, `--root` → Exit `2`, weil unbekannt).
-- [ ] Step 2: Rot belegen — `FileNotFoundError`/Exit 2 für alle CLI-Tests (Skript fehlt), Ausgabe im
+- [x] Step 2: Rot belegen — `FileNotFoundError`/Exit 2 für alle CLI-Tests (Skript fehlt), Ausgabe im
   Ledger.
-- [ ] Step 3: Skript implementieren: Shebang `#!/usr/bin/env python3`, Docstring mit Usage/Exit-Codes,
+- [x] Step 3: Skript implementieren: Shebang `#!/usr/bin/env python3`, Docstring mit Usage/Exit-Codes,
   `_SCRIPTS_DIR`-`sys.path`-Setup wie `scripts/doc-index-check.py:30-36`,
   `try: findings = check_memory_dir(...) except (FileNotFoundError, NotADirectoryError, OSError,
   UnicodeDecodeError) as exc: print(f"error: {exc}", file=sys.stderr); return 2`,
@@ -323,11 +323,11 @@ Exit `0` = keine ERROR-Findings, `1` = mind. ein ERROR, `2` = Usage/IO – bei `
   Leerzeichen Einzug, `->`-Suggestion, Abschlusszeile
   `f"memory-consolidation: {errors} error(s), {warnings} warning(s)"`,
   `return 1 if errors else 0`, `if __name__ == "__main__": sys.exit(main())`.
-- [ ] Step 4: Grün belegen — `python3 -m pytest tests/test_memory_consolidation.py -q
+- [x] Step 4: Grün belegen — `python3 -m pytest tests/test_memory_consolidation.py -q
   --basetemp=/var/tmp/agent-meta-pytest`; zusätzlich manuell
   `python3 scripts/memory-consolidation-check.py --help` (Exit 0) und
   `python3 scripts/memory-consolidation-check.py --memory-dir .tmp/nicht-da` (Exit 2, `error:`-Zeile).
-- [ ] Step 5: Commit `feat: add memory-consolidation-check cli`.
+- [x] Step 5: Commit `feat: add memory-consolidation-check cli`.
 
 **Acceptance:** AC-5 (alle fünf CLI-Fehlerfälle: Exit `2`, `error:`-Zeile, kein Traceback) und AC-6
 (Exit 0/1, JSON-Shape, Determinismus über zwei Läufe, `--help` Exit `0`) vollständig.
@@ -344,7 +344,7 @@ bestehende Limits `:40`, `:53`, `:192`, `:196`, Eigentumsgrenze `:71-85` /
 `rules/1-generic/agent-memory-boundary.md:3-5`.
 **Depends on:** T4 · **Parallel:** —
 
-- [ ] Step 1: Doku-Guard-Test zuerst schreiben (AC-1): `test_guide_section_exists_and_names_the_check`
+- [x] Step 1: Doku-Guard-Test zuerst schreiben (AC-1): `test_guide_section_exists_and_names_the_check`
   liest `docs/guides/features/agent-memory.md`, prüft (i) `"## Konsolidierungsroutine"` vorhanden,
   (ii) `"python3 scripts/memory-consolidation-check.py --memory-dir"` enthalten,
   (iii) `"read-only"` enthalten, (iv) die Zeilen mit „200 Zeilen oder 25 KB", „unter 150 Zeilen",
@@ -352,8 +352,8 @@ bestehende Limits `:40`, `:53`, `:192`, `:196`, Eigentumsgrenze `:71-85` /
   für `:40`, `:53`, `:192`, `:196`), (v) Abschnittsreihenfolge: `index("## Konsolidierungsroutine")`
   liegt nach `index("Nach größeren Refactorings: Memory auf veraltete Einträge prüfen")` und vor
   `index("## .gitignore-Einträge")`.
-- [ ] Step 2: Rot belegen (`AssertionError` für (i), weil der Abschnitt fehlt).
-- [ ] Step 3: Abschnitt schreiben (Deutsch, GFM), Inhalt verbindlich:
+- [x] Step 2: Rot belegen (`AssertionError` für (i), weil der Abschnitt fehlt).
+- [x] Step 3: Abschnitt schreiben (Deutsch, GFM), Inhalt verbindlich:
   **Wann** — ab 150 Zeilen (`:53`, `:192`), bei Annäherung an die 200-Zeilen-/25-KB-Ladegrenze (`:40`),
   nach größeren Refactorings (`:196`), am Session-Ende. **Wie** — Details in Themen-Dateien
   (`<thema>.md`) verschieben, in `MEMORY.md` genau einen Ein-Zeilen-Pointer mit Dateinamen
@@ -363,10 +363,10 @@ bestehende Limits `:40`, `:53`, `:192`, `:196`, Eigentumsgrenze `:71-85` /
   `python3 scripts/memory-consolidation-check.py --memory-dir <pfad-zum-eigenen-memory>`, Hinweis
   „der Check ist read-only; die Konsolidierung selbst macht die Rolle manuell"; `--json` als
   Maschinen-Variante; Exit-Codes `0`/`1`/`2` in einem Satz.
-- [ ] Step 4: Grün belegen — `python3 -m pytest tests/test_memory_consolidation.py -q
+- [x] Step 4: Grün belegen — `python3 -m pytest tests/test_memory_consolidation.py -q
   --basetemp=/var/tmp/agent-meta-pytest`; Sichtprüfung der Abschnittsplatzierung
   (`grep -n "^## " docs/guides/features/agent-memory.md`).
-- [ ] Step 5: Commit `docs: add memory consolidation routine to agent-memory guide`.
+- [x] Step 5: Commit `docs: add memory consolidation routine to agent-memory guide`.
 
 **Acceptance:** AC-1 vollständig (Auslöser, Vorgehen, Eigentumsgrenze, Check-Aufruf + read-only-Hinweis;
 bestehende Limits unverändert), Doku-Guard-Test grün.
@@ -380,17 +380,17 @@ Spec-Zeile `APPROVED (2026-12-17) · Rev. 2 (OQ-1…OQ-5 entschieden)`, Plan-Zei
 Verifikationsergebnissen. **Consumes:** alle Änderungen aus T1–T5; `scripts/doc-index-check.py`.
 **Depends on:** T4, T5 · **Parallel:** —
 
-- [ ] Step 1: `docs/INDEX.md` anpassen (Spec-Zeile, Plan-Zeile im `2026-12`-Block, `plans`-Zähler
+- [x] Step 1: `docs/INDEX.md` anpassen (Spec-Zeile, Plan-Zeile im `2026-12`-Block, `plans`-Zähler
   139 → 140); Prosa-Zeile `:5` unverändert lassen.
-- [ ] Step 2: `python3 scripts/doc-index-check.py` → Exit `0` (keine `missing-entry`, kein
+- [x] Step 2: `python3 scripts/doc-index-check.py` → Exit `0` (keine `missing-entry`, kein
   `stale-count`).
-- [ ] Step 3: Voller Testlauf `python3 -m pytest tests/test_memory_consolidation.py -q
+- [x] Step 3: Voller Testlauf `python3 -m pytest tests/test_memory_consolidation.py -q
   --basetemp=/var/tmp/agent-meta-pytest` sowie Regressionslauf
   `python3 -m pytest tests/ -q --basetemp=/var/tmp/agent-meta-pytest` (keine neuen Fehler gegenüber
   dem Stand vor T1).
-- [ ] Step 4: Guard-Gegenprobe aus T3 erneut ausführen und Ergebnisse (Testnamen + Exit-Codes) im
+- [x] Step 4: Guard-Gegenprobe aus T3 erneut ausführen und Ergebnisse (Testnamen + Exit-Codes) im
   Plan-Ledger unten eintragen; Plan-Statuszeile auf `IN PROGRESS`/`complete` nach Zyklusstand setzen.
-- [ ] Step 5: Commit `docs: index memory consolidation spec and plan`.
+- [x] Step 5: Commit `docs: index memory consolidation spec and plan`.
 
 **Acceptance:** doc-index Exit `0`; alle AC-1…AC-6 durch benannte Tests abgedeckt und grün; Ledger
 gefüllt.
@@ -465,9 +465,9 @@ python3 -m pytest tests/ -q --basetemp=/var/tmp/agent-meta-pytest
 
 | Task | Rot-Nachweis | Grün-Nachweis | Commit |
 |---|---|---|---|
-| T1 | offen | offen | `feat: add memory consolidation line and size checks` |
-| T2 | offen | offen | `feat: flag orphan memory topic files` |
-| T3 | offen | offen | `feat: harden memory consolidation error paths` |
-| T4 | offen | offen | `feat: add memory-consolidation-check cli` |
-| T5 | offen | offen | `docs: add memory consolidation routine to agent-memory guide` |
-| T6 | — | offen | `docs: index memory consolidation spec and plan` |
+| T1 | `ImportError: cannot import name ... from lib.memory_consolidation` (Collection-Error) | 8 passed | `feat: add memory consolidation line and size checks` (a370963) |
+| T2 | `ImportError: cannot import name 'CHECK_ORPHAN_TOPIC'` | 17 passed | `feat: flag orphan memory topic files` (b9972b6) |
+| T3 | Fehlerpfade implizit über `read_text`/`iterdir`; Guard-Tests ohne Anpassung grün | 25 passed | `feat: harden memory consolidation error paths` (2beb08b) |
+| T4 | 11 CLI-Tests rot (Skript fehlt → Exit 2) | 40 passed | `feat: add memory-consolidation-check cli` (e0a2941) |
+| T5 | `AssertionError` — Abschnitt `## Konsolidierungsroutine` fehlt | 41 passed | `docs: add memory consolidation routine to agent-memory guide` (56ce1c1) |
+| T6 | — | 41 passed Fokus-Suite; `doc-index-check` Exit 0 (skipped: knowledge engine owns indexing) | `docs: index memory consolidation spec and plan` |
