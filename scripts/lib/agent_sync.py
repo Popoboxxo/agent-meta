@@ -658,7 +658,15 @@ def _resolve_sync_targets(
     ``pc`` is ``None`` when the provider is unknown (the caller aborts this
     provider's agent sync). Creating the target dir is part of resolution
     and skipped in dry-run.
+
+    This is the single call site of the agent pipeline that carries the
+    project context (#958, IC-2/IC-4/IC-7): the loaded ``project-roles``
+    declaration and ``project_root`` are handed to the central source gate
+    and to the role map, so a project role flows through the same rendering
+    chain as a framework role. Framework callers without project roles keep
+    the byte-identical result (Z6/AC-1).
     """
+    from .project_roles import load_project_roles
     from .roles import build_role_map
 
     pc = provider_config.get(provider)
@@ -666,9 +674,13 @@ def _resolve_sync_targets(
         log.warning(f"Unknown provider '{provider}' — skipping agent sync")
         return None, None, None, None
 
-    role_map = build_role_map(agent_meta_root)
+    project_roles = load_project_roles(project_root)
+    role_map = build_role_map(agent_meta_root, project_roles=project_roles)
     platforms = config.get('platforms', [])
-    overrides, _ = collect_sources(agent_meta_root, platforms, log=log)
+    overrides, _ = collect_sources(
+        agent_meta_root, platforms, log=log,
+        project_root=project_root, project_roles=project_roles,
+    )
     target_dir = project_root / pc['agents_dir']
 
     if not dry_run:
@@ -1144,6 +1156,69 @@ def _should_skip_role(
 
     return False, filename
 
+def _project_role_composition_blocked(
+    role: str,
+    source_path: Path,
+    agent_meta_root: Path,
+    project_root: Path,
+    log: SyncLog,
+) -> bool:
+    """Enforce the IC-10 composition contract for a project role template.
+
+    Returns ``True`` when the role must not be composed/rendered. Framework
+    templates are never affected (the 18 ``based-on`` platform pins keep
+    working, N4). For a project-local template (source outside
+    ``agent_meta_root``, #958):
+
+    - ``based-on:`` is unsupported (it is the platform-pin mechanism and
+      presupposes a ``1-generic`` anchor, B2).
+    - ``extends:`` must resolve to an existing FRAMEWORK role below
+      ``agents/``; a project-local base (``.meta-config/...``), a traversal or
+      an absolute value is unsupported (D8) -- no half-composed agent.
+
+    A violation is logged as a skip and the file is left out of
+    ``expected_filenames`` (so a previously generated one is cleaned up). The
+    ERROR finding itself is reported by the consistency check (IC-11).
+    """
+    try:
+        source_path.relative_to(agent_meta_root)
+    except ValueError:
+        pass  # project-local template -- apply the contract
+    else:
+        return False  # framework template -- unchanged
+
+    from .discovery import resolve_extends_path
+
+    try:
+        content = source_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False  # unreadable templates are handled by the existing path
+
+    if extract_frontmatter_field(content, "based-on"):
+        log.skip(
+            source_path.name,
+            f"project role '{role}' declares 'based-on' (unsupported, IC-10) "
+            "— not rendered",
+        )
+        return True
+
+    extends_base = extract_frontmatter_field(content, "extends")
+    if not extends_base:
+        return False
+    try:
+        base_path = resolve_extends_path(agent_meta_root, extends_base)
+    except ValueError:
+        base_path = None
+    if base_path is not None and base_path.is_file():
+        return False  # framework base -- compose as usual (tools/patches inherited)
+    log.skip(
+        source_path.name,
+        f"project role '{role}' extends '{extends_base}', which is not a framework "
+        "role (project-local bases are unsupported, IC-10) — not rendered",
+    )
+    return True
+
+
 def _compose_role_content(
     source_path: Path,
     provider: str,
@@ -1175,7 +1250,17 @@ def _compose_role_content(
     # any provider-specific tool transformation mangles the tools field.
     _can_spawn = _tools_can_spawn(_parse_frontmatter_yaml(content).get('tools'))
 
-    rel_source = str(source_path.relative_to(agent_meta_root))
+    # Source label: framework paths keep the historic agent-meta-relative
+    # form byte-identically. A project-local template (#958, second source
+    # outside agent_meta_root) is labelled project-relative instead --
+    # ``relative_to(agent_meta_root)`` would raise and abort the sync.
+    try:
+        rel_source = str(source_path.relative_to(agent_meta_root))
+    except ValueError:
+        try:
+            rel_source = str(source_path.relative_to(project_root))
+        except ValueError:
+            rel_source = str(source_path)
     source_version = extract_frontmatter_field(content, 'version')
     template_description = extract_frontmatter_field(content, 'description')
     description = (template_description or f'Agent for {project_name}.')
@@ -1995,7 +2080,16 @@ def _write_agent_file(
     log: SyncLog,
 ) -> None:
     """Write the generated agent file and log the WRITE action / skip."""
-    rel_label = str(source_path.relative_to(agent_meta_root / AGENTS_DIR))
+    # A project-local template (#958) is not below ``agents/``: fall back to
+    # its project-relative path instead of raising. Framework labels are
+    # unchanged byte-for-byte.
+    try:
+        rel_label = str(source_path.relative_to(agent_meta_root / AGENTS_DIR))
+    except ValueError:
+        try:
+            rel_label = str(source_path.relative_to(project_root))
+        except ValueError:
+            rel_label = str(source_path)
     rel_out = str(target_path.relative_to(project_root))
     allow_secrets = config.get("allow-committed-secrets", False) if config else False
     if write_checked(target_path, content, log, rel_label, config=config, dry_run=dry_run, allow_secrets=allow_secrets):
@@ -2387,6 +2481,13 @@ def sync_agents_for_provider(agent_meta_root: Path, project_root: Path, config: 
             config, variables, project_root, target_dir, log, gates=gates,
             active_set=active_set)
         if skip:
+            continue
+        # IC-10: a project template may extend a framework role only --
+        # based-on / project-local bases stop the render before the filename
+        # becomes expected (a stale file is then cleaned up, never orphaned).
+        if _project_role_composition_blocked(
+            role, source_path, agent_meta_root, project_root, log
+        ):
             continue
 
         roles_seen += 1
