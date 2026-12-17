@@ -803,14 +803,14 @@ Rollen)` (`:27`) wird entsprechend umformuliert; Belege `frontmatter.py:636`, `r
 **Consumes:** B1-Entscheidung (Gate 2), ADR 0012 (S5-T1), S5-T2.
 **Depends on:** S5-T1 (B1-a entschieden) · **Parallel:** PG-S5-A (mit S5-T2)
 
-- [ ] Step 1: **Grep-Nachweis zuerst**: `grep -rn "Höchste Priorität" rules/ docs/` zeigt heute die
+- [x] Step 1: **Grep-Nachweis zuerst**: `grep -rn "Höchste Priorität" rules/ docs/` zeigt heute die
   B1-Aussage A; der Nachweis nach der Änderung ist AC-17.
-- [ ] Step 2: Textkorrektur — **nur** die Prioritätsaussage; der restliche Regeltext bleibt
+- [x] Step 2: Textkorrektur — **nur** die Prioritätsaussage; der restliche Regeltext bleibt
   unverändert (lazy geladen, kein Always-on-Zuwachs).
-- [ ] Step 3: `grep -n "Höchste Priorität" rules/2-platform/agent-meta-architecture.md` liefert keinen
+- [x] Step 3: `grep -n "Höchste Priorität" rules/2-platform/agent-meta-architecture.md` liefert keinen
   Treffer mehr; `grep -n "0-external < 1-generic" docs/architecture/01-layer-model.md` bleibt der
   einzige Ordnungs-Satz.
-- [ ] Step 4: `python3 scripts/consistency-check.py` rc unverändert; Commit
+- [x] Step 4: `python3 scripts/consistency-check.py` rc unverändert; Commit
   `docs: align layer priority wording with code`.
 
 **Acceptance:** AC-17 (`git grep -n "Höchste Priorität"` findet keine zweite Aussage neben

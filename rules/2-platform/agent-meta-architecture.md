@@ -7,7 +7,8 @@ wirkt sich auf alle Projekte aus die dieses Submodul einbinden.
 
 ```
 0-external/   Externe Skill-Agenten aus Drittrepos (via Git Submodule).
-              Höchste Priorität. Konfiguriert in config/skills-registry.yaml.
+              Eigenständige Rollen-Quelle („added to"), keine Override-Stufe.
+              Konfiguriert in config/skills-registry.yaml.
               approved: true/false — Meta-Maintainer Quality Gate.
 
 1-generic/    Universell. Gilt für jedes Projekt. Wird immer generiert,
@@ -24,8 +25,11 @@ wirkt sich auf alle Projekte aus die dieses Submodul einbinden.
 
 **Override-Reihenfolge:**
 ```
-1-generic  →  2-platform  →  3-project/<rolle>.md  →  0-external (eigenständige Rollen)
+0-external < 1-generic < 2-platform < 3-project
 ```
+`0-external` ist eine eigenständige Rollen-Quelle („added to"), keine Override-Stufe
+(Belege: `scripts/lib/frontmatter.py:636`, `scripts/lib/rules.py:396-446`,
+`docs/architecture/01-layer-model.md:11,32`; siehe ADR 0012).
 
 ## Composition-Syntax (2-platform und 3-project)
 
