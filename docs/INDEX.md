@@ -82,7 +82,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity runtime probe runbook (#860) | **RUNBOOK ONLY — the external probe is out of scope for G-PR1.** | — |
 
-## plans (139)
+## plans (140)
 
 ### 2026-12
 
@@ -124,6 +124,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | complete (2026-12-16) | 2026-12-14 |
 | [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #958) | 2026-12-14 |
 | [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe) | 2026-12-15 |
+| [plans/2026-12-17-memory-consolidation-1569-plan.md](plans/2026-12-17-memory-consolidation-1569-plan.md) | Memory-Konsolidierung für `agent-memory` (#1569) Implementation Plan | APPROVED (2026-12-17) · 6 Tasks | 2026-12-17 |
 
 ### 2026-09
 
@@ -292,7 +293,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md](specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md) | Antigravity-Tool-Vokabular (#1577) — Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-15-complexity-tier-routing-spec.md](specs/2026-12-15-complexity-tier-routing-spec.md) | Complexity-basiertes Tier-Routing mit Rollen-Tier-Floors, Free-Tier-Nutzung und direkter Modellwahl — Spec | PROPOSED — Freigabe durch den User steht aus (O1–O16 offen) · Rev. 4 | 2026-12-15 |
 | [specs/2026-12-15-hermes-plugin-and-provider-spec.md](specs/2026-12-15-hermes-plugin-and-provider-spec.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung — Spec | PROPOSED — Freigabe durch den User steht aus (O19 Runtime-Gate) | 2026-12-15 |
-| [specs/2026-12-15-memory-consolidation-1569-spec.md](specs/2026-12-15-memory-consolidation-1569-spec.md) | Memory-Konsolidierung für `agent-memory` (#1569) — Spec | PROPOSED — Freigabe durch den User steht aus · Rev. 1 | 2026-12-15 |
+| [specs/2026-12-15-memory-consolidation-1569-spec.md](specs/2026-12-15-memory-consolidation-1569-spec.md) | Memory-Konsolidierung für `agent-memory` (#1569) — Spec | APPROVED (2026-12-17) · Rev. 2 (OQ-1…OQ-5 entschieden) | 2026-12-15 |
 
 ### 2026-09
 
