@@ -1310,14 +1310,23 @@ def _git_remote_url(checkout_root: Path, remote: str = "origin") -> str:
         return ""
     if git_dir is None:
         return ""
+    config_paths = [git_dir / "config"]
+    # Worktree checkouts keep remotes in the common git dir (commondir file).
     try:
-        config_text = (git_dir / "config").read_text(encoding="utf-8")
+        commondir = (git_dir / "commondir").read_text(encoding="utf-8").strip()
+        if commondir:
+            config_paths.append((git_dir / commondir).resolve() / "config")
     except (OSError, UnicodeDecodeError):
-        return ""
-    for section, values in _ini_sections(config_text).items():
-        match = _GIT_REMOTE_SECTION_RE.match(f"[{section}]")
-        if match and match.group(1) == remote:
-            return values.get("url", "")
+        pass
+    for config_path in config_paths:
+        try:
+            config_text = config_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for section, values in _ini_sections(config_text).items():
+            match = _GIT_REMOTE_SECTION_RE.match(f"[{section}]")
+            if match and match.group(1) == remote:
+                return values.get("url", "")
     return ""
 
 
