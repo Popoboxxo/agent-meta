@@ -443,7 +443,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0011-merge-policy.md](adr/0011-merge-policy.md) | ADR 0011: Konfigurierbare Merge-Policy — `manual` als gewünschte Autorität, Durchsetzung opt-in (#783) | Proposed | 2026-12-13 |
 | [adr/0012-project-roles.md](adr/0012-project-roles.md) | ADR 0012: Projektlokale Rollen — zweite Rollen-Quelle, Kollision als ERROR (#958) | Accepted | 2026-12-17 |
 
-## reviews (29)
+## reviews (30)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -475,6 +475,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/concept-review-merge-policy-783-2026-12-13.md](reviews/concept-review-merge-policy-783-2026-12-13.md) | Concept Review — Merge-Policy #783 (Spec `2026-12-13-merge-policy-783-spec.md`) | — | 2026-12-14 |
 | [reviews/concept-review-hermes-plugin-provider-2026-12-14.md](reviews/concept-review-hermes-plugin-provider-2026-12-14.md) | Concept Review — Hermes Plugin + Provider Target + Fleet (`2026-12-14-hermes-plugin-and-provider-concept.md`) | CHANGES_REQUESTED | 2026-12-14 |
 | [reviews/concept-review-complexity-tier-routing-2026-12-15.md](reviews/concept-review-complexity-tier-routing-2026-12-15.md) | Spec Review — Complexity Tier Routing (`2026-12-15-complexity-tier-routing-spec.md`) | APPROVE | 2026-12-15 |
+| [reviews/2026-12-17-family-layer-877-review.md](reviews/2026-12-17-family-layer-877-review.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`) | CHANGES_REQUESTED | 2026-12-17 |
 
 ## guides (35)
 
