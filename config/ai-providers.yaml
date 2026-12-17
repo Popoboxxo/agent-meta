@@ -133,6 +133,10 @@ providers:
     snippets_dir: .claude/snippets
     pending_tasks_file: .claude/pending-tasks.md
     extension_dir: .claude/3-project
+    # Model catalog (#1609, IC-1): models.dev only, registry ids stay bare.
+    modelsdev-slug: anthropic
+    catalog-sources: [modelsdev]
+    catalog-namespaces: [anthropic]
     orchestrator_hint: "- **In Claude Code (CLI):** Startet den `orchestrator`-Agenten\
       \ mit `claude --agent orchestrator` oder w\xE4hlt ihn aus."
     model-tiers:
@@ -467,6 +471,10 @@ providers:
     snippets_dir: .gemini/snippets
     pending_tasks_file: .gemini/pending-tasks.md
     extension_dir: .gemini/3-project
+    # Model catalog (#1609, IC-1): models.dev only, registry ids stay bare.
+    modelsdev-slug: google
+    catalog-sources: [modelsdev]
+    catalog-namespaces: [google]
     orchestrator_hint: '- **In Gemini (VS Code):** Nutzt `@orchestrator <Eure Aufgabe>`
       im Chat.'
     planning_mode_hint: "Gemini's `<planning_mode>` hat Vorrang. Wenn der Orchestrator\
@@ -646,6 +654,13 @@ providers:
     snippets_dir: .opencode/snippets
     pending_tasks_file: .opencode/pending-tasks.md
     extension_dir: .opencode/3-project
+    # Model catalog (#1609, IC-1): union of models.dev plus the runtime probe
+    # and the commandcode provider API. Only provider that declares a write
+    # target for the opt-in hot-write into opencode.json(c).
+    modelsdev-slug: opencode-go
+    catalog-sources: [modelsdev, "runtime:opencode-runtime", "provider-api:commandcode"]
+    catalog-namespaces: [opencode-go, commandcode]
+    catalog-write-target: providers-models
     orchestrator_hint: '- **In Opencode (VS Code):** Der `orchestrator` ist der
       Default-Agent (mit Tab wechseln); eine @-Erwähnung ist nicht mehr nötig.'
     agent-transform:
@@ -844,6 +859,10 @@ providers:
     snippets_dir: .continue/snippets
     pending_tasks_file: .continue/pending-tasks.md
     extension_dir: .continue/3-project
+    # Model catalog (#1609, IC-1): no live source and no static entries
+    # (model-tiers is empty), so the static adapter reports "empty catalog".
+    catalog-sources: [static]
+    catalog-namespaces: []
     orchestrator_hint: '- **In Continue (IDE):** Tippt `@orchestrator` gefolgt von
       Eurer Aufgabe ein.'
     agent-transform:
@@ -919,6 +938,10 @@ providers:
     snippets_dir: .github/copilot/snippets
     pending_tasks_file: .github/copilot/pending-tasks.md
     extension_dir: .github/copilot/3-project
+    # Model catalog (#1609, IC-1): models.dev only.
+    modelsdev-slug: github-copilot
+    catalog-sources: [modelsdev]
+    catalog-namespaces: [github-copilot]
     orchestrator_hint: "- **In GitHub Copilot (VS Code):** Nutzt den Chat mit `@orchestrator`\
       \ oder w\xE4hlt den Orchestrator-Agenten."
     model-tiers: {}
@@ -1024,6 +1047,9 @@ providers:
     snippets_dir: .mammouth/snippets
     pending_tasks_file: .mammouth/pending-tasks.md
     extension_dir: .mammouth/3-project
+    # Model catalog (#1609, IC-1): static only (model-tiers).
+    catalog-sources: [static]
+    catalog-namespaces: []
     orchestrator_hint: '- **In Mammouth:** Nutzt den Orchestrator-Agenten.'
     model-tiers:
       nano: claude-haiku-5-5
@@ -1131,6 +1157,9 @@ providers:
     snippets_dir: .codex/snippets
     pending_tasks_file: .codex/pending-tasks.md
     extension_dir: .codex/3-project
+    # Model catalog (#1609, IC-1): static only (model-tiers).
+    catalog-sources: [static]
+    catalog-namespaces: []
     orchestrator_hint: '- **In Codex:** Use the orchestrator agent.'
     model-tiers:
       nano: gpt-5.4-mini
@@ -1207,6 +1236,9 @@ providers:
     snippets_dir: .zcode/snippets
     pending_tasks_file: .zcode/pending-tasks.md
     extension_dir: .zcode/3-project
+    # Model catalog (#1609, IC-1): static only (model-tiers).
+    catalog-sources: [static]
+    catalog-namespaces: []
     orchestrator_hint: '- **In ZCode:** Use the orchestrator agent.'
     model-tiers:
       nano: glm-5.3-flash
@@ -1283,6 +1315,10 @@ providers:
     snippets_dir: .kimi-code/snippets
     pending_tasks_file: .kimi-code/pending-tasks.md
     extension_dir: .kimi-code/3-project
+    # Model catalog (#1609, IC-1): static only; the provider-level
+    # `model-catalog` list below stays the unchanged static source.
+    catalog-sources: [static]
+    catalog-namespaces: []
     orchestrator_hint: '- **In Kimi Code:** Use the orchestrator agent.'
     model-tiers:
       nano: kimi-k2.6
@@ -1311,3 +1347,19 @@ providers:
       - top_k
       - stop_sequences
       - max_output_tokens
+
+# Provider-agnostic model catalog (#1609, IC-1). Root block: a SIBLING of
+# `providers:`, one level above the provider entries. Per-provider keys
+# (`modelsdev-slug`, `catalog-sources`, `catalog-namespaces`,
+# `catalog-write-target`) live inside each provider entry; the provider-level
+# `model-catalog` list (KimiCode) is a different, unchanged key.
+model-catalog:
+  http-timeout: 5.0      # seconds per single fetch
+  total-budget: 8.0      # overall deadline for get_all_catalogs/refresh
+  adapters:
+    opencode-runtime: {type: runtime, command: opencode}
+    commandcode:
+      type: provider-api
+      url: "https://api.commandcode.ai/provider/v1/models?view=client"
+      namespace: commandcode
+      format: opencode-provider-v1
