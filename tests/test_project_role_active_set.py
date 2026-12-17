@@ -283,3 +283,119 @@ def test_colliding_project_role_is_not_active_and_not_project_sourced(tmp_path: 
     active = compute_active_set(config, _ROOT, project)
 
     assert active.sources.get("developer") != "project"
+
+
+# ---------------------------------------------------------------------------
+# Routing chain from the merged definition — IC-6, S2-T4
+# ---------------------------------------------------------------------------
+
+def _merged_defs(project: Path) -> dict:
+    from lib.project_roles import load_project_roles
+
+    return merge_project_role_defaults(
+        load_roles_config(_ROOT)["roles"], load_project_roles(project)
+    )
+
+
+def test_routing_rules_include_project_role_with_keywords(tmp_path: Path):
+    from lib.active_set import compute_active_set
+    from lib.delegation_table import get_routing_rules
+
+    project, config = _project(tmp_path)
+    active_set = compute_active_set(config, _ROOT, project)
+
+    routing = get_routing_rules(
+        _ROOT, config, {}, role_defs=_merged_defs(project), active_set=active_set
+    )
+
+    assert "auditor" in routing["target_agents"]
+    rule = next(r for r in routing["rules"] if r["agent"] == "auditor")
+    assert rule["keywords"] == ["audit", "contract"]
+    assert rule["output_contract"] == "audit-report"
+    assert any(entry["agent"] == "auditor" for entry in routing["name_index"])
+    assert "orchestrator" not in routing["target_agents"]
+
+
+def test_project_role_without_patterns_is_name_index_only(tmp_path: Path):
+    from lib.active_set import compute_active_set
+    from lib.delegation_table import get_routing_rules
+
+    project, config = _project(tmp_path, roles={"auditor": {"short_desc": "plain"}})
+    active_set = compute_active_set(config, _ROOT, project)
+
+    routing = get_routing_rules(
+        _ROOT, config, {}, role_defs=_merged_defs(project), active_set=active_set
+    )
+
+    assert "auditor" in routing["target_agents"]
+    assert not any(r["agent"] == "auditor" for r in routing["rules"])
+    assert any(entry["agent"] == "auditor" for entry in routing["name_index"])
+
+
+def test_merged_definition_keeps_input_contract_of_project_producer():
+    from lib.active_set import ActiveSet
+    from lib.delegation_table import get_routing_rules
+
+    role_defs = {
+        "auditor": {
+            "short_desc": "audit",
+            "routing": {"addressability": "keyword"},
+            "routing_patterns": {"keywords": ["audit"]},
+            "handoff": {"output_contract": "audit-report"},
+        },
+        "reviewer": {
+            "short_desc": "reviews the audit report",
+            "routing": {"addressability": "keyword"},
+            "routing_patterns": {"keywords": ["review"]},
+            "handoff": {
+                "output_contract": "review-report",
+                "input_contracts": ["audit-report", "never-produced"],
+            },
+        },
+    }
+    active_set = ActiveSet(
+        roles=frozenset({"auditor", "reviewer"}),
+        routable=frozenset({"auditor", "reviewer"}),
+        known_roles=frozenset({"auditor", "reviewer"}),
+        sources={"auditor": "project", "reviewer": "framework"},
+        gates={},
+        gate_dropped=(),
+        missing_template=(),
+        producers={"audit-report": frozenset({"auditor"})},
+        raw_roles=None,
+    )
+
+    routing = get_routing_rules(
+        _ROOT, _EMPTY_CONFIG, {}, role_defs=role_defs, active_set=active_set
+    )
+
+    rule = next(r for r in routing["rules"] if r["agent"] == "reviewer")
+    assert rule["input_contracts"] == ["audit-report"]
+
+
+def test_roles_enum_is_not_mutated_by_project_roles(tmp_path: Path):
+    import json
+    import shutil
+
+    from lib.schema import update_roles_enum
+
+    meta = tmp_path / "meta"
+    (meta / "config").mkdir(parents=True)
+    shutil.copy(
+        _ROOT / "config" / "project-config.schema.json",
+        meta / "config" / "project-config.schema.json",
+    )
+    shutil.copy(
+        _ROOT / "config" / "role-defaults.yaml",
+        meta / "config" / "role-defaults.yaml",
+    )
+    schema_path = meta / "config" / "project-config.schema.json"
+    before = schema_path.read_text(encoding="utf-8")
+
+    count = update_roles_enum(meta)
+
+    after = schema_path.read_text(encoding="utf-8")
+    enum_after = json.loads(after)["properties"]["roles"]["items"]["enum"]
+    assert "auditor" not in enum_after
+    assert after == before
+    assert count == len(enum_after)
