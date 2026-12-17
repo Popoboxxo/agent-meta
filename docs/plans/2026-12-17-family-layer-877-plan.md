@@ -604,7 +604,7 @@ unverändert, Family nach `3-project`), AC-23 (Git-Aufrufe, kein Provider-Litera
   `write_managed_index`), `io.record_pending`/`io.record_pending_removal`, `SyncLog`.
 **Depends on:** S1-T4 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_contracts.py` schreiben (fail): YAML- und JSON-Quelle mit
+- [x] Step 1: `tests/test_family_contracts.py` schreiben (fail): YAML- und JSON-Quelle mit
   verschachtelter Map ergibt sortiertes 2-Space-JSON mit Trailing-Newline; Sidecar enthält
   `family-source`, `family`, `canon`, `pin`, `source`, `sha256`, wobei `sha256` den JSON-Bytes
   entspricht; Nicht-Mapping/Parse-Fehler ⇒ `FamilyError` mit `family.contract-invalid` und keine
@@ -612,12 +612,12 @@ unverändert, Family nach `3-project`), AC-23 (Git-Aufrufe, kein Provider-Litera
   entfernt, fremde Datei im Zielverzeichnis bleibt + WARN; Dry-Run schreibt nichts, ruft
   `record_pending`/`record_pending_removal` und `log.action`; leere `contracts`-Liste und kein
   Zielverzeichnis ⇒ Verzeichnis wird nicht angelegt.
-- [ ] Step 2: `normalize_contract_data` und `render_family_contracts` implementieren; alle Quellen
+- [x] Step 2: `normalize_contract_data` und `render_family_contracts` implementieren; alle Quellen
   vor dem ersten Write validieren (fail-closed, keine Teilausgabe); Managed-Index-Muster aus
   `sync_project_rules` (`rules.py:1122-1173`) übernehmen.
-- [ ] Step 3: pytest `tests/test_family_contracts.py` → grün; `python3 scripts/sync.py --validate`
+- [x] Step 3: pytest `tests/test_family_contracts.py` → grün; `python3 scripts/sync.py --validate`
   → rc 0.
-- [ ] Step 4: Commit `feat: render family contract data with provenance sidecar`.
+- [x] Step 4: Commit `feat: render family contract data with provenance sidecar`.
 
 **Acceptance:** AC-1 (no-op ohne Contracts/Key), AC-14 (JSON + Sidecar + sha256), AC-15 (invalid ⇒
 ERROR, keine Teilausgabe), AC-16 (Cleanup/Foreign).
