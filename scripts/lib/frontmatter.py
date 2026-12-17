@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Mapping
+from typing import Any
 from functools import lru_cache
 from pathlib import Path
 
@@ -18,7 +20,8 @@ from .io import yaml_safe_load
 
 # Role discovery lives in its own leaf module (#820, IC-1) so every consumer
 # shares one implementation; it imports nothing from this package.
-from .discovery import MAX_DEPTH, iter_role_templates
+from .discovery import MAX_DEPTH, iter_project_role_templates, iter_role_templates
+from .project_roles import load_project_roles
 
 try:
     import yaml as _yaml
@@ -628,12 +631,27 @@ def collect_sources(
     agent_meta_root: Path,
     platforms: list[str],
     log: "SyncLog | None" = None,
+    *,
+    project_root: Path | None = None,
+    project_roles: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Path], set[str]]:
     """
     Returns (overrides, known_ext_roles).
 
     overrides: role → source_path for generated agents (.claude/agents/)
-      Priority: 1-generic < 2-platform < 3-project/<role>.md (full override)
+      Priority: 1-generic < 2-platform < 3-project/<role>.md (full override);
+      project roles are a SECOND SOURCE, not a fourth stage (#958, IC-2):
+      a project template with the same stem as a framework role is a
+      conflict, never an override (D3).
+
+    project_root: optional consumer project root. ``None`` skips the project
+      block before any project path is touched, so the result is provably
+      identical to the historic call (invariant Z6/AC-1). When set,
+      ``.meta-config/agents/`` (or ``template:``) is the second read root.
+
+    project_roles: optional pre-loaded ``project-roles:`` declaration (IC-3);
+      ``None`` with ``project_root`` set loads it via
+      ``project_roles.load_project_roles(project_root)``.
 
     known_ext_roles: roles that have a 3-project/<role>-ext.md in meta-repo.
       These are NOT used as templates — just signals that the role supports extensions.
@@ -701,11 +719,30 @@ def collect_sources(
             else:
                 overrides[stem] = f
 
+    # 3b. Project-local role templates (#958, IC-2) — a second read SOURCE,
+    #     not a fourth priority stage (D1/B1-a). project_root=None must stay a
+    #     no-op before any project path is touched (Z6/AC-1). A template that
+    #     is undeclared, one-sided or escaping never reaches this map: the
+    #     discovery layer (IC-1) reports it as an issue instead.
+    if project_root is not None:
+        declared = (
+            load_project_roles(project_root)
+            if project_roles is None
+            else dict(project_roles)
+        )
+        project_templates, _issues = iter_project_role_templates(
+            project_root, declared=declared, log=log
+        )
+        for tpl in project_templates:
+            overrides[tpl.role] = tpl.path
+
     # Filter out deprecated templates. Applied after the full override chain is
     # resolved so a non-deprecated 2-platform/3-project override can still win
     # over a deprecated 1-generic base (and vice versa: a deprecated override
     # removes the role entirely). This is the single central gate — all
     # consumers (agent generation, viz, CLAUDE.md hints/table) inherit it.
+    # It runs AFTER the project merge, so ``deprecated: true`` in a project
+    # template removes the role again (#958, IC-2).
     for role in list(overrides):
         source_path = overrides[role]
         try:
