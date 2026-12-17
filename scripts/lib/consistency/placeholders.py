@@ -111,6 +111,9 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     "ISSUE_TAXONOMY_TABLE", "ISSUE_LABEL_MAP", "ISSUE_TITLE_FORMAT",
     "ISSUE_CLOSING_KEYWORDS", "ISSUE_TRIAGE_LABELS", "ISSUE_TAXONOMY_ENABLED",
     "A2A_HANDOFF_BLOCK", "ANTI_RECURSION_BLOCK", "DOD_REQ_BLOCK", "DOD_TESTS_BLOCK",
+    # PR template family (issue #957, IC-04): PR_TEMPLATE_NAME, the rendered
+    # DoD checkbox block, and the dynamic PR_VARS.<key> family.
+    "PR_TEMPLATE_NAME", "DOD_CHECKLIST_BLOCK",
     "UNKNOWN_FALLBACK_META_FEEDBACK", "UNKNOWN_FALLBACK_MAIN_CHAT",
     "UNKNOWN_FALLBACK_ASK_USER",
 
@@ -336,6 +339,7 @@ _DYNAMIC_PREFIXES: tuple[re.Pattern, ...] = (
     re.compile(r'^MCP_GUARDRAILS_LIST$'),
     re.compile(r'^ROLE_[A-Z0-9_]+_ACTIVE$'),
     re.compile(r'^PIPELINE_[A-Z0-9_]+_(BLOCK|PROVIDER_BLOCKS)$'),
+    re.compile(r'^PR_VARS\.[A-Za-z0-9_]+$'),
 )
 
 # Known common typos: wrong_name → correct_name

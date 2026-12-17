@@ -75,6 +75,7 @@ from lib.consistency.placeholders import (
     check_consumer_only_vars, check_placeholders, check_single_brace_known_vars,
     load_project_vars,
 )
+from lib.consistency.pr_templates import check_pr_templates
 from lib.consistency.project_context_injection import check_project_context_injection
 from lib.consistency.provider_literals import (
     check_provider_literal,
@@ -529,6 +530,12 @@ def run_checks(
         )
         findings += _docs_and_ui_checks(root, project_root, project_config)
         findings += _topology_and_taxonomy_checks(root, project_config)
+        # PR template family (issue #957, IC-09): silent unless the project
+        # config enables ``pr-templates``. The framework root scans the
+        # framework sources; the consumer project_root supplies config,
+        # overrides, targets and the sidecar index (submodule layout).
+        findings += check_pr_templates(
+            root, project_root=project_root, config=config)
         findings += _changelog_checks(root)
 
     return findings
@@ -576,6 +583,11 @@ def main() -> int:
         "--root", metavar="DIR", default=None,
         help="agent-meta root directory (default: parent of scripts/).",
     )
+    parser.add_argument(
+        "--only", action="append", metavar="PREFIX", default=None,
+        help="Only report findings whose check id starts with PREFIX "
+             "(e.g. docs or pr-templates). Repeatable.",
+    )
     args = parser.parse_args()
 
     root = Path(args.root).resolve() if args.root else _AGENT_META_ROOT
@@ -614,6 +626,20 @@ def main() -> int:
         else:
             print(f"error: git.failed: {exc}", file=sys.stderr)
         return 2
+
+    if args.only:
+        prefixes = tuple(
+            str(value).strip().rstrip(".")
+            for value in args.only if str(value).strip()
+        )
+        if prefixes:
+            findings = [
+                f for f in findings
+                if any(
+                    f.check == prefix or f.check.startswith(prefix + ".")
+                    for prefix in prefixes
+                )
+            ]
 
     if args.json:
         exit_code = print_json_report(findings)

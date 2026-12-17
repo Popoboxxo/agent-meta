@@ -1,0 +1,38 @@
+agent-meta-version: "2.0.0-beta.17"
+ai-providers:
+- Claude
+dod-preset: rapid-prototyping
+platforms: []
+roles:
+- orchestrator
+- developer
+- git
+pr-templates:
+  enabled: true
+  mode: "manage"
+  force: false
+  default: default
+  templates:
+  - bugfix
+project:
+  name: scenario-pr-templates
+  prefix: s115
+  short: pr-templates
+  description: PR templates resolve across project, platform and generic layers and write a dedicated sidecar index (SPEC-PR-TEMPLATES-2026-10-11).
+variables:
+  PROJECT_NAME: scenario-pr-templates
+  PROJECT_DESCRIPTION: PR templates (generic/platform/project) with variables and a sidecar index (issue #957).
+  PROJECT_GOAL: Verify opt-in default off, scaffold and named targets, project override precedence, divergence backup, create never overwrites and unknown host warning.
+  PROJECT_LANGUAGES: Python
+  DOCS_LANGUAGE: Englisch
+  GIT_PLATFORM: GitHub
+  GIT_REMOTE_URL: https://github.com/example/scenario-pr-templates
+  GIT_MAIN_BRANCH: main
+rules-preset: default
+speech-mode: full
+tier-preset: Normal
+se-focus: false
+max-parallel-agents: 2
+conventions-preset: default
+debug-mode: false
+allow-committed-secrets: false

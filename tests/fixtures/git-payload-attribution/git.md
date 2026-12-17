@@ -1,6 +1,6 @@
 ---
 name: template-git
-version: "2.2.4"
+version: "2.3.0"
 description: "Commits, branches, tags, push/pull and all git operations"
 hint: "Commits, branches, tags, push/pull and all git operations"
 prompt_mode: modern
@@ -56,7 +56,7 @@ Depending on the instruction:
 | **Push** | `git push origin <branch>` |
 | **Create branch** | `git checkout -b feat/<name>` |
 | **Tag** | `git tag -a vX.Y.Z -m "..."` → `git push --tags` |
-| **PR** | `gh pr create --title ... --body ...` |
+| **PR** | Follow Rule `pr-template`: read the effective PR template, fill every section, keep the checkboxes, link the issue with `Closes #n`, then `gh pr create --title ... --body-file <path>` (no heredoc) |
 | **Merge** | `gh pr merge [<PR>] --merge` or REST API merge (preconditions: Rule `delivery-contract`) |
 
 **Merge dispatch (#1172):** Merges freigegebener PRs werden vom Main Chat direkt an `git` dispatched; der Pfad vom Orchestrator zum `git`-Agenten wurde 2026-11-06 vom Auto-Mode-Classifier als „Merge Without Review" blockiert (Ursache außerhalb des Repos, nicht reproduziert); Pfad bleibt Fallback, Verweis auf #783.

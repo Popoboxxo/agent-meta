@@ -104,6 +104,8 @@ gh pr list --base main --search "merged:>YYYY-MM-DDTHH:MM:SSZ" --json number,tit
 4. Create GitHub release with the CHANGELOG section
 5. Optional: attach build artifact
 
+For any release pull request, the body follows Rule `pr-template`: read the effective PR template, fill every section, keep the checkboxes, link the issue with `Closes #n`, and pass the body via `--body-file <path>` — never a heredoc.
+
 ## 5. Return
 
 `STATUS: done` + version + tag name + release URL.

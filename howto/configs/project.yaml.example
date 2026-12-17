@@ -120,6 +120,18 @@ issue-conventions:
     missing-type: warn
     single-axis-per-issue: error
 
+# PR-Templates (optional, Default aus — Issue #957). Schema: config/project-config.schema.json
+# Doku: docs/guides/features/pr-templates.md
+# enabled: false und mode: "off" schreiben nichts; mode nutzt das Issue-Template-Vokabular.
+pr-templates:
+  enabled: false         # Master-Schalter (Default false)
+  mode: "off"            # off | scaffold | manage (YAML 1.1: unquoted 'off' parses as false)
+  force: false           # nur mode: manage — überschreibt auch markerlose Dateien
+  default: default       # Name für pull_request_template.md
+  templates: [default, bugfix, release]
+  variables:             # -> {{PR_VARS.<key>}}
+    ticket_prefix: "PROJ"
+
 # Einzelne DoD-Kriterien überschreiben (optional / DoD overrides)
 dod:
   req-traceability: true    # REQ-IDs in Commit-Messages & Doku erzwingen / Require REQ-IDs

@@ -76,6 +76,7 @@ from lib.cli_commands import (
     _handle_create_command,
     _handle_create_ext,
     _handle_create_hook,
+    _handle_create_pr_template,
     _handle_create_rule,
     _handle_deactivate_providers,
     _handle_deactivation_status,
@@ -87,6 +88,8 @@ from lib.cli_commands import (
     _handle_migrate_artifact_aliases,
     _handle_only_variables,
     _handle_optimize_config,
+    _handle_pr_template_diff,
+    _handle_pr_template_status,
     _handle_prune_backups,
     _handle_restore,
     _handle_status_artifacts,
@@ -713,6 +716,17 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                              "hooks: <NAME>: enabled: true")
     parser.add_argument("--create-command", metavar="NAME",
                         help="Create .claude/commands/<NAME>.md template (never overwrites)")
+    parser.add_argument("--create-pr-template", metavar="NAME",
+                        help="Create .meta-config/pr-templates/<NAME>.md as a "
+                             "project override from the effective PR template "
+                             "(never overwrites; respects --dry-run/--check).")
+    parser.add_argument("--pr-template-status", action="store_true",
+                        help="Print the PR template status table (read-only; "
+                             "Phase 2). Respects --dry-run/--check.")
+    parser.add_argument("--pr-template-diff", metavar="NAME",
+                        help="Print a unified diff of the project PR template "
+                             "override against the framework template "
+                             "(read-only; Phase 2). Respects --dry-run/--check.")
     parser.add_argument("--fill-defaults", action="store_true",
                         help="Write missing config fields with their default values into "
                              ".meta-config/project.yaml (or .json). Structural fields (dod-preset, "
@@ -1338,6 +1352,9 @@ _MODE_HANDLERS = [
     (lambda a: a.create_rule, _handle_create_rule),
     (lambda a: a.create_hook, _handle_create_hook),
     (lambda a: a.create_command, _handle_create_command),
+    (lambda a: a.create_pr_template is not None, _handle_create_pr_template),
+    (lambda a: a.pr_template_status, _handle_pr_template_status),
+    (lambda a: a.pr_template_diff is not None, _handle_pr_template_diff),
     (lambda a: a.viz_only, _handle_viz_only),
     (lambda a: a.viz_cleanup, _handle_viz_cleanup),
     (lambda a: a.deactivation_status, _handle_deactivation_status),

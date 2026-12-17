@@ -1,6 +1,6 @@
 ---
 name: meta-feedback
-version: 2.7.1
+version: 2.8.0
 description: Collect improvement suggestions for agent-meta and submit them as GitHub
   issues.
 hint: Submit improvement suggestions for agent-meta as GitHub issues
@@ -10,7 +10,7 @@ tools:
 - Read
 - WebFetch
 - TodoWrite
-generated-from: 1-generic/meta-feedback.md@2.7.1
+generated-from: 1-generic/meta-feedback.md@2.8.0
 model: claude-haiku-4-5-20251001
 ---
 
@@ -35,6 +35,8 @@ New generic agent role for all projects?           → new-agent
 New slash-command template?                        → new-command
 Integrate an external skill repo?                  → new-skill
 New platform layer (2-platform)?                   → new-platform
+New generic PR template for all projects?          → new-pr-template
+New platform PR template?                          → new-platform-pr-template
 New communication style (speech-mode)?             → new-speech
 Improve an existing feature?                        → improvement
 Docs missing or outdated?                           → docs
@@ -117,7 +119,7 @@ Feature/design issues state an explicit **problem** plus an **acceptance criteri
 ```
 STATUS: done|partial|failed
 RESULT: <1 sentence: issue created + number>
-ISSUE_TYPE: bug|new-agent|new-command|new-skill|new-platform|new-speech|improvement|docs|design|feat
+ISSUE_TYPE: bug|new-agent|new-command|new-skill|new-platform|new-pr-template|new-platform-pr-template|new-speech|improvement|docs|design|feat
 ISSUE_NUMBER: <#>
 ISSUE_URL: <url>
 TITLE: <type>: <description>

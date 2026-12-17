@@ -1272,6 +1272,225 @@ def _handle_create_command(ctx: _SyncContext) -> None:
     ctx.mode = mode
 
 
+def _run_create_pr_template(
+    agent_meta_root: Path, project_root: Path, config: dict, platforms,
+    name: str, log: SyncLog, dry_run: bool,
+) -> None:
+    """Copy the effective PR template as a project override (IC-05, AC-07).
+
+    Writes ``.meta-config/pr-templates/<name>.md`` and NEVER overwrites an
+    existing override -- a second call is a skip with hint (exit 0). An
+    unknown name raises :class:`SyncError` listing the available names.
+    ``dry_run`` (also forced by ``--check``) writes nothing.
+    """
+    from lib.errors import SyncError
+    from lib.frontmatter import split_frontmatter
+    from lib.issue_conventions import (
+        PR_TEMPLATE_OVERRIDE_MARKER, resolve_pr_templates,
+    )
+    from lib.io import safe_path, write_checked
+
+    name = str(name or "").strip()
+    if not name:
+        raise SyncError(
+            "pr-templates: --create-pr-template needs a template name.")
+    rel_path = f".meta-config/pr-templates/{name}.md"
+    try:
+        target = safe_path(Path(project_root), rel_path)
+    except ValueError as exc:
+        raise SyncError(
+            f"pr-templates: invalid template name '{name}': {exc}") from exc
+    if target.exists():
+        log.skip(
+            rel_path,
+            "project override already exists — --create-pr-template never "
+            "overwrites",
+        )
+        return
+
+    effective = dict(config or {})
+    section = effective.get("pr-templates")
+    section = dict(section) if isinstance(section, dict) else {}
+    section["enabled"] = True
+    section["default"] = name
+    section["templates"] = []
+    effective["pr-templates"] = section
+    resolved_map = resolve_pr_templates(
+        Path(agent_meta_root), Path(project_root), effective,
+        platforms=list(platforms or []), log=log)
+    resolved = resolved_map.get(name)
+    if resolved is None:
+        raise SyncError(
+            f"pr-templates: cannot resolve template '{name}'.")
+    try:
+        source_text = Path(resolved.source).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SyncError(
+            f"pr-templates: cannot read template source '{resolved.source}' "
+            f"({type(exc).__name__})."
+        ) from exc
+    fm_block, body = split_frontmatter(source_text)
+    if fm_block:
+        content = (
+            f"{fm_block}\n\n{PR_TEMPLATE_OVERRIDE_MARKER}\n"
+            f"{body.lstrip(chr(10))}"
+        )
+    else:
+        content = f"{PR_TEMPLATE_OVERRIDE_MARKER}\n{source_text}"
+    content = content.rstrip("\n") + "\n"
+    if dry_run:
+        log.action(
+            "CREATE", rel_path, f"--create-pr-template {name} (dry-run)")
+        return
+    try:
+        write_checked(
+            target,
+            content,
+            log,
+            rel_path,
+            allow_secrets=bool(
+                (config or {}).get("allow-committed-secrets", False)),
+            config=config,
+            dry_run=False,
+        )
+    except OSError as exc:
+        log.warn(
+            f"pr-templates: cannot write '{rel_path}' "
+            f"({type(exc).__name__}); the sync continues."
+        )
+        return
+    log.action("CREATE", rel_path, f"--create-pr-template {name}")
+
+
+def _handle_create_pr_template(ctx: _SyncContext) -> None:
+    """Handle --create-pr-template NAME (IC-05)."""
+    args = ctx.args
+    mode = f"create-pr-template:{args.create_pr_template}"
+    _run_create_pr_template(
+        ctx.agent_meta_root, ctx.project_root, ctx.config, ctx.platforms,
+        args.create_pr_template, ctx.log, args.dry_run)
+    ctx.mode = mode
+
+
+def _run_pr_template_status(
+    agent_meta_root: Path, project_root: Path, config: dict, log: SyncLog,
+    platforms=None,
+) -> int:
+    """Print the read-only PR template status table (IC-05, AC-15)."""
+    from lib.issue_conventions import pr_template_status
+
+    rows = pr_template_status(
+        Path(agent_meta_root), Path(project_root), config or {})
+    header = f"{'Name':<14} {'Layer':<10} {'Version':<10} {'Index':<10} Source"
+    print(header)
+    print("-" * len(header))
+    for row in rows:
+        print(
+            f"{row.name:<14} {row.layer:<10} {row.version:<10} "
+            f"{row.index_status:<10} {row.source}"
+        )
+    return 0
+
+
+def _handle_pr_template_status(ctx: _SyncContext) -> None:
+    """Handle --pr-template-status (read-only, IC-05)."""
+    ctx.read_only = True
+    ctx.mode = "pr-template-status"
+    _run_pr_template_status(
+        ctx.agent_meta_root, ctx.project_root, ctx.config, ctx.log,
+        platforms=ctx.platforms)
+
+
+def _run_pr_template_diff(
+    name: str, agent_meta_root: Path, project_root: Path, config: dict,
+    log: SyncLog, platforms=None, variables=None,
+) -> int:
+    """Print a read-only unified diff project override vs framework (AC-15).
+
+    Renders both sides through :func:`render_pr_template` (one substitution
+    truth for marker and fill hint). The effective template wins per the
+    normal resolution; when it is a project override, the baseline is the
+    framework variant (platform if present, else generic). Identical content
+    prints nothing and returns 0; an unknown name raises :class:`SyncError`
+    listing the available names. Never writes a target or the sidecar index.
+    """
+    import difflib
+    import sys
+
+    from lib.errors import SyncError
+    from lib.issue_conventions import (
+        render_pr_template, resolve_pr_templates,
+    )
+
+    name = str(name or "").strip()
+    effective = dict(config or {})
+    section = effective.get("pr-templates")
+    section = dict(section) if isinstance(section, dict) else {}
+    section["enabled"] = True
+    section["default"] = name
+    section["templates"] = []
+    effective["pr-templates"] = section
+    if platforms is None:
+        platforms = config.get("platforms") if isinstance(config, dict) else []
+    platforms = [str(p).strip() for p in (platforms or []) if str(p).strip()]
+
+    resolved_eff = resolve_pr_templates(
+        Path(agent_meta_root), Path(project_root), effective,
+        platforms=platforms, log=log)
+    eff = resolved_eff.get(name)
+    if eff is None:
+        raise SyncError(f"pr-templates: cannot resolve template '{name}'.")
+    base = eff
+    if eff.layer == "project":
+        framework_only_root = (
+            Path(project_root) / ".meta-config" / "pr-templates"
+            / "__framework_only__"
+        )
+        resolved_base = resolve_pr_templates(
+            Path(agent_meta_root), framework_only_root, effective,
+            platforms=platforms, log=log)
+        base = resolved_base.get(name)
+        if base is None:
+            log.warn(
+                f"pr-templates: no framework template for '{name}' to diff "
+                "against."
+            )
+            return 0
+
+    render_vars = variables if isinstance(variables, dict) else {}
+    rendered_eff = render_pr_template(eff, render_vars, log)
+    rendered_base = render_pr_template(base, render_vars, log)
+
+    def _label(path) -> str:
+        source = Path(path)
+        for base_root in (Path(project_root), Path(agent_meta_root)):
+            try:
+                return source.relative_to(base_root).as_posix()
+            except ValueError:
+                continue
+        return source.as_posix()
+
+    diff_text = "".join(difflib.unified_diff(
+        rendered_eff.splitlines(keepends=True),
+        rendered_base.splitlines(keepends=True),
+        fromfile=_label(eff.source),
+        tofile=_label(base.source),
+    ))
+    if diff_text:
+        sys.stdout.write(diff_text)
+    return 0
+
+
+def _handle_pr_template_diff(ctx: _SyncContext) -> None:
+    """Handle --pr-template-diff NAME (read-only, IC-05)."""
+    ctx.read_only = True
+    ctx.mode = f"pr-template-diff:{ctx.args.pr_template_diff}"
+    _run_pr_template_diff(
+        ctx.args.pr_template_diff, ctx.agent_meta_root, ctx.project_root,
+        ctx.config, ctx.log, platforms=ctx.platforms,
+        variables=ctx.variables)
+
+
 def _handle_viz_only(ctx: _SyncContext) -> None:
     """Handle --viz-only."""
     args = ctx.args
@@ -2313,6 +2532,37 @@ def _sync_issue_templates(
         log.warn(f"issue-templates: skipped the tracker templates: {exc}")
 
 
+def _sync_pr_templates(
+    agent_meta_root: Path, project_root: Path, config: dict, variables: dict,
+    dry_run: bool, log: SyncLog,
+) -> None:
+    """Stage 12a3: optional PR templates and their sidecar index (IC-02/IC-12).
+
+    Runs directly after stage 12a2 (``_sync_issue_templates``) and before the
+    hash capture, so the serial ``.github/`` order (issue family, then PR
+    family) holds and the PR sidecar index is written in the same run.
+    ``enabled: false`` (default) and ``mode: off`` short-circuit without any
+    file or index access (one ``log.skip`` line, AC-01). Unlike the issue
+    family, an unresolvable host warns ``pr-templates.unknown-host`` and the
+    sync still exits 0 (IC-03/AC-14). Config errors (unknown template name,
+    bad frontmatter) raise :class:`SyncError` -- hard, never swallowed.
+    """
+    section = config.get("pr-templates") if isinstance(config, dict) else None
+    section = section if isinstance(section, dict) else {}
+    if not section.get("enabled", False):
+        log.skip("pr-templates", "disabled (pr-templates.enabled is false)")
+        return
+    mode = section.get("mode", "off")
+    if not isinstance(mode, str) or mode == "off":
+        log.skip("pr-templates", "mode 'off' (pr-templates.mode)")
+        return
+    from lib.issue_conventions import sync_pr_templates
+
+    sync_pr_templates(
+        agent_meta_root, project_root, config, variables or {}, log,
+        dry_run=dry_run)
+
+
 def _handle_sync(ctx: _SyncContext) -> None:
     """Default handler: full sync / --init.
 
@@ -2414,6 +2664,12 @@ def _handle_sync(ctx: _SyncContext) -> None:
             # capture, so the baseline registers them in the same run (D11).
             _sync_issue_templates(ctx.agent_meta_root, ctx.project_root, config,
                                   ctx.args.dry_run, ctx.log)
+            # Stage 12a3 (#957): optional PR templates + sidecar index -- same
+            # position rule as 12a/12a2 (after drift scan, before stage 13's
+            # capture) and serial after 12a2 so one marker contract owns
+            # .github/ generation.
+            _sync_pr_templates(ctx.agent_meta_root, ctx.project_root, config,
+                               ctx.variables, ctx.args.dry_run, ctx.log)
         all_stages_completed = True
     finally:
         # Stage 12b: generated-file drift decision -- the writers have run, so

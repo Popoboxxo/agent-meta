@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-15 — 625 Dateien unter `docs/`, davon 565 Markdown-Dateien.
+- Stand: 2026-12-16 — 627 Dateien unter `docs/`, davon 567 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -121,7 +121,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-14-antigravity-tool-vocabulary-1577-plan.md](plans/2026-12-14-antigravity-tool-vocabulary-1577-plan.md) | Antigravity-Tool-Vokabular (#1577) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
 | [plans/2026-12-14-template-conformity-residual-885-plan.md](plans/2026-12-14-template-conformity-residual-885-plan.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) Implementation Plan | APPROVED (2026-12-16) | 2026-12-14 |
 | [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
-| [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist DRAFT; keine User-Freigabe für #957) | 2026-12-14 |
+| [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | complete (2026-12-16) | 2026-12-14 |
 | [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #958) | 2026-12-14 |
 | [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe) | 2026-12-15 |
 
@@ -340,7 +340,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-10-07-339-se-housekeeper-standardization-review.md](specs/2026-10-07-339-se-housekeeper-standardization-review.md) | Concept-Review — SPEC-339-SE-HOUSEKEEPER-2026-10-07 | — | 2026-10-07 |
 | [specs/2026-10-07-339-se-housekeeper-standardization.md](specs/2026-10-07-339-se-housekeeper-standardization.md) | SE-Kaskaden-Standardisierung — se-housekeeper & Rest-Arbeit (#339) | APPROVED | 2026-10-07 |
 | [specs/2026-10-11-context-profiles-spec.md](specs/2026-10-11-context-profiles-spec.md) | Context Profiles (full/compact) — token-effiziente Kontextartefakte für alle 9 Provider | APPROVED | 2026-10-11 |
-| [specs/2026-10-11-pr-templates-spec.md](specs/2026-10-11-pr-templates-spec.md) | PR-Templates (generic / platform / project, mit Variablen) — Feature-Spezifikation | DRAFT | 2026-10-11 |
+| [specs/2026-10-11-pr-templates-spec.md](specs/2026-10-11-pr-templates-spec.md) | PR-Templates (generic / platform / project, mit Variablen) — Feature-Spezifikation | APPROVED (2026-12-16) | 2026-10-11 |
 | [specs/2026-10-22-opencode-entrypoint-1006-spec.md](specs/2026-10-22-opencode-entrypoint-1006-spec.md) | Opencode-Einstiegspunkt (#1006) — mode primary + default_agent auch auf v1, Gate-Kopplung, Managed-Merge | APPROVED | 2026-10-22 |
 | [specs/2026-10-22-opencode-v2-support-spec.md](specs/2026-10-22-opencode-v2-support-spec.md) | Opencode v2-Support Phasen B-D (Config-Keys, Permissions/MCP/Gate-Plugin, Agent-Frontmatter nativ) | APPROVED | 2026-10-22 |
 | [specs/2026-10-23-fleet-server-spec.md](specs/2026-10-23-fleet-server-spec.md) | Fleet-Server (Phasen 1-4) — Read-Only-Dashboard, Config-Ansicht, Remote-Sync-Trigger, Remote-Config-Edit | APPROVED (2026-10-29) | 2026-10-23 |
@@ -472,7 +472,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/concept-review-hermes-plugin-provider-2026-12-14.md](reviews/concept-review-hermes-plugin-provider-2026-12-14.md) | Concept Review — Hermes Plugin + Provider Target + Fleet (`2026-12-14-hermes-plugin-and-provider-concept.md`) | CHANGES_REQUESTED | 2026-12-14 |
 | [reviews/concept-review-complexity-tier-routing-2026-12-15.md](reviews/concept-review-complexity-tier-routing-2026-12-15.md) | Spec Review — Complexity Tier Routing (`2026-12-15-complexity-tier-routing-spec.md`) | APPROVE | 2026-12-15 |
 
-## guides (34)
+## guides (35)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -507,6 +507,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [guides/features/hooks.md](guides/features/hooks.md) | Hooks — Shell-Hooks im agent-meta Layer-System | — | — |
 | [guides/features/lifecycle-triggers.md](guides/features/lifecycle-triggers.md) | Lifecycle Triggers — Agenten-Tasks bei Git-Events | — | — |
 | [guides/features/platform-config.md](guides/features/platform-config.md) | Platform Config Instantiation | — | — |
+| [guides/features/pr-templates.md](guides/features/pr-templates.md) | PR-Templates (`pr-templates`) | — | 2026-12-16 |
 | [guides/features/provider-abstraction-layer.md](guides/features/provider-abstraction-layer.md) | Provider Abstraction Layer (PAL) — Syntax-Isolation | — | — |
 | [guides/features/recommended-skills.md](guides/features/recommended-skills.md) | Recommended Skills Registry — Anleitung | — | — |
 | [guides/features/rules-preset-optimization.md](guides/features/rules-preset-optimization.md) | Rules-Optimierung für Token-Effizienz | — | — |

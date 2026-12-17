@@ -1657,6 +1657,19 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   tolerance. ``AC01_EXCEPTIONS`` is NOT extended. Re-pin records intended
   output, not a test fix.
 
+- Issue #957 (PR templates, S5-T3): ``agent-meta-manager`` 2.0.4 -> 2.1.0 gains
+  the section ``## 7b. Propose a PR template upstream`` (scope table, required
+  steps, user confirmation, variable guidance). The nine per-provider
+  ``agent-meta-manager`` artifacts changed. The original #957 baseline update
+  had pinned those nine entries to a pre-final render digest; this corrective
+  re-pin sets exactly those nine entries to the digests computed with the
+  harness's own ``_hash_file`` (9 of 1274 hashes; 0 added/removed). The
+  dependent ``generated-file-hashes.json`` entries are unaffected in the key
+  set. ``AC01_EXCEPTIONS`` is NOT extended.
+  ``_FIXTURE_TREES['ac01-baseline']`` in ``tests/test_opencode_v2_surface.py``
+  re-pinned (``09d3e594..`` -> ``17986017..``); ``slimming-golden`` and
+  ``compact-golden`` unchanged.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

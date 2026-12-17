@@ -4469,7 +4469,7 @@ def _build_dod_variables(variables: dict, config: dict, agent_meta_root: Path) -
             DOD_AI_SECURITY_REVIEW, DOD_PROMPT_GOVERNANCE,
             DOD_LIFECYCLE_OWNERSHIP, DOD_PRESET,
             DOD_SE_REQUIRED/OPTIONAL/RECOMMENDED/STRICT,
-            DOD_REQ_BLOCK and DOD_TESTS_BLOCK, plus
+            DOD_REQ_BLOCK, DOD_TESTS_BLOCK and DOD_CHECKLIST_BLOCK, plus
             SPEC_PLAN_{SPECS,PLANS}_DIR (aliases of the already resolved
             ARTIFACT_* matrix values), SPEC_PLAN_WORKFLOW_ENABLED and
             SPEC_PLAN_APPROVAL_DELEGATED.
@@ -4532,6 +4532,15 @@ def _build_dod_variables(variables: dict, config: dict, agent_meta_root: Path) -
     variables["DOD_TESTS_BLOCK"] = (
         "Tests schreiben/aktualisieren — Pflicht vor Commit." if _dod_tests else ""
     )
+    # PR templates (IC-04): checkbox list of the active DoD gates, built from
+    # the same resolved dict (no second resolve) in preset order. Non-bool keys
+    # (e.g. se-required) are skipped; the label is the key in Title Case.
+    checklist_lines = [
+        f"- [ ] {key.replace('-', ' ').title()}"
+        for key, value in dod_resolved.items()
+        if isinstance(value, bool) and value
+    ]
+    variables["DOD_CHECKLIST_BLOCK"] = "\n".join(checklist_lines)
     return dod_resolved
 
 
@@ -4895,6 +4904,29 @@ def _build_convention_variables(
     variables.update(build_release_checklist_variables(config))
 
 
+def _build_pr_template_variables(variables: dict, config: dict) -> None:
+    """Populate the PR-template variables from the ``pr-templates`` section (IC-04).
+
+    Parameter contract:
+        variables: mutated in place — receives ``PR_TEMPLATE_NAME`` (always
+            set; the renderer overrides it per template) and ``PR_VARS.<key>``
+            for every key in ``config["pr-templates"]["variables"]`` with a
+            scalar value (strings verbatim, other scalars via ``str(...)``;
+            dict/list/None entries are skipped).
+        config: the loaded project.yaml dict (read-only).
+    """
+    variables["PR_TEMPLATE_NAME"] = ""
+    section = config.get("pr-templates")
+    if not isinstance(section, dict):
+        section = {}
+    raw_vars = section.get("variables")
+    if not isinstance(raw_vars, dict):
+        raw_vars = {}
+    for key, value in raw_vars.items():
+        if value is None or isinstance(value, (dict, list)):
+            continue
+        variables[f"PR_VARS.{key}"] = value if isinstance(value, str) else str(value)
+
 def build_variables(
     config: dict, agent_meta_root: Path, project_root: Path | None = None,
     active_set: ActiveSet | None = None,
@@ -4944,6 +4976,7 @@ def build_variables(
         ):
             unmapped.append(f"{finding.check}: {finding.message}")
     dod_resolved = _build_dod_variables(variables, config, agent_meta_root)
+    _build_pr_template_variables(variables, config)
     # #1180: generated docs may point at docs/REQUIREMENTS.md only if it exists.
     variables["REQUIREMENTS_DOC_REF"] = (
         " (`docs/REQUIREMENTS.md`)"

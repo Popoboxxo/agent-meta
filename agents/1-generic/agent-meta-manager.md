@@ -1,6 +1,6 @@
 ---
 name: template-agent-meta-manager
-version: "2.0.4"
+version: "2.1.0"
 description: "Manage agent-meta: upgrades, sync, feedback, project agents, external-skill lifecycle, extensions."
 hint: "Manage agent-meta: upgrade, sync, feedback, create project-specific agents"
 reference_standards:
@@ -155,6 +155,28 @@ After a successful sync / `--validate` run:
 | Useful for ALL projects | `meta-feedback` (label: "new-agent") |
 | Only this platform | `meta-feedback` (label: "new-platform-agent") |
 | Only this project | Project-specific override |
+
+## 7b. Propose a PR template upstream
+
+| Scope | Action |
+|-------|--------|
+| Template useful for ALL projects | `meta-feedback` (label: "new-pr-template") |
+| Only this platform | `meta-feedback` (label: "new-platform-pr-template") |
+| Only this project | Remains a project override in `.meta-config/pr-templates/<name>.md` |
+
+Required steps before proposing a PR template:
+
+1. Read status and diff:
+   `python3 {{AGENT_META_REL_PATH}}scripts/sync.py --config .meta-config/project.yaml --pr-template-status`
+   and `python3 {{AGENT_META_REL_PATH}}scripts/sync.py --config .meta-config/project.yaml --pr-template-diff <name>`.
+2. Replace project references (names, URLs, ticket prefixes) with variables: `{{%PROJECT_NAME%}}` and
+   `{{PR_VARS.your_key}}` (declare the keys under `pr-templates.variables`).
+3. **Obtain explicit user confirmation before creating the issue** (see §3 Confirmation required before actions).
+4. Issue body: template text, the variables used, the rationale, and the platform reference.
+5. Reverse direction: when the framework template has moved ahead of an unchanged project override,
+   propose `adopt framework version` instead.
+
+Topic source: issue `#548`. Details: `docs/guides/features/pr-templates.md`.
 
 ## 8. Project-specific adjustments
 

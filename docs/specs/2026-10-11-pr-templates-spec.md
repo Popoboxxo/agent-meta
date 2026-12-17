@@ -1,20 +1,22 @@
 ---
 spec-id: SPEC-PR-TEMPLATES-2026-10-11
 title: PR-Templates (generic / platform / project, mit Variablen) — Feature-Spezifikation
-status: DRAFT
-revision: 2
-revised: 2026-12-14
+status: APPROVED
+revision: 3
+revised: 2026-12-16
 related-spec: SPEC-CONTEXT-FILE-MODES-2026-09-13
 related-issue: "#957"
 ---
 
 # PR-Templates für agent-meta — Spec
 
-> Status: **DRAFT (2026-12-14, Rev. 2)** — Entwurf zur Freigabe. Der Approval-Marker (der Kopf-Wert
-> `status: APPROVED`) wird ausschließlich nach Review durch den Nutzer bzw. `concept-reviewer`
-> gesetzt, nie vom Autor. Diese Datei ist eine Spezifikation: sie definiert Interface-Contracts und
+> Status: **APPROVED (2026-12-16, Rev. 3)** — Freigabe durch den User (Welle B, 2026-12-15); F-1…F-5 entschieden.
+> Diese Datei ist eine Spezifikation: sie definiert Interface-Contracts und
 > Akzeptanzkriterien, enthält keine Implementierung und keinen Plan.
 > Trace-Anker: `spec-id: SPEC-PR-TEMPLATES-2026-10-11` (unverändert gegenüber Rev. 1).
+>
+> Rev. 3 (2026-12-16): Nutzerentscheidungen F-1…F-5 eingetragen (Welle B, 2026-12-15) — F-1 = Option (b),
+> F-2 = zwei getrennte Sidecars, F-3 = `default`/`bugfix`/`release`, F-4 = #548, F-5 = `pr-templates/`.
 >
 > Rev. 2 (2026-12-14) korrigiert drei Sachstände, die Rev. 1 falsch annahm: (a) die
 > Platzhalter-Grace ist **nicht** das Zielverhalten (Fail-fast ab `2.1.0`), (b) die
@@ -230,7 +232,7 @@ _PR_TEMPLATE_FAMILIES = {
 Beide Familien schreiben unter `.github/`; ihre Erzeugung bleibt **seriell** (Stage 12a2 vor 12a3), damit
 der Marker-Vertrag nur einmal definiert wird (#1188-Entscheidung, dort Zeile 973).
 
-### 3.6 Konsolidierung: drei Optionen (offene Frage F-1)
+### 3.6 Konsolidierung: drei Optionen (F-1 entschieden: Option (b))
 
 | Option | Was entsteht | Pro | Contra |
 |---|---|---|---|
@@ -243,7 +245,7 @@ ist der einzige Weg, AC-20 („genau eine Pfad-Quelle") belastbar zu testen. Fä
 `issue_conventions.py` die Größenordnung sprengt, ist **(c)** der Rückfallweg (Extraktion statt Duplikat);
 **(a)** wird nicht empfohlen.
 
-Diese Wahl ist **nicht entschieden** — sie ist offene Frage **F-1** an den Nutzer (§7).
+**Gewählt (2026-12-16): Option (b)** — die Wahl ist damit keine offene Frage mehr (§7, F-1).
 
 ## 4. Interface-Contracts
 
@@ -508,15 +510,15 @@ Quer (alle Phasen):
 | Q4 | Schichtreihenfolge bei mehreren Plattformen = Reihenfolge in `platforms:` **plus Warnung** | §3.1, AC-12 |
 | Q5 | `release`-Template **von Beginn an** an `release.distribution` gekoppelt | §3.3, IC-01 (`distribution`), AC-03 |
 
-### Verbleibende offene Fragen (neu numeriert)
+### Verbleibende offene Fragen (neu numeriert; F-1…F-5 entschieden 2026-12-16)
 
 | # | Frage | Empfehlung / Eskalation |
 |---|---|---|
-| F-1 | **Konsolidierung** (§3.6): (a) eigenes Modul mit eigener Host-Config, (b) zweite Familie in `issue_conventions.py`, (c) eigenes Modul mit Import der Familien-Bausteine? | Empfehlung **(b)**, Rückfallweg (c); **(a)** nicht empfohlen. **Nutzerentscheidung vor Planerstellung** — blockiert die Dateiliste (§8: ±1 Modul) und AC-20 |
-| F-2 | Entscheidung 32 Q1 (eigener Index) steht gegen D11 aus #1188 (`generated-file-hashes.json` für die Issue-Familie). Bei Option (b) teilen beide Familien Modul und Stage. | Vorschlag: **zwei getrennte Sidecars** (Q1 gilt), gemeinsame Schreib-API; D11 bleibt für die Issue-Familie unverändert. Bestätigung durch Nutzer nötig, weil es eine dokumentierte #1188-Entscheidung berührt |
-| F-3 | Feinschnitt des MVP-Sets (Vorschlag `default/bugfix/release/docs`; `docs` ist fraglich, weil PR-Typ selten) | `default/bugfix/release` im MVP, `docs` in Phase 1; Entscheidung im Plan, nicht hier |
-| F-4 | Manager-Rückmeldung an das Framework: eigener Weg oder Anschluss an #548 (RFC-Themenquelle)? | #548 als Themenquelle nutzen, kein eigener RFC; im Plan verlinken |
-| F-5 | Ablageort der Framework-Quellen (`pr-templates/` vs. `templates/pr-templates/`) und des Override-Pfads gegen die Artefakt-Locations-Matrix (#1186, Prüf-Task P3) | Vor Planbeginn gegen #1186 abgleichen; bis dahin sind die Pfade in §3.1 vorläufig |
+| F-1 | **Konsolidierung** (§3.6): (a) eigenes Modul mit eigener Host-Config, (b) zweite Familie in `issue_conventions.py`, (c) eigenes Modul mit Import der Familien-Bausteine? | Empfehlung **(b)**, Rückfallweg (c); **(a)** nicht empfohlen. **Nutzerentscheidung vor Planerstellung** — blockiert die Dateiliste (§8: ±1 Modul) und AC-20. **Entschieden (2026-12-16): Option (b)** — zweite Ausgabefamilie in `issue_conventions.py` (geteilte Host-Map/Ownership/Modi/Capability-Map; kein Doppelbau) |
+| F-2 | Entscheidung 32 Q1 (eigener Index) steht gegen D11 aus #1188 (`generated-file-hashes.json` für die Issue-Familie). Bei Option (b) teilen beide Familien Modul und Stage. | Vorschlag: **zwei getrennte Sidecars** (Q1 gilt), gemeinsame Schreib-API; D11 bleibt für die Issue-Familie unverändert. Bestätigung durch Nutzer nötig, weil es eine dokumentierte #1188-Entscheidung berührt. **Entschieden (2026-12-16): zwei getrennte Sidecars** — eigener PR-Template-Index (`.meta-config/pr-template-index.json`); `generated-file-hashes.json` (D11/#1188) bleibt für die Issue-Familie unverändert; gemeinsame Schreib-API |
+| F-3 | Feinschnitt des MVP-Sets (Vorschlag `default/bugfix/release/docs`; `docs` ist fraglich, weil PR-Typ selten) | `default/bugfix/release` im MVP, `docs` in Phase 1; Entscheidung im Plan, nicht hier. **Entschieden (2026-12-16): MVP-Set `default`/`bugfix`/`release`**; `docs` erst Phase 1 |
+| F-4 | Manager-Rückmeldung an das Framework: eigener Weg oder Anschluss an #548 (RFC-Themenquelle)? | #548 als Themenquelle nutzen, kein eigener RFC; im Plan verlinken. **Entschieden (2026-12-16): #548 als Themenquelle**, kein eigener RFC |
+| F-5 | Ablageort der Framework-Quellen (`pr-templates/` vs. `templates/pr-templates/`) und des Override-Pfads gegen die Artefakt-Locations-Matrix (#1186, Prüf-Task P3) | Vor Planbeginn gegen #1186 abgleichen; bis dahin sind die Pfade in §3.1 vorläufig. **Entschieden (2026-12-16): `pr-templates/`** — gegen #1186/artifact-locations-Matrix geprüft; die Matrix regelt Framework-Template-Quellen nicht, die kleinste konforme Wahl bleibt `pr-templates/` (im Plan dokumentiert) |
 
 ### Risiken
 
