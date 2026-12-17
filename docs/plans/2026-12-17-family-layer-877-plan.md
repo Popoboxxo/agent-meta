@@ -564,7 +564,7 @@ unverändert, Family nach `3-project`), AC-23 (Git-Aufrufe, kein Provider-Litera
   (`config.py:4930-4933`).
 **Depends on:** S2-T1 (Helfer), S1-T2 (`config.py`-Stand) · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_snippets.py` schreiben (fail): Fixture-Kanon mit
+- [x] Step 1: `tests/test_family_snippets.py` schreiben (fail): Fixture-Kanon mit
   `snippets/entity-naming.md` (YAML-Frontmatter + Body); `build_variables(config, agent_meta_root,
   project_root)` setzt `FAMILY_ENTITY_NAMING_BLOCK` mit Kopfzeile
   `> Family-Source: ha-gauge@<canon>@<sha>`, Leerzeile und Body ohne Frontmatter sowie
@@ -572,12 +572,12 @@ unverändert, Family nach `3-project`), AC-23 (Git-Aufrufe, kein Provider-Litera
   `classes` ohne `snippets` existiert kein `FAMILY_*`-Schlüssel; definierter
   `{{FAMILY_ENTITY_NAMING_BLOCK}}`-Platzhalter wird über die bestehende Platzhalter-Mechanik
   substituiert.
-- [ ] Step 2: `_build_family_variables` implementieren und in `build_variables` direkt nach
+- [x] Step 2: `_build_family_variables` implementieren und in `build_variables` direkt nach
   `_build_snippet_variables` (`:5072`) aufrufen; `Build_variables`-Rückgabe `unmapped` um Family-
   Warnungen ergänzen; `AGENT_BLOCK_SNIPPETS` und `_build_snippet_variables` nicht erweitern.
-- [ ] Step 3: pytest `tests/test_family_snippets.py` → grün; `python3 scripts/sync.py --dry-run`
+- [x] Step 3: pytest `tests/test_family_snippets.py` → grün; `python3 scripts/sync.py --dry-run`
   fehlerfrei (Selbst-Config ohne Key).
-- [ ] Step 4: Commit `feat: add dynamic family snippet block variables`.
+- [x] Step 4: Commit `feat: add dynamic family snippet block variables`.
 
 **Acceptance:** AC-1 (keine Variablen ohne Key), AC-12 (`FAMILY_ENTITY_NAMING_BLOCK`,
 `FAMILY_SOURCE`, `AGENT_BLOCK_SNIPPETS` unverändert), AC-13 (definierter Verweis substituiert).
