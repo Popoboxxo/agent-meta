@@ -625,22 +625,22 @@ Check-Satz; `--root`-Semantik gilt, im Framework-Repo **null** Findings.
 (S1-T2), `Finding`/`Severity` (`lib.consistency.report`); Muster `consistency/discovery.py:1-22`.
 **Depends on:** S1-T4, S2-T1 (B2-a entschieden) · **Parallel:** —
 
-- [ ] Step 1: Testdatei anlegen; **rot**: Framework-Repo ohne `.meta-config/agents/` ⇒ **null**
+- [x] Step 1: Testdatei anlegen; **rot**: Framework-Repo ohne `.meta-config/agents/` ⇒ **null**
   Findings, rc 0 (kein Rauschen).
-- [ ] Step 2: **rot**: Duplikat-Stem (`.meta-config/agents/developer.md` +
+- [x] Step 2: **rot**: Duplikat-Stem (`.meta-config/agents/developer.md` +
   `agents/1-generic/developer.md`) ⇒ **genau ein** `project-role.stem-collision` mit **beiden**
   Pfaden, `--validate` rc 1, und der Render läuft weiter (Kollision blockiert nicht, ADR 0009
   D7-Muster) (AC-7 Validate-Anteil).
-- [ ] Step 3: **rot**: `metadata-missing`, `template-missing`, `name-mismatch` je ERROR und mit beiden
+- [x] Step 3: **rot**: `metadata-missing`, `template-missing`, `name-mismatch` je ERROR und mit beiden
   Seiten; `invalid-name` für `Contract/Auditor`; `path-escape` für `template: "../x.md"` (AC-4
   Validate-Anteil, AC-8 Finding-Anteil).
-- [ ] Step 4: **rot**: `based-on:` im Projekt-Template ⇒ `.based-on-unsupported` (ERROR), kein
+- [x] Step 4: **rot**: `based-on:` im Projekt-Template ⇒ `.based-on-unsupported` (ERROR), kein
   Rendern; `extends:` auf eine projektlokale Datei ⇒ `.project-base-unsupported` (ERROR), kein
   Rendern (AC-15 Finding-Anteil).
-- [ ] Step 5: **rot**: `.legacy-path` (WARNING) bei vorhandener `.claude/3-project/<role>.md` ohne
+- [x] Step 5: **rot**: `.legacy-path` (WARNING) bei vorhandener `.claude/3-project/<role>.md` ohne
   `-ext`; `.inventory` (INFO) eine Zeile je Projektrolle mit `role`/`rel_source`/`enabled`;
   `--strict` macht die WARNING zu rc 1 (`consistency-check.py:425-428` unverändert).
-- [ ] Step 6: Implementieren + registrieren; `python3 -m pytest
+- [x] Step 6: Implementieren + registrieren; `python3 -m pytest
   tests/test_project_role_audit_doctor.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün;
   `python3 scripts/consistency-check.py` auf dem Bestand ohne neue Findings; Commit
   `feat: add project role consistency checks`.

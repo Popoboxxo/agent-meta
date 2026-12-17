@@ -77,6 +77,7 @@ from lib.consistency.placeholders import (
 )
 from lib.consistency.pr_templates import check_pr_templates
 from lib.consistency.project_context_injection import check_project_context_injection
+from lib.consistency.project_roles import check_project_roles
 from lib.consistency.provider_literals import (
     check_provider_literal,
     check_provider_literal_allow_dead,
@@ -328,6 +329,11 @@ def _model_and_template_checks(
     # #1476: consumer-only variables stay consumer-less (both directions).
     findings += check_consumer_only_vars(_AGENT_META_ROOT)
     findings += check_based_on_stale(root)  # ERROR since IC-15 Nr. 24 (#885 F-09)
+    # Project-local roles (#958, IC-11): ten stable finding IDs; empty in the
+    # framework repository without `.meta-config/agents/` (no noise, Z6).
+    findings += check_project_roles(
+        project_root or root, agent_meta_root=root
+    )
 
     # Temp-literal check (SPEC-tmp-sink-injection AC-21/IC-11, WARNING only):
     # shipped text must not point at the machine temp directory.
