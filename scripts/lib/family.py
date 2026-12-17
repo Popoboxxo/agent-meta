@@ -22,6 +22,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .frontmatter import split_frontmatter
 from .io import SyncError, load_yaml_file
 from .log import SyncLog
 
@@ -466,3 +467,84 @@ def resolve_family_sources(
             provenance=provenance,
         )
     ]
+
+
+def apply_family_provenance(body: str, provenance: str) -> str:
+    """Idempotently stamp a rendered family content body (IC-4).
+
+    Ensures the YAML frontmatter field ``family-source: "<provenance>"`` (the
+    leading ``---`` block gets it right after its opening delimiter, an
+    existing ``family-source:`` line is replaced, and a minimal frontmatter
+    block is prepended when none exists) and inserts the human-readable
+    header line ``> Family-Source: <provenance>`` directly after the
+    frontmatter, exactly once. Line endings are normalized to LF; stamping an
+    already stamped body is byte-identical.
+    """
+    text = body.replace("\r\n", "\n").replace("\r", "\n")
+    fm_block, rest = split_frontmatter(text)
+    marker = f'{FAMILY_SOURCE_FIELD}: "{provenance}"'
+    header = f"{FAMILY_HEADER_PREFIX}{provenance}"
+
+    if fm_block:
+        lines = fm_block.split("\n")
+        inner = [
+            line
+            for line in lines[1:-1]
+            if not line.lstrip().startswith(f"{FAMILY_SOURCE_FIELD}:")
+        ]
+        frontmatter = "\n".join([lines[0], marker, *inner, lines[-1]])
+    else:
+        frontmatter = f"---\n{marker}\n---"
+
+    remaining = [
+        line for line in rest.split("\n")
+        if not line.startswith(FAMILY_HEADER_PREFIX)
+    ]
+    content = "\n".join(remaining).strip("\n")
+
+    stamped = f"{frontmatter}\n\n{header}\n"
+    if content:
+        stamped += f"\n{content}\n"
+    return stamped
+
+
+def render_family_snippet_block(body: str, provenance: str) -> str:
+    """Header line + blank line + body (frontmatter stripped), trailing newline.
+
+    Mirrors the canonical block-snippet transform (``_load_block_snippet``):
+    a leading YAML frontmatter block is stripped, line endings are normalized
+    to LF and the result is reduced with ``strip("\\n")``.
+    """
+    text = body.replace("\r\n", "\n").replace("\r", "\n")
+    _fm_block, rest = split_frontmatter(text)
+    content = rest.strip("\n")
+    header = f"{FAMILY_HEADER_PREFIX}{provenance}"
+    if not content:
+        return header + "\n"
+    return f"{header}\n\n{content}\n"
+
+
+def qualify_rule_name(family_slug: str, source: Path) -> str:
+    """Namespaced output name of a family rule: ``{family_slug}-{source.name}``."""
+    return f"{family_slug}-{source.name}"
+
+
+def check_family_collisions(
+    sources: list[FamilySource], rule_names: set[str],
+) -> list[str]:
+    """Return ``family.rule-collision`` ERROR messages for occupied names.
+
+    *rule_names* holds the qualified output names of framework/project rules;
+    every family rule whose :func:`qualify_rule_name` result is already taken
+    yields exactly one message naming the colliding name and canon path.
+    """
+    messages: list[str] = []
+    for source in sources:
+        for path in source.rules:
+            name = qualify_rule_name(source.family, path)
+            if name in rule_names:
+                messages.append(
+                    f"family.rule-collision: {name} from {path} collides "
+                    "with an existing framework/project rule"
+                )
+    return messages

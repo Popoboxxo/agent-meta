@@ -459,7 +459,7 @@ ignoriert + WARN), AC-23 (keine Netz-/Git-Fläche).
   `managed_block.py` nur lesend referenziert, **nicht** geändert.
 **Depends on:** S1-T4 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_provenance_stability.py` schreiben (fail): Body ohne Frontmatter
+- [x] Step 1: `tests/test_family_provenance_stability.py` schreiben (fail): Body ohne Frontmatter
   erhält minimales `---`-Frontmatter mit doppelt gequotetem `family-source: "<provenance>"` und
   Kopfzeile; bestehendes Frontmatter wird nach der öffnenden `---`-Zeile ergänzt, vorhandene
   `family-source:`-Zeile ersetzt; zweimaliges Stempeln ändert kein Byte; Kopfzeile genau einmal;
@@ -468,10 +468,10 @@ ignoriert + WARN), AC-23 (keine Netz-/Git-Fläche).
   `check_family_collisions` meldet belegten Namen einmal; `managed_block.stamp_block`,
   `has_drift`, `body_hash` verhalten sich unverändert (`v=` = `sha256(body)[:12]`, Pin kein
   Hash-Input).
-- [ ] Step 2: Helfer in `scripts/lib/family.py` implementieren; Frontmatter-Marker-Formatierung an
+- [x] Step 2: Helfer in `scripts/lib/family.py` implementieren; Frontmatter-Marker-Formatierung an
   `rules.py`-Stil orientieren; `managed_block.py` unberührt lassen.
-- [ ] Step 3: pytest `tests/test_family_provenance_stability.py` → grün.
-- [ ] Step 4: Commit `feat: add family provenance stamping helpers`.
+- [x] Step 3: pytest `tests/test_family_provenance_stability.py` → grün.
+- [x] Step 4: Commit `feat: add family provenance stamping helpers`.
 
 **Acceptance:** AC-9 (Provenance-Träger), AC-18 (`v=`/Body-Hash stabil).
 
