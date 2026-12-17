@@ -1079,3 +1079,83 @@ def test_golden_gate_file_untouched_by_this_issue():
         f"expected {_GOLDEN_CORPUS_SHA256}, got {actual}"
     )
 
+
+
+# ---------------------------------------------------------------------------
+# #1593 — generated Continue prompt frontmatter is YAML-safe
+# ---------------------------------------------------------------------------
+
+def _prompt_agent_meta_root(tmp_path: Path, description_line: str) -> Path:
+    """Scratch agent-meta root with one developer template."""
+    root = tmp_path / "agent-meta"
+    (root / "config").mkdir(parents=True)
+    (root / "agents" / "1-generic").mkdir(parents=True)
+    (root / "config" / "role-defaults.yaml").write_text(
+        "roles:\n  developer: {}\n", encoding="utf-8"
+    )
+    (root / "agents" / "1-generic" / "developer.md").write_text(
+        "---\n"
+        "name: developer\n"
+        f"{description_line}\n"
+        "version: 1.0.0\n"
+        "tools: []\n"
+        "---\n"
+        "Body for the developer role.\n",
+        encoding="utf-8",
+    )
+    return root
+
+
+def _developer_active_set():
+    from lib.active_set import ActiveSet
+
+    return ActiveSet(
+        roles=frozenset({"developer"}), routable=frozenset({"developer"}),
+        known_roles=frozenset({"developer"}), sources={}, gates={},
+        gate_dropped=(), missing_template=(), producers={},
+        raw_roles=frozenset({"developer"}),
+    )
+
+
+def test_continue_prompt_description_is_yaml_safe(tmp_path):
+    """Quotes/newlines in a template description never break the prompt YAML.
+
+    #1593: the description was interpolated verbatim into a double-quoted
+    scalar, so a `"` or a folded newline produced unparseable frontmatter.
+    """
+    import yaml
+
+    from lib.context import sync_prompts_for_continue
+    from lib.log import SyncLog
+
+    # YAML source value: embedded escaped quote, backslash and a folded newline.
+    raw_line = (
+        'description: "Line one \\"quoted\\" — line two\n'
+        'second line: #hash \\\\ path"'
+    )
+    expected = yaml.safe_load(raw_line + "\n")["description"]
+
+    agent_meta_root = _prompt_agent_meta_root(tmp_path, raw_line)
+    project_root = tmp_path / "project"
+    config = {
+        "project": {"name": "TestProj"},
+        "roles": ["developer"],
+        "provider-options": {"Continue": {"generate-prompts": True}},
+    }
+    sync_prompts_for_continue(
+        agent_meta_root, project_root, config, {}, SyncLog(), dry_run=False,
+        provider_config={"Continue": {"commands_dir": ".continue/prompts"}},
+        provider="Continue",
+        active_set=_developer_active_set(),
+    )
+
+    prompt = (project_root / ".continue" / "prompts" / "developer.md").read_text(
+        encoding="utf-8"
+    )
+    frontmatter, _, body = prompt.removeprefix("---\n").partition("\n---\n")
+    parsed = yaml.safe_load(frontmatter)
+
+    assert parsed["name"] == "developer"
+    assert parsed["invokable"] is True
+    assert parsed["description"] == expected
+    assert "Body for the developer role." in body

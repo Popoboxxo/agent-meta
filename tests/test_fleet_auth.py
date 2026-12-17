@@ -610,3 +610,15 @@ def test_validate_stays_silent_when_oidc_is_complete_or_disabled(
         path.write_text(body, encoding="utf-8")
         sync_config.load_config(path)
         assert "auth.oidc.enabled is true" not in capsys.readouterr().err
+
+
+def test_non_ascii_token_is_an_invalid_token_not_a_codec_error() -> None:
+    """#1593: the signing-input ASCII encoding must not leak a traceback.
+
+    A non-ASCII token can never be a JWT; the codec error is translated into
+    the module's ``FleetAuthError`` contract (code ``invalid_token``).
+    """
+    token = "é.b.c"
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator().verify(token)
+    assert _code(exc_info) == "invalid_token"

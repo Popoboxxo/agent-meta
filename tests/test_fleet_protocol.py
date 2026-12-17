@@ -204,6 +204,50 @@ def test_resolve_secret_rejects_group_readable_file(tmp_path, monkeypatch, mode)
 
 
 @_POSIX_ONLY
+def test_resolve_secret_rejects_symlink_token_file(tmp_path, monkeypatch):
+    env_name = "AGENT_META_TEST_FLEET_TOKEN_7F3C"
+    monkeypatch.delenv(env_name, raising=False)
+    real = tmp_path / "real.token"
+    real.write_text("synthetic-EXAMPLE_NOT_A_TOKEN\n", encoding="utf-8")
+    real.chmod(0o600)
+    link = tmp_path / "link.token"
+    link.symlink_to(real)
+
+    with pytest.raises(fleet_protocol.FleetProtocolError) as excinfo:
+        fleet_protocol.resolve_secret(env_name, link)
+    assert excinfo.value.code == "insecure_token_file"
+
+
+@_POSIX_ONLY
+@pytest.mark.parametrize("kind", ["dir", "fifo"])
+def test_resolve_secret_rejects_non_regular_file(tmp_path, monkeypatch, kind):
+    env_name = "AGENT_META_TEST_FLEET_TOKEN_7F3D"
+    monkeypatch.delenv(env_name, raising=False)
+    target = tmp_path / "not-reg.token"
+    if kind == "dir":
+        target.mkdir()
+    else:
+        os.mkfifo(target)
+        os.chmod(target, 0o600)
+
+    with pytest.raises(fleet_protocol.FleetProtocolError) as excinfo:
+        fleet_protocol.resolve_secret(env_name, target)
+    assert excinfo.value.code == "insecure_token_file"
+
+
+def test_resolve_secret_regular_file_unchanged(tmp_path, monkeypatch):
+    env_name = "AGENT_META_TEST_FLEET_TOKEN_7F3E"
+    monkeypatch.delenv(env_name, raising=False)
+    token_file = tmp_path / "regular.token"
+    token_file.write_text("  synthetic-EXAMPLE_NOT_A_TOKEN  \n", encoding="utf-8")
+    os.chmod(token_file, 0o600)
+
+    assert fleet_protocol.resolve_secret(env_name, token_file) == (
+        "synthetic-EXAMPLE_NOT_A_TOKEN"
+    )
+
+
+@_POSIX_ONLY
 def test_create_private_file_mode_and_excl(tmp_path):
     target = tmp_path / "admin.token"
     fd = fleet_protocol.create_private_file(target)

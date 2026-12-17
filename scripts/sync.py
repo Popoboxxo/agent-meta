@@ -62,9 +62,9 @@ if str(_SCRIPTS_DIR) not in sys.path:
 # _SyncContext, the _handle_* mode handlers and the common tail live in
 # lib/cli_commands.py; sync.py keeps only the CLI shell (parser, dispatch
 # registry, main) and imports the handlers back for _MODE_HANDLERS.
+from lib.checkpoint_record import _handle_checkpoint
 from lib.cli_commands import (
     _CONFIG_CANDIDATES,
-    _SyncContext,
     _build_context,
     _doctor_exit_code,
     _handle_activate_providers,
@@ -100,27 +100,34 @@ from lib.cli_commands import (
     _handle_viz_cleanup,
     _handle_viz_only,
     _run_common_tail,
+    _SyncContext,
     handle_scan_staged,
 )
 from lib.config import find_agent_meta_root, framework_checkout_problem
 from lib.io import clear_gitignore_cache
-from lib.log import SyncLog
-from lib.sync_pipeline import (
-    SYNC_BACKUP_MAX_AGE_DAYS as _PREVIEW_PRUNE_MAX_AGE_DAYS,
-    SYNC_BACKUP_MAX_PER_SOURCE as _PREVIEW_PRUNE_MAX_PER_SOURCE,
-    SYNC_BACKUP_MAX_TOTAL_PER_DIR as _PREVIEW_PRUNE_MAX_TOTAL,
-    _managed_dirs_for_prune,
-    resolve_backup_retention,
-)
-from lib.se_validate import _handle_validate_se
-from lib.spec_plan_validate import _handle_validate_spec_plan
-from lib.checkpoint_record import _handle_checkpoint
-from lib.plan_ledger import handle_update_plan_ledger
-from lib.progress_paths import resolve_progress_paths
-from lib.rehydrate import _handle_rehydrate
+
 # Re-exported for tests: tests/test_knowledge_sync_integration.py reads
 # sync_module.sync_knowledge_engine (kept stable during the #481 split).
 from lib.knowledge import sync_knowledge_engine  # noqa: F401  (deliberate re-export)
+from lib.log import SyncLog
+from lib.plan_ledger import handle_update_plan_ledger
+from lib.progress_paths import resolve_progress_paths
+from lib.rehydrate import _handle_rehydrate
+from lib.se_validate import _handle_validate_se
+from lib.spec_plan_validate import _handle_validate_spec_plan
+from lib.sync_pipeline import (
+    SYNC_BACKUP_MAX_AGE_DAYS as _PREVIEW_PRUNE_MAX_AGE_DAYS,
+)
+from lib.sync_pipeline import (
+    SYNC_BACKUP_MAX_PER_SOURCE as _PREVIEW_PRUNE_MAX_PER_SOURCE,
+)
+from lib.sync_pipeline import (
+    SYNC_BACKUP_MAX_TOTAL_PER_DIR as _PREVIEW_PRUNE_MAX_TOTAL,
+)
+from lib.sync_pipeline import (
+    _managed_dirs_for_prune,
+    resolve_backup_retention,
+)
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -409,7 +416,7 @@ def _handle_progress_report(ctx: _SyncContext) -> None:
 
 def _progress_status(raw) -> Optional[str]:
     """Validate ``--status`` against STATUSES + STATUS_ALIASES; exit 1 when unknown."""
-    from lib.progress import STATUSES, STATUS_ALIASES
+    from lib.progress import STATUS_ALIASES, STATUSES
 
     if raw is None:
         return None
@@ -1514,9 +1521,9 @@ def _coverage_facts(ctx, log, pending) -> dict:
     resolution problem yields ``{"complete": False}`` so the consumer refuses
     to claim completeness instead of trusting a partial fact set.
     """
+    from lib.deactivation import get_active_providers
     from lib.measure_coverage import coverage
     from lib.providers import load_providers_config
-    from lib.deactivation import get_active_providers
 
     try:
         provider_config = load_providers_config(ctx.agent_meta_root, ctx.config)

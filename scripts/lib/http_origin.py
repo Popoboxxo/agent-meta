@@ -60,8 +60,6 @@ def check_origin_host(
         if origin not in allowed_origins:
             raise OriginRejected("origin-not-allowed", origin)
 
-    allowed_host_values = {f"{h}:{bind_port}" for h in allowed}
-    # Always allow the actual bind host (covers an explicit, concrete bind).
-    allowed_host_values.add(f"{bind_host}:{bind_port}")
+    allowed_host_values = {f"{h}:{bind_port}" for h in origin_hosts}
     if host not in allowed_host_values:
         raise OriginRejected("host-not-allowed", host)

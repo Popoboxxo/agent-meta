@@ -908,7 +908,9 @@ _ORPHAN_UNLESS = re.compile(r"\{\{#unless\s+\w+\}\}")
 _ORPHAN_ENDUNLESS = re.compile(r"\{\{/unless\}\}")
 
 
-def strip_inactive_conditional_blocks(text: str, variables: dict) -> str:
+def strip_inactive_conditional_blocks(
+    text: str, variables: dict, *, log: SyncLog | None = None
+) -> str:
     """Remove conditional blocks that are inactive in this project.
 
     Handles:
@@ -921,6 +923,11 @@ def strip_inactive_conditional_blocks(text: str, variables: dict) -> str:
     Uses a guarded non-greedy pattern to prevent cross-block matching
     (e.g. DOD_REQ_TRACEABILITY accidentally matching the ORCHESTRATOR_ENABLED
     block's {{else}} token).
+
+    ``log`` is optional and never changes the returned text: when given, it
+    receives a warning if the pass limit is exhausted with markers still
+    present and one if orphaned markers are removed in the final cleanup
+    (#1593) — both used to happen silently.
     """
     conditional_vars = {k for k in variables if (k.startswith("DOD_") or k in ("SE_ENABLED", "VALIDATOR_ENABLED", "QUALITY_PIPELINES_ENABLED", "DEVELOPER_TIERS_ENABLED", "EFFORT_ESTIMATOR_ENABLED", "WEB_PROJECT_ENABLED", "KNOWLEDGE_ENGINE_ENABLED")) and k != "DOD_PRESET"}
     conditional_vars.update({k for k in variables if k.startswith("PIPELINE_") and k.endswith("_ENABLED")})
@@ -991,6 +998,7 @@ def strip_inactive_conditional_blocks(text: str, variables: dict) -> str:
 
     # Repeat until stable — handles nested blocks
     max_passes = 10
+    pass_limit_hit = True
     for _pass in range(max_passes):
         made_change = False
         for var in conditional_vars:
@@ -1070,16 +1078,30 @@ def strip_inactive_conditional_blocks(text: str, variables: dict) -> str:
                 made_change = True
 
         if not made_change:
+            pass_limit_hit = False
             break
+
+    if pass_limit_hit and log is not None:
+        log.warning(
+            f"conditional strip: pass limit ({max_passes}) reached with "
+            "markers still present — remaining markers are removed by the "
+            "orphan cleanup"
+        )
 
     # Final cleanup: remove any remaining orphaned template markers
     # (e.g. from nested {{#unless A}}{{#unless B}}...{{/unless}}{{/unless}}).
     # Compiled once at module level (issue #1138).
+    before_cleanup = text
     text = _ORPHAN_IF.sub('', text)
     text = _ORPHAN_ENDIF.sub('', text)
     text = _ORPHAN_ELSE.sub('', text)
     text = _ORPHAN_UNLESS.sub('', text)
     text = _ORPHAN_ENDUNLESS.sub('', text)
+    if text != before_cleanup and log is not None:
+        log.warning(
+            "conditional strip: removed orphaned template markers "
+            "(unresolved or unbalanced {{#if}}/{{#unless}}/{{else}}/{{/if}})"
+        )
 
     return text
 

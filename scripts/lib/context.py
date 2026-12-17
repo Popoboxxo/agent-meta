@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from .agents import build_agent_hints, build_knowledge_engine_hints
+from .context_templates.builder import TemplateBuilder
 from .frontmatter import _strip_frontmatter
 from .gitignore import GITIGNORE_BLOCK_BEGIN, GITIGNORE_BLOCK_END
 from .io import (
@@ -23,15 +24,17 @@ from .io import (
 from .json_persistence import save_json_document
 from .log import SyncLog
 from .managed_block import (
-    MANAGED_BLOCK_RE, ManagedBlockError, replace_line_block,
+    MANAGED_BLOCK_RE,
+    ManagedBlockError,
+    replace_line_block,
 )
-from .rules import load_speech_rule_text
 from .plugins import resolve_plugin_compact
 from .rule_index import (
     bootstrap_previously_managed,
     cleanup_stale_managed_files,
     write_managed_index,
 )
+from .rules import load_speech_rule_text
 from .variables import (
     _orch_mode_flags,
     _resolve_orch_mode,
@@ -40,7 +43,6 @@ from .variables import (
     strip_inactive_conditional_blocks,
     substitute,
 )
-from .context_templates.builder import TemplateBuilder
 
 SNIPPETS_DIR = "snippets"
 
@@ -2401,7 +2403,7 @@ def build_gate_card(
         content = substitute(
             source.read_text(encoding="utf-8"), variables, rel_source, log
         )
-        content = strip_inactive_conditional_blocks(content, variables)
+        content = strip_inactive_conditional_blocks(content, variables, log=log)
         section = _extract_rule_section(content, heading)
         if section is None:
             # Entscheidung 41: the heading only exists in some orchestrator
@@ -2567,7 +2569,7 @@ def compact_reference_skill_rules(
         content = substitute(
             source.read_text(encoding="utf-8"), variables, rel_source, log
         )
-        content = strip_inactive_conditional_blocks(content, variables)
+        content = strip_inactive_conditional_blocks(content, variables, log=log)
         _core, reference = _split_compact_rule(rule_stem, content)
         if reference:
             found.append((rule_stem, reference, opts, rel_source))
@@ -2744,6 +2746,15 @@ def _build_managed_block(
     active_set,
 ) -> str:
     from .delegation_table import exclude_name_only, get_active_agents_data
+
+    # build_knowledge_engine_hints is imported at module top level — the
+    # lazy import was vestigial (agents does not import context; Issue #478
+    # cleanup, guarded by tests/test_import_acyclicity.py).
+    from .rule_channels import (
+        provider_channel_caps,
+        reads_native_rules,
+        reads_rule_skills,
+    )
     from .rules import (
         collect_rule_sources,
         filter_skill_tables,
@@ -2752,11 +2763,6 @@ def _build_managed_block(
         resolve_rules,
         rule_opts_lazy_channel,
     )
-
-    # build_knowledge_engine_hints is imported at module top level — the
-    # lazy import was vestigial (agents does not import context; Issue #478
-    # cleanup, guarded by tests/test_import_acyclicity.py).
-    from .rule_channels import provider_channel_caps, reads_native_rules, reads_rule_skills
 
     pc = (provider_config or {}).get(provider, {})
 
@@ -2884,8 +2890,8 @@ def _build_managed_block(
     from .context_profile import (
         context_profile_variables,
         resolve_context_profile,
-        resolve_shared_file_profile,
         resolve_shared_emit_roster,
+        resolve_shared_file_profile,
     )
 
     local_vars.update(context_profile_variables(config, provider, shared_users))
@@ -3035,7 +3041,11 @@ def _build_managed_block(
         # below) so MCP_GUARDRAILS_LIST is available for mcp-guardrails.md's
         # {{MCP_GUARDRAILS_LIST}} placeholder — mirrors sync_rules()'s
         # provider_vars wiring for providers with a native rules_dir.
-        from .mcp import build_mcp_guardrails_list, load_mcp_registry, resolve_active_mcp_servers
+        from .mcp import (
+            build_mcp_guardrails_list,
+            load_mcp_registry,
+            resolve_active_mcp_servers,
+        )
         mcp_registry = load_mcp_registry(agent_meta_root, config, project_root)
         mcp_active = resolve_active_mcp_servers(config, agent_meta_root, project_root, registry=mcp_registry)
         local_vars["MCP_GUARDRAILS_LIST"] = build_mcp_guardrails_list(mcp_registry, mcp_active)
@@ -3088,7 +3098,7 @@ def _build_managed_block(
             rel_source = f"rules/{src.layer}/{src.output_name}"
             rule_content = src.read_text(encoding="utf-8")
             rule_content = substitute(rule_content, local_vars, rel_source, log)
-            rule_content = strip_inactive_conditional_blocks(rule_content, local_vars)
+            rule_content = strip_inactive_conditional_blocks(rule_content, local_vars, log=log)
             if _global_compact:
                 # Density-only compaction of the agent-meta platform rules whose
                 # OVERVIEW sections are discoverable elsewhere (#540 + #192 P2).
@@ -3633,7 +3643,7 @@ def only_variables(
     provider_config: dict | None = None,
     config: dict | None = None,
     agent_meta_root: Path | None = None,
-):
+) -> bool:
     """Re-apply the configured variables to existing provider context files.
 
     The generated context files (CLAUDE.md, AGENTS.md, …) do not keep the
@@ -3659,6 +3669,10 @@ def only_variables(
     absent the static refresh is skipped and only open placeholders are
     substituted. The provider context file is never regenerated from scratch
     (``--init`` owns creation) and agents are never touched.
+
+    Returns ``True`` when at least one configured context file was found, else
+    ``False``. The library never prints or exits (issue #1593): the CLI handler
+    owns the message and the exit code.
     """
     pc = provider_config or {}
     active = providers if providers is not None else list(pc.keys())
@@ -3718,9 +3732,10 @@ def only_variables(
             )
 
     if not found_any:
-        print("  !  No provider context file found — use --init to create one")
-        import sys
-        sys.exit(1)
+        # No print/sys.exit here: a library function must not terminate the
+        # process (issue #1593). The CLI handler reports and sets the exit code.
+        return False
+    return True
 
 
 def sync_prompts_for_continue(
@@ -3812,7 +3827,7 @@ def sync_prompts_for_continue(
 
         rel_source = str(source_path.relative_to(agent_meta_root))
         content = substitute(content, merged_vars, rel_source, log)
-        content = strip_inactive_conditional_blocks(content, merged_vars)
+        content = strip_inactive_conditional_blocks(content, merged_vars, log=log)
 
         # Apply PAL delegation syntax for Continue prompts
         from .delegation_syntax import DelegationSyntaxEngine
@@ -3829,11 +3844,14 @@ def sync_prompts_for_continue(
         if prompt_mode == "slim":
             body = _make_slim_body(body)
 
-        # Build Continue prompt frontmatter
+        # Build Continue prompt frontmatter. The description is serialized as a
+        # JSON string (a double-quoted YAML scalar): quotes, backslashes and
+        # newlines from a folded frontmatter description can never break the
+        # generated YAML (issue #1593).
         fm = (
             f"---\n"
             f"name: {role}\n"
-            f'description: "{template_description}"\n'
+            f"description: {json.dumps(template_description, ensure_ascii=False)}\n"
             f"invokable: true\n"
             f"---\n"
         )
@@ -3903,7 +3921,13 @@ def sync_snippets_for_provider(
 
     variables = config.get("variables", {})
     snippets_root = agent_meta_root / SNIPPETS_DIR
-    target_root = project_root / snippets_dir_rel
+    try:
+        # The configured snippets_dir is project-relative; containment is
+        # checked against the project root, not the (possibly escaping) join.
+        target_root = safe_path(project_root, snippets_dir_rel)
+    except ValueError as exc:
+        log.warning(f"snippets_dir '{snippets_dir_rel}' rejected: {exc}")
+        return
 
     if not snippets_root.exists():
         return
@@ -3951,12 +3975,22 @@ def sync_snippets_for_provider(
         return
 
     for rel_path in snippet_paths:
-        source_path = snippets_root / rel_path
+        # Both ends are config-derived strings: resolve them with containment
+        # (symlink/`..` escape) instead of a bare join (issue #1593).
+        try:
+            source_path = safe_path(snippets_root, rel_path)
+        except ValueError as exc:
+            log.warning(f"Snippet path rejected: {rel_path!r}: {exc}")
+            continue
         if not source_path.exists():
             log.warning(f"Snippet not found: snippets/{rel_path}")
             continue
 
-        target_path = target_root / rel_path
+        try:
+            target_path = safe_path(target_root, rel_path)
+        except ValueError as exc:
+            log.warning(f"Snippet target rejected: {rel_path!r}: {exc}")
+            continue
         source_content = source_path.read_text(encoding="utf-8")
         snippet_version = extract_frontmatter_field(source_content, "version")
         version_label = f"@{snippet_version}" if snippet_version else ""

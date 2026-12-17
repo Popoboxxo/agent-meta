@@ -22,6 +22,7 @@ from lib.io import (  # noqa: E402
     _load_yaml_or_json,
     read_json_lenient,
     strip_jsonc_comments,
+    strip_trailing_commas,
 )
 
 
@@ -130,3 +131,24 @@ def test_comment_stripping_preserves_line_count():
     # Line structure must survive so json's error line numbers stay usable.
     text = '{\n  "a": 1 // c\n}\n'
     assert strip_jsonc_comments(text).count("\n") == text.count("\n")
+
+
+# ---------------------------------------------------------------------------
+# #1593 -- trailing-comma cleanup must not touch string values
+# ---------------------------------------------------------------------------
+
+def test_trailing_comma_cleanup_is_quote_aware():
+    # A string value may legitimately contain `",}"` or `",]"`: the scanner
+    # must only drop commas that are outside a quoted string.
+    text = '{"fragment": ",}", "items": [1, 2,], "other": ",]",}'
+    assert strip_trailing_commas(text) == (
+        '{"fragment": ",}", "items": [1, 2], "other": ",]"}'
+    )
+
+
+def test_trailing_comma_inside_string_survives_file_roundtrip(tmp_path):
+    path = tmp_path / "opencode.jsonc"
+    path.write_text(
+        '{\n  "fragment": ",}",\n  "list": [1, 2,],\n}\n', encoding="utf-8"
+    )
+    assert read_json_lenient(path) == {"fragment": ",}", "list": [1, 2]}

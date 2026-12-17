@@ -1185,9 +1185,14 @@ def _handle_only_variables(ctx: _SyncContext) -> None:
     mode = "only-variables"
     provider_config = load_providers_config(agent_meta_root)
     providers = resolve_providers(config, provider_config)
-    only_variables(project_root, variables, log, args.dry_run,
-                   providers=providers, provider_config=provider_config,
-                   config=config, agent_meta_root=agent_meta_root)
+    found = only_variables(project_root, variables, log, args.dry_run,
+                           providers=providers, provider_config=provider_config,
+                           config=config, agent_meta_root=agent_meta_root)
+    if not found:
+        # The library returns the status (issue #1593); the CLI owns the
+        # message and the exit code.
+        print("  !  No provider context file found — use --init to create one")
+        sys.exit(1)
 
     # Minimal mode: refresh context variables without running the unrelated
     # common-tail side effects (env scripts, viz, restart banner, sync.log).
@@ -2737,9 +2742,11 @@ def _handle_check_commit_msg(ctx: _SyncContext) -> None:
     configured ``commit.trailers`` and exits directly with the gate contract:
     0 ok / nothing configured / warnings only, 1 a configured trailer is
     missing or duplicated (or the message has a BOM), 2 the message could not
-    be read. Findings go through ``log.warning`` with the severity encoded in
-    the text (``commit-msg [ERROR]/[WARN] …``). The mode writes no files and
-    never reaches the common sync tail (issue #1247, C2).
+    be read or the ``commit.trailers`` configuration is invalid. Findings go
+    through ``log.warning`` with the severity encoded in the text
+    (``commit-msg [ERROR]/[WARN] …``); a config error fails closed via
+    ``log.error`` with a ``sync.py --validate`` hint. The mode writes no files
+    and never reaches the common sync tail (issue #1247, C2; #1593).
     """
     from lib.commit_trailers import check_commit_message, commit_violations
 
@@ -2759,11 +2766,12 @@ def _handle_check_commit_msg(ctx: _SyncContext) -> None:
 
     cfg = ctx.config
     if commit_violations(cfg):
-        log.warning(
-            "commit-msg [WARN] invalid commit.trailers configuration; "
-            "use sync.py --validate to inspect"
+        log.error(
+            "check-commit-msg",
+            "invalid commit.trailers configuration; "
+            "use sync.py --validate to inspect",
         )
-        sys.exit(0)
+        sys.exit(2)
 
     errors, warnings = check_commit_message(message, cfg)
     for error in errors:

@@ -1319,7 +1319,7 @@ def _apply_content_pipeline(
     # SPEC-WORKER-CONTROL-CAPABILITY-2026-11-19) take effect in the rendered agent.
     # merged_vars is a superset of
     # `variables`, so non-overridden gates behave identically.
-    content = strip_inactive_conditional_blocks(content, merged_vars)
+    content = strip_inactive_conditional_blocks(content, merged_vars, log=log)
     # Apply platform-config substitution ({{platform.*}} placeholders)
     if platform_vars is not None:
         content = substitute_platform(content, platform_vars, rel_source, log)

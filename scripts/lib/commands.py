@@ -469,7 +469,16 @@ def sync_commands_for_provider(
         stem = Path(output_name).stem
         final_name = stem + output_ext
         target_path = safe_path(target_dir, final_name)
-        content = source_path.read_text(encoding="utf-8")
+        try:
+            content = source_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            # One unreadable source must not abort the whole sync (#1593):
+            # warn, skip it and keep the other commands flowing.
+            log.warning(
+                f"commands: cannot read source '{source_path}' "
+                f"({type(exc).__name__}: {exc}) — skipping"
+            )
+            continue
         layer = source_path.parts[-2]
         rel_source = f"commands/{layer}/{source_path.name}"
 
@@ -483,7 +492,7 @@ def sync_commands_for_provider(
 
         if variables is not None:
             content = substitute(content, variables, rel_source, log)
-            content = strip_inactive_conditional_blocks(content, variables)
+            content = strip_inactive_conditional_blocks(content, variables, log=log)
 
         content = transform(content, stem)
         # Issue #1534: opt-in command frontmatter mechanics (subagent,

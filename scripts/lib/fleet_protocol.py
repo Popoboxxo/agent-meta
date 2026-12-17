@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import errno
 import hashlib
 import hmac
 import json
 import os
 import re
 import secrets
+import stat
 import sys
 import threading
 import time
@@ -105,6 +107,8 @@ def resolve_secret(env_var: str, token_file: Path | None) -> str | None:
 
     The token file is opened first and inspected with ``os.fstat`` on that same
     descriptor, so mode check and read see one inode (AC-49: no stat-then-open).
+    The open refuses symlinks (``O_NOFOLLOW``) and blocks on nothing
+    (``O_NONBLOCK``); a non-regular file is rejected before reading.
     POSIX group/other bits raise ``insecure_token_file``; Windows only warns (O-F8).
     """
     env_value = os.environ.get(env_var, "").strip()
@@ -112,13 +116,28 @@ def resolve_secret(env_var: str, token_file: Path | None) -> str | None:
         return env_value
     if token_file is None:
         return None
+    flags = os.O_RDONLY
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_NONBLOCK", 0)
     try:
-        fd = os.open(os.fspath(token_file), os.O_RDONLY)
+        fd = os.open(os.fspath(token_file), flags)
     except FileNotFoundError:
         return None
+    except OSError as exc:
+        if getattr(errno, "ELOOP", None) is not None and exc.errno == errno.ELOOP:
+            raise FleetProtocolError(
+                "insecure_token_file",
+                f"token file {token_file} is a symlink",
+            ) from None
+        raise
     try:
-        mode = os.fstat(fd).st_mode
-        if mode & _FOREIGN_BITS:
+        st_mode = os.fstat(fd).st_mode
+        if not stat.S_ISREG(st_mode):
+            raise FleetProtocolError(
+                "insecure_token_file",
+                f"token file {token_file} is not a regular file",
+            )
+        if st_mode & _FOREIGN_BITS:
             if os.name == "nt":
                 _warn(
                     f"warning: token file {token_file} is accessible by group/other; "

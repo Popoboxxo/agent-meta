@@ -1,6 +1,7 @@
 """CLI gate for ``commit.trailers``: ``sync.py --check-commit-msg FILE`` (#1247).
 
-Covers the exit contract (0 ok/no-op/warn, 1 violation, 2 read error), stdin
+Covers the exit contract (0 ok/no-op/warn, 1 violation, 2 read or config
+error), stdin
 (``-``), the read-only/no-tail property and the actual parser+dispatch wiring.
 """
 from __future__ import annotations
@@ -125,13 +126,17 @@ def test_different_value_exit0_with_warn(tmp_path, monkeypatch, capsys):
     assert "commit-msg [ERROR]" not in err
 
 
-def test_invalid_commit_block_exit0_with_validate_hint(tmp_path, monkeypatch, capsys):
+def test_invalid_commit_block_exit2_with_validate_hint(tmp_path, monkeypatch, capsys):
+    """#1593: an invalid commit.trailers block fails closed (exit 2, error)."""
     msg = tmp_path / "MSG"
     msg.write_text(_valid_message(), encoding="utf-8")
-    code = _invoke(_Ctx(str(msg), {"commit": {"trailers": "bad"}}), monkeypatch)
+    ctx = _Ctx(str(msg), {"commit": {"trailers": "bad"}})
+    code = _invoke(ctx, monkeypatch)
     err = capsys.readouterr().err
-    assert code == 0
+    assert code == 2
+    assert "check-commit-msg" in err
     assert "use sync.py --validate" in err
+    assert ctx.log.errors
 
 
 def test_unreadable_file_exit2(tmp_path, monkeypatch, capsys):
