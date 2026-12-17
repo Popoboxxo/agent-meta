@@ -205,3 +205,108 @@ def test_error_sorts_before_warning(tmp_path):
     mem = _memory_dir(tmp_path, _lines(201), {"aaa.md": "orphan"})
     severities = [f.severity for f in check_memory_dir(mem)]
     assert severities == [Severity.ERROR, Severity.WARNING]
+
+
+# ---------------------------------------------------------------------------
+# AC-4 / AC-5 -- own directory only, read-only, error paths
+# ---------------------------------------------------------------------------
+
+def test_missing_dir_raises(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        check_memory_dir(tmp_path / "nicht-da")
+
+
+def test_path_is_file_raises(tmp_path):
+    path = tmp_path / "datei"
+    path.write_text("not a directory", encoding="utf-8")
+    with pytest.raises(NotADirectoryError):
+        check_memory_dir(path)
+
+
+def test_missing_memory_md_raises(tmp_path):
+    empty = tmp_path / "leer"
+    empty.mkdir()
+    with pytest.raises(FileNotFoundError):
+        check_memory_dir(empty)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file permissions")
+def test_unreadable_memory_md_raises(tmp_path):
+    mem = _memory_dir(tmp_path, "# Memory\n")
+    index = mem / "MEMORY.md"
+    index.chmod(0o000)
+    try:
+        with pytest.raises(OSError):
+            check_memory_dir(mem)
+    finally:
+        index.chmod(0o644)
+
+
+def test_non_utf8_memory_md_raises(tmp_path):
+    mem = tmp_path / "mem"
+    mem.mkdir()
+    (mem / "MEMORY.md").write_bytes(b"\xff\xfe\x00")
+    with pytest.raises(UnicodeDecodeError):
+        check_memory_dir(mem)
+
+
+def _product_sources() -> list[Path]:
+    """Existing production sources; CLI joins the guard once T4 creates it."""
+    return [path for path in (LIB, CLI) if path.is_file()]  # noqa: E501
+
+
+def test_no_write_calls_in_sources():
+    # Negative probe: a source containing ``path.write_text(...)`` or
+    # ``open(p, "w")`` fails this test -- the guard is sharp, not vacuous.
+    assert LIB in _product_sources()
+    for source in _product_sources():
+        text = source.read_text(encoding="utf-8")
+        for pattern in ("write_text(", "mkdir(", "unlink(", "rename(", "tempfile"):
+            assert pattern not in text, f"{pattern!r} in {source}"
+        for line in text.splitlines():
+            if "open(" in line and not line.lstrip().startswith("#"):
+                assert '"w"' not in line and "'w'" not in line, line
+                assert '"a"' not in line and "'a'" not in line, line
+
+
+def test_no_provider_literals_in_sources():
+    forbidden = (
+        "agent-memory-local",
+        ".claude/agent-memory",
+        "~/.claude",
+        "agent-" + "memory/",
+    )
+    for source in _product_sources():
+        text = source.read_text(encoding="utf-8")
+        for literal in forbidden:
+            assert literal not in text, f"{literal!r} in {source}"
+
+
+def test_run_leaves_tree_unchanged(tmp_path):
+    mem = _memory_dir(
+        tmp_path,
+        _lines(151) + "\n- Details: bar.md\n",
+        {"bar.md": "referenced", "foo.md": "orphan"},
+    )
+
+    def snapshot() -> dict[str, tuple[bytes, int]]:
+        return {
+            str(p.relative_to(mem)): (p.read_bytes(), p.stat().st_mtime_ns)
+            for p in sorted(mem.rglob("*")) if p.is_file()
+        }
+
+    before = snapshot()
+    first = check_memory_dir(mem)
+    check_memory_dir(mem)
+    assert snapshot() == before
+
+    sister = tmp_path / "fremde-rolle"
+    sister.mkdir()
+    sister_index = sister / "MEMORY.md"
+    sister_index.write_bytes(b"MARKER fremde rolle")
+    sister_index.chmod(0o000)
+    try:
+        with_sister = check_memory_dir(mem)
+    finally:
+        sister_index.chmod(0o644)
+    assert with_sister == first

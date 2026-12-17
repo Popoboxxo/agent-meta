@@ -105,7 +105,13 @@ def check_memory_dir(
     size_error_bytes: int = DEFAULT_SIZE_ERROR_BYTES,
 ) -> list[Finding]:
     """Check one memory directory (read-only) and return sorted findings."""
+    if not memory_dir.exists():
+        raise FileNotFoundError(f"memory directory not found: {memory_dir}")
+    if not memory_dir.is_dir():
+        raise NotADirectoryError(f"memory directory is not a directory: {memory_dir}")
     index_path = memory_dir / _MEMORY_INDEX
+    if not index_path.exists():
+        raise FileNotFoundError(f"{_MEMORY_INDEX} not found in {memory_dir}")
     text = index_path.read_text(encoding="utf-8")
     size = index_path.stat().st_size
 
