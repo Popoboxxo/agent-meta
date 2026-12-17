@@ -539,12 +539,12 @@ erlaubt, `based-on:` im Projekt-Template und `extends` auf eine projektlokale Da
 **Consumes:** IC-1/IC-2/IC-4 aus S1/S2; `resolve_extends_path` (`discovery.py:336-363`, unverändert).
 **Depends on:** S3-T1 · **Parallel:** —
 
-- [ ] Step 1: `_resolve_sync_targets` erweitern (zwei Argumente durchreichen); Test aus S3-T1
+- [x] Step 1: `_resolve_sync_targets` erweitern (zwei Argumente durchreichen); Test aus S3-T1
   (Render-Matrix) wird grün.
-- [ ] Step 2: Pfad-Relativierung prüfen und anpassen — `_compose_role_content` und der
+- [x] Step 2: Pfad-Relativierung prüfen und anpassen — `_compose_role_content` und der
   Provenance-Kommentar dürfen keinen `relative_to(agent_meta_root)`-Fehler für einen Projektpfad
   werfen; Fall im Render-Matrix-Test ist vorhanden.
-- [ ] Step 3: IC-10 durchsetzen — `extends: "1-generic/developer.md"` komponiert (Tools geerbt);
+- [x] Step 3: IC-10 durchsetzen — `extends: "1-generic/developer.md"` komponiert (Tools geerbt);
   `extends: ".meta-config/agents/base.md"` und ein `based-on:` im Projekt-Template führen zum
   Nicht-Rendern (Meldung kommt aus IC-11/S4-T1, hier nur der Render-Stopp). 18 Framework-Pins
   unberührt.
