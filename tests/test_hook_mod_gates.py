@@ -339,6 +339,46 @@ def test_artifact_freshness_untracked_generated_uses_filesystem_mtime(
     )
 
 
+def test_artifact_freshness_parses_generated_before_source(repo, monkeypatch):
+    """The documented order is the common case; the reversed key order must
+    not silently drop the pair (the parser only matched '- source:')."""
+    (repo / "source.txt").write_text("v1", encoding="utf-8")
+    (repo / "generated.txt").write_text("v1", encoding="utf-8")
+    config = _write_artifact_config(
+        repo,
+        "artifacts:\n"
+        "  - generated: generated.txt\n"
+        "    source: source.txt\n",
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "v1", timestamp=100)
+    monkeypatch.chdir(repo)
+
+    assert _call(
+        _load_module("hook_gate_artifact_freshness.py"),
+        [str(config), "artifact-freshness"], "",
+    ) == (
+        0,
+        "[INFO] artifact-freshness: checked 1 artifact pair(s), all fresh\n",
+        "",
+    )
+
+
+def test_artifact_freshness_unreadable_config_fails_closed(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    missing = tmp_path / "missing.yaml"
+
+    rc, out, err = _call(
+        _load_module("hook_gate_artifact_freshness.py"),
+        [str(missing), "artifact-freshness"], "",
+    )
+
+    assert rc == 1
+    assert err == ""
+    assert out.startswith("[FAIL] artifact-freshness: cannot read config ")
+    assert "missing.yaml" in out
+
+
 def test_artifact_freshness_prefers_git_history_over_filesystem_mtime(
     repo, monkeypatch
 ):
@@ -389,6 +429,94 @@ def test_viz_log_builds_fixed_event_and_truncates_command(tmp_path, monkeypatch)
     assert cmd[cmd.index("--provider") + 1] == "runtime"
     assert cmd[cmd.index("--root") + 1] == str(tmp_path)
     assert kwargs["timeout"] == 5
+
+
+def test_viz_log_ignores_unvalidated_payload_root(tmp_path, monkeypatch):
+    """#1594: a payload root without a project marker never selects the target."""
+    module = _load_module("hook_gate_viz_log.py")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("AM_PROJECT_DIR", raising=False)
+    monkeypatch.setattr(module, "_checkout_anchor", lambda: None)
+    calls = []
+
+    def recorder(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", recorder)
+    evil = tmp_path / "evil"
+    evil.mkdir()
+
+    assert _call(module, [], json.dumps({
+        "tool_name": "Read", "project_root": str(evil),
+    })) == (0, "", "")
+
+    (cmd,) = calls
+    assert cmd[cmd.index("--root") + 1] == str(tmp_path)
+    assert not (evil / ".meta-viz").exists()
+
+
+def test_viz_log_accepts_marked_payload_root_without_anchor(tmp_path, monkeypatch):
+    """#1594: an explicit root is honoured when it carries a project marker."""
+    module = _load_module("hook_gate_viz_log.py")
+    project = tmp_path / "project"
+    (project / ".meta-config").mkdir(parents=True)
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    monkeypatch.delenv("AM_PROJECT_DIR", raising=False)
+    monkeypatch.setattr(module, "_checkout_anchor", lambda: None)
+    calls = []
+
+    def recorder(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", recorder)
+
+    assert _call(module, [], json.dumps({
+        "tool_name": "Read", "project_root": str(project),
+    })) == (0, "", "")
+
+    (cmd,) = calls
+    assert cmd[cmd.index("--root") + 1] == str(project.resolve())
+
+
+def test_viz_log_payload_root_cannot_retarget_the_adapter_anchor(
+    tmp_path, monkeypatch
+):
+    """#1594: a contradicting payload root is ignored, AM_PROJECT_DIR wins."""
+    module = _load_module("hook_gate_viz_log.py")
+    anchor = tmp_path / "anchor"
+    (anchor / ".meta-config").mkdir(parents=True)
+    other = tmp_path / "other"
+    (other / ".meta-config").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AM_PROJECT_DIR", str(anchor))
+    calls = []
+
+    def recorder(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", recorder)
+
+    assert _call(module, [], json.dumps({
+        "tool_name": "Read", "project_root": str(other),
+    })) == (0, "", "")
+
+    (cmd,) = calls
+    assert cmd[cmd.index("--root") + 1] == str(anchor.resolve())
+
+
+def test_find_append_script_survives_shallow_layout(tmp_path, monkeypatch):
+    """#1594: a shallow deployment path raises no IndexError (was parents[3])."""
+    module = _load_module("hook_gate_viz_log.py")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SOC_AGENT_META_ROOT", raising=False)
+    monkeypatch.setattr(module, "__file__", "/hook_gate_viz_log.py")
+
+    assert module._find_append_script() is None
 
 
 def test_viz_log_appends_and_defaults_missing_fields(tmp_path, monkeypatch):
@@ -555,6 +683,33 @@ def test_precompact_checkpoint_module_writes_and_caps(tmp_path):
     assert "truncated" in document["custom_instructions"]
 
 
+def test_precompact_checkpoint_caps_files_with_a_visible_note(tmp_path):
+    module = _load_module("hook_precompact_checkpoint.py")
+    (tmp_path / "big.md").write_text("x" * (module.LIMIT + 10), encoding="utf-8")
+
+    value = module.read_capped(str(tmp_path), "big.md")
+
+    assert value == "x" * module.LIMIT + module.TRUNCATION_NOTE
+    assert module.read_capped(str(tmp_path), "missing.md") is None
+
+
+def test_precompact_checkpoint_cleans_up_temp_file_on_unexpected_error(
+    tmp_path, monkeypatch
+):
+    module = _load_module("hook_precompact_checkpoint.py")
+    target = tmp_path / "s.json"
+
+    def boom(*args, **kwargs):
+        raise ValueError("boom")
+
+    monkeypatch.setattr(module.json, "dump", boom)
+    with pytest.raises(ValueError):
+        module.write_document(str(target), {"a": 1})
+
+    assert list(tmp_path.glob(".pre-compact-*.tmp")) == []
+    assert not target.exists()
+
+
 def test_precompact_checkpoint_module_is_defensive(tmp_path):
     module = _load_module("hook_precompact_checkpoint.py")
     target = tmp_path / "s.json"
@@ -576,7 +731,7 @@ def test_gate_hook_versions_changelogs_and_module_paths():
         _HOOKS_DIR / "release-gates" / "artifact-freshness.sh"
     ).read_text(encoding="utf-8")
     viz = (_HOOKS_DIR / "viz-log.sh").read_text(encoding="utf-8")
-    assert "# version: 1.2.1" in artifact
+    assert "# version: 1.2.2" in artifact
     assert "# version: 1.2.0" in viz
     for source in (artifact, viz):
         assert "#1238c2" in source

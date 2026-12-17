@@ -21,9 +21,10 @@ Design constraints:
 from __future__ import annotations
 
 import fnmatch
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Optional
 
 from .artifact_locations import (
     CLASS_REGISTRY,

@@ -311,7 +311,15 @@ class OidcValidator:
         if key is None:
             raise FleetAuthError(ERROR_INVALID_TOKEN, "unknown kid")
         signature = _b64url_decode(parts[2])
-        _verify_rs256(f"{parts[0]}.{parts[1]}".encode("ascii"), signature, key)
+        signing_input = f"{parts[0]}.{parts[1]}"
+        try:
+            signing_bytes = signing_input.encode("ascii")
+        except UnicodeEncodeError as exc:
+            # A non-ASCII token is never a JWT; translate the codec error into
+            # the module's error contract instead of leaking a traceback
+            # (issue #1593).
+            raise FleetAuthError(ERROR_INVALID_TOKEN, "token is not a JWT") from exc
+        _verify_rs256(signing_bytes, signature, key)
         claims = _json_object(_b64url_decode(parts[1]), "JWT payload")
         _validate_claims(claims, self._issuer, self._audience,
                          self._leeway, self._clock())

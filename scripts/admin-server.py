@@ -40,8 +40,8 @@ from __future__ import annotations
 import argparse
 import copy
 import errno
-import json
 import hmac
+import json
 import logging
 import os
 import queue
@@ -82,7 +82,6 @@ from lib.discovery import (  # noqa: E402
 from lib.http_origin import OriginRejected, check_origin_host  # noqa: E402
 from lib.io import yaml_safe_load  # noqa: E402
 from lib.viz import append_event  # noqa: E402
-
 
 # --------------------------------------------------------------------------- #
 # Logging                                                                     #
@@ -7716,7 +7715,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         """
         root = self.__class__.root
         _ensure_scripts_on_path(root)
-        from lib.external_tools import _validate_permitted_injections  # type: ignore[import]
+        from lib.external_tools import (
+            _validate_permitted_injections,  # type: ignore[import]
+        )
         from lib.io import SyncError  # type: ignore[import]
 
         for tool_name, override in overrides.items():
@@ -7979,8 +7980,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         try:
             _ensure_scripts_on_path(root)
             from lib.backup import create_backup  # type: ignore[import]
-            from lib.providers import load_providers_config  # type: ignore[import]
             from lib.log import SyncLog  # type: ignore[import]
+            from lib.providers import load_providers_config  # type: ignore[import]
 
             project_config = self.__class__.config_manager.read("project")
             provider_config = load_providers_config(root)
@@ -8012,8 +8013,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         try:
             _ensure_scripts_on_path(root)
             from lib.backup import restore_backup  # type: ignore[import]
-            from lib.providers import load_providers_config  # type: ignore[import]
             from lib.log import SyncLog  # type: ignore[import]
+            from lib.providers import load_providers_config  # type: ignore[import]
 
             project_config = self.__class__.config_manager.read("project")
             provider_config = load_providers_config(root)

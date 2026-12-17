@@ -81,11 +81,47 @@ _MERGE_INTENT_PARSE_WARNING = (
     'merge classification skipped.\n'
 )
 _SECRET_PATTERN = re.compile(
-    r'(?i)\b(token|password|passwd|secret|api[_-]?key)([=:]\s*)(\S+)'
+    r'(?i)\b(token|password|passwd|secret|api[_-]?key|apikey|authorization)'
+    r'([=:]\s*)(?!(?:bearer\b|<redacted>|\*\*\*))(\S+)'
+)
+# Authorization headers are handled header-aware per line (issue #1594,
+# mirroring hook_common.sh::hook_redact_secrets): a Bearer value keeps its
+# scheme ("Authorization: Bearer <redacted>"), any other non-empty value
+# consumes scheme and credential ("Authorization: <redacted>"). An empty or
+# already masked value stays byte-identical, so redaction is idempotent.
+_AUTH_HEADER_PATTERN = re.compile(r'(?i)(\bauthorization\s*:\s*)(.*)\Z')
+_BEARER_VALUE_PATTERN = re.compile(r'(?i)^bearer(\s|\Z)')
+# Bare "Bearer <token>" without a header prefix; values shorter than six
+# characters are left alone to avoid masking ordinary prose ("bearer token").
+_BARE_BEARER_PATTERN = re.compile(
+    r'(?i)\bbearer\s+(?!(?:<redacted>|\*\*\*))([A-Za-z0-9._~+/=-]{6,})'
 )
 
 
+def _mask_authorization_line(line: str) -> str:
+    """Mask one line's ``Authorization:`` value without leaking the credential."""
+    match = _AUTH_HEADER_PATTERN.search(line)
+    if match is None:
+        return line
+    prefix, value = match.group(1), match.group(2).strip()
+    if not value or value in ('***', '<redacted>'):
+        return line
+    if _BEARER_VALUE_PATTERN.match(value):
+        return prefix + 'Bearer <redacted>'
+    return prefix + '<redacted>'
+
+
 def _redact(text: str) -> str:
+    masked = []
+    for line in text.splitlines(keepends=True):
+        body, ending = line, ''
+        for suffix in ('\r\n', '\n', '\r'):
+            if body.endswith(suffix):
+                ending = suffix
+                body = body[:-len(suffix)]
+                break
+        masked.append(_mask_authorization_line(body) + ending)
+    text = _BARE_BEARER_PATTERN.sub('Bearer <redacted>', ''.join(masked))
     return _SECRET_PATTERN.sub(r'\1\2<redacted>', text)
 
 

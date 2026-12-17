@@ -413,3 +413,32 @@ def test_render_skill_channel_bodies_renders_discovery_only_skills_dir(tmp_path)
     )
     assert bodies, "discovery-only skills_dir must render, not return {}"
     assert "`.agents/skills`" in bodies["artifact-locations"]
+
+
+def test_channel_skill_without_skills_channel_is_reported_explicitly(tmp_path):
+    """#1593: the documented fallback to the native rule file is never silent.
+
+    A ``channel: skill`` option on a provider without the lazy skills channel
+    keeps writing the native rule file (existing contract), but the report now
+    carries an INFO note naming the fallback.
+    """
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _make_generic_rules(agent_meta_root)
+    log = SyncLog()
+
+    sync_rules(
+        agent_meta_root, project_root,
+        {"rules": {"sync-interface": {"channel": "skill"}}},
+        log, dry_run=False, provider="Gemini",
+        provider_config={"Gemini": {"skills_dir": ".gemini/skills",
+                                    "rules_dir": ".gemini/rules"}},
+        variables={}, rules_dir=".gemini/rules",
+        active_set=frozenset(),
+    )
+
+    assert (project_root / ".gemini" / "rules" / "sync-interface.md").exists()
+    assert not (project_root / ".gemini" / "skills" / "sync-interface").exists()
+    assert any(
+        "channel: skill unsupported for Gemini" in info for info in log.infos
+    ), log.infos

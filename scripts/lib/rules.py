@@ -6,19 +6,19 @@ import logging
 import re
 import sys
 from dataclasses import dataclass
-from typing import Optional
 from pathlib import Path
+from typing import Optional
 
-from .frontmatter import _split_frontmatter
 from .errors import SyncError
-from .io import _load_yaml_or_json, record_pending, safe_path, write_atomic, write_checked
-from .log import SyncLog
-from .rule_index import (
-    MANAGED_INDEX_FILENAME,
-    cleanup_stale_managed_files,
-    read_managed_index,
-    write_managed_index,
+from .frontmatter import _split_frontmatter
+from .io import (
+    _load_yaml_or_json,
+    record_pending,
+    safe_path,
+    write_atomic,
+    write_checked,
 )
+from .log import SyncLog
 from .providers import provider_has_capability
 from .registry_query import (
     build_mcp_guardrails_list,
@@ -27,15 +27,12 @@ from .registry_query import (
     resolve_active_external_tools,
     resolve_active_mcp_servers,
 )
-from .variables import (
-    _orch_mode_flags,
-    _resolve_orch_mode,
-    _topology_flags,
-    repo_containment_variables,
-    strip_inactive_conditional_blocks,
-    substitute,
+from .rule_index import (
+    MANAGED_INDEX_FILENAME,
+    cleanup_stale_managed_files,
+    read_managed_index,
+    write_managed_index,
 )
-from .subagent_permissions import resolve_subagent_permission_provider_vars
 from .skill_channel import (
     cleanup_stale_skill_channel_rules,
     provider_supports_skill_channel,
@@ -46,6 +43,15 @@ from .skill_channel import (
     write_skill_channel_text,
 )
 from .skill_channel import yaml_quote as _yaml_quote
+from .subagent_permissions import resolve_subagent_permission_provider_vars
+from .variables import (
+    _orch_mode_flags,
+    _resolve_orch_mode,
+    _topology_flags,
+    repo_containment_variables,
+    strip_inactive_conditional_blocks,
+    substitute,
+)
 
 RULES_DIR = "rules"
 CLAUDE_RULES_DIR = ".claude/rules"
@@ -689,13 +695,6 @@ def _project_rule_namespace(
     every sync. Counting them would make the SECOND sync of a skill-channel
     project rule fail against its own first-sync artifact (B1).
     """
-    from .shared_skills import resolve_skills_targets
-    from .skills import (
-        _normalize_enabled_config,
-        _read_skills_managed_index,
-        _skill_is_active,
-        load_external_skills_config,
-    )
 
     rules_config = config.get("rules") or {}
     declared_stems = _declared_project_rule_stems(rules_config)
@@ -772,7 +771,11 @@ def _add_registry_rule_namespace(
 
 def _active_external_skill_ids(config: dict, agent_meta_root: Path) -> set[str]:
     """IDs of external skills that are active for this project."""
-    from .skills import _normalize_enabled_config, _skill_is_active, load_external_skills_config
+    from .skills import (
+        _normalize_enabled_config,
+        _skill_is_active,
+        load_external_skills_config,
+    )
 
     try:
         external_skills = load_external_skills_config(agent_meta_root).get("skills") or {}
@@ -1811,7 +1814,7 @@ def _render_one_skill_body(
     rel_source = f"rules/{source.layer}/{source.output_name}"
     content = source.read_text(encoding="utf-8")
     content = substitute(content, merged_vars, rel_source, log)
-    content = strip_inactive_conditional_blocks(content, merged_vars)
+    content = strip_inactive_conditional_blocks(content, merged_vars, log=log)
     return build_skill_frontmatter(
         rule_stem, resolve_skill_description(opts, content), content,
         metadata=skill_metadata,
@@ -1929,7 +1932,8 @@ def sync_rules(
       channel: skill       → render to <skills_dir>/<rule-stem>/SKILL.md instead
                              of <rules_dir>/<rule-stem>.md (Claude + Opencode only,
                              see _SKILL_CHANNEL_PROVIDERS); unsupported providers
-                             fall back to the normal rules_dir file, unchanged.
+                             fall back to the normal rules_dir file, unchanged,
+                             and the fallback is reported as an INFO note (#1593).
 
     Project rules in .claude/rules/ that are NOT from agent-meta are never touched.
     Stale agent-meta-managed rules (tracked in <rules_dir>/.agent-meta-managed) are removed.
@@ -2214,6 +2218,16 @@ def _sync_rule_source(
             disable_model_invocation=ctx.skill_disable_model_invocation,
         )
         return 0
+    if opts.get("channel") == "skill":
+        # Explicit, not silent (issue #1593): this provider has no lazy skills
+        # channel, so the documented fallback writes the native rule file. The
+        # note names the fallback so a preset that cannot take effect is
+        # visible in the sync report.
+        ctx.log.note(
+            str((ctx.target_dir / target_name).relative_to(ctx.project_root)),
+            f"channel: skill unsupported for {ctx.provider} — "
+            f"falling back to the native rule file",
+        )
 
     target_path = safe_path(ctx.target_dir, target_name)
     return _sync_native_rule_target(
@@ -2241,7 +2255,7 @@ def _render_rule_source_content(
     rel_source = f"rules/{source.layer}/{source.output_name}"
     content = source.read_text(encoding="utf-8")
     content = substitute(content, ctx.merged_vars, rel_source, ctx.log)
-    content = strip_inactive_conditional_blocks(content, ctx.merged_vars)
+    content = strip_inactive_conditional_blocks(content, ctx.merged_vars, log=ctx.log)
     if ctx.platform_vars is not None:
         content = substitute_platform(content, ctx.platform_vars, rel_source, ctx.log)
     return content, rel_source

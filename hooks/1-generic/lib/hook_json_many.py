@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import Iterable, List
+from collections.abc import Iterable
 
 
 class PayloadError(ValueError):
@@ -48,7 +48,7 @@ def read_many(payload: bytes, paths: Iterable[str]) -> bytes:
         value.  No partial output is ever produced -- the result is assembled
         in memory and returned only after every field has been validated.
     """
-    requested: List[str] = list(paths)
+    requested: list[str] = list(paths)
     if not requested:
         raise PayloadError("no paths requested")
 
@@ -57,7 +57,7 @@ def read_many(payload: bytes, paths: Iterable[str]) -> bytes:
     except Exception as exc:  # malformed JSON, undecodable input, etc.
         raise PayloadError("payload is not valid JSON") from exc
 
-    chunks: List[bytes] = []
+    chunks: list[bytes] = []
     for path in requested:
         current = document
         for key in path.split("."):
@@ -78,13 +78,14 @@ def read_many(payload: bytes, paths: Iterable[str]) -> bytes:
     return b"".join(chunks)
 
 
-def main(argv: List[str]) -> int:
+def main(argv: list[str]) -> int:
     """CLI entry point: payload on stdin, paths in ``argv``."""
-    if len(argv) < 1:
-        return 1
     try:
         output = read_many(sys.stdin.buffer.read(), argv)
-    except PayloadError:
+    except PayloadError as exc:
+        # stderr only: stdout must stay empty so the caller cannot mistake a
+        # failed parse for a field list (hook call sites discard stderr).
+        sys.stderr.write(f"hook_json_many: {exc}\n")
         return 1
     sys.stdout.buffer.write(output)
     sys.stdout.buffer.flush()

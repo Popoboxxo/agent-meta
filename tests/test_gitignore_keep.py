@@ -159,6 +159,7 @@ def test_keep_replaces_whole_dir_with_content_exclude():
     )
     assert "/.claude/*" in entries
     assert ".claude/" not in entries  # whole-dir exclude replaced
+    assert "/.claude/" not in entries  # anchored whole-dir exclude replaced too
     assert "!/.claude/3-project/" in entries
 
 
@@ -167,8 +168,9 @@ def test_keep_only_affects_roots_with_keep_paths():
     entries = compute_base_gitignore_entries(
         ["Claude", "Gemini"], provider_config, _toggle_cfg(keep=[".claude/3-project/"])
     )
-    # Gemini root has no keep -> stays a whole-dir exclude.
-    assert ".gemini/" in entries
+    # Gemini root has no keep -> stays an anchored whole-dir exclude.
+    assert "/.gemini/" in entries
+    assert ".gemini/" not in entries
     assert "/.gemini/*" not in entries
 
 

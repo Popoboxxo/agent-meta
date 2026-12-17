@@ -11,7 +11,6 @@ from .io import (
     SyncError,
     _load_yaml_or_json,
     _normalize_enabled_config,
-    _write_yaml,
     safe_path,
     write_checked,
 )
@@ -361,7 +360,6 @@ def ensure_skill_repo(
 
 def deinit_skill_repo(agent_meta_root: Path, project_root: Path, local_path: str, log: SyncLog, dry_run: bool, is_submodule: bool = True) -> None:
     """Deinit a skill submodule when no active skill references its repo."""
-    import shutil
     is_project_admin = agent_meta_root != project_root
     cwd = str(project_root) if is_project_admin else str(agent_meta_root)
     target_dir = Path(cwd) / local_path

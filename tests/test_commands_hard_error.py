@@ -77,6 +77,28 @@ def test_unsupported_provider_logs_single_info_and_writes_nothing(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# Issue #1593: one unreadable source must not abort the whole sync
+# ---------------------------------------------------------------------------
+
+def test_unreadable_command_source_is_skipped_with_warning(tmp_path):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    # Invalid UTF-8 -> UnicodeDecodeError on read_text.
+    (root / "commands" / "1-generic" / "bad.md").write_bytes(b"\xff\xfe\x00")
+    project = tmp_path / "project"
+    project.mkdir()
+    log = SyncLog()
+
+    _run(root, project, log, _PC)
+
+    assert any(
+        "cannot read source" in w and "bad.md" in w for w in log.warnings
+    )
+    # The readable command still syncs; the unreadable one is not written.
+    assert (project / "out" / "demo.md").read_text(encoding="utf-8") == "# Demo\n"
+    assert not (project / "out" / "bad.md").exists()
+
+
+# ---------------------------------------------------------------------------
 # Issue #1351: project-owned command collision
 # ---------------------------------------------------------------------------
 

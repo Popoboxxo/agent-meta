@@ -318,6 +318,10 @@ def test_path_missing_arguments_fail_closed():
         ("cp source /etc/target -v", ["/etc/target"]),
         ("sed -Ei 's/a/b/' /etc/target", ["/etc/target"]),
         ("timeout 5 -- touch /etc/target", ["/etc/target"]),
+        # `--` ends option parsing: a dash-leading operand is a write target
+        # (`rm -- -rf` deletes the file named '-rf'), not a flag.
+        ("rm -- -rf", ["{root}/-rf"]),
+        ("cp source -- /etc/target", ["/etc/target"]),
         ("cd /etc && touch target", ["/etc/target"]),
         ("echo \"$(touch /etc/target)\"", ["/etc/target"]),
         ("git clone repo /etc/target", ["/etc/target"]),

@@ -21,8 +21,9 @@ effect (the provider-injection seam lives in ``config.py`` / ``agent_sync.py``).
 """
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Literal, Mapping
+from typing import Dict, List, Literal
 
 ProfileValue = Literal["full", "compact"]
 SourceValue = Literal["explicit", "provider-override", "profile", "default"]

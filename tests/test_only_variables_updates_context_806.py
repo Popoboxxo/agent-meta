@@ -211,3 +211,39 @@ def test_only_variables_cli_end_to_end(tmp_path):
 _OLD_DESC_ANCHOR = (
     "Zentrales Meta-Repository für die Standardisierung und Wiederverwendung"
 )
+
+
+# ---------------------------------------------------------------------------
+# #1593: the library returns a status, the CLI owns the exit code
+# ---------------------------------------------------------------------------
+
+def test_only_variables_returns_false_without_context_file(tmp_path):
+    """No configured context file present: return False, never raise SystemExit.
+
+    Before #1593 the library printed to stdout and called ``sys.exit(1)``,
+    which ended the caller's process from inside a library function.
+    """
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+
+    found = only_variables(
+        project_root, {}, SyncLog(), dry_run=True,
+        providers=["Claude"],
+        provider_config={"Claude": {"context_file": "CLAUDE.md"}},
+    )
+
+    assert found is False
+
+
+def test_only_variables_returns_true_when_context_file_exists(tmp_path):
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+    (project_root / "CLAUDE.md").write_text("# Project\n", encoding="utf-8")
+
+    found = only_variables(
+        project_root, {}, SyncLog(), dry_run=True,
+        providers=["Claude"],
+        provider_config={"Claude": {"context_file": "CLAUDE.md"}},
+    )
+
+    assert found is True

@@ -13,8 +13,8 @@ source bump keeps running the old script version indefinitely, unnoticed.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Mapping
 
 from ..hooks import (
     CLAUDE_HOOKS_DIR,

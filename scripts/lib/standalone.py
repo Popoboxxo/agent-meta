@@ -19,9 +19,6 @@ from functools import lru_cache
 from pathlib import Path
 
 from .artifact_locations import artifact_mode_flags
-from .discovery import iter_role_templates, role_path
-from .io import write_atomic
-from .frontmatter import _YAML_AVAILABLE, _parse_frontmatter_yaml, is_deprecated_template
 from .config import (
     AGENT_BLOCK_SNIPPETS,
     _load_block_snippet,
@@ -32,6 +29,13 @@ from .config import (
     strip_inactive_conditional_blocks,
     substitute,
 )
+from .discovery import iter_role_templates, role_path
+from .frontmatter import (
+    _YAML_AVAILABLE,
+    _parse_frontmatter_yaml,
+    is_deprecated_template,
+)
+from .io import write_atomic
 from .log import SyncLog
 from .roles import load_roles_config
 
@@ -508,7 +512,7 @@ def render_standalone_agent(role: str, agent_meta_root: Path) -> str:
     variables = _standalone_variables(agent_meta_root)
     log = SyncLog()
     content = substitute(content, variables, f"1-generic/{role}.md (standalone)", log)
-    content = strip_inactive_conditional_blocks(content, variables)
+    content = strip_inactive_conditional_blocks(content, variables, log=log)
 
     # Safety net: any placeholder this pilot batch's fallback dicts didn't
     # anticipate becomes an explicit, honest note instead of a raw,

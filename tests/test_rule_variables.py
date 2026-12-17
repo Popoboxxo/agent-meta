@@ -9,7 +9,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib.config import build_variables  # noqa: E402
 from lib.log import SyncLog  # noqa: E402
-from lib.variables import substitute  # noqa: E402
+from lib.variables import strip_inactive_conditional_blocks, substitute  # noqa: E402
 
 RULES_DIR = Path("rules/1-generic")
 
@@ -126,3 +126,40 @@ def test_rule_placeholders_resolve_in_minimal_project():
         )
         leftovers = _UNRESOLVED_RE.findall(rendered)
         assert leftovers == [], f"{filename} still leaks {leftovers}"
+
+
+# ---------------------------------------------------------------------------
+# #1593 -- exhaustion of the pass limit and orphan cleanup were silent
+# ---------------------------------------------------------------------------
+
+def test_pass_limit_exhaustion_is_logged_and_cleaned():
+    # 12 nested blocks need 12 passes, but the engine stops after 10: the two
+    # remaining levels are removed by the orphan cleanup. Both events used to
+    # be silent; with a log they are reported, and the output is unchanged.
+    depth = 12
+    text = "{{#if ORCH_MODE_STRICT}}" * depth + "x" + "{{/if}}" * depth
+    log = SyncLog()
+    rendered = strip_inactive_conditional_blocks(
+        text, {"ORCH_MODE_STRICT": "true"}, log=log
+    )
+    assert rendered == "x"
+    assert any("pass limit" in w for w in log.warnings)
+    assert any("orphaned template markers" in w for w in log.warnings)
+
+
+def test_orphan_marker_removal_is_logged():
+    log = SyncLog()
+    rendered = strip_inactive_conditional_blocks(
+        "a\n{{/if}}\nb", {"DOD_REQ_TRACEABILITY": "true"}, log=log
+    )
+    assert rendered == "a\n\nb"
+    assert any("orphaned template markers" in w for w in log.warnings)
+
+
+def test_no_warning_for_balanced_render():
+    log = SyncLog()
+    rendered = strip_inactive_conditional_blocks(
+        "{{#if ORCH_MODE_STRICT}}kept{{/if}}", {"ORCH_MODE_STRICT": "true"}, log=log
+    )
+    assert rendered == "kept"
+    assert log.warnings == []

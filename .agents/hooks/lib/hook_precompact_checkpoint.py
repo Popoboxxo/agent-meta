@@ -58,7 +58,9 @@ def read_capped(project_root: str, rel_path: str) -> Optional[str]:
             text = fh.read(LIMIT + 1)
     except OSError:
         return None
-    return text[:LIMIT]
+    if len(text) > LIMIT:
+        return text[:LIMIT] + TRUNCATION_NOTE
+    return text
 
 
 def cap_value(value):
@@ -91,10 +93,18 @@ def write_document(target: str, document: dict) -> None:
         dir=os.path.dirname(target), prefix=".pre-compact-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fd = -1  # the file object owns the descriptor from here on
             json.dump(document, fh, indent=2, sort_keys=True)
             fh.write("\n")
         os.replace(tmp, target)
-    except OSError:
+    except BaseException:
+        # Any failure (not just OSError) must not leave the temp file behind;
+        # close the descriptor only when fdopen never took it over.
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         try:
             os.unlink(tmp)
         except OSError:

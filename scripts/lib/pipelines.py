@@ -5,10 +5,11 @@ import json
 import logging
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Mapping
+from typing import TYPE_CHECKING
 
 from .frontmatter import parse_frontmatter_text, split_frontmatter
 from .io import SyncError, load_yaml_cached, load_yaml_file
@@ -1340,7 +1341,7 @@ def _generate_pipeline_block(
             if allowed:
                 lines.append(f"  3. Prüfe: Agent in Stage `{stage_id}` ∈ {{{', '.join(allowed)}}} → sonst `{fallback}`")
             else:
-                lines.append(f"  3. Keine allowed_agents-Restriktion — jeder Agent aus Plan akzeptiert")
+                lines.append("  3. Keine allowed_agents-Restriktion — jeder Agent aus Plan akzeptiert")
             lines.append(f"  4. Bei allen Fehlern: `{fallback}` verwenden, Fehler in Status-Payload dokumentieren")
             lines.append("")
 

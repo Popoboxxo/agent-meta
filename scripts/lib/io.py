@@ -31,7 +31,6 @@ import copy as _copy
 import hashlib
 import json
 import os
-import re
 import stat
 import subprocess
 import sys
@@ -75,6 +74,7 @@ __all__ = [
     "write_atomic",
     "write_checked",
     "strip_jsonc_comments",
+    "strip_trailing_commas",
     "read_json_lenient",
     "content_hash",
     "is_unchanged",
@@ -434,6 +434,44 @@ def strip_jsonc_comments(text: str) -> str:
     return "".join(out)
 
 
+def strip_trailing_commas(text: str) -> str:
+    """Remove trailing commas before ``}`` / ``]`` without touching string values.
+
+    A regex cannot do this safely: a string value may legitimately contain
+    ``",}"`` (e.g. a JSON fragment stored as a string), and a text-wide
+    ``,\\s*([}\\]])`` substitution silently deletes that comma and corrupts the
+    document (#1593). This walks the text once, tracking whether the cursor is
+    inside a quoted string, and only drops a comma found outside one when the
+    next non-whitespace character closes an object or array.
+    """
+    out: list[str] = []
+    in_string = False
+    escape = False
+    i = 0
+    length = len(text)
+    while i < length:
+        char = text[i]
+        if escape:
+            out.append(char)
+            escape = False
+        elif char == "\\":
+            out.append(char)
+            escape = in_string  # backslash only escapes inside a string
+        elif char == '"':
+            out.append(char)
+            in_string = not in_string
+        elif not in_string and char == ",":
+            j = i + 1
+            while j < length and text[j] in " \t\r\n":
+                j += 1
+            if not (j < length and text[j] in "}]"):
+                out.append(char)
+        else:
+            out.append(char)
+        i += 1
+    return "".join(out)
+
+
 def read_json_lenient(path: Path) -> dict | None:
     """Read a JSON file, tolerating JSONC-style // comments, trailing commas and a BOM.
 
@@ -446,7 +484,7 @@ def read_json_lenient(path: Path) -> dict | None:
     except (OSError, UnicodeDecodeError):
         return None
     stripped = strip_jsonc_comments(text)
-    stripped = re.sub(r',\s*([}\]])', r'\1', stripped)
+    stripped = strip_trailing_commas(stripped)
     try:
         return json.loads(stripped)
     except (json.JSONDecodeError, ValueError):

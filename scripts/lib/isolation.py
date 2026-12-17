@@ -28,10 +28,10 @@ import re
 from pathlib import Path
 
 from . import providers
-from .providers import load_provider_capabilities
 from .consistency.orchestrator_strict import _resolve_effective_strict
 from .io import read_json_lenient, safe_path, write_atomic, write_checked
 from .log import SyncLog
+from .providers import load_provider_capabilities
 
 # Companion state files — store agent-meta tracking data outside tool JSON schemas.
 # Both Claude Code and Opencode use strict schema validation (Zod .strict() /

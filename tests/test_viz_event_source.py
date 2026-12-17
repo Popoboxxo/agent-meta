@@ -768,6 +768,38 @@ _SECURITY_1592_REBASELINE_KEYS = frozenset({
 })
 
 
+#: The #1594 hook-source audit fixes harden the deployed hook modules
+#: (``hook_dod_push_classify.py``, ``hook_gate_artifact_freshness.py``,
+#: ``hook_gate_viz_log.py``, ``hook_guard_policy.py``, ``hook_json_many.py``,
+#: ``hook_precompact_checkpoint.py``), ``lifecycle-check.sh`` and the
+#: ``release-gates`` scripts. Their two renders per hook-capable provider plus
+#: the two provider ``generated-file-hashes.json`` files are re-pinned in one
+#: batch; the ``hook_containment_shell.py`` renders belong to the #1592 set
+#: above and the viz-log.sh pins still do not move.
+_AUDIT_1594_REBASELINE_KEYS = frozenset({
+    "Claude/.claude/hooks/lib/hook_dod_push_classify.py",
+    "Claude/.claude/hooks/lib/hook_gate_artifact_freshness.py",
+    "Claude/.claude/hooks/lib/hook_gate_viz_log.py",
+    "Claude/.claude/hooks/lib/hook_guard_policy.py",
+    "Claude/.claude/hooks/lib/hook_json_many.py",
+    "Claude/.claude/hooks/lib/hook_precompact_checkpoint.py",
+    "Claude/.claude/hooks/lifecycle-check.sh",
+    "Claude/.claude/hooks/release-gates/.sha256-checksums",
+    "Claude/.claude/hooks/release-gates/artifact-freshness.sh",
+    "Claude/.meta-config/generated-file-hashes.json",
+    "Gemini/.agents/hooks/lib/hook_dod_push_classify.py",
+    "Gemini/.agents/hooks/lib/hook_gate_artifact_freshness.py",
+    "Gemini/.agents/hooks/lib/hook_gate_viz_log.py",
+    "Gemini/.agents/hooks/lib/hook_guard_policy.py",
+    "Gemini/.agents/hooks/lib/hook_json_many.py",
+    "Gemini/.agents/hooks/lib/hook_precompact_checkpoint.py",
+    "Gemini/.agents/hooks/lifecycle-check.sh",
+    "Gemini/.agents/hooks/release-gates/.sha256-checksums",
+    "Gemini/.agents/hooks/release-gates/artifact-freshness.sh",
+    "Gemini/.meta-config/generated-file-hashes.json",
+})
+
+
 def _expected_baseline_delta(expected, current: dict, head: dict) -> tuple:
     """``(added, removed)`` line counts a rebaseline of *expected* keys produces.
 
@@ -807,12 +839,10 @@ def test_t9_rebaseline_scope():
     assert _SKIP_RE.search("Claude/.meta-viz/viz-source.json")
     assert not _SKIP_RE.search("Claude/.claude/agents/developer.md")
 
-    # hook_gate_viz_log.py stays byte-identical (AC-1479.3).
-    diff_gate = subprocess.run(
-        ["git", "diff", "--quiet", "HEAD", "--", "hooks/1-generic/lib/hook_gate_viz_log.py"],
-        cwd=str(REPO_ROOT))
-    assert diff_gate.returncode == 0
-
+    # AC-1479.3 required hook_gate_viz_log.py byte-identical for the #1479
+    # viz.event_source PR. The #1594 audit fix supersedes that pin: it hardens
+    # the module's root resolution, so the file is now part of the documented
+    # #1594 rebaseline set instead of an asserted-empty diff.
     baseline = json.loads(
         (REPO_ROOT / "tests" / "fixtures" / "ac01-baseline" / "hashes.json").read_text(
             encoding="utf-8"))
@@ -841,6 +871,7 @@ def test_t9_rebaseline_scope():
             | _PROVIDER_ISOLATION_REBASELINE_KEYS
             | _VERSION_BUMP_REBASELINE_KEYS
             | _SECURITY_1592_REBASELINE_KEYS
+            | _AUDIT_1594_REBASELINE_KEYS
         )
         expected_keys = {
             key for key in documented

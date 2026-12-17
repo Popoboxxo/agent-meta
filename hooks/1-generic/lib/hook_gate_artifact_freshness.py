@@ -22,8 +22,14 @@ def main(argv: list[str], stdin: str) -> int:
 
     # --- minimal stdlib-only parser for the documented subset ---
     pairs = []
-    with open(config_path, encoding="utf-8") as f:
-        lines = f.readlines()
+    try:
+        with open(config_path, encoding="utf-8") as f:
+            lines = f.readlines()
+    except OSError as exc:
+        # The shell gate already skips when no config exists; reaching this
+        # point unreadable is a real error, so fail closed (never traceback).
+        print(f"[FAIL] {gate_name}: cannot read config {config_path}: {exc}")
+        return 1
 
     in_artifacts = False
     current = {}
@@ -37,11 +43,14 @@ def main(argv: list[str], stdin: str) -> int:
             continue
         if not in_artifacts:
             continue
-        if stripped.startswith("- source:"):
+        if stripped.startswith(("- source:", "- generated:")):
+            # A new list item starts here; its first key is either `source` or
+            # `generated` (the documented order is not enforced).
             if current.get("source") and current.get("generated"):
                 pairs.append(current)
-            current = {"source": stripped[len("- source:"):].strip().strip('"\'')}
-        elif stripped.startswith("source:"):
+            current = {}
+            stripped = stripped[len("- "):]
+        if stripped.startswith("source:"):
             current["source"] = stripped[len("source:"):].strip().strip('"\'')
         elif stripped.startswith("generated:"):
             current["generated"] = stripped[len("generated:"):].strip().strip('"\'')

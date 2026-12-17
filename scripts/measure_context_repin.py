@@ -20,8 +20,9 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Mapping, Optional, Sequence
+from typing import Optional
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 for _entry in (str(_REPO_ROOT / "scripts"), str(_REPO_ROOT)):
@@ -90,6 +91,7 @@ def _measure_full(root: Path) -> dict:
     """Measure the ``full`` matrix exactly like the ``measured`` budget fixture."""
     from lib import context_report as cr
     from lib.providers import load_provider_capabilities, load_providers_config
+
     from tests.test_ac01_render_identity import _make_project
     from tests.test_context_budgets import _PROVIDERS
 
@@ -112,6 +114,7 @@ def _measure_compact(root: Path) -> dict:
     """
     from lib import context_report as cr
     from lib.tmp_paths import resolve_tmp_paths
+
     from tests.test_context_budgets import _PROVIDERS, _matrix_config, _matrix_mappings
 
     mappings = _matrix_mappings()

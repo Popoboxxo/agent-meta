@@ -350,9 +350,14 @@ def test_module_deploys_flat_into_the_hook_lib(tmp_path):
 
 def test_hook_uses_the_deployed_module_and_no_raw_command_grep():
     source = _HOOK_PATH.read_text(encoding="utf-8")
-    assert "# version: 1.3.0" in source
+    assert "# version: 1.3.1" in source
     assert "v1.3.0" in source
     assert source.count('"$SCRIPT_DIR/lib/' + _MODULE + '"') == 1
+    # #1594: the resolved interpreter is used, never a hardcoded python3.
+    assert 'python3 "$_EVENT_PY"' not in source
+    assert '"$_PY" "$_EVENT_PY"' in source
+    assert 'python3 "$LIFECYCLE_PY"' not in source
+    assert '"$_PY" "$LIFECYCLE_PY"' in source
     # No regex over the raw command anymore: the former detection used
     # `grep -qE`/`grep -oP` on the command string.
     assert not re.search(r"grep\s+-[a-zA-Z]*[qEoP]", source)

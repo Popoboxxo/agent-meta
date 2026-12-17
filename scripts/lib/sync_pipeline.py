@@ -36,6 +36,7 @@ import sys
 from pathlib import Path
 
 from lib.agent_sync import sync_agents_for_provider
+from lib.artifact_scaffold import scaffold_artifact_dirs
 from lib.auto_commit import (
     auto_commit_violations,
     effective_commit_authority,
@@ -94,27 +95,31 @@ from lib.gitignore import (
 from lib.hook_plugins import sync_hook_lib, sync_release_gates
 from lib.hooks import sync_hooks
 from lib.io import (
-    SyncError, _write_yaml, safe_delete_path, safe_path, write_atomic,
-    yaml_document_text, yaml_safe_load,
+    SyncError,
+    _write_yaml,
+    safe_delete_path,
+    safe_path,
+    write_atomic,
+    yaml_document_text,
+    yaml_safe_load,
 )
 from lib.isolation import (
-    isolation_exceptions,
-    sync_runtime_gate,
     gate_state_present,
+    isolation_exceptions,
     owns_gate_surface,
     reconcile_surface_gate,
     rollback_runtime_gate,
     sync_provider_isolation,
+    sync_runtime_gate,
 )
 from lib.knowledge import sync_knowledge_engine
 from lib.log import SyncLog
-from lib.subagent_permissions import resolve_subagent_permission_provider_vars
 from lib.mcp import generate_mcp_artifacts, sync_secrets_template
 from lib.mcp_deny import sync_mcp_deny
 from lib.mcp_health import check_mcp_health
 from lib.opencode_v2_config import (
-    sync_opencode_cli_file,
     opencode_writers_reachable,
+    sync_opencode_cli_file,
     sync_opencode_v2_managed_keys,
     v2_active,
 )
@@ -125,7 +130,12 @@ from lib.pipelines import (
     resolve_pipeline_details_dir,
     sync_pipeline_detail_files,
 )
-from lib.platform import PLATFORM_CONFIGS_DIR, load_platform_config, resolve_platform_defaults
+from lib.platform import (
+    PLATFORM_CONFIGS_DIR,
+    load_platform_config,
+    resolve_platform_defaults,
+)
+from lib.plugin_export import sync_plugin_export
 from lib.plugins import _probe_inactive_plugins
 from lib.providers import (
     effective_runtime_gate_tier,
@@ -136,13 +146,13 @@ from lib.providers import (
     resolve_providers,
     runtime_gate_vars,
 )
+from lib.release_scaffold import scaffold_release_process
 from lib.repo_containment import (
     cleanup_tmp_sink,
     ensure_tmp_sink,
     ensure_tmp_sink_gitignore,
     resolve_effective_repo_containment,
 )
-from lib.tmp_paths import resolve_tmp_paths
 from lib.rules import (
     collect_rule_sources,
     resolve_rules,
@@ -151,7 +161,6 @@ from lib.rules import (
     sync_speech_mode,
 )
 from lib.runtime_gate import sync_runtime_gate_plugins
-from lib.plugin_export import sync_plugin_export
 from lib.settings_dirs import (
     STATUS_WRITTEN,
     basetemp_dirs,
@@ -159,6 +168,8 @@ from lib.settings_dirs import (
 )
 from lib.settings_flags import (
     STATUS_WRITTEN as FLAG_STATUS_WRITTEN,
+)
+from lib.settings_flags import (
     sync_permission_flags,
 )
 from lib.skill_channel import sweep_orphan_skill_channel_rules
@@ -167,14 +178,13 @@ from lib.skills import (
     load_external_skills_config,
     sync_external_skills_for_provider,
 )
-from lib.artifact_scaffold import scaffold_artifact_dirs
-from lib.release_scaffold import scaffold_release_process
 from lib.spec_plan_scaffold import scaffold_spec_plan_dirs
+from lib.subagent_permissions import resolve_subagent_permission_provider_vars
+from lib.tmp_paths import resolve_tmp_paths
 from lib.variables import _provider_topology_flags
 from lib.viz import (
     get_gitignore_entries as viz_gitignore_entries,
 )
-
 
 # ---------------------------------------------------------------------------
 # Sync pipeline stages (execution order)
@@ -1367,8 +1377,8 @@ def _skill_channel_universe(
     from lib.rules import resolve_project_rules
 
     universe |= {rule.name for rule in resolve_project_rules(config, project_root)}
-    from lib.mcp import load_mcp_registry
     from lib.external_tools import load_external_tools_registry
+    from lib.mcp import load_mcp_registry
     from lib.skills import load_external_skills_config
 
     if mcp_registry is None:
@@ -1591,8 +1601,9 @@ def _sync_stage_per_provider(
     values, #1349 AC-20): the caller turns a non-zero sum into exit code 1
     after every provider has had its turn.
     """
-    from lib.mcp import load_mcp_registry
     from lib.external_tools import load_external_tools_registry
+    from lib.mcp import load_mcp_registry
+
     # G7/AC-22: the surface reconcile consumes the topology resolved once per
     # provider below — imported here, not at module level, keeping the import
     # surface of this stage small.
@@ -1735,7 +1746,8 @@ def _sync_stage_per_provider(
         # generated-file-hashes.json so --check detects drift.
         if str(variables.get("ROUTING_DETAILS_ENABLED", "true")).lower() == "true":
             from .intent_routing import (
-                render_routing_detail, resolve_routing_detail_path,
+                render_routing_detail,
+                resolve_routing_detail_path,
             )
             routing_rules = variables.get("_ROUTING_MODEL_RULES") or []
             detail_doc = render_routing_detail(routing_rules, root=agent_meta_root)

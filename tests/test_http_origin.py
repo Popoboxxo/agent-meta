@@ -87,6 +87,37 @@ def test_localhost_origin_allowed_when_listed() -> None:
     _check(origin="http://localhost:9090", host="localhost:9090")
 
 
+@pytest.mark.parametrize("wildcard_bind", ["0.0.0.0", "::", ""])
+def test_wildcard_bind_does_not_allow_literal_wildcard_host(wildcard_bind: str) -> None:
+    """A wildcard bind names no reachable address: the literal wildcard host
+    must not become an allowed Host value (only explicit allowed_hosts do)."""
+    with pytest.raises(OriginRejected) as ctx:
+        _check(
+            origin=None,
+            host=f"{wildcard_bind}:{_PORT}",
+            bind_host=wildcard_bind,
+        )
+    assert ctx.value.reason == "host-not-allowed"
+    assert ctx.value.detail == f"{wildcard_bind}:{_PORT}"
+
+
+def test_concrete_bind_host_is_allowed() -> None:
+    """A concrete bind host stays as trustworthy as its Host header (#897)."""
+    _check(origin=None, host="172.20.5.120:9090", bind_host="172.20.5.120")
+    _check(
+        origin="http://172.20.5.120:9090",
+        host="172.20.5.120:9090",
+        bind_host="172.20.5.120",
+    )
+
+
+def test_wildcard_bind_with_matching_allowed_host_passes() -> None:
+    """Wildcard-bind exclusion only drops the bind-host shortcut; allowed_hosts
+    keeps working unchanged."""
+    _check(origin=None, host="127.0.0.1:9090", bind_host="0.0.0.0")
+    _check(origin="http://localhost:9090", host="127.0.0.1:9090", bind_host="::")
+
+
 def test_wildcard_hosts_is_required_keyword() -> None:
     """AC-1272.1: no default — a default would duplicate the wildcard definition."""
     with pytest.raises(TypeError):

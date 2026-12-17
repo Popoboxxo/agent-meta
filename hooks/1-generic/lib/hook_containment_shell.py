@@ -8,8 +8,8 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from hook_shell_scan import _skip_quoted, split_shell_statements_with_ops
 from hook_shell_resolver import command_start
+from hook_shell_scan import _skip_quoted, split_shell_statements_with_ops
 
 
 def main(argv: list[str], stdin: str) -> int:
@@ -17,7 +17,6 @@ def main(argv: list[str], stdin: str) -> int:
     import os
     import re
     import shlex
-    import sys
 
     # Bytes-in (surrogateescape): invalid UTF-8 / a lone surrogate in the command
     # must not crash the detector (the crash used to be a silent allow).
@@ -227,8 +226,10 @@ def main(argv: list[str], stdin: str) -> int:
         while i < len(args):
             a = args[i]
             if a == "--":
-                i += 1
-                continue
+                # End of options (POSIX): everything after it is an operand,
+                # even when it starts with '-' (`rm -- -rf`, `cp a -- -b`).
+                positionals.extend(x for x in args[i + 1:] if not is_skippable(x))
+                break
             if a in ("-t", "--target-directory"):
                 if i + 1 < len(args):
                     target_dir = args[i + 1]

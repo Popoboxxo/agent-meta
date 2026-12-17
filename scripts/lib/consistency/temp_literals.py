@@ -72,8 +72,9 @@ from __future__ import annotations
 import ast
 import fnmatch
 import re
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, List, Optional
+from typing import List, Optional
 
 from .. import providers as providers_lib
 from ..frontmatter import parse_frontmatter_file

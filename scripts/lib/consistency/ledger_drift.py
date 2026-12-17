@@ -15,8 +15,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-from .report import Finding, Severity
 from ..plan_identity import derive_plan_id, make_task_ref, normalize_task_id
+from .report import Finding, Severity
 
 if TYPE_CHECKING:
     from ..checkpoint import CheckpointStore
