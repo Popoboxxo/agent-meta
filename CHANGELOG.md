@@ -3,6 +3,19 @@
 ## [Unreleased]
 
 ### Added
+- **Delegation-first orchestrator (`SPEC-delegation-first-orchestrator`).** Orchestrator template
+  8.20.0 gains a gated `### 1a. Delegation-first — Direct-Read Policy` section and a
+  `Research Brief` dispatch format mapped to `task-spec-v1` (no new schema); explorer template
+  1.6.0 gains a gated `## 1. Briefing intake` while `explorer-output-v1` stays unchanged. New
+  project option `orchestrator.delegation-first` (boolean, default `true`) in
+  `.meta-config/project.yaml`, schema-mirrored as `delegation-first` under `orchestrator` in
+  `config/project-config.schema.json` and wired to `DELEGATION_FIRST_ENABLED`
+  (`scripts/lib/config.py`, `scripts/lib/variables.py`, `scripts/lib/standalone.py`, default
+  `true`); `false` renders the unchanged legacy prompt branch, while tools (`Read`/`Write`
+  etc.) stay in both branches. `roles.explorer.handoff.target_roles` includes `orchestrator`;
+  reference/docs examples and README updated; behavior-eval case, scenarios
+  `116-delegation-first-default` and `117-delegation-first-off` added; render goldens
+  rebaselined and context budget ceilings re-pinned.
 - **Opt-in PR-Templates (`pr-templates`, #957, `SPEC-PR-TEMPLATES-2026-10-11`).** New
   `pr-templates` block in `.meta-config/project.yaml` (schema-mirrored in both example
   configs, default off): a three-layer resolver (`project > platform > generic`) over
