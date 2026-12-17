@@ -555,7 +555,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [concepts/2026-08-18-convention-profiles.md](concepts/2026-08-18-convention-profiles.md) | Konzept: Konfigurierbare Namens-/Versionierungs-Konventionen ("Convention Profiles") | Draft für Review-Stufe. Kein REQ-ID vergeben — Ideation-Phas… | 2026-08-18 |
-| [concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md](concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md) | Domain-Cluster und Familien-Layer (#877) — Concept | PROPOSED | 2026-12-14 |
+| [concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md](concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md) | Domain-Cluster und Familien-Layer (#877) — Concept (Rev. 2, RVW-FAM877-01..17 adressiert) | PROPOSED (Rev. 2, 2026-12-17) | 2026-12-14 |
 | [concepts/2026-12-14-project-roles-958-concept.md](concepts/2026-12-14-project-roles-958-concept.md) | Projektlokale Rollen (#958) — Concept | PROPOSED | 2026-12-14 |
 | [concepts/2026-12-14-hermes-plugin-and-provider-concept.md](concepts/2026-12-14-hermes-plugin-and-provider-concept.md) | agent-meta Hermes-Plugin + Hermes-Provider-Ausbau inkl. Fleet-Anbindung — Concept | PROPOSED | 2026-12-14 |
 | [concepts/2026-12-15-complexity-tier-routing-concept.md](concepts/2026-12-15-complexity-tier-routing-concept.md) | Complexity-basiertes Tier-Routing mit Rollen-Tier-Floors, Free-Tier-Nutzung und direkter Modellwahl — Concept | PROPOSED | 2026-12-15 |
