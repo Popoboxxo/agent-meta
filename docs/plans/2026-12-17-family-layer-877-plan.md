@@ -778,19 +778,19 @@ Rollen/Hooks/Commands aus).
   `doc_index`-Policy (`docs`/`adr`/`guides` = indexed).
 **Depends on:** S6-T1 · **Parallel:** —
 
-- [ ] Step 1: Absatz in `docs/architecture/01-layer-model.md` ergänzen (nicht umschreiben);
+- [x] Step 1: Absatz in `docs/architecture/01-layer-model.md` ergänzen (nicht umschreiben);
   `grep -n "0-external < 1-generic < 2-platform < 3-project" docs/architecture/01-layer-model.md`
   liefert `:32` unverändert; kein neuer Layer-Ordner (`ls agents/` unverändert
   `0-external`, `1-generic`, `2-platform`).
-- [ ] Step 2: `docs/INDEX.md` um ADR-0012- und Guide-Zeile erweitern; `adr (11)` → `adr (12)`,
+- [x] Step 2: `docs/INDEX.md` um ADR-0012- und Guide-Zeile erweitern; `adr (11)` → `adr (12)`,
   `guides (35)` → `guides (36)`; Plan-Zeile vorhanden, `plans (139)` → 140.
-- [ ] Step 3: Verifikationskommandos ausführen: `python3 scripts/doc-index-check.py --index
+- [x] Step 3: Verifikationskommandos ausführen: `python3 scripts/doc-index-check.py --index
   docs/INDEX.md` → rc 0; `grep -rn "2.5-subplatform\|3.5-family" scripts/ agents/` → keine neue
   Quelle; `git diff --exit-code -- scripts/lib/discovery.py scripts/lib/frontmatter.py
   scripts/lib/managed_block.py agents/` → Diff leer (kein Output/rc 0); `python3 scripts/sync.py
   --validate` → rc 0; `python3 -m pytest tests/test_family_docs_contract.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün.
-- [ ] Step 4: Commit `docs: state family content channel as source not layer and index adr guide`.
+- [x] Step 4: Commit `docs: state family content channel as source not layer and index adr guide`.
 
 **Acceptance:** AC-1 (`family:`-Key abwesend = byte-identisch; Goldens unverändert), AC-22
 (keine Layer-Änderung, Discovery/frontmatter Diff leer), AC-24 (Layer-Doku + INDEX-Zeilen).

@@ -42,6 +42,10 @@ Konsequenzen:
   `3-domain/` gibt es nicht (N2/N3).
 - Der Bestand bleibt flach — das Verschieben von Rollen in Domänenordner ist
   eine separate Entscheidung (D10).
+- Die Familie ([ADR 0012](../adr/0012-family-content-channel.md), #877) ist eine
+  **Quelle** im Rules-/Content-Kanal, keine Layer-Prioritätsstufe: sie wird als
+  fünfter Slot nach `3-project` angehängt und führt keinen Ordner unter `agents/`
+  ein (kein `2.5-subplatform/`, kein `3.5-family/`).
 
 ## Projektrollen sind eine Quelle, keine Stufe
 

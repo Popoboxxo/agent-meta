@@ -428,7 +428,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (12)
+## adr (13)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -444,6 +444,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0010-model-range-tier-clamp.md](adr/0010-model-range-tier-clamp.md) | ADR 0010: `model_range` als Tier-Klemme — Projekt-Policy, Empfehlungstabelle, Klemmsemantik (P1–P5) | Accepted | 2026-12-14 |
 | [adr/0011-merge-policy.md](adr/0011-merge-policy.md) | ADR 0011: Konfigurierbare Merge-Policy — `manual` als gewünschte Autorität, Durchsetzung opt-in (#783) | Proposed | 2026-12-13 |
 | [adr/0012-project-roles.md](adr/0012-project-roles.md) | ADR 0012: Projektlokale Rollen — zweite Rollen-Quelle, Kollision als ERROR (#958) | Accepted | 2026-12-17 |
+| [adr/0012-family-content-channel.md](adr/0012-family-content-channel.md) | ADR 0012: Familien-Kanon als Inhaltskanal — Quelle statt Layer (#877) | Accepted | 2026-12-17 |
 
 ## reviews (31)
 
@@ -480,7 +481,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/2026-12-17-family-layer-877-review.md](reviews/2026-12-17-family-layer-877-review.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`) | CHANGES_REQUESTED | 2026-12-17 |
 | [reviews/2026-12-17-family-layer-877-review-round2.md](reviews/2026-12-17-family-layer-877-review-round2.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) — Runde 2 (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`, Rev. 2) | APPROVED | 2026-12-17 |
 
-## guides (35)
+## guides (36)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -512,6 +513,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [guides/features/commands.md](guides/features/commands.md) | Commands — Slash Commands im agent-meta Layer-System | — | — |
 | [guides/features/consistency-check.md](guides/features/consistency-check.md) | Howto: Consistency-Check | — | — |
 | [guides/features/external-skills.md](guides/features/external-skills.md) | External Skills — Vollständige Anleitung | — | — |
+| [guides/features/family-canon.md](guides/features/family-canon.md) | Familien-Kanon als Inhaltskanal (`family:`) | — | 2026-12-17 |
 | [guides/features/hooks.md](guides/features/hooks.md) | Hooks — Shell-Hooks im agent-meta Layer-System | — | — |
 | [guides/features/lifecycle-triggers.md](guides/features/lifecycle-triggers.md) | Lifecycle Triggers — Agenten-Tasks bei Git-Events | — | — |
 | [guides/features/platform-config.md](guides/features/platform-config.md) | Platform Config Instantiation | — | — |
