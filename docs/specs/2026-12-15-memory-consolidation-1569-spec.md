@@ -1,8 +1,9 @@
 # Memory-Konsolidierung für `agent-memory` (#1569) — Spec
 
-> Status: PROPOSED — Freigabe durch den User steht aus; **OQ-1 bis OQ-5 sind Freigabe-Vorbedingungen** (Abschnitt 5). Ohne geschlossene OQs entsteht **kein Plan** und **keine Umsetzung**.
+> Status: APPROVED (2026-12-17) — Freigabe durch den User erteilt; **OQ-1 bis OQ-5 sind entschieden** (Abschnitt 5). Umsetzung freigegeben; der Plan liegt unter `docs/plans/2026-12-17-memory-consolidation-1569-plan.md`.
 > `spec-id: SPEC-memory-consolidation-1569`
-> Datum: 2026-12-15 · Rev. 1 (Ersterstellung; alle `datei:zeile`-Anker in dieser Session gegen `main @ 2bf7cafa` gelesen, Belegtabelle Anhang A).
+> Datum: 2026-12-15 · Rev. 2 (2026-12-17): Approval; OQ-1…OQ-5 von Empfehlung auf **Entscheidung** umgestellt (Abschnitt 5). Alle `datei:zeile`-Anker gegen den Arbeitsbaum `feat/1569-memory-consolidation` (Basis `main @ 39db339b`) nachgeprüft; vier Anker waren gedriftet und sind in Abschnitt 1.1, IC-3 und Anhang A korrigiert (A-Drift 1…4 unten in Anhang A).
+> Rev. 1 (2026-12-15): Ersterstellung; alle `datei:zeile`-Anker in der Erstellungs-Session gegen `main @ 2bf7cafa` gelesen, Belegtabelle Anhang A.
 > **Concept:** entfällt (kein Concept; Issue #1569 mit Proposal und Acceptance-Kriterien reicht für M-Klasse).
 > **Issue-Bezug:** #1569 (Label `improvement`, 0 Kommentare, offen; Follow-up aus RFC #548 Punkt C5).
 > **Format-Vorbilder:** `docs/specs/2026-12-14-project-roles-958-spec.md`, `docs/specs/2026-12-15-hermes-plugin-and-provider-spec.md`.
@@ -13,7 +14,7 @@
 
 ### 1.1 Problem
 
-Agent-Memory ist rollenlokaler Zustand (`agent-memory`/`agent-memory-local`), den die Doku unter 150 Zeilen halten will, während der Harness genau **die ersten 200 Zeilen oder 25 KB** von `MEMORY.md` lädt (`docs/guides/features/agent-memory.md:40`, `:53`, `:192`). Es existiert **kein Code-Pfad**, der `MEMORY.md` inhaltlich liest, prüft oder schreibt: `grep -rn "MEMORY\.md" scripts/` ergibt 0 Treffer; vorhanden sind nur die `memory:`-Injektion ins Agenten-Frontmatter (`scripts/lib/frontmatter.py:401-410`), die Scope-Validierung `{"project","local","user",""}` (`scripts/lib/consistency/frontmatter.py:15`), die Provider-Isolation (`config/ai-providers.yaml:102-104`) und der `.gitignore`-Keep für Projekt-Memory (`scripts/lib/gitignore.py:249-252`). Der Index wächst also bis zur Kürzung durch den Harness, veraltete Fakten werden nie aufgeräumt, und es gibt keine Routine, die das am Session-Ende sichtbar macht.
+Agent-Memory ist rollenlokaler Zustand (`agent-memory`/`agent-memory-local`), den die Doku unter 150 Zeilen halten will, während der Harness genau **die ersten 200 Zeilen oder 25 KB** von `MEMORY.md` lädt (`docs/guides/features/agent-memory.md:40`, `:53`, `:192`). Es existiert **kein Code-Pfad**, der `MEMORY.md` inhaltlich liest, prüft oder schreibt: `grep -rn "MEMORY\.md" scripts/` ergibt 0 Treffer; vorhanden sind nur die `memory:`-Injektion ins Agenten-Frontmatter (`scripts/lib/frontmatter.py:401-431`), die Scope-Validierung `{"project","local","user",""}` (`scripts/lib/consistency/frontmatter.py:15`), die Provider-Isolation (`config/ai-providers.yaml:105-107`) und der `.gitignore`-Keep für Projekt-Memory (`scripts/lib/gitignore.py:249-252`). Der Index wächst also bis zur Kürzung durch den Harness, veraltete Fakten werden nie aufgeräumt, und es gibt keine Routine, die das am Session-Ende sichtbar macht.
 
 ### 1.2 Ziel
 
@@ -73,7 +74,7 @@ def check_memory_dir(
 
 ### IC-2 — Doku-Guideline „Konsolidierungsroutine"
 
-- **Datei:** `docs/guides/features/agent-memory.md` — neuer Abschnitt `## Konsolidierungsroutine`, eingefügt zwischen `## Memory-Datei-Struktur empfehlen` (endet `:197`) und `## .gitignore-Einträge` (ab `:200`). Sprache: Deutsch (Dokumentsprache).
+- **Datei:** `docs/guides/features/agent-memory.md` — neuer Abschnitt `## Konsolidierungsroutine`, eingefügt nach der Regelliste von `## Memory-Datei-Struktur empfehlen` (Regelliste endet `:196`, Leerzeile `:197`) und vor dem Trenner `---` (`:198`) bzw. `## .gitignore-Einträge` (ab `:200`). Sprache: Deutsch (Dokumentsprache).
 - **Pflichtinhalte des Abschnitts:**
   1. **Wann:** ab Erreichen der 150-Zeilen-Guideline (`:53`, `:192`), vor der Harness-Kürzung bei 200 Zeilen/25 KB (`:40`), nach größeren Refactorings (`:196`) und am Session-Ende.
   2. **Wie:** dauerhafte Details in Themen-Dateien (`<thema>.md`) verschieben; in `MEMORY.md` einen Ein-Zeilen-Pointer mit Dateinamen (z. B. `- Details: known-issues.md`) hinterlassen; überholte Fakten streichen statt archivieren.
@@ -83,7 +84,7 @@ def check_memory_dir(
 
 ### IC-3 — `session-conclusion`-Zusatz (nicht in v1, siehe OQ-4)
 
-Kein Vertrag in dieser Spec. Falls OQ-4 den Zusatz fordert, wird er als eigene Spec-Ergänzung (Rev. 2) mit einem eigenen IC nachgezogen; `.opencode/skills/session-conclusion/SKILL.md:1-8` existiert heute nur als 3-Zeilen-Delegationshinweis.
+Kein Vertrag in dieser Spec. OQ-4 ist entschieden: **kein `session-conclusion`-Zusatz in v1**, eigenes Follow-up. Die Quelle der Session-Abschluss-Regel ist `rules/1-generic/session-conclusion.md:1-3` (3 Zeilen, nur `documenter`-Delegation); `.opencode/skills/session-conclusion/SKILL.md` ist der generierte Wrapper (`.opencode/` ist per `.gitignore:33` nicht getrackt, im Arbeitsbaum daher nicht vorhanden). Eine spätere Ergänzung wird als eigene Spec-Rev. mit eigenem IC nachgezogen.
 
 ## 3. Datenfluss
 
@@ -111,13 +112,33 @@ Inputs: ein Verzeichnispfad. Transformation: Zeilen-/Byte-Zählung, Dateinamen-A
 - **AC-5 (Fehlerpfade):** Gegeben (i) fehlendes `--memory-dir`, (ii) nicht existierendes Verzeichnis, (iii) Pfad ist eine Datei, (iv) leeres Verzeichnis / fehlende `MEMORY.md`, (v) nicht lesbare `MEMORY.md`, wenn das CLI läuft, dann Exit-Code `2` mit einer `error:`-Zeile auf `stderr` und ohne Traceback; die Bibliotheksfunktion wirft jeweils `FileNotFoundError` / `NotADirectoryError` / `OSError`.
 - **AC-6 (Exit-Codes, JSON, Determinismus):** Gegeben ein sauberes `memory_dir`, wenn das CLI läuft, dann Exit `0` und Abschlusszeile `memory-consolidation: 0 error(s), 0 warning(s)`; mit mindestens einem ERROR-Finding Exit `1`; `--json` gibt gültiges JSON mit `memory_dir`, `index`, `findings`, `summary` aus; zwei Läufe auf demselben Verzeichnis liefern identische Findings-Reihenfolge; `--help` endet mit Exit `0`.
 
-## 5. Offene Fragen (blockieren APPROVED)
+## 5. Entscheidungen (OQ-1…OQ-5, verbindlich am 2026-12-17)
 
-- **OQ-1 — Integrationspunkt:** eigenständiges Skript + Lib-Modul vs. Check in `scripts/consistency-check.py` vs. reiner Skill-Aufruf. **Empfehlung:** eigenständiges Skript `scripts/memory-consolidation-check.py` mit Lib-Modul. Begründung: `consistency-check.py` prüft Repo-Dateien und kennt `--root`/`changed-files`; `.claude/agent-memory-local/` ist gitignored lokaler Zustand und `user`-Memory liegt außerhalb des Repos, und ein repo-weiter Check über alle Rollen würde `agent-memory-boundary` verletzen (`rules/1-generic/agent-memory-boundary.md:3,5`). Ein Skill-Aufruf allein wäre nicht testbar.
-- **OQ-2 — Schwellwerte:** 150 Zeilen (Guideline) vs. 200 Zeilen / 25 KB (Harness-Load-Limit) — welcher Wert ist WARNING, welcher ERROR, und wie wird „25 KB" in Bytes interpretiert? **Empfehlung:** `WARNING` ab >150 Zeilen (`agent-memory.md:53,192`), `ERROR` ab >200 Zeilen oder >25·1024 Bytes (`agent-memory.md:40`; „KB" als KiB = 25 600 Bytes). Begründung: die Doku nennt 150 explizit als Ziel und 200/25 KB als harte Ladegrenze; eine zweistufige Meldung macht beides sichtbar.
-- **OQ-3 — Definition „orphan topic file":** **Empfehlung:** direkte `*.md`-Datei in `memory_dir` außer `MEMORY.md`, deren Dateiname nicht als wörtlicher Teilstring in `MEMORY.md` vorkommt; nicht rekursiv. Begründung: deterministisch, ohne Markdown-Parser, deckt genau das Ein-Zeilen-Pointer-Muster aus dem Issue ab; schließt False Positives bei ausführlicher Pfadangabe (`known-issues.md` auch in Backticks) ein.
-- **OQ-4 — `session-conclusion`-Zusatz (optional im Issue):** **Empfehlung:** aus v1 heraushalten, als eigenes Follow-up. Begründung: `.opencode/skills/session-conclusion/SKILL.md:1-8` delegiert nur an `documenter`; ein Memory-Größen-Report müsste in der Verantwortung der besitzenden Rolle ankommen, was über die reine Skill-Ergänzung hinausgeht und nicht im Acceptance-Kern des Issues steht.
-- **OQ-5 — Scopes/Provider (`project`/`local`/`user`):** **Empfehlung:** ausschließlich explizites `--memory-dir`-Argument, provider-agnostisch, keine Scope-Auflösung im Skript. Begründung: Memory-Pfade sind pro Provider/Scope verschieden (`agent-memory.md:24-31`, `config/ai-providers.yaml:102-104`); eine Pfadauflösung im Skript wäre Provider-Wissen und würde `provider-agnostic` sowie die Eigentumsgrenze angreifen.
+Alle fünf Fragen sind durch den User entschieden. Die Entscheidungen sind bindend für den Plan
+(`docs/plans/2026-12-17-memory-consolidation-1569-plan.md`); die früheren Empfehlungen sind
+wörtlich übernommen und als Entscheidung bestätigt.
+
+- **OQ-1 — Integrationspunkt: ENTSCHIEDEN — eigenständiges Skript + Lib-Modul.**
+  Neu: `scripts/memory-consolidation-check.py` (CLI) + `scripts/lib/memory_consolidation.py` (Logik).
+  Kein Check in `scripts/consistency-check.py`, kein reiner Skill-Aufruf. Begründung:
+  `consistency-check.py` prüft Repo-Dateien und kennt `--root`/`changed-files`; `.claude/agent-memory-local/` ist gitignored lokaler Zustand, `user`-Memory liegt außerhalb des Repos, und ein repo-weiter Check über alle Rollen würde `agent-memory-boundary` verletzen (`rules/1-generic/agent-memory-boundary.md:3,5`). Ein Skill-Aufruf allein wäre nicht testbar.
+- **OQ-2 — Schwellwerte: ENTSCHIEDEN — `WARNING` > 150 Zeilen; `ERROR` > 200 Zeilen oder > 25·1024 Bytes; „KB" = KiB (25 600 Bytes).**
+  `DEFAULT_LINE_WARN = 150` (`docs/guides/features/agent-memory.md:53,192`),
+  `DEFAULT_LINE_ERROR = 200` und `DEFAULT_SIZE_ERROR_BYTES = 25 * 1024 = 25 600`
+  (`:40`). CLI-Überschreibungen `--line-warn`/`--line-error` nur für Tests/Aufrufer; die Byte-Grenze ist
+  bewusst nicht per CLI überschreibbar (Tests skalieren über die Zeilen-Grenzen). Begründung: die Doku nennt 150 explizit als Ziel und 200/25 KB als harte Ladegrenze; eine zweistufige Meldung macht beides sichtbar.
+- **OQ-3 — Definition „orphan topic file": ENTSCHIEDEN — direkte `*.md`-Datei in `memory_dir` außer `MEMORY.md`, deren Basename nicht als wörtlicher Teilstring im Text von `MEMORY.md` vorkommt; nicht rekursiv.**
+  Deterministisch, ohne Markdown-Parser, deckt genau das Ein-Zeilen-Pointer-Muster aus dem Issue ab und
+  schließt False Positives bei ausführlicher Pfadangabe (`known-issues.md` auch in Backticks) ein.
+- **OQ-4 — `session-conclusion`-Zusatz: ENTSCHIEDEN — nicht in v1, eigenes Follow-up.**
+  `.opencode/skills/session-conclusion/SKILL.md` (generierter Wrapper; Quelle
+  `rules/1-generic/session-conclusion.md:1-3`) delegiert nur an `documenter`; ein Memory-Größen-Report
+  müsste in der Verantwortung der besitzenden Rolle ankommen, was über die reine Skill-Ergänzung
+  hinausgeht und nicht im Acceptance-Kern des Issues steht. IC-3 bleibt vertragslos.
+- **OQ-5 — Scopes/Provider: ENTSCHIEDEN — ausschließlich explizites `--memory-dir`-Argument, provider-agnostisch, keine Scope-Auflösung im Skript.**
+  Memory-Pfade sind pro Provider/Scope verschieden (`docs/guides/features/agent-memory.md:24-31`,
+  `config/ai-providers.yaml:105-107`); eine Pfadauflösung im Skript wäre Provider-Wissen und würde
+  `provider-agnostic` sowie die Eigentumsgrenze angreifen.
 
 ## 6. Risiken
 
@@ -128,26 +149,27 @@ Inputs: ein Verzeichnispfad. Transformation: Zeilen-/Byte-Zählung, Dateinamen-A
 
 `spec-id: SPEC-memory-consolidation-1569` · Issue #1569 (Follow-up RFC #548 C5).
 
-### Anhang A — Belegtabelle (in dieser Session gelesen, `main @ 2bf7cafa`)
+### Anhang A — Belegtabelle (Rev. 2: nachgeprüft im Arbeitsbaum `feat/1569-memory-consolidation`, Basis `main @ 39db339b`; Rev. 1 las gegen `main @ 2bf7cafa`)
 
 | Anker | Beleg |
 |---|---|
-| `docs/guides/features/agent-memory.md:40` | „lädt die **ersten 200 Zeilen oder 25 KB** von `MEMORY.md`" |
-| `docs/guides/features/agent-memory.md:53` | „Halte MEMORY.md unter 150 Zeilen — lagere Details in separate Themen-Dateien aus." |
-| `docs/guides/features/agent-memory.md:71-85` | Ownership-Grenze (nur eigene Rolle, Isolation) |
-| `docs/guides/features/agent-memory.md:168-197` | Abschnitt „Memory-Datei-Struktur empfehlen" mit Regeln `:191-196` |
-| `docs/guides/features/agent-memory.md:192` | „Index-Datei unter 150 Zeilen halten (200 Zeilen werden geladen, Puffer lassen)" |
-| `docs/guides/features/agent-memory.md:196` | „Nach größeren Refactorings: Memory auf veraltete Einträge prüfen" |
-| `docs/guides/features/agent-memory.md:200` | Beginn `## .gitignore-Einträge` (Einfügepunkt IC-2) |
-| `rules/1-generic/agent-memory-boundary.md:3,5` | „rollenlokaler Zustand, kein Analyse-Subjekt" / „Nur Memory der EIGENEN Rolle" |
-| `.opencode/skills/agent-memory-boundary/SKILL.md:8,10` | gleicher Wortlaut als Skill |
-| `.opencode/skills/session-conclusion/SKILL.md:1-8` | bestehender Session-Abschluss-Skill (nur Dokumenter-Delegation) |
+| `docs/guides/features/agent-memory.md:40` | „lädt die **ersten 200 Zeilen oder 25 KB** von `MEMORY.md`" (Rev. 2: unverändert) |
+| `docs/guides/features/agent-memory.md:53` | „Halte MEMORY.md unter 150 Zeilen — lagere Details in separate Themen-Dateien aus." (unverändert) |
+| `docs/guides/features/agent-memory.md:71-85` | Ownership-Grenze (nur eigene Rolle, Isolation) (unverändert) |
+| `docs/guides/features/agent-memory.md:168-197` | Abschnitt „Memory-Datei-Struktur empfehlen"; Regelliste `:191-196`, Leerzeile `:197`, Trenner `---` `:198` — **A-Drift 3** |
+| `docs/guides/features/agent-memory.md:192` | „Index-Datei unter 150 Zeilen halten (200 Zeilen werden geladen, Puffer lassen)" (unverändert) |
+| `docs/guides/features/agent-memory.md:196` | „Nach größeren Refactorings: Memory auf veraltete Einträge prüfen" (unverändert) |
+| `docs/guides/features/agent-memory.md:200` | Beginn `## .gitignore-Einträge` (Einfügepunkt IC-2, unverändert) |
+| `rules/1-generic/agent-memory-boundary.md:3,5` | „rollenlokaler Zustand, kein Analyse-Subjekt" / „Nur Memory der EIGENEN Rolle" (unverändert) |
+| `rules/1-generic/agent-memory-boundary.md` (statt `.opencode/skills/agent-memory-boundary/SKILL.md:8,10`) | **A-Drift 4a:** `.opencode/` ist per `.gitignore:15,33` nicht getrackt und im Arbeitsbaum nicht vorhanden; die getrackte Quelle der Skill-Regel ist `rules/1-generic/agent-memory-boundary.md:1-15` |
+| `rules/1-generic/session-conclusion.md:1-3` (statt `.opencode/skills/session-conclusion/SKILL.md:1-8`) | **A-Drift 4b:** getrackte Quelle der Session-Abschluss-Regel, 3 Zeilen, nur `documenter`-Delegation |
 | `scripts/doc-index-check.py:18-21,39-54,57-67,70-136` | Exit-Codes, Finding-Dict/Summary, Human-Ausgabe, argparse-Muster |
 | `scripts/lib/consistency/report.py:22-34` | `Severity` (ERROR/WARNING/INFO) und `Finding`-Dataclass |
 | `scripts/lib/consistency/frontmatter.py:15` | `_VALID_MEMORY_SCOPES = {"project", "local", "user", ""}` |
-| `scripts/lib/frontmatter.py:401-410` | `inject_memory_field` (einziger Memory-Codepfad: Frontmatter-Injektion) |
-| `config/ai-providers.yaml:102-104` | `isolation-private-paths`: `.claude/agent-memory/`, `.claude/agent-memory-local/` |
-| `scripts/lib/gitignore.py:249-252` | `AGENT_MEMORY_KEEP_PATH = ".claude/agent-memory/"` |
-| `scripts/` Grep `MEMORY\.md` | 0 Treffer (kein Code liest/schreibt/validiert `MEMORY.md`) |
-| `tests/test_consistency_temp_literals.py:1-59` | pytest-Muster mit `tmp_path` und `sys.path`-Setup |
+| `scripts/lib/frontmatter.py:401-431` | `inject_memory_field` (einziger Memory-Codepfad: Frontmatter-Injektion); **A-Drift 1:** Rev. 1 nannte `:401-410`, die Funktion endet bei `:431` (nächste `def` `:433`) |
+| `config/ai-providers.yaml:105-107` | `isolation-private-paths`: `.claude/agent-memory/`, `.claude/agent-memory-local/` (Block `:105-109`); **A-Drift 2:** Rev. 1 nannte `:102-104`, dort stehen die Kommentarzeilen |
+| `scripts/lib/gitignore.py:249-252` | `AGENT_MEMORY_KEEP_PATH = ".claude/agent-memory/"` (Kommentar `:249-251`, Konstante `:252`; unverändert) |
+| `scripts/` Grep `MEMORY\.md` | 0 Treffer (kein Code liest/schreibt/validiert `MEMORY.md`; Rev. 2 erneut geprüft) |
+| `tests/test_consistency_temp_literals.py:1-59` | pytest-Muster mit `tmp_path` und `sys.path`-Setup (Setup `:14-25`; unverändert) |
+| `tests/test_doc_index_freshness.py:1-70` | **zusätzlicher Beleg (Rev. 2):** CLI-Test-Muster `_run_cli` per `subprocess.run([sys.executable, str(CLI), ...])` (`:51-55`) — Vorlage für die CLI-Tests des Checks |
 | GitHub Issue #1569 (REST, 2026-12-15) | Titel, Label `improvement`, 0 Kommentare, Proposal + Acceptance wörtlich |

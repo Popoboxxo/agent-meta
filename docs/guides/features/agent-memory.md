@@ -195,6 +195,33 @@ Ein gut gepflegtes `MEMORY.md` für den `documenter`:
 - Nur nicht-offensichtliche Dinge speichern — was aus dem Code ersichtlich ist, gehört nicht ins Memory
 - Nach größeren Refactorings: Memory auf veraltete Einträge prüfen
 
+## Konsolidierungsroutine
+
+**Wann konsolidieren?**
+- Sobald `MEMORY.md` 150 Zeilen erreicht oder überschreitet
+- Bei Annäherung an die Ladegrenze (200 Zeilen oder 25 KB)
+- Nach größeren Refactorings und am Ende einer Session
+
+**Wie konsolidieren?**
+- Details in Themen-Dateien (`<thema>.md`) verschieben
+- In `MEMORY.md` genau einen Ein-Zeilen-Pointer mit dem Dateinamen hinterlassen,
+  z. B. `- Details: known-issues.md`
+- Überholte Fakten streichen statt archivieren
+
+**Grenze:** Nur das Memory der **eigenen** Rolle pflegen. Fremdes Memory nie lesen
+oder schreiben.
+
+**Prüfung:** Der Check ist read-only; die Konsolidierung selbst macht die Rolle
+manuell.
+
+```bash
+python3 scripts/memory-consolidation-check.py --memory-dir <pfad-zum-eigenen-memory>
+python3 scripts/memory-consolidation-check.py --memory-dir <pfad> --json   # Maschinen-Variante
+```
+
+Exit-Codes: `0` keine Fehler (Warnungen erlaubt), `1` mindestens ein Fehler,
+`2` Aufruf- oder Lesefehler.
+
 ---
 
 ## .gitignore-Einträge
