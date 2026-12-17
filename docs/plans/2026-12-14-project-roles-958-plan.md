@@ -762,12 +762,12 @@ Export, keine UI-Editierbarkeit, kein Override-Bedarf in v1) und Alternativen (B
 Nummern-Vorgänger (0010 `model-range-tier-clamp`, 0011 `merge-policy` sind vergeben; **0012** ist die nächste freie Nummer).
 **Depends on:** S4-T5 (B1/B2 entschieden) · **Parallel:** —
 
-- [ ] Step 1: Nummer/Form gegen `0001`–`0009` prüfen; Frontmatter-/Status-Konvention übernehmen.
-- [ ] Step 2: D1–D12 je als Entscheidung mit Kontext/Konsequenz schreiben; B1 und B2 als eigene
+- [x] Step 1: Nummer/Form gegen `0001`–`0009` prüfen; Frontmatter-/Status-Konvention übernehmen.
+- [x] Step 2: D1–D12 je als Entscheidung mit Kontext/Konsequenz schreiben; B1 und B2 als eigene
   Abschnitte mit dem **entschiedenen** Ergebnis (bei B1-a: `0-external` nicht als Override-Stufe).
-- [ ] Step 3: IC-20-Abweichung explizit zitieren (beide Stellen), damit ein Leser der alten Spec die
+- [x] Step 3: IC-20-Abweichung explizit zitieren (beide Stellen), damit ein Leser der alten Spec die
   Semantik nicht falsch erwartet (R12).
-- [ ] Step 4: `grep -c "^## " docs/adr/0012-project-roles.md` ≥ 4 (Kontext, Entscheidungen,
+- [x] Step 4: `grep -c "^## " docs/adr/0012-project-roles.md` ≥ 4 (Kontext, Entscheidungen,
   Konsequenzen, Alternativen); Commit `docs: add adr for project roles`.
 
 **Acceptance:** AC-17 (ADR nennt B2-Entscheidung wörtlich und genau eine Override-Ordnung).
