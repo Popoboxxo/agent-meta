@@ -433,3 +433,26 @@ def test_cli_accepts_no_scope_or_role_flags(tmp_path, flag):
     mem = _memory_dir(tmp_path, _lines(10))
     completed = _run_cli("--memory-dir", str(mem), flag, "x")
     assert completed.returncode == 2
+
+
+# ---------------------------------------------------------------------------
+# AC-1 -- the guide documents the consolidation routine and the check
+# ---------------------------------------------------------------------------
+
+def test_guide_section_exists_and_names_the_check():
+    text = GUIDE.read_text(encoding="utf-8")
+    assert "## Konsolidierungsroutine" in text
+    assert "python3 scripts/memory-consolidation-check.py --memory-dir" in text
+    assert "read-only" in text
+    for unchanged in (
+        "200 Zeilen oder 25 KB",
+        "unter 150 Zeilen",
+        "Index-Datei unter 150 Zeilen halten",
+        "Nach größeren Refactorings: Memory auf veraltete Einträge prüfen",
+    ):
+        assert unchanged in text
+    section = text.index("## Konsolidierungsroutine")
+    assert text.index(
+        "Nach größeren Refactorings: Memory auf veraltete Einträge prüfen"
+    ) < section
+    assert section < text.index("## .gitignore-Einträge")
