@@ -613,3 +613,144 @@ def test_add_project_role_command_documents_two_part_declaration_and_errors():
     assert "jsonschema" in text
     for finding_id in _EXPECTED_IDS:
         assert finding_id in text, finding_id
+
+
+# ---------------------------------------------------------------------------
+# S4-T5 -- composition contract (IC-10, AC-15)
+# ---------------------------------------------------------------------------
+
+_COMPOSITION_TEMPLATE_TEMPLATE = (
+    "---\n"
+    "name: auditor\n"
+    "version: 1.0.0\n"
+    "description: project-local auditor\n"
+    "{composition}"
+    "---\n\n"
+    "# auditor\n\nPROJECT-LOCAL-AUDITOR\n"
+)
+
+
+def _sync_project(tmp_path: Path, *, composition: str) -> Path:
+    project = tmp_path / "composition-project"
+    project.mkdir(parents=True, exist_ok=True)
+    _write(
+        project / ".meta-config" / "project.yaml",
+        "project:\n  name: fixture\n  prefix: fx\n  short: fixture\n"
+        "ai-providers: [Claude]\n"
+        "roles: [orchestrator, developer, git]\n"
+        + _declared({"auditor": "short_desc: audits one contract"}),
+    )
+    _write(
+        project / ".meta-config" / "agents" / "auditor.md",
+        _COMPOSITION_TEMPLATE_TEMPLATE.format(composition=composition),
+    )
+    return project
+
+
+def _run_project_sync(project: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(_SYNC)],
+        cwd=project,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+
+def _rendered_project_role(project: Path) -> Path:
+    from lib.providers import load_providers_config
+
+    entry = load_providers_config(_ROOT)["Claude"]
+    ext = entry.get("agent_ext", ".md")
+    return project / entry["agents_dir"] / f"auditor{ext}"
+
+
+def test_project_role_extends_framework_role_inherits_tools(tmp_path: Path):
+    project = _sync_project(
+        tmp_path, composition='extends: "1-generic/developer.md"\n'
+    )
+
+    result = _run_project_sync(project)
+
+    assert result.returncode == 0, result.stderr[-2000:]
+    rendered = _rendered_project_role(project)
+    assert rendered.is_file(), sorted(
+        p.relative_to(project) for p in project.rglob("*") if p.is_file()
+    )
+    from lib.frontmatter import parse_frontmatter_file
+
+    tools = set(parse_frontmatter_file(rendered).get("tools") or [])
+    assert {"Bash", "Read", "Write", "Edit", "Glob", "Grep", "TodoWrite"} <= tools
+
+
+def test_project_role_extends_project_local_base_is_error_and_not_rendered(
+    tmp_path: Path,
+):
+    project = _sync_project(
+        tmp_path, composition='extends: ".meta-config/agents/base.md"\n'
+    )
+
+    findings = _by_check(
+        check_project_roles(project), "project-role.project-base-unsupported"
+    )
+
+    assert len(findings) == 1
+    assert findings[0].severity == Severity.ERROR
+    result = _run_project_sync(project)
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert not _rendered_project_role(project).exists()
+
+
+def test_project_role_based_on_is_error_and_not_rendered(tmp_path: Path):
+    project = _sync_project(
+        tmp_path,
+        composition='based-on: "1-generic/developer.md@1.0.0"\n',
+    )
+
+    findings = _by_check(
+        check_project_roles(project), "project-role.based-on-unsupported"
+    )
+
+    assert len(findings) == 1
+    assert findings[0].severity == Severity.ERROR
+    result = _run_project_sync(project)
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert not _rendered_project_role(project).exists()
+
+
+_PLATFORM_BASED_ON_PINS = {
+    "agent-meta-claude-expert.md": "1-generic/provider-expert.md@1.5.1",
+    "agent-meta-continue-expert.md": "1-generic/provider-expert.md@1.5.1",
+    "agent-meta-copilot-expert.md": "1-generic/provider-expert.md@1.5.1",
+    "agent-meta-developer.md": "1-generic/developer.md@4.9.1",
+    "agent-meta-gemini-expert.md": "1-generic/provider-expert.md@1.5.1",
+    "agent-meta-mammouth-expert.md": "1-generic/provider-expert.md@1.5.1",
+    "agent-meta-opencode-expert.md": "1-generic/provider-expert.md@1.5.1",
+    "hacs-code-reviewer.md": "1-generic/code-reviewer.md@1.9.7",
+    "hacs-developer.md": "1-generic/developer.md@4.9.1",
+    "hacs-devops-engineer.md": "1-generic/devops-engineer.md@1.8.2",
+    "hacs-release.md": "1-generic/release.md@1.14.0",
+    "hacs-tester.md": "1-generic/tester.md@2.10.6",
+    "homeassistant-developer.md": "1-generic/developer.md@4.9.1",
+    "homeassistant-documenter.md": "1-generic/documenter.md@1.11.4",
+    "homeassistant-log-analyzer.md": "1-generic/log-analyzer.md@1.7.0",
+    "sharkord-developer.md": "1-generic/developer.md@4.9.1",
+    "sharkord-docker.md": "1-generic/docker.md@1.10.1",
+    "sharkord-release.md": "1-generic/release.md@1.14.0",
+}
+
+
+def test_platform_based_on_pins_are_unchanged():
+    pins = {}
+    for path in sorted((_ROOT / "agents" / "2-platform").glob("*.md")):
+        values = [
+            line.split(":", 1)[1].strip().strip('"')
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.startswith("based-on:")
+        ]
+        if values:
+            assert len(values) == 1, path.name
+            pins[path.name] = values[0]
+
+    assert len(pins) == 18
+    assert pins == _PLATFORM_BASED_ON_PINS

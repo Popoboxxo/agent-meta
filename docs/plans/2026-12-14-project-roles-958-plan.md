@@ -733,18 +733,18 @@ Framework-Pins bleiben unverändert.
 S3-T2, Findings aus S4-T1.
 **Depends on:** S4-T1, S3-T2 · **Parallel:** PG-S4-B (mit S4-T2)
 
-- [ ] Step 1: **rot**: Fixture-Projektrolle mit `extends: "1-generic/developer.md"` ⇒ gerenderte Datei
+- [x] Step 1: **rot**: Fixture-Projektrolle mit `extends: "1-generic/developer.md"` ⇒ gerenderte Datei
   enthält die `tools:` der Framework-Rolle (Komposition findet statt).
-- [ ] Step 2: **rot**: `extends: ".meta-config/agents/base.md"` ⇒ ERROR-Finding, **keine** gerenderte
+- [x] Step 2: **rot**: `extends: ".meta-config/agents/base.md"` ⇒ ERROR-Finding, **keine** gerenderte
   Datei; `based-on: 1-generic/developer.md@x.y.z` im Projekt-Template ⇒ ERROR-Finding, **keine**
   gerenderte Datei (fail-closed, kein halb komponierter Agent).
-- [ ] Step 3: **rot**: `git grep`-Äquivalent über `agents/2-platform/*.md` — die 18 `based-on`-Zeilen
+- [x] Step 3: **rot**: `git grep`-Äquivalent über `agents/2-platform/*.md` — die 18 `based-on`-Zeilen
   sind unverändert (N4).
-- [ ] Step 4: Fehlende Prüfzweige in `consistency/project_roles.py` ergänzen, falls S4-T1 sie nur
+- [x] Step 4: Fehlende Prüfzweige in `consistency/project_roles.py` ergänzen, falls S4-T1 sie nur
   deklariert hat; `discovery.resolve_extends_path` **nicht** ändern.
-- [ ] Step 5: `python3 -m pytest tests/test_project_role_audit_doctor.py -q
+- [x] Step 5: `python3 -m pytest tests/test_project_role_audit_doctor.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --validate` rc 0.
-- [ ] Step 6: Commit `test: pin project role composition contract`.
+- [x] Step 6: Commit `test: pin project role composition contract`.
 
 **Acceptance:** AC-15 (Komposition ja, projektlokale Base nein, `based-on` nein, 18 Pins unverändert).
 
