@@ -7,7 +7,10 @@ verified against the checkout HEAD with exactly one ``git rev-parse HEAD``
 call. No network access, no clone/fetch -- a missing checkout is an error with
 a submodule-init instruction, never an auto-clone. The canon roster
 (``family.yaml``) is parsed into a :class:`FamilyRoster` and its identity is
-validated against the declaration.
+validated against the declaration. :func:`resolve_family_sources` resolves the
+pinned checkout into a :class:`FamilySource`, classifying direct children via
+the closed class allowlist (rules/snippets/contracts) and warning about every
+ignored canon file.
 
 Absence of the ``family:`` key keeps the channel off: every function here is a
 no-op (empty result, no filesystem/git access) without it (invariant 1).
@@ -20,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .io import SyncError, load_yaml_file
+from .log import SyncLog
 
 FAMILY_CLASSES = ("rules", "snippets", "contracts")
 FAMILY_CANON_RULES_DIR = "rules"
@@ -320,3 +324,145 @@ def validate_family_identity(
             f"{declaration.canon!r}"
         )
     return errors
+
+
+@dataclass(frozen=True)
+class FamilySource:
+    """Resolved family canon source with allowlisted content classes (IC-2)."""
+
+    family: str
+    canon: str
+    member: str
+    root: Path
+    pinned_commit: str
+    rules: tuple[Path, ...]
+    snippets: tuple[Path, ...]
+    contracts: tuple[Path, ...]
+    provenance: str
+
+
+_CONTRACTS_SUFFIXES = (".json", ".yaml", ".yml")
+_CLASS_DIRS = {
+    "rules": (FAMILY_CANON_RULES_DIR, (".md",)),
+    "snippets": (FAMILY_CANON_SNIPPETS_DIR, (".md",)),
+    "contracts": (FAMILY_CANON_CONTRACTS_DIR, _CONTRACTS_SUFFIXES),
+}
+
+
+def _classify_canon_files(
+    canon_root: Path, classes: tuple[str, ...],
+) -> tuple[
+    tuple[Path, ...], tuple[Path, ...], tuple[Path, ...], list[str],
+]:
+    """Classify direct canon children by the class allowlist (IC-2).
+
+    Only ``rules/*.md``, ``snippets/*.md`` and ``contracts/*.json|*.yaml|*.yml``
+    are classified, and only for enabled *classes*. Every other file under the
+    canon root is returned as a relative path for a ``family: ignored`` warning.
+    Candidate paths whose realpath escapes the checkout root fail closed.
+    """
+    root_real = canon_root.resolve()
+    rules: list[Path] = []
+    snippets: list[Path] = []
+    contracts: list[Path] = []
+    unknown: list[str] = []
+
+    files = sorted(
+        (path for path in canon_root.rglob("*") if path.is_file()),
+        key=lambda path: path.relative_to(canon_root).as_posix(),
+    )
+    for path in files:
+        rel = path.relative_to(canon_root)
+        rel_posix = rel.as_posix()
+        if rel_posix == FAMILY_ROSTER_FILE:
+            continue
+        if len(rel.parts) == 2 and rel.parts[0] in classes:
+            dir_name, suffixes = _CLASS_DIRS[rel.parts[0]]
+            if rel.parts[0] == dir_name and path.suffix in suffixes:
+                resolved = path.resolve()
+                if not resolved.is_relative_to(root_real):
+                    raise FamilyError(
+                        f"family.checkout-invalid: canon file {rel_posix!r} "
+                        f"resolves outside the checkout root ({resolved})"
+                    )
+                target = {
+                    "rules": rules,
+                    "snippets": snippets,
+                    "contracts": contracts,
+                }[rel.parts[0]]
+                target.append(path)
+                continue
+        unknown.append(rel_posix)
+    return tuple(rules), tuple(snippets), tuple(contracts), unknown
+
+
+def resolve_family_sources(
+    config: dict, project_root: Path, log: SyncLog,
+) -> list[FamilySource]:
+    """Resolve the pinned family canon under *project_root* (IC-2).
+
+    Returns an empty list when ``family:`` is absent -- no filesystem or git
+    access happens in that case. Otherwise fail-closed: raises
+    :class:`FamilyError` with all IC-1 validation messages (checkout/pin/path)
+    or identity mismatch messages. Roster problems that are warnings only
+    (missing ``family.yaml``, member not listed) are emitted via ``log.warning``.
+    Unknown canon files outside the allowlist are ignored with a warning.
+    At most one ``git rev-parse HEAD`` runs per checkout.
+    """
+    declaration = parse_family_declaration(config)
+    if declaration is None:
+        return []
+
+    errors = validate_family_config(config, project_root)
+    if errors:
+        raise FamilyError("\n".join(errors))
+
+    canon_root, path_error = _resolve_checkout_path(
+        project_root, declaration.checkout,
+    )
+    if path_error is not None or canon_root is None:
+        raise FamilyError(path_error or (
+            "family.checkout-invalid: checkout path could not be resolved"
+        ))
+
+    roster = read_family_roster(canon_root)
+    if roster is None:
+        log.warning(
+            f"family: no family.yaml in checkout {declaration.checkout!r}; "
+            "roster check skipped"
+        )
+    else:
+        identity_errors = validate_family_identity(declaration, roster)
+        if identity_errors:
+            raise FamilyError("\n".join(identity_errors))
+        if declaration.member not in roster.members:
+            log.warning(
+                f"family: member '{declaration.member}' is not in roster "
+                f"of '{roster.family}'"
+            )
+
+    family = roster.family if roster is not None else declaration.slug
+    canon = normalize_canon_ref(declaration.canon)
+    rules, snippets, contracts, unknown = _classify_canon_files(
+        canon_root, declaration.classes,
+    )
+    for rel_posix in unknown:
+        log.warning(
+            f"family: ignored {rel_posix} (not an enabled allowlisted class "
+            "file: rules/*.md, snippets/*.md, contracts/*.json|*.yaml|*.yml)"
+        )
+
+    provenance = f"{family}@{canon}@{declaration.pinned_commit}"
+    return [
+        FamilySource(
+            family=family,
+            canon=canon,
+            member=declaration.member,
+            root=canon_root,
+            pinned_commit=declaration.pinned_commit,
+            rules=rules,
+            snippets=snippets,
+            contracts=contracts,
+            provenance=provenance,
+        )
+    ]

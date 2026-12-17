@@ -423,7 +423,7 @@ kein Write), AC-4 (Containment über Loader).
   (`scripts/lib/log.py:47-67`).
 **Depends on:** S1-T3 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_resolver.py` schreiben (fail): ohne `family:` ⇒ `[]` und **kein**
+- [x] Step 1: `tests/test_family_resolver.py` schreiben (fail): ohne `family:` ⇒ `[]` und **kein**
   Zugriff auf Checkout/Git (Spy/Monkeypatch belegt keinen `subprocess.run`-Aufruf); gültiger Kanon
   klassifiziert nur direkte Kinder `rules/*.md`, `snippets/*.md`, `contracts/*.json|*.yaml|*.yml`,
   deterministisch sortiert; `roles/`, `hooks/`, `commands/` und sonstige Dateien ⇒ keine Ausgabe in
@@ -431,11 +431,11 @@ kein Write), AC-4 (Containment über Loader).
   family.yaml`; Mitglied nicht im Roster ⇒ WARN mit beiden Werten; Identitätskonflikt ⇒ `FamilyError`;
   `provenance` exakt `<family>@<normalized canon>@<40-hex>`; maximal ein `git rev-parse` je Checkout;
   fehlender Checkout/Pin-Mismatch ⇒ `FamilyError` mit allen IC-1-Meldungen.
-- [ ] Step 2: `FamilySource`, `resolve_family_sources` implementieren: Checkout unter `project_root`
+- [x] Step 2: `FamilySource`, `resolve_family_sources` implementieren: Checkout unter `project_root`
   auflösen, `realpath` jedes Kandidaten unter Checkout-Root prüfen, Verzeichnis-Allowlist nur
   direkte Kinder, Roster-Warnungen und `FamilyError` bei Pfad-/Pin-/Identitätsfehlern.
-- [ ] Step 3: pytest `tests/test_family_resolver.py` → grün; `python3 scripts/sync.py --validate` → rc 0.
-- [ ] Step 4: Commit `feat: resolve pinned family canon sources with allowlisted classes`.
+- [x] Step 3: pytest `tests/test_family_resolver.py` → grün; `python3 scripts/sync.py --validate` → rc 0.
+- [x] Step 4: Commit `feat: resolve pinned family canon sources with allowlisted classes`.
 
 **Acceptance:** AC-5, AC-6 (fail-closed Fehlerbild), AC-8 (Identität), AC-19 (unbekannte Dateien
 ignoriert + WARN), AC-23 (keine Netz-/Git-Fläche).
