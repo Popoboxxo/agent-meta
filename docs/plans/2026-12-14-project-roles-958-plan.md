@@ -826,17 +826,17 @@ kein weiterer Index-Eintrag.
 **Consumes:** alle Tasks S1–S5.
 **Depends on:** S5-T2, S5-T3 · **Parallel:** —
 
-- [ ] Step 1: Zeilen ergänzen, Zähler fortschreiben — keine Doppelzeile, kein Reorder.
-- [ ] Step 2: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → keine
+- [x] Step 1: Zeilen ergänzen, Zähler fortschreiben — keine Doppelzeile, kein Reorder.
+- [x] Step 2: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → keine
   `doc-index.missing-entry`-Findings für Spec und Plan.
-- [ ] Step 3: Gesamtverifikation ausführen (Kommandos unten, S5-Block), inkl.
+- [x] Step 3: Gesamtverifikation ausführen (Kommandos unten, S5-Block), inkl.
   `python3 -m pytest -q --basetemp=/var/tmp/agent-meta-pytest`.
-- [ ] Step 4: Golden-/Migrationsnachweis **durch Orchestrator/`git`-Rolle** (der Planer führt kein Git
+- [x] Step 4: Golden-/Migrationsnachweis **durch Orchestrator/`git`-Rolle** (der Planer führt kein Git
   aus): `git diff --stat -- tests/fixtures/topology-golden tests/fixtures/slimming-golden
   tests/fixtures/compact-golden tests/fixtures/ac01-baseline standalone/agents` ist leer;
   `git diff --diff-filter=RD --name-only -- agents/` ist leer; `git diff -- agents/2-platform` zeigt
   keine `based-on`-Zeile.
-- [ ] Step 5: Plan-Status fortschreiben; Commit `docs: index project roles spec and plan`.
+- [x] Step 5: Plan-Status fortschreiben; Commit `docs: index project roles spec and plan`.
 
 **Acceptance:** AC-17 (Trace vollständig, Framework-Repo rendert byte-identisch), AC-1 (Goldens ohne
 Diff), N4 (keine `based-on`-Änderung).
