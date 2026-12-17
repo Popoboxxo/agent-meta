@@ -750,17 +750,17 @@ AC-17 (`--check` Exit 1/0), AC-18 (Byte-Idempotenz).
   ADR-0011-Formatvorbild als Nummerierungs-Vorgänger.
 **Depends on:** S5-T2 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_docs_contract.py` schreiben (fail): beide Dateien existieren;
+- [x] Step 1: `tests/test_family_docs_contract.py` schreiben (fail): beide Dateien existieren;
   ADR enthält Abschnitte Kontext/Entscheidung/Konsequenzen/Alternativen und die Begriffe
   `keine Layer`/`Quelle`, `Pin-Bump`/`PR`, `Trust`/`Mitglied`, `0012`; Guide enthält
   `family:`, `rules/`, `snippets/`, `contracts/`, `family.yaml`, `family-source`,
   `pinned_commit`, `git submodule update --init`, `--check`, `--validate`, Rollback per Key und den
   Hinweis, dass keine `approved`-Zentralfreigabe existiert; Grep-Guard: Guide verspricht keine
   Familien-Rollen/Hooks/Commands.
-- [ ] Step 2: ADR 0012 und Guide schreiben; keine neuen erfundenen Entscheidungen außerhalb von
+- [x] Step 2: ADR 0012 und Guide schreiben; keine neuen erfundenen Entscheidungen außerhalb von
   O1–O9/F1–F7; Status der Entscheidungen mit Verweis auf Spec/Concept belegen.
-- [ ] Step 3: pytest `tests/test_family_docs_contract.py` → grün.
-- [ ] Step 4: Commit `docs: document family content channel trust boundary and usage`.
+- [x] Step 3: pytest `tests/test_family_docs_contract.py` → grün.
+- [x] Step 4: Commit `docs: document family content channel trust boundary and usage`.
 
 **Acceptance:** AC-24 (ADR + Guide vorhanden und inhaltlich vollständig), AC-19 (Doku grenzt
 Rollen/Hooks/Commands aus).
