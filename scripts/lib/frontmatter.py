@@ -20,7 +20,12 @@ from .io import yaml_safe_load
 
 # Role discovery lives in its own leaf module (#820, IC-1) so every consumer
 # shares one implementation; it imports nothing from this package.
-from .discovery import MAX_DEPTH, iter_project_role_templates, iter_role_templates
+from .discovery import (
+    MAX_DEPTH,
+    ProjectRoleError,
+    iter_project_role_templates,
+    iter_role_templates,
+)
 from .project_roles import load_project_roles
 
 try:
@@ -627,6 +632,14 @@ def _merge_frontmatter(base_content: str, override_fm: dict) -> str:
     new_fm_block = f"---\n{new_fm_inner}\n---"
     return new_fm_block + body
 
+def _source_label(source_path: Path, agent_meta_root: Path) -> str:
+    """Return ``source_path`` relative to ``agent_meta_root`` when possible."""
+    try:
+        return source_path.relative_to(agent_meta_root).as_posix()
+    except ValueError:
+        return source_path.as_posix()
+
+
 def collect_sources(
     agent_meta_root: Path,
     platforms: list[str],
@@ -734,6 +747,40 @@ def collect_sources(
             project_root, declared=declared, log=log
         )
         for tpl in project_templates:
+            try:
+                content = tpl.path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise ProjectRoleError(
+                    f"cannot read project role template '{tpl.path}': {exc}"
+                ) from exc
+            if is_deprecated_template(content):
+                # The deprecated filter below removes the role anyway; skipping
+                # it here keeps a colliding framework stem free of a spurious
+                # collision error (message hygiene, D3).
+                continue
+            existing = overrides.get(tpl.role)
+            if existing is not None or tpl.role in known_ext_roles:
+                # D3/B2-a: role stems are globally unique. A collision drops
+                # the PROJECT role (never overrides the framework role), is
+                # reported with both sides, and never aborts the sync.
+                if log is not None:
+                    if existing is not None:
+                        detail = (
+                            f"conflicts with framework role '{tpl.role}' "
+                            f"({_source_label(existing, agent_meta_root)})"
+                        )
+                    else:
+                        detail = (
+                            f"conflicts with the extension contract "
+                            f"'{AGENTS_DIR}/{PROJECT_DIR}/{tpl.role}{EXT_SUFFIX}.md'"
+                        )
+                    log.error(
+                        "project-role",
+                        f"stem collision: project role '{tpl.role}' "
+                        f"({tpl.rel_source}) {detail} — the project role is not "
+                        "rendered (role stems are globally unique)",
+                    )
+                continue
             overrides[tpl.role] = tpl.path
 
     # Filter out deprecated templates. Applied after the full override chain is

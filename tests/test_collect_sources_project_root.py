@@ -184,3 +184,57 @@ def test_explicit_project_roles_argument_avoids_the_loader(tmp_path: Path):
     )
 
     assert "auditor" in overrides
+
+
+# ---------------------------------------------------------------------------
+# S1-T4 — AC-7 (collision drop), AC-8, deprecation order
+# ---------------------------------------------------------------------------
+
+def _framework_developer_path() -> Path:
+    return _ROOT / "agents" / "1-generic" / "developer.md"
+
+
+def test_project_role_with_framework_stem_is_dropped(tmp_path: Path):
+    project = _project_with_role(tmp_path, "developer", extra_roles=("auditor",))
+    log = SyncLog()
+
+    overrides, _ = collect_sources(_ROOT, [], log=log, project_root=project)
+
+    assert overrides["developer"] == _framework_developer_path()
+    project_path = (project / ".meta-config" / "agents" / "developer.md").resolve()
+    assert project_path not in overrides.values()
+    # No abort: the second, non-colliding project role is still rendered.
+    assert "auditor" in overrides
+    errors = [line for line in log.errors if "project-role" in line]
+    assert len(errors) == 1, log.errors
+    assert "agents/1-generic/developer.md" in errors[0]
+    assert ".meta-config/agents/developer.md" in errors[0]
+
+
+def test_extension_signal_collision_is_dropped(tmp_path: Path):
+    meta = tmp_path / "meta"
+    _write(meta / "agents" / "3-project" / "auditor-ext.md", _template("auditor-ext"))
+    project = _project_with_role(tmp_path, "auditor")
+    log = SyncLog()
+
+    overrides, known_ext = collect_sources(
+        meta, [], log=log, project_root=project
+    )
+
+    assert known_ext == {"auditor"}
+    assert "auditor" not in overrides
+    errors = [line for line in log.errors if "project-role" in line]
+    assert len(errors) == 1, log.errors
+    assert ".meta-config/agents/auditor.md" in errors[0]
+
+
+def test_deprecated_project_template_with_framework_stem_is_not_a_collision(
+    tmp_path: Path,
+):
+    project = _project_with_role(tmp_path, "developer", deprecated=True)
+    log = SyncLog()
+
+    overrides, _ = collect_sources(_ROOT, [], log=log, project_root=project)
+
+    assert overrides["developer"] == _framework_developer_path()
+    assert log.errors == []
