@@ -283,3 +283,55 @@ def test_copy_path_and_inlining_path_are_independent(tmp_path):
     after: dict = {}
     _build_snippet_variables(after, _REPO_ROOT)
     assert before == after
+
+
+# ---------------------------------------------------------------------------
+# (c) #1593 — config-derived snippet paths are containment-checked
+# ---------------------------------------------------------------------------
+
+def test_copy_path_rejects_source_traversal(tmp_path):
+    """A ``..``-escaping snippet reference is skipped and never copied."""
+    am_root = _synth_agent_meta_root(tmp_path / "agent-meta")
+    (tmp_path / "agent-meta" / "escape.md").write_text("outside\n", encoding="utf-8")
+    log = SyncLog()
+
+    sync_snippets_for_provider(
+        am_root, tmp_path / "project",
+        {"variables": {"EVIL_SNIPPETS_PATH": "../escape.md"}},
+        log, False, _PROVIDER, _PROVIDER_CONFIG,
+    )
+
+    assert _copied(tmp_path / "project" / ".claude" / "snippets") == {}
+    assert any("Snippet path rejected" in warning for warning in log.warnings)
+
+
+def test_copy_path_rejects_target_traversal_via_snippets_dir(tmp_path):
+    """An escaping ``snippets_dir`` writes outside the project root — never."""
+    am_root = _synth_agent_meta_root(tmp_path / "agent-meta")
+    log = SyncLog()
+
+    sync_snippets_for_provider(
+        am_root, tmp_path / "project", _copy_config(), log, False, _PROVIDER,
+        {_PROVIDER: {"snippets_dir": "../outside"}},
+    )
+
+    assert not (tmp_path / "outside").exists()
+    assert any("snippets_dir" in warning for warning in log.warnings)
+
+
+def test_copy_path_skips_symlink_escape(tmp_path):
+    """A snippet path that escapes via a symlink is rejected, not followed."""
+    am_root = _synth_agent_meta_root(tmp_path / "agent-meta")
+    outside = tmp_path / "outside.md"
+    outside.write_text("secret\n", encoding="utf-8")
+    (am_root / "snippets" / "leak.md").symlink_to(outside)
+    log = SyncLog()
+
+    sync_snippets_for_provider(
+        am_root, tmp_path / "project",
+        {"variables": {"LEAK_SNIPPETS_PATH": "leak.md"}},
+        log, False, _PROVIDER, _PROVIDER_CONFIG,
+    )
+
+    assert _copied(tmp_path / "project" / ".claude" / "snippets") == {}
+    assert any("Snippet path rejected" in warning for warning in log.warnings)

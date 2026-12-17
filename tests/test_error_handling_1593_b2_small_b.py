@@ -13,8 +13,6 @@ import copy
 import sys
 from pathlib import Path
 
-import pytest
-
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _SCRIPTS_DIR = _REPO_ROOT / "scripts"
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -144,12 +142,6 @@ def test_1593_wpd_06_pointer_honors_routing_detail_file():
 # 7. gitignore.py -- whole-dir exclude unanchored while re-includes are anchored
 # ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="blocked: anchoring the whole-dir exclude changes behavior pinned by "
-           "tests/test_gitignore_keep.py and tests/test_gitignore_provider_dirs.py, "
-           "which are outside this work package's file set",
-)
 def test_1593_wpd_07_whole_dir_exclude_is_anchored():
     from lib.gitignore import compute_base_gitignore_entries
 
