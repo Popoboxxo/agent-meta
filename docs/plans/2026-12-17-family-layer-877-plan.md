@@ -395,16 +395,16 @@ kein Write), AC-4 (Containment über Loader).
   Repos (`lib.io.load_yaml_file`), stdlib-only.
 **Depends on:** S1-T1, S1-T2 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_identity.py` schreiben (fail): fehlende `family.yaml` ⇒ `None`;
+- [x] Step 1: `tests/test_family_identity.py` schreiben (fail): fehlende `family.yaml` ⇒ `None`;
   gültige Roster-Datei parst `family`/`canon`/`members`; unlesbare YAML, Nicht-String-Einträge oder
   `members` kein Listentyp ⇒ `FamilyError`; `validate_family_identity` bei Slug- oder
   Canon-Abweichung (inkl. `https://host/repo` vs. `https://host/repo.git` normalisiert gleich) ⇒
   `family.identity-mismatch`; identische Werte ⇒ leere Liste.
-- [ ] Step 2: `FamilyRoster`, `read_family_roster`, `validate_family_identity` implementieren;
+- [x] Step 2: `FamilyRoster`, `read_family_roster`, `validate_family_identity` implementieren;
   `family.yaml`-Form `family: ha-gauge`, optional `canon:`, `members: [..]`.
-- [ ] Step 3: `python3 -m pytest tests/test_family_identity.py -q
+- [x] Step 3: `python3 -m pytest tests/test_family_identity.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün.
-- [ ] Step 4: Commit `feat: add family roster parsing and identity validation`.
+- [x] Step 4: Commit `feat: add family roster parsing and identity validation`.
 
 **Acceptance:** AC-7 (Roster-Abgleich Grundlage), AC-8 (Identitätsabweichung ERROR).
 

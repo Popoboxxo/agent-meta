@@ -1,11 +1,13 @@
-"""Family content channel: declaration, containment and pin validation (#877).
+"""Family content channel: declaration, containment, pin and roster (#877).
 
 Implements IC-1/IC-2 of ``SPEC-family-layer-877``: the ``family:`` block of
 ``.meta-config/project.yaml`` is parsed into a :class:`FamilyDeclaration`, its
 checkout path is confined to the member repository, and the pinned commit is
 verified against the checkout HEAD with exactly one ``git rev-parse HEAD``
 call. No network access, no clone/fetch -- a missing checkout is an error with
-a submodule-init instruction, never an auto-clone.
+a submodule-init instruction, never an auto-clone. The canon roster
+(``family.yaml``) is parsed into a :class:`FamilyRoster` and its identity is
+validated against the declaration.
 
 Absence of the ``family:`` key keeps the channel off: every function here is a
 no-op (empty result, no filesystem/git access) without it (invariant 1).
@@ -16,6 +18,8 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+from .io import SyncError, load_yaml_file
 
 FAMILY_CLASSES = ("rules", "snippets", "contracts")
 FAMILY_CANON_RULES_DIR = "rules"
@@ -238,4 +242,81 @@ def validate_family_config(config: dict, project_root: Path) -> list[str]:
                     f"actual={actual or 'not-a-git-checkout'} expected={pin}; "
                     f"run 'git -C {checkout} checkout {pin}'"
                 )
+    return errors
+
+
+@dataclass(frozen=True)
+class FamilyRoster:
+    """Parsed ``<canon>/family.yaml`` roster (IC-2)."""
+
+    family: str
+    canon: str | None
+    members: tuple[str, ...]
+
+
+def read_family_roster(canon_root: Path) -> FamilyRoster | None:
+    """Parse ``<canon_root>/family.yaml``; ``None`` when the file is absent.
+
+    Raises :class:`FamilyError` (``family.roster-invalid``) when the file is
+    present but unreadable/malformed, when ``family`` is not a non-empty
+    string, when ``canon`` is present but not a string, or when ``members``
+    is not a list of strings. ``canon`` is optional; ``members`` defaults to
+    an empty tuple.
+    """
+    path = canon_root / FAMILY_ROSTER_FILE
+    if not path.exists():
+        return None
+    try:
+        data = load_yaml_file(path, on_error="raise")
+    except SyncError as exc:
+        raise FamilyError(
+            f"family.roster-invalid: cannot read {path}: {exc}"
+        ) from exc
+    if not isinstance(data, dict):
+        raise FamilyError(f"family.roster-invalid: {path} must be a mapping")
+
+    family = data.get("family")
+    if not isinstance(family, str) or not family:
+        raise FamilyError(
+            f"family.roster-invalid: {path}: 'family' must be a non-empty string"
+        )
+    canon = data.get("canon")
+    if canon is not None and not isinstance(canon, str):
+        raise FamilyError(
+            f"family.roster-invalid: {path}: 'canon' must be a string"
+        )
+    members = data.get("members", [])
+    if not isinstance(members, list) or not all(
+        isinstance(member, str) for member in members
+    ):
+        raise FamilyError(
+            f"family.roster-invalid: {path}: 'members' must be a list of strings"
+        )
+    return FamilyRoster(family=family, canon=canon, members=tuple(members))
+
+
+def validate_family_identity(
+    declaration: FamilyDeclaration, roster: FamilyRoster,
+) -> list[str]:
+    """Return ``family.identity-mismatch`` ERROR messages (O6, AC-8).
+
+    The roster slug must equal the declared slug; when the roster declares a
+    canon reference it must equal the declaration's canon after
+    :func:`normalize_canon_ref` (``repo`` and ``repo.git`` are the same).
+    """
+    errors: list[str] = []
+    if roster.family != declaration.slug:
+        errors.append(
+            "family.identity-mismatch: roster family "
+            f"{roster.family!r} does not match declared slug "
+            f"{declaration.slug!r}"
+        )
+    if roster.canon is not None and (
+        normalize_canon_ref(roster.canon) != normalize_canon_ref(declaration.canon)
+    ):
+        errors.append(
+            "family.identity-mismatch: roster canon "
+            f"{roster.canon!r} does not match declared canon "
+            f"{declaration.canon!r}"
+        )
     return errors
