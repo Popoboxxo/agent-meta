@@ -90,7 +90,7 @@ def _project(
         "project:\n  name: fixture\n  prefix: fx\n"
         f"project-roles:\n{chr(10).join(lines)}\n{config_extra}",
     )
-    base = {"platforms": [], "orchestrator": {"mode": "standard"}}
+    base = {"platforms": [], "orchestrator": {"mode": "advisory"}}
     return project, base
 
 
@@ -163,7 +163,7 @@ def test_build_role_map_adds_project_role_identity():
 # (c) Layer 1/2, whitelist exception and cache freshness — IC-5, S2-T2
 # ---------------------------------------------------------------------------
 
-_EMPTY_CONFIG = {"platforms": [], "orchestrator": {"mode": "standard"}}
+_EMPTY_CONFIG = {"platforms": [], "orchestrator": {"mode": "advisory"}}
 
 
 def _empty_project(tmp_path: Path) -> Path:
@@ -211,3 +211,75 @@ def test_whitelist_does_not_filter_project_roles():
 
     assert "auditor" in active
     assert set(active) - {"auditor"} <= {"developer"}
+
+
+# ---------------------------------------------------------------------------
+# (c) ActiveSet: known/sources/producers/whitelist/enabled/cache — S2-T3
+# ---------------------------------------------------------------------------
+
+def test_compute_active_set_exposes_project_role(tmp_path: Path):
+    from lib.active_set import compute_active_set
+
+    project, config = _project(tmp_path)
+    sink: list[str] = []
+
+    active = compute_active_set(config, _ROOT, project, warn_sink=sink)
+
+    assert "auditor" in active.roles
+    assert active.sources["auditor"] == "project"
+    assert "auditor" in active.known_roles
+    assert "auditor" in active.producers["audit-report"]
+    assert not any("unknown-role" in w and "auditor" in w for w in sink), sink
+    assert not any("active role without template: auditor" in w for w in sink), sink
+
+
+def test_enabled_false_project_role_is_inactive_without_error(tmp_path: Path):
+    from lib.active_set import compute_active_set
+
+    project, config = _project(tmp_path, roles={"auditor": {
+        "short_desc": "x", "enabled": False,
+    }})
+    sink: list[str] = []
+
+    active = compute_active_set(config, _ROOT, project, warn_sink=sink)
+
+    assert "auditor" not in active.roles
+    assert "auditor" in active.known_roles
+    assert not any("auditor" in w and "unknown-role" in w for w in sink), sink
+
+
+def test_whitelist_does_not_filter_project_roles(tmp_path: Path):
+    from lib.active_set import compute_active_set
+
+    project, config = _project(tmp_path)
+    config = dict(config, roles=["developer"])
+
+    active = compute_active_set(config, _ROOT, project)
+
+    assert "auditor" in active.roles
+    assert set(active.roles) - {"auditor"} <= {"developer"}
+
+
+def test_second_run_with_other_project_config_is_not_stale(tmp_path: Path):
+    from lib.active_set import compute_active_set
+
+    with_role, config = _project(tmp_path)
+    empty = _empty_project(tmp_path)
+
+    first = compute_active_set(config, _ROOT, with_role)
+    second = compute_active_set(config, _ROOT, empty)
+    third = compute_active_set(config, _ROOT, with_role)
+
+    assert "auditor" in first.roles
+    assert "auditor" not in second.roles
+    assert "auditor" in third.roles
+
+
+def test_colliding_project_role_is_not_active_and_not_project_sourced(tmp_path: Path):
+    from lib.active_set import compute_active_set
+
+    project, config = _project(tmp_path, roles={"developer": {"short_desc": "x"}})
+
+    active = compute_active_set(config, _ROOT, project)
+
+    assert active.sources.get("developer") != "project"
