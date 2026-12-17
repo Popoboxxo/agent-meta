@@ -56,6 +56,27 @@ def _template(name: str) -> str:
     )
 
 
+def _generated_agent(name: str) -> str:
+    """Content of a provider agent file as a sync would have written it.
+
+    Mirrors the shape observed from a real project-role render: merged
+    frontmatter, the ``generated-from`` provenance marker and the template
+    body (marker included) -- so the seeded file is indistinguishable from an
+    earlier sync output for the cleanup path.
+    """
+    return (
+        "---\n"
+        f"name: {name}\n"
+        "version: 1.0.0\n"
+        f"description: project-local {name}\n"
+        "tools:\n"
+        "- Read\n"
+        f"generated-from: agents/{name}.md@1.0.0\n"
+        "---\n\n"
+        f"# {name}\n\nPROJECT-LOCAL-{name.upper()}\n"
+    )
+
+
 def _roles_block(declared: dict) -> str:
     if not declared:
         return ""
@@ -189,32 +210,32 @@ def test_removed_declaration_is_announced_then_cleaned_for_all_providers(tmp_pat
 # ---------------------------------------------------------------------------
 
 def test_collision_dropped_role_leaves_no_orphan_file(tmp_path: Path):
-    # `claude-expert` exists only as a 2-platform override of the `agent-meta`
-    # platform: without the platform the project role is unique and renders,
-    # with it the stem collides and the project role is dropped (D3/B2-a).
+    # `claude-expert` is a framework stem: `config/role-defaults.yaml` carries
+    # the key, so `compute_active_set` lists it in `framework_stems`. A project
+    # role with that stem therefore always collides (D3/B2-a; the
+    # `project-role.stem-collision` rule covers role-defaults keys too) and
+    # `compute_active_set` never activates it -- so it is never rendered.
+    #
+    # S3-T1 step 5 still has to hold: a role dropped by collision is not in
+    # `expected_filenames`, and a file generated earlier is cleaned as
+    # "role removed from config" instead of being orphaned. The earlier state
+    # is seeded exactly as a prior sync would have left it (provider file +
+    # managed index entry), because with the current framework the role can
+    # never render.
     provider, entry = _md_providers()[0]
     project = _project(tmp_path, providers=(provider,),
                        declared={"claude-expert": dict(_AUDITOR)})
-
-    first = _run_sync(project)
-    assert first.returncode == 0, first.stderr[-2000:]
     target_dir = project / entry["agents_dir"]
     role_file = target_dir / "claude-expert.md"
-    assert role_file.is_file()
-    assert "PROJECT-LOCAL-CLAUDE-EXPERT" in role_file.read_text(encoding="utf-8")
-
-    _write_config(
-        project,
-        providers=(provider,),
-        platforms=("agent-meta",),
-        declared={"claude-expert": dict(_AUDITOR)},
-    )
+    _write(role_file, _generated_agent("claude-expert"))
+    _write(target_dir / ".agent-meta-managed", "claude-expert.md\n")
 
     # The collision is announced and the stale file is previewed as removed.
     check = _run_sync(project, "--check")
     assert check.returncode == 1
     assert "claude-expert.md" in check.stdout
     assert "role removed from config" in check.stdout
+    assert role_file.is_file()
 
     # rc is not asserted here: the collision exit contract is S3-T4's task.
     second = _run_sync(project)
