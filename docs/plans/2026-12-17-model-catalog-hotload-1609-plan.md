@@ -2,7 +2,7 @@
 plan-id: model-catalog-hotload-1609
 pipeline_stages:
   implement: 1   # Stage `implement` (plan-driven) -> T1 der Task-Übersicht; T2..T6 im selben Slot
-status: APPROVED
+status: complete
 date: 2026-12-17
 rev: "1"
 spec-id: SPEC-model-catalog-hotload
@@ -156,7 +156,7 @@ in `docs/ui/*.html`, YAML/JSON-Schema.
   (`HTTP_TIMEOUT`, `fetch_*` nur als Namen für `timeout`-Durchreichung in T2).
 **Depends on:** — · **Parallel:** —
 
-- [ ] Step 1: `tests/test_provider_catalog.py` **rot** schreiben:
+- [x] Step 1: `tests/test_provider_catalog.py` **rot** schreiben:
   - Config-Vertrag: `config/ai-providers.yaml` lädt mit Root-Block `model-catalog` (Geschwister von
     `providers`), `adapters.opencode-runtime`/`adapters.commandcode`; alle 9 Provider haben
     `catalog-sources`/`catalog-namespaces` gemäß IC-1-Tabelle; Provider-Key `model-catalog`
@@ -190,16 +190,16 @@ in `docs/ui/*.html`, YAML/JSON-Schema.
     `total_budget + 2 s`; erschöpftes Budget → `error="budget exhausted"` für Restquellen;
     `adapter_coverage()` liefert je Provider genau die IC-1-Zeile (`live`, `registry_live`,
     `static_only`, `discovery` `"adapter"|"display-only"|"static-only"`).
-- [ ] Step 2: Config `config/ai-providers.yaml` erweitern (Root-Block + Provider-Keys; bestehende
+- [x] Step 2: Config `config/ai-providers.yaml` erweitern (Root-Block + Provider-Keys; bestehende
   Provider-Keys unverändert; KimiCode-Provider-Key `model-catalog` bleibt).
-- [ ] Step 3: `scripts/lib/provider_catalog.py` implementieren: Dataclasses/Konstanten, pure
+- [x] Step 3: `scripts/lib/provider_catalog.py` implementieren: Dataclasses/Konstanten, pure
   Resolver, Adapter-Registry + alle fünf Adapter, Merge/Fehlerformat, Cache-TTL/Negativ-Cache,
   `force`-Semantik, `ThreadPoolExecutor(max_workers=min(8, len(providers)))` mit sequenziellen
   Quellen je Provider und `per_fetch_timeout = min(ctx.timeout, verbleibendes_budget)`.
   `runtime`-Adapter ruft ausschließlich `_runtime_probe`; `static`-Adapter liest die vier Keys;
   `registry` nutzt `io.load_json_file(..., on_error="default", default={})`.
-- [ ] Step 4: `python3 -m pytest tests/test_provider_catalog.py -q --basetemp=/var/tmp/agent-meta-pytest-1609` → grün.
-- [ ] Step 5: Commit `feat: add provider catalog adapters and config`.
+- [x] Step 4: `python3 -m pytest tests/test_provider_catalog.py -q --basetemp=/var/tmp/agent-meta-pytest-1609` → grün.
+- [x] Step 5: Commit `feat: add provider catalog adapters and config`.
 
 **Acceptance:** AC1 (Feldvertrag `ProviderCatalog`, `source == sources[0]`, beide static-Fälle),
 AC3 (ID-Konvention, Union, `hidden`/deprecated-Filter, Preis-Vorrang, `minimum_plan` bleibt),
@@ -232,7 +232,7 @@ Modify `tests/test_model_discovery.py`
   `scripts/lib/errors.py` (`SyncError`).
 **Depends on:** T1 · **Parallel:** PG-A (mit T3)
 
-- [ ] Step 1: `tests/test_opencode_model_catalog.py` **rot** schreiben:
+- [x] Step 1: `tests/test_opencode_model_catalog.py` **rot** schreiben:
   - `probe_runtime` (P3): Fake `shutil.which`/`subprocess.run` mit
     `"opencode-go/kimi-k2.6\ncommandcode/claude-opus-4.9\nbroken-line\n\n"` → zwei Einträge
     `[("opencode-go","kimi-k2.6"),("commandcode","claude-opus-4.9")]`, `origin="cli"`, `error is None`;
@@ -269,23 +269,23 @@ Modify `tests/test_model_discovery.py`
     im Discovery-Kontext; bestehende `fetch_*`-Menge bleibt vollständig; Opencode bekommt
     `commandcode/...`/`opencode-go/...` additiv, bestehende IDs verbatim, Dedupe exakt `id`,
     `MIN_MODELS_TO_WRITE`/Blacklist/Normalisierung unverändert; Hot-Write nur bei Opt-in.
-- [ ] Step 2: `config/project-config.schema.json` um `model-catalog-hotload` (`type: boolean`,
+- [x] Step 2: `config/project-config.schema.json` um `model-catalog-hotload` (`type: boolean`,
   `default: false`) ergänzen; beide `project.yaml.example` mit kommentiertem `model-catalog-hotload:
   false`-Abschnitt ergänzen.
-- [ ] Step 3: `scripts/lib/opencode_model_catalog.py` implementieren (Ablauf IC-5 Schritte 1–10,
+- [x] Step 3: `scripts/lib/opencode_model_catalog.py` implementieren (Ablauf IC-5 Schritte 1–10,
   JSON-Pointer-State, Format-Guard exakt in der Reihenfolge der Tabelle, `write_checked` mit
   `log or SyncLog()`, `backup` optional, P2-Wertobjekt).
-- [ ] Step 4: `scripts/lib/model_discovery.py` anpassen: `discover_models` erzeugt `CatalogContext`
+- [x] Step 4: `scripts/lib/model_discovery.py` anpassen: `discover_models` erzeugt `CatalogContext`
   mit `exclude_sources=frozenset({"registry","modelsdev"})`, `resolve_registry_id=None`,
   `modelsdev_loader=None`, ruft `get_all_catalogs` nur für `registry_live`-Provider, hängt
   `CatalogEntry.id`s additiv an; `fetch_*`-Signaturen um `timeout: float = HTTP_TIMEOUT` erweitern
   und `ctx.timeout` durchreichen; Hot-Write-Haken bei Opt-in + `catalog-write-target`.
-- [ ] Step 5: `python3 -m pytest tests/test_opencode_model_catalog.py tests/test_model_discovery.py tests/test_issue_conventions_schema.py -q --basetemp=/var/tmp/agent-meta-pytest-1609` → grün
+- [x] Step 5: `python3 -m pytest tests/test_opencode_model_catalog.py tests/test_model_discovery.py tests/test_issue_conventions_schema.py -q --basetemp=/var/tmp/agent-meta-pytest-1609` → grün
   (das Schema-Assert `model-catalog-hotload` mit `type: boolean`/`default: false` steht in
   `tests/test_opencode_model_catalog.py`; `test_issue_conventions_schema.py` sichert, dass der
   Schema-Bestand unverändert valide bleibt).
-- [ ] Step 6: `python3 scripts/sync.py --validate` → rc 0.
-- [ ] Step 7: Commit `feat: add opencode model catalog writer and discovery`.
+- [x] Step 6: `python3 scripts/sync.py --validate` → rc 0.
+- [x] Step 7: Commit `feat: add opencode model catalog writer and discovery`.
 
 **Acceptance:** AC3 (Runtime-/provider-api-IDs in Discovery nur Opencode), AC4 (Hot-Write
 vollständig, inkl. Skips und Allowlist), AC6 (Discovery-Kontext per Monkeypatch belegt, Registry-IDs
@@ -318,7 +318,7 @@ Modify `tests/test_fleet_protocol.py`; Modify `tests/test_fleet_client.py`
   `PROJECT_WRITABLE_SECTIONS` (T4).
 **Depends on:** T1 · **Parallel:** PG-A (mit T2)
 
-- [ ] Step 1: Tests **rot** in `tests/test_fleet_protocol.py`/`tests/test_fleet_client.py`/
+- [x] Step 1: Tests **rot** in `tests/test_fleet_protocol.py`/`tests/test_fleet_client.py`/
   `tests/test_fleet_model_catalog.py`:
   - Schema: `fleet-status-v1` akzeptiert `model_catalog` (optional) und lehnt Felder außerhalb der
     Limits ab (provider 65, source 65, fetched_at 201, catalog_version 17, count -1, 65 Items);
@@ -334,14 +334,14 @@ Modify `tests/test_fleet_protocol.py`; Modify `tests/test_fleet_client.py`
     write_disabled`; Liveness `offline`/`never` → `409 instance_offline`; ohne `confirm_nonce` →
     `428 confirmation_required` mit frischem Nonce; mit gültigem Nonce Zustellung über `/v1/poll`,
     Ack über `/v1/ack`); `put-config` mit `model-catalog-hotload` nur bei Allowlist-Treffer.
-- [ ] Step 2: `scripts/lib/fleet_protocol.py` erweitern (`WRITE_COMMANDS`, Enums, `fleet-status-v1`-
+- [x] Step 2: `scripts/lib/fleet_protocol.py` erweitern (`WRITE_COMMANDS`, Enums, `fleet-status-v1`-
   Schema rein additiv mit feldweisen Limits).
-- [ ] Step 3: `scripts/lib/fleet_client.py` erweitern (`build_status` `model_catalog`,
+- [x] Step 3: `scripts/lib/fleet_client.py` erweitern (`build_status` `model_catalog`,
   `validate_write_args`, `REMOTE_WRITE_ALLOWLIST`).
-- [ ] Step 4: `scripts/fleet-server.py` erweitern (`_api`-Route, `_command`-Annahme);
+- [x] Step 4: `scripts/fleet-server.py` erweitern (`_api`-Route, `_command`-Annahme);
   bestehende Routen/Gates unverändert lassen.
-- [ ] Step 5: `python3 -m pytest tests/test_fleet_model_catalog.py tests/test_fleet_protocol.py tests/test_fleet_client.py tests/test_fleet_server.py tests/test_fleet_write.py tests/test_fleet_write_gate.py -q --basetemp=/var/tmp/agent-meta-pytest-1609` → grün.
-- [ ] Step 6: Commit `feat: add fleet model catalog route and refresh command`.
+- [x] Step 5: `python3 -m pytest tests/test_fleet_model_catalog.py tests/test_fleet_protocol.py tests/test_fleet_client.py tests/test_fleet_server.py tests/test_fleet_write.py tests/test_fleet_write_gate.py -q --basetemp=/var/tmp/agent-meta-pytest-1609` → grün.
+- [x] Step 6: Commit `feat: add fleet model catalog route and refresh command`.
 
 **Acceptance:** AC7 (Route, Gates, Schema-Enum, Feldlimits, `put-config`-Allowlist), AC8
 (Fleet-Tests inkl. Limits, bestehende Fleet-Tests grün).
@@ -373,7 +373,7 @@ Modify `tests/test_fleet_protocol.py`; Modify `tests/test_fleet_client.py`
   (bestehend), `io.read_json_lenient`/`write_checked`.
 **Depends on:** T1, T2, T3 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_admin_model_catalog.py` **rot** schreiben:
+- [x] Step 1: `tests/test_admin_model_catalog.py` **rot** schreiben:
   - AC1: `GET /api/model-catalog` → `200 {"generated_at","providers":[...]}`; je Provider alle
     Felder aus AC1, `source == sources[0]`; `?provider=Opencode` filtert; unbekannter Provider →
     `400 {"error": "unknown provider: <name>"}`; beide static-Fälle (KimiCode gefüllt/`error None`,
@@ -395,21 +395,21 @@ Modify `tests/test_fleet_protocol.py`; Modify `tests/test_fleet_client.py`
   - AC7-Handler: `_fleet_refresh_models_handler({"provider": "Opencode"})` → Ack
     `{provider, source, count, error?}`; Opt-in → Hot-Write aufgerufen; `{"provider": null}` → alle.
   - AC6: `GET /api/model-catalog` liefert `static_only`/`live`/`error` je Provider.
-- [ ] Step 2: `_load_from_models_dev_api`/`_load_models_dev_data` um `timeout` erweitern
+- [x] Step 2: `_load_from_models_dev_api`/`_load_models_dev_data` um `timeout` erweitern
   (Default 30.0) und durchreichen; `_invalidate_models_dev_caches` mit modulweitem
   `threading.Lock` (atomar `_models_dev_cache`/`_models_dev_cache_ts`/`_models_dev_error` +
   `provider_catalog.clear_cache(source="modelsdev")`; Fetch außerhalb des Locks);
   `POST /api/models-dev/refresh` nutzt sie.
-- [ ] Step 3: `ModelsService`-Methoden implementieren (`_catalog_context`, `_get_catalog`,
+- [x] Step 3: `ModelsService`-Methoden implementieren (`_catalog_context`, `_get_catalog`,
   `_refresh_catalog`, `_modelsdev_loader`, `_suggestions_from_catalog`,
   `_resolve_registry_model_id`-Delegation, `PROVIDER_MODELSDEV_SLUGS`-Fassade);
   `_handle_get_model_suggestions` auf Union + `catalog`-Objekt + neuen Docstring umstellen.
-- [ ] Step 4: Routen in `_GET_EXACT_ROUTES`/`_POST_EXACT_ROUTES` registrieren; Handler
+- [x] Step 4: Routen in `_GET_EXACT_ROUTES`/`_POST_EXACT_ROUTES` registrieren; Handler
   `_handle_get_model_catalog` (200/400), `_handle_post_model_catalog_refresh` (Refresh + Opt-in-
   Hotload-Haken + `hotload`-Response, Fehler je Provider bleiben 200); `PROJECT_WRITABLE_SECTIONS`
   ergänzen; `_fleet_refresh_models_handler` + `_fleet_write_handlers`-Eintrag.
-- [ ] Step 5: `python3 -m pytest tests/test_admin_model_catalog.py tests/test_admin_server.py tests/test_admin_tier_presets_update.py -q --basetemp=/var/tmp/agent-meta-pytest-1609` → grün.
-- [ ] Step 6: Commit `feat: expose model catalog admin routes and fleet handler`.
+- [x] Step 5: `python3 -m pytest tests/test_admin_model_catalog.py tests/test_admin_server.py tests/test_admin_tier_presets_update.py -q --basetemp=/var/tmp/agent-meta-pytest-1609` → grün.
+- [x] Step 6: Commit `feat: expose model catalog admin routes and fleet handler`.
 
 **Acceptance:** AC1 (Routen/Response/Feldvertrag/400), AC2 (beide Caches, Force, SDK-Gegenprobe,
 `/api/models-dev/refresh`-Kompatibilität), AC3 (`source == "modelsdev"`, Suggestions-Union),
@@ -442,7 +442,7 @@ Create `tests/test_ui_1609_model_catalog.py`
   (Spec).
 **Depends on:** T2, T3, T4 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_ui_1609_model_catalog.py` **rot** schreiben (statische HTML/Text-Asserts):
+- [x] Step 1: `tests/test_ui_1609_model_catalog.py` **rot** schreiben (statische HTML/Text-Asserts):
   `admin-ui.html` enthält `loadCatalog`, `catalog: null`, `/api/model-catalog/refresh`,
   „↻ alle Provider“, `catalog_version`, `viewSystemAudit`-Coverage-Bezug; bestehende models.dev-
   Refresh-Aufrufe unverändert vorhanden; `fleet-ui.html` enthält „Model Catalogs“,
@@ -451,15 +451,15 @@ Create `tests/test_ui_1609_model_catalog.py`
   `docs/plans/audit-admin-ui-model-loading.md` trägt „umgesetzt/abgelöst“; `docs/INDEX.md`
   enthält `specs/2026-12-17-model-catalog-hotload-1609-spec.md` und
   `plans/2026-12-17-model-catalog-hotload-1609-plan.md`.
-- [ ] Step 2: `docs/ui/admin-ui.html` gemäß IC-7 erweitern (State zuerst, Loader, Promise.all,
+- [x] Step 2: `docs/ui/admin-ui.html` gemäß IC-7 erweitern (State zuerst, Loader, Promise.all,
   Sektion/Badges, Button, System-Audit; keine client-seitige Provider→Slug-Map).
-- [ ] Step 3: `docs/ui/fleet-ui.html` gemäß IC-6-Dashboard erweitern.
-- [ ] Step 4: `docs/api/admin-ui-reference.md`, `docs/api/fleet-api-reference.md`,
+- [x] Step 3: `docs/ui/fleet-ui.html` gemäß IC-6-Dashboard erweitern.
+- [x] Step 4: `docs/api/admin-ui-reference.md`, `docs/api/fleet-api-reference.md`,
   `docs/plans/audit-admin-ui-model-loading.md` nachziehen; `docs/INDEX.md` (Spec- und Plan-Zeile,
   Zähler) aktualisieren.
-- [ ] Step 5: `python3 -m pytest tests/test_ui_1609_model_catalog.py -q --basetemp=/var/tmp/agent-meta-pytest-1609` → grün.
-- [ ] Step 6: `python3 scripts/doc-index-check.py` → rc 0; `python3 scripts/consistency-check.py` → keine neuen Findings.
-- [ ] Step 7: Commit `docs: document model catalog routes and update admin and fleet ui`.
+- [x] Step 5: `python3 -m pytest tests/test_ui_1609_model_catalog.py -q --basetemp=/var/tmp/agent-meta-pytest-1609` → grün.
+- [x] Step 6: `python3 scripts/doc-index-check.py` → rc 0; `python3 scripts/consistency-check.py` → keine neuen Findings.
+- [x] Step 7: Commit `docs: document model catalog routes and update admin and fleet ui`.
 
 **Acceptance:** AC5 (UI-State/Loader/Badges/Button/Datalists/System-Audit), AC6 (Coverage als
 Status), AC9 (alle drei Doku-Dateien, Docstring-Invariante aus T4, Spec-Zeile in `docs/INDEX.md`).
@@ -473,11 +473,11 @@ Status), AC9 (alle drei Doku-Dateien, Docstring-Invariante aus T4, Spec-Zeile in
 Artefakte aus T1–T5.
 **Depends on:** T5 · **Parallel:** —
 
-- [ ] Step 1: `python3 -m pytest tests/ -q --basetemp=/var/tmp/agent-meta-pytest-1609` → volle Suite grün (keine Regression in Model-/Admin-/Fleet-Tests).
-- [ ] Step 2: `python3 scripts/sync.py --validate` → rc 0; `python3 scripts/consistency-check.py` → keine neuen Findings; `python3 scripts/doc-index-check.py` → rc 0.
-- [ ] Step 3: AC1–AC9 gegen die Task-Acceptances durchgehen; fehlende Abdeckung nur als Fix im
+- [x] Step 1: `python3 -m pytest tests/ -q --basetemp=/var/tmp/agent-meta-pytest-1609` → volle Suite grün (keine Regression in Model-/Admin-/Fleet-Tests).
+- [x] Step 2: `python3 scripts/sync.py --validate` → rc 0; `python3 scripts/consistency-check.py` → keine neuen Findings; `python3 scripts/doc-index-check.py` → rc 0.
+- [x] Step 3: AC1–AC9 gegen die Task-Acceptances durchgehen; fehlende Abdeckung nur als Fix im
   zuständigen Task-File (Ownership beachten) nachziehen und betroffene Tests erneut laufen lassen.
-- [ ] Step 4: Plan-Checkboxen und `status: complete` setzen; Commit `chore: mark model catalog hotload plan complete`.
+- [x] Step 4: Plan-Checkboxen und `status: complete` setzen; Commit `chore: mark model catalog hotload plan complete`.
 
 **Acceptance:** AC8 (alle neuen Fixture-Tests ohne Netz, bestehende Tests grün), AC9 (Doku
 nachgezogen), DoD (Code komplett, Konventionen/Conventional Commits, keine Regressionen).
