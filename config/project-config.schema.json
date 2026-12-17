@@ -3431,6 +3431,11 @@
           "default": true,
           "description": "Enable direct dispatch section in orchestrator (skip orchestrator for trivial tasks)."
         },
+        "delegation-first": {
+          "type": "boolean",
+          "default": true,
+          "description": "Delegation-first prompt behavior for the orchestrator. Default true renders the Delegation-first prompt guidance (Direct-Read Policy + Research Brief): large multi-file searches and analysis are delegated to explorer instead of reading directly. Set false to restore the legacy prompt behavior. Project scope only; no provider override in v1."
+        },
         "unknown-fallback": {
           "description": "Fallback behavior for unknown intents. Object form (recommended) or legacy string.",
           "oneOf": [

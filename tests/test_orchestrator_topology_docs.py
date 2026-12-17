@@ -1229,6 +1229,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "orchestrator.ignore-",  # ignore-tiers / ignore-free / ignore-preferred
     "orchestrator.allow-free-for-security",
     "orchestrator.provider-overrides",
+    "orchestrator.delegation-first",  # delegation-first prompt option is a separate config wave, not the topology gate
     # #960: `model_range` (per-task-size tier brackets S/M/L/XL) is a standalone
     # project-config wave (SPEC-model-range-960), not the topology gate.
     "model_range",
