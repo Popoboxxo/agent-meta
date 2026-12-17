@@ -681,7 +681,7 @@ AC-17 (`--check` Exit 1/0), AC-18 (Byte-Idempotenz).
   bleibt unberührt.
 **Depends on:** S4-T2 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_validation.py` schreiben (fail): leere Liste bei `None`/ohne Key;
+- [x] Step 1: `tests/test_family_validation.py` schreiben (fail): leere Liste bei `None`/ohne Key;
   für jede Finding-ID ein Fixture-Fall und Severity-Check (ERROR: invalid-config,
   checkout-invalid, checkout-missing, pin-not-a-commit, pin-mismatch, roster-invalid,
   identity-mismatch, rule-collision, contract-invalid, unknown-snippet-variable,
@@ -689,12 +689,12 @@ AC-17 (`--check` Exit 1/0), AC-18 (Byte-Idempotenz).
   unbekannte Kanon-Dateien (`roles/x.md`, `hooks/x.sh`, `commands/x.md`) erzeugen keine Ausgabe und
   genau ein `family.unknown-file` WARN; keine Discovery-/Rollen-Finding-IDs; Meldung nennt Datei/
   Deklaration; `check_family_provenance` erkennt fehlenden Sidecar oder fehlende Provenance-Zeile.
-- [ ] Step 2: `scripts/lib/consistency/family.py` implementieren; `FamilyError` je Fall in passendes
+- [x] Step 2: `scripts/lib/consistency/family.py` implementieren; `FamilyError` je Fall in passendes
   Finding mappen (stabile IDs, kein neuer ID-Name); `Finding.file` mit relativer Datei/
   `.meta-config/project.yaml` füllen; Snippet-Scan deterministisch sortiert.
-- [ ] Step 3: pytest `tests/test_family_validation.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün;
+- [x] Step 3: pytest `tests/test_family_validation.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün;
   `python3 scripts/consistency-check.py` → rc 0 (Selbst-Config ohne Key liefert keine Family-Findings).
-- [ ] Step 4: Commit `feat: add family consistency checks with stable finding ids`.
+- [x] Step 4: Commit `feat: add family consistency checks with stable finding ids`.
 
 **Acceptance:** AC-5..AC-10 (Finding-Diagnose), AC-13 (unbekannte Snippet-Variable), AC-15
 (contract-invalid), AC-19 (unknown-file WARN), AC-20 (stabile IDs/Mengen), AC-24 (Datei genannt).
