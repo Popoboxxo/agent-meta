@@ -154,6 +154,8 @@ def test_probe_runtime_parses_cli_lines_and_splits_at_first_slash(monkeypatch):
     assert result.error is None
     assert captured["args"] == ["/usr/bin/opencode", "models"]
     assert captured["timeout"] == 5.0
+    assert captured["encoding"] == "utf-8"
+    assert captured["errors"] == "replace"
 
 
 def test_probe_runtime_skips_lines_with_leading_whitespace(monkeypatch):
