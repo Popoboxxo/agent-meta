@@ -39,6 +39,16 @@ contract block); the four changed/added body hunks were re-pinned in
 pins unchanged) and ``orchestrator.derived-primary.opencode.md`` (full render).
 No other provider golden changed (``subagent-background: always`` is
 Opencode-only).
+Rebaseline (SPEC-delegation-first-orchestrator, 2026-12-17): the orchestrator
+template 8.19.0 -> 8.20.0 adds the gated §1a Direct-Read Policy and the
+``Research Brief`` §6 format. The three equality-compared orchestrator goldens
+(``orchestrator.declared-primary.md``, ``orchestrator.declared-subagent.md``,
+``orchestrator.derived-primary.opencode.md``) were regenerated via
+``render_orchestrator``; the masked-baseline comparisons
+(``orchestrator.unset-derived-subagent.*``) keep their frozen 8.11.1 pins and
+strip the delegation-first deviations via
+``_strip_delegation_first_deviations`` in this module and
+``tests/test_orchestrator_topology_docs.py``.
 
 Deviation after the ``aaed14c2`` freeze (#1400): the working-tree orchestrator
 gained one unconditional line (Rule ``delivery-contract``). The frozen goldens
@@ -52,6 +62,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+import re
 import sys
 from pathlib import Path
 
@@ -396,6 +407,33 @@ _UNCONDITIONAL_AFTER_BASELINE_960 = (
 )
 
 
+_DELEGATION_FIRST_SECTION_RE = re.compile(
+    r"\n\n### 1a\. Delegation-first — Direct-Read Policy\n.*?"
+    r"(?=\n\n## 2\. Pipeline match check)",
+    re.S,
+)
+_BRIEF_BLOCK_RE = re.compile(
+    r"\n\n\*\*(?:Context format|Research Brief) \(mandatory\):\*\*\n.*?"
+    r"(?=\n\n## 7\. BARRIER protocol)",
+    re.S,
+)
+
+
+def _strip_delegation_first_deviations(body: str) -> str:
+    """Strip the post-baseline delegation-first template wave (SPEC-DF).
+
+    The masked-baseline fixtures replay the pre-topology ``aaed14c2`` template
+    and keep their frozen provenance pins. The orchestrator template later
+    gained the gated §1a Direct-Read Policy and replaced the legacy ``Context
+    format`` block with the ``Research Brief`` block; both are orthogonal to
+    topology, so the current body is reverted to the baseline-era shape before
+    the byte-identity comparison (the baseline keeps its legacy block stripped
+    by the same helper).
+    """
+    body = _DELEGATION_FIRST_SECTION_RE.sub("", body)
+    return _BRIEF_BLOCK_RE.sub("", body)
+
+
 def _strip_unconditional_after_baseline(body: str) -> str:
     for line in (
         _UNCONDITIONAL_AFTER_BASELINE,
@@ -403,6 +441,7 @@ def _strip_unconditional_after_baseline(body: str) -> str:
         _UNCONDITIONAL_AFTER_BASELINE_960,
     ):
         body = body.replace("\n\n" + line, "")
+    body = _strip_delegation_first_deviations(body)
     return _strip_ask_user_guide(body)
 
 
@@ -602,6 +641,7 @@ def _assert_body_identity(baseline: str, current: str) -> None:
     _, current_body = _split_frontmatter(current)
     baseline_body, baseline_pins = _provenance_pins(baseline_body)
     current_body, current_pins = _provenance_pins(current_body)
+    baseline_body = _strip_unconditional_after_baseline(baseline_body)
     current_body = _strip_unconditional_after_baseline(current_body)
     assert baseline_body == current_body, (
         "an unset `orchestrator.topology` (derived subagent) changed the "

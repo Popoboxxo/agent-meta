@@ -521,3 +521,32 @@ frozen meta tokens and the `model:` pins are unchanged. No assertion or
 whitelist was weakened. The `_GOLDEN_CORPUS_SHA256` gate in
 `tests/test_project_context_injection_render.py` and the AC-T4 digest were
 rebaselined with the same reason.
+
+## Diff manifest — delegation-first orchestrator/explorer rebaseline (2026-12-17)
+
+**Reason:** SPEC-delegation-first-orchestrator renders the project-default
+`orchestrator.delegation-first: true` branch: the orchestrator template
+(8.19.0 -> 8.20.0) adds the gated `### 1a. Delegation-first — Direct-Read
+Policy` section and replaces the §6 `Context format` with the `Research Brief`
+format, and the explorer template (1.5.1 -> 1.6.0) adds the gated `## 1.
+Briefing intake` section. Two goldens were rebaselined through the real
+per-role sync render (`render_env`) with the documented inverse ports:
+
+- `orchestrator.md`: frontmatter pins (`version:`/`generated-from: …@8.20.0`),
+  the new §1a section and the §6 Research Brief block (with the resolved
+  `.claude/pipeline-details` path); the frozen `model:` pin is unchanged.
+- `explorer.md`: frontmatter pins (`version:`/`generated-from: …@1.6.0`) plus
+  the new `## 1. Briefing intake` section; the frozen `model:` pin and the B2b
+  normalization regions are unchanged.
+
+`render_env` now mirrors the production per-provider `PIPELINE_DETAILS_DIR`
+injection so the live placeholder resolves like the real sync render. The
+other 56 goldens, `_GOLDEN_ROLE_COUNT` (58), the normalization table, the
+frozen meta tokens and the `model:` pins are unchanged. `compact-golden` and
+the three equality-compared `topology-golden/orchestrator.*` goldens were
+re-pinned for the same template changes; the masked-baseline topology fixtures
+keep their frozen 8.11.1 pins and strip the delegation-first deviations as a
+post-baseline wave. No assertion or whitelist was weakened. The
+`_GOLDEN_CORPUS_SHA256` gate in
+`tests/test_project_context_injection_render.py` and the AC-T4 digest were
+rebaselined with the same reason.

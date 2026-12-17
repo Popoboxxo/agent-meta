@@ -16,8 +16,10 @@ Regression contract (data-driven, provider-agnostic):
   the #1400 delivery-contract pointer (see
   ``_neutralize_delivery_contract_pointer``), the #1113 ask-user guide (see
   ``_neutralize_ask_user_surface``), the #1549 dispatch-verification paragraph
-  (see ``_neutralize_dispatch_verification``) and the #960 §4 model-range
-  paragraph (see ``_neutralize_model_range_paragraph``);
+  (see ``_neutralize_dispatch_verification``), the #960 §4 model-range
+  paragraph (see ``_neutralize_model_range_paragraph``) and the
+  delegation-first §1a/Research Brief wave (see
+  ``_neutralize_delegation_first``);
 * no generated provider output is written — rendering happens in ``tmp_path``.
 
 Run: python3 -m pytest tests/test_opencode_dispatch_form_1344.py -q
@@ -367,6 +369,44 @@ def _neutralize_ask_user_surface(rendered: str) -> str:
     )
 
 
+#: SPEC-delegation-first-orchestrator: the project-default delegation-first
+#: render adds the §1a Direct-Read Policy block and replaces the legacy
+#: ``Context format`` §6 block with the ``Research Brief`` format. Both are
+#: topology/PAL-independent template waves added after the 41dd69ac baseline.
+_DELEGATION_FIRST_SECTION_RE = re.compile(
+    r"\n\n### 1a\. Delegation-first — Direct-Read Policy\n.*?"
+    r"(?=\n\n## 2\. Pipeline match check)",
+    re.S,
+)
+_BRIEF_BLOCK_RE = re.compile(
+    r"\n\n\*\*(?:Context format|Research Brief) \(mandatory\):\*\*\n.*?"
+    r"(?=\n\n## 7\. BARRIER protocol)",
+    re.S,
+)
+_LEGACY_CONTEXT_BLOCK = (
+    "**Context format (mandatory):**\n"
+    "```\n"
+    "You are a subagent — reply only to the parent agent, never to the user.\n"
+    "TASK: <one line>\n"
+    "CONTEXT:\n"
+    "  - Branch: <name>\n"
+    "  - REQ-ID: <id or n/a>\n"
+    "  - Previous results: <1-2 sentences>\n"
+    "CONSTRAINTS:\n"
+    "  - Do not touch: <...>\n"
+    "EXPECTED_OUTPUT:\n"
+    "  - <measurable result>\n"
+    "End your run with this report as your final message (via the harness hand-back tool, if it has one).\n"
+    "```"
+)
+
+
+def _neutralize_delegation_first(rendered: str) -> str:
+    """Reverse the delegation-first wave to the baseline-era §1a/§6 shape."""
+    rendered = _DELEGATION_FIRST_SECTION_RE.sub("", rendered)
+    return _BRIEF_BLOCK_RE.sub("\n\n" + _LEGACY_CONTEXT_BLOCK, rendered)
+
+
 def _neutralize_keyword_table(rendered: str) -> str:
     """Drop role/pipeline keyword rows on both sides of the byte comparison."""
     text = _ROLE_KEYWORD_LINE.sub("", rendered)
@@ -376,12 +416,13 @@ def _neutralize_keyword_table(rendered: str) -> str:
 def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
     return _neutralize_keyword_table(
-        _neutralize_ask_user_surface(
-            _neutralize_dispatch_verification(
-                _neutralize_model_range_paragraph(
-                    _neutralize_extension_hook_lines(
-                        _neutralize_delivery_contract_pointer(
-                            _neutralize_version_metadata(rendered)))))))
+        _neutralize_delegation_first(
+            _neutralize_ask_user_surface(
+                _neutralize_dispatch_verification(
+                    _neutralize_model_range_paragraph(
+                        _neutralize_extension_hook_lines(
+                            _neutralize_delivery_contract_pointer(
+                                _neutralize_version_metadata(rendered))))))))
 
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping

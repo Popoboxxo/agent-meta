@@ -240,3 +240,18 @@ that paragraph; the masked-baseline comparisons
 the paragraph as a post-baseline deviation (`_UNCONDITIONAL_AFTER_BASELINE_960`
 in the two test modules). `schema-property-paths.json` is unchanged by this
 rebaseline (the `model_range` schema property is a separate config wave).
+
+Rebaseline (SPEC-delegation-first-orchestrator, 2026-12-17):
+`agents/1-generic/orchestrator.md` 8.19.0 -> 8.20.0 adds the gated §1a
+Direct-Read Policy and the §6 `Research Brief` format. The three
+equality-compared orchestrator goldens (`orchestrator.declared-primary.md`,
+`orchestrator.declared-subagent.md`,
+`orchestrator.derived-primary.opencode.md`) were regenerated via
+`render_orchestrator`; the diff is exactly the release pins plus those two
+blocks. The masked-baseline comparisons
+(`orchestrator.unset-derived-subagent.*`) keep their frozen 8.11.1 pins and
+strip the delegation-first wave as a post-baseline deviation
+(`_strip_delegation_first_deviations` in the two test modules).
+`schema-property-paths.json` is unchanged by this rebaseline
+(`orchestrator.delegation-first` is a separate config wave, not the topology
+gate).

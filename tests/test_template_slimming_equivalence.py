@@ -520,6 +520,24 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   meta tokens are unchanged; ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest
   follow (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
 
+* SPEC-delegation-first-orchestrator: the orchestrator template gains the
+  gated Direct-Read Policy (§1a) and the ``Research Brief`` §6 format
+  (8.19.0 -> 8.20.0), and the explorer template gains the gated Briefing
+  intake section (1.5.1 -> 1.6.0). Both render with the project default
+  ``orchestrator.delegation-first: true``. Two goldens changed:
+  ``orchestrator.md`` (version pins, §1a, Research Brief block) and
+  ``explorer.md`` (version pins, Briefing intake section). The
+  ``render_env`` fixture now mirrors the production per-provider
+  ``PIPELINE_DETAILS_DIR`` injection so the live placeholder resolves like
+  the real sync render. ``compact-golden`` and the three equality-compared
+  topology-orchestrator goldens were re-pinned for the same template changes;
+  the masked-baseline topology fixtures keep their frozen pins and strip the
+  delegation-first deviations (``_strip_delegation_first_deviations``).
+  ``_GOLDEN_ROLE_COUNT`` (58) and the normalization table are unchanged. No
+  assertion or whitelist was weakened. ``_GOLDEN_CORPUS_SHA256`` and the
+  AC-T4 digest were rebaselined with the same reason (diff manifest entry in
+  ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """
@@ -545,6 +563,7 @@ from scripts.lib.agent_sync import (
 from scripts.lib.config import build_variables, load_config
 from scripts.lib.frontmatter import extract_frontmatter_field
 from scripts.lib.log import SyncLog
+from scripts.lib.pipelines import resolve_pipeline_details_dir
 from scripts.lib.providers import load_providers_config
 from scripts.lib.roles import resolve_activation_gates
 from scripts.lib.variables import strip_inactive_conditional_blocks, substitute
@@ -1525,6 +1544,12 @@ def render_env(tmp_path_factory: pytest.TempPathFactory) -> RenderEnv:
         _PROVIDER, provider_config, _REPO_ROOT, tmp_root, config, True, log
     )
     assert pc is not None, "Claude provider config missing"
+    # Production injects the provider-scoped pipeline-details dir per provider
+    # before any agent render (sync_pipeline stage 6). Mirror it here so a live
+    # ``{{PIPELINE_DETAILS_DIR}}`` resolves like the real sync render.
+    variables.setdefault(
+        "PIPELINE_DETAILS_DIR", resolve_pipeline_details_dir(pc, _PROVIDER)
+    )
     gates = resolve_activation_gates(_REPO_ROOT, config)
     allowed_roles = set(config["roles"]) if "roles" in config else None
     project_name = config.get("project", {}).get("name", "unknown")

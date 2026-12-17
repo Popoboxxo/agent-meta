@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "074874a7a0d6127dc99d0766b823667aeaeea96b258d23ef7159cd66bd034c10"
+_GOLDEN_CORPUS_SHA256 = "71573610b5334af52a454a9e3f7a2a90f8fcf33ee061c865afd5380af2c89f8c"
 
 
 def _golden_corpus_paths():
@@ -1071,6 +1071,11 @@ def test_golden_gate_file_untouched_by_this_issue():
     `release`, `agent-meta-manager`, `meta-feedback`) were rebaselined for the
     `pr-template` rule pointer and the bumped role pins, so the corpus pin
     follows `add6ee9e..` -> `074874a7..`.
+    SPEC-delegation-first-orchestrator: the orchestrator golden (8.20.0) and
+    explorer golden (1.6.0) are rebaselined for the gated §1a Direct-Read
+    Policy / Research Brief and Briefing intake sections (plus the
+    `render_env` `PIPELINE_DETAILS_DIR` mirror and golden README manifest
+    entry), so the corpus pin follows `074874a7..` -> `71573610..`.
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()
