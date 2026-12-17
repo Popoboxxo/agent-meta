@@ -15,14 +15,21 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from .auto_commit import is_report_write_only
 from .config_audit_apply import apply_audit  # noqa: F401 -- re-exported, see below
 from .config_audit_providers import find_missing_providers
 from .config_audit_types import AuditIssue, AuditReport  # noqa: F401 -- re-exported for API compat
 from .context_profile import VALID_PROFILES
-from .discovery import iter_role_templates, resolve_extends_path, role_path
+from .discovery import (
+    iter_project_role_templates,
+    iter_role_templates,
+    resolve_extends_path,
+    role_path,
+)
 from .frontmatter import WRAPPER_TEMPLATES, parse_frontmatter_file
 from .io import load_yaml_file
 from .providers import (
@@ -30,6 +37,7 @@ from .providers import (
     load_provider_capabilities,
     load_providers_config,
 )
+from .project_roles import load_project_roles
 from .reflection import load_reflection_pairs, resolve_stage_loop
 from .roles import load_roles_config
 
@@ -78,15 +86,25 @@ def _stem_of(match: re.Match) -> str:
     return match.group("path").rsplit("/", 1)[-1]
 
 
-def _template_path_for_role(agent_meta_root: Path, role: str) -> Path:
-    """Return the expected generic template path for a role name.
+def _template_path_for_role(
+    agent_meta_root: Path,
+    role: str,
+    *,
+    project_root: Path | None = None,
+    project_roles: Mapping[str, Any] | None = None,
+) -> Path:
+    """Return the expected template path for a role name.
 
-    Resolution goes through :func:`discovery.role_path` so a domain-scoped
+    Resolution goes through :func:`discovery.role_path` first so a domain-scoped
     role (``knowledge/knowledge-ingestor``) resolves to
     ``agents/1-generic/<domain>/<role>.md`` instead of being reported as
-    "no template" (#820 IC-8). When nothing resolves, the candidate path the
-    caller asked for is returned for the ``.exists()`` check and the finding
-    detail (unchanged behaviour for flat, unknown role names).
+    "no template" (#820 IC-8). When no framework template resolves and a
+    ``project_root`` is supplied, a discovered project-local role template
+    (``.meta-config/agents/<role>.md`` or its ``template:`` override, #958
+    IC-8) is returned next. Without ``project_root`` the behaviour is exactly
+    the historic framework-only lookup. When nothing resolves, the candidate
+    path the caller asked for is returned for the ``.exists()`` check and the
+    finding detail (unchanged behaviour for flat, unknown role names).
     """
     try:
         found = role_path(agent_meta_root, role)
@@ -96,11 +114,47 @@ def _template_path_for_role(agent_meta_root: Path, role: str) -> Path:
         found = None
     if found is not None:
         return found
+    if project_root is not None:
+        project_template = _project_template_for_role(
+            project_root, role, project_roles
+        )
+        if project_template is not None:
+            return project_template
     domain, _, stem = role.rpartition("/")
     generic_dir = agent_meta_root / "agents" / "1-generic"
     if domain:
         return generic_dir / domain / f"{stem}.md"
     return generic_dir / f"{stem}.md"
+
+
+def _project_template_for_role(
+    project_root: Path,
+    role: str,
+    project_roles: Mapping[str, Any] | None,
+) -> Path | None:
+    """Return the discovered project role template path for ``role``, if any."""
+    declared = (
+        load_project_roles(project_root)
+        if project_roles is None
+        else project_roles
+    )
+    if not isinstance(declared, Mapping):
+        declared = {}
+    templates, _issues = iter_project_role_templates(
+        project_root, declared=declared
+    )
+    for template in templates:
+        if template.role == role:
+            return template.path
+    return None
+
+
+def _project_root_for_config(project_config_path: Path) -> Path:
+    """Mirror the CLI project-root resolution for ``.meta-config/project.yaml``."""
+    config_path = Path(project_config_path).resolve()
+    if config_path.parent.name == ".meta-config":
+        return config_path.parent.parent
+    return config_path.parent
 
 
 # WRAPPER_TEMPLATES (generic templates intentionally never instantiated as a
@@ -281,7 +335,14 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
 
     Detected categories:
         * ``roles_without_template`` (error): a role listed in project.yaml has
-          no ``agents/1-generic/<role>.md`` template.
+          no ``agents/1-generic/<role>.md`` template and no project-role
+          template (``.meta-config/agents/<role>.md``, #958 IC-8).
+        * ``project_role_without_metadata`` (error): a project role template
+          exists under ``.meta-config/agents/`` without a matching
+          ``project-roles`` entry (#958 IC-8).
+        * ``project_role_metadata_without_template`` (error): a
+          ``project-roles`` entry has no matching project role template
+          (#958 IC-8).
         * ``templates_without_default`` (info): a generic role template has no
           entry in ``config/role-defaults.yaml`` (underscore files ignored).
         * ``role_defaults_without_template`` (warning): a role entry in
@@ -335,6 +396,20 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
         project_roles = []
     project_roles_set = set(project_roles)
 
+    # Project-local role source (#958, IC-8): derive the project root the same
+    # way the CLI does, so a project role template suppresses the historic
+    # "no generic template" error and the two one-sided declaration defects
+    # surface as audit categories. Without project roles both lists are empty
+    # and the report stays byte-identical to the framework-only audit.
+    config_project_root = _project_root_for_config(project_config_path)
+    declared_project_roles = load_project_roles(config_project_root)
+    project_roles_set |= {
+        key for key in declared_project_roles if isinstance(key, str)
+    }
+    _project_templates, project_role_issues = iter_project_role_templates(
+        config_project_root, declared=declared_project_roles
+    )  # noqa: F841
+
     role_defaults = set(load_roles_config(agent_meta_root)["roles"].keys())
 
     # Roles produced by a 2-platform override via ``based-on:`` (e.g. the five
@@ -346,7 +421,12 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
     for role in project_roles:
         if not isinstance(role, str):
             continue
-        template = _template_path_for_role(agent_meta_root, role)
+        template = _template_path_for_role(
+            agent_meta_root,
+            role,
+            project_root=config_project_root,
+            project_roles=declared_project_roles,
+        )
         if not template.exists():
             if role in based_on_roles:
                 # Generated via based-on from a 2-platform override — not a
@@ -369,6 +449,25 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
                 message=f"Role '{role}' points to a deprecated template",
                 detail=str(template),
             )
+
+    # --- 1b. project-role one-sided declarations (#958, IC-8) ---------------
+    # Only the two pairing defects become audit categories; the remaining
+    # project-role findings (name mismatch, path escape, legacy path, ...)
+    # belong to scripts/lib/consistency/project_roles.py (IC-11).
+    for issue in project_role_issues:
+        if issue.kind == "metadata-missing":
+            category = "project_role_without_metadata"
+        elif issue.kind == "template-missing":
+            category = "project_role_metadata_without_template"
+        else:
+            continue
+        report.add(
+            category=category,
+            severity="error",
+            role=issue.role or "",
+            message=issue.detail,
+            detail=str(project_config_path),
+        )
 
     # --- 2. templates_without_default --------------------------------------
     # Inventory via the discovery helper, so domain-scoped templates are seen
@@ -629,6 +728,8 @@ def format_report(report: AuditReport) -> str:
     sections: list[tuple[str, str, str]] = [
         ("deprecated_roles", "Deprecated Roles [auto-fixable with --apply]", "[WARN] "),
         ("roles_without_template", "Roles Without Template", "[ERROR]"),
+        ("project_role_without_metadata", "Project Role Templates Without Metadata", "[ERROR]"),
+        ("project_role_metadata_without_template", "Project Role Metadata Without Template", "[ERROR]"),
         ("context-profile.invalid", "Invalid Context Profile (full|compact)", "[ERROR]"),
         ("templates_without_default", "Templates Without Role-Default", "[INFO] "),
         ("role_defaults_without_template", "Role-Default Entries Without Template (framework drift)", "[WARN] "),
@@ -663,6 +764,8 @@ def report_to_dict(report: AuditReport) -> dict:
     categories = (
         "deprecated_roles",
         "roles_without_template",
+        "project_role_without_metadata",
+        "project_role_metadata_without_template",
         "context-profile.invalid",
         "templates_without_default",
         "role_defaults_without_template",

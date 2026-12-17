@@ -182,6 +182,13 @@ def resolve_template_roles(agent_meta_root: Path, config: dict) -> set[str]:
     ``agents.build_agent_hints``/``build_agent_table``, so routing targets and
     hints/table stay congruent (RVW-27). ``frontmatter`` is imported lazily to
     keep the import graph acyclic; cached per ``(agent_meta_root, platforms)``.
+
+    Framework-only on purpose (#958, R10): the cache key is
+    ``(agent_meta_root, platforms)`` and carries no project state. Project
+    roles never enter this cache — ``compute_active_set`` combines this
+    framework universe with the project role set read from the consumer
+    project (IC-5), so a second run with a different project config in the
+    same process can never observe a stale cached active set.
     """
     platforms = tuple(str(p) for p in (config.get("platforms") or []))
     return set(_cached_template_roles(str(agent_meta_root), platforms))
@@ -215,12 +222,21 @@ def resolve_active_roles(
     require_template: bool = False,
     template_roles: set[str] | None = None,
     warn_sink: list[str] | None = None,
+    project_universe: frozenset[str] | None = None,
 ) -> list[str]:
     """Return the sorted active role set.
 
     Layer 1: activation gates (``resolve_activation_gates``) + optional project
     ``config["roles"]`` whitelist (AND filter). ``variables`` is deliberately
     *not* a gate source — ``config`` is the only one (RVW-14).
+
+    ``project_universe`` (#958, IC-5): the enabled project-local role keys of
+    the consumer project. They join Layer 1 and Layer 2 and are **not**
+    filtered by the ``config["roles"]`` whitelist (D11/O8: the declaration is
+    the activation; ``enabled: false`` is the only opt-out and is already
+    removed by the caller). They also never produce the
+    ``"template without role-defaults entry"`` warning — they are declared,
+    just not in ``role-defaults``.
 
     ``require_template=True`` intersects with the generatable role set
     (Layer 2). ``template_roles=None`` is resolved lazily via
@@ -238,6 +254,7 @@ def resolve_active_roles(
     """
     roles_cfg = load_roles_config(agent_meta_root)
     all_roles = roles_cfg.get("roles", {}) or {}
+    project_roles = frozenset(str(role) for role in (project_universe or ()))
     gates = resolve_activation_gates(agent_meta_root, config)
 
     whitelist = config.get("roles")
@@ -245,9 +262,12 @@ def resolve_active_roles(
 
     layer1 = [
         role
-        for role in sorted(all_roles)
-        if is_role_enabled(role, config, gates)
-        and (whitelist_set is None or role in whitelist_set)
+        for role in sorted(set(all_roles) | project_roles)
+        if role in project_roles
+        or (
+            is_role_enabled(role, config, gates)
+            and (whitelist_set is None or role in whitelist_set)
+        )
     ]
 
     if not require_template:
@@ -257,6 +277,7 @@ def resolve_active_roles(
         universe = resolve_template_roles(agent_meta_root, config)
     else:
         universe = set(template_roles)
+    universe |= project_roles
 
     from .frontmatter import WRAPPER_TEMPLATES
 
@@ -265,7 +286,11 @@ def resolve_active_roles(
         if role not in universe:
             warnings.add(f"active role without template: {role}")
     for role in universe:
-        if role not in all_roles and role not in WRAPPER_TEMPLATES:
+        if (
+            role not in all_roles
+            and role not in WRAPPER_TEMPLATES
+            and role not in project_roles
+        ):
             warnings.add(f"template without role-defaults entry: {role}")
 
     _emit_warnings(warnings, warn_sink)

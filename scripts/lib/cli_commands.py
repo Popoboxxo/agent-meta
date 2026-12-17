@@ -536,6 +536,11 @@ class _SyncContext:
         # #1349 AC-20: summed provider-rule ownership errors from stage 6; the
         # common tail turns a non-zero value into exit code 1.
         self.provider_rule_errors = 0
+        # #958 IC-2/IC-11: project-role collisions the central source gate
+        # recorded as log.error("project-role", ...). The common tail fails the
+        # normal sync on a non-zero value -- --check already exits via
+        # log.errors, and other [ERROR] lines stay report-only (#1155, D6).
+        self.project_role_errors = 0
         # Report-only modes (e.g. --audit-config) set this so main() skips the
         # common tail, which writes env.* scripts and sync.log (issue #738).
         self.read_only = False
@@ -2631,6 +2636,14 @@ def _handle_sync(ctx: _SyncContext) -> None:
                 platform_vars, debug_mode, allow_committed_secrets,
                 mcp_gitignore_extras, ctx.args, ctx.log,
                 ctx.active_set)
+            # #958 IC-2/IC-11: the central source gate records a project-role
+            # collision as log.error("project-role", ...) and drops the role
+            # (D3). Counted here (log lifetime == one sync run) so the common
+            # tail can fail the normal sync -- --check exits via log.errors.
+            ctx.project_role_errors = sum(
+                1 for line in ctx.log.errors
+                if line.startswith("[ERROR]  project-role ")
+            )
             # Stage 7: injection-drift governance + plugin probe.
             _sync_stage_drift_and_plugins(ctx.agent_meta_root, ctx.project_root, config,
                                           provider_config, ctx.args, ctx.log)
@@ -2874,6 +2887,18 @@ def _run_common_tail(ctx: _SyncContext) -> None:
         print(
             f"  X  {ctx.provider_rule_errors} provider rule error(s) recorded in "
             f"{LOGFILE} — a declared rule was not delivered.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # #958 IC-2/IC-11: a project-role collision drops the role from the render
+    # (D3), so a normal sync must fail on it -- not only --check (which exits
+    # above via log.errors). Other [ERROR] lines stay report-only (#1155, D6);
+    # the counter is filled in _handle_sync from the gate's log entries.
+    if getattr(ctx, "project_role_errors", 0):
+        print(
+            f"  X  {ctx.project_role_errors} project role error(s) recorded in "
+            f"{LOGFILE} — a declared project role was not rendered.",
             file=sys.stderr,
         )
         sys.exit(1)

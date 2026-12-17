@@ -1,12 +1,16 @@
 # Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan
 
-> Status: PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #958)
+> Status: APPROVED — Gate 1 geschlossen (User-Freigabe 2026-12-17). Gates 2/3 ebenfalls geschlossen:
+> **B1 = B1-a**, **B2 = B2-a**; **O8 = nein** (keine Whitelist-Filterung von Projektrollen),
+> **O9 = erwartet** (Enum-Warnung dokumentiert, kein Suppress). Plan ausführbar.
 > Rev. 1 (2026-12-14): Ersterstellung; Task-Schnitt gegen die Spec gelegt (11 ICs, 17 ACs, D1–D12,
 > S1–S5, 27 Dateien). Keine Messung in dieser Runtime — alle `datei:zeile`-Anker sind aus
 > Spec-Anhang A übernommen; Stichproben (`collect_sources`-Aufrufstellen, `_cached_template_roles`,
 > `PROJECT_SPECIFIC_AGENTS`, `_source_layer`, Doctor-Seed, `_GOLDEN_CORPUS_SHA256`) wurden
 > gegen `main @ 1998619e` gegengelesen.
-> Rev.: 1 · Issue: #958 (offen) · Datum: 2026-12-14
+> Rev. 2 (2026-12-17): Status APPROVED, B1-a/B2-a/O8/O9 festgehalten, ADR-Nummer auf **0012**
+> korrigiert (0010/0011 vergeben), O7 erledigt (`…phase-i-features-concept.md:87`).
+> Rev.: 2 · Issue: #958 (offen) · Datum: 2026-12-17
 > Klassifikation: **L** — 27 handgeschriebene Dateien, davon **9 neu** (2 Module,
 > 1 Consistency-Modul, 1 ADR, 5 Testdateien), **18 geändert**; **0 generierte Artefakte**,
 > **0 Framework-Templates** (`agents/**`) geändert, **0 physische Migration**.
@@ -15,7 +19,7 @@
 > **Concept (Hintergrund, nicht bindend):** `docs/concepts/2026-12-14-project-roles-958-concept.md`
 > (`concept-id: CONCEPT-project-roles-958`)
 > **Format-Vorbild:** `docs/plans/2026-12-13-domain-subfolders-820-plan.md`
-> **Umsetzungs-Gate:** Dieser Plan ist **nicht ausführbar**, solange Gate 1–3 (unten) offen sind.
+> **Umsetzungs-Gate:** Gate 1–3 sind **geschlossen**; der Plan ist ausführbar (S1 startet).
 
 **Goal:** Eine projektlokale Rolle (Beispiel: `auditor` für genau einen projektspezifischen Vertrag)
 als **zweite Rollen-Quelle** im Konsumentenprojekt deklarierbar machen — Template unter
@@ -40,33 +44,21 @@ Containment-Prüfung ist eine Konvention, keine Security Boundary (N11).
 pytest mit `--basetemp=/var/tmp/agent-meta-pytest`, `sync.py` (`--dry-run`/`--check`/`--validate`),
 `scripts/consistency-check.py`, `scripts/doc-index-check.py`, Markdown/YAML (ADR, Rule, Command, Index).
 
-## Ausführungs-Gate (bindend, vor jedem Task)
+## Ausführungs-Gate (Stand 2026-12-17: geschlossen)
 
-- **Gate 1 — Spec `APPROVED` + Plan `APPROVED`: OFFEN.** Die Spec trägt `Status: PROPOSED`
-  (`…958-spec.md:3`), dieser Plan ebenfalls. Es gibt **keine** User-Freigabe für #958. Kein Task ist
-  startfähig; dieser Plan ist ein Schnitt-Vorschlag, keine Freigabe.
-- **Gate 2 — B1 (Prioritäts-Doku-Widerspruch) vor S1: OFFEN.** AC-17 ist in der Spec als
-  `blockiert-durch: B1` markiert (`…958-spec.md:783`). Der Plan nimmt **B1-a als Arbeitsannahme**:
+- **Gate 1 — Spec `APPROVED` + Plan `APPROVED`: GESCHLOSSEN (2026-12-17).** User-Freigabe für #958
+  erteilt; Spec und Plan tragen `Status: APPROVED`.
+- **Gate 2 — B1 (Prioritäts-Doku-Widerspruch): ENTSCHIEDEN = B1-a.**
   `0-external < 1-generic < 2-platform < 3-project`, wobei `0-external` eine eigenständige
   Rollen-Quelle („added to") und **keine** Override-Stufe ist — belegt durch
   `frontmatter.py:636`, `rules.py:396-446` und `docs/architecture/01-layer-model.md:11,32`.
-  **Verschiebung bei Auflösung B1-b** (Regel-Doku gewinnt): `S5-T3` wäre keine reine Textkorrektur
-  mehr, sondern ein Code-Schnitt (`collect_sources` müsste `0-external` lesen → neuer Render-Pfad,
-  Blast Radius 12 Aufrufstellen); `S1-T3`/`S1-T4` und `S3-T2` bekämen eine zusätzliche Quelle oberhalb
-  von `3-project`; AC-17-Grep-Ziel und ADR 0010 (D1/D3) müssten neu formuliert werden. **B1-b
-  invalidiert diesen Plan-Schnitt** und verlangt eine Neuauflage (D3 wäre nicht mehr
-  widerspruchsfrei, siehe `…958-spec.md:127`). B1-c (vertagen) ist von der Spec abgelehnt.
-- **Gate 3 — B2 (globale Stem-Eindeutigkeit für die neue Quelle) vor S1: OFFEN.** AC-7 ist
-  `blockiert-durch: B2` (`…958-spec.md:737`). Arbeitsannahme **B2-a**: die globale Eindeutigkeit
-  (ADR 0009 D2/D7) gilt unverändert auch für Projektrollen; Stem bleibt Identität in Routing,
-  A2A-Adresse, `ROLE_MAP`, `roles:`-Enum und `sources`. **Verschiebung bei B2-b** (projekt-scoped):
-  D3 kippt von ERROR zu Override, `S1-T4` (Kollisions-Drop) wird zu einem Override-Merge,
-  `S4-T1` verliert `project-role.stem-collision`, AC-7 und die Options-Tabelle (`…958-spec.md:633-641`)
-  müssen neu geschrieben werden, und der Override von `orchestrator`/`git` inkl.
-  Auto-Commit-Allowlist wird möglich. **B2-b invalidiert diesen Plan-Schnitt ebenfalls.**
+  S5-T3 bleibt damit eine reine Textkorrektur (plus `git grep`-Nachweis in AC-17).
+- **Gate 3 — B2 (globale Stem-Eindeutigkeit für die neue Quelle): ENTSCHIEDEN = B2-a.**
+  Die globale Eindeutigkeit (ADR 0009 D2/D7) gilt unverändert auch für Projektrollen; der Stem bleibt
+  Identität in Routing, A2A-Adresse, `ROLE_MAP`, `roles:`-Enum und `sources`; Kollision = ERROR.
 
-**Konsequenz:** Alle 21 Tasks tragen `Depends on: Gate 1–3 (offen)`. Bis zur Freigabe ist dieser Plan
-Dokumentation des Schnitts, keine Arbeitsanweisung.
+**Konsequenz:** Alle 21 Tasks sind startfähig (Reihenfolge über `Depends on:`). Die früheren
+B1-b/B2-b-Verschiebungen sind gegenstandslos; der Task-Schnitt bleibt unverändert.
 
 ## Global Constraints
 
@@ -180,7 +172,7 @@ Zählung: **27 Dateien** = 6 + 5 + 6 + 6 + 4; **9 neu**, **18 geändert**, **0 v
 
 **S5 — Doku und Trace (4)**
 
-- Create `docs/adr/0010-project-roles.md` — D1–D12, IC-20-Abweichung (Override → ERROR), B1/B2-Auflösung,
+- Create `docs/adr/0012-project-roles.md` — D1–D12, IC-20-Abweichung (Override → ERROR), B1/B2-Auflösung,
   Blast Radius. → AC-17
 - Modify `docs/architecture/01-layer-model.md` — Abschnitt „Projektrollen sind eine Quelle, keine
   Stufe"; Prioritätstabelle `:32` bleibt wörtlich. → AC-17
@@ -220,7 +212,7 @@ deklarierten disjunkten Gruppen. Der Agent-Tier je Task steht in „Agent-Tier j
 | S4-T3 | Doctor-Seed `fixed-in` | S | `junior-developer` |
 | S4-T4 | Command-Doku `add-project-role` | S | `junior-developer` |
 | S4-T5 | IC-10-Durchsetzung + Kompositions-Tests | L | `senior-developer` |
-| S5-T1 | ADR 0010 (D1–D12, IC-20-Abweichung, B1/B2) | L | `senior-developer` |
+| S5-T1 | ADR 0012 (D1–D12, IC-20-Abweichung, B1/B2) | L | `senior-developer` |
 | S5-T2 | Layer-Model-Abschnitt (Quelle ≠ Stufe) | M | `developer` |
 | S5-T3 | B1-a-Textkorrektur der Regel-Doku | M | `developer` |
 | S5-T4 | Doku-Index + Abschlussverifikation | S | `junior-developer` |
@@ -240,29 +232,29 @@ deklarierten disjunkten Gruppen. Der Agent-Tier je Task steht in „Agent-Tier j
 byte-gleich.
 **Consumes:** `DiscoveryError`, `RESERVED_PREFIX`, `_warn_once` (Muster), `EXT_SUFFIX` aus
 `frontmatter`; `declared` aus IC-3 (`S1-T2`) — bis dahin Fixture-Dict im Test.
-**Depends on:** Gate 1–3 (offen; Gate 3 = B2-a-Arbeitsannahme) · **Parallel:** —
+**Depends on:** Gate 1–3 (geschlossen: B1-a, B2-a) · **Parallel:** —
 
-- [ ] Step 1: `tests/test_project_role_discovery.py` anlegen — Abschnitt **Discovery** zuerst **rot**:
+- [x] Step 1: `tests/test_project_role_discovery.py` anlegen — Abschnitt **Discovery** zuerst **rot**:
   Fixture mit `auditor.md`, `_note.md`, `auditor-ext.md`, `sub/other.md` → genau ein Template
   (`role == "auditor"`, `declared is True`, `rel_source == ".meta-config/agents/auditor.md"`), die drei
   anderen erscheinen nicht, Sortierung deterministisch über zwei Läufe (AC-2).
-- [ ] Step 2: Negativ-/Fehlerfälle **rot**: fehlendes Verzeichnis ⇒ `([], [])` **ohne** Exception;
+- [x] Step 2: Negativ-/Fehlerfälle **rot**: fehlendes Verzeichnis ⇒ `([], [])` **ohne** Exception;
   `chmod 000`-Verzeichnis ⇒ `ProjectRoleError` mit Pfad (kein leeres Ergebnis); Symlink auf `/tmp` ⇒
   übersprungen und genau **einmal** gewarnt; `template: "../../etc/passwd.md"` ⇒
   `ProjectRoleIssue(kind="path-escape")` und **kein** Template; Symlink, dessen `resolve()` außerhalb
   `project_root` liegt ⇒ dito; `template:`-Override auf eine legitime projekt-relative Datei ⇒ dieses
   Template statt des Default-Pfads, Reihenfolge `(rel_source)` (AC-3, AC-4).
-- [ ] Step 3: Issue-Matrix **rot** für `metadata-missing` (Datei ohne Eintrag), `template-missing`
+- [x] Step 3: Issue-Matrix **rot** für `metadata-missing` (Datei ohne Eintrag), `template-missing`
   (Eintrag ohne Datei), `name-mismatch` (Frontmatter `name: other`), `invalid-name`,
   `legacy-path` bei vorhandener `.claude/3-project/<role>.md`; jede Meldung nennt **beide** Seiten
   (AC-8 Discovery-Anteil).
-- [ ] Step 4: Implementieren — flacher Scan, `_`-/`-ext.md`-Ausschluss, Symlink-Skip,
+- [x] Step 4: Implementieren — flacher Scan, `_`-/`-ext.md`-Ausschluss, Symlink-Skip,
   `resolve()`-Containment, `template:`-Reihenfolge, `OSError` ⇒ `ProjectRoleError`.
   `iter_role_templates` **nicht** anfassen.
-- [ ] Step 5: `python3 -m pytest tests/test_project_role_discovery.py -q
+- [x] Step 5: `python3 -m pytest tests/test_project_role_discovery.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 -m pytest tests/test_discovery_helper.py -q`
   unverändert grün (keine Signaturänderung an `iter_role_templates`).
-- [ ] Step 6: Commit `feat: discover project-local role templates`.
+- [x] Step 6: Commit `feat: discover project-local role templates`.
 
 **Acceptance:** AC-2 (genau ein Template, Ausschlüsse, Determinismus), AC-3 (No-op vs.
 `ProjectRoleError` vs. einmalige Symlink-Warnung), AC-4 (Issue-Anteil: `path-escape`, kein Template),
@@ -281,26 +273,26 @@ und `$defs.projectRole` (`required: ["short_desc"]`, `additionalProperties: fals
 `template`-Pattern wörtlich wie `projectRule.source:4410`, `enabled` Default `true`).
 **Consumes:** `ProjectRoleTemplate`/`ProjectRoleIssue`/`PROJECT_ROLE_KEY_RE` aus `S1-T1`;
 `yaml_safe_load`/`SyncError` (Muster `config_audit.load_yaml_file(on_error="raise")`).
-**Depends on:** S1-T1, Gate 1–3 · **Parallel:** —
+**Depends on:** S1-T1 · **Parallel:** —
 
-- [ ] Step 1: Im Abschnitt „Deklaration" **rot**: gültiger Eintrag (`short_desc` + `model`) validiert;
+- [x] Step 1: Im Abschnitt „Deklaration" **rot**: gültiger Eintrag (`short_desc` + `model`) validiert;
   unbekannter Schlüssel im Eintrag ⇒ Fehler (`additionalProperties: false`); Key `"Contract/Auditor"`
   und `"Auditor"` ⇒ `invalid-name`; `template: "/abs/p.md"` und `"../x.md"` ⇒ Fehler (Schema **und**
   `validate_project_roles`); `enabled: "false"` (String) ⇒ `SyncError`; fehlende
   `.meta-config/project.yaml` ⇒ `{}` ohne Exception; `project-roles` kein Mapping ⇒ `SyncError`
   (AC-6).
-- [ ] Step 2: Beide Richtungen der 1:1-Zuordnung **rot**: Eintrag ohne Template ⇒ `template-missing`;
+- [x] Step 2: Beide Richtungen der 1:1-Zuordnung **rot**: Eintrag ohne Template ⇒ `template-missing`;
   Template ohne Eintrag ⇒ `metadata-missing`; `name` ≠ Key ⇒ `name-mismatch` — dieselben `kind`-Werte
   wie IC-1 (AC-8 Validierungsanteil).
-- [ ] Step 3: `scripts/lib/project_roles.py` implementieren (Loader über den zentralen YAML-Loader,
+- [x] Step 3: `scripts/lib/project_roles.py` implementieren (Loader über den zentralen YAML-Loader,
   reine Validierung, keine Dateisystem-Schreibzugriffe); `ProjectRoleTemplate` nur lesend typisiert.
-- [ ] Step 4: Schema ergänzen — Root-Property **explizit** deklarieren (nicht auf
+- [x] Step 4: Schema ergänzen — Root-Property **explizit** deklarieren (nicht auf
   `additionalProperties: true` `:3857` verlassen), `$defs`-Konvention der Datei übernehmen
   (`$defs:3858`, `projectRule:4397`, Referenz `:1048`), `roles:`-Block **nicht** berühren (D5).
-- [ ] Step 5: `python3 -m pytest tests/test_project_role_discovery.py -q
+- [x] Step 5: `python3 -m pytest tests/test_project_role_discovery.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 -c "import scripts.lib.project_roles"`
   fehlerfrei; `python3 scripts/sync.py --validate` rc 0 (Bestand).
-- [ ] Step 6: Commit `feat: declare project roles in project config`.
+- [x] Step 6: Commit `feat: declare project roles in project config`.
 
 **Acceptance:** AC-6 (Shape-Matrix: gültig, unbekannter Schlüssel, Key-Pattern, `template`-Pattern,
 fehlende `project.yaml` ⇒ `{}`), AC-8 (Validierungsanteil), D5 (kein `roles:`-Enum-Eingriff).
@@ -316,29 +308,29 @@ Schritt 3 (`:694-702`): `project_root is None` ⇒ Block übersprungen **vor** j
 `overrides[tpl.role] = tpl.path`; `ProjectRoleError` propagiert ungefangen; `known_ext_roles` unverändert.
 **Consumes:** `iter_project_role_templates` (S1-T1), `load_project_roles` (S1-T2);
 `is_deprecated_template`/Deprecated-Filter `:704-712` unverändert.
-**Depends on:** S1-T1, S1-T2, Gate 1–3 · **Parallel:** —
+**Depends on:** S1-T1, S1-T2 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_collect_sources_project_root.py` **rot**: (a) Projekt **ohne** Key und ohne
+- [x] Step 1: `tests/test_collect_sources_project_root.py` **rot**: (a) Projekt **ohne** Key und ohne
   `.meta-config/agents/` ⇒ `collect_sources(root, platforms)` und
   `collect_sources(root, platforms, project_root=p)` liefern **identische** Maps (gleiche Keys, gleiche
   Pfade) (AC-1); (b) Signatur-Test über `inspect.signature`: die zwei neuen Parameter sind
   keyword-only mit Default `None`; (c) Aufrufstellen-Guard: `git grep`-Äquivalent über
   `collect_sources(` — `project_root=` steht nur in `agent_sync._resolve_sync_targets` und im
   `config.py`-Strict-Pfad, alle anderen Aufrufe unverändert (AC-5).
-- [ ] Step 2: Parität gegen den Bestand **rot**: `python3 -m pytest tests/test_collect_sources_parity.py`
+- [x] Step 2: Parität gegen den Bestand **rot**: `python3 -m pytest tests/test_collect_sources_parity.py`
   unverändert grün — die 12 Aufrufstellen in 10 Dateien (`_CALL_SITES`, `:36-47`) bleiben gezählt,
   `agent_sync.py:694` bleibt **ein** Aufruf (Mehrzeiler zulässig).
-- [ ] Step 3: Projekt-Fall **rot**: Fixture-Projekt mit `.meta-config/agents/auditor.md` +
+- [x] Step 3: Projekt-Fall **rot**: Fixture-Projekt mit `.meta-config/agents/auditor.md` +
   `project-roles:`-Eintrag ⇒ `overrides["auditor"]` zeigt auf den Projektpfad außerhalb
   `agent_meta_root`; `declared`-Filter greift; `deprecated: true` im Projekt-Template entfernt die
   Rolle wieder (Filter nach dem Merge).
-- [ ] Step 4: Implementieren — Signatur erweitern, Schritt 3b einfügen, `project_root is None`-Guard
+- [x] Step 4: Implementieren — Signatur erweitern, Schritt 3b einfügen, `project_root is None`-Guard
   als **erste** Anweisung des Blocks; Docstring-Kontrakt („zweite QUELLE, keine vierte Stufe")
   übernehmen.
-- [ ] Step 5: `python3 -m pytest tests/test_collect_sources_project_root.py
+- [x] Step 5: `python3 -m pytest tests/test_collect_sources_project_root.py
   tests/test_collect_sources_parity.py tests/test_frontmatter_collision_warning.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 6: Commit `feat: read project role templates in collect_sources`.
+- [x] Step 6: Commit `feat: read project role templates in collect_sources`.
 
 **Acceptance:** AC-1 (byte-/map-identisch ohne Projektrollen), AC-5 (keyword-only-Default, 12
 Aufrufstellen unverändert, `project_root=` nur an den zwei genannten Stellen), Bestandstest
@@ -352,24 +344,24 @@ Aufrufstellen unverändert, `project_root=` nur an den zwei genannten Stellen), 
 **beiden** Pfaden, kein `ValueError`, kein Abbruch mitten in der Provider-Schleife; Reihenfolge
 Framework-Quellen → Projekt-Templates → Deprecated-Filter.
 **Consumes:** `SyncLog.error(target, message)` (`log.py:69-78`); Signatur aus `S1-T3`.
-**Depends on:** S1-T3, Gate 3 (B2-a) · **Parallel:** —
+**Depends on:** S1-T3 (B2-a entschieden) · **Parallel:** —
 
-- [ ] Step 1: **Rot**: `.meta-config/agents/developer.md` **und** `agents/1-generic/developer.md` ⇒
+- [x] Step 1: **Rot**: `.meta-config/agents/developer.md` **und** `agents/1-generic/developer.md` ⇒
   `overrides["developer"]` bleibt der **Framework**-Pfad (kein Override, D3), der Projektpfad
   erscheint nicht, und genau **ein** `log.error` mit Target `project-role` nennt **beide** Pfade
   (AC-7 Gate-Anteil).
-- [ ] Step 2: **Rot** für die zwei Kollisionsursachen getrennt: Framework-Stem (`1-generic`,
+- [x] Step 2: **Rot** für die zwei Kollisionsursachen getrennt: Framework-Stem (`1-generic`,
   `2-platform`, `3-project/<role>.md`) **und** `known_ext_roles` (Extension-Signal) — beide führen
   zum Drop, nicht zum Merge.
-- [ ] Step 3: **Rot** für die Reihenfolge: Projekt-Template mit `deprecated: true` entfernt die Rolle
+- [x] Step 3: **Rot** für die Reihenfolge: Projekt-Template mit `deprecated: true` entfernt die Rolle
   **nach** dem Merge; ein deprecated Projekt-Template mit Framework-Stem erzeugt **keinen**
   Kollisions-ERROR (Deprecated gewinnt, Meldungs-Hygiene).
-- [ ] Step 4: Implementieren — Drop-Zweig vor dem `overrides`-Insert, Meldung über `log.error`
+- [x] Step 4: Implementieren — Drop-Zweig vor dem `overrides`-Insert, Meldung über `log.error`
   (nur wenn `log` vorhanden, Muster #703-Warnung `:642-646`).
-- [ ] Step 5: `python3 -m pytest tests/test_collect_sources_project_root.py -q
+- [x] Step 5: `python3 -m pytest tests/test_collect_sources_project_root.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --dry-run` fehlerfrei
   (Framework-Repo ohne Projektrollen ⇒ keine der neuen Meldungen).
-- [ ] Step 6: Commit `feat: reject project role stem collisions`.
+- [x] Step 6: Commit `feat: reject project role stem collisions`.
 
 **Acceptance:** AC-7 (Gate-Anteil: kein Override, beide Pfade in der Meldung, Rolle nicht in der
 Map), D3 (ERROR statt Last-Writer), AC-8 (kein Rendern bei Kollision).
@@ -385,9 +377,9 @@ Kollision wirft, `enabled: false` bleibt als Metadatum erhalten);
 -> dict[str, str]` (`project_roles=None` ⇒ exakt heutige Rückgabe).
 **Consumes:** `load_roles_config` (`role_config.py:30`), `build_role_map`-Bestand (`:80-87`);
 `load_project_roles` (S1-T2).
-**Depends on:** S1-T2, S1-T4, Gate 1–3 · **Parallel:** —
+**Depends on:** S1-T2, S1-T4 · **Parallel:** —
 
-- [ ] Step 1: Testdatei anlegen und **alle drei AC-Abschnitte rot** schreiben (Test-Autor dieser
+- [x] Step 1: Testdatei anlegen und **alle drei AC-Abschnitte rot** schreiben (Test-Autor dieser
   Scheibe): (a) `merge_project_role_defaults` — Projekt-Key ergänzt, Framework-Key unverändert,
   gleicher Key ⇒ `ProjectRoleCollision` mit Stem und beiden Quellen, `enabled: false` bleibt im
   Ergebnis; (b) `build_role_map` — ohne `project_roles` byte-gleiche Rückgabe, mit Projektrolle
@@ -396,16 +388,16 @@ Kollision wirft, `enabled: false` bleibt als Metadatum erhalten);
   `producers` enthält `handoff.output_contract`, **keine** `active-set.unknown-role`-Warnung;
   `enabled: false` ⇒ nicht in Layer 1, aber kein ERROR; `roles: [developer]`-Whitelist ⇒ Projektrolle
   bleibt aktiv (AC-9, AC-10).
-- [ ] Step 2: `merge_project_role_defaults` implementieren — reine Funktion, `dict(framework)`-Kopie,
+- [x] Step 2: `merge_project_role_defaults` implementieren — reine Funktion, `dict(framework)`-Kopie,
   Kollisionsprüfung **vor** dem Insert.
-- [ ] Step 3: `build_role_map` um den keyword-only Parameter erweitern; die fünf Bestandsaufrufer
+- [x] Step 3: `build_role_map` um den keyword-only Parameter erweitern; die fünf Bestandsaufrufer
   (`agent_sync.py:685-692`, `agents.py:264`, `roles.py:173`, `config.py:2085`, `schema.py:20`) bleiben
   unverändert, bis ihr Task sie bewusst erweitert.
-- [ ] Step 4: `python3 -m pytest tests/test_project_role_active_set.py -q
+- [x] Step 4: `python3 -m pytest tests/test_project_role_active_set.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → Teil (a)/(b) grün; `(c)` bleibt rot (S2-T2/S2-T3).
-- [ ] Step 5: `python3 -m pytest tests/test_role_config.py -q` bzw. der bestehende Role-Config-Test
+- [x] Step 5: `python3 -m pytest tests/test_role_config.py -q` bzw. der bestehende Role-Config-Test
   → grün; `python3 scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 6: Commit `feat: merge project role metadata into role map`.
+- [x] Step 6: Commit `feat: merge project role metadata into role map`.
 
 **Acceptance:** AC-9 (Merge-/Map-Anteil, Identitätsmap, kein Overwrite), AC-10 (Deklaration mit
 `enabled: false` bleibt gültig), D3 (`ProjectRoleCollision` statt Merge).
@@ -422,23 +414,23 @@ Warnung „template without role-defaults entry"; `_cached_template_roles`-Schl�
 Projekt-Fingerprint (sortierte `(role, template-pfad, enabled)`-Tupel) erweitert (`:166-174`).
 **Consumes:** `ProjectRoleTemplate`/`iter_project_role_templates` (S1-T1), gemergte Definition
 (S2-T1), `warn_sink`-Muster.
-**Depends on:** S2-T1, Gate 1–3 · **Parallel:** PG-S2-A (mit S2-T3, S2-T4)
+**Depends on:** S2-T1 · **Parallel:** PG-S2-A (mit S2-T3, S2-T4)
 
-- [ ] Step 1: Im Abschnitt (c) der von S2-T1 angelegten Testdatei **rot** ergänzen (nur lesend
+- [x] Step 1: Im Abschnitt (c) der von S2-T1 angelegten Testdatei **rot** ergänzen (nur lesend
   referenziert, Ownership bleibt S2-T1): Projektrolle ohne `role-defaults`-Eintrag erscheint in
   Layer 1 **und** Layer 2 und erzeugt **keine** „template without role-defaults entry"-Warnung;
   `enabled: false` fällt aus Layer 1, bleibt aber deklariert (AC-9, AC-10).
-- [ ] Step 2: **R10-Test rot**: zwei aufeinanderfolgende Läufe im **selben Prozess** mit
+- [x] Step 2: **R10-Test rot**: zwei aufeinanderfolgende Läufe im **selben Prozess** mit
   unterschiedlicher Projekt-Config (einmal `auditor`, einmal ohne) liefern unterschiedliche
   Aktivmengen — heute vergiftet der `lru_cache` den zweiten Lauf.
-- [ ] Step 3: Implementieren — Layer-1-Union, `project_universe`, Warnungs-Filter; Cache-Schlüssel um
+- [x] Step 3: Implementieren — Layer-1-Union, `project_universe`, Warnungs-Filter; Cache-Schlüssel um
   den Fingerprint erweitern (Alternative: Cache bei gesetztem Projekt-Kontext umgehen, dann im
   Docstring begründen).
-- [ ] Step 4: `python3 -m pytest tests/test_project_role_active_set.py -q
+- [x] Step 4: `python3 -m pytest tests/test_project_role_active_set.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → Abschnitt (c) grün, R10-Fall grün.
-- [ ] Step 5: `python3 -m pytest tests/ -q -k "active_set or role_routes or roles" 
+- [x] Step 5: `python3 -m pytest tests/ -q -k "active_set or role_routes or roles" 
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 6: Commit `feat: include project roles in the active set`.
+- [x] Step 6: Commit `feat: include project roles in the active set`.
 
 **Acceptance:** AC-9 (Aktivmenge), AC-10 (`enabled: false`, Whitelist-Ausnahme), R10 (kein
 Cache-Fehlzustand über zwei Läufe im selben Prozess).
@@ -456,17 +448,17 @@ nimmt Projektrollen mit `handoff.output_contract` auf.
 `project_root` war bisher „reserved for Q16" (`:110`).
 **Depends on:** S2-T1, S2-T2 · **Parallel:** PG-S2-A (mit S2-T2, S2-T4)
 
-- [ ] Step 1: Abschnitt (c) der Testdatei **rot** ergänzen (lesend): Rolle in `active`,
+- [x] Step 1: Abschnitt (c) der Testdatei **rot** ergänzen (lesend): Rolle in `active`,
   `sources[role] == "project"` (nicht `"1-generic"`), `producers[role]` enthält den
   `output_contract`, keine `unknown-role`-Warnung (AC-9).
-- [ ] Step 2: **Rot** für die Contract-Kette: eine Framework-Rolle mit `input_contracts` auf den
+- [x] Step 2: **Rot** für die Contract-Kette: eine Framework-Rolle mit `input_contracts` auf den
   Projektrollen-Contract behält ihren Input (heute würde `delegation_table.py:350-356` ihn still
   entfernen).
-- [ ] Step 3: Implementieren — `known`-Union, `sources`-Zuweisung vor dem Plattform-Test,
+- [x] Step 3: Implementieren — `known`-Union, `sources`-Zuweisung vor dem Plattform-Test,
   `producers`-Erweiterung; Signatur keyword-only erweitern, `project_root` wird erstmals benutzt.
-- [ ] Step 4: `python3 -m pytest tests/test_project_role_active_set.py -q
+- [x] Step 4: `python3 -m pytest tests/test_project_role_active_set.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 5: Commit `feat: expose project roles in the active set sources`.
+- [x] Step 5: Commit `feat: expose project roles in the active set sources`.
 
 **Acceptance:** AC-9 (`sources`, `producers`, keine falsche Warnung).
 
@@ -478,21 +470,21 @@ Any]] | None = None) -> dict` — `role_defs=None` ⇒ `load_roles_config(agent_
 (heute, `:338`); der Sync übergibt die gemergte Definition (IC-4), sonst fehlen Projektrollen in
 `routing.rules` und `name_index`, obwohl sie in `target_agents` stehen (`:349`).
 **Consumes:** `merge_project_role_defaults` (S2-T1); `addressability`-Semantik `:309-315`.
-**Depends on:** S2-T1, Gate 1–3 · **Parallel:** PG-S2-A (mit S2-T2, S2-T3)
+**Depends on:** S2-T1 · **Parallel:** PG-S2-A (mit S2-T2, S2-T3)
 
-- [ ] Step 1: **Rot**: Projektrolle mit `routing_patterns.keywords` erzeugt eine Regel in
+- [x] Step 1: **Rot**: Projektrolle mit `routing_patterns.keywords` erzeugt eine Regel in
   `routing.rules[].agent` und einen `name_index`-Eintrag; ohne Muster erscheint sie nur in
   `target_agents`/`name_index`; `addressability: excluded` funktioniert unverändert; `orchestrator`
   bleibt ausgeschlossen (AC-11 (a)/(b)).
-- [ ] Step 2: **Rot** für D5: nach einem Sync ist das `roles:`-Enum in
+- [x] Step 2: **Rot** für D5: nach einem Sync ist das `roles:`-Enum in
   `config/project-config.schema.json` **byte-gleich** zu vorher (Projektrolle **nicht** enthalten);
   `update_roles_enum` (`schema.py:33-52`) bleibt unverändert.
-- [ ] Step 3: Implementieren — keyword-only `role_defs`, Default-Pfad unverändert; keine neue
+- [x] Step 3: Implementieren — keyword-only `role_defs`, Default-Pfad unverändert; keine neue
   Ablehnungslogik (ein `role_defs`-Key ohne `target_agents`-Eintrag bleibt erlaubt).
-- [ ] Step 4: `python3 -m pytest tests/test_project_role_active_set.py -q
+- [x] Step 4: `python3 -m pytest tests/test_project_role_active_set.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --dry-run` und
   `python3 scripts/sync.py --validate` rc 0.
-- [ ] Step 5: Commit `feat: derive routing rules from merged role definitions`.
+- [x] Step 5: Commit `feat: derive routing rules from merged role definitions`.
 
 **Acceptance:** AC-11 (a) Enum byte-gleich, (b) `routing.rules`/`name_index`, D5 (keine
 Enum-Mutation), Bestand `tests/`-Role-Routes grün.
@@ -507,27 +499,27 @@ Enum-Mutation), Bestand `tests/`-Role-Routes grün.
 Managed-Index und zweitem Lauf.
 **Consumes:** Fixture-Muster aus `tests/test_collect_sources_project_root.py` (S1-T3);
 `registered_provider_names` (`tests/test_collect_sources_parity.py:30`).
-**Depends on:** S2-T4, Gate 1–3 · **Parallel:** —
+**Depends on:** S2-T4 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_project_role_render_matrix.py` **rot**: Fixture-Projekt mit
+- [x] Step 1: `tests/test_project_role_render_matrix.py` **rot**: Fixture-Projekt mit
   `project-roles:`-Eintrag ⇒ `AGENT_TABLE` enthält eine Zeile für die Rolle, Layer-Spalte
   `project` (nicht `.meta-config`), Quelle-Spalte = Rollen-Stem; `PROJECT_SPECIFIC_AGENTS` ist nicht
   leer und nennt die Rolle; **ohne** Projektrollen ist der Wert exakt `""` (AC-11 (c)/(d)).
-- [ ] Step 2: **Rot** für die Provider-Matrix: zwei aktive Provider (`claude` + `opencode`) ⇒ die Rolle
+- [x] Step 2: **Rot** für die Provider-Matrix: zwei aktive Provider (`claude` + `opencode`) ⇒ die Rolle
   liegt in **beiden** `agents_dir`-Verzeichnissen mit providerspezifischem Dateinamen; ein Provider
   mit `agent_ext != ".md"` erzeugt den Dateinamen über `target_filename(..., ext=pc["agent_ext"])`
   (AC-12).
-- [ ] Step 3: **Rot** für Idempotenz: zwei Läufe hintereinander ⇒ byte-identische Ausgaben; `--check`
+- [x] Step 3: **Rot** für Idempotenz: zwei Läufe hintereinander ⇒ byte-identische Ausgaben; `--check`
   danach rc 0; manuelles Löschen einer generierten Projektrollen-Datei ⇒ `--check` rc 1 und der
   nächste Sync stellt sie wieder her (AC-16).
-- [ ] Step 4: `tests/test_project_role_cleanup.py` **rot**: Deklaration (Datei + Key) entfernen ⇒
+- [x] Step 4: `tests/test_project_role_cleanup.py` **rot**: Deklaration (Datei + Key) entfernen ⇒
   `--check` meldet die Löschung **vorher**, der Sync löscht die Dateien **aller** aktiven Provider,
   ein Backup entsteht, der Managed-Index enthält den Eintrag nicht mehr, ein zweiter Sync ändert
   nichts (AC-13).
-- [ ] Step 5: **Rot** für den Kollisions-Cleanup: eine wegen Kollision nicht gerenderte Rolle ist
+- [x] Step 5: **Rot** für den Kollisions-Cleanup: eine wegen Kollision nicht gerenderte Rolle ist
   nicht in `expected_filenames`; eine früher erzeugte Datei wird als `"role removed from config"`
   aufgeräumt (kein Waisen-Artefakt).
-- [ ] Step 6: `python3 -m pytest tests/test_project_role_render_matrix.py
+- [x] Step 6: `python3 -m pytest tests/test_project_role_render_matrix.py
   tests/test_project_role_cleanup.py -q --basetemp=/var/tmp/agent-meta-pytest` → **rot** in den
   genannten Fällen, Bestand unverändert; Commit `test: pin project role render and cleanup contract`.
 
@@ -547,21 +539,21 @@ erlaubt, `based-on:` im Projekt-Template und `extends` auf eine projektlokale Da
 **Consumes:** IC-1/IC-2/IC-4 aus S1/S2; `resolve_extends_path` (`discovery.py:336-363`, unverändert).
 **Depends on:** S3-T1 · **Parallel:** —
 
-- [ ] Step 1: `_resolve_sync_targets` erweitern (zwei Argumente durchreichen); Test aus S3-T1
+- [x] Step 1: `_resolve_sync_targets` erweitern (zwei Argumente durchreichen); Test aus S3-T1
   (Render-Matrix) wird grün.
-- [ ] Step 2: Pfad-Relativierung prüfen und anpassen — `_compose_role_content` und der
+- [x] Step 2: Pfad-Relativierung prüfen und anpassen — `_compose_role_content` und der
   Provenance-Kommentar dürfen keinen `relative_to(agent_meta_root)`-Fehler für einen Projektpfad
   werfen; Fall im Render-Matrix-Test ist vorhanden.
-- [ ] Step 3: IC-10 durchsetzen — `extends: "1-generic/developer.md"` komponiert (Tools geerbt);
+- [x] Step 3: IC-10 durchsetzen — `extends: "1-generic/developer.md"` komponiert (Tools geerbt);
   `extends: ".meta-config/agents/base.md"` und ein `based-on:` im Projekt-Template führen zum
   Nicht-Rendern (Meldung kommt aus IC-11/S4-T1, hier nur der Render-Stopp). 18 Framework-Pins
   unberührt.
-- [ ] Step 4: Cleanup-Pfad nur **lesend** bestätigen: `expected_filenames`/`plan_agent_cleanup`
+- [x] Step 4: Cleanup-Pfad nur **lesend** bestätigen: `expected_filenames`/`plan_agent_cleanup`
   unverändert; `tests/test_project_role_cleanup.py` wird grün, ohne neue Cleanup-Mechanik (D4).
-- [ ] Step 5: `python3 -m pytest tests/test_project_role_render_matrix.py
+- [x] Step 5: `python3 -m pytest tests/test_project_role_render_matrix.py
   tests/test_project_role_cleanup.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün;
   `python3 scripts/sync.py --dry-run` und `--check` rc 0 auf dem Framework-Repo.
-- [ ] Step 6: Commit `feat: render project roles through the existing sync pipeline`.
+- [x] Step 6: Commit `feat: render project roles through the existing sync pipeline`.
 
 **Acceptance:** AC-12 (Provider-Dateiname, beide `agents_dir`), AC-13 (Cleanup ohne neue Mechanik),
 AC-16 (Idempotenz), AC-15 (Kompositions-/Ablehnungs-Anteil im Rendering).
@@ -579,19 +571,19 @@ active_set: ActiveSet | None = None, *, project_root: Path | None = None) -> Non
 **Consumes:** Overrides-Map + gemergte Definition (S1-T3/S2-T1); `AgentTable`-Bestand (`:246-281`).
 **Depends on:** S3-T2 · **Parallel:** PG-S3-A (mit S3-T4)
 
-- [ ] Step 1: **Rot** (Render-Matrix): `_source_layer` für einen Projektpfad == `"project"`, für
+- [x] Step 1: **Rot** (Render-Matrix): `_source_layer` für einen Projektpfad == `"project"`, für
   `agents/1-generic/x.md` == `"1-generic"` (Bestand unverändert); Tabellenzeile enthält den Rollen-Stem,
   nicht den Projektpfad (AC-11 (c)).
-- [ ] Step 2: **Rot**: `PROJECT_SPECIFIC_AGENTS` enthält die Zeile `| auditor | … | auditor.md |`;
+- [x] Step 2: **Rot**: `PROJECT_SPECIFIC_AGENTS` enthält die Zeile `| auditor | … | auditor.md |`;
   ohne Projektrollen exakt `""`; `tests/test_project_context_injection_render.py`
   (`_GOLDEN_CORPUS_SHA256:950`) bleibt unverändert grün (AC-11 (d), AC-1).
-- [ ] Step 3: **Rot** für R11: der Strict-Permission-Scan (`config.py:2086`) sieht eine Projektrolle —
+- [x] Step 3: **Rot** für R11: der Strict-Permission-Scan (`config.py:2086`) sieht eine Projektrolle —
   die Token-/Permission-Sicht ist konsistent zur gerenderten Realität, keine stille Auslassung.
-- [ ] Step 4: Implementieren — `_source_layer`-Sonderfall, Tabellenzeile, Platzhalter-Tabelle,
+- [x] Step 4: Implementieren — `_source_layer`-Sonderfall, Tabellenzeile, Platzhalter-Tabelle,
   `project_root`-Durchreichung an beiden `config.py`-Stellen.
-- [ ] Step 5: `python3 -m pytest tests/test_project_role_render_matrix.py
+- [x] Step 5: `python3 -m pytest tests/test_project_role_render_matrix.py
   tests/test_project_context_injection_render.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün.
-- [ ] Step 6: Commit `feat: show project roles in agent table and placeholder`.
+- [x] Step 6: Commit `feat: show project roles in agent table and placeholder`.
 
 **Acceptance:** AC-11 (c) Layer-Label/Stem, (d) Platzhalter, AC-1 (Korpus-Hash unverändert),
 R11/R13 (keine stille Auslassung, kein Ordnername als Layer).
@@ -607,15 +599,15 @@ Gates; Common-Tail: bei `ctx.project_role_errors > 0` endet der **normale** Sync
 `:2537-2552` unverändert.
 **Depends on:** S3-T2 · **Parallel:** PG-S3-A (mit S3-T3)
 
-- [ ] Step 1: **Rot** (Render-/Cleanup-Kontext oder `test_project_role_audit_doctor.py`-Vorlauf):
+- [x] Step 1: **Rot** (Render-/Cleanup-Kontext oder `test_project_role_audit_doctor.py`-Vorlauf):
   normaler Sync mit Kollision endet rc 1, ohne dass `--validate` aufgerufen wird; ohne Projektrollen
   bleibt rc 0 (AC-7 rc-Anteil).
-- [ ] Step 2: **Rot**: `--check` zählt die Kollision als offene Aktion (rc 1), führt aber nichts aus.
-- [ ] Step 3: Attribut initialisieren, im Gate-Zähler hochzählen, Common-Tail um den neuen Zähler
+- [x] Step 2: **Rot**: `--check` zählt die Kollision als offene Aktion (rc 1), führt aber nichts aus.
+- [x] Step 3: Attribut initialisieren, im Gate-Zähler hochzählen, Common-Tail um den neuen Zähler
   erweitern — Meldungstext analog „N project role error(s) recorded".
-- [ ] Step 4: `python3 -m pytest tests/ -q -k "sync or check or validate" 
+- [x] Step 4: `python3 -m pytest tests/ -q -k "sync or check or validate" 
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --validate` rc 0 im Bestand.
-- [ ] Step 5: Commit `feat: fail the sync on project role errors`.
+- [x] Step 5: Commit `feat: fail the sync on project role errors`.
 
 **Acceptance:** AC-7 (rc 1 im normalen Sync bei Kollision), Exit-Vertrag unverändert für den Bestand.
 
@@ -631,24 +623,24 @@ geschlossenen ID-Liste: `project-role.stem-collision` (ERROR), `.metadata-missin
 Check-Satz; `--root`-Semantik gilt, im Framework-Repo **null** Findings.
 **Consumes:** `iter_project_role_templates`/`ProjectRoleError` (S1-T1), `validate_project_roles`
 (S1-T2), `Finding`/`Severity` (`lib.consistency.report`); Muster `consistency/discovery.py:1-22`.
-**Depends on:** S1-T4, S2-T1, Gate 3 (B2-a) · **Parallel:** —
+**Depends on:** S1-T4, S2-T1 (B2-a entschieden) · **Parallel:** —
 
-- [ ] Step 1: Testdatei anlegen; **rot**: Framework-Repo ohne `.meta-config/agents/` ⇒ **null**
+- [x] Step 1: Testdatei anlegen; **rot**: Framework-Repo ohne `.meta-config/agents/` ⇒ **null**
   Findings, rc 0 (kein Rauschen).
-- [ ] Step 2: **rot**: Duplikat-Stem (`.meta-config/agents/developer.md` +
+- [x] Step 2: **rot**: Duplikat-Stem (`.meta-config/agents/developer.md` +
   `agents/1-generic/developer.md`) ⇒ **genau ein** `project-role.stem-collision` mit **beiden**
   Pfaden, `--validate` rc 1, und der Render läuft weiter (Kollision blockiert nicht, ADR 0009
   D7-Muster) (AC-7 Validate-Anteil).
-- [ ] Step 3: **rot**: `metadata-missing`, `template-missing`, `name-mismatch` je ERROR und mit beiden
+- [x] Step 3: **rot**: `metadata-missing`, `template-missing`, `name-mismatch` je ERROR und mit beiden
   Seiten; `invalid-name` für `Contract/Auditor`; `path-escape` für `template: "../x.md"` (AC-4
   Validate-Anteil, AC-8 Finding-Anteil).
-- [ ] Step 4: **rot**: `based-on:` im Projekt-Template ⇒ `.based-on-unsupported` (ERROR), kein
+- [x] Step 4: **rot**: `based-on:` im Projekt-Template ⇒ `.based-on-unsupported` (ERROR), kein
   Rendern; `extends:` auf eine projektlokale Datei ⇒ `.project-base-unsupported` (ERROR), kein
   Rendern (AC-15 Finding-Anteil).
-- [ ] Step 5: **rot**: `.legacy-path` (WARNING) bei vorhandener `.claude/3-project/<role>.md` ohne
+- [x] Step 5: **rot**: `.legacy-path` (WARNING) bei vorhandener `.claude/3-project/<role>.md` ohne
   `-ext`; `.inventory` (INFO) eine Zeile je Projektrolle mit `role`/`rel_source`/`enabled`;
   `--strict` macht die WARNING zu rc 1 (`consistency-check.py:425-428` unverändert).
-- [ ] Step 6: Implementieren + registrieren; `python3 -m pytest
+- [x] Step 6: Implementieren + registrieren; `python3 -m pytest
   tests/test_project_role_audit_doctor.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün;
   `python3 scripts/consistency-check.py` auf dem Bestand ohne neue Findings; Commit
   `feat: add project role consistency checks`.
@@ -670,18 +662,18 @@ heutiges Verhalten.
 `_BASED_ON_RE` (`:36-41`) bleibt für Framework-Pins unverändert.
 **Depends on:** S4-T1 · **Parallel:** PG-S4-B (mit S4-T5)
 
-- [ ] Step 1: **rot**: deklarierte Projektrolle ⇒ **kein** `roles_without_template` (ERROR) für sie;
+- [x] Step 1: **rot**: deklarierte Projektrolle ⇒ **kein** `roles_without_template` (ERROR) für sie;
   Projekt ohne Projektrollen ⇒ Report byte-identisch zu heute (AC-14).
-- [ ] Step 2: **rot**: Datei ohne Eintrag ⇒ `project_role_without_metadata`; Eintrag ohne Datei ⇒
+- [x] Step 2: **rot**: Datei ohne Eintrag ⇒ `project_role_without_metadata`; Eintrag ohne Datei ⇒
   `project_role_metadata_without_template`; beide nennen beide Pfade.
-- [ ] Step 3: **rot**: `input_contracts`-Abgleich meldet Projektrollen nicht als „nicht in `roles`";
+- [x] Step 3: **rot**: `input_contracts`-Abgleich meldet Projektrollen nicht als „nicht in `roles`";
   Framework-Aufruf ohne `project_root` erzeugt keine neuen Kategorien (Regressionstest).
-- [ ] Step 4: Implementieren; Findings bleiben Bericht, der harte Gate ist `--validate` (IC-11)
+- [x] Step 4: Implementieren; Findings bleiben Bericht, der harte Gate ist `--validate` (IC-11)
   bzw. `ctx.project_role_errors` (S3-T4) — Exit-Vertrag unverändert.
-- [ ] Step 5: `python3 -m pytest tests/test_config_audit.py tests/test_project_role_audit_doctor.py -q
+- [x] Step 5: `python3 -m pytest tests/test_config_audit.py tests/test_project_role_audit_doctor.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --audit-config` auf dem
   Bestand ohne neue Findings.
-- [ ] Step 6: Commit `feat: audit project role templates`.
+- [x] Step 6: Commit `feat: audit project role templates`.
 
 **Acceptance:** AC-14 (Audit-Anteil: kein falsches `roles_without_template`, byte-identischer
 Bestandsreport), AC-15 (keine falsche `input_contracts`-Meldung).
@@ -696,12 +688,12 @@ historische Befund nachvollziehbar bleibt.
 nicht mehr feuern kann.
 **Depends on:** S4-T1 · **Parallel:** PG-S4-A (mit S4-T4)
 
-- [ ] Step 1: **rot** im Audit-/Doctor-Test: der Detektor `project-role-not-generated` feuert für ein
+- [x] Step 1: **rot** im Audit-/Doctor-Test: der Detektor `project-role-not-generated` feuert für ein
   Projekt **mit** Projektrolle nicht mehr und `fixed-in` ist nicht `null`.
-- [ ] Step 2: `fixed-in` setzen; `detector`/`message`/`fix-hint` unangetastet lassen.
-- [ ] Step 3: `python3 scripts/sync.py --validate` rc 0 (Registry bleibt konsistent);
+- [x] Step 2: `fixed-in` setzen; `detector`/`message`/`fix-hint` unangetastet lassen.
+- [x] Step 3: `python3 scripts/sync.py --validate` rc 0 (Registry bleibt konsistent);
   `python3 -m pytest tests/test_project_role_audit_doctor.py -q` → grün.
-- [ ] Step 4: Commit `feat: mark project role doctor seed as fixed`.
+- [x] Step 4: Commit `feat: mark project role doctor seed as fixed`.
 
 **Acceptance:** AC-14 (Doctor-Anteil: Detektor feuert nicht mehr, `fixed-in` gesetzt).
 
@@ -716,15 +708,15 @@ gelesen; `enabled: false` als dokumentierter Opt-out (D11).
 **Consumes:** finaler Kontrakt aus S1-T2/S3-T2; IC-11-Finding-Namen für den Fehlerabschnitt.
 **Depends on:** S4-T1 · **Parallel:** PG-S4-A (mit S4-T3)
 
-- [ ] Step 1: **rot** (Grep-Guard im Audit-Test): `commands/1-generic/add-project-role.md` enthält die
+- [x] Step 1: **rot** (Grep-Guard im Audit-Test): `commands/1-generic/add-project-role.md` enthält die
   Zeichenfolge „Sync will never overwrite it" nicht mehr.
-- [ ] Step 2: Override-Abschnitt auf die zweiteilige Deklaration umschreiben; bestehende Struktur und
+- [x] Step 2: Override-Abschnitt auf die zweiteilige Deklaration umschreiben; bestehende Struktur und
   Frontmatter des Commands unverändert lassen.
-- [ ] Step 3: Fehler-/Legacy-Abschnitt ergänzen — die zehn Finding-IDs aus IC-11 als Tabelle, plus
+- [x] Step 3: Fehler-/Legacy-Abschnitt ergänzen — die zehn Finding-IDs aus IC-11 als Tabelle, plus
   Hinweis auf die erwartete `roles:`-Enum-Warnung bei installiertem `jsonschema` (O9).
-- [ ] Step 4: `python3 scripts/consistency-check.py` läuft ohne neue Findings für
+- [x] Step 4: `python3 scripts/consistency-check.py` läuft ohne neue Findings für
   `commands/1-generic/`; `python3 scripts/doc-index-check.py --index docs/INDEX.md` unverändert.
-- [ ] Step 5: Commit `docs: correct project role command instructions`.
+- [x] Step 5: Commit `docs: correct project role command instructions`.
 
 **Acceptance:** AC-14 (Command-Anteil: Grep-Guard, Legacy-Hinweis, kein Override-Versprechen).
 
@@ -741,24 +733,24 @@ Framework-Pins bleiben unverändert.
 S3-T2, Findings aus S4-T1.
 **Depends on:** S4-T1, S3-T2 · **Parallel:** PG-S4-B (mit S4-T2)
 
-- [ ] Step 1: **rot**: Fixture-Projektrolle mit `extends: "1-generic/developer.md"` ⇒ gerenderte Datei
+- [x] Step 1: **rot**: Fixture-Projektrolle mit `extends: "1-generic/developer.md"` ⇒ gerenderte Datei
   enthält die `tools:` der Framework-Rolle (Komposition findet statt).
-- [ ] Step 2: **rot**: `extends: ".meta-config/agents/base.md"` ⇒ ERROR-Finding, **keine** gerenderte
+- [x] Step 2: **rot**: `extends: ".meta-config/agents/base.md"` ⇒ ERROR-Finding, **keine** gerenderte
   Datei; `based-on: 1-generic/developer.md@x.y.z` im Projekt-Template ⇒ ERROR-Finding, **keine**
   gerenderte Datei (fail-closed, kein halb komponierter Agent).
-- [ ] Step 3: **rot**: `git grep`-Äquivalent über `agents/2-platform/*.md` — die 18 `based-on`-Zeilen
+- [x] Step 3: **rot**: `git grep`-Äquivalent über `agents/2-platform/*.md` — die 18 `based-on`-Zeilen
   sind unverändert (N4).
-- [ ] Step 4: Fehlende Prüfzweige in `consistency/project_roles.py` ergänzen, falls S4-T1 sie nur
+- [x] Step 4: Fehlende Prüfzweige in `consistency/project_roles.py` ergänzen, falls S4-T1 sie nur
   deklariert hat; `discovery.resolve_extends_path` **nicht** ändern.
-- [ ] Step 5: `python3 -m pytest tests/test_project_role_audit_doctor.py -q
+- [x] Step 5: `python3 -m pytest tests/test_project_role_audit_doctor.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --validate` rc 0.
-- [ ] Step 6: Commit `test: pin project role composition contract`.
+- [x] Step 6: Commit `test: pin project role composition contract`.
 
 **Acceptance:** AC-15 (Komposition ja, projektlokale Base nein, `based-on` nein, 18 Pins unverändert).
 
-### Task S5-T1: ADR 0010 — Projektrollen (D1–D12, B1/B2, IC-20-Abweichung)
+### Task S5-T1: ADR 0012 — Projektrollen (D1–D12, B1/B2, IC-20-Abweichung)
 
-**Files:** Create `docs/adr/0010-project-roles.md`
+**Files:** Create `docs/adr/0012-project-roles.md`
 **Interfaces:** D1–D12, AC-17. **Produces:** MADR-minimales ADR mit Kontext (zweite Rollen-Quelle,
 11 ICs, 27 Dateien), Entscheidungen D1–D12 (Quelle: Spec-Abschnitt „Entscheidungen", keine neue
 erfinden), der **wörtlich zitierten** Abweichung von IC-20 (`…context-profiles-spec.md:1016-1017`
@@ -767,15 +759,15 @@ B1-Auflösung (`0-external` = Quelle, keine Stufe) und der B2-Entscheidung; Kons
 Export, keine UI-Editierbarkeit, kein Override-Bedarf in v1) und Alternativen (B1-b, B2-b, Layer
 `3.5-family`).
 **Consumes:** alle Scheiben S1–S4 als Beleg; `docs/adr/0009-domain-subfolders.md` als
-Nummern-Vorgänger (0010 ist die nächste freie Nummer).
-**Depends on:** S4-T5, Gate 2 + Gate 3 (Auflösung muss **entschieden** sein) · **Parallel:** —
+Nummern-Vorgänger (0010 `model-range-tier-clamp`, 0011 `merge-policy` sind vergeben; **0012** ist die nächste freie Nummer).
+**Depends on:** S4-T5 (B1/B2 entschieden) · **Parallel:** —
 
-- [ ] Step 1: Nummer/Form gegen `0001`–`0009` prüfen; Frontmatter-/Status-Konvention übernehmen.
-- [ ] Step 2: D1–D12 je als Entscheidung mit Kontext/Konsequenz schreiben; B1 und B2 als eigene
+- [x] Step 1: Nummer/Form gegen `0001`–`0009` prüfen; Frontmatter-/Status-Konvention übernehmen.
+- [x] Step 2: D1–D12 je als Entscheidung mit Kontext/Konsequenz schreiben; B1 und B2 als eigene
   Abschnitte mit dem **entschiedenen** Ergebnis (bei B1-a: `0-external` nicht als Override-Stufe).
-- [ ] Step 3: IC-20-Abweichung explizit zitieren (beide Stellen), damit ein Leser der alten Spec die
+- [x] Step 3: IC-20-Abweichung explizit zitieren (beide Stellen), damit ein Leser der alten Spec die
   Semantik nicht falsch erwartet (R12).
-- [ ] Step 4: `grep -c "^## " docs/adr/0010-project-roles.md` ≥ 4 (Kontext, Entscheidungen,
+- [x] Step 4: `grep -c "^## " docs/adr/0012-project-roles.md` ≥ 4 (Kontext, Entscheidungen,
   Konsequenzen, Alternativen); Commit `docs: add adr for project roles`.
 
 **Acceptance:** AC-17 (ADR nennt B2-Entscheidung wörtlich und genau eine Override-Ordnung).
@@ -786,17 +778,17 @@ Nummern-Vorgänger (0010 ist die nächste freie Nummer).
 **Interfaces:** D1, N3, AC-17. **Produces:** ergänzter Abschnitt „Projektrollen sind eine **Quelle**,
 keine Prioritätsstufe": `0-external`/`1-generic`/`2-platform`/`3-project` bleiben die Ordnung
 (`:32` wörtlich unverändert), `.meta-config/agents/` ist eine zweite Rollen-Quelle **neben** der
-Ordnung, nicht darüber/darunter; Verweis auf ADR 0010.
-**Consumes:** ADR 0010 (S5-T1), `frontmatter.py:636`, `rules.py:396-446`.
+Ordnung, nicht darüber/darunter; Verweis auf ADR 0012.
+**Consumes:** ADR 0012 (S5-T1), `frontmatter.py:636`, `rules.py:396-446`.
 **Depends on:** S5-T1 · **Parallel:** PG-S5-A (mit S5-T3)
 
-- [ ] Step 1: Abschnitt ergänzen (nicht umschreiben); die bestehende Prioritätstabelle bleibt
+- [x] Step 1: Abschnitt ergänzen (nicht umschreiben); die bestehende Prioritätstabelle bleibt
   Zeichen für Zeichen stehen.
-- [ ] Step 2: Klarstellen, dass ein Projekt-Template keinen Framework-Stem belegen darf (D3/B2-a) und
+- [x] Step 2: Klarstellen, dass ein Projekt-Template keinen Framework-Stem belegen darf (D3/B2-a) und
   dass ein `3-project`-Override für **Extensions** weiterhin gilt.
-- [ ] Step 3: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → unverändert grün
+- [x] Step 3: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → unverändert grün
   (`docs/architecture/`-Politik unberührt).
-- [ ] Step 4: Commit `docs: state project roles as a source not a stage`.
+- [x] Step 4: Commit `docs: state project roles as a source not a stage`.
 
 **Acceptance:** AC-17 (eine Ordnung; keine vierte Stufe behauptet).
 
@@ -808,17 +800,17 @@ Ordnung wieder: `0-external < 1-generic < 2-platform < 3-project`, `0-external` 
 Rollen-Quelle („added to"), nicht als Override-Stufe; die Kette `… → 0-external (eigenständige
 Rollen)` (`:27`) wird entsprechend umformuliert; Belege `frontmatter.py:636`, `rules.py:396-446`,
 `01-layer-model.md:11,32` werden zitiert.
-**Consumes:** B1-Entscheidung (Gate 2), ADR 0010 (S5-T1), S5-T2.
-**Depends on:** B1-Auflösung (Gate 2), S5-T1 · **Parallel:** PG-S5-A (mit S5-T2)
+**Consumes:** B1-Entscheidung (Gate 2), ADR 0012 (S5-T1), S5-T2.
+**Depends on:** S5-T1 (B1-a entschieden) · **Parallel:** PG-S5-A (mit S5-T2)
 
-- [ ] Step 1: **Grep-Nachweis zuerst**: `grep -rn "Höchste Priorität" rules/ docs/` zeigt heute die
+- [x] Step 1: **Grep-Nachweis zuerst**: `grep -rn "Höchste Priorität" rules/ docs/` zeigt heute die
   B1-Aussage A; der Nachweis nach der Änderung ist AC-17.
-- [ ] Step 2: Textkorrektur — **nur** die Prioritätsaussage; der restliche Regeltext bleibt
+- [x] Step 2: Textkorrektur — **nur** die Prioritätsaussage; der restliche Regeltext bleibt
   unverändert (lazy geladen, kein Always-on-Zuwachs).
-- [ ] Step 3: `grep -n "Höchste Priorität" rules/2-platform/agent-meta-architecture.md` liefert keinen
+- [x] Step 3: `grep -n "Höchste Priorität" rules/2-platform/agent-meta-architecture.md` liefert keinen
   Treffer mehr; `grep -n "0-external < 1-generic" docs/architecture/01-layer-model.md` bleibt der
   einzige Ordnungs-Satz.
-- [ ] Step 4: `python3 scripts/consistency-check.py` rc unverändert; Commit
+- [x] Step 4: `python3 scripts/consistency-check.py` rc unverändert; Commit
   `docs: align layer priority wording with code`.
 
 **Acceptance:** AC-17 (`git grep -n "Höchste Priorität"` findet keine zweite Aussage neben
@@ -834,17 +826,17 @@ kein weiterer Index-Eintrag.
 **Consumes:** alle Tasks S1–S5.
 **Depends on:** S5-T2, S5-T3 · **Parallel:** —
 
-- [ ] Step 1: Zeilen ergänzen, Zähler fortschreiben — keine Doppelzeile, kein Reorder.
-- [ ] Step 2: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → keine
+- [x] Step 1: Zeilen ergänzen, Zähler fortschreiben — keine Doppelzeile, kein Reorder.
+- [x] Step 2: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → keine
   `doc-index.missing-entry`-Findings für Spec und Plan.
-- [ ] Step 3: Gesamtverifikation ausführen (Kommandos unten, S5-Block), inkl.
+- [x] Step 3: Gesamtverifikation ausführen (Kommandos unten, S5-Block), inkl.
   `python3 -m pytest -q --basetemp=/var/tmp/agent-meta-pytest`.
-- [ ] Step 4: Golden-/Migrationsnachweis **durch Orchestrator/`git`-Rolle** (der Planer führt kein Git
+- [x] Step 4: Golden-/Migrationsnachweis **durch Orchestrator/`git`-Rolle** (der Planer führt kein Git
   aus): `git diff --stat -- tests/fixtures/topology-golden tests/fixtures/slimming-golden
   tests/fixtures/compact-golden tests/fixtures/ac01-baseline standalone/agents` ist leer;
   `git diff --diff-filter=RD --name-only -- agents/` ist leer; `git diff -- agents/2-platform` zeigt
   keine `based-on`-Zeile.
-- [ ] Step 5: Plan-Status fortschreiben; Commit `docs: index project roles spec and plan`.
+- [x] Step 5: Plan-Status fortschreiben; Commit `docs: index project roles spec and plan`.
 
 **Acceptance:** AC-17 (Trace vollständig, Framework-Repo rendert byte-identisch), AC-1 (Goldens ohne
 Diff), N4 (keine `based-on`-Änderung).
@@ -964,33 +956,29 @@ python3 scripts/doc-index-check.py --index docs/INDEX.md
 
 ## Offene Punkte
 
-1. **B1 — Prioritäts-Doku-Widerspruch (Gate 2, MENSCH, vor S1):** Arbeitsannahme **B1-a**
-   (`0-external < 1-generic < 2-platform < 3-project`, `0-external` = Quelle, keine Stufe).
-   Auflösung B1-b verschiebt `S5-T3` von Textkorrektur zu Code-Schnitt, ändert AC-17-Grep-Ziel und
-   ADR 0010 (D1/D3) und **invalidiert** den Task-Schnitt von `S1-T3`/`S1-T4`/`S3-T2`. B1-c ist von
-   der Spec abgelehnt.
-2. **B2 — globale Stem-Eindeutigkeit für die neue Quelle (Gate 3, MENSCH, vor S1):** Arbeitsannahme
-   **B2-a** (Bestätigung). B2-b (projekt-scoped) kippt D3, macht aus `S1-T4` einen Override-Merge,
-   entfernt `project-role.stem-collision` aus `S4-T1`, erzwingt Override-Semantik inkl.
-   Auto-Commit-Allowlist und **invalidiert** den Schnitt.
+1. **B1 — Prioritäts-Doku-Widerspruch: ENTSCHIEDEN = B1-a (User, 2026-12-17).**
+   `0-external < 1-generic < 2-platform < 3-project`, `0-external` = eigenständige Quelle, keine
+   Stufe. `S5-T3` bleibt Textkorrektur; AC-17-Grep-Ziel und ADR 0012 (D1/D3) unverändert.
+2. **B2 — globale Stem-Eindeutigkeit für die neue Quelle: ENTSCHIEDEN = B2-a (User, 2026-12-17).**
+   Die globale Eindeutigkeit gilt unverändert; D3 = ERROR, `S1-T4` bleibt Kollisions-Drop,
+   `project-role.stem-collision` bleibt in `S4-T1`.
 3. **O1 — Deklarationsform: entschieden (D7/IC-3),** im Plan als `S1-T2` umgesetzt; keine
    Nachfrage.
-4. **O2 — Stem-Kollision: entschieden (D3),** vorbehaltlich B2-a; `S1-T4`/`S4-T1`.
+4. **O2 — Stem-Kollision: entschieden (D3/B2-a),** `S1-T4`/`S4-T1`.
 5. **O3 — `extends:`/`based-on:`: entschieden (D8),** `S3-T2`/`S4-T5`.
 6. **O4 — Cleanup-Ort: entschieden (D4),** `S3-T2` nutzt den bestehenden Pfad, keine neue Mechanik.
 7. **O5 — `add-project-role` reparieren: entschieden (D9),** `S4-T4`.
 8. **O6 — Standalone/Admin-UI: entschieden (D10),** kein Export, UI v1 read-only; kein Task.
-9. **O7 — Plan-Zeilen-Verweis (offen, Doku):** `docs/superpowers/plans/2026-11-11-phase-i-features-concept.md:87`
-   nennt `project-roles-958.md`, real ist `docs/concepts/2026-12-14-project-roles-958-concept.md`.
-   Die Zeile ist auf den realen Pfad zu ziehen (kein Codebezug). **Dieser Plan führt sie als
-   Nacharbeitspunkt außerhalb der 27 Dateien** — bewusst kein Task, weil die Datei nicht im
-   Spec-Schnitt liegt; bei Freigabe entweder als zusätzliche Doku-Zeile in `S5-T4` oder als eigener
-   Mini-Schnitt zu führen.
-10. **O8 — filtert die `roles:`-Whitelist Projektrollen?** Default **nein** (D11/f1), umgesetzt in
-    `S2-T2`, geprüft in AC-10. Offen zur Bestätigung, weil es das Aktivierungsmodell berührt.
-11. **O9 — Enum-Warnung (F-33) bei korrekter Deklaration:** Default **ja und erwartet** (D5); die
-    Doku (`S4-T4`) nennt sie als bekannte, harmlose Warnung; kein Suppress-Mechanismus (eigener
-    Schnitt). Offen zur Bestätigung.
+9. **O7 — Plan-Zeilen-Verweis: ERLEDIGT (2026-12-17).** `docs/superpowers/plans/2026-11-11-phase-i-features-concept.md:87`
+   nennt jetzt `docs/concepts/2026-12-14-project-roles-958-concept.md` (vorher `project-roles-958.md`).
+   Die Datei bleibt außerhalb der 27-Datei-Liste; die Korrektur ist eine Nacharbeit ohne Codebezug und
+   kein Task dieses Schnitts.
+10. **O8 — filtert die `roles:`-Whitelist Projektrollen? ENTSCHIEDEN: nein (User, 2026-12-17).**
+    Projektrollen sind aktiv, sofern `enabled is not False` (D11/f1); `enabled: false` ist der einzige
+    Opt-out. Umgesetzt in `S2-T2`, geprüft in AC-10.
+11. **O9 — Enum-Warnung (F-33) bei korrekter Deklaration: ENTSCHIEDEN: ja und erwartet (User, 2026-12-17).**
+    Die Doku (`S4-T4`) nennt sie als bekannte, harmlose Warnung; **kein** Suppress-Mechanismus
+    (eigener Schnitt).
 12. **O10 (neu, Plan) — Brücke `ctx.project_role_errors`:** IC-2 fordert den Zähler im Gate, IC-11 den
     Exit-Vertrag. Der Plan realisiert die Brücke über `log.error("project-role", …)` (S1-T4) und den
     Zähler im Sync-Tail (`S3-T4`). Bestätigt der User stattdessen einen Rückgabewert aus
@@ -1022,7 +1010,7 @@ python3 scripts/doc-index-check.py --index docs/INDEX.md
 | AC-14 | IC-8, IC-9 | S4-T2, S4-T3, S4-T4 | kein `roles_without_template`; Detektor feuert nicht, `fixed-in` gesetzt; Grep-Guard im Command |
 | AC-15 | IC-10, IC-11 | S4-T5, S4-T1, S3-T2 | Framework-`extends` komponiert; projektlokale Base und `based-on` ⇒ ERROR, kein Rendern; 18 Pins unverändert |
 | AC-16 | IC-7 | S3-T1, S3-T2 | zwei Läufe byte-identisch, `--check` rc 0, Löschen + Sync stellt wieder her |
-| AC-17 | B1, B2, D1 | S5-T1, S5-T2, S5-T3, S5-T4 | ADR 0010 nennt B2 wörtlich; genau eine Ordnung im Grep; Framework-Repo byte-identisch |
+| AC-17 | B1, B2, D1 | S5-T1, S5-T2, S5-T3, S5-T4 | ADR 0012 nennt B2 wörtlich; genau eine Ordnung im Grep; Framework-Repo byte-identisch |
 
 **Datei-Abdeckung (27/27).**
 S1: `scripts/lib/discovery.py` (S1-T1), `scripts/lib/project_roles.py` (S1-T2),
@@ -1039,7 +1027,7 @@ S4: `scripts/lib/consistency/project_roles.py` (S4-T1, S4-T5), `scripts/consiste
 `scripts/lib/config_audit.py` (S4-T2), `config/known-issues.yaml` (S4-T3),
 `commands/1-generic/add-project-role.md` (S4-T4), `tests/test_project_role_audit_doctor.py` (S4-T1,
 S4-T5).
-S5: `docs/adr/0010-project-roles.md` (S5-T1), `docs/architecture/01-layer-model.md` (S5-T2),
+S5: `docs/adr/0012-project-roles.md` (S5-T1), `docs/architecture/01-layer-model.md` (S5-T2),
 `rules/2-platform/agent-meta-architecture.md` (S5-T3), `docs/INDEX.md` (S5-T4).
 
 **Ownership-/Barrieren-Disziplin.** Neue Testdateien haben genau einen Autor: `S1-T1`
@@ -1050,7 +1038,6 @@ ihre Fälle. Parallel-Gruppen ausschließlich bei disjunkter Dateiliste: **PG-S2
 S2-T4} · **PG-S3-A** {S3-T3, S3-T4} · **PG-S4-A** {S4-T3, S4-T4} · **PG-S4-B** {S4-T2, S4-T5} ·
 **PG-S5-A** {S5-T2, S5-T3} → **5 Gruppen, 10 Tasks**. Alle übrigen Tasks sind kettengebunden.
 
-**Verbleibende Vorbehalte.** Gate 1 (Spec + Plan `APPROVED`), Gate 2 (B1) und Gate 3 (B2) sind
-**offen**; die Arbeitsannahmen B1-a und B2-a sind im Text als solche markiert. Kippt eine der beiden
-Annahmen, ist der Task-Schnitt neu zu schneiden (Abschnitte „Ausführungs-Gate"). Kein Task fasst
-`agents/**`, `standalone/**`, `standalone.py`, `schema.py` oder die Golden-Fixtures an.
+**Verbleibende Vorbehalte.** Gate 1 (Spec + Plan `APPROVED`), Gate 2 (B1 = B1-a) und Gate 3
+(B2 = B2-a) sind **geschlossen** (2026-12-17). Kein Task fasst `agents/**`, `standalone/**`,
+`standalone.py`, `schema.py` oder die Golden-Fixtures an.

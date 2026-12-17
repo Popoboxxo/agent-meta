@@ -122,7 +122,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-14-template-conformity-residual-885-plan.md](plans/2026-12-14-template-conformity-residual-885-plan.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) Implementation Plan | APPROVED (2026-12-16) | 2026-12-14 |
 | [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
 | [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | complete (2026-12-16) | 2026-12-14 |
-| [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #958) | 2026-12-14 |
+| [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | APPROVED — Gate 1–3 geschlossen (B1-a, B2-a; O8/O9 entschieden) | 2026-12-14 |
 | [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe) | 2026-12-15 |
 | [plans/2026-12-17-memory-consolidation-1569-plan.md](plans/2026-12-17-memory-consolidation-1569-plan.md) | Memory-Konsolidierung für `agent-memory` (#1569) Implementation Plan | APPROVED (2026-12-17) · 6 Tasks | 2026-12-17 |
 | [plans/2026-12-17-model-catalog-hotload-1609-plan.md](plans/2026-12-17-model-catalog-hotload-1609-plan.md) | Model-Catalog Hot-Load (#1609) Implementation Plan | APPROVED (2026-12-17) | 2026-12-17 |
@@ -289,7 +289,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-13-hacs-best-practice-676-spec.md](specs/2026-12-13-hacs-best-practice-676-spec.md) | HACS-Best-Practice-Lücken schließen (#676) — Spec | APPROVED (2026-12-13) | 2026-12-13 |
 | [specs/2026-12-13-merge-policy-783-spec.md](specs/2026-12-13-merge-policy-783-spec.md) | Konfigurierbare Merge-Policy für Agent-Merges nach `main` (#783) — Spec | APPROVED (2026-12-15) · Rev. 2.1 | 2026-12-13 |
 | [specs/2026-12-14-template-conformity-residual-885-spec.md](specs/2026-12-14-template-conformity-residual-885-spec.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) — Spec | APPROVED (2026-12-16) | 2026-12-14 |
-| [specs/2026-12-14-project-roles-958-spec.md](specs/2026-12-14-project-roles-958-spec.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) — Spec | PROPOSED — Freigabe durch den User steht aus (B1/B2 offen) | 2026-12-14 |
+| [specs/2026-12-14-project-roles-958-spec.md](specs/2026-12-14-project-roles-958-spec.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) — Spec | APPROVED — User-Freigabe 2026-12-17 (B1-a, B2-a, O8 nein, O9 erwartet) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-plugin-components-1535-spec.md](specs/2026-12-14-antigravity-plugin-components-1535-spec.md) | Antigravity Plugin Component Bundling (#1535, Teil 2) — Retro-Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md](specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md) | Antigravity-Tool-Vokabular (#1577) — Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-15-complexity-tier-routing-spec.md](specs/2026-12-15-complexity-tier-routing-spec.md) | Complexity-basiertes Tier-Routing mit Rollen-Tier-Floors, Free-Tier-Nutzung und direkter Modellwahl — Spec | PROPOSED — Freigabe durch den User steht aus (O1–O16 offen) · Rev. 4 | 2026-12-15 |
@@ -426,7 +426,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (11)
+## adr (12)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -441,6 +441,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0009-domain-subfolders.md](adr/0009-domain-subfolders.md) | ADR 0009: Domänen-Unterordner in `agents/1-generic` — genau eine Ebene, global eindeutige Stems, Allowlist | Accepted | 2026-12-14 |
 | [adr/0010-model-range-tier-clamp.md](adr/0010-model-range-tier-clamp.md) | ADR 0010: `model_range` als Tier-Klemme — Projekt-Policy, Empfehlungstabelle, Klemmsemantik (P1–P5) | Accepted | 2026-12-14 |
 | [adr/0011-merge-policy.md](adr/0011-merge-policy.md) | ADR 0011: Konfigurierbare Merge-Policy — `manual` als gewünschte Autorität, Durchsetzung opt-in (#783) | Proposed | 2026-12-13 |
+| [adr/0012-project-roles.md](adr/0012-project-roles.md) | ADR 0012: Projektlokale Rollen — zweite Rollen-Quelle, Kollision als ERROR (#958) | Accepted | 2026-12-17 |
 
 ## reviews (29)
 

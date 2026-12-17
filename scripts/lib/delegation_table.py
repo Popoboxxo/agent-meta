@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .roles import load_roles_config, resolve_active_roles
 
@@ -305,6 +306,7 @@ def get_routing_rules(
     language: str = "en",
     info_sink: list[str] | None = None,
     active_set: ActiveSet | None = None,
+    role_defs: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict:
     """Build structured routing rules for the native intent-routing tool (issue #264).
 
@@ -329,6 +331,12 @@ def get_routing_rules(
       are a no-op passthrough. ``keywords`` stay canonical/language-neutral
       regardless. Callers thread the project's ``COMMUNICATION_LANGUAGE`` here.
 
+    ``role_defs`` (#958, IC-6): the merged role definition
+    (``merge_project_role_defaults``, IC-4) from the sync; ``None`` keeps the
+    historic framework-only ``load_roles_config(agent_meta_root)["roles"]``.
+    Without it, a project role that is present in ``target_agents`` would have
+    no rule and no ``name_index`` entry.
+
     Returns:
         ``{"target_agents": [...], "rules": [...], "pipelines": [...],
         "name_index": [...]}`` —
@@ -343,8 +351,10 @@ def get_routing_rules(
         addressability/name_only_reason`` for every target role (sorted by
         ``agent``, including ``name_only`` roles).
     """
-    roles_cfg = load_roles_config(agent_meta_root)
-    roles = roles_cfg.get("roles", {})
+    if role_defs is None:
+        roles = load_roles_config(agent_meta_root).get("roles", {})
+    else:
+        roles = role_defs
     active_names = _active_role_names(
         agent_meta_root,
         config,

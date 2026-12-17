@@ -360,7 +360,7 @@ issues:
     fix-hint: Project roles are not generated yet; track the Q16 project-roles issue (#958).
     fix-owner: framework-issue
     introduced-in: 2.0.0-beta.1
-    fixed-in: null
+    fixed-in: 2.0.0-beta.17
 
   - id: variable-unreferenced
     title: A configured variable is referenced by no template

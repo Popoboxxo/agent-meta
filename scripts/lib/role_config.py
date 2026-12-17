@@ -8,8 +8,10 @@ re-exports every name for backward compatibility.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from .io import _load_yaml_or_json
 
@@ -77,12 +79,66 @@ def _security_critical_roles() -> frozenset[str]:
     return _DEFAULT_SECURITY_CRITICAL_ROLES
 
 
-def build_role_map(agent_meta_root: Path) -> dict[str, str]:
+class ProjectRoleCollision(RuntimeError):
+    """A project role key already exists in ``role-defaults`` (D3).
+
+    Project roles are a second source, never an override stage: a shared stem
+    is an ERROR, and this exception is the loud path (fail-closed).
+    """
+
+
+def merge_project_role_defaults(
+    framework: Mapping[str, Mapping[str, Any]],
+    project: Mapping[str, Mapping[str, Any]],
+) -> dict[str, dict]:
+    """Merge project role metadata into the framework role definitions (IC-4).
+
+    Pure function: copies the top-level mapping (and each entry) so neither
+    input is mutated. A project key that already exists in ``framework``
+    raises :class:`ProjectRoleCollision` before any insert — it never
+    overwrites (D3/B2-a). ``enabled: false`` is kept as metadata here; the
+    activation consequence belongs to the active set (IC-5), not to the merge.
+
+    Args:
+        framework: ``load_roles_config(...)["roles"]`` of the framework.
+        project: ``load_project_roles(...)`` declaration mapping.
+
+    Returns:
+        Merged ``{role: entry}`` mapping.
+
+    Raises:
+        ProjectRoleCollision: the same role stem exists in both sources.
+    """
+    merged: dict[str, dict] = {role: dict(entry) for role, entry in framework.items()}
+    for role, entry in project.items():
+        if role in merged:
+            raise ProjectRoleCollision(
+                f"project role '{role}' collides with the framework role of the same "
+                "stem in config/role-defaults.yaml (project-roles entries cannot "
+                "override framework roles, D3/B2-a)"
+            )
+        merged[role] = dict(entry)
+    return merged
+
+
+def build_role_map(
+    agent_meta_root: Path,
+    *,
+    project_roles: Mapping[str, Any] | None = None,
+) -> dict[str, str]:
     """Build ROLE_MAP dynamically from config/role-defaults.yaml.
 
     Returns a dict mapping role name → role name (identity mapping).
     All roles listed in config/role-defaults.yaml are included (the legacy
     roles.config.yaml/json fallback is honored by the loader).
+    ``project_roles`` (IC-4, #958) adds the project role keys as identity
+    entries; a colliding key never overwrites the framework mapping (the
+    collision is dropped and reported at the central gate, IC-2).
+    ``project_roles=None`` yields exactly the historic return value.
     """
     roles_cfg = load_roles_config(agent_meta_root)
-    return {role: role for role in roles_cfg["roles"]}
+    role_map = {role: role for role in roles_cfg["roles"]}
+    if project_roles:
+        for role in project_roles:
+            role_map.setdefault(str(role), str(role))
+    return role_map

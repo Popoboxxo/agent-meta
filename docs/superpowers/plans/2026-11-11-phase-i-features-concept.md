@@ -84,7 +84,7 @@ Ein Block = ein Doku-PR; Commits je Artefakt in der Reihenfolge Concept -> Spec 
 | I-1106 | #1106 | gemeinsames Concept (siehe I-676) | Teilspecs A+C, D, E, F (je ein Commit) | User-Freigabe (I-N5) |
 | I-679 | #679 | `web-best-practices-preset-679.md` | `<datum>-web-best-practices-preset-spec.md` | User-Freigabe (I-N6) |
 | I-957 | #957 | entfällt (Spec vorhanden) | Revision `2026-10-11-pr-templates-spec.md` (Entscheidung 32, P3) | User-Freigabe |
-| I-958 | #958 | `project-roles-958.md` | `<datum>-project-roles-spec.md` | User-Freigabe (I-N10) |
+| I-958 | #958 | `docs/concepts/2026-12-14-project-roles-958-concept.md` | `<datum>-project-roles-spec.md` | User-Freigabe (I-N10) |
 | I-329 | #329 | `se-governance-layer-329-330.md` (gemeinsam, I-N1; im Doku-PR von #329, Entscheidung 56) | `<datum>-se-baseline-cr-spec.md` | User-Freigabe |
 | I-330 | #330 | gemeinsames Concept (siehe I-329) | `<datum>-se-metrics-spec.md` | User-Freigabe |
 | I-820-877 | #820 + #877 | `domain-clusters-and-family-layer-820-877.md` (Entscheidung 7) | `<datum>-domain-clusters-family-layer-spec.md` (Teile 820, 877) | User-Freigabe (I-N11) |

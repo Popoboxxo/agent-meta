@@ -5859,8 +5859,11 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # Issues #1593/#1594 (audit rest): hook hardening + sync error-handling
 # changes moved rendered hook/config fixtures; ac01-baseline re-pinned after
 # rebase onto origin/main (#1609) via `_fixture_tree_sha256`.
+# Issue #958 (project-local roles, add-project-role command doc): the 13
+# add-project-role/skill hashes in ac01-baseline moved; digest recomputed
+# from the rebased fixture bytes with `_fixture_tree_sha256`.
 _FIXTURE_TREES = {
-    "ac01-baseline": "3473ae7825e30fdd525b000d7f75e88fec2fa638f2e884da3f473e42636f13bf",
+    "ac01-baseline": "cd6e942e972d06c84e914c7bd448fd4e4378d826773fd014c757761084862ba3",
     "slimming-golden": "ff1477b83663bcb31a6f22ff6c548992702a910daf9a00346dd58ef3cb0f547c",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }

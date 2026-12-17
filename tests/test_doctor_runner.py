@@ -41,8 +41,16 @@ _CTX = load_validation_context(_ROOT)
 # --------------------------------------------------------------------- helpers
 
 def real(*ids):
+    """Deep-copy registry entries for detector-level tests.
+
+    ``fixed-in`` is cleared: these tests exercise detector mechanics, not the
+    release gating (which has dedicated tests with explicit ``fixed-in`` values).
+    """
     by_id = {e["id"]: e for e in _REGISTRY["issues"]}
-    return [copy.deepcopy(by_id[i]) for i in ids]
+    entries = [copy.deepcopy(by_id[i]) for i in ids]
+    for e in entries:
+        e["fixed-in"] = None
+    return entries
 
 
 def entry(eid, detector, *, applies_to=None, target=None, severity="WARNING",
