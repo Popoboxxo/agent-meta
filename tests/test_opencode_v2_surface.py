@@ -5856,8 +5856,11 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # `slimming-golden`/`compact-golden` unchanged). Digest recomputed from the
 # rebaselined fixture bytes with `_fixture_tree_sha256`
 # (17986017.. -> 85a13248..). Log: tests/test_ac01_render_identity.py.
+# Issues #1593/#1594 (audit rest): hook hardening + sync error-handling
+# changes moved rendered hook/config fixtures; ac01-baseline re-pinned after
+# rebase onto origin/main (#1609) via `_fixture_tree_sha256`.
 _FIXTURE_TREES = {
-    "ac01-baseline": "85a132486bf1e7b9776f15402635369268f046ff8153eedacdc4dae8a78a361e",
+    "ac01-baseline": "3473ae7825e30fdd525b000d7f75e88fec2fa638f2e884da3f473e42636f13bf",
     "slimming-golden": "ff1477b83663bcb31a6f22ff6c548992702a910daf9a00346dd58ef3cb0f547c",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }
