@@ -157,3 +157,57 @@ def test_build_role_map_adds_project_role_identity():
     framework_roles = load_roles_config(_ROOT)["roles"]
     for role in framework_roles:
         assert role_map[role] == role
+
+
+# ---------------------------------------------------------------------------
+# (c) Layer 1/2, whitelist exception and cache freshness — IC-5, S2-T2
+# ---------------------------------------------------------------------------
+
+_EMPTY_CONFIG = {"platforms": [], "orchestrator": {"mode": "standard"}}
+
+
+def _empty_project(tmp_path: Path) -> Path:
+    project = tmp_path / "empty-project"
+    (project / ".meta-config").mkdir(parents=True)
+    _write(project / ".meta-config" / "project.yaml", "project:\n  name: empty\n")
+    return project
+
+
+def test_project_role_is_in_layer1_without_role_defaults_entry():
+    active = resolve_active_roles(
+        _ROOT,
+        _EMPTY_CONFIG,
+        require_template=False,
+        project_universe=frozenset({"auditor"}),
+    )
+
+    assert "auditor" in active
+
+
+def test_project_role_in_layer2_without_template_warning():
+    sink: list[str] = []
+    active = resolve_active_roles(
+        _ROOT,
+        _EMPTY_CONFIG,
+        require_template=True,
+        template_roles={"auditor"},
+        warn_sink=sink,
+        project_universe=frozenset({"auditor"}),
+    )
+
+    assert "auditor" in active
+    assert "active role without template: auditor" not in sink
+    assert "template without role-defaults entry: auditor" not in sink
+
+
+def test_whitelist_does_not_filter_project_roles():
+    config = dict(_EMPTY_CONFIG, roles=["developer"])
+    active = resolve_active_roles(
+        _ROOT,
+        config,
+        require_template=False,
+        project_universe=frozenset({"auditor"}),
+    )
+
+    assert "auditor" in active
+    assert set(active) - {"auditor"} <= {"developer"}
