@@ -25,7 +25,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from .io import yaml_safe_load
 
@@ -397,6 +397,407 @@ def _extends_path_parts(extends_value: str) -> list[str]:
     if not parts or any(part == ".." for part in parts):
         raise ValueError(f"extends value must not traverse: {extends_value!r}")
     return parts
+
+
+# ---------------------------------------------------------------------------
+# Project-local role source (#958, IC-1)
+# ---------------------------------------------------------------------------
+
+#: Project-relative directory holding project-local role templates.
+PROJECT_ROLES_RELPATH = ".meta-config/agents"
+
+#: Role-id grammar for a project role key: flat lowercase kebab, no domain
+#: prefix (project roles have no domain level, #820 D3).
+PROJECT_ROLE_KEY_RE = re.compile(r"^[a-z][a-z0-9-]*$")
+
+#: Extension-file suffix, duplicated from ``frontmatter.EXT_SUFFIX`` on purpose
+#: (importing that module here would close an import cycle).
+_PROJECT_EXT_SUFFIX = "-ext"
+
+#: Same pattern as ``config/project-config.schema.json`` ``projectRule.source``:
+#: project-relative, no absolute path, no ``..``/``.`` segment, no backslash.
+_PROJECT_TEMPLATE_RE = re.compile(
+    r"^(?!/)(?!.*//)(?!.*\\)(?!.*(?:^|/)\.{1,2}/).+\.md$"
+)
+
+
+class ProjectRoleError(DiscoveryError):
+    """Project role directory or template unreadable/structurally invalid."""
+
+
+@dataclass(frozen=True)
+class ProjectRoleTemplate:
+    """One discovered project-local role template.
+
+    Attributes:
+        path: Absolute, containment-checked path under ``project_root``.
+        role: Role key/stem — the global role identity.
+        rel_source: POSIX path relative to ``project_root``.
+        declared: ``True`` when a ``project-roles`` entry exists for the role.
+    """
+
+    path: Path
+    role: str
+    rel_source: str
+    declared: bool
+
+
+@dataclass(frozen=True)
+class ProjectRoleIssue:
+    """One one-sided or invalid project role declaration (IC-1).
+
+    ``kind`` is one of ``metadata-missing``, ``template-missing``,
+    ``name-mismatch``, ``invalid-name``, ``path-escape``, ``legacy-path``;
+    ``detail`` always names the involved sides.
+    """
+
+    kind: str
+    role: str | None
+    detail: str
+
+def iter_project_role_templates(
+    project_root: Path,
+    *,
+    declared: Mapping[str, Any],
+    log: Any | None = None,
+) -> tuple[list[ProjectRoleTemplate], list[ProjectRoleIssue]]:
+    """Discover project-local role templates — the SECOND role source (#958).
+
+    A project role lives in the consumer project, not in ``agents/``: the
+    template is ``<project_root>/.meta-config/agents/<role>.md`` (or the
+    file named by the declaration's ``template:``) and its dispatch metadata
+    is the ``project-roles:`` block (IC-3). This function only *reads*; it
+    never changes the framework overlay order (``0-external``/``1-generic``/
+    ``2-platform``/``3-project`` stay the order — project roles are a source,
+    not a fourth stage, D1/B1-a).
+
+    Contract (IC-1):
+    - missing ``.meta-config/agents/`` ⇒ ``([], [])``: a no-op, not an error
+      (the framework repository has no such directory; Z6/AC-1);
+    - the scan is flat — one subfolder level is *not* a domain level;
+    - ``_``-prefixed files (``RESERVED_PREFIX``) and ``*-ext.md`` files
+      (``EXT_SUFFIX`` of the extension contract) are not roles;
+    - symlinks are skipped and warned about once per path;
+    - containment is a convention, not a security boundary: a resolved path
+      outside ``project_root`` is a ``path-escape`` issue, never a template;
+    - a one-sided declaration is an issue in both directions
+      (``metadata-missing`` / ``template-missing``) and a frontmatter
+      ``name:`` that contradicts the key is ``name-mismatch`` — no rendering;
+    - ``.claude/3-project/<role>.md`` is never read and is reported as
+      ``legacy-path`` (warning intent) so a user learns it is ineffective.
+
+    Args:
+        project_root: consumer project root (the directory that holds
+            ``.meta-config/project.yaml``).
+        declared: the ``project-roles:`` mapping (IC-3). Taken as-is; the
+            loader/validator own the shape checks that need YAML types.
+        log: optional ``SyncLog``-compatible object for the symlink and
+            legacy warnings.
+
+    Returns:
+        ``(templates, issues)`` — templates sorted by ``rel_source``, issues
+        sorted by ``(kind, role, detail)``. Both empty for a project without
+        project roles.
+
+    Raises:
+        ProjectRoleError: the role directory or a template file cannot be read
+            (fail-closed: an unreadable directory must never look like "this
+            project has no project roles").
+    """
+    root = Path(project_root).resolve()
+    roles_dir = root / PROJECT_ROLES_RELPATH
+    declared_map: dict[str, Any] = dict(declared or {})
+
+    templates: list[ProjectRoleTemplate] = []
+    issues: list[ProjectRoleIssue] = []
+
+    # 1. Declaration side: key grammar. An invalid key is reported and never
+    #    resolved to a file (it cannot become a role identity).
+    valid_declared: dict[str, Any] = {}
+    for key in sorted(declared_map, key=str):
+        if isinstance(key, str) and PROJECT_ROLE_KEY_RE.fullmatch(key):
+            valid_declared[key] = declared_map[key]
+        else:
+            issues.append(
+                ProjectRoleIssue(
+                    kind="invalid-name",
+                    role=key if isinstance(key, str) else None,
+                    detail=(
+                        f"project-roles entry {key!r} does not match "
+                        f"{PROJECT_ROLE_KEY_RE.pattern!r}; expected a lowercase kebab role id"
+                    ),
+                )
+            )
+
+    #: Declared roles whose default file is superseded by ``template:``.
+    overridden: set[str] = set()
+
+    # 2. Directory scan (flat, exclusions, symlink skip).
+    scanned: dict[str, Path] = {}
+    #: Symlinks whose target resolves outside the project root (path-escape).
+    escaped_symlinks: set[str] = set()
+    if roles_dir.exists() and not roles_dir.is_dir():
+        raise ProjectRoleError(
+            f"project role path '{roles_dir}' exists but is not a directory"
+        )
+    if roles_dir.is_dir():
+        try:
+            entries = sorted(roles_dir.iterdir(), key=lambda p: p.name)
+        except OSError as exc:
+            raise ProjectRoleError(
+                f"cannot read project role directory '{roles_dir}': {exc}"
+            ) from exc
+        for entry in entries:
+            if not entry.name.endswith(".md"):
+                continue
+            if entry.name.startswith(RESERVED_PREFIX):
+                continue
+            if entry.stem.endswith(_PROJECT_EXT_SUFFIX):
+                continue
+            rel = _rel_posix(entry, root)
+            if entry.is_symlink():
+                _warn_once(
+                    log,
+                    ("project-role-symlink", rel),
+                    f"project-role: skipped symlinked template '{rel}' "
+                    "(project role templates must be regular files)",
+                )
+                if _contained_path(entry, root) is None:
+                    escaped_symlinks.add(entry.stem)
+                    issues.append(
+                        ProjectRoleIssue(
+                            kind="path-escape",
+                            role=entry.stem,
+                            detail=(
+                                f"project role symlink '{rel}' resolves outside the "
+                                f"project root '{root}'"
+                            ),
+                        )
+                    )
+                continue
+            scanned[entry.stem] = entry
+
+    # 3. Declaration side: resolve each entry to its template.
+    for key, entry in valid_declared.items():
+        options = entry if isinstance(entry, Mapping) else {}
+        override = options.get("template")
+        if override is not None:
+            candidate_rel = str(override)
+            if not _PROJECT_TEMPLATE_RE.fullmatch(candidate_rel):
+                issues.append(
+                    ProjectRoleIssue(
+                        kind="path-escape",
+                        role=key,
+                        detail=(
+                            f"project-roles.{key}.template {candidate_rel!r} is not a "
+                            "project-relative .md path (no absolute path, no '..', "
+                            "no backslash)"
+                        ),
+                    )
+                )
+                overridden.add(key)
+                continue
+            candidate = root / candidate_rel
+            resolved = _contained_path(candidate, root)
+            if resolved is None:
+                issues.append(
+                    ProjectRoleIssue(
+                        kind="path-escape",
+                        role=key,
+                        detail=(
+                            f"project-roles.{key}.template {candidate_rel!r} resolves "
+                            f"outside the project root '{root}'"
+                        ),
+                    )
+                )
+                overridden.add(key)
+                continue
+            overridden.add(key)
+            if not resolved.is_file():
+                issues.append(
+                    ProjectRoleIssue(
+                        kind="template-missing",
+                        role=key,
+                        detail=(
+                            f"project-roles declares '{key}' with template "
+                            f"'{candidate_rel}', but no such file exists under '{root}'"
+                        ),
+                    )
+                )
+                continue
+            scanned.pop(key, None)
+            templates.append(
+                ProjectRoleTemplate(
+                    path=resolved,
+                    role=key,
+                    rel_source=candidate_rel,
+                    declared=True,
+                )
+            )
+            continue
+
+        if key in escaped_symlinks:
+            continue
+        path = scanned.get(key)
+        if path is None:
+            issues.append(
+                ProjectRoleIssue(
+                    kind="template-missing",
+                    role=key,
+                    detail=(
+                        f"project-roles declares '{key}', but "
+                        f"'{PROJECT_ROLES_RELPATH}/{key}.md' (and no template:) exists "
+                        f"under '{root}'"
+                    ),
+                )
+            )
+            continue
+        resolved = _contained_path(path, root)
+        if resolved is None:
+            issues.append(
+                ProjectRoleIssue(
+                    kind="path-escape",
+                    role=key,
+                    detail=(
+                        f"project-role template '{_rel_posix(path, root)}' resolves "
+                        f"outside the project root '{root}'"
+                    ),
+                )
+            )
+            scanned.pop(key, None)
+            continue
+        scanned.pop(key, None)
+        templates.append(
+            ProjectRoleTemplate(
+                path=resolved,
+                role=key,
+                rel_source=_rel_posix(path, root),
+                declared=True,
+            )
+        )
+
+    # 4. Remaining scanned files: undeclared roles (never rendered silently —
+    #    the file is reported and dropped).
+    for stem, path in sorted(scanned.items()):
+        resolved = _contained_path(path, root)
+        if resolved is None:
+            issues.append(
+                ProjectRoleIssue(
+                    kind="path-escape",
+                    role=stem,
+                    detail=(
+                        f"project role template '{_rel_posix(path, root)}' resolves "
+                        f"outside the project root '{root}'"
+                    ),
+                )
+            )
+            continue
+        issues.append(
+            ProjectRoleIssue(
+                kind="metadata-missing",
+                role=stem,
+                detail=(
+                    f"project role template '{_rel_posix(path, root)}' has no "
+                    f"'project-roles.{stem}' entry in .meta-config/project.yaml"
+                ),
+            )
+        )
+
+    # 5. Identity check: the template's ``name:`` must equal the role key,
+    #    otherwise the rendered agent and the routing entry would diverge.
+    kept: list[ProjectRoleTemplate] = []
+    for template in templates:
+        name = _frontmatter_name(template.path)
+        if name is not None and name != template.role:
+            issues.append(
+                ProjectRoleIssue(
+                    kind="name-mismatch",
+                    role=template.role,
+                    detail=(
+                        f"project role template '{template.rel_source}' declares "
+                        f"name: {name!r}, but 'project-roles.{template.role}' is the key"
+                    ),
+                )
+            )
+            continue
+        kept.append(template)
+
+    # 6. Legacy path: the documented-but-unread ``.claude/3-project/<role>.md``.
+    legacy_dir = root / ".claude" / "3-project"
+    legacy_roles = sorted({t.role for t in kept} | set(valid_declared))
+    for role in legacy_roles:
+        legacy = legacy_dir / f"{role}.md"
+        if legacy.is_file():
+            issues.append(
+                ProjectRoleIssue(
+                    kind="legacy-path",
+                    role=role,
+                    detail=(
+                        f"legacy project role file '.claude/3-project/{role}.md' is "
+                        "never read by the sync; declare it as "
+                        f"'.meta-config/agents/{role}.md' plus 'project-roles.{role}'"
+                    ),
+                )
+            )
+
+    kept.sort(key=lambda t: t.rel_source)
+    issues.sort(key=lambda i: (i.kind, i.role or "", i.detail))
+    return kept, issues
+
+
+def _rel_posix(path: Path, root: Path) -> str:
+    """Return ``path`` relative to ``root`` in POSIX form (best effort)."""
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _contained_path(path: Path, root: Path) -> Path | None:
+    """Return the resolved ``path`` when it stays below ``root``, else ``None``.
+
+    Convention, not a security boundary (N11): the check stops accidental
+    traversal and symlinks that point out of the project, not a deliberate
+    actor with file access.
+    """
+    try:
+        resolved = path.resolve()
+    except OSError:  # pragma: no cover - resolve() rarely raises
+        return None
+    try:
+        resolved.relative_to(root)
+    except ValueError:
+        return None
+    return resolved
+
+
+def _frontmatter_name(path: Path) -> str | None:
+    """Read the frontmatter ``name:`` of a template, or ``None`` when absent.
+
+    Deliberately a local minimal reader: importing ``frontmatter`` here would
+    close an import cycle (that module imports this one).
+
+    Raises:
+        ProjectRoleError: the file is unreadable or its frontmatter is not a
+            mapping (fail-closed — an unreadable template is not "no name").
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ProjectRoleError(f"cannot read project role template '{path}': {exc}") from exc
+    if not text.startswith("---"):
+        return None
+    end = text.find("\n---", 3)
+    if end == -1:
+        return None
+    try:
+        data = yaml_safe_load(text[3:end])
+    except Exception as exc:  # noqa: BLE001 - PyYAML error types vary
+        raise ProjectRoleError(f"cannot parse frontmatter of '{path}': {exc}") from exc
+    if not isinstance(data, dict):
+        return None
+    name = data.get("name")
+    return str(name) if name is not None else None
 
 
 # ---------------------------------------------------------------------------
