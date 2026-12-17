@@ -782,13 +782,13 @@ Ordnung, nicht darüber/darunter; Verweis auf ADR 0012.
 **Consumes:** ADR 0012 (S5-T1), `frontmatter.py:636`, `rules.py:396-446`.
 **Depends on:** S5-T1 · **Parallel:** PG-S5-A (mit S5-T3)
 
-- [ ] Step 1: Abschnitt ergänzen (nicht umschreiben); die bestehende Prioritätstabelle bleibt
+- [x] Step 1: Abschnitt ergänzen (nicht umschreiben); die bestehende Prioritätstabelle bleibt
   Zeichen für Zeichen stehen.
-- [ ] Step 2: Klarstellen, dass ein Projekt-Template keinen Framework-Stem belegen darf (D3/B2-a) und
+- [x] Step 2: Klarstellen, dass ein Projekt-Template keinen Framework-Stem belegen darf (D3/B2-a) und
   dass ein `3-project`-Override für **Extensions** weiterhin gilt.
-- [ ] Step 3: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → unverändert grün
+- [x] Step 3: `python3 scripts/doc-index-check.py --index docs/INDEX.md` → unverändert grün
   (`docs/architecture/`-Politik unberührt).
-- [ ] Step 4: Commit `docs: state project roles as a source not a stage`.
+- [x] Step 4: Commit `docs: state project roles as a source not a stage`.
 
 **Acceptance:** AC-17 (eine Ordnung; keine vierte Stufe behauptet).
 

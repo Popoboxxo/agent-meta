@@ -43,6 +43,29 @@ Konsequenzen:
 - Der Bestand bleibt flach — das Verschieben von Rollen in Domänenordner ist
   eine separate Entscheidung (D10).
 
+## Projektrollen sind eine Quelle, keine Stufe
+
+Projektlokale Rollen (#958) kommen aus einer **zweiten Rollen-Quelle** neben der
+Layer-Ordnung: Template unter `.meta-config/agents/<role>.md` (oder `template:`)
+plus `project-roles:`-Eintrag in `.meta-config/project.yaml` (siehe
+[ADR 0012](../adr/0012-project-roles.md), D1/D7). Sie sind **keine** Prioritätsstufe
+über oder unter `0-external`/`1-generic`/`2-platform`/`3-project`; die oben
+stehende Override-Priorität bleibt wörtlich unverändert, und `0-external` bleibt
+eine eigenständige Rollen-Quelle („added to"), keine Override-Stufe (B1-a;
+`scripts/lib/frontmatter.py:636`, `scripts/lib/rules.py:396-446`,
+`docs/architecture/01-layer-model.md:11,32`).
+
+- **Kein Framework-Stem-Override (D3/B2-a):** Ein Projekt-Template mit demselben
+  Stem wie eine Framework-Rolle ist ein ERROR und wird nicht gerendert
+  (`project-role.stem-collision`; globale Stem-Eindeutigkeit nach ADR 0009 D2/D7).
+- **`3-project` bleibt unverändert:** `<rolle>.md` überschreibt weiterhin eine
+  Framework-Rolle, `<rolle>-ext.md` bleibt die additive Extension; ein
+  `3-project`-Extension-Override gilt unverändert (D1/D3).
+- **Layer-Label:** Eine Projektrolle erscheint in `AGENT_TABLE` mit Layer
+  `project`, nicht mit dem Elternordner `.meta-config`.
+- **Kein neues Top-Level-Layer:** `3.5-family`, `2.5-subplatform` oder `4-…`
+  bleiben ausgeschlossen (ADR 0009 D12, D1/N3).
+
 ## Rules — Auto-loaded in alle Agenten
 
 ```mermaid
