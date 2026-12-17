@@ -524,7 +524,7 @@ Skip, `log.error`).
   `rule_channels`-Capabilities (`scripts/lib/rule_channels.py:1-73`).
 **Depends on:** S2-T2 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_project_rules_no_regression.py` schreiben (fail): (a) Projekt mit
+- [x] Step 1: `tests/test_family_project_rules_no_regression.py` schreiben (fail): (a) Projekt mit
   `rules:`-Deklaration und Familie aktiv: `collect_rule_sources`-Reihenfolge ist
   `0-external`, `1-generic`, `2-platform`, `3-project`, dann Family; `sync_project_rules` schreibt
   `.claude/3-project/rules/<name>.md` und Managed-Index unverändert; (b) Provider-Fixture mit
@@ -533,14 +533,14 @@ Skip, `log.error`).
   `scripts/lib/family.py`, `scripts/lib/family_contracts.py`,
   `scripts/lib/consistency/family.py` und im Family-Slot von `rules.py`; (d) Spy: genau ein
   `git rev-parse HEAD` je Checkout, kein `git clone`/`git fetch`.
-- [ ] Step 2: `log=log` an die internen Aufrufer in `rules.py` durchreichen, wo vorhanden; bei
+- [x] Step 2: `log=log` an die internen Aufrufer in `rules.py` durchreichen, wo vorhanden; bei
   `sync_rules`/Skill-Channel-Writer verifizieren, dass `layer == "family"` ohne Sonderpfad durch die
   bestehenden Writer läuft; Provider-Literale nicht einführen.
-- [ ] Step 3: pytest `tests/test_family_project_rules_no_regression.py
+- [x] Step 3: pytest `tests/test_family_project_rules_no_regression.py
   tests/test_project_rules_artifact.py tests/test_project_rules_channels.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/consistency-check.py` → keine
   neuen Provider-Literal-Findings.
-- [ ] Step 4: Commit `test: pin family rules channel distribution and project rule isolation`.
+- [x] Step 4: Commit `test: pin family rules channel distribution and project rule isolation`.
 
 **Acceptance:** AC-11 (Skills-Channel, kein hartes `.claude/rules/`), AC-21 (project-owned Kanal
 unverändert, Family nach `3-project`), AC-23 (Git-Aufrufe, kein Provider-Literal).

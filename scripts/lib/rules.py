@@ -1779,7 +1779,7 @@ def render_skill_channel_bodies(
     bodies: dict[str, str] = {}
     for source in collect_rule_sources(
             agent_meta_root, config.get("platforms", []), config=config,
-            project_root=project_root):
+            project_root=project_root, log=log):
         rule_stem = Path(source.output_name).stem
         opts = options.get(rule_stem, {})
         body = _render_one_skill_body(
@@ -1939,7 +1939,7 @@ def sync_embedded_rule_files(
 
     sources = collect_rule_sources(
         agent_meta_root, config.get("platforms", []), config=config,
-        project_root=project_root,
+        project_root=project_root, log=log,
     )
     if not sources:
         return
@@ -2087,6 +2087,7 @@ def _prepare_rules_sync(
     platforms = config.get("platforms", [])
     sources = collect_rule_sources(
         agent_meta_root, platforms, config=config, project_root=project_root,
+        log=log,
     )
     if not sources:
         return None
