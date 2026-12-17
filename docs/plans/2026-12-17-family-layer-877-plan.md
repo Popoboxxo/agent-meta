@@ -715,17 +715,17 @@ AC-17 (`--check` Exit 1/0), AC-18 (Byte-Idempotenz).
   `_run_consistency_checks` (`cli_commands.py:165-208`), `--check`-Exit (`:2841-2858`).
 **Depends on:** S5-T1 · **Parallel:** —
 
-- [ ] Step 1: Tests an `tests/test_family_validation.py` anhängen (fail): `run_checks(root,
+- [x] Step 1: Tests an `tests/test_family_validation.py` anhängen (fail): `run_checks(root,
   project_root=project_root, config=config)` enthält Family-Findings; `run_checks(root,
   project_root=None, config=None)` enthält keine; `--validate`-äquivalenter Report druckt
   Family-IDs, ERROR-Finding erhöht den Exit auf 1, WARN/INFO lassen Exit 0; normaler Sync-Tail mit
   `family.rule-collision` in `log.errors` beendet mit Exit 1.
-- [ ] Step 2: `scripts/consistency-check.py` verdrahten (Import + Guard-Aufruf); in
+- [x] Step 2: `scripts/consistency-check.py` verdrahten (Import + Guard-Aufruf); in
   `scripts/lib/cli_commands.py` den Family-Kollisions-Exit im Sync-Tail implementieren (Kommentar auf
   IC-8/AC-10 verweisen; `--check` bleibt über `log.errors` gedeckt).
-- [ ] Step 3: pytest `tests/test_family_validation.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün;
+- [x] Step 3: pytest `tests/test_family_validation.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün;
   `python3 scripts/sync.py --validate` → rc 0; `python3 scripts/consistency-check.py` → rc 0.
-- [ ] Step 4: Commit `feat: wire family consistency checks into validate and sync exit`.
+- [x] Step 4: Commit `feat: wire family consistency checks into validate and sync exit`.
 
 **Acceptance:** AC-10 (Kollision Exit 1), AC-20 (`--validate`-Report, Exit-Semantik), AC-24
 (Report nennt Datei/Deklaration).

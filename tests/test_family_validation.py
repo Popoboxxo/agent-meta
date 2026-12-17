@@ -11,6 +11,8 @@ Run: python3 -m pytest tests/test_family_validation.py -q --basetemp=/var/tmp/ag
 from __future__ import annotations
 
 import hashlib
+import importlib.util
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -31,6 +33,7 @@ PROV = f"ha-gauge@{CANON}@{PIN}"
 CHECKOUT = "external/ha-gauge-canon"
 ROSTER_REL = f"{CHECKOUT}/family.yaml"
 PROJECT_CONFIG_REL = ".meta-config/project.yaml"
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 
 EXPECTED_IDS = {
     "family.invalid-config",
@@ -617,3 +620,163 @@ def test_check_family_includes_provenance_findings(tmp_path, monkeypatch):
     matching = _by_check(findings, "family.provenance-missing")
     assert len(matching) == 1
     assert matching[0].severity == Severity.ERROR
+
+
+# --- wiring into consistency-check.py, _run_consistency_checks and sync tail ---
+
+
+def _minimal_framework_root(tmp_path: Path) -> Path:
+    """Copy a tiny error-free framework tree so the runner has no ERROR noise."""
+    framework = tmp_path / "framework"
+    (framework / "scripts").mkdir(parents=True, exist_ok=True)
+    shutil.copy(
+        _REPO_ROOT / "scripts" / "consistency-check.py",
+        framework / "scripts" / "consistency-check.py",
+    )
+    shutil.copytree(_REPO_ROOT / "config", framework / "config")
+    shutil.copytree(
+        _REPO_ROOT / "hooks" / "1-generic", framework / "hooks" / "1-generic",
+    )
+    for rel in (
+        "rules/1-generic/a2a-delegation-gates.md",
+        "agents/1-generic/orchestrator.md",
+    ):
+        target = framework / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(_REPO_ROOT / rel, target)
+    return framework
+
+
+def _load_framework_runner(framework_root: Path, module_name: str):
+    path = framework_root / "scripts" / "consistency-check.py"
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_run_checks_includes_family_findings_only_with_project_context(
+    tmp_path,
+):
+    framework_root = _minimal_framework_root(tmp_path)
+    module = _load_framework_runner(framework_root, "family_wiring_runner")
+    project_root = tmp_path / "member"
+    project_root.mkdir()
+
+    with_project = module.run_checks(
+        framework_root, project_root=project_root, config=_config(),
+    )
+    without_project = module.run_checks(
+        framework_root, project_root=None, config=None,
+    )
+
+    assert len(_by_check(with_project, "family.checkout-missing")) == 1
+    assert [
+        finding for finding in without_project
+        if finding.check.startswith("family.")
+    ] == []
+
+
+def test_validate_consistency_report_prints_family_error_id_and_returns_one(
+    tmp_path, capsys,
+):
+    import lib.cli_commands as cli_commands
+
+    framework_root = _minimal_framework_root(tmp_path)
+    project_root = tmp_path / "member"
+    project_root.mkdir()
+
+    errors = cli_commands._run_consistency_checks(
+        framework_root, project_root=project_root, config=_config(),
+    )
+
+    output = capsys.readouterr().out
+    assert "family.checkout-missing" in output
+    assert "family.checkout-invalid" not in output
+    assert errors == 1
+
+
+def test_validate_consistency_report_keeps_warn_and_info_at_exit_zero(
+    tmp_path, monkeypatch, capsys,
+):
+    import lib.cli_commands as cli_commands
+    import lib.family as family_mod
+
+    framework_root = _minimal_framework_root(tmp_path)
+    _agent_meta_root, project_root = _project(tmp_path)
+    canon_root = _canon_root(project_root)
+    _roster(canon_root, members="[other-member]")
+    _write(
+        canon_root / "snippets" / "entity-naming.md",
+        "---\nsnippet: entity-naming\n---\n\nUse entity_id.\n",
+    )
+    monkeypatch.setattr(family_mod, "checkout_commit", lambda _root: PIN)
+
+    errors = cli_commands._run_consistency_checks(
+        framework_root, project_root=project_root, config=_config(),
+    )
+
+    output = capsys.readouterr().out
+    assert "family.roster-mismatch" in output
+    assert "family.snippet-unused" in output
+    assert errors == 0
+
+
+def _tail_ctx(tmp_path, log, project_root):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        args=SimpleNamespace(
+            dry_run=True, viz_mode="off", viz=False, check=False,
+            fail_on_p0=False, admin=False, config="test.yaml",
+        ),
+        log=log,
+        agent_meta_root=tmp_path / "framework",
+        project_root=project_root,
+        config={},
+        viz_cfg={},
+        platforms=[],
+        source_version="test",
+        mode="sync",
+    )
+
+
+def test_normal_sync_tail_exits_one_on_family_rule_collision(
+    tmp_path, monkeypatch, capsys,
+):
+    from lib import cli_commands
+    from lib.log import SyncLog
+
+    monkeypatch.setattr("lib.env.generate_env_scripts", lambda *a, **k: {})
+    project_root = tmp_path / "member"
+    project_root.mkdir()
+    log = SyncLog()
+    log.error(
+        "ha-gauge-entity-naming.md",
+        "family.rule-collision: ha-gauge-entity-naming.md from "
+        "/canon/rules/entity-naming.md collides with existing 1-generic rule",
+    )
+
+    with pytest.raises(SystemExit) as excinfo:
+        cli_commands._run_common_tail(_tail_ctx(tmp_path, log, project_root))
+
+    assert excinfo.value.code == 1
+    assert "family rule collision" in capsys.readouterr().err
+
+
+def test_normal_sync_tail_keeps_other_errors_report_only(
+    tmp_path, monkeypatch, capsys,
+):
+    from lib import cli_commands
+    from lib.log import SyncLog
+
+    monkeypatch.setattr("lib.env.generate_env_scripts", lambda *a, **k: {})
+    project_root = tmp_path / "member"
+    project_root.mkdir()
+    log = SyncLog()
+    log.error("other-rule.md", "some other error")
+
+    cli_commands._run_common_tail(_tail_ctx(tmp_path, log, project_root))
+
+    assert "family rule collision" not in capsys.readouterr().err
