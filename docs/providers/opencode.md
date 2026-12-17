@@ -386,9 +386,10 @@ registriert über `async setup(ctx, decide = decidePermission)` genau einen Hook
   behandelt, nicht als Exception (mit `STRICT=false` liefert der Kernel vor jeder
   Policy-Prüfung `allow`).
 - **#1256-Entscheidungs-Kernel:** der enforce-Zweig trägt einen Kernel statt eines
-  Null-Seams: `normalizeEvent` → `classify` → `allow` | `deny` | `ask` | `abstain`.
-  `deny` und `ask` mutieren das Event (`effect`/`message`); `allow` und `abstain`
-  mutieren nicht.
+  Null-Seams: `normalizeEvent` → `classify` → `allow` | `deny` | `abstain`.
+  `deny` mutiert das Event (`effect`/`message`); `allow` und `abstain` mutieren nicht.
+  `applyDecision`/`decidePermission` akzeptieren `ask` weiterhin für injizierte Decider
+  (Kompatibilität), der eingebaute Kernel emittiert jedoch nie `ask`.
 - **STRICT-gated:** `STRICT=true` ist der gebackene Default (seit P6). Mit `STRICT=false`
   (nur noch Test-/Legacy-Variante) liefert der Kernel vor jeder Policy `allow` und das
   Plugin verweigert **nie**.
@@ -396,11 +397,24 @@ registriert über `async setup(ctx, decide = decidePermission)` genau einen Hook
   `config/role-defaults.yaml`, ohne die Einstiegspunkt-Rolle (`routing.addressability:
   excluded` → `orchestrator`). Konsultiert wird sie vom Kernel gegen `event.agent`,
   **nicht** vom Wrapper — der Wrapper hat keine Policy und darf keine raten.
+- **Normalisierung:** explizite `action` und der Tool-only-Fallback laufen beide durch
+  dieselbe case-insensitive Alias-Tabelle `ACTION_BY_TOOL` (inkl. `write`/`edit`/`patch`/
+  `multiedit`/`apply_patch` → `edit`, `bash`/`shell` → `shell`, `task`/`subagent` →
+  `subagent`, read-only Tools inkl. `todoread`/`lsp`), mit Own-Property-Lookup
+  (`constructor`/`__proto__` bleiben sie selbst); unbekannte explizite Aktionen und
+  unbekannte Tools bleiben kleingeschrieben sie selbst — ein Tool-only-Event hinterlässt
+  nie eine leere `action`.
 - **Klassifikation (bei `STRICT=true`):** `edit`/Shell von einem nicht-delegierten
   Agenten → `deny`; Subagent-Aktion → `allow` (unabhängig von der Allowlist); Agent auf
-  der Allowlist → `allow`; unbekannte Aktion → `ask`; missgebildetes Event (fehlend
-  `agent`/`action`) → `deny` (fail-closed). Mit `STRICT=false` liefert der Kernel
-  vorher `allow`.
+  der Allowlist → `allow`; read-only-Aktionen (`read`, `glob`, `grep`, `list`,
+  `webfetch`, `websearch`, `question`, `todowrite`, `todoread`, `skill`, `lsp`) → `allow`
+  (auch für den Einstiegspunkt); jede andere wohlgeformte unklassifizierte Aktion →
+  **`allow`** (Default-Fallback; der frühere `ask`-Default ist entfernt); missgebildetes
+  Event (fehlend `agent` oder fehlend `action` ohne `tool`) → `deny` (fail-closed). Mit
+  `STRICT=false` liefert der Kernel vorher `allow`.
+- **MODE/STRICT bleiben `enforce`/`true`:** die Entfernung des `ask`-Defaults verlangt
+  kein Abschalten der Durchsetzung — `deny` für `edit`/`shell`, Malformed-fail-closed
+  und die Allowlist-Provenienz bleiben CRITICAL-GATE-Schutz.
 - **Statisches Deny ist final:** ein `permissions[]`-`deny` blockt bereits, der Kernel
   liefert `abstain` (siehe oben) — kein doppelter Block.
 
@@ -438,7 +452,7 @@ Die Matrix P1-P7 steht auf #1256 (gepostet 2026-12-09):
 | P1 | Main-Chat-`edit` verweigert, Datei unverändert |
 | P2 | Main-Chat-Shell-Write verweigert |
 | P3 | Allowlist-Kind, Aktion `edit` → `allow` (`subagent` wäre ohnehin `allow`, unabhängig von der Allowlist) |
-| P4 | Kind ohne Allowlist-Eintrag, Aktion `edit`/`shell` → `deny`; unbekannte Aktion → `ask` (`subagent` → `allow`) |
+| P4 | Kind ohne Allowlist-Eintrag, Aktion `edit`/`shell` → `deny`; unbekannte Aktion → `allow` (Default-Fallback; der frühere `ask`-Zweig ist entfernt; die P4-Probe vom 2026-12-16 prüfte damals noch eine unbekannte Aktion mit `ask`) (`subagent` → `allow`) |
 | P5 | P5a missgebildetes Event → `deny` (fail-closed); P5b werfender Decider → fail-open, Hook resolviert (Q7) — ein Throw im Hook kann zur Laufzeit HTTP 500 blocken, aber ohne Grund |
 | P6 | Deny-Pfad + `permissions[]`: genau ein Deny, genau eine Log-Zeile |
 | P7 | Kind-Session trägt korrekten `sessionID`/`agent` |

@@ -21,14 +21,24 @@
 // fallback (P6b proved it is final: one deny, no double block).
 //
 // Policy summary:
+//   - enforce + STRICT stay baked (`MODE="enforce"`, `STRICT=true`): removing
+//     the ask default does not require disabling enforcement, because deny for
+//     edit/shell, malformed fail-closed and the allowlist provenance remain
+//     CRITICAL-GATE protections
 //   - when STRICT, fail-closed on a malformed event (missing/empty agent or
-//     action): deny (P5); with STRICT=false classify returns allow first
+//     action after tool normalization): deny (P5); with STRICT=false classify
+//     returns allow first
 //   - a statically configured `permissions[]` deny is final: the hook would not
 //     even run, and if it does the plugin abstains instead of double-blocking (P6)
 //   - the allowlist holds delegated roles only; the entry-point role is not
 //     delegated, so allowlisting it would exempt the Main Chat
-//   - the permission hook never throws: deny/ask are data, and a broken
-//     injected decider fails open (Q7)
+//   - read-only actions (READ_ONLY_ACTIONS: read, glob, grep, list, webfetch,
+//     websearch, question, todowrite, todoread, skill, lsp) are allowed, and
+//     every other well-formed unclassified action defaults to allow too
+//   - edit/shell remain deny for non-allowlisted agents; the former `ask`
+//     fallback is removed, so the gate default never emits `ask`
+//   - the permission hook never throws: deny is data, and a broken injected
+//     decider fails open (Q7)
 //
 // Read contract (proven by P6, 2026-12-16, opencode v2.5.1): the runtime reads
 // the MUTATED event in place; a pure return object without mutation is ignored.
@@ -45,25 +55,78 @@ export const AGENT_ALLOWLIST = {{RUNTIME_GATE_PLUGIN_AGENT_ALLOWLIST}};
 
 const MARKER = "[agent-meta runtime-gate]";
 
-// Tool name -> permission action, used only when the event carries no
-// explicit `action` (spike Q2/Q3 event shape).
+// Canonical action name -> permission action, used for BOTH an explicit
+// `event.action` and the tool-only fallback (spike Q2/Q3 event shape). Lookups
+// are case-insensitive; write/shell aliases map to their deny-classified
+// action, read-only tool names to their canonical lowercase action, and
+// unknown names fall back to their lowercased name. Lookups use
+// Object.prototype.hasOwnProperty so prototype keys like "constructor" or
+// "__proto__" resolve to themselves instead of inherited members.
 const ACTION_BY_TOOL = {
   write: "edit",
   edit: "edit",
   patch: "edit",
   multiedit: "edit",
+  apply_patch: "edit",
   bash: "shell",
   shell: "shell",
   task: "subagent",
   subagent: "subagent",
+  read: "read",
+  glob: "glob",
+  grep: "grep",
+  list: "list",
+  webfetch: "webfetch",
+  websearch: "websearch",
+  question: "question",
+  todowrite: "todowrite",
+  todoread: "todoread",
+  skill: "skill",
+  lsp: "lsp",
 };
+
+// Canonical lowercase read-only actions of the OpenCode v2 read-only tool
+// family: they never mutate files or run shell commands and are allowed for
+// every agent (including the entry point). The default allow below covers
+// unclassified well-formed actions as well; this list documents the known
+// read-only family.
+const READ_ONLY_ACTIONS = [
+  "read",
+  "glob",
+  "grep",
+  "list",
+  "webfetch",
+  "websearch",
+  "question",
+  "todowrite",
+  "todoread",
+  "skill",
+  "lsp",
+];
+
+/**
+ * Canonicalize an action or tool name through ACTION_BY_TOOL with an
+ * own-property lookup (prototype-safe: "constructor"/"__proto__" resolve to
+ * themselves, never to inherited members). Unknown names stay lowercased.
+ */
+function canonicalAction(name) {
+  const key = typeof name === "string" ? name.trim().toLowerCase() : "";
+  if (!key) return "";
+  return Object.prototype.hasOwnProperty.call(ACTION_BY_TOOL, key)
+    ? ACTION_BY_TOOL[key]
+    : key;
+}
 
 /**
  * Normalize a provider event into the kernel's stable shape.
  *
  * Never throws: a non-object input yields an all-empty object. `source`
- * defaults to "permission" but an explicit `event.source` wins. `action`
- * falls back to the tool-name mapping when absent.
+ * defaults to "permission" but an explicit `event.source` wins. An explicit
+ * `action` is canonicalized through ACTION_BY_TOOL (so aliases like `write`,
+ * `apply_patch`, `bash`, `task` and uppercase variants map to their canonical
+ * action, unknown actions stay lowercased). When it is absent (or whitespace)
+ * and a `tool` is present, `action` falls back to the same canonical mapping
+ * on the tool name, or the lowercased tool name itself for unknown tools.
  */
 export function normalizeEvent(event, source = "permission") {
   const empty = {
@@ -76,11 +139,12 @@ export function normalizeEvent(event, source = "permission") {
     tool: "",
   };
   if (!event || typeof event !== "object") return empty;
-  const tool = typeof event.tool === "string" ? event.tool : "";
-  const action =
-    typeof event.action === "string" && event.action
-      ? event.action
-      : ACTION_BY_TOOL[tool] || "";
+  const tool = typeof event.tool === "string" ? event.tool.trim() : "";
+  const rawAction = typeof event.action === "string" ? event.action.trim() : "";
+  let action = rawAction ? canonicalAction(rawAction) : "";
+  if (!action && tool) {
+    action = canonicalAction(tool);
+  }
   return {
     source:
       typeof event.source === "string" && event.source ? event.source : source,
@@ -94,12 +158,13 @@ export function normalizeEvent(event, source = "permission") {
 }
 
 /**
- * Classify a normalized event: "allow" | "deny" | "ask" | "abstain".
+ * Classify a normalized event: "allow" | "deny" | "abstain".
  *
  * STRICT false keeps the gate inert. STRICT true applies the policy:
  * malformed -> deny (fail-closed, P5); a static deny -> abstain (P6);
  * subagent delegation -> allow; allowlisted agent -> allow; edit/shell ->
- * deny; anything else well-formed -> ask.
+ * deny; read-only action -> allow; every other well-formed action defaults
+ * to allow (the former ask fallback is removed).
  */
 export function classify(norm) {
   if (!STRICT) return "allow";
@@ -115,7 +180,8 @@ export function classify(norm) {
     return "allow";
   }
   if (action === "edit" || action === "shell") return "deny";
-  return "ask";
+  if (READ_ONLY_ACTIONS.includes(action)) return "allow";
+  return "allow";
 }
 
 /** Human-readable reason naming the agent and action of a normalized event. */
@@ -134,8 +200,9 @@ export function reasonFor(norm) {
 /**
  * Apply a decision to the permission event as data, never as an exception
  * (#1423). Only "deny" and "ask" mutate (`effect` + `message`); "allow" and
- * "abstain" leave the event untouched. A non-object or frozen/hostile event
- * is returned unchanged (fail-open, decision Q7).
+ * "abstain" leave the event untouched. The built-in classify() never emits
+ * "ask", but the mutator keeps handling it for injected deciders. A non-object
+ * or frozen/hostile event is returned unchanged (fail-open, decision Q7).
  */
 export function applyDecision(event, decision, reason) {
   if (!event || typeof event !== "object") return event;
@@ -160,9 +227,10 @@ export function denyPermission(event, reason) {
 
 /**
  * Default decider: normalize -> classify. Returns `{ effect, reason }` for a
- * deny/ask verdict, `null` otherwise ("no opinion"). Exported so the node
- * test can call it directly; `setup` takes its decider as a parameter because
- * an ESM named export cannot be monkeypatched.
+ * deny verdict (injected deciders may still return ask), `null` otherwise
+ * ("no opinion"). Exported so the node test can call it directly; `setup`
+ * takes its decider as a parameter because an ESM named export cannot be
+ * monkeypatched.
  */
 export function decidePermission(event) {
   const norm = normalizeEvent(event);

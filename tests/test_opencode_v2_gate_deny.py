@@ -321,11 +321,38 @@ await evaluateFrom(await hooksFor(strictPlugin, () => "reason"))(stringEvent);
 out.stringVerdictEffect = stringEvent.effect;
 out.stringVerdictMessage = stringEvent.message;
 
-// ask decision through the hook -> effect ask + marker message
-const askEvent = { agent: "orchestrator", action: "custom" };
-await strictEvaluate(askEvent);
-out.askEffect = askEvent.effect;
-out.askMessage = askEvent.message;
+// unclassified action -> default allow, event untouched; gate emits no ask
+const unknownAction = { agent: "orchestrator", action: "custom" };
+await strictEvaluate(unknownAction);
+out.unknownActionEffect = unknownAction.effect ?? null;
+out.unknownActionUnmutated =
+  unknownAction.effect === undefined && unknownAction.message === undefined &&
+  Object.keys(unknownAction).sort().join(",") === "action,agent";
+out.unknownActionDecision = strict.decidePermission({
+  agent: "orchestrator",
+  action: "custom",
+});
+
+// unknown tool-only event -> lowercased tool action, allow untouched
+const unknownTool = { agent: "rogue", tool: "FancyNewTool" };
+await strictEvaluate(unknownTool);
+out.unknownToolEffect = unknownTool.effect ?? null;
+out.unknownToolUnmutated =
+  unknownTool.effect === undefined && unknownTool.message === undefined &&
+  Object.keys(unknownTool).sort().join(",") === "agent,tool";
+out.unknownToolNormalized = strict.normalizeEvent({
+  agent: "orchestrator",
+  tool: "FancyNewTool",
+}).action;
+
+// injected decider returning ask stays compatible (built-in never emits ask)
+const injectedAskEvent = { agent: "orchestrator", action: "edit" };
+const injectedAskEvaluate = evaluateFrom(
+  await hooksFor(strictPlugin, () => ({ effect: "ask", reason: "injected ask" }))
+);
+await injectedAskEvaluate(injectedAskEvent);
+out.injectedAskEffect = injectedAskEvent.effect;
+out.injectedAskMessage = injectedAskEvent.message;
 
 // throwing injected decider -> the hook resolves, never rejects
 const throwEvent = { agent: "orchestrator", action: "edit" };
@@ -349,6 +376,165 @@ out.decideMalformed = strict.decidePermission({});
 out.observeDecideAbstains = observe.decidePermission({}) === null;
 out.denyPassthroughNull = strict.denyPermission(null, "x") === null;
 out.denyPassthroughString = strict.denyPermission("nope", "x") === "nope";
+
+// read-only action family: allow for entry-point and non-allowlisted agents,
+// in both explicit-action and tool-only normalize forms, with no mutation.
+const readOnlyActions = [
+  "read", "glob", "grep", "list", "webfetch",
+  "websearch", "question", "todowrite", "todoread", "skill", "lsp",
+];
+out.readOnlyEffects = {};
+out.readOnlyToolEffects = {};
+out.readOnlyToolNormalized = {};
+out.readOnlyUnmutated = {};
+out.readOnlyToolUnmutated = {};
+out.readOnlyClassify = {};
+for (const action of readOnlyActions) {
+  out.readOnlyToolNormalized[action] = strict.normalizeEvent({
+    agent: "orchestrator",
+    tool: action,
+  }).action;
+  out.readOnlyClassify[action] = strict.classify({
+    agent: "orchestrator",
+    action,
+  });
+  for (const agent of ["orchestrator", "rogue"]) {
+    out.readOnlyEffects[agent] ??= {};
+    out.readOnlyToolEffects[agent] ??= {};
+    out.readOnlyUnmutated[agent] ??= {};
+    out.readOnlyToolUnmutated[agent] ??= {};
+    const byAction = { agent, action };
+    await strictEvaluate(byAction);
+    out.readOnlyEffects[agent][action] = byAction.effect ?? null;
+    out.readOnlyUnmutated[agent][action] =
+      byAction.effect === undefined && byAction.message === undefined &&
+      Object.keys(byAction).sort().join(",") === "action,agent";
+    const byTool = { agent, tool: action };
+    await strictEvaluate(byTool);
+    out.readOnlyToolEffects[agent][action] = byTool.effect ?? null;
+    out.readOnlyToolUnmutated[agent][action] =
+      byTool.effect === undefined && byTool.message === undefined &&
+      Object.keys(byTool).sort().join(",") === "agent,tool";
+  }
+}
+
+// explicit deny branches stay unchanged; tool-only write/shell aliases deny
+out.classifyEdit = strict.classify({ agent: "orchestrator", action: "edit" });
+out.classifyShell = strict.classify({ agent: "orchestrator", action: "shell" });
+out.classifyUnknown = strict.classify({ agent: "orchestrator", action: "custom" });
+out.classifyAllowlistedEdit = strict.classify({ agent: "developer", action: "edit" });
+out.classifyMalformedNoAgent = strict.classify({ action: "grep" });
+out.classifyMalformedNoAction = strict.classify({ agent: "orchestrator" });
+out.classifyStaticDeny = strict.classify({
+  agent: "orchestrator",
+  action: "grep",
+  effect: "deny",
+});
+
+// tool-only write/shell deny for entry-point and rogue, case-insensitive
+out.denyToolEffects = {};
+out.denyToolNormalized = {};
+for (const tool of ["write", "edit", "bash", "shell", "apply_patch", "Write", "Bash", "APPLY_PATCH"]) {
+  for (const agent of ["orchestrator", "rogue"]) {
+    out.denyToolEffects[agent] ??= {};
+    const ev = { agent, tool };
+    await strictEvaluate(ev);
+    out.denyToolEffects[agent][tool] = ev.effect ?? null;
+  }
+  out.denyToolNormalized[tool] = strict.normalizeEvent({ agent: "orchestrator", tool }).action;
+}
+
+// explicit action is canonicalized to lowercase for deny safety
+const upperEdit = { agent: "orchestrator", action: "EDIT" };
+await strictEvaluate(upperEdit);
+out.upperEditEffect = upperEdit.effect;
+out.upperEditNormalized = strict.normalizeEvent(upperEdit).action;
+const upperShell = { agent: "orchestrator", action: "Shell" };
+await strictEvaluate(upperShell);
+out.upperShellEffect = upperShell.effect;
+out.upperShellNormalized = strict.normalizeEvent(upperShell).action;
+out.classifyUpperGrep = strict.classify({ agent: "orchestrator", action: "GREP" });
+const upperGrep = { agent: "rogue", action: "GREP" };
+await strictEvaluate(upperGrep);
+out.upperGrepUnmutated =
+  upperGrep.effect === undefined && upperGrep.message === undefined &&
+  Object.keys(upperGrep).sort().join(",") === "action,agent";
+
+// malformed tool-only event (no agent) is still fail-closed
+out.malformedToolOnlyNoAgent = strict.classify(
+  strict.normalizeEvent({ tool: "read" })
+);
+
+// explicit action aliases canonicalize through ACTION_BY_TOOL (not merely
+// lowercased): write-family -> edit, bash/shell -> shell -> deny; task/subagent
+// -> subagent -> allow; case variants follow; unknown explicit action stays
+// lowercased as itself -> allow; prototype keys resolve to themselves.
+out.explicitAliasEffects = {};
+out.explicitAliasNormalized = {};
+const explicitDenyAliases = [
+  "bash", "write", "edit", "patch", "apply_patch", "multiedit",
+  "BASH", "Write", "PATCH", "Apply_Patch", "MultiEdit",
+];
+for (const action of explicitDenyAliases) {
+  out.explicitAliasEffects[action] = {};
+  for (const agent of ["orchestrator", "rogue"]) {
+    const ev = { agent, action };
+    await strictEvaluate(ev);
+    out.explicitAliasEffects[action][agent] = ev.effect ?? null;
+  }
+  out.explicitAliasNormalized[action] = strict.normalizeEvent({
+    agent: "orchestrator",
+    action,
+  }).action;
+}
+out.explicitAllowAliases = {};
+for (const action of ["task", "subagent", "Task", "SUBAGENT"]) {
+  out.explicitAllowAliases[action] = {};
+  for (const agent of ["orchestrator", "rogue"]) {
+    const ev = { agent, action };
+    await strictEvaluate(ev);
+    out.explicitAllowAliases[action][agent] = ev.effect ?? null;
+  }
+}
+out.explicitUnknown = {
+  orchestrator: {},
+  rogue: {},
+  normalized: {},
+  unmutated: {},
+};
+for (const action of ["custom", "constructor", "__proto__", "toString"]) {
+  const key = `action:${action}`;
+  out.explicitUnknown.normalized[key] = strict.normalizeEvent({
+    agent: "orchestrator",
+    action,
+  }).action;
+  out.explicitUnknown.unmutated[key] = {};
+  for (const agent of ["orchestrator", "rogue"]) {
+    const ev = { agent, action };
+    await strictEvaluate(ev);
+    out.explicitUnknown[agent][key] = ev.effect ?? null;
+    out.explicitUnknown.unmutated[key][agent] =
+      ev.effect === undefined && ev.message === undefined &&
+      Object.keys(ev).sort().join(",") === "action,agent";
+  }
+}
+out.toolOnlyPrototype = {};
+for (const tool of ["constructor", "__proto__", "FancyNewTool"]) {
+  const key = `tool:${tool}`;
+  out.toolOnlyPrototype[key] = {};
+  out.toolOnlyPrototype[key].normalized = strict.normalizeEvent({
+    agent: "orchestrator",
+    tool,
+  }).action;
+  for (const agent of ["orchestrator", "rogue"]) {
+    const ev = { agent, tool };
+    await strictEvaluate(ev);
+    out.toolOnlyPrototype[key][agent] = ev.effect ?? null;
+    out.toolOnlyPrototype[key][agent + "Unmutated"] =
+      ev.effect === undefined && ev.message === undefined &&
+      Object.keys(ev).sort().join(",") === "agent,tool";
+  }
+}
 
 console.log(JSON.stringify(out));
 """
@@ -416,9 +602,9 @@ def test_runtime_deny_contract_executed(tmp_path):
     assert result["stringVerdictEffect"] == "deny"
     assert result["stringVerdictMessage"].startswith("[agent-meta runtime-gate] ")
 
-    # ask is expressed as data
-    assert result["askEffect"] == "ask"
-    assert result["askMessage"].startswith("[agent-meta runtime-gate] ")
+    # injected decider returning ask stays compatible (built-in never emits ask)
+    assert result["injectedAskEffect"] == "ask"
+    assert result["injectedAskMessage"].startswith("[agent-meta runtime-gate] ")
 
     # a throwing decider fails open (Q7): never rejects
     assert result["throwingDeciderRejected"] is False
@@ -440,3 +626,81 @@ def test_runtime_deny_contract_executed(tmp_path):
     assert result["observeDecideAbstains"] is True
     assert result["denyPassthroughNull"] is True
     assert result["denyPassthroughString"] is True
+
+    # read-only family: allow for entry point and non-allowlisted agent in
+    # action and tool-only forms, event untouched (no ask).
+    read_only_actions = (
+        "read", "glob", "grep", "list", "webfetch",
+        "websearch", "question", "todowrite", "todoread", "skill", "lsp",
+    )
+    for action in read_only_actions:
+        assert result["readOnlyClassify"][action] == "allow"
+        assert result["readOnlyToolNormalized"][action] == action
+        for agent in ("orchestrator", "rogue"):
+            assert result["readOnlyEffects"][agent][action] is None
+            assert result["readOnlyToolEffects"][agent][action] is None
+            assert result["readOnlyUnmutated"][agent][action] is True
+            assert result["readOnlyToolUnmutated"][agent][action] is True
+
+    # edit/shell deny unchanged, allowlist/subagent/malformed/static unchanged.
+    assert result["classifyEdit"] == "deny"
+    assert result["classifyShell"] == "deny"
+    assert result["classifyAllowlistedEdit"] == "allow"
+    assert result["classifyMalformedNoAgent"] == "deny"
+    assert result["classifyMalformedNoAction"] == "deny"
+    assert result["classifyStaticDeny"] == "abstain"
+    # unclassified action and unknown tool-only event default to allow, untouched
+    assert result["classifyUnknown"] == "allow"
+    assert result["unknownActionEffect"] is None
+    assert result["unknownActionUnmutated"] is True
+    assert result["unknownActionDecision"] is None
+    assert result["unknownToolEffect"] is None
+    assert result["unknownToolUnmutated"] is True
+    assert result["unknownToolNormalized"] == "fancynewtool"
+    for tool in ("write", "edit", "bash", "shell", "apply_patch", "Write", "Bash", "APPLY_PATCH"):
+        expected = "shell" if tool.lower() in ("bash", "shell") else "edit"
+        assert result["denyToolNormalized"][tool] == expected
+        for agent in ("orchestrator", "rogue"):
+            assert result["denyToolEffects"][agent][tool] == "deny"
+    assert result["upperEditEffect"] == "deny"
+    assert result["upperEditNormalized"] == "edit"
+    assert result["upperShellEffect"] == "deny"
+    assert result["upperShellNormalized"] == "shell"
+    assert result["classifyUpperGrep"] == "allow"
+    assert result["upperGrepUnmutated"] is True
+    assert result["malformedToolOnlyNoAgent"] == "deny"
+
+    # explicit-action aliases canonicalize through ACTION_BY_TOOL, not merely
+    # lowercase: deny aliases and case variants stay deny for both agents.
+    explicit_deny_aliases = (
+        "bash", "write", "edit", "patch", "apply_patch", "multiedit",
+        "BASH", "Write", "PATCH", "Apply_Patch", "MultiEdit",
+    )
+    for action in explicit_deny_aliases:
+        expected = "shell" if action.lower() in ("bash", "shell") else "edit"
+        assert result["explicitAliasNormalized"][action] == expected
+        for agent in ("orchestrator", "rogue"):
+            assert result["explicitAliasEffects"][action][agent] == "deny"
+
+    # explicit task/subagent aliases (and case variants) allow both agents.
+    for action in ("task", "subagent", "Task", "SUBAGENT"):
+        for agent in ("orchestrator", "rogue"):
+            assert result["explicitAllowAliases"][action][agent] is None
+
+    # unknown explicit actions stay lowercased as themselves, allow untouched;
+    # prototype keys resolve to themselves, never inherited members.
+    for action in ("custom", "constructor", "__proto__", "toString"):
+        key = f"action:{action}"
+        assert result["explicitUnknown"]["normalized"][key] == action.lower()
+        for agent in ("orchestrator", "rogue"):
+            assert result["explicitUnknown"][agent][key] is None
+            assert result["explicitUnknown"]["unmutated"][key][agent] is True
+
+    # unknown tool-only events incl. prototype keys allow untouched; no inherited
+    # ACTION_BY_TOOL member leaks in (resolved action is the lowercased tool).
+    for tool in ("constructor", "__proto__", "FancyNewTool"):
+        key = f"tool:{tool}"
+        assert result["toolOnlyPrototype"][key]["normalized"] == tool.lower()
+        for agent in ("orchestrator", "rogue"):
+            assert result["toolOnlyPrototype"][key][agent] is None
+            assert result["toolOnlyPrototype"][key][agent + "Unmutated"] is True
