@@ -5843,8 +5843,15 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # re-pinned via `step_digests` (e83a72e4.. -> ecabd11b..); slimming-golden and
 # compact-golden unchanged (template-auditor is not one of the 58 goldens).
 # Log: tests/test_ac01_render_identity.py.
+# Issue #957 (PR templates): the four pr-template role renders (agent-meta-manager,
+# git, release, meta-feedback) moved; slimming-golden re-pinned for the manager/git/
+# release/meta-feedback goldens; ac01-baseline re-pinned via `step_digests`
+# (ecabd11b.. -> 09d3e594..). Follow-up correction: the nine per-provider
+# agent-meta-manager baseline entries were pinned to a stale digest; hashes.json
+# re-pinned per entry so ac01-baseline follows (09d3e594.. -> 17986017..).
+# Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "09d3e594c4250261d4865284a844323dbe30187c464b4433623a38dcc1538a14",
+    "ac01-baseline": "17986017a02fb4944b3214ed03f0ada735abb8a0945764a725e7e164c0f5314d",
     "slimming-golden": "ff1477b83663bcb31a6f22ff6c548992702a910daf9a00346dd58ef3cb0f547c",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }
