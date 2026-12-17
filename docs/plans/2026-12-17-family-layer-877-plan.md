@@ -637,22 +637,22 @@ ERROR, keine Teilausgabe), AC-16 (Cleanup/Foreign).
   `SyncError`, `args.dry_run`; `sync_project_rules`-Aufrufblock als Position.
 **Depends on:** S2-T3, S3-T1, S4-T1 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_drift_check.py` schreiben (fail): Fixture-Projekt mit Familie und
+- [x] Step 1: `tests/test_family_drift_check.py` schreiben (fail): Fixture-Projekt mit Familie und
   `contracts/entities.yaml`; erster Sync materialisiert; `--check` auf aktuellem Stand Exit 0;
   `.meta-config/family/<name>.json` gelöscht oder inhaltlich verändert ⇒ `--check` Exit 1 und Report
   nennt ausstehende Materialisierung; entfernte Kanon-Datei ⇒ `--check` Exit 1 (Stale-Removal).
-- [ ] Step 2: `tests/test_family_sync_idempotence.py` schreiben (fail): zwei Syncs mit identischem
+- [x] Step 2: `tests/test_family_sync_idempotence.py` schreiben (fail): zwei Syncs mit identischem
   Pin erzeugen byte-identische Family-Artefakte (Rule-Ausgabe, Snippet-Variable, Contract-JSON,
   Sidecar, Managed-Index); Pin-Bump mit gleichem Datenergebnis lässt das `<name>.json` byte-gleich
   (Sidecar aktualisiert `family-source`/`pin`, `sha256` unverändert); Key entfernen + Sync entfernt
   alle zuvor managed Family-Dateien, fremde Datei in `.meta-config/family/` bleibt + WARN; Sync
   ohne Key berührt das Verzeichnis nicht.
-- [ ] Step 3: Wiring in `sync_pipeline.py` implementieren; `FamilyError` abfangen und `SyncError`
+- [x] Step 3: Wiring in `sync_pipeline.py` implementieren; `FamilyError` abfangen und `SyncError`
   auslösen; `args.dry_run` unverändert durchreichen; keine Provider-spezifische Verzweigung.
-- [ ] Step 4: pytest `tests/test_family_drift_check.py tests/test_family_sync_idempotence.py
+- [x] Step 4: pytest `tests/test_family_drift_check.py tests/test_family_sync_idempotence.py
   tests/test_family_contracts.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün;
   `python3 scripts/sync.py --dry-run` fehlerfrei.
-- [ ] Step 5: Commit `feat: materialize family contracts in sync stage six with drift check`.
+- [x] Step 5: Commit `feat: materialize family contracts in sync stage six with drift check`.
 
 **Acceptance:** AC-15 (invalid Abbruch), AC-16 (Cleanup/Rollback/pin-stabiles Datenartefakt),
 AC-17 (`--check` Exit 1/0), AC-18 (Byte-Idempotenz).
