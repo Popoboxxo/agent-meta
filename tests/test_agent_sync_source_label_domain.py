@@ -139,15 +139,15 @@ def test_every_shipped_template_keeps_its_historic_label():
     assert drifted == {}, drifted
 
 
-def test_path_outside_agent_meta_root_keeps_parent_folder_fallback(tmp_path: Path):
-    """An external template keeps the safety fallback of the shared helper."""
+def test_path_outside_agent_meta_root_is_labelled_project(tmp_path: Path):
+    """An external template is a project role: layer ``project`` (#958, IC-6/R13)."""
     outside = tmp_path / "external-layer" / "probe.md"
     outside.parent.mkdir(parents=True, exist_ok=True)
     outside.write_text(_BODY, encoding="utf-8")
 
     assert (
         _generated_from_lines(_render(outside, "Claude"))
-        == [f"generated-from: external-layer/probe.md@{_VERSION}"]
+        == [f"generated-from: project/probe.md@{_VERSION}"]
     )
 
 

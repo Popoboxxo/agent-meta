@@ -4,8 +4,9 @@ Spec ``docs/specs/2026-12-14-project-roles-958-spec.md``:
 - AC-1: a project without ``project-roles:`` and without
   ``.meta-config/agents/`` produces the identical overrides map.
 - AC-5: the two new parameters are keyword-only with default ``None``; only
-  ``agent_sync._resolve_sync_targets`` and the ``config.py`` strict path pass
-  ``project_root=``; the 12 call sites stay counted.
+  the allowed modules (``agent_sync.py`` render path, ``config.py`` strict /
+  variable path, ``agents.py`` table and ``subagent_permissions.py`` scan)
+  pass ``project_root=``.
 - AC-7: collision drop (S1-T4) — a project role never overrides a framework
   stem and the error names both paths.
 - AC-8: one-sided declarations are not rendered.
@@ -31,6 +32,8 @@ from lib.log import SyncLog  # noqa: E402
 _ALLOWED_PROJECT_ROOT_CALLS = frozenset({
     "scripts/lib/agent_sync.py",
     "scripts/lib/config.py",
+    "scripts/lib/agents.py",
+    "scripts/lib/subagent_permissions.py",
 })
 
 
@@ -112,7 +115,7 @@ def test_collect_sources_signature_has_keyword_only_project_params():
     assert params["log"].default is None
 
 
-def test_project_root_is_passed_only_by_the_two_allowed_call_sites():
+def test_project_root_is_passed_only_by_the_allowed_modules():
     import ast
 
     offenders = []

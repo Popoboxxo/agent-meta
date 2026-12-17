@@ -199,12 +199,19 @@ def role_declares_tools(role: str, agent_meta_root: Path, platforms: list[str]) 
 
 
 def missing_tools_roles(
-    active_roles: list[str], agent_meta_root: Path, platforms: list[str]
+    active_roles: list[str], agent_meta_root: Path, platforms: list[str],
+    *, project_root: Path | None = None,
 ) -> list[str]:
-    """Subset of ``active_roles`` whose resolved template has no ``tools:``."""
+    """Subset of ``active_roles`` whose resolved template has no ``tools:``.
+
+    ``project_root`` (#958, IC-6/R11) is forwarded to ``collect_sources`` so a
+    project-local role resolves through the same gate as the framework roles
+    instead of being silently absent from the scan.
+    """
     from .frontmatter import collect_sources
 
-    overrides, _ = collect_sources(agent_meta_root, platforms)
+    overrides, _ = collect_sources(
+        agent_meta_root, platforms, project_root=project_root)
     missing: list[str] = []
     for role in active_roles:
         source_path = overrides.get(role)

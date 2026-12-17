@@ -59,13 +59,24 @@ def _resolve_role_set(
     active_set: "ActiveSet | None",
     template_roles: set[str] | None,
     warn_sink: list[str] | None,
+    project_root: Path | None = None,
 ) -> set[str]:
     """Active (Layer-2) role set: the shared ActiveSet when given, else resolved locally.
 
     ``ActiveSet.roles`` equals ``resolve_active_roles(require_template=True)``
     (IC-17); the sync pipeline passes its single per-sync object so no
     generator recomputes the set (QG-13 dynamic).
+
+    ``project_root`` (#958, IC-6): a standalone caller without an ActiveSet
+    still needs the project-local roles -- they are only known through
+    ``compute_active_set``, which takes the consumer project root. ``None``
+    keeps the historic resolution unchanged.
     """
+    if active_set is None and project_root is not None:
+        from .active_set import compute_active_set
+
+        active_set = compute_active_set(
+            config, agent_meta_root, project_root, warn_sink=warn_sink)
     if active_set is not None:
         return set(active_set.roles)
     from .roles import resolve_active_roles
@@ -233,11 +244,15 @@ def _source_layer(source_path: Path, agent_meta_root: Path) -> str:
     in ``agents/1-generic/<domain>/<role>.md`` and stays a ``1-generic`` role.
     ``source_path.parts[-2]`` reported the domain folder name instead of the
     layer. Flat and platform templates keep their historic value unchanged.
+
+    A source outside ``agent_meta_root`` is a project-local role template
+    (#958, IC-6): its layer is ``project`` -- the historic parent-folder
+    fallback showed ``.meta-config``, a directory name, as a layer (R13).
     """
     try:
         rel = source_path.relative_to(agent_meta_root)
     except ValueError:
-        return source_path.parts[-2]
+        return "project"
     if len(rel.parts) >= 3 and rel.parts[0] == AGENTS_DIR:
         return rel.parts[1]
     return source_path.parts[-2]
@@ -250,20 +265,27 @@ def build_agent_table(
     template_roles: set[str] | None = None,
     warn_sink: list[str] | None = None,
     active_set: "ActiveSet | None" = None,
+    project_root: Path | None = None,
 ) -> tuple[str, list[str]]:
     """Generate markdown table for {{AGENT_TABLE}}. Returns (table, unmapped_warnings).
 
     Rows follow the shared Layer-2 activation set (config whitelist/gates ∩
     generatable templates); templates without a ROLE_MAP entry are reported in
     the returned ``unmapped`` list.
+
+    ``project_root`` (#958, IC-6): the consumer project root as the second
+    source, so a project-local role gets a row with layer ``project`` and its
+    role stem as source (AC-11 c). ``None`` keeps the historic table.
     """
     from .roles import build_role_map
 
     platforms = config.get("platforms", [])
-    overrides, _ = collect_sources(agent_meta_root, platforms)
+    overrides, _ = collect_sources(
+        agent_meta_root, platforms, project_root=project_root)
     role_map = build_role_map(agent_meta_root)
     active_roles = _resolve_role_set(
-        agent_meta_root, config, active_set, template_roles, warn_sink)
+        agent_meta_root, config, active_set, template_roles, warn_sink,
+        project_root=project_root)
 
     rows = []
     unmapped = []

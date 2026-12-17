@@ -316,16 +316,25 @@ def test_strict_permission_scan_passes_the_project_root_to_the_source_gate(
     config = load_config(project / ".meta-config" / "project.yaml")
     config["subagent_permissions"] = {"mode": "strict"}
     calls = []
+    scanned = []
     real_collect = config_mod.collect_sources
+    real_missing = config_mod.missing_tools_roles
 
     def _capture(*args, **kwargs):
         calls.append(kwargs)
         return real_collect(*args, **kwargs)
 
+    def _capture_scan(active_roles, *args, **kwargs):
+        scanned.extend(active_roles)
+        return real_missing(active_roles, *args, **kwargs)
+
     monkeypatch.setattr(config_mod, "collect_sources", _capture)
+    monkeypatch.setattr(config_mod, "missing_tools_roles", _capture_scan)
 
     config_mod._validate_subagent_permissions(
         config, project / ".meta-config" / "project.yaml"
     )
 
     assert any(call.get("project_root") == project for call in calls), calls
+    # The project role is actually in the scanned set, not just resolvable.
+    assert "auditor" in scanned, scanned

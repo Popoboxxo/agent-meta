@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 from .agents import (
+    _source_layer,
     build_agent_hints,
     build_agent_table,
     build_routing_tool_definitions_for_providers,
@@ -2103,12 +2104,18 @@ def _validate_subagent_permissions(config: dict, config_path: Path) -> None:
 
     platforms = config.get("platforms", [])
     role_map = build_role_map(agent_meta_root)
-    role_sources, _ = collect_sources(agent_meta_root, platforms)
+    # #958, R11/IC-6: the consumer project root is the second role source --
+    # without it a project role is silently absent from this scan (its token
+    # view would contradict the rendered reality). Same derivation as the
+    # ActiveSet below (config_path = <project>/.meta-config/project.yaml).
+    project_root = config_path.parent.parent
+    role_sources, _ = collect_sources(
+        agent_meta_root, platforms, project_root=project_root)
     # Semantics change (IC-18 no. 18): without a `roles:` key this scan used
     # "all roles with a source"; it now uses the ActiveSet. load_config has no
     # sync context, so the ActiveSet is computed locally (strict mode only).
     active_set = compute_active_set(
-        config, agent_meta_root, config_path.parent.parent, warn_sink=[])
+        config, agent_meta_root, project_root, warn_sink=[])
     orch_mode = _resolve_orch_mode(config.get("orchestrator", {}))
 
     active_roles: list[str] = []
@@ -2123,7 +2130,18 @@ def _validate_subagent_permissions(config: dict, config_path: Path) -> None:
             continue
         active_roles.append(role)
 
-    missing = missing_tools_roles(active_roles, agent_meta_root, platforms)
+    # Project-local roles (#958, R11): they are not part of the framework
+    # ROLE_MAP, so the loop above never visits them. The ActiveSet knows them
+    # (source == "project"); only roles with a resolved source file are in
+    # scope, exactly like the framework roles.
+    for role in sorted(active_set.roles):
+        if active_set.sources.get(role) != "project":
+            continue
+        if role in role_sources:
+            active_roles.append(role)
+
+    missing = missing_tools_roles(
+        active_roles, agent_meta_root, platforms, project_root=project_root)
     if not missing:
         return
 
@@ -3454,7 +3472,8 @@ def _build_core_variables(
         variables["AGENT_META_REL_PATH"] = ".agent-meta/"
     agent_table_sink: list[str] = []
     agent_table, unmapped = build_agent_table(
-        config, agent_meta_root, warn_sink=agent_table_sink, active_set=active_set
+        config, agent_meta_root, warn_sink=agent_table_sink, active_set=active_set,
+        project_root=project_root,
     )
     variables["AGENT_TABLE"] = agent_table
     variables["AGENT_HINTS"] = build_agent_hints(
@@ -4148,9 +4167,44 @@ def _resolve_active_set(
         config, agent_meta_root, project_root or agent_meta_root, warn_sink=[])
 
 
+def _build_project_specific_agents(
+    config: dict, agent_meta_root: Path, project_root: Path | None
+) -> str:
+    """Render ``PROJECT_SPECIFIC_AGENTS`` (#958, IC-6/AC-11 d).
+
+    Empty string without project roles -- the placeholder stays byte-identical
+    to the historic value, so the golden corpus hash is untouched (AC-1).
+    Rows come from the resolved override map with the project root as the
+    second source: a declared but non-rendered role (collision, deprecation)
+    never appears. The short description is the ``project-roles:`` declaration.
+    """
+    if project_root is None:
+        return ""
+    overrides, _ = collect_sources(
+        agent_meta_root, config.get("platforms", []), project_root=project_root)
+    declared = config.get("project-roles")
+    declared = declared if isinstance(declared, dict) else {}
+    rows = []
+    for role, source_path in sorted(overrides.items()):
+        if _source_layer(source_path, agent_meta_root) != "project":
+            continue
+        entry = declared.get(role)
+        entry = entry if isinstance(entry, dict) else {}
+        short_desc = entry.get("short_desc") or entry.get("description") or ""
+        rows.append(f"| `{role}` | {short_desc} | `{source_path.name}` |")
+    if not rows:
+        return ""
+    return (
+        "| Rolle | Kurzbeschreibung | Datei |\n"
+        "|-------|------------------|-------|\n"
+        + "\n".join(rows)
+    )
+
+
 def _build_platform_variables(
     variables: dict, unmapped: list[str], config: dict, agent_meta_root: Path,
     active_set: ActiveSet | None = None,
+    *, project_root: Path | None = None,
 ) -> None:
     """Populate SE/Knowledge-Engine/role-toggle variables and the delegation table.
 
@@ -4165,6 +4219,8 @@ def _build_platform_variables(
         config: the loaded project.yaml dict (read-only).
         agent_meta_root: agent-meta source root (for role-defaults.yaml and the
             agents-table template partial).
+        project_root: consumer project root (#958) -- the second role source
+            for PROJECT_SPECIFIC_AGENTS; ``None`` keeps the placeholder empty.
 
     Order dependency: must run after the orchestrator/A2A variables (the
     delegation table conditions on ORCH_MODE_*/ORCHESTRATOR_ENABLED) and
@@ -4245,9 +4301,11 @@ def _build_platform_variables(
     _table_rendered = _tb.resolve_conditionals(_tb.resolve_loops(_table_tpl, variables), variables)
     variables["AGENT_DELEGATION_TABLE"] = _table_rendered.strip()
 
-    # PROJECT_SPECIFIC_AGENTS: placeholder for future project-specific agent table injection
-    # Currently empty — will be populated when project-specific agent discovery is implemented
-    variables["PROJECT_SPECIFIC_AGENTS"] = ""
+    # PROJECT_SPECIFIC_AGENTS (#958, IC-6): project-local roles as their own
+    # table. Empty string without project roles keeps the historic corpus
+    # byte-identical (AC-1); the placeholder is shared by all providers.
+    variables["PROJECT_SPECIFIC_AGENTS"] = _build_project_specific_agents(
+        config, agent_meta_root, project_root)
 
 
 # --- Artifact-location variables (Issue #1186, T6) ------------------------
@@ -4969,7 +5027,9 @@ def build_variables(
         active_set=active_set, project_root=project_root,
     )
     _build_subagent_permission_variables(variables, config)
-    _build_platform_variables(variables, unmapped, config, agent_meta_root, active_set)
+    _build_platform_variables(
+        variables, unmapped, config, agent_meta_root, active_set,
+        project_root=project_root)
     _build_artifact_variables(variables, config, agent_meta_root, project_root)
     # D1 (T9): the runtime scratch alias has exactly one source — the resolved
     # matrix. Must run after the artifact builder so both names share one result.
