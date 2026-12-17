@@ -1362,7 +1362,8 @@ def test_unknown_command_type_rejected(tmp_path: Path) -> None:
     # F2 Phase 3 moved the write types past the type check: ``trigger-sync`` and
     # ``put-config`` are known command types now and are refused by the write
     # gate (403 write_disabled for an instance with allow_remote_write false)
-    # instead of answering 400 unknown_command.
+    # instead of answering 400 unknown_command. #1609 adds ``refresh-models``
+    # to the same write set, so it takes the identical gate branch.
     registry = _enrolled_registry(tmp_path / "state")
     instance_id = registry.instance_id
     registry.heartbeat(instance_id, _status_payload())
@@ -1370,7 +1371,7 @@ def test_unknown_command_type_rejected(tmp_path: Path) -> None:
         assert _http(server, "GET", f"/api/instances/{instance_id}",
                      token=admin_token)[0] == 200
 
-        for command_type in ("trigger-sync", "put-config"):
+        for command_type in ("trigger-sync", "put-config", "refresh-models"):
             status, _headers, raw = _http(
                 server, "POST", f"/api/instances/{instance_id}/commands",
                 token=admin_token,
@@ -1385,7 +1386,7 @@ def test_unknown_command_type_rejected(tmp_path: Path) -> None:
         assert _error_code(raw) == "unknown_command"
 
     assert fleet_server.fleet_protocol.WRITE_COMMANDS == frozenset(
-        {"trigger-sync", "put-config"})
+        {"trigger-sync", "put-config", "refresh-models"})
     assert fleet_server.fleet_protocol.READ_COMMANDS.isdisjoint(
         fleet_server.fleet_protocol.WRITE_COMMANDS)
     audit = (tmp_path / "state" / "audit.log").read_text("utf-8")
@@ -1395,6 +1396,6 @@ def test_unknown_command_type_rejected(tmp_path: Path) -> None:
                (json.loads(line) for line in audit.splitlines() if line.strip())
                if record["event"] == "write_gate_denied"]
     assert {record["command"] for record in denials} == {
-        "trigger-sync", "put-config"}
+        "trigger-sync", "put-config", "refresh-models"}
     assert {record["detail"] for record in denials} == {"write_disabled"}
     assert "command_enqueued" not in audit, "a rejected command is never queued"

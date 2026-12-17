@@ -31,6 +31,7 @@ import ssl
 import sys
 import threading
 import time
+import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,6 +60,20 @@ REVOKED_CODES: Tuple[str, ...] = ("instance_revoked", "enroll_expired")
 MAX_TAIL_BYTES, MAX_LOG_LINE = 64 * 1024, 2000
 DEFAULT_LOG_LINES, MAX_LOG_LINES = 100, 200
 MAX_LOGS_RESULT, MAX_CONFIG_RESULT, MAX_REASONS = 64 * 1024, 512 * 1024, 10
+#: ``fleet-status-v1.model_catalog`` cap (spec IC-6, #1609): one summary row
+#: per provider, field limits are enforced by the wire schema itself.
+MODEL_CATALOG_MAX_ITEMS: int = 64
+#: models.dev catalog source for the heartbeat summary (IC-6, RVW3-1609-01).
+#: The fleet client feeds ``provider_catalog``'s ``modelsdev`` adapter itself:
+#: without a loader that adapter is "not registered" and every live model of
+#: Claude/Gemini/Copilot would report an empty ``source`` and ``count: 0``.
+MODELSDEV_API_URL: str = "https://models.dev/api.json"
+MODELSDEV_USER_AGENT: str = "agent-meta-fleet"
+MODELSDEV_TTL_SECONDS: float = 3600.0
+#: Negative cache for a failed fetch: three parallel providers must not turn
+#: one unreachable endpoint into three requests per heartbeat.
+MODELSDEV_ERROR_TTL_SECONDS: float = 60.0
+MODELSDEV_MAX_BYTES: int = 32 * 1024 * 1024
 
 WriteHandler = Callable[[Mapping[str, Any]], Mapping[str, Any]]
 #: Fleet-own busy gate (D11, IC-4, AC-39, AC-52). Module-wide on purpose: one
@@ -79,7 +94,8 @@ MAX_WRITE_ERROR_MESSAGE: int = 500
 #: (AC-41); the blocklist wins over any allowlist, even an extended one.
 REMOTE_WRITE_ALLOWLIST: Tuple[str, ...] = (
     "dod-preset", "rules-preset", "conventions-preset", "tier-preset", "speech-mode",
-    "max-parallel-agents", "ai-providers", "platforms", "roles", "model-overrides")
+    "max-parallel-agents", "ai-providers", "platforms", "roles", "model-overrides",
+    "model-catalog-hotload")
 REMOTE_NEVER_WRITABLE: Tuple[str, ...] = (
     "fleet", "admin-ui", "hooks", "repo_containment", "variables", "mcp-servers",
     "mcp-registry", "plugins", "environments", "allow-committed-secrets",
@@ -275,6 +291,7 @@ class FleetClient:
         self._paused_mtime: Optional[float] = None
         self._paused_forever = False
         self._allow_remote_write = settings.allow_remote_write
+        self._catalog_warned = False  # one stderr note for a broken catalog
         # F2 write path: one hand-off slot, a bounded in-memory dedupe cache and
         # the command_id -> job map used to signal the ``accepted`` ack (IC-4).
         self._write_queue: queue.Queue = queue.Queue(maxsize=WRITE_QUEUE_SIZE)
@@ -613,16 +630,26 @@ class FleetClient:
         block = block if isinstance(block, Mapping) else {}
         providers = config.get("ai-providers")
         last_sync = read_last_sync(self.root)
-        return {"schema": "fleet-status-v1",
-                "name": str(project.get("name") or "")[:100],
-                "prefix": str(project.get("prefix") or "")[:20],
-                "agent_meta_version": _version(self.root),
-                "providers": [str(p)[:64] for p in providers[:32]]
-                if isinstance(providers, (list, tuple)) else [],
-                "last_sync": last_sync,
-                "health": _health(loaded, last_sync),
-                "allow_remote_write": block.get("allow-remote-write") is True,
-                "heartbeat_interval": self.settings.heartbeat_interval}
+        status = {"schema": "fleet-status-v1",
+                  "name": str(project.get("name") or "")[:100],
+                  "prefix": str(project.get("prefix") or "")[:20],
+                  "agent_meta_version": _version(self.root),
+                  "providers": [str(p)[:64] for p in providers[:32]]
+                  if isinstance(providers, (list, tuple)) else [],
+                  "last_sync": last_sync,
+                  "health": _health(loaded, last_sync),
+                  "allow_remote_write": block.get("allow-remote-write") is True,
+                  "heartbeat_interval": self.settings.heartbeat_interval}
+        # Additive catalog summary (#1609, IC-6): a broken/slow catalog must
+        # never break the heartbeat, so the whole call fails soft to ``[]``.
+        try:
+            status["model_catalog"] = _catalog_summary(self.root, config)
+        except Exception as exc:  # noqa: BLE001 - heartbeat stays alive
+            if not self._catalog_warned:
+                self._catalog_warned = True
+                _warn(f"fleet: model catalog summary unavailable: {exc}")
+            status["model_catalog"] = []
+        return status
 
     def handle_command(self, command: Mapping[str, Any]) -> dict[str, Any]:
         """Run one command (read inline, write via the worker) and return the ack body."""
@@ -743,6 +770,123 @@ def _version(root: Path) -> str:
         if version: return version
     return "unknown"
 
+def _providers_registry(root: Path) -> Mapping[str, Any]:
+    """Return ``config/ai-providers.yaml`` for both checkout layouts ({} when absent).
+
+    Mirrors the framework asset resolution: a top-level checkout keeps the
+    registry at ``<root>/config``, a consumer project embeds agent-meta as a
+    submodule at ``<root>/.agent-meta/config``. Never raises: an unreadable or
+    malformed registry just means "no catalog" for this heartbeat.
+    """
+    for base in (Path(root), Path(root) / ".agent-meta"):
+        data = _load_yaml(base / "config" / "ai-providers.yaml")
+        if isinstance(data, Mapping) and data: return data
+    return {}
+
+def _load_yaml(path: Path) -> Any:
+    """Read one YAML document through the shared loader; ``None`` when absent."""
+    from .io import load_yaml_file
+    return load_yaml_file(path, on_error="default", default=None)
+
+def _positive_float(value: Any, fallback: float) -> float:
+    """Return a positive number from config, else ``fallback`` (bool is not a number)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)): return fallback
+    number = float(value)
+    return number if number > 0 else fallback
+
+#: Process cache for the models.dev payload: ``{"payload", "fetched_at"}``.
+#: The lock is held across the fetch on purpose: three or four providers ask
+#: the same loader from parallel catalog threads, and a single request must
+#: serve all of them (no thundering herd on models.dev, no partial payloads).
+MODELSDEV_CACHE: dict[str, Any] = {"payload": None, "fetched_at": 0.0, "failed_at": 0.0}
+_MODELSDEV_LOCK = threading.Lock()
+
+def clear_modelsdev_cache() -> None:
+    """Drop the process-wide models.dev payload (tests, explicit refresh)."""
+    with _MODELSDEV_LOCK:
+        MODELSDEV_CACHE["payload"] = None
+        MODELSDEV_CACHE["fetched_at"] = 0.0
+        MODELSDEV_CACHE["failed_at"] = 0.0
+
+def modelsdev_loader(force: bool, *, timeout: float) -> Optional[Mapping[str, Any]]:
+    """models.dev payload for ``provider_catalog``'s ``modelsdev`` adapter (IC-6).
+
+    ``force=True`` skips both the 1 h payload cache and the 60 s failure cache
+    and refetches. Every failure (network, HTTP status, malformed JSON,
+    unexpected shape) returns ``None``; the adapter then reports
+    ``modelsdev: payload-unavailable`` per provider and the heartbeat stays
+    valid. The timeout comes from the ``model-catalog.http-timeout`` root
+    block (IC-1).
+    """
+    with _MODELSDEV_LOCK:
+        now = time.monotonic()
+        cached = MODELSDEV_CACHE["payload"]
+        if not force:
+            fresh = now - float(MODELSDEV_CACHE["fetched_at"]) < MODELSDEV_TTL_SECONDS
+            if isinstance(cached, Mapping) and fresh: return cached
+            failed_recently = now - float(MODELSDEV_CACHE["failed_at"]) < MODELSDEV_ERROR_TTL_SECONDS
+            if not isinstance(cached, Mapping) and failed_recently: return None
+        payload = _fetch_modelsdev(timeout)
+        if isinstance(payload, Mapping):
+            MODELSDEV_CACHE["payload"] = payload
+            MODELSDEV_CACHE["fetched_at"] = time.monotonic()
+            MODELSDEV_CACHE["failed_at"] = 0.0
+            return payload
+        MODELSDEV_CACHE["failed_at"] = time.monotonic()
+        return None
+
+def _fetch_modelsdev(timeout: float) -> Optional[Mapping[str, Any]]:
+    """One ``GET https://models.dev/api.json``; ``None`` on any failure."""
+    request = urllib.request.Request(
+        MODELSDEV_API_URL, headers={"User-Agent": MODELSDEV_USER_AGENT,
+                                    "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read(MODELSDEV_MAX_BYTES)
+    except Exception:  # noqa: BLE001 - URL/HTTP/timeout/socket: no payload, no raise
+        return None
+    try: payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError): return None
+    if isinstance(payload, Mapping) and isinstance(payload.get("providers"), Mapping):
+        return payload
+    return None
+
+def _catalog_summary(root: Path, project_config: Any) -> list[dict[str, Any]]:
+    """One ``fleet-status-v1.model_catalog`` row per configured provider (IC-6).
+
+    Root, the providers document, both timeouts from the ``model-catalog``
+    root block and the models.dev loader are wired here — the library itself
+    never reads project files or branches on provider names. The fleet server
+    aggregates these summaries; it never fetches a provider catalog (D4).
+    Fails soft: the caller wraps this in ``try/except``.
+    """
+    from . import provider_catalog
+    providers_config = _providers_registry(root)
+    if not provider_catalog.configured_providers(providers_config): return []
+    project = dict(project_config) if isinstance(project_config, Mapping) else {}
+    block = providers_config.get("model-catalog")
+    block = block if isinstance(block, Mapping) else {}
+    timeout = _positive_float(block.get("http-timeout"), provider_catalog.CATALOG_HTTP_TIMEOUT)
+    budget = _positive_float(block.get("total-budget"),
+                             provider_catalog.CATALOG_TOTAL_BUDGET_SECONDS)
+    ctx = provider_catalog.CatalogContext(
+        root=Path(root), providers_config=providers_config, project_config=project,
+        timeout=timeout, total_budget=budget,
+        modelsdev_loader=lambda force: modelsdev_loader(force, timeout=timeout))
+    catalogs = provider_catalog.get_all_catalogs(ctx)
+    return [_catalog_row(catalog) for catalog in catalogs][:MODEL_CATALOG_MAX_ITEMS]
+
+def _catalog_row(catalog: Any) -> dict[str, Any]:
+    """Project a ``ProviderCatalog`` onto the wire summary (field limits applied)."""
+    row = {"provider": str(catalog.provider)[:64],
+           "source": str(catalog.source)[:64],
+           "count": len(catalog.models),
+           "fetched_at": str(catalog.fetched_at)[:200],
+           "catalog_version": str(catalog.catalog_version)[:16]}
+    error = catalog.error
+    if isinstance(error, str) and error: row["error"] = error[:200]
+    return row
+
 def _ack(command_id: str, status: str, *, result: Any = None,
          error: Optional[Tuple[str, str]] = None) -> dict[str, Any]:
     """Build the ``fleet-ack-v1`` body (IC-7); ``error`` wins over ``result``."""
@@ -831,14 +975,35 @@ def apply_config_ops(current: Mapping[str, Any], ops: Sequence[Mapping[str, Any]
             raise ValueError(f"unsupported op: {op.get('op')}")
     return result
 
+def validate_refresh_models_args(args: Any) -> Optional[Tuple[str, str]]:
+    """Poll-thread check for ``refresh-models`` args (#1609, IC-6).
+
+    Exactly one key: ``provider`` is a framework provider name (``str``, at
+    most 64 characters) or ``null`` for "every configured provider".
+    """
+    bad = "args must be an object with exactly the key 'provider'"
+    if not isinstance(args, Mapping) or set(args.keys()) != {"provider"}:
+        return ("invalid_args", bad)
+    provider = args["provider"]
+    if provider is None:
+        return None
+    if not isinstance(provider, str):
+        return ("invalid_args", "provider must be a string or null")
+    if not 1 <= len(provider) <= 64:
+        return ("invalid_args", "provider must be 1 to 64 characters")
+    return None
+
 def validate_write_args(command_type: str, args: Any) -> Optional[Tuple[str, str]]:
     """Pure pre-flight check for a write command's args (IC-4, IC-14).
 
     Returns ``None`` when the args are valid, else ``(code, message)`` for a
-    ``rejected`` ack. Known types: ``trigger-sync`` and ``put-config``.
+    ``rejected`` ack. Known types: ``trigger-sync``, ``put-config`` and
+    ``refresh-models``.
     """
     if command_type == "put-config":
         return validate_put_config_args(args)
+    if command_type == "refresh-models":
+        return validate_refresh_models_args(args)
     if command_type != "trigger-sync":
         return ("unknown_command", f"unsupported write command: {command_type}")
     if not isinstance(args, Mapping):

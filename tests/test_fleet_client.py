@@ -904,3 +904,392 @@ def test_diff_does_not_touch_main_or_detached_start() -> None:
             assert "fleet" not in segment.lower(), f"{node.name} carries Fleet wiring"
 
     assert found == targets
+
+
+# --------------------------------------------------------------------------- #
+# Model catalog in the heartbeat and the refresh command (#1609, IC-6)        #
+# --------------------------------------------------------------------------- #
+
+_PROVIDERS_DOCUMENT = {
+    "model-catalog": {"adapters": {}},
+    "providers": {
+        "Opencode": {"catalog-sources": ["static"]},
+        "Claude": {"catalog-sources": ["static"]},
+    },
+}
+
+
+def _write_providers_config(root: Path, *, submodule: bool = False) -> Path:
+    """Write a synthetic ``config/ai-providers.yaml`` (top level or ``.agent-meta``)."""
+    base = Path(root) / (".agent-meta" if submodule else "") / "config"
+    base.mkdir(parents=True, exist_ok=True)
+    path = base / "ai-providers.yaml"
+    path.write_text(yaml.safe_dump(_PROVIDERS_DOCUMENT, sort_keys=False),
+                    encoding="utf-8")
+    return path
+
+
+def _catalog(provider: str, *, count: int = 2, source: str = "modelsdev") -> Any:
+    from lib import provider_catalog
+
+    models = [
+        provider_catalog.CatalogEntry(
+            id=f"{provider}-{index}", raw_id=f"m{index}", name=f"Model {index}",
+            provider="ns")
+        for index in range(count)
+    ]
+    return provider_catalog.ProviderCatalog(
+        provider=provider, source=source, sources=[source], models=models,
+        fetched_at="2026-12-17T10:00:00Z", stale=False, error=None,
+        static_only=False, live=True, registry_live=True,
+        catalog_version="abc123abc123", source_status=[])
+
+
+def test_build_status_fills_model_catalog_from_provider_catalog(
+        tmp_path: Path, monkeypatch: Any) -> None:
+    """``build_status`` adds the catalog summary and stays a valid heartbeat."""
+    from lib import provider_catalog
+
+    _write_project(tmp_path, fleet_block={"enabled": False}, extra={
+        "project": {"name": "Catalog Fixture", "prefix": "cf"},
+        "ai-providers": ["Opencode", "Claude"],
+    })
+    _write_providers_config(tmp_path)
+    seen: dict[str, Any] = {}
+
+    def _fake_get_all_catalogs(ctx: Any, providers: Any = None) -> list[Any]:
+        seen["ctx"] = ctx
+        seen["providers"] = providers
+        return [_catalog("Opencode", count=3), _catalog("Claude", count=1,
+                                                        source="static")]
+
+    monkeypatch.setattr(provider_catalog, "get_all_catalogs", _fake_get_all_catalogs)
+    client = fleet_client.FleetClient(tmp_path, _settings(tmp_path))
+
+    status = client.build_status()
+
+    assert status["model_catalog"] == [
+        {"provider": "Opencode", "source": "modelsdev", "count": 3,
+         "fetched_at": "2026-12-17T10:00:00Z",
+         "catalog_version": "abc123abc123"},
+        {"provider": "Claude", "source": "static", "count": 1,
+         "fetched_at": "2026-12-17T10:00:00Z",
+         "catalog_version": "abc123abc123"},
+    ]
+    assert fleet_protocol.validate_payload("fleet-status-v1", status) == []
+    ctx = seen["ctx"]
+    assert isinstance(ctx, provider_catalog.CatalogContext)
+    assert ctx.root == tmp_path
+    assert ctx.force is False
+    assert set(ctx.providers_config["providers"]) == {"Opencode", "Claude"}
+
+
+def test_build_status_reading_providers_config_from_submodule_layout(
+        tmp_path: Path, monkeypatch: Any) -> None:
+    """The framework config is found under ``.agent-meta`` in consumer projects."""
+    from lib import provider_catalog
+
+    _write_project(tmp_path, fleet_block={"enabled": False})
+    _write_providers_config(tmp_path, submodule=True)
+    monkeypatch.setattr(provider_catalog, "get_all_catalogs",
+                        lambda ctx, providers=None: [_catalog("Opencode")])
+    client = fleet_client.FleetClient(tmp_path, _settings(tmp_path))
+
+    status = client.build_status()
+
+    assert [row["provider"] for row in status["model_catalog"]] == ["Opencode"]
+
+
+def test_build_status_model_catalog_failure_never_breaks_the_heartbeat(
+        tmp_path: Path, monkeypatch: Any) -> None:
+    """A raising catalog (or a missing providers registry) leaves ``[]`` behind."""
+    from lib import provider_catalog
+
+    _write_project(tmp_path, fleet_block={"enabled": False})
+    _write_providers_config(tmp_path)
+
+    def _boom(ctx: Any, providers: Any = None) -> list[Any]:
+        raise RuntimeError("catalog exploded")
+
+    monkeypatch.setattr(provider_catalog, "get_all_catalogs", _boom)
+    client = fleet_client.FleetClient(tmp_path, _settings(tmp_path))
+
+    status = client.build_status()
+
+    assert status["model_catalog"] == []
+    assert status["schema"] == "fleet-status-v1"
+    assert fleet_protocol.validate_payload("fleet-status-v1", status) == []
+
+
+def test_build_status_without_providers_config_keeps_an_empty_catalog(
+        tmp_path: Path, monkeypatch: Any) -> None:
+    """No ``ai-providers.yaml`` means no catalog work and no error."""
+    from lib import provider_catalog
+
+    _write_project(tmp_path, fleet_block={"enabled": False})
+    calls: list[Any] = []
+    monkeypatch.setattr(provider_catalog, "get_all_catalogs",
+                        lambda ctx, providers=None: calls.append(ctx) or [])
+    client = fleet_client.FleetClient(tmp_path, _settings(tmp_path))
+
+    status = client.build_status()
+
+    assert status["model_catalog"] == []
+    assert calls == []
+
+
+def test_build_status_caps_model_catalog_at_64_rows(
+        tmp_path: Path, monkeypatch: Any) -> None:
+    """The heartbeat never carries more than the schema allows (64 items)."""
+    from lib import provider_catalog
+
+    _write_project(tmp_path, fleet_block={"enabled": False})
+    _write_providers_config(tmp_path)
+    monkeypatch.setattr(provider_catalog, "get_all_catalogs",
+                        lambda ctx, providers=None: [_catalog(f"P{index}")
+                                                     for index in range(70)])
+    client = fleet_client.FleetClient(tmp_path, _settings(tmp_path))
+
+    status = client.build_status()
+
+    assert len(status["model_catalog"]) == 64
+    assert fleet_protocol.validate_payload("fleet-status-v1", status) == []
+
+
+def test_validate_write_args_accepts_refresh_models() -> None:
+    """``refresh-models`` takes exactly ``provider``: a string <=64 or null."""
+    validate = fleet_client.validate_write_args
+
+    assert validate("refresh-models", {"provider": "Opencode"}) is None
+    assert validate("refresh-models", {"provider": None}) is None
+    assert validate("refresh-models", {"provider": "p" * 64}) is None
+
+    for args in ({"provider": "p" * 65}, {"provider": 7},
+                 {"provider": True}, {"provider": ""},
+                 {"provider": "Opencode", "extra": 1}, {}, None, ("provider",)):
+        result = validate("refresh-models", args)
+        assert result is not None, args
+        assert result[0] == "invalid_args", (args, result)
+
+
+def test_refresh_models_is_a_write_command() -> None:
+    assert "refresh-models" in fleet_protocol.WRITE_COMMANDS
+    assert "refresh-models" in fleet_protocol.SCHEMAS["fleet-command-v1"][
+        "properties"]["type"]["enum"]
+    # The other write commands keep their argument contracts.
+    assert fleet_client.validate_write_args(
+        "trigger-sync", {"mode": "run"}) is None
+    assert fleet_client.validate_write_args(
+        "trigger-sync", {"mode": "bogus"})[0] == "invalid_args"
+
+
+def test_put_config_allowlist_covers_model_catalog_hotload() -> None:
+    """The opt-in section is remotely writable; never-writable stays untouched."""
+    assert "model-catalog-hotload" in fleet_client.REMOTE_WRITE_ALLOWLIST
+    assert "model-catalog-hotload" not in fleet_client.REMOTE_NEVER_WRITABLE
+    base = {"key": "project", "base_sha256": "a" * 64}
+
+    allowed = dict(base, ops=[{"op": "set", "path": "model-catalog-hotload",
+                               "value": True}])
+    assert fleet_client.validate_put_config_args(allowed) is None
+
+    blocked = dict(base, ops=[{"op": "set", "path": "fleet.allow-remote-write",
+                               "value": True}])
+    result = fleet_client.validate_put_config_args(blocked)
+    assert result is not None and result[0] == "path_not_writable"
+
+
+# --------------------------------------------------------------------------- #
+# Real models.dev path of the heartbeat summary (RVW3-1609-01)                #
+# --------------------------------------------------------------------------- #
+
+_MODELSDEV_DOCUMENT = {
+    "model-catalog": {"http-timeout": 2.5, "total-budget": 4.0},
+    "providers": {
+        "Claude": {"catalog-sources": ["modelsdev"], "modelsdev-slug": "anthropic"},
+        "Gemini": {"catalog-sources": ["modelsdev"], "modelsdev-slug": "google"},
+        "Copilot": {"catalog-sources": ["modelsdev"],
+                    "modelsdev-slug": "github-copilot"},
+    },
+}
+
+_MODELSDEV_PAYLOAD = {
+    "providers": {
+        "anthropic": {"models": {
+            "claude-fable-5-1": {"id": "claude-fable-5-1", "name": "Fable 5.1"},
+            "claude-haiku-9": {"id": "claude-haiku-9", "name": "Haiku 9"}}},
+        "google": {"models": {
+            "gemini-9-pro": {"id": "gemini-9-pro", "name": "Gemini 9 Pro"}}},
+        "github-copilot": {"models": {
+            "gpt-9-mini": {"id": "gpt-9-mini", "name": "GPT 9 mini"},
+            "gpt-9": {"id": "gpt-9", "name": "GPT 9"},
+            "gpt-8": {"id": "gpt-8", "name": "GPT 8"}}},
+    }
+}
+
+
+def _write_modelsdev_project(root: Path) -> Path:
+    """Synthetic project whose three providers only have a models.dev source."""
+    _write_project(root, fleet_block={"enabled": False},
+                   extra={"project": {"name": "Models.dev Fixture", "prefix": "md"}})
+    base = Path(root) / "config"
+    base.mkdir(parents=True, exist_ok=True)
+    path = base / "ai-providers.yaml"
+    path.write_text(yaml.safe_dump(_MODELSDEV_DOCUMENT, sort_keys=False),
+                    encoding="utf-8")
+    return path
+
+
+class _FakeModelsDevResponse:
+    """Minimal context-manager stand-in for ``urllib.request.urlopen``."""
+
+    def __init__(self, payload: Mapping[str, Any]) -> None:
+        self._raw = json.dumps(payload).encode("utf-8")
+
+    def __enter__(self) -> "_FakeModelsDevResponse":
+        return self
+
+    def __exit__(self, *exc_info: Any) -> None:
+        return None
+
+    def read(self, limit: int = -1) -> bytes:
+        return self._raw if limit < 0 else self._raw[:limit]
+
+
+def _install_modelsdev(monkeypatch: Any, *, payload: Any = None,
+                       error: BaseException | None = None) -> list[dict[str, Any]]:
+    """Patch ``urllib.request.urlopen`` and record every call's request/timeout."""
+    calls: list[dict[str, Any]] = []
+    document = _MODELSDEV_PAYLOAD if payload is None else payload
+
+    def _urlopen(request: Any, *args: Any, **kwargs: Any) -> Any:
+        calls.append({"url": getattr(request, "full_url", str(request)),
+                      "headers": dict(getattr(request, "headers", {})),
+                      "timeout": kwargs.get("timeout")})
+        if error is not None:
+            raise error
+        return _FakeModelsDevResponse(document)
+
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _urlopen)
+    return calls
+
+
+def _reset_modelsdev_cache() -> None:
+    """Drop both caches: the process payload and ``provider_catalog``'s 1 h TTL."""
+    from lib import provider_catalog
+
+    fleet_client.clear_modelsdev_cache()
+    provider_catalog.clear_cache()
+
+
+def test_catalog_summary_feeds_modelsdev_and_reports_real_counts(
+        tmp_path: Path, monkeypatch: Any) -> None:
+    """One HTTP call serves all three models.dev providers (RVW3-1609-01)."""
+    _write_modelsdev_project(tmp_path)
+    calls = _install_modelsdev(monkeypatch)
+    _reset_modelsdev_cache()
+    client = fleet_client.FleetClient(tmp_path, _settings(tmp_path))
+
+    status = client.build_status()
+
+    assert len(calls) == 1, "three providers must share one models.dev request"
+    assert calls[0]["url"] == fleet_client.MODELSDEV_API_URL
+    assert calls[0]["headers"]["User-agent"] == "agent-meta-fleet"
+    assert calls[0]["timeout"] == 2.5, "http-timeout root block is forwarded"
+    rows = {row["provider"]: row for row in status["model_catalog"]}
+    assert set(rows) == {"Claude", "Gemini", "Copilot"}
+    assert rows["Claude"] == {"provider": "Claude", "source": "modelsdev",
+                              "count": 2, "fetched_at": rows["Claude"]["fetched_at"],
+                              "catalog_version": rows["Claude"]["catalog_version"]}
+    assert rows["Gemini"]["source"] == "modelsdev"
+    assert rows["Gemini"]["count"] == 1
+    assert rows["Copilot"]["source"] == "modelsdev"
+    assert rows["Copilot"]["count"] == 3
+    assert all("error" not in row for row in rows.values())
+    assert fleet_protocol.validate_payload("fleet-status-v1", status) == []
+
+    # A second heartbeat inside the TTL reuses the process cache: no new call.
+    client.build_status()
+    assert len(calls) == 1
+
+
+def test_catalog_summary_forwards_timeout_budget_and_loader(
+        tmp_path: Path, monkeypatch: Any) -> None:
+    """The context carries IC-1 timeouts and a callable loader (RVW3-1609-02)."""
+    from lib import provider_catalog
+
+    _write_modelsdev_project(tmp_path)
+    _install_modelsdev(monkeypatch)
+    _reset_modelsdev_cache()
+    original = provider_catalog.get_all_catalogs
+    seen: dict[str, Any] = {}
+
+    def _capture(ctx: Any, providers: Any = None) -> list[Any]:
+        seen["ctx"] = ctx
+        return original(ctx, providers)
+
+    monkeypatch.setattr(provider_catalog, "get_all_catalogs", _capture)
+
+    fleet_client._catalog_summary(tmp_path, {})
+
+    ctx = seen["ctx"]
+    assert ctx.timeout == 2.5
+    assert ctx.total_budget == 4.0
+    assert callable(ctx.modelsdev_loader)
+
+
+def test_modelsdev_loader_force_bypasses_the_process_cache(
+        tmp_path: Path, monkeypatch: Any) -> None:
+    calls = _install_modelsdev(monkeypatch)
+    _reset_modelsdev_cache()
+
+    first = fleet_client.modelsdev_loader(False, timeout=2.5)
+    second = fleet_client.modelsdev_loader(False, timeout=2.5)
+    forced = fleet_client.modelsdev_loader(True, timeout=2.5)
+
+    assert first == _MODELSDEV_PAYLOAD == second == forced
+    assert len(calls) == 2, "only the forced read hits the network again"
+
+
+def test_catalog_summary_failure_marks_rows_and_keeps_heartbeat_valid(
+        tmp_path: Path, monkeypatch: Any) -> None:
+    """An unreachable models.dev yields error rows, never an invalid heartbeat."""
+    _write_modelsdev_project(tmp_path)
+    calls = _install_modelsdev(monkeypatch, error=OSError("network unreachable"))
+    _reset_modelsdev_cache()
+    client = fleet_client.FleetClient(tmp_path, _settings(tmp_path))
+
+    status = client.build_status()
+
+    assert len(calls) == 1, "one failing request serves all three providers"
+    rows = {row["provider"]: row for row in status["model_catalog"]}
+    assert set(rows) == {"Claude", "Gemini", "Copilot"}
+    for row in rows.values():
+        assert row["count"] == 0
+        assert row["source"] == "modelsdev", "the declared source stays visible"
+        assert row["error"].startswith("modelsdev: ")
+    assert fleet_protocol.validate_payload("fleet-status-v1", status) == []
+
+    # The 60 s failure cache keeps the next heartbeat (and providers) quiet.
+    assert fleet_client.modelsdev_loader(False, timeout=2.5) is None
+    assert len(calls) == 1
+    assert fleet_client.modelsdev_loader(True, timeout=2.5) is None
+    assert len(calls) == 2, "force retries even inside the failure cache"
+
+
+def test_catalog_summary_tolerates_a_malformed_modelsdev_payload(
+        tmp_path: Path, monkeypatch: Any) -> None:
+    """A payload without ``providers`` is rejected by the loader (no raise)."""
+    _write_modelsdev_project(tmp_path)
+    calls = _install_modelsdev(monkeypatch, payload={"unexpected": []})
+    _reset_modelsdev_cache()
+    client = fleet_client.FleetClient(tmp_path, _settings(tmp_path))
+
+    status = client.build_status()
+
+    assert len(calls) == 1
+    assert all(row["count"] == 0 for row in status["model_catalog"])
+    assert fleet_client.modelsdev_loader(False, timeout=2.5) is None
+    assert len(calls) == 1, "the invalid payload is negatively cached"
+    assert fleet_protocol.validate_payload("fleet-status-v1", status) == []

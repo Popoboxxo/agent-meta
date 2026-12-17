@@ -437,6 +437,41 @@ def _wire_command(command: Mapping[str, Any]) -> dict[str, Any]:
             "expires_at": command.get("expires_at")}
 
 
+def _catalog_rows(status: Any) -> list[dict[str, Any]]:
+    """Project a heartbeat's ``model_catalog`` onto the summary fields (IC-6).
+
+    The registry stores validated payloads, but a registry.json written by an
+    older server is not trusted blindly: unknown shapes are skipped and every
+    string is cut to the wire limits, so ``GET /api/model-catalog`` can never
+    echo an over-long or non-scalar value back to the dashboard.
+    """
+    if not isinstance(status, Mapping):
+        return []
+    reported = status.get("model_catalog")
+    if not isinstance(reported, (list, tuple)):
+        return []
+    rows: list[dict[str, Any]] = []
+    for item in reported[:64]:
+        if not isinstance(item, Mapping):
+            continue
+        provider, source = item.get("provider"), item.get("source")
+        count = item.get("count")
+        fetched_at, version = item.get("fetched_at"), item.get("catalog_version")
+        if not all(isinstance(value, str) for value in (provider, source,
+                                                        fetched_at, version)):
+            continue
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            continue
+        row = {"provider": provider[:64], "source": source[:64],
+               "count": count, "fetched_at": fetched_at[:200],
+               "catalog_version": version[:16]}
+        error = item.get("error")
+        if isinstance(error, str) and error:
+            row["error"] = error[:200]
+        rows.append(row)
+    return rows
+
+
 class CommandBroker:
     """In-memory command queue and state machine (IC-7, IC-11); at-most-once."""
 
@@ -710,6 +745,8 @@ class FleetHandler(BaseHTTPRequestHandler):
         parts = [segment for segment in path.split("/") if segment]
         if method == "GET" and parts == ["api", "instances"]:
             return self._reply(200, self.server.registry.instances_view())
+        if method == "GET" and parts == ["api", "model-catalog"]:
+            return self._model_catalog(principal)
         if method == "GET" and len(parts) == 3 and parts[1] == "instances":
             return self._reply(200, self._instance_row(parts[2]))
         if method == "POST" and len(parts) == 4 and parts[1] == "instances" \
@@ -721,6 +758,43 @@ class FleetHandler(BaseHTTPRequestHandler):
                 raise _HttpError("unknown_route", f"unknown command {parts[2]}", 404)
             return self._reply(200, state)
         raise _HttpError("unknown_route", f"no route for {method} {path}", 404)
+
+    def _model_catalog(self, principal: _Principal) -> None:
+        """``GET /api/model-catalog[?instance=<id>]``: heartbeat summaries (IC-6).
+
+        Fleet aggregates the ``model_catalog`` summaries the instances report;
+        it never fetches a provider catalog itself (D4). ``catalog`` is the
+        union across instances with the newest ``fetched_at`` per provider
+        (capped at the 64 providers the heartbeat schema allows); an explicit
+        but empty ``?instance=`` is filtered too and answers 404.
+        """
+        if principal.level < 2:
+            if principal.via_oidc:
+                self.server.audit.append(
+                    "auth_oidc", outcome="denied", actor="oidc",
+                    detail=f"insufficient_role route=/api/model-catalog "
+                           f"required=2 level={principal.level}")
+            raise _HttpError(
+                "insufficient_role",
+                f"role level {principal.level} cannot read the model catalog", 403)
+        rows = self.server.registry.instances_view()["instances"]
+        wanted = parse_qs(urlsplit(self.path).query,
+                          keep_blank_values=True).get("instance", [None])[0]
+        if wanted is not None:
+            rows = [row for row in rows if row["instance_id"] == wanted]
+            if not rows:
+                raise _HttpError("unknown_instance", f"unknown instance {wanted}", 404)
+        instances = [{"instance_id": row["instance_id"],
+                      "model_catalog": _catalog_rows(row.get("status"))}
+                     for row in rows]
+        aggregate: dict[str, dict[str, Any]] = {}
+        for instance in instances:
+            for row in instance["model_catalog"]:
+                seen = aggregate.get(row["provider"])
+                if seen is None or row["fetched_at"] > seen["fetched_at"]:
+                    aggregate[row["provider"]] = row
+        self._reply(200, {"catalog": list(aggregate.values())[:64],
+                          "instances": instances, "generated_at": stamp_now()})
 
     def _api_principal(self) -> _Principal:
         """Authenticate ``/api/*``: break-glass admin token or OIDC JWT.
