@@ -29,6 +29,11 @@ from lib.consistency.project_roles import (  # noqa: E402
     check_project_roles,
 )
 from lib.consistency.report import Severity  # noqa: E402
+from lib.config_audit import (  # noqa: E402
+    _template_path_for_role,
+    audit_config,
+    format_report,
+)
 
 _CHECK = _ROOT / "scripts" / "consistency-check.py"
 _SYNC = _ROOT / "scripts" / "sync.py"
@@ -399,3 +404,144 @@ def test_inventory_is_info_per_project_role_with_enabled_state(tmp_path: Path):
     assert "scribe" in by_role["scribe"].message
     assert ".meta-config/agents/scribe.md" in by_role["scribe"].message
     assert "enabled=false" in by_role["scribe"].message
+
+
+# ---------------------------------------------------------------------------
+# S4-T2 -- config audit knows project roles (IC-8, AC-14)
+# ---------------------------------------------------------------------------
+
+def _audit_project(tmp_path: Path, *, roles: str = "developer",
+                   declared_yaml: str = "") -> Path:
+    project = tmp_path / "audit-project"
+    project.mkdir(parents=True, exist_ok=True)
+    _write(
+        project / ".meta-config" / "project.yaml",
+        "project:\n  name: fixture\n  prefix: fx\n  short: fixture\n"
+        "ai-providers: [Claude]\n"
+        f"roles: [{roles}]\n"
+        f"{declared_yaml}",
+    )
+    return project
+
+
+def test_audit_config_accepts_declared_project_role_without_generic_template(
+    tmp_path: Path,
+):
+    project = _audit_project(
+        tmp_path,
+        roles="developer, auditor",
+        declared_yaml=_declared({"auditor": "short_desc: audits one contract"}),
+    )
+    _write_role(project, "auditor")
+
+    report = audit_config(_ROOT, project / ".meta-config" / "project.yaml")
+
+    assert report.by_category("roles_without_template") == []
+
+
+def test_audit_config_without_project_roles_is_unchanged(tmp_path: Path):
+    project = _audit_project(tmp_path, roles="developer")
+
+    report = audit_config(_ROOT, project / ".meta-config" / "project.yaml")
+
+    assert report.by_category("project_role_without_metadata") == []
+    assert report.by_category("project_role_metadata_without_template") == []
+    assert report.by_category("roles_without_template") == []
+    text = format_report(report)
+    assert "project_role_without_metadata" not in text
+    assert "project_role_metadata_without_template" not in text
+    assert "Project Role" not in text
+
+
+def test_audit_config_flags_project_role_file_without_metadata(tmp_path: Path):
+    project = _audit_project(tmp_path, roles="developer")
+    _write_role(project, "ghost")
+
+    report = audit_config(_ROOT, project / ".meta-config" / "project.yaml")
+
+    issues = report.by_category("project_role_without_metadata")
+    assert len(issues) == 1
+    assert issues[0].severity == "error"
+    text = f"{issues[0].message} {issues[0].detail}"
+    assert ".meta-config/agents/ghost.md" in text
+    assert "project-roles.ghost" in text
+    assert ".meta-config/project.yaml" in text
+
+
+def test_audit_config_flags_project_role_metadata_without_template(tmp_path: Path):
+    project = _audit_project(
+        tmp_path,
+        roles="developer, auditor",
+        declared_yaml=_declared({"auditor": "short_desc: audits one contract"}),
+    )
+
+    report = audit_config(_ROOT, project / ".meta-config" / "project.yaml")
+
+    issues = report.by_category("project_role_metadata_without_template")
+    assert len(issues) == 1
+    assert issues[0].severity == "error"
+    text = f"{issues[0].message} {issues[0].detail}"
+    assert "auditor" in text
+    assert ".meta-config/agents/auditor.md" in text
+    assert "project-roles" in text
+    assert ".meta-config/project.yaml" in text
+
+
+def test_audit_config_accepts_pipeline_referencing_a_project_role(
+    tmp_path: Path,
+):
+    pipeline_yaml = (
+        "quality-pipelines:\n"
+        "  overrides:\n"
+        "    main:\n"
+        "      stages:\n"
+        "        - agent: auditor\n"
+    )
+    project = _audit_project(
+        tmp_path,
+        roles="developer",
+        declared_yaml=(
+            _declared({"auditor": "short_desc: audits one contract"}) + pipeline_yaml
+        ),
+    )
+    _write_role(project, "auditor")
+
+    report = audit_config(_ROOT, project / ".meta-config" / "project.yaml")
+
+    assert report.by_category("orphaned_pipelines") == []
+
+
+def test_template_path_for_role_without_project_root_is_framework_only():
+    assert (
+        _template_path_for_role(_ROOT, "developer")
+        == _ROOT / "agents" / "1-generic" / "developer.md"
+    )
+    assert (
+        _template_path_for_role(_ROOT, "ghost")
+        == _ROOT / "agents" / "1-generic" / "ghost.md"
+    )
+
+
+def test_template_path_for_role_resolves_project_role_after_framework(tmp_path: Path):
+    project = _audit_project(
+        tmp_path,
+        roles="developer",
+        declared_yaml=_declared({"auditor": "short_desc: audits one contract"}),
+    )
+    template = _write_role(project, "auditor")
+
+    found = _template_path_for_role(_ROOT, "auditor", project_root=project)
+
+    assert found == template.resolve()
+    # Framework resolution still wins for a role that exists in agents/.
+    assert (
+        _template_path_for_role(_ROOT, "developer", project_root=project)
+        == _ROOT / "agents" / "1-generic" / "developer.md"
+    )
+
+
+def test_audit_config_framework_repo_call_has_no_project_role_categories():
+    report = audit_config(_ROOT, _ROOT / ".meta-config" / "project.yaml")
+
+    assert report.by_category("project_role_without_metadata") == []
+    assert report.by_category("project_role_metadata_without_template") == []

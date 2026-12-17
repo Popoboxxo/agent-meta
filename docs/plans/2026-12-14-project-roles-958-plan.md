@@ -662,18 +662,18 @@ heutiges Verhalten.
 `_BASED_ON_RE` (`:36-41`) bleibt für Framework-Pins unverändert.
 **Depends on:** S4-T1 · **Parallel:** PG-S4-B (mit S4-T5)
 
-- [ ] Step 1: **rot**: deklarierte Projektrolle ⇒ **kein** `roles_without_template` (ERROR) für sie;
+- [x] Step 1: **rot**: deklarierte Projektrolle ⇒ **kein** `roles_without_template` (ERROR) für sie;
   Projekt ohne Projektrollen ⇒ Report byte-identisch zu heute (AC-14).
-- [ ] Step 2: **rot**: Datei ohne Eintrag ⇒ `project_role_without_metadata`; Eintrag ohne Datei ⇒
+- [x] Step 2: **rot**: Datei ohne Eintrag ⇒ `project_role_without_metadata`; Eintrag ohne Datei ⇒
   `project_role_metadata_without_template`; beide nennen beide Pfade.
-- [ ] Step 3: **rot**: `input_contracts`-Abgleich meldet Projektrollen nicht als „nicht in `roles`";
+- [x] Step 3: **rot**: `input_contracts`-Abgleich meldet Projektrollen nicht als „nicht in `roles`";
   Framework-Aufruf ohne `project_root` erzeugt keine neuen Kategorien (Regressionstest).
-- [ ] Step 4: Implementieren; Findings bleiben Bericht, der harte Gate ist `--validate` (IC-11)
+- [x] Step 4: Implementieren; Findings bleiben Bericht, der harte Gate ist `--validate` (IC-11)
   bzw. `ctx.project_role_errors` (S3-T4) — Exit-Vertrag unverändert.
-- [ ] Step 5: `python3 -m pytest tests/test_config_audit.py tests/test_project_role_audit_doctor.py -q
+- [x] Step 5: `python3 -m pytest tests/test_config_audit.py tests/test_project_role_audit_doctor.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 scripts/sync.py --audit-config` auf dem
   Bestand ohne neue Findings.
-- [ ] Step 6: Commit `feat: audit project role templates`.
+- [x] Step 6: Commit `feat: audit project role templates`.
 
 **Acceptance:** AC-14 (Audit-Anteil: kein falsches `roles_without_template`, byte-identischer
 Bestandsreport), AC-15 (keine falsche `input_contracts`-Meldung).
