@@ -545,3 +545,47 @@ def test_audit_config_framework_repo_call_has_no_project_role_categories():
 
     assert report.by_category("project_role_without_metadata") == []
     assert report.by_category("project_role_metadata_without_template") == []
+
+
+# ---------------------------------------------------------------------------
+# S4-T3 -- doctor seed is fixed (IC-9, AC-14)
+# ---------------------------------------------------------------------------
+
+def test_project_role_doctor_seed_is_fixed_and_detector_no_longer_fires(
+    tmp_path: Path, monkeypatch
+):
+    import copy
+
+    import yaml
+
+    from lib import doctor
+
+    registry = yaml.safe_load(
+        (_ROOT / "config" / "known-issues.yaml").read_text(encoding="utf-8")
+    )
+    entry = next(
+        e for e in registry["issues"] if e["id"] == "project-role-not-generated"
+    )
+    assert entry["fixed-in"] is not None
+
+    # Modern project role: declared template under .meta-config/agents plus the
+    # rendered agent file -- no legacy .claude/3-project/<role>.md file exists.
+    project = _project(
+        tmp_path,
+        declared_yaml=_declared({"auditor": "short_desc: audits one contract"}),
+    )
+    _write_role(project, "auditor")
+    _write(project / ".claude" / "agents" / "auditor.md", _template("auditor"))
+    assert not (project / ".claude" / "3-project" / "auditor.md").exists()
+
+    # Evaluate the detector itself (fixed-in cleared) so the assertion proves
+    # the detector has nothing to report, not merely that the runner skips it.
+    detector_entry = copy.deepcopy(entry)
+    detector_entry["fixed-in"] = None
+    monkeypatch.setattr(
+        doctor, "load_known_issues", lambda root: ([detector_entry], [])
+    )
+    report = doctor.run_doctor(project, _ROOT, {"ai-providers": ["Claude"]})
+    assert [
+        f for f in report.findings if f.issue_id == "project-role-not-generated"
+    ] == []

@@ -688,12 +688,12 @@ historische Befund nachvollziehbar bleibt.
 nicht mehr feuern kann.
 **Depends on:** S4-T1 · **Parallel:** PG-S4-A (mit S4-T4)
 
-- [ ] Step 1: **rot** im Audit-/Doctor-Test: der Detektor `project-role-not-generated` feuert für ein
+- [x] Step 1: **rot** im Audit-/Doctor-Test: der Detektor `project-role-not-generated` feuert für ein
   Projekt **mit** Projektrolle nicht mehr und `fixed-in` ist nicht `null`.
-- [ ] Step 2: `fixed-in` setzen; `detector`/`message`/`fix-hint` unangetastet lassen.
-- [ ] Step 3: `python3 scripts/sync.py --validate` rc 0 (Registry bleibt konsistent);
+- [x] Step 2: `fixed-in` setzen; `detector`/`message`/`fix-hint` unangetastet lassen.
+- [x] Step 3: `python3 scripts/sync.py --validate` rc 0 (Registry bleibt konsistent);
   `python3 -m pytest tests/test_project_role_audit_doctor.py -q` → grün.
-- [ ] Step 4: Commit `feat: mark project role doctor seed as fixed`.
+- [x] Step 4: Commit `feat: mark project role doctor seed as fixed`.
 
 **Acceptance:** AC-14 (Doctor-Anteil: Detektor feuert nicht mehr, `fixed-in` gesetzt).
 
