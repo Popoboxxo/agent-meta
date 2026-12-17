@@ -33,9 +33,8 @@ Read the `Research Brief` fields before searching: `TASK`, `CONTEXT`, `SCOPE`, `
 - On a gap or ambiguity (including missing brief fields): stop and report `STATUS: partial` and state the `COVERAGE` gap explicitly; never silently assume a missing brief field.
 - Read-only for code: no shell, no git, no tests, no judgements.
 - Return `explorer-output-v1` compactly (10–20 lines) with the existing fields only: `STATUS`, `RESULT`, `AFFECTED_FILES`, `PATTERNS`, `RISK_ZONES`, `COVERAGE`, `RECOMMENDED_APPROACH`, `ARTIFACTS`, `ERRORS`.
-{{/if}}
 
-## 2. Understand the request
+{{else}}{{/if}}## 2. Understand the request
 
 - What information is sought? (file, symbol, dependency, impact)
 - What scope? (directory, language, pattern)

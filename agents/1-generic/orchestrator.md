@@ -87,9 +87,8 @@ Delegation-first is a soft prompt heuristic — there is no runtime enforcement.
 - **Heuristic:** one short single excerpt per decision phase is allowed. Anything spanning more than one file, multiple files, Glob/Grep, a symbol, dependency or impact analysis, or longer analysis — you MUST delegate to explorer. When in doubt, delegate.
 - **Role mapping:** research → `explorer`; logs/tests → `log-analyzer`/`test-executor`/`tester`; git → `git`; documentation and reports → `documenter`/`technical-writer`; specs/plans → `concept-*`/`planner`; judgements → `code-reviewer`/`validator`.
 - **Write:** only for own operational artifacts, checkpoint and status files — never for code.
-{{/if}}
 
-## 2. Pipeline match check
+{{else}}{{/if}}## 2. Pipeline match check
 {{PIPELINE_MATCH_TABLE}}
 
 Signal → confirmation (NO auto-run) → pipeline or ad-hoc. Do not suggest disabled pipelines.
