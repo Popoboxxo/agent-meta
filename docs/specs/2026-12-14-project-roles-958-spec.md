@@ -1,10 +1,12 @@
 # Projektlokale Rollen aus Konsumentenprojekten (#958) — Spec
 
-> Status: PROPOSED — Freigabe durch den User steht aus; **B1 und B2 sind Freigabe-Vorbedingungen**
-> (Abschnitt 2). Ohne geschlossene B1/B2 entsteht **kein Plan** und **keine Umsetzung**.
+> Status: APPROVED — User-Freigabe am 2026-12-17 erteilt (Gate 1). **B1 und B2 sind entschieden**
+> (Abschnitt 2): **B1 = B1-a**, **B2 = B2-a**; **O8 = nein** (keine Whitelist-Filterung),
+> **O9 = erwartet/dokumentiert** (kein Suppress-Mechanismus).
 > `spec-id: SPEC-project-roles-958`
-> Datum: 2026-12-14 · Rev. 1 (Ersterstellung; alle `datei:zeile`-Anker in dieser Session gegen
-> `main @ 1998619e` nachgelesen, Belegtabelle Anhang A).
+> Datum: 2026-12-14 · Rev. 2 (2026-12-17: Freigabe + B1-a/B2-a/O8/O9 festgehalten).
+> Rev. 1 = Ersterstellung (alle `datei:zeile`-Anker gegen `main @ 1998619e` nachgelesen,
+> Belegtabelle Anhang A).
 > **Concept (Pflichtquelle):** `docs/concepts/2026-12-14-project-roles-958-concept.md`
 > (`Status: PROPOSED`, Empfehlung (a)+(d), Entscheidungen D1–D5, offene Fragen O1–O7, Risiken R1–R9).
 > **Issue:** #958 (offen) · **Phase-I-Block:** I-958 (`docs/superpowers/plans/2026-11-11-phase-i-features-concept.md:87`, `:166-171`, User-Freigabe I-N10 `:169`).
@@ -108,7 +110,12 @@ Beide Blocker sind **Doku-/Rahmen-Fixes**, keine Implementierung — aber sie si
 nicht widerspruchsfrei beantwortbar, und D3 (Kollisionsregel) hängt genau daran. Der Specifier
 entscheidet sie **nicht**.
 
-### 2.1 B1 — Prioritäts-Doku-Widerspruch
+### 2.1 B1 — Prioritäts-Doku-Widerspruch — **entschieden: B1-a**
+
+**Entscheidung (User, 2026-12-17): B1-a.** Es gilt die code-gestützte Ordnung
+`0-external < 1-generic < 2-platform < 3-project`; `0-external` ist eine eigenständige Rollen-Quelle
+(„added to") und **keine** Override-Stufe. Die Regel-Doku
+(`rules/2-platform/agent-meta-architecture.md:9-11,25-28`) wird nachgezogen (S5-T3).
 
 | Aspekt | Befund |
 |---|---|
@@ -127,11 +134,14 @@ entscheidet sie **nicht**.
 | **B1-b (Regel-Doku gewinnt)** | `0-external` erhält eine echte Override-Stufe *über* `3-project`; `collect_sources` müsste `0-external` lesen. | Widerspricht dem Mermaid-Diagramm und `rules.py`-Verhalten, erzeugt einen neuen Render-Pfad (Blast Radius 12 Aufrufstellen), widerspricht N3/D12-Geist. |
 | **B1-c (vertagen)** | B1 wird als „nicht #958-relevant" erklärt. | Abgelehnt: D3 ist ohne die Ordnung nicht prüfbar, und die Kollisions-Regel ist die Kernentscheidung dieser Spec. |
 
-**Gate-Regel:** Diese Spec **wählt keine** Option. Sie hält fest: Umsetzung beginnt erst, wenn genau
-eine Ordnung dokumentiert ist (Textkorrektur erfolgt) — Nachweis ist ein Grep, der keine zweite
+**Gate-Regel (erfüllt):** Die Option ist **entschieden (B1-a)**. Umsetzung setzt die Textkorrektur in
+`rules/2-platform/agent-meta-architecture.md` (S5-T3) — Nachweis ist ein Grep, der keine zweite
 Prioritätsaussage mehr findet (AC-17).
 
-### 2.2 B2 — Globale Stem-Eindeutigkeit
+### 2.2 B2 — Globale Stem-Eindeutigkeit — **entschieden: B2-a**
+
+**Entscheidung (User, 2026-12-17): B2-a.** Die globale Stem-Eindeutigkeit (ADR 0009 D2/D7) gilt
+unverändert auch für Projektrollen; ein gleicher Stem ist ERROR, kein Override (D3).
 
 | Aspekt | Befund |
 |---|---|
@@ -147,9 +157,9 @@ Prioritätsaussage mehr findet (AC-17).
 | **B2-a (Bestätigung, empfohlen)** | Die globale Eindeutigkeit gilt unverändert auch für Projektrollen. | Der Stem bleibt die Identität in Routing, A2A-Adresse, `ROLE_MAP`, `roles:`-Enum und `sources`; Kollision = ERROR (D3), Override-Bedarf bleibt bei Extensions. |
 | **B2-b (projekt-scoped)** | Die Eindeutigkeit gilt nur je Quelle (Framework vs. Projekt); ein Projekt darf einen Framework-Stem belegen. | Erzwingt Override-Semantik (D3 kippt), braucht B1 als Vorbedingung, macht `--validate`-Ergebnisse projektabhängig und den Override von `orchestrator`/`git` möglich — inklusive Auto-Commit-Allowlist (`auto_commit.py`). |
 
-**Gate-Regel:** Ohne bestätigte B2-Variante ist **AC-7** nicht formulierbar; die Spec formuliert ihn auf
-Basis von B2-a und markiert ihn als `blockiert-durch: B2`. Bei B2-b müssen IC-4, D3, AC-7 und die
-Options-Tabelle in Abschnitt 5(b) neu geschrieben werden.
+**Gate-Regel (erfüllt):** B2-a ist **entschieden**; **AC-7** ist damit formulierbar und nicht mehr
+blockiert. Bei B2-b hätten IC-4, D3, AC-7 und die Options-Tabelle in Abschnitt 5(b) neu geschrieben
+werden müssen.
 
 ## 3. Interface Contracts
 
@@ -734,7 +744,7 @@ genannt.
    (`additionalProperties: false`); *given* Key `"Contract/Auditor"` oder `"Auditor"`, *then* Fehler
    (`propertyNames`-Pattern); *given* `template: "/abs/p.md"` oder `"../x.md"`, *then* Fehler;
    *given* fehlende `project.yaml`, *then* `load_project_roles` ⇒ `{}` ohne Exception.
-7. **AC-7 (IC-2, IC-4, IC-11 — Kollision, `blockiert-durch: B2`):** *Given* `.meta-config/agents/developer.md`
+7. **AC-7 (IC-2, IC-4, IC-11 — Kollision; `B2-a` entschieden):** *Given* `.meta-config/agents/developer.md`
    **und** `agents/1-generic/developer.md`, *when* `sync.py --validate` läuft, *then* ist der Exit-Code
    1, es existiert **genau ein** `project-role.stem-collision` mit **beiden** Pfaden, es entsteht
    **keine** `2-platform`- oder Projekt-Datei, die die Framework-Rolle ersetzt, und ein normaler Sync
@@ -780,7 +790,7 @@ genannt.
     hintereinander `sync.py` läuft, *then* sind die Ausgaben byte-identisch; *when* danach `--check`
     läuft, *then* rc 0; *when* eine generierte Projektrollen-Datei manuell gelöscht wird, *then*
     meldet `--check` rc 1 und der nächste Sync stellt sie wieder her.
-17. **AC-17 (B1/B2 — Freigabe-Nachweis, `blockiert-durch: B1`):** *Given* der Gesamt-Diff, *then*
+17. **AC-17 (B1/B2 — Freigabe-Nachweis; `B1-a` entschieden):** *Given* der Gesamt-Diff, *then*
     enthält er **genau eine** dokumentierte Override-Ordnung (`git grep -n "Höchste Priorität"` findet
     keine zweite Aussage neben `docs/architecture/01-layer-model.md:32`), und ADR 0010 nennt die
     B2-Entscheidung wörtlich; ohne diesen Nachweis ist diese Spec nicht freigabefähig. Zusätzlich:
@@ -853,8 +863,8 @@ laufen. **S1 kann erst starten, wenn B1 und B2 geschlossen sind** (Abschnitt 2).
 
 | ID | Frage | Warum der Mensch entscheidet | Default in dieser Spec | fällig vor |
 |---|---|---|---|---|
-| **B1 ☐ MENSCH** | Welche Override-Ordnung gilt: `0-external` höchste Priorität (`rules/2-platform/agent-meta-architecture.md:9-11,25-28`) oder `0-external < 1-generic < 2-platform < 3-project` (`01-layer-model.md:32` + `frontmatter.py:636` + `rules.py:396-446`)? | Zwei dokumentierte Ordnungen; die Doku-Korrektur ist eine Rahmenentscheidung, nicht ableitbar. | **keine** — Spec formuliert D3 auf Basis der code-gestützten Lesart und markiert AC-17 als blockiert. | vor S1 |
-| **B2 ☐ MENSCH** | Gilt die globale Stem-Eindeutigkeit (ADR 0009 D2 `:52-57`, D7 `:92-96`) unverändert für die neue Quelle (B2-a), oder wird sie projekt-scoped (B2-b)? | Bestätigung/Änderung einer bestehenden Rahmenregel; B2-b würde Override-Semantik erzwingen. | **B2-a** (Bestätigung) — D3/AC-7 sind darauf formuliert. | vor S1 |
+| **B1 ✅ MENSCH** | Welche Override-Ordnung gilt: `0-external` höchste Priorität (`rules/2-platform/agent-meta-architecture.md:9-11,25-28`) oder `0-external < 1-generic < 2-platform < 3-project` (`01-layer-model.md:32` + `frontmatter.py:636` + `rules.py:396-446`)? | Zwei dokumentierte Ordnungen; die Doku-Korrektur ist eine Rahmenentscheidung, nicht ableitbar. | **entschieden (2026-12-17): B1-a** — `0-external < 1-generic < 2-platform < 3-project`; `0-external` ist Quelle, keine Stufe. Textkorrektur in S5-T3. | erledigt |
+| **B2 ✅ MENSCH** | Gilt die globale Stem-Eindeutigkeit (ADR 0009 D2 `:52-57`, D7 `:92-96`) unverändert für die neue Quelle (B2-a), oder wird sie projekt-scoped (B2-b)? | Bestätigung/Änderung einer bestehenden Rahmenregel; B2-b würde Override-Semantik erzwingen. | **entschieden (2026-12-17): B2-a** — globale Eindeutigkeit gilt unverändert, Kollision = ERROR. | erledigt |
 
 ### 9.2 Offene Fragen — Concept O1–O7 + neu O8/O9
 
@@ -866,9 +876,9 @@ laufen. **S1 kann erst starten, wenn B1 und B2 geschlossen sind** (Abschnitt 2).
 | **O4** | Cleanup-Ort | **entschieden** (D4, Option d1): Sync führt aus, `--check`/`--dry-run` zeigen. |
 | **O5** | `add-project-role` reparieren vs. deprecaten | **entschieden** (D9, Option e1): reparieren; Legacy-Hinweis ergänzt. |
 | **O6** | Standalone-Export / Admin-UI | **entschieden** (D10): Export ausgeschlossen, UI v1 read-only (kein Editor). |
-| **O7** | Plan-Zeile `:87` nennt `project-roles-958.md`, real `2026-12-14-project-roles-958-concept.md` | **offen (Doku)**: bei Freigabe die Plan-Zeile `docs/superpowers/plans/2026-11-11-phase-i-features-concept.md:87` auf den realen Pfad ziehen; sonst referenziert der Plan ein nicht existierendes Dokument (Muster #877 O9). Kein Codebezug. |
-| **O8** | Filtert die `roles:`-Whitelist Projektrollen? | **Default D11/f1**: nein; Projektrollen sind aktiv, sofern `enabled is not False`. Zur Bestätigung offen, weil sie das Aktivierungsmodell berührt (und weil der `roles:`-Enum Projektrollen nicht enthalten kann, R6). |
-| **O9** | Erscheint die Enum-Warnung (F-33) bei installiertem `jsonschema` weiterhin für eine **korrekte** Deklaration? | **Default**: ja, und sie ist **erwartet** (D5) — die Doku (`add-project-role.md`) nennt sie als bekannte, harmlose Warnung; ein eigener Suppress-Mechanismus wäre ein eigener Schnitt. Zu bestätigen, weil sie Nutzer irritiert (R6). |
+| **O7** | Plan-Zeile `:87` nennt `project-roles-958.md`, real `2026-12-14-project-roles-958-concept.md` | **erledigt (2026-12-17, Gate 1)**: die Plan-Zeile `docs/superpowers/plans/2026-11-11-phase-i-features-concept.md:87` ist auf `docs/concepts/2026-12-14-project-roles-958-concept.md` gezogen. |
+| **O8** | Filtert die `roles:`-Whitelist Projektrollen? | **entschieden (2026-12-17): nein** (D11/f1) — Projektrollen sind aktiv, sofern `enabled is not False`; `enabled: false` ist der einzige Opt-out. Umgesetzt in S2-T2, geprüft in AC-10. |
+| **O9** | Erscheint die Enum-Warnung (F-33) bei installiertem `jsonschema` weiterhin für eine **korrekte** Deklaration? | **entschieden (2026-12-17): ja, und sie ist erwartet** (D5) — die Doku (`add-project-role.md`, S4-T4) nennt sie als bekannte, harmlose Warnung; **kein** Suppress-Mechanismus (eigener Schnitt). |
 
 ### 9.3 Risiken
 
