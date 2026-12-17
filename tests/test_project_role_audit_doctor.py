@@ -590,6 +590,16 @@ def test_project_role_doctor_seed_is_fixed_and_detector_no_longer_fires(
         f for f in report.findings if f.issue_id == "project-role-not-generated"
     ] == []
 
+    # With the real entry (fixed-in intact) the runner skips the fixed seed.
+    monkeypatch.setattr(
+        doctor, "load_known_issues", lambda root: ([copy.deepcopy(entry)], [])
+    )
+    report = doctor.run_doctor(project, _ROOT, {"ai-providers": ["Claude"]})
+    assert [
+        f for f in report.findings if f.issue_id == "project-role-not-generated"
+    ] == []
+    assert ("project-role-not-generated", "fixed-in") in report.skipped
+
 
 # ---------------------------------------------------------------------------
 # S4-T4 -- add-project-role command documentation (IC-9, F-25)

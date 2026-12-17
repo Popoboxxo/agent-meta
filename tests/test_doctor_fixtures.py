@@ -256,7 +256,16 @@ def _cached_registry(root):
     if "registry" not in _CACHE:
         _CACHE["registry"] = _REAL["load_known_issues"](root)
     entries, invalid = _CACHE["registry"]
-    return list(entries), list(invalid)       # the runner appends to the findings list
+    # The AC-38 matrix exercises detector mechanics for every seed, not the
+    # release gating: a seed marked fixed (``fixed-in``) would otherwise be
+    # skipped before its detector runs. Real fixed-in skipping is asserted in
+    # tests/test_doctor_runner.py and tests/test_project_role_audit_doctor.py.
+    result = []
+    for entry in entries:
+        entry = copy.deepcopy(entry)
+        entry["fixed-in"] = None
+        result.append(entry)
+    return result, list(invalid)             # the runner appends to the findings list
 
 
 def _of(report, seed):
