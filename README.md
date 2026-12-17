@@ -217,6 +217,7 @@ Common top-level keys (all verified in `scripts/lib/`):
 | `orchestrator.mode` | `strict`, `advisory`, `main-chat` | Task routing; see [Orchestrator modes](#orchestrator-modes) |
 | `orchestrator.topology` | `primary`, `subagent`, `hybrid` | Where the orchestrator lives (entry point vs. spawned); see [Orchestrator topology](docs/concepts/active/orchestrator-topology.md) |
 | `orchestrator.native-extensions.whitelist` | list | Native skills/plugins/hooks exempt from the strict gate |
+| `orchestrator.delegation-first` | Boolean | Delegation-first prompt guidance (Direct-Read Policy + Research Brief); `false` switches to legacy prompt behavior. Default `true` |
 | `auto_commit` | block | Opt-in commit authority; see [Auto-commit](#auto-commit) |
 | `knowledge-engine` | block | Opt-in wiki bundle; see [Knowledge Engine](#knowledge-engine) |
 | `variables` | map | Project variables substituted into templates |

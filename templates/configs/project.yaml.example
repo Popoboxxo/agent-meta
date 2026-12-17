@@ -467,6 +467,8 @@ variables:
   VERSION_DIST_BEHAVIOUR: ""
 
 # orchestrator:
+#   delegation-first: true   # Delegation-first prompt guidance (Direct-Read Policy + Research Brief);
+#                            # false = legacy prompt behavior (default: true)
 #   native-extensions:
 #     enabled: true          # allow platform-native Skills/Plugins (default: true)
 #     whitelist: []          # empty = no filter. Non-empty = allow-only:
