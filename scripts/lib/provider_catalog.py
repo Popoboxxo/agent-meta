@@ -423,12 +423,17 @@ class ModelsDevAdapter:
 
 
 def _runtime_probe(
-    project_root: Path, provider_config: Mapping[str, Any], timeout: float
+    project_root: Path,
+    provider_config: Mapping[str, Any],
+    timeout: float,
+    command: str | None = None,
 ) -> Any:
     """Module hook for the runtime probe (lazy import, monkeypatch-friendly)."""
     from .opencode_model_catalog import probe_runtime
 
-    return probe_runtime(project_root, provider_config, timeout=timeout)
+    return probe_runtime(
+        project_root, provider_config, timeout=timeout, command=command
+    )
 
 
 class RuntimeAdapter:
@@ -444,8 +449,16 @@ class RuntimeAdapter:
         self, provider: str, ctx: CatalogContext, *, force: bool = False
     ) -> list[CatalogEntry]:
         pcfg = _provider_config(provider, ctx.providers_config)
+        command = self.config.get("command")
+        command_arg = (
+            command.strip()
+            if isinstance(command, str) and command.strip()
+            else None
+        )
         try:
-            result = _runtime_probe(Path(ctx.root), pcfg, ctx.timeout)
+            result = _runtime_probe(
+                Path(ctx.root), pcfg, ctx.timeout, command=command_arg
+            )
         except CatalogAdapterError:
             raise
         except Exception as exc:  # noqa: BLE001 - never leak probe exceptions

@@ -266,7 +266,7 @@ def test_provider_api_adapter_parses_opencode_provider_v1(monkeypatch, tmp_path)
 def test_runtime_adapter_uses_runtime_probe(monkeypatch, tmp_path):
     calls = []
 
-    def fake_probe(project_root, provider_config, timeout):
+    def fake_probe(project_root, provider_config, timeout, **_kwargs):
         calls.append((project_root, provider_config, timeout))
         return SimpleNamespace(
             models=[("opencode-go", "kimi-k2.6"), ("commandcode", "claude-opus-4.9")],
@@ -288,10 +288,33 @@ def test_runtime_adapter_uses_runtime_probe(monkeypatch, tmp_path):
     assert calls and calls[0][2] == 2.5
 
 
+def test_runtime_adapter_passes_configured_command(monkeypatch, tmp_path):
+    seen: list[str | None] = []
+
+    def fake_probe(_root, _cfg, _timeout, command=None):
+        seen.append(command)
+        return SimpleNamespace(models=[("opencode-go", "m")], origin="cli", error=None)
+
+    monkeypatch.setattr(pc, "_runtime_probe", fake_probe)
+    with_command = _doc(
+        {"Opencode": {"catalog-sources": ["runtime:opencode-runtime"]}},
+        {"opencode-runtime": {"type": "runtime", "command": "opencode-canary"}},
+    )
+    pc.get_catalog("Opencode", _ctx(tmp_path, with_command))
+    pc.clear_cache()
+    without_command = _doc(
+        {"Opencode": {"catalog-sources": ["runtime:opencode-runtime"]}},
+        {"opencode-runtime": {"type": "runtime"}},
+    )
+    pc.get_catalog("Opencode", _ctx(tmp_path, without_command, now=0.0))
+
+    assert seen == ["opencode-canary", None]
+
+
 def test_runtime_adapter_error_when_probe_empty(monkeypatch, tmp_path):
     monkeypatch.setattr(
         pc, "_runtime_probe",
-        lambda root, cfg, timeout: SimpleNamespace(
+        lambda root, cfg, timeout, **_kwargs: SimpleNamespace(
             models=[], origin="none", error="no runtime catalog"
         ),
     )
@@ -511,7 +534,7 @@ def test_is_unanimously_namespaced_and_resolver():
 def test_union_merge_opencode_fixture(monkeypatch, tmp_path):
     monkeypatch.setattr(
         pc, "_runtime_probe",
-        lambda root, cfg, timeout: SimpleNamespace(
+        lambda root, cfg, timeout, **_kwargs: SimpleNamespace(
             models=[("opencode-go", "kimi-k2.6"), ("opencode-go", "runtime-only")],
             origin="cli",
             error=None,
@@ -630,7 +653,7 @@ def test_merge_modelsdev_price_precedence(monkeypatch, tmp_path):
 def test_partial_failure_keeps_models_and_reports_error(monkeypatch, tmp_path):
     monkeypatch.setattr(
         pc, "_runtime_probe",
-        lambda root, cfg, timeout: SimpleNamespace(
+        lambda root, cfg, timeout, **_kwargs: SimpleNamespace(
             models=[("opencode-go", "kimi-k2.6")], origin="cli", error=None
         ),
     )
@@ -661,7 +684,7 @@ def test_partial_failure_keeps_models_and_reports_error(monkeypatch, tmp_path):
 def test_cache_ttl_success(monkeypatch, tmp_path):
     counter = {"n": 0}
 
-    def probe(root, cfg, timeout):
+    def probe(root, cfg, timeout, **_kwargs):
         counter["n"] += 1
         return SimpleNamespace(
             models=[("opencode-go", f"m{counter['n']}")], origin="cli", error=None
@@ -690,7 +713,7 @@ def test_cache_ttl_success(monkeypatch, tmp_path):
 def test_cache_expired_error_returns_stale_value(monkeypatch, tmp_path):
     state = {"fail": False}
 
-    def probe(root, cfg, timeout):
+    def probe(root, cfg, timeout, **_kwargs):
         if state["fail"]:
             return SimpleNamespace(models=[], origin="none", error="no runtime catalog")
         return SimpleNamespace(
@@ -721,7 +744,7 @@ def test_cache_expired_error_returns_stale_value(monkeypatch, tmp_path):
 def test_negative_cache_ttl(monkeypatch, tmp_path):
     counter = {"n": 0}
 
-    def probe(root, cfg, timeout):
+    def probe(root, cfg, timeout, **_kwargs):
         counter["n"] += 1
         return SimpleNamespace(models=[], origin="none", error="no runtime catalog")
 

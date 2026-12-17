@@ -27,6 +27,12 @@ Design notes:
       (see :mod:`scripts.lib.curation`), not from ``pricing-overlay.yaml``.
     * Network failures are non-fatal: each fetcher returns ``[]`` on error so
       sync runs degrade gracefully in offline environments.
+    * Catalog layer (#1609, IC-4): providers covered by a discovery adapter
+      (``runtime``/``provider-api``) contribute their ``CatalogEntry.id``s
+      **additively** to the legacy fetcher set — exact-id dedupe, first
+      occurrence wins, registry ids stay verbatim. That catalog context runs
+      with ``exclude_sources={"registry", "modelsdev"}`` (no self-reference,
+      no second models.dev path) and feeds the opt-in hot-write afterwards.
 """
 from __future__ import annotations
 
@@ -37,7 +43,16 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from .io import load_json_file
+from .io import load_json_file, load_yaml_file
+from .provider_catalog import (
+    CATALOG_HTTP_TIMEOUT,
+    CATALOG_TOTAL_BUDGET_SECONDS,
+    CatalogContext,
+    ProviderCatalog,
+    adapter_coverage,
+    configured_providers,
+    get_all_catalogs,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +63,11 @@ ANTHROPIC_DOCS_URL = (
     "https://platform.claude.com/docs/en/about-claude/models/overview.md"
 )
 HTTP_TIMEOUT = 20
+
+#: Sources the discovery catalog context must NOT consult (#1609, IC-4):
+#: ``registry`` would read discovery's own output, ``modelsdev`` would open a
+#: second, non-runtime path next to the legacy fetchers.
+_CATALOG_DISCOVERY_EXCLUDE_SOURCES = frozenset({"registry", "modelsdev"})
 
 # Curated fallback for Anthropic model catalog.
 # Source: https://platform.claude.com/docs/en/about-claude/models/overview.md
@@ -251,6 +271,8 @@ HTTP_HEADERS = {"User-Agent": "Mozilla/5.0 (agent-meta model-discovery)"}
 
 def fetch_openrouter_models(
     blacklist: list[str] | None = None,
+    *,
+    timeout: float = HTTP_TIMEOUT,
 ) -> list[dict[str, Any]]:
     """Fetch models from the keyless OpenRouter API.
 
@@ -260,6 +282,7 @@ def fetch_openrouter_models(
 
     Args:
         blacklist: Optional list of model ids to exclude from the result.
+        timeout: HTTP timeout in seconds (``CatalogContext.timeout``, IC-2).
 
     Returns:
         List of model dicts. Empty list on any network or parse error.
@@ -270,7 +293,7 @@ def fetch_openrouter_models(
     models: list[dict[str, Any]] = []
     try:
         req = urllib.request.Request(OPENROUTER_URL, headers=HTTP_HEADERS)
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             data = json.loads(response.read().decode("utf-8"))
 
         for m in data.get("data", []):
@@ -362,6 +385,8 @@ def fetch_opencode_zen_models(
 
 def fetch_opencode_go_models(
     blacklist: list[str] | None = None,
+    *,
+    timeout: float = HTTP_TIMEOUT,
 ) -> list[dict[str, Any]]:
     """Fetch models from the OpenCode Go endpoint.
 
@@ -371,6 +396,7 @@ def fetch_opencode_go_models(
 
     Args:
         blacklist: Optional list of model ids (post-namespacing) to exclude.
+        timeout: HTTP timeout in seconds (``CatalogContext.timeout``, IC-2).
 
     Returns:
         List of model dicts. Empty list on any network or parse error.
@@ -381,7 +407,7 @@ def fetch_opencode_go_models(
     models: list[dict[str, Any]] = []
     try:
         req = urllib.request.Request(OPENCODE_GO_URL, headers=HTTP_HEADERS)
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             data = json.loads(response.read().decode("utf-8"))
 
         for m in data.get("data", []):
@@ -587,6 +613,8 @@ def _parse_anthropic_markdown(md_text: str) -> list[dict[str, Any]]:
 
 def fetch_anthropic_models(
     blacklist: list[str] | None = None,
+    *,
+    timeout: float = HTTP_TIMEOUT,
 ) -> list[dict[str, Any]]:
     """Fetch the canonical Anthropic model catalog from the Claude Code platform docs.
 
@@ -612,6 +640,7 @@ def fetch_anthropic_models(
 
     Args:
         blacklist: Optional list of model ids to exclude from the result.
+        timeout: HTTP timeout in seconds (``CatalogContext.timeout``, IC-2).
 
     Returns:
         List of model dicts.  Never empty on a working install — the
@@ -627,7 +656,7 @@ def fetch_anthropic_models(
     live_models: list[dict[str, Any]] = []
     try:
         req = urllib.request.Request(ANTHROPIC_DOCS_URL, headers=HTTP_HEADERS)
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             ct = response.headers.get("Content-Type", "")
             body = response.read().decode("utf-8", errors="replace")
         if "markdown" not in ct.lower() and not body.lstrip().startswith("#"):
@@ -694,12 +723,173 @@ def _load_blacklist(project_root: str) -> list[str]:
         return []
 
 
+def _load_providers_document(project_root: Path) -> dict[str, Any]:
+    """Load the raw ``config/ai-providers.yaml`` document (root block included).
+
+    The catalog layer needs the sibling root block ``model-catalog`` (adapter
+    definitions), which :func:`scripts.lib.providers.load_providers_config`
+    strips down to the bare provider mapping. Optional-file semantics: a
+    missing/malformed registry yields ``{}`` and disables the catalog layer.
+    """
+    data = load_yaml_file(
+        project_root / "config" / "ai-providers.yaml",
+        on_error="default",
+        default={},
+    )
+    return data if isinstance(data, dict) else {}
+
+
+def _catalog_context(
+    project_root: Path, providers_config: dict[str, Any]
+) -> CatalogContext:
+    """Discovery catalog context (IC-4/RVW2-02): no modelsdev, no registry.
+
+    ``modelsdev`` (no loader configured) and ``registry`` are excluded
+    outright, so discovery neither reads its own output (``model-registry.json``)
+    nor opens a second models.dev path. Only ``runtime``/``provider-api``
+    adapters of ``registry_live`` providers remain. Timeouts come from the
+    ``model-catalog`` root block (IC-1) when present.
+    """
+    block = providers_config.get("model-catalog")
+    block = block if isinstance(block, dict) else {}
+    return CatalogContext(
+        root=project_root,
+        providers_config=providers_config,
+        timeout=_positive_float(block.get("http-timeout"), CATALOG_HTTP_TIMEOUT),
+        total_budget=_positive_float(
+            block.get("total-budget"), CATALOG_TOTAL_BUDGET_SECONDS
+        ),
+        exclude_sources=_CATALOG_DISCOVERY_EXCLUDE_SOURCES,
+        resolve_registry_id=None,
+        modelsdev_loader=None,
+    )
+
+
+def _positive_float(value: Any, default: float) -> float:
+    """Return *value* as a positive float, else *default* (config tolerance)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    return float(value) if value > 0 else default
+
+
+def _discovery_catalog_models(
+    ctx: CatalogContext,
+) -> tuple[list[dict[str, Any]], list[ProviderCatalog]]:
+    """Return the additive catalog models and the catalogs (for the hot-write).
+
+    Only providers with a discovery adapter (``registry_live``: ``runtime`` or
+    ``provider-api``) are queried. Any adapter failure already surfaces as a
+    catalog ``error``/partial result; an unexpected exception here must not
+    abort the legacy fetcher path, so it degrades to "no catalog models".
+    """
+    if not ctx.providers_config:
+        return [], []
+    targets = [
+        row["provider"]
+        for row in adapter_coverage(ctx.providers_config)
+        if row.get("registry_live")
+    ]
+    if not targets:
+        return [], []
+    try:
+        catalogs = get_all_catalogs(ctx, providers=targets)
+    except Exception as exc:  # noqa: BLE001 - never break discovery
+        logger.warning(f"model catalog discovery skipped: {exc}")
+        return [], []
+    models: list[dict[str, Any]] = []
+    for catalog in catalogs:
+        for entry in catalog.models:
+            item: dict[str, Any] = {
+                "id": entry.id,
+                "name": entry.name,
+                "provider": entry.provider,
+                "tier": "Standard",
+            }
+            if entry.context_length is not None:
+                item["context_length"] = entry.context_length
+            if entry.input_cost is not None:
+                item["input_cost_api"] = entry.input_cost
+            if entry.output_cost is not None:
+                item["output_cost_api"] = entry.output_cost
+            models.append(item)
+    return models, catalogs
+
+
+def _load_project_config(project_root: Path) -> dict[str, Any]:
+    """Load ``.meta-config/project.yaml`` for the hot-write opt-in.
+
+    Optional-file semantics: a missing or unreadable project config means "no
+    opt-in" (default off, D3), never an aborted discovery run.
+    """
+    path = project_root / ".meta-config" / "project.yaml"
+    if not path.exists():
+        return {}
+    try:
+        from .config import load_config
+
+        config = load_config(path)
+    except Exception as exc:  # noqa: BLE001 - hot-write stays off
+        logger.warning(f"project config unreadable for model catalog hotload: {exc}")
+        return {}
+    return config if isinstance(config, dict) else {}
+
+
+def _hotload_after_discovery(
+    project_root: Path,
+    providers_config: dict[str, Any],
+    catalogs: list[ProviderCatalog],
+) -> None:
+    """Run the opt-in hot-write for every provider with a write target (IC-5).
+
+    Default off: without ``model-catalog-hotload: true`` nothing is read or
+    written here (the writer's own gate repeats the check). This runs in the
+    discovery path only (R-8 operator invariant: never parallel to a sync).
+    """
+    if not catalogs or not providers_config:
+        return
+    project_config = _load_project_config(project_root)
+    if project_config.get("model-catalog-hotload") is not True:
+        return
+    providers = providers_config.get("providers")
+    if not isinstance(providers, dict):
+        return
+    from .opencode_model_catalog import hotload_provider_models
+
+    for provider in configured_providers(providers_config):
+        entry = providers.get(provider)
+        if not isinstance(entry, dict) or "catalog-write-target" not in entry:
+            continue
+        try:
+            result = hotload_provider_models(
+                project_root,
+                provider,
+                entry,
+                catalogs,
+                project_config=project_config,
+            )
+        except Exception as exc:  # noqa: BLE001 - never break discovery
+            logger.warning(f"model catalog hotload failed for {provider}: {exc}")
+            continue
+        if result.written_ids:
+            logger.info(
+                f"model catalog hotload: {provider} wrote "
+                f"{len(result.written_ids)} model key(s)"
+            )
+        elif result.error:
+            logger.warning(f"model catalog hotload: {provider}: {result.error}")
+
+
 def discover_models(_project_root: str | None = None) -> dict[str, Any]:
     """Fetch all upstream models, merge, deduplicate and persist the registry.
 
     OpenRouter results are filtered to ``ALLOWED_OPENROUTER_PROVIDER_PREFIXES``
     (currently ``anthropic`` only). OpenCode Zen is intentionally not queried
     — the Go catalog supersedes it.
+
+    Providers with a discovery adapter (``runtime``/``provider-api``) add their
+    catalog ids **additively** (IC-4). Afterwards, and only with the project
+    opt-in ``model-catalog-hotload: true``, the missing catalog models of every
+    provider declaring ``catalog-write-target`` are hot-written (IC-5).
 
     Args:
         _project_root: Optional override for project root path (used in testing).
@@ -719,8 +909,13 @@ def discover_models(_project_root: str | None = None) -> dict[str, Any]:
 
     blacklist = _load_blacklist(project_root)
 
-    anthropic_models = fetch_anthropic_models(blacklist)
-    or_models = fetch_openrouter_models(blacklist)
+    project_root_path = Path(project_root)
+    providers_config = _load_providers_document(project_root_path)
+    catalog_ctx = _catalog_context(project_root_path, providers_config)
+    catalog_models, catalogs = _discovery_catalog_models(catalog_ctx)
+
+    anthropic_models = fetch_anthropic_models(blacklist, timeout=catalog_ctx.timeout)
+    or_models = fetch_openrouter_models(blacklist, timeout=catalog_ctx.timeout)
     # Restrict OpenRouter to providers we actually wire up in
     # ``config/ai-providers.yaml``. Today that's just ``anthropic``; if a new
     # provider is added there, extend ``ALLOWED_OPENROUTER_PROVIDER_PREFIXES``.
@@ -728,7 +923,7 @@ def discover_models(_project_root: str | None = None) -> dict[str, Any]:
         m for m in or_models
         if m.get("provider") in ALLOWED_OPENROUTER_PROVIDER_PREFIXES
     ]
-    go_models = fetch_opencode_go_models(blacklist)
+    go_models = fetch_opencode_go_models(blacklist, timeout=catalog_ctx.timeout)
 
     # Prefer platform.claude.com for canonical anthropic/* ids and pricing.
     # OpenRouter is fallback for models not yet in the platform catalog
@@ -751,7 +946,7 @@ def discover_models(_project_root: str | None = None) -> dict[str, Any]:
     else:
         or_models_filtered = or_models
 
-    all_models = anthropic_models + or_models_filtered + go_models
+    all_models = anthropic_models + or_models_filtered + go_models + catalog_models
 
     # Deduplicate by id, keep first occurrence.
     seen: set = set()
@@ -794,11 +989,14 @@ def discover_models(_project_root: str | None = None) -> dict[str, Any]:
     with open(registry_path, "w", encoding="utf-8") as f:
         json.dump(registry, f, indent=2)
 
+    _hotload_after_discovery(project_root_path, providers_config, catalogs)
+
     logger.info(
         f"Model registry updated at {registry_path} "
         f"(anthropic={len(anthropic_models)}, "
         f"openrouter-anthropic={len(or_models_filtered)}, "
-        f"opencode-go={len(go_models)}, merged={len(deduped)})"
+        f"opencode-go={len(go_models)}, "
+        f"catalog={len(catalog_models)}, merged={len(deduped)})"
     )
     return registry
 
