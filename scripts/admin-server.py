@@ -118,12 +118,15 @@ SSE_QUEUE_MAXSIZE = 256
 MAX_BODY_SIZE = 10 * 1024 * 1024  # 10 MB
 
 # --- Centralized per-provider model-source preference ---------------------- #
-# A provider's model dropdowns/suggestions are served EXCLUSIVELY from one
-# source: the local registry (model-registry.json + pricing overlay) or the
-# live models.dev catalog. The preference is persisted centrally in
-# ``.meta-config/project.yaml`` under ``model-source-preference`` and is the
-# single source of truth for every model suggestion endpoint — no client-side
-# state, no mixing of both sources.
+# The preference decides which PATH a provider's suggestions come from: the
+# local registry (model-registry.json + pricing overlay) or the live models.dev
+# catalog. For ``modelsdev`` the returned set is the CATALOG UNION of
+# models.dev, the runtime probe and the configured provider API (issue #1609,
+# IC-3) — those are the ids the runtime can actually execute. The preference is
+# persisted centrally in ``.meta-config/project.yaml`` under
+# ``model-source-preference`` and is the single source of truth for every model
+# suggestion endpoint — no client-side state; registry and modelsdev results
+# are never mixed in one response.
 #
 # The framework-wide default (fallback when no per-provider override exists)
 # lives in ``config/ai-providers.yaml`` -> ``default-model-source`` (see
@@ -182,22 +185,50 @@ def _normalized_model_id(model_id: str) -> str:
     return tail.replace(".", "-")
 
 
-# Framework provider name -> models.dev catalog slug. Mirrors
-# ``PROVIDER_MODELSDEV_MAP`` in ``docs/ui/admin-ui.html`` — keep both in sync.
-# Providers absent here (e.g. Mammouth, Continue) have no models.dev catalog
-# entry, so ``modelsdev`` yields no suggestions for them. Opencode maps to
-# the "opencode-go" slug: models.dev's catalog exposes it as a distinct
+# Framework provider name -> models.dev catalog slug. Derived from the
+# ``modelsdev-slug`` key of every provider in ``config/ai-providers.yaml``
+# (issue #1609, IC-1): the registry is the single source of truth, this module
+# only exposes it as a compatibility facade for the legacy suggestion paths.
+# Providers without the key (Mammouth, Continue, ...) have no models.dev
+# catalog entry, so ``modelsdev`` yields no suggestions for them. Opencode maps
+# to the "opencode-go" slug: models.dev's catalog exposes it as a distinct
 # provider entry (api https://opencode.ai/zen/go/v1) that is the exact same
 # endpoint ``fetch_opencode_go_models()`` in
 # ``scripts/lib/model_discovery.py`` fetches directly, so the two sources
 # describe the same catalog and it's safe to resolve suggestions from
-# models.dev for this provider.
-PROVIDER_MODELSDEV_SLUGS: dict[str, str] = {
-    "Claude": "anthropic",
-    "Gemini": "google",
-    "Opencode": "opencode-go",
-    "Copilot": "github-copilot",
-}
+# models.dev for this provider. Catalog code (``ModelsService._catalog_context``)
+# reads the live provider document instead of this module-level snapshot.
+def _derive_modelsdev_slugs() -> dict[str, str]:
+    """Derive the provider -> models.dev slug facade from the registry (#1609).
+
+    The framework ``config/ai-providers.yaml`` next to this script is read at
+    import time (both directory layouts resolve to it: ``<root>/config`` and
+    ``<root>/.agent-meta/config``). A missing/unreadable registry degrades to
+    ``{}`` — models.dev suggestions are simply unavailable — instead of failing
+    the server import. No provider name is hardcoded.
+    """
+    registry_path = Path(__file__).resolve().parent.parent / "config" / "ai-providers.yaml"
+    try:
+        data = yaml_safe_load(registry_path.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError, yaml.YAMLError):
+        return {}
+    providers = data.get("providers") if isinstance(data, dict) else None
+    if not isinstance(providers, dict):
+        return {}
+    slugs: dict[str, str] = {}
+    for name, conf in providers.items():
+        slug = conf.get("modelsdev-slug") if isinstance(conf, dict) else None
+        if isinstance(slug, str) and slug:
+            slugs[str(name)] = slug
+    return slugs
+
+
+PROVIDER_MODELSDEV_SLUGS: dict[str, str] = _derive_modelsdev_slugs()
+
+# Serializes the atomic invalidation of the models.dev caches across the two
+# refresh routes (issue #1609, IC-3/RVW-04). The fetch that follows runs
+# OUTSIDE this lock: only the cache reset is atomic, never the network call.
+_MODELS_DEV_CACHE_LOCK = threading.Lock()
 
 # PID files and logs for supervised sub-servers (relative to project root).
 VIZ_PID_FILE   = ".meta-viz/.server-pid"
@@ -289,6 +320,10 @@ PROJECT_WRITABLE_SECTIONS: frozenset[str] = frozenset({
     "release-checklist",
     # Commit-trailer contract (E-19): guarded by _guard_commit_write.
     "commit",
+    # Issue #1609 (T4): project opt-in for the additive, idempotent hot-write
+    # of missing provider catalog models into the project settings file
+    # (opencode.json(c)). Default absent = no catalog key is ever written.
+    "model-catalog-hotload",
     # Written internally by the fixed-section endpoints
     # (_write_submodule_protection).
     "submodule-protection",
@@ -2240,6 +2275,62 @@ def _generic_error_response(
     return 500, {"error": error_code, "message": "Internal server error"}
 
 
+# --------------------------------------------------------------------------- #
+# Model catalog serialization (#1609, IC-3)                                   #
+# --------------------------------------------------------------------------- #
+
+
+def _utc_now_iso() -> str:
+    """UTC ISO-8601 timestamp for catalog envelopes (``generated_at``/``refreshed_at``)."""
+    return datetime.now(timezone.utc).isoformat()
+
+
+class _UnknownProviderError(ValueError):
+    """Unknown ``?provider=`` filter — mapped to ``400`` (IC-3).
+
+    A dedicated type keeps the route's 400 mapping drift-proof: no string
+    matching on the message, and an unrelated ``ValueError`` can never be
+    masked as a client error.
+    """
+
+
+def _catalog_dict(catalog: Any) -> dict[str, Any]:
+    """Serialize a ``ProviderCatalog`` into the AC1 wire shape (snake_case).
+
+    ``dataclasses.asdict`` recurses into ``CatalogEntry``/``SourceStatus``, so
+    every nested field keeps its snake_case name and no hand-maintained field
+    list can drift from the provider-agnostic catalog core.
+    """
+    from dataclasses import asdict
+
+    return asdict(catalog)
+
+
+#: Fields of a refresh row (IC-3); ``models`` is replaced by ``count``.
+_CATALOG_REFRESH_FIELDS = (
+    "provider",
+    "source",
+    "sources",
+    "fetched_at",
+    "stale",
+    "static_only",
+    "catalog_version",
+    "error",
+)
+
+
+def _catalog_refresh_row(catalog: Any) -> dict[str, Any]:
+    """Serialize one refreshed ``ProviderCatalog`` (IC-3 refresh response).
+
+    ``error`` is always present (``null`` on success) so the refresh rows and
+    the AC1 rows expose one shape for the same field (F10).
+    """
+    full = _catalog_dict(catalog)
+    row = {field: full.get(field) for field in _CATALOG_REFRESH_FIELDS}
+    row["count"] = len(full.get("models") or [])
+    return row
+
+
 class ServiceContext:
     """Live view onto the shared collaborators an :class:`AdminRequestHandler`
     exposes, handed to the extracted service classes (issue #572).
@@ -3788,7 +3879,9 @@ class ModelsService:
             m["blacklisted"] = False
 
         return models
-    def _load_models_dev_data(self, force_refresh: bool = False) -> dict:
+    def _load_models_dev_data(
+        self, force_refresh: bool = False, timeout: float = 30.0
+    ) -> dict:
         """Load the models.dev catalog payload (class-level cached).
 
         Normal resolution order: fresh in-memory cache → SDK snapshot
@@ -3797,6 +3890,10 @@ class ModelsService:
         explicit ``force_refresh`` (the UI's ↻ button) bypasses all caches
         and reverses API/SDK precedence so a refresh actually reaches the
         network even when a stale SDK snapshot exists.
+
+        ``timeout`` is forwarded to :meth:`_load_from_models_dev_api` (issue
+        #1609: the catalog context's ``ctx.timeout`` is the single budget seam;
+        the UI refresh keeps the 30 s default).
 
         A total failure returns ``{"source": "error", "error": <reason>,
         "providers": {}, "models": {}}`` and is negative-cached for
@@ -3821,13 +3918,13 @@ class ModelsService:
         if force_refresh:
             # Explicit refresh: live data wins over the (potentially stale)
             # bundled SDK snapshot; the snapshot is the offline fallback.
-            loaded = self._load_from_models_dev_api()
+            loaded = self._load_from_models_dev_api(timeout=timeout)
             if not loaded:
                 loaded = self._load_from_sdk_snapshot()
         else:
             loaded = self._load_from_sdk_snapshot()
             if not loaded:
-                loaded = self._load_from_models_dev_api()
+                loaded = self._load_from_models_dev_api(timeout=timeout)
 
         if loaded:
             cls._models_dev_cache = loaded
@@ -3899,13 +3996,13 @@ class ModelsService:
         except Exception as exc:  # noqa: BLE001
             self._ctx.handler_cls._models_dev_last_fetch_error = f"SDK snapshot read failed: {exc}"
             return None
-    def _load_from_models_dev_api(self) -> dict | None:
+    def _load_from_models_dev_api(self, timeout: float = 30.0) -> dict | None:
         try:
             from urllib.request import Request, urlopen
 
             req = Request("https://models.dev/catalog.json",
                           headers={"User-Agent": "agent-meta-admin/1.0"})
-            with urlopen(req, timeout=30) as resp:
+            with urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
 
             # Success — clear any stale failure reason so the error payload
@@ -4156,12 +4253,14 @@ class ModelsService:
         raw_id: str,
         ids_by_provider: dict[str, set[str]] | None = None,
     ) -> str:
-        """Resolve the registry-conform id for a bare models.dev model id.
+        """Delegate to the pure catalog resolver (issue #1609, RVW2-02).
 
         Registry id conventions are PER MODEL, not per provider: anthropic
         carries bare canonical ids (``claude-opus-5``) AND namespaced
         OpenRouter extras (``anthropic/claude-opus-4.8-fast``), while
-        opencode-go namespaces every id. Resolution order:
+        opencode-go namespaces every id. The single implementation lives in
+        :func:`lib.provider_catalog.resolve_registry_model_id` so the admin
+        path and the catalog adapters can never drift apart (AC3 equivalence):
 
         1. the bare id exists in the registry for this provider → bare;
         2. EVERY registry id of this provider is namespaced (unanimous
@@ -4180,14 +4279,13 @@ class ModelsService:
         ``roles.py::_resolve_tier_to_model`` persists verbatim into the
         ``model:`` frontmatter — both consumers need the exact registry id.
         """
+        root = self._ctx.root
+        _ensure_scripts_on_path(root)
+        from lib.provider_catalog import resolve_registry_model_id  # type: ignore[import]
+
         if ids_by_provider is None:
             ids_by_provider = self._registry_model_ids_by_provider()
-        ids = ids_by_provider.get(provider_slug, set())
-        if raw_id in ids:
-            return raw_id
-        if self._is_unanimously_namespaced(ids, provider_slug):
-            return f"{provider_slug}/{raw_id}"
-        return raw_id
+        return resolve_registry_model_id(ids_by_provider, provider_slug, raw_id)
     def _suggestions_from_models_dev(self, provider_name: str) -> list[dict]:
         """models.dev-sourced model suggestions for ``provider_name``.
 
@@ -4219,6 +4317,344 @@ class ModelsService:
             suggestion_id = self._resolve_registry_model_id(slug, str(raw_id), ids_by_provider)
             out.append({"id": suggestion_id, "name": m.get("name") or raw_id, "provider": slug})
         return out
+    # ------------------------------------------------------------------ #
+    # Provider catalog (issue #1609, IC-3)                               #
+    # ------------------------------------------------------------------ #
+
+    #: Catalog sources whose entries the runtime can actually execute.
+    _LIVE_CATALOG_SOURCES = frozenset({"modelsdev", "runtime", "provider-api"})
+
+    def _providers_document(self) -> dict[str, Any]:
+        """Load the full ``config/ai-providers.yaml`` document (root block included).
+
+        The catalog layer needs the sibling ``model-catalog`` root block
+        (adapter definitions, timeouts), which
+        :func:`lib.providers.load_providers_config` strips down to the bare
+        provider mapping. Optional-file semantics: a missing/malformed registry
+        yields ``{}`` and the catalog collapses to static provider rows instead
+        of surfacing an HTTP 500.
+        """
+        path = self._ai_providers_path()
+        try:
+            data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
+        except (OSError, ValueError, yaml.YAMLError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _project_config_snapshot(self) -> dict[str, Any]:
+        """Read ``.meta-config/project.yaml`` as a dict (never raises).
+
+        The hot-write opt-in (``model-catalog-hotload``) and the secret
+        allow-list (``allow-committed-secrets``) are project data; an absent
+        config manager (unit tests, headless use) degrades to ``{}`` so the
+        catalog stays read-only.
+        """
+        manager = self._ctx.config_manager
+        if manager is None:
+            return {}
+        try:
+            data = manager.read("project")
+        except Exception:  # noqa: BLE001 - a broken config must not 500 the catalog
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _catalog_context(self, force: bool = False) -> Any:
+        """Build the catalog context wired to this service (IC-3).
+
+        Root, the resolved providers document (both layouts), the project
+        config snapshot, both timeouts from the ``model-catalog`` root block,
+        the pure registry id resolver and the models.dev loader are injected
+        here — :mod:`lib.provider_catalog` itself never reads project files or
+        branches on provider names.
+        """
+        root = Path(self._ctx.root)
+        _ensure_scripts_on_path(root)
+        from lib import provider_catalog  # type: ignore[import]
+        from lib.model_discovery import _positive_float  # type: ignore[import]
+
+        document = self._providers_document()
+        block = document.get("model-catalog")
+        block = block if isinstance(block, Mapping) else {}
+        timeout = _positive_float(
+            block.get("http-timeout"), provider_catalog.CATALOG_HTTP_TIMEOUT
+        )
+        # Resolve the registry id map ONCE per catalog run: the modelsdev
+        # adapter calls the resolver per model, and an unbound resolver would
+        # re-read model-registry.json + pricing overlay for every entry (F2).
+        ids_by_provider = self._registry_model_ids_by_provider()
+        return provider_catalog.CatalogContext(
+            root=root,
+            providers_config=document,
+            project_config=self._project_config_snapshot(),
+            timeout=timeout,
+            total_budget=_positive_float(
+                block.get("total-budget"), provider_catalog.CATALOG_TOTAL_BUDGET_SECONDS
+            ),
+            force=force,
+            resolve_registry_id=lambda slug, raw: self._resolve_registry_model_id(
+                slug, raw, ids_by_provider
+            ),
+            modelsdev_loader=self._catalog_modelsdev_loader(timeout),
+        )
+
+    def _catalog_modelsdev_loader(
+        self, timeout: float = 30.0
+    ) -> Callable[[bool], dict[str, Any] | None]:
+        """Return a per-catalog-run memoizing models.dev loader (F4, #1609).
+
+        ``refresh()`` builds every provider catalog in parallel and FOUR
+        providers declare a ``modelsdev-slug`` (Claude, Gemini, Opencode,
+        Copilot). After :meth:`_invalidate_models_dev_caches` each thread would
+        otherwise issue its own ``_load_from_models_dev_api`` request — up to
+        four identical API calls per refresh. The memo is scoped to ONE catalog
+        context (= one run), not process-wide: the loader's own TTL/SDK cache
+        stays authoritative across requests, and the lock serializes the
+        threads onto exactly one fetch. Failures are memoized too (``None``), so
+        an unreachable network is probed once per run, not once per provider.
+
+        ``timeout`` is the catalog ``http-timeout`` (IC-1 root block) and is
+        forwarded to ``_load_from_models_dev_api``/``_load_models_dev_data``.
+        """
+        memo: dict[bool, dict[str, Any] | None] = {}
+        lock = threading.Lock()
+
+        def load(force: bool) -> dict[str, Any] | None:
+            key = bool(force)
+            with lock:
+                if key not in memo:
+                    memo[key] = self._modelsdev_loader(key, timeout=timeout)
+                return memo[key]
+
+        return load
+
+    def _modelsdev_loader(
+        self, force: bool, *, timeout: float = 30.0
+    ) -> dict[str, Any] | None:
+        """models.dev payload for the catalog adapter (IC-3/RVW2-03).
+
+        ``force=True`` calls the live API loader directly — deliberately NOT
+        ``_load_models_dev_data`` — so ``_load_from_sdk_snapshot`` provably
+        never runs during a refresh (AC2). A successful forced payload is
+        mirrored into the class-level models.dev cache so the elements AFTER a
+        refresh (``GET /api/models-dev``, suggestions) keep serving the fresh
+        live data instead of a stale SDK snapshot — without a second network
+        call (F3). ``force=False`` keeps the documented "SDK primary, API
+        fallback" path and routes through the handler seam so unit tests can
+        keep monkeypatching ``AdminRequestHandler._load_models_dev_data``.
+        ``timeout`` is passed through in both directions. Returns ``None`` when
+        the loader yields no payload.
+        """
+        if force:
+            payload = self._load_from_models_dev_api(timeout=timeout)
+            if isinstance(payload, dict) and payload:
+                cls = self._ctx.handler_cls
+                with _MODELS_DEV_CACHE_LOCK:
+                    cls._models_dev_cache = payload
+                    cls._models_dev_cache_ts = time.time()
+                    if hasattr(cls, "_models_dev_error"):
+                        delattr(cls, "_models_dev_error")
+                return payload
+            return None
+        payload = (self._ctx.handler or self)._load_models_dev_data(timeout=timeout)
+        return payload if isinstance(payload, dict) and payload else None
+
+    @staticmethod
+    def _catalog_targets(provider: str | None, configured: list[str]) -> list[str]:
+        """Resolve the requested provider filter; unknown -> error.
+
+        Raises :class:`_UnknownProviderError` (``"unknown provider: <name>"``),
+        which the routes map to ``400 {"error": ...}`` (IC-3) — never to the
+        generic 500 and never by matching message strings (F11).
+        """
+        if provider is None:
+            return list(configured)
+        if provider not in configured:
+            raise _UnknownProviderError(f"unknown provider: {provider}")
+        return [provider]
+
+    def _get_catalog(self, provider: str | None = None) -> dict[str, Any]:
+        """Return the ``GET /api/model-catalog`` envelope (AC1).
+
+        ``{"generated_at", "providers": [<ProviderCatalog-as-dict>]}``; every
+        provider row carries the full AC1 field set including ``models``,
+        ``source_status``, ``live``/``registry_live``/``static_only``.
+        """
+        root = Path(self._ctx.root)
+        _ensure_scripts_on_path(root)
+        from lib import provider_catalog  # type: ignore[import]
+
+        ctx = self._catalog_context()
+        configured = provider_catalog.configured_providers(ctx.providers_config)
+        targets = self._catalog_targets(provider, configured)
+        catalogs = provider_catalog.get_all_catalogs(ctx, providers=targets)
+        return {
+            "generated_at": _utc_now_iso(),
+            "providers": [_catalog_dict(catalog) for catalog in catalogs],
+        }
+
+    def _catalog_provider(self, provider_name: str) -> dict[str, Any]:
+        """Return the full catalog row for one provider (AC1 shape).
+
+        Thin single-provider accessor over :meth:`_get_catalog`; raises
+        :class:`_UnknownProviderError` (``"unknown provider: <name>"``) for an
+        unconfigured provider. Suggestions and the ``catalog`` response object
+        both derive from this row, so UI and dropdown can never disagree.
+        """
+        envelope = self._get_catalog(provider_name)
+        rows = envelope.get("providers") or []
+        return rows[0] if rows else {}
+
+    def _refresh_catalog(self, provider: str | None = None) -> dict[str, Any]:
+        """Refresh catalogs without a restart and attach the hot-write result.
+
+        Order: validate the provider (unknown ->
+        :class:`_UnknownProviderError`), invalidate BOTH models.dev caches,
+        force-fetch through :func:`lib.provider_catalog.refresh`, then run the
+        opt-in hot-write for every provider that declares a
+        ``catalog-write-target``. Adapter failures stay per-provider data
+        (HTTP 200, ``error`` on the row).
+        """
+        root = Path(self._ctx.root)
+        _ensure_scripts_on_path(root)
+        from lib import provider_catalog  # type: ignore[import]
+
+        ctx = self._catalog_context(force=True)
+        configured = provider_catalog.configured_providers(ctx.providers_config)
+        self._catalog_targets(provider, configured)  # validates before any cache reset
+        self._invalidate_models_dev_caches()
+        catalogs = provider_catalog.refresh(provider, ctx) if configured else []
+        rows = [_catalog_refresh_row(catalog) for catalog in catalogs]
+        self._attach_hotload(rows, catalogs, ctx.providers_config)
+        return {"refreshed_at": _utc_now_iso(), "providers": rows}
+
+    def _attach_hotload(
+        self,
+        rows: list[dict[str, Any]],
+        catalogs: list[Any],
+        providers_config: Mapping[str, Any],
+    ) -> None:
+        """Attach the IC-5 hot-write result to refreshed provider rows (AC4).
+
+        Runs for providers that declare ``catalog-write-target``. The single
+        project opt-in (``model-catalog-hotload``) is enforced inside the
+        writer, so an opted-out project reports ``hotload.enabled == False``
+        without any file I/O — and a refresh never fails because of the
+        hot-write (``error`` is reported in the object, the route stays 200).
+        """
+        root = Path(self._ctx.root)
+        _ensure_scripts_on_path(root)
+        from lib.opencode_model_catalog import (  # type: ignore[import]
+            hotload_provider_models,
+        )
+
+        providers = providers_config.get("providers")
+        providers = providers if isinstance(providers, Mapping) else {}
+        project_config = self._project_config_snapshot()
+        manager = self._ctx.config_manager
+        backup = getattr(manager, "_backup", None) if manager is not None else None
+        for row, catalog in zip(rows, catalogs):
+            entry = providers.get(catalog.provider)
+            if not isinstance(entry, Mapping) or not entry.get("catalog-write-target"):
+                continue
+            try:
+                result = hotload_provider_models(
+                    root,
+                    catalog.provider,
+                    providers_config,
+                    [catalog],
+                    project_config=project_config,
+                    backup=backup,
+                )
+            except Exception as exc:  # noqa: BLE001 - refresh stays 200
+                row["hotload"] = {
+                    "enabled": True,
+                    "written_ids": [],
+                    "skipped_reason": None,
+                    "target_file": None,
+                    "error": f"hotload-failed: {exc}",
+                }
+                continue
+            row["hotload"] = {
+                "enabled": result.enabled,
+                "written_ids": list(result.written_ids),
+                "skipped_reason": result.skipped_reason,
+                "target_file": result.target_file,
+                "error": result.error,
+            }
+
+    def _suggestions_from_catalog(
+        self, provider_name: str, catalog: dict[str, Any] | None = None
+    ) -> list[dict]:
+        """Union model suggestions from the provider catalog (AC3/IC-3).
+
+        Replaces the former single-source contract: for a modelsdev-sourced
+        provider the suggestions are the union of models.dev, the runtime probe
+        and the configured provider API — that is what the runtime can actually
+        execute, and new models must reach every dropdown without a reload.
+        ``hidden``/deprecated entries are filtered and
+        ``context_length``/``minimum_plan`` ride along for the UI.
+
+        A provider whose registry predates the catalog keys (no live source
+        configured) keeps the models.dev-only result; an empty return value is
+        the caller's signal to fall back to :meth:`_suggestions_from_registry`.
+
+        ``catalog`` sentinel (F5): ``None`` means "not supplied — build it";
+        an empty ``{}`` means "the catalog row is unavailable" (unknown
+        provider / unreadable registry) and takes the models.dev-only path.
+        Callers that already hold the row pass it explicitly; they must pass
+        ``{}`` — never ``None`` — for a failed lookup.
+        """
+        if catalog is None:
+            catalog = self._catalog_provider(provider_name)
+        sources = catalog.get("sources") or []
+        if not (set(sources) & self._LIVE_CATALOG_SOURCES):
+            # Legacy registry without `catalog-sources`: keep the previous
+            # models.dev-only behaviour instead of surfacing static tier ids as
+            # if they were live catalog entries.
+            return self._suggestions_from_models_dev(provider_name)
+        out: list[dict] = []
+        seen: set[str] = set()
+        for entry in catalog.get("models") or []:
+            if not isinstance(entry, Mapping):
+                continue
+            if entry.get("hidden") or entry.get("deprecated"):
+                continue
+            model_id = entry.get("id")
+            if not model_id or model_id in seen:
+                continue
+            seen.add(model_id)
+            item: dict[str, Any] = {
+                "id": model_id,
+                "name": entry.get("name") or model_id,
+                "provider": entry.get("provider") or "",
+            }
+            if entry.get("context_length") is not None:
+                item["context_length"] = entry["context_length"]
+            if entry.get("minimum_plan"):
+                item["minimum_plan"] = entry["minimum_plan"]
+            out.append(item)
+        return out
+
+    def _invalidate_models_dev_caches(self) -> None:
+        """Drop both models.dev caches atomically (IC-3/RVW-04).
+
+        One module-wide lock guards the class-level cache trio
+        (``_models_dev_cache``/``_models_dev_cache_ts``/``_models_dev_error``)
+        AND the provider-catalog ``source="modelsdev"`` entries, so a reader
+        never observes a half-invalidated state. The refetch runs outside the
+        lock; callers (:meth:`_refresh_catalog`,
+        ``POST /api/models-dev/refresh``) share this single invalidation path.
+        """
+        cls = self._ctx.handler_cls
+        _ensure_scripts_on_path(Path(self._ctx.root))
+        from lib import provider_catalog  # type: ignore[import]
+
+        with _MODELS_DEV_CACHE_LOCK:
+            for attr in ("_models_dev_cache", "_models_dev_cache_ts", "_models_dev_error"):
+                if hasattr(cls, attr):
+                    delattr(cls, attr)
+            provider_catalog.clear_cache(source="modelsdev")
+
     def _ai_providers_path(self) -> Path:
         """Resolve the path to ``config/ai-providers.yaml`` for either layout."""
         return resolve_asset(self._ctx.root, "config", "ai-providers.yaml")
@@ -4689,6 +5125,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         "/api/external-tools/drift": "_route_get_external_tools_drift",
         "/api/models": "_handle_get_models",
         "/api/models/active": "_handle_get_models_active",
+        # Issue #1609 (IC-3): provider-agnostic model catalog (read + refresh).
+        "/api/model-catalog": "_handle_get_model_catalog",
         "/api/models-dev": "_handle_get_models_dev",
         "/api/model-source": "_handle_get_model_source",
         "/api/model-suggestions": "_handle_get_model_suggestions",
@@ -4741,6 +5179,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         "/api/models/clear-override": "_handle_post_models_clear_override",
         "/api/models-dev/refresh": "_handle_post_models_dev_refresh",
         "/api/models-dev/import": "_handle_post_models_dev_import",
+        # Issue #1609 (IC-3): forced catalog refresh (both models.dev caches
+        # atomically cleared, optional opt-in hot-write in the response).
+        "/api/model-catalog/refresh": "_handle_post_model_catalog_refresh",
         "/api/model-source": "_handle_post_model_source",
         "/api/model-source/batch": "_handle_post_model_source_batch",
         "/api/model-inherit": "_handle_post_model_inherit",
@@ -5503,16 +5944,19 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
     # single request while still retrying soon enough to recover on its own.
     _MODELS_DEV_ERROR_TTL_SECONDS = 60.0
 
-    def _load_models_dev_data(self, force_refresh: bool = False) -> dict:
+    def _load_models_dev_data(
+        self, force_refresh: bool = False, timeout: float = 30.0
+    ) -> dict:
         """Delegates to :class:`ModelsService` (issue #572).
 
         Kept as a real method (not inlined at call sites) because
         ``ModelsService._suggestions_from_models_dev`` routes through
         ``self._ctx.handler`` so unit tests can monkeypatch this exact
         instance method as their models.dev cache/network seam — see
-        :attr:`ServiceContext.handler`.
+        :attr:`ServiceContext.handler`. ``timeout`` is forwarded unchanged
+        (issue #1609: catalog contexts pass their ``ctx.timeout``).
         """
-        return self._models_service()._load_models_dev_data(force_refresh)
+        return self._models_service()._load_models_dev_data(force_refresh, timeout)
 
     def _handle_get_models_dev(self) -> None:
         try:
@@ -5541,9 +5985,11 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _handle_post_models_dev_refresh(self) -> None:
         try:
-            for attr in ('_models_dev_cache', '_models_dev_cache_ts', '_models_dev_error'):
-                if hasattr(self.__class__, attr):
-                    delattr(self.__class__, attr)
+            # Issue #1609 (IC-3/RVW-04): one shared invalidation path. It drops
+            # the class-level models.dev caches AND the provider-catalog
+            # ``(provider, modelsdev)`` entries atomically, so a catalog refresh
+            # never serves a models.dev payload the UI just refreshed around.
+            self._models_service()._invalidate_models_dev_caches()
             # force_refresh=True tries the live API BEFORE the local SDK
             # snapshot, so pressing ↻ actually re-fetches even when a stale
             # bundled snapshot exists (the normal load path prefers the
@@ -6077,14 +6523,23 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             return self._send_json(body, status=status)
 
     def _handle_get_model_suggestions(self) -> None:
-        """Return the model suggestions for one provider, drawn EXCLUSIVELY
-        from that provider's centrally-configured source. This is the single
-        endpoint every model dropdown (Models & Pricing per-provider view and
-        Provider Tier Overrides datalists) consumes — guaranteeing identical,
-        un-mixed results across views.
+        """Return the model suggestions for one provider from its catalog union.
+
+        Issue #1609 (IC-3/AC3) replaces the former single-source contract: for
+        a modelsdev-sourced provider the suggestions are the union of
+        models.dev, the runtime probe and the configured provider API
+        (``_suggestions_from_catalog``), so every model dropdown (Models &
+        Pricing per-provider view, Provider Tier Overrides and tier-preset
+        datalists) shows the ids the runtime can actually execute. When that
+        union is empty the registry suggestions REPLACE the result — a
+        fail-over, never a mix of both catalogs in one response.
 
         Query: ``?provider=<framework provider name>``.
-        Response: ``{"provider", "source", "models": [{"id","name","provider"}]}``.
+        Response: ``{"provider", "source", "models": [{"id","name","provider",
+        "context_length"?, "minimum_plan"?}], "catalog": {"source", "sources",
+        "stale", "error"?}}``. ``source`` stays ``"modelsdev"``/``"registry"``
+        and always names the effective origin of ``models``; ``catalog``
+        reports the catalog state the suggestions were derived from.
         """
         try:
             from urllib.parse import parse_qs
@@ -6092,32 +6547,90 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             provider = (qs.get("provider", [""])[0] or "").strip()
             if not provider:
                 return self._send_json({"error": "provider query param required"}, status=400)
-            source = self._models_service()._resolve_model_source(provider)
-            # Providers with no models.dev catalog slug (Mammouth, Continue)
-            # are registry-only regardless of what's persisted in
-            # ``model-source-preference`` -- a stale/manually-edited "modelsdev"
-            # entry must not silently degrade to an empty suggestion list (see
-            # ``PROVIDER_MODELSDEV_SLUGS``). Force registry and report the
-            # honest, effective source back to the caller.
-            if source == "modelsdev" and provider in PROVIDER_MODELSDEV_SLUGS:
-                models = self._models_service()._suggestions_from_models_dev(provider)
-                if not models:
-                    # The models.dev catalog is unavailable (network failure,
-                    # stale SDK snapshot) or has no models for this provider's
-                    # slug. Degrade to registry suggestions instead of serving
-                    # a silently empty dropdown, and report the honest,
-                    # effective source back to the caller — mirroring the
-                    # registry-only provider forcing below. This is a
-                    # fail-over that REPLACES the result, never a mix of both
-                    # catalogs in one response.
-                    source = "registry"
-                    models = self._models_service()._suggestions_from_registry(provider)
+            service = self._models_service()
+            source = service._resolve_model_source(provider)
+            catalog_row: dict[str, Any] | None = None
+            try:
+                catalog_row = service._catalog_provider(provider)
+            except _UnknownProviderError:
+                # Provider not in the project's ai-providers.yaml: keep the
+                # registry answer (the endpoint has always tolerated that) and
+                # report why the catalog is unavailable.
+                catalog_row = None
+            catalog_summary: dict[str, Any] = {
+                "source": None,
+                "sources": [],
+                "stale": False,
+            }
+            if catalog_row:
+                catalog_summary["source"] = catalog_row.get("source")
+                catalog_summary["sources"] = list(catalog_row.get("sources") or [])
+                catalog_summary["stale"] = bool(catalog_row.get("stale"))
+                if catalog_row.get("error"):
+                    catalog_summary["error"] = catalog_row["error"]
             else:
+                catalog_summary["error"] = f"unknown provider: {provider}"
+            # The union/legacy decision lives in ``_suggestions_from_catalog``
+            # and is gated on the ACTUAL catalog sources (modelsdev vs. static
+            # / runtime / provider-api) — never on an import-time slug facade
+            # (F4). An unavailable catalog (empty row) degrades to the
+            # models.dev-only path there and falls back to the registry below.
+            models: list[dict] = []
+            if source == "modelsdev":
+                models = service._suggestions_from_catalog(provider, catalog_row or {})
+            if not models:
+                # Union unavailable (network failure, no catalog entry) or a
+                # registry-only provider: serve the registry suggestions.
                 source = "registry"
-                models = self._models_service()._suggestions_from_registry(provider)
-            return self._send_json({"provider": provider, "source": source, "models": models})
+                models = service._suggestions_from_registry(provider)
+            return self._send_json(
+                {
+                    "provider": provider,
+                    "source": source,
+                    "models": models,
+                    "catalog": catalog_summary,
+                }
+            )
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODEL_SUGGESTIONS")
+            return self._send_json(body, status=status)
+
+    def _handle_get_model_catalog(self) -> None:
+        """``GET /api/model-catalog[?provider=<Name>]`` (issue #1609, IC-3/AC1).
+
+        Returns ``{"generated_at", "providers": [<ProviderCatalog-as-dict>]}``.
+        An unknown ``?provider=`` is a client error: ``400 {"error": "unknown
+        provider: <name>"}``. Adapter failures never surface as HTTP errors —
+        they stay per-source ``error``/``source_status`` data (AC6).
+        """
+        try:
+            from urllib.parse import parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            provider = (qs.get("provider", [""])[0] or "").strip() or None
+            return self._send_json(self._models_service()._get_catalog(provider))
+        except _UnknownProviderError as exc:
+            return self._send_json({"error": str(exc)}, status=400)
+        except Exception as exc:  # noqa: BLE001
+            status, body = self._handle_error(exc, "ERR_MODEL_CATALOG")
+            return self._send_json(body, status=status)
+
+    def _handle_post_model_catalog_refresh(self) -> None:
+        """``POST /api/model-catalog/refresh[?provider=<Name>]`` (IC-3/AC2).
+
+        Invalidates both models.dev caches, force-refreshes the catalog without
+        a restart, and attaches the opt-in hot-write result per provider.
+        Unknown provider -> ``400``; per-provider adapter failures stay ``200``
+        with an ``error`` on the row.
+        """
+        try:
+            from urllib.parse import parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            provider = (qs.get("provider", [""])[0] or "").strip() or None
+            return self._send_json(self._models_service()._refresh_catalog(provider))
+        except _UnknownProviderError as exc:
+            return self._send_json({"error": str(exc)}, status=400)
+        except Exception as exc:  # noqa: BLE001
+            status, body = self._handle_error(exc, "ERR_MODEL_CATALOG_REFRESH")
             return self._send_json(body, status=status)
 
     def _load_providers_registry(self) -> dict:
@@ -7747,13 +8260,71 @@ def _fleet_put_config_handler(args: Mapping[str, Any]) -> dict:
         return _error("internal_error", "put-config failed")
 
 
+def _fleet_refresh_models_handler(args: Mapping[str, Any]) -> dict:
+    """Refresh the model catalog for a fleet ``refresh-models`` command (IC-6).
+
+    Runs in the fleet write worker after ``accepted``. ``provider`` is a
+    framework provider name or ``null`` for every configured provider. The
+    response ack result is ``{provider, source, count, error?}``: ``source`` is
+    the single catalog source for a provider refresh, the shared source when all
+    providers agree, else ``null``. The opt-in hot-write runs inside the same
+    service call (IC-5); adapter failures stay data, never an exception.
+    """
+    _ensure_scripts_on_path(AdminRequestHandler.root)
+    from lib.redaction import redact_text  # type: ignore[import]
+
+    provider = args.get("provider") if isinstance(args, Mapping) else None
+    if provider is not None and not isinstance(provider, str):
+        return {
+            "status": "error",
+            "result": None,
+            "error": {"code": "invalid_args", "message": "provider must be a string or null"},
+        }
+    try:
+        handler = AdminRequestHandler.__new__(AdminRequestHandler)
+        payload = handler._models_service()._refresh_catalog(provider)
+    except ValueError as exc:
+        return {
+            "status": "error",
+            "result": None,
+            "error": {"code": "unknown_provider", "message": redact_text(str(exc))[:200]},
+        }
+    except Exception as exc:  # noqa: BLE001 - details only to the server log
+        print(f"  !  Fleet refresh-models failed: {type(exc).__name__}", file=sys.stderr)
+        return {
+            "status": "error",
+            "result": None,
+            "error": {"code": "internal_error", "message": "refresh-models failed"},
+        }
+    rows = payload.get("providers") if isinstance(payload, Mapping) else None
+    rows = rows if isinstance(rows, list) else []
+    sources = {row.get("source") for row in rows if isinstance(row, Mapping)}
+    sources.discard(None)
+    result: dict[str, Any] = {
+        "provider": provider,
+        "source": next(iter(sources)) if len(sources) == 1 else None,
+        "count": sum(
+            int(row.get("count") or 0) for row in rows if isinstance(row, Mapping)
+        ),
+    }
+    errors = [
+        str(row.get("error")) for row in rows
+        if isinstance(row, Mapping) and row.get("error")
+    ]
+    if errors:
+        result["error"] = "; ".join(errors)
+    return {"status": "ok", "result": result, "error": None}
+
+
 def _fleet_write_handlers() -> dict[str, Callable[[Mapping[str, Any]], Mapping[str, Any]]]:
     """Write-command handler table injected into ``FleetClient`` (IC-14, PA-4).
 
-    Phase 4 adds ``put-config`` next to ``trigger-sync``.
+    Phase 4 adds ``put-config`` next to ``trigger-sync``; issue #1609 adds
+    ``refresh-models`` (catalog refresh + opt-in hot-write, IC-6).
     """
     return {"trigger-sync": _fleet_trigger_sync_handler,
-            "put-config": _fleet_put_config_handler}
+            "put-config": _fleet_put_config_handler,
+            "refresh-models": _fleet_refresh_models_handler}
 
 
 class AdminServer:
