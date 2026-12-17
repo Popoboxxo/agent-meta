@@ -59,6 +59,14 @@ def _checks(findings) -> list[str]:
     return [f.check for f in findings]
 
 
+def _run_cli(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(CLI), *args],
+        capture_output=True,
+        text=True,
+    )
+
+
 # ---------------------------------------------------------------------------
 # AC-2 -- line and size limits of MEMORY.md
 # ---------------------------------------------------------------------------
@@ -310,3 +318,118 @@ def test_run_leaves_tree_unchanged(tmp_path):
     finally:
         sister_index.chmod(0o644)
     assert with_sister == first
+
+
+# ---------------------------------------------------------------------------
+# AC-5 / AC-6 -- CLI contract: exit codes, JSON shape, overrides, no extras
+# ---------------------------------------------------------------------------
+
+def test_cli_clean_dir_exits_0(tmp_path):
+    mem = _memory_dir(tmp_path, _lines(10))
+    completed = _run_cli("--memory-dir", str(mem))
+    assert completed.returncode == 0
+    assert "memory-consolidation: 0 error(s), 0 warning(s)" in completed.stdout
+
+
+def test_cli_warning_only_exits_0(tmp_path):
+    mem = _memory_dir(tmp_path, _lines(151))
+    completed = _run_cli("--memory-dir", str(mem))
+    assert completed.returncode == 0
+    assert "[WARNING] memory-consolidation.line-limit MEMORY.md" in completed.stdout
+    assert "memory-consolidation: 0 error(s), 1 warning(s)" in completed.stdout
+
+
+def test_cli_error_exits_1(tmp_path):
+    mem = _memory_dir(tmp_path, _lines(201))
+    completed = _run_cli("--memory-dir", str(mem))
+    assert completed.returncode == 1
+
+
+def test_cli_json_shape(tmp_path):
+    mem = _memory_dir(tmp_path, _lines(151), {"foo.md": "orphan"})
+    completed = _run_cli("--memory-dir", str(mem), "--json")
+    assert completed.returncode == 0
+    payload = json.loads(completed.stdout)
+    assert payload["memory_dir"] == str(mem)
+    assert payload["index"].endswith("MEMORY.md")
+    assert isinstance(payload["findings"], list)
+    assert payload["findings"]
+    for finding in payload["findings"]:
+        assert set(finding) == {"severity", "check", "file", "message", "suggestion"}
+    assert payload["summary"] == {
+        "total": len(payload["findings"]),
+        "errors": 0,
+        "warnings": len(payload["findings"]),
+    }
+    assert "\n  " in completed.stdout  # indent=2
+
+
+def test_cli_missing_memory_dir_exits_2():
+    completed = _run_cli()
+    assert completed.returncode == 2
+    assert "error:" in completed.stderr
+
+
+def test_cli_missing_dir_exits_2(tmp_path):
+    completed = _run_cli("--memory-dir", str(tmp_path / "nicht-da"))
+    assert completed.returncode == 2
+    assert "error:" in completed.stderr
+
+
+def test_cli_path_is_file_exits_2(tmp_path):
+    path = tmp_path / "datei"
+    path.write_text("x", encoding="utf-8")
+    completed = _run_cli("--memory-dir", str(path))
+    assert completed.returncode == 2
+    assert "error:" in completed.stderr
+
+
+def test_cli_missing_memory_md_exits_2(tmp_path):
+    empty = tmp_path / "leer"
+    empty.mkdir()
+    completed = _run_cli("--memory-dir", str(empty))
+    assert completed.returncode == 2
+    assert "error:" in completed.stderr
+
+
+def test_cli_stderr_has_no_traceback(tmp_path):
+    path = tmp_path / "datei"
+    path.write_text("x", encoding="utf-8")
+    empty = tmp_path / "leer"
+    empty.mkdir()
+    cases = [
+        (),
+        ("--memory-dir", str(tmp_path / "nicht-da")),
+        ("--memory-dir", str(path)),
+        ("--memory-dir", str(empty)),
+    ]
+    for args in cases:
+        completed = _run_cli(*args)
+        assert completed.returncode == 2
+        assert "Traceback" not in completed.stderr
+
+
+def test_cli_help_exits_0():
+    completed = _run_cli("--help")
+    assert completed.returncode == 0
+    assert "--memory-dir" in completed.stdout
+
+
+def test_cli_line_warn_override(tmp_path):
+    mem = _memory_dir(tmp_path, _lines(6))
+    completed = _run_cli("--memory-dir", str(mem), "--line-warn", "5")
+    assert completed.returncode == 0
+    assert "memory-consolidation: 0 error(s), 1 warning(s)" in completed.stdout
+
+
+def test_cli_line_error_override(tmp_path):
+    mem = _memory_dir(tmp_path, _lines(6))
+    completed = _run_cli("--memory-dir", str(mem), "--line-error", "5")
+    assert completed.returncode == 1
+
+
+@pytest.mark.parametrize("flag", ["--role", "--scope", "--root"])
+def test_cli_accepts_no_scope_or_role_flags(tmp_path, flag):
+    mem = _memory_dir(tmp_path, _lines(10))
+    completed = _run_cli("--memory-dir", str(mem), flag, "x")
+    assert completed.returncode == 2
