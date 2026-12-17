@@ -5850,8 +5850,14 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # agent-meta-manager baseline entries were pinned to a stale digest; hashes.json
 # re-pinned per entry so ac01-baseline follows (09d3e594.. -> 17986017..).
 # Log: tests/test_ac01_render_identity.py.
+# #1609 (model catalog hotload opt-in in project-config.schema.json): the
+# `--init` render materializes every schema default, so the 9
+# `.meta-config/project.yaml` hashes moved (9 of 1242; 0 added/removed,
+# `slimming-golden`/`compact-golden` unchanged). Digest recomputed from the
+# rebaselined fixture bytes with `_fixture_tree_sha256`
+# (17986017.. -> 85a13248..). Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "17986017a02fb4944b3214ed03f0ada735abb8a0945764a725e7e164c0f5314d",
+    "ac01-baseline": "85a132486bf1e7b9776f15402635369268f046ff8153eedacdc4dae8a78a361e",
     "slimming-golden": "ff1477b83663bcb31a6f22ff6c548992702a910daf9a00346dd58ef3cb0f547c",
     "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
 }

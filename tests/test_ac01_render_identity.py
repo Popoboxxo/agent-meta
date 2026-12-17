@@ -1670,6 +1670,17 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   re-pinned (``09d3e594..`` -> ``17986017..``); ``slimming-golden`` and
   ``compact-golden`` unchanged.
 
+- Issue #1609 (model catalog hotload opt-in): ``config/project-config.schema.json``
+  gains ``model-catalog-hotload`` (``type: boolean``, ``default: false``). A
+  plain sync leaves it virtual (listed in ``_SYNC_SKIPPED_DEFAULT_KEYS``), but
+  the ``--init`` matrix render materializes schema defaults, so **9 of 1274
+  hashes moved; 0 added/removed** -- the nine ``.meta-config/project.yaml``
+  renders only. No agent, rule, command, hook, ``AGENTS.md``,
+  ``context-hashes.json`` or ``generated-file-hashes.json`` key changed.
+  ``AC01_EXCEPTIONS`` is NOT extended. ``_FIXTURE_TREES['ac01-baseline']``
+  re-pinned (``17986017..`` -> ``85a13248..``); ``slimming-golden`` and
+  ``compact-golden`` unchanged.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

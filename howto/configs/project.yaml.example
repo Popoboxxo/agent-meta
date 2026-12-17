@@ -338,6 +338,12 @@ context_file:
 # Allow sync to write files containing secrets to committed paths (NOT recommended)
 allow-committed-secrets: false
 
+# Model-Catalog Hot-Load (Issue #1609) — Default: false / Default: aus.
+# true = fehlende Provider-Katalog-Modelle additiv in die Projekt-opencode.json(c)
+# schreiben (providers.<namespace>.models; nur Provider mit catalog-write-target).
+# Bestehende Keys werden nie entfernt oder umformatiert (Rückbau manuell).
+# model-catalog-hotload: false
+
 # ------------------------------------------------------------------------------
 # 7. Orchestrator-Konfiguration / Orchestrator Architecture Configuration
 # ------------------------------------------------------------------------------

@@ -71,7 +71,8 @@ Prüfreihenfolge je Schreibkommando: Write-Token → `allow_remote_write` → Li
 
 ## 3. Endpunktübersicht
 
-Zehn IC-7-Routen plus eine Health-Extension, so wie sie `FleetHandler._route` dispatcht. `<id>` ist
+Zehn IC-7-Routen plus die Katalog-Route aus #1609 (`GET /api/model-catalog`) und eine
+Health-Extension, so wie sie `FleetHandler._route` dispatcht. `<id>` ist
 eine `instance_id` (`inst_` + 16 Hex-Zeichen), `<command_id>` eine Kommando-ID (`cmd_` + 16
 Hex-Zeichen).
 
@@ -87,6 +88,7 @@ Hex-Zeichen).
 | 8 | `GET` | `/api/instances/<id>` | Admin | — | `200` ein Eintrag aus `fleet-instances-v1` |
 | 9 | `POST` | `/api/instances/<id>/commands` | Admin (+ Write-Token bei Schreibkommandos) | `{"type", "args", "confirm_nonce"?}` | `200` Kommandozustand (terminal), `202` (`state: accepted`), sonst Fehler (Abschnitt 5.5) |
 | 10 | `GET` | `/api/commands/<command_id>` | Admin | — | `200` Kommandozustand |
+| 11 | `GET` | `/api/model-catalog[?instance=<id>]` | Admin/Viewer (Level 2) | — | `200` `{"catalog": [...], "instances": [{"instance_id", "model_catalog"}], "generated_at"}` (Katalog-Heartbeats, #1609) |
 | E1 | `GET` | `/healthz` | öffentlich | — | `200` `{"status": "ok"}` (**Health-Extension**, nicht Teil der IC-7-Routen) |
 
 Falsche Methode auf einem bekannten Pfad (z. B. `GET /v1/enroll`, `POST /healthz`) und jeder
@@ -223,7 +225,7 @@ Liveness der Zielinstanz prüfen → einreihen → bis zu 20 s auf ein Ergebnis 
 Kommandozustand aus dem In-Memory-Broker; `404` (Code `unknown_route`) für unbekannte oder bereits
 aufgeräumte IDs.
 
-### 5.5 Schreibkommandos (`trigger-sync`, ab Phase 3)
+### 5.5 Schreibkommandos (`trigger-sync`, ab Phase 3; `refresh-models` ab #1609)
 
 Der Endpunkt ist derselbe wie für Lese-Kommandos; Schreibkommandos (`fleet_protocol.WRITE_COMMANDS`)
 durchlaufen davor die Gate-Kette `check_write_gates` (IC-14):
@@ -263,6 +265,9 @@ Ablauf und Status-Mapping:
   Instanz hat fachlich abgelehnt.
 - Ack-Result `{"exit_code": <int>, "tail": [<≤ 50 Zeilen, redigiert, je ≤ 2000 Zeichen>]}`.
   `exit_code != 0` liefert `status: "error"` mit `error.code = "internal_error"`, nicht `rejected`.
+- `refresh-models` (#1609) nutzt dieselben Gates; `args` hat genau `{"provider":
+  "<FrameworkProvider>"|null}`, das Ack-Result ist `{provider, source, count, error?}` — Details in
+  Abschnitt 5.7.
 - Instanzseitige Ack-Codes vor `accepted`: `remote_write_disabled`, `duplicate_command`,
   `invalid_args`; nach `accepted`: `busy` nur aus dem Fleet-Gate, sowie `internal_error`. Das
   Busy-Gate (`FLEET_WRITE_GATE`) ist modulweit und auf einen Platz begrenzt; ein zweites
@@ -310,6 +315,54 @@ ist an Instanz, Typ und `args` gebunden). Eine unbekannte `<id>` → `404 unknow
   `rejected`-Acks sind weder gekürzt noch redigiert.
 - Redaktionsmarker: `[REDACTED]` oder jede Folge `***` im Wert. Ein `set` auf den aktuellen Wert
   ist ein No-op mit `ok` und Backup.
+
+### 5.7 `GET /api/model-catalog` (Issue #1609)
+
+Aggregiert die `model_catalog`-Zusammenfassungen aus den Heartbeats der Instanzen. Der Fleet-Server
+holt **selbst keine** Provider-Kataloge (Entscheidung D4); er zeigt nur, was die Instanzen per
+`fleet-status-v1.model_catalog` melden. Auth wie alle `/api/*`-Routen (Dashboard-Token oder OIDC,
+Viewer-Level 2).
+
+```
+GET /api/model-catalog[?instance=<id>]
+```
+
+- `200` `{"catalog": [...], "instances": [{"instance_id", "model_catalog": [...]}], "generated_at"}`.
+  `catalog` ist die Vereinigung über alle Instanzen (je Provider gewinnt der neueste `fetched_at`,
+  gekappt auf 64 Provider).
+- Je Eintrag `{provider, source, count, fetched_at, catalog_version}` — genau die Felder, die
+  `fleet-status-v1.model_catalog` zulässt (feldweise Limits: `provider` ≤ 64, `source` ≤ 64,
+  `count` Integer ≥ 0, `fetched_at` ≤ 200, `catalog_version` ≤ 16; `maxItems` 64).
+- `?instance=<id>` filtert auf eine Instanz; eine unbekannte oder leere `<id>` → `404
+  unknown_instance`.
+- Unzureichende Rolle → `403 insufficient_role`.
+- Ein Katalogfehler auf der Instanz bricht den Heartbeat nie: `build_status` fängt ihn ab und lässt
+  das Feld weg bzw. liefert eine leere Liste.
+
+**Kommando `refresh-models`.** Derselbe `POST /api/instances/<id>/commands`-Endpunkt wie in 5.5,
+mit `{"type": "refresh-models", "args": {"provider": "<FrameworkProvider>" | null},
+"confirm_nonce": "<nonce>"}`. `args` hat genau den Key `provider` (`string` ≤ 64 oder `null`; alles
+andere → `invalid_args`). Gate-Reihenfolge unverändert: `403 insufficient_role` →
+`401 write_reauth_required` → `403 instance_revoked` → `403 write_disabled` → `409 instance_offline`
+→ `428 confirmation_required`. Ack-Result `{provider, source, count, error?}`; `provider: null`
+refresht alle Provider. Ein Hot-Write in `opencode.json(c)` läuft nur bei Projekt-Opt-in
+`model-catalog-hotload: true` (Default `false`).
+
+**Config-Keys, die das Kommando auswertet** (`config/ai-providers.yaml`, Projekt-Opt-in in
+`.meta-config/project.yaml`):
+
+| Key | Bedeutung |
+|---|---|
+| `model-catalog` | Root-Block (Geschwister von `providers`): `adapters`, `http-timeout`, `total-budget` |
+| `catalog-sources` | Quellen je Provider, Prioritätsreihenfolge (leer → `static`) |
+| `catalog-namespaces` | Namespace-Slugs je Provider (ID-Präfix und Registry-Filter) |
+| `catalog-write-target` | Schreibziel des OpenCode-Hot-Writes (`providers-models` / `providers-models:<ns>`) |
+| `model-catalog-hotload` | Projekt-Opt-in (boolean, Default `false`) für den Hot-Write |
+
+`put-config` akzeptiert den Abschnitt `model-catalog-hotload` nur bei Allowlist-Treffer
+(`REMOTE_WRITE_ALLOWLIST`). Alle Katalogfelder sind auf dem Wire snake_case
+(`catalog_version`, nie `catalogVersion`). Fehlertexte folgen überall dem Format
+`"<code>: <message>"` (bzw. nur `"<code>"`, wenn es keine Meldung gibt).
 
 ---
 
@@ -370,10 +423,27 @@ wörtlich aus dem Code übernommen.
     "providers": {"type": "array", "maxItems": 32,
                   "items": {"type": "string", "maxLength": 64}},
     "allow_remote_write": {"type": "boolean"},
-    "heartbeat_interval": {"type": "integer", "minimum": 10, "maximum": 300}
+    "heartbeat_interval": {"type": "integer", "minimum": 10, "maximum": 300},
+    "model_catalog": {
+      "type": "array", "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["provider", "source", "count", "fetched_at", "catalog_version"],
+        "properties": {
+          "provider": {"type": "string", "maxLength": 64},
+          "source": {"type": "string", "maxLength": 64},
+          "count": {"type": "integer", "minimum": 0},
+          "fetched_at": {"type": "string", "maxLength": 200},
+          "catalog_version": {"type": "string", "maxLength": 16}
+        }
+      }
+    }
   }
 }
 ```
+
+`model_catalog` ist optional (rein additiv, R-5) und trägt die Katalogzusammenfassung je Provider
+(#1609); ein Katalogfehler auf der Instanz lässt das Feld weg, ohne den Heartbeat zu brechen.
 
 Health-Regel (instanzseitig gebildet, serverseitig nur gespeichert): `error`, wenn
 `.meta-config/project.yaml` nicht ladbar ist oder `last_sync.exit_code` weder `0` noch `null` ist;
@@ -388,7 +458,7 @@ Health-Regel (instanzseitig gebildet, serverseitig nur gespeichert): `error`, we
   "required": ["command_id", "type", "args", "issued_at", "expires_at"],
   "properties": {
     "command_id": {"type": "string", "pattern": "^cmd_[0-9a-f]{16}$"},
-    "type": {"enum": ["get-logs", "get-config", "trigger-sync", "put-config"]},
+    "type": {"enum": ["get-logs", "get-config", "trigger-sync", "put-config", "refresh-models"]},
     "args": {"type": "object"},
     "issued_at": {"type": "string"},
     "expires_at": {"type": "string"}
@@ -398,13 +468,15 @@ Health-Regel (instanzseitig gebildet, serverseitig nur gespeichert): `error`, we
 
 Kommando-Args: `get-logs` `{"source": "sync"|"admin-server", "lines": 1..200}`;
 `get-config` `{"key": "project"}`; `trigger-sync` `{"mode": "validate"|"run"}` (ab Phase 3);
-`put-config` `{"key": "project", "base_sha256": <64 Hex>, "ops": [≤ 20]}` (ab Phase 4, Abschnitt 5.6).
+`put-config` `{"key": "project", "base_sha256": <64 Hex>, "ops": [≤ 20]}` (ab Phase 4, Abschnitt 5.6);
+`refresh-models` `{"provider": "<FrameworkProvider>"|null}` (#1609, Abschnitt 5.7).
 
 Ack-Results: `get-logs` `{"source", "lines": [string]}` (≤ 64 KiB);
 `get-config` `{"key": "project", "config": <redigiertes Mapping>, "sha256": "<sha256 hex>"}`
 (≤ 512 KiB); `trigger-sync` `{"exit_code", "tail": [≤ 50 Zeilen]}` (ab Phase 3, `tail` je Zeile
 redigiert und auf 2000 Zeichen gekürzt);
-`put-config` ausschließlich `{"backup": string|null}` (Basename, ab Phase 4). Results werden weder in die Registry noch ins Audit
+`put-config` ausschließlich `{"backup": string|null}` (Basename, ab Phase 4);
+`refresh-models` `{"provider", "source", "count", "error"?}` (#1609). Results werden weder in die Registry noch ins Audit
 geschrieben.
 
 ### 6.4 `fleet-ack-v1`
@@ -535,6 +607,8 @@ erstmals auftritt.
 | `instance_revoked` | 403 | Instanz wurde widerrufen (Tombstone) | 1 |
 | `enroll_expired` | 403 | Enroll-Deadline überschritten | 1 |
 | `write_disabled` | 403 | Instanz meldet `allow_remote_write: false` (Default; fail closed) | 3 |
+| `insufficient_role` | 403 | Token/OIDC-Rolle unter dem geforderten Level (Katalog-Route Level 2, Schreibkommandos Level 3) | 4 |
+| `unknown_instance` | 404 | unbekannte oder leere `instance`-Auswahl in `GET /api/model-catalog?instance=` | 4 |
 | `unknown_route` | 404 | Pfad/Methode unbekannt; ebenso unbekannte `<id>` bzw. `<command_id>` — auch im Schreibpfad | 1 |
 | `not_enrolled` | 409 | Heartbeat/Poll/Ack/Deregister vor dem Enroll | 1 |
 | `instance_offline` | 409 | Kommando an eine `offline`- oder `never`-Instanz | 1 |
@@ -740,8 +814,10 @@ dokumentiert, damit Leser nicht über sie stolpern. Sie sind **nicht** durch die
    Poll-Antwort würde daher fehlschlagen; die Poll-Antwort selbst wird nicht validiert.
 2. Unbekannte `<id>` in `GET /api/instances/<id>` und unbekannte `<command_id>` in
    `GET /api/commands/<id>` antworten mit `404 unknown_route`, nicht mit `unknown_instance` bzw.
-   `unknown_command`. `unknown_instance` existiert nur als CLI-Fehlercode. Das gilt auch im
+   `unknown_command`. Das gilt auch im
    Schreibpfad: `POST /api/instances/<id>/commands` mit unbekannter `<id>` → `404 unknown_route`.
+   Ausnahme ist die #1609-Katalog-Route `GET /api/model-catalog?instance=<id>`: sie antwortet bei
+   unbekannter Instanz bewusst mit `404 unknown_instance` (Abschnitt 5.7).
 3. `revoke` behält den `token_hash` des Tombstones (bewusste Abweichung von der IC-8-Klammer, im
    Code dokumentiert). Nur so kann der nächste Request `403 instance_revoked` statt `401` erhalten.
 

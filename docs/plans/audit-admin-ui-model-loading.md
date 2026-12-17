@@ -1,11 +1,34 @@
 # Audit: Admin-UI Model / Pricing Loading (All Providers)
 
+> Status: ABGESCHLOSSEN — umgesetzt; durch den provider-agnostischen Modell-Katalog
+> (Issue #1609, `SPEC-model-catalog-hotload`) abgelöst.
+
 **Branch:** `fix/admin-ui-model-loading`
 **Scope:** `scripts/admin-server.py`, `docs/ui/admin-ui.html`, `config/pricing-overlay.yaml`,
 `config/model-curation.yaml`, `config/generated/model-registry.json` (read-only)
 **Symptoms audited:** (1) OpenCode models don't load in the Admin-UI, (2) prices don't load
 cleanly in the web UI, (3) per-provider datalists deliver wrong/missing models — OpenCode
 needs the `opencode-go/` prefix.
+
+## 0. Status: umgesetzt / abgelöst (Issue #1609)
+
+Die in diesem Audit beschriebenen Fixes sind umgesetzt. Mit Issue #1609
+(`SPEC-model-catalog-hotload`, Rev. 3) ist die tragende Architektur-Annahme des Audits
+(„exclusive source“) **abgelöst**: `/api/model-suggestions` liefert für modelsdev-Provider
+jetzt die **Union** aus models.dev, Runtime-Probe und Provider-API (Registry bleibt
+Fail-over, nie Mix). Die Befunde RC1a/RC3a sind damit strukturell erledigt; die
+Degradations- und Fallback-Fixes (RC1b/RC1c/RC2b/RC2c/RC3b/RC3c) bleiben gültig.
+
+Nachfolger-Dokumente:
+
+- `docs/specs/2026-12-17-model-catalog-hotload-1609-spec.md` (IC-1…IC-7, AC1…AC9)
+- `docs/plans/2026-12-17-model-catalog-hotload-1609-plan.md`
+- `docs/api/admin-ui-reference.md` § Model Catalog (Routen, Badges, Config-Keys)
+- `docs/api/fleet-api-reference.md` § 5.7 (`GET /api/model-catalog`, Kommando `refresh-models`)
+
+Neue Config-Keys: `model-catalog` (Root-Block), `catalog-sources`, `catalog-namespaces`,
+`catalog-write-target` (je Provider) und `model-catalog-hotload` (Projekt-Opt-in, Default
+`false`). Fehlerformat bleibt einheitlich `"<code>: <message>"`.
 
 ---
 

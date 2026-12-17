@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-16 — 627 Dateien unter `docs/`, davon 567 Markdown-Dateien.
+- Stand: 2026-12-17 — 628 Dateien unter `docs/`, davon 568 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -125,6 +125,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe für #958) | 2026-12-14 |
 | [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe) | 2026-12-15 |
 | [plans/2026-12-17-memory-consolidation-1569-plan.md](plans/2026-12-17-memory-consolidation-1569-plan.md) | Memory-Konsolidierung für `agent-memory` (#1569) Implementation Plan | APPROVED (2026-12-17) · 6 Tasks | 2026-12-17 |
+| [plans/2026-12-17-model-catalog-hotload-1609-plan.md](plans/2026-12-17-model-catalog-hotload-1609-plan.md) | Model-Catalog Hot-Load (#1609) Implementation Plan | APPROVED (2026-12-17) | 2026-12-17 |
 
 ### 2026-09
 
@@ -249,7 +250,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (148)
+## specs (149)
 
 ### 2026-12
 
@@ -294,6 +295,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-15-complexity-tier-routing-spec.md](specs/2026-12-15-complexity-tier-routing-spec.md) | Complexity-basiertes Tier-Routing mit Rollen-Tier-Floors, Free-Tier-Nutzung und direkter Modellwahl — Spec | PROPOSED — Freigabe durch den User steht aus (O1–O16 offen) · Rev. 4 | 2026-12-15 |
 | [specs/2026-12-15-hermes-plugin-and-provider-spec.md](specs/2026-12-15-hermes-plugin-and-provider-spec.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung — Spec | PROPOSED — Freigabe durch den User steht aus (O19 Runtime-Gate) | 2026-12-15 |
 | [specs/2026-12-15-memory-consolidation-1569-spec.md](specs/2026-12-15-memory-consolidation-1569-spec.md) | Memory-Konsolidierung für `agent-memory` (#1569) — Spec | APPROVED (2026-12-17) · Rev. 2 (OQ-1…OQ-5 entschieden) | 2026-12-15 |
+| [specs/2026-12-17-model-catalog-hotload-1609-spec.md](specs/2026-12-17-model-catalog-hotload-1609-spec.md) | Model-Catalog Hot-Load (#1609) — Spec | APPROVED (2026-12-17) · Rev. 3 | 2026-12-17 |
 
 ### 2026-09
 

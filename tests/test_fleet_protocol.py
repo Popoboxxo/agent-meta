@@ -594,3 +594,102 @@ def test_no_equality_comparison_on_tokens():
     assert "hmac.compare_digest(hash_token(token), token_hash)" in inspect.getsource(
         fleet_protocol.token_matches
     )
+
+
+# --------------------------------------------------------------------------- #
+# Model catalog on the wire (#1609, spec IC-6)                                #
+# --------------------------------------------------------------------------- #
+
+_CATALOG_ITEM = {
+    "provider": "Opencode",
+    "source": "modelsdev",
+    "count": 7,
+    "fetched_at": "2026-12-17T10:00:00Z",
+    "catalog_version": "abcdef123456",
+}
+
+
+def _status_with_catalog(rows: list[dict]) -> dict:
+    return {**_valid_status(), "model_catalog": rows}
+
+
+def test_write_commands_and_command_enum_include_refresh_models():
+    """``refresh-models`` is a write command on the wire and in the schema enum."""
+    assert fleet_protocol.WRITE_COMMANDS == frozenset(
+        {"trigger-sync", "put-config", "refresh-models"})
+    assert "refresh-models" in fleet_protocol.SCHEMAS["fleet-command-v1"][
+        "properties"]["type"]["enum"]
+
+    command = {"command_id": _SYNTHETIC_COMMAND_ID, "type": "refresh-models",
+               "args": {"provider": None},
+               "issued_at": "2026-12-17T10:00:00Z",
+               "expires_at": "2026-12-17T10:01:00Z"}
+    assert fleet_protocol.validate_payload("fleet-command-v1", command) == []
+
+    unknown = dict(command, type="refresh-model")
+    assert any("$.type" in item and "enum" in item
+               for item in fleet_protocol.validate_payload("fleet-command-v1", unknown))
+
+
+def test_status_model_catalog_is_optional_and_field_wise_limited():
+    """``model_catalog`` is additive (R-5) with per-field limits (RVW2-07)."""
+    assert fleet_protocol.validate_payload("fleet-status-v1", _valid_status()) == []
+
+    one = _status_with_catalog([dict(_CATALOG_ITEM)])
+    assert fleet_protocol.validate_payload("fleet-status-v1", one) == []
+
+    full = _status_with_catalog([dict(_CATALOG_ITEM) for _ in range(64)])
+    assert fleet_protocol.validate_payload("fleet-status-v1", full) == []
+    overloaded = _status_with_catalog([dict(_CATALOG_ITEM) for _ in range(65)])
+    assert any("$.model_catalog" in item and "64" in item
+               for item in fleet_protocol.validate_payload("fleet-status-v1", overloaded))
+
+    limits = (
+        ("provider", "p" * 65, "64"),
+        ("source", "s" * 65, "64"),
+        ("fetched_at", "t" * 201, "200"),
+        ("catalog_version", "c" * 17, "16"),
+        ("count", -1, "minimum 0"),
+    )
+    for field, value, expected in limits:
+        item = dict(_CATALOG_ITEM, **{field: value})
+        errors = fleet_protocol.validate_payload(
+            "fleet-status-v1", _status_with_catalog([item]))
+        assert any(f"$.model_catalog[0].{field}" in error and expected in error
+                   for error in errors), (field, errors)
+
+    # ``count`` is an integer: bool and float are not accepted.
+    for value in (True, 1.5, "7"):
+        item = dict(_CATALOG_ITEM, count=value)
+        errors = fleet_protocol.validate_payload(
+            "fleet-status-v1", _status_with_catalog([item]))
+        assert any("$.model_catalog[0].count" in error and "integer" in error
+                   for error in errors), (value, errors)
+
+    # An item without the required summary fields is refused.
+    partial = {key: value for key, value in _CATALOG_ITEM.items()
+               if key != "catalog_version"}
+    errors = fleet_protocol.validate_payload(
+        "fleet-status-v1", _status_with_catalog([partial]))
+    assert any("$.model_catalog[0].catalog_version" in error and "required" in error
+               for error in errors)
+
+
+def test_status_model_catalog_accepts_an_optional_error():
+    """A failed source is visible on the wire; ``error`` is optional (RVW3-1609-01)."""
+    without = _status_with_catalog([dict(_CATALOG_ITEM)])
+    assert fleet_protocol.validate_payload("fleet-status-v1", without) == []
+
+    with_error = _status_with_catalog([
+        dict(_CATALOG_ITEM, count=0, error="modelsdev: payload-unavailable")])
+    assert fleet_protocol.validate_payload("fleet-status-v1", with_error) == []
+
+    too_long = _status_with_catalog([dict(_CATALOG_ITEM, error="e" * 201)])
+    assert any("$.model_catalog[0].error" in item and "200" in item
+               for item in fleet_protocol.validate_payload(
+                   "fleet-status-v1", too_long))
+
+    not_a_string = _status_with_catalog([dict(_CATALOG_ITEM, error=7)])
+    assert any("$.model_catalog[0].error" in item and "string" in item
+               for item in fleet_protocol.validate_payload(
+                   "fleet-status-v1", not_a_string))

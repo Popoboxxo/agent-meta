@@ -225,6 +225,14 @@ project:
 # Nur auf true setzen wenn absichtlich demo-tokens o.ä. committet werden sollen.
 # allow-committed-secrets: false
 #
+# Model-Catalog Hot-Load (Issue #1609) — Default: aus (false).
+# Wenn true, schreibt der Admin-/Discovery-Pfad fehlende Modelle des
+# Provider-Katalogs additiv in die Projekt-opencode.json(c)
+# (providers.<namespace>.models). Betroffen sind nur Provider mit
+# catalog-write-target in config/ai-providers.yaml; bestehende Keys werden nie
+# entfernt oder umformatiert, ein Rückbau erfolgt manuell.
+# model-catalog-hotload: false
+#
 # Generated-file drift detection (default: enabled) — warns when a
 # sync.py-generated file (agent/rule/hook/command/skill/pipeline-detail)
 # was manually edited since the last sync. Warn-only: the file is still

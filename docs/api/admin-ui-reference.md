@@ -345,6 +345,48 @@ This is the foundational database of all known LLM models supported by the frame
 <!-- author: Agent Meta Admin -->
 The exact monetary cost for 1 million input or output tokens for a given model. The Orchestrator agent reads this database at runtime to perform cost-benefit analysis, allowing it to dynamically route simple tasks to cheap models and complex tasks to expensive models. Keeping this updated optimizes your API burn rate.
 
+### Model Catalog
+<!-- help-id: framework_defaults-model_catalog -->
+<!-- last-updated: 2026-12-17 -->
+<!-- author: Agent Meta Admin -->
+The provider-agnostic model catalog (issue #1609) replaces the former single-source
+suggestion path. Every provider gets exactly one effective `source` and a deduplicated,
+priority-ordered `sources` list; `source` is always `sources[0]`. A provider without a
+live adapter is `static_only: true` and serves its static entries (`model-catalog`,
+`model-tiers`, `free-models`, `preferred-models`) — that is a status, not an error.
+
+**Routes** (both registered in the admin server's exact-route tables):
+
+| Route | Semantics |
+|---|---|
+| `GET /api/model-catalog[?provider=<Name>]` | `200 {"generated_at", "providers": [...]}`; per provider `provider`, `source`, `sources`, `models[]`, `fetched_at`, `stale`, `error`, `static_only`, `live`, `registry_live`, `catalog_version`, `source_status[]`. Unknown `provider` → `400`. |
+| `POST /api/model-catalog/refresh[?provider=<Name>]` | Clears **both** models.dev caches atomically, force-fetches without a restart, returns `{refreshed_at, providers:[{provider, source, sources, count, fetched_at, stale, static_only, catalog_version, error?, hotload?}]}`. Adapter failures stay per-provider data (`200`); unknown `provider` → `400`. |
+
+`catalog_version` is the first 12 hex characters of the sha256 over the sorted model ids.
+`GET /api/model-suggestions` now returns the **union** of models.dev, the runtime probe and
+the provider API for modelsdev-sourced providers and adds a `catalog: {source, sources,
+stale, error?}` object; the registry result is a fail-over, never a mix.
+
+**UI behaviour.** The Models & Pricing page shows one row per configured provider with its
+`source`/`sources` badges, `stale` marker, `error` text, model count and the 12-character
+`catalog_version`; the **↻ alle Provider** button posts the refresh and then reloads
+catalog, registry and models.dev without a page reload. The existing models.dev **↻**
+button stays unchanged. System Health & Audit renders the same coverage and labels
+`static-only` as a status.
+
+**Config keys** (`config/ai-providers.yaml` + project opt-in):
+
+- `model-catalog` — root block (sibling of `providers`) with `adapters`, `http-timeout`, `total-budget`.
+- `catalog-sources` — per-provider source list, e.g. `[modelsdev, runtime:opencode-runtime, provider-api:commandcode]`; missing/empty → `static`.
+- `catalog-namespaces` — per-provider namespace slugs used for namespaced ids and the registry filter.
+- `catalog-write-target` — per-provider write target for the OpenCode hot-write (`providers-models` or `providers-models:<ns>`).
+- `model-catalog-hotload` — project-level opt-in (`.meta-config/project.yaml`, default `false`); only `true` allows the hot-write into `opencode.json(c)`.
+
+All catalog fields are snake_case in every layer (admin API, fleet wire, UI):
+`catalog_version`, never `catalogVersion`. Errors use one format everywhere:
+`"<code>: <message>"` (a bare `"<code>"` when there is no message); a provider's `error`
+is the `"; "`-join of `"<source>: <SourceStatus.error>"`.
+
 ### role-defaults
 <!-- help-id: framework_defaults-role_defaults -->
 <!-- last-updated: 2026-07-19 -->

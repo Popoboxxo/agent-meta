@@ -234,6 +234,10 @@ _SYNC_SKIPPED_DEFAULT_KEYS = frozenset({
     # The section has no top-level default; its meaningful values (orchestrator-roles,
     # pointer-text) must never be persisted by a plain sync.
     "project-context-injection",
+    # #1609: the model catalog hotload opt-in stays virtual. Materializing it
+    # would rewrite every existing project.yaml on the next sync (the default is
+    # false, and the writer gates on `is True` at runtime anyway).
+    "model-catalog-hotload",
 })
 
 # dod sub-fields with defaults (mirrors the "full" preset in dod-presets.config.yaml)

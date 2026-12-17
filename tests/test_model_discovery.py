@@ -3,7 +3,10 @@
 Network is mocked via unittest.mock — no real HTTP requests are made.
 """
 
+from __future__ import annotations
+
 import json
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -17,6 +20,7 @@ from scripts.lib.model_discovery import (
     fetch_opencode_zen_models,
     fetch_openrouter_models,
 )
+from scripts.lib.provider_catalog import CatalogEntry, ProviderCatalog
 
 # -- Helpers ------------------------------------------------------------------
 
@@ -518,11 +522,14 @@ def test_discover_models_does_not_overwrite_on_empty_result(tmp_path, monkeypatc
     registry_file.write_text(json.dumps(existing))
 
     # Patch fetchers to return empty
-    monkeypatch.setattr(md, "fetch_anthropic_models", lambda blacklist=None: [])
-    monkeypatch.setattr(md, "fetch_openrouter_models", lambda blacklist=None: [])
+    monkeypatch.setattr(md, "fetch_anthropic_models", lambda blacklist=None, timeout=None: [])
+    monkeypatch.setattr(md, "fetch_openrouter_models", lambda blacklist=None, timeout=None: [])
     monkeypatch.setattr(md, "fetch_opencode_zen_models", lambda blacklist=None: [])
-    monkeypatch.setattr(md, "fetch_opencode_go_models", lambda blacklist=None: [])
+    monkeypatch.setattr(md, "fetch_opencode_go_models", lambda blacklist=None, timeout=None: [])
     monkeypatch.setattr(md, "_load_blacklist", lambda project_root: [])
+    # The catalog layer would otherwise consult the real repository registry
+    # and probe the local runtime (network/subprocess in a unit test).
+    monkeypatch.setattr(md, "get_all_catalogs", lambda ctx, providers=None: [])
 
     # Capture the real os.path.join before patching
     real_join = os.path.join
@@ -907,3 +914,243 @@ def test_fetch_anthropic_models_falls_back_on_non_markdown_response():
 
     assert len(models) > 0
     assert "claude-opus-4-8" in {m["id"] for m in models}
+
+
+# -- Catalog layer (#1609, IC-4/AC6) -----------------------------------------
+
+PROVIDERS_DOC_WITH_CATALOG = """\
+model-catalog:
+  http-timeout: 5.0
+  total-budget: 8.0
+  adapters:
+    opencode-runtime:
+      type: runtime
+      command: opencode
+    commandcode:
+      type: provider-api
+      url: "https://example.invalid/provider/v1/models?view=client"
+      namespace: commandcode
+      format: opencode-provider-v1
+providers:
+  Claude:
+    modelsdev-slug: anthropic
+    catalog-sources: [modelsdev]
+  Opencode:
+    modelsdev-slug: opencode-go
+    catalog-sources: [modelsdev, "runtime:opencode-runtime", "provider-api:commandcode"]
+    catalog-namespaces: [opencode-go, commandcode]
+    catalog-write-target: providers-models
+    settings_file: opencode.json
+    mcp-config:
+      committed-file: opencode.json
+"""
+
+NO_CATALOG_DOC = """\
+providers:
+  Claude:
+    modelsdev-slug: anthropic
+    catalog-sources: [modelsdev]
+"""
+
+
+def _write_providers_doc(tmp_path: Path, text: str = PROVIDERS_DOC_WITH_CATALOG) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "ai-providers.yaml").write_text(text, encoding="utf-8")
+
+
+def _catalog_entry(raw_id: str, provider: str, name: str | None = None) -> CatalogEntry:
+    return CatalogEntry(
+        id=f"{provider}/{raw_id}",
+        raw_id=raw_id,
+        name=name or raw_id,
+        provider=provider,
+    )
+
+
+def _provider_catalog(models, provider: str = "Opencode") -> ProviderCatalog:
+    return ProviderCatalog(
+        provider=provider,
+        source="runtime",
+        sources=["runtime"],
+        models=list(models),
+        fetched_at="2026-12-17T00:00:00+00:00",
+        stale=False,
+        error=None,
+        static_only=False,
+        live=True,
+        registry_live=True,
+        catalog_version="0123456789ab",
+        source_status=[],
+    )
+
+
+def _patch_empty_fetchers(monkeypatch):
+    empty = lambda blacklist=None, timeout=None: []  # noqa: E731
+    monkeypatch.setattr("scripts.lib.model_discovery.fetch_anthropic_models", empty)
+    monkeypatch.setattr("scripts.lib.model_discovery.fetch_openrouter_models", empty)
+    monkeypatch.setattr("scripts.lib.model_discovery.fetch_opencode_go_models", empty)
+
+
+def test_discover_models_catalog_context_is_discovery_scoped(tmp_path, monkeypatch):
+    """IC-4/RVW2-02: no registry, no modelsdev, no resolver, no loader."""
+    _write_providers_doc(tmp_path)
+    _patch_empty_fetchers(monkeypatch)
+    captured = {}
+
+    def fake_get_all_catalogs(ctx, providers=None):
+        captured["ctx"] = ctx
+        captured["providers"] = list(providers or [])
+        return [_provider_catalog([_catalog_entry("claude-opus-4.9", "commandcode")])]
+
+    monkeypatch.setattr(
+        "scripts.lib.model_discovery.get_all_catalogs", fake_get_all_catalogs
+    )
+
+    discover_models(_project_root=str(tmp_path))
+
+    ctx = captured["ctx"]
+    assert ctx.exclude_sources == frozenset({"registry", "modelsdev"})
+    assert ctx.modelsdev_loader is None
+    assert ctx.resolve_registry_id is None
+    assert ctx.timeout == 5.0
+    # Only the registry_live provider (Opencode) is queried.
+    assert captured["providers"] == ["Opencode"]
+
+
+def test_discover_models_appends_catalog_ids_additively(tmp_path, monkeypatch):
+    _write_providers_doc(tmp_path)
+    legacy_anthropic = {
+        "id": "claude-fable-5-1",
+        "name": "Claude Fable 5.1",
+        "provider": "anthropic",
+        "input_cost_api": 10.0,
+        "output_cost_api": 50.0,
+        "tier": "Standard",
+    }
+    legacy_go = {
+        "id": "opencode-go/kimi-k2.6",
+        "name": "Kimi Legacy",
+        "provider": "opencode-go",
+        "input_cost_api": 0.0,
+        "output_cost_api": 0.0,
+        "tier": "Standard",
+    }
+    monkeypatch.setattr(
+        "scripts.lib.model_discovery.fetch_anthropic_models",
+        lambda blacklist=None, timeout=None: [dict(legacy_anthropic)],
+    )
+    monkeypatch.setattr(
+        "scripts.lib.model_discovery.fetch_openrouter_models",
+        lambda blacklist=None, timeout=None: [],
+    )
+    monkeypatch.setattr(
+        "scripts.lib.model_discovery.fetch_opencode_go_models",
+        lambda blacklist=None, timeout=None: [dict(legacy_go)],
+    )
+    monkeypatch.setattr(
+        "scripts.lib.model_discovery.get_all_catalogs",
+        lambda ctx, providers=None: [
+            _provider_catalog(
+                [
+                    _catalog_entry("claude-opus-4.9", "commandcode"),
+                    _catalog_entry("kimi-k2.6", "opencode-go", name="Kimi Catalog"),
+                ]
+            )
+        ],
+    )
+
+    registry = discover_models(_project_root=str(tmp_path))
+    models = registry["models"]
+    ids = [m["id"] for m in models]
+
+    assert "commandcode/claude-opus-4.9" in ids
+    # Exact-id dedupe: the legacy occurrence wins verbatim.
+    occurrences = [m for m in models if m["id"] == "opencode-go/kimi-k2.6"]
+    assert len(occurrences) == 1
+    assert occurrences[0]["name"] == "Kimi Legacy"
+    # No extra provider prefix, existing ids stay verbatim.
+    assert "claude-fable-5-1" in ids
+    assert all(not mid.startswith("Opencode/") for mid in ids)
+    catalog_model = next(m for m in models if m["id"] == "commandcode/claude-opus-4.9")
+    assert catalog_model["provider"] == "commandcode"
+
+
+def test_discover_models_forwards_catalog_timeout_to_fetchers(tmp_path, monkeypatch):
+    _write_providers_doc(tmp_path)
+    seen: list[tuple[str, float]] = []
+
+    def recorder(name):
+        def fetch(blacklist=None, *, timeout=None):
+            seen.append((name, timeout))
+            return []
+
+        return fetch
+
+    monkeypatch.setattr(
+        "scripts.lib.model_discovery.fetch_anthropic_models", recorder("anthropic")
+    )
+    monkeypatch.setattr(
+        "scripts.lib.model_discovery.fetch_openrouter_models", recorder("openrouter")
+    )
+    monkeypatch.setattr(
+        "scripts.lib.model_discovery.fetch_opencode_go_models", recorder("opencode-go")
+    )
+    monkeypatch.setattr(
+        "scripts.lib.model_discovery.get_all_catalogs",
+        lambda ctx, providers=None: [],
+    )
+
+    discover_models(_project_root=str(tmp_path))
+
+    assert dict(seen) == {"anthropic": 5.0, "openrouter": 5.0, "opencode-go": 5.0}
+
+
+def test_discover_models_hot_write_requires_project_opt_in(tmp_path, monkeypatch):
+    from scripts.lib import opencode_model_catalog as omc
+
+    _write_providers_doc(tmp_path)
+    (tmp_path / "opencode.json").write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "commandcode": {"models": {}},
+                    "opencode-go": {"models": {}},
+                }
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    _patch_empty_fetchers(monkeypatch)
+    monkeypatch.setattr(
+        "scripts.lib.model_discovery.get_all_catalogs",
+        lambda ctx, providers=None: [
+            _provider_catalog([_catalog_entry("claude-opus-4.9", "commandcode")])
+        ],
+    )
+    calls: list[tuple] = []
+    monkeypatch.setattr(
+        omc,
+        "hotload_provider_models",
+        lambda *args, **kwargs: calls.append((args, kwargs))
+        or omc.HotloadResult(enabled=True, provider=args[1]),
+    )
+
+    discover_models(_project_root=str(tmp_path))
+    assert calls == [], "no hot-write without the project opt-in"
+
+    meta = tmp_path / ".meta-config"
+    meta.mkdir()
+    (meta / "project.yaml").write_text(
+        "model-catalog-hotload: true\n", encoding="utf-8"
+    )
+
+    discover_models(_project_root=str(tmp_path))
+
+    assert len(calls) == 1
+    args, kwargs = calls[0]
+    assert args[0] == tmp_path
+    assert args[1] == "Opencode"
+    assert kwargs["project_config"]["model-catalog-hotload"] is True
