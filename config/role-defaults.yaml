@@ -1831,6 +1831,7 @@ roles:
       - developer
       - ideation
       - code-reviewer
+      - orchestrator
     short_desc: Codebase-Recherche, Dependency- und Impact-Mapping, Datei- und Symbol-Suche
       (read-o...
   claude-expert:
