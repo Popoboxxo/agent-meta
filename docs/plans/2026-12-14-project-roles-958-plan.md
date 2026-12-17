@@ -548,12 +548,12 @@ erlaubt, `based-on:` im Projekt-Template und `extends` auf eine projektlokale Da
   `extends: ".meta-config/agents/base.md"` und ein `based-on:` im Projekt-Template führen zum
   Nicht-Rendern (Meldung kommt aus IC-11/S4-T1, hier nur der Render-Stopp). 18 Framework-Pins
   unberührt.
-- [ ] Step 4: Cleanup-Pfad nur **lesend** bestätigen: `expected_filenames`/`plan_agent_cleanup`
+- [x] Step 4: Cleanup-Pfad nur **lesend** bestätigen: `expected_filenames`/`plan_agent_cleanup`
   unverändert; `tests/test_project_role_cleanup.py` wird grün, ohne neue Cleanup-Mechanik (D4).
-- [ ] Step 5: `python3 -m pytest tests/test_project_role_render_matrix.py
+- [x] Step 5: `python3 -m pytest tests/test_project_role_render_matrix.py
   tests/test_project_role_cleanup.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün;
   `python3 scripts/sync.py --dry-run` und `--check` rc 0 auf dem Framework-Repo.
-- [ ] Step 6: Commit `feat: render project roles through the existing sync pipeline`.
+- [x] Step 6: Commit `feat: render project roles through the existing sync pipeline`.
 
 **Acceptance:** AC-12 (Provider-Dateiname, beide `agents_dir`), AC-13 (Cleanup ohne neue Mechanik),
 AC-16 (Idempotenz), AC-15 (Kompositions-/Ablehnungs-Anteil im Rendering).
@@ -571,19 +571,19 @@ active_set: ActiveSet | None = None, *, project_root: Path | None = None) -> Non
 **Consumes:** Overrides-Map + gemergte Definition (S1-T3/S2-T1); `AgentTable`-Bestand (`:246-281`).
 **Depends on:** S3-T2 · **Parallel:** PG-S3-A (mit S3-T4)
 
-- [ ] Step 1: **Rot** (Render-Matrix): `_source_layer` für einen Projektpfad == `"project"`, für
+- [x] Step 1: **Rot** (Render-Matrix): `_source_layer` für einen Projektpfad == `"project"`, für
   `agents/1-generic/x.md` == `"1-generic"` (Bestand unverändert); Tabellenzeile enthält den Rollen-Stem,
   nicht den Projektpfad (AC-11 (c)).
-- [ ] Step 2: **Rot**: `PROJECT_SPECIFIC_AGENTS` enthält die Zeile `| auditor | … | auditor.md |`;
+- [x] Step 2: **Rot**: `PROJECT_SPECIFIC_AGENTS` enthält die Zeile `| auditor | … | auditor.md |`;
   ohne Projektrollen exakt `""`; `tests/test_project_context_injection_render.py`
   (`_GOLDEN_CORPUS_SHA256:950`) bleibt unverändert grün (AC-11 (d), AC-1).
-- [ ] Step 3: **Rot** für R11: der Strict-Permission-Scan (`config.py:2086`) sieht eine Projektrolle —
+- [x] Step 3: **Rot** für R11: der Strict-Permission-Scan (`config.py:2086`) sieht eine Projektrolle —
   die Token-/Permission-Sicht ist konsistent zur gerenderten Realität, keine stille Auslassung.
-- [ ] Step 4: Implementieren — `_source_layer`-Sonderfall, Tabellenzeile, Platzhalter-Tabelle,
+- [x] Step 4: Implementieren — `_source_layer`-Sonderfall, Tabellenzeile, Platzhalter-Tabelle,
   `project_root`-Durchreichung an beiden `config.py`-Stellen.
-- [ ] Step 5: `python3 -m pytest tests/test_project_role_render_matrix.py
+- [x] Step 5: `python3 -m pytest tests/test_project_role_render_matrix.py
   tests/test_project_context_injection_render.py -q --basetemp=/var/tmp/agent-meta-pytest` → grün.
-- [ ] Step 6: Commit `feat: show project roles in agent table and placeholder`.
+- [x] Step 6: Commit `feat: show project roles in agent table and placeholder`.
 
 **Acceptance:** AC-11 (c) Layer-Label/Stem, (d) Platzhalter, AC-1 (Korpus-Hash unverändert),
 R11/R13 (keine stille Auslassung, kein Ordnername als Layer).
