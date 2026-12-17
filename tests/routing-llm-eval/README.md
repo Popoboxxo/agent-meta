@@ -77,6 +77,22 @@ EVAL_OUTPUT_CONTRACT=tests/routing-llm-eval/output-contract.md \
   npx promptfoo eval -c tests/routing-llm-eval/roles/promptfooconfig.generated.yaml
 ```
 
+## Delegation-first Metriken (EVAL_STRUCTURED_OUTPUT)
+
+`provider-opencode.sh` schreibt mit `EVAL_STRUCTURED_OUTPUT=<datei>` einen
+JSON-Sidecar (`final_text`, `event_counts`, `tool_events`, `spawn_attempts`).
+Daraus werden fuer die Katalog-Kategorie `delegation-first` drei Metriken
+abgeleitet:
+
+- `direct_repo_reads` = Anzahl der `tool_events`-Einträge, deren `tool` in
+  {`Read`, `Grep`, `Glob`} liegt.
+- `delegation_rate` = `spawn_attempts / (spawn_attempts + direct_repo_reads)`.
+- `direct_read_share` = `direct_repo_reads / (spawn_attempts + direct_repo_reads)`.
+
+Hinweis: `provider-claude.sh` liefert leere `tool_events` (keine Metrik
+auswertbar). Es läuft kein LLM-Lauf in CI; ein bezahlter Lauf braucht
+ausdrückliche Freigabe (IC-36).
+
 ## Single Source of Truth
 
 **Handgepflegt (nur diese beiden):**
