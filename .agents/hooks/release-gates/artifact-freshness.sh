@@ -1,9 +1,9 @@
 #!/bin/bash
 # hook: artifact-freshness
-# version: 1.2.1
+# version: 1.2.2
 # event: Manual
 # description: Pre-release gate — blocks release if a generated artifact is older than the source it was built from (config: .meta-config/generated-artifacts.yaml; fallback when that file does not exist: generated-artifacts.yaml)
-# changelog: 1.2.0: issue #1238c2 -- delegate artifact parsing and freshness comparison to the deployed flat hook_gate_artifact_freshness.py module; resolve it from the hook lib directory and preserve messages, git-first timestamps, self-skips and exit codes
+# changelog: 1.2.2: #1594 -- run the gate module on the interpreter resolved by hook_python_bin (a python-only PATH is honoured) instead of a hardcoded python3; an unreadable config fails closed with a message instead of a traceback. 1.2.0: issue #1238c2 -- delegate artifact parsing and freshness comparison to the deployed flat hook_gate_artifact_freshness.py module; resolve it from the hook lib directory and preserve messages, git-first timestamps, self-skips and exit codes
 # enabled_by_default: false
 
 # --- Gate contract (see docs/RELEASE_GATES.md in the agent-meta checkout, or .agent-meta/docs/RELEASE_GATES.md as a submodule) ---
@@ -62,9 +62,10 @@ if [ -z "$CONFIG_FILE" ]; then
   exit 0
 fi
 
-if ! command -v python3 &>/dev/null; then
+_PY="$(hook_python_bin)"
+if [ -z "$_PY" ]; then
   echo "[SKIP] $GATE_NAME: python3 not available — cannot parse config"
   exit 0
 fi
 
-python3 "$HOOK_LIB_DIR/hook_gate_artifact_freshness.py" "$CONFIG_FILE" "$GATE_NAME"
+"$_PY" "$HOOK_LIB_DIR/hook_gate_artifact_freshness.py" "$CONFIG_FILE" "$GATE_NAME"

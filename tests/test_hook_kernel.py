@@ -178,6 +178,31 @@ class TestContainment:
         assert dec is not None and dec.outcome == "deny"
         assert dec.reason == "containment.no-project-dir"
 
+    def test_filesystem_root_is_not_a_containment_base(self):
+        """#1594: '/' contains everything, so it must never act as a jail."""
+        assert not containment._within(
+            os.sep, os.path.join(os.sep, "etc", "passwd")
+        )
+        assert not containment._within(os.sep, os.sep)
+
+    def test_root_jail_denies_instead_of_widening(self):
+        """#1594: project_dir '/' denies an outside write (fail closed)."""
+        ev = model.NormEvent(
+            tool_kind="write", path=os.path.join(os.sep, "etc", "passwd"),
+            project_dir=os.sep,
+        )
+        dec = containment.check_containment(ev)
+        assert dec is not None and dec.outcome == "deny"
+        assert dec.reason == "containment.outside-root"
+
+    def test_within_normalizes_trailing_separators(self, tmp_path):
+        """#1594: normalization keeps '..' and trailing separators lexical."""
+        root = tmp_path / "project"
+        (root / "sub").mkdir(parents=True)
+        assert containment._within(f"{root}{os.sep}", str(root / "sub"))
+        assert containment._within(str(root / "sub" / ".."), str(root))
+        assert not containment._within(str(root), str(tmp_path / "project2"))
+
     def test_non_write_event_defers(self, tmp_path):
         ev = model.NormEvent(tool_kind="read", path=str(tmp_path / "f.txt"))
         assert containment.check_containment(ev) is None

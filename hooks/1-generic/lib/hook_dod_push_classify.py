@@ -317,7 +317,7 @@ def stmt_is_tag_only(args):
     return True
 
 
-MAIN_BRANCH, CURRENT = "main", ""  # CURRENT "" = detached
+CURRENT = ""  # current branch of the hook cwd; "" = detached
 # Protected set built by hook_protected_branches (issue #949) and passed in;
 # the fallback keeps main/master protected if the value were ever empty.
 PROTECTED = {"main", "master"}
@@ -1137,11 +1137,12 @@ def classify(cmd):
         texts = [cmd] + substitution_bodies(cmd)
     except ValueError:
         return "block command substitution nested too deeply to classify"
+    per_text = [(text, quoted_statements(text)) for text in texts]
     stmts = list(dict.fromkeys(
         strip_comment(s).strip()
-        for text in texts
-        for s in re.split(r"&&|\|\||;|\||&|\n", text) + quoted_statements(text)))
-    qstmts = [strip_comment(s).strip() for text in texts for s in quoted_statements(text)]
+        for text, quoted in per_text
+        for s in re.split(r"&&|\|\||;|\||&|\n", text) + quoted))
+    qstmts = [strip_comment(s).strip() for _text, quoted in per_text for s in quoted]
     ansi_c = has_ansi_c(cmd)
     parsed = {}  # stmt -> parses as-is (each statement is tokenized once)
     for stmt in stmts:
@@ -1234,11 +1235,13 @@ def classify(cmd):
 
 def main(argv: list[str], stdin: str) -> int:
     """Classify one command from stdin and print the hook verdict."""
-    global MAIN_BRANCH, CURRENT, PROTECTED
+    global CURRENT, PROTECTED
     global _refs, _remotes, _cfg, _cfg_ok
     if len(argv) != 3:
         return 1
-    MAIN_BRANCH, CURRENT = argv[0], argv[1]
+    # argv[0] is the project main branch, kept for the CLI contract; the
+    # protected-branch set (argv[2]) already contains it.
+    CURRENT = argv[1]
     PROTECTED = set(argv[2].split()) or {"main", "master"}
     # A direct caller may classify several repositories in one process.  The
     # CLI historically started fresh for every call, so reset its caches here.

@@ -99,6 +99,7 @@ def test_read_many_invalid_json_fails_closed():
     r = _run_module(b"not json{{{", ["tool_name"])
     assert r.returncode == 1
     assert r.stdout == b""
+    assert b"payload is not valid JSON" in r.stderr
 
 
 def test_read_many_missing_and_object_values_are_empty():

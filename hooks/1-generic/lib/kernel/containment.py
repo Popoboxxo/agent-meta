@@ -29,11 +29,29 @@ _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 
 
 def _within(base, target):
+    """Return whether *target* is *base* or one of its descendants.
+
+    A filesystem root ("/" or a bare Windows drive root) is not a jail: every
+    absolute path is "inside" it, so it would turn the containment gate into a
+    no-op (issue #1594). Such a base never contains anything. Both arguments
+    are normalized before the comparison so a trailing separator or a "." path
+    segment cannot slip an escape past the lexical check.
+    """
     try:
-        normalized_base = os.path.normcase(base)
-        return os.path.commonpath(
-            [normalized_base, os.path.normcase(target)]
-        ) == normalized_base
+        normalized_base = os.path.normcase(os.path.normpath(base))
+        normalized_target = os.path.normcase(os.path.normpath(target))
+    except (TypeError, ValueError):
+        return False
+    if not normalized_base:
+        return False
+    if normalized_base == os.path.normcase(os.path.normpath(os.sep)):
+        return False
+    drive, tail = os.path.splitdrive(normalized_base)
+    if drive and tail in ("", os.sep):
+        return False
+    try:
+        common = os.path.commonpath([normalized_base, normalized_target])
+        return common == normalized_base
     except ValueError:
         return False
 

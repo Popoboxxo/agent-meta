@@ -372,6 +372,39 @@ def test_policy_ask_enabled_and_json_redaction(tmp_path, monkeypatch):
     assert "token=<redacted>" in stdout
 
 
+def test_policy_ask_json_redacts_authorization_and_bearer_tokens():
+    """#1594: header-aware redaction covers Authorization/Bearer, not only k=v."""
+    module = _load_module("hook_guard_policy.py")
+    command = (
+        'curl -H "Authorization: Bearer sk-live-abcdef123" https://example.test\n'
+        'curl -H "Authorization: Basic dXNlcjpwYXNz" https://example.test\n'
+        'echo Bearer abcdefghijkl\n'
+    )
+    rc, stdout, stderr = _call(module, ["ask-json", command])
+    assert (rc, stderr) == (0, "")
+    reason = json.loads(stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "sk-live-abcdef123" not in reason
+    assert "dXNlcjpwYXNz" not in reason
+    assert "abcdefghijkl" not in reason
+    assert "Authorization: Bearer <redacted>" in reason
+    assert "Authorization: <redacted>" in reason
+
+
+def test_policy_redaction_is_idempotent_and_false_positive_free():
+    """#1594: re-running the redactor changes nothing and prose stays intact."""
+    module = _load_module("hook_guard_policy.py")
+    text = (
+        'echo "bearer token documentation"\n'
+        'curl -H "Authorization: Bearer abcdef123456" https://x\n'
+        'echo token=top-secret\n'
+    )
+    once = module._redact(text)
+    assert "bearer token documentation" in once
+    assert "abcdef123456" not in once
+    assert "top-secret" not in once
+    assert module._redact(once) == once
+
+
 @pytest.mark.parametrize("argv", [[], ["unknown"], ["strict"], ["allowlist-mode"]])
 def test_policy_invalid_invocation_fails_closed(argv):
     rc, stdout, _stderr = _call(_load_module("hook_guard_policy.py"), argv, "")
