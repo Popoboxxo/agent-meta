@@ -326,7 +326,7 @@ L-Tasks gehen an `senior-developer`, M-Tasks an `developer`, S-Tasks an `junior-
   `subprocess.run`, `re`. Keine Netz-/Clone-Aufrufe.
 **Depends on:** — · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_containment.py` schreiben (fail): `parse_family_declaration` ohne
+- [x] Step 1: `tests/test_family_containment.py` schreiben (fail): `parse_family_declaration` ohne
   Key ⇒ `None`; Defaults `checkout == "external/ha-gauge-canon"`, `member == config["project"]["name"]`,
   `classes == ("rules", "snippets", "contracts")`; `normalize_canon_ref` streicht Leerraum, `/`,
   `.git`; ungültiger Slug (`^[a-z][a-z0-9-]*$`) und Nicht-40-hex-Pin ⇒ `family.invalid-config`/
@@ -335,15 +335,15 @@ L-Tasks gehen an `senior-developer`, M-Tasks an `developer`, S-Tasks an `junior-
   Handlungsanweisung `git submodule update --init <checkout>`; Nicht-Git-Checkout oder HEAD ≠ Pin ⇒
   `family.pin-mismatch` mit `actual=`/`expected=`; Spy auf `subprocess.run` belegt genau einen
   `git rev-parse HEAD`-Aufruf mit Timeout 5 s und keinen `clone`/`fetch`-Aufruf.
-- [ ] Step 2: Konstanten, `FamilyError`, `FamilyDeclaration`, `parse_family_declaration`,
+- [x] Step 2: Konstanten, `FamilyError`, `FamilyDeclaration`, `parse_family_declaration`,
   `normalize_canon_ref`, `validate_family_config`, `checkout_commit` in `scripts/lib/family.py`
   implementieren; Containment-Prüfung: `Path(checkout)` nicht absolut, kein Part `..`,
   `(project_root / checkout).resolve()` muss `project_root.resolve()`-relativ sein, Checkout-Root
   ist Verzeichnis.
-- [ ] Step 3: `python3 -m pytest tests/test_family_containment.py -q
+- [x] Step 3: `python3 -m pytest tests/test_family_containment.py -q
   --basetemp=/var/tmp/agent-meta-pytest` → grün; `python3 -c "import sys;
   sys.path.insert(0,'scripts'); import lib.family"` fehlerfrei.
-- [ ] Step 4: Commit `feat: add family declaration resolver and containment validation`.
+- [x] Step 4: Commit `feat: add family declaration resolver and containment validation`.
 
 **Acceptance:** AC-3 (Pattern-Fehler), AC-4 (Containment), AC-5 (fehlender Checkout, keine
 Auto-Clone), AC-6 (Pin-Mismatch), AC-23 (ein `git rev-parse`, kein Clone/Fetch).
