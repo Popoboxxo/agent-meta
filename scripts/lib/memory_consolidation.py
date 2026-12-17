@@ -23,8 +23,14 @@ DEFAULT_SIZE_ERROR_BYTES = 25 * 1024
 
 CHECK_LINE_LIMIT = "memory-consolidation.line-limit"
 CHECK_SIZE_LIMIT = "memory-consolidation.size-limit"
+CHECK_ORPHAN_TOPIC = "memory-consolidation.orphan-topic"
 
 _MEMORY_INDEX = "MEMORY.md"
+_SEVERITY_ORDER = (Severity.ERROR, Severity.WARNING, Severity.INFO)
+
+
+def _sort_key(finding: Finding) -> tuple:
+    return (_SEVERITY_ORDER.index(finding.severity), finding.check, finding.file)
 
 
 def _count_lines(text: str) -> int:
@@ -69,6 +75,28 @@ def _size_finding(size: int, size_error_bytes: int) -> Finding | None:
     )
 
 
+def _topic_candidates(memory_dir: Path) -> list[Path]:
+    """Direct ``*.md`` children of ``memory_dir`` except ``MEMORY.md``."""
+    return sorted(
+        path for path in memory_dir.iterdir()
+        if path.is_file() and path.suffix == ".md" and path.name != _MEMORY_INDEX
+    )
+
+
+def _orphan_findings(memory_dir: Path, index_text: str) -> list[Finding]:
+    return [
+        Finding(
+            severity=Severity.WARNING,
+            check=CHECK_ORPHAN_TOPIC,
+            file=candidate.name,
+            message="topic file is not referenced in MEMORY.md",
+            suggestion="Reference the file by name in MEMORY.md or remove it.",
+        )
+        for candidate in _topic_candidates(memory_dir)
+        if candidate.name not in index_text
+    ]
+
+
 def check_memory_dir(
     memory_dir: Path,
     *,
@@ -86,4 +114,5 @@ def check_memory_dir(
     size_finding = _size_finding(size, size_error_bytes)
     if size_finding is not None:
         findings.append(size_finding)
-    return findings
+    findings.extend(_orphan_findings(memory_dir, text))
+    return sorted(findings, key=_sort_key)

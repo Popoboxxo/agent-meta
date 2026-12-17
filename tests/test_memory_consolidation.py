@@ -23,6 +23,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from lib.consistency.report import Severity  # noqa: E402
 from lib.memory_consolidation import (  # noqa: E402
     CHECK_LINE_LIMIT,
+    CHECK_ORPHAN_TOPIC,
     DEFAULT_LINE_ERROR,
     DEFAULT_LINE_WARN,
     DEFAULT_SIZE_ERROR_BYTES,
@@ -113,3 +114,94 @@ def test_over_25_kib_is_size_error(tmp_path):
 def test_exactly_25_kib_is_clean(tmp_path):
     findings = check_memory_dir(_memory_dir(tmp_path, "x" * (25 * 1024)))
     assert not [f for f in findings if f.check == "memory-consolidation.size-limit"]
+
+
+# ---------------------------------------------------------------------------
+# AC-3 -- orphan topic files (direct children only, literal basename match)
+# ---------------------------------------------------------------------------
+
+def test_orphan_topic_is_warning(tmp_path):
+    mem = _memory_dir(
+        tmp_path,
+        "# Memory\n\n- Details: bar.md\n",
+        {"foo.md": "unreferenced", "bar.md": "referenced"},
+    )
+    orphans = [f for f in check_memory_dir(mem) if f.check == CHECK_ORPHAN_TOPIC]
+    assert len(orphans) == 1
+    assert orphans[0].severity is Severity.WARNING
+    assert orphans[0].file == "foo.md"
+    assert orphans[0].message == "topic file is not referenced in MEMORY.md"
+    assert orphans[0].suggestion == (
+        "Reference the file by name in MEMORY.md or remove it."
+    )
+
+
+def test_referenced_topic_is_clean(tmp_path):
+    mem = _memory_dir(
+        tmp_path,
+        "# Memory\n\n- Details: bar.md\n",
+        {"bar.md": "referenced"},
+    )
+    assert not [f for f in check_memory_dir(mem) if f.check == CHECK_ORPHAN_TOPIC]
+
+
+def test_referenced_in_backticks_is_clean(tmp_path):
+    mem = _memory_dir(
+        tmp_path,
+        "# Memory\n\n- `known-issues.md` holds open points\n",
+        {"known-issues.md": "referenced in backticks"},
+    )
+    assert not [f for f in check_memory_dir(mem) if f.check == CHECK_ORPHAN_TOPIC]
+
+
+def test_memory_md_itself_is_never_orphan(tmp_path):
+    mem = _memory_dir(tmp_path, "# Memory\n")
+    assert not [
+        f for f in check_memory_dir(mem)
+        if f.check == CHECK_ORPHAN_TOPIC and f.file == "MEMORY.md"
+    ]
+
+
+def test_subdirectory_topics_are_not_scanned(tmp_path):
+    mem = _memory_dir(
+        tmp_path,
+        "# Memory\n",
+        {"themen/tief.md": "nested, not a direct child"},
+    )
+    assert not [f for f in check_memory_dir(mem) if f.check == CHECK_ORPHAN_TOPIC]
+
+
+def test_non_markdown_topic_ignored(tmp_path):
+    mem = _memory_dir(tmp_path, "# Memory\n", {"notizen.txt": "not markdown"})
+    assert not [f for f in check_memory_dir(mem) if f.check == CHECK_ORPHAN_TOPIC]
+
+
+def test_findings_are_sorted(tmp_path):
+    mem = _memory_dir(
+        tmp_path,
+        _lines(151),
+        {"zzz.md": "orphan", "aaa.md": "orphan"},
+    )
+    findings = check_memory_dir(mem)
+    assert [(f.severity, f.check, f.file) for f in findings] == [
+        (Severity.WARNING, CHECK_LINE_LIMIT, "MEMORY.md"),
+        (Severity.WARNING, CHECK_ORPHAN_TOPIC, "aaa.md"),
+        (Severity.WARNING, CHECK_ORPHAN_TOPIC, "zzz.md"),
+    ]
+
+
+def test_two_runs_are_identical(tmp_path):
+    mem = _memory_dir(
+        tmp_path,
+        _lines(151),
+        {"zzz.md": "orphan", "aaa.md": "orphan"},
+    )
+    first = [(f.severity, f.check, f.file) for f in check_memory_dir(mem)]
+    second = [(f.severity, f.check, f.file) for f in check_memory_dir(mem)]
+    assert first == second
+
+
+def test_error_sorts_before_warning(tmp_path):
+    mem = _memory_dir(tmp_path, _lines(201), {"aaa.md": "orphan"})
+    severities = [f.severity for f in check_memory_dir(mem)]
+    assert severities == [Severity.ERROR, Severity.WARNING]
