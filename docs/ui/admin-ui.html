@@ -6273,6 +6273,92 @@ async function buildConfigAudit() {
   return wrap;
 }
 
+/**
+ * Catalog coverage for the System Health & Audit view (issue #1609, AC6).
+ *
+ * Reads GET /api/model-catalog and shows exactly what the server reports:
+ * effective `source`, all `sources`, model count and `catalog_version` per
+ * provider. A `static-only` provider is rendered as a STATUS, not as a
+ * finding — it simply has no live adapter, which is a valid configuration.
+ */
+async function buildModelCatalogCoverage() {
+  const wrap = el("div");
+  wrap.appendChild(el("h2", {}, ["Model Catalog Coverage"]));
+  wrap.appendChild(el("p", { class: "muted" }, [
+    "Coverage from GET /api/model-catalog. \u201cstatic-only\u201d is a status, not a defect: " +
+    "the provider has no live adapter and serves its static entries only."
+  ]));
+
+  let envelope = null;
+  let errorText = null;
+  try {
+    envelope = await api.get("/api/model-catalog");
+  } catch (err) {
+    errorText = catalogErrorText(err);
+  }
+  if (errorText) {
+    wrap.appendChild(el("div", { class: "panel" }, [
+      el("span", { class: "badge warn" }, [errorText])
+    ]));
+    return wrap;
+  }
+
+  const providers = (envelope && envelope.providers) || [];
+  if (providers.length === 0) {
+    wrap.appendChild(el("div", { class: "empty" }, ["No providers configured."]));
+    return wrap;
+  }
+
+  const tbl = el("table", { class: "data" });
+  const thead = el("thead");
+  const headRow = el("tr");
+  ["Provider", "Source", "Sources", "Models", "catalog_version", "Status"].forEach(label => {
+    headRow.appendChild(el("th", {}, [label]));
+  });
+  thead.appendChild(headRow);
+  tbl.appendChild(thead);
+
+  const tbody = el("tbody");
+  providers.forEach(prov => {
+    const tr = el("tr");
+    tr.appendChild(el("td", { style: "font-weight:600;" }, [String(prov.provider || "\u2014")]));
+    tr.appendChild(el("td", {}, [String(prov.source || "\u2014")]));
+    const srcTd = el("td");
+    (Array.isArray(prov.sources) ? prov.sources : []).forEach(src => {
+      srcTd.appendChild(el("span", { class: "badge" }, [String(src)]));
+      srcTd.appendChild(document.createTextNode(" "));
+    });
+    tr.appendChild(srcTd);
+    tr.appendChild(el("td", { style: "text-align:right;" }, [
+      String(Array.isArray(prov.models) ? prov.models.length : 0)
+    ]));
+    tr.appendChild(el("td", { style: "font-family:monospace;font-size:0.85em;" }, [
+      catalogVersionShort(prov.catalog_version)
+    ]));
+    const statusTd = el("td");
+    if (prov.static_only) {
+      statusTd.appendChild(el("span", { class: "badge", title: "Status: no live adapter, static entries only" }, ["static-only (status)"]));
+      statusTd.appendChild(document.createTextNode(" "));
+    }
+    if (prov.registry_live) {
+      statusTd.appendChild(el("span", { class: "badge ok" }, ["registry-live"]));
+      statusTd.appendChild(document.createTextNode(" "));
+    }
+    if (prov.stale) {
+      statusTd.appendChild(el("span", { class: "badge warn" }, ["stale"]));
+      statusTd.appendChild(document.createTextNode(" "));
+    }
+    if (prov.error) {
+      statusTd.appendChild(el("span", { class: "badge warn" }, [String(prov.error)]));
+    }
+    tr.appendChild(statusTd);
+    tbody.appendChild(tr);
+  });
+  tbl.appendChild(tbody);
+  wrap.appendChild(tbl);
+  return wrap;
+}
+
 async function viewSystemAudit() {
   const wrap = el("div");
   wrap.appendChild(el("h1", {}, ["System Health & Audit"]));
@@ -6284,6 +6370,12 @@ async function viewSystemAudit() {
   
   const consNode = await buildConsistencyCheck();
   wrap.appendChild(consNode);
+
+  wrap.appendChild(el("hr", { style: "margin: 32px 0; border: 0; border-top: 1px solid var(--border-color);" }));
+
+  // Coverage from GET /api/model-catalog (issue #1609, AC6).
+  const coverageNode = await buildModelCatalogCoverage();
+  wrap.appendChild(coverageNode);
   
   return wrap;
 }
@@ -11302,6 +11394,151 @@ async function viewVizDashboard() {
 }
 
 /* =========================================================================
+ * Model Catalog (issue #1609, IC-7)
+ *
+ * The provider-agnostic catalog is fed exclusively by GET /api/model-catalog.
+ * Everything shown here — sources, stale marker, error, model count,
+ * catalog_version — is rendered verbatim from that response; there is
+ * deliberately NO client-side provider→slug map (the server owns the mapping).
+ * ========================================================================= */
+
+/** Server-style "<code>: <message>" text for a failed catalog request (IC-3). */
+function catalogErrorText(err) {
+  const detail = err && err.message ? String(err.message) : String(err || "unknown error");
+  return "request-failed: " + detail;
+}
+
+/** GET /api/model-catalog into `state.catalog` (no client cache, no retry). */
+async function loadCatalog(state) {
+  try {
+    state.catalog = await api.get("/api/model-catalog");
+    state.catalogError = null;
+  } catch (err) {
+    state.catalog = null;
+    state.catalogError = catalogErrorText(err);
+  }
+}
+
+/** Short form of `catalog_version` (sha256 prefix, 12 chars). */
+function catalogVersionShort(value) {
+  return value ? String(value).slice(0, 12) : "\u2014";
+}
+
+/**
+ * "↻ alle Provider": POST /api/model-catalog/refresh, then reload catalog,
+ * registry and models.dev and re-render — no page reload. A failure is
+ * reported through the catalog badge, never through an alert.
+ */
+async function refreshAllCatalogs(state, handlers) {
+  state.catalogBusy = true;
+  state.catalogError = null;
+  handlers.render();
+  try {
+    await api.post("/api/model-catalog/refresh", {});
+  } catch (err) {
+    state.catalogError = catalogErrorText(err);
+    state.catalogBusy = false;
+    handlers.render();
+    return;
+  }
+  await loadCatalog(state);
+  await handlers.loadRegistry();
+  await handlers.loadModelsDev();
+  state.catalogBusy = false;
+  handlers.render();
+}
+
+/** Per-provider catalog section: source badges, stale/error, count, version. */
+function renderCatalogSection(state, handlers) {
+  const section = el("div", { class: "panel", style: "margin-bottom:var(--space-4);" });
+  const head = el("div", { style: "display:flex;align-items:center;gap:var(--space-2);margin-bottom:var(--space-2);" });
+  head.appendChild(el("h2", { style: "margin:0;font-size:1em;" }, ["Model Catalog"]));
+  if (state.catalog && state.catalog.generated_at) {
+    head.appendChild(el("span", { style: "font-size:0.8em;opacity:0.6;" }, [
+      "generated " + String(state.catalog.generated_at)
+    ]));
+  }
+  head.appendChild(el("button", {
+    class: "btn",
+    disabled: state.catalogBusy,
+    style: "font-size:0.85em;margin-left:auto;",
+    onclick: () => refreshAllCatalogs(state, handlers)
+  }, [state.catalogBusy ? "\u21bb alle Provider\u2026" : "\u21bb alle Provider"]));
+  section.appendChild(head);
+
+  if (state.catalogBusy) {
+    section.appendChild(el("div", { class: "muted" }, ["Refreshing catalog…"]));
+    return section;
+  }
+  if (state.catalogError) {
+    section.appendChild(el("span", { class: "badge warn" }, [state.catalogError]));
+    return section;
+  }
+  const providers = (state.catalog && state.catalog.providers) || [];
+  if (providers.length === 0) {
+    section.appendChild(el("div", { class: "empty" }, ["No catalog data available."]));
+    return section;
+  }
+
+  const tbl = el("table", { class: "data" });
+  const thead = el("thead");
+  const headRow = el("tr");
+  ["Provider", "Sources", "Models", "Version", "Status"].forEach(label => {
+    headRow.appendChild(el("th", {}, [label]));
+  });
+  thead.appendChild(headRow);
+  tbl.appendChild(thead);
+
+  const tbody = el("tbody");
+  providers.forEach(prov => {
+    const tr = el("tr");
+    tr.appendChild(el("td", { style: "font-weight:600;" }, [String(prov.provider || "\u2014")]));
+
+    const srcTd = el("td");
+    const sources = Array.isArray(prov.sources) && prov.sources.length ? prov.sources : [prov.source];
+    sources.forEach(src => {
+      if (!src) return;
+      const isPrimary = src === prov.source;
+      srcTd.appendChild(el("span", {
+        class: "badge" + (isPrimary ? " ok" : ""),
+        title: isPrimary ? "effective source (source == sources[0])" : "additional source"
+      }, [String(src)]));
+      srcTd.appendChild(document.createTextNode(" "));
+    });
+    tr.appendChild(srcTd);
+
+    const count = Array.isArray(prov.models) ? prov.models.length : 0;
+    tr.appendChild(el("td", { style: "text-align:right;" }, [String(count)]));
+    tr.appendChild(el("td", { style: "font-family:monospace;font-size:0.85em;" }, [
+      catalogVersionShort(prov.catalog_version)
+    ]));
+
+    const statusTd = el("td");
+    if (prov.static_only) {
+      // Status, not a finding: a static-only provider is fully configured.
+      statusTd.appendChild(el("span", { class: "badge", title: "No live source — static entries only" }, ["static-only"]));
+      statusTd.appendChild(document.createTextNode(" "));
+    }
+    if (prov.live) {
+      statusTd.appendChild(el("span", { class: "badge ok" }, ["live"]));
+      statusTd.appendChild(document.createTextNode(" "));
+    }
+    if (prov.stale) {
+      statusTd.appendChild(el("span", { class: "badge warn", title: "Cache payload is stale" }, ["stale"]));
+      statusTd.appendChild(document.createTextNode(" "));
+    }
+    if (prov.error) {
+      statusTd.appendChild(el("span", { class: "badge warn", title: "Adapter error for this provider" }, [String(prov.error)]));
+    }
+    tr.appendChild(statusTd);
+    tbody.appendChild(tr);
+  });
+  tbl.appendChild(tbody);
+  section.appendChild(tbl);
+  return section;
+}
+
+/* =========================================================================
  * Models & Pricing (unified — Registry + models.dev)
  * ========================================================================= */
 async function viewModels() {
@@ -11324,6 +11561,11 @@ async function viewModels() {
     // once "Save" persists them via POST /api/model-source/batch. Nothing in
     // here is sent to the server until Save is clicked.
     pendingSourceChanges: {},
+    // Provider-agnostic catalog (issue #1609): GET /api/model-catalog.
+    // `catalogError` carries a "<code>: <message>" text for a failed request.
+    catalog: null,             // { generated_at, providers: [...] }
+    catalogError: null,
+    catalogBusy: false,        // "↻ alle Provider" in flight
     loading: true,
     filterProvider: "",
     filterModel: "",
@@ -11364,6 +11606,11 @@ async function viewModels() {
       srcRow.appendChild(el("button", { class: "btn", onclick: async () => { await api.post("/api/models-dev/refresh", {}); loadModelsDev(); render(); }, style: "font-size:0.85em;" }, ["↻"]));
     }
     wrap.appendChild(srcRow);
+
+    // Provider-agnostic catalog (issue #1609, IC-7): source badges, stale
+    // marker, error text, model count and catalog_version per configured
+    // provider — straight from GET /api/model-catalog, no client-side map.
+    wrap.appendChild(renderCatalogSection(state, catalogHandlers));
 
     // Per-provider source override. Dropdowns only change LOCAL state
     // (state.pendingSourceChanges) — nothing is sent to the server until the
@@ -12041,10 +12288,14 @@ async function viewModels() {
     } catch { state.configuredProviders = []; }
   }
 
+  // Refresh hook for the catalog section: after "↻ alle Provider" the same
+  // loaders the initial mount uses run again (no page reload).
+  const catalogHandlers = { render, loadRegistry, loadModelsDev };
+
   // Init -- loadModelSourcePrefs() seeds the central per-provider setting so
   // the per-provider toggles and effectiveModelSource() reflect what's stored
   // server-side in project.yaml (model-source-preference).
-  await Promise.all([loadProviders(), loadRegistry(), loadModelsDev(), loadModelSourcePrefs()]);
+  await Promise.all([loadProviders(), loadRegistry(), loadModelsDev(), loadCatalog(state), loadModelSourcePrefs()]);
   state.loading = false;
   render();
   return wrap;

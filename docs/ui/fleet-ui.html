@@ -249,6 +249,38 @@
       </div>
     </section>
 
+    <section id="catalog-view">
+      <div class="section-head">
+        <h2>Model Catalogs</h2>
+        <span id="catalog-meta" class="meta"></span>
+      </div>
+      <div class="panel">
+        <p class="hint">Katalog-Status je Instanz aus dem Heartbeat
+          (<code>fleet-status-v1.model_catalog</code>). Der Button „Refresh models“
+          stößt auf der Instanz das Kommando <code>refresh-models</code> an
+          (Bestätigung per Dialog).</p>
+        <div class="controls">
+          <button id="catalog-load" type="button" class="primary">Catalogs neu laden</button>
+          <span id="catalog-status" class="meta"></span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Instanz</th>
+              <th scope="col">Provider</th>
+              <th scope="col">Source</th>
+              <th scope="col">Modelle</th>
+              <th scope="col">catalog_version</th>
+              <th scope="col">fetched_at</th>
+              <th scope="col">Aktion</th>
+            </tr>
+          </thead>
+          <tbody id="catalog-body"></tbody>
+        </table>
+        <p id="catalog-empty" class="empty">Noch keine Katalogdaten geladen.</p>
+      </div>
+    </section>
+
     <section id="detail-view" hidden>
       <div class="detail-head">
         <button id="detail-back" type="button" class="ghost">Zurück zur Liste</button>
@@ -328,6 +360,8 @@
   var TERMINAL_STATES = ["ok", "error", "rejected"];
   var SYNC_WARNING = "Startet sync.py auf der Instanz. Ein lokal laufender Sync wird nicht erkannt " +
     "(Remote-Sync nicht auslösen, während lokal ein Sync läuft).";
+  var MODELS_WARNING = "Stößt auf der Instanz das Kommando refresh-models an: der Provider-Katalog " +
+    "wird ohne Neustart neu geladen. Ohne Opt-in model-catalog-hotload schreibt der Refresh keine Datei.";
 
   var nodes = {
     tokenInput: document.getElementById("token-input"),
@@ -341,6 +375,12 @@
     tableBody: document.getElementById("instances-body"),
     listEmpty: document.getElementById("list-empty"),
     listView: document.getElementById("list-view"),
+    catalogView: document.getElementById("catalog-view"),
+    catalogLoad: document.getElementById("catalog-load"),
+    catalogStatus: document.getElementById("catalog-status"),
+    catalogMeta: document.getElementById("catalog-meta"),
+    catalogBody: document.getElementById("catalog-body"),
+    catalogEmpty: document.getElementById("catalog-empty"),
     detailView: document.getElementById("detail-view"),
     detailBack: document.getElementById("detail-back"),
     detailName: document.getElementById("detail-name"),
@@ -669,6 +709,120 @@
     return null;
   }
 
+  // -------------------------------------------------------------------------
+  // Model Catalogs (issue #1609, IC-6 dashboard)
+  // Reads GET /api/model-catalog (fleet aggregates the heartbeats; the fleet
+  // server never fetches provider catalogs itself) and offers the
+  // "Refresh models" command per instance.
+  // -------------------------------------------------------------------------
+  function setCatalogStatus(text) {
+    nodes.catalogStatus.textContent = displaySafe(text || "");
+  }
+
+  function refreshModelsCell(row) {
+    var td = document.createElement("td");
+    var button = make("button", "ghost", "Refresh models");
+    button.type = "button";
+    button.setAttribute("data-instance", String(row && row.instance_id ? row.instance_id : ""));
+    button.addEventListener("click", function (event) {
+      refreshModelsFromCatalog(event.currentTarget.getAttribute("data-instance"));
+    });
+    td.appendChild(button);
+    return td;
+  }
+
+  function renderModelCatalog(doc) {
+    clearChildren(nodes.catalogBody);
+    var rows = doc && Array.isArray(doc.instances) ? doc.instances : [];
+    var entryCount = 0;
+    for (var i = 0; i < rows.length; i += 1) {
+      var reported = rows[i] && typeof rows[i] === "object" ? rows[i] : {};
+      var instanceId = String(reported.instance_id || "");
+      var known = findInstance(instanceId);
+      var name = known ? instanceNameOf(known) : (instanceId || "unbekannt");
+      var entries = Array.isArray(reported.model_catalog) ? reported.model_catalog : [];
+      if (!entries.length) {
+        var emptyRow = document.createElement("tr");
+        emptyRow.appendChild(make("td", "wrap", displaySafe(name)));
+        var noData = make("td", "wrap", "keine Katalogdaten im Heartbeat");
+        noData.colSpan = 5;
+        emptyRow.appendChild(noData);
+        emptyRow.appendChild(refreshModelsCell(known));
+        nodes.catalogBody.appendChild(emptyRow);
+        continue;
+      }
+      for (var j = 0; j < entries.length; j += 1) {
+        var entry = entries[j] && typeof entries[j] === "object" ? entries[j] : {};
+        var tr = document.createElement("tr");
+        tr.appendChild(make("td", "wrap", displaySafe(name)));
+        tr.appendChild(make("td", "mono", cellText(entry.provider, "-")));
+        tr.appendChild(make("td", "mono", cellText(entry.source, "-")));
+        tr.appendChild(make("td", "num", cellText(entry.count, "0")));
+        tr.appendChild(make("td", "mono", cellText(entry.catalog_version, "-")));
+        tr.appendChild(make("td", "mono", cellText(entry.fetched_at, "-")));
+        if (j === 0) {
+          tr.appendChild(refreshModelsCell(known));
+        } else {
+          tr.appendChild(make("td", "", ""));
+        }
+        nodes.catalogBody.appendChild(tr);
+        entryCount += 1;
+      }
+    }
+    nodes.catalogEmpty.hidden = rows.length > 0;
+    if (!rows.length) {
+      nodes.catalogEmpty.textContent = "Keine Katalogdaten gemeldet.";
+    }
+    nodes.catalogMeta.textContent = displaySafe(
+      entryCount + " Provider-Eintrag/Einträge" +
+      (doc && doc.generated_at ? " | Stand " + String(doc.generated_at) : "")
+    );
+  }
+
+  function loadModelCatalogs() {
+    if (!getToken()) {
+      clearChildren(nodes.catalogBody);
+      nodes.catalogEmpty.hidden = false;
+      nodes.catalogEmpty.textContent = "Kein Token gesetzt.";
+      nodes.catalogMeta.textContent = "";
+      setCatalogStatus("");
+      return;
+    }
+    setCatalogStatus("lade ...");
+    apiRequest("/api/model-catalog", "GET").then(function (res) {
+      if (!res.ok) {
+        clearChildren(nodes.catalogBody);
+        nodes.catalogEmpty.hidden = false;
+        nodes.catalogEmpty.textContent = failureText(res, "Kataloge konnten nicht geladen werden");
+        nodes.catalogMeta.textContent = "";
+        setCatalogStatus("");
+        return;
+      }
+      var doc = res.payload && typeof res.payload === "object" ? res.payload : {};
+      renderModelCatalog(doc);
+      setCatalogStatus("");
+    }, function (err) {
+      setCatalogStatus("Netzwerkfehler: " + String(err));
+    });
+  }
+
+  function refreshModelsFromCatalog(instanceId) {
+    var row = findInstance(instanceId);
+    if (!row) {
+      setCatalogStatus("404 unknown_instance: Instanz ist nicht mehr in der Registry vorhanden.");
+      return;
+    }
+    var status = statusOf(row);
+    if (!status || status.allow_remote_write !== true) {
+      setCatalogStatus("403 write_disabled: Remote-Schreiben ist für diese Instanz deaktiviert.");
+      return;
+    }
+    setCatalogStatus("");
+    // The write result (including the nonce dialog) renders in the detail view.
+    openDetail(instanceId);
+    runWriteCommand(row, "refresh-models", { provider: null }, MODELS_WARNING);
+  }
+
   function refreshDetailHeader() {
     if (!selectedId) {
       return;
@@ -740,6 +894,7 @@
     var row = findInstance(instanceId);
     nodes.detailName.textContent = displaySafe(row ? String(row.name || instanceId) : instanceId);
     nodes.listView.hidden = true;
+    nodes.catalogView.hidden = true;
     nodes.detailView.hidden = false;
     nodes.logsMeta.textContent = "";
     nodes.configMeta.textContent = "";
@@ -756,6 +911,7 @@
     closeConfigEditor();
     nodes.detailView.hidden = true;
     nodes.listView.hidden = false;
+    nodes.catalogView.hidden = false;
   }
 
   function commandPath(instanceId) {
@@ -1422,6 +1578,7 @@
     closeDetail();
     setStatus("Token gespeichert (sessionStorage). Lade Instanzen ...", "ok");
     refreshInstances();
+    loadModelCatalogs();
   }
 
   function clearToken() {
@@ -1430,6 +1587,11 @@
     closeDetail();
     nodes.tokenInput.value = "";
     renderNoToken();
+    clearChildren(nodes.catalogBody);
+    nodes.catalogEmpty.hidden = false;
+    nodes.catalogEmpty.textContent = "Kein Token gesetzt.";
+    nodes.catalogMeta.textContent = "";
+    setCatalogStatus("");
     setStatus("Token gelöscht.", "warn");
   }
 
@@ -1463,6 +1625,7 @@
   nodes.detailBack.addEventListener("click", closeDetail);
   nodes.logsLoad.addEventListener("click", loadLogs);
   nodes.configLoad.addEventListener("click", loadConfig);
+  nodes.catalogLoad.addEventListener("click", loadModelCatalogs);
   nodes.syncTrigger.addEventListener("click", triggerSync);
   nodes.editButton.addEventListener("click", function () {
     openConfigEditor(selectedId ? findInstance(selectedId) : null);
@@ -1485,6 +1648,7 @@
   if (initialToken) {
     nodes.tokenInput.value = initialToken;
     refreshInstances();
+    loadModelCatalogs();
   } else {
     renderNoToken();
   }
