@@ -365,17 +365,17 @@ Auto-Clone), AC-6 (Pin-Mismatch), AC-23 (ein `git rev-parse`, kein Clone/Fetch).
   `project_root`, Muster `_validate_project_rules` (`config.py:1305-1332`).
 **Depends on:** S1-T1 · **Parallel:** —
 
-- [ ] Step 1: `tests/test_family_schema.py` schreiben (fail): Schema-JSON enthält `family`-Block mit
+- [x] Step 1: `tests/test_family_schema.py` schreiben (fail): Schema-JSON enthält `family`-Block mit
   allen Pattern/Enum/Required-Werten; gültige Deklaration akzeptiert; ungültige Slug-/SHA-/Klassen-/
   Pflichtfeld-Varianten liefern Fehler; `_validate_family` beendet mit `SystemExit(1)` und
   Fehlerpräfix `ERROR: <config_path>: family:`; ohne Key kehrt sie ohne Ausgabe zurück; kein
   Datei-Schreibvorgang.
-- [ ] Step 2: Schema-Property einfügen; `_validate_family` implementieren und in `_validate_config`
+- [x] Step 2: Schema-Property einfügen; `_validate_family` implementieren und in `_validate_config`
   verdrahten; Invariante 1 (Absenz = no-op) im Docstring festhalten.
-- [ ] Step 3: pytest `tests/test_family_schema.py` → grün; `python3 scripts/sync.py --validate` → rc 0
+- [x] Step 3: pytest `tests/test_family_schema.py` → grün; `python3 scripts/sync.py --validate` → rc 0
   (Selbst-Config ohne `family:`); `python3 scripts/consistency-check.py` ohne `config.unknown-key` für
   `family`.
-- [ ] Step 4: Commit `feat: add family config schema and loader validation`.
+- [x] Step 4: Commit `feat: add family config schema and loader validation`.
 
 **Acceptance:** AC-1 (Key fehlt = keine Änderung), AC-2 (gültiger Block akzeptiert), AC-3 (Exit 1,
 kein Write), AC-4 (Containment über Loader).

@@ -1337,6 +1337,26 @@ def _validate_project_rules(config: dict, config_path: Path) -> None:
     sys.exit(1)
 
 
+def _validate_family(config: dict, config_path: Path) -> None:
+    """Hard-reject invalid ``family:`` declarations before any sync write (#877).
+
+    Delegates to ``lib.family.validate_family_config`` (IC-1): shape and
+    patterns, checkout containment, checkout existence and pin == HEAD.
+    Prints ``ERROR: <config_path>: family: <message>`` to stderr and calls
+    ``sys.exit(1)`` on any error. No-op when ``family:`` is absent
+    (invariant 1: the channel stays off and output is byte-identical).
+    """
+    from .family import validate_family_config
+
+    project_root = config_path.parent.parent
+    errors = validate_family_config(config, project_root)
+    if not errors:
+        return
+    for message in errors:
+        print(f"ERROR: {config_path}: family: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
 def _validate_config(config: dict, config_path: Path) -> None:
     """Validate config before sync.
 
@@ -1412,6 +1432,7 @@ def _validate_config(config: dict, config_path: Path) -> None:
     _validate_subagent_controls(config, config_path)
     _validate_spec_plan_approval(config, config_path)
     _validate_project_rules(config, config_path)
+    _validate_family(config, config_path)
     validate_test_environments(config, config_path)
     from .release_checklist import validate_release_checklist
     validate_release_checklist(config, config_path)
