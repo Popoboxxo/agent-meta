@@ -23,13 +23,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Dict, List, Literal
+from typing import Literal, get_args
 
 ProfileValue = Literal["full", "compact"]
 SourceValue = Literal["explicit", "provider-override", "profile", "default"]
 
-VALID_PROFILES = ("full", "compact")
-_VALID_MODES = ("full", "compact")
+VALID_PROFILES: tuple = get_args(ProfileValue)
 
 
 @dataclass(frozen=True)
@@ -52,7 +51,7 @@ class ResolvedContextProfile:
     profile: ProfileValue
     context_file_mode: ProfileValue
     rules_preset: str
-    sources: Dict[str, SourceValue]
+    sources: dict[str, SourceValue]
 
 
 def _validate_profile(value: object, where: str) -> ProfileValue:
@@ -104,7 +103,7 @@ def resolve_context_profile(config: dict, provider: str) -> ResolvedContextProfi
 
     explicit_mode: ProfileValue | None = None
     context_file = config.get("context_file")
-    if isinstance(context_file, Mapping) and context_file.get("mode") in _VALID_MODES:
+    if isinstance(context_file, Mapping) and context_file.get("mode") in VALID_PROFILES:
         explicit_mode = context_file.get("mode")  # type: ignore[assignment]
 
     if explicit_mode is not None:
@@ -117,7 +116,7 @@ def resolve_context_profile(config: dict, provider: str) -> ResolvedContextProfi
     preset_key_present = config.get("rules-preset") is not None
     rules_preset = config.get("rules-preset") or "default"
 
-    sources: Dict[str, SourceValue] = {
+    sources: dict[str, SourceValue] = {
         "profile": profile_source,
         "context_file_mode": mode_source,
         "rules_preset": "explicit" if preset_key_present else "default",
@@ -169,27 +168,27 @@ def resolve_shared_emit_roster(roster_by_provider: Mapping[str, bool]) -> bool:
     return not roster_by_provider
 
 
-def _variables_for(profile: ProfileValue) -> Dict[str, str]:
+def _variables_for(profile: ProfileValue) -> dict[str, str]:
     return {
         "CONTEXT_PROFILE": profile,
         "CONTEXT_PROFILE_COMPACT": "true" if profile == "compact" else "false",
     }
 
 
-def context_profile_provider_variables(config: dict, provider: str) -> Dict[str, str]:
+def context_profile_provider_variables(config: dict, provider: str) -> dict[str, str]:
     """Return ``CONTEXT_PROFILE``/``CONTEXT_PROFILE_COMPACT`` for ``provider``."""
     resolved = resolve_context_profile(config, provider)
     return _variables_for(resolved.profile)
 
 
-def context_profile_log_lines(config: dict, providers: Iterable[str]) -> List[str]:
+def context_profile_log_lines(config: dict, providers: Iterable[str]) -> list[str]:
     """One INFO summary line per provider (AC-29).
 
     Format: ``context-profile: <P> profile=<…> mode=<…> preset=<…>
     (sources: <setting>=<source>, …)``. The provenance makes ``source=explicit``
     (``context_file.mode``) visible in ``sync.log``.
     """
-    lines: List[str] = []
+    lines: list[str] = []
     for provider in providers:
         resolved = resolve_context_profile(config, provider)
         sources = ", ".join(
@@ -207,14 +206,14 @@ def context_profile_override_warnings(
     config: dict,
     providers: Iterable[str],
     context_files: Mapping[str, str] | None = None,
-) -> List[str]:
+) -> list[str]:
     """One warning per provider whose explicit ``context_file.mode: full``
     overrides an active ``compact`` profile (#1182).
 
     ``context_files`` maps provider -> entry-file name (falls back to the
     provider name when unknown).
     """
-    lines: List[str] = []
+    lines: list[str] = []
     for provider in providers:
         resolved = resolve_context_profile(config, provider)
         if resolved.profile == "compact" and resolved.sources[
@@ -233,7 +232,7 @@ def context_profile_variables(
     config: dict,
     provider: str,
     shared_users: Iterable[str],
-) -> Dict[str, str]:
+) -> dict[str, str]:
     """Shared-file wrapper around :func:`context_profile_provider_variables`.
 
     Applies :func:`resolve_shared_file_profile` across ``shared_users ∪

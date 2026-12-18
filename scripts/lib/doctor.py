@@ -19,6 +19,7 @@ registry template with bindings; artifact content only appears in ``quoted``
 """
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -148,9 +149,10 @@ def load_known_issues(agent_meta_root: Path) -> tuple[list[dict], list[DoctorFin
             errors = validate_entry(entry, ctx) if isinstance(entry, dict) else ["entry not a mapping"]
         except Exception as exc:  # validator must never crash the doctor
             errors = [f"validator failed: {type(exc).__name__}"]
-        if eid in seen:
-            errors = errors + [f"duplicate id {eid!r}"]
-        seen.add(eid)
+        if eid is not None:
+            if eid in seen:
+                errors = errors + [f"duplicate id {eid!r}"]
+            seen.add(eid)
         if errors:
             findings.append(_invalid_finding(str(eid or ""), errors[0]))
         else:
@@ -281,10 +283,11 @@ def run_doctor(project_root: Path, agent_meta_root: Path, config: dict, *,
     provider_config = load_providers_config(agent_meta_root, config)
     names = get_active_providers(config, provider_config)
     if providers is not None:
-        for name in sorted(set(providers) - set(names)):
+        requested = set(providers)
+        for name in sorted(requested - set(names)):
             known = name in provider_config
             findings.append(_filter_finding(name, known))
-        names = [p for p in names if p in set(providers)]
+        names = [p for p in names if p in requested]
     caps_map = merge_provider_mappings(
         provider_config, load_provider_capabilities(agent_meta_root))
     effective = resolve_effective_repo_containment(config)
@@ -472,13 +475,16 @@ def _check_version_drift(project_root: Path, agent_meta_root: Path,
 
 
 def _iter_sync_backups(project_root: Path):
-    for path in project_root.rglob("*"):
-        if not path.is_file() or ".sync-backup-" not in path.name:
-            continue
-        parts = path.relative_to(project_root).parts
-        if HEALTH_EXCLUDED_DIRS.intersection(parts):
-            continue
-        yield path
+    # Prune excluded directories before descending (issue: rglob used to walk
+    # .git/ and .tmp/ completely before filtering the hits).
+    for dirpath, dirnames, filenames in os.walk(project_root):
+        dirnames[:] = [d for d in dirnames if d not in HEALTH_EXCLUDED_DIRS]
+        for filename in filenames:
+            if ".sync-backup-" not in filename:
+                continue
+            path = Path(dirpath) / filename
+            if path.is_file():
+                yield path
 
 
 def _check_sync_backups(project_root: Path) -> DoctorFinding:

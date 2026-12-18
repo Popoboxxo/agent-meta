@@ -91,11 +91,19 @@ def scaffold_legacy_spec_plan_dirs(
     ):
         rel = paths.get(key, default)
         target = safe_path(project_root, rel)
-        if not dry_run:
-            target.mkdir(parents=True, exist_ok=True)
-        if write_checked(target / ".gitkeep", "", log, f"{rel}/.gitkeep",
-                         dry_run=dry_run):
-            log.action("CREATE", f"{rel}/.gitkeep", _LEGACY_SOURCE)
+        label = f"{rel}/.gitkeep"
+        marker_path = target / ".gitkeep"
+        if dry_run:
+            if marker_path.exists():
+                log.note_unchanged(label)
+            else:
+                log.action("CREATE", label, _LEGACY_SOURCE)
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        if write_checked(marker_path, "", log, label):
+            log.action("CREATE", label, _LEGACY_SOURCE)
+        else:
+            log.note_unchanged(label)
 
 
 def scaffold_artifact_dirs(

@@ -21,7 +21,11 @@ _INT = re.compile(r"[+-]?\d[\d_]*")
 def clip(text, limit: int = QUOTED_MAX) -> str:
     """Collapse control characters and cut *text* to at most *limit* chars."""
     flat = _CONTROL.sub(" ", str(text)).strip()
-    return flat if len(flat) <= limit else flat[: limit - 3] + "..."
+    if len(flat) <= limit:
+        return flat
+    if limit <= 3:  # no room for the ellipsis: hard-cut, never exceed the limit
+        return flat[: max(limit, 0)]
+    return flat[: limit - 3] + "..."
 
 
 # ----------------------------------------------------------------- skip detail

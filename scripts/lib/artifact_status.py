@@ -27,10 +27,14 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .artifact_locations import (
+    BACKUP_MARKER,
     CLASS_REGISTRY,
+    ArtifactLocationsError,
     artifact_file_stats,
     resolve_artifact_locations,
+    validate_path,
 )
+from .artifact_scaffold import MARKER_FILENAMES
 
 #: Machine contract version of both the report and the resolved data file.
 SCHEMA_VERSION = "1"
@@ -38,8 +42,6 @@ SCHEMA_VERSION = "1"
 #: Relative path of the data file written by Stage 14c.
 RESOLVED_RELPATH = Path(".meta-config") / "artifact-locations.resolved.json"
 
-_BACKUP_MARKER = ".sync-backup-"
-_MARKER_FILENAMES = frozenset({".gitkeep", ".gitignore", ".keep"})
 _SKIP_DIRS = frozenset({".git", "__pycache__", ".pytest_cache", ".venv", "node_modules"})
 
 
@@ -111,12 +113,15 @@ def _class_violations(name: str, cls: Any) -> list[dict]:
                 "path": name,
                 "expected": "a non-empty project-relative path",
             })
-        elif cls.path.startswith("/") or ".." in cls.path.split("/"):
-            violations.append({
-                "code": "artifact-locations.path-invalid",
-                "path": name,
-                "expected": "a path inside the project root",
-            })
+        else:
+            try:
+                validate_path(cls.path, name)
+            except ArtifactLocationsError:
+                violations.append({
+                    "code": "artifact-locations.path-invalid",
+                    "path": name,
+                    "expected": "a path inside the project root",
+                })
     if form == "file-set" and not cls.files:
         violations.append({
             "code": "artifact-locations.files-missing",
@@ -228,7 +233,7 @@ def _legacy_inventory(project_root: Path, matrix: Any) -> list[str]:
     root = Path(project_root)
     files: list[str] = []
     for path in _iter_project_files(root):
-        if path.name in _MARKER_FILENAMES or _BACKUP_MARKER in path.name:
+        if path.name in MARKER_FILENAMES or BACKUP_MARKER in path.name:
             continue
         relpath = path.relative_to(root).as_posix()
         if _matches_any(relpath, matrix.unmanaged):

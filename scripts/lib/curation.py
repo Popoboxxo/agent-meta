@@ -27,8 +27,6 @@ except ImportError:  # pragma: no cover - exercised in environments without PyYA
 
 CURATION_FILE = os.path.join("config", "model-curation.yaml")
 
-_DEFAULT: dict[str, list[str]] = {"blacklist": [], "disabled": []}
-
 
 def _default() -> dict[str, list[str]]:
     """Return a fresh copy of the default curation document."""
