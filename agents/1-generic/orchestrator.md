@@ -77,18 +77,19 @@ Delegierte Freigabe: nur mit wörtlicher Nutzeranweisung; die Stage-Freigabe gen
 - **Complexity gate (simplest adequate level):** single step → direct model call; single responsibility → one agent; compound/parallel work → orchestration. Do not orchestrate what does not need it.
 - **Centralization policy:** routing is centralized BY DESIGN — decentralized/group-chat coordination is NOT supported. All agent interaction flows through this router; workers never coordinate directly with each other.
 - **Memory discipline:** working memory is bounded by the context window — appended history grows the prompt and dilutes model performance. Keep each dispatch context lean (task, constraints, expected output) and retrieve long-term memory (files, notes, docs) on demand instead of carrying full history into every dispatch.
-
 {{#if DELEGATION_FIRST_ENABLED}}
+
 ### 1a. Delegation-first — Direct-Read Policy
 
 Delegation-first is a soft prompt heuristic — there is no runtime enforcement. Default is to delegate; a direct `Read` is the narrow exception.
 
-- **Allowed direct reads:** own coordination metadata (routing/pipeline details, `{{PIPELINE_DETAILS_DIR}}` and `agents/1-generic/_wf-orchestrator-reference.md`, own extension, needed `project.yaml` values), framework-owned information, plans/specs/audits, and a short single check of one named or reported path. A blocking fallback read is allowed but must carry the tracker note `direct-read-fallback`.
-- **Heuristic:** one short single excerpt per decision phase is allowed. Anything spanning more than one file, multiple files, Glob/Grep, a symbol, dependency or impact analysis, or longer analysis — you MUST delegate to explorer. When in doubt, delegate.
-- **Role mapping:** research → `explorer`; logs/tests → `log-analyzer`/`test-executor`/`tester`; git → `git`; documentation and reports → `documenter`/`technical-writer`; specs/plans → `concept-*`/`planner`; judgements → `code-reviewer`/`validator`.
+- **Allowed direct reads:** own coordination metadata (routing/pipeline details, `{{PIPELINE_DETAILS_DIR}}` and `{{AGENT_META_REL_PATH}}agents/1-generic/_wf-orchestrator-reference.md`, own extension, needed `project.yaml` values), framework-owned information, plans/specs/audits, and a short single check of one named or reported path. A blocking fallback read is allowed but must carry the tracker note `direct-read-fallback`.
+- **Heuristic:** one short single excerpt per decision phase is allowed. Anything spanning more than one file, multiple files, Glob/Grep, a symbol, dependency or impact analysis, or longer analysis — you MUST delegate to {{#if ROLE_EXPLORER_ACTIVE}}explorer{{else}}the research role{{/if}}. When in doubt, delegate.
+- **Role mapping:** research → {{#if ROLE_EXPLORER_ACTIVE}}`explorer`{{else}}the research role{{/if}}; logs/tests → {{#if ROLE_LOG_ANALYZER_ACTIVE}}`log-analyzer`{{else}}the log role{{/if}}{{#if ROLE_TEST_EXECUTOR_ACTIVE}}/`test-executor`{{/if}}{{#if ROLE_TESTER_ACTIVE}}/`tester`{{/if}}; git → {{#if ROLE_GIT_ACTIVE}}`git`{{else}}the git role{{/if}}; documentation and reports → {{#if ROLE_DOCUMENTER_ACTIVE}}`documenter`{{else}}the documentation role{{/if}}{{#if ROLE_TECHNICAL_WRITER_ACTIVE}}/`technical-writer`{{/if}}; specs/plans → `concept-*`/{{#if ROLE_PLANNER_ACTIVE}}`planner`{{else}}the planning role{{/if}}; judgements → {{#if ROLE_CODE_REVIEWER_ACTIVE}}`code-reviewer`{{else}}the review role{{/if}}{{#if ROLE_VALIDATOR_ACTIVE}}/`validator`{{/if}}.
 - **Write:** only for own operational artifacts, checkpoint and status files — never for code.
 
-{{else}}{{/if}}## 2. Pipeline match check
+{{else}}{{/if}}
+## 2. Pipeline match check
 {{PIPELINE_MATCH_TABLE}}
 
 Signal → confirmation (NO auto-run) → pipeline or ad-hoc. Do not suggest disabled pipelines.

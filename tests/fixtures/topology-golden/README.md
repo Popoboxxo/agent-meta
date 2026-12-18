@@ -255,3 +255,14 @@ strip the delegation-first wave as a post-baseline deviation
 `schema-property-paths.json` is unchanged by this rebaseline
 (`orchestrator.delegation-first` is a separate config wave, not the topology
 gate).
+
+Rebaseline (delegation-first follow-up, 2026-12-18): the §1a
+allowed-direct-reads pointer in the three equality-compared orchestrator
+goldens (`orchestrator.declared-primary.md`,
+`orchestrator.declared-subagent.md`,
+`orchestrator.derived-primary.opencode.md`) now carries the
+`{{AGENT_META_REL_PATH}}` prefix
+(`.agent-meta/agents/1-generic/_wf-orchestrator-reference.md`). That line is
+the only diff; the masked-baseline fixtures stay untouched because the whole
+delegation-first section is stripped as a post-baseline deviation.
+`schema-property-paths.json` is unchanged.

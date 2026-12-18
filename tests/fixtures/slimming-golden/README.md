@@ -550,3 +550,14 @@ post-baseline wave. No assertion or whitelist was weakened. The
 `_GOLDEN_CORPUS_SHA256` gate in
 `tests/test_project_context_injection_render.py` and the AC-T4 digest were
 rebaselined with the same reason.
+
+## Diff manifest — delegation-first follow-up (2026-12-18)
+
+**Reason:** the §1a allowed-direct-reads pointer in the delegation-first
+orchestrator section now renders through `{{AGENT_META_REL_PATH}}`
+(`.agent-meta/agents/1-generic/_wf-orchestrator-reference.md`) and the role
+mapping is guarded per role through `ROLE_*_ACTIVE` conditionals. With the
+repo's active roles the rendered role mapping is unchanged. Only
+`orchestrator.md` moved by the path prefix; the other 57 goldens,
+`_GOLDEN_ROLE_COUNT` (58), the normalization table and the frozen pins are
+unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.

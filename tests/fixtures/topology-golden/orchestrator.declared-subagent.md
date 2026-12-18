@@ -78,7 +78,7 @@ gilt das Bestandsverhalten — kein Gate, keine Classify-Pflicht. Master-Rule
 
 Delegation-first is a soft prompt heuristic — there is no runtime enforcement. Default is to delegate; a direct `Read` is the narrow exception.
 
-- **Allowed direct reads:** own coordination metadata (routing/pipeline details, `.claude/pipeline-details` and `agents/1-generic/_wf-orchestrator-reference.md`, own extension, needed `project.yaml` values), framework-owned information, plans/specs/audits, and a short single check of one named or reported path. A blocking fallback read is allowed but must carry the tracker note `direct-read-fallback`.
+- **Allowed direct reads:** own coordination metadata (routing/pipeline details, `.claude/pipeline-details` and `.agent-meta/agents/1-generic/_wf-orchestrator-reference.md`, own extension, needed `project.yaml` values), framework-owned information, plans/specs/audits, and a short single check of one named or reported path. A blocking fallback read is allowed but must carry the tracker note `direct-read-fallback`.
 - **Heuristic:** one short single excerpt per decision phase is allowed. Anything spanning more than one file, multiple files, Glob/Grep, a symbol, dependency or impact analysis, or longer analysis — you MUST delegate to explorer. When in doubt, delegate.
 - **Role mapping:** research → `explorer`; logs/tests → `log-analyzer`/`test-executor`/`tester`; git → `git`; documentation and reports → `documenter`/`technical-writer`; specs/plans → `concept-*`/`planner`; judgements → `code-reviewer`/`validator`.
 - **Write:** only for own operational artifacts, checkpoint and status files — never for code.

@@ -161,12 +161,18 @@ _ALLOWED_KEYS = frozenset({
 #:   orchestrator template and bumps the version (Minor). The v1 render keeps
 #:   the raw conditional source, so it moves with the blocks and the pin; the
 #:   v2-strip-map independence guard stays green (no map leakage).
+#: - 8.20.0 (`d1eb00d7…`): delegation-first follow-up guards the §1a role
+#:   mapping behind the per-role ``ROLE_*_ACTIVE`` conditionals and prefixes
+#:   the orchestrator-reference pointer with ``{{AGENT_META_REL_PATH}}`` (the
+#:   default active render is unchanged apart from that path prefix). The v1
+#:   render keeps the raw conditional source and moves with the pin; the
+#:   v2-strip-map independence guard stays green (no map leakage).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "2eff4d832b5457c74f299603a786272d43b103282b65094d461c04673ac75780"
+    "d1eb00d7b35ff514ad2d7d44b28f88dd377c929fdfc67fe3fc84348fcf8b2e94"
 )
 
 
