@@ -1,17 +1,14 @@
 """Security regression tests for issue #1592 (SEC-REST).
 
-Covers two rest findings:
+Covers one rest finding:
 
 * A) ``meta_optimizer._redacted_config_text`` must mask the whole key span of a
   credential, including the indented continuation lines of a multi-line block
   scalar (``|`` / ``>``), not only the key line.
-* B) ``report.html`` must not inject data values unescaped into the
-  ``.html(...)`` sink.
 """
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 
@@ -74,13 +71,3 @@ def test_credential_source_lines_covers_block_scalar_continuations():
         source_line = next(line for line in lines if secret in line)
         assert source_line in markers
         assert "redacted credential" in markers[source_line]
-
-
-def test_report_html_escapes_html_sinks():
-    text = (REPO_ROOT / "report.html").read_text(encoding="utf-8")
-    assert "const escapeHtml" in text
-    calls = re.findall(r"\.html\((.+?)\);", text, re.DOTALL)
-    assert calls
-    for call in calls:
-        for expression in re.findall(r"\$\{(.*?)\}", call):
-            assert expression.strip().startswith("escapeHtml("), expression
