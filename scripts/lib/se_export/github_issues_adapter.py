@@ -21,6 +21,9 @@ _L2_PATTERN = re.compile(r"REQ-L2[-_]|subsystem", re.IGNORECASE)
 _L3_PATTERN = re.compile(r"REQ[-_].*[-_]CP[-_]|REQ-L3[-_]|component", re.IGNORECASE)
 _LEAF_PATTERN = re.compile(r"leaf|impl", re.IGNORECASE)
 
+#: Upper bound for one gh CLI call -- a hung call must not block the sync.
+_GH_TIMEOUT_S = 120
+
 
 class GitHubIssuesAdapter(SEAdapter):
     """Export SE requirements as GitHub Issues using the ``gh`` CLI.
@@ -262,7 +265,12 @@ class GitHubIssuesAdapter(SEAdapter):
         Raises:
             RuntimeError: If the command exits with a non-zero status.
         """
-        result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")  # noqa: PLW1510
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_GH_TIMEOUT_S)  # noqa: PLW1510
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                f"gh command timed out after {_GH_TIMEOUT_S}s: {' '.join(cmd)}"
+            ) from exc
         if result.returncode != 0:
             raise RuntimeError(
                 f"gh command failed (exit {result.returncode}):\n"

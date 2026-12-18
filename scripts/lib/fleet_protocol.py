@@ -32,7 +32,7 @@ try:
 except ImportError:  # non-POSIX: fall back to the in-process lock only
     fcntl = None  # type: ignore[assignment]
 
-from lib.redaction import redact_text
+from .redaction import redact_text
 
 PROTOCOL_VERSION: str = "v1"
 TOKEN_PREFIX: str = "amf_"

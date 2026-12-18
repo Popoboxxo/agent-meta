@@ -223,8 +223,13 @@ def _notes_for(project_root: Path, tag: str, version: str) -> str:
             notes = extract_changelog_notes(changelog.read_text(encoding="utf-8"), version)
             if notes:
                 return notes
-        except Exception:
-            pass
+        except (OSError, UnicodeDecodeError) as exc:
+            # Fail-open by contract: the release still runs, just without notes.
+            print(
+                f"auto-github-release: could not read CHANGELOG notes ({exc}) "
+                f"for {version} — using the fallback title.",
+                file=sys.stderr,
+            )
     return f"Release {tag}"
 
 
@@ -267,8 +272,10 @@ def main() -> int:
               file=sys.stderr)
         return 0
 
-    prefix = tag_format_prefix((release_spec.get("versioning") or {}).get("tag_format", ""))
-    version = tag_version(tag, prefix)
+    version = tag_version(
+        tag,
+        tag_format_prefix((release_spec.get("versioning") or {}).get("tag_format", "")),
+    )
     argv = [
         "gh", "release", "create", tag,
         "--title", decision["title"],

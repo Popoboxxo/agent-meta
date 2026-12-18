@@ -418,88 +418,51 @@ def _render_item_row(item: dict) -> str:
     )
 
 
-_STATIC_BLOCK_SECTIONS: tuple[str, ...] = (
-    "Script rules (`check: script`):",
-    "- Exit 0 = pass; any non-zero exit = fail.",
-    "- A missing or non-executable script is a fail, never `n/a`.",
-    "- Scripts must be side-effect free: they also run under "
-    "`MODE: check-only` and must not mutate files, tags or remotes.",
-    "",
-    "Procedure (do not reorder):",
-    "1. Step 0: run the release gates (hard in every mode).",
-    "2. Evaluate preconditions — default preconditions first, then the "
-    "project preconditions. This happens before any mutation.",
-    "3. Decide: in `strict` a failing required precondition means "
-    "`STATUS: failed` and the run ends. Any non-pass item that needs "
-    "approval stops the run before the first mutation with `STATUS: partial` "
-    "and an `APPROVAL_REQUEST`, unless the task already contains a matching "
-    "`APPROVED:` line.",
-    "4. Mutations and steps in this order: version bump (confirm "
-    "`version-bumped`), CHANGELOG edit, build (confirm `build-created`), "
-    "project steps, then tag and push through the `git` agent (confirm "
-    "`git-tag-push`). A failing step: `strict` with a required item means "
-    "`STATUS: failed`; `advisory` means `STATUS: partial`.",
-    "5. Emit the result table and decide.",
-    "",
-    "Approval protocol:",
-    "- Stop before the first mutation and return `STATUS: partial` with "
-    "`APPROVAL_REQUEST: release <version>; actions=bump,changelog,build,tag,push; "
-    "accept=<ids of the non-pass items>`.",
-    "- The orchestrator asks the user and re-dispatches with "
-    "`APPROVED: <action/ids>` in the task. The approval covers only the named "
-    "action and ids; another non-pass item or a failing step needs a new "
-    "`APPROVAL_REQUEST` (for example "
-    "`APPROVAL_REQUEST: continue-after-step-fail <ids>` before tag/push).",
-    "- On a re-dispatch, evaluate the preconditions again; if the result "
-    "differs from the approved ids, the approval gate applies again.",
-    "",
-    "`n/a` rules:",
-    "- In `advisory`, `n/a` needs a concrete single line `reason`; an empty "
-    "reason scores the item as `fail`.",
-    "- In `strict`, `n/a` is only allowed when the item has `applies-when` "
-    "and the condition does not apply, or when the item is `dod-met` or "
-    "`readme-current`. Those two need a single line `reason` that is not "
-    "empty.",
-    "- Every other default item (including `tests-green` and "
-    "`changelog-updated`) is never `n/a` in `strict`.",
-    "",
-    "Result contract (prepend these lines to the return, before `STATUS`):",
-    "```",
-    "CHECKLIST_MODE: off|advisory|strict",
-    "CHECKLIST:",
-    "| id | phase | check | result | reason (1 line) |",
-    "|----|-------|-------|--------|-----------------|",
-    "| tests-green | precondition | script | pass | exit 0 |",
-    "| version-bumped | step | agent | n/a (nicht ausgeführt) | dry-check |",
-    "CHECKLIST_SUMMARY: pass=<n> fail=<n> n/a=<n> not_run=<n> required_failed=<n>",
-    "APPROVAL_REQUEST: <action/ids>  # only for STATUS: partial because of an "
-    "approval, otherwise omit",
-    "```",
-    "",
-    "`result` is one of `pass`, `fail`, `n/a` or `n/a (nicht ausgeführt)`. "
-    "`reason` is mandatory for `n/a` (single line, not empty); a missing "
-    "reason scores as `fail`. `not_run` counts `n/a (nicht ausgeführt)` and "
-    "never contributes to `required_failed`.",
-    "`STATUS` mapping: in `strict`, `required_failed > 0` means `failed`; in "
-    "`advisory`, `fail > 0` or an open approval means `partial` (with "
-    "`APPROVAL_REQUEST`), otherwise `done`. A gate error in Step 0 means "
-    "`STATUS: failed` in every mode.",
-    "",
-    "Dry-check (`MODE: check-only`):",
-    "- Allowed: Step 0, reading or running every precondition (script items "
-    "must be side-effect free), the result table.",
-    "- Every `phase: step` item (default `version-bumped`, `build-created`, "
-    "`git-tag-push` and project steps) is `n/a (nicht ausgeführt)` and has no "
-    "effect on `strict`.",
-    "- Forbidden: tag, push, build, version bump, CHANGELOG or file edits, "
-    "commit, `gh release`.",
-    "- A dry-check never emits `APPROVAL_REQUEST` (no mutation). Result: "
-    "`done` (release-ready), `partial` (`advisory` with a failing "
-    "precondition) or `failed` (gate error or `strict` with a failing "
-    "required precondition).",
-    "",
-    "R-S4: never change the checklist mode yourself in any mode; only the "
-    "project configuration changes it.",
+_STATIC_BLOCK_SECTIONS: tuple[str, ...] = tuple(
+    """Script rules (`check: script`):
+- Exit 0 = pass; any non-zero exit = fail.
+- A missing or non-executable script is a fail, never `n/a`.
+- Scripts must be side-effect free: they also run under `MODE: check-only` and must not mutate files, tags or remotes.
+
+Procedure (do not reorder):
+1. Step 0: run the release gates (hard in every mode).
+2. Evaluate preconditions — default preconditions first, then the project preconditions. This happens before any mutation.
+3. Decide: in `strict` a failing required precondition means `STATUS: failed` and the run ends. Any non-pass item that needs approval stops the run before the first mutation with `STATUS: partial` and an `APPROVAL_REQUEST`, unless the task already contains a matching `APPROVED:` line.
+4. Mutations and steps in this order: version bump (confirm `version-bumped`), CHANGELOG edit, build (confirm `build-created`), project steps, then tag and push through the `git` agent (confirm `git-tag-push`). A failing step: `strict` with a required item means `STATUS: failed`; `advisory` means `STATUS: partial`.
+5. Emit the result table and decide.
+
+Approval protocol:
+- Stop before the first mutation and return `STATUS: partial` with `APPROVAL_REQUEST: release <version>; actions=bump,changelog,build,tag,push; accept=<ids of the non-pass items>`.
+- The orchestrator asks the user and re-dispatches with `APPROVED: <action/ids>` in the task. The approval covers only the named action and ids; another non-pass item or a failing step needs a new `APPROVAL_REQUEST` (for example `APPROVAL_REQUEST: continue-after-step-fail <ids>` before tag/push).
+- On a re-dispatch, evaluate the preconditions again; if the result differs from the approved ids, the approval gate applies again.
+
+`n/a` rules:
+- In `advisory`, `n/a` needs a concrete single line `reason`; an empty reason scores the item as `fail`.
+- In `strict`, `n/a` is only allowed when the item has `applies-when` and the condition does not apply, or when the item is `dod-met` or `readme-current`. Those two need a single line `reason` that is not empty.
+- Every other default item (including `tests-green` and `changelog-updated`) is never `n/a` in `strict`.
+
+Result contract (prepend these lines to the return, before `STATUS`):
+```
+CHECKLIST_MODE: off|advisory|strict
+CHECKLIST:
+| id | phase | check | result | reason (1 line) |
+|----|-------|-------|--------|-----------------|
+| tests-green | precondition | script | pass | exit 0 |
+| version-bumped | step | agent | n/a (nicht ausgeführt) | dry-check |
+CHECKLIST_SUMMARY: pass=<n> fail=<n> n/a=<n> not_run=<n> required_failed=<n>
+APPROVAL_REQUEST: <action/ids>  # only for STATUS: partial because of an approval, otherwise omit
+```
+
+`result` is one of `pass`, `fail`, `n/a` or `n/a (nicht ausgeführt)`. `reason` is mandatory for `n/a` (single line, not empty); a missing reason scores as `fail`. `not_run` counts `n/a (nicht ausgeführt)` and never contributes to `required_failed`.
+`STATUS` mapping: in `strict`, `required_failed > 0` means `failed`; in `advisory`, `fail > 0` or an open approval means `partial` (with `APPROVAL_REQUEST`), otherwise `done`. A gate error in Step 0 means `STATUS: failed` in every mode.
+
+Dry-check (`MODE: check-only`):
+- Allowed: Step 0, reading or running every precondition (script items must be side-effect free), the result table.
+- Every `phase: step` item (default `version-bumped`, `build-created`, `git-tag-push` and project steps) is `n/a (nicht ausgeführt)` and has no effect on `strict`.
+- Forbidden: tag, push, build, version bump, CHANGELOG or file edits, commit, `gh release`.
+- A dry-check never emits `APPROVAL_REQUEST` (no mutation). Result: `done` (release-ready), `partial` (`advisory` with a failing precondition) or `failed` (gate error or `strict` with a failing required precondition).
+
+R-S4: never change the checklist mode yourself in any mode; only the project configuration changes it.""".splitlines()
 )
 
 
