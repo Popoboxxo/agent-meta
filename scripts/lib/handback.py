@@ -39,7 +39,9 @@ HANDOFF_STATE_FINAL = "final"
 _KNOWN_STATES = (HANDOFF_STATE_WAITING, HANDOFF_STATE_FINAL)
 
 # Line-anchored, case-insensitive, leading whitespace tolerated. MULTILINE so
-# the marker may appear anywhere in the report; the first occurrence wins.
+# the marker may appear anywhere in the report; every occurrence is collected
+# (the first known value is the effective state, further differing values feed
+# the ambiguous-state check in classify_handback).
 _STATE_LINE_RE = re.compile(
     r"^[ \t]*HANDOFF_STATE[ \t]*:[ \t]*(\S+)", re.IGNORECASE | re.MULTILINE
 )

@@ -88,8 +88,10 @@ def _render_sessions(
     lines = [
         "## Checkpoint sessions",
         "",
-        "Read-only view of the checkpoint store at `{}`; resume with "
-        "`--rehydrate`.".format(_display_path(project_root, store.checkpoint_dir)),
+        (
+            "Read-only view of the checkpoint store at `{}`; resume with "
+            "`--rehydrate`."
+        ).format(_display_path(project_root, store.checkpoint_dir)),
         "",
         "| Session | Updated | Agent | Task | Status | Done | Next step |",
         "|---------|---------|-------|------|--------|------|-----------|",
@@ -150,8 +152,10 @@ def _render_progress_file(project_root: Path, store: CheckpointStore) -> str:
     return "\n".join([
         "## Progress file (`{}`)".format(_display_path(project_root, path)),
         "",
-        "Human-readable live channel (no code parses it); shown because no "
-        "checkpoint session exists.",
+        (
+            "Human-readable live channel (no code parses it); shown because no "
+            "checkpoint session exists."
+        ),
         "",
         _bounded(text).rstrip(),
     ])

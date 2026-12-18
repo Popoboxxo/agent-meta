@@ -981,6 +981,18 @@ def _progress_token(event: ProgressEvent) -> str:
     return ""
 
 
+def _scope_with_impact(event: ProgressEvent) -> str:
+    """Shared ``scope (impact: …)`` text for the text and table styles.
+
+    The impact annotation is only appended when an impact exists, so both
+    renderers agree on when it appears and what it looks like.
+    """
+    scope = _clean_cell(event.scope) or EMPTY_CELL
+    if not event.impact:
+        return scope
+    return "%s (impact: %s)" % (scope, _clean_cell(event.impact) or EMPTY_CELL)
+
+
 def _cell(event: ProgressEvent, column: str) -> str:
     """Render one table cell for ``column`` and sanitize it (``—`` if empty)."""
     if column == "task":
@@ -988,9 +1000,7 @@ def _cell(event: ProgressEvent, column: str) -> str:
     elif column == "agent":
         value = event.agent
     elif column == "scope":
-        value = event.scope
-        if event.impact:
-            value = "%s (impact: %s)" % (value, event.impact)
+        return _scope_with_impact(event)
     elif column == "status":
         value = event.status
     elif column == "progress":
@@ -1012,7 +1022,10 @@ def render_bar(percent: int, width: int = 20) -> str:
         value = int(percent)
     except (TypeError, ValueError):
         value = 0
-    size = max(0, int(width))
+    try:
+        size = max(0, int(width))
+    except (TypeError, ValueError):
+        size = 0
     filled = round(size * _clamp_percent(value) / 100)
     return "[" + _BAR_FULL * filled + _BAR_EMPTY * (size - filled) + "]"
 
@@ -1050,10 +1063,7 @@ def _render_text(events: List[ProgressEvent], show_percent: bool) -> str:
         if show_percent and token:
             line += " " + token
         if event.scope or event.impact:
-            line += " — %s (impact: %s)" % (
-                _clean_cell(event.scope) or EMPTY_CELL,
-                _clean_cell(event.impact) or EMPTY_CELL,
-            )
+            line += " — " + _scope_with_impact(event)
         lines.append(line)
     done, units = totals(events)
     total = "- total:"
