@@ -167,7 +167,10 @@ def test_c17_standalone_render_does_not_crash_on_invalid_conventions(
     def _raise(_config, _root):
         raise ValueError("conventions domain 'release': applies_to_roles invalid")
 
-    monkeypatch.setattr(conventions, "resolve_conventions", _raise)
+    # Issue #1593: standalone.py now hoists `resolve_conventions` to module
+    # level, so `render_standalone_agent` resolves the name through
+    # lib.standalone's namespace. Patch the consumer module attribute.
+    monkeypatch.setattr(standalone, "resolve_conventions", _raise)
     output = standalone.render_standalone_agent("git", _REPO_ROOT)
 
     assert "Standalone Persona" in output
