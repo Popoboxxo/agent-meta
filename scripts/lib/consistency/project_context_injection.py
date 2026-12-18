@@ -88,7 +88,12 @@ def _rel_source(path: Path) -> str:
 def _section_findings(section: dict, mode: str) -> list[Finding]:
     """Warn about ineffective whitelist / orchestrator-role entries."""
     findings: list[Finding] = []
-    whitelist = [r for r in (section.get("whitelist") or []) if isinstance(r, str)]
+    whitelist_value = section.get("whitelist")
+    whitelist = (
+        [r for r in whitelist_value if isinstance(r, str)]
+        if isinstance(whitelist_value, list)
+        else []
+    )
     if whitelist and mode != "core+whitelist":
         findings.append(Finding(
             severity=Severity.WARNING,

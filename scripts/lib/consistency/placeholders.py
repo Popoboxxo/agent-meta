@@ -647,15 +647,14 @@ def check_consumer_only_vars(agent_meta_root: Path) -> list[Finding]:
         # would report every entry as orphaned.
         if consumers or not (agent_meta_root / "scripts" / "lib").is_dir():
             continue
-        if not consumers:
-            live = [rel for rel in producers if (agent_meta_root / rel).is_file()
-                    and var in (agent_meta_root / rel).read_text(encoding="utf-8")]
-            if not live:
-                findings.append(Finding(
-                    Severity.ERROR, _CONSUMER_ONLY_CHECK,
-                    "scripts/lib/consistency/placeholders.py",
-                    f"Consumer-only variable '{{{{{var}}}}}' has no live producer "
-                    f"left (expected one of: {', '.join(sorted(producers))}).",
-                    "Restore the producer, or delete the _CONSUMER_ONLY_VARS entry.",
-                ))
+        live = [rel for rel in producers if (agent_meta_root / rel).is_file()
+                and var in (agent_meta_root / rel).read_text(encoding="utf-8")]
+        if not live:
+            findings.append(Finding(
+                Severity.ERROR, _CONSUMER_ONLY_CHECK,
+                "scripts/lib/consistency/placeholders.py",
+                f"Consumer-only variable '{{{{{var}}}}}' has no live producer "
+                f"left (expected one of: {', '.join(sorted(producers))}).",
+                "Restore the producer, or delete the _CONSUMER_ONLY_VARS entry.",
+            ))
     return findings

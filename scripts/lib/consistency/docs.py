@@ -2,6 +2,7 @@
 
 import re
 from pathlib import Path
+from typing import Optional
 
 from .report import Finding, Severity
 
@@ -44,6 +45,32 @@ def check_sync_cli_docs(root: Path) -> list[Finding]:
     return findings
 
 
+def _extract_object_body(source: str, marker: str) -> Optional[str]:
+    """Inner text of the first brace-balanced ``{...}`` after *marker*.
+
+    A regex ``\\{([^}]+)\\}`` stops at the first closing brace, so a nested
+    object inside the literal would truncate the body (and then fail the
+    trailing ``};`` match). Scanning the brace depth keeps nested entries
+    intact; ``None`` means the literal is missing or unbalanced.
+    """
+    start = source.find(marker)
+    if start < 0:
+        return None
+    opening = source.find("{", start + len(marker))
+    if opening < 0:
+        return None
+    depth = 0
+    for index in range(opening, len(source)):
+        char = source[index]
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return source[opening + 1:index]
+    return None
+
+
 def check_ui_help_mappings(root: Path) -> list[Finding]:
     """Check that all routes in admin-ui.html routeMap have a valid help-id in admin-ui-reference.md."""
     findings = []
@@ -56,9 +83,9 @@ def check_ui_help_mappings(root: Path) -> list[Finding]:
     ui_content = admin_ui.read_text(encoding="utf-8")
     ref_content = help_ref.read_text(encoding="utf-8")
     
-    # Parse routeMap from admin-ui.html
-    route_map_block = re.search(r'const routeMap = \{([^}]+)\};', ui_content)
-    if not route_map_block:
+    # Parse routeMap from admin-ui.html (brace-balanced, nested objects included)
+    route_map_body = _extract_object_body(ui_content, "const routeMap =")
+    if route_map_body is None:
         findings.append(Finding(
             severity=Severity.ERROR,
             check="docs.ui_help_mappings",
@@ -70,7 +97,7 @@ def check_ui_help_mappings(root: Path) -> list[Finding]:
         
     # Extract help IDs expected by UI
     expected_help_ids = set()
-    for line in route_map_block.group(1).splitlines():
+    for line in route_map_body.splitlines():
         line = line.strip()
         if not line or line.startswith("//"): continue
         match = re.search(r'["\']([^"\']+)["\']\s*:\s*["\']([^"\']+)["\']', line)
@@ -146,6 +173,16 @@ def check_requirements_no_plan_sections(root: Path) -> list[Finding]:
     return findings
 
 
+def _linked_in(rel_path: str, text: str) -> bool:
+    """True when *text* carries a markdown link whose target is *rel_path*.
+
+    A plain substring test would also accept a bare mention in prose, so a
+    document that is no longer linked would stay silent.
+    """
+    target = re.escape(rel_path)
+    return re.search(rf"\]\(\s*<?(?:\./)?{target}(?:[#)\s>])", text) is not None
+
+
 def check_readme_docs_index(root: Path) -> list[Finding]:
     """Check that all markdown files in docs/api/ are linked in README.md."""
     findings = []
@@ -159,7 +196,7 @@ def check_readme_docs_index(root: Path) -> list[Finding]:
     
     for md_file in docs_api_dir.glob("*.md"):
         rel_path = f"docs/api/{md_file.name}"
-        if rel_path not in readme_content:
+        if not _linked_in(rel_path, readme_content):
             findings.append(Finding(
                 severity=Severity.ERROR,
                 check="docs.readme_index",

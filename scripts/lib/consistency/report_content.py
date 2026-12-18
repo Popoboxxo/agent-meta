@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, Mapping, Optional
 
 from ..artifact_locations import resolve_artifact_locations
-from .artifact_locations import _matches_any
+from .artifact_locations import matches_any
 from .report import Finding, Severity
 
 # ---------------------------------------------------------------------------
@@ -197,7 +197,7 @@ def _iter_reports(
             if path.name.lower() in _SKIP_NAMES:
                 continue
             relpath = _relpath(path, project_root)
-            if _matches_any(relpath, excluded):
+            if matches_any(relpath, excluded):
                 continue
             resolved = path.resolve()
             if resolved in seen:

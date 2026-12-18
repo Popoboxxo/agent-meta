@@ -12,8 +12,6 @@ from ..io import yaml_safe_load
 
 _SEMVER_RE = re.compile(r'^\d+\.\d+\.\d+$')
 _VALID_WORKFLOW_TIERS = {"required", "recommended", "optional"}
-_VALID_MEMORY_SCOPES = {"project", "local", "user", ""}
-_VALID_PERMISSION_MODES = {"default", "acceptEdits", "bypassPermissions", "plan", ""}
 
 
 def check_agent_frontmatter(path: Path, content: str, agent_meta_root: Path,
@@ -89,7 +87,7 @@ def check_agent_frontmatter(path: Path, content: str, agent_meta_root: Path,
         ))
 
     # 2-platform specific checks
-    is_platform = "2-platform" in str(path)
+    is_platform = "2-platform" in path.parts
     if is_platform:
         if not fm.get("based-on"):
             findings.append(Finding(

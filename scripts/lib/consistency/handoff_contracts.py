@@ -52,6 +52,15 @@ def _load_roles(agent_meta_root: Path) -> dict | None:
     return roles if isinstance(roles, dict) else {}
 
 
+def _contract_list(value: object) -> list:
+    """A contract field as a list: a scalar string is not iterated per character."""
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str) and value:
+        return [value]
+    return []
+
+
 def _handoff(cfg: dict) -> dict | None:
     """Return the handoff block of a role config, or None when absent."""
     if not isinstance(cfg, dict):
@@ -110,7 +119,8 @@ def check_handoff_contracts(agent_meta_root: Path) -> list[Finding]:
         # allowlist; any non-True value leaves the gate sharp.
         if output_contract and targets and h.get("advisory") is not True:
             consumed = any(
-                output_contract in ((_handoff(roles.get(t)) or {}).get("input_contracts") or [])
+                output_contract in _contract_list(
+                    (_handoff(roles.get(t)) or {}).get("input_contracts"))
                 for t in targets
                 if t in role_names
             )

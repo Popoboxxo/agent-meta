@@ -13,7 +13,7 @@ performs no writes.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from ..plan_identity import derive_plan_id, make_task_ref, normalize_task_id
 from .report import Finding, Severity
@@ -79,7 +79,7 @@ def check_ledger_drift(
     plans: list[Path],
     texts: dict[Path, str],
     findings: list[Finding],
-    ledger_drift: Optional[dict] = None,
+    ledger_drift: dict | None = None,
 ) -> None:
     """Append ``spec_plan_ledger_drift`` findings for drifted plan ledgers.
 
@@ -106,7 +106,7 @@ def check_ledger_drift(
 
         from .spec_plan import parse_plan_ledger, parse_task_ledgers
 
-        task_ledger = parse_task_ledgers(plan)
+        task_ledger = parse_task_ledgers(plan, text)
         completed_ids = _completed_task_ids(store, sessions, plan_id)
         complete_in_ledger = {
             task_id for task_id, info in task_ledger.items() if info["complete"]
@@ -135,7 +135,7 @@ def check_ledger_drift(
                            "checkpoint",
             ))
 
-        ledger = parse_plan_ledger(plan)
+        ledger = parse_plan_ledger(plan, text)
         status = (ledger.get("status") or "").strip().lower()
         if status == "complete" and not ledger["complete"]:
             findings.append(Finding(

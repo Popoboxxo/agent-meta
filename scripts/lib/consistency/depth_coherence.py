@@ -99,11 +99,12 @@ def _resolve_emitted_depth(root: Path, provider_config: dict, pc: dict) -> Optio
         candidates.append(local)
     try:
         from ..opencode_v2_config import _owned_committed_file
+    except ImportError:
+        _owned_committed_file = None  # optional surface: fail soft
+    if _owned_committed_file is not None:
         owner = _owned_committed_file(provider_config)
         if isinstance(owner, str) and owner.strip() and owner not in candidates:
             candidates.append(owner)
-    except Exception:  # noqa: BLE001 — optional surface, fail soft
-        pass
     for rel in candidates:
         try:
             depth = _emitted_depth(safe_path(root, rel))

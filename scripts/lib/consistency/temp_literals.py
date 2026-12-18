@@ -74,7 +74,6 @@ import fnmatch
 import re
 from collections.abc import Iterable
 from pathlib import Path
-from typing import List, Optional
 
 from .. import providers as providers_lib
 from ..frontmatter import parse_frontmatter_file
@@ -145,7 +144,7 @@ def _load_allowlist_entries(root: Path) -> list:
     return entries if isinstance(entries, list) else []
 
 
-def _entry_problems(entry: object) -> List[str]:
+def _entry_problems(entry: object) -> list[str]:
     """Every reason an entry cannot be applied (empty ⇒ complete, Q6/ADR-14).
 
     ``path``/``pattern``/``reason`` are mandatory non-empty strings,
@@ -154,7 +153,7 @@ def _entry_problems(entry: object) -> List[str]:
     """
     if not isinstance(entry, dict):
         return ["entry is not a mapping"]
-    problems: List[str] = []
+    problems: list[str] = []
     unknown = sorted(str(field) for field in set(entry) - _ALLOWED_ENTRY_FIELDS)
     if unknown:
         hint = " ('expires' is not part of the schema)" if "expires" in unknown else ""
@@ -177,9 +176,9 @@ def _entry_is_complete(entry: object) -> bool:
     return not _entry_problems(entry)
 
 
-def _allowlist_entry_findings(entries: list) -> List[Finding]:
+def _allowlist_entry_findings(entries: list) -> list[Finding]:
     """One WARNING per unappliable entry, independent of any violation (AC-39)."""
-    findings: List[Finding] = []
+    findings: list[Finding] = []
     for index, entry in enumerate(entries, start=1):
         problems = _entry_problems(entry)
         if not problems:
@@ -233,7 +232,7 @@ def _iter_scope_files(root: Path) -> Iterable[Path]:
             yield path
 
 
-def _iter_scan_roots(agent_meta_root: Path, project_root: Path) -> List[Path]:
+def _iter_scan_roots(agent_meta_root: Path, project_root: Path) -> list[Path]:
     """The framework tree first, then a distinct project tree (deduped)."""
     roots = [Path(agent_meta_root)]
     project = Path(project_root)
@@ -242,7 +241,7 @@ def _iter_scan_roots(agent_meta_root: Path, project_root: Path) -> List[Path]:
     return roots
 
 
-def _read_lines(path: Path) -> Optional[List[str]]:
+def _read_lines(path: Path) -> list[str] | None:
     try:
         return path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
@@ -260,8 +259,8 @@ def _relpath(path: Path, root: Path) -> str:
 # Literal scanners
 # ---------------------------------------------------------------------------
 
-def _system_temp_findings(lines: List[str], relpath: str, entries: list) -> List[Finding]:
-    findings: List[Finding] = []
+def _system_temp_findings(lines: list[str], relpath: str, entries: list) -> list[Finding]:
+    findings: list[Finding] = []
     for lineno, line in enumerate(lines, start=1):
         if not SYSTEM_TEMP_LITERAL_RE.search(line):
             continue
@@ -303,8 +302,8 @@ def _is_relative_pin(value: str) -> bool:
     return True
 
 
-def _sink_relative_findings(lines: List[str], relpath: str) -> List[Finding]:
-    findings: List[Finding] = []
+def _sink_relative_findings(lines: list[str], relpath: str) -> list[Finding]:
+    findings: list[Finding] = []
     for lineno, line in enumerate(lines, start=1):
         values = [m.group("value") for m in _ENV_PIN_RE.finditer(line)]
         values += [m.group("value") for m in _BASETEMP_RE.finditer(line)]
@@ -432,13 +431,13 @@ def _env_is_pinned(call: ast.Call, assignments: dict) -> bool:
     return False
 
 
-def _subprocess_env_findings(agent_meta_root: Path) -> List[Finding]:
+def _subprocess_env_findings(agent_meta_root: Path) -> list[Finding]:
     """WARNING for every unpinned, unallowlisted subprocess start in ``scripts/``."""
     scripts = Path(agent_meta_root) / "scripts"
     if not scripts.is_dir():
         return []
     entries = _load_env_allowlist_entries(Path(agent_meta_root))
-    findings: List[Finding] = []
+    findings: list[Finding] = []
     for source in sorted(scripts.rglob("*.py")):
         if any(part in _IGNORED_PARTS for part in source.parts):
             continue
@@ -476,7 +475,7 @@ def _subprocess_env_findings(agent_meta_root: Path) -> List[Finding]:
 # Config-derived findings
 # ---------------------------------------------------------------------------
 
-def _toolchain_cache_findings(project_root: Path, config: Optional[dict]) -> List[Finding]:
+def _toolchain_cache_findings(project_root: Path, config: dict | None) -> list[Finding]:
     """WARNING when the toolchain caches are opted into the repository (ADR-13)."""
     if not isinstance(config, dict):
         return []
@@ -500,8 +499,8 @@ def _toolchain_cache_findings(project_root: Path, config: Optional[dict]) -> Lis
 
 
 def _provider_advisory_findings(
-    agent_meta_root: Path, project_root: Path, config: Optional[dict]
-) -> List[Finding]:
+    agent_meta_root: Path, project_root: Path, config: dict | None
+) -> list[Finding]:
     """WARNING for an unscoped primary ``edit: allow`` on a hook-less provider.
 
     Only the *primary* surface is covered: the global deny rule that a scalar
@@ -517,7 +516,7 @@ def _provider_advisory_findings(
     except Exception:  # noqa: BLE001 - a read-only check must not crash on the registry
         return []
 
-    findings: List[Finding] = []
+    findings: list[Finding] = []
     for provider in active:
         entry = provider_config.get(provider) or {}
         if providers_lib.provider_hooks_supported(entry):
@@ -560,8 +559,8 @@ def _provider_advisory_findings(
 def check_temp_literals(
     agent_meta_root: Path,
     project_root: Path,
-    config: Optional[dict],
-) -> List[Finding]:
+    config: dict | None,
+) -> list[Finding]:
     """Return every ``temp-literal.*`` finding for the framework text (IC-11).
 
     *agent_meta_root* is the framework checkout; *project_root* is the synced
@@ -578,7 +577,7 @@ def check_temp_literals(
     if not (allowlist_root / _ALLOWLIST_RELPATH).is_file() and len(roots) > 1:
         allowlist_root = roots[1]
     entries = _load_allowlist_entries(allowlist_root)
-    findings: List[Finding] = _allowlist_entry_findings(entries)
+    findings: list[Finding] = _allowlist_entry_findings(entries)
 
     seen: set = set()
     for root in roots:
