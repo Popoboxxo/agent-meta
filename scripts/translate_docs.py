@@ -1,46 +1,73 @@
+#!/usr/bin/env python3
+"""Translate German documentation under ``docs/`` to English with Gemini.
+
+Optional developer/tooling script -- it is **not** part of the sync/runtime
+import path and is never imported by ``scripts/sync.py`` or ``scripts/lib``.
+
+It needs the third-party package ``google-generativeai`` and a
+``GEMINI_API_KEY``. That dependency is a documented dev-/tool exception to the
+"no external Python dependencies except PyYAML" convention (ADR 0013,
+``docs/adr/0013-google-generativeai-dev-tool-ausnahme.md``): the import is lazy
+and guarded, so importing this module always works -- only an actual
+translation run without the package reports an actionable error.
+
+Install: pip install google-generativeai
+"""
 import os
 import sys
 import tempfile
 from pathlib import Path
 
-# To use this script, install: pip install google-generativeai
-# and set the environment variable GEMINI_API_KEY.
-try:
-    import google.generativeai as genai
-except ImportError:
-    print("Please install google-generativeai: pip install google-generativeai")
-    sys.exit(1)
+_MISSING_DEP_MESSAGE = (
+    "google-generativeai is not installed. "
+    "Install it with: pip install google-generativeai "
+    "(and set GEMINI_API_KEY)."
+)
 
-_api_key = os.environ.get("GEMINI_API_KEY")
-model = None
+_model = None
 
 
-def _get_model():
-    """Configure the Gemini client lazily (keeps library import side-effect free)."""
-    global model
-    if model is None:
-        genai.configure(api_key=_api_key)
-        # Use Gemini 1.5 Flash for fast, cheap translation
-        model = genai.GenerativeModel('gemini-1.5-flash')
-    return model
+class OptionalDependencyError(RuntimeError):
+    """Raised when an optional third-party tool dependency is missing."""
+
+
+def _load_model():
+    """Import and configure the Gemini client on first use, then reuse it.
+
+    The import lives here instead of the module top so that importing this
+    script stays dependency-free; the package is only required when a
+    translation actually runs.
+    """
+    global _model
+    if _model is not None:
+        return _model
+    try:
+        import google.generativeai as genai
+    except ImportError as exc:
+        raise OptionalDependencyError(_MISSING_DEP_MESSAGE) from exc
+    genai.configure(api_key=os.environ.get("GEMINI_API_KEY"))
+    # Use Gemini 1.5 Flash for fast, cheap translation.
+    _model = genai.GenerativeModel("gemini-1.5-flash")
+    return _model
+
 
 def translate_markdown(file_path):
     print(f"Translating {file_path}...")
-    content = Path(file_path).read_text(encoding='utf-8')
-    
+    content = Path(file_path).read_text(encoding="utf-8")
+
     prompt = f"""
     Translate the following technical documentation from German to English.
     Maintain all Markdown formatting, code blocks, links, and technical terms.
     Do NOT translate variable names, file paths, or CLI flags.
-    
+
     Document content:
     {content}
     """
-    
+
     target = Path(file_path)
     tmp_name = None
     try:
-        response = _get_model().generate_content(prompt)
+        response = _load_model().generate_content(prompt)
         translated_content = response.text
         # Write to a temp file in the same directory and atomically replace the
         # source so a failed write never truncates the original document.
@@ -77,6 +104,18 @@ def main(docs_dir=None):
     print(f"Found {len(md_files)} markdown files in {docs_dir}.")
 
     api_dir = docs_dir / "api"
+    pending = [
+        md_file for md_file in md_files
+        if api_dir not in Path(md_file).resolve().parents
+    ]
+    if pending:
+        # Fail once with an actionable message instead of once per file.
+        try:
+            _load_model()
+        except OptionalDependencyError as exc:
+            print(f"❌ {exc}", file=sys.stderr)
+            return 1
+
     errors = 0
     for md_file in md_files:
         # Skip already translated API files (path-normalized, OS-independent)
@@ -90,7 +129,7 @@ def main(docs_dir=None):
 
 
 if __name__ == "__main__":
-    if not _api_key:
+    if not os.environ.get("GEMINI_API_KEY"):
         print(
             "GEMINI_API_KEY is not set; export it before running this script.",
             file=sys.stderr,
