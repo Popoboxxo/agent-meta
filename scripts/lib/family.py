@@ -158,6 +158,8 @@ def checkout_commit(checkout_root: Path) -> str | None:
             cwd=checkout_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=_GIT_REV_PARSE_TIMEOUT,
             check=False,
         )
