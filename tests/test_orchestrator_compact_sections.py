@@ -70,6 +70,11 @@ documented reason):
   ``--checkpoint`` invocation, writer-responsibility table,
   ``--progress-report`` read command). Both goldens move by the two release
   pins plus exactly that block; no other line changed.
+* SPEC-delegation-first-orchestrator (template 8.19.0 -> 8.20.0): the
+  project-default ``orchestrator.delegation-first: true`` render adds the
+  gated §1a Direct-Read Policy and replaces the §6 ``Context format`` block
+  with the ``Research Brief`` format. Both goldens move by the two release
+  pins plus those two blocks; no other line changed.
 """
 from __future__ import annotations
 

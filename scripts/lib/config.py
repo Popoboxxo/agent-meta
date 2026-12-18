@@ -3855,6 +3855,7 @@ def _build_orch_variables(
         variables: mutated in place — receives ORCHESTRATOR_*, ORCH_MODE_*,
             ORCH_TOPOLOGY_*, ORCH_MAX_INSTANCES, ORCH_SINGLETON_DECLARED,
             REPO_CONTAINMENT_*, A2A_*, DIRECT_DISPATCH_*,
+            DELEGATION_FIRST_ENABLED,
             ORCHESTRATOR_OUTCOME_CACHING/CACHE_*,
             CHECKPOINTING_ENABLED, NATIVE_EXTENSIONS_*, ANALYSIS_ENABLED,
             FILE_AFFINITY_HINT, UNKNOWN_FALLBACK_*, A2A_HANDOFF_BLOCK and
@@ -3875,6 +3876,7 @@ def _build_orch_variables(
     variables["ORCHESTRATOR_ENABLED"] = "true" if orch_config.get("enabled", True) else "false"
     variables["ORCHESTRATOR_STRICT"] = "true" if orch_config.get("strict", True) else "false"
     variables["DIRECT_DISPATCH_ENABLED"] = "true" if orch_config.get("direct-dispatch-enabled", True) else "false"
+    variables["DELEGATION_FIRST_ENABLED"] = "true" if orch_config.get("delegation-first", True) else "false"
     # ORCH_MODE_*: mutually-exclusive, flat mode flags for the use-orchestrator rule.
     # Exactly one is "true". These replace nested {{#if}}/{{else}} in the rule
     # template so the conditional stripper can never render two modes at once.

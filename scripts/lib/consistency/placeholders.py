@@ -79,6 +79,10 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     # so the gate and its {{WORKER_CONTROL_TOOLS}} placeholder resolve.
     "WORKER_CONTROL_ENABLED", "WORKER_CONTROL_TOOLS",
     "ORCHESTRATOR_ENABLED", "ORCHESTRATOR_STRICT", "DIRECT_DISPATCH_ENABLED", "DIRECT_DISPATCH_SECTION", "ORCHESTRATOR_OUTCOME_CACHING",
+    # Delegation-first orchestrator mode (default true): emitted by
+    # config._build_orch_variables from orchestrator.delegation-first and held
+    # at "true" in standalone renders.
+    "DELEGATION_FIRST_ENABLED",
     "ORCHESTRATOR_CACHE_TTL", "ORCHESTRATOR_CACHE_MAX_ENTRIES",
     # Orchestrator topology axis (IC-4): emitted by config.build_variables via
     # variables._topology_flags. Register here — the builder ratchet is

@@ -51,3 +51,42 @@ orchestrator-facing barrier entry carries the bounded 2–3 sentence `summary` p
 `raw_output` via `CheckpointStore.save_raw_output` and clears it from the entry
 (`BarrierEntry` carries `summary` + `checkpoint_ref` only), so raw output is never
 re-rendered into the orchestrator context.
+
+## Delegation-first (Direct-Read Policy)
+
+Standard (Default `orchestrator.delegation-first: true`): Der Orchestrator liest
+selbst nur Koordinationsmetadaten und delegiert Recherche — **When in doubt,
+delegate.**
+
+| Situation | Vorgehen |
+|-----------|----------|
+| Koordinationsmetadaten, framework-eigene Infos, Pläne/Specs/Audits, einzelne Dateien/Verweise | direkt lesen — kurzer Einzelausschnitt pro Entscheidungsphase erlaubt; blockierender Fallback nur mit Tracker-Vermerk `direct-read-fallback` |
+| Recherche im Gesamtquellcode (Multi-Datei, Glob, Grep, Symbol-, Dependency-, Impact-Analyse) | an `explorer` delegieren |
+| Lange Analysejobs | an `explorer` delegieren |
+| Zweifel, ob direkt lesen oder delegieren | delegieren („When in doubt, delegate.") |
+
+**Rollen-Mapping:** `explorer` (Recherche), `log-analyzer`/`test-executor`/`tester`
+(Logs/Tests), `git` (Git), `documenter`/`technical-writer` (Dokumentation und
+Reports), `concept-*`/`planner` (Specs/Pläne), `code-reviewer`/`validator` (Urteile).
+
+**Explorer-Lücken-Routing:** Lücken, die Shell/Tests/Git, eine Code-Änderung oder
+ein Urteil brauchen, gehen an `git`, `test-executor`, `log-analyzer` oder
+`code-reviewer` — nicht zurück an den Orchestrator.
+
+**Briefing und Follow-up:** Der `Research Brief` mit den Feldern TASK / CONTEXT /
+SCOPE / QUESTIONS / EXPECTED_OUTPUT / STOP_CONDITIONS / FOLLOW_UP bildet auf
+`task-spec-v1` ab (`t` / `ctx` / `con` / `refs`); es entsteht kein neues Schema.
+Das Ergebnis bleibt `explorer-output-v1`. Ein Follow-up an einen beendeten Worker
+ist verboten — ein frischer Dispatch trägt den vorherigen Report bzw.
+`checkpoint_ref` mit sich.
+
+### Option `orchestrator.delegation-first`
+
+| Wert | Verhalten |
+|------|-----------|
+| unset oder `true` (Default) | Delegation-first-Prompt-Guidance in `orchestrator` und `explorer` (Direct-Read Policy, Research Brief, Briefing intake) |
+| `false` | Legacy-Promptverhalten ohne Delegation-first-Marker |
+
+Boolescher Schalter in `.meta-config/project.yaml` unter `orchestrator`; globaler
+Default `true`, pro Projekt überschreibbar. Gilt nur auf Projekt-Scope, keine
+Provider-Overrides in v1.

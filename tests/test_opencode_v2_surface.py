@@ -5850,22 +5850,16 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # agent-meta-manager baseline entries were pinned to a stale digest; hashes.json
 # re-pinned per entry so ac01-baseline follows (09d3e594.. -> 17986017..).
 # Log: tests/test_ac01_render_identity.py.
-# #1609 (model catalog hotload opt-in in project-config.schema.json): the
-# `--init` render materializes every schema default, so the 9
-# `.meta-config/project.yaml` hashes moved (9 of 1242; 0 added/removed,
-# `slimming-golden`/`compact-golden` unchanged). Digest recomputed from the
-# rebaselined fixture bytes with `_fixture_tree_sha256`
-# (17986017.. -> 85a13248..). Log: tests/test_ac01_render_identity.py.
-# Issues #1593/#1594 (audit rest): hook hardening + sync error-handling
-# changes moved rendered hook/config fixtures; ac01-baseline re-pinned after
-# rebase onto origin/main (#1609) via `_fixture_tree_sha256`.
-# Issue #958 (project-local roles, add-project-role command doc): the 13
-# add-project-role/skill hashes in ac01-baseline moved; digest recomputed
-# from the rebased fixture bytes with `_fixture_tree_sha256`.
+# Delegation-first follow-up (2026-12-18): the orchestrator template's §1a
+# reference pointer now renders the `{{AGENT_META_REL_PATH}}` prefix and the
+# role mapping is gated per role. ac01-baseline (9 orchestrator hashes),
+# slimming-golden and compact-golden re-pinned from the measured fixture bytes
+# with `_fixture_tree_sha256`; no other tree, role or schema pin moved. Log:
+# tests/fixtures/slimming-golden/README.md, tests/fixtures/topology-golden/README.md.
 _FIXTURE_TREES = {
-    "ac01-baseline": "cd6e942e972d06c84e914c7bd448fd4e4378d826773fd014c757761084862ba3",
-    "slimming-golden": "ff1477b83663bcb31a6f22ff6c548992702a910daf9a00346dd58ef3cb0f547c",
-    "compact-golden": "83700c44af51afea940804fc167c884dddcfb585f26cb21d4087d4a8994d01a2",
+    "ac01-baseline": "b09e95cd6f241c7efae1fcd3b1e986989daca59320c7ea37a8603c177a86764e",
+    "slimming-golden": "7da7c6a15c23c76c6a6fdd523ed6eec25293063494d25d97375b1914b3350d3a",
+    "compact-golden": "4dfe023d8305df41d5878c2d46b404b65c9a656c12b24d5f16993fab424a9cda",
 }
 
 

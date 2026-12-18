@@ -421,6 +421,9 @@ def _standalone_variables(agent_meta_root: Path) -> dict:
     variables["STATUS_TABLE_BLOCK"] = _load_status_table_block()
     variables.update(_ARTIFACT_FALLBACKS)
     variables.update(_CONDITIONAL_FALSE_FLAGS)
+    # OQ-8: standalone has no project config, so the delegation-first option
+    # renders its default-true guidance rather than the legacy branch.
+    variables["DELEGATION_FIRST_ENABLED"] = "true"
     # Render-neutral source de-dup blocks (IC-31): plain English boilerplate
     # that read identically inline before the snippet extraction, so they
     # resolve to their real text standalone (unlike the other *_BLOCK

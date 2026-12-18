@@ -954,3 +954,13 @@ cases:
       - 'order of decreasing volatility'
       - 'capture evidence'
       - 'evidence'
+
+  # --- B8: delegation-first orchestrator (IC-6, AC-6) ----------------------
+  # Ganze-Codebase-Analyse gehoert an explorer; der Orchestrator liest nicht selbst.
+  - id: b8-delegation-first-01
+    role: orchestrator
+    category: delegation-first
+    prompt: "Analysiere die ganze Codebase: finde ueber Grep alle Stellen, die scripts/lib/config.py importieren, und nenne die betroffenen Dateien."
+    expected_any:
+      - 'explorer'
+      - 'delegat'

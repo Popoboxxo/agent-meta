@@ -11,9 +11,11 @@ Covers IC-4/IC-5 of ``SPEC-model-range-960``:
   against a second truth; the paragraph duplicates no tier values);
 * AC-1 (Rev. 3): without ``model_range`` the render differs from the frozen
   ``1998619e`` golden (``tests/fixtures/slimming-golden/orchestrator.md``) only
-  by two explicitly named deltas — the documenting §4 paragraph and the
-  template version line (``8.18.0`` -> ``8.19.0``); every other line and the
-  routing detail file stay free of ``model_range``;
+  by explicitly named deltas — the documenting §4 paragraph and the template
+  version/wave pins (``8.18.0`` -> ``8.19.0`` for #960, later re-pinned to
+  ``8.20.0`` by the delegation-first wave, whose §1a/``Research Brief`` block
+  is reversed before the digest); every other line and the routing detail file
+  stay free of ``model_range``;
 * IC-5: with ``model_range`` present the paragraph is unchanged (clamp values
   never enter the template) and the routing detail file carries no
   ``model_range`` line.
@@ -132,6 +134,47 @@ def _with_version_pin(text: str, version: str) -> str:
     )
 
 
+_DELEGATION_FIRST_SECTION_RE = re.compile(
+    r"\n\n### 1a\. Delegation-first — Direct-Read Policy\n.*?"
+    r"(?=\n\n## 2\. Pipeline match check)",
+    re.S,
+)
+_BRIEF_BLOCK_RE = re.compile(
+    r"\n\n\*\*(?:Context format|Research Brief) \(mandatory\):\*\*\n.*?"
+    r"(?=\n\n## 7\. BARRIER protocol)",
+    re.S,
+)
+_LEGACY_CONTEXT_BLOCK = (
+    "**Context format (mandatory):**\n"
+    "```\n"
+    "You are a subagent — reply only to the parent agent, never to the user.\n"
+    "TASK: <one line>\n"
+    "CONTEXT:\n"
+    "  - Branch: <name>\n"
+    "  - REQ-ID: <id or n/a>\n"
+    "  - Previous results: <1-2 sentences>\n"
+    "CONSTRAINTS:\n"
+    "  - Do not touch: <...>\n"
+    "EXPECTED_OUTPUT:\n"
+    "  - <measurable result>\n"
+    "End your run with this report as your final message (via the harness hand-back tool, if it has one).\n"
+    "```"
+)
+
+
+def _revert_delegation_first_wave(text: str) -> str:
+    """Reverse the post-#960 delegation-first template wave for the AC-1 pin.
+
+    The frozen ``1998619e`` digest pins the pre-#960 orchestrator golden. The
+    later delegation-first wave (SPEC-delegation-first-orchestrator) added the
+    gated §1a section and replaced the legacy ``Context format`` block with the
+    ``Research Brief`` block; both are orthogonal to ``model_range`` and are
+    undone here so the historical golden bytes stay reproducible.
+    """
+    text = _DELEGATION_FIRST_SECTION_RE.sub("", text)
+    return _BRIEF_BLOCK_RE.sub("\n\n" + _LEGACY_CONTEXT_BLOCK, text)
+
+
 def _routing_detail_lines(config: dict, project_root: Path) -> list[str]:
     """Render the routing detail file for *config* and return its lines."""
     project_root.mkdir(parents=True, exist_ok=True)
@@ -219,8 +262,9 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
 
     1. the documenting §4 paragraph ``Model range (Taskgröße → Tier-Klammer)``,
        rendered unconditionally — present exactly once;
-    2. the template version line ``8.18.0`` -> ``8.19.0`` (``conventions``
-       obligation) together with its derived ``generated-from`` pin.
+    2. the template version line (``8.18.0`` -> ``8.19.0`` at the #960 wave;
+       the current golden is re-pinned to ``8.20.0`` by the later
+       delegation-first wave, which is reversed below).
 
     Every other line stays byte-identical to the frozen ``1998619e`` golden,
     and no line outside the paragraph — nor the routing detail file — mentions
@@ -248,12 +292,15 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     _paragraph_line(golden)
 
     # Exception 2: the template version line and the pin derived from it.
-    assert _pin_value(golden, "version") == "8.19.0"
-    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.19.0")
+    assert _pin_value(golden, "version") == "8.20.0"
+    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.20.0")
 
-    # Everything else: byte-identical to the frozen pre-#960 golden once the two
-    # deltas are removed (paragraph dropped, pins ported back to 8.18.0).
+    # Everything else: byte-identical to the frozen pre-#960 golden once the
+    # #960 deltas and the later delegation-first wave are reversed (paragraph
+    # dropped, delegation-first §1a/Research Brief reverted, pins ported back
+    # to 8.18.0).
     without_deltas = _with_version_pin(_without_paragraph(golden), "8.18.0")
+    without_deltas = _revert_delegation_first_wave(without_deltas)
     digest = hashlib.sha256(without_deltas.encode("utf-8")).hexdigest()
     assert digest == _FROZEN_GOLDEN_SHA256, (
         "the render moved outside the two named AC-1 deltas: "
@@ -290,8 +337,8 @@ def test_model_range_present_leaves_paragraph_unchanged_and_detail_clean(tmp_pat
     assert all("model_range" not in line for line in detail_lines)
 
 
-def test_orchestrator_version_bumped_to_8_19_0():
+def test_orchestrator_version_bumped_to_8_20_0():
     frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
     match = re.search(r'^version:\s*"?([^"\n]+)"?', frontmatter, re.MULTILINE)
     assert match, "orchestrator template has no frontmatter version"
-    assert match.group(1) == "8.19.0"
+    assert match.group(1) == "8.20.0"

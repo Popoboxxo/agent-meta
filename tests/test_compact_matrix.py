@@ -422,9 +422,16 @@ def test_reachability_pipeline_stage_detail_pointer(matrix, provider):
     full_orch = _orchestrator_file(matrix[(provider, "full")], provider).read_text(
         encoding="utf-8")
 
-    pointer = re.search(r"`([^`]*pipeline-details[^`]*)`", compact_orch)
-    assert pointer, "%s: compact §2a has no pipeline-details pointer" % provider
-    pointer_path = pointer.group(1).replace("\\", "/")
+    # The §1a Direct-Read Policy also mentions the pipeline-details directory
+    # (``{{PIPELINE_DETAILS_DIR}}``); the reachability pointer is the per-pipeline
+    # file path carrying the ``<pipeline>`` placeholder.
+    pointers = [
+        path.replace("\\", "/")
+        for path in re.findall(r"`([^`]*pipeline-details[^`]*)`", compact_orch)
+        if "<pipeline>" in path
+    ]
+    assert pointers, "%s: compact §2a has no pipeline-details pointer" % provider
+    pointer_path = pointers[0]
     assert "<pipeline>" in pointer_path, pointer_path
 
     full_region = _section(full_orch, "## 2a.")

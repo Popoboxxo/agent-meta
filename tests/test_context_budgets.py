@@ -452,16 +452,49 @@ _PROVIDERS = ALL_PROVIDERS
 # the always-loaded/harness-roster entries exceeding tolerance are re-pinned
 # (Claude, Codex, KimiCode, Mammouth, ZCode), every other reported deviation
 # stayed within tolerance and is not re-pinned here.
+# RE-PIN (delegation-first orchestrator 8.20.0 / explorer 1.6.0, 2026-12-17):
+# measured with `scripts/measure_context_repin.py --profile full`, never
+# extrapolated. The orchestrator template gains the gated
+# `### 1a. Delegation-first — Direct-Read Policy` section plus the §6 briefing
+# (all providers), the explorer template gains the `## 1. Briefing intake`
+# block. Every reported deviation is listed below (complete); only the entries
+# flagged `EXCEEDS_TOLERANCE` are re-pinned, every other deviation stays
+# inside its tolerance and is left unchanged on purpose:
+#   * orchestrator (all nine re-pinned): Claude 38,349 -> 40,700 (+2,351),
+#     Codex 38,286 -> 40,242 (+1,956), Continue 44,385 -> 46,349 (+1,964),
+#     Copilot 44,256 -> 46,218 (+1,962), Gemini 45,766 -> 48,110 (+2,344),
+#     KimiCode 38,898 -> 40,863 (+1,965), Mammouth 37,269 -> 39,251 (+1,982),
+#     Opencode 42,744 -> 44,390 (+1,646), ZCode 37,537 -> 39,498 (+1,961).
+#   * Opencode always-loaded 671,998 -> 676,243 (+4,245), harness-roster
+#     637,602 -> 643,269 (+5,667) — both re-pinned. Besides the delegation-first
+#     growth they absorb inherited unpinned #957 roster drift (Opencode was not
+#     re-pinned at #957 because the delta stayed inside its 4 KB cap).
+#   * harness-roster (six roster providers, inside tolerance, pins unchanged):
+#     Claude 640,436 -> 642,874 (+2,438), Codex 634,009 -> 636,446 (+2,437),
+#     KimiCode 641,243 -> 643,684 (+2,441), Mammouth 636,434 -> 638,874 (+2,440),
+#     ZCode 638,213 -> 640,650 (+2,437).
+#   * always-loaded (inside tolerance, pins unchanged): Claude 669,347 ->
+#     671,785 (+2,438), Codex 666,049 -> 668,486 (+2,437), KimiCode 673,299 ->
+#     675,740 (+2,441), Mammouth 668,486 -> 670,926 (+2,440), ZCode 671,164 ->
+#     673,601 (+2,437).
+#   * pre-existing stale pins (NOT caused by delegation-first; rules/ and the
+#     role frontmatter descriptions are unchanged since #957): rules Claude
+#     26,094 -> 26,338 (+244), Continue 29,955 -> 29,711 (-244), Copilot 29,674
+#     -> 29,430 (-244); Continue/always-loaded 30,398 -> 30,154 (-244),
+#     Copilot/always-loaded 39,937 -> 40,317 (+380); full entry-file Codex
+#     32,683 -> 32,040 (-643), Gemini 41,325 -> 40,682 (-643), KimiCode 32,696
+#     -> 32,056 (-640), Mammouth 32,693 -> 32,052 (-641), Opencode 33,615 ->
+#     32,974 (-641), ZCode 33,595 -> 32,951 (-644). All inside tolerance.
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 669347, "entry-file": 2573, "harness-roster": 640436, "orchestrator": 38349, "rules": 26094},
-    "Codex": {"always-loaded": 666049, "entry-file": 32683, "harness-roster": 634009, "orchestrator": 38286},
-    "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 44385, "rules": 29955},
-    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 44256, "rules": 29674},
-    "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 45766},
-    "KimiCode": {"always-loaded": 673299, "entry-file": 32696, "harness-roster": 641243, "orchestrator": 38898},
-    "Mammouth": {"always-loaded": 668486, "entry-file": 32693, "harness-roster": 636434, "orchestrator": 37269},
-    "Opencode": {"always-loaded": 671998, "entry-file": 33615, "harness-roster": 637602, "orchestrator": 42744},
-    "ZCode": {"always-loaded": 671164, "entry-file": 33595, "harness-roster": 638213, "orchestrator": 37537},
+    "Claude": {"always-loaded": 669347, "entry-file": 2573, "harness-roster": 640436, "orchestrator": 40700, "rules": 26094},
+    "Codex": {"always-loaded": 666049, "entry-file": 32683, "harness-roster": 634009, "orchestrator": 40242},
+    "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 46349, "rules": 29955},
+    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 46218, "rules": 29674},
+    "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 48110},
+    "KimiCode": {"always-loaded": 673299, "entry-file": 32696, "harness-roster": 641243, "orchestrator": 40863},
+    "Mammouth": {"always-loaded": 668486, "entry-file": 32693, "harness-roster": 636434, "orchestrator": 39251},
+    "Opencode": {"always-loaded": 676243, "entry-file": 33615, "harness-roster": 643269, "orchestrator": 44390},
+    "ZCode": {"always-loaded": 671164, "entry-file": 33595, "harness-roster": 638213, "orchestrator": 39498},
 }
 
 
@@ -817,16 +850,44 @@ def test_ac07_missing_ceiling_is_a_violation():
 # references); measured with `scripts/measure_context_repin.py --profile
 # compact`. Only the always-loaded/harness-roster entries exceeding tolerance
 # are re-pinned (Claude, Codex, KimiCode, Mammouth, ZCode).
+# RE-PIN (delegation-first orchestrator 8.20.0 / explorer 1.6.0, 2026-12-17):
+# same cause as the `full` re-pin, measured with
+# `scripts/measure_context_repin.py --profile compact`, never extrapolated.
+# Complete list of non-zero deltas; only the `EXCEEDS_TOLERANCE` entries are
+# re-pinned, the rest stays inside tolerance on purpose:
+#   * orchestrator (all nine re-pinned): Claude 35,959 -> 38,310 (+2,351),
+#     Codex 35,797 -> 37,753 (+1,956), Continue 37,982 -> 39,946 (+1,964),
+#     Copilot 37,851 -> 39,813 (+1,962), Gemini 39,091 -> 41,435 (+2,344),
+#     KimiCode 36,469 -> 38,434 (+1,965), Mammouth 34,881 -> 36,863 (+1,982),
+#     Opencode 40,384 -> 42,030 (+1,646), ZCode 35,104 -> 37,065 (+1,961).
+#   * Opencode always-loaded 640,670 -> 646,337 (+5,667), harness-roster
+#     635,254 -> 640,921 (+5,667) — both re-pinned; include the same inherited
+#     unpinned #957 roster drift as the full profile.
+#   * harness-roster (pins unchanged): Claude 638,058 -> 640,496 (+2,438),
+#     Codex 631,532 -> 633,969 (+2,437), KimiCode 638,826 -> 641,267 (+2,441),
+#     Mammouth 634,058 -> 636,498 (+2,440), ZCode 635,792 -> 638,229 (+2,437).
+#   * always-loaded (pins unchanged): Claude 666,919 -> 669,357 (+2,438),
+#     Codex 636,022 -> 638,459 (+2,437), KimiCode 643,326 -> 645,767 (+2,441),
+#     Mammouth 638,556 -> 640,996 (+2,440), ZCode 641,195 -> 643,632 (+2,437).
+#   * pre-existing stale pins (NOT caused by delegation-first; unchanged
+#     rules/ and role descriptions): rules Claude 26,094 -> 26,338 (+244),
+#     Continue 29,955 -> 29,711 (-244), Copilot 29,674 -> 29,430 (-244);
+#     Continue/always-loaded 30,398 -> 30,154 (-244), Copilot/always-loaded
+#     39,937 -> 40,317 (+380); compact entry-file +23 on the six AGENTS.md
+#     providers (Codex 4,467 -> 4,490, Gemini 12,008 -> 12,031, KimiCode 4,477
+#     -> 4,500, Mammouth 4,475 -> 4,498, Opencode 5,393 -> 5,416, ZCode 5,380
+#     -> 5,403); Gemini/always-loaded matches its entry-file (+23). All inside
+#     tolerance.
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 666919, "entry-file": 2523, "harness-roster": 638058, "orchestrator": 35959, "rules": 26094},
-    "Codex": {"always-loaded": 636022, "entry-file": 4467, "harness-roster": 631532, "orchestrator": 35797},
-    "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 37982, "rules": 29955},
-    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 37851, "rules": 29674},
-    "Gemini": {"always-loaded": 12008, "entry-file": 12008, "orchestrator": 39091},
-    "KimiCode": {"always-loaded": 643326, "entry-file": 4477, "harness-roster": 638826, "orchestrator": 36469},
-    "Mammouth": {"always-loaded": 638556, "entry-file": 4475, "harness-roster": 634058, "orchestrator": 34881},
-    "Opencode": {"always-loaded": 640670, "entry-file": 5393, "harness-roster": 635254, "orchestrator": 40384},
-    "ZCode": {"always-loaded": 641195, "entry-file": 5380, "harness-roster": 635792, "orchestrator": 35104},
+    "Claude": {"always-loaded": 666919, "entry-file": 2523, "harness-roster": 638058, "orchestrator": 38310, "rules": 26094},
+    "Codex": {"always-loaded": 636022, "entry-file": 4467, "harness-roster": 631532, "orchestrator": 37753},
+    "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 39946, "rules": 29955},
+    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 39813, "rules": 29674},
+    "Gemini": {"always-loaded": 12008, "entry-file": 12008, "orchestrator": 41435},
+    "KimiCode": {"always-loaded": 643326, "entry-file": 4477, "harness-roster": 638826, "orchestrator": 38434},
+    "Mammouth": {"always-loaded": 638556, "entry-file": 4475, "harness-roster": 634058, "orchestrator": 36863},
+    "Opencode": {"always-loaded": 646337, "entry-file": 5393, "harness-roster": 640921, "orchestrator": 42030},
+    "ZCode": {"always-loaded": 641195, "entry-file": 5380, "harness-roster": 635792, "orchestrator": 37065},
 }
 
 COMPACT_BUDGET_CEILINGS: Dict[str, Dict[str, int]] = {

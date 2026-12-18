@@ -32,6 +32,13 @@ equality-compared goldens (``derived-primary.opencode``,
 ``unset-derived-subagent.opencode``, ``declared-primary``,
 ``declared-subagent``) were re-pinned in their release pins plus exactly that
 block; the masked-baseline comparisons are untouched.
+Rebaseline (SPEC-delegation-first-orchestrator, 2026-12-17): template
+8.19.0 -> 8.20.0 adds the gated §1a Direct-Read Policy and the ``Research
+Brief`` §6 format. The three equality-compared orchestrator goldens
+(``derived-primary.opencode``, ``declared-primary``, ``declared-subagent``)
+were regenerated via ``render_orchestrator``; the masked-baseline comparisons
+(8.11.1 fixtures) keep their frozen pins and strip the delegation-first
+deviations in ``_without_unconditional_after_baseline``.
 
 Run: python3 -m pytest tests/test_orchestrator_topology_docs.py -q
 """
@@ -1229,6 +1236,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "orchestrator.ignore-",  # ignore-tiers / ignore-free / ignore-preferred
     "orchestrator.allow-free-for-security",
     "orchestrator.provider-overrides",
+    "orchestrator.delegation-first",  # delegation-first prompt option is a separate config wave, not the topology gate
     # #960: `model_range` (per-task-size tier brackets S/M/L/XL) is a standalone
     # project-config wave (SPEC-model-range-960), not the topology gate.
     "model_range",
@@ -1311,6 +1319,32 @@ _UNCONDITIONAL_AFTER_BASELINE_960 = (
 )
 
 
+_DELEGATION_FIRST_SECTION_RE = re.compile(
+    r"\n\n### 1a\. Delegation-first — Direct-Read Policy\n.*?"
+    r"(?=\n\n## 2\. Pipeline match check)",
+    re.S,
+)
+_BRIEF_BLOCK_RE = re.compile(
+    r"\n\n\*\*(?:Context format|Research Brief) \(mandatory\):\*\*\n.*?"
+    r"(?=\n\n## 7\. BARRIER protocol)",
+    re.S,
+)
+
+
+def _strip_delegation_first_deviations(text: str) -> str:
+    """Strip the post-baseline delegation-first template wave (SPEC-DF).
+
+    The masked-baseline fixtures replay the pre-topology ``aaed14c2`` template
+    and keep their frozen provenance pins. The orchestrator template later
+    gained the gated §1a Direct-Read Policy and replaced the legacy ``Context
+    format`` block with the ``Research Brief`` block; both are orthogonal to
+    topology, so the comparison reverts the current body (and the baseline's
+    legacy block) to the baseline-era shape.
+    """
+    text = _DELEGATION_FIRST_SECTION_RE.sub("", text)
+    return _BRIEF_BLOCK_RE.sub("", text)
+
+
 def _without_unconditional_after_baseline(text: str) -> str:
     for line in (
         _UNCONDITIONAL_AFTER_BASELINE,
@@ -1318,6 +1352,7 @@ def _without_unconditional_after_baseline(text: str) -> str:
         _UNCONDITIONAL_AFTER_BASELINE_960,
     ):
         text = text.replace("\n\n" + line, "")
+    text = _strip_delegation_first_deviations(text)
     return _strip_ask_user_guide(text)
 
 
@@ -1344,7 +1379,10 @@ def test_derived_primary_render_matches_intentional_golden(tmp_path):
     _, baseline_body = _split_frontmatter(baseline)
     assert _LEGACY_MARKER in baseline_body, "baseline lost the legacy branch"
 
-    diff = _body_diff(baseline, _without_unconditional_after_baseline(rendered))
+    diff = _body_diff(
+        _without_unconditional_after_baseline(baseline),
+        _without_unconditional_after_baseline(rendered),
+    )
     assert len(diff) == 2, (
         "derived primary vs baseline must differ by exactly one changed line; "
         f"got: {diff!r}"

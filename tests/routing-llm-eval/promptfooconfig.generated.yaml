@@ -1499,3 +1499,13 @@ tests:
     - order of decreasing volatility
     - capture evidence
     - evidence
+- description: b8-delegation-first-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Analysiere die ganze Codebase: finde ueber Grep alle Stellen, die scripts/lib/config.py importieren,
+      und nenne die betroffenen Dateien.'
+  assert:
+  - type: icontains-any
+    value:
+    - explorer
+    - delegat
