@@ -1699,6 +1699,19 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``29c171f2..``); ``slimming-golden`` and ``compact-golden`` unchanged.
   ``AC01_EXCEPTIONS`` is NOT extended.
 
+- Issue #1593 (IC-1415 containment contract amendment, 2026-12-18): the
+  containment runtime modules changed (``hook_containment_config.py`` and
+  ``hook_containment_path.py`` in both ``Claude/.claude/hooks/lib`` and
+  ``Gemini/.agents/hooks/lib``), the ``repo-containment`` rule render moved
+  across providers (Claude, Continue, Copilot) and the shared rule also moved
+  the always-on entry files (``Codex/Gemini/KimiCode/Mammouth/Opencode/ZCode
+  AGENTS.md``). Exactly **13 of 1274 hashes moved; 0 added/removed**. The
+  manifest was patched per entry from the harness's own
+  ``render_matrix_hashes`` output; no agent, command or golden content
+  changed. ``_FIXTURE_TREES['ac01-baseline']`` re-pinned via
+  ``step_digests`` (``29c171f2..`` -> ``b4a75299..``); ``slimming-golden`` and
+  ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is NOT extended.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

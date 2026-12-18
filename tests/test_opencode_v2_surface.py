@@ -5860,8 +5860,12 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # re-pinned — 41 hook/release-gate renders (20 Claude + 21 Gemini; 0
 # added/removed). slimming-golden/compact-golden unchanged. Log:
 # tests/test_ac01_render_identity.py.
+# Issue #1593 (IC-1415 contract amendment, 2026-12-18): ac01-baseline
+# re-pinned — 13 renders (2 containment runtime modules x Claude/Gemini,
+# repo-containment rule renders, 6 always-on AGENTS.md). Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "29c171f2ac8f5e7f8f3dfe112634c47fce8d1ae94771f43658793a8091651f89",
+    "ac01-baseline": "b4a75299367a3c11a0720237a4c17b092f4ef1a2b8644d1868c8f16a2da86c94",
     "slimming-golden": "7da7c6a15c23c76c6a6fdd523ed6eec25293063494d25d97375b1914b3350d3a",
     "compact-golden": "4dfe023d8305df41d5878c2d46b404b65c9a656c12b24d5f16993fab424a9cda",
 }
