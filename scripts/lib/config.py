@@ -1337,6 +1337,26 @@ def _validate_project_rules(config: dict, config_path: Path) -> None:
     sys.exit(1)
 
 
+def _validate_family(config: dict, config_path: Path) -> None:
+    """Hard-reject invalid ``family:`` declarations before any sync write (#877).
+
+    Delegates to ``lib.family.validate_family_config`` (IC-1): shape and
+    patterns, checkout containment, checkout existence and pin == HEAD.
+    Prints ``ERROR: <config_path>: family: <message>`` to stderr and calls
+    ``sys.exit(1)`` on any error. No-op when ``family:`` is absent
+    (invariant 1: the channel stays off and output is byte-identical).
+    """
+    from .family import validate_family_config
+
+    project_root = config_path.parent.parent
+    errors = validate_family_config(config, project_root)
+    if not errors:
+        return
+    for message in errors:
+        print(f"ERROR: {config_path}: family: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
 def _validate_config(config: dict, config_path: Path) -> None:
     """Validate config before sync.
 
@@ -1412,6 +1432,7 @@ def _validate_config(config: dict, config_path: Path) -> None:
     _validate_subagent_controls(config, config_path)
     _validate_spec_plan_approval(config, config_path)
     _validate_project_rules(config, config_path)
+    _validate_family(config, config_path)
     validate_test_environments(config, config_path)
     from .release_checklist import validate_release_checklist
     validate_release_checklist(config, config_path)
@@ -4878,6 +4899,60 @@ def _build_snippet_variables(variables: dict, agent_meta_root: Path) -> None:
         )
 
 
+def _build_family_variables(
+    variables: dict, config: dict, project_root: Path | None,
+) -> list[str]:
+    """Populate FAMILY_<STEM>_BLOCK and FAMILY_SOURCE from family snippets (IC-5).
+
+    Parameter contract:
+        variables: mutated in place — receives ``FAMILY_<STEM>_BLOCK`` for
+            every ``<canon>/snippets/<name>.md`` with
+            ``<STEM> = re.sub(r"[^A-Za-z0-9]+", "_", stem).upper()`` and the
+            value ``render_family_snippet_block(raw_body, provenance)``, plus
+            ``FAMILY_SOURCE`` = provenance. Only set with a ``family:`` key
+            and the ``snippets`` class enabled.
+        config: the loaded project.yaml dict (read-only; reads ``family``).
+        project_root: the consuming project's root, or None.
+
+    Returns the resolver's warnings as an ``unmapped``-compatible list (raw
+    messages, no display prefix). Absent ``family:`` key, disabled
+    ``snippets`` class or ``project_root=None``: no variables and no
+    filesystem/git access (invariant 1, byte-identical output). The dynamic
+    namespace deliberately does not extend ``AGENT_BLOCK_SNIPPETS`` or
+    ``_build_snippet_variables``. A :class:`FamilyError` is re-raised as
+    :class:`SyncError` (fail-closed, clean rc 1 instead of a traceback).
+    """
+    if project_root is None or not isinstance(config, dict):
+        return []
+    from .family import (
+        FAMILY_CANON_SNIPPETS_DIR,
+        FamilyError,
+        parse_family_declaration,
+        render_family_snippet_block,
+        resolve_family_sources,
+    )
+
+    declaration = parse_family_declaration(config)
+    if declaration is None or FAMILY_CANON_SNIPPETS_DIR not in declaration.classes:
+        return []
+
+    family_log = SyncLog()
+    try:
+        sources = resolve_family_sources(config, project_root, family_log)
+    except FamilyError as exc:
+        raise SyncError(str(exc)) from exc
+    for source in sources:
+        for path in source.snippets:
+            stem = re.sub(r"[^A-Za-z0-9]+", "_", path.stem).upper()
+            variables[f"FAMILY_{stem}_BLOCK"] = render_family_snippet_block(
+                path.read_text(encoding="utf-8"), source.provenance,
+            )
+        variables["FAMILY_SOURCE"] = source.provenance
+    # SyncLog.warn stores display lines ("[WARN]   <message>"); the unmapped
+    # contract carries the raw message so callers can log.warn() it again.
+    return [warning.removeprefix("[WARN]   ") for warning in family_log.warnings]
+
+
 def _build_convention_variables(
     variables: dict, config: dict, agent_meta_root: Path,
     active_set: ActiveSet | None = None,
@@ -5134,6 +5209,7 @@ def build_variables(
     }
 
     _build_snippet_variables(variables, agent_meta_root)
+    unmapped.extend(_build_family_variables(variables, config, project_root))
     _build_convention_variables(variables, config, agent_meta_root, active_set)
     # Test-environment block + gate flag (SPEC-TEST-ENVIRONMENTS-2026-10-31).
     # project_root is needed for the project-layer platform URL fallback.

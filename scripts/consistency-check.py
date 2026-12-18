@@ -59,6 +59,7 @@ from lib.consistency.crossrefs import (
 from lib.consistency.depth_coherence import check_depth_coherence
 from lib.consistency.discovery import check_discovery
 from lib.consistency.doc_index import check_doc_index_for_project
+from lib.consistency.family import check_family
 from lib.consistency.docs import (
     check_readme_docs_index,
     check_requirements_no_plan_sections,
@@ -542,6 +543,12 @@ def run_checks(
         # overrides, targets and the sidecar index (submodule layout).
         findings += check_pr_templates(
             root, project_root=project_root, config=config)
+        # Family content channel (issue #877, IC-7): consumer-project checks
+        # only. Without project_root/config the channel stays off and no
+        # framework-only scan touches family files.
+        if project_root is not None and config is not None:
+            findings += check_family(
+                root, project_root=project_root, config=config)
         findings += _changelog_checks(root)
 
     return findings

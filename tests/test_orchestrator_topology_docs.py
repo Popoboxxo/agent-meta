@@ -1233,6 +1233,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     # project-config wave (SPEC-model-range-960), not the topology gate.
     "model_range",
     "project-roles",  # #958: project roles are a standalone config wave, not the topology gate
+    "family",  # #877: family content channel config wave is a standalone config wave, not the topology gate
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1422,7 +1423,8 @@ def _ac26_unexpected_paths(current_paths: set[str], frozen_paths: set[str]) -> s
     family, Gemini surface profile #1411, Gemini validate allow-list #1418,
     containment scratchpad/extra roots #1415, MCP role tool overrides #1264,
     project roles #958, subagent controls #1531, progress display #1357, merge
-    policy #783), not the topology gate, so they are exempt. Everything else
+    policy #783, family content channel #877), not the topology gate, so they
+    are exempt. Everything else
     that is newly added is AC-26 drift.
     """
     return {
@@ -1439,8 +1441,8 @@ def test_schema_has_no_new_properties():
     descriptions and enum values may change, the property tree may not. The
     ``project-context-injection.*`` (#1187), ``artifact-locations.*`` and
     ``se_output.*`` (#1186), ``auto_commit.*`` (#1181),
-    ``issue-conventions.*`` (#1188), ``fleet.*`` (#682) and ``auth.*`` (#1518)
-    sections belong to
+    ``issue-conventions.*`` (#1188), ``fleet.*`` (#682), ``auth.*`` (#1518)
+    and ``family.*`` (#877) sections belong to
     separate config waves and are explicitly allowed.
     """
     import json

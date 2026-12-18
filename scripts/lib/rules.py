@@ -10,6 +10,12 @@ from pathlib import Path
 from typing import Optional
 
 from .errors import SyncError
+from .family import (
+    FamilyError,
+    apply_family_provenance,
+    qualify_rule_name,
+    resolve_family_sources,
+)
 from .frontmatter import _split_frontmatter
 from .io import (
     _load_yaml_or_json,
@@ -372,26 +378,39 @@ class RuleSource:
     """One rule source of the layered collection (IC-5, #1349).
 
     ``layer`` is the authoritative layer label ("0-external", "1-generic",
-    "2-platform", "3-project") -- callers render ``rules/{layer}/{name}`` from
-    it instead of guessing from the path. ``content`` carries an already
-    resolved body (inline project rule text, dry-run overlay); ``read_text``
-    prefers it over ``path``.
+    "2-platform", "3-project", "family") -- callers render
+    ``rules/{layer}/{name}`` from it instead of guessing from the path.
+    ``content`` carries an already resolved body (inline project rule text,
+    dry-run overlay); ``read_text`` prefers it over ``path``. ``provenance``
+    marks a family canon rule (IC-3/IC-4, #877): ``read_text`` stamps the body
+    with :func:`apply_family_provenance` so every existing writer distributes
+    the provenance without a special path.
     """
 
     output_name: str
     layer: str
     path: Path | None
     content: str | None
+    provenance: str | None = None
 
     def read_text(self, encoding: str = "utf-8") -> str:
-        """Return ``content`` if set, else ``path.read_text(encoding)``."""
+        """Return ``content`` if set, else ``path.read_text(encoding)``.
+
+        A family source (``provenance`` set) returns the text stamped with
+        the ``family-source`` frontmatter field and the ``> Family-Source:``
+        header line (IC-4); every other source is returned unchanged.
+        """
         if self.content is not None:
-            return self.content
-        if self.path is None:
+            text = self.content
+        elif self.path is None:
             raise OSError(
                 f"rule source '{self.output_name}' has neither content nor path"
             )
-        return self.path.read_text(encoding=encoding)
+        else:
+            text = self.path.read_text(encoding=encoding)
+        if self.provenance is not None:
+            return apply_family_provenance(text, self.provenance)
+        return text
 
 
 def _project_rule_source_path(rule: ProjectRule, project_root: Path) -> Path | None:
@@ -404,17 +423,23 @@ def _project_rule_source_path(rule: ProjectRule, project_root: Path) -> Path | N
 
 def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
                          config: dict | None,
-                         project_root: Path) -> list[RuleSource]:
-    """Collect rule sources from 0-external, 1-generic, 2-platform and 3-project.
+                         project_root: Path,
+                         log: SyncLog | None = None) -> list[RuleSource]:
+    """Collect rule sources from 0-external, 1-generic, 2-platform, 3-project and family.
 
     Returns a list of :class:`RuleSource` in layer order. Later entries
     override earlier ones with the same output filename — platform rules
     override generic rules of the same name. The project layer is appended
-    after 2-platform, sorted by declaration name (F-14).
+    after 2-platform, sorted by declaration name (F-14); family canon rules
+    form the fifth slot after 3-project (#877, IC-3).
 
     ``project_root`` is required keyword-only (F-06): resolving a project-rule
     declaration needs the project tree, and a silent default would resolve
     source paths against the wrong root.
+
+    ``log`` is optional for backwards compatibility: without it, family
+    warnings/errors are collected in a local :class:`SyncLog` (fatal family
+    errors still raise ``SyncError``).
 
     Gated rules (config/rules-presets.yaml `rule-gates` section) are only
     collected when their requirement is satisfied. Fail-closed: config=None
@@ -431,6 +456,8 @@ def collect_rule_sources(agent_meta_root: Path, platforms: list[str], *,
     # 3-project: resolved declarations, sorted by name, appended last.
     if config is not None:
         _add_project_rule_sources(seen, config, project_root)
+        # family: pinned canon content channel, fifth slot after 3-project.
+        _add_family_rule_sources(seen, config, project_root, log)
 
     return list(seen.values())
 
@@ -511,6 +538,50 @@ def _add_project_rule_sources(
             path=_project_rule_source_path(rule, project_root),
             content=rule.content,
         )
+
+
+def _add_family_rule_sources(
+    seen: dict[str, RuleSource],
+    config: dict,
+    project_root: Path,
+    log: SyncLog | None,
+) -> None:
+    """Collect family canon rules as the fifth source slot (IC-3, #877).
+
+    Family rules are namespaced ``{family}-{file}`` and appended after
+    3-project. A name collision with a framework/project rule is an ERROR:
+    the existing source stays and the family entry is skipped
+    deterministically (no overwrite). A :class:`FamilyError` is logged and
+    re-raised as :class:`SyncError` (fail-closed). Without ``family:`` the
+    resolver is a no-op and no git/filesystem access happens.
+    """
+    effective_log = log if log is not None else SyncLog()
+    try:
+        sources = resolve_family_sources(config, project_root, effective_log)
+    except FamilyError as exc:
+        effective_log.error("family", str(exc))
+        raise SyncError(str(exc)) from exc
+    for source in sources:
+        for path in source.rules:
+            output_name = qualify_rule_name(source.family, path)
+            existing = seen.get(output_name)
+            if existing is not None:
+                existing_origin = (
+                    str(existing.path) if existing.path is not None
+                    else f"inline project rule {existing.output_name}"
+                )
+                effective_log.error(
+                    output_name,
+                    "family.rule-collision: "
+                    f"{output_name} from {path} collides with existing "
+                    f"{existing.layer} rule {existing_origin}; family rule "
+                    "skipped",
+                )
+                continue
+            seen[output_name] = RuleSource(
+                output_name=output_name, layer="family", path=path,
+                content=None, provenance=source.provenance,
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -1708,7 +1779,7 @@ def render_skill_channel_bodies(
     bodies: dict[str, str] = {}
     for source in collect_rule_sources(
             agent_meta_root, config.get("platforms", []), config=config,
-            project_root=project_root):
+            project_root=project_root, log=log):
         rule_stem = Path(source.output_name).stem
         opts = options.get(rule_stem, {})
         body = _render_one_skill_body(
@@ -1868,7 +1939,7 @@ def sync_embedded_rule_files(
 
     sources = collect_rule_sources(
         agent_meta_root, config.get("platforms", []), config=config,
-        project_root=project_root,
+        project_root=project_root, log=log,
     )
     if not sources:
         return
@@ -2016,6 +2087,7 @@ def _prepare_rules_sync(
     platforms = config.get("platforms", [])
     sources = collect_rule_sources(
         agent_meta_root, platforms, config=config, project_root=project_root,
+        log=log,
     )
     if not sources:
         return None

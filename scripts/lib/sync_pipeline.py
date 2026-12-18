@@ -1653,6 +1653,23 @@ def _sync_stage_per_provider(
         project_root, resolve_project_rules(config, project_root), log, args.dry_run,
     )
 
+    # Family content channel (#877, IC-6/IC-8): materialize the pinned canon's
+    # contract data right next to the project-owned rules. Without a
+    # `family:` key the resolver is a no-op (empty list, no filesystem/git
+    # access) and the renderer touches nothing; a broken declaration or
+    # contract aborts the sync instead of leaving partial output (fail-closed).
+    # `--check` runs the same code with args.dry_run=True, so a missing,
+    # divergent or stale materialization is recorded as drift (exit 1).
+    from lib.family import FamilyError, resolve_family_sources
+    from lib.family_contracts import render_family_contracts
+
+    try:
+        _family_sources = resolve_family_sources(config, project_root, log)
+        render_family_contracts(_family_sources, project_root, log, args.dry_run)
+    except FamilyError as exc:
+        log.error("family", str(exc))
+        raise SyncError(str(exc)) from exc
+
     for provider in providers:
         pc = provider_config[provider]
         if not is_provider_active(config, provider):

@@ -126,6 +126,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | PROPOSED — freigabepflichtig (Spec ist PROPOSED; keine User-Freigabe) | 2026-12-15 |
 | [plans/2026-12-17-memory-consolidation-1569-plan.md](plans/2026-12-17-memory-consolidation-1569-plan.md) | Memory-Konsolidierung für `agent-memory` (#1569) Implementation Plan | APPROVED (2026-12-17) · 6 Tasks | 2026-12-17 |
 | [plans/2026-12-17-model-catalog-hotload-1609-plan.md](plans/2026-12-17-model-catalog-hotload-1609-plan.md) | Model-Catalog Hot-Load (#1609) Implementation Plan | APPROVED (2026-12-17) | 2026-12-17 |
+| [plans/2026-12-17-family-layer-877-plan.md](plans/2026-12-17-family-layer-877-plan.md) | Familien-Layer als Inhaltskanal (#877) Implementation Plan | geplant | 2026-12-17 |
 
 ### 2026-09
 
@@ -296,6 +297,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-15-hermes-plugin-and-provider-spec.md](specs/2026-12-15-hermes-plugin-and-provider-spec.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung — Spec | PROPOSED — Freigabe durch den User steht aus (O19 Runtime-Gate) | 2026-12-15 |
 | [specs/2026-12-15-memory-consolidation-1569-spec.md](specs/2026-12-15-memory-consolidation-1569-spec.md) | Memory-Konsolidierung für `agent-memory` (#1569) — Spec | APPROVED (2026-12-17) · Rev. 2 (OQ-1…OQ-5 entschieden) | 2026-12-15 |
 | [specs/2026-12-17-model-catalog-hotload-1609-spec.md](specs/2026-12-17-model-catalog-hotload-1609-spec.md) | Model-Catalog Hot-Load (#1609) — Spec | APPROVED (2026-12-17) · Rev. 3 | 2026-12-17 |
+| [specs/2026-12-17-family-layer-877-spec.md](specs/2026-12-17-family-layer-877-spec.md) | Familien-Layer als Inhaltskanal (#877) — Spec | APPROVED (2026-12-17; O1–O9 bindend entschieden) | 2026-12-17 |
 
 ### 2026-09
 
@@ -426,7 +428,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (12)
+## adr (13)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -442,8 +444,9 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0010-model-range-tier-clamp.md](adr/0010-model-range-tier-clamp.md) | ADR 0010: `model_range` als Tier-Klemme — Projekt-Policy, Empfehlungstabelle, Klemmsemantik (P1–P5) | Accepted | 2026-12-14 |
 | [adr/0011-merge-policy.md](adr/0011-merge-policy.md) | ADR 0011: Konfigurierbare Merge-Policy — `manual` als gewünschte Autorität, Durchsetzung opt-in (#783) | Proposed | 2026-12-13 |
 | [adr/0012-project-roles.md](adr/0012-project-roles.md) | ADR 0012: Projektlokale Rollen — zweite Rollen-Quelle, Kollision als ERROR (#958) | Accepted | 2026-12-17 |
+| [adr/0012-family-content-channel.md](adr/0012-family-content-channel.md) | ADR 0012: Familien-Kanon als Inhaltskanal — Quelle statt Layer (#877) | Accepted | 2026-12-17 |
 
-## reviews (29)
+## reviews (31)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -475,8 +478,10 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/concept-review-merge-policy-783-2026-12-13.md](reviews/concept-review-merge-policy-783-2026-12-13.md) | Concept Review — Merge-Policy #783 (Spec `2026-12-13-merge-policy-783-spec.md`) | — | 2026-12-14 |
 | [reviews/concept-review-hermes-plugin-provider-2026-12-14.md](reviews/concept-review-hermes-plugin-provider-2026-12-14.md) | Concept Review — Hermes Plugin + Provider Target + Fleet (`2026-12-14-hermes-plugin-and-provider-concept.md`) | CHANGES_REQUESTED | 2026-12-14 |
 | [reviews/concept-review-complexity-tier-routing-2026-12-15.md](reviews/concept-review-complexity-tier-routing-2026-12-15.md) | Spec Review — Complexity Tier Routing (`2026-12-15-complexity-tier-routing-spec.md`) | APPROVE | 2026-12-15 |
+| [reviews/2026-12-17-family-layer-877-review.md](reviews/2026-12-17-family-layer-877-review.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`) | CHANGES_REQUESTED | 2026-12-17 |
+| [reviews/2026-12-17-family-layer-877-review-round2.md](reviews/2026-12-17-family-layer-877-review-round2.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) — Runde 2 (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`, Rev. 2) | APPROVED | 2026-12-17 |
 
-## guides (35)
+## guides (36)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -508,6 +513,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [guides/features/commands.md](guides/features/commands.md) | Commands — Slash Commands im agent-meta Layer-System | — | — |
 | [guides/features/consistency-check.md](guides/features/consistency-check.md) | Howto: Consistency-Check | — | — |
 | [guides/features/external-skills.md](guides/features/external-skills.md) | External Skills — Vollständige Anleitung | — | — |
+| [guides/features/family-canon.md](guides/features/family-canon.md) | Familien-Kanon als Inhaltskanal (`family:`) | — | 2026-12-17 |
 | [guides/features/hooks.md](guides/features/hooks.md) | Hooks — Shell-Hooks im agent-meta Layer-System | — | — |
 | [guides/features/lifecycle-triggers.md](guides/features/lifecycle-triggers.md) | Lifecycle Triggers — Agenten-Tasks bei Git-Events | — | — |
 | [guides/features/platform-config.md](guides/features/platform-config.md) | Platform Config Instantiation | — | — |
@@ -554,7 +560,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [concepts/2026-08-18-convention-profiles.md](concepts/2026-08-18-convention-profiles.md) | Konzept: Konfigurierbare Namens-/Versionierungs-Konventionen ("Convention Profiles") | Draft für Review-Stufe. Kein REQ-ID vergeben — Ideation-Phas… | 2026-08-18 |
-| [concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md](concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md) | Domain-Cluster und Familien-Layer (#877) — Concept | PROPOSED | 2026-12-14 |
+| [concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md](concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md) | Domain-Cluster und Familien-Layer (#877) — Concept (Rev. 2, RVW-FAM877-01..21 adressiert) | APPROVED (2026-12-17) | 2026-12-14 |
 | [concepts/2026-12-14-project-roles-958-concept.md](concepts/2026-12-14-project-roles-958-concept.md) | Projektlokale Rollen (#958) — Concept | PROPOSED | 2026-12-14 |
 | [concepts/2026-12-14-hermes-plugin-and-provider-concept.md](concepts/2026-12-14-hermes-plugin-and-provider-concept.md) | agent-meta Hermes-Plugin + Hermes-Provider-Ausbau inkl. Fleet-Anbindung — Concept | PROPOSED | 2026-12-14 |
 | [concepts/2026-12-15-complexity-tier-routing-concept.md](concepts/2026-12-15-complexity-tier-routing-concept.md) | Complexity-basiertes Tier-Routing mit Rollen-Tier-Floors, Free-Tier-Nutzung und direkter Modellwahl — Concept | PROPOSED | 2026-12-15 |

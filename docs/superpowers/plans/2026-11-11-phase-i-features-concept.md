@@ -34,7 +34,7 @@ Concepts (`W/docs/concepts/`):
 - Create: `web-best-practices-preset-679.md`
 - Create: `subagent-liveness-681.md` (klein, evtl. direkt S-Doku)
 - Create: `merge-policy-783.md`
-- Create: `domain-clusters-and-family-layer-820-877.md` (Entscheidung 7, XL)
+- Create: `2026-12-14-domain-clusters-and-family-layer-877-concept.md` (Entscheidung 7, XL; gemeinsames Concept für #820+#877)
 - Create: `config-overlay-local-832.md`
 - Create: `project-roles-958.md`
 - Create: `planner-parallel-phase-model-1004.md`
@@ -87,7 +87,7 @@ Ein Block = ein Doku-PR; Commits je Artefakt in der Reihenfolge Concept -> Spec 
 | I-958 | #958 | `docs/concepts/2026-12-14-project-roles-958-concept.md` | `<datum>-project-roles-spec.md` | User-Freigabe (I-N10) |
 | I-329 | #329 | `se-governance-layer-329-330.md` (gemeinsam, I-N1; im Doku-PR von #329, Entscheidung 56) | `<datum>-se-baseline-cr-spec.md` | User-Freigabe |
 | I-330 | #330 | gemeinsames Concept (siehe I-329) | `<datum>-se-metrics-spec.md` | User-Freigabe |
-| I-820-877 | #820 + #877 | `domain-clusters-and-family-layer-820-877.md` (Entscheidung 7) | `<datum>-domain-clusters-family-layer-spec.md` (Teile 820, 877) | User-Freigabe (I-N11) |
+| I-820-877 | #820 + #877 | `2026-12-14-domain-clusters-and-family-layer-877-concept.md` (Entscheidung 7) | `<datum>-domain-clusters-family-layer-spec.md` (Teile 820, 877) | User-Freigabe (I-N11) |
 | I-548 | #548 | kein Concept für den RFC (I-N4); Themenzerlegung P5 als Vorschlag | entfällt | User-Freigabe der Kandidatenliste |
 
 16 Blöcke für 17 Issues (#820 + #877 ein Block, Entscheidung 7). Gemeinsame Concepts (#329/#330, #676/#1106) liegen im Doku-PR des in »Gesamtreihenfolge« früheren Issues (Entscheidung 56).
@@ -171,11 +171,11 @@ Aufwandsklasse nach spec-plan-Gate (S/M/L/XL). Existenz-Aussagen "verifiziert" =
 - Aufwand: L.
 
 **#820 + #877 gemeinsam (XL, Entscheidung 7)**
-- Artefakte: nur Issues; kein Concept. #820 nennt 12 Fundstellen mit `glob("*.md")` (Tabelle im Issue); `git grep -c 'glob("\*\.md")' origin/main -- scripts` zeigt 29 Treffer in 17 Dateien (`config_audit.py` 4, `crossrefs.py` 3, `admin-server.py` 2, `consistency-check.py` 2, `lib/commands.py` 2, `rules.py` 2, `lib/frontmatter.py` 2, `standalone.py` 2, `se_cascade.py` 2, je 1: `context.py`, `recovery.py`, `bootstrap.py`, `context_budget.py`, `consistency/docs.py`, `consistency/frontmatter.py`, `consistency/commands.py`, `_migrations/2026-09-08-inject-auto-commit-block.py`). Abweichung zur Issue-Tabelle: mehr Stellen, einige nicht in `1-generic`-Kontext (Einzelprüfung im Concept). `hermes_export.py` im Grep nicht gelistet (anderes Muster, Prüfung offen).
+- Artefakte: Concept `docs/concepts/2026-12-14-domain-clusters-and-family-layer-877-concept.md` (Rev. 2, APPROVED 2026-12-17; gemeinsames Concept für #820+#877 per Entscheidung 7; O9-Plan-Zeilen nachgezogen); Specs: #820 `docs/specs/2026-12-13-domain-subfolders-820-spec.md` (APPROVED 2026-12-14), #877 `docs/specs/2026-12-17-family-layer-877-spec.md`. #820 nennt 12 Fundstellen mit `glob("*.md")` (Tabelle im Issue); `git grep -c 'glob("\*\.md")' origin/main -- scripts` zeigt 29 Treffer in 17 Dateien (`config_audit.py` 4, `crossrefs.py` 3, `admin-server.py` 2, `consistency-check.py` 2, `lib/commands.py` 2, `rules.py` 2, `lib/frontmatter.py` 2, `standalone.py` 2, `se_cascade.py` 2, je 1: `context.py`, `recovery.py`, `bootstrap.py`, `context_budget.py`, `consistency/docs.py`, `consistency/frontmatter.py`, `consistency/commands.py`, `_migrations/2026-09-08-inject-auto-commit-block.py`). Abweichung zur Issue-Tabelle: mehr Stellen, einige nicht in `1-generic`-Kontext (Einzelprüfung im Concept). `hermes_export.py` im Grep nicht gelistet (anderes Muster, Prüfung offen).
 - Reihenfolge: letzte große Position (XL), erst nach #832, #958, #1141-Schema (Phase D, nach #1181, Entscheidung 35); Layer-Modell (`2.5-subplatform`/`3.5-family` vs. `.meta-config family:`) ist Architekturentscheidung mit Wirkung auf Template-Discovery, Migration und Provider-Matrix.
 - Entscheidungen (beantwortet): 7 (ein gemeinsames Concept für #820+#877). I-N11 (Reihenfolge 820 vor 877, Name/Position der Familien-Schicht, Quelle und Offline-/Pinning-Verhalten, Eindeutigkeit von Rollennamen, `based-on:`-Regex, Migrationspfad) durch Spec mit User-Freigabe entschieden.
 - Abhängigkeiten: Phase C (`context.py`-Split 1086i, Config-Schema), #832, #958 (Active-Set). `docs/plans/2026-10-06-bugfix-wave-plan.md:449` setzt #877 NICHT voraus, sondern führt es als "möglicher Duplikat zu #820" (Triage-Tabelle, Empfehlung Zeile 452: Duplikat-Abgleich); durch Entscheidung 7 (Zusammenführung) erledigt.
-- Aufwand: XL; Concept in Teilen, Spec in zwei Teilen (820, 877), je Teil ein Commit.
+- Aufwand: XL; gemeinsames Concept (Rev. 2, APPROVED 2026-12-17), Spec in zwei Teilen (820, 877, je eigenes Dokument), je Teil ein Commit.
 
 ### Gruppe 4: Admin-UI, PR-Templates (896, 957)
 

@@ -2903,6 +2903,22 @@ def _run_common_tail(ctx: _SyncContext) -> None:
         )
         sys.exit(1)
 
+    # #877 AC-10/IC-8: family rule name collisions (a family rule skipped
+    # because its qualified output name is taken) must fail a normal sync too
+    # -- not only --check (which exits above via log.errors). Other [ERROR]
+    # lines stay report-only (#1155, D6); this is the explicit spec exception.
+    _family_collision_errors = [
+        entry for entry in log.errors
+        if "family.rule-collision" in entry
+    ]
+    if _family_collision_errors:
+        print(
+            f"  X  {len(_family_collision_errors)} family rule collision(s) "
+            f"recorded in {LOGFILE} — a family rule was skipped.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     if getattr(args, "fail_on_p0", False) and (log.p0 or log.errors):
         print(f"  X  {len(log.p0)} P0 finding(s), {len(log.errors)} error(s) "
               f"- failing (--fail-on-p0).", file=sys.stderr)

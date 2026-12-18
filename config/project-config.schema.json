@@ -4030,6 +4030,55 @@
           }
         }
       }
+    },
+    "family": {
+      "type": "object",
+      "description": "Pinned family-canon content channel (#877). Absent = channel off (byte-identical output).",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "canon",
+        "pinned_commit"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "canon": {
+          "type": "string",
+          "minLength": 1
+        },
+        "member": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checkout": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pinned_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "classes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "rules",
+              "snippets",
+              "contracts"
+            ]
+          },
+          "default": [
+            "rules",
+            "snippets",
+            "contracts"
+          ]
+        }
+      }
     }
   },
   "required": [
