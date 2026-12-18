@@ -103,6 +103,30 @@ def test_get_routing_model_reports_effective_fields_and_source(tmp_path: Path):
     assert source["format"] == "override"
     assert source["roles.tester.triggers"] == "default"
     assert payload["overrides"]["format"] == "compact"
+    # Effective top-level fields mirror the server-resolved override values.
+    assert payload["format"] == "compact"
+    assert payload["detail-file"] is True
+    assert payload["table-in-orchestrator"] == "auto"
+    assert source["detail-file"] == "default"
+    assert source["table-in-orchestrator"] == "default"
+
+
+def test_get_routing_model_returns_effective_default_top_fields(tmp_path: Path):
+    """The UI derives defaults from the model, not from JS fallback guesses."""
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    handler._route_get_routing_model()
+    payload = captured["payload"]
+    assert payload["format"] == "auto"
+    assert payload["detail-file"] is True
+    assert payload["table-in-orchestrator"] == "auto"
+    for field in ("format", "detail-file", "table-in-orchestrator"):
+        assert payload["source"][field] == "default"
+    dev = payload["roles"]["developer"]
+    assert isinstance(dev["addressability"], str) and dev["addressability"]
+    assert isinstance(dev["size_class"], str) and dev["size_class"]
+    assert payload["source"]["roles.developer.addressability"] == "default"
+    assert payload["source"]["roles.developer.size_class"] == "default"
 
 
 def test_get_routing_preview_has_bytes_token_proxy_and_lint(tmp_path: Path):
@@ -217,6 +241,36 @@ def test_ui_preview_is_debounced_and_accessible():
     assert 'a11yField(' in view
     assert "Bytes/4" in view or "bytes/4" in view
     assert "tagEditorField(" in view
+
+
+def test_ui_routing_derives_effective_values_from_server_model():
+    """#1593/270: no JS default guesses; source map only labels known kinds."""
+    view = _routing_view()
+    assert 'if (model.format === v)' in view
+    assert 'detailCb.checked = !!model["detail-file"]' in view
+    assert 'if (model["table-in-orchestrator"] === v)' in view
+    assert 'if (info.addressability === v)' in view
+    assert 'if (info.size_class === v)' in view
+    for guessed in (
+        'overrides.format || "auto"',
+        'overrides["table-in-orchestrator"] || "auto"',
+        'overrides["detail-file"] !== false',
+        'info.addressability || "keyword"',
+        'info.size_class || "M"',
+    ):
+        assert guessed not in view, f"guessed default remains: {guessed}"
+
+    # Source badges distinguish override/default and do not silently default.
+    assert 'kind === "override" ? "Override"' in view
+    assert ': kind === "default" ? "Default" : "Unknown"' in view
+    assert 'source[key] === "override" ? "Override" : "Default"' not in view
+
+    # Reset/save semantics remain: reset deletes override keys, save persists.
+    assert "delete overrides.format" in view
+    assert 'delete overrides["detail-file"]' in view
+    assert 'delete overrides["table-in-orchestrator"]' in view
+    assert "delete overrides.roles[name]" in view
+    assert 'saveProjectSection("routing-overrides", overrides, status)' in view
 
 
 # --------------------------------------------------------------------------- #
