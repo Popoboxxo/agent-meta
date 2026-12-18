@@ -158,7 +158,6 @@ def resolve_active_mcp_servers(
                    if v.get("enabled") and pid in registry]
     else:
         ordered = list(config.get("mcp-servers", []))
-    explicit: set[str] = set(ordered)
     active: list[str] = list(ordered)
 
     platform_dir = agent_meta_root / "rules" / "2-platform"
@@ -172,9 +171,6 @@ def resolve_active_mcp_servers(
                 continue
             if activation.get(server, {}).get("enabled") is False:
                 continue  # explicit disable beats the platform bundle (#1260)
-            if server in explicit:
-                # already in active list (should not happen, but guard anyway)
-                continue
             server_def = registry.get(server, {})
             if server_def.get("enabled-by-default", True):
                 active.append(server)

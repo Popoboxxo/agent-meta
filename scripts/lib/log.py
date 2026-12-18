@@ -9,7 +9,7 @@ from pathlib import Path
 class SyncLog:
     """Log collector for sync.py actions, warnings, errors, and info messages."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize an empty sync log with action, warning, error, and info lists."""
         self.actions: list[str] = []
         #: ``(tag, target)`` of every recorded action, unformatted (#1475).
@@ -33,7 +33,7 @@ class SyncLog:
         self.seen_collisions: set[tuple] = set()
         self.start_time = datetime.now()  # noqa: DTZ005
 
-    def action(self, tag: str, target: str, source: str):
+    def action(self, tag: str, target: str, source: str) -> None:
         """Record a sync action with tag, target, and source.
 
         Args:
@@ -44,7 +44,7 @@ class SyncLog:
         self.actions.append(f"[{tag:<8}]  {target:<50}  ({source})")
         self.action_targets.append((str(tag), str(target)))
 
-    def warn(self, message: str, p0: bool = False):
+    def warn(self, message: str, p0: bool = False) -> None:
         """Record a warning message, deduplicating repeated warnings.
 
         The same warning is emitted only once to keep the report readable.
@@ -62,11 +62,11 @@ class SyncLog:
             self.p0.append(message)
         print(f"  !  {message}", file=sys.stderr)
 
-    def warning(self, message: str, p0: bool = False):
+    def warning(self, message: str, p0: bool = False) -> None:
         """Alias for warn(). Record a warning message."""
         self.warn(message, p0=p0)
 
-    def error(self, target: str, message: str):
+    def error(self, target: str, message: str) -> None:
         """Record an error for a target with error message.
 
         Args:
@@ -77,7 +77,7 @@ class SyncLog:
         self.errors.append(line)
         print(f"  X  {target}: {message}", file=sys.stderr)
 
-    def skip(self, target: str, reason: str):
+    def skip(self, target: str, reason: str) -> None:
         """Record a skipped action.
 
         Args:
@@ -86,11 +86,11 @@ class SyncLog:
         """
         self.skipped.append(f"[SKIP]   {target:<50}  ({reason})")
 
-    def note_unchanged(self, target: str):
+    def note_unchanged(self, target: str) -> None:
         """Record a target whose content was already up to date (not a skip)."""
         self.unchanged.append(f"[SAME]   {target}")
 
-    def note(self, target: str, reason: str):
+    def note(self, target: str, reason: str) -> None:
         """Record an info-level note about a target.
 
         Renamed from `info()` (#574): the two-positional-argument signature
@@ -110,7 +110,7 @@ class SyncLog:
         if line not in self.infos:
             self.infos.append(line)
 
-    def debug(self, target: str, message: str):
+    def debug(self, target: str, message: str) -> None:
         """Record a debug message.
 
         Args:
@@ -119,7 +119,7 @@ class SyncLog:
         """
         self.debugs.append(f"[DEBUG]  {target:<50}  {message}")
 
-    def provider_header(self, provider: str):
+    def provider_header(self, provider: str) -> None:
         """Add a provider section header to the log.
 
         Args:
@@ -132,7 +132,7 @@ class SyncLog:
     def write(self, log_path: Path, config_path: str, source_version: str,
               mode: str, platforms: list[str], dry_run: bool,
               providers: list[str] | None = None,
-              speech_mode: str = "full"):
+              speech_mode: str = "full") -> None:
         """Write the collected log to a file and print to stdout.
 
         Args:

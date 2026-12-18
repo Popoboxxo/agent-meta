@@ -235,6 +235,18 @@ def _record_or_delegate_finding(
     })
 
 
+def _iter_children(directory: Path) -> list[Path]:
+    """Sorted entries of *directory*; an unreadable container yields none.
+
+    Mirrors ``_dir_is_fully_managed``'s OSError handling: a permission error on
+    one directory must never abort the whole drift scan with a traceback.
+    """
+    try:
+        return sorted(directory.iterdir())
+    except OSError:
+        return []
+
+
 def _dir_is_fully_managed(directory: Path) -> bool:
     """True when *directory* and its whole subtree are agent-meta-managed.
 
@@ -404,7 +416,7 @@ def scan_injection_drift(
                 # the drift report becomes its own drift finding on the next
                 # sync (found via the 2026-09-07 scenario simulation).
                 managed.add(DRIFT_FILENAME)
-            for child in sorted(dir_path.iterdir()):
+            for child in _iter_children(dir_path):
                 # ".agent-meta-managed" (rules.py) plus the per-caller
                 # ".agent-meta-managed-mcp" / "-tools" sidecar indexes
                 # (mcp.py / external_tools.py) are agent-meta's own
@@ -445,7 +457,7 @@ def scan_injection_drift(
         agents_dir_path = project_root / (pc.get("agents_dir") or ".claude/agents")
         if agents_dir_path.is_dir():
             managed = _read_managed_index(agents_dir_path)
-            for child in sorted(agents_dir_path.iterdir()):
+            for child in _iter_children(agents_dir_path):
                 if child.name == ".agent-meta-managed":
                     continue
                 if _is_sync_backup_name(child.name):
@@ -516,7 +528,7 @@ def scan_injection_drift(
                 # not a shared gitignore entry), not an external-tool
                 # injection or an agent-meta artifact.
                 known_names.add("scheduled_tasks.lock")
-                for child in sorted(infra_root.iterdir()):
+                for child in _iter_children(infra_root):
                     if child.name in known_names:
                         continue
                     if _is_sync_backup_name(child.name):

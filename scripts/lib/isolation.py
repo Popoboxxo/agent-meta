@@ -40,6 +40,9 @@ from .providers import load_provider_capabilities
 # subject to those schemas.
 _CLAUDE_STATE_FILE = ".claude/agent-meta-state.json"
 _OPENCODE_STATE_FILE = ".opencode/agent-meta-state.json"
+#: The one tier on which Spec A writes the v1 permission map (IC-7). Compared
+#: in several branches, so it lives in a single constant (ID 147).
+_TIER_PERMISSION = "permission"
 
 # Namespaced managed state (IC-09): the shared Opencode state file carries one
 # record per writer, updated with read-modify-write so no writer clobbers the
@@ -359,7 +362,11 @@ def sync_provider_isolation(
         # not a literal `if provider == "Name"` branch (issue #627) — a
         # provider without the key (e.g. Copilot, Mammouth) simply has no
         # isolation mechanism implemented yet.
-        mechanism = provider_config.get(provider, {}).get("isolation-mechanism")
+        provider_entry = (
+            provider_config.get(provider) if isinstance(provider_config, dict) else None
+        )
+        provider_entry = provider_entry if isinstance(provider_entry, dict) else {}
+        mechanism = provider_entry.get("isolation-mechanism")
         handler = _ISOLATION_MECHANISM_HANDLERS.get(mechanism)
         if mechanism is not None and handler is None:
             # A declared-but-unknown key is a config typo, not "no mechanism".
@@ -598,9 +605,12 @@ def _sync_claude_isolation(
     new_managed = list(dict.fromkeys(new_managed))
 
     existing = _read_json_safe(settings_path, log)
-    if existing is None and settings_path.exists():
-        return  # parse error — warning already emitted, skip to avoid data loss
-    existing = existing or {}
+    if existing is None:
+        if settings_path.exists():
+            return  # parse error — warning already emitted, skip to avoid data loss
+        existing = {}
+    elif not isinstance(existing, dict):
+        return  # non-object document — not ours to rewrite (data-loss guard)
 
     permissions = existing.setdefault("permissions", {})
     current_deny: list[str] = permissions.get("deny", [])
@@ -727,9 +737,12 @@ def _sync_opencode_isolation(
     edit_globs = list(dict.fromkeys(analysis_globs + full_deny_globs))
 
     existing = _read_json_safe(settings_path, log)
-    if existing is None and settings_path.exists():
-        return  # parse error — warning already emitted, skip to avoid data loss
-    existing = existing or {}
+    if existing is None:
+        if settings_path.exists():
+            return  # parse error — warning already emitted, skip to avoid data loss
+        existing = {}
+    elif not isinstance(existing, dict):
+        return  # non-object document — not ours to rewrite (data-loss guard)
 
     permission = existing.setdefault("permission", {})
     # Tolerate scalar permission families (D-C4): a scalar is normalised to a
@@ -758,7 +771,9 @@ def _sync_opencode_isolation(
     permission["edit"] = edit_perms
 
     settings_content = json.dumps(existing, indent=2, ensure_ascii=False) + "\n"
-    rel_settings = "opencode.json"
+    # The label follows the resolved owner document, never a provider literal
+    # (ID 141).
+    rel_settings = committed
 
     if not dry_run:
         settings_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1152,9 +1167,12 @@ def sync_runtime_gate(
         return
 
     existing = _read_json_safe(settings_path, log)
-    if existing is None and settings_path.exists():
-        return  # parse error — warning already emitted, skip to avoid data loss
-    existing = existing or {}
+    if existing is None:
+        if settings_path.exists():
+            return  # parse error — warning already emitted, skip to avoid data loss
+        existing = {}
+    elif not isinstance(existing, dict):
+        return  # non-object document — not ours to rewrite (data-loss guard)
 
     state = _read_state(state_path, _STATE_RUNTIME_GATE_KEY)
     gate_state = state.get(_RUNTIME_GATE_GLOB)
@@ -2019,8 +2037,8 @@ def _merge_v2_permission_triples(
         )
         return False
 
-    wanted = wanted_triples
-    wanted_set = set(wanted)
+    wanted_list = wanted_triples
+    wanted_set = set(wanted_list)
     file_changed = False
 
     # Rollback: exactly the recorded triples that are no longer wanted, located
@@ -2040,7 +2058,7 @@ def _merge_v2_permission_triples(
         if triple is not None
     }
     appended: set = set()
-    for triple in wanted:
+    for triple in wanted_list:
         if triple in present:
             # An identical entry is already there (ours from an earlier sync, or
             # a user's own) — never duplicate it and never move it.
@@ -2053,7 +2071,7 @@ def _merge_v2_permission_triples(
     recorded_set = set(recorded)
     new_triples = [
         triple
-        for triple in wanted
+        for triple in wanted_list
         if triple in appended or triple in recorded_set
     ]
     new_state = (
@@ -2442,11 +2460,17 @@ def reconcile_surface_gate(
             # The Spec-A writer shares the tier-``permission`` dispatch
             # condition (IC-7), and its merge reads this namespace; passing the
             # same record keeps the dry-run and the real run decision identical.
+            try:
+                state_rel = opencode_v2_config.opencode_state_path(
+                    Path(project_root), provider_config
+                ).relative_to(Path(project_root))
+            except ValueError:
+                state_rel = Path(_OPENCODE_STATE_FILE)
             da_state = _read_state(
-                safe_path(Path(project_root), _OPENCODE_STATE_FILE),
+                safe_path(Path(project_root), state_rel),
                 _STATE_DEFAULT_AGENT_KEY,
             )
-            merge_writes = tier == "permission"
+            merge_writes = tier == _TIER_PERMISSION
             if not _v2_entry_point_will_be_valid(
                 document, entry, da_state, merge_writes
             ):
@@ -2469,24 +2493,23 @@ def reconcile_surface_gate(
     # primary-role") would contradict the resolved configuration. No topology
     # information (``topology is None``) keeps the historic text: there the
     # missing role really is the cause.
-    if is_v2_surface and not entries:
-        if entry is None and tier != "permission":
-            if topology is not None and topology.effective != "primary":
-                log.warning(
-                    "opencode-v2 gate (permissions deny) NOT written for "
-                    f"provider '{provider}': the effective orchestrator "
-                    f"topology is '{topology.effective}' — no entry point is "
-                    "written and the deny would lock every agent; see "
-                    "orchestrator-topology.gate-inactive."
-                )
-            else:
-                log.warning(
-                    "opencode-v2 gate (permissions deny) NOT written for "
-                    f"provider '{provider}': no explicit and generated "
-                    "primary-role — the gate would lock every agent; declare "
-                    "primary-role in config/ai-providers.yaml and keep that "
-                    "role in the active set"
-                )
+    if is_v2_surface and not entries and entry is None and tier != _TIER_PERMISSION:
+        if topology is not None and topology.effective != "primary":
+            log.warning(
+                "opencode-v2 gate (permissions deny) NOT written for "
+                f"provider '{provider}': the effective orchestrator "
+                f"topology is '{topology.effective}' — no entry point is "
+                "written and the deny would lock every agent; see "
+                "orchestrator-topology.gate-inactive."
+            )
+        else:
+            log.warning(
+                "opencode-v2 gate (permissions deny) NOT written for "
+                f"provider '{provider}': no explicit and generated "
+                "primary-role — the gate would lock every agent; declare "
+                "primary-role in config/ai-providers.yaml and keep that "
+                "role in the active set"
+            )
 
     # POS-1/POS-2 (AC-34, §3.8.3): the entry point of a v2 document is owned by
     # the SAME merge as on v1, but Spec A only runs on the ``permission`` tier,
@@ -2494,7 +2517,7 @@ def reconcile_surface_gate(
     # above: when Spec A did not run and the position withholds the entry point,
     # take back a still-managed value and report a user-owned one — exactly once
     # per channel.
-    if is_v2_surface and entry is None and tier != "permission":
+    if is_v2_surface and entry is None and tier != _TIER_PERMISSION:
         _reconcile_v2_default_agent(
             project_root, config, provider, provider_config, active_set,
             topology, entry, log, dry_run,
@@ -2549,9 +2572,8 @@ def _build_gemini_toml_rule(
     priorities first), and private-path rules use 990+ because they must win
     over the analysis read-allow of their parent dir.
     """
-    # Escape the directory path for use as a TOML inline string and regex literal
-    # Dots must be escaped in regex; slashes are literal
-    pattern_dir = re.escape(directory).replace("/", "/")
+    # Regex-escape the directory path; slashes are literal.
+    pattern_dir = re.escape(directory)
 
     # Build the deny message — strip trailing slash for readability
     display_dir = directory.rstrip("/")
@@ -2560,13 +2582,19 @@ def _build_gemini_toml_rule(
     tools = _GEMINI_READ_WRITE_TOOLS if tool_names is None else tool_names
     priority = priority_base + priority_offset
 
+    args_pattern = f'"(?:file_path|path)":"[^"]*{pattern_dir}'
+    deny_message = (
+        f"Provider isolation: {display_dir} is managed by {provider_name} only."
+    )
     lines = [
         "[[rule]]",
         f"toolName = {json.dumps(tools)}",
-        f'argsPattern = \'"(?:file_path|path)":"[^"]*{pattern_dir}\'',
+        # json.dumps yields a valid TOML basic string: every quote/backslash of
+        # the path is escaped instead of breaking the document (ID 148 / L143).
+        f"argsPattern = {json.dumps(args_pattern)}",
         'decision = "deny"',
         f"priority = {priority}",
-        f'denyMessage = "Provider isolation: {display_dir} is managed by {provider_name} only."',
+        f"denyMessage = {json.dumps(deny_message)}",
     ]
     return "\n".join(lines)
 
@@ -2580,7 +2608,7 @@ def _sync_gemini_isolation(
     provider_config: dict,
     log: SyncLog,
     dry_run: bool,
-    provider: str,
+    _provider: str,  # dispatch-table signature; this writer needs no provider data
 ) -> None:
     """Generate .gemini/policies/provider-isolation.toml with one rule per path.
 
@@ -2643,7 +2671,7 @@ def _sync_continue_isolation(
     provider_config: dict,
     log: SyncLog,
     dry_run: bool,
-    provider: str,
+    _provider: str,  # dispatch-table signature; this writer needs no provider data
 ) -> None:
     """Generate .continue/rules/provider-isolation.md (soft guidance, no native hard block)."""
     target_path = safe_path(project_root, _CONTINUE_ISOLATION_FILE)

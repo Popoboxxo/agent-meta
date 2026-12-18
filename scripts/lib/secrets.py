@@ -17,7 +17,6 @@ _SECRET_PATTERNS = [
     (r'ghp_[a-zA-Z0-9]{36}', "GitHub personal access token"),
     (r'ghs_[a-zA-Z0-9]{36}', "GitHub server-to-server token"),
     (r'AKIA[0-9A-Z]{16}', "AWS access key ID"),
-    (r'[A-Za-z0-9+/]{40}(?:[A-Za-z0-9+/]{0,2}={0,2})', None),  # broad base64 — filtered below
     (r'anthropic-[a-zA-Z0-9\-_]{40,}', "Anthropic API key"),
     (r'(?i)api[_-]?key\s*[:=]\s*["\']?[a-zA-Z0-9_\-]{16,}', "Generic API key assignment"),
     (r'(?i)secret\s*[:=]\s*["\']?[a-zA-Z0-9_\-]{16,}', "Generic secret assignment"),
@@ -29,13 +28,10 @@ _SECRET_PATTERNS = [
     # forms (`Bearer ${VAR}` / `Bearer {{VAR}}`) are filtered by _is_safe, so
     # only a hard-coded token trips this.
     (r'Bearer\s+[^\s"\']{12,}', "Literal Bearer token"),
-    # InfluxDB-style long tokens: disabled like the broad base64 pattern
-    # above (#586) -- `[a-zA-Z0-9_\-]{80,}` also matches long hashes,
-    # minified/bundled code and random base64 blobs with a very high false
-    # positive rate. Re-enable with a narrower pattern (fixed length +
-    # mandatory `==` padding, restricted to an actual assignment context)
-    # if InfluxDB token detection is needed again.
-    (r'[a-zA-Z0-9_\-]{80,}={0,2}', None),
+    # Deliberately NOT detected (#586): broad base64 blobs and InfluxDB-style
+    # long tokens (`[a-zA-Z0-9_\-]{80,}`) also match long hashes, minified code
+    # and random blobs with a very high false-positive rate. Re-add only with a
+    # narrower pattern (fixed length + mandatory padding + assignment context).
 ]
 
 # Patterns that are clearly safe (variables, examples, placeholders)
@@ -60,13 +56,26 @@ def _is_safe(value: str) -> bool:
 
 
 def _load_project_patterns(config: dict) -> list[tuple[str, str]]:
-    """Load custom secret patterns from project.yaml security.secret-patterns."""
+    """Load custom secret patterns from project.yaml security.secret-patterns.
+
+    Malformed input never crashes the scan: a non-mapping ``security`` block,
+    a non-list pattern list, a non-mapping entry, a missing/non-string regex or
+    a regex that does not compile is skipped (issue #1593).
+    """
+    security = config.get("security") if isinstance(config, dict) else None
+    entries = security.get("secret-patterns") if isinstance(security, dict) else None
     patterns = []
-    for entry in config.get("security", {}).get("secret-patterns", []):
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict):
+            continue
         regex = entry.get("regex")
-        name = entry.get("name", "Custom pattern")
-        if regex:
-            patterns.append((regex, name))
+        if not isinstance(regex, str) or not regex:
+            continue
+        try:
+            re.compile(regex)
+        except re.error:
+            continue
+        patterns.append((regex, str(entry.get("name", "Custom pattern"))))
     return patterns
 
 
@@ -85,8 +94,6 @@ def scan_for_secrets(content: str, config: dict | None = None) -> list[str]:
 
     findings = []
     for pattern, label in all_patterns:
-        if label is None:
-            continue  # skip the broad base64 pattern — too noisy
         for match in re.finditer(pattern, content):
             value = match.group(0)
             if not _is_safe(value):
