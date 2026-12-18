@@ -44,10 +44,22 @@ RESOLVED_RELPATH = Path(".meta-config") / "artifact-locations.resolved.json"
 
 _SKIP_DIRS = frozenset({".git", "__pycache__", ".pytest_cache", ".venv", "node_modules"})
 
+#: Column width of the TARGET field in :func:`render_table` (header + rows).
+_TARGET_COL_WIDTH = 30
+
 
 # ---------------------------------------------------------------------------
 # Small shared helpers
 # ---------------------------------------------------------------------------
+def _utc_now_iso() -> str:
+    """Current UTC time as ``YYYY-MM-DDTHH:MM:SSZ`` (second resolution)."""
+    return (
+        datetime.now(timezone.utc)
+        .isoformat(timespec="seconds")
+        .replace("+00:00", "Z")
+    )
+
+
 def _pattern_matches(relpath: str, pattern: str) -> bool:
     """Match a project-relative path against a ``legacy[]``/``unmanaged[]`` pattern.
 
@@ -194,8 +206,10 @@ def render_table(report: dict) -> str:
     """Render one row per class (23) as a stable human-readable table."""
     classes: dict[str, dict] = report.get("classes", {})
     lines = [
-        f"Artifact locations (schema_version={report.get('schema_version')}, "
-        f"preset={report.get('preset') or 'default'})",
+        (
+            f"Artifact locations (schema_version={report.get('schema_version')}, "
+            f"preset={report.get('preset') or 'default'})"
+        ),
         "",
         "  CLASS                MODE      TARGET                          SOURCE                   EXISTS FILES",
         "  " + "-" * 100,
@@ -205,11 +219,11 @@ def render_table(report: dict) -> str:
         target = entry.get("path") or (
             "files: " + ", ".join(sorted(entry.get("files", {}).values()))
         )
-        if len(target) > 30:
-            target = target[:27] + "..."
+        if len(target) > _TARGET_COL_WIDTH:
+            target = target[: _TARGET_COL_WIDTH - 3] + "..."
         marker = "!" if entry.get("violations") else " "
         lines.append(
-            f"{marker} {name:<20} {entry.get('mode', ''):<8} {target:<30} "
+            f"{marker} {name:<20} {entry.get('mode', ''):<8} {target:<{_TARGET_COL_WIDTH}} "
             f"{entry.get('source', ''):<24} {str(entry.get('exists', False)):<6} "
             f"{entry.get('file_count', 0):>5}"
         )
@@ -277,7 +291,7 @@ def build_resolved_payload(config: dict, agent_meta_root: Path, project_root: Pa
         "legacy": list(matrix.legacy),
         "unmanaged": list(matrix.unmanaged),
         "baseline": {
-            "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "generated_at": _utc_now_iso(),
             "legacy_files": _legacy_inventory(project_root, matrix),
         },
     }

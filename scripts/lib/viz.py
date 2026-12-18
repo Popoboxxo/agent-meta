@@ -12,7 +12,11 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .frontmatter import collect_sources, extract_frontmatter_field
+from .frontmatter import (
+    collect_sources,
+    extract_frontmatter_field,
+    load_provider_tools_config,
+)
 from .io import SyncError, _load_yaml_or_json, write_checked
 from .log import SyncLog
 from .providers import load_providers_config, provider_hooks_supported
@@ -161,7 +165,7 @@ def _infer_tier(role: str, roles_cfg: dict) -> str:
     return "optional"
 
 
-def render_mermaid_mindmap(agents: dict, config: dict) -> str:
+def render_mermaid_mindmap(agents: dict) -> str:
     """Rendere Mermaid mindmap-Diagramm als Markdown."""
     lines = [
         "# Agenten-Übersicht",
@@ -223,7 +227,7 @@ def render_mermaid_mindmap(agents: dict, config: dict) -> str:
     return "\n".join(lines)
 
 
-def render_mermaid_graph_td(agents: dict, config: dict) -> str:
+def render_mermaid_graph_td(agents: dict) -> str:
     """Rendere Mermaid graph TD als Fallback."""
     lines = [
         "```mermaid",
@@ -257,7 +261,7 @@ def render_mermaid_graph_td(agents: dict, config: dict) -> str:
 
 def render_interactive_html(agents: dict, config: dict) -> str:
     """Rendere interaktives HTML mit eingebettetem Mermaid."""
-    mermaid_src = render_mermaid_graph_td(agents, config)
+    mermaid_src = render_mermaid_graph_td(agents)
     # Strip markdown code fences
     mermaid_code = mermaid_src.replace("```mermaid\n", "").replace("\n```", "")
 
@@ -511,7 +515,7 @@ def generate_viz(agent_meta_root: Path, project_root: Path, config: dict, log: S
 
     # 3. Mermaid-Markdown
     md_path = output_dir / "agent-mindmap.md"
-    mermaid_md = render_mermaid_mindmap(agents, config)
+    mermaid_md = render_mermaid_mindmap(agents)
     if not dry_run:
         write_checked(md_path, mermaid_md, log=log, rel_label="agent-mindmap.md")
     else:
@@ -1186,8 +1190,6 @@ def _get_terminal_tool(provider: str, agent_meta_root: Path | None = None,
     """
     if agent_meta_root is None:
         return None
-    from .frontmatter import load_provider_tools_config
-    from .providers import load_providers_config
     if config:
         from .providers import load_provider_capabilities
         from .surface_view import resolve_surface_view
