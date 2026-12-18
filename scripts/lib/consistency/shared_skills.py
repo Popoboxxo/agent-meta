@@ -114,7 +114,7 @@ def check_shared_skills_conflict(
         bodies: dict[str, dict[str, str]] = {}
         for provider in providers:
             caps = merged_caps(provider, provider_config, capabilities)
-            if reads_native_rules(caps) and provider_supports_skill_channel(provider, caps):
+            if reads_native_rules(caps) and provider_supports_skill_channel(caps):
                 # Native-rules ``channel: skill`` claimant: its bodies come from
                 # ``sync_rules``, which this renderer does not reproduce. Fail
                 # closed instead of excluding it from the comparison (§C1.2).

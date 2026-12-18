@@ -211,12 +211,10 @@ def test_unknown_provider_in_base_still_hard_fails(tmp_path, capsys):
 def test_explicit_blocklist_beats_annotation(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cfg, "_local_overlay_allowed_paths",
                         lambda schema_path=None: frozenset({"orchestrator", "hooks"}))
-    base = tmp_path / "project.yaml"
-    base.write_text("project: {name: demo}\n", encoding="utf-8")
     overlay_path = tmp_path / "project.yaml.local"
     for overlay in ({"orchestrator": {"mode": "strict"}}, {"hooks": {"x": {}}}):
         with pytest.raises(SystemExit) as exc:
-            _validate_local_overlay(overlay, base, overlay_path)
+            _validate_local_overlay(overlay, overlay_path)
         assert exc.value.code == 1
 
 
@@ -389,7 +387,6 @@ def test_schema_without_annotations_yields_empty_allowlist(tmp_path, monkeypatch
                         lambda schema_path=None: frozenset())
     with pytest.raises(SystemExit) as exc:
         _validate_local_overlay({"variables": {"A": 1}},
-                                tmp_path / "project.yaml",
                                 tmp_path / "project.yaml.local")
     assert exc.value.code == 1
 

@@ -42,7 +42,7 @@ from .providers import provider_has_capability
 # not done here.
 
 
-def provider_supports_skill_channel(provider: str, pc: dict) -> bool:
+def provider_supports_skill_channel(pc: dict) -> bool:
     """Whether channel: skill renders to <skills_dir>/<name>/SKILL.md for this provider."""
     if not provider_has_capability(pc, "native-skill-channel"):
         return False

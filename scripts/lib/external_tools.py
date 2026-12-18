@@ -262,7 +262,7 @@ def generate_external_tool_artifacts(
     skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
         agent_meta_root, config, provider, log,
     )
-    supports_skill_channel = provider_supports_skill_channel(provider, pc)
+    supports_skill_channel = provider_supports_skill_channel(pc)
     skills_dir_rel = pc.get("skills_dir")
     skills_target_dir = (
         (project_root / skills_dir_rel) if (skills_dir_rel and supports_skill_channel) else None
