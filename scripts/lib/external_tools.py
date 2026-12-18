@@ -405,13 +405,24 @@ def generate_external_tool_artifacts(
 # that while keeping both names importable from scripts.lib.external_tools
 # for existing callers (sync.py, admin-server.py, tests).
 
-def scan_injection_drift(*args, **kwargs):
+def scan_injection_drift(
+    agent_meta_root: Path,
+    project_root: Path,
+    config: dict,
+    provider_config: dict,
+) -> dict[str, list[dict]]:
     """Re-export of external_tools_drift.scan_injection_drift()."""
     from .external_tools_drift import scan_injection_drift as _impl
-    return _impl(*args, **kwargs)
+    return _impl(agent_meta_root, project_root, config, provider_config)
 
 
-def render_injection_drift_artifacts(*args, **kwargs):
+def render_injection_drift_artifacts(
+    findings_by_provider: dict[str, list[dict]],
+    project_root: Path,
+    provider_config: dict,
+    log: SyncLog,
+    dry_run: bool,
+) -> None:
     """Re-export of external_tools_drift.render_injection_drift_artifacts()."""
     from .external_tools_drift import render_injection_drift_artifacts as _impl
-    return _impl(*args, **kwargs)
+    _impl(findings_by_provider, project_root, provider_config, log, dry_run)

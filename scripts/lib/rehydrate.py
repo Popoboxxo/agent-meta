@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from lib.log import SyncLog
+from .log import SyncLog
 
 MODE = "rehydrate"
 
@@ -56,8 +56,8 @@ def rehydrate(project_root: Path, config: Optional[dict], log: SyncLog) -> int:
     Nothing is written. The store is the authoritative resume source; the
     legacy format is tolerated read-only by :mod:`lib.recovery`.
     """
-    from lib.checkpoint import CheckpointStore
-    from lib.recovery import (
+    from .checkpoint import CheckpointStore
+    from .recovery import (
         build_resume_context,
         find_resumable_session,
         render_resume_context,

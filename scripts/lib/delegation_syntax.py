@@ -1000,14 +1000,17 @@ class DelegationSyntaxEngine:
         payload = envelope.get("payload")
         is_batch = isinstance(payload, list)
         entries: list[Any] = payload if is_batch else [payload]
+
+        def _normalize_model_override(value: Any) -> Any:
+            """Apply the provider's model format to a non-empty string override."""
+            if isinstance(value, str) and value.strip():
+                return apply_model_format(value.strip(), provider_config, provider)
+            return value
+
         default_requested = (
             payload.get("model_override") if isinstance(payload, dict) else None
         )
-        requested = default_requested
-        if isinstance(requested, str) and requested.strip():
-            requested = apply_model_format(
-                requested.strip(), provider_config, provider
-            )
+        requested = _normalize_model_override(default_requested)
 
         effective: list[str] = []
         applied: list[bool] = []
@@ -1040,9 +1043,7 @@ class DelegationSyntaxEngine:
                         "type error: model_override must be a non-empty string"
                     )
                 else:
-                    model = apply_model_format(
-                        raw.strip(), provider_config, provider
-                    )
+                    model = _normalize_model_override(raw)
                     record["requested"] = model
                     source = pool.get(model)
                     if source is None:
@@ -1182,7 +1183,7 @@ class DelegationSyntaxEngine:
                         f"PAL: '{placeholder}' has no definition for provider "
                         f"'{provider}' — placeholder removed (check config/delegation-syntax.yaml)"
                     )
-            content = re.sub(pattern, lambda _m: replacement, content)  # noqa: B023
+            content = re.sub(pattern, lambda _m, _replacement=replacement: _replacement, content)
 
         # Remove any remaining {{PAL_*}} placeholders (no-ops for this provider)
         leftover = set(re.findall(r"\{\{(PAL_[A-Z_]+)\}\}", content))

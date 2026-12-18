@@ -23,14 +23,18 @@ def main(argv: list[str], stdin: str) -> int:
 
             with open(path, encoding="utf-8") as handle:
                 data = json.load(handle) or {}
-            value = str(data.get("variables", {}).get(key, ""))
+            variables = data.get("variables") or {}
+            raw = variables.get(key, "") if isinstance(variables, dict) else ""
+            value = "" if raw is None else str(raw)
         else:
             try:
                 import yaml
 
                 with open(path, encoding="utf-8") as handle:
                     data = yaml.safe_load(handle) or {}
-                value = str(data.get("variables", {}).get(key, ""))
+                variables = data.get("variables") or {}
+                raw = variables.get(key, "") if isinstance(variables, dict) else ""
+                value = "" if raw is None else str(raw)
             except Exception:
                 in_variables = False
                 with open(path, encoding="utf-8") as handle:
@@ -43,8 +47,9 @@ def main(argv: list[str], stdin: str) -> int:
                             if line and not line[0].isspace():
                                 break
                             stripped = line.strip()
-                            if stripped.startswith(key + ":"):
-                                candidate = stripped[len(key) + 1:].strip()
+                            head, sep, tail = stripped.partition(":")
+                            if sep and head.strip() == key:
+                                candidate = tail.strip()
                                 if (
                                     len(candidate) >= 2
                                     and candidate[0] in "\"'"

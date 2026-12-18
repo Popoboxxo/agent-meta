@@ -152,8 +152,6 @@ def _split_injected_footer_tail(footer: str) -> tuple[str, str]:
 
 def _normalize_static_sig(s: str) -> str:
     """Normalize a static-part signature: drop dates, collapse whitespace."""
-    import re
-
     s = re.sub(r"\d{4}-\d{2}-\d{2}", "", s)
     return re.sub(r"\s+", " ", s).strip()
 
@@ -2104,7 +2102,7 @@ def _update_continue_config_managed_block(
 
 
 def _extract_rule_compact_from_content(content: str, output_name: str, rel_source: str,
-                                        provider: str = "Claude", has_native_rules: bool = True) -> str:
+                                        provider: str, has_native_rules: bool = True) -> str:
     """Extract title + 1-sentence summary from already-substituted rule content.
 
     Reduces a 50-100 line rule to a single 3-line block:
@@ -2156,7 +2154,7 @@ _COMPACT_PLATFORM_RULES = {
         "keep": ("## Branch-Guard-Erweiterung für agent-meta", "## Warum"),
         "pointer": (
             "Details (Smart Context Regeneration, `--check`, `context-hashes.json`, "
-            "Provider-Context-Lifecycle): `.claude/skills/sync-interface/SKILL.md`."
+            "Provider-Context-Lifecycle): `<skills_dir>/sync-interface/SKILL.md`."
         ),
     },
     "architecture": {
@@ -2171,7 +2169,7 @@ _COMPACT_PLATFORM_RULES = {
         "pointer": (
             "Details (Naming-Konvention, Instruction-Bleed-Checkliste, "
             "Adding-New-Role/Placeholder, Change-Checklist): "
-            "`.claude/skills/conventions/SKILL.md`."
+            "`<skills_dir>/conventions/SKILL.md`."
         ),
     },
     "admin-ui": {
@@ -2179,7 +2177,7 @@ _COMPACT_PLATFORM_RULES = {
         "pointer": (
             "Details (Zwei Modi, Server-Lifecycle, Flags, Port-Matrix, "
             "Token-Persistenz, Diagnose-Folge, Known Issues, Troubleshooting): "
-            "`.claude/skills/admin-ui/SKILL.md`."
+            "`<skills_dir>/admin-ui/SKILL.md`."
         ),
     },
     "branch-guard": {
@@ -2414,6 +2412,8 @@ def build_gate_card(
             )
             continue
         sections.append(section)
+    if not sections:
+        return ""
     return "\n\n".join(sections) + "\n"
 
 
@@ -2692,8 +2692,10 @@ def _shared_topology_flags(
     from .providers import load_provider_capabilities
     from .topology import resolve_topology
 
-    orch_config = config.get("orchestrator", {}) or {}
-    provider_overrides = orch_config.get("provider-overrides", {}) or {}
+    orch_config = config.get("orchestrator")
+    orch_config = orch_config if isinstance(orch_config, dict) else {}
+    provider_overrides = orch_config.get("provider-overrides")
+    provider_overrides = provider_overrides if isinstance(provider_overrides, dict) else {}
     capabilities = load_provider_capabilities(agent_meta_root)
 
     states: set[tuple[str, bool]] = set()
@@ -2972,7 +2974,6 @@ def _build_managed_block(
     # the ORCH_MODE_* flags above (provider-override > project). Only the
     # DECLARED position is rendered; an unset key stays "" => all position flags
     # "false" (fail-closed, AC-18), never a derived provider value.
-    from .providers import load_provider_capabilities
     from .topology import resolve_topology, topology_explicit
 
     _topology_resolution = resolve_topology(

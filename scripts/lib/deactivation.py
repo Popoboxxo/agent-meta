@@ -242,10 +242,12 @@ def remove_provider_dir(
     log: SyncLog,
     dry_run: bool = False,
     config: dict | None = None,
-) -> bool:
+) -> bool | None:
     """Remove a provider's root directory.
 
-    Returns True on success, False if the directory didn't exist.
+    Returns True on success, False on an error (unsafe path, removal failed,
+    unknown provider root) and None when the directory did not exist -- so a
+    caller can tell "already gone" from "could not remove".
 
     #1020: before the root directory (and with it the agent-meta state file
     that records the managed keys) disappears, the runtime-gate keys this
@@ -279,7 +281,7 @@ def remove_provider_dir(
 
     if not target_dir.exists():
         log.note("deactivation", f"provider directory already removed: {provider_root}")
-        return False
+        return None
 
     if dry_run:
         log.note("deactivation", f"DRY-RUN: would remove '{provider_root}'")
@@ -377,9 +379,17 @@ def activate_providers(
             results[provider] = provider_result
             continue
 
+        def _mtime(path: Path) -> float:
+            # An unreadable archive must not abort activation for every other
+            # provider: sort it last instead of raising from the sort key.
+            try:
+                return path.stat().st_mtime
+            except OSError:
+                return float("-inf")
+
         backups = sorted(
             backup_dir.glob(f"{provider}_*.zip"),
-            key=lambda p: p.stat().st_mtime,
+            key=_mtime,
             reverse=True,
         )
 

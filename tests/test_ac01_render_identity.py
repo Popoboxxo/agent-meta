@@ -1681,6 +1681,24 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   re-pinned (``17986017..`` -> ``85a13248..``); ``slimming-golden`` and
   ``compact-golden`` unchanged.
 
+- PR #1622 (branch ``feat/1593-1594-rest-triage`` hook hardening): the hook
+  scripts and their hook libraries changed in commits on this branch
+  (``hooks/1-generic`` and release-gate render inputs), so **41 of 1274 hashes
+  moved; 0 added/removed** -- the Claude ``.claude/hooks`` renders (20: hook
+  scripts, ``lib/hook_common.sh``, ``lib/hook_*.py``, ``release-gates/*`` and
+  ``release-gates/.sha256-checksums``) and the Gemini ``.agents/hooks``
+  counterparts (21, including ``antigravity-json-adapter.sh``). No agent,
+  rule, command, ``AGENTS.md``, ``context-hashes.json`` or
+  ``generated-file-hashes.json`` key changed. The manifest was patched
+  **per entry** (41 single-line replacements, everything else untouched) from
+  the harness's own ``render_matrix_hashes`` output -- not via ``--write`` --
+  and every key was verified identical to the rendered bytes before writing.
+  Because ``hashes.json`` is the only ``ac01-baseline`` file, its AC-T4 digest
+  in ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree
+  (``_FIXTURE_TREES['ac01-baseline']`` re-pinned: ``b09e95cd..`` ->
+  ``29c171f2..``); ``slimming-golden`` and ``compact-golden`` unchanged.
+  ``AC01_EXCEPTIONS`` is NOT extended.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

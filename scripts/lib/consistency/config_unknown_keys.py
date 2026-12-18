@@ -62,13 +62,14 @@ def check_unknown_config_keys(
         return []
 
     known = _known_top_level_keys(agent_meta_root)
-    unknown = sorted(set(config) - known)
+    unknown = sorted(set(config) - known, key=str)
     if not unknown:
         return []
 
     candidates = sorted(known)
     findings: list[Finding] = []
-    for key in unknown:
+    for raw_key in unknown:
+        key = str(raw_key)
         suggestions = difflib.get_close_matches(key, candidates, n=1, cutoff=0.6)
         if suggestions:
             message = (

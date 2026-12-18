@@ -54,6 +54,11 @@ def normalize_protected_path(path):
     return normalized
 
 
+def _default_protected_paths():
+    """Framework defaults, normalized (the raw tuple carries a trailing '/')."""
+    return [p for p in (normalize_protected_path(v) for v in _DEFAULT_PROTECTED_PATHS) if p]
+
+
 def _dedupe_protected_paths(paths):
     seen = set()
     result = []
@@ -107,14 +112,14 @@ def effective_protected_paths(config_file, config):
     rc = raw if isinstance(raw, dict) else {}
     configured = rc.get("protected_paths", _UNSET)
     if configured is _UNSET:
-        base = list(_DEFAULT_PROTECTED_PATHS)
+        base = _default_protected_paths()
     elif not isinstance(configured, list):
         print(
             "REPO_CONTAINMENT: warning: repo_containment.protected_paths must be "
             "a list of strings; using defaults (fail-closed).",
             file=sys.stderr,
         )
-        base = list(_DEFAULT_PROTECTED_PATHS)
+        base = _default_protected_paths()
     else:
         normalized = [normalize_protected_path(value) for value in configured]
         if any(value is None for value in normalized):
@@ -123,11 +128,12 @@ def effective_protected_paths(config_file, config):
                 "contains an invalid path; using defaults (fail-closed).",
                 file=sys.stderr,
             )
-            base = list(_DEFAULT_PROTECTED_PATHS)
+            base = _default_protected_paths()
         else:
             base = normalized
-    paths = [normalize_protected_path(value) for value in base]
-    paths = [value for value in paths if value is not None]
+    # base is already normalized (defaults by the helper, a configured list
+    # in the branch above) -- no second pass (issue #1593).
+    paths = list(base)
     paths.extend(_gitmodules_paths(root))
     return _dedupe_protected_paths(paths)
 
@@ -210,7 +216,9 @@ def resolved_scratch_path(project_path, config_file):
                     + " to repo_containment.tmp-sink.path (fail-closed).",
                     file=sys.stderr,
                 )
-        except Exception as exc:
+        except (OSError, ValueError) as exc:
+            # open/json errors only; an unexpected error propagates to the
+            # caller, which keeps containment enabled (fail-closed).
             print(
                 "REPO_CONTAINMENT: warning: could not read " + data_file
                 + " (" + type(exc).__name__ + "); falling back to"
@@ -415,6 +423,11 @@ def main(argv: list[str], stdin: str) -> int:
         sink = sink_raw if isinstance(sink_raw, dict) else {}
         sink_enabled = sink.get("enabled", True)
         if not isinstance(sink_enabled, bool):
+            print(
+                "REPO_CONTAINMENT: warning: repo_containment.tmp-sink.enabled "
+                "must be true/false; using true (fail-closed).",
+                file=sys.stderr,
+            )
             sink_enabled = True
 
         path = sink.get("path", ".tmp")
@@ -424,7 +437,8 @@ def main(argv: list[str], stdin: str) -> int:
 
         emit(enabled, sink_enabled, path, rejected, protected)
         # T24 (D1): SCRATCH_PATH is the effective path after precedence; SINK_PATH
-        # above stays the raw project.yaml value so the parity suite keeps its pin.
+        # above is the canonical tmp-sink.path (invalid values already fell back
+        # to .tmp) so the parity suite keeps its pin.
         print("SCRATCH_PATH=%s" % resolved_scratch_path(path, config_file))
         if include_extra:
             emit_extra_roots(

@@ -89,10 +89,10 @@ def _dispatch_tool_findings(agent_meta_root: Path, capabilities: dict) -> list[F
 
     try:
         registry = load_providers_config(agent_meta_root)
+        tools_config = load_provider_tools_config(agent_meta_root)
     except (SyncError, OSError):
         return []
-    return check_dispatch_tool_contract(
-        registry, capabilities, load_provider_tools_config(agent_meta_root))
+    return check_dispatch_tool_contract(registry, capabilities, tools_config)
 
 
 def check_fanout_backend_contract(agent_meta_root: Path) -> list[Finding]:

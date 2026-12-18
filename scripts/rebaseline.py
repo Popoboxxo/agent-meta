@@ -10,7 +10,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any, List
+from typing import Any
 
 _SCRIPTS = Path(__file__).resolve().parent
 if str(_SCRIPTS) not in sys.path:
@@ -63,45 +63,36 @@ def _field(item: Any, name: str, default: Any = "") -> Any:
     return getattr(item, name, default)
 
 
-def _report_lines(result: Any, options: Any, root: Path) -> List[str]:
+def _report_lines(result: Any, options: Any, root: Path) -> list[str]:
     """Render the human-readable ASCII report of spec section C4."""
     mode = "check-only" if options.get("check_only") else "write"
     lines = [
-        "REBASELINE  root={}  base={}  mode={}".format(
-            root, options.get("base", ""), mode
-        )
+        f"REBASELINE  root={root}  base={options.get('base', '')}  mode={mode}"
     ]
     for warning in result.warnings or []:
-        lines.append("WARNING  {}".format(warning))
+        lines.append(f"WARNING  {warning}")
     for status in result.pre or []:
         lines.append(
-            "PRE  {}  {}  {}".format(
-                _field(status, "klass"), _field(status, "artifact"),
-                _field(status, "status"),
-            )
+            f"PRE  {_field(status, 'klass')}  {_field(status, 'artifact')}  "
+            f"{_field(status, 'status')}"
         )
     for index, step in enumerate(result.steps or [], start=1):
         lines.append(
-            "STEP  {} {}  wrote {}  gate={}".format(
-                index, _field(step, "name"), _field(step, "wrote"),
-                _field(step, "gate", "ok"),
-            )
+            f"STEP  {index} {_field(step, 'name')}  wrote {_field(step, 'wrote')}  "
+            f"gate={_field(step, 'gate', 'ok')}"
         )
     for status in result.post or []:
         post_status = _field(status, "status")
         lines.append(
-            "POST  {}  {}  {}".format(
-                _field(status, "klass"), _field(status, "artifact"),
-                "OFFEN" if post_status == "betroffen" else post_status,
-            )
+            f"POST  {_field(status, 'klass')}  {_field(status, 'artifact')}  "
+            f"{'OFFEN' if post_status == 'betroffen' else post_status}"
         )
     for residual in result.residual or []:
-        lines.append("RESIDUAL  {}".format(residual))
+        lines.append(f"RESIDUAL  {residual}")
     lines.append(
-        "RESULT  changed={} files  gate={}  verify={}  idempotent={}  log={}".format(
-            len(result.changed_files or []), result.gate, result.verify,
-            result.idempotency, result.log or "none",
-        )
+        f"RESULT  changed={len(result.changed_files or [])} files  gate={result.gate}  "
+        f"verify={result.verify}  idempotent={result.idempotency}  "
+        f"log={result.log or 'none'}"
     )
     return lines
 
@@ -120,7 +111,7 @@ def main(argv: Any = None) -> int:
     steps = names or list(base.STEP_ORDER)
     unknown = [name for name in steps if name not in base.STEP_FUNCS]
     if unknown:
-        print("ERROR: unknown step: {}".format(", ".join(unknown)), file=sys.stderr)
+        print(f"ERROR: unknown step: {', '.join(unknown)}", file=sys.stderr)
         return base.EXIT_USAGE
 
     options = {

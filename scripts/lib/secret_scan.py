@@ -346,7 +346,7 @@ def install_commit_hook(
         if not dry_run:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(body, encoding="utf-8")
-            os.chmod(target, 0o755)
+            _ensure_executable(target, dry_run)
         return "installed"
 
     if state == "ours":

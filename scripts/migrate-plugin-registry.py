@@ -27,14 +27,23 @@ def build_plugins_block(config: dict) -> dict:
             block[name] = {"enabled": True}
     elif isinstance(tools, dict):
         for name, val in tools.items():
-            block[name] = {"enabled": bool((val or {}).get("enabled", True))}
+            if isinstance(val, dict):
+                enabled = bool(val.get("enabled", True))
+            else:
+                # Non-dict values (bool/str/...) cannot carry an `enabled`
+                # flag; listing the tool means it is enabled.
+                enabled = True
+            block[name] = {"enabled": enabled}
     return block
 
 
 def migrate_file(path: Path) -> bool:
-    data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
+    text = path.read_text(encoding="utf-8")
+    data = yaml_safe_load(text) or {}
     if "mcp-servers" not in data and "external-tools" not in data:
         return False
+    # Keep a verbatim backup: yaml.safe_dump loses comments and formatting.
+    path.with_name(path.name + ".bak").write_text(text, encoding="utf-8")
     data["plugins"] = build_plugins_block(data)
     data.pop("mcp-servers", None)
     data.pop("external-tools", None)

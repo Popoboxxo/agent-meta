@@ -30,7 +30,6 @@ Dispatch is key-driven throughout — ``context_adapter*`` keys and the
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 from .report import Finding, Severity
 
@@ -97,8 +96,8 @@ def _severity_finding(check: str, file: str, message: str, suggestion: str) -> F
 
 def check_context_topology_consistency(
     root: Path,
-    config: dict = None,
-    provider_config: dict = None,
+    config: dict | None = None,
+    provider_config: dict | None = None,
 ) -> list[Finding]:
     """WARNING-only findings for the ``context_file`` topology configuration.
 

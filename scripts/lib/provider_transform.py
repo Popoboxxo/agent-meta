@@ -43,6 +43,7 @@ from .subagent_controls import (
 )
 from .tmp_paths import resolve_tmp_paths
 
+
 def _validate_tools_against_whitelist(
     tools: list, provider: str, agent_meta_root: Path, log: SyncLog, role: str,
 ) -> list:
@@ -61,7 +62,7 @@ def _validate_tools_against_whitelist(
 
     def matches(t: str, patterns: list) -> bool:
         return any(
-            w.endswith("*") and t.startswith(w[:-1]) or w == t
+            (w.endswith("*") and t.startswith(w[:-1])) or w == t
             for w in patterns
         )
 
@@ -740,9 +741,8 @@ def _apply_agent_transform(
         deny_edit = False
         edit_allow_paths: tuple[str, ...] = ()
         if _keeps_write_scope_lock(role, mode):
-            from . import isolation
+            from . import isolation, runtime_gate
             from . import providers as providers_lib
-            from . import runtime_gate
             from .consistency.orchestrator_strict import _resolve_effective_strict
 
             capabilities = provider_capabilities
@@ -1469,7 +1469,12 @@ def _transform_frontmatter_for_opencode(
     if "temperature" in template_fm:
         updates["temperature"] = template_fm["temperature"]
     elif temperature:
-        updates["temperature"] = float(temperature)
+        try:
+            updates["temperature"] = float(temperature)
+        except (TypeError, ValueError):
+            # A non-numeric configured value must not abort the whole sync;
+            # omit the field instead (the provider schema expects a number).
+            pass
 
     # Preserve max_tokens: template frontmatter takes precedence over role defaults
     if "max_tokens" in template_fm:

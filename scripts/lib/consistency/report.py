@@ -13,10 +13,10 @@ _ICON = {
     "WARNING": "!!" if not _UNICODE else "WRN",
     "INFO":    "--" if not _UNICODE else "INF",
 }
-_OK   = "[OK]"   if not _UNICODE else "[OK]"  # noqa: RUF034
-_FILE = ">>>" if not _UNICODE else ">>>"  # noqa: RUF034
-_PASS = "[PASS]" if not _UNICODE else "[PASS]"  # noqa: RUF034
-_FAIL = "[FAIL]" if not _UNICODE else "[FAIL]"  # noqa: RUF034
+_OK   = "[OK]"
+_FILE = ">>>"
+_PASS = "[PASS]"
+_FAIL = "[FAIL]"
 
 
 class Severity(str, Enum):

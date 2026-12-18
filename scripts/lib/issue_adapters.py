@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 import os
 import re
 import socket
@@ -268,6 +269,13 @@ def _check_api_paths(adapter_id: str, api: dict) -> None:
             raise IssueConfigError(
                 f"{ISSUE_ADAPTERS_CONFIG_YAML}: adapter '{adapter_id}' api.{op}.path "
                 f"{path!r} must start with '/'."
+            )
+        if "?" in path or "#" in path:
+            # H-3 covers the scheme/'//'/'..' forms; a query or fragment would
+            # smuggle a second request target past the placeholder whitelist.
+            raise IssueConfigError(
+                f"{ISSUE_ADAPTERS_CONFIG_YAML}: adapter '{adapter_id}' api.{op}.path "
+                f"{path!r} must not carry a query string or fragment ('?'/'#')."
             )
         for placeholder in _PATH_PLACEHOLDER.findall(path):
             if placeholder not in PATH_PLACEHOLDERS:
@@ -969,7 +977,9 @@ def retry_delay(retry_after: Optional[str]) -> float:
         seconds = float(text)
     except ValueError:
         seconds = _http_date_delay(text)
-    if seconds is None:
+    # NaN compares false against everything: min/max would pass it through and
+    # time.sleep(nan) raises instead of using the documented 1 s fallback.
+    if seconds is None or math.isnan(seconds):
         return RETRY_AFTER_DEFAULT_SECONDS
     return min(max(seconds, 0.0), RETRY_AFTER_CAP_SECONDS)
 
@@ -2088,17 +2098,17 @@ class ApplyResult:
     instead of an empty-name row.
     """
 
-    entries: tuple = ()
+    entries: tuple[ApplyEntry, ...] = ()
     failed: int = 0
     aborted: bool = False
     exit_code: int = 0
-    notes: tuple = ()
+    notes: tuple[str, ...] = ()
 
 
 def apply_labels(
     adapter: AdapterConfig,
     identity: RepositoryIdentity,
-    diff,
+    diff: list[DiffEntry] | None,
     *,
     transport,
     log=None,
@@ -2211,7 +2221,7 @@ def _transport_error_text(payload) -> str:
     return "transport error"
 
 
-def render_apply_table(result) -> list:
+def render_apply_table(result: ApplyResult) -> list[str]:
     """Stable result rows, one per entry plus one per global note (T21).
 
     Pure and deterministic: ``created type/bug`` for a success, ``failed

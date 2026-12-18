@@ -20,8 +20,9 @@ from pathlib import Path
 from .io import _load_yaml_or_json
 
 # Abstract tier names defined in role-defaults.yaml
-_KNOWN_TIERS = {"nano", "fast", "balanced", "powerful", "max", "ultra"}
 _TIER_SEQUENCE = ["nano", "fast", "balanced", "powerful", "max", "ultra"]
+# Derived from the single ladder above -- never a second tier list.
+_KNOWN_TIERS = set(_TIER_SEQUENCE)
 
 # Task size classes of the model_range policy (S/M/L/XL, canonical schema enum).
 MODEL_RANGE_SIZES: tuple[str, ...] = ("S", "M", "L", "XL")

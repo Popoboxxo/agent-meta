@@ -107,7 +107,10 @@ _read_gate_manifest() {
   local line stripped
   while IFS= read -r line || [ -n "$line" ]; do
     stripped="${line%%#*}"
-    stripped="$(printf '%s' "$stripped" | tr -d '[:space:]')"
+    # Trim leading/trailing whitespace only: a gate filename may contain
+    # spaces (issue #1593).
+    stripped="${stripped#"${stripped%%[![:space:]]*}"}"
+    stripped="${stripped%"${stripped##*[![:space:]]}"}"
     [ -n "$stripped" ] && printf '%s\n' "$stripped"
   done < "$f"
 }
@@ -120,7 +123,13 @@ ALLOWLIST=$(
 )
 
 _gate_is_allowed() {
-  printf '%s\n' "$ALLOWLIST" | grep -qxF "$1"
+  # Literal comparison, no child process and no option parsing per gate
+  # (issue #1593).
+  local allowed
+  while IFS= read -r allowed; do
+    [ "$allowed" = "$1" ] && return 0
+  done <<< "$ALLOWLIST"
+  return 1
 }
 
 CHECKSUM_MANIFEST=".sha256-checksums"
@@ -142,12 +151,20 @@ _file_sha256() {
 _stored_gate_hash() {
   # Print the checksum stored for gate filename $1 in the checksum manifest;
   # return non-zero when the manifest is missing or has no entry for $1.
-  local hash name
+  local line hash name
   [ -f "$GATES_DIR/$CHECKSUM_MANIFEST" ] || return 1
-  while read -r hash name _rest || [ -n "$hash" ]; do
-    case "$hash" in
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
       ''|'#'*) continue ;;  # blank line or comment
     esac
+    hash="${line%% *}"
+    name="${line#"$hash"}"
+    # sha256sum separates hash and name with two spaces (space + '*' in
+    # binary mode); keep the rest verbatim so a filename with spaces
+    # survives (issue #1593).
+    name="${name# }"
+    name="${name# }"
+    name="${name#\*}"
     if [ "$name" = "$1" ]; then
       printf '%s\n' "$hash"
       return 0
@@ -162,7 +179,7 @@ _checksum_remediation_hint() {
   # sync-managed gates are fixed by re-running sync.py, project-owned gates
   # by re-registering their checksum line.
   local gate_file="$1" mode="$2"
-  if _read_gate_manifest "$GATES_DIR/.agent-meta-managed" | grep -qxF "$gate_file"; then
+  if _read_gate_manifest "$GATES_DIR/.agent-meta-managed" | grep -qxF -- "$gate_file"; then
     printf '       Remediation: built-in gate "%s" — re-run sync.py in the project root; it redeploys built-in gates and regenerates %s. If the modification was NOT intentional, investigate how the file changed before re-deploying.\n' \
       "$gate_file" "$CHECKSUM_MANIFEST"
   elif [ "$mode" = "missing" ]; then

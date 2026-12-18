@@ -12,16 +12,20 @@
 # self-skip (disabled, or prerequisites missing). Exit non-zero = fail,
 # blocks the release.
 
-set -u
+set -uo pipefail
 
 PROJECT_ROOT="${PROJECT_ROOT:-$PWD}"
 cd "$PROJECT_ROOT" || exit 1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK_LIB_DIR="$(cd "$SCRIPT_DIR/../lib" && pwd)"
-source "$HOOK_LIB_DIR/hook_common.sh" 2>/dev/null || exit 0
-
 GATE_NAME="artifact-freshness"
+# A missing lib is a deployment problem: self-skip (gate contract), but say so
+# instead of exiting silently (issue #1594).
+source "$HOOK_LIB_DIR/hook_common.sh" 2>/dev/null || {
+  echo "[SKIP] $GATE_NAME: shared hook lib not found at $HOOK_LIB_DIR/hook_common.sh"
+  exit 0
+}
 
 # --- Enabled/disabled ---
 # Baked at sync-time by scripts/lib/hooks.py::sync_release_gates() from

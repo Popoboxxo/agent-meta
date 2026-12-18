@@ -371,10 +371,19 @@ def _surface_version_warnings(provider_config: dict) -> list[str]:
             mcp_config.get("surface-formats") if isinstance(mcp_config, dict) else None
         )
         if isinstance(surface_formats, dict) and surface_formats:
-            continue
+            if surface_version in surface_formats:
+                continue
+            detail = (
+                f"surface-version '{surface_version}' is not a key of "
+                "mcp-config.surface-formats"
+            )
+        else:
+            detail = (
+                f"surface-version '{surface_version}' is declared without an "
+                "mcp-config.surface-formats map"
+            )
         warnings.append(
-            f"provider '{provider}': surface-version '{surface_version}' is "
-            "declared without an mcp-config.surface-formats map — the declared "
+            f"provider '{provider}': {detail} — the declared "
             "surface stays unchanged; add surface-formats or use the default v1."
         )
     return warnings
@@ -1080,6 +1089,8 @@ def resolve_context_filename(context_file: str, provider: str, pc: dict | None =
     """
     if pc is None:
         pc = _framework_provider_entry(provider)
+    if not isinstance(pc, Mapping):
+        pc = {}
     adapter_file = pc.get("context_adapter_file")
     if (
         pc.get("context_adapter") is True

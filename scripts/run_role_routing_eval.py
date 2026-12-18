@@ -651,9 +651,16 @@ def _flatten_prices(data: Mapping) -> dict:
             if str(name).startswith("_") or not isinstance(price, Mapping):
                 continue
             if "input" in price and "output" in price:
+                try:
+                    input_per_mtok = float(price["input"])
+                    output_per_mtok = float(price["output"])
+                except (TypeError, ValueError):
+                    # Malformed overlay entry: skip instead of crashing the
+                    # estimate path with a traceback.
+                    continue
                 flat[str(name)] = {
-                    "input_per_mtok": float(price["input"]),
-                    "output_per_mtok": float(price["output"]),
+                    "input_per_mtok": input_per_mtok,
+                    "output_per_mtok": output_per_mtok,
                     "_url": url,
                 }
     return flat

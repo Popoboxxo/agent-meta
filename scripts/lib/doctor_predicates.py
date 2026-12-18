@@ -146,7 +146,11 @@ def _template_tools(agent_meta_root: Path, role: str) -> Optional[list]:
 
 
 def _roles_where(crit: dict, env: Env) -> list:
+    if not isinstance(crit, dict) or len(crit) != 1:
+        return []
     (mode, wanted), = crit.items()
+    if not isinstance(wanted, (list, tuple, set)):
+        return []
     roles = []
     for role in sorted(env.active_set.roles):
         tools = _template_tools(env.agent_meta_root, role)

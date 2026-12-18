@@ -88,7 +88,11 @@ def _selection_findings(provider: str, entry: Mapping, config: Mapping,
     if name is None:
         return []
     body = declared_surface_profiles(entry).get(name)
-    options = config.get("provider-options", {}).get(provider, {})
+    provider_options = config.get("provider-options")
+    provider_options = (
+        provider_options if isinstance(provider_options, Mapping) else {}
+    )
+    options = provider_options.get(provider, {})
     if not isinstance(body, Mapping) or not isinstance(options, Mapping):
         return []
     findings: list[Finding] = []

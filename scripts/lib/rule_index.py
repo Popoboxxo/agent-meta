@@ -253,7 +253,13 @@ def cleanup_retired_managed_dir(
             continue
         cleanup_stale_managed_files(target_dir, project_root, managed, set(), log, dry_run, reason)
         log.action("DELETE", _relative_posix(index_path, project_root), reason)
-        if not dry_run:
+        if dry_run:
+            # #1475: model the index removal for a measuring caller, like
+            # cleanup_stale_managed_files does for the managed rule files.
+            from .io import record_pending_removal  # cycle: io imports this module
+
+            record_pending_removal(index_path)
+        else:
             try:
                 index_path.unlink()
             except OSError as exc:

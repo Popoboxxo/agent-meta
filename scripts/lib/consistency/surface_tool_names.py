@@ -93,7 +93,11 @@ def _file_findings(provider: str, entry: Mapping, project_root: Path) -> list[Fi
         return []
     findings: list[Finding] = []
     for path in _iter_agents(project_root / agents_dir, str(entry.get("agent_ext", ".md"))):
-        rel = path.relative_to(project_root).as_posix()
+        try:
+            rel = path.relative_to(project_root).as_posix()
+        except ValueError:
+            # agents_dir may be absolute; never crash the check on it.
+            rel = path.as_posix()
         _kept, dropped = apply_tool_allowlist(_rendered_tools(path), allowlist)
         for name in dropped:
             findings.append(Finding(

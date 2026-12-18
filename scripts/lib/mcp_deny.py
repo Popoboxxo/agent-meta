@@ -71,8 +71,8 @@ def _load_json_object(path: Path) -> dict | None:
     """Return a dict for an existing parseable JSON(C) file, else ``None``.
 
     An absent file yields ``{}`` (the caller may create it); ``None`` means
-    the file exists but is not a JSON(C) object (the caller must skip the
-    write to avoid data loss).
+    the file exists but is unreadable or not a JSON(C) object (the caller
+    must skip the write to avoid data loss).
     """
     if not path.exists():
         return {}
@@ -263,7 +263,15 @@ def sync_mcp_deny(
         if isinstance(entry, str)
     ]
 
-    permissions = existing.setdefault("permissions", {})
+    permissions = existing.get("permissions")
+    if permissions is None:
+        permissions = {}
+        existing["permissions"] = permissions
+    elif not isinstance(permissions, dict):
+        log.warning(
+            "mcp-deny: settings permissions is not an object — skipping to avoid data loss",
+        )
+        return
     current_deny = permissions.get("deny", [])
     if not isinstance(current_deny, list):
         current_deny = []

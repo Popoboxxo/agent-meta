@@ -152,7 +152,7 @@ def _allowlist_mode(argv: list[str]) -> int:
     if len(argv) != 1:
         return 1
     try:
-        with open(argv[0]) as handle:
+        with open(argv[0], encoding='utf-8') as handle:
             data = json.load(handle)
         print(data.get('mode', 'off'))
     except Exception:
@@ -164,7 +164,7 @@ def _allowlist_eligible(argv: list[str]) -> int:
     if len(argv) != 2:
         return 1
     try:
-        with open(argv[0]) as handle:
+        with open(argv[0], encoding='utf-8') as handle:
             data = json.load(handle)
         print('1' if argv[1] in data.get('eligible_roles', []) else '0')
     except Exception:
@@ -176,7 +176,7 @@ def _allowlist_grant(argv: list[str]) -> int:
     if len(argv) != 2:
         return 1
     try:
-        with open(argv[0]) as handle:
+        with open(argv[0], encoding='utf-8') as handle:
             data = json.load(handle)
         print('1' if argv[1] in data.get('authority_overrides', {}) else '0')
     except Exception:
@@ -233,7 +233,7 @@ def _strict(argv: list[str]) -> int:
     try:
         import yaml
 
-        with open(config_file) as handle:
+        with open(config_file, encoding='utf-8-sig') as handle:
             config = yaml.safe_load(handle) or {}
         orchestrator = config.get('orchestrator', {})  # runtime-reader:orchestrator
         mode = _resolve_mode(orchestrator, provider)

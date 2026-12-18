@@ -47,10 +47,9 @@ _ROUTING_TOOL_DESCRIPTION = (
 
 # Known serialization formats, keyed exactly like the existing
 # handoff_format mechanism key in config/provider-capabilities.yaml
-# ("json" | "yaml_text_block"). Adding a format = one key here + a branch in
-# render_routing_tool_definition() + config change — never a provider-name
-# branch (provider-agnostic policy).
-_TOOL_FORMAT_KEYS = frozenset({"json", "yaml_text_block"})
+# ("json" | "yaml_text_block"). The dispatch table below is the single
+# declaration: adding a format = one renderer entry + config change — never a
+# provider-name branch (provider-agnostic policy).
 
 
 def _resolve_role_set(
@@ -470,12 +469,12 @@ def _routing_name_only_entries(name_index: list[dict]) -> list[dict]:
     ]
 
 
-def _guard_routing_keyword(target: str, keyword: str) -> None:
-    """Fail closed on a keyword the compact line format cannot represent."""
+def _guard_routing_keyword(target: str, keyword: str, kind: str = "keyword") -> None:
+    """Fail closed on a field the compact line format cannot represent."""
     for separator in _ROUTING_LINE_FIELD_SEPARATORS:
         if separator in keyword:
             raise SyncError(
-                f"compact routing line: {target} keyword {keyword!r} contains "
+                f"compact routing line: {target} {kind} {keyword!r} contains "
                 "a line separator (';' or '|')"
             )
 
@@ -499,8 +498,8 @@ def render_routing_lines(
     Returns "" when there is nothing to render.
 
     Raises:
-        SyncError: when a keyword contains ``;`` or ``|`` (the message names the
-            role / pipeline and the offending keyword — AC-31).
+        SyncError: when a keyword or selected example contains ``;`` or ``|``
+            (the message names the role / pipeline and the offending value — AC-31).
     """
     from .intent_routing import render_routing_name_index_line
 
@@ -511,12 +510,15 @@ def render_routing_lines(
         keywords = [str(keyword) for keyword in (rule.get("keywords") or [])]
         for keyword in keywords:
             _guard_routing_keyword(f"role '{agent}'", keyword)
+        examples = select_routing_examples(rule)
+        for example in examples:
+            _guard_routing_keyword(f"role '{agent}'", example, kind="example")
         lines.append(
             "|".join([
                 agent,
                 _routing_line_flags(rule, name_only_agents),
                 ";".join(keywords),
-                "/".join(select_routing_examples(rule)),
+                "/".join(examples),
             ])
         )
     for pipeline in sorted(pipelines, key=lambda entry: str(entry.get("pipeline", ""))):
@@ -565,6 +567,36 @@ def _render_compact_routing(
     return fmt == "compact"
 
 
+def _render_json_tool_definition(payload: dict) -> str:
+    # Compact separators (G7, #1161): pure token cost for the model, the
+    # data is identical; the block becomes one long line.
+    # Limit: one ~31-40 KB line; line-wise file readers may truncate it
+    # (system prompt unaffected); json.loads consumers fine.
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
+def _render_yaml_tool_definition(payload: dict) -> str:
+    if _yaml is None:
+        raise ValueError(
+            "tool_format 'yaml_text_block' requires PyYAML "
+            "(pip install pyyaml)"
+        )
+    return _yaml.safe_dump(
+        payload,
+        allow_unicode=True,
+        sort_keys=False,
+        default_flow_style=False,
+        width=100,
+    )
+
+
+_TOOL_FORMAT_RENDERERS = {
+    "json": _render_json_tool_definition,
+    "yaml_text_block": _render_yaml_tool_definition,
+}
+_TOOL_FORMAT_KEYS = frozenset(_TOOL_FORMAT_RENDERERS)
+
+
 def render_routing_tool_definition(
     definition: dict, tool_format: str, *, roster_in_harness: bool = False
 ) -> str:
@@ -600,30 +632,13 @@ def render_routing_tool_definition(
                 if key != "name_index"
             },
         }
-    if tool_format == "json":
-        # Compact separators (G7, #1161): pure token cost for the model, the
-        # data is identical; the block becomes one long line.
-        # Limit: one ~31-40 KB line; line-wise file readers may truncate it (system prompt unaffected); json.loads consumers fine.
-        return json.dumps(
-            payload, ensure_ascii=False, separators=(",", ":")
-        ) + "\n"
-    if tool_format == "yaml_text_block":
-        if _yaml is None:
-            raise ValueError(
-                "tool_format 'yaml_text_block' requires PyYAML "
-                "(pip install pyyaml)"
-            )
-        return _yaml.safe_dump(
-            payload,
-            allow_unicode=True,
-            sort_keys=False,
-            default_flow_style=False,
-            width=100,
+    renderer = _TOOL_FORMAT_RENDERERS.get(tool_format)
+    if renderer is None:
+        raise ValueError(
+            f"Unknown routing tool format '{tool_format}' — known formats: "
+            f"{', '.join(sorted(_TOOL_FORMAT_KEYS))}"
         )
-    raise ValueError(
-        f"Unknown routing tool format '{tool_format}' — known formats: "
-        f"{', '.join(sorted(_TOOL_FORMAT_KEYS))}"
-    )
+    return renderer(payload)
 
 
 def build_routing_tool_definitions_for_providers(

@@ -175,7 +175,7 @@ _PUSH_RE="p${_Q}u${_Q}s${_Q}h|[\$]'|[Aa]${_Q}[Ll]${_Q}[Ii]${_Q}[Aa]${_Q}[Ss]"
 # Walk up the directory tree until a config is found.
 CONFIG_FILE=""
 DIR="$PWD"
-for _ in 1 2 3 4 5 6; do
+while :; do
   if [ -f "$DIR/.meta-config/project.yaml" ]; then
     CONFIG_FILE="$DIR/.meta-config/project.yaml"
     break
@@ -321,11 +321,14 @@ fi
 # either the commit or the configured TEST_CMD invalidates the cache.
 # The reporter reads the file and applies the key rule (hook_dod_push_policy
 # cache_matches); this shell only resolves the paths.
-GIT_DIR=$(git rev-parse --git-dir 2>/dev/null || echo "")
+# The path variable is NOT named GIT_DIR: assigning git's own environment
+# variable would overwrite an inherited, exported GIT_DIR for every later git
+# call in this hook (issue #1594).
+GIT_DIR_PATH=$(git rev-parse --git-dir 2>/dev/null || echo "")
 HEAD_SHA=$(git rev-parse HEAD 2>/dev/null || echo "")
 CACHE_FILE=""
-if [ -n "$GIT_DIR" ] && [ -n "$HEAD_SHA" ]; then
-  CACHE_FILE="$GIT_DIR/agent-meta-dod-push-check-cache"
+if [ -n "$GIT_DIR_PATH" ] && [ -n "$HEAD_SHA" ]; then
+  CACHE_FILE="$GIT_DIR_PATH/agent-meta-dod-push-check-cache"
 fi
 
 # --- Timeout (issue #594) ------------------------------------------------

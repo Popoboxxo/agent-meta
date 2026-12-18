@@ -565,7 +565,7 @@ def _runtime_reader_keys(env: Env) -> set:
                 key = entry.get("key") if isinstance(entry, dict) else None
                 if isinstance(key, str) and key:
                     keys.add(key)
-        except Exception:
+        except Exception:  # noqa: BLE001 -- fail-soft: a broken registry never crashes the doctor
             keys = set()
         env.shared["runtime_reader_keys"] = keys
     return env.shared["runtime_reader_keys"]

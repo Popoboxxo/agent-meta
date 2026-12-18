@@ -40,7 +40,7 @@ equality and rendered bytes are compared.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Mapping
+from typing import TYPE_CHECKING, Mapping
 
 from ..log import SyncLog
 from ..providers import load_provider_capabilities
@@ -49,6 +49,9 @@ from ..rules import render_skill_channel_bodies
 from ..shared_skills import resolve_skills_targets, shared_skills_dirs
 from ..skill_channel import provider_supports_skill_channel
 from .report import Finding, Severity
+
+if TYPE_CHECKING:
+    from ..active_set import ActiveSet
 
 #: Stable finding label (spec IC-7); CI greps for it. Renaming needs a
 #: deprecation window.
@@ -66,7 +69,7 @@ def check_shared_skills_conflict(
     provider_config: dict,
     config: dict,
     variables: dict | None,
-    active_set,
+    active_set: ActiveSet | None,
     *,
     project_root: Path | None = None,
 ) -> list[Finding]:
@@ -149,7 +152,7 @@ def _render_or_skip_unreadable(
     provider: str,
     provider_config: dict,
     variables: dict | None,
-    active_set,
+    active_set: ActiveSet | None,
     *,
     project_root: Path | None = None,
 ) -> dict[str, str] | None:

@@ -26,8 +26,9 @@ from pathlib import Path
 
 from .doctor_formats import TomlUnsupported, toml_loads_and_error
 
-# tomllib (3.11+) -> tomli -> builtin subset parser; tomli is a tests-only dep (#1154).
-_toml_loads, _TomlDecodeError = toml_loads_and_error()
+from .consistency.report import Finding, Severity
+from .frontmatter import split_frontmatter
+from .io import strip_jsonc_comments, yaml_safe_load
 
 try:
     import yaml as _yaml
@@ -36,9 +37,8 @@ try:
 except ImportError:  # pragma: no cover - optional dependency
     _YAML_AVAILABLE = False
 
-from .consistency.report import Finding, Severity
-from .frontmatter import split_frontmatter
-from .io import strip_jsonc_comments, yaml_safe_load
+# tomllib (3.11+) -> tomli -> builtin subset parser; tomli is a tests-only dep (#1154).
+_toml_loads, _TomlDecodeError = toml_loads_and_error()
 
 #: Finding check name. Matches the sync-log line ``artifact-contract: <message>``
 #: (spec §5) and the AC-13 ``artifact-contract`` error label.
@@ -467,7 +467,9 @@ def _validate_opencode_v2(doc: dict, path: str) -> list[Finding]:
                 )
             )
         else:
-            if not isinstance(mcp["servers"], dict):
+            servers = mcp["servers"]
+            servers_is_dict = isinstance(servers, dict)
+            if not servers_is_dict:
                 findings.append(
                     _finding(path, "opencode-json-v2 'mcp.servers' must be an object")
                 )
@@ -481,8 +483,8 @@ def _validate_opencode_v2(doc: dict, path: str) -> list[Finding]:
                     )
                 )
 
-            if isinstance(mcp["servers"], dict):
-                findings += _validate_v2_servers(mcp["servers"], path)
+            if servers_is_dict:
+                findings += _validate_v2_servers(servers, path)
 
     return findings
 

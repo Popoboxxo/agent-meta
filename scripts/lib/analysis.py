@@ -70,7 +70,7 @@ class FileAffinityAnalyzer:
                 imports.append(node.module)
         return imports
 
-    def _resolve_import(self, import_name: str, relative_to: Path) -> str | None:
+    def _resolve_import(self, import_name: str) -> str | None:
         """Try to resolve an import name to a project-relative file path.
 
         Returns the relative path string if found within the project, else None.
@@ -112,7 +112,7 @@ class FileAffinityAnalyzer:
             imports = self._extract_imports(abs_path)
             deps: list[str] = []
             for imp in imports:
-                resolved = self._resolve_import(imp, abs_path)
+                resolved = self._resolve_import(imp)
                 if resolved and resolved in file_set and resolved != rel_path_str:  # noqa: SIM102
                     if resolved not in deps:
                         deps.append(resolved)

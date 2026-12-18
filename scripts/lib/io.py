@@ -36,6 +36,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .errors import SyncConfigError, SyncError
 from .yaml_cache import (  # noqa: F401 - re-exported for existing callers
@@ -59,6 +60,9 @@ from .yaml_cache import (  # noqa: F401 - re-exported for existing callers
     load_yaml_file,
     yaml_safe_load,
 )
+
+if TYPE_CHECKING:
+    from .log import SyncLog
 
 __all__ = [
     # Domain errors (defined in lib.errors, re-exported here).
@@ -353,7 +357,7 @@ def load_json_file(
     *,
     on_error: str = "raise",
     default: "dict | list | _DefaultT | None" = None,
-    log: "SyncLog | None" = None,  # noqa: F821
+    log: SyncLog | None = None,
 ) -> "dict | list | _DefaultT | None":
     """Load a single known-path JSON file (Issue #479).
 
@@ -472,7 +476,7 @@ def strip_trailing_commas(text: str) -> str:
     return "".join(out)
 
 
-def read_json_lenient(path: Path) -> dict | None:
+def read_json_lenient(path: Path) -> dict | list | str | int | float | bool | None:
     """Read a JSON file, tolerating JSONC-style // comments, trailing commas and a BOM.
 
     Settings files like opencode.json(c) are JSONC: full-line and inline
@@ -582,6 +586,27 @@ def write_atomic(path: Path, content: str, mode: str = "w", *, private: bool = F
         raise
 
 
+def _str_presenter(dumper, value):
+    """Force block-literal style for multi-line strings (issue #717)."""
+    style = "|" if "\n" in value else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
+
+
+#: One dumper subclass per yaml module: the class is immutable after setup, so
+#: re-creating it on every dump was pure overhead (ID 139).
+_MULTILINE_DUMPER_CACHE: dict[object, type] = {}
+
+
+def _multiline_safe_dumper(yaml_module) -> type:
+    """The ``_MultilineSafeDumper`` subclass for *yaml_module*, built once."""
+    dumper_cls = _MULTILINE_DUMPER_CACHE.get(yaml_module)
+    if dumper_cls is None:
+        dumper_cls = type("_MultilineSafeDumper", (yaml_module.Dumper,), {})
+        dumper_cls.add_representer(str, _str_presenter)
+        _MULTILINE_DUMPER_CACHE[yaml_module] = dumper_cls
+    return dumper_cls
+
+
 def yaml_dump_preserving_multiline(yaml_module, data: dict, stream=None, **kwargs):
     r"""Dump `data` to YAML, forcing block-literal (`|`) style for any string
     value containing an embedded newline (issue #717).
@@ -601,13 +626,7 @@ def yaml_dump_preserving_multiline(yaml_module, data: dict, stream=None, **kwarg
     current and future multi-line project.yaml variable -- not a per-field
     patch on just SYSTEM_DEPENDENCIES/EXTRA_DONTS.
     """
-    def _str_presenter(dumper, value):
-        style = "|" if "\n" in value else None
-        return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
-
-    dumper_cls = type("_MultilineSafeDumper", (yaml_module.Dumper,), {})
-    dumper_cls.add_representer(str, _str_presenter)
-    return yaml_module.dump(data, stream, Dumper=dumper_cls, **kwargs)
+    return yaml_module.dump(data, stream, Dumper=_multiline_safe_dumper(yaml_module), **kwargs)
 
 
 def yaml_document_text(data: dict) -> str:
@@ -652,7 +671,7 @@ def is_unchanged(path: Path, new_content: str) -> bool:
 def write_checked(
     path: Path,
     content: str,
-    log: "SyncLog",  # noqa: F821
+    log: SyncLog,
     rel_label: str,
     force: bool = False,
     allow_secrets: bool = False,
@@ -757,7 +776,7 @@ def run_git_check_ignore(
         return None
 
 
-def _warn_if_not_gitignored(path: Path, rel_label: str, log: "SyncLog") -> None:  # noqa: F821
+def _warn_if_not_gitignored(path: Path, rel_label: str, log: SyncLog) -> None:
     """Warn when a file expected to be gitignored is not actually ignored (#586).
 
     Fail-safe: any problem running git (not installed, not a repo, timeout)
@@ -820,7 +839,9 @@ def _is_gitignored_target(path: Path) -> bool:
     would be written" behaviour for non-git projects. Only rc 0 counts.
     """
     cwd = _git_probe_cwd(path)
-    cache_key = str(path.parent)
+    # Resolve once: the same directory reached as a relative path or through
+    # '..' must share one cache entry (ID 140).
+    cache_key = str(path.parent.resolve())
     if cache_key not in _gitignored_dir_cache:
         # Probe the file's directory even when it does not exist yet:
         # `git check-ignore` matches ignore patterns on the path name. A
@@ -828,8 +849,12 @@ def _is_gitignored_target(path: Path) -> bool:
         # re-include a file below an excluded directory), so one probe answers
         # for all files beneath it.
         probe = run_git_check_ignore(str(path.parent), cwd, "-q")
-        _gitignored_dir_cache[cache_key] = probe is not None and probe.returncode == 0
-    if _gitignored_dir_cache[cache_key]:
+        # Cache only a definitive git answer: a failed probe (git missing,
+        # timeout, unexpected rc) must be retried for the next file instead of
+        # sticking as "not ignored" for the whole process (ID 140).
+        if probe is not None and probe.returncode in (0, 1):
+            _gitignored_dir_cache[cache_key] = probe.returncode == 0
+    if _gitignored_dir_cache.get(cache_key):
         return True
     # The directory itself is not ignored — a file-specific rule may still
     # match the individual path (e.g. `settings.local.json`).

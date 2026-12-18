@@ -197,11 +197,17 @@ def load_offline(path: Path, numbers: Sequence[int]) -> List[Dict[str, Any]]:
         raise HygieneError(f"invalid JSON in --offline-json {path}: {exc}") from exc
     if not isinstance(raw, list):
         raise HygieneError("--offline-json must contain a list of issue objects")
-    by_number = {
-        int(entry["number"]): entry
-        for entry in raw
-        if isinstance(entry, dict) and "number" in entry
-    }
+    by_number: Dict[int, Dict[str, Any]] = {}
+    for entry in raw:
+        if not isinstance(entry, dict) or "number" not in entry:
+            continue
+        try:
+            number = int(entry["number"])
+        except (TypeError, ValueError) as exc:
+            raise HygieneError(
+                f"--offline-json entry has a non-numeric 'number': {entry['number']!r}"
+            ) from exc
+        by_number[number] = entry
     missing = [n for n in numbers if n not in by_number]
     if missing:
         raise HygieneError(

@@ -251,7 +251,9 @@ class ResolvedRepoContainment:
     provider: str | None = None
     protected_paths: list[str] = field(
         default_factory=lambda: [
-            normalize_protected_path(path) for path in DEFAULT_PROTECTED_PATHS
+            normalized
+            for path in DEFAULT_PROTECTED_PATHS
+            if (normalized := normalize_protected_path(path)) is not None
         ]
     )
     tmp_sink_enabled: bool = DEFAULT_TMP_SINK_ENABLED
@@ -533,8 +535,11 @@ def tmp_sink_location_error(path: str, project_root: Path) -> Optional[str]:
     target_real = os.path.realpath(os.path.join(root_real, path))
 
     def under(base: str, candidate: str) -> bool:
+        # normcase like _resolution_error: only folds case on Windows, no-op
+        # elsewhere.
         try:
-            return os.path.commonpath([base, candidate]) == base
+            return (os.path.normcase(os.path.commonpath([base, candidate]))
+                    == os.path.normcase(base))
         except ValueError:
             return False
 
@@ -629,7 +634,8 @@ def _resolve_bool(
         return value
     findings.append(ContainmentFinding(
         "warning",
-        "repo-containment.tmp-sink-type",
+        # One code per key: "tmp-sink.enabled" -> "tmp-sink-enabled-type".
+        "repo-containment.{}-type".format(label.replace(".", "-")),
         f"'repo_containment.{label}' must be a boolean, got "
         f"{type(value).__name__}; using default {default!r}.",
     ))
@@ -936,6 +942,20 @@ def _ensure_inside_sink(sink: Path, joined: Path, what: str, tool: str) -> None:
         )
 
 
+def _output_dir_and_sink(
+    project_root: Path, config: Optional[dict], subdir: str, tool: str = ""
+) -> tuple[Path, Path]:
+    """Resolve the sink once and validate *subdir* below it.
+
+    Returns ``(<tmp-sink>/<subdir>, <tmp-sink>)`` so callers that need the sink
+    again (``resolve_work_dir``) do not resolve it twice.
+    """
+    sink = _active_sink_dir(Path(project_root), config, tool)
+    joined = sink.joinpath(*_checked_segment(subdir, "subdir", tool).split("/"))
+    _ensure_inside_sink(sink, joined, "subdir", tool)
+    return joined, sink
+
+
 def resolve_output_dir(
     project_root: Path, config: Optional[dict], subdir: str, *, tool: str = ""
 ) -> Path:
@@ -944,9 +964,7 @@ def resolve_output_dir(
     Raises :class:`TmpSinkError` when the sink is disabled or unsafe; there is
     no fallback location (Q35). Never consults the system temp directory.
     """
-    sink = _active_sink_dir(Path(project_root), config, tool)
-    joined = sink.joinpath(*_checked_segment(subdir, "subdir", tool).split("/"))
-    _ensure_inside_sink(sink, joined, "subdir", tool)
+    joined, _sink = _output_dir_and_sink(project_root, config, subdir, tool)
     return joined
 
 
@@ -959,9 +977,8 @@ def resolve_work_dir(
     tool: str = "",
 ) -> Path:
     """Return ``<tmp-sink>/<subdir>/<run_id>/work`` (not created), IC-34."""
-    base = resolve_output_dir(project_root, config, subdir, tool=tool)
+    base, sink = _output_dir_and_sink(project_root, config, subdir, tool)
     work = base / _checked_segment(run_id, "run_id", tool) / "work"
-    sink = _active_sink_dir(Path(project_root), config, tool)
     _ensure_inside_sink(sink, work, "run_id", tool)
     return work
 

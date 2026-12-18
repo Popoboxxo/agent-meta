@@ -166,7 +166,11 @@ def run_se_cascade_checks(project_root: Path,
 def check_taxonomy(inv: SEInventory) -> list[Finding]:
     """Top-level layout must follow the #339 taxonomy; `_vN` names are banned."""
     findings: list[Finding] = []
-    for entry in sorted(inv.root.iterdir()):
+    try:
+        entries = sorted(inv.root.iterdir())
+    except OSError:
+        entries = []  # unreadable root: no taxonomy finding, never fatal
+    for entry in entries:
         if (entry.is_dir() and not entry.name.startswith(".")
                 and entry.name not in TAXONOMY_DIRS):
             findings.append(_f(
@@ -262,7 +266,6 @@ def check_open_adrs(inv: SEInventory) -> list[Finding]:
         value = doc.fm.get("open_adrs")
         if value is None:
             continue
-        entries = value if isinstance(value, list) else [value]
         if not isinstance(value, list):
             findings.append(_f(
                 Severity.ERROR, "se-cascade.req-open-adrs-format", doc,
@@ -270,7 +273,8 @@ def check_open_adrs(inv: SEInventory) -> list[Finding]:
                 f"{value!r} (B2).",
                 "Use a YAML list of ADR ids, e.g. open_adrs: [ADR-001].",
             ))
-        for entry in entries:
+            continue  # one finding per mistake: no second per-entry finding
+        for entry in value:
             if not isinstance(entry, str) or not ADR_ID_RE.match(entry):
                 findings.append(_f(
                     Severity.ERROR, "se-cascade.req-open-adrs-format", doc,
@@ -428,14 +432,22 @@ def _check_adr_affected_reqs(doc: SEDoc, req_refs: set[str]) -> list[Finding]:
             f"ADR 'affected_reqs: {affected!r}' must be a list of REQ ids (B1).",
             "Use a YAML list, e.g. affected_reqs: [REQ-L1-007].",
         )]
-    return [
-        _f(Severity.WARNING, "se-cascade.adr-affected-req-missing", doc,
-           f"ADR 'affected_reqs' references '{entry}', but no REQ with that "
-           "id was found.",
-           "Create the REQ or fix the reference.")
-        for entry in affected
-        if isinstance(entry, str) and entry not in req_refs
-    ]
+    findings: list[Finding] = []
+    for entry in affected:
+        if not isinstance(entry, str):
+            findings.append(_f(
+                Severity.WARNING, "se-cascade.adr-affected-reqs-invalid", doc,
+                f"ADR 'affected_reqs' entry {entry!r} is not a REQ id string.",
+                "Use a YAML list of REQ id strings, e.g. affected_reqs: [REQ-L1-007].",
+            ))
+        elif entry not in req_refs:
+            findings.append(_f(
+                Severity.WARNING, "se-cascade.adr-affected-req-missing", doc,
+                f"ADR 'affected_reqs' references '{entry}', but no REQ with that "
+                "id was found.",
+                "Create the REQ or fix the reference.",
+            ))
+    return findings
 
 
 def check_l2_separation(reqs: list[SEDoc]) -> list[Finding]:
@@ -490,7 +502,7 @@ def check_review_conventions(inv: SEInventory) -> list[Finding]:
                 "existing REQ.",
                 "Create the REQ or fix the reference.",
             ))
-    findings += _check_review_coverage(inv.reqs, inv.reviews)
+    findings += _check_review_coverage(inv.reqs, inv.reviews, inv.root_label)
     return findings
 
 
@@ -528,7 +540,8 @@ def _check_review_id(doc: SEDoc) -> list[Finding]:
 
 
 def _check_review_coverage(req_docs: list[SEDoc],
-                           reviews: list[SEDoc]) -> list[Finding]:
+                           reviews: list[SEDoc],
+                           root_label: str = DEFAULT_SE_ROOT) -> list[Finding]:
     """Every review_state: reviewed REQ needs a corresponding review file (B5)."""
     findings: list[Finding] = []
     for doc in req_docs:
@@ -540,7 +553,7 @@ def _check_review_coverage(req_docs: list[SEDoc],
                 Severity.WARNING, "se-cascade.review-coverage-missing", doc,
                 f"REQ '{req_id}' is review_state: reviewed but has no "
                 f"corresponding review file under reviews/ (B5).",
-                f"Add docs/se/reviews/REVIEW_<YYYY-MM-DD>_<scope>.md with "
+                f"Add {root_label}/reviews/REVIEW_<YYYY-MM-DD>_<scope>.md with "
                 f"review_id (RVW-YYYY-MM-DD-NNN) and target_req: {req_id}.",
             ))
     return findings
@@ -550,14 +563,21 @@ def _scan_inventory(root: Path, root_label: str,
                     project_root: Path) -> SEInventory:
     """Walk the SE root and classify every markdown artifact."""
     inv = SEInventory(root=root, root_label=root_label)
-    for path in sorted(root.rglob("*.md")):
+    try:
+        md_paths = sorted(root.rglob("*.md"))
+    except OSError:
+        return inv  # unreadable SE root: nothing to inventory, never fatal
+    for path in md_paths:
         rel_parts = path.relative_to(root).parts
         if any(part.startswith(".") for part in rel_parts):
             continue
         try:
             content = path.read_text(encoding="utf-8")
-        except OSError:
-            content = ""
+        except (OSError, UnicodeError):
+            # Unreadable/non-UTF-8 artifact: skip it instead of pretending it
+            # is an empty document (which would produce bogus frontmatter
+            # findings) and instead of crashing on a decode error.
+            continue
         _, body = split_frontmatter(content)
         doc = SEDoc(
             path=path,
@@ -601,11 +621,18 @@ def _req_id(doc: SEDoc) -> str | None:
     return doc.stem.split("_")[0] if doc.stem.startswith("REQ-") else None
 
 
+def _mentions(text: str, token: str) -> bool:
+    """Whole-token mention: REQ-L1-007 does not match inside REQ-L1-0070."""
+    if not token:
+        return False
+    return re.search(rf"(?<![\w-]){re.escape(token)}(?![\w-])", text) is not None
+
+
 def _has_review_for(req_id: str, req_doc: SEDoc, reviews: list[SEDoc]) -> bool:
     """True when any review file targets this REQ (frontmatter, name or body)."""
     return any(
         r.fm.get("target_req") == req_id
-        or req_id in r.stem
-        or (req_id != req_doc.stem and req_id in r.body)
+        or _mentions(r.stem, req_id)
+        or (req_id != req_doc.stem and _mentions(r.body, req_id))
         for r in reviews
     )

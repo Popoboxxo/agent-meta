@@ -13,15 +13,15 @@ re-introducing the historic agents ↔ config ↔ context import cycle
   * Topology flags          — _topology_flags() (IC-4),
     _effective_topology_flags()/_provider_topology_flags() (G2/G3)
 
-This module depends only on the neutral low-level layer (io, log,
-substitution) and the stdlib. It must never import agents/config/context/rules
-or any higher-level sync module — that invariant is what keeps the dependency
-graph acyclic.
+This module's module-level imports stay in the neutral low-level layer (io,
+log, substitution) plus the stdlib. Higher-level modules are imported lazily
+inside the function that needs them (``topology`` in the topology flags), never
+at module level; agents/config/context/rules are never imported at all. That
+invariant is what keeps the dependency graph acyclic.
 """
 from __future__ import annotations
 
 import re
-import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -282,7 +282,8 @@ def unresolved_placeholder_notice(key: str, source_label: str) -> str:
 
 
 def _placeholder_keep(matched: str, key: str, source_label: str,
-                      strict: bool, log: SyncLog | None) -> str:
+                      strict: bool, log: SyncLog | None,
+                      grace_active: bool | None = None) -> str:
     """PAL_* pass-through, then hard error / grace WARN / literal keep.
 
     Shared by both substitution engines (``substitute()`` here and
@@ -295,10 +296,16 @@ def _placeholder_keep(matched: str, key: str, source_label: str,
     never evaluated: it cannot warn and cannot abort once the grace window
     closes. The builder engine resolves conditionals before variables for the
     same reason.
+
+    ``grace_active`` lets a caller that evaluates many tokens pass the
+    once-per-run grace decision instead of re-reading ``VERSION`` for every
+    unresolved placeholder; ``None`` keeps the on-demand read.
     """
     if key.startswith("PAL_"):
         return matched
-    if strict or not unresolved_placeholder_grace_active():
+    if strict or not (
+        unresolved_placeholder_grace_active() if grace_active is None else grace_active
+    ):
         raise SyncError(unknown_placeholder_error_text(key, source_label))
     if log is not None:
         log.warn(unresolved_placeholder_notice(key, source_label))
@@ -382,13 +389,11 @@ def _resolve_orch_mode(
         if _normalized_mode not in _VALID_ORCH_MODES:
             if not validate:
                 return _normalized_mode
-            print(
-                f"ERROR: Invalid orchestrator.mode value: {_mode!r}. "
+            raise SyncError(
+                f"Invalid orchestrator.mode value: {_mode!r}. "
                 f"Valid values are: {sorted(_VALID_ORCH_MODES)}. "
-                "Hint: use 'main-chat' instead of 'disabled'.",
-                file=sys.stderr,
+                "Hint: use 'main-chat' instead of 'disabled'."
             )
-            sys.exit(1)
         return _normalized_mode
 
     _orch_enabled = orch_config.get("enabled", True)
@@ -473,7 +478,10 @@ def _effective_topology_flags(
     from .topology import VALID_TOPOLOGIES
 
     effective = resolution.effective
-    assert effective in VALID_TOPOLOGIES  # never "none", resolver invariant
+    if effective not in VALID_TOPOLOGIES:  # never "none", resolver invariant
+        raise SyncError(
+            f"topology resolver produced invalid effective topology {effective!r}"
+        )
     return {
         "ORCH_TOPOLOGY_EFFECTIVE": effective,
         "ORCH_TOPOLOGY_EFFECTIVE_SOURCE": resolution.source,
@@ -1167,6 +1175,13 @@ def substitute(
     # and never rewrites `text`: order-sensitive callers (agent_sync runs the
     # PAL engine between substitute and strip, issue #277) stay byte-identical.
     _live_text_cache: list[str] = []
+    # VERSION is read once per substitution, not once per unresolved token.
+    _grace_cache: list[bool] = []
+
+    def _grace_active() -> bool:
+        if not _grace_cache:
+            _grace_cache.append(unresolved_placeholder_grace_active())
+        return _grace_cache[0]
 
     def _survives_conditional_strip(matched: str) -> bool:
         if "{{#if" not in text and "{{#unless" not in text:
@@ -1192,7 +1207,9 @@ def substitute(
             return matched
         if not _survives_conditional_strip(matched):
             return matched
-        return _placeholder_keep(matched, key, source_label, strict, log)
+        grace = None if strict else _grace_active()
+        return _placeholder_keep(
+            matched, key, source_label, strict, log, grace_active=grace)
 
     text = substitute_placeholders(
         text, _VAR_PATTERN, lookup, keep, _reindent_to_placeholder
@@ -1265,26 +1282,11 @@ def _ini_sections(text: str) -> dict[str, dict[str, str]]:
 
 
 def _parse_gitmodules(text: str) -> list[tuple[str, str]]:
-    """``(path, url)`` pairs of a ``.gitmodules`` body."""
+    """``(path, url)`` pairs of a ``.gitmodules`` body (via the INI reader)."""
     pairs: list[tuple[str, str]] = []
-    current: dict[str, str] | None = None
-    for line in text.splitlines():
-        stripped = line.strip()
-        if _GITMODULE_SECTION_RE.match(stripped):
-            if current is not None:
-                pairs.append((current.get("path", ""), current.get("url", "")))
-            current = {}
-            continue
-        if stripped.startswith("[") and stripped.endswith("]"):
-            if current is not None:
-                pairs.append((current.get("path", ""), current.get("url", "")))
-            current = None
-            continue
-        if current is not None and "=" in stripped:
-            key, _, value = stripped.partition("=")
-            current[key.strip().lower()] = value.strip()
-    if current is not None:
-        pairs.append((current.get("path", ""), current.get("url", "")))
+    for section, values in _ini_sections(text).items():
+        if _GITMODULE_SECTION_RE.match(f"[{section}]"):
+            pairs.append((values.get("path", ""), values.get("url", "")))
     return [(path, url) for path, url in pairs if path or url]
 
 

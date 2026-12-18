@@ -205,7 +205,7 @@ def _pattern_matches(relpath: str, pattern: str) -> bool:
     return relpath == pattern or relpath.startswith(pattern + "/")
 
 
-def _matches_any(relpath: str, patterns: Iterable[str]) -> bool:
+def matches_any(relpath: str, patterns: Iterable[str]) -> bool:
     return any(_pattern_matches(relpath, pattern) for pattern in patterns)
 
 
@@ -257,7 +257,7 @@ def _literal_path_findings(
         if path.name.startswith("_"):
             continue  # _reference-agent.md and other include-only escapes
         relpath = _relpath(path, Path(agent_meta_root))
-        if _matches_any(relpath, unmanaged):
+        if matches_any(relpath, unmanaged):
             continue
         content = _read_text(path)
         if content is None:
@@ -322,7 +322,7 @@ def _inline_promise_findings(
         if path.name.startswith("_"):
             continue
         relpath = _relpath(path, Path(agent_meta_root))
-        if _matches_any(relpath, unmanaged):
+        if matches_any(relpath, unmanaged):
             continue
         content = _read_text(path)
         if content is None:
@@ -357,7 +357,7 @@ def _missing_dir_findings(project_root: Path, matrix, unmanaged: tuple[str, ...]
         resolved = matrix.classes.get(name)
         if resolved is None or resolved.mode != "files" or not resolved.path:
             continue
-        if _matches_any(resolved.path, unmanaged):
+        if matches_any(resolved.path, unmanaged):
             continue
         if (Path(project_root) / resolved.path).is_dir():
             continue
@@ -383,9 +383,9 @@ def _legacy_write_findings(
         if path.name in MARKER_FILENAMES:
             continue  # scaffold marker, never artifact content
         relpath = _relpath(path, Path(project_root))
-        if _matches_any(relpath, matrix.unmanaged):
+        if matches_any(relpath, matrix.unmanaged):
             continue
-        if relpath in baseline or not _matches_any(relpath, matrix.legacy):
+        if relpath in baseline or not matches_any(relpath, matrix.legacy):
             continue
         findings.append(Finding(
             Severity.WARNING,
@@ -407,8 +407,12 @@ def _alias_divergence_findings(config: dict) -> list[Finding]:
     classes = section.get("classes") or {} if isinstance(section, dict) else {}
     state = classes.get("state") or {} if isinstance(classes, dict) else {}
     subdirs = state.get("subdirs") or {} if isinstance(state, dict) else {}
-    progress = config.get("progress") or {}
-    viz = config.get("viz") or {}
+    # Scalar sections (``progress: docs``) are a config error owned by the
+    # strict validator -- this read-only alias check must not raise on them.
+    progress = config.get("progress")
+    progress = progress if isinstance(progress, dict) else {}
+    viz = config.get("viz")
+    viz = viz if isinstance(viz, dict) else {}
 
     pairs = (
         ("progress.dir", progress.get("dir"), subdirs.get("progress")),

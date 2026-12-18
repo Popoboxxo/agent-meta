@@ -36,7 +36,7 @@ def load_platform_config(
     agent_meta_root: Path,
     project_root: Path,
     platforms: list[str],
-    log: 'SyncLog',
+    log: SyncLog,
 ) -> dict:
     """Load and merge platform-config for all active platforms.
 
@@ -123,7 +123,7 @@ def substitute_platform(
     text: str,
     platform_vars: dict,
     source_label: str,
-    log: 'SyncLog',
+    log: SyncLog,
 ) -> str:
     """Replace {{platform.*}} occurrences using platform_vars dict.
 
@@ -151,7 +151,7 @@ def warn_unresolved_platform_vars(
     text: str,
     platform_vars: dict,
     source_label: str,
-    log: 'SyncLog',
+    log: SyncLog,
     report_missing: bool = True,
 ) -> None:
     """Report surviving ``{{platform.*}}`` placeholders with a split diagnosis.
@@ -208,7 +208,7 @@ class _WarningCollector:
         self.messages.append(message)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _resolve_platform_defaults_cached(
     platforms: tuple[str, ...], platform_config_dir: Path,
 ) -> tuple[dict, tuple[str, ...]]:
@@ -261,8 +261,8 @@ def _resolve_platform_defaults_cached(
 
 
 def resolve_platform_defaults(
-    platforms: list[str], platform_config_dir: 'Path | None' = None,
-    log: 'SyncLog | None' = None,
+    platforms: list[str], platform_config_dir: Path | None = None,
+    log: SyncLog | None = None,
 ) -> dict:
     """Merge dod-preset/conventions-preset/variables across every active
     platform's platform-configs/<name>.defaults.yaml (Task 1's new sections).
@@ -362,7 +362,7 @@ _CASCADED_VARIABLE_FIELDS = (
 
 
 def apply_platform_variable_cascade(
-    variables: dict, project_config: dict, platforms: list[str], agent_meta_root: 'Path',
+    variables: dict, project_config: dict, platforms: list[str], agent_meta_root: Path,
 ) -> dict:
     """Layer platform-config variable defaults under explicit project.yaml
     values, for the curated fields in _CASCADED_VARIABLE_FIELDS only.

@@ -424,7 +424,7 @@ def _docs_and_ui_checks(
 
 
 def _topology_and_taxonomy_checks(
-    root: Path, project_config: dict
+    root: Path, project_config: dict, project_root: Path | None = None
 ) -> list[Finding]:
     """Project-context, label-taxonomy, orchestrator-topology, depth checks."""
     findings: list[Finding] = []
@@ -441,7 +441,8 @@ def _topology_and_taxonomy_checks(
     # Orchestrator topology consistency (SPEC-orchestrator-topology, AC-3/
     # AC-7/AC-14/AC-16/AC-20): WARNING-only, one finding per check ID and
     # provider. A project without orchestrator.topology yields nothing.
-    findings.extend(check_orchestrator_topology(root, project_config))
+    findings.extend(check_orchestrator_topology(
+        root, project_config, project_root=project_root))
 
     # Depth coherence (PR 0.3 / E-05, O10): WARNING-only cross-check of
     # delegation.max_depth / required_depth / emitted subagent depth.
@@ -536,7 +537,7 @@ def run_checks(
             check_citations,
         )
         findings += _docs_and_ui_checks(root, project_root, project_config)
-        findings += _topology_and_taxonomy_checks(root, project_config)
+        findings += _topology_and_taxonomy_checks(root, project_config, project_root)
         # PR template family (issue #957, IC-09): silent unless the project
         # config enables ``pr-templates``. The framework root scans the
         # framework sources; the consumer project_root supplies config,

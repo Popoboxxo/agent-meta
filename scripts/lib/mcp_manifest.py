@@ -90,7 +90,7 @@ def load_manifest(agent_meta_root: Path, server: str) -> dict:
     run parses each manifest exactly once and every role is served from the
     parsed object (IC-5, Q7). The returned mapping is shared — callers must
     treat it as read-only. Tests that rewrite a snapshot call
-    ``load_manifest.cache_clear()``.
+    ``_load_manifest_cached.cache_clear()``.
     """
     return _load_manifest_cached(Path(agent_meta_root), str(server))
 
@@ -186,7 +186,14 @@ def expand(
     wanted.extend(str(name) for name in allowed_tools or [])
 
     blocked = {str(name) for name in blocked_tools or []}
-    by_name = {str(tool["name"]): tool for tool in manifest.get("tools") or []}
+    by_name: dict[str, dict] = {}
+    for tool in manifest.get("tools") or []:
+        name = tool.get("name") if isinstance(tool, dict) else None
+        if not isinstance(name, str) or not name:
+            raise ManifestIntegrityError(
+                "manifest contains a tool entry without a name"
+            )
+        by_name[name] = tool
     selected: set[str] = set()
     for name in wanted:
         tool = by_name.get(name)

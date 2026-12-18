@@ -152,18 +152,14 @@ def _validated_session_dir(session_id: str) -> Path:
 
 
 def _write_session_meta(session_dir: Path, initial_input: str, session_id: str) -> None:
-    """Write session metadata JSON."""
-    meta = {
+    """Write session metadata JSON (single writer: _write_session_meta_dict)."""
+    _write_session_meta_dict(session_dir, {
         "session_id": session_id,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "initial_input": initial_input,
         "current_stage": -1,
         "completed_stages": [],
-    }
-    meta_path = session_dir / _SESSION_META_NAME
-    with meta_path.open("w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2, ensure_ascii=False)
-        f.write("\n")
+    })
 
 
 def _read_session_meta(session_dir: Path) -> dict[str, Any]:

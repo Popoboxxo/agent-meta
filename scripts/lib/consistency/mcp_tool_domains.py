@@ -63,17 +63,25 @@ def _as_list(value: object) -> list[str]:
     return [str(item) for item in value]
 
 
+def _tool_overrides(project_config: dict) -> dict:
+    """``mcp-role-tool-overrides`` as a mapping (malformed value -> ``{}``)."""
+    overrides = project_config.get("mcp-role-tool-overrides")
+    return overrides if isinstance(overrides, dict) else {}
+
+
 def _role_servers(roles: dict, project_config: dict) -> dict[str, list[str]]:
     """Effective ``mcp-servers`` per role (project override > role default)."""
-    overrides = project_config.get("mcp-role-overrides") or {}
+    overrides = project_config.get("mcp-role-overrides")
+    overrides = overrides if isinstance(overrides, dict) else {}
     effective: dict[str, list[str]] = {}
     for role, cfg in roles.items():
+        role = str(role)
         cfg = cfg if isinstance(cfg, dict) else {}
         if role in overrides:
             effective[role] = _as_list(overrides[role])
         else:
             effective[role] = _as_list(cfg.get("mcp-servers"))
-    for role, servers in (overrides or {}).items():
+    for role, servers in overrides.items():
         effective.setdefault(str(role), _as_list(servers))
     return effective
 
@@ -82,9 +90,12 @@ def _role_domains(role: str, cfg: dict, project_config: dict) -> dict[str, list[
     """Effective domain declaration for one role (project override replaces)."""
     declared: dict[str, list[str]] = {}
     cfg = cfg if isinstance(cfg, dict) else {}
-    for server, value in (cfg.get("mcp-tool-domains") or {}).items():
+    role_domains_cfg = cfg.get("mcp-tool-domains")
+    for server, value in (
+        role_domains_cfg if isinstance(role_domains_cfg, dict) else {}
+    ).items():
         declared[str(server)] = _as_list(value)
-    project_overrides = (project_config.get("mcp-role-tool-overrides") or {}).get(role)
+    project_overrides = _tool_overrides(project_config).get(role)
     if isinstance(project_overrides, dict):
         for server, value in project_overrides.items():
             declared[str(server)] = _as_list(value)
@@ -104,7 +115,7 @@ def _all_domain_declarations(
                 if name not in bucket:
                     bucket.append(name)
                 owner.setdefault(name, role)
-    for role, servers in (project_config.get("mcp-role-tool-overrides") or {}).items():
+    for role, servers in _tool_overrides(project_config).items():
         if not isinstance(servers, dict):
             continue
         for server, names in servers.items():
@@ -129,7 +140,8 @@ def check_mcp_tool_domains(
     )
     if not isinstance(registry, dict):
         registry = {}
-    roles = load_roles_config(agent_meta_root).get("roles", {}) or {}
+    roles_cfg = load_roles_config(agent_meta_root).get("roles", {}) or {}
+    roles = roles_cfg if isinstance(roles_cfg, dict) else {}
     declared_by_server, domain_owner = _all_domain_declarations(roles, project_config)
 
     # IC-8 ``mcp.legacy-tool-keys`` — the key rename has no silent precedence,

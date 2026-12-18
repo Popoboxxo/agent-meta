@@ -300,7 +300,12 @@ def _safe_load_reflection_pairs(agent_meta_root=None) -> list:
     """
     try:
         return list(effective_reflection_pairs(agent_meta_root))
-    except (Exception, SystemExit):
+    except (Exception, SystemExit) as exc:
+        _logger.debug(
+            "reflection pairs unavailable (%s: %s) — loop_ref validation degraded",
+            type(exc).__name__,
+            exc,
+        )
         return []
 
 
@@ -462,6 +467,12 @@ def validate_pipelines(
         errors.extend(_validate_pipeline_composition(pipelines, name, pipeline))
 
         for stage in stages:
+            if not isinstance(stage, dict):
+                errors.append(
+                    f"Pipeline '{name}': stage entries must be mappings, got "
+                    f"{type(stage).__name__}"
+                )
+                continue
             requires_approval = stage.get("requires_approval")
             if requires_approval is not None and not isinstance(requires_approval, bool):
                 errors.append(

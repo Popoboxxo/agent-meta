@@ -420,7 +420,10 @@ hook_audit_log_append() {
     ''|*[!0-9]*) lines=0 ;;
   esac
   if [ "$lines" -gt "$max" ]; then
-    tail -n "$keep" "$logfile" > "$logfile.tmp" 2>/dev/null && mv "$logfile.tmp" "$logfile" 2>/dev/null
+    # umask 077 for the rotated copy: it holds audit lines and must never be
+    # world-readable, not even between the write and the chmod below.
+    ( umask 077; tail -n "$keep" "$logfile" > "$logfile.tmp" ) 2>/dev/null \
+      && mv "$logfile.tmp" "$logfile" 2>/dev/null
     chmod 600 "$logfile" 2>/dev/null || true
   fi
   return 0
@@ -488,18 +491,24 @@ hook_resolve_graphify_bin() {
     candidate=""
   fi
 
-  if [ -n "$candidate" ] && command -v stat >/dev/null 2>&1; then
-    # Reject if either the group or the other write bit is set — check the
-    # last two octal digits individually (not as a combined 2-char glob),
-    # so a set GROUP-write bit isn't missed just because OTHER is 0 (and
-    # vice versa).
-    local perm go
-    perm="$(stat -c '%a' "$candidate" 2>/dev/null || stat -f '%Lp' "$candidate" 2>/dev/null || echo "")"
-    if [ -n "$perm" ]; then
-      go="${perm: -2}"
-      case "${go:0:1}${go:1:1}" in
-        *[2367]*) candidate="" ;;
-      esac
+  if [ -n "$candidate" ]; then
+    if command -v stat >/dev/null 2>&1; then
+      # Reject if either the group or the other write bit is set — check the
+      # last two octal digits individually (not as a combined 2-char glob),
+      # so a set GROUP-write bit isn't missed just because OTHER is 0 (and
+      # vice versa).
+      local perm go
+      perm="$(stat -c '%a' "$candidate" 2>/dev/null || stat -f '%Lp' "$candidate" 2>/dev/null || echo "")"
+      if [ -n "$perm" ]; then
+        go="${perm: -2}"
+        case "${go:0:1}${go:1:1}" in
+          *[2367]*) candidate="" ;;
+        esac
+      fi
+    else
+      # No stat: the permission check cannot run. Do not drop it silently
+      # (issue #1594) -- the caller still gets the validated absolute path.
+      echo "hook_common: warning: stat not available; GRAPHIFY_BIN permission check skipped for $candidate" >&2
     fi
   fi
 

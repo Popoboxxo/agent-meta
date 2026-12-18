@@ -258,18 +258,16 @@ def resolve_pytest_basetemp(project_root: Path, paths: TmpPaths) -> str:
     temp_root: Optional[str] = None
     # The framework pin (TMPDIR=<sink>) is not the system temp root (#1189).
     sink = paths.absolute if paths.enabled else None
-    if exception.enabled and exception.pytest_basetemp:
+    sink_usable = paths.enabled and paths.absolute is not None
+    # Two cases share the system-temp derivation: the exception is active, or
+    # the sink is unusable and only the exception can supply a location.
+    if exception.pytest_basetemp and (exception.enabled or not sink_usable):
         temp_root = rc.system_temp_root(
             project_root, sink, exception.temp_root
         )
         value = _system_temp_basetemp(temp_root)
-    elif paths.enabled and paths.absolute is not None:
+    elif sink_usable:
         value = os.path.join(str(paths.absolute), _PYTEST_SINK_SUBDIR)
-    elif exception.pytest_basetemp:
-        temp_root = rc.system_temp_root(
-            project_root, sink, exception.temp_root
-        )
-        value = _system_temp_basetemp(temp_root)
     else:
         raise rc.TmpSinkError(
             "tmp-sink.system-temp-exception",

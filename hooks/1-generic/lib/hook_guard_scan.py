@@ -506,6 +506,14 @@ def is_destructive(subcmd, args, config_values, stdin_bodies=None):
     if subcmd == 'reflog':
         return first_word(args) in REFLOG_DESTRUCTIVE
     if subcmd == 'restore':
+        # --staged alone only resets the index: no working-tree content is
+        # lost, so a whole-tree pathspec is not destructive there (#1593).
+        staged_only = (
+            ('--staged' in args or has_short_flag(args, 'S', {'s'}))
+            and not ('--worktree' in args or has_short_flag(args, 'W'))
+        )
+        if staged_only:
+            return False
         return any(is_whole_tree_pathspec(a) for a in positionals)
     if subcmd == 'gc':
         # Issue #943 (e): 'git gc --prune=now' deletes unreachable objects
@@ -589,6 +597,16 @@ def is_mutation(subcmd, args):
         # Issue #943 (i): '--abort'/'--quit' roll a stopped sequence back; they
         # do not rewrite history.
         return not any(a in ('--abort', '--quit') for a in args)
+    if subcmd == 'tag':
+        # Listing forms ('git tag', 'git tag -l [pattern]', '--list') are
+        # read-only; every other form creates, moves or deletes a tag (#1593).
+        if not args:
+            return False
+        lists = any(a in ('-l', '--list') or a.startswith('--list=') for a in args)
+        mutates = any(a in ('-d', '--delete', '-f', '--force', '-a', '--annotate',
+                            '-s', '--sign', '-u', '--local-user', '-m', '--message',
+                            '-F', '--file', '-e', '--edit') for a in args)
+        return not lists or mutates
     return subcmd in MUTATING
 
 
