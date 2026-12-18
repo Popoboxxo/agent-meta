@@ -600,9 +600,11 @@ _VIZ_LOG_HASH_KEYS = (
     "Claude/.claude/hooks/viz-log.sh",
     "Gemini/.agents/hooks/viz-log.sh",
 )
-#: Pinned sha256 of the corrected viz-log.sh render (Q-A). Literal by design:
+#: Pinned sha256 of the corrected viz-log.sh render. Literal by design:
 #: the post-commit test must not recompute it from the source it guards.
-_VIZ_LOG_SHA256 = "d55a156ac877ff4d5f064d6d6a591e4bc6ea54b6c61b906597a4440c59362528"
+#: The #1593/#1594 hook audit rebaseline moved viz-log.sh here; both provider
+#: renders still share this one pinned hash.
+_VIZ_LOG_SHA256 = "99081dadef684ce5defa30cb96babda7d3bc0286bc1824d404970fdcc916a3e5"
 
 #: Baseline keys the current UNCOMMITTED rebaseline legitimately re-pins.
 #: The earlier #1530/#1531/#1533 batch is already committed in HEAD, so its
@@ -775,7 +777,9 @@ _SECURITY_1592_REBASELINE_KEYS = frozenset({
 #: ``release-gates`` scripts. Their two renders per hook-capable provider plus
 #: the two provider ``generated-file-hashes.json`` files are re-pinned in one
 #: batch; the ``hook_containment_shell.py`` renders belong to the #1592 set
-#: above and the viz-log.sh pins still do not move.
+#: above. The #1593/#1594 hook audit rebaseline moved the shared viz-log.sh
+#: render (both provider keys carry the one pinned hash), while the viz-log
+#: keys stay excluded from the uncommitted-diff rebaseline sets.
 _AUDIT_1594_REBASELINE_KEYS = frozenset({
     "Claude/.claude/hooks/lib/hook_dod_push_classify.py",
     "Claude/.claude/hooks/lib/hook_gate_artifact_freshness.py",
@@ -822,11 +826,12 @@ def _expected_baseline_delta(expected, current: dict, head: dict) -> tuple:
 
 
 def test_t9_rebaseline_scope():
-    """AC-1479.3: header corrected, artefact skipped, viz-log pin unmoved.
+    """AC-1479.3: header corrected, artefact skipped, viz-log pin tracked.
 
     Any uncommitted manifest diff must be exactly the documented #1530/#1533
     hook rebaseline (``_BATCH_REBASELINE_KEYS``) or one of the later documented
-    rebaseline sets; the two viz-log.sh hashes stay at their pinned value.
+    rebaseline sets; the two viz-log.sh keys are excluded from those sets and
+    share one pinned hash, moved by the #1593/#1594 hook audit rebaseline.
     """
     header = (REPO_ROOT / "hooks" / "1-generic" / "viz-log.sh").read_text(
         encoding="utf-8").splitlines()[:18]
@@ -855,7 +860,8 @@ def test_t9_rebaseline_scope():
     # provider-isolation change re-pins the memory-boundary delivery
     # (``_PROVIDER_ISOLATION_REBASELINE_KEYS``) and the #1535 version bump
     # re-renders the version-bearing files (``_VERSION_BUMP_REBASELINE_KEYS``);
-    # the viz-log.sh pins above must not move. A documented key that is not
+    # the viz-log.sh keys above stay excluded from this set (their #1593/#1594
+    # hook audit rebaseline is committed). A documented key that is not
     # actually changed (its batch was committed meanwhile) is excluded instead
     # of failing the equality.
     numstat = subprocess.run(
