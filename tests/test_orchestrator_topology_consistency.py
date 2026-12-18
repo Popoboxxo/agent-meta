@@ -91,6 +91,21 @@ def _by_check(findings, check):
     return [f for f in findings if f.check == check]
 
 
+def test_internal_checker_error_is_reported_as_error(tmp_path, monkeypatch):
+    """An internal failure must be a visible ERROR, not a silent partial run."""
+    from lib.consistency import topology as mod
+
+    def _boom(_config):
+        raise RuntimeError("synthetic orchestrator block failure")
+
+    monkeypatch.setattr(mod, "_orchestrator_block", _boom)
+    findings = mod.check_orchestrator_topology(tmp_path, {})
+    assert [f.check for f in findings] == ["orchestrator-topology.check-error"]
+    assert findings[0].severity is Severity.ERROR
+    assert findings[0].file == ".meta-config/project.yaml"
+    assert "RuntimeError" in findings[0].message
+
+
 # --- degraded ---------------------------------------------------------------
 
 

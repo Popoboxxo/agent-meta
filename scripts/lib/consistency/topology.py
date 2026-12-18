@@ -65,8 +65,10 @@ render cannot express as a diff:
 
 Contract: no writes, no ``sys.exit``, only :class:`Finding` objects. Each
 check ID is emitted at most once per provider and run; different IDs may fire
-for the same provider in the same run. The checker never raises — malformed
-input degrades to the findings collected so far.
+for the same provider in the same run. The checker never raises: malformed
+input degrades to the findings collected so far, and an internal checker error
+is reported as one ``orchestrator-topology.check-error`` ERROR finding
+(fail-closed) instead of silently returning a partial result.
 
 ``unresolved-global-flags`` remains deferred (it needs provider-less render
 provenance) and is deliberately not implemented in the checker.
@@ -100,6 +102,8 @@ CHECK_DEFAULT_AGENT_CONFLICT = "orchestrator-topology.default-agent-conflict"
 CHECK_SINGLETON_REDUNDANT = "orchestrator-topology.singleton-redundant"
 CHECK_INSTANCES_CLAMPED = "orchestrator-topology.instances-clamped"
 CHECK_PRIMARY_PROSE_ONLY = "orchestrator-topology.primary-prose-only"
+#: Internal checker failure: fail-closed, never a silent partial result.
+CHECK_CHECK_ERROR = "orchestrator-topology.check-error"
 
 
 def _orchestrator_block(config: dict) -> dict:
@@ -323,7 +327,9 @@ def check_orchestrator_topology(
             Defaults to *agent_meta_root* (self-hosting layout).
 
     Returns:
-        WARNING findings; never raises.
+        WARNING/INFO findings, plus one ERROR
+        ``orchestrator-topology.check-error`` finding if the checker itself
+        fails; never raises.
     """
     settings_root = Path(project_root) if project_root is not None else agent_meta_root
     findings: list = []
@@ -607,7 +613,17 @@ def check_orchestrator_topology(
                     "orchestrator.mode: main-chat, or set orchestrator.topology: "
                     "subagent for this provider.",
                 )
-    except Exception:  # noqa: BLE001 — a checker must never fail the suite
+    except Exception as exc:  # noqa: BLE001 - never raise, never hide a failure
+        # Fail closed: a checker error must not look like a clean/partial run.
+        findings.append(Finding(
+            Severity.ERROR,
+            CHECK_CHECK_ERROR,
+            _PROJECT_CONFIG,
+            f"orchestrator topology check aborted by "
+            f"{type(exc).__name__}: {exc}",
+            "Inspect scripts/lib/consistency/topology.py and the orchestrator "
+            "configuration in .meta-config/project.yaml.",
+        ))
         return findings
 
     return findings

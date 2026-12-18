@@ -3,7 +3,9 @@
 ``check_context_topology_consistency`` validates the ``context_file`` topology
 configuration — the enum, the adapter-capability registry invariants, the core
 reference of each ``per-provider`` adapter and orphaned adapters in ``unified``.
-All findings are WARNINGs; the check never raises.
+Config defects are WARNINGs; the check never raises. An internal checker error
+is fail-closed: one ERROR ``context.topology-check-error`` finding instead of a
+silent partial result.
 """
 
 from __future__ import annotations
@@ -116,6 +118,21 @@ def test_orphaned_adapter_in_unified_warns():
         assert len(orphans) == 1
         assert orphans[0].severity == Severity.WARNING
         assert orphans[0].file == "FUTURE.adapter.md"
+
+
+def test_internal_checker_error_is_reported_as_error(tmp_path, monkeypatch):
+    """A failing checker must fail closed: ERROR finding, not a silent partial."""
+    from scripts.lib.consistency import context_topology as mod
+
+    def _boom(_root):
+        raise RuntimeError("synthetic config load failure")
+
+    monkeypatch.setattr(mod, "_load_project_config", _boom)
+    findings = check_context_topology_consistency(tmp_path)
+    assert [f.severity for f in findings] == [Severity.ERROR]
+    assert findings[0].check == "context.topology-check-error"
+    assert findings[0].file == ".meta-config/project.yaml"
+    assert "RuntimeError" in findings[0].message
 
 
 def test_consistent_config_has_no_finding():

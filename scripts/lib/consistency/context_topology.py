@@ -21,8 +21,12 @@ size guard's job in :mod:`scripts.lib.consistency.context_size`):
   rollback (``context.py::rollback_context_adapters``) never ran or lost its
   index; the finding points at that rollback.
 
-All findings are WARNINGs (the repo convention for "config looks wrong but is
-not fatal"): the checks never raise and degrade to ``[]`` on malformed input.
+Config defects are WARNINGs (the repo convention for "config looks wrong but
+is not fatal"). The check never raises, but it is not silently partial either:
+if the checker itself fails, it returns the findings collected so far *plus*
+one ``Severity.ERROR`` finding ``context.topology-check-error`` naming the
+exception type. A checker error therefore fails the consistency suite instead
+of quietly disabling the whole topology validation.
 Dispatch is key-driven throughout — ``context_adapter*`` keys and the
 ``context_topology`` resolver, never a provider-name literal.
 """
@@ -39,6 +43,8 @@ _DEFAULT_CORE_FILE = "AGENTS.md"
 # Managed index authorizing generated adapter files (context.py).
 _ADAPTER_MANAGED_INDEX = ".agent-meta-context-adapters-managed"
 _POINTER_TEMPLATE = "Read `{core}` for the shared project context."
+#: Stable check id for an internal checker failure (fail-closed, not silent).
+CHECK_TOPOLOGY_CHECK_ERROR = "context.topology-check-error"
 
 
 def _load_project_config(root: Path) -> dict:
@@ -99,7 +105,7 @@ def check_context_topology_consistency(
     config: dict | None = None,
     provider_config: dict | None = None,
 ) -> list[Finding]:
-    """WARNING-only findings for the ``context_file`` topology configuration.
+    """Findings for the ``context_file`` topology configuration.
 
     Args:
         root: Project root holding ``.meta-config/project.yaml`` and the
@@ -109,7 +115,9 @@ def check_context_topology_consistency(
             ``lib.providers`` when None.
 
     Returns:
-        Findings with Severity.WARNING; never raises.
+        Severity.WARNING findings for config defects, plus one
+        Severity.ERROR ``context.topology-check-error`` finding if the checker
+        itself fails. Never raises.
     """
     findings: list[Finding] = []
     try:
@@ -241,9 +249,24 @@ def check_context_topology_consistency(
                 "Run a sync to roll back the per-provider adapters "
                 "(rollback_context_adapters), or delete the orphaned file.",
             ))
-    except Exception:
-        # Contract: this check never raises — a malformed config degrades to the
-        # findings collected so far instead of failing the consistency suite.
+    except Exception as exc:  # noqa: BLE001 - contract: never raise, never hide
+        # Fail closed: a checker error must not silently return a partial
+        # result that looks like a clean run. Keep the findings collected so
+        # far and add one visible ERROR finding.
+        findings.append(Finding(
+            severity=Severity.ERROR,
+            check=CHECK_TOPOLOGY_CHECK_ERROR,
+            file=_PROJECT_CONFIG,
+            message=(
+                f"context topology check aborted by "
+                f"{type(exc).__name__}: {exc}"
+            ),
+            suggestion=(
+                "Inspect the checker "
+                "(scripts/lib/consistency/context_topology.py) and the "
+                "context_file configuration in .meta-config/project.yaml."
+            ),
+        ))
         return findings
 
     return findings
