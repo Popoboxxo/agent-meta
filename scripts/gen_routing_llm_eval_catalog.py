@@ -110,8 +110,11 @@ def filter_effective_pipelines(agent_meta_root: Path, project_config: dict) -> d
 
     # IC-18 no. 2: pipelines whose required roles are inactive are not rendered,
     # so they must not be routing-eval targets either.
+    active_warnings: list[str] = []
     active = compute_active_set(
-        project_config, agent_meta_root, agent_meta_root, warn_sink=[])
+        project_config, agent_meta_root, agent_meta_root, warn_sink=active_warnings)
+    for warning in active_warnings:
+        print(f"warning: {warning}", file=sys.stderr)
     effective, _drops = filter_pipelines_by_active_set(
         effective, active, {}, active_dod=resolve_dod(project_config, agent_meta_root))
 

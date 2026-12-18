@@ -1,4 +1,3 @@
-import glob
 import os
 import sys
 import tempfile
@@ -12,7 +11,15 @@ except ImportError:
     print("Please install google-generativeai: pip install google-generativeai")
     sys.exit(1)
 
-genai.configure(api_key=os.environ.get("GEMINI_API_KEY"))
+_api_key = os.environ.get("GEMINI_API_KEY")
+if not _api_key:
+    print(
+        "GEMINI_API_KEY is not set; export it before running this script.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+genai.configure(api_key=_api_key)
 
 # Use Gemini 1.5 Flash for fast, cheap translation
 model = genai.GenerativeModel('gemini-1.5-flash')
@@ -59,19 +66,21 @@ def translate_markdown(file_path):
 
 def main(docs_dir=None):
     if docs_dir is None:
-        docs_dir = Path(__file__).parent.parent / "docs"
+        docs_dir = Path(__file__).resolve().parent.parent / "docs"
     else:
         docs_dir = Path(docs_dir)
+    docs_dir = docs_dir.resolve()
 
     # Find all markdown files in docs/
-    md_files = glob.glob(str(docs_dir / "**" / "*.md"), recursive=True)
+    md_files = sorted(str(path) for path in docs_dir.rglob("*.md"))
 
     print(f"Found {len(md_files)} markdown files in {docs_dir}.")
 
+    api_dir = docs_dir / "api"
     errors = 0
     for md_file in md_files:
-        # Skip already translated API files
-        if "docs\\api\\" in md_file or "docs/api/" in md_file:
+        # Skip already translated API files (path-normalized, OS-independent)
+        if api_dir in Path(md_file).resolve().parents:
             continue
         if not translate_markdown(md_file):
             errors += 1

@@ -46,11 +46,10 @@ from pathlib import Path
 
 try:
     import yaml
+    from lib.io import yaml_safe_load  # noqa: E402
     _YAML_AVAILABLE = True
 except ImportError:
     _YAML_AVAILABLE = False
-
-from lib.io import yaml_safe_load  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # YAML representer: use block style for multiline strings
@@ -109,10 +108,9 @@ def migrate_json_to_yaml(src: Path, dry_run: bool, keep_json: bool) -> None:
     with src.open(encoding="utf-8") as f:
         raw = json.load(f)
 
+    # _to_yaml_value() already drops "_"-prefixed keys at every nesting level,
+    # so only the top level needs the explicit pre-pass (for non-dict values).
     cleaned = _strip_comment_keys(raw)
-    if "variables" in cleaned and isinstance(cleaned["variables"], dict):
-        cleaned["variables"] = _strip_comment_keys(cleaned["variables"])
-
     output = _to_yaml_value(cleaned)
     yaml.add_representer(_BlockStr, _block_str_representer)
 
@@ -200,25 +198,28 @@ def migrate_to_meta_config(project_root: Path, dry_run: bool) -> None:
     print(f"  +  Moved:   {src.name} -> .meta-config/project.yaml")
 
     # Create placeholder .meta-config/skills.yaml if project had external-skills block
-    _maybe_create_skills_placeholder(dest, dest_dir)
+    _maybe_create_skills_placeholder(dest)
 
     print()
     _print_next_steps()
 
 
-def _maybe_create_skills_placeholder(project_yaml: Path, dest_dir: Path) -> None:
+def _maybe_create_skills_placeholder(project_yaml: Path) -> None:
     """If project.yaml contains an external-skills block, hint about skills.yaml."""
+    if not _YAML_AVAILABLE:
+        return
     try:
-        if not _YAML_AVAILABLE:
-            return
         with project_yaml.open(encoding="utf-8") as f:
             data = yaml_safe_load(f) or {}
-        if "external-skills" in data:
-            print("  i  external-skills block found in project.yaml.")
-            print("     You can optionally move it to .meta-config/skills.yaml")
-            print("     (not required — keeping it in project.yaml works fine)")
-    except Exception:  # noqa: BLE001, S110
-        pass
+    except (OSError, yaml.YAMLError) as exc:
+        # Optional hint only: an unreadable/malformed file must not abort the
+        # already completed migration, but the reason is not swallowed.
+        print(f"  !  could not inspect {project_yaml.name}: {exc}", file=sys.stderr)
+        return
+    if isinstance(data, dict) and "external-skills" in data:
+        print("  i  external-skills block found in project.yaml.")
+        print("     You can optionally move it to .meta-config/skills.yaml")
+        print("     (not required — keeping it in project.yaml works fine)")
 
 
 def _print_next_steps() -> None:

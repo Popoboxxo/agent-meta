@@ -77,11 +77,12 @@ def discover_context_files(repo_root: Path) -> list[str]:
     return ordered
 
 
-def measure_file(path: Path) -> dict[str, object]:
+def measure_file(path: Path, repo_root: Path) -> dict[str, object]:
     """Measure one context file.
 
     Args:
         path: Existing, readable file path.
+        repo_root: Repository root used to make ``path`` relative for display.
 
     Returns:
         Dict with ``path``, ``lines``, ``bytes`` and ``tokens_approx`` keys.
@@ -89,7 +90,7 @@ def measure_file(path: Path) -> dict[str, object]:
     """
     content = path.read_bytes()
     try:
-        display_path = str(path.resolve().relative_to(REPO_ROOT))
+        display_path = str(path.resolve().relative_to(repo_root))
     except ValueError:
         display_path = str(path)
     stats = count_text_stats(content)
@@ -138,12 +139,12 @@ def collect_measurements(repo_root: Path, extra_target: str | None) -> list[dict
     for candidate in discover_context_files(repo_root):
         path = resolve_path(repo_root, candidate)
         if path.is_file():
-            results.append(measure_file(path))
+            results.append(measure_file(path, repo_root))
     if extra_target is not None:
         path = resolve_path(repo_root, extra_target)
         if not path.is_file():
             raise FileNotFoundError(f"target not found: {extra_target}")
-        results.append(measure_file(path))
+        results.append(measure_file(path, repo_root))
     return results
 
 
@@ -279,7 +280,7 @@ def _to_approx(acc: dict) -> dict:
     return {
         "bytes": acc["bytes"],
         "lines": acc["lines"],
-        "tokens_approx": acc["bytes"] // 4,
+        "tokens_approx": acc["bytes"] // BYTES_PER_TOKEN,
     }
 
 
@@ -292,7 +293,11 @@ def _measure_always_on(agents_dir: Path) -> dict:
     is branched on.
     """
     root = agents_dir.resolve()
-    project_root = root.parent.parent
+    # <project>/<AUTO_AGENTS_DIR> (.claude/agents): walk up the declared depth
+    # instead of hard-coding two parent hops.
+    project_root = root
+    for _ in Path(AUTO_AGENTS_DIR).parts:
+        project_root = project_root.parent
     entry = _empty_stat()
     for relative in discover_context_files(project_root):
         _add_file(entry, resolve_path(project_root, relative))
@@ -313,7 +318,7 @@ def _measure_always_on(agents_dir: Path) -> dict:
                 raw = line.encode("utf-8")
                 descriptions["bytes"] += len(raw)
                 descriptions["lines"] += 1
-                descriptions["tokens_est"] += len(raw) // 4
+                descriptions["tokens_est"] += len(raw) // BYTES_PER_TOKEN
 
     return {
         "entry-file": _to_approx(entry),

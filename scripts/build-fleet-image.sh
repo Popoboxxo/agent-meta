@@ -38,12 +38,16 @@ REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 
 cd "$REPO_ROOT"
 
-SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+if ! SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) || [ -z "$SOURCE_DATE_EPOCH" ]; then
+    echo "error: cannot determine SOURCE_DATE_EPOCH from the last commit date" >&2
+    exit 1
+fi
 export SOURCE_DATE_EPOCH
 printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
 
 # build <tar> <iidfile> [--no-cache]
 build() {
+    local tar_file iidfile nocache
     tar_file=$1
     iidfile=$2
     nocache=${3:-}
@@ -57,7 +61,6 @@ build() {
         --output "type=docker,dest=$tar_file,rewrite-timestamp=true,unpack=false,name=$IMAGE_TAG" \
         --iidfile "$iidfile" \
         .
-    docker load -i "$tar_file"
     printf 'image config digest (iidfile): %s\n' "$(cat "$iidfile")"
 }
 
@@ -84,6 +87,8 @@ if [ "$VERIFY" -eq 1 ]; then
         exit 1
     fi
     printf 'reproducible image config digest (iidfile): %s\n' "$ID1"
+    docker load -i "$TMP_TAR2"
 else
     build "$TMP_TAR1" "$TMP_IID1"
+    docker load -i "$TMP_TAR1"
 fi

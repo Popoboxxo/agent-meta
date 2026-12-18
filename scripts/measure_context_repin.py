@@ -22,7 +22,6 @@ import argparse
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Optional
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 for _entry in (str(_REPO_ROOT / "scripts"), str(_REPO_ROOT)):
@@ -135,7 +134,7 @@ def _measure_report(profile: str, root: Path) -> dict:
     return _measure_full(root)
 
 
-def _parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="measure_context_repin.py",
         description="Print an insert-ready context-budget re-pin block (#1115).",
@@ -149,7 +148,7 @@ def _parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Measure the rendered artifacts; print a block on deviation (exit 1)."""
     args = _parse_args(argv)
 

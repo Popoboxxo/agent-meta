@@ -137,7 +137,7 @@ class Repo:
 
     def _git(self, *args: str) -> "subprocess.CompletedProcess[str]":
         return subprocess.run(["git", "-C", self.path, *args], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
+                              encoding="utf-8", errors="replace", timeout=120, check=False)
 
     def exists(self, p: str) -> bool:
         return p in self.files or (p.endswith("/") and p in self.dirs)
@@ -160,6 +160,8 @@ class Repo:
             chunk = todo[i:i + 100]
             args = [a for x in chunk for a in ("-e", x)]
             r = self._git("grep", "-h", "-o", "-w", "-F", "-I", *args, self.ref, "--")
+            if r.returncode > 1:  # 1 means "no match"; anything else is an error
+                raise RuntimeError(f"git grep failed: {r.stderr.strip()}")
             self._found.update(set(r.stdout.split()) & set(chunk))
             self._searched.update(chunk)
 
