@@ -15,6 +15,7 @@ rules-preset config can address all three channels uniformly.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .io import safe_path, write_checked
@@ -52,6 +53,14 @@ def yaml_quote(value: str) -> str:
     """Double-quote a scalar for safe inline embedding in generated YAML frontmatter."""
     escaped = value.replace("\\", "\\\\").replace('"', '\\"')
     return f'"{escaped}"'
+
+
+_YAML_PLAIN_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def _yaml_name(value: str) -> str:
+    """YAML scalar for a skill name: plain when safe, quoted otherwise."""
+    return value if _YAML_PLAIN_NAME_RE.fullmatch(value) else yaml_quote(value)
 
 
 def first_body_line_after_h1(content: str) -> str:
@@ -111,7 +120,7 @@ def build_skill_frontmatter(
     written, so the default file stays byte-identical.
     """
     desc = description or name
-    lines = ["---", f"name: {name}", f"description: {yaml_quote(desc)}"]
+    lines = ["---", f"name: {_yaml_name(name)}", f"description: {yaml_quote(desc)}"]
     if metadata:
         lines.append("metadata:")
         for key, value in metadata.items():
@@ -273,14 +282,22 @@ def cleanup_stale_skill_channel_rules(
     for stale_stem in sorted(previously_managed - now_managed):
         stale_skill_md = safe_path(skills_target_dir, stale_stem, "SKILL.md")
         if stale_skill_md.exists():
-            log.action("DELETE", str(stale_skill_md.relative_to(project_root)), reason)
+            rel = str(stale_skill_md.relative_to(project_root))
+            log.action("DELETE", rel, reason)
             if dry_run:
                 # #1475/B4: model the removal for a measuring caller.
                 from .io import record_pending_removal  # noqa: PLC0415 - cycle
 
                 record_pending_removal(stale_skill_md)
             else:
-                stale_skill_md.unlink()
+                try:
+                    stale_skill_md.unlink()
+                except OSError as exc:
+                    log.warning(
+                        f"skill-channel: could not delete '{rel}': "
+                        f"{type(exc).__name__}: {exc} — file left in place"
+                    )
+                    continue
                 stale_dir = stale_skill_md.parent
                 try:
                     if stale_dir.exists() and not any(stale_dir.iterdir()):

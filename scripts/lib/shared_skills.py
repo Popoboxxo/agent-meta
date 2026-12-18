@@ -34,6 +34,7 @@ provider, and the cost is O(providers²) over a nine-entry registry.
 """
 from __future__ import annotations
 
+import posixpath
 from pathlib import Path
 from typing import Mapping
 
@@ -98,7 +99,7 @@ def resolve_skills_targets(
     return targets
 
 
-def _effective_entry_for_render(pc):
+def _effective_entry_for_render(pc: object) -> object:
     """Return *pc* with the discovery overlay applied (IC-9 resolution seam).
 
     This is the single place where a renderer- or gate-facing entry is resolved,
@@ -118,12 +119,23 @@ def _effective_entry_for_render(pc):
     return resolve_discovery_paths(pc)
 
 
+def _path_key(path: str) -> str:
+    """Normalized comparison key for a configured skills_dir.
+
+    Two providers may name the same directory with different spelling
+    (``./.agents/skills`` vs ``.agents/skills/``); path equality has to
+    compare the normalized form, not the raw string (issue #1593).
+    """
+    return posixpath.normpath(path.strip().replace("\\", "/"))
+
+
 def shared_skills_dirs(targets: Mapping) -> dict[str, list[str]]:
     """Return ``{path: sorted providers}`` for paths claimed by >= 2 providers.
 
     Non-mapping input, non-string paths and non-string provider names are
     ignored. A provider that names the same path more than once counts once
-    (the claimants are a set). Never raises.
+    (the claimants are a set) and paths are compared normalized (see
+    :func:`_path_key`). Never raises.
     """
     if not isinstance(targets, Mapping):
         return {}
@@ -133,7 +145,7 @@ def shared_skills_dirs(targets: Mapping) -> dict[str, list[str]]:
             continue
         if not isinstance(path, str) or not path.strip():
             continue
-        claimants.setdefault(path, set()).add(provider)
+        claimants.setdefault(_path_key(path), set()).add(provider)
     return {
         path: sorted(providers)
         for path, providers in sorted(claimants.items())
@@ -145,16 +157,17 @@ def skills_dir_is_shared(targets: Mapping, provider: str) -> bool:
     """``True`` iff *provider* claims a path that at least one other provider also claims.
 
     Unknown or omitted providers, non-mapping ``targets`` and unreadable entries
-    all return ``False``; never raises.
+    all return ``False``; paths are compared normalized. Never raises.
     """
     if not isinstance(targets, Mapping) or not isinstance(provider, str) or not provider:
         return False
     path = targets.get(provider)
     if not isinstance(path, str) or not path.strip():
         return False
+    key = _path_key(path)
     for other, other_path in targets.items():
-        if other == provider or not isinstance(other_path, str):
+        if other == provider or not isinstance(other_path, str) or not other_path.strip():
             continue
-        if other_path == path:
+        if _path_key(other_path) == key:
             return True
     return False

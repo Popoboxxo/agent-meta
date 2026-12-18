@@ -98,7 +98,7 @@ def render_routing_name_index_line(
             str(entry.get("name_only_reason") or ""),
         )
         for entry in name_index
-        if entry.get("addressability") == "name_only"
+        if isinstance(entry, dict) and entry.get("addressability") == "name_only"
     )
     if not entries:
         return ""
@@ -127,8 +127,11 @@ def build_direct_dispatch_section(root: Path, active_roles: set[str]) -> str:
     by the optional ``direct_dispatch_order`` keeps the golden byte-stable.
     """
     roles = load_roles_config(root).get("roles", {})
+    roles = roles if isinstance(roles, dict) else {}
     rows = []
     for name, info in roles.items():
+        if not isinstance(info, dict):
+            continue
         routing = info.get("routing") or {}
         if not isinstance(routing, dict) or routing.get("direct_dispatch") is not True:
             continue
@@ -167,10 +170,12 @@ def render_routing_detail(rules: list[dict], *, root: Path | None = None) -> str
     """
     if root is not None:
         roles = load_roles_config(root).get("roles", {})
+        roles = roles if isinstance(roles, dict) else {}
         enriched = []
         for rule in rules:
             item = dict(rule)
-            routing = (roles.get(str(item.get("agent", ""))) or {}).get("routing") or {}
+            role_entry = roles.get(str(item.get("agent", "")))
+            routing = (role_entry.get("routing") if isinstance(role_entry, dict) else None) or {}
             if isinstance(routing, dict):
                 item.setdefault("intents", routing.get("intents") or [])
                 item.setdefault("size_class", routing.get("size_class") or "M")
@@ -181,8 +186,10 @@ def render_routing_detail(rules: list[dict], *, root: Path | None = None) -> str
     lines = [
         "# Routing-Details",
         "",
-        "Vollständige Routing-Regeln. Nur bei Bedarf lesen — der Always-on-Block "
-        "im Orchestrator enthält die kompakte Zeilenform.",
+        (
+            "Vollständige Routing-Regeln. Nur bei Bedarf lesen — der Always-on-Block "
+            "im Orchestrator enthält die kompakte Zeilenform."
+        ),
         "",
     ]
     for rule in sorted(rules, key=lambda entry: str(entry.get("agent", ""))):
@@ -190,7 +197,8 @@ def render_routing_detail(rules: list[dict], *, root: Path | None = None) -> str
         intents = ", ".join(str(i) for i in (rule.get("intents") or [])) or "—"
         size_class = str(rule.get("size_class") or "M")
         priority = rule.get("priority")
-        priority_text = f"p{priority}" if isinstance(priority, int) and not isinstance(priority, bool) else "—"
+        has_priority = isinstance(priority, int) and not isinstance(priority, bool)
+        priority_text = f"p{priority}" if has_priority else "—"
         keywords = ", ".join(str(k) for k in (rule.get("keywords") or [])) or "—"
         examples = "; ".join(str(e) for e in (rule.get("examples") or [])) or "—"
         output_contract = str(rule.get("output_contract") or "—")

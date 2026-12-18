@@ -263,14 +263,7 @@ def _active_collector_models(collectors: dict, source: str) -> list[str]:
 
 def _active_preset_data(project_config: dict) -> dict:
     """Data of the active tier preset (project-local beats the global file)."""
-    preset_name = (project_config or {}).get("tier-preset", "Normal") or "Normal"
-    # Backward compat: old configs may carry the " (SE)" suffix.
-    if preset_name.endswith(" (SE)"):
-        preset_name = preset_name.replace(" (SE)", "")
-    project_presets = (project_config or {}).get("tier-presets") or {}
-    if isinstance(project_presets, dict) and preset_name in project_presets:
-        return project_presets[preset_name] or {}
-    return load_tier_presets(_FRAMEWORK_ROOT).get(preset_name, {}) or {}
+    return _active_preset_data_for(project_config, _FRAMEWORK_ROOT)
 
 
 def _preset_defines_tiers(preset_data: dict) -> bool:
@@ -328,7 +321,8 @@ def _warn_unmapped_tier(
 
 
 def _collector_fallback(
-    provider: str, provider_config: dict, project_config: dict, role: str
+    provider: str, provider_config: dict, project_config: dict, role: str,
+    log: Optional["SyncLog"] = None,
 ) -> str:
     """Cost-safe collector fallback when no routing-effective tier exists (IC-4).
 
@@ -353,7 +347,7 @@ def _collector_fallback(
 
     if role in _security_critical_roles() and not scope["allow-free-for-security"]:
         _emit_warning(
-            None,
+            log,
             "model-routing.security-free-blocked: security-critical role "
             f"'{role}' has no collector fallback without allow-free-for-security",
         )
@@ -701,6 +695,8 @@ def _resolve_model_raw(
         return ""
 
     provider_overrides = project_config.get("model-overrides", {})
+    if not isinstance(provider_overrides, dict):
+        provider_overrides = {}
     provider_specific = provider_overrides.get(provider, {})
     if isinstance(provider_specific, dict) and role in provider_specific:
         tier_or_id = str(provider_specific[role])
@@ -708,7 +704,7 @@ def _resolve_model_raw(
         explicit_empty = not tier_or_id
         if log:
             log.debug(f"{provider}/{role}", f"Model explicitly overriden for provider '{provider}': {tier_or_id}")
-    elif isinstance(provider_overrides, dict) and role in provider_overrides:
+    elif role in provider_overrides:
         flat_value = provider_overrides[role]
         if not isinstance(flat_value, dict):  # noqa: SIM102
             if provider_has_capability(
@@ -775,7 +771,7 @@ def _resolve_model_raw(
     # 4. ignore-tiers: preset resolution, provider tier overrides and the
     # se-focus upgrade are dropped; the tier token is not resolved (IC-4).
     if ignore_tiers:
-        return _collector_fallback(provider, provider_config, project_config, role)
+        return _collector_fallback(provider, provider_config, project_config, role, log)
 
     # 3. Apply SE Focus and Presets
     preset_name = project_config.get("tier-preset", "Normal") or "Normal"
@@ -804,9 +800,21 @@ def _resolve_model_raw(
 
     # --- New format: tiers: {tier → model_id} direct ---
     if "tiers" in preset_data:
-        provider_preset_tiers = (preset_data.get("providers") or {}).get(provider, {}).get("tiers") or {}
-        registry_tiers = (provider_config or {}).get(provider, {}).get("model-tiers") or {}
-        preset_fallback_tier = preset_data["tiers"].get(base_tier, "")
+        providers_block = preset_data.get("providers")
+        provider_entry = (
+            providers_block.get(provider) if isinstance(providers_block, dict) else None
+        )
+        provider_preset_tiers = (
+            provider_entry.get("tiers") if isinstance(provider_entry, dict) else None
+        ) or {}
+        registry_entry = (provider_config or {}).get(provider)
+        registry_tiers = (
+            registry_entry.get("model-tiers") if isinstance(registry_entry, dict) else None
+        ) or {}
+        tiers_map = preset_data.get("tiers")
+        preset_fallback_tier = (
+            tiers_map.get(base_tier, "") if isinstance(tiers_map, dict) else ""
+        )
         # ai-providers.yaml model-tiers is authoritative over a preset's global
         # tiers fallback (a global preset must not shadow the provider registry).
         # An explicit active mapping still wins: the preset's own provider entry,
@@ -869,7 +877,7 @@ def _resolve_model_raw(
     # (never a silent ""); with tiers effective a single unmapped tier stays ""
     # and is reported instead of silently downgrading to the free pool (IC-4).
     if not has_routing_effective_tiers(provider, provider_config, project_config):
-        return _collector_fallback(provider, provider_config, project_config, role)
+        return _collector_fallback(provider, provider_config, project_config, role, log)
     if base_tier:
         _warn_unmapped_tier(log, base_tier, provider, role)
     elif explicit_empty:

@@ -850,8 +850,11 @@ def sync_opencode_v2_managed_keys(
         if result.action == "write":
             if not _set_path(existing, path, result.value):
                 # A non-object ancestor is user data: keep it and warn instead
-                # of clobbering it, and do not record state we never wrote.
+                # of clobbering it, and do not record state we never wrote --
+                # but never drop the previous ownership record either.
                 log.warning(_warning(path))
+                if path in state:
+                    new_state[path] = state[path]
                 continue
             changed = True
         elif result.action == "remove":
@@ -859,6 +862,8 @@ def sync_opencode_v2_managed_keys(
                 _delete_path(existing, path)
             elif not _set_path(existing, path, result.value):
                 log.warning(_warning(path))
+                if path in state:
+                    new_state[path] = state[path]
                 continue
             changed = True
         # ``keep`` / ``noop``: the file is left exactly as it is.
@@ -874,7 +879,10 @@ def sync_opencode_v2_managed_keys(
             content,
             log,
             committed,
-            allow_secrets=(config or {}).get("allow-committed-secrets", False),
+            allow_secrets=(
+                config.get("allow-committed-secrets", False)
+                if isinstance(config, dict) else False
+            ),
             verify_gitignored=False,
             config=config,
             dry_run=dry_run,
@@ -1029,8 +1037,11 @@ def sync_opencode_mcp_managed(
         if result.action == "write":
             if not _set_path(existing, path, result.value):
                 # A non-object ancestor is user data: keep it and warn instead
-                # of clobbering it, and do not record state we never wrote.
+                # of clobbering it, and do not record state we never wrote --
+                # but never drop the previous ownership record either.
                 log.warning(_warning(path))
+                if path in state:
+                    new_state[path] = state[path]
                 continue
             changed = True
         elif result.action == "remove":
@@ -1038,6 +1049,8 @@ def sync_opencode_mcp_managed(
                 _delete_path(existing, path)
             elif not _set_path(existing, path, result.value):
                 log.warning(_warning(path))
+                if path in state:
+                    new_state[path] = state[path]
                 continue
             changed = True
         # ``keep`` / ``noop``: the file is left exactly as it is.
@@ -1053,7 +1066,10 @@ def sync_opencode_mcp_managed(
             content,
             log,
             committed,
-            allow_secrets=(config or {}).get("allow-committed-secrets", False),
+            allow_secrets=(
+                config.get("allow-committed-secrets", False)
+                if isinstance(config, dict) else False
+            ),
             verify_gitignored=False,
             config=config,
             dry_run=dry_run,
@@ -1137,6 +1153,8 @@ def rollback_opencode_mcp(
                 _delete_path(existing, path)
             elif not _set_path(existing, path, result.value):
                 log.warning(_warning(path))
+                if path in state:
+                    new_state[path] = state[path]
                 continue
             changed = True
         # ``keep`` / ``noop``: the file is left exactly as it is.
@@ -1423,7 +1441,10 @@ def sync_opencode_cli_file(
             content,
             log,
             rel_label,
-            allow_secrets=(config or {}).get("allow-committed-secrets", False),
+            allow_secrets=(
+                config.get("allow-committed-secrets", False)
+                if isinstance(config, dict) else False
+            ),
             verify_gitignored=False,
             config=config,
             dry_run=dry_run,

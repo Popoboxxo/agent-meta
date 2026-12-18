@@ -20,6 +20,28 @@ EXTERNAL_SKILLS_CONFIG = "config/skills-registry.yaml"
 _EXTERNAL_SKILLS_CONFIG_LEGACY = "external-skills.config.yaml"
 _EXTERNAL_SKILLS_CONFIG_JSON = "external-skills.config.json"  # legacy fallback
 
+#: Upper bound for one network git operation (clone/submodule add/update).
+_NETWORK_GIT_TIMEOUT_S = 300
+
+
+def _run_git_network(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess:
+    """Run a network git command with a timeout; a timeout is a failed result.
+
+    ``subprocess.TimeoutExpired`` would otherwise abort the whole sync; the
+    callers only inspect ``returncode``/``stderr``, so the timeout is reported
+    as a regular failed command (exit 124, like GNU ``timeout``).
+    """
+    try:
+        return subprocess.run(
+            cmd, cwd=str(cwd), capture_output=True,
+            timeout=_NETWORK_GIT_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            cmd, 124, b"",
+            f"timeout after {_NETWORK_GIT_TIMEOUT_S}s".encode(),
+        )
+
 
 def _rmtree_force(path) -> None:
     """shutil.rmtree that survives Windows' read-only .git pack/idx files.
@@ -169,7 +191,7 @@ def check_pinned_commits(ext_config: dict, agent_meta_root: Path, log: SyncLog) 
                     f"local bump kept, consider bumping the registry pin",
                 )
             else:
-                log.warn(
+                log.warning(
                     f"repo '{repo_name}': dynamic clone is at {actual}, "
                     f"expected pinned_commit {pinned[:8]} — "
                     f"run: git -C {local_path} checkout {pinned[:8]}"
@@ -280,7 +302,8 @@ def ensure_skill_repo(
         target_dir = project_root / local_path
         if target_dir.exists() and not any(target_dir.iterdir()):
             log.note(local_path, f"Initializing existing skill submodule: {repo_url}")
-            result = subprocess.run(["git", "submodule", "update", "--init", local_path], cwd=str(project_root), capture_output=True)
+            result = _run_git_network(
+                ["git", "submodule", "update", "--init", local_path], project_root)
             if result.returncode != 0:
                 stderr = result.stderr.decode('utf-8', errors='ignore').strip()
                 log.warning(
@@ -290,7 +313,9 @@ def ensure_skill_repo(
                 return
         elif not target_dir.exists():
             log.note(local_path, f"Adding skill submodule: {repo_url}")
-            result = subprocess.run(["git", "submodule", "add", "--depth", "1", repo_url, local_path], cwd=str(project_root), capture_output=True)
+            result = _run_git_network(
+                ["git", "submodule", "add", "--depth", "1", repo_url, local_path],
+                project_root)
             if result.returncode != 0:
                 stderr = result.stderr.decode('utf-8', errors='ignore').strip()
                 if "is found locally" in stderr or "already exists" in stderr:
@@ -306,7 +331,9 @@ def ensure_skill_repo(
                     git_modules_dir = project_root / ".git" / "modules" / local_path
                     if git_modules_dir.exists():
                         shutil.rmtree(str(git_modules_dir), ignore_errors=True)
-                    result2 = subprocess.run(["git", "submodule", "add", "--force", "--depth", "1", repo_url, local_path], cwd=str(project_root), capture_output=True)
+                    result2 = _run_git_network(
+                        ["git", "submodule", "add", "--force", "--depth", "1", repo_url, local_path],
+                        project_root)
                     if result2.returncode != 0:
                         stderr2 = result2.stderr.decode('utf-8', errors='ignore').strip()
                         log.warning(
@@ -331,7 +358,9 @@ def ensure_skill_repo(
         target_dir = agent_meta_root / local_path
         if not target_dir.exists():
             log.note(local_path, f"Dynamically cloning skill repo: {repo_url}")
-            result = subprocess.run(["git", "clone", "--no-recursive", "--depth", "1", repo_url, local_path], cwd=str(agent_meta_root), capture_output=True)
+            result = _run_git_network(
+                ["git", "clone", "--no-recursive", "--depth", "1", repo_url, local_path],
+                agent_meta_root)
             if result.returncode != 0:
                 stderr = result.stderr.decode('utf-8', errors='ignore').strip()
                 log.warning(
@@ -375,7 +404,7 @@ def deinit_skill_repo(agent_meta_root: Path, project_root: Path, local_path: str
                 cwd=cwd, capture_output=True, timeout=30,
             )
             if result.returncode != 0:
-                log.warn(
+                log.warning(
                     f"Failed to deinit submodule {local_path}: "
                     f"{result.stderr.decode('utf-8', errors='ignore').strip()}"
                 )
@@ -384,7 +413,7 @@ def deinit_skill_repo(agent_meta_root: Path, project_root: Path, local_path: str
                 cwd=cwd, capture_output=True, timeout=30,
             )
             if result.returncode != 0:
-                log.warn(
+                log.warning(
                     f"Failed to rm submodule {local_path} from git index: "
                     f"{result.stderr.decode('utf-8', errors='ignore').strip()}"
                 )
@@ -393,16 +422,16 @@ def deinit_skill_repo(agent_meta_root: Path, project_root: Path, local_path: str
                 try:
                     _rmtree_force(modules_dir)
                 except Exception as e:
-                    log.warn(f"Failed to remove .git/modules/{local_path}: {e}")
+                    log.warning(f"Failed to remove .git/modules/{local_path}: {e}")
             try:
                 _rmtree_force(target_dir)
             except Exception as e:
-                log.warn(f"Failed to remove working directory {local_path}: {e}")
+                log.warning(f"Failed to remove working directory {local_path}: {e}")
         else:
             try:
                 _rmtree_force(target_dir)
             except Exception as e:
-                log.warn(f"Failed to remove cloned repo {local_path}: {e}")
+                log.warning(f"Failed to remove cloned repo {local_path}: {e}")
 
 
 def sync_external_skills_for_provider(
@@ -501,7 +530,7 @@ def sync_external_skills_for_provider(
 
     wrapper_path = agent_meta_root / AGENTS_DIR / EXTERNAL_DIR / SKILL_WRAPPER
     if not wrapper_path.exists():
-        log.warn(f"Skill wrapper template not found: {wrapper_path}")
+        log.warning(f"Skill wrapper template not found: {wrapper_path}")
         return
 
     wrapper_template = wrapper_path.read_text(encoding="utf-8")
@@ -561,7 +590,7 @@ def sync_external_skills_for_provider(
             entry_path = safe_path(skill_source_dir, str(entry_file))
             entry_target = safe_path(skill_target_dir, str(entry_file))
         except ValueError as exc:
-            log.warn(
+            log.warning(
                 f"Skill '{skill_name}': unsafe source/entry path — skipped: {exc}"
             )
             continue
@@ -569,11 +598,11 @@ def sync_external_skills_for_provider(
 
         # Ensure repo directory is valid
         if not repo_dir.exists() or not any(repo_dir.iterdir()):
-            log.warn(f"Dynamic skill repo '{local_path}' is missing or empty.")
+            log.warning(f"Dynamic skill repo '{local_path}' is missing or empty.")
             continue
 
         if not entry_path.exists():
-            log.warn(f"Skill entry not found: {entry_path}")
+            log.warning(f"Skill entry not found: {entry_path}")
             continue
 
         # Canonical paths in the target project (provider-specific)
@@ -653,13 +682,13 @@ def sync_external_skills_for_provider(
                 af_source = safe_path(skill_source_dir, str(af))
                 af_target = safe_path(skill_target_dir, str(af))
             except ValueError as exc:
-                log.warn(
+                log.warning(
                     f"Skill '{skill_name}': unsafe additional_file {af!r} — "
                     f"skipped: {exc}"
                 )
                 continue
             if not af_source.exists():
-                log.warn(f"additional_file not found: {af_source}")
+                log.warning(f"additional_file not found: {af_source}")
                 continue
             af_content = af_source.read_text(encoding="utf-8")
             rel_af = str(af_target.relative_to(project_root))
