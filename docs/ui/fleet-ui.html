@@ -304,7 +304,7 @@
           <button id="logs-load" type="button" class="primary">Logs laden</button>
           <span id="logs-meta" class="meta"></span>
         </div>
-        <pre id="logs-output" class="out">Noch keine Logs geladen.</pre>
+        <pre id="logs-output" class="out" tabindex="0">Noch keine Logs geladen.</pre>
       </div>
 
       <div class="panel">
@@ -314,7 +314,7 @@
           <button id="config-load" type="button" class="primary">Config</button>
           <span id="config-meta" class="meta"></span>
         </div>
-        <pre id="config-output" class="out">Noch keine Config geladen.</pre>
+        <pre id="config-output" class="out" tabindex="0">Noch keine Config geladen.</pre>
       </div>
 
       <div class="panel">
@@ -339,7 +339,7 @@
           <button id="sync-trigger" type="button" class="primary" hidden>Sync auslösen</button>
           <span id="sync-meta" class="meta"></span>
         </div>
-        <pre id="sync-output" class="out">Noch kein Kommando gesendet.</pre>
+        <pre id="sync-output" class="out" tabindex="0">Noch kein Kommando gesendet.</pre>
       </div>
     </section>
   </main>
@@ -409,6 +409,7 @@
   var instances = [];
   var selectedId = null;
   var pollBusy = false;
+  var lastPollStatus = null;
   var lastInstancesSignature = null;
   var detailBusy = false;
   var writeBusy = false;
@@ -681,6 +682,7 @@
         renderNoToken();
         nodes.listEmpty.hidden = false;
         nodes.listEmpty.textContent = failureText(res, "Instanzen konnten nicht geladen werden");
+        lastPollStatus = "bad";
         setStatus("Instanzen konnten nicht geladen werden: " + failureText(res, "unbekannter Fehler"), "bad");
         return;
       }
@@ -691,9 +693,15 @@
         lastInstancesSignature = signature;
         renderTable(doc);
       }
-      setStatus("Verbunden. Aktualisierung alle 5 s.", "ok");
+      // Do not overwrite action feedback on every poll: only (re)announce the
+      // connected state when it actually changed.
+      if (lastPollStatus !== "ok") {
+        lastPollStatus = "ok";
+        setStatus("Verbunden. Aktualisierung alle 5 s.", "ok");
+      }
       refreshDetailHeader();
     }, function (err) {
+      lastPollStatus = "bad";
       setStatus("Netzwerkfehler beim Laden der Instanzen: " + String(err), "bad");
     }).then(function () {
       pollBusy = false;
@@ -829,6 +837,7 @@
     }
     var row = findInstance(selectedId);
     if (!row) {
+      clearChildren(nodes.detailBadges);
       nodes.detailMeta.textContent = "Instanz ist nicht mehr in der Registry vorhanden.";
       nodes.syncTrigger.hidden = true;
       nodes.editButton.hidden = true;
@@ -896,6 +905,11 @@
     nodes.listView.hidden = true;
     nodes.catalogView.hidden = true;
     nodes.detailView.hidden = false;
+    // Move focus into the now-visible view so it is not lost in the hidden list.
+    var backBtn = document.getElementById("detail-back");
+    if (backBtn) {
+      backBtn.focus();
+    }
     nodes.logsMeta.textContent = "";
     nodes.configMeta.textContent = "";
     nodes.logsOutput.textContent = "Noch keine Logs geladen.";
@@ -912,6 +926,11 @@
     nodes.detailView.hidden = true;
     nodes.listView.hidden = false;
     nodes.catalogView.hidden = false;
+    // Restore focus to the list that is visible again.
+    var firstRowButton = nodes.tableBody ? nodes.tableBody.querySelector("button") : null;
+    if (firstRowButton) {
+      firstRowButton.focus();
+    }
   }
 
   function commandPath(instanceId) {
@@ -931,7 +950,7 @@
         return {
           status: 504,
           ok: false,
-          payload: { error: { code: "command_timeout", message: "no terminal state within poll window" } }
+          payload: { error: { code: "poll_window_exceeded", message: "no terminal state within the client poll window" } }
         };
       }
       return new Promise(function (resolve) {
@@ -1185,8 +1204,10 @@
   }
 
   function showTerminal(payload, commandId) {
-    var failed = !!payload && (payload.state === "error" || payload.state === "rejected");
-    setSyncOutput(terminalText(payload), failed ? "bad" : "ok");
+    var state = payload && payload.state ? String(payload.state) : "unbekannt";
+    var failed = state === "error" || state === "rejected";
+    // Only a completed "ok" is a success; any non-terminal state stays neutral.
+    setSyncOutput(terminalText(payload), failed ? "bad" : (state === "ok" ? "ok" : "warn"));
     var parts = [];
     if (commandId) {
       parts.push("command_id " + commandId);
@@ -1252,8 +1273,30 @@
         if (event.key === "Escape") {
           event.preventDefault();
           finish(false);
+          return;
+        }
+        if (event.key !== "Tab") {
+          return;
+        }
+        // Focus trap: keep Tab / Shift+Tab inside the dialog.
+        var focusables = Array.prototype.slice.call(
+          dialog.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+        ).filter(function (node) { return node.getClientRects().length > 0; });
+        if (!focusables.length) {
+          return;
+        }
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
         }
       }
+
+      var returnFocus = document.activeElement;
 
       function finish(confirmed) {
         if (settled) {
@@ -1263,6 +1306,9 @@
         document.removeEventListener("keydown", onKeydown, true);
         if (overlay.parentNode) {
           overlay.parentNode.removeChild(overlay);
+        }
+        if (returnFocus && typeof returnFocus.focus === "function") {
+          returnFocus.focus();
         }
         resolve(confirmed === true);
       }
