@@ -362,24 +362,6 @@ def _render_mermaid_gantt(state: dict) -> str:
     return "\n".join(lines)
 
 
-def _render_mermaid_sequence(state: dict) -> str:
-    """Rendere Mermaid Sequence-Diagramm für Delegationen."""
-    if not state["edges"]:
-        return ""
-    lines = ["```mermaid", "sequenceDiagram", "    autonumber"]
-    # Sammle alle beteiligten Agenten
-    participants = set()
-    for e in state["edges"]:
-        participants.add(e["from"])
-        participants.add(e["to"])
-    for p in sorted(participants):
-        lines.append(f'    participant "{p}" as {p}')
-    for e in state["edges"]:
-        lines.append(f"    {e['from']}->>{e['to']}: delegate")
-    lines.append("```")
-    return "\n".join(lines)
-
-
 def _json_for_script(value) -> str:
     """Serialize *value* as JSON safe to embed in an inline <script> block."""
     return (

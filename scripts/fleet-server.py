@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import functools
 import hashlib
 import hmac
 import io
@@ -363,24 +364,34 @@ class Registry:
             return "online"
         return "stale" if age <= LIVENESS_STALE_FACTOR * interval else "offline"
 
+    def _row_locked(self, instance_id: str, entry: Mapping[str, Any],
+                    now: float) -> dict[str, Any]:
+        status = entry.get("status")
+        reported = status.get("name") if isinstance(status, dict) else None
+        return {  # name_mismatch is derived, never stored (IC-7)
+            "instance_id": instance_id, "name": entry.get("name", ""),
+            "name_mismatch": bool(reported) and reported != entry.get("name"),
+            "state": entry.get("state", "issued"),
+            "liveness": self.liveness(entry, now),
+            "last_heartbeat": entry.get("last_heartbeat"), "status": status}
+
     def instances_view(self) -> dict[str, Any]:
         """Return the ``fleet-instances-v1`` document served to the dashboard."""
         with self._lock:
             now = self._clock()
             self._expire_due_locked(now)
-            rows: list[dict[str, Any]] = []
-            for instance_id, entry in self._instances.items():
-                status = entry.get("status")
-                reported = status.get("name") if isinstance(status, dict) else None
-                rows.append({  # name_mismatch is derived, never stored (IC-7)
-                    "instance_id": instance_id, "name": entry.get("name", ""),
-                    "name_mismatch": bool(reported) and reported != entry.get("name"),
-                    "state": entry.get("state", "issued"),
-                    "liveness": self.liveness(entry, now),
-                    "last_heartbeat": entry.get("last_heartbeat"), "status": status})
+            rows = [self._row_locked(instance_id, entry, now)
+                    for instance_id, entry in self._instances.items()]
             rows.sort(key=lambda row: (str(row["name"]), str(row["instance_id"])))
             return {"schema": INSTANCES_SCHEMA, "server_time": _iso_from_epoch(now),
                     "instances": rows}
+
+    def instance_row(self, instance_id: str) -> dict[str, Any]:
+        """Return one instance row without building/sorting the whole view."""
+        with self._lock:
+            now = self._clock()
+            self._expire_due_locked(now)
+            return self._row_locked(instance_id, self._entry_locked(instance_id), now)
 
     def _entry_locked(self, instance_id: str) -> dict[str, Any]:
         entry = self._instances.get(instance_id)
@@ -602,6 +613,13 @@ class CommandBroker:
                            key=lambda cid: self._commands[cid]["_finished"] or moment)
             for command_id in order[:excess]:
                 del self._commands[command_id]
+        # Drop ids of expired/retained commands so they stop counting against
+        # QUEUE_LIMIT (the queue only ever holds pending commands).
+        for instance_id, queue in self._queues.items():
+            self._queues[instance_id] = [
+                cid for cid in queue
+                if cid in self._commands and self._commands[cid]["state"] == "queued"
+            ]
 
 
 class _HttpError(Exception):
@@ -631,6 +649,12 @@ class _ConfirmRequired(_HttpError):
 
 
 
+@functools.lru_cache(maxsize=4)
+def _read_dashboard(path: str, mtime_ns: int, size: int) -> bytes:
+    """Cached dashboard HTML read, keyed by path + mtime + size (auto-invalidating)."""
+    return Path(path).read_bytes()
+
+
 class _DeadlineIO(io.RawIOBase):
     """Raw reader that arms the absolute request deadline before every recv (IC-11)."""
 
@@ -650,7 +674,7 @@ class FleetHandler(BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.0"
     server_version, sys_version = "agent-meta-fleet", ""
-    timeout = 35
+    timeout = HANDLER_TIMEOUT
 
     def setup(self) -> None:
         deadline = getattr(getattr(self.server, "_local", None), "deadline", None)
@@ -894,8 +918,11 @@ class FleetHandler(BaseHTTPRequestHandler):
             time.sleep(0.1)
 
     def _dashboard(self) -> None:
+        path = self.server.ui_path
         try:
-            body = self.server.ui_path.read_bytes()
+            stat_result = path.stat()
+            body = _read_dashboard(str(path), stat_result.st_mtime_ns,
+                                   stat_result.st_size)
         except OSError:
             raise _HttpError("unknown_route", "dashboard is not installed", 404)
         self._reply(200, body=body, content_type="text/html; charset=utf-8",
@@ -919,10 +946,10 @@ class FleetHandler(BaseHTTPRequestHandler):
         return instance_id, entry
 
     def _instance_row(self, instance_id: str) -> dict[str, Any]:
-        for row in self.server.registry.instances_view()["instances"]:
-            if row["instance_id"] == instance_id:
-                return row
-        raise _HttpError("unknown_route", f"unknown instance {instance_id}", 404)
+        try:
+            return self.server.registry.instance_row(instance_id)
+        except RegistryError as exc:
+            raise _HttpError(exc.code, str(exc), ERROR_STATUS.get(exc.code, 404))
 
     def _object(self, limit: int) -> dict[str, Any]:
         """Read a size-capped JSON object body (413 before reading, AC-24)."""
@@ -1206,14 +1233,23 @@ def _open_registry(state_dir: Path) -> Registry:
     return Registry(Path(state_dir), AuditLog(Path(state_dir) / AUDIT_FILE, "server"))
 
 
-def _write_token_file(out: Path, token: str) -> None:
-    """Create ``out`` exclusively with 0600 and write the token (IC-6)."""
+def _prepare_token_file(out: Path) -> int:
+    """Validate the ``--out`` target and create it exclusively (0600) up front.
+
+    Called BEFORE the registry mutation: a bad ``--out`` path must abort
+    before an instance is registered or rotated, otherwise the only copy of
+    the plaintext token is lost (the registry stores hashes only).
+    """
     if not out.parent.is_dir():
         raise RegistryError("out_dir_missing", f"directory does not exist: {out.parent}")
     try:
-        fd = create_private_file(out)
+        return create_private_file(out)
     except FileExistsError as exc:
         raise RegistryError("out_exists", f"refusing to overwrite {out}") from exc
+
+
+def _finish_token_file(fd: int, out: Path, token: str) -> None:
+    """Write the token into the pre-created ``--out`` file and fsync it (IC-6)."""
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(token + "\n")
         handle.flush()
@@ -1237,9 +1273,15 @@ def cmd_issue_token(args: argparse.Namespace) -> int:
     fingerprint = _cert_fingerprint_from_file(Path(args.tls_cert).expanduser()) \
         if args.tls_cert else None
     ensure_no_serve_running(state_dir)
-    token, instance_id, deadline = _open_registry(state_dir).issue(
-        args.name, args.enroll_hours)
-    _write_token_file(out, token)
+    fd = _prepare_token_file(out)
+    try:
+        token, instance_id, deadline = _open_registry(state_dir).issue(
+            args.name, args.enroll_hours)
+    except BaseException:
+        os.close(fd)
+        out.unlink(missing_ok=True)
+        raise
+    _finish_token_file(fd, out, token)
     print(f"instance_id: {instance_id}")
     print(f"enroll_deadline: {deadline}")
     print(f"token_file: {out}")
@@ -1254,9 +1296,15 @@ def cmd_rotate_token(args: argparse.Namespace) -> int:
     if out.exists():
         raise RegistryError("out_exists", f"refusing to overwrite {out}")
     ensure_no_serve_running(state_dir)
-    token = _open_registry(state_dir).rotate(
-        args.instance, args.grace_hours, bool(args.immediate))
-    _write_token_file(out, token)
+    fd = _prepare_token_file(out)
+    try:
+        token = _open_registry(state_dir).rotate(
+            args.instance, args.grace_hours, bool(args.immediate))
+    except BaseException:
+        os.close(fd)
+        out.unlink(missing_ok=True)
+        raise
+    _finish_token_file(fd, out, token)
     mode = "immediate" if args.immediate else "grace_hours: %d" % args.grace_hours
     print(f"instance_id: {args.instance}\nrotation: {mode}\ntoken_file: {out}")
     return 0

@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import copy
 import errno
+import functools
 import hmac
 import json
 import logging
@@ -393,7 +394,13 @@ def _routing_overlap_findings(roles: dict, routable: frozenset, root: Path) -> l
 
 def _routing_overlap_tokens(roles: dict, routable: frozenset, root: Path) -> set:
     """Normalized overlap tokens reported by the existing IC-29 validator."""
-    return {f.message.split("'")[1] for f in _routing_overlap_findings(roles, routable, root)}
+    tokens = set()
+    for finding in _routing_overlap_findings(roles, routable, root):
+        # Validator messages may change wording; never index blindly.
+        parts = finding.message.split("'")
+        if len(parts) > 1:
+            tokens.add(parts[1])
+    return tokens
 
 
 def _ensure_scripts_on_path(root: Path) -> None:
@@ -760,9 +767,12 @@ def _pid_starttime(pid: int) -> str | None:
 
 
 def _write_pid(pid_file: Path, pid: int) -> None:
-    """Write "<pid> <starttime>" (starttime only when /proc yields it)."""
+    """Write "<pid> <starttime>" atomically (starttime only when /proc yields it)."""
     start = _pid_starttime(pid)
-    pid_file.write_text(f"{pid} {start}" if start else str(pid), encoding="utf-8")
+    payload = f"{pid} {start}" if start else str(pid)
+    tmp_path = pid_file.with_name(f"{pid_file.name}.{os.getpid()}.tmp")
+    tmp_path.write_text(payload, encoding="utf-8")
+    os.replace(tmp_path, pid_file)
 
 
 def _pid_identity_ok(pid: int, pid_file: Path, names: tuple) -> bool:
@@ -798,7 +808,7 @@ def _is_pid_running(pid: int | None) -> bool:
         else:
             os.kill(pid, 0)
             return not _is_zombie(pid)
-    except (OSError, ProcessLookupError):
+    except OSError:
         return False
 
 
@@ -1356,10 +1366,9 @@ class AuthService:
         if expected is None:
             return  # No token configured → no check needed (loopback-only mode)
 
-        if auth_header.startswith("Bearer "):
-            provided = auth_header[7:]  # len("Bearer ") == 7
-            if _verify_token(provided, expected):
-                return
+        scheme, _, provided = auth_header.partition(" ")
+        if scheme.lower() == "bearer" and _verify_token(provided, expected):
+            return
 
         if allow_query_token:
             token_list = parse_qs(query).get("token", [])
@@ -1480,6 +1489,11 @@ def _label_transport():
 # ThreadingHTTPServer, so concurrent requests can interleave and lose updates.
 # This process-wide lock serializes the two request paths; never nest it.
 _PROJECT_CONFIG_WRITE_LOCK = threading.Lock()
+
+
+def _tmp_sibling(path: Path) -> Path:
+    """Unique temp path next to *path*: concurrent writers must not collide."""
+    return path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
 
 
 class ConfigManager:
@@ -1700,7 +1714,7 @@ class ConfigManager:
             backup_info = self._backup(path)
             self._prune_backups(path)
 
-        tmp_path = path.with_suffix(path.suffix + ".tmp")
+        tmp_path = _tmp_sibling(path)
         try:
             # A patched document is written byte-for-byte (``newline=""``) so
             # its CRLF line endings and missing final newline survive; the full
@@ -1754,10 +1768,21 @@ class ConfigManager:
         """
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_UTC")
         backup_path = path.with_suffix(path.suffix + f".bak.{stamp}")
+        # Second-granular stamps collide on fast successive saves: never
+        # overwrite an existing backup, pick the next free suffix instead.
+        attempt = 1
+        while backup_path.exists():
+            backup_path = path.with_suffix(path.suffix + f".bak.{stamp}_{attempt}")
+            attempt += 1
         data = path.read_bytes()
         # Backups may hold secrets: create 0600 up front (no looser window)
         # and fchmod so the result is independent of the process umask.
-        fd = os.open(backup_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        # O_NOFOLLOW: never write through a symlink planted at the backup name.
+        fd = os.open(
+            backup_path,
+            os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
         try:
             try:
                 os.fchmod(fd, 0o600)
@@ -1777,14 +1802,16 @@ class ConfigManager:
     def _prune_backups(path: Path) -> None:
         """Keep at most ``MAX_BACKUPS`` backup copies, deleting the oldest."""
         pattern = f"{path.name}.bak.*"
-        backups = sorted(
-            path.parent.glob(pattern),
-            key=lambda p: p.stat().st_mtime,
-        )
+        backups: list[tuple[float, Path]] = []
+        for candidate in path.parent.glob(pattern):
+            try:
+                backups.append((candidate.stat().st_mtime, candidate))
+            except OSError:
+                continue  # vanished/unreadable since glob: nothing to prune
         # ``backups[:-MAX_BACKUPS]`` is the oldest slice that exceeds the cap.
         # If ``len(backups) <= MAX_BACKUPS`` the slice is empty and the loop
         # is a no-op.
-        for old in backups[:-MAX_BACKUPS]:
+        for _, old in sorted(backups)[:-MAX_BACKUPS]:
             old.unlink(missing_ok=True)
 
 
@@ -2004,9 +2031,9 @@ class SyncExecutor:
         }
         try:
             status_path.parent.mkdir(parents=True, exist_ok=True)
-            status_path.write_text(
-                json.dumps(payload, indent=2), encoding="utf-8"
-            )
+            tmp_path = _tmp_sibling(status_path)
+            tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            os.replace(tmp_path, status_path)
         except OSError:
             pass  # status persistence is best-effort
 
@@ -2419,9 +2446,6 @@ class AuditService:
 
     def run_consistency_check(self) -> dict:
         """Run the overall repository consistency check and return JSON."""
-        import json
-        import subprocess
-        import sys
         # Layout-aware resolution (issue #587): in project_admin (submodule)
         # mode the script lives under ".agent-meta/scripts/", not the top-level
         # "scripts/" — use the same resolution every other asset lookup uses.
@@ -3042,7 +3066,7 @@ class TemplateService:
         else:
             backup = None
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp = _tmp_sibling(path)
         tmp.write_text(content, encoding="utf-8")
         os.replace(tmp, path)
         return {
@@ -3051,6 +3075,17 @@ class TemplateService:
             "backup": backup,
             "bytes": len(content.encode("utf-8")),
         }
+
+
+@functools.lru_cache(maxsize=None)
+def _section_header_re(key: str) -> "re.Pattern[str]":
+    """Compiled per-key section regex for :meth:`RoleDefaultsEditor.update_section`."""
+    return re.compile(
+        rf"^{re.escape(key)}:\s*(?:\n|$)"
+        rf"(?P<body>.*?)"
+        rf"(?=\n^[A-Za-z0-9_\-]+:\s*(?:\n|$)|\Z)",
+        re.MULTILINE | re.DOTALL,
+    )
 
 
 class RoleDefaultsEditor:
@@ -3446,8 +3481,6 @@ class RoleDefaultsEditor:
         block dump when the section is missing or its structure is unexpected.
         Backup + atomic-replace rules mirror :class:`ConfigManager`.
         """
-        import re
-
         path = self._ctx.role_defaults_path()
         original_text = path.read_text(encoding="utf-8") if path.exists() else ""
         text = original_text.replace("\r\n", "\n")
@@ -3465,13 +3498,7 @@ class RoleDefaultsEditor:
                 "backup": None,
             }
 
-        block_re = re.compile(
-            rf"^{re.escape(key)}:\s*(?:\n|$)"
-            rf"(?P<body>.*?)"
-            rf"(?=\n^[A-Za-z0-9_\-]+:\s*(?:\n|$)|\Z)",
-            re.MULTILINE | re.DOTALL,
-        )
-        match = block_re.search(text)
+        match = _section_header_re(key).search(text)
         if not match:
             snippet = yaml.dump(
                 {key: value},
@@ -3495,7 +3522,7 @@ class RoleDefaultsEditor:
         else:
             backup = None
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp = _tmp_sibling(path)
         tmp.write_text(new_text, encoding="utf-8")
         os.replace(tmp, path)
         from lib.io import invalidate_yaml_cache
@@ -3669,7 +3696,7 @@ class ReflectionService:
             return pair_id
         if not pair.get("id"):
             existing = self.read_reflection_pairs().get("reflection_pairs", [])
-            base = pair.get("generator", "pair") + "-" + pair.get("critic", "critic")
+            base = str(pair.get("generator") or "pair") + "-" + str(pair.get("critic") or "critic")
             idx = 1
             candidate = f"{base}-{idx}"
             old_ids = {p.get("id") for p in existing if isinstance(p, dict)}
@@ -3681,11 +3708,11 @@ class ReflectionService:
 
     def write_reflection_pair(self, pair_id: str, pair: dict) -> dict:
         """Create or update a single reflection pair by id."""
-        self.ensure_pair_id(pair, pair_id)
+        resolved_id = self.ensure_pair_id(pair, pair_id)
         pairs = self.read_reflection_pairs().get("reflection_pairs", [])
         found = False
         for i, existing in enumerate(pairs):
-            if isinstance(existing, dict) and existing.get("id") == pair_id:
+            if isinstance(existing, dict) and existing.get("id") == resolved_id:
                 pairs[i] = pair
                 found = True
                 break
@@ -4195,11 +4222,15 @@ class ModelsService:
                 prefix = model_id.split("/", 1)[0]
                 for m in models:
                     if str(m.get("id", "")).startswith(prefix + "/"):
-                        registry_slugs.add(m.get("provider"))
+                        slug = m.get("provider")
+                        if slug:
+                            registry_slugs.add(slug)
             else:
                 for m in models:
                     if m.get("id") == model_id:
-                        registry_slugs.add(m.get("provider"))
+                        slug = m.get("provider")
+                        if slug:
+                            registry_slugs.add(slug)
         if not registry_slugs:
             return []
         selected = [m for m in models if m.get("provider") in registry_slugs]
@@ -4719,6 +4750,52 @@ class ModelsService:
             key=str.lower,
         )
         return [{"name": n} for n in rolenames]
+
+@functools.lru_cache(maxsize=8)
+def _read_ui_bundle(path: str, mtime_ns: int, size: int) -> bytes:
+    """Cached UI bundle read, keyed by path + mtime + size (auto-invalidating)."""
+    return Path(path).read_bytes()
+
+
+_HELP_ID_RE = re.compile(r"^<!--\s*help-id:\s*(\S+)\s*-->\s*$")
+
+
+@functools.lru_cache(maxsize=4)
+def _parse_help_docs(content: str) -> dict:
+    """Parse help-id blocks out of admin-ui-reference.md content.
+
+    Content-keyed cache: the handler re-reads the file per request, but the
+    parse only runs again when the text actually changed.
+    """
+    help_map: dict[str, str] = {}
+    current_id = None
+    current_text: list[str] = []
+
+    for line in content.splitlines():
+        match = _HELP_ID_RE.match(line)
+        if match:
+            # Save previous block if exists
+            if current_id:
+                help_map[current_id] = "\n".join(current_text).strip()
+            current_id = match.group(1)
+            current_text = []
+        elif line.startswith(("### ", "## ")):
+            # A new heading stops the current block parsing until the next help-id
+            if current_id:
+                help_map[current_id] = "\n".join(current_text).strip()
+                current_id = None
+        elif current_id:
+            # Skip other HTML comments like <!-- last-updated -->
+            if line.startswith("<!--"):
+                continue
+            current_text.append(line)
+
+    # Catch the last one
+    if current_id:
+        help_map[current_id] = "\n".join(current_text).strip()
+
+    return help_map
+
 
 class AdminRequestHandler(BaseHTTPRequestHandler):
     """HTTP request handler — dispatches to GET/PUT/POST routes.
@@ -5271,7 +5348,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         # available as the "target repo" view.  Signal this to the UI so
         # it can render the combined dashboard.
         if self.__class__.mode == "super_admin":
-            project_yaml = self.__class__.root / ".meta-config" / "project.yaml"
+            project_yaml = _project_config_path(self.__class__.root)
             payload["project_admin_available"] = project_yaml.exists()
         return self._send_json(payload)
 
@@ -5366,12 +5443,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         body = self._read_body()
         if not isinstance(body, dict):
             raise ValueError("expected JSON body")
-            
+
         root = self.__class__.root
         project_config = self.__class__.config_manager.read("project")
         if not isinstance(project_config, dict):
             project_config = {}
-            
+
         restore_default = body.get("restore_default", False)
         enabled = body.get("enabled", True)
         override_text = body.get("override_text", "")
@@ -5968,7 +6045,6 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # filtering first would make a curated key look "unmatched" and
             # get miscategorized.
             parsed = urlparse(self.path)
-            from urllib.parse import parse_qs
             qs = parse_qs(parsed.query)
             provider_filter = qs.get('providers', [None])[0]
             if provider_filter:
@@ -6042,8 +6118,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # pricing-overlay.yaml yet) would otherwise fail with a 500.
             if pricing_path.exists():
                 self.__class__.config_manager._backup(pricing_path)
-            pricing_path.write_text(yaml.dump(pricing, default_flow_style=False, allow_unicode=True, sort_keys=False),
-                                    encoding="utf-8")
+            tmp_path = _tmp_sibling(pricing_path)
+            tmp_path.write_text(
+                yaml.dump(pricing, default_flow_style=False, allow_unicode=True, sort_keys=False),
+                encoding="utf-8",
+            )
+            os.replace(tmp_path, pricing_path)
             return self._send_json({"success": True, "provider": provider_id, "model_id": overlay_key})
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODELS_DEV_IMPORT")
@@ -6057,17 +6137,18 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             is_submodule = agent_meta_root != project_root
 
             if is_submodule:
-                import json
-                import urllib.request
                 url = "https://raw.githubusercontent.com/Popoboxxo/agent-meta/main/config/generated/model-registry.json"
                 req = urllib.request.Request(url, headers={"User-Agent": "agent-meta-admin"})
                 with urllib.request.urlopen(req, timeout=15) as response:
                     data = json.loads(response.read().decode("utf-8"))
-                
+                if not isinstance(data, dict) or not isinstance(data.get("models"), list):
+                    raise ValueError("downloaded model registry has an unexpected structure")
+
                 target_file = project_root / ".meta-config" / "generated" / "model-registry.json"
                 target_file.parent.mkdir(parents=True, exist_ok=True)
-                with open(target_file, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2)
+                tmp_file = _tmp_sibling(target_file)
+                tmp_file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+                os.replace(tmp_file, target_file)
                 return self._send_json({"success": True, "override": True})
             else:
                 res = self.__class__.sync_executor._run(["--update-models"])
@@ -6245,32 +6326,36 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             pricing = {}
             if pricing_path.exists():
                 pricing = yaml_safe_load(pricing_path.read_text(encoding="utf-8")) or {}
-            
+
             if "prices" not in pricing:
                 pricing["prices"] = {}
-                
+
             updates = data.get("updates", [])
             for u in updates:
                 provider = u.get("provider")
                 model_id = u.get("id")
                 input_c = u.get("input_cost")
                 output_c = u.get("output_cost")
-                
+
                 if provider not in pricing["prices"]:
                     pricing["prices"][provider] = {}
-                    
+
                 if model_id not in pricing["prices"][provider]:
                     pricing["prices"][provider][model_id] = {}
-                    
+
                 if input_c is not None:
                     pricing["prices"][provider][model_id]["input"] = float(input_c)
                 if output_c is not None:
                     pricing["prices"][provider][model_id]["output"] = float(output_c)
-                    
+
             pricing_path.parent.mkdir(parents=True, exist_ok=True)
-            with pricing_path.open("w", encoding="utf-8") as fh:
-                yaml.dump(pricing, fh, default_flow_style=False, sort_keys=False)
-                
+            tmp_path = _tmp_sibling(pricing_path)
+            tmp_path.write_text(
+                yaml.dump(pricing, default_flow_style=False, sort_keys=False),
+                encoding="utf-8",
+            )
+            os.replace(tmp_path, pricing_path)
+
             return self._send_json({"success": True})
         except PayloadTooLargeError as exc:
             return self._send_json(
@@ -6288,24 +6373,33 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             if not raw:
                 return self._send_json({"error": "Empty body"}, status=400)
             data = json.loads(raw.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("expected a JSON object")
 
             pricing_path = resolve_asset(self.__class__.root, "config") / "pricing-overlay.yaml"
 
+            removed = False
             if pricing_path.exists():
                 pricing = yaml_safe_load(pricing_path.read_text(encoding="utf-8")) or {}
-                if "prices" in pricing:
+                if isinstance(pricing, dict) and isinstance(pricing.get("prices"), dict):
                     provider = data.get("provider")
                     model_id = data.get("id")
-                    if provider in pricing["prices"] and model_id in pricing["prices"][provider]:
-                        del pricing["prices"][provider][model_id]
+                    provider_prices = pricing["prices"].get(provider)
+                    if isinstance(provider_prices, dict) and model_id in provider_prices:
+                        del provider_prices[model_id]
                         # Remove provider block if empty or only metadata (_url) remains.
-                        remaining = set(pricing["prices"][provider].keys())
-                        if not remaining or remaining == {"_url"}:
+                        if not provider_prices or set(provider_prices) == {"_url"}:
                             del pricing["prices"][provider]
-                        with pricing_path.open("w", encoding="utf-8") as fh:
-                            yaml.dump(pricing, fh, default_flow_style=False, sort_keys=False)
-                            
-            return self._send_json({"success": True})
+                        self.__class__.config_manager._backup(pricing_path)
+                        tmp_path = _tmp_sibling(pricing_path)
+                        tmp_path.write_text(
+                            yaml.dump(pricing, default_flow_style=False, sort_keys=False),
+                            encoding="utf-8",
+                        )
+                        os.replace(tmp_path, pricing_path)
+                        removed = True
+
+            return self._send_json({"success": True, "removed": removed})
         except PayloadTooLargeError as exc:
             return self._send_json(
                 {"error": "payload_too_large", "detail": str(exc)}, status=413)
@@ -6541,7 +6635,6 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         reports the catalog state the suggestions were derived from.
         """
         try:
-            from urllib.parse import parse_qs
             qs = parse_qs(urlparse(self.path).query)
             provider = (qs.get("provider", [""])[0] or "").strip()
             if not provider:
@@ -6603,7 +6696,6 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         they stay per-source ``error``/``source_status`` data (AC6).
         """
         try:
-            from urllib.parse import parse_qs
             qs = parse_qs(urlparse(self.path).query)
             provider = (qs.get("provider", [""])[0] or "").strip() or None
             return self._send_json(self._models_service()._get_catalog(provider))
@@ -6622,7 +6714,6 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         with an ``error`` on the row.
         """
         try:
-            from urllib.parse import parse_qs
             qs = parse_qs(urlparse(self.path).query)
             provider = (qs.get("provider", [""])[0] or "").strip() or None
             return self._send_json(self._models_service()._refresh_catalog(provider))
@@ -6769,10 +6860,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     )
                 except YamlRoundTripLoss as exc:
                     return self._send_json({"error": str(exc)}, status=400)
-            with path.open("w", encoding="utf-8") as fh:
-                fh.write(new_text)
-            # In-place write (same inode/size/mtime tick possible): drop the
-            # parse-cache entry so the re-read sees the new document.
+            tmp_path = _tmp_sibling(path)
+            tmp_path.write_text(new_text, encoding="utf-8")
+            os.replace(tmp_path, path)
+            # Drop the parse-cache entry so the re-read sees the new document.
             from lib.io import invalidate_yaml_cache
 
             invalidate_yaml_cache(path)
@@ -6900,10 +6991,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     )
                 except YamlRoundTripLoss as exc:
                     return self._send_json({"error": str(exc)}, status=400)
-            with path.open("w", encoding="utf-8") as fh:
-                fh.write(new_text)
-            # In-place write (same inode/size/mtime tick possible): drop the
-            # parse-cache entry so the re-read sees the new document.
+            tmp_path = _tmp_sibling(path)
+            tmp_path.write_text(new_text, encoding="utf-8")
+            os.replace(tmp_path, path)
+            # Drop the parse-cache entry so the re-read sees the new document.
             from lib.io import invalidate_yaml_cache
 
             invalidate_yaml_cache(path)
@@ -7045,7 +7136,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         ui_path = resolve_asset(self.root, "docs", "ui", "admin-ui.html")
         if not ui_path.exists():
             raise FileNotFoundError("docs/ui/admin-ui.html (UI bundle missing)")
-        self._send_bytes(ui_path.read_bytes(), "text/html; charset=utf-8")
+        stat_result = ui_path.stat()
+        data = _read_ui_bundle(str(ui_path), stat_result.st_mtime_ns, stat_result.st_size)
+        self._send_bytes(data, "text/html; charset=utf-8")
 
     def _role_defaults_path(self) -> Path:
         """Resolve the path to ``role-defaults.yaml`` for either layout.
@@ -7343,7 +7436,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
         errors: list[str] = []
         raw_classes = data.get("classes") or {}
-        classes = raw_classes if isinstance(raw_classes, dict) else {}
+        if not isinstance(raw_classes, dict):
+            raise ValueError(
+                "invalid 'artifact-locations.classes': expected a mapping, "
+                f"got {type(raw_classes).__name__}"
+            )
+        classes = raw_classes
 
         # 1. Structural: reject unknown class keys, naming the offending field.
         for name in sorted(str(key) for key in classes):
@@ -7749,37 +7847,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         ref_path = self.__class__.root / "docs" / "api" / "admin-ui-reference.md"
         if not ref_path.exists():
             return {}
-            
-        content = ref_path.read_text(encoding="utf-8")
-        lines = content.splitlines()
-        
-        help_map = {}
-        current_id = None
-        current_text = []
-        
-        for line in lines:
-            if line.startswith("<!-- help-id: "):
-                # Save previous block if exists
-                if current_id:
-                    help_map[current_id] = "\n".join(current_text).strip()
-                current_id = line.replace("<!-- help-id: ", "").replace(" -->", "").strip()
-                current_text = []
-            elif line.startswith(("### ", "## ")):
-                # A new heading stops the current block parsing until the next help-id
-                if current_id:
-                    help_map[current_id] = "\n".join(current_text).strip()
-                    current_id = None
-            elif current_id:
-                # Skip other HTML comments like <!-- last-updated -->
-                if line.startswith("<!--"):
-                    continue
-                current_text.append(line)
-                
-        # Catch the last one
-        if current_id:
-            help_map[current_id] = "\n".join(current_text).strip()
-            
-        return help_map
+
+        return _parse_help_docs(ref_path.read_text(encoding="utf-8"))
 
     def _send_template(self, role: str) -> None:
         """Send a generated agent template as plain text."""
@@ -7883,7 +7952,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         project_config = self.__class__.config_manager.read("project")
         if not isinstance(project_config, dict):
             return {}
-        return project_config.get("environments", {})
+        envs = project_config.get("environments", {})
+        return envs if isinstance(envs, dict) else {}
 
     def _read_env_scripts(self) -> dict:
         """Return the generated env script contents."""
@@ -7976,7 +8046,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         body = self._read_body() or {}
         providers = body.get("providers", None)
         label = body.get("label", None)
-        
+
         try:
             _ensure_scripts_on_path(root)
             from lib.backup import create_backup  # type: ignore[import]
@@ -8236,8 +8306,11 @@ def _fleet_put_config_handler(args: Mapping[str, Any]) -> dict:
         existing = config_manager.read("project")
         if not isinstance(existing, dict):
             existing = {}
+        ops = args.get("ops")
+        if ops is None:
+            return _error("invalid_args", "missing 'ops'")
         try:
-            new = apply_config_ops(existing, args["ops"], REMOTE_WRITE_ALLOWLIST)
+            new = apply_config_ops(existing, ops, REMOTE_WRITE_ALLOWLIST)
         except ValueError as exc:
             return _error("invalid_args", str(exc))
         try:
@@ -8372,7 +8445,6 @@ class AdminServer:
                 # Mutations are origin-checked: browsers reaching this server by
                 # IP or name must be allow-listed or every write fails (#897).
                 try:
-                    import socket
                     addrs = sorted({a for a in socket.gethostbyname_ex(socket.gethostname())[2]
                                     if not a.startswith("127.")})
                 except OSError:
@@ -8430,7 +8502,7 @@ class AdminServer:
         version_file = self.root / "VERSION"
         if version_file.exists():
             return version_file.read_text(encoding="utf-8").strip()
-            
+
         return "unknown"
 
     def start(self) -> None:
@@ -8488,12 +8560,23 @@ class AdminServer:
 
 
 def _log_tail(log_file: Path, lines: int = 20) -> list[str]:
-    """Last ``lines`` lines of ``log_file`` (empty if unreadable)."""
+    """Last ``lines`` lines of ``log_file`` (empty if unreadable).
+
+    Reads backwards in chunks from the end instead of loading the whole log.
+    """
     try:
-        text = log_file.read_text(encoding="utf-8", errors="replace")
+        with log_file.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            position = handle.tell()
+            chunk = b""
+            while position > 0 and chunk.count(b"\n") <= lines:
+                step = min(8192, position)
+                position -= step
+                handle.seek(position)
+                chunk = handle.read(step) + chunk
     except OSError:
         return []
-    return text.splitlines()[-lines:]
+    return chunk.decode("utf-8", errors="replace").splitlines()[-lines:]
 
 
 def _admin_start_detached(
@@ -8767,16 +8850,22 @@ def main() -> None:
         _admin_start_detached(args, network_token=network_token)
         return
 
-    server = AdminServer(
-        root,
-        host=args.host,
-        port=args.port,
-        enable_watcher=args.watch,
-        enable_viz=not args.no_viz,
-        admin_token=network_token or args.admin_token,
-        allowed_hosts=tuple(args.allowed_hosts) if args.allowed_hosts else None,
-        mode=args.mode,
-    )
+    try:
+        server = AdminServer(
+            root,
+            host=args.host,
+            port=args.port,
+            enable_watcher=args.watch,
+            enable_viz=not args.no_viz,
+            admin_token=network_token or args.admin_token,
+            allowed_hosts=tuple(args.allowed_hosts) if args.allowed_hosts else None,
+            mode=args.mode,
+        )
+    except ValueError as exc:
+        # Fail-closed guards (e.g. non-loopback bind without a token) are
+        # configuration errors: one clear line, no traceback.
+        print(f"  !  {exc}", file=sys.stderr)
+        sys.exit(1)
     server.start()
 
 
