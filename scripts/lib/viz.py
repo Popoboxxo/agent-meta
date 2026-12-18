@@ -137,8 +137,25 @@ def _load_role_defaults(agent_meta_root: Path) -> dict:
 
 
 def _infer_tier(role: str, roles_cfg: dict) -> str:
-    """Inferiere workflow_tier aus den bereits geladenen role-defaults."""
-    role_cfg = roles_cfg.get(role)
+    """Inferiere workflow_tier aus den bereits geladenen role-defaults.
+
+    Ohne geladene Konfiguration (leeres ``roles_cfg``) wird
+    ``config/role-defaults.yaml`` nachgeladen; unerwartete Fehler propagieren.
+    """
+    role_cfg = roles_cfg.get(role) if isinstance(roles_cfg, dict) else None
+    if not isinstance(role_cfg, dict) and not roles_cfg:
+        agent_meta_root = Path(__file__).resolve().parent.parent.parent
+        defaults_path = agent_meta_root / "config" / "role-defaults.yaml"
+        try:
+            data, _ = _load_yaml_or_json(defaults_path)
+        except (OSError, SyncError) as e:
+            _logger.debug(
+                "workflow_tier inference failed for role=%s: %s: %s",
+                role, type(e).__name__, e,
+            )
+            return "optional"
+        roles = data.get("roles", {}) if isinstance(data, dict) else {}
+        role_cfg = roles.get(role) if isinstance(roles, dict) else None
     if isinstance(role_cfg, dict):
         return role_cfg.get("workflow_tier", "optional")
     return "optional"

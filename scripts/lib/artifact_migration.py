@@ -287,7 +287,7 @@ def _resolves_to_non_string(text: str) -> bool:
     ``2024-01-01``, ``true``, ``~``) that a plain scalar would silently retype.
     """
     try:
-        return not isinstance(yaml.safe_load(text), str)
+        return not isinstance(yaml_safe_load(text), str)
     except yaml.YAMLError:
         return True
 

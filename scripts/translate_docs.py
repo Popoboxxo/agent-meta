@@ -12,17 +12,17 @@ except ImportError:
     sys.exit(1)
 
 _api_key = os.environ.get("GEMINI_API_KEY")
-if not _api_key:
-    print(
-        "GEMINI_API_KEY is not set; export it before running this script.",
-        file=sys.stderr,
-    )
-    sys.exit(1)
+model = None
 
-genai.configure(api_key=_api_key)
 
-# Use Gemini 1.5 Flash for fast, cheap translation
-model = genai.GenerativeModel('gemini-1.5-flash')
+def _get_model():
+    """Configure the Gemini client lazily (keeps library import side-effect free)."""
+    global model
+    if model is None:
+        genai.configure(api_key=_api_key)
+        # Use Gemini 1.5 Flash for fast, cheap translation
+        model = genai.GenerativeModel('gemini-1.5-flash')
+    return model
 
 def translate_markdown(file_path):
     print(f"Translating {file_path}...")
@@ -40,7 +40,7 @@ def translate_markdown(file_path):
     target = Path(file_path)
     tmp_name = None
     try:
-        response = model.generate_content(prompt)
+        response = _get_model().generate_content(prompt)
         translated_content = response.text
         # Write to a temp file in the same directory and atomically replace the
         # source so a failed write never truncates the original document.
@@ -90,4 +90,10 @@ def main(docs_dir=None):
 
 
 if __name__ == "__main__":
+    if not _api_key:
+        print(
+            "GEMINI_API_KEY is not set; export it before running this script.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     sys.exit(main())

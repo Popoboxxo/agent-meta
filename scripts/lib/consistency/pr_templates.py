@@ -66,6 +66,10 @@ class _CaptureLog:
     def warn(self, message: str, p0: bool = False) -> None:
         self.warnings.append(str(message))
 
+    def warning(self, message: str, p0: bool = False) -> None:
+        """Alias for ``warn`` (matches the ``SyncLog`` logging contract)."""
+        self.warn(message, p0=p0)
+
     def skip(self, target: str, reason: str) -> None:
         return None
 

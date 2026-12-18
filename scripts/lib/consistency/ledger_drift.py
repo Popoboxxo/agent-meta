@@ -13,7 +13,7 @@ performs no writes.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from ..plan_identity import derive_plan_id, make_task_ref, normalize_task_id
 from .report import Finding, Severity
@@ -79,7 +79,7 @@ def check_ledger_drift(
     plans: list[Path],
     texts: dict[Path, str],
     findings: list[Finding],
-    ledger_drift: dict | None = None,
+    ledger_drift: Optional[dict] = None,
 ) -> None:
     """Append ``spec_plan_ledger_drift`` findings for drifted plan ledgers.
 

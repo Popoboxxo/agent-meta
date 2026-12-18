@@ -949,6 +949,11 @@ class FleetHandler(BaseHTTPRequestHandler):
         try:
             return self.server.registry.instance_row(instance_id)
         except RegistryError as exc:
+            # Keep the historical response shape for the command/read routes:
+            # an unknown instance is answered as an unknown route (404).
+            if exc.code == "unknown_instance":
+                raise _HttpError(
+                    "unknown_route", f"unknown instance {instance_id}", 404)
             raise _HttpError(exc.code, str(exc), ERROR_STATUS.get(exc.code, 404))
 
     def _object(self, limit: int) -> dict[str, Any]:
