@@ -44,8 +44,7 @@ CACHED = 5
 _BLOCK_PREFIX = "Branch-Guard: Push blocked — "
 _DISABLE_HINT = (
     "If this is intentional (release, hotfix), disable the hook temporarily:",
-    "  Remove dod-push-check from hooks in .meta-config/project.yaml, "
-    "re-sync, push, re-enable.",
+    "  Remove dod-push-check from hooks in .meta-config/project.yaml, re-sync, push, re-enable.",
 )
 
 

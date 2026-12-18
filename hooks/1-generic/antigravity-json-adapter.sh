@@ -224,8 +224,18 @@ PY
 # Target stdout is captured (never passed through unfiltered: Antigravity
 # would parse it as the decision JSON). Only the translated verdicts below
 # reach Antigravity's stdout; on every other event the capture is discarded.
-_ERR_FILE=$(mktemp)
-_OUT_FILE=$(mktemp)
+# A failed mktemp would leave an empty filename behind and the redirections
+# below would silently drop the target's streams: skip the hook instead
+# (fail-open, the same posture as a broken registration).
+_ERR_FILE=$(mktemp) || {
+  echo "ANTIGRAVITY_ADAPTER: mktemp failed for the stderr capture file — skipping hook (fail-open)." >&2
+  exit 0
+}
+_OUT_FILE=$(mktemp) || {
+  rm -f "$_ERR_FILE"
+  echo "ANTIGRAVITY_ADAPTER: mktemp failed for the stdout capture file — skipping hook (fail-open)." >&2
+  exit 0
+}
 trap 'rm -f "$_ERR_FILE" "$_OUT_FILE"' EXIT
 printf '%s' "$TRANSLATED" | bash "$TARGET" >"$_OUT_FILE" 2>"$_ERR_FILE"
 _TARGET_EXIT=$?

@@ -14,14 +14,18 @@
 
 set -uo pipefail
 
-# Not a security boundary (best-effort session-visualization logging only)
-# — fails open (exit 0) if python3 is unavailable, same as before (issue
-# #595 only hardens the fail-closed guards, not every hook that uses
-# python3).
-command -v python3 &>/dev/null || exit 0
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK_LIB_DIR="$SCRIPT_DIR/lib"
 
-python3 "$HOOK_LIB_DIR/hook_gate_viz_log.py" 2>/dev/null
+# Not a security boundary (best-effort session-visualization logging only)
+# — fails open (exit 0) if python is unavailable, same as before (issue
+# #595 only hardens the fail-closed guards, not every hook that uses
+# python). The interpreter comes from the shared hook_python_bin helper so
+# a python-only PATH works too (issue #1593).
+# shellcheck source=lib/hook_common.sh
+source "$HOOK_LIB_DIR/hook_common.sh" 2>/dev/null || exit 0
+hook_have_python || exit 0
+_PY="$(hook_python_bin)"
+
+"$_PY" "$HOOK_LIB_DIR/hook_gate_viz_log.py" 2>/dev/null
 exit 0

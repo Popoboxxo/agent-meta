@@ -64,10 +64,19 @@ def read_capped(project_root: str, rel_path: str) -> Optional[str]:
 
 
 def cap_value(value):
-    """Cap a free-form payload string (``custom_instructions``) like reads."""
-    if not isinstance(value, str) or len(value) <= LIMIT:
+    """Cap a free-form payload value (``custom_instructions``) like reads.
+
+    Non-string values are capped by their JSON form: a short value keeps its
+    type, an oversized one becomes the capped text (issue #1593).
+    """
+    if isinstance(value, str):
+        return value if len(value) <= LIMIT else value[:LIMIT] + TRUNCATION_NOTE
+    if value is None:
         return value
-    return value[:LIMIT] + TRUNCATION_NOTE
+    rendered = json.dumps(value, ensure_ascii=False, sort_keys=True)
+    if len(rendered) <= LIMIT:
+        return value
+    return rendered[:LIMIT] + TRUNCATION_NOTE
 
 
 def build_document(payload: dict, project_root: str, pending_rel: str) -> dict:
@@ -127,4 +136,6 @@ def main(argv: List[str], stdin: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], sys.stdin.read()))
+    # Invalid UTF-8 in the payload must not crash the checkpoint (issue #1593).
+    sys.exit(main(sys.argv[1:],
+                  sys.stdin.buffer.read().decode("utf-8", errors="replace")))

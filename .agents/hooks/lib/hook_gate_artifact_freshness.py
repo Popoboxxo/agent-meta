@@ -33,6 +33,7 @@ def main(argv: list[str], stdin: str) -> int:
 
     in_artifacts = False
     current = {}
+    unpaired = []
     for raw in lines:
         line = raw.rstrip("\n")
         stripped = line.strip()
@@ -46,16 +47,22 @@ def main(argv: list[str], stdin: str) -> int:
         if stripped.startswith(("- source:", "- generated:")):
             # A new list item starts here; its first key is either `source` or
             # `generated` (the documented order is not enforced).
-            if current.get("source") and current.get("generated"):
-                pairs.append(current)
+            if current:
+                if current.get("source") and current.get("generated"):
+                    pairs.append(current)
+                else:
+                    unpaired.append(current)
             current = {}
             stripped = stripped[len("- "):]
         if stripped.startswith("source:"):
             current["source"] = stripped[len("source:"):].strip().strip('"\'')
         elif stripped.startswith("generated:"):
             current["generated"] = stripped[len("generated:"):].strip().strip('"\'')
-    if current.get("source") and current.get("generated"):
-        pairs.append(current)
+    if current:
+        if current.get("source") and current.get("generated"):
+            pairs.append(current)
+        else:
+            unpaired.append(current)
 
     def newest_mtime(pattern):
         matches = globmod.glob(pattern, recursive=True)
@@ -91,6 +98,13 @@ def main(argv: list[str], stdin: str) -> int:
         return git_mtime(pattern) or newest_mtime(pattern)
 
     errors = []
+    for entry in unpaired:
+        # An entry missing its source or generated line can never be checked;
+        # silently dropping it let a release pass (fail open, issue #1593).
+        errors.append(
+            "incomplete artifact entry %r — needs both 'source:' and 'generated:'"
+            % (entry,)
+        )
     checked = 0
     for pair in pairs:
         source, generated = pair["source"], pair["generated"]

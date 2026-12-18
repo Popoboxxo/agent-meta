@@ -73,8 +73,11 @@ def ref_exists(ref):
     if _refs is None:
         out = subprocess.run(["git", "for-each-ref", "--format=%(refname)",
                               "refs/heads", "refs/tags"],
-                             capture_output=True, text=True)
-        _refs = set(out.stdout.splitlines())
+                             capture_output=True, text=True, check=False)
+        # A failed listing must not license the tag-only shortcut: an empty
+        # set makes every ref look absent -> not tag-only -> the destination
+        # checks still run (fail closed, issue #1594).
+        _refs = set(out.stdout.splitlines()) if out.returncode == 0 else set()
     return ref in _refs
 
 
@@ -467,19 +470,30 @@ def segment_push_args(toks):
     return push_args(toks, i)
 
 
+_REMOTES_UNKNOWN = object()
+
+
 def remotes():
     global _remotes
     if _remotes is None:
-        out = subprocess.run(["git", "remote"], capture_output=True, text=True)
-        _remotes = set(out.stdout.split())
+        out = subprocess.run(["git", "remote"], capture_output=True, text=True,
+                             check=False)
+        # An unreadable remote list must not license an allow: the sentinel
+        # makes is_remote_branch/is_protected treat every remote as
+        # protected (fail closed, issue #1594).
+        _remotes = (set(out.stdout.split()) if out.returncode == 0
+                    else _REMOTES_UNKNOWN)
     return _remotes
 
 
 def is_remote_branch(name):
     # '<remote>/<protected>' (remote names may contain '/'); an unknown
     # remote prefix is judged by its first component (fail closed).
+    known = remotes()
+    if known is _REMOTES_UNKNOWN:
+        return True
     return (name.partition("/")[2] in PROTECTED
-            or any(name == f"{r}/{p}" for r in remotes() for p in PROTECTED))
+            or any(name == f"{r}/{p}" for r in known for p in PROTECTED))
 
 
 def is_protected(dst):
@@ -498,8 +512,11 @@ def is_protected(dst):
     if name in PROTECTED:
         return True
     first, _, rest = name.partition("/")
-    return ((first in remotes() and rest in PROTECTED)
-            or any(name == f"{r}/{p}" for r in remotes() for p in PROTECTED))
+    known = remotes()
+    if known is _REMOTES_UNKNOWN:
+        return True  # cannot tell -> protected (fail closed)
+    return ((first in known and rest in PROTECTED)
+            or any(name == f"{r}/{p}" for r in known for p in PROTECTED))
 
 
 _cfg = None
@@ -991,7 +1008,9 @@ def _text_command(words):
     if first == "git":
         rest = [w for w in words[1:] if not w.startswith("-")]
         if "-C" in words:  # -C <path>: the path is not the subcommand
-            rest = [w for w in rest if w != words[words.index("-C") + 1]]
+            path_index = words.index("-C") + 1
+            if path_index < len(words):  # a trailing -C has no path
+                rest = [w for w in rest if w != words[path_index]]
         return bool(rest) and rest[0] in HEREDOC_GIT_TEXT
     return first in HEREDOC_OUTER
 
