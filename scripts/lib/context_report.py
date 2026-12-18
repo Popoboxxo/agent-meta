@@ -41,16 +41,16 @@ from typing import Optional
 
 import yaml
 
-from lib.context_profile import resolve_context_profile
-from lib.io import yaml_safe_load
-from lib.providers import merge_capability_sources
-from lib.repo_containment import (
+from .context_profile import resolve_context_profile
+from .io import yaml_safe_load
+from .providers import merge_capability_sources
+from .repo_containment import (
     TmpSinkError,
     resolve_output_dir,
     resolve_work_dir,
 )
-from lib.rules import CLAUDE_RULES_DIR
-from lib.tmp_paths import TmpPaths, resolve_tmp_paths, tmp_env
+from .rules import CLAUDE_RULES_DIR
+from .tmp_paths import TmpPaths, resolve_tmp_paths, tmp_env
 
 REPORT_SUBDIR = "context-report"
 BYTES_PER_TOKEN = 4

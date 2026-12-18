@@ -2062,8 +2062,11 @@ def _update_continue_config_managed_block(
 ) -> None:
     """Insert or update the agent-meta metadata comment block in config.yaml.
 
-    The block is YAML comments so it never affects parsing. User model config
-    and any other customisations are left completely untouched.
+    Operates on the provider settings file (for Continue: ``.continue/config.yaml``).
+    The managed block is replaced wholesale, so manual edits inside it are lost.
+    When the markers are absent the block is prepended to the existing content.
+    ``dry_run`` is honoured (nothing is written), and the YAML cache is invalidated
+    after every write.
     """
     from datetime import date
     version = variables.get("AGENT_META_VERSION", "?")

@@ -35,7 +35,7 @@ provider or profile name appears in this module.
 from __future__ import annotations
 
 import copy
-from typing import Mapping
+from collections.abc import Mapping
 
 from .errors import SyncError
 
@@ -59,7 +59,7 @@ class UnknownSurfaceProfile(SyncError):
     """``provider-options.<P>.surface-profile`` names no declared profile."""
 
 
-def _project_options(config: object, provider: str) -> Mapping:
+def _project_options(config: object, provider: str) -> Mapping[str, object]:
     options = config.get("provider-options") if isinstance(config, Mapping) else None
     entry = options.get(provider) if isinstance(options, Mapping) else None
     return entry if isinstance(entry, Mapping) else {}
@@ -99,7 +99,7 @@ def selected_surface_profile(
     return name
 
 
-def _profile_body(provider_entry: object, name: str | None) -> dict:
+def _profile_body(provider_entry: object, name: str | None) -> dict[str, object]:
     if name is None:
         return {}
     body = declared_surface_profiles(provider_entry).get(name)
@@ -125,7 +125,7 @@ def merge_profile_override(
     return target
 
 
-def _registry_overlay(profile: Mapping) -> dict:
+def _registry_overlay(profile: Mapping) -> dict[str, object]:
     return {key: value for key, value in profile.items() if key not in VIEW_ONLY_KEYS}
 
 
@@ -170,7 +170,7 @@ def apply_surface_profiles(
     return provider_config
 
 
-def _resolved_paths(effective: dict) -> dict:
+def _resolved_paths(effective: dict[str, object]) -> dict[str, object]:
     # Lazy import: sync_pipeline owns the discovery-path overlay (single
     # source); a top-level import would invert the lib import graph.
     from .sync_pipeline import resolve_discovery_paths

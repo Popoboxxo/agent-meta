@@ -82,12 +82,17 @@ def test_read_events_propagates_unexpected_exception(monkeypatch, tmp_path):
 
 
 # --- lib/viz.py::_get_terminal_tool --------------------------------------------
+# Patch target is lib.viz (not lib.frontmatter): Issue #1593 hoisted the formerly
+# lazy `from .frontmatter import load_provider_tools_config` in viz.py to module
+# top level, so `_get_terminal_tool` resolves the name through lib.viz's module
+# namespace. Patching lib.viz.load_provider_tools_config exercises the identical
+# code path.
 
 def test_get_terminal_tool_falls_back_on_oserror(monkeypatch, tmp_path):
     def _raise_oserror(*_a, **_kw):
         raise OSError("simulated I/O error")
 
-    monkeypatch.setattr("lib.frontmatter.load_provider_tools_config", _raise_oserror)
+    monkeypatch.setattr("lib.viz.load_provider_tools_config", _raise_oserror)
     # Falls back to the hardcoded default map — must not raise.
     _get_terminal_tool("Claude", tmp_path)
 
@@ -96,7 +101,7 @@ def test_get_terminal_tool_propagates_unexpected_exception(monkeypatch, tmp_path
     def _raise_runtime_error(*_a, **_kw):
         raise RuntimeError("unexpected bug")
 
-    monkeypatch.setattr("lib.frontmatter.load_provider_tools_config", _raise_runtime_error)
+    monkeypatch.setattr("lib.viz.load_provider_tools_config", _raise_runtime_error)
     with pytest.raises(RuntimeError):
         _get_terminal_tool("Claude", tmp_path)
 

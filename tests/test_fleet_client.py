@@ -165,7 +165,7 @@ class _FakeFleetServer:
         while not self._closed:
             try:
                 conn, _ = self._sock.accept()
-            except TimeoutError:
+            except (TimeoutError, socket.timeout):
                 continue
             except OSError:
                 return
@@ -258,7 +258,7 @@ class _CountingTLSServer:
         while not self._closed:
             try:
                 raw, _ = self._sock.accept()
-            except TimeoutError:
+            except (TimeoutError, socket.timeout):
                 continue
             except OSError:
                 return

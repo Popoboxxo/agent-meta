@@ -1616,7 +1616,7 @@ def _lazy_skill_router(provider: str, caps: dict, reads_native_rules,
                        lazy_skill_channel):
     """Return the opts->bool routing predicate, or None when nothing routes."""
     if reads_native_rules(caps):
-        if not provider_supports_skill_channel(provider, caps):
+        if not provider_supports_skill_channel(caps):
             return None
 
         def routed(opts: dict) -> bool:
@@ -2120,7 +2120,7 @@ def _prepare_rules_sync(
     # is currently flagged (e.g. rules-preset just switched away from a
     # preset that used channel: skill).
     all_rule_stems = {Path(source.output_name).stem for source in sources}
-    supports_skill_channel = provider_supports_skill_channel(provider, pc)
+    supports_skill_channel = provider_supports_skill_channel(pc)
     skills_dir_rel = pc.get("skills_dir")
     skills_target_dir = (project_root / skills_dir_rel) if (skills_dir_rel and supports_skill_channel) else None
 

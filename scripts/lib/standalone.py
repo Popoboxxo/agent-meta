@@ -29,6 +29,7 @@ from .config import (
     strip_inactive_conditional_blocks,
     substitute,
 )
+from .conventions import render_convention_block, resolve_conventions
 from .discovery import iter_role_templates, role_path
 from .frontmatter import (
     _YAML_AVAILABLE,
@@ -37,6 +38,7 @@ from .frontmatter import (
 )
 from .io import write_atomic
 from .log import SyncLog
+from .pipelines import load_quality_pipelines, pipeline_var_stem
 from .roles import load_roles_config
 
 REPO_URL = "https://github.com/Popoboxxo/agent-meta"
@@ -335,8 +337,6 @@ def _standalone_active_set_flags(agent_meta_root: Path) -> dict:
     keys ``strip_inactive_conditional_blocks`` would keep BOTH branches of an
     ``{{#if}}...{{else}}`` (orphaned-marker cleanup).
     """
-    from .pipelines import load_quality_pipelines, pipeline_var_stem
-
     flags = {
         f"ROLE_{role.upper().replace('-', '_')}_ACTIVE": "true"
         for role in (load_roles_config(agent_meta_root).get("roles") or {})
@@ -455,7 +455,6 @@ def _standalone_variables(agent_meta_root: Path) -> dict:
     # Convention blocks: render the 'default' preset so a standalone release/git
     # persona keeps its versioning table / issue-naming block instead of degrading
     # to a "not available" safety-net note. active_roles=None => all roles active.
-    from .conventions import render_convention_block, resolve_conventions
     _conv_log = SyncLog()
     try:
         _resolved = resolve_conventions({}, agent_meta_root)

@@ -524,9 +524,9 @@ def test_the_three_751_sites_resolve_via_capability_flags():
     assert provider_has_capability(claude_pc, "native-skill-channel")
     assert provider_has_capability(continue_pc, "native-skill-channel")
     assert not provider_has_capability(opencode_pc, "native-skill-channel")
-    assert provider_supports_skill_channel("Claude", claude_pc) is True
-    assert provider_supports_skill_channel("Continue", continue_pc) is True
-    assert provider_supports_skill_channel("Opencode", opencode_pc) is False
+    assert provider_supports_skill_channel(claude_pc) is True
+    assert provider_supports_skill_channel(continue_pc) is True
+    assert provider_supports_skill_channel(opencode_pc) is False
     skill_channel_src = (_LIB_DIR / "skill_channel.py").read_text(encoding="utf-8")
     assert "PROVIDERS = " not in skill_channel_src
 

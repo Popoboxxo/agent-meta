@@ -834,7 +834,7 @@ def load_effective_config(
 
     _warn_overlay_permissions(overlay_path)
     overlay_cfg = _parse_config_file(overlay_path, force_yaml=True)
-    _validate_local_overlay(overlay_cfg, base, overlay_path)
+    _validate_local_overlay(overlay_cfg, overlay_path)
     merged = merge_local_overlay(base_cfg, overlay_cfg)
     _enforce_protected_equality(base_cfg, merged, overlay_path)
     if log is not None:
@@ -947,13 +947,12 @@ def _walk_overlay_paths(node: dict, prefix: str = ""):
 
 
 def _validate_local_overlay(
-    overlay: dict, config_path: Path, overlay_path: Path,
+    overlay: dict, overlay_path: Path,
 ) -> None:
     """Hard-reject any overlay path that is not admissible (IC-3 rules 1-5).
 
-    ``config_path`` is the resolved base path (part of the contract; the
-    messages name the overlay). Reads the runtime-reader registry once and
-    fails closed if it is unreadable.
+    Reads the runtime-reader registry once and fails closed if it is
+    unreadable.
     """
     if not isinstance(overlay, dict):
         _overlay_reject(

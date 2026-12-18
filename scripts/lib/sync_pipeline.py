@@ -156,6 +156,7 @@ from lib.repo_containment import (
 )
 from lib.rules import (
     collect_rule_sources,
+    resolve_project_rules,
     resolve_rules,
     sync_embedded_rule_files,
     sync_rules,
@@ -412,8 +413,6 @@ def _sync_stage_claude_base(
     # #1349 (D4): a declared project-owned rule keeps its managed directory
     # versionable under an ignored provider root -- in-memory only, the config
     # file is never mutated (AC-11).
-    from .rules import resolve_project_rules
-
     gitignore_cfg = with_project_rules_keep(
         gitignore_cfg, bool(resolve_project_rules(config, project_root))
     )
@@ -1403,8 +1402,6 @@ def _skill_channel_universe(
     # owns its SKILL.md. collect_rule_sources already yields it today; the
     # explicit union keeps the sweep protection from silently depending on that
     # collection's filtering -- a missing stem here deletes the rule as orphan.
-    from lib.rules import resolve_project_rules
-
     universe |= {rule.name for rule in resolve_project_rules(config, project_root)}
     from lib.external_tools import load_external_tools_registry
     from lib.mcp import load_mcp_registry
@@ -1676,7 +1673,7 @@ def _sync_stage_per_provider(
     # stage's per-provider rule writes. Earlier stages (3-5) do not write rule
     # channels; the stage-4 context render reads the declarations directly,
     # not this materialized directory, so it does not depend on the order.
-    from lib.rules import resolve_project_rules, sync_project_rules
+    from lib.rules import sync_project_rules
 
     sync_project_rules(
         project_root, resolve_project_rules(config, project_root), log, args.dry_run,

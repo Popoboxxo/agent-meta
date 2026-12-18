@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -464,8 +465,6 @@ def _parse_anthropic_markdown(md_text: str) -> list[dict[str, Any]]:
         List of model dicts in the registry shape. Empty if the input
         contains no parseable model tables (e.g. SPA shell HTML).
     """
-    import re
-
     models: list[dict[str, Any]] = []
     if not md_text or "claude-" not in md_text:
         return models
