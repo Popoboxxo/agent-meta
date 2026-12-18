@@ -90,7 +90,7 @@ def _ask_choice(prompt: str, choices: list[str], default: str) -> str:
         print(f"  ! Please enter a number between 1 and {len(choices)}.")
 
 
-def _ask_list(prompt: str, default: list[str], choices: list[str] = None) -> list[str]:
+def _ask_list(prompt: str, default: list[str], choices: list[str] | None = None) -> list[str]:
     """Prompt for a comma-separated list. Returns default if empty."""
     if _QUESTIONARY_AVAILABLE and sys.stdin.isatty() and choices is not None:
         # Create questionary choice objects and mark defaults as checked
@@ -113,7 +113,7 @@ def _ask_list(prompt: str, default: list[str], choices: list[str] = None) -> lis
         joined_defaults = ", ".join(default_indices)
         
         while True:
-            raw = _ask(f"Choose (comma-separated numbers)", default=joined_defaults)
+            raw = _ask("Choose (comma-separated numbers)", default=joined_defaults)
             parts = [x.strip() for x in raw.split(",") if x.strip()]
             valid = True
             result = []
@@ -159,7 +159,7 @@ def _platform_prefill(agent_meta_root: Path, platforms: list[str], field: str, f
     """
     if not platforms:
         return fallback
-    from lib.platform import PLATFORM_CONFIGS_DIR, resolve_platform_defaults
+    from .platform import PLATFORM_CONFIGS_DIR, resolve_platform_defaults
     resolved = resolve_platform_defaults(platforms, agent_meta_root / PLATFORM_CONFIGS_DIR)
     # Key presence wins over the fallback, not truthiness (same precedence
     # as platform.resolve_preset_name): a deliberate empty-string default in

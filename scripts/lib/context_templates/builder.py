@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..frontmatter import strip_frontmatter
-from ..managed_block import MANAGED_BLOCK_RE  # noqa: F401  (re-export)
+from ..managed_block import MANAGED_BLOCK_RE
 from ..substitution import constant_lookup, substitute_placeholders
 from ..variables import _placeholder_keep
 

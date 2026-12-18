@@ -49,11 +49,17 @@ def load_conventions_presets(agent_meta_root: Path) -> dict:
     data, _ = _load_yaml_or_json(agent_meta_root / CONVENTIONS_PRESETS_CONFIG_YAML)
     if not data:
         return {}
-    presets = data.get("presets", {})
-    return {k: v for k, v in presets.items() if not k.startswith("_")}
+    presets = data.get("presets")
+    if not isinstance(presets, dict):
+        return {}
+    return {
+        k: v for k, v in presets.items()
+        if isinstance(k, str) and not k.startswith("_")
+    }
 
 
-def resolve_conventions(config: dict, agent_meta_root: Path) -> dict:
+def resolve_conventions(config: dict, agent_meta_root: Path,
+                        log: SyncLog | None = None) -> dict:
     """Resolve effective conventions from preset + project overrides.
 
     Precedence (highest to lowest):
@@ -84,8 +90,13 @@ def resolve_conventions(config: dict, agent_meta_root: Path) -> dict:
     )
 
     if preset_name not in presets and preset_name != "default":
-        print(f"  !  Unknown conventions-preset '{preset_name}' — falling back to 'default'",
-              file=sys.stderr)
+        message = (
+            f"Unknown conventions-preset '{preset_name}' — falling back to 'default'"
+        )
+        if log is not None:
+            log.warning(message)
+        else:
+            print(f"  !  {message}", file=sys.stderr)
         preset_name = "default"
 
     resolved = copy.deepcopy(presets.get(preset_name, {}))

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 import sys
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from functools import lru_cache
 from pathlib import Path
 
@@ -27,6 +27,9 @@ from .discovery import (
     iter_role_templates,
 )
 from .project_roles import load_project_roles
+
+if TYPE_CHECKING:
+    from .log import SyncLog
 
 try:
     import yaml as _yaml
@@ -186,11 +189,17 @@ def extract_frontmatter_field(content: str, field: str) -> str | None:
                 return val
             return str(val)
 
+    # Scan only the frontmatter block: a body line that merely looks like the
+    # field (e.g. a fenced example) must never be read as metadata. Content
+    # without any frontmatter keeps the historic whole-text fallback.
+    fm_block, _body = _split_frontmatter(content)
+    search_text = fm_block or content
+
     # First try: quoted value that may span multiple lines (YAML block scalar after yaml.dump)
     # Matches: field: "...\n  ..." collecting continuation lines indented with 2+ spaces
     multi = re.search(
         rf'^{re.escape(field)}:\s+"((?:[^"\\]|\\.|\n  )*)"',
-        content, flags=re.MULTILINE,
+        search_text, flags=re.MULTILINE,
     )
     if multi:
         val = multi.group(1).replace('\n  ', ' ').strip()
@@ -199,7 +208,7 @@ def extract_frontmatter_field(content: str, field: str) -> str | None:
     # Second try: single-line (quoted or unquoted)
     single = re.search(
         rf"^{re.escape(field)}:\s*['\"]?([^'\"\n]+)['\"]?\s*$",
-        content, flags=re.MULTILINE,
+        search_text, flags=re.MULTILINE,
     )
     return single.group(1).strip() if single else None
 
@@ -643,7 +652,7 @@ def _source_label(source_path: Path, agent_meta_root: Path) -> str:
 def collect_sources(
     agent_meta_root: Path,
     platforms: list[str],
-    log: "SyncLog | None" = None,
+    log: SyncLog | None = None,
     *,
     project_root: Path | None = None,
     project_roles: Mapping[str, Any] | None = None,

@@ -300,7 +300,7 @@ def _build_always_apply_frontmatter(content: str, description: str = "") -> str:
         fm_block, body = _split_frontmatter(content)
         if not fm_block:
             return content
-        inner = fm_block[3:-4]  # strip surrounding '---'/'\n---' fences
+        inner = _frontmatter_inner(fm_block)  # strip surrounding '---'/'\n---' fences
         addition = ""
         if "alwaysApply" not in inner:
             addition += "\nalwaysApply: false"
@@ -314,6 +314,11 @@ def _build_always_apply_frontmatter(content: str, description: str = "") -> str:
     if description:
         fm_lines.append(f"description: {_yaml_quote(description)}")
     return "---\n" + "\n".join(fm_lines) + "\n---\n" + content
+
+def _frontmatter_inner(fm_block: str) -> str:
+    """Frontmatter body without its surrounding ``'---'`` fences."""
+    return fm_block[3:-4]
+
 
 def _frontmatter_declares_key(inner: str, key: str) -> bool:
     """True when the raw frontmatter body *inner* declares top-level *key*.
@@ -339,7 +344,7 @@ def _build_rule_frontmatter(content: str, keys: dict[str, str]) -> str:
         fm_block, body = _split_frontmatter(content)
         if not fm_block:
             return content
-        inner = fm_block[3:-4]
+        inner = _frontmatter_inner(fm_block)
         addition = "".join(
             f"\n{key}: {value}" for key, value in keys.items()
             if not _frontmatter_declares_key(inner, key)
@@ -366,7 +371,7 @@ def _build_paths_frontmatter(content: str, paths: list[str]) -> str:
         fm_block, body = _split_frontmatter(content)
         if not fm_block:
             return content
-        inner = fm_block[3:-4]
+        inner = _frontmatter_inner(fm_block)
         if _frontmatter_declares_key(inner, "paths"):
             return content
         return "---" + inner + "\n" + rendered + "\n---" + body

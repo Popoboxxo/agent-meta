@@ -282,8 +282,9 @@ def resolve_mcp_tools_for_role(
 
         if domains is None:
             # No domain declaration: the explicit allow-list is the surface.
+            blocked_set = set(blocked)
             allowed_names = [
-                tool for tool in allowed_tools if tool not in set(blocked)
+                tool for tool in allowed_tools if tool not in blocked_set
             ]
         else:
             allowed_names = expand(
@@ -1107,12 +1108,14 @@ def _should_skip_role(
             log.skip(str(source_path.name), 'role not in ROLE_MAP')
         return True, filename
 
+    def _rel_label() -> str:
+        return (str(target_dir / filename)
+                .replace(str(project_root) + '/', '')
+                .replace(str(project_root) + chr(92), ""))
+
     def _skip_not_in_roles() -> tuple[bool, str | None]:
         if log_verbose:
-            rel = (str(target_dir / filename)
-                   .replace(str(project_root) + '/', '')
-                   .replace(str(project_root) + chr(92), ""))
-            log.skip(rel, f"role '{role}' not in config['roles']")
+            log.skip(_rel_label(), f"role '{role}' not in config['roles']")
         return True, filename
 
     if active_set is None and allowed_roles is not None and role not in allowed_roles:
@@ -1124,9 +1127,7 @@ def _should_skip_role(
         gates = resolve_activation_gates(_AGENT_META_ROOT_FALLBACK, config)
     if not is_role_enabled(role, config, gates):
         if log_verbose:
-            rel = (str(target_dir / filename)
-                   .replace(str(project_root) + '/', '')
-                   .replace(str(project_root) + chr(92), ""))
+            rel = _rel_label()
             if role.startswith("knowledge-"):
                 log.skip(rel, "knowledge-engine is disabled")
             else:
@@ -1148,10 +1149,7 @@ def _should_skip_role(
         role, active_set, config, provider
     ):
         if log_verbose:
-            rel = (str(target_dir / filename)
-                   .replace(str(project_root) + '/', '')
-                   .replace(str(project_root) + chr(92), ""))
-            log.skip(rel, "orchestrator skipped — orchestrator mode is main-chat")
+            log.skip(_rel_label(), "orchestrator skipped — orchestrator mode is main-chat")
         return True, filename
 
     return False, filename
@@ -2159,6 +2157,15 @@ def _agent_provenance_is_external_skill(path: Path, text: str) -> bool:
     return False
 
 
+def _iter_registry_skill_wrappers(agent_meta_root: Path):
+    """Yield ``(skill_name, skill_cfg, wrapper_filename)`` per registry skill."""
+    from .skills import load_external_skills_config
+
+    ext_config = load_external_skills_config(agent_meta_root)
+    for skill_name, skill_cfg in ext_config.get('skills', {}).items():
+        yield skill_name, skill_cfg, f"{skill_cfg.get('role', skill_name)}.md"
+
+
 def _collect_active_skill_wrapper_filenames(agent_meta_root: Path, config: dict) -> set:
     """Filenames of ``<role>.md`` wrappers skills.py will write this run.
 
@@ -2170,16 +2177,14 @@ def _collect_active_skill_wrapper_filenames(agent_meta_root: Path, config: dict)
     ``_collect_claude_external_skill_filenames`` (issue #735).
     """
     from .io import _normalize_enabled_config
-    from .skills import _skill_is_active, load_external_skills_config
+    from .skills import _skill_is_active
 
-    ext_config = load_external_skills_config(agent_meta_root)
     project_skills = _normalize_enabled_config(config.get('external-skills', {}))
-    ext_filenames: set = set()
-    for skill_name, skill_cfg in ext_config.get('skills', {}).items():
-        if _skill_is_active(skill_name, skill_cfg, project_skills):
-            ext_role = skill_cfg.get('role', skill_name)
-            ext_filenames.add(f'{ext_role}.md')
-    return ext_filenames
+    return {
+        filename
+        for skill_name, skill_cfg, filename in _iter_registry_skill_wrappers(agent_meta_root)
+        if _skill_is_active(skill_name, skill_cfg, project_skills)
+    }
 
 
 def _collect_all_registry_wrapper_filenames(agent_meta_root: Path) -> set:
@@ -2189,14 +2194,10 @@ def _collect_all_registry_wrapper_filenames(agent_meta_root: Path) -> set:
     tracked stale file whose name is in this set is a deactivated skill, not a
     removed role.
     """
-    from .skills import load_external_skills_config
-
-    ext_config = load_external_skills_config(agent_meta_root)
-    ext_filenames: set = set()
-    for skill_name, skill_cfg in ext_config.get('skills', {}).items():
-        ext_role = skill_cfg.get('role', skill_name)
-        ext_filenames.add(f'{ext_role}.md')
-    return ext_filenames
+    return {
+        filename
+        for _skill_name, _skill_cfg, filename in _iter_registry_skill_wrappers(agent_meta_root)
+    }
 
 
 @dataclass(frozen=True)
@@ -2399,7 +2400,6 @@ def _run_provider_bootstrap(
     """
     from .bootstrap import BootstrapEngine
 
-    guard = None
     if config is not None and provider_config is not None:
         def guard(target_path: Path, content: str) -> None:
             from .context import enforce_context_hard_cap
@@ -2407,6 +2407,8 @@ def _run_provider_bootstrap(
                 agent_meta_root, project_root, config, provider_config,
                 target_path, content,
             )
+    else:
+        guard = None
 
     bootstrap_engine = BootstrapEngine(config_dir=agent_meta_root / "config")
     bootstrap_cfg = bootstrap_engine.get_bootstrap_config(provider)

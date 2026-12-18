@@ -38,7 +38,6 @@ import argparse
 import contextlib
 import sys
 from pathlib import Path
-from typing import Optional
 
 # Windows consoles often default to cp1252 — the sync report contains UTF-8
 # characters (— → ✓), so force UTF-8 output to avoid UnicodeEncodeError.
@@ -117,14 +116,8 @@ from lib.se_validate import _handle_validate_se
 from lib.spec_plan_validate import _handle_validate_spec_plan
 from lib.sync_pipeline import (
     SYNC_BACKUP_MAX_AGE_DAYS as _PREVIEW_PRUNE_MAX_AGE_DAYS,
-)
-from lib.sync_pipeline import (
     SYNC_BACKUP_MAX_PER_SOURCE as _PREVIEW_PRUNE_MAX_PER_SOURCE,
-)
-from lib.sync_pipeline import (
     SYNC_BACKUP_MAX_TOTAL_PER_DIR as _PREVIEW_PRUNE_MAX_TOTAL,
-)
-from lib.sync_pipeline import (
     _managed_dirs_for_prune,
     resolve_backup_retention,
 )
@@ -317,7 +310,7 @@ def _progress_plan_arg(args):
     return getattr(args, "plan", None)
 
 
-def _resolve_progress_plan(ctx) -> Optional[Path]:
+def _resolve_progress_plan(ctx) -> Path | None:
     """Resolve the plan inside the project root; exit 1 when missing/outside (n5).
 
     A relative path is resolved against the project root (never the process
@@ -414,7 +407,7 @@ def _handle_progress_report(ctx: _SyncContext) -> None:
     sys.exit(0)
 
 
-def _progress_status(raw) -> Optional[str]:
+def _progress_status(raw) -> str | None:
     """Validate ``--status`` against STATUSES + STATUS_ALIASES; exit 1 when unknown."""
     from lib.progress import STATUS_ALIASES, STATUSES
 
@@ -429,7 +422,7 @@ def _progress_status(raw) -> Optional[str]:
     return value
 
 
-def _progress_int(args, name: str) -> Optional[int]:
+def _progress_int(args, name: str) -> int | None:
     """Parse an optional integer flag; exit 1 instead of a traceback."""
     raw = getattr(args, name, None)
     if raw is None:

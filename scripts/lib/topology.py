@@ -50,7 +50,7 @@ VERIFIED_STATES = frozenset({"VERIFIED-RUNTIME", "DOCUMENTED", "UNVERIFIED"})
 #: Instance-identity grammar (D6, IC-10): ``[a-z0-9][a-z0-9._-]{0,39}``.
 #: The same grammar is used by the guard sentinel (IC-9), the A2A envelope
 #: (IC-10) and the state namespace composed below.
-ORCHESTRATOR_ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,39}")
+ORCHESTRATOR_ID_RE = re.compile(r"\A[a-z0-9][a-z0-9._-]{0,39}\Z")
 
 _FAIL_SAFE = "subagent"
 
@@ -162,7 +162,10 @@ def _fallback(axis: str, capabilities: Any) -> tuple:
         if isinstance(degrade, str) and degrade in VALID_TOPOLOGIES
         else _FAIL_SAFE
     )
-    assert effective in VALID_TOPOLOGIES  # invariant, also for validate=False
+    if effective not in VALID_TOPOLOGIES:  # invariant, also for validate=False
+        raise SyncError(
+            f"topology resolver produced invalid effective topology {effective!r}"
+        )
 
     reasons = []
     if support is False:
