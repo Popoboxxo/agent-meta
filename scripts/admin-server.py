@@ -5479,7 +5479,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             for p in [
                 root / ".claude" / "rules" / "submodule-protection.md",
                 root / "rules" / "3-project" / "submodule-protection.md",
-                root / ".meta-config" / "submodule-protection.md"
+                root / ".meta-config" / "submodule-protection.md",
             ]:
                 p.unlink(missing_ok=True)
             return self._send_json({"status": "restored"})
@@ -5490,8 +5490,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             project_config["submodule-protection"] = override_text
 
         # Clean up a stale nested override so only one representation exists.
-        if "rules" in project_config and isinstance(project_config["rules"], dict):
-            project_config["rules"].pop("submodule-protection", None)
+        rules_cfg = project_config.get("rules")
+        if isinstance(rules_cfg, dict):
+            rules_cfg.pop("submodule-protection", None)
 
         self.__class__.config_manager.write("project", project_config)
         return self._send_json({"status": "saved"})
