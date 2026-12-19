@@ -80,3 +80,29 @@ def test_add_skill_bootstraps_when_no_config_exists(tmp_path):
     assert new_path.exists()
     data = yaml.safe_load(new_path.read_text(encoding="utf-8"))
     assert "some-skill" in data["skills"]
+
+
+# ---------------------------------------------------------------------------
+# Failed git clone (#1593-99): the old code printed a line and returned, so
+# the caller happily recorded "added" without any submodule on disk.
+# ---------------------------------------------------------------------------
+
+def test_add_skill_raises_sync_error_when_clone_fails(tmp_path, monkeypatch):
+    (tmp_path / "config").mkdir()
+
+    class _Failed:
+        returncode = 128
+
+    monkeypatch.setattr(
+        "scripts.lib.skill_admin.subprocess.run", lambda *a, **k: _Failed()
+    )
+
+    with pytest.raises(SyncError) as ctx:
+        _run_add_skill(tmp_path, dry_run=False)
+
+    message = str(ctx.value)
+    assert "exit 128" in message
+    assert "nothing was registered" in message
+    # No registry entry may be written for a clone that never happened.
+    assert not (tmp_path / "config" / "skills-registry.yaml").exists()
+

@@ -743,8 +743,12 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
             if not required:
                 print(f"  !  --add-skill requires {flag}", file=sys.stderr)
                 sys.exit(1)
-        add_skill(agent_meta_root, args.add_skill, args.skill_name,
-                  args.source, args.role, args.entry, log, args.dry_run)
+        try:
+            add_skill(agent_meta_root, args.add_skill, args.skill_name,
+                      args.source, args.role, args.entry, log, args.dry_run)
+        except SyncError as exc:
+            print(f"  !  --add-skill failed: {exc}", file=sys.stderr)
+            sys.exit(1)
         log.write(agent_meta_root / LOGFILE, EXTERNAL_SKILLS_CONFIG,
                   read_version(agent_meta_root), mode, [], args.dry_run)
         return None
