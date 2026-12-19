@@ -933,6 +933,11 @@ def render_creation_policy(resolved: ResolvedTaxonomy) -> str:
 # Renderers (T9, AC-6)
 # ---------------------------------------------------------------------------
 
+def _table_cell(value: object) -> str:
+    """One Markdown table cell: escape the column separator and flatten breaks."""
+    return str(value).replace("|", "\\|").replace("\n", " ")
+
+
 def render_taxonomy_table(resolved: ResolvedTaxonomy) -> str:
     """Markdown table: every active axis value with projected label and colour."""
     if not resolved.enabled:
@@ -944,8 +949,9 @@ def render_taxonomy_table(resolved: ResolvedTaxonomy) -> str:
             label = project_label(axis, name, resolved.projection)
             color = format_color(value.color, resolved.projection)
             rows.append(
-                f"| {axis.name} | `{name}` | `{label}` | `{color}` | "
-                f"{value.description} |"
+                f"| {_table_cell(axis.name)} | `{_table_cell(name)}` | "
+                f"`{_table_cell(label)}` | `{_table_cell(color)}` | "
+                f"{_table_cell(value.description)} |"
             )
     if not rows:
         return ""
@@ -1017,9 +1023,11 @@ def render_issue_labels_doc(resolved: ResolvedTaxonomy, project_name: str) -> st
         "",
         title,
         "",
-        "Generated from the resolved `issue-conventions` configuration. "
-        "Do not edit by hand: the next `python scripts/sync.py` overwrites "
-        "this file and reports the change as drift.",
+        (
+            "Generated from the resolved `issue-conventions` configuration. "
+            "Do not edit by hand: the next `python scripts/sync.py` overwrites "
+            "this file and reports the change as drift."
+        ),
         "",
         "## Taxonomy axes",
         "",
@@ -1033,7 +1041,10 @@ def render_issue_labels_doc(resolved: ResolvedTaxonomy, project_name: str) -> st
         for name in sorted(axes):
             axis = axes[name]
             status = "aktiv" if axis.enabled and axis.values else "deaktiviert"
-            lines.append(f"| `{axis.name}` | {status} | {axis.cardinality} |")
+            lines.append(
+                f"| `{_table_cell(axis.name)}` | {_table_cell(status)} | "
+                f"{_table_cell(axis.cardinality)} |"
+            )
         lines.append("")
 
         for name in sorted(axes):
@@ -1041,8 +1052,10 @@ def render_issue_labels_doc(resolved: ResolvedTaxonomy, project_name: str) -> st
             lines += [f"### `{axis.name}`", ""]
             if not axis.enabled or not axis.values:
                 lines += [
-                    "_Status: deaktiviert_ \u2014 diese Achse trägt keine Labels "
-                    "bei und ist nicht Teil des aktiven Schemas.",
+                    (
+                        "_Status: deaktiviert_ \u2014 diese Achse trägt keine Labels "
+                        "bei und ist nicht Teil des aktiven Schemas."
+                    ),
                     "",
                 ]
                 continue
@@ -1055,8 +1068,8 @@ def render_issue_labels_doc(resolved: ResolvedTaxonomy, project_name: str) -> st
                 label = project_label(axis, value_name, resolved.projection)
                 color = format_color(value.color, resolved.projection)
                 lines.append(
-                    f"| `{value_name}` | `{label}` | `{color}` | "
-                    f"{value.description} |"
+                    f"| `{_table_cell(value_name)}` | `{_table_cell(label)}` | "
+                    f"`{_table_cell(color)}` | {_table_cell(value.description)} |"
                 )
             lines.append("")
 
@@ -1064,7 +1077,7 @@ def render_issue_labels_doc(resolved: ResolvedTaxonomy, project_name: str) -> st
     if resolved.mapping:
         lines += ["| Commit type | Issue type |", "|-------------|------------|"]
         for commit, issue in sorted(resolved.mapping.items()):
-            lines.append(f"| `{commit}` | `{issue}` |")
+            lines.append(f"| `{_table_cell(commit)}` | `{_table_cell(issue)}` |")
         lines.append("")
     else:
         lines += ["_Kein Mapping konfiguriert._", ""]
@@ -1078,10 +1091,12 @@ def render_issue_labels_doc(resolved: ResolvedTaxonomy, project_name: str) -> st
         "",
         "## Nicht Teil der Taxonomie",
         "",
-        "`triage` and `needs-info` are status labels, not taxonomy values "
-        "(D15): they mark the state of triage and outstanding follow-up "
-        "information. They are never created, renamed or pruned by the sync "
-        "and never count towards the taxonomy cardinality.",
+        (
+            "`triage` and `needs-info` are status labels, not taxonomy values "
+            "(D15): they mark the state of triage and outstanding follow-up "
+            "information. They are never created, renamed or pruned by the sync "
+            "and never count towards the taxonomy cardinality."
+        ),
         "",
     ]
     for label in TRIAGE_LABELS:
@@ -1125,14 +1140,14 @@ def write_issue_labels_doc(project_root: Path, resolved: ResolvedTaxonomy, *,
         try:
             existing = target.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
-            log.warn(
+            log.warning(
                 f"issue-labels: cannot read '{ISSUE_LABELS_DOC_REL}' "
                 f"({type(exc).__name__}); leaving it untouched."
             )
             return False
 
     if existing is not None and GENERATED_MARKER not in existing and not force:
-        log.warn(
+        log.warning(
             f"issue-labels: '{ISSUE_LABELS_DOC_REL}' exists without the "
             "generated marker -- leaving the handwritten file untouched. "
             "Delete it or set force to let the sync overwrite it."
@@ -1155,7 +1170,7 @@ def write_issue_labels_doc(project_root: Path, resolved: ResolvedTaxonomy, *,
     try:
         write_atomic(target, content)
     except OSError as exc:
-        log.warn(
+        log.warning(
             f"issue-labels: cannot write '{ISSUE_LABELS_DOC_REL}' "
             f"({type(exc).__name__}); the sync continues."
         )
@@ -1363,7 +1378,7 @@ def write_issue_templates(project_root: Path, resolved: ResolvedTaxonomy, *,
         targets = issue_template_targets(
             agent_meta_root, config, resolved=resolved)
     except IssueConfigError as exc:
-        log.warn(f"issue-templates: skipped the tracker templates: {exc}")
+        log.warning(f"issue-templates: skipped the tracker templates: {exc}")
         return []
 
     written = []
@@ -1377,7 +1392,7 @@ def write_issue_templates(project_root: Path, resolved: ResolvedTaxonomy, *,
             try:
                 existing = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError) as exc:
-                log.warn(
+                log.warning(
                     f"issue-templates: cannot read '{rel_path}' "
                     f"({type(exc).__name__}); leaving it untouched."
                 )
@@ -1388,7 +1403,7 @@ def write_issue_templates(project_root: Path, resolved: ResolvedTaxonomy, *,
                 # scaffold never touches an existing file -- whatever it holds.
                 continue
             if not carries_generated_marker(existing) and not force:
-                log.warn(
+                log.warning(
                     f"issue-templates: '{rel_path}' exists without the "
                     "generated marker -- leaving the handwritten file "
                     "untouched. Delete it or set templates.force to let the "
@@ -1411,7 +1426,7 @@ def write_issue_templates(project_root: Path, resolved: ResolvedTaxonomy, *,
         try:
             write_atomic(path, content)
         except OSError as exc:
-            log.warn(
+            log.warning(
                 f"issue-templates: cannot write '{rel_path}' "
                 f"({type(exc).__name__}); the sync continues."
             )
@@ -1565,7 +1580,7 @@ def _pr_template_adapter(agent_meta_root: Path, config: dict, log):
     """
     if _explicit_empty_platform(config):
         if log is not None:
-            log.warn(
+            log.warning(
                 "pr-templates.unknown-host: git.platform is empty; no PR "
                 "template target is derived."
             )
@@ -1577,7 +1592,7 @@ def _pr_template_adapter(agent_meta_root: Path, config: dict, log):
         return select_adapter(adapters, "inherit", config)
     except IssueConfigError as exc:
         if log is not None:
-            log.warn(f"pr-templates.unknown-host: {exc}")
+            log.warning(f"pr-templates.unknown-host: {exc}")
         return None
 
 
@@ -1608,7 +1623,7 @@ def pr_template_targets(agent_meta_root: Path, config: dict, *,
     ]
     if not families:
         if log is not None:
-            log.warn(
+            log.warning(
                 f"pr-templates.unknown-host: adapter '{adapter_id}' declares no "
                 "PR template capability; no PR template target is derived."
             )
@@ -1831,7 +1846,7 @@ def resolve_pr_templates(agent_meta_root: Path, project_root: Path, config: dict
                 if candidate.is_file():
                     platform_matches.append((platform, candidate))
             if len(platform_matches) > 1 and log is not None:
-                log.warn(
+                log.warning(
                     f"pr-templates: platform conflict for template '{name}': "
                     f"{', '.join(p for p, _ in platform_matches)} — using "
                     f"'{platform_matches[0][0]}' (platforms order)."
@@ -1853,7 +1868,7 @@ def resolve_pr_templates(agent_meta_root: Path, project_root: Path, config: dict
                     / f"{variant}.md"
                 ).resolve()
                 if log is not None:
-                    log.warn(
+                    log.warning(
                         f"pr-templates: release.distribution '{distribution}' "
                         f"has no template file ({generic}); skipping 'release'."
                     )
@@ -1983,7 +1998,7 @@ def _pr_template_index_path(project_root: Path) -> Path:
 def _pr_index_warn(message: str, log) -> None:
     """Report a malformed/unreadable sidecar index (fail-soft warning)."""
     if log is not None:
-        log.warn(message)
+        log.warning(message)
     else:
         import sys
 
@@ -2178,7 +2193,7 @@ def _write_pr_template_backup(target: Path, log, dry_run: bool) -> str:
     try:
         backup.write_bytes(target.read_bytes())
     except OSError as exc:
-        log.warn(
+        log.warning(
             f"pr-templates: cannot write backup '{backup.name}' "
             f"({type(exc).__name__}); the sync continues."
         )
@@ -2271,7 +2286,7 @@ def sync_pr_templates(agent_meta_root: Path, project_root: Path, config: dict,
             try:
                 existing = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError) as exc:
-                log.warn(
+                log.warning(
                     f"pr-templates: cannot read '{rel_path}' "
                     f"({type(exc).__name__}); leaving it untouched."
                 )
@@ -2295,7 +2310,7 @@ def sync_pr_templates(agent_meta_root: Path, project_root: Path, config: dict,
             if diverged and not force:
                 backup_name = _write_pr_template_backup(path, log, dry_run)
                 if dry_run:
-                    log.warn(
+                    log.warning(
                         f"pr-templates.diverged: '{rel_path}' was locally "
                         "modified since the last sync -- leaving it untouched; "
                         f"it would be backed up to {backup_name}."
@@ -2307,14 +2322,14 @@ def sync_pr_templates(agent_meta_root: Path, project_root: Path, config: dict,
                         "GENERATE", rel_path,
                         "pr-templates drift (dry-run)")
                 else:
-                    log.warn(
+                    log.warning(
                         f"pr-templates.diverged: '{rel_path}' was locally "
                         "modified since the last sync -- leaving it untouched. "
                         f"Backup written to {backup_name}."
                     )
                 continue
             if not owned and not force:
-                log.warn(
+                log.warning(
                     f"pr-templates.foreign-file: '{rel_path}' exists without "
                     "the PR template marker and index ownership -- leaving the "
                     "foreign file untouched. Delete it or set "
@@ -2337,7 +2352,7 @@ def sync_pr_templates(agent_meta_root: Path, project_root: Path, config: dict,
                 dry_run=dry_run,
             )
         except OSError as exc:
-            log.warn(
+            log.warning(
                 f"pr-templates: cannot write '{rel_path}' "
                 f"({type(exc).__name__}); the sync continues."
             )
@@ -2363,7 +2378,7 @@ def sync_pr_templates(agent_meta_root: Path, project_root: Path, config: dict,
             try:
                 path = safe_path(project_root, rel_path)
             except ValueError as exc:
-                log.warn(
+                log.warning(
                     f"pr-templates: refusing stale path '{rel_path}': {exc}")
                 continue
             if not path.is_file():
@@ -2372,14 +2387,14 @@ def sync_pr_templates(agent_meta_root: Path, project_root: Path, config: dict,
             try:
                 text = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError) as exc:
-                log.warn(
+                log.warning(
                     f"pr-templates: cannot read stale template '{rel_path}' "
                     f"({type(exc).__name__}); leaving it untouched."
                 )
                 continue
             stored_hash = entry.get("hash")
             if stored_hash and content_hash(text) != stored_hash:
-                log.warn(
+                log.warning(
                     f"pr-templates: stale template '{rel_path}' is no longer "
                     "configured but was locally modified -- leaving it "
                     "untouched."
@@ -2394,7 +2409,7 @@ def sync_pr_templates(agent_meta_root: Path, project_root: Path, config: dict,
                 try:
                     path.unlink()
                 except OSError as exc:
-                    log.warn(
+                    log.warning(
                         f"pr-templates: cannot remove stale '{rel_path}' "
                         f"({type(exc).__name__}); the sync continues."
                     )
@@ -2407,7 +2422,7 @@ def sync_pr_templates(agent_meta_root: Path, project_root: Path, config: dict,
             write_pr_template_index(
                 project_root, new_index, dry_run, log=log, config=config)
         except OSError as exc:
-            log.warn(
+            log.warning(
                 f"pr-templates: cannot write '{PR_TEMPLATE_INDEX_REL}' "
                 f"({type(exc).__name__}); the sync continues."
             )

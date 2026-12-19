@@ -111,8 +111,7 @@ def check_hook_event_maps(
     if not isinstance(provider_config, Mapping):
         return []
     platforms = config.get("platforms", [])
-    canonical = _canonical_runtime_events(
-        agent_meta_root, platforms if isinstance(platforms, list) else [])
+    canonical: set[str] | None = None
     findings: list[Finding] = []
     for provider in sorted(provider_config, key=str):
         entry = provider_config.get(provider)
@@ -124,6 +123,11 @@ def check_hook_event_maps(
             # The surface-profile check reports the unknown selection.
             continue
         effective = effective_entry(entry, profile_name)
+        if "hook_event_map" not in effective:
+            continue
+        if canonical is None:  # lazy: no map anywhere -> no hook-source scan
+            canonical = _canonical_runtime_events(
+                agent_meta_root, platforms if isinstance(platforms, list) else [])
         findings.extend(
             _event_map_findings(str(provider), effective, canonical, config_label))
     return findings

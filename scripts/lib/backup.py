@@ -27,6 +27,7 @@ The deactivation module delegates zip/restore to this module for consistency.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import tempfile
 import zipfile
@@ -46,16 +47,18 @@ MANIFEST_FILENAME = "manifest.json"
 
 
 def _get_backup_config(config: dict) -> dict:
-    """Return the backup config block with defaults applied."""
-    bc = config.get("backup", {})
-    if not isinstance(bc, dict):
-        bc = {}
+    """Return the backup config block with defaults applied.
+
+    Works on a copy: the caller's ``config`` (and its nested ``retention``
+    mapping) is never mutated.
+    """
+    raw = config.get("backup", {})
+    bc = dict(raw) if isinstance(raw, dict) else {}
     bc.setdefault("enabled", True)
     bc.setdefault("dir", DEFAULT_BACKUP_DIR)
-    retention = bc.get("retention")
-    if not isinstance(retention, dict):
-        retention = {}
-        bc["retention"] = retention
+    raw_retention = bc.get("retention")
+    retention = dict(raw_retention) if isinstance(raw_retention, dict) else {}
+    bc["retention"] = retention
     retention.setdefault("max_backups", DEFAULT_MAX_BACKUPS)
     retention.setdefault("max_age_days", DEFAULT_MAX_AGE_DAYS)
     return bc
@@ -252,15 +255,26 @@ def _unique_archive_name(backup_dir: Path, prefix: str = "agent-meta-backup") ->
     return f"{name}_{counter}"
 
 
+#: ``<prefix>_<YYYYmmdd>_<HHMMSS>_<microseconds>[_<counter>]`` -- the shape
+#: :func:`_archive_name`/:func:`_unique_archive_name` produce.
+_ARCHIVE_NAME_RE = re.compile(
+    r"^(?P<prefix>.*?)_(?P<timestamp>\d{8}_\d{6}_\d{6})(?:_(?P<counter>\d+))?$"
+)
+
+
 def _parse_archive_metadata(name: str) -> dict:
-    """Extract date/provider info from an archive filename."""
+    """Extract prefix/timestamp info from an archive filename.
+
+    The timestamp carries microseconds (#582), so a naive ``rsplit("_", 2)``
+    read the microsecond field as a provider name. The provider is part of
+    the prefix -- deactivation passes it as ``archive_prefix`` -- so
+    ``provider`` is kept as an (always empty) compatibility key.
+    """
     result = {"name": name, "prefix": "", "timestamp": "", "provider": ""}
-    stem = Path(name).stem
-    parts = stem.rsplit("_", 2)
-    if len(parts) >= 3:
-        result["prefix"] = parts[0]
-        result["timestamp"] = parts[1]
-        result["provider"] = parts[2] if len(parts) > 2 else ""
+    match = _ARCHIVE_NAME_RE.match(Path(name).stem)
+    if match:
+        result["prefix"] = match.group("prefix")
+        result["timestamp"] = match.group("timestamp")
     return result
 
 
@@ -922,20 +936,19 @@ def prune_backups(
         return {"success": True, "pruned": len(to_delete), "dry_run": True,
                 "files": [a.name for a in to_delete]}
 
-    pruned = _prune_backups(backup_dir, max_backups, log)
-    # Also handle age-based pruning
-    age_deleted = 0
-    for archive in list(backup_dir.glob("*.zip")):
+    # One retention decision, one deletion pass: reuse the ``to_delete``
+    # snapshot the dry-run already reports instead of re-globbing and
+    # re-sorting the directory for count and age pruning separately.
+    deleted = 0
+    for archive in to_delete:
         try:
-            mtime = datetime.fromtimestamp(archive.stat().st_mtime)  # noqa: DTZ006
-            if mtime < cutoff:
-                archive.unlink()
-                age_deleted += 1
-                log.note("backup", f"pruned (age): {archive.name}")
+            archive.unlink()
+            deleted += 1
+            log.note("backup", f"pruned: {archive.name}")
         except OSError:
             continue
 
-    return {"success": True, "pruned": pruned + age_deleted}
+    return {"success": True, "pruned": deleted}
 
 
 def _prune_backups(backup_dir: Path, max_backups: int, log: SyncLog) -> int:

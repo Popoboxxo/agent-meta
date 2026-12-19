@@ -46,7 +46,7 @@ _AGENT_META_ROOT = _SCRIPTS_DIR.parent
 from lib.artifact_locations import resolve_artifact_locations
 from lib.consistency.artifact_contracts import check_artifact_contracts
 from lib.consistency.artifact_locations import check_artifact_locations
-from lib.consistency.commands import check_command_frontmatter, check_duplicate_commands
+from lib.consistency.commands import check_command_frontmatter
 from lib.consistency.context_size import check_context_file_size
 from lib.consistency.context_topology import check_context_topology_consistency
 from lib.consistency.crossrefs import (
@@ -288,7 +288,6 @@ def _discovery_contract_checks(root: Path) -> list[Finding]:
     findings += check_role_defaults_coverage(root)
     findings += check_role_defaults_has_generic_source(root)
     findings += check_orchestrator_table(root)
-    findings += check_duplicate_commands(root)
     findings += check_schema_refs(root)
     findings += check_handoff_contracts(root)
     findings += check_fanout_backend_contract(root)
@@ -406,8 +405,17 @@ def _docs_and_ui_checks(
         _matrix = resolve_artifact_locations(
             project_config or {}, _AGENT_META_ROOT, project_root or root)
         _legacy_patterns = tuple(_matrix.legacy) + tuple(_matrix.unmanaged)
-    except Exception:  # noqa: BLE001 - the index check must not crash on matrix errors
+    except Exception as exc:  # noqa: BLE001 - fail-open by decision (#1594/371)
+        # Deliberately fail-open: the doc-index check still runs with empty
+        # legacy patterns and the suite must not fail here. The degradation is
+        # made visible on stderr so it cannot pass unnoticed.
         _legacy_patterns = ()
+        print(
+            "WARNING: artifact-locations matrix resolution failed "
+            f"({type(exc).__name__}: {exc}); continuing fail-open without "
+            "legacy/unmanaged patterns for the doc-index check.",
+            file=sys.stderr,
+        )
     findings += check_doc_index_for_project(
         project_root or root,
         legacy_patterns=_legacy_patterns,
@@ -424,7 +432,7 @@ def _docs_and_ui_checks(
 
 
 def _topology_and_taxonomy_checks(
-    root: Path, project_config: dict
+    root: Path, project_config: dict, project_root: Path | None = None
 ) -> list[Finding]:
     """Project-context, label-taxonomy, orchestrator-topology, depth checks."""
     findings: list[Finding] = []
@@ -441,7 +449,8 @@ def _topology_and_taxonomy_checks(
     # Orchestrator topology consistency (SPEC-orchestrator-topology, AC-3/
     # AC-7/AC-14/AC-16/AC-20): WARNING-only, one finding per check ID and
     # provider. A project without orchestrator.topology yields nothing.
-    findings.extend(check_orchestrator_topology(root, project_config))
+    findings.extend(check_orchestrator_topology(
+        root, project_config, project_root=project_root))
 
     # Depth coherence (PR 0.3 / E-05, O10): WARNING-only cross-check of
     # delegation.max_depth / required_depth / emitted subagent depth.
@@ -536,7 +545,7 @@ def run_checks(
             check_citations,
         )
         findings += _docs_and_ui_checks(root, project_root, project_config)
-        findings += _topology_and_taxonomy_checks(root, project_config)
+        findings += _topology_and_taxonomy_checks(root, project_config, project_root)
         # PR template family (issue #957, IC-09): silent unless the project
         # config enables ``pr-templates``. The framework root scans the
         # framework sources; the consumer project_root supplies config,

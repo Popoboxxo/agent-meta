@@ -77,6 +77,23 @@ def _int_cap(caps: Mapping, key: str) -> Optional[int]:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def _shared_context_providers(
+    active_providers: Sequence[str],
+    capabilities: Mapping[str, Mapping],
+    provider: str,
+    context_file: str,
+) -> list[str]:
+    """Other active providers that write the same ``context_file`` as *provider*."""
+    if not context_file:
+        return []
+    return [
+        other for other in active_providers
+        if other != provider
+        and context_file == (capabilities.get(other) or {}).get("context_file")
+    ]
+
+
+
 # ---------------------------------------------------------------------------
 # context.over-hard-cap / context.over-soft-cap / context.near-hard-cap
 # ---------------------------------------------------------------------------
@@ -102,7 +119,7 @@ def check_over_hard_cap(
         if stat["bytes"] >= stat["cap"]:
             caps = capabilities.get(provider) or {}
             context_file = str(caps.get("context_file", ""))
-            others = [o for o in active_providers if o != provider and context_file and context_file == (capabilities.get(o) or {}).get("context_file")]
+            others = _shared_context_providers(active_providers, capabilities, provider, context_file)
             findings.append(_warn(
                 "context.over-hard-cap", context_file,
                 f"{provider}: entry file ({stat['bytes']} bytes) exceeds hard cap ({stat['cap']} bytes)"
@@ -131,7 +148,7 @@ def check_over_soft_cap(
             continue
         caps = capabilities.get(provider) or {}
         context_file = str(caps.get("context_file", ""))
-        others = [o for o in active_providers if o != provider and context_file and context_file == (capabilities.get(o) or {}).get("context_file")]
+        others = _shared_context_providers(active_providers, capabilities, provider, context_file)
         for key, unit in (("context_soft_cap_bytes", "bytes"),
                           ("context_soft_cap_chars", "chars"),
                           ("context_soft_cap_lines", "lines")):
@@ -193,7 +210,7 @@ def check_near_hard_cap(
             continue
         caps = capabilities.get(provider) or {}
         context_file = str(caps.get("context_file", ""))
-        others = [o for o in active_providers if o != provider and context_file and context_file == (capabilities.get(o) or {}).get("context_file")]
+        others = _shared_context_providers(active_providers, capabilities, provider, context_file)
         findings.append(_warn(
             "context.near-hard-cap", context_file,
             f"{provider}: entry file is {used} bytes = {100.0 * used / cap:.1f}% of the hard cap "

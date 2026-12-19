@@ -27,12 +27,16 @@ fails **as a whole** (the source set is not enumerable, or the stem-scoped retry
 still raises): that provider is reported as unrenderable rather than removed
 from its group.
 
-Never raises on **input** defects (§C1.3/IC-8): a malformed registry yields
-``[]``; an unreadable rule source (``OSError``/``UnicodeDecodeError``) skips that
-**stem for that provider**. An unresolved-placeholder ``SyncError`` from the
-render layer is deliberately **not** caught: it is inherited from the writer and
-must fail loud (same rationale as ``UnknownSurfaceProfile``). Passing the real
-``build_variables`` bundle keeps it unreachable in practice.
+Never raises on **input** defects (§C1.3/IC-8): an unreadable rule source
+(``OSError``/``UnicodeDecodeError``) skips that **stem for that provider**. A
+failure that disables the whole comparison is fail-closed, not silent: if
+resolving the ``skills_dir`` targets raises, the check returns one ERROR
+finding (``shared-skills-conflict``) naming the failure and the provider/path
+context; a failing capability-registry load is reported the same way. An
+unresolved-placeholder ``SyncError`` from the render layer is deliberately
+**not** caught: it is inherited from the writer and must fail loud (same
+rationale as ``UnknownSurfaceProfile``). Passing the real ``build_variables``
+bundle keeps it unreachable in practice.
 
 Provider-agnostic (AC-1427-5): no provider or profile name appears; only path
 equality and rendered bytes are compared.
@@ -40,7 +44,7 @@ equality and rendered bytes are compared.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Mapping
+from typing import TYPE_CHECKING, Mapping
 
 from ..log import SyncLog
 from ..providers import load_provider_capabilities
@@ -49,6 +53,9 @@ from ..rules import render_skill_channel_bodies
 from ..shared_skills import resolve_skills_targets, shared_skills_dirs
 from ..skill_channel import provider_supports_skill_channel
 from .report import Finding, Severity
+
+if TYPE_CHECKING:
+    from ..active_set import ActiveSet
 
 #: Stable finding label (spec IC-7); CI greps for it. Renaming needs a
 #: deprecation window.
@@ -66,7 +73,7 @@ def check_shared_skills_conflict(
     provider_config: dict,
     config: dict,
     variables: dict | None,
-    active_set,
+    active_set: ActiveSet | None,
     *,
     project_root: Path | None = None,
 ) -> list[Finding]:
@@ -86,32 +93,61 @@ def check_shared_skills_conflict(
     provider-agnostic inputs -- a source-based project rule needs the real root,
     because its path is relative to the project, not to the framework checkout.
 
-    One ``Severity.ERROR`` per ``(path, stem)`` whose bytes differ, and one per
-    ``(path, provider)`` for a claimant this renderer cannot render. Never
+    One ``Severity.ERROR`` per ``(path, stem)`` whose bytes differ, one per
+    ``(path, provider)`` for a claimant this renderer cannot render, and one
+    when target/capability resolution fails as a whole (fail-closed). Never
     raises on input defects.
     """
     try:
         targets = resolve_skills_targets(config, provider_config, agent_meta_root)
         groups = shared_skills_dirs(targets)
-    except Exception:  # noqa: BLE001 - input normalisation only (§C1.3, IC-8)
+    except Exception as exc:  # noqa: BLE001 - fail closed, never disable the check
         # ``resolve_skills_targets``/``shared_skills_dirs`` already swallow
-        # their own malformed-input cases; this is the belt-and-braces guard so
-        # a future registry shape cannot abort ``--validate`` on an input defect.
-        return []
+        # their own malformed-input cases; anything escaping here means the
+        # comparison cannot run. Returning ``[]`` would silently disable the
+        # whole check, so report one ERROR instead.
+        providers = (
+            ", ".join(sorted(str(p) for p in provider_config))
+            if isinstance(provider_config, Mapping) else "<non-mapping registry>"
+        )
+        return [Finding(
+            Severity.ERROR,
+            CHECK_SHARED_SKILLS,
+            _REGISTRY_LABEL,
+            f"{CHECK_SHARED_SKILLS}: skills target resolution failed "
+            f"({type(exc).__name__}: {exc}) while resolving skills_dir targets "
+            f"for providers [{providers}] against '{agent_meta_root}'; the "
+            "shared-directory comparison could not run",
+            "Fix config/ai-providers.yaml (skills_dir / discovery entries) and "
+            "re-run --validate.",
+        )]
     if not groups:
         return []
 
+    findings: list[Finding] = []
     try:
         capabilities = load_provider_capabilities(agent_meta_root)
-    except Exception:  # noqa: BLE001 - optional-file semantics, same as the loader
-        capabilities = {}
+    except Exception as exc:  # noqa: BLE001 - fail closed, never silently {}
+        # A missing/malformed file is already {} inside the loader; an error
+        # escaping it means native-rule claimants cannot be classified, which
+        # would make the comparison unsound.
+        findings.append(Finding(
+            Severity.ERROR,
+            CHECK_SHARED_SKILLS,
+            _REGISTRY_LABEL,
+            f"{CHECK_SHARED_SKILLS}: provider capability registry could not be "
+            f"loaded ({type(exc).__name__}: {exc}); native-rule claimants "
+            "cannot be classified, so the shared-directory comparison would "
+            "be unsound",
+            "Fix config/provider-capabilities.yaml and re-run --validate.",
+        ))
+        return findings
 
-    findings: list[Finding] = []
     for path, providers in groups.items():
         bodies: dict[str, dict[str, str]] = {}
         for provider in providers:
             caps = merged_caps(provider, provider_config, capabilities)
-            if reads_native_rules(caps) and provider_supports_skill_channel(provider, caps):
+            if reads_native_rules(caps) and provider_supports_skill_channel(caps):
                 # Native-rules ``channel: skill`` claimant: its bodies come from
                 # ``sync_rules``, which this renderer does not reproduce. Fail
                 # closed instead of excluding it from the comparison (§C1.2).
@@ -149,7 +185,7 @@ def _render_or_skip_unreadable(
     provider: str,
     provider_config: dict,
     variables: dict | None,
-    active_set,
+    active_set: ActiveSet | None,
     *,
     project_root: Path | None = None,
 ) -> dict[str, str] | None:

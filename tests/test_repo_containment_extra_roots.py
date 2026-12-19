@@ -46,6 +46,10 @@ _PROJECT_YAML = _REPO_ROOT / ".meta-config" / "project.yaml"
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 from lib.config import _validate_repo_containment  # noqa: E402
+from lib.containment_extra_roots import (  # noqa: E402
+    extra_roots_config_error,
+    system_temp_roots,
+)
 
 _BASH = shutil.which("bash") or "bash"
 
@@ -317,6 +321,41 @@ def test_opt_out_keeps_additional_directories(world):
     assert world.write(added / "f").returncode == 0
 
 
+def test_source_inside_system_temp_is_ignored(world):
+    """Amended IC-1415 (#1593): a source under system temp is agent-writable
+    via the scratchpad/additionalDirectories range and never a source."""
+    added = world.systmp / "added"
+    settings = _settings(world.systmp / "loose-settings.json", [str(added)])
+    world.write_config(f"  extra-roots-sources:\n    - {settings}\n")
+    result = world.write(added / "f")
+    assert result.returncode == 2
+    assert "source lies inside system temp" in result.stderr
+    assert world.write(world.root / "ok.txt").returncode == 0
+
+
+def test_source_inside_system_temp_ignored_even_when_scratchpad_off(world):
+    added = world.systmp / "added"
+    settings = _settings(world.systmp / "loose-settings.json", [str(added)])
+    world.write_config(
+        "  allow-harness-scratchpad: false\n"
+        f"  extra-roots-sources:\n    - {settings}\n"
+    )
+    result = world.write(added / "f")
+    assert result.returncode == 2
+    assert "source lies inside system temp" in result.stderr
+
+
+def test_symlinked_source_into_system_temp_is_ignored(world):
+    added = world.systmp / "added"
+    real = _settings(world.systmp / "real-settings.json", [str(added)])
+    link = world.user_dir / "settings-link.json"
+    link.symlink_to(real)
+    world.write_config(f"  extra-roots-sources:\n    - {link}\n")
+    result = world.write(added / "f")
+    assert result.returncode == 2
+    assert "source lies inside system temp" in result.stderr
+
+
 # --- AC-1415-7: repo-local settings are never a source --------------------
 
 
@@ -421,6 +460,157 @@ def test_validator_accepts_user_and_managed_sources(tmp_path):
             "~/.claude/settings.json", "/etc/claude-code/managed-settings.json",
         ],
     }}, config_path)
+
+
+# --- Amended IC-1415 (#1593): all agent-writable paths ---------------------
+
+
+def _env_world(tmp_path):
+    home = tmp_path / "home"
+    systmp = tmp_path / "systmp"
+    user = tmp_path / "user"
+    project = tmp_path / "project"
+    for path in (home, systmp, user, project):
+        path.mkdir(parents=True, exist_ok=True)
+    environ = {"HOME": str(home), "TMPDIR": str(systmp)}
+    return project, home, systmp, user, environ
+
+
+def test_sync_rejects_source_inside_synthetic_system_temp(tmp_path):
+    project, _home, systmp, _user, environ = _env_world(tmp_path)
+    settings = _settings(systmp / "evil" / "settings.json", [])
+    error = extra_roots_config_error(
+        {"extra-roots-sources": [str(settings)]},
+        project,
+        environ=environ,
+    )
+    assert error is not None
+    assert "extra-roots-sources" in error
+    assert "system temp" in error
+    assert str(systmp) in error
+
+
+@pytest.mark.parametrize("temp_root", ["/tmp", "/var/tmp"])
+def test_sync_rejects_source_inside_literal_system_temp(tmp_path, temp_root):
+    project = tmp_path / "project"
+    project.mkdir()
+    environ = {"HOME": "/opt/am-1415-home", "TMPDIR": ""}
+    error = extra_roots_config_error(
+        {"extra-roots-sources": [f"{temp_root}/am-1593-source/settings.json"]},
+        project,
+        environ=environ,
+    )
+    assert error is not None
+    assert "system temp" in error
+
+
+def test_sync_rejects_source_inside_temp_even_with_scratchpad_off(tmp_path):
+    project, _home, systmp, _user, environ = _env_world(tmp_path)
+    settings = _settings(systmp / "settings.json", [])
+    error = extra_roots_config_error(
+        {
+            "allow-harness-scratchpad": False,
+            "extra-roots-sources": [str(settings)],
+        },
+        project,
+        environ=environ,
+    )
+    assert error is not None
+    assert "system temp" in error
+
+
+def test_sync_rejects_tilde_symlink_resolving_into_temp_or_project(tmp_path):
+    project, home, systmp, user, environ = _env_world(tmp_path)
+    temp_target = _settings(systmp / "target-settings.json", [])
+    home_link = home / "settings-link.json"
+    home_link.symlink_to(temp_target)
+    error = extra_roots_config_error(
+        {"extra-roots-sources": ["~/settings-link.json"]},
+        project,
+        environ=environ,
+    )
+    assert error is not None and "system temp" in error
+
+    project_settings = _settings(project / "settings.json", [])
+    project_link = user / "project-link.json"
+    project_link.symlink_to(project_settings)
+    error = extra_roots_config_error(
+        {"extra-roots-sources": [str(project_link)]},
+        project,
+        environ=environ,
+    )
+    assert error is not None and "repo-local" in error
+
+
+def test_sync_accepts_user_source_outside_project_and_temp(tmp_path):
+    project, _home, systmp, user, environ = _env_world(tmp_path)
+    added = systmp / "added"
+    added.mkdir()
+    settings = _settings(user / "settings.json", [str(added)])
+    # Explicit absolute user-level source is accepted; its extra root is under temp.
+    assert extra_roots_config_error(
+        {"extra-roots-sources": [str(settings)]},
+        project,
+        environ=environ,
+    ) is None
+
+
+def test_sync_rejects_source_inside_additional_directories_root(tmp_path):
+    project, _home, systmp, _user, environ = _env_world(tmp_path)
+    root_a = systmp / "a"
+    root_a.mkdir()
+    root_b = systmp / "b"
+    root_b.mkdir()
+    user_settings = _settings(tmp_path / "user" / "settings.json", [str(root_a)])
+    chained = _settings(root_a / "settings.json", [str(root_b)])
+    error = extra_roots_config_error(
+        {"extra-roots-sources": [str(user_settings), str(chained)]},
+        project,
+        environ=environ,
+    )
+    assert error is not None
+    assert "additionalDirectories extra root" in error
+    assert "self-extension guard" in error
+
+
+def test_sync_rejects_self_granting_source(tmp_path):
+    project, _home, _systmp, user, environ = _env_world(tmp_path)
+    settings = _settings(user / "settings.json", [str(user)])
+    error = extra_roots_config_error(
+        {"extra-roots-sources": [str(settings)]},
+        project,
+        environ=environ,
+    )
+    assert error is not None and "self-extension guard" in error
+
+
+def test_sync_system_temp_roots_safety_semantics(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    assert system_temp_roots({"HOME": str(home), "TMPDIR": "/"}) != set()
+    # A TMPDIR equal to or an ancestor of HOME is not a temp root.
+    assert os.path.realpath(str(home)) not in system_temp_roots(
+        {"HOME": str(home), "TMPDIR": str(home)}
+    )
+    assert os.path.realpath(str(tmp_path)) not in system_temp_roots(
+        {"HOME": str(home), "TMPDIR": str(tmp_path)}
+    )
+
+
+def test_validator_rejects_source_inside_temp_with_synthetic_env(tmp_path, capsys, monkeypatch):
+    project, _home, systmp, _user, environ = _env_world(tmp_path)
+    monkeypatch.setenv("HOME", environ["HOME"])
+    monkeypatch.setenv("TMPDIR", environ["TMPDIR"])
+    settings = _settings(systmp / "settings.json", [])
+    config_path = project / ".meta-config" / "project.yaml"
+    config_path.parent.mkdir(parents=True)
+    with pytest.raises(SystemExit) as exc:
+        _validate_repo_containment(
+            {"repo_containment": {"extra-roots-sources": [str(settings)]}},
+            config_path,
+        )
+    assert exc.value.code == 1
+    assert "extra-roots-sources" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("block", [

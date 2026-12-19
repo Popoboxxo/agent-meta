@@ -77,7 +77,12 @@ MARKERS=".gitkeep .gitignore .keep"
 
 # One stdlib JSON pass over the pre-resolved file; emits one status line:
 # ALLOW | WARN:<message> | BLOCK:<message> | FAIL:<message>.
-RESULT="$(python3 "$SCRIPT_DIR/lib/hook_guard_artifact.py" "$DATA_FILE" "$FILE_PATH" "$ROOT" "$MARKERS")"
+PY="$(hook_python_bin)"
+if [ -z "$PY" ]; then
+  echo "artifact-path-guard: WARN: no python interpreter; allowing (fail-open)" >&2
+  exit 0
+fi
+RESULT="$("$PY" "$SCRIPT_DIR/lib/hook_guard_artifact.py" "$DATA_FILE" "$FILE_PATH" "$ROOT" "$MARKERS")"
 
 case "$RESULT" in
   ALLOW)   exit 0 ;;

@@ -443,6 +443,29 @@ def test_ac67_matrix_codex_real_sync_has_no_false_positive(default_projects, map
     assert _run(cb.check_legacy_artifact_present, default_projects["Codex"], "Codex", mappings) == []
 
 
+# --- surface_content: internal errors fail closed (#1593) -------------------
+
+def test_content_expected_fails_closed_when_skills_expectation_raises(monkeypatch, tmp_path):
+    from lib import rules as rules_mod
+    from lib.consistency import surface_content as sc
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("lazy skill registry exploded")
+
+    monkeypatch.setattr(rules_mod, "lazy_skill_stems", _boom)
+    assert sc.content_expected(tmp_path, "P", {}, "skills") is True
+
+
+def test_content_expected_fails_closed_when_mcp_resolution_raises(monkeypatch, tmp_path):
+    from lib.consistency import surface_content as sc
+
+    def _boom(_root):
+        raise RuntimeError("mcp registry exploded")
+
+    monkeypatch.setattr(sc, "_active_mcp_servers", _boom)
+    assert sc.content_expected(tmp_path, "P", {}, "mcp") is True
+
+
 # ---------------------------------------------------------------------------
 # Task 18 (2c.3): `compact` keeps the Phase-1 severity and reports 0 findings
 # matrix-wide (AC-24 C5/QG-2).

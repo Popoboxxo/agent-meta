@@ -80,6 +80,10 @@ def separator(naming: dict) -> str:
 def name_pattern(naming: dict) -> re.Pattern:
     """``^(prefix1|prefix2)<separator>\\S`` -- the declared vocabulary, escaped."""
     words = "|".join(re.escape(p) for p in prefixes(naming))
+    if not words:
+        # Empty vocabulary is a config error (config_violations); match nothing
+        # so an enabled-but-empty convention can never silently accept a name.
+        return re.compile(r"(?!)")
     return re.compile(rf"^(?:{words}){re.escape(separator(naming))}\S")
 
 
@@ -226,6 +230,11 @@ def naming_violations(workflows: list[dict], naming: dict) -> list[str]:
     return errors
 
 
+def _cell(value: object) -> str:
+    """One Markdown table cell: escape pipes and flatten newlines."""
+    return str(value).replace("|", "\\|").replace("\n", " ")
+
+
 def render_gate_table(workflows: list[dict], naming: dict) -> str:
     """Markdown approval-gate table (deterministic, regenerable)."""
     lines = [
@@ -233,8 +242,10 @@ def render_gate_table(workflows: list[dict], naming: dict) -> str:
         "",
         "# CI Workflows and Approval Gates",
         "",
-        "Generated from `.github/workflows/*` and the CI naming convention; "
-        "regenerate with `python3 scripts/ci_workflow_conventions.py --write`.",
+        (
+            "Generated from `.github/workflows/*` and the CI naming convention; "
+            "regenerate with `python3 scripts/ci_workflow_conventions.py --write`."
+        ),
         "",
     ]
     meaning = naming.get("meaning")
@@ -247,7 +258,7 @@ def render_gate_table(workflows: list[dict], naming: dict) -> str:
         ]
         for prefix in prefixes(naming):
             text = meaning.get(prefix, "")
-            lines.append(f"| {prefix} | {text} |")
+            lines.append(f"| {_cell(prefix)} | {_cell(text)} |")
         lines.append("")
     lines += [
         "## Workflows",
@@ -266,7 +277,7 @@ def render_gate_table(workflows: list[dict], naming: dict) -> str:
         else:
             timeout_source = "n/a (no environment gate)"
         lines.append(
-            f"| {name} | `{workflow['file']}` | {triggers} | {envs} | "
-            f"{timeout_source} |")
+            f"| {_cell(name)} | `{_cell(workflow['file'])}` | {_cell(triggers)} | "
+            f"{_cell(envs)} | {timeout_source} |")
     lines.append("")
     return "\n".join(lines)

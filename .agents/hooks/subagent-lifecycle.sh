@@ -25,6 +25,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/hook_common.sh" 2>/dev/null || exit 0
 hook_have_python || exit 0
 declare -F hook_json_get >/dev/null 2>&1 || exit 0
+# A deployed lib older than hook_common 1.16.0 has no hook_project_root; exit
+# quietly instead of letting "command not found" leak onto stderr (fail-open).
+declare -F hook_project_root >/dev/null 2>&1 || exit 0
 
 INPUT=$(cat)
 EVENT=$(hook_json_get "$INPUT" "hook_event_name")

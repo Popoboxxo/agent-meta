@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,7 +16,7 @@
   --bg-input: #0b1220;
   --text-primary: #e6edf3;
   --text-secondary: #8b949e;
-  --text-muted: #6e7681;
+  --text-muted: #868f9a; /* WCAG AA (≥4.6:1 on every surface background) */
   --accent-blue: #58a6ff;
   --accent-blue-soft: rgba(88,166,255,0.14);
   --accent-green: #3fb950;
@@ -48,14 +48,14 @@
 html, body {
   margin: 0;
   padding: 0;
-  height: 100%;
+  min-height: 100%;
   background: var(--bg-primary);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
-  overflow: hidden;
 }
+body { min-height: 100vh; }
 
 a { color: var(--accent-blue); text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -65,16 +65,21 @@ a:hover { text-decoration: underline; }
  * ===================================================================== */
 #app {
   display: grid;
-  grid-template-columns: 240px 1fr;
-  height: 100vh;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100vh;
 }
 
 #sidebar {
   background: var(--bg-secondary);
   border-right: 1px solid var(--border-color);
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  max-height: 100vh;
+  overflow-y: auto;
 }
 
 #sidebar .brand {
@@ -135,7 +140,8 @@ a:hover { text-decoration: underline; }
 
 #content {
   background: var(--bg-primary);
-  overflow-y: auto;
+  min-width: 0;
+  overflow-x: auto;
   padding: 24px 32px;
 }
 
@@ -169,6 +175,8 @@ pre {
   border-radius: var(--radius);
   padding: 18px 20px;
   margin-bottom: var(--space-4);
+  min-width: 0;
+  overflow-x: auto;
 }
 .panel .panel-title {
   display: flex;
@@ -178,8 +186,25 @@ pre {
 }
 .panel-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: var(--space-4);
+}
+/* Responsive content grids replacing fixed inline two-column layouts
+   (#1593/341, #1593/344). */
+.grid-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: var(--space-4);
+}
+.grid-routing {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  gap: var(--space-4);
+}
+.grid-provider-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: var(--space-3);
 }
 
 .metric {
@@ -259,10 +284,11 @@ pre {
 .field-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-bottom: var(--space-3);
 }
-.field-row .field-label { margin-bottom: 0; min-width: 160px; }
+.field-row .field-label { margin-bottom: 0; min-width: min(160px, 100%); }
 select.select, .select {
   background: var(--bg-input);
   color: var(--text-primary);
@@ -293,6 +319,13 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--accent-blue);
   box-shadow: 0 0 0 2px var(--accent-blue-soft);
 }
+/* Keyboard focus keeps a solid, high-contrast ring (the soft 14% ring above
+   stays as the mouse hover affordance). */
+input:focus-visible, select:focus-visible, textarea:focus-visible,
+select.select:focus-visible, .select:focus-visible, button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 1px;
+}
 textarea { resize: vertical; min-height: 70px; font-family: var(--font-mono); font-size: 12px; }
 input[type="checkbox"] { accent-color: var(--accent-blue); margin-right: var(--space-2); }
 
@@ -302,6 +335,7 @@ input[type="checkbox"] { accent-color: var(--accent-blue); margin-right: var(--s
   width: 40px; height: 22px;
 }
 .toggle input { opacity: 0; width: 0; height: 0; }
+.toggle input:focus-visible + .slider { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
 .toggle .slider {
   position: absolute; cursor: pointer;
   top: 0; left: 0; right: 0; bottom: 0;
@@ -597,6 +631,7 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
 /* SE depth slider container */
 .se-depth-config {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-4);
   align-items: center;
   padding: 8px 12px;
@@ -627,7 +662,7 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
  * ===================================================================== */
 .split-pane {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 220px minmax(0, 1fr);
   gap: var(--space-4);
   min-height: 560px;
 }
@@ -746,6 +781,99 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
   color: var(--accent-blue);
   font-weight: 600;
 }
+
+/* =====================================================================
+ * Responsive breakpoints (#1593/341, #1593/344)
+ * ===================================================================== */
+@media (max-width: 900px) {
+  #app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  #sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    height: auto;
+    max-height: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-color);
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    overflow-y: visible;
+  }
+  #sidebar .brand {
+    padding: 12px 16px;
+    border-bottom: 0;
+  }
+  #sidebar nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    min-width: 0;
+    max-height: 30vh;
+    overflow-y: auto;
+  }
+  .nav-group-title { display: none; }
+  .nav-item {
+    border-left: 0;
+    border-bottom: 3px solid transparent;
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+  .nav-item.active { border-bottom-color: var(--accent-blue); }
+  #content { padding: 16px; }
+  .grid-routing { grid-template-columns: minmax(0, 1fr); }
+  .split-pane {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .template-list { max-height: 220px; }
+  .template-editor textarea { height: 380px; }
+  .swimlane { padding: var(--space-3); }
+  .se-depth-config { row-gap: var(--space-2); }
+}
+
+@media (max-width: 600px) {
+  #content { padding: 12px; }
+  .panel { padding: 12px; }
+  .panel-grid { grid-template-columns: minmax(0, 1fr); }
+  .grid-two-col { grid-template-columns: minmax(0, 1fr); }
+  .grid-routing { grid-template-columns: minmax(0, 1fr); }
+  .grid-provider-cards { grid-template-columns: minmax(0, 1fr); }
+  .field-row { align-items: stretch; }
+  .field-row .field-label { flex: 1 1 100%; min-width: 0; }
+  .field-row > input,
+  .field-row > select,
+  .field-row > textarea { flex: 1 1 100%; min-width: 0; }
+  .se-depth-config { align-items: stretch; }
+  .se-depth-config input[type="range"] { width: 100%; max-width: 100%; }
+  .modal {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+  }
+  .modal-header, .modal-footer { padding: 12px; }
+  .modal-footer { flex-wrap: wrap; }
+  .modal-body { padding: 12px; }
+  #toast-container {
+    top: 12px;
+    right: 12px;
+    left: 12px;
+    max-width: none;
+  }
+  .toast { width: 100%; }
+  .token-prompt-box {
+    width: calc(100vw - 24px);
+    padding: var(--space-4);
+  }
+  .swimlane .stage { width: 170px; }
+  .template-editor textarea { height: 320px; }
+  .help-toggle-widget { top: 8px; right: 8px; }
+  table.data th, table.data td,
+  .data-table th, .data-table td { padding: 6px; }
+}
 </style>
 </head>
 <body>
@@ -761,7 +889,7 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
     <div class="empty">Loading…</div>
   </main>
 </div>
-<div id="toast-container"></div>
+<div id="toast-container" role="status" aria-live="polite" aria-atomic="false"></div>
 <div id="modal-overlay" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
     <div class="modal-header">
@@ -946,11 +1074,11 @@ function promptForToken(errorMessage) {
   // De-duplicate concurrent 401s: all awaiters share a single open prompt.
   if (activeTokenPrompt) return activeTokenPrompt;
   activeTokenPrompt = new Promise((resolve) => {
-    const box = el("div", { class: "token-prompt-box" }, [
-      el("h2", {}, ["Admin token required"]),
+    const box = el("div", { class: "token-prompt-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "token-prompt-title" }, [
+      el("h2", { id: "token-prompt-title" }, ["Admin token required"]),
       el("p", { class: "token-prompt-msg" }, [errorMessage || "This admin UI is protected by an access token. Enter it to continue."]),
-      el("input", { class: "token-prompt-input", type: "password", placeholder: "Admin token", autocomplete: "off" }),
-      el("p", { class: "token-prompt-error" }, [""]),
+      el("input", { class: "token-prompt-input", type: "password", placeholder: "Admin token", autocomplete: "off", "aria-label": "Admin token" }),
+      el("p", { class: "token-prompt-error", role: "alert" }, [""]),
       el("div", { class: "token-prompt-actions" }, [
         el("button", { class: "btn btn-primary" }, ["Continue"]),
         el("button", { class: "btn" }, ["Cancel"]),
@@ -971,9 +1099,11 @@ function promptForToken(errorMessage) {
       finish(value);
     });
     cancelBtn.addEventListener("click", () => finish(null));
-    input.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") continueBtn.click();
-      if (ev.key === "Escape") finish(null);
+    // Escape works from anywhere inside the dialog, not only while the input
+    // has focus; Enter submits from the input.
+    overlay.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") { ev.preventDefault(); finish(null); }
+      else if (ev.key === "Enter" && ev.target === input) { ev.preventDefault(); continueBtn.click(); }
     });
     overlay.addEventListener("click", (ev) => { if (ev.target === overlay) finish(null); });
     input.focus();
@@ -1227,8 +1357,9 @@ class Router {
     window.addEventListener("hashchange", (e) => {
       if (this._dirty) {
         if (!confirm(this._dirtyMsg)) {
-          // Revert hash change
-          if (e.oldURL) { location.hash = new URL(e.oldURL).hash || "#/"; }
+          // Revert the hash without firing another hashchange (which would
+          // prompt a second time), then keep the current view.
+          if (e.oldURL) history.replaceState(null, "", new URL(e.oldURL).hash || "#/");
           return;
         }
         this._dirty = false;
@@ -1290,15 +1421,21 @@ function applyReadOnlyLock(hash, container) {
     banner.style.backgroundColor = "rgba(210, 153, 34, 0.05)";
     banner.style.color = "var(--accent-yellow)";
     banner.style.border = "1px solid rgba(210, 153, 34, 0.2)";
-    banner.innerHTML = "<strong style='display:flex;align-items:center;gap:var(--space-2);'><span style='font-size:1.2em;'>🔒</span> Framework defaults (Read-Only)</strong><div style='margin-top:var(--space-2);opacity:0.9;'>These settings are defined by the agent-meta framework. In this project context, they can only be viewed.</div>";
+    banner.appendChild(el("strong", { style: "display:flex;align-items:center;gap:var(--space-2);" }, [
+      el("span", { style: "font-size:1.2em;", "aria-hidden": "true" }, ["🔒"]),
+      " Framework defaults (Read-Only)",
+    ]));
+    banner.appendChild(el("div", { style: "margin-top:var(--space-2);opacity:0.9;" }, [
+      "These settings are defined by the agent-meta framework. In this project context, they can only be viewed.",
+    ]));
     container.insertBefore(banner, container.firstChild);
     
     // Disable inputs and buttons
-    container.querySelectorAll("input, textarea, select, button").forEach(el => {
-      el.disabled = true;
-      if (el.tagName === "BUTTON") {
-         el.style.opacity = "0.5";
-         el.style.cursor = "not-allowed";
+    container.querySelectorAll("input, textarea, select, button").forEach(node => {
+      node.disabled = true;
+      if (node.tagName === "BUTTON") {
+         node.style.opacity = "0.5";
+         node.style.cursor = "not-allowed";
       }
     });
   }
@@ -1308,7 +1445,7 @@ function applyReadOnlyLock(hash, container) {
 /* ── Shared Toggle Component ────────────────────────────────────── */
 function makeToggle(ignored, onChange, readonly = false) {
    let isIgnored = ignored;
-   const w = el("div", { role: "group", style: "display:flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; font-size: 11px; user-select: none;" });
+   const w = el("div", { role: "group", style: "display:flex; border: 1px solid var(--border-color); border-radius: 4px; overflow: hidden; font-size: 11px; user-select: none;" });
    const mkBtn = (label) => {
      const btn = el("button", { type: "button", style: `padding: 4px 12px; border: 0; font: inherit; transition: all 0.2s; ${readonly ? "opacity:0.8; cursor:not-allowed;" : "cursor:pointer;"}` }, [label]);
      if (readonly) btn.disabled = true;
@@ -1320,11 +1457,11 @@ function makeToggle(ignored, onChange, readonly = false) {
    const setUI = (val) => {
        btnIgnore.setAttribute("aria-pressed", val ? "true" : "false");
        btnTrack.setAttribute("aria-pressed", val ? "false" : "true");
-       btnIgnore.style.background = val ? "#2563eb" : "var(--bg-card)";
+       btnIgnore.style.background = val ? "#2563eb" : "var(--bg-secondary)";
        btnIgnore.style.color = val ? "white" : "var(--text-muted)";
        btnIgnore.style.fontWeight = val ? "bold" : "normal";
        
-       btnTrack.style.background = !val ? "var(--accent-yellow)" : "var(--bg-card)";
+       btnTrack.style.background = !val ? "var(--accent-yellow)" : "var(--bg-secondary)";
        btnTrack.style.color = !val ? "white" : "var(--text-muted)";
        btnTrack.style.fontWeight = !val ? "bold" : "normal";
    };
@@ -1374,6 +1511,7 @@ class SchemaFormGenerator {
   }
   _renderField(key, schema, value, path, isRequired = false) {
     const wrap = el("div", { class: "field" });
+    const fieldId = "sf-" + String(path || key).replace(/[^A-Za-z0-9_-]+/g, "-");
     const label = el("label", { class: "field-label" }, [labelize(key)]);
     if (isRequired) label.appendChild(el("span", { class: "required" }, ["*"]));
     wrap.appendChild(label);
@@ -1383,21 +1521,33 @@ class SchemaFormGenerator {
       this.onChange(path, v, this.data);
     };
 
+    let control;
     if (schema.enum) {
-      wrap.appendChild(this._renderEnum(schema, value, setter));
+      control = this._renderEnum(schema, value, setter);
     } else if (schema.type === "boolean") {
-      wrap.appendChild(this._renderBoolean(value, setter));
+      control = this._renderBoolean(value, setter);
     } else if (schema.type === "integer" || schema.type === "number") {
-      wrap.appendChild(this._renderNumber(schema, value, setter));
+      control = this._renderNumber(schema, value, setter);
     } else if (schema.type === "array") {
-      wrap.appendChild(this._renderArray(schema, value, setter));
+      control = this._renderArray(schema, value, setter);
     } else if (schema.type === "object" || schema.properties) {
       const inner = el("div", { class: "panel", style: "padding:12px 14px; margin: 6px 0 12px;" });
       inner.appendChild(this._renderObject(schema, value || {}, path));
-      wrap.appendChild(inner);
+      control = inner;
     } else {
-      wrap.appendChild(this._renderString(schema, value, setter));
+      control = this._renderString(schema, value, setter);
     }
+    // Link the label to real form controls (a11y): the id is derived from the
+    // schema path, so it is stable and unique within the rendered form.
+    if (control && ["INPUT", "SELECT", "TEXTAREA"].includes(control.tagName)) {
+      control.id = fieldId;
+      label.setAttribute("for", fieldId);
+    } else if (control && control.tagName === "LABEL") {
+      // Boolean control: the checkbox lives inside a label.toggle with no text.
+      const cb = control.querySelector("input");
+      if (cb && !cb.getAttribute("aria-label")) cb.setAttribute("aria-label", labelize(key));
+    }
+    wrap.appendChild(control);
     if (schema.description) {
       wrap.appendChild(el("div", { class: "field-help" }, [schema.description]));
     }
@@ -1454,24 +1604,27 @@ class SchemaFormGenerator {
     const wrap = el("div", { class: "tag-editor flex-row", style: "gap:var(--space-2);" });
     const tags = Array.isArray(value) ? [...value] : [];
     const itemType = schema.items?.type;
-    const refresh = () => {
-      wrap.innerHTML = "";
+    // Rebuilding the tags drops focus; `focusInput` restores it after user
+    // actions (add/remove) without stealing it on the initial render.
+    const refresh = (focusInput = false) => {
+      wrap.replaceChildren();
       tags.forEach((t, i) => {
         const tag = el("span", { class: "badge" }, [String(t)]);
-        const rm = el("button", { class: "btn btn-ghost", style: "padding:0 6px; font-size:11px;", title: "Remove tag" }, ["×"]);
-        rm.addEventListener("click", () => { tags.splice(i, 1); setter([...tags]); refresh(); });
+        const rm = el("button", { class: "btn btn-ghost", style: "padding:0 6px; font-size:11px;", title: `Remove ${String(t)}`, "aria-label": `Remove ${String(t)}` }, ["×"]);
+        rm.addEventListener("click", () => { tags.splice(i, 1); setter([...tags]); refresh(true); });
         tag.appendChild(rm);
         wrap.appendChild(tag);
       });
-      const inp = el("input", { type: itemType === "number" ? "number" : "text", placeholder: "add…", style: "max-width:140px;" });
+      const inp = el("input", { type: itemType === "number" ? "number" : "text", placeholder: "add…", style: "max-width:140px;", "aria-label": "Add entry" });
       inp.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" && inp.value.trim()) {
           ev.preventDefault();
           const v = itemType === "number" ? Number(inp.value) : inp.value.trim();
-          tags.push(v); setter([...tags]); inp.value = ""; refresh();
+          tags.push(v); setter([...tags]); inp.value = ""; refresh(true);
         }
       });
       wrap.appendChild(inp);
+      if (focusInput) inp.focus();
     };
     refresh();
     return wrap;
@@ -1505,8 +1658,6 @@ class DelegationCanvas {
     this.edges = [];
     this.dragging = null;
     this.linkSource = null;
-    this.pan = { x: 0, y: 0 };
-    this.scale = 1;
     this._winMove = null;
     this._winUp = null;
     this._winKey = null;
@@ -1918,7 +2069,7 @@ async function viewDashboard() {
           el("button", { class: "btn", onclick: hideModal }, ["Close"]),
         ]);
       } }, ["Dry-run"]),
-      el("a", { class: "btn btn-ghost", href: "https://github.com/Popoboxxo/agent-meta", target: "_blank" }, ["Open repo"]),
+      el("a", { class: "btn btn-ghost", href: "https://github.com/Popoboxxo/agent-meta", target: "_blank", rel: "noopener noreferrer" }, ["Open repo"]),
     ]),
   ]);
   wrap.appendChild(actions);
@@ -1961,10 +2112,10 @@ async function viewDashboard() {
         : el("span", { style: "color:var(--text-muted)" }, ["stopped"]);
 
       const vizLine = sub.viz.running
-        ? [vizStatus, ` — port ${sub.viz.port} · PID ${sub.viz.pid} · `, el("a", { href: sub.viz.url, target: "_blank" }, [sub.viz.url])]
+        ? [vizStatus, ` — port ${sub.viz.port} · PID ${sub.viz.pid} · `, el("a", { href: sub.viz.url, target: "_blank", rel: "noopener noreferrer" }, [sub.viz.url])]
         : [vizStatus, ` — port ${sub.viz.port}`];
       const mcpLine = sub.mcp.running
-        ? [mcpStatus, ` — port ${sub.mcp.port} · PID ${sub.mcp.pid} · `, el("a", { href: sub.mcp.url, target: "_blank" }, [sub.mcp.url])]
+        ? [mcpStatus, ` — port ${sub.mcp.port} · PID ${sub.mcp.pid} · `, el("a", { href: sub.mcp.url, target: "_blank", rel: "noopener noreferrer" }, [sub.mcp.url])]
         : [mcpStatus, ` — port ${sub.mcp.port}`];
 
       wrap.appendChild(el("div", { class: "panel" }, [
@@ -2343,8 +2494,14 @@ function inferSchema(obj, opts) {
 async function viewRoles() {
   const wrap = el("div");
   wrap.appendChild(el("h1", {}, ["Roles & delegation graph"]));
-  const hierarchy = await api.get("/api/agents/hierarchy").catch(() => ({ roles: [] }));
+  let hierarchyError = null;
+  const hierarchy = await api.get("/api/agents/hierarchy").catch((err) => { hierarchyError = err; return { roles: [] }; });
   const roles = hierarchy.roles || [];
+
+  if (hierarchyError) {
+    // Keep load failure distinguishable from "no roles defined".
+    wrap.appendChild(el("p", { class: "line-error" }, [`Could not load roles: ${hierarchyError.message || hierarchyError}`]));
+  }
 
   wrap.appendChild(el("p", {}, [
     `${roles.length} roles defined in role-defaults.yaml. `,
@@ -2581,14 +2738,14 @@ async function viewSkillsRegistry() {
     tr.appendChild(el("td", { class: "mono" }, [name]));
     // approved toggle
     const apprWrap = el("label", { class: "toggle" });
-    const apprCb = el("input", { type: "checkbox" });
+    const apprCb = el("input", { type: "checkbox", "aria-label": `Approved: ${name}` });
     apprCb.checked = !!skill.approved;
     apprCb.addEventListener("change", () => { skill.approved = apprCb.checked; markDirty(); });
     apprWrap.appendChild(apprCb); apprWrap.appendChild(el("span", { class: "slider" }));
     tr.appendChild(el("td", {}, [apprWrap]));
     // enabled-by-default (was planned/enabled)
     const enWrap = el("label", { class: "toggle" });
-    const enCb = el("input", { type: "checkbox" });
+    const enCb = el("input", { type: "checkbox", "aria-label": `Enabled by default: ${name}` });
     // Keep backward compat with 'planned' meaning disabled by default, or use 'enabled-by-default'
     if (skill["enabled-by-default"] !== undefined) enCb.checked = !!skill["enabled-by-default"];
     else enCb.checked = !skill.planned;
@@ -2660,7 +2817,7 @@ async function viewSkillsRegistry() {
 
     // Project enabled toggle
     const pEnWrap = el("label", { class: "toggle" });
-    const pEnCb = el("input", { type: "checkbox" });
+    const pEnCb = el("input", { type: "checkbox", "aria-label": `Enabled: ${name}` });
     // Determine visual state
     let isExplicitlyEnabled = pSkill.enabled === true;
     let isExplicitlyDisabled = pSkill.enabled === false;
@@ -2835,7 +2992,7 @@ const renderDictEditor = (title, dictData, onChange, opts) => {
             const inpK = el("input", { class: "form-control", value: k, style: "flex: 1;", placeholder: "Key" });
             const isBool = v === true || v === false;
             const inpV = el("input", { class: "form-control", value: isBool ? String(v) : v, style: "flex: 2;", placeholder: "Value" });
-            const btnDel = el("button", { class: "btn btn-danger btn-sm" }, ["×"]);
+            const btnDel = el("button", { class: "btn btn-danger btn-sm", "aria-label": `Remove key ${k}`, title: `Remove key ${k}` }, ["×"]);
 
             let typeSel = null;
             if (allowBool) {
@@ -2940,9 +3097,13 @@ async function viewProjectPluginOverrides() {
         });
         banner.appendChild(el("strong", {}, [`${allFindings.length} undeclared artifact(s) found`]));
         const list = el("ul", { style: "margin:var(--space-2) 0 0 0; padding-left: 20px;" });
-        allFindings.slice(0, 10).forEach((f) => {
+        const shown = allFindings.slice(0, 10);
+        shown.forEach((f) => {
           list.appendChild(el("li", {}, [`${f.path} (${f.kind}) — ${f.tool || "no tool assigned"}`]));
         });
+        if (allFindings.length > shown.length) {
+          list.appendChild(el("li", {}, [`… and ${allFindings.length - shown.length} more (total ${allFindings.length})`]));
+        }
         banner.appendChild(list);
         wrap.appendChild(banner);
       }
@@ -2984,7 +3145,7 @@ async function viewProjectPluginOverrides() {
           arrData.forEach((v, idx) => {
               const row = el("div", { style: "display: flex; gap: var(--space-1);" });
               const inpV = el("input", { class: "form-control", value: v, style: "flex: 1;", placeholder: "Argument" });
-              const btnDel = el("button", { class: "btn btn-danger btn-sm" }, ["×"]);
+              const btnDel = el("button", { class: "btn btn-danger btn-sm", "aria-label": `Remove argument ${idx + 1}`, title: "Remove argument" }, ["×"]);
               inpV.oninput = (e) => { arrData[idx] = e.target.value; onChange(); };
               btnDel.onclick = () => { arrData.splice(idx, 1); onChange(); renderRows(); };
               row.appendChild(inpV); row.appendChild(btnDel);
@@ -3220,7 +3381,7 @@ async function viewProjectPluginOverrides() {
             };
             const descInput = el("input", { class: "form-control", placeholder: "description", value: item.description || "" });
             descInput.oninput = (e) => { const ov = setupEditState(); ov["permitted-injections"][idx].description = e.target.value; markDirty(); };
-            const removeBtn = el("button", { class: "btn btn-sm" }, ["✕"]);
+            const removeBtn = el("button", { class: "btn btn-sm", "aria-label": `Remove permitted injection ${idx + 1}`, title: "Remove permitted injection" }, ["✕"]);
             removeBtn.onclick = () => { const ov = setupEditState(); ov["permitted-injections"].splice(idx, 1); markDirty(); renderInjectionRows(); };
             row.appendChild(kindSel); row.appendChild(valInput); row.appendChild(descInput); row.appendChild(removeBtn);
             injectionsList.appendChild(row);
@@ -3406,7 +3567,7 @@ async function viewProjectSkillsOverrides() {
   };
 
   const renderSkillPanel = (id, isFramework) => {
-    const isOverride = projOverrides.hasOwnProperty(id);
+    const isOverride = Object.prototype.hasOwnProperty.call(projOverrides, id);
     const isActive = activeSkills.has(id);
     const merged = getMerged(id);
 
@@ -3476,7 +3637,7 @@ async function viewProjectSkillsOverrides() {
     projListContainer.appendChild(el("div", { class: "empty" }, ["No skills found."]));
   } else {
     Array.from(allIds).sort().forEach(id => {
-      projListContainer.appendChild(renderSkillPanel(id, fwSkills.hasOwnProperty(id)));
+      projListContainer.appendChild(renderSkillPanel(id, Object.prototype.hasOwnProperty.call(fwSkills, id)));
     });
   }
   
@@ -4055,18 +4216,6 @@ async function viewProjectRulesOverrides() {
 
   const rules = [...allRules].sort();
   const GEMINI_OPTIONS = ["", "skip"];
-
-  // Merge: project override wins, preset provides defaults
-  const resolved = {};
-  for (const r of rules) {
-    if (r in projectOverrides) {
-      resolved[r] = Object.assign({}, presetRules[r] || {}, projectOverrides[r] || {});
-    } else if (r in presetRules) {
-      resolved[r] = Object.assign({}, presetRules[r]);
-    } else {
-      resolved[r] = {};
-    }
-  }
 
   const status = el("div", { class: "muted" }, [`Active preset: ${activePreset}. ${Object.keys(projectOverrides).length} overrides active.`]);
   wrap.appendChild(status);
@@ -5235,7 +5384,7 @@ async function viewPipelines() {
     const enabled = pipeline.enabled !== false;  // default: true
     const enabledLabel = el("span", { style: "font-size:10px; color: var(--text-muted); font-family: var(--font-mono);" }, [enabled ? "ENABLED" : "DISABLED"]);
     const toggleWrap = el("label", { class: "toggle", style: "margin-right:var(--space-2);" });
-    const toggleCb = el("input", { type: "checkbox" });
+    const toggleCb = el("input", { type: "checkbox", "aria-label": `Enable pipeline ${name}` });
     toggleCb.checked = enabled;
     toggleCb.addEventListener("change", () => {
       pipeline.enabled = toggleCb.checked;
@@ -5262,17 +5411,18 @@ async function viewPipelines() {
     block.appendChild(header);
 
     // Description field
+    const pipelineSlug = name.replace(/[^A-Za-z0-9_-]+/g, "-");
     const descField = el("div", { class: "field" });
-    descField.appendChild(el("label", { class: "field-label" }, ["Description"]));
-    const descInp = el("input", { type: "text", value: pipeline.description || "" });
+    descField.appendChild(el("label", { class: "field-label", for: `pipeline-desc-${pipelineSlug}` }, ["Description"]));
+    const descInp = el("input", { type: "text", id: `pipeline-desc-${pipelineSlug}`, value: pipeline.description || "" });
     descInp.addEventListener("input", () => { pipeline.description = descInp.value; });
     descField.appendChild(descInp);
     block.appendChild(descField);
 
     // on_error select
     const oeField = el("div", { class: "field" });
-    oeField.appendChild(el("label", { class: "field-label" }, ["On error"]));
-    const oeSel = el("select");
+    oeField.appendChild(el("label", { class: "field-label", for: `pipeline-on-error-${pipelineSlug}` }, ["On error"]));
+    const oeSel = el("select", { id: `pipeline-on-error-${pipelineSlug}` });
     for (const opt of ["escalate_to_orchestrator", "skip", "abort", "retry"]) {
       const o = el("option", { value: opt }, [opt]);
       if ((pipeline.on_error || "escalate_to_orchestrator") === opt) o.selected = true;
@@ -5289,8 +5439,10 @@ async function viewPipelines() {
     stages.forEach((stage, idx) => {
       swim.appendChild(stageCard(stage, idx, stages, () => render()));
     });
-    swim.appendChild(el("div", {
+    swim.appendChild(el("button", {
+      type: "button",
       class: "stage-add",
+      style: "background: transparent; font: inherit;",
       onclick: () => {
         stages.push({
           id: `stage-${stages.length + 1}`,
@@ -5689,6 +5841,9 @@ async function viewSync() {
 
   const setSyncButtonsDisabled = (disabled) => {
     runBtn.disabled = disabled; dryBtn.disabled = disabled; standaloneBtn.disabled = disabled;
+    cleanupPreviewBtn.disabled = disabled;
+    // Cleanup removal stays disabled unless a fresh preview allows it.
+    if (cleanupRemoveBtn) cleanupRemoveBtn.disabled = disabled || !(cleanupCanRemove && cleanupStaleCount > 0);
   };
   runBtn.addEventListener("click", async () => {
     setSyncButtonsDisabled(true);
@@ -5727,12 +5882,14 @@ async function viewSync() {
   // confirms an explicit, fingerprinted preview.
   let cleanupFingerprint = null;
   let cleanupStaleCount = 0;
+  let cleanupCanRemove = false;
 
   const cleanupRemoveBtn = el("button", { class: "btn btn-danger" }, ["Remove 0 stale file(s)"]);
   cleanupRemoveBtn.disabled = true;
 
   const setCleanupRemoveState = (count, canRemove) => {
     cleanupStaleCount = count;
+    cleanupCanRemove = canRemove;
     cleanupRemoveBtn.textContent = `Remove ${count} stale file(s)`;
     cleanupRemoveBtn.disabled = !(canRemove && count > 0);
   };
@@ -5998,11 +6155,13 @@ async function viewReflectionPairs() {
       runBtn.disabled = true;
       summary.textContent = "Running consistency check…";
       summary.style.color = "var(--text-secondary)";
-      resultBox.innerHTML = "";
+      resultBox.replaceChildren();
 
       try {
         const res = await api.get("/api/consistency-check");
-        resultBox.innerHTML = "";
+        resultBox.replaceChildren();
+        const summaryData = (res && res.summary) || {};
+        const findings = (res && Array.isArray(res.findings)) ? res.findings : [];
         
         if (res.error) {
            summary.textContent = `Check failed.`;
@@ -6014,21 +6173,21 @@ async function viewReflectionPairs() {
            errPanel.appendChild(el("pre", { style: "margin:var(--space-3); font-family:monospace; color:var(--accent-red);" }, [res.error]));
            if (res.output) errPanel.appendChild(el("pre", { style: "margin:var(--space-3); font-family:monospace; color:var(--text-muted);" }, [res.output]));
            resultBox.appendChild(errPanel);
-           if (!res.findings || res.findings.length === 0) return;
+           if (findings.length === 0) return;
         }
 
-        if (res.summary.total === 0) {
+        if ((summaryData.total || 0) === 0) {
           summary.textContent = "Consistency check: no issues found.";
           summary.style.color = "var(--accent-green)";
           return;
         }
 
-        summary.textContent = `${res.summary.total} issue(s) found (${res.summary.errors} Error(s), ${res.summary.warnings} Warning(s)).`;
+        summary.textContent = `${summaryData.total} issue(s) found (${summaryData.errors || 0} Error(s), ${summaryData.warnings || 0} Warning(s)).`;
         summary.style.color = "var(--text-secondary)";
 
         // Group findings by file
         const byFile = {};
-        res.findings.forEach(f => {
+        findings.forEach(f => {
           if (!byFile[f.file]) byFile[f.file] = [];
           byFile[f.file].push(f);
         });
@@ -6725,23 +6884,24 @@ function tagEditorField(label, values, onChange, helpText) {
   field.appendChild(el("label", { class: "field-label" }, [label]));
   const wrap = el("div", { class: "tag-editor flex-row", style: "gap:var(--space-2); flex-wrap:wrap;" });
   const tags = Array.isArray(values) ? [...values] : [];
-  const refresh = () => {
-    wrap.innerHTML = "";
+  const refresh = (focusInput = false) => {
+    wrap.replaceChildren();
     tags.forEach((t, i) => {
       const tag = el("span", { class: "badge" }, [String(t)]);
-      const rm = el("button", { class: "btn btn-ghost", style: "padding:0 6px; font-size:11px;", title: "Remove tag" }, ["×"]);
-      rm.addEventListener("click", () => { tags.splice(i, 1); onChange([...tags]); refresh(); });
+      const rm = el("button", { class: "btn btn-ghost", style: "padding:0 6px; font-size:11px;", title: `Remove ${String(t)}`, "aria-label": `Remove ${String(t)}` }, ["×"]);
+      rm.addEventListener("click", () => { tags.splice(i, 1); onChange([...tags]); refresh(true); });
       tag.appendChild(rm);
       wrap.appendChild(tag);
     });
-    const inp = el("input", { type: "text", placeholder: "add…", style: "max-width:160px;" });
+    const inp = el("input", { type: "text", placeholder: "add…", style: "max-width:160px;", "aria-label": "Add entry" });
     inp.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" && inp.value.trim()) {
         ev.preventDefault();
-        tags.push(inp.value.trim()); onChange([...tags]); inp.value = ""; refresh();
+        tags.push(inp.value.trim()); onChange([...tags]); inp.value = ""; refresh(true);
       }
     });
     wrap.appendChild(inp);
+    if (focusInput) inp.focus();
   };
   refresh();
   field.appendChild(wrap);
@@ -7043,6 +7203,7 @@ async function viewProjectGeneral() {
     ]);
     
     const editor = el("textarea", { 
+        id: "submodule-protection-text",
         style: "width: 100%; height: 200px; margin-top: var(--space-3); font-family: monospace;",
         disabled: !isEnabled
     });
@@ -7115,6 +7276,7 @@ async function viewProjectGeneral() {
     const spPanel = el("div", { class: "panel", style: "margin-top: var(--space-4);" }, [
       spTitle,
       el("p", { class: "muted" }, ["Enforces submodule boundaries: no direct edits to .agent-meta, no gitmodules mutation, no source code scaffolding."]),
+      el("label", { class: "field-label", for: "submodule-protection-text" }, ["Submodule protection rule"]),
       editor,
       actionsRow
     ]);
@@ -7406,7 +7568,7 @@ async function viewProjectRoles() {
     descByName.set(r.name, r.description || "");
     if (r.group) groupByName.set(r.name, r.group);
   }
-  const roleNames = allRoles.map(r => r.name);
+  const roleNames = allRoles.map(r => r && r.name).filter(Boolean);
   const knownSet  = new Set(roleNames);
 
   // Active list keeps insertion order (= project.yaml order). Unknown names
@@ -7504,8 +7666,7 @@ async function viewProjectRoles() {
 
   // Two-column layout: Available ↔ Active
   const grid = el("div", {
-    class: "panel",
-    style: "display:grid; grid-template-columns:1fr 1fr; gap:var(--space-4);",
+    class: "panel grid-two-col",
   });
 
   const availPanel  = el("div");
@@ -7862,12 +8023,18 @@ async function viewProjectOrchestrator() {
 
   // max_depth — number input
   const mdRow = el("div", { class: "field-row" });
-  mdRow.appendChild(el("label", { class: "field-label" }, ["Max depth"]));
-  const mdInput = el("input", { type: "number", min: "1", max: "50", style: "width:80px;" });
-  mdInput.value = del.max_depth != null ? String(del.max_depth) : "10";
+  const mdId = "orchestrator-max-depth";
+  mdRow.appendChild(el("label", { class: "field-label", for: mdId }, ["Max depth"]));
+  const clampDepth = (raw) => {
+    const v = parseInt(raw, 10);
+    return isNaN(v) ? 10 : Math.max(1, Math.min(50, v));
+  };
+  const mdInput = el("input", { type: "number", id: mdId, min: "1", max: "50", style: "width:80px;" });
+  // Show the same clamped value the model stores (never an out-of-range value).
+  mdInput.value = del.max_depth != null ? String(clampDepth(del.max_depth)) : "10";
   mdInput.addEventListener("change", () => {
-    const v = parseInt(mdInput.value, 10);
-    del.max_depth = isNaN(v) ? 10 : Math.max(1, Math.min(50, v));
+    del.max_depth = clampDepth(mdInput.value);
+    mdInput.value = String(del.max_depth);
     orch.delegation = del;
   });
   mdRow.appendChild(mdInput);
@@ -8050,6 +8217,9 @@ async function viewProjectRepoContainment() {
   function refreshSinkFields() {
     sinkFields.style.opacity = sink.enabled ? "" : "0.5";
     sinkFields.style.pointerEvents = sink.enabled ? "" : "none";
+    // pointer-events only blocks the mouse; inert also removes the fields from
+    // keyboard focus / editing while the tmp-sink is disabled.
+    sinkFields.inert = !sink.enabled;
   }
   sinkPanel.appendChild(checkboxField(
     "Enabled", sink.enabled,
@@ -8365,8 +8535,9 @@ async function viewProjectSubagentPermissions() {
   for (const prov of activeProviders) {
     const provEntry = (provOverrides[prov] && typeof provOverrides[prov] === "object") ? provOverrides[prov] : {};
     const row = el("div", { class: "field-row" });
-    row.appendChild(el("label", { class: "field-label" }, [prov]));
-    const sel = el("select", { class: "select" });
+    const selId = `subagent-mode-${prov.replace(/[^A-Za-z0-9_-]+/g, "-")}`;
+    row.appendChild(el("label", { class: "field-label", for: selId }, [prov]));
+    const sel = el("select", { class: "select", id: selId });
     for (const opt of SUBAGENT_MODE_OPTIONS) {
       const o = el("option", { value: opt }, [opt || "(inherit project mode)"]);
       if ((provEntry.mode || "") === opt) o.setAttribute("selected", "");
@@ -8642,6 +8813,11 @@ async function viewProjectAutoCommit() {
     status.textContent = msg;
     status.style.color = "var(--accent-red)";
   };
+  // The error colour is view state, not sticky: any edit clears it so the
+  // next message is not shown in red by accident.
+  const resetErrorStyle = () => { status.style.color = ""; };
+  wrap.addEventListener("input", resetErrorStyle);
+  wrap.addEventListener("change", resetErrorStyle);
 
   // ── Mode ─────────────────────────────────────────────────────────────────
   const modePanel = el("div", { class: "panel" });
@@ -8789,6 +8965,11 @@ async function viewProjectContextInjection() {
     status.textContent = msg;
     status.style.color = "var(--accent-red)";
   };
+  // The error colour is view state, not sticky: any edit clears it so the
+  // next message is not shown in red by accident.
+  const resetErrorStyle = () => { status.style.color = ""; };
+  wrap.addEventListener("input", resetErrorStyle);
+  wrap.addEventListener("change", resetErrorStyle);
 
   const MODES = ["all", "core+orchestrator", "core+whitelist", "core"];
   const ORCHESTRATOR = ["inherit", "include", "exclude"];
@@ -9004,6 +9185,15 @@ async function viewProjectCommit() {
         area.focus();
         return;
       }
+      const dupes = [...new Set(lines.filter((l, i) => lines.indexOf(l) !== i))];
+      if (dupes.length > 0) {
+        const msg = `Duplicate trailer(s): ${dupes.join(", ")}`;
+        toast(msg, "error");
+        status.textContent = msg;
+        status.style.color = "var(--accent-red)";
+        area.focus();
+        return;
+      }
       const out = clone(cm);
       out.trailers = lines;
       try { await saveProjectSection("commit", out, status); }
@@ -9018,10 +9208,12 @@ async function viewProjectCommit() {
  * Routing overrides editor (Roadmap 5.4 / P27, AC-R9).
  *
  * The framework defaults stay read-only (submodule protection); this view
- * edits only `project.yaml → routing-overrides`. Default-vs-override state is
- * derived from the server's `source` map, never guessed in JavaScript. The
- * preview is rendered server-side by the same pipeline sync.py uses — the
- * browser only displays bytes, the bytes/4 token proxy and lint findings.
+ * edits only `project.yaml → routing-overrides`. Effective values come from
+ * the server model (`format`, `detail-file`, `table-in-orchestrator`,
+ * `roles.*`) and default-vs-override state from the server's `source` map,
+ * never guessed in JavaScript. The preview is rendered server-side by the
+ * same pipeline sync.py uses — the browser only displays bytes, the bytes/4
+ * token proxy and lint findings.
  */
 async function viewProjectRouting() {
   const wrap = el("div");
@@ -9044,8 +9236,13 @@ async function viewProjectRouting() {
   const overrides = clone(model.overrides || {});
   const source = model.source || {};
   const roles = model.roles || {};
-  const sourceBadge = (key) =>
-    el("span", { class: "badge" }, [source[key] === "override" ? "Override" : "Default"]);
+  const sourceBadge = (key) => {
+    const kind = source[key];
+    const label = kind === "override" ? "Override"
+      : kind === "default" ? "Default" : "Unknown";
+    return el("span", { class: kind === "override" || kind === "default"
+      ? "badge" : "badge muted" }, [label]);
+  };
 
   // ── Header: global routing fields ───────────────────────────────────────
   const head = el("div", { class: "panel" });
@@ -9072,7 +9269,7 @@ async function viewProjectRouting() {
   const fmtSel = el("select", { id: "routing-format", class: "select" });
   for (const v of ["auto", "compact", "json", "off"]) {
     const o = el("option", { value: v }, [v]);
-    if ((overrides.format || "auto") === v) o.setAttribute("selected", "");
+    if (model.format === v) o.setAttribute("selected", "");
     fmtSel.appendChild(o);
   }
   fmtSel.addEventListener("change", () => {
@@ -9089,7 +9286,7 @@ async function viewProjectRouting() {
   head.appendChild(fmtField);
 
   const detailCb = el("input", { id: "routing-detail-file", type: "checkbox" });
-  detailCb.checked = overrides["detail-file"] !== false;
+  detailCb.checked = !!model["detail-file"];
   detailCb.addEventListener("change", () => {
     if (detailCb.checked) delete overrides["detail-file"];
     else overrides["detail-file"] = false;
@@ -9106,7 +9303,7 @@ async function viewProjectRouting() {
   const tableSel = el("select", { id: "routing-table", class: "select" });
   for (const v of ["auto", "always", "never"]) {
     const o = el("option", { value: v }, [v]);
-    if ((overrides["table-in-orchestrator"] || "auto") === v) o.setAttribute("selected", "");
+    if (model["table-in-orchestrator"] === v) o.setAttribute("selected", "");
     tableSel.appendChild(o);
   }
   tableSel.addEventListener("change", () => {
@@ -9126,7 +9323,7 @@ async function viewProjectRouting() {
   wrap.appendChild(head);
 
   // ── Two-column body: role table + server-side preview ───────────────────
-  const grid = el("div", { class: "panel", style: "display:grid; grid-template-columns:minmax(0,3fr) minmax(280px,2fr); gap:var(--space-4);" });
+  const grid = el("div", { class: "panel grid-routing" });
   const left = el("div");
   left.appendChild(el("h2", {}, ["Roles"]));
   const table = el("table", { class: "table", style: "width:100%; border-collapse:collapse;" });
@@ -9162,7 +9359,7 @@ async function viewProjectRouting() {
       const addrSel = el("select", { class: "select", "aria-label": `Addressability — ${name}` });
       for (const v of ["keyword", "name_only", "excluded"]) {
         const o = el("option", { value: v }, [v]);
-        if ((info.addressability || "keyword") === v) o.setAttribute("selected", "");
+        if (info.addressability === v) o.setAttribute("selected", "");
         addrSel.appendChild(o);
       }
       addrSel.addEventListener("change", () => {
@@ -9178,7 +9375,7 @@ async function viewProjectRouting() {
       const sizeSel = el("select", { class: "select", "aria-label": `Size class — ${name}` });
       for (const v of ["S", "M", "L", "XL"]) {
         const o = el("option", { value: v }, [v]);
-        if ((info.size_class || "M") === v) o.setAttribute("selected", "");
+        if (info.size_class === v) o.setAttribute("selected", "");
         sizeSel.appendChild(o);
       }
       sizeSel.addEventListener("change", () => {
@@ -9254,7 +9451,7 @@ async function viewProjectRouting() {
     help: "Renders with the selected provider's capabilities (no provider-specific JS).",
     control: providerSel,
   }));
-  const previewMeta = el("div", { class: "muted" }, ["(no preview yet)"]);
+  const previewMeta = el("div", { class: "muted", role: "status", "aria-live": "polite" }, ["(no preview yet)"]);
   const previewOut = el("pre", { class: "monospace",
     style: "max-height:340px; overflow:auto; white-space:pre-wrap;" }, ["(no preview yet)"]);
   const lintOut = el("div", { role: "status", "aria-live": "polite",
@@ -9297,6 +9494,11 @@ async function viewProjectReleaseChecklist() {
     status.textContent = msg;
     status.style.color = "var(--accent-red)";
   };
+  // The error colour is view state, not sticky: any edit clears it so the
+  // next message is not shown in red by accident.
+  const resetErrorStyle = () => { status.style.color = ""; };
+  wrap.addEventListener("input", resetErrorStyle);
+  wrap.addEventListener("change", resetErrorStyle);
 
   // ── Mode ─────────────────────────────────────────────────────────────────
   const modePanel = el("div", { class: "panel" });
@@ -9393,6 +9595,14 @@ async function viewProjectReleaseChecklist() {
     requiredCb.checked = draft.required !== false;
     requiredCb.addEventListener("change", () => { draft.required = requiredCb.checked; });
 
+    const modalError = el("p", { class: "field-error", role: "alert" }, []);
+    const showModalError = (msg, focusEl) => {
+      // The page-level status sits behind the modal, so validation feedback
+      // must be rendered inside the modal itself.
+      modalError.textContent = msg;
+      if (focusEl) focusEl.focus();
+    };
+
     const body = el("div", {}, [
       a11yField({
         id: "item-id", label: "ID",
@@ -9442,6 +9652,7 @@ async function viewProjectReleaseChecklist() {
         help: "A required item must pass in strict mode.",
         control: requiredCb,
       }),
+      modalError,
     ]);
 
     const saveItemBtn = el("button", { class: "btn btn-primary", onclick: () => {
@@ -9449,7 +9660,7 @@ async function viewProjectReleaseChecklist() {
       const task = taskInput.value.trim();
       const verification = verificationInput.value.trim();
       if (!id || !task || !verification) {
-        setError("An item needs an id, a task and a verification.");
+        showModalError("An item needs an id, a task and a verification.", !id ? idInput : (!task ? taskInput : verificationInput));
         return;
       }
       draft.id = id;
@@ -9458,8 +9669,7 @@ async function viewProjectReleaseChecklist() {
       if (draft.check === "script") {
         const script = scriptInput.value.trim();
         if (!script || script.includes("\n") || script.includes("\r")) {
-          setError("check “script” requires a single-line script.");
-          scriptInput.focus();
+          showModalError("check “script” requires a single-line script.", scriptInput);
           return;
         }
         draft.script = script;
@@ -9627,7 +9837,7 @@ async function viewProjectIssueLabels() {
         });
         colorInput.addEventListener("input", () => { value.color = colorInput.value; });
         descInput.addEventListener("input", () => { value.description = descInput.value; });
-        const remove = el("button", { class: "btn btn-danger", title: "Remove value" }, ["×"]);
+        const remove = el("button", { class: "btn btn-danger", title: `Remove value ${name}`, "aria-label": `Remove value ${name}` }, ["×"]);
         remove.addEventListener("click", () => { delete node.values[name]; renderValues(); });
         tbody.appendChild(el("tr", {}, [
           el("td", {}, [nameInput]),
@@ -9681,7 +9891,7 @@ async function viewProjectIssueLabels() {
         renderMapping();
       });
       valInput.addEventListener("input", () => { sec.mapping[key] = valInput.value; });
-      const remove = el("button", { class: "btn btn-danger", title: "Remove mapping" }, ["×"]);
+      const remove = el("button", { class: "btn btn-danger", title: `Remove mapping ${key}`, "aria-label": `Remove mapping ${key}` }, ["×"]);
       remove.addEventListener("click", () => { delete sec.mapping[key]; renderMapping(); });
       mappingBody.appendChild(el("tr", {}, [
         el("td", {}, [keyInput]),
@@ -9765,7 +9975,7 @@ async function viewProjectVizAdmin() {
   const viz = (data.viz && typeof data.viz === "object") ? clone(data.viz) : {};
   const admin = (data["admin-ui"] && typeof data["admin-ui"] === "object") ? clone(data["admin-ui"]) : {};
 
-  const status = el("div", { class: "muted" }, ["Loaded from project.yaml."]);
+  const status = el("div", { class: "muted", role: "status", "aria-live": "polite" }, ["Loaded from project.yaml."]);
   wrap.appendChild(status);
 
   // Ensure nested objects exist so the editor can attach to them.
@@ -9774,10 +9984,12 @@ async function viewProjectVizAdmin() {
   if (!viz.report || typeof viz.report !== "object") viz.report = {};
 
   // Inline helper: number input that round-trips null/empty cleanly.
+  let numFieldSeq = 0;
   const numField = (label, value, onChange) => {
     const field = el("div", { class: "field" });
-    field.appendChild(el("label", { class: "field-label" }, [label]));
-    const inp = el("input", { type: "number" });
+    const inputId = `viz-num-${++numFieldSeq}`;
+    field.appendChild(el("label", { class: "field-label", for: inputId }, [label]));
+    const inp = el("input", { type: "number", id: inputId });
     inp.value = value ?? "";
     inp.addEventListener("input", () => onChange(inp.value === "" ? null : Number(inp.value)));
     field.appendChild(inp);
@@ -10225,6 +10437,12 @@ async function viewProjectProviderTierOverrides() {
   // selectable even when the suggestions source fails or returns nothing.
   const existing = (data["provider-tier-overrides"] && typeof data["provider-tier-overrides"] === "object") ? data["provider-tier-overrides"] : {};
 
+  // Per-provider datalists live inside this view's own subtree (not on
+  // document.body), so they disappear together with the view instead of
+  // accumulating one set per render.
+  const dlHost = el("div", { hidden: true });
+  wrap.appendChild(dlHost);
+
   // Per-provider datalists keyed by framework provider name (e.g. "Claude").
   // Candidates come EXCLUSIVELY from the provider's centrally-configured
   // source via GET /api/model-suggestions -- the single source of truth also
@@ -10240,9 +10458,9 @@ async function viewProjectProviderTierOverrides() {
     } catch { suggestions = []; }
 
     const dlId = `pto-dl-${tp.name.replace(/[^a-zA-Z0-9]/g, "-")}`;
-    let dl = document.getElementById(dlId);
-    if (!dl) { dl = el("datalist", { id: dlId }); document.body.appendChild(dl); }
-    else { dl.innerHTML = ""; }
+    let dl = dlHost.querySelector(`#${dlId}`);
+    if (!dl) { dl = el("datalist", { id: dlId }); dlHost.appendChild(dl); }
+    else { dl.replaceChildren(); }
 
     const addedIds = new Set();
     suggestions.forEach(m => {
@@ -10409,9 +10627,9 @@ async function viewBackups() {
               confirmDestructive("Restore this backup?", async () => {
                 try {
                   await api.post("/api/backups/restore", {archive_name: a.name, force: true});
-                  alert("Restored successfully.");
+                  toast("Restored successfully.", "success");
                   load();
-                } catch(e) { alert("Error: " + e); }
+                } catch(e) { toast("Error: " + e, "error"); }
               }, { confirmLabel: "Restore" });
             }}, ["Restore"]),
             " ",
@@ -10420,7 +10638,7 @@ async function viewBackups() {
                 try {
                   await api.delete("/api/backups/" + a.name);
                   load();
-                } catch(e) { alert("Error: " + e); }
+                } catch(e) { toast("Error: " + e, "error"); }
               });
             }}, ["Delete"])
           ])
@@ -10446,8 +10664,8 @@ async function viewBackups() {
           // writing the archive, so point the user at the list instead of a
           // blanket retry.
           status.textContent = "Backup timed out.";
-          alert("Backup timed out after " + BACKUP_CREATE_TIMEOUT_SECONDS +
-                "s. It may still complete on the server — reload the list before retrying.");
+          toast("Backup timed out after " + BACKUP_CREATE_TIMEOUT_SECONDS +
+                "s. It may still complete on the server — reload the list before retrying.", "error");
         } else {
           status.textContent = "Backup failed.";
           alert("Error: " + e);
@@ -10507,7 +10725,7 @@ async function viewProviderDeactivation() {
   // Per-provider cards
   const providers = deactStatus.providers || {};
   const providerNames = Object.keys(providers).sort();
-  const grid = el("div", { style: "display:grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap:var(--space-3);" });
+  const grid = el("div", { class: "grid-provider-cards" });
 
   for (const name of providerNames) {
     const p = providers[name];
@@ -10541,7 +10759,11 @@ async function viewProviderDeactivation() {
       try {
         await api.post("/api/provider-deactivation/deactivate", { providers: [name] });
         router.resolve(); // refresh
-      } catch (e) { deactBtn.textContent = "Error!"; }
+      } catch (e) {
+        deactBtn.textContent = "Deactivate";
+        deactBtn.disabled = false;
+        toast(`Deactivate ${name} failed: ${e.message}`, "error");
+      }
     });
     btnRow.appendChild(deactBtn);
 
@@ -10552,7 +10774,11 @@ async function viewProviderDeactivation() {
       try {
         await api.post("/api/provider-deactivation/activate", { providers: [name] });
         router.resolve(); // refresh
-      } catch (e) { actBtn.textContent = "Error!"; }
+      } catch (e) {
+        actBtn.textContent = "Activate";
+        actBtn.disabled = false;
+        toast(`Activate ${name} failed: ${e.message}`, "error");
+      }
     });
     btnRow.appendChild(actBtn);
     card.appendChild(btnRow);
@@ -11121,9 +11347,8 @@ async function viewProjectGitignore() {
   wrap.appendChild(customTextArea);
 
   // Track dirty state for gitignore too
-  const gitignoreDirtyObserver = new MutationObserver(() => router.setDirty(true));
-  // We can't easily observe toggle clicks via MutationObserver, so we use a simpler approach:
-  // Wrap all panels to detect clicks
+  // (Toggles are click-driven, so a MutationObserver would never see them;
+  // the click/input listeners below cover the real edit paths.)
   wrap.addEventListener("click", (e) => {
     if (e.target.closest("[style*='cursor:pointer']") || e.target.tagName === "BUTTON") {
       router.setDirty(true);
@@ -11134,7 +11359,7 @@ async function viewProjectGitignore() {
   const saveBtn = el("button", { class: "btn btn-primary", style: "margin-top: var(--space-5);" }, ["Save Gitignore Rules"]);
   saveBtn.onclick = async () => {
     saveBtn.disabled = true;
-    const lines = document.getElementById("git-custom").value.split("\n");
+    const lines = customTextArea.value.split("\n");
     const parsedCustom = lines.map(l => l.trim()).filter(l => l.length > 0);
     
     const finalExceptions = [
@@ -11274,6 +11499,10 @@ async function viewProjectAdvanced() {
 /* =========================================================================
  * Views — Viz Dashboard (embedded iframe + subserver controls)
  * ========================================================================= */
+// Active 5s poll of viewVizDashboard. Kept at module scope so a re-render of
+// the same route clears the previous interval instead of leaking it.
+let vizDashboardPoll = null;
+
 async function viewVizDashboard() {
   const wrap = el("div");
   wrap.appendChild(el("h1", {}, ["Viz Dashboard"]));
@@ -11380,7 +11609,10 @@ async function viewVizDashboard() {
   } catch { /* best effort */ }
   applyStatus(lastStatus);
 
-  // Poll every 5s while this view is mounted. Stop on route change.
+  // Poll every 5s while this view is mounted. Stop on route change (and
+  // clear a previous interval first: the same route can re-render without a
+  // hashchange, which used to leak one interval per render).
+  if (vizDashboardPoll) clearInterval(vizDashboardPoll);
   const poll = setInterval(async () => {
     if (inFlight) return;
     try {
@@ -11388,7 +11620,11 @@ async function viewVizDashboard() {
       applyStatus(lastStatus);
     } catch { /* best effort */ }
   }, 5000);
-  window.addEventListener("hashchange", () => clearInterval(poll), { once: true });
+  vizDashboardPoll = poll;
+  window.addEventListener("hashchange", () => {
+    clearInterval(poll);
+    if (vizDashboardPoll === poll) vizDashboardPoll = null;
+  }, { once: true });
 
   return wrap;
 }
@@ -11806,8 +12042,8 @@ async function viewModels() {
         const c = (tr.children[3]?.textContent || "").toLowerCase();
         tr.style.display = (
           (!filterState.provider || p.includes(filterState.provider.toLowerCase())) &&
-          (!filterState.model || m.includes(filterState.model)) &&
-          (!filterState.category || c === filterState.category)
+          (!filterState.model || m.includes(filterState.model.toLowerCase())) &&
+          (!filterState.category || c === filterState.category.toLowerCase())
         ) ? "" : "none";
       });
     };
@@ -11889,11 +12125,16 @@ async function viewModels() {
           style: `padding:4px 10px;font-size:0.85em;background:${enabled ? "var(--accent-yellow)" : "var(--accent-green)"};color:#fff;border:none;border-radius:4px;`,
           onclick: async () => {
             tb.disabled = true;
-            const ep = enabled ? "/api/models/disable" : "/api/models/enable";
-            const r = await api.post(ep, { ids: [m.id] });
-            if (r && r.success !== false) { toast(enabled ? "Disabled" : "Enabled", "success"); await loadRegistry(); render(); }
-            else toast((r && r.error) || "Failed", "error");
-            tb.disabled = false;
+            try {
+              const ep = enabled ? "/api/models/disable" : "/api/models/enable";
+              const r = await api.post(ep, { ids: [m.id] });
+              if (r && r.success !== false) { toast(enabled ? "Disabled" : "Enabled", "success"); await loadRegistry(); render(); }
+              else toast((r && r.error) || "Failed", "error");
+            } catch (err) {
+              toast("Failed: " + (err && err.message || err), "error");
+            } finally {
+              tb.disabled = false;
+            }
           }
         }, [enabled ? "Disable" : "Enable"]);
         st.appendChild(tb);
@@ -11901,7 +12142,7 @@ async function viewModels() {
       tr.appendChild(st);
 
       const at = el("td");
-      if (m.source_url) at.appendChild(el("a", { href: m.source_url, target: "_blank" }, ["Pricing URL"]));
+      if (m.source_url && /^https?:\/\//i.test(m.source_url)) at.appendChild(el("a", { href: m.source_url, target: "_blank", rel: "noopener noreferrer" }, ["Pricing URL"]));
       tr.appendChild(at);
       tbody.appendChild(tr);
     });
@@ -12512,7 +12753,7 @@ async function viewModelsLegacy() {
       tr.appendChild(statusTd);
 
       const actionTd = el("td", {});
-      if (m.source_url && !editMode) actionTd.appendChild(el("a", { href: m.source_url, target: "_blank" }, ["Pricing URL"]));
+      if (m.source_url && /^https?:\/\//i.test(m.source_url) && !editMode) actionTd.appendChild(el("a", { href: m.source_url, target: "_blank", rel: "noopener noreferrer" }, ["Pricing URL"]));
       const resetBtn = el("button", { class: "btn-icon", style: "cursor: pointer; background: transparent; border: none; font-size: 1.2em;", title: "Reset Pricing Overlay" }, ["🗑️"]);
       resetBtn.style.display = editMode ? "inline-block" : "none";
       resetBtn.onclick = () => {
@@ -12804,7 +13045,6 @@ async function viewTierPresets() {
 
   let tierPresetsData = {};
   let aiProvidersData = {};
-  let modelsData = [];
   let currentTab = "resolved"; // "resolved" | "edit"
 
   const TIERS = ["nano", "fast", "balanced", "powerful", "max", "ultra"];
@@ -13146,14 +13386,12 @@ async function viewTierPresets() {
 
   const loadData = async () => {
     try {
-      const [tp, ap, modelsRes] = await Promise.all([
+      const [tp, ap] = await Promise.all([
         api.get("/api/tier-presets/merged"),
         api.get("/api/ai-providers"),
-        api.get("/api/models/active").catch(() => ({ models: [] })),
       ]);
       tierPresetsData = tp;
       aiProvidersData = ap;
-      modelsData = modelsRes.models || [];
       await renderPresets();
     } catch (err) { presetsWrap.replaceChildren(renderError(err)); }
   };
@@ -13183,9 +13421,13 @@ async function viewSetupWizard(content) {
   let stepIdx = 0;
   let created = false;
 
-  const field = (label, input) => el("div", { class: "field" }, [
-    el("label", { class: "field-label" }, [label]), input,
-  ]);
+  let fieldSeq = 0;
+  const field = (label, input) => {
+    if (!input.id) input.id = `setup-field-${++fieldSeq}`;
+    return el("div", { class: "field" }, [
+      el("label", { class: "field-label", for: input.id }, [label]), input,
+    ]);
+  };
   const textInput = (key, placeholder) => {
     const i = el("input", { type: "text", value: answers[key] || "", placeholder: placeholder || "" });
     i.addEventListener("input", () => { answers[key] = i.value.trim(); });
@@ -13202,7 +13444,7 @@ async function viewSetupWizard(content) {
   };
 
   const body = el("div", { class: "setup-body" });
-  const feedback = el("div", { class: "setup-feedback" });
+  const feedback = el("div", { class: "setup-feedback", role: "alert" });
   const syncOut = el("pre", { class: "setup-sync-output", style: "display:none; max-height: 320px; overflow-y: auto;" });
   const backBtn = el("button", { class: "btn", type: "button" }, ["Zurück"]);
   const nextBtn = el("button", { class: "btn btn-primary", type: "button" }, ["Weiter"]);
@@ -13217,12 +13459,15 @@ async function viewSetupWizard(content) {
       feedback.appendChild(el("div", { class: "error-box" }, [
         "Projekt ist bereits konfiguriert (409). Seite neu laden, um in den Normalbetrieb zu wechseln.",
       ]));
-      return;
+    } else {
+      const detail = err.body && Array.isArray(err.body.detail) ? err.body.detail : null;
+      const box = el("div", { class: "error-box" }, [detail ? "Ungültige Eingaben:" : String(err.message || err)]);
+      if (detail) box.appendChild(el("ul", {}, detail.map(d => el("li", {}, [String(d)]))));
+      feedback.appendChild(box);
     }
-    const detail = err.body && Array.isArray(err.body.detail) ? err.body.detail : null;
-    const box = el("div", { class: "error-box" }, [detail ? "Ungültige Eingaben:" : String(err.message || err)]);
-    if (detail) box.appendChild(el("ul", {}, detail.map(d => el("li", {}, [String(d)]))));
-    feedback.appendChild(box);
+    // Move focus to the announced error so keyboard users land on it.
+    const box = feedback.firstElementChild;
+    if (box) { box.setAttribute("tabindex", "-1"); box.focus(); }
   };
 
   const renderStep = () => {
@@ -13353,7 +13598,6 @@ async function init() {
   let schema = { type: "object", properties: {} };
   try { schema = await api.get("/api/schema/project"); } catch { /* optional */ }
   state.state.schema = schema;
-  const schemaP = Promise.resolve(schema);
 
   // Routes
   router.register("/",                viewDashboard);
@@ -13451,35 +13695,36 @@ init();
   toggleContainer.innerHTML = `
     <style>
       .help-toggle-widget { position: fixed; top: 12px; right: 20px; display: flex; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 4px; z-index: 1000; font-size: 11px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
-      .help-btn { padding: 4px 12px; cursor: pointer; color: var(--text-muted); border-right: 1px solid var(--border-color); transition: all 0.2s; }
+      .help-btn { padding: 4px 12px; cursor: pointer; color: var(--text-muted); border: 0; border-right: 1px solid var(--border-color); background: transparent; font: inherit; transition: all 0.2s; }
       .help-btn:last-child { border-right: none; }
       .help-btn:hover { color: var(--text-primary); }
       .help-btn.active { background: var(--accent-blue-soft); color: var(--accent-blue); font-weight: bold; }
       
       .help-icon-wrapper { position: relative; display: inline-block; margin-left: var(--space-3); vertical-align: middle; }
       .help-icon-badge { cursor: help; background: var(--accent-blue); color: #fff; border-radius: 50%; width: 18px; height: 18px; text-align: center; line-height: 18px; font-size: 12px; display: inline-block; box-shadow: 0 0 8px rgba(88,166,255,0.4); }
-      .help-icon-wrapper:hover .help-tooltip { display: block; }
-      .help-tooltip { display: none; position: absolute; left: 28px; top: -10px; width: 400px; background: var(--bg-secondary); border: 1px solid var(--accent-blue); padding: var(--space-4); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.6); z-index: 9999; font-size: 13px; color: var(--text-primary); line-height: 1.6; }
+      .help-icon-wrapper:hover .help-tooltip, .help-icon-wrapper:focus-within .help-tooltip { display: block; }
+      .help-tooltip { display: none; position: absolute; left: 28px; top: -10px; width: min(400px, calc(100vw - 48px)); max-width: calc(100vw - 48px); background: var(--bg-secondary); border: 1px solid var(--accent-blue); padding: var(--space-4); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.6); z-index: 9999; font-size: 13px; color: var(--text-primary); line-height: 1.6; }
       
       .help-expanded-block { background: var(--bg-tertiary); border-left: 4px solid var(--accent-blue); padding: 16px 20px; margin-top: var(--space-4); margin-bottom: var(--space-5); border-radius: 0 6px 6px 0; font-size: 13.5px; color: var(--text-primary); line-height: 1.6; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
       .help-expanded-block p { margin: 0 0 10px 0; }
       .help-expanded-block p:last-child { margin: 0; }
       
       .field-expanded { margin-top: var(--space-2); margin-bottom: var(--space-4); padding: 12px 16px; border-left: 3px solid var(--accent-green); font-size: 13px; background: rgba(33,38,45,0.7); box-shadow: none; }
-      .field-tooltip { width: 320px; border-color: var(--accent-green); }
+      .field-tooltip { width: min(320px, calc(100vw - 48px)); border-color: var(--accent-green); }
     </style>
     <div class="help-toggle-widget">
-      <div class="help-btn ${helpState===0?'active':''}" data-state="0">Help: Off</div>
-      <div class="help-btn ${helpState===1?'active':''}" data-state="1">Icons</div>
-      <div class="help-btn ${helpState===2?'active':''}" data-state="2">Full</div>
+      <button type="button" class="help-btn ${helpState===0?'active':''}" data-state="0" aria-pressed="${helpState===0}">Help: Off</button>
+      <button type="button" class="help-btn ${helpState===1?'active':''}" data-state="1" aria-pressed="${helpState===1}">Icons</button>
+      <button type="button" class="help-btn ${helpState===2?'active':''}" data-state="2" aria-pressed="${helpState===2}">Full</button>
     </div>
   `;
   document.body.appendChild(toggleContainer);
 
   const btns = toggleContainer.querySelectorAll('.help-btn');
   btns.forEach(b => b.addEventListener('click', (e) => {
-    btns.forEach(btn => btn.classList.remove('active'));
+    btns.forEach(btn => { btn.classList.remove('active'); btn.setAttribute('aria-pressed', 'false'); });
     e.target.classList.add('active');
+    e.target.setAttribute('aria-pressed', 'true');
     helpState = parseInt(e.target.dataset.state);
     localStorage.setItem('agent-meta-help-state', helpState);
     renderHelp();
@@ -13579,7 +13824,7 @@ init();
         if (helpState === 1) {
           const icon = document.createElement('span');
           icon.className = 'help-icon-wrapper help-injected';
-          icon.innerHTML = `<span class="help-icon-badge">?</span><div class="help-tooltip">${textHTML}</div>`;
+          icon.innerHTML = `<span class="help-icon-badge" tabindex="0">?</span><div class="help-tooltip">${textHTML}</div>`;
           pageHeader.appendChild(icon);
         } else if (helpState === 2) {
           const block = document.createElement('div');
@@ -13600,7 +13845,7 @@ init();
             if (helpState === 1) {
               const icon = document.createElement('span');
               icon.className = 'help-icon-wrapper help-injected';
-              icon.innerHTML = `<span class="help-icon-badge" style="background:var(--accent-green)">?</span><div class="help-tooltip field-tooltip">${textHTML}</div>`;
+              icon.innerHTML = `<span class="help-icon-badge" tabindex="0" style="background:var(--accent-green)">?</span><div class="help-tooltip field-tooltip">${textHTML}</div>`;
               label.appendChild(icon);
             } else if (helpState === 2) {
               const block = document.createElement('div');

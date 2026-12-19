@@ -75,7 +75,7 @@ PENDING_FOOTER = (
 # not a full YAML parse (PyYAML may be absent, see _HAS_YAML above) so the
 # provider -> pending_tasks_file lookup works in any bare Python 3.8+ env.
 # Mirrors scripts/measure_context.py's regex-scan approach for the same file.
-_PROVIDER_BLOCK_RE = re.compile(r"^  (\w+):\s*\n((?:    .+\n?)*)", re.MULTILINE)
+_PROVIDER_BLOCK_RE = re.compile(r"^  ([\w.-]+):\s*\n((?:    .+\n?)*)", re.MULTILINE)
 _PENDING_TASKS_FILE_RE = re.compile(r"^\s*pending_tasks_file:\s*([^\s#]+)", re.MULTILINE)
 
 _DEFAULT_PENDING_FILE = ".claude/pending-tasks.md"
@@ -173,9 +173,10 @@ def write_pending_tasks(project_root: Path, event: str, tasks: list[dict], pendi
 
     if pending_path.exists():
         current = pending_path.read_text(encoding="utf-8")
-        # Append new section before footer
+        # Append new section before the footer (last occurrence only)
         if PENDING_FOOTER.strip() in current:
-            current = current.replace(PENDING_FOOTER, f"\n{section}\n{PENDING_FOOTER}")
+            head, sep, tail = current.rpartition(PENDING_FOOTER)
+            current = f"{head}\n{section}\n{sep}{tail}"
         else:
             current = current.rstrip("\n") + f"\n\n{section}\n"
         pending_path.write_text(current, encoding="utf-8")

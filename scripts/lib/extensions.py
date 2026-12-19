@@ -112,9 +112,8 @@ def create_extension(
 
     role_map = build_role_map(agent_meta_root)
     if role not in role_map:
-        import sys
-        print(f"  !  Unknown role '{role}'. Valid roles: {', '.join(role_map)}", file=sys.stderr)
-        return
+        log.warn(f"Unknown role '{role}'. Valid roles: {', '.join(role_map)}")
+        return None
 
     prefix = (config.get("project") or {}).get("prefix", "")
     filename = ext_target_filename(role, prefix)
@@ -179,9 +178,6 @@ def update_extensions(
             continue
         if owner is None:
             log.warn(f"{rel}: no template role for this extension (orphan)")
-        new_managed = _render_extension_managed_block(
-            variables, str(ext_file.name), log, agent_meta_root
-        )
         try:
             if not has_block(existing):
                 log.warn(f"{rel}: managed-begin marker missing — skipped")
@@ -191,6 +187,11 @@ def update_extensions(
                 log.warn(f"{rel}: managed block edited manually (hash drift) — skipped, use --force")
                 drifted.append(ext_file.name)
                 continue
+            # Render only when the block is actually written: a skipped file
+            # must not pay the template load + substitution cost (ID 110).
+            new_managed = _render_extension_managed_block(
+                variables, str(ext_file.name), log, agent_meta_root
+            )
             new_content = update_managed_block(existing, new_managed)
         except ManagedBlockError as exc:
             log.warn(f"{rel}: {exc} — skipped")

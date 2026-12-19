@@ -35,7 +35,7 @@ provider or profile name appears in this module.
 from __future__ import annotations
 
 import copy
-from typing import Mapping
+from collections.abc import Mapping
 
 from .errors import SyncError
 
@@ -59,13 +59,13 @@ class UnknownSurfaceProfile(SyncError):
     """``provider-options.<P>.surface-profile`` names no declared profile."""
 
 
-def _project_options(config: object, provider: str) -> Mapping:
+def _project_options(config: object, provider: str) -> Mapping[str, object]:
     options = config.get("provider-options") if isinstance(config, Mapping) else None
     entry = options.get(provider) if isinstance(options, Mapping) else None
     return entry if isinstance(entry, Mapping) else {}
 
 
-def declared_surface_profiles(provider_entry: object) -> dict:
+def declared_surface_profiles(provider_entry: object) -> dict[str, object]:
     """The ``surface-profiles`` map of one registry entry (``{}`` when absent)."""
     if not isinstance(provider_entry, Mapping):
         return {}
@@ -99,14 +99,16 @@ def selected_surface_profile(
     return name
 
 
-def _profile_body(provider_entry: object, name: str | None) -> dict:
+def _profile_body(provider_entry: object, name: str | None) -> dict[str, object]:
     if name is None:
         return {}
     body = declared_surface_profiles(provider_entry).get(name)
     return dict(body) if isinstance(body, Mapping) else {}
 
 
-def merge_profile_override(target: dict, override: Mapping) -> dict:
+def merge_profile_override(
+    target: dict[str, object], override: Mapping[str, object],
+) -> dict[str, object]:
     """Recursively overlay *override* onto *target* in place and return it.
 
     Mapping onto mapping recurses (a missing key inherits); ``None`` removes
@@ -123,11 +125,11 @@ def merge_profile_override(target: dict, override: Mapping) -> dict:
     return target
 
 
-def _registry_overlay(profile: Mapping) -> dict:
+def _registry_overlay(profile: Mapping) -> dict[str, object]:
     return {key: value for key, value in profile.items() if key not in VIEW_ONLY_KEYS}
 
 
-def effective_entry(provider_entry: object, name: str | None) -> dict:
+def effective_entry(provider_entry: object, name: str | None) -> dict[str, object]:
     """Deep copy of *provider_entry* with surface profile *name* overlaid.
 
     Single overlay definition shared by :func:`apply_surface_profiles` and the
@@ -140,7 +142,9 @@ def effective_entry(provider_entry: object, name: str | None) -> dict:
         copy.deepcopy(entry), _registry_overlay(_profile_body(entry, name)))
 
 
-def apply_surface_profiles(provider_config: dict, project_config: object) -> dict:
+def apply_surface_profiles(
+    provider_config: dict[str, object], project_config: object,
+) -> dict[str, object]:
     """Overlay every selected profile onto its registry entry (in place).
 
     No-op without a project ``provider-options.<P>.surface-profile``; raises
@@ -166,7 +170,7 @@ def apply_surface_profiles(provider_config: dict, project_config: object) -> dic
     return provider_config
 
 
-def _resolved_paths(effective: dict) -> dict:
+def _resolved_paths(effective: dict[str, object]) -> dict[str, object]:
     # Lazy import: sync_pipeline owns the discovery-path overlay (single
     # source); a top-level import would invert the lib import graph.
     from .sync_pipeline import resolve_discovery_paths
@@ -203,7 +207,7 @@ def resolve_dispatch_view(
     config: object,
     provider_config: Mapping,
     capabilities: object,
-) -> dict:
+) -> dict[str, object]:
     """Dispatch-tool slice of the surface view (#1395), without path resolution.
 
     Keys: ``surface-profile`` (name or ``None``), ``native-dispatch-tool`` (the
@@ -217,6 +221,16 @@ def resolve_dispatch_view(
     name = selected_surface_profile(provider, config, entry)
     profile = _profile_body(entry, name)
     effective = effective_entry(entry, name)
+    return {
+        "surface-profile": name,
+        **_dispatch_values(provider, profile, effective, capabilities),
+    }
+
+
+def _dispatch_values(
+    provider: str, profile: Mapping, effective: Mapping, capabilities: object,
+) -> dict[str, object]:
+    """Dispatch-tool values from an already-resolved profile/effective entry."""
     transform = effective.get("agent-transform")
     transform = transform if isinstance(transform, Mapping) else {}
     if "dispatch_tool" in profile:
@@ -224,7 +238,6 @@ def resolve_dispatch_view(
     else:
         _found, dispatch_tool = _capability_value(capabilities, provider, "dispatch_tool")
     return {
-        "surface-profile": name,
         "native-dispatch-tool": transform.get("native-dispatch-tool"),
         "dispatch_tool": dispatch_tool,
         "dispatch_tool_unset": "dispatch_tool" in profile and profile["dispatch_tool"] is None,
@@ -237,7 +250,7 @@ def resolve_surface_view(
     provider_config: Mapping,
     tools_config: object,
     capabilities: object,
-) -> dict:
+) -> dict[str, object]:
     """Resolved surface values of *provider* under the selected profile.
 
     *provider_config* is the registry map (raw or already overlaid by
@@ -277,8 +290,8 @@ def resolve_surface_view(
         view["terminal_tool"] = value if found else view["bash_tool_name"]
 
     # dispatch_tool: profile > provider-capabilities.yaml dispatch_tool > unset.
-    view["dispatch_tool"] = resolve_dispatch_view(
-        provider, config, provider_config, capabilities)["dispatch_tool"]
+    view["dispatch_tool"] = _dispatch_values(
+        provider, profile, effective, capabilities)["dispatch_tool"]
     return view
 
 
@@ -306,8 +319,9 @@ def resolve_runtime_gate(
     if name is not None:
         _found, by_surface = _capability_value(
             capabilities, provider, RUNTIME_GATE_BY_SURFACE_KEY)
-        if isinstance(by_surface, Mapping) and by_surface.get(name):
-            return str(by_surface[name])
+        value = by_surface.get(name) if isinstance(by_surface, Mapping) else None
+        if value is not None:
+            return str(value)
     _found, declared = _capability_value(capabilities, provider, "runtime_gate")
     return str(declared) if declared else "advisory"
 
@@ -325,7 +339,7 @@ def resolve_runtime_model_capability(
     config: dict,
     provider_config: dict,
     capabilities: dict,
-) -> dict:
+) -> dict[str, object]:
     """Effective runtime model-override capability of *provider* (IC-3).
 
     ``provider-capabilities.yaml`` ``runtime_model_override`` is the base
@@ -383,6 +397,9 @@ def apply_tool_allowlist(tools: list, allowlist: object) -> tuple[list, list]:
             for item in patterns
         )
 
-    kept = [tool for tool in tools if _allowed(tool)]
-    dropped = [tool for tool in tools if not _allowed(tool)]
+    kept: list = []
+    dropped: list = []
+    for tool in tools:
+        # Evaluate the allow-list once per tool, not once per output list.
+        (kept if _allowed(tool) else dropped).append(tool)
     return kept, dropped

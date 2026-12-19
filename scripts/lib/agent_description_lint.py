@@ -34,10 +34,24 @@ def extract_frontmatter(text: str) -> str:
 
 def extract_description(text: str) -> str | None:
     """Return the unquoted description scalar, or ``None`` when absent."""
-    match = _DESCRIPTION_RE.search(extract_frontmatter(text))
+    frontmatter = extract_frontmatter(text)
+    match = _DESCRIPTION_RE.search(frontmatter)
     if match is None:
         return None
     value = match.group(1).strip()
+    if value[:1] in ("|", ">"):
+        # Block scalar: the value lives on the indented lines below the key, so
+        # the length/issue checks must see the content, not just the indicator.
+        block: list[str] = []
+        for line in frontmatter[match.end():].splitlines():
+            if not line.strip():
+                block.append("")
+                continue
+            if not line.startswith((" ", "\t")):
+                break
+            block.append(line.strip())
+        value = "\n".join(block).strip()
+        return value or None
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
         value = value[1:-1]
     return value

@@ -103,6 +103,16 @@ mkdir -p "$LOGS"
 rm -rf "$COMPARE"
 mkdir -p "$COMPARE/.meta-config"
 
+# Mirror the harness fixture (tests/scenarios/run.sh seeds docs/REQUIREMENTS.md
+# into the scenario dir before the first sync). The compare sync must start
+# from the same fixture, otherwise sync renders a different
+# {{REQUIREMENTS_FILE}} reference (the file exists here but not in the fresh
+# compare dir) and the byte-identity diff reports a false positive.
+if [ -f "docs/REQUIREMENTS.md" ]; then
+    mkdir -p "$COMPARE/docs"
+    cp "docs/REQUIREMENTS.md" "$COMPARE/docs/REQUIREMENTS.md"
+fi
+
 python3 - "$PWD/.meta-config/project.yaml" "$COMPARE/.meta-config/project.yaml" <<'PY' || exit 1
 import sys
 

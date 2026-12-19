@@ -32,7 +32,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Literal, Optional, Protocol
+from typing import Any, Literal, Protocol
 
 from .checkpoint import Checkpoint, CheckpointStore
 from .file_affinity import check_file_overlap
@@ -249,7 +249,7 @@ def find_dependency_errors(tasks: Sequence[FanoutTask]) -> list[str]:
     cyclic = sorted(tid for tid, deps in remaining_deps.items() if deps)
     if cyclic:
         errors.append(
-            "cycle detected over task dependencies: " + " -> ".join(cyclic) +
+            "cycle detected over task dependencies among: " + ", ".join(cyclic) +
             " — FANOUT members must be mutually independent"
         )
     return errors
@@ -409,7 +409,7 @@ _CHECKPOINT_STATUS_MAP = {
 def checkpoint_from_barrier_entry(
     entry: BarrierEntry,
     *,
-    plan_id: Optional[str] = None,
+    plan_id: str | None = None,
     task_description: str = "",
 ) -> Checkpoint:
     """Build a durable :class:`Checkpoint` from one barrier entry (IC-06).
@@ -520,14 +520,25 @@ def execute_plan(
     resolved_entries: list[BarrierEntry] = []
     for entry in ordered:
         if store is not None and session_id and entry.raw_output:
-            archive_path = store.save_raw_output(
-                session_id, entry.task_id, entry.agent, entry.raw_output
-            )
             try:
-                ref = archive_path.relative_to(store.project_root).as_posix()
-            except ValueError:
-                ref = str(archive_path)
-            entry = replace(entry, checkpoint_ref=ref, raw_output=None)
+                archive_path = store.save_raw_output(
+                    session_id, entry.task_id, entry.agent, entry.raw_output
+                )
+            except OSError as exc:
+                # One unwritable archive must never abort the whole barrier:
+                # the entry keeps its inline raw output.
+                _logger.warning(
+                    "execute_plan: could not archive raw output for task %s: %s: %s",
+                    entry.task_id,
+                    type(exc).__name__,
+                    exc,
+                )
+            else:
+                try:
+                    ref = archive_path.relative_to(store.project_root).as_posix()
+                except ValueError:
+                    ref = str(archive_path)
+                entry = replace(entry, checkpoint_ref=ref, raw_output=None)
         resolved_entries.append(entry)
 
     if store is not None and session_id and write_checkpoints:

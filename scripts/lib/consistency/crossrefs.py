@@ -190,9 +190,11 @@ def check_changelog_mentions_new_files(agent_meta_root: Path,
     for f in new_files:
         if not _is_agent_or_command(f):
             continue
-        # Check if the filename stem appears in the unreleased section
+        # Check if the filename stem appears in the unreleased section as a
+        # whole token -- a plain substring test would accept "foobar" for
+        # stem "foo" and silently drop a missing CHANGELOG entry.
         stem = Path(f).stem
-        if stem not in unreleased_text and f not in unreleased_text:
+        if not _mentions(unreleased_text, stem) and not _mentions(unreleased_text, f):
             findings.append(Finding(
                 Severity.WARNING, "crossrefs.changelog-missing-entry",
                 "CHANGELOG.md",
@@ -337,6 +339,15 @@ def _parse_role_names_regex(roles_path: Path) -> dict:
         return {"roles": {}}
     names = re.findall(r'^\s{2}(\w[\w-]+):\s*$', content, re.MULTILINE)
     return {"roles": {n: {} for n in names}}
+
+
+def _mentions(text: str, token: str) -> bool:
+    """Whole-token mention: ``foo`` does not match inside ``foobar``."""
+    if not token:
+        return False
+    return re.search(
+        rf"(?<![\w.-]){re.escape(token)}(?![\w.-])", text
+    ) is not None
 
 
 #: Artifact roots whose files need a CHANGELOG entry (#1445).

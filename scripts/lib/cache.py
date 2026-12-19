@@ -63,7 +63,8 @@ def _drain_hits_journal(cache_path: str) -> int:
     if not journal.exists():
         return 0
     try:
-        count = sum(1 for _ in journal.open(encoding="utf-8"))
+        with journal.open(encoding="utf-8") as f:
+            count = sum(1 for _ in f)
         journal.unlink()
         return count
     except OSError:
@@ -76,7 +77,8 @@ def _pending_hits(cache_path: str) -> int:
     if not journal.exists():
         return 0
     try:
-        return sum(1 for _ in journal.open(encoding="utf-8"))
+        with journal.open(encoding="utf-8") as f:
+            return sum(1 for _ in f)
     except OSError:
         return 0
 

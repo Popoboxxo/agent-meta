@@ -82,23 +82,23 @@ def test_description_precedence():
 
 def test_provider_supports_skill_channel_claude_with_skills_dir():
     pc = {"skills_dir": ".claude/skills", "capabilities": ["native-skill-channel"]}
-    assert provider_supports_skill_channel("Claude", pc) is True
+    assert provider_supports_skill_channel(pc) is True
 
 
 def test_provider_supports_skill_channel_false_without_capability():
     # Claude's skills_dir alone is not enough — the capability flag (issue
     # #751) is what the dispatch now keys on, never the provider name.
-    assert provider_supports_skill_channel("Claude", {"skills_dir": ".claude/skills"}) is False
+    assert provider_supports_skill_channel({"skills_dir": ".claude/skills"}) is False
 
 
 @pytest.mark.parametrize("provider", ["Gemini", "Copilot", "Mammouth", "Continue",
                                       "Codex", "ZCode", "KimiCode"])
 def test_provider_supports_skill_channel_excludes_non_allowlisted(provider):
-    assert provider_supports_skill_channel(provider, {"skills_dir": f".{provider.lower()}/skills"}) is False
+    assert provider_supports_skill_channel({"skills_dir": f".{provider.lower()}/skills"}) is False
 
 
 def test_provider_supports_skill_channel_false_without_skills_dir():
-    assert provider_supports_skill_channel("Claude", {}) is False
+    assert provider_supports_skill_channel({}) is False
 
 
 # ---------------------------------------------------------------------------

@@ -52,10 +52,23 @@ render cannot express as a diff:
     or a cross-scope ``primary`` override clamps the effective count to 1
     (AC-9). This is G1's ``(1, reason)`` surfaced loudly.
 
+``orchestrator-topology.subagent-unsupported`` (WARNING)
+    The capability cell marks the resolved position unsupported (or a
+    ``subagent`` fail-safe is declared): the orchestrator degrades to
+    prose-only, named after the ``topology_degrade`` mechanism when one is
+    declared.
+
+``orchestrator-topology.primary-prose-only`` (WARNING)
+    Effective ``primary`` without an explicit ``primary-role`` and without a
+    ``VERIFIED-RUNTIME`` cell: the position exists only as prose, no primary
+    setting is emitted.
+
 Contract: no writes, no ``sys.exit``, only :class:`Finding` objects. Each
 check ID is emitted at most once per provider and run; different IDs may fire
-for the same provider in the same run. The checker never raises — malformed
-input degrades to the findings collected so far.
+for the same provider in the same run. The checker never raises: malformed
+input degrades to the findings collected so far, and an internal checker error
+is reported as one ``orchestrator-topology.check-error`` ERROR finding
+(fail-closed) instead of silently returning a partial result.
 
 ``unresolved-global-flags`` remains deferred (it needs provider-less render
 provenance) and is deliberately not implemented in the checker.
@@ -63,7 +76,6 @@ provenance) and is deliberately not implemented in the checker.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 from ..topology import (
     DEFAULT_MAX_INSTANCES,
@@ -90,6 +102,8 @@ CHECK_DEFAULT_AGENT_CONFLICT = "orchestrator-topology.default-agent-conflict"
 CHECK_SINGLETON_REDUNDANT = "orchestrator-topology.singleton-redundant"
 CHECK_INSTANCES_CLAMPED = "orchestrator-topology.instances-clamped"
 CHECK_PRIMARY_PROSE_ONLY = "orchestrator-topology.primary-prose-only"
+#: Internal checker failure: fail-closed, never a silent partial result.
+CHECK_CHECK_ERROR = "orchestrator-topology.check-error"
 
 
 def _orchestrator_block(config: dict) -> dict:
@@ -97,7 +111,7 @@ def _orchestrator_block(config: dict) -> dict:
     return block if isinstance(block, dict) else {}
 
 
-def _provider_override(orch: dict, provider: str) -> Optional[dict]:
+def _provider_override(orch: dict, provider: str) -> dict | None:
     overrides = orch.get("provider-overrides")
     if not isinstance(overrides, dict):
         return None
@@ -105,7 +119,7 @@ def _provider_override(orch: dict, provider: str) -> Optional[dict]:
     return override if isinstance(override, dict) else None
 
 
-def _main_chat_override(override: Optional[dict]) -> bool:
+def _main_chat_override(override: dict | None) -> bool:
     if not isinstance(override, dict):
         return False
     mode = override.get("mode")
@@ -126,7 +140,7 @@ def _gate_wanted(orch: dict, provider: str, pc: dict, caps: dict, agent_meta_roo
     return _resolve_effective_strict(orch, provider, agent_meta_root)
 
 
-def _settings_path(agent_meta_root: Path, pc: dict) -> Optional[str]:
+def _settings_path(pc: dict) -> str | None:
     """The managed gate document's project-relative path, or ``None``."""
     mcp_config = pc.get("mcp-config")
     committed = mcp_config.get("committed-file") if isinstance(mcp_config, dict) else None
@@ -137,8 +151,8 @@ def _settings_path(agent_meta_root: Path, pc: dict) -> Optional[str]:
 
 
 def _user_owned_default_agent(
-    agent_meta_root: Path, provider_config: dict, provider: str, pc: dict, effective: str
-) -> Optional[str]:
+    settings_root: Path, provider_config: dict, provider: str, pc: dict, effective: str
+) -> str | None:
     """The user-owned ``default_agent`` that conflicts with *effective*, else None.
 
     User-owned means: the key names the provider's orchestrator role (``primary-
@@ -162,10 +176,10 @@ def _user_owned_default_agent(
     role = explicit_primary_role(provider_config, provider)
     if role is None:
         return None
-    rel = _settings_path(agent_meta_root, pc)
+    rel = _settings_path(pc)
     if rel is None:
         return None
-    path = agent_meta_root / rel
+    path = settings_root / rel
     if not path.is_file():
         return None
     try:
@@ -177,20 +191,20 @@ def _user_owned_default_agent(
     current = document.get("default_agent")
     if not (isinstance(current, str) and current) or current != role:
         return None
-    state = _read_state(agent_meta_root / _OPENCODE_STATE_FILE, _STATE_DEFAULT_AGENT_KEY)
+    state = _read_state(settings_root / _OPENCODE_STATE_FILE, _STATE_DEFAULT_AGENT_KEY)
     managed = isinstance(state, dict) and state.get("value") == current
     return None if managed else current
 
 
 def _strict_primary_entry_mismatch(
-    agent_meta_root: Path,
+    settings_root: Path,
     provider_config: dict,
     provider: str,
     pc: dict,
     *,
     mode: str,
     effective: str,
-) -> Optional[str]:
+) -> str | None:
     """The committed ``default_agent`` that misses the strict gate's entry point.
 
     Returns ``"<absent>"`` when the gate document is missing or carries no
@@ -211,10 +225,10 @@ def _strict_primary_entry_mismatch(
 
     if not owns_gate_surface(provider_config, provider):
         return None
-    rel = _settings_path(agent_meta_root, pc)
+    rel = _settings_path(pc)
     if rel is None:
         return None
-    path = agent_meta_root / rel
+    path = settings_root / rel
     if not path.is_file():
         return "<absent>"
     try:
@@ -252,7 +266,7 @@ def _append_once(
     ))
 
 
-def _degrade_mechanism(capabilities: dict, axis: str) -> Optional[str]:
+def _degrade_mechanism(capabilities: dict, axis: str) -> str | None:
     """Non-topology ``topology_degrade[axis]`` value (e.g. sequential-text)."""
     degrade = capabilities.get("topology_degrade")
     value = degrade.get(axis) if isinstance(degrade, dict) else None
@@ -290,16 +304,16 @@ def check_orchestrator_topology(
     agent_meta_root: Path,
     project_config: dict,
     *,
-    provider_config: Optional[dict] = None,
-    capabilities: Optional[dict] = None,
-    providers: Optional[list] = None,
+    provider_config: dict | None = None,
+    capabilities: dict | None = None,
+    providers: list | None = None,
     active_set=None,
+    project_root: Path | None = None,
 ) -> list:
     """Read-only WARNING findings for the resolved orchestrator topology.
 
     Args:
-        agent_meta_root: Framework checkout that holds ``config/`` and (for a
-            self-hosted project) the emitted provider documents.
+        agent_meta_root: Framework checkout that holds ``config/``.
         project_config: Loaded ``.meta-config/project.yaml`` mapping.
         provider_config: Pre-loaded ``ai-providers.yaml`` mapping. Loaded when
             omitted.
@@ -309,10 +323,15 @@ def check_orchestrator_topology(
             omitted.
         active_set: The per-run ActiveSet (or any object exposing ``roles``).
             Computed from *project_config* when omitted.
+        project_root: Project tree that holds the provider settings documents.
+            Defaults to *agent_meta_root* (self-hosting layout).
 
     Returns:
-        WARNING findings; never raises.
+        WARNING/INFO findings, plus one ERROR
+        ``orchestrator-topology.check-error`` finding if the checker itself
+        fails; never raises.
     """
+    settings_root = Path(project_root) if project_root is not None else agent_meta_root
     findings: list = []
     try:
         config = project_config if isinstance(project_config, dict) else {}
@@ -546,10 +565,10 @@ def check_orchestrator_topology(
                 )
 
             conflict = _user_owned_default_agent(
-                agent_meta_root, provider_config, provider, pc, resolution.effective
+                settings_root, provider_config, provider, pc, resolution.effective
             )
             if conflict is not None:
-                settings = _settings_path(agent_meta_root, pc) or _PROJECT_CONFIG
+                settings = _settings_path(pc) or _PROJECT_CONFIG
                 _append_once(
                     findings,
                     seen,
@@ -567,7 +586,7 @@ def check_orchestrator_topology(
             # The sync cannot see the session form, but it can see whether the
             # committed entry point exists and points at that role.
             entry_mismatch = _strict_primary_entry_mismatch(
-                agent_meta_root,
+                settings_root,
                 provider_config,
                 provider,
                 pc,
@@ -582,7 +601,7 @@ def check_orchestrator_topology(
                     findings,
                     seen,
                     CHECK_STRICT_PRIMARY_ENTRY_MISMATCH,
-                    _settings_path(agent_meta_root, pc) or _PROJECT_CONFIG,
+                    _settings_path(pc) or _PROJECT_CONFIG,
                     "orchestrator.mode is 'strict' and the effective "
                     f"orchestrator topology for provider '{provider}' is "
                     f"'primary', but default_agent is '{entry_mismatch}' — the "
@@ -594,7 +613,17 @@ def check_orchestrator_topology(
                     "orchestrator.mode: main-chat, or set orchestrator.topology: "
                     "subagent for this provider.",
                 )
-    except Exception:  # noqa: BLE001 — a checker must never fail the suite
+    except Exception as exc:  # noqa: BLE001 - never raise, never hide a failure
+        # Fail closed: a checker error must not look like a clean/partial run.
+        findings.append(Finding(
+            Severity.ERROR,
+            CHECK_CHECK_ERROR,
+            _PROJECT_CONFIG,
+            f"orchestrator topology check aborted by "
+            f"{type(exc).__name__}: {exc}",
+            "Inspect scripts/lib/consistency/topology.py and the orchestrator "
+            "configuration in .meta-config/project.yaml.",
+        ))
         return findings
 
     return findings

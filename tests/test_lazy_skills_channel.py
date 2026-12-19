@@ -85,7 +85,7 @@ def test_lazy_rules_exist_as_skills(projects, preset, provider):
     config = preset_config(provider, preset)
     if lazy_skill_channel(caps):
         expected = {stem for stem, _ in _lazy_stems(config, provider)}
-    elif reads_native_rules(caps) and provider_supports_skill_channel(provider, caps):
+    elif reads_native_rules(caps) and provider_supports_skill_channel(caps):
         expected = {stem for stem, is_skill in _lazy_stems(config, provider) if is_skill}
     else:
         pytest.skip("no skills channel: lazy rules stay embedded / in the native rules dir")

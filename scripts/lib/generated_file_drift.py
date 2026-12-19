@@ -1146,7 +1146,7 @@ def remove_managed_artifact(
     if verify is not None:
         try:
             verdict = verify(target)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - a verifier error defers the removal, never propagates
             verdict = f"{type(exc).__name__}: {exc}"
         if verdict is not True:
             log.warning(f"{rel}: verify deferred removal ({verdict!r}) — file left in place")

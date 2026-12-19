@@ -51,7 +51,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PRESET_RELATIVE_PATH = Path("config") / "artifact-locations-presets.yaml"
 
 _SCRATCH_ALIAS_KEY = "repo_containment.tmp-sink.path"
-_BACKUP_MARKER = ".sync-backup-"
+BACKUP_MARKER = ".sync-backup-"
 
 
 class ArtifactLocationsError(Exception):
@@ -293,7 +293,17 @@ def validate_subdir(subdir: Any, class_name: str) -> str:
 
 def validate_kind(kind: Any, class_name: str, allowed: Optional[Iterable[str]] = None) -> str:
     """Validate one kind against its class scope (or the global enum)."""
-    allowed_set = frozenset(allowed if allowed is not None else CLASS_REGISTRY[class_name].kinds)
+    if allowed is None:
+        spec = CLASS_REGISTRY.get(class_name)
+        if spec is None:
+            raise ArtifactLocationsError(
+                "artifact-locations.class-invalid",
+                f"invalid 'artifact-locations.classes.{class_name}': "
+                "unknown artifact class",
+            )
+        allowed_set = frozenset(spec.kinds)
+    else:
+        allowed_set = frozenset(allowed)
     if kind not in allowed_set:
         raise ArtifactLocationsError(
             "artifact-locations.kind-invalid",
@@ -556,7 +566,7 @@ def artifact_file_stats(names: Iterable[str]) -> tuple[int, Optional[str]]:
     ``*.sync-backup-*`` files are tooling artifacts (#1195) and must never
     contribute to counts or to the "newest artifact" reported by T15.
     """
-    kept = sorted(name for name in names if _BACKUP_MARKER not in name)
+    kept = sorted(name for name in names if BACKUP_MARKER not in name)
     return len(kept), kept[-1] if kept else None
 
 
@@ -570,7 +580,9 @@ resolve_naming = resolve_artifact_naming
 # ---------------------------------------------------------------------------
 def _domain_source(field_sources: dict[str, str]) -> str:
     """Pick the highest-priority source for a class (field-wise detail stays intact)."""
-    sources = set(field_sources.values())
+    # Sorted so the fallback below is deterministic (a set iterated in hash
+    # order could attribute the same class differently between runs).
+    sources = sorted(set(field_sources.values()))
     if any(
         source == SOURCE_PROJECT or source.startswith(SOURCE_PROJECT_ALIAS_PREFIX)
         for source in sources
@@ -588,7 +600,7 @@ def _domain_source(field_sources: dict[str, str]) -> str:
         return SOURCE_CODE_FALLBACK
     if SOURCE_DISABLED in sources:
         return SOURCE_DISABLED
-    return next(iter(sources), "")
+    return sources[0] if sources else ""
 
 
 def _base_value(spec: ClassSpec, field_name: str) -> Any:
@@ -649,6 +661,22 @@ def _additive_list(preset_values: Any, project_values: Any) -> tuple[str, ...]:
     return tuple(combined)
 
 
+def _section_flag(value: Any, default: bool) -> bool:
+    """Normalize a config flag to bool (bool, 0/1, 'true'/'false' strings)."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in {"1", "true", "yes", "on"}:
+            return True
+        if lowered in {"0", "false", "no", "off"}:
+            return False
+        return default
+    if isinstance(value, (int, float)):
+        return bool(value)
+    return default
+
+
 def resolve_artifact_locations(
     config: dict,
     agent_meta_root: Optional[Path] = None,
@@ -665,8 +693,8 @@ def resolve_artifact_locations(
     if not isinstance(section, dict):
         section = {}
 
-    enabled = section.get("enabled", True)
-    strict = section.get("strict", False)
+    enabled = _section_flag(section.get("enabled", True), True)
+    strict = _section_flag(section.get("strict", False), False)
     preset_name = section.get("preset")
     presets = load_presets(agent_meta_root)
     project_classes = section.get("classes") or {}
@@ -859,6 +887,7 @@ def resolve_artifact_locations(
 
 __all__ = [
     "ALL_KINDS",
+    "BACKUP_MARKER",
     "CLASS_REGISTRY",
     "DEFAULT_SE_ROOT",
     "SOURCE_CODE_FALLBACK",

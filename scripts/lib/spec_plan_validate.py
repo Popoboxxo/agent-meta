@@ -78,7 +78,6 @@ def validate_spec_plan(project_root: Path, config: dict | None,
     the workflow is disabled) or when the checks pass; 1 when any finding
     (error or warning) was reported.
     """
-    from lib.consistency.report import Severity
     from lib.consistency.spec_plan import check_spec_plan_workflow
     from lib.providers import resolve_agent_meta_root
 
@@ -96,10 +95,16 @@ def validate_spec_plan(project_root: Path, config: dict | None,
         return 0
 
     _print_spec_plan_report(findings, project_root)
-    errors = sum(1 for f in findings if f.severity == Severity.ERROR)
-    warnings = len(findings) - errors
+    errors, warnings = _count_findings(findings)
     log.note(MODE, f"{errors} error(s), {warnings} warning(s)")
     return 1
+
+
+def _count_findings(findings: list) -> tuple[int, int]:
+    """``(errors, warnings)`` counted once, identically for log and report."""
+    errors = sum(1 for f in findings if f.severity.value == "ERROR")
+    warnings = sum(1 for f in findings if f.severity.value == "WARNING")
+    return errors, warnings
 
 
 def _print_spec_plan_report(findings: list[Finding], project_root: Path) -> None:
@@ -119,20 +124,16 @@ def _print_spec_plan_report(findings: list[Finding], project_root: Path) -> None
         for finding in sorted(by_file[filepath], key=lambda x: x.severity.value):
             print(str(finding))
     print()
-    errors = sum(1 for f in findings if f.severity.value == "ERROR")
-    warnings = sum(1 for f in findings if f.severity.value == "WARNING")
+    errors, warnings = _count_findings(findings)
     print("-" * 64)
-    if not findings:
-        print("  [PASS]  All spec/plan-workflow checks passed.")
-    else:
-        parts = []
-        if errors:
-            parts.append(f"{errors} error(s)")
-        if warnings:
-            parts.append(f"{warnings} warning(s)")
-        status = "FAIL" if errors else "WARN"
-        print(f"  [{status}]  {', '.join(parts)} found  "
-              f"({len(findings)} total findings)")
+    parts = []
+    if errors:
+        parts.append(f"{errors} error(s)")
+    if warnings:
+        parts.append(f"{warnings} warning(s)")
+    status = "FAIL" if errors else "WARN"
+    print(f"  [{status}]  {', '.join(parts)} found  "
+          f"({len(findings)} total findings)")
     print()
 
 

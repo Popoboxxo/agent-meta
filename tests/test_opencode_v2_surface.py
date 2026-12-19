@@ -5856,8 +5856,16 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # slimming-golden and compact-golden re-pinned from the measured fixture bytes
 # with `_fixture_tree_sha256`; no other tree, role or schema pin moved. Log:
 # tests/fixtures/slimming-golden/README.md, tests/fixtures/topology-golden/README.md.
+# PR #1622 (branch feat/1593-1594-rest-triage hook hardening): ac01-baseline
+# re-pinned — 41 hook/release-gate renders (20 Claude + 21 Gemini; 0
+# added/removed). slimming-golden/compact-golden unchanged. Log:
+# tests/test_ac01_render_identity.py.
+# Issue #1593 (IC-1415 contract amendment, 2026-12-18): ac01-baseline
+# re-pinned — 13 renders (2 containment runtime modules x Claude/Gemini,
+# repo-containment rule renders, 6 always-on AGENTS.md). Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "b09e95cd6f241c7efae1fcd3b1e986989daca59320c7ea37a8603c177a86764e",
+    "ac01-baseline": "78d95175bfa067409ca22666f66e89875381f3351cd14ccce15c885d46fc1625",
     "slimming-golden": "7da7c6a15c23c76c6a6fdd523ed6eec25293063494d25d97375b1914b3350d3a",
     "compact-golden": "4dfe023d8305df41d5878c2d46b404b65c9a656c12b24d5f16993fab424a9cda",
 }

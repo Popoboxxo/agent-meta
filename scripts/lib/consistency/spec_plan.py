@@ -127,8 +127,14 @@ _PLACEHOLDER_PATTERNS = (
 )
 
 
-def parse_plan_ledger(plan_path: Path) -> dict:
-    text = plan_path.read_text(encoding="utf-8") if plan_path.exists() else ""
+def parse_plan_ledger(plan_path: Path, text: str | None = None) -> dict:
+    """Parse a plan's checkbox ledger and ``Status:`` header.
+
+    *text* is the already-read document when the caller has it, so the file is
+    not read from disk a second time.
+    """
+    if text is None:
+        text = plan_path.read_text(encoding="utf-8") if plan_path.exists() else ""
     checkboxes = re.findall(r"^- \[( |x|X)\]", text, flags=re.MULTILINE)
     checked = sum(1 for box in checkboxes if box.lower() == "x")
     match = re.search(r"^\s*>?\s*Status:\s*(.+?)\s*$", text, flags=re.MULTILINE)
@@ -141,7 +147,7 @@ def parse_plan_ledger(plan_path: Path) -> dict:
     }
 
 
-def parse_task_ledgers(plan_path: Path) -> dict:
+def parse_task_ledgers(plan_path: Path, text: str | None = None) -> dict:
     """Return the per-task ledger counts of a plan document.
 
     The document is split on the hyphen-aware
@@ -153,8 +159,12 @@ def parse_task_ledgers(plan_path: Path) -> dict:
     "start": int, "end": int}}`` where ``start``/``end`` are character offsets
     of the whole block (the matching header up to the next header, or the end
     of the document for the last block).
+
+    *text* is the already-read document when the caller has it, so the file is
+    not read from disk a second time.
     """
-    text = plan_path.read_text(encoding="utf-8") if plan_path.exists() else ""
+    if text is None:
+        text = plan_path.read_text(encoding="utf-8") if plan_path.exists() else ""
     ledgers: dict = {}
     headers = list(TASK_HEADER_RE.finditer(text))
     for index, header in enumerate(headers):
@@ -200,7 +210,7 @@ def check_spec_plan_workflow(
     root = _resolve_agent_meta_root(project_root, agent_meta_root)
     dod = _resolve_dod(config, root)
     bundle = _spec_plan_bundle(config, root, dod)
-    if not bundle["consistency-noop"]:
+    if not bundle.get("consistency-noop"):
         return []
 
     block = config.get(_WORKFLOW_BLOCK)
@@ -294,7 +304,7 @@ def check_spec_plan_locations(
         *((path, "plans", "plan") for path in LEGACY_PLAN_DIRS),
     ):
         canonical = matrix.classes[class_name].path
-        if Path(legacy) == Path(canonical):
+        if (project_root / legacy).resolve() == (project_root / canonical).resolve():
             continue
         count = _count_top_level_md(project_root / legacy)
         if not count:
@@ -554,7 +564,9 @@ def _check_traceability(
         if not match:
             continue
         spec_id = match.group(1)
-        if spec_id not in referenced_plan_text:
+        if not re.search(
+            rf"(?<![\w.-]){re.escape(spec_id)}(?![\w.-])", referenced_plan_text
+        ):
             findings.append(
                 Finding(
                     severity,
@@ -617,7 +629,7 @@ def _check_approval_markers(
         has_tasks = (
             bool(_parse_plan_tasks(text))
             or bool(_TASK_LIKE_HEADER_RE.search(text))
-            or parse_plan_ledger(plan)["checkboxes"] > 0
+            or parse_plan_ledger(plan, text)["checkboxes"] > 0
         )
         if not has_tasks:
             continue

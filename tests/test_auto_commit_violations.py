@@ -165,6 +165,13 @@ def test_valid_config_unchanged():
 
 def _project(tmp_path, ac, provider="Claude"):
     (tmp_path / ".meta-config").mkdir()
+    # Canonical REQ-ID registry: dod.req-traceability is on by default, so
+    # --validate fails closed with req-id.registry-missing without it. The
+    # index keeps doc-index.missing-index quiet for the root page.
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "REQUIREMENTS.md").write_text("# Requirements\n", encoding="utf-8")
+    (tmp_path / "docs" / "INDEX.md").write_text(
+        "# Documentation Index\n\n- [Requirements](REQUIREMENTS.md)\n", encoding="utf-8")
     (tmp_path / ".meta-config" / "project.yaml").write_text(
         f"project:\n  name: t\n  prefix: t\nai-providers: [{provider}]\n"
         "roles: [orchestrator, developer, git]\n" + ac, encoding="utf-8")

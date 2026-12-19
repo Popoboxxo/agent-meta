@@ -65,9 +65,14 @@ class MigrationEntry:
 
 @dataclass(frozen=True)
 class MigrationPlan:
-    """The complete, deterministic migration plan."""
+    """The complete, deterministic migration plan.
 
-    enabled: bool
+    A plan is only ever built for an enabled matrix: ``build_migration_plan``
+    refuses ``artifact-locations.enabled: false`` with a
+    :class:`MigrationError` before any entry is computed, so there is no
+    separate ``enabled`` flag to carry.
+    """
+
     entries: tuple[MigrationEntry, ...]
 
     @property
@@ -220,7 +225,9 @@ def build_migration_plan(config: dict, matrix: Any = None) -> MigrationPlan:
         if alias_value is None:
             continue
         explicit = _explicit_targets(section, spec.target_key)
-        if any(value != alias_value for value in explicit):
+        # Compare normalised: YAML types are incidental (``123`` vs. ``"123"``,
+        # a date scalar vs. its string form), the migration writes strings.
+        if any(str(value) != str(alias_value) for value in explicit):
             code = (
                 "artifact-locations.scratch-sink-divergence"
                 if spec.source_key == _SCRATCH_SOURCE
@@ -232,12 +239,12 @@ def build_migration_plan(config: dict, matrix: Any = None) -> MigrationPlan:
                 f"'{spec.target_key}' ({', '.join(str(v) for v in explicit)}); "
                 "keep one source — remove the deprecated alias or align the values",
             )
-        if explicit and all(value == alias_value for value in explicit):
+        if explicit and all(str(value) == str(alias_value) for value in explicit):
             continue  # already migrated — idempotent
         entries.append(
             MigrationEntry(spec.source_key, spec.target_key, str(alias_value), spec.reason)
         )
-    return MigrationPlan(enabled=True, entries=tuple(entries))
+    return MigrationPlan(entries=tuple(entries))
 
 
 def _assignments_tree(plan: MigrationPlan) -> dict:
@@ -273,10 +280,21 @@ def render_snippets(plan: MigrationPlan) -> str:
 # ---------------------------------------------------------------------------
 # Comment-preserving, atomic, idempotent writer
 # ---------------------------------------------------------------------------
+def _resolves_to_non_string(text: str) -> bool:
+    """True when *text* would be parsed as a non-string YAML scalar.
+
+    Catches number-, bool-, null- and date-like values (``123``, ``1.5``,
+    ``2024-01-01``, ``true``, ``~``) that a plain scalar would silently retype.
+    """
+    try:
+        return not isinstance(yaml_safe_load(text), str)
+    except yaml.YAMLError:
+        return True
+
+
 def _yaml_scalar(value: Any) -> str:
     """Render a scalar as a safe YAML plain/quoted scalar."""
     text = str(value)
-    lowered = text.lower()
     special_start = ("-", "?", ":", "#", "[", "]", "{", "}", "&", "*",
                      "!", "|", ">", "@", "`", "%", ",")
     if (
@@ -285,7 +303,7 @@ def _yaml_scalar(value: Any) -> str:
         or text[0] in special_start
         or ": " in text
         or " #" in text
-        or lowered in {"true", "false", "null", "yes", "no", "on", "off", "~"}
+        or _resolves_to_non_string(text)
     ):
         return "'" + text.replace("'", "''") + "'"
     return text

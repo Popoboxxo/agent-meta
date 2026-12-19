@@ -33,6 +33,8 @@ def _load_test_module(root: Path, filename: str, alias: str) -> Any:
     """Load a test module by path without going through pytest collection."""
     path = Path(root) / "tests" / filename
     spec = importlib.util.spec_from_file_location(alias, path)
+    if spec is None or spec.loader is None:
+        raise RebaselineError(f"cannot load test module: {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -108,15 +110,58 @@ def run_step(
 _GLOB_MAGIC = frozenset("*?[")
 
 
+_GIT_SIMPLE_ESCAPES = {
+    "a": "\a", "b": "\b", "t": "\t", "n": "\n", "v": "\v", "f": "\f",
+    "r": "\r", '"': '"', "\\": "\\",
+}
+
+
+def _unquote_git_path(raw: str) -> str:
+    """Decode one C-style quoted path from ``git status --porcelain`` output.
+
+    Git quotes a path when it contains a control character, a quote, a
+    backslash or (with the default ``core.quotePath``) non-ASCII bytes; the
+    quoted form escapes them as ``\\t`` / ``\\"`` / octal ``\\NNN`` byte
+    sequences. An unquoted path is returned unchanged.
+    """
+    if len(raw) < 2 or not (raw.startswith('"') and raw.endswith('"')):
+        return raw
+    body = raw[1:-1]
+    out = bytearray()
+    index = 0
+    while index < len(body):
+        char = body[index]
+        if char != "\\":
+            out.extend(char.encode("utf-8"))
+            index += 1
+            continue
+        index += 1
+        escape = body[index]
+        if escape in _GIT_SIMPLE_ESCAPES:
+            out.extend(_GIT_SIMPLE_ESCAPES[escape].encode("utf-8"))
+            index += 1
+        elif escape.isdigit():
+            out.append(int(body[index:index + 3], 8))
+            index += 3
+        else:
+            out.extend(escape.encode("utf-8"))
+            index += 1
+    return out.decode("utf-8", "replace")
+
+
 def _normalize_rel(root: Path, spec: object) -> str | None:
     """Return a POSIX repo-relative path for *spec*, or None if outside root."""
     path = Path(str(spec))
+    resolved_root = Path(root).resolve()
     if path.is_absolute():
         try:
-            return path.resolve().relative_to(root.resolve()).as_posix()
+            return path.resolve().relative_to(resolved_root).as_posix()
         except ValueError:
             return None
-    return path.as_posix()
+    try:
+        return (resolved_root / path).resolve().relative_to(resolved_root).as_posix()
+    except (OSError, ValueError):
+        return None
 
 
 class Snapshot:

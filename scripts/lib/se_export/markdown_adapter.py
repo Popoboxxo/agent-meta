@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 from .base import SEAdapter
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class MarkdownAdapter(SEAdapter):
@@ -86,6 +89,10 @@ class MarkdownAdapter(SEAdapter):
         """
         source_path = Path(source_id)
         if not source_path.exists():
+            _LOGGER.warning(
+                "link_requirements: source file %s does not exist — the %r "
+                "link to %s was dropped", source_id, link_type, target_id,
+            )
             return
 
         target_name = Path(target_id).stem if Path(target_id).suffix else target_id
@@ -177,7 +184,7 @@ class MarkdownAdapter(SEAdapter):
 
         for req_id, meta in self._registry.items():
             safe_id = _mermaid_id(req_id)
-            label = meta["title"].replace('"', "'")
+            label = _mermaid_label(meta["title"])
             mermaid_lines.append(f'    {safe_id}["{label}"]')
             if meta["parent_id"]:
                 # parent_id here is the *external* ID (file path), so we need
@@ -225,6 +232,19 @@ def _safe_filename(name: str) -> str:
 def _mermaid_id(req_id: str) -> str:
     """Convert req_id to a valid Mermaid node identifier."""
     return "".join(c if c.isalnum() else "_" for c in req_id)
+
+
+def _mermaid_label(text: str) -> str:
+    """Escape a node label for a quoted Mermaid node (``id["label"]``).
+
+    A double quote closes the quoted label and a line break ends the node, so
+    both are neutralised; every other character is safe inside the quotes.
+    """
+    return (
+        str(text)
+        .replace("\r", " ").replace("\n", " ")
+        .replace('"', "#quot;")
+    )
 
 
 def _find_req_by_file(registry: dict, file_path: str) -> str | None:

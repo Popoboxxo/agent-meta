@@ -30,19 +30,27 @@ def _project_config(project_root: Path) -> dict:
 
 
 def _active_mcp_servers(project_root: Path) -> list:
-    """Active MCP servers of the consumer project (fail-soft ``[]``)."""
-    try:
-        from ..registry_query import resolve_active_mcp_servers
-        return list(resolve_active_mcp_servers(
-            _project_config(project_root), _FRAMEWORK_ROOT, project_root))
-    except Exception:  # registry unavailable/corrupt -> no expectation
-        return []
+    """Active MCP servers of the consumer project.
+
+    ``_project_config`` stays fail-soft (an absent/malformed project.yaml is a
+    legitimate "no data" case), but a registry failure is not swallowed here:
+    it propagates to :func:`content_expected`, which fails closed.
+    """
+    from ..registry_query import resolve_active_mcp_servers
+    return list(resolve_active_mcp_servers(
+        _project_config(project_root), _FRAMEWORK_ROOT, project_root))
 
 
 def content_expected(project_root: Path, provider: str, caps: Mapping, surface: str) -> bool:
     """Whether a declared surface should contain generated content (IC-10).
 
     Provider-agnostic: only capability keys and registries are consulted.
+
+    Fail-closed on internal errors: if the skills/mcp expectation cannot be
+    resolved (registry/config problem), the predicate returns ``True`` --
+    "expect content" -- so the validator reports the missing surface instead
+    of silently disabling the check. A swallowed ``False`` here would turn a
+    broken registry into a green run.
     """
     if surface in ("commands", "settings"):
         return True
@@ -52,8 +60,11 @@ def content_expected(project_root: Path, provider: str, caps: Mapping, surface: 
             from ..rules import lazy_skill_stems
             return bool(lazy_skill_stems(
                 _FRAMEWORK_ROOT, root, _project_config(root), provider, caps))
-        except Exception:  # registry/config problem -> no expectation
-            return False
+        except Exception:  # noqa: BLE001 - fail closed, never disable the check
+            return True
     if surface == "mcp":
-        return bool(_active_mcp_servers(root))
+        try:
+            return bool(_active_mcp_servers(root))
+        except Exception:  # noqa: BLE001 - fail closed, never disable the check
+            return True
     return False

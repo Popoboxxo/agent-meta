@@ -58,8 +58,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
     root = args.root.resolve()
-    config_path = args.config or root / DEFAULT_CONFIG
-    table_path = args.table or root / DEFAULT_TABLE
+    config_path = args.config or DEFAULT_CONFIG
+    table_path = args.table or DEFAULT_TABLE
+    if not config_path.is_absolute():
+        config_path = root / config_path
+    if not table_path.is_absolute():
+        table_path = root / table_path
     if not config_path.is_file():
         print(f"ci-workflow-conventions: no config at {config_path}", file=sys.stderr)
         return 2
@@ -67,8 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     config = load_config(config_path)
     # Framework default vocabulary ships with agent-meta; the project only
     # overrides it (conventions.ci.workflow_naming).
-    framework_root = Path(__file__).resolve().parents[1]
-    naming = resolve_ci_naming(config, framework_root)
+    naming = resolve_ci_naming(config, ROOT)
     workflows = collect_workflows(root)
     table = render_gate_table(workflows, naming)
 

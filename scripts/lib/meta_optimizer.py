@@ -155,11 +155,6 @@ _RUNTIME_READER_FALLBACK_WARNING = (
     "A runtime reader consumes this key outside the render; removing it is only "
     "proven for the render, not for the reader."
 )
-_REACTIVATION_WARNING = (
-    "Bei späterer Reaktivierung der Rolle/des Providers steht dieser Wert nicht "
-    "mehr zur Verfügung; der Platzhalter bleibt dann unaufgelöst bzw. fällt auf "
-    "den Framework-Default zurück."
-)
 _REFILL_WARNING = (
     "Entfernen wäre wirkungslos: der nächste Sync (sync_pipeline.py:152) "
     "materialisiert den Key wieder und schreibt dabei die gesamte Datei ohne "
@@ -394,7 +389,8 @@ def _overlay_shadows(yaml_path: str, overlay: Mapping) -> bool:
     return True  # exact path present (any value, including null)
 
 
-def credential_paths(config: Mapping, agent_meta_root: Path) -> frozenset:
+def credential_paths(config: Mapping, agent_meta_root: Path,
+                     registry: Optional[Mapping] = None) -> frozenset:
     """Return the set of dotted config paths that are credentials (IC-35).
 
     A path is a credential when one of its segments matches ``name_patterns``
@@ -402,8 +398,11 @@ def credential_paths(config: Mapping, agent_meta_root: Path) -> frozenset:
     (prefix match) or -- only when the registry's ``value_scan`` declares
     ``secrets`` -- its string value is reported by ``scan_for_secrets``.
     ``max-tokens-overrides`` deliberately does not match.
+
+    ``registry`` lets a caller that needs several registry-backed helpers load
+    the YAML once and pass it down instead of re-reading it per helper.
     """
-    registry = _load_registry(Path(agent_meta_root))
+    registry = registry if registry is not None else _load_registry(Path(agent_meta_root))
     creds = registry.get("credentials") or {}
     patterns = []
     for raw in creds.get("name_patterns") or []:
@@ -438,15 +437,17 @@ def _runtime_reader_keys(agent_meta_root: Path) -> tuple:
     )
 
 
-def _runtime_reader_map(agent_meta_root: Path) -> dict:
+def _runtime_reader_map(agent_meta_root: Path,
+                        registry: Optional[Mapping] = None) -> dict:
     """Map every runtime key to its distinct reader source path(s) (IC-35).
 
     ``readers[].key`` is a config path (``repo_containment``,
     ``variables.TEST_COMMAND``), ``readers[].reader`` the repo-relative source
     that consumes it at runtime. Readers are sorted and de-duplicated so the
-    mandatory warning is deterministic.
+    mandatory warning is deterministic. ``registry`` reuses an already loaded
+    registry mapping.
     """
-    registry = _load_registry(Path(agent_meta_root))
+    registry = registry if registry is not None else _load_registry(Path(agent_meta_root))
     readers: dict = {}
     for entry in (registry.get("readers") or []):
         if not isinstance(entry, Mapping):
@@ -1118,7 +1119,7 @@ def _removable_candidate(config_text: str, path: str, kind: str, *, rationale: s
             _runtime_reader_warning(runtime_readers),)
     if kind == "inactive-scope":
         all_warnings = all_warnings + (
-            reactivation_warning or _REACTIVATION_WARNING,)
+            reactivation_warning or _reactivation_warning(),)
     return Candidate(
         id="OPT-{}:{}".format(kind, path),
         kind=kind,
@@ -1276,8 +1277,10 @@ def _classify_candidates(project_root: Path, agent_meta_root: Path, config: Mapp
     """Render, measure and classify; the scratch is owned by the caller."""
     resolved, _ = build_variables(config, agent_meta_root, project_root, active_set=active)
     raw_vars = dict(config.get("variables") or {})
-    credentials = credential_paths(config, agent_meta_root)
-    runtime_reader_map = _runtime_reader_map(agent_meta_root)
+    # One registry read for both registry-backed helpers below.
+    registry = _load_registry(agent_meta_root)
+    credentials = credential_paths(config, agent_meta_root, registry=registry)
+    runtime_reader_map = _runtime_reader_map(agent_meta_root, registry=registry)
     runtime_keys = tuple(runtime_reader_map)
     static_refs, static_conditionals = _framework_references(agent_meta_root)
     builder_owned = _builder_owned_names(sorted(raw_vars), config, agent_meta_root,
@@ -1769,7 +1772,12 @@ def run_optimize_config(*, project_root: Path, agent_meta_root: Path, config_pat
         providers = resolve_providers(dict(config), provider_config)
         mappings = merge_provider_mappings(
             provider_config, load_provider_capabilities(agent_meta_root))
-    config_text = Path(config_path).read_text(encoding="utf-8")
+    try:
+        config_text = Path(config_path).read_text(encoding="utf-8")
+    except OSError as exc:
+        print("error: {}: cannot read {}: {}".format(
+            USAGE_CODE, config_path, exc), file=sys.stderr)
+        return 2
     # #832: bind the proposal to the local overlay as well (hash + shadow set).
     local_overlay = _load_overlay_mapping(config_path) if local else None
     overlay_hash = local_overlay_sha256(config_path) if local else None
@@ -2369,11 +2377,16 @@ def _finish_apply(*, project_root: Path, agent_meta_root: Path, config: Mapping,
             proof_after = resolve_work_dir(project_root, config, OPTIMIZER_SUBDIR,
                                            run_id + "-after", tool=_APPLIER_TOOL)
     except TmpSinkError as exc:
+        # A half-resolved pair must not leave the first work dir behind.
+        if proof_before is not None:
+            _discard_work_dir(proof_before, proof_before.parent.parent)
         return ApplyReport(rejected=tuple(rejected), exit_code=2, code=exc.code,
                            errors=(exc.message,), dry_run=dry_run,
                            agent_meta_version=version,
                            generator_options=dict(body["generator_options"]))
     except OSError as exc:
+        if proof_before is not None:
+            _discard_work_dir(proof_before, proof_before.parent.parent)
         return ApplyReport(rejected=tuple(rejected), exit_code=2,
                            code=OUT_WRITE_FAILED_CODE, errors=(str(exc),), dry_run=dry_run,
                            agent_meta_version=version,
@@ -2508,8 +2521,10 @@ def _finish_apply(*, project_root: Path, agent_meta_root: Path, config: Mapping,
     log_path = run_dir / APPLIED_NAME
     try:
         _write_json(log_path, applied)
-    except OSError as exc:  # pragma: no cover - pragmatic: the patch is applied
-        return make(0, code=OUT_WRITE_FAILED_CODE, errors=(str(exc),),
+    except OSError as exc:  # pragma: no cover - the patch itself is applied
+        # The config write succeeded but the protocol artifact did not: report
+        # the failure with a non-zero exit code instead of a green result.
+        return make(2, code=OUT_WRITE_FAILED_CODE, errors=(str(exc),),
                     applied_ids=[candidate.id for candidate in accepted], after=after_hash,
                     backup_keys=backup_keys)
 

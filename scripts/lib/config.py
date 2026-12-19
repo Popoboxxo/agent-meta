@@ -38,7 +38,7 @@ from .context_profile import (
     context_profile_provider_variables,
     resolve_context_profile,
 )
-from .io import SyncError, _load_yaml_or_json, _write_yaml, load_yaml_file, yaml_safe_load
+from .io import SyncError, _load_yaml_or_json, load_yaml_file, yaml_safe_load
 from .log import SyncLog
 from .variables import (  # re-exported for callers/tests (Issue #565)
     _effective_topology_flags,
@@ -545,9 +545,15 @@ def _schema_top_level_props() -> dict:
     schema_path = _framework_root() / "config" / "project-config.schema.json"
     try:
         with schema_path.open(encoding="utf-8") as f:
-            return json.load(f).get("properties", {})
+            data = json.load(f)
     except (OSError, json.JSONDecodeError):
         return {}
+    # A malformed schema (list/scalar root, non-mapping properties) degrades to
+    # "no schema information" instead of raising AttributeError.
+    if not isinstance(data, dict):
+        return {}
+    props = data.get("properties", {})
+    return props if isinstance(props, dict) else {}
 
 
 def _non_object_top_level_keys() -> frozenset[str]:
@@ -828,7 +834,7 @@ def load_effective_config(
 
     _warn_overlay_permissions(overlay_path)
     overlay_cfg = _parse_config_file(overlay_path, force_yaml=True)
-    _validate_local_overlay(overlay_cfg, base, overlay_path)
+    _validate_local_overlay(overlay_cfg, overlay_path)
     merged = merge_local_overlay(base_cfg, overlay_cfg)
     _enforce_protected_equality(base_cfg, merged, overlay_path)
     if log is not None:
@@ -941,13 +947,12 @@ def _walk_overlay_paths(node: dict, prefix: str = ""):
 
 
 def _validate_local_overlay(
-    overlay: dict, config_path: Path, overlay_path: Path,
+    overlay: dict, overlay_path: Path,
 ) -> None:
     """Hard-reject any overlay path that is not admissible (IC-3 rules 1-5).
 
-    ``config_path`` is the resolved base path (part of the contract; the
-    messages name the overlay). Reads the runtime-reader registry once and
-    fails closed if it is unreadable.
+    Reads the runtime-reader registry once and fails closed if it is
+    unreadable.
     """
     if not isinstance(overlay, dict):
         _overlay_reject(
@@ -1615,18 +1620,31 @@ def _validate_provider_registry(config_path: Path) -> None:
 PYTEST_BASETEMP_TOKEN = "{{PYTEST_BASETEMP}}"
 
 
+def _shell_double_quote(value: str) -> str:
+    """Escape *value* so it is literal inside shell double quotes.
+
+    Inside ``"..."`` the shell still expands ``$`` and backticks and treats a
+    backslash as an escape, so those characters must be escaped; everything
+    else (spaces included) is already literal.
+    """
+    return (value.replace("\\", "\\\\").replace("$", "\\$")
+            .replace("`", "\\`").replace('"', '\\"'))
+
+
 def _replace_pytest_basetemp_token(value: str, basetemp: str) -> str:
     """Replace ``{{PYTEST_BASETEMP}}`` with the shell-quoted basetemp (AC-13/AC-34).
 
-    The value is embedded as ``--basetemp="<path>"`` so a temp root containing
-    spaces survives ``shlex.split`` as exactly one argument. An already-quoted
-    token (``"{{PYTEST_BASETEMP}}"``) is rewritten without doubling the quotes.
-    ``basetemp`` is validated upstream (no ``"``/line breaks) by
-    :func:`lib.tmp_paths.resolve_pytest_basetemp`.
+    The value is embedded as ``--basetemp="<path>"`` (with ``$``/backtick/
+    backslash escaped) so a temp root containing spaces survives
+    ``shlex.split`` as exactly one argument and a path containing shell
+    metacharacters is not expanded. An already-quoted token
+    (``"{{PYTEST_BASETEMP}}"``) is rewritten without doubling the quotes.
+    ``basetemp`` is validated upstream by :func:`lib.tmp_paths.resolve_pytest_basetemp`.
     """
+    quoted = _shell_double_quote(basetemp)
     if f'"{PYTEST_BASETEMP_TOKEN}"' in value:
-        value = value.replace(f'"{PYTEST_BASETEMP_TOKEN}"', basetemp)
-    return value.replace(PYTEST_BASETEMP_TOKEN, f'"{basetemp}"')
+        value = value.replace(f'"{PYTEST_BASETEMP_TOKEN}"', quoted)
+    return value.replace(PYTEST_BASETEMP_TOKEN, f'"{quoted}"')
 
 
 def _path_is_inside(root: Path, candidate: str) -> bool:
@@ -1822,21 +1840,6 @@ def _validate_repo_containment(config: dict, config_path: Path) -> None:
                 "the repo, e.g. '.tmp' (default) or 'scratch/out'."
             )
 
-
-#: The 11 stable hard-error codes of the semantic matrix validator (Spec §4.1).
-_ARTIFACT_LOCATION_ERROR_CODES = frozenset({
-    "artifact-locations.path-invalid",
-    "artifact-locations.mode-parent-missing",
-    "artifact-locations.fallback-parent-unknown",
-    "artifact-locations.se-required-off",
-    "artifact-locations.subdir-invalid",
-    "artifact-locations.kind-invalid",
-    "artifact-locations.unknown-preset",
-    "artifact-locations.legacy-intersect",
-    "artifact-locations.unmanaged-intersect",
-    "artifact-locations.scratch-sink-divergence",
-    "artifact-locations.naming-invalid",
-})
 
 #: Classes whose ``mode: off`` keeps audit evidence through a documented
 #: frontmatter sink instead of an explicit parent (Spec §3.1, se-critic.md).
@@ -3484,8 +3487,9 @@ def _build_core_variables(
         try:
             rel = agent_meta_root.resolve().relative_to(project_root.resolve())
             variables["AGENT_META_REL_PATH"] = "" if str(rel) == "." else str(rel).replace("\\", "/") + "/"
-        except ValueError:
-            # agent_meta_root isn't under project_root at all (unusual setup) —
+        except (ValueError, OSError):
+            # agent_meta_root isn't under project_root at all (unusual setup),
+            # or one of the paths cannot be resolved (permission/symlink loop) —
             # fall back to the historically-hardcoded embedded-submodule form
             # rather than emitting a broken relative path.
             variables["AGENT_META_REL_PATH"] = ".agent-meta/"
@@ -4112,7 +4116,10 @@ def _build_orch_variables(
         variables["UNKNOWN_FALLBACK_MAIN_CHAT"] = "true" if unknown_fallback == "main-chat" else "false"
         variables["UNKNOWN_FALLBACK_ASK_USER"] = "true" if unknown_fallback == "ask-user" else "false"
     else:
-        # New object format: individual boolean flags
+        # New object format: individual boolean flags. A list/number (invalid
+        # shape) degrades to the defaults instead of raising AttributeError.
+        if not isinstance(unknown_fallback, dict):
+            unknown_fallback = {}
         variables["UNKNOWN_FALLBACK_META_FEEDBACK"] = "true" if unknown_fallback.get("meta-feedback", True) else "false"
         variables["UNKNOWN_FALLBACK_MAIN_CHAT"] = "true" if unknown_fallback.get("main-chat", True) else "false"
         variables["UNKNOWN_FALLBACK_ASK_USER"] = "true" if unknown_fallback.get("ask-user", False) else "false"
@@ -4701,6 +4708,7 @@ def _build_pipeline_variables(
     # QUALITY_PIPELINES_ENABLED: auto-detect from role-defaults.yaml + project overrides
     variables["QUALITY_PIPELINES_ENABLED"] = "false"
     effective = {}
+    pipelines: dict = {}
     try:
         pipelines = load_quality_pipelines(str(agent_meta_root))
         overrides = config.get("quality-pipelines", {})
@@ -4750,14 +4758,6 @@ def _build_pipeline_variables(
         active_vars = build_pipeline_variables(effective, dod_resolved, _effective_pairs)
         variables.update(active_vars)
         variables["PIPELINE_MATCH_TABLE"] = generate_pipeline_match_table(effective)
-        for name in pipelines:
-            var_name = pipeline_var_stem(name)
-            block_key = f"PIPELINE_{var_name}_BLOCK"
-            enabled_key = f"PIPELINE_{var_name}_ENABLED"
-            if block_key not in variables:
-                variables[block_key] = ""
-            if enabled_key not in variables:
-                variables[enabled_key] = "false"
     except SyncError:
         # AC-11 fail-loud. This catch is deliberately broad across the whole
         # quality-pipelines block: *any* SyncError raised here is a fatal config
@@ -4771,6 +4771,17 @@ def _build_pipeline_variables(
         raise
     except Exception as e:  # noqa: BLE001
         unmapped.append(f"quality-pipelines: {e}")
+        # A partially applied block must not claim pipelines are enabled:
+        # reset the master flag so the empty defaults below stay consistent.
+        variables["QUALITY_PIPELINES_ENABLED"] = "false"
+        effective = {}
+    # Always provide empty defaults for every known pipeline, also after a
+    # downgraded failure: substitute() must never warn about a missing
+    # PIPELINE_<NAME>_BLOCK/_ENABLED placeholder.
+    for name in pipelines:
+        var_name = pipeline_var_stem(name)
+        variables.setdefault(f"PIPELINE_{var_name}_BLOCK", "")
+        variables.setdefault(f"PIPELINE_{var_name}_ENABLED", "false")
     return effective
 
 

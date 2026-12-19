@@ -3772,7 +3772,7 @@
         "allow-harness-scratchpad": {
           "type": "boolean",
           "default": true,
-          "description": "Issue #1415 (ADR 0006). true = the hook accepts the harness-provided payload field scratchpad_dir as an extra write root, but only strictly below a system temp root (/tmp, /var/tmp, $TMPDIR; realpath, component-wise; never /, $HOME or a temp root itself). false = no scratchpad root. Independent of tmp-sink.system-temp-exception, which is not a hook write root. Convention boundary, not a security boundary."
+          "description": "Issue #1415 (ADR 0006). true = the hook accepts the harness-provided payload field scratchpad_dir as an extra write root, but only strictly below a system temp root (/tmp, /var/tmp, $TMPDIR; realpath, component-wise; never /, $HOME or a temp root itself). false = no scratchpad root. Independent of tmp-sink.system-temp-exception, which is not a hook write root. extra-roots-sources validation rejects sources resolving inside system temp conservatively even when this switch is false (additionalDirectories roots remain valid below temp). Convention boundary, not a security boundary."
         },
         "extra-roots-sources": {
           "type": "array",
@@ -3782,7 +3782,7 @@
           },
           "uniqueItems": true,
           "default": [],
-          "description": "Issue #1415 (ADR 0006). Settings files (user-level or managed, '~' expanded) whose permissions.additionalDirectories become extra write roots, limited to the same system-temp range as the scratchpad. Relative or repo-local paths (inside the project root, e.g. .claude/settings.local.json) are rejected by the config validator and ignored by the hook: repo-local settings are agent-writable and never a source. Empty/absent = no additionalDirectories roots."
+          "description": "Issue #1415 (ADR 0006; amended 2026-12-18, #1593). Settings files (user-level or managed, '~' expanded) whose permissions.additionalDirectories become extra write roots, limited to the same system-temp range as the scratchpad. Sources must not be agent-writable through contained writes: relative or repo-local paths (inside the project root incl. tmp-sink, e.g. .claude/settings.local.json), paths resolving (realpath, component-wise) into system temp (/tmp, /var/tmp, $TMPDIR — scratchpad/additionalDirectories range) and paths inside an additionalDirectories root from the listed sources (self-extension) are rejected by the config validator and ignored by the hook with a warning. Empty/absent = no additionalDirectories roots."
         },
         "provider-overrides": {
           "type": "object",

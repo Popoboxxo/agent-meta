@@ -120,6 +120,13 @@ def test_explicit_variable_wins():
 def _validate(tmp_path, block):
     project = tmp_path / "proj"
     (project / ".meta-config").mkdir(parents=True)
+    # Canonical REQ-ID registry: dod.req-traceability is on by default, so
+    # --validate fails closed with req-id.registry-missing without it. The
+    # index keeps doc-index.missing-index quiet for the root page.
+    (project / "docs").mkdir()
+    (project / "docs" / "REQUIREMENTS.md").write_text("# Requirements\n", encoding="utf-8")
+    (project / "docs" / "INDEX.md").write_text(
+        "# Documentation Index\n\n- [Requirements](REQUIREMENTS.md)\n", encoding="utf-8")
     cfg = project / ".meta-config" / "project.yaml"
     shutil.copy(_FIX / ".meta-config" / "project.yaml", cfg)
     with open(cfg, "a", encoding="utf-8") as fh:

@@ -47,7 +47,9 @@ def check_checkpoint_references(
                 continue
             probe = run_git_check_ignore(ref, str(root))
             if probe is None or probe.returncode not in (0, 1):
-                return []  # no usable git: skip the whole check
+                # No usable git: stop scanning, but keep the findings already
+                # accumulated for earlier references.
+                return findings
             if not (root / ref).exists():
                 code = "checkpoint.reference-missing"
                 msg = f"cited checkpoint '{ref}' does not exist"

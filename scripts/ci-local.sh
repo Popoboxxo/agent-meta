@@ -13,7 +13,12 @@ venv=".tmp/ci-venv"
 if [ ! -d "$venv" ]; then
   python3 -m venv "$venv"
 fi
-"$venv/bin/python" -m pip install -q -r tests/requirements.txt
+req_stamp="$venv/.requirements-stamp"
+req_hash=$(sha256sum tests/requirements.txt | cut -d' ' -f1)
+if [ ! -f "$req_stamp" ] || [ "$(cat "$req_stamp")" != "$req_hash" ]; then
+  "$venv/bin/python" -m pip install -q -r tests/requirements.txt
+  printf '%s\n' "$req_hash" > "$req_stamp"
+fi
 
 "$venv/bin/python" scripts/sync.py --validate
 case "$mode" in

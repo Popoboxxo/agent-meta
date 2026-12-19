@@ -41,16 +41,16 @@ from typing import Optional
 
 import yaml
 
-from lib.context_profile import resolve_context_profile
-from lib.io import yaml_safe_load
-from lib.providers import merge_capability_sources
-from lib.repo_containment import (
+from .context_profile import resolve_context_profile
+from .io import yaml_safe_load
+from .providers import merge_capability_sources
+from .repo_containment import (
     TmpSinkError,
     resolve_output_dir,
     resolve_work_dir,
 )
-from lib.rules import CLAUDE_RULES_DIR
-from lib.tmp_paths import TmpPaths, resolve_tmp_paths, tmp_env
+from .rules import CLAUDE_RULES_DIR
+from .tmp_paths import TmpPaths, resolve_tmp_paths, tmp_env
 
 REPORT_SUBDIR = "context-report"
 BYTES_PER_TOKEN = 4
@@ -390,12 +390,15 @@ def run_context_report(
         return 2
     run_id = "{}-{}".format(datetime.now().strftime("%Y%m%d-%H%M%S"), os.getpid())
     render_profiles = ["full", "compact"] if profile == "both" else [profile]
+    work_names = {
+        name: run_id + ("" if len(render_profiles) == 1 else "-" + name)
+        for name in render_profiles
+    }
     try:
         paths = resolve_tmp_paths(project_root, config)
         output_dir = resolve_output_dir(project_root, config, REPORT_SUBDIR)
         work_dirs = {
-            name: resolve_work_dir(project_root, config, REPORT_SUBDIR,
-                                   run_id + ("" if len(render_profiles) == 1 else "-" + name))
+            name: resolve_work_dir(project_root, config, REPORT_SUBDIR, work_names[name])
             for name in render_profiles
         }
     except TmpSinkError as exc:
@@ -412,7 +415,7 @@ def run_context_report(
     except (RuntimeError, OSError, ValueError, subprocess.SubprocessError, yaml.YAMLError) as exc:
         print("error: {}: {}".format(RENDER_FAILED_CODE, exc), file=sys.stderr)
         return 2
-    _prune_old_work_dirs(output_dir, [path.parent.name for path in work_dirs.values()])
+    _prune_old_work_dirs(output_dir, list(work_names.values()))
     if not any(measured.values()):
         print("warning: context-report: no artifacts measured "
               "(empty report); check providers and path mappings", file=sys.stderr)

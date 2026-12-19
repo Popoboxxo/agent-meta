@@ -179,8 +179,10 @@ def accepted_extra_roots(scratchpad, additional, environ=None):
     ``{"source": <realpath of settings file>, "root": <entry>}`` objects.
     An additional entry is dropped when its source file lies inside ANY
     candidate extra root: a settings file the agent can reach with a
-    contained write must never widen the jail (self-extension guard).
-    Rejections are reported on stderr; they never block by themselves.
+    contained write must never widen the jail (self-extension guard), and when
+    its source lies inside system temp (scratchpad/additionalDirectories
+    range; amended 2026-12-18, audit #1593). Rejections are reported on
+    stderr; they never block by themselves.
     """
     temp_roots = system_temp_roots(environ)
     home = _home_real(environ)
@@ -213,6 +215,14 @@ def accepted_extra_roots(scratchpad, additional, environ=None):
             print(
                 "REPO_CONTAINMENT: warning: additionalDirectories from %r ignored "
                 "(the source lies inside an extra write root)." % source,
+                file=sys.stderr,
+            )
+            continue
+        if any(within(t, os.path.realpath(source)) for t in temp_roots):
+            print(
+                "REPO_CONTAINMENT: warning: additionalDirectories from %r ignored "
+                "(the source lies inside system temp, which is agent-writable "
+                "through containment)." % source,
                 file=sys.stderr,
             )
             continue

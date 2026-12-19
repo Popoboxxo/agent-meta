@@ -17,6 +17,7 @@ from typing import Any, Iterable, List, NamedTuple, Optional, Tuple
 from lib import rebaseline as base_mod
 from lib import rebaseline_check_only as check_only_mod
 from lib import rebaseline_sync_measure as measure
+from lib.rebaseline import PinStatus
 from lib.rebaseline_ceilings import ceiling_repin_block  # also re-exported
 
 # --- Task 5: preflight and write steps ---------------------------------------
@@ -76,7 +77,11 @@ def resolve_base(root: Path, options: Any, runner: Any = subprocess.run) -> Tupl
     fallback = "main"
     if base == fallback:
         return base, "base '{}' not reachable".format(base)
-    _git_runner(root, ["git", "rev-parse", "--verify", fallback], runner)
+    fallback_result = _git_runner(root, ["git", "rev-parse", "--verify", fallback], runner)
+    if base_mod._is_failure(fallback_result):
+        return base, "base '{}' not reachable; fallback '{}' not reachable either".format(
+            base, fallback
+        )
     return fallback, "base '{}' not reachable; fell back to '{}'".format(base, fallback)
 
 
@@ -90,7 +95,7 @@ def _porcelain_paths(root: Path, runner: Any) -> List[str]:
         raw = line[3:]
         if " -> " in raw:
             raw = raw.split(" -> ", 1)[1]
-        paths.append(Path(raw.strip().strip('"')).as_posix())
+        paths.append(Path(base_mod._unquote_git_path(raw.strip())).as_posix())
     return paths
 
 
@@ -518,7 +523,13 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
 
     check_options = dict(options, check_only=True)
     base_mod.reset_scratch(options.get("scratch"))
-    second = base_mod.run_steps(root, check_options, runner)
+    try:
+        second = base_mod.run_steps(root, check_options, runner)
+    except base_mod.RebaselineError as exc:
+        snap.restore()
+        return PipelineResult(
+            EXIT_USAGE, pre=list(pre), steps=list(steps),
+            warnings=warnings + [str(exc)])
     residual = [
         "{}: {}".format(step.name, step.detail)
         for step in second if step.wrote
@@ -529,7 +540,13 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
         post: List[PinStatus] = list(pre)
         verify_state = "skipped"
     else:
-        post = verify(root, runner)
+        try:
+            post = verify(root, runner)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return PipelineResult(
+                EXIT_SUBPROCESS, pre=list(pre), steps=list(steps),
+                changed_files=changed_files, changed_keys=changed_keys,
+                warnings=warnings + ["verify failed: {}".format(exc)])
         verify_state = (
             "failed"
             if any(status.status == "betroffen" for status in post)

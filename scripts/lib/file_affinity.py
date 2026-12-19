@@ -288,7 +288,8 @@ def _normalize_tasks(tasks: Iterable[Any] | None) -> list[TaskDescriptor]:
             continue
         if isinstance(task, dict):
             task_id = next(
-                (str(task[key]) for key in _ID_KEYS if task.get(key)), f"task_{position}"
+                (str(task[key]) for key in _ID_KEYS if task.get(key) is not None),
+                f"task_{position}",
             )
             text = next(
                 (str(task[key]) for key in _TEXT_KEYS if task.get(key)), ""
@@ -298,13 +299,14 @@ def _normalize_tasks(tasks: Iterable[Any] | None) -> list[TaskDescriptor]:
             )
             continue
         # Duck-typed objects (e.g. the dry-run engine's SubTask).
-        has_id = any(getattr(task, key, None) for key in _ID_KEYS)
+        has_id = any(getattr(task, key, None) is not None for key in _ID_KEYS)
         has_text = any(getattr(task, key, None) for key in _TEXT_KEYS)
         has_files = bool(getattr(task, "files", None))
         if not (has_id or has_text or has_files):
             raise TypeError(f"Unsupported task input: {task!r}")
         task_id = next(
-            (str(getattr(task, key)) for key in _ID_KEYS if getattr(task, key, None)),
+            (str(getattr(task, key)) for key in _ID_KEYS
+             if getattr(task, key, None) is not None),
             f"task_{position}",
         )
         text = next(

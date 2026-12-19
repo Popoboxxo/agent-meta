@@ -47,8 +47,8 @@ if ! gh auth status &>/dev/null; then
   exit 0
 fi
 
-pins=$(grep -hoE 'uses:\s*[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+' .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null \
-  | sed -E 's/uses:\s*//' | sort -u)
+pins=$(grep -hoE 'uses:[[:space:]]*[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+' .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null \
+  | sed -E 's/uses:[[:space:]]*//' | sort -u)
 
 HAD_FAILURE=false
 while IFS= read -r pin; do

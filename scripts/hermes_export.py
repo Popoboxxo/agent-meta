@@ -351,7 +351,11 @@ def collect_role_meta(
     if not isinstance(entry, dict):
         entry = {}
     handoff = entry.get("handoff") or {}
+    if not isinstance(handoff, dict):
+        handoff = {}
     patterns = entry.get("routing_patterns") or {}
+    if not isinstance(patterns, dict):
+        patterns = {}
     if has_entry:
         tier, warning = resolve_abstract_tier(str(entry.get("model", "") or ""))
     else:
@@ -526,7 +530,15 @@ def _load_export_config(path: Path) -> tuple[list[str], dict[str, str]]:
             f"Export config {path}: expected a mapping at the top level, "
             f"got {type(data).__name__}."
         )
-    roles = [str(r) for r in (data.get("roles") or [])]
+    roles_raw = data.get("roles") or []
+    if isinstance(roles_raw, str):
+        roles_raw = [roles_raw]
+    if not isinstance(roles_raw, list):
+        raise ValueError(
+            f"Export config {path}: 'roles' must be a list, "
+            f"got {type(roles_raw).__name__}."
+        )
+    roles = [str(r) for r in roles_raw]
     tiers_raw = data.get("tiers") or {}
     if not isinstance(tiers_raw, dict):
         raise ValueError(

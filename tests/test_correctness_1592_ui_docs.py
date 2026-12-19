@@ -1,17 +1,14 @@
-"""Issue #1592 correctness cluster WP5: C20, C21, C23, C19, C1.
+"""Issue #1592 correctness cluster WP5: C20, C21, C23, C19.
 
 * C20 — provider deactivation checkbox state must be read at save time.
 * C21 — remote-access confirmation must be derived from current modal values.
 * C23 — replay pause/resume must keep a consistent absolute time base.
 * C19 — translate_docs.py writes atomically and exits non-zero on failures.
-* C1  — scratch/modify_sync.py uses maxsplit=1 and confines deletes to the
-  project root.
 """
 from __future__ import annotations
 
 import importlib.util
 import re
-import subprocess
 import sys
 import types
 from pathlib import Path
@@ -20,7 +17,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 ADMIN_UI = REPO_ROOT / "docs" / "ui" / "admin-ui.html"
 LIVE_DASHBOARD = REPO_ROOT / "docs" / "ui" / "live-dashboard.html"
 TRANSLATE_DOCS = REPO_ROOT / "scripts" / "translate_docs.py"
-MODIFY_SYNC = REPO_ROOT / "scratch" / "modify_sync.py"
 
 
 def _slice(text: str, start: str, end: str) -> str:
@@ -150,57 +146,3 @@ def test_c19_uses_atomic_temp_replace(tmp_path, monkeypatch):
     assert "os.replace(" in src
     assert "tempfile.mkstemp(" in src
     assert doc.read_text(encoding="utf-8") == "Hi"
-
-
-# ---------------------------------------------------------------------------
-# C1 — scratch/modify_sync.py maxsplit + containment guard
-# ---------------------------------------------------------------------------
-
-
-def _search_str_from_script() -> str:
-    src = MODIFY_SYNC.read_text(encoding="utf-8")
-    m = re.search(r'search_str = "(.*?)"\n', src, re.DOTALL)
-    assert m, "search_str literal not found"
-    return bytes(m.group(1), "utf-8").decode("unicode_escape")
-
-
-def test_c1_preserves_content_after_second_occurrence(tmp_path):
-    search_str = _search_str_from_script()
-    scripts = tmp_path / "scripts"
-    scripts.mkdir()
-    original = (
-        "HEAD\n"
-        + search_str
-        + "\nMIDDLE\n"
-        + search_str
-        + "\nTAIL_MARKER_1592\n"
-    )
-    sync_py = scripts / "sync.py"
-    sync_py.write_text(original, encoding="utf-8")
-
-    proc = subprocess.run(
-        [sys.executable, str(MODIFY_SYNC)],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert "Injected cleanup logic." in proc.stdout
-    written = sync_py.read_text(encoding="utf-8")
-    assert "TAIL_MARKER_1592" in written
-    assert written.count(search_str) == 2
-    assert written.startswith("HEAD\n")
-    assert "MIDDLE\n" in written
-
-
-def test_c1_uses_maxsplit_and_root_containment_guards():
-    src = MODIFY_SYNC.read_text(encoding="utf-8")
-    assert "content.split(search_str, 1)" in src
-    assert src.count("is_relative_to") >= 2
-    assert src.count("resolve()") >= 3  # project_root + agents_dir + context_file
-    rmtree_idx = src.index("shutil.rmtree(agents_dir)")
-    unlink_idx = src.index("context_file.unlink()")
-    assert "is_relative_to" in src[:rmtree_idx]
-    assert "is_relative_to" in src[:unlink_idx]
-    assert src[:unlink_idx].count("is_relative_to") >= 2

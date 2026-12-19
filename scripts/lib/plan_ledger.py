@@ -20,7 +20,7 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Optional
 
 from .approval import (
     DEFAULT_MODE,
@@ -59,9 +59,9 @@ class LedgerWriteResult:
     plan_path: str
     ok: bool
     reason: Optional[str]
-    tasks_updated: Tuple[str, ...]
+    tasks_updated: tuple[str, ...]
     checkboxes_toggled: int
-    unmatched: Tuple[str, ...]
+    unmatched: tuple[str, ...]
     status: Optional[str]
     dry_run: bool
 
@@ -376,7 +376,14 @@ def handle_update_plan_ledger(ctx) -> None:
         sys.exit(1)
     plan_path = plan_path.resolve()
 
-    updates = {normalize_task_id(task): not reopen for task in task_ids}
+    updates: dict[str, bool] = {}
+    for task in task_ids:
+        task_id = normalize_task_id(task)
+        if task_id in updates:
+            print(f"  !  duplicate task id after normalization: {task_id}",
+                  file=sys.stderr)
+            sys.exit(1)
+        updates[task_id] = not reopen
     if log is not None:
         log.note(MODE, f"{plan_path} tasks={sorted(updates)} status={status} "
                        f"approved_by={approved_by} approval_mode={approval_mode}")

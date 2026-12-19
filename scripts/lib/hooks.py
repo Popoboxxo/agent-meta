@@ -302,26 +302,36 @@ _COMMAND_ANCHOR_VAR = r"\$\{[A-Za-z_][A-Za-z0-9_]*\}"
 #: clean replace rather than a duplicate registration (issues #851, #1420).
 _COMMAND_SHAPES = (
     # quoted env value + quoted anchor, rest unquoted (current writer output)
-    rf'AM_PROJECT_DIR="(?P<a1>{_COMMAND_ANCHOR_VAR})"\s+(?:exec\s+)?'
-    rf'bash\s+"(?P=a1)"/{{dir}}/(?P<f1>{{fname}})',
+    (
+        rf'AM_PROJECT_DIR="(?P<a1>{_COMMAND_ANCHOR_VAR})"\s+(?:exec\s+)?'
+        rf'bash\s+"(?P=a1)"/{{dir}}/(?P<f1>{{fname}})'
+    ),
     # quoted env value + whole path quoted
-    rf'AM_PROJECT_DIR="(?P<a2>{_COMMAND_ANCHOR_VAR})"\s+(?:exec\s+)?'
-    rf'bash\s+"(?P=a2)/{{dir}}/(?P<f2>{{fname}})"',
+    (
+        rf'AM_PROJECT_DIR="(?P<a2>{_COMMAND_ANCHOR_VAR})"\s+(?:exec\s+)?'
+        rf'bash\s+"(?P=a2)/{{dir}}/(?P<f2>{{fname}})"'
+    ),
     # unquoted env-prefixed form (pre-#1420 writer output)
-    rf'AM_PROJECT_DIR=(?P<a3>{_COMMAND_ANCHOR_VAR})\s+(?:exec\s+)?'
-    rf'bash\s+(?P=a3)/{{dir}}/(?P<f3>{{fname}})',
+    (
+        rf'AM_PROJECT_DIR=(?P<a3>{_COMMAND_ANCHOR_VAR})\s+(?:exec\s+)?'
+        rf'bash\s+(?P=a3)/{{dir}}/(?P<f3>{{fname}})'
+    ),
     # old anchored form and legacy cwd-relative form
     rf'(?:exec\s+)?bash\s+(?:{_COMMAND_ANCHOR_VAR}/)?{{dir}}/(?P<f4>{{fname}})',
     # adapter forms (protocol writers that route through an adapter script,
     # issue #1430 PR C): the adapter takes exactly one argument, the deployed
     # hook filename, so the captured target is the managed identity.
     # quoted anchor:
-    rf'AM_PROJECT_DIR="(?P<a5>{_COMMAND_ANCHOR_VAR})"\s+(?:exec\s+)?'
-    rf'bash\s+"(?P=a5)"/{{dir}}/[A-Za-z0-9._-]+-adapter\.sh\s+(?P<f5>{{fname}})',
+    (
+        rf'AM_PROJECT_DIR="(?P<a5>{_COMMAND_ANCHOR_VAR})"\s+(?:exec\s+)?'
+        rf'bash\s+"(?P=a5)"/{{dir}}/[A-Za-z0-9._-]+-adapter\.sh\s+(?P<f5>{{fname}})'
+    ),
     # unquoted anchor, or cwd-relative when the anchor prefix is absent; the
     # conditional keeps the env prefix and the path anchor consistent.
-    rf'(?:AM_PROJECT_DIR=(?P<a6>{_COMMAND_ANCHOR_VAR})\s+)?(?:exec\s+)?'
-    rf'bash\s+(?(a6)(?P=a6)/){{dir}}/[A-Za-z0-9._-]+-adapter\.sh\s+(?P<f6>{{fname}})',
+    (
+        rf'(?:AM_PROJECT_DIR=(?P<a6>{_COMMAND_ANCHOR_VAR})\s+)?(?:exec\s+)?'
+        rf'bash\s+(?(a6)(?P=a6)/){{dir}}/[A-Za-z0-9._-]+-adapter\.sh\s+(?P<f6>{{fname}})'
+    ),
 )
 _HOOK_FILENAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]*\.sh"
 
@@ -1665,6 +1675,10 @@ def sync_hooks(
 
     # Final verification: check all registered hook files exist on disk
     if not dry_run:
+        # Name the artifact the entries were actually registered in: a
+        # hooks.json-protocol provider must not be told to look at
+        # settings.json (ID 130).
+        registration_artifact_rel = pc.get("hooks_config_file") or settings_file_rel
         for entry in active_entries:
             # "file" is the deployed filename for every registration; the
             # command parser stays as a fallback for direct writer callers.
@@ -1675,7 +1689,7 @@ def sync_hooks(
             hook_file = project_root / hooks_dir_rel / filename
             if not hook_file.exists():
                 log.warning(
-                    f"Hook '{entry['name']}' is registered in {settings_file_rel} "
+                    f"Hook '{entry['name']}' is registered in {registration_artifact_rel} "
                     f"but {hooks_dir_rel}/{hook_file.name} does not exist — "
                     f"the hook will fail at runtime. "
                     f"Re-run sync.py to deploy the missing hook file."

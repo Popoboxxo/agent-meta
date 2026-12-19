@@ -151,7 +151,6 @@ def check_hook_enablement_consistency(
     seen_dirs: set[Path] = set()
     for provider_name, pc in provider_config.items():
         hooks_dir_rel = pc.get("hooks_dir", CLAUDE_HOOKS_DIR)
-        settings_file_rel = pc.get("settings_file", ".claude/settings.json")
         target_dir = project_root / hooks_dir_rel
         if target_dir in seen_dirs or not target_dir.is_dir():
             continue
@@ -275,8 +274,7 @@ def _registered_hook_stems(
     if protocol == GEMINI_CLI_HOOK_PROTOCOL:
         # The Gemini CLI reader is defensive end-to-end: malformed settings are
         # the writer's error path (IC-5), never a --validate crash -- including
-        # nested shapes like {"hooks": {"BeforeTool": [{"hooks": 3}]}}. The
-        # Claude branch keeps its historical behavior (not changed by PR B).
+        # nested shapes like {"hooks": {"BeforeTool": [{"hooks": 3}]}}.
         if not isinstance(hooks_block, dict):
             return set()
         try:
@@ -291,16 +289,24 @@ def _stems_from_event_entries(event_entries_by_event: Mapping, hooks_dir_rel: st
 
     Shared by the Claude and Gemini CLI settings protocols: both nest
     ``{"<event>": [{"hooks": [{"command": ...}]}]}`` -- only the event
-    vocabulary differs, and the command parser is vocabulary-free.
+    vocabulary differs, and the command parser is vocabulary-free. Every
+    level is shape-checked: a malformed ``hooks`` block (non-mapping events,
+    non-list entries, non-list ``hooks``) yields no stems instead of a
+    ``--validate`` crash.
     """
     stems: set[str] = set()
+    if not isinstance(event_entries_by_event, Mapping):
+        return stems
     for event_entries in event_entries_by_event.values():
         if not isinstance(event_entries, list):
             continue
         for entry in event_entries:
             if not isinstance(entry, dict):
                 continue
-            for h in entry.get("hooks", []):
+            hooks = entry.get("hooks")
+            if not isinstance(hooks, list):
+                continue
+            for h in hooks:
                 if not isinstance(h, dict):
                     continue
                 filename = parse_hook_handler(h, hooks_dir_rel)

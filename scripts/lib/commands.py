@@ -105,7 +105,12 @@ def _add_frontmatter_field(content: str, field: str, value: str) -> str:
     if not fm_block:
         return content
     inner = fm_block[3:-4]  # strip surrounding '---'/'\n---' fences
-    if field in inner:
+    keys = {
+        line.split(":", 1)[0].strip()
+        for line in inner.splitlines()
+        if ":" in line
+    }
+    if field in keys:
         return content
     insertion = f"\n{field}: {value}"
     return "---" + inner + insertion + "\n---" + body

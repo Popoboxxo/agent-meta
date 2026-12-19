@@ -78,9 +78,12 @@ def _root_from_argv(argv: list[str]) -> str | None:
     return None
 
 
-def write_event_safe(event: dict):
-    """Writes an event through the shared writer (fail-open, never raises)."""
-    append_event(PROJECT_ROOT, event)
+def write_event_safe(event: dict) -> bool:
+    """Writes an event through the shared writer (fail-open, never raises).
+
+    Returns True iff the event line was actually written.
+    """
+    return append_event(PROJECT_ROOT, event)
 
 
 def _build_event_from_args(args: argparse.Namespace) -> dict:
@@ -344,15 +347,19 @@ def _handle_tools_call(request_id, params):
 
     try:
         event = _build_event_from_params(arguments)
-        write_event_safe(event)
+        written = write_event_safe(event)
+        outcome = (
+            {"success": True, "event": event} if written
+            else {"success": False, "error": "event could not be written", "event": event}
+        )
         result = {
             "content": [
                 {
                     "type": "text",
-                    "text": json.dumps({"success": True, "event": event}, ensure_ascii=False),
+                    "text": json.dumps(outcome, ensure_ascii=False),
                 }
             ],
-            "isError": False,
+            "isError": not written,
         }
         return _make_response(request_id, result=result)
     except Exception as e:  # noqa: BLE001
@@ -583,22 +590,24 @@ class _MCPSSERequestHandler(http.server.BaseHTTPRequestHandler):
             self.send_error(400, "Invalid JSON")
             return
 
+        method = msg.get("method")
+        request_id = msg.get("id")
+        params_in = msg.get("params", {})
+
+        if method == "notifications/initialized":
+            # Notification: exactly one response, no JSON-RPC reply.
+            self.send_response(200)
+            self.end_headers()
+            return
+
         self.send_response(202)
         cors_origin = self._cors_origin()
         if cors_origin is not None:
             self.send_header("Access-Control-Allow-Origin", cors_origin)
         self.end_headers()
 
-        method = msg.get("method")
-        request_id = msg.get("id")
-        params_in = msg.get("params", {})
-
         if method == "initialize":
             response = _handle_initialize(request_id, params_in)
-        elif method == "notifications/initialized":
-            self.send_response(200)
-            self.end_headers()
-            return  # Notification — no response
         elif method == "tools/list":
             response = _handle_tools_list(request_id, params_in)
         elif method == "tools/call":

@@ -1,7 +1,10 @@
 """Abstract base class for SE export adapters."""
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class SEAdapter(ABC):
@@ -127,6 +130,12 @@ class SEAdapter(ABC):
             comp_desc = component.get("description", "")
             parent_sub_id: str | None = component.get("refines")
             parent_ext_id = id_map.get(parent_sub_id) if parent_sub_id else l1_ext_id
+            if parent_sub_id and parent_ext_id is None:
+                _LOGGER.warning(
+                    "se-export: component %s refines unknown subsystem %s — "
+                    "the hierarchy link is dropped, the requirement is "
+                    "attached to no parent", comp_id, parent_sub_id,
+                )
             comp_ext_id = self.create_requirement(
                 req_id=comp_id,
                 title=f"[L3] {comp_id}",

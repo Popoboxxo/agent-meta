@@ -374,10 +374,18 @@ def generate_mcp_artifacts(
     # rule file — deactivating the last server must not orphan its rule file.
     active_servers = resolve_active_mcp_servers(config, agent_meta_root, project_root, registry=registry)
 
+    # Resolve each active server once: the two rule-generation loops below must
+    # not repeat the same "not in registry" warning for the same server.
+    active_server_defs: list[tuple[str, dict]] = []
     for server_name in active_servers:
         server_def = registry.get(server_name)
-        if server_def:
-            _warn_undefined_connection_vars(server_name, server_def, log)
+        if not server_def:
+            log.warning(f"mcp: server '{server_name}' not in registry — skipping rule generation")
+            continue
+        active_server_defs.append((server_name, server_def))
+
+    for server_name, server_def in active_server_defs:
+        _warn_undefined_connection_vars(server_name, server_def, log)
 
     pc = provider_config.get(provider, {})
     rule_options = resolve_rules(config, agent_meta_root)
@@ -385,7 +393,7 @@ def generate_mcp_artifacts(
     skill_metadata, skill_disable_model_invocation = skill_discovery_fields(
         agent_meta_root, config, provider, log,
     )
-    supports_skill_channel = provider_supports_skill_channel(provider, pc)
+    supports_skill_channel = provider_supports_skill_channel(pc)
     skills_dir_rel = pc.get("skills_dir")
     skills_target_dir = (
         (project_root / skills_dir_rel) if (skills_dir_rel and supports_skill_channel) else None
@@ -432,12 +440,7 @@ def generate_mcp_artifacts(
         )
         now_managed: set[str] = set()
 
-        for server_name in active_servers:
-            server_def = registry.get(server_name)
-            if not server_def:
-                log.warning(f"mcp: server '{server_name}' not in registry — skipping rule generation")
-                continue
-
+        for server_name, server_def in active_server_defs:
             rule_stem = f"{MCP_RULE_PREFIX}{server_name}"
             opts = rule_options.get(rule_stem, {})
             content = _generate_rule_content(server_name, server_def)
@@ -476,11 +479,7 @@ def generate_mcp_artifacts(
     # has_rules:false providers into their skills_dir (FULL variant — the
     # files are lazy-loaded, compaction is an embed-only concern).
     if embedded_rules_channel_dir is not None:
-        for server_name in active_servers:
-            server_def = registry.get(server_name)
-            if not server_def:
-                log.warning(f"mcp: server '{server_name}' not in registry — skipping rule generation")
-                continue
+        for server_name, server_def in active_server_defs:
             rule_stem = f"{MCP_RULE_PREFIX}{server_name}"
             opts = rule_options.get(rule_stem, {})
             if provider_opts_skip(opts, provider):

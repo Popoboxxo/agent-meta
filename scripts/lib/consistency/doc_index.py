@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Mapping, Sequence
 
 from ..io import load_yaml_file
-from .artifact_locations import _matches_any
+from .artifact_locations import matches_any
 from .report import Finding, Severity
 
 # ---------------------------------------------------------------------------
@@ -214,7 +214,7 @@ def check_doc_index(
     Read-only, never raises. ``index_path`` is the central index (relative
     paths resolve against *project_root*); ``policy=None`` uses
     :data:`INDEX_POLICY`. Paths matching ``legacy_patterns`` are skipped with
-    the same matching as ``artifact_locations._matches_any``.
+    the same matching as ``artifact_locations.matches_any``.
     """
     root = Path(project_root)
     docs = root / "docs"
@@ -397,7 +397,7 @@ def _check_root_files(
     pages = [
         p for p in sorted(docs.glob("*.md"))
         if p.name.lower() != "index.md"
-        and not _matches_any(_rel(p, root), patterns)
+        and not matches_any(_rel(p, root), patterns)
         and not _is_generated_page(p)
     ]
     if not pages or ROOT_FILES_POLICY == "exempt":
@@ -611,7 +611,7 @@ def _policy_pages(directory: Path, root: Path, patterns: Sequence[str]) -> list[
     for page in sorted(directory.rglob("*.md")):
         if page.name.lower() == "index.md":
             continue
-        if _matches_any(_rel(page, root), patterns):
+        if matches_any(_rel(page, root), patterns):
             continue
         pages.append(page)
     return pages

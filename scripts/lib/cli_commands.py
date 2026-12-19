@@ -20,6 +20,7 @@ lazy imports inside function bodies preserved as-is).
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -133,7 +134,9 @@ def resolve_test_repo_path(config: dict, project_root: Path, log: SyncLog) -> Pa
     Returns the resolved absolute path, or None if not available.
     """
     # 1. Environment variable override
-    env_var_name = config.get("test-repo", {}).get("env-var", "AGENT_META_TEST_REPO")
+    test_cfg = config.get("test-repo")
+    test_cfg = test_cfg if isinstance(test_cfg, dict) else {}
+    env_var_name = test_cfg.get("env-var", "AGENT_META_TEST_REPO")
     env_path = os.environ.get(env_var_name)
     if env_path:
         resolved = Path(env_path).resolve()
@@ -141,7 +144,6 @@ def resolve_test_repo_path(config: dict, project_root: Path, log: SyncLog) -> Pa
         return resolved
 
     # 2. Config path (relative or absolute)
-    test_cfg = config.get("test-repo", {})
     if not test_cfg:
         log.note("test-repo", "not configured in project.yaml")
         return None
@@ -332,7 +334,8 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
     active_set = compute_active_set(sync_config, agent_meta_root, test_repo_path, warn_sink=[])
     test_variables, _pre_warnings = build_variables(
         sync_config, agent_meta_root, test_repo_path, active_set=active_set)
-    # Override AGENT_META_REPO to point to test repo for validation context
+    # Name the test project in the generated context (the comment used to
+    # claim an AGENT_META_REPO override; the code only sets PROJECT_NAME).
     test_variables["PROJECT_NAME"] = test_variables.get("PROJECT_NAME", "agent-meta-test")
 
     provider_config = load_providers_config(agent_meta_root, config)
@@ -591,9 +594,20 @@ def _iter_added_lines(diff_text: str):
             continue
         if raw.startswith("@@"):
             match = _HUNK_HEADER_RE.match(raw)
-            new_lineno = int(match.group(1)) if match else 0
+            if match:
+                new_lineno = int(match.group(1))
+            else:
+                # Never attribute added lines to line 0: an unparsable header
+                # means the hunk cannot be located, so report it and skip it.
+                print(
+                    f"  !  secret-scan: unparsable hunk header {raw!r} — skipping hunk",
+                    file=sys.stderr,
+                )
+                new_lineno = None
             continue
         if raw.startswith("+") and current_path is not None:
+            if new_lineno is None:
+                continue
             yield current_path, new_lineno, raw[1:]
             new_lineno += 1
 
@@ -691,13 +705,22 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
             print(f"  !  admin-server.py not found at {admin_script}", file=sys.stderr)
             sys.exit(1)
         print(f"  i  Starting Admin UI server (admin-only mode) on port {args.admin_port}…")
-        subprocess.run(
-            [sys.executable, str(admin_script),
-             "--port", str(args.admin_port),
-             "--root", str(agent_meta_root)],
-            check=False,
-            env=_admin_tmp_env_or_exit(agent_meta_root),
-        )
+        try:
+            completed = subprocess.run(
+                [sys.executable, str(admin_script),
+                 "--port", str(args.admin_port),
+                 "--root", str(agent_meta_root)],
+                check=False,
+                env=_admin_tmp_env_or_exit(agent_meta_root),
+            )
+        except OSError as exc:
+            print(f"  !  Admin UI server could not be started: {exc}", file=sys.stderr)
+            sys.exit(1)
+        if completed.returncode != 0:
+            print(
+                f"  !  Admin UI server exited with code {completed.returncode}",
+                file=sys.stderr,
+            )
         return None
 
     if args.dry_run:
@@ -767,7 +790,7 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
         project_root = config_resolved.parent.parent
     else:
         project_root = config_resolved.parent
-    config_path = Path(args.config).resolve()
+    config_path = config_resolved
 
     # Harness write-isolation guard (issue #547): when a harness is active
     # (--harness flag or AGENT_META_HARNESS env), sync may only write inside
@@ -1559,8 +1582,7 @@ def _handle_deactivation_status(ctx: _SyncContext) -> None:
     ctx.read_only = True
     provider_config = load_providers_config(agent_meta_root)
     status = get_deactivation_status(project_root, config, provider_config)
-    import json as _json
-    print(_json.dumps(status, indent=2, ensure_ascii=False))
+    print(json.dumps(status, indent=2, ensure_ascii=False))
 
     ctx.config = config
     ctx.mode = mode
@@ -1615,8 +1637,7 @@ def _handle_deactivate_providers(ctx: _SyncContext) -> None:
     # Full regeneration so every active provider's artifact set converges to a
     # fresh sync result; the deactivated provider stays removed (issue #805).
     _regenerate_active_providers(ctx)
-    import json as _json
-    print(_json.dumps(results, indent=2, ensure_ascii=False))
+    print(json.dumps(results, indent=2, ensure_ascii=False))
 
     ctx.mode = mode
 
@@ -1648,8 +1669,7 @@ def _handle_activate_providers(ctx: _SyncContext) -> None:
     # Full regeneration after the restore so generated artifacts cannot
     # silently diverge from a fresh sync result (issue #805).
     _regenerate_active_providers(ctx)
-    import json as _json
-    print(_json.dumps(results, indent=2, ensure_ascii=False))
+    print(json.dumps(results, indent=2, ensure_ascii=False))
 
     ctx.mode = mode
 
@@ -1672,8 +1692,7 @@ def _handle_backup(ctx: _SyncContext) -> None:
         dry_run=args.dry_run,
         source_version=source_version,
     )
-    import json as _json
-    print(_json.dumps(result, indent=2, ensure_ascii=False))
+    print(json.dumps(result, indent=2, ensure_ascii=False))
 
     ctx.config = config
     ctx.mode = mode
@@ -1695,8 +1714,7 @@ def _handle_restore(ctx: _SyncContext) -> None:
         force=args.force,
         dry_run=args.dry_run,
     )
-    import json as _json
-    print(_json.dumps(result, indent=2, ensure_ascii=False))
+    print(json.dumps(result, indent=2, ensure_ascii=False))
 
     ctx.config = config
     ctx.mode = mode
@@ -1718,8 +1736,7 @@ def _handle_list_backups(ctx: _SyncContext) -> None:
     mode = "list-backups"
     provider_config = load_providers_config(agent_meta_root)
     result = list_backups(project_root, config, provider_config)
-    import json as _json
-    print(_json.dumps(result, indent=2, ensure_ascii=False))
+    print(json.dumps(result, indent=2, ensure_ascii=False))
 
     ctx.config = config
     ctx.mode = mode
@@ -1734,8 +1751,7 @@ def _handle_delete_backup(ctx: _SyncContext) -> None:
 
     mode = "delete-backup"
     result = delete_backup(project_root, args.delete_backup, config, log, args.dry_run)
-    import json as _json
-    print(_json.dumps(result, indent=2, ensure_ascii=False))
+    print(json.dumps(result, indent=2, ensure_ascii=False))
 
     ctx.config = config
     ctx.mode = mode
@@ -1750,8 +1766,7 @@ def _handle_prune_backups(ctx: _SyncContext) -> None:
 
     mode = "prune-backups"
     result = prune_backups(project_root, config, log, args.dry_run)
-    import json as _json
-    print(_json.dumps(result, indent=2, ensure_ascii=False))
+    print(json.dumps(result, indent=2, ensure_ascii=False))
 
     ctx.config = config
     ctx.mode = mode
@@ -1766,7 +1781,6 @@ def _handle_status_artifacts(ctx: _SyncContext) -> None:
     exit 2 when any class is unresolvable — then stderr carries ``key: reason``
     and stdout stays empty in JSON mode (no partial/default report).
     """
-    import json
 
     from lib.artifact_locations import ArtifactLocationsError
     from lib.artifact_status import build_report, render_table
@@ -1928,7 +1942,6 @@ def _handle_apply_config_patch(ctx: _SyncContext) -> None:
     written), 1 when anything was rejected or a global check failed (nothing
     written), 2 on usage/sink/render errors.
     """
-    import json
     from dataclasses import asdict
 
     from lib.meta_optimizer import apply_config_patch, apply_summary
@@ -2084,7 +2097,6 @@ def _handle_doctor(ctx: _SyncContext) -> None:
     ``--strict`` rule can fail on a runtime skip. Without ``--strict`` it never
     changes the exit code, and the exit matrix itself is unchanged (Q1).
     """
-    import json
 
     from lib.doctor import print_doctor_json, report_to_dict, run_doctor
     from lib.repo_containment import TmpSinkError
@@ -2479,6 +2491,25 @@ def _handle_validate_config_only(ctx: _SyncContext) -> None:
     _handle_validate(ctx, source_checks=False)
 
 
+def _resolve_issue_conventions_or_skip(
+    config: dict, agent_meta_root: Path, log: SyncLog, warning: str,
+):
+    """Resolved issue conventions for a stage, or None when disabled/unusable.
+
+    Shared gate of stage 12a and 12a2 (enabled check + fail-soft resolve).
+    """
+    section = config.get("issue-conventions")
+    section = section if isinstance(section, dict) else {}
+    if section.get("enabled", True) is False:
+        return None
+    from lib.issue_conventions import IssueConfigError, resolve_issue_conventions
+    try:
+        return resolve_issue_conventions(config, agent_meta_root)
+    except IssueConfigError as exc:
+        log.warn(f"{warning}: {exc}")
+        return None
+
+
 def _sync_issue_labels_doc(
     agent_meta_root: Path, project_root: Path, config: dict, dry_run: bool,
     log: SyncLog,
@@ -2491,25 +2522,19 @@ def _sync_issue_labels_doc(
     runs after this writer in the same sync. Fail-soft: a resolve error is a
     warning, never an aborted sync.
     """
-    section = config.get("issue-conventions")
-    section = section if isinstance(section, dict) else {}
-    if section.get("enabled", True) is False:
+    resolved = _resolve_issue_conventions_or_skip(
+        config, agent_meta_root, log, "issue-labels: skipped the generated doc")
+    if resolved is None:
         return
-    from lib.issue_conventions import (
-        IssueConfigError, resolve_issue_conventions, write_issue_labels_doc,
-    )
+    from lib.issue_conventions import write_issue_labels_doc
     project_section = config.get("project")
     project_name = (
         str(project_section.get("name") or "")
         if isinstance(project_section, dict) else ""
     )
-    try:
-        resolved = resolve_issue_conventions(config, agent_meta_root)
-        write_issue_labels_doc(
-            project_root, resolved, dry_run=dry_run, force=False, log=log,
-            project_name=project_name)
-    except IssueConfigError as exc:
-        log.warn(f"issue-labels: skipped the generated doc: {exc}")
+    write_issue_labels_doc(
+        project_root, resolved, dry_run=dry_run, force=False, log=log,
+        project_name=project_name)
 
 
 def _sync_issue_templates(
@@ -2525,21 +2550,16 @@ def _sync_issue_templates(
     completely. ``force`` comes from the resolved ``templates`` config.
     Fail-soft: a resolve error is a warning, never an aborted sync.
     """
-    section = config.get("issue-conventions")
-    section = section if isinstance(section, dict) else {}
-    if section.get("enabled", True) is False:
+    resolved = _resolve_issue_conventions_or_skip(
+        config, agent_meta_root, log,
+        "issue-templates: skipped the tracker templates")
+    if resolved is None:
         return
-    from lib.issue_conventions import (
-        IssueConfigError, resolve_issue_conventions, write_issue_templates,
-    )
-    try:
-        resolved = resolve_issue_conventions(config, agent_meta_root)
-        write_issue_templates(
-            project_root, resolved,
-            agent_meta_root=agent_meta_root, config=config, dry_run=dry_run,
-            force=bool((resolved.templates or {}).get("force", False)), log=log)
-    except IssueConfigError as exc:
-        log.warn(f"issue-templates: skipped the tracker templates: {exc}")
+    from lib.issue_conventions import write_issue_templates
+    write_issue_templates(
+        project_root, resolved,
+        agent_meta_root=agent_meta_root, config=config, dry_run=dry_run,
+        force=bool((resolved.templates or {}).get("force", False)), log=log)
 
 
 def _sync_pr_templates(

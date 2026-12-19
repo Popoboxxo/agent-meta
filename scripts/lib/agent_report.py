@@ -158,7 +158,7 @@ def session_sum(
         total["bytes"] += int(stat["bytes"])
         total["lines"] += int(stat["lines"])
         total["tokens_approx"] += int(
-            stat.get("tokens_approx", int(stat["bytes"]) // 4))
+            stat.get("tokens_approx", int(stat["bytes"]) // BYTES_PER_TOKEN))
     return total
 
 

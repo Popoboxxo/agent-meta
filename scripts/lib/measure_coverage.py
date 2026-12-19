@@ -54,6 +54,7 @@ a quiet zero.
 """
 from __future__ import annotations
 
+import posixpath
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -179,10 +180,8 @@ def rel_posix(root: Path, target: Any) -> Optional[str]:
     """Project-relative POSIX form of *target* (``None`` when outside the root)."""
     path = Path(str(target))
     if not path.is_absolute():
-        posix = path.as_posix()
-        while posix.startswith("./"):
-            posix = posix[2:]
-        return posix or None
+        posix = posixpath.normpath(path.as_posix())
+        return posix if posix not in ("", ".") else None
     try:
         return path.resolve().relative_to(Path(root).resolve()).as_posix()
     except (OSError, ValueError):
@@ -242,14 +241,17 @@ def coverage(
     overlay's paths). No judgement happens here -- the consumer decides, so the
     failure also surfaces when a future producer forgets a rule.
     """
-    from .io import overlay_snapshot  # noqa: PLC0415 - leaf
+    from .io import overlay_snapshot
 
     active = list(active_providers)
     dirs: Set[str] = set()
     for provider in active:
         pc = provider_config.get(provider) or {}
         for dir_rel, _extra, _index in managed_dir_specs(provider, pc):
-            dirs.add(Path(dir_rel).as_posix().rstrip("/"))
+            normalized = Path(dir_rel).as_posix().rstrip("/")
+            if normalized in ("", "."):
+                continue
+            dirs.add(normalized)
     singles = registered_single_files(
         agent_meta_root, project_root, config, provider_config, active)
 

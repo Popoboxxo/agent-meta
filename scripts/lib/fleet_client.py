@@ -35,7 +35,7 @@ import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional, Tuple
+from typing import Any
 from urllib.parse import urlsplit
 
 from . import fleet_protocol
@@ -48,14 +48,14 @@ SYNC_STATUS_FILE: str = ".meta-viz/sync-status.json"  # last-run record (K7, AC-
 #: Fixed ``get-logs`` source allowlist; nothing else is ever tailed (IC-4, K3).
 LOG_SOURCES: Mapping[str, str] = {"sync": "sync.log",
                                   "admin-server": ".meta-viz/admin-server.log"}
-CONFIG_RELATIVE_PATH: Tuple[str, ...] = (".meta-config", "project.yaml")
+CONFIG_RELATIVE_PATH: tuple[str, ...] = (".meta-config", "project.yaml")
 DEFAULT_HEARTBEAT_INTERVAL, MIN_HEARTBEAT_INTERVAL, MAX_HEARTBEAT_INTERVAL = 30, 10, 300
 MAX_FINGERPRINTS: int = 2
 REQUEST_TIMEOUT: float = 35.0
 POLL_WAIT: int = 25
 BACKOFF_MIN, BACKOFF_MAX = 5.0, 300.0  # 5 s → 300 s (IC-4)
 BACKOFF_FACTOR, BACKOFF_JITTER = 2.0, 0.2
-REVOKED_CODES: Tuple[str, ...] = ("instance_revoked", "enroll_expired")
+REVOKED_CODES: tuple[str, ...] = ("instance_revoked", "enroll_expired")
 #: IC-4/IC-7 limits: tail window, per-line cut, line bounds, ack-result caps.
 MAX_TAIL_BYTES, MAX_LOG_LINE = 64 * 1024, 2000
 DEFAULT_LOG_LINES, MAX_LOG_LINES = 100, 200
@@ -92,11 +92,11 @@ WRITE_ACCEPT_SLICE: float = 0.5
 MAX_WRITE_ERROR_MESSAGE: int = 500
 #: ``put-config`` allowlist (O-F3-Default) and the never-writable sections
 #: (AC-41); the blocklist wins over any allowlist, even an extended one.
-REMOTE_WRITE_ALLOWLIST: Tuple[str, ...] = (
+REMOTE_WRITE_ALLOWLIST: tuple[str, ...] = (
     "dod-preset", "rules-preset", "conventions-preset", "tier-preset", "speech-mode",
     "max-parallel-agents", "ai-providers", "platforms", "roles", "model-overrides",
     "model-catalog-hotload")
-REMOTE_NEVER_WRITABLE: Tuple[str, ...] = (
+REMOTE_NEVER_WRITABLE: tuple[str, ...] = (
     "fleet", "admin-ui", "hooks", "repo_containment", "variables", "mcp-servers",
     "mcp-registry", "plugins", "environments", "allow-committed-secrets",
     "provider-isolation", "provider-isolation-exceptions", "auth")
@@ -128,12 +128,12 @@ class FleetSettings:
     host: str
     port: int
     use_tls: bool
-    token_file: Optional[Path]
-    fingerprints: Tuple[str, ...]
+    token_file: Path | None
+    fingerprints: tuple[str, ...]
     allow_remote_write: bool
     heartbeat_interval: int
 
-def load_fleet_settings(root: Path, env_token_present: bool = False) -> Optional[FleetSettings]:
+def load_fleet_settings(root: Path, env_token_present: bool = False) -> FleetSettings | None:
     """Validated settings for ``root``, or ``None`` when the ``fleet`` block is absent,
     not a mapping or not ``enabled: true`` (AC-1); other defects raise.
     ``env_token_present`` only records that the hook popped the variable (IC-5)."""
@@ -171,7 +171,7 @@ def load_fleet_settings(root: Path, env_token_present: bool = False) -> Optional
                          allow_remote_write=raw_block.get("allow-remote-write") is True,
                          heartbeat_interval=heartbeat_interval)
 
-def _parse_url(value: Any) -> Tuple[str, str, int, bool]:
+def _parse_url(value: Any) -> tuple[str, str, int, bool]:
     """Split and validate ``fleet.url``; returns url, host, port, use_tls (IC-1)."""
     raw = value.strip() if isinstance(value, str) else ""
     if not raw: raise FleetConfigError(ERR_INVALID_URL, "fleet.url is required and must be a string")
@@ -188,7 +188,7 @@ def _parse_url(value: Any) -> Tuple[str, str, int, bool]:
     port = _DEFAULT_PORTS[parts.scheme] if port is None else port
     return f"{parts.scheme}://{parts.netloc}", parts.hostname or "", port, parts.scheme == "https"
 
-def _parse_fingerprints(value: Any) -> Tuple[str, ...]:
+def _parse_fingerprints(value: Any) -> tuple[str, ...]:
     """Normalize ``fleet.cert-fingerprint``; malformed input fails closed (A8, AC-3)."""
     if value is None: return ()
     if isinstance(value, (list, tuple)): raw_items = list(value)
@@ -219,7 +219,7 @@ def _parse_interval(value: Any) -> int:
                                f"{MIN_HEARTBEAT_INTERVAL}-{MAX_HEARTBEAT_INTERVAL} seconds, got {value}")
     return value
 
-def _resolve_token_file(value: Any, root: Path) -> Optional[Path]:
+def _resolve_token_file(value: Any, root: Path) -> Path | None:
     """Resolve ``fleet.token-file`` (root-relative, absolute or ``~`` expanded)."""
     if value is None: return None
     if not isinstance(value, str):
@@ -278,19 +278,18 @@ class FleetClient:
     injected write handlers (F2) -- ``fleet-write`` for serialized writes."""
 
     def __init__(self, root: Path, settings: FleetSettings, *,
-                 env_token: Optional[str] = None,
-                 write_handlers: Optional[Mapping[str, WriteHandler]] = None,
-                 audit: Optional[fleet_protocol.AuditLog] = None) -> None:
+                 env_token: str | None = None,
+                 write_handlers: Mapping[str, WriteHandler] | None = None,
+                 audit: fleet_protocol.AuditLog | None = None) -> None:
         self.root, self.settings = Path(root), settings
         self._env_token = env_token or None  # memory only; the hook popped it (IC-5)
         self._write_handlers = dict(write_handlers or {})
         self._audit = audit or fleet_protocol.AuditLog(self.root / AUDIT_FILE, "instance")
         self._stop, self._lock = threading.Event(), threading.Lock()
         self._threads: list[threading.Thread] = []
-        self._token_cache: Optional[Tuple[float, Optional[str]]] = None
-        self._paused_mtime: Optional[float] = None
+        self._token_cache: tuple[float, str | None] | None = None
+        self._paused_mtime: float | None = None
         self._paused_forever = False
-        self._allow_remote_write = settings.allow_remote_write
         self._catalog_warned = False  # one stderr note for a broken catalog
         # F2 write path: one hand-off slot, a bounded in-memory dedupe cache and
         # the command_id -> job map used to signal the ``accepted`` ack (IC-4).
@@ -326,13 +325,13 @@ class FleetClient:
         for thread in threads:
             if thread is not threading.current_thread():
                 thread.join(timeout=1)
-    def _token_mtime(self) -> Optional[float]:
+    def _token_mtime(self) -> float | None:
         if self._env_token or self.settings.token_file is None: return None
         try:
             return self.settings.token_file.stat().st_mtime
         except OSError:
             return None
-    def _token(self) -> Optional[str]:
+    def _token(self) -> str | None:
         """Env token from memory, else the token file re-read on mtime change (A4)."""
         if self._env_token: return self._env_token
         token_file = self.settings.token_file
@@ -346,7 +345,7 @@ class FleetClient:
         if mtime is not None: self._token_cache = (mtime, token)
         return token
     def _request(self, method: str, path: str,
-                 body: Optional[Mapping[str, Any]] = None) -> Tuple[int, Optional[dict]]:
+                 body: Mapping[str, Any] | None = None) -> tuple[int, dict | None]:
         """One pinned connection per request, no keep-alive (IC-4, IC-12)."""
         token = self._token()
         if token is None: raise _Halt("token_missing")
@@ -383,7 +382,7 @@ class FleetClient:
         self._audit.append("pin_mismatch", outcome="denied", detail=f"peer {actual} matches no pin")
         return False
     def _call(self, method: str, path: str,
-              body: Optional[Mapping[str, Any]] = None) -> Optional[dict]:
+              body: Mapping[str, Any] | None = None) -> dict | None:
         """One request with the IC-4 error paths translated into control flow."""
         self._check_pause()
         try:
@@ -490,15 +489,14 @@ class FleetClient:
         if not config: return True  # an unreadable config never revokes a healthy instance
         block = config.get("fleet")
         block = block if isinstance(block, Mapping) else {}
-        self._allow_remote_write = block.get("allow-remote-write") is True
         return block.get("enabled") is True
     def _load_write_allowed(self) -> bool:
         """Authoritative write gate, re-read from ``project.yaml`` per write (IC-14).
 
         Fails closed: a read/parse error, a non-mapping document or a missing
         ``fleet`` block all yield ``False`` (AC-46). Deliberately does NOT use
-        ``_fleet_enabled()`` or ``self._allow_remote_write``: both are cached and
-        the former returns ``True`` for an unreadable config.
+        ``_fleet_enabled()``: it is cached and returns ``True`` for an
+        unreadable config.
         """
         config = _config(self.root)
         if config is None: return False
@@ -707,7 +705,7 @@ def config_file_sha256(path: Path) -> str:
     """SHA-256 (64 lowercase hex) of the raw file bytes on disk (IC-4, IC-15)."""
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
-def read_last_sync(root: Path) -> Optional[dict[str, Any]]:
+def read_last_sync(root: Path) -> dict[str, Any] | None:
     """Last sync from ``sync-status.json``, else ``sync.log`` mtime, else ``None`` (AC-16)."""
     root = Path(root)
     try: data = json.loads((root / SYNC_STATUS_FILE).read_text(encoding="utf-8"))
@@ -739,7 +737,7 @@ def tail_log(root: Path, source: str, lines: int) -> list[str]:
     rows = chunk.decode("utf-8", "replace").splitlines()[-max(1, lines):]
     return [redact_text(row[:MAX_LOG_LINE]) for row in rows]
 
-def _parse_iso(value: Any) -> Optional[str]:
+def _parse_iso(value: Any) -> str | None:
     """Normalize an ISO timestamp to UTC ``YYYY-MM-DDTHH:MM:SSZ`` (AC-16)."""
     if not isinstance(value, str): return None
     try:
@@ -749,7 +747,7 @@ def _parse_iso(value: Any) -> Optional[str]:
     if stamp.tzinfo is None: stamp = stamp.replace(tzinfo=datetime.timezone.utc)
     return stamp.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-def _health(config: Optional[Mapping[str, Any]], last_sync: Any) -> dict[str, Any]:
+def _health(config: Mapping[str, Any] | None, last_sync: Any) -> dict[str, Any]:
     """IC-7 health rule: error > degraded > ok, with short redacted reasons."""
     exit_code = last_sync.get("exit_code") if isinstance(last_sync, Mapping) else None
     reasons = ["project.yaml not loadable"] if config is None else []
@@ -808,7 +806,7 @@ def clear_modelsdev_cache() -> None:
         MODELSDEV_CACHE["fetched_at"] = 0.0
         MODELSDEV_CACHE["failed_at"] = 0.0
 
-def modelsdev_loader(force: bool, *, timeout: float) -> Optional[Mapping[str, Any]]:
+def modelsdev_loader(force: bool, *, timeout: float) -> Mapping[str, Any] | None:
     """models.dev payload for ``provider_catalog``'s ``modelsdev`` adapter (IC-6).
 
     ``force=True`` skips both the 1 h payload cache and the 60 s failure cache
@@ -835,7 +833,7 @@ def modelsdev_loader(force: bool, *, timeout: float) -> Optional[Mapping[str, An
         MODELSDEV_CACHE["failed_at"] = time.monotonic()
         return None
 
-def _fetch_modelsdev(timeout: float) -> Optional[Mapping[str, Any]]:
+def _fetch_modelsdev(timeout: float) -> Mapping[str, Any] | None:
     """One ``GET https://models.dev/api.json``; ``None`` on any failure."""
     request = urllib.request.Request(
         MODELSDEV_API_URL, headers={"User-Agent": MODELSDEV_USER_AGENT,
@@ -888,7 +886,7 @@ def _catalog_row(catalog: Any) -> dict[str, Any]:
     return row
 
 def _ack(command_id: str, status: str, *, result: Any = None,
-         error: Optional[Tuple[str, str]] = None) -> dict[str, Any]:
+         error: tuple[str, str] | None = None) -> dict[str, Any]:
     """Build the ``fleet-ack-v1`` body (IC-7); ``error`` wins over ``result``."""
     body: dict[str, Any] = {"command_id": command_id, "status": status}
     if error is not None: body["error"] = {"code": error[0], "message": error[1]}
@@ -907,7 +905,7 @@ def _path_writable(path: str, allowlist: Sequence[str]) -> bool:
     return any(path == entry or path.startswith(entry + ".") for entry in allowlist)
 
 def validate_put_config_args(args: Any, allowlist: Sequence[str] = REMOTE_WRITE_ALLOWLIST
-                             ) -> Optional[Tuple[str, str]]:
+                             ) -> tuple[str, str] | None:
     """Poll-thread check for ``put-config`` args: form, then paths, then values."""
     bad = "args must be an object with exactly the keys key, base_sha256, ops"
     if not isinstance(args, Mapping) or set(args.keys()) != {"key", "base_sha256", "ops"}:
@@ -975,7 +973,7 @@ def apply_config_ops(current: Mapping[str, Any], ops: Sequence[Mapping[str, Any]
             raise ValueError(f"unsupported op: {op.get('op')}")
     return result
 
-def validate_refresh_models_args(args: Any) -> Optional[Tuple[str, str]]:
+def validate_refresh_models_args(args: Any) -> tuple[str, str] | None:
     """Poll-thread check for ``refresh-models`` args (#1609, IC-6).
 
     Exactly one key: ``provider`` is a framework provider name (``str``, at
@@ -993,7 +991,7 @@ def validate_refresh_models_args(args: Any) -> Optional[Tuple[str, str]]:
         return ("invalid_args", "provider must be 1 to 64 characters")
     return None
 
-def validate_write_args(command_type: str, args: Any) -> Optional[Tuple[str, str]]:
+def validate_write_args(command_type: str, args: Any) -> tuple[str, str] | None:
     """Pure pre-flight check for a write command's args (IC-4, IC-14).
 
     Returns ``None`` when the args are valid, else ``(code, message)`` for a
@@ -1042,7 +1040,7 @@ def _write_failure(command_id: str, code: str, message: str) -> dict[str, Any]:
 _READ_HANDLERS: Mapping[str, Any] = {"get-logs": FleetClient._handle_get_logs,
                                      "get-config": FleetClient._handle_get_config}
 
-def _config(root: Path) -> Optional[Mapping[str, Any]]:
+def _config(root: Path) -> Mapping[str, Any] | None:
     """``project.yaml`` as a mapping, or ``None`` when missing, unreadable or invalid."""
     try: config = load_config(Path(root).joinpath(*CONFIG_RELATIVE_PATH))
     except (SystemExit, Exception): return None
@@ -1063,7 +1061,7 @@ def _write_state(root: Path, reason: str) -> None:
         try: os.unlink(temp)
         except OSError: pass
 
-def _revoked_since(root: Path) -> Optional[float]:
+def _revoked_since(root: Path) -> float | None:
     try: data = json.loads((root / STATE_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError): return None
     since = data.get("since") if isinstance(data, Mapping) else None

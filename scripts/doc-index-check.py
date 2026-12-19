@@ -116,7 +116,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"doc-index: skipped ({skip_reason})")
         return 0
 
-    findings = check_doc_index(root, index_path=index)
+    try:
+        findings = check_doc_index(root, index_path=index)
+    except Exception as exc:  # noqa: BLE001 -- CLI boundary: one error line, no traceback
+        print(f"error: doc-index check failed: {exc}", file=sys.stderr)
+        return 2
 
     if args.json:
         print(json.dumps({

@@ -5,7 +5,9 @@ IC-1): ``^REQ-[A-Z][A-Z0-9]*-\\d{2,3}$`` with ``re.fullmatch``. One uppercase
 area segment without ``-``, 2 or 3 digits.
 
 The check is silent when ``dod.req-traceability`` is off and emits one
-``Severity.ERROR`` finding per malformed occurrence when it is on.
+``Severity.ERROR`` finding per malformed occurrence when it is on. A missing or
+unreadable registry is fail-closed (``req-id.registry-missing`` /
+``req-id.registry-unreadable`` ERROR) while traceability is on.
 
 Run: python3 -m pytest tests/test_req_id_format.py -q
 """
@@ -155,15 +157,24 @@ def _rendered_agent(project: Path, role: str, *, traceability: bool) -> str:
     )
 
 
+def _config(traceability: bool) -> dict:
+    return {"platforms": [], "dod": {"req-traceability": traceability}}
+
+
 def _run(tmp_path: Path, body: str, *, traceability: bool):
-    """Write a synthetic REQUIREMENTS.md and run the check against it."""
+    """Write synthetic registries and run the check against them.
+
+    Both roots get a registry: the framework registry is valid so the
+    fail-closed missing-registry ERROR does not pollute the format assertions.
+    """
     framework = tmp_path / "framework"
-    framework.mkdir(parents=True, exist_ok=True)
+    (framework / "docs").mkdir(parents=True, exist_ok=True)
+    (framework / "docs" / "REQUIREMENTS.md").write_text(
+        "- REQ-COM-01\n", encoding="utf-8")
     project = tmp_path / "project"
     (project / "docs").mkdir(parents=True)
     (project / "docs" / "REQUIREMENTS.md").write_text(body, encoding="utf-8")
-    config = {"platforms": [], "dod": {"req-traceability": traceability}}
-    return check_req_ids(framework, project, config)
+    return check_req_ids(framework, project, _config(traceability))
 
 
 def test_malformed_req_id_fails_when_traceability_on(tmp_path):
@@ -205,6 +216,59 @@ def test_four_digit_rejected(tmp_path):
     assert len(findings) == 1
     assert findings[0].severity is Severity.ERROR
     assert "REQ-COM-1234" in findings[0].message
+
+
+# --- fail-closed registry handling (#1593) -----------------------------------
+
+
+def test_missing_registry_is_error_when_traceability_on(tmp_path):
+    framework = tmp_path / "framework"
+    framework.mkdir()
+    project = tmp_path / "project"
+    (project / "docs").mkdir(parents=True)
+    (project / "docs" / "REQUIREMENTS.md").write_text(
+        "- REQ-CMD-01\n", encoding="utf-8")
+
+    findings = check_req_ids(framework, project, _config(True))
+
+    assert [f.check for f in findings] == ["req-id.registry-missing"]
+    assert findings[0].severity is Severity.ERROR
+    assert findings[0].file == "docs/REQUIREMENTS.md"
+    assert "framework" in findings[0].message
+
+
+def test_unreadable_registry_is_error_when_traceability_on(tmp_path):
+    framework = tmp_path / "framework"
+    (framework / "docs").mkdir(parents=True)
+    (framework / "docs" / "REQUIREMENTS.md").write_text(
+        "- REQ-CMD-01\n", encoding="utf-8")
+    project = tmp_path / "project"
+    (project / "docs").mkdir(parents=True)
+    (project / "docs" / "REQUIREMENTS.md").write_bytes(b"\xff\xfe\x00 not utf-8")
+
+    findings = check_req_ids(framework, project, _config(True))
+
+    assert [f.check for f in findings] == ["req-id.registry-unreadable"]
+    assert findings[0].severity is Severity.ERROR
+    assert "UnicodeDecodeError" in findings[0].message
+
+
+def test_missing_registry_silent_when_traceability_off(tmp_path):
+    framework = tmp_path / "framework"
+    framework.mkdir()
+    project = tmp_path / "project"
+    project.mkdir()
+
+    assert check_req_ids(framework, project, _config(False)) == []
+
+
+def test_registry_findings_deduped_by_resolved_root(tmp_path):
+    root = tmp_path / "same-root"
+    root.mkdir()
+
+    findings = check_req_ids(root, root, _config(True))
+
+    assert [f.check for f in findings] == ["req-id.registry-missing"]
 
 
 # --- Task 21: render gating on DOD_REQ_TRACEABILITY -------------------------

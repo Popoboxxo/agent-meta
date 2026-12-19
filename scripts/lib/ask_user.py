@@ -34,11 +34,12 @@ def normalize(question: dict) -> dict:
     ``allow_free_text=False``, ``recommended=None``. Strings are trimmed.
 
     Raises:
+        TypeError: when ``question`` is not an object.
         ValueError: when the core is invalid (``header`` or ``question``
             missing/empty).
     """
     if not isinstance(question, dict):
-        raise ValueError("question must be an object")
+        raise TypeError("question must be an object")
     header = _trim(question.get("header"))
     text = _trim(question.get("question"))
     if not header or not text:

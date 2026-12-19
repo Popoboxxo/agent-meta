@@ -63,9 +63,11 @@ def derive_plan_id(plan_path: Path, text: Optional[str] = None) -> str:
 def normalize_task_id(raw: str) -> str:
     """Normalize a raw task id.
 
-    ``"3"`` -> ``"task-3"`` and ``"TASK-3"`` -> ``"task-3"``; anything else is
-    returned unchanged. Single implementation shared with the plan parser.
+    ``"3"`` -> ``"task-3"`` and ``"TASK-3"`` -> ``"task-3"``; surrounding
+    whitespace is trimmed and anything else is returned unchanged. Single
+    implementation shared with the plan parser.
     """
+    raw = raw.strip()
     if re.fullmatch(r"[0-9]+", raw):
         return "task-" + raw
     if TASK_ID_RE.fullmatch(raw.lower()):

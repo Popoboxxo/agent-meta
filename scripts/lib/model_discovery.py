@@ -39,11 +39,13 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .io import load_json_file, load_yaml_file
+from .io import load_json_file, load_yaml_file, write_atomic
 from .provider_catalog import (
     CATALOG_HTTP_TIMEOUT,
     CATALOG_TOTAL_BUDGET_SECONDS,
@@ -55,6 +57,13 @@ from .provider_catalog import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _fetch_failed(fetcher: str, exc: Exception) -> list[dict[str, Any]]:
+    """Log one fetcher failure and return the fail-soft empty result."""
+    logger.error(f"{fetcher} failed: {exc}")
+    return []
+
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/models"
 OPENCODE_ZEN_URL = "https://opencode.ai/zen/v1/models"
@@ -328,8 +337,7 @@ def fetch_openrouter_models(
                 "tier": "Standard",  # Fallback if needed by UI
             })
     except Exception as e:  # noqa: BLE001
-        logger.error(f"fetch_openrouter_models failed: {e}")
-        return []
+        return _fetch_failed("fetch_openrouter_models", e)
     return models
 
 
@@ -378,8 +386,7 @@ def fetch_opencode_zen_models(
                 "tier": "Standard",
             })
     except Exception as e:  # noqa: BLE001
-        logger.error(f"fetch_opencode_zen_models failed: {e}")
-        return []
+        return _fetch_failed("fetch_opencode_zen_models", e)
     return models
 
 
@@ -431,8 +438,7 @@ def fetch_opencode_go_models(
                 "tier": "Standard",
             })
     except Exception as e:  # noqa: BLE001
-        logger.error(f"fetch_opencode_go_models failed: {e}")
-        return []
+        return _fetch_failed("fetch_opencode_go_models", e)
     return models
 
 
@@ -459,8 +465,6 @@ def _parse_anthropic_markdown(md_text: str) -> list[dict[str, Any]]:
         List of model dicts in the registry shape. Empty if the input
         contains no parseable model tables (e.g. SPA shell HTML).
     """
-    import re
-
     models: list[dict[str, Any]] = []
     if not md_text or "claude-" not in md_text:
         return models
@@ -480,7 +484,6 @@ def _parse_anthropic_markdown(md_text: str) -> list[dict[str, Any]]:
         if not (id_match and date_match):
             continue
         try:
-            from datetime import datetime
             dt = datetime.strptime(date_match.group(1), "%B %d, %Y")  # noqa: DTZ007
             retirement_dates[id_match.group(1)] = dt.strftime("%Y-%m-%d")
         except ValueError:
@@ -679,7 +682,8 @@ def fetch_anthropic_models(
     source_models = live_models if live_models else list(ANTHROPIC_FALLBACK_MODELS)
     models: list[dict[str, Any]] = []
     for m in source_models:
-        if m["id"] in blacklist_set:
+        model_id = m.get("id")
+        if not model_id or model_id in blacklist_set:
             continue
         models.append(dict(m))
 
@@ -986,8 +990,7 @@ def discover_models(_project_root: str | None = None) -> dict[str, Any]:
 
     registry = {"models": deduped}
     os.makedirs(os.path.dirname(registry_path), exist_ok=True)
-    with open(registry_path, "w", encoding="utf-8") as f:
-        json.dump(registry, f, indent=2)
+    write_atomic(Path(registry_path), json.dumps(registry, indent=2))
 
     _hotload_after_discovery(project_root_path, providers_config, catalogs)
 

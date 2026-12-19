@@ -12,7 +12,11 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .frontmatter import collect_sources, extract_frontmatter_field
+from .frontmatter import (
+    collect_sources,
+    extract_frontmatter_field,
+    load_provider_tools_config,
+)
 from .io import SyncError, _load_yaml_or_json, write_checked
 from .log import SyncLog
 from .providers import load_providers_config, provider_hooks_supported
@@ -76,6 +80,7 @@ def build_agent_hierarchy(agent_meta_root: Path, project_root: Path, config: dic
     overrides, _ = collect_sources(agent_meta_root, platforms)
     agents: dict[str, dict] = {}
     providers = config.get("ai-providers", [])
+    roles_cfg = _load_role_defaults(agent_meta_root)
 
     for role, path in overrides.items():
         if role.startswith("_"):
@@ -86,7 +91,7 @@ def build_agent_hierarchy(agent_meta_root: Path, project_root: Path, config: dic
             continue
 
         description = extract_frontmatter_field(content, "description") or ""
-        tier = _infer_tier(role, config)
+        tier = _infer_tier(role, roles_cfg)
         memory = extract_frontmatter_field(content, "memory") or ""
 
         # Resolve model per provider so the viz shows the actual assigned model
@@ -118,29 +123,49 @@ def build_agent_hierarchy(agent_meta_root: Path, project_root: Path, config: dic
     return agents
 
 
-def _infer_tier(role: str, config: dict) -> str:
-    """Inferiere workflow_tier aus role-defaults.yaml oder Config."""
-    # Versuche role-defaults.yaml zu laden (_load_yaml_or_json is imported at
-    # module top level — the lazy import was vestigial; io does not import
-    # viz, Issue #478 cleanup).
+def _load_role_defaults(agent_meta_root: Path) -> dict:
+    """``role-defaults.yaml::roles`` for *agent_meta_root*; ``{}`` when unreadable."""
+    defaults_path = Path(agent_meta_root) / "config" / "role-defaults.yaml"
+    if not defaults_path.exists():
+        return {}
     try:
-        agent_meta_root = Path(__file__).resolve().parent.parent.parent
-        defaults_path = agent_meta_root / "config" / "role-defaults.yaml"
-        if defaults_path.exists():
-            data, _ = _load_yaml_or_json(defaults_path)
-            roles = data.get("roles", {})
-            role_cfg = roles.get(role, {})
-            return role_cfg.get("workflow_tier", "optional")
+        data, _ = _load_yaml_or_json(defaults_path)
     except (OSError, SyncError) as e:
         # role-defaults.yaml is a soft hint source for the mindmap only — a
         # missing/unreadable file (OSError) or malformed YAML (SyncError, see
-        # io.py::_load_yaml_or_json) just falls back to the generic tier below
-        # rather than breaking visualization generation.
-        _logger.debug("workflow_tier inference failed for role=%s: %s: %s", role, type(e).__name__, e)
+        # io.py::_load_yaml_or_json) just falls back to the generic tier.
+        _logger.debug("role-defaults load failed: %s: %s", type(e).__name__, e)
+        return {}
+    roles = data.get("roles", {}) if isinstance(data, dict) else {}
+    return roles if isinstance(roles, dict) else {}
+
+
+def _infer_tier(role: str, roles_cfg: dict) -> str:
+    """Inferiere workflow_tier aus den bereits geladenen role-defaults.
+
+    Ohne geladene Konfiguration (leeres ``roles_cfg``) wird
+    ``config/role-defaults.yaml`` nachgeladen; unerwartete Fehler propagieren.
+    """
+    role_cfg = roles_cfg.get(role) if isinstance(roles_cfg, dict) else None
+    if not isinstance(role_cfg, dict) and not roles_cfg:
+        agent_meta_root = Path(__file__).resolve().parent.parent.parent
+        defaults_path = agent_meta_root / "config" / "role-defaults.yaml"
+        try:
+            data, _ = _load_yaml_or_json(defaults_path)
+        except (OSError, SyncError) as e:
+            _logger.debug(
+                "workflow_tier inference failed for role=%s: %s: %s",
+                role, type(e).__name__, e,
+            )
+            return "optional"
+        roles = data.get("roles", {}) if isinstance(data, dict) else {}
+        role_cfg = roles.get(role) if isinstance(roles, dict) else None
+    if isinstance(role_cfg, dict):
+        return role_cfg.get("workflow_tier", "optional")
     return "optional"
 
 
-def render_mermaid_mindmap(agents: dict, config: dict) -> str:
+def render_mermaid_mindmap(agents: dict) -> str:
     """Rendere Mermaid mindmap-Diagramm als Markdown."""
     lines = [
         "# Agenten-Übersicht",
@@ -202,7 +227,7 @@ def render_mermaid_mindmap(agents: dict, config: dict) -> str:
     return "\n".join(lines)
 
 
-def render_mermaid_graph_td(agents: dict, config: dict) -> str:
+def render_mermaid_graph_td(agents: dict) -> str:
     """Rendere Mermaid graph TD als Fallback."""
     lines = [
         "```mermaid",
@@ -236,7 +261,7 @@ def render_mermaid_graph_td(agents: dict, config: dict) -> str:
 
 def render_interactive_html(agents: dict, config: dict) -> str:
     """Rendere interaktives HTML mit eingebettetem Mermaid."""
-    mermaid_src = render_mermaid_graph_td(agents, config)
+    mermaid_src = render_mermaid_graph_td(agents)
     # Strip markdown code fences
     mermaid_code = mermaid_src.replace("```mermaid\n", "").replace("\n```", "")
 
@@ -490,7 +515,7 @@ def generate_viz(agent_meta_root: Path, project_root: Path, config: dict, log: S
 
     # 3. Mermaid-Markdown
     md_path = output_dir / "agent-mindmap.md"
-    mermaid_md = render_mermaid_mindmap(agents, config)
+    mermaid_md = render_mermaid_mindmap(agents)
     if not dry_run:
         write_checked(md_path, mermaid_md, log=log, rel_label="agent-mindmap.md")
     else:
@@ -918,6 +943,7 @@ def append_event(
     Returns True iff the line was written. Error path: one warning through
     ``log`` and one stderr warning (mirroring viz-logger.py), then False.
     """
+    event = dict(event)
     event.setdefault("ts", datetime.now(timezone.utc).isoformat())
     event_path = get_event_log_path(project_root, session_id)
     lockfile = event_path.with_suffix(".lock")
@@ -1007,6 +1033,27 @@ def _tail_read_lines(path: Path, max_lines: int) -> list[str]:
         return lines[-max_lines:]
 
 
+def _parse_event_lines(lines, since: datetime | None) -> list[dict]:
+    """Parse JSONL *lines* into dict events, applying the optional ``since`` filter."""
+    events = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            ev = json.loads(line)
+            if not isinstance(ev, dict):
+                continue
+            if since:
+                ev_ts = datetime.fromisoformat(ev.get("ts", "").replace("Z", "+00:00"))
+                if ev_ts < since:
+                    continue
+            events.append(ev)
+        except (json.JSONDecodeError, ValueError):
+            continue
+    return events
+
+
 def read_events(project_root: Path, session_id: str | None = None, since: datetime | None = None) -> list[dict]:
     """Lese Events aus dem Log.
 
@@ -1029,41 +1076,12 @@ def read_events(project_root: Path, session_id: str | None = None, since: dateti
                 with open(path, "r", encoding="utf-8-sig") as f:
                     lines = f.readlines()
 
-            for line in lines:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    ev = json.loads(line)
-                    if not isinstance(ev, dict):
-                        continue
-                    if since:
-                        ev_ts = datetime.fromisoformat(ev.get("ts", "").replace("Z", "+00:00"))
-                        if ev_ts < since:
-                            continue
-                    events.append(ev)
-                except (json.JSONDecodeError, ValueError):
-                    continue
+            events = _parse_event_lines(lines, since)
 
             # Safety fallback: if tail-read yielded too few events, read full file
             if use_tail and len(events) < _TAIL_READ_MIN_EVENTS:
-                events = []
                 with open(path, "r", encoding="utf-8-sig") as f:
-                    for line in f:
-                        line = line.strip()
-                        if not line:
-                            continue
-                        try:
-                            ev = json.loads(line)
-                            if not isinstance(ev, dict):
-                                continue
-                            if since:
-                                ev_ts = datetime.fromisoformat(ev.get("ts", "").replace("Z", "+00:00"))
-                                if ev_ts < since:
-                                    continue
-                            events.append(ev)
-                        except (json.JSONDecodeError, ValueError):
-                            continue
+                    events = _parse_event_lines(f, since)
     except OSError as e:
         # Best-effort read: the event log may be deleted/rotated/permission-
         # denied concurrently with a live viz session (dashboard polling
@@ -1173,8 +1191,7 @@ def _get_terminal_tool(provider: str, agent_meta_root: Path | None = None,
     if agent_meta_root is None:
         return None
     if config:
-        from .frontmatter import load_provider_tools_config
-        from .providers import load_provider_capabilities, load_providers_config
+        from .providers import load_provider_capabilities
         from .surface_view import resolve_surface_view
         return resolve_surface_view(
             provider, config, load_providers_config(agent_meta_root, config),
@@ -1182,7 +1199,6 @@ def _get_terminal_tool(provider: str, agent_meta_root: Path | None = None,
             load_provider_capabilities(agent_meta_root),
         ).get("terminal_tool")
     try:
-        from .frontmatter import load_provider_tools_config
         cfg = load_provider_tools_config(agent_meta_root)
         terminal_map = cfg.get("terminal_tool", {})
         if provider in terminal_map:
@@ -1194,7 +1210,6 @@ def _get_terminal_tool(provider: str, agent_meta_root: Path | None = None,
         # back to config/ai-providers.yaml below is always safe.
         _logger.debug("terminal tool config lookup failed for provider=%s: %s: %s", provider, type(e).__name__, e)
 
-    from .providers import load_providers_config
     return load_providers_config(agent_meta_root).get(provider, {}).get("bash_tool_name")
 
 

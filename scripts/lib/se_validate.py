@@ -36,7 +36,6 @@ def validate_se_cascade(project_root: Path, config: dict | None,
     checks pass; 1 when any finding (error or warning) was reported.
     """
     # Late imports keep `import lib.se_validate` cheap for non-SE CLI modes.
-    from lib.consistency.report import Severity
     from lib.consistency.se_cascade import (
         has_se_artifacts,
         resolve_se_roots,
@@ -55,10 +54,16 @@ def validate_se_cascade(project_root: Path, config: dict | None,
     if not findings:
         log.note(MODE, "all SE-cascade checks passed")
         return 0
-    errors = sum(1 for f in findings if f.severity == Severity.ERROR)
-    warnings = len(findings) - errors
+    errors, warnings = _count_findings(findings)
     log.note(MODE, f"{errors} error(s), {warnings} warning(s)")
     return 1
+
+
+def _count_findings(findings: list) -> tuple[int, int]:
+    """``(errors, warnings)`` counted once, identically for log and report."""
+    errors = sum(1 for f in findings if f.severity.value == "ERROR")
+    warnings = sum(1 for f in findings if f.severity.value == "WARNING")
+    return errors, warnings
 
 
 def _print_se_report(findings: list[Finding], project_root: Path) -> None:
@@ -78,8 +83,7 @@ def _print_se_report(findings: list[Finding], project_root: Path) -> None:
         for finding in sorted(by_file[filepath], key=lambda x: x.severity.value):
             print(str(finding))
     print()
-    errors = sum(1 for f in findings if f.severity.value == "ERROR")
-    warnings = sum(1 for f in findings if f.severity.value == "WARNING")
+    errors, warnings = _count_findings(findings)
     print("-" * 64)
     if not findings:
         print("  [PASS]  All SE-cascade checks passed.")

@@ -198,14 +198,15 @@ def _literal_findings(resolved) -> list:
         if template is None:
             continue
         content, rel = template
-        hits = []
+        hits: dict[str, str] = {}  # casefolded match -> original spelling
         for token in _BACKTICK.findall(content):
             text = token.strip()
             if not text or "{{" in text or any(ch.isspace() for ch in text):
                 continue
-            if text.lower() in candidates and text.lower() not in hits:
-                hits.append(text.lower())
-        for literal in hits:
+            folded = text.lower()
+            if folded in candidates:
+                hits.setdefault(folded, text)
+        for literal in hits.values():
             findings.append(Finding(
                 severity=Severity.ERROR,
                 check=_CHECK_TEMPLATE_LITERAL,

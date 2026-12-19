@@ -28,6 +28,7 @@ concerns. See ``scripts/lib/errors.py``.
 from __future__ import annotations
 
 import copy as _copy
+import logging
 import os
 import threading
 from collections import OrderedDict
@@ -35,6 +36,8 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from .errors import SyncError
+
+_LOGGER = logging.getLogger(__name__)
 
 __all__ = [
     "SyncError",
@@ -256,7 +259,7 @@ def _loader_fail(
     """Shared failure handler for the single-file loaders (Issue #479).
 
     ``"raise"`` raises SyncError with the given message; ``"warn"`` emits
-    ``log.warning`` (ValueError when no log was supplied); every mode
+    ``log.warning`` (the module logger when no log was supplied); every mode
     returns ``default`` — silently for ``"default"``, after the warning for
     ``"warn"``.
     """
@@ -264,8 +267,9 @@ def _loader_fail(
         raise SyncError(message)
     if on_error == "warn":
         if log is None:
-            raise ValueError('on_error="warn" requires a log instance')
-        log.warning(message)
+            _LOGGER.warning(message)
+        else:
+            log.warning(message)
     return default
 
 

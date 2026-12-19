@@ -45,7 +45,7 @@ _REQUIRED_FLAGS = (
 class _NullLog:
     """No-op stand-in when a caller has no ``SyncLog`` (``getattr(ctx, "log", None)``)."""
 
-    def warn(self, _message: str, _p0: bool = False) -> None:
+    def warning(self, _message: str, _p0: bool = False) -> None:
         """Drop the warning."""
 
     def note(self, _target: str, _reason: str) -> None:
@@ -98,7 +98,7 @@ def record_checkpoint(
     try:
         store.save_checkpoint(session_id, checkpoint)
     except OSError as exc:
-        log.warn(
+        log.warning(
             "--checkpoint: could not write session {} ({})".format(
                 session_id, type(exc).__name__
             )
@@ -171,8 +171,20 @@ def _handle_checkpoint(ctx) -> None:
         print(f"  !  --checkpoint: {exc}", file=sys.stderr)
         sys.exit(1)
 
-    raw_tasks = [str(task) for task in (getattr(args, "task", None) or [])]
+    raw_task = getattr(args, "task", None)
+    if isinstance(raw_task, (list, tuple)):
+        raw_tasks = [str(task) for task in raw_task]
+    else:
+        raw_tasks = [str(raw_task)] if raw_task else []
     task_id = raw_tasks[0]
+    if len(raw_tasks) > 1:
+        # nargs="*" accepts several ids but a checkpoint records exactly one;
+        # make the drop visible instead of silently ignoring the rest.
+        print(
+            "  !  --checkpoint records only the first task id; ignoring: "
+            + ", ".join(raw_tasks[1:]),
+            file=sys.stderr,
+        )
     agent = str(getattr(args, "agent"))
     status = str(getattr(args, "status"))
 
@@ -204,8 +216,9 @@ def _handle_checkpoint(ctx) -> None:
         agent_meta_root=getattr(ctx, "agent_meta_root", None),
     )
 
-    ref = make_task_ref(plan_id, normalize_task_id(task_id))
-    print(f"  i  checkpoint: session {session_id} task {task_id} status {status}")
+    normalized = normalize_task_id(task_id)
+    ref = make_task_ref(plan_id, normalized)
+    print(f"  i  checkpoint: session {session_id} task {normalized} status {status}")
     print(f"     task_ref: {ref if ref is not None else '(none)'}")
     sys.exit(code)
 

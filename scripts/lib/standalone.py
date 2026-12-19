@@ -29,6 +29,7 @@ from .config import (
     strip_inactive_conditional_blocks,
     substitute,
 )
+from .conventions import render_convention_block, resolve_conventions
 from .discovery import iter_role_templates, role_path
 from .frontmatter import (
     _YAML_AVAILABLE,
@@ -37,6 +38,7 @@ from .frontmatter import (
 )
 from .io import write_atomic
 from .log import SyncLog
+from .pipelines import load_quality_pipelines, pipeline_var_stem
 from .roles import load_roles_config
 
 REPO_URL = "https://github.com/Popoboxxo/agent-meta"
@@ -264,7 +266,7 @@ _CONDITIONAL_FALSE_FLAGS: dict[str, str] = {
 # strict=true → "strict") instead of hand-duplicating it.
 _CONDITIONAL_FALSE_FLAGS.update(_orch_mode_flags(_resolve_orch_mode({})))
 
-_FRONTMATTER_RE = re.compile(r"^---\n.*?\n---\n", re.DOTALL)
+_FRONTMATTER_RE = re.compile(r"^---\r?\n.*?\r?\n---\r?\n", re.DOTALL)
 # The boilerplate pointer line every 1-generic template opens with — always
 # its own full line, safe to delete outright.
 _EXTENSION_BOILERPLATE_RE = re.compile(r"^> \*\*Extension:\*\*.*\n?", re.MULTILINE)
@@ -335,16 +337,13 @@ def _standalone_active_set_flags(agent_meta_root: Path) -> dict:
     keys ``strip_inactive_conditional_blocks`` would keep BOTH branches of an
     ``{{#if}}...{{else}}`` (orphaned-marker cleanup).
     """
-    from .pipelines import load_quality_pipelines, pipeline_var_stem
-    from .roles import load_roles_config
-
     flags = {
-        "ROLE_%s_ACTIVE" % role.upper().replace("-", "_"): "true"
+        f"ROLE_{role.upper().replace('-', '_')}_ACTIVE": "true"
         for role in (load_roles_config(agent_meta_root).get("roles") or {})
     }
     flags["DEVELOPER_TIERS_ENABLED"] = "true"
     for name in load_quality_pipelines(str(agent_meta_root)):
-        flags["PIPELINE_%s_ENABLED" % pipeline_var_stem(name)] = "true"
+        flags[f"PIPELINE_{pipeline_var_stem(name)}_ENABLED"] = "true"
     return flags
 
 
@@ -354,7 +353,7 @@ def _standalone_active_set_flags(agent_meta_root: Path) -> dict:
 # block the 26 matrix-driven templates would render "[ARTIFACT_* — not
 # available]" notes (D2/D9).
 _ARTIFACT_MODE_STEMS: tuple[str, ...] = (
-    # 13 non-SE classes
+    # 14 non-SE classes: 13 _DIR entries + PROJECT_DOCS (file set)
     "SPECS", "PLANS", "CONCEPTS", "SPIKES", "REVIEWS", "AUDITS", "ANALYSIS",
     "REPORTS", "ADR", "TRACEABILITY", "RUNBOOKS", "SCRATCH", "STATE",
     "PROJECT_DOCS",
@@ -456,7 +455,6 @@ def _standalone_variables(agent_meta_root: Path) -> dict:
     # Convention blocks: render the 'default' preset so a standalone release/git
     # persona keeps its versioning table / issue-naming block instead of degrading
     # to a "not available" safety-net note. active_roles=None => all roles active.
-    from .conventions import render_convention_block, resolve_conventions
     _conv_log = SyncLog()
     try:
         _resolved = resolve_conventions({}, agent_meta_root)
@@ -560,7 +558,15 @@ _SENTENCE_END_RE = re.compile(r"\.\s+(?=[A-Z])")
 
 def _first_sentence(desc: str) -> str:
     """Return ``desc`` up to (and including) its first real sentence end."""
-    return _SENTENCE_END_RE.split(desc, maxsplit=1)[0].rstrip(".") + "."
+    text = desc.strip()
+    if not text:
+        return ""
+    return _SENTENCE_END_RE.split(text, maxsplit=1)[0].rstrip(".") + "."
+
+
+def _table_cell(value: str) -> str:
+    """Escape a value for one Markdown table cell (pipes, line breaks)."""
+    return str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
 def _role_summary(role: str, agent_meta_root: Path) -> str:
@@ -653,8 +659,8 @@ def render_index(agent_meta_root: Path, roles: tuple[str, ...] | None = None) ->
         "|------|-------------|--------------------|------|",
     ]
     for role in roles:
-        summary_en = _role_summary(role, agent_meta_root) or "—"
-        summary_de = _role_summary_de(role, roles_cfg) or "—"
+        summary_en = _table_cell(_role_summary(role, agent_meta_root) or "—")
+        summary_de = _table_cell(_role_summary_de(role, roles_cfg) or "—")
         lines.append(
             f"| `{role}` | {summary_en} | {summary_de} | [`agents/{role}.md`](agents/{role}.md) |"
         )

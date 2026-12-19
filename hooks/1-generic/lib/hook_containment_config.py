@@ -54,6 +54,11 @@ def normalize_protected_path(path):
     return normalized
 
 
+def _default_protected_paths():
+    """Framework defaults, normalized (the raw tuple carries a trailing '/')."""
+    return [p for p in (normalize_protected_path(v) for v in _DEFAULT_PROTECTED_PATHS) if p]
+
+
 def _dedupe_protected_paths(paths):
     seen = set()
     result = []
@@ -107,14 +112,14 @@ def effective_protected_paths(config_file, config):
     rc = raw if isinstance(raw, dict) else {}
     configured = rc.get("protected_paths", _UNSET)
     if configured is _UNSET:
-        base = list(_DEFAULT_PROTECTED_PATHS)
+        base = _default_protected_paths()
     elif not isinstance(configured, list):
         print(
             "REPO_CONTAINMENT: warning: repo_containment.protected_paths must be "
             "a list of strings; using defaults (fail-closed).",
             file=sys.stderr,
         )
-        base = list(_DEFAULT_PROTECTED_PATHS)
+        base = _default_protected_paths()
     else:
         normalized = [normalize_protected_path(value) for value in configured]
         if any(value is None for value in normalized):
@@ -123,11 +128,12 @@ def effective_protected_paths(config_file, config):
                 "contains an invalid path; using defaults (fail-closed).",
                 file=sys.stderr,
             )
-            base = list(_DEFAULT_PROTECTED_PATHS)
+            base = _default_protected_paths()
         else:
             base = normalized
-    paths = [normalize_protected_path(value) for value in base]
-    paths = [value for value in paths if value is not None]
+    # base is already normalized (defaults by the helper, a configured list
+    # in the branch above) -- no second pass (issue #1593).
+    paths = list(base)
     paths.extend(_gitmodules_paths(root))
     return _dedupe_protected_paths(paths)
 
@@ -210,7 +216,9 @@ def resolved_scratch_path(project_path, config_file):
                     + " to repo_containment.tmp-sink.path (fail-closed).",
                     file=sys.stderr,
                 )
-        except Exception as exc:
+        except (OSError, ValueError) as exc:
+            # open/json errors only; an unexpected error propagates to the
+            # caller, which keeps containment enabled (fail-closed).
             print(
                 "REPO_CONTAINMENT: warning: could not read " + data_file
                 + " (" + type(exc).__name__ + "); falling back to"
@@ -249,6 +257,38 @@ def _warn(message):
     print("REPO_CONTAINMENT: warning: " + message, file=sys.stderr)
 
 
+def _home_real(environ=None):
+    environ = os.environ if environ is None else environ
+    home = environ.get("HOME") or ""
+    return os.path.realpath(home) if os.path.isabs(home) else ""
+
+
+def _system_temp_roots(environ=None):
+    """Mirror hook_containment_path.system_temp_roots (issue #1415)."""
+    environ = os.environ if environ is None else environ
+    home = _home_real(environ)
+    roots = set()
+    for candidate in ("/tmp", "/var/tmp", environ.get("TMPDIR") or ""):
+        if not candidate or not os.path.isabs(candidate):
+            continue
+        real = os.path.realpath(candidate)
+        if real == os.path.realpath(os.sep):
+            continue
+        if home and _within(real, home):
+            continue
+        roots.add(real)
+    return roots
+
+
+def _expand_user(raw, environ):
+    """Expand ``~`` against *environ* (tests pass synthetic HOME/TMPDIR)."""
+    if raw == "~" or raw.startswith("~/"):
+        home = environ.get("HOME") or ""
+        if os.path.isabs(home):
+            return home + raw[1:]
+    return os.path.expanduser(raw)
+
+
 def harness_scratchpad_allowed(rc):
     """repo_containment.allow-harness-scratchpad (issue #1415, default True).
 
@@ -266,31 +306,37 @@ def harness_scratchpad_allowed(rc):
     return value
 
 
-def extra_root_entries(config_file, rc):
+def extra_root_entries(config_file, rc, environ=None):
     """Read additionalDirectories from repo_containment.extra-roots-sources.
 
-    Issue #1415 security contract: only settings files OUTSIDE the project
-    root are sources (user-level / managed settings). A relative or repo-local
-    source -- e.g. .claude/settings.local.json, which the agent can write -- is
+    Issue #1415 security contract (amended 2026-12-18, audit #1593): only
+    settings files the agent cannot reach with a contained write are sources.
+    A relative or repo-local source (e.g. .claude/settings.local.json), a
+    source resolving inside system temp (scratchpad/additionalDirectories
+    range) or a source inside a candidate extra write root (self-extension) is
     ignored with a stderr warning; it never contributes a root and never
     blocks other writes. A missing source contributes nothing silently
-    (managed settings are usually absent); an unreadable one warns. Returns
-    ``[{"source": <realpath>, "root": <absolute entry>}]``; the path module
-    applies the system-temp range check.
+    (managed settings are usually absent); an unreadable one warns.
+    *environ* defaults to ``os.environ`` so tests can pass synthetic HOME/TMPDIR.
+    Returns ``[{"source": <realpath>, "root": <absolute entry>}]``; the path
+    module applies the system-temp range check.
     """
+    environ = os.environ if environ is None else environ
     root_real = os.path.realpath(
         os.path.dirname(os.path.dirname(os.path.abspath(config_file)))
     )
+    temp_roots = _system_temp_roots(environ)
     sources = rc.get("extra-roots-sources", [])
     if not isinstance(sources, list):
         _warn("repo_containment.extra-roots-sources must be a list; ignored.")
         return []
     entries = []
+    candidate_roots = []
     for raw in sources:
         if not isinstance(raw, str) or not raw.strip():
             _warn("repo_containment.extra-roots-sources has an empty/non-string entry; ignored.")
             continue
-        expanded = os.path.expanduser(raw)
+        expanded = _expand_user(raw, environ)
         if not os.path.isabs(expanded):
             _warn(
                 "repo_containment.extra-roots-sources entry %r is relative "
@@ -325,14 +371,47 @@ def extra_root_entries(config_file, rc):
         for entry in dirs:
             if not isinstance(entry, str) or not entry:
                 continue
-            expanded_entry = os.path.expanduser(entry)
+            expanded_entry = _expand_user(entry, environ)
             if not os.path.isabs(expanded_entry):
                 _warn(
                     "relative additionalDirectories entry %r in %r ignored." % (entry, raw)
                 )
                 continue
+            candidate_roots.append(os.path.realpath(expanded_entry))
             entries.append({"source": source, "root": expanded_entry})
-    return entries
+
+    # Self-extension guard (same rule as hook_containment_path.accepted_extra_roots):
+    # a source inside ANY candidate extra root must not contribute roots.
+    filtered = []
+    warned_self = set()
+    for item in entries:
+        if any(_within(c, item["source"]) for c in candidate_roots):
+            if item["source"] not in warned_self:
+                warned_self.add(item["source"])
+                _warn(
+                    "additionalDirectories from %r ignored (the source lies "
+                    "inside an extra write root)." % item["source"]
+                )
+            continue
+        filtered.append(item)
+
+    # Sources inside system temp are agent-writable via the scratchpad or an
+    # accepted additionalDirectories root; ignore them even when
+    # allow-harness-scratchpad is false (conservative, matches sync validator).
+    kept = []
+    warned_temp = set()
+    for item in filtered:
+        if any(_within(t, item["source"]) for t in temp_roots):
+            if item["source"] not in warned_temp:
+                warned_temp.add(item["source"])
+                _warn(
+                    "additionalDirectories from %r ignored (the source lies "
+                    "inside system temp, which is agent-writable through "
+                    "containment)." % item["source"]
+                )
+            continue
+        kept.append(item)
+    return kept
 
 
 def emit_extra_roots(scratchpad_allowed, entries):
@@ -415,6 +494,11 @@ def main(argv: list[str], stdin: str) -> int:
         sink = sink_raw if isinstance(sink_raw, dict) else {}
         sink_enabled = sink.get("enabled", True)
         if not isinstance(sink_enabled, bool):
+            print(
+                "REPO_CONTAINMENT: warning: repo_containment.tmp-sink.enabled "
+                "must be true/false; using true (fail-closed).",
+                file=sys.stderr,
+            )
             sink_enabled = True
 
         path = sink.get("path", ".tmp")
@@ -424,7 +508,8 @@ def main(argv: list[str], stdin: str) -> int:
 
         emit(enabled, sink_enabled, path, rejected, protected)
         # T24 (D1): SCRATCH_PATH is the effective path after precedence; SINK_PATH
-        # above stays the raw project.yaml value so the parity suite keeps its pin.
+        # above is the canonical tmp-sink.path (invalid values already fell back
+        # to .tmp) so the parity suite keeps its pin.
         print("SCRATCH_PATH=%s" % resolved_scratch_path(path, config_file))
         if include_extra:
             emit_extra_roots(

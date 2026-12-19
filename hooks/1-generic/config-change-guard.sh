@@ -88,7 +88,21 @@ if not isinstance(hooks, dict):
     # No hooks section at all: could be a fresh file or a full rewrite we
     # cannot attribute -- miss instead of a false positive.
     sys.exit(0)
-registered = json.dumps(hooks, ensure_ascii=False)
+def commands(node):
+    # Only actual command strings register a guard: a matcher, a key or any
+    # other text mentioning the filename must not count (issue #1593).
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "command" and isinstance(value, str):
+                yield value
+            else:
+                yield from commands(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from commands(item)
+
+
+registered = "\n".join(commands(hooks))
 if any(guard in registered for guard in guards):
     sys.exit(0)  # at least one guard still registered
 sys.exit(2)

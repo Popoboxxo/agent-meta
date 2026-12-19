@@ -3,8 +3,9 @@
 Pure stdlib; the sync path must not depend on jsonschema. Messages are
 prefixed with ``commit.`` so they are greppable in ``--validate`` output.
 """
+from __future__ import annotations
+
 import re
-from typing import List, Tuple
 
 _TRAILER_RE = re.compile(r"[A-Za-z][A-Za-z0-9-]*: \S.*")
 _EMAIL_RE = re.compile(r"<[^<>]*@[^<>]*>")
@@ -23,14 +24,14 @@ def _trailer_list(cfg: dict) -> list:
     return items if isinstance(items, list) else []
 
 
-def commit_violations(cfg: dict) -> List[str]:
+def commit_violations(cfg: dict) -> list[str]:
     """Schema violations of the ``commit`` block; missing/None block is valid."""
     block = cfg.get("commit") if isinstance(cfg, dict) else None
     if block is None:
         return []
     if not isinstance(block, dict):
         return ["commit must be a mapping"]
-    out: List[str] = []
+    out: list[str] = []
     unknown = sorted(str(k) for k in block if k not in _KNOWN_KEYS)
     if unknown:
         out.append(f"commit has unknown key(s): {', '.join(unknown)}")
@@ -47,9 +48,9 @@ def commit_violations(cfg: dict) -> List[str]:
     return out
 
 
-def commit_warnings(cfg: dict) -> List[str]:
+def commit_warnings(cfg: dict) -> list[str]:
     """Co-Authored-By items without an email address; never raises."""
-    out: List[str] = []
+    out: list[str] = []
     for i, item in enumerate(_trailer_list(cfg)):
         if not _valid(item):
             continue
@@ -61,27 +62,27 @@ def commit_warnings(cfg: dict) -> List[str]:
 
 def render_commit_trailers(cfg: dict) -> str:
     """Valid, de-duplicated trailers joined by newline; '' if none; never raises."""
-    seen: List[str] = []
+    seen: list[str] = []
     for item in _trailer_list(cfg):
         if _valid(item) and item not in seen:
             seen.append(item)
     return "\n".join(seen)
 
 
-def _footer_lines(message: str) -> List[str]:
+def _footer_lines(message: str) -> list[str]:
     """Footer paragraph lines of a message whose CRLF is already normalised.
 
     Comment ('#') lines are dropped and trailing whitespace is stripped per
     line. A message with fewer than two paragraphs has no footer (a one-liner)
     and yields an empty list.
     """
-    kept: List[str] = []
+    kept: list[str] = []
     for raw in message.split("\n"):
         if raw.lstrip().startswith("#"):
             continue
         kept.append(raw.rstrip())
-    paragraphs: List[List[str]] = []
-    current: List[str] = []
+    paragraphs: list[list[str]] = []
+    current: list[str] = []
     for line in kept:
         if not line.strip():
             if current:
@@ -94,7 +95,7 @@ def _footer_lines(message: str) -> List[str]:
     return paragraphs[-1] if len(paragraphs) > 1 else []
 
 
-def check_commit_message(message: str, cfg: dict) -> Tuple[List[str], List[str]]:
+def check_commit_message(message: str, cfg: dict) -> tuple[list[str], list[str]]:
     """Check a commit message against the configured ``commit.trailers``.
 
     Pure and never raises. Returns ``(errors, warnings)``. Expected trailers
@@ -102,8 +103,8 @@ def check_commit_message(message: str, cfg: dict) -> Tuple[List[str], List[str]]
     Only the footer (the last paragraph after comment lines and trailing
     whitespace are removed) is inspected, with verbatim token spelling.
     """
-    errors: List[str] = []
-    warnings: List[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
     rendered = render_commit_trailers(cfg)
     if not rendered:
         return errors, warnings
@@ -118,7 +119,9 @@ def check_commit_message(message: str, cfg: dict) -> Tuple[List[str], List[str]]
         token_lines = [line for line in footer if line.startswith(token + ":")]
         if not token_lines:
             errors.append("commit trailer missing: " + expected)
-        elif footer.count(expected) > 1:
+        elif len(token_lines) > 1:
+            # Count by token, not by exact line: a repeated token with a
+            # different value is still a duplicate trailer.
             errors.append("commit trailer duplicated: " + expected)
         elif footer.count(expected) == 0:
             warnings.append(

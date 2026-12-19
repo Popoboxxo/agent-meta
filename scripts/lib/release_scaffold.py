@@ -65,7 +65,7 @@ def scaffold_release_process(agent_meta_root: Path, project_root: Path,
     """Render docs/RELEASE_PROCESS.md from the distribution template (no-op if unset)."""
     release = config.get("release")
     if release is not None and not isinstance(release, dict):
-        log.warn(
+        log.warning(
             f"release: expected a mapping, got {type(release).__name__} — ignoring"
         )
         release = {}
@@ -96,7 +96,7 @@ def scaffold_release_process(agent_meta_root: Path, project_root: Path,
         try:
             content = update_managed_block(target.read_text(encoding="utf-8"), managed)
         except ManagedBlockError as exc:
-            log.warn(f"{TARGET}: {exc} — skipped")
+            log.warning(f"{TARGET}: {exc} — skipped")
             return
     else:
         content = managed + _load_project_stub(agent_meta_root)

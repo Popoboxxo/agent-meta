@@ -44,7 +44,12 @@ def _literals(root: Path) -> list:
     for name, cfg in providers.items():
         found.add(str(name))
         cfg = cfg or {}
-        for d in cfg.get("provider_root_dirs") or []:
+        if not isinstance(cfg, dict):
+            continue
+        root_dirs = cfg.get("provider_root_dirs") or []
+        if isinstance(root_dirs, str):
+            root_dirs = [root_dirs]  # a scalar must not be iterated per character
+        for d in root_dirs:
             found.add(str(d))
         ctx = cfg.get("context_file")
         if isinstance(ctx, str) and ctx:

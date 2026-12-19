@@ -31,7 +31,7 @@ from .discovery import (
     role_path,
 )
 from .frontmatter import WRAPPER_TEMPLATES, parse_frontmatter_file
-from .io import load_yaml_file
+from .io import SyncError, load_yaml_file
 from .providers import (
     PROVIDER_CAPABILITIES_YAML,
     load_provider_capabilities,
@@ -75,6 +75,29 @@ _STANDALONE_TAG_RE = re.compile(r"^(</?)([A-Za-z][A-Za-z0-9_-]*)>$")
 # AuditIssue/AuditReport now live in the config_audit_types leaf module
 # (Issue #478) and are re-exported above for API compatibility — tests and
 # callers import them from this module.
+
+#: Single source for the report layout: ``(category, title, severity tag)``.
+#: :func:`format_report` and :func:`report_to_dict` both derive from this
+#: table, so a new category cannot drift between console and JSON output.
+#: Every tag is exactly seven characters wide (``[WARN] `` / ``[ERROR] `` /
+#: ``[INFO] ``) so the finding columns stay aligned.
+_AUDIT_CATEGORY_TABLE: tuple[tuple[str, str, str], ...] = (
+    ("deprecated_roles", "Deprecated Roles [auto-fixable with --apply]", "[WARN] "),
+    ("roles_without_template", "Roles Without Template", "[ERROR] "),
+    ("project_role_without_metadata", "Project Role Templates Without Metadata", "[ERROR] "),
+    ("project_role_metadata_without_template", "Project Role Metadata Without Template", "[ERROR] "),
+    ("context-profile.invalid", "Invalid Context Profile (full|compact)", "[ERROR] "),
+    ("templates_without_default", "Templates Without Role-Default", "[INFO] "),
+    ("role_defaults_without_template", "Role-Default Entries Without Template (framework drift)", "[WARN] "),
+    ("orphaned_pipelines", "Orphaned Pipeline References", "[WARN] "),
+    ("reflection_pairs_unreadable", "Reflection Pairs Unreadable (pipeline role refs incomplete)", "[WARN] "),
+    ("stale_platform_overrides", "Stale Platform Overrides (based-on drift)", "[WARN] "),
+    ("based-on.unresolved", "Unresolved based-on Pins (missing template)", "[WARN] "),
+    ("based-on.invalid", "Invalid based-on Pins (unparseable value)", "[WARN] "),
+    ("unpaired_closing_tags", "Unpaired Closing Tags", "[ERROR] "),
+    ("tool_privilege_mismatch", "Tool-Privilege Mismatches (read-only vs. Write/Edit)", "[WARN] "),
+    ("provider_registry_completeness", "Provider Registry Completeness (missing from a known enumeration)", "[WARN] "),
+)
 
 
 def _stem_of(match: re.Match) -> str:
@@ -217,7 +240,7 @@ def _collect_platform_overrides(agent_meta_root: Path) -> list[Path]:
     return sorted(p for p in platform_dir.glob("*.md") if not p.name.startswith("_"))
 
 
-def _find_unpaired_closing_tags(path: Path) -> list[str]:
+def _find_unpaired_closing_tags(text: str) -> list[str]:
     """Return tag names with a standalone closing line but no matching open.
 
     Only counts lines that are *exactly* a tag (see :data:`_STANDALONE_TAG_RE`)
@@ -225,11 +248,12 @@ def _find_unpaired_closing_tags(path: Path) -> list[str]:
     positive -- only a genuine orphaned closing tag (open count 0, close
     count >= 1) is reported. This is one-directional by design: an unclosed
     *opening* tag (e.g. a template placeholder like ``<list>``) is not this
-    check's concern (issue #567).
+    check's concern (issue #567). Takes the already-read file *text* so the
+    audit does not read every template once per check.
     """
     opens: Counter = Counter()
     closes: Counter = Counter()
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         match = _STANDALONE_TAG_RE.match(line.strip())
         if not match:
             continue
@@ -241,7 +265,8 @@ def _find_unpaired_closing_tags(path: Path) -> list[str]:
     return sorted(name for name, count in closes.items() if count > opens.get(name, 0))
 
 
-def _find_tool_privilege_mismatch(path: Path, agent_meta_root: Path) -> str | None:
+def _find_tool_privilege_mismatch(path: Path, agent_meta_root: Path,
+                                  text: str) -> str | None:
     """Return a mismatch message when a role declares itself read-only but
     carries a write-capable tool (``Write``/``Edit``).
 
@@ -252,8 +277,9 @@ def _find_tool_privilege_mismatch(path: Path, agent_meta_root: Path) -> str | No
     (issue #575, decision: keep `Bash` on `validator`/`code-reviewer` per the
     established "(read-only)" tools-bullet annotation convention -- this
     check targets the stronger Write/Edit signal instead).
+
+    *text* is the already-read file content (one read per template per audit).
     """
-    text = path.read_text(encoding="utf-8")
     match = _PERSONA_BLOCK_RE.search(text)
     if not match or not re.search(r"read-only", match.group(1), re.IGNORECASE):
         return None
@@ -353,6 +379,9 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
           whose frontmatter has ``deprecated: true``.
         * ``orphaned_pipelines`` (warning): a quality pipeline references a role
           that is not part of the project's ``roles`` list.
+        * ``reflection_pairs_unreadable`` (warning): ``role-defaults.yaml``
+          could not be read, so ``loop_ref`` stages cannot be resolved and the
+          orphaned-pipeline check above is incomplete.
         * ``stale_platform_overrides`` (warning): a 2-platform override's
           ``based-on: "1-generic/[<domain>/]<role>.md@<version>"`` pin has
           fallen 1+ major versions behind the current generic template
@@ -521,8 +550,18 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
     # --- 4. orphaned_pipelines ---------------------------------------------
     try:
         reflection_pairs = load_reflection_pairs(str(agent_meta_root / "config"))
-    except Exception:
+    except (SyncError, OSError) as exc:
+        # Unreadable role-defaults must not silently produce incomplete
+        # pipeline role references (loop_ref stages would lose their
+        # generator/critic) -- surface it as an audit finding instead.
         reflection_pairs = []
+        report.add(
+            category="reflection_pairs_unreadable",
+            severity="warning",
+            role="",
+            message=f"reflection pairs could not be loaded: {exc}",
+            detail=str(agent_meta_root / "config" / "role-defaults.yaml"),
+        )
     pipeline_refs = _collect_pipeline_role_refs(config, reflection_pairs)
     for ref in sorted(pipeline_refs):
         if project_roles_set and ref not in project_roles_set:
@@ -616,8 +655,13 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
     # in the file) silently ship broken structural markup into every synced
     # project (issue #567). Scoped to 1-generic + 2-platform since those are
     # the only template layers maintained in this repo.
-    for template in _collect_template_files(agent_meta_root):
-        for tag in _find_unpaired_closing_tags(template):
+    # Discover once and read each template once for both template checks below.
+    template_files = _collect_template_files(agent_meta_root)
+    template_texts = {
+        template: template.read_text(encoding="utf-8") for template in template_files
+    }
+    for template in template_files:
+        for tag in _find_unpaired_closing_tags(template_texts[template]):
             report.add(
                 category="unpaired_closing_tags",
                 severity="error",
@@ -633,8 +677,9 @@ def audit_config(agent_meta_root: Path, project_config_path: Path) -> AuditRepor
     # Least-privilege drift: a role whose persona explicitly claims to be
     # read-only must not silently gain Write/Edit access via a copy-pasted
     # tools list (issue #575).
-    for template in _collect_template_files(agent_meta_root):
-        message = _find_tool_privilege_mismatch(template, agent_meta_root)
+    for template in template_files:
+        message = _find_tool_privilege_mismatch(
+            template, agent_meta_root, template_texts[template])
         if message:
             report.add(
                 category="tool_privilege_mismatch",
@@ -725,24 +770,7 @@ def format_report(report: AuditReport) -> str:
 
     lines: list[str] = ["Config Audit Report", "=" * 40]
 
-    sections: list[tuple[str, str, str]] = [
-        ("deprecated_roles", "Deprecated Roles [auto-fixable with --apply]", "[WARN] "),
-        ("roles_without_template", "Roles Without Template", "[ERROR]"),
-        ("project_role_without_metadata", "Project Role Templates Without Metadata", "[ERROR]"),
-        ("project_role_metadata_without_template", "Project Role Metadata Without Template", "[ERROR]"),
-        ("context-profile.invalid", "Invalid Context Profile (full|compact)", "[ERROR]"),
-        ("templates_without_default", "Templates Without Role-Default", "[INFO] "),
-        ("role_defaults_without_template", "Role-Default Entries Without Template (framework drift)", "[WARN] "),
-        ("orphaned_pipelines", "Orphaned Pipeline References", "[WARN] "),
-        ("stale_platform_overrides", "Stale Platform Overrides (based-on drift)", "[WARN] "),
-        ("based-on.unresolved", "Unresolved based-on Pins (missing template)", "[WARN] "),
-        ("based-on.invalid", "Invalid based-on Pins (unparseable value)", "[WARN] "),
-        ("unpaired_closing_tags", "Unpaired Closing Tags", "[ERROR]"),
-        ("tool_privilege_mismatch", "Tool-Privilege Mismatches (read-only vs. Write/Edit)", "[WARN] "),
-        ("provider_registry_completeness", "Provider Registry Completeness (missing from a known enumeration)", "[WARN] "),
-    ]
-
-    for category, title, tag in sections:
+    for category, title, tag in _AUDIT_CATEGORY_TABLE:
         issues = report.by_category(category)
         if not issues:
             continue
@@ -761,22 +789,7 @@ def report_to_dict(report: AuditReport) -> dict:
 
     Intended for the admin-server REST endpoint (``GET /api/config-audit``).
     """
-    categories = (
-        "deprecated_roles",
-        "roles_without_template",
-        "project_role_without_metadata",
-        "project_role_metadata_without_template",
-        "context-profile.invalid",
-        "templates_without_default",
-        "role_defaults_without_template",
-        "orphaned_pipelines",
-        "stale_platform_overrides",
-        "based-on.unresolved",
-        "based-on.invalid",
-        "unpaired_closing_tags",
-        "tool_privilege_mismatch",
-        "provider_registry_completeness",
-    )
+    categories = tuple(category for category, _title, _tag in _AUDIT_CATEGORY_TABLE)
     grouped: dict[str, list[dict]] = {c: [] for c in categories}
     for issue in report.issues:
         grouped.setdefault(issue.category, []).append({

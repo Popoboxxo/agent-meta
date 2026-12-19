@@ -4,6 +4,9 @@
 Issue #1238b1: importable replacement for the inline Python detector.
 The shared shell scanner and resolver are imported from the same deployed lib/.
 """
+import os
+import re
+import shlex
 import sys
 
 sys.dont_write_bytecode = True
@@ -14,10 +17,6 @@ from hook_shell_scan import _skip_quoted, split_shell_statements_with_ops
 
 def main(argv: list[str], stdin: str) -> int:
     """Print candidate write targets, one per line."""
-    import os
-    import re
-    import shlex
-
     # Bytes-in (surrogateescape): invalid UTF-8 / a lone surrogate in the command
     # must not crash the detector (the crash used to be a silent allow).
     command = stdin
@@ -414,11 +413,14 @@ def main(argv: list[str], stdin: str) -> int:
             elif positionals:
                 found.append(positionals[-1])
         elif cmd == "mv":
+            # Only the destination is written; the source operands are removed,
+            # not written into -- reporting them was a false positive (#1593).
             positionals, target_dir = split_flags(args)
             if target_dir is not None:
                 if not is_skippable(target_dir):
                     found.append(target_dir)
-            found.extend(positionals)
+            elif positionals:
+                found.append(positionals[-1])
         elif cmd == "dd":
             for arg in args:
                 if arg.startswith("of=") and not is_skippable(arg[3:]):

@@ -229,8 +229,8 @@
             agent-meta — Live Dashboard
         </div>
         <div class="mode-toggle">
-            <button id="btn-live"   class="mode-btn active live-mode">● Live</button>
-            <button id="btn-replay" class="mode-btn replay-mode">▶ Replay</button>
+            <button id="btn-live"   class="mode-btn active live-mode" aria-pressed="true">● Live</button>
+            <button id="btn-replay" class="mode-btn replay-mode" aria-pressed="false">▶ Replay</button>
         </div>
         <div class="header-spacer"></div>
         <span id="source-badge" title="Aufgelöste Viz-Event-Quelle">Quelle: unbekannt</span>
@@ -286,8 +286,8 @@
         </div>
     </div>
 
-    <div id="error-banner">
-        <span>⚠</span><span id="error-text">Server nicht erreichbar</span>
+    <div id="error-banner" role="alert" aria-live="assertive">
+        <span aria-hidden="true">⚠</span><span id="error-text">Server nicht erreichbar</span>
     </div>
 
     <div id="main">
@@ -578,7 +578,7 @@ function renderAgents(agents) {
     Array.from(container.children).forEach(c => { if (!needed.has(c.dataset.name)) c.remove(); });
 
     Object.entries(agents).forEach(([name, info]) => {
-        let card = container.querySelector(`[data-name="${name}"]`);
+        let card = container.querySelector(`[data-name="${CSS.escape(name)}"]`);
         const status = info.status || 'idle';
         const dur = info.duration_sec || 0;
         const ds = `${String(Math.floor(dur/60)).padStart(2,'0')}:${String(Math.floor(dur%60)).padStart(2,'0')}`;
@@ -606,7 +606,7 @@ function renderTimeline(timeline, highlightNewAfter) {
         const origIdx = timeline.length - 1 - i;
         const ts = t.ts ? new Date(t.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false}) : '';
         const isNew = highlightNewAfter !== undefined && origIdx >= highlightNewAfter;
-        return `<tr class="${isNew ? 'new-row' : ''}" data-idx="${origIdx}" style="cursor:pointer" title="${currentMode === 'replay' ? 'Klick: zu diesem Event springen' : ''}">
+        return `<tr class="${isNew ? 'new-row' : ''}" data-idx="${origIdx}" tabindex="0" style="cursor:pointer" title="${currentMode === 'replay' ? 'Klick: zu diesem Event springen' : ''}">
             <td class="ts">${ts}</td>
             <td class="ico">${esc(t.icon)}</td>
             <td class="msg">${esc(t.msg)}</td></tr>`;
@@ -957,6 +957,8 @@ function switchMode(mode) {
     document.getElementById('replay-controls').style.display = isLive ? 'none' : '';
     document.getElementById('btn-live').classList.toggle('active', isLive);
     document.getElementById('btn-replay').classList.toggle('active', !isLive);
+    document.getElementById('btn-live').setAttribute('aria-pressed', String(isLive));
+    document.getElementById('btn-replay').setAttribute('aria-pressed', String(!isLive));
 
     if (isLive) {
         replay.reset();
@@ -1024,6 +1026,7 @@ document.getElementById('btn-replay').addEventListener('click', () => switchMode
 
 document.getElementById('time-range-select').addEventListener('change', e => {
     currentWindow = e.target.value;
+    localStorage.setItem('viz-window', e.target.value);
     isFirstLoad = true;
     lastTimelineLength = 0;
     fetchLiveState();
@@ -1056,6 +1059,14 @@ document.getElementById('timeline-body').addEventListener('click', e => {
     if (!row || currentMode !== 'replay') return;
     replay.seekTo(parseInt(row.dataset.idx, 10));
 });
+// Keyboard equivalent for the mouse-only timeline rows (Enter/Space).
+document.getElementById('timeline-body').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const row = e.target.closest('tr[data-idx]');
+    if (!row || currentMode !== 'replay') return;
+    e.preventDefault();
+    replay.seekTo(parseInt(row.dataset.idx, 10));
+});
 
 // Restore persisted preferences from localStorage
 (function restorePrefs() {
@@ -1073,11 +1084,6 @@ document.getElementById('timeline-body').addEventListener('click', e => {
         document.getElementById('btn-model-toggle').classList.add('active');
     }
 })();
-
-// Persist window selection
-document.getElementById('time-range-select').addEventListener('change', e => {
-    localStorage.setItem('viz-window', e.target.value);
-});
 
 // ─────────────────────────────────────────────────────────────
 // Init

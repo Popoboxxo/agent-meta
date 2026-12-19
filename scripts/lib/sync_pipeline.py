@@ -32,14 +32,15 @@ import argparse
 import contextlib
 import json
 import re
+import shutil
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from lib.agent_sync import sync_agents_for_provider
 from lib.artifact_scaffold import scaffold_artifact_dirs
 from lib.auto_commit import (
     auto_commit_violations,
-    effective_commit_authority,
     resolve_auto_commit_config,
 )
 from lib.commands import sync_commands_for_provider
@@ -155,6 +156,7 @@ from lib.repo_containment import (
 )
 from lib.rules import (
     collect_rule_sources,
+    resolve_project_rules,
     resolve_rules,
     sync_embedded_rule_files,
     sync_rules,
@@ -168,8 +170,6 @@ from lib.settings_dirs import (
 )
 from lib.settings_flags import (
     STATUS_WRITTEN as FLAG_STATUS_WRITTEN,
-)
-from lib.settings_flags import (
     sync_permission_flags,
 )
 from lib.skill_channel import sweep_orphan_skill_channel_rules
@@ -186,9 +186,40 @@ from lib.viz import (
     get_gitignore_entries as viz_gitignore_entries,
 )
 
+#: Legacy top-level key in ``ai-providers.yaml`` that is not a provider name.
+_NON_PROVIDER_KEY = "providers"
+
 # ---------------------------------------------------------------------------
 # Sync pipeline stages (execution order)
 # ---------------------------------------------------------------------------
+
+
+def _exit_on_sync_error(label: str, exc: SyncError) -> None:
+    """Shared abort handler for the repeated ``except SyncError`` pattern.
+
+    Keeps the historic behaviour (message on stderr, exit 1) while giving every
+    stage arm one implementation.
+    """
+    print(f"\n  !!  {label} aborted: {exc}", file=sys.stderr)
+    sys.exit(1)
+
+
+def _orchestrator_config(config: dict) -> dict:
+    """Return the ``orchestrator`` mapping, or ``{}`` for a missing/wrong type."""
+    orch = config.get("orchestrator")
+    return orch if isinstance(orch, dict) else {}
+
+
+def _resolve_provider_override(config: dict, provider: str) -> dict | None:
+    """Return ``orchestrator.provider-overrides.<provider>`` as a mapping or None.
+
+    Defensive on every level: the section, the overrides mapping and the entry
+    itself may be absent, null or a scalar (``provider-overrides:`` with no
+    value) -- then there is simply no override to apply.
+    """
+    overrides = _orchestrator_config(config).get("provider-overrides")
+    override = overrides.get(provider) if isinstance(overrides, dict) else None
+    return override if isinstance(override, dict) else None
 
 
 def _sync_stage_config_and_presets(
@@ -290,7 +321,7 @@ def _sync_stage_tmp_sink(
     paths = resolve_tmp_paths(root, config)
     effective = resolve_effective_repo_containment(config)
     for finding in effective.findings:
-        log.warn(f"repo-containment: {finding.message}")
+        log.warning(f"repo-containment: {finding.message}")
 
     if not paths.enabled:
         log.skip("repo-containment", "tmp-sink disabled — no scratch sink provisioned")
@@ -382,8 +413,6 @@ def _sync_stage_claude_base(
     # #1349 (D4): a declared project-owned rule keeps its managed directory
     # versionable under an ignored provider root -- in-memory only, the config
     # file is never mutated (AC-11).
-    from .rules import resolve_project_rules
-
     gitignore_cfg = with_project_rules_keep(
         gitignore_cfg, bool(resolve_project_rules(config, project_root))
     )
@@ -446,10 +475,8 @@ def verify_migrated_artifact(path: Path) -> bool:
         return False
     suffix = path.suffix.lower()
     if suffix == ".json":
-        import json as _json
-
         try:
-            _json.loads(text)
+            json.loads(text)
         except ValueError:
             return False
         return True
@@ -507,7 +534,7 @@ def _legacy_path_exists(paths: list[Path], log: SyncLog, stage: str) -> bool:
     try:
         return any(p.exists() for p in paths)
     except (OSError, ValueError) as exc:
-        log.warn(f"{stage}: legacy-path check failed ({exc}); running migration")
+        log.warning(f"{stage}: legacy-path check failed ({exc}); running migration")
         return True
 
 
@@ -562,12 +589,8 @@ def migrate_discovery_artifacts(
                     ts=ts,
                 )
             )
-        if not dry_run and old_dir.is_dir():
-            try:
-                if not any(old_dir.iterdir()):
-                    old_dir.rmdir()
-            except OSError:
-                pass
+        if not dry_run:
+            _prune_empty_migration_dirs({old_dir})
     return results
 
 
@@ -647,12 +670,20 @@ def converge_managed_block_context(
     # IC-15 Nr. 10 (F-14): the steady block feeds the Continue context file;
     # omit lines whose project variable is unset (study 3.8) so run1 == run2.
     steady = omit_unresolved_placeholder_lines(steady, log, context_file)
-    existing = target.read_text(encoding="utf-8")
+    try:
+        existing = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        log.warning(f"{context_file}: cannot read managed-block context: {exc}")
+        return False, None
     updated = substitute_managed_block(existing, steady)
     if updated == existing:
         return False, updated
     if not dry_run:
-        target.write_text(updated, encoding="utf-8")
+        try:
+            write_atomic(target, updated)
+        except OSError as exc:
+            log.warning(f"{context_file}: cannot write managed-block context: {exc}")
+            return False, None
     return True, updated
 
 
@@ -737,11 +768,10 @@ def migrate_provider_paths(
     try:
         legacy = [safe_path(project_root, e["remove"]) for e in spec.get("removals", [])]
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        log.warn(f"provider-migration[{provider}]: legacy-path check failed ({exc}); running migration")
+        log.warning(f"provider-migration[{provider}]: legacy-path check failed ({exc}); running migration")
     else:
         if not _legacy_path_exists(legacy, log, f"provider-migration[{provider}]"):
             return []
-    from datetime import datetime
 
     removal_ts = ts or datetime.now().strftime("%Y%m%d-%H%M%S")
     results: list[dict] = []
@@ -846,8 +876,8 @@ def _sync_stage_contexts(
         # takes precedence over the global orchestrator.mode for this provider's
         # generated agents/rules only. Build a shallow copy of `variables` with the
         # recomputed ORCH_MODE_* flags — the shared `variables` dict is never mutated.
-        _orch_config = config.get("orchestrator", {})
-        _provider_override = _orch_config.get("provider-overrides", {}).get(provider)
+        _orch_config = _orchestrator_config(config)
+        _provider_override = _resolve_provider_override(config, provider)
         # ONE mode resolution for this provider: it feeds the ORCH_MODE_* flags,
         # the effective-topology helper below and (via variables) the render.
         _provider_mode = _resolve_orch_mode(_orch_config, _provider_override)
@@ -953,7 +983,7 @@ def sync_version_bookkeeping(
 
     rel = (str(config_path.relative_to(project_root))
            if project_root in config_path.parents else config_path.name)
-    log.warn(
+    log.warning(
         f"agent-meta-version mismatch in {rel}: pinned {current!r}, "
         f"checkout VERSION is {actual_version!r}. The checkout is authoritative; "
         f"update the pin to {actual_version!r} in {rel} (sync never rewrites it)."
@@ -969,14 +999,14 @@ def _sync_stage_legacy_cleanup(
     all_known_providers = provider_config.keys()
     active_context_files = set()
     for prov in providers:
-        if prov == "providers": continue
+        if prov == _NON_PROVIDER_KEY: continue
         if is_provider_active(config, prov):
             pc = provider_config.get(prov, {})
             c_file = resolve_context_filename(pc.get("context_file", f"{prov.upper()}.md"), prov, pc)
             active_context_files.add(c_file)
 
     for prov in all_known_providers:
-        if prov == "providers": continue # Skip the top-level key if present
+        if prov == _NON_PROVIDER_KEY: continue  # not a provider
         if prov not in providers or not is_provider_active(config, prov):
             pc = provider_config.get(prov, {})
 
@@ -1010,7 +1040,6 @@ def _sync_stage_legacy_cleanup(
             if agents_dir.exists():
                 log.action("DELETE", str(agents_dir.relative_to(project_root_resolved)), f"provider {prov} removed")
                 if not args.dry_run:
-                    import shutil
                     shutil.rmtree(agents_dir)
             if context_file.exists() and c_file not in active_context_files:
                 log.action("DELETE", str(context_file.relative_to(project_root_resolved)), f"provider {prov} removed")
@@ -1023,7 +1052,6 @@ def _sync_stage_legacy_cleanup(
             # Copilot's ".github/copilot/" doesn't follow the ".<name>/"
             # convention every other provider uses.
             if prov_dir.exists() and not args.dry_run:
-                import shutil
                 try:
                     remaining_files = [f for f in prov_dir.rglob("*") if f.is_file()]
                     if not remaining_files:
@@ -1374,8 +1402,6 @@ def _skill_channel_universe(
     # owns its SKILL.md. collect_rule_sources already yields it today; the
     # explicit union keeps the sweep protection from silently depending on that
     # collection's filtering -- a missing stem here deletes the rule as orphan.
-    from lib.rules import resolve_project_rules
-
     universe |= {rule.name for rule in resolve_project_rules(config, project_root)}
     from lib.external_tools import load_external_tools_registry
     from lib.mcp import load_mcp_registry
@@ -1647,7 +1673,7 @@ def _sync_stage_per_provider(
     # stage's per-provider rule writes. Earlier stages (3-5) do not write rule
     # channels; the stage-4 context render reads the declarations directly,
     # not this materialized directory, so it does not depend on the order.
-    from lib.rules import resolve_project_rules, sync_project_rules
+    from lib.rules import sync_project_rules
 
     sync_project_rules(
         project_root, resolve_project_rules(config, project_root), log, args.dry_run,
@@ -1676,8 +1702,8 @@ def _sync_stage_per_provider(
             log.warning(_deactivated_provider_warning(provider))
             continue
 
-        _orch_config = config.get("orchestrator", {})
-        _provider_override = _orch_config.get("provider-overrides", {}).get(provider)
+        _orch_config = _orchestrator_config(config)
+        _provider_override = _resolve_provider_override(config, provider)
         _orch_override_active = bool(
             _provider_override and _provider_override.get("mode") is not None
         )
@@ -1824,8 +1850,7 @@ def _sync_stage_per_provider(
                 registry=mcp_registry,
             )
         except SyncError as exc:
-            print(f"\n  !!  MCP sync aborted: {exc}", file=sys.stderr)
-            sys.exit(1)
+            _exit_on_sync_error("MCP sync", exc)
         for entry in mcp_extras:
             if entry not in mcp_gitignore_extras:
                 mcp_gitignore_extras.append(entry)
@@ -1846,8 +1871,7 @@ def _sync_stage_per_provider(
                 registry=external_tools_registry,
             )
         except SyncError as exc:
-            print(f"\n  !!  External-tools sync aborted: {exc}", file=sys.stderr)
-            sys.exit(1)
+            _exit_on_sync_error("External-tools sync", exc)
         # Skill-channel orphan sweep (issue #437 follow-up): all rule-channel
         # writers for this provider have run — remove skills_dir index entries
         # no writer claims anymore (e.g. a rule deleted from rules/ whose
@@ -2053,8 +2077,7 @@ def _sync_stage_drift_and_plugins(
         drift = scan_injection_drift(agent_meta_root, project_root, config, provider_config)
         render_injection_drift_artifacts(drift, project_root, provider_config, log, args.dry_run)
     except SyncError as exc:
-        print(f"\n  !!  External-tool injection drift scan aborted: {exc}", file=sys.stderr)
-        sys.exit(1)
+        _exit_on_sync_error("External-tool injection drift scan", exc)
     # Sync-time plugin availability probe (Layer 3 hint): informational-only
     # nudge for catalog plugins that are locally available but not activated.
     # Skipped in --check (CI) mode to keep drift-check output stable. Read-only
@@ -2108,7 +2131,7 @@ def _report_spec_plan_locations(
     for finding in findings:
         message = f"{finding.file}: {finding.message} — {finding.suggestion}"
         if finding.severity == Severity.WARNING:
-            log.warn(message)
+            log.warning(message)
         else:
             log.note("spec-plan-workflow", message)
 
@@ -2123,14 +2146,12 @@ def _sync_stage_knowledge_and_isolation(
     try:
         sync_knowledge_engine(agent_meta_root, project_root, config, log, args.dry_run)
     except SyncError as exc:
-        print(f"\n  !!  Knowledge Engine sync aborted: {exc}", file=sys.stderr)
-        sys.exit(1)
+        _exit_on_sync_error("Knowledge Engine sync", exc)
 
     try:
         scaffold_spec_plan_dirs(agent_meta_root, project_root, config, log, args.dry_run)
     except SyncError as exc:
-        print(f"\n  !!  Spec/plan scaffolding aborted: {exc}", file=sys.stderr)
-        sys.exit(1)
+        _exit_on_sync_error("Spec/plan scaffolding", exc)
 
     # Canonical spec/plan locations (Issue #1406): name the canonical specs
     # directory on EVERY sync, independent of the seed — with the workflow off
@@ -2144,15 +2165,13 @@ def _sync_stage_knowledge_and_isolation(
     try:
         scaffold_artifact_dirs(agent_meta_root, project_root, config, log, args.dry_run)
     except SyncError as exc:
-        print(f"\n  !!  Artifact scaffolding aborted: {exc}", file=sys.stderr)
-        sys.exit(1)
+        _exit_on_sync_error("Artifact scaffolding", exc)
 
     try:
         scaffold_release_process(agent_meta_root, project_root, config, variables,
                                  log, args.dry_run)
     except SyncError as exc:
-        print(f"\n  !!  Release-process scaffolding aborted: {exc}", file=sys.stderr)
-        sys.exit(1)
+        _exit_on_sync_error("Release-process scaffolding", exc)
 
     # Provider isolation: hard-block cross-provider directory access.
     # Default ON; `provider-isolation: disabled` is the explicit opt-out.
@@ -2361,8 +2380,8 @@ def _previous_allowlist(project_root: Path) -> dict | None:
     return data
 
 
-def _shrink_reasons(previous: dict, resolved: dict, roles_cfg, active_set,
-                    agent_meta_root) -> list[tuple[str, str]]:
+def _shrink_reasons(previous: dict, resolved: dict, roles_cfg,
+                    active_set) -> list[tuple[str, str]]:
     """Return ``(role, reason)`` for every role that left ``eligible_roles``.
 
     The four reasons are DISJOINT and checked in this exact order (spec §3.5,
@@ -2377,9 +2396,6 @@ def _shrink_reasons(previous: dict, resolved: dict, roles_cfg, active_set,
     previous_overrides = previous.get("authority_overrides")
     if not isinstance(previous_overrides, dict):
         previous_overrides = {}
-    current_overrides = resolved.get("authority_overrides")
-    if not isinstance(current_overrides, dict):
-        current_overrides = {}
     roles_in_config = set(roles_cfg or ())
 
     reasons: list[tuple[str, str]] = []
@@ -2397,8 +2413,6 @@ def _shrink_reasons(previous: dict, resolved: dict, roles_cfg, active_set,
             # Listed + active yet absent from eligible_roles: the same
             # effective derivation resolve() used is non-direct and no
             # current grant exists (D17: only key removal; no third reason).
-            effective_commit_authority(
-                role, agent_meta_root, None, current_overrides)
             reason = "no Bash"
         reasons.append((role, reason))
     return reasons
@@ -2435,7 +2449,7 @@ def _sync_stage_secret_scan_hook(agent_meta_root, project_root, config, args, lo
     elif action == "removed":
         log.note("secret-scan", f"managed pre-commit hook removed (mode is not commit){suffix}")
     elif action == "foreign-kept":
-        log.warn(
+        log.warning(
             "secret-scan: a foreign pre-commit hook exists and is not overwritten; "
             f"integrate '{SCAN_COMMAND}' into it or set auto_commit.secret_scan_mode: off"
         )
@@ -2474,7 +2488,7 @@ def _sync_stage_auto_commit_allowlist(agent_meta_root, project_root, config, arg
     # user is told loudly. No time-based grace.
     _violations = auto_commit_violations(config)
     for _violation in _violations:
-        log.warn(
+        log.warning(
             f"auto_commit is invalid ({_violation}); "
             "allowlist not rewritten (an existing one stays as-is)")
     if _violations:
@@ -2491,7 +2505,7 @@ def _sync_stage_auto_commit_allowlist(agent_meta_root, project_root, config, arg
     try:
         previous = _previous_allowlist(project_root)
     except (json.JSONDecodeError, OSError):
-        log.warn(
+        log.warning(
             "auto-commit-allowlist: previous allowlist unreadable at "
             f"{allowlist_path} — shrink check skipped")
     else:
@@ -2504,13 +2518,12 @@ def _sync_stage_auto_commit_allowlist(agent_meta_root, project_root, config, arg
             previous_mode = previous.get("mode")
             if (previous_mode not in (None, "off")
                     and resolved.get("mode") == "off"):
-                log.warn(
+                log.warning(
                     f"auto-commit-allowlist: mode changed {previous_mode} -> off; "
                     f"all {len(previous.get('eligible_roles') or ())} "
                     "eligible role(s) dropped")
             reasons = _shrink_reasons(
-                previous, resolved, active_set.raw_roles, active_set,
-                agent_meta_root)
+                previous, resolved, active_set.raw_roles, active_set)
             if reasons:
                 old_n = len(previous.get("eligible_roles") or ())
                 new_n = len(resolved.get("eligible_roles") or ())
@@ -2521,7 +2534,7 @@ def _sync_stage_auto_commit_allowlist(agent_meta_root, project_root, config, arg
                 )
                 if len(reasons) > 20:
                     warn_line += f", … (+{len(reasons) - 20} more)"
-                log.warn(warn_line)
+                log.warning(warn_line)
 
     if getattr(args, "dry_run", False):
         return
@@ -2577,7 +2590,7 @@ def _log_context_finding(log: SyncLog, finding) -> None:
     elif level == "ERROR":
         log.error(finding.file, f"{finding.check}: {finding.message}")
     else:
-        log.warn(text)
+        log.warning(text)
 
 
 def _sync_stage_context_checks(
@@ -2631,12 +2644,12 @@ def _sync_stage_context_checks(
                 for p in providers
             },
         ):
-            log.warn(line)
+            log.warning(line)
         report = None
         try:  # measure once, shared by hard/soft cap checks
             report = measure_artifacts(project_root, providers, capabilities)
         except Exception as exc:  # noqa: BLE001 - fail-soft
-            log.warn(f"context.checks: measure_artifacts failed: {exc}")
+            log.warning(f"context.checks: measure_artifacts failed: {exc}")
         checks = [
             (context_budget, "check_over_hard_cap", {"report": report}),
             (context_budget, "check_over_soft_cap", {"report": report}),
@@ -2655,7 +2668,7 @@ def _sync_stage_context_checks(
             (active_set_refs, "check_keyword_overlap", {}),
         ]
     except Exception as exc:  # noqa: BLE001 - fail-soft
-        log.warn(f"context.checks: setup failed: {exc}")
+        log.warning(f"context.checks: setup failed: {exc}")
         return
     for module, name, extra in checks:
         if report is None and "report" in extra:
@@ -2665,4 +2678,4 @@ def _sync_stage_context_checks(
             for finding in check(project_root, providers, capabilities, active_set, **extra):
                 _log_context_finding(log, finding)
         except Exception as exc:  # noqa: BLE001 - fail-soft, never abort the sync
-            log.warn(f"{name}: check failed: {exc}")
+            log.warning(f"{name}: check failed: {exc}")

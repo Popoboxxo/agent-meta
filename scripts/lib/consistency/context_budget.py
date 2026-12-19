@@ -347,14 +347,14 @@ def check_marker_in_rule(
     nor ``ROSTER_IN_HARNESS`` is allowed there (``RULE_FORBIDDEN_MARKERS``).
     """
     root = Path(project_root)
-    candidates: dict = {}
+    candidates: set[Path] = set()
     source_dir = root / "rules"
     if source_dir.is_dir():
         for path in sorted(source_dir.rglob("*.md")):
-            candidates[path] = None
+            candidates.add(path)
     for provider in active_providers:
         for path in _rule_files(root, capabilities.get(provider) or {}):
-            candidates[path] = provider
+            candidates.add(path)
     findings = []
     for path in sorted(candidates):
         text = _read_text(path)
