@@ -3434,6 +3434,36 @@ def _load_se_variable_defaults(agent_meta_root: Path, warnings: list[str] | None
         return {}
 
 
+def _normalize_variable_scalar(value: object, *, default: str = "") -> str:
+    """Coerce one YAML value into the string form templates interpolate.
+
+    The single coercion used for ``variables:`` entries and the ``git:``
+    section (issue #1594-T1). Templates inline these values
+    (``{{GIT_MAIN_BRANCH}}``), so a Python repr must never reach generated
+    output: booleans become the ``"true"``/``"false"`` spelling the ``{{#if}}``
+    blocks compare against, numbers their plain decimal form. ``None`` and
+    containers (list/dict) carry no usable inline value and fall back to
+    *default* — a null/empty YAML entry means "not configured".
+
+    Args:
+        value: Raw YAML value from project.yaml.
+        default: Replacement for unrenderable values (the caller's documented
+            fallback, e.g. ``"main"`` for a main branch).
+
+    Returns:
+        A string safe for placeholder substitution.
+    """
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    return default
+
+
 def _build_core_variables(
     variables: dict, config: dict, agent_meta_root: Path, project_root: Path | None,
     active_set: ActiveSet | None = None,
@@ -3510,13 +3540,11 @@ def _build_core_variables(
 
     # User variables may be YAML scalars (true, 20) — coerce to the string form
     # templates expect ("true"/"false" for {{#if}} blocks, str() otherwise).
+    # Same normalizer as the GIT_* fallbacks below (issue #1594-T1): a null or
+    # container entry renders as the caller default instead of the Python repr
+    # ("None", "['a']") it would otherwise paste into every referencing template.
     for key, value in (config.get("variables") or {}).items():
-        if isinstance(value, bool):
-            variables[key] = "true" if value else "false"
-        elif not isinstance(value, str):
-            variables[key] = str(value)
-        else:
-            variables[key] = value
+        variables[key] = _normalize_variable_scalar(value)
     # Guarantee placeholder resolution for the minimal-project variable set
     # (issue #733): an explicit `variables:` entry above wins; otherwise the
     # framework fallback is used. Placed before the PROJECT_GOAL-from-description
@@ -3529,12 +3557,22 @@ def _build_core_variables(
     # the `git` section, which wins over the historic hardcoded default — hence
     # setdefault. `git.branch-prefixes` is deliberately NOT translated into
     # BRANCH_PREFIX_* variables (Q3: data/UI-only this iteration).
+    # Every value goes through _normalize_variable_scalar (issue #1594-T1): the
+    # section is read from raw, not necessarily schema-validated config, and a
+    # `main-branch: 2` / `remote-url: [...]` / `platform:` (empty) would
+    # otherwise inline a Python repr — or a bare "None" — into the templates.
     _git_cfg = config.get("git")
     if not isinstance(_git_cfg, dict):
         _git_cfg = {}
-    variables.setdefault("GIT_PLATFORM", _git_cfg.get("platform", "GitHub"))
-    variables.setdefault("GIT_REMOTE_URL", _git_cfg.get("remote-url", ""))
-    variables.setdefault("GIT_MAIN_BRANCH", _git_cfg.get("main-branch", "main"))
+    variables.setdefault(
+        "GIT_PLATFORM", _normalize_variable_scalar(_git_cfg.get("platform"), default="GitHub")
+    )
+    variables.setdefault(
+        "GIT_REMOTE_URL", _normalize_variable_scalar(_git_cfg.get("remote-url"))
+    )
+    variables.setdefault(
+        "GIT_MAIN_BRANCH", _normalize_variable_scalar(_git_cfg.get("main-branch"), default="main")
+    )
     # AGENT_META_REPO (issue #1037): the upstream owner/repo is derivable from
     # the embedded submodule URL (.gitmodules) or from the agent-meta checkout's
     # own git remote, so a project that never ran `--setup` resolves
