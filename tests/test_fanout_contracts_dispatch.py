@@ -167,3 +167,43 @@ def test_no_provider_name_branch_in_injection(module):
         if isinstance(node, ast.Compare):
             names = [c.value for c in [node.left, *node.comparators] if isinstance(c, ast.Constant)]
             assert not any(isinstance(n, str) and n in {"Gemini", "gemini-cli", "antigravity"} for n in names)
+
+
+# ---------------------------------------------------------------------------
+# #1594 B15: the engine is bound deterministically, before the registry branch
+# ---------------------------------------------------------------------------
+
+def test_engine_is_bound_before_the_registry_conditional(tmp_path, monkeypatch):
+    """The per-provider loop resolves through ``engine``; binding it inside an
+    ``if`` made the name available only conditionally. A registry-less root must
+    still construct the engine (cheap, lazy) instead of leaving it unbound.
+    """
+    from scripts.lib.consistency import fanout_contracts
+
+    created: list = []
+
+    class _SpyEngine:
+        def __init__(self, config_dir=None):
+            created.append(config_dir)
+
+        @property
+        def capabilities_registry(self):
+            raise AssertionError(
+                "a missing registry file must not be read")
+
+    monkeypatch.setattr(fanout_contracts, "DelegationSyntaxEngine", _SpyEngine)
+
+    findings = fanout_contracts.check_fanout_backend_contract(tmp_path)
+
+    assert created, "engine must be bound unconditionally"
+    assert [f.check for f in findings] == ["fanout.capabilities-missing"]
+    assert findings[0].severity.name == "ERROR"
+
+
+def test_missing_registry_still_fails_closed_without_raising(tmp_path):
+    """The branch where the conditional is false: ERROR finding, no crash."""
+    findings = check_fanout_backend_contract(tmp_path)
+
+    assert [f.check for f in findings] == ["fanout.capabilities-missing"]
+    assert findings[0].severity.name == "ERROR"
+    assert "does not exist" in findings[0].message
