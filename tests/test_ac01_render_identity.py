@@ -1784,6 +1784,49 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
   NOT extended. Re-pin records intended output, not a test fix.
 
+- Branch ``fix/1593-1594-hooks-batch-3`` (hook findings batch 3, 2026-12-19):
+  the fragment reader was factored out of the three emit modules -- new
+  ``hooks/1-generic/lib/hook_emit_fragment.py`` (one ``lru_cache``d read
+  instead of three private ``_emitted_source`` copies in
+  ``hook_shell_scan.py``, ``hook_shell_resolver.py`` and
+  ``hook_push_arg_parser.py``; the emitted bytes are unchanged, their byte
+  pins in ``tests/test_hook_mod_common.py`` still hold) -- and two hooks
+  changed: ``hooks/1-generic/release-gates/action-pin-validation.sh`` (1.2.0:
+  percent-encoded ref in the api path, quoted and whole-ref extraction, a
+  ``gh`` failure classified as "not found" vs. "could not verify") and
+  ``hooks/1-generic/sync-on-config-change.sh`` (1.7.0: config filter anchored
+  on the resolved root, PID-identity check before the fallback timeout
+  signal). Both hook-capable providers render them, so exactly **16 of 1274
+  hashes moved and 2 were added; 0 removed**:
+  ``hooks/lib/.agent-meta-managed`` (``82acb360..`` -> ``5b4ce3b9..``), the
+  three ``hooks/lib/hook_*.py`` modules (``hook_push_arg_parser.py``
+  ``4163013d..`` -> ``48cfe789..``, ``hook_shell_resolver.py``
+  ``a650692f..`` -> ``25d4dead..``, ``hook_shell_scan.py`` ``7613da9e..`` ->
+  ``7422d6b2..``), the new ``hooks/lib/hook_emit_fragment.py``
+  (``b06fde70..``), ``hooks/release-gates/action-pin-validation.sh``
+  (``dd2b21d7..`` -> ``c306e40d..``), ``hooks/release-gates/.sha256-checksums``
+  (``7239d030..`` -> ``c370c939..``), ``hooks/sync-on-config-change.sh``
+  (``87d821db..`` -> ``bf10537f..``) and ``.meta-config/generated-file-hashes.json``
+  (Claude ``1973db14..`` -> ``63f4d1aa..``, Gemini ``a50c4a59..`` ->
+  ``bd293d47..``). Apart from ``generated-file-hashes.json`` (which carries
+  the provider key) every Claude and Gemini digest is identical, because none
+  of these files renders a provider placeholder.
+  ``hooks/1-generic/lib/kernel/git_gate.py`` is not deployed (the kernel stays
+  out of the render), so its ``command_start`` parity fix moves no hash. No
+  agent, rule, command, ``AGENTS.md``, ``context-hashes.json``, topology or
+  standalone key changed. Rebaselined with ``scripts/rebaseline.py``
+  (``--steps ac01,digests --skip-verify`` plus ``--expect``/``--expect-key``
+  for the 18 keys, because the branch's source changes were still uncommitted
+  when the gate derived its stems); the step wrote only the changed keys and
+  the diff gate verified exactly those 18 (gate ok, idempotency ok). The pin
+  detectors were run separately as the targeted hook tests (kernel, hook lib,
+  sync-on-config-change, action-pin). Because ``hashes.json`` is the only
+  ``ac01-baseline`` file, its AC-T4 digest in
+  ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree
+  (``_FIXTURE_TREES['ac01-baseline']``: ``c5de1c95..`` -> ``8ba03318..``);
+  ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
+  NOT extended. Re-pin records intended output, not a test fix.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
