@@ -94,6 +94,20 @@ def test_dispatch_tool_not_in_whitelist_is_an_error():
     assert "provider-tools.yaml" in findings[0].message
 
 
+def test_mixed_case_whitelist_key_matches_the_provider():
+    """B22: the whitelist key is matched case-insensitively, not by lowercasing."""
+    # Registry spells the provider in mixed case; the whitelist key does too.
+    assert _findings(_registry(), _caps(), {_FX: ["Read", "fx_dispatch"]}) == []
+    # ... and a lowercase registry provider matches a mixed-case document key.
+    assert _findings(_registry(), _caps(), {_FX.upper(): ["Read", "fx_dispatch"]}) == []
+
+
+def test_missing_whitelist_still_names_the_provider():
+    findings = _findings(_registry(), _caps(), {"unrelated": ["Read"]})
+    assert _checks(findings) == [(CHECK_DISPATCH_TOOL_MISSING, "ERROR")]
+    assert f"'{_FX.lower()}'" in findings[0].message
+
+
 def test_provider_without_inject_gets_no_finding():
     assert _findings(_registry(inject=False), _caps(dispatch=None, native=())) == []
 

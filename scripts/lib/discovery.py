@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -89,6 +89,41 @@ class RoleTemplate:
 # Public API
 # ---------------------------------------------------------------------------
 
+def scan_role_tree(
+    agent_meta_root: Path,
+    *,
+    max_depth: int = MAX_DEPTH,
+    include_reserved: bool = False,
+    log: Any | None = None,
+) -> tuple[list[RoleTemplate], tuple[str, ...]]:
+    """Scan the role tree once and return ``(templates, depth_violations)``.
+
+    The single scan primitive behind :func:`iter_role_templates`,
+    :func:`find_depth_violations` and every consumer that needs both views.
+    Consumers that need the templates *and* the violations (the consistency
+    scanners) call this instead of walking the tree twice (B21).
+
+    Args:
+        agent_meta_root: agent-meta repository root.
+        max_depth: same depth contract as :func:`iter_role_templates`.
+        include_reserved: include ``_``-prefixed role files.
+        log: optional ``SyncLog``-compatible object (symlink and depth warnings).
+
+    Returns:
+        ``(templates sorted by (domain is not None, rel_source), violations)``.
+
+    Raises:
+        DiscoveryError: a role directory is unreadable (fail-closed).
+    """
+    templates, violations = _scan(
+        agent_meta_root,
+        max_depth=max_depth,
+        include_reserved=include_reserved,
+        log=log,
+    )
+    return templates, tuple(violations)
+
+
 def iter_role_templates(
     agent_meta_root: Path,
     *,
@@ -122,7 +157,7 @@ def iter_role_templates(
             ``agents/1-generic`` is *not* an error (project mode), matching the
             historic behavior.
     """
-    templates, violations = _scan(
+    templates, violations = scan_role_tree(
         agent_meta_root,
         max_depth=max_depth,
         include_reserved=include_reserved,
@@ -159,12 +194,12 @@ def find_depth_violations(
         ``agents/1-generic/...`` folder paths in traversal order (sorted
         directory entries; no explicit sort or de-duplication of the result).
     """
-    _, violations = _scan(
+    _, violations = scan_role_tree(
         agent_meta_root,
         max_depth=max_depth,
         include_reserved=include_reserved,
     )
-    return tuple(violations)
+    return violations
 
 
 def role_path(agent_meta_root: Path, role_id: str) -> Path | None:
@@ -264,6 +299,31 @@ def domain_of_rel(rel_source: str) -> str | None:
     raise ValueError(f"not a role template path: {rel_source!r}")
 
 
+def group_duplicate_stems(
+    templates: Iterable[RoleTemplate],
+) -> dict[str, tuple[RoleTemplate, ...]]:
+    """Group already-scanned *templates* by stem (pure, no file I/O).
+
+    The grouping half of :func:`find_duplicate_stems`, for consumers that
+    already hold one scan result (B21).
+
+    Args:
+        templates: discovered role templates (any order, duplicates included).
+
+    Returns:
+        ``{role: (templates...)}`` for every stem with two or more files,
+        ordered by role name; ``{}`` when the input is unambiguous.
+    """
+    buckets: dict[str, list[RoleTemplate]] = {}
+    for template in templates:
+        buckets.setdefault(template.role, []).append(template)
+    return {
+        role: tuple(grouped)
+        for role, grouped in sorted(buckets.items())
+        if len(grouped) > 1
+    }
+
+
 def find_duplicate_stems(agent_meta_root: Path) -> dict[str, tuple[RoleTemplate, ...]]:
     """Group role templates that share a stem.
 
@@ -280,14 +340,7 @@ def find_duplicate_stems(agent_meta_root: Path) -> dict[str, tuple[RoleTemplate,
     Raises:
         DiscoveryError: see :func:`iter_role_templates`.
     """
-    buckets: dict[str, list[RoleTemplate]] = {}
-    for template in iter_role_templates(agent_meta_root):
-        buckets.setdefault(template.role, []).append(template)
-    return {
-        role: tuple(templates)
-        for role, templates in sorted(buckets.items())
-        if len(templates) > 1
-    }
+    return group_duplicate_stems(iter_role_templates(agent_meta_root))
 
 
 def corpus_digest(agent_meta_root: Path) -> tuple[str, int, int]:

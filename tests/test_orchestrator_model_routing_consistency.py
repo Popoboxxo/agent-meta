@@ -313,3 +313,48 @@ def test_check_registered_in_run_checks():
     source = runner.read_text(encoding="utf-8")
     assert "from lib.consistency.model_routing import check_model_routing" in source
     assert "check_model_routing(" in source
+
+
+# ── B23: the price lookup is provider-aware ─────────────────────────────────
+
+def test_model_price_uses_the_providers_own_table():
+    """B23: the same model id at two providers keeps each provider's price."""
+    prices = {
+        "Alpha": {"shared-model": {"input": 1.0, "output": 1.0}},
+        "Beta": {"shared-model": {"input": 9.0, "output": 9.0}},
+    }
+    provider_config = _provider_config()
+
+    assert mr._model_price("shared-model", "Alpha", provider_config, prices) == 2.0
+    assert mr._model_price("shared-model", "Beta", provider_config, prices) == 18.0
+
+
+def test_model_price_table_key_is_matched_case_insensitively():
+    """B23: ``Gemini`` finds the ``gemini`` table, not a foreign one."""
+    prices = {
+        "alpha": {"shared-model": {"input": 1.0, "output": 0.0}},
+        "gemini": {"shared-model": {"input": 5.0, "output": 0.0}},
+    }
+    provider_config = _provider_config()
+
+    assert mr._model_price("shared-model", "Gemini", provider_config, prices) == 5.0
+
+
+def test_free_priced_reports_each_providers_own_price(tmp_path):
+    """B23: the free-model warning carries the provider's real price."""
+    pricing = {
+        "Alpha": {"shared-model": {"input": 1.0, "output": 0.0}},
+        "Beta": {"shared-model": {"input": 9.0, "output": 0.0}},
+    }
+    provider_config = _provider_config(
+        Alpha={"free-models": ["shared-model"]},
+        Beta={"free-models": ["shared-model"]},
+    )
+
+    findings = _run(tmp_path, _config(), provider_config, pricing=pricing)
+
+    hits = _for(findings, "model-collector.free-priced")
+    by_provider = {_provider(finding): finding.message for finding in hits}
+    assert set(by_provider) == {"Alpha", "Beta"}
+    assert "shared-model (1)" in by_provider["Alpha"]
+    assert "shared-model (9)" in by_provider["Beta"]
