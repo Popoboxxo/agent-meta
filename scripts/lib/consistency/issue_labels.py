@@ -14,9 +14,11 @@ One module, six check IDs, two contexts (spec §4.7, RVW-1188-06):
 * ``issue-labels.tracker-metadata-drift`` (WARNING) — colour or description of
   a taxonomy label differ from the resolved value; the message names the
   resolved ``source`` of that value.
-* ``issue-labels.template-literal`` (ERROR) — a role template hardcodes a label
-  literal (a projected label name or a bare active axis value) in backticks
-  instead of using a placeholder.
+* ``issue-labels.template-literal`` (ERROR) — a role template hardcodes a
+  projected label literal (``type/bug``) in backticks instead of using a
+  placeholder. Bare axis values (``bug``, ``high``) are **not** candidates:
+  they are ordinary single-word tokens of the prose, so matching them produced
+  false-positive ERRORs for common ``priority``/``severity`` values.
 * ``issue-labels.role-placeholder-missing`` (ERROR) — an issue-creating role
   template lacks a placeholder it is required to carry.
 * ``issue-labels.cardinality`` (ERROR) — a cardinality violation in the
@@ -159,27 +161,26 @@ def _resolve(config: dict):
         return None
 
 
-def _active_label_candidates(resolved) -> tuple:
-    """Projected label names and bare value names of the active axes.
+def _active_label_names(resolved) -> tuple:
+    """Projected label names of the active axes (``type/bug``, ``priority/p0``).
 
-    Both forms are label literals a role template must not hardcode: the
-    projected name (``type/bug``) and the bare value (``bug``). Triage labels
-    are excluded (D15): they reach the templates through
+    Only the *projected* name is a taxonomy label literal. The bare value name
+    (``bug``, ``high``) is deliberately not a candidate: it is an ordinary
+    single-word token that a role template legitimately uses in prose, so
+    matching it produced false-positive ERRORs for common axis values
+    (``priority``/``severity`` axes such as ``high``, ``critical``, ...).
+    Triage labels are excluded (D15): they reach the templates through
     ``{{ISSUE_TRIAGE_LABELS}}``, never as a taxonomy literal.
     """
     from ..issue_conventions import TRIAGE_LABELS, project_label
 
     excluded = set(TRIAGE_LABELS)
-    labels, values = set(), set()
+    labels = set()
     for axis in resolved.active_axes():
-        for value_name, value in sorted(axis.values.items()):
+        for _value_name, value in sorted(axis.values.items()):
             name = project_label(axis, value, resolved.projection)
             labels.add(name.strip().lower())
-            values.add(str(value_name).strip().lower())
-    return (
-        tuple(sorted(labels - excluded)),
-        tuple(sorted(values - excluded)),
-    )
+    return tuple(sorted(labels - excluded))
 
 
 # ---------------------------------------------------------------------------
@@ -187,9 +188,8 @@ def _active_label_candidates(resolved) -> tuple:
 # ---------------------------------------------------------------------------
 
 def _literal_findings(resolved) -> list:
-    """Rule 4: backticked label literals in the four role templates."""
-    labels, values = _active_label_candidates(resolved)
-    candidates = set(labels) | set(values)
+    """Rule 4: backticked projected label literals in the four role templates."""
+    candidates = set(_active_label_names(resolved))
     if not candidates:
         return []
     findings = []
