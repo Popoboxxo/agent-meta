@@ -2320,6 +2320,15 @@ class _UnknownProviderError(ValueError):
     """
 
 
+class _ProjectConfigMissingError(RuntimeError):
+    """``project.yaml`` is missing or not a mapping.
+
+    Server-side state problem, not a bad request: mapped to ``500`` with the
+    stable ``project_config_missing`` code instead of a ``200`` body carrying
+    ``{"error": ...}`` (issue #1593 U-review finding s11).
+    """
+
+
 def _catalog_dict(catalog: Any) -> dict[str, Any]:
     """Serialize a ``ProviderCatalog`` into the AC1 wire shape (snake_case).
 
@@ -5515,7 +5524,17 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         return self._send_json(self._reflection_service().delete_reflection_pair(pair_id))
 
     def _route_delete_environment(self, name: str) -> None:
-        return self._send_json(self._delete_environment(name))
+        try:
+            payload = self._delete_environment(name)
+        except _ProjectConfigMissingError as exc:
+            # 500 with a stable code; ``do_DELETE`` would otherwise answer a
+            # 200 error body or leak the generic ERR_INTERNAL code.
+            self._send_json(
+                {"error": "project_config_missing", "message": str(exc)},
+                status=500,
+            )
+            return
+        return self._send_json(payload)
 
     # ------------------------------------------------------------------ #
     # PUT routes                                                         #
@@ -7974,7 +7993,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         self._assert_project_sections_writable(("environments",))
         project_config = self.__class__.config_manager.read("project")
         if not isinstance(project_config, dict):
-            return {"error": "project config not found"}
+            # A missing/unreadable project.yaml is a server-side state problem:
+            # raising maps it to HTTP 500 (do_DELETE). Returning an ``error``
+            # body here answered 200 and made clients treat the delete as done.
+            raise _ProjectConfigMissingError("project config not found")
         envs = project_config.get("environments", {})
         if not isinstance(envs, dict) or name not in envs:
             raise FileNotFoundError(f"environment variable '{name}' not found")

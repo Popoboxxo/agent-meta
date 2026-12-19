@@ -71,6 +71,19 @@
   .status.bad { color: var(--bad); }
   .status.warn { color: var(--warn); }
   .status.ok { color: var(--ok); }
+  .banner {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px solid #5c2222;
+    border-radius: 6px;
+    background: #2a1414;
+    color: var(--bad);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .banner[hidden] { display: none; }
   main { margin-top: 18px; }
   .section-head {
     display: flex;
@@ -229,6 +242,7 @@
         <h2>Instanzen</h2>
         <span id="list-meta" class="meta"></span>
       </div>
+      <p id="list-error" class="banner" role="alert" hidden></p>
       <div class="panel">
         <table>
           <thead>
@@ -374,6 +388,7 @@
     listMeta: document.getElementById("list-meta"),
     tableBody: document.getElementById("instances-body"),
     listEmpty: document.getElementById("list-empty"),
+    listError: document.getElementById("list-error"),
     listView: document.getElementById("list-view"),
     catalogView: document.getElementById("catalog-view"),
     catalogLoad: document.getElementById("catalog-load"),
@@ -465,8 +480,9 @@
   function storeToken(token) {
     try {
       window.sessionStorage.setItem(TOKEN_KEY, token);
+      return true;
     } catch (err) {
-      setStatus("Token konnte nicht in sessionStorage abgelegt werden.", "bad");
+      return false;
     }
   }
 
@@ -497,8 +513,9 @@
       } else {
         window.sessionStorage.removeItem(WRITE_TOKEN_KEY);
       }
+      return true;
     } catch (err) {
-      setStatus("Write-Token konnte nicht in sessionStorage abgelegt werden.", "bad");
+      return false;
     }
   }
 
@@ -560,9 +577,22 @@
   function renderNoToken() {
     lastInstancesSignature = null;
     clearChildren(nodes.tableBody);
+    clearListError();
     nodes.listEmpty.hidden = false;
     nodes.listEmpty.textContent = "Kein Token gesetzt.";
     nodes.listMeta.textContent = "";
+  }
+
+  // A failed poll keeps the last good table (it is still the best available
+  // snapshot) and surfaces the failure in a dedicated, live-announced banner.
+  function showListError(message) {
+    nodes.listError.textContent = displaySafe(message);
+    nodes.listError.hidden = false;
+  }
+
+  function clearListError() {
+    nodes.listError.hidden = true;
+    nodes.listError.textContent = "";
   }
 
   function cellText(value, fallback) {
@@ -679,13 +709,19 @@
     pollBusy = true;
     apiRequest("/api/instances", "GET").then(function (res) {
       if (!res.ok) {
-        renderNoToken();
-        nodes.listEmpty.hidden = false;
-        nodes.listEmpty.textContent = failureText(res, "Instanzen konnten nicht geladen werden");
+        // Keep the last good table: a transient 401/5xx must not wipe a
+        // snapshot the user is currently reading (only a missing token does).
+        var failure = failureText(res, "Instanzen konnten nicht geladen werden");
+        showListError(failure);
+        if (!instances.length) {
+          nodes.listEmpty.hidden = false;
+          nodes.listEmpty.textContent = failure;
+        }
         lastPollStatus = "bad";
         setStatus("Instanzen konnten nicht geladen werden: " + failureText(res, "unbekannter Fehler"), "bad");
         return;
       }
+      clearListError();
       var doc = res.payload && typeof res.payload === "object" ? res.payload : {};
       instances = Array.isArray(doc.instances) ? doc.instances : [];
       var signature = JSON.stringify(instances);
@@ -701,8 +737,14 @@
       }
       refreshDetailHeader();
     }, function (err) {
+      var failure = "Netzwerkfehler beim Laden der Instanzen: " + String(err);
+      showListError(failure);
+      if (!instances.length) {
+        nodes.listEmpty.hidden = false;
+        nodes.listEmpty.textContent = failure;
+      }
       lastPollStatus = "bad";
-      setStatus("Netzwerkfehler beim Laden der Instanzen: " + String(err), "bad");
+      setStatus(failure, "bad");
     }).then(function () {
       pollBusy = false;
     });
@@ -1619,7 +1661,10 @@
       setStatus("Token darf nicht leer sein.", "warn");
       return;
     }
-    storeToken(token);
+    if (!storeToken(token)) {
+      setStatus("Token konnte nicht in sessionStorage abgelegt werden. Bitte Storage-Freigabe prüfen.", "bad");
+      return;
+    }
     nodes.tokenInput.value = token;
     closeDetail();
     setStatus("Token gespeichert (sessionStorage). Lade Instanzen ...", "ok");
@@ -1649,7 +1694,10 @@
       setStatus("Kein Write-Token gesetzt (nur nötig, wenn der Server --write-token-file nutzt).", "warn");
       return;
     }
-    storeWriteToken(token);
+    if (!storeWriteToken(token)) {
+      setStatus("Write-Token konnte nicht in sessionStorage abgelegt werden. Bitte Storage-Freigabe prüfen.", "bad");
+      return;
+    }
     nodes.writeTokenInput.value = token;
     setStatus("Write-Token gespeichert (sessionStorage). Wird nur als X-Fleet-Write-Token gesendet.", "ok");
   }

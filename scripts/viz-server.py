@@ -48,6 +48,7 @@ PROJECT_ROOT = SCRIPT_DIR.parent
 # Python identifier and therefore cannot be imported with a plain ``import``
 # statement. Load it dynamically via importlib instead.
 import importlib.util
+import traceback
 
 _ADMIN_SERVER_PATH = SCRIPT_DIR / "admin-server.py"
 try:
@@ -65,7 +66,16 @@ try:
     VIZ_PID_FILE = _admin_module.VIZ_PID_FILE
     MCP_PID_FILE = _admin_module.MCP_PID_FILE
     _IMPORT_OK = True
-except Exception:  # noqa: BLE001
+except Exception as exc:  # noqa: BLE001
+    # Never fail silently: without type/message/location a broken import only
+    # surfaces as "Could not import admin-server.py helpers" later, with no
+    # hint what actually broke (issue #1593 S42).
+    print(
+        f"  !  Could not import admin-server.py helpers from {_ADMIN_SERVER_PATH}: "
+        f"{type(exc).__name__}: {exc}",
+        file=sys.stderr,
+    )
+    traceback.print_exc(file=sys.stderr)
     _IMPORT_OK = False
 
 
