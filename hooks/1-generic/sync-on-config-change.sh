@@ -1,12 +1,12 @@
 #!/bin/bash
 # hook: sync-on-config-change
-# version: 1.6.0
+# version: 1.7.0
 # event: PostToolUse
 # matcher: Write|Edit
 # extra_events: PostToolUseFailure=hook-post-tool-use-failure:Write|Edit, FileChanged=hook-file-changed:project.yaml|project.yaml.local
 # protocol: tool-hook-v1
 # description: Re-run scripts/sync.py when .meta-config/project.yaml changes
-# changelog: v1.6.0: #1529 -- the hook can be registered for PostToolUseFailure and FileChanged behind the provider-capabilities flags `hook-post-tool-use-failure` / `hook-file-changed` (declared via the new `# extra_events:` header; default off, registration unchanged). The failure gate now also reads the documented PostToolUseFailure fields `error` and `is_interrupt` (clean replacement for the dead `tool_result.exit_code` gate, which stays as documented Legacy branch). A FileChanged payload (`file_path`, `event` change|add|unlink, no tool context, no decision control) syncs on change|add of the watched config paths, so an editor write is caught too. v1.5.0: #832 -- also watches the local config overlay `.meta-config/project.yaml.local` (the JSON config has no overlay; the legacy root paths stay unobserved). v1.4.0: #1410 -- the success gate reads the documented PostToolUse field `tool_response` (non-string and interrupted != true = success; a string = failure, no sync); `tool_result.exit_code`/`is_error` survive as the documented Legacy branch and are honoured in addition to `tool_response`; an empty-string tool_response is not distinguishable from an object (fail-open); a payload with neither keeps the fail-open reading. v1.3.0: MB-3 review fix (F1/F9, docs/plans/systemaudit-umsetzungsplan-2026-11-25.md) -- the sync.py lookup also accepts the documented submodule checkout at <project>/external/agent-meta (after <project>/.agent-meta, still cwd-independent), so a project that vendors agent-meta there syncs instead of silently skipping; the deployment-layout root is computed once and shared by the root fallback and the sync.py lookup (behaviour-neutral). v1.2.0: MB-3 -- the hook runs the project's real scripts/sync.py (subprocess with a hard timeout) instead of queueing a lifecycle task, so the hook name and its effect match. sync.py is located cwd-independently: explicit SOC_AGENT_META_ROOT override, else <project>/.agent-meta (submodule deployment), else the hook's deployment layout when that layout IS the project (agent-meta self-hosting). The project root comes from adapter-owned AM_PROJECT_DIR, else a payload-cwd walk-up (nested .agent-meta checkouts skipped, kept only as fallback), else the deployment layout. A successful-tool-result gate (see v1.4.0) and a SOC_SYNC_ON_CONFIG_CHANGE=1 child marker that stops the hook from feeding back into itself. Unchanged: the single-pass payload parse, the Write|Edit-only and config-path-only filtering, and the fail-open policy (always exit 0).
+# changelog: v1.7.0: #1593 -- the config filter runs on the resolved project root instead of a `*.meta-config/project.yaml` suffix glob checked before any root existed (a foreign or nested checkout's config used to pass the filter and sync the wrong project); relative payload paths are anchored at the payload cwd, symlinked spellings compare canonically. The bash timeout watcher (`timeout` absent) verifies the child's identity (ppid + start time, /proc or ps) before signalling, so a recycled PID can no longer kill an unrelated process; an unknown identity means no signal. v1.6.0: #1529 -- the hook can be registered for PostToolUseFailure and FileChanged behind the provider-capabilities flags `hook-post-tool-use-failure` / `hook-file-changed` (declared via the new `# extra_events:` header; default off, registration unchanged). The failure gate now also reads the documented PostToolUseFailure fields `error` and `is_interrupt` (clean replacement for the dead `tool_result.exit_code` gate, which stays as documented Legacy branch). A FileChanged payload (`file_path`, `event` change|add|unlink, no tool context, no decision control) syncs on change|add of the watched config paths, so an editor write is caught too. v1.5.0: #832 -- also watches the local config overlay `.meta-config/project.yaml.local` (the JSON config has no overlay; the legacy root paths stay unobserved). v1.4.0: #1410 -- the success gate reads the documented PostToolUse field `tool_response` (non-string and interrupted != true = success; a string = failure, no sync); `tool_result.exit_code`/`is_error` survive as the documented Legacy branch and are honoured in addition to `tool_response`; an empty-string tool_response is not distinguishable from an object (fail-open); a payload with neither keeps the fail-open reading. v1.3.0: MB-3 review fix (F1/F9, docs/plans/systemaudit-umsetzungsplan-2026-11-25.md) -- the sync.py lookup also accepts the documented submodule checkout at <project>/external/agent-meta (after <project>/.agent-meta, still cwd-independent), so a project that vendors agent-meta there syncs instead of silently skipping; the deployment-layout root is computed once and shared by the root fallback and the sync.py lookup (behaviour-neutral). v1.2.0: MB-3 -- the hook runs the project's real scripts/sync.py (subprocess with a hard timeout) instead of queueing a lifecycle task, so the hook name and its effect match. sync.py is located cwd-independently: explicit SOC_AGENT_META_ROOT override, else <project>/.agent-meta (submodule deployment), else the hook's deployment layout when that layout IS the project (agent-meta self-hosting). The project root comes from adapter-owned AM_PROJECT_DIR, else a payload-cwd walk-up (nested .agent-meta checkouts skipped, kept only as fallback), else the deployment layout. A successful-tool-result gate (see v1.4.0) and a SOC_SYNC_ON_CONFIG_CHANGE=1 child marker that stops the hook from feeding back into itself. Unchanged: the single-pass payload parse, the Write|Edit-only and config-path-only filtering, and the fail-open policy (always exit 0).
 # enabled_by_default: false
 
 set -uo pipefail
@@ -119,14 +119,6 @@ else
   fi
 fi
 
-# Only fire when the edited file is the project config (or its local overlay,
-# #832). The JSON config has no overlay; the legacy root paths are not watched.
-case "$FILE_PATH" in
-  *.meta-config/project.yaml) ;;
-  *.meta-config/project.yaml.local) ;;
-  *) exit 0 ;;
-esac
-
 # --- Project root ---------------------------------------------------------
 # Thin wrapper: a deployed lib older than hook_common 1.12.0 has no
 # hook_is_meta_submodule_dir; treat that as "not a meta submodule" instead of
@@ -179,6 +171,49 @@ fi
 # The hook only makes sense for a project that carries the config it reacts to.
 [ -f "$ROOT/.meta-config/project.yaml" ] || exit 0
 
+# --- Only the resolved project's own config --------------------------------
+# The watch filter used to be a suffix glob (`*.meta-config/project.yaml`)
+# decided BEFORE any root existed (#1593): a write to a foreign or nested
+# checkout's config passed the filter, and the hook then synced whichever root
+# happened to resolve. It now runs on the resolved root, so only the file the
+# sync will actually read can trigger it.
+_ROOT_REAL="$ROOT"
+if command -v realpath >/dev/null 2>&1; then
+  _ROOT_REAL="$(realpath "$ROOT" 2>/dev/null)" || _ROOT_REAL="$ROOT"
+fi
+_ROOT_REAL="${_ROOT_REAL#/private}"
+
+_is_root_config() {
+  local path="$1" real
+  [ -n "$path" ] || return 1
+  case "$path" in
+    /*) ;;
+    *)
+      # A relative payload path only means something with a known cwd.
+      case "${_P_CWD:-}" in
+        /*) path="${_P_CWD%/}/$path" ;;
+        *) return 1 ;;
+      esac
+      ;;
+  esac
+  case "$path" in
+    "$ROOT"/.meta-config/project.yaml) return 0 ;;
+    "$ROOT"/.meta-config/project.yaml.local) return 0 ;;
+  esac
+  # A symlinked spelling of the same file (macOS /tmp -> /private/tmp) still
+  # belongs to this root: compare canonical paths when realpath exists.
+  command -v realpath >/dev/null 2>&1 || return 1
+  real="$(realpath "$path" 2>/dev/null)" || return 1
+  real="${real#/private}"
+  case "$real" in
+    "$_ROOT_REAL"/.meta-config/project.yaml) return 0 ;;
+    "$_ROOT_REAL"/.meta-config/project.yaml.local) return 0 ;;
+  esac
+  return 1
+}
+
+_is_root_config "$FILE_PATH" || exit 0
+
 # --- Locate sync.py -------------------------------------------------------
 # Order: explicit override (tests/CI) → the project's .agent-meta submodule →
 # the project's external/agent-meta checkout (the other documented submodule
@@ -213,6 +248,34 @@ case "$TIMEOUT_SECS" in
 esac
 [ "$TIMEOUT_SECS" -gt 0 ] || TIMEOUT_SECS=60
 
+# Identity of a live process: parent pid + start time. The watcher below signals
+# a PID only while this value is unchanged, because a finished child's PID can
+# be recycled by an unrelated process before the (much longer) sleep ends
+# (#1593). Unknown identity = "" and therefore no signal at all.
+_proc_identity() {
+  local pid="$1" out=""
+  [ -n "$pid" ] || return 0
+  if [ -r "/proc/$pid/stat" ]; then
+    # "<pid> (<comm>) <state> <ppid> … <starttime> …"; comm may contain spaces
+    # and parens, so strip through the LAST ')' and take ppid + starttime.
+    out="$(awk '{ sub(/^.*\) /, ""); print $2 " " $20 }' "/proc/$pid/stat" 2>/dev/null)"
+  fi
+  if [ -z "$out" ] && command -v ps >/dev/null 2>&1; then
+    # macOS/BSD: no /proc; the start time plays the role of the starttime field.
+    out="$(ps -o ppid= -o lstart= -p "$pid" 2>/dev/null | tr -s ' ' ' ')"
+  fi
+  printf '%s' "$out"
+}
+
+# Signal a PID only when it still is the process run_with_timeout started.
+_timeout_watcher() {
+  # args: secs pid identity
+  sleep "$1"
+  [ -n "$3" ] || return 0                        # identity unknown: never signal
+  [ "$(_proc_identity "$2")" = "$3" ] || return 0 # PID recycled: not our child
+  kill -TERM "$2" 2>/dev/null
+}
+
 run_with_timeout() {
   local secs="$1"
   shift
@@ -222,10 +285,14 @@ run_with_timeout() {
   fi
   "$@" &
   local cmd_pid=$!
-  ( sleep "$secs"; kill -TERM "$cmd_pid" 2>/dev/null ) >/dev/null 2>&1 &
+  local cmd_id
+  cmd_id="$(_proc_identity "$cmd_pid")"
+  _timeout_watcher "$secs" "$cmd_pid" "$cmd_id" >/dev/null 2>&1 &
   local watcher_pid=$!
   wait "$cmd_pid"
   local rc=$?
+  # The watcher is an unreaped child of this shell here, so its PID cannot have
+  # been recycled yet -- this kill needs no identity check.
   kill "$watcher_pid" 2>/dev/null
   wait "$watcher_pid" 2>/dev/null
   return $rc

@@ -546,8 +546,181 @@ def test_successful_sync_py_prints_no_hint(tmp_path):
 def test_hook_runs_sync_instead_of_a_lifecycle_wrapper():
     text = _HOOK.read_text(encoding="utf-8")
 
-    assert "# version: 1.6.0" in text
+    assert "# version: 1.7.0" in text
     assert "lifecycle_check" not in text, "the hook must not call the lifecycle wrapper"
     assert "scripts/sync.py" in text
     # No inline Python and no provider-name branching in the hook body.
     assert " -c \"" not in text and " -c '" not in text
+
+
+# ---------------------------------------------------------------------------
+# #1593: the config filter is root-scoped, not a suffix glob
+# ---------------------------------------------------------------------------
+def test_config_write_outside_the_resolved_root_does_not_sync(tmp_path):
+    """A foreign/nested checkout's config used to pass the suffix glob and made
+    the hook sync the resolved project (wrong project, wrong trigger)."""
+    root = _project(tmp_path)
+    _install_sync_stub(root)
+    foreign = root / "vendor" / "other"
+    (foreign / ".meta-config").mkdir(parents=True)
+    (foreign / _CONFIG_REL).write_text("name: other\n", encoding="utf-8")
+    marker = tmp_path / "sync-called"
+
+    result = _run(
+        _HOOK,
+        _payload("Write", foreign / _CONFIG_REL),
+        cwd=root,
+        env=_env(AM_PROJECT_DIR=str(root), SOC_TEST_MARKER=str(marker)),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert not marker.exists(), "only the resolved root's own config may trigger"
+
+
+def test_nested_agent_meta_config_write_does_not_sync_the_project(tmp_path):
+    """The vendored .agent-meta submodule carries its own config; the session
+    project's sync must not fire for it."""
+    root = _project(tmp_path)
+    _install_sync_stub(root, layout=Path(".agent-meta"))
+    marker = tmp_path / "sync-called"
+    submodule_config = root / ".agent-meta" / _CONFIG_REL
+    submodule_config.parent.mkdir(parents=True, exist_ok=True)
+    submodule_config.write_text("name: vendored\n", encoding="utf-8")
+
+    result = _run(
+        _HOOK,
+        _payload("Write", submodule_config),
+        cwd=root,
+        env=_env(AM_PROJECT_DIR=str(root), SOC_TEST_MARKER=str(marker)),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert not marker.exists()
+
+
+def test_relative_config_path_is_anchored_at_the_payload_cwd(tmp_path):
+    root = _project(tmp_path)
+    _install_sync_stub(root)
+    marker = tmp_path / "sync-called"
+
+    result = _run(
+        _HOOK,
+        {**_payload("Write", Path(".meta-config") / "project.yaml"),
+         "cwd": str(root)},
+        cwd=root,
+        env=_env(SOC_TEST_MARKER=str(marker)),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert marker.exists(), "a relative config path belongs to the payload cwd"
+
+
+def test_relative_config_path_with_an_unrelated_cwd_does_not_sync(tmp_path):
+    root = _project(tmp_path)
+    _install_sync_stub(root)
+    elsewhere = root / "vendor"
+    elsewhere.mkdir()
+    marker = tmp_path / "sync-called"
+
+    result = _run(
+        _HOOK,
+        {
+            **_payload("Write", Path(".meta-config") / "project.yaml"),
+            "cwd": str(elsewhere),
+        },
+        cwd=root,
+        env=_env(AM_PROJECT_DIR=str(root), SOC_TEST_MARKER=str(marker)),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert not marker.exists(), (
+        "a relative path anchored at an unrelated cwd is not the root config"
+    )
+
+
+# ---------------------------------------------------------------------------
+# #1593: the timeout watcher must not signal a recycled PID
+# ---------------------------------------------------------------------------
+def _hook_function(name: str) -> str:
+    """The exact function source of ``name`` from the hook (no test copy)."""
+    text = _HOOK.read_text(encoding="utf-8")
+    start = text.index(f"\n{name}() {{") + 1
+    end = text.index("\n}\n", start) + len("\n}\n")
+    return text[start:end]
+
+
+def _run_shell(script: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [_BASH, "-c", script], capture_output=True, text=True, timeout=SCRIPT_TIMEOUT
+    )
+
+
+@pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason="needs /proc or ps")
+def test_proc_identity_is_stable_while_alive_and_empty_after_exit():
+    script = _hook_function("_proc_identity")
+    child = subprocess.Popen(["sleep", "30"])
+    try:
+        first = _run_shell(f"{script}\n_proc_identity {child.pid}\n")
+        second = _run_shell(f"{script}\n_proc_identity {child.pid}\n")
+        assert first.stdout.strip(), first.stderr
+        assert first.stdout == second.stdout
+    finally:
+        child.kill()
+        child.wait()
+    gone = _run_shell(f"{script}\n_proc_identity {child.pid}\n")
+    assert gone.stdout.strip() == "", "a reaped PID has no identity"
+
+
+def test_timeout_watcher_does_not_signal_a_changed_identity():
+    """The core of the fix: a PID whose identity changed is not ours."""
+    script = (
+        _hook_function("_proc_identity")
+        + _hook_function("_timeout_watcher")
+        # Simulate the recycled PID: the identity read at signal time differs
+        # from the one recorded when the child started.
+        + '\n_proc_identity() { :; }\n'
+        + '_proc_identity() { printf "%s" "somebody-else"; }\n'
+    )
+    victim = subprocess.Popen(["sleep", "30"])
+    try:
+        result = _run_shell(
+            f'{script}\n_timeout_watcher 0 {victim.pid} "our-child"\n'
+        )
+        assert result.returncode == 0, result.stderr
+        assert victim.poll() is None, "a recycled PID must never be signalled"
+    finally:
+        victim.kill()
+        victim.wait()
+
+
+def test_timeout_watcher_signals_while_the_identity_matches():
+    """The guard must not disable the timeout itself."""
+    script = (
+        _hook_function("_proc_identity")
+        + _hook_function("_timeout_watcher")
+        + '\n_proc_identity() { :; }\n'
+        + '_proc_identity() { printf "%s" "our-child"; }\n'
+    )
+    victim = subprocess.Popen(["sleep", "30"])
+    result = _run_shell(f'{script}\n_timeout_watcher 0 {victim.pid} "our-child"\n')
+    assert result.returncode == 0, result.stderr
+    assert victim.wait(timeout=SCRIPT_TIMEOUT) != 0
+    assert victim.returncode < 0 or victim.returncode > 0, "the child was signalled"
+
+
+def test_timeout_watcher_without_identity_never_signals():
+    script = _hook_function("_proc_identity") + _hook_function("_timeout_watcher")
+    victim = subprocess.Popen(["sleep", "30"])
+    try:
+        result = _run_shell(f'{script}\n_timeout_watcher 0 {victim.pid} ""\n')
+        assert result.returncode == 0, result.stderr
+        assert victim.poll() is None, "an unverified identity must not be killed"
+    finally:
+        victim.kill()
+        victim.wait()
+
+
+def test_timeout_watcher_is_wired_with_the_child_identity():
+    text = _HOOK.read_text(encoding="utf-8")
+    assert '_timeout_watcher "$secs" "$cmd_pid" "$cmd_id"' in text
+    assert 'cmd_id="$(_proc_identity "$cmd_pid")"' in text
