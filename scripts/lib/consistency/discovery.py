@@ -32,10 +32,11 @@ from ..discovery import (
     DOMAINS_RELPATH,
     MAX_DEPTH,
     DiscoveryError,
-    find_depth_violations,
-    find_duplicate_stems,
+    RoleTemplate,
+    group_duplicate_stems,
     iter_role_templates,
     load_domains,
+    scan_role_tree,
     validate_role_id,
 )
 from .report import Finding, Severity
@@ -77,6 +78,10 @@ _SUGGEST_INVENTORY = "informational only: unknown folders are reported as ERROR"
 def check_discovery(agent_meta_root: Path) -> list[Finding]:
     """Run all four role-discovery checks against the framework tree.
 
+    One role-tree scan feeds every check (B21): duplicate stems, depth
+    violations and the domain inventory read the same ``(templates,
+    violations)`` result instead of walking ``agents/1-generic`` three times.
+
     Args:
         agent_meta_root: agent-meta repository root (contains ``agents/`` and
             ``config/``).
@@ -90,21 +95,29 @@ def check_discovery(agent_meta_root: Path) -> list[Finding]:
         DiscoveryError: a role directory is unreadable (IC-3/IC-8: loud abort).
     """
     root = Path(agent_meta_root)
+    templates, violations = scan_role_tree(root)
     findings: list[Finding] = []
-    findings.extend(check_duplicate_role_stems(root))
-    findings.extend(check_domain_folders(root))
+    findings.extend(_duplicate_findings(group_duplicate_stems(templates)))
+    findings.extend(_domain_findings(root, templates, violations))
     return findings
 
 
-def check_duplicate_role_stems(agent_meta_root: Path) -> list[Finding]:
+def check_duplicate_role_stems(
+    agent_meta_root: Path,
+    *,
+    templates: list[RoleTemplate] | None = None,
+) -> list[Finding]:
     """Report every role stem that exists more than once (AC-5).
 
-    Duplicates are delivered by :func:`find_duplicate_stems` and evaluated here
-    (the helper deliberately only groups). One ERROR per stem, naming every
-    ``rel_source`` so the winner/loser question is answerable from the report.
+    Duplicates are delivered by :func:`group_duplicate_stems` and evaluated
+    here (the helper deliberately only groups). One ERROR per stem, naming
+    every ``rel_source`` so the winner/loser question is answerable from the
+    report.
 
     Args:
         agent_meta_root: agent-meta repository root.
+        templates: pre-scanned templates (one scan shared with the other
+            checks); scanned here when omitted.
 
     Returns:
         One ERROR finding per duplicated role stem.
@@ -112,8 +125,53 @@ def check_duplicate_role_stems(agent_meta_root: Path) -> list[Finding]:
     Raises:
         DiscoveryError: a role directory is unreadable (see :func:`check_discovery`).
     """
+    if templates is None:
+        templates = list(iter_role_templates(Path(agent_meta_root)))
+    return _duplicate_findings(group_duplicate_stems(templates))
+
+
+def check_domain_folders(
+    agent_meta_root: Path,
+    *,
+    templates: list[RoleTemplate] | None = None,
+    violations: tuple[str, ...] | None = None,
+) -> list[Finding]:
+    """Check the domain allowlist, folder depth and folder inventory (AC-13).
+
+    Sub-checks, each fail-soft:
+
+    * ``discovery.domains-unreadable`` — ``config/domains.yaml`` missing or
+      invalid. The allowlist comparison is then skipped (one root cause is
+      enough) but depth violations and the inventory still run.
+    * ``discovery.unknown-domain-folder`` — an existing folder that is not
+      declared, or any folder below a domain folder (depth >= 2, OQ-3).
+    * ``discovery.domain-inventory`` — INFO per declared or existing domain,
+      only when at least one domain folder exists.
+
+    Args:
+        agent_meta_root: agent-meta repository root.
+        templates: pre-scanned templates (one scan shared with the other
+            checks); scanned here when omitted.
+        violations: pre-scanned depth violations; scanned when omitted.
+
+    Returns:
+        Findings for the three IDs above; empty when there is no domain folder
+        and the allowlist is readable.
+    """
+    root = Path(agent_meta_root)
+    if templates is None or violations is None:
+        scanned, scanned_violations = scan_role_tree(root)
+        templates = scanned if templates is None else templates
+        violations = scanned_violations if violations is None else violations
+    return _domain_findings(root, templates, violations)
+
+
+def _duplicate_findings(
+    duplicates: dict[str, tuple[RoleTemplate, ...]],
+) -> list[Finding]:
+    """One ERROR per duplicated stem, naming every location."""
     findings: list[Finding] = []
-    for role, templates in find_duplicate_stems(agent_meta_root).items():
+    for role, templates in duplicates.items():
         locations = ", ".join(template.rel_source for template in templates)
         findings.append(
             Finding(
@@ -130,27 +188,12 @@ def check_duplicate_role_stems(agent_meta_root: Path) -> list[Finding]:
     return findings
 
 
-def check_domain_folders(agent_meta_root: Path) -> list[Finding]:
-    """Check the domain allowlist, folder depth and folder inventory (AC-13).
-
-    Sub-checks, each fail-soft:
-
-    * ``discovery.domains-unreadable`` — ``config/domains.yaml`` missing or
-      invalid. The allowlist comparison is then skipped (one root cause is
-      enough) but depth violations and the inventory still run.
-    * ``discovery.unknown-domain-folder`` — an existing folder that is not
-      declared, or any folder below a domain folder (depth >= 2, OQ-3).
-    * ``discovery.domain-inventory`` — INFO per declared or existing domain,
-      only when at least one domain folder exists.
-
-    Args:
-        agent_meta_root: agent-meta repository root.
-
-    Returns:
-        Findings for the three IDs above; empty when there is no domain folder
-        and the allowlist is readable.
-    """
-    root = Path(agent_meta_root)
+def _domain_findings(
+    root: Path,
+    templates: list[RoleTemplate],
+    violations: tuple[str, ...],
+) -> list[Finding]:
+    """Allowlist, depth and inventory findings from one scan result."""
     findings: list[Finding] = []
 
     declared: frozenset[str] | None
@@ -170,7 +213,7 @@ def check_domain_folders(agent_meta_root: Path) -> list[Finding]:
 
     # Depth violations are independent of the allowlist: a folder below a
     # domain is never supported, declared or not (OQ-3, D1).
-    for rel_folder in find_depth_violations(root):
+    for rel_folder in violations:
         findings.append(
             Finding(
                 severity=Severity.ERROR,
@@ -207,7 +250,7 @@ def check_domain_folders(agent_meta_root: Path) -> list[Finding]:
             )
 
     if folders:
-        findings.extend(_inventory(root, folders, declared))
+        findings.extend(_inventory(folders, declared, templates))
     return findings
 
 
@@ -280,16 +323,16 @@ def _is_candidate_domain_folder(entry: Path) -> bool:
 
 
 def _inventory(
-    agent_meta_root: Path,
     folders: list[str],
     declared: frozenset[str] | None,
+    templates: list[RoleTemplate],
 ) -> list[Finding]:
     """Build one INFO finding per existing or declared domain (role count).
 
     Args:
-        agent_meta_root: agent-meta repository root.
         folders: existing domain folder names.
         declared: allowlist, or ``None`` when it was unreadable.
+        templates: the scan result of this run (no second tree walk, B21).
 
     Returns:
         One INFO finding per domain name, ``se`` and ``knowledge`` included
@@ -297,7 +340,7 @@ def _inventory(
     """
     counts = Counter(
         template.domain
-        for template in iter_role_templates(agent_meta_root)
+        for template in templates
         if template.domain is not None
     )
     names = set(folders) | set(declared or frozenset())

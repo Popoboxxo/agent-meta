@@ -288,8 +288,14 @@ def _model_price(
     The overlay keys are inconsistent across providers (bare ids vs.
     gateway-prefixed ids, see ``admin-server._apply_pricing_overlay``), so the
     exact id and -- when the provider's ``model-format`` adds a prefix -- the
-    bare id are tried. An unknown model counts as 0 (no warning): the check is
-    a heuristic against a curated overlay, never a price verification.
+    bare id are tried. The provider's own price table is consulted first (its
+    key matched case-insensitively): two providers may list the same model id at
+    different prices, and a lookup that ignored the provider returned whichever
+    table happened to come first (B23). A provider without a table still falls
+    back to the other tables, which keeps the heuristic useful for overlay
+    entries filed under a model-id family (``opencode-go/...``). An
+    unknown model counts as 0 (no warning): the check is a heuristic against a
+    curated overlay, never a price verification.
     """
     candidates = [model]
     entry = provider_config.get(provider)
@@ -302,11 +308,32 @@ def _model_price(
         bare = bare[: -len(suffix)]
     if bare and bare != model:
         candidates.append(bare)
+    own = _provider_price_table(prices, provider)
     for candidate in candidates:
-        for provider_prices in prices.values():
+        if candidate in own:
+            return _numeric_price(own[candidate])
+    for candidate in candidates:
+        for other_provider, provider_prices in prices.items():
+            if other_provider == provider:
+                continue
             if isinstance(provider_prices, dict) and candidate in provider_prices:
                 return _numeric_price(provider_prices[candidate])
     return 0.0
+
+
+def _provider_price_table(prices: dict, provider: str) -> dict:
+    """The overlay price table of *provider* (case-insensitive), else ``{}``.
+
+    The overlay keys are model-id families (``anthropic``, ``opencode-go`` ...)
+    while the registry spells providers ``Claude``, ``Opencode``: an exact
+    match is tried case-insensitively and a missing table stays empty. Only a
+    table that exists takes precedence over the family-prefix fallback (B23).
+    """
+    lowered = provider.lower()
+    for key, table in prices.items():
+        if isinstance(key, str) and key.lower() == lowered and isinstance(table, dict):
+            return table
+    return {}
 
 
 # ── model_range (project-level, provider-agnostic) ─────────────────────────

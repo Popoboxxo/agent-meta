@@ -58,8 +58,31 @@ def _surface_label(provider: str, profile: str | None) -> str:
     return provider if profile is None else f"{provider} (surface profile '{profile}')"
 
 
+def _whitelist_entry(tools_doc: Mapping, provider: str) -> tuple[str, object]:
+    """``(key, value)`` of the provider-tools whitelist for *provider*.
+
+    Exact case-insensitive match over the document keys: the registry may spell
+    a provider in mixed case while ``provider-tools.yaml`` uses the lowercase
+    form. Lowercasing only the provider would silently miss a document that
+    spells it differently (B22).
+
+    Args:
+        tools_doc: the loaded ``config/provider-tools.yaml`` mapping.
+        provider: the provider name as the registry spells it.
+
+    Returns:
+        The matching document key (or the lowercased provider name when no key
+        matches) and its value (``None`` when nothing matches).
+    """
+    lowered = provider.lower()
+    for key, value in tools_doc.items():
+        if isinstance(key, str) and key.lower() == lowered:
+            return key, value
+    return lowered, None
+
+
 def _inject_findings(provider: str, profile: str | None, view: Mapping,
-                     caps: Mapping, whitelist: object) -> list[Finding]:
+                     caps: Mapping, whitelist_key: str, whitelist: object) -> list[Finding]:
     label = _surface_label(provider, profile)
     tool = view.get("dispatch_tool")
     if not isinstance(tool, str) or not tool.strip():
@@ -83,9 +106,9 @@ def _inject_findings(provider: str, profile: str | None, view: Mapping,
         findings.append(Finding(
             Severity.ERROR, CHECK_DISPATCH_TOOL_MISSING, "config/provider-tools.yaml",
             f"Provider '{label}': dispatch_tool '{tool}' is not in the "
-            f"provider-tools.yaml whitelist '{provider.lower()}' -- the injected "
+            f"provider-tools.yaml whitelist '{whitelist_key}' -- the injected "
             "tool would be reported as unknown at sync time.",
-            f"Add '{tool}' to the '{provider.lower()}' whitelist in provider-tools.yaml.",
+            f"Add '{tool}' to the '{whitelist_key}' whitelist in provider-tools.yaml.",
         ))
     return findings
 
@@ -112,10 +135,11 @@ def check_dispatch_tool_contract(
                 continue
             if view["native-dispatch-tool"] != INJECT:
                 continue
+            whitelist_key, whitelist = _whitelist_entry(tools_doc, str(provider))
             findings += _inject_findings(
                 str(provider), profile, view,
                 _capability_entry(capabilities, provider),
-                tools_doc.get(str(provider).lower()),
+                whitelist_key, whitelist,
             )
     return findings
 

@@ -525,6 +525,20 @@ def gate_state_present(project_root: Path) -> bool:
     )
 
 
+def managed_default_agent(project_root: Path) -> str | None:
+    """The ``default_agent`` value this framework currently manages, or ``None``.
+
+    Public read-only view of the ``default-agent`` state record for consumers
+    that must tell a sync-managed value from a user-owned one (the topology
+    consistency check). The state file name, the namespace key and the record
+    shape stay private to this module.
+    """
+    state_path = safe_path(Path(project_root), _OPENCODE_STATE_FILE)
+    record = _read_state(state_path, _STATE_DEFAULT_AGENT_KEY)
+    value = record.get("value") if isinstance(record, dict) else None
+    return value if isinstance(value, str) and value else None
+
+
 def _dir_to_glob(directory: str) -> str:
     """Convert an isolation-dir path to a glob pattern.
 

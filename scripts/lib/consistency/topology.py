@@ -75,6 +75,7 @@ provenance) and is deliberately not implemented in the checker.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from ..topology import (
@@ -150,8 +151,62 @@ def _settings_path(pc: dict) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class _GateDocument:
+    """One committed gate document, read once and shared by both checks (B20).
+
+    Attributes:
+        exists: the configured settings document was found on disk.
+        readable: it parsed into a JSON object (a dict).
+        default_agent: its non-empty ``default_agent`` string, else ``None``.
+    """
+
+    exists: bool
+    readable: bool
+    default_agent: str | None
+
+
+def _gate_document(
+    settings_root: Path,
+    pc: dict,
+    cache: dict[str, _GateDocument] | None = None,
+) -> _GateDocument | None:
+    """The committed gate document of *pc*, or ``None`` without a settings path.
+
+    Both topology checks judge the same document; *cache* (keyed by the
+    project-relative settings path) keeps that to a single read per run (B20).
+    """
+    rel = _settings_path(pc)
+    if rel is None:
+        return None
+    if cache is not None and rel in cache:
+        return cache[rel]
+
+    from ..io import read_json_lenient
+
+    path = settings_root / rel
+    document = _GateDocument(False, False, None)
+    if path.is_file():
+        parsed = read_json_lenient(path)
+        if isinstance(parsed, dict):
+            current = parsed.get("default_agent")
+            value = current if isinstance(current, str) and current else None
+            document = _GateDocument(True, True, value)
+        else:
+            document = _GateDocument(True, False, None)
+    if cache is not None:
+        cache[rel] = document
+    return document
+
+
 def _user_owned_default_agent(
-    settings_root: Path, provider_config: dict, provider: str, pc: dict, effective: str
+    settings_root: Path,
+    provider_config: dict,
+    provider: str,
+    pc: dict,
+    effective: str,
+    *,
+    documents: dict[str, _GateDocument] | None = None,
 ) -> str | None:
     """The user-owned ``default_agent`` that conflicts with *effective*, else None.
 
@@ -162,13 +217,7 @@ def _user_owned_default_agent(
     if effective == "primary":
         return None
 
-    from ..io import read_json_lenient
-    from ..isolation import (
-        _OPENCODE_STATE_FILE,
-        _STATE_DEFAULT_AGENT_KEY,
-        _read_state,
-        owns_gate_surface,
-    )
+    from ..isolation import managed_default_agent, owns_gate_surface
     from ..providers import explicit_primary_role
 
     if not owns_gate_surface(provider_config, provider):
@@ -176,24 +225,13 @@ def _user_owned_default_agent(
     role = explicit_primary_role(provider_config, provider)
     if role is None:
         return None
-    rel = _settings_path(pc)
-    if rel is None:
+    document = _gate_document(settings_root, pc, documents)
+    if document is None or not document.readable:
         return None
-    path = settings_root / rel
-    if not path.is_file():
+    current = document.default_agent
+    if current is None or current != role:
         return None
-    try:
-        document = read_json_lenient(path)
-    except OSError:
-        return None
-    if not isinstance(document, dict):
-        return None
-    current = document.get("default_agent")
-    if not (isinstance(current, str) and current) or current != role:
-        return None
-    state = _read_state(settings_root / _OPENCODE_STATE_FILE, _STATE_DEFAULT_AGENT_KEY)
-    managed = isinstance(state, dict) and state.get("value") == current
-    return None if managed else current
+    return None if managed_default_agent(settings_root) == current else current
 
 
 def _strict_primary_entry_mismatch(
@@ -204,6 +242,7 @@ def _strict_primary_entry_mismatch(
     *,
     mode: str,
     effective: str,
+    documents: dict[str, _GateDocument] | None = None,
 ) -> str | None:
     """The committed ``default_agent`` that misses the strict gate's entry point.
 
@@ -219,29 +258,23 @@ def _strict_primary_entry_mismatch(
     if mode != "strict" or effective != "primary":
         return None
 
-    from ..io import read_json_lenient
     from ..isolation import owns_gate_surface
     from ..providers import explicit_primary_role
 
     if not owns_gate_surface(provider_config, provider):
         return None
-    rel = _settings_path(pc)
-    if rel is None:
-        return None
-    path = settings_root / rel
-    if not path.is_file():
-        return "<absent>"
-    try:
-        document = read_json_lenient(path)
-    except OSError:
-        return None
-    if not isinstance(document, dict):
-        return None
-    current = document.get("default_agent")
     expected = explicit_primary_role(provider_config, provider) or "orchestrator"
-    if isinstance(current, str) and current:
-        return None if current == expected else current
-    return "<absent>"
+    document = _gate_document(settings_root, pc, documents)
+    if document is None:
+        return None
+    if not document.exists:
+        return "<absent>"
+    if not document.readable:
+        return None
+    current = document.default_agent
+    if current is None:
+        return "<absent>"
+    return None if current == expected else current
 
 
 def _append_once(
@@ -364,6 +397,7 @@ def check_orchestrator_topology(
         from ..variables import _resolve_orch_mode
 
         project_topology = orch.get("topology")
+        documents: dict[str, _GateDocument] = {}
         for provider in providers:
             pc = provider_config.get(provider)
             pc = pc if isinstance(pc, dict) else {}
@@ -565,7 +599,8 @@ def check_orchestrator_topology(
                 )
 
             conflict = _user_owned_default_agent(
-                settings_root, provider_config, provider, pc, resolution.effective
+                settings_root, provider_config, provider, pc, resolution.effective,
+                documents=documents,
             )
             if conflict is not None:
                 settings = _settings_path(pc) or _PROJECT_CONFIG
@@ -592,6 +627,7 @@ def check_orchestrator_topology(
                 pc,
                 mode=mode,
                 effective=resolution.effective,
+                documents=documents,
             )
             if entry_mismatch is not None:
                 expected_role = (
