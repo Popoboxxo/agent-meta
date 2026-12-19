@@ -14,7 +14,8 @@ Contract:
 - ``origin`` **absent** (``None``): only the ``Host`` header is checked, which
   keeps non-browser CLI clients (curl) usable.
 - In both cases ``host`` must be ``<host>:<bind_port>`` for an allowed host
-  name or the concrete bind host.
+  name or the concrete bind host. An IPv6 literal is always bracketed
+  (``[::1]:<port>``), matching how browsers spell it (RFC 3986 §3.2.2).
 
 A concrete bind host (``--host 172.20.5.120``) names the server's own address
 and is therefore as trustworthy as its ``Host`` header (#897). A wildcard bind
@@ -37,6 +38,18 @@ class OriginRejected(Exception):
         self.detail = detail
 
 
+def _header_host(host: str) -> str:
+    """The ``Host``/``Origin`` spelling of *host* (RFC 3986 §3.2.2).
+
+    An IPv6 literal carries colons and must be bracketed — ``[::1]:9090``, not
+    ``::1:9090`` — or no browser request can ever match (#1594-60). An
+    already-bracketed value is passed through unchanged.
+    """
+    if ":" in host and not (host.startswith("[") and host.endswith("]")):
+        return f"[{host}]"
+    return host
+
+
 def check_origin_host(
     *,
     origin: str | None,
@@ -56,10 +69,12 @@ def check_origin_host(
     origin_hosts = allowed + ([bind_host] if bind_host not in wildcard_hosts else [])
 
     if origin is not None:
-        allowed_origins = {f"http://{h}:{bind_port}" for h in origin_hosts}
+        allowed_origins = {
+            f"http://{_header_host(h)}:{bind_port}" for h in origin_hosts
+        }
         if origin not in allowed_origins:
             raise OriginRejected("origin-not-allowed", origin)
 
-    allowed_host_values = {f"{h}:{bind_port}" for h in origin_hosts}
+    allowed_host_values = {f"{_header_host(h)}:{bind_port}" for h in origin_hosts}
     if host not in allowed_host_values:
         raise OriginRejected("host-not-allowed", host)

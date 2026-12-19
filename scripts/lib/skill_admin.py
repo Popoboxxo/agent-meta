@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 from .io import _load_yaml_or_json, _write_yaml, write_atomic, SyncError
@@ -75,10 +74,15 @@ def add_skill(
                 ["git", "clone", repo_url, local_path],
                 cwd=str(agent_meta_root),
                 capture_output=False,
+                check=False,
             )
             if result.returncode != 0:
-                print("  !  git clone failed", file=sys.stderr)
-                return
+                # A failed clone leaves no submodule behind, so continuing to
+                # register the skill would pin a nonexistent path (#1593-99).
+                raise SyncError(
+                    f"git clone of {repo_url!r} into {local_path!r} failed "
+                    f"(exit {result.returncode}); nothing was registered."
+                )
 
     # Update config/skills-registry.yaml (or legacy fallback)
     yaml_path = agent_meta_root / EXTERNAL_SKILLS_CONFIG

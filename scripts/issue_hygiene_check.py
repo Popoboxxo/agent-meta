@@ -33,6 +33,11 @@ class HygieneError(Exception):
     """A usage, network or auth problem -- reported as exit code 2, never a traceback."""
 
 
+#: ``gh`` talks to the network: without a ceiling a stalled connection hangs
+#: the whole check forever instead of reporting exit 2 (#1593-6).
+GH_TIMEOUT_SECONDS = 60
+
+
 # ---------------------------------------------------------------------------
 # Parsing
 # ---------------------------------------------------------------------------
@@ -166,8 +171,20 @@ def fetch_issue(number: int, repo: Optional[str]) -> Dict[str, Any]:
         cmd += ["--repo", repo]
     try:
         proc = subprocess.run(
-            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace"
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=GH_TIMEOUT_SECONDS,
+            check=False,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise HygieneError(
+            f"'gh issue view {number}' did not answer within "
+            f"{GH_TIMEOUT_SECONDS}s -- check network access / VPN and "
+            '"gh auth status"; for offline runs use --offline-json'
+        ) from exc
     except OSError as exc:
         raise HygieneError(f"cannot run 'gh': {exc}") from exc
     if proc.returncode != 0:

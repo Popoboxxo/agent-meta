@@ -152,7 +152,8 @@ def test_missing_gh_exits_two_with_path_hint(monkeypatch, capsys):
 def test_unauthenticated_gh_exits_two_with_login_hint(monkeypatch, capsys):
     monkeypatch.setattr(ihc.shutil, "which", lambda name: "/usr/bin/gh")
 
-    def fake_run(cmd, capture_output=True, text=True, encoding=None, errors=None):
+    def fake_run(cmd, capture_output=True, text=True, encoding=None, errors=None,
+                 **kwargs):
         return subprocess.CompletedProcess(
             cmd, 4, stdout="", stderr="To get started: gh auth login"
         )
@@ -162,6 +163,35 @@ def test_unauthenticated_gh_exits_two_with_login_hint(monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "gh auth login" in err
     assert "PATH" in err
+    assert "Traceback" not in err
+
+
+def test_gh_call_has_a_timeout(monkeypatch):
+    """#1593-6: a hung ``gh`` must not hang the check forever."""
+    monkeypatch.setattr(ihc.shutil, "which", lambda name: "/usr/bin/gh")
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(_issue()), stderr="")
+
+    monkeypatch.setattr(ihc.subprocess, "run", fake_run)
+    ihc.fetch_issue(1, None)
+    assert seen["timeout"] == ihc.GH_TIMEOUT_SECONDS
+    assert ihc.GH_TIMEOUT_SECONDS > 0
+
+
+def test_gh_timeout_exits_two_with_hint(monkeypatch, capsys):
+    """#1593-6: ``TimeoutExpired`` becomes a HygieneError, never a traceback."""
+    monkeypatch.setattr(ihc.shutil, "which", lambda name: "/usr/bin/gh")
+
+    def fake_run(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=kwargs.get("timeout", 1))
+
+    monkeypatch.setattr(ihc.subprocess, "run", fake_run)
+    assert ihc.main(["--issue", "1"]) == 2
+    err = capsys.readouterr().err
+    assert "did not answer within" in err
     assert "Traceback" not in err
 
 

@@ -70,7 +70,17 @@ def close_out_plan_ledger(
             )
             return
         status = "complete" if _plan_is_complete(path) else "IN PROGRESS"
-        set_plan_status(path, status)
+        status_result = set_plan_status(path, status)
+        if not status_result.ok:
+            # A refused status write (missing Status: line, approval guard)
+            # leaves the plan looking unfinished even though every task is
+            # done; it must be visible, not silent (#1594-82).
+            _logger.warning(
+                "execute_plan: plan status not written for %s (wanted %r): %s",
+                path,
+                status,
+                status_result.reason,
+            )
     except Exception as exc:  # noqa: BLE001 - fail-soft by contract
         _logger.warning(
             "execute_plan: plan ledger close-out failed for %s: %s: %s",

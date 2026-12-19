@@ -89,9 +89,13 @@ def resolve_max_tokens(role: str, project_config: dict, agent_meta_root: Path) -
     """
     project_overrides = project_config.get("max-tokens-overrides", {})
     if role in project_overrides:
-        return str(project_overrides[role])
-    roles_cfg = roles_config_readonly(agent_meta_root)
-    return str(roles_cfg["roles"].get(role, {}).get("max_tokens", "")) or ""
+        raw = project_overrides[role]
+    else:
+        roles_cfg = roles_config_readonly(agent_meta_root)
+        raw = roles_cfg["roles"].get(role, {}).get("max_tokens")
+    # An explicit ``max_tokens: null`` in YAML is None, not "": ``str(None)``
+    # would inject the literal ``None`` into the frontmatter (#1593-88).
+    return "" if raw is None else str(raw)
 
 
 def resolve_steps(role: str, project_config: dict, agent_meta_root: Path) -> str:
