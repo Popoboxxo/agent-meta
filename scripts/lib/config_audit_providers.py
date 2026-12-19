@@ -24,6 +24,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+#: Opening delimiter -> matching closing delimiter for the constructs below.
+_DELIMITER_PAIRS = {"{": "}", "[": "]"}
+
 
 @dataclass(frozen=True)
 class ProviderTouchpoint:
@@ -34,7 +37,11 @@ class ProviderTouchpoint:
         file: Path relative to the agent-meta repo root.
         chunk_pattern: Regex whose first capture group isolates the construct's
             source text (the dict/list/branch body) so provider-name checks
-            don't false-positive on unrelated code elsewhere in the file.
+            don't false-positive on unrelated code elsewhere in the file. The
+            group is expected to start right after the construct's opening
+            delimiter (``{``/``[``); the chunk is then re-extracted with
+            balanced-delimiter scanning, so a nested dict/list never truncates
+            it (issue #1593-C5).
         description: Human-readable name for report messages.
     """
 
@@ -96,24 +103,99 @@ PROVIDER_TOUCHPOINTS: tuple[ProviderTouchpoint, ...] = (
 )
 
 
+def _extract_balanced(source: str, open_index: int) -> str | None:
+    """Return the source between the delimiter at *open_index* and its match.
+
+    The regexes in :data:`PROVIDER_TOUCHPOINTS` only *locate* a construct; their
+    ``(.*?)\\n\\s*\\}`` body capture stops at the first line-starting closing
+    brace, which silently truncates a construct that contains a nested dict or
+    list (issue #1593-C5). This scanner instead counts delimiters and skips
+    string literals and ``#`` comments, so a nested block is included in full.
+
+    Args:
+        source: Whole file text the pattern matched in.
+        open_index: Index of the construct's opening delimiter.
+
+    Returns:
+        The text between the opening delimiter and its matching close
+        (exclusive), or ``None`` when *open_index* is not a known delimiter or
+        the construct is unbalanced (caller then skips the touchpoint).
+    """
+    if not 0 <= open_index < len(source):
+        return None
+    opener = source[open_index]
+    closer = _DELIMITER_PAIRS.get(opener)
+    if closer is None:
+        return None
+    depth = 0
+    index = open_index
+    quote: str | None = None
+    while index < len(source):
+        char = source[index]
+        if quote is not None:
+            if char == "\\":
+                index += 2
+                continue
+            if char == quote:
+                quote = None
+        elif char in ("'", '"'):
+            quote = char
+        elif char == "#":
+            newline = source.find("\n", index)
+            if newline == -1:
+                return None
+            index = newline
+            continue
+        elif char == opener:
+            depth += 1
+        elif char == closer:
+            depth -= 1
+            if depth == 0:
+                return source[open_index + 1:index]
+        index += 1
+    return None
+
+
+def _touchpoint_chunk(source: str, match: re.Match) -> str | None:
+    """Balanced construct body for *match*, falling back to its capture group."""
+    captured = match.group(1)
+    chunk = _extract_balanced(source, match.start(1) - 1)
+    if chunk is None:
+        # Pattern without a leading delimiter (or an unbalanced construct):
+        # keep the historic regex behaviour instead of dropping the touchpoint.
+        return captured if captured.strip() else None
+    return chunk
+
+
 def find_missing_providers(
-    agent_meta_root: Path, registered_providers: set[str]
+    agent_meta_root: Path, registered_providers: set[str],
+    touchpoints: tuple[ProviderTouchpoint, ...] | None = None,
 ) -> list[tuple[ProviderTouchpoint, str]]:
     """Return ``(touchpoint, provider)`` pairs missing from their construct.
 
     A touchpoint whose ``chunk_pattern`` no longer matches (e.g. the code was
     refactored) is silently skipped rather than flagged -- keeping this check
     warn-only and false-positive-averse per issue #625's design intent.
+
+    Args:
+        agent_meta_root: agent-meta repo root; touchpoint paths are relative
+            to it.
+        registered_providers: Provider names from ``config/ai-providers.yaml``.
+        touchpoints: Override for the module's :data:`PROVIDER_TOUCHPOINTS`
+            (tests inject fixture constructs).
     """
     missing: list[tuple[ProviderTouchpoint, str]] = []
-    for touchpoint in PROVIDER_TOUCHPOINTS:
+    for touchpoint in PROVIDER_TOUCHPOINTS if touchpoints is None else touchpoints:
         path = agent_meta_root / touchpoint.file
         if not path.is_file():
             continue
-        match = touchpoint.chunk_pattern.search(path.read_text(encoding="utf-8"))
+        source = path.read_text(encoding="utf-8")
+        match = touchpoint.chunk_pattern.search(source)
         if not match:
             continue
-        chunk = match.group(1)
+        chunk = _touchpoint_chunk(source, match)
+        if chunk is None:
+            continue
         for provider in sorted(registered_providers):
             if f'"{provider}"' not in chunk and f"'{provider}'" not in chunk:
                 missing.append((touchpoint, provider))

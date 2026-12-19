@@ -114,8 +114,9 @@ _SUBST_BY_FORMAT = {
 # emitter resolves such a name to its canonical target *before* rendering, so a
 # provider artifact never carries the old placeholder (no second placeholder,
 # no secret value). The target is derived from the canonical ``secrets`` list
-# by suffix match (``MCP_REQOGNILOOM_API_KEY`` -> ``REQOGNILOOM_API_KEY``);
-# an ambiguous or unrelated pair keeps the connection verbatim.
+# by *directional* suffix match (``MCP_REQOGNILOOM_API_KEY`` ->
+# ``REQOGNILOOM_API_KEY``: the canonical name is the suffix, never the prefix,
+# issue #1593-C7); an ambiguous or unrelated pair keeps the connection verbatim.
 # ---------------------------------------------------------------------------
 
 _SECRET_PLACEHOLDER_RE = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
@@ -124,14 +125,18 @@ _SECRET_PLACEHOLDER_RE = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
 def _deprecated_target(deprecated: str, canonical: list[str]) -> "str | None":
     """Canonical secret that *deprecated* aliases, or ``None``.
 
+    Directional by construction (issue #1593-C7): a rename means the old name
+    *ends with* the canonical one (``MCP_REQOGNILOOM_API_KEY`` ->
+    ``REQOGNILOOM_API_KEY``). The reverse suffix direction is deliberately not
+    considered -- it would let a canonical name resolve to a *longer*
+    deprecated alias, i.e. rewrite a correct placeholder into an obsolete one.
     Longest suffix match wins, so ``MCP_FOO_API_KEY`` resolves to
     ``FOO_API_KEY`` rather than a shorter incidental overlap. A name never
     aliases itself.
     """
     candidates = [
         name for name in canonical
-        if name != deprecated
-        and (deprecated.endswith(name) or name.endswith(deprecated))
+        if name != deprecated and deprecated.endswith(name)
     ]
     if not candidates:
         return None

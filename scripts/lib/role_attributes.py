@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .role_config import load_roles_config
+from .role_config import roles_config_readonly
 
 
 def resolve_permission_mode(role: str, project_config: dict, agent_meta_root: Path) -> str:
@@ -24,7 +24,7 @@ def resolve_permission_mode(role: str, project_config: dict, agent_meta_root: Pa
     project_overrides = project_config.get("permission-mode-overrides", {})
     if role in project_overrides:
         return str(project_overrides[role])
-    roles_cfg = load_roles_config(agent_meta_root)
+    roles_cfg = roles_config_readonly(agent_meta_root)
     return roles_cfg["roles"].get(role, {}).get("permission_mode", "")
 
 
@@ -51,7 +51,7 @@ def resolve_memory(role: str, project_config: dict, agent_meta_root: Path) -> st
         return str(project_overrides[role])
 
     # 2. Meta default from role-defaults.yaml
-    roles_cfg = load_roles_config(agent_meta_root)
+    roles_cfg = roles_config_readonly(agent_meta_root)
     meta_default = roles_cfg["roles"].get(role, {}).get("memory", "")
     if meta_default:
         return meta_default
@@ -75,7 +75,7 @@ def resolve_temperature(role: str, project_config: dict, agent_meta_root: Path) 
     project_overrides = project_config.get("temperature-overrides", {})
     if role in project_overrides:
         return str(project_overrides[role])
-    roles_cfg = load_roles_config(agent_meta_root)
+    roles_cfg = roles_config_readonly(agent_meta_root)
     return roles_cfg["roles"].get(role, {}).get("temperature", "")
 
 
@@ -90,7 +90,7 @@ def resolve_max_tokens(role: str, project_config: dict, agent_meta_root: Path) -
     project_overrides = project_config.get("max-tokens-overrides", {})
     if role in project_overrides:
         return str(project_overrides[role])
-    roles_cfg = load_roles_config(agent_meta_root)
+    roles_cfg = roles_config_readonly(agent_meta_root)
     return str(roles_cfg["roles"].get(role, {}).get("max_tokens", "")) or ""
 
 
@@ -105,5 +105,5 @@ def resolve_steps(role: str, project_config: dict, agent_meta_root: Path) -> str
     project_overrides = project_config.get("steps-overrides", {})
     if role in project_overrides:
         return str(project_overrides[role])
-    roles_cfg = load_roles_config(agent_meta_root)
+    roles_cfg = roles_config_readonly(agent_meta_root)
     return roles_cfg["roles"].get(role, {}).get("steps", "")

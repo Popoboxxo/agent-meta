@@ -69,21 +69,30 @@ def _block_str_representer(dumper, data):
 # Helpers
 # ---------------------------------------------------------------------------
 
+def _strip_comment_keys(mapping: dict) -> dict:
+    """Drop keys starting with ``_`` (the JSON comment convention).
+
+    The single place where the convention is implemented: :func:`_to_yaml_value`
+    applies it at every nesting level, so a migrated file never carries a
+    ``_comment`` key and a second, diverging filter cannot creep in
+    (issue #1594-T4). Idempotent by construction.
+    """
+    return {key: value for key, value in mapping.items() if not key.startswith("_")}
+
+
 def _to_yaml_value(v):
-    """Recursively convert a JSON value to YAML-friendly Python types."""
+    """Recursively convert a JSON value to YAML-friendly Python types.
+
+    Comment keys are removed via :func:`_strip_comment_keys`; the conversion is
+    idempotent (running it on its own output changes nothing).
+    """
     if isinstance(v, str) and "\n" in v:
         return _BlockStr(v)
     if isinstance(v, dict):
-        return {k: _to_yaml_value(val) for k, val in v.items()
-                if not k.startswith("_")}
+        return {k: _to_yaml_value(val) for k, val in _strip_comment_keys(v).items()}
     if isinstance(v, list):
         return [_to_yaml_value(item) for item in v]
     return v
-
-
-def _strip_comment_keys(d: dict) -> dict:
-    """Remove all keys starting with '_' (JSON comment convention)."""
-    return {k: v for k, v in d.items() if not k.startswith("_")}
 
 
 # ---------------------------------------------------------------------------
@@ -108,9 +117,11 @@ def migrate_json_to_yaml(src: Path, dry_run: bool, keep_json: bool) -> None:
     with src.open(encoding="utf-8") as f:
         raw = json.load(f)
 
-    # _to_yaml_value() already drops "_"-prefixed keys at every nesting level,
-    # so only the top level needs the explicit pre-pass (for non-dict values).
-    cleaned = _strip_comment_keys(raw)
+    # _to_yaml_value() drops "_"-prefixed keys at every nesting level through
+    # the same helper; the top-level pre-pass makes that explicit and also
+    # covers a non-dict root (a JSON array is a valid document, and used to
+    # raise AttributeError here).
+    cleaned = _strip_comment_keys(raw) if isinstance(raw, dict) else raw
     output = _to_yaml_value(cleaned)
     yaml.add_representer(_BlockStr, _block_str_representer)
 
