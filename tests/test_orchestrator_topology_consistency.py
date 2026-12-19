@@ -219,6 +219,85 @@ def test_user_owned_default_agent_conflicts_with_non_primary_topology(tmp_path):
     assert "no auto-delete" in conflict[0].suggestion.lower()
 
 
+# --- B20: the shared gate document is read once per run --------------------
+
+
+def test_gate_document_is_read_once_per_run(tmp_path, monkeypatch):
+    """B20: two providers on one document share a single read, findings kept."""
+    (tmp_path / "opencode.json").write_text(
+        json.dumps({"default_agent": "orchestrator"}) + "\n", encoding="utf-8"
+    )
+    from lib import io as io_lib
+
+    reads: list[str] = []
+    original = io_lib.read_json_lenient
+
+    def counting(path, *args, **kwargs):
+        reads.append(Path(path).name)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(io_lib, "read_json_lenient", counting)
+
+    findings = _check(
+        tmp_path,
+        {"orchestrator": {"topology": "subagent"}},
+        pcs={
+            "Alpha": {"primary-role": "orchestrator", "settings_file": "opencode.json"},
+            "Beta": {"primary-role": "orchestrator", "settings_file": "opencode.json"},
+        },
+    )
+
+    assert reads.count("opencode.json") == 1
+    assert len(_by_check(findings, _CONFLICT)) == 2  # one per provider, unchanged
+    assert {finding.check for finding in findings} == {_CONFLICT}
+
+
+# --- B25: public isolation interface, no private foreign internals ---------
+
+
+def test_topology_uses_no_private_isolation_internals():
+    from lib.consistency import topology as mod
+
+    source = Path(mod.__file__).read_text(encoding="utf-8")
+    for private in ("_OPENCODE_STATE_FILE", "_STATE_DEFAULT_AGENT_KEY", "_read_state"):
+        assert private not in source
+
+
+def _write_managed_default_agent(root: Path, value: str) -> None:
+    from lib import isolation
+
+    state = root / isolation._OPENCODE_STATE_FILE
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(
+        json.dumps({isolation._STATE_DEFAULT_AGENT_KEY: {"value": value}}),
+        encoding="utf-8",
+    )
+
+
+def test_managed_default_agent_is_a_public_isolation_view(tmp_path):
+    from lib import isolation
+
+    assert isolation.managed_default_agent(tmp_path) is None
+    _write_managed_default_agent(tmp_path, "orchestrator")
+    assert isolation.managed_default_agent(tmp_path) == "orchestrator"
+
+
+def test_managed_default_agent_is_not_a_conflict(tmp_path):
+    """B25: a still-managed value is rolled back by the sync, not a finding."""
+    (tmp_path / "opencode.json").write_text(
+        json.dumps({"default_agent": "orchestrator"}) + "\n", encoding="utf-8"
+    )
+    _write_managed_default_agent(tmp_path, "orchestrator")
+
+    findings = _check(
+        tmp_path,
+        {"orchestrator": {"topology": "subagent"}},
+        pcs={"Alpha": {"primary-role": "orchestrator", "settings_file": "opencode.json"}},
+    )
+
+    assert _by_check(findings, _CONFLICT) == []
+
+
 # --- several IDs, each once ------------------------------------------------
 
 

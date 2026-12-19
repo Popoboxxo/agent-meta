@@ -38,6 +38,8 @@ from lib.consistency.discovery import (  # noqa: E402
     CHECK_DUPLICATE_ROLE_STEM,
     CHECK_UNKNOWN_DOMAIN_FOLDER,
     check_discovery,
+    check_domain_folders,
+    check_duplicate_role_stems,
 )
 from lib.consistency.report import Finding, Severity  # noqa: E402
 
@@ -244,6 +246,51 @@ def test_no_domain_folder_yields_no_discovery_findings(tmp_path):
 def test_shipped_tree_has_no_discovery_findings():
     """Baseline: the repository has no domain folder yet (rc must stay 0)."""
     assert check_discovery(_REPO_ROOT) == []
+
+
+# ---------------------------------------------------------------------------
+# B21: one role-tree scan per check run
+# ---------------------------------------------------------------------------
+
+def test_check_discovery_scans_the_role_tree_once(tmp_path, monkeypatch):
+    """B21: the check walks ``agents/1-generic`` once, not three times."""
+    from lib import discovery as role_discovery
+
+    calls: list[int] = []
+    original = role_discovery._scan
+
+    def counting(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(role_discovery, "_scan", counting)
+    _write_allowlist(tmp_path, ["knowledge"])
+    _write_role(tmp_path, "developer.md")
+    _write_role(tmp_path, "knowledge/developer.md")
+    _write_role(tmp_path, "notdeclared/deep/role.md", name="role")
+
+    check_discovery(tmp_path)
+
+    assert len(calls) == 1
+
+
+def test_single_scan_output_matches_the_per_check_scans(tmp_path):
+    """B21: reusing one scan must not change a single finding."""
+    _write_allowlist(tmp_path, ["knowledge", "orphan"])
+    _write_role(tmp_path, "developer.md")
+    _write_role(tmp_path, "knowledge/developer.md")
+    _write_role(tmp_path, "notdeclared/role.md")
+    _write_role(tmp_path, "notdeclared/deep/deep-role.md", name="deep-role")
+
+    combined = check_discovery(tmp_path)
+    individual = (
+        check_duplicate_role_stems(tmp_path) + check_domain_folders(tmp_path)
+    )
+
+    def key(finding: Finding):
+        return (finding.check, finding.severity, finding.file, finding.message)
+
+    assert [key(f) for f in combined] == [key(f) for f in individual]
 
 
 # ---------------------------------------------------------------------------
