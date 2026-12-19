@@ -95,6 +95,33 @@ from .log import SyncLog
 V2_FRONTMATTER_MECHANISM = "opencode-native-v2"
 V2_MCP_FORMAT = "opencode-json-v2"
 
+# Registry key names, spelled once (issue #1594-T2). Two spellings are contract
+# and must not be conflated: the registry YAML spells kebab-case
+# (``mcp-config``, ``committed-file``, ``cli-files``), while the loader's
+# surface resolution writes the active CLI file back under the snake_case
+# ``cli_file`` (``providers.resolve_surface``). Reading the registry-level map
+# where the resolved value belongs (or vice versa) is a silent no-op, so every
+# read below goes through these constants.
+KEY_MCP_CONFIG = "mcp-config"
+KEY_COMMITTED_FILE = "committed-file"
+KEY_CLI_FILES = "cli-files"
+KEY_CLI_FILE = "cli_file"
+KEY_AGENT_TRANSFORM = "agent-transform"
+KEY_SETTINGS_FILE = "settings_file"
+
+# Keys that mark a dict as an already-resolved *single* entry rather than a
+# ``{provider: entry}`` registry (issue #1594-T3). Used by ``_provider_entry``
+# so a registry that simply lacks the requested provider is no longer mistaken
+# for that provider's entry.
+_ENTRY_LEVEL_KEYS = frozenset({
+    KEY_MCP_CONFIG,
+    KEY_COMMITTED_FILE,
+    KEY_CLI_FILES,
+    KEY_CLI_FILE,
+    KEY_AGENT_TRANSFORM,
+    KEY_SETTINGS_FILE,
+})
+
 # Valid secret indirection (spec §3.3): a value of this exact shape refers to an
 # environment variable and is never a plaintext secret.
 _ENV_PLACEHOLDER_RE = re.compile(r"^\{env:[A-Za-z_][A-Za-z0-9_]*\}$")
@@ -317,20 +344,28 @@ def _provider_entry(provider_config: dict, provider: str) -> dict:
     Mirrors ``isolation._opencode_runtime_gate_entries``: callers pass either
     the full resolved registry (``{provider: {...}}``) or the already-resolved
     per-provider entry. Anything unusable degrades to ``{}`` instead of raising.
+
+    A registry without *provider* degrades to ``{}`` as well (issue #1594-T3):
+    returning the registry itself made every ``pc.get(<entry key>)`` look like a
+    *foreign entry's* value, i.e. a missing provider could silently borrow
+    another provider's ``mcp-config``. The single-entry shape is recognised by
+    its own top-level keys, not by the absence of the provider name.
     """
     if not isinstance(provider_config, dict):
         return {}
     entry = provider_config.get(provider)
     if isinstance(entry, dict):
         return entry
-    return provider_config
+    if _ENTRY_LEVEL_KEYS.intersection(provider_config):
+        return provider_config
+    return {}
 
 
 def _mcp_config(provider_config: dict) -> dict:
     """The ``mcp-config`` block of a single provider entry, else ``{}``."""
     if not isinstance(provider_config, dict):
         return {}
-    mcp_config = provider_config.get("mcp-config")
+    mcp_config = provider_config.get(KEY_MCP_CONFIG)
     return mcp_config if isinstance(mcp_config, dict) else {}
 
 
@@ -346,8 +381,8 @@ def v2_active(provider_config: dict, provider: str) -> bool:
     selector and the provider name are never inspected.
     """
     pc = _provider_entry(provider_config, provider)
-    agent_transform = pc.get("agent-transform")
-    mcp_config = pc.get("mcp-config")
+    agent_transform = pc.get(KEY_AGENT_TRANSFORM)
+    mcp_config = pc.get(KEY_MCP_CONFIG)
     return (
         isinstance(agent_transform, dict)
         and agent_transform.get("frontmatter-mechanism") == V2_FRONTMATTER_MECHANISM
@@ -372,7 +407,7 @@ def owns_opencode_surface(provider_config: dict, provider: str) -> bool:
         return False
     if V2_MCP_FORMAT not in surface_formats.values():
         return False
-    return _non_empty_string(mcp_config.get("committed-file"))
+    return _non_empty_string(mcp_config.get(KEY_COMMITTED_FILE))
 
 
 def opencode_writers_reachable(
@@ -398,7 +433,7 @@ def _owned_committed_file(provider_config: dict) -> str | None:
     name and never by a hardcoded filename.
     """
     mcp_config = _mcp_config(provider_config)
-    committed = mcp_config.get("committed-file")
+    committed = mcp_config.get(KEY_COMMITTED_FILE)
     if _non_empty_string(committed):
         return committed
     if isinstance(provider_config, dict):
@@ -411,7 +446,7 @@ def _owned_committed_file(provider_config: dict) -> str | None:
                 isinstance(surface_formats, dict)
                 and V2_MCP_FORMAT in surface_formats.values()
             ):
-                candidate = entry_mcp.get("committed-file")
+                candidate = entry_mcp.get(KEY_COMMITTED_FILE)
                 if _non_empty_string(candidate):
                     return candidate
     return None
@@ -776,7 +811,7 @@ def sync_opencode_v2_managed_keys(
         return
 
     pc = _provider_entry(provider_config, provider)
-    committed = _mcp_config(pc).get("committed-file")
+    committed = _mcp_config(pc).get(KEY_COMMITTED_FILE)
     if not _non_empty_string(committed):
         # Unreachable behind the ownership guard; keeps the type contract local
         # (no hardcoded filename on any path).
@@ -992,7 +1027,7 @@ def sync_opencode_mcp_managed(
         return
 
     pc = _provider_entry(provider_config, provider)
-    committed = _mcp_config(pc).get("committed-file")
+    committed = _mcp_config(pc).get(KEY_COMMITTED_FILE)
     if not _non_empty_string(committed):
         return  # unreachable behind the ownership guard; keeps types local
 
@@ -1112,7 +1147,7 @@ def rollback_opencode_mcp(
         return
 
     pc = _provider_entry(provider_config, provider)
-    committed = _mcp_config(pc).get("committed-file")
+    committed = _mcp_config(pc).get(KEY_COMMITTED_FILE)
     if not _non_empty_string(committed):
         return
 
@@ -1192,7 +1227,9 @@ def rollback_opencode_mcp(
 # the file name from the owner's resolved ``cli_file`` (relative to the
 # committed file's directory — never a hardcoded literal) and the state path
 # from ``opencode_state_path``. On a rollback (no resolved ``cli_file``) the
-# file comes from the entry's ``cli-files`` map values instead.
+# file comes from the entry's ``cli-files`` map values instead. The two
+# spellings are the loader contract and are named once as ``KEY_CLI_FILE`` /
+# ``KEY_CLI_FILES`` (issue #1594-T2).
 #
 # Amendment B1 (2026-10-23): ``plugins`` is the only documented top-level key;
 # ``theme``/``autoupdate`` are not. The writer therefore stays a generic
@@ -1210,8 +1247,8 @@ def _cli_file_rel(pc: dict) -> Path | None:
     surface uses :func:`_resolve_cli_rollback_rel` instead — the writer must
     never invent a file name.
     """
-    cli_name = pc.get("cli_file")
-    committed = _mcp_config(pc).get("committed-file")
+    cli_name = pc.get(KEY_CLI_FILE)
+    committed = _mcp_config(pc).get(KEY_COMMITTED_FILE)
     if not _non_empty_string(cli_name) or not _non_empty_string(committed):
         return None
     return Path(committed).parent / cli_name
@@ -1228,8 +1265,8 @@ def _cli_rollback_candidates(pc: dict) -> list[Path]:
     collapse to one candidate; order follows the map, so the result is
     deterministic.
     """
-    cli_files = pc.get("cli-files")
-    committed = _mcp_config(pc).get("committed-file")
+    cli_files = pc.get(KEY_CLI_FILES)
+    committed = _mcp_config(pc).get(KEY_COMMITTED_FILE)
     if not isinstance(cli_files, dict) or not _non_empty_string(committed):
         return []
     base = Path(committed).parent
