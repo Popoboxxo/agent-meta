@@ -610,6 +610,49 @@ def test_pre_compact_ignores_foreign_events(tmp_path):
     assert not (root / ".meta-viz").exists()
 
 
+def _stdin_ignoring_interpreter(tmp_path: Path) -> Path:
+    """A python3 stand-in that answers with rc 0 without reading stdin.
+
+    Exactly what a wrapper/shim interpreter does when it never drains the
+    payload -- the case in which the feeder's EPIPE used to decide the verdict.
+    """
+    bin_dir = tmp_path / "fake-bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "python3"
+    shim.write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    shim.chmod(0o700)
+    return bin_dir
+
+
+def test_pre_compact_verdict_comes_from_the_writer_not_the_feeder(tmp_path):
+    """#1594: `set -o pipefail` made the FEEDER's status the checkpoint verdict.
+
+    A writer that exits 0 without draining stdin let `printf` hit EPIPE, `$?`
+    became 141 and the hook reported "could not be written (rc=141)" -- with
+    AM_PRECOMPACT_BLOCK_ON_FAILURE=1 that blocked compaction even though the
+    writer succeeded. `${PIPESTATUS[1]}` is the writer's own status.
+    """
+    root = _project(tmp_path)
+    script = _deploy(root, "pre-compact-checkpoint.sh") / "pre-compact-checkpoint.sh"
+    payload = {
+        "hook_event_name": "PreCompact",
+        "session_id": "big",
+        # Larger than a pipe buffer, so the undrained stdin really closes.
+        "custom_instructions": "x" * 300000,
+    }
+    env = _env(
+        AM_PROJECT_DIR=str(root),
+        PATH=str(_stdin_ignoring_interpreter(tmp_path)) + os.pathsep + os.environ["PATH"],
+    )
+    result = _run(script, payload, root, env)
+    assert result.returncode == 0
+    assert "could not be written" not in result.stderr
+
+    blocking = _run(script, payload, root, dict(env, AM_PRECOMPACT_BLOCK_ON_FAILURE="1"))
+    assert blocking.returncode == 0
+    assert "blocking compaction" not in blocking.stderr
+
+
 # --- 6. ConfigChange script ------------------------------------------------
 
 
