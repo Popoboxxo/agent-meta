@@ -105,6 +105,11 @@ DEFAULT_PORT = 7420
 DEFAULT_HOST = "127.0.0.1"
 MAX_BACKUPS = 5
 SSE_HEARTBEAT_SECONDS = 15
+#: Upper bound on ``backups_to_prune`` entries accepted from one
+#: ``sync.py --cleanup-preview`` provider block (issue #1593 / S4). The list is
+#: already bounded by the retention policy (3/30/30 by default), so this is a
+#: runaway guard against a corrupt/hostile payload, not a policy value.
+MAX_PREVIEW_BACKUP_ENTRIES = 10_000
 #: Per-subscriber SSE queue bound (issue #1593). A slow/stalled client must
 #: not grow server memory without bound; on overflow the oldest queued event
 #: is dropped so the consumer keeps the freshest state.
@@ -2119,7 +2124,40 @@ class SyncExecutor:
             for item in provider_entry.get("foreign") or []:
                 if isinstance(item, dict):
                     foreign.append({"provider": provider, **item})
-            backups.extend(provider_entry.get("backups_to_prune") or [])
+            raw_backups = provider_entry.get("backups_to_prune")
+            if raw_backups is None:
+                continue
+            # ``backups_to_prune`` is a list of path strings (see
+            # ``sync._preview_backups_to_prune``). The payload is parsed from
+            # subprocess stdout, so its shape is validated here instead of
+            # being merged blindly: a scalar/dict body would otherwise land in
+            # the merged list and be rendered/handled as a path (issue #1593/S4).
+            if not isinstance(raw_backups, list):
+                return {
+                    "success": False,
+                    "error": "sync_preview_failed",
+                    "output": output,
+                    "detail": "backups_to_prune must be a list",
+                }
+            for backup_entry in raw_backups:
+                if not isinstance(backup_entry, str) or not backup_entry.strip():
+                    return {
+                        "success": False,
+                        "error": "sync_preview_failed",
+                        "output": output,
+                        "detail": "backups_to_prune entries must be non-empty path strings",
+                    }
+                backups.append(backup_entry)
+                if len(backups) > MAX_PREVIEW_BACKUP_ENTRIES:
+                    return {
+                        "success": False,
+                        "error": "sync_preview_failed",
+                        "output": output,
+                        "detail": (
+                            "backups_to_prune exceeds "
+                            f"{MAX_PREVIEW_BACKUP_ENTRIES} entries"
+                        ),
+                    }
         return {
             "success": True,
             "stale": stale,
@@ -4073,22 +4111,24 @@ class ModelsService:
           with a provenance badge instead of the previous strikethrough
           workaround.
 
-        Returns a new dict when the overlay applies; the early exits return
-        ``providers`` unchanged. ``providers`` is never mutated in place (the
-        caller may hold a reference to the cached models.dev payload).
+        Always returns a NEW dict: a shallow copy of ``providers`` when the
+        overlay does not apply (missing/unreadable file, no ``prices`` map),
+        the merged copy otherwise. ``providers`` itself is never mutated in
+        place (the caller may hold a reference to the cached models.dev
+        payload), so a caller is free to mutate the returned mapping.
         """
         config_dir = resolve_asset(self._ctx.root, "config")
         pricing_path = config_dir / "pricing-overlay.yaml"
         if not pricing_path.exists():
-            return providers
+            return dict(providers)
 
         try:
             pricing = yaml_safe_load(pricing_path.read_text(encoding="utf-8")) or {}
         except Exception:  # noqa: BLE001
-            return providers
+            return dict(providers)
         prices = pricing.get("prices", {}) if isinstance(pricing, dict) else {}
         if not isinstance(prices, dict):
-            return providers
+            return dict(providers)
 
         merged = dict(providers)
         for provider_key, provider_prices in prices.items():
@@ -4208,8 +4248,11 @@ class ModelsService:
         if not isinstance(data, dict):
             return {}
         providers = data.get("providers") or {}
-        conf = providers.get(provider_name) or {} if isinstance(providers, dict) else {}
-        tiers = conf.get("model-tiers") or {} if isinstance(conf, dict) else {}
+        # Explicit parentheses: ``x or {} if cond else {}`` relies on the
+        # conditional binding looser than ``or``. The intent is "guard the
+        # lookup, then default", so say it directly (behaviour unchanged).
+        conf = (providers.get(provider_name) or {}) if isinstance(providers, dict) else {}
+        tiers = (conf.get("model-tiers") or {}) if isinstance(conf, dict) else {}
         return tiers if isinstance(tiers, dict) else {}
     def _suggestions_from_registry(self, provider_name: str) -> list[dict]:
         """Registry-sourced model suggestions for ``provider_name``.

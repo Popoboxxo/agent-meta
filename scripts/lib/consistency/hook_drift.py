@@ -9,6 +9,22 @@ based stale-*file* cleanup (deletes hooks no longer part of the managed set),
 not a version-*drift* comparison against the still-current hooks/1-generic/
 source (issue #630). A project that does not re-run sync.py after a hook
 source bump keeps running the old script version indefinitely, unnoticed.
+
+Scope note -- this module CHECKS the mirror, it never owns it:
+
+* ``hooks/1-generic/`` (plus ``0-external/``/``2-platform/``) is the only
+  canonical source; every deployed copy is generated output. ``.agents/hooks/``
+  is such a copy (the Gemini CLI / Antigravity contract) and stays committed so
+  that contract is readable without a sync run -- committed is not hand-edited.
+* Hence "fix" for every finding here is ``python3 scripts/sync.py``, never an
+  edit in the deployed directory (a manual edit is overwritten by the next sync
+  and only widens the drift).
+* The byte-level half of the same story lives elsewhere: ``sync.py --check``
+  compares generated files against the source, and
+  ``.meta-config/generated-file-hashes.json`` pins the deployed content. This
+  module covers the semantic half -- header version, enabled-but-missing-file,
+  enabled-but-not-registered -- so a stale copy is reported even when nobody
+  compares bytes.
 """
 
 from __future__ import annotations

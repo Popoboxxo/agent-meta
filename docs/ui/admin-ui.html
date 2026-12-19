@@ -2199,10 +2199,15 @@ async function saveConfig(key, statusEl) {
     state.setConfig(key, state.state.configs[key], true);
     statusEl.textContent = "Saved.";
     statusEl.style.color = "var(--accent-green)";
+    return true;
   } catch (err) {
     toast(`Save failed: ${err.message}`, "error");
     statusEl.textContent = `Save failed: ${err.message}`;
     statusEl.style.color = "var(--accent-red)";
+    // Returns false instead of throwing: callers that must react to a failed
+    // write (revert controls, keep "unsaved" state) can branch on the result
+    // without duplicating the toast/inline-status handling above.
+    return false;
   }
 }
 function undoConfig(key, statusEl) {
@@ -6811,9 +6816,14 @@ function labeledTextField(label, value, onInput, help) {
   return field;
 }
 
+let envFieldSeq = 0;
+
 function envField(label, inputEl, help) {
   const field = el("div", { class: "field" });
-  const lbl = el("label", { class: "field-label" }, [label]);
+  // Programmatic label binding (U12): the caption is the control's accessible
+  // name. Checkboxes stay inside the <label> (implicit association).
+  if (inputEl.type !== "checkbox" && !inputEl.id) inputEl.id = `env-var-field-${++envFieldSeq}`;
+  const lbl = el("label", { class: "field-label", for: inputEl.type === "checkbox" ? null : inputEl.id }, [label]);
   if (inputEl.type === "checkbox") {
     lbl.style.display = "inline-flex";
     lbl.style.alignItems = "center";
@@ -10825,19 +10835,43 @@ async function viewProviderDeactivation() {
   // Save config
   actions.appendChild(el("br"));
   const saveRow = el("div", { class: "btn-row", style: "gap:var(--space-3);" });
+  // Roll the two controls back to the last PERSISTED state. Used when a save
+  // did not reach the server: the toggle must not keep claiming a setting
+  // that project.yaml does not have.
+  const restorePersistedControls = () => {
+    enabled = deactStatus.enabled === true;
+    enabledToggle.checked = enabled;
+    modeSel.disabled = !enabled;
+    modeSel.value = deactStatus.mode === "selective" ? "selective" : "all";
+  };
+
   saveRow.appendChild(el("button", { class: "btn btn-primary", onclick: async () => {
-    const data = await loadProject();
-    if (!data["provider-deactivation"]) data["provider-deactivation"] = {};
-    data["provider-deactivation"].enabled = enabled;
-    data["provider-deactivation"].mode = modeSel.value;
-    if (modeSel.value === "selective") {
-      // Keep existing selective list from status
-      data["provider-deactivation"].providers = deactStatus.deactivated_providers || [];
-    } else {
-      delete data["provider-deactivation"].providers;
+    try {
+      const data = await loadProject();
+      if (!data["provider-deactivation"]) data["provider-deactivation"] = {};
+      data["provider-deactivation"].enabled = enabled;
+      data["provider-deactivation"].mode = modeSel.value;
+      if (modeSel.value === "selective") {
+        // Keep existing selective list from status
+        data["provider-deactivation"].providers = deactStatus.deactivated_providers || [];
+      } else {
+        delete data["provider-deactivation"].providers;
+      }
+      data["provider-deactivation"]["backup-dir"] = deactStatus.backup_dir || ".backup/provider-deactivation";
+      // saveConfig() reports the failure itself (toast + red inline status)
+      // and returns false — the previous `catch { /* ignore */ }` around a
+      // non-throwing call made a failed save look like a successful one.
+      if (!(await saveConfig("project", data, status))) {
+        restorePersistedControls();
+        status.textContent += " — controls restored, nothing was written.";
+      }
+    } catch (err) {
+      // loadProject() rethrows after toasting; the controls still need to
+      // match what the server actually has.
+      restorePersistedControls();
+      status.textContent = `Save failed: ${err.message || err} — controls restored, nothing was written.`;
+      status.style.color = "var(--accent-red)";
     }
-    data["provider-deactivation"]["backup-dir"] = deactStatus.backup_dir || ".backup/provider-deactivation";
-    try { await saveConfig("project", data, status); } catch { /* ignore */ }
   } }, ["Save Config"]));
   saveRow.appendChild(el("button", { class: "btn", onclick: () => router.resolve() }, ["Refresh"]));
   actions.appendChild(saveRow);
@@ -11111,9 +11145,14 @@ async function viewProjectTestEnvironments() {
     const accessSel = selectField(["read", "deploy"], access, (v) => { access = v; });
     const remoteSel = selectField(["deny", "ask", "allow"], remoteAccess, (v) => { remoteAccess = v; });
 
+    // Every field gets a control id + matching <label for>, so the visible
+    // caption is also the control's accessible name (assistive tech otherwise
+    // announces a bare "edit"/"combobox" per input).
+    let fieldSeq = 0;
     const field = (labelText, control, hint) => {
       const box = el("div", { style: "display:flex;flex-direction:column;gap:var(--space-1);" });
-      box.appendChild(el("label", { style: "font-weight:600;" }, [labelText]));
+      if (!control.id) control.id = `env-field-${++fieldSeq}`;
+      box.appendChild(el("label", { for: control.id, style: "font-weight:600;" }, [labelText]));
       box.appendChild(control);
       if (hint) box.appendChild(el("span", { class: "muted", style: "font-size:0.85em;" }, [hint]));
       return box;
@@ -11791,6 +11830,11 @@ async function viewModels() {
     // Provider Tier Overrides view resolve the identical central values.
     source: DEFAULT_MODEL_SOURCE,   // local view toggle: "registry" | "modelsdev"
     registry: [],              // model-registry.json data
+    // Error text for a failed /api/models or /api/models-dev load. Kept apart
+    // from the data arrays: "the request failed" and "there is no data" are
+    // different states and must not render the same empty view.
+    registryError: null,
+    modelsDevError: null,
     modelsDev: null,           // { providers, models } from models.dev
     configuredProviders: [],   // provider names from .meta-config/project.yaml → ai-providers
     providerSource: modelSourceState.providerSource,   // central per-provider: "registry" | "modelsdev"
@@ -11841,7 +11885,23 @@ async function viewModels() {
       const srcColor = d.source === "sdk" ? "var(--accent-green)" : d.source === "api" ? "var(--accent-yellow)" : "var(--accent-red)";
       srcRow.appendChild(el("span", { class: "badge ok", style: `margin-left:auto;background:${srcColor};color:#000;` }, [srcBadge]));
       if (d.generated_at) srcRow.appendChild(el("span", { style: "font-size:0.8em;opacity:0.6;" }, [new Date(d.generated_at).toLocaleDateString()]));
-      srcRow.appendChild(el("button", { class: "btn", "aria-label": "Refresh models.dev catalog", title: "Refresh models.dev catalog", onclick: async () => { await api.post("/api/models-dev/refresh", {}); loadModelsDev(); render(); }, style: "font-size:0.85em;" }, ["↻"]));
+      // Unguarded before U20: a failing refresh POST became an unhandled
+      // rejection with no user-visible feedback at all.
+      const refreshModelsDevCatalog = async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        try {
+          await api.post("/api/models-dev/refresh", {});
+          await loadModelsDev();
+          if (state.modelsDevError) toast(`models.dev refresh failed: ${state.modelsDevError}`, "error");
+          render();
+        } catch (err) {
+          toast(`models.dev refresh failed: ${err.message || err}`, "error");
+        } finally {
+          btn.disabled = false;
+        }
+      };
+      srcRow.appendChild(el("button", { class: "btn", "aria-label": "Refresh models.dev catalog", title: "Refresh models.dev catalog", onclick: refreshModelsDevCatalog, style: "font-size:0.85em;" }, ["↻"]));
     }
     wrap.appendChild(srcRow);
 
@@ -12063,8 +12123,21 @@ async function viewModels() {
       return inp;
     };
 
+    if (state.registryError) {
+      // A failed /api/models load is not "no models imported": say so, and
+      // keep the message next to the table so the (possibly empty) rows are
+      // not read as the truth.
+      tableWrap.appendChild(el("div", { class: "error-box" }, [
+        `model-registry.json could not be loaded: ${state.registryError}`,
+      ]));
+    }
+
     if (models.length === 0) {
-      tableWrap.appendChild(el("div", { class: "empty" }, ["No models in registry. Run sync.py --update-models."]));
+      tableWrap.appendChild(el("div", { class: "empty" }, [
+        state.registryError
+          ? "No models available — the registry request failed (see error above). Retry once the server is reachable."
+          : "No models in registry. Run sync.py --update-models.",
+      ]));
       return;
     }
 
@@ -12158,6 +12231,18 @@ async function viewModels() {
   function renderModelsDevTable(parent) {
     const d = state.modelsDev;
     if (!d || !d.providers) {
+      // Distinguish "request failed" from "nothing loaded yet": the former is
+      // an error the user must retry, the latter used to be the only message.
+      if (state.modelsDevError) {
+        parent.appendChild(el("div", { class: "error-box" }, [
+          `models.dev catalog could not be loaded: ${state.modelsDevError}`,
+        ]));
+        parent.appendChild(el("button", {
+          class: "btn",
+          onclick: async () => { await loadModelsDev(); render(); },
+        }, ["Retry"]));
+        return;
+      }
       parent.appendChild(el("div", { class: "empty" }, ["No models.dev data loaded."]));
       return;
     }
@@ -12335,9 +12420,17 @@ async function viewModels() {
 
     // Collect models from the candidate provider set (respecting the
     // active provider filter, if any) and apply model-name + capability filters.
+    // The filter is resolved against the rendered candidate ids, not against
+    // the raw catalog node: a stale id (provider dropped from the catalog, or
+    // "Show all providers" turned off while a non-configured provider was
+    // selected) used to dereference to undefined and fall back to ALL
+    // providers — the dropdown then looked active while having no effect.
+    const isUnknownProviderFilter = () =>
+      Boolean(state.filterProvider) && !allProviderIds.includes(state.filterProvider);
     const collectFilteredModels = () => {
-      const providerFilter = state.filterProvider ? d.providers[state.filterProvider] : null;
-      const provIds = providerFilter ? [state.filterProvider] : allProviderIds;
+      const provIds = isUnknownProviderFilter()
+        ? []
+        : (state.filterProvider ? [state.filterProvider] : allProviderIds);
       let models = [];
       provIds.forEach(pid => { models.push(...getEffectiveModelsDevRows(pid)); });
       return models.filter(m => {
@@ -12486,7 +12579,19 @@ async function viewModels() {
       footerInfo.textContent = "";
       const models = collectFilteredModels();
       if (models.length === 0) {
-        if (d.source === "error") {
+        if (isUnknownProviderFilter()) {
+          // Explicit: the selected provider is not part of the candidate set,
+          // so there is nothing to show — say why instead of rendering an
+          // unfiltered table (which hid the mismatch).
+          emptyNote.replaceChildren(
+            el("span", {}, [`Provider filter "${state.filterProvider}" is not in the current catalog. `]),
+            el("button", {
+              class: "btn",
+              style: "font-size:0.85em;",
+              onclick: () => setProviderFilter(""),
+            }, ["Reset filter"]),
+          );
+        } else if (d.source === "error") {
           // The catalog itself failed to load — say so (with the server-provided
           // reason) instead of the generic "no data" message, and point at the
           // registry fallback / remediation options.
@@ -12508,7 +12613,14 @@ async function viewModels() {
 
   // Data loading
   async function loadRegistry() {
-    try { state.registry = (await api.get("/api/models")).models || []; } catch { state.registry = []; }
+    try {
+      state.registry = (await api.get("/api/models")).models || [];
+      state.registryError = null;
+    } catch (err) {
+      // Keep the previous rows and remember the failure; the table then says
+      // "registry unavailable" instead of pretending nothing is imported.
+      state.registryError = (err && err.message) || String(err);
+    }
   }
   async function loadModelsDev() {
     try {
@@ -12517,7 +12629,11 @@ async function viewModels() {
       // providers and the "Show all providers" toggle are applied client-side
       // in renderModelsDevTable so toggling doesn't require a re-fetch.
       state.modelsDev = await api.get("/api/models-dev");
-    } catch { state.modelsDev = null; }
+      state.modelsDevError = null;
+    } catch (err) {
+      state.modelsDev = null;
+      state.modelsDevError = (err && err.message) || String(err);
+    }
   }
   async function loadProviders() {
     try {
@@ -12760,8 +12876,22 @@ async function viewModelsLegacy() {
       resetBtn.style.display = editMode ? "inline-block" : "none";
       resetBtn.onclick = () => {
         confirmDestructive(`Reset pricing overlay for ${m.id}?`, async () => {
-          const r = await api.post("/api/pricing/reset", { provider: m.provider, id: m.id });
-          if (r.success) { toast("Pricing reset", "success"); await loadData(); }
+          try {
+            const r = await api.post("/api/pricing/reset", { provider: m.provider, id: m.id });
+            if (r && r.success && r.removed !== false) {
+              toast("Pricing reset", "success");
+              await loadData();
+            } else if (r && r.success) {
+              // Success without a removal means there was no overlay entry —
+              // reporting "Pricing reset" would claim a change that never
+              // happened (deviation between UI and server).
+              toast(`No pricing overlay entry to reset for ${m.id}`, "info");
+            } else {
+              toast((r && r.error) || "Reset failed", "error");
+            }
+          } catch (err) {
+            toast(`Reset failed: ${err.message || err}`, "error");
+          }
         }, { confirmLabel: "Reset" });
       };
       actionTd.appendChild(resetBtn);

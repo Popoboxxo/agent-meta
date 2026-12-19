@@ -256,6 +256,15 @@
   and the protected-path block message no longer advertises the override. Root containment
   and the tmp-sink rule stay unchanged. Documented in
   `docs/concepts/repo-containment-prison-mode.md` §6.5.
+- **`scenario-suite` release gate default now matches its header (`enabled_by_default: false`) for agent-meta itself.**
+  The repo's own `.meta-config/project.yaml` no longer forces
+  `release-gates.scenario-suite.enabled: true`, so the sync-baked code default in
+  `.agents/hooks/release-gates/scenario-suite.sh` is `false` instead of `true` — the header
+  and the deployed script no longer disagree. The full catalog stays mandatory for releases:
+  CI runs it on every `v*` tag (`.github/workflows/release-gate.yml`). A deliberate local
+  release run opts in again via `release-gates.scenario-suite.enabled: true` or a one-off
+  `PRE_RELEASE_GATE_ENABLED=true`. New pins in `tests/test_scenario_suite_gate.py` cover all
+  three paths (absent → disabled, project config → enabled, baked deployed default false).
 - **OpenCode v2 runtime-gate plugin flipped to `MODE=enforce`/`STRICT=true` (#1256).**
   After the P6 live verification passed (2026-12-16, opencode v2.5.1, node v22.22.1,
   all points P1-P7 green, every deny prevented the action), the generator now bakes

@@ -224,7 +224,8 @@ def test_modules_deploy_flat_and_emitters_work_from_target_layout(tmp_path):
 
 def test_hook_common_inventory_and_version():
     source = _LIB_PATH.read_text(encoding="utf-8")
-    assert "# version: 1.17.0" in source
+    assert "# version: 1.17.1" in source
+    assert "v1.17.1: unknown-tool classification" in source
     assert "v1.17.0: #1594" in source
     assert "v1.16.0: review findings" in source
     assert "v1.15.0: issue #1528" in source
