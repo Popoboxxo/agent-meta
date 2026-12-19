@@ -385,7 +385,7 @@ admin-server (enrolled Projekt-Checkout) ── fleet-status-v1.providers=[… "
 
 ## 4. Plan-Entscheidungen / ADR-Pflicht
 
-- **Pflicht-ADRs (Concept H1/H2/H4/H7/H8; Serie nach ADR 0001–0010, z. B. ADR 0013 ff.):**
+- **Pflicht-ADRs (Concept H1/H2/H4/H7/H8; Serie im Anschluss an 0011–0015, z. B. ADR 0016 ff.):**
   - **H1** Provider-Target-Form (Hermes als Provider in vier Dateien + Schema-Enum, strikt opt-in);
   - **H2** Dünnes Plugin (Sync erzeugt JSON-Manifest/Skills, Plugin registriert nur; keine Laufzeit-Generierung);
   - **H4** Fleet-Sprecher bleibt Admin-Server-Client (kein zweiter Netzwerk-Client, `provider`-Liste, never-writable);
