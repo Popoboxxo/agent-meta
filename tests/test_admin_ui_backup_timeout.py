@@ -97,8 +97,12 @@ def test_timeout_produces_a_distinguishable_message():
     assert 'e.name === "TimeoutError"' in region
     assert "Backup timed out after " in region
     assert "BACKUP_CREATE_TIMEOUT_SECONDS" in region
-    # the generic error path (and its alert) stays for non-timeout failures
-    assert 'alert("Error: " + e)' in region
+    # Non-timeout failures report inline plus a toast (audit u3) — a blocking
+    # alert() would freeze the view behind an extra dialog.
+    assert 'const msg = `Backup failed: ${e && e.message ? e.message : e}`;' in region
+    assert "status.style.color = \"var(--accent-red)\";" in region
+    assert 'toast(msg, "error");' in region
+    assert "alert(" not in region
 
 
 def test_finally_still_closes_the_overlay():
