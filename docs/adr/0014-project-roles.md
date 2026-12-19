@@ -1,4 +1,4 @@
-# ADR 0012: Projektlokale Rollen — zweite Rollen-Quelle, Kollision als ERROR (#958)
+# ADR 0014: Projektlokale Rollen — zweite Rollen-Quelle, Kollision als ERROR (#958)
 
 - Status: Accepted
 - Datum: 2026-12-17
@@ -6,7 +6,10 @@
 - Spec: `docs/specs/2026-12-14-project-roles-958-spec.md` (`spec-id: SPEC-project-roles-958`, APPROVED 2026-12-17, IC-1…IC-11, AC-1…AC-17)
 - Plan: `docs/plans/2026-12-14-project-roles-958-plan.md` (APPROVED 2026-12-17, Slices S1–S5, 21 Tasks, 27 Dateien)
 - Concept: `docs/concepts/2026-12-14-project-roles-958-concept.md` (`concept-id: CONCEPT-project-roles-958`)
-- Vorgänger-Nummer: `docs/adr/0011-merge-policy.md` (0010 `model-range-tier-clamp`, 0011 `merge-policy` sind vergeben)
+- Nummern-Vorgänger: `docs/adr/0011-merge-policy.md` (0010 `model-range-tier-clamp`, 0011 `merge-policy`)
+- Nummern-Historie: geplant als **0012**; nach Kollision mit `0012-family-content-channel` (beide
+  am 2026-12-17 angenommen) auf **0014** umnummeriert (0013 `google-generativeai-dev-tool-ausnahme`
+  ist vergeben)
 
 ## Kontext
 
