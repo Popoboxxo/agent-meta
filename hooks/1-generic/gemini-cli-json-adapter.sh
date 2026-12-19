@@ -1,8 +1,9 @@
 #!/bin/bash
 # gemini-cli-json-adapter — Gemini CLI <-> Claude Code hook-contract adapter
-# version: 1.0.0
+# version: 1.0.1
 # hook_protocol: gemini-cli-settings-json
 # description: Normalizes Gemini CLI hook payloads (tool/event vocabulary) to the Claude Code contract hooks/1-generic/*.sh are written against (issue #1430 PR C)
+# changelog: v1.0.1: #1594 -- the target hook's exit code is read from `${PIPESTATUS[1]}` instead of `$?`: under `set -o pipefail` a target that exits 0 without draining stdin (an early `exit 0` before its `cat`, e.g. a missing shared lib) gave `printf` EPIPE/SIGPIPE, and the pipeline -- not the target -- decided the verdict (141). The documented pass-through contract is now the target's own status.
 #
 # NOT a hook itself — no `# hook:`/`# event:` header, so scripts/lib/hooks.py
 # never registers it as its own hook entry. It is referenced as the `command`
@@ -129,5 +130,12 @@ json.dump(d, sys.stdout)
 fi
 
 # --- Run the real hook and pass its verdict through unchanged -------------
+# The TARGET's status is the verdict (#1594), read from `${PIPESTATUS[1]}`:
+# `set -o pipefail` made `$?` the rightmost non-zero stage, so a target that
+# exits 0 without draining stdin (the fail-open early `exit 0` arms above
+# never read stdin) let `printf` hit EPIPE/SIGPIPE and turned the verdict into
+# 141. Index 0 is the feeder; the array is read on the next statement.
 printf '%s' "$TRANSLATED" | bash "$TARGET"
-exit $?
+_TARGET_RC=${PIPESTATUS[1]}
+[ -n "$_TARGET_RC" ] || _TARGET_RC=0
+exit "$_TARGET_RC"

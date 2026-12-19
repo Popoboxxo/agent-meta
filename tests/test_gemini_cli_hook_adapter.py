@@ -167,6 +167,41 @@ def test_target_exit_code_and_streams_are_passed_through(tmp_path):
     assert result.stderr == "target-stderr\n"
 
 
+#: A payload far larger than a pipe buffer (~64 KiB), so a target that never
+#: reads stdin really closes the pipe under the feeder's feet.
+_OVERSIZED_PAYLOAD_BYTES = 300_000
+
+
+def _oversized_payload() -> str:
+    return json.dumps(
+        {"tool_name": "run_shell_command", "pad": "x" * _OVERSIZED_PAYLOAD_BYTES}
+    )
+
+
+def test_verdict_is_the_target_status_when_it_ignores_stdin(tmp_path):
+    """#1594: `set -o pipefail` let the FEEDER decide the verdict.
+
+    Every fail-open arm of a target hook (`[ -f lib ] || exit 0`, its early
+    `exit 0` before `cat`) exits WITHOUT draining stdin. With a payload larger
+    than a pipe buffer `printf` then hit EPIPE, `$?` became 141 and the adapter
+    reported a failure the target never asked for. The documented contract is
+    the target's own exit code.
+    """
+    hooks_dir = _adapter_fixture(tmp_path, "#!/bin/bash\nexit 0\n")
+    result = _run_adapter(hooks_dir, _oversized_payload())
+    assert result.returncode == 0, result.stderr
+
+
+def test_target_nonzero_status_survives_a_large_payload(tmp_path):
+    """#1594: the fix must not lose the real block verdict either."""
+    hooks_dir = _adapter_fixture(
+        tmp_path, '#!/bin/bash\necho "blocked" >&2\nexit 2\n'
+    )
+    result = _run_adapter(hooks_dir, _oversized_payload())
+    assert result.returncode == 2
+    assert result.stderr == "blocked\n"
+
+
 def test_missing_target_warns_and_exits_zero(tmp_path):
     hooks_dir = _adapter_fixture(tmp_path, "#!/bin/bash\nexit 0\n")
     result = _run_adapter(hooks_dir, "{}", target="does-not-exist.sh")

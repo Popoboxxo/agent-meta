@@ -52,9 +52,10 @@ pytestmark = pytest.mark.skipif(
     sys.platform not in ("linux", "darwin"), reason="requires bash"
 )
 
-# Every event name the hook accepts (case arm in lifecycle-check.sh).
+# Every event name the hook accepts (case arm in lifecycle-check.sh) -- exactly
+# the names the detector can emit (#1594 removed the dead ``on-commit`` arm).
 _EVENTS = {
-    "none", "on-release", "on-merge", "on-commit",
+    "none", "on-release", "on-merge",
     "on-version-bump-patch", "on-version-bump-minor", "on-version-bump-major",
 }
 
@@ -314,6 +315,28 @@ def test_detect_only_returns_known_event_names():
         assert module.detect(command) in _EVENTS
 
 
+def _whitelist_arms(source: str) -> list[str]:
+    """The event names of the hook's `case "$EVENT" in` whitelist."""
+    match = re.search(
+        r'case "\$EVENT" in\n\s+([^)\n]+)\)\s*;;', source
+    )
+    assert match, "the event whitelist case arm was not found"
+    return match.group(1).split("|")
+
+
+def test_hook_whitelist_matches_what_the_detector_can_emit():
+    """#1594: `on-commit` sat in the whitelist although a plain `git commit`
+    raises no event, so the accepted set looked wider than the contract. The
+    whitelist must be exactly the module's producible names."""
+    module = _load_module()
+    producible = {
+        module.RELEASE, module.MERGE,
+        module.BUMP_PATCH, module.BUMP_MINOR, module.BUMP_MAJOR,
+    }
+    source = _HOOK_PATH.read_text(encoding="utf-8")
+    assert set(_whitelist_arms(source)) == producible
+
+
 # ---------------------------------------------------------------------------
 # Deployment
 # ---------------------------------------------------------------------------
@@ -350,7 +373,8 @@ def test_module_deploys_flat_into_the_hook_lib(tmp_path):
 
 def test_hook_uses_the_deployed_module_and_no_raw_command_grep():
     source = _HOOK_PATH.read_text(encoding="utf-8")
-    assert "# version: 1.3.1" in source
+    assert "# version: 1.3.2" in source
+    assert "v1.3.2" in source
     assert "v1.3.0" in source
     assert source.count('"$SCRIPT_DIR/lib/' + _MODULE + '"') == 1
     # #1594: the resolved interpreter is used, never a hardcoded python3.

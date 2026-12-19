@@ -1734,6 +1734,37 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
   NOT extended. Re-pin records intended output, not a test fix.
 
+- Branch ``fix/1593-1594-hooks-batch-2`` (hook findings batch 2, 2026-12-19):
+  four canonical hooks changed -- ``hooks/1-generic/lib/hook_common.sh``
+  (1.17.0: audit log hardened before the first append, rotation serialized on
+  ``<logfile>.lock`` with a unique temp name), ``hooks/1-generic/pre-compact-checkpoint.sh``
+  (1.0.2: writer status from ``${PIPESTATUS[1]}``), ``hooks/1-generic/lifecycle-check.sh``
+  (1.3.2: dead ``on-commit`` whitelist arm removed) and
+  ``hooks/1-generic/gemini-cli-json-adapter.sh`` (1.0.1, same ``PIPESTATUS``
+  fix; protocol-scoped to ``gemini-cli-settings-json``, so it renders no
+  tracked copy here). Both hook-capable providers render the three shared
+  hooks, so exactly **6 of 1274 hashes moved; 0 added/removed** --
+  ``Claude/.claude/hooks/lib/hook_common.sh`` (``9ad0cf51..`` ->
+  ``aff1b2b3..``), ``Claude/.claude/hooks/lifecycle-check.sh``
+  (``69bcb7e8..`` -> ``eff9cb83..``), ``Claude/.claude/hooks/pre-compact-checkpoint.sh``
+  (``73ef53d9..`` -> ``8325bb83..``) and their three
+  ``Gemini/.agents/hooks`` counterparts (``hook_common.sh``
+  ``aff1b2b3..``, ``lifecycle-check.sh`` ``eff9cb83..``,
+  ``pre-compact-checkpoint.sh`` ``6e55eede..`` -> ``e4e6b273..``). No
+  template, rule, agent, command, ``AGENTS.md``, ``context-hashes.json`` or
+  ``generated-file-hashes.json`` key changed. The manifest was rebaselined with
+  ``scripts/rebaseline.py`` (``--steps ac01,digests`` plus ``--expect-key
+  '*hooks/lib/hook_common.sh'`` / ``'*hooks/lifecycle-check.sh'`` /
+  ``'*hooks/pre-compact-checkpoint.sh'``, because the branch's source changes
+  were still uncommitted when the gate derived its stems); the step wrote only
+  the changed keys, the diff gate verified exactly those six keys
+  (gate/idempotency ok, verify ok). Because ``hashes.json`` is the only
+  ``ac01-baseline`` file, its AC-T4 digest in
+  ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree
+  (``_FIXTURE_TREES['ac01-baseline']``: ``517e1abc..`` -> ``b47cf665..``);
+  ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
+  NOT extended. Re-pin records intended output, not a test fix.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
