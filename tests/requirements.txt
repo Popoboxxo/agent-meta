@@ -9,6 +9,7 @@ questionary>=2.1.1
 tomli>=2.5.0; python_version < "3.11"
 jsonschema>=4.0; python_version < "3.10"
 jsonschema>=4.26.0; python_version >= "3.10"
-pytest-xdist>=3.8.0
+pytest-xdist>=3.8.0; python_version < "3.10"
+pytest-xdist>=3.9.0; python_version >= "3.10"
 pytest-split>=0.8; python_version < "3.10"
 pytest-split>=0.11.0; python_version >= "3.10"
