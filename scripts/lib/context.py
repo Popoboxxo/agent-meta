@@ -209,14 +209,55 @@ def _preserve_user_notes(new_header: str, existing_header: str) -> str:
     )
 
 
+# Upper bound for the collision scan in ``_backup_context_file``. Every
+# existing ``.sync-backup-<stamp>`` sibling for the same file advances the
+# stamp by one second; 3600 attempts cannot realistically be exhausted.
+_BACKUP_COLLISION_ATTEMPTS = 3600
+
+
+def _free_backup_stamp(target_path: Path, existing_content: str) -> tuple[str, bool]:
+    """Return a ``YYYYmmdd-HHMMSS`` stamp whose backup name is free (#1594-30).
+
+    Two syncs within the same second would otherwise overwrite the earlier
+    backup, silently losing the pre-overwrite content. Mirrors
+    ``commands._backup_project_owned_command``: the stamp is advanced second by
+    second until a name is free; a sibling holding exactly the same bytes also
+    stops the scan (rewriting identical bytes is a harmless no-op). Advancing
+    the stamp keeps the suffix a valid ``YYYYmmdd-HHMMSS`` stamp, which the
+    backup prune/drift regexes rely on — an added numeric counter would look
+    like a foreign file there.
+
+    Returns ``(stamp, exhausted)``.
+    """
+    from datetime import datetime, timedelta
+
+    base = datetime.now()  # noqa: DTZ005
+    stamp = base.strftime("%Y%m%d-%H%M%S")
+    for offset in range(_BACKUP_COLLISION_ATTEMPTS):
+        stamp = (base + timedelta(seconds=offset)).strftime("%Y%m%d-%H%M%S")
+        candidate = target_path.with_name(f"{target_path.name}.sync-backup-{stamp}")
+        if not candidate.exists():
+            return stamp, False
+        try:
+            if candidate.read_text(encoding="utf-8", errors="replace") == existing_content:
+                return stamp, False
+        except OSError:
+            return stamp, False
+    return stamp, True
+
+
 def _backup_context_file(
     target_path: Path, existing_content: str, rel_label: str, log: SyncLog, dry_run: bool
 ) -> None:
     """Write a timestamped backup before overwriting a user-modified static part."""
-    from datetime import datetime
-
-    ts = datetime.now().strftime("%Y%m%d-%H%M%S")  # noqa: DTZ005
+    ts, exhausted = _free_backup_stamp(target_path, existing_content)
     backup = target_path.with_name(f"{target_path.name}.sync-backup-{ts}")
+    if exhausted:
+        log.warning(
+            f"{rel_label}: no free backup name after {_BACKUP_COLLISION_ATTEMPTS} "
+            f"attempts — overwriting the existing sibling '{backup.name}' with "
+            f"the current content"
+        )
     log.warning(
         f"{rel_label}: static part differs from the last generated version "
         f"(manual edit or first-time migration). Backup written to {backup.name} — "

@@ -128,3 +128,71 @@ def test_wildcard_hosts_is_required_keyword() -> None:
             bind_host="127.0.0.1",
             bind_port=1,
         )
+
+
+# --------------------------------------------------------------------------
+# IPv6 literals (#1594-60): browsers spell an IPv6 host bracketed, so the
+# unbracketed ``::1:9090`` never matched and an IPv6 admin UI was unusable.
+# --------------------------------------------------------------------------
+
+_IPV6_ALLOWED = ("127.0.0.1", "localhost", "::1")
+
+
+def test_ipv6_bind_host_is_bracketed_in_host_and_origin() -> None:
+    """A concrete ``::1`` bind accepts exactly the browser spelling ``[::1]``."""
+    _check(
+        origin="http://[::1]:9090",
+        host="[::1]:9090",
+        allowed_hosts=_IPV6_ALLOWED,
+        bind_host="::1",
+    )
+
+
+def test_ipv6_allowed_host_without_origin_passes() -> None:
+    """The CLI path (no Origin) checks Host only — same bracketing rule."""
+    _check(
+        origin=None,
+        host="[::1]:9090",
+        allowed_hosts=_IPV6_ALLOWED,
+        bind_host="127.0.0.1",
+    )
+
+
+def test_unbracketed_ipv6_forms_are_rejected() -> None:
+    """``::1:9090`` / ``http://::1:9090`` are not valid host spellings."""
+    with pytest.raises(OriginRejected) as ctx:
+        _check(
+            origin=None,
+            host="::1:9090",
+            allowed_hosts=_IPV6_ALLOWED,
+            bind_host="::1",
+        )
+    assert ctx.value.reason == "host-not-allowed"
+
+    with pytest.raises(OriginRejected) as ctx:
+        _check(
+            origin="http://::1:9090",
+            host="[::1]:9090",
+            allowed_hosts=_IPV6_ALLOWED,
+            bind_host="::1",
+        )
+    assert ctx.value.reason == "origin-not-allowed"
+
+
+def test_ipv6_wrong_port_is_still_rejected() -> None:
+    """Bracketing must not loosen the port check."""
+    with pytest.raises(OriginRejected) as ctx:
+        _check(
+            origin="http://[::1]:9091",
+            host="[::1]:9090",
+            allowed_hosts=_IPV6_ALLOWED,
+            bind_host="::1",
+        )
+    assert ctx.value.reason == "origin-not-allowed"
+
+
+def test_ipv6_wildcard_bind_alone_does_not_authorize() -> None:
+    """``::`` names no reachable address: no shortcut for ``[::]:9090``."""
+    with pytest.raises(OriginRejected) as ctx:
+        _check(origin=None, host="[::]:9090", bind_host="::")
+    assert ctx.value.reason == "host-not-allowed"

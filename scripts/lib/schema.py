@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .io import write_atomic
 from .log import SyncLog
 from .providers import registered_provider_names
 from .roles import build_role_map
@@ -108,9 +109,8 @@ def update_roles_enum(
         return len(roles)
 
     try:
-        with schema_path.open("w", encoding="utf-8") as f:
-            json.dump(schema, f, indent=2, ensure_ascii=False)
-            f.write("\n")
+        payload = json.dumps(schema, indent=2, ensure_ascii=False) + "\n"
+        write_atomic(schema_path, payload)
     except OSError as exc:
         if log is not None:
             log.warning(f"schema: failed to write {schema_path}: {exc}")
@@ -208,9 +208,8 @@ def update_providers_enum(
         return len(providers)
 
     try:
-        with schema_path.open("w", encoding="utf-8") as f:
-            json.dump(schema, f, indent=2, ensure_ascii=False)
-            f.write("\n")
+        payload = json.dumps(schema, indent=2, ensure_ascii=False) + "\n"
+        write_atomic(schema_path, payload)
     except OSError as exc:
         if log is not None:
             log.warning(f"schema: failed to write {schema_path}: {exc}")

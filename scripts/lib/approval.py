@@ -44,6 +44,10 @@ PROVENANCE_RE = re.compile(
     r"(\d{4}-\d{2}-\d{2})[ \t]*$"
 )
 
+#: The only accepted date shape — used to *find* a date in a status line and
+#: to gate :func:`is_valid_iso_date`. ``date.fromisoformat`` also accepts the
+#: compact ``YYYYMMDD`` form (Python 3.11+), which the provenance grammar
+#: (``approved-by: user-instruction YYYY-MM-DD``) never allows (#1593-18).
 _ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -75,7 +79,14 @@ def is_approved_status(status: str) -> bool:
 
 
 def is_valid_iso_date(value: str) -> bool:
-    """True for a real calendar day in ``YYYY-MM-DD`` form."""
+    """True for a real calendar day in strict ``YYYY-MM-DD`` form.
+
+    The shape is checked *before* parsing: ``date.fromisoformat`` also accepts
+    the compact ``YYYYMMDD`` form (Python 3.11+), which the provenance grammar
+    (``approved-by: user-instruction YYYY-MM-DD``) never allows (#1593-18).
+    """
+    if not isinstance(value, str) or not _ISO_DATE_RE.fullmatch(value):
+        return False
     try:
         date.fromisoformat(value)
     except (TypeError, ValueError):
