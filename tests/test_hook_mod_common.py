@@ -31,6 +31,10 @@ from lib.hook_plugins import sync_hook_lib  # noqa: E402
 from lib.log import SyncLog  # noqa: E402
 
 _LIB_DIR = _REPO_ROOT / "hooks" / "1-generic" / "lib"
+if str(_LIB_DIR) not in sys.path:
+    # The emitters import their flat sibling hook_emit_fragment (#1594), exactly
+    # like the deployed scripts (script dir is sys.path[0]).
+    sys.path.insert(0, str(_LIB_DIR))
 _LIB_PATH = _LIB_DIR / "hook_common.sh"
 _BASH = shutil.which("bash") or "bash"
 
@@ -246,5 +250,41 @@ def test_modules_are_python39_stdlib_only_and_provider_neutral(filename):
             imports.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
             imports.add(node.module.split(".")[0])
-    assert imports <= {"os", "re", "sys", "pathlib"}
+    assert imports <= {"os", "re", "sys", "pathlib", "hook_emit_fragment"}
+    # hook_emit_fragment is a flat sibling deployed next to the emitter into the
+    # same hooks/lib/ (no third-party dependency, #1594); everything else here
+    # is stdlib.
     assert "provider" not in source.lower()
+
+
+def test_emit_fragment_reader_is_shared_and_cached():
+    """Issue #1594: one cached read instead of three private copies.
+
+    Behaviour-neutral by construction: the reader returns the same
+    marker-delimited slice the copied helpers produced (the byte pins in
+    ``_MODULES`` cover the emitted output).
+    """
+    for filename in ("hook_shell_scan.py", "hook_shell_resolver.py",
+                     "hook_push_arg_parser.py"):
+        source = (_LIB_DIR / filename).read_text(encoding="utf-8")
+        assert "from hook_emit_fragment import emitted_source" in source
+        assert "emitted_source(__file__)" in source
+        assert "def _emitted_source(" not in source
+        assert "_EMIT_START" not in source
+
+    fragment_mod = _load_module("hook_emit_fragment.py")
+    fragment_mod.emitted_source.cache_clear()
+    path = str(_LIB_DIR / "hook_shell_resolver.py")
+    first = fragment_mod.emitted_source(path)
+    second = fragment_mod.emitted_source(path)
+    assert first == second
+    assert fragment_mod.emitted_source.cache_info().hits == 1
+    # A second emitter file is a separate cache entry, not the first fragment.
+    other = fragment_mod.emitted_source(str(_LIB_DIR / "hook_shell_scan.py"))
+    assert other != first
+    assert other.endswith("\n")
+
+    text = (_LIB_DIR / "hook_shell_resolver.py").read_text(encoding="utf-8")
+    start = text.index(fragment_mod.EMIT_START) + len(fragment_mod.EMIT_START)
+    assert first == text[start:text.index(fragment_mod.EMIT_END, start)]
+    compile(first, path, "exec")
