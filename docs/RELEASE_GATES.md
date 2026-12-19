@@ -265,6 +265,14 @@ Tag oder SHA, der eine CI-Pipeline unbemerkt bricht oder ein Supply-Chain-Risiko
   `gh api repos/{owner}/{repo}/git/ref/tags/{ref}` prüfen.
 - **Volle 40-Zeichen-SHA-Pins** (`uses: actions/checkout@a1b2c3...`): Existenz via
   `gh api repos/{owner}/{repo}/commits/{sha}` prüfen (404 = Commit upstream gelöscht/rebased).
+- **Ref-Kodierung:** der Ref wird als ein Pfadsegment prozentkodiert in den API-Pfad
+  gesetzt (`v1.2.3+meta` → `v1.2.3%2Bmeta`, `feat/x` → `feat%2Fx`) und als Ganzes aus
+  der `uses:`-Zeile gelesen (auch in Anführungszeichen); ein abgeschnittener Ref würde
+  sonst einen anderen Ref prüfen.
+- **Fehlerklassifikation:** nur eine echte 404/„Not Found“-Antwort heißt „Tag bzw. Commit
+  nicht gefunden“. Jeder andere `gh`-Fehler (Auth, Rate-Limit, Netz, 5xx) wird als
+  „nicht verifizierbar“ gemeldet — er blockiert den Release weiterhin (fail-closed), ist
+  aber ausdrücklich **kein** Missing-Pin-Alarm.
 
 ### `scenario-suite` — Full Scenario Catalog Gate
 
