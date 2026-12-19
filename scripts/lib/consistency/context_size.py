@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..path_guard import resolve_contained
 from .report import Finding, Severity
 
 DEFAULT_MAX_LINES = 250
@@ -121,10 +122,28 @@ def _check_one_context_path(
 
     Shared by the core and the adapter iteration so both count against the same
     ``context_file.max_lines`` and the same ``seen_paths`` de-duplication.
+
+    Strict containment (security decision 1): a configured path that is
+    absolute, contains ``..`` or resolves outside the project root is reported
+    as a WARNING and never read.
     """
     if not isinstance(rel, str) or not rel.strip():
         return []
-    path = (root / rel).resolve()
+    path, error = resolve_contained(root, rel)
+    if path is None:
+        return [Finding(
+            severity=Severity.WARNING,
+            check="context.size_guard",
+            file=rel,
+            message=(
+                f"Configured {kind} path {rel!r} {error} — not read "
+                "(repo-root containment)"
+            ),
+            suggestion=(
+                "Declare the context file relative to the project root "
+                f"in {_PROJECT_CONFIG}."
+            ),
+        )]
     if path in seen_paths or not path.is_file():
         return []
     seen_paths.add(path)

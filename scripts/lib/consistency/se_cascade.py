@@ -28,6 +28,7 @@ from pathlib import Path
 
 from .report import Finding, Severity
 from ..frontmatter import parse_frontmatter_text, split_frontmatter
+from ..path_guard import resolve_contained
 
 DEFAULT_SE_ROOT = "docs/se"
 
@@ -135,9 +136,15 @@ def resolve_se_roots(config: dict | None) -> list[str]:
 
 
 def has_se_artifacts(project_root: Path, config: dict | None = None) -> bool:
-    """True when at least one markdown artifact exists under an SE root."""
+    """True when at least one markdown artifact exists under an SE root.
+
+    A configured root that escapes the project root (absolute, ``..`` or a
+    symlink out of the checkout) is never scanned.
+    """
     for root in resolve_se_roots(config):
-        base = project_root / root
+        base, error = resolve_contained(project_root, root)
+        if base is None:
+            continue
         if base.is_dir() and any(base.rglob("*.md")):
             return True
     return False
@@ -145,10 +152,24 @@ def has_se_artifacts(project_root: Path, config: dict | None = None) -> bool:
 
 def run_se_cascade_checks(project_root: Path,
                           config: dict | None = None) -> list[Finding]:
-    """Run all SE-cascade checks over every existing SE root."""
+    """Run all SE-cascade checks over every existing SE root.
+
+    Strict containment (security decision 1): a configured ``se-export.
+    output_dir`` that is absolute, contains ``..`` or resolves outside the
+    project root yields one ERROR finding and is never scanned — the check
+    must not read artifacts from beyond the repository.
+    """
     findings: list[Finding] = []
     for root_label in resolve_se_roots(config):
-        base = project_root / root_label
+        base, error = resolve_contained(project_root, root_label)
+        if base is None:
+            findings.append(Finding(
+                Severity.ERROR, "se-cascade.se-root-uncontained", root_label,
+                f"Configured SE root {root_label!r} {error} — not scanned "
+                "(repo-root containment).",
+                "Set se-export.output_dir to a path inside the project root.",
+            ))
+            continue
         if not base.is_dir():
             continue
         inv = _scan_inventory(base, root_label, project_root)
@@ -571,6 +592,10 @@ def _scan_inventory(root: Path, root_label: str,
         rel_parts = path.relative_to(root).parts
         if any(part.startswith(".") for part in rel_parts):
             continue
+        rel = str(path.relative_to(project_root)).replace("\\", "/")
+        if resolve_contained(project_root, rel)[0] is None:
+            # A symlinked artifact that points out of the checkout: never read.
+            continue
         try:
             content = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
@@ -581,7 +606,7 @@ def _scan_inventory(root: Path, root_label: str,
         _, body = split_frontmatter(content)
         doc = SEDoc(
             path=path,
-            rel=str(path.relative_to(project_root)).replace("\\", "/"),
+            rel=rel,
             fm=parse_frontmatter_text(content),
             body=body,
             top=rel_parts[0] if len(rel_parts) > 1 else None,
