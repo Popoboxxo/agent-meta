@@ -29,7 +29,8 @@ def generate_schema(domain: str, bundle_path: str, agent_meta_root: Path) -> str
 
     Raises ValueError when domain is not a key of DOMAIN_CONCEPT_TYPES —
     callers must treat this as a hard sync error (SyncError), not a silent
-    fallback, per the Phase A error-handling contract.
+    fallback, per the Phase A error-handling contract. Raises SyncError when
+    the framework template itself is missing or unreadable (#1593).
     """
     if domain not in DOMAIN_CONCEPT_TYPES:
         raise ValueError(
@@ -37,7 +38,14 @@ def generate_schema(domain: str, bundle_path: str, agent_meta_root: Path) -> str
             + ", ".join(sorted(DOMAIN_CONCEPT_TYPES))
         )
     template_path = agent_meta_root.joinpath(*_TEMPLATE_REL_PATH)
-    template = template_path.read_text(encoding="utf-8")
+    try:
+        template = template_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        # Missing/unreadable framework template: a hard, explainable sync error
+        # instead of an uncaught FileNotFoundError traceback (#1593).
+        raise SyncError(
+            f"knowledge schema template missing or unreadable: {template_path} ({exc})"
+        ) from exc
     concept_list = "\n".join(f"- {c}" for c in DOMAIN_CONCEPT_TYPES[domain])
     return (
         template

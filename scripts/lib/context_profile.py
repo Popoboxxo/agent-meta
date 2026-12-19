@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Literal, get_args
 
 ProfileValue = Literal["full", "compact"]
@@ -44,14 +45,21 @@ class ResolvedContextProfile:
             ``default``).
         sources: Provenance per setting (``profile``, ``context_file_mode``,
             ``rules_preset``) — one of ``explicit``/``provider-override``/
-            ``profile``/``default``.
+            ``profile``/``default``. Read-only (a ``MappingProxyType``): a
+            frozen dataclass cannot stop a caller from mutating a plain dict
+            held in one of its fields (#1594).
     """
 
     provider: str
     profile: ProfileValue
     context_file_mode: ProfileValue
     rules_preset: str
-    sources: dict[str, SourceValue]
+    sources: Mapping[str, SourceValue]
+
+    def __post_init__(self) -> None:
+        # Freeze the provenance map too: ``frozen=True`` only blocks attribute
+        # rebinding, not in-place mutation of a mutable field value.
+        object.__setattr__(self, "sources", MappingProxyType(dict(self.sources)))
 
 
 def _validate_profile(value: object, where: str) -> ProfileValue:

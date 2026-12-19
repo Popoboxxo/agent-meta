@@ -573,17 +573,27 @@ def write_atomic(path: Path, content: str, mode: str = "w", *, private: bool = F
         if keep_mode is not None:
             os.chmod(tmp_name, keep_mode)
         os.replace(tmp_name, path)
-        # Module-global lookup on purpose (a re-exported name, not a captured
-        # local): tests monkeypatch ``lib_io.invalidate_yaml_cache`` and expect
-        # ``write_atomic`` to honour it (e.g. to prove the stat key alone
-        # detects a replaced file). Keep the indirection — Issue #1358.
-        invalidate_yaml_cache(path)
     except BaseException:
         try:
             os.unlink(tmp_name)
         except OSError:
             pass
         raise
+    # Cache invalidation runs AFTER the atomic swap and OUTSIDE the write
+    # try/except (#1594): the write already succeeded, so a cache failure must
+    # neither be reported as a write error nor trigger the temp-file cleanup
+    # path for a file that no longer exists. ``invalidate_yaml_cache`` is
+    # documented as never raising; this guard only covers a replaced/broken
+    # implementation (tests monkeypatch it).
+    #
+    # Module-global lookup on purpose (a re-exported name, not a captured
+    # local): tests monkeypatch ``lib_io.invalidate_yaml_cache`` and expect
+    # ``write_atomic`` to honour it (e.g. to prove the stat key alone
+    # detects a replaced file). Keep the indirection — Issue #1358.
+    try:
+        invalidate_yaml_cache(path)
+    except Exception:  # noqa: BLE001 - cache is best-effort, the file is on disk
+        pass
 
 
 def _str_presenter(dumper, value):

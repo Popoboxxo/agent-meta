@@ -12,6 +12,7 @@ and ``_activation_from_config`` keep being importable from this module
 """
 from __future__ import annotations
 
+import shlex
 import shutil
 import urllib.request
 from pathlib import Path
@@ -82,7 +83,16 @@ def probe_plugin_availability(plugin_def: dict) -> bool:
         return True
     if probe == "command-v":
         binary = plugin_def.get("binary") or (plugin_def.get("connection", {}) or {}).get("command", "")
-        return bool(binary) and shutil.which(binary) is not None
+        if not binary:
+            return False
+        # ``binary``/``command`` may carry a full command line ("npx -y pkg"):
+        # ``shutil.which`` only resolves a bare executable name, so probing the
+        # whole string silently reported "not available" (#1593).
+        try:
+            binary_name = shlex.split(str(binary))[0]
+        except ValueError:  # unbalanced quotes in a broken catalog entry
+            return False
+        return bool(binary_name) and shutil.which(binary_name) is not None
     if probe == "npx-resolve":
         return shutil.which("npx") is not None
     if probe == "http-head":

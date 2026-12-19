@@ -88,8 +88,10 @@ def replace_block(text: str, body: str, marker_id: str = "agent-meta") -> str:
 
     *body* is a complete block (e.g. from ``render_block``). Without any block
     the block is prepended (legacy behaviour, changes in #1269). Raises
-    ``ManagedBlockError`` for a begin marker without end or an end without
-    begin; *text* is never modified in place.
+    ``ManagedBlockError`` for a begin marker without end, an end without
+    begin, or more than one begin marker: a second pair would survive the
+    replacement as a stale, duplicated block further down the file, visible
+    only to a human reading it (#1593). *text* is never modified in place.
     """
     begin, end = _markers(marker_id)
     b = begin.search(text)
@@ -97,6 +99,8 @@ def replace_block(text: str, body: str, marker_id: str = "agent-meta") -> str:
         if end.search(text):
             raise ManagedBlockError(f"{marker_id}:managed-end without managed-begin")
         return body + "\n\n" + text
+    if len(begin.findall(text)) > 1:
+        raise ManagedBlockError(f"duplicate {marker_id}:managed-begin marker")
     e = end.search(text, b.end())
     if e is None:
         raise ManagedBlockError(f"{marker_id}:managed-begin without managed-end")

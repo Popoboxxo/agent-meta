@@ -22,12 +22,23 @@ def _legacy(existing, new):
 @pytest.mark.parametrize("text", [
     f"head\n{B}\nold\n{E}\n\n## mine\n",
     f"<!--  agent-meta:managed-begin-->\nold\n<!--agent-meta:managed-end  -->tail",
-    f"{B}\na\n{E}\nmid\n{B}\nb\n{E}\n",
     "no block here\n",
 ])
 def test_byte_identical_to_legacy(text):
     new = render_block("agent-meta", "x\\1 \\g<0>")
     assert replace_block(text, new) == _legacy(text, new)
+
+
+def test_duplicate_marker_pair_no_longer_legacy_parity():
+    """#1593: a second pair used to survive as a stale duplicate block.
+
+    The former legacy-parity pin included ``B a E mid B b E`` and expected the
+    old ``count=1`` replacement (first block replaced, second kept). That is
+    exactly the silent corruption this module now rejects.
+    """
+    text = f"{B}\na\n{E}\nmid\n{B}\nb\n{E}\n"
+    with pytest.raises(ManagedBlockError, match="duplicate agent-meta:managed-begin"):
+        replace_block(text, render_block("agent-meta", "x"))
 
 
 def test_render_block():
