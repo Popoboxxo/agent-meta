@@ -1302,6 +1302,28 @@ def test_norm_event_tool_kind_mapping(tool, kind):
     assert _norm({"tool_name": tool})["tool_kind"] == kind
 
 
+@pytest.mark.parametrize("tool", [
+    "Teleport",
+    "mcp__srv__some_tool_added_later",
+    "BrandNewHarnessBuiltin",
+    "",
+])
+def test_norm_event_unknown_tool_fails_open_as_read(tool):
+    """DECISION (pinned): an unknown tool name normalizes to ``tool_kind`` "read".
+
+    ``hook_norm_event`` is a normalizer, not a gate: only the explicitly named
+    mutating surfaces (write/shell/dispatch) are classified, so everything else
+    -- including tools this library has never heard of -- is non-mutating. The
+    fail-CLOSED decision stays with the consuming guards, which run their own
+    allowlist (``hook_known_tool_name``) before classifying; that is why a new
+    MCP/plugin/harness tool cannot be blocked by a stale table in here. The
+    fallback is deliberate fail-open, documented at the classification site in
+    ``hook_common.sh``. Changing it is a behavior change, not a cleanup: this
+    test must then be updated on purpose.
+    """
+    assert _norm({"tool_name": tool, "hook_event_name": "PreToolUse"})["tool_kind"] == "read"
+
+
 def test_norm_event_shell_command_and_cwd():
     event = _norm({
         "hook_event_name": "PreToolUse", "tool_name": "Bash",
