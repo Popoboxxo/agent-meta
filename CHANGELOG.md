@@ -230,6 +230,32 @@
   `tests/test_antigravity_capability_flags.py`.
 
 ### Changed
+- **`AM_ALLOW_PROTECTED_WRITE=1` needs an explicit config opt-in and is audited (#1637).**
+  The protected-path override of the repo-containment hook is no longer an environment-only
+  switch: it fires only when `repo_containment.allow-protected-write` is `true` **and**
+  `AM_ALLOW_PROTECTED_WRITE=1` is set in the hook environment. New schema key
+  `repo_containment.allow-protected-write` (boolean, default `false`) in
+  `config/project-config.schema.json`; a non-boolean value is rejected by
+  `_validate_repo_containment` (hard exit) and resolves to `false` in the deployed reader
+  (`hook_containment_config.py`), so a typo can never open the gate. Every actual bypass is
+  appended to the established guard audit log `.claude/hooks/.guard-audit.log` through
+  `hook_audit_log_append` (timestamped `AM_CONTAINMENT_BYPASS` record with override, final
+  verdict, target and matched protected root; 0600 before the first byte, rotation and
+  redaction included; best effort — a failing audit sink never blocks or crashes the hook).
+  The record is one **JSON object per line** and now also carries `tool` plus the payload
+  `agent_id`/`session_id` identity (`unknown` fallback) and, for Bash, `command`; control
+  characters are JSON-escaped, so a newline in a write target cannot forge a second record, and
+  credential-shaped values are masked before serialisation so the line-oriented audit redaction
+  cannot truncate the JSON.
+  The audit log sits inside the writable jail, is append-only by convention only and is not
+  tamper-evident (an actor with repo write access can remove or truncate it).
+  The path module forwards the resolved opt-in as an optional ninth argv
+  (`hook_containment_path.py`; the 5/6/8-argument forms stay valid and never enable the
+  override), the non-deployed kernel mirrors the two-condition gate
+  (`kernel/containment.py::override_active`, parity pinned in `tests/test_protected_paths.py`),
+  and the protected-path block message no longer advertises the override. Root containment
+  and the tmp-sink rule stay unchanged. Documented in
+  `docs/concepts/repo-containment-prison-mode.md` §6.5.
 - **`scenario-suite` release gate default now matches its header (`enabled_by_default: false`) for agent-meta itself.**
   The repo's own `.meta-config/project.yaml` no longer forces
   `release-gates.scenario-suite.enabled: true`, so the sync-baked code default in

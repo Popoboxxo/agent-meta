@@ -3769,6 +3769,11 @@
           ],
           "description": "Root-relative directory prefixes protected from direct writes. A present list replaces the defaults; valid path = entries from an existing .gitmodules are always appended. Paths are canonicalized and de-duplicated. Invalid runtime values fail safe to the defaults plus .gitmodules."
         },
+        "allow-protected-write": {
+          "type": "boolean",
+          "default": false,
+          "description": "Explicit operator opt-in for the AM_ALLOW_PROTECTED_WRITE=1 protected-path override (issue #1637). Default false = the override does nothing, even when the environment variable is set. true = the override works, but ONLY together with AM_ALLOW_PROTECTED_WRITE=1 in the hook environment, and every bypass is appended to .claude/hooks/.guard-audit.log as one JSON object per line (override, tool, agent/session identity with 'unknown' fallback, final verdict, target, matched protected root, and the Bash command; credential-shaped values are masked before serialisation). The audit log sits inside the writable jail: it is append-only by convention only, NOT tamper-evident, and an actor with repo write access can remove or truncate it. The override never widens the jail root and never disables the tmp-sink rule; a non-boolean value disables the override (fail-closed) and the sync-time validator rejects it. Convention boundary, not a security boundary."
+        },
         "allow-harness-scratchpad": {
           "type": "boolean",
           "default": true,

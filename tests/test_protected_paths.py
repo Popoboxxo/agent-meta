@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -24,6 +25,10 @@ _HOOK_PATH = _REPO_ROOT / "hooks" / "1-generic" / "repo-containment.sh"
 _IMPL_PATH = _REPO_ROOT / "hooks" / "1-generic" / "repo-containment-impl.sh"
 _LIB_DIR = _REPO_ROOT / "hooks" / "1-generic" / "lib"
 _BASH = shutil.which("bash") or "bash"
+
+# Fake credential for the audit-redaction test, assembled from parts so the
+# commit-time secret scan does not flag this file (the value is not real).
+_FAKE_BEARER = "Bearer " + "abcdef123456"
 
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
@@ -41,6 +46,17 @@ def _project(tmp_path: Path) -> Path:
         "  tmp-sink:\n"
         "    enabled: true\n"
         '    path: ".tmp"\n',
+        encoding="utf-8",
+    )
+    return root
+
+
+def _opt_in(root: Path, value: str = "true") -> Path:
+    """Enable the #1637 override opt-in in the project's project.yaml."""
+    config = root / ".meta-config" / "project.yaml"
+    config.write_text(
+        config.read_text(encoding="utf-8")
+        + "  allow-protected-write: " + value + "\n",
         encoding="utf-8",
     )
     return root
@@ -101,7 +117,8 @@ def _run_hook(
 def _assert_protected_block(result: subprocess.CompletedProcess) -> None:
     assert result.returncode == 2, result.stderr
     assert "protected path" in result.stderr
-    assert "AM_ALLOW_PROTECTED_WRITE=1" in result.stderr
+    # Issue #1637: the block message no longer advertises the bypass.
+    assert "AM_ALLOW_PROTECTED_WRITE" not in result.stderr
     assert "not a security boundary" in result.stderr
 
 
@@ -182,8 +199,9 @@ def test_default_prefix_collision_is_allowed(tmp_path, protected):
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("override", ["", "0", "true", "yes"])
-def test_override_requires_exact_value_one(tmp_path, override):
+@pytest.mark.parametrize("override", ["", "0", "true", "yes", "1"])
+def test_override_requires_the_config_opt_in(tmp_path, override):
+    """Default config (no opt-in): the env var alone never bypasses (#1637)."""
     root = _project(tmp_path)
     result = _run_hook(
         _write_payload("external/foo", root), root, override=override
@@ -191,9 +209,16 @@ def test_override_requires_exact_value_one(tmp_path, override):
     _assert_protected_block(result)
 
 
+@pytest.mark.parametrize("value", ["false", "true"])
+def test_opt_in_without_env_var_still_blocks(tmp_path, value):
+    root = _opt_in(_project(tmp_path), value)
+    result = _run_hook(_write_payload("external/foo", root), root)
+    _assert_protected_block(result)
+
+
 @pytest.mark.parametrize("tool", ["Write", "Edit", "NotebookEdit"])
 def test_override_allows_protected_write_tools(tmp_path, tool):
-    root = _project(tmp_path)
+    root = _opt_in(_project(tmp_path))
     result = _run_hook(
         _write_payload("external/foo", root, tool), root, override="1"
     )
@@ -201,15 +226,188 @@ def test_override_allows_protected_write_tools(tmp_path, tool):
 
 
 def test_override_allows_protected_bash_write(tmp_path):
-    root = _project(tmp_path)
+    root = _opt_in(_project(tmp_path))
     result = _run_hook(
         _bash_payload("printf x > external/out.txt", root), root, override="1"
     )
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize("value", ["1", '"true"', "[]", "null"])
+def test_non_boolean_opt_in_fails_closed(tmp_path, value):
+    root = _opt_in(_project(tmp_path), value)
+    result = _run_hook(
+        _write_payload("external/foo", root), root, override="1"
+    )
+    _assert_protected_block(result)
+
+
+def _audit_records(root: Path) -> list[dict]:
+    """Parse every bypass record (one JSON object per line) from the audit log."""
+    audit = root / ".claude" / "hooks" / ".guard-audit.log"
+    if not audit.is_file():
+        return []
+    marker = "decision=bypass "
+    return [
+        json.loads(line.split(marker, 1)[1])
+        for line in audit.read_text(encoding="utf-8").splitlines()
+        if marker in line
+    ]
+
+
+def test_override_is_audited(tmp_path):
+    root = _opt_in(_project(tmp_path))
+    payload = _write_payload("external/foo", root)
+    payload["agent_id"] = "agent-abc"
+    payload["session_id"] = "session-123"
+    result = _run_hook(payload, root, override="1")
+    assert result.returncode == 0, result.stderr
+
+    audit = root / ".claude" / "hooks" / ".guard-audit.log"
+    assert audit.is_file(), "the bypass must be audited (#1637)"
+    lines = audit.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    line = lines[0]
+    assert "hook=repo-containment" in line
+    assert "decision=bypass" in line
+    # Security review F1: one JSON object, appended verbatim after the prefix.
+    assert line.split("decision=bypass ", 1)[1].startswith("{")
+    record = _audit_records(root)[0]
+    assert record["override"] == "allow-protected-write"
+    assert record["verdict"] == "ALLOW"
+    assert record["tool"] == "Write"
+    assert record["agent"] == "agent-abc"
+    assert record["session"] == "session-123"
+    assert record["target"] == str((root / "external" / "foo").resolve())
+    assert record["protected"] == str((root / "external").resolve())
+    assert "command" not in record
+    # Timestamped (UTC, ISO-8601) and owner-only.
+    assert re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z ", line), line
+    assert (audit.stat().st_mode & 0o777) == 0o600
+
+
+def test_bash_override_is_audited(tmp_path):
+    root = _opt_in(_project(tmp_path))
+    result = _run_hook(
+        _bash_payload("printf x > external/out.txt", root), root, override="1"
+    )
+    assert result.returncode == 0, result.stderr
+    record = _audit_records(root)[0]
+    assert record["override"] == "allow-protected-write"
+    assert record["tool"] == "Bash"
+    assert record["agent"] == "unknown"
+    assert record["session"] == "unknown"
+    assert "external/out.txt" in record["command"]
+
+
+def test_audit_record_identity_defaults_to_unknown(tmp_path):
+    """F2: no payload identity means an explicit `unknown`, never a blank."""
+    root = _opt_in(_project(tmp_path))
+    result = _run_hook(_write_payload("external/foo", root), root, override="1")
+    assert result.returncode == 0, result.stderr
+    record = _audit_records(root)[0]
+    assert record["tool"] == "Write"
+    assert record["agent"] == "unknown"
+    assert record["session"] == "unknown"
+
+
+def test_audit_record_newline_in_target_cannot_forge_a_record(tmp_path):
+    """F1: a target with a newline plus a fake record stays inside the JSON."""
+    root = _opt_in(_project(tmp_path))
+    forged = 'external/evil\nAM_CONTAINMENT_BYPASS {"override": "forged"}'
+    result = _run_hook(_write_payload(forged, root), root, override="1")
+    assert result.returncode == 0, result.stderr
+
+    audit = root / ".claude" / "hooks" / ".guard-audit.log"
+    lines = audit.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1, lines
+    records = _audit_records(root)
+    assert len(records) == 1
+    assert records[0]["override"] == "allow-protected-write"
+    assert "\nAM_CONTAINMENT_BYPASS" in records[0]["target"]
+
+
+def test_audit_record_redacts_credentials(tmp_path):
+    """F4: the record masks credential shapes and stays parseable JSON."""
+    root = _opt_in(_project(tmp_path))
+    result = _run_hook(
+        _bash_payload(
+            "printf x > external/out.txt --token supersecret123",
+            root,
+        ),
+        root,
+        override="1",
+    )
+    assert result.returncode == 0, result.stderr
+    text = (root / ".claude" / "hooks" / ".guard-audit.log").read_text(
+        encoding="utf-8"
+    )
+    assert "supersecret123" not in text
+    assert "--token=***" in text
+    record = _audit_records(root)[0]
+    assert record["verdict"] == "ALLOW"
+    assert "--token=***" in record["command"]
+
+
+def test_audit_record_redacts_connection_string_credentials(tmp_path):
+    """F4: the shared sink still masks URL credentials and token prefixes."""
+    root = _opt_in(_project(tmp_path))
+    result = _run_hook(
+        _bash_payload(
+            "printf x > external/out.txt && "
+            "git clone https://user:sup3rSecr3t@example.invalid/repo.git",
+            root,
+        ),
+        root,
+        override="1",
+    )
+    assert result.returncode == 0, result.stderr
+    text = (root / ".claude" / "hooks" / ".guard-audit.log").read_text(
+        encoding="utf-8"
+    )
+    assert "sup3rSecr3t" not in text
+    assert "***:***@" in text
+    record = _audit_records(root)[0]  # json.loads raises on a mangled line
+    assert record["verdict"] == "ALLOW"
+
+
+def test_audit_record_stays_valid_json_with_an_authorization_header(tmp_path):
+    """F1/F4: a line-oriented redaction must not eat the JSON terminator."""
+    root = _opt_in(_project(tmp_path))
+    command = (
+        'printf x > external/out.txt && '
+        'curl -H "Authorization: ' + _FAKE_BEARER + '" https://example.invalid'
+    )
+    result = _run_hook(_bash_payload(command, root), root, override="1")
+    assert result.returncode == 0, result.stderr
+    text = (root / ".claude" / "hooks" / ".guard-audit.log").read_text(
+        encoding="utf-8"
+    )
+    assert "abcdef123456" not in text
+    record = _audit_records(root)[0]  # json.loads raises on a mangled line
+    assert record["verdict"] == "ALLOW"
+    assert "authorization=***" in record["command"]
+
+
+def test_no_bypass_means_no_audit_entry(tmp_path):
+    root = _opt_in(_project(tmp_path))
+    assert _run_hook(_write_payload("docs/foo", root), root, override="1").returncode == 0
+    assert not (root / ".claude" / "hooks" / ".guard-audit.log").exists()
+
+
+def test_audit_failure_never_blocks_the_allowed_write(tmp_path):
+    """A broken audit sink is best effort: the write stays allowed (#1637)."""
+    root = _opt_in(_project(tmp_path))
+    audit = root / ".claude" / "hooks" / ".guard-audit.log"
+    audit.mkdir(parents=True)  # a directory makes every append fail
+    result = _run_hook(
+        _write_payload("external/foo", root), root, override="1"
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_override_does_not_widen_the_jail_root(tmp_path):
-    root = _project(tmp_path)
+    root = _opt_in(_project(tmp_path))
     outside = root.parent / "outside.txt"
     result = _run_hook(
         _write_payload(str(outside), root), root, override="1", project_dir=root
@@ -221,7 +419,7 @@ def test_override_does_not_widen_the_jail_root(tmp_path):
 
 @pytest.mark.skipif(os.name == "nt", reason="symlink semantics differ on Windows")
 def test_override_does_not_allow_symlink_escape(tmp_path):
-    root = _project(tmp_path)
+    root = _opt_in(_project(tmp_path))
     outside = tmp_path / "outside"
     outside.mkdir()
     (root / "escape").symlink_to(outside, target_is_directory=True)
@@ -249,11 +447,12 @@ def test_protected_path_wins_over_enabled_sink(tmp_path):
 
 
 def test_override_does_not_disable_the_sink_rule(tmp_path):
-    root = _project(tmp_path)
+    root = _opt_in(_project(tmp_path))
     config = root / ".meta-config" / "project.yaml"
     config.write_text(
         "repo_containment:\n"
         "  enabled: true\n"
+        "  allow-protected-write: true\n"
         "  tmp-sink:\n"
         "    enabled: false\n"
         '    path: ".tmp"\n',
@@ -265,6 +464,8 @@ def test_override_does_not_disable_the_sink_rule(tmp_path):
     )
     assert result.returncode == 2, result.stderr
     assert "DISABLED tmp-sink" in result.stderr
+    # The protected gate WAS bypassed, and that attempt is audited.
+    assert _audit_records(root)[0]["verdict"] == "BLOCK_SINK"
 
 
 def test_unsafe_gitmodules_paths_do_not_widen_protection(tmp_path):
@@ -355,7 +556,7 @@ def test_hook_and_kernel_have_the_same_path_and_redirect_decision(
 )
 def test_override_decision_matches_kernel(tmp_path, monkeypatch, path, blocked):
     monkeypatch.setenv("AM_ALLOW_PROTECTED_WRITE", "1")
-    root = _project(tmp_path)
+    root = _opt_in(_project(tmp_path))
     write = _run_hook(_write_payload(path, root), root, override="1")
     redirect = _run_hook(
         _bash_payload("printf x > " + shlex.quote(path), root), root, override="1"
@@ -363,19 +564,62 @@ def test_override_decision_matches_kernel(tmp_path, monkeypatch, path, blocked):
     event = model.NormEvent(
         tool_kind="write", path=path, cwd=str(root), project_dir=str(root)
     )
-    kernel = containment.check_containment(event)
+    kernel = containment.check_containment(event, allow_protected_write=True)
     assert kernel is not None
     assert (kernel.outcome == "deny") is blocked
     assert (write.returncode == 2) is blocked, write.stderr
     assert (redirect.returncode == 2) is blocked, redirect.stderr
 
 
+def test_env_override_alone_matches_kernel(tmp_path, monkeypatch):
+    """#1637: the env var alone never bypasses -- in both engines."""
+    monkeypatch.setenv("AM_ALLOW_PROTECTED_WRITE", "1")
+    root = _project(tmp_path)
+    write = _run_hook(_write_payload("external/foo", root), root, override="1")
+    event = model.NormEvent(
+        tool_kind="write", path="external/foo", cwd=str(root),
+        project_dir=str(root),
+    )
+    kernel = containment.check_containment(event)
+    assert kernel is not None and kernel.outcome == "deny"
+    assert write.returncode == 2, write.stderr
+
+
+def test_kernel_opt_in_without_env_var_denies(tmp_path, monkeypatch):
+    monkeypatch.delenv("AM_ALLOW_PROTECTED_WRITE", raising=False)
+    root = _project(tmp_path)
+    event = model.NormEvent(
+        tool_kind="write", path="external/foo", cwd=str(root),
+        project_dir=str(root),
+    )
+    kernel = containment.check_containment(event, allow_protected_write=True)
+    assert kernel is not None and kernel.outcome == "deny"
+    assert kernel.reason == "containment.protected-path"
+
+
+def test_kernel_opt_in_and_env_var_allow_with_audit(tmp_path, monkeypatch):
+    monkeypatch.setenv("AM_ALLOW_PROTECTED_WRITE", "1")
+    root = _project(tmp_path)
+    event = model.NormEvent(
+        tool_kind="write", path="external/foo", cwd=str(root),
+        project_dir=str(root),
+    )
+    kernel = containment.check_containment(event, allow_protected_write=True)
+    assert kernel is not None and kernel.outcome == "allow"
+    assert kernel.audit["override"] == "allow-protected-write"
+    assert kernel.audit["protected_root"] == str((root / "external").resolve())
+
+
 def test_hook_version_changelog_and_python39_static_contract():
     source = _IMPL_PATH.read_text(encoding="utf-8")
-    assert "# version: 1.11.0" in source
-    assert "# changelog: 1.11.0:" in source
-    assert "1.10.0:" in source
+    assert "# version: 1.13.0" in source
+    assert "# changelog: 1.13.0:" in source
+    assert "1.12.0:" in source
+    assert "1.11.0:" in source
     assert "#1275a" in source
+    assert "#1637" in source
+    # The block message must not advertise the bypass (issue #1637).
+    assert 'echo "  override:  AM_ALLOW_PROTECTED_WRITE=1' not in source
     for path in (
         _LIB_DIR / "hook_containment_path.py",
         _LIB_DIR / "kernel" / "containment.py",

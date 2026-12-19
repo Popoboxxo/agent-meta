@@ -557,6 +557,10 @@ Definition einer **Convention boundary** in
 9. **`dod-push-check` nur für `Bash`.** Der Matcher des Push-Checks ist `Bash`; ein Push über
    das `PowerShell`-Tool läuft am Push-Check vorbei, wird aber weiterhin von der
    Mutationsliste des `orchestrator-guard` blockiert (ohne `git`-Sentinel).
+10. **Protected-Path-Override (#1637).** `AM_ALLOW_PROTECTED_WRITE=1` wirkt nur zusammen mit
+    `repo_containment.allow-protected-write: true` (Default `false`), hebt ausschließlich den
+    Protected-Path-Gate auf und wird bei jeder tatsächlichen Nutzung auditiert — Details und
+    Wirkungsgrenzen in [§6.5](#65-kontrollierter-bypass-repo_containmentallow-protected-write-1637).
 
 ### 6.3 Was eine echte Security Boundary bräuchte
 
@@ -592,6 +596,60 @@ Design in Kauf nimmt und die vor der Implementierung sichtbar sein müssen (Thre
 
 Diese Konsequenzen sind bewusst dokumentiert, nicht behoben: Eine Abschwächung des Defaults wäre
 eine Design-Umkehr und ist nicht Teil dieses Konzepts.
+
+### 6.5 Kontrollierter Bypass: `repo_containment.allow-protected-write` (#1637)
+
+Der Protected-Path-Gate hat genau eine, eng gefasste Ausnahme. Sie ist **kein** normaler
+Workflow-Baustein, sondern ein Betreiber-Werkzeug für begründete Einzelfälle (z. B. ein
+`external/`-Submodul-Update durch einen Menschen am Terminal) — und sie ist standardmäßig
+wirkungslos.
+
+| Aspekt | Verhalten |
+|---|---|
+| Default | `repo_containment.allow-protected-write: false` — die Ausnahme ist **aus** |
+| Config-Opt-in | `repo_containment.allow-protected-write: true` in `.meta-config/project.yaml` (Schema: `config/project-config.schema.json`, boolean) |
+| Env-Variable | `AM_ALLOW_PROTECTED_WRITE=1` bleibt **zusätzlich** erforderlich (Hook-Umgebung, nicht pro Kommando) |
+| Wirkung | **nur** wenn beides gesetzt ist; eine der beiden Bedingungen allein lässt den Gate unverändert aktiv |
+| Falscher Typ | Sync-Validator `_validate_repo_containment` bricht hart ab; die Laufzeit-Auflösung fällt auf `false` zurück (fail-closed) und warnt auf stderr |
+| Audit | jede **tatsächliche** Umgehung wird als zeitgestempelter `AM_CONTAINMENT_BYPASS`-Record an `.claude/hooks/.guard-audit.log` angehängt. Der Record ist **ein JSON-Objekt pro Zeile** (`override`, `tool`, `agent`, `session`, finales Verdict, Ziel, gematchte Protected-Wurzel, bei Bash zusätzlich `command`); `json.dumps` escaped Steuerzeichen, damit ein Newline im Ziel keinen zweiten Record fälschen kann |
+
+**Audit-Senke.** Der Record geht über `hook_audit_log_append` (`hooks/1-generic/lib/hook_common.sh`)
+in dasselbe Log, das auch der `orchestrator-guard` schreibt (gitignored, Rotation bei
+`HOOK_AUDIT_LOG_MAX_LINES`, Redaction von Credentials). Die Datei wird **vor** dem ersten Byte
+auf `0600` gehärtet. Logging ist bewusst best effort: ein nicht schreibbares Ziel lässt den Hook
+weder crashen noch blocken — der Write bleibt erlaubt, das Audit fehlt nur (der Unterschied ist
+in den Tests `tests/test_protected_paths.py::test_audit_failure_never_blocks_the_allowed_write`
+und `::test_override_is_audited` festgeschrieben).
+
+**Die Senke liegt im Jail.** `.claude/hooks/.guard-audit.log` liegt innerhalb des
+beschreibbaren Repo-Roots, ist nur per Konvention append-only und **nicht tamper-evident**: ein
+Akteur mit Repo-Schreibzugriff kann die Datei entfernen, kürzen oder die Zeile verändern, ohne
+dass der Hook das bemerken könnte. Das Audit ist damit ein Nachvollziehbarkeits-Hilfsmittel für
+die Nachschau, kein Beweis gegenüber einem Akteur, der bereits schreiben darf — dieselbe
+Einordnung wie „Convention boundary, not a security boundary" (§6.3). Credential-förmige Werte
+im Record (`authorization:…`, `--token …`, `password=…`) werden bereits vor der
+JSON-Serialisierung maskiert, damit die zeilenorientierte Redaction der Audit-Senke den
+JSON-Abschluss nicht abschneidet.
+
+**Was die Ausnahme NICHT aufhebt.** Der Bypass klammert ausschließlich den Protected-Path-Loop
+aus. Unverändert aktiv bleiben:
+
+1. **Root-Containment** — ein Ziel außerhalb des Repo-Roots bleibt `BLOCK` (auch über Symlinks).
+2. **Tmp-Sink-Regel** — ein deaktivierter Sink bleibt `BLOCK_SINK`; liegt ein Protected-Pfad im
+   Sink, protokolliert das Audit `verdict=BLOCK_SINK` (Gate umgangen, Write trotzdem blockiert).
+3. **Extra-Roots/Scratchpad** — nur unter System-Temp, unberührt von der Ausnahme.
+4. **Provider-/Hook-Grenzen** — `repo_containment.enabled: false` und hook-lose Provider (§6.2
+   Punkt 6) bleiben, was sie sind.
+
+**Submodul-Policy bleibt unverändert.** `external/`, `.agent-meta/` und alle
+`.gitmodules`-Pfade sind weiterhin schreibgeschützt (Default und konfigurierte Liste); die
+Regel [`../../rules/1-generic/submodule-protection.md`](../../rules/1-generic/submodule-protection.md)
+gilt für Agenten unabhängig davon weiter. Der Bypass ersetzt also **keine** Policy-Freigabe: er
+macht eine einzelne Schreiboperation technisch möglich, protokolliert sie und lässt die
+Konvention (kein Direkt-Edit in Submodulen) bestehen. Deshalb nennt die Blockmeldung die
+Hintertür auch nicht mehr im Klartext; sie verweist nur noch auf den Betreiber-Opt-in, das Audit
+und den regulären Weg (Wartung im besitzenden Submodul/Projekt). Die Ausnahme ist eine
+Convention-Boundary-Ausnahme, keine Security Boundary (§6.3).
 
 ---
 

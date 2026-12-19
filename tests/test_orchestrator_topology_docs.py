@@ -1209,6 +1209,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "provider-options.Gemini.validate-allowed-keys",  # #1418: Gemini --validate frontmatter allow-list
     "repo_containment.allow-harness-scratchpad",  # #1415: containment scratchpad opt-out
     "repo_containment.extra-roots-sources",  # #1415: containment extra-root settings sources
+    "repo_containment.allow-protected-write",  # #1637: protected-path override opt-in (audited)
     "viz.event_source",  # #1479: viz event source (config -> sync -> dashboard wave)
     # #1264: ReqogniLoom tool-domain activation (mcp-tool-domains /
     # mcp-role-tool-overrides) is a standalone MCP config wave, not topology.

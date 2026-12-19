@@ -147,9 +147,15 @@ def test_hook_version_bumped_and_old_version_is_drift(tmp_path):
     # emits the structured protected-path list).
     # 1.10.0 -> 1.11.0 (#1415: harness extra roots scratchpad_dir /
     # additionalDirectories, system temp only).
+    # 1.11.0 -> 1.12.0 (#1637: the protected-path override needs the config
+    # opt-in, every bypass is audited, the block message no longer advertises
+    # the bypass, and the path module takes the opt-in as a ninth argv).
+    # 1.12.0 -> 1.13.0 (#1637 security review: the audit record is one JSON
+    # object per line with tool/agent/session identity and the Bash command;
+    # newlines in a target can no longer forge a second record).
     source = HOOK_IMPL.read_text(encoding="utf-8")
     version_lines = [ln for ln in source.splitlines() if ln.startswith("# version: ")]
-    assert version_lines == ["# version: 1.11.0"]
+    assert version_lines == ["# version: 1.13.0"]
     meta = tmp_path / "meta"
     (meta / "hooks" / "1-generic").mkdir(parents=True)
     name = HOOK_IMPL.name
@@ -157,7 +163,7 @@ def test_hook_version_bumped_and_old_version_is_drift(tmp_path):
     project = tmp_path / "project"
     hooks = project / ".claude" / "hooks"
     hooks.mkdir(parents=True)
-    old = source.replace("# version: 1.11.0", "# version: 1.0.0", 1)
+    old = source.replace("# version: 1.13.0", "# version: 1.0.0", 1)
     (hooks / name).write_text(old, encoding="utf-8")
     (hooks / ".agent-meta-managed").write_text(name + "\n", encoding="utf-8")
     findings = check_stale_deployed_hooks(

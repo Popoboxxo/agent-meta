@@ -5,6 +5,8 @@ Issue #1238b1: importable, fail-closed replacement for the inline Python
 reader.  PyYAML remains the documented optional runtime exception; without it
 the guard stays enabled and never honours an opt-out. Issue #1275b adds the
 structured effective protected-path list used by the deployed shell hook.
+Issue #1637 adds the ``repo_containment.allow-protected-write`` opt-in that
+gates the ``AM_ALLOW_PROTECTED_WRITE=1`` protected-path override.
 """
 import json
 import os
@@ -313,6 +315,25 @@ def harness_scratchpad_allowed(rc):
     return value
 
 
+def protected_write_override_allowed(rc):
+    """repo_containment.allow-protected-write (issue #1637, default False).
+
+    This switch WIDENS the jail by re-enabling the AM_ALLOW_PROTECTED_WRITE=1
+    protected-path override, so the safe side is False: a present-but-non-
+    boolean value (or a missing/unreadable config) never enables the
+    override. The sync-time validator rejects such a value hard; the hook
+    only ever sees the safe-side resolution.
+    """
+    value = rc.get("allow-protected-write", False)
+    if not isinstance(value, bool):
+        _warn(
+            "repo_containment.allow-protected-write must be true/false; "
+            "the protected-path write override stays disabled (fail-closed)."
+        )
+        return False
+    return value
+
+
 def extra_root_entries(config_file, rc, environ=None):
     """Read additionalDirectories from repo_containment.extra-roots-sources.
 
@@ -428,7 +449,14 @@ def emit_extra_roots(scratchpad_allowed, entries):
     ))
 
 
-def emit(enabled, sink_enabled, sink_path, rejected=False, protected_paths=None):
+def emit(
+    enabled,
+    sink_enabled,
+    sink_path,
+    rejected=False,
+    protected_paths=None,
+    allow_protected_write=None,
+):
     # SINK_REJECTED is observed only by tests/test_tmp_sink_path_parity.py
     # (AC-97); the shell consumer deliberately ignores it (silent fallback).
     print("ENABLED=%d" % (1 if enabled else 0))
@@ -439,6 +467,10 @@ def emit(enabled, sink_enabled, sink_path, rejected=False, protected_paths=None)
         print("PROTECTED_PATHS_JSON=%s" % json.dumps(
             protected_paths, ensure_ascii=True, separators=(",", ":")
         ))
+    # Issue #1637: emitted only with the protected-path request so the
+    # two-argument reader contract stays byte-identical.
+    if allow_protected_write is not None:
+        print("ALLOW_PROTECTED_WRITE=%d" % (1 if allow_protected_write else 0))
 
 
 def main(argv: list[str], stdin: str) -> int:
@@ -446,7 +478,8 @@ def main(argv: list[str], stdin: str) -> int:
 
     The two-argument form preserves the existing reader contract. The shell
     passes ``--include-protected-paths`` to receive one JSON-encoded line that
-    can be forwarded as a single quoted argv value without eval or splitting.
+    can be forwarded as a single quoted argv value without eval or splitting,
+    plus the resolved ``ALLOW_PROTECTED_WRITE`` opt-in (issue #1637).
     """
     del stdin
     if len(argv) < 2:
@@ -479,6 +512,10 @@ def main(argv: list[str], stdin: str) -> int:
         rc = raw if isinstance(raw, dict) else {}
         protected = (
             effective_protected_paths(config_file, config) if include_protected else None
+        )
+        # Issue #1637: the protected-path override needs this explicit opt-in.
+        override_allowed = (
+            protected_write_override_allowed(rc) if include_protected else None
         )
 
         # Master switch: provider-override > project value > default True.
@@ -513,7 +550,7 @@ def main(argv: list[str], stdin: str) -> int:
         rejected = path_error(path) is not None
         path = ".tmp" if rejected else canonical_path(path)
 
-        emit(enabled, sink_enabled, path, rejected, protected)
+        emit(enabled, sink_enabled, path, rejected, protected, override_allowed)
         # T24 (D1): SCRATCH_PATH is the effective path after precedence; SINK_PATH
         # above is the canonical tmp-sink.path (invalid values already fell back
         # to .tmp) so the parity suite keeps its pin.
@@ -538,7 +575,14 @@ def main(argv: list[str], stdin: str) -> int:
         protected = (
             effective_protected_paths(config_file, None) if include_protected else None
         )
-        emit(True, True, ".tmp", protected_paths=protected)
+        emit(
+            True,
+            True,
+            ".tmp",
+            protected_paths=protected,
+            # Issue #1637: an unreadable config never enables the override.
+            allow_protected_write=False if include_protected else None,
+        )
         # Fail-closed: an unreadable config must not let the env/matrix widen the jail.
         print("SCRATCH_PATH=.tmp")
         if include_extra:

@@ -76,6 +76,20 @@ def test_non_boolean_enabled_is_rejected(tmp_path, capsys, value):
     assert "repo_containment.enabled" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("value", ["true", 1, 0, None, ["x"]])
+def test_non_boolean_allow_protected_write_is_rejected(tmp_path, capsys, value):
+    """#1637: the override opt-in is a widening switch -- hard error, no guess."""
+    with pytest.raises(SystemExit) as exc:
+        _validate({"repo_containment": {"allow-protected-write": value}}, tmp_path)
+    assert exc.value.code == 1
+    assert "repo_containment.allow-protected-write" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_boolean_allow_protected_write_is_accepted(tmp_path, value):
+    _validate({"repo_containment": {"allow-protected-write": value}}, tmp_path)
+
+
 # --- 3. provider-overrides ---------------------------------------------
 
 
