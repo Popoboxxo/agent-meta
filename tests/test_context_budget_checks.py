@@ -331,6 +331,27 @@ def test_duplicate_heading_does_not_mask_unembedded_rule(tmp_path):
     assert [Path(f.file).stem for f in findings] == ["b"]
 
 
+def test_shared_headings_are_counted_once(tmp_path):
+    """#1593/B4: the heading histogram is precomputed, not recounted per rule.
+
+    ``_shared_headings`` is the precomputed form of the old in-loop
+    ``list(headings.values()).count(heading)``; the reachability result must
+    stay identical for the duplicate/unshared mix.
+    """
+    assert cb._shared_headings({"a.md": "X", "b.md": "X", "c.md": "Y"}) == {"X"}
+    assert cb._shared_headings({"a.md": "X", "b.md": "Y"}) == set()
+    assert cb._shared_headings({}) == set()
+
+    _write(tmp_path / "ENTRY.md", "# Shared\nbody of rule a\n# Unique\n")
+    _write(tmp_path / "rules" / "a.md", "# Shared\nbody of rule a\n")
+    _write(tmp_path / "rules" / "b.md", "# Shared\nbody of rule b\n")
+    _write(tmp_path / "rules" / "c.md", "# Unique\nbody of rule c\n")
+    findings = cb.check_rule_unreachable(tmp_path, ["P"], _caps(rules_read_channels=[]), None)
+    # b shares its heading and its body is not embedded; a (shared, embedded)
+    # and c (unique heading) stay reachable.
+    assert [Path(f.file).stem for f in findings] == ["b"]
+
+
 def test_intentional_unread_accepts_dict_entries(monkeypatch):
     monkeypatch.setattr(cb, "_load_anchor_list", lambda key: [{"glob": "a/*", "reason": "r"}, "b", {"x": 1}])
     assert cb._intentional_unread() == ["a/*", "b"]

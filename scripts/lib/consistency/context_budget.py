@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Mapping, Optional, Sequence
 
@@ -226,6 +227,16 @@ def check_dangling_pointer(
 # context.rule-unreachable
 # ---------------------------------------------------------------------------
 
+def _shared_headings(headings: Mapping[str, str]) -> set[str]:
+    """Headings owned by more than one rule (computed once per provider).
+
+    Precomputed instead of recounting ``headings.values()`` for every rule in
+    the loop below -- that recount made the check O(rules²) (#1593).
+    """
+    counts = Counter(headings.values())
+    return {heading for heading, count in counts.items() if count > 1}
+
+
 def check_rule_unreachable(
     project_root: Path,
     active_providers: Sequence[str],
@@ -256,6 +267,7 @@ def check_rule_unreachable(
         skill_dirs = _skill_dirs(caps) if CHANNEL_SKILLS in channels else []
         texts = {rule: _read_text(rule) for rule in _rule_files(root, caps)}
         headings = {rule: _normalize_heading(_first_heading(t)) for rule, t in texts.items() if t is not None}
+        shared_headings = _shared_headings(headings)
         for rule, text in texts.items():
             if text is None:
                 continue
@@ -264,7 +276,7 @@ def check_rule_unreachable(
                 # Rules sharing a heading must not mask each other: only then also
                 # require the second body line (embedded text may be re-substituted,
                 # so unique headings are trusted on their own).
-                shared = list(headings.values()).count(heading) > 1
+                shared = heading in shared_headings
                 if not shared or _body_probe(text) in entry_text:
                     continue
             if any((root / d / rule.stem / "SKILL.md").is_file() for d in skill_dirs):

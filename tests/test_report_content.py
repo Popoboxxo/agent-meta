@@ -370,6 +370,72 @@ def test_citations_in_fenced_blocks_are_ignored(tmp_path):
     assert findings == []
 
 
+def test_citation_target_is_read_once_per_run(tmp_path, monkeypatch):
+    """#1593/B2: one content read per cited file, not per citation token.
+
+    Two reports cite the same target six times in total (valid and invalid
+    ranges); the file content must be read exactly once for the whole run.
+    """
+    project = _citation_project(tmp_path)
+    _citation_report(
+        project,
+        ".meta-config/project.yaml:70",
+        ".meta-config/project.yaml:71",
+        ".meta-config/project.yaml:9999",
+    )
+    _report(
+        project, "b.md",
+        "# Report\n\n" + _HEADER_WIP + "\n## Ergebnis\n\n"
+        "- `.meta-config/project.yaml:72`\n"
+        "- `.meta-config/project.yaml:0-2`\n"
+        "- `.meta-config/project.yaml:5-4`\n\n" + _SECTION,
+    )
+
+    target = (project / ".meta-config" / "project.yaml").resolve()
+    reads: list[Path] = []
+    original = Path.read_text
+
+    def _tracking(self, *args, **kwargs):
+        if self.resolve() == target:
+            reads.append(self)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", _tracking)
+    findings = check_report_completeness(
+        project, {}, agent_meta_root=_REPO_ROOT, check_citations=True,
+    )
+
+    assert len(reads) == 1
+    assert set(_checks(findings)) == {"report.citation-range"}
+
+
+def test_unreadable_citation_target_is_cached_too(tmp_path, monkeypatch):
+    """#1593/B2: an unreadable target is read once and stays 'unreadable'."""
+    project = _citation_project(tmp_path)
+    target = (project / "scripts" / "exists.py").resolve()
+    _citation_report(
+        project, "scripts/exists.py:1", "scripts/exists.py:2",
+    )
+
+    reads: list[Path] = []
+    original = Path.read_text
+
+    def _tracking(self, *args, **kwargs):
+        if self.resolve() == target:
+            reads.append(self)
+            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", _tracking)
+    findings = check_report_completeness(
+        project, {}, agent_meta_root=_REPO_ROOT, check_citations=True,
+    )
+
+    assert len(reads) == 1
+    assert _checks(findings) == ["report.citation-unresolved"]
+    assert "2 citation(s)" in findings[0].message
+
+
 def test_citation_outside_root_is_reported_and_never_read(tmp_path, monkeypatch):
     """AC-1278.16: containment before any read."""
     project = _citation_project(tmp_path)
