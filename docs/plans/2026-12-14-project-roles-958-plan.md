@@ -10,7 +10,9 @@
 > gegen `main @ 1998619e` gegengelesen.
 > Rev. 2 (2026-12-17): Status APPROVED, B1-a/B2-a/O8/O9 festgehalten, ADR-Nummer auf **0012**
 > korrigiert (0010/0011 vergeben), O7 erledigt (`…phase-i-features-concept.md:87`).
-> Rev.: 2 · Issue: #958 (offen) · Datum: 2026-12-17
+> Rev. 3 (2026-12-19): ADR auf **0014** umnummeriert — Kollision mit `0012-family-content-channel`
+> (beide 2026-12-17 angenommen); 0013 `google-generativeai-dev-tool-ausnahme` ist vergeben.
+> Rev.: 3 · Issue: #958 (offen) · Datum: 2026-12-19
 > Klassifikation: **L** — 27 handgeschriebene Dateien, davon **9 neu** (2 Module,
 > 1 Consistency-Modul, 1 ADR, 5 Testdateien), **18 geändert**; **0 generierte Artefakte**,
 > **0 Framework-Templates** (`agents/**`) geändert, **0 physische Migration**.
@@ -172,7 +174,7 @@ Zählung: **27 Dateien** = 6 + 5 + 6 + 6 + 4; **9 neu**, **18 geändert**, **0 v
 
 **S5 — Doku und Trace (4)**
 
-- Create `docs/adr/0012-project-roles.md` — D1–D12, IC-20-Abweichung (Override → ERROR), B1/B2-Auflösung,
+- Create `docs/adr/0014-project-roles.md` — D1–D12, IC-20-Abweichung (Override → ERROR), B1/B2-Auflösung,
   Blast Radius. → AC-17
 - Modify `docs/architecture/01-layer-model.md` — Abschnitt „Projektrollen sind eine Quelle, keine
   Stufe"; Prioritätstabelle `:32` bleibt wörtlich. → AC-17
@@ -212,7 +214,7 @@ deklarierten disjunkten Gruppen. Der Agent-Tier je Task steht in „Agent-Tier j
 | S4-T3 | Doctor-Seed `fixed-in` | S | `junior-developer` |
 | S4-T4 | Command-Doku `add-project-role` | S | `junior-developer` |
 | S4-T5 | IC-10-Durchsetzung + Kompositions-Tests | L | `senior-developer` |
-| S5-T1 | ADR 0012 (D1–D12, IC-20-Abweichung, B1/B2) | L | `senior-developer` |
+| S5-T1 | ADR 0014 (D1–D12, IC-20-Abweichung, B1/B2) | L | `senior-developer` |
 | S5-T2 | Layer-Model-Abschnitt (Quelle ≠ Stufe) | M | `developer` |
 | S5-T3 | B1-a-Textkorrektur der Regel-Doku | M | `developer` |
 | S5-T4 | Doku-Index + Abschlussverifikation | S | `junior-developer` |
@@ -748,9 +750,9 @@ S3-T2, Findings aus S4-T1.
 
 **Acceptance:** AC-15 (Komposition ja, projektlokale Base nein, `based-on` nein, 18 Pins unverändert).
 
-### Task S5-T1: ADR 0012 — Projektrollen (D1–D12, B1/B2, IC-20-Abweichung)
+### Task S5-T1: ADR 0014 — Projektrollen (D1–D12, B1/B2, IC-20-Abweichung)
 
-**Files:** Create `docs/adr/0012-project-roles.md`
+**Files:** Create `docs/adr/0014-project-roles.md`
 **Interfaces:** D1–D12, AC-17. **Produces:** MADR-minimales ADR mit Kontext (zweite Rollen-Quelle,
 11 ICs, 27 Dateien), Entscheidungen D1–D12 (Quelle: Spec-Abschnitt „Entscheidungen", keine neue
 erfinden), der **wörtlich zitierten** Abweichung von IC-20 (`…context-profiles-spec.md:1016-1017`
@@ -759,7 +761,8 @@ B1-Auflösung (`0-external` = Quelle, keine Stufe) und der B2-Entscheidung; Kons
 Export, keine UI-Editierbarkeit, kein Override-Bedarf in v1) und Alternativen (B1-b, B2-b, Layer
 `3.5-family`).
 **Consumes:** alle Scheiben S1–S4 als Beleg; `docs/adr/0009-domain-subfolders.md` als
-Nummern-Vorgänger (0010 `model-range-tier-clamp`, 0011 `merge-policy` sind vergeben; **0012** ist die nächste freie Nummer).
+Nummern-Vorgänger (0010 `model-range-tier-clamp`, 0011 `merge-policy`, 0012 `family-content-channel`,
+0013 `google-generativeai-dev-tool-ausnahme` sind vergeben; **0014** ist die nächste freie Nummer).
 **Depends on:** S4-T5 (B1/B2 entschieden) · **Parallel:** —
 
 - [x] Step 1: Nummer/Form gegen `0001`–`0009` prüfen; Frontmatter-/Status-Konvention übernehmen.
@@ -767,7 +770,7 @@ Nummern-Vorgänger (0010 `model-range-tier-clamp`, 0011 `merge-policy` sind verg
   Abschnitte mit dem **entschiedenen** Ergebnis (bei B1-a: `0-external` nicht als Override-Stufe).
 - [x] Step 3: IC-20-Abweichung explizit zitieren (beide Stellen), damit ein Leser der alten Spec die
   Semantik nicht falsch erwartet (R12).
-- [x] Step 4: `grep -c "^## " docs/adr/0012-project-roles.md` ≥ 4 (Kontext, Entscheidungen,
+- [x] Step 4: `grep -c "^## " docs/adr/0014-project-roles.md` ≥ 4 (Kontext, Entscheidungen,
   Konsequenzen, Alternativen); Commit `docs: add adr for project roles`.
 
 **Acceptance:** AC-17 (ADR nennt B2-Entscheidung wörtlich und genau eine Override-Ordnung).
@@ -778,8 +781,8 @@ Nummern-Vorgänger (0010 `model-range-tier-clamp`, 0011 `merge-policy` sind verg
 **Interfaces:** D1, N3, AC-17. **Produces:** ergänzter Abschnitt „Projektrollen sind eine **Quelle**,
 keine Prioritätsstufe": `0-external`/`1-generic`/`2-platform`/`3-project` bleiben die Ordnung
 (`:32` wörtlich unverändert), `.meta-config/agents/` ist eine zweite Rollen-Quelle **neben** der
-Ordnung, nicht darüber/darunter; Verweis auf ADR 0012.
-**Consumes:** ADR 0012 (S5-T1), `frontmatter.py:636`, `rules.py:396-446`.
+Ordnung, nicht darüber/darunter; Verweis auf ADR 0014.
+**Consumes:** ADR 0014 (S5-T1), `frontmatter.py:636`, `rules.py:396-446`.
 **Depends on:** S5-T1 · **Parallel:** PG-S5-A (mit S5-T3)
 
 - [x] Step 1: Abschnitt ergänzen (nicht umschreiben); die bestehende Prioritätstabelle bleibt
@@ -800,7 +803,7 @@ Ordnung wieder: `0-external < 1-generic < 2-platform < 3-project`, `0-external` 
 Rollen-Quelle („added to"), nicht als Override-Stufe; die Kette `… → 0-external (eigenständige
 Rollen)` (`:27`) wird entsprechend umformuliert; Belege `frontmatter.py:636`, `rules.py:396-446`,
 `01-layer-model.md:11,32` werden zitiert.
-**Consumes:** B1-Entscheidung (Gate 2), ADR 0012 (S5-T1), S5-T2.
+**Consumes:** B1-Entscheidung (Gate 2), ADR 0014 (S5-T1), S5-T2.
 **Depends on:** S5-T1 (B1-a entschieden) · **Parallel:** PG-S5-A (mit S5-T2)
 
 - [x] Step 1: **Grep-Nachweis zuerst**: `grep -rn "Höchste Priorität" rules/ docs/` zeigt heute die
@@ -958,7 +961,7 @@ python3 scripts/doc-index-check.py --index docs/INDEX.md
 
 1. **B1 — Prioritäts-Doku-Widerspruch: ENTSCHIEDEN = B1-a (User, 2026-12-17).**
    `0-external < 1-generic < 2-platform < 3-project`, `0-external` = eigenständige Quelle, keine
-   Stufe. `S5-T3` bleibt Textkorrektur; AC-17-Grep-Ziel und ADR 0012 (D1/D3) unverändert.
+   Stufe. `S5-T3` bleibt Textkorrektur; AC-17-Grep-Ziel und ADR 0014 (D1/D3) unverändert.
 2. **B2 — globale Stem-Eindeutigkeit für die neue Quelle: ENTSCHIEDEN = B2-a (User, 2026-12-17).**
    Die globale Eindeutigkeit gilt unverändert; D3 = ERROR, `S1-T4` bleibt Kollisions-Drop,
    `project-role.stem-collision` bleibt in `S4-T1`.
@@ -1010,7 +1013,7 @@ python3 scripts/doc-index-check.py --index docs/INDEX.md
 | AC-14 | IC-8, IC-9 | S4-T2, S4-T3, S4-T4 | kein `roles_without_template`; Detektor feuert nicht, `fixed-in` gesetzt; Grep-Guard im Command |
 | AC-15 | IC-10, IC-11 | S4-T5, S4-T1, S3-T2 | Framework-`extends` komponiert; projektlokale Base und `based-on` ⇒ ERROR, kein Rendern; 18 Pins unverändert |
 | AC-16 | IC-7 | S3-T1, S3-T2 | zwei Läufe byte-identisch, `--check` rc 0, Löschen + Sync stellt wieder her |
-| AC-17 | B1, B2, D1 | S5-T1, S5-T2, S5-T3, S5-T4 | ADR 0012 nennt B2 wörtlich; genau eine Ordnung im Grep; Framework-Repo byte-identisch |
+| AC-17 | B1, B2, D1 | S5-T1, S5-T2, S5-T3, S5-T4 | ADR 0014 nennt B2 wörtlich; genau eine Ordnung im Grep; Framework-Repo byte-identisch |
 
 **Datei-Abdeckung (27/27).**
 S1: `scripts/lib/discovery.py` (S1-T1), `scripts/lib/project_roles.py` (S1-T2),
@@ -1027,7 +1030,7 @@ S4: `scripts/lib/consistency/project_roles.py` (S4-T1, S4-T5), `scripts/consiste
 `scripts/lib/config_audit.py` (S4-T2), `config/known-issues.yaml` (S4-T3),
 `commands/1-generic/add-project-role.md` (S4-T4), `tests/test_project_role_audit_doctor.py` (S4-T1,
 S4-T5).
-S5: `docs/adr/0012-project-roles.md` (S5-T1), `docs/architecture/01-layer-model.md` (S5-T2),
+S5: `docs/adr/0014-project-roles.md` (S5-T1), `docs/architecture/01-layer-model.md` (S5-T2),
 `rules/2-platform/agent-meta-architecture.md` (S5-T3), `docs/INDEX.md` (S5-T4).
 
 **Ownership-/Barrieren-Disziplin.** Neue Testdateien haben genau einen Autor: `S1-T1`

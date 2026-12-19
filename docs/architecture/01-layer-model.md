@@ -52,7 +52,7 @@ Konsequenzen:
 Projektlokale Rollen (#958) kommen aus einer **zweiten Rollen-Quelle** neben der
 Layer-Ordnung: Template unter `.meta-config/agents/<role>.md` (oder `template:`)
 plus `project-roles:`-Eintrag in `.meta-config/project.yaml` (siehe
-[ADR 0012](../adr/0012-project-roles.md), D1/D7). Sie sind **keine** Prioritätsstufe
+[ADR 0014](../adr/0014-project-roles.md), D1/D7). Sie sind **keine** Prioritätsstufe
 über oder unter `0-external`/`1-generic`/`2-platform`/`3-project`; die oben
 stehende Override-Priorität bleibt wörtlich unverändert, und `0-external` bleibt
 eine eigenständige Rollen-Quelle („added to"), keine Override-Stufe (B1-a;

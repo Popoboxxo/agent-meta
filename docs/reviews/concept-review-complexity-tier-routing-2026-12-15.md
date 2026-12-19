@@ -7,6 +7,8 @@
 > **Basis:** working tree `agent-meta` (2026-12-15); anchors sampled and re-read in this session; no tests, sync, admin server or network executed
 > **Scope checked:** completeness against Concept Rev. 2 and the user brief (C1–C4, `tiers`/`models`, precedence, floors/caps, free tier, Admin-UI, Fleet, enforcement stages, findings, O1–O16), logic contradictions, AC testability, anchors/facts, process
 > **Not changed:** spec and concept. This review file is the only artifact written; no commit/push.
+> **Anmerkung (2026-12-19):** Nur die geplante ADR-Nummer wurde von 0012 auf **0015** gezogen
+> (0012/0013/0014 vergeben, siehe Spec Rev. 6); Verdicts und Findings sind unverändert.
 > **Current Verdict (Re-Review Rev. 3, 2026-12-15):** **APPROVE** — see `## Re-Review Rev. 3 (2026-12-15)` at the end. Rev. 1 and Rev. 2 verdicts below are historical.
 
 ## Verdict (Rev. 1, historisch — abgelöst durch Re-Review Rev. 2 unten)
@@ -72,7 +74,7 @@ It is not approvable yet: the default `min_tier` proposal (`fast` for all non-li
 
 ### Verdict Rationale (Rev. 2)
 
-Rev. 2 is a substantial revision, not cosmetic: all 20 original findings are addressed in the text (`spec:126-135`, `:96-120`, `:158-184`, `:218-259`, `:271-302`, `:314-376`, AC-27…35, §2.14, §12). The Top-3 are fixed structurally: default floors are tied to the current model tier (no nano clamp), `model_tier_rank` receives project/preset inputs, and the free-pool rank/floor contract plus "every role is floored" is explicit. Precedence and data flow are aligned, negative ACs and test files exist, XL/ADR 0012/threat model are in place.
+Rev. 2 is a substantial revision, not cosmetic: all 20 original findings are addressed in the text (`spec:126-135`, `:96-120`, `:158-184`, `:218-259`, `:271-302`, `:314-376`, AC-27…35, §2.14, §12). The Top-3 are fixed structurally: default floors are tied to the current model tier (no nano clamp), `model_tier_rank` receives project/preset inputs, and the free-pool rank/floor contract plus "every role is floored" is explicit. Precedence and data flow are aligned, negative ACs and test files exist, XL/ADR 0015/threat model are in place.
 
 However, fixing RVW-CTR-1 introduced a new major logic problem: setting the default floor equal to the current model tier for **every** role makes the floor maximal, so complexity can only raise tiers and never select the intended lighter C1/C2 tiers/free models for roles above `nano`/`fast` — contradicting D2/D4/Z5. The same paragraph also states the byte-identity inequality inverted relative to AC-27. In addition, the `ignore-tiers` collector-fallback path still lacks the floor/rank guard that Z2/D4 promise ("Floor schlägt Free"). These two majors require another revision; the remaining new points are minor contract/testability nits.
 
@@ -95,7 +97,7 @@ However, fixing RVW-CTR-1 introduced a new major logic problem: setting the defa
 | RVW-CTR-13 | minor | **closed** | IC-6 `:241` defines global model universe (all registry providers + project overrides); `complexity.model-foreign-provider` `:252` defined as globally known but unresolvable for P; AC-8 `:399`. |
 | RVW-CTR-14 | minor | **closed (new typo RVW-CTR-23)** | IC-6 `:218-231` defines pure `collect_complexity_errors`, merged-document input, Sync exit vs. Admin/Fleet ValueError; parameter typo `allow_meta_root` is RVW-CTR-23. |
 | RVW-CTR-15 | minor | **closed** | IC-1 `:72-76` defaults/partial `levels`; IC-6 `:240`; AC-32 `:423`. |
-| RVW-CTR-16 | minor | **closed** | Header `:9` XL + ADR 0012; IC-13 `:366`; Welle 0/AP A0 `:456`; AC-26 `:417`. |
+| RVW-CTR-16 | minor | **closed** | Header `:9` XL + ADR 0015; IC-13 `:366`; Welle 0/AP A0 `:456`; AC-26 `:417`. |
 | RVW-CTR-17 | minor | **closed** | §2.14 `:370-376` answers what/who, bypass paths, residual risk, negative tests; R13/R16 reference it. |
 | RVW-CTR-18 | minor | **closed** | `config/ai-providers.yaml:758-767` throughout (`:20,:265,:279`); test name `test_ac41_never_writable_is_exact_set` (`:344,:353,:411,:505`); Anhang A `:535,:545`. |
 | RVW-CTR-19 | info | **closed** | Anchors re-verified in Anhang A `:523-549`; still consistent with working tree on sampled points. |
@@ -137,7 +139,7 @@ However, fixing RVW-CTR-1 introduced a new major logic problem: setting the defa
 
 All seven findings from Rev. 2 (RVW-CTR-21…27) are substantively closed in the text and backed by concrete contracts, acceptance criteria and test files (AC-36…38, `tests/test_model_resolution_complexity.py`, `tests/test_tier_mapping_complexity.py`). The default-floor model is now coherent: `min_tier = nano` by default (and explicit protective floors bounded by `TIER_RANK[min_tier] <= TIER_RANK[role.model]`), so `mode: off` remains byte-identical while C1 can still downgrade below the static tier (AC-1, AC-27, AC-36); the inverted inequality from Rev. 2 is fixed in IC-3/AC-3/AC-27. `model_tier_rank` has an unambiguous source rule (hint short-circuits, otherwise maximum across all applicable sources; AC-38), `collect_complexity_errors` has the corrected usable signature, the load vs. dispatch ID ownership is split, `_collector_fallback` has the floor/rank guard with a documented byte-preserving exception for default `nano` + unset cap (IC-4 `:163-170`, AC-37), the Superadmin role-defaults save path is guarded, and the `model_range` Fleet path is clarified (AC-34).
 
-Three **minor** consistency/text issues remain (RVW-CTR-28…30): the open-O3 default-floor wording vs. AC-3's hard-coded `code-reviewer` floor, stale Rev. 2 wording in the wave plan and disposition table, and the Superadmin guard's "Default-Floor ≤ model" wording vs. the allowed opt-in floor above the current model. None blocks implementation; they can be fixed in the spec cleanup alongside the ADR 0012 before plan start. O1–O16 remain explicitly open as intended.
+Three **minor** consistency/text issues remain (RVW-CTR-28…30): the open-O3 default-floor wording vs. AC-3's hard-coded `code-reviewer` floor, stale Rev. 2 wording in the wave plan and disposition table, and the Superadmin guard's "Default-Floor ≤ model" wording vs. the allowed opt-in floor above the current model. None blocks implementation; they can be fixed in the spec cleanup alongside the ADR 0015 before plan start. O1–O16 remain explicitly open as intended.
 
 ### Status of Rev. 2 Findings (RVW-CTR-21…27)
 
@@ -165,7 +167,7 @@ Three **minor** consistency/text issues remain (RVW-CTR-28…30): the open-O3 de
 
 1. **RVW-CTR-21…27 substantially closed?** Yes: all seven are closed with concrete lines (`:131-132`, `:163-170`, `:233-243`, `:106-122`, `:356`, `:257-258/:274`, `:363/:442`) and AC-36…38; see status table. No substantive open major remains.
 2. **New contradictions from Rev. 3?** Only minor: O3/protective-floor wording vs. AC-3 (RVW-CTR-28), stale Rev. 2 default wording in wave plan/disposition (RVW-CTR-29), Superadmin guard vs. allowed opt-in floor above model (RVW-CTR-30). Default-floor `nano`, `_collector_fallback` guard and byte-identity exception are consistent (AC-1/AC-27/AC-36/AC-37); AC-36…38 are testable as written.
-3. **Implementation-ready as `PROPOSED` with O1–O16 open?** Yes. Contracts, ID ownership, test files and ACs are complete; O1–O16 are explicitly still open, and the plan gate (APPROVED + ADR 0012 + user decisions O1/O2/O5/O11/O12/O14/O16) remains intact. Minor findings RVW-CTR-28…30 should be folded into the ADR/spec cleanup before or with the plan.
+3. **Implementation-ready as `PROPOSED` with O1–O16 open?** Yes. Contracts, ID ownership, test files and ACs are complete; O1–O16 are explicitly still open, and the plan gate (APPROVED + ADR 0015 + user decisions O1/O2/O5/O11/O12/O14/O16) remains intact. Minor findings RVW-CTR-28…30 should be folded into the ADR/spec cleanup before or with the plan.
 
 ### Not Reviewed / Limits (Rev. 3)
 

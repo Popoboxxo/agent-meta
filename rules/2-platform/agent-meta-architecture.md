@@ -29,7 +29,7 @@ wirkt sich auf alle Projekte aus die dieses Submodul einbinden.
 ```
 `0-external` ist eine eigenständige Rollen-Quelle („added to"), keine Override-Stufe
 (Belege: `scripts/lib/frontmatter.py:636`, `scripts/lib/rules.py:396-446`,
-`docs/architecture/01-layer-model.md:11,32`; siehe ADR 0012).
+`docs/architecture/01-layer-model.md:11,32`; siehe ADR 0014).
 
 ## Composition-Syntax (2-platform und 3-project)
 

@@ -445,9 +445,9 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0009-domain-subfolders.md](adr/0009-domain-subfolders.md) | ADR 0009: Domänen-Unterordner in `agents/1-generic` — genau eine Ebene, global eindeutige Stems, Allowlist | Accepted | 2026-12-14 |
 | [adr/0010-model-range-tier-clamp.md](adr/0010-model-range-tier-clamp.md) | ADR 0010: `model_range` als Tier-Klemme — Projekt-Policy, Empfehlungstabelle, Klemmsemantik (P1–P5) | Accepted | 2026-12-14 |
 | [adr/0011-merge-policy.md](adr/0011-merge-policy.md) | ADR 0011: Konfigurierbare Merge-Policy — `manual` als gewünschte Autorität, Durchsetzung opt-in (#783) | Proposed | 2026-12-13 |
-| [adr/0012-project-roles.md](adr/0012-project-roles.md) | ADR 0012: Projektlokale Rollen — zweite Rollen-Quelle, Kollision als ERROR (#958) | Accepted | 2026-12-17 |
 | [adr/0012-family-content-channel.md](adr/0012-family-content-channel.md) | ADR 0012: Familien-Kanon als Inhaltskanal — Quelle statt Layer (#877) | Accepted | 2026-12-17 |
 | [adr/0013-google-generativeai-dev-tool-ausnahme.md](adr/0013-google-generativeai-dev-tool-ausnahme.md) | ADR 0013: `google-generativeai` als dokumentierte Dev-/Tool-Ausnahme (#1593) | Accepted | 2026-12-18 |
+| [adr/0014-project-roles.md](adr/0014-project-roles.md) | ADR 0014: Projektlokale Rollen — zweite Rollen-Quelle, Kollision als ERROR (#958) | Accepted | 2026-12-17 |
 
 ## reviews (31)
 

@@ -2,11 +2,13 @@
 
 > Status: PROPOSED — Freigabe durch den User steht aus; alle Festlegungen aus dem Concept sind übernommen, die offenen Fragen O1–O16 bleiben offen (Abschnitt 8).
 > `spec-id: SPEC-complexity-tier-routing`
-> Datum: 2026-12-15 · Rev. 5 (User-Entscheidungen O1–O16 vom 2026-12-15 eingearbeitet; O3/O4-Semantik „kein Default-Floor, nächstniedriges verfügbares Tier" — alle `datei:zeile`-Anker gegen den Arbeitsstand 2026-12-15 nachgelesen, Anhang A; Änderungslog/Disposition Abschnitt 11–15).
+> **Rev. 6 (2026-12-19):** ADR-Nummer von **0012** auf **0015** korrigiert — 0012 (`0012-family-content-channel`),
+> 0013 (`google-generativeai-dev-tool-ausnahme`) und 0014 (`project-roles`) sind vergeben; Verträge/ACs unverändert.
+> Datum: 2026-12-15 · Rev. 6 (User-Entscheidungen O1–O16 vom 2026-12-15 eingearbeitet; O3/O4-Semantik „kein Default-Floor, nächstniedriges verfügbares Tier" — alle `datei:zeile`-Anker gegen den Arbeitsstand 2026-12-15 nachgelesen, Anhang A; Änderungslog/Disposition Abschnitt 11–15).
 > **Concept (Pflichtquelle):** `docs/concepts/2026-12-15-complexity-tier-routing-concept.md` — Rev. 2 (668 Z.), `Status: PROPOSED`, `concept-id: CONCEPT-complexity-tier-routing`, Entscheidungen D1–D9, offene Fragen O1–O16, Risiken R1–R17.
 > **Review-Basis:** `docs/reviews/concept-review-complexity-tier-routing-2026-12-15.md` — Rev. 1 (RVW-CTR-1…20) und `## Re-Review Rev. 2 (2026-12-15)` (RVW-CTR-21…27).
 > **Format-Vorbild:** `docs/specs/2026-12-14-project-roles-958-spec.md`, `docs/specs/2026-12-15-hermes-plugin-and-provider-spec.md`.
-> **Klassifikation:** **XL** (F7: neuer Config-Schema-Vertrag + Resolver-Prioritätsordnung; Spannweite Resolver, Admin-UI/Server, Fleet, Schema, Templates, Tests >20 Dateien über die Wellen). Plan/Implementierung erst nach ADR (nächste freie Nummer **0012** nach `docs/adr/0011-merge-policy.md`) zu D1–D9.
+> **Klassifikation:** **XL** (F7: neuer Config-Schema-Vertrag + Resolver-Prioritätsordnung; Spannweite Resolver, Admin-UI/Server, Fleet, Schema, Templates, Tests >20 Dateien über die Wellen). Plan/Implementierung erst nach ADR (nächste freie Nummer **0015** nach `docs/adr/0014-project-roles.md`) zu D1–D9.
 > **Bezug:** #960 (`model_range`, ADR 0010), #1501 (OMR), #783 (Merge-Policy-Validierungsmuster), `agents/1-generic/orchestrator.md` §0/§4/§4a, `rules/1-generic/a2a-delegation-gates.md`, `docs/process-capability-gaps.md` G-15.
 > **Diese Spec enthält keinen Produktivcode** — nur Verträge, Signaturen, Config-Keys, Datenformen, Dateilisten, ACs.
 
@@ -381,9 +383,9 @@ Die Klassifikation `S/M/L/XL` ist an die **Dateizahl** gekoppelt (`agents/1-gene
 
 ### IC-13 — Doku, ADR, Tests, Doku-Index
 
-- **Dateien:** `docs/INDEX.md` (eine Zeile + Zähler, beim Commit nachzuziehen — nicht Teil dieser Spec-Erstellung), `docs/api/admin-ui-reference.md`, `docs/api/fleet-api-reference.md`, `docs/howto/fleet-server.md`, **neu** `docs/adr/0012-complexity-tier-routing.md` (D1–D9; RVW-CTR-16), Adressierung O10-Namensbereinigung.
+- **Dateien:** `docs/INDEX.md` (eine Zeile + Zähler, beim Commit nachzuziehen — nicht Teil dieser Spec-Erstellung), `docs/api/admin-ui-reference.md`, `docs/api/fleet-api-reference.md`, `docs/howto/fleet-server.md`, **neu** `docs/adr/0015-complexity-tier-routing.md` (D1–D9; RVW-CTR-16), Adressierung O10-Namensbereinigung.
 - **Testdateien (verbindlich, RVW-CTR-8):** neu `tests/test_complexity_validator.py` (pure Validator-Fälle, alle ERROR/Finding-IDs), `tests/test_tier_mapping_complexity.py` (`clamp_tier_to_floor_cap`, `model_tier_rank` inkl. Projekt-Override/Preset), `tests/test_model_resolution_complexity.py` (Precedence/Floor/Cap/Free/Fallback); erweitert `tests/test_admin_server.py` (HTTP-400/Byte-Identität für Partial+Full inkl. Fleet-Pfad), `tests/test_fleet_put_config.py`, `tests/test_fleet_put_config_handler.py`, neu `tests/test_admin_ui_complexity_section.py` (statische HTML-/RouteMap-/Help-ID-Asserts), bestehende Pin-Tests (IC-8).
-- **Kontrakt:** Alle neuen Findings/IDs, Config-Keys, Help-IDs und Allowlist-Einträge sind dokumentiert; ADR 0012 hält Kontext/Entscheidung/Konsequenzen zu D1–D9 und den verworfenen Alternativen fest; Tests decken Byte-Identität (`mode: off`), Validierungs-/Precedence-Matrix, Admin-UI (static + Endpoint), Fleet-Parität, Help-ID/RouteMap, Allowlist-Exaktheit.
+- **Kontrakt:** Alle neuen Findings/IDs, Config-Keys, Help-IDs und Allowlist-Einträge sind dokumentiert; ADR 0015 hält Kontext/Entscheidung/Konsequenzen zu D1–D9 und den verworfenen Alternativen fest; Tests decken Byte-Identität (`mode: off`), Validierungs-/Precedence-Matrix, Admin-UI (static + Endpoint), Fleet-Parität, Help-ID/RouteMap, Allowlist-Exaktheit.
 
 ### 2.14 Threat Model (Remote-Schreibpfade, RVW-CTR-17)
 
@@ -432,7 +434,7 @@ Jedes AC nennt seine ICs; alle Prüfungen ohne Netz. Testdateien gemaß IC-13.
 23. **AC-23 (IC-12 — Runtime-Gate):** *Given* Provider ohne `runtime_model_override` oder `verified_state != VERIFIED-RUNTIME`, *then* bleibt Wirkung advisory; `ORCH_MODEL_POOL_BLOCK` degradiert mit Hinweis; harte Durchsetzung erst nach Runtime-Spike (O6), kein direkter Pfad.
 24. **AC-24 (IC-6 — Findings/Exit):** *Given* ERROR-Fall im Projekt, *when* `sync.py --validate`, *then* rc 1 und Finding-ID vorhanden; *given* Consistency-Fälle, *then* nur WARNING/INFO und kein Render-Bruch; `complexity.summary` listet Stufen/Floors/Free-Abdeckung.
 25. **AC-25 (IC-7, IC-8 — Provider-Agnostik/Pins):** *Given* Diff der geänderten Module, *then* kein `provider ==`-Branch; Provider-Registry-/Golden-Tests und `model-collector.free-priced` grün; die benannten Pin-Tests (`test_orchestrator_worker_report_contract.py:27`, `test_orchestrator_handback_contract.py:69`, `test_provider_agnostic_dispatch.py:983`) sind unter `mode: off` unverändert grün; Rebaseline ausschließlich im `classify`-Fixture-Test.
-26. **AC-26 (IC-13 — Doku/ADR/Trace):** *Given* Doku/ADR, *then* Help-IDs in `admin-ui-reference.md` + RouteMap, Allowlist/Sperrliste/Validierung in `fleet-api-reference.md`/`fleet-server.md`, Finding-IDs dokumentiert, `docs/adr/0012-complexity-tier-routing.md` (D1–D9) existiert, `docs/INDEX.md`-Zeile beim Commit nachgezogen; `spec-id: SPEC-complexity-tier-routing` referenziert.
+26. **AC-26 (IC-13 — Doku/ADR/Trace):** *Given* Doku/ADR, *then* Help-IDs in `admin-ui-reference.md` + RouteMap, Allowlist/Sperrliste/Validierung in `fleet-api-reference.md`/`fleet-server.md`, Finding-IDs dokumentiert, `docs/adr/0015-complexity-tier-routing.md` (D1–D9) existiert, `docs/INDEX.md`-Zeile beim Commit nachgezogen; `spec-id: SPEC-complexity-tier-routing` referenziert.
 27. **AC-27 (IC-3 — kein Default-Floor, Byte-Identität):** *Given* `role-defaults.yaml` im Auslieferzustand (kein `min_tier`/`max_tier` als Default, O3/O4 Rev. 5), *then* ist für jede Rolle ohne expliziten Eintrag kein Floor wirksam (namentlich die sechs `nano`-Rollen), gilt für einen optional explizit gesetzten Floor (Vorschlagstabelle) `TIER_RANK[min_tier] <= TIER_RANK[roles.<role>.model]` (ein Opt-in-Floor darüber bleibt nach AC-3 zulässig), und ein Sync unter `mode: off` klemmt kein Rollenmodell (`test_model_resolution_complexity.py`).
 28. **AC-28 (IC-4 — Precedence Overrides vor Complexity):** *Given* `complexity.mode: classify`, C1-Modell `X` in `models` und gleichzeitig `payload.tier_override: powerful` (in Grenzen), *then* gewinnt `tier_override` (Rang 3 vor 5a/5b); *given* `payload.model_override: Y` und `complexity`, *then* gewinnt `Y` (Rang 2); *given* `tier-overrides.<role>: fast` und `complexity`, *then* gewinnt `tier-overrides` (Rang 4); jeder Fall mit Audit-Zeile.
 29. **AC-29 (IC-4, IC-6 — Override-Cap/Floor/Modell-Rang):** *Given* `payload.tier_override` über Rollen-Cap, *then* Reject `complexity.override-above-cap` (Dispatch-Emission, IC-6) + Fallback; *given* `tier-overrides.<role>` unter Floor (Load), *then* ERROR `complexity.override-below-floor` (rc 1; Admin/Fleet 400), zur Laufzeit Reject; *given* `payload.model_override` mit Rang unter Floor/über Cap oder unranked, *then* Reject (`complexity.override-below-floor`/`-above-cap` bzw. `complexity.model-unranked`, Dispatch-Emission) + Audit + Fallback Rollen-Tier; *given* `routing-overrides`-`min_tier` über Framework-Cap, *then* `complexity.override-above-cap` (Load).
@@ -474,7 +476,7 @@ Jedes AC nennt seine ICs; alle Prüfungen ohne Netz. Testdateien gemaß IC-13.
 
 | Welle / AP | Inhalt | Größe |
 |---|---|---|
-| Welle 0 — AP A0 (ADR) | `docs/adr/0012-complexity-tier-routing.md` zu D1–D9 (Pflicht vor Plan, RVW-CTR-16) | S (1 Datei) |
+| Welle 0 — AP A0 (ADR) | `docs/adr/0015-complexity-tier-routing.md` zu D1–D9 (Pflicht vor Plan, RVW-CTR-16) | S (1 Datei) |
 | Welle 1 — AP A (Core) | `min_tier`/`max_tier` **optional** in `role-defaults.yaml` (kein Default-Floor, fünf Schutz-Floors nur optionaler Vorschlag, IC-3 Rev. 5) + Override/Schema, Validator-Codes/`collect_complexity_errors`, Resolver-Klemme nur bei gesetzten Grenzen, Lauffähigkeits-Fallback nächstniedriges Tier, `clamp_tier_to_floor_cap`, Legacy-`routing`-Warnung, Findings/Summary, Tests | M (ca. 8–12 Dateien) |
 | Welle 1 — AP B (Admin-UI Stufe 1) | Routing-View-Floors, Role-defaults-Tabelle nested `routing`, Server-Guards (`complexity`/`routing-overrides`/`model_range`) in beiden Pfaden, `model_range`-Whitelist, Help-IDs/RouteMap, statische UI-Tests | M (ca. 5–8 Dateien) |
 | Welle 1 — AP C (Fleet Stufe 1) | Allowlist += `complexity`, `routing-overrides` (bzw. O14), `_validate_project_document`-Guards, Paritätstests, Doku | S–M (ca. 5–7 Dateien) |
@@ -535,9 +537,9 @@ Jedes AC nennt seine ICs; alle Prüfungen ohne Netz. Testdateien gemaß IC-13.
 
 - **Concept:** `CONCEPT-complexity-tier-routing` (`docs/concepts/2026-12-15-complexity-tier-routing-concept.md`, Rev. 2). Übernommen: Problem/Ist-Zustand, Ziel/Nicht-Ziele, C1–C4 + Signale + zweistufige Klassifikation, direkte Modelle/Rang/Precedence, Rollen-Floors/Overrides, Free-Konstruktion inkl. SubQ, Admin-UI, Fleet, Durchsetzungsstufen, D1–D9, O1–O16, R1–R17, Wellen A–F, Quellen.
 - **Rev. 2:** alle 20 Review-Findings RVW-CTR-1…20 adressiert (Disposition Abschnitt 12); Verträge ohne Vorwegnahme von O1–O16 präzisiert (O3/O10/O11/O12/O15 nur als Default-Klärung, weiter offen).
-- **Ergänzt:** IC-/AC-Nummerierung und Datei-Zuordnung (IC-1…IC-13, AC-1…AC-35), Anker-Abgleich am Arbeitsstand, Threat Model §2.14, ADR-Pflicht (ADR 0012), Disposition.
+- **Ergänzt:** IC-/AC-Nummerierung und Datei-Zuordnung (IC-1…IC-13, AC-1…AC-35), Anker-Abgleich am Arbeitsstand, Threat Model §2.14, ADR-Pflicht (ADR 0015), Disposition.
 - **Nicht Teil:** Plan, Implementierung, Commit, `docs/INDEX.md`-Edit (beim Commit nachzuziehen); Runtime-Spike (O6, eigenes Vorhaben).
-- **Gate:** Plan zu dieser Spec erst nach `Status: APPROVED`, ADR 0012 und Klärung der User-Entscheidungen O1–O16 (mindestens O1/O2/O5/O11/O12/O14/O16 vor den betroffenen Wellen).
+- **Gate:** Plan zu dieser Spec erst nach `Status: APPROVED`, ADR 0015 und Klärung der User-Entscheidungen O1–O16 (mindestens O1/O2/O5/O11/O12/O14/O16 vor den betroffenen Wellen).
 
 ## 10. Anhang A — Belegtabelle (in dieser Session gegen den Arbeitsstand 2026-12-15 gelesen)
 
@@ -568,11 +570,11 @@ Jedes AC nennt seine ICs; alle Prüfungen ohne Netz. Testdateien gemaß IC-13.
 | `agents/1-generic/orchestrator.md:186` | `model_range`-Hinweis §4a (Z. verschoben) |
 | `docs/ui/admin-ui.html:1802,6322-6335` | Nav-Eintrag Routing, `saveProjectSection` |
 | `docs/api/admin-ui-reference.md:44-232` | Help-ID-System (`<!-- help-id: project_instance-… -->`) |
-| `docs/adr/0011-merge-policy.md` | letzte bestehende ADR-Nummer ⇒ nächste freie 0012 |
+| `docs/adr/0014-project-roles.md` | letzte bestehende ADR-Nummer ⇒ nächste freie 0015 |
 
 ## 11. Rev. 2 — Änderungslog
 
-- Header: `Rev. 2 (2026-12-15)`, Klassifikation XL, Review-Basis, ADR-Pflicht 0012.
+- Header: `Rev. 2 (2026-12-15)`, Klassifikation XL, Review-Basis, ADR-Pflicht 0015.
 - IC-1: Defaults/Teil-`levels` definiert (`COMPLEXITY_TIER_DEFAULT`-Fallback, explizit leere Stufe = `level-empty`); C1-Beispiel auf `{model: …, tier: fast}` umgestellt (SubQ nackt wäre unranked).
 - IC-2: `model_tier_rank`-Signatur um `project_config`/`agent_meta_root`/`preset_data` erweitert; Quellen-Priorität; `ignore-tiers`-Abgrenzung.
 - IC-3: Default-Floor = aktuelles Rollenmodell-Tier (sechs `nano`-Rollen bleiben `nano`); `code-reviewer`-Faktenkorrektur (`powerful`); Pflichtfehler `complexity.min-tier-missing`; Override-Grenzen präzisiert; Legacy-`routing` wird für neue Felder nicht gelesen + WARN.
@@ -582,7 +584,7 @@ Jedes AC nennt seine ICs; alle Prüfungen ohne Netz. Testdateien gemaß IC-13.
 - IC-7: Rang-/Floor-Vertrag für Free-Pool-Kandidaten; SubQ-Beispiel korrigiert; Eligibility-Zeile „jede Rolle ist gefloored".
 - IC-9/IC-10: `model_range`-Whitelist + `_guard_model_range_write` + eigener AC; Testdateien konkret benannt; gemergtes Gesamtdokument als Validierungsinput.
 - IC-11: Fleet-AC ohne optionales Panel; Testname korrigiert; Allowlist-/Guard-Vertrag unverändert.
-- IC-13: ADR 0012 + konkrete Testdateiliste.
+- IC-13: ADR 0015 + konkrete Testdateiliste.
 - Neu §2.14 Threat Model; §3 Datenfluss Schritt 5 an Precedence angeglichen; AC-10/11/15/16/18/22/25/26 präzisiert; AC-27…AC-35 neu.
 - Anhang A/O3/R9/R13: `ai-providers.yaml:758-767`, `test_ac41_never_writable_is_exact_set`, `code-reviewer: powerful`, `surface_view.py:317-353`.
 
@@ -605,7 +607,7 @@ Jedes AC nennt seine ICs; alle Prüfungen ohne Netz. Testdateien gemaß IC-13.
 | RVW-CTR-13 | minor | IC-6 Modell-Universum = alle Registry-Provider + Projekt-Overrides (unabhängig aktive Auswahl); `foreign-provider` = global bekannt, für P nicht auflösbar; AC-8 beidseitig. |
 | RVW-CTR-14 | minor | IC-6 pure `collect_complexity_errors(config, provider_config, role_defs, *, project_config, agent_meta_root) -> list[tuple[code, field, message]]`; Sync `sys.exit(1)`, Admin/Fleet `ValueError`; gemergtes Gesamtdokument als Input (IC-10). (Signatur in Rev. 3 gem. RVW-CTR-23 korrigiert.) |
 | RVW-CTR-15 | minor | IC-1 Defaults/Teil-`levels`: fehlende Stufe → `COMPLEXITY_TIER_DEFAULT` + `prefer_free`-Default; explizit leer → `level-empty`; `default_level`-Default C2; AC-32 neu. |
-| RVW-CTR-16 | minor | Header Klassifikation **XL**; ADR-Pflicht D1–D9 mit nächster freier Nummer 0012; Welle 0/AP A0, IC-13, AC-26. |
+| RVW-CTR-16 | minor | Header Klassifikation **XL**; ADR-Pflicht D1–D9 mit nächster freier Nummer 0015; Welle 0/AP A0, IC-13, AC-26. |
 | RVW-CTR-17 | minor | Neues §2.14 Threat Model (Trust Boundary Write-Token/Operator, Allowlist-Präfix, Legacy-`routing`-Bypass, beide Schreibpfade, Negativtests); R13/R16 verweisen darauf. |
 | RVW-CTR-18 | minor | `config/ai-providers.yaml:758-767` korrigiert; Testname `test_ac41_never_writable_is_exact_set` korrigiert; Anhang A als Referenz. |
 | RVW-CTR-19 | info | Anker nachgelesen/bestätigt; Anhang A ergänzt (`resolve_model`, `_role_size_class`, `_active_preset_data_for`, `_effective_model_pool`, `test_admin_ui_*`-Muster). |
@@ -647,3 +649,12 @@ Jedes AC nennt seine ICs; alle Prüfungen ohne Netz. Testdateien gemaß IC-13.
 - IC-9/IC-10/IC-11: Role-Floors-Panel ohne Eintrag „kein Floor"; Superadmin-Guard validiert nur vorhandene/ungültige Werte; O11 entschieden (Matrix Teil der View), `model_range` bleibt aus `REMOTE_WRITE_ALLOWLIST` (O14 nur `complexity`/`routing-overrides`).
 - AC-Anpassungen: AC-1/AC-3/AC-4/AC-7/AC-8/AC-9/AC-13/AC-16/AC-20/AC-27/AC-30/AC-34/AC-35/AC-36/AC-37 an „kein Default-Floor / gesetzte Grenzen / Lauffähigkeits-Fallback / O16" angepasst; AC-2/5/6/10/11/12/14–19/21–26/28/29/31–33/38 unverändert gültig.
 - §3 Datenfluss, Precedence-Tabelle, D3/D4/D6/D7, Welle 1 AP A, §8-OQ-Tabelle (O1–O16 entschieden) nachgezogen; Abweichung zu Rev. 3/4 (Default-Tabelle entfällt) und zu Concept-O3 („mindestens fast") markiert.
+
+## 16. Rev. 6 — Nummern-Korrektur (2026-12-19)
+
+- **Auslöser:** Kollisionsauflösung der ADR-Nummern; geplant war 0012 (freie Nummer nach ADR 0011), vergeben sind
+  inzwischen 0012 `family-content-channel`, 0013 `google-generativeai-dev-tool-ausnahme` und 0014 `project-roles`.
+- **Änderung:** Die ADR-Pflicht dieser Spec heißt `docs/adr/0015-complexity-tier-routing.md`; alle Verweise
+  (Header, Dateiliste, IC-13, AC-26, Welle 0/AP A0, Anhang A, Disposition) wurden auf 0015 gezogen.
+- **Unverändert:** Verträge, IC-1…IC-13, AC-1…AC-35, O1–O16, R1–R17, Wellen A–F, `Status: PROPOSED`.
+- **Historie:** Frühere Rev.-Logs (§11–§15) nennen teils noch 0012; gemeint ist dieselbe ADR 0015.
