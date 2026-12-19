@@ -1,10 +1,68 @@
 """Documentation and UI cross-reference consistency checks."""
 
+import ast
 import re
 from pathlib import Path
 from typing import Optional
 
 from .report import Finding, Severity
+
+#: Option string of a documented long flag in cli-reference.md.
+#: The description part is restricted to a single line: with a plain ``[^`]*``
+#: a stray opening backtick in the reference would swallow every following
+#: line (and with it the real flag entries) up to the next backtick.
+_DOC_FLAG = re.compile(r"`(--[a-zA-Z0-9-]+)[^`\n]*`")
+
+#: Same token shape as ``_DOC_FLAG`` group 1, so both sides agree on what a
+#: long option looks like. An argparse string such as ``--foo_bar`` or
+#: ``--x.y`` can never be matched by the documentation side and would surface
+#: as a permanent, unfixable "not documented" ERROR.
+_LONG_FLAG = re.compile(r"--[a-zA-Z0-9-]+")
+
+
+def _flags_by_ast(source: str) -> Optional[set[str]]:
+    """Long option strings of every ``<obj>.add_argument(...)`` call, else ``None``.
+
+    Walking the AST sees the real call arguments independently of line breaks,
+    so ``parser.add_argument(`` on one line and ``"--config",`` on the next is
+    detected (a line-wise regex missed it). It also ignores the two false
+    positives a line scan produces: a commented-out call and a quoted
+    ``--flag`` that happens to share a line with an ``add_argument(`` mention.
+
+    ``None`` means the module could not be parsed; the caller then falls back
+    to the conservative line scan instead of silently reporting nothing.
+    """
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    flags: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if not (isinstance(func, ast.Attribute) and func.attr == "add_argument"):
+            continue
+        for arg in node.args:
+            # Only long options: the doc side matches `--flag` tokens, and a
+            # short "-x" would otherwise become a new undocumented finding.
+            # ``fullmatch`` enforces the same token shape as ``_DOC_FLAG``;
+            # without it a ``--foo_bar``/``--x.y`` argument is collected here
+            # but can never be matched in the reference.
+            if not isinstance(arg, ast.Constant) or not isinstance(arg.value, str):
+                continue
+            if _LONG_FLAG.fullmatch(arg.value):
+                flags.add(arg.value)
+    return flags
+
+
+def _flags_by_line(source: str) -> set[str]:
+    """Fallback for unparseable sources: the original line-wise scan."""
+    flags: set[str] = set()
+    for line in source.splitlines():
+        if "parser.add_argument(" in line:
+            flags.update(re.findall(r'["\'](--[a-zA-Z0-9-]+)["\']', line))
+    return flags
 
 
 def check_sync_cli_docs(root: Path) -> list[Finding]:
@@ -16,22 +74,16 @@ def check_sync_cli_docs(root: Path) -> list[Finding]:
     if not sync_py.exists() or not cli_ref.exists():
         return findings
 
-    # Extract flags from sync.py
-    flags = set()
+    # Extract flags from sync.py (AST first, line scan only as a fallback)
     sync_content = sync_py.read_text(encoding="utf-8")
-    for line in sync_content.splitlines():
-        if "parser.add_argument(" in line:
-            # Match flags like '"--config"' or "'--init'"
-            matches = re.findall(r'["\'](--[a-zA-Z0-9-]+)["\']', line)
-            flags.update(matches)
+    flags = _flags_by_ast(sync_content)
+    if flags is None:
+        flags = _flags_by_line(sync_content)
             
     # Extract documented flags from cli-reference.md
     ref_content = cli_ref.read_text(encoding="utf-8")
-    doc_flags = set()
-    for line in ref_content.splitlines():
-        matches = re.findall(r'`(--[a-zA-Z0-9-]+)[^`]*`', line)
-        doc_flags.update(matches)
-        
+    doc_flags = set(_DOC_FLAG.findall(ref_content))
+
     for flag in flags:
         if flag not in doc_flags and flag not in ("--help",):
             findings.append(Finding(
