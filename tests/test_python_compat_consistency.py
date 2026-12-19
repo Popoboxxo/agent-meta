@@ -122,3 +122,32 @@ class TestFstringBackslashHazard:
 
         monkeypatch.setattr(python_compat.ast, "parse", _raise)
         assert check_fstring_backslash_hazard(tmp_path) == []
+
+    def test_format_spec_subtree_is_inspected(self, tmp_path: Path) -> None:
+        """#1594/B6: a ``FormattedValue.format_spec`` is not a blind spot.
+
+        ``ast.walk`` reaches the ``JoinedStr`` nested in ``format_spec``, so a
+        backslash inside a *nested* spec expression is already reported; the
+        specs below carry no hazard and stay silent (all parse on 3.9).
+        """
+        _write(
+            tmp_path, "tests/test_foo.py",
+            "def f(x, w, p):\n"
+            "    return [f'{x:>10}', f'{x:{w}}', f'{x:.{p}f}']\n",
+        )
+        assert check_fstring_backslash_hazard(tmp_path) == []
+
+    def test_flags_backslash_inside_a_nested_format_spec(self, tmp_path: Path) -> None:
+        """#1594/B6: ``f"{x:{r'\\d'}}"`` -- a SyntaxError on Python < 3.12.
+
+        Assembled by concatenation so this test file itself carries no
+        f-string with a backslash (the suite scans ``tests/`` too).
+        """
+        _write(
+            tmp_path, "tests/test_foo.py",
+            "def f(x):\n"
+            "    return f\"{x:{" + "r'\\d'" + "}}\"\n",
+        )
+        findings = check_fstring_backslash_hazard(tmp_path)
+        assert len(findings) == 1
+        assert findings[0].check == "python.fstring-backslash-expr"
