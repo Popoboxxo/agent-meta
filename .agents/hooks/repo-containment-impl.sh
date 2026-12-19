@@ -1,6 +1,6 @@
 #!/bin/bash
-# version: 1.11.0
-# changelog: 1.11.0: issue #1415 -- harness extra write roots: the payload scratchpad_dir (gated by repo_containment.allow-harness-scratchpad, default true) and permissions.additionalDirectories read only from repo_containment.extra-roots-sources settings files outside the project root are allowed ONLY strictly below a system temp root (/tmp, /var/tmp, $TMPDIR; realpath, component-wise, never /, $HOME or a temp root itself); repo-local sources are ignored with a warning; protected-path and tmp-sink gates still win; convention boundary only; 1.10.0: issue #1275b -- resolve repo_containment.protected_paths with the syncer's default-replace-plus-gitmodules merge contract, emit the effective list as one JSON line, forward it to the path module as a single quoted argv without eval/splitting, fail safe to defaults plus gitmodules on invalid/unreadable config, and describe .gitmodules as conditional; 1.9.0: issue #1275a -- block Write/Edit/NotebookEdit and detected Bash writes under external/, .agent-meta/ and existing .gitmodules submodule paths; AM_ALLOW_PROTECTED_WRITE=1 bypasses only the protected-path gate, never root containment or the tmp-sink rule; mirror the decision in the non-deployed kernel and pin hook/kernel parity; convention boundary only; 1.8.0: issue #1238b1 -- extract config resolution, path verdicts and Bash write-target detection into flat hook_containment_*.py modules deployed beside hook_common.sh; preserve output, exit codes and fail-closed behavior, with only the trivial realpath -c one-liner retained; 1.7.0: issue #1251 -- fixed jail root and Bash variable expansion use adapter-owned AM_PROJECT_DIR exclusively; deployment-layout and payload-anchor fallbacks remain unchanged; 1.6.1: issue #1161 Pkt5 -- all payload fields are read in ONE hook_json_get_many parse (ok-trailer fail-closed check) instead of five separate field-read interpreter starts; the hook_json_usable / hook_known_tool_name fail-closed probes are unchanged; 1.6.0: issue #1151 (audit G1) -- NotebookEdit (tool_input.notebook_path) and MultiEdit are judged like Edit, PowerShell like Bash (F6-01); '~', '$HOME' and '${HOME}' targets are expanded, and curl -o/--output/--output-dir, wget -O/-o/-a/-P, tar -C (extract) / -f (create), unzip -d and git clone <dir> are write targets (F6-06); cd/pushd/popd are tracked: a relative target is judged against every directory the command may be in ('&&' moves it, any other separator keeps the old one too) and an unresolvable cd target blocks a later relative write (F6-07); a cd inside $(...) or a '( ... )' subshell is scoped to it and does not move the outer command, the hook-environment project-dir variable and $PWD (current directory set) are resolved as cd/write targets, and an old-style tar cluster ('tar cf /etc/x.tar .') yields its -f/-C values (review follow-up); bodies of $(...)/backtick substitutions are scanned (shared splitter, F6-03); the provider placeholder is no longer spelled out in a comment the sync-time replace rewrote (F6-12).
+# version: 1.13.0
+# changelog: 1.13.0: issue #1637 security review -- the bypass audit record is one JSON object on a single line (`override`, `tool`, `agent`, `session`, final verdict, target, matched protected root, and `command` for Bash), emitted by hook_containment_path.py and appended verbatim so a write target containing a newline plus a forged `AM_CONTAINMENT_BYPASS` string can no longer create a second record (F1); the record now carries the tool and the payload `agent_id`/`session_id` identity (`unknown` fallback) and the Bash command (F2); the identity travels through AM_CONTAINMENT_AUDIT_* environment variables for the module process only, so the 5/6/8/9-argument CLI contract is unchanged; 1.12.0: issue #1637 -- the AM_ALLOW_PROTECTED_WRITE=1 protected-path override now needs the explicit repo_containment.allow-protected-write opt-in (default false; a non-boolean value resolves to false, fail-closed) in addition to the env var, every ACTUAL bypass is appended to <root>/.claude/hooks/.guard-audit.log through hook_audit_log_append (timestamped AM_CONTAINMENT_BYPASS record with target and protected root; 0600 before the first byte, best effort, never able to block or crash the hook), and the protected-path block message no longer advertises the override; root containment and the tmp-sink rule stay unchanged; the path module keeps the 5/6/8-argument forms and takes the resolved opt-in as an optional ninth argv; 1.11.0: issue #1415 -- harness extra write roots: the payload scratchpad_dir (gated by repo_containment.allow-harness-scratchpad, default true) and permissions.additionalDirectories read only from repo_containment.extra-roots-sources settings files outside the project root are allowed ONLY strictly below a system temp root (/tmp, /var/tmp, $TMPDIR; realpath, component-wise, never /, $HOME or a temp root itself); repo-local sources are ignored with a warning; protected-path and tmp-sink gates still win; convention boundary only; 1.10.0: issue #1275b -- resolve repo_containment.protected_paths with the syncer's default-replace-plus-gitmodules merge contract, emit the effective list as one JSON line, forward it to the path module as a single quoted argv without eval/splitting, fail safe to defaults plus gitmodules on invalid/unreadable config, and describe .gitmodules as conditional; 1.9.0: issue #1275a -- block Write/Edit/NotebookEdit and detected Bash writes under external/, .agent-meta/ and existing .gitmodules submodule paths; AM_ALLOW_PROTECTED_WRITE=1 bypasses only the protected-path gate, never root containment or the tmp-sink rule; mirror the decision in the non-deployed kernel and pin hook/kernel parity; convention boundary only; 1.8.0: issue #1238b1 -- extract config resolution, path verdicts and Bash write-target detection into flat hook_containment_*.py modules deployed beside hook_common.sh; preserve output, exit codes and fail-closed behavior, with only the trivial realpath -c one-liner retained; 1.7.0: issue #1251 -- fixed jail root and Bash variable expansion use adapter-owned AM_PROJECT_DIR exclusively; deployment-layout and payload-anchor fallbacks remain unchanged; 1.6.1: issue #1161 Pkt5 -- all payload fields are read in ONE hook_json_get_many parse (ok-trailer fail-closed check) instead of five separate field-read interpreter starts; the hook_json_usable / hook_known_tool_name fail-closed probes are unchanged; 1.6.0: issue #1151 (audit G1) -- NotebookEdit (tool_input.notebook_path) and MultiEdit are judged like Edit, PowerShell like Bash (F6-01); '~', '$HOME' and '${HOME}' targets are expanded, and curl -o/--output/--output-dir, wget -O/-o/-a/-P, tar -C (extract) / -f (create), unzip -d and git clone <dir> are write targets (F6-06); cd/pushd/popd are tracked: a relative target is judged against every directory the command may be in ('&&' moves it, any other separator keeps the old one too) and an unresolvable cd target blocks a later relative write (F6-07); a cd inside $(...) or a '( ... )' subshell is scoped to it and does not move the outer command, the hook-environment project-dir variable and $PWD (current directory set) are resolved as cd/write targets, and an old-style tar cluster ('tar cf /etc/x.tar .') yields its -f/-C values (review follow-up); bodies of $(...)/backtick substitutions are scanned (shared splitter, F6-03); the provider placeholder is no longer spelled out in a comment the sync-time replace rewrote (F6-12).
 # Real repo-containment ("prison mode") logic. NOT a standalone hook —
 # invoked by repo-containment.sh (thin self-health wrapper, issue #630), which
 # pipes the PreToolUse JSON payload to this script's stdin after syntax-
@@ -21,8 +21,10 @@
 #                    inside the root. Protected paths default to external/,
 #                    .agent-meta/ and existing .gitmodules entries; a configured
 #                    repo_containment.protected_paths list replaces the defaults.
-#                    Writes are blocked unless AM_ALLOW_PROTECTED_WRITE=1 is set;
-#                    that override never widens the jail root or the sink rule.
+#                    Writes are blocked unless repo_containment.allow-protected-write
+#                    is true AND AM_ALLOW_PROTECTED_WRITE=1 is set (issue #1637);
+#                    that override never widens the jail root or the sink rule and
+#                    every actual bypass is audited (see the audit block below).
 #   * Bash        -> best-effort tokenized detection of write-ish commands /
 #                    redirections; block obvious writes outside the allowed
 #                    roots, allow reads.
@@ -61,11 +63,18 @@
 # <root>/.gitmodules always contributes every valid root-relative path = entry.
 # Without .gitmodules and without config only the defaults apply. The config
 # module emits the effective list as one JSON line; the shell forwards it as a
-# single quoted argv value (never eval/splitting). Without
-# AM_ALLOW_PROTECTED_WRITE=1 the gate stays active; root containment and the
-# tmp-sink rule stay active even with the override. This is a convention
-# boundary, not a security boundary. The non-deployed kernel/containment.py
-# mirrors the default/gitmodules block/allow decision (tests/test_protected_paths.py).
+# single quoted argv value (never eval/splitting). The protected-path gate is
+# active unless BOTH repo_containment.allow-protected-write is true AND
+# AM_ALLOW_PROTECTED_WRITE=1 is set (issue #1637); root containment and the
+# tmp-sink rule stay active even with the override, and every actual bypass is
+# appended to .claude/hooks/.guard-audit.log as one JSON object per line
+# (override, tool, agent, session, final verdict, target, matched protected
+# root, and the Bash command). The file sits inside the writable jail and is
+# append-only by convention only -- it is not tamper-evident and an actor with
+# repo write access can remove or truncate it. This is a convention boundary,
+# not a security boundary. The non-deployed kernel/containment.py mirrors the
+# default/gitmodules block/allow decision and the two-condition override
+# (tests/test_protected_paths.py).
 #
 # T24 (D1): the SCRATCH SINK PATH has a single source with this precedence:
 # ARTIFACT_SCRATCH_DIR env -> classes[scratch].path from
@@ -246,10 +255,12 @@ _P_FAIL=0
   IFS= read -r -d '' _P_COMMAND       || _P_FAIL=1
   IFS= read -r -d '' _P_CWD           || _P_FAIL=1
   IFS= read -r -d '' _P_SCRATCHPAD    || _P_FAIL=1
+  IFS= read -r -d '' _P_AGENT_ID      || _P_FAIL=1
+  IFS= read -r -d '' _P_SESSION_ID    || _P_FAIL=1
   IFS= read -r -d '' _P_TRAILER       || _P_FAIL=1
 } < <(hook_json_get_many "$INPUT" \
        tool_name tool_input.file_path tool_input.notebook_path \
-       tool_input.command cwd scratchpad_dir)
+       tool_input.command cwd scratchpad_dir agent_id session_id)
 if [ "$_P_FAIL" -ne 0 ] || [ "${_P_TRAILER:-}" != "ok" ]; then
   echo "REPO_CONTAINMENT: empty or unparseable PreToolUse payload (cannot read fields)." >&2
   echo "Failing closed so an unknown tool call cannot write outside the repo root." >&2
@@ -263,6 +274,14 @@ if [ -z "$FILE_PATH" ]; then
 fi
 BASH_CMD="$_P_COMMAND"
 CWD_RAW="$_P_CWD"
+# Issue #1637 security review (F2): identity for the bypass audit record. The
+# payload `agent_id`/`session_id` are the only harness-set identity signals
+# this hook can see (no sentinel parsing here); an empty value becomes
+# "unknown" in the record. They are forwarded through the environment for the
+# path-module process only, so the documented 5/6/8/9-argument CLI contract
+# stays unchanged.
+AUDIT_AGENT="$_P_AGENT_ID"
+AUDIT_SESSION="$_P_SESSION_ID"
 # Issue #1415: harness-provided scratchpad (payload field). It is only a
 # CANDIDATE extra root; hook_containment_path.py accepts it strictly below a
 # system temp root and never as /, $HOME or a temp root itself.
@@ -576,9 +595,10 @@ fi
 CONFIG_FILE="$REPO_ROOT/.meta-config/project.yaml"
 
 # --- Effective config resolution (mirrors scripts/lib/repo_containment.py) ---
-# Prints ENABLED/SINK_ENABLED/SINK_PATH/SINK_REJECTED, PROTECTED_PATHS_JSON and
-# SCRATCH_PATH. Config failures exit 0 with safe defaults. The JSON list stays
-# on one physical line and is passed to the path module as one quoted argv.
+# Prints ENABLED/SINK_ENABLED/SINK_PATH/SINK_REJECTED, PROTECTED_PATHS_JSON,
+# ALLOW_PROTECTED_WRITE and SCRATCH_PATH. Config failures exit 0 with safe
+# defaults. The JSON list stays on one physical line and is passed to the path
+# module as one quoted argv.
 read_effective_containment() {
   "$_PY" "$SCRIPT_DIR/lib/hook_containment_config.py" "$1" "$2" \
     "--include-protected-paths" "--include-extra-roots"
@@ -590,6 +610,9 @@ SINK_ENABLED="1"
 SINK_PATH=".tmp"
 SCRATCH_PATH=""
 PROTECTED_PATHS_JSON="null"
+# Issue #1637 safe side: without reader output the protected-path override
+# stays disabled even when AM_ALLOW_PROTECTED_WRITE=1 is exported.
+ALLOW_PROTECTED_WRITE="0"
 # Issue #1415 safe side: without reader output no extra root is accepted.
 HARNESS_SCRATCHPAD="0"
 EXTRA_ROOTS_JSON="[]"
@@ -600,10 +623,17 @@ while IFS='=' read -r _key _value; do
     SINK_PATH) SINK_PATH="$_value" ;;
     SCRATCH_PATH) SCRATCH_PATH="$_value" ;;
     PROTECTED_PATHS_JSON) PROTECTED_PATHS_JSON="$_value" ;;
+    ALLOW_PROTECTED_WRITE) ALLOW_PROTECTED_WRITE="$_value" ;;
     HARNESS_SCRATCHPAD) HARNESS_SCRATCHPAD="$_value" ;;
     EXTRA_ROOTS_JSON) EXTRA_ROOTS_JSON="$_value" ;;
   esac
 done < <(printf '%s\n' "$CONFIG_OUT")
+
+# The override needs BOTH conditions; anything but an exact resolved "1"
+# disables it (fail closed).
+if [ "$ALLOW_PROTECTED_WRITE" != "1" ]; then
+  ALLOW_PROTECTED_WRITE="0"
+fi
 
 # T24 (D1): the resolved matrix (or the exported env var) is the single source
 # for the scratch sink; the legacy project.yaml key is only a fallback. The
@@ -630,11 +660,59 @@ if [ "$ENABLED" != "1" ]; then
   exit 0
 fi
 
+# --- Bypass audit (issue #1637) ---------------------------------------
+# The protected-path override is an operator escape hatch, not a normal
+# workflow: every ACTUAL bypass is appended to the established guard audit log
+# (same sink as orchestrator-guard, gitignored) so a post-hoc review can see
+# which tool, agent/session and (for Bash) command wrote under external/,
+# .agent-meta/ or a submodule path. The record is ONE JSON object per physical
+# line (emitted by hook_containment_path.py) and is appended verbatim: JSON
+# escapes control characters, so a newline inside the write target can never
+# forge a second record (security review F1). The log sits inside the writable
+# jail and is append-only by convention only -- not tamper-evident; an actor
+# with repo write access can remove or truncate it (F3).
+# Logging is best-effort by construction: hook_audit_log_append hardens the
+# file to 0600 BEFORE the first byte, redacts and rotates it, always returns 0,
+# and a missing helper only warns -- the verdict/exit code below never depends
+# on it.
+AUDIT_LOG="$REPO_ROOT/.claude/hooks/.guard-audit.log"
+AUDIT_BYPASS_PREFIX="AM_CONTAINMENT_BYPASS"
+
+# audit_bypass_records <module records, one per line>
+# Forwards each AM_CONTAINMENT_BYPASS record to hook_audit_log_append with a
+# UTC timestamp; other lines are ignored (the verdict is filtered before). The
+# JSON payload is not re-encoded here: the module already guarantees one
+# physical line per record, so appending it verbatim keeps the format in one
+# place (the writer) and cannot introduce a second record.
+audit_bypass_records() {
+  local _records="$1" _record _payload _line
+  [ -n "$_records" ] || return 0
+  if ! declare -F hook_audit_log_append >/dev/null 2>&1; then
+    echo "REPO_CONTAINMENT: warning: hook_audit_log_append is missing from lib/hook_common.sh;" >&2
+    echo "  the protected-path bypass was NOT audited (re-run sync.py to redeploy hooks/lib/)." >&2
+    return 0
+  fi
+  while IFS= read -r _record; do
+    case "$_record" in
+      "$AUDIT_BYPASS_PREFIX"*) ;;
+      *) continue ;;
+    esac
+    _payload="${_record#"$AUDIT_BYPASS_PREFIX"}"
+    _payload="${_payload# }"
+    _line="$(date -u '+%Y-%m-%dT%H:%M:%SZ') hook=repo-containment decision=bypass ${_payload}"
+    hook_audit_log_append "$AUDIT_LOG" "$_line" 2>/dev/null || true
+  done <<EOF
+$_records
+EOF
+  return 0
+}
+
 # --- Path containment verdict -----------------------------------------
 # Prints ALLOW / BLOCK_SINK / BLOCK_PROTECTED / BLOCK for the (possibly
 # relative) target. Semantics (spec §7 test table): a target inside a protected
-# submodule path is blocked unless AM_ALLOW_PROTECTED_WRITE=1; otherwise a
-# target inside the repo root is allowed; a target inside
+# submodule path is blocked unless repo_containment.allow-protected-write is
+# true AND AM_ALLOW_PROTECTED_WRITE=1 (issue #1637); otherwise a target inside
+# the repo root is allowed; a target inside
 # <repo root>/<tmp-sink.path> is allowed ONLY while the sink is enabled — a
 # disabled sink excludes its own subtree even though that subtree physically
 # sits inside the root (`.tmp` with sink -> 0, `.tmp` without sink -> 2).
@@ -646,11 +724,32 @@ fi
 # to `realpath -m`). On any python error nothing is printed, which the caller
 # treats as BLOCK (fail closed).
 containment_verdict() {
+  local _raw _verdict _records
   # PROTECTED_PATHS_JSON defaults to JSON null on config-reader failure, which
   # selects the path module's legacy defaults + existing .gitmodules fallback.
-  "$_PY" "$SCRIPT_DIR/lib/hook_containment_path.py" \
+  # The ninth argv (issue #1637) carries the resolved opt-in; the module keeps
+  # accepting the 5/6/8-argument forms. Any bypass makes the module print one
+  # `AM_CONTAINMENT_BYPASS <json>` record AFTER the verdict line; it is split
+  # off here so the call sites keep their single-verdict contract. The identity
+  # fields reach the module through AM_CONTAINMENT_AUDIT_* for this process
+  # only (F2), so the argv contract stays unchanged.
+  _raw="$(AM_CONTAINMENT_AUDIT_TOOL="$TOOL_NAME" \
+    AM_CONTAINMENT_AUDIT_AGENT="$AUDIT_AGENT" \
+    AM_CONTAINMENT_AUDIT_SESSION="$AUDIT_SESSION" \
+    AM_CONTAINMENT_AUDIT_COMMAND="$BASH_CMD" \
+    "$_PY" "$SCRIPT_DIR/lib/hook_containment_path.py" \
     "$REPO_ROOT" "$WORKDIR" "$SINK_ENABLED" "$SINK_PATH" "$1" \
-    "$PROTECTED_PATHS_JSON" "$SCRATCHPAD_ROOT" "$EXTRA_ROOTS_JSON"
+    "$PROTECTED_PATHS_JSON" "$SCRATCHPAD_ROOT" "$EXTRA_ROOTS_JSON" \
+    "$ALLOW_PROTECTED_WRITE")"
+  _verdict="${_raw%%$'\n'*}"
+  _records=""
+  case "$_raw" in
+    *$'\n'*) _records="${_raw#*$'\n'}" ;;
+  esac
+  if [ -n "$_records" ]; then
+    audit_bypass_records "$_records"
+  fi
+  printf '%s\n' "$_verdict"
 }
 
 # How the anchor was obtained, for block messages (the no-root message keeps
@@ -681,8 +780,10 @@ block_write() {
     echo "  reason:    protected paths come from repo_containment.protected_paths" >&2
     echo "             (default external/, .agent-meta/) plus all valid path =" >&2
     echo "             entries in an existing .gitmodules file." >&2
-    echo "  override:  AM_ALLOW_PROTECTED_WRITE=1 allows this protected-path write only;" >&2
-    echo "             writes outside $REPO_ROOT remain blocked." >&2
+    echo "  repair:    write outside the protected path, or run the maintenance" >&2
+    echo "             step in the owning submodule/project instead (#1637);" >&2
+    echo "             an operator opt-in in project.yaml is required for any" >&2
+    echo "             override and every use is audited." >&2
     echo "  boundary:  best-effort convention boundary, not a security boundary." >&2
   elif [ "$reason" = "sink-disabled" ]; then
     echo "REPO_CONTAINMENT: write target is inside the configured but DISABLED tmp-sink (prison mode)." >&2

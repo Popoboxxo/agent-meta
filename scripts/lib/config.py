@@ -1685,6 +1685,17 @@ def _validate_repo_containment(config: dict, config_path: Path) -> None:
             f"got {rc['enabled']!r} ({type(rc['enabled']).__name__})."
         )
 
+    # Issue #1637: the protected-path write override is a widening switch, so
+    # a non-boolean value is a hard error rather than a silent safe-side.
+    if "allow-protected-write" in rc and not isinstance(
+        rc["allow-protected-write"], bool
+    ):
+        _fail(
+            "invalid 'repo_containment.allow-protected-write': expected "
+            f"true/false (bool), got {rc['allow-protected-write']!r} "
+            f"({type(rc['allow-protected-write']).__name__})."
+        )
+
     overrides = rc.get("provider-overrides")
     if overrides is not None:
         if not isinstance(overrides, dict):

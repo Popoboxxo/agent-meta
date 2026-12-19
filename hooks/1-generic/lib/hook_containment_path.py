@@ -6,8 +6,17 @@ Issue #1238b1: importable replacement for the inline Python verdict.  Issue
 list from the config module as JSON.  Issue #1415 adds harness extra roots
 (payload ``scratchpad_dir`` and ``additionalDirectories`` from configured
 non-repo-local settings files), accepted only strictly below a system temp
-root.  Any error produces no ALLOW verdict, so the shell caller blocks (fail
-closed).  This is a convention boundary, not a security boundary.
+root.  Issue #1637 gates the ``AM_ALLOW_PROTECTED_WRITE=1`` protected-path
+override on the explicit ``repo_containment.allow-protected-write`` opt-in
+(forwarded as the optional ninth argv) and reports every bypass on stdout as
+one ``AM_CONTAINMENT_BYPASS`` **JSON object on a single physical line**
+(``override``, ``tool``, ``agent``, ``session``, ``verdict``, ``target``,
+``protected`` and, for Bash, ``command``) so the shell can append it verbatim
+without an embedded newline in a write target forging a second record.  The
+identity fields arrive through ``AM_CONTAINMENT_AUDIT_*`` environment
+variables (argv stays at five to nine positional arguments) and fall back to
+``unknown``.  Any error produces no ALLOW verdict, so the shell caller blocks
+(fail closed).  This is a convention boundary, not a security boundary.
 """
 import json
 import os
@@ -238,14 +247,143 @@ def accepted_extra_roots(scratchpad, additional, environ=None):
     return accepted
 
 
+BYPASS_PREFIX = "AM_CONTAINMENT_BYPASS"
+
+# --- credential masking for the audit record (issue #1637 review F4) -------
+# The shared audit sink (lib/hook_common.sh::hook_redact_secrets) is
+# line-oriented: its "Authorization: ..." rule consumes the rest of the
+# physical line and its flag/key=value rules capture up to the next space. On a
+# JSON line that would swallow the closing quote/brace and leave an
+# unparseable record. The same shapes are therefore masked HERE, on the raw
+# value before it is JSON-encoded, into sink-stable forms
+# ("authorization=***", "--token=***", "password=***"). The sink's second pass
+# is then a no-op for them (its key=value rule skips values starting with
+# "***"), while it still masks URL credentials, well-known token prefixes and
+# bare Bearer tokens on the finished line. The two masks target the same
+# credential shapes; tests/test_protected_paths.py pins the combined result on
+# the real hardening path.
+_REDACT_AUTHORIZATION_RE = re.compile(
+    r'(?i)\bauthorization\b\s*[:=]\s*(?:"[^"]*"|\S+)?(?:\s+(?:"[^"]*"|\S+))?'
+)
+_REDACT_KEY_RE = re.compile(
+    r'(?i)\b(token|api[_-]?key|apikey|secret|password|passwd|pwd|auth)\b'
+    r'(\s*[:=]\s*)("[^"]*"|\S+)?'
+)
+_REDACT_FLAG_RE = re.compile(
+    r'(?i)(--?(?:token|password|passwd|secret|api-key|apikey))'
+    r'(?![A-Za-z0-9=\-])(?:\s+("[^"]*"|\S+))?'
+)
+
+
+def redact_for_audit(text):
+    """Mask credential shapes into a form the line-oriented sink keeps intact."""
+    masked = _REDACT_AUTHORIZATION_RE.sub("authorization=***", text)
+    masked = _REDACT_KEY_RE.sub(r"\1\2***", masked)
+    masked = _REDACT_FLAG_RE.sub(r"\1=***", masked)
+    return masked
+
+
+# Identity transport for the audit record (issue #1637 security review F2).
+# The argv contract stays at five to nine positional values; the shell forwards
+# what its scope actually knows through the environment instead. An empty or
+# missing value becomes "unknown" -- the record never claims an identity the
+# hook did not have.
+AUDIT_ENV_TOOL = "AM_CONTAINMENT_AUDIT_TOOL"
+AUDIT_ENV_AGENT = "AM_CONTAINMENT_AUDIT_AGENT"
+AUDIT_ENV_SESSION = "AM_CONTAINMENT_AUDIT_SESSION"
+AUDIT_ENV_COMMAND = "AM_CONTAINMENT_AUDIT_COMMAND"
+
+
+def audit_identity(environ=None):
+    """Return the tool/agent/session (+command) fields of the audit record.
+
+    The shell sets ``AM_CONTAINMENT_AUDIT_*`` for the module process only, so
+    no global mutation happens. ``tool``, ``agent`` and ``session`` always
+    appear; ``command`` appears only when the hook had one (Bash), keeping the
+    record small for Write/Edit.
+    """
+    environ = os.environ if environ is None else environ
+
+    def value(name):
+        return environ.get(name) or ""
+
+    identity = {
+        "tool": value(AUDIT_ENV_TOOL) or "unknown",
+        "agent": value(AUDIT_ENV_AGENT) or "unknown",
+        "session": value(AUDIT_ENV_SESSION) or "unknown",
+    }
+    command = value(AUDIT_ENV_COMMAND)
+    if command:
+        identity["command"] = command
+    return identity
+
+
+def bypass_record(audit, verdict, environ=None):
+    """Return the audit record for one actual bypass as one JSON line.
+
+    ``json.dumps`` escapes every control character (newline, carriage return,
+    tab, ...) inside a value, so a write target that contains a newline plus a
+    forged ``AM_CONTAINMENT_BYPASS`` string can never become a second physical
+    line. Every free-form value is credential-masked first
+    (:func:`redact_for_audit`) so the line-oriented audit sink cannot eat the
+    JSON terminator. Field order is fixed for readable diffs.
+    """
+    identity = audit_identity(environ)
+    record = {
+        "override": audit.get("override", "unknown"),
+        "tool": identity["tool"],
+        "agent": identity["agent"],
+        "session": identity["session"],
+        "verdict": verdict,
+        "target": audit.get("target", ""),
+        "protected": audit.get("protected_root", ""),
+    }
+    if "command" in identity:
+        record["command"] = identity["command"]
+    return json.dumps(
+        {
+            key: redact_for_audit(value) if isinstance(value, str) else value
+            for key, value in record.items()
+        },
+        ensure_ascii=True,
+    )
+
+
+def override_active(allow_protected_write, environ=None):
+    """Return whether the protected-path override is genuinely enabled.
+
+    Issue #1637: BOTH conditions are required -- the explicit config opt-in
+    (``repo_containment.allow-protected-write``, forwarded by the caller) AND
+    ``AM_ALLOW_PROTECTED_WRITE=1`` in the hook environment. Neither alone
+    opens the gate.
+    """
+    environ = os.environ if environ is None else environ
+    return allow_protected_write is True and environ.get(
+        "AM_ALLOW_PROTECTED_WRITE"
+    ) == "1"
+
+
 def path_verdict(
-    root, workdir, sink_enabled, sink_path, raw, protected_paths=None, extra_roots=()
+    root,
+    workdir,
+    sink_enabled,
+    sink_path,
+    raw,
+    protected_paths=None,
+    extra_roots=(),
+    allow_protected_write=False,
+    audit=None,
 ):
     """Return ALLOW, BLOCK_SINK, BLOCK_PROTECTED or BLOCK for one target.
 
     *extra_roots* are already-accepted realpaths (see
     :func:`accepted_extra_roots`); they are consulted only after the
     protected-path and tmp-sink gates, so they never reopen either.
+    *allow_protected_write* is the resolved ``repo_containment.
+    allow-protected-write`` opt-in (issue #1637). When the override actually
+    fires, the matched protected root and target are written into *audit* (a
+    caller-owned dict) so the CLI can emit an audit record; the verdict itself
+    never widens the jail root or the tmp-sink rule.
     """
     if not raw:
         return "BLOCK"
@@ -256,10 +394,18 @@ def path_verdict(
 
     # The override deliberately bypasses only this protected-path gate.  Root
     # containment and the tmp-sink rule below remain unchanged.
-    if os.environ.get("AM_ALLOW_PROTECTED_WRITE") != "1":
-        for protected_root in protected_roots(root, protected_paths):
-            if within(protected_root, target):
+    bypass = override_active(allow_protected_write)
+    for protected_root in protected_roots(root, protected_paths):
+        if within(protected_root, target):
+            if not bypass:
                 return "BLOCK_PROTECTED"
+            if isinstance(audit, dict):
+                audit["override"] = "allow-protected-write"
+                audit["target"] = target
+                audit["protected_root"] = protected_root
+            # Only the first matching root matters; the remaining gates below
+            # still apply unchanged.
+            break
 
     # Issue #1591 finding 2: a symlink at the sink root (e.g. <root>/.tmp ->
     # outside) must never turn the sink gate into an escape from the root.
@@ -284,11 +430,17 @@ def main(argv: list[str], stdin: str) -> int:
     """Print ALLOW, BLOCK_SINK, BLOCK_PROTECTED or BLOCK for one write target.
 
     argv: root workdir sink_enabled sink_path target [protected_json
-    [scratchpad_dir extra_roots_json]] -- the last two (issue #1415) are
-    optional together; an empty scratchpad means "none / opted out".
+    [scratchpad_dir extra_roots_json [allow_protected_write]]] -- the last two
+    of the six-argument form (issue #1415) are optional together; an empty
+    scratchpad means "none / opted out". The ninth argument (issue #1637)
+    carries the resolved ``repo_containment.allow-protected-write`` opt-in
+    ("0"/"1"); the legacy 5/6/8-argument forms stay valid and never enable the
+    override. Every actual bypass adds one ``AM_CONTAINMENT_BYPASS <json>``
+    line after the verdict line so the shell audits it; the identity fields
+    come from ``AM_CONTAINMENT_AUDIT_*`` (see :func:`audit_identity`).
     """
     del stdin
-    if len(argv) not in (5, 6, 8):
+    if len(argv) not in (5, 6, 8, 9):
         return 1
     root = os.path.realpath(argv[0])
     workdir = os.path.realpath(argv[1])
@@ -297,23 +449,39 @@ def main(argv: list[str], stdin: str) -> int:
     raw = argv[4]
     protected_paths = None
     extra_roots = []
+    allow_protected_write = False
+    audit = {}
     try:
         if len(argv) >= 6:
             protected_paths = json.loads(argv[5])
             if protected_paths is not None and not isinstance(protected_paths, list):
                 return 1
-        if len(argv) == 8:
+        if len(argv) == 8 or len(argv) == 9:
             additional = json.loads(argv[7])
             if not isinstance(additional, list):
                 return 1
             extra_roots = accepted_extra_roots(argv[6], additional)
+        if len(argv) == 9:
+            # Anything but an exact "0"/"1" is a caller error: fail closed by
+            # emitting no verdict (the shell then blocks).
+            if argv[8] not in ("0", "1"):
+                return 1
+            allow_protected_write = argv[8] == "1"
         verdict = path_verdict(
             root, workdir, sink_enabled, sink_path, raw, protected_paths,
-            extra_roots,
+            extra_roots, allow_protected_write, audit,
         )
     except Exception:
         return 1
     print(verdict)
+    if audit:
+        # One machine-readable JSON object per actual bypass; the shell forwards
+        # it verbatim to hook_audit_log_append (best effort, never part of the
+        # verdict). The final verdict is part of the record: the protected gate
+        # can be bypassed while a later gate (e.g. a disabled tmp-sink) still
+        # blocks. json.dumps escapes control characters, so no value can turn
+        # into a second record (security review F1).
+        print("%s %s" % (BYPASS_PREFIX, bypass_record(audit, verdict)))
     return 0
 
 

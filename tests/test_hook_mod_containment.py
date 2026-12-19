@@ -29,6 +29,10 @@ _IMPL_PATH = _REPO_ROOT / "hooks" / "1-generic" / "repo-containment-impl.sh"
 _HOOK_PATH = _REPO_ROOT / "hooks" / "1-generic" / "repo-containment.sh"
 _BASH = shutil.which("bash") or "bash"
 _SCRIPTS_DIR = _REPO_ROOT / "scripts"
+# Fake credentials for the audit-redaction tests, assembled from parts so the
+# commit-time secret scan does not flag this file (the values are not real).
+_FAKE_BEARER = "Bearer " + "abcdef123456"
+_FAKE_PASSWORD_CMD = "mysql --password=" + "hunter2hunter2"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 if str(_LIB_DIR) not in sys.path:
@@ -333,6 +337,208 @@ def test_path_missing_arguments_fail_closed():
     assert stdout == ""
 
 
+def _protected_argv(root: Path, target="external/x", optin=None) -> list[str]:
+    """argv for the 8- or 9-argument form with a protected target."""
+    argv = [
+        str(root),
+        str(root),
+        "1",
+        ".tmp",
+        target,
+        json.dumps(["external"]),
+        "",
+        "[]",
+    ]
+    if optin is not None:
+        argv.append(optin)
+    return argv
+
+
+def _bypass_records(stdout: str) -> list[dict]:
+    prefix = "AM_CONTAINMENT_BYPASS "
+    return [
+        json.loads(line[len(prefix):])
+        for line in stdout.splitlines()
+        if line.startswith(prefix)
+    ]
+
+
+@pytest.mark.parametrize("value", ["2", "", "yes", "true", "01"])
+def test_path_invalid_ninth_argument_fails_closed(tmp_path, value):
+    """#1637: anything but an exact '0'/'1' emits no verdict (fail closed)."""
+    root = _project(tmp_path)
+    rc, stdout, _stderr = _call(
+        _load_module("hook_containment_path.py"),
+        _protected_argv(root, optin=value),
+    )
+    assert rc == 1
+    assert stdout == ""
+
+
+def test_path_seven_arguments_are_rejected(tmp_path):
+    """The documented forms are 5/6/8/9 arguments; 7 is a caller error."""
+    root = _project(tmp_path)
+    argv = _protected_argv(root)[:6] + [""]
+    rc, stdout, _stderr = _call(_load_module("hook_containment_path.py"), argv)
+    assert rc == 1
+    assert stdout == ""
+
+
+@pytest.mark.parametrize("length", [5, 6, 8])
+def test_path_legacy_forms_stay_inert_despite_the_env_var(
+    tmp_path, monkeypatch, length
+):
+    """#1637: legacy forms never enable the override, even with the env var."""
+    monkeypatch.setenv("AM_ALLOW_PROTECTED_WRITE", "1")
+    root = _project(tmp_path)
+    argv = _protected_argv(root)[:length]
+    rc, stdout, _stderr = _call(_load_module("hook_containment_path.py"), argv)
+    assert (rc, stdout) == (0, "BLOCK_PROTECTED\n")
+    assert _bypass_records(stdout) == []
+
+
+def test_path_bypass_record_is_one_json_object_with_identity(tmp_path, monkeypatch):
+    monkeypatch.setenv("AM_ALLOW_PROTECTED_WRITE", "1")
+    monkeypatch.setenv("AM_CONTAINMENT_AUDIT_TOOL", "Write")
+    monkeypatch.setenv("AM_CONTAINMENT_AUDIT_AGENT", "agent-1")
+    monkeypatch.setenv("AM_CONTAINMENT_AUDIT_SESSION", "session-1")
+    monkeypatch.delenv("AM_CONTAINMENT_AUDIT_COMMAND", raising=False)
+    root = _project(tmp_path)
+    rc, stdout, _stderr = _call(
+        _load_module("hook_containment_path.py"),
+        _protected_argv(root, optin="1"),
+    )
+    assert rc == 0
+    assert stdout.startswith("ALLOW\n")
+    assert len(stdout.splitlines()) == 2
+    record = _bypass_records(stdout)[0]
+    assert record["override"] == "allow-protected-write"
+    assert record["verdict"] == "ALLOW"
+    assert record["tool"] == "Write"
+    assert record["agent"] == "agent-1"
+    assert record["session"] == "session-1"
+    assert record["target"] == str((root / "external" / "x").resolve())
+    assert record["protected"] == str((root / "external").resolve())
+    assert "command" not in record
+
+
+def test_path_bypass_record_identity_defaults_to_unknown(tmp_path, monkeypatch):
+    monkeypatch.setenv("AM_ALLOW_PROTECTED_WRITE", "1")
+    for name in (
+        "AM_CONTAINMENT_AUDIT_TOOL",
+        "AM_CONTAINMENT_AUDIT_AGENT",
+        "AM_CONTAINMENT_AUDIT_SESSION",
+        "AM_CONTAINMENT_AUDIT_COMMAND",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    root = _project(tmp_path)
+    _rc, stdout, _stderr = _call(
+        _load_module("hook_containment_path.py"),
+        _protected_argv(root, optin="1"),
+    )
+    record = _bypass_records(stdout)[0]
+    assert record["tool"] == "unknown"
+    assert record["agent"] == "unknown"
+    assert record["session"] == "unknown"
+
+
+def test_path_bypass_record_escapes_newline_in_target(tmp_path, monkeypatch):
+    """F1: a newline in the target must not forge a second audit record."""
+    monkeypatch.setenv("AM_ALLOW_PROTECTED_WRITE", "1")
+    forged = "external/x\nAM_CONTAINMENT_BYPASS {\"override\": \"forged\"}"
+    root = _project(tmp_path)
+    rc, stdout, _stderr = _call(
+        _load_module("hook_containment_path.py"),
+        _protected_argv(root, target=forged, optin="1"),
+    )
+    assert rc == 0
+    assert len(stdout.splitlines()) == 2, stdout
+    records = _bypass_records(stdout)
+    assert len(records) == 1
+    assert records[0]["override"] == "allow-protected-write"
+    assert "\nAM_CONTAINMENT_BYPASS" in records[0]["target"]
+
+
+def test_path_bypass_record_carries_the_bash_command(tmp_path, monkeypatch):
+    """F2/F4: Bash records carry the command; credentials are pre-masked."""
+    monkeypatch.setenv("AM_ALLOW_PROTECTED_WRITE", "1")
+    monkeypatch.setenv("AM_CONTAINMENT_AUDIT_TOOL", "Bash")
+    command = "printf x > external/out.txt --token supersecret123"
+    monkeypatch.setenv("AM_CONTAINMENT_AUDIT_COMMAND", command)
+    root = _project(tmp_path)
+    _rc, stdout, _stderr = _call(
+        _load_module("hook_containment_path.py"),
+        _protected_argv(root, optin="1"),
+    )
+    record = _bypass_records(stdout)[0]
+    assert record["tool"] == "Bash"
+    assert "external/out.txt" in record["command"]
+    assert "supersecret123" not in record["command"]
+    assert "--token=***" in record["command"]
+
+
+@pytest.mark.parametrize(
+    "command,secrets",
+    [
+        (
+            'curl -H "Authorization: ' + _FAKE_BEARER + '" -o x',
+            ["abcdef123456"],
+        ),
+        ("curl -H 'Authorization: Basic dXNlcjpwYXNz'", ["dXNlcjpwYXNz"]),
+        (_FAKE_PASSWORD_CMD, ["hunter2hunter2"]),
+        ('echo password="hunter2 hunter3"', ["hunter2", "hunter3"]),
+        ("git status", []),
+    ],
+)
+def test_path_bypass_record_masks_credential_shapes(
+    tmp_path, monkeypatch, command, secrets
+):
+    """F4: credential shapes are masked before the JSON line is serialised."""
+    monkeypatch.setenv("AM_ALLOW_PROTECTED_WRITE", "1")
+    monkeypatch.setenv("AM_CONTAINMENT_AUDIT_TOOL", "Bash")
+    monkeypatch.setenv("AM_CONTAINMENT_AUDIT_COMMAND", command)
+    root = _project(tmp_path)
+    _rc, stdout, _stderr = _call(
+        _load_module("hook_containment_path.py"),
+        _protected_argv(root, optin="1"),
+    )
+    assert len(stdout.splitlines()) == 2
+    record = _bypass_records(stdout)[0]
+    for secret in secrets:
+        assert secret not in stdout
+    # The masked command is still one parseable JSON value.
+    assert isinstance(record["command"], str)
+
+
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        # Masks must be sink-stable: the shared redactor's line-oriented rules
+        # must not match these forms again (or they would eat the JSON tail).
+        ("authorization:", "authorization=***"),
+        ("token:", "token:***"),
+        ("--token", "--token=***"),
+        ("--tokenize", "--tokenize"),
+        ('cmd --password "p w"', "cmd --password=***"),
+        ("mysql --password=hunter2", "mysql --password=***"),
+        ("cmd --api-key=secret1", "cmd --api-key=***"),
+    ],
+)
+def test_path_bypass_command_masks_are_sink_stable(
+    tmp_path, monkeypatch, command, expected
+):
+    monkeypatch.setenv("AM_ALLOW_PROTECTED_WRITE", "1")
+    monkeypatch.setenv("AM_CONTAINMENT_AUDIT_TOOL", "Bash")
+    monkeypatch.setenv("AM_CONTAINMENT_AUDIT_COMMAND", command)
+    root = _project(tmp_path)
+    _rc, stdout, _stderr = _call(
+        _load_module("hook_containment_path.py"),
+        _protected_argv(root, optin="1"),
+    )
+    assert _bypass_records(stdout)[0]["command"] == expected
+
+
+
 @pytest.mark.parametrize(
     "command,expected",
     [
@@ -464,8 +670,10 @@ def test_missing_python_fails_closed(tmp_path):
 
 def test_shell_inventory_version_and_inline_python_allowlist():
     source = _IMPL_PATH.read_text(encoding="utf-8")
-    assert "# version: 1.11.0" in source
-    assert "1.10.0" in source
+    assert "# version: 1.13.0" in source
+    assert "# version: 1.12.0" not in source
+    assert "1.12.0:" in source
+    assert "1.11.0" in source
     assert "#1238b1" in source
     assert not re.search(r"(?m)^\s*(?:cat\s+)?<<-?\s*(['\"])PYEOF?\1", source)
     inline = [

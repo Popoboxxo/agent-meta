@@ -8,9 +8,11 @@ from ``AM_PROJECT_DIR``, never directly from a provider environment variable
 
 Issue #1275a: writes under ``external/``, ``.agent-meta/`` and every valid
 ``.gitmodules`` submodule path are denied.  ``AM_ALLOW_PROTECTED_WRITE=1``
-bypasses only that protected-path gate; it never widens the jail root.  Reads
-still defer.  This mirrors the deployed flat hook module and remains a
-convention boundary, not a security boundary.
+bypasses only that protected-path gate -- and since issue #1637 only together
+with the explicit ``repo_containment.allow-protected-write`` opt-in passed by
+the caller; it never widens the jail root.  Reads still defer.  This mirrors
+the deployed flat hook module and remains a convention boundary, not a
+security boundary.
 """
 from __future__ import annotations
 
@@ -98,11 +100,28 @@ def _protected_roots(root):
     return roots
 
 
-def check_containment(event: NormEvent) -> Optional[Decision]:
+def override_active(allow_protected_write: bool, environ=None) -> bool:
+    """Mirror ``hook_containment_path.override_active`` (issue #1637).
+
+    The protected-path override needs BOTH the explicit config opt-in and
+    ``AM_ALLOW_PROTECTED_WRITE=1``; neither alone opens the gate.
+    """
+    environ = os.environ if environ is None else environ
+    return allow_protected_write is True and environ.get(
+        "AM_ALLOW_PROTECTED_WRITE"
+    ) == "1"
+
+
+def check_containment(
+    event: NormEvent, allow_protected_write: bool = False
+) -> Optional[Decision]:
     """Return a verdict for a write event with a path, otherwise ``None``.
 
     ``None`` means this gate has no opinion and the dispatcher should move on;
     a missing project root is not deferral but a fail-closed deny.
+    *allow_protected_write* is the caller-resolved
+    ``repo_containment.allow-protected-write`` opt-in (issue #1637, default
+    off); the env override alone no longer bypasses the protected-path gate.
     """
     if event.tool_kind != "write" or not event.path:
         return None
@@ -124,11 +143,15 @@ def check_containment(event: NormEvent) -> Optional[Decision]:
     if not _within(root, target):
         return Decision.deny("containment.outside-root", audit)
 
-    if os.environ.get("AM_ALLOW_PROTECTED_WRITE") != "1":
-        parts = os.path.relpath(target, root).split(os.sep)
-        if parts and parts[0] == _META_SUBMODULE:
-            return Decision.deny("containment.meta-submodule", audit)
-        for protected_root in _protected_roots(root):
-            if _within(protected_root, target):
+    bypass = override_active(allow_protected_write)
+    parts = os.path.relpath(target, root).split(os.sep)
+    if parts and parts[0] == _META_SUBMODULE and not bypass:
+        return Decision.deny("containment.meta-submodule", audit)
+    for protected_root in _protected_roots(root):
+        if _within(protected_root, target):
+            if not bypass:
                 return Decision.deny("containment.protected-path", audit)
+            audit["override"] = "allow-protected-write"
+            audit["protected_root"] = protected_root
+            break
     return Decision.allow("containment.within-root", audit)

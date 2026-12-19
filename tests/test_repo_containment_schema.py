@@ -136,6 +136,22 @@ def test_provider_override_entry_additional_properties_rejected():
         )
 
 
+# --- allow-protected-write (issue #1637) -------------------------------
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_allow_protected_write_accepts_booleans(value):
+    jsonschema.validate(_base_config({"allow-protected-write": value}), _schema())
+
+
+@pytest.mark.parametrize("bogus", ["yes", "true", 1, 0, None, ["x"]])
+def test_non_boolean_allow_protected_write_rejected(bogus):
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            _base_config({"allow-protected-write": bogus}), _schema()
+        )
+
+
 # --- cleanup enum ------------------------------------------------------
 
 
@@ -160,6 +176,8 @@ def test_cleanup_enum_rejects_everything_else(cleanup):
 def test_schema_defaults_match_spec():
     rc = _rc_schema()
     assert rc["properties"]["enabled"]["default"] is True
+    # Issue #1637: the protected-path override is opt-in, default off.
+    assert rc["properties"]["allow-protected-write"]["default"] is False
     sink = rc["properties"]["tmp-sink"]["properties"]
     assert sink["enabled"]["default"] is True
     assert sink["path"]["default"] == ".tmp"
@@ -275,11 +293,15 @@ def _project(tmp_path: Path, config: dict, gitmodules: str | None = None) -> Pat
     root = tmp_path / "project"
     meta = root / ".meta-config"
     meta.mkdir(parents=True)
-    (meta / "project.yaml").write_text(
-        "repo_containment:\n"
-        "  protected_paths: " + json.dumps(config["protected_paths"]) + "\n",
-        encoding="utf-8",
-    )
+    document = "repo_containment:\n"
+    if "allow-protected-write" in config:
+        document += (
+            "  allow-protected-write: "
+            + json.dumps(config["allow-protected-write"])
+            + "\n"
+        )
+    document += "  protected_paths: " + json.dumps(config["protected_paths"]) + "\n"
+    (meta / "project.yaml").write_text(document, encoding="utf-8")
     if gitmodules is not None:
         (root / ".gitmodules").write_text(gitmodules, encoding="utf-8")
     return root
@@ -503,10 +525,71 @@ def test_hook_routes_custom_and_gitmodules_paths_with_quotes(tmp_path):
         assert "protected path" in result.stderr
     allowed = _run_write_hook(root, "docs/file")
     assert allowed.returncode == 0, allowed.stderr
+    # Issue #1637: the env override alone is inert; it needs the opt-in.
     env = _clean_hook_env()
     env["AM_ALLOW_PROTECTED_WRITE"] = "1"
-    override = _run_write_hook(root, "vendor/file", env)
+    blocked = _run_write_hook(root, "vendor/file", env)
+    assert blocked.returncode == 2, blocked.stderr
+    assert "AM_ALLOW_PROTECTED_WRITE" not in blocked.stderr
+
+    opted_in = _project(
+        tmp_path / "optin",
+        {"protected_paths": ["vendor"], "allow-protected-write": True},
+    )
+    override = _run_write_hook(opted_in, "vendor/file", env)
     assert override.returncode == 0, override.stderr
+    audit = opted_in / ".claude" / "hooks" / ".guard-audit.log"
+    assert "decision=bypass" in audit.read_text(encoding="utf-8")
+
+
+def test_hook_config_emits_allow_protected_write_opt_in(tmp_path, monkeypatch):
+    monkeypatch.delenv("ARTIFACT_SCRATCH_DIR", raising=False)
+    module = _load_hook_module("hook_containment_config.py")
+
+    default_root = _project(tmp_path / "default", {"protected_paths": ["vendor"]})
+    rc, stdout, stderr = _call_hook_module(
+        module,
+        [str(default_root / ".meta-config" / "project.yaml"), "",
+         "--include-protected-paths"],
+    )
+    assert rc == 0, stderr
+    assert _hook_values(stdout)["ALLOW_PROTECTED_WRITE"] == "0"
+
+    opted_root = _project(
+        tmp_path / "optin",
+        {"protected_paths": ["vendor"], "allow-protected-write": True},
+    )
+    rc, stdout, stderr = _call_hook_module(
+        module,
+        [str(opted_root / ".meta-config" / "project.yaml"), "",
+         "--include-protected-paths"],
+    )
+    assert rc == 0, stderr
+    assert _hook_values(stdout)["ALLOW_PROTECTED_WRITE"] == "1"
+
+    # The two-argument reader contract stays byte-identical (no new line).
+    rc, stdout, stderr = _call_hook_module(
+        module, [str(opted_root / ".meta-config" / "project.yaml"), ""]
+    )
+    assert rc == 0, stderr
+    assert "ALLOW_PROTECTED_WRITE" not in stdout
+
+
+@pytest.mark.parametrize("bogus", ["true", 1, ["x"]])
+def test_hook_config_non_boolean_opt_in_fails_closed(tmp_path, monkeypatch, bogus):
+    monkeypatch.delenv("ARTIFACT_SCRATCH_DIR", raising=False)
+    root = _project(
+        tmp_path, {"protected_paths": ["vendor"], "allow-protected-write": bogus}
+    )
+    module = _load_hook_module("hook_containment_config.py")
+    rc, stdout, stderr = _call_hook_module(
+        module,
+        [str(root / ".meta-config" / "project.yaml"), "",
+         "--include-protected-paths"],
+    )
+    assert rc == 0
+    assert "allow-protected-write must be true/false" in stderr
+    assert _hook_values(stdout)["ALLOW_PROTECTED_WRITE"] == "0"
 
 
 def test_repo_containment_sources_parse_as_python39():
