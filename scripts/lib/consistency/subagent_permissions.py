@@ -71,7 +71,13 @@ def check_subagent_permission_support(
             "Use one of: strict, warn, off (quote the value in YAML).",
         ))
 
-    caps = load_provider_capabilities(agent_meta_root)
+    try:
+        caps = load_provider_capabilities(agent_meta_root)
+    except (OSError, UnicodeDecodeError, ValueError):
+        # The loader is documented fail-soft ({} on a missing/malformed file);
+        # a registry that raises instead must not escape this WARNING-only
+        # check (#1593). Same fallback as the documented default.
+        caps = {}
     try:
         active_providers = resolve_providers(config, provider_config)
     except ValueError:

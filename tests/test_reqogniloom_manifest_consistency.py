@@ -255,6 +255,46 @@ def test_project_tool_override_counts_as_a_domain_declaration(tmp_path):
     assert findings == []
 
 
+def test_role_key_case_and_underscore_variants_share_one_lookup(tmp_path):
+    """#1593/B5: role keys are canonicalized at every lookup.
+
+    ``role-defaults.yaml`` spells the role ``Code_Reviewer`` while the project
+    overrides use ``code-reviewer``; before the normalization the override was
+    silently dropped and a spurious ``mcp.role-domains-missing`` ERROR was
+    reported for the same role.
+    """
+    root = _write_root(
+        tmp_path,
+        plugins={SERVER: _plugin({"blocked_tools": [], "allowed_tools": []})},
+        roles={"Code_Reviewer": {"mcp-servers": [SERVER]}},
+        manifest_tools=_TOOLS,
+    )
+
+    findings = check_mcp_tool_domains(
+        root, {"mcp-role-tool-overrides": {"code-reviewer": {SERVER: ["alpha"]}}}
+    )
+
+    assert findings == []
+
+
+def test_server_override_matches_a_role_key_with_another_spelling(tmp_path):
+    """#1593/B5: the ``mcp-role-overrides`` lookup normalizes the same way."""
+    root = _write_root(
+        tmp_path,
+        plugins={SERVER: _plugin({"blocked_tools": [], "allowed_tools": []})},
+        roles={"planner": {"mcp-servers": [], "mcp-tool-domains": {SERVER: ["alpha"]}}},
+        manifest_tools=_TOOLS,
+    )
+
+    findings = check_mcp_tool_domains(
+        root, {"mcp-role-overrides": {"Planner": [SERVER]}}
+    )
+
+    grouped = _checks(findings)
+    assert CHECK_ROLE_DOMAINS_MISSING not in grouped
+    assert findings == []
+
+
 def test_findings_never_echo_a_secret(tmp_path):
     root = _write_root(
         tmp_path,

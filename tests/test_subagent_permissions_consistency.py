@@ -65,6 +65,32 @@ def test_off_has_no_findings():
     assert check_subagent_permission_support(_REPO_ROOT, _REPO_ROOT, config, _PROVIDER_CONFIG) == []
 
 
+def test_registry_load_failure_stays_fail_soft(monkeypatch):
+    """#1593/B3: the capability-registry load sits inside the fail-soft path.
+
+    A loader that raises must not escape this WARNING-only check; the result
+    is identical to the loader's documented default ({} on a missing file).
+    """
+    from lib.consistency import subagent_permissions as module
+
+    config = {"ai-providers": ["Continue"], "subagent_permissions": {"mode": "strict"}}
+    monkeypatch.setattr(module, "load_provider_capabilities", lambda _root: {})
+    with_empty_registry = check_subagent_permission_support(
+        _REPO_ROOT, _REPO_ROOT, config, _PROVIDER_CONFIG
+    )
+
+    def _boom(_root):
+        raise OSError("provider-capabilities.yaml unreadable")
+
+    monkeypatch.setattr(module, "load_provider_capabilities", _boom)
+    with_raising_loader = check_subagent_permission_support(
+        _REPO_ROOT, _REPO_ROOT, config, _PROVIDER_CONFIG
+    )
+
+    assert with_raising_loader == with_empty_registry
+    assert "subagent-permissions.no-dispatch-surface" in _checks(with_raising_loader)
+
+
 def test_templates_current_repo_are_clean():
     assert check_subagent_permission_templates(_REPO_ROOT) == []
 

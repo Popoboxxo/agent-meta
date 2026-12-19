@@ -63,26 +63,49 @@ def _as_list(value: object) -> list[str]:
     return [str(item) for item in value]
 
 
+def _normalize_role_key(role: object) -> str:
+    """Canonical role key for every role lookup in this module (#1593).
+
+    ``role-defaults.yaml`` and the project override maps are hand-written
+    config: ``Planner``/``planner`` and ``code_reviewer``/``code-reviewer``
+    name the same role. An unnormalized lookup silently drops the override and
+    then reports a spurious ``mcp.role-domains-missing`` ERROR.
+    """
+    return str(role).strip().lower().replace("_", "-")
+
+
 def _tool_overrides(project_config: dict) -> dict:
     """``mcp-role-tool-overrides`` as a mapping (malformed value -> ``{}``)."""
     overrides = project_config.get("mcp-role-tool-overrides")
     return overrides if isinstance(overrides, dict) else {}
 
 
+def _tool_overrides_by_role(project_config: dict) -> dict:
+    """``mcp-role-tool-overrides`` keyed by canonical role key."""
+    return {
+        _normalize_role_key(role): servers
+        for role, servers in _tool_overrides(project_config).items()
+    }
+
+
 def _role_servers(roles: dict, project_config: dict) -> dict[str, list[str]]:
     """Effective ``mcp-servers`` per role (project override > role default)."""
-    overrides = project_config.get("mcp-role-overrides")
-    overrides = overrides if isinstance(overrides, dict) else {}
+    raw_overrides = project_config.get("mcp-role-overrides")
+    raw_overrides = raw_overrides if isinstance(raw_overrides, dict) else {}
+    overrides = {
+        _normalize_role_key(role): servers
+        for role, servers in raw_overrides.items()
+    }
     effective: dict[str, list[str]] = {}
     for role, cfg in roles.items():
-        role = str(role)
+        key = _normalize_role_key(role)
         cfg = cfg if isinstance(cfg, dict) else {}
-        if role in overrides:
-            effective[role] = _as_list(overrides[role])
+        if key in overrides:
+            effective[key] = _as_list(overrides[key])
         else:
-            effective[role] = _as_list(cfg.get("mcp-servers"))
+            effective[key] = _as_list(cfg.get("mcp-servers"))
     for role, servers in overrides.items():
-        effective.setdefault(str(role), _as_list(servers))
+        effective.setdefault(role, _as_list(servers))
     return effective
 
 
@@ -95,7 +118,9 @@ def _role_domains(role: str, cfg: dict, project_config: dict) -> dict[str, list[
         role_domains_cfg if isinstance(role_domains_cfg, dict) else {}
     ).items():
         declared[str(server)] = _as_list(value)
-    project_overrides = _tool_overrides(project_config).get(role)
+    project_overrides = _tool_overrides_by_role(project_config).get(
+        _normalize_role_key(role)
+    )
     if isinstance(project_overrides, dict):
         for server, value in project_overrides.items():
             declared[str(server)] = _as_list(value)
@@ -142,6 +167,7 @@ def check_mcp_tool_domains(
         registry = {}
     roles_cfg = load_roles_config(agent_meta_root).get("roles", {}) or {}
     roles = roles_cfg if isinstance(roles_cfg, dict) else {}
+    roles_by_key = {_normalize_role_key(role): cfg for role, cfg in roles.items()}
     declared_by_server, domain_owner = _all_domain_declarations(roles, project_config)
 
     # IC-8 ``mcp.legacy-tool-keys`` — the key rename has no silent precedence,
@@ -232,8 +258,8 @@ def check_mcp_tool_domains(
 
     # IC-8 ``mcp.role-domains-missing`` — no silent full-server fallback.
     for role, servers in sorted(_role_servers(roles, project_config).items()):
-        cfg = roles.get(role) if isinstance(roles, dict) else {}
-        declared = _role_domains(role, cfg or {}, project_config)
+        # ``_role_servers`` keys are canonical; resolve the role block the same way.
+        declared = _role_domains(role, roles_by_key.get(role) or {}, project_config)
         for server in servers:
             if server in declared:
                 continue
