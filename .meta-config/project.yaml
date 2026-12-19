@@ -23,12 +23,12 @@ ai-providers:
 - Opencode
 - Gemini
 dod-preset: rapid-prototyping
-# The framework releases itself only after the full scenario catalog passed.
-# CI enforces the same gate on tag pushes (.github/workflows/release-gate.yml).
+# The full scenario catalog is enforced on tag pushes by CI
+# (.github/workflows/release-gate.yml). Locally the built-in `scenario-suite`
+# release gate keeps its header default (`enabled_by_default: false`); opt in
+# for a deliberate local release run via
+# `release-gates: { scenario-suite: { enabled: true } }`.
 # Volle Suite nur direkt vor einem PR oder in CI; waehrend der Implementierung nur betroffene Testdateien + sync.py --validate.
-release-gates:
-  scenario-suite:
-    enabled: true
 rules-preset: lazy
 systems-engineering:
   enabled: false
