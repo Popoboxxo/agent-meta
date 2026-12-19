@@ -1712,6 +1712,28 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``step_digests`` (``29c171f2..`` -> ``b4a75299..``); ``slimming-golden`` and
   ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is NOT extended.
 
+- PR #1624 (branch ``fix/1593-1594-decisions``, containment hardening, 2026-12-19):
+  ``hooks/1-generic/lib/hook_containment_config.py`` and
+  ``hooks/1-generic/lib/hook_containment_path.py`` changed without a rebaseline,
+  so exactly **4 of 1274 hashes moved; 0 added/removed** -- the two
+  ``Claude/.claude/hooks/lib`` renders and their two ``Gemini/.agents/hooks``
+  counterparts: ``hook_containment_config.py`` (``08590ef9..`` ->
+  ``5ff3e236..``) and ``hook_containment_path.py`` (``96c274a6..`` ->
+  ``e0944c11..``). Both libs render identically for Claude and Gemini (they
+  carry no ``{{AGENT_META_PROVIDER}}``), hence one digest pair, not two. No
+  template, rule, agent, command, ``AGENTS.md``, ``context-hashes.json`` or
+  ``generated-file-hashes.json`` key changed. The manifest was rebaselined with
+  ``scripts/rebaseline.py`` (``--steps ac01,digests`` with ``--expect-key
+  '*hooks/lib/hook_containment_config.py'`` / ``...hook_containment_path.py``);
+  the step writes only the changed keys, the diff gate verified exactly those
+  four keys, and every new digest was additionally recomputed per entry from the
+  deployed render bytes with the harness's own ``_hash_file`` (4/4 identical).
+  Because ``hashes.json`` is the only ``ac01-baseline`` file, its AC-T4 digest in
+  ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree
+  (``_FIXTURE_TREES['ac01-baseline']``: ``b4a75299..`` -> ``78d95175..``);
+  ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
+  NOT extended. Re-pin records intended output, not a test fix.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
