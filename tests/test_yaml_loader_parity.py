@@ -502,7 +502,14 @@ def test_g2_context_budget_anchor_list_fail_soft(tmp_path, monkeypatch):
     anchors.write_text("k:\n  - a\n  - b\n", encoding="utf-8")
     assert cb._load_anchor_list("k") == ["a", "b"]
     assert len(calls) == 1
+    # Issue #1594: a malformed anchors document is NOT swallowed any more -- the
+    # parse error propagates instead of degrading to "no exemptions" silently.
     anchors.write_text(_BAD_YAML, encoding="utf-8")
+    with pytest.raises(yaml.YAMLError):
+        cb._load_anchor_list("k")
+    assert len(calls) == 2
+    # A missing file stays fail-soft (no exemptions, no exception).
+    anchors.unlink()
     assert cb._load_anchor_list("k") == []
     assert len(calls) == 2
 
