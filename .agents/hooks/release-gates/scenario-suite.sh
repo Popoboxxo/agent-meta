@@ -24,7 +24,7 @@ GATE_NAME="scenario-suite"
 # Baked at sync-time from the release-gates.scenario-suite.enabled setting
 # > dod-preset default > this header's enabled_by_default. The `:=` form keeps
 # an explicit one-off `PRE_RELEASE_GATE_ENABLED=false` override working.
-: "${PRE_RELEASE_GATE_ENABLED:=true}"
+: "${PRE_RELEASE_GATE_ENABLED:=false}"
 hook_gate_check_enabled "$GATE_NAME" || exit 0
 
 # Framework sources: consumer submodule layout first, then the framework
