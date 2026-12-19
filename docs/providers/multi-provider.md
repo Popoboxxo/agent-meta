@@ -210,11 +210,23 @@ Konvention im Repo, nicht dieses Harness-Gate.
 - `AGENTS.md` — Kontext-Datei (managed block, bei jedem sync aktualisiert); geteilt mit Opencode
 - `.gemini/settings.json` — Skeleton (einmalig angelegt); MCP wird bei jedem sync eingetragen
 - `.gemini/commands/*.toml` — Slash-Commands (aus `commands/` transformiert, `.md` → `.toml`)
-- `.agents/hooks/*.sh` — gespiegelte Hook-Skripte (committed; Registrierung via `.agents/hooks.json`, siehe Hooks-Hinweis)
+- `.agents/hooks/*.sh` — **generierte** Hook-Spiegel aus `hooks/1-generic/` (committed; nie direkt editieren — Registrierung via `.agents/hooks.json`, siehe Hooks-Hinweis)
 - `.gemini/rules/*.md` — Rules (Gemini CLI besitzt ein natives Rules-Verzeichnis, `has_rules: true`)
 - `.gemini/skills/<rule>/SKILL.md` — Lazy-Rules im Default-Profil. Mit `surface-profile: antigravity`
   wandert das Ziel auf **`.agents/skills`** (Discovery-Overlay) und wird damit mit Codex geteilt —
   siehe [Geteiltes Skills-Verzeichnis](#geteiltes-skills-verzeichnis-agentsskills)
+
+> **Hooks-Spiegel — kanonisch vs. generiert:** `hooks/1-generic/` (plus `0-external/`,
+> `2-platform/`) ist die **einzige kanonische Quelle**. `.agents/hooks/` — wie jedes andere
+> Provider-Hook-Verzeichnis — ist **generierter Output** von `sync.py` für den
+> Gemini/Antigravity-Vertrag und wird **nie direkt editiert**; eine Änderung dort geht beim
+> nächsten Sync verloren. Der Ordner bleibt bewusst **committed** (kein Gitignore-Eintrag):
+> der Provider-Vertrag soll ohne lokalen Sync-Lauf lesbar sein — das macht ihn nicht zur
+> Quelle. Drift wird geprüft, nicht per Auge: `scripts/lib/consistency/hook_drift.py`
+> (`hooks.stale-deployed-version`, `hooks.enabled-but-missing-file`,
+> `hooks.enabled-but-not-registered`), `python3 scripts/sync.py --check` und die generierten
+> Datei-Hashes (`.meta-config/generated-file-hashes.json`). Die Quelle trägt
+> `# version:`/`# changelog:`, damit die Versions-Drift der Kopie sichtbar wird.
 
 > **Hooks (issue #674 Phase 3.1):** agent-meta spiegelt Hooks für Gemini über
 > `hook_protocol: antigravity-hooks-json` — den **verifizierten Antigravity-Vertrag**

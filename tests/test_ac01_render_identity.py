@@ -1765,6 +1765,25 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
   NOT extended. Re-pin records intended output, not a test fix.
 
+- Branch ``docs/hooks-mirror-unknown-read`` (hooks-mirror docs + unknown-tool
+  decision, 2026-12-19): ``hooks/1-generic/lib/hook_common.sh`` changed
+  **comment-only** (1.17.1: the unknown-tool -> ``read`` classification of
+  ``hook_norm_event`` is documented and pinned as a deliberate fail-open; no
+  behavior change), so exactly **2 of 1274 hashes moved; 0 added/removed** --
+  ``Claude/.claude/hooks/lib/hook_common.sh`` and
+  ``Gemini/.agents/hooks/lib/hook_common.sh`` (both ``aff1b2b3..`` ->
+  ``da83bdcf..``; the lib renders identically for both providers). No template,
+  rule, agent, command, ``AGENTS.md`` or ``context-hashes.json`` key changed;
+  ``.meta-config/generated-file-hashes.json`` moves the same two hook keys.
+  Rebaselined with ``scripts/rebaseline.py`` (``--steps ac01,digests`` plus
+  ``--expect-key '*hooks/lib/hook_common.sh'``, because the source change was
+  still uncommitted when the gate derived its stems); gate/idempotency/verify
+  ok. Because ``hashes.json`` is the only ``ac01-baseline`` file, its AC-T4
+  digest in ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree
+  (``_FIXTURE_TREES['ac01-baseline']``: ``b47cf665..`` -> ``ac4c4730..``);
+  ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
+  NOT extended. Re-pin records intended output, not a test fix.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

@@ -51,6 +51,17 @@ Skript prüft Bedingung → exit 0 (allow) oder exit 2 (block)
 - **Stale-Tracking** via `.claude/hooks/.agent-meta-managed` — veraltete Skripte werden gelöscht
 - **Projekt-eigene Hooks** (nicht in `.agent-meta-managed`) werden nie angefasst
 
+**Kanonische Quelle vs. generierter Spiegel:** `hooks/1-generic/` (plus `0-external/`,
+`2-platform/`) ist die einzige Quelle. Jedes Provider-Hook-Verzeichnis — `.claude/hooks/`,
+`.gemini/hooks/`, `.agents/hooks/` — ist generierter Output und wird **nie direkt editiert**.
+Das gilt auch für `.agents/hooks/` (Gemini-CLI/Antigravity-Vertrag, siehe
+[multi-provider](../../providers/multi-provider.md)): der Ordner ist committed, damit der
+Provider-Vertrag ohne lokalen Sync-Lauf lesbar ist — committed, nicht handgepflegt. Statt am
+Spiegel zu schrauben: Quelle ändern (inkl. `# version:`/`# changelog:`), `python3 scripts/sync.py`,
+generierte Kopie und Hash mitcommitten. Drift melden
+`scripts/lib/consistency/hook_drift.py`, `python3 scripts/sync.py --check` und die Hashes in
+`.meta-config/generated-file-hashes.json`.
+
 ---
 
 ## Hook-Skript-Format
