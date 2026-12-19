@@ -1,6 +1,6 @@
 #!/bin/bash
 # hook: action-pin-validation
-# version: 1.1.1
+# version: 1.1.2
 # event: Manual
 # description: Pre-release gate — validates that every pinned GitHub Action ref (tag or full SHA) in .github/workflows/*.yml still exists upstream
 # enabled_by_default: false
@@ -9,7 +9,7 @@
 # Run standalone (`bash release-gates/action-pin-validation.sh`) or via the
 # release-gates/ dispatcher (pre-release-check.sh). Exit 0 = pass or
 # self-skip (disabled, or prerequisites missing). Exit non-zero = fail,
-# blocks the release.
+# blocks the release. A missing/broken shared hook lib fails closed (exit 1).
 
 set -uo pipefail
 
@@ -17,7 +17,13 @@ PROJECT_ROOT="${PROJECT_ROOT:-$PWD}"
 cd "$PROJECT_ROOT" || exit 1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../lib/hook_common.sh" 2>/dev/null || exit 0
+HOOK_LIB_DIR="$SCRIPT_DIR/../lib"
+# Fail closed (issue #1594 B11): a missing/broken shared lib is a broken
+# deployment, not a reason to pass a release gate silently.
+if ! source "$HOOK_LIB_DIR/hook_common.sh" 2>/dev/null; then
+  echo "[FAIL] action-pin-validation: shared hook lib not found or unreadable at $HOOK_LIB_DIR/hook_common.sh — release blocked (fail-closed)"
+  exit 1
+fi
 
 GATE_NAME="action-pin-validation"
 

@@ -179,7 +179,9 @@ def parse_git(rest: List[str]):
             j += 1
             continue
         if t in GLOBAL_OPTS_WITH_VALUE:
-            j += 2
+            # A truncated option list (`git --git-dir` with no value) must not
+            # step past the end: consume the pair only when both halves exist.
+            j += 2 if j + 1 < n else 1
             continue
         if t.startswith("-"):
             j += 1

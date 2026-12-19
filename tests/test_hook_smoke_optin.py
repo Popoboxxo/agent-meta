@@ -156,3 +156,27 @@ def test_action_pin_validation_fails_on_a_missing_upstream_ref(tmp_path):
     assert result.returncode == 1, result.stdout + result.stderr
     assert "[FAIL] action-pin-validation: acme/gone@v9" in result.stdout
     assert "acme/good" not in result.stdout
+
+
+def test_action_pin_validation_fails_closed_without_hook_lib(tmp_path):
+    """A missing/renamed shared hook lib must block the release (issue #1594).
+
+    The gate used to `source … || exit 0`, so a broken deployment reported
+    success — the one outcome a release gate must never produce.
+    """
+    gate_dir = tmp_path / "hooks" / "release-gates"
+    gate_dir.mkdir(parents=True)
+    gate = gate_dir / "action-pin-validation.sh"
+    shutil.copy(_HOOKS / "release-gates" / "action-pin-validation.sh", gate)
+    lib_dir = tmp_path / "hooks" / "lib"
+    shutil.copytree(_HOOKS / "lib", lib_dir)
+    (lib_dir / "hook_common.sh").rename(lib_dir / "hook_common.sh.renamed")
+    root = tmp_path / "project"
+    root.mkdir()
+    env = _env(PRE_RELEASE_GATE_ENABLED="true", PROJECT_ROOT=str(root))
+
+    result = _run(gate, root, env=env)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "[FAIL] action-pin-validation: shared hook lib" in result.stdout
+    assert "fail-closed" in result.stdout

@@ -244,6 +244,17 @@ class TestGitGate:
         assert git_gate.classify_git("").category == "none"
         assert git_gate.classify_git(None).category == "none"
 
+    def test_parse_git_bounds_truncated_options(self):
+        """Issue #1594 (B9): a global option without its value must not step
+        past the end of the argument list."""
+        assert git_gate.parse_git(["--option"]) == (None, [], [])
+        for option in sorted(git_gate.GLOBAL_OPTS_WITH_VALUE):
+            assert git_gate.parse_git([option]) == (None, [], []), option
+        # A complete pair still consumes its value and exposes the subcommand.
+        assert git_gate.parse_git(
+            ["--git-dir", "/tmp/repo", "status"]
+        ) == ("status", [], [])
+
 
 # ---------------------------------------------------------------------------
 # decide(NormEvent) -> Decision dispatcher

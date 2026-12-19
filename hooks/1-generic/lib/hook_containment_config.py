@@ -174,7 +174,13 @@ def path_error(path):
     return None
 
 
-def resolved_scratch_path(project_path, config_file):
+# The label below is the real source variable (the caller passes the resolved
+# repo_containment.tmp-sink.path); the tuple label and every fallback warning
+# read from this one placeholder so they cannot drift apart (issue #1594).
+_TMP_SINK_SOURCE = "repo_containment.tmp-sink.path"
+
+
+def resolved_scratch_path(tmp_sink_path, config_file):
     """Resolve the single scratch source without widening the jail.
 
     Precedence: ARTIFACT_SCRATCH_DIR env -> classes[scratch].path in the
@@ -182,7 +188,8 @@ def resolved_scratch_path(project_path, config_file):
     Every candidate is checked with the SAME unchanged path_error() above; an
     unsafe value is ignored with a warning and the next source is tried. A
     missing or broken data file falls back to the legacy key (fail closed) --
-    it never opens the prison. project_path is already validated/canonical.
+    it never opens the prison. tmp_sink_path is the already
+    validated/canonical repo_containment.tmp-sink.path from the caller.
     """
     sources = []
     env_path = os.environ.get("ARTIFACT_SCRATCH_DIR")
@@ -213,7 +220,7 @@ def resolved_scratch_path(project_path, config_file):
                 print(
                     "REPO_CONTAINMENT: warning: " + data_file
                     + " has no artifact-locations.classes.scratch.path; falling back"
-                    + " to repo_containment.tmp-sink.path (fail-closed).",
+                    + " to " + _TMP_SINK_SOURCE + " (fail-closed).",
                     file=sys.stderr,
                 )
         except (OSError, ValueError) as exc:
@@ -222,18 +229,18 @@ def resolved_scratch_path(project_path, config_file):
             print(
                 "REPO_CONTAINMENT: warning: could not read " + data_file
                 + " (" + type(exc).__name__ + "); falling back to"
-                + " repo_containment.tmp-sink.path (fail-closed).",
+                + " " + _TMP_SINK_SOURCE + " (fail-closed).",
                 file=sys.stderr,
             )
     else:
         print(
             "REPO_CONTAINMENT: warning: " + data_file
-            + " not found; falling back to repo_containment.tmp-sink.path"
+            + " not found; falling back to " + _TMP_SINK_SOURCE
             + " for the scratch sink (fail-closed).",
             file=sys.stderr,
         )
 
-    sources.append(("repo_containment.tmp-sink.path", project_path))
+    sources.append((_TMP_SINK_SOURCE, tmp_sink_path))
     for label, candidate in sources:
         if path_error(candidate) is None:
             return canonical_path(candidate)
