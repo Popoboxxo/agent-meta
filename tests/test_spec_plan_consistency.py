@@ -409,6 +409,89 @@ def test_classify_spec_suffix_is_spec():
     assert _classify("2026-11-09-x-spike.md") == "spike"
 
 
+# ---------------------------------------------------------------------------
+# B24 -- the template gate has no unreachable branch
+# ---------------------------------------------------------------------------
+
+def test_template_gate_accepts_design_and_spec_names():
+    """The gate still accepts every name ``_classify`` can turn into a role."""
+    from lib.consistency.spec_plan import _matches_template
+
+    for name in (
+        "2026-11-09-x-spec.md",
+        "2026-11-09-x-design.md",
+        "2026-11-09-x-plan.md",
+        "x-spike.md",
+    ):
+        assert _matches_template(name)
+    assert not _matches_template("x-plan.md")
+
+
+def test_template_gate_does_not_repeat_the_subsumed_patterns():
+    """B24: ``_DATED_RE`` subsumes ``-design``/``-spec``; listing them is dead."""
+    import lib.consistency.spec_plan as spec_plan_mod
+
+    source = Path(spec_plan_mod.__file__).read_text(encoding="utf-8")
+    gate = source.split("def _matches_template", 1)[1].split("\ndef ", 1)[0]
+    body = gate.rsplit('"""', 1)[-1]  # the docstring may name the patterns
+
+    assert "_DESIGN_RE" not in body
+    assert "_SPEC_RE" not in body
+    # The surviving gate is spike-or-dated, which covers both suffixes.
+    assert "_DATED_RE" in body
+    assert "_SPIKE_RE" in body
+
+
+# ---------------------------------------------------------------------------
+# B19 -- an unreadable artifact is not an empty document
+# ---------------------------------------------------------------------------
+
+def test_unreadable_artifact_warns_instead_of_reading_it_as_empty(tmp_path, monkeypatch):
+    _write(tmp_path, _GOOD_SPEC, _plan("- [x] Task 1\n"))
+    spec_path = tmp_path / "docs" / "specs" / "2026-09-13-demo-design.md"
+    original = Path.read_text
+
+    def _read_text(self, *args, **kwargs):
+        if self == spec_path:
+            raise PermissionError(13, "Permission denied", str(self))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", _read_text)
+
+    findings = check_spec_plan_workflow(
+        tmp_path,
+        {**_ENABLED, "dod": {"spec-plan-required": True}},
+        agent_meta_root=REPO_ROOT,
+    )
+
+    # Exactly one WARNING for the unreadable file -- no fabricated
+    # missing-section/placeholder/approval findings for it.
+    assert [finding.check for finding in findings] == ["spec_plan_unreadable"]
+    finding = findings[0]
+    assert finding.severity is Severity.WARNING
+    assert finding.file == "docs/specs/2026-09-13-demo-design.md"
+    assert "cannot be read" in finding.message
+    assert finding.suggestion
+
+
+def test_empty_artifact_is_still_evaluated(tmp_path):
+    """Contrast case: a readable empty spec keeps its content findings (B19)."""
+    _write(tmp_path, "", _plan("- [x] Task 1\n"))
+
+    findings = check_spec_plan_workflow(
+        tmp_path,
+        {**_ENABLED, "dod": {"spec-plan-required": True}},
+        agent_meta_root=REPO_ROOT,
+    )
+
+    assert not any(finding.check == "spec_plan_unreadable" for finding in findings)
+    assert any(
+        finding.check == "spec_plan_required_sections"
+        and finding.file == "docs/specs/2026-09-13-demo-design.md"
+        for finding in findings
+    )
+
+
 def test_spec_suffix_file_is_not_blamed_for_missing_spec_field(tmp_path):
     (tmp_path / "docs" / "specs").mkdir(parents=True)
     (tmp_path / "docs" / "plans").mkdir(parents=True)

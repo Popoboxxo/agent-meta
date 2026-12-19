@@ -196,6 +196,9 @@ def check_spec_plan_workflow(
     Checks: required sections (incl. ``pipeline_stages``), no-placeholder,
     spec↔plan↔task↔test traceability, approval markers, ledger checkbox
     format, and the plan dependency graph (``FanoutPlan``/``validate_plan``).
+    An unreadable artifact is reported once (``spec_plan_unreadable``,
+    WARNING) and excluded from every content check instead of being evaluated
+    as an empty document (B19).
 
     Effective activation via the Plan-Modus bundle aspect
     ``consistency-noop`` (``resolve_spec_plan_bundle(...)``); when it resolves
@@ -224,13 +227,17 @@ def check_spec_plan_workflow(
 
     findings: list[Finding] = []
     artifacts = _collect_artifacts(project_root, block, changed_files, findings)
-    texts = {path: _read(path) for path, _role in artifacts}
+    texts = _load_texts(project_root, artifacts, findings)
+    # An unreadable artifact is reported once and then excluded: evaluating it
+    # as an empty document would fabricate missing-section/placeholder findings
+    # for a file nobody could read (B19).
+    readable = [(path, role) for path, role in artifacts if path in texts]
 
-    specs = [path for path, role in artifacts if role == "spec"]
-    plans = [path for path, role in artifacts if role == "plan"]
+    specs = [path for path, role in readable if role == "spec"]
+    plans = [path for path, role in readable if role == "plan"]
 
-    _check_required_sections(project_root, artifacts, texts, required, findings)
-    _check_placeholders(project_root, artifacts, texts, findings)
+    _check_required_sections(project_root, readable, texts, required, findings)
+    _check_placeholders(project_root, readable, texts, findings)
     _check_traceability(
         project_root, specs, plans, texts, task_test_traceability, findings,
     )
@@ -447,9 +454,14 @@ def _glob(directory: Path, include: list[str]) -> list[Path]:
 
 
 def _matches_template(name: str) -> bool:
-    return bool(
-        _SPIKE_RE.match(name) or _DESIGN_RE.match(name) or _DATED_RE.match(name)
-    )
+    """True when *name* is a dated workflow artifact or a spike document.
+
+    ``_DATED_RE`` subsumes ``_DESIGN_RE``/``_SPEC_RE`` on purpose (every
+    ``-design.md``/``-spec.md`` name is dated), so listing them here again was
+    an unreachable branch (B24). The role decision stays in :func:`_classify`,
+    which is where ``_SPEC_RE``/``_DESIGN_RE`` are actually evaluated.
+    """
+    return bool(_SPIKE_RE.match(name) or _DATED_RE.match(name))
 
 
 def _classify(name: str) -> str:
@@ -460,11 +472,48 @@ def _classify(name: str) -> str:
     return "plan"
 
 
-def _read(path: Path) -> str:
+def _read_optional(path: Path) -> str | None:
+    """Text of *path*, or ``None`` when it cannot be read.
+
+    Used where "unreadable" must not collapse into "empty" (B19): an unreadable
+    referenced spec must not be reported as "not APPROVED", and an unreadable
+    artifact must not be evaluated as an empty document.
+    """
     try:
         return path.read_text(encoding="utf-8")
     except OSError:
-        return ""
+        return None
+
+
+def _load_texts(
+    project_root: Path,
+    artifacts: list[tuple[Path, str]],
+    findings: list[Finding],
+) -> dict[Path, str]:
+    """Read every artifact once; an unreadable one is a WARNING (B19).
+
+    A file that cannot be read is *not* an empty document: returning ``""``
+    would make the section/placeholder checks report fabricated findings. The
+    caller excludes unreadable artifacts from every content check.
+    """
+    texts: dict[Path, str] = {}
+    for path, _role in artifacts:
+        try:
+            texts[path] = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            findings.append(
+                Finding(
+                    Severity.WARNING,
+                    "spec_plan_unreadable",
+                    _rel(project_root, path),
+                    "artifact cannot be read "
+                    f"({type(exc).__name__}) -- content checks were skipped "
+                    "instead of evaluating it as an empty document",
+                    suggestion="make the artifact readable (permissions, "
+                               "encoding) so the spec/plan checks can evaluate it",
+                )
+            )
+    return texts
 
 
 def _rel(project_root: Path, path: Path) -> str:
@@ -610,7 +659,9 @@ def _test_mapping_haystack(
             candidate = project_root / rel_file
             if "test" not in candidate.name.lower() or not candidate.exists():
                 continue
-            names.extend(re.findall(r"(?m)^\s*def\s+(test_\w+)", _read(candidate)))
+            names.extend(re.findall(
+                r"(?m)^\s*def\s+(test_\w+)", _read_optional(candidate) or "",
+            ))
     names.extend(line for line in text.splitlines() if "test" in line.lower())
     return "\n".join(names)
 
@@ -637,7 +688,10 @@ def _check_approval_markers(
         spec_path = project_root / ref
         if not ref or not spec_path.exists():
             continue
-        if not _APPROVED_RE.search(_read(spec_path)):
+        spec_text = _read_optional(spec_path)
+        if spec_text is None:
+            continue  # unreadable: never reported as "not APPROVED" (B19)
+        if not _APPROVED_RE.search(spec_text):
             findings.append(
                 Finding(
                     Severity.ERROR,
