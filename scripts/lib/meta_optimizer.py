@@ -101,7 +101,8 @@ __all__ = [
     "CandidateKind", "Scope", "Mark", "Candidate", "FanOutEntry",
     "OptimizerProposal", "ProofReport", "ApplyReport", "L0_COMPARISON_FILES",
     "CONTENT_LOSS_THRESHOLD_BYTES", "OPTIMIZER_SUBDIR", "SEMANTIC_KINDS",
-    "RegistryError", "credential_paths", "refill_keys", "collect_candidates",
+    "RegistryError", "OverlayError", "credential_paths", "refill_keys",
+    "collect_candidates",
     "sentinel_wrapped_names", "fan_out_counts", "prove",
     "comparison_file_digests", "advance_l0", "run_optimize_config",
     "apply_config_patch", "apply_summary", "local_overlay_sha256",
@@ -343,6 +344,17 @@ class RegistryError(RuntimeError):
     code = "meta-optimizer.credential-registry-invalid"
 
 
+class OverlayError(RuntimeError):
+    """The local config overlay exists but cannot be used (#1593 S4).
+
+    Treating an unparseable overlay as "no overlay" would silently disable the
+    overlay-shadow filter: candidates whose config path the overlay replaces or
+    deletes would be proposed again, and the applier would stop rejecting them.
+    """
+
+    code = "meta-optimizer.overlay-invalid"
+
+
 def _load_registry(agent_meta_root: Path) -> dict:
     """Load the runtime-config-reader registry or raise :class:`RegistryError`."""
     path = Path(agent_meta_root) / _REGISTRY_RELPATH
@@ -408,8 +420,13 @@ def credential_paths(config: Mapping, agent_meta_root: Path,
     for raw in creds.get("name_patterns") or []:
         try:
             patterns.append(re.compile(str(raw), re.IGNORECASE))
-        except re.error:  # pragma: no cover - registry is validated elsewhere
-            continue
+        except re.error as exc:
+            # Fail closed (#1593 S5): skipping an invalid pattern would silently
+            # remove a credential class from the IC-24/AC-89 exclusion, so the
+            # value could end up in a candidate, a hint or a FanOutEntry.
+            raise RegistryError(
+                "invalid credential name pattern {!r}: {}".format(raw, exc)
+            ) from exc
     keys = [str(entry.get("key")) for entry in (creds.get("keys") or [])
             if isinstance(entry, Mapping) and entry.get("key")]
     scan_values = str(creds.get("value_scan") or "") == "secrets"
@@ -1510,15 +1527,31 @@ def local_overlay_sha256(config_path: Path) -> Optional[str]:
 
 
 def _load_overlay_mapping(config_path: Path) -> Optional[Mapping]:
-    """Parse the local overlay (if any) for shadow detection; None when absent."""
+    """Parse the local overlay (if any) for shadow detection.
+
+    ``None`` means "no overlay" (no ``<config>.local``, or a JSON base). An
+    overlay that exists but cannot be parsed raises :class:`OverlayError`
+    (#1593 S4): falling back to ``None`` would silently disable the
+    overlay-shadow filter. An empty overlay parses to ``None`` (a no-op merge)
+    and keeps the historical behavior.
+    """
     overlay_path = local_overlay_path(Path(config_path))
     if overlay_path is None or not overlay_path.exists():
         return None
     try:
         data = yaml_safe_load(overlay_path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
+    except (OSError, yaml.YAMLError) as exc:
+        raise OverlayError(
+            "cannot parse local overlay {}: {}".format(overlay_path, exc)
+        ) from exc
+    if data is None:
         return None
-    return data if isinstance(data, Mapping) else None
+    if not isinstance(data, Mapping):
+        raise OverlayError(
+            "local overlay {} is not a mapping (got {})".format(
+                overlay_path, type(data).__name__)
+        )
+    return data
 
 
 def comparison_file_digests(before_render: Path, after_render: Path,
@@ -1628,6 +1661,21 @@ def _run_id() -> str:
     return "{}-{}".format(datetime.now().strftime("%Y%m%d-%H%M%S"), os.getpid())
 
 
+def _restrict_owner_only_dir(path: Path) -> None:
+    """Best-effort chmod of a scratch directory to ``0700`` (#1593 S6).
+
+    Mirrors :func:`lib.permissions.restrict_owner_only` (no-op on Windows and
+    on a failed chmod): the render scratch holds an unredacted config copy, so
+    it must not be traversable by other users under a typical ``022`` umask.
+    """
+    if os.name == "nt":
+        return
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
+
+
 def _render_into(agent_meta_root: Path, config_text: str, work_dir: Path,
                  paths: TmpPaths) -> None:
     """Render *config_text* into *work_dir* via the regular sync codepath.
@@ -1637,11 +1685,16 @@ def _render_into(agent_meta_root: Path, config_text: str, work_dir: Path,
     sync subprocesses, so the framework's own temp writes never reach the system
     temp directory. This module therefore never sets a temp variable itself.
     """
-    work_dir.mkdir(parents=True, exist_ok=True)
+    work_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # #1593 S6: the scratch holds an unredacted copy of project.yaml. Create
+    # the directory owner-only (0700) and restrict the config to 0600 so a
+    # group/world-readable umask cannot expose it while the render runs.
+    _restrict_owner_only_dir(work_dir)
     config_dir = work_dir / ".meta-config"
     config_dir.mkdir(exist_ok=True)
     config_path = config_dir / "project.yaml"
     config_path.write_text(config_text, encoding="utf-8")
+    restrict_owner_only(config_path)
     env = tmp_env(paths)
     sync_script = Path(agent_meta_root) / "scripts" / "sync.py"
     subprocess.run(["git", "init", "-q"], cwd=str(work_dir), check=False,
@@ -1779,13 +1832,15 @@ def run_optimize_config(*, project_root: Path, agent_meta_root: Path, config_pat
             USAGE_CODE, config_path, exc), file=sys.stderr)
         return 2
     # #832: bind the proposal to the local overlay as well (hash + shadow set).
-    local_overlay = _load_overlay_mapping(config_path) if local else None
     overlay_hash = local_overlay_sha256(config_path) if local else None
 
     proposal: Optional[OptimizerProposal] = None
     digests: tuple = ()
     report: Optional[ProofReport] = None
     try:
+        # #1593 S4: an unparseable overlay raises OverlayError (handled below)
+        # instead of silently disabling the overlay-shadow filter.
+        local_overlay = _load_overlay_mapping(config_path) if local else None
         if candidates is None:
             proposal = collect_candidates(
                 project_root, agent_meta_root, config, config_text, active,
@@ -1805,6 +1860,9 @@ def run_optimize_config(*, project_root: Path, agent_meta_root: Path, config_pat
 
         report = prove(proof_before, proof_after, config_text, after_text, "L0")
         digests = comparison_file_digests(proof_before, proof_after)
+    except OverlayError as exc:
+        print("error: {}: {}".format(exc.code, exc), file=sys.stderr)
+        return 2
     except RegistryError as exc:
         print("error: {}: {}".format(exc.code, exc), file=sys.stderr)
         return 2
@@ -2224,7 +2282,17 @@ def apply_config_patch(project_root: Path, agent_meta_root: Path, proposal_path:
                            agent_meta_version=running_version,
                            generator_options=generator_options,
                            errors=("local overlay changed since the proposal was written",))
-    local_overlay = _load_overlay_mapping(config_path) if local else None
+    try:
+        local_overlay = _load_overlay_mapping(config_path) if local else None
+    except OverlayError as exc:
+        # #1593 S4: never apply against a half-understood overlay -- the shadow
+        # rejection below would otherwise be skipped silently.
+        return ApplyReport(dry_run=dry_run, exit_code=2, code=exc.code,
+                           project_yaml_sha256_before=before_hash,
+                           project_yaml_sha256_after=before_hash,
+                           agent_meta_version=running_version,
+                           generator_options=generator_options,
+                           errors=(str(exc),))
 
     # AC-90: cheap preview binding checks first, so a mismatching preview never
     # costs a recomputation.

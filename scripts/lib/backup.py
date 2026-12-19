@@ -845,6 +845,56 @@ def restore_backup(
     return result
 
 
+def _resolve_delete_target(
+    project_root: Path,
+    backup_dir: Path,
+    archive_name: object,
+) -> Path:
+    """Resolve *archive_name* to a deletable path strictly inside *backup_dir*.
+
+    ``archive_name`` reaches this function from the CLI and the Admin-UI, i.e.
+    from outside the module. The pre-#1593 fallback accepted any existing path
+    (``Path(archive_name)``), so ``--delete-backup /etc/passwd`` (or any
+    relative path that happened to exist) deleted an arbitrary file. Both the
+    primary lookup and the legacy fallback are now validated: absolute paths,
+    drive-qualified paths and anything whose ``resolve()`` (symlinks included)
+    leaves the backup root are rejected with :class:`BackupPathError`.
+    """
+    if not isinstance(archive_name, str) or not archive_name.strip():
+        raise BackupPathError("empty archive name")
+    if "\x00" in archive_name:
+        raise BackupPathError(f"archive name contains NUL: {archive_name!r}")
+    normalized = archive_name.replace("\\", "/")
+    if normalized.startswith("/"):
+        raise BackupPathError(f"absolute path not allowed: {archive_name!r}")
+    if len(normalized) >= 2 and normalized[1] == ":" and normalized[0].isalpha():
+        raise BackupPathError(f"drive-qualified path not allowed: {archive_name!r}")
+
+    root_resolved = backup_dir.resolve()
+    candidates = [backup_dir / normalized]
+    if not (candidates[0].exists() or candidates[0].is_symlink()):
+        # Legacy fallback: a project-root-relative path (e.g.
+        # ".backup/agent-meta/<name>.zip") is still accepted, but only when it
+        # stays inside the backup root.
+        candidates.append(Path(project_root) / normalized)
+
+    for candidate in candidates:
+        # Containment is checked on the *resolved* path (symlinks included), so
+        # a link escaping the backup root is rejected. The unresolved candidate
+        # is returned: unlinking never follows the final symlink, so a link
+        # inside the root is removed as a link, not as its target.
+        resolved = candidate.resolve()
+        try:
+            resolved.relative_to(root_resolved)
+        except ValueError:
+            raise BackupPathError(
+                f"archive outside backup directory: {archive_name!r}"
+            ) from None
+        if candidate.exists() or candidate.is_symlink():
+            return candidate
+    raise BackupPathError(f"archive not found: {archive_name!r}")
+
+
 def delete_backup(
     project_root: Path,
     archive_name: str,
@@ -853,6 +903,9 @@ def delete_backup(
     dry_run: bool = False,
 ) -> dict:
     """Delete a specific backup archive.
+
+    Only archives inside the configured backup directory can be deleted; a
+    name that resolves outside it is rejected (#1593 S2).
 
     Args:
         project_root: Project root directory.
@@ -868,11 +921,10 @@ def delete_backup(
     backup_dir_name = bc["dir"]
     backup_dir = project_root / backup_dir_name
 
-    archive_path = backup_dir / archive_name
-    if not archive_path.exists():
-        archive_path = Path(archive_name)
-        if not archive_path.exists():
-            return {"success": False, "error": f"archive not found: {archive_name}"}
+    try:
+        archive_path = _resolve_delete_target(project_root, backup_dir, archive_name)
+    except BackupPathError as exc:
+        return {"success": False, "error": str(exc)}
 
     if dry_run:
         log.note("backup", f"DRY-RUN: would delete '{_relative_path(archive_path, project_root)}'")

@@ -278,6 +278,10 @@ class TmpSinkCleanupOutcome:
             outcome is returned — ``"manual"`` never yields an outcome).
         removed: top-level entry names that were deleted (or, in dry-run,
             would be deleted).
+        skipped: top-level entry names that cannot be removed by
+            :func:`_remove_entry` (FIFO, socket, device node). Reported by
+            both passes so dry-run never advertises a deletion the real run
+            refuses; never contains an entry that was deleted.
         performed: True only when deletions actually happened; always False
             in dry-run.
         dry_run: whether this was a report-only pass.
@@ -286,6 +290,7 @@ class TmpSinkCleanupOutcome:
     sink_path: Path
     cleanup: str
     removed: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
     performed: bool = False
     dry_run: bool = False
 
@@ -1067,11 +1072,30 @@ def work_dir_env(work_dir: Path, base: Optional[dict] = None) -> dict:
     return env
 
 
+def _is_removable(path: Path) -> bool:
+    """Return whether :func:`_remove_entry` can delete this entry.
+
+    ``False`` for entry types the helper does not handle (FIFO, socket,
+    device node). Both the dry-run report and the real deletion consult this
+    predicate, so ``--dry-run`` never advertises a deletion the real run
+    refuses (#1594 review F2).
+    """
+    return path.is_symlink() or path.is_file() or path.is_dir()
+
+
 def _remove_entry(path: Path) -> None:
-    """Delete one filesystem entry (file, symlink or directory tree)."""
+    """Delete one filesystem entry (file, symlink or directory tree).
+
+    Raises ``OSError`` for an entry type this helper does not handle (FIFO,
+    socket, device node). Silently skipping it would let
+    :func:`cleanup_tmp_sink` report an entry as removed that is still on disk
+    (#1594 U7).
+    """
+    if not _is_removable(path):
+        raise OSError(f"unsupported tmp-sink entry: {path}")
     if path.is_symlink() or path.is_file():
         path.unlink()
-    elif path.is_dir():
+    else:
         shutil.rmtree(path)
 
 
@@ -1089,23 +1113,38 @@ def cleanup_tmp_sink(
 
     Only the explicit opt-in ``"on-sync"`` produces an outcome and empties the
     directory **contents**; the directory itself is never removed. ``dry_run``
-    reports the entries that would be deleted without deleting them.
+    reports the entries that would be deleted without deleting them. An entry
+    the helper cannot remove (FIFO, socket, device node) is listed in
+    ``skipped`` in a dry run and never in ``removed``: dry-run must not
+    advertise a deletion the real run refuses, and the real run raises
+    ``OSError`` from :func:`_remove_entry` instead of pretending success.
     """
     sink_dir = _resolve_sink_dir(project_root, effective)
     if sink_dir is None or effective.cleanup != "on-sync":
         return None
 
     removed: list[str] = []
+    skipped: list[str] = []
     if sink_dir.is_dir():
         for child in sorted(sink_dir.iterdir(), key=lambda p: p.name):
-            removed.append(child.name)
+            # #1594 U7 + review F2: one predicate decides for both passes.
+            # The real run delegates the type check to _remove_entry (which
+            # raises for an unsupported entry and never records it); the
+            # dry-run consults the same predicate and reports "skipped"
+            # instead of advertising a deletion the real run refuses. An
+            # entry is recorded only after its removal succeeded.
             if not dry_run:
                 _remove_entry(child)
+            elif not _is_removable(child):
+                skipped.append(child.name)
+                continue
+            removed.append(child.name)
 
     return TmpSinkCleanupOutcome(
         sink_path=sink_dir,
         cleanup=effective.cleanup,
         removed=removed,
+        skipped=skipped,
         performed=bool(removed) and not dry_run,
         dry_run=dry_run,
     )

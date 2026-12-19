@@ -37,6 +37,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import yaml
+
 from lib.agent_sync import sync_agents_for_provider
 from lib.artifact_scaffold import scaffold_artifact_dirs
 from lib.auto_commit import (
@@ -304,7 +306,15 @@ def _sync_stage_tmp_sink(
 ) -> None:
     """Stage 2b: provision the repo-containment tmp sink (spec §5.1–5.4).
 
-    Never exits. Order is significant: an explicit ``cleanup: on-sync`` runs
+    Exits with code 2 (via :func:`sys.exit` after a ``log.error``) when a
+    tmp-sink filesystem operation fails, e.g. an entry ``cleanup: on-sync``
+    cannot remove (FIFO, socket, device node). Continuing would leave the run
+    with scratch state its policy promised to have removed, so this stage
+    fails closed instead of raising an uncaught traceback. A ``--dry-run``
+    never exits: it reports such entries as *cannot remove* without claiming
+    they would be deleted.
+
+    Order is significant: an explicit ``cleanup: on-sync`` runs
     BEFORE provisioning, so the self-ignoring fallback file is always
     (re)created after the destructive pruning. The sink directory itself is
     never removed and the default ``cleanup: manual`` never deletes anything.
@@ -327,32 +337,47 @@ def _sync_stage_tmp_sink(
         log.skip("repo-containment", "tmp-sink disabled — no scratch sink provisioned")
         return
 
-    cleanup = cleanup_tmp_sink(root, effective, dry_run=dry_run)
-    if cleanup is not None:
-        rel = _rel_display(cleanup.sink_path, root)
-        verb = "would remove" if dry_run else "removed"
-        log.warning(
-            "repo-containment: cleanup 'on-sync' is DESTRUCTIVE — "
-            f"{verb} {len(cleanup.removed)} top-level entr(ies) from {rel}"
-        )
+    try:
+        cleanup = cleanup_tmp_sink(root, effective, dry_run=dry_run)
+        if cleanup is not None:
+            rel = _rel_display(cleanup.sink_path, root)
+            if cleanup.skipped:
+                # F2: dry-run must not stay silent about entries the real run
+                # will refuse to delete -- it tells the operator what would
+                # abort the next real sync.
+                verb = "cannot remove" if dry_run else "failed to remove"
+                log.warning(
+                    "repo-containment: cleanup 'on-sync' "
+                    f"{verb} {len(cleanup.skipped)} unsupported entr(ies) "
+                    f"in {rel} ({', '.join(cleanup.skipped)})"
+                )
+            verb = "would remove" if dry_run else "removed"
+            log.warning(
+                "repo-containment: cleanup 'on-sync' is DESTRUCTIVE — "
+                f"{verb} {len(cleanup.removed)} top-level entr(ies) from {rel}"
+            )
 
-    sink_dir = ensure_tmp_sink(root, effective, dry_run=dry_run)
-    if sink_dir is not None:
-        rel = _rel_display(sink_dir, root) + "/"
-        if dry_run:
-            log.note("repo-containment", f"DRY-RUN: would provision tmp-sink {rel}")
-        else:
-            log.action("MKDIR", rel, "repo-containment tmp-sink")
+        sink_dir = ensure_tmp_sink(root, effective, dry_run=dry_run)
+        if sink_dir is not None:
+            rel = _rel_display(sink_dir, root) + "/"
+            if dry_run:
+                log.note("repo-containment", f"DRY-RUN: would provision tmp-sink {rel}")
+            else:
+                log.action("MKDIR", rel, "repo-containment tmp-sink")
 
-    gitignore = ensure_tmp_sink_gitignore(root, effective, dry_run=dry_run)
-    if gitignore.path is not None:
-        rel = _rel_display(gitignore.path, root)
-        if not gitignore.changed:
-            log.note_unchanged(rel)
-        elif dry_run:
-            log.note("repo-containment", f"DRY-RUN: would write self-ignoring {rel}")
-        else:
-            log.action("WRITE", rel, "self-ignoring tmp-sink fallback")
+        gitignore = ensure_tmp_sink_gitignore(root, effective, dry_run=dry_run)
+        if gitignore.path is not None:
+            rel = _rel_display(gitignore.path, root)
+            if not gitignore.changed:
+                log.note_unchanged(rel)
+            elif dry_run:
+                log.note("repo-containment", f"DRY-RUN: would write self-ignoring {rel}")
+            else:
+                log.action("WRITE", rel, "self-ignoring tmp-sink fallback")
+    except OSError as exc:
+        # F1: fail closed with a clean error instead of an uncaught traceback.
+        log.error("repo-containment", f"tmp-sink setup failed: {exc}")
+        sys.exit(2)
 
 
 def _context_auto_generate(config: dict) -> bool:
@@ -488,9 +513,28 @@ def verify_migrated_artifact(path: Path) -> bool:
             return True
         try:
             yaml_safe_load(re.sub(r"^---\n?|\n?---\s*$", "", block))
-        except Exception:
+        except (yaml.YAMLError, OSError, UnicodeDecodeError, ValueError):
+            # #1593 S13: only an unparseable document is a failed verification.
+            # An unexpected error (e.g. a missing PyYAML -> SyncError) must
+            # surface instead of being reported as "artifact invalid", which
+            # would silently keep the old path alive for the wrong reason.
             return False
     return True
+
+
+def _write_generated_file(path: Path, content: str) -> None:
+    """Write one generated (non-managed) file atomically (#1593 S11).
+
+    A plain ``Path.write_text()`` truncates the target in place, so a crash or
+    kill during the sync leaves a half-written artifact behind that the next
+    ``--check`` reports as drift. :func:`lib.io.write_atomic` uses a temp file
+    in the same directory plus ``os.replace``, preserving the mode of an
+    existing file (e.g. an executable hook) and cleaning the temp file up on
+    failure.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(path, content)
 
 
 def resolve_discovery_paths(provider_cfg: dict) -> dict:
@@ -1804,8 +1848,7 @@ def _sync_stage_per_provider(
 
                 record_pending(detail_path, detail_doc)
             else:
-                detail_path.parent.mkdir(parents=True, exist_ok=True)
-                detail_path.write_text(detail_doc, encoding="utf-8")
+                _write_generated_file(detail_path, detail_doc)
             log.note("routing-detail", f"wrote {detail_rel}")
 
         sync_agents_for_provider(agent_meta_root, project_root, config, provider_variables,
