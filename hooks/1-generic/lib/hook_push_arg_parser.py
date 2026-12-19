@@ -2,10 +2,17 @@
 """Git-push argument walking for shared hook classifiers.
 
 Issue #1238a: importable logic plus a byte-identical source emitter.
-This module is stdlib-only.
+This module is stdlib-only apart from the flat sibling
+``hook_emit_fragment``, which is deployed next to it and is stdlib-only
+as well.
 """
 import sys
-from pathlib import Path
+
+# The fragment reader is a flat sibling in the same deployed lib/ directory.
+# No __pycache__ in a target project's hooks/lib (#1594).
+sys.dont_write_bytecode = True
+
+from hook_emit_fragment import emitted_source
 
 # agent-meta:emit-start
 def walk_push_args(args, opts_with_value):
@@ -46,21 +53,10 @@ def walk_push_args(args, opts_with_value):
 # agent-meta:emit-end
 
 
-_EMIT_START = "# agent-meta:emit-start\n"
-_EMIT_END = "# agent-meta:emit-end\n"
-
-
-def _emitted_source() -> str:
-    source = Path(__file__).read_text(encoding="utf-8")
-    start = source.index(_EMIT_START) + len(_EMIT_START)
-    end = source.index(_EMIT_END, start)
-    return source[start:end]
-
-
 def main(argv: list[str], stdin: str) -> int:
     """Emit the source fragment consumed by composite hook calls."""
     del argv, stdin
-    sys.stdout.write(_emitted_source())
+    sys.stdout.write(emitted_source(__file__))
     return 0
 
 
