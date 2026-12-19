@@ -198,6 +198,12 @@ def test_admin_ui_mdToHtml_escapes_before_markdown_lite():
 
 def test_live_dashboard_escapes_agent_status_and_timeline_icon():
     html = LIVE_DASHBOARD.read_text(encoding="utf-8")
-    # Sample of server/agent-derived innerHTML sinks in the dashboard.
-    assert "esc(status)" in html
+    # #1593/#1594 (security decision 2): the agent card is built from DOM nodes,
+    # so the server-provided status never reaches markup. It is allow-listed and
+    # written with textContent instead of being interpolated into innerHTML.
+    assert "normalizeStatus(info.status)" in html
+    assert "esc(status)" not in html
+    assert "card.innerHTML" not in html
+    # Timeline rows still build markup, so their server data stays escaped.
     assert "esc(t.icon)" in html
+    assert "esc(t.msg)" in html

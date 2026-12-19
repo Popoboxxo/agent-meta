@@ -3,8 +3,11 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ow1NkZzEdOMFWjI6rRwz1nsg/H1Op90GEHpGi1ANeuU=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>🤖 agent-meta — Agenten-Visualisierung</title>
-    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js"
+            integrity="sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP"
+            crossorigin="anonymous"></script>
     <style>
         :root {
             --bg: #0f0f23;
@@ -204,7 +207,7 @@ graph TD
                 <span><strong>Model:</strong> <span>Claude: claude-sonnet-4-6</span><br><span>Opencode: opencode-go/qwen3.6-plus</span></span>
                 <span><strong>Memory:</strong> -</span>
             </div>
-            <div class="children"><strong>Delegiert an:</strong> <a href="#agent-meta-scout" onclick="scrollToAgent('agent-meta-scout')">agent-meta-scout</a>, <a href="#developer" onclick="scrollToAgent('developer')">developer</a>, <a href="#git" onclick="scrollToAgent('git')">git</a></div>
+            <div class="children"><strong>Delegiert an:</strong> <a href="#agent-meta-scout" data-agent-target="agent-meta-scout">agent-meta-scout</a>, <a href="#developer" data-agent-target="developer">developer</a>, <a href="#git" data-agent-target="git">git</a></div>
         </div>
         
         <div class="agent-card tier-optional" id="agent-meta-scout">
@@ -330,7 +333,7 @@ graph TD
                 <span><strong>Model:</strong> <span>Claude: claude-opus-4-7</span><br><span>Opencode: opencode-go/deepseek-v4-pro</span></span>
                 <span><strong>Memory:</strong> -</span>
             </div>
-            <div class="children"><strong>Delegiert an:</strong> <a href="#tester" onclick="scrollToAgent('tester')">tester</a>, <a href="#git" onclick="scrollToAgent('git')">git</a></div>
+            <div class="children"><strong>Delegiert an:</strong> <a href="#tester" data-agent-target="tester">tester</a>, <a href="#git" data-agent-target="git">git</a></div>
         </div>
         
         <div class="agent-card tier-optional" id="devops-engineer">
@@ -414,7 +417,7 @@ graph TD
                 <span><strong>Model:</strong> inherited</span>
                 <span><strong>Memory:</strong> -</span>
             </div>
-            <div class="children"><strong>Delegiert an:</strong> <a href="#requirements" onclick="scrollToAgent('requirements')">requirements</a>, <a href="#validator" onclick="scrollToAgent('validator')">validator</a>, <a href="#developer" onclick="scrollToAgent('developer')">developer</a>, <a href="#tester" onclick="scrollToAgent('tester')">tester</a>, <a href="#git" onclick="scrollToAgent('git')">git</a></div>
+            <div class="children"><strong>Delegiert an:</strong> <a href="#requirements" data-agent-target="requirements">requirements</a>, <a href="#validator" data-agent-target="validator">validator</a>, <a href="#developer" data-agent-target="developer">developer</a>, <a href="#tester" data-agent-target="tester">tester</a>, <a href="#git" data-agent-target="git">git</a></div>
         </div>
         
         <div class="agent-card tier-required" id="feedback">
@@ -498,7 +501,7 @@ graph TD
                 <span><strong>Model:</strong> <span>Claude: claude-sonnet-4-6</span><br><span>Opencode: opencode-go/qwen3.6-plus</span></span>
                 <span><strong>Memory:</strong> -</span>
             </div>
-            <div class="children"><strong>Delegiert an:</strong> <a href="#feedback" onclick="scrollToAgent('feedback')">feedback</a>, <a href="#developer" onclick="scrollToAgent('developer')">developer</a>, <a href="#security-auditor" onclick="scrollToAgent('security-auditor')">security-auditor</a></div>
+            <div class="children"><strong>Delegiert an:</strong> <a href="#feedback" data-agent-target="feedback">feedback</a>, <a href="#developer" data-agent-target="developer">developer</a>, <a href="#security-auditor" data-agent-target="security-auditor">security-auditor</a></div>
         </div>
         
         <div class="agent-card tier-optional" id="meta-feedback">
@@ -554,7 +557,7 @@ graph TD
                 <span><strong>Model:</strong> <span>Claude: claude-sonnet-4-6</span><br><span>Opencode: opencode-go/qwen3.6-plus</span></span>
                 <span><strong>Memory:</strong> -</span>
             </div>
-            <div class="children"><strong>Delegiert an:</strong> <a href="#developer" onclick="scrollToAgent('developer')">developer</a>, <a href="#feature" onclick="scrollToAgent('feature')">feature</a>, <a href="#git" onclick="scrollToAgent('git')">git</a>, <a href="#documenter" onclick="scrollToAgent('documenter')">documenter</a>, <a href="#ideation" onclick="scrollToAgent('ideation')">ideation</a>, <a href="#release" onclick="scrollToAgent('release')">release</a>, <a href="#security-auditor" onclick="scrollToAgent('security-auditor')">security-auditor</a>, <a href="#docker" onclick="scrollToAgent('docker')">docker</a>, <a href="#log-analyzer" onclick="scrollToAgent('log-analyzer')">log-analyzer</a>, <a href="#feedback" onclick="scrollToAgent('feedback')">feedback</a>, <a href="#agent-meta-manager" onclick="scrollToAgent('agent-meta-manager')">agent-meta-manager</a>, <a href="#agent-meta-scout" onclick="scrollToAgent('agent-meta-scout')">agent-meta-scout</a>, <a href="#meta-feedback" onclick="scrollToAgent('meta-feedback')">meta-feedback</a>, <a href="#requirements" onclick="scrollToAgent('requirements')">requirements</a>, <a href="#validator" onclick="scrollToAgent('validator')">validator</a>, <a href="#tester" onclick="scrollToAgent('tester')">tester</a></div>
+            <div class="children"><strong>Delegiert an:</strong> <a href="#developer" data-agent-target="developer">developer</a>, <a href="#feature" data-agent-target="feature">feature</a>, <a href="#git" data-agent-target="git">git</a>, <a href="#documenter" data-agent-target="documenter">documenter</a>, <a href="#ideation" data-agent-target="ideation">ideation</a>, <a href="#release" data-agent-target="release">release</a>, <a href="#security-auditor" data-agent-target="security-auditor">security-auditor</a>, <a href="#docker" data-agent-target="docker">docker</a>, <a href="#log-analyzer" data-agent-target="log-analyzer">log-analyzer</a>, <a href="#feedback" data-agent-target="feedback">feedback</a>, <a href="#agent-meta-manager" data-agent-target="agent-meta-manager">agent-meta-manager</a>, <a href="#agent-meta-scout" data-agent-target="agent-meta-scout">agent-meta-scout</a>, <a href="#meta-feedback" data-agent-target="meta-feedback">meta-feedback</a>, <a href="#requirements" data-agent-target="requirements">requirements</a>, <a href="#validator" data-agent-target="validator">validator</a>, <a href="#tester" data-agent-target="tester">tester</a></div>
         </div>
         
         <div class="agent-card tier-optional" id="performance-optimizer">
@@ -596,7 +599,7 @@ graph TD
                 <span><strong>Model:</strong> <span>Claude: claude-sonnet-4-6</span><br><span>Opencode: opencode-go/qwen3.6-plus</span></span>
                 <span><strong>Memory:</strong> -</span>
             </div>
-            <div class="children"><strong>Delegiert an:</strong> <a href="#git" onclick="scrollToAgent('git')">git</a>, <a href="#documenter" onclick="scrollToAgent('documenter')">documenter</a></div>
+            <div class="children"><strong>Delegiert an:</strong> <a href="#git" data-agent-target="git">git</a>, <a href="#documenter" data-agent-target="documenter">documenter</a></div>
         </div>
         
         <div class="agent-card tier-recommended" id="requirements">
@@ -830,11 +833,14 @@ graph TD
         </footer>
     </div>
     <script>
+        // securityLevel 'strict' disables HTML in labels and sanitises the
+        // generated SVG; htmlLabels is therefore false. Neither the graph
+        // source nor the surrounding page contains user-supplied markup.
         mermaid.initialize({
             startOnLoad: true,
             theme: 'dark',
-            securityLevel: 'loose',
-            flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' }
+            securityLevel: 'strict',
+            flowchart: { useMaxWidth: true, htmlLabels: false, curve: 'basis' }
         });
 
         function scrollToAgent(id) {
@@ -845,6 +851,18 @@ graph TD
                 setTimeout(() => el.style.boxShadow = '', 1500);
             }
         }
+
+        // Delegated listener instead of inline onclick attributes: inline
+        // handlers are blocked by the CSP script-src hashes and would re-open
+        // the script injection surface the page is trying to close. The
+        // href="#<id>" anchors keep plain fragment navigation working
+        // without JavaScript.
+        document.addEventListener('click', (ev) => {
+            const link = ev.target.closest('[data-agent-target]');
+            if (!link) return;
+            ev.preventDefault();
+            scrollToAgent(link.dataset.agentTarget);
+        });
     </script>
 </body>
 </html>

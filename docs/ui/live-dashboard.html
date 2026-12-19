@@ -3,8 +3,11 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-PTfCxnbLLpojMpikQUeg6QRLdNIT4O1faZLgCaNiBF0=' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>agent-meta — Live Dashboard</title>
-    <script src="https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js" onerror="window.cytoscapeFailed=true"></script>
+    <script src="https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js"
+            integrity="sha384-+4PsOx8pfCvP2QccNj+4PHhCkQFmbi69UlEi43BHbHopL1unxFMpqiPXNscfoiM5"
+            crossorigin="anonymous"></script>
     <style>
         :root {
             --bg: #0f0f23;
@@ -448,7 +451,10 @@ function animLoop(now) {
 // Cytoscape graph
 // ─────────────────────────────────────────────────────────────
 function initGraph() {
-    if (window.cytoscapeFailed || typeof cytoscape === 'undefined') {
+    // A blocked or failed CDN load leaves `cytoscape` undefined; the inline
+    // error handler that used to set window.cytoscapeFailed is gone because
+    // inline event handlers are blocked by the page CSP.
+    if (typeof cytoscape === 'undefined') {
         document.getElementById('cy').innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);flex-direction:column;gap:10px;"><div style="font-size:2rem">⚠</div><div>Graph-Bibliothek nicht verfügbar</div><div style="font-size:0.8rem">Bitte Internetverbindung prüfen</div></div>';
         return;
     }
@@ -541,7 +547,7 @@ function applyStateToGraph(state) {
         if (info.model) node.data('model', info.model);
         if (info.provider) node.data('provider', info.provider);
         node.removeClass('status-idle status-running status-success status-error status-done');
-        node.addClass(`status-${status}`);
+        node.addClass(`status-${normalizeStatus(status)}`);
     });
 
     // Add / update edges with count labels
@@ -575,6 +581,15 @@ function applyStateToGraph(state) {
 // ─────────────────────────────────────────────────────────────
 // Sidebar / Timeline
 // ─────────────────────────────────────────────────────────────
+// Server-provided status values are only ever used to pick a CSS class, so
+// they are normalised against this allow-list instead of being interpolated
+// into markup. An unknown value renders as 'idle'.
+const KNOWN_STATUSES = ['idle', 'running', 'success', 'error', 'done'];
+function normalizeStatus(value) {
+    const status = String(value == null ? '' : value);
+    return KNOWN_STATUSES.indexOf(status) === -1 ? 'idle' : status;
+}
+
 function renderAgents(agents) {
     const container = document.getElementById('agent-list');
     const needed = new Set(Object.keys(agents));
@@ -582,7 +597,7 @@ function renderAgents(agents) {
 
     Object.entries(agents).forEach(([name, info]) => {
         let card = container.querySelector(`[data-name="${CSS.escape(name)}"]`);
-        const status = info.status || 'idle';
+        const status = normalizeStatus(info.status);
         const dur = info.duration_sec || 0;
         const ds = `${String(Math.floor(dur/60)).padStart(2,'0')}:${String(Math.floor(dur%60)).padStart(2,'0')}`;
         if (!card) {
@@ -591,14 +606,26 @@ function renderAgents(agents) {
             container.appendChild(card);
         }
         const toolCount = info.tool_calls || 0;
-        const safeStatus = esc(status);
-        card.className = `agent-card status-${safeStatus}`;
-        card.innerHTML = `
-            <div class="agent-header">
-                <span class="agent-name">${esc(name)}</span>
-                <span class="agent-badge status-${safeStatus}">${safeStatus}</span>
-            </div>
-            <div class="agent-duration">⏱ ${dur > 0 ? ds : '—'}${toolCount > 0 ? ` · 🔧 ${toolCount}` : ''}</div>`;
+        // Build the card from DOM nodes and textContent: no innerHTML, so
+        // server data can never be parsed as markup (issue #1593/#1594).
+        card.className = `agent-card status-${status}`;
+
+        const header = document.createElement('div');
+        header.className = 'agent-header';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'agent-name';
+        nameEl.textContent = name;
+        const badge = document.createElement('span');
+        badge.className = `agent-badge status-${status}`;
+        badge.textContent = status;
+        header.appendChild(nameEl);
+        header.appendChild(badge);
+
+        const durEl = document.createElement('div');
+        durEl.className = 'agent-duration';
+        durEl.textContent = `⏱ ${dur > 0 ? ds : '—'}${toolCount > 0 ? ` · 🔧 ${toolCount}` : ''}`;
+
+        card.replaceChildren(header, durEl);
     });
 }
 
@@ -626,8 +653,13 @@ function renderMeta(state) {
 function fmtDur(sec) {
     return `${String(Math.floor(sec/60)).padStart(2,'0')}:${String(Math.floor(sec%60)).padStart(2,'0')}`;
 }
+// Escapes text for both text-node and quoted-attribute contexts. The previous
+// implementation round-tripped through textContent/innerHTML, which left
+// quotes unescaped and was therefore unsafe inside attributes.
 function esc(s) {
-    const d = document.createElement('div'); d.textContent = s; return d.innerHTML;
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
 }
 
 // ─────────────────────────────────────────────────────────────
