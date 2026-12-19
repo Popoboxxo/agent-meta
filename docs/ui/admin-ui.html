@@ -2619,7 +2619,10 @@ async function viewRoles() {
   wrap.appendChild(el("div", { class: "btn-row" }, [
     el("button", { class: "btn btn-primary", onclick: async () => {
       try {
-        const project = await api.get("/api/config/project").catch(() => ({}));
+        // Single error path (audit U38): a failed project load must surface and
+        // abort the save. The old ``.catch(() => ({}))`` masked the failure and
+        // then PUT the resulting near-empty document over project.yaml.
+        const project = await loadProject();
         project.roles = Array.from(active);
         await api.put("/api/config/project", project);
         toast("Active roles saved to project.yaml", "success");
@@ -2641,9 +2644,12 @@ async function viewSkillsRegistry() {
   let data, projData;
   try { data = await api.get("/api/config/skills-registry"); }
   catch (err) { wrap.appendChild(renderError(err)); return wrap; }
-  
-  try { projData = await api.get("/api/config/project").catch(() => ({})); }
-  catch (err) { projData = {}; }
+
+  // Same single error path as the load above (audit U38): masking a failed
+  // project load as ``{}`` left an editor that PUT a near-empty project.yaml
+  // back on save, dropping every other section.
+  try { projData = await loadProject(); }
+  catch (err) { wrap.appendChild(renderError(err)); return wrap; }
 
   // Defensive defaults
   data.repos = data.repos || {};
@@ -4333,8 +4339,13 @@ async function viewProjectRulesOverrides() {
     if (!name) { toast("Enter a rule name", "warning"); return; }
     projectOverrides[name] = projectOverrides[name] || {};
     nameInp.value = "";
+    // Re-rendering is an async view build: a failed project/preset load must be
+    // reported instead of becoming an unhandled rejection (audit U36).
     viewProjectRulesOverrides().then(newView => {
       wrap.replaceChildren(...(newView.children || []));
+    }).catch(err => {
+      toast(`Failed to reload rules overrides: ${err.message}`, "error");
+      wrap.appendChild(renderError(err));
     });
   });
   addRow.appendChild(nameInp);
@@ -4475,14 +4486,16 @@ async function viewConventionsPresets() {
     relSec.appendChild(scalarField("versioning.tag_format", versioning, "tag_format"));
     relSec.appendChild(bumpRulesField(versioning));
     const changelog = release.changelog = (release.changelog && typeof release.changelog === "object") ? release.changelog : {};
-    relSec.appendChild(dropdownField("changelog.format", CHANGELOG_FORMATS,
-      changelog.format || CHANGELOG_FORMATS[0],
-      v => { changelog.format = v; markDirty(); }));
+    relSec.appendChild(dropdownField("changelog.format", ["", ...CHANGELOG_FORMATS],
+      changelog.format || "",
+      v => { if (v) changelog.format = v; else delete changelog.format; markDirty(); },
+      { "": `(resolver default — ${CHANGELOG_FORMATS[0]})` }));
     relSec.appendChild(listField("changelog.sections", changelog, "sections"));
     relSec.appendChild(scalarField("changelog.entry_prefix", changelog, "entry_prefix"));
-    relSec.appendChild(dropdownField("changelog.cutoff_method", CHANGELOG_CUTOFF_METHODS,
-      changelog.cutoff_method || CHANGELOG_CUTOFF_METHODS[0],
-      v => { changelog.cutoff_method = v; markDirty(); }));
+    relSec.appendChild(dropdownField("changelog.cutoff_method", ["", ...CHANGELOG_CUTOFF_METHODS],
+      changelog.cutoff_method || "",
+      v => { if (v) changelog.cutoff_method = v; else delete changelog.cutoff_method; markDirty(); },
+      { "": `(resolver default — ${CHANGELOG_CUTOFF_METHODS[0]})` }));
     panel.appendChild(relSec);
 
     // issues domain
@@ -5669,8 +5682,12 @@ async function viewAgentTemplates() {
   const split = el("div", { class: "split-pane" });
   const list = el("div", { class: "template-list" });
   const editor = el("div", { class: "template-editor" });
-  const textarea = el("textarea", { placeholder: "Select a template…" });
-  const status = el("div", { class: "muted" });
+  // The editor pane needs its own caption: the textarea had no accessible name
+  // (audit U41).
+  const textareaId = "agent-template-editor";
+  const textarea = el("textarea", { id: textareaId, placeholder: "Select a template…" });
+  // Live region so "Loaded …"/"Saved …" is announced, not only coloured.
+  const status = el("div", { class: "muted", role: "status", "aria-live": "polite" });
   const saveBtn = el("button", { class: "btn btn-primary", disabled: true }, ["Save template"]);
   let activeRole = null;
 
@@ -5700,6 +5717,7 @@ async function viewAgentTemplates() {
     }
   });
 
+  editor.appendChild(el("label", { class: "field-label", for: textareaId }, ["Template content"]));
   editor.appendChild(textarea);
   editor.appendChild(el("div", { class: "btn-row" }, [saveBtn, status]));
 
@@ -6992,11 +7010,24 @@ async function viewProjectGeneral() {
   const status = el("div", { class: "muted" }, ["Loaded from project.yaml."]);
   wrap.appendChild(status);
 
+  // What a dropdown *shows* must be what the save *writes* (audit U44). An
+  // empty project value used to select no option at all, so the browser
+  // displayed the first entry while `""` was persisted. The explicit
+  // "(not set)" option is only offered while the value is empty: choosing it
+  // again persists nothing, so display and project.yaml stay in sync. An
+  // unknown stored value is kept visible instead of being replaced by the
+  // first option.
+  const withCurrent = (options, current) =>
+    (current && !options.includes(current)) ? [current, ...options] : options;
+  const dropdownOptions = (options, current) =>
+    current === "" ? ["", ...options] : withCurrent(options, current);
+  const NOT_SET = {"": "(not set — platform default)"};
+
   const panel = el("div", { class: "panel" });
   panel.appendChild(labeledTextField("Project name", project.name, v => project.name = v));
   panel.appendChild(labeledTextField("Project prefix", project.prefix, v => project.prefix = v));
   panel.appendChild(labeledTextField("Project short name", project.short, v => project.short = v));
-  panel.appendChild(dropdownField("DoD preset", dodOptions, top["dod-preset"], v => top["dod-preset"] = v));
+  panel.appendChild(dropdownField("DoD preset", dropdownOptions(dodOptions, top["dod-preset"]), top["dod-preset"], v => top["dod-preset"] = v, NOT_SET));
   // --- Rules Preset Matrix ---
   const presetsData = (rulesPresetsResp && rulesPresetsResp.presets) ? rulesPresetsResp.presets : {};
   const projectRules = (data.rules && typeof data.rules === "object") ? clone(data.rules) : {};
@@ -7132,16 +7163,16 @@ async function viewProjectGeneral() {
   
   refreshMatrix();
 
-  panel.appendChild(dropdownField("Rules preset", rulesOptions, top["rules-preset"], v => { top["rules-preset"] = v; refreshMatrix(); }));
-  panel.appendChild(dropdownField("Speech mode", SPEECH_MODES, top["speech-mode"], v => top["speech-mode"] = v));
+  panel.appendChild(dropdownField("Rules preset", dropdownOptions(rulesOptions, top["rules-preset"]), top["rules-preset"], v => { top["rules-preset"] = v; refreshMatrix(); }, NOT_SET));
+  panel.appendChild(dropdownField("Speech mode", dropdownOptions(SPEECH_MODES, top["speech-mode"]), top["speech-mode"], v => top["speech-mode"] = v, NOT_SET));
 
   // Tier Preset logic
   const onTierPresetChange = (v) => {
       top["tier-preset"] = v;
       // Triggers live preview update if needed
   };
-  panel.appendChild(dropdownField("Tier preset", TIER_PRESETS, top["tier-preset"], onTierPresetChange, TIER_PRESET_LABELS));
-  panel.appendChild(dropdownField("Conventions preset", conventionsOptions, top["conventions-preset"], v => top["conventions-preset"] = v));
+  panel.appendChild(dropdownField("Tier preset", dropdownOptions(TIER_PRESETS, top["tier-preset"]), top["tier-preset"], onTierPresetChange, TIER_PRESET_LABELS));
+  panel.appendChild(dropdownField("Conventions preset", dropdownOptions(conventionsOptions, top["conventions-preset"]), top["conventions-preset"], v => top["conventions-preset"] = v));
   panel.appendChild(checkboxField("SE focus", top["se-focus"], v => { top["se-focus"] = v; }));
 
   wrap.appendChild(panel);
@@ -7302,6 +7333,8 @@ async function viewProjectGeneral() {
   wrap.appendChild(el("div", { class: "btn-row" }, [
     el("button", { class: "btn btn-primary", onclick: async () => {
       try {
+        // A "(not set)" selection stays unset in project.yaml: writing "" would
+        // store a value that the schema enum rejects (e.g. dod-preset, U44).
         await saveProjectSections([
           ["project", project],
           ["dod-preset", top["dod-preset"]],
@@ -7313,7 +7346,7 @@ async function viewProjectGeneral() {
           ["se-focus", top["se-focus"]],
           ["context_file", contextFile],
           ["context-profile", contextProfile],
-        ], status);
+        ].filter(([, value]) => value !== ""), status);
         rulesStatus.textContent = "Saved.";
         rulesStatus.style.color = "var(--accent-green)";
       } catch { /* toast already shown */ }
@@ -10150,6 +10183,10 @@ async function viewProjectModelOverrides() {
       await applyOverrideAll(prov, model);
       oaStatus.textContent = `${prov} → ${model} active. Reversible: click Reset or delete the key.`;
       if (oaProv.value === prov) oaModel.value = model;
+      // The inherit bar reflects the same project keys: without this refresh it
+      // keeps claiming "uses its own model resolution" while override-all is
+      // already active for the provider (audit U7).
+      refreshBoth();
     } catch { oaStatus.textContent = "Failed to save model-override-all."; }
   });
   oaClear.addEventListener("click", async () => {
@@ -10159,6 +10196,9 @@ async function viewProjectModelOverrides() {
       await clearOverrideAll(prov);
       oaStatus.textContent = `${prov} removed → normal per-agent resolution applies again.`;
       oaModel.value = "";
+      // Same reason as above: dropping the override-all entry unlocks the
+      // inherit toggle, and the inherit bar has to stop showing the lock (U7).
+      refreshBoth();
     } catch { oaStatus.textContent = "Failed to reset model-override-all."; }
   });
   oaBar.appendChild(el("strong", { style: "margin-right:8px;" }, ["Override All:"]));
@@ -13032,6 +13072,11 @@ async function viewProviderTiers() {
   controls.appendChild(editLabel);
   wrap.appendChild(controls);
 
+  // Save feedback for the edit mode (audit U23): a failed POST must be visible
+  // in the view, not only in the browser console.
+  const saveStatus = el("p", { class: "muted", role: "status", "aria-live": "polite" }, []);
+  wrap.appendChild(saveStatus);
+
   const providersWrap = el("div", { id: "providers-wrap" });
   wrap.appendChild(providersWrap);
 
@@ -13143,6 +13188,7 @@ async function viewProviderTiers() {
 
   saveBtn.onclick = async () => {
     saveBtn.disabled = true; saveBtn.textContent = "Saving…";
+    saveStatus.textContent = ""; saveStatus.style.color = "";
     try {
       const newProvidersData = JSON.parse(JSON.stringify(aiProvidersData));
       const targetMap = newProvidersData.providers ? newProvidersData.providers : newProvidersData;
@@ -13159,7 +13205,16 @@ async function viewProviderTiers() {
         });
       });
       await api.post("/api/ai-providers/update", newProvidersData);
+      saveStatus.textContent = "Saved.";
+      saveStatus.style.color = "var(--accent-green)";
       toast("Saved", "success"); await loadData();
+    } catch (err) {
+      // An async onclick handler has no caller: an uncaught rejection would
+      // only reach the dev console and the button would silently "do nothing"
+      // (audit U23). Report it inline and keep the edited table intact.
+      saveStatus.textContent = `Save failed: ${err.message}`;
+      saveStatus.style.color = "var(--accent-red)";
+      toast(`Save failed: ${err.message}`, "error");
     } finally {
       saveBtn.disabled = false; saveBtn.textContent = "Save Configs";
     }
@@ -13284,7 +13339,19 @@ async function viewTierPresets() {
   const renderResolved = () => {
     // ai-providers.yaml may be returned wrapped in {providers: {...}} or flat.
     const providersMap = aiProvidersData.providers || aiProvidersData || {};
-    const providerNames = Object.keys(providersMap).filter(p => providersMap[p] && providersMap[p]["model-tiers"]);
+    const allProviderNames = Object.keys(providersMap);
+    // Only providers that carry model-tiers can resolve a mapping — but they
+    // must never be the *gate* for the whole table: filtering without a
+    // fallback leaves providerNames empty, the per-preset row loop below never
+    // runs, and every preset silently disappears from the resolved view
+    // (audit U24).
+    let providerNames = allProviderNames.filter(p => providersMap[p] && providersMap[p]["model-tiers"]);
+    if (providerNames.length === 0) {
+      // No provider declares model-tiers: fall back to all declared providers,
+      // or — when the catalog is empty too — to a single synthetic row so the
+      // preset's own tiers stay visible.
+      providerNames = allProviderNames.length > 0 ? allProviderNames : ["(all providers)"];
+    }
 
     const table = el("table", { class: "data tier-presets-table" });
     const thead = el("thead");
