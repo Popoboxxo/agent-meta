@@ -18,6 +18,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -292,6 +293,221 @@ def test_hook_audit_log_append_rotates_when_over_cap(tmp_path):
     assert len(lines) == 10
     assert lines[-1] == "new-line"
     assert "old-line-1" not in lines  # oldest entries truncated away
+
+
+def _chmod_probe_dir(tmp_path: Path) -> tuple[Path, Path]:
+    """A PATH shim for `chmod` that records the mode and content state.
+
+    Every call is logged as ``mode=<perm> marker=<yes|no>`` BEFORE the real
+    chmod runs, so the record shows the state the audit line was exposed in.
+    """
+    real_chmod = shutil.which("chmod") or "/bin/chmod"
+    bin_dir = tmp_path / "probe-bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "chmod"
+    shim.write_text(
+        "#!/bin/bash\n"
+        'last=""\n'
+        'for arg in "$@"; do last="$arg"; done\n'
+        'if [ -n "${AUDIT_PROBE:-}" ] && [ "$last" = "${AUDIT_LOG:-}" ]; then\n'
+        '  mode="$(stat -c %a "$last" 2>/dev/null'
+        ' || stat -f %Lp "$last" 2>/dev/null)"\n'
+        '  if grep -qF "PROBE-MARKER" "$last" 2>/dev/null; then has=yes; else has=no; fi\n'
+        '  printf \'mode=%s marker=%s\\n\' "$mode" "$has" >> "$AUDIT_PROBE"\n'
+        "fi\n"
+        'exec "$REAL_CHMOD" "$@"\n',
+        encoding="utf-8",
+    )
+    shim.chmod(0o700)
+    probe = tmp_path / "probe.txt"
+    return bin_dir, probe
+
+
+def _probe_env(bin_dir: Path, probe: Path, logfile: Path) -> dict:
+    return {
+        "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
+        "REAL_CHMOD": shutil.which("chmod") or "/bin/chmod",
+        "AUDIT_PROBE": str(probe),
+        "AUDIT_LOG": str(logfile),
+    }
+
+
+def _probe_records(probe: Path) -> list[str]:
+    if not probe.exists():
+        return []
+    return [
+        line for line in probe.read_text(encoding="utf-8").splitlines() if line
+    ]
+
+
+def test_hook_audit_log_hardens_the_file_before_the_first_append(tmp_path):
+    """#1594: the audit line was appended under the caller's umask (0644) and
+    chmod'ed afterwards, so the first entry sat world-readable for a moment.
+    The file must be 0600 *when* the line is written."""
+    logfile = tmp_path / "audit.log"
+    bin_dir, probe = _chmod_probe_dir(tmp_path)
+    r = _call(
+        f'umask 000; hook_audit_log_append "{logfile}" "cmd=PROBE-MARKER"',
+        env=_probe_env(bin_dir, probe, logfile),
+    )
+    assert r.returncode == 0, r.stderr
+
+    records = _probe_records(probe)
+    assert records, "chmod was never called on the audit log"
+    assert records[0] == "mode=600 marker=no", records
+    # No chmod call may ever observe the audit line inside a non-600 file.
+    assert [rec for rec in records if rec.endswith("marker=yes") and rec != "mode=600 marker=yes"] == []
+    assert oct(logfile.stat().st_mode)[-3:] == "600"
+    assert "PROBE-MARKER" in logfile.read_text(encoding="utf-8")
+
+
+def test_hook_audit_log_tightens_a_loose_existing_file_before_appending(tmp_path):
+    """#1594: a pre-existing world-readable log is tightened before the append,
+    not after it (same window, different starting mode)."""
+    logfile = tmp_path / "audit.log"
+    logfile.write_text("existing-line\n", encoding="utf-8")
+    logfile.chmod(0o644)
+    bin_dir, probe = _chmod_probe_dir(tmp_path)
+    r = _call(
+        f'hook_audit_log_append "{logfile}" "cmd=PROBE-MARKER"',
+        env=_probe_env(bin_dir, probe, logfile),
+    )
+    assert r.returncode == 0, r.stderr
+    assert [rec for rec in _probe_records(probe) if rec.endswith("marker=yes")] == []
+    assert oct(logfile.stat().st_mode)[-3:] == "600"
+    assert logfile.read_text(encoding="utf-8").endswith("cmd=PROBE-MARKER\n")
+
+
+def _mv_gate_dir(tmp_path: Path, logfile: Path) -> tuple[Path, Path, Path]:
+    """A PATH shim for `mv` that parks the rotation's rename.
+
+    It signals `reached` and waits for `release`, so a second writer can be
+    started in the exact window between the rotation's snapshot and its
+    rename.
+    """
+    real_mv = shutil.which("mv") or "/bin/mv"
+    bin_dir = tmp_path / "gate-bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "mv"
+    shim.write_text(
+        "#!/bin/bash\n"
+        'last=""\n'
+        'for arg in "$@"; do last="$arg"; done\n'
+        'if [ "$last" = "${GATE_LOG:-}" ]; then\n'
+        '  : > "$GATE_REACHED"\n'
+        '  i=0\n'
+        '  while [ ! -e "$GATE_RELEASE" ] && [ "$i" -lt 600 ]; do\n'
+        '    sleep 0.05\n'
+        '    i=$((i + 1))\n'
+        "  done\n"
+        "fi\n"
+        'exec "$REAL_MV" "$@"\n',
+        encoding="utf-8",
+    )
+    shim.chmod(0o700)
+    return bin_dir, tmp_path / "reached", tmp_path / "release"
+
+
+def _spawn(func_call: str, env: dict) -> subprocess.Popen:
+    script = f'source "{_LIB_PATH}"\n{func_call}\n'
+    full_env = dict(os.environ)
+    full_env.update(env)
+    return subprocess.Popen(
+        [_BASH, "-c", script],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=full_env,
+        cwd=str(_PROJECT_ROOT),
+    )
+
+
+def _wait_for(path: Path, timeout: float = 20.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.exists():
+            return True
+        time.sleep(0.05)
+    return path.exists()
+
+
+def test_audit_log_rotation_keeps_a_concurrently_appended_line(tmp_path):
+    """#1594: rotation read the file and then renamed over it, so an append in
+    between was dropped. Append and rotation now share one lock."""
+    logfile = tmp_path / "audit.log"
+    logfile.write_text(
+        "\n".join(f"old-line-{i}" for i in range(1, 51)) + "\n", encoding="utf-8"
+    )
+    bin_dir, reached, release = _mv_gate_dir(tmp_path, logfile)
+    rotating = _spawn(
+        f'HOOK_AUDIT_LOG_MAX_LINES=50 HOOK_AUDIT_LOG_KEEP_LINES=10 '
+        f'hook_audit_log_append "{logfile}" "rotating-line"',
+        {
+            "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
+            "REAL_MV": shutil.which("mv") or "/bin/mv",
+            "GATE_LOG": str(logfile),
+            "GATE_REACHED": str(reached),
+            "GATE_RELEASE": str(release),
+        },
+    )
+    try:
+        assert _wait_for(reached), "the rotation never reached its rename"
+        # A second writer with a high cap only appends (no rotation of its own).
+        writer = _spawn(
+            f'HOOK_AUDIT_LOG_MAX_LINES=100000 hook_audit_log_append '
+            f'"{logfile}" "concurrent-line"',
+            {},
+        )
+        # Give it the chance to land inside the paused window (old behaviour).
+        time.sleep(0.5)
+    finally:
+        release.write_text("go", encoding="utf-8")
+    assert rotating.wait(timeout=SCRIPT_TIMEOUT) == 0
+    assert writer.wait(timeout=SCRIPT_TIMEOUT) == 0
+
+    lines = logfile.read_text(encoding="utf-8").splitlines()
+    assert "concurrent-line" in lines, lines
+    assert lines.count("rotating-line") == 1
+
+
+def test_audit_log_rotation_does_not_reuse_a_fixed_temp_name(tmp_path):
+    """#1594: the fixed `<logfile>.tmp` was shared state between two rotating
+    processes (one moves the other's half-written file). A stray file at that
+    path must survive untouched."""
+    logfile = tmp_path / "audit.log"
+    logfile.write_text(
+        "\n".join(f"old-line-{i}" for i in range(1, 51)) + "\n", encoding="utf-8"
+    )
+    stray = tmp_path / "audit.log.tmp"
+    stray.write_text("stray-content\n", encoding="utf-8")
+
+    r = _call(
+        f'HOOK_AUDIT_LOG_MAX_LINES=50 HOOK_AUDIT_LOG_KEEP_LINES=10 '
+        f'hook_audit_log_append "{logfile}" "new-line"'
+    )
+    assert r.returncode == 0, r.stderr
+    assert stray.read_text(encoding="utf-8") == "stray-content\n"
+    assert logfile.read_text(encoding="utf-8").splitlines()[-1] == "new-line"
+    # No rotation temp file is left behind next to the log.
+    leftovers = [
+        path.name for path in tmp_path.iterdir()
+        if path.name.startswith("audit.log.")
+        and path.name not in ("audit.log.tmp", "audit.log.lock")
+    ]
+    assert leftovers == []
+
+
+def test_audit_log_is_written_even_when_the_lock_file_is_unusable(tmp_path):
+    """#1594: the lock is an optimization, not a precondition. A lock path that
+    cannot be opened (here: a directory in its place) must not swallow the
+    audit line -- the helper falls back to the unlocked write."""
+    logfile = tmp_path / "audit.log"
+    (tmp_path / "audit.log.lock").mkdir()  # EISDIR for `exec 9>>`
+
+    r = _call(f'hook_audit_log_append "{logfile}" "cmd=still-logged"')
+    assert r.returncode == 0, r.stderr
+    assert "cmd=still-logged" in logfile.read_text(encoding="utf-8")
+    assert oct(logfile.stat().st_mode)[-3:] == "600"
 
 
 # --- hook_resolve_graphify_bin (issue #599) -------------------------------

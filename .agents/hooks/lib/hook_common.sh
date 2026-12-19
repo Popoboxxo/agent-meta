@@ -1,8 +1,8 @@
 #!/bin/bash
 # lib: hook_common
-# version: 1.16.0
+# version: 1.17.0
 # description: Shared helper functions sourced by other hook scripts (issue #601 dedup)
-# changelog: v1.16.0: review findings -- hook_project_root is the ONE project-root resolution (AM_PROJECT_DIR, payload-cwd walk-up, deployment layout) shared by subagent-lifecycle, pre-compact-checkpoint and config-change-guard instead of three copies, with a dirname fixed-point break so a relative cwd (".") outside a project can no longer loop forever; v1.15.0: issue #1528 -- hook kernel migration steps 2+3: hook_norm_event emits the provider-neutral NormEvent JSON (tool_kind, path, command, cwd, project_dir from adapter-owned AM_PROJECT_DIR, agent_id, declared_agent, identity_source, event) and hook_decision_exit is the ONE Decision(allow|deny|ask)-to-Claude-exit-protocol mapper (ask is the permissionDecision JSON variant, not a second block protocol); no provider name and no provider variable is read here (AM_PROJECT_DIR is the whole contract); v1.14.0: issue #1393 -- hook_redact_secrets masks Authorization headers header-aware and per line: Bearer keeps its scheme (Authorization: Bearer ***), Basic/Digest/Negotiate/NTLM consume scheme AND credential (Authorization: ***) instead of leaking the credential half, an empty or already masked value is left byte-identical (idempotent, no double-masking), and the generic key=value rule gained a negative lookahead against values starting with bearer/*** as defence in depth; no shared Python redaction module exists in this checkout, so the header-aware logic lives only here; v1.13.0: issue #1263b -- hook fallback for providers without the native `supports-permission-deny` capability: hook_mcp_tool_denied consults the synced <lib>/mcp-deny.json deny manifest (same source as permissions.deny) and the mcp__<server>__<tool> branch of hook_known_tool_name refuses a listed tool with a clear stderr reason, so the two fail-closed guards block it with exit 2; missing/empty manifest fails open (convention boundary), no python required and no provider name consulted; v1.12.0: issue #1238a -- move the three executable Python heredocs into flat hook_shell_scan.py, hook_shell_resolver.py and hook_push_arg_parser.py modules; shell emitters keep byte-identical source output and fail closed when Python or a deployed module is unavailable; v1.11.0: issue #1251 -- expose and export exactly AM_PROJECT_DIR as the adapter-owned project anchor; no root resolution or provider-specific fallback in this library; v1.10.0: issues #1169/#1238 -- hook_json_get_many reads several payload fields in ONE interpreter start via the importable hook_json_many.py module (NUL-terminated fields + `ok` trailer; parse errors and NUL in a requested value fail the whole call); v1.9.0: issue #1151 (audit G1) -- hook_known_tool_name matches the documented tools table (adds EndConversation, ListAgents, ListMcpResourcesTool, LSP, PowerShell, ReadMcpResourceTool, ReportFindings, SendFeedback, ShareOnboardingGuide, WaitForMcpServers, Workflow; F6-02); hook_shell_scan_py emits the body of every $(...)/backtick substitution outside single quotes -- double-quoted ones included -- as extra statements (command_substitutions, nesting capped at 32 and failing closed beyond, F6-03) and offers split_shell_statements_with_ops (the operator that ended each statement, for cd tracking, F6-07); v1.8.1: hook_known_tool_name also knows SubagentHandback (subagent report channel; blocking it lost every subagent result); v1.8.0: hook_known_tool_name also knows ToolSearch and the other current built-ins (ToolSearch, TaskCreate, TaskUpdate, TaskList, TaskGet, Monitor, ScheduleWakeup, CronCreate, CronDelete, CronList, EnterPlanMode, PushNotification, RemoteTrigger, SendUserFile, Artifact, ArtifactComments, ArtifactData) — the closed allow-list blocked the whole task/cron/artifact surface, #1078; EnterWorktree/ExitWorktree stay blocked on purpose; v1.7.0: hook_shell_scan_py — is_fork_bomb ends a function body at the depth-matching '}' inside the 512-character window instead of the first unquoted one, so bombs with a brace or ${...} before the self-call are detected (#1050); an exhausted window still fails closed; v1.6.0: hook_known_tool_name knows Agent, SendMessage and the other current built-ins (Agent replaced Task, so the closed allow-list blocked all delegation); EnterWorktree/ExitWorktree stay blocked on purpose (no-worktree-isolation); v1.5.0: hook_shell_scan_py — the fork-bomb detector reads a function name exactly at any length (the 64-character cap is gone; the reverse scans of two '()' pairs cannot overlap, so it stays linear) and fails closed when a body has no unquoted '}' in its first 512 characters, blocking the candidate instead of skipping it (deliberate false-alarm class: long inline function bodies); the body still ends at the first unquoted '}' without brace nesting — known gap, documented in `rules/1-generic/branch-guard.md` (#943 follow-up); v1.4.0: hook_shell_resolver_py — one command-word resolver (wrapper grammar with positional arity, transparent '--', `case … in` arms, function bodies, subshells/groups, leading keywords) shared by the fail-closed guards instead of a per-hook copy; repo-containment-impl.sh uses it so its write-target detector resolves the same command word orchestrator-guard-impl.sh does (its inline copy is unchanged here, see the emitter's adoption note); v1.3.1: hook_shell_scan_py now keeps its quote state in sync for ANSI-C ($'...') and locale ($"...") quoting (review finding F1), stops tracking a heredoc delimiter it cannot resolve so the body is over-scanned instead of hiding the rest of the command (F2, deliberate divergence from bash: bash does not expand the delimiter either, but an unknown delimiter must not license skipping input), and cuts a trailing '#' comment from the cleaned code as well as from the statement stream (F4); v1.3.0: hook_shell_scan_py — one quote/heredoc-aware shell statement splitter plus the linear-time fork-bomb detector, shared by both fail-closed guards (#943 (a)/(c)/(j), #944 SR-B-16); hook_is_meta_submodule_dir — the project-root walk-ups skip a nested .agent-meta checkout's own .meta-config/ when an enclosing project has one (#943 (l)); v1.2.0: hook_known_tool_name is the single allow-list both fail-closed guards use before classifying a payload — an empty, non-string or unrecognized tool_name now blocks instead of falling through their `*) exit 0` allow branch (review finding M2, #954 follow-up), and the header names the three guards that source this lib and verify the interpreter; v1.1.0: hook_protected_branches + hook_push_arg_parser_py — the protected-branch set and the git-push flag/short-cluster walk of dod-push-check.sh live here once instead of being built twice (#949), hook_json_usable detects an interpreter that exits 0 with garbage, exits non-zero or is missing — the probe sentinel now lives in the payload and its fallback default is distinct, so a failing interpreter can no longer look usable (#954); v1.0.1: hook_json_get no longer returns "" for a present field whose value holds a lone surrogate or whose payload holds invalid UTF-8 (W2-B1 R2-2)
+# changelog: v1.17.0: #1594 -- hook_audit_log_append hardens the log BEFORE the first byte (umask 077 + chmod 600, previously appended with the caller's umask and chmod'ed afterwards, so the first line sat world-readable), and its rotation is serialized on `<logfile>.lock` via flock with a unique mktemp temp name instead of the fixed `<logfile>.tmp`, so a concurrent append is no longer dropped by the tail+rename step and two rotations can no longer clobber each other; without flock the step keeps the unique temp name and atomic rename but stays unsynchronized (documented). v1.16.0: review findings -- hook_project_root is the ONE project-root resolution (AM_PROJECT_DIR, payload-cwd walk-up, deployment layout) shared by subagent-lifecycle, pre-compact-checkpoint and config-change-guard instead of three copies, with a dirname fixed-point break so a relative cwd (".") outside a project can no longer loop forever; v1.15.0: issue #1528 -- hook kernel migration steps 2+3: hook_norm_event emits the provider-neutral NormEvent JSON (tool_kind, path, command, cwd, project_dir from adapter-owned AM_PROJECT_DIR, agent_id, declared_agent, identity_source, event) and hook_decision_exit is the ONE Decision(allow|deny|ask)-to-Claude-exit-protocol mapper (ask is the permissionDecision JSON variant, not a second block protocol); no provider name and no provider variable is read here (AM_PROJECT_DIR is the whole contract); v1.14.0: issue #1393 -- hook_redact_secrets masks Authorization headers header-aware and per line: Bearer keeps its scheme (Authorization: Bearer ***), Basic/Digest/Negotiate/NTLM consume scheme AND credential (Authorization: ***) instead of leaking the credential half, an empty or already masked value is left byte-identical (idempotent, no double-masking), and the generic key=value rule gained a negative lookahead against values starting with bearer/*** as defence in depth; no shared Python redaction module exists in this checkout, so the header-aware logic lives only here; v1.13.0: issue #1263b -- hook fallback for providers without the native `supports-permission-deny` capability: hook_mcp_tool_denied consults the synced <lib>/mcp-deny.json deny manifest (same source as permissions.deny) and the mcp__<server>__<tool> branch of hook_known_tool_name refuses a listed tool with a clear stderr reason, so the two fail-closed guards block it with exit 2; missing/empty manifest fails open (convention boundary), no python required and no provider name consulted; v1.12.0: issue #1238a -- move the three executable Python heredocs into flat hook_shell_scan.py, hook_shell_resolver.py and hook_push_arg_parser.py modules; shell emitters keep byte-identical source output and fail closed when Python or a deployed module is unavailable; v1.11.0: issue #1251 -- expose and export exactly AM_PROJECT_DIR as the adapter-owned project anchor; no root resolution or provider-specific fallback in this library; v1.10.0: issues #1169/#1238 -- hook_json_get_many reads several payload fields in ONE interpreter start via the importable hook_json_many.py module (NUL-terminated fields + `ok` trailer; parse errors and NUL in a requested value fail the whole call); v1.9.0: issue #1151 (audit G1) -- hook_known_tool_name matches the documented tools table (adds EndConversation, ListAgents, ListMcpResourcesTool, LSP, PowerShell, ReadMcpResourceTool, ReportFindings, SendFeedback, ShareOnboardingGuide, WaitForMcpServers, Workflow; F6-02); hook_shell_scan_py emits the body of every $(...)/backtick substitution outside single quotes -- double-quoted ones included -- as extra statements (command_substitutions, nesting capped at 32 and failing closed beyond, F6-03) and offers split_shell_statements_with_ops (the operator that ended each statement, for cd tracking, F6-07); v1.8.1: hook_known_tool_name also knows SubagentHandback (subagent report channel; blocking it lost every subagent result); v1.8.0: hook_known_tool_name also knows ToolSearch and the other current built-ins (ToolSearch, TaskCreate, TaskUpdate, TaskList, TaskGet, Monitor, ScheduleWakeup, CronCreate, CronDelete, CronList, EnterPlanMode, PushNotification, RemoteTrigger, SendUserFile, Artifact, ArtifactComments, ArtifactData) — the closed allow-list blocked the whole task/cron/artifact surface, #1078; EnterWorktree/ExitWorktree stay blocked on purpose; v1.7.0: hook_shell_scan_py — is_fork_bomb ends a function body at the depth-matching '}' inside the 512-character window instead of the first unquoted one, so bombs with a brace or ${...} before the self-call are detected (#1050); an exhausted window still fails closed; v1.6.0: hook_known_tool_name knows Agent, SendMessage and the other current built-ins (Agent replaced Task, so the closed allow-list blocked all delegation); EnterWorktree/ExitWorktree stay blocked on purpose (no-worktree-isolation); v1.5.0: hook_shell_scan_py — the fork-bomb detector reads a function name exactly at any length (the 64-character cap is gone; the reverse scans of two '()' pairs cannot overlap, so it stays linear) and fails closed when a body has no unquoted '}' in its first 512 characters, blocking the candidate instead of skipping it (deliberate false-alarm class: long inline function bodies); the body still ends at the first unquoted '}' without brace nesting — known gap, documented in `rules/1-generic/branch-guard.md` (#943 follow-up); v1.4.0: hook_shell_resolver_py — one command-word resolver (wrapper grammar with positional arity, transparent '--', `case … in` arms, function bodies, subshells/groups, leading keywords) shared by the fail-closed guards instead of a per-hook copy; repo-containment-impl.sh uses it so its write-target detector resolves the same command word orchestrator-guard-impl.sh does (its inline copy is unchanged here, see the emitter's adoption note); v1.3.1: hook_shell_scan_py now keeps its quote state in sync for ANSI-C ($'...') and locale ($"...") quoting (review finding F1), stops tracking a heredoc delimiter it cannot resolve so the body is over-scanned instead of hiding the rest of the command (F2, deliberate divergence from bash: bash does not expand the delimiter either, but an unknown delimiter must not license skipping input), and cuts a trailing '#' comment from the cleaned code as well as from the statement stream (F4); v1.3.0: hook_shell_scan_py — one quote/heredoc-aware shell statement splitter plus the linear-time fork-bomb detector, shared by both fail-closed guards (#943 (a)/(c)/(j), #944 SR-B-16); hook_is_meta_submodule_dir — the project-root walk-ups skip a nested .agent-meta checkout's own .meta-config/ when an enclosing project has one (#943 (l)); v1.2.0: hook_known_tool_name is the single allow-list both fail-closed guards use before classifying a payload — an empty, non-string or unrecognized tool_name now blocks instead of falling through their `*) exit 0` allow branch (review finding M2, #954 follow-up), and the header names the three guards that source this lib and verify the interpreter; v1.1.0: hook_protected_branches + hook_push_arg_parser_py — the protected-branch set and the git-push flag/short-cluster walk of dod-push-check.sh live here once instead of being built twice (#949), hook_json_usable detects an interpreter that exits 0 with garbage, exits non-zero or is missing — the probe sentinel now lives in the payload and its fallback default is distinct, so a failing interpreter can no longer look usable (#954); v1.0.1: hook_json_get no longer returns "" for a present field whose value holds a lone surrogate or whose payload holds invalid UTF-8 (W2-B1 R2-2)
 #
 # NOT a hook itself — no `event`/`matcher` header, sync.py never registers it
 # in settings.json. Deployed verbatim to <hooks_dir>/lib/hook_common.sh
@@ -383,15 +383,60 @@ sys.stdout.write(s)
 # --- Audit log append: redaction + permission hardening + rotation -------
 # (issues #596/#597)
 
+# _hook_audit_log_write <logfile> <redacted-line> <max> <keep>
+# One append + rotation step. Runs while hook_audit_log_append holds the lock
+# (when `flock` is available); best-effort, never fails the caller.
+_hook_audit_log_write() {
+  local logfile="$1" redacted="$2" max="$3" keep="$4"
+  local lines tmp
+
+  # Harden BEFORE the first byte (#1594): the append used to run with the
+  # caller's umask (usually 0644, world-readable) and was only chmod'ed
+  # afterwards, so the freshly written audit line was readable for a moment.
+  # umask 077 creates the file 0600; the explicit chmod also tightens a
+  # pre-existing looser file before anything is appended to it.
+  ( umask 077; : >> "$logfile" ) 2>/dev/null || return 0
+  chmod 600 "$logfile" 2>/dev/null || true
+
+  ( umask 077; printf '%s\n' "$redacted" >> "$logfile" ) 2>/dev/null || return 0
+
+  lines=$(wc -l < "$logfile" 2>/dev/null)
+  case "$lines" in
+    ''|*[!0-9]*) lines=0 ;;
+  esac
+  [ "$lines" -gt "$max" ] || return 0
+
+  # Unique temp name (#1594): the fixed "$logfile.tmp" let two concurrent
+  # rotations write into the same file and `mv` each other's half-written
+  # output. mktemp creates a 0600 file in the same directory (same filesystem,
+  # so the rename stays atomic); a failed tail/rename leaves the log untouched
+  # instead of emptying it.
+  tmp=$( umask 077; mktemp "$logfile.XXXXXXXX" 2>/dev/null ) || return 0
+  if tail -n "$keep" "$logfile" > "$tmp" 2>/dev/null; then
+    mv -f "$tmp" "$logfile" 2>/dev/null || rm -f "$tmp" 2>/dev/null
+  else
+    rm -f "$tmp" 2>/dev/null
+  fi
+  chmod 600 "$logfile" 2>/dev/null || true
+  return 0
+}
+
 # hook_audit_log_append <logfile> <line>
 # Appends one already-formatted line to <logfile> after redacting secrets
-# (hook_redact_secrets). Creates the file with 600 permissions if it does
-# not exist yet, and re-tightens it to 600 on every call in case something
-# else loosened it in between. Truncates the file to the newest
+# (hook_redact_secrets). The file is created 0600 and tightened to 0600 before
+# the first append (never after it, #1594). Truncates the file to the newest
 # HOOK_AUDIT_LOG_KEEP_LINES (default 1000) lines once it grows past
-# HOOK_AUDIT_LOG_MAX_LINES (default 2000) — simple unbounded-growth cap,
-# not a full logrotate replacement. Both env vars are overridable, mainly
-# for tests that need a small cap to exercise rotation quickly.
+# HOOK_AUDIT_LOG_MAX_LINES (default 2000) — simple unbounded-growth cap, not a
+# full logrotate replacement. Both env vars are overridable, mainly for tests
+# that need a small cap to exercise rotation quickly.
+#
+# Append AND rotation run under one exclusive lock on `<logfile>.lock` when
+# `flock` is available (#1594): the rotation reads the file and then replaces
+# it, so an append landing between those two steps used to be dropped from the
+# log. The lock file is never rotated, so every writer locks the same inode
+# (locking the log itself would break on the rotation's rename). Without
+# `flock` the step still runs with a unique temp name and an atomic rename, it
+# is only unsynchronized against a concurrent writer.
 #
 # Never fails the caller — logging is best-effort, all errors swallowed
 # (mirrors the prior inline `>> "$_AUDIT_LOG" 2>/dev/null || true` behavior
@@ -411,21 +456,21 @@ hook_audit_log_append() {
   fi
   local redacted
   redacted="$(hook_redact_secrets "$line")"
-  printf '%s\n' "$redacted" >> "$logfile" 2>/dev/null || return 0
-  chmod 600 "$logfile" 2>/dev/null || true
 
-  local lines
-  lines=$(wc -l < "$logfile" 2>/dev/null)
-  case "$lines" in
-    ''|*[!0-9]*) lines=0 ;;
-  esac
-  if [ "$lines" -gt "$max" ]; then
-    # umask 077 for the rotated copy: it holds audit lines and must never be
-    # world-readable, not even between the write and the chmod below.
-    ( umask 077; tail -n "$keep" "$logfile" > "$logfile.tmp" ) 2>/dev/null \
-      && mv "$logfile.tmp" "$logfile" 2>/dev/null
-    chmod 600 "$logfile" 2>/dev/null || true
+  if command -v flock >/dev/null 2>&1; then
+    (
+      umask 077
+      # `>>`, not `>`: does not truncate the lock file a holder is using, and
+      # umask 077 keeps it 0600 like the log itself. A lock file that cannot be
+      # opened (read-only dir) must not drop the audit line: the failed
+      # `flock` below then falls through to the unlocked write.
+      exec 9>>"$logfile.lock"
+      flock 9 2>/dev/null || true
+      _hook_audit_log_write "$logfile" "$redacted" "$max" "$keep"
+    ) 2>/dev/null
+    return 0
   fi
+  _hook_audit_log_write "$logfile" "$redacted" "$max" "$keep"
   return 0
 }
 
