@@ -235,6 +235,30 @@ def test_config_scratch_precedence_env_then_matrix_then_legacy(tmp_path, monkeyp
     assert _values(_call(module, argv)[1])["SCRATCH_PATH"] == "legacy"
 
 
+def test_scratch_warning_names_the_real_tmp_sink_source(tmp_path, monkeypatch):
+    """The scratch warning labels the legacy fallback with its real source.
+
+    Issue #1594 (B7): the third source was labelled
+    ``repo_containment.tmp-sink.path`` while the code read a variable named
+    ``project_path``. The label and the value it reports must describe the
+    same source, so an unsafe legacy value is attributed to the legacy key.
+    """
+    monkeypatch.delenv("ARTIFACT_SCRATCH_DIR", raising=False)
+    root = _project(tmp_path, "repo_containment:\n  enabled: true\n")
+    module = _load_module("hook_containment_config.py")
+    config = str(root / ".meta-config" / "project.yaml")
+
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        resolved = module.resolved_scratch_path("../escape", config)
+
+    assert resolved == ".tmp"
+    assert (
+        "unsafe scratch path from repo_containment.tmp-sink.path ('../escape')"
+        in stderr.getvalue()
+    )
+
+
 def test_config_unreadable_yaml_stays_enabled_and_cannot_widen_sink(tmp_path, monkeypatch):
     root = _project(tmp_path, "repo_containment:\n  enabled: false\n")
     monkeypatch.setenv("ARTIFACT_SCRATCH_DIR", "env-sink")
