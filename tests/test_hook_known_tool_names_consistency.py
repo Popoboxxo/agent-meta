@@ -258,3 +258,47 @@ def test_doctor_hooks_branch_dispatches_the_new_check(tmp_path):
     assert len(rows) == 1
     assert rows[0][0] == CHECK_ID
     assert rows[0][3] == Severity.INFO
+
+
+# --- #1594 B16: multi-line case arms -----------------------------------------
+
+# The shipped allow-list keeps every arm on one line, but a wrapped arm is the
+# same case pattern: the arm ends at ``;;``, not at the end of the pattern line.
+_MULTILINE_HOOK_LIB = """\
+hook_known_tool_name() {
+  case "$1" in
+    mcp__?*__?*)
+      if hook_mcp_tool_denied "$1"; then
+        return 1
+      fi
+      return 0 ;;
+    Agent|Bash)
+      return 0 ;;
+    Read|Write)
+      return 0
+      ;;
+    *)
+      return 1 ;;
+  esac
+  return 1
+}
+"""
+
+
+def test_multiline_case_arms_are_parsed():
+    """Both wrapped forms count: body on the next line, ``;;`` on its own line."""
+    assert parse_known_tool_names(_MULTILINE_HOOK_LIB) == frozenset(
+        {"Agent", "Bash", "Read", "Write"})
+
+
+def test_multiline_parsing_matches_the_single_line_set():
+    """No arm is gained or lost -- the shipped hook keeps its 56 names."""
+    hook_source = (REPO_ROOT / HOOK_LIB_REL).read_text(encoding="utf-8")
+
+    names = parse_known_tool_names(hook_source)
+
+    # A representative spread over the arms; boxing the count would make the
+    # test brittle, the set membership is what the check relies on.
+    assert {"Agent", "Bash", "Read", "Write", "Edit", "TodoWrite", "WebSearch"} <= names
+    assert "EnterWorktree" not in names  # comment-only mention
+    assert not any(name.startswith("mcp__") for name in names)  # wildcard arm

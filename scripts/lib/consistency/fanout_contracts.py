@@ -110,8 +110,13 @@ def check_fanout_backend_contract(agent_meta_root: Path) -> list[Finding]:
 
     capabilities: dict[str, Any] = {}
     missing_registry = not capabilities_file.exists()
+    # Bound deterministically: the per-provider loop below resolves mechanism
+    # and syntax through the engine, so the binding must not depend on a
+    # preceding conditional (a future re-derivation of ``capabilities`` from
+    # another source would otherwise hit an unbound name). Construction is
+    # cheap and side-effect free -- the registries are loaded lazily.
+    engine = DelegationSyntaxEngine(config_dir=config_dir)
     if not missing_registry:
-        engine = DelegationSyntaxEngine(config_dir=config_dir)
         loaded = engine.capabilities_registry.get("capabilities")
         if isinstance(loaded, dict) and loaded:
             capabilities = loaded

@@ -22,10 +22,16 @@ CHECK_ID = "hooks.unknown-tool-name"
 
 # A case arm whose alternatives are all plain literals, e.g.
 #   Agent|Bash|...|LS) return 0 ;;
+# The body may start on the next line (same arm, just wrapped):
+#   Agent|Bash)
+#     return 0 ;;
+# `\s` therefore spans newlines; leading indentation is matched per line
+# (`^[ \t]*` + re.M) so blank lines between arms cannot start a match.
 # Wildcards (the mcp__?*__?* arm) and comment lines do not match.
 _CASE_ARM = re.compile(
-    r"^\s*([A-Za-z][A-Za-z0-9_]*(?:\|[A-Za-z][A-Za-z0-9_]*)*)\)"
-    r"\s*return\s+0\s*;;"
+    r"^[ \t]*([A-Za-z][A-Za-z0-9_]*(?:[ \t]*\|[ \t]*[A-Za-z][A-Za-z0-9_]*)*)\)"
+    r"\s*return\s+0\s*;;",
+    re.MULTILINE,
 )
 _LITERAL = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
@@ -61,10 +67,8 @@ def parse_known_tool_names(source_text: str) -> frozenset[str]:
     end = start + esac_match.start() if esac_match else len(source_text)
     body = source_text[start:end]
     names: set[str] = set()
-    for line in body.splitlines():
-        match = _CASE_ARM.match(line)
-        if match:
-            names.update(match.group(1).split("|"))
+    for match in _CASE_ARM.finditer(body):
+        names.update(part.strip() for part in match.group(1).split("|"))
     return frozenset(names)
 
 

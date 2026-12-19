@@ -69,11 +69,25 @@ _FRONTMATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.DOTALL)
 # ---------------------------------------------------------------------------
 
 def _load_anchor_list(key: str) -> list:
-    """Return ``context-anchors.yaml: <key>`` (a list), ``[]`` if absent/malformed."""
+    """Return ``context-anchors.yaml: <key>`` (a list), ``[]`` if absent/unreadable.
+
+    Only *environment* failures stay fail-soft: a missing/unreadable file,
+    undecodable bytes or a PyYAML-less runtime yield ``[]`` (no exemptions).
+    A malformed anchors document is **not** swallowed -- the parse error (and
+    any other unexpected exception) propagates, because a blanket ``except``
+    silently turned every anchors defect into "no exemptions at all" and the
+    suppression stayed invisible (issue #1594).
+    """
     try:
-        from ..io import yaml_safe_load
-        data = yaml_safe_load((_FRAMEWORK_ROOT / _ANCHORS_YAML).read_text(encoding="utf-8"))
-    except Exception:  # missing file, missing PyYAML or parse error -> no exemptions
+        text = (_FRAMEWORK_ROOT / _ANCHORS_YAML).read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return []
+    from ..errors import SyncError
+    from ..io import yaml_safe_load
+
+    try:
+        data = yaml_safe_load(text)
+    except SyncError:  # PyYAML not installed -> no exemptions
         return []
     value = data.get(key) if isinstance(data, dict) else None
     return list(value) if isinstance(value, list) else []

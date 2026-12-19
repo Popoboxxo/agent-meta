@@ -191,8 +191,8 @@ def test_issue_label_literal_rule_resolves_domain_template(tmp_path, monkeypatch
 
     config = {"issue-conventions": {"enabled": True, "adapter": "github"}}
     resolved = resolve_issue_conventions(config, _REPO_ROOT)
-    labels, values = issue_labels._active_label_candidates(resolved)
-    literal = next(iter(labels or values), None)
+    labels = issue_labels._active_label_names(resolved)
+    literal = next(iter(labels), None)
     assert literal, "the default taxonomy must expose at least one label literal"
 
     monkeypatch.setattr(issue_labels, "_FRAMEWORK_ROOT", tmp_path)

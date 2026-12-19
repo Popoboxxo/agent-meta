@@ -516,3 +516,48 @@ def test_labels_check_reports_all_six(framework, project, monkeypatch, capsys):
     ):
         assert check in err
     assert transport.list_calls == 1  # no extra list request for the check
+
+
+# ---------------------------------------------------------------------------
+# Rule 4 — bare axis values are prose, not label literals (#1594 B17)
+# ---------------------------------------------------------------------------
+
+# Two axes whose values are ordinary English words. ``high`` exists on both,
+# which is exactly the shape that produced a false-positive ERROR: a role
+# template legitimately writes `high`/`critical` in prose.
+_WORD_VALUED_TAXONOMY = {
+    "priority": {
+        "enabled": True,
+        "cardinality": "single",
+        "values": {"high": {"color": "d93f0b"}, "low": {"color": "0e8a16"}},
+    },
+    "severity": {
+        "enabled": True,
+        "cardinality": "single",
+        "values": {"critical": {"color": "b60205"},
+                   "high": {"color": "fbca04"}},
+    },
+}
+
+
+def test_bare_axis_values_are_not_label_literals(framework, project):
+    _write_template(framework, "feedback",
+                    "{{ISSUE_TAXONOMY_TABLE}}\n"
+                    "Escalate `critical` findings; `high` impact needs the "
+                    "`severity` axis.\n")
+
+    findings = check_issue_labels(project, _config(taxonomy=_WORD_VALUED_TAXONOMY))
+
+    assert _by_id(findings, _TEMPLATE_LITERAL) == []
+
+
+def test_projected_label_of_a_word_valued_axis_is_still_an_error(framework, project):
+    _write_template(framework, "feedback",
+                    "{{ISSUE_TAXONOMY_TABLE}}\nApply `severity/critical`.\n")
+
+    findings = check_issue_labels(project, _config(taxonomy=_WORD_VALUED_TAXONOMY))
+
+    hits = _by_id(findings, _TEMPLATE_LITERAL)
+    assert len(hits) == 1
+    assert hits[0].severity == Severity.ERROR
+    assert "severity/critical" in hits[0].message

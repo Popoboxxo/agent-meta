@@ -525,3 +525,31 @@ def test_compact_matrix_has_no_dangling_pointer_and_no_unreachable_rule(
     assert not dangling, [f"{f.file}: {f.message}" for f in dangling][:5]
     unreachable = _run(cb.check_rule_unreachable, project, provider, mappings)
     assert not unreachable, [f.file for f in unreachable][:5]
+
+
+# --- #1594 B18: a malformed anchors file must not silence every exemption ----
+
+def test_malformed_anchors_input_surfaces_instead_of_disabling_exemptions(
+        tmp_path, monkeypatch):
+    """A blanket ``except`` turned every anchors defect into "no exemptions".
+
+    The parse error now propagates: a broken framework config is a defect, not
+    a silent "nothing is exempt" (which would suppress findings invisibly).
+    """
+    monkeypatch.setattr(cb, "_FRAMEWORK_ROOT", tmp_path)
+    anchors = tmp_path / cb._ANCHORS_YAML
+    anchors.parent.mkdir(parents=True, exist_ok=True)
+    anchors.write_text("intentional_unread: [unclosed\n", encoding="utf-8")
+
+    with pytest.raises(yaml.YAMLError):
+        cb._intentional_unread()
+    with pytest.raises(yaml.YAMLError):
+        cb._intentional_empty()
+
+
+def test_missing_anchors_file_stays_fail_soft(tmp_path, monkeypatch):
+    """Only environment failures are fail-soft: no file -> no exemptions."""
+    monkeypatch.setattr(cb, "_FRAMEWORK_ROOT", tmp_path)
+
+    assert cb._load_anchor_list("intentional_unread") == []
+    assert cb._intentional_unread() == []
