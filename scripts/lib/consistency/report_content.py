@@ -127,10 +127,14 @@ def check_report_completeness(
     )
 
     findings: list[Finding] = []
+    # One content cache per run: many reports cite the same handful of files,
+    # and every range check needs the target's content anyway (#1593).
+    citation_cache: dict[Path, Optional[str]] = {}
     for path, relpath in _iter_reports(project_root, scope_paths, excluded):
         findings.extend(
             _check_report(
                 project_root, path, relpath, changed_files, check_citations,
+                citation_cache,
             )
         )
     return findings
@@ -222,6 +226,7 @@ def _check_report(
     relpath: str,
     changed_files: Optional[set[str]],
     check_citations: bool,
+    citation_cache: dict[Path, Optional[str]],
 ) -> list[Finding]:
     try:
         text = path.read_text(encoding="utf-8")
@@ -236,7 +241,9 @@ def _check_report(
 
     findings = _completeness_findings(text, relpath, changed_files)
     if check_citations:
-        findings.extend(_citation_findings(project_root, text, relpath))
+        findings.extend(
+            _citation_findings(project_root, text, relpath, citation_cache)
+        )
     return findings
 
 
@@ -342,11 +349,14 @@ def _has_substantive_line(body: str) -> bool:
 # ---------------------------------------------------------------------------
 def _citation_findings(
     project_root: Path, text: str, relpath: str,
+    cache: dict[Path, Optional[str]],
 ) -> list[Finding]:
     root = project_root.resolve()
     occurrences: dict[str, list[str]] = {}
     for path, start, end in _iter_citation_tokens(text):
-        check_id, detail = _check_citation(root, project_root, path, start, end)
+        check_id, detail = _check_citation(
+            root, project_root, path, start, end, cache,
+        )
         if check_id is not None:
             occurrences.setdefault(check_id, []).append(detail)
 
@@ -396,6 +406,7 @@ def _inline_code_spans(text: str) -> Iterator[str]:
 
 def _check_citation(
     root: Path, project_root: Path, path: str, start: int, end: int,
+    cache: dict[Path, Optional[str]],
 ) -> tuple[Optional[str], str]:
     """Classify one citation token; first matching check wins (Spec IC-1278-2)."""
     location = f"{path}:{start}" if start == end else f"{path}:{start}-{end}"
@@ -411,15 +422,28 @@ def _check_citation(
 
     if not candidate.is_file():
         return CHECK_CITATION_UNRESOLVED, f"{location} (file not found)"
-    try:
-        content = candidate.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    content = _cached_read(candidate, cache)
+    if content is None:
         return CHECK_CITATION_UNRESOLVED, f"{location} (file unreadable)"
 
     line_count = len(content.splitlines())
     if start < 1 or start > end or end > line_count:
         return CHECK_CITATION_RANGE, f"{location} (outside 1..{line_count})"
     return None, ""
+
+
+def _cached_read(path: Path, cache: dict[Path, Optional[str]]) -> Optional[str]:
+    """Content of one citation target, read at most once per run (#1593).
+
+    ``None`` is cached too: an unreadable target stays reported as unreadable
+    instead of being re-read for every citation token pointing at it.
+    """
+    if path not in cache:
+        try:
+            cache[path] = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            cache[path] = None
+    return cache[path]
 
 
 __all__ = [

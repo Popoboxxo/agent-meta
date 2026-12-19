@@ -135,6 +135,32 @@ def test_builder_known_set_scans_snippets_too(tmp_path):
         "snippets/x/s.md"]
 
 
+def test_builder_known_set_skips_unreadable_template_with_warning(tmp_path):
+    """#1593/B1: an unreadable template is one WARNING, never a crash.
+
+    Both failure shapes are covered: an ``OSError`` (here: a directory named
+    ``*.md``, portable and root-proof, unlike ``chmod``) and a
+    ``UnicodeDecodeError`` (invalid UTF-8 bytes).
+    """
+    template_dir = tmp_path / "agents" / "1-generic"
+    template_dir.mkdir(parents=True)
+    (template_dir / "dir.md").mkdir()
+    (template_dir / "broken.md").write_bytes(b"\xff\xfe\x00{{PREFIX}}")
+    (template_dir / "ok.md").write_text(
+        "Use {{NOT_A_BUILDER_VAR}} here.\n", encoding="utf-8")
+
+    findings = _ph.check_builder_known_set(tmp_path)
+
+    unreadable = [f for f in findings if "unreadable template" in f.message]
+    assert sorted(f.file for f in unreadable) == [
+        "agents/1-generic/broken.md", "agents/1-generic/dir.md"]
+    assert all(f.severity is Severity.WARNING for f in unreadable)
+    assert all(f.check == "placeholders.builder-known-set" for f in unreadable)
+    # The readable template is still checked.
+    assert [f.file for f in findings if "NOT_A_BUILDER_VAR" in f.message] == [
+        "agents/1-generic/ok.md"]
+
+
 # --- templates.provider-literal (IC-32) ---
 
 from lib.consistency.provider_literals import (  # noqa: E402

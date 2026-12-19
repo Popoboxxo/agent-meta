@@ -417,6 +417,27 @@ def _rel(path: Path, root: Path) -> str:
         return str(path)
 
 
+def _read_template(
+    path: Path, root: Path, check: str, findings: list[Finding],
+) -> Optional[str]:
+    """Read one template file; an unreadable file is skipped with a WARNING.
+
+    The template scans themselves are ERROR-only, but one file that cannot be
+    read at all (permissions, broken encoding, a directory named ``*.md``)
+    must not abort the whole consistency run: it becomes one WARNING and the
+    remaining templates stay checked.
+    """
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        findings.append(Finding(
+            Severity.WARNING, check, _rel(path, root),
+            f"unreadable template skipped: {exc}",
+            "Fix the file encoding/permissions; its placeholders stay unchecked.",
+        ))
+        return None
+
+
 # --- IC-32 placeholders.builder-known-set (AC-66) -------------------------
 # A builder maps (config, agent_meta_root, project_root) -> {VAR: value}.
 # Extension point: 0b.1 appends ``active_set_variables``, Phase 2 appends
@@ -513,7 +534,9 @@ def check_builder_known_set(agent_meta_root: Path) -> list[Finding]:
     known = derived | registered
     for pattern in ("agents/*/*.md", "rules/*/*.md", "snippets/*/*.md"):
         for path in sorted(agent_meta_root.glob(pattern)):
-            body = path.read_text(encoding="utf-8")
+            body = _read_template(path, agent_meta_root, check, findings)
+            if body is None:
+                continue
             body = re.sub(r'```.*?```', '', body, flags=re.DOTALL)
             body = re.sub(r'`[^`\n]+`', '', body)
             for var in sorted(set(_PLACEHOLDER_RE.findall(body))):
@@ -541,16 +564,19 @@ def check_single_brace_known_vars(agent_meta_root: Path) -> list[Finding]:
     fenced blocks are ignored (documented examples)."""
     findings: list[Finding] = []
     known = _BUILTIN_VARS | load_project_vars(agent_meta_root)
+    check = "placeholders.single-brace"
     paths = [p for pat in ("agents/*/*.md", "rules/*/*.md")
              for p in agent_meta_root.glob(pat)]
     paths += agent_meta_root.glob("templates/**/*.md")
     for path in sorted(set(paths)):
-        body = path.read_text(encoding="utf-8")
+        body = _read_template(path, agent_meta_root, check, findings)
+        if body is None:
+            continue
         body = re.sub(r'```.*?```', '', body, flags=re.DOTALL)
         body = re.sub(r'`[^`\n]+`', '', body)
         for var in sorted(set(_SINGLE_BRACE_RE.findall(body)) & known):
             findings.append(Finding(
-                Severity.ERROR, "placeholders.single-brace", _rel(path, agent_meta_root),
+                Severity.ERROR, check, _rel(path, agent_meta_root),
                 f"Known variable '{{{var}}}' uses single braces and is never substituted.",
                 f"Write '{{{{{var}}}}}'.",
             ))
