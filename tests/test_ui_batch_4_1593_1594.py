@@ -1,0 +1,506 @@
+"""Issue #1593/#1594 audit — UI batch 4.
+
+Remaining non-security UI findings of ``docs/ui/admin-ui.html`` (audit base
+``main@f3645973``; the line numbers in the task therefore refer to that
+revision):
+
+* U45 provider options: a plain Save wrote ``provider-options`` entries for
+      every provider, even when no option was set
+* U46 provider options: the collapsible section had no keyboard support and
+      no ``aria-expanded``
+* U47 repo containment: visually disabled tmp-sink fields stayed
+      keyboard-editable — already fixed before this batch (``inert``), kept as
+      a regression pin
+* u1  routing: clearing the priority left an empty role override behind
+* u2  repeated "×" buttons had no contextual accessible name
+* u3  backups: unguarded string access and a blocking ``alert()``
+* u4  script tabs: no tab semantics, active state derived from ``textContent``
+* u6  dashboard: missing health data rendered as "—"/"null" placeholders
+* u7  provider view: the project tier-override summary had no loading/error
+      state
+* u8  skills registry: "Reset to Default" re-created an empty override, so the
+      key was never removed
+
+Tests are structural *and* behavioural where the shipped code can be executed
+against small stubs with ``node`` (same pattern as
+``tests/test_ui_batch_3_1593_1594.py``). No browser is available in this
+session, so no visual check was performed.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+ADMIN_UI = REPO_ROOT / "docs" / "ui" / "admin-ui.html"
+
+
+def _html() -> str:
+    return ADMIN_UI.read_text(encoding="utf-8")
+
+
+def _slice(text: str, start: str, end: str) -> str:
+    assert start in text, f"missing start marker: {start}"
+    i = text.index(start)
+    j = text.index(end, i)
+    assert j > i, f"end marker {end!r} does not follow {start!r}"
+    return text[i:j]
+
+
+def _run_node(script: str) -> str:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not available for JS behaviour check")
+    proc = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout.strip()
+
+
+_JS_EL = _slice(_html(), "function el(tag, attrs = {}, children = [])", "function clone(obj)")
+
+_JS_FAKE_DOM = """
+function _node(tag) {
+  return {
+    tag, attrs: {}, children: [], style: {}, dataset: {},
+    className: "", id: "", textContent: "", innerHTML: "",
+    appendChild(c) { this.children.push(c); return c; },
+    prepend(c) { this.children.unshift(c); return c; },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    getAttribute(k) { return this.attrs[k]; },
+    addEventListener() {},
+    replaceChildren(...c) { this.children = c; },
+    remove() {},
+  };
+}
+const document = {
+  createElement: (t) => _node(t),
+  createTextNode: (t) => ({ text: t }),
+};
+"""
+
+
+# ---------------------------------------------------------------------------
+# U45 — only non-empty provider-options entries are persisted
+# ---------------------------------------------------------------------------
+
+_PROVIDER_OPTIONS_HELPER = _slice(
+    _html(),
+    "  // Every provider gets an in-memory editor object",
+    "  if (providerNames.size === 0) {",
+)
+
+
+def test_provider_options_save_uses_the_pruned_projection():
+    block = _slice(_html(), "async function viewProjectProviders() {", "/* ----------------------------------- Roles")
+    assert "provider-options\", persistableProviderOptions()]" in block
+    # The raw editor object (one empty `{}` per provider) must not be saved.
+    assert '["provider-options", providerOptions]' not in block
+    assert "persistableProviderOptions" in _PROVIDER_OPTIONS_HELPER
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ("{Claude: {}, Continue: {}}", {}),
+        ("{Claude: {}, Continue: {'agent-discovery': true}}",
+         {"Continue": {"agent-discovery": True}}),
+        ("{Claude: {'surface-version': 'v2'}}",
+         {"Claude": {"surface-version": "v2"}}),
+    ],
+    ids=["all-empty", "one-filled", "filled"],
+)
+def test_provider_options_projection_drops_empty_entries(options, expected):
+    script = "\n".join([
+        f"const providerOptions = {options};",
+        _PROVIDER_OPTIONS_HELPER,
+        "console.log(JSON.stringify(persistableProviderOptions()));",
+    ])
+    assert json.loads(_run_node(script)) == expected
+
+
+# ---------------------------------------------------------------------------
+# U46 — collapsible provider section is a real disclosure button
+# ---------------------------------------------------------------------------
+
+_PROVIDER_SECTION = _slice(
+    _html(),
+    "    // The disclosure control is a real button (audit U46)",
+    "    // Dedicated surface-version <select>",
+)
+
+
+def test_provider_section_header_has_button_semantics_and_aria_state():
+    block = _PROVIDER_SECTION
+    assert 'role: "button",' in block
+    assert 'tabindex: "0",' in block
+    assert '"aria-expanded": "true",' in block
+    assert '"aria-controls": bodyId,' in block
+    # The toggled body is referenced and labelled by the header.
+    assert 'const body = el("div", { id: bodyId, role: "group", "aria-labelledby": headerId,' in block
+
+    toggle = _slice(
+        _html(),
+        "    // Toggle collapse (mouse + keyboard on the disclosure button)",
+        "    section.appendChild(header);",
+    )
+    # Keyboard support: Enter and Space toggle, not only click.
+    assert 'header.addEventListener("keydown", (ev) => {' in toggle
+    assert 'ev.key === "Enter"' in toggle
+    assert 'ev.key === " "' in toggle
+    # The state is kept in sync on every toggle.
+    assert 'header.setAttribute("aria-expanded", String(expanded));' in toggle
+
+
+# ---------------------------------------------------------------------------
+# U47 — disabled tmp-sink fields are inert (already fixed: regression pin)
+# ---------------------------------------------------------------------------
+
+_CONTAINMENT = _slice(
+    _html(),
+    "async function viewProjectRepoContainment() {",
+    "/* -------------------------------- Artifacts",
+)
+
+
+def test_disabled_tmp_sink_fields_are_removed_from_the_tab_order():
+    assert "sinkFields.inert = !sink.enabled;" in _CONTAINMENT
+    # pointer-events alone only blocks the mouse.
+    assert 'sinkFields.style.pointerEvents = sink.enabled ? "" : "none";' in _CONTAINMENT
+
+
+# ---------------------------------------------------------------------------
+# u1 — clearing the priority removes the empty role override
+# ---------------------------------------------------------------------------
+
+_PRUNE_ROLE_OVERRIDE = _slice(
+    _html(),
+    "  // Clearing the last role-level setting must remove the role override itself",
+    "  const source = model.source || {};",
+)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "name", "expected"),
+    [
+        # Only setting cleared -> the role entry disappears.
+        ({"roles": {"developer": {"priority": 3}}}, "developer", {}),
+        # Other settings survive.
+        ({"roles": {"developer": {"priority": 3, "size_class": "L"}}}, "developer",
+         {"roles": {"developer": {"size_class": "L"}}}),
+        # An already-empty roles map is dropped entirely.
+        ({"roles": {}}, "developer", {}),
+        # Unrelated roles are untouched.
+        ({"roles": {"developer": {"priority": 3}, "tester": {"priority": 1}}}, "developer",
+         {"roles": {"tester": {"priority": 1}}}),
+    ],
+    ids=["last-key", "other-keys", "empty-roles", "other-roles"],
+)
+def test_prune_role_override_removes_only_empty_entries(overrides, name, expected):
+    script = "\n".join([
+        f"const overrides = {json.dumps(overrides)};",
+        _PRUNE_ROLE_OVERRIDE,
+        f"delete (overrides.roles[{json.dumps(name)}] || {{}}).priority;",
+        f"pruneRoleOverride({json.dumps(name)});",
+        "console.log(JSON.stringify(overrides));",
+    ])
+    assert json.loads(_run_node(script)) == expected
+
+
+def test_priority_handler_prunes_after_clearing():
+    block = _slice(_html(), "      prio.addEventListener(\"change\", () => {", "      const prioCell")
+    assert "delete (overrides.roles[name] || {}).priority;" in block
+    assert "pruneRoleOverride(name);" in block
+
+
+# ---------------------------------------------------------------------------
+# u2 — repeated "×" buttons carry a contextual accessible name
+# ---------------------------------------------------------------------------
+
+
+def test_every_dismiss_button_has_a_contextual_aria_label():
+    lines = _html().splitlines()
+    missing = []
+    for index, line in enumerate(lines):
+        if '["×"]' not in line and '["✕"]' not in line:
+            continue
+        # Walk back to the opening `el("button"` of this call.
+        chunk = [line]
+        cursor = index
+        while cursor > 0 and 'el("button"' not in lines[cursor]:
+            cursor -= 1
+            chunk.append(lines[cursor])
+        if "aria-label" not in "\n".join(chunk):
+            missing.append(index + 1)
+    assert missing == [], f"dismiss buttons without aria-label at lines: {missing}"
+
+
+def test_repeated_dismiss_labels_name_the_affected_row():
+    html = _html()
+    assert "`Remove model entry ${i + 1}`" in html
+    assert "`Remove role entry ${i + 1}`" in html
+    assert "`Remove override ${row.provider} → ${row.role}`" in html
+    assert "`Remove override ${row.provider} ${row.tier}`" in html
+    assert "`Remove mapping ${name}`" in html
+    assert "`Remove bump rule ${i + 1}`" in html
+    assert "`Remove rule ${rule} from this preset`" in html
+
+
+# ---------------------------------------------------------------------------
+# u3 — backups: guarded fields, no blocking alert()
+# ---------------------------------------------------------------------------
+
+_BACKUPS = _slice(
+    _html(),
+    "const BACKUP_CREATE_TIMEOUT_MS = 180000;",
+    "/* ----------------------- Provider Deactivation",
+)
+
+
+def test_backups_view_has_no_blocking_alert():
+    assert "alert(" not in _BACKUPS
+    assert "status.style.color = \"var(--accent-red)\"" in _BACKUPS
+    assert 'toast(msg, "error")' in _BACKUPS
+
+
+def test_backups_view_guards_server_metadata():
+    block = _BACKUPS
+    assert "Array.isArray(data.archives)" in block
+    assert 'typeof a.created === "string"' in block
+    assert 'typeof a.size_mb === "number"' in block
+    assert "encodeURIComponent(name)" in block
+
+
+def test_backups_render_survives_malformed_archive_metadata():
+    """A malformed archive entry must render placeholders, not blank the view."""
+    script = "\n".join([
+        _JS_FAKE_DOM,
+        _JS_EL,
+        _BACKUPS,
+        "const api = {",
+        "  get: async () => ({ archives: [null, { created: 42, size_mb: 'x' }] }),",
+        "  post: async () => ({}), delete: async () => ({}),",
+        "};",
+        "const toast = () => {};",
+        "const confirmDestructive = () => {};",
+        "const showModal = () => {};",
+        "const hideModal = () => {};",
+        "const prompt = () => null;",
+        "(async () => {",
+        "  const wrap = await viewBackups();",
+        "  await new Promise(r => setTimeout(r, 0));",
+        "  const texts = [];",
+        "  const walk = (n) => {",
+        "    if (!n) return;",
+        "    if (n.text !== undefined) { texts.push(n.text); return; }",
+        "    (n.children || []).forEach(walk);",
+        "  };",
+        "  walk(wrap);",
+        "  console.log(JSON.stringify(texts));",
+        "})();",
+    ])
+    texts = json.loads(_run_node(script))
+    assert texts.count("—") >= 2
+    assert "No backups found." not in texts
+    assert not any("created" in t or "size_mb" in t for t in texts if isinstance(t, str))
+
+
+# ---------------------------------------------------------------------------
+# u4 — environment script tabs follow the WAI-ARIA tabs pattern
+# ---------------------------------------------------------------------------
+
+_SCRIPT_TABS = _slice(
+    _html(),
+    "  async function showEnvScripts() {",
+    "  render();\n  return wrap;",
+)
+
+
+def test_script_tabs_use_tab_roles_and_aria_selected():
+    block = _SCRIPT_TABS
+    assert 'role: "tablist",' in block
+    assert '"aria-label": "Generated environment scripts",' in block
+    assert 'role: "tab",' in block
+    assert 'role: "tabpanel",' in block
+    assert 'btn.setAttribute("aria-selected", String(isActive));' in block
+    assert 'content.setAttribute("aria-labelledby"' in block
+    # Roving tabindex: only the active tab is in the tab order.
+    assert 'btn.setAttribute("tabindex", isActive ? "0" : "-1");' in block
+
+
+def test_script_tabs_support_arrow_home_end_keys():
+    block = _SCRIPT_TABS
+    assert 'ev.key === "ArrowRight"' in block
+    assert 'ev.key === "ArrowLeft"' in block
+    assert 'ev.key === "Home"' in block
+    assert 'ev.key === "End"' in block
+    assert "selectTab(tabFiles[next], true);" in block
+
+
+def test_script_tabs_do_not_derive_the_active_state_from_text():
+    block = _SCRIPT_TABS
+    assert "b.textContent ===" not in block
+    assert 'aria-selected: "false"' in block or '"aria-selected": "false"' in block
+
+
+# ---------------------------------------------------------------------------
+# u6 — dashboard metrics render an explicit empty state
+# ---------------------------------------------------------------------------
+
+
+def test_dashboard_does_not_fake_health_values():
+    block = _slice(_html(), "async function viewDashboard() {", "function metric(label")
+    assert 'api.get("/api/health").catch(() => null)' in block
+    assert 'health ? health.status : null' in block
+    assert 'health.version || "—"' not in block
+    assert 'Array.isArray(state.state.allowedKeys)' in block
+
+
+@pytest.mark.parametrize(
+    ("value_js", "expected_text", "empty"),
+    [
+        ("null", "not available", True),
+        ("undefined", "not available", True),
+        ('""', "not available", True),
+        ("0", "0", False),
+        ('"super_admin"', "super_admin", False),
+    ],
+    ids=["null", "undefined", "empty-string", "zero", "value"],
+)
+def test_metric_renders_missing_values_as_empty_state(value_js, expected_text, empty):
+    metric_fn = _slice(
+        _html(),
+        'function metric(label, value, mod = "") {',
+        "/* =========================================================================\n * Views — Generic config editor",
+    )
+    script = "\n".join([
+        _JS_FAKE_DOM,
+        _JS_EL,
+        metric_fn,
+        f"const value = {value_js};",
+        "const node = metric('Server status', value);",
+        "const valueNode = node.children[1];",
+        "console.log(JSON.stringify({",
+        "  cls: node.className,",
+        "  text: valueNode.children[0].text,",
+        "  valueCls: valueNode.className,",
+        "  title: valueNode.attrs.title || '',",
+        "}));",
+    ])
+    result = json.loads(_run_node(script))
+    assert result["text"] == expected_text
+    assert ("metric-empty" in result["cls"]) is empty
+    assert ("muted" in result["valueCls"]) is empty
+    assert bool(result["title"]) is empty
+
+
+# ---------------------------------------------------------------------------
+# u7 — project tier-override summary has loading and error state
+# ---------------------------------------------------------------------------
+
+
+def test_provider_view_summary_has_loading_and_error_state():
+    block = _slice(
+        _html(),
+        "  const overrideStatus = el(\"p\", { class: \"muted\", role: \"status\"",
+        "  wrap.appendChild(overridePanel);",
+    )
+    assert '["Loading project tier overrides…"]' in block
+    assert 'overrideStatus.textContent = "Loaded from project.yaml.";' in block
+    assert "Could not load project.yaml:" in block
+    assert 'overrideStatus.style.color = "var(--accent-red)";' in block
+    # The failure must not be disguised as the "nothing configured" state.
+    assert 'overridePanel.appendChild(el("p", { class: "muted" }, ["Could not load project.yaml."]));' not in block
+
+
+# ---------------------------------------------------------------------------
+# u8 — "Reset to Default" really removes the override
+# ---------------------------------------------------------------------------
+
+_SKILLS_SAVE = _slice(
+    _html(),
+    "  const saveProj = async () => {",
+    "  wrap.appendChild(el(\"div\", { class: \"btn-row\" }, [\n    el(\"button\", { class: \"btn btn-primary\", onclick: saveProj }",
+)
+
+_SKILLS_ROWS = _slice(
+    _html(),
+    "  [...allSkills].sort().forEach(name => {",
+    "  projTable.appendChild(projBody);",
+)
+
+
+def test_skills_reset_deletes_the_override_without_recreating_it():
+    reset = _slice(
+        _SKILLS_ROWS,
+        '    resetBtn.addEventListener("click", () => {',
+        "    tr.appendChild(el(\"td\", {}, [resetBtn]));",
+    )
+    assert "delete projSkills[name];" in reset
+    assert "projSkills[name] = {};" not in reset
+
+
+def test_skills_rows_do_not_create_empty_overrides_on_render():
+    assert "Ensure proj config exists for active interaction" not in _SKILLS_ROWS
+    # The only assignment lives inside the lazy creator used by mutators.
+    ensure = _slice(
+        _SKILLS_ROWS,
+        "    const ensureOverride = () => {",
+        "    const tr = el(\"tr\");",
+    )
+    assert 'projSkills[name] = {};' in ensure
+    assert _SKILLS_ROWS.count("projSkills[name] = {};") == 1
+    # A pruned section must be re-attached on the next write.
+    assert 'projData["external-skills"] = projSkills;' in ensure
+    # Every mutator goes through the lazy creator.
+    assert "ensureOverride().enabled = pEnCb.checked;" in _SKILLS_ROWS
+    assert "const cfg = ensureOverride();" in _SKILLS_ROWS
+
+
+@pytest.mark.parametrize(
+    ("external_skills", "expected"),
+    [
+        ({"a": {}, "b": {"enabled": False}}, {"b": {"enabled": False}}),
+        ({"a": {}}, None),
+        ({"a": {"pinned_commit": "v1"}}, {"a": {"pinned_commit": "v1"}}),
+    ],
+    ids=["prune-empty", "drop-empty-section", "keep-filled"],
+)
+def test_skills_save_prunes_empty_override_entries(external_skills, expected):
+    script = "\n".join([
+        f"const projSkills = {json.dumps(external_skills)};",
+        f"const projData = {{ 'external-skills': projSkills }};",
+        "const projStatus = { textContent: '', style: {} };",
+        "const toast = () => {};",
+        "const api = { put: async () => ({}) };",
+        _SKILLS_SAVE,
+        "(async () => {",
+        "  await saveProj();",
+        "  console.log(JSON.stringify(projData));",
+        "})();",
+    ])
+    result = json.loads(_run_node(script))
+    assert result.get("external-skills") == expected
+    if expected is None:
+        assert "external-skills" not in result
+
+
+# ---------------------------------------------------------------------------
+# Syntax gate for every inline script block (node --check)
+# ---------------------------------------------------------------------------
+
+
+def test_admin_ui_inline_scripts_parse():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not available for JS syntax check")
+    blocks = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", _html(), re.S)
+    assert blocks, "no inline scripts found"
+    for index, block in enumerate(blocks):
+        proc = subprocess.run([node, "--check", "-"], input=block,
+                              capture_output=True, text=True, timeout=30)
+        assert proc.returncode == 0, f"script block {index}: {proc.stderr}"

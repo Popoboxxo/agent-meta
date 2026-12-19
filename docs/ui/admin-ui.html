@@ -2048,14 +2048,18 @@ function buildSidebar() {
 async function viewDashboard() {
   const wrap = el("div");
   wrap.appendChild(el("h1", {}, ["Dashboard"]));
-  const health = await api.get("/api/health").catch(() => ({ status: "unknown" }));
+  // A failed /api/health is a state of its own (audit u6): rendering a fake
+  // "unknown" value made an unreachable server indistinguishable from a real
+  // one. `null` reaches metric() as an explicit empty state instead.
+  const health = await api.get("/api/health").catch(() => null);
   const mode = state.state.mode;
 
   const grid = el("div", { class: "panel-grid" });
   grid.appendChild(metric("Mode", mode, "info"));
-  grid.appendChild(metric("Version", health.version || "—", "mono"));
-  grid.appendChild(metric("Server status", health.status || "—"));
-  grid.appendChild(metric("Configs available", String((state.state.allowedKeys || []).length || "—")));
+  grid.appendChild(metric("Version", health ? health.version : null, "mono"));
+  grid.appendChild(metric("Server status", health ? health.status : null));
+  grid.appendChild(metric("Configs available",
+    Array.isArray(state.state.allowedKeys) ? state.state.allowedKeys.length : null));
   wrap.appendChild(grid);
 
   const actions = el("div", { class: "panel" }, [
@@ -2144,9 +2148,15 @@ async function viewDashboard() {
 }
 
 function metric(label, value, mod = "") {
-  return el("div", { class: "metric" }, [
+  // Missing values (null/undefined/"") render as an explicit empty state
+  // instead of a "—"/"null" placeholder that looks like real data (audit u6).
+  // 0 stays a real value ("0 configs" is information, not absence).
+  const present = value !== null && value !== undefined && value !== "";
+  const classes = ["value", mod, present ? "" : "muted"].filter(Boolean).join(" ");
+  return el("div", { class: "metric" + (present ? "" : " metric-empty") }, [
     el("div", { class: "label" }, [label]),
-    el("div", { class: "value " + mod }, [String(value)]),
+    el("div", present ? { class: classes } : { class: classes, title: `${label}: not available` },
+      [present ? String(value) : "not available"]),
   ]);
 }
 
@@ -2433,10 +2443,15 @@ async function viewAIProviders() {
   overrideDesc.appendChild(overrideLink);
   overridePanel.appendChild(overrideDesc);
 
+  const overrideStatus = el("p", { class: "muted", role: "status", "aria-live": "polite" },
+    ["Loading project tier overrides…"]);
+  overridePanel.appendChild(overrideStatus);
+
   (async () => {
     try {
       const proj = await api.get("/api/config/project");
       const pto = proj["provider-tier-overrides"] || {};
+      overrideStatus.textContent = "Loaded from project.yaml.";
       if (Object.keys(pto).length === 0) {
         overridePanel.appendChild(el("div", { class: "empty" }, ["No provider-tier-overrides configured in project.yaml."]));
       } else {
@@ -2462,7 +2477,9 @@ async function viewAIProviders() {
         overridePanel.appendChild(t);
       }
     } catch (e) {
-      overridePanel.appendChild(el("p", { class: "muted" }, ["Could not load project.yaml."]));
+      // A failed load must not look like "no overrides configured" (audit u7).
+      overrideStatus.textContent = `Could not load project.yaml: ${e && e.message ? e.message : e}`;
+      overrideStatus.style.color = "var(--accent-red)";
     }
   })();
 
@@ -2792,6 +2809,13 @@ async function viewSkillsRegistry() {
   };
 
   const saveProj = async () => {
+    // "Reset to Default" deletes the key. An override object that ended up
+    // empty (e.g. the only pinned commit was cleared) is not an override
+    // either and must not be persisted as `{}` (audit u8).
+    for (const [name, cfg] of Object.entries(projSkills)) {
+      if (cfg && typeof cfg === "object" && Object.keys(cfg).length === 0) delete projSkills[name];
+    }
+    if (Object.keys(projSkills).length === 0) delete projData["external-skills"];
     try {
       await api.put("/api/config/project", projData);
       toast("Project overrides saved", "success");
@@ -2819,9 +2843,17 @@ async function viewSkillsRegistry() {
   
   [...allSkills].sort().forEach(name => {
     const fwSkill = data.skills[name] || {};
-    // Ensure proj config exists for active interaction, even if empty initially
-    if (!projSkills[name]) projSkills[name] = {};
-    const pSkill = projSkills[name];
+    // Rendering a row must not create an override: an untouched skill stays
+    // absent from project.yaml until a control actually changes something
+    // (audit u8).
+    const pSkill = (projSkills[name] && typeof projSkills[name] === "object") ? projSkills[name] : {};
+    const ensureOverride = () => {
+      if (!projSkills[name] || typeof projSkills[name] !== "object") projSkills[name] = {};
+      // A save that pruned the last entry removed the whole section; write
+      // access must re-attach it or the next change would be lost.
+      projData["external-skills"] = projSkills;
+      return projSkills[name];
+    };
 
     const tr = el("tr");
     tr.appendChild(el("td", { class: "mono" }, [name]));
@@ -2838,7 +2870,7 @@ async function viewSkillsRegistry() {
     pEnCb.checked = isExplicitlyEnabled || (pSkill.enabled === undefined && fwEnabled);
     
     pEnCb.addEventListener("change", () => { 
-      pSkill.enabled = pEnCb.checked;
+      ensureOverride().enabled = pEnCb.checked;
       markProjDirty(); 
     });
     pEnWrap.appendChild(pEnCb); pEnWrap.appendChild(el("span", { class: "slider" }));
@@ -2851,8 +2883,9 @@ async function viewSkillsRegistry() {
     // Commit override
     const pCommitInp = el("input", { type: "text", value: pSkill.pinned_commit || "", placeholder: "e.g. v1.0.0 or a1b2c3d" });
     pCommitInp.addEventListener("input", () => {
-      if (pCommitInp.value.trim() === "") delete pSkill.pinned_commit;
-      else pSkill.pinned_commit = pCommitInp.value.trim();
+      const cfg = ensureOverride();
+      if (pCommitInp.value.trim() === "") delete cfg.pinned_commit;
+      else cfg.pinned_commit = pCommitInp.value.trim();
       markProjDirty();
     });
     tr.appendChild(el("td", { class: "mono" }, [pCommitInp]));
@@ -2860,8 +2893,10 @@ async function viewSkillsRegistry() {
     // Reset to default button
     const resetBtn = el("button", { class: "btn btn-ghost", style: "font-size:0.85em; padding: 2px 6px;" }, ["Reset to Default"]);
     resetBtn.addEventListener("click", () => {
+      // Remove the override instead of re-initialising an empty object: a
+      // `{}` entry kept the key in project.yaml, so "Reset to Default" never
+      // actually reset anything (audit u8).
       delete projSkills[name];
-      projSkills[name] = {}; // re-initialize empty object so UI works
       pCommitInp.value = "";
       pEnCb.checked = fwEnabled;
       enTd.querySelectorAll("span.muted").forEach(e => e.remove());
@@ -3708,7 +3743,8 @@ function tagEditor(initial, onChange) {
       const rm = el("button", {
         class: "btn btn-ghost",
         style: "padding:0 6px; font-size:11px; margin-left:var(--space-1);",
-        title: "Remove tag",
+        title: `Remove tag ${String(t)}`,
+        "aria-label": `Remove tag ${String(t)}`,
       }, ["×"]);
       rm.addEventListener("click", () => {
         tags.splice(i, 1);
@@ -4066,7 +4102,7 @@ async function viewRulesPresets() {
         f3.appendChild(el("span", { style: "font-size:0.85em;" }, ["gemini"]));
         row.appendChild(f3);
 
-        const rm = el("button", { class: "btn btn-danger", title: "Remove rule from this preset" }, ["×"]);
+        const rm = el("button", { class: "btn btn-danger", title: `Remove rule ${rule} from this preset`, "aria-label": `Remove rule ${rule} from this preset` }, ["×"]);
         rm.addEventListener("click", () => { delete preset[rule]; markDirty(); renderPreset(); });
         row.appendChild(rm);
         rulesWrap.appendChild(row);
@@ -4451,7 +4487,7 @@ async function viewConventionsPresets() {
           tr.appendChild(td);
         }
         const rmTd = el("td");
-        const rm = el("button", { class: "btn btn-danger", title: "Remove row" }, ["×"]);
+        const rm = el("button", { class: "btn btn-danger", title: `Remove bump rule ${i + 1}`, "aria-label": `Remove bump rule ${i + 1}` }, ["×"]);
         rm.addEventListener("click", () => { versioning.bump_rules.splice(i, 1); markDirty(); render(); });
         rmTd.appendChild(rm);
         tr.appendChild(rmTd);
@@ -5285,7 +5321,7 @@ async function viewExport() {
       tr.appendChild(el("td", {}, [dirInp]));
 
       // delete row
-      const delBtn = el("button", { class: "btn btn-danger", title: "Remove mapping" }, ["×"]);
+      const delBtn = el("button", { class: "btn btn-danger", title: `Remove mapping ${name}`, "aria-label": `Remove mapping ${name}` }, ["×"]);
       delBtn.addEventListener("click", () => {
         confirmDestructive(`Remove export mapping "${name}"?`, () => {
           delete data[name];
@@ -5635,7 +5671,8 @@ async function viewPipelines() {
       }, ["→"]),
       el("button", {
         class: "btn btn-danger",
-        title: "Delete stage",
+        title: `Delete stage ${idx + 1}${stage.agent ? ` (${stage.agent})` : ""}`,
+        "aria-label": `Delete stage ${idx + 1}${stage.agent ? ` (${stage.agent})` : ""}`,
         onclick: () => { list.splice(idx, 1); refresh(); },
       }, ["×"]),
     ]));
@@ -7477,10 +7514,23 @@ async function viewProjectProviders() {
     ...Object.keys(providerOptions),
   ]);
 
+  // Every provider gets an in-memory editor object so its controls can write
+  // into it, but an entry without any option is not an override. Persist only
+  // entries that actually carry content, otherwise a plain Save would write
+  // `provider-options: {<every provider>: {}}` (audit U45).
+  const persistableProviderOptions = () => {
+    const out = {};
+    for (const [name, opts] of Object.entries(providerOptions)) {
+      if (opts && typeof opts === "object" && Object.keys(opts).length > 0) out[name] = opts;
+    }
+    return out;
+  };
+
   if (providerNames.size === 0) {
     optPanel.appendChild(el("div", { class: "empty" }, ["No providers configured."]));
   }
 
+  let providerSectionSeq = 0;
   for (const provName of providerNames) {
     if (!providerOptions[provName] || typeof providerOptions[provName] !== "object") {
       providerOptions[provName] = {};
@@ -7490,14 +7540,25 @@ async function viewProjectProviders() {
     // Collapsible section per provider
     const section = el("div", { style: "margin-bottom:var(--space-3); border:1px solid var(--border-color); border-radius:var(--radius);" });
 
+    // The disclosure control is a real button (audit U46): it is focusable,
+    // announces its state via aria-expanded and toggles with Enter/Space, not
+    // only with the mouse.
+    const sectionId = `provider-options-${++providerSectionSeq}`;
+    const headerId = `${sectionId}-header`;
+    const bodyId = `${sectionId}-body`;
     const header = el("div", {
+      id: headerId,
+      role: "button",
+      tabindex: "0",
+      "aria-expanded": "true",
+      "aria-controls": bodyId,
       style: "display:flex; align-items:center; justify-content:space-between; padding:8px 12px; cursor:pointer; background:var(--bg-tertiary); border-radius:var(--radius);",
     });
     header.appendChild(el("span", { class: "mono", style: "font-weight:600;" }, [provName]));
-    const toggleBtn = el("span", { style: "color:var(--text-muted); font-size:11px;" }, ["▼"]);
+    const toggleBtn = el("span", { style: "color:var(--text-muted); font-size:11px;", "aria-hidden": "true" }, ["▼"]);
     header.appendChild(toggleBtn);
 
-    const body = el("div", { style: "padding:8px 12px; display:block;" });
+    const body = el("div", { id: bodyId, role: "group", "aria-labelledby": headerId, style: "padding:8px 12px; display:block;" });
 
     // Dedicated surface-version <select> + agent-discovery checkbox. Their
     // options come from this provider's declared mcp-config.surface-formats
@@ -7552,12 +7613,20 @@ async function viewProjectProviders() {
       excludeKeys: ["surface-version", "agent-discovery"],
     }));
 
-    // Toggle collapse
+    // Toggle collapse (mouse + keyboard on the disclosure button)
     let expanded = true;
-    header.addEventListener("click", () => {
-      expanded = !expanded;
+    const setExpanded = (next) => {
+      expanded = next;
       body.style.display = expanded ? "block" : "none";
       toggleBtn.textContent = expanded ? "▼" : "▶";
+      header.setAttribute("aria-expanded", String(expanded));
+    };
+    header.addEventListener("click", () => setExpanded(!expanded));
+    header.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar") {
+        ev.preventDefault();
+        setExpanded(!expanded);
+      }
     });
 
     section.appendChild(header);
@@ -7577,7 +7646,7 @@ async function viewProjectProviders() {
         const entries = [
           ["ai-providers", Array.from(selProviders)],
           ["platforms", Array.from(selPlatforms)],
-          ["provider-options", providerOptions],
+          ["provider-options", persistableProviderOptions()],
         ];
         if (isolationTouched) entries.push(["provider-isolation", isolation]);
         await saveProjectSections(entries, status);
@@ -7886,7 +7955,7 @@ function collectorEditorField(label, entries, onChange, help) {
       const bestFor = el("input", { type: "text", placeholder: "best_for (optional)", value: item.best_for, style: "flex:1;" });
       model.addEventListener("change", () => { item.model = model.value; emit(); });
       bestFor.addEventListener("change", () => { item.best_for = bestFor.value; emit(); });
-      const rm = el("button", { class: "btn btn-ghost", title: "Remove entry" }, ["×"]);
+      const rm = el("button", { class: "btn btn-ghost", title: `Remove model entry ${i + 1}`, "aria-label": `Remove model entry ${i + 1}` }, ["×"]);
       rm.addEventListener("click", () => { items.splice(i, 1); emit(); refresh(); });
       rows.appendChild(el("div", { class: "flex-row", style: "gap:var(--space-2);" }, [model, bestFor, rm]));
     });
@@ -7932,7 +8001,7 @@ function literalOverridesField(label, overrides, roleNames, onChange, help) {
       }
       const literal = el("input", { type: "text", placeholder: "literal (e.g. pro)", value: item.literal, style: "flex:1;" });
       literal.addEventListener("change", () => { item.literal = literal.value; emit(); });
-      const rm = el("button", { class: "btn btn-ghost", title: "Remove entry" }, ["×"]);
+      const rm = el("button", { class: "btn btn-ghost", title: `Remove role entry ${i + 1}`, "aria-label": `Remove role entry ${i + 1}` }, ["×"]);
       rm.addEventListener("click", () => { items.splice(i, 1); emit(); refresh(); });
       rows.appendChild(el("div", { class: "flex-row", style: "gap:var(--space-2);" }, [roleControl, literal, rm]));
     });
@@ -9277,6 +9346,14 @@ async function viewProjectRouting() {
     typeof x === "string" ? x : (x.name || x.id || x.provider || ""));
 
   const overrides = clone(model.overrides || {});
+  // Clearing the last role-level setting must remove the role override itself
+  // (audit u1): `roles.<name>: {}` is not an override and used to be persisted.
+  const pruneRoleOverride = (name) => {
+    if (!overrides.roles) return;
+    const cfg = overrides.roles[name];
+    if (cfg && typeof cfg === "object" && Object.keys(cfg).length === 0) delete overrides.roles[name];
+    if (Object.keys(overrides.roles).length === 0) delete overrides.roles;
+  };
   const source = model.source || {};
   const roles = model.roles || {};
   const sourceBadge = (key) => {
@@ -9436,8 +9513,12 @@ async function viewProjectRouting() {
         value: info.priority === null || info.priority === undefined ? "" : String(info.priority) });
       prio.addEventListener("change", () => {
         if (!overrides.roles) overrides.roles = {};
-        if (prio.value === "") delete (overrides.roles[name] || {}).priority;
-        else overrides.roles[name] = { ...(overrides.roles[name] || {}), priority: Number(prio.value) };
+        if (prio.value === "") {
+          delete (overrides.roles[name] || {}).priority;
+          pruneRoleOverride(name);
+        } else {
+          overrides.roles[name] = { ...(overrides.roles[name] || {}), priority: Number(prio.value) };
+        }
         schedulePreview();
       });
       const prioCell = el("td");
@@ -10372,7 +10453,7 @@ async function viewProjectModelOverrides() {
       modelInp.addEventListener("change", () => { row.model = modelInp.value; });
       tr.appendChild(el("td", {}, [modelInp]));
 
-      const rm = el("button", { class: "btn btn-danger", title: "Remove override" }, ["×"]);
+      const rm = el("button", { class: "btn btn-danger", title: `Remove override ${row.provider} → ${row.role}`, "aria-label": `Remove override ${row.provider} → ${row.role}` }, ["×"]);
       rm.addEventListener("click", () => { rows.splice(idx, 1); render(); });
       tr.appendChild(el("td", {}, [rm]));
 
@@ -10591,7 +10672,7 @@ async function viewProjectProviderTierOverrides() {
       modelInp.addEventListener("change", () => { row.model = modelInp.value; });
       tr.appendChild(el("td", {}, [modelInp]));
 
-      const rm = el("button", { class: "btn btn-danger", title: "Remove override" }, ["×"]);
+      const rm = el("button", { class: "btn btn-danger", title: `Remove override ${row.provider} ${row.tier}`, "aria-label": `Remove override ${row.provider} ${row.tier}` }, ["×"]);
       rm.addEventListener("click", () => { rows.splice(idx, 1); render(); });
       tr.appendChild(el("td", {}, [rm]));
 
@@ -10641,11 +10722,13 @@ async function viewBackups() {
   const load = async () => {
     try {
       status.textContent = "Loading backups…";
+      status.style.color = "";
       data = await api.get("/api/backups");
       status.textContent = "";
       render();
     } catch(e) {
       status.textContent = "Error: " + e;
+      status.style.color = "var(--accent-red)";
     }
   };
 
@@ -10654,10 +10737,20 @@ async function viewBackups() {
 
   const render = () => {
     tableWrap.innerHTML = "";
-    if (!data || !data.archives || data.archives.length === 0) {
+    if (!data || !Array.isArray(data.archives) || data.archives.length === 0) {
       tableWrap.appendChild(el("p", { class: "empty" }, ["No backups found."]));
       return;
     }
+    // Defensive formatting (audit u3): archive metadata comes from the server
+    // and a missing/renamed field must degrade to a placeholder, not throw a
+    // TypeError that blanks the whole table.
+    const fmtCreated = (a) => (typeof a.created === "string" && a.created
+      ? a.created.substring(0, 19).replace("T", " ")
+      : "—");
+    const fmtSize = (a) => (typeof a.size_mb === "number" && Number.isFinite(a.size_mb)
+      ? `${a.size_mb} MB`
+      : "—");
+    const archiveName = (a) => (typeof a.name === "string" ? a.name : "");
     const t = el("table", { class: "data" }, [
       el("thead", {}, [
         el("tr", {}, [
@@ -10667,16 +10760,18 @@ async function viewBackups() {
           el("th", {}, ["Actions"]),
         ])
       ]),
-      el("tbody", {}, data.archives.map(a =>
-        el("tr", {}, [
-          el("td", {}, [a.created.substring(0,19).replace("T"," ")]),
-          el("td", {}, [a.label || "-"]),
-          el("td", {}, [a.size_mb + " MB"]),
+      el("tbody", {}, data.archives.map(a => {
+        const archive = (a && typeof a === "object") ? a : {};
+        const name = archiveName(archive);
+        return el("tr", {}, [
+          el("td", {}, [fmtCreated(archive)]),
+          el("td", {}, [typeof archive.label === "string" && archive.label ? archive.label : "-"]),
+          el("td", {}, [fmtSize(archive)]),
           el("td", {}, [
             el("button", { class: "btn btn-sm", onclick: () => {
               confirmDestructive("Restore this backup?", async () => {
                 try {
-                  await api.post("/api/backups/restore", {archive_name: a.name, force: true});
+                  await api.post("/api/backups/restore", {archive_name: name, force: true});
                   toast("Restored successfully.", "success");
                   load();
                 } catch(e) { toast("Error: " + e, "error"); }
@@ -10686,14 +10781,14 @@ async function viewBackups() {
             el("button", { class: "btn btn-danger btn-sm", onclick: () => {
               confirmDestructive("Delete this backup?", async () => {
                 try {
-                  await api.delete("/api/backups/" + a.name);
+                  await api.delete("/api/backups/" + encodeURIComponent(name));
                   load();
                 } catch(e) { toast("Error: " + e, "error"); }
               });
             }}, ["Delete"])
           ])
-        ])
-      ))
+        ]);
+      }))
     ]);
     tableWrap.appendChild(t);
   };
@@ -10717,8 +10812,12 @@ async function viewBackups() {
           toast("Backup timed out after " + BACKUP_CREATE_TIMEOUT_SECONDS +
                 "s. It may still complete on the server — reload the list before retrying.", "error");
         } else {
-          status.textContent = "Backup failed.";
-          alert("Error: " + e);
+          // Non-blocking inline error (audit u3): a modal alert froze the UI
+          // and hid the context behind an extra dialog.
+          const msg = `Backup failed: ${e && e.message ? e.message : e}`;
+          status.textContent = msg;
+          status.style.color = "var(--accent-red)";
+          toast(msg, "error");
         }
       } finally {
         // Always close the "in progress" overlay, even if the error dialog
@@ -11052,17 +11151,59 @@ async function viewProjectEnvironments() {
     try {
       const scripts = await api.get("/api/environments/scripts");
       const body = el("div");
-      const tabs = el("div", { style: "display:flex;gap:var(--space-1);margin-bottom:var(--space-2);" });
-      const content = el("div");
-      let active = ".meta-config/env.ps1";
+      // Script tabs follow the WAI-ARIA tabs pattern (audit u4): role=tablist/
+      // tab/tabpanel, aria-selected carries the active state (the old code
+      // compared rendered textContent to derive it), and Arrow/Home/End move
+      // focus and selection.
+      const tabFiles = Object.keys(scripts);
+      let active = tabFiles.includes(".meta-config/env.ps1")
+        ? ".meta-config/env.ps1" : (tabFiles[0] || "");
+      const panelId = "env-scripts-panel";
+      const tabs = el("div", {
+        role: "tablist",
+        "aria-label": "Generated environment scripts",
+        style: "display:flex;gap:var(--space-1);margin-bottom:var(--space-2);",
+      });
+      const content = el("div", { id: panelId, role: "tabpanel", tabindex: "0" });
+      const tabBtns = new Map();
 
-      for (const [file, text] of Object.entries(scripts)) {
+      const selectTab = (file, focus = false) => {
+        active = file;
+        for (const [f, btn] of tabBtns) {
+          const isActive = f === active;
+          btn.className = `btn btn-sm${isActive ? " btn-primary" : ""}`;
+          btn.setAttribute("aria-selected", String(isActive));
+          btn.setAttribute("tabindex", isActive ? "0" : "-1");
+          if (isActive && focus) btn.focus();
+        }
+        const activeBtn = tabBtns.get(active);
+        content.setAttribute("aria-labelledby", activeBtn ? activeBtn.id : "");
+        renderScript();
+      };
+
+      tabFiles.forEach((file, i) => {
         const btn = el("button", {
-          class: `btn btn-sm ${file === active ? "btn-primary" : ""}`,
-          onclick: () => { active = file; renderScript(); },
+          type: "button",
+          id: `env-scripts-tab-${i}`,
+          role: "tab",
+          "aria-selected": "false",
+          "aria-controls": panelId,
+          tabindex: "-1",
+          class: "btn btn-sm",
+          onclick: () => selectTab(file),
+          onkeydown: (ev) => {
+            const idx = tabFiles.indexOf(active);
+            let next = null;
+            if (ev.key === "ArrowRight") next = (idx + 1) % tabFiles.length;
+            else if (ev.key === "ArrowLeft") next = (idx - 1 + tabFiles.length) % tabFiles.length;
+            else if (ev.key === "Home") next = 0;
+            else if (ev.key === "End") next = tabFiles.length - 1;
+            if (next !== null) { ev.preventDefault(); selectTab(tabFiles[next], true); }
+          },
         }, [file.replace(".meta-config/", "")]);
+        tabBtns.set(file, btn);
         tabs.appendChild(btn);
-      }
+      });
       body.appendChild(tabs);
 
       function renderScript() {
@@ -11074,12 +11215,12 @@ async function viewProjectEnvironments() {
             .catch((err) => toast(`Copy failed: ${err.message || err}`, "error"));
         } }, ["📋 Copy"]);
         content.appendChild(copyBtn);
-        // Update active tab styles
-        for (const b of tabs.children) {
-          b.className = `btn btn-sm ${b.textContent === active.replace(".meta-config/", "") ? "btn-primary" : ""}`;
-        }
       }
-      renderScript();
+      if (tabFiles.length === 0) {
+        content.appendChild(el("p", { class: "empty" }, ["No scripts available."]));
+      } else {
+        selectTab(active);
+      }
       body.appendChild(content);
       showModal("Generated Environment Scripts", body, [el("button", { class: "btn", onclick: hideModal }, ["Close"])]);
     } catch (err) {
