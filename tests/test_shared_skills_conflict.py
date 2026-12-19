@@ -871,3 +871,49 @@ def test_native_rules_claimant_on_a_shared_path_is_one_error(tmp_path):
     assert "Lazy, Native" in finding.message
     assert "rule-channel" in finding.message
     assert "render" in finding.message.lower()
+
+
+# ===========================================================================
+# Fail-closed resolution errors (#1593)
+# ===========================================================================
+
+def test_target_resolution_failure_is_an_error_finding(monkeypatch):
+    """A resolution failure must not silently disable the whole check."""
+    from lib.consistency import shared_skills as check_module
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("synthetic resolution failure")
+
+    monkeypatch.setattr(check_module, "resolve_skills_targets", _boom)
+    findings = check_shared_skills_conflict(
+        _REPO_ROOT, {"Codex": {}, "Gemini": {}}, _shared_config(), None, None)
+
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.severity == Severity.ERROR
+    assert finding.check == CHECK_SHARED_SKILLS
+    assert finding.file == _REGISTRY_LABEL
+    assert "RuntimeError" in finding.message
+    assert "synthetic resolution failure" in finding.message
+    assert "Codex" in finding.message and "Gemini" in finding.message
+
+
+def test_capability_registry_failure_is_an_error_finding(monkeypatch):
+    """A failing capability load must be visible, not a silent ``{}``."""
+    from lib.consistency import shared_skills as check_module
+
+    def _boom(_root):
+        raise RuntimeError("synthetic capability failure")
+
+    monkeypatch.setattr(
+        check_module, "resolve_skills_targets", lambda *_a, **_k: {"A": "shared"})
+    monkeypatch.setattr(
+        check_module, "shared_skills_dirs", lambda _targets: {"shared": ["A", "B"]})
+    monkeypatch.setattr(check_module, "load_provider_capabilities", _boom)
+
+    findings = check_shared_skills_conflict(_REPO_ROOT, {}, {}, None, None)
+
+    assert len(findings) == 1
+    assert findings[0].severity == Severity.ERROR
+    assert findings[0].check == CHECK_SHARED_SKILLS
+    assert "RuntimeError" in findings[0].message

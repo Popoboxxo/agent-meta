@@ -323,3 +323,41 @@ def test_malformed_worker_control_tools_fall_back():
     assert render_worker_control_tools(42) == WORKER_CONTROL_TOOLS_FALLBACK
     # The legitimate list path is unchanged (non-str entries still filtered).
     assert render_worker_control_tools(["Bash", 3]) == "`Bash`"
+
+
+# ---------------------------------------------------------------------------
+# 16. scripts/consistency-check.py -- matrix error degrades the doc-index
+#     check (#1594/371): USER DECISION = fail-open + clear warning, no ERROR.
+# ---------------------------------------------------------------------------
+
+def test_doc_index_matrix_failure_warns_and_continues_fail_open(
+    tmp_path, monkeypatch, capsys
+):
+    module = _load_consistency_check()
+    seen: dict = {}
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("synthetic matrix failure")
+
+    def _spy_doc_index(root, *, legacy_patterns=()):
+        seen["root"] = root
+        seen["legacy_patterns"] = legacy_patterns
+        return []
+
+    monkeypatch.setattr(module, "resolve_artifact_locations", _boom)
+    monkeypatch.setattr(module, "check_doc_index_for_project", _spy_doc_index)
+    for name in (
+        "check_sync_cli_docs", "check_ui_help_mappings", "check_readme_docs_index",
+        "check_requirements_no_plan_sections", "check_context_file_size",
+        "check_context_topology_consistency",
+    ):
+        monkeypatch.setattr(module, name, lambda *_a, **_k: [])
+
+    findings = module._docs_and_ui_checks(tmp_path, None, {})
+
+    assert findings == []                      # fail-open: no ERROR, no raise
+    assert seen["root"] == tmp_path             # the doc-index check still ran
+    assert seen["legacy_patterns"] == ()
+    err = capsys.readouterr().err
+    assert "WARNING: artifact-locations matrix resolution failed" in err
+    assert "RuntimeError" in err

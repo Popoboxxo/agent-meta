@@ -303,6 +303,16 @@ Ein Hard-Exit bei inaktivem Modus (`enabled: false` plus `provider-overrides` al
 findet **nicht** statt — Struktur-/Pfadprüfungen sind immer aktiv, damit ein späteres Aktivieren
 keine schlafende Fehlkonfiguration freilegt.
 
+**Nachtrag (2026-12-18, #1593, ADR 0006/Nachtrag):** `_validate_repo_containment` validiert
+zusätzlich `repo_containment.extra-roots-sources` auf alle agent-schreibbaren Pfade unter
+Containment: Quellen müssen absolut sein und nach `~`-Expansion/`realpath` außerhalb der
+Projekt-Wurzel (inkl. tmp-sink), außerhalb von System-Temp (`/tmp`, `/var/tmp`, `$TMPDIR`, wie
+der Hook mit `/`/`$HOME`/HOME-Vorfahren-Filter) und außerhalb jeder aus den gelisteten Quellen
+stammenden `additionalDirectories`-Wurzel (Selbst-Erweiterung) liegen; der Hook ignoriert
+dieselben Quellen mit stderr-Warnung. `allow-harness-scratchpad: false` schaltet nur die
+Scratchpad-Wurzel ab; die konservative System-Temp-Quellenablehnung bleibt. Convention boundary,
+keine Security boundary.
+
 ### 4.4 Consistency-Check
 
 `scripts/lib/consistency/repo_containment.py` mit zwei Funktionen, analog

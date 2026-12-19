@@ -154,7 +154,6 @@ Alle bekannten Built-in-Variablen: `scripts/lib/consistency/placeholders.py` →
 | `commands.argument-hint-missing` | INFO | Kein `argument-hint:` Feld | Runner |
 | `commands.arguments-not-used` | WARNING | `argument-hint` deutet auf Argumente, `$ARGUMENTS` aber nicht im Body | Runner |
 | `commands.requires-roles-invalid` | ERROR | `requires_roles` ist keine Liste von Rollennamen oder nennt Rollen, die nicht in `config/role-defaults.yaml` stehen | Runner |
-| `commands.duplicate-in-layer` | WARNING | Zwei Command-Dateien gleichen Namens in derselben Schicht | Runner |
 
 ### Template-Checks (`lib/consistency/template_*.py`, `provider_literals.py`)
 

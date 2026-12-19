@@ -16,9 +16,7 @@ node_modules
 **/*.pyc
 **/*.pyo
 graphify-out
-scratch
 knowledge
-report.html
 sync.log
 
 # docs/ is ignored except the one page the server serves (COPY docs/ui/fleet-ui.html).

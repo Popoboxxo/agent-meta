@@ -81,38 +81,6 @@ def check_command_frontmatter(path: Path, content: str, agent_meta_root: Path) -
     return findings
 
 
-def check_duplicate_commands(agent_meta_root: Path) -> list[Finding]:
-    """Detect commands with overlapping purpose (same delegation target + type)."""
-    findings = []
-    commands_dir = agent_meta_root / "commands"
-    if not commands_dir.exists():
-        return findings
-
-    # Collect all command files across layers
-    cmd_files: list[Path] = []
-    for layer in ("1-generic", "2-platform", "0-external"):
-        layer_dir = commands_dir / layer
-        if layer_dir.exists():
-            cmd_files.extend(layer_dir.glob("*.md"))
-
-    # Build map: stem -> files (duplicates across layers are intentional overrides, same layer = problem)
-    by_layer_stem: dict[str, list[Path]] = {}
-    for f in cmd_files:
-        layer = f.parent.name
-        key = f"{layer}/{f.stem}"
-        by_layer_stem.setdefault(key, []).append(f)
-
-    for key, files in by_layer_stem.items():
-        if len(files) > 1:
-            findings.append(Finding(
-                Severity.WARNING, "commands.duplicate-in-layer",
-                str(files[0].relative_to(agent_meta_root)).replace("\\", "/"),
-                f"Multiple command files with same name in same layer: {[str(f.name) for f in files]}",
-            ))
-
-    return findings
-
-
 def _check_requires_roles(content: str, rel: str, agent_meta_root: Path) -> list[Finding]:
     """``commands.requires-roles-invalid`` for a malformed or unknown ``requires_roles``.
 

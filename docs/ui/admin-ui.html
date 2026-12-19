@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -48,14 +48,14 @@
 html, body {
   margin: 0;
   padding: 0;
-  height: 100%;
+  min-height: 100%;
   background: var(--bg-primary);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
-  overflow: hidden;
 }
+body { min-height: 100vh; }
 
 a { color: var(--accent-blue); text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -65,16 +65,21 @@ a:hover { text-decoration: underline; }
  * ===================================================================== */
 #app {
   display: grid;
-  grid-template-columns: 240px 1fr;
-  height: 100vh;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100vh;
 }
 
 #sidebar {
   background: var(--bg-secondary);
   border-right: 1px solid var(--border-color);
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  max-height: 100vh;
+  overflow-y: auto;
 }
 
 #sidebar .brand {
@@ -135,7 +140,8 @@ a:hover { text-decoration: underline; }
 
 #content {
   background: var(--bg-primary);
-  overflow-y: auto;
+  min-width: 0;
+  overflow-x: auto;
   padding: 24px 32px;
 }
 
@@ -169,6 +175,8 @@ pre {
   border-radius: var(--radius);
   padding: 18px 20px;
   margin-bottom: var(--space-4);
+  min-width: 0;
+  overflow-x: auto;
 }
 .panel .panel-title {
   display: flex;
@@ -178,8 +186,25 @@ pre {
 }
 .panel-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: var(--space-4);
+}
+/* Responsive content grids replacing fixed inline two-column layouts
+   (#1593/341, #1593/344). */
+.grid-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: var(--space-4);
+}
+.grid-routing {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  gap: var(--space-4);
+}
+.grid-provider-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: var(--space-3);
 }
 
 .metric {
@@ -259,10 +284,11 @@ pre {
 .field-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-bottom: var(--space-3);
 }
-.field-row .field-label { margin-bottom: 0; min-width: 160px; }
+.field-row .field-label { margin-bottom: 0; min-width: min(160px, 100%); }
 select.select, .select {
   background: var(--bg-input);
   color: var(--text-primary);
@@ -605,6 +631,7 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
 /* SE depth slider container */
 .se-depth-config {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-4);
   align-items: center;
   padding: 8px 12px;
@@ -635,7 +662,7 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
  * ===================================================================== */
 .split-pane {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 220px minmax(0, 1fr);
   gap: var(--space-4);
   min-height: 560px;
 }
@@ -753,6 +780,99 @@ table.data td select { padding: 4px 8px; font-size: 12px; }
   border-color: var(--accent-blue);
   color: var(--accent-blue);
   font-weight: 600;
+}
+
+/* =====================================================================
+ * Responsive breakpoints (#1593/341, #1593/344)
+ * ===================================================================== */
+@media (max-width: 900px) {
+  #app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  #sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    height: auto;
+    max-height: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-color);
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    overflow-y: visible;
+  }
+  #sidebar .brand {
+    padding: 12px 16px;
+    border-bottom: 0;
+  }
+  #sidebar nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    min-width: 0;
+    max-height: 30vh;
+    overflow-y: auto;
+  }
+  .nav-group-title { display: none; }
+  .nav-item {
+    border-left: 0;
+    border-bottom: 3px solid transparent;
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+  .nav-item.active { border-bottom-color: var(--accent-blue); }
+  #content { padding: 16px; }
+  .grid-routing { grid-template-columns: minmax(0, 1fr); }
+  .split-pane {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .template-list { max-height: 220px; }
+  .template-editor textarea { height: 380px; }
+  .swimlane { padding: var(--space-3); }
+  .se-depth-config { row-gap: var(--space-2); }
+}
+
+@media (max-width: 600px) {
+  #content { padding: 12px; }
+  .panel { padding: 12px; }
+  .panel-grid { grid-template-columns: minmax(0, 1fr); }
+  .grid-two-col { grid-template-columns: minmax(0, 1fr); }
+  .grid-routing { grid-template-columns: minmax(0, 1fr); }
+  .grid-provider-cards { grid-template-columns: minmax(0, 1fr); }
+  .field-row { align-items: stretch; }
+  .field-row .field-label { flex: 1 1 100%; min-width: 0; }
+  .field-row > input,
+  .field-row > select,
+  .field-row > textarea { flex: 1 1 100%; min-width: 0; }
+  .se-depth-config { align-items: stretch; }
+  .se-depth-config input[type="range"] { width: 100%; max-width: 100%; }
+  .modal {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+  }
+  .modal-header, .modal-footer { padding: 12px; }
+  .modal-footer { flex-wrap: wrap; }
+  .modal-body { padding: 12px; }
+  #toast-container {
+    top: 12px;
+    right: 12px;
+    left: 12px;
+    max-width: none;
+  }
+  .toast { width: 100%; }
+  .token-prompt-box {
+    width: calc(100vw - 24px);
+    padding: var(--space-4);
+  }
+  .swimlane .stage { width: 170px; }
+  .template-editor textarea { height: 320px; }
+  .help-toggle-widget { top: 8px; right: 8px; }
+  table.data th, table.data td,
+  .data-table th, .data-table td { padding: 6px; }
 }
 </style>
 </head>
@@ -7546,8 +7666,7 @@ async function viewProjectRoles() {
 
   // Two-column layout: Available ↔ Active
   const grid = el("div", {
-    class: "panel",
-    style: "display:grid; grid-template-columns:1fr 1fr; gap:var(--space-4);",
+    class: "panel grid-two-col",
   });
 
   const availPanel  = el("div");
@@ -9089,10 +9208,12 @@ async function viewProjectCommit() {
  * Routing overrides editor (Roadmap 5.4 / P27, AC-R9).
  *
  * The framework defaults stay read-only (submodule protection); this view
- * edits only `project.yaml → routing-overrides`. Default-vs-override state is
- * derived from the server's `source` map, never guessed in JavaScript. The
- * preview is rendered server-side by the same pipeline sync.py uses — the
- * browser only displays bytes, the bytes/4 token proxy and lint findings.
+ * edits only `project.yaml → routing-overrides`. Effective values come from
+ * the server model (`format`, `detail-file`, `table-in-orchestrator`,
+ * `roles.*`) and default-vs-override state from the server's `source` map,
+ * never guessed in JavaScript. The preview is rendered server-side by the
+ * same pipeline sync.py uses — the browser only displays bytes, the bytes/4
+ * token proxy and lint findings.
  */
 async function viewProjectRouting() {
   const wrap = el("div");
@@ -9115,8 +9236,13 @@ async function viewProjectRouting() {
   const overrides = clone(model.overrides || {});
   const source = model.source || {};
   const roles = model.roles || {};
-  const sourceBadge = (key) =>
-    el("span", { class: "badge" }, [source[key] === "override" ? "Override" : "Default"]);
+  const sourceBadge = (key) => {
+    const kind = source[key];
+    const label = kind === "override" ? "Override"
+      : kind === "default" ? "Default" : "Unknown";
+    return el("span", { class: kind === "override" || kind === "default"
+      ? "badge" : "badge muted" }, [label]);
+  };
 
   // ── Header: global routing fields ───────────────────────────────────────
   const head = el("div", { class: "panel" });
@@ -9143,7 +9269,7 @@ async function viewProjectRouting() {
   const fmtSel = el("select", { id: "routing-format", class: "select" });
   for (const v of ["auto", "compact", "json", "off"]) {
     const o = el("option", { value: v }, [v]);
-    if ((overrides.format || "auto") === v) o.setAttribute("selected", "");
+    if (model.format === v) o.setAttribute("selected", "");
     fmtSel.appendChild(o);
   }
   fmtSel.addEventListener("change", () => {
@@ -9160,7 +9286,7 @@ async function viewProjectRouting() {
   head.appendChild(fmtField);
 
   const detailCb = el("input", { id: "routing-detail-file", type: "checkbox" });
-  detailCb.checked = overrides["detail-file"] !== false;
+  detailCb.checked = !!model["detail-file"];
   detailCb.addEventListener("change", () => {
     if (detailCb.checked) delete overrides["detail-file"];
     else overrides["detail-file"] = false;
@@ -9177,7 +9303,7 @@ async function viewProjectRouting() {
   const tableSel = el("select", { id: "routing-table", class: "select" });
   for (const v of ["auto", "always", "never"]) {
     const o = el("option", { value: v }, [v]);
-    if ((overrides["table-in-orchestrator"] || "auto") === v) o.setAttribute("selected", "");
+    if (model["table-in-orchestrator"] === v) o.setAttribute("selected", "");
     tableSel.appendChild(o);
   }
   tableSel.addEventListener("change", () => {
@@ -9197,7 +9323,7 @@ async function viewProjectRouting() {
   wrap.appendChild(head);
 
   // ── Two-column body: role table + server-side preview ───────────────────
-  const grid = el("div", { class: "panel", style: "display:grid; grid-template-columns:minmax(0,3fr) minmax(280px,2fr); gap:var(--space-4);" });
+  const grid = el("div", { class: "panel grid-routing" });
   const left = el("div");
   left.appendChild(el("h2", {}, ["Roles"]));
   const table = el("table", { class: "table", style: "width:100%; border-collapse:collapse;" });
@@ -9233,7 +9359,7 @@ async function viewProjectRouting() {
       const addrSel = el("select", { class: "select", "aria-label": `Addressability — ${name}` });
       for (const v of ["keyword", "name_only", "excluded"]) {
         const o = el("option", { value: v }, [v]);
-        if ((info.addressability || "keyword") === v) o.setAttribute("selected", "");
+        if (info.addressability === v) o.setAttribute("selected", "");
         addrSel.appendChild(o);
       }
       addrSel.addEventListener("change", () => {
@@ -9249,7 +9375,7 @@ async function viewProjectRouting() {
       const sizeSel = el("select", { class: "select", "aria-label": `Size class — ${name}` });
       for (const v of ["S", "M", "L", "XL"]) {
         const o = el("option", { value: v }, [v]);
-        if ((info.size_class || "M") === v) o.setAttribute("selected", "");
+        if (info.size_class === v) o.setAttribute("selected", "");
         sizeSel.appendChild(o);
       }
       sizeSel.addEventListener("change", () => {
@@ -10599,7 +10725,7 @@ async function viewProviderDeactivation() {
   // Per-provider cards
   const providers = deactStatus.providers || {};
   const providerNames = Object.keys(providers).sort();
-  const grid = el("div", { style: "display:grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap:var(--space-3);" });
+  const grid = el("div", { class: "grid-provider-cards" });
 
   for (const name of providerNames) {
     const p = providers[name];
@@ -13577,14 +13703,14 @@ init();
       .help-icon-wrapper { position: relative; display: inline-block; margin-left: var(--space-3); vertical-align: middle; }
       .help-icon-badge { cursor: help; background: var(--accent-blue); color: #fff; border-radius: 50%; width: 18px; height: 18px; text-align: center; line-height: 18px; font-size: 12px; display: inline-block; box-shadow: 0 0 8px rgba(88,166,255,0.4); }
       .help-icon-wrapper:hover .help-tooltip, .help-icon-wrapper:focus-within .help-tooltip { display: block; }
-      .help-tooltip { display: none; position: absolute; left: 28px; top: -10px; width: 400px; background: var(--bg-secondary); border: 1px solid var(--accent-blue); padding: var(--space-4); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.6); z-index: 9999; font-size: 13px; color: var(--text-primary); line-height: 1.6; }
+      .help-tooltip { display: none; position: absolute; left: 28px; top: -10px; width: min(400px, calc(100vw - 48px)); max-width: calc(100vw - 48px); background: var(--bg-secondary); border: 1px solid var(--accent-blue); padding: var(--space-4); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.6); z-index: 9999; font-size: 13px; color: var(--text-primary); line-height: 1.6; }
       
       .help-expanded-block { background: var(--bg-tertiary); border-left: 4px solid var(--accent-blue); padding: 16px 20px; margin-top: var(--space-4); margin-bottom: var(--space-5); border-radius: 0 6px 6px 0; font-size: 13.5px; color: var(--text-primary); line-height: 1.6; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
       .help-expanded-block p { margin: 0 0 10px 0; }
       .help-expanded-block p:last-child { margin: 0; }
       
       .field-expanded { margin-top: var(--space-2); margin-bottom: var(--space-4); padding: 12px 16px; border-left: 3px solid var(--accent-green); font-size: 13px; background: rgba(33,38,45,0.7); box-shadow: none; }
-      .field-tooltip { width: 320px; border-color: var(--accent-green); }
+      .field-tooltip { width: min(320px, calc(100vw - 48px)); border-color: var(--accent-green); }
     </style>
     <div class="help-toggle-widget">
       <button type="button" class="help-btn ${helpState===0?'active':''}" data-state="0" aria-pressed="${helpState===0}">Help: Off</button>

@@ -44,13 +44,50 @@ ausgewertet.
   Config-Validator hart ab (Exit ≠ 0); der Hook ignoriert sie mit
   stderr-Warnung (kein Exit 2 für alle Writes). Fehlt der Key, gibt es keine
   `additionalDirectories`-Wurzeln (kein Providername im Code; die Quellen
-  stehen in der Projekt-Config).
+  stehen in der Projekt-Config). **Amendement 2026-12-18 (#1593):** Der
+  Quellen-Contract umfasst alle agent-schreibbaren Pfade (Projekt-Wurzel inkl.
+  tmp-sink, System-Temp/Scratchpad, Zusatzwurzeln) — siehe Nachtrag unten.
 - **Selbst-Erweiterungsschutz:** Liegt eine Quelldatei innerhalb einer
-  Kandidaten-Zusatzwurzel (z. B. im Scratchpad), wird sie verworfen.
+  Kandidaten-Zusatzwurzel (z. B. im Scratchpad), wird sie verworfen; der
+  Sync-Validator prüft dasselbe gegen `additionalDirectories` der gelisteten
+  Quellen (Amendement 2026-12-18).
 - **Reihenfolge im Verdikt:** Protected-Paths → tmp-sink (deaktiviert = Block)
   → Projekt-Wurzel → Zusatzwurzeln → Block. Zusatzwurzeln öffnen keinen der
   vorherigen Gates.
 - Bash-Redirects und erkannte Bash-Schreibziele laufen durch dasselbe Verdikt.
+## Nachtrag (2026-12-18): IC-1415 auf alle agent-schreibbaren Pfade erweitert
+
+Anlass: Audit-Befund #1593/61 — `scripts/lib/containment_extra_roots.py`
+prüfte nur Repo-Lokalität, nicht allgemein Agent-schreibbarkeit. User-Entscheidung:
+Der Contract wird auf alle Pfade erweitert, die ein Agent unter Containment
+beschreiben kann.
+
+- **Agent-schreibbar unter Containment:** Projekt-Wurzel (inklusive tmp-sink),
+  Harness-Scratchpad (strikt unter System-Temp) und akzeptierte
+  `additionalDirectories`-Zusatzwurzeln (strikt unter System-Temp).
+- **Sync-Validator:** `extra_roots_config_error(rc, project_root, environ=None)`
+  (Helfer `system_temp_roots(environ)` für synthetische `HOME`/`TMPDIR`-Tests)
+  lehnt zusätzlich jede Quelle ab, die per `~`-Expansion und `realpath`
+  (komponentenweiser `commonpath`, nie String-Präfix; Symlinks aufgelöst) in
+  eine System-Temp-Wurzel (`/tmp`, `/var/tmp`, `$TMPDIR`; wie im Hook werden
+  `/`, `$HOME` und HOME-Vorfahren als Temp-Wurzel ignoriert) oder in eine
+  `additionalDirectories`-Zusatzwurzel aus den gelisteten Quellen
+  (Selbst-Erweiterung) auflöst. Fehlende, unlesbare oder kaputte Quellen
+  liefern keine Kandidatenwurzeln (Managed-Settings dürfen fehlen).
+- **Hook-Laufzeit:** `hook_containment_config.py::extra_root_entries` und
+  `hook_containment_path.py::accepted_extra_roots` ignorieren Quellen mit
+  stderr-Warnung, wenn sie repo-lokal sind, unter System-Temp liegen oder
+  innerhalb einer Kandidaten-Zusatzwurzel (inkl. Payload-Scratchpad) liegen.
+  `allow-harness-scratchpad: false` schaltet nur die Scratchpad-Wurzel ab;
+  `additionalDirectories` unter Temp bleiben gültig, und die Sync-Ablehnung
+  von System-Temp-Quellen bleibt konservativ bestehen (Scratchpad-Ort ist
+  Runtime-Payload, zusätzliche Wurzeln liegen weiter unter Temp).
+- **Ehrliche Wirkung:** Die Grenzen aus „Ehrliche Wirkung“ 1–6 bleiben
+  unverändert; insbesondere ist das Ganze weiterhin eine Convention boundary,
+  keine Security boundary. Die Quellenliste in `.meta-config/project.yaml` ist
+  selbst agent-schreibbar (Selbst-Deaktivierung des Guards), und
+  Bash-Indirektion bleibt unbegrenzt.
+
 
 ## Ehrliche Wirkung
 

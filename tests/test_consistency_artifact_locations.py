@@ -33,6 +33,7 @@ _SCRIPTS = _REPO_ROOT / "scripts"
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 
+from lib.consistency import artifact_locations as artifact_locations_mod
 from lib.consistency.artifact_locations import _iter_files, check_artifact_locations
 from lib.consistency.report import Severity
 from lib.consistency.temp_literals import check_temp_literals
@@ -507,3 +508,17 @@ def test_registered_in_consistency_check() -> None:
 
     assert imported, "missing import of check_artifact_locations"
     assert called, "missing call of check_artifact_locations in run_checks"
+
+
+def test_matrix_resolution_failure_fails_open_with_warning(tmp_path, monkeypatch, capsys):
+    """A matrix error stays fail-open (no finding, no raise) but is visible."""
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("synthetic matrix failure")
+
+    monkeypatch.setattr(artifact_locations_mod, "resolve_artifact_locations", _boom)
+
+    assert check_artifact_locations(tmp_path, tmp_path, {}) == []
+    err = capsys.readouterr().err
+    assert "WARNING: artifact-locations check skipped" in err
+    assert "RuntimeError" in err
