@@ -209,6 +209,22 @@ Strings); ein Entry mit gemischten Handlern behält seine fremden Handler. Malfo
 Nicht-Objekt-Dokument oder ein `hooks`-Wert, der kein Objekt ist, erzeugen eine Warnung und
 lassen die Datei unangetastet. Ein zweiter Lauf ist idempotent.
 
+### Kanonische Quelle vs. generierter Spiegel
+
+`.agents/hooks/` (Antigravity-Vertrag) und `.gemini/hooks/` (Profil `gemini-cli`) sind
+**generierter Output** von `sync.py`. Kanonische Quelle ist ausschließlich `hooks/1-generic/`
+(plus `0-external/`, `2-platform/`) — ein direkter Edit in einem Provider-Hook-Verzeichnis ist
+verboten, weil der nächste Sync ihn überschreibt und bis dahin Drift erzeugt. Die Verzeichnisse
+bleiben bewusst **committed** (kein Ignore-Eintrag), damit der Gemini/Antigravity-Vertrag ohne
+lokalen Sync-Lauf lesbar ist; committed heißt nicht editiert.
+
+Reihenfolge: Quelle ändern (inkl. `# version:`/`# changelog:`) → `python3 scripts/sync.py` →
+generierte Kopie und Hash mitcommitten. Drift prüfen
+`scripts/lib/consistency/hook_drift.py` (`hooks.stale-deployed-version`,
+`hooks.enabled-but-missing-file`, `hooks.enabled-but-not-registered`),
+`python3 scripts/sync.py --check` und die Datei-Hashes in
+`.meta-config/generated-file-hashes.json`.
+
 ### Event-Map
 
 | agent-meta-Event | Gemini CLI Event |
