@@ -6,6 +6,10 @@ grammar, global-option walk, RCE config keys and destructive spellings). This
 module is a first extraction: it classifies a single command string and is
 importable/testable without a subprocess. The shell guards are not rewired to
 it yet -- that is migration step 1/3 and stays outside this bundle.
+``command_start`` mirrors the deployed ``hook_shell_resolver.command_start``
+(issue #1593): case arms, inline function heads, a transparent ``--`` and
+option values glued with ``=`` resolve the same way, so the kernel cannot fall
+behind the guards it is meant to replace.
 
 Issue #783 (IC-3) mirrors the deployed ``merge-intent`` primitive here
 (``classify_merge_intent``) so the non-deployed kernel reports the same merge
@@ -113,26 +117,101 @@ def tokens_of(stmt: str) -> List[str]:
         return stmt.split()
 
 
+def _empty_parens(toks: List[str], i: int) -> int:
+    """Token count of an empty ``()`` pair at ``i`` (0 when there is none).
+
+    ``shlex`` with ``punctuation_chars="()"`` groups adjacent punctuation, so
+    ``f()`` yields one ``()`` token while ``( git`` yields a lone ``(``.
+    """
+    if i < len(toks) and toks[i] == "()":
+        return 1
+    if i + 1 < len(toks) and toks[i] == "(" and toks[i + 1] == ")":
+        return 2
+    return 0
+
+
+def _close_paren_run(tok: str) -> bool:
+    """True for a case-pattern terminator (``)``, or ``))`` after extglob)."""
+    return bool(tok) and tok.strip(")") == ""
+
+
 def command_start(toks: List[str]) -> int:
-    """Index of the real command word, skipping keywords and wrappers."""
+    """Index of the real command word, skipping keywords and wrappers.
+
+    Mirrors ``hook_shell_resolver.command_start`` (the deployed resolver,
+    issue #1593): a case arm (``case x in a) git push``), a function head
+    (``f() { git push; }``, ``function f { … }``), a ``--`` separator and an
+    option carrying its value glued (``--output=/x``) must not leave the
+    pattern / name / option as the "command word" -- that hid the git
+    mutation behind a classifier that then reported ``none``.
+    """
     i, n = 0, len(toks)
     while i < n:
         t = toks[i]
+        if t == "--":
+            i += 1
+            continue
         if t in LEADING_KEYWORDS:
+            i += 1
+            continue
+        if t and t.strip("()") == "":
             i += 1
             continue
         if "=" in t and not t.startswith("-") and t.split("=", 1)[0].isidentifier():
             i += 1
             continue
+        if t == "case":
+            i += 1
+            if i < n:                      # the case subject word
+                i += 1
+            if i < n and toks[i] == "in":
+                i += 1
+            while i < n and not _close_paren_run(toks[i]):
+                i += 1
+            if i < n:
+                i += 1                     # the pattern's closing ')' run
+            continue
+        # A later case arm arrives as its own statement ('PATTERN) command');
+        # a bare word directly followed by a ')' run is no command word.
+        if i + 1 < n and _close_paren_run(toks[i + 1]):
+            i += 2
+            continue
+        parens = _empty_parens(toks, i + 1)
+        if parens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", t):
+            i += 1 + parens
+            if i < n and toks[i] == "{":
+                i += 1
+            continue
+        if t == "function":
+            i += 1
+            if i < n:                      # the function name
+                i += 1
+            i += _empty_parens(toks, i)
+            if i < n and toks[i] == "{":
+                i += 1
+            continue
         base = os.path.basename(t)
         if base in WRAPPERS:
             value_opts, skip_args = WRAPPERS[base]
             i += 1
-            while i < n and toks[i].startswith("-") and toks[i] != "-":
+            while i < n:
                 opt = toks[i]
-                i += 1
-                if opt in value_opts and i < n:
+                if opt == "--":
                     i += 1
+                    break
+                if opt.startswith("--"):
+                    name = opt.split("=", 1)[0]
+                    has_value = "=" in opt
+                    i += 1
+                    if not has_value and name in value_opts and i < n:
+                        i += 1
+                    continue
+                if opt.startswith("-") and opt != "-":
+                    i += 1
+                    if opt in value_opts and i < n:
+                        i += 1
+                    continue
+                break
             while skip_args > 0 and i < n:
                 i += 1
                 skip_args -= 1

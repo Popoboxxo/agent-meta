@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +25,16 @@ sys.path.insert(0, str(_LIB_DIR))
 
 import kernel  # noqa: E402
 from kernel import containment, git_gate, identity, model  # noqa: E402
+
+import hook_shell_resolver  # noqa: E402
+
+
+def _resolution_tokens(statement):
+    """Punctuation-aware tokens used by both command-word resolvers."""
+    lex = shlex.shlex(statement, posix=True, punctuation_chars="()")
+    lex.whitespace_split = True
+    lex.commenters = ""
+    return list(lex)
 
 
 # ---------------------------------------------------------------------------
@@ -234,11 +245,66 @@ class TestGitGate:
             ("git -C /tmp push origin main", "mutation", "broad"),
             ("git -c core.pager=cat status", "destructive", "broad"),
             ("git -c gc.reflogExpire=now status", "destructive", "broad"),
+            # Issue #1593: case arms and inline function heads used to leave the
+            # pattern/name as the "command word" -> a git mutation behind them
+            # classified as none (bypass) instead of mutation.
+            ("case x in a) git push origin main", "mutation", "broad"),
+            ("a) git push origin main", "mutation", "broad"),
+            ("case x in *) git reset --hard ;; esac", "destructive", "broad"),
+            ("case x in a) git status ;; esac", "none", "narrow"),
+            ("f() { git push origin main; }", "mutation", "broad"),
+            ("function f { git reset --hard; }", "destructive", "broad"),
+            ("if true; then case $x in *) git commit -m x ;; esac; fi",
+             "mutation", "narrow"),
+            ("echo 'f() { git push origin main; }'", "none", "narrow"),
+            # A transparent `--` and a glued wrapper value must not hide the
+            # wrapped command either (deployed-resolver parity).
+            ("sudo -- git push origin main", "mutation", "broad"),
+            ("timeout --signal=KILL 5 git push origin main", "mutation", "broad"),
         ],
     )
     def test_classify(self, command, category, scope):
         result = git_gate.classify_git(command)
         assert (result.category, result.scope) == (category, scope)
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            "git push origin main",
+            "echo git push",
+            "sudo -u me git push",
+            "sudo -- git push",
+            "env FOO=1 git push",
+            "timeout 5 -- git push",
+            "timeout -k 1 5 git push",
+            "X=1 Y=2 git push",
+            "! git push",
+            "( git push )",
+            "command git push",
+            "if true; then git push; fi",
+            "case $x in",
+            "case x in",
+            "esac",
+            "a) git push",
+            "f() { git push",
+            "f ( ) { git push",
+            "function f { git push",
+            "()",
+            "xargs git push",
+            "nice -n 5 git push",
+            "watch -n 1 git push",
+            "strace -o /tmp/x git push",
+            "git -C /tmp push",
+        ],
+    )
+    def test_command_start_matches_deployed_resolver(self, statement):
+        """Issue #1593 (kernel parity): the non-deployed kernel resolves the
+        command word exactly like the deployed ``hook_shell_resolver``."""
+        tokens = _resolution_tokens(statement)
+        assert (
+            git_gate.command_start(list(tokens))
+            == hook_shell_resolver.command_start(list(tokens))
+        ), tokens
 
     def test_empty_command_is_none(self):
         assert git_gate.classify_git("").category == "none"
