@@ -901,7 +901,7 @@ class FleetHandler(BaseHTTPRequestHandler):
                                  actor="dashboard")
         state = self._await(command["command_id"])
         if state is None:
-            raise _HttpError("command_timeout", "no result within 20 s", 504)
+            raise _HttpError("command_timeout", f"no result within {DASHBOARD_WAIT:g} s", 504)
         self._reply(202 if state["state"] == "accepted" else 200, state)
 
     def _await(self, command_id: str) -> dict[str, Any] | None:

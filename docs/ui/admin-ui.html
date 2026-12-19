@@ -10904,7 +10904,7 @@ async function viewProjectEnvironments() {
       tr.appendChild(el("td", {}, [isReq ? "✅" : "—"]));
       tr.appendChild(el("td", {}, [isSec ? "🔒" : "—"]));
       const delCell = el("td");
-      const delBtn = el("button", { class: "btn btn-sm btn-danger", onclick: (ev) => { ev.stopPropagation(); deleteEnv(name); } }, ["×"]);
+      const delBtn = el("button", { class: "btn btn-sm btn-danger", "aria-label": `Delete environment variable ${name}`, title: `Delete environment variable ${name}`, onclick: (ev) => { ev.stopPropagation(); deleteEnv(name); } }, ["×"]);
       delCell.appendChild(delBtn);
       tr.appendChild(delCell);
       tbody.appendChild(tr);
@@ -11073,6 +11073,8 @@ async function viewProjectTestEnvironments() {
       const delCell = el("td");
       delCell.appendChild(el("button", {
         class: "btn btn-sm btn-danger",
+        "aria-label": `Delete test environment ${name}`,
+        title: `Delete test environment ${name}`,
         onclick: (ev) => { ev.stopPropagation(); deleteTestEnv(name); },
       }, ["×"]));
       tr.appendChild(delCell);
@@ -11839,7 +11841,7 @@ async function viewModels() {
       const srcColor = d.source === "sdk" ? "var(--accent-green)" : d.source === "api" ? "var(--accent-yellow)" : "var(--accent-red)";
       srcRow.appendChild(el("span", { class: "badge ok", style: `margin-left:auto;background:${srcColor};color:#000;` }, [srcBadge]));
       if (d.generated_at) srcRow.appendChild(el("span", { style: "font-size:0.8em;opacity:0.6;" }, [new Date(d.generated_at).toLocaleDateString()]));
-      srcRow.appendChild(el("button", { class: "btn", onclick: async () => { await api.post("/api/models-dev/refresh", {}); loadModelsDev(); render(); }, style: "font-size:0.85em;" }, ["↻"]));
+      srcRow.appendChild(el("button", { class: "btn", "aria-label": "Refresh models.dev catalog", title: "Refresh models.dev catalog", onclick: async () => { await api.post("/api/models-dev/refresh", {}); loadModelsDev(); render(); }, style: "font-size:0.85em;" }, ["↻"]));
     }
     wrap.appendChild(srcRow);
 
@@ -12974,7 +12976,7 @@ async function viewProviderTiers() {
         const td = el("td", {});
         const val = tData[t] || "";
         if (editMode) {
-          const input = el("input", { type: "text", list: dlId, value: val, class: `tier-input-${t}`, style: "width: 100%; box-sizing: border-box;" });
+          const input = el("input", { type: "text", list: dlId, value: val, class: `tier-input-${t}`, "aria-label": `${provDisplayName} ${t} tier model`, style: "width: 100%; box-sizing: border-box;" });
           td.appendChild(input);
         } else {
           td.appendChild(el("span", { class: "mono" }, [val || "-"]));
@@ -13689,7 +13691,15 @@ init();
   const helpDocs = await fetch('/api/help', { headers }).then(r => r.json()).catch(() => ({}));
   if (Object.keys(helpDocs).length === 0) return;
 
-  let helpState = parseInt(localStorage.getItem('agent-meta-help-state') || '0');
+  // Corrupt or stale storage (e.g. "abc" → NaN) must never survive into
+  // helpState: NaN is neither 0/1/2, so the observer guard and every render
+  // branch miss and the widget re-renders on every mutation forever. Clamp to
+  // the three valid states, fall back to 0 (off).
+  let helpState = 0;
+  try {
+    const storedHelpState = parseInt(localStorage.getItem('agent-meta-help-state'), 10);
+    if (storedHelpState === 1 || storedHelpState === 2) helpState = storedHelpState;
+  } catch { helpState = 0; }
 
   const toggleContainer = document.createElement('div');
   toggleContainer.innerHTML = `
@@ -13725,8 +13735,9 @@ init();
     btns.forEach(btn => { btn.classList.remove('active'); btn.setAttribute('aria-pressed', 'false'); });
     e.target.classList.add('active');
     e.target.setAttribute('aria-pressed', 'true');
-    helpState = parseInt(e.target.dataset.state);
-    localStorage.setItem('agent-meta-help-state', helpState);
+    const nextState = parseInt(e.target.dataset.state, 10);
+    helpState = nextState === 1 || nextState === 2 ? nextState : 0;
+    try { localStorage.setItem('agent-meta-help-state', helpState); } catch { /* storage blocked: state stays in memory */ }
     renderHelp();
   }));
 
