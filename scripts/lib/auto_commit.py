@@ -207,9 +207,11 @@ def is_report_write_only(
     The role-defaults flag is the opt-in; the tools check keeps it honest (a role
     that also gains Edit or Bash silently loses the exemption).
     """
-    from .roles import load_roles_config  # lazy: avoid a load-time import cycle
+    from .role_config import roles_config_readonly  # lazy: avoid an import cycle
 
-    entry = load_roles_config(agent_meta_root).get("roles", {}).get(role) or {}
+    # Read-only lookup: is_report_write_only() runs per role inside render
+    # loops, so it must not take a fresh copy of the whole registry (#1593-C14).
+    entry = roles_config_readonly(agent_meta_root).get("roles", {}).get(role) or {}
     if entry.get("report_write_only") is not True:
         return False
     tools = _role_tools(role, agent_meta_root, platform)

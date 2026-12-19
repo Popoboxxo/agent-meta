@@ -29,20 +29,13 @@ _FRAMEWORK_ROOT = Path(__file__).resolve().parents[2]
 
 
 @lru_cache(maxsize=None)
-def load_roles_config(agent_meta_root: Path) -> dict:
-    """Load config/role-defaults.yaml with fallback to legacy paths.
+def _load_roles_config_cached(agent_meta_root: Path) -> dict:
+    """Parse ``config/role-defaults.yaml`` once per ``agent_meta_root``.
 
-    Cached per ``agent_meta_root`` (process lifetime): the file is read-only
-    framework config within a sync run and every caller only reads the
-    returned dict (this loader was re-parsed dozens of times per render,
-    dominating wall time in multi-provider integration tests).
-
-    Returns a dict with the keys ``roles`` (unchanged, back-compatible),
-    ``activation_groups`` (the SPEC Block A single default table, empty when
-    absent), ``anti_recursion`` (IC-18 no. 6 reference roles, empty when
-    absent), ``tier-override-policy`` (issue #346 guardrails, empty when
-    absent) and ``subagent_controls`` (issue #1531 dispatcher metadata, empty
-    when absent). Existing readers of ``["roles"]`` are unaffected.
+    Internal: the returned structure is the cache **object itself** and must
+    never leave this module directly (issue #1593-C14). Callers use
+    :func:`load_roles_config` (fresh copy) or, on provably read-only hot paths,
+    :func:`roles_config_readonly` (the shared object).
     """
     data, _ = _load_yaml_or_json(
         agent_meta_root / ROLES_CONFIG,
@@ -66,13 +59,63 @@ def load_roles_config(agent_meta_root: Path) -> dict:
     }
 
 
+def _copy_config_value(value):
+    """Recursively copy mappings/lists; scalars are immutable and shared."""
+    if isinstance(value, dict):
+        return {key: _copy_config_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_copy_config_value(item) for item in value]
+    return value
+
+
+def roles_config_readonly(agent_meta_root: Path) -> dict:
+    """The **shared** cached registry — strictly read-only (issue #1593-C14).
+
+    Hot read-only paths (per-role attribute resolution inside a render loop)
+    use this to keep the loader free: it hands out the cache object itself, so
+    a full deep copy (~700 us for the 100+ role table) is not paid per lookup.
+    Callers MUST NOT mutate the result — that poisons every later reader, the
+    exact bug :func:`load_roles_config` now guards against. Anything that might
+    change the structure uses :func:`load_roles_config` (a fresh copy).
+    """
+    return _load_roles_config_cached(agent_meta_root)
+
+
+def load_roles_config(agent_meta_root: Path) -> dict:
+    """Load config/role-defaults.yaml with fallback to legacy paths.
+
+    Cached per ``agent_meta_root`` (process lifetime): the file is read-only
+    framework config within a sync run (this loader was re-parsed dozens of
+    times per render, dominating wall time in multi-provider integration
+    tests). Every call returns a **fresh copy** of the cached structure, so a
+    caller that mutates the result (or a nested role entry) can no longer
+    corrupt the cache for every later caller (issue #1593-C14). Read-only hot
+    loops use :func:`roles_config_readonly` instead.
+
+    Returns a dict with the keys ``roles`` (unchanged, back-compatible),
+    ``activation_groups`` (the SPEC Block A single default table, empty when
+    absent), ``anti_recursion`` (IC-18 no. 6 reference roles, empty when
+    absent), ``tier-override-policy`` (issue #346 guardrails, empty when
+    absent) and ``subagent_controls`` (issue #1531 dispatcher metadata, empty
+    when absent). Existing readers of ``["roles"]`` are unaffected.
+    """
+    return _copy_config_value(_load_roles_config_cached(agent_meta_root))
+
+
+# The public name used to be the ``lru_cache`` wrapper itself, so callers and
+# tests invalidate through ``load_roles_config.cache_clear()``. Keep that
+# surface (and ``cache_info``) pointing at the real cache.
+load_roles_config.cache_clear = _load_roles_config_cached.cache_clear  # type: ignore[attr-defined]
+load_roles_config.cache_info = _load_roles_config_cached.cache_info  # type: ignore[attr-defined]
+
+
 def _security_critical_roles() -> frozenset[str]:
     """Security-critical roles from ``tier-override-policy`` (framework config).
 
     Project-agnostic read of the same table ``delegation_syntax`` uses; the
     built-in default applies only when the block/list is absent.
     """
-    policy = load_roles_config(_FRAMEWORK_ROOT).get("tier-override-policy") or {}
+    policy = roles_config_readonly(_FRAMEWORK_ROOT).get("tier-override-policy") or {}
     configured = policy.get("security-critical-roles")
     if isinstance(configured, list):
         return frozenset(str(role) for role in configured)
@@ -136,7 +179,7 @@ def build_role_map(
     collision is dropped and reported at the central gate, IC-2).
     ``project_roles=None`` yields exactly the historic return value.
     """
-    roles_cfg = load_roles_config(agent_meta_root)
+    roles_cfg = roles_config_readonly(agent_meta_root)
     role_map = {role: role for role in roles_cfg["roles"]}
     if project_roles:
         for role in project_roles:
