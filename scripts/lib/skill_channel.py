@@ -50,8 +50,21 @@ def provider_supports_skill_channel(pc: dict) -> bool:
 
 
 def yaml_quote(value: str) -> str:
-    """Double-quote a scalar for safe inline embedding in generated YAML frontmatter."""
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    """Double-quote a scalar for safe inline embedding in generated YAML frontmatter.
+
+    Inside a YAML double-quoted scalar a literal line break would either end the
+    scalar (``\\r``/``\\n``) or survive as a raw control character (``\\t``), so
+    the value would come back changed or unparsable on re-read (#1594). Escape
+    them as the spec's ``\\r``/``\\n``/``\\t`` sequences instead: PyYAML decodes
+    them back to the original characters, so the round-trip is exact.
+    """
+    escaped = (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\r", "\\r")
+        .replace("\n", "\\n")
+        .replace("\t", "\\t")
+    )
     return f'"{escaped}"'
 
 

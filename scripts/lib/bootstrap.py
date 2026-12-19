@@ -203,9 +203,34 @@ class BootstrapEngine:
         marker_begin = f"<!-- agent-meta:bootstrap-begin:{marker_id} -->"
         marker_end = f"<!-- agent-meta:bootstrap-end:{marker_id} -->"
 
+        # Both markers must be present and in order. With only one of them the
+        # regex in _compose cannot match, ``sub`` silently returns the text
+        # unchanged and the caller reported "bootstrap instructions unchanged"
+        # although nothing was ever injected (#1594).
+        has_begin = marker_begin in existing
+        has_end = marker_end in existing
+        if has_begin != has_end or (
+            has_begin and existing.index(marker_end) < existing.index(marker_begin)
+        ):
+            if has_begin and not has_end:
+                problem = "bootstrap-begin without bootstrap-end"
+            elif has_end and not has_begin:
+                problem = "bootstrap-end without bootstrap-begin"
+            else:
+                problem = "bootstrap-end before bootstrap-begin"
+            if log:
+                log.warning(
+                    f"{context_file}: {problem} marker ({marker_id}) — "
+                    "bootstrap instructions not injected"
+                )
+            return {
+                "status": "error",
+                "reason": f"incomplete bootstrap markers in {context_file} ({problem})",
+            }
+
         def _compose(text: str) -> str:
             block = f"{marker_begin}\n{text}\n{marker_end}"
-            if marker_begin in existing:
+            if has_begin:
                 pattern = re.compile(
                     re.escape(marker_begin) + ".*?" + re.escape(marker_end), re.DOTALL)
                 # Function replacement keeps the generated block verbatim (#674).

@@ -497,11 +497,19 @@ def ext_target_filename(role: str, prefix: str) -> str:
     return f"{role}{EXT_SUFFIX}.md"
 
 def role_from_platform_file(filename: str, platforms: list[str]) -> str | None:
+    """Role name from a ``<platform>-<role>.md`` source file, else None.
+
+    The *longest* matching platform prefix wins, so the result no longer depends
+    on the order of ``platforms``: with nested platforms such as ``hacs`` and
+    ``hacs-ext`` the file ``hacs-ext-developer.md`` resolved to ``ext-developer``
+    (first match ``hacs``) instead of ``developer`` (#1594).
+    """
     stem = Path(filename).stem
-    for platform in platforms:
-        if stem.startswith(f"{platform}-"):
-            return stem[len(platform) + 1:]
-    return None
+    matches = [platform for platform in platforms if stem.startswith(f"{platform}-")]
+    if not matches:
+        return None
+    platform = max(matches, key=len)
+    return stem[len(platform) + 1:]
 
 def _is_role_enabled(role: str, config: dict, agent_meta_root: Path) -> bool:
     """Check whether ``role`` passes the canonical activation gates."""
