@@ -156,8 +156,8 @@ def test_collapse_and_overflow_rules_for_narrow_viewports():
     label = _rule(css, ".field-row .field-label")
     assert "min-width: min(160px, 100%)" in label
 
-    depth = _rule(css, ".se-depth-config")
-    assert "flex-wrap: wrap" in depth
+    # L349: the inert SE-depth slider (and its rules) is gone.
+    assert ".se-depth-config" not in css
 
     panel_grid = _rule(css, ".panel-grid")
     assert "minmax(min(220px, 100%), 1fr)" in panel_grid
