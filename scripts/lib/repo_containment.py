@@ -25,6 +25,7 @@ that filesystem contribution; the deployed hook mirrors the same contract.
 """
 from __future__ import annotations
 
+import errno
 import ntpath
 import os
 import posixpath
@@ -278,10 +279,22 @@ class TmpSinkCleanupOutcome:
             outcome is returned — ``"manual"`` never yields an outcome).
         removed: top-level entry names that were deleted (or, in dry-run,
             would be deleted).
-        skipped: top-level entry names that cannot be removed by
-            :func:`_remove_entry` (FIFO, socket, device node). Reported by
-            both passes so dry-run never advertises a deletion the real run
-            refuses; never contains an entry that was deleted.
+        skipped: top-level entry names cleanup never deletes: symlinks,
+            junctions/reparse points (D9 -- deleting one would delete its
+            target) and directories that hold such a link at any depth, plus
+            entry types :func:`_remove_entry` does not handle (FIFO, socket,
+            device node). Reported by both passes so dry-run never advertises
+            a deletion the real run refuses; never contains an entry that was
+            deleted.
+        skipped_links: for every entry in ``skipped`` that was refused because
+            of a link/junction, ``"<entry>"`` or ``"<entry>/<offending path>"``
+            naming the first offending path (D9 review F2) -- a nested link is
+            otherwise invisible behind its top-level directory. Entries skipped
+            for their type (FIFO, socket, device node) are not listed here.
+        refused_reason: ``None`` when cleanup ran (or would run in dry-run).
+            Otherwise cleanup refused to act on the resolved sink and deleted
+            nothing: the use-time re-check found the directory changed after
+            resolution -- a swapped sink link/junction (D9 review F1).
         performed: True only when deletions actually happened; always False
             in dry-run.
         dry_run: whether this was a report-only pass.
@@ -291,6 +304,8 @@ class TmpSinkCleanupOutcome:
     cleanup: str
     removed: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
+    skipped_links: list[str] = field(default_factory=list)
+    refused_reason: str | None = None
     performed: bool = False
     dry_run: bool = False
 
@@ -351,24 +366,49 @@ def canonical_tmp_sink_path(path: str) -> str:
     return posixpath.normpath(path.replace("\\", "/"))
 
 
+_ABSENT_ERRNOS = (errno.ENOENT, errno.ENOTDIR)
+
+
+def _stat_error_means_absent(exc: BaseException) -> bool:
+    """True when *exc* proves that the entry does not exist.
+
+    ``ENOENT`` and ``ENOTDIR`` are the only errors that make "this component is
+    a link" objectively false: there is no directory entry at all, so nothing
+    can be followed and the caller's own in-root ``makedirs`` is what creates
+    the sink afterwards. Every other error (``EACCES``, ``ELOOP``, ``EIO``, an
+    errno-less ``OSError``/``ValueError``) leaves the entry type unknown.
+    """
+    return getattr(exc, "errno", None) in _ABSENT_ERRNOS
+
+
 def _is_link_or_junction(path: str, pathmod: Any = os.path) -> bool:
-    """True for a symlink, a junction or (Windows) any reparse point."""
+    """True for a symlink, a junction or (Windows) any reparse point.
+
+    **Fail-closed (D16):** an error that leaves the entry type unknown is
+    reported as a link, so callers refuse the path instead of writing through
+    an entry they could not inspect. Only a provably absent entry
+    (:func:`_stat_error_means_absent`) counts as "not a link".
+    """
     try:
         if pathmod.islink(path):
             return True
-    except (OSError, ValueError):
-        return True
+    except (OSError, ValueError) as exc:
+        if not _stat_error_means_absent(exc):
+            return True
     isjunction = getattr(pathmod, "isjunction", None)  # absent before Python 3.12
     if isjunction is not None:
         try:
             return bool(isjunction(path))
-        except (OSError, ValueError):
-            return True
+        except (OSError, ValueError) as exc:
+            return not _stat_error_means_absent(exc)
     reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
     try:
         attrs = getattr(os.stat(path, follow_symlinks=False), "st_file_attributes", None)
-    except (OSError, ValueError):
-        return False  # nonexistent component: nothing to follow
+    except (OSError, ValueError) as exc:
+        # D16: an unreadable entry could be a junction/reparse point -- refuse
+        # it. A missing entry is exempt, otherwise the sink could never be
+        # created (the check runs before makedirs).
+        return not _stat_error_means_absent(exc)
     return bool(attrs is not None and attrs & reparse)
 
 
@@ -1073,30 +1113,126 @@ def work_dir_env(work_dir: Path, base: Optional[dict] = None) -> dict:
 
 
 def _is_removable(path: Path) -> bool:
-    """Return whether :func:`_remove_entry` can delete this entry.
+    """Return whether :func:`_remove_entry` may delete this entry.
 
-    ``False`` for entry types the helper does not handle (FIFO, socket,
-    device node). Both the dry-run report and the real deletion consult this
-    predicate, so ``--dry-run`` never advertises a deletion the real run
-    refuses (#1594 review F2).
+    ``False`` for a symlink/junction (D9: cleanup never deletes a link and
+    therefore never deletes *through* one) and for entry types the helper does
+    not handle (FIFO, socket, device node). Both the dry-run report and the real
+    deletion consult this predicate, so ``--dry-run`` never advertises a
+    deletion the real run refuses (#1594 review F2).
     """
-    return path.is_symlink() or path.is_file() or path.is_dir()
+    if _is_link_or_junction(os.fspath(path)):
+        return False
+    return path.is_file() or path.is_dir()
+
+
+def _tree_contains_link_or_junction(path: Path) -> Path | None:
+    """Return the first link/junction below *path*, or ``None`` (D9).
+
+    Callers refuse the whole top-level entry instead of deleting anything
+    inside it. ``shutil.rmtree`` is not a guard here: it classifies entries with
+    ``DirEntry.is_dir(follow_symlinks=False)``, which reports a Windows junction
+    as a real directory, and ``os.path.islink`` never identifies a junction --
+    only ``os.path.isjunction`` (3.12+) or the reparse attribute does. Removal
+    can therefore walk into the target and delete its contents. Instead of
+    trusting a CPython/platform version to behave, this helper refuses such
+    trees itself.
+
+    The returned path is the offending entry (D9 review F2), so the report can
+    name the nested link rather than only the directory that holds it.
+
+    Error handling mirrors :func:`_is_link_or_junction` (D16): a provably
+    absent entry (``ENOENT``/``ENOTDIR``, D9 review F3) is skipped -- it cannot
+    be a link and there is nothing left to traverse -- while any other error
+    leaves the entry type unknown and therefore counts as "may contain a link"
+    (fail-closed, D9 review F6).
+
+    Costs one extra traversal per top-level directory. ``cleanup: on-sync`` is
+    an opt-in destructive path, so exactness is worth the second pass.
+    """
+    stack = [path]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    if _is_link_or_junction(entry.path):
+                        return Path(entry.path)
+                    try:
+                        is_dir = entry.is_dir(follow_symlinks=False)
+                    except OSError as exc:
+                        if _stat_error_means_absent(exc):
+                            continue
+                        return Path(entry.path)
+                    if is_dir:
+                        stack.append(Path(entry.path))
+        except OSError as exc:
+            if _stat_error_means_absent(exc):
+                continue  # vanished mid-walk: nothing to traverse, not a link
+            return current
+    return None
+
+
+class LinkRefusalError(OSError):
+    """Raised by :func:`_remove_entry` for a link/junction (D9).
+
+    Carries the *class* of refusal so :func:`cleanup_tmp_sink` can report the
+    entry as ``skipped`` instead of letting the sync abort (D9 review F4): a link
+    that appeared between the pre-check and the delete is a reportable
+    condition, not a failed filesystem operation. Unsupported entry types keep
+    raising a plain ``OSError`` and stay fatal (#1594 U7).
+    """
 
 
 def _remove_entry(path: Path) -> None:
-    """Delete one filesystem entry (file, symlink or directory tree).
+    """Delete one filesystem entry (regular file or directory tree).
 
-    Raises ``OSError`` for an entry type this helper does not handle (FIFO,
-    socket, device node). Silently skipping it would let
-    :func:`cleanup_tmp_sink` report an entry as removed that is still on disk
-    (#1594 U7).
+    Raises :class:`LinkRefusalError` for a link/junction (D9: the target of a
+    junction would lose data, so this helper never unlinks a link either) and
+    ``OSError`` for an entry type it does not handle (FIFO, socket, device
+    node). Silently skipping it would let :func:`cleanup_tmp_sink` report an
+    entry as removed that is still on disk (#1594 U7); the caller skips links
+    explicitly *before* calling this helper, so this guard is the last line of
+    defence.
     """
+    if _is_link_or_junction(os.fspath(path)):
+        raise LinkRefusalError(f"refusing to delete a link or junction: {path}")
     if not _is_removable(path):
         raise OSError(f"unsupported tmp-sink entry: {path}")
-    if path.is_symlink() or path.is_file():
+    if path.is_file():
         path.unlink()
     else:
         shutil.rmtree(path)
+
+
+def _sink_still_resolved(sink_dir: Path) -> bool:
+    """True when *sink_dir* is still the real directory it resolved to (D9 F1).
+
+    :func:`_resolve_sink_dir` returns a ``realpath``-resolved path, and
+    ``realpath`` is idempotent -- for an unchanged directory the path equals its
+    own ``realpath``. A mismatch or a link/junction at the path therefore proves
+    that the entry changed after resolution: cleanup would iterate and delete
+    the *target's* contents. This is a use-time re-check, not a lock; the gap to
+    the delete stays as small as the platform allows.
+    """
+    if _is_link_or_junction(os.fspath(sink_dir)):
+        return False
+    try:
+        real = os.path.realpath(os.fspath(sink_dir))
+    except (OSError, ValueError):
+        return False
+    return os.path.normcase(real) == os.path.normcase(os.fspath(sink_dir))
+
+
+def _skipped_link_label(entry: Path, offending: Path) -> str:
+    """Render a skipped link entry with its first offending path (D9 F2)."""
+    if offending == entry:
+        return entry.name
+    try:
+        rel = offending.relative_to(entry)
+    except ValueError:  # not below the entry (should not happen)
+        return os.fspath(offending)
+    return f"{entry.name}/{rel.as_posix()}"
 
 
 def cleanup_tmp_sink(
@@ -1113,20 +1249,66 @@ def cleanup_tmp_sink(
 
     Only the explicit opt-in ``"on-sync"`` produces an outcome and empties the
     directory **contents**; the directory itself is never removed. ``dry_run``
-    reports the entries that would be deleted without deleting them. An entry
-    the helper cannot remove (FIFO, socket, device node) is listed in
-    ``skipped`` in a dry run and never in ``removed``: dry-run must not
-    advertise a deletion the real run refuses, and the real run raises
-    ``OSError`` from :func:`_remove_entry` instead of pretending success.
+    reports the entries that would be deleted without deleting them.
+
+    Two classes of entries are never deleted and show up in ``skipped``
+    instead, in both passes:
+
+    * symlinks, junctions and reparse points (D9). Deleting a junction deletes
+      its target's contents, so cleanup refuses links outright -- and it also
+      refuses a directory that contains such a link at any depth, rather than
+      letting ``shutil.rmtree`` unlink it. ``skipped_links`` names the offending
+      path (D9 review F2).
+    * entry types :func:`_remove_entry` does not handle (FIFO, socket, device
+      node). The real run raises ``OSError`` for them instead of pretending
+      success, so a policy that promised removal never silently leaves state
+      behind (#1594 U7).
+
+    A link/junction is never fatal: one that appears between the pre-check and
+    the delete (``LinkRefusalError``) is reported as skipped too (D9 review F4).
+    Unsupported entry types keep aborting the real run.
+
+    The resolved directory is re-checked immediately before use (D9 review F1): if
+    it was swapped for a link/junction after resolution, cleanup deletes nothing
+    and reports ``refused_reason`` instead of deleting through the link.
+
+    Dry-run must not advertise a deletion the real run refuses, therefore a
+    link is reported as skipped in dry-run too.
     """
     sink_dir = _resolve_sink_dir(project_root, effective)
     if sink_dir is None or effective.cleanup != "on-sync":
         return None
+    if not _sink_still_resolved(sink_dir):
+        # D9 review F1: TOCTOU -- the resolved path no longer names the same
+        # directory (a sink link/junction was planted after resolution).
+        # Iterating it would delete entries outside the sink, so refuse.
+        return TmpSinkCleanupOutcome(
+            sink_path=sink_dir,
+            cleanup=effective.cleanup,
+            refused_reason=(
+                "sink directory changed after resolution "
+                "(link/junction or realpath mismatch); nothing was deleted"
+            ),
+            dry_run=dry_run,
+        )
 
     removed: list[str] = []
     skipped: list[str] = []
+    skipped_links: list[str] = []
     if sink_dir.is_dir():
         for child in sorted(sink_dir.iterdir(), key=lambda p: p.name):
+            # D9: a link/junction -- or a tree that holds one -- is reported as
+            # skipped and never touched: no unlink of the link, no rmtree that
+            # would walk through it into its target.
+            offending = (
+                child if _is_link_or_junction(os.fspath(child)) else None
+            )
+            if offending is None and child.is_dir():
+                offending = _tree_contains_link_or_junction(child)
+            if offending is not None:
+                skipped.append(child.name)
+                skipped_links.append(_skipped_link_label(child, offending))
+                continue
             # #1594 U7 + review F2: one predicate decides for both passes.
             # The real run delegates the type check to _remove_entry (which
             # raises for an unsupported entry and never records it); the
@@ -1134,7 +1316,16 @@ def cleanup_tmp_sink(
             # instead of advertising a deletion the real run refuses. An
             # entry is recorded only after its removal succeeded.
             if not dry_run:
-                _remove_entry(child)
+                try:
+                    _remove_entry(child)
+                except LinkRefusalError:
+                    # D9 review F4: the entry became a link after the pre-check
+                    # -- skip
+                    # and report instead of aborting the sync. Unsupported
+                    # types still propagate.
+                    skipped.append(child.name)
+                    skipped_links.append(child.name)
+                    continue
             elif not _is_removable(child):
                 skipped.append(child.name)
                 continue
@@ -1145,6 +1336,7 @@ def cleanup_tmp_sink(
         cleanup=effective.cleanup,
         removed=removed,
         skipped=skipped,
+        skipped_links=skipped_links,
         performed=bool(removed) and not dry_run,
         dry_run=dry_run,
     )

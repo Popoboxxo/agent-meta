@@ -415,6 +415,20 @@ managed-Block-Logik geführt.
   **nicht** „Default destruktiv" beim Cleanup bedeuten.
 - **Opt-in `on-sync`:** Vor jedem Lauf wird der Inhalt geleert. Im Sync-Log und in der Admin-UI
   explizit als destruktiv markiert.
+- **Links/Junctions (D9):** `on-sync` löscht **keine** Symlinks, Junctions oder Reparse-Points
+  und löscht auch nicht durch sie hindurch — ein Junction-Removal entfernt den Inhalt des Ziels,
+  ein `unlink` würde einen bewusst angelegten Eintrag entfernen. Solche Einträge **und**
+  Verzeichnisse, die in beliebiger Tiefe einen Link enthalten, landen in
+  `TmpSinkCleanupOutcome.skipped` (WARN im Sync-Log, gleiche Menge in Dry-Run und Echtlauf);
+  `skipped_links` nennt dabei den ersten auffälligen Pfad, damit ein verschachtelter Link nicht
+  hinter seinem Top-Level-Verzeichnis unsichtbar bleibt. `removed` enthält nur tatsächlich
+  gelöschte Einträge. Ein Link, der erst beim Löschen auftaucht, wird übersprungen und gemeldet
+  statt den Sync abzubrechen; nicht löschbare Typen (FIFO, Socket, Device-Node) bleiben ein
+  Fehlerpfad des Echtlaufs (Exit 2). Vor dem Leeren prüft der Cleanup den bereits aufgelösten
+  Sink erneut (kein Link/Junction, `realpath` unverändert) und verweigert mit WARN, wenn er
+  zwischen Auflösung und Nutzung ausgetauscht wurde. Einträge, deren `lstat`/`stat`
+  fehlschlägt, gelten fail-closed als Link (D16); nur ein nachweislich fehlender Eintrag
+  (`ENOENT`/`ENOTDIR`) zählt als „kein Link", sonst wäre der Sink nicht mehr anlegbar.
 - Kein Cleanup beim Session-Start in dieser Iteration (mangels provider-agnostischem,
   verlässlichem Session-Start-Hook; Q3 entschieden: nur `manual`/`on-sync`, §10/Q3).
 - Das Verzeichnis bleibt via Gitignore ungetrackt und ist damit nicht Teil des Repo-Zustands.
