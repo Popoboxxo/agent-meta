@@ -1,7 +1,8 @@
 # Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung — Spec
 
-> Status: PROPOSED — Freigabe durch den User steht aus; O19 (laufende-Hermes-Probe) ist offenes Runtime-Gate vor W0b-Ausführung.
+> Status: APPROVED (2026-12-20) — Gate 1 geschlossen (User-Freigabe vom 2026-12-20, Spec wie vorgelegt); O19 (laufende-Hermes-Probe) bleibt offenes Runtime-Gate vor jeder W0b-Ausführung.
 > `spec-id: SPEC-hermes-plugin-provider`
+> **Rev. 2 (2026-12-20):** Status `PROPOSED` → `APPROVED` nach User-Entscheidung 2026-12-20 (Freigabe wie vorgelegt); Inhalt sonst unverändert, O19 bleibt offenes Runtime-Gate.
 > Datum: 2026-12-15 · Rev. 1 (Ersterstellung; alle Repo-Anker in dieser Session gegen den Arbeitsbaum gelesen, Anhang A; Hermes-Anker aus der Evidenz hermes-agent `@6cef38a0`).
 > **Concept (Pflichtquelle):** `docs/concepts/2026-12-14-hermes-plugin-and-provider-concept.md` — Rev. 5 (2026-12-14), ergänzt um Rev. 6 (2026-12-15, O2/O13-Grenze), `Status: PROPOSED`, `concept-id: CONCEPT-hermes-plugin-provider`; Entscheidungen H1–H8, O1–O18, offenes O19, Risiken R1–R22.
 > **Evidenz (Quelltext-Probe):** `docs/analysis/evidence/2026-12-14-hermes-source-probe.md` und `docs/analysis/evidence/2026-12-14-hermes-source-probe-logs/INDEX.md` — `NousResearch/hermes-agent` HEAD `6cef38a0` (post-v0.23.6); alle Hermes-`Datei:Zeile`-Angaben beziehen sich auf diesen Stand.
@@ -510,4 +511,4 @@ Anker in dieser Session gelesen (Arbeitsbaum, 2026-12-15; `[REPO]`) bzw. aus Con
   5. **Legacy-`hermes_export.py`-ActiveSet-Abweichung** (ohne Projektkontext bleibt bisherige Rollenmenge) explizit in IC-12/AC-9 dokumentiert.
   6. **W1-Flag `hermes-plugin-dashboard`** (strikt bool, Default `false`, inert ohne Master) für die Dashboard-API ergänzt; im Concept ist nur der W1-Dashboard-Vertrag (O6) festgelegt, nicht der Flag-Name.
 - **Nicht Teil dieses Ankers:** #877/#958-Inhalte, C2/C3-Fleet-Bausteine, physische Skill-Pack-Neugestaltung, `hermes_export.py`-Formatbump, Hermes-Profil-/Runtime-Config-Zugriff, Modell-Mapping/Presets.
-- **Gate:** Plan entsteht erst bei `Status: APPROVED`; W0b-Umsetzung erst nach O19-Evidenz (Abschnitt 7.1); Plan-Task 0 schreibt die Pflicht-ADRs H1/H2/H4/H7/H8 (Abschnitt 4).
+- **Gate:** Gate 1 (Spec + Plan `APPROVED`) ist am 2026-12-20 durch User-Entscheidung geschlossen; W0b-Umsetzung erst nach O19-Evidenz (Abschnitt 7.1); Plan-Task 0 schreibt die Pflicht-ADRs H1/H2/H4/H7/H8 (Abschnitt 4).
