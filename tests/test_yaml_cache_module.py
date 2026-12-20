@@ -49,6 +49,7 @@ _REEXPORTED_NAMES = (
     "_YAML_PARSE_CACHE",
     "_YAML_CACHE_MAX",
     "_YAML_CACHE_EXCLUDE_BASENAMES",
+    "_YAML_CACHE_EXCLUDE_DIR_NAMES",
     "_validate_on_error",
     "_loader_fail",
     "_yaml_error_location",
@@ -97,6 +98,7 @@ def test_io_reexports_are_the_same_objects():
         "_YAML_PARSE_CACHE",
         "_YAML_CACHE_LOCK",
         "_YAML_CACHE_EXCLUDE_BASENAMES",
+        "_YAML_CACHE_EXCLUDE_DIR_NAMES",
     ):
         assert getattr(lib_io, name) is getattr(lib_yaml_cache, name), name
     # ``SyncConfigError`` is re-exported by ``lib.io`` from ``lib.errors`` and

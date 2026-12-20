@@ -19,6 +19,11 @@ UNSET_SH = f"{ENV_DIR}/env.unset.sh"
 # POSIX shell and PowerShell environment-variable names are identifiers.
 _VALID_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
+#: Full mask printed for a secret default (Issue #1594). Fixed width on
+#: purpose: a length-revealing mask (``"*" * len``) would leak the secret's
+#: length into a script that may be world-readable.
+_SECRET_MASK = "********"
+
 
 def _is_valid_env_name(name: object) -> bool:
     """Return True if *name* is safe to interpolate as a shell/env identifier."""
@@ -183,11 +188,18 @@ def _generate_bash_unset(envs: dict) -> str:
 
 
 def _mask(value: str) -> str:
-    """Mask secret values in logs: keep first 4 and last 4 chars."""
-    clean = str(value).strip()
-    if len(clean) <= 8:
-        return "*" * len(clean)
-    return clean[:4] + "*" * (len(clean) - 8) + clean[-4:]
+    """Mask a secret value completely — no prefix, suffix or length is revealed.
+
+    The previous implementation kept the first and last four characters
+    (Issue #1594: "secret masking leaks 8 characters"), which is exactly the
+    part an attacker needs to confirm a guessed credential. The generated set
+    scripts are world-readable by default on some systems, so the transcript
+    they print must not carry any of it. A fixed-width mask also keeps the
+    value's length out of the log.
+    """
+    if not str(value).strip():
+        return ""
+    return _SECRET_MASK
 
 
 def generate_env_scripts(config: dict, project_root: Path, dry_run: bool = False) -> dict:
@@ -196,6 +208,7 @@ def generate_env_scripts(config: dict, project_root: Path, dry_run: bool = False
     Returns a dict with script status per file: {'.meta-config/env.ps1': 'created'|'skipped', ...}
     """
     from .io import is_unchanged, write_atomic
+    from .permissions import ensure_private_dir
 
     envs = load_env_config(config)
 
@@ -207,6 +220,12 @@ def generate_env_scripts(config: dict, project_root: Path, dry_run: bool = False
     }
 
     results: dict = {}
+    if not dry_run:
+        # Issue #1594: the scripts carry plaintext secret defaults and end at
+        # 0600 (write_atomic private=True) — the containing directory must not
+        # stay group/world-traversable, and the umask must not decide its mode.
+        # Healed on every run, not just when a script changes.
+        ensure_private_dir(project_root / ENV_DIR)
     for rel_path, content in scripts.items():
         target = project_root / rel_path
         if dry_run:

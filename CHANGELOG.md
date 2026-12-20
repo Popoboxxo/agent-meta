@@ -442,6 +442,36 @@
   `capability:<name>`) is satisfied. Rebaseline: the `hook_common.sh` and graphify-guard renders in
   the AC-01 baseline.
 
+### Security
+- **Lib hardening batch B: Mermaid injection sink, quoted-key redaction, symlink-safe
+  chmod (#1593, #1594).** Review findings F-1…F-8 from the security audit:
+  - `scripts/lib/viz.py` — role names are no longer interpolated into Mermaid source.
+    Node ids are reduced to `[A-Za-z0-9_-]` (`_mermaid_id`, collision-suffixed by
+    `_mermaid_ids`), labels are emitted only as quoted `id["label"]` nodes with `%`,
+    quotes, backslashes and CR/LF removed (`_mermaid_label`), and `class`/`classDef`
+    lines use ids only. A role name carrying `%%{init: ...}%%`, a `click` statement or
+    a newline can no longer reach the parser; HTML escaping alone did not sanitize
+    Mermaid grammar. The mindmap renderer (`agent-mindmap.md`) uses the same reducers,
+    and its Markdown detail lines are collapsed to one line.
+  - `scripts/lib/redaction.py` — the quoted-key pattern no longer fails open: the value
+    is one quoted literal that honours backslash escapes (an embedded `\"` used to end
+    the match early and leak the tail), an unterminated/truncated value is masked to the
+    end of the line, and camelCase/compound keys (`sessionToken`, `clientSecret`,
+    `private_key`, `credential`) are covered. The generic `key=value` rule now masks a
+    whole quoted value (spaces and escapes included) instead of its first token.
+  - `scripts/lib/permissions.py` — the owner-only chmod is applied via
+    `os.open(O_RDONLY|O_NOFOLLOW|O_NONBLOCK)` + `os.fchmod`, never `os.chmod(path)`:
+    a symlink swapped in after the advisory `lstat` is refused instead of followed, the
+    mode change cannot be retargeted by a path replacement, and a FIFO swapped in cannot
+    block the open. A missing **target** is now a reported finding (`missing`) while a
+    missing **sibling** stays expected (`missing-sibling`).
+  - `scripts/lib/yaml_cache.py` — the secret-store exclusion compares the file name
+    before any `resolve()`, so ordinary documents do not pay a resolve chain on the hot
+    read path (symlinks and secret basenames are still resolved and checked).
+  - `scripts/lib/setup.py` — the fd-based `--setup` writer now heals `.meta-config` to
+    `0700` as well (`_harden_meta_config_siblings` calls `ensure_private_dir`), matching
+    the path-based branch; documented in `docs/guides/setup/config-layout.md`.
+
 ### Added
 - **Claude hook mechanics: PreCompact, ConfigChange, exec-form args and the
   write-outside-dir permission (#1533, split from #1419 audit finding 12).**

@@ -1,6 +1,7 @@
 """Agent-Visualisierung: Statische Mindmap-Generierung und Event-Log-Management."""
 from __future__ import annotations
 
+import html
 import json
 import logging
 import os
@@ -59,6 +60,15 @@ _TIER_COLORS = {
     "recommended": "#1971c2",
     "optional": "#868e96",
 }
+
+# Mermaid grammar is not HTML: HTML-escaping the generated page does not
+# neutralize a role name that carries its own directive (``%%{init: ...}%%``),
+# a ``click`` statement or a line break. Role names therefore reach Mermaid
+# only through the two reducers below (Issue #1593/#1594, review finding F-1):
+# node ids use the safe alphabet, labels become quoted ``id["label"]`` nodes,
+# and ``%``, quotes, backslashes and CR/LF are removed from every label.
+_MERMAID_ID_UNSAFE_RE = re.compile(r"[^A-Za-z0-9_-]")
+_MERMAID_LABEL_UNSAFE_RE = re.compile(r"[%\r\n\"'`\\]")
 
 # Thread-safety lock for concurrent read/write access to event logs
 viz_lock = threading.RLock()
@@ -165,6 +175,52 @@ def _infer_tier(role: str, roles_cfg: dict) -> str:
     return "optional"
 
 
+def _mermaid_id(value: object) -> str:
+    """Reduce *value* to a Mermaid-safe node id (``[A-Za-z0-9_-]`` only).
+
+    Every character outside that alphabet is replaced one-for-one, so a role
+    name with a line break, ``%%``, ``[``/``]`` or a quote can never terminate
+    the id or start a second statement (Issue #1593/#1594, review F-1).
+    """
+    text = _MERMAID_ID_UNSAFE_RE.sub("_", str(value))
+    return text or "node"
+
+
+def _mermaid_ids(roles: Sequence[str]) -> dict[str, str]:
+    """Map every role to a **unique** Mermaid id (sanitizing can collide).
+
+    ``"a b"`` and ``"a_b"`` both reduce to ``a_b``; the second gets a numeric
+    suffix so two distinct nodes never merge into one.
+    """
+    ids: dict[str, str] = {}
+    used: set[str] = set()
+    for role in roles:
+        base = _mermaid_id(role)
+        candidate = base
+        suffix = 2
+        while candidate in used:
+            candidate = f"{base}_{suffix}"
+            suffix += 1
+        used.add(candidate)
+        ids[role] = candidate
+    return ids
+
+
+def _mermaid_label(value: object) -> str:
+    """Reduce *value* to a single-line, quoted-label-safe Mermaid label.
+
+    ``%`` starts a Mermaid directive/comment, ``"`` closes the quoted label,
+    ``\\`` escapes the closing quote and CR/LF end the line — all removed.
+    The remainder is emitted only inside ``id["..."]``.
+    """
+    return _MERMAID_LABEL_UNSAFE_RE.sub(" ", str(value)).strip()
+
+
+def _one_line(value: object) -> str:
+    """Collapse CR/LF so a value cannot start a new Markdown line/heading."""
+    return str(value).replace("\r", " ").replace("\n", " ").strip()
+
+
 def render_mermaid_mindmap(agents: dict) -> str:
     """Rendere Mermaid mindmap-Diagramm als Markdown."""
     lines = [
@@ -184,10 +240,14 @@ def render_mermaid_mindmap(agents: dict) -> str:
             if child:
                 tier = child.get("tier", "optional")
                 icon = _TIER_ICONS.get(tier, "⚪")
-                lines.append(f'    {icon} {child_role}')
+                # Mindmap lines are indentation-based: a line break or a `%%`
+                # in the role name would restructure/instruct the diagram.
+                lines.append(f'    {icon} {_mermaid_label(child_role) or "agent"}')
                 for grandchild_role in child.get("children", []):
                     if grandchild_role in agents:
-                        lines.append(f'      {grandchild_role}')
+                        lines.append(
+                            f'      {_mermaid_label(grandchild_role) or "agent"}'
+                        )
 
     lines.extend([
         "```",
@@ -205,10 +265,10 @@ def render_mermaid_mindmap(agents: dict) -> str:
     ])
 
     for role, agent in sorted(agents.items()):
-        lines.append(f"### {role}")
+        lines.append(f"### {_one_line(role) or 'agent'}")
         lines.append(f"- **Tier:** {agent.get('tier', '-')}")
         desc = agent.get('description', '-')
-        lines.append(f"- **Beschreibung:** {desc}")
+        lines.append(f"- **Beschreibung:** {_one_line(desc)}")
         models_by_provider = agent.get("models_by_provider", {})
         if models_by_provider:
             unique = set(models_by_provider.values())
@@ -221,24 +281,38 @@ def render_mermaid_mindmap(agents: dict) -> str:
             model = agent.get('model', '')
             lines.append(f"- **Model:** {model if model else 'inherited'}")
         if agent.get("children"):
-            lines.append(f"- **Delegiert an:** {', '.join(agent['children'])}")
+            lines.append(
+                f"- **Delegiert an:** {', '.join(_one_line(c) for c in agent['children'])}"
+            )
         lines.append("")
 
     return "\n".join(lines)
 
 
 def render_mermaid_graph_td(agents: dict) -> str:
-    """Rendere Mermaid graph TD als Fallback."""
+    """Rendere Mermaid graph TD als Fallback (Werte nur über die Reducer).
+
+    Node ids and labels are built by :func:`_mermaid_id` / :func:`_mermaid_label`
+    and node text is emitted only as ``id["label"]``. ``classDef``/``class``
+    lines use ids, never raw role text (Issue #1593/#1594, review F-1).
+    """
+    ids = _mermaid_ids(list(agents))
     lines = [
         "```mermaid",
         "graph TD",
     ]
 
+    # Nodes (sanitized id + quoted label) — declared once, before any edge.
+    for role in agents:
+        label = _mermaid_label(role) or ids[role]
+        lines.append(f'    {ids[role]}["{label}"]')
+
     # Edges
+    lines.append("")
     for role, agent in agents.items():
         for child_role in agent.get("children", []):
             if child_role in agents:
-                lines.append(f"    {role} --> {child_role}")
+                lines.append(f"    {ids[role]} --> {ids[child_role]}")
 
     # Class definitions
     lines.append("")
@@ -250,13 +324,26 @@ def render_mermaid_graph_td(agents: dict) -> str:
     # Assign classes
     class_lines = []
     for tier in _TIER_COLORS:
-        roles_in_tier = [r for r, a in agents.items() if a.get("tier") == tier]
+        roles_in_tier = [ids[r] for r, a in agents.items() if a.get("tier") == tier]
         if roles_in_tier:
             class_lines.append(f"    class {','.join(roles_in_tier)} {tier}")
     lines.extend(class_lines)
 
     lines.append("```")
     return "\n".join(lines)
+
+
+def _esc(value: object) -> str:
+    """HTML-escape *value* for element text and quoted-attribute context.
+
+    Every value that reaches the generated page goes through here (Issue #1593:
+    ``render_interactive_html`` interpolated role names, descriptions, models
+    and delegation targets unescaped, so a template holding markup rendered as
+    live HTML in ``docs/agent-graph.html``). ``quote=True`` also escapes
+    ``"``/``'`` so the same helper is safe inside ``id``/``href``/``data-*``
+    attributes.
+    """
+    return html.escape(str(value), quote=True)
 
 
 def render_interactive_html(agents: dict, config: dict) -> str:
@@ -279,7 +366,7 @@ def render_interactive_html(agents: dict, config: dict) -> str:
         children_html = ""
         if children:
             children_links = ", ".join(
-                f'<a href="#{c}" onclick="scrollToAgent(\'{c}\')">{c}</a>'
+                f'<a href="#{_esc(c)}" data-agent-target="{_esc(c)}">{_esc(c)}</a>'
                 for c in children if c in agents
             )
             children_html = f'<div class="children"><strong>Delegiert an:</strong> {children_links}</div>'
@@ -287,29 +374,35 @@ def render_interactive_html(agents: dict, config: dict) -> str:
         if models_by_provider:
             unique = set(models_by_provider.values())
             if len(unique) == 1:
-                model_display = next(iter(unique))
+                model_display = _esc(next(iter(unique)))
             else:
                 model_display = "<br>".join(
-                    f"<span>{p}: {m}</span>" for p, m in models_by_provider.items()
+                    f"<span>{_esc(p)}: {_esc(m)}</span>"
+                    for p, m in models_by_provider.items()
                 )
         else:
-            model_display = model if model else 'inherited'
+            model_display = _esc(model) if model else 'inherited'
 
         agent_cards.append(f"""
-        <div class="agent-card {card_class}" id="{role}">
+        <div class="agent-card {_esc(card_class)}" id="{_esc(role)}">
             <div class="agent-header">
                 <span class="tier-icon">{icon}</span>
-                <h3>{role}</h3>
-                <span class="tier-badge">{tier}</span>
+                <h3>{_esc(role)}</h3>
+                <span class="tier-badge">{_esc(tier)}</span>
             </div>
-            <p class="description">{desc}</p>
+            <p class="description">{_esc(desc)}</p>
             <div class="meta">
                 <span><strong>Model:</strong> {model_display}</span>
-                <span><strong>Memory:</strong> {memory if memory else '-'}</span>
+                <span><strong>Memory:</strong> {_esc(memory) if memory else '-'}</span>
             </div>
             {children_html}
         </div>
         """)
+
+    # The Mermaid source is HTML text content: escaping it keeps a template
+    # value from closing the <div> early and starting a new element/script
+    # (Issue #1593). Mermaid's own strict securityLevel is the second layer.
+    mermaid_html = _esc(mermaid_code)
 
     return f"""<!DOCTYPE html>
 <html lang="de">
@@ -448,7 +541,7 @@ def render_interactive_html(agents: dict, config: dict) -> str:
             <div class="graph-container">
                 <h2>🕸️ Delegations-Graph</h2>
                 <div class="mermaid">
-{mermaid_code}
+{mermaid_html}
                 </div>
                 <div class="legend">
                     <div class="legend-item">
@@ -478,8 +571,8 @@ def render_interactive_html(agents: dict, config: dict) -> str:
         mermaid.initialize({{
             startOnLoad: true,
             theme: 'dark',
-            securityLevel: 'loose',
-            flowchart: {{ useMaxWidth: true, htmlLabels: true, curve: 'basis' }}
+            securityLevel: 'strict',
+            flowchart: {{ useMaxWidth: true, htmlLabels: false, curve: 'basis' }}
         }});
 
         function scrollToAgent(id) {{
@@ -490,6 +583,18 @@ def render_interactive_html(agents: dict, config: dict) -> str:
                 setTimeout(() => el.style.boxShadow = '', 1500);
             }}
         }}
+
+        // One delegated listener instead of generated inline onclick
+        // handlers: the target name is read from the data attribute (already
+        // attribute-escaped) and never becomes JavaScript source (#1593).
+        document.addEventListener('click', (event) => {{
+            const link = event.target.closest('[data-agent-target]');
+            if (!link) return;
+            event.preventDefault();
+            const target = link.dataset.agentTarget;
+            scrollToAgent(target);
+            history.replaceState(null, '', '#' + encodeURIComponent(target));
+        }});
     </script>
 </body>
 </html>

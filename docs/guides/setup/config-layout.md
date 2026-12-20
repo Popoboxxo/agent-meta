@@ -86,6 +86,30 @@ variables:
 - Submodul-Verzeichnissen (kein `.agent-meta/` im Pfad)
 - Git-Konflikten beim Submodul-Update
 
+### Dateirechte: `.meta-config/` ist privat
+
+`.meta-config/` kann Klartext-Credentials enthalten (`admin-ui.token`,
+`fleet.*`, Secret-Defaults in `environments:` sowie die gitignorierte
+`secrets.local.yaml`). agent-meta erzwingt deshalb bei jedem Schreibpfad
+(`--init`, `--fill-defaults`, `--setup`, Admin-UI-Save, Sync, `env.sh`/`env.ps1`):
+
+| Pfad | Modus | Warum |
+|------|-------|-------|
+| `.meta-config/` (Verzeichnis) | `0700` | Ein `0600`-File in einem `0755`-Ordner verrät, welche Configs existieren, und erlaubt Fremden mit Schreibrecht, sie zu ersetzen |
+| `project.yaml`, `plugin-catalog.yaml`, `secrets.local.yaml` | `0600` | Owner-only lesbar/schreibbar |
+
+Die Rechte werden über einen Deskriptor gesetzt (`O_NOFOLLOW` + `fchmod`), nie über
+`chmod(pfad)`: ein Symlink wird abgelehnt statt verfolgt (sein Ziel bleibt unangetastet),
+und ein Pfad-Austausch kann das Ziel der Rechteänderung nicht mehr umlenken. Das Verzeichnis
+wird nur gehärtet, nie angelegt, außer der Aufrufer legt es an (z. B. `env.sh`).
+Auf Plattformen ohne POSIX-Modussbits (Windows) wird nichts erzwungen; ein Fehlschlag
+bricht nie einen Sync ab, wird aber gemeldet (`harden_admin_config_files` liefert die
+betroffenen Pfade, `restrict_owner_only`/`ensure_private_dir` warnen).
+
+Bestandssysteme: ein bereits zu offenes `.meta-config/` wird beim nächsten
+schreibenden Lauf geheilt — manuell geht das mit `chmod 700 .meta-config` und
+`chmod 600 .meta-config/*.yaml`.
+
 ---
 
 ## Ebene 3: Platform-Config — `.claude/platform-config.yaml`
