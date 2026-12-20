@@ -18,6 +18,7 @@ Two layers live here:
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -103,7 +104,10 @@ _FILES_HEADER_RE = re.compile(r"(?im)^[ \t]*(?:\*\*)?Files:(?:\*\*)?[ \t]*")
 # an in-block ``**Note:**`` — must NOT truncate the ownership block.
 _FIELD_HEADER_RE = re.compile(
     r"(?im)^[ \t]*(?:\*\*)?(?:Interfaces|Agent|Depends on|Steps|Acceptance|"
-    r"Verify|Provider-Agnostik|Ziel-AK|Verifikation|Akzeptanz|Kontext|Ziel)"
+    r"Verify|Provider-Agnostik|Ziel-AK|Verifikation|Akzeptanz|Kontext|Ziel|"
+    # #1004 IC-8: the parallel-matrix fields terminate the ownership block too,
+    # so ``**Parallel with:**`` (etc.) can never turn its text into ownership.
+    r"Parallel with|Conflicts with|Phase|PR|Review-Findings|Verification)"
     r":(?:\*\*)?[ \t]*"
 )
 _SPEC_FIELD_RE = re.compile(
@@ -125,6 +129,42 @@ _PLACEHOLDER_PATTERNS = (
         re.compile(r"(?m)^[ \t]*(?:\*\*)?Interfaces:(?:\*\*)?[ \t]*$"),
     ),
 )
+
+# #1004 IC-1/IC-8: the plan-matrix task fields. ``Phase`` and ``PR`` share one
+# line in the contract (``**Phase:** P1 · **PR:** PR-1``), so a field value is
+# cut at the next bold sibling label instead of at the end of the line.
+_FIELD_LABEL_SPLIT_RE = re.compile(r"[ \t]*·[ \t]*(?=\*\*[A-Za-z][\w-]*:\*\*)")
+_TASK_ID_TOKEN_RE = re.compile(r"task-\d+|\d+")
+#: ``max-parallel-agents`` fallback, mirroring ``lib/config.py`` (schema
+#: default 2, ``config.py:3770``); the repo overrides it to 4.
+_DEFAULT_MAX_PARALLEL = 2
+
+
+@dataclass(frozen=True)
+class PlanTaskContract:
+    """The ten-field view of one ``### Task`` block (IC-1, IC-8).
+
+    A **side object**: the plan document contract is read into this shape
+    without adding fields to :class:`~lib.orchestration.FanoutTask` (spec
+    "Nicht-Ziele": no dataclass/schema change). :func:`_parse_plan_tasks`
+    keeps returning ``FanoutTask`` for the graph validator; the parallel
+    matrix and the task-contract checks read this object.
+
+    Empty strings mean "field absent", not "no value declared": the contract
+    spells "none" as ``—``, which is preserved verbatim.
+    """
+
+    task_id: str
+    target_agent: str
+    prompt: str
+    files_touched: tuple[str, ...] = ()
+    dependencies: tuple[str, ...] = ()
+    parallel_with: tuple[str, ...] = ()
+    conflicts_with: tuple[str, ...] = ()
+    phase: str = ""
+    pr: str = ""
+    review_findings: str = ""
+    verification: str = ""
 
 
 def parse_plan_ledger(plan_path: Path, text: str | None = None) -> dict:
@@ -195,7 +235,9 @@ def check_spec_plan_workflow(
 
     Checks: required sections (incl. ``pipeline_stages``), no-placeholder,
     spec↔plan↔task↔test traceability, approval markers, ledger checkbox
-    format, and the plan dependency graph (``FanoutPlan``/``validate_plan``).
+    format, the plan dependency graph (``FanoutPlan``/``validate_plan``) and
+    the plan parallel matrix (#1004: ``Parallel with``/``Conflicts with``
+    groups via ``lib.orchestration.validate_parallel_matrix``).
     An unreadable artifact is reported once (``spec_plan_unreadable``,
     WARNING) and excluded from every content check instead of being evaluated
     as an empty document (B19).
@@ -250,6 +292,9 @@ def check_spec_plan_workflow(
     _check_ledger_format(project_root, plans, findings)
     _check_ledger_drift(project_root, plans, texts, findings, block.get("ledger-drift"))
     _check_plan_graph(project_root, plans, texts, findings)
+    _check_plan_parallel_matrix(
+        project_root, plans, texts, findings, _resolve_max_parallel(config),
+    )
     from .checkpoint_tracking import check_checkpoint_references
     findings.extend(check_checkpoint_references(project_root, plans))
     return findings
@@ -858,6 +903,65 @@ def _check_plan_graph(
             )
 
 
+def _check_plan_parallel_matrix(
+    project_root: Path,
+    plans: list[Path],
+    texts: dict[Path, str],
+    findings: list[Finding],
+    max_parallel: int,
+) -> None:
+    """Validate the plan's parallel matrix (IC-2 (a)-(e), #1004).
+
+    Only plans that actually declare a matrix statement (``Parallel with`` or
+    ``Conflicts with``) are validated: a plan without statements has nothing
+    to check, and flagging its singleton groups would turn every legacy plan
+    into an ERROR (R3). Groups and checks live in
+    :func:`lib.orchestration.validate_parallel_matrix` (single implementation).
+
+    Fail-soft: an unexpected validator error becomes a finding, never an
+    aborted validation run (IC-8).
+    """
+    from ..orchestration import validate_parallel_matrix
+
+    for plan in plans:
+        contracts = parse_plan_task_contracts(texts.get(plan, ""))
+        if not any(c.parallel_with or c.conflicts_with for c in contracts):
+            continue
+        try:
+            errors = validate_parallel_matrix(contracts, max_parallel=max_parallel)
+        except Exception as exc:  # noqa: BLE001 — fail-soft per IC-8
+            errors = [
+                f"parallel matrix could not be validated "
+                f"({type(exc).__name__}: {exc})"
+            ]
+        for error in errors:
+            findings.append(
+                Finding(
+                    Severity.ERROR,
+                    "spec_plan_parallel_matrix",
+                    _rel(project_root, plan),
+                    error,
+                    suggestion="make the parallel group disjoint, drop the "
+                               "'Parallel with' statement, or split the wave "
+                               "into several barrier batches",
+                )
+            )
+
+
+def _resolve_max_parallel(config: dict) -> int:
+    """Effective parallel ceiling from ``max-parallel-agents`` (IC-2, O1).
+
+    Mirrors ``lib/config.py`` (schema default 2). An unusable value (missing,
+    non-integer, below 1) falls back to the default instead of raising — the
+    matrix check must never abort the validation run.
+    """
+    try:
+        value = int(config.get("max-parallel-agents", _DEFAULT_MAX_PARALLEL))
+    except (TypeError, ValueError):
+        return _DEFAULT_MAX_PARALLEL
+    return value if value >= 1 else _DEFAULT_MAX_PARALLEL
+
+
 def _files_ownership(block: str) -> tuple[str, ...]:
     """Extract ``Modify:``/``Create:`` ownership from a task's ``**Files:**`` block.
 
@@ -879,6 +983,100 @@ def _files_ownership(block: str) -> tuple[str, ...]:
     return tuple(seen)
 
 
+def _task_field_value(block: str, label: str) -> str | None:
+    """Value of a task field ``label`` (bold or plain), or ``None``.
+
+    Line-leading fields and inline siblings (``**Phase:** P1 · **PR:** PR-1``)
+    are both supported; the value stops at the next bold sibling label.
+    """
+    match = re.search(
+        rf"(?im)(?:^|[ \t]·[ \t]*)(?:\*\*)?{re.escape(label)}:(?:\*\*)?[ \t]*([^\n]*)",
+        block,
+    )
+    if match is None:
+        return None
+    value = _FIELD_LABEL_SPLIT_RE.split(match.group(1), maxsplit=1)[0]
+    return value.strip()
+
+
+def _task_ids(raw: str) -> tuple[str, ...]:
+    """Task ids named in a field value, normalized and de-duplicated.
+
+    ``—`` (the contract's "none") and prose yield an empty tuple, so a field
+    without edges can never fabricate a dependency.
+    """
+    ids: list[str] = []
+    for token in _TASK_ID_TOKEN_RE.findall(raw):
+        task_id = _normalize_task_id(token)
+        if task_id not in ids:
+            ids.append(task_id)
+    return tuple(ids)
+
+
+def _dependencies(block: str) -> tuple[str, ...]:
+    """``Depends on:`` ids of a task block (line-leading field, as before)."""
+    ids: list[str] = []
+    for dep_match in _DEPENDS_RE.finditer(block):
+        for task_id in _task_ids(dep_match.group(1)):
+            if task_id not in ids:
+                ids.append(task_id)
+    return tuple(ids)
+
+
+def _iter_task_blocks(text: str) -> list[tuple[str, str, str]]:
+    """Split *text* into ``(task_id, title, block)`` per canonical task header.
+
+    Single source for both projections (:func:`_parse_plan_tasks` →
+    ``FanoutTask`` and :func:`parse_plan_task_contracts` →
+    :class:`PlanTaskContract`) so the two can never split blocks differently.
+    """
+    headers = list(_TASK_HEADER_RE.finditer(text))
+    blocks: list[tuple[str, str, str]] = []
+    for index, header in enumerate(headers):
+        start = header.end()
+        end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
+        blocks.append(
+            (
+                _normalize_task_id(header.group(1).strip()),
+                (header.group(2) or "").strip(),
+                text[start:end],
+            )
+        )
+    return blocks
+
+
+def parse_plan_task_contracts(text: str) -> tuple[PlanTaskContract, ...]:
+    """Read every ``### Task`` block into a :class:`PlanTaskContract`.
+
+    Fills the ten IC-1 fields. Ownership is the ``**Files:**`` block only
+    (issue #848); the matrix fields terminate that block (IC-8), so a
+    ``Modify:`` mention next to ``**Parallel with:**`` is never ownership.
+    """
+    contracts: list[PlanTaskContract] = []
+    for task_id, title, block in _iter_task_blocks(text):
+        agent_match = _AGENT_FIELD_RE.search(block)
+        contracts.append(
+            PlanTaskContract(
+                task_id=task_id,
+                target_agent=agent_match.group(1) if agent_match else "developer",
+                prompt=title or task_id,
+                files_touched=_files_ownership(block),
+                dependencies=_dependencies(block),
+                parallel_with=_task_ids(
+                    _task_field_value(block, "Parallel with") or ""
+                ),
+                conflicts_with=_task_ids(
+                    _task_field_value(block, "Conflicts with") or ""
+                ),
+                phase=_task_field_value(block, "Phase") or "",
+                pr=_task_field_value(block, "PR") or "",
+                review_findings=_task_field_value(block, "Review-Findings") or "",
+                verification=_task_field_value(block, "Verification") or "",
+            )
+        )
+    return tuple(contracts)
+
+
 def _parse_plan_tasks(text: str) -> list[FanoutTask]:
     """Build one :class:`~lib.orchestration.FanoutTask` per ``### Task`` block.
 
@@ -887,33 +1085,22 @@ def _parse_plan_tasks(text: str) -> list[FanoutTask]:
     ``developer``), ``prompt`` (task title), ``files_touched`` (the
     ``Modify:``/``Create:`` paths declared inside the ``**Files:**``
     sub-block) and ``dependencies`` (``Depends on:`` ids).
+
+    The parallel-matrix fields live in :func:`parse_plan_task_contracts`
+    instead — no ``FanoutTask`` field is added (IC-2).
     """
     from ..orchestration import FanoutTask
 
-    headers = list(_TASK_HEADER_RE.finditer(text))
     tasks: list[FanoutTask] = []
-    for index, header in enumerate(headers):
-        start = header.end()
-        end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
-        block = text[start:end]
-        task_id = _normalize_task_id(header.group(1).strip())
-        title = (header.group(2) or "").strip()
+    for task_id, title, block in _iter_task_blocks(text):
         agent_match = _AGENT_FIELD_RE.search(block)
-        target_agent = agent_match.group(1) if agent_match else "developer"
-        files_touched = _files_ownership(block)
-        dependencies: list[str] = []
-        for dep_match in _DEPENDS_RE.finditer(block):
-            for token in re.findall(r"task-\d+|\d+", dep_match.group(1)):
-                dep = _normalize_task_id(token)
-                if dep not in dependencies:
-                    dependencies.append(dep)
         tasks.append(
             FanoutTask(
                 task_id=task_id,
-                target_agent=target_agent,
+                target_agent=agent_match.group(1) if agent_match else "developer",
                 prompt=title or task_id,
-                files_touched=files_touched,
-                dependencies=tuple(dependencies),
+                files_touched=_files_ownership(block),
+                dependencies=_dependencies(block),
             )
         )
     return tasks

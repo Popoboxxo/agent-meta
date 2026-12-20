@@ -64,9 +64,11 @@ __all__ = [
     "classify_handback",
     "execute_plan",
     "find_dependency_errors",
+    "parallel_groups_from_tasks",
     "parse_handback_state",
     "render_barrier_result",
     "summarize_result",
+    "validate_parallel_matrix",
     "validate_plan",
 ]
 
@@ -393,6 +395,173 @@ def _overlap_errors(overlap: Any) -> list[str]:
         f"file-overlap check returned unsupported result type "
         f"{type(overlap).__name__} — treating plan as unvalidated"
     ]
+
+
+# ---------------------------------------------------------------------------
+# Plan parallel matrix (IC-2, issue #1004) — groups + group validation
+# ---------------------------------------------------------------------------
+
+def parallel_groups_from_tasks(
+    tasks: Sequence[Any],
+) -> tuple[tuple[str, ...], ...]:
+    """Derive the parallel groups of a plan from its ``Parallel with`` edges.
+
+    Every task joins the group of each task it names (and vice versa): the
+    groups are the **transitive closure** of the declared statements, so
+    ``T1 || T2`` and ``T2 || T3`` put all three into one barrier batch. A task
+    that declares no statement and is named by none becomes a singleton group
+    — a sequential task never disappears from the schedule.
+
+    Duck-typed on purpose (no ``FanoutTask`` change, IC-2): only
+    ``task_id`` and an optional ``parallel_with`` iterable are read. Unknown
+    ids are *ignored* here and reported by
+    :func:`validate_parallel_matrix` — a group is a scheduling projection, not
+    the place for plan errors.
+
+    Returns:
+        Groups in first-appearance order of their earliest member; members in
+        input order. Deterministic — no set iteration leaks into the result.
+    """
+    order: list[str] = []
+    for task in tasks:
+        task_id = str(getattr(task, "task_id", ""))
+        if task_id and task_id not in order:
+            order.append(task_id)
+
+    parent: dict[str, str] = {task_id: task_id for task_id in order}
+
+    def _find(task_id: str) -> str:
+        while parent[task_id] != task_id:
+            parent[task_id] = parent[parent[task_id]]
+            task_id = parent[task_id]
+        return task_id
+
+    known = set(order)
+    for task in tasks:
+        task_id = str(getattr(task, "task_id", ""))
+        if task_id not in known:
+            continue
+        for partner in getattr(task, "parallel_with", ()) or ():
+            partner = str(partner)
+            if partner not in known:
+                continue
+            root_a, root_b = _find(task_id), _find(partner)
+            if root_a != root_b:
+                parent[root_b] = root_a
+
+    grouped: dict[str, list[str]] = {}
+    for task_id in order:
+        grouped.setdefault(_find(task_id), []).append(task_id)
+    return tuple(tuple(members) for members in grouped.values())
+
+
+def validate_parallel_matrix(
+    tasks: Sequence[Any],
+    *,
+    max_parallel: int,
+) -> list[str]:
+    """Validate the plan's parallel matrix (IC-2 checks (a)-(e)).
+
+    Duck-typed like :func:`parallel_groups_from_tasks`: ``task_id``,
+    ``files_touched``, ``dependencies``, ``parallel_with`` and
+    ``conflicts_with`` are read via ``getattr``, so both ``FanoutTask`` and the
+    plan-document side object (``PlanTaskContract``) validate without a schema
+    change.
+
+    Checks, per group:
+        (a) pairwise file disjointness of the declared ``Files:`` ownership,
+        (b) no ``Depends on`` edge inside the group,
+        (c) no ``Conflicts with`` edge inside the group (precedence:
+            ``conflicts > depends > parallel > file disjointness``),
+        (d) ``len(group) <= max_parallel``,
+        (e) every referenced task id exists exactly once in the plan.
+
+    (a) is deliberately **declared-file** overlap, not the coupling-aware
+    :func:`check_plan_file_overlap`: that check also reports import and
+    doc-reference links (a doc task and a code task that merely mention each
+    other are "coupled"), which describes edit coupling, not file ownership.
+    Treating those as parallel conflicts invalidates plans whose groups are
+    declared disjoint — e.g. the approved #1004 plan (task-4 edits
+    ``scripts/lib/orchestration.py``, task-8 edits ``orchestrator.md``, which
+    references it). Ownership disjointness is therefore checked on the exact
+    projected ``files_touched`` sets.
+
+    Returns:
+        Human-readable error strings in group order; an empty list means the
+        matrix is valid. Never raises for duck-typed input.
+    """
+    errors: list[str] = []
+    ids = [str(getattr(task, "task_id", "")) for task in tasks]
+    known = set(ids)
+    by_id: dict[str, Any] = {}
+    for task_id, task in zip(ids, tasks):
+        if task_id in by_id:
+            errors.append(
+                f"duplicate task_id '{task_id}' in the plan — a parallel "
+                "group needs unique task ids"
+            )
+            continue
+        by_id[task_id] = task
+
+    for task_id in ids:
+        task = by_id.get(task_id)
+        if task is None:
+            continue
+        for label, attribute in (
+            ("Parallel with", "parallel_with"),
+            ("Conflicts with", "conflicts_with"),
+        ):
+            for partner in getattr(task, attribute, ()) or ():
+                partner = str(partner)
+                if partner not in known:
+                    errors.append(
+                        f"unknown task_id '{partner}' in '{label}' of "
+                        f"'{task_id}' — not part of this plan"
+                    )
+
+    for group in parallel_groups_from_tasks(tasks):
+        if len(group) > max_parallel:
+            errors.append(
+                f"parallel group exceeds max_parallel: {len(group)} tasks "
+                f"({', '.join(group)}) but max_parallel is {max_parallel} — "
+                "split the wave into several barrier batches"
+            )
+        members = [by_id[task_id] for task_id in group if task_id in by_id]
+        for position, task_a in enumerate(members):
+            files_a = set(getattr(task_a, "files_touched", ()) or ())
+            for task_b in members[position + 1:]:
+                files_b = set(getattr(task_b, "files_touched", ()) or ())
+                shared = sorted(files_a & files_b)
+                if shared:
+                    errors.append(
+                        f"file overlap in parallel group: '{task_a.task_id}' "
+                        f"and '{task_b.task_id}' both own "
+                        f"{', '.join(shared)} — a parallel group requires "
+                        "disjoint Files blocks"
+                    )
+
+        depends_pairs: set[tuple[str, str]] = set()
+        conflict_pairs: set[tuple[str, str]] = set()
+        for task in members:
+            task_id = str(getattr(task, "task_id", ""))
+            for dependency in getattr(task, "dependencies", ()) or ():
+                if str(dependency) in group and str(dependency) != task_id:
+                    depends_pairs.add(tuple(sorted((task_id, str(dependency)))))
+            for partner in getattr(task, "conflicts_with", ()) or ():
+                if str(partner) in group and str(partner) != task_id:
+                    conflict_pairs.add(tuple(sorted((task_id, str(partner)))))
+        for task_a, task_b in sorted(depends_pairs):
+            errors.append(
+                f"'{task_a}' depends on '{task_b}' inside one parallel group "
+                "— precedence is conflicts > depends > parallel; drop the "
+                "'Parallel with' statement or reorder the group"
+            )
+        for task_a, task_b in sorted(conflict_pairs):
+            errors.append(
+                f"'{task_a}' conflicts with '{task_b}' inside one parallel "
+                "group — a 'Conflicts with' edge wins over 'Parallel with'"
+            )
+    return errors
 
 
 # ---------------------------------------------------------------------------
