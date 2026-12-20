@@ -72,9 +72,12 @@ Jeder Task trägt genau diese zehn Felder in genau dieser Reihenfolge:
 `Agent`, `Files`, `Interfaces`, `Depends on`, `Parallel with`, `Conflicts with`,
 `Phase`, `PR`, `Review-Findings`, `Verification`.
 
-- **`Files:` steht vor `Interfaces:`.** Der Parser beendet den `Files:`-Block am
-  nächsten Feld-Header; steht `Interfaces:` davor, ist die Ownership leer und der
-  Task gilt als nicht parallelisierbar.
+- **`Files:` steht vor `Interfaces:`** (Vertragsreihenfolge). Der Parser beendet
+  den `Files:`-Block am nächsten bekannten Feld-Header: alles zwischen `Files:`
+  und dem nächsten Feld zählt als Ownership. Die Reihenfolge hält dieses Fenster
+  klein und eindeutig (nur `Modify:`/`Create:`-Zeilen); Prosa mit `Modify:` in
+  diesem Fenster wird zur Ownership, und `Files:` nach `Interfaces:` verschiebt
+  die Blockgrenze — deshalb ist `Files:` das erste Feld nach `Agent:`.
 - `—` markiert „keine" und ist kein Platzhalter. Ein leeres Pflichtfeld ist
   unzulässig.
 - Task-IDs sind kanonisch `task-<n>`.
@@ -106,6 +109,12 @@ Pflichtabschnitt `## Parallelisierungs-Matrix` mit einem `mermaid`-Block
 - Ein Matrix-Verstoß (Überlappung, `Depends on`/`Conflicts with` innerhalb einer
   Gruppe, Überbelegung, unbekannte Task-ID) ist ein Fehler — gegen einen
   fehlerhaften Plan wird nicht dispatcht.
+- Disjunktheit wird auf den **deklarierten** `Files:`-Mengen geprüft, nicht über
+  die kopplungsbewusste `check_plan_file_overlap`-Analyse: die meldet auch
+  Import-/Doku-Verweise und würde Gruppen verwerfen, deren Dateilisten disjunkt
+  sind. `check_plan_file_overlap` bleibt der Pfad der `FanoutPlan`-Ausführung.
+- Ein `Parallel with`/`Conflicts with`-Wert ohne Task-ID (`offen`, leer) erzeugt
+  keine Kante und wird als `spec_plan_task_contract`-WARNUNG gemeldet.
 
 ## Phasen- und PR-Grenzen
 
@@ -160,8 +169,8 @@ Datei-/String-Assertions gleichwertig.
 ## Files / Interfaces (Pflicht pro Task)
 
 - **`Files:`** — jede betroffene Datei wird explizit benannt (`Modify`/`Create` +
-  Test). Diese Ownership ist der Input für `check_plan_file_overlap` und die
-  Barrieren-Gruppen.
+  Test). Diese Ownership ist der Input für die Disjunktheitsprüfung der
+  Parallelisierungs-Matrix und die Barrieren-Gruppen.
 - **`Interfaces:`** — `Produces` (was der Task bereitstellt) und `Consumes` (was er
   voraussetzt). Leere Interfaces sind unzulässig; Schnittstellen werden mit Datei,
   Symbol und Signatur präzisiert.

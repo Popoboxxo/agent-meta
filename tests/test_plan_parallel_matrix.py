@@ -26,6 +26,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from lib.consistency.report import Severity
 from lib.consistency.spec_plan import (
     _parse_plan_tasks,
+    _resolve_max_parallel,
     check_spec_plan_workflow,
     parse_plan_task_contracts,
 )
@@ -63,9 +64,15 @@ def _task_block(
     depends: tuple[str, ...] = (),
     parallel: tuple[str, ...] = (),
     conflicts: tuple[str, ...] = (),
+    parallel_raw: str | None = None,
+    conflicts_raw: str | None = None,
     phase: str = "P1 · **PR:** PR-1",
 ) -> str:
-    """One contract-conforming ``### Task`` block (IC-1 field order)."""
+    """One contract-conforming ``### Task`` block (IC-1 field order).
+
+    ``parallel_raw``/``conflicts_raw`` override the field value verbatim so a
+    test can pin a malformed statement (review F5).
+    """
     lines = [
         f"### Task {task_id}: task {task_id}",
         "**Agent:** developer",
@@ -73,8 +80,10 @@ def _task_block(
         *[f"- Modify: {path}" for path in files],
         "**Interfaces:** IC-2",
         "**Depends on:** " + (", ".join(depends) or "—"),
-        "**Parallel with:** " + (", ".join(parallel) or "—"),
-        "**Conflicts with:** " + (", ".join(conflicts) or "—"),
+        "**Parallel with:** "
+        + (parallel_raw if parallel_raw is not None else ", ".join(parallel) or "—"),
+        "**Conflicts with:** "
+        + (conflicts_raw if conflicts_raw is not None else ", ".join(conflicts) or "—"),
         f"**Phase:** {phase}",
         "**Review-Findings:** —",
         "**Verification:** python3 -m pytest tests/test_x.py -q → 1 passed",
@@ -82,11 +91,12 @@ def _task_block(
     return "\n".join(lines) + "\n"
 
 
+
 def _plan_doc(*blocks: str) -> str:
     return _PLAN_HEADER + "\n".join(blocks)
 
 
-def _run(tmp_path: Path, plan: str):
+def _run(tmp_path: Path, plan: str, config: dict | None = None):
     (tmp_path / "docs" / "specs").mkdir(parents=True, exist_ok=True)
     (tmp_path / "docs" / "plans").mkdir(parents=True, exist_ok=True)
     (tmp_path / "docs" / "specs" / "2026-12-20-demo-design.md").write_text(
@@ -95,11 +105,18 @@ def _run(tmp_path: Path, plan: str):
     (tmp_path / "docs" / "plans" / "2026-12-20-demo.md").write_text(
         plan, encoding="utf-8",
     )
-    return check_spec_plan_workflow(tmp_path, _ENABLED, agent_meta_root=REPO_ROOT)
+    effective = _ENABLED if config is None else config
+    return check_spec_plan_workflow(
+        tmp_path, effective, agent_meta_root=REPO_ROOT,
+    )
 
 
 def _matrix_findings(findings) -> list:
     return [f for f in findings if f.check == "spec_plan_parallel_matrix"]
+
+
+def _contract_findings(findings) -> list:
+    return [f for f in findings if f.check == "spec_plan_task_contract"]
 
 
 def test_parser_stops_files_block_at_new_fields():
@@ -305,3 +322,111 @@ def test_approved_plan_has_no_matrix_errors():
         ("task-12",),
     )
     assert validate_parallel_matrix(contracts, max_parallel=4) == []
+
+
+def test_malformed_parallel_value_warns(tmp_path):
+    """F5: a ``Parallel with`` value without task ids is a WARNING, never silent.
+
+    The value ``offen`` names no partner, so it creates no edge and the matrix
+    check has nothing to report. Without the contract audit the malformed
+    statement would disappear without a trace.
+    """
+    plan = _plan_doc(
+        _task_block("1", files=("a.py",), parallel_raw="offen"),
+        _task_block("2", files=("b.py",)),
+    )
+    contracts = parse_plan_task_contracts(plan)
+    assert contracts[0].parallel_with == ()
+    assert parallel_groups_from_tasks(contracts) == (("task-1",), ("task-2",))
+
+    findings = _run(tmp_path, plan)
+    assert _matrix_findings(findings) == []
+    contract = _contract_findings(findings)
+    assert len(contract) == 1, contract
+    assert contract[0].severity == Severity.WARNING
+    assert "task-1" in contract[0].message
+    assert "Parallel with" in contract[0].message
+    assert "offen" in contract[0].message
+
+
+def test_malformed_conflicts_and_empty_values_warn(tmp_path):
+    """F5: ``Conflicts with`` without ids and an empty field both warn."""
+    plan = _plan_doc(
+        _task_block("1", files=("a.py",), conflicts_raw="unklar"),
+        _task_block("2", files=("b.py",), conflicts_raw=""),
+    )
+    findings = _run(tmp_path, plan)
+    contract = _contract_findings(findings)
+    assert len(contract) == 2, contract
+    assert all(f.severity == Severity.WARNING for f in contract)
+    messages = " ".join(f.message for f in contract)
+    assert "task-1" in messages and "unklar" in messages
+    assert "task-2" in messages and "empty" in messages
+    assert _matrix_findings(findings) == []
+
+
+def test_none_marker_and_legacy_plan_stay_silent(tmp_path):
+    """F5 gate: ``—`` is no malformed value, and a plan without IC-1 fields is
+    never audited (R3 — a legacy plan cannot be asked for the new contract)."""
+    declared = _plan_doc(
+        _task_block("1", files=("a.py",)),
+        _task_block("2", files=("b.py",)),
+    )
+    assert _contract_findings(_run(tmp_path, declared)) == []
+
+    legacy = _plan_doc(
+        "### Task 1: legacy\n"
+        "**Agent:** developer\n"
+        "**Files:**\n"
+        "- Modify: a.py\n"
+        "**Depends on:** —\n"
+        "- [ ] Step 1: do it\n",
+    )
+    (tmp_path / "docs" / "plans" / "2026-12-20-demo.md").write_text(
+        legacy, encoding="utf-8",
+    )
+    findings = check_spec_plan_workflow(
+        tmp_path, _ENABLED, agent_meta_root=REPO_ROOT,
+    )
+    assert _contract_findings(findings) == []
+
+
+def test_max_parallel_default_comes_from_config_default():
+    """F6: no duplicated literal — the default is the config/schema default."""
+    from lib.config import DEFAULT_MAX_PARALLEL_AGENTS
+
+    assert DEFAULT_MAX_PARALLEL_AGENTS == 2
+    assert _resolve_max_parallel({}) == DEFAULT_MAX_PARALLEL_AGENTS
+    assert _resolve_max_parallel({"max-parallel-agents": 4}) == 4
+    # Unusable values fall back instead of raising (IC-8 fail-soft).
+    assert _resolve_max_parallel({"max-parallel-agents": 0}) == 2
+    assert _resolve_max_parallel({"max-parallel-agents": -3}) == 2
+    assert _resolve_max_parallel({"max-parallel-agents": "viele"}) == 2
+    assert _resolve_max_parallel({"max-parallel-agents": None}) == 2
+
+
+def test_max_parallel_is_clamped_to_schema_ceiling(tmp_path):
+    """F6: a config value above the schema maximum (5) is clamped, not trusted."""
+    from lib.config import MAX_PARALLEL_AGENTS_CEILING
+
+    assert MAX_PARALLEL_AGENTS_CEILING == 5
+    assert _resolve_max_parallel({"max-parallel-agents": 9}) == 5
+
+    ids = ("1", "2", "3", "4", "5", "6")
+    blocks = [
+        _task_block(
+            task_id,
+            files=(f"f{task_id}.py",),
+            parallel=tuple(f"task-{other}" for other in ids if other != task_id),
+        )
+        for task_id in ids
+    ]
+    plan = _plan_doc(*blocks)
+    # Six tasks exceed the clamped ceiling 5 although the config says 9.
+    matrix = _matrix_findings(
+        _run(tmp_path, plan, {"spec-plan-workflow": {"enabled": True},
+                              "max-parallel-agents": 9}),
+    )
+    assert len(matrix) == 1, matrix
+    assert matrix[0].severity == Severity.ERROR
+    assert "5" in matrix[0].message

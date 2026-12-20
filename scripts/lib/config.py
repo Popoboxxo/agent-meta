@@ -151,6 +151,13 @@ except ImportError:
 #: ``schemas/handoffs/task-spec.schema.json`` (a test locks the values together).
 DEFAULT_A2A_T_SIZE_LIMIT = 300
 
+#: Single source for the ``max-parallel-agents`` default (schema default 2)
+#: and its ceiling (schema maximum 5). Consumers that resolve the value
+#: without a config object — e.g. the plan parallel-matrix check (#1004) —
+#: import these instead of duplicating the literals.
+DEFAULT_MAX_PARALLEL_AGENTS = 2
+MAX_PARALLEL_AGENTS_CEILING = 5
+
 #: Content-based dedupe for the ``! Config validation warnings`` block.
 #: Sync validation runs the config check more than once (issue #321), so the
 #: *identical* warnings must appear at most once. Unlike a boolean latch, this
@@ -196,7 +203,7 @@ _CONFIG_FIELD_DEFAULTS: dict = {
     "speech-mode": "full",
     "tier-preset": "Normal",
     "se-focus": False,
-    "max-parallel-agents": 2,
+    "max-parallel-agents": DEFAULT_MAX_PARALLEL_AGENTS,
 }
 
 _CONFIG_FIELD_DESCRIPTIONS: dict = {
@@ -3767,7 +3774,9 @@ def _build_core_variables(
     if variables.get("PROJECT_LANGUAGES"):
         variables.setdefault("TECH_STACK", variables["PROJECT_LANGUAGES"])
     # MAX_PARALLEL_AGENTS: auto-inject from top-level config field (default: 2)
-    variables["MAX_PARALLEL_AGENTS"] = str(config.get("max-parallel-agents", 2))
+    variables["MAX_PARALLEL_AGENTS"] = str(
+        config.get("max-parallel-agents", DEFAULT_MAX_PARALLEL_AGENTS)
+    )
     # COMPACT_MODE / CONTEXT_PROFILE (issue #540 + IC-02): derived from the
     # resolved context profile. The core builder is provider-agnostic, so the
     # global resolution (empty provider => no provider-override) is the
