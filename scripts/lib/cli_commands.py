@@ -612,6 +612,21 @@ def _iter_added_lines(diff_text: str):
             new_lineno += 1
 
 
+def _scan_repo_root() -> Path | None:
+    """Repository root of the current working directory, else ``None``."""
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    raw = result.stdout.strip()
+    if result.returncode != 0 or not raw:
+        return None
+    return Path(raw)
+
+
 def handle_scan_staged() -> int:
     """issue #694: scan the ADDED lines of the staged diff for secrets.
 
@@ -620,10 +635,28 @@ def handle_scan_staged() -> int:
     (``+`` lines) can block a commit. Returns 0 if clean, 1 if any finding --
     printed to stdout as ``path:line: finding``.
 
+    ``security.secret-scan-allow`` (SPEC-secret-scan-allowlist) may suppress a
+    hit: a matching ``paths`` glob, a path-bound ``patterns`` regex or an inline
+    pragma. A pragma only acts inside a path that a ``paths`` glob already
+    covers (F-01: it can never widen the declared scope) and the file pragma is
+    read from the staged blob (F-02: a working-tree-only pragma suppresses
+    nothing). Suppressed hits never block and are reported as one INFO counter
+    line (counts and rule kinds only, never values). An invalid allowlist block
+    suppresses nothing (fail-closed).
+
     Non-UTF8/binary diff output is decoded with ``errors="replace"`` so a
     non-UTF8 text file can never crash the scan (fail-open, issue #831).
     """
-    from .secrets import scan_for_secrets
+    from .secret_scan_allow import (
+        file_pragma_allows,
+        line_pragma_allows,
+        load_allow_config,
+        normalize_allow_config,
+        path_allowed,
+        pragmas_in_scope,
+        value_allowed,
+    )
+    from .secrets import find_secret_matches
 
     try:
         result = subprocess.run(
@@ -636,12 +669,54 @@ def handle_scan_staged() -> int:
         print(f"Secret scan skipped -- not a git repository or git unavailable ({exc}).")
         return 0
 
+    project_root = _scan_repo_root()
+    rules = normalize_allow_config(load_allow_config(project_root))
+    suppressed = {"path": 0, "pattern": 0, "pragma": 0}
+    file_pragmas: dict[str, bool] = {}
+
+    def _file_allows(rel_path: str) -> bool:
+        if rel_path not in file_pragmas:
+            file_pragmas[rel_path] = file_pragma_allows(project_root, rel_path)
+        return file_pragmas[rel_path]
+
     any_findings = False
     for rel_path, new_lineno, added in _iter_added_lines(result.stdout):
-        findings = scan_for_secrets(added)
-        if findings:
+        matches = find_secret_matches(added)
+        if not matches:
+            continue
+        # F-01: pragmas are self-service text, so they only act inside the
+        # declared scope -- never as an undeclared global exemption.
+        pragma_scope = pragmas_in_scope(rel_path, rules)
+        blocking_labels: list[str] = []
+        for match in matches:
+            # Suppression order (first hit wins, for counting only):
+            # file-pragma -> line-pragma -> path -> pattern. The pragma forms
+            # are checked first so a declared-path hit that is additionally
+            # documented by a pragma is counted as a pragma, not as a path.
+            reason = None
+            if pragma_scope and _file_allows(rel_path):
+                reason = "pragma"
+            elif pragma_scope and line_pragma_allows(added, match.end):
+                reason = "pragma"
+            elif path_allowed(rel_path, rules):
+                reason = "path"
+            elif value_allowed(rel_path, match.value, rules):
+                reason = "pattern"
+            if reason is None:
+                blocking_labels.append(match.label)
+            else:
+                suppressed[reason] += 1
+        if blocking_labels:
             any_findings = True
-            print(f"{rel_path}:{new_lineno}: {', '.join(findings)}")
+            labels = ", ".join(dict.fromkeys(blocking_labels))
+            print(f"{rel_path}:{new_lineno}: {labels}")
+
+    if sum(suppressed.values()):
+        print(
+            f"secret-scan: {sum(suppressed.values())} finding(s) suppressed by "
+            f"security.secret-scan-allow (path={suppressed['path']}, "
+            f"pattern={suppressed['pattern']}, pragma={suppressed['pragma']})"
+        )
 
     if any_findings:
         print("Secret scan FAILED -- see findings above. Do not commit.")
@@ -2264,6 +2339,18 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
         consistency_errors += 1
     for _ss_warning in secret_scan_warnings(config, project_root):
         log.warning(f"config-audit [WARN] auto_commit: {_ss_warning}")
+
+    # Secret-scan allowlist (SPEC-secret-scan-allowlist): the exception channel
+    # is only as safe as its configuration -- an invalid block is a hard error
+    # (fail-closed: the scan path then suppresses nothing), an ineffective one
+    # only warns. Projects without the block produce no output at all.
+    from lib.secret_scan_allow import allow_config_violations, allow_config_warnings
+
+    for _sa_violation in allow_config_violations(config):
+        _audit_error("security", str(_sa_violation))
+        consistency_errors += 1
+    for _sa_warning in allow_config_warnings(config):
+        log.warning(f"config-audit [WARN] security: {_sa_warning}")
 
     # commit.trailers (E-19): format violations are errors, a Co-Authored-By
     # without email is only a warning.

@@ -5,16 +5,20 @@ pipeline_stages:
 ---
 # Secret-Scan-Allowlists (`security.secret-scan-allow`) Implementation Plan
 
+**Spec:** docs/specs/2026-12-20-secret-scan-allowlist-spec.md
+
 > Status: APPROVED (2026-12-20, user decision)
 > Rev.: 1 · Datum: 2026-12-20 · Basis `28ccbbfe` · Branch `feat/secret-scan-allow`
-> **Spec:** docs/specs/2026-12-20-secret-scan-allowlist-spec.md
 > **Trace-Anker:** `spec-id: SPEC-secret-scan-allowlist`
+> **Rev. 2 (2026-12-20, Review-Auflagen F-01/F-02/F-03):** Pragma-Scope an `paths` gebunden,
+> Datei-Pragma liest den Index-Blob, Glob-Matching memoisiert (DP) — Details in der Spec,
+> Abschnitt „Rev. 2".
 > Klasse: **M** — 6 Tasks, streng sequenziell, 1 Task je Commit
 > **Format-Vorbild:** `docs/plans/2026-12-07-secret-scan-modes-plan.md`
 
 **Goal:** Der Commit-Scanner bekommt einen engen, deklarierten Ausnahmekanal: `security.secret-scan-allow` mit Pfad-Globs und pfadgebundenen Regex-Allowlists sowie ein Inline-Pragma (`# secret-scan: allow` zeilenweit, `# secret-scan: allow-file` im Dateikopf). Unterdrückte Funde werden gezählt und als INFO protokolliert, blockieren nie, und `--validate` macht jede ungültige, zu breite oder selbstschutzverletzende Konfiguration zum harten Fehler. Ohne Konfiguration ändert sich nichts.
 
-**Architecture:** `scripts/lib/secrets.py` erhält eine Treffer-API (`find_secret_matches` → `SecretMatch(label, value, start, end)`), auf der das bestehende `scan_for_secrets` als unveränderter Wrapper liegt — eine Muster-Iteration, keine zweite Wahrheit. Ein neues Stdlib-Modul `scripts/lib/secret_scan_allow.py` kapselt Config-Lesen (nur Basis-`project.yaml`, `lib.io.load_yaml_file`, kein `sys.exit`), Normalisierung/Validierung (`AllowRules`), Glob-/Regex-Matching und die zwei Pragma-Prädikate. `cli_commands.handle_scan_staged` wertet die Regeln in fester Reihenfolge aus (file-pragma → path → pattern → line-pragma) und druckt eine Zählerzeile; `_handle_validate` hängt die Validierung neben den bestehenden `secret_scan`-Block. Kein Schema-Eintrag, kein Hook-Eingriff.
+**Architecture:** `scripts/lib/secrets.py` erhält eine Treffer-API (`find_secret_matches` → `SecretMatch(label, value, start, end)`), auf der das bestehende `scan_for_secrets` als unveränderter Wrapper liegt — eine Muster-Iteration, keine zweite Wahrheit. Ein neues Stdlib-Modul `scripts/lib/secret_scan_allow.py` kapselt Config-Lesen (nur Basis-`project.yaml`, `lib.io.load_yaml_file`, kein `sys.exit`), Normalisierung/Validierung (`AllowRules`), Glob-/Regex-Matching und die zwei Pragma-Prädikate. `cli_commands.handle_scan_staged` wertet die Regeln in fester Reihenfolge aus (file-pragma → line-pragma → path → pattern, Rev. 2) und druckt eine Zählerzeile; `_handle_validate` hängt die Validierung neben den bestehenden `secret_scan`-Block. Kein Schema-Eintrag, kein Hook-Eingriff.
 
 **Tech Stack:** Python 3.9 (Stdlib only: `re`, `fnmatch`, `pathlib`), PyYAML über `lib.io`, pytest, `scripts/sync.py --validate`, `scripts/consistency-check.py`, `scripts/doc-index-check.py`, Markdown.
 
@@ -120,7 +124,7 @@ pipeline_stages:
 - Modify: `scripts/lib/cli_commands.py`
 - Create: `tests/test_scan_staged_allowlist.py`
 
-**Interfaces:** `handle_scan_staged() -> int` behält Signatur und Exit-Codes; Auswertungsreihenfolge `file-pragma → path → pattern → line-pragma`; eine INFO-Zählerzeile (IC-3). Consumes `find_secret_matches` (Task 1) und `load_allow_config`/`normalize_allow_config`/`path_allowed`/`value_allowed`/`line_pragma_allows`/`file_pragma_allows` (Task 2).
+**Interfaces:** `handle_scan_staged() -> int` behält Signatur und Exit-Codes; Auswertungsreihenfolge `file-pragma → line-pragma → path → pattern` (Rev. 2, F-01: Pragma-Prüfungen nur bei `pragmas_in_scope`); eine INFO-Zählerzeile (IC-3). Consumes `find_secret_matches` (Task 1) und `load_allow_config`/`normalize_allow_config`/`path_allowed`/`value_allowed`/`line_pragma_allows`/`file_pragma_allows`/`pragmas_in_scope` (Task 2).
 
 **Agent:** developer
 

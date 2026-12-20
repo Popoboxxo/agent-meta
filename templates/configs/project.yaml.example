@@ -225,6 +225,23 @@ project:
 # Nur auf true setzen wenn absichtlich demo-tokens o.ä. committet werden sollen.
 # allow-committed-secrets: false
 #
+# Secret-Scan-Allowlist (SPEC-secret-scan-allowlist, Issue #1482) — Default: kein Block.
+# Enge, deklarierte Ausnahmen für `python3 scripts/sync.py --scan-staged` (Commit-Pfad).
+# Unterdrueckte Treffer blockieren nie und werden als eine INFO-Zeile gezaehlt
+# (`path=`, `pattern=`, `pragma=`); Trefferwerte erscheinen nie im Log.
+# Kein Default-Bypass, kein `**`-Alles-Erlauben, keine Overlay-Wirkung
+# (`project.yaml.local` wird nie gelesen); `--validate` prueft den Block hart.
+# Inline-Pragmas (`# secret-scan: allow`, `# secret-scan: allow-file`) wirken nur in
+# Pfaden, die ein `paths`-Glob deckt; das Datei-Pragma wird aus dem Index gelesen.
+# security:
+#   secret-scan-allow:
+#     paths:                        # projektrelative POSIX-Globs, `**` nur als ganzes Segment
+#       - "tests/fixtures/**/*.yaml"
+#     patterns:                     # Wert-Ausnahmen, immer pfadgebunden
+#       - regex: "^sk-test-[0-9a-f]{8}$"   # fullmatch auf den Trefferwert
+#         paths: ["tests/fixtures/**"]     # Pflicht, nicht leer
+#         reason: "synthetischer Fixture-Token, kein echtes Credential"   # Pflicht (Audit-Spur)
+#
 # Model-Catalog Hot-Load (Issue #1609) — Default: aus (false).
 # Wenn true, schreibt der Admin-/Discovery-Pfad fehlende Modelle des
 # Provider-Katalogs additiv in die Projekt-opencode.json(c)

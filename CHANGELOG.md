@@ -3,6 +3,29 @@
 ## [Unreleased]
 
 ### Added
+- **Configurable secret-scan allowlist (`SPEC-secret-scan-allowlist`).** The commit scanner
+  (`python3 scripts/sync.py --scan-staged`, `auto_commit.secret_scan_mode: commit`) gets a
+  narrow, declared and counted exception channel under `security.secret-scan-allow`:
+  project-relative `paths` globs (`**` only as a whole segment), path-bound `patterns` regex
+  entries (`re.fullmatch` on the hit value, mandatory `paths` + `reason`) and two inline
+  pragmas (`# secret-scan: allow` trailing on the finding line, `# secret-scan: allow-file`
+  in line 1/2). A pragma only acts inside a declared `paths` scope (it can never widen it) and
+  the file pragma is read from the staged blob, so an uncommitted pragma suppresses nothing.
+  Suppressed hits never block and are reported as one INFO counter line
+  (`path=`/`pattern=`/`pragma=`, never values). `scripts/lib/secrets.py` gains
+  `SecretMatch`/`find_secret_matches` (offsets, all hits) while `scan_for_secrets` keeps
+  byte-identical output and `_SAFE_PATTERNS`/`_SECRET_PATTERNS` stay unchanged. New stdlib
+  module `scripts/lib/secret_scan_allow.py` (fail-closed loader: base `project.yaml` only, no
+  overlay; self-protection for the scanner sources and the config). `--validate` errors on
+  non-mapping blocks, unknown keys, over-broad globs (`**`, `*`, `**/**`, `**` inside a
+  segment), non-compiling, empty-matching or wildcard-only regexes (a regex without any
+  literal character is rejected — that is a literal-character heuristic, not a semantic
+  catch-all proof), missing `paths`/`reason` and protected-path matches (prefix
+  `security.secret-scan-allow.`), and warns on an ineffective block or `secret_scan_mode: off`.
+  Glob matching is memoized dynamic programming, so a pattern with many `**` cannot stall the
+  hook. No schema entry (D1), no hook change, no default exemption; scope is the commit path
+  only, not the sync write check. Docs updated in `docs/api/cli-reference.md`,
+  `docs/guides/framework-reference.md` and both full example configs.
 - **Delegation-first orchestrator (`SPEC-delegation-first-orchestrator`).** Orchestrator template
   8.20.0 gains a gated `### 1a. Delegation-first — Direct-Read Policy` section and a
   `Research Brief` dispatch format mapped to `task-spec-v1` (no new schema); explorer template

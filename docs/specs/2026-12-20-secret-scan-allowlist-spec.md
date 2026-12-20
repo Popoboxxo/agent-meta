@@ -8,6 +8,17 @@
 > keine Default-Ausnahmen, Zähl-/Log-Pflicht, Validierungsumfang). Die Pragma-Feinheiten
 > (D3) hat der Planner nach der STOP-Bedingung „restriktivste explizite Deutung" festgelegt.
 > **Klasse:** **M** — 1 neues Stdlib-Modul, 2 geänderte Module, 4 Testmodule, Doku/CHANGELOG.
+> **Rev. 2 (2026-12-20, Review-Auflagen F-01/F-02/F-03):** Drei Sicherheits-/Robustheits-
+> Auflagen aus dem Security-Review sind eingearbeitet und schärfen drei Details:
+> **F-01** Inline-Pragmas wirken nur in Pfaden, die mindestens ein `paths`-Glob deckt
+> (`pragmas_in_scope`); sie können den deklarierten Bereich nie erweitern. **F-02** Das
+> Datei-Pragma wird aus dem **gestagten** Blob gelesen (`git show :<pfad>`), nicht aus dem
+> Arbeitsbaum; jeder Lesefehler bedeutet „kein Pragma". **F-03** Das Glob-Matching ist
+> memoisierte dynamische Programmierung (`**`-Kollaps, linear in Segmente × Pfadtiefe) statt
+> exponentieller Rekursion. Folgen: die Zähl-Reihenfolge ist `file-pragma → line-pragma →
+> path → pattern` (Exit-Code-Semantik unverändert), IC-2 exportiert zusätzlich
+> `pragmas_in_scope(rel_path, rules) -> bool` und `file_pragma_in_head(text) -> bool`, und
+> AC-5/AC-6 gelten innerhalb des deklarierten Bereichs.
 > **Vorgänger:** `docs/specs/2026-12-07-secret-scan-modes-spec.md` (Modi `commit|manual|off`,
 > Issue #1482) und `docs/specs/2026-10-11-context-profiles-spec.md` (Credential-Erkennung).
 > **Diese Spec enthält keinen Produktivcode** — nur Signaturen, Kontrakte, Regeln, ACs.
@@ -168,6 +179,9 @@ def path_allowed(rel_path: str, rules: AllowRules) -> str | None
 def value_allowed(rel_path: str, value: str, rules: AllowRules) -> str | None
 def line_pragma_allows(added_line: str, match_end: int) -> bool
 def file_pragma_allows(project_root: Path | None, rel_path: str) -> bool
+# Rev. 2 (F-01/F-02): Pragma-Scope und reiner Kopf-Parser
+def pragmas_in_scope(rel_path: str, rules: AllowRules) -> bool
+def file_pragma_in_head(text: str) -> bool
 ```
 
 - `load_allow_config` liest `<git-toplevel>/.meta-config/project.yaml` über
@@ -179,9 +193,9 @@ def file_pragma_allows(project_root: Path | None, rel_path: str) -> bool
   für dieselbe Config nicht leer ist (V5: kein Teil-Erfolg).
 - `path_allowed`/`value_allowed` geben den Anwendungsgrund zurück (`"path"` bzw.
   `"pattern"`) oder `None`.
-- `load_allow_config` und `file_pragma_allows` machen Datei-I/O; alle übrigen Funktionen
-  sind rein. Keine Funktion wirft; ohne Projekt-Checkout entfällt die Datei-Pragma-Prüfung
-  (`project_root=None` ⇒ `False`).
+- `load_allow_config` und `file_pragma_allows` machen Datei-I/O (letzteres liest den gestagten
+  Blob, Rev. 2/F-02); alle übrigen Funktionen sind rein. Keine Funktion wirft; ohne
+  Projekt-Checkout entfällt die Datei-Pragma-Prüfung (`project_root=None` ⇒ `False`).
 
 ### IC-3 — Scan-Verdrahtung (`scripts/lib/cli_commands.py::handle_scan_staged`)
 
@@ -189,7 +203,9 @@ def file_pragma_allows(project_root: Path | None, rel_path: str) -> bool
   `1` = mindestens ein blockierender Fund.
 - Je `(rel_path, new_lineno, added)` werden `find_secret_matches(added)` ausgewertet.
   Unterdrückung in dieser Reihenfolge (erster Treffer gewinnt, nur für die Zählung):
-  `file-pragma` → `path` → `pattern` → `line-pragma`.
+  `file-pragma` → `line-pragma` → `path` → `pattern` (Rev. 2; die Pragma-Formen zuerst, damit
+  ein im deklarierten Bereich zusätzlich dokumentierter Treffer als Pragma zählt). Beide
+  Pragma-Prüfungen sind an `pragmas_in_scope(rel_path, rules)` gebunden (Rev. 2, F-01).
 - Blockierend ist ein Fund, für den keine Regel greift. Anzeige bleibt
   `"{rel_path}:{new_lineno}: {labels}"` mit **deduplizierten** Labels je Zeile; die
   Label-Reihenfolge folgt `find_secret_matches` und ist damit identisch zu heute (IC-1).
@@ -241,8 +257,9 @@ def file_pragma_allows(project_root: Path | None, rel_path: str) -> bool
   nur `True`, wenn der Pragma-Text **hinter** dem Trefferende beginnt (`pragma_start > match_end`).
 - Ein `# secret-scan: allow-file` außerhalb von Zeile 1/2 unterdrückt **nichts**.
 - Zeilen-Pragmas werden aus der **gestagten** Zeile gelesen: ein Pragma, das nicht Teil des
-  gestagten Diffs ist, wirkt nicht (fail-closed). Nur das Datei-Pragma liest die
-  Arbeitsbaum-Datei; unlesbar ⇒ keine Wirkung.
+  gestagten Diffs ist, wirkt nicht (fail-closed). Beide Pragma-Formen wirken ausschließlich in
+  Pfaden, die ein `paths`-Glob deckt (Rev. 2, F-01). Das Datei-Pragma wird aus dem gestagten
+  Blob gelesen (`git show :<pfad>`, Rev. 2, F-02); unlesbar ⇒ keine Wirkung.
 - Erkennung ist **textuell**, nicht sprachbewusst: ein Token in einem String-Literal wirkt
   wie ein Kommentar (dokumentiertes Restrisiko R2). JSON kennt keine Kommentare — dort ist
   die Pfad-Allowlist der einzige Weg.
@@ -303,11 +320,12 @@ git commit
                  2. project_root = git rev-parse --show-toplevel   → secret_scan_allow.load_allow_config()
                  3. rules = normalize_allow_config(config)         → leer bei Fehler (fail-closed)
                  4. je Zeile: find_secret_matches(added_line)
-                       ├─ file_pragma_allows(project_root, path)   → suppressed(file-pragma)
-                       ├─ path_allowed(path)                       → suppressed(path)
-                       ├─ value_allowed(path, match.value)         → suppressed(pattern)
-                       ├─ line_pragma_allows(added_line, match.end) → suppressed(pragma)
-                       └─ sonst                                    → blocking finding
+                       ├─ pragmas_in_scope(path)?               → sonst keine Pragma-Wirkung
+                       ├─ file_pragma_allows(root, path)        → suppressed(pragma) [Index-Blob]
+                       ├─ line_pragma_allows(added_line, end)   → suppressed(pragma)
+                       ├─ path_allowed(path)                    → suppressed(path)
+                       ├─ value_allowed(path, match.value)      → suppressed(pattern)
+                       └─ sonst                                 → blocking finding
                  5. Ausgabe: blockierende Funde + eine INFO-Zählerzeile
                  6. Exit: 0 (nichts blockierend) | 1 (mindestens ein blockierender Fund)
 ```
