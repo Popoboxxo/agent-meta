@@ -438,7 +438,7 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 
 ## Deviations
 
-Abweichungen des implementierten Stands (Phase 1, Commits `c8099501`, `5d92ee71`, `fc66a926`) vom ursprünglichen Plantext Rev. 1. Sie sind hier festgehalten, statt den Plan rückwirkend als exakt zu lesen.
+Abweichungen des implementierten Stands (Phasen 1–2, Commits `c8099501`, `5d92ee71`, `fc66a926`, `5c1c7306`, `7816dfc4`) vom ursprünglichen Plantext Rev. 1. Sie sind hier festgehalten, statt den Plan rückwirkend als exakt zu lesen.
 
 | ID | Rev.-1-Aussage | Umsetzung (Ist) | Grund / Folge |
 |---|---|---|---|
@@ -446,6 +446,8 @@ Abweichungen des implementierten Stands (Phase 1, Commits `c8099501`, `5d92ee71`
 | D2 | IC-2(a): Disjunktheit „über `check_plan_file_overlap`-Projektion". | Geprüft werden die **deklarierten `Files:`-Mengen** (`PlanTaskContract.files_touched`), nicht die kopplungsbewusste `check_plan_file_overlap`-Analyse. | `check_plan_file_overlap` meldet auch Import-/Doku-Verweise und hätte den freigegebenen Plan selbst verworfen (Task 4 editiert `scripts/lib/orchestration.py`, Task 8 `orchestrator.md`, das darauf verweist). `check_plan_file_overlap` bleibt unverändert der Pfad der `FanoutPlan`-Ausführung. Spec IC-2(a) und `rules/1-generic/writing-plans.md` sind entsprechend präzisiert. |
 | D3 | `spec_plan_task_contract` deckt laut IC-8 das ganze Task-Feld-Set ab. | In Phase 1 implementiert: **nur** der Malformed-Teil von `Parallel with`/`Conflicts with` (Wert ohne Task-ID, leeres Feld) als WARNING, plus das Gate „nur Pläne mit IC-1-Feldern werden geprüft" (R3). Die AC-6/AC-7/AC-10-Hälften (Mermaid-Pflicht, fehlendes `Phase:`/`PR:`, Phasen-Tabellen-Zugehörigkeit, `Verification:`-Pflicht, `Files:` nach `Interfaces:`) bleiben **Task 6**. | Review-Finding F5 verlangt den Malformed-Teil in Phase 1; F4 verlangt einen implementierenden Task für die restlichen AC-Hälften — Task 6 ist dafür erweitert (Scope unten). |
 | D4 | IC-2 „Obergrenze": `max_parallel` kommt aus `max-parallel-agents`. | Default und Deckel werden aus `scripts/lib/config.py` importiert (`DEFAULT_MAX_PARALLEL_AGENTS = 2`, `MAX_PARALLEL_AGENTS_CEILING = 5`); der frühere Modul-Default in `spec_plan.py` ist entfernt, und ein Config-Wert über 5 wird auf 5 geklemmt. | Review-Finding F6 (doppeltes Literal, fehlender Deckel). |
+| D5 | IC-3: Phasen werden über den rohen `Phase:`-Wert gruppiert, und die Struktur-Prüfung startet nur bei einem `Phase:`-Feld. | Phasen vergleichen über einen normalisierten Schlüssel (`P1` == `P1 — Demo`); die Struktur-Prüfung startet zusätzlich bei vorhandener `## Parallelisierungs-Matrix` oder Phasen-Tabelle. | Phase-2-Review F2/F4: ohne Schlüssel schließt eine dekorierte Teilgruppe vorzeitig (falscher ERROR); ohne Sektions-Gate bleibt ein Plan mit Matrix/Tabelle, dessen Tasks `Phase:` vergessen haben, ungeprüft. |
+| D6 | Task 6: der Writer sichert den `Review-Findings:`-Erhalt mit einem Vergleich der beiden Checkbox-Substitutionen. | Nachbedingung am **fertigen Dokument**: nur Marker-Zustand, `Status:`-Zeile und `approved-by:`-Provenienz dürfen sich ändern, sonst `ledger-rewrite-changed-content`; gilt auch für `--status`. | Phase-2-Review F5: der alte Vergleich war tautologisch (beide Seiten entstanden durch dieselbe Ersetzung) und deckte den Status-Pfad nicht ab. |
 
 ## Trace-Anker
 

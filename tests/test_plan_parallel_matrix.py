@@ -386,21 +386,23 @@ def test_malformed_conflicts_and_empty_values_warn(tmp_path):
 
 
 def test_none_marker_and_legacy_plan_stay_silent(tmp_path):
-    """F5 gate: ``—`` is no malformed value, and a plan without IC-1 fields is
-    never audited (R3 — a legacy plan cannot be asked for the new contract)."""
+    """F5 gate: ``—`` is no malformed value, and a plan without any contract
+    marker is never audited (R3 — a legacy plan cannot be asked for the new
+    contract). A plan that ships the matrix/phase-table sections *is* audited
+    even when a task forgot ``Phase:`` (review F4)."""
     declared = _plan_doc(
         _task_block("1", files=("a.py",)),
         _task_block("2", files=("b.py",)),
     )
     assert _contract_findings(_run(tmp_path, declared)) == []
 
-    legacy = _plan_doc(
+    legacy = _PLAN_HEADER + (
         "### Task 1: legacy\n"
         "**Agent:** developer\n"
         "**Files:**\n"
         "- Modify: a.py\n"
         "**Depends on:** —\n"
-        "- [ ] Step 1: do it\n",
+        "- [ ] Step 1: do it\n"
     )
     (tmp_path / "docs" / "plans" / "2026-12-20-demo.md").write_text(
         legacy, encoding="utf-8",

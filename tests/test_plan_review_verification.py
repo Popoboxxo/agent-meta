@@ -332,6 +332,198 @@ def test_legacy_plan_without_new_fields_stays_silent(tmp_path):
     assert _review_findings(findings) == []
 
 
+def test_trailing_deferred_finding_does_not_close_phase(tmp_path):
+    """F1: the last task block ends at the next ``##`` heading.
+
+    A trailing section that mentions a ``deferred`` finding is no task field:
+    without the bound the last block ran to EOF and the false disposition
+    closed the phase as an ERROR.
+    """
+    plan = _plan_doc(
+        _task_block("1", checked=True),
+        _task_block("2", review="—", checked=True),
+    ) + (
+        "## Deviations\n"
+        "RVW-2026-12-20-900-1 deferred → task-2 (round cap)\n"
+    )
+    assert _review_findings(_run(tmp_path, plan)) == []
+
+
+def test_verification_in_trailing_section_is_no_task_field(tmp_path):
+    """F1: a ``Verification:`` line in a trailing section is no task field.
+
+    Without the bound the last block swallowed the section, so the missing
+    IC-5 ``Verification:`` of the last task went unnoticed.
+    """
+    plan = _plan_doc(
+        _task_block("1", checked=True),
+        _task_block("2", verification=None, checked=True),
+    ) + (
+        "## Notes\n"
+        "**Verification:** pytest -q → 1 passed\n"
+    )
+    contract = _contract_findings(_run(tmp_path, plan))
+    assert len(contract) == 1, contract
+    assert "task-2" in contract[0].message
+    assert "Verification" in contract[0].message
+
+
+def test_trailing_phase_prose_does_not_unlock_legacy_plan(tmp_path):
+    """F1: a ``Phase:`` line in a trailing section is no structural opt-in."""
+    legacy = _PLAN_HEADER + (
+        "### Task 1: legacy\n"
+        "**Agent:** developer\n"
+        "**Files:**\n"
+        "- Modify: a.py\n"
+        "**Depends on:** —\n"
+        "- [ ] Step 1: do it\n"
+        "## Notes\n"
+        "**Phase:** P1 (prose, not a task field)\n"
+    )
+    findings = _run(tmp_path, legacy)
+    assert _contract_findings(findings) == []
+    assert _review_findings(findings) == []
+
+
+def test_rvw_outside_review_findings_field_is_ignored(tmp_path):
+    """F1/F3: an RVW id in a trailing section is no field reference."""
+    plan = _plan_doc(
+        _task_block("1"),
+        _task_block("2"),
+    ) + "## Trace-Anker\nRVW-2026-12-20-777-1 → task-1\n"
+    assert _review_findings(_run(tmp_path, plan)) == []
+
+
+def test_phase_key_normalizes_dash_and_whitespace():
+    """F2: the phase key cuts at the first dash/whitespace run."""
+    from lib.consistency.spec_plan import _phase_key
+
+    assert _phase_key("P1") == "p1"
+    assert _phase_key("P1 — Demo") == "p1"
+    assert _phase_key("P1 - Demo") == "p1"
+    assert _phase_key("P2 Backend") == "p2"
+    assert _phase_key("—") == ""
+    assert _phase_key("") == ""
+
+
+def test_decorated_phase_is_one_phase_for_the_gate(tmp_path):
+    """F2: ``P1`` and ``P1 — Demo`` are one phase — no premature closure.
+
+    Splitting the phase by its raw string made the decorated sub-group look
+    closed although the second task of the same phase is still open (false
+    ERROR). Both spellings must group under one key, and the ERROR fires only
+    once every task of the phase is checked.
+    """
+    deferred = "RVW-2026-12-20-004-1 deferred → task-2 (round cap)"
+    open_phase = _plan_doc(
+        _task_block("1", phase="P1 — Demo", review=deferred, checked=True),
+        _task_block("2", phase="P1", checked=False),
+    )
+    assert _review_findings(_run(tmp_path, open_phase)) == []
+
+    closed_phase = _plan_doc(
+        _task_block("1", phase="P1 — Demo", review=deferred, checked=True),
+        _task_block("2", phase="P1", checked=True),
+    )
+    findings = _review_findings(_run(tmp_path, closed_phase))
+    assert len(findings) == 1, findings
+    assert findings[0].severity == Severity.ERROR
+    assert "P1" in findings[0].message
+    assert "RVW-2026-12-20-004-1" in findings[0].message
+
+
+def test_fenced_example_does_not_declare_finding(tmp_path):
+    """F3: a fenced example never declares an RVW id."""
+    reference = "RVW-2026-12-20-042-1 → task-2 (copied)"
+    example = (
+        "Beispiel:\n"
+        "```markdown\n"
+        "**Review-Findings:** RVW-2026-12-20-042-1 fixed → task-2\n"
+        "```\n"
+    )
+    plan = _plan_doc(
+        _task_block("1", review=reference) + example,
+        _task_block("2"),
+    )
+    findings = _review_findings(_run(tmp_path, plan))
+    assert len(findings) == 1, findings
+    assert findings[0].severity == Severity.WARNING
+    assert "RVW-2026-12-20-042-1" in findings[0].message
+
+
+def test_prose_fixed_does_not_declare_finding(tmp_path):
+    """F3: a prose ``fixed`` in the same block is no disposition."""
+    reference = "RVW-2026-12-20-043-1 → task-2 (copy)"
+    plan = _plan_doc(
+        _task_block("1", review=reference)
+        + "\nDieser Punkt ist fixed, siehe task 2.\n",
+        _task_block("2"),
+    )
+    findings = _review_findings(_run(tmp_path, plan))
+    assert len(findings) == 1, findings
+    assert "RVW-2026-12-20-043-1" in findings[0].message
+
+
+def test_matrix_and_phase_table_without_phase_field_are_audited(tmp_path):
+    """F4: the sections are the opt-in, even when every task forgot ``Phase:``."""
+    plan = _plan_doc(
+        _task_block("1", phase=None, pr="PR-1"),
+        _task_block("2", phase=None, pr="PR-1"),
+    )
+    findings = _contract_findings(_run(tmp_path, plan))
+    assert len(findings) == 2, findings
+    assert {finding.severity for finding in findings} == {Severity.WARNING}
+    assert all("Phase" in finding.message for finding in findings)
+    assert {finding.message.split(":")[0] for finding in findings} == {
+        "task 'task-1'", "task 'task-2'",
+    }
+
+
+def test_review_findings_checked_without_phase_field(tmp_path):
+    """F4: the RVW check does not depend on a task ``Phase:`` field."""
+    plan = _plan_doc(
+        _task_block("1", phase=None, review="RVW-2026-12-20-044-1 → task-2"),
+        _task_block("2", phase=None),
+    )
+    findings = _review_findings(_run(tmp_path, plan))
+    assert len(findings) == 1, findings
+    assert "RVW-2026-12-20-044-1" in findings[0].message
+    assert findings[0].severity == Severity.WARNING
+
+
+def test_matrix_section_heading_suffix_is_tolerated(tmp_path):
+    """F6: ``## Parallelisierungs-Matrix (Wellen)`` is the same section."""
+    plan = _PLAN_HEADER + (
+        "## Parallelisierungs-Matrix (Wellen)\n"
+        "```mermaid\nflowchart TD\n  T1 --> T2\n```\n"
+    ) + _PHASE_SECTION + _task_block("1") + _task_block("2")
+    assert _contract_findings(_run(tmp_path, plan)) == []
+
+
+def test_phase_table_accepts_flexible_columns(tmp_path):
+    """F7: any column order/name carries the task list, the overview does not."""
+    plan = _PLAN_HEADER + _MERMAID_SECTION + (
+        "## Phasen- und PR-Grenzen\n"
+        "| Gate | Task-IDs | Phase | Owner |\n"
+        "|---|---|---|---|\n"
+        "| green | T1, T2 | P1 — Demo | dev |\n"
+    ) + _task_block("1") + _task_block("2")
+    assert _contract_findings(_run(tmp_path, plan)) == []
+
+
+def test_task_overview_table_is_no_phase_table(tmp_path):
+    """F7: the task overview (singular ``Task``) is not the phase table."""
+    plan = _PLAN_HEADER + _MERMAID_SECTION + (
+        "## Task-Übersicht\n"
+        "| # | Task | Agent | Phase |\n"
+        "|---|---|---|---|\n"
+        "| 1 | Task eins | developer | P1 |\n"
+    ) + _task_block("1") + _task_block("2")
+    findings = _contract_findings(_run(tmp_path, plan))
+    assert len(findings) == 1, findings
+    assert "phase table" in findings[0].message
+
+
 def test_approved_plan_has_no_contract_or_findings_warnings():
     """Regression: the approved #1004 plan satisfies its own contract.
 
