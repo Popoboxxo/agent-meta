@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-20 — 664 Dateien unter `docs/`, davon 571 Markdown-Dateien (Zuwachs seit 2026-12-17: +3 Markdown, +33 Rohlogs).
+- Stand: 2026-12-20 — 666 Dateien unter `docs/`, davon 573 Markdown-Dateien (Zuwachs seit 2026-12-17: +5 Markdown, +33 Rohlogs).
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -84,7 +84,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity runtime probe runbook (#860) | **RUNBOOK ONLY — the external probe is out of scope for G-PR1.** | — |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | WIP — Runbook liegt vor; Probelauf auf Hermes-Host nicht ausgeführt | 2026-12-20 |
 
-## plans (140)
+## plans (141)
 
 ### 2026-12
 
@@ -130,6 +130,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-17-memory-consolidation-1569-plan.md](plans/2026-12-17-memory-consolidation-1569-plan.md) | Memory-Konsolidierung für `agent-memory` (#1569) Implementation Plan | APPROVED (2026-12-17) · 6 Tasks | 2026-12-17 |
 | [plans/2026-12-17-model-catalog-hotload-1609-plan.md](plans/2026-12-17-model-catalog-hotload-1609-plan.md) | Model-Catalog Hot-Load (#1609) Implementation Plan | APPROVED (2026-12-17) | 2026-12-17 |
 | [plans/2026-12-17-family-layer-877-plan.md](plans/2026-12-17-family-layer-877-plan.md) | Familien-Layer als Inhaltskanal (#877) Implementation Plan | geplant | 2026-12-17 |
+| [plans/2026-12-20-planner-parallel-plan-contract-plan.md](plans/2026-12-20-planner-parallel-plan-contract-plan.md) | Planner-Parallelitäts- und Plan-Vertrag (#1004) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED) | 2026-12-20 |
 
 ### 2026-09
 
@@ -254,7 +255,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (149)
+## specs (150)
 
 ### 2026-12
 
@@ -302,6 +303,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-16-delegation-first-orchestrator-spec.md](specs/2026-12-16-delegation-first-orchestrator-spec.md) | Delegation-first Orchestrator mit Projekt-Option `orchestrator.delegation-first` — Spec | APPROVED (2026-12-17, OQ-1..OQ-8 entschieden) · Rev. 3 | 2026-12-16 |
 | [specs/2026-12-17-model-catalog-hotload-1609-spec.md](specs/2026-12-17-model-catalog-hotload-1609-spec.md) | Model-Catalog Hot-Load (#1609) — Spec | APPROVED (2026-12-17) · Rev. 3 | 2026-12-17 |
 | [specs/2026-12-17-family-layer-877-spec.md](specs/2026-12-17-family-layer-877-spec.md) | Familien-Layer als Inhaltskanal (#877) — Spec | APPROVED (2026-12-17; O1–O9 bindend entschieden) | 2026-12-17 |
+| [specs/2026-12-20-planner-parallel-plan-contract-spec.md](specs/2026-12-20-planner-parallel-plan-contract-spec.md) | Planner-Parallelitäts- und Plan-Vertrag (#1004) — Spec | PROPOSED — Freigabe durch den User steht aus (O1–O6 offen) | 2026-12-20 |
 
 ### 2026-09
 
