@@ -1378,16 +1378,15 @@ class AuthService:
         *,
         expected: str | None,
         auth_header: str,
-        query: str,
-        allow_query_token: bool,
     ) -> None:
         """Verify the admin token when token auth is configured.
 
-        Accepts the token from ``Authorization: Bearer <token>``. The
-        ``?token=<token>`` query parameter is honoured **only** when
-        ``allow_query_token`` is ``True`` (the single opt-in is the SSE
-        ``/api/events`` endpoint, whose ``EventSource`` client cannot set
-        headers — issue #577). When ``expected`` is ``None`` no token is
+        Accepts the token from ``Authorization: Bearer <token>`` **only**.
+        There is no query-parameter path any more (audit #1593, decision 2):
+        query strings leak into proxy access logs, browser history and
+        ``Referer`` headers, so a token must never appear in a URL — not even
+        on the read-only SSE route, whose client now sends the header through
+        a fetch-based stream reader. When ``expected`` is ``None`` no token is
         configured (loopback-only mode) and the check is a no-op.
 
         Raises :class:`AuthError` on mismatch or a missing token.
@@ -1398,11 +1397,6 @@ class AuthService:
         scheme, _, provided = auth_header.partition(" ")
         if scheme.lower() == "bearer" and _verify_token(provided, expected):
             return
-
-        if allow_query_token:
-            token_list = parse_qs(query).get("token", [])
-            if token_list and _verify_token(token_list[0], expected):
-                return
 
         raise AuthError("invalid or missing admin token")
 
@@ -5040,22 +5034,17 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
     # CSRF / DNS-rebinding protection                                    #
     # ------------------------------------------------------------------ #
 
-    def _check_token(self, *, allow_query_token: bool = False) -> None:
+    def _check_token(self) -> None:
         """Verify the admin token when token auth is configured.
 
-        Extracts token from ``Authorization: Bearer <token>`` header. The
-        ``?token=<token>`` query parameter is accepted **only** when
-        ``allow_query_token=True`` is passed explicitly.
-
-        Bearer-only is the default for every ``/api/*`` endpoint (issue #577):
-        query parameters leak into proxy/reverse-proxy access logs, browser
-        history and ``Referer`` headers, none of which are under this
-        server's control. The single exception is ``/api/events`` (SSE) —
-        the browser ``EventSource`` API cannot set custom headers, so that
-        one read-only, non-mutating endpoint keeps the query-parameter path
-        via an explicit opt-in from its caller. See
-        ``docs/howto/admin-ui-remote-access.md`` for the remote-access
-        migration note.
+        Extracts the token from ``Authorization: Bearer <token>`` only. The
+        former ``?token=<token>`` query-parameter carve-out for ``/api/events``
+        is gone (audit #1593, decision 2): query parameters leak into
+        proxy/reverse-proxy access logs, browser history and ``Referer``
+        headers, none of which are under this server's control. The SSE route
+        authenticates with the same header, because the shipped client reads
+        the stream through ``fetch`` instead of the browser's built-in SSE
+        client.
 
         When no token is configured (AdminRequestHandler.admin_token is None),
         this is a no-op — the server is loopback-only and auth is not required.
@@ -5068,8 +5057,6 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         AuthService.check_token(
             expected=self.__class__.admin_token,
             auth_header=self.headers.get("Authorization", ""),
-            query=urlparse(getattr(self, "path", "")).query,
-            allow_query_token=allow_query_token,
         )
 
     def _check_origin(self) -> None:
@@ -5117,25 +5104,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         path = parsed.path.rstrip("/") or "/"
         return path in ("/", "/favicon.png")
 
-    def _is_sse_events_path(self) -> bool:
-        """Return True for the live-event SSE stream endpoint.
-
-        The only ``/api/*`` route allowed to authenticate via the ``?token=``
-        query parameter (issue #577) — the browser ``EventSource`` API has no
-        way to set an ``Authorization`` header, so header-only auth would
-        make the live dashboard unusable for remote/token-protected setups.
-        Read-only (GET, no state mutation), so this narrow carve-out does not
-        reintroduce a CSRF/leak risk equivalent to the general query-token
-        removal.
-        """
-        parsed = urlparse(self.path)
-        path = parsed.path.rstrip("/") or "/"
-        return path == "/api/events"
-
     def do_GET(self) -> None:
         try:
             if not self._is_public_get_path():
-                self._check_token(allow_query_token=self._is_sse_events_path())
+                self._check_token()
             self._dispatch_get()
         except AuthError as exc:
             self._send_json(
@@ -7954,7 +7926,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         return self._send_json(self._template_service().write_template(role, body))
 
     def _stream_events(self) -> None:
-        """SSE endpoint that streams configuration change events."""
+        """SSE endpoint that streams configuration change events.
+
+        Token-gated like every other ``/api/*`` route — ``Authorization:
+        Bearer`` only, no query parameter (audit #1593, decision 2). The admin
+        UI reads this stream through ``fetch`` so it can send that header.
+        """
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")

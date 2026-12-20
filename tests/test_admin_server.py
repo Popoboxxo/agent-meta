@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import importlib.util
+import inspect
 import io
 import json
 import os
@@ -661,8 +662,8 @@ class TestVerifyToken(unittest.TestCase):
 
 class TestCheckToken(unittest.TestCase):
     """``AdminRequestHandler._check_token`` gates every non-public endpoint.
-    Covers Bearer-header and query-parameter extraction, and the no-token
-    (loopback-only) bypass."""
+    Covers Bearer-header extraction and the no-token (loopback-only) bypass.
+    There is no query-parameter path any more (audit #1593, decision 2)."""
 
     def _make_handler(self, *, admin_token: str | None, path: str = "/api/status",
                        headers: dict[str, str] | None = None) -> Any:
@@ -708,9 +709,8 @@ class TestCheckToken(unittest.TestCase):
         )
         handler._check_token()  # must not raise
 
-    def test_query_param_token_rejected_by_default(self) -> None:
-        """Bearer-only by default (issue #577) — a valid ``?token=`` alone,
-        without ``allow_query_token=True``, must NOT authenticate."""
+    def test_query_param_token_rejected(self) -> None:
+        """A valid ``?token=`` alone must never authenticate."""
         handler = self._make_handler(
             admin_token="secret123",
             path="/api/status?token=secret123",
@@ -718,34 +718,37 @@ class TestCheckToken(unittest.TestCase):
         with self.assertRaises(admin_server.AuthError):
             handler._check_token()
 
-    def test_valid_query_param_token_passes_when_explicitly_allowed(self) -> None:
-        """The ``allow_query_token`` opt-in exists solely for ``/api/events``
-        (EventSource cannot set an Authorization header) — verified here at
-        the ``_check_token`` unit level."""
+    def test_sse_events_path_rejects_query_param_token(self) -> None:
+        """Audit #1593 decision 2: the SSE carve-out is gone. A ``?token=``
+        must not authenticate even on ``/api/events``."""
         handler = self._make_handler(
             admin_token="secret123",
             path="/api/events?token=secret123",
         )
-        handler._check_token(allow_query_token=True)  # must not raise
+        with self.assertRaises(admin_server.AuthError):
+            handler._check_token()
 
-    def test_mismatched_query_param_token_raises_auth_error_when_allowed(self) -> None:
+    def test_sse_events_path_accepts_bearer_header(self) -> None:
+        """The SSE route authenticates like every other ``/api/*`` endpoint —
+        the fetch-based UI stream reader sends this header."""
         handler = self._make_handler(
             admin_token="secret123",
-            path="/api/events?token=wrong",
+            path="/api/events",
+            headers={"Authorization": "Bearer secret123"},
         )
-        with self.assertRaises(admin_server.AuthError):
-            handler._check_token(allow_query_token=True)
+        handler._check_token()  # must not raise
 
 
 class TestQueryTokenRejectedOnApiEndpoints(unittest.TestCase):
-    """End-to-end (do_GET-level) regression coverage for issue #577: the
-    ``?token=`` bypass must be closed for every ``/api/*`` route except the
-    documented ``/api/events`` SSE carve-out."""
+    """End-to-end (do_GET-level) regression coverage: the ``?token=`` bypass is
+    closed for every ``/api/*`` route, ``/api/events`` included (audit #1593,
+    decision 2)."""
 
-    def _make_handler(self, *, admin_token: str, path: str) -> Any:
+    def _make_handler(self, *, admin_token: str, path: str,
+                      headers: dict[str, str] | None = None) -> Any:
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.admin_token = admin_token
-        handler.headers = {}
+        handler.headers = headers or {}
         handler.path = path
         return handler
 
@@ -754,14 +757,26 @@ class TestQueryTokenRejectedOnApiEndpoints(unittest.TestCase):
 
     def test_regular_api_path_rejects_query_token(self) -> None:
         handler = self._make_handler(admin_token="secret123", path="/api/health?token=secret123")
-        self.assertFalse(handler._is_sse_events_path())
         with self.assertRaises(admin_server.AuthError):
-            handler._check_token(allow_query_token=handler._is_sse_events_path())
+            handler._check_token()
 
-    def test_sse_events_path_accepts_query_token(self) -> None:
+    def test_sse_events_path_rejects_query_token(self) -> None:
         handler = self._make_handler(admin_token="secret123", path="/api/events?token=secret123")
-        self.assertTrue(handler._is_sse_events_path())
-        handler._check_token(allow_query_token=handler._is_sse_events_path())  # must not raise
+        with self.assertRaises(admin_server.AuthError):
+            handler._check_token()
+
+    def test_sse_events_path_accepts_bearer_header(self) -> None:
+        handler = self._make_handler(
+            admin_token="secret123", path="/api/events",
+            headers={"Authorization": "Bearer secret123"},
+        )
+        handler._check_token()  # must not raise
+
+    def test_auth_service_has_no_query_token_parameter(self) -> None:
+        """The opt-in is removed from the signature, not merely unused."""
+        params = inspect.signature(admin_server.AuthService.check_token).parameters
+        self.assertNotIn("allow_query_token", params)
+        self.assertNotIn("query", params)
 
 
 # --------------------------------------------------------------------------- #

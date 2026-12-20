@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-+woqDQHKd2PI5Z8MNLscyFJHxUW6CLWHiTCqR/4HU6g=' 'sha256-99rhoiiavAe4rCuPGntT3GkDAOjYDTxKNZ2P8AAyfvQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-/V+BnEif/5fvQQ4W5pta9br1acoA5cYy4uYzw//37XU=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -1012,29 +1012,14 @@ document.getElementById("modal-overlay").addEventListener("click", (ev) => {
 /* =========================================================================
  * Admin token transport (remote auth)
  * ========================================================================= */
-const TOKEN_STORAGE_KEY = "agent-meta-admin-token";
+// The token lives in this tab's JS memory only (audit #1593, decision 2):
+// no browser storage, no cookie, no token-bearing URL and no deep-link
+// ingest. A reload therefore forgets the token and the login overlay asks
+// again; nothing about the credential outlives the tab's memory.
+let adminToken = null;
 
-function getToken() {
-  try { return sessionStorage.getItem(TOKEN_STORAGE_KEY) || null; } catch { return null; }
-}
-function setToken(token) {
-  try {
-    if (token) sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-    else sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-  } catch { /* sessionStorage unavailable — ignore */ }
-}
-
-// Ingest a ?token= query param (e.g. a CLI-provided deep link), persist it to
-// sessionStorage, then scrub it from the URL so it never lands in history,
-// logs or referrers. Runs once at module load — before any network call.
-(function ingestUrlToken() {
-  const token = new URLSearchParams(window.location.search).get("token");
-  if (!token) return;
-  setToken(token);
-  const url = new URL(window.location.href);
-  url.searchParams.delete("token");
-  history.replaceState(null, "", url.pathname + url.search + url.hash);
-})();
+function getToken() { return adminToken; }
+function setToken(token) { adminToken = token || null; }
 
 // --- Token prompt overlay ------------------------------------------------
 let activeTokenPrompt = null;
@@ -1045,7 +1030,7 @@ function promptForToken(errorMessage) {
   activeTokenPrompt = new Promise((resolve) => {
     const box = el("div", { class: "token-prompt-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "token-prompt-title" }, [
       el("h2", { id: "token-prompt-title" }, ["Admin token required"]),
-      el("p", { class: "token-prompt-msg" }, [errorMessage || "This admin UI is protected by an access token. Enter it to continue."]),
+      el("p", { class: "token-prompt-msg" }, [errorMessage || "This admin UI is protected by an access token. Enter it to continue. The token is kept in this tab's memory only — a reload asks for it again."]),
       el("input", { class: "token-prompt-input", type: "password", placeholder: "Admin token", autocomplete: "off", "aria-label": "Admin token" }),
       el("p", { class: "token-prompt-error", role: "alert" }, [""]),
       el("div", { class: "token-prompt-actions" }, [
@@ -1135,15 +1120,20 @@ async function authFetch(url, options = {}, timeout = {}) {
     opts.headers.set("Authorization", "Bearer " + newToken);
     res = await timedFetch(url, opts, timeoutMs);
     if (res.status !== 401) {
-      // Persist only after the server accepted the token — never store a
-      // rejected token in sessionStorage.
+      // Keep only after the server accepted the token — a rejected token is
+      // never remembered, and memory is the only place it ever goes.
       setToken(newToken);
       return res;
     }
-    // Server rejected the token — do not persist it, let the user try again.
+    // Server rejected the token — do not remember it, let the user try again.
     lastError = "Invalid token. Please try again.";
   }
 }
+
+// The classic help-system script further down runs before this deferred
+// module and needs the same auth-aware transport. Only the wrapper is exposed
+// — never the token, which stays in this module's scope.
+window.adminUiAuthFetch = authFetch;
 
 /* =========================================================================
  * API client
@@ -1185,42 +1175,122 @@ class API {
     if (!res.ok) throw new APIError(res.status, await safeJson(res));
     return res.json();
   }
+  // Server-sent events over fetch(). The browser's built-in SSE client cannot
+  // attach an ``Authorization`` header, and the token must never travel in the
+  // URL (audit #1593, decision 2), so the stream is read as a plain
+  // ``text/event-stream`` response body. Reconnect/error handling mirrors the
+  // client it replaces: a retry after ``retry:``/3 s, one warning toast after
+  // three consecutive failures, one error toast when the stream is given up
+  // (auth rejected / route gone).
   streamEvents(path, onEvent) {
-    // EventSource cannot carry Authorization headers, so the token travels as
-    // a query parameter — the server only accepts this on /api/events, its
-    // one documented exception to the Bearer-only rule (see _check_token,
-    // issue #577).
-    let url = this.base + path;
-    const token = getToken();
-    if (token) url += (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(token);
-    const source = new EventSource(url);
-    // Surface persistent reconnect failures as a toast so the user knows the
-    // live event stream is broken. The browser auto-reconnects transiently,
-    // but if it gives up (readyState === CLOSED) we should not stay silent.
+    const url = this.base + path;
+    const controller = new AbortController();
+    let closed = false;
     let errorCount = 0;
     let toastShown = false;
-    source.onmessage = (ev) => {
+    let retryDelay = 3000;
+    let retryTimer = null;
+
+    const handleFrame = (frame) => {
+      const data = [];
+      let eventName = "message";
+      for (const rawLine of frame.split("\n")) {
+        const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+        // Comment lines (``:``) and blank separator lines carry no payload.
+        if (!line || line.startsWith(":")) continue;
+        const colon = line.indexOf(":");
+        const field = colon === -1 ? line : line.slice(0, colon);
+        let value = colon === -1 ? "" : line.slice(colon + 1);
+        if (value.startsWith(" ")) value = value.slice(1);
+        if (field === "data") data.push(value);
+        else if (field === "event") eventName = value;
+        else if (field === "retry" && /^\d+$/.test(value)) {
+          retryDelay = Math.min(Math.max(parseInt(value, 10), 500), 30000);
+        }
+      }
+      // ``onmessage`` only fires for unnamed ("message") events.
+      if (eventName !== "message" || data.length === 0) return;
       errorCount = 0;
       toastShown = false;
-      try { onEvent(JSON.parse(ev.data)); }
-      catch { onEvent({ raw: ev.data }); }
+      const payload = data.join("\n");
+      try { onEvent(JSON.parse(payload)); }
+      catch { onEvent({ raw: payload }); }
     };
-    source.onerror = () => {
-      errorCount += 1;
-      if (source.readyState === EventSource.CLOSED) {
-        if (!toastShown) {
-          toast("Live event stream closed by server", "error");
-          toastShown = true;
+
+    const consume = async (res) => {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (!closed) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        buffer += decoder.decode(value, { stream: true });
+        let match;
+        while ((match = /\r?\n\r?\n/.exec(buffer)) !== null) {
+          const frame = buffer.slice(0, match.index);
+          buffer = buffer.slice(match.index + match[0].length);
+          handleFrame(frame);
         }
-        return;
       }
-      // After three consecutive transient errors, inform the user once.
+    };
+
+    const giveUp = () => {
+      closed = true;
+      controller.abort();
+      if (!toastShown) {
+        toast("Live event stream closed by server", "error");
+        toastShown = true;
+      }
+    };
+
+    const scheduleReconnect = () => {
+      if (closed) return;
+      errorCount += 1;
       if (errorCount >= 3 && !toastShown) {
         toast("Live event stream reconnecting…", "warning");
         toastShown = true;
       }
+      retryTimer = setTimeout(connect, retryDelay);
     };
-    return source;
+
+    const connect = async () => {
+      if (closed) return;
+      retryTimer = null;
+      try {
+        const res = await authFetch(url, {
+          headers: { Accept: "text/event-stream" },
+          signal: controller.signal,
+        });
+        if (!res.ok || !res.body) {
+          if (res.status === 401 || res.status === 403 || res.status === 404) {
+            giveUp();
+            return;
+          }
+          throw new APIError(res.status, await safeJson(res));
+        }
+        await consume(res);
+        // The server ended the stream - the built-in client would reconnect too.
+        scheduleReconnect();
+      } catch (err) {
+        if (closed || controller.signal.aborted) return;
+        // A rejected/absent token is terminal: retrying would loop forever.
+        if (err instanceof APIError && (err.status === 401 || err.status === 403)) {
+          giveUp();
+          return;
+        }
+        scheduleReconnect();
+      }
+    };
+
+    connect();
+    return {
+      close() {
+        closed = true;
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = null;
+        controller.abort();
+      },
+    };
   }
 }
 async function safeJson(res) {
@@ -13960,18 +14030,19 @@ init();
 <script>
 // --- 3-State Help System ---
 (async function() {
-  // This classic script runs before the module script, so re-read the token
-  // from the URL query directly (and fall back to sessionStorage) rather than
-  // relying on the module's ingestUrlToken() which has not run yet.
-  const token = (function () {
-    try {
-      const urlTok = new URLSearchParams(window.location.search).get("token");
-      if (urlTok) return urlTok;
-      return sessionStorage.getItem("agent-meta-admin-token") || "";
-    } catch { return ""; }
-  })();
-  const headers = token ? { "Authorization": "Bearer " + token } : {};
-  const helpDocs = await fetch('/api/help', { headers }).then(r => r.json()).catch(() => ({}));
+  // This classic script runs before the deferred module, which owns the
+  // memory-only token transport (audit #1593, decision 2: no browser storage
+  // and no token-bearing URL to read here). Deferred scripts always execute
+  // before DOMContentLoaded, so wait for it and then reuse the module's
+  // auth-aware fetch: the help data loads behind the same login overlay
+  // instead of silently 401-ing.
+  if (document.readyState === "loading") {
+    await new Promise((resolve) => {
+      document.addEventListener("DOMContentLoaded", resolve, { once: true });
+    });
+  }
+  const adminFetch = window.adminUiAuthFetch || fetch;
+  const helpDocs = await adminFetch('/api/help').then(r => r.json()).catch(() => ({}));
   if (Object.keys(helpDocs).length === 0) return;
 
   // Corrupt or stale storage (e.g. "abc" → NaN) must never survive into

@@ -1,16 +1,21 @@
-"""Issue #1593 (decision 2, server side) — the admin token is memory-only.
+"""Issue #1593 (decision 2) — the admin token is memory-only.
 
 Pins the strict contract: the token is never generated, never printed (stdout/
 stderr/banner), never embedded in a start URL and never echoed from a log tail.
-It exists in the server process and in the browser tab's JS memory only.
+It exists in the server process and in the browser tab's JS memory only:
+``docs/ui/admin-ui.html`` keeps it in module scope (no browser storage, no
+cookie, no token-bearing URL, no deep-link ingest) and reads the SSE stream
+through ``fetch`` so the ``Authorization`` header works there too.
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 ADMIN_SERVER_PATH = REPO_ROOT / "scripts" / "admin-server.py"
 FLEET_SERVER_PATH = REPO_ROOT / "scripts" / "fleet-server.py"
 FLEET_UI = REPO_ROOT / "docs" / "ui" / "fleet-ui.html"
+ADMIN_UI = REPO_ROOT / "docs" / "ui" / "admin-ui.html"
 
 
 def _load_admin_server():
@@ -295,3 +301,226 @@ def test_fleet_server_never_prints_a_token_value():
     # No CLI flag accepts a plaintext token (IC-6).
     assert "--admin-token " not in source
     assert "add_argument(\"--admin-token\"" not in source
+
+
+# --------------------------------------------------------------------------- #
+# admin-ui: the token lives in the tab's JS memory only                       #
+# --------------------------------------------------------------------------- #
+
+_AUTH_MODULE_START = "let adminToken = null;"
+_AUTH_MODULE_END = "// POST tier presets; on the server's lossy-save refusal"
+_TOKEN_HELPERS_END = "// --- Token prompt overlay"
+
+
+def _admin_html() -> str:
+    return ADMIN_UI.read_text(encoding="utf-8")
+
+
+def _slice(text: str, start: str, end: str) -> str:
+    i = text.index(start)
+    j = text.index(end, i)
+    assert j > i, f"{end!r} does not follow {start!r}"
+    return text[i:j]
+
+
+def _run_node(script: str) -> dict:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not available for JS behaviour check")
+    proc = subprocess.run(
+        [node, "-e", script], capture_output=True, text=True, timeout=60,
+        cwd=str(REPO_ROOT),
+    )
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+def test_admin_ui_never_persists_or_urls_the_token():
+    html = _admin_html()
+    for forbidden in (
+        "agent-meta-admin-token",
+        "TOKEN_STORAGE_KEY",
+        "ingestUrlToken",
+        "document.cookie",
+        "window.location.search",
+        "new EventSource",
+        "?token=",
+    ):
+        assert forbidden not in html, f"{forbidden!r} would leak or persist the admin token"
+
+
+def test_admin_ui_token_transport_section_uses_no_storage_api():
+    section = _slice(
+        _admin_html(),
+        " * Admin token transport (remote auth)",
+        "* API client",
+    )
+    for forbidden in (r"sessionStorage\s*\.", r"localStorage\s*\."):
+        assert re.search(forbidden, section) is None, (
+            f"{forbidden!r} would persist the token; JS memory only"
+        )
+
+
+def test_admin_ui_token_helpers_are_memory_only():
+    html = _admin_html()
+    assert _AUTH_MODULE_START in html
+    assert "function getToken() { return adminToken; }" in html
+    assert "function setToken(token) { adminToken = token || null; }" in html
+    assert "Storage" not in _slice(html, _AUTH_MODULE_START, _TOKEN_HELPERS_END)
+    # The login overlay tells the user the token dies with the page.
+    assert "kept in this tab's memory only" in html
+
+
+def test_admin_ui_reload_drops_the_token():
+    """A reload re-evaluates the module: the token starts out absent."""
+    helpers = _slice(_admin_html(), _AUTH_MODULE_START, _TOKEN_HELPERS_END)
+    result = _run_node("\n".join([
+        helpers,
+        "const out = { initial: getToken() };",
+        "setToken('tok-123');",
+        "out.afterSet = getToken();",
+        "setToken(null);",
+        "out.afterClear = getToken();",
+        "console.log(JSON.stringify(out));",
+    ]))
+    assert result == {"initial": None, "afterSet": "tok-123", "afterClear": None}
+
+
+def test_admin_ui_auth_fetch_injects_bearer_from_memory():
+    html = _admin_html()
+    assert "const existingToken = getToken();" in html
+    assert 'opts.headers.set("Authorization", "Bearer " + existingToken);' in html
+    # The prompt retries with the freshly entered token and remembers it only
+    # after the server accepted it.
+    assert 'opts.headers.set("Authorization", "Bearer " + newToken);' in html
+    assert "setToken(newToken);" in html
+
+
+def test_admin_ui_help_script_waits_for_the_memory_token_bridge():
+    html = _admin_html()
+    assert "window.adminUiAuthFetch = authFetch;" in html
+    block = _slice(html, "// --- 3-State Help System ---", "const helpDocs")
+    assert "window.adminUiAuthFetch" in block
+    assert "adminFetch('/api/help'" in html
+    assert "sessionStorage" not in block
+    assert "window.location.search" not in block
+
+
+def _auth_harness(html: str) -> str:
+    """Evaluate the shipped token transport + API client in Node.
+
+    ``window`` is the global object, ``toast`` is captured by the caller.
+    """
+    return "\n".join([
+        "globalThis.window = globalThis;",
+        _slice(html, _AUTH_MODULE_START, _AUTH_MODULE_END),
+    ])
+
+
+def test_admin_ui_stream_events_uses_the_authorization_header():
+    """The SSE reader sends the header (never a URL token) and parses frames."""
+    script = "\n".join([
+        "const toasts = [];",
+        "function toast(msg, kind) { toasts.push([msg, kind]); }",
+        _auth_harness(_admin_html()),
+        r"""
+const calls = [];
+function sseResponse(chunks) {
+  let i = 0;
+  const body = new ReadableStream({
+    pull(controller) {
+      if (i < chunks.length) controller.enqueue(new TextEncoder().encode(chunks[i++]));
+      else controller.close();
+    },
+  });
+  return { ok: true, status: 200, body, json: async () => ({}) };
+}
+globalThis.fetch = async (url, options = {}) => {
+  calls.push({
+    url,
+    authorization: new Headers(options.headers || {}).get("Authorization") || null,
+  });
+  return sseResponse([
+    'data: {"type":"changed"}\n\n',
+    ': keep-alive comment\n\n',
+    'data: heartbeat\n\n',
+  ]);
+};
+setToken("tok-123");
+const api = new API();
+const events = [];
+let timer;
+await new Promise((resolve) => {
+  timer = setTimeout(resolve, 5000);
+  globalThis.__stream = api.streamEvents("/api/events", (event) => {
+    events.push(event);
+    if (events.length === 2) resolve();
+  });
+});
+clearTimeout(timer);
+globalThis.__stream.close();
+console.log(JSON.stringify({ calls, events, toasts }));
+""",
+    ])
+    result = _run_node(script)
+    assert result["calls"] == [{"url": "/api/events", "authorization": "Bearer tok-123"}]
+    # JSON events are parsed, heartbeats keep the previous raw fallback, SSE
+    # comment lines are ignored.
+    assert result["events"] == [{"type": "changed"}, {"raw": "heartbeat"}]
+
+
+def test_admin_ui_stream_events_warns_after_three_failed_attempts():
+    script = "\n".join([
+        "const toasts = [];",
+        "function toast(msg, kind) { toasts.push([msg, kind]); }",
+        _auth_harness(_admin_html()),
+        r"""
+// Run the reconnect timer immediately; the 4th attempt never settles.
+globalThis.setTimeout = (fn) => { Promise.resolve().then(fn); return 0; };
+globalThis.clearTimeout = () => {};
+let attempts = 0;
+globalThis.fetch = async () => {
+  attempts += 1;
+  if (attempts <= 3) throw new Error("network down");
+  return new Promise(() => {});
+};
+setToken("tok-123");
+const api = new API();
+const stream = api.streamEvents("/api/events", () => {});
+let guard = 0;
+while (attempts < 4 && guard < 1000) { await null; guard += 1; }
+stream.close();
+console.log(JSON.stringify({ attempts, toasts }));
+""",
+    ])
+    result = _run_node(script)
+    assert result["attempts"] == 4, "the reader must retry after transient errors"
+    assert result["toasts"] == [["Live event stream reconnecting…", "warning"]]
+
+
+def test_admin_ui_stream_events_gives_up_on_auth_failure():
+    script = "\n".join([
+        "const toasts = [];",
+        "function toast(msg, kind) { toasts.push([msg, kind]); }",
+        _auth_harness(_admin_html()),
+        r"""
+let attempts = 0;
+globalThis.fetch = async () => {
+  attempts += 1;
+  return {
+    ok: false, status: 403, body: null,
+    json: async () => ({ error: "forbidden" }),
+  };
+};
+setToken("tok-123");
+const api = new API();
+const stream = api.streamEvents("/api/events", () => {});
+let guard = 0;
+while (!toasts.length && guard < 1000) { await null; guard += 1; }
+stream.close();
+console.log(JSON.stringify({ attempts, toasts }));
+""",
+    ])
+    result = _run_node(script)
+    assert result["attempts"] == 1, "an auth failure is terminal, not retried"
+    assert result["toasts"] == [["Live event stream closed by server", "error"]]
