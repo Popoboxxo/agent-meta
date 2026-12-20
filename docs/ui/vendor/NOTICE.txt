@@ -1,0 +1,26 @@
+Vendored browser libraries for the generated viz pages
+======================================================
+
+These files are byte-identical copies of published upstream releases. They are
+checked in so that the generated viz pages (docs/ui/agent-graph.html and the
+HTML report of scripts/viz-report.py) load their JavaScript from this
+repository instead of a CDN. The Content-Security-Policy of those pages allows
+`script-src 'self'` only; an external origin would violate it.
+
+mermaid-10.9.8.min.js
+  upstream  https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js
+  license   MIT (https://github.com/mermaid-js/mermaid/blob/develop/LICENSE)
+  sha384    sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP
+
+d3-7.9.0.min.js
+  upstream  https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js
+  license   ISC (https://github.com/d3/d3/blob/main/LICENSE)
+  sha384    sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i
+
+manifest.json is the machine-readable copy of these facts; the generators read
+the file names and the versions from it, and tests/test_viz_self_hosted_assets.py
+recomputes every hash from the checked-in bytes.
+
+Re-pinning: download the new build, drop the old file, update manifest.json and
+this notice, then run the test suite. A hash mismatch is a failing test, not a
+warning.

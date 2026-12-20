@@ -3,11 +3,9 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ow1NkZzEdOMFWjI6rRwz1nsg/H1Op90GEHpGi1ANeuU=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-/s5f2xC4MZJ+RAbhaTlbqPSwtM3050ITCqzE43v/q1I='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>🤖 agent-meta — Agenten-Visualisierung</title>
-    <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js"
-            integrity="sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP"
-            crossorigin="anonymous"></script>
+    <script src="vendor/mermaid-10.9.8.min.js"></script>
     <style>
         :root {
             --bg: #0f0f23;
@@ -833,9 +831,6 @@ graph TD
         </footer>
     </div>
     <script>
-        // securityLevel 'strict' disables HTML in labels and sanitises the
-        // generated SVG; htmlLabels is therefore false. Neither the graph
-        // source nor the surrounding page contains user-supplied markup.
         mermaid.initialize({
             startOnLoad: true,
             theme: 'dark',
@@ -852,16 +847,16 @@ graph TD
             }
         }
 
-        // Delegated listener instead of inline onclick attributes: inline
-        // handlers are blocked by the CSP script-src hashes and would re-open
-        // the script injection surface the page is trying to close. The
-        // href="#<id>" anchors keep plain fragment navigation working
-        // without JavaScript.
-        document.addEventListener('click', (ev) => {
-            const link = ev.target.closest('[data-agent-target]');
+        // One delegated listener instead of generated inline onclick
+        // handlers: the target name is read from the data attribute (already
+        // attribute-escaped) and never becomes JavaScript source (#1593).
+        document.addEventListener('click', (event) => {
+            const link = event.target.closest('[data-agent-target]');
             if (!link) return;
-            ev.preventDefault();
-            scrollToAgent(link.dataset.agentTarget);
+            event.preventDefault();
+            const target = link.dataset.agentTarget;
+            scrollToAgent(target);
+            history.replaceState(null, '', '#' + encodeURIComponent(target));
         });
     </script>
 </body>

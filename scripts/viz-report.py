@@ -49,15 +49,22 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from lib.io import SyncError
 from lib.log import SyncLog
 from lib.viz import (
+    VIZ_ASSET_URL_PREFIX,
     cleanup_old_sessions,
+    copy_viz_assets,
+    csp_for_inline_scripts,
     get_event_log_path,
     get_viz_dir,
     list_sessions,
+    load_viz_assets,
     normalize_event,
     read_event_source,
     read_events,
+    viz_asset,
+    viz_asset_url,
     viz_lock,
 )
 
@@ -375,10 +382,21 @@ def _json_for_script(value) -> str:
 
 
 def render_html(events: list[dict], live_mode: bool = False) -> str:
-    """Rendere HTML-Report mit Mermaid-Gantt und D3.js Delegations-Graph."""
+    """Rendere HTML-Report mit Mermaid-Gantt und D3.js Delegations-Graph.
+
+    Both libraries are loaded from the vendored builds (``vendor/`` next to the
+    report, no CDN) and the page carries a self-only CSP. The report therefore
+    only renders when the vendored files sit beside it — :func:`write_html_report`
+    copies them on ``--output``; for a plain stdout redirect, copy
+    ``docs/ui/vendor/`` next to the saved file.
+    """
     state = build_session_state(events)
     session_name = html.escape(str(state.get("session_name", "Unnamed Session")))
     live_meta = '<meta http-equiv="refresh" content="5">\n' if live_mode else ''
+
+    assets = load_viz_assets()
+    mermaid_url = viz_asset_url(viz_asset(assets, "mermaid"))
+    d3_url = viz_asset_url(viz_asset(assets, "d3"))
 
     # Agenten-Karten
     agent_cards = []
@@ -421,9 +439,7 @@ def render_html(events: list[dict], live_mode: bool = False) -> str:
         links_data.append({"source": e["from"], "target": e["to"], "ts": e["ts"]})
     links_json = _json_for_script(links_data)
 
-    d3_script = f"""
-    <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script>
+    graph_script = f"""
         (function() {{
             const nodes = {nodes_json};
             const links = {links_json};
@@ -547,15 +563,26 @@ def render_html(events: list[dict], live_mode: bool = False) -> str:
                 setTimeout(animateParticle, 800);
             }}
         }})();
-    </script>
     """
+
+    mermaid_init = """
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'dark',
+            securityLevel: 'strict',
+            flowchart: { useMaxWidth: true, htmlLabels: false, curve: 'basis' }
+        });
+    """
+    csp = csp_for_inline_scripts([mermaid_init, graph_script])
 
     return f"""<!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="utf-8">
-{live_meta}    <title>Session Report — {session_name}</title>
-    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+{live_meta}    <meta http-equiv="Content-Security-Policy" content="{csp}">
+    <title>Session Report — {session_name}</title>
+    <script src="{mermaid_url}"></script>
+    <script src="{d3_url}"></script>
     <style>
         :root {{
             --bg: #0f0f23;
@@ -631,13 +658,26 @@ def render_html(events: list[dict], live_mode: bool = False) -> str:
             Generiert von agent-meta viz-report
         </footer>
     </div>
-    <script>
-        mermaid.initialize({{ startOnLoad: true, theme: 'dark' }});
-    </script>
-{d3_script}
+    <script>{mermaid_init}</script>
+    <script>{graph_script}</script>
 </body>
 </html>
 """
+
+
+def write_html_report(output_path: Path, html_doc: str) -> list[Path]:
+    """Write the HTML report and place the vendored assets beside it.
+
+    The page references ``vendor/<file>`` relative to itself, so a report saved
+    anywhere renders offline without a CDN. The assets are copied *first*: if
+    that fails the report is never written, so a half-materialised page cannot
+    exist and masquerade as a working one. Returns the copied file paths.
+    """
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    written = copy_viz_assets(output_path.parent / VIZ_ASSET_URL_PREFIX)
+    output_path.write_text(html_doc, encoding="utf-8")
+    return written
 
 
 class _ServerLog:
@@ -700,6 +740,21 @@ def _parse_window_param(window: str) -> datetime | None:
     return None
 
 
+def _vendored_file_whitelist(log: _ServerLog) -> set[str]:
+    """Return the serveable vendored file names; warn when they are unusable.
+
+    ``manifest.json`` is the authority for which files may be served. Returning
+    an empty set is a degraded mode, never a silent one: every ``/vendor/``
+    request then answers 404, the page loads without its scripts and the graph
+    stays empty — which looks like a rendering bug instead of the real cause.
+    """
+    try:
+        return {asset["file"] for asset in load_viz_assets()}
+    except SyncError as exc:
+        log.warn(f"vendored viz assets unavailable — /vendor/ answers 404: {exc}")
+        return set()
+
+
 def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
               timeout_sec: int = 300, debug: bool = False):
     """Starte einen lokalen Webserver für die Echtzeit-Visualisierung (keine externen Dependencies)."""
@@ -718,6 +773,8 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
     docs_dir  = project_root / "docs"
     event_log = get_event_log_path(project_root)
     log       = _ServerLog(debug=debug, log_file=viz_dir / "server.log")
+    # Serveable vendored file names (whitelist; the manifest is the authority).
+    allowed_vendor_files = _vendored_file_whitelist(log)
     shutdown_event = threading.Event()
     last_request_time = [time.time()]  # updated on every HTTP request
 
@@ -751,6 +808,23 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
                 candidate.relative_to(base)
             except (OSError, RuntimeError, ValueError):
                 continue
+            if candidate.is_file():
+                return candidate
+        return None
+
+    def _resolve_vendor_asset(name: str) -> Path | None:
+        """Resolve a vendored asset by manifest file name.
+
+        The generated pages load ``vendor/<file>``; served at ``/agent-graph.html``
+        the browser resolves that to ``/vendor/<file>``, so the server needs an
+        explicit alias next to its docs static route. Only the file names listed
+        in the manifest are serveable (no directory walking, no traversal).
+        """
+        if name not in allowed_vendor_files:
+            return None
+        for root in (docs_dir / "ui" / "vendor",
+                     project_root / ".agent-meta" / "docs" / "ui" / "vendor"):
+            candidate = root / name
             if candidate.is_file():
                 return candidate
         return None
@@ -811,6 +885,22 @@ def serve_web(project_root: Path, port: int = 8765, open_browser: bool = False,
                 log.warn(f"agent-graph.html not found under {docs_dir}")
                 start_response("404 Not Found", json_hdr)
                 return [b'{"error":"agent-graph.html not found"}']
+
+            # ── Vendored scripts (self-hosted Mermaid/D3, no CDN) ──────────
+            vendor_prefix = f"/{VIZ_ASSET_URL_PREFIX}/"
+            if path.startswith(vendor_prefix):
+                asset_path = _resolve_vendor_asset(path[len(vendor_prefix):])
+                if asset_path is not None:
+                    log.req(method, path, 200, extra=f"src={asset_path}")
+                    start_response("200 OK", [
+                        ("Content-Type", "text/javascript; charset=utf-8"),
+                        ("Cache-Control", "public, max-age=31536000, immutable"),
+                        ("X-Content-Type-Options", "nosniff"),
+                    ])
+                    return [asset_path.read_bytes()]
+                log.req(method, path, 404, extra="unknown vendored asset")
+                start_response("404 Not Found", json_hdr)
+                return [b'{"error":"unknown vendored asset"}']
 
             # ── /api/state ─────────────────────────────────────────────────
             if path == "/api/state":
@@ -1106,7 +1196,11 @@ def main():
         output = _load_and_render()
         if output:
             if args.output:
-                Path(args.output).write_text(output, encoding="utf-8")
+                if args.format == "html":
+                    # Self-hosted: vendored scripts land beside the report.
+                    write_html_report(Path(args.output), output)
+                else:
+                    Path(args.output).write_text(output, encoding="utf-8")
                 print(f"  i  Gespeichert: {args.output}")
             else:
                 print(output)
