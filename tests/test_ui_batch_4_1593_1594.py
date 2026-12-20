@@ -490,6 +490,159 @@ def test_skills_save_prunes_empty_override_entries(external_skills, expected):
 
 
 # ---------------------------------------------------------------------------
+# L349 — the inert SE-depth slider is removed
+# ---------------------------------------------------------------------------
+#
+# The "SE Depth" min/max sliders in the ``se-cascade`` pipeline block only
+# updated their own value labels: no handler stored the value on the pipeline
+# object, ``/api/pipelines`` never received the field and
+# ``role-defaults.yaml`` has no ``se_depth`` key. The sliders were dead UI and
+# are removed; the surrounding SE pipeline editor (stage swimlane, level
+# labels, save) must keep working.
+
+_PIPELINES_VIEW = _slice(
+    _html(), "async function viewPipelines() {", "async function viewAgentTemplates() {"
+)
+
+_SE_CASCADE = {
+    "se-cascade": {
+        "description": "Systems Engineering Recursive Decomposition (Zig-Zag L0→Ln)",
+        "stages": [
+            {
+                "id": "l0-stakeholder",
+                "agent": "se-requirements",
+                "task": "Stakeholder Needs",
+                "mode": "loop",
+                "loop": {
+                    "generator": "se-requirements",
+                    "critic": "se-critic",
+                    "max_iterations": 3,
+                },
+            },
+            {
+                "id": "l1-requirements",
+                "agent": "se-requirements",
+                "task": "L1 System Requirements",
+                "mode": "loop",
+                "loop": {
+                    "generator": "se-requirements",
+                    "critic": "se-critic",
+                    "max_iterations": 3,
+                },
+            },
+            {
+                "id": "l1-architecture",
+                "agent": "se-architect",
+                "task": "L1 System White-Box Decomposition",
+                "mode": "loop",
+                "loop": {
+                    "generator": "se-architect",
+                    "critic": "se-critic",
+                    "max_iterations": 3,
+                },
+            },
+        ],
+    }
+}
+
+
+def test_se_depth_slider_markup_css_and_state_are_gone():
+    html = _html()
+    css = html[html.index("<style>"):html.index("</style>")]
+    assert "se-depth-config" not in html
+    assert "se-depth-config" not in css          # no orphaned responsive rules
+    assert "depth-value" not in html
+    assert "SE Depth" not in html
+    assert 'type: "range"' not in html           # no range inputs at all
+    assert 'type="range"' not in html
+    assert "se_depth" not in html
+
+
+def test_se_cascade_editor_still_renders_stages_and_saves_without_depth():
+    pipelines = json.dumps(_SE_CASCADE)
+    script = "\n".join([
+        _JS_EL,
+        """
+function _node(tag) {
+  return {
+    tag, attrs: {}, children: [], _listeners: {}, style: {}, dataset: {},
+    className: "", id: "", textContent: "", innerHTML: "",
+    appendChild(c) { this.children.push(c); return c; },
+    prepend(c) { this.children.unshift(c); return c; },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    getAttribute(k) { return this.attrs[k]; },
+    addEventListener(k, fn) { (this._listeners[k] = this._listeners[k] || []).push(fn); },
+    replaceChildren(...c) { this.children = c; },
+    remove() {},
+  };
+}
+const document = {
+  createElement: (t) => _node(t),
+  createTextNode: (t) => ({ text: t }),
+};
+""",
+        f"const PIPELINES = {pipelines};",
+        """
+const SENT = {};
+const api = {
+  get: async (path) => path === "/api/pipelines"
+    ? { pipelines: JSON.parse(JSON.stringify(PIPELINES)) }
+    : { roles: ["se-requirements", "se-architect", "se-critic"].map((n) => ({ name: n })) },
+  put: async (path, body) => { SENT[path] = JSON.parse(JSON.stringify(body)); return {}; },
+};
+const toast = () => {};
+const renderError = (err) => ({ tag: "error", children: [] });
+const prompt = () => null;
+const confirmDestructive = () => {};
+const runDryRun = () => {};
+const showPipelineHelp = () => {};
+const STAGE_MODES = [
+  "sequential", "parallel_group", "fanout", "loop", "conditional", "agent_decision",
+];
+function walk(node, out) {
+  if (!node || typeof node !== "object" || node.text != null) return out;
+  const entry = { tag: node.tag, className: String(node.className || ""), attrs: node.attrs || {},
+                  texts: (node.children || []).filter((c) => c && c.text != null).map((c) => c.text),
+                  listeners: node._listeners || {}, children: [] };
+  out.push(entry);
+  for (const child of node.children || []) walk(child, out);
+  return out;
+}
+""",
+        _PIPELINES_VIEW,
+        """
+(async () => {
+  const view = await viewPipelines();
+  const nodes = walk(view, []);
+  const saveButton = nodes.find(
+    (n) => n.tag === "button" && n.texts.includes("Save pipelines")
+  );
+  await saveButton.listeners.click[0]();
+  const stages = nodes.filter((n) => n.className.split(" ").includes("stage"));
+  console.log(JSON.stringify({
+    rangeInputs: nodes.filter(
+      (n) => n.tag === "input" && (n.attrs.type === "range")
+    ).length,
+    depthTexts: nodes.filter((n) => n.texts.some((t) => /depth/i.test(String(t)))).length,
+    stageCards: stages.length,
+    levelLabels: nodes.filter((n) => n.className.includes("level-label")).map((n) => n.texts[0]),
+    sent: SENT,
+  }));
+})();
+""",
+    ])
+    result = json.loads(_run_node(script))
+
+    assert result["rangeInputs"] == 0
+    assert result["depthTexts"] == 0
+    # The SE swimlane is untouched: one card plus one level badge per stage.
+    assert result["stageCards"] == 3
+    assert result["levelLabels"] == ["L0", "L1", "L1"]
+    # Saving round-trips the pipeline unchanged — no phantom depth keys appear.
+    assert result["sent"]["/api/pipelines"] == {"pipelines": _SE_CASCADE}
+
+
+# ---------------------------------------------------------------------------
 # Syntax gate for every inline script block (node --check)
 # ---------------------------------------------------------------------------
 
