@@ -1,0 +1,10 @@
+error: invalid model selection (--model "flash" --effort ""): model flash is not recognized as a known model or custom model in settings
+Available models:
+  Gemini Helium (High)
+  Gemini Helium (XHigh)
+  Gemini Helium (Medium)
+  Gemini Helium (Low)
+  Gemini Hydrogen (High)
+  Gemini Hydrogen (XHigh)
+  Gemini Hydrogen (Medium)
+  Gemini Hydrogen (Low)
