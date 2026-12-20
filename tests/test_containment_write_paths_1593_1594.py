@@ -524,6 +524,6 @@ def test_f1_sync_stage_dry_run_warns_without_exiting(tmp_path):
         root, config_path, config, argparse.Namespace(dry_run=True), log)
 
     assert not log.errors
-    assert any("cannot remove" in line and "pipe" in line for line in log.warnings)
+    assert any("skipped" in line and "pipe" in line for line in log.warnings)
     assert (sink / "pipe").exists()
     assert not (sink / ".gitignore").exists(), "dry-run still writes nothing"

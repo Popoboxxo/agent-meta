@@ -151,6 +151,7 @@ from lib.providers import (
 )
 from lib.release_scaffold import scaffold_release_process
 from lib.repo_containment import (
+    TmpSinkError,
     cleanup_tmp_sink,
     ensure_tmp_sink,
     ensure_tmp_sink_gitignore,
@@ -310,9 +311,11 @@ def _sync_stage_tmp_sink(
     tmp-sink filesystem operation fails, e.g. an entry ``cleanup: on-sync``
     cannot remove (FIFO, socket, device node). Continuing would leave the run
     with scratch state its policy promised to have removed, so this stage
-    fails closed instead of raising an uncaught traceback. A ``--dry-run``
-    never exits: it reports such entries as *cannot remove* without claiming
-    they would be deleted.
+    fails closed instead of raising an uncaught traceback. Symlinks and
+    junctions are *not* an error: cleanup skips them (and any tree holding one)
+    and reports that as a warning in both passes (D9), naming the offending
+    path (D9 review F2). A ``--dry-run`` never exits: it reports entries it will
+    not delete as *skipped* without claiming they would be deleted.
 
     Order is significant: an explicit ``cleanup: on-sync`` runs
     BEFORE provisioning, so the self-ignoring fallback file is always
@@ -325,37 +328,58 @@ def _sync_stage_tmp_sink(
     """
     dry_run = bool(getattr(args, "dry_run", False))
     root = _tmp_sink_project_root(config_path, project_root)
-    # ADR-01: the central resolver owns the tmp-sink path decision. It is
-    # read-only, so dry-run still creates nothing; provisioning and cleanup
-    # keep using the repo_containment helpers, which need the effective flags.
-    paths = resolve_tmp_paths(root, config)
     effective = resolve_effective_repo_containment(config)
     for finding in effective.findings:
         log.warning(f"repo-containment: {finding.message}")
 
-    if not paths.enabled:
-        log.skip("repo-containment", "tmp-sink disabled — no scratch sink provisioned")
-        return
-
     try:
+        # ADR-01: the central resolver owns the tmp-sink path decision. It is
+        # read-only, so dry-run still creates nothing; provisioning and cleanup
+        # keep using the repo_containment helpers, which need the effective
+        # flags. D9 review F8: resolution runs INSIDE the guarded block,
+        # otherwise its TmpSinkError escapes as a traceback instead of Exit 2.
+        paths = resolve_tmp_paths(root, config)
+
+        if not paths.enabled:
+            log.skip(
+                "repo-containment", "tmp-sink disabled — no scratch sink provisioned"
+            )
+            return
+
         cleanup = cleanup_tmp_sink(root, effective, dry_run=dry_run)
         if cleanup is not None:
             rel = _rel_display(cleanup.sink_path, root)
+            if cleanup.refused_reason:
+                # D9 review F1: use-time re-check found the sink swapped after
+                # resolution -- nothing was deleted, and the operator must see
+                # that the policy did not apply.
+                log.warning(
+                    "repo-containment: cleanup 'on-sync' refused for "
+                    f"{rel}: {cleanup.refused_reason}"
+                )
             if cleanup.skipped:
-                # F2: dry-run must not stay silent about entries the real run
-                # will refuse to delete -- it tells the operator what would
-                # abort the next real sync.
-                verb = "cannot remove" if dry_run else "failed to remove"
+                # D9/F2: dry-run must not stay silent about entries the real
+                # run will not delete -- it tells the operator what survives a
+                # sync (links/junctions, or entry types cleanup refuses).
                 log.warning(
                     "repo-containment: cleanup 'on-sync' "
-                    f"{verb} {len(cleanup.skipped)} unsupported entr(ies) "
-                    f"in {rel} ({', '.join(cleanup.skipped)})"
+                    f"skipped {len(cleanup.skipped)} entr(ies) it never deletes "
+                    f"(link/junction or unsupported type) in {rel} "
+                    f"({', '.join(cleanup.skipped)})"
                 )
-            verb = "would remove" if dry_run else "removed"
-            log.warning(
-                "repo-containment: cleanup 'on-sync' is DESTRUCTIVE — "
-                f"{verb} {len(cleanup.removed)} top-level entr(ies) from {rel}"
-            )
+            if cleanup.skipped_links:
+                # D9 review F2: name the offending path, a nested link is otherwise
+                # invisible behind its top-level directory.
+                log.warning(
+                    "repo-containment: cleanup 'on-sync' refused link(s) in "
+                    f"{rel}: {', '.join(cleanup.skipped_links)}"
+                )
+            if not cleanup.refused_reason:
+                verb = "would remove" if dry_run else "removed"
+                log.warning(
+                    "repo-containment: cleanup 'on-sync' is DESTRUCTIVE — "
+                    f"{verb} {len(cleanup.removed)} top-level entr(ies) from {rel}"
+                )
 
         sink_dir = ensure_tmp_sink(root, effective, dry_run=dry_run)
         if sink_dir is not None:
@@ -374,8 +398,14 @@ def _sync_stage_tmp_sink(
                 log.note("repo-containment", f"DRY-RUN: would write self-ignoring {rel}")
             else:
                 log.action("WRITE", rel, "self-ignoring tmp-sink fallback")
+    except TmpSinkError as exc:
+        # D9 review F8: resolution failures belong to this stage's error
+        # contract -> Exit 2.
+        log.error("repo-containment", f"tmp-sink resolution failed: {exc}")
+        sys.exit(2)
     except OSError as exc:
-        # F1: fail closed with a clean error instead of an uncaught traceback.
+        # #1594 review F1: fail closed with a clean error instead of an
+        # uncaught traceback.
         log.error("repo-containment", f"tmp-sink setup failed: {exc}")
         sys.exit(2)
 
