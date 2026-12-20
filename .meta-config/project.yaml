@@ -389,6 +389,23 @@ model-source-preference:
 se-focus: false
 debug-mode: false
 allow-committed-secrets: false
+# Secret-Scan-Allowlist (SPEC-secret-scan-allowlist): the synthetic `sk-live-...`
+# values in three test modules make `sync.py --scan-staged` block any commit that
+# merely touches those fixtures. Deliberately narrow: no `tests/**` or `docs/**`
+# glob, every exemption is a value regex bound to the exact file that carries the
+# fixture, so a real credential anywhere else still blocks (fail-closed).
+security:
+  secret-scan-allow:
+    patterns:
+      - regex: '^secret = "sk-live-[0-9a-f]{16}$'
+        paths:
+          - tests/test_security_1593_1594_sec_lib.py
+        reason: "synthetic masking fixture from #1594, not a credential"
+      - regex: '^Bearer\ssk-live-[A-Za-z0-9]+$'
+        paths:
+          - tests/test_mcp_stale_servers_key.py
+          - tests/test_hook_mod_guards.py
+        reason: "synthetic redaction fixture from #1594, not a credential"
 rules:
   threat-model-4-questions:
     channel: skill
