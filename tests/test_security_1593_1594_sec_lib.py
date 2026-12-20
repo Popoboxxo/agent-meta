@@ -26,12 +26,26 @@ One test group per finding, all previously exploitable or fail-open:
    dump shape the generic ``key=value`` rule cannot reach) leaked the whole
    credential. One pattern appended last (no historical output changes).
 
+Follow-up review findings of the same change set:
+
+* **N-1** ``permissions`` opened the hardening descriptor ``O_RDONLY`` only, so a
+  secret with world read but no owner read (``0044``/``0004``) could not be
+  opened by its own owner and stayed exposed while the hardening reported a
+  failure. Now a write descriptor and a pinned-inode ``chmod`` (``O_PATH`` +
+  ``/proc/self/fd``, ``fchmodat`` without follow) heal those modes — still
+  refusing symlinks, FIFOs and any other non-regular target.
+* **N-2** ``viz.render_mermaid_mindmap`` one-lined role/description but not
+  ``Tier:``/``Model:``, so a newline in either value started a Markdown line in
+  the generated ``agent-mindmap.md``.
+
 Run: python3 -m pytest tests/test_security_1593_1594_sec_lib.py -q
 """
 from __future__ import annotations
 
+import errno
 import os
 import re
+import stat
 from pathlib import Path
 
 import issue_hygiene_check as ihc  # scripts/ is on sys.path via conftest
@@ -599,6 +613,70 @@ def test_mermaid_mindmap_neutralizes_a_hostile_role_name():
     assert len([line for line in diagram.splitlines() if line.strip()]) == 3
 
 
+#: Value that tries to start a Markdown line from inside a detail list entry.
+_HOSTILE_DETAIL = "x\n## Injected heading\n- **Model:** forged"
+
+
+def _mindmap_agents(detail: dict) -> dict:
+    return {
+        "orchestrator": {
+            "tier": "required",
+            "description": "",
+            "model": "m",
+            "models_by_provider": {},
+            "memory": "",
+            "children": [],
+        },
+        "worker": detail,
+    }
+
+
+def _assert_no_forged_markdown_line(source: str) -> None:
+    """Every line below ``## Agenten-Details`` is a heading, a bullet or blank."""
+    assert re.search(r"(?m)^#+ Injected heading", source) is None
+    details = source.split("## Agenten-Details", 1)[1]
+    for line in details.splitlines():
+        assert not line.strip() or line.startswith(
+            ("### ", "- **")
+        ), f"forged Markdown line in the detail list: {line!r}"
+
+
+def test_mindmap_details_neutralize_newlines_in_tier_and_model():
+    """N-2: ``tier`` and ``Model:`` were emitted raw — a newline started a line."""
+    source = viz.render_mermaid_mindmap(
+        _mindmap_agents(
+            {
+                "tier": _HOSTILE_DETAIL,
+                "description": _HOSTILE_DETAIL,
+                "model": _HOSTILE_DETAIL,
+                "models_by_provider": {},
+                "memory": "",
+                "children": [],
+            }
+        )
+    )
+
+    _assert_no_forged_markdown_line(source)
+
+
+def test_mindmap_details_neutralize_newlines_in_per_provider_models():
+    """N-2: the multi-provider branch interpolated provider and model raw too."""
+    source = viz.render_mermaid_mindmap(
+        _mindmap_agents(
+            {
+                "tier": "optional",
+                "description": "",
+                "model": "",
+                "models_by_provider": {_HOSTILE_DETAIL: _HOSTILE_DETAIL, "p2": "m"},
+                "memory": "",
+                "children": [],
+            }
+        )
+    )
+
+    _assert_no_forged_markdown_line(source)
+
+
 # ---------------------------------------------------------------------------
 # 8. redaction — quoted-key forms that used to fail open (F-2 … F-4)
 # ---------------------------------------------------------------------------
@@ -723,7 +801,153 @@ def test_hardening_reports_a_missing_target_but_not_a_missing_sibling(tmp_path: 
 
 
 # ---------------------------------------------------------------------------
-# 10. yaml_cache — basename first, resolve only when it can matter (F-7)
+# 10. permissions — owner-unreadable secrets are hardened anyway (N-1)
+# ---------------------------------------------------------------------------
+
+#: Modes that leave the *owner* without read and write: the read bit is granted
+#: to group/other (or nobody), so the world can read what the owner may not even
+#: open. Used to stay exposed while hardening only reported a failure.
+_OWNER_DENIED_MODES = (0o044, 0o004, 0o040, 0o000)
+
+_NEEDS_PINNED_FALLBACK = pytest.mark.skipif(
+    not (getattr(os, "O_PATH", 0) and os.path.isdir("/proc/self/fd")),
+    reason="pinned-inode fallback needs Linux O_PATH and /proc",
+)
+
+
+@_POSIX
+@pytest.mark.parametrize("narrowed", _OWNER_DENIED_MODES)
+def test_restrict_owner_only_heals_a_file_without_owner_read(
+    tmp_path: Path, narrowed: int
+):
+    """N-1: ``0044``/``0004`` stayed exposed — the owner could not even open it."""
+    target = tmp_path / "project.yaml"
+    target.write_text("admin-ui:\n  token: keep\n", encoding="utf-8")
+    os.chmod(target, narrowed)
+    assert _mode(target) == narrowed
+
+    assert permissions.restrict_owner_only(target) is True
+    assert _mode(target) == 0o600
+
+
+@_POSIX
+def test_write_only_file_is_hardened_through_the_write_descriptor(tmp_path: Path):
+    """The second ``open`` attempt (``O_WRONLY``) keeps the race-free fchmod."""
+    target = tmp_path / "project.yaml"
+    target.write_text("project: {}\n", encoding="utf-8")
+    os.chmod(target, 0o200)
+
+    assert permissions.restrict_owner_only(target) is True
+    assert _mode(target) == 0o600
+
+
+@_NEEDS_PINNED_FALLBACK
+def test_owner_denied_file_is_hardened_through_the_pinned_inode(
+    tmp_path: Path, monkeypatch
+):
+    """N-1: no followed ``chmod`` — the mode goes to the pinned, checked inode."""
+    target = tmp_path / "project.yaml"
+    target.write_text("admin-ui:\n  token: keep\n", encoding="utf-8")
+    os.chmod(target, 0o044)
+
+    real_open = os.open
+    real_chmod = os.chmod
+    chmod_targets: list[str] = []
+
+    def spy_open(path, flags, *args, **kwargs):
+        if not flags & os.O_PATH:
+            # Reproduce the permission check that made the fchmod route fail.
+            raise PermissionError(errno.EACCES, "denied", str(path))
+        return real_open(path, flags, *args, **kwargs)
+
+    def spy_chmod(path, mode, *args, **kwargs):
+        chmod_targets.append(str(path))
+        return real_chmod(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(permissions.os, "open", spy_open)
+    monkeypatch.setattr(permissions.os, "chmod", spy_chmod)
+
+    assert permissions.restrict_owner_only(target) is True
+    assert _mode(target) == 0o600
+    assert chmod_targets, "the fallback must chmod something"
+    assert all(t.startswith("/proc/self/fd/") for t in chmod_targets), chmod_targets
+
+
+@_POSIX
+def test_owner_denied_fallback_refuses_a_symlink(tmp_path: Path):
+    """N-1 must not reopen the #1594 escape while healing an unreadable file."""
+    secret = tmp_path / "outside.yaml"
+    secret.write_text("token: keep\n", encoding="utf-8")
+    os.chmod(secret, 0o044)
+    link = tmp_path / "project.yaml"
+    link.symlink_to(secret)
+
+    assert permissions.restrict_owner_only(link) is False
+    assert _mode(secret) == 0o044, "symlink target must stay untouched"
+    # The refusal is also pinned at the fallback itself, bypassing the probe.
+    applied, reason = permissions._chmod_denied_no_follow(link, 0o600)
+    assert applied is False
+    assert reason == permissions.SKIP_SYMLINK
+    assert _mode(secret) == 0o044
+
+
+@_NEEDS_PINNED_FALLBACK
+def test_pinned_inode_mechanism_refuses_a_symlink_object(tmp_path: Path):
+    """``O_PATH`` returns the *link* on ``O_NOFOLLOW`` — the fstat check refuses it."""
+    secret = tmp_path / "outside.yaml"
+    secret.write_text("token: keep\n", encoding="utf-8")
+    os.chmod(secret, 0o600)
+    link = tmp_path / "project.yaml"
+    link.symlink_to(secret)
+
+    applied, reason = permissions._chmod_via_pinned_inode(
+        link, 0o600, os.lstat(link)
+    )
+
+    assert applied is False
+    assert reason == permissions.SKIP_SYMLINK
+    assert _mode(secret) == 0o600
+
+
+@_POSIX
+def test_owner_denied_fifo_is_refused_without_blocking(tmp_path: Path):
+    """The fallback never opens a non-regular target, so a FIFO cannot hang it."""
+    fifo = tmp_path / "project.yaml"
+    os.mkfifo(fifo)
+    os.chmod(fifo, 0o044)
+
+    assert permissions.restrict_owner_only(fifo) is False
+    assert stat.S_ISFIFO(fifo.lstat().st_mode)
+
+
+@_POSIX
+def test_ensure_private_dir_heals_a_directory_without_owner_read(tmp_path: Path):
+    """The same N-1 route closes a ``0044`` ``.meta-config`` directory."""
+    target = tmp_path / ".meta-config"
+    target.mkdir()
+    os.chmod(target, 0o044)
+
+    assert permissions.ensure_private_dir(target) is True
+    assert _mode(target) == 0o700
+
+
+@_POSIX
+def test_harden_admin_config_files_heals_an_owner_denied_config(tmp_path: Path):
+    """N-1 end to end: an already-open ``0044`` config must end at ``0600``."""
+    config_dir = tmp_path / ".meta-config"
+    config_dir.mkdir()
+    config_path = config_dir / "project.yaml"
+    config_path.write_text("admin-ui:\n  token: keep\n", encoding="utf-8")
+    os.chmod(config_path, 0o044)
+
+    assert permissions.harden_admin_config_files(config_path) == []
+
+    assert _mode(config_path) == 0o600
+    assert _mode(config_dir) == 0o700
+
+
+# ---------------------------------------------------------------------------
+# 11. yaml_cache — basename first, resolve only when it can matter (F-7)
 # ---------------------------------------------------------------------------
 
 def test_regular_document_is_not_resolved_for_the_secret_check(tmp_path: Path, monkeypatch):

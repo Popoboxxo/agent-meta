@@ -266,19 +266,25 @@ def render_mermaid_mindmap(agents: dict) -> str:
 
     for role, agent in sorted(agents.items()):
         lines.append(f"### {_one_line(role) or 'agent'}")
-        lines.append(f"- **Tier:** {agent.get('tier', '-')}")
+        # Every detail value is one-lined: a role/tier/model string is read from
+        # the template frontmatter and may carry a newline that would start a
+        # Markdown line (heading, list item) in the generated file (N-2).
+        lines.append(f"- **Tier:** {_one_line(agent.get('tier', '-'))}")
         desc = agent.get('description', '-')
         lines.append(f"- **Beschreibung:** {_one_line(desc)}")
         models_by_provider = agent.get("models_by_provider", {})
         if models_by_provider:
             unique = set(models_by_provider.values())
             if len(unique) == 1:
-                lines.append(f"- **Model:** {next(iter(unique))}")
+                lines.append(f"- **Model:** {_one_line(next(iter(unique)))}")
             else:
-                parts = [f"{p}: {m}" for p, m in models_by_provider.items()]
+                parts = [
+                    f"{_one_line(p)}: {_one_line(m)}"
+                    for p, m in models_by_provider.items()
+                ]
                 lines.append(f"- **Model:** {', '.join(parts)}")
         else:
-            model = agent.get('model', '')
+            model = _one_line(agent.get('model', ''))
             lines.append(f"- **Model:** {model if model else 'inherited'}")
         if agent.get("children"):
             lines.append(

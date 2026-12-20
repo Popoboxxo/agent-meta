@@ -18,6 +18,11 @@ symlinks"):
 * **Symlinks are never followed.** ``os.chmod`` resolves a symlink and changes
   the mode of its *target*, which can be an arbitrary file outside the repo. A
   symlinked path is refused and reported instead (fail closed).
+* **An unreadable secret is still hardened.** A file with world read but no
+  owner read (``0044``/``0004``) cannot be opened by its own owner, so the
+  ``fchmod`` descriptor below is unreachable; :func:`_chmod_denied_no_follow`
+  applies the mode to a *pinned* inode instead, without ever following a link
+  (review finding N-1).
 * **A failure is reported, never silent.** :func:`restrict_owner_only` returns
   whether the mode was applied, and :func:`harden_admin_config_files` returns
   the paths that could not be hardened, so a caller can log or surface it. The
@@ -53,6 +58,18 @@ SKIP_MISSING_SIBLING = "missing-sibling"
 SKIP_SYMLINK = "symlink"     # refused: zero-follow open would hit the link
 SKIP_ERROR = "chmod-failed"  # the open/fchmod itself raised OSError
 
+#: Internal signal: every zero-follow open was denied by the permission check
+#: (owner without read/write bit), so the ``fchmod`` descriptor is unreachable.
+#: Never reported — it selects the pinned-inode fallback instead.
+_OPEN_DENIED = "open-denied"
+#: Internal signal: a fallback mechanism is missing on this platform.
+_UNAVAILABLE = "unavailable"
+
+#: ``os.open`` base modes tried for the ``fchmod`` descriptor, in order: a
+#: ``0600``-style file opens for reading, a write-only oddity (``0200``) for
+#: writing. Both keep ``O_NOFOLLOW``, so the descriptor stays race-free.
+_OPEN_BASE_FLAGS = (os.O_RDONLY, os.O_WRONLY)
+
 #: Sibling files under ``.meta-config/`` that the Admin-UI save path also
 #: restricts (``admin-server.py`` PROJECT_FILES) plus the central secret store.
 #: Hardened only when present — never created here.
@@ -82,7 +99,9 @@ def _classify(path: Path, *, optional: bool) -> str:
     return ""
 
 
-def _open_no_follow(path: Path) -> tuple[int | None, str]:
+def _open_no_follow(
+    path: Path, base_flags: int = os.O_RDONLY
+) -> tuple[int | None, str]:
     """Open *path* for an ``fchmod`` without following a final symlink.
 
     ``O_NOFOLLOW`` makes the refuse-symlink step atomic: a link swapped in
@@ -93,9 +112,15 @@ def _open_no_follow(path: Path) -> tuple[int | None, str]:
     ``O_NONBLOCK`` keeps a FIFO swapped in after the probe from blocking the
     open; the ``fstat`` re-check below refuses it.
 
+    *base_flags* is the requested access mode (``O_RDONLY``/``O_WRONLY``): a
+    file carrying only the write bit cannot be opened for reading, and vice
+    versa. An ``EACCES``/``EPERM`` is reported as the internal
+    :data:`_OPEN_DENIED` so :func:`_apply_mode` can try the other access mode
+    and then the pinned-inode fallback.
+
     Returns ``(fd, "")`` on success or ``(None, reason)``.
     """
-    flags = os.O_RDONLY
+    flags = base_flags
     flags |= getattr(os, "O_NOFOLLOW", 0)
     flags |= getattr(os, "O_NONBLOCK", 0)
     flags |= getattr(os, "O_CLOEXEC", 0)
@@ -106,6 +131,8 @@ def _open_no_follow(path: Path) -> tuple[int | None, str]:
     except OSError as exc:
         if exc.errno == getattr(errno, "ELOOP", None):
             return None, SKIP_SYMLINK
+        if exc.errno in (errno.EACCES, errno.EPERM):
+            return None, _OPEN_DENIED
         return None, SKIP_ERROR
     try:
         st = os.fstat(fd)
@@ -118,6 +145,120 @@ def _open_no_follow(path: Path) -> tuple[int | None, str]:
     return fd, ""
 
 
+def _chmod_via_pinned_inode(
+    path: Path, mode: int, expected: os.stat_result
+) -> tuple[bool, str]:
+    """Apply *mode* to the inode pinned by ``O_PATH``; ``_UNAVAILABLE`` if absent.
+
+    ``O_PATH`` opens a path **without** needing any permission bit on the file,
+    which is exactly the ``0044`` case: the owner may chmod but not open. The
+    descriptor pins one inode, and ``/proc/self/fd/<fd>`` resolves straight to
+    it, so the ``chmod`` cannot be retargeted by a path swapped in afterwards.
+
+    ``O_PATH`` does *not* refuse a link (``O_NOFOLLOW`` returns the link itself),
+    so the pinned inode is ``fstat``-checked for ``S_ISLNK`` and for the identity
+    seen by the caller's ``lstat`` **before** any mode is applied.
+    """
+    if not getattr(os, "O_PATH", 0) or not os.path.isdir("/proc/self/fd"):
+        return False, _UNAVAILABLE
+    flags = os.O_PATH | getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        return False, SKIP_MISSING
+    except OSError:
+        return False, SKIP_ERROR
+    try:
+        st = os.fstat(fd)
+        if stat.S_ISLNK(st.st_mode):
+            return False, SKIP_SYMLINK
+        if not (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode)):
+            return False, SKIP_ERROR
+        if (st.st_dev, st.st_ino) != (expected.st_dev, expected.st_ino):
+            return False, SKIP_ERROR
+        os.chmod(f"/proc/self/fd/{fd}", mode)
+    except OSError:
+        return False, SKIP_ERROR
+    finally:
+        os.close(fd)
+    return True, ""
+
+
+def _chmod_unfollowed(path: Path, mode: int) -> tuple[bool, str]:
+    """``chmod`` without resolving a final symlink; ``_UNAVAILABLE`` if unsupported.
+
+    ``follow_symlinks=False`` maps to ``fchmodat`` with ``AT_SYMLINK_NOFOLLOW``,
+    which touches the link instead of its target. Platforms that cannot express
+    that flag raise ``NotImplementedError``/``ENOTSUP`` — reported as
+    :data:`_UNAVAILABLE` here, never downgraded to a followed ``chmod``.
+    """
+    try:
+        os.chmod(path, mode, follow_symlinks=False)
+    except NotImplementedError:
+        return False, _UNAVAILABLE
+    except FileNotFoundError:
+        return False, SKIP_MISSING
+    except OSError as exc:
+        if exc.errno == getattr(errno, "ELOOP", None):
+            return False, SKIP_SYMLINK
+        if exc.errno in (
+            getattr(errno, "ENOTSUP", None),
+            getattr(errno, "ENOTSUPP", None),
+        ):
+            return False, _UNAVAILABLE
+        return False, SKIP_ERROR
+    return True, ""
+
+
+def _chmod_denied_no_follow(path: Path, mode: int) -> tuple[bool, str]:
+    """Apply *mode* to a file its own owner may not open — never following a link.
+
+    Mode ``0044``/``0004`` grants world read but no owner read or write bit, so
+    POSIX permission checks deny the owner a descriptor of its own and the
+    ``fchmod`` route above is unreachable; the file stayed world-readable while
+    the hardening only reported a failure (review finding N-1). ``chmod`` itself
+    is ownership-based and needs no descriptor, but ``os.chmod(path)`` follows a
+    final symlink — the exact escape the ``fchmod`` route avoids. So the path is
+    never chmodded blindly:
+
+    1. :func:`_chmod_via_pinned_inode` (Linux) changes the pinned inode;
+    2. otherwise :func:`_chmod_unfollowed` refuses a link instead of resolving it.
+
+    If neither mechanism exists the mode is **not** applied (:data:`SKIP_ERROR`,
+    fail closed). Every success is re-verified with ``lstat``: the path must
+    still be the same non-symlink inode, now carrying exactly *mode*.
+    """
+    try:
+        before = path.lstat()
+    except FileNotFoundError:
+        return False, SKIP_MISSING
+    except OSError:
+        return False, SKIP_ERROR
+    if stat.S_ISLNK(before.st_mode):
+        return False, SKIP_SYMLINK
+    if not (stat.S_ISREG(before.st_mode) or stat.S_ISDIR(before.st_mode)):
+        return False, SKIP_ERROR
+
+    applied, reason = _chmod_via_pinned_inode(path, mode, before)
+    if not applied and reason == _UNAVAILABLE:
+        applied, reason = _chmod_unfollowed(path, mode)
+    if not applied:
+        return False, SKIP_ERROR if reason == _UNAVAILABLE else reason
+
+    try:
+        after = path.lstat()
+    except OSError:
+        return False, SKIP_ERROR
+    if stat.S_ISLNK(after.st_mode):
+        return False, SKIP_SYMLINK
+    if (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino):
+        return False, SKIP_ERROR
+    if stat.S_IMODE(after.st_mode) != mode:
+        return False, SKIP_ERROR
+    return True, ""
+
+
 def _apply_mode(path: Path, mode: int, *, optional: bool = False) -> tuple[bool, str]:
     """chmod *path* to *mode* unless refused; returns ``(applied, reason)``.
 
@@ -125,22 +266,43 @@ def _apply_mode(path: Path, mode: int, *, optional: bool = False) -> tuple[bool,
     through ``os.chmod(path)`` (review finding F-5). ``optional`` marks a path
     that is expected to be absent (a ``.meta-config`` sibling), which reports
     :data:`SKIP_MISSING_SIBLING` instead of :data:`SKIP_MISSING`.
+
+    Two read/write attempts are made (:data:`_OPEN_BASE_FLAGS`); when the owner
+    may open the file neither way — world-readable ``0044``/``0004`` — the
+    pinned-inode fallback :func:`_chmod_denied_no_follow` still applies the mode,
+    again without following a link (review finding N-1).
     """
     reason = _classify(path, optional=optional)
     if reason:
         return False, reason
-    fd, reason = _open_no_follow(path)
-    if fd is None:
-        if reason == SKIP_MISSING and optional:
+    denied = False
+    for base_flags in _OPEN_BASE_FLAGS:
+        fd, reason = _open_no_follow(path, base_flags)
+        if fd is None and reason == _OPEN_DENIED:
+            denied = True
+            continue
+        if fd is None:
+            if not denied:
+                if reason == SKIP_MISSING and optional:
+                    return False, SKIP_MISSING_SIBLING
+                return False, reason
+            # One access mode was denied and the other failed differently (a
+            # directory rejects O_WRONLY with EISDIR): the pinned fallback is
+            # still the answer, it needs no permission bit at all.
+            break
+        try:
+            os.fchmod(fd, mode)
+        except (OSError, ValueError, NotImplementedError):  # pragma: no cover - exotic FS
+            return False, SKIP_ERROR
+        finally:
+            os.close(fd)
+        return True, ""
+    if denied:
+        applied, reason = _chmod_denied_no_follow(path, mode)
+        if not applied and reason == SKIP_MISSING and optional:
             return False, SKIP_MISSING_SIBLING
-        return False, reason
-    try:
-        os.fchmod(fd, mode)
-    except (OSError, ValueError, NotImplementedError):  # pragma: no cover - exotic FS
-        return False, SKIP_ERROR
-    finally:
-        os.close(fd)
-    return True, ""
+        return applied, reason
+    return False, SKIP_ERROR
 
 
 def _warn(log: SyncLog | None, message: str) -> None:
@@ -221,7 +383,9 @@ def harden_admin_config_files(
 
     The mode is applied through ``os.open(O_NOFOLLOW)`` + ``os.fchmod`` (review
     finding F-5), so a symlink swapped in after the advisory probe is refused
-    instead of followed.
+    instead of followed. A file the owner cannot open at all (``0044``/``0004``)
+    goes through :func:`_chmod_denied_no_follow`, which still refuses links
+    (review finding N-1).
 
     Returns one human-readable finding per path that could not be hardened
     (empty list = fully hardened), so callers can surface the failure instead of
