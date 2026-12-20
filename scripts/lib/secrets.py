@@ -11,6 +11,7 @@ Projects can extend detection via security.secret-patterns in project.yaml:
 from __future__ import annotations
 
 import re
+from typing import NamedTuple, Optional
 
 _SECRET_PATTERNS = [
     (r'sk-[a-zA-Z0-9]{48}', "OpenAI-style API key"),
@@ -79,7 +80,63 @@ def _load_project_patterns(config: dict) -> list[tuple[str, str]]:
     return patterns
 
 
-def scan_for_secrets(content: str, config: dict | None = None) -> list[str]:
+class SecretMatch(NamedTuple):
+    """One unsafe pattern hit with its offsets in the scanned text.
+
+    ``value`` is ``match.group(0)``; ``start``/``end`` are the offsets of that
+    value inside the scanned ``content`` (``end`` exclusive). Consumers that
+    need the surrounding line (e.g. the allowlist pragma check) derive it from
+    the same ``content``, never from a re-scan.
+    """
+
+    label: str
+    value: str
+    start: int
+    end: int
+
+
+def _pattern_list(config: Optional[dict] = None) -> list[tuple[str, str]]:
+    """Return ``(regex, label)`` pairs: built-ins first, project extras last."""
+    all_patterns = list(_SECRET_PATTERNS)
+    if config:
+        all_patterns.extend(_load_project_patterns(config))
+    return all_patterns
+
+
+def _iter_pattern_matches(content: str, config: Optional[dict] = None):
+    """Yield ``(label, matches)`` once per pattern, in configured order.
+
+    The single implementation of the pattern iteration: ``find_secret_matches``
+    flattens it, ``scan_for_secrets`` takes the first hit per pattern. Order is
+    pattern-major, so the deduplicated label order stays byte-identical to the
+    historical ``scan_for_secrets`` output.
+    """
+    for pattern, label in _pattern_list(config):
+        matches = [
+            SecretMatch(label, match.group(0), match.start(), match.end())
+            for match in re.finditer(pattern, content)
+            if not _is_safe(match.group(0))
+        ]
+        yield label, matches
+
+
+def find_secret_matches(
+    content: str, config: Optional[dict] = None,
+) -> list[SecretMatch]:
+    """Return *all* unsafe hits in ``content`` with their offsets.
+
+    Filtering is identical to :func:`scan_for_secrets` (``_is_safe`` drops
+    placeholders and documentation examples); unlike it, repeated hits of the
+    same pattern are returned individually instead of being collapsed to one
+    label.
+    """
+    findings: list[SecretMatch] = []
+    for _label, matches in _iter_pattern_matches(content, config):
+        findings.extend(matches)
+    return findings
+
+
+def scan_for_secrets(content: str, config: Optional[dict] = None) -> list[str]:
     """Return list of human-readable warnings for potential secrets found in content.
 
     Only flags high-confidence patterns to avoid false positives.
@@ -88,15 +145,8 @@ def scan_for_secrets(content: str, config: dict | None = None) -> list[str]:
     config: optional project config dict — extends detection with
             security.secret-patterns entries from project.yaml.
     """
-    all_patterns = list(_SECRET_PATTERNS)
-    if config:
-        all_patterns.extend(_load_project_patterns(config))
-
-    findings = []
-    for pattern, label in all_patterns:
-        for match in re.finditer(pattern, content):
-            value = match.group(0)
-            if not _is_safe(value):
-                findings.append(label)
-                break  # one warning per pattern type is enough
+    findings: list[str] = []
+    for label, matches in _iter_pattern_matches(content, config):
+        if matches:
+            findings.append(label)  # one warning per pattern type is enough
     return findings

@@ -266,6 +266,65 @@ Scan läuft. Der veraltete Boolean `secret_scan` bleibt als Alias lesbar (`true`
 `eligible_roles` bleibt **direct-only**. Push, Tag und Branch-Management
 bleiben ausschließlich Aufgabe der `git`-Rolle; das Destructive-Gate (Issue #516) bleibt unberührt.
 
+### `security.secret-scan-allow` — deklarierte Ausnahmen (`SPEC-secret-scan-allowlist`)
+
+Der Scanner ist konservativ und ohne Ausnahmen; Projekte mit legitimen synthetischen Werten
+(Fixtures, Demo-Configs, Doku-Beispiele) konnten bisher nur den Scan abschalten. Der Block
+liefert einen **engen, deklarierten, gezählten** Ausnahmekanal:
+
+```yaml
+security:
+  secret-scan-allow:
+    paths:                          # projektrelative POSIX-Globs
+      - "tests/fixtures/**/*.yaml"
+      - "docs/guides/examples/*.md"
+    patterns:                       # Wert-Ausnahmen, immer pfadgebunden
+      - regex: "^sk-test-[0-9a-f]{8}$"   # fullmatch auf den Trefferwert
+        paths: ["tests/fixtures/**"]     # Pflicht, nicht leer
+        reason: "synthetischer Fixture-Token, kein echtes Credential"   # Pflicht
+```
+
+Regeln:
+
+- **Pfad-Glob:** projektrelativ, POSIX, case-sensitiv; `**` nur als **ganzes Segment** (null
+  oder mehr Segmente), innerhalb eines Segments `fnmatch` (`*`, `?`, `[abc]`). Das Matching
+  ist dynamische Programmierung (linear in Segmente × Pfadtiefe) — auch ein Muster mit vielen
+  `**` kann den `pre-commit`-Hook nicht zum Hängen bringen.
+- **Wert-Regex:** `re.fullmatch` gegen den **Trefferwert** (nie Zeile/Datei), nur innerhalb
+  der `paths` desselben Eintrags; kein `IGNORECASE`-Default; `reason` ist Audit-Pflicht.
+- **Inline-Pragma:** `# secret-scan: allow` **trailing** auf der Fundzeile unterdrückt diese
+  Zeile; `# secret-scan: allow-file` in Zeile 1 (oder Zeile 2 unter einem Shebang)
+  unterdrückt die ganze Datei. Ein alleinstehendes Pragma wirkt **nicht**; JSON kennt keine
+  Kommentare — dort bleibt nur die Pfad-Allowlist.
+- **Pragmas nur im deklarierten Bereich:** ein Pragma wirkt ausschließlich in Dateien, die
+  bereits von mindestens einem `paths`-Glob gedeckt sind. Damit ist es eine dokumentierende,
+  trefferweise Bestätigung innerhalb eines freigegebenen Bereichs und niemals ein eigener
+  Freibrief für nicht deklarierte Pfade (z. B. `src/`). Weil `paths` den Pfad ohnehin deckt,
+  ändert ein Pragma dort den Exit-Code nicht — es macht die Ausnahme an der Zeile sichtbar
+  und wird getrennt als `pragma=` gezählt.
+- **Pragma-Quelle = Index:** das Datei-Pragma wird aus dem **gestagten** Blob gelesen
+  (`git show :<pfad>`), nicht aus dem Arbeitsbaum. Ein Pragma, das nicht Teil des Commits ist
+  (ungestagte Änderung), unterdrückt nichts; jeder Lesefehler zählt als „kein Pragma"
+  (fail-closed).
+- **Fail-closed:** fehlende, unlesbare oder ungültige Konfiguration unterdrückt **nichts**.
+  `--validate` macht jede ungültige, zu breite (`**`, `*`, `**/**`, `**`-Teilsegment, Regex
+  ohne Literalzeichen) oder selbstschutzverletzende Konfiguration zum **ERROR** (Präfix
+  `security.secret-scan-allow.`); ein leeres, wirkungsloses Block nur zur WARNING.
+- **Selbstschutz:** kein Glob darf `.meta-config/project.yaml` (auch `.local`) oder
+  `scripts/lib/secrets.py`, `scripts/lib/secret_scan.py`, `scripts/lib/secret_scan_allow.py`
+  matchen.
+- **Sichtbarkeit:** unterdrückte Treffer werden **trefferweise** gezählt und als eine
+  INFO-Zeile gemeldet (`secret-scan: N finding(s) suppressed by security.secret-scan-allow
+  (path=…, pattern=…, pragma=…)`); Trefferwerte erscheinen nie. Unterdrückung blockiert nie
+  und hebt den Exit-Code nie an.
+- **Keine Defaults, kein Overlay:** es gibt keinen eingebauten Tests-/Docs-Bypass, und nur
+  die Basis-`.meta-config/project.yaml` wird gelesen — `project.yaml.local` kann die
+  Allowlist weder erweitern noch einschränken.
+- **Geltungsbereich:** ausschließlich der Commit-Pfad (`--scan-staged`), **nicht** die
+  Schreibprüfung des Syncs (`io.py`, Meta-Optimizer, MCP-Provider-Config bleiben unverändert).
+- **Grenze:** Convention, keine Security Boundary — so umgehbar wie der Hook selbst
+  (`git commit --no-verify`, `AGENT_META_SECRET_SCAN_SKIP=1`).
+
 ## 5. Synchronisations- und SE-Variablen
 
 Projektvariablen stehen in `.meta-config/project.yaml` unter `variables:`.
