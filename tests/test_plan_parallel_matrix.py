@@ -17,6 +17,7 @@ Pins the mechanical side of the plan contract:
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -93,7 +94,26 @@ def _task_block(
 
 
 def _plan_doc(*blocks: str) -> str:
-    return _PLAN_HEADER + "\n".join(blocks)
+    """Plan document with the #1004 structural sections (Task 6 contract).
+
+    The mermaid matrix and the phase table are mandatory since Task 6
+    (AC-6/AC-7); the phase row lists exactly the tasks the document carries,
+    so the fixture never trips the phase-table membership check by accident.
+    """
+    task_ids = re.findall(r"(?m)^### Task (\d+):", "".join(blocks))
+    matrix = (
+        "## Parallelisierungs-Matrix\n"
+        "```mermaid\nflowchart TD\n  T1 --> T2\n```\n"
+    )
+    phase_table = (
+        "## Phasen- und PR-Grenzen\n"
+        "| Phase | PR | Tasks | Gate |\n"
+        "|---|---|---|---|\n"
+        "| P1 | PR-1 | "
+        + ", ".join(f"T{task_id}" for task_id in task_ids)
+        + " | gates |\n"
+    )
+    return _PLAN_HEADER + matrix + phase_table + "\n".join(blocks)
 
 
 def _run(tmp_path: Path, plan: str, config: dict | None = None):
