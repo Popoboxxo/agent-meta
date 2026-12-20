@@ -1,0 +1,10 @@
+probe-claude-mix
+probe-edit
+probe-glob
+probe-invokesub
+probe-listdir
+probe-managetask
+probe-mapped
+probe-multirepl
+probe-todowrite
+probe-writefile

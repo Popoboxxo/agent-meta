@@ -1,0 +1,26 @@
+PROBE_SERVER listening on 8943 session=0f58ec9b82104c1e9ef0d436975074e6
+PROBE_SERVER POST /mcp b'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+PROBE_SERVER "POST /mcp HTTP/1.1" 200 -
+PROBE_SERVER POST /mcp b'{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/clientCapabilities":{"elicitation":{"form":{},"url":{}},"roots":{'
+PROBE_SERVER "POST /mcp HTTP/1.1" 200 -
+PROBE_SERVER POST /mcp b'{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"clientInfo":{"name":"antigravity-client","version":"v1.0.0"},"protocolVersion":"2025-11-25","capabiliti'
+PROBE_SERVER "POST /mcp HTTP/1.1" 200 -
+PROBE_SERVER GET /mcp (SSE stream)
+PROBE_SERVER "GET /mcp HTTP/1.1" 200 -
+PROBE_SERVER POST /mcp b'{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}'
+PROBE_SERVER "POST /mcp HTTP/1.1" 202 -
+PROBE_SERVER GET /.well-known/oauth-protected-resource/mcp (SSE stream)
+PROBE_SERVER "GET /.well-known/oauth-protected-resource/mcp HTTP/1.1" 200 -
+PROBE_SERVER GET /.well-known/oauth-protected-resource (SSE stream)
+PROBE_SERVER "GET /.well-known/oauth-protected-resource HTTP/1.1" 200 -
+PROBE_SERVER POST /mcp b'{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}'
+PROBE_SERVER "POST /mcp HTTP/1.1" 200 -
+PROBE_SERVER GET /mcp (SSE stream)
+PROBE_SERVER "GET /mcp HTTP/1.1" 200 -
+PROBE_SERVER POST /mcp b'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"_meta":{"antigravity.google/artifacts_dir":"/home/hermes/.gemini/antigravity-cli/brain/880babfc-e669-46'
+PROBE_SERVER "POST /mcp HTTP/1.1" 200 -
+PROBE_SERVER GET /mcp (SSE stream)
+PROBE_SERVER "GET /mcp HTTP/1.1" 200 -
+PROBE_SERVER GET /mcp (SSE stream)
+PROBE_SERVER "GET /mcp HTTP/1.1" 200 -
+PROBE_SERVER "DELETE /mcp HTTP/1.1" 200 -
