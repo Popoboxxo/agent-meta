@@ -29,8 +29,13 @@ Review follow-ups on the same batch (F1-F8):
 * F6  the fail-closed tree walk is covered by a test.
 * F8  ``TmpSinkError`` from ``resolve_tmp_paths`` is mapped to ``log.error`` +
   Exit 2 by the sync stage instead of escaping as a traceback.
-* F7  ``rebaseline`` rmtree bypass -- deliberately out of scope, tracked as a
-  separate follow-up.
+* F7  ``rebaseline`` rmtree bypass -- closed by
+  ``lib/rebaseline_scratch_guard.py`` (scratch sink is never deleted or
+  created through a link/junction, provisioned one level at a time); tests in
+  ``tests/test_rebaseline_scratch_link_guard.py``. Remaining limit: a link
+  planted *inside* the tree after the pre-check walk is not caught (delete-time
+  re-check covers the top-level entry only) -- documented in
+  ``docs/concepts/repo-containment-prison-mode.md`` §6.2 point 11.
 
 Run: python3 -m pytest tests/test_containment_d9_d16.py -q
 """

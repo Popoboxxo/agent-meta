@@ -11,13 +11,13 @@ import fnmatch
 import glob as glob_module
 import importlib.util
 import os
-import shutil
 import subprocess
 import sys
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from lib import rebaseline_scratch_guard as scratch_guard
 from lib.rebaseline_check_only import (  # noqa: F401  (re-exported, K2)
     check_only_drift,
     parse_standalone_dry_run,
@@ -45,14 +45,26 @@ def scratch_root(root: Path, scratch: Path | None) -> Path:
     return Path(scratch) if scratch is not None else Path(root)
 
 
-def reset_scratch(scratch: Path | None) -> None:
-    """Clear the scratch sink between render passes."""
-    if scratch is not None:
-        shutil.rmtree(Path(scratch), ignore_errors=True)
+def reset_scratch(scratch: Path | None) -> str | None:
+    """Clear the scratch sink between render passes; never through a link.
+
+    Delegates to :mod:`lib.rebaseline_scratch_guard` (F7/D9: detection and
+    deletion live there); a link refusal comes back as a reason string.
+    """
+    return scratch_guard.reset_scratch(scratch)
 
 
 class RebaselineError(Exception):
     """Raised on invocation/preflight errors that map to CLI exit code 2."""
+
+
+def ensure_scratch_dir(sink: Path) -> Path:
+    """Provision ``<sink>/rebaseline`` one level at a time; never via a link.
+
+    Wraps :func:`lib.rebaseline_scratch_guard.ensure_scratch_dir` (F7/D9): a
+    refusal becomes :class:`RebaselineError`, i.e. explicit exit code 2.
+    """
+    return scratch_guard.ensure_scratch_dir(Path(sink), RebaselineError)
 
 
 def resolve_root(script_file: Path, override: Path | None = None) -> Path:

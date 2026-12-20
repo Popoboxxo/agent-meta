@@ -429,6 +429,10 @@ managed-Block-Logik geführt.
   zwischen Auflösung und Nutzung ausgetauscht wurde. Einträge, deren `lstat`/`stat`
   fehlschlägt, gelten fail-closed als Link (D16); nur ein nachweislich fehlender Eintrag
   (`ENOENT`/`ENOTDIR`) zählt als „kein Link", sonst wäre der Sink nicht mehr anlegbar.
+  **Anlegen** folgt derselben Regel: Der Sink wird ebenenweise provisioniert (Eltern
+  erneut geprüft, `mkdir` ohne `parents=True`, Ergebnis nachgeprüft; auf POSIX über
+  `os.mkdir(dir_fd=…)` mit `O_NOFOLLOW` auf dem Elternhandle), damit ein zwischen Prüfung
+  und Anlegen ausgetauschter Sink nicht befolgt wird. Bekannte Grenze siehe §6.2 Punkt 11.
 - Kein Cleanup beim Session-Start in dieser Iteration (mangels provider-agnostischem,
   verlässlichem Session-Start-Hook; Q3 entschieden: nur `manual`/`on-sync`, §10/Q3).
 - Das Verzeichnis bleibt via Gitignore ungetrackt und ist damit nicht Teil des Repo-Zustands.
@@ -575,6 +579,15 @@ Definition einer **Convention boundary** in
     `repo_containment.allow-protected-write: true` (Default `false`), hebt ausschließlich den
     Protected-Path-Gate auf und wird bei jeder tatsächlichen Nutzung auditiert — Details und
     Wirkungsgrenzen in [§6.5](#65-kontrollierter-bypass-repo_containmentallow-protected-write-1637).
+11. **Verschachtelter Link im Rebaseline-Scratch (D9 F7).** Der Rebaseline-Helper leert
+    `<tmp-sink>/rebaseline` nicht mit `shutil.rmtree`, sondern über einen Pre-Check-Walk plus
+    `lib.repo_containment._remove_entry`; letzteres prüft den **Top-Level-Eintrag** unmittelbar
+    vor dem Löschen erneut. Ein Link, der nach dem Pre-Check-Walk *innerhalb* des Baums angelegt
+    wird, bevor `shutil.rmtree` ihn erreicht, wird nicht erkannt — `_remove_entry` delegiert das
+    Traversieren an `shutil.rmtree`, das Junctions als Verzeichnisse klassifiziert. Das Fenster ist
+    ein Baum-Walk, beide Enden liegen im schreibbaren `.tmp`-Sink, und die Verweigerung ist nicht
+    fatal (WARN, Exit-Code unverändert). Wer geschlossene Garantien braucht, muss das Verzeichnis
+    außerhalb des Agenten-Schreibbereichs halten (§6.3) — dieselbe Einordnung wie Punkt 3.
 
 ### 6.3 Was eine echte Security Boundary bräuchte
 
