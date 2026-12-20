@@ -1,8 +1,8 @@
 # Planner-Parallelitäts- und Plan-Vertrag (#1004) — Spec
 
-> Status: PROPOSED — Freigabe durch den User steht aus (O1–O6 sind Beschlussvorschläge, nicht entschieden)
+> Status: APPROVED (2026-12-20, user decision) — Gate 1 geschlossen
 > `spec-id: SPEC-planner-parallel-plan-contract`
-> Datum: 2026-12-20 · Rev. 1 (Ersterstellung; alle Repo-Anker in dieser Session gegen den Arbeitsbaum gelesen, Anhang A)
+> Datum: 2026-12-20 · Rev. 2 (2026-12-20: User-Freigabe, O1–O6 als Beschlussvorschläge angenommen, Review-Findings F2/F3/F5/F6 eingearbeitet — Parser-Aussage in IC-1 korrigiert, IC-2(a) auf deklarierte Dateimengen präzisiert, IC-2-Obergrenze mit Default/Deckel) · Rev. 1 (Ersterstellung; alle Repo-Anker in dieser Session gegen den Arbeitsbaum gelesen, Anhang A)
 > Issue: **#1004**, Teile A–F, ungeteilt (Roadmap-Entscheidung 9: kein Split, keine neuen Issues)
 > Klasse: **L / Bounded mit Review-Loop** (eine Spec mit sechs Teilen, ein Doku-PR; Umsetzung in eigener J-Phase, Entscheidung 53)
 > **Fahrplan-Quelle:** `docs/superpowers/plans/2026-11-11-phase-i-features-concept.md` (Gruppe 5, Block `I-1004`, Prüf-Tasks P1–P8) und `docs/superpowers/plans/2026-11-10-backlog-roadmap.md` (§5 Risiko „#1004 bleibt ungeteilt", Entscheidungen 9, 17, 53)
@@ -81,7 +81,7 @@ Arbeitsnamen sind innerhalb dieser Spec konsistent. Jeder IC nennt Datei/Symbol,
   ```
 
 - **Regeln:** `**Files:**` steht **vor** `**Interfaces:**` (Block-Terminator). Task-IDs sind kanonisch `task-<n>` (normalisiert über `scripts/lib/plan_identity.py::normalize_task_id`). `—` markiert „keine" und ist kein Platzhalter. `**Verification:**` nennt mindestens einen Befehl und eine überprüfbare Erwartung; ein Task ohne Verification ist unvollständig (IC-5).
-- **Fehlerpfade:** Fehlt `**Files:**` oder steht es nach `**Interfaces:**`, ist die Ownership leer und der Graph-Validator sieht keine Dateien — der Task gilt als nicht parallelisierbar; der neue Check `spec_plan_task_contract` meldet das (WARNING, IC-8).
+- **Fehlerpfade:** Fehlt `**Files:**`, ist die Ownership leer. Steht es nach `**Interfaces:**`, ist die Ownership **nicht** leer: der Parser beginnt den Block erst am `Files:`-Header, sodass der Block bis zum nächsten Feld-Header läuft und Prosa mit `Modify:`/`Create:` darin zur Ownership wird — der Task gilt dann als parallelisierbar, obwohl seine Dateiliste uneindeutig ist. Fehlendes `Files:` und die falsche Position sind `spec_plan_task_contract`-Befunde (WARNING, IC-8); die Positionsprüfung setzt Task 6 um.
 - **Belegt:** Template-/Rule-Ist `[REPO]`.
 
 ### IC-2 — Parallelitätsmodell und Matrix
@@ -103,8 +103,8 @@ Arbeitsnamen sind innerhalb dieser Spec konsistent. Jeder IC nennt Datei/Symbol,
   ) -> list[str]: ...
   ```
 
-  `parallel_groups_from_tasks` leitet Gruppen aus den `parallel_with`-Aussagen ab (transitive Hülle; ein Task ohne Aussage ist eine eigene Einzelgruppe). `validate_parallel_matrix` prüft je Gruppe: (a) paarweise Dateidisjunktheit über `check_plan_file_overlap`-Projektion (`:355-364`), (b) keine `depends_on`-Kante innerhalb der Gruppe, (c) keine `conflicts_with`-Kante innerhalb der Gruppe, (d) `len(gruppe) <= max_parallel`, (e) jede Task-ID existiert genau einmal.
-- **Obergrenze:** `max_parallel` kommt aus `max-parallel-agents` (Vorschlag O1); der Wert ist bereits die Obergrenze in `rules/1-generic/plan-ledger.md:65` und in der statischen Pre-Dispatch-Validierung des Orchestrators (`agents/1-generic/orchestrator.md:269`).
+  `parallel_groups_from_tasks` leitet Gruppen aus den `parallel_with`-Aussagen ab (transitive Hülle; ein Task ohne Aussage ist eine eigene Einzelgruppe). `validate_parallel_matrix` prüft je Gruppe: (a) paarweise Disjunktheit der **deklarierten** `Files:`-Mengen (`PlanTaskContract.files_touched`; bewusst **nicht** über die kopplungsbewusste `check_plan_file_overlap`-Analyse, die auch Import-/Doku-Verweise meldet und disjunkte Gruppen verwerfen würde), (b) keine `depends_on`-Kante innerhalb der Gruppe, (c) keine `conflicts_with`-Kante innerhalb der Gruppe, (d) `len(gruppe) <= max_parallel`, (e) jede Task-ID existiert genau einmal.
+- **Obergrenze:** `max_parallel` kommt aus `max-parallel-agents` (Vorschlag O1); Default (`2`) und Deckel (`5`) sind die Schema-Werte aus `scripts/lib/config.py` (`DEFAULT_MAX_PARALLEL_AGENTS`, `MAX_PARALLEL_AGENTS_CEILING`) — kein zweites Literal im Validator, und ein Config-Wert über dem Schema-Maximum wird auf `5` geklemmt. Der Wert ist bereits die Obergrenze in `rules/1-generic/plan-ledger.md:65` und in der statischen Pre-Dispatch-Validierung des Orchestrators (`agents/1-generic/orchestrator.md:269`).
 - **Fehlerpfade:** Ein Verstoß ist ein `spec_plan_parallel_matrix`-ERROR mit Task-IDs und Dateiliste; der Orchestrator darf gegen einen fehlerhaften Plan nicht dispatchen (bestehende Regel, `:269`).
 - **Belegt:** Mechanik `[REPO]`; die Felder `parallel_with`/`conflicts_with` sind neu.
 
@@ -185,7 +185,7 @@ Arbeitsnamen sind innerhalb dieser Spec konsistent. Jeder IC nennt Datei/Symbol,
   | Check-ID | Severity | Inhalt |
   |---|---|---|
   | `spec_plan_parallel_matrix` | ERROR | IC-2 (a)–(e) |
-  | `spec_plan_task_contract` | WARNING | fehlendes/leeres `Phase:`, `PR:`, `Verification:`; `Files:` nach `Interfaces:` |
+  | `spec_plan_task_contract` | WARNING | fehlendes/leeres `Phase:`, `PR:`, `Verification:`; `Files:` nach `Interfaces:`; `Parallel with`/`Conflicts with`-Wert ohne Task-ID (keine Kante, sonst still) |
   | `spec_plan_review_findings` | WARNING | RVW-ID ohne Befund; Phase geschlossen mit `deferred` → ERROR |
 
 - **Verdrahtung:** `check_spec_plan_workflow` (`:187-255`) ruft die neuen Checks hinter `_check_plan_graph` (`:252`) auf; ein nicht lesbares Dokument bleibt beim bestehenden `spec_plan_unreadable` (B19) und wird von den neuen Checks ausgelassen.
@@ -240,7 +240,7 @@ flowchart TD
 
 ## Offene Fragen und Risiken
 
-### Offene Fragen (Beschlussvorschlag, nicht entschieden)
+### Offene Fragen (mit Gate 1 entschieden, User-Freigabe 2026-12-20)
 
 | ID | Frage | Vorschlag (mit Beleg) | Wirkung, wenn abweichend |
 |---|---|---|---|

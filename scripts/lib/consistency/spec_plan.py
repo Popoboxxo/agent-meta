@@ -135,9 +135,17 @@ _PLACEHOLDER_PATTERNS = (
 # cut at the next bold sibling label instead of at the end of the line.
 _FIELD_LABEL_SPLIT_RE = re.compile(r"[ \t]*·[ \t]*(?=\*\*[A-Za-z][\w-]*:\*\*)")
 _TASK_ID_TOKEN_RE = re.compile(r"task-\d+|\d+")
-#: ``max-parallel-agents`` fallback, mirroring ``lib/config.py`` (schema
-#: default 2, ``config.py:3770``); the repo overrides it to 4.
-_DEFAULT_MAX_PARALLEL = 2
+#: The IC-1 task-contract fields that only a plan declaring the new contract
+#: carries. Their presence (not their validity) is the gate that keeps legacy
+#: plans silent (R3): a plan without any of them is never audited here.
+_CONTRACT_FIELD_LABELS: tuple[str, ...] = (
+    "Parallel with", "Conflicts with", "Phase", "PR",
+    "Review-Findings", "Verification",
+)
+#: Values that spell "none" in an IC-1 field. ``—`` is the contract marker;
+#: the ASCII/word variants are tolerated so a plan is not flagged for spelling
+#: (IC-1: ``—`` marks "keine" and is not a placeholder).
+_NONE_FIELD_VALUES = frozenset({"—", "–", "-", "--", "none", "keine", "n/a", "— —"})
 
 
 @dataclass(frozen=True)
@@ -295,6 +303,7 @@ def check_spec_plan_workflow(
     _check_plan_parallel_matrix(
         project_root, plans, texts, findings, _resolve_max_parallel(config),
     )
+    _check_plan_task_contract(project_root, plans, texts, findings)
     from .checkpoint_tracking import check_checkpoint_references
     findings.extend(check_checkpoint_references(project_root, plans))
     return findings
@@ -948,18 +957,106 @@ def _check_plan_parallel_matrix(
             )
 
 
+def _check_plan_task_contract(
+    project_root: Path,
+    plans: list[Path],
+    texts: dict[Path, str],
+    findings: list[Finding],
+) -> None:
+    """Audit the IC-1 task-document contract of the plans that declare it.
+
+    Phase 1 covers the **malformed matrix value** half (#1004 review F5): a
+    ``Parallel with``/``Conflicts with`` value that is neither the ``—``
+    marker nor a list of task ids produces no matrix edge and would pass
+    silently — it becomes a ``spec_plan_task_contract`` WARNING here. Task 6
+    extends this check with the remaining AC-6/AC-7/AC-10 findings (missing
+    ``Phase:``/``PR:``, phase-table membership, mermaid requirement, missing
+    ``Verification:``), which own their own tasks.
+
+    WARNING (IC-8), never ERROR: a malformed statement degrades the schedule,
+    it does not corrupt the plan. Only plans that carry at least one IC-1
+    contract field are audited; a legacy plan without them has nothing to
+    check and stays silent (R3). Fail-soft per IC-8.
+    """
+    for plan in plans:
+        text = texts.get(plan, "")
+        try:
+            if not _declares_task_contract(text):
+                continue
+            for task_id, _title, block in _iter_task_blocks(text):
+                for label in ("Parallel with", "Conflicts with"):
+                    raw = _task_field_value(block, label)
+                    if raw is None:
+                        continue
+                    value = raw.strip()
+                    if value.lower() in _NONE_FIELD_VALUES:
+                        continue
+                    if _task_ids(value):
+                        continue
+                    message = (
+                        f"task '{task_id}': '{label}' is empty — write task "
+                        "ids or '—' for no edges"
+                        if not value
+                        else f"task '{task_id}': '{label}' value '{value}' "
+                        "names no task id — the edge is dropped without a "
+                        "parallel-matrix finding"
+                    )
+                    findings.append(
+                        Finding(
+                            Severity.WARNING,
+                            "spec_plan_task_contract",
+                            _rel(project_root, plan),
+                            message,
+                            suggestion="name the partner tasks as 'task-<n>' "
+                                       "or write '—' for no edges",
+                        )
+                    )
+        except Exception as exc:  # noqa: BLE001 — fail-soft per IC-8
+            findings.append(
+                Finding(
+                    Severity.WARNING,
+                    "spec_plan_task_contract",
+                    _rel(project_root, plan),
+                    f"task contract could not be checked "
+                    f"({type(exc).__name__}: {exc})",
+                    suggestion="fix the plan's task blocks so the contract "
+                               "fields parse",
+                )
+            )
+
+
+def _declares_task_contract(text: str) -> bool:
+    """True when at least one task block carries an IC-1 contract field.
+
+    The gate that keeps legacy plans silent (R3): only a plan that opts into
+    the ten-field contract is audited by :func:`_check_plan_task_contract`.
+    """
+    for _task_id, _title, block in _iter_task_blocks(text):
+        for label in _CONTRACT_FIELD_LABELS:
+            if _task_field_value(block, label) is not None:
+                return True
+    return False
+
+
 def _resolve_max_parallel(config: dict) -> int:
     """Effective parallel ceiling from ``max-parallel-agents`` (IC-2, O1).
 
-    Mirrors ``lib/config.py`` (schema default 2). An unusable value (missing,
-    non-integer, below 1) falls back to the default instead of raising — the
-    matrix check must never abort the validation run.
+    Default and ceiling are imported from :mod:`lib.config` (single source:
+    schema default 2, schema maximum 5) instead of duplicating the literals
+    here. An unusable value (missing, non-integer, below 1) falls back to the
+    default, and everything above the ceiling is clamped to it — the matrix
+    check must never abort the validation run and must never grant more
+    parallelism than the schema allows.
     """
+    from ..config import DEFAULT_MAX_PARALLEL_AGENTS, MAX_PARALLEL_AGENTS_CEILING
+
     try:
-        value = int(config.get("max-parallel-agents", _DEFAULT_MAX_PARALLEL))
+        value = int(config.get("max-parallel-agents", DEFAULT_MAX_PARALLEL_AGENTS))
     except (TypeError, ValueError):
-        return _DEFAULT_MAX_PARALLEL
-    return value if value >= 1 else _DEFAULT_MAX_PARALLEL
+        return DEFAULT_MAX_PARALLEL_AGENTS
+    if value < 1:
+        return DEFAULT_MAX_PARALLEL_AGENTS
+    return min(value, MAX_PARALLEL_AGENTS_CEILING)
 
 
 def _files_ownership(block: str) -> tuple[str, ...]:
