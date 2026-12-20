@@ -1,0 +1,297 @@
+"""Issue #1593 (decision 2, server side) — the admin token is memory-only.
+
+Pins the strict contract: the token is never generated, never printed (stdout/
+stderr/banner), never embedded in a start URL and never echoed from a log tail.
+It exists in the server process and in the browser tab's JS memory only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+ADMIN_SERVER_PATH = REPO_ROOT / "scripts" / "admin-server.py"
+FLEET_SERVER_PATH = REPO_ROOT / "scripts" / "fleet-server.py"
+FLEET_UI = REPO_ROOT / "docs" / "ui" / "fleet-ui.html"
+
+
+def _load_admin_server():
+    sys.path.insert(0, str(ADMIN_SERVER_PATH.parent))
+    spec = importlib.util.spec_from_file_location("admin_server_1593", ADMIN_SERVER_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["admin_server_1593"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# --------------------------------------------------------------------------- #
+# Fail-closed start: network mode needs an operator-supplied token             #
+# --------------------------------------------------------------------------- #
+
+
+def _run_admin(args: list[str], tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    env = dict(os.environ)
+    env.pop("ADMIN_UI_TOKEN", None)  # an inherited token would mask the failure
+    return subprocess.run(
+        [sys.executable, str(ADMIN_SERVER_PATH), *args, "--root", str(tmp_path)],
+        capture_output=True, text=True, timeout=60, env=env, cwd=str(REPO_ROOT),
+    )
+
+
+def test_network_mode_without_token_fails_closed_without_leaking(tmp_path):
+    proc = _run_admin(["--mode", "network", "--no-viz"], tmp_path)
+    assert proc.returncode != 0
+    assert "requires an explicit admin token" in proc.stderr, proc.stderr
+    combined = proc.stdout + proc.stderr
+    assert "token=" not in combined, "no token-bearing deep link may be printed"
+    assert "Token:" not in combined, "the banner must not print a token"
+
+
+def test_network_mode_help_documents_explicit_token_requirement():
+    proc = _run_admin(["--help"], Path.cwd())
+    assert proc.returncode == 0
+    help_text = " ".join(proc.stdout.split())
+    assert "--mode" in help_text
+    assert "never generates, prints or persists a token" in help_text
+
+
+# --------------------------------------------------------------------------- #
+# No token in generated output or start URLs                                  #
+# --------------------------------------------------------------------------- #
+
+
+def test_require_network_token_never_generates_a_secret():
+    admin_server = _load_admin_server()
+    with mock.patch.object(admin_server.secrets, "token_urlsafe") as generator:
+        with pytest.raises(ValueError):
+            admin_server._require_network_token(None)
+    generator.assert_not_called()
+
+
+def test_network_banner_and_start_urls_are_token_free(capsys):
+    admin_server = _load_admin_server()
+    urls = admin_server._reachable_urls("0.0.0.0", 7420, ("192.168.1.5",))
+    banner = "\n".join(admin_server._network_banner(urls, 7420))
+    admin_server._print_start_urls("0.0.0.0", 7420, network=True)
+    printed = capsys.readouterr().out
+
+    assert "http://192.168.1.5:7420/" in banner
+    assert "http://127.0.0.1:7420/" in printed
+    for text in (banner, printed):
+        assert "token=" not in text
+        assert "Token:" not in text
+        assert "login overlay" in text
+
+
+def test_server_start_does_not_print_a_configured_token(tmp_path, capsys):
+    admin_server = _load_admin_server()
+    token = "configured-token-1593"
+    server = admin_server.AdminServer(
+        tmp_path, host="127.0.0.1", port=7420,
+        admin_token=token, enable_watcher=False, enable_viz=False,
+    )
+    server.httpd = mock.Mock()
+    server.start()
+    out = capsys.readouterr().out
+    assert token not in out
+    assert "token=" not in out
+    assert "never printed" in out
+
+
+def test_admin_server_source_has_no_token_printf():
+    source = ADMIN_SERVER_PATH.read_text(encoding="utf-8")
+    # No f-string may interpolate the token into output or a URL.
+    assert re.search(r"\{token\}", source) is None
+    assert re.search(r"\btoken=\{", source) is None
+    assert "{admin_token}" not in source
+
+
+# --------------------------------------------------------------------------- #
+# Log-tail echo is redacted (defence in depth)                                #
+# --------------------------------------------------------------------------- #
+
+
+def test_failed_start_log_tail_is_redacted(tmp_path, monkeypatch, capsys):
+    admin_server = _load_admin_server()
+    token = "leaked-through-log-1593"
+    args = argparse.Namespace(
+        root=str(tmp_path), host="127.0.0.1", port=7421, admin_token=token,
+        allowed_hosts=None, watch=False, no_viz=True, mode=None,
+    )
+
+    def fake_popen(_cmd, **kw):
+        kw["stdout"].write(f"  debug: ADMIN_UI_TOKEN={token}\n")
+        kw["stdout"].flush()
+        return mock.Mock(pid=4242, terminate=mock.Mock())
+
+    monkeypatch.setattr(admin_server.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(admin_server, "_tmp_sink_env", lambda root, base=None: {"PATH": "/x"})
+    monkeypatch.setattr(admin_server, "_probe_port_bindable", lambda host, port: (True, ""))
+    monkeypatch.setattr(admin_server, "_pid_starttime", lambda pid: None)
+    monkeypatch.setattr(admin_server, "_wait_for_admin", lambda *a, **k: (False, "timeout"))
+
+    with pytest.raises(SystemExit) as excinfo:
+        admin_server._admin_start_detached(args, network_token=token)
+    assert excinfo.value.code == 1
+    out = capsys.readouterr().out
+    assert token not in out
+    assert "***" in out
+
+
+# --------------------------------------------------------------------------- #
+# Banner trigger: non-loopback bind without `--mode` is a network start       #
+# --------------------------------------------------------------------------- #
+
+
+def test_is_network_start_uses_mode_or_bind_host():
+    admin_server = _load_admin_server()
+
+    def args(**kw):
+        base = {"mode": None, "host": "127.0.0.1"}
+        base.update(kw)
+        return argparse.Namespace(**base)
+
+    assert admin_server._is_network_start(args(host="0.0.0.0")) is True
+    assert admin_server._is_network_start(args(host="10.0.0.2")) is True
+    assert admin_server._is_network_start(args(mode="network")) is True
+    assert admin_server._is_network_start(args()) is False
+    assert admin_server._is_network_start(args(host="localhost")) is False
+    assert admin_server._is_network_start(args(host="::1")) is False
+
+
+def test_host_token_start_without_mode_prints_reachable_urls(
+    tmp_path, monkeypatch, capsys,
+):
+    """`--host 0.0.0.0 --admin-token …` must not fall back to the local URL."""
+    admin_server = _load_admin_server()
+    token = "host-only-token-1593"
+    args = argparse.Namespace(
+        root=str(tmp_path), host="0.0.0.0", port=7421, admin_token=token,
+        allowed_hosts=None, watch=False, no_viz=True, mode=None,
+    )
+
+    def fake_popen(_cmd, **kw):
+        kw["stdout"].write("  i  child started\n")
+        kw["stdout"].flush()
+        return mock.Mock(pid=4242, poll=lambda: None, terminate=mock.Mock())
+
+    monkeypatch.setattr(admin_server.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(admin_server, "_tmp_sink_env", lambda root, base=None: {"PATH": "/x"})
+    monkeypatch.setattr(admin_server, "_probe_port_bindable", lambda host, port: (True, ""))
+    monkeypatch.setattr(admin_server, "_pid_starttime", lambda pid: None)
+    monkeypatch.setattr(admin_server, "_wait_for_admin", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(admin_server, "_local_ips", lambda: ("192.168.1.5",))
+
+    admin_server._admin_start_detached(args)
+    out = capsys.readouterr().out
+    assert "Reachable URLs (network mode)" in out
+    assert "http://192.168.1.5:7421/" in out
+    assert "Allow inbound TCP 7421" in out
+    assert token not in out
+
+
+def test_loopback_start_without_mode_keeps_plain_url(tmp_path, monkeypatch, capsys):
+    admin_server = _load_admin_server()
+    args = argparse.Namespace(
+        root=str(tmp_path), host="127.0.0.1", port=7421, admin_token=None,
+        allowed_hosts=None, watch=False, no_viz=True, mode=None,
+    )
+
+    def fake_popen(_cmd, **kw):
+        kw["stdout"].write("  i  child started\n")
+        kw["stdout"].flush()
+        return mock.Mock(pid=4242, poll=lambda: None, terminate=mock.Mock())
+
+    monkeypatch.setattr(admin_server.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(admin_server, "_tmp_sink_env", lambda root, base=None: {"PATH": "/x"})
+    monkeypatch.setattr(admin_server, "_probe_port_bindable", lambda host, port: (True, ""))
+    monkeypatch.setattr(admin_server, "_pid_starttime", lambda pid: None)
+    monkeypatch.setattr(admin_server, "_wait_for_admin", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(admin_server, "_local_ips", lambda: ("192.168.1.5",))
+
+    admin_server._admin_start_detached(args)
+    out = capsys.readouterr().out
+    assert "Reachable URLs" not in out
+    assert "i  URL:  http://127.0.0.1:7421" in out
+
+
+def test_token_file_only_start_redacts_log_tail(tmp_path, monkeypatch, capsys):
+    """No CLI/env token: the redaction secret must still be the file's token."""
+    admin_server = _load_admin_server()
+    secret = "from-token-file-only-1593"
+    token_file = tmp_path / "admin-token"
+    token_file.write_text(secret + "\n", encoding="utf-8")
+    monkeypatch.setattr(admin_server, "_load_admin_ui_config", lambda root: {
+        "bind_host": "127.0.0.1", "token": None, "token_file": str(token_file),
+        "allowed_hosts": list(admin_server.DEFAULT_ALLOWED_HOSTS),
+        "enabled": True, "port": 7420,
+    })
+    args = argparse.Namespace(
+        root=str(tmp_path), host="127.0.0.1", port=7421, admin_token=None,
+        allowed_hosts=None, watch=False, no_viz=True, mode=None,
+    )
+
+    def fake_popen(_cmd, **kw):
+        kw["stdout"].write(f"  debug: token from config file = {secret}\n")
+        kw["stdout"].flush()
+        return mock.Mock(pid=4242, terminate=mock.Mock())
+
+    monkeypatch.setattr(admin_server.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(admin_server, "_tmp_sink_env", lambda root, base=None: {"PATH": "/x"})
+    monkeypatch.setattr(admin_server, "_probe_port_bindable", lambda host, port: (True, ""))
+    monkeypatch.setattr(admin_server, "_pid_starttime", lambda pid: None)
+    monkeypatch.setattr(admin_server, "_wait_for_admin", lambda *a, **k: (False, "timeout"))
+
+    with pytest.raises(SystemExit) as excinfo:
+        admin_server._admin_start_detached(args)
+    assert excinfo.value.code == 1
+    out = capsys.readouterr().out
+    assert secret not in out
+    assert "***" in out
+
+
+# --------------------------------------------------------------------------- #
+# fleet-ui: nothing but JS memory holds a credential                          #
+# --------------------------------------------------------------------------- #
+
+
+def test_fleet_ui_has_no_credential_persistence():
+    html = FLEET_UI.read_text(encoding="utf-8")
+    for forbidden in (
+        r"sessionStorage\s*\.", r"localStorage\s*\.", "document.cookie",
+        "TOKEN_KEY", "fleet-admin-token", "fleetWriteToken",
+    ):
+        assert re.search(forbidden, html) is None, f"{forbidden!r} would persist a credential"
+    assert html.count("window.location.search") == 0
+    # The only token transport left is the Authorization / write-token header.
+    assert '"Authorization": "Bearer " + getToken()' in html
+    assert 'headers["X-Fleet-Write-Token"] = getWriteToken();' in html
+
+
+# --------------------------------------------------------------------------- #
+# fleet-server: no token printed anywhere (already redacted, pinned)          #
+# --------------------------------------------------------------------------- #
+
+
+def test_fleet_server_never_prints_a_token_value():
+    source = FLEET_SERVER_PATH.read_text(encoding="utf-8")
+    # Only paths/codes are printed — never a secret value.
+    for line in source.splitlines():
+        if "print(" not in line:
+            continue
+        assert "{admin_token}" not in line
+        assert "{write_token}" not in line
+    assert 'print(f"created fleet admin token: {path}")' in source
+    # No CLI flag accepts a plaintext token (IC-6).
+    assert "--admin-token " not in source
+    assert "add_argument(\"--admin-token\"" not in source

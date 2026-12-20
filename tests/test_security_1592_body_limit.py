@@ -278,9 +278,11 @@ def test_non_loopback_bind_with_unreadable_token_file_fails_closed(
             admin_server.AdminServer(admin_server_root, host="0.0.0.0", port=0)
 
 
-def test_network_mode_with_unreadable_token_file_generates_token(
+def test_network_mode_with_unreadable_token_file_fails_closed(
     admin_server_root: Path, tmp_path: Path, monkeypatch
 ) -> None:
+    # Audit #1593: the missing token is no longer replaced by a generated one —
+    # a generated token could only be delivered by printing it.
     monkeypatch.delenv("ADMIN_UI_TOKEN", raising=False)
     monkeypatch.setattr(
         admin_server,
@@ -289,10 +291,10 @@ def test_network_mode_with_unreadable_token_file_generates_token(
     )
     monkeypatch.setattr(admin_server.AdminRequestHandler, "admin_token", None, raising=False)
     with mock.patch.object(admin_server, "_DaemonThreadingHTTPServer"):
-        admin_server.AdminServer(
-            admin_server_root, host="0.0.0.0", port=0, mode="network"
-        )
-    assert admin_server.AdminRequestHandler.admin_token
+        with pytest.raises(ValueError, match="explicit admin token"):
+            admin_server.AdminServer(
+                admin_server_root, host="0.0.0.0", port=0, mode="network"
+            )
 
 
 def test_loopback_with_unreadable_token_file_stays_local(

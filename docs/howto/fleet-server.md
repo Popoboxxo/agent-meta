@@ -651,7 +651,8 @@ python3 scripts/fleet-server.py serve \
   Berechtigungsprüfung von `resolve_secret` bestehen — Group-/Other-Bits oder leere Datei führen zu
   Exit `2` bzw. Exit `1`. Es gibt **keine** automatische Erzeugung; der Operator legt sie an.
 - Das Dashboard sendet den Wert im Header `X-Fleet-Write-Token` (Feld „Write-Token (optional)",
-  nur im `sessionStorage`). Fehlt oder passt der Header nicht → `401 write_reauth_required`
+  nur im JS-Speicher des Tabs, kein `sessionStorage`/`localStorage`). Fehlt oder passt der Header
+  nicht → `401 write_reauth_required`
   (Vergleich mit `hmac.compare_digest`, nie `==`).
 - Nur Schreibkommandos sind betroffen: `get-logs`/`get-config` bleiben ohne Write-Token erreichbar.
 - Prüfreihenfolge ist bindend: Write-Token → `allow-remote-write` → Liveness → Nonce.
@@ -1102,8 +1103,9 @@ wurden im Browser nicht getestet; die Dialoglogik dafür ist nur durch Tests
   Ältere Backups können weiterhin lockerere Rechte haben; Verzeichnis `.meta-config/` schützen.
 - **Kein Inhalts-Fingerabdruck im Audit (R-19, RVW-7):** Geänderte Keys sind nur über die max. 5
   Backups rekonstruierbar.
-- **Dashboard (R-18, RVW-11):** CSP mit `'unsafe-inline'` und `sessionStorage` für das
-  Write-Token bleiben ein Restrisiko.
+- **Dashboard (R-18, RVW-11):** CSP mit `'unsafe-inline'` bleibt ein Restrisiko. Das
+  Write-Token liegt nur im JS-Speicher des Tabs (kein `sessionStorage`/`localStorage`,
+  Audit #1593); ein Reload verwirft es.
 
 ### Rollback
 

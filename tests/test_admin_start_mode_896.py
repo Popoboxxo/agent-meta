@@ -89,45 +89,54 @@ def first_string_arg(node):
 
 
 # --------------------------------------------------------------------------- #
-# Task 896-2: ephemeral network token (never persisted)                       #
+# Task 896-2 / #1593: network token is operator-supplied, never generated     #
 # --------------------------------------------------------------------------- #
 
 
 class TestNetworkToken:
-    def test_existing_token_is_reused_without_generation(self, tmp_path):
-        token, generated = admin_server._ensure_network_token("x")
-        assert (token, generated) == ("x", False)
-        assert list(tmp_path.iterdir()) == []
+    def test_explicit_token_is_used_verbatim(self):
+        assert admin_server._require_network_token("x") == "x"
 
-    def test_none_generates_urlsafe_token_without_persistence(self, tmp_path):
-        first, generated = admin_server._ensure_network_token(None)
-        assert generated is True
-        assert len(first) >= 32
-        assert all(c.isalnum() or c in "-_" for c in first)
-        assert list(tmp_path.iterdir()) == []
+    def test_missing_token_raises_instead_of_generating(self):
+        # Audit #1593: a generated token can only be delivered by printing it,
+        # which is forbidden — so generation is gone entirely.
+        with mock.patch.object(admin_server.secrets, "token_urlsafe") as generator:
+            with pytest.raises(ValueError, match="explicit admin token"):
+                admin_server._require_network_token(None)
+        generator.assert_not_called()
 
-    def test_two_calls_yield_distinct_tokens(self):
-        a, _ = admin_server._ensure_network_token(None)
-        b, _ = admin_server._ensure_network_token(None)
-        assert a != b
+    def test_error_message_names_all_token_sources(self):
+        with pytest.raises(ValueError) as excinfo:
+            admin_server._require_network_token(None)
+        message = str(excinfo.value)
+        for source in ("--admin-token", "ADMIN_UI_TOKEN", "admin-ui.token"):
+            assert source in message
 
     @staticmethod
     def _server(root, **kw):
         with mock.patch.object(admin_server, "_DaemonThreadingHTTPServer"):
             return admin_server.AdminServer(root, port=0, **kw)
 
-    def test_local_path_never_calls_generator(self, tmp_path):
-        with mock.patch.object(admin_server, "_ensure_network_token",
-                               return_value=("tok", True)) as spy:
+    def test_local_path_never_requires_a_token(self, tmp_path):
+        with mock.patch.object(admin_server, "_require_network_token") as spy:
             self._server(tmp_path, host="127.0.0.1", mode="local")
         spy.assert_not_called()
 
-    def test_network_path_calls_generator_once(self, tmp_path):
-        with mock.patch.object(admin_server, "_ensure_network_token",
-                               return_value=("tok", True)) as spy:
-            srv = self._server(tmp_path, host="0.0.0.0", mode="network")
-        spy.assert_called_once()
+    def test_network_path_requires_explicit_token(self, tmp_path):
+        with pytest.raises(ValueError, match="explicit admin token"):
+            self._server(tmp_path, host="0.0.0.0", mode="network")
+
+    def test_network_path_keeps_supplied_token_in_process_memory(self, tmp_path):
+        srv = self._server(tmp_path, host="0.0.0.0", mode="network",
+                           admin_token="supplied-token-896")
         assert srv is not None
+        assert admin_server.AdminRequestHandler.admin_token == "supplied-token-896"
+
+    def test_token_is_never_written_next_to_the_project(self, tmp_path):
+        token = "memory-only-token-896"
+        self._server(tmp_path, host="0.0.0.0", mode="network", admin_token=token)
+        written = [p for p in tmp_path.rglob("*") if p.is_file()]
+        assert written == []
 
 
 # --------------------------------------------------------------------------- #
@@ -190,16 +199,31 @@ class TestNetworkBanner:
             "10.0.0.2", 7420, ("192.168.1.5",),
         ) == ["http://10.0.0.2:7420/"]
 
-    def test_banner_has_token_urls_firewall_and_security_warning(self):
+    def test_banner_has_urls_firewall_and_security_warning_without_token(self):
         urls = admin_server._reachable_urls("0.0.0.0", 7420, ("192.168.1.5",))
-        joined = "\n".join(admin_server._network_banner(urls, self.TOKEN, 7420))
-        assert f"http://192.168.1.5:7420/?token={self.TOKEN}" in joined
-        assert f"Token: {self.TOKEN}" in joined
+        joined = "\n".join(admin_server._network_banner(urls, 7420))
+        assert "http://192.168.1.5:7420/" in joined
+        assert "http://127.0.0.1:7420/" in joined
+        # Audit #1593: no token, no token-bearing deep link, no "Token:" line.
+        assert "token=" not in joined
+        assert "Token:" not in joined
+        assert "login overlay" in joined
         assert "Allow inbound TCP 7420" in joined
         assert "firewall" in joined.lower() or "security group" in joined.lower()
         assert "password" in joined.lower()
         assert "TLS" in joined
         assert "ssh" in joined.lower()
+
+    def test_start_urls_never_print_the_token(self, capsys):
+        admin_server._print_start_urls("0.0.0.0", 7420, network=True)
+        out = capsys.readouterr().out
+        assert "token=" not in out
+        assert "Token:" not in out
+        assert "http://127.0.0.1:7420/" in out
+
+    def test_local_start_url_stays_plain(self, capsys):
+        admin_server._print_start_urls("127.0.0.1", 7420)
+        assert capsys.readouterr().out.strip() == "i  URL:  http://127.0.0.1:7420"
 
     def test_server_start_never_prints_token(self, tmp_path, capsys):
         srv = admin_server.AdminServer(

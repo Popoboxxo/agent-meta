@@ -253,8 +253,8 @@ _DEFAULT_VIZ_RETENTION     = 7
 _DEFAULT_VIZ_SESSION_TIMEOUT = 5
 
 # Loopback addresses are the default values the ``--host`` flag accepts.
-# Remote binding is now possible when token authentication (``--token``) is
-# configured — see ``--help`` for details.  Without token auth, the in-process
+# Remote binding is now possible when token authentication (``--admin-token``)
+# is configured — see ``--help`` for details.  Without token auth, the in-process
 # guard still restricts binding to DEFAULT_ALLOWED_HOSTS.
 DEFAULT_ALLOWED_HOSTS: tuple[str, ...] = ("127.0.0.1", "localhost", "::1")
 LOOPBACK_HOSTS: tuple[str, ...] = ("127.0.0.1", "localhost", "::1")
@@ -1295,17 +1295,41 @@ def _verify_token(provided: str | None, expected: str | None) -> bool:
     )
 
 
-def _ensure_network_token(resolved: str | None) -> tuple[str, bool]:
-    """Return ``(token, generated)`` for a network-mode start (issue #896).
+def _require_network_token(resolved: str | None) -> str:
+    """Return the operator-supplied token for a network-mode start.
 
-    An already-resolved token (CLI / env / config) is reused. Otherwise an
-    ephemeral URL-safe token is generated. Nothing is written to disk, config
-    or the environment — the token lives only in this process and is printed
-    once by the parent at start time (rotation == restart).
+    Issue #896 introduced a generated network token that the start banner
+    printed together with ``?token=`` deep links. That printed token leaked
+    into shell history, terminal scrollback and log captures (audit #1593).
+    The token is therefore never generated, never printed and never embedded
+    in a URL any more: it only lives in this process and in the browser's JS
+    memory after the operator pasted it into the login overlay.
+
+    Consequence: network mode requires an explicit token (``--admin-token``,
+    ``ADMIN_UI_TOKEN``, ``admin-ui.token`` or ``admin-ui.token-file``); a
+    silently generated token could not reach the operator at all.
     """
     if resolved:
-        return resolved, False
-    return secrets.token_urlsafe(32), True
+        return resolved
+    raise ValueError(
+        "network mode requires an explicit admin token: pass --admin-token, "
+        "set ADMIN_UI_TOKEN, or configure admin-ui.token / admin-ui.token-file. "
+        "The server never generates or prints a token."
+    )
+
+
+def _redact_secret(text: str, secret: str | None) -> str:
+    """Replace *secret* with ``***`` in *text* (defence in depth).
+
+    Nothing in the server is supposed to write the token anywhere but process
+    memory. This helper guards the one place where foreign text is echoed back
+    to the console: the child log tail printed after a failed start. If the
+    child log ever contains the token (bug, crash dump, debug print), the
+    parent must not repeat it.
+    """
+    if not text or not secret:
+        return text
+    return text.replace(secret, "***")
 
 
 def _resolve_admin_token(
@@ -1327,7 +1351,7 @@ def _resolve_admin_token(
             return Path(config_token_file).read_text().strip()
         except (OSError, UnicodeError) as exc:
             # Fail closed: do not silently pretend a token was configured.
-            # Non-loopback and network mode keep refusing/generating a token
+            # Non-loopback and network mode then refuse to start
             # (see AdminServer.__init__); loopback-only mode stays local.
             logger.warning(
                 "admin-ui token-file %r could not be read (%s); ignoring it",
@@ -8234,7 +8258,9 @@ def _reachable_urls(bind_host: str, port: int, local_ips: tuple[str, ...]) -> li
 
     A wildcard bind names no reachable address, so it expands to one URL per
     discovered local IP plus loopback. A concrete bind yields exactly one URL.
-    No token is embedded here — the parent adds it in :func:`_network_banner`.
+
+    Token-free by construction: nothing appends a ``?token=`` parameter to
+    these URLs any more (audit #1593) — the operator supplies the token itself.
     """
     if bind_host in WILDCARD_HOSTS:
         urls = [f"http://{ip}:{port}/" for ip in local_ips]
@@ -8243,18 +8269,19 @@ def _reachable_urls(bind_host: str, port: int, local_ips: tuple[str, ...]) -> li
     return [f"http://{bind_host}:{port}/"]
 
 
-def _network_banner(urls: list[str], token: str, port: int) -> list[str]:
+def _network_banner(urls: list[str], port: int) -> list[str]:
     """Startup banner lines for network mode (printed by the parent only).
 
-    Includes the token-bearing deep links, the token itself, a firewall rule
-    hint and an explicit security warning. The child never prints these lines
-    because its stdout is redirected to a user-readable log file.
+    The token is deliberately absent: no token-bearing deep links and no
+    ``Token:`` line (audit #1593). A printed token ends up in shell history,
+    terminal scrollback and support logs. The operator supplies the token at
+    start and enters it in the UI login overlay; the server only compares it
+    in memory. Printed here: reachable URLs, a firewall rule hint and an
+    explicit security warning.
     """
     lines = ["  * Reachable URLs (network mode):"]
     for url in urls:
-        sep = "&" if "?" in url else "?"
-        lines.append(f"    {url}{sep}token={token}")
-    lines.append(f"    Token: {token}")
+        lines.append(f"    {url}")
     lines.append(
         f"  ! Allow inbound TCP {port} only from trusted networks "
         f"(host firewall / security group)."
@@ -8265,8 +8292,9 @@ def _network_banner(urls: list[str], token: str, port: int) -> list[str]:
         "restrict exposure with --allowed-hosts."
     )
     lines.append(
-        "  ! The token is generated per start and NOT persisted — "
-        "restarting rotates it."
+        "  ! The admin token is never printed and never persisted by the "
+        "server — enter it in the UI login overlay (server-side it lives in "
+        "process memory only, #1593)."
     )
     lines.append(
         f"  i  Alternative: stay in local mode and tunnel: "
@@ -8275,13 +8303,33 @@ def _network_banner(urls: list[str], token: str, port: int) -> list[str]:
     return lines
 
 
-def _print_start_urls(host: str, port: int, token: str | None) -> None:
-    """Print either the token-bearing network banner or the plain local URL."""
-    if token:
-        for line in _network_banner(_reachable_urls(host, port, _local_ips()), token, port):
+def _is_network_start(args: argparse.Namespace) -> bool:
+    """Whether this start exposes the Admin UI beyond loopback (audit #1593).
+
+    ``--mode`` is not the only way to reach the network: ``--host 0.0.0.0``
+    (or any non-loopback address) plus an explicit ``--admin-token`` is a
+    valid reachable start without ``--mode network``. Keying the banner on the
+    mode alone silently degraded that case to the plain local URL line, so the
+    bind host is the fallback signal.
+    """
+    if getattr(args, "mode", None) == "network":
+        return True
+    host = getattr(args, "host", None)
+    return bool(host) and host not in LOOPBACK_HOSTS
+
+
+def _print_start_urls(host: str, port: int, *, network: bool = False) -> None:
+    """Print the plain (token-free) start URL(s) for *host*: *port*.
+
+    ``network=True`` prints the full reachable-URL/firewall/security banner;
+    everything else keeps the historic single local URL line.
+    """
+    if network:
+        urls = _reachable_urls(host, port, _local_ips())
+        for line in _network_banner(urls, port):
             print(line)
-    else:
-        print(f"  i  URL:  http://{host}:{port}")
+        return
+    print(f"  i  URL:  http://{host}:{port}")
 
 
 def _maybe_create_fleet_client(root: Path) -> Any:
@@ -8490,11 +8538,11 @@ class AdminServer:
             config_token=admin_cfg["token"],
             config_token_file=admin_token_file or admin_cfg["token_file"],
         )
-        # Issue #896: network mode always has a token. Generate it here, before
-        # the fail-closed guard below, so a wildcard bind never starts without
-        # authentication. Nothing is persisted; local/legacy paths are untouched.
+        # Issue #896/#1593: network mode always needs a token, but it is never
+        # generated or printed — the operator must supply it (CLI/env/config)
+        # and enters it in the UI login overlay.
         if mode == "network":
-            effective_token, _generated = _ensure_network_token(effective_token)
+            effective_token = _require_network_token(effective_token)
         # Allowed hosts: CLI > config > default loopback
         effective_allowed_hosts = tuple(allowed_hosts) if allowed_hosts else tuple(admin_cfg["allowed_hosts"])
         # --- Fail-closed: non-loopback requires token ---
@@ -8589,6 +8637,9 @@ class AdminServer:
         else:
             print(f"  i  URL:     http://{self.host}:{self.port}")
         print(f"  i  Root:    {self.root}")
+        if AdminRequestHandler.admin_token:
+            print("  i  Auth:    token required — enter it in the UI login overlay "
+                  "(never printed, never persisted; #1593)")
         if self.enable_watcher:
             print("  i  Watcher: enabled (.meta-viz/events.jsonl)")
         if not self.enable_viz:
@@ -8656,7 +8707,9 @@ def _admin_start_detached(
 
     Issue #896: ``network_token`` (or any CLI token) is transported to the child
     exclusively through the ``ADMIN_UI_TOKEN`` environment variable — never in
-    argv (process listings) and never into the child log file.
+    argv (process listings) and never into the child log file. Issue #1593: the
+    token is also never printed by the parent (no ``?token=`` URLs, no
+    ``Token:`` line); the log tail is redacted before it is echoed.
 
     Limit (AC-1189-17b): the verification is a heuristic over the child
     lifetime. If a failure only surfaces after the confirm window, this parent
@@ -8666,15 +8719,24 @@ def _admin_start_detached(
     root = Path(args.root).resolve()
     pid_file = root / ADMIN_PID_FILE
     log_file = root / ADMIN_LOG_FILE
-    # Issue #896: the effective token is the freshly generated network token
+    admin_cfg = _load_admin_ui_config(root)
+    # Issue #896: the effective token is the operator-supplied network token
     # when present, otherwise the CLI token. It is passed to the child via env
     # only — argv is visible in `ps` and the log is user-readable.
     effective_token = network_token if network_token is not None else args.admin_token
+    # Issue #1593: redaction must use the *resolved* token, not just the CLI/env
+    # one — a token-file/config-only start carries no `effective_token` at all
+    # and would otherwise echo the log tail unredacted.
+    redaction_secret = _resolve_admin_token(
+        cli_token=effective_token,
+        config_token=admin_cfg["token"],
+        config_token_file=admin_cfg["token_file"],
+    )
 
     existing_pid = _read_pid(pid_file)
     if _is_pid_running(existing_pid):
         print(f"  -  Admin UI already running (PID: {existing_pid})")
-        _print_start_urls(args.host, args.port, effective_token)
+        _print_start_urls(args.host, args.port, network=_is_network_start(args))
         return
 
     ok, reason = _probe_port_bindable(args.host, args.port)
@@ -8739,12 +8801,7 @@ def _admin_start_detached(
 
     # Same token sources/priority as the child (AdminServer.__init__): the
     # child reads admin-ui.token-file itself, so resolve it here too.
-    admin_cfg = _load_admin_ui_config(root)
-    token_configured = _resolve_admin_token(
-        cli_token=effective_token or args.admin_token,
-        config_token=admin_cfg["token"],
-        config_token_file=admin_cfg["token_file"],
-    ) is not None
+    token_configured = redaction_secret is not None
     verified, why = _wait_for_admin(
         proc, args.host, args.port,
         expected_mode=detect_mode(root), token_configured=token_configured,
@@ -8752,7 +8809,7 @@ def _admin_start_detached(
     if verified:
         print(f"  +  Admin UI started (PID: {proc.pid})")
         print("  i  Child alive after the confirm window; port answers as expected")
-        _print_start_urls(args.host, args.port, effective_token)
+        _print_start_urls(args.host, args.port, network=_is_network_start(args))
         print(f"  i  Logs: {log_file}")
         return
 
@@ -8763,7 +8820,7 @@ def _admin_start_detached(
     pid_file.unlink(missing_ok=True)
     print(f"  !  Admin UI failed to start ({why}) -- see {log_file}")
     for line in _log_tail(log_file):
-        print(f"     | {line}")
+        print(f"     | {_redact_secret(line, redaction_secret)}")
     sys.exit(1)
 
 
@@ -8842,8 +8899,10 @@ def main() -> None:
                              "Viz + MCP. status: show running state. restart: stop then start.")
     parser.add_argument("--mode", choices=("local", "network"), default=None,
                         help="Start mode (issue #896): 'local' binds loopback with no token "
-                             "(default behaviour); 'network' binds all interfaces with a "
-                             "generated, non-persisted token and prints reachable URLs.")
+                             "(default behaviour); 'network' binds all interfaces and prints "
+                             "reachable URLs. 'network' requires an explicit admin token "
+                             "(--admin-token / ADMIN_UI_TOKEN / admin-ui.token) — the server "
+                             "never generates, prints or persists a token (#1593).")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
                         help=f"Server port (default: {DEFAULT_PORT})")
     parser.add_argument("--host", default=DEFAULT_HOST,
@@ -8851,8 +8910,9 @@ def main() -> None:
                              f"Non-loopback addresses (e.g., 0.0.0.0) require --admin-token or ADMIN_UI_TOKEN env var.")
     parser.add_argument("--admin-token", default=None,
                         help="Authentication token for remote access. "
-                             "REQUIRED when --host is non-loopback. "
-                             "Equivalent to ADMIN_UI_TOKEN env var or admin-ui.token in project.yaml.")
+                             "REQUIRED when --host is non-loopback or --mode network. "
+                             "Equivalent to ADMIN_UI_TOKEN env var or admin-ui.token in project.yaml. "
+                             "Never printed, never written to the log, never put into a URL.")
     parser.add_argument("--allowed-hosts", nargs="*", default=None,
                         help="Allowed origin hosts for CORS/DNS-rebinding protection. "
                              "Default: 127.0.0.1 localhost ::1. "
@@ -8897,15 +8957,20 @@ def main() -> None:
         _admin_status(args)
         return
 
-    # Issue #896: network mode always carries a token. Generate it here (once)
-    # so both the detached parent and the foreground server use the same value.
+    # Issue #896/#1593: network mode requires an explicit token. It is resolved
+    # once here so the detached parent and the child share the same value; it is
+    # never generated (nothing could deliver a generated token) and never printed.
     network_token = None
     if args.mode == "network":
-        network_token, _ = _ensure_network_token(
-            _resolve_admin_token(
-                args.admin_token, cfg["token"], cfg["token_file"],
+        try:
+            network_token = _require_network_token(
+                _resolve_admin_token(
+                    args.admin_token, cfg["token"], cfg["token_file"],
+                )
             )
-        )
+        except ValueError as exc:
+            print(f"  !  {exc}", file=sys.stderr)
+            sys.exit(1)
 
     if args.command == "start":
         _admin_start_detached(args, network_token=network_token)

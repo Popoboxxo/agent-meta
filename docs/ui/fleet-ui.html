@@ -364,8 +364,12 @@
 (function () {
   "use strict";
 
-  var TOKEN_KEY = "fleet-admin-token";
-  var WRITE_TOKEN_KEY = "fleetWriteToken";
+  // Credentials live in JS memory only (audit #1593): no sessionStorage, no
+  // localStorage, no cookie and no URL parameter. A page reload discards them
+  // and the operator has to paste the token again — a reload therefore also
+  // proves the token was never persisted by this page.
+  var adminToken = "";
+  var writeToken = "";
   var POLL_MS = 5000;
   var COMMAND_POLL_MS = 2000;
   var COMMAND_POLL_TRIES = 15;
@@ -471,28 +475,16 @@
   }
 
   function getToken() {
-    try {
-      return window.sessionStorage.getItem(TOKEN_KEY) || "";
-    } catch (err) {
-      return "";
-    }
+    return adminToken;
   }
 
   function storeToken(token) {
-    try {
-      window.sessionStorage.setItem(TOKEN_KEY, token);
-      return true;
-    } catch (err) {
-      return false;
-    }
+    adminToken = token || "";
+    return true;
   }
 
   function dropToken() {
-    try {
-      window.sessionStorage.removeItem(TOKEN_KEY);
-    } catch (err) {
-      /* Storage nicht verfügbar: Zustand bleibt lokal leer. */
-    }
+    adminToken = "";
   }
 
   function authHeaders() {
@@ -500,32 +492,16 @@
   }
 
   function getWriteToken() {
-    try {
-      return window.sessionStorage.getItem(WRITE_TOKEN_KEY) || "";
-    } catch (err) {
-      return "";
-    }
+    return writeToken;
   }
 
   function storeWriteToken(token) {
-    try {
-      if (token) {
-        window.sessionStorage.setItem(WRITE_TOKEN_KEY, token);
-      } else {
-        window.sessionStorage.removeItem(WRITE_TOKEN_KEY);
-      }
-      return true;
-    } catch (err) {
-      return false;
-    }
+    writeToken = token || "";
+    return true;
   }
 
   function dropWriteToken() {
-    try {
-      window.sessionStorage.removeItem(WRITE_TOKEN_KEY);
-    } catch (err) {
-      /* Storage nicht verfügbar: Zustand bleibt lokal leer. */
-    }
+    writeToken = "";
   }
 
   function apiRequest(path, method, body) {
@@ -1657,18 +1633,19 @@
   }
 
   function saveToken() {
-    var token = nodes.tokenInput.value ? nodes.tokenInput.value.trim() : "";
+    // An empty field reconnects with the token already held in memory, so the
+    // cleared input after a successful connect does not block a retry.
+    var token = nodes.tokenInput.value ? nodes.tokenInput.value.trim() : getToken();
     if (!token) {
       setStatus("Token darf nicht leer sein.", "warn");
       return;
     }
-    if (!storeToken(token)) {
-      setStatus("Token konnte nicht in sessionStorage abgelegt werden. Bitte Storage-Freigabe prüfen.", "bad");
-      return;
-    }
-    nodes.tokenInput.value = token;
+    storeToken(token);
+    // Clear the field: the token now lives in JS memory only, never in the DOM
+    // longer than needed and never in browser storage.
+    nodes.tokenInput.value = "";
     closeDetail();
-    setStatus("Token gespeichert (sessionStorage). Lade Instanzen ...", "ok");
+    setStatus("Token gesetzt (nur im Speicher dieser Seite; Neuladen verwirft ihn). Lade Instanzen ...", "ok");
     refreshInstances();
     loadModelCatalogs();
   }
@@ -1688,19 +1665,18 @@
   }
 
   function saveWriteToken() {
-    var token = nodes.writeTokenInput.value ? nodes.writeTokenInput.value.trim() : "";
+    // Mirror saveToken(): an empty field re-applies the write token already
+    // held in memory instead of silently dropping it. Dropping stays an
+    // explicit action (clearWriteToken), so a cleared input cannot disarm
+    // writes by accident.
+    var token = nodes.writeTokenInput.value ? nodes.writeTokenInput.value.trim() : getWriteToken();
     if (!token) {
-      dropWriteToken();
-      nodes.writeTokenInput.value = "";
-      setStatus("Kein Write-Token gesetzt (nur nötig, wenn der Server --write-token-file nutzt).", "warn");
+      setStatus("Write-Token darf nicht leer sein (Löschen: „Write-Token löschen\").", "warn");
       return;
     }
-    if (!storeWriteToken(token)) {
-      setStatus("Write-Token konnte nicht in sessionStorage abgelegt werden. Bitte Storage-Freigabe prüfen.", "bad");
-      return;
-    }
-    nodes.writeTokenInput.value = token;
-    setStatus("Write-Token gespeichert (sessionStorage). Wird nur als X-Fleet-Write-Token gesendet.", "ok");
+    storeWriteToken(token);
+    nodes.writeTokenInput.value = "";
+    setStatus("Write-Token gesetzt (nur im Speicher dieser Seite). Wird nur als X-Fleet-Write-Token gesendet.", "ok");
   }
 
   function clearWriteToken() {
@@ -1734,19 +1710,8 @@
     }
   });
 
-  var initialWriteToken = getWriteToken();
-  if (initialWriteToken) {
-    nodes.writeTokenInput.value = initialWriteToken;
-  }
-
-  var initialToken = getToken();
-  if (initialToken) {
-    nodes.tokenInput.value = initialToken;
-    refreshInstances();
-    loadModelCatalogs();
-  } else {
-    renderNoToken();
-  }
+  // Nothing is restored on load — credentials are memory-only by design.
+  renderNoToken();
 
   window.setInterval(refreshInstances, POLL_MS);
 }());

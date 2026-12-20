@@ -96,65 +96,99 @@ def test_live_dashboard_anim_loop_is_restartable_after_missing_context():
 
 
 # ---------------------------------------------------------------------------
-# u24 — fleet-ui: failed token save must not be reported as success
+# u24 / #1593 — fleet-ui: credentials are memory-only (no browser storage)
 # ---------------------------------------------------------------------------
 
 
-def test_fleet_store_helpers_return_boolean():
+def test_fleet_ui_has_no_browser_storage_for_credentials():
+    html = _html(FLEET_UI)
+    for forbidden in (r"sessionStorage\s*\.", r"localStorage\s*\.",
+                      "TOKEN_KEY", "fleet-admin-token", "fleetWriteToken"):
+        assert re.search(forbidden, html) is None, f"{forbidden} would persist the token"
+    assert "var adminToken = \"\";" in html
+    assert "var writeToken = \"\";" in html
+
+
+def test_fleet_store_helpers_are_memory_only():
     html = _html(FLEET_UI)
     store_token = _slice(html, "function storeToken(token)", "function dropToken()")
+    # A memory assignment cannot fail, so no failure return value is needed.
+    assert "adminToken = token || \"\";" in store_token
     assert "return true;" in store_token
-    assert "return false;" in store_token
-    # User feedback belongs to the callers now (single place, success/failure).
     assert "setStatus(" not in store_token
 
     store_write = _slice(html, "function storeWriteToken(token)", "function dropWriteToken()")
+    assert "writeToken = token || \"\";" in store_write
     assert "return true;" in store_write
-    assert "return false;" in store_write
     assert "setStatus(" not in store_write
 
 
-def test_fleet_save_token_aborts_on_storage_failure():
+def test_fleet_save_token_clears_the_input_and_says_memory_only():
     html = _html(FLEET_UI)
     save_token = _slice(html, "function saveToken()", "function clearToken()")
-    assert "if (!storeToken(token)) {" in save_token
-    assert "konnte nicht in sessionStorage abgelegt" in save_token
-    # Success message / input echo only after the guard.
-    assert save_token.index("if (!storeToken(token))") < save_token.index(
-        "Token gespeichert (sessionStorage)")
-    assert save_token.index("if (!storeToken(token))") < save_token.index(
-        "nodes.tokenInput.value = token;")
+    assert "storeToken(token);" in save_token
+    # Empty field reconnects with the in-memory token instead of erroring.
+    assert ": getToken();" in save_token
+    assert "nodes.tokenInput.value = \"\";" in save_token
+    assert "nur im Speicher dieser Seite" in save_token
 
     save_write = _slice(html, "function saveWriteToken()", "function clearWriteToken()")
-    assert "if (!storeWriteToken(token)) {" in save_write
-    assert "konnte nicht in sessionStorage abgelegt" in save_write
-    assert save_write.index("if (!storeWriteToken(token))") < save_write.index(
-        "Write-Token gespeichert (sessionStorage)")
+    assert "storeWriteToken(token);" in save_write
+    # Audit #1593 fix: empty field mirrors saveToken() and keeps the token held
+    # in memory instead of silently dropping it.
+    assert ": getWriteToken();" in save_write
+    assert "nodes.writeTokenInput.value = \"\";" in save_write
+    assert "nur im Speicher dieser Seite" in save_write
 
 
-def test_fleet_save_token_reports_failure_behaviourally():
-    """Executes storeToken+saveToken with a throwing sessionStorage."""
+def test_fleet_save_write_token_falls_back_to_memory():
+    """Runs the shipped ``saveWriteToken``: empty field must not drop the token."""
+    html = _html(FLEET_UI)
+    save_write = _slice(html, "function saveWriteToken()", "function clearWriteToken()")
+    script = "\n".join([
+        "var writeToken = \"\";",
+        "const status = [];",
+        "const nodes = { writeTokenInput: { value: \"\" } };",
+        "function setStatus(text) { status.push(text); }",
+        _slice(html, "function getWriteToken()", "function apiRequest("),
+        save_write,
+        "storeWriteToken('wt-kept');",
+        "saveWriteToken();",
+        "const kept = getWriteToken();",
+        "const keptStatus = status[status.length - 1];",
+        "dropWriteToken();",
+        "saveWriteToken();",
+        "console.log(JSON.stringify({",
+        "  kept: kept,",
+        "  keptStatus: keptStatus,",
+        "  empty: getWriteToken(),",
+        "  lastStatus: status[status.length - 1],",
+        "}));",
+    ])
+    result = json.loads(_run_node(script))
+    assert result["kept"] == "wt-kept", result
+    assert "nur im Speicher dieser Seite" in result["keptStatus"]
+    assert result["empty"] == ""
+    assert "darf nicht leer" in result["lastStatus"]
+
+
+def test_fleet_token_roundtrip_is_memory_only_on_reload():
+    """Executes the shipped store/drop helpers: reload == fresh memory."""
     html = _html(FLEET_UI)
     script = "\n".join([
-        "const TOKEN_KEY = 'k';",
-        "const WRITE_TOKEN_KEY = 'w';",
-        "const window = { sessionStorage: { getItem() { return null; },",
-        "  setItem() { throw new Error('blocked'); }, removeItem() {} } };",
-        "const statuses = [];",
-        "const nodes = { tokenInput: { value: ' abc ' }, writeTokenInput: { value: ' wt ' } };",
-        "function setStatus(text, kind) { statuses.push([kind, text]); }",
-        "function closeDetail() {} function refreshInstances() {} function loadModelCatalogs() {}",
-        _slice(html, "function storeToken(token)", "function dropToken()"),
-        _slice(html, "function storeWriteToken(token)", "function dropWriteToken()"),
-        _slice(html, "function saveToken()", "function clearToken()"),
-        _slice(html, "function saveWriteToken()", "function clearWriteToken()"),
-        "saveToken(); saveWriteToken();",
-        "console.log(JSON.stringify(statuses));",
+        "var adminToken = \"\";",
+        "var writeToken = \"\";",
+        _slice(html, "function getToken()", "function authHeaders()"),
+        _slice(html, "function getWriteToken()", "function apiRequest("),
+        "const before = [getToken(), getWriteToken()];",
+        "storeToken(' abc '); storeWriteToken('wt');",
+        "const stored = [getToken(), getWriteToken()];",
+        "dropToken(); dropWriteToken();",
+        "const after = [getToken(), getWriteToken()];",
+        "console.log(JSON.stringify({ before, stored, after }));",
     ])
-    statuses = json.loads(_run_node(script))
-    assert statuses, "no status reported"
-    assert all(kind == "bad" for kind, _ in statuses), statuses
-    assert not any("gespeichert (sessionStorage)" in text for _, text in statuses)
+    result = json.loads(_run_node(script))
+    assert result == {"before": ["", ""], "stored": [" abc ", "wt"], "after": ["", ""]}
 
 
 # ---------------------------------------------------------------------------
