@@ -538,6 +538,24 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   AC-T4 digest were rebaselined with the same reason (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
 
+* #1004 Phase 1 (planner plan contract, ``planner.md 1.7.1 -> 1.8.0``): §3 is
+  rewritten from "Plan-Template" to "Plan-Vertrag" — ten mandatory task fields
+  in binding order (``**Files:**`` before ``**Interfaces:**``), the three
+  mandatory sections ``## Parallelisierungs-Matrix``, ``## Phasen- und
+  PR-Grenzen`` and ``## Live-Verifikation``, the extended ``## Task-Übersicht``
+  and the precedence rules in the constraints block. One golden changed:
+  ``planner.md`` — the two frontmatter pins (``version:``,
+  ``generated-from: …@1.8.0``) plus the rendered §3 rewrite (58 insertions, 14
+  deletions; the template body moved to a four-backtick fence so the nested
+  ``mermaid`` block stays intact). The frozen meta token, the ``model:`` pin
+  (``claude-sonnet-5``) and both declared B2b normalization regions
+  (``OUTPUT_GUARD`` ``OG-PASS-PLANNER``, ``PARSE_INPUT``
+  ``PI-BLANK-SOURCES``) are untouched, so the B2b attribution still runs for
+  the role. The other 57 goldens, ``_GOLDEN_ROLE_COUNT`` (58) and the
+  normalization table are unchanged. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4
+  digest were rebaselined with the same reason (diff manifest entry in
+  ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

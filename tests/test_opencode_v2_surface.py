@@ -5865,8 +5865,8 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # repo-containment rule renders, 6 always-on AGENTS.md). Log:
 # tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "f007e543cbb0f7a960fd56af6c2ca897fe001128f8962ac3ce8972acdcae5b3b",
-    "slimming-golden": "7da7c6a15c23c76c6a6fdd523ed6eec25293063494d25d97375b1914b3350d3a",
+    "ac01-baseline": "2bfb93250c1387ebc4fc3562b3d5dd3961548dadce0efde3977e2cdc5aec0f27",
+    "slimming-golden": "a26987514a29014af6f59961c3ba1d08b84149496c3e1e4da0fcbd0f3bbdcba4",
     "compact-golden": "4dfe023d8305df41d5878c2d46b404b65c9a656c12b24d5f16993fab424a9cda",
 }
 

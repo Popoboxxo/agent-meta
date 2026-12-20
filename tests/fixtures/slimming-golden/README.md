@@ -561,3 +561,21 @@ repo's active roles the rendered role mapping is unchanged. Only
 `orchestrator.md` moved by the path prefix; the other 57 goldens,
 `_GOLDEN_ROLE_COUNT` (58), the normalization table and the frozen pins are
 unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.
+
+## Diff manifest — #1004 plan-contract rebaseline (2026-12-20)
+
+**Reason:** `planner.md` `1.7.1 -> 1.8.0` replaces §3 "Plan-Template" with the
+plan contract: the ten mandatory task fields in binding order (`**Files:**`
+before `**Interfaces:**`), the three mandatory sections
+`## Parallelisierungs-Matrix`, `## Phasen- und PR-Grenzen` and
+`## Live-Verifikation`, the extended `## Task-Übersicht` and the precedence
+rules in the constraints block. One golden changed: `planner.md` — the two
+frontmatter pins (`version:`, `generated-from: …@1.8.0`) plus the rendered §3
+rewrite (58 insertions, 14 deletions; the template body now sits in a
+four-backtick fence so the nested `mermaid` block stays intact). The frozen
+meta token, the `model:` pin (`claude-sonnet-5`) and both declared B2b
+normalization regions (`OUTPUT_GUARD` `OG-PASS-PLANNER`, `PARSE_INPUT`
+`PI-BLANK-SOURCES`) are untouched, so the B2b attribution still runs for the
+role. The other 57 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization
+table are unchanged. The AC-T4 digest and `_GOLDEN_CORPUS_SHA256` were
+re-pinned accordingly.
