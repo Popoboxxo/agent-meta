@@ -9,7 +9,8 @@ process (fleet spec IC-3, D7):
   order -- the specific ``Bearer`` patterns run before the generic
   ``key=value`` pattern so a partial first match cannot leak the token -- plus
   the fleet token prefix (``amf_``) and PEM private-key blocks; a fleet
-  write-re-auth header pattern closes the list. One deliberate
+  write-re-auth header pattern and a quoted-key pattern (``"token": "..."``,
+  the JSON form the generic rule cannot reach) close the list. One deliberate
   divergence: the generic ``key=value`` pattern never re-consumes a scheme word
   or a marker it already produced, so ``Authorization: Bearer <token>`` stays
   ``Authorization: Bearer ***`` instead of degrading to
@@ -49,6 +50,16 @@ SECRET_KEY_RE: re.Pattern[str] = re.compile(
     r"|private[_-]?key)"
 )
 
+#: Credential key names recognised in the quoted-key form. Includes camelCase
+#: compounds (``sessionToken``, ``clientSecret`` — the prefix is matched
+#: loosely on purpose), snake_case compounds (``private_key``) and the bare
+#: nouns ``credential``/``authorization``. Over-matching is the safe direction
+#: for a redactor (review findings F-2…F-4, #1593/#1594).
+_QUOTED_KEY_NAMES: str = (
+    r"token|api[_-]?key|apikey|secret|password|passwd|pwd|auth|authorization"
+    r"|credential|private[_-]?key"
+)
+
 #: Ordered ``(pattern, replacement)`` pairs. Order is load-bearing: the specific
 #: Bearer patterns precede the generic ``key=value`` one.
 TEXT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -66,11 +77,15 @@ TEXT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # ``Authorization: *** ***`` (IC-3: specific before generic, generic never
     # re-processes a finished marker). A non-Bearer auth scheme is consumed
     # together with its credential, because masking only the scheme word would
-    # leave ``Authorization: Basic <b64>`` readable.
+    # leave ``Authorization: Basic <b64>`` readable. A quoted value is consumed
+    # as one literal, escapes included, so an embedded space or ``\"`` cannot
+    # leave its tail readable (review findings F-2/F-3).
     (re.compile(r"(?i)\b(token|api[_-]?key|apikey|secret|password|passwd|pwd|auth"
-                r"|authorization)\b(\s*[:=]\s*)"
+                r"|authorization|credential|private[_-]?key)\b(\s*[:=]\s*)"
                 r"(?!(?:bearer\b|\*\*\*))"
-                r"(?:(?:basic|digest|negotiate|ntlm)\s+\S+|\S+)"), r"\1\2***"),
+                r"(?:(?:basic|digest|negotiate|ntlm)\s+\S+"
+                r"|([\"'])(?:\\[^\r\n]|(?!\3)[^\\\r\n])*\3"
+                r"|\S+)"), r"\1\2***"),
     # --token <value> / --password <value> style (space-separated)
     (re.compile(r"(?i)(--?(?:token|password|passwd|secret|api-key|apikey)\s+)(\S+)"),
      r"\1***"),
@@ -89,6 +104,30 @@ TEXT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # stays unchanged, so existing redaction output is unaffected.
     (re.compile(r"(?i)x-fleet-write-token\s*[:=]\s*\S+"),
      "X-Fleet-Write-Token: [REDACTED]"),
+    # Quoted-key form (JSON dumps, YAML flow style):
+    # ``{"x-fleet-write-token": "value"}``. The generic ``key=value`` rule above
+    # cannot match it because the key's closing quote sits between the key and
+    # the separator, so the credential survived verbatim (#1593/#1594: secrets
+    # must be masked fully, not only in the unquoted form). Appended last for
+    # the same reason as the pattern above: no historical output changes.
+    #
+    # The value is one quoted literal: a backslash escapes the next character,
+    # so an embedded ``\"`` no longer ends the match early and leaks the tail
+    # (review finding F-3). The key may carry any camelCase/snake_case prefix
+    # and knows ``credential``/``private_key`` (F-4).
+    (re.compile(
+        r"(?i)([\"'][A-Za-z0-9_.\-]*(?:" + _QUOTED_KEY_NAMES + r")"
+        r"[\"']\s*[:=]\s*)([\"'])(?:\\[^\r\n]|(?!\2)[^\\\r\n])*\2"),
+     r"\1\2***\2"),
+    # Truncated value: the quoted literal never closes (log line cut at a
+    # length cap, buffer flush). The pattern above requires its closing quote,
+    # so it failed open and the whole fragment stayed readable (review finding
+    # F-2). Value characters exclude both quote kinds, so this only fires when
+    # no terminator exists on the line; it keeps the opening quote.
+    (re.compile(
+        r"(?im)([\"'][A-Za-z0-9_.\-]*(?:" + _QUOTED_KEY_NAMES + r")"
+        r"[\"']\s*[:=]\s*)([\"'])(?:\\[^\r\n]|[^\\\"'\r\n])*$"),
+     r"\1\2***"),
 )
 
 

@@ -43,6 +43,7 @@ from .yaml_cache import (  # noqa: F401 - re-exported for existing callers
     _SAFE_LOADER,
     _YAML_AVAILABLE,
     _YAML_CACHE_EXCLUDE_BASENAMES,
+    _YAML_CACHE_EXCLUDE_DIR_NAMES,
     _YAML_CACHE_LOCK,
     _YAML_CACHE_MAX,
     _YAML_PARSE_CACHE,

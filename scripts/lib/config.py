@@ -3252,7 +3252,9 @@ def fill_defaults(
     # the next --init/--fill-defaults/sync. Failure is soft (see permissions).
     if not dry_run:
         from .permissions import harden_admin_config_files
-        harden_admin_config_files(config_path)
+        # Issue #1593: surface a hardening failure instead of dropping it (the
+        # helper logs each refused path and returns them).
+        harden_admin_config_files(config_path, log=log)
 
     for field_name, description in added:
         action = "AUTO-FILL" if not dry_run else "AUTO-FILL(dry)"
