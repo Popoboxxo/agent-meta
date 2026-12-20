@@ -253,6 +253,13 @@
   `tests/test_antigravity_capability_flags.py`.
 
 ### Changed
+- **Repo-local secret-scan allowlist for the synthetic `sk-live-…` fixtures.** This repository's
+  own `.meta-config/project.yaml` now declares `security.secret-scan-allow` for the three test
+  modules carrying synthetic `sk-live-…` values (#1594 masking/redaction tests), so a commit that
+  only touches those fixtures is no longer blocked by `--scan-staged`. Deliberately narrow: two
+  path-bound value regexes and no `paths` entry, no `tests/**` and no `docs/**` glob — the same
+  value outside the declared files and every real secret still block. Regression tests:
+  `tests/test_secret_scan_allow_repo_fixtures.py`.
 - **Admin token is memory-only server-side (#1593, decision 2).** `scripts/admin-server.py`
   no longer generates a network token: `--mode network` requires an explicit token
   (`--admin-token`, `ADMIN_UI_TOKEN`, `admin-ui.token` or `admin-ui.token-file`) and fails
