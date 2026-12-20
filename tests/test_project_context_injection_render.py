@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "16c583eac14d1bae571eeee6d29ddfc3a5b51843afb70cdefbd8839a49cb4ce5"
+_GOLDEN_CORPUS_SHA256 = "a9ec7ec8048df47b547f4639cd6e078355893a28e32c408ef25f5543ef31836e"
 
 
 def _golden_corpus_paths():
@@ -1080,6 +1080,11 @@ def test_golden_gate_file_untouched_by_this_issue():
     gains the rendered `{{AGENT_META_REL_PATH}}` prefix (and the golden README
     manifest entry documents it), so the corpus pin follows `71573610..` ->
     `16c583ea..`.
+    #1004 Phase 1 (planner 1.7.1 -> 1.8.0 plan contract): the planner golden is
+    rebaselined with the §3 rewrite (ten mandatory task fields, the three
+    mandatory sections, the extended task overview and the precedence rules)
+    plus the equivalence-harness reason log and the golden README manifest
+    entry, so the corpus pin follows `16c583ea..` -> `a9ec7ec8..`.
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()

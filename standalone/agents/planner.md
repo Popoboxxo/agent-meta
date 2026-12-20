@@ -21,13 +21,18 @@ Accepted sources: a concept (`concept-<topic>.md` or Knowledge-Wiki `Concept` pa
 - Record dependencies between steps (which step must finish before the next can start).
 - Write one measurable acceptance criterion per step — not "works correctly", but an observable, checkable outcome.
 
-## 3. Plan-Template (Pflicht)
+## 3. Plan-Vertrag (Pflicht)
 
 Jeder Plan MUSS dem untenstehenden Plan-Template folgen. Ein templatekonformer Plan **ohne** das
 `pipeline_stages`-Frontmatter fällt zur Laufzeit in den `fallback_agent` der jeweiligen
 `plan-driven`-Stage — die Stage-zu-Task-Zuordnung geht dann verloren.
 
-```markdown
+Pflicht außerdem: zehn Task-Felder in fester Reihenfolge, `**Files:**` **vor**
+`**Interfaces:**` (Parser-Ende des `Files:`-Blocks: nächster Feld-Header) sowie
+die drei Pflichtabschnitte `## Parallelisierungs-Matrix`, `## Phasen- und
+PR-Grenzen` und `## Live-Verifikation`. `—` = „keine", kein Platzhalter.
+
+````markdown
 # <Topic> Implementation Plan
 > Status: geplant | IN PROGRESS | complete
 **Goal:** …    **Architecture:** …    **Tech Stack:** …
@@ -40,19 +45,54 @@ Jeder Plan MUSS dem untenstehenden Plan-Template folgen. Ein templatekonformer P
 pipeline_stages:            # PFLICHT — sonst fällt der Plan in den `fallback_agent`
   implement: 3              # Stage-ID: Schritt-Nummer
 ---
+## Parallelisierungs-Matrix
+```mermaid
+flowchart TD
+  W1["Welle 1 — <n> parallel"] --> W2["Welle 2 — <n> parallel"]
+```
+| Welle | Tasks | parallel_with | conflicts_with | Batch-Größe |
+|---|---|---|---|---|
+| 1 | task-1, task-2 | task-1, task-2 | — | 2 |
+
+## Phasen- und PR-Grenzen
+Eine Phase = ein PR; Phasen parallel nur bei disjunkten Dateilisten.
+| Phase | PR | Tasks | Gate |
+|---|---|---|---|
+| P1 | PR-1 | task-1, task-2 | Tasks `success`, `Verification:` grün beobachtet, offene Befunde: keine |
+
+## Task-Übersicht
+| # | Task | Agent | Phase | Depends on | Parallel with | Conflicts with | Commit |
+|---|---|---|---|---|---|---|---|
+| 1 | <Task> | <role> | P1 | — | task-2 | — | `type: <subject>` |
+
 ### Task <id>: <Titel>
-**Files:** Modify/Create + Test            # Ownership (Barrieren-Input)
-**Interfaces:** Produces/Consumes
+**Agent:** <rolle>
+**Files:**
+- Modify: <pfad> — <zweck>
+- Create: <pfad> — <zweck>
+**Interfaces:** <IC-Referenzen>. **Produces:** … **Consumes:** …
+**Depends on:** <task-ids> | —
+**Parallel with:** <task-ids> | —
+**Conflicts with:** <task-ids> | —
+**Phase:** <P1..Pn>
+**PR:** <PR-n>
+**Review-Findings:** <RVW-id> <fixed|accepted|deferred> → <ziel-task> | —
+**Verification:** <befehl> → <erwartung>
 - [ ] Step 1: Test schreiben (fail)
 - [ ] Step 2: implementieren
 - [ ] Step 3: Test (pass)
-- [ ] Step 4: commit
+- [ ] Step 4: Live-Verifikation ausführen
+- [ ] Step 5: commit
+
+## Live-Verifikation
+- Task notiert nach dem Lauf `verified: <befehl> → <ergebnis>`; „grün angenommen" ≠ Beleg.
 
 ## Self-Review
 - Jeder Task mappt auf genau eine Rolle, jedes Akzeptanzkriterium ist messbar.
-- `Files:`/`Interfaces:` vollständig; keine Dateiüberlappung innerhalb einer Parallel-Gruppe.
-- `pipeline_stages` deckt jede `plan-driven`-Stage der Pipeline ab.
-```
+- Zehn Pflichtfelder vollständig, `Files:` vor `Interfaces:`.
+- Dateiüberlappung in einer `Parallel with`-Gruppe ausgeschlossen; `Conflicts with` gewinnt gegen alle anderen Kanten.
+- Pro Phase genau ein PR + Gate; `pipeline_stages` deckt jede `plan-driven`-Stage ab.
+````
 
 ## 4. Estimate effort (delegate, do not duplicate)
 
@@ -108,10 +148,10 @@ ARTIFACTS: <persisted plan path>
 > `**Spec:**`, `## Global Constraints`, `## File Structure`, `pipeline_stages`-Frontmatter,
 > `Files:`/`Interfaces:` (Consumes/Produces), bite-sized TDD-Steps und Self-Review.
 
-| # | Step | Agent | Depends on | Acceptance criteria |
-|---|---|---|---|---|
-| 1 | <task> | <role> | — | <measurable> |
-| 2 | <task> | <role> | 1 | <measurable> |
+| # | Task | Agent | Phase | Depends on | Parallel with | Conflicts with | Commit |
+|---|---|---|---|---|---|---|---|
+| 1 | <task> | <role> | P1 | — | task-2 | — | `type: <subject>` |
+| 2 | <task> | <role> | P1 | task-1 | — | — | `type: <subject>` |
 
 **Persisted to:** docs/plans/plan-<YYYY-MM-DD>-<topic>.md
 ```
@@ -125,6 +165,9 @@ ARTIFACTS: <persisted plan path>
 - Every acceptance criterion must be measurable/observable — no "works correctly"
 - Reference `effort-estimator` in text only — never delegate via tool call
 - Do not auto-hand-off to the `feature-lifecycle` pipeline — report the plan and let the user/orchestrator decide
+- **Precedence (strictest claim wins):** `conflicts_with` > `depends_on` > `parallel_with` > file disjointness — a contradiction is an error, never resolved silently
+- No parallelism claim without proven file disjointness; a task without `Files:` is not parallelizable
+- Every task carries exactly one `Phase:`/`PR:`, a `Verification:` (`<command> → <expectation>`) and `RVW-…` review findings; an open `deferred` finding blocks the phase gate
 
 **User proxy:** `main_chat`.
 

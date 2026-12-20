@@ -803,6 +803,25 @@ _AUDIT_1594_REBASELINE_KEYS = frozenset({
     "Gemini/.meta-config/generated-file-hashes.json",
 })
 
+#: The #1004 Phase 1 planner plan-contract rebaseline: ``planner.md``
+#: ``1.7.1 -> 1.8.0`` rewrites §3 (ten mandatory task fields, the three
+#: mandatory sections, the extended task overview, the precedence rules), so the
+#: planner render of every provider is re-pinned. Reason:
+#: ``.meta-config/rebaseline-log.jsonl`` entry "#1004 planner plan contract
+#: phase 1: ten mandatory task fields + three mandatory sections in planner.md
+#: 1.8.0 and the writing-plans rule".
+_PLANNER_CONTRACT_1004_REBASELINE_KEYS = frozenset({
+    "Claude/.claude/agents/planner.md",
+    "Codex/.codex/agents/planner.toml",
+    "Continue/.continue/agents/planner.md",
+    "Copilot/.github/agents/planner.agent.md",
+    "Gemini/.gemini/agents/planner.md",
+    "KimiCode/.kimi-code/agents/planner.md",
+    "Mammouth/.mammouth/agents/planner.md",
+    "Opencode/.opencode/agents/planner.md",
+    "ZCode/.zcode/agents/planner.md",
+})
+
 
 def _expected_baseline_delta(expected, current: dict, head: dict) -> tuple:
     """``(added, removed)`` line counts a rebaseline of *expected* keys produces.
@@ -878,6 +897,7 @@ def test_t9_rebaseline_scope():
             | _VERSION_BUMP_REBASELINE_KEYS
             | _SECURITY_1592_REBASELINE_KEYS
             | _AUDIT_1594_REBASELINE_KEYS
+            | _PLANNER_CONTRACT_1004_REBASELINE_KEYS
         )
         expected_keys = {
             key for key in documented

@@ -485,16 +485,38 @@ _PROVIDERS = ALL_PROVIDERS
 #     32,683 -> 32,040 (-643), Gemini 41,325 -> 40,682 (-643), KimiCode 32,696
 #     -> 32,056 (-640), Mammouth 32,693 -> 32,052 (-641), Opencode 33,615 ->
 #     32,974 (-641), ZCode 33,595 -> 32,951 (-644). All inside tolerance.
+# RE-PIN (#1004 Phase 1 planner plan contract, 2026-12-20, planner 1.7.1 ->
+# 1.8.0): measured with `scripts/measure_context_repin.py --profile full`,
+# never extrapolated. The template's §3 rewrite (ten mandatory task fields,
+# three mandatory sections, extended task overview, precedence rules) adds
+# 2,246 B to the rendered planner, which lands in every roster. Only the
+# `EXCEEDS_TOLERANCE` entries are re-pinned; the rest stays inside tolerance on
+# purpose:
+#   * always-loaded + harness-roster re-pinned (Claude, Codex, KimiCode,
+#     Mammouth, ZCode): always-loaded Claude 669,347 -> 674,062 (+4,715), Codex
+#     666,049 -> 670,763 (+4,714), KimiCode 673,299 -> 678,017 (+4,718),
+#     Mammouth 668,486 -> 673,203 (+4,717), ZCode 671,164 -> 675,878 (+4,714);
+#     harness-roster Claude 640,436 -> 645,120 (+4,684), Codex 634,009 ->
+#     638,692 (+4,683), KimiCode 641,243 -> 645,930 (+4,687), Mammouth 636,434
+#     -> 641,120 (+4,686), ZCode 638,213 -> 642,896 (+4,683). Each total is the
+#     planner delta (+2,246) plus the documented #957 roster drift (+2,438)
+#     that stayed inside tolerance until now.
+#   * Opencode inside tolerance, pins unchanged: always-loaded 676,243 ->
+#     678,520 (+2,277), harness-roster 643,269 -> 645,515 (+2,246). Opencode
+#     was re-pinned at delegation-first and therefore carries no inherited
+#     drift.
+#   * rules Claude 26,094 -> 26,369 (+275) and the pre-existing stale entry-file
+#     / rules entries above are unchanged and stay inside tolerance.
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 669347, "entry-file": 2573, "harness-roster": 640436, "orchestrator": 40700, "rules": 26094},
-    "Codex": {"always-loaded": 666049, "entry-file": 32683, "harness-roster": 634009, "orchestrator": 40242},
+    "Claude": {"always-loaded": 674062, "entry-file": 2573, "harness-roster": 645120, "orchestrator": 40700, "rules": 26094},
+    "Codex": {"always-loaded": 670763, "entry-file": 32683, "harness-roster": 638692, "orchestrator": 40242},
     "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 46349, "rules": 29955},
     "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 46218, "rules": 29674},
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 48110},
-    "KimiCode": {"always-loaded": 673299, "entry-file": 32696, "harness-roster": 641243, "orchestrator": 40863},
-    "Mammouth": {"always-loaded": 668486, "entry-file": 32693, "harness-roster": 636434, "orchestrator": 39251},
+    "KimiCode": {"always-loaded": 678017, "entry-file": 32696, "harness-roster": 645930, "orchestrator": 40863},
+    "Mammouth": {"always-loaded": 673203, "entry-file": 32693, "harness-roster": 641120, "orchestrator": 39251},
     "Opencode": {"always-loaded": 676243, "entry-file": 33615, "harness-roster": 643269, "orchestrator": 44390},
-    "ZCode": {"always-loaded": 671164, "entry-file": 33595, "harness-roster": 638213, "orchestrator": 39498},
+    "ZCode": {"always-loaded": 675878, "entry-file": 33595, "harness-roster": 642896, "orchestrator": 39498},
 }
 
 
@@ -878,16 +900,29 @@ def test_ac07_missing_ceiling_is_a_violation():
 #     -> 4,500, Mammouth 4,475 -> 4,498, Opencode 5,393 -> 5,416, ZCode 5,380
 #     -> 5,403); Gemini/always-loaded matches its entry-file (+23). All inside
 #     tolerance.
+# RE-PIN (#1004 Phase 1 planner plan contract, same cause as the `full` re-pin
+# above): measured with `scripts/measure_context_repin.py --profile compact`,
+# never extrapolated. The same `EXCEEDS_TOLERANCE` set is re-pinned (the
+# planner growth plus the documented inherited #957 roster drift):
+# always-loaded Claude 666,919 -> 671,634 (+4,715), Codex 636,022 -> 640,705
+# (+4,683), KimiCode 643,326 -> 648,013 (+4,687), Mammouth 638,556 -> 643,242
+# (+4,686), ZCode 641,195 -> 645,878 (+4,683); harness-roster Claude 638,058 ->
+# 642,742 (+4,684), Codex 631,532 -> 636,215 (+4,683), KimiCode 638,826 ->
+# 643,513 (+4,687), Mammouth 634,058 -> 638,744 (+4,686), ZCode 635,792 ->
+# 640,475 (+4,683). Opencode stays inside tolerance (always-loaded 646,337 ->
+# 648,583, harness-roster 640,921 -> 643,167, +2,246 each); the compact
+# entry-file +23 deltas and rules Claude 26,094 -> 26,369 stay inside
+# tolerance.
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 666919, "entry-file": 2523, "harness-roster": 638058, "orchestrator": 38310, "rules": 26094},
-    "Codex": {"always-loaded": 636022, "entry-file": 4467, "harness-roster": 631532, "orchestrator": 37753},
+    "Claude": {"always-loaded": 671634, "entry-file": 2523, "harness-roster": 642742, "orchestrator": 38310, "rules": 26094},
+    "Codex": {"always-loaded": 640705, "entry-file": 4467, "harness-roster": 636215, "orchestrator": 37753},
     "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 39946, "rules": 29955},
     "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 39813, "rules": 29674},
     "Gemini": {"always-loaded": 12008, "entry-file": 12008, "orchestrator": 41435},
-    "KimiCode": {"always-loaded": 643326, "entry-file": 4477, "harness-roster": 638826, "orchestrator": 38434},
-    "Mammouth": {"always-loaded": 638556, "entry-file": 4475, "harness-roster": 634058, "orchestrator": 36863},
+    "KimiCode": {"always-loaded": 648013, "entry-file": 4477, "harness-roster": 643513, "orchestrator": 38434},
+    "Mammouth": {"always-loaded": 643242, "entry-file": 4475, "harness-roster": 638744, "orchestrator": 36863},
     "Opencode": {"always-loaded": 646337, "entry-file": 5393, "harness-roster": 640921, "orchestrator": 42030},
-    "ZCode": {"always-loaded": 641195, "entry-file": 5380, "harness-roster": 635792, "orchestrator": 37065},
+    "ZCode": {"always-loaded": 645878, "entry-file": 5380, "harness-roster": 640475, "orchestrator": 37065},
 }
 
 COMPACT_BUDGET_CEILINGS: Dict[str, Dict[str, int]] = {
