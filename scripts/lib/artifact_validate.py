@@ -29,6 +29,7 @@ from .doctor_formats import TomlUnsupported, toml_loads_and_error
 from .consistency.report import Finding, Severity
 from .frontmatter import split_frontmatter
 from .io import strip_jsonc_comments, yaml_safe_load
+from .path_guard import resolve_contained
 
 try:
     import yaml as _yaml
@@ -558,6 +559,11 @@ def validate_mcp_document(mcp_config: dict | None, root: Path) -> list[Finding]:
     Conservative and fail-soft: a missing/empty ``mcp-config``, a missing
     ``committed-file``, an absent or unreadable file, or an undeclared format
     yields no findings. Malformed input never raises.
+
+    Strict containment (security decision 1): the declared ``committed-file``
+    must stay inside *root*. An absolute path, a ``..`` segment or a symlink
+    escape becomes an ERROR finding and is **never read** — configured data
+    must not turn the validation gate into an arbitrary-file reader.
     """
     if not isinstance(mcp_config, dict):
         return []
@@ -566,7 +572,14 @@ def validate_mcp_document(mcp_config: dict | None, root: Path) -> list[Finding]:
     if not committed or not isinstance(fmt, str):
         return []
 
-    path = root / str(committed)
+    declared = str(committed)
+    path, error = resolve_contained(root, declared)
+    if path is None:
+        return [_finding(
+            declared,
+            f"mcp-config committed-file {declared!r} {error}; refusing to read it",
+            "Declare a path relative to the project root (repo-root containment).",
+        )]
     if not path.is_file():
         return []
     try:
@@ -575,8 +588,8 @@ def validate_mcp_document(mcp_config: dict | None, root: Path) -> list[Finding]:
         return []
     try:
         rel = str(path.relative_to(root)).replace("\\", "/")
-    except ValueError:
-        rel = str(path)
+    except ValueError:  # pragma: no cover - resolve_contained already confined it
+        rel = declared
 
     if fmt in _MCP_JSON_FORMATS:
         return validate_json_document(text, fmt, rel)

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import getpass
 import os
+import re
 import shlex
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -213,14 +214,34 @@ def resolve_tmp_paths(project_root: Path, config: Optional[dict]) -> TmpPaths:
     return replace(paths, pytest_basetemp=resolve_pytest_basetemp(root, paths))
 
 
+_USER_SEGMENT_MAX = 32
+#: Anything outside this set is replaced — ``/``, ``\``, ``:``, spaces, control
+#: characters and ``..`` must never survive into a filesystem path segment.
+_USER_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _safe_user_segment(value: str) -> str:
+    """Reduce *value* to one path-safe user segment (never ``..`` or a separator).
+
+    ``USER`` is environment input: ``USER=../../etc`` must not become a path
+    component of the pytest basetemp. Everything unsafe collapses to ``_``,
+    dot-only results fall back to ``"user"``.
+    """
+    text = _USER_UNSAFE_RE.sub("_", value.strip())
+    text = text.replace("..", "_").strip("._-")
+    if len(text) > _USER_SEGMENT_MAX:
+        text = text[:_USER_SEGMENT_MAX].strip("._-")
+    return text or "user"
+
+
 def _current_user() -> str:
-    """Return ``USER``/``USERNAME`` with a ``getpass`` fallback (IC-04)."""
+    """Return a sanitized ``USER``/``USERNAME`` with a ``getpass`` fallback (IC-04)."""
     for key in ("USER", "USERNAME"):
         value = os.environ.get(key, "").strip()
         if value:
-            return value
+            return _safe_user_segment(value)
     try:
-        return getpass.getuser().strip() or "user"
+        return _safe_user_segment(getpass.getuser().strip())
     except Exception:  # noqa: BLE001 - getpass raises without a passwd entry
         return "user"
 

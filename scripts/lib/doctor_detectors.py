@@ -43,6 +43,7 @@ from .doctor_predicates import (
 from .doctor_registry import COMMAND_ALLOWLIST, FORBIDDEN_ARGV
 from .frontmatter import parse_frontmatter_text, split_frontmatter
 from .io import yaml_safe_load
+from .path_guard import contained_path, is_inside, lexical_error, real_root
 from .repo_containment import TmpSinkError
 from .tmp_paths import resolve_tmp_paths
 
@@ -89,11 +90,32 @@ class DetectorSkipped(Exception):
 
 # ------------------------------------------------------------------- targets
 
-def _rel(path: Path, root: Path) -> str:
+def _relative_under(path: Path, root: Path) -> Optional[str]:
+    """Posix path of *path* below *root*, or ``None`` when it is not below it.
+
+    Both sides are made absolute first, so a relative *root* compares equal to
+    the absolute paths the enumeration helpers return. Resolution is lexical:
+    an in-root symlink keeps its own name in reports.
+    """
     try:
-        return path.relative_to(root).as_posix()
+        return Path(os.path.abspath(os.fspath(path))).relative_to(
+            Path(os.path.abspath(os.fspath(root)))
+        ).as_posix()
     except ValueError:
-        return str(path)
+        return None
+
+
+def _rel(path: Path, root: Path) -> str:
+    """Project-relative posix path of *path*; the raw path when it is outside.
+
+    A resolved target is reported below a symlinked or relative root as well,
+    so findings never carry an absolute path for an in-root file.
+    """
+    return (
+        _relative_under(path, root)
+        or _relative_under(path, real_root(root))
+        or str(path).replace(os.sep, "/")
+    )
 
 
 def is_dotfile(path: Path) -> bool:
@@ -110,21 +132,57 @@ def is_dotfile(path: Path) -> bool:
     return path.name.startswith(".")
 
 
-def _files_in(directory: Path, suffix: Optional[str] = None) -> list:
+def _files_in(directory: Path, suffix: Optional[str] = None,
+              root: Optional[Path] = None) -> list:
+    """Files below *directory*; with *root* every hit must stay inside it.
+
+    A registry value or a symlink can point a detector target outside the
+    project. Passing *root* filters such hits out, so a detector never reads
+    (or reports on) a file beyond the repository (security decision 1). The
+    comparison is symlink-resolved on both sides: an in-root link is a valid
+    target, a link leaving the root is not.
+    """
     if not directory.is_dir():
         return []
     return [p for p in sorted(directory.rglob("*"))
             if p.is_file() and not is_dotfile(p)
-            and (suffix is None or p.name.endswith(suffix))]
+            and (suffix is None or p.name.endswith(suffix))
+            and (root is None or is_inside(root, p))]
+
+
+def _contained(full: Path, root: Path) -> Optional[Path]:
+    """*full* when it stays inside *root*, else ``None`` (never read on ``None``)."""
+    rel = _relative_under(full, root)
+    if rel is None:
+        return None  # absolute, drive-letter or ``..`` declaration
+    return contained_path(root, rel)
+
+
+def _target_root(env: Env) -> Path:
+    """Canonical project root of one detector run (see ``path_guard.real_root``).
+
+    Canonicalizing once keeps every target, report path and containment check
+    on the same form — a relative or symlinked project root otherwise yields
+    zero targets or non-project-relative report paths.
+    """
+    return real_root(env.project_root)
 
 
 def target_files(tgt: dict, env: Env) -> list:
-    """Existing artifact files of an entry target (sorted, project-relative base)."""
-    root = env.project_root
+    """Existing artifact files of an entry target (sorted, project-relative base).
+
+    Every resolved target is confined to the project root; an uncontained
+    declaration yields no files instead of an external read.
+    """
+    root = _target_root(env)
     path = render(tgt.get("path"), env.bindings)
     if path:
-        full = root / path
-        return [full] if full.is_file() else _files_in(full)
+        if lexical_error(path) is not None:
+            return []
+        full = _contained(root / path, root)
+        if full is None:
+            return []
+        return [full] if full.is_file() else _files_in(full, root=root)
     art = tgt["artifact"]
     if art == "project_config":
         full = root / PROJECT_CONFIG_REL
@@ -138,7 +196,9 @@ def target_files(tgt: dict, env: Env) -> list:
         rel = get_path(env.caps, art, None)
     if not isinstance(rel, str) or not rel:
         return []
-    full = root / rel
+    full = _contained(root / rel, root)
+    if full is None:
+        return []
     if art == "context_file":
         return [full] if full.is_file() else []
     if art in _DIR_ARTIFACTS:
@@ -147,8 +207,8 @@ def target_files(tgt: dict, env: Env) -> list:
         if art == "agents_dir" and role:
             one = full / (role + ext)
             return [one] if one.is_file() else []
-        return _files_in(full, ext if art == "agents_dir" else None)
-    return [full] if full.is_file() else _files_in(full)
+        return _files_in(full, ext if art == "agents_dir" else None, root=root)
+    return [full] if full.is_file() else _files_in(full, root=root)
 
 
 def _read(path: Path) -> Optional[str]:
@@ -159,11 +219,21 @@ def _read(path: Path) -> Optional[str]:
 
 
 def _explicit_files(det: dict, env: Env) -> Optional[list]:
-    """Files named by ``path`` / ``path_template`` of a detector, else ``None``."""
+    """Files named by ``path`` / ``path_template`` of a detector, else ``None``.
+
+    The rendered path is confined to the project root; an uncontained value
+    yields an empty list rather than an external read.
+    """
     rel = det.get("path") or det.get("path_template")
     if not rel:
         return None
-    full = env.project_root / render(rel, env.bindings)
+    declared = render(rel, env.bindings)
+    if lexical_error(declared) is not None:
+        return []
+    root = _target_root(env)
+    full = _contained(root / declared, root)
+    if full is None:
+        return []
     return [full] if full.is_file() else []
 
 
@@ -209,13 +279,19 @@ def detect_file_size(det: dict, env: Env, tgt: dict) -> list:
 def _regex_source(det: dict, env: Env) -> str:
     if "pattern" in det:
         return det["pattern"]
-    value = get_path(env.config, det["pattern_from_config"], None)
+    source = det["pattern_from_config"]
+    value = get_path(env.config, source, None)
     if not is_present(value):
         value = det.get("default")
     if not is_present(value):
-        raise DetectorSkipped(det["pattern_from_config"])
+        raise DetectorSkipped(source)
     lines = [ln.strip() for ln in str(value).splitlines() if ln.strip()]
     text = next((ln for ln in lines if len(ln) >= 20), lines[0] if lines else "")
+    if not text:
+        # Whitespace-only config value: an empty body would compile to a regex
+        # that matches everything, turning the detector into an always-hit.
+        # Treat it exactly like a missing value instead.
+        raise DetectorSkipped(source)
     body = re.escape(text)
     if det.get("optional_suffix"):
         body += "(?:" + re.escape(det["optional_suffix"]) + ")?"
@@ -264,24 +340,43 @@ def detect_regex(det: dict, env: Env, tgt: dict) -> list:
 # -------------------------------------------------------------- path-exists
 
 def _glob_matches(det: dict, env: Env, tgt: dict) -> list:
-    """Files of the glob; a glob without ``/`` is relative to the target directory."""
+    """Files of the glob; a glob without ``/`` is relative to the target directory.
+
+    Matches are confined to the project root: an escaping pattern (``..``,
+    absolute) or a symlinked match outside the root is dropped, so the doctor
+    never inspects or reports files beyond the repository. The filter compares
+    symlink-resolved paths, so a relative or symlinked project root still
+    produces its in-root matches.
+    """
     pattern = render(det["glob"], env.bindings)
-    base = env.project_root
+    base = _target_root(env)
     if "/" not in pattern:
         art_dir = get_path(env.caps, tgt["artifact"], None)
         if isinstance(art_dir, str) and art_dir:
-            base = env.project_root / art_dir
+            base = base / art_dir
     skip = det.get("exclude_glob")
     return [p for p in sorted(base.glob(pattern))
             if p.is_file() and not is_dotfile(p)
-            and not (skip and fnmatch.fnmatch(p.name, skip))]
+            and not (skip and fnmatch.fnmatch(p.name, skip))
+            and is_inside(env.project_root, p)]
 
 
 def detect_path_exists(det: dict, env: Env, tgt: dict) -> list:
     want_present = det["expect"] == "present"
     if "glob" not in det:
-        full = env.project_root / render(det.get("path") or det["path_template"], env.bindings)
+        declared = render(det.get("path") or det["path_template"], env.bindings)
+        root = _target_root(env)
+        full = _contained(root / declared, root) if lexical_error(declared) is None else None
+        if full is None:
+            # Declared but uncontained: report the declaration itself, never
+            # treat the external target as present or absent.
+            return [Hit(declared)]
         return [Hit(_rel(full, env.project_root))] if full.exists() == want_present else []
+    pattern = render(det["glob"], env.bindings)
+    if lexical_error(pattern) is not None:
+        # The glob itself is declared but uncontained: report the declaration,
+        # never enumerate targets outside the repository.
+        return [Hit(pattern)]
     matches = _glob_matches(det, env, tgt)
     if "require_suffix_key" in det:
         suffix = get_path(env.caps, det["require_suffix_key"], None)

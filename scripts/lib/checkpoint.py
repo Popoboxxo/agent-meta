@@ -30,6 +30,7 @@ from .plan_identity import make_task_ref
 from .progress_paths import (
     DEFAULT_CHECKPOINT_DIR,
     DEFAULT_PROGRESS_DIR,
+    progress_dir_use_error,
     resolve_progress_paths,
 )
 from .providers import (
@@ -247,6 +248,15 @@ def _progress_lock(progress_path: Path):
         yield
 
 
+class CheckpointPathError(OSError):
+    """A managed checkpoint/progress directory is unsafe to touch.
+
+    Raised fail-closed by :meth:`CheckpointStore._guard_dir`: the directory
+    does not lie below the project root, or a component was swapped for a
+    symlink/junction after resolution. Nothing was read or written.
+    """
+
+
 class Checkpoint:
     """Single checkpoint entry."""
 
@@ -404,7 +414,25 @@ class CheckpointStore:
             orchestrator_id=orchestrator_id,
         )
 
+    def _guard_dir(self, directory: Path, label: str) -> Path:
+        """Fail-closed use-time containment check for one managed directory.
+
+        Resolution validates a configured value once, and the framework
+        default is not validated at all, so a directory can still be swapped
+        for a symlink afterwards (TOCTOU). Every read and write re-checks the
+        directory immediately before touching it and refuses on any finding:
+        no write and no read happens through an unsafe path.
+        """
+        error = progress_dir_use_error(directory, self.project_root)
+        if error is not None:
+            raise CheckpointPathError(
+                f"refusing to use {label} {directory}: {error} "
+                "(repo-root containment)"
+            )
+        return directory
+
     def _ensure_dir(self) -> None:
+        self._guard_dir(self.checkpoint_dir, "checkpoint directory")
         self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     def _session_file(self, session_id: str) -> Path:
@@ -416,7 +444,9 @@ class CheckpointStore:
         file outside it. P3 (AC-10): the id is composed through
         ``topology.compose_instance_session_id`` first — ``None`` instance id
         is the unchanged base (byte-identical N=1), otherwise ``<base>__<id>``.
+        The directory itself is re-checked at use time (TOCTOU, #1593).
         """
+        self._guard_dir(self.checkpoint_dir, "checkpoint directory")
         composed = compose_instance_session_id(session_id, self.orchestrator_id)
         validate_session_id(composed)
         path = (self.checkpoint_dir / f"{composed}.json").resolve()
@@ -437,6 +467,7 @@ class CheckpointStore:
         the id validation alone cannot catch. The path is returned unresolved
         so callers compose it exactly as before.
         """
+        self._guard_dir(self.checkpoint_dir, "checkpoint directory")
         composed = compose_instance_session_id(session_id, self.orchestrator_id)
         validate_session_id(composed)
         path = self.checkpoint_dir / composed
@@ -521,6 +552,9 @@ class CheckpointStore:
         glancing at the repo, not for resume logic.
         """
         self._ensure_dir()
+        # The Tier-B lockfile lives in the progress directory: guard it before
+        # the first write of this call touches it (TOCTOU, #1593).
+        self._guard_dir(self.progress_dir, "progress directory")
         path = self._session_file(session_id)
         lock_path = self.progress_dir / f".{path.name}.lock"
 
@@ -559,6 +593,7 @@ class CheckpointStore:
         Provider-neutral path (live-progress-channel design, 2026-09-10) --
         was hardcoded to the Claude-specific .claude/progress/ before.
         """
+        self._guard_dir(self.progress_dir, "progress directory")
         if self.orchestrator_id is None:
             progress_path = self.progress_dir / "current.md"
         else:

@@ -27,7 +27,7 @@ from typing import Iterable, List, Optional, Tuple
 
 from lib.io import write_atomic
 from lib.plan_identity import make_task_ref
-from lib.progress_paths import resolve_progress_paths
+from lib.progress_paths import progress_dir_use_error, resolve_progress_paths
 
 _logger = logging.getLogger(__name__)
 
@@ -592,6 +592,12 @@ def merge_progress(
         if progress_root is not None
         else progress_dir(project_root, config)
     )
+    # Use-time guard (TOCTOU): a directory swapped for a symlink after
+    # resolution must never receive a write. Re-checked here, fail closed.
+    unsafe = progress_dir_use_error(root, Path(project_root))
+    if unsafe is not None:
+        _warn(log, "progress: unsafe progress dir")
+        return 0
     path = scope_file(project_root, resolved, progress_root=root)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -663,6 +669,11 @@ def read_progress(
         if progress_root is not None
         else progress_dir(project_root, config)
     )
+    # Reading through a swapped-in symlinked directory would leak files from
+    # outside the checkout: fail closed instead (TOCTOU, use-time guard).
+    if progress_dir_use_error(root, Path(project_root)) is not None:
+        _warn(_logger, "progress: unsafe progress dir")
+        return []
     if scope_id:
         paths = [
             scope_file(
