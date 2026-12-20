@@ -784,6 +784,30 @@
 - **Optional `cwd` for stdio MCP servers (#814).** A catalog `connection.cwd` is now emitted for the formats whose stdio schema carries the new `cwd-capable` trait (`opencode-json`/`-v2`, `claude-settings`, `kimi-json`, `zcode-json`); every other format drops the key instead of risking a strict-schema rejection of the whole server entry. `--validate` gains three WARNINGs that make the silent-drop holes visible: a dropped `connection.cwd` naming server and format(s), an unsupported `connection` key, and an entry whose host config is written by an external tool (`config-generated-by`, e.g. `projectatlas init`).
 
 ### Fixed
+- **Provider names in deactivate/activate requests are validated strictly (audit finding
+  S27).** `scripts/lib/providers.py` gains `UnknownProviderName` and
+  `validate_provider_names` (re-exported by `lib.deactivation`): every requested name must
+  be an exact, case-sensitive key of the registry the caller supplies — the deactivate and
+  activate paths pass `load_providers_config`, i.e. the `providers` section of
+  `config/ai-providers.yaml`, whose key set `tests/test_provider_three_file_invariant.py`
+  keeps equal to `config/provider-capabilities.yaml`. `all` (any case) or an empty list
+  selects every registered provider, and non-strings, empty names, surrounding whitespace
+  and anything containing `/`, `\` or `..` are rejected lexically; a bare string instead of
+  a list raises `TypeError` rather than being walked character by character. Validation runs
+  before the first backup, removal, restore or `project.yaml` write. Previously
+  `deactivate_providers(["Gemini", "nope"])` removed Gemini and dropped `nope` (partial
+  run), a request with only unknown names rewrote `provider-deactivation` to
+  `enabled: false`, and `activate_providers` filtered unknown names out silently.
+  The admin routes (`POST /api/provider-deactivation/{deactivate,activate}`) now answer
+  HTTP 400 with the registered-provider list instead of a 200 with an empty result, and a
+  `providers` field that is not a JSON array (`{"providers": "Claude"}`, `{"providers": 5}`)
+  is rejected the same way — it used to be coerced to `[]`, which means "all providers", so
+  a malformed body deactivated every provider with HTTP 200. An absent field or `[]` keeps
+  that documented "all" contract. The CLI exits 2 with a one-line message
+  (`docs/api/cli-reference.md` updated).
+  `_NullDeactivationLog` also implements `note`, without which both admin routes raised
+  `AttributeError` (HTTP 500) on every request that reached the backup/restore path.
+  Tests: `tests/test_provider_name_validation_s27.py`.
 - **OpenCode v2 runtime gate defaults unclassified actions to allow.** `classify()` in
   `templates/plugins/runtime-gate.opencode-v2-plugin.js.tmpl` now returns `allow` for any
   well-formed event not classified as `edit`/`shell` (deny) or `subagent` (allow); the

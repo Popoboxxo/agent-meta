@@ -939,6 +939,121 @@ def registered_provider_names(agent_meta_root: Path) -> list[str]:
     return sorted(names)
 
 
+#: The one keyword accepted instead of a provider name ("deactivate everything").
+#: Matched case-insensitively; every other token is an exact registry key.
+ALL_PROVIDERS_KEYWORD = "all"
+
+
+class UnknownProviderName(ValueError):
+    """A requested provider name is not in the provider registry.
+
+    Strict validation, no silent fallback (audit finding S27). The deactivate and
+    activate entry points used to *drop* unknown names: ``--deactivate-providers
+    opencode`` (wrong case) printed ``{}`` and then rewrote
+    ``provider-deactivation`` to ``enabled: false``, while ``activate_providers``
+    answered with an empty result dict. Provider names also reach a filesystem
+    path (``provider_config[<name>]["agents_dir"]``), so they are a traversal
+    surface (``../Claude``).
+
+    Subclasses ``ValueError`` for parity with :func:`resolve_providers`
+    (issue #732) and so ``admin-server`` can map it to HTTP 400 — the message
+    only echoes the client's own input, never a resolved path.
+    """
+
+
+def _provider_name_problem(name: object) -> str | None:
+    """Return why ``name`` cannot be a provider name, or ``None`` if it can.
+
+    Purely lexical: registry membership is checked by the caller, so this stays
+    reusable and never touches the filesystem.
+    """
+    if not isinstance(name, str):
+        return f"expected a string, got {type(name).__name__}"
+    if not name:
+        return "name is empty"
+    if name.strip() != name:
+        return "leading/trailing whitespace is not allowed"
+    if name in (".", "..") or "/" in name or "\\" in name or ".." in name:
+        return "path separators and '..' are not allowed"
+    return None
+
+
+def validate_provider_names(
+    providers: list | tuple | None,
+    provider_config: dict,
+) -> list[str]:
+    """Resolve a requested provider list strictly against the registry.
+
+    Validation policy (S27):
+
+    * ``None``/``[]`` -> every registered provider (the documented "all" default
+      of ``--deactivate-providers``/``--activate-providers`` and of both admin
+      routes; an empty *list* is a valid request, an empty *name* is not).
+    * ``"all"`` in any case -> every registered provider.
+    * Every other token must be an exact, case-sensitive registry key
+      (``Claude``, not ``claude``/``CLAUDE``). The registry is the *caller's*
+      ``provider_config``: the deactivate/activate paths pass
+      ``load_providers_config``, i.e. the ``providers`` section of
+      ``config/ai-providers.yaml`` (``tests/test_provider_three_file_invariant.py``
+      keeps its key set equal to ``config/provider-capabilities.yaml``). A newly
+      registered provider is picked up automatically, nothing is hard-wired here.
+    * Non-strings, empty names, surrounding whitespace and anything containing
+      ``/``, ``\\`` or ``..`` are rejected lexically before the registry lookup.
+
+    Args:
+        providers: Requested names (list/tuple), or ``None`` for "all". A bare
+            string or any other non-sequence is an API misuse, not a name list.
+        provider_config: The registry to validate against (its keys are the
+            accepted names).
+
+    Returns:
+        The accepted names in request order, or every registry key for "all".
+
+    Raises:
+        TypeError: ``providers`` is neither ``None`` nor a list/tuple.
+        UnknownProviderName: on the first invalid or unknown name. Nothing is
+            written by this function, so callers can validate before touching
+            the filesystem or ``project.yaml``.
+    """
+    if providers is not None and not isinstance(providers, (list, tuple)):
+        # Guard before iteration: a bare string would otherwise be walked
+        # character by character and rejected as "provider 'C'".
+        raise TypeError(
+            "providers must be a list of provider names or None, "
+            f"got {type(providers).__name__}"
+        )
+
+    registered = list(provider_config.keys())
+
+    def _reject(value: object, problem: str) -> UnknownProviderName:
+        return UnknownProviderName(
+            f"invalid provider {value!r}: {problem}. "
+            f"Registered providers: {', '.join(registered) or '(none)'} "
+            f"(exact, case-sensitive names; {ALL_PROVIDERS_KEYWORD!r} selects all)."
+        )
+
+    if not providers:
+        return registered
+
+    # Single pass: every token is validated as it is visited and "all" is only
+    # expanded *after* the loop, so ``["all", "nope"]`` raises instead of
+    # silently honouring "all" and dropping the typo.
+    select_all = False
+    targets: list[str] = []
+    for raw in providers:
+        problem = _provider_name_problem(raw)
+        if problem is not None:
+            raise _reject(raw, problem)
+        if raw.lower() == ALL_PROVIDERS_KEYWORD:
+            select_all = True
+            continue
+        if raw not in provider_config:
+            raise _reject(raw, "not a registered provider")
+        if raw not in targets:
+            targets.append(raw)
+    return registered if select_all else targets
+
+
 def build_provider_routing(providers: list, provider_config: dict) -> str:
     """Routing banner ``> **AI ROUTING:** A, B -> AGENTS.md | C -> C.md`` of *providers*.
 

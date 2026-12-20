@@ -417,6 +417,18 @@ Exit codes:
 | `--activate-providers [PROVIDER ...]` | Restores the specified providers from backup zips. |
 | `--deactivation-status` | Displays the current deactivation status of all providers. |
 
+Provider names are validated strictly (audit finding S27): every argument must be an
+exact, case-sensitive key of the provider registry the CLI loads, the `providers` section
+of `config/ai-providers.yaml` (its key set is kept equal to
+`config/provider-capabilities.yaml` by the three-file invariant test). `all` (any case) or
+no argument selects every registered provider; an unknown name, a wrong-case name
+(`opencode` for `Opencode`), an empty string or anything containing `/`, `\` or `..` is
+rejected with exit code 2 before any backup, removal, restore or `project.yaml` write — no
+partial run, no silent fallback. The matching admin routes
+(`POST /api/provider-deactivation/{deactivate,activate}`) answer HTTP 400 with the same
+message, and reject a `providers` field that is not a JSON array the same way instead of
+treating it as "all".
+
 ## Backup & Restore
 
 | Flag | Description |

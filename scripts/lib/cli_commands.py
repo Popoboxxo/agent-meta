@@ -48,10 +48,10 @@ from lib.config_audit import apply_audit, audit_config, format_report
 from lib.managed_block import MANAGED_BEGIN, MANAGED_END  # noqa: F401  (re-export)
 from lib.context import only_variables
 from lib.deactivation import (
+    UnknownProviderName,
     activate_providers,
     deactivate_providers,
     get_deactivation_status,
-    resolve_deactivation_targets,
     update_deactivation_config,
 )
 from lib.dod import resolve_dod
@@ -1706,11 +1706,21 @@ def _handle_deactivate_providers(ctx: _SyncContext) -> None:
     mode = "deactivate-providers"
     provider_config = load_providers_config(agent_meta_root, config)
     targets = args.deactivate_providers if args.deactivate_providers else ["all"]
-    results = deactivate_providers(
-        project_root, targets, provider_config, config, log, args.dry_run
-    )
-    # Update project.yaml so resolve_providers() reflects the change.
-    deactivated_list = resolve_deactivation_targets(targets, provider_config)
+    try:
+        results = deactivate_providers(
+            project_root, targets, provider_config, config, log, args.dry_run
+        )
+        # Update project.yaml so resolve_providers() reflects the change. The
+        # result keys are exactly the validated targets (deactivate_providers
+        # validates before its loop and records every target), so re-running
+        # the resolver would only repeat the validation pass.
+        deactivated_list = list(results)
+    except UnknownProviderName as exc:
+        # S27: reject before any backup, removal or config write. A wrong-case
+        # or misspelled name used to be dropped, which then wrote
+        # `provider-deactivation: {enabled: false}` — a typo looked like success.
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
     update_deactivation_config(config_path, provider_config, deactivated_list,
                                 log, dry_run=args.dry_run)
     # Full regeneration so every active provider's artifact set converges to a
@@ -1733,16 +1743,24 @@ def _handle_activate_providers(ctx: _SyncContext) -> None:
     mode = "activate-providers"
     provider_config = load_providers_config(agent_meta_root, config)
     targets = args.activate_providers if args.activate_providers else []
-    results = activate_providers(
-        project_root, targets, provider_config, config, log, args.dry_run
-    )
-    # Update project.yaml: remove activated providers from deactivation list.
-    dc = config.get("provider-deactivation", {})
-    current = set(dc.get("providers", []) if isinstance(dc.get("providers"), list) else [])
-    if not targets:
-        remaining = []  # activate all → clear deactivation
-    else:
-        remaining = sorted(current - set(resolve_deactivation_targets(targets, provider_config)))
+    try:
+        results = activate_providers(
+            project_root, targets, provider_config, config, log, args.dry_run
+        )
+        # Update project.yaml: remove activated providers from deactivation list.
+        dc = config.get("provider-deactivation", {})
+        current = set(dc.get("providers", []) if isinstance(dc.get("providers"), list) else [])
+        if not targets:
+            remaining = []  # activate all → clear deactivation
+        else:
+            # Same reasoning as in _handle_deactivate_providers: the result keys
+            # are the validated targets, one entry per requested provider.
+            remaining = sorted(current - set(results))
+    except UnknownProviderName as exc:
+        # S27: reject before any restore or config write (see
+        # _handle_deactivate_providers).
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
     update_deactivation_config(config_path, provider_config, remaining,
                                 log, dry_run=args.dry_run, replace=True)
     # Full regeneration after the restore so generated artifacts cannot

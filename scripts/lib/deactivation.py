@@ -21,6 +21,11 @@ from .backup import backup_provider_dir as _backup_single
 from .backup import restore_provider_dir as _restore_single
 from .io import _write_yaml, safe_delete_path
 from .log import SyncLog
+from .providers import (  # noqa: F401 - re-exported for callers
+    ALL_PROVIDERS_KEYWORD,
+    UnknownProviderName,
+    validate_provider_names,
+)
 
 DEFAULT_BACKUP_DIR = ".backup/provider-deactivation"
 
@@ -154,10 +159,14 @@ def resolve_deactivation_targets(
     providers: list[str],
     provider_config: dict,
 ) -> list[str]:
-    """Resolve provider names: ["all"] or empty → all configured providers."""
-    if not providers or "all" in [p.lower() for p in providers]:
-        return list(provider_config.keys())
-    return [p for p in providers if p in provider_config]
+    """Resolve provider names: "all" or empty → all configured providers.
+
+    Strict since S27: an unknown or malformed name raises
+    :class:`UnknownProviderName` instead of being dropped. Valid input returns
+    exactly the same list as before, so callers that pass registry names are
+    unaffected.
+    """
+    return validate_provider_names(providers, provider_config)
 
 
 def update_deactivation_config(
@@ -316,6 +325,11 @@ def deactivate_providers(
 
     Returns:
         A dict with status per provider.
+
+    Raises:
+        UnknownProviderName: before the first backup or removal when any
+            requested name is unknown/malformed (S27: no partial write for a
+            typo in the list).
     """
     targets = resolve_deactivation_targets(providers, provider_config)
 
@@ -360,11 +374,14 @@ def activate_providers(
 
     Returns:
         A dict with status per provider.
+
+    Raises:
+        UnknownProviderName: before the first restore when any requested name is
+            unknown/malformed. Unknown names used to be filtered out silently,
+            so ``["Claude", "nope"]`` restored Claude and reported nothing
+            about ``nope`` (S27).
     """
-    if not providers:
-        targets = list(provider_config.keys())
-    else:
-        targets = [p for p in providers if p in provider_config]
+    targets = validate_provider_names(providers, provider_config)
 
     dc = _get_deactivation_config(config)
     backup_dir_name = dc.get("backup-dir", DEFAULT_BACKUP_DIR)

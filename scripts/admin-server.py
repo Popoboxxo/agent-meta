@@ -2368,11 +2368,12 @@ def _utc_now_iso() -> str:
 
 
 class _UnknownProviderError(ValueError):
-    """Unknown ``?provider=`` filter — mapped to ``400`` (IC-3).
+    """Unknown provider name — mapped to ``400`` (IC-3).
 
-    A dedicated type keeps the route's 400 mapping drift-proof: no string
-    matching on the message, and an unrelated ``ValueError`` can never be
-    masked as a client error.
+    Raised for an unknown ``?provider=`` filter and for an unknown/malformed
+    provider name in a deactivate/activate request (finding S27). A dedicated
+    type keeps the 400 mapping drift-proof: no string matching on the message,
+    and an unrelated ``ValueError`` can never be masked as a client error.
     """
 
 
@@ -2383,6 +2384,25 @@ class _ProjectConfigMissingError(RuntimeError):
     stable ``project_config_missing`` code instead of a ``200`` body carrying
     ``{"error": ...}`` (issue #1593 U-review finding s11).
     """
+
+
+def _provider_selection(body: dict) -> list:
+    """Return the request's ``providers`` array, or raise for a non-array (S27).
+
+    An absent key or ``[]`` keeps the documented "all registered providers"
+    contract of both admin routes. Anything else that is not a JSON array is a
+    malformed request, never an implicit "all": coercing it to ``[]`` used to
+    deactivate/activate *every* provider and answer HTTP 200
+    (``{"providers": "Claude"}``, ``{"providers": {"x": 1}}``,
+    ``{"providers": 5}``, ``{"providers": null}``).
+    """
+    providers = body.get("providers", [])
+    if not isinstance(providers, list):
+        raise _UnknownProviderError(
+            "'providers' must be a JSON array of provider names, "
+            f"got {type(providers).__name__}"
+        )
+    return providers
 
 
 def _catalog_dict(catalog: Any) -> dict[str, Any]:
@@ -2633,10 +2653,17 @@ class AuditService:
 
     def deactivate_providers(self, providers: list) -> dict:
         """Deactivate ``providers`` (zip + remove their directories) and return
-        the result payload. Raises on failure — the caller formats the error."""
+        the result payload. Raises on failure — the caller formats the error.
+
+        Unknown/malformed provider names raise
+        :class:`_UnknownProviderError` (HTTP 400) *before* the first backup or
+        removal: ``lib.deactivation`` validates strictly (finding S27), so a
+        typo in a multi-name request leaves the project untouched.
+        """
         root = self._ctx.root
         _ensure_scripts_on_path(root)
         from lib.deactivation import (  # type: ignore[import]
+            UnknownProviderName,
             deactivate_providers,
             get_deactivation_status,
         )
@@ -2644,10 +2671,13 @@ class AuditService:
 
         project_config = self._ctx.config_manager.read("project")
         provider_config = load_providers_config(root)
-        results = deactivate_providers(
-            root, providers if providers else ["all"],
-            provider_config, project_config, _NullDeactivationLog(), dry_run=False,
-        )
+        try:
+            results = deactivate_providers(
+                root, providers if providers else ["all"],
+                provider_config, project_config, _NullDeactivationLog(), dry_run=False,
+            )
+        except UnknownProviderName as exc:
+            raise _UnknownProviderError(str(exc)) from exc
         return {
             "success": True,
             "results": results,
@@ -2656,10 +2686,16 @@ class AuditService:
 
     def activate_providers(self, providers: list) -> dict:
         """Activate ``providers`` (restore from backup zips) and return the
-        result payload. Raises on failure — the caller formats the error."""
+        result payload. Raises on failure — the caller formats the error.
+
+        Unknown/malformed provider names raise
+        :class:`_UnknownProviderError` (HTTP 400) before any restore (finding
+        S27).
+        """
         root = self._ctx.root
         _ensure_scripts_on_path(root)
         from lib.deactivation import (  # type: ignore[import]
+            UnknownProviderName,
             activate_providers,
             get_deactivation_status,
         )
@@ -2667,10 +2703,13 @@ class AuditService:
 
         project_config = self._ctx.config_manager.read("project")
         provider_config = load_providers_config(root)
-        results = activate_providers(
-            root, providers,
-            provider_config, project_config, _NullDeactivationLog(), dry_run=False,
-        )
+        try:
+            results = activate_providers(
+                root, providers,
+                provider_config, project_config, _NullDeactivationLog(), dry_run=False,
+            )
+        except UnknownProviderName as exc:
+            raise _UnknownProviderError(str(exc)) from exc
         return {
             "success": True,
             "results": results,
@@ -2679,11 +2718,18 @@ class AuditService:
 
 
 class _NullDeactivationLog:
-    """Silent logger sink accepted by the ``lib.deactivation`` helpers."""
+    """Silent logger sink accepted by the ``lib.deactivation`` helpers.
+
+    Must mirror every method the deactivation/backup path calls —
+    ``info``/``warn``/``error`` *and* ``note`` (``SyncLog.note`` is the progress
+    sink of ``create_backup``/``restore``; without it both admin routes raised
+    ``AttributeError`` -> HTTP 500 on every valid request).
+    """
 
     def info(self, *a: Any) -> None: ...
     def warn(self, *a: Any) -> None: ...
     def error(self, *a: Any) -> None: ...
+    def note(self, *a: Any) -> None: ...
 
 
 class RoutingService:
@@ -8063,11 +8109,14 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         body = self._read_body() or {}
         if not isinstance(body, dict):
             raise ValueError("expected JSON body object")
-        providers = body.get("providers", [])
-        if not isinstance(providers, list):
-            providers = []
         try:
+            providers = _provider_selection(body)
             return self._send_json(self._audit_service().deactivate_providers(providers))
+        except _UnknownProviderError as exc:
+            # S27: unknown / traversal / wrong-case names and a non-array
+            # ``providers`` field are a client error and leave the project
+            # untouched — never a 500 and never a partial run.
+            return self._send_json({"error": str(exc)}, status=400)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_DEACTIVATE_PROVIDERS")
             return self._send_json(body, status=status)
@@ -8081,11 +8130,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         body = self._read_body() or {}
         if not isinstance(body, dict):
             raise ValueError("expected JSON body object")
-        providers = body.get("providers", [])
-        if not isinstance(providers, list):
-            providers = []
         try:
+            providers = _provider_selection(body)
             return self._send_json(self._audit_service().activate_providers(providers))
+        except _UnknownProviderError as exc:
+            # S27: see _handle_deactivate_providers.
+            return self._send_json({"error": str(exc)}, status=400)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_ACTIVATE_PROVIDERS")
             return self._send_json(body, status=status)
