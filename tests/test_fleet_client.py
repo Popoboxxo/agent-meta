@@ -828,14 +828,15 @@ def test_hook_survives_fleet_config_error(tmp_path: Path, capsys: Any) -> None:
     ("config_error", False),
     ("import_error", False),
 ])
-def test_env_token_removed_in_every_path(tmp_path: Path, monkeypatch: Any,
-                                         scenario: str, expect_client: bool) -> None:
-    """``AGENT_META_FLEET_TOKEN`` is gone from ``os.environ`` in every hook path (AC-47)."""
+def test_hook_scrubs_legacy_env_token_without_trusting_it(
+        tmp_path: Path, monkeypatch: Any, capsys: Any,
+        scenario: str, expect_client: bool) -> None:
+    """``AGENT_META_FLEET_TOKEN`` is scrubbed in every path and never read (AC-47, A4)."""
     admin_server = _load_admin_server()
     root = tmp_path / scenario
     root.mkdir()
     _hook_scenario(root, scenario)
-    monkeypatch.setenv("AGENT_META_FLEET_TOKEN", TOKEN)
+    monkeypatch.setenv("AGENT_META_FLEET_TOKEN", "from-env-EXAMPLE_NOT_A_TOKEN")
     if scenario == "import_error":
         def _raise_import_error(_root: Path) -> None:
             raise ImportError("simulated missing dependency")
@@ -843,17 +844,21 @@ def test_env_token_removed_in_every_path(tmp_path: Path, monkeypatch: Any,
 
     result = admin_server._maybe_create_fleet_client(root)
 
+    # The value is scrubbed from the process (no child inherits it) but never
+    # used as a token: the hook only pops it and warns about the deprecation.
     assert "AGENT_META_FLEET_TOKEN" not in os.environ
+    assert "deprecated" in capsys.readouterr().err
     if expect_client:
         assert isinstance(result, fleet_client.FleetClient)
-        assert result._token() == TOKEN
+        assert result._token() == TOKEN  # file token, not the env value
         result.stop()
     else:
         assert result is None
 
 
-def test_env_only_operation_creates_client(tmp_path: Path, monkeypatch: Any) -> None:
-    """A block without ``token-file`` plus an env token creates a working client (IC-5)."""
+def test_env_only_config_disables_fleet(tmp_path: Path, monkeypatch: Any,
+                                        capsys: Any) -> None:
+    """A block without ``token-file`` fails closed, even with an env token set (IC-5)."""
     admin_server = _load_admin_server()
     root = tmp_path / "env-only"
     root.mkdir()
@@ -862,32 +867,119 @@ def test_env_only_operation_creates_client(tmp_path: Path, monkeypatch: Any) -> 
 
     result = admin_server._maybe_create_fleet_client(root)
 
-    assert isinstance(result, fleet_client.FleetClient)
-    assert result.settings.token_file is None
-    assert result._token() == TOKEN
-    assert "AGENT_META_FLEET_TOKEN" not in os.environ
+    assert result is None
+    assert "token_missing" in capsys.readouterr().err
 
 
-def test_child_process_does_not_inherit_env_token(tmp_path: Path, monkeypatch: Any) -> None:
-    """After the hook a child process cannot see the token in its environment (AC-47)."""
+def test_client_starts_without_env_token(tmp_path: Path, monkeypatch: Any) -> None:
+    """The documented token-file flow needs no environment variable at all."""
     admin_server = _load_admin_server()
-    root = tmp_path / "hook-child"
+    root = tmp_path / "hook-file"
     root.mkdir()
     _hook_scenario(root, "fleet_active")
-    monkeypatch.setenv("AGENT_META_FLEET_TOKEN", TOKEN)
+    monkeypatch.delenv("AGENT_META_FLEET_TOKEN", raising=False)
+    monkeypatch.delenv("AGENT_META_FLEET_ADMIN_TOKEN", raising=False)
 
     result = admin_server._maybe_create_fleet_client(root)
 
     assert isinstance(result, fleet_client.FleetClient)
-    completed = subprocess.run(
-        [sys.executable, "-c",
-         "import os;print(os.environ.get('AGENT_META_FLEET_TOKEN'))"],
-        capture_output=True, text=True, timeout=30, check=False)
     try:
-        assert completed.returncode == 0, completed.stderr
-        assert completed.stdout.strip() == "None"
+        assert result.settings.token_file == root / "fleet.token"
+        assert result._token() == TOKEN
     finally:
         result.stop()
+
+
+# --------------------------------------------------------------------------- #
+# Task 26 — token outage reporting (review finding 1)                         #
+# --------------------------------------------------------------------------- #
+
+
+def test_missing_token_file_warns_once_and_audits(tmp_path: Path, capsys: Any) -> None:
+    """A missing token file stays inert but is reported once per outage (IC-5)."""
+    _ensure_state_dir(tmp_path)
+    token_file = tmp_path / "fleet.token"
+    client = fleet_client.FleetClient(
+        tmp_path, _settings(tmp_path, token_file=token_file))
+
+    assert client._token() is None
+    assert client._token() is None  # still absent: no second line
+
+    stderr = capsys.readouterr().err
+    assert stderr.count("token_missing") == 1
+    assert str(token_file) in stderr
+    events = [event for event in _audit_events(tmp_path)
+              if event["event"] == "token_missing"]
+    assert len(events) == 1
+    assert events[0]["outcome"] == "error"
+    assert str(token_file) in events[0]["detail"]
+
+    # The file appears: it is used, and the next outage warns again.
+    _write_token(tmp_path)
+    assert client._token() == TOKEN
+    token_file.unlink()
+    assert client._token() is None
+    assert capsys.readouterr().err.count("token_missing") == 1
+
+
+def test_empty_token_file_is_reported_like_missing(tmp_path: Path, capsys: Any) -> None:
+    """An empty token file is treated as no token at all, not as a usable one."""
+    _ensure_state_dir(tmp_path)
+    token_file = tmp_path / "fleet.token"
+    token_file.write_text("\n", encoding="utf-8")
+    os.chmod(token_file, 0o600)
+    client = fleet_client.FleetClient(
+        tmp_path, _settings(tmp_path, token_file=token_file))
+
+    assert client.token_available() is False
+    assert client._token() is None
+    assert "token_missing" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(
+    os.name == "nt", reason="POSIX mode bits are not enforced on this platform")
+def test_insecure_token_file_warns_once_and_audits_config_invalid(
+        tmp_path: Path, capsys: Any) -> None:
+    """A 0644 token file fails closed with one stderr note and one audit row."""
+    _ensure_state_dir(tmp_path)
+    token_file = _write_token(tmp_path)
+    os.chmod(token_file, 0o644)
+    client = fleet_client.FleetClient(
+        tmp_path, _settings(tmp_path, token_file=token_file))
+
+    assert client._token() is None
+    assert client._token() is None
+    stderr = capsys.readouterr().err
+    assert stderr.count("config_invalid") == 1
+    assert "group/other" in stderr
+    events = [event["event"] for event in _audit_events(tmp_path)]
+    assert events.count("config_invalid") == 1
+    assert "token_missing" not in events
+
+
+def test_start_banner_claims_enabled_only_with_a_usable_token(
+        tmp_path: Path) -> None:
+    """The start banner never says ``enabled`` for a configured but inert client."""
+    admin_server = _load_admin_server()
+    _ensure_state_dir(tmp_path)
+    token_file = tmp_path / "fleet.token"
+    client = fleet_client.FleetClient(
+        tmp_path, _settings(tmp_path, token_file=token_file))
+
+    line, to_stderr = admin_server._fleet_start_banner(client)
+    assert to_stderr is True
+    assert "enabled" not in line
+    assert "inert" in line and "token_missing" in line
+
+    _write_token(tmp_path)
+    line, to_stderr = admin_server._fleet_start_banner(client)
+    assert to_stderr is False
+    assert line.strip().startswith("i  Fleet:   enabled (http://127.0.0.1:9)")
+
+    if os.name != "nt":  # mode bits are not enforced on this platform
+        os.chmod(tmp_path / "fleet.token", 0o644)
+        line, to_stderr = admin_server._fleet_start_banner(client)
+        assert to_stderr is True and "insecure_token_file" in line
 
 
 def test_diff_does_not_touch_main_or_detached_start() -> None:

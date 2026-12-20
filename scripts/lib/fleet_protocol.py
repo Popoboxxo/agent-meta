@@ -4,6 +4,9 @@ Imported by the fleet server and the fleet client (A7). Stdlib only, Python 3.9
 floor (AC-30). Token handling follows A5: the wire carries the plaintext token,
 storage and comparison only ever see ``sha256:<hex>``.
 
+Secrets are transported only in an HTTP header or as a ``0600`` token file:
+neither this module nor its callers read a token from the environment or a URL.
+
 Deliberate omissions in this module (AC-11, AC-49): no plain equality check on
 secrets, no chmod window after file creation, no stat-before-open on token files.
 """
@@ -37,8 +40,6 @@ from .redaction import redact_text
 PROTOCOL_VERSION: str = "v1"
 TOKEN_PREFIX: str = "amf_"
 DEFAULT_PORT: int = 7430
-ENV_INSTANCE_TOKEN: str = "AGENT_META_FLEET_TOKEN"
-ENV_ADMIN_TOKEN: str = "AGENT_META_FLEET_ADMIN_TOKEN"
 LOOPBACK_HOSTS: tuple[str, ...] = ("127.0.0.1", "localhost", "::1")
 READ_COMMANDS: frozenset[str] = frozenset({"get-logs", "get-config"})
 WRITE_COMMANDS: frozenset[str] = frozenset(
@@ -102,8 +103,11 @@ def is_loopback(host: str) -> bool:
     return host in LOOPBACK_HOSTS
 
 
-def resolve_secret(env_var: str, token_file: Path | None) -> str | None:
-    """Resolve a secret as ``env`` > ``token_file``; ``None`` when neither exists (A4).
+def read_secret_file(token_file: Path | None) -> str | None:
+    """Read a secret from ``token_file``; ``None`` when the path is absent (A4).
+
+    The only accepted transports are an HTTP header and this file: the process
+    environment and the request URL are never consulted for a token.
 
     The token file is opened first and inspected with ``os.fstat`` on that same
     descriptor, so mode check and read see one inode (AC-49: no stat-then-open).
@@ -111,9 +115,6 @@ def resolve_secret(env_var: str, token_file: Path | None) -> str | None:
     (``O_NONBLOCK``); a non-regular file is rejected before reading.
     POSIX group/other bits raise ``insecure_token_file``; Windows only warns (O-F8).
     """
-    env_value = os.environ.get(env_var, "").strip()
-    if env_value:
-        return env_value
     if token_file is None:
         return None
     flags = os.O_RDONLY
@@ -290,7 +291,8 @@ def validate_payload(schema: str, obj: object) -> list[str]:
 AUDIT_EVENTS: frozenset[str] = frozenset({
     "issue", "enroll", "rotate_start", "rotate_complete", "revoke", "deregister",
     "expire", "auth_failed", "auth_oidc", "pin_mismatch", "tls_refused",
-    "config_invalid", "command_enqueued", "command_delivered", "command_ack",
+    "config_invalid", "token_missing", "command_enqueued", "command_delivered",
+    "command_ack",
     "command_rejected", "write_gate_denied", "confirm_issued", "confirm_used",
 })
 _ROTATE_ABOVE: int = 2000

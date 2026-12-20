@@ -350,10 +350,7 @@ def test_rotation_grace_expiry_and_immediate(tmp_path: Path) -> None:
 
 
 def test_state_dir_contains_all_server_files(
-        tmp_path: Path, capsys: pytest.CaptureFixture[str],
-        monkeypatch: pytest.MonkeyPatch) -> None:
-    # An inherited admin token would bypass file creation; isolate the environment.
-    monkeypatch.delenv("AGENT_META_FLEET_ADMIN_TOKEN", raising=False)
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     state_dir, out = tmp_path / "state", tmp_path / "am-ci.token"
     assert fleet_server.main(["issue-token", "--name", "am-ci", "--out", str(out),
                               "--state-dir", str(state_dir)]) == 0
@@ -386,6 +383,76 @@ def test_state_dir_contains_all_server_files(
     assert "pid_file = state_dir / SERVE_PID_FILE" in source
     # The state dir is the only sink next to the token file.
     assert sorted(p.name for p in tmp_path.iterdir()) == ["am-ci.token", "state"]
+
+
+def test_admin_token_ignores_environment(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """A legacy env token is never read: the 0600 state file is authoritative."""
+    monkeypatch.setenv("AGENT_META_FLEET_ADMIN_TOKEN",
+                       "from-env-EXAMPLE_NOT_A_TOKEN")
+    state_dir = tmp_path / "state"
+    fleet_server.ensure_state_dir(state_dir)
+
+    token = fleet_server.ensure_admin_token(state_dir)
+
+    assert token != "from-env-EXAMPLE_NOT_A_TOKEN"
+    assert (state_dir / "admin.token").read_text(encoding="utf-8").strip() == token
+    assert token not in capsys.readouterr().out
+
+
+def test_admin_token_file_argument_wins(tmp_path: Path) -> None:
+    """``--admin-token-file`` (0600) supplies the token; no state file is created."""
+    state_dir, supplied = tmp_path / "state", tmp_path / "operator.token"
+    fleet_server.ensure_state_dir(state_dir)
+    supplied.write_text("  supplied-EXAMPLE_NOT_A_TOKEN\n", encoding="utf-8")
+    supplied.chmod(0o600)
+
+    assert fleet_server.ensure_admin_token(state_dir, supplied) == (
+        "supplied-EXAMPLE_NOT_A_TOKEN"
+    )
+    assert not (state_dir / "admin.token").exists()
+
+
+@pytest.mark.parametrize("payload", [None, "\n", "   \n"])
+def test_admin_token_file_argument_never_falls_back(tmp_path: Path,
+                                                    payload: str | None) -> None:
+    """An explicit ``--admin-token-file`` is authoritative: missing/empty fails closed.
+
+    Without this, a typo in the operator's path was masked by the generated
+    ``<state-dir>/admin.token``: the server came up with a token the operator
+    never learned, and the failure stayed invisible.
+    """
+    state_dir, supplied = tmp_path / "state", tmp_path / "operator.token"
+    fleet_server.ensure_state_dir(state_dir)
+    state_token = state_dir / "admin.token"
+    state_token.write_text("state-EXAMPLE_NOT_A_TOKEN\n", encoding="utf-8")
+    state_token.chmod(0o600)
+    if payload is not None:
+        supplied.write_text(payload, encoding="utf-8")
+        supplied.chmod(0o600)
+
+    with pytest.raises(fleet_server.RegistryError) as excinfo:
+        fleet_server.ensure_admin_token(state_dir, supplied)
+
+    assert excinfo.value.code == "admin_token_file_unusable"
+    # No fallback, no generation: the state token is neither used nor replaced.
+    assert state_token.read_text(encoding="utf-8").strip() == "state-EXAMPLE_NOT_A_TOKEN"
+
+
+def test_serve_exits_one_without_a_usable_admin_token_file(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """``serve --admin-token-file`` on a missing file ends with Exit 1 and no token."""
+    state_dir, supplied = tmp_path / "state", tmp_path / "absent.token"
+
+    code = fleet_server.main(["serve", "--state-dir", str(state_dir), "--port", "0",
+                              "--admin-token-file", str(supplied)])
+
+    assert code == 1
+    stderr = capsys.readouterr().err
+    assert "admin_token_file_unusable" in stderr
+    assert str(supplied) in stderr
+    assert not (state_dir / "admin.token").exists()
 
 
 # --------------------------------------------------------------------------- #

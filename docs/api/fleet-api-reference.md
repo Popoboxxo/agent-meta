@@ -45,7 +45,7 @@ Ein Token in der Query (wie bei Admin-UI-SSE) wird **nicht** akzeptiert.
 | Token | Gültig für | Vergleich | Quelle |
 |---|---|---|---|
 | Instanz-Token (`amf_…`) | ausschließlich `/v1/*` | `token_matches` (SHA-256-Hash, `hmac.compare_digest`) über alle Registry-Einträge | Registry `<state-dir>/registry.json` |
-| Fleet-Admin-Token | ausschließlich `/api/*` | `hmac.compare_digest` gegen den In-Memory-Wert | `<state-dir>/admin.token` oder `AGENT_META_FLEET_ADMIN_TOKEN`/`--admin-token-file` |
+| Fleet-Admin-Token | ausschließlich `/api/*` | `hmac.compare_digest` gegen den In-Memory-Wert | `<state-dir>/admin.token` (0600) oder `--admin-token-file`; nie Env, nie URL |
 
 - `GET /` und `GET /healthz` sind **öffentlich**: das Dashboard-HTML enthält keine Instanzdaten, die
   Health-Antwort ist ein fester `{"status": "ok"}` ohne Registry-Zugriff (Abschnitt 3).

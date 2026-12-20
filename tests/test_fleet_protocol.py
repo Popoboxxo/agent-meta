@@ -154,59 +154,45 @@ def test_normalize_fingerprint_variants_and_invalid():
 # --------------------------------------------------------------------------- #
 
 
-def test_resolve_secret_env_beats_file(tmp_path, monkeypatch):
-    env_name = "AGENT_META_TEST_FLEET_TOKEN_7F3A"
+def test_read_secret_file_strips_and_ignores_env(tmp_path, monkeypatch):
+    """The file is the only source: a set environment never wins (A4)."""
     token_file = tmp_path / "instance.token"
     token_file.write_text("  from-file-EXAMPLE_NOT_A_TOKEN\n", encoding="utf-8")
     token_file.chmod(0o600)
-    monkeypatch.setenv(env_name, "  from-env-EXAMPLE_NOT_A_TOKEN  ")
+    monkeypatch.setenv("AGENT_META_FLEET_TOKEN", "from-env-EXAMPLE_NOT_A_TOKEN")
+    monkeypatch.setenv("AGENT_META_FLEET_ADMIN_TOKEN", "from-env-EXAMPLE_NOT_A_TOKEN")
 
-    assert fleet_protocol.resolve_secret(env_name, token_file) == (
-        "from-env-EXAMPLE_NOT_A_TOKEN"
-    )
-
-    # An empty env value falls through to the file, which is stripped too.
-    monkeypatch.setenv(env_name, "")
-    assert fleet_protocol.resolve_secret(env_name, token_file) == (
+    assert fleet_protocol.read_secret_file(token_file) == (
         "from-file-EXAMPLE_NOT_A_TOKEN"
     )
 
-    monkeypatch.delenv(env_name)
-    assert fleet_protocol.resolve_secret(env_name, token_file) == (
-        "from-file-EXAMPLE_NOT_A_TOKEN"
-    )
-
-    # Neither source: no secret, and no exception.
-    assert fleet_protocol.resolve_secret(env_name, None) is None
-    assert fleet_protocol.resolve_secret(env_name, tmp_path / "absent.token") is None
+    # No path: no secret, and no exception.
+    assert fleet_protocol.read_secret_file(None) is None
+    assert fleet_protocol.read_secret_file(tmp_path / "absent.token") is None
 
 
 @pytest.mark.skipif(
     os.name == "nt", reason="POSIX mode bits are not enforced on this platform"
 )
 @pytest.mark.parametrize("mode", [0o640, 0o604, 0o660, 0o777])
-def test_resolve_secret_rejects_group_readable_file(tmp_path, monkeypatch, mode):
-    env_name = "AGENT_META_TEST_FLEET_TOKEN_7F3B"
-    monkeypatch.delenv(env_name, raising=False)
+def test_read_secret_file_rejects_group_readable_file(tmp_path, mode):
     token_file = tmp_path / "shared.token"
     token_file.write_text("synthetic-EXAMPLE_NOT_A_TOKEN\n", encoding="utf-8")
     os.chmod(token_file, mode)
 
     with pytest.raises(fleet_protocol.FleetProtocolError) as excinfo:
-        fleet_protocol.resolve_secret(env_name, token_file)
+        fleet_protocol.read_secret_file(token_file)
     assert excinfo.value.code == "insecure_token_file"
 
     # Same file, owner-only: the rejection was about the mode, not the content.
     os.chmod(token_file, 0o600)
-    assert fleet_protocol.resolve_secret(env_name, token_file) == (
+    assert fleet_protocol.read_secret_file(token_file) == (
         "synthetic-EXAMPLE_NOT_A_TOKEN"
     )
 
 
 @_POSIX_ONLY
-def test_resolve_secret_rejects_symlink_token_file(tmp_path, monkeypatch):
-    env_name = "AGENT_META_TEST_FLEET_TOKEN_7F3C"
-    monkeypatch.delenv(env_name, raising=False)
+def test_read_secret_file_rejects_symlink_token_file(tmp_path):
     real = tmp_path / "real.token"
     real.write_text("synthetic-EXAMPLE_NOT_A_TOKEN\n", encoding="utf-8")
     real.chmod(0o600)
@@ -214,15 +200,13 @@ def test_resolve_secret_rejects_symlink_token_file(tmp_path, monkeypatch):
     link.symlink_to(real)
 
     with pytest.raises(fleet_protocol.FleetProtocolError) as excinfo:
-        fleet_protocol.resolve_secret(env_name, link)
+        fleet_protocol.read_secret_file(link)
     assert excinfo.value.code == "insecure_token_file"
 
 
 @_POSIX_ONLY
 @pytest.mark.parametrize("kind", ["dir", "fifo"])
-def test_resolve_secret_rejects_non_regular_file(tmp_path, monkeypatch, kind):
-    env_name = "AGENT_META_TEST_FLEET_TOKEN_7F3D"
-    monkeypatch.delenv(env_name, raising=False)
+def test_read_secret_file_rejects_non_regular_file(tmp_path, kind):
     target = tmp_path / "not-reg.token"
     if kind == "dir":
         target.mkdir()
@@ -231,20 +215,25 @@ def test_resolve_secret_rejects_non_regular_file(tmp_path, monkeypatch, kind):
         os.chmod(target, 0o600)
 
     with pytest.raises(fleet_protocol.FleetProtocolError) as excinfo:
-        fleet_protocol.resolve_secret(env_name, target)
+        fleet_protocol.read_secret_file(target)
     assert excinfo.value.code == "insecure_token_file"
 
 
-def test_resolve_secret_regular_file_unchanged(tmp_path, monkeypatch):
-    env_name = "AGENT_META_TEST_FLEET_TOKEN_7F3E"
-    monkeypatch.delenv(env_name, raising=False)
+def test_read_secret_file_regular_file_unchanged(tmp_path):
     token_file = tmp_path / "regular.token"
     token_file.write_text("  synthetic-EXAMPLE_NOT_A_TOKEN  \n", encoding="utf-8")
     os.chmod(token_file, 0o600)
 
-    assert fleet_protocol.resolve_secret(env_name, token_file) == (
+    assert fleet_protocol.read_secret_file(token_file) == (
         "synthetic-EXAMPLE_NOT_A_TOKEN"
     )
+
+
+def test_fleet_protocol_exposes_no_env_token_transport():
+    """No env-var constant remains: the token transport is header or file (A4)."""
+    assert not hasattr(fleet_protocol, "ENV_ADMIN_TOKEN")
+    assert not hasattr(fleet_protocol, "ENV_INSTANCE_TOKEN")
+    assert not hasattr(fleet_protocol, "resolve_secret")
 
 
 @_POSIX_ONLY
@@ -269,7 +258,7 @@ def test_create_private_file_mode_and_excl(tmp_path):
     source = inspect.getsource(fleet_protocol)
     assert "os.chmod(" not in source
     assert "os.stat(" not in source
-    assert "os.fstat(" in source  # resolve_secret inspects the fd it reads from
+    assert "os.fstat(" in source  # read_secret_file inspects the fd it reads from
 
 
 @_POSIX_ONLY
