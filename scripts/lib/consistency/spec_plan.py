@@ -147,6 +147,23 @@ _CONTRACT_FIELD_LABELS: tuple[str, ...] = (
 #: (IC-1: ``—`` marks "keine" and is not a placeholder).
 _NONE_FIELD_VALUES = frozenset({"—", "–", "-", "--", "none", "keine", "n/a", "— —"})
 
+#: IC-3/IC-5/AC-6 structural markers. The section names are the contract's
+#: literal headings (``writing-plans.md``), the table header is identified by
+#: its ``Phase``/``PR``/``Tasks`` cells so the wave table and the task overview
+#: table cannot be mistaken for the phase table.
+_PARALLEL_SECTION_RE = re.compile(r"(?im)^##[ \t]+Parallelisierungs-Matrix[ \t]*$")
+_MERMAID_FENCE_RE = re.compile(r"(?m)^[ \t]*```mermaid\b")
+_INTERFACES_HEADER_RE = re.compile(r"(?im)^[ \t]*(?:\*\*)?Interfaces:(?:\*\*)?")
+_SECTION_BREAK_RE = re.compile(r"(?m)^##[ \t]+")
+_TABLE_SEPARATOR_RE = re.compile(r"[ \t]*\|[-: |]+\|[ \t]*")
+
+#: IC-4 finding ids reuse the SE-cascade format
+#: (``rules/1-generic/se-cascade-review-lifecycle.md:23-25``). A *declared*
+#: finding is an id followed by a disposition; every other occurrence is a
+#: *reference* that must point at a declared finding.
+_REVIEW_FINDING_ID_RE = re.compile(r"RVW-\d{4}-\d{2}-\d{2}-\d+-[A-Za-z0-9]+")
+_REVIEW_DISPOSITION_RE = re.compile(r"\b(fixed|accepted|deferred)\b", re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class PlanTaskContract:
@@ -243,9 +260,10 @@ def check_spec_plan_workflow(
 
     Checks: required sections (incl. ``pipeline_stages``), no-placeholder,
     spec↔plan↔task↔test traceability, approval markers, ledger checkbox
-    format, the plan dependency graph (``FanoutPlan``/``validate_plan``) and
-    the plan parallel matrix (#1004: ``Parallel with``/``Conflicts with``
-    groups via ``lib.orchestration.validate_parallel_matrix``).
+    format, the plan dependency graph (``FanoutPlan``/``validate_plan``), the
+    plan parallel matrix (#1004: ``Parallel with``/``Conflicts with`` groups
+    via ``lib.orchestration.validate_parallel_matrix``), the IC-1/IC-3/IC-5
+    task contract and the IC-4 review findings.
     An unreadable artifact is reported once (``spec_plan_unreadable``,
     WARNING) and excluded from every content check instead of being evaluated
     as an empty document (B19).
@@ -304,6 +322,7 @@ def check_spec_plan_workflow(
         project_root, plans, texts, findings, _resolve_max_parallel(config),
     )
     _check_plan_task_contract(project_root, plans, texts, findings)
+    _check_plan_review_findings(project_root, plans, texts, findings)
     from .checkpoint_tracking import check_checkpoint_references
     findings.extend(check_checkpoint_references(project_root, plans))
     return findings
@@ -963,66 +982,416 @@ def _check_plan_task_contract(
     texts: dict[Path, str],
     findings: list[Finding],
 ) -> None:
-    """Audit the IC-1 task-document contract of the plans that declare it.
+    """Audit the IC-1/IC-3/IC-5 task-document contract of the declared plans.
 
-    Phase 1 covers the **malformed matrix value** half (#1004 review F5): a
-    ``Parallel with``/``Conflicts with`` value that is neither the ``—``
-    marker nor a list of task ids produces no matrix edge and would pass
-    silently — it becomes a ``spec_plan_task_contract`` WARNING here. Task 6
-    extends this check with the remaining AC-6/AC-7/AC-10 findings (missing
-    ``Phase:``/``PR:``, phase-table membership, mermaid requirement, missing
-    ``Verification:``), which own their own tasks.
+    Covers the whole contract (#1004 AC-6/AC-7/AC-10):
+
+    - a ``Parallel with``/``Conflicts with`` value that is neither the ``—``
+      marker nor a list of task ids produces no matrix edge and would pass
+      silently (review F5),
+    - a missing/empty ``Phase:`` or ``PR:`` and a task that is missing from the
+      phase table (IC-3/AC-7),
+    - a missing ``Verification:`` or one without a ``→ <expectation>``
+      (IC-5/AC-10),
+    - a ``**Files:**`` block behind ``**Interfaces:**`` — the ownership block
+      then swallows prose paths into a "parallelisable" task (IC-1),
+    - a matrix section without a ``mermaid`` block, or without the section at
+      all (AC-6).
 
     WARNING (IC-8), never ERROR: a malformed statement degrades the schedule,
-    it does not corrupt the plan. Only plans that carry at least one IC-1
-    contract field are audited; a legacy plan without them has nothing to
-    check and stays silent (R3). Fail-soft per IC-8.
+    it does not corrupt the plan. Two gates keep legacy plans silent (R3): the
+    malformed-value half runs for a plan that carries at least one IC-1 field,
+    the structure half only for a plan whose tasks declare ``Phase:`` — the
+    discriminator of the #1004 contract. Fail-soft per IC-8.
     """
     for plan in plans:
         text = texts.get(plan, "")
+        rel = _rel(project_root, plan)
         try:
             if not _declares_task_contract(text):
                 continue
-            for task_id, _title, block in _iter_task_blocks(text):
-                for label in ("Parallel with", "Conflicts with"):
-                    raw = _task_field_value(block, label)
-                    if raw is None:
-                        continue
-                    value = raw.strip()
-                    if value.lower() in _NONE_FIELD_VALUES:
-                        continue
-                    if _task_ids(value):
-                        continue
-                    message = (
-                        f"task '{task_id}': '{label}' is empty — write task "
-                        "ids or '—' for no edges"
-                        if not value
-                        else f"task '{task_id}': '{label}' value '{value}' "
-                        "names no task id — the edge is dropped without a "
-                        "parallel-matrix finding"
+            blocks = _iter_task_blocks(text)
+            # Structure checks only for plans that declare ``Phase:`` — the
+            # discriminator of the #1004 contract. Legacy plans use
+            # ``**PR:**`` in a different sense (a PR label like ``2a`` or
+            # ``F-PR1``), so keying on any IC-1 field would flood them with
+            # phase/verification warnings (R3).
+            if not _declares_structural_contract(text):
+                for task_id, _title, block in blocks:
+                    findings.extend(
+                        _malformed_matrix_value_findings(rel, task_id, block),
                     )
-                    findings.append(
-                        Finding(
-                            Severity.WARNING,
-                            "spec_plan_task_contract",
-                            _rel(project_root, plan),
-                            message,
-                            suggestion="name the partner tasks as 'task-<n>' "
-                                       "or write '—' for no edges",
-                        )
+                continue
+            table_ids, has_phase_table = _phase_table_task_ids(text)
+            findings.extend(_mermaid_matrix_findings(rel, text))
+            if not has_phase_table:
+                findings.append(
+                    Finding(
+                        Severity.WARNING,
+                        "spec_plan_task_contract",
+                        rel,
+                        "plan declares 'Phase:'/'PR:' but has no phase table "
+                        "('| Phase | PR | Tasks | Gate |' under "
+                        "'## Phasen- und PR-Grenzen') — the phase gates are "
+                        "not auditable",
+                        suggestion="add the phase/PR table with one row per "
+                                   "phase and its tasks",
                     )
+                )
+            for task_id, _title, block in blocks:
+                findings.extend(
+                    _task_contract_findings(rel, task_id, block, table_ids),
+                )
         except Exception as exc:  # noqa: BLE001 — fail-soft per IC-8
             findings.append(
                 Finding(
                     Severity.WARNING,
                     "spec_plan_task_contract",
-                    _rel(project_root, plan),
+                    rel,
                     f"task contract could not be checked "
                     f"({type(exc).__name__}: {exc})",
                     suggestion="fix the plan's task blocks so the contract "
                                "fields parse",
                 )
             )
+
+
+def _task_contract_findings(
+    rel: str,
+    task_id: str,
+    block: str,
+    table_ids: set[str] | None,
+) -> list[Finding]:
+    """The per-task half of the contract audit (IC-1, IC-3, IC-5)."""
+    out: list[Finding] = []
+
+    def _warn(message: str, suggestion: str) -> None:
+        out.append(
+            Finding(
+                Severity.WARNING, "spec_plan_task_contract", rel, message,
+                suggestion=suggestion,
+            )
+        )
+
+    phase = _task_field_value(block, "Phase")
+    pr = _task_field_value(block, "PR")
+    for label, value in (("Phase", phase), ("PR", pr)):
+        if value is None or not value or value.lower() in _NONE_FIELD_VALUES:
+            _warn(
+                f"task '{task_id}': '{label}' is missing — every contract "
+                "task names its phase and PR (IC-3)",
+                f"write '**{label}:** <value>' in the task block",
+            )
+
+    verification = _task_field_value(block, "Verification")
+    if (
+        verification is None
+        or not verification
+        or verification.lower() in _NONE_FIELD_VALUES
+    ):
+        _warn(
+            f"task '{task_id}': no '**Verification:**' line — a task without "
+            "live verification is incomplete (IC-5)",
+            "name the red-before/green-after commands with their expectation "
+            "('python3 -m pytest <file> -q → 1 passed')",
+        )
+    elif "→" not in verification:
+        _warn(
+            f"task '{task_id}': 'Verification' names no expectation — a "
+            "command without '→ <expectation>' proves nothing (IC-5)",
+            "add '→ <expected result>' to every verification command",
+        )
+
+    files_header = _FILES_HEADER_RE.search(block)
+    interfaces = _INTERFACES_HEADER_RE.search(block)
+    if files_header and interfaces and interfaces.start() < files_header.start():
+        _warn(
+            f"task '{task_id}': '**Files:**' stands behind '**Interfaces:**' "
+            "— the ownership block is unbounded and prose paths become "
+            "ownership (IC-1)",
+            "move the '**Files:**' block in front of '**Interfaces:**'",
+        )
+
+    if (
+        table_ids is not None
+        and phase
+        and phase.lower() not in _NONE_FIELD_VALUES
+        and _normalize_task_id(task_id) not in table_ids
+    ):
+        _warn(
+            f"task '{task_id}': declares Phase '{phase}' but is missing from "
+            "the phase table ('| Phase | PR | Tasks | Gate |')",
+            "list the task in the Tasks column of its phase row",
+        )
+
+    out.extend(_malformed_matrix_value_findings(rel, task_id, block))
+
+    return out
+
+
+def _malformed_matrix_value_findings(
+    rel: str, task_id: str, block: str,
+) -> list[Finding]:
+    """F5: a ``Parallel with``/``Conflicts with`` value without a task id."""
+    out: list[Finding] = []
+    for label in ("Parallel with", "Conflicts with"):
+        raw = _task_field_value(block, label)
+        if raw is None:
+            continue
+        value = raw.strip()
+        if value.lower() in _NONE_FIELD_VALUES:
+            continue
+        if _task_ids(value):
+            continue
+        message = (
+            f"task '{task_id}': '{label}' is empty — write task "
+            "ids or '—' for no edges"
+            if not value
+            else f"task '{task_id}': '{label}' value '{value}' "
+            "names no task id — the edge is dropped without a "
+            "parallel-matrix finding"
+        )
+        out.append(
+            Finding(
+                Severity.WARNING,
+                "spec_plan_task_contract",
+                rel,
+                message,
+                suggestion="name the partner tasks as 'task-<n>' or write "
+                           "'—' for no edges",
+            )
+        )
+    return out
+
+
+def _mermaid_matrix_findings(rel: str, text: str) -> list[Finding]:
+    """AC-6: the matrix section must carry a ``mermaid`` block."""
+    section = _section_text(text, _PARALLEL_SECTION_RE)
+    if section is None:
+        return [
+            Finding(
+                Severity.WARNING,
+                "spec_plan_task_contract",
+                rel,
+                "plan declares the task contract but has no "
+                "'## Parallelisierungs-Matrix' section — the schedule is not "
+                "auditable (AC-6)",
+                suggestion="add the '## Parallelisierungs-Matrix' section with "
+                           "a mermaid flowchart of the waves",
+            )
+        ]
+    if _MERMAID_FENCE_RE.search(section):
+        return []
+    return [
+        Finding(
+            Severity.WARNING,
+            "spec_plan_task_contract",
+            rel,
+            "the '## Parallelisierungs-Matrix' section has no '```mermaid' "
+            "block — ASCII stays an optional addition, mermaid is mandatory "
+            "(AC-6)",
+            suggestion="diagram the waves as a mermaid flowchart inside the "
+                       "matrix section",
+        )
+    ]
+
+
+def _section_text(text: str, heading: re.Pattern[str]) -> str | None:
+    """Body of the section starting at *heading* (up to the next ``## ``)."""
+    match = heading.search(text)
+    if match is None:
+        return None
+    rest = text[match.end():]
+    boundary = _SECTION_BREAK_RE.search(rest)
+    return rest[: boundary.start()] if boundary else rest
+
+
+def _markdown_tables(text: str):
+    """Yield ``(header_cells, rows)`` for every GFM table in *text*."""
+    lines = text.splitlines()
+    index = 0
+    while index < len(lines) - 1:
+        if lines[index].lstrip().startswith("|") and _TABLE_SEPARATOR_RE.fullmatch(
+            lines[index + 1]
+        ):
+            header = _table_cells(lines[index])
+            rows: list[list[str]] = []
+            index += 2
+            while index < len(lines) and lines[index].lstrip().startswith("|"):
+                rows.append(_table_cells(lines[index]))
+                index += 1
+            yield header, rows
+        else:
+            index += 1
+
+
+def _table_cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def _phase_table_task_ids(text: str) -> tuple[set[str] | None, bool]:
+    """Task ids listed in the phase table, and whether such a table exists.
+
+    The phase table is identified by its header cells ``Phase``, ``PR`` and
+    ``Tasks`` (IC-3) — the wave table (``Welle``/``Tasks``) and the task
+    overview table (``#``/``Task``/``Agent``/``Phase``) do not match. Task ids
+    are normalized, so ``T1``, ``task-1`` and ``1`` compare equal.
+    """
+    for header, rows in _markdown_tables(text):
+        normalized = [cell.strip("* ").lower() for cell in header]
+        if not {"phase", "pr", "tasks"} <= set(normalized):
+            continue
+        tasks_index = normalized.index("tasks")
+        ids: set[str] = set()
+        for row in rows:
+            if tasks_index >= len(row):
+                continue
+            for token in _TASK_ID_TOKEN_RE.findall(row[tasks_index]):
+                ids.add(_normalize_task_id(token))
+        return ids, True
+    return None, False
+
+
+def _check_plan_review_findings(
+    project_root: Path,
+    plans: list[Path],
+    texts: dict[Path, str],
+    findings: list[Finding],
+) -> None:
+    """Audit IC-4 review findings and the phase gate (AC-8, AC-9).
+
+    Two rules, both for plans that declare the contract — gated like the
+    structure audit via :func:`_declares_structural_contract`:
+
+    1. **RVW id without finding** (WARNING): every ``RVW-YYYY-MM-DD-NNN-<k>``
+       mentioned in the plan must be *declared* somewhere — an id followed by
+       a disposition (``fixed|accepted|deferred``). An id that only appears as
+       a bare reference is a typo or a copied finding.
+    2. **Closed phase with a deferred finding** (ERROR): a phase whose tasks
+       are all checked off must not carry a ``deferred`` finding — the round
+       cap is reached, so the phase does not close (IC-4).
+
+    A phase closure is derived mechanically from the task ledgers (all leading
+    checkboxes ``- [x]``), never guessed. Fail-soft per IC-8.
+    """
+    for plan in plans:
+        text = texts.get(plan, "")
+        rel = _rel(project_root, plan)
+        try:
+            if not _declares_task_contract(text):
+                continue
+            if not _declares_structural_contract(text):
+                continue
+            declared: dict[str, set[str]] = {}
+            deferred_by_phase: dict[str, list[str]] = {}
+            contracts = parse_plan_task_contracts(text)
+            for contract in contracts:
+                for finding_id, disposition in _review_finding_declarations(
+                    _task_block_text(text, contract.task_id)
+                ):
+                    declared.setdefault(finding_id, set()).add(contract.task_id)
+                    if disposition == "deferred" and contract.phase:
+                        deferred_by_phase.setdefault(
+                            contract.phase, [],
+                        ).append(finding_id)
+            unknown = sorted(
+                set(_REVIEW_FINDING_ID_RE.findall(text)) - set(declared)
+            )
+            for finding_id in unknown:
+                findings.append(
+                    Finding(
+                        Severity.WARNING,
+                        "spec_plan_review_findings",
+                        rel,
+                        f"RVW id '{finding_id}' is referenced but no finding "
+                        "declares it — write '<id> <disposition> → <task>' in "
+                        "the source task (IC-4)",
+                        suggestion="fix the id, or record the finding with its "
+                                   "disposition in the task's 'Review-Findings'",
+                    )
+                )
+            findings.extend(
+                _deferred_phase_findings(rel, plan, text, contracts, deferred_by_phase),
+            )
+        except Exception as exc:  # noqa: BLE001 — fail-soft per IC-8
+            findings.append(
+                Finding(
+                    Severity.WARNING,
+                    "spec_plan_review_findings",
+                    rel,
+                    f"review findings could not be checked "
+                    f"({type(exc).__name__}: {exc})",
+                    suggestion="fix the plan's 'Review-Findings' lines so they "
+                               "parse",
+                )
+            )
+
+
+def _task_block_text(text: str, task_id: str) -> str:
+    """Body of the task block whose id is *task_id* (empty when absent)."""
+    for block_id, _title, block in _iter_task_blocks(text):
+        if block_id == task_id:
+            return block
+    return ""
+
+
+def _review_finding_declarations(raw: str) -> list[tuple[str, str]]:
+    """``(id, disposition)`` findings declared in *raw* (IC-4 form).
+
+    A declaration is ``<RVW-ID> <disposition>``; the disposition belongs to the
+    id that precedes it, so one line can carry several findings.
+    """
+    matches = list(_REVIEW_FINDING_ID_RE.finditer(raw or ""))
+    declarations: list[tuple[str, str]] = []
+    for position, match in enumerate(matches):
+        end = (
+            matches[position + 1].start()
+            if position + 1 < len(matches)
+            else len(raw)
+        )
+        disposition = _REVIEW_DISPOSITION_RE.search(raw, match.end(), end)
+        if disposition is not None:
+            declarations.append((match.group(0), disposition.group(1).lower()))
+    return declarations
+
+
+def _deferred_phase_findings(
+    rel: str,
+    plan: Path,
+    text: str,
+    contracts: tuple[PlanTaskContract, ...],
+    deferred_by_phase: dict[str, list[str]],
+) -> list[Finding]:
+    """ERROR per closed phase that still carries a deferred finding."""
+    if not deferred_by_phase:
+        return []
+    ledgers = parse_task_ledgers(plan, text)
+    by_phase: dict[str, list[str]] = {}
+    for contract in contracts:
+        if contract.phase:
+            by_phase.setdefault(contract.phase, []).append(contract.task_id)
+    out: list[Finding] = []
+    for phase, task_ids in by_phase.items():
+        if phase.lower() in _NONE_FIELD_VALUES:
+            continue
+        if not all(ledgers.get(task_id, {}).get("complete") for task_id in task_ids):
+            continue  # open phase: not a phase closure
+        deferred = sorted(set(deferred_by_phase.get(phase, [])))
+        if not deferred:
+            continue
+        out.append(
+            Finding(
+                Severity.ERROR,
+                "spec_plan_review_findings",
+                rel,
+                f"phase '{phase}' is closed although deferred finding(s) "
+                f"{', '.join(deferred)} remain in its tasks — a phase with a "
+                "'deferred' finding does not close (IC-4)",
+                suggestion="resolve the finding (fixed/accepted with reason) "
+                           "or keep the phase open and report to main_chat",
+            )
+        )
+    return out
 
 
 def _declares_task_contract(text: str) -> bool:
@@ -1036,6 +1405,21 @@ def _declares_task_contract(text: str) -> bool:
             if _task_field_value(block, label) is not None:
                 return True
     return False
+
+
+def _declares_structural_contract(text: str) -> bool:
+    """True when at least one task declares ``Phase:`` (IC-3).
+
+    ``Phase`` is the discriminator of the #1004 contract: only a plan that
+    opts into the phase/PR contract writes it. A legacy plan can carry
+    ``**PR:**`` in a different sense (a PR label such as ``2a`` or ``F-PR1``),
+    so keying the structure audit on any IC-1 field would flood old plans with
+    phase/verification warnings (R3).
+    """
+    return any(
+        _task_field_value(block, "Phase") is not None
+        for _task_id, _title, block in _iter_task_blocks(text)
+    )
 
 
 def _resolve_max_parallel(config: dict) -> int:

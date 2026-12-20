@@ -205,7 +205,10 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
     write happens. Content problems never raise: a missing plan yields
     ``ok=False`` with ``reason="plan-not-found"``, an ``OSError`` yields
     ``reason="io-error:<ClassName>"`` and an unknown task id is reported in
-    ``unmatched`` while the other updates are still applied.
+    ``unmatched`` while the other updates are still applied. A rewrite that
+    would change anything besides the checkbox markers is refused
+    (``reason="ledger-rewrite-changed-content"``) — the ``Review-Findings:``
+    block must survive byte-identical (IC-4).
 
     Approval guard (issue #1337, IC-5): before ANY mutation an ``APPROVED``
     status is checked against ``approval_mode`` (``spec-plan-workflow.approval``)
@@ -258,6 +261,15 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
             return "- [" + _target + "]"
 
         new_body = _CHECKBOX_RE.sub(_replace, body)
+        # IC-4 invariant: the rewrite may change checkbox markers and nothing
+        # else. Stripping the markers from both bodies must yield the identical
+        # remainder -- that is what keeps a ``Review-Findings:`` block (and any
+        # other task content) byte-identical, without parsing the field
+        # boundaries again. A mismatch refuses the whole write instead of
+        # silently dropping plan content.
+        if _CHECKBOX_RE.sub("", new_body) != _CHECKBOX_RE.sub("", body):
+            return _result(path, ok=False, dry_run=dry_run,
+                           reason="ledger-rewrite-changed-content")
         if new_body != body:
             updated = updated[:start] + new_body + updated[end:]
         if changed:

@@ -22,6 +22,24 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
 - Das Routing bleibt ausschließlich deklarativ in `config/role-defaults.yaml`
   (`quality_pipelines`/`reflection_pairs`); diese Rule nennt nur Stage-/Pair-IDs.
 
+## Review-Befunde und Phasen-Gate
+
+- **Jeder Befund bekommt eine stabile ID** `RVW-YYYY-MM-DD-NNN-<k>` (Format aus
+  `rules/1-generic/se-cascade-review-lifecycle.md`); die ID wird nicht neu erfunden.
+- **Ablage:** Der Befund steht im `**Review-Findings:**`-Feld des **Quell-Tasks**
+  (der Task, dessen Review ihn erzeugt hat) und verlinkt den **Ziel-Task**, in dem er
+  behoben wird: `<RVW-ID> <disposition> → <ziel-task>`. Dispositionen sind
+  `fixed`, `accepted` und `deferred`; `accepted` und `deferred` verlangen eine
+  Begründung in derselben Zeile.
+- **Writer-Erhalt:** `--update-plan-ledger` ändert ausschließlich Checkbox-Marker; der
+  `Review-Findings:`-Block überlebt den Rewrite byte-gleich (der Writer verweigert
+  sonst den Schreibvorgang). Befunde werden nicht manuell in einen zweiten Ort kopiert.
+- **Phasen-Gate:** Eine Phase schließt nur, wenn alle ihre Tasks `success` sind,
+  jede `**Verification:**`-Zeile beobachtet wurde (IC-5-Live-Verifikation) **und** kein
+  `deferred`-Befund offen ist. Ein Phasenabschluss mit `deferred`-Befund ist ein
+  `spec_plan_review_findings`-**ERROR**; eine `RVW`-ID ohne zugehörigen Befund ist ein
+  **WARNING** desselben Checks.
+
 ## Ledger
 
 - Der **Ledger ist die Plan-Datei selbst**: Checkboxen (`- [ ]` / `- [x]`) sind die
