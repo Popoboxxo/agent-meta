@@ -5,9 +5,9 @@ pipeline_stages:
 ---
 # Planner-Parallelitäts- und Plan-Vertrag (#1004) Implementation Plan
 
-> Status: PROPOSED — freigabepflichtig
-> Rev.: 1 · Datum: 2026-12-20 · Basis `c10d8ffa`
-> **Umsetzung startet ausschließlich nach `Status: APPROVED`** von Spec **und** Plan (Gate 1). Vorher ist kein Task ausführbar; dieses Dokument ist ein Vorschlag, keine Freigabe.
+> Status: APPROVED (2026-12-20, user decision) — Gate 1 geschlossen
+> Rev.: 2 · Datum: 2026-12-20 · Basis `c10d8ffa` · Rev. 2: Review-Findings F2–F6/F8 eingearbeitet (Deviations, Task-6-Scope für AC-6/AC-7, Testzahlen), Status `APPROVED`
+> **Freigabe:** Der User hat #1004 am 2026-12-20 freigegeben (Gate 1 geschlossen). Tasks sind startbar; Gate 2 (O1–O6) ist mit derselben Freigabe entschieden (Rev. 2).
 > **Trace-Anker:** `spec-id: SPEC-planner-parallel-plan-contract`
 > Klasse: **L / Bounded mit Review-Loop** — 12 Tasks, 5 Phasen/PRs, 5 Wellen, max. 4 parallel
 > **Format-Vorbild:** `docs/plans/2026-12-16-delegation-first-orchestrator-plan.md`
@@ -22,8 +22,8 @@ pipeline_stages:
 
 ## Ausführungs-Gate
 
-- **Gate 1 — Spec + Plan `APPROVED`: OFFEN.** Die Spec (`docs/specs/2026-12-20-planner-parallel-plan-contract-spec.md`) steht auf `PROPOSED`; dieser Plan ebenfalls. Ohne User-Freigabe startet kein Task. Kein Self-Approve.
-- **Gate 2 — Offene Fragen O1–O6: OFFEN.** O1 (Maximal-Parallelität ⇒ bestehender Key `max-parallel-agents`), O2 (Severity-Politik), O3 (`Write` bleibt), O4 (`Parallel with` beschreibend, Disjunktheit durchsetzend), O5 (Resume-Semantik in der Rule), O6 (Mermaid zwingend). Jede Abweichung ändert mindestens einen Task; sie werden mit der Freigabe entschieden, nicht vorher.
+- **Gate 1 — Spec + Plan `APPROVED`: GESCHLOSSEN (2026-12-20, User-Entscheidung).** Spec (`Status: APPROVED`) und dieser Plan (`Status: APPROVED`) sind freigegeben; Task 1 ist der erste startbare Task.
+- **Gate 2 — Offene Fragen O1–O6: ENTSCHIEDEN (2026-12-20, mit Gate 1).** O1 (Maximal-Parallelität ⇒ bestehender Key `max-parallel-agents`, Default aus `lib/config.py`, Deckel 5), O2 (Severity-Politik), O3 (`Write` bleibt), O4 (`Parallel with` beschreibend, Disjunktheit durchsetzend), O5 (Resume-Semantik in der Rule), O6 (Mermaid zwingend) gelten wie vorgeschlagen. Jede spätere Abweichung ändert mindestens einen Task und braucht eine Plan-Revision.
 - **Gate 3 — Abhängigkeiten außerhalb dieses Plans:** #1176 ist geliefert (Handback-Zustand vorhanden). #681 und #1113 berühren ebenfalls `agents/1-generic/orchestrator.md` und laufen **nach** Phase 3 (strikt sequentiell, gleiche Datei).
 - **Gate 4 — `pipeline_stages`:** `implement: 1` verweist auf Zeile 1 der Task-Übersicht (Agent `developer`, in `allowed_agents` der `implement`-Stage). Weitere `plan-driven`-Stages hat `feature-lifecycle` nicht (`config/role-defaults.yaml:2765-2832`).
 
@@ -59,6 +59,7 @@ Vollständige Map (jede Datei genau einem Task zugeordnet).
 - Modify: `rules/1-generic/writing-plans.md` — Plan-Header, Pflichtfelder, Mermaid-Matrix, Phasen-/PR-Tabelle, Live-Verifikation.
 - Modify: `rules/1-generic/plan-ledger.md` — Review-Findings-Rückfluss, Phase-Gate, Resume-Vorrang.
 - Modify: `scripts/lib/consistency/spec_plan.py` — Feldgrenzen, Task-Vertrag, Review-Findings-Check.
+- Modify: `scripts/lib/config.py` — `DEFAULT_MAX_PARALLEL_AGENTS`/`MAX_PARALLEL_AGENTS_CEILING` als Single Source für Default (2) und Deckel (5) der Parallelität.
 - Modify: `scripts/lib/orchestration.py` — `parallel_groups_from_tasks`, `validate_parallel_matrix`.
 - Modify: `scripts/lib/plan_ledger.py` — `Review-Findings:`-Block beim Checkbox-Rewrite erhalten.
 - Modify: `tests/scenarios/asserts/106-auto-commit-authority-grant.sh` — negatives Beispiel von `planner` auf eine bash-freie Rolle umstellen (Assertion-Absicht unverändert).
@@ -180,7 +181,7 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Parallel with:** task-3, task-5, task-7
 **Conflicts with:** task-10
 **Review-Findings:** — (Ersttask; Befunde aus der Review landen nach der ersten Runde hier als `RVW-…`-IDs)
-**Verification:** `python3 -m pytest tests/test_planner_plan_contract.py -q` → rot vor Task 2 (`test_contract_fields_present` schlägt fehl); nach Task 2 grün · `grep -c "Parallel with" rules/1-generic/writing-plans.md` → `1` · `python3 scripts/sync.py --validate` → `0 errors` (Template bleibt unter den Soft-Caps `300` Zeilen / `20 KB`).
+**Verification:** `python3 -m pytest tests/test_planner_plan_contract.py -q` → rot vor Task 2 (`test_contract_fields_present` schlägt fehl); nach Task 2 grün · `grep -c '\*\*Parallel with:\*\*' rules/1-generic/writing-plans.md` → `1` · `python3 scripts/sync.py --validate` → `0 errors` (Template bleibt unter den Soft-Caps `300` Zeilen / `20 KB`).
 - [ ] Step 1: Felder und Abschnitte in der Rule `writing-plans` spezifizieren (Vertragstext zuerst, damit das Template nur spiegelt)
 - [ ] Step 2: Template §3 auf dieselben Felder und Abschnitte umstellen, `Files:` vor `Interfaces:` festschreiben
 - [ ] Step 3: Constraints ergänzen (Präzedenz `conflicts > depends > parallel > disjunkt`, Mermaid-Pflicht, Verification-Pflicht)
@@ -215,9 +216,9 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Parallel with:** task-1, task-5, task-7
 **Conflicts with:** —
 **Review-Findings:** —
-**Verification:** `python3 -m pytest tests/test_plan_parallel_matrix.py -q` → rot vor Task 4 (`ImportError`/`AttributeError` auf `validate_parallel_matrix`), nach Task 4 `8 passed` · `python3 -m pytest tests/test_plan_parallel_matrix.py::test_overlap_in_group_is_error -q` → beobachtet rot, dann grün.
+**Verification:** `python3 -m pytest tests/test_plan_parallel_matrix.py -q` → rot vor Task 4 (`ImportError`/`AttributeError` auf `validate_parallel_matrix`), nach Task 4 grün (`14 passed`; 9 Tests aus Task 3/4 plus 5 Review-Fix-Tests, siehe `## Deviations` D1) · `python3 -m pytest tests/test_plan_parallel_matrix.py::test_overlap_in_group_is_error -q` → beobachtet rot, dann grün.
 - [ ] Step 1: Fixture-Plan mit zwei überlappenden Tasks bauen
-- [ ] Step 2: Acht Tests schreiben, inklusive Negativprobe „sequentieller Plan bleibt still"
+- [ ] Step 2: Neun Tests schreiben, inklusive Negativprobe „sequentieller Plan bleibt still" und Regressionsschutz auf den freigegebenen Plan
 - [ ] Step 3: Roten Lauf beobachten und im Task notieren (`verified: pytest … → failed`)
 - [ ] Step 4: Commit `test: add failing parallel matrix tests`
 
@@ -226,35 +227,37 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Agent:** developer
 **Phase:** P1 · **PR:** PR-1
 **Files:**
-- Modify: `scripts/lib/consistency/spec_plan.py` — `_FIELD_HEADER_RE` um `Parallel with|Conflicts with|Phase|PR|Review-Findings|Verification` erweitern; `_parse_plan_tasks` liest die neuen Felder in ein Nebenobjekt; neue Check-Funktion `_check_plan_parallel_matrix` und Verdrahtung in `check_spec_plan_workflow` hinter `_check_plan_graph`.
-- Modify: `scripts/lib/orchestration.py` — `parallel_groups_from_tasks(tasks)` und `validate_parallel_matrix(tasks, *, max_parallel)`; Wiederverwendung von `check_plan_file_overlap` über `_project_tasks_for_overlap`.
-**Interfaces:** IC-2, IC-8. **Produces:** `parallel_groups_from_tasks`, `validate_parallel_matrix`, Check-ID `spec_plan_parallel_matrix` (ERROR); Task-ID-Existenz und Transitivität der Gruppen. **Consumes:** `FanoutTask.dependencies`/`files_touched` (`scripts/lib/orchestration.py:96-115`), `find_dependency_errors` (`:193-257`), Parser (`scripts/lib/consistency/spec_plan.py:882-919`).
+- Modify: `scripts/lib/consistency/spec_plan.py` — `_FIELD_HEADER_RE` um `Parallel with|Conflicts with|Phase|PR|Review-Findings|Verification` erweitern; `_parse_plan_tasks` liest die neuen Felder in ein Nebenobjekt; neue Check-Funktion `_check_plan_parallel_matrix` und Verdrahtung in `check_spec_plan_workflow` hinter `_check_plan_graph`; `_resolve_max_parallel` nutzt Default/Deckel aus `scripts/lib/config.py`.
+- Modify: `scripts/lib/config.py` — `DEFAULT_MAX_PARALLEL_AGENTS` / `MAX_PARALLEL_AGENTS_CEILING` als Single Source der Literale (Schema-Default 2, Maximum 5).
+- Modify: `scripts/lib/orchestration.py` — `parallel_groups_from_tasks(tasks)` und `validate_parallel_matrix(tasks, *, max_parallel)`; Disjunktheit auf den deklarierten `files_touched`-Mengen (`check_plan_file_overlap` bleibt der `FanoutPlan`-Pfad, Deviations D2).
+**Interfaces:** IC-2, IC-8. **Produces:** `parallel_groups_from_tasks`, `validate_parallel_matrix`, Check-ID `spec_plan_parallel_matrix` (ERROR) und der Malformed-Teil von `spec_plan_task_contract` (WARNING); Task-ID-Existenz und Transitivität der Gruppen. **Consumes:** `FanoutTask.dependencies`/`files_touched` (`scripts/lib/orchestration.py:96-115`), `find_dependency_errors` (`:193-257`), Parser (`scripts/lib/consistency/spec_plan.py:882-919`).
 **Depends on:** task-3
 **Parallel with:** task-2, task-8, task-9
 **Conflicts with:** task-6
 **Review-Findings:** —
-**Verification:** `python3 -m pytest tests/test_plan_parallel_matrix.py -q` → `8 passed` · `python3 -m pytest tests/test_spec_plan_consistency.py -q` → unverändert grün (keine Regression an Bestandsplänen) · `python3 -m pytest tests/test_orchestration_contract.py -q` → grün · `grep -n "if provider" scripts/lib/orchestration.py scripts/lib/consistency/spec_plan.py` → keine Treffer.
+**Verification:** `python3 -m pytest tests/test_plan_parallel_matrix.py -q` → `14 passed` · `python3 -m pytest tests/test_spec_plan_consistency.py -q` → unverändert grün (keine Regression an Bestandsplänen) · `python3 -m pytest tests/test_orchestration_contract.py -q` → grün · `grep -n "if provider" scripts/lib/orchestration.py scripts/lib/consistency/spec_plan.py` → keine Treffer.
 - [ ] Step 1: Feldgrenzen im Parser erweitern, Feldwerte einsammeln (ohne Dataclass-Änderung)
 - [ ] Step 2: `parallel_groups_from_tasks` mit transitiver Hülle implementieren
-- [ ] Step 3: `validate_parallel_matrix` mit den fünf Prüfungen (a)–(e) implementieren, fail-soft
+- [ ] Step 3: `validate_parallel_matrix` mit den fünf Prüfungen (a)–(e) implementieren, fail-soft — (a) auf den **deklarierten** `Files:`-Mengen, nicht über `check_plan_file_overlap` (Deviations D2)
 - [ ] Step 4: Check in `check_spec_plan_workflow` verdrahten, Severity ERROR
-- [ ] Step 5: Regressionstest über `docs/plans/*.md` belegen (keine neuen ERROR)
-- [ ] Step 6: Commit `feat: validate plan parallel matrix`
+- [ ] Step 5: `_resolve_max_parallel` auf Default/Deckel aus `lib/config.py` umstellen (kein Modul-Literal, Klemmung auf 5) und den Malformed-Teil von `spec_plan_task_contract` ergänzen
+- [ ] Step 6: Regressionstest über `docs/plans/*.md` belegen (keine neuen ERROR)
+- [ ] Step 7: Commit `feat: validate plan parallel matrix`
 
 ### Task 5: Rote Tests für Review-Findings und Live-Verifikation
 
 **Agent:** developer
 **Phase:** P2 · **PR:** PR-2
 **Files:**
-- Create: `tests/test_plan_review_verification.py` — Tests: `test_update_plan_ledger_preserves_review_findings`, `test_unknown_rvw_id_warns`, `test_deferred_finding_blocks_phase_close`, `test_missing_verification_warns`, `test_verification_without_expectation_warns`, `test_task_without_phase_warns`, `test_legacy_plan_without_new_fields_stays_silent`.
+- Create: `tests/test_plan_review_verification.py` — Tests: `test_update_plan_ledger_preserves_review_findings`, `test_unknown_rvw_id_warns`, `test_deferred_finding_blocks_phase_close`, `test_missing_verification_warns`, `test_verification_without_expectation_warns`, `test_task_without_phase_warns`, `test_task_without_pr_warns`, `test_task_missing_from_phase_table_warns`, `test_missing_mermaid_matrix_warns`, `test_legacy_plan_without_new_fields_stays_silent`.
 **Interfaces:** IC-4, IC-5, IC-8. **Produces:** rote Tests für den Findings-Block-Erhalt im Ledger-Writer und für `spec_plan_review_findings`/`spec_plan_task_contract`. **Consumes:** `scripts/lib/plan_ledger.py::--update-plan-ledger`, `scripts/lib/consistency/spec_plan.py::check_spec_plan_workflow`, Test-Muster `tests/test_plan_ledger.py`.
 **Depends on:** —
 **Parallel with:** task-1, task-3, task-7
 **Conflicts with:** —
 **Review-Findings:** —
-**Verification:** `python3 -m pytest tests/test_plan_review_verification.py -q` → rot vor Task 6 (`6 failed`), nach Task 6 `7 passed` · `python3 -m pytest tests/test_plan_ledger.py -q` → grün (Bestand unverändert).
+**Verification:** `python3 -m pytest tests/test_plan_review_verification.py -q` → rot vor Task 6 (`6 failed`), nach Task 6 `10 passed` · `python3 -m pytest tests/test_plan_ledger.py -q` → grün (Bestand unverändert).
 - [ ] Step 1: Fixture-Plan mit `Review-Findings`-Block und `Verification`-Zeile bauen
-- [ ] Step 2: Sieben Tests schreiben, inklusive Legacy-Stillhalte-Test
+- [ ] Step 2: Zehn Tests schreiben (AC-6/AC-7-Hälften und Legacy-Stillhalte-Test eingeschlossen)
 - [ ] Step 3: Roten Lauf beobachten und notieren
 - [ ] Step 4: Commit `test: add failing findings and verification tests`
 
@@ -265,15 +268,15 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Files:**
 - Modify: `scripts/lib/plan_ledger.py` — `Review-Findings:`-Block beim Checkbox-Rewrite byte-gleich erhalten; Blockgrenzen über die Feld-Header aus `spec_plan.py`.
 - Modify: `rules/1-generic/plan-ledger.md` — Rückfluss-Regel (Quell-Task + Ziel-Task), Dispositionen `fixed|accepted|deferred`, Phase-Gate „kein Abschluss mit `deferred`", Verweis auf IC-5-Verifikationszeile.
-- Modify: `scripts/lib/consistency/spec_plan.py` — Checks `spec_plan_review_findings` (WARNING; Phase-Abschluss mit `deferred` → ERROR) und `spec_plan_task_contract` (WARNING) verdrahten.
-**Interfaces:** IC-4, IC-5, IC-8. **Produces:** Findings-Erhalt im Writer, zwei neue Check-IDs, Phase-Gate-Regel in der Rule. **Consumes:** Task-4-Feldparser, `RVW`-Format aus `rules/1-generic/se-cascade-review-lifecycle.md:23-25`, `task-review.max-rounds: 4`.
+- Modify: `scripts/lib/consistency/spec_plan.py` — Checks `spec_plan_review_findings` (WARNING; Phase-Abschluss mit `deferred` → ERROR) und `spec_plan_task_contract` (WARNING) verdrahten; der Task-Vertrag-Check wird um die AC-6/AC-7/AC-10-Hälften erweitert: fehlender `mermaid`-Block im Abschnitt `## Parallelisierungs-Matrix`, fehlendes `Phase:`/`PR:`, Task fehlt in der Phasen-Tabelle, fehlende `Verification:`/`→`-Erwartung, `Files:` nach `Interfaces:`.
+**Interfaces:** IC-4, IC-5, IC-8. **Produces:** Findings-Erhalt im Writer, zwei neue Check-IDs, Phase-Gate-Regel in der Rule; `spec_plan_task_contract` deckt damit AC-6/AC-7 vollständig ab (Rev. 2, Review-Finding F4). **Consumes:** Task-4-Feldparser samt Malformed-Teil des Task-Vertrag-Checks, `RVW`-Format aus `rules/1-generic/se-cascade-review-lifecycle.md:23-25`, `task-review.max-rounds: 4`.
 **Depends on:** task-5
 **Parallel with:** task-10
 **Conflicts with:** task-4, task-8
 **Review-Findings:** —
-**Verification:** `python3 -m pytest tests/test_plan_review_verification.py -q` → `7 passed` · `python3 -m pytest tests/test_plan_ledger.py tests/test_spec_plan_consistency.py -q` → grün · `python3 scripts/sync.py --validate` → `0 errors`.
+**Verification:** `python3 -m pytest tests/test_plan_review_verification.py -q` → `10 passed` · `python3 -m pytest tests/test_plan_ledger.py tests/test_spec_plan_consistency.py tests/test_plan_parallel_matrix.py -q` → grün · `python3 scripts/sync.py --validate` → `0 errors`.
 - [ ] Step 1: Blockgrenzen im Writer implementieren (Findings bleiben unverändert)
-- [ ] Step 2: Beide Checks implementieren und verdrahten (Severity gemäß O2-Vorschlag)
+- [ ] Step 2: Beide Checks implementieren und verdrahten (Severity gemäß O2-Vorschlag), Task-Vertrag-Check um AC-6/AC-7/AC-10-Hälften erweitern
 - [ ] Step 3: Rule-Abschnitt schreiben (Rückfluss, Dispositionen, Phase-Gate)
 - [ ] Step 4: Negativprobe belegen (Findings-Block entfernen ⇒ Test rot)
 - [ ] Step 5: Commit `feat: persist review findings in plan tasks`
@@ -411,8 +414,8 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 |---|---|
 | AC-1 | 1, 2 |
 | AC-2, AC-3, AC-4, AC-5 | 3, 4 |
-| AC-6 | 1, 2 |
-| AC-7 | 1, 2, 6 |
+| AC-6 | 1, 2, 5, 6 |
+| AC-7 | 1, 2, 5, 6 |
 | AC-8, AC-9 | 5, 6 |
 | AC-10 | 1, 5, 6 |
 | AC-11 | 7, 8 |
@@ -429,9 +432,20 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 - Jede Datei ist genau einmal als `Create:`/`Modify:` owned; keine Datei erscheint in zwei Tasks derselben Welle. Überlappungen sind als `Conflicts with` deklariert (T10↔T1, T4↔T6, T6↔T8).
 - Keine Welle überschreitet `max_parallel = 4` (Wellen 1 und 2 je vier, Welle 3 zwei, Wellen 4/5 je einer).
 - Jede Phase hat einen PR und ein Gate; die PR-Reihenfolge respektiert die Dateikonflikte.
-- Kein Platzhalter, kein leeres Pflichtfeld, kein leerer `Interfaces:`-Block; offene Fragen stehen ausschließlich als O1–O6 in der Spec und blockieren Gate 2.
-- Kein Task implementiert vor `Status: APPROVED`; Task 1 ist der erste ausführbare Task, nicht der erste gestartete.
+- Kein Platzhalter, kein leeres Pflichtfeld, kein leerer `Interfaces:`-Block; die offenen Fragen der Spec (O1–O6) sind mit Gate 1 entschieden und blockieren nichts mehr.
+- Gate 1 ist geschlossen (2026-12-20, User-Entscheidung): Task 1 ist der erste startbare Task.
 - Die Umsetzung testet den Vertrag an sich selbst: Task 6 macht `Review-Findings` zum Pflichtfeld, und dieser Plan führt es ab der ersten Review-Runde.
+
+## Deviations
+
+Abweichungen des implementierten Stands (Phase 1, Commits `c8099501`, `5d92ee71`, `fc66a926`) vom ursprünglichen Plantext Rev. 1. Sie sind hier festgehalten, statt den Plan rückwirkend als exakt zu lesen.
+
+| ID | Rev.-1-Aussage | Umsetzung (Ist) | Grund / Folge |
+|---|---|---|---|
+| D1 | Task 3/4 verlangen „acht Tests" und `8 passed` in `tests/test_plan_parallel_matrix.py`. | **Neun** Tests aus Tasks 3/4 (zusätzlich `test_approved_plan_has_no_matrix_errors` als Regressionsschutz gegen einen Check, der den eigenen Vertragsplan verwirft) plus **fünf** Review-Fix-Tests (F5/F6: `test_malformed_parallel_value_warns`, `test_malformed_conflicts_and_empty_values_warn`, `test_none_marker_and_legacy_plan_stay_silent`, `test_max_parallel_default_comes_from_config_default`, `test_max_parallel_is_clamped_to_schema_ceiling`) = **14 passed**. | Review-Findings F3 (Zahl war schon vor der Umsetzung falsch) und F5/F6 (neue Checks brauchen Tests). Task-3/4-Verifikation ist auf `14 passed` nachgezogen. |
+| D2 | IC-2(a): Disjunktheit „über `check_plan_file_overlap`-Projektion". | Geprüft werden die **deklarierten `Files:`-Mengen** (`PlanTaskContract.files_touched`), nicht die kopplungsbewusste `check_plan_file_overlap`-Analyse. | `check_plan_file_overlap` meldet auch Import-/Doku-Verweise und hätte den freigegebenen Plan selbst verworfen (Task 4 editiert `scripts/lib/orchestration.py`, Task 8 `orchestrator.md`, das darauf verweist). `check_plan_file_overlap` bleibt unverändert der Pfad der `FanoutPlan`-Ausführung. Spec IC-2(a) und `rules/1-generic/writing-plans.md` sind entsprechend präzisiert. |
+| D3 | `spec_plan_task_contract` deckt laut IC-8 das ganze Task-Feld-Set ab. | In Phase 1 implementiert: **nur** der Malformed-Teil von `Parallel with`/`Conflicts with` (Wert ohne Task-ID, leeres Feld) als WARNING, plus das Gate „nur Pläne mit IC-1-Feldern werden geprüft" (R3). Die AC-6/AC-7/AC-10-Hälften (Mermaid-Pflicht, fehlendes `Phase:`/`PR:`, Phasen-Tabellen-Zugehörigkeit, `Verification:`-Pflicht, `Files:` nach `Interfaces:`) bleiben **Task 6**. | Review-Finding F5 verlangt den Malformed-Teil in Phase 1; F4 verlangt einen implementierenden Task für die restlichen AC-Hälften — Task 6 ist dafür erweitert (Scope unten). |
+| D4 | IC-2 „Obergrenze": `max_parallel` kommt aus `max-parallel-agents`. | Default und Deckel werden aus `scripts/lib/config.py` importiert (`DEFAULT_MAX_PARALLEL_AGENTS = 2`, `MAX_PARALLEL_AGENTS_CEILING = 5`); der frühere Modul-Default in `spec_plan.py` ist entfernt, und ein Config-Wert über 5 wird auf 5 geklemmt. | Review-Finding F6 (doppeltes Literal, fehlender Deckel). |
 
 ## Trace-Anker
 

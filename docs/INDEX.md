@@ -130,7 +130,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-17-memory-consolidation-1569-plan.md](plans/2026-12-17-memory-consolidation-1569-plan.md) | Memory-Konsolidierung für `agent-memory` (#1569) Implementation Plan | APPROVED (2026-12-17) · 6 Tasks | 2026-12-17 |
 | [plans/2026-12-17-model-catalog-hotload-1609-plan.md](plans/2026-12-17-model-catalog-hotload-1609-plan.md) | Model-Catalog Hot-Load (#1609) Implementation Plan | APPROVED (2026-12-17) | 2026-12-17 |
 | [plans/2026-12-17-family-layer-877-plan.md](plans/2026-12-17-family-layer-877-plan.md) | Familien-Layer als Inhaltskanal (#877) Implementation Plan | geplant | 2026-12-17 |
-| [plans/2026-12-20-planner-parallel-plan-contract-plan.md](plans/2026-12-20-planner-parallel-plan-contract-plan.md) | Planner-Parallelitäts- und Plan-Vertrag (#1004) Implementation Plan | PROPOSED — freigabepflichtig (Spec PROPOSED) | 2026-12-20 |
+| [plans/2026-12-20-planner-parallel-plan-contract-plan.md](plans/2026-12-20-planner-parallel-plan-contract-plan.md) | Planner-Parallelitäts- und Plan-Vertrag (#1004) Implementation Plan | APPROVED (2026-12-20) — Gate 1 geschlossen, Umsetzung je Phase | 2026-12-20 |
 | [plans/2026-12-20-secret-scan-allowlist-plan.md](plans/2026-12-20-secret-scan-allowlist-plan.md) | Secret-Scan-Allowlists (`security.secret-scan-allow`) Implementation Plan | APPROVED (2026-12-20, user decision) | 2026-12-20 |
 
 ### 2026-09
@@ -304,7 +304,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-16-delegation-first-orchestrator-spec.md](specs/2026-12-16-delegation-first-orchestrator-spec.md) | Delegation-first Orchestrator mit Projekt-Option `orchestrator.delegation-first` — Spec | APPROVED (2026-12-17, OQ-1..OQ-8 entschieden) · Rev. 3 | 2026-12-16 |
 | [specs/2026-12-17-model-catalog-hotload-1609-spec.md](specs/2026-12-17-model-catalog-hotload-1609-spec.md) | Model-Catalog Hot-Load (#1609) — Spec | APPROVED (2026-12-17) · Rev. 3 | 2026-12-17 |
 | [specs/2026-12-17-family-layer-877-spec.md](specs/2026-12-17-family-layer-877-spec.md) | Familien-Layer als Inhaltskanal (#877) — Spec | APPROVED (2026-12-17; O1–O9 bindend entschieden) | 2026-12-17 |
-| [specs/2026-12-20-planner-parallel-plan-contract-spec.md](specs/2026-12-20-planner-parallel-plan-contract-spec.md) | Planner-Parallelitäts- und Plan-Vertrag (#1004) — Spec | PROPOSED — Freigabe durch den User steht aus (O1–O6 offen) | 2026-12-20 |
+| [specs/2026-12-20-planner-parallel-plan-contract-spec.md](specs/2026-12-20-planner-parallel-plan-contract-spec.md) | Planner-Parallelitäts- und Plan-Vertrag (#1004) — Spec | APPROVED (2026-12-20) — O1–O6 mit der Freigabe angenommen (Rev. 2) | 2026-12-20 |
 | [specs/2026-12-20-secret-scan-allowlist-spec.md](specs/2026-12-20-secret-scan-allowlist-spec.md) | Konfigurierbare Secret-Scan-Allowlists (`security.secret-scan-allow`) — Spec | APPROVED (2026-12-20, user decision) | 2026-12-20 |
 
 ### 2026-09
