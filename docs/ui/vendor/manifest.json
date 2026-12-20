@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "vendored_at": "2026-12-20",
+  "purpose": "Self-hosted browser libraries for the generated viz pages (agent-graph.html, viz-report HTML). No page may load a script from a CDN: the CSP of those pages is 'self' only.",
+  "url_prefix": "vendor",
+  "assets": [
+    {
+      "name": "mermaid",
+      "version": "10.9.8",
+      "file": "mermaid-10.9.8.min.js",
+      "bytes": 3337857,
+      "sha256": "8d607d7ef1d077a8aa202e18e62212bfa992c68bfeabc5cf45d51a128fe6675d",
+      "sha384": "sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP",
+      "upstream": "https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js",
+      "license": "MIT",
+      "license_url": "https://github.com/mermaid-js/mermaid/blob/develop/LICENSE",
+      "used_by": ["docs/ui/agent-graph.html", "scripts/viz-report.py"]
+    },
+    {
+      "name": "d3",
+      "version": "7.9.0",
+      "file": "d3-7.9.0.min.js",
+      "bytes": 279706,
+      "sha256": "f2094bbf6141b359722c4fe454eb6c4b0f0e42cc10cc7af921fc158fceb86539",
+      "sha384": "sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i",
+      "upstream": "https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js",
+      "license": "ISC",
+      "license_url": "https://github.com/d3/d3/blob/main/LICENSE",
+      "used_by": ["scripts/viz-report.py"]
+    }
+  ]
+}

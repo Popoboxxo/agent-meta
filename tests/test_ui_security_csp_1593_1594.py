@@ -3,15 +3,18 @@
 Security decision taken for this batch: *strict* client-side hardening.
 
 * no raw server data in HTML sinks (DOM/``textContent`` or escaping helpers)
-* third-party CDN JavaScript only with pinned version + SRI, plus a CSP
+* browser libraries are vendored and loaded from ``docs/ui/vendor/`` — no CDN
+  origin appears in any policy or ``<script src>``
 * Mermaid in ``securityLevel: 'strict'`` with ``htmlLabels: false``
 
 Coverage of the four shipped pages:
 
-* ``agent-graph.html`` — mermaid was loaded from a version-floating CDN URL
-      without ``integrity``; ``securityLevel: 'loose'`` plus
+* ``agent-graph.html`` — mermaid used to be loaded from a version-floating CDN
+      URL without ``integrity``; ``securityLevel: 'loose'`` plus
       ``htmlLabels: true`` allowed HTML in graph labels; 31 inline
-      ``onclick="scrollToAgent(…)`` handlers.
+      ``onclick="scrollToAgent(…)`` handlers. The library now comes from
+      ``docs/ui/vendor/mermaid-10.9.8.min.js`` (self-hosted, see
+      ``docs/ui/vendor/manifest.json``).
 * ``live-dashboard.html`` — cytoscape without ``integrity`` and with an inline
       ``onerror`` handler; the agent card was built with an ``innerHTML``
       template that interpolated the server-provided ``status`` value both as
@@ -57,9 +60,10 @@ PAGES = ("admin-ui", "agent-graph", "live-dashboard", "fleet-ui")
 # External script hosts each page is allowed to load from, and directives that
 # differ from the shared baseline. Keeping this table the single source of
 # truth means a weakened meta tag fails the equality assertion below.
+# agent-graph is self-hosted (docs/ui/vendor/), so no page needs a remote host.
 SCRIPT_HOSTS = {
     "admin-ui": (),
-    "agent-graph": ("https://cdn.jsdelivr.net",),
+    "agent-graph": (),
     "live-dashboard": ("https://unpkg.com",),
     "fleet-ui": (),
 }
@@ -211,7 +215,7 @@ def test_csp_hardens_default_object_and_base(name):
 
 
 @pytest.mark.parametrize("name", PAGES)
-def test_external_scripts_have_pinned_version_and_sri(name):
+def test_scripts_are_local_or_pinned_with_sri(name):
     html = _page(name)
     for match in SCRIPT_RE.finditer(html):
         attrs = match.group("attrs")
@@ -219,6 +223,12 @@ def test_external_scripts_have_pinned_version_and_sri(name):
         if not src_match:
             continue
         src = src_match.group(1)
+        if not src.startswith(("http://", "https://")):
+            # Self-hosted: the file has to exist beside the page.
+            assert not src.startswith("/"), f"{name}: {src} must be relative to the page"
+            assert ".." not in src, f"{name}: {src} must not leave docs/ui/"
+            assert (UI_DIR / src).is_file(), f"{name}: {src} is missing on disk"
+            continue
         assert src.startswith("https://"), f"{name}: {src} must use https"
         assert re.search(r"@\d+\.\d+\.\d+(/|$)", src), (
             f"{name}: {src} must pin an exact version (no floating major tag)"
@@ -228,11 +238,13 @@ def test_external_scripts_have_pinned_version_and_sri(name):
         assert 'crossorigin="anonymous"' in attrs, f"{name}: {src} needs crossorigin for SRI"
 
 
-def test_agent_graph_pins_mermaid_and_keeps_one_graph_library():
+def test_agent_graph_loads_the_vendored_mermaid_only():
     html = _page("agent-graph")
     srcs = re.findall(r'<script[^>]*\bsrc="([^"]+)"', html)
-    assert srcs == ["https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js"]
-    assert html.count('integrity="sha384-') == len(srcs)
+    assert srcs == ["vendor/mermaid-10.9.8.min.js"]
+    # A same-origin copy needs no SRI; an integrity attribute here would only
+    # resurrect the CDN-era shape of the page.
+    assert "integrity=" not in html
 
 
 def test_live_dashboard_pins_cytoscape():
@@ -242,20 +254,31 @@ def test_live_dashboard_pins_cytoscape():
     assert html.count('integrity="sha384-') == len(srcs)
 
 
+def test_vendored_mermaid_is_the_published_build():
+    """The self-hosted copy must be byte-identical to the pinned release.
+
+    The recorded digest is the sha384 of the published build (it was the SRI
+    value before the file moved in-repo), so a re-pin cannot silently ship
+    different bytes under the same file name.
+    """
+    path = UI_DIR / "vendor" / "mermaid-10.9.8.min.js"
+    digest = base64.b64encode(hashlib.sha384(path.read_bytes()).digest()).decode("ascii")
+    assert digest == "N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP"
+
+
 def test_sri_hash_matches_the_documented_bytes_of_the_pinned_build():
-    """The shipped SRI constants are the sha384 of the pinned minified builds.
+    """The shipped SRI constant is the sha384 of the pinned minified build.
 
     Recorded here so a re-pin cannot silently keep a stale hash: the expected
-    values were taken from the published packages (see the batch notes) and are
-    cross-checked against the URLs the pages load.
+    value was taken from the published package and is cross-checked against the
+    URL the page loads. ``agent-graph.html`` no longer loads remotely, its
+    provenance check is :func:`test_vendored_mermaid_is_the_published_build`.
     """
     expected = {
-        "https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js":
-            "sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP",
         "https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js":
             "sha384-+4PsOx8pfCvP2QccNj+4PHhCkQFmbi69UlEi43BHbHopL1unxFMpqiPXNscfoiM5",
     }
-    for name in ("agent-graph", "live-dashboard"):
+    for name in ("live-dashboard",):
         html = _page(name)
         for tag in re.findall(r"<script[^>]*\bsrc=[^>]*>", html):
             src = re.search(r'\bsrc="([^"]+)"', tag).group(1)
@@ -307,7 +330,10 @@ def test_agent_graph_uses_data_attribute_and_delegated_listener():
     assert "onclick=" not in html
     assert "data-agent-target=" in html
     assert "closest('[data-agent-target]')" in html
-    assert "ev.preventDefault();" in html
+    # The listener is generated code, so pin the call rather than the parameter
+    # name: the page embeds viz.INTERACTIVE_PAGE_SCRIPT verbatim (pinned in
+    # tests/test_viz_self_hosted_assets.py).
+    assert re.search(r"event\.preventDefault\(\);", html)
     # Fragment links keep working without JavaScript.
     assert re.search(r'<a href="#[a-z0-9-]+" data-agent-target="[a-z0-9-]+">', html)
 

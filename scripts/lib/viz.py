@@ -1,11 +1,14 @@
 """Agent-Visualisierung: Statische Mindmap-Generierung und Event-Log-Management."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import html
 import json
 import logging
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -352,8 +355,190 @@ def _esc(value: object) -> str:
     return html.escape(str(value), quote=True)
 
 
-def render_interactive_html(agents: dict, config: dict) -> str:
-    """Rendere interaktives HTML mit eingebettetem Mermaid."""
+# ---------------------------------------------------------------------------
+# Self-hosted front-end assets (no CDN for generated viz pages)
+# ---------------------------------------------------------------------------
+#: Repository-relative directory holding the pinned, vendored builds.
+#: It is the single source of truth: the generators only know the file names
+#: from ``manifest.json``, so re-pinning never means editing a URL.
+VIZ_ASSET_REL_DIR = Path("docs") / "ui" / "vendor"
+VIZ_ASSET_MANIFEST = "manifest.json"
+#: Human-readable provenance and licence notice that ships with the builds.
+VIZ_ASSET_NOTICE = "NOTICE.txt"
+#: Metadata copied beside every generated page in addition to the builds. The
+#: manifest keeps the re-pinning facts with the shipped bytes; the notice is
+#: the licence attribution the upstream projects require. Shipping the bytes
+#: without them would be a compliance defect, so both are mandatory.
+VIZ_ASSET_METADATA = (VIZ_ASSET_MANIFEST, VIZ_ASSET_NOTICE)
+#: URL prefix used by the generated pages. The assets are written *beside* the
+#: generated page, so the same relative URL works for a file opened from disk
+#: and for the page served by ``viz-report.py`` (which aliases ``/vendor/``).
+VIZ_ASSET_URL_PREFIX = "vendor"
+
+
+def viz_asset_source(agent_meta_root: Path | None = None) -> Path:
+    """Return the directory that holds the vendored builds.
+
+    ``agent_meta_root`` wins when it carries a manifest (submodule layout),
+    otherwise the checkout holding this module is used (self-hosting).
+    """
+    if agent_meta_root is not None:
+        candidate = Path(agent_meta_root) / VIZ_ASSET_REL_DIR
+        if (candidate / VIZ_ASSET_MANIFEST).is_file():
+            return candidate
+    return Path(__file__).resolve().parents[2] / VIZ_ASSET_REL_DIR
+
+
+def load_viz_assets(source_dir: Path | None = None) -> list[dict]:
+    """Load the vendored-asset manifest; raise :class:`SyncError` if absent.
+
+    Failing loud is deliberate: a page without its scripts renders an empty
+    graph, which looks like a styling bug instead of a missing asset.
+    """
+    root = Path(source_dir) if source_dir is not None else viz_asset_source()
+    manifest_path = root / VIZ_ASSET_MANIFEST
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise SyncError(f"vendored viz assets missing: {manifest_path} ({exc})") from exc
+    except json.JSONDecodeError as exc:
+        raise SyncError(f"invalid viz asset manifest {manifest_path}: {exc}") from exc
+    entries = data.get("assets") if isinstance(data, dict) else None
+    assets = [
+        entry for entry in entries or []
+        if isinstance(entry, dict) and entry.get("name") and entry.get("file")
+    ]
+    if not assets:
+        raise SyncError(f"{manifest_path} lists no assets")
+    return assets
+
+
+def viz_asset(assets: Sequence[dict], name: str) -> dict:
+    """Return the manifest entry called *name* (KeyError-free, loud on drift)."""
+    for entry in assets:
+        if entry.get("name") == name:
+            return entry
+    raise SyncError(f"viz asset {name!r} is not listed in {VIZ_ASSET_MANIFEST}")
+
+
+def viz_asset_url(asset: dict) -> str:
+    """Relative URL of a vendored asset, e.g. ``vendor/d3-7.9.0.min.js``."""
+    return f"{VIZ_ASSET_URL_PREFIX}/{asset['file']}"
+
+
+def copy_viz_assets(
+    target_dir: Path,
+    source_dir: Path | None = None,
+    log: SyncLog | None = None,
+) -> list[Path]:
+    """Copy the vendored builds and their metadata into *target_dir*.
+
+    The generated pages reference ``vendor/<file>`` relatively, so the assets
+    have to live next to the page. ``manifest.json`` (re-pinning facts) and
+    ``NOTICE.txt`` (licence attribution) are copied too: the shipped bytes are
+    only auditable and compliant together with them. A source file that is
+    already the target (generating into the vendored directory itself) is left
+    untouched. Returns the written paths.
+    """
+    root = Path(source_dir) if source_dir is not None else viz_asset_source()
+    target = Path(target_dir)
+    names = [asset["file"] for asset in load_viz_assets(root)]
+    names.extend(VIZ_ASSET_METADATA)
+    # Check everything before copying anything: a page whose vendor directory
+    # is half-filled is the failure mode this helper exists to prevent.
+    missing = [name for name in names if not (root / name).is_file()]
+    if missing:
+        raise SyncError(
+            f"vendored viz file(s) missing in {root}: {', '.join(missing)} "
+            f"(builds and {VIZ_ASSET_NOTICE} must ship together)"
+        )
+    target.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    for name in names:
+        src = root / name
+        dst = target / name
+        if dst.resolve() != src.resolve():
+            shutil.copy2(src, dst)
+        written.append(dst)
+    if log is not None:
+        log.note("viz", f"{len(written)} vendored asset file(s) -> {target}")
+    return written
+
+
+def inline_script_hash(body: str) -> str:
+    """Return the CSP source expression for an inline ``<script>`` body."""
+    digest = hashlib.sha256(body.encode("utf-8")).digest()
+    return "'sha256-" + base64.b64encode(digest).decode("ascii") + "'"
+
+
+def csp_for_inline_scripts(bodies: Sequence[str]) -> str:
+    """Build a self-only CSP that allow-lists *bodies* by hash.
+
+    ``script-src`` keeps ``'self'`` (the vendored files) plus the hashes of the
+    inline blocks, so neither ``'unsafe-inline'`` nor an external origin is
+    needed. The directive order is the reviewed one the UI tests pin.
+    """
+    script_src = " ".join(["'self'", *(inline_script_hash(body) for body in bodies)])
+    directives = [
+        "default-src 'none'",
+        f"script-src {script_src}",
+        "style-src 'self' 'unsafe-inline'",  # inline <style> block + style attributes
+        "img-src 'self' data:",
+        "font-src 'self'",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+    ]
+    return "; ".join(directives)
+
+
+#: Inline bootstrap of the generated interactive page: Mermaid initialisation
+#: plus one delegated click listener. It is a module constant rather than a
+#: local so the checked-in ``docs/ui/agent-graph.html`` — which embeds this text
+#: verbatim — is pinned to the generator by a test instead of drifting from it.
+INTERACTIVE_PAGE_SCRIPT = """
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'dark',
+            securityLevel: 'strict',
+            flowchart: { useMaxWidth: true, htmlLabels: false, curve: 'basis' }
+        });
+
+        function scrollToAgent(id) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.style.boxShadow = '0 0 20px rgba(77, 171, 247, 0.5)';
+                setTimeout(() => el.style.boxShadow = '', 1500);
+            }
+        }
+
+        // One delegated listener instead of generated inline onclick
+        // handlers: the target name is read from the data attribute (already
+        // attribute-escaped) and never becomes JavaScript source (#1593).
+        document.addEventListener('click', (event) => {
+            const link = event.target.closest('[data-agent-target]');
+            if (!link) return;
+            event.preventDefault();
+            const target = link.dataset.agentTarget;
+            scrollToAgent(target);
+            history.replaceState(null, '', '#' + encodeURIComponent(target));
+        });
+    """
+
+
+def render_interactive_html(
+    agents: dict, config: dict, assets: Sequence[dict] | None = None
+) -> str:
+    """Rendere interaktives HTML mit eingebettetem Mermaid.
+
+    Mermaid is loaded from the vendored build next to the page (no CDN), and the
+    page carries a CSP whose ``script-src`` is ``'self'`` plus the hash of its
+    single inline block.
+    """
+    assets = list(assets) if assets is not None else load_viz_assets()
+    mermaid_url = viz_asset_url(viz_asset(assets, "mermaid"))
     mermaid_src = render_mermaid_graph_td(agents)
     # Strip markdown code fences
     mermaid_code = mermaid_src.replace("```mermaid\n", "").replace("\n```", "")
@@ -410,13 +595,19 @@ def render_interactive_html(agents: dict, config: dict) -> str:
     # (Issue #1593). Mermaid's own strict securityLevel is the second layer.
     mermaid_html = _esc(mermaid_code)
 
+    # One inline block: Mermaid bootstrap plus the delegated click listener.
+    # It is hashed into the CSP instead of allowing 'unsafe-inline' (#1593).
+    page_script = INTERACTIVE_PAGE_SCRIPT
+    csp = csp_for_inline_scripts([page_script])
+
     return f"""<!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="{csp}">
     <title>🤖 agent-meta — Agenten-Visualisierung</title>
-    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <script src="{mermaid_url}"></script>
     <style>
         :root {{
             --bg: #0f0f23;
@@ -573,35 +764,7 @@ def render_interactive_html(agents: dict, config: dict) -> str:
             Generiert von agent-meta — <a href="agent-mindmap.md">Markdown-Version</a>
         </footer>
     </div>
-    <script>
-        mermaid.initialize({{
-            startOnLoad: true,
-            theme: 'dark',
-            securityLevel: 'strict',
-            flowchart: {{ useMaxWidth: true, htmlLabels: false, curve: 'basis' }}
-        }});
-
-        function scrollToAgent(id) {{
-            const el = document.getElementById(id);
-            if (el) {{
-                el.scrollIntoView({{ behavior: 'smooth', block: 'center' }});
-                el.style.boxShadow = '0 0 20px rgba(77, 171, 247, 0.5)';
-                setTimeout(() => el.style.boxShadow = '', 1500);
-            }}
-        }}
-
-        // One delegated listener instead of generated inline onclick
-        // handlers: the target name is read from the data attribute (already
-        // attribute-escaped) and never becomes JavaScript source (#1593).
-        document.addEventListener('click', (event) => {{
-            const link = event.target.closest('[data-agent-target]');
-            if (!link) return;
-            event.preventDefault();
-            const target = link.dataset.agentTarget;
-            scrollToAgent(target);
-            history.replaceState(null, '', '#' + encodeURIComponent(target));
-        }});
-    </script>
+    <script>{page_script}</script>
 </body>
 </html>
 """
@@ -632,12 +795,18 @@ def generate_viz(agent_meta_root: Path, project_root: Path, config: dict, log: S
     else:
         log.note("viz", f"would write: {md_path}")
 
-    # 4. Interaktives HTML
+    # 4. Interaktives HTML (Mermaid self-hosted, no CDN)
+    asset_source = viz_asset_source(agent_meta_root)
+    assets = load_viz_assets(asset_source)
     html_path = output_dir / "agent-graph.html"
-    html = render_interactive_html(agents, config)
+    html = render_interactive_html(agents, config, assets)
     if not dry_run:
+        # The page references ``vendor/<file>`` relative to itself.
+        copy_viz_assets(output_dir / VIZ_ASSET_URL_PREFIX, asset_source, log=log)
         write_checked(html_path, html, log=log, rel_label="agent-graph.html")
     else:
+        log.note("viz", f"would copy: {len(assets) + len(VIZ_ASSET_METADATA)} "
+                        f"vendored file(s) -> {output_dir / VIZ_ASSET_URL_PREFIX}")
         log.note("viz", f"would write: {html_path}")
 
     log.note("viz", f"generiert: {md_path.name}, {html_path.name}")

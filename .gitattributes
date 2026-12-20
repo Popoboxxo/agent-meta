@@ -14,3 +14,8 @@ tests/routing-llm-eval/**/*.yaml text eol=lf
 # The eval provider wrappers are POSIX shell scripts executed by the runner;
 # a CRLF produces "\r: command not found" (same rationale as hooks/**).
 tests/routing-llm-eval/*.sh text eol=lf
+
+# Vendored, byte-identical upstream builds (see docs/ui/vendor/manifest.json).
+# Out of the language statistics and out of review diffs; the bytes are
+# verified by tests/test_viz_self_hosted_assets.py.
+docs/ui/vendor/*.min.js linguist-vendored linguist-generated -diff
