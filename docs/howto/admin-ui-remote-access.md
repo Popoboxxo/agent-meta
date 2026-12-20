@@ -273,30 +273,25 @@ token and no token-bearing URL** — not into stdout, not into
 `.meta-viz/admin-server.log`, not into a deep link. The token is not persisted
 by the server: it lives in process memory only. Supply it at start
 (`--admin-token`, `ADMIN_UI_TOKEN`, `admin-ui.token` or `admin-ui.token-file`)
-and keep it in your secret store. The old `?token=` deep link is deprecated:
-it is no longer emitted by the server and is not a supported delivery channel.
+and keep it in your secret store. The old `?token=` deep link is gone: the
+server never emits it and no endpoint accepts a query-parameter token any more
+(audit #1593, decision 2).
 
 **Login overlay (supported path).** Open `http://<host>:7420/` without a
 token. The UI shell loads (it is public), the first `/api/*` request returns
 `401`, and a *"Admin token required"* overlay appears. Enter the token; the UI
-keeps it for this browser session only and sends it as
-`Authorization: Bearer` on every subsequent request.
-
-> **Known residual (follow-up to audit #1593).** `docs/ui/admin-ui.html` is not
-> migrated yet: it keeps the token in `sessionStorage` (tab-scoped, survives a
-> reload, dies with the tab) and still ingests a `?token=` deep link if one is
-> supplied, scrubbing it from the URL afterwards. "Memory-only" is true for the
-> **server** and for `docs/ui/fleet-ui.html`, not yet for the Admin UI. Until
-> the migration lands, treat the token as readable by anything running in that
-> tab's origin — including an XSS sink.
+keeps it **in this tab's JavaScript memory only** (no `sessionStorage`, no
+`localStorage`, no cookie, no token-bearing URL) and sends it as
+`Authorization: Bearer` on every subsequent request. A reload — or closing the
+tab — discards the token and the overlay asks again.
 
 How the token travels afterwards:
 
 1. Regular requests (`/api/*`) send `Authorization: Bearer <token>` — injected
-   by the UI's central fetch wrapper. **As of issue #577, this is the only
-   accepted transport for every `/api/*` endpoint except `/api/events`** — the
-   server no longer honors a `?token=` query parameter there (constant-time
-   comparison, no plain `==`, applies either way). See
+   by the UI's central fetch wrapper. **This is the only accepted transport for
+   every `/api/*` endpoint, `/api/events` included** — no query parameter
+   authenticates any more (constant-time comparison, no plain `==`, applies
+   either way). See
    [Migrating from `?token=`](#migrating-from-token-breaking-change) below if
    you have scripts or reverse-proxy setups relying on the old query-param
    behavior.
@@ -304,11 +299,10 @@ How the token travels afterwards:
    Every other `/api/*` endpoint is token-gated (Bearer header only); mutations
    (`PUT`/`POST`/`DELETE`) additionally enforce the origin/Host check (CORS +
    DNS-rebinding defence).
-3. The live-events stream (`/api/events`, SSE) is the **sole, deliberate
-   exception**: browsers' `EventSource` cannot set `Authorization` headers, so
-   the UI appends the token as `?token=` to the SSE URL, and the server accepts
-   it only on this one read-only route. See
-   [Security](#10-security-considerations) for why this matters.
+3. The live-events stream (`/api/events`, SSE) authenticates with the same
+   header: the Admin UI reads the stream through `fetch` + `ReadableStream`
+   instead of `EventSource`, so no token ever appears in a URL. See
+   [Security](#10-security-considerations) for the details.
 
 **Full remote operation needs `--allowed-hosts`.** Mutating requests are
 rejected with `403` when the browser's `Origin`/`Host` header does not match an
@@ -329,9 +323,9 @@ mutations require the host to be allowed.
 
 ## 8. Accessing from the command line
 
-With a token configured, API calls need the `Authorization` header — as of
-issue #577 this is the **only** accepted transport for `/api/*` (except the
-SSE endpoint, see [Section 7](#7-accessing-from-a-browser)):
+With a token configured, API calls need the `Authorization` header — this is
+the **only** accepted transport for `/api/*`, SSE included (see
+[Section 7](#7-accessing-from-a-browser)):
 
 ```bash
 curl -H "Authorization: Bearer <your-token>" http://<host>:7420/api/mode
@@ -427,33 +421,33 @@ reach the UI via `--allowed-hosts` (or `admin-ui.allowed-hosts`), see
   `config/*.yaml` files; in `project_admin` mode: `.meta-config/project.yaml`).
   Treat it like a password: rotate it, never commit it, prefer the
   `ADMIN_UI_TOKEN` env var or `token-file` over an inline `admin-ui.token`.
-- **The SSE stream puts the token in the URL.** Because `EventSource` cannot
-  send `Authorization` headers, the UI connects to `/api/events` with the token
-  as a `?token=` query parameter (code comment in `docs/ui/admin-ui.html`:
-  *"EventSource cannot carry Authorization headers, so the token travels as a
-  query parameter"*). Query strings are routinely recorded by HTTP server and
-  reverse-proxy access logs, and can leak through `Referer` headers on
-  outbound links. The server never prints or emits token URLs (audit #1593),
-  but the SSE request line a client constructs still hits every layer in front
-  of the server.
+- **No token ever travels in a URL.** Audit #1593 (decision 2) removed the last
+  exception: the UI reads `/api/events` through `fetch` + `ReadableStream`, so
+  the SSE request carries `Authorization: Bearer` like every other call. The
+  token lives in the tab's JavaScript memory only — no `sessionStorage`, no
+  `localStorage`, no cookie, no deep link — and a reload discards it (the login
+  overlay asks again). Anything that could read that tab's origin (an XSS sink)
+  could still read the token while the tab is open; the memory-only rule limits
+  the *lifetime* and stops the token from being recoverable from storage or
+  request logs.
 - **Mitigations for remote deployments:**
-  - Sanitize or redact `token` from access logs, or disable query-string
-    logging on the proxy/web server in front of the Admin UI.
+  - Do not reintroduce token-bearing URLs (deep links, proxy rewrites); keep the
+    `Authorization` header as the only transport.
   - Keep log retention short and restrict access to the logs.
   - Terminate TLS in front of the server (reverse proxy): the Admin UI speaks
     plain HTTP and must not travel unencrypted over untrusted networks.
   - Restrict exposure with `--allowed-hosts` and, ideally, a firewall rule so
     the port is reachable only from the networks/users that need it.
-  - Use the login overlay and never hand out token URLs; keep the SSE
-    exception described above in mind when reviewing proxy logs.
+  - Use the login overlay and never hand out token URLs.
 
 ### Migrating from `?token=` (breaking change)
 
 **Issue #577 removed the `?token=` query-parameter fallback for every
-`/api/*` endpoint except `/api/events`.** This is a deliberate, accepted
-breaking change: query strings are routinely recorded by proxy/reverse-proxy
-access logs, browser history and `Referer` headers — none of which are under
-this server's control — while `Authorization` headers are not.
+`/api/*` endpoint; audit #1593 (decision 2) removed the SSE carve-out as
+well.** This is a deliberate, accepted breaking change: query strings are
+routinely recorded by proxy/reverse-proxy access logs, browser history and
+`Referer` headers — none of which are under this server's control — while
+`Authorization` headers are not.
 
 If you relied on the old behavior, update:
 
@@ -466,11 +460,14 @@ If you relied on the old behavior, update:
   endpoints with `?token=` directly (not via the shipped UI) must switch to
   the `Authorization: Bearer` header — it will otherwise start receiving `401`
   responses after upgrading.
-- **The browser UI itself needs no changes** — the login overlay (see
+- **Custom SSE clients:** a client that connected to `/api/events?token=…` with
+  a plain `EventSource` must switch to a `fetch`-based stream reader (or any
+  client that can set headers) and send `Authorization: Bearer`. Browsers'
+  `EventSource` cannot set headers, so it can no longer authenticate at all.
+- **The shipped browser UI needs no changes** — the login overlay (see
   [Section 7](#7-accessing-from-a-browser)) sends the token as
-  `Authorization: Bearer` for all subsequent `/api/*` calls. Only the SSE
-  stream (`/api/events`) keeps using `?token=`, unchanged. The deep link is
-  deprecated: the server no longer prints token URLs (audit #1593).
+  `Authorization: Bearer` for all `/api/*` calls, the SSE stream included. The
+  deep link is deprecated: the server no longer prints token URLs (audit #1593).
 
 ---
 

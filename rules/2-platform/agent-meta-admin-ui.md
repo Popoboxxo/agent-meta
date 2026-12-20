@@ -85,9 +85,9 @@ MCP-SSE-Server, sofern nicht `--no-viz`); `stop` reißt alle drei gemeinsam ab.
   `ADMIN_UI_TOKEN`, `admin-ui.token`, `admin-ui.token-file`); fehlt es, startet der Server
   fail-closed. Das Token wird **nie** erzeugt, **nie** ausgegeben (kein `Token:`-Log, keine
   `?token=`-URL) und **nicht** persistiert — server-seitig lebt es nur im Serverprozess
-  (Audit #1593). Client-seitig gilt die Restlücke aus [Token-Distribution](#token-distribution):
-  die Admin-UI hält das Token nach Eingabe im Login-Overlay derzeit noch in `sessionStorage`,
-  nicht nur im JS-Speicher. Ausgabe: erreichbare URLs
+  (Audit #1593). Client-seitig gilt [Token-Distribution](#token-distribution): die Admin-UI
+  hält das Token ausschließlich im JS-Speicher des Tabs (kein `sessionStorage`, kein Cookie,
+  kein Deep-Link; Reload verwirft es). Ausgabe: erreichbare URLs
   (`http://<ip>:7420/`), Firewall-Hinweis und Sicherheitswarnung. `--allowed-hosts` für Writes
   von anderen Maschinen.
 - Token-Transport zum Child-Prozess ausschließlich über Env `ADMIN_UI_TOKEN` — **nie** in argv
@@ -119,26 +119,24 @@ MCP-SSE-Server, sofern nicht `--no-viz`); `stop` reißt alle drei gemeinsam ab.
 
 ## Token-Distribution
 
-- `Authorization: Bearer <token>` Header — für alle `/api/*`-Requests.
-- `?token=<token>` Query-Parameter — **nicht mehr** für Token-Deep-Links: der
-  Server gibt keine Token-URLs aus (Audit #1593). Einzige Ausnahme bleibt der
-  SSE-Endpunkt `/api/events`, weil `EventSource` keine Header setzen kann
-  (Issue #577).
+- `Authorization: Bearer <token>` Header — der **einzige** Token-Transport für
+  alle `/api/*`-Requests, `/api/events` eingeschlossen.
+- `?token=<token>` Query-Parameter — **abgeschafft**: der Server akzeptiert kein
+  Token in der URL mehr, auf keinem Endpunkt (Audit #1593, Entscheidung 2;
+  ersetzt die SSE-Ausnahme aus Issue #577). Die Admin-UI liest den SSE-Stream
+  über `fetch` + `ReadableStream`, damit sie den `Authorization`-Header senden
+  kann.
 - **Server-Seite (Ist-Stand):** Das Token wird nie erzeugt, nie ausgegeben und
   nie persistiert — es lebt nur im Serverprozess (Audit #1593).
 - **Fleet-UI `docs/ui/fleet-ui.html` (Ist-Stand):** Admin- und Write-Token
   liegen nur im JS-Speicher der Seite — kein `sessionStorage`/`localStorage`,
   kein Cookie, kein Deep-Link; ein Reload verwirft sie (Audit #1593).
-- **Admin-UI `docs/ui/admin-ui.html` — bekannte Restlücke, NICHT memory-only:**
-  Die Datei ist in diesem Change **nicht** migriert. Sie speichert das Token
-  weiterhin in `sessionStorage` (`TOKEN_STORAGE_KEY`, `admin-ui.html:1046-1056`)
-  und ingestet beim Laden noch einen `?token=`-Deep-Link, den sie danach aus
-  der URL entfernt (`ingestUrlToken`, `admin-ui.html:1061-1068`); auch
-  `/api/events` trägt das Token als Query-Parameter. Die Migration auf
-  Memory-only ist ein **offener Follow-up** zu Audit #1593 (Entscheidung 2) und
-  muss vor jeder Doku-Aussage „memory-only" für die Admin-UI abgeschlossen sein.
-  Bis dahin gilt: Token in `sessionStorage` == per Tab-Origin lesbar; ein
-  XSS-Sink oder ein Zugriff auf denselben Browser-Tab kompromittiert es.
+- **Admin-UI `docs/ui/admin-ui.html` (Ist-Stand):** Das Token liegt in einer
+  Modul-Variable (`adminToken`) — kein `sessionStorage`/`localStorage`, kein
+  Cookie, kein `?token=`-Deep-Link-Ingest; ein Reload verwirft es und das
+  Login-Overlay fragt erneut (Audit #1593, Entscheidung 2). Nur der
+  Auth-Fetch-Wrapper wird als `window.adminUiAuthFetch` bereitgestellt (nie das
+  Token), damit das klassische Help-Script denselben Transport nutzt.
 - Die UI-Shell (`/`, `/favicon.png`) ist public; jeder `/api/*`-Endpoint ist
   token-gated, Mutationen zusätzlich origin-geprüft (CSRF/DNS-Rebinding).
 
