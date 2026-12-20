@@ -1826,6 +1826,22 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   (``_FIXTURE_TREES['ac01-baseline']``: ``c5de1c95..`` -> ``8ba03318..``);
   ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
   NOT extended. Re-pin records intended output, not a test fix.
+- Issues #1593/#1594 (admin-ui token memory, follow-up to commit ``30b2f9d8``): that commit
+  regenerated the provider copies of the ``admin`` command but left the AC-01 manifest stale, so
+  ``test_ac01_render_identical_to_manifest`` reported 7 changed keys. Rebaselined with
+  ``scripts/rebaseline.py --steps ac01,digests --expect-key "*/admin.*"``: exactly **7 of 1276
+  hashes moved; 0 added/removed** -- ``Claude/.claude/commands/admin.md``, Mammouth, Opencode and
+  ZCode (``a2c8e3f2..`` -> ``9157b618..``), ``Copilot/.github/prompts/admin.prompt.md``
+  (``a2c8e3f2..`` -> ``9157b618..``), ``Continue/.continue/prompts/admin.md``
+  (``09a4853b..`` -> ``0731bbf9..``) and ``Gemini/.gemini/commands/admin.toml``
+  (``efc9cb71..`` -> ``84cd7ec7..``). No agent, rule, hook, ``AGENTS.md``,
+  ``generated-file-hashes.json``, ``context-hashes.json``, topology or standalone key changed;
+  ``AC01_EXCEPTIONS`` is NOT extended. The step wrote only the changed keys and the diff gate
+  accepted exactly those 7 (gate ok, idempotency ok). Because ``hashes.json`` is the only
+  ``ac01-baseline`` file, its AC-T4 digest in ``tests/test_opencode_v2_surface.py`` follows the
+  rebaselined tree (``_FIXTURE_TREES['ac01-baseline']``: ``8ba03318..`` -> ``f007e543..``);
+  ``slimming-golden`` and ``compact-golden`` unchanged. Re-pin records intended output, not a
+  test fix.
 
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """

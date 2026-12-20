@@ -230,6 +230,16 @@
   `tests/test_antigravity_capability_flags.py`.
 
 ### Changed
+- **Admin token is memory-only server-side (#1593, decision 2).** `scripts/admin-server.py`
+  no longer generates a network token: `--mode network` requires an explicit token
+  (`--admin-token`, `ADMIN_UI_TOKEN`, `admin-ui.token` or `admin-ui.token-file`) and fails
+  closed otherwise. The start banner prints no `Token:` line and no `?token=` deep links,
+  the token is transported to the detached child via `ADMIN_UI_TOKEN` only, and the child
+  log tail echoed after a failed start is redacted. `docs/ui/fleet-ui.html` keeps the fleet
+  admin and write token in JS memory only (no `sessionStorage`/`localStorage`, no restore on
+  reload); the fleet server's documented `0600` `<state-dir>/admin.token` credential is
+  unchanged and prints only its path. **Breaking:** scripts or bookmarks that relied on the
+  printed `?token=` URL must supply the token at start and enter it in the UI login overlay.
 - **`AM_ALLOW_PROTECTED_WRITE=1` needs an explicit config opt-in and is audited (#1637).**
   The protected-path override of the repo-containment hook is no longer an environment-only
   switch: it fires only when `repo_containment.allow-protected-write` is `true` **and**

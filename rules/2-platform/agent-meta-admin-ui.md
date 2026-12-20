@@ -29,8 +29,9 @@ YAML/JSON-Configs des Frameworks bereitstellt.
   kein interaktiver CLI-Wizard.
 - **Auth:** Im Setup-Modus existiert keine `project.yaml` und damit kein
   `admin-ui.token`. Non-loopback (`--host`/`--mode network`) startet nur mit
-  Token aus `--admin-token`, Env `ADMIN_UI_TOKEN` oder dem Netzwerk-Modus
-  (Zufalls-Token); sonst fail-closed.
+  Token aus `--admin-token`, Env `ADMIN_UI_TOKEN`, `admin-ui.token` oder
+  `admin-ui.token-file`; sonst fail-closed. Das Token wird nie erzeugt, nie
+  ausgegeben und nie persistiert (Audit #1593).
 - **Wizard-Ablauf** (`docs/ui/admin-ui.html`, `init()`): bei `setup_required`
   nur der Wizard, keine Navigation. Schritte: Identity → Provider → Git →
   DoD-Preset (optional) → Review → „Anlegen“ (`POST /api/setup/config`) →
@@ -57,10 +58,10 @@ MCP-SSE-Server, sofern nicht `--no-viz`); `stop` reißt alle drei gemeinsam ab.
 
 | Flag | Default | Bedeutung |
 |------|---------|-----------|
-| `--mode local\|network` | `local` (Verhalten) | Startmodus (Issue #896): `local` = Loopback, kein Token; `network` = `0.0.0.0`, Zufalls-Token (nicht persistiert), erreichbare URLs + Firewall-Hinweis |
+| `--mode local\|network` | `local` (Verhalten) | Startmodus (Issue #896): `local` = Loopback, kein Token; `network` = `0.0.0.0`, Token **vom Operator** (nie erzeugt/ausgegeben/persistiert, #1593), erreichbare URLs + Firewall-Hinweis |
 | `--port PORT` | `7420` | Admin-UI-Port |
 | `--host HOST` | `127.0.0.1` | Bind-Adresse; non-loopback erzwingt Token |
-| `--admin-token TOKEN` | — | Auth-Token für Remote-Zugriff (Pflicht bei non-loopback) |
+| `--admin-token TOKEN` | — | Auth-Token für Remote-Zugriff (Pflicht bei non-loopback und `--mode network`; nie in Ausgabe, Log oder URL) |
 | `--allowed-hosts HOST…` | `127.0.0.1 localhost ::1` | zusätzliche erlaubte Origin-Hosts (erweitert, ersetzt nicht) |
 | `--root PATH` | `.` | Projekt-Root |
 | `--watch` | aus | Filesystem-Watcher (pollt Config-Dateien alle 2s) |
@@ -80,10 +81,15 @@ MCP-SSE-Server, sofern nicht `--no-viz`); `stop` reißt alle drei gemeinsam ab.
   explizites `--host` mit non-loopback wird im local-Modus mit `ValueError` abgewiesen —
   `local` kann den Server nie netzweit exponieren.
 - `network`: bindet `0.0.0.0` (bzw. ein explizites non-loopback `--host` / konfiguriertes
-  `admin-ui.bind-host`). Das Token wird vor der Fail-closed-Prüfung erzeugt, **nur in der
-  Startausgabe** ausgegeben und **nicht persistiert** (keine Token-Datei, kein Config-/Env-Write).
-  Rotation = Neustart. Ausgabe: erreichbare URLs (`http://<ip>:7420/?token=<T>`), `Token: <T>`,
-  Firewall-Hinweis und Sicherheitswarnung. `--allowed-hosts` für Writes von anderen Maschinen.
+  `admin-ui.bind-host`). Das Token muss der Operator liefern (`--admin-token`,
+  `ADMIN_UI_TOKEN`, `admin-ui.token`, `admin-ui.token-file`); fehlt es, startet der Server
+  fail-closed. Das Token wird **nie** erzeugt, **nie** ausgegeben (kein `Token:`-Log, keine
+  `?token=`-URL) und **nicht** persistiert — server-seitig lebt es nur im Serverprozess
+  (Audit #1593). Client-seitig gilt die Restlücke aus [Token-Distribution](#token-distribution):
+  die Admin-UI hält das Token nach Eingabe im Login-Overlay derzeit noch in `sessionStorage`,
+  nicht nur im JS-Speicher. Ausgabe: erreichbare URLs
+  (`http://<ip>:7420/`), Firewall-Hinweis und Sicherheitswarnung. `--allowed-hosts` für Writes
+  von anderen Maschinen.
 - Token-Transport zum Child-Prozess ausschließlich über Env `ADMIN_UI_TOKEN` — **nie** in argv
   (`ps`) und **nie** in `.meta-viz/admin-server.log`.
 - **Firewall:** Allow inbound TCP `7420` only from trusted networks (Host-Firewall / Security
@@ -114,20 +120,43 @@ MCP-SSE-Server, sofern nicht `--no-viz`); `stop` reißt alle drei gemeinsam ab.
 ## Token-Distribution
 
 - `Authorization: Bearer <token>` Header — für alle `/api/*`-Requests.
-- `?token=<token>` Query-Parameter — Bequemlichkeit für den Browser: die UI
-  übernimmt das Token nach `sessionStorage` und entfernt es aus der URL (kein
-  `localStorage`, kein Verbleib in der History).
+- `?token=<token>` Query-Parameter — **nicht mehr** für Token-Deep-Links: der
+  Server gibt keine Token-URLs aus (Audit #1593). Einzige Ausnahme bleibt der
+  SSE-Endpunkt `/api/events`, weil `EventSource` keine Header setzen kann
+  (Issue #577).
+- **Server-Seite (Ist-Stand):** Das Token wird nie erzeugt, nie ausgegeben und
+  nie persistiert — es lebt nur im Serverprozess (Audit #1593).
+- **Fleet-UI `docs/ui/fleet-ui.html` (Ist-Stand):** Admin- und Write-Token
+  liegen nur im JS-Speicher der Seite — kein `sessionStorage`/`localStorage`,
+  kein Cookie, kein Deep-Link; ein Reload verwirft sie (Audit #1593).
+- **Admin-UI `docs/ui/admin-ui.html` — bekannte Restlücke, NICHT memory-only:**
+  Die Datei ist in diesem Change **nicht** migriert. Sie speichert das Token
+  weiterhin in `sessionStorage` (`TOKEN_STORAGE_KEY`, `admin-ui.html:1046-1056`)
+  und ingestet beim Laden noch einen `?token=`-Deep-Link, den sie danach aus
+  der URL entfernt (`ingestUrlToken`, `admin-ui.html:1061-1068`); auch
+  `/api/events` trägt das Token als Query-Parameter. Die Migration auf
+  Memory-only ist ein **offener Follow-up** zu Audit #1593 (Entscheidung 2) und
+  muss vor jeder Doku-Aussage „memory-only" für die Admin-UI abgeschlossen sein.
+  Bis dahin gilt: Token in `sessionStorage` == per Tab-Origin lesbar; ein
+  XSS-Sink oder ein Zugriff auf denselben Browser-Tab kompromittiert es.
 - Die UI-Shell (`/`, `/favicon.png`) ist public; jeder `/api/*`-Endpoint ist
   token-gated, Mutationen zusätzlich origin-geprüft (CSRF/DNS-Rebinding).
 
 ## Token-Persistenz
 
-`admin-ui.token` in `.meta-config/project.yaml`:
+Bevorzugt `admin-ui.token-file` (Datei-Modus `0600`, außerhalb der
+Versionskontrolle) in `.meta-config/project.yaml`:
 
 ```yaml
 admin-ui:
-  token: "..."
+  token-file: ".secrets/admin-token"
+  # inline-Alternative (Klartext-Geheimnis in der Config-Datei):
+  # token: "..."
 ```
+
+Für die interaktive Sitzung: `read -rs ADMIN_UI_TOKEN && export ADMIN_UI_TOKEN`
+(kein History-Eintrag, kein `ps`-Eintrag) — ein Inline-`--admin-token` steht in
+argv (`ps`) und in der Shell-History.
 
 ## Diagnose-Folge
 
@@ -162,9 +191,10 @@ admin-ui:
 ## Troubleshooting
 
 - **ERR_CONNECTION_REFUSED** → Server bindet loopback-only (`127.0.0.1`).
-  Remote-/Container-Zugriff braucht `--mode network` (setzt `0.0.0.0` + Token
-  und gibt die erreichbare URL aus) oder manuell `--host 0.0.0.0` (+ Token).
-- **HTTP 401** → Token fehlt oder ungültig (`Authorization: Bearer <T>` bzw.
-  `?token=<T>` setzen).
+  Remote-/Container-Zugriff braucht `--mode network` (setzt `0.0.0.0`, Token
+  explizit mitgeben, gibt die erreichbare URL aus) oder manuell
+  `--host 0.0.0.0` (+ Token).
+- **HTTP 401** → Token fehlt oder ungültig (`Authorization: Bearer <T>` setzen;
+  das Token wird nie ausgegeben — aus Env/Config/Token-Datei beziehen).
 - **Port-Kollision** → Port ist belegt; der detached Start schlägt fehl
   (crash-loop, siehe `admin-server.log`). Freien Port via `--port` wählen.

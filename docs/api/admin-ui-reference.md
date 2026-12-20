@@ -271,13 +271,15 @@ When enabled, the D3.js Viz Dashboard will establish a WebSocket connection and 
 | Mode | Bind | Token | Reachability |
 |---|---|---|---|
 | `local` (default) | `127.0.0.1` | none | loopback only; never exposed to the network |
-| `network` | `0.0.0.0` (or explicit non-loopback `--host`) | generated random token, **not persisted** (rotation = restart) | prints reachable URLs `http://<ip>:7420/?token=<T>` plus firewall and security guidance |
+| `network` | `0.0.0.0` (or explicit non-loopback `--host`) | operator-supplied token (`--admin-token`, `ADMIN_UI_TOKEN`, `admin-ui.token`, `admin-ui.token-file`); **never generated, never printed, never persisted** (audit #1593) | prints token-free reachable URLs `http://<ip>:7420/` plus firewall and security guidance |
 
-The generated network token is printed **once** by the start command and is
-transported to the child process via `ADMIN_UI_TOKEN` only — never in argv
-(`ps`) and never in `.meta-viz/admin-server.log`. `local` stays behaviourally
-identical (loopback, no token). `*?token=` deep links are ingested by the UI
-and scrubbed from the URL after loading (`docs/ui/admin-ui.html`).
+The network token is never generated and never printed; a missing token makes
+the start fail closed. It is transported to the child process via
+`ADMIN_UI_TOKEN` only — never in argv (`ps`), never in
+`.meta-viz/admin-server.log` and never in a start URL. `local` stays
+behaviourally identical (loopback, no token). Token-bearing `?token=` deep
+links are deprecated (not emitted by the server); the operator enters the
+token in the UI login overlay.
 
 | Port | Service | Configured by | Bind (current code) |
 |---|---|---|---|

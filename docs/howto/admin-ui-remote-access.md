@@ -56,10 +56,10 @@ The server accepts the following flags (verified against the built-in `--help`):
 | Flag | Type / Default | Semantics |
 |---|---|---|
 | `command` | `start` \| `stop` \| `status` \| `restart` | Detached lifecycle commands. Omitted → foreground mode until `Ctrl+C`. |
-| `--mode local\|network` | `local` (behaviour) | Start mode (issue #896). `local` = loopback, no token; `network` = `0.0.0.0`, generated token, reachable URLs + firewall guidance. |
+| `--mode local\|network` | `local` (behaviour) | Start mode (issue #896). `local` = loopback, no token; `network` = `0.0.0.0`, **operator-supplied** token (never generated/printed/persisted, audit #1593), reachable URLs + firewall guidance. |
 | `--port PORT` | int, default `7420` | TCP port the Admin UI binds to. |
 | `--host HOST` | default `127.0.0.1` | Bind address. **Non-loopback addresses (e.g. `0.0.0.0`) require `--admin-token` or the `ADMIN_UI_TOKEN` env var.** |
-| `--admin-token TOKEN` | default none | Authentication token for remote access. Required when `--host` is non-loopback. Equivalent to the `ADMIN_UI_TOKEN` env var or `admin-ui.token` in `project.yaml`. |
+| `--admin-token TOKEN` | default none | Authentication token for remote access. Required when `--host` is non-loopback or `--mode network` is used. Equivalent to the `ADMIN_UI_TOKEN` env var or `admin-ui.token` in `project.yaml`. Never printed, never logged, never put into a URL. **Caveat:** the value sits in `argv` (`ps`, `/proc/<pid>/cmdline`) and shell history — prefer `admin-ui.token-file` (0600) or `read -rs` (see [Section 5](#5-setting-the-admin-token)). |
 | `--allowed-hosts [HOST …]` | default none | Origin hosts for the CORS / DNS-rebinding protection. **Replaces** the default loopback set `127.0.0.1 localhost ::1` (it does not extend it); include loopback names if loopback access must keep working. |
 | `--root DIR` | default `.` | Project root directory (where `.meta-config/project.yaml` lives). |
 | `--watch` | flag | Enable the filesystem watcher: polls config files every 2 s and emits events to `.meta-viz/events.jsonl` (feeds the live-events stream). |
@@ -125,29 +125,41 @@ environment variable, or pass --admin-token.
 
 You cannot accidentally expose the server without a token — it refuses to start.
 
-Minimal remote launch:
+Minimal remote launch — supply the token from a `0600` file (see
+[Section 5](#5-setting-the-admin-token)) instead of an inline flag:
 
 ```bash
-python3 scripts/admin-server.py --host 0.0.0.0 --admin-token '<your-token>'
+python3 scripts/admin-server.py --host 0.0.0.0     # admin-ui.token-file configured
+```
+
+or, for a one-off session, without touching shell history:
+
+```bash
+read -rs ADMIN_UI_TOKEN && export ADMIN_UI_TOKEN
+python3 scripts/admin-server.py --host 0.0.0.0
 ```
 
 ### Quick start: `--mode network` (guided remote start)
 
-The explicit start mode removes the manual flag combination:
+The explicit start mode removes the manual flag combination. Provide the token
+from a `0600` file (`admin-ui.token-file`) or via `read -rs ADMIN_UI_TOKEN`
+([Section 5](#5-setting-the-admin-token)) — an inline `--admin-token` /
+`ADMIN_UI_TOKEN=…` lands in `ps` or shell history:
 
 ```bash
 python3 scripts/admin-server.py start --mode network --allowed-hosts <your-hostname>
 ```
 
-`network` binds `0.0.0.0`, generates a random token and prints the reachable
-URLs (`http://<ip>:7420/?token=<T>`), the token, a **firewall** rule
-("Allow inbound TCP 7420 only from trusted networks") and a security warning.
-The generated token is **not persisted** — there is no token file, no config
-write and no environment write by the helper. It exists only for this process;
-a restart generates a new one (rotation = restart). The token is transported to
-the child process via `ADMIN_UI_TOKEN` only — never in argv (`ps`) and never in
-`.meta-viz/admin-server.log`. `local` (the default) binds loopback, needs no
-token and behaves exactly as before.
+`network` binds `0.0.0.0` and prints the reachable URLs (`http://<ip>:7420/`),
+a **firewall** rule ("Allow inbound TCP 7420 only from trusted networks") and
+a security warning. It **requires an explicit token** via `--admin-token`,
+`ADMIN_UI_TOKEN`, `admin-ui.token` or `admin-ui.token-file`; without one the
+start fails closed. The server never generates, prints or persists the token
+(audit #1593): no `Token:` line, no `?token=` URLs, no token file written by
+the start helper. Server-side the token lives only in the server process; it is
+transported to the child via `ADMIN_UI_TOKEN` only — never in argv (`ps`) and
+never in `.meta-viz/admin-server.log`. `local` (the default) binds loopback,
+needs no token and behaves exactly as before.
 
 Security: the token is a shared secret — treat it like a password, terminate
 TLS in front of the server, restrict exposure with `--allowed-hosts` and a
@@ -165,39 +177,78 @@ The token is resolved with the following precedence (**CLI > env > config > file
 3. `admin-ui.token` (in `.meta-config/project.yaml`)
 4. `admin-ui.token-file` (path to a file whose trimmed content is the token)
 
-For a one-off remote session, the environment variable keeps the token out of
-shell history and process listings of other users:
+### Recommended: token file (`0600`) or a silent `read -rs` prompt
+
+Both recommended paths keep the secret out of shell history **and** out of
+process listings.
+
+**Preferred — `admin-ui.token-file` (mode `0600`):**
 
 ```bash
-ADMIN_UI_TOKEN='<your-token>' python3 scripts/admin-server.py --host 0.0.0.0
+mkdir -p .secrets && chmod 700 .secrets
+python3 -c "import secrets; print(secrets.token_urlsafe(32))" > .secrets/admin-token
+chmod 600 .secrets/admin-token
 ```
 
-Generate a strong token with:
+```yaml
+# .meta-config/project.yaml
+admin-ui:
+  token-file: ".secrets/admin-token"
+```
 
 ```bash
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+python3 scripts/admin-server.py --host 0.0.0.0   # token read from the 0600 file
 ```
+
+Keep `.secrets/` out of version control (`.gitignore`). Only the trimmed file
+content is used — no shell expansion, no argv, no environment entry.
+
+**Alternative — read the token silently into the environment:**
+
+```bash
+read -rs ADMIN_UI_TOKEN && export ADMIN_UI_TOKEN   # no echo, no history entry
+python3 scripts/admin-server.py --host 0.0.0.0
+```
+
+`read -rs` writes nothing to shell history and echoes nothing; `export` keeps
+the value out of `argv`.
+
+### Inline forms carry a caveat
+
+Use these only for throwaway local testing, then rotate the token:
+
+- `ADMIN_UI_TOKEN='<token>' python3 …` — the assignment is recorded in shell
+  history (`~/.bash_history`, `~/.zsh_history`) and inherited by child
+  processes; same-user processes can read it from `/proc/<pid>/environ`. It is
+  *not* in `argv`, so `ps` does not show it.
+- `python3 scripts/admin-server.py --admin-token '<token>'` — the token sits in
+  `argv`: visible in `ps` and `/proc/<pid>/cmdline` to every local user and
+  recorded in shell history.
 
 ---
 
 ## 6. Token persistence
 
-Persist the token in `.meta-config/project.yaml` under the top-level
-`admin-ui` block:
+The recommended persistent form is a `0600` token file referenced from
+`.meta-config/project.yaml` — the secret never sits in the config file itself:
 
 ```yaml
 admin-ui:
   enabled: true
   port: 7420
-  token: "<your-token>"          # exact key path: admin-ui.token
-  # token-file: ".secrets/admin-token"   # alternative: read token from a file
+  token-file: ".secrets/admin-token"   # exact key path: admin-ui.token-file
+  # inline alternative (avoid: plaintext secret in the config file)
+  # token: "<your-token>"              # exact key path: admin-ui.token
   # replaces the default loopback set -- include loopback names if needed
   allowed-hosts: ["myhost.example.com"]
 ```
 
-- The exact key path is **`admin-ui.token`** (kebab-case, top-level `admin-ui`
-  block) — verified against `config/project-config.schema.json` and
-  `scripts/admin-server.py`.
+- The exact key paths are **`admin-ui.token-file`** (preferred) and
+  **`admin-ui.token`** (inline, kebab-case, top-level `admin-ui` block) —
+  verified against `config/project-config.schema.json` and
+  `scripts/admin-server.py`. The trimmed content of the token file is the
+  token; the file should be mode `0600` in a directory outside version
+  control.
 - **Never commit the token to version control.** The schema explicitly warns
   about this; use `token-file` or the `ADMIN_UI_TOKEN` env var for secret
   management (Docker secrets, password managers, …).
@@ -217,21 +268,27 @@ admin-ui:
 
 ## 7. Accessing from a browser
 
-**Option A — token deep link.** Open the UI with the token in the URL:
+**Server-side token delivery (audit #1593).** The start command prints **no
+token and no token-bearing URL** — not into stdout, not into
+`.meta-viz/admin-server.log`, not into a deep link. The token is not persisted
+by the server: it lives in process memory only. Supply it at start
+(`--admin-token`, `ADMIN_UI_TOKEN`, `admin-ui.token` or `admin-ui.token-file`)
+and keep it in your secret store. The old `?token=` deep link is deprecated:
+it is no longer emitted by the server and is not a supported delivery channel.
 
-```
-http://<host>:7420/?token=<your-token>
-```
+**Login overlay (supported path).** Open `http://<host>:7420/` without a
+token. The UI shell loads (it is public), the first `/api/*` request returns
+`401`, and a *"Admin token required"* overlay appears. Enter the token; the UI
+keeps it for this browser session only and sends it as
+`Authorization: Bearer` on every subsequent request.
 
-The UI reads `?token=` on load, stores it in `sessionStorage` (key
-`agent-meta-admin-token`) and immediately scrubs it from the URL via
-`history.replaceState`, so it does not linger in browser history, logs or
-referrer headers.
-
-**Option B — login overlay.** Open `http://<host>:7420/` without a token. The
-UI shell loads (it is public), the first `/api/*` request returns `401`, and a
-*"Admin token required"* overlay appears. Enter the token; it is only persisted
-to `sessionStorage` after the server accepted it.
+> **Known residual (follow-up to audit #1593).** `docs/ui/admin-ui.html` is not
+> migrated yet: it keeps the token in `sessionStorage` (tab-scoped, survives a
+> reload, dies with the tab) and still ingests a `?token=` deep link if one is
+> supplied, scrubbing it from the URL afterwards. "Memory-only" is true for the
+> **server** and for `docs/ui/fleet-ui.html`, not yet for the Admin UI. Until
+> the migration lands, treat the token as readable by anything running in that
+> tab's origin — including an XSS sink.
 
 How the token travels afterwards:
 
@@ -261,8 +318,8 @@ replaces the loopback default, so include loopback names if you still need
 loopback access:
 
 ```bash
-python3 scripts/admin-server.py --host 0.0.0.0 --admin-token '<your-token>' \
-  --allowed-hosts myhost.example.com
+python3 scripts/admin-server.py --host 0.0.0.0 \
+  --allowed-hosts myhost.example.com        # token from admin-ui.token-file (§5)
 ```
 
 Viewing works with the token alone; saving configs, running syncs and similar
@@ -310,11 +367,14 @@ connection-refused error even though the server is running on the host.
 
 - Verify the bind: `python3 scripts/admin-server.py status` prints the URL the
   server actually bound to.
-- Fix (guided): use `--mode network` — it binds to all interfaces, generates a
-  token and prints the reachable URL:
-  `python3 scripts/admin-server.py start --mode network --allowed-hosts <host>`.
+- Fix (guided): use `--mode network` — it binds to all interfaces and prints
+  the reachable URL. Supply the token from a `0600` file or a silent prompt
+  ([Section 5](#5-setting-the-admin-token)), otherwise the start fails closed:
+  `read -rs ADMIN_UI_TOKEN && export ADMIN_UI_TOKEN; python3 scripts/admin-server.py start --mode network --allowed-hosts <host>`.
 - Fix (manual, requires token): bind to all interfaces —
-  `python3 scripts/admin-server.py --host 0.0.0.0 --admin-token '<token>'`.
+  `python3 scripts/admin-server.py --host 0.0.0.0` (token via
+  `admin-ui.token-file`); an inline `--admin-token` also works but lands in
+  `ps` and shell history.
 - Or keep loopback and tunnel: `ssh -L 7420:127.0.0.1:7420 user@host`, then
   open `http://127.0.0.1:7420/` locally (no token needed on the loopback side).
 - Remember: the Viz dashboard (`8765`) and MCP SSE server (`9090`) are always
@@ -330,10 +390,11 @@ login overlay appears (or re-appears with *"Invalid token. Please try again."*).
   `--admin-token` > `ADMIN_UI_TOKEN` > `admin-ui.token` > `admin-ui.token-file`.
   A leftover `ADMIN_UI_TOKEN` env var silently overrides your `project.yaml`
   value.
-- If you use the deep link, make sure the token is URL-safe (no `+`, `/`, `=`
-  unencoded — `secrets.token_urlsafe()` output is fine).
-- Wrong tokens are never persisted to `sessionStorage`; clear it if a rejected
-  token lingers.
+- The start command never prints the token (audit #1593). Retrieve it from
+  your secret source: the `ADMIN_UI_TOKEN` env var, `admin-ui.token` in
+  `project.yaml` or the `admin-ui.token-file` you configured.
+- A rejected token is not retained by the UI; type it again in the overlay
+  (or reload the page to start from a clean state).
 
 ### Port collision — crash loop on startup
 
@@ -372,8 +433,9 @@ reach the UI via `--allowed-hosts` (or `admin-ui.allowed-hosts`), see
   *"EventSource cannot carry Authorization headers, so the token travels as a
   query parameter"*). Query strings are routinely recorded by HTTP server and
   reverse-proxy access logs, and can leak through `Referer` headers on
-  outbound links. The UI scrubs the *initial* deep-link token from the browser
-  URL, but the SSE request line still hits every layer in front of the server.
+  outbound links. The server never prints or emits token URLs (audit #1593),
+  but the SSE request line a client constructs still hits every layer in front
+  of the server.
 - **Mitigations for remote deployments:**
   - Sanitize or redact `token` from access logs, or disable query-string
     logging on the proxy/web server in front of the Admin UI.
@@ -382,9 +444,8 @@ reach the UI via `--allowed-hosts` (or `admin-ui.allowed-hosts`), see
     plain HTTP and must not travel unencrypted over untrusted networks.
   - Restrict exposure with `--allowed-hosts` and, ideally, a firewall rule so
     the port is reachable only from the networks/users that need it.
-  - If possible, prefer the login overlay over handing out deep links
-    (`?token=`) — the overlay keeps the token out of URLs entirely, except for
-    the SSE connection described above.
+  - Use the login overlay and never hand out token URLs; keep the SSE
+    exception described above in mind when reviewing proxy logs.
 
 ### Migrating from `?token=` (breaking change)
 
@@ -405,11 +466,11 @@ If you relied on the old behavior, update:
   endpoints with `?token=` directly (not via the shipped UI) must switch to
   the `Authorization: Bearer` header — it will otherwise start receiving `401`
   responses after upgrading.
-- **The browser UI itself needs no changes** — the login overlay and the
-  `?token=` deep link on `GET /` (which was never gated, see
-  [Section 7](#7-accessing-from-a-browser)) both already store the token and
-  send it as `Authorization: Bearer` for all subsequent `/api/*` calls. Only
-  the SSE stream (`/api/events`) keeps using `?token=`, unchanged.
+- **The browser UI itself needs no changes** — the login overlay (see
+  [Section 7](#7-accessing-from-a-browser)) sends the token as
+  `Authorization: Bearer` for all subsequent `/api/*` calls. Only the SSE
+  stream (`/api/events`) keeps using `?token=`, unchanged. The deep link is
+  deprecated: the server no longer prints token URLs (audit #1593).
 
 ---
 
