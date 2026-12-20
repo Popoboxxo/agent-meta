@@ -101,6 +101,41 @@ def progress_path_error(
     return tmp_sink_path_error(path, project_root, pathmod=pathmod)
 
 
+def progress_dir_use_error(
+    directory: object,
+    project_root: Path,
+    *,
+    pathmod: Any = os.path,
+) -> Optional[str]:
+    """Fail-closed **use-time** containment check for one managed directory.
+
+    Resolution validates the configured value once; a symlink can still be
+    swapped in afterwards (TOCTOU), and the framework default is not validated
+    at all. Consumers therefore re-check immediately before they touch the
+    directory: the value must stay below ``project_root`` and no component may
+    be a symlink/junction/reparse point. Returns ``None`` when safe, else the
+    violation message — callers must fail closed (no write, no read).
+
+    Delegates to the shared rules of :mod:`lib.repo_containment` through
+    :func:`progress_path_error`, so resolve-time and use-time agree. The
+    relative path is derived from the *absolute* forms of both sides, so a
+    relative or symlinked ``project_root`` cannot produce a false "outside the
+    root" verdict. Like :mod:`lib.path_guard` this is a convention boundary,
+    not a security boundary (the check-to-open window stays open).
+    """
+    try:
+        root = pathmod.abspath(os.fspath(project_root))
+        target = pathmod.abspath(os.fspath(directory))
+        rel = pathmod.relpath(target, root)
+    except (TypeError, ValueError):
+        return "is not a project-relative path"
+    if pathmod.isabs(rel) or rel == os.pardir or rel.startswith(os.pardir + os.sep):
+        return "does not lie below the project root"
+    if rel == os.curdir:
+        return None  # the project root itself is the trust anchor
+    return progress_path_error(rel.replace(os.sep, "/"), project_root, pathmod=pathmod)
+
+
 def _load_config_best_effort(root: Path) -> dict:
     """Best-effort read of ``<root>/.meta-config/project.{yaml,json}``.
 

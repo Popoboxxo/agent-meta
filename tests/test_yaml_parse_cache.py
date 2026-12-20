@@ -322,13 +322,26 @@ def test_invalidate_is_idempotent_and_never_raises(tmp_path):
 
 
 def test_secrets_local_yaml_is_not_cached(tmp_path, parse_log):
-    path = tmp_path / "secrets.local.yaml"
+    """#1594: the secret store is excluded by PATH (`.meta-config/<name>`)."""
+    cfg_dir = tmp_path / ".meta-config"
+    cfg_dir.mkdir()
+    path = cfg_dir / "secrets.local.yaml"
     path.write_text("token: abc\n", encoding="utf-8")
     assert load_yaml_file(path) == {"token": "abc"}
     assert load_yaml_file(path) == {"token": "abc"}
     assert _load_yaml_or_json(path)[0] == {"token": "abc"}
     assert _count(parse_log, path) == 3
     assert len(lib_io._YAML_PARSE_CACHE) == 0
+
+    # Same basename outside a config directory is an ordinary document: a name
+    # alone is not evidence of a secret, so it IS cached.
+    fixture = tmp_path / "tests" / "fixtures" / "secrets.local.yaml"
+    fixture.parent.mkdir(parents=True)
+    fixture.write_text("token: abc\n", encoding="utf-8")
+    load_yaml_file(fixture)
+    load_yaml_file(fixture)
+    assert _count(parse_log, fixture) == 1
+    assert _cached(fixture)
 
 
 def test_lru_bound_evicts_oldest_without_error(tmp_path):

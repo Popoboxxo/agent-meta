@@ -1,0 +1,7 @@
+HTTP/1.1 200 OK
+Server: BaseHTTP/0.6 Python/3.14.4
+Date: Sun, 20 Dec 2026 10:05:29 GMT
+Content-Type: application/json
+Content-Length: 181
+Mcp-Session-Id: 0f58ec9b82104c1e9ef0d436975074e6
+

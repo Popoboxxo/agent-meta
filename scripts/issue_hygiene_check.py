@@ -115,11 +115,34 @@ _INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
 _CITATION_RE = re.compile(r"^(?P<path>\S+):(?P<start>\d+)(?:-(?P<end>\d+))?$")
 
 
+def _resolve_citation(project_root: Path, path_text: str) -> Tuple[Optional[Path], str]:
+    """Resolve a citation path inside *project_root*; ``(path, reason)``.
+
+    Issue #1594: the check read whatever ``project_root / path_text`` produced,
+    so an absolute path (``/etc/passwd:1``) or a ``../..`` escape turned this
+    WARN-only linter into an arbitrary-file reader that reports the line count of
+    files outside the repository. Only paths whose **realpath** stays inside
+    ``project_root`` are inspected; absolute paths and symlinks pointing out of
+    the tree are refused (fail closed) with a reason instead.
+    """
+    root = Path(project_root).resolve()
+    if Path(path_text).is_absolute():
+        return None, "outside"
+    try:
+        resolved = (root / path_text).resolve()
+    except OSError:
+        return None, "unresolved"
+    if resolved != root and root not in resolved.parents:
+        return None, "outside"
+    return resolved, ""
+
+
 def citation_warnings(body: str, project_root: Path) -> List[str]:
     """WARN-only findings for inline-code ``path:line`` tokens in an issue body.
 
-    Per token, first hit wins: shorthand (path without ``/``), then unresolved
-    (file missing), then range (line/range outside the file).
+    Per token, first hit wins: shorthand (path without ``/``), then outside the
+    repository (absolute or escaping path), then unresolved (file missing), then
+    range (line/range outside the file).
     """
     warnings: List[str] = []
     for span in _INLINE_CODE_RE.findall(strip_fenced_blocks(body)):
@@ -132,13 +155,20 @@ def citation_warnings(body: str, project_root: Path) -> List[str]:
         if "/" not in path_text:
             warnings.append(f"shorthand: `{span}` (use a repo-relative path)")
             continue
-        target = project_root / path_text
+        target, reason = _resolve_citation(project_root, path_text)
+        if target is None:
+            warnings.append(
+                f"outside: `{span}` (citation path leaves the repository)"
+                if reason == "outside"
+                else f"unresolved: `{span}` (path cannot be resolved)"
+            )
+            continue
         if not target.is_file():
             warnings.append(f"unresolved: `{span}` (file not found)")
             continue
         try:
             line_count = len(target.read_text(encoding="utf-8").splitlines())
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             warnings.append(f"unresolved: `{span}` (file not readable)")
             continue
         if not 1 <= start <= end <= line_count:

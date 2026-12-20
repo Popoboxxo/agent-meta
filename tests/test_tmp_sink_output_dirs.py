@@ -468,17 +468,20 @@ def test_pytest_basetemp_rejects_sink_subdirectory_as_temp_root(tmp_path, monkey
     assert exc.value.code == "tmp-sink.system-temp-exception"
 
 
-def test_pytest_basetemp_rejects_quote_in_value(tmp_path, monkeypatch):
-    """IC-04: a ``"`` would break ``--basetemp="<path>"``."""
-    system_temp = _system_temp_outside_project(tmp_path)
-    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(system_temp))
-    monkeypatch.setenv("USER", 'we"ird')
-    monkeypatch.setenv("USERNAME", 'we"ird')
+def test_pytest_basetemp_rejects_quote_in_value(tmp_path):
+    """IC-04: a ``"`` would break ``--basetemp="<path>"``.
+
+    ``USER`` is sanitized before it becomes a path segment (security decision 1,
+    path traversal), so the quote now reaches the value through the resolved
+    sink directory — the guard must still refuse it.
+    """
     paths = TmpPaths(
         relative=".tmp",
-        absolute=tmp_path / ".tmp",
+        absolute=tmp_path / 'we"ird',
         enabled=True,
-        system_temp_exception=SystemTempException(),
+        system_temp_exception=SystemTempException(
+            enabled=False, pytest_basetemp=False
+        ),
         pytest_basetemp="",
         env={},
     )

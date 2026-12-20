@@ -67,7 +67,7 @@ cross-provider summary), `docs/analysis/2026-09-30-provider-audit-runtime-consol
 | **G-1** | Agent discovery | Generated agents are read from `.agents/agents/<name>.md` (not `.gemini/agents/`); the actual discovery directory on a live AGY workspace. |
 | **G-2** | Tool vocabulary | `tools:` names (e.g. `run_command`, `view_file`) are accepted; an unmapped name must not hang the subagent. |
 | **G-3** | Model tier | `model:` values resolve on a live invocation (`inherit` / `flash` / `pro`); the concrete model IDs used by generated agents are accepted. |
-| **G-7** | MCP servers | Whether agy loads workspace `.agents/mcp_config.json` at all (unverified, #860); generated remote entries follow the agy 1.5.30 doc contract (`url`, no `type`; legacy `serverUrl` accepted by agy, #1578). |
+| **G-7** | MCP servers | Whether agy loads workspace `.agents/mcp_config.json` at all (unverified, #860); generated remote entries follow the agy 1.5.30 doc contract (`url`, no `type`; legacy `serverUrl` accepted by agy, #1578). **Answered 2026-12-20:** it loads — see [../evidence/2026-12-20-antigravity-gate-probes.md](../evidence/2026-12-20-antigravity-gate-probes.md). |
 | **H2** | Hook command base | Hook handler command resolves with working directory = directory containing `hooks.json` (i.e. `<repo>/.agents/`), so `./hooks/antigravity-json-adapter.sh` exists. Related: **#1032** (hook cwd semantics; pinned as STATIC documentation, runtime confirmation still open). |
 | **H3** | Hook matcher | `"matcher": "*"` is accepted and matches all tools on both `PreToolUse` groups. |
 
@@ -107,6 +107,12 @@ Capture the exact command and output for the evidence template (§5).
    `.agents/mcp_config.json` and accepts the documented remote shape
    (`url`, no `type`; legacy `serverUrl` also accepted per agy 1.5.30 docs,
    #1578).
+
+   Result (2026-12-20, `agy` 1.6.1): the workspace file is loaded; `url`,
+   `serverUrl` and `type: sse` all reach the declared endpoint and the fixture
+   tool answers `HTTP_MCP_LOADED`. `agy mcp list` is a management-scope view,
+   not a load test. Details and the fixture server:
+   [../evidence/2026-12-20-antigravity-gate-probes.md](../evidence/2026-12-20-antigravity-gate-probes.md).
 
 Any step that requires a live provider call needs the G-O3 cost estimate and
 explicit user approval first; otherwise mark it `not run — no cost approval`.

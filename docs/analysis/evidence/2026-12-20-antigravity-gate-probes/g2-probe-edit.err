@@ -1,0 +1,2 @@
+error: failed to construct executor: failed to resolve components: unknown component: tool "Edit" not found in registry
+AGY_ERROR: {"short_error":"failed to construct executor: failed to resolve components: unknown component: tool \"Edit\" not found in registry","status":"UNKNOWN","error_code":2,"code_kind":"grpc","retryable":false,"error_id":"0602c01d-4efd-4744-9b82-d46666118740-1"}

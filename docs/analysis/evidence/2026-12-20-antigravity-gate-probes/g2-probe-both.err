@@ -1,0 +1,2 @@
+error: failed to construct executor: tool name conflict: multiple tools resolved with name "read_file"
+AGY_ERROR: {"short_error":"failed to construct executor: tool name conflict: multiple tools resolved with name \"read_file\"","status":"UNKNOWN","error_code":2,"code_kind":"grpc","retryable":false,"error_id":"5c42bd5c-33db-4870-8b97-d21b07847f07-1"}

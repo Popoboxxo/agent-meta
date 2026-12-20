@@ -88,8 +88,19 @@ def yaml_safe_load(stream: Any) -> Any:
 # parse (Issue #1363, item 3).
 _YAML_CACHE_MAX = 128
 _YAML_PARSE_CACHE: "OrderedDict[tuple, Any]" = OrderedDict()
-# Files that must never be retained in memory (long-running admin server).
+# Secret-store exclusion, decided by **path**, never by the bare basename
+# (Issue #1594: "secret exclusion only by basename"). A document is the project
+# secret store when its *file name* (:data:`_YAML_CACHE_EXCLUDE_BASENAMES`) sits
+# **inside** a config directory (:data:`_YAML_CACHE_EXCLUDE_DIR_NAMES`), i.e.
+# ``.meta-config/secrets.local.yaml``. Consequences, both intended:
+#
+# * a fixture that merely *shares* the name (``tests/fixtures/secrets.local.yaml``)
+#   is cached like any other document — a name alone is not evidence of a secret;
+# * ``.meta-config/project.yaml`` stays cacheable: the admin server already holds
+#   its token in memory for auth, so excluding it would protect nothing and cost
+#   a full YAML parse per read in the long-running server.
 _YAML_CACHE_EXCLUDE_BASENAMES = frozenset({"secrets.local.yaml"})
+_YAML_CACHE_EXCLUDE_DIR_NAMES = frozenset({".meta-config"})
 # Guards every access to the cache structures: ThreadingHTTPServer
 # (admin-server) reads the cache from several threads. The parse itself runs
 # outside the lock; the lock is never held across I/O.
@@ -153,17 +164,48 @@ def _yaml_stat_fingerprint(st: os.stat_result) -> tuple:
     return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)
 
 
+def _is_excluded_from_cache(path: Path) -> bool:
+    """True when *path* is the project secret store (never cached).
+
+    Path-based on purpose (Issue #1594): the decision needs a secret **file name
+    inside** a config directory of the resolved path, so
+
+    * a fixture reusing the basename (``tests/fixtures/secrets.local.yaml``) is
+      cached normally,
+    * a symlink cannot hide the secret location — the given path is checked as
+      well as the resolved one, and
+    * the basename is checked **before** any ``resolve()``: an ordinary
+      document (neither a secret name nor a symlink) has no way to become the
+      secret store, so the hot read path pays no syscall chain (review finding
+      F-7).
+    """
+    if path.name not in _YAML_CACHE_EXCLUDE_BASENAMES and not path.is_symlink():
+        return False
+    candidates: tuple[Path, ...] = (path,)
+    try:
+        candidates = tuple({path, path.resolve()})
+    except OSError:  # pragma: no cover - resolve is best-effort here
+        pass
+    for candidate in candidates:
+        if candidate.name not in _YAML_CACHE_EXCLUDE_BASENAMES:
+            continue
+        if candidate.parent.name in _YAML_CACHE_EXCLUDE_DIR_NAMES:
+            return True
+    return False
+
+
 def _parse_yaml_cached(path: Path) -> Any:
     """Parse ``path`` once per (path, stat signature) and return the MASTER.
 
     The returned object is shared: callers must ``copy.deepcopy`` it unless
-    they treat it as read-only. ``OSError`` on stat and excluded basenames
-    (``secrets.local.yaml``) fall back to a plain uncached parse. The result is
-    only cached when the file's stat fingerprint is unchanged before and after
-    the parse (Issue #1363, item 3).
+    they treat it as read-only. ``OSError`` on stat and the project secret store
+    (``.meta-config/secrets.local.yaml``, see :func:`_is_excluded_from_cache`)
+    fall back to a plain uncached parse. The result is only cached when the
+    file's stat fingerprint is unchanged before and after the parse
+    (Issue #1363, item 3).
     """
     path = Path(path)
-    if path.name in _YAML_CACHE_EXCLUDE_BASENAMES:
+    if _is_excluded_from_cache(path):
         return _parse_yaml_file(path)
     try:
         st = path.stat()

@@ -2,11 +2,11 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-20 — 629 Dateien unter `docs/`, davon 569 Markdown-Dateien.
+- Stand: 2026-12-20 — 664 Dateien unter `docs/`, davon 571 Markdown-Dateien (Zuwachs seit 2026-12-17: +3 Markdown, +33 Rohlogs).
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
-- Nicht-Markdown-Dateien (60; nicht einzeln indexiert): .gitkeep in adr, analysis, audits, concepts, conclusions, plans, reports, reviews, runbooks, specs, spikes, traceability; `guides/project.yaml.example`; `guides/ci/github-actions-sync-check.yml`; HTML/PNG in `ui/` (live-dashboard.html, fleet-ui.html, favicon.png, admin-ui.html, agent-graph.html); 29 Rohlogs unter `analysis/evidence/2026-12-14-antigravity-logs/` (dort über `INDEX.md` erschlossen); 12 Rohlogs unter `analysis/evidence/2026-12-14-antigravity-tool-registry-logs/` (dort über `INDEX.md` erschlossen).
+- Nicht-Markdown-Dateien (93; nicht einzeln indexiert): .gitkeep in adr, analysis, audits, concepts, conclusions, plans, reports, reviews, runbooks, specs, spikes, traceability; `guides/project.yaml.example`; `guides/ci/github-actions-sync-check.yml`; HTML/PNG in `ui/` (live-dashboard.html, fleet-ui.html, favicon.png, admin-ui.html, agent-graph.html); 29 Rohlogs unter `analysis/evidence/2026-12-14-antigravity-logs/` (dort über `INDEX.md` erschlossen); 12 Rohlogs unter `analysis/evidence/2026-12-14-antigravity-tool-registry-logs/` (dort über `INDEX.md` erschlossen); 33 Rohlogs unter `analysis/evidence/2026-12-20-antigravity-gate-probes/` (dort über `INDEX.md` erschlossen).
 
 ## Root-Dateien
 
@@ -75,6 +75,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/evidence/2026-12-14-runtime-antigravity-gates.md](analysis/evidence/2026-12-14-runtime-antigravity-gates.md) | Runtime-Evidenz — Antigravity-Gates (#860 / #1432) | ABGESCHLOSSEN | 2026-12-14 |
 | [analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md](analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md) | Runtime-Evidenz — Antigravity Tool-Registry-Probe (#1577) | ABGESCHLOSSEN | 2026-12-14 |
 | [analysis/evidence/2026-12-14-hermes-source-probe.md](analysis/evidence/2026-12-14-hermes-source-probe.md) | Evidenzbericht — Hermes-Plugin-/Provider-Seams (O11 Quelltext-Probe) | ABGESCHLOSSEN | 2026-12-14 |
+| [analysis/evidence/2026-12-20-antigravity-gate-probes.md](analysis/evidence/2026-12-20-antigravity-gate-probes.md) | Runtime-Evidenz — Antigravity-Gate-Proben (#1432), `agy` 1.6.1 | ABGESCHLOSSEN | 2026-12-20 |
 
 ### analysis/runbooks
 

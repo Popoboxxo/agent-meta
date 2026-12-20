@@ -553,10 +553,22 @@ def _harden_meta_config_siblings(path: Path) -> None:
     therefore hardened separately, through its directory entry only, exactly
     like :func:`lib.permissions.harden_admin_config_files` does after the
     path-based write (issue #864).
+
+    The containing directory is healed to ``0700`` as well (Issue #1594,
+    review finding F-6): a ``0600`` file in a ``0755`` ``.meta-config`` reveals
+    which config files exist and lets anyone with directory write access swap
+    them out. The path-based branch already does this through
+    ``harden_admin_config_files``; the fd branch wrote straight to its own
+    descriptor, so it has to do it explicitly.
     """
-    from .permissions import _ADMIN_CONFIG_SIBLINGS, restrict_owner_only
+    from .permissions import (
+        _ADMIN_CONFIG_SIBLINGS,
+        ensure_private_dir,
+        restrict_owner_only,
+    )
     if path.parent.name != ".meta-config":
         return
+    ensure_private_dir(path.parent)
     for name in _ADMIN_CONFIG_SIBLINGS:
         sibling = path.parent / name
         if sibling != path:
