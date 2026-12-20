@@ -4,8 +4,13 @@ Every resolver that turns configured data into a filesystem read must refuse a
 path that is absolute, carries ``..`` or escapes the project root through a
 symlink — it reports a finding instead of reading. These tests pin that
 behavior per module (artifact_validate, doctor_detectors, context_size,
-se_cascade, progress_paths, tmp_paths) and the already-fixed issue-adapter
-path validation (query/fragment).
+se_cascade, progress_paths, checkpoint store, tmp_paths) and the already-fixed
+issue-adapter path validation (query/fragment).
+
+Root shape is part of the contract: a relative or symlinked project root must
+produce the same targets and findings as an absolute one (no ``ValueError``,
+no silent empty list), an in-root symlink stays a valid target, and an
+artifact that cannot be checked is reported instead of dropped.
 
 Run: python3 -m pytest tests/test_sec_lib_a_path_containment.py -q
 """
@@ -21,6 +26,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 from lib import artifact_validate, tmp_paths  # noqa: E402
+from lib.checkpoint import Checkpoint, CheckpointPathError, CheckpointStore  # noqa: E402
 from lib.consistency import context_size, se_cascade  # noqa: E402
 from lib.consistency.report import Severity  # noqa: E402
 from lib.doctor_detectors import (  # noqa: E402
@@ -31,7 +37,13 @@ from lib.doctor_detectors import (  # noqa: E402
 )
 from lib.doctor_predicates import Env  # noqa: E402
 from lib.issue_adapters import IssueConfigError, _check_api_paths  # noqa: E402
-from lib.path_guard import contained_path, lexical_error, resolve_contained  # noqa: E402
+from lib.path_guard import (  # noqa: E402
+    contained_path,
+    is_inside,
+    lexical_error,
+    real_root,
+    resolve_contained,
+)
 from lib.progress import ProgressEvent, merge_progress, read_progress  # noqa: E402
 
 _MANAGED = "<!-- agent-meta:managed-begin -->\n"
@@ -47,7 +59,8 @@ class _Log:
         self.warnings.append(message)
 
 
-def _env(root: Path, config: dict | None = None) -> Env:
+def _env(root: Path, config: dict | None = None,
+         caps: dict | None = None) -> Env:
     """Provider-independent doctor env for detector-level tests."""
     return Env(
         project_root=root,
@@ -55,6 +68,7 @@ def _env(root: Path, config: dict | None = None) -> Env:
         config=config or {},
         active_set=None,
         caps_map={},
+        caps=caps or {},
         provider_config={},
         providers=(),
     )
@@ -106,6 +120,41 @@ def test_resolve_contained_accepts_in_root_path(project):
     path, error = resolve_contained(root, "CLAUDE.md")
     assert error is None
     assert path == (root / "CLAUDE.md").resolve()
+
+
+def test_real_root_canonicalizes_relative_and_symlinked_roots(project, monkeypatch):
+    root, _outside = project
+    (root / "docs").mkdir()
+    monkeypatch.chdir(root.parent)
+    link = root.parent / "project-link"
+    os.symlink(root, link)
+
+    assert real_root(Path(root.name)) == root.resolve()
+    assert real_root(link) == root.resolve()
+
+
+def test_is_inside_allows_in_root_symlink(project):
+    """An in-root link is a valid target; only a link out of the root escapes."""
+    root, outside = project
+    (root / "real").mkdir()
+    (root / "real" / "file.md").write_text("x\n", encoding="utf-8")
+    os.symlink(root / "real", root / "link")
+    os.symlink(outside, root / "escape")
+
+    assert is_inside(root, root / "link" / "file.md") is True
+    assert is_inside(root, root / "escape") is False
+    assert is_inside(root, root / "real" / "file.md") is True
+
+
+def test_is_inside_accepts_relative_and_symlinked_root(project, monkeypatch):
+    root, _outside = project
+    (root / "docs").mkdir()
+    monkeypatch.chdir(root.parent)
+    os.symlink(root, root.parent / "project-link")
+
+    assert is_inside(Path(root.name), root / "docs") is True
+    assert is_inside(root.parent / "project-link", root / "docs") is True
+    assert is_inside(Path(root.name), root.parent / "elsewhere") is False
 
 
 # ------------------------------------------------------- artifact_validate
@@ -166,6 +215,64 @@ def test_target_files_refuses_symlinked_directory(project):
     os.symlink(outside, root / "rules")
 
     assert target_files({"path": "rules", "artifact": "x"}, env=_env(root)) == []
+
+
+@pytest.mark.parametrize("root_kind", ["relative", "symlinked"])
+def test_target_files_resolves_relative_and_symlinked_root(project, monkeypatch,
+                                                           root_kind):
+    """A relative/symlinked root must yield its in-root targets, not ``[]``."""
+    root, _outside = project
+    (root / "rules").mkdir()
+    (root / "rules" / "rule.md").write_text("x\n", encoding="utf-8")
+    monkeypatch.chdir(root.parent)
+    link = root.parent / "project-link"
+    os.symlink(root, link)
+    project_root = Path(root.name) if root_kind == "relative" else link
+
+    by_path = target_files({"path": "rules", "artifact": "x"}, _env(project_root))
+    by_caps = target_files({"artifact": "rules_dir"},
+                           _env(project_root, caps={"rules_dir": "rules"}))
+
+    assert [p.name for p in by_path] == ["rule.md"]
+    assert [p.name for p in by_caps] == ["rule.md"]
+
+
+@pytest.mark.parametrize("root_kind", ["relative", "symlinked"])
+def test_target_files_allows_in_root_symlinked_directory(project, monkeypatch,
+                                                         root_kind):
+    """An in-root link is a valid target: no silent empty list (F7 #4)."""
+    root, _outside = project
+    (root / "real-rules").mkdir()
+    (root / "real-rules" / "rule.md").write_text("x\n", encoding="utf-8")
+    os.symlink(root / "real-rules", root / "rules")
+    monkeypatch.chdir(root.parent)
+    link = root.parent / "project-link"
+    os.symlink(root, link)
+    project_root = Path(root.name) if root_kind == "relative" else link
+
+    assert [p.name for p in target_files({"path": "rules", "artifact": "x"},
+                                         _env(project_root))] == ["rule.md"]
+
+
+@pytest.mark.parametrize("root_kind", ["relative", "symlinked"])
+def test_detect_path_exists_glob_matches_relative_and_symlinked_root(
+    project, monkeypatch, root_kind
+):
+    root, _outside = project
+    (root / "rules").mkdir()
+    (root / "rules" / "rule.md").write_text("x\n", encoding="utf-8")
+    monkeypatch.chdir(root.parent)
+    link = root.parent / "project-link"
+    os.symlink(root, link)
+    project_root = Path(root.name) if root_kind == "relative" else link
+
+    hits = detect_path_exists(
+        {"expect": "present", "glob": "rules/*.md"},
+        _env(project_root),
+        {"artifact": "x"},
+    )
+
+    assert [hit.file for hit in hits] == ["rules/rule.md"]
 
 
 def test_detect_regex_never_reads_outside(project):
@@ -307,6 +414,62 @@ def test_se_cascade_scans_in_root_root(project):
     assert "se-cascade.se-root-uncontained" not in {f.check for f in findings}
 
 
+@pytest.mark.parametrize("root_kind", ["relative", "symlinked"])
+def test_se_cascade_scans_relative_and_symlinked_root(project, monkeypatch,
+                                                      root_kind):
+    """F1: no ``ValueError`` and the same findings for every root form."""
+    root, _outside = project
+    (root / "docs" / "se" / "L1").mkdir(parents=True)
+    (root / "docs" / "se" / "L1" / "REQ-L1-001_bad_v2.md").write_text(
+        "---\ntype: REQ\n---\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(root.parent)
+    link = root.parent / "project-link"
+    os.symlink(root, link)
+    project_root = Path(root.name) if root_kind == "relative" else link
+
+    findings = se_cascade.run_se_cascade_checks(project_root)
+
+    checks = {f.check for f in findings}
+    assert "se-cascade.version-suffix-banned" in checks
+    assert "se-cascade.req-frontmatter-missing-required" in checks
+    # Labels stay project-relative and canonical, never absolute.
+    assert {f.file for f in findings} == {"docs/se/L1/REQ-L1-001_bad_v2.md"}
+    assert se_cascade.has_se_artifacts(project_root) is True
+
+
+def test_se_cascade_reports_undecodable_artifact(project):
+    """F4: an undecodable artifact is a warning, not a silent ``continue``."""
+    root, _outside = project
+    (root / "docs" / "se" / "L1").mkdir(parents=True)
+    (root / "docs" / "se" / "L1" / "REQ-L1-001_bin.md").write_bytes(
+        b"---\ntype: REQ\n\xff\xfe\n---\n"
+    )
+
+    findings = se_cascade.run_se_cascade_checks(root)
+
+    assert [f.check for f in findings] == ["se-cascade.artifact-unreadable"]
+    assert findings[0].severity is Severity.WARNING
+    assert findings[0].file == "docs/se/L1/REQ-L1-001_bin.md"
+
+
+def test_se_cascade_reports_escaping_artifact_symlink(project):
+    """A symlinked artifact out of the checkout is refused *and* reported."""
+    root, outside = project
+    (root / "docs" / "se" / "L1").mkdir(parents=True)
+    (outside / "REQ-L1-001_ext.md").write_text(
+        "---\ntype: ADR\nstatus: bogus\n---\n", encoding="utf-8"
+    )
+    os.symlink(outside / "REQ-L1-001_ext.md",
+               root / "docs" / "se" / "L1" / "REQ-L1-001_ext.md")
+
+    findings = se_cascade.run_se_cascade_checks(root)
+
+    assert [f.check for f in findings] == ["se-cascade.artifact-uncontained"]
+    assert findings[0].severity is Severity.WARNING
+    assert findings[0].file == "docs/se/L1/REQ-L1-001_ext.md"
+
+
 # --------------------------------------------------------------- tmp_paths
 
 @pytest.mark.parametrize("raw", ["../../evil", "..", "a/b:c d", "..\\..\\evil"])
@@ -381,6 +544,45 @@ def test_merge_progress_writes_in_root_directory(project):
 
     assert written == 1
     assert (root / ".meta-viz" / "progress" / "runs" / "s1.json").is_file()
+
+
+# --------------------------------------------------------------- checkpoint
+
+def _checkpoint() -> Checkpoint:
+    return Checkpoint("t1", "developer", "do x", "in_progress")
+
+
+def test_checkpoint_store_refuses_swapped_meta_viz(project):
+    """F3: writing through a swapped ``.meta-viz`` link must fail closed."""
+    root, outside = project
+    os.symlink(outside, root / ".meta-viz")
+    store = CheckpointStore(project_root=root)
+
+    with pytest.raises(CheckpointPathError):
+        store.save_checkpoint("s1", _checkpoint())
+
+    assert list(outside.rglob("*")) == []
+
+    # A second store that only reads is refused as well.
+    with pytest.raises(CheckpointPathError):
+        store.load_session("s1")
+
+
+@pytest.mark.parametrize("root_kind", ["relative", "symlinked"])
+def test_checkpoint_store_writes_under_relative_and_symlinked_root(
+    project, monkeypatch, root_kind
+):
+    """The use-time guard resolves the anchor, so a valid root still writes."""
+    root, _outside = project
+    monkeypatch.chdir(root.parent)
+    link = root.parent / "project-link"
+    os.symlink(root, link)
+    project_root = Path(root.name) if root_kind == "relative" else link
+
+    CheckpointStore(project_root=project_root).save_checkpoint("s1", _checkpoint())
+
+    assert (root / ".meta-viz" / "checkpoints" / "s1.json").is_file()
+    assert (root / ".meta-viz" / "progress" / "current.md").is_file()
 
 
 # ---------------------------------------------------------- issue_adapters

@@ -117,10 +117,16 @@ def progress_dir_use_error(
     violation message — callers must fail closed (no write, no read).
 
     Delegates to the shared rules of :mod:`lib.repo_containment` through
-    :func:`progress_path_error`, so resolve-time and use-time agree.
+    :func:`progress_path_error`, so resolve-time and use-time agree. The
+    relative path is derived from the *absolute* forms of both sides, so a
+    relative or symlinked ``project_root`` cannot produce a false "outside the
+    root" verdict. Like :mod:`lib.path_guard` this is a convention boundary,
+    not a security boundary (the check-to-open window stays open).
     """
     try:
-        rel = pathmod.relpath(os.fspath(directory), os.fspath(project_root))
+        root = pathmod.abspath(os.fspath(project_root))
+        target = pathmod.abspath(os.fspath(directory))
+        rel = pathmod.relpath(target, root)
     except (TypeError, ValueError):
         return "is not a project-relative path"
     if pathmod.isabs(rel) or rel == os.pardir or rel.startswith(os.pardir + os.sep):

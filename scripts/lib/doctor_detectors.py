@@ -43,7 +43,7 @@ from .doctor_predicates import (
 from .doctor_registry import COMMAND_ALLOWLIST, FORBIDDEN_ARGV
 from .frontmatter import parse_frontmatter_text, split_frontmatter
 from .io import yaml_safe_load
-from .path_guard import contained_path, lexical_error
+from .path_guard import contained_path, is_inside, lexical_error, real_root
 from .repo_containment import TmpSinkError
 from .tmp_paths import resolve_tmp_paths
 
@@ -90,11 +90,32 @@ class DetectorSkipped(Exception):
 
 # ------------------------------------------------------------------- targets
 
-def _rel(path: Path, root: Path) -> str:
+def _relative_under(path: Path, root: Path) -> Optional[str]:
+    """Posix path of *path* below *root*, or ``None`` when it is not below it.
+
+    Both sides are made absolute first, so a relative *root* compares equal to
+    the absolute paths the enumeration helpers return. Resolution is lexical:
+    an in-root symlink keeps its own name in reports.
+    """
     try:
-        return path.relative_to(root).as_posix()
+        return Path(os.path.abspath(os.fspath(path))).relative_to(
+            Path(os.path.abspath(os.fspath(root)))
+        ).as_posix()
     except ValueError:
-        return str(path)
+        return None
+
+
+def _rel(path: Path, root: Path) -> str:
+    """Project-relative posix path of *path*; the raw path when it is outside.
+
+    A resolved target is reported below a symlinked or relative root as well,
+    so findings never carry an absolute path for an in-root file.
+    """
+    return (
+        _relative_under(path, root)
+        or _relative_under(path, real_root(root))
+        or str(path).replace(os.sep, "/")
+    )
 
 
 def is_dotfile(path: Path) -> bool:
@@ -117,19 +138,34 @@ def _files_in(directory: Path, suffix: Optional[str] = None,
 
     A registry value or a symlink can point a detector target outside the
     project. Passing *root* filters such hits out, so a detector never reads
-    (or reports on) a file beyond the repository (security decision 1).
+    (or reports on) a file beyond the repository (security decision 1). The
+    comparison is symlink-resolved on both sides: an in-root link is a valid
+    target, a link leaving the root is not.
     """
     if not directory.is_dir():
         return []
     return [p for p in sorted(directory.rglob("*"))
             if p.is_file() and not is_dotfile(p)
             and (suffix is None or p.name.endswith(suffix))
-            and (root is None or contained_path(root, _rel(p, root)) is not None)]
+            and (root is None or is_inside(root, p))]
 
 
 def _contained(full: Path, root: Path) -> Optional[Path]:
     """*full* when it stays inside *root*, else ``None`` (never read on ``None``)."""
-    return contained_path(root, _rel(full, root))
+    rel = _relative_under(full, root)
+    if rel is None:
+        return None  # absolute, drive-letter or ``..`` declaration
+    return contained_path(root, rel)
+
+
+def _target_root(env: Env) -> Path:
+    """Canonical project root of one detector run (see ``path_guard.real_root``).
+
+    Canonicalizing once keeps every target, report path and containment check
+    on the same form — a relative or symlinked project root otherwise yields
+    zero targets or non-project-relative report paths.
+    """
+    return real_root(env.project_root)
 
 
 def target_files(tgt: dict, env: Env) -> list:
@@ -138,9 +174,11 @@ def target_files(tgt: dict, env: Env) -> list:
     Every resolved target is confined to the project root; an uncontained
     declaration yields no files instead of an external read.
     """
-    root = env.project_root
+    root = _target_root(env)
     path = render(tgt.get("path"), env.bindings)
     if path:
+        if lexical_error(path) is not None:
+            return []
         full = _contained(root / path, root)
         if full is None:
             return []
@@ -189,7 +227,11 @@ def _explicit_files(det: dict, env: Env) -> Optional[list]:
     rel = det.get("path") or det.get("path_template")
     if not rel:
         return None
-    full = _contained(env.project_root / render(rel, env.bindings), env.project_root)
+    declared = render(rel, env.bindings)
+    if lexical_error(declared) is not None:
+        return []
+    root = _target_root(env)
+    full = _contained(root / declared, root)
     if full is None:
         return []
     return [full] if full.is_file() else []
@@ -302,26 +344,29 @@ def _glob_matches(det: dict, env: Env, tgt: dict) -> list:
 
     Matches are confined to the project root: an escaping pattern (``..``,
     absolute) or a symlinked match outside the root is dropped, so the doctor
-    never inspects or reports files beyond the repository.
+    never inspects or reports files beyond the repository. The filter compares
+    symlink-resolved paths, so a relative or symlinked project root still
+    produces its in-root matches.
     """
     pattern = render(det["glob"], env.bindings)
-    base = env.project_root
+    base = _target_root(env)
     if "/" not in pattern:
         art_dir = get_path(env.caps, tgt["artifact"], None)
         if isinstance(art_dir, str) and art_dir:
-            base = env.project_root / art_dir
+            base = base / art_dir
     skip = det.get("exclude_glob")
     return [p for p in sorted(base.glob(pattern))
             if p.is_file() and not is_dotfile(p)
             and not (skip and fnmatch.fnmatch(p.name, skip))
-            and _contained(p, env.project_root) is not None]
+            and is_inside(env.project_root, p)]
 
 
 def detect_path_exists(det: dict, env: Env, tgt: dict) -> list:
     want_present = det["expect"] == "present"
     if "glob" not in det:
         declared = render(det.get("path") or det["path_template"], env.bindings)
-        full = _contained(env.project_root / declared, env.project_root)
+        root = _target_root(env)
+        full = _contained(root / declared, root) if lexical_error(declared) is None else None
         if full is None:
             # Declared but uncontained: report the declaration itself, never
             # treat the external target as present or absent.

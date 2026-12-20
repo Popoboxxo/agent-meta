@@ -28,7 +28,7 @@ from pathlib import Path
 
 from .report import Finding, Severity
 from ..frontmatter import parse_frontmatter_text, split_frontmatter
-from ..path_guard import resolve_contained
+from ..path_guard import is_inside, real_root, resolve_contained
 
 DEFAULT_SE_ROOT = "docs/se"
 
@@ -91,7 +91,14 @@ class SEDoc:
 
 @dataclass
 class SEInventory:
-    """Scanned SE root: docs split by artifact kind plus ID registries."""
+    """Scanned SE root: docs split by artifact kind plus ID registries.
+
+    ``unreadable`` and ``uncontained`` collect the artifacts that could *not*
+    be checked (undecodable/unreadable file, symlink escape). They are reported
+    as warnings by :func:`run_se_cascade_checks` instead of vanishing silently:
+    an artifact that is skipped must be visible, otherwise a broken file looks
+    like a clean cascade.
+    """
 
     root: Path
     root_label: str
@@ -99,6 +106,8 @@ class SEInventory:
     reqs: list[SEDoc] = field(default_factory=list)
     adrs: list[SEDoc] = field(default_factory=list)
     reviews: list[SEDoc] = field(default_factory=list)
+    unreadable: list[tuple[str, str]] = field(default_factory=list)
+    uncontained: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def adr_ids(self) -> set[str]:
@@ -141,8 +150,9 @@ def has_se_artifacts(project_root: Path, config: dict | None = None) -> bool:
     A configured root that escapes the project root (absolute, ``..`` or a
     symlink out of the checkout) is never scanned.
     """
+    root_real = real_root(project_root)
     for root in resolve_se_roots(config):
-        base, error = resolve_contained(project_root, root)
+        base, error = resolve_contained(root_real, root)
         if base is None:
             continue
         if base.is_dir() and any(base.rglob("*.md")):
@@ -154,14 +164,21 @@ def run_se_cascade_checks(project_root: Path,
                           config: dict | None = None) -> list[Finding]:
     """Run all SE-cascade checks over every existing SE root.
 
+    The project root is canonicalized once (:func:`path_guard.real_root`), so a
+    relative or symlinked root works: every scanned path and every
+    project-relative label is derived from the same resolved base. Artifacts
+    that cannot be checked (undecodable, unreadable, symlink escape) are
+    reported as warnings, never skipped silently.
+
     Strict containment (security decision 1): a configured ``se-export.
     output_dir`` that is absolute, contains ``..`` or resolves outside the
     project root yields one ERROR finding and is never scanned — the check
     must not read artifacts from beyond the repository.
     """
     findings: list[Finding] = []
+    root_real = real_root(project_root)
     for root_label in resolve_se_roots(config):
-        base, error = resolve_contained(project_root, root_label)
+        base, error = resolve_contained(root_real, root_label)
         if base is None:
             findings.append(Finding(
                 Severity.ERROR, "se-cascade.se-root-uncontained", root_label,
@@ -172,7 +189,8 @@ def run_se_cascade_checks(project_root: Path,
             continue
         if not base.is_dir():
             continue
-        inv = _scan_inventory(base, root_label, project_root)
+        inv = _scan_inventory(base, root_label, root_real)
+        findings += _inventory_findings(inv)
         if not inv.docs:
             continue  # empty SE root — nothing to check here
         findings += check_taxonomy(inv)
@@ -181,6 +199,26 @@ def run_se_cascade_checks(project_root: Path,
         findings += check_adr_conventions(inv)
         findings += check_l2_separation(inv.reqs)
         findings += check_review_conventions(inv)
+    return findings
+
+
+def _inventory_findings(inv: SEInventory) -> list[Finding]:
+    """Warnings for artifacts the scan had to skip (never silently dropped)."""
+    findings: list[Finding] = []
+    for rel, reason in inv.unreadable:
+        findings.append(Finding(
+            Severity.WARNING, "se-cascade.artifact-unreadable", rel,
+            f"SE artifact '{rel}' {reason} — it was not checked.",
+            "Re-save the file as UTF-8 Markdown so the cascade checks can "
+            "read it.",
+        ))
+    for rel, reason in inv.uncontained:
+        findings.append(Finding(
+            Severity.WARNING, "se-cascade.artifact-uncontained", rel,
+            f"SE artifact '{rel}' {reason} — never read (repo-root "
+            "containment).",
+            "Replace the symlink with a file inside the project root.",
+        ))
     return findings
 
 
@@ -582,7 +620,13 @@ def _check_review_coverage(req_docs: list[SEDoc],
 
 def _scan_inventory(root: Path, root_label: str,
                     project_root: Path) -> SEInventory:
-    """Walk the SE root and classify every markdown artifact."""
+    """Walk the SE root and classify every markdown artifact.
+
+    *root* and *project_root* must be canonical (``path_guard.real_root``), so
+    the project-relative label of every artifact is derivable without a
+    ``relative_to`` mismatch. Skipped artifacts are recorded on the inventory
+    (``unreadable`` / ``uncontained``) and surfaced as warnings by the caller.
+    """
     inv = SEInventory(root=root, root_label=root_label)
     try:
         md_paths = sorted(root.rglob("*.md"))
@@ -592,16 +636,27 @@ def _scan_inventory(root: Path, root_label: str,
         rel_parts = path.relative_to(root).parts
         if any(part.startswith(".") for part in rel_parts):
             continue
-        rel = str(path.relative_to(project_root)).replace("\\", "/")
-        if resolve_contained(project_root, rel)[0] is None:
-            # A symlinked artifact that points out of the checkout: never read.
+        label = "/".join((root_label, *rel_parts))
+        try:
+            rel = path.relative_to(project_root).as_posix()
+        except ValueError:
+            # Canonical roots cannot produce this, but a defensive fallback
+            # beats a ValueError that kills the whole consistency run.
+            rel = label
+        if not is_inside(project_root, path):
+            # A symlinked artifact that points out of the checkout: never read,
+            # but never silent either.
+            inv.uncontained.append(
+                (label, "resolves outside the project root (symlink escape)"))
             continue
         try:
             content = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            # Unreadable/non-UTF-8 artifact: skip it instead of pretending it
-            # is an empty document (which would produce bogus frontmatter
-            # findings) and instead of crashing on a decode error.
+        except UnicodeError:
+            inv.unreadable.append((label, "is not valid UTF-8"))
+            continue
+        except OSError as exc:
+            inv.unreadable.append(
+                (label, f"could not be read ({type(exc).__name__})"))
             continue
         _, body = split_frontmatter(content)
         doc = SEDoc(
