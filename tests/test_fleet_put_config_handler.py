@@ -60,7 +60,8 @@ _PLAIN_DOC: dict = {
     "model-overrides": {"developer": "x"},
     "max-parallel-agents": 2,
     "fleet": {"enabled": True, "url": "http://127.0.0.1:7430",
-              "allow-remote-write": True, "heartbeat-interval": 60},
+              "allow-remote-write": True, "heartbeat-interval": 60,
+              "token-file": ".meta-viz/fleet.token"},
     "admin-ui": {"token": "synthetic-admin-token"},
 }
 
@@ -79,6 +80,7 @@ fleet:
   url: http://127.0.0.1:7430
   allow-remote-write: true
   heartbeat-interval: 60
+  token-file: .meta-viz/fleet.token
 admin-ui:
   token: synthetic-admin-token
 """
@@ -97,6 +99,7 @@ fleet:
   url: http://127.0.0.1:7430
   allow-remote-write: true
   heartbeat-interval: 60
+  token-file: .meta-viz/fleet.token
 admin-ui:
   token: synthetic-admin-token
 """
@@ -117,6 +120,7 @@ fleet:
   url: http://127.0.0.1:7430
   allow-remote-write: true
   heartbeat-interval: 60
+  token-file: .meta-viz/fleet.token
 admin-ui:
   token: synthetic-admin-token
 """
@@ -248,7 +252,11 @@ class _RootCase(unittest.TestCase):
     def client(self, handlers: Mapping[str, Any] | None = None
                ) -> tuple[fleet_client.FleetClient, _AckRecorder]:
         (self.root / ".meta-viz").mkdir(parents=True, exist_ok=True, mode=0o700)
-        settings = fleet_client.load_fleet_settings(self.root, env_token_present=True)
+        token_path = self.root / ".meta-viz" / "fleet.token"
+        if not token_path.exists():
+            token_path.write_text("synthetic-EXAMPLE_NOT_A_TOKEN\n", encoding="utf-8")
+            os.chmod(token_path, 0o600)
+        settings = fleet_client.load_fleet_settings(self.root)
         assert settings is not None, "fixture project.yaml must enable fleet"
         if handlers is None:
             handlers = {"put-config": _load_admin_server()._fleet_put_config_handler}

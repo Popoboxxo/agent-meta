@@ -46,7 +46,7 @@ from lib.fleet_auth import (FleetAuthError, OidcValidator, build_oidc_validator,
                             load_auth_config)
 from lib.fleet_protocol import (
     AuditLog, FleetProtocolError, cert_fingerprint, cleanup_private_temps,
-    create_private_file, hash_token, new_token, private_temp_path, resolve_secret,
+    create_private_file, hash_token, new_token, private_temp_path, read_secret_file,
     token_matches,
 )
 
@@ -1212,15 +1212,29 @@ def ensure_no_serve_running(state_dir: Path) -> None:
 
 
 def ensure_admin_token(state_dir: Path, cli_file: Path | None = None) -> str:
-    """Resolve the fleet admin token or create ``<state-dir>/admin.token`` (IC-6)."""
+    """Resolve the fleet admin token from file or create it (IC-6).
+
+    Only ``--admin-token-file`` and ``<state-dir>/admin.token`` are read; the
+    environment and the request URL never carry the token.
+
+    An explicit ``--admin-token-file`` is authoritative: when it is missing,
+    empty or not a private file the call raises instead of silently falling
+    back to (or generating) ``<state-dir>/admin.token`` -- otherwise a typo in
+    the operator's path would be masked by a freshly generated token that the
+    operator never learns.
+    """
     state_dir = Path(state_dir)
-    candidates = ([Path(cli_file)] if cli_file is not None else []) + [
-        state_dir / ADMIN_TOKEN_FILE]
-    for candidate in candidates:
-        value = resolve_secret(fleet_protocol.ENV_ADMIN_TOKEN, candidate)
-        if value:
-            return value
-    path, token = state_dir / ADMIN_TOKEN_FILE, new_token()
+    if cli_file is not None:
+        path = Path(cli_file)
+        value = read_secret_file(path)  # FleetProtocolError: fail closed (0600)
+        if not value:
+            raise RegistryError("admin_token_file_unusable",
+                                f"--admin-token-file {path} is missing or empty")
+        return value
+    path = state_dir / ADMIN_TOKEN_FILE
+    if value := read_secret_file(path):
+        return value
+    token = new_token()
     ensure_state_dir(state_dir)
     with os.fdopen(create_private_file(path), "w", encoding="utf-8") as handle:
         handle.write(token + "\n")
@@ -1386,7 +1400,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             print(f"write token file not found: {write_token_path}", file=sys.stderr)
             return 1
         try:
-            write_token = resolve_secret("", write_token_path)
+            write_token = read_secret_file(write_token_path)
         except FleetProtocolError as exc:
             print(f"error: {exc.code}: {exc}", file=sys.stderr)
             return 2

@@ -230,17 +230,28 @@ fleet:
 |---|---|---|
 | `fleet.enabled` | bool, `false` | Opt-in. `false` oder fehlender Block → kein Fleet-Client. |
 | `fleet.url` | string, Pflicht bei `enabled` | `https://host[:port]`; `http://` nur bei Loopback-Host. Kein Pfad/Query/Fragment. |
-| `fleet.token-file` | string, Pflicht (sofern kein Env-Token) | Relativ zum Projekt-Root oder absolut, `~` wird expandiert. POSIX: keine Group-/Other-Bits, sonst fail closed (`insecure_token_file`). |
+| `fleet.token-file` | string, **Pflicht** | Relativ zum Projekt-Root oder absolut, `~` wird expandiert. POSIX: keine Group-/Other-Bits, sonst fail closed (`insecure_token_file`). |
 | `fleet.cert-fingerprint` | string oder Liste (1–2), Pflicht bei `https` | `sha256:` + 64 Hex; Liste für Zertifikatswechsel (Abschnitt 6). |
 | `fleet.allow-remote-write` | bool, `false` | Instanzseitiges, autoritatives Gate für Schreibkommandos. Wird **pro Schreibkommando** neu von Platte gelesen (Abschnitt „Schreibpfad"); unlesbare/fehlende Konfiguration = `false`. |
 | `fleet.heartbeat-interval` | int Sekunden, `30` | Bereich 10–300; außerhalb → Client startet nicht. |
 
 Einen Key `fleet.token` gibt es **nicht**. Unbekannte Keys unter `fleet` erzeugen nur eine Warnung.
 
-**Token-Datei statt Umgebungsvariable:** `AGENT_META_FLEET_TOKEN` existiert als Fallback, ist aber
-nicht empfohlen. Env-Variablen leaken in Kindprozesse, in `/proc/<pid>/environ`, in Logs und in
-CI-Artefakte; eine Datei mit `0600` lässt sich gezielt schützen, rotieren (mtime-Erkennung) und
-prüfen. Empfehlung: `fleet.token-file`.
+**Nur Token-Datei, keine Umgebungsvariable, keine URL:** der Client liest den Token ausschließlich
+aus `fleet.token-file` (`0600`) und schickt ihn als `Authorization: Bearer`-Header.
+`AGENT_META_FLEET_TOKEN` wird **nicht** mehr gelesen (auch nicht als Fallback); der Admin-Server
+entfernt die Variable beim Start aus der eigenen Prozessumgebung, damit kein Kindprozess sie erbt,
+und quittiert das mit einer Deprecation-Warnung. Ein `fleet`-Block ohne `token-file` schaltet Fleet
+fail closed mit `token_missing` ab. Env-Variablen leaken in Kindprozesse,
+`/proc/<pid>/environ`, Logs und CI-Artefakte; eine Datei mit `0600` lässt sich gezielt
+schützen, rotieren (mtime-Erkennung) und prüfen.
+
+Fehlt die konfigurierte Token-Datei oder ist sie leer, bleibt Fleet inert (`token_missing`, kein
+Request verlässt die Instanz). Das Startbanner meldet dann **nicht** `Fleet: enabled`, sondern
+`Fleet: inert — no readable token at <pfad>`; zusätzlich erscheint genau eine Warnung auf stderr und
+eine Zeile `token_missing` im Instanz-Audit (`.meta-viz/fleet-audit.log`) — nicht eine pro
+Poll-Zyklus. Sobald die Datei auftaucht, aktiviert sich der Client ohne Neustart; fällt sie erneut
+weg, wird wieder genau einmal gewarnt.
 
 ### 3.4 Enroll und erster Heartbeat
 
@@ -447,9 +458,12 @@ Hinweise:
   Aufruf mit Exit `2` und dem Hinweis `chmod 700 <dir>`.
 - Pro State-Dir darf nur **ein** `serve` laufen; ein zweiter Start endet mit `serve_running`
   (Exit `1`). PID-Datei und Admin-Token liegen im State-Dir.
-- Das Fleet-Admin-Token für das Dashboard wird beim ersten `serve` als `<state-dir>/admin.token`
-  erzeugt (`0600`), sofern weder `AGENT_META_FLEET_ADMIN_TOKEN` noch `--admin-token-file` gesetzt
-  ist; `serve` gibt nur den Pfad aus, nie den Wert.
+- Das Fleet-Admin-Token für das Dashboard kommt aus `--admin-token-file` oder
+  `<state-dir>/admin.token`; fehlt beides, wird `<state-dir>/admin.token` beim ersten `serve`
+  mit `0600` erzeugt. Eine Umgebungsvariable wird **nicht** gelesen. `serve` gibt nur den Pfad
+  aus, nie den Wert. Ein explizit gesetztes `--admin-token-file` ist **autoritativ**: fehlt die
+  Datei oder ist sie leer, endet `serve` mit Exit `1` (`admin_token_file_unusable`) — es gibt
+  keinen Rückfall auf `<state-dir>/admin.token` und keine Erzeugung.
 
 ---
 
@@ -648,7 +662,7 @@ python3 scripts/fleet-server.py serve \
 ```
 
 - Die Datei muss **existieren** (sonst Exit `1`, `write token file not found`) und die
-  Berechtigungsprüfung von `resolve_secret` bestehen — Group-/Other-Bits oder leere Datei führen zu
+  Berechtigungsprüfung von `read_secret_file` bestehen — Group-/Other-Bits oder leere Datei führen zu
   Exit `2` bzw. Exit `1`. Es gibt **keine** automatische Erzeugung; der Operator legt sie an.
 - Das Dashboard sendet den Wert im Header `X-Fleet-Write-Token` (Feld „Write-Token (optional)",
   nur im JS-Speicher des Tabs, kein `sessionStorage`/`localStorage`). Fehlt oder passt der Header
@@ -1175,7 +1189,6 @@ docker run -d --name fleet-server \
   -p 7430:7430 \
   -v "$PWD/fleet-data:/data" \
   -v "$PWD/certs:/certs:ro" \
-  -e AGENT_META_FLEET_ADMIN_TOKEN="$(cat ~/.secrets/fleet-admin.token)" \
   --read-only --tmpfs /tmp \
   --security-opt no-new-privileges:true \
   agent-meta-fleet:local
@@ -1183,28 +1196,37 @@ docker run -d --name fleet-server \
 
 Das Image bringt ein benanntes Volume `/data` mit (`VOLUME ["/data"]`); ohne `-v`
 legt Docker ein anonymes Volume an — für Neustarts lieber ein benanntes Volume
-oder ein Bind-Mount verwenden.
+oder ein Bind-Mount verwenden. Beim ersten Start legt der Server
+`/data/admin.token` (`0600`) an und gibt nur den Pfad aus; ab dann gilt dieser
+Datei-Token. Den Wert holt man mit
+`docker exec fleet-server cat /data/admin.token`.
 
 ### Compose
 
 ```bash
-export AGENT_META_FLEET_ADMIN_TOKEN='...'   # Pflicht, sonst bricht compose ab
 docker compose -f docker-compose.fleet.yml up -d --build
 ```
 
 Enthalten sind `read_only: true`, `tmpfs: /tmp`, `no-new-privileges`, das Volume
-`fleet-data:/data` und der Read-only-Mount `./certs:/certs:ro`.
+`fleet-data:/data` und der Read-only-Mount `./certs:/certs:ro`. Die Compose-Datei
+setzt **keine** Token-Umgebungsvariable.
 
 ### Token-Behandlung
 
-- **Niemals im Image backen.** Der Admin-Token kommt aus der Host-Umgebung
-  (`AGENT_META_FLEET_ADMIN_TOKEN`, hat Vorrang) oder aus `/data/admin.token`.
-- **Mitgelieferte Compose-Datei: die Variable ist Pflicht.** Sie ist als
-  `${AGENT_META_FLEET_ADMIN_TOKEN:?set …}` verdrahtet, jeder `docker compose`-Aufruf
-  (auch `run`/`exec`) bricht ohne gesetzte Variable ab.
-- **Reines `docker run` ohne `-e`: kein Fehler.** Dann legt der Server beim ersten
-  Start `/data/admin.token` mit `0600` an und gibt den Pfad auf stdout aus; ab dann
-  gilt dieser Datei-Token.
+- **Niemals im Image backen, nie über die Umgebung, nie über die URL.** Der
+  Admin-Token ist die Datei `/data/admin.token` auf dem State-Volume (`0600`); er
+  wird beim ersten Start erzeugt oder vor dem Start dort abgelegt. Ausgegeben wird
+  nur der Pfad.
+- **Eigenen Token vorgeben (optional):** vor dem ersten Start eine `0600`-Datei als
+  `/data/admin.token` im Volume anlegen, z. B.
+  `docker compose -f docker-compose.fleet.yml run --rm --entrypoint sh fleet-server \`
+  `-c 'umask 077; cat > /data/admin.token' < ~/.secrets/fleet-admin.token`.
+  Alternativ ohne Volume-Schreibzugriff: einen Mount auf `/run/secrets/admin.token`
+  legen und den Container mit `--admin-token-file /run/secrets/admin.token` starten
+  (überschreibt das `CMD`).
+- **Reines `docker run` ohne Token-Mount: kein Fehler.** Dann legt der Server beim
+  ersten Start `/data/admin.token` mit `0600` an und gibt den Pfad auf stdout aus;
+  ab dann gilt dieser Datei-Token.
 - Instanz-Tokens werden im Container gegen dasselbe State-Volume erzeugt —
   **immer mit `--state-dir /data`**, sonst schreibt die CLI nach ihrem Default
   `~/.agent-meta-fleet` (im Container) und die Instanz landet in einem Registry, das
@@ -1227,8 +1249,7 @@ Enthalten sind `read_only: true`, `tmpfs: /tmp`, `no-new-privileges`, das Volume
   docker compose -f docker-compose.fleet.yml exec fleet-server cat /data/my-repo.token
   ```
 
-  `docker compose run` nutzt dasselbe Volume `fleet-data` wie der Server (und verlangt wie jeder
-  Compose-Aufruf die gesetzte `AGENT_META_FLEET_ADMIN_TOKEN`-Variable). Bei reinem `docker run`
+  `docker compose run` nutzt dasselbe Volume `fleet-data` wie der Server. Bei reinem `docker run`
   stattdessen dasselbe Verzeichnis des Servers bind-mounten:
 
   ```bash

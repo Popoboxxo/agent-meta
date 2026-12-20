@@ -126,19 +126,17 @@ def test_dockerfile_contract() -> None:
 
 
 def test_compose_contract() -> None:
-    """State lives on a volume; the admin token only ever comes from the host env."""
+    """State lives on a volume; the admin token is the 0600 file, never env or image."""
     compose = _COMPOSE.read_text(encoding="utf-8")
     assert "fleet-data:/data" in compose
     assert "./certs:/certs:ro" in compose
     assert "read_only: true" in compose
     assert "/tmp" in compose
-    assert re.search(r"\$\{AGENT_META_FLEET_ADMIN_TOKEN:\?", compose)
+    # No environment transport and no baked token: the state file is the credential.
+    assert "AGENT_META_FLEET_ADMIN_TOKEN" not in compose
+    assert "environment:" not in compose
     assert "amf_" not in compose  # no baked token value of any kind
-    token_lines = [line.strip() for line in compose.splitlines()
-                   if line.strip().startswith("AGENT_META_FLEET_ADMIN_TOKEN:")]
-    assert token_lines, "compose must pass the admin token from the host env"
-    for line in token_lines:  # interpolation only, never a literal value
-        assert line.startswith("AGENT_META_FLEET_ADMIN_TOKEN: ${AGENT_META_FLEET_ADMIN_TOKEN:")
+    assert "/data/admin.token" in compose
 
 
 def test_dockerignore_keeps_the_ui_page() -> None:

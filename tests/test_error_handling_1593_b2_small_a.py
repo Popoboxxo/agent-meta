@@ -172,6 +172,9 @@ def _command(command_id: str, kind: str = "trigger-sync") -> dict:
 def _fleet_client(root: Path, handlers: dict) -> "fleet_client.FleetClient":
     (root / ".meta-config").mkdir(parents=True, exist_ok=True)
     (root / ".meta-viz").mkdir(parents=True, exist_ok=True, mode=0o700)
+    token_path = root / ".meta-viz" / "fleet.token"
+    token_path.write_text("synthetic-EXAMPLE_NOT_A_TOKEN\n", encoding="utf-8")
+    token_path.chmod(0o600)
     document = {
         "project": {"name": "fixture", "short": "fixture", "prefix": "fx"},
         "fleet": {
@@ -179,12 +182,13 @@ def _fleet_client(root: Path, handlers: dict) -> "fleet_client.FleetClient":
             "url": "http://127.0.0.1:7430",
             "allow-remote-write": True,
             "heartbeat-interval": 60,
+            "token-file": ".meta-viz/fleet.token",
         },
     }
     (root / ".meta-config" / "project.yaml").write_text(
         yaml.safe_dump(document), encoding="utf-8"
     )
-    settings = fleet_client.load_fleet_settings(root, env_token_present=True)
+    settings = fleet_client.load_fleet_settings(root)
     assert settings is not None
     return fleet_client.FleetClient(root, settings, write_handlers=dict(handlers))
 

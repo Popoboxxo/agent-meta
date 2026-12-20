@@ -253,6 +253,24 @@
   `tests/test_antigravity_capability_flags.py`.
 
 ### Changed
+- **Fleet tokens travel only in an HTTP header or a `0600` file.** The fleet admin token is read
+  from `--admin-token-file` or `<state-dir>/admin.token` (created on first `serve`), and the
+  instance client reads `fleet.token-file` only; `AGENT_META_FLEET_ADMIN_TOKEN` and
+  `AGENT_META_FLEET_TOKEN` are no longer read anywhere (no env fallback, no URL/query token).
+  `fleet_protocol.resolve_secret(env_var, path)` becomes `read_secret_file(path)`, the client
+  settings require `token-file` (otherwise `token_missing`, fail closed), and
+  `docker-compose.fleet.yml` drops its mandatory `AGENT_META_FLEET_ADMIN_TOKEN` interpolation in
+  favour of `/data/admin.token` on the state volume. The admin-server hook still pops
+  `AGENT_META_FLEET_TOKEN`, but only as a scrub (no child process inherits it) plus a deprecation
+  warning — the value is never used as a token. Tests: `tests/test_fleet_protocol.py`,
+  `tests/test_fleet_server.py`, `tests/test_fleet_client.py`, `tests/test_fleet_container.py`.
+- **Fleet token outages are visible instead of silently inert.** A missing, empty or non-`0600`
+  instance token file keeps Fleet fail closed (`token_missing`) but now surfaces: exactly one
+  stderr warning plus one `token_missing` row in `.meta-viz/fleet-audit.log` per outage (re-armed
+  when the file appears), and the admin start banner says `Fleet: inert — no readable token at
+  <path>` instead of claiming `Fleet: enabled`. An explicit `--admin-token-file` is authoritative:
+  a missing or empty file ends `serve` with exit `1` (`admin_token_file_unusable`) instead of
+  falling back to, or generating, `<state-dir>/admin.token`.
 - **Repo-local secret-scan allowlist for the synthetic `sk-live-…` fixtures.** This repository's
   own `.meta-config/project.yaml` now declares `security.secret-scan-allow` for the three test
   modules carrying synthetic `sk-live-…` values (#1594 masking/redaction tests), so a commit that

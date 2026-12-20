@@ -7,11 +7,14 @@ enroll, heartbeat, long-poll, the read handlers ``get-logs``/``get-config`` and
 the write worker ``fleet-write`` (one fleet-triggered write at a time, behind
 the module-wide ``FLEET_WRITE_GATE``, IC-4/IC-14).
 
-Token chain (D10, A4): the admin-server hook pops ``AGENT_META_FLEET_TOKEN`` and
-passes it as ``env_token`` (IC-4/IC-5, AC-47); this module never reads the
-environment. Write commands run only when handlers are injected, never on the
-poll thread; config errors never abort the admin server (AC-2, R-9) — they
-surface as :class:`FleetConfigError`.
+Token transport (A4): ``fleet.token-file`` is the only source, read as a
+``0600`` file and sent as an ``Authorization: Bearer`` header. Neither the
+environment nor the URL carries a token; a missing or empty token file disables
+Fleet with ``token_missing`` (fail closed) and is reported once -- stderr plus
+one audit row per outage -- instead of failing silently. Write commands run only
+when handlers are
+injected, never on the poll thread; config errors never abort the admin server
+(AC-2, R-9) — they surface as :class:`FleetConfigError`.
 """
 
 from __future__ import annotations
@@ -128,15 +131,17 @@ class FleetSettings:
     host: str
     port: int
     use_tls: bool
-    token_file: Path | None
+    token_file: Path
     fingerprints: tuple[str, ...]
     allow_remote_write: bool
     heartbeat_interval: int
 
-def load_fleet_settings(root: Path, env_token_present: bool = False) -> FleetSettings | None:
+def load_fleet_settings(root: Path) -> FleetSettings | None:
     """Validated settings for ``root``, or ``None`` when the ``fleet`` block is absent,
     not a mapping or not ``enabled: true`` (AC-1); other defects raise.
-    ``env_token_present`` only records that the hook popped the variable (IC-5)."""
+
+    ``fleet.token-file`` is mandatory: the client accepts no token from the
+    environment or the URL, so a block without it fails closed (IC-5)."""
     config_path = Path(root).joinpath(*CONFIG_RELATIVE_PATH)
     if not config_path.is_file(): return None
     config = load_config(config_path)
@@ -161,11 +166,11 @@ def load_fleet_settings(root: Path, env_token_present: bool = False) -> FleetSet
         raise FleetConfigError(ERR_FINGERPRINT_REQUIRED, f"https URL {url!r} requires fleet.cert-fingerprint (A8)")
     heartbeat_interval = _parse_interval(raw_block.get("heartbeat-interval"))
     token_file = _resolve_token_file(raw_block.get("token-file"), Path(root))
-    if token_file is None and not env_token_present:
-        raise FleetConfigError(ERR_TOKEN_MISSING, "no fleet token: set AGENT_META_FLEET_TOKEN or "
-                               "fleet.token-file (no token is accepted in project.yaml or on the "
-                               "command line)")
-    if token_file is not None: _check_token_file_mode(token_file)
+    if token_file is None:
+        raise FleetConfigError(ERR_TOKEN_MISSING, "no fleet token: set fleet.token-file to a "
+                               "0600 token file (no token is accepted from the environment, "
+                               "the URL, project.yaml or the command line)")
+    _check_token_file_mode(token_file)
     return FleetSettings(url=url, host=host, port=port, use_tls=use_tls,
                          token_file=token_file, fingerprints=fingerprints,
                          allow_remote_write=raw_block.get("allow-remote-write") is True,
@@ -231,9 +236,9 @@ def _resolve_token_file(value: Any, root: Path) -> Path | None:
     return candidate if candidate.is_absolute() else root / candidate
 
 def _check_token_file_mode(token_file: Path) -> None:
-    """Enforce POSIX group/other bits via ``resolve_secret`` (AC-4, AC-49)."""
+    """Enforce POSIX group/other bits via ``read_secret_file`` (AC-4, AC-49)."""
     if not token_file.exists(): return
-    try: fleet_protocol.resolve_secret(fleet_protocol.ENV_INSTANCE_TOKEN, token_file)
+    try: fleet_protocol.read_secret_file(token_file)
     except fleet_protocol.FleetProtocolError as exc: raise FleetConfigError(ERR_INSECURE_TOKEN_FILE, str(exc))
     except OSError as exc: raise FleetConfigError(ERR_TOKEN_MISSING, f"cannot read token file {token_file}: {exc}")
 
@@ -278,18 +283,18 @@ class FleetClient:
     injected write handlers (F2) -- ``fleet-write`` for serialized writes."""
 
     def __init__(self, root: Path, settings: FleetSettings, *,
-                 env_token: str | None = None,
                  write_handlers: Mapping[str, WriteHandler] | None = None,
                  audit: fleet_protocol.AuditLog | None = None) -> None:
         self.root, self.settings = Path(root), settings
-        self._env_token = env_token or None  # memory only; the hook popped it (IC-5)
         self._write_handlers = dict(write_handlers or {})
         self._audit = audit or fleet_protocol.AuditLog(self.root / AUDIT_FILE, "instance")
         self._stop, self._lock = threading.Event(), threading.Lock()
         self._threads: list[threading.Thread] = []
         self._token_cache: tuple[float, str | None] | None = None
         self._paused_mtime: float | None = None
-        self._paused_forever = False
+        self._token_lock = threading.Lock()
+        #: Edge-triggered: one warning + audit row per outage, not one per request.
+        self._token_outage_noted = False
         self._catalog_warned = False  # one stderr note for a broken catalog
         # F2 write path: one hand-off slot, a bounded in-memory dedupe cache and
         # the command_id -> job map used to signal the ``accepted`` ack (IC-4).
@@ -326,24 +331,57 @@ class FleetClient:
             if thread is not threading.current_thread():
                 thread.join(timeout=1)
     def _token_mtime(self) -> float | None:
-        if self._env_token or self.settings.token_file is None: return None
         try:
             return self.settings.token_file.stat().st_mtime
         except OSError:
             return None
     def _token(self) -> str | None:
-        """Env token from memory, else the token file re-read on mtime change (A4)."""
-        if self._env_token: return self._env_token
+        """Token file re-read on mtime change; never the environment (A4).
+
+        A missing, empty or unusable token file yields ``None`` and one note per
+        outage (stderr + audit row), not one per request: an inert Fleet must
+        not look healthy, and the poll loop must not flood the log with it.
+        """
         token_file = self.settings.token_file
-        if token_file is None: return None
         mtime = self._token_mtime()
         if self._token_cache is not None and self._token_cache[0] == mtime:
             return self._token_cache[1]
-        try: token = fleet_protocol.resolve_secret(fleet_protocol.ENV_INSTANCE_TOKEN, token_file) or None
+        try: token = fleet_protocol.read_secret_file(token_file) or None
         except fleet_protocol.FleetProtocolError as exc:
-            self._audit.append("config_invalid", outcome="error", detail=str(exc)); return None
+            self._note_token_outage("config_invalid",
+                                    f"token file {token_file} is unusable: {exc}")
+            return None
+        if token is None:
+            self._note_token_outage("token_missing",
+                                    f"token file {token_file} is missing or empty")
+        else:
+            self._token_outage_noted = False  # next outage is reported again
         if mtime is not None: self._token_cache = (mtime, token)
         return token
+    def _note_token_outage(self, event: str, note: str) -> None:
+        """Emit the token-outage warning and audit row at most once (IC-5)."""
+        with self._token_lock:
+            if self._token_outage_noted: return
+            self._token_outage_noted = True
+        _warn(f"fleet: {note}; Fleet stays inert ({event})")
+        self._audit.append(event, outcome="error", actor="instance", detail=note)
+    def token_state(self) -> str:
+        """``"ok"``, ``"token_missing"`` or ``"insecure_token_file"`` (banner, IC-5).
+
+        Read-only probe without warning or audit: the rate-limited note belongs
+        to the request path (:meth:`_token`), so the banner never turns a
+        transient read into a log line.
+        """
+        try:
+            token = fleet_protocol.read_secret_file(self.settings.token_file)
+        except fleet_protocol.FleetProtocolError as exc:
+            return exc.code
+        except OSError:
+            return ERR_TOKEN_MISSING
+        return "ok" if token else ERR_TOKEN_MISSING
+    def token_available(self) -> bool:
+        """True when a usable token is readable right now (start banner, IC-5)."""
+        return self.token_state() == "ok"
     def _request(self, method: str, path: str,
                  body: Mapping[str, Any] | None = None) -> tuple[int, dict | None]:
         """One pinned connection per request, no keep-alive (IC-4, IC-12)."""
@@ -404,21 +442,17 @@ class FleetClient:
         raise _Retry(f"http {status} {code}".strip())
     def _check_pause(self) -> None:
         """Block every request while a 401 pause is still in effect (IC-4)."""
-        if self._paused_forever: raise _Halt("paused")
         if self._paused_mtime is None: return
         if (mtime := self._token_mtime()) is None or mtime <= self._paused_mtime:
             raise _Halt("paused")
         self._paused_mtime = None
     def _pause(self) -> None:
         """401: audit ``auth_failed`` once, then wait for a token change (IC-4)."""
-        if self._paused_forever or self._paused_mtime is not None: return
+        if self._paused_mtime is not None: return
         mtime = self._token_mtime()
-        if self._env_token:
-            self._paused_forever, detail = True, "env token rejected; restart needed"
-        else:
-            self._paused_mtime = 0.0 if mtime is None else mtime
-            detail = "token rejected; waiting for a token file change"
-        self._audit.append("auth_failed", outcome="denied", detail=detail)
+        self._paused_mtime = 0.0 if mtime is None else mtime
+        self._audit.append("auth_failed", outcome="denied",
+                           detail="token rejected; waiting for a token file change")
     def _heartbeat_loop(self) -> None:
         """Enroll once, then reload ``project.yaml`` and post one heartbeat."""
         attempt, enrolled = 0, False

@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import importlib.util
 import inspect
+import os
 import re
 import sys
 import tempfile
@@ -104,6 +105,7 @@ def _write_config(root: Path, allow_write: bool) -> None:
             "url": "http://127.0.0.1:7430",
             "allow-remote-write": bool(allow_write),
             "heartbeat-interval": 60,
+            "token-file": ".meta-viz/fleet.token",
         },
     }
     (config_dir / "project.yaml").write_text(
@@ -115,7 +117,10 @@ def _make_client(root: Path, allow_write: bool,
     """Build a client for ``root``; the write gate decides at handle time."""
     _write_config(root, allow_write)
     (root / ".meta-viz").mkdir(parents=True, exist_ok=True, mode=0o700)
-    settings = fleet_client.load_fleet_settings(root, env_token_present=True)
+    token_path = root / ".meta-viz" / "fleet.token"
+    token_path.write_text("synthetic-EXAMPLE_NOT_A_TOKEN\n", encoding="utf-8")
+    os.chmod(token_path, 0o600)
+    settings = fleet_client.load_fleet_settings(root)
     assert settings is not None, "fixture project.yaml must enable fleet"
     return fleet_client.FleetClient(root, settings, write_handlers=dict(handlers))
 

@@ -16,10 +16,9 @@ services:
     volumes:
       - fleet-data:/data
       - ./certs:/certs:ro
-    environment:
-      # Never bake a token into the image: it comes from the host environment.
-      # Omit it and the server creates /data/admin.token (0600) on first start instead.
-      AGENT_META_FLEET_ADMIN_TOKEN: ${AGENT_META_FLEET_ADMIN_TOKEN:?set AGENT_META_FLEET_ADMIN_TOKEN}
+    # No token in the environment and none in the image: the fleet admin token is the
+    # 0600 file /data/admin.token on the state volume (created on first start, or
+    # pre-seeded before the container starts) and is sent as a Bearer header.
     # Instance tokens are issued offline, BEFORE this service starts (the registry is
     # loaded once at serve start and then flushed from memory, so an issue-token against
     # a running container would be overwritten), e.g.:

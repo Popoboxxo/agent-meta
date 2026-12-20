@@ -8310,8 +8310,16 @@ def _print_start_urls(host: str, port: int, *, network: bool = False) -> None:
 
 
 def _maybe_create_fleet_client(root: Path) -> Any:
-    """Return a fleet client, or ``None`` when Fleet stays disabled (IC-5)."""
-    env_token = os.environ.pop("AGENT_META_FLEET_TOKEN", None)
+    """Return a fleet client, or ``None`` when Fleet stays disabled (IC-5).
+
+    The token comes from ``fleet.token-file`` only (0600) and leaves the process
+    as an ``Authorization`` header; the environment and the URL carry none.
+    """
+    # Scrub only, never trust: the legacy env token is removed from this process
+    # first so no child process inherits it (AC-47); its value is not read (A4).
+    if os.environ.pop("AGENT_META_FLEET_TOKEN", None) is not None:
+        print("  !  Fleet: AGENT_META_FLEET_TOKEN is deprecated and ignored; "
+              "configure fleet.token-file instead", file=sys.stderr)
     try:
         _ensure_scripts_on_path(root)
         from lib import fleet_client  # type: ignore[import]
@@ -8320,18 +8328,34 @@ def _maybe_create_fleet_client(root: Path) -> Any:
         return None
     settings = None
     try:
-        settings = fleet_client.load_fleet_settings(root, env_token_present=env_token is not None)
+        settings = fleet_client.load_fleet_settings(root)
     except fleet_client.FleetConfigError as exc:
         print(f"  !  Fleet: disabled, invalid fleet config ({exc.code})", file=sys.stderr)
     except Exception as exc:  # noqa: BLE001 - Fleet must never stop the server
         print(f"  !  Fleet: disabled, {type(exc).__name__}: {exc}", file=sys.stderr)
     return (
         fleet_client.FleetClient(
-            root, settings, env_token=env_token, write_handlers=_fleet_write_handlers()
+            root, settings, write_handlers=_fleet_write_handlers()
         )
         if settings is not None
         else None
     )
+
+
+def _fleet_start_banner(fleet_client: Any) -> tuple[str, bool]:
+    """Start-banner line for a configured client as ``(line, to_stderr)`` (IC-5).
+
+    ``enabled`` is claimed only when a usable token is readable now; a missing,
+    empty or non-``0600`` token file is reported as inert on stderr with its
+    ``token_missing``/``insecure_token_file`` code, because the client then
+    sends nothing (fail closed) even though it is configured.
+    """
+    state = fleet_client.token_state()
+    if state == "ok":
+        return f"  i  Fleet:   enabled ({fleet_client.settings.url})", False
+    return (f"  !  Fleet:   inert — no readable token at "
+            f"{fleet_client.settings.token_file} ({state}); "
+            f"it activates when the file is fixed", True)
 
 
 def _fleet_trigger_sync_handler(args: Mapping[str, Any]) -> dict:
@@ -8622,7 +8646,8 @@ class AdminServer:
         if not self.enable_viz:
             print("  i  Viz/MCP: disabled (--no-viz)")
         if self.fleet_client:
-            print(f"  i  Fleet:   enabled ({self.fleet_client.settings.url})")
+            line, to_stderr = _fleet_start_banner(self.fleet_client)
+            print(line, file=sys.stderr if to_stderr else sys.stdout)
             self.fleet_client.start()
         print("  i  Press Ctrl+C to stop")
         print()
