@@ -30,10 +30,17 @@ CHECK_ID = "config.unknown-key"
 # self-hosted config does not produce false positives while the schema stays
 # unchanged for this warn-only fix (AC-03 / Q2). Schema-derived keys remain the
 # primary source (ADR-1141-2) — this is only a supplementary legacy set.
+#
+# ``security`` is read by code only and intentionally stays out of the JSON
+# schema (SPEC-secret-scan-allowlist N6 / decision D1): ``secret-patterns``
+# (``lib/secrets.py``) and ``secret-scan-allow`` (``lib/secret_scan_allow.py``
+# ``ALLOW_KEY``) are Python-validated. Without an entry here the self-hosted
+# ``security.secret-scan-allow`` block raises a false ``config.unknown-key``.
 _LEGACY_KNOWN_KEYS = frozenset({
     "mcp",
     "provider-deactivation",
     "se-export",
+    "security",
     "systems-engineering",
     "test-repo",
 })

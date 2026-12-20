@@ -98,6 +98,72 @@ def test_missing_config_is_silent(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
+# `security` is a known top-level key (SPEC-secret-scan-allowlist, #1656)
+# ---------------------------------------------------------------------------
+
+
+_SECURITY_BLOCK = (
+    _BASE
+    + "security:\n"
+    + "  secret-scan-allow:\n"
+    + "    paths: ['tests/fixtures/**']\n"
+    + "    patterns:\n"
+    + "      - regex: '^sk-test-[0-9a-f]{8}$'\n"
+    + "        paths: ['tests/fixtures/**']\n"
+    + "        reason: 'synthetic fixture token'\n"
+)
+
+
+def test_security_top_level_key_is_known(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path, _SECURITY_BLOCK)
+    assert _unknown(check_unknown_config_keys(_REPO_ROOT, cfg)) == []
+
+
+def test_security_key_only_is_known(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path, _BASE + "security:\n  secret-patterns: []\n")
+    assert _unknown(check_unknown_config_keys(_REPO_ROOT, cfg)) == []
+
+
+def test_nested_typo_inside_security_is_not_reported(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path, _BASE + "security:\n  secret-scan-alow: {}\n")
+    assert _unknown(check_unknown_config_keys(_REPO_ROOT, cfg)) == []
+
+
+def test_security_secret_scan_allow_still_validates(tmp_path: Path) -> None:
+    """The known-key entry must not weaken ``secret-scan-allow`` validation."""
+    from lib.secret_scan_allow import (
+        ALLOW_KEY,
+        allow_config_violations,
+        allow_config_warnings,
+    )
+
+    cfg = _cfg(tmp_path, _SECURITY_BLOCK)
+    assert ALLOW_KEY[0] == "security"
+    assert _unknown(check_unknown_config_keys(_REPO_ROOT, cfg)) == []
+    assert allow_config_violations({"security": {"secret-scan-allow": {
+        "paths": ["tests/fixtures/**"],
+        "patterns": [{
+            "regex": "^sk-test-[0-9a-f]{8}$",
+            "paths": ["tests/fixtures/**"],
+            "reason": "synthetic fixture token",
+        }],
+    }}}) == []
+    assert allow_config_warnings({"security": {"secret-scan-allow": {
+        "paths": ["tests/fixtures/**"],
+        "patterns": [{
+            "regex": "^sk-test-[0-9a-f]{8}$",
+            "paths": ["tests/fixtures/**"],
+            "reason": "synthetic fixture token",
+        }],
+    }}}) == []
+
+
+def test_repo_config_has_no_unknown_top_level_key() -> None:
+    """Self-hosted config must not produce any ``config.unknown-key`` finding."""
+    assert check_unknown_config_keys(_REPO_ROOT) == []
+
+
+# ---------------------------------------------------------------------------
 # CLI level — rc must stay 0 on both paths
 # ---------------------------------------------------------------------------
 
