@@ -24,6 +24,7 @@ wrapper included — ``collect_sources`` drops it, hence 97 roles there).
 from __future__ import annotations
 
 import os
+import stat
 from pathlib import Path
 
 import pytest
@@ -431,3 +432,88 @@ def test_role_template_is_frozen_and_slotted_shape(tmp_path):
     assert isinstance(template, RoleTemplate)
     with pytest.raises(Exception):
         template.role = "changed"  # type: ignore[misc]
+
+
+# ---------------------------------------------------------------------------
+# #1594: symlink handling is lstat-based (no TOCTOU) and named accurately
+# ---------------------------------------------------------------------------
+
+
+def test_symlink_warning_names_both_template_and_folder(tmp_path):
+    """A file alias is a skipped *template*, not a "role folder" (old message)."""
+    generic = _fixture_tree(tmp_path)
+    os.symlink(generic / "developer.md", generic / "alias.md")
+
+    log = _FakeLog()
+    list(iter_role_templates(tmp_path, log=log))
+
+    (message,) = [m for m in log.warnings if "alias.md" in m]
+    assert "a role template or role folder" in message
+    assert "may not resolve outside" not in message
+
+
+def test_entry_type_is_decided_by_lstat_alone(tmp_path, monkeypatch):
+    """The follow-up predicates are gone: classification uses one ``lstat``.
+
+    ``is_symlink()`` + ``is_dir()``/``is_file()`` left a TOCTOU window in which
+    a swapped entry was traversed; no following predicate may be consulted.
+    """
+    _fixture_tree(tmp_path)
+
+    def _forbidden(self):  # pragma: no cover - only reached on regression
+        raise AssertionError(f"discovery followed an entry: {self}")
+
+    for name in ("is_symlink", "is_dir", "is_file"):
+        monkeypatch.setattr(Path, name, _forbidden)
+
+    roles = _roles(iter_role_templates(tmp_path))
+    assert "developer" in roles
+    assert "knowledge-ingestor" in roles
+
+
+def test_uninspectable_entry_is_skipped_not_chased(tmp_path, monkeypatch):
+    """Fail closed: an entry whose type is unknown is skipped and reported."""
+    from scripts.lib import discovery
+
+    _fixture_tree(tmp_path)
+    original = discovery._entry_mode
+
+    def _flaky(entry: Path) -> int | None:
+        return None if entry.name == "developer.md" else original(entry)
+
+    monkeypatch.setattr(discovery, "_entry_mode", _flaky)
+
+    log = _FakeLog()
+    roles = _roles(iter_role_templates(tmp_path, log=log))
+
+    assert "developer" not in roles
+    assert "knowledge-ingestor" in roles
+    assert any("cannot be inspected" in m for m in log.warnings)
+
+
+def test_directory_swapped_for_a_symlink_before_traversal_is_skipped(
+    tmp_path, monkeypatch
+):
+    """Use-time re-check: a folder that turns into a link is never traversed."""
+    from scripts.lib import discovery
+
+    _fixture_tree(tmp_path)
+    original = discovery._entry_mode
+    calls: dict[str, int] = {}
+
+    def _swap(entry: Path) -> int | None:
+        real = original(entry)
+        if real is None or not stat.S_ISDIR(real) or entry.name != "knowledge":
+            return real
+        # First answer: a real directory (classification). Second answer: the
+        # entry the traversal is about to enter is a link now.
+        calls[str(entry)] = calls.get(str(entry), 0) + 1
+        return real if calls[str(entry)] == 1 else stat.S_IFLNK
+
+    monkeypatch.setattr(discovery, "_entry_mode", _swap)
+
+    log = _FakeLog()
+    roles = _roles(iter_role_templates(tmp_path, log=log))
+
+    assert "knowledge-ingestor" not in roles
+    assert any("no longer a real directory" in m for m in log.warnings)

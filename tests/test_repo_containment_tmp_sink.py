@@ -321,3 +321,78 @@ def test_sink_resolving_to_root_provisions_and_cleans_nothing(tmp_path, sink_pat
     assert victim.read_text(encoding="utf-8") == "data"
     assert (pkg / "module.py").read_text(encoding="utf-8") == "x"
     assert not (tmp_path / ".gitignore").exists()
+
+
+# --- self-ignoring fallback: link-safe write (#1593) --------------------
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlink semantics differ on Windows")
+def test_self_ignoring_gitignore_never_writes_through_a_symlink(tmp_path):
+    """A ``<sink>/.gitignore`` symlink is refused, the target stays untouched.
+
+    ``Path.write_text`` follows the link and would overwrite a file outside the
+    sink (and outside the repository) with the ignore pattern.
+    """
+    effective = _effective({"enabled": True})
+    sink = ensure_tmp_sink(tmp_path, effective)
+    outside = tmp_path / "outside-gitignore"
+    outside.write_text("keep me\n", encoding="utf-8")
+    os.symlink(outside, sink / ".gitignore")
+
+    outcome = ensure_tmp_sink_gitignore(tmp_path, effective)
+
+    assert outcome.refused_reason is not None
+    assert "link or junction" in outcome.refused_reason
+    assert outcome.path is None
+    assert outcome.changed is False
+    assert outside.read_text(encoding="utf-8") == "keep me\n"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlink semantics differ on Windows")
+def test_self_ignoring_gitignore_refusal_is_reported_in_dry_run(tmp_path):
+    """Dry-run reports the refusal too (never advertises a write it refuses)."""
+    effective = _effective({"enabled": True})
+    sink = ensure_tmp_sink(tmp_path, effective)
+    outside = tmp_path / "outside-gitignore"
+    outside.write_text("keep me\n", encoding="utf-8")
+    os.symlink(outside, sink / ".gitignore")
+
+    outcome = ensure_tmp_sink_gitignore(tmp_path, effective, dry_run=True)
+
+    assert outcome.refused_reason is not None
+    assert outcome.changed is False
+    assert outside.read_text(encoding="utf-8") == "keep me\n"
+
+
+def test_self_ignoring_gitignore_refuses_a_swapped_sink(tmp_path, monkeypatch):
+    """Use-time re-check: a sink swapped after resolution is never written to."""
+    effective = _effective({"enabled": True})
+    ensure_tmp_sink(tmp_path, effective)
+
+    monkeypatch.setattr(
+        "lib.repo_containment._sink_still_resolved", lambda _sink: False
+    )
+
+    outcome = ensure_tmp_sink_gitignore(tmp_path, effective)
+
+    assert outcome.refused_reason is not None
+    assert "changed after resolution" in outcome.refused_reason
+    assert not (tmp_path / ".tmp" / ".gitignore").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlink semantics differ on Windows")
+def test_sync_stage_warns_when_the_fallback_write_is_refused(tmp_path, capsys):
+    """The refusal reaches the user as a warning instead of vanishing."""
+    root = tmp_path / "root"
+    root.mkdir()
+    config = {"repo_containment": {"enabled": True}}
+    _run_stage(root, config)
+    outside = tmp_path / "outside-gitignore"
+    outside.write_text("keep me\n", encoding="utf-8")
+    (root / ".tmp" / ".gitignore").unlink()
+    os.symlink(outside, root / ".tmp" / ".gitignore")
+
+    _run_stage(root, config)
+
+    assert "refused to write the self-ignoring fallback" in capsys.readouterr().err
+    assert outside.read_text(encoding="utf-8") == "keep me\n"

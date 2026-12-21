@@ -608,6 +608,41 @@ def _classify(name: str) -> str:
     return "plan"
 
 
+# Absolute references inside document text: POSIX ``/x``, Windows ``C:\x`` and
+# UNC/verbatim ``\\host\x``. Detected explicitly because ``Path.is_absolute``
+# does not recognise a Windows drive path on POSIX (and vice versa).
+_ABSOLUTE_REF_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|[\\/])")
+
+
+def _contained_reference(
+    project_root: Path, ref: str,
+) -> tuple[Path | None, str | None]:
+    """Resolve a document-text path reference inside *project_root* (#1593).
+
+    A ``**Spec:**`` value (and a task's ``Files:`` entry) comes from document
+    text and is therefore untrusted: it may be absolute, carry ``..`` segments
+    or name a symlink that resolves outside the repository. The validator must
+    never follow such a reference -- it would read arbitrary host files and
+    turn an existence check into a filesystem oracle.
+
+    Returns ``(resolved, None)`` for a reference that stays inside the project
+    root after ``realpath`` (the usual case, unresolved specs included) and
+    ``(None, reason)`` otherwise; the caller reports ``reason`` as a finding.
+    """
+    candidate = ref.strip()
+    if not candidate:
+        return None, "empty reference"
+    if _ABSOLUTE_REF_RE.match(candidate) or Path(candidate).is_absolute():
+        return None, "absolute path"
+    try:
+        resolved = (project_root / candidate).resolve()
+        resolved.relative_to(project_root.resolve())
+    except (OSError, RuntimeError, ValueError):
+        # RuntimeError: symlink loop. ValueError: outside the root.
+        return None, "resolves outside the project root"
+    return resolved, None
+
+
 def _read_optional(path: Path) -> str | None:
     """Text of *path*, or ``None`` when it cannot be read.
 
@@ -733,7 +768,23 @@ def _check_traceability(
             )
             continue
         ref = match.group(1).strip().strip("`").strip()
-        if not ref or not (project_root / ref).exists():
+        spec_path, rejection = _contained_reference(project_root, ref)
+        if spec_path is None:
+            # #1593: the reference is untrusted document text -- report it
+            # instead of resolving it (an absolute/escaping path must never
+            # be opened or probed).
+            findings.append(
+                Finding(
+                    severity,
+                    "spec_plan_traceability",
+                    _rel(project_root, plan),
+                    f"referenced spec '{ref}' is not a project-relative path "
+                    f"({rejection})",
+                    suggestion="reference the spec by a repo-relative path "
+                               "inside the project root",
+                )
+            )
+        elif not spec_path.exists():
             findings.append(
                 Finding(
                     severity,
@@ -792,8 +843,11 @@ def _test_mapping_haystack(
     names: list[str] = []
     for task in tasks:
         for rel_file in task.files_touched:
-            candidate = project_root / rel_file
-            if "test" not in candidate.name.lower() or not candidate.exists():
+            # #1593: also a document-text path -- never read outside the root.
+            candidate, _rejection = _contained_reference(project_root, rel_file)
+            if candidate is None or "test" not in candidate.name.lower():
+                continue
+            if not candidate.is_file():
                 continue
             names.extend(re.findall(
                 r"(?m)^\s*def\s+(test_\w+)", _read_optional(candidate) or "",
@@ -821,8 +875,10 @@ def _check_approval_markers(
         if not has_tasks:
             continue
         ref = match.group(1).strip().strip("`").strip()
-        spec_path = project_root / ref
-        if not ref or not spec_path.exists():
+        spec_path, _rejection = _contained_reference(project_root, ref)
+        if spec_path is None or not spec_path.exists():
+            # #1593: an absolute/escaping reference is never opened (the
+            # traceability check already reports it as a finding).
             continue
         spec_text = _read_optional(spec_path)
         if spec_text is None:

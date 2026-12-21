@@ -1,13 +1,13 @@
 #!/bin/bash
 # hook: config-change-guard
-# version: 1.0.1
+# version: 1.0.2
 # event: ConfigChange
 # matcher: project_settings
 # event_capability: hook-config-change
 # protocol: tool-hook-v1
 # description: Blocks the settings reload when a project settings edit removes all managed guard-hook registrations (repo-containment/orchestrator-guard) while their scripts stay deployed (opt-in per provider capability)
 # enabled_by_default: false
-# changelog: v1.0.1: review finding -- project-root resolution moved to the shared hook_project_root (hook_common.sh 1.16.0, dirname fixed-point break for a relative cwd). v1.0.0: #1533 -- new hook for the documented ConfigChange decision event (https://code.claude.com/docs/en/hooks, retrieved 2026-11-30). On a project-settings change it re-reads the changed settings file and refuses the reload (exit 2, documented block form; the reason is accepted but only written to the debug log) when the file still has a hooks section but registers NONE of the managed guard hooks (repo-containment, orchestrator-guard) that `.agent-meta-managed` lists as deployed. This protects settings.json from edits that silently disable the guards. Deliberately narrow: policy/user/local/skills sources, a missing or unparsable file, a non-object document, a missing hooks section or any unreadable index let the change through (fail open -- false positives are worse than a miss). The hook only blocks the RELOAD; the file edit itself is not undone.
+# changelog: v1.0.2: #1594 -- containment of the changed path is decided on realpath-normalized paths inside the inspector and the file is opened with O_NOFOLLOW, so '..' segments or a symlinked directory/file can no longer pass the string-prefix test (fail open for anything foreign, unresolvable or linked). v1.0.1: review finding -- project-root resolution moved to the shared hook_project_root (hook_common.sh 1.16.0, dirname fixed-point break for a relative cwd). v1.0.0: #1533 -- new hook for the documented ConfigChange decision event (https://code.claude.com/docs/en/hooks, retrieved 2026-11-30). On a project-settings change it re-reads the changed settings file and refuses the reload (exit 2, documented block form; the reason is accepted but only written to the debug log) when the file still has a hooks section but registers NONE of the managed guard hooks (repo-containment, orchestrator-guard) that `.agent-meta-managed` lists as deployed. This protects settings.json from edits that silently disable the guards. Deliberately narrow: policy/user/local/skills sources, a missing or unparsable file, a non-object document, a missing hooks section or any unreadable index let the change through (fail open -- false positives are worse than a miss). The hook only blocks the RELOAD; the file edit itself is not undone.
 
 set -uo pipefail
 
@@ -46,11 +46,10 @@ PROJECT_ROOT=$(hook_project_root "$INPUT" "$SCRIPT_DIR")
 PROJECT_ROOT="${PROJECT_ROOT%/}"
 
 # The changed file must be inside this project (a foreign path is not ours).
-case "$CHANGED_FILE" in
-  "$PROJECT_ROOT"/*) ;;
-  *) exit 0 ;;
-esac
-[ -f "$CHANGED_FILE" ] || exit 0
+# Decided on realpath-normalized paths inside the inspector below: a pure
+# string-prefix test here let '..' segments and a symlinked directory (or a
+# symlinked settings file) through and read a file outside the project (#1594).
+# Anything foreign, unresolvable, missing or linked allows the reload (exit 0).
 
 # Managed guard hooks currently deployed next to this script. No index or no
 # guard entry: nothing to protect. A plain string keeps the hook bash-3.2-safe
@@ -69,18 +68,44 @@ _PY="$(hook_python_bin)"
 [ -n "$_PY" ] || exit 0
 
 # Inspect the changed file: a hooks section that lost EVERY guard registration
-# is the self-disable case. Exit 2 = block the reload, 0 = allow.
+# is the self-disable case. Exit 2 = block the reload, 0 = allow (or foreign).
 # shellcheck disable=SC2086  # deliberate word splitting: one argv per guard
-"$_PY" - "$CHANGED_FILE" $GUARDS <<'PY'
+"$_PY" - "$CHANGED_FILE" "$PROJECT_ROOT" $GUARDS <<'PY'
 import json
+import os
 import sys
 
-path, guards = sys.argv[1], sys.argv[2:]
+path, root = sys.argv[1], sys.argv[2]
+guards = sys.argv[3:]
+
+
+def contained(raw, root_raw):
+    """True when *raw* resolves inside *root_raw* (realpath, not a prefix)."""
+    try:
+        root_real = os.path.normcase(os.path.realpath(root_raw))
+        real = os.path.normcase(os.path.realpath(raw))
+    except (OSError, ValueError):
+        return False
+    if real == root_real:
+        return False
+    try:
+        return os.path.commonpath([root_real, real]) == root_real
+    except ValueError:  # different drives / mixed absolute-relative
+        return False
+
+
+if not contained(path, root):
+    sys.exit(0)  # foreign path, or one that escapes via '..' / a link
 try:
-    with open(path, encoding="utf-8") as fh:
+    # O_NOFOLLOW: a settings file swapped for a link is never read through.
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+except OSError:
+    sys.exit(0)  # missing, unreadable or a symlink: fail open
+with os.fdopen(fd, encoding="utf-8") as fh:
+    try:
         document = json.load(fh)
-except (OSError, ValueError):
-    sys.exit(0)  # unreadable / not JSON: fail open
+    except (OSError, ValueError):
+        sys.exit(0)  # unreadable / not JSON: fail open
 if not isinstance(document, dict):
     sys.exit(0)
 hooks = document.get("hooks")

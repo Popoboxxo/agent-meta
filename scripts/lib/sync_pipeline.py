@@ -390,7 +390,11 @@ def _sync_stage_tmp_sink(
                 log.action("MKDIR", rel, "repo-containment tmp-sink")
 
         gitignore = ensure_tmp_sink_gitignore(root, effective, dry_run=dry_run)
-        if gitignore.path is not None:
+        if gitignore.refused_reason is not None:
+            # #1593: link-safe write refused the fallback -- nothing was
+            # written, and the reason names the offending entry.
+            log.warning(gitignore.refused_reason)
+        elif gitignore.path is not None:
             rel = _rel_display(gitignore.path, root)
             if not gitignore.changed:
                 log.note_unchanged(rel)

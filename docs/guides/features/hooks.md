@@ -292,6 +292,11 @@ im Adapter.
   Mapper `Decision` → Claude-Exit-Protokoll: `allow` → 0, `deny` → 2 mit
   Begründung auf stderr, `ask` → 0 mit `permissionDecision: "ask"`-JSON
   (derselbe Berechtigungs-Kanal, kein zweites Block-Protokoll).
+- **Fail-closed:** ein `write`-Event ohne Ziel-Pfad wird abgelehnt
+  (`kernel.write-no-path`) — der Containment-Gate hat kein Ziel zum Prüfen,
+  und "kein Urteil" darf nie `allow` werden. Der deployte Hook liefert für
+  ein leeres Ziel ebenfalls `BLOCK` (Parität gepinnt in
+  `tests/test_security_1593_rest_2.py`).
 
 ---
 
@@ -458,14 +463,17 @@ Registrierung mit Matcher `project_settings`. Der Hook blockiert den Reload
 genau dann, wenn **alle** folgenden Bedingungen gelten:
 
 1. Quelle ist `project_settings` (User-/Local-/Skills-/Policy-Settings: nie),
-2. die geänderte Datei liegt im Projekt und ist lesbar,
+2. die geänderte Datei liegt nach `realpath` im Projekt und ist als reguläre
+   Datei lesbar (Symlinks werden nicht gefolgt: `O_NOFOLLOW`; `..`-Segmente und
+   ein Symlink-Verzeichnis können die Containment-Prüfung nicht umgehen, #1594),
 3. `.agent-meta-managed` listet mindestens einen Guard-Hook
    (`repo-containment`, `orchestrator-guard`) als deployed,
 4. die Datei hat einen `hooks`-Block, registriert aber **keinen** dieser Guards
    mehr.
 
-**Bewusst eng:** Eine fehlende Datei, ungültiges JSON, ein Nicht-Objekt, ein
-fehlender `hooks`-Block oder ein unlesbares Index lassen die Änderung durch.
+**Bewusst eng:** Eine fehlende Datei, ein Pfad außerhalb des Projekts,
+ungültiges JSON, ein Nicht-Objekt, ein fehlender `hooks`-Block oder ein
+unlesbares Index lassen die Änderung durch.
 Ein falsch-positiver Block ist schlimmer als ein verpasster Fall. Der Guard
 blockiert außerdem nur den **Reload**; die Datei-Änderung selbst wird nicht
 rückgängig gemacht. Ist der Block fälschlich: Guards wieder eintragen oder die

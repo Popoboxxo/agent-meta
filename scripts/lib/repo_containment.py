@@ -316,14 +316,21 @@ class TmpSinkGitignoreOutcome:
 
     Attributes:
         path: target file, or ``None`` when the fallback does not apply (sink
-            or ``tmp-sink.gitignore`` disabled, invalid input, ...).
+            or ``tmp-sink.gitignore`` disabled, invalid input, ...) or when the
+            write was refused (see ``refused_reason``).
         changed: True when the file was (or, in dry-run, would be) written;
             False when it already had the expected content (idempotent).
+        refused_reason: ``None`` when the fallback was written (or, in dry-run,
+            would be written). Otherwise nothing was written because the
+            use-time re-check refused the target: a link/junction planted in
+            the scratch directory (or a sink swapped after resolution) must
+            never be written through (#1593).
         dry_run: whether this was a report-only pass.
     """
 
     path: Path | None = None
     changed: bool = False
+    refused_reason: str | None = None
     dry_run: bool = False
 
 
@@ -1342,6 +1349,45 @@ def cleanup_tmp_sink(
     )
 
 
+def _write_text_no_follow(path: Path, content: str) -> None:
+    """Write *content* to *path* and refuse a symlink as final component.
+
+    ``O_NOFOLLOW`` closes the gap between :func:`_is_link_or_junction` and the
+    write: an entry swapped for a link after the check fails with ``ELOOP``
+    instead of writing through it. The ``OSError`` propagates so the sync stage
+    fails closed (exit 2) rather than writing outside the sink. Platforms
+    without ``O_NOFOLLOW`` keep the checked path (the junction check covers
+    the Windows case).
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(os.fspath(path), flags, 0o644)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(content)
+
+
+def _gitignore_refusal(sink_dir: Path, path: Path) -> str | None:
+    """Why the self-ignoring fallback must not be written, else ``None``.
+
+    Both checks are use-time re-checks (fail closed): the sink was
+    ``realpath``-resolved earlier, and the fallback file itself may be a link
+    planted in the scratch directory that points out of the repository (#1593).
+    An entry that cannot be inspected counts as a link (D16).
+    """
+    if not _sink_still_resolved(sink_dir):
+        return (
+            "repo-containment: refused to write the self-ignoring fallback: "
+            "the scratch directory changed after resolution "
+            "(link/junction or realpath mismatch)"
+        )
+    if _is_link_or_junction(os.fspath(path)):
+        return (
+            "repo-containment: refused to write the self-ignoring fallback: "
+            f"'{TMP_SINK_GITIGNORE_FILENAME}' in the scratch directory is a "
+            "link or junction"
+        )
+    return None
+
+
 def ensure_tmp_sink_gitignore(
     project_root: str | os.PathLike[str],
     effective: ResolvedRepoContainment,
@@ -1354,6 +1400,11 @@ def ensure_tmp_sink_gitignore(
     directory stays untracked even on providers where the agent-meta managed
     block is Claude-gated. Idempotent: identical existing content is left
     untouched (``changed=False``); ``dry_run`` never writes.
+
+    Link-safe and fail closed (#1593): the resolved sink and the fallback entry
+    are re-checked immediately before the write, and the write itself never
+    follows a symlink. A refusal writes nothing and is reported through
+    ``refused_reason``; the caller surfaces it as a warning.
     """
     if not isinstance(effective, ResolvedRepoContainment):
         return TmpSinkGitignoreOutcome()
@@ -1365,6 +1416,10 @@ def ensure_tmp_sink_gitignore(
         return TmpSinkGitignoreOutcome()
 
     path = sink_dir / TMP_SINK_GITIGNORE_FILENAME
+    refusal = _gitignore_refusal(sink_dir, path)
+    if refusal is not None:
+        return TmpSinkGitignoreOutcome(refused_reason=refusal, dry_run=dry_run)
+
     existing: str | None = None
     if path.is_file():
         try:
@@ -1376,5 +1431,10 @@ def ensure_tmp_sink_gitignore(
 
     if not dry_run:
         os.makedirs(sink_dir, exist_ok=True)
-        path.write_text(TMP_SINK_GITIGNORE_CONTENT, encoding="utf-8")
+        # ... and once more right before writing: ``makedirs`` may have raced
+        # with a swap of the sink or of the fallback entry.
+        refusal = _gitignore_refusal(sink_dir, path)
+        if refusal is not None:
+            return TmpSinkGitignoreOutcome(refused_reason=refusal, dry_run=dry_run)
+        _write_text_no_follow(path, TMP_SINK_GITIGNORE_CONTENT)
     return TmpSinkGitignoreOutcome(path=path, changed=True, dry_run=dry_run)

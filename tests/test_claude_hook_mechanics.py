@@ -767,3 +767,83 @@ def test_relative_payload_cwd_outside_a_project_terminates(tmp_path):
     }
     result = _run(script, payload, elsewhere, _env(), timeout=10)
     assert result.returncode == 0, result.stderr
+
+
+# --- #1594: containment is decided on realpath, not a string prefix ------
+
+
+def _guards_removed_settings() -> str:
+    return json.dumps({"hooks": {"PreToolUse": [
+        {"hooks": [{"type": "command", "command": "bash .claude/hooks/other.sh"}]}
+    ]}})
+
+
+def test_config_change_ignores_a_dotdot_escape(tmp_path):
+    """``<root>/../outside/settings.json`` passes a prefix test but is foreign."""
+    root = _project(tmp_path)
+    script, _settings_path = _deploy_guard(
+        root, "config-change-guard.sh\nrepo-containment.sh\n"
+    )
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = outside / "settings.json"
+    target.write_text(_guards_removed_settings(), encoding="utf-8")
+
+    payload = _guard_payload(target, root)
+    payload["file_path"] = str(root) + "/../outside/settings.json"
+
+    result = _run_guard(script, payload, root)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlink semantics differ on Windows")
+def test_config_change_ignores_a_symlinked_directory_escape(tmp_path):
+    root = _project(tmp_path)
+    script, _settings_path = _deploy_guard(
+        root, "config-change-guard.sh\nrepo-containment.sh\n"
+    )
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "settings.json").write_text(
+        _guards_removed_settings(), encoding="utf-8"
+    )
+    os.symlink(outside, root / "escape")
+
+    payload = _guard_payload(outside / "settings.json", root)
+    payload["file_path"] = str(root / "escape" / "settings.json")
+
+    result = _run_guard(script, payload, root)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlink semantics differ on Windows")
+def test_config_change_never_reads_a_symlinked_settings_file(tmp_path):
+    """A settings file that is itself a link is not read (O_NOFOLLOW)."""
+    root = _project(tmp_path)
+    script, settings_path = _deploy_guard(
+        root, "config-change-guard.sh\nrepo-containment.sh\n"
+    )
+    outside = tmp_path / "outside.json"
+    outside.write_text(_guards_removed_settings(), encoding="utf-8")
+    os.symlink(outside, settings_path)
+
+    result = _run_guard(script, _guard_payload(settings_path, root), root)
+
+    assert result.returncode == 0, result.stderr
+    assert outside.read_text(encoding="utf-8") == _guards_removed_settings()
+
+
+def test_config_change_still_blocks_a_contained_path_with_dot_segments(tmp_path):
+    """Normalization must not weaken the guard for real project paths."""
+    root = _project(tmp_path)
+    script, settings_path = _deploy_guard(
+        root, "config-change-guard.sh\nrepo-containment.sh\n"
+    )
+    settings_path.write_text(_guards_removed_settings(), encoding="utf-8")
+
+    payload = _guard_payload(settings_path, root)
+    payload["file_path"] = str(root) + "/.claude/./settings.json"
+
+    result = _run_guard(script, payload, root)
+    assert result.returncode == 2
+    assert "config-change-guard" in result.stderr

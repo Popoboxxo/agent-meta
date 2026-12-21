@@ -1519,6 +1519,50 @@ def _tmp_sibling(path: Path) -> Path:
     return path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
 
 
+def _write_tmp(tmp_path: Path, text: str, *, newline: str | None,
+               private: bool = False) -> None:
+    """Write *text* to *tmp_path*, owner-only from the first byte when *private*.
+
+    Issue #1593: a ``PROJECT_FILES`` config (``.meta-config/*.yaml``) can carry
+    plaintext secrets (``admin-ui.token``, MCP/external-tool credentials). The
+    historical sequence — create with umask permissions, write, ``os.replace``,
+    then ``chmod 0o600`` — left the secrets readable by group/other for the
+    whole write, and the final ``chmod`` came *after* the target was already
+    swapped in. ``os.open(..., 0o600)`` applies the mode at creation time and
+    ``os.fchmod`` defeats a permissive umask, so the ``os.replace`` that follows
+    already moves an owner-only file into place: there is no window, and no
+    permissions are ever widened.
+
+    ``newline=None`` keeps the platform newline translation of a plain
+    ``open()`` (full-dump path); ``newline=""`` writes bytes verbatim (segment
+    patch, CRLF preserved).
+    """
+    flags = (os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    fd = os.open(str(tmp_path), flags, 0o600 if private else 0o666)
+    try:
+        if private:
+            try:
+                os.fchmod(fd, 0o600)
+            except (AttributeError, OSError):
+                # Platforms without fchmod do not get here (os.open already
+                # applied 0o600), but a monkeypatched/partial os module or a
+                # filesystem that rejects fchmod must not lose the write:
+                # same contract as ConfigManager._backup (best-effort narrowing).
+                pass
+        handle = os.fdopen(fd, "w", encoding="utf-8", newline=newline)
+        fd = -1  # the file object owns the descriptor from here on
+        with handle:
+            handle.write(text)
+    except BaseException:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:  # pragma: no cover - close never fails here
+                pass
+        raise
+
+
 class ConfigManager:
     """Read/write YAML configuration files with backup + atomic write.
 
@@ -1738,16 +1782,21 @@ class ConfigManager:
             self._prune_backups(path)
 
         tmp_path = _tmp_sibling(path)
+        # Issue #1593: PROJECT_FILES carry plaintext secrets, so the temp file
+        # must be born owner-only -- a chmod after ``os.replace`` would leave a
+        # readable window for the whole write (#589 kept that chmod as the
+        # belt-and-braces sync of an already-private file).
+        private_target = key in PROJECT_FILES
         try:
             # A patched document is written byte-for-byte (``newline=""``) so
             # its CRLF line endings and missing final newline survive; the full
             # dump keeps the historical platform-newline behaviour.
-            if patched is not None:
-                with tmp_path.open("w", encoding="utf-8", newline="") as fh:
-                    fh.write(new_text)
-            else:
-                with tmp_path.open("w", encoding="utf-8") as fh:
-                    fh.write(new_text)
+            _write_tmp(
+                tmp_path,
+                new_text,
+                newline="" if patched is not None else None,
+                private=private_target,
+            )
             os.replace(tmp_path, path)
             invalidate_yaml_cache(path)
         except Exception:
@@ -1756,7 +1805,7 @@ class ConfigManager:
             tmp_path.unlink(missing_ok=True)
             raise
 
-        if key in PROJECT_FILES:
+        if private_target:
             # PROJECT_FILES (``.meta-config/*.yaml``) are per-instance runtime
             # config that can hold plaintext secrets (``admin-ui.token``,
             # MCP/external-tool credentials) — unlike SUPER_ADMIN_FILES
