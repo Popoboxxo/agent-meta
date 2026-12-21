@@ -17,9 +17,10 @@ Regression contract (data-driven, provider-agnostic):
   ``_neutralize_delivery_contract_pointer``), the #1113 ask-user guide (see
   ``_neutralize_ask_user_surface``), the #1549 dispatch-verification paragraph
   (see ``_neutralize_dispatch_verification``), the #960 §4 model-range
-  paragraph (see ``_neutralize_model_range_paragraph``) and the
+  paragraph (see ``_neutralize_model_range_paragraph``), the
   delegation-first §1a/Research Brief wave (see
-  ``_neutralize_delegation_first``);
+  ``_neutralize_delegation_first``) and the #1004 §7a resume subsection
+  (see ``_neutralize_resume_section``);
 * no generated provider output is written — rendering happens in ``tmp_path``.
 
 Run: python3 -m pytest tests/test_opencode_dispatch_form_1344.py -q
@@ -407,6 +408,21 @@ def _neutralize_delegation_first(rendered: str) -> str:
     return _BRIEF_BLOCK_RE.sub("\n\n" + _LEGACY_CONTEXT_BLOCK, rendered)
 
 
+#: #1004 part E: the §7a resume subsection is unconditional template text (its
+#: gate is the spec/plan workflow, not the PAL dispatch binding); the baseline
+#: (41dd69ac) predates it. Drop the whole subsection down to §8.
+_RESUME_SECTION_1004 = re.compile(
+    r"\n### 7a\. Resume nach einer Welle \(Teil E, #1004\)\n.*?"
+    r"(?=\n## 8\. Reflection loop)",
+    re.S,
+)
+
+
+def _neutralize_resume_section(rendered: str) -> str:
+    """Drop the #1004 part E §7a resume subsection added after the baseline."""
+    return _RESUME_SECTION_1004.sub("", rendered)
+
+
 def _neutralize_keyword_table(rendered: str) -> str:
     """Drop role/pipeline keyword rows on both sides of the byte comparison."""
     text = _ROLE_KEYWORD_LINE.sub("", rendered)
@@ -417,12 +433,13 @@ def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
     return _neutralize_keyword_table(
         _neutralize_delegation_first(
-            _neutralize_ask_user_surface(
-                _neutralize_dispatch_verification(
-                    _neutralize_model_range_paragraph(
-                        _neutralize_extension_hook_lines(
-                            _neutralize_delivery_contract_pointer(
-                                _neutralize_version_metadata(rendered))))))))
+            _neutralize_resume_section(
+                _neutralize_ask_user_surface(
+                    _neutralize_dispatch_verification(
+                        _neutralize_model_range_paragraph(
+                            _neutralize_extension_hook_lines(
+                                _neutralize_delivery_contract_pointer(
+                                    _neutralize_version_metadata(rendered)))))))))
 
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
@@ -522,6 +539,20 @@ def test_model_range_paragraph_neutralizer_is_exact():
     assert _neutralize_model_range_paragraph(sample) == "keep\ntail\n"
     other = "keep\n\n**Model range (Taskgröße → Tier-Klammer):** a paraphrase.\n"
     assert _neutralize_model_range_paragraph(other) == other
+
+
+def test_resume_section_neutralizer_is_exact():
+    """Negative probe: only the §7a subsection (#1004 E) is dropped."""
+    section = (
+        "\n### 7a. Resume nach einer Welle (Teil E, #1004)\n"
+        "\n"
+        "Ein Turn, der mit `waiting` endet, nennt den offenen Plan-Task.\n"
+    )
+    sample = "keep\n" + section + "\n## 8. Reflection loop\ntail\n"
+    assert _neutralize_resume_section(sample) == "keep\n\n## 8. Reflection loop\ntail\n"
+    # A paraphrase keeps its place: only the exact heading + section is dropped.
+    other = "keep\n### 7a. Resume (kurz)\n\n## 8. Reflection loop\n"
+    assert _neutralize_resume_section(other) == other
 
 
 def test_neutralizer_does_not_mask_dispatch_bytes(baseline_root: Path, tmp_path: Path):

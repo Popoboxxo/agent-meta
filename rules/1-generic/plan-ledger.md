@@ -78,6 +78,27 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
   (`<progress.checkpoint-dir>/<session>.json`, neueste zuerst) bzw. als Fallback
   `<progress.dir>/current.md`; er schreibt nie.
 
+## Resume-Vorrang
+
+- Eine Welle endet mit `waiting` oder `final`; `waiting` ist **nicht** terminal. Der Turn
+  nennt offene Reports **und** den offenen Plan-Task (`plan_ref`, `task_id`, Orchestrator-Feld
+  `PLAN_RESUME`).
+- Der nächste Turn setzt **ausschließlich** über den bestehenden read-only Pfad auf:
+  `python3 scripts/sync.py --rehydrate` (`scripts/lib/rehydrate.py::rehydrate`) →
+  `find_resumable_session` → `next_task_ref`. Detailverhalten:
+  `rules/1-generic/session-recovery.md`.
+- Fortgesetzt wird genau an `next_task_ref`: **nie umsortieren, nie überspringen**. Ist
+  `next_task_ref` nicht eindeutig, wird nicht fortgesetzt (fail-closed, Meldung an
+  `main_chat`); gibt es keinen offenen Stand, wird „no unfinished session" gemeldet und die
+  Plan-Arbeit beginnt normal.
+- `final` mit offenen Checkboxen ist der Handback-Verstoß `final-with-open-ledger` und wird
+  als **ERROR** berichtet, nicht als Erfolg zusammengefasst.
+- Der Resume-Pfad schreibt nichts außer über die vorgesehenen Writer (`--checkpoint`,
+  `--update-plan-ledger`); der Resume-Kontext ändert nur den Wiedereinstieg, nie den Plan.
+  Die Turn-Mechanik (Feld `PLAN_RESUME`, Handback-Zustand) rendert
+  `agents/1-generic/orchestrator.md` §7a; normativ bleibt diese Rule — das Template ist die
+  Kurzfassung für den einzelnen Turn, keine zweite Semantik.
+
 ## Ownership und Barrieren
 
 - Datei-Ownership pro Task kommt aus dem `Files:`-Block des Plans.

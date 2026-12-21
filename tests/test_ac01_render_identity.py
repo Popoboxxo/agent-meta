@@ -1878,6 +1878,16 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   the new expected render). ``slimming-golden``/``compact-golden`` carry the
   same roster rows and follow via their own steps where they are keyed.
 
+- Issue #1004 part F CI repair (orchestrator §7a reference pointer): the wave
+  added a bare ``_wf-orchestrator-reference.md`` pointer, which the #932
+  invariant rejects; the template line now carries
+  ``{{AGENT_META_REL_PATH}}``. **0 of 1276 hashes moved** -- this matrix
+  renders with ``SPEC_PLAN_WORKFLOW_ENABLED`` off, so the gated §7a subsection
+  (and with it the pointer) never reaches the surface, and the version pin is
+  unchanged. ``hashes.json`` and ``_FIXTURE_TREES['ac01-baseline']`` therefore
+  stay at ``8f92f44d..``; only ``slimming-golden``/``compact-golden`` moved
+  (one rendered line each) and were re-pinned from the measured fixture bytes.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

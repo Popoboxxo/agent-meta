@@ -243,6 +243,10 @@ roles:
   planner:
     model: balanced
     memory: ''
+    # #1004 part F: the planner's `Bash` is the exact read-only argv allowlist in
+    # its template, never a shell -- so it is no commit grant. The flag keeps the
+    # derived authority at `notify` (precedent: `report_write_only`).
+    read_only_bash: true
     workflow_tier: recommended
     # ReqogniLoom domains: requirement, architecture, work_item, milestone.
     mcp-servers:

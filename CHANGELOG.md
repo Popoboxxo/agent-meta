@@ -17,6 +17,39 @@
   overrides and adds the `plugins-profile` enum. New optional role `plugin-lifecycle-manager`
   (`model: fast`, `workflow_tier: optional`, `name_only`) pins the tier decision; the provisioning
   backend (`scripts/plugin_manager.py`), profile resolver and `plugins.resolved.yaml` stay P0b/P0d.
+- **Planner parallel plan contract (`SPEC-planner-parallel-plan-contract`, #1004 A–F).** The
+  implementation plan becomes a mechanically checked contract. `planner` 1.9.0 and
+  `rules/1-generic/writing-plans.md` carry the ten mandatory task fields (`Agent`, `Files`,
+  `Interfaces`, `Depends on`, `Parallel with`, `Conflicts with`, `Phase`, `PR`,
+  `Review-Findings`, `Verification`; `**Files:**` before `**Interfaces:**`) plus the three
+  mandatory sections `## Parallelisierungs-Matrix` (Mermaid is mandatory),
+  `## Phasen- und PR-Grenzen` and `## Live-Verifikation`. `scripts/lib/consistency/spec_plan.py`
+  reads the fields (block boundaries end the `Files:` block at the next field header),
+  `scripts/lib/orchestration.py` gains `parallel_groups_from_tasks`/`validate_parallel_matrix`
+  (disjointness on the declared `Files:` sets, conflict-free groups, transitive closure,
+  `max-parallel-agents` ceiling, default/ceiling from `scripts/lib/config.py`) behind the new
+  ERROR check `spec_plan_parallel_matrix`; `spec_plan_task_contract` and the new
+  `spec_plan_review_findings` WARNING cover the AC-6/AC-7/AC-10 halves, `scripts/lib/plan_ledger.py`
+  keeps the `Review-Findings:` block byte-identical through the checkbox rewrite (post-condition
+  on the finished document) and a `deferred` finding blocks the phase close. `orchestrator` 8.21.0
+  gains the wave-resume contract (§7a): a turn ending in `waiting` names the open reports *and* the
+  open task (`PLAN_RESUME`), the next turn enters only through the read-only
+  `python3 scripts/sync.py --rehydrate` → `next_task_ref` path, never reorders, never skips, fails
+  closed on an unclear ref, and `final` with an open ledger stays the `final-with-open-ledger` ERROR;
+  the semantics live in `rules/1-generic/plan-ledger.md` ("Resume-Vorrang") with the decision table
+  in `_wf-orchestrator-reference.md`. Part F gives `planner` `Bash` with an exact 15-form read-only
+  argv allowlist (no shell composition, no redirection, no mutating `git`, `<N>` 1..50, `<rel-path>`
+  without `..`), classified honestly as a **Convention boundary** with a documented degradation
+  sentence. Because `Bash` + `Write` used to derive `direct` commit authority, the new role-default
+  flag `read_only_bash: true` (planner) keeps the derivation at `notify`, blocks a grant escalation
+  and reports a grant on such a role as a violation (`scripts/lib/auto_commit.py`, precedent
+  `report_write_only`); `.meta-config/auto-commit-allowlist.json` stays byte-identical, scenario
+  106 keeps its #1181 assertions and only moves its negative example to the bash-free
+  `orchestrator`. Rebaseline: planner/orchestrator slimming, compact and topology goldens, both
+  `standalone/` renders, `tests/fixtures/ac01-baseline/hashes.json` (18 matrix renders),
+  `_FIXTURE_TREES`, `_GOLDEN_CORPUS_SHA256`, `generated-file-hashes.json` and the Opencode context
+  pins (`full` and `compact`, with the inherited part measured separately). No new execution engine,
+  no new ledger/recovery format, no new finding-ID scheme, no provider branch.
 - **Configurable secret-scan allowlist (`SPEC-secret-scan-allowlist`).** The commit scanner
   (`python3 scripts/sync.py --scan-staged`, `auto_commit.secret_scan_mode: commit`) gets a
   narrow, declared and counted exception channel under `security.secret-scan-allow`:

@@ -1,6 +1,6 @@
 ---
 name: template-orchestrator
-version: "8.20.0"
+version: "8.21.0"
 description: "Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes, delegates."
 hint: "Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel"
 prompt_mode: modern
@@ -346,6 +346,28 @@ Artifact pattern for output >200 lines: subagent writes to an artifact directory
 
 **Hard interrupt / Wait strategy (#1176):** {{#if SUBAGENT_BACKGROUND_ALWAYS}}dispatch is never blocking here — collect every worker's `<background-result kind="subagent">` report before the final handback; end the turn with a waiting handback (`HANDOFF_STATE: waiting`, status, open reports) while reports are pending.{{else}}a synchronous tool call IS the hard interrupt (#265) — dispatch blocking; collect `run_in_background: true` results before handback, never end your turn with one pending.{{/if}}{{#if WORKER_CONTROL_ENABLED}} On timeout, stop it with your declared worker-control tool ({{WORKER_CONTROL_TOOLS}}): `status: timeout` / `STATUS: failed`, §10.{{/if}}
 
+{{#if SPEC_PLAN_WORKFLOW_ENABLED}}
+### 7a. Resume nach einer Welle (Teil E, #1004)
+
+Ein Turn, der mit `waiting` endet, nennt die offenen Reports **und** den offenen
+Plan-Task (`plan_ref`, `task_id`, Feld `PLAN_RESUME`); `waiting` ist nicht terminal.
+
+Der nächste Turn setzt **ausschließlich** über den bestehenden read-only Pfad auf:
+`python3 scripts/sync.py --rehydrate` → `find_resumable_session` → `next_task_ref`.
+Fortgesetzt wird genau an `next_task_ref`: **nie umsortieren, nie überspringen**.
+Ist `next_task_ref` nicht eindeutig, wird nicht fortgesetzt — der unklare Stand geht an
+`main_chat` (fail-closed). Kein offener Stand → „no unfinished session", Plan-Arbeit
+beginnt normal.
+
+`final` mit offenen Checkboxen ist der bestehende Handback-Verstoß
+`final-with-open-ledger` und wird als ERROR berichtet, **nicht als Erfolg**
+zusammengefasst. Der Resume-Pfad schreibt nichts: `--rehydrate` bleibt read-only,
+geschrieben wird nur über die Writer (`--checkpoint`, `--update-plan-ledger`).
+
+Semantik-Owner: `rules/1-generic/plan-ledger.md` („Resume-Vorrang"); Entscheidungstabelle
+für Welle/Handback-Zustand/Resume-Einstieg: `{{AGENT_META_REL_PATH}}agents/1-generic/_wf-orchestrator-reference.md`.
+{{/if}}
+
 ## 8. Reflection loop
 REPEAT_UNTIL(gen, critic, max). Supersession: `history[]` holds IDs only.
 
@@ -472,6 +494,7 @@ Waiting form (turn ends, work is still running):
 HANDOFF_STATE: waiting
 PENDING_REPORTS: <n>                 # n >= 1: dispatched workers without a terminal report
 PENDING: <worker-1>, <worker-2>      # stable references (agent or task id)
+PLAN_RESUME: <plan_ref>#<task_id> | none   # open plan task of this wave (resume entry, #1004)
 SUMMARY: <1 sentence: what is running>
 <status table with in_progress rows>
 ```
@@ -491,6 +514,7 @@ Rules:
 - `PLAN_STATUS` and the direct-answer contract (`STATUS: done · ...`) are allowed only in the final form.
 - `final` is invalid while `PENDING_REPORTS > 0`, while a status-table row is `pending`/`in_progress`, or while the referenced ledger has open checkboxes.
 - `blocked` stays terminal (escalation to `main_chat`) but may name `PENDING` as subject-matter open.
+- `PLAN_RESUME` points at the open plan task (`plan_ref` + `task_id`, #1004) while a ledger drives the wave; `none` when none does — the next turn resumes exactly there (§7a).
 - A waiting report is the regular turn end: never invent a result, never claim a barrier.
 {{/if}}
 

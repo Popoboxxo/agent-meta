@@ -2464,7 +2464,10 @@ def _shrink_reasons(previous: dict, resolved: dict, roles_cfg,
     The four reasons are DISJOINT and checked in this exact order (spec §3.5,
     RVW-1181-04): ``grant withdrawn`` → ``role removed`` → ``gate-dropped`` →
     ``no Bash``. ``no Bash`` applies only to roles still listed in ``roles:``;
-    a role removed from ``roles:`` never gets that label.
+    a role removed from ``roles:`` never gets that label. The literal keeps its
+    spec §4.6 bytes and means "no *direct* Bash": a role whose ``Bash`` is a
+    read-only allowlist (``read_only_bash: true``, #1004 part F) is non-direct
+    too and is therefore reported under the same label.
     """
     previous_roles = set(previous.get("eligible_roles") or ())
     current_roles = set(resolved.get("eligible_roles") or ())
@@ -2555,7 +2558,9 @@ def _sync_stage_auto_commit_allowlist(agent_meta_root, project_root, config, arg
     spec §3.5 (``grant withdrawn`` / ``role removed`` / ``gate-dropped`` /
     ``no Bash``); D17 binds ``grant withdrawn`` to the `roles:`-removal path
     only, while removing just the override key for a still-listed role is
-    ``no Bash``. ``version: 2`` is additive -- readers tolerate ``version: 1``
+    ``no Bash``. ``no Bash`` is shorthand for "derived authority is not
+    ``direct``" and covers ``read_only_bash`` roles as well (#1004 part F); the
+    literal stays byte-stable. ``version: 2`` is additive -- readers tolerate ``version: 1``
     and the hook reads ``mode`` / ``eligible_roles`` / ``authority_overrides``
     (missing field == no grant). D19: the comparison is WARN-only and has NO
     exit-code effect (not a ``--check`` / ``--validate`` gate)."""
