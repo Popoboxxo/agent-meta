@@ -21,8 +21,8 @@ from scripts.lib.delegation_table import _normalize_language
 from scripts.lib.roles import load_roles_config
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-_EXPECTED_TOTAL = 103
-_EXPECTED_DISTRIBUTION = {"keyword": 88, "name_only": 14, "excluded": 1}
+_EXPECTED_TOTAL = 104
+_EXPECTED_DISTRIBUTION = {"keyword": 88, "name_only": 15, "excluded": 1}
 # Ratchet exceptions for test_name_only_roles_have_no_routing_patterns (IC-28 Nr. 2):
 # name_only roles that still carry routing_patterns. Empty since Task 1.35 (Q9);
 # new entries are not allowed.
@@ -194,6 +194,7 @@ def test_name_only_roles_have_reason():
         "memory-architect",
         "meta-doctor",
         "meta-optimizer",
+        "plugin-lifecycle-manager",
         "principal-developer",
         "privacy-compliance-officer",
         "provider-expert",

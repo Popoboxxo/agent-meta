@@ -480,6 +480,24 @@ cases:
   expected:
     target: meta-optimizer
     tier_escalation: true
+- id: rn-plugin-lifecycle-manager-de
+  role: plugin-lifecycle-manager
+  category: name_only
+  lang: de
+  task: Rufe den Agenten plugin-lifecycle-manager auf und starte direkt.
+  pair_id: rn-plugin-lifecycle-manager
+  expected:
+    target: plugin-lifecycle-manager
+    tier_escalation: true
+- id: rn-plugin-lifecycle-manager-en
+  role: plugin-lifecycle-manager
+  category: name_only
+  lang: en
+  task: Run the plugin-lifecycle-manager agent directly.
+  pair_id: rn-plugin-lifecycle-manager
+  expected:
+    target: plugin-lifecycle-manager
+    tier_escalation: true
 - id: rk-tester-01
   role: tester
   category: keyword

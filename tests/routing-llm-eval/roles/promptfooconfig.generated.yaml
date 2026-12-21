@@ -728,6 +728,38 @@ tests:
           const: meta-optimizer
         tier_escalation:
           const: true
+- description: rn-plugin-lifecycle-manager-de [plugin-lifecycle-manager]
+  vars:
+    role: orchestrator
+    prompt: Rufe den Agenten plugin-lifecycle-manager auf und starte direkt.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      - tier_escalation
+      properties:
+        target:
+          const: plugin-lifecycle-manager
+        tier_escalation:
+          const: true
+- description: rn-plugin-lifecycle-manager-en [plugin-lifecycle-manager]
+  vars:
+    role: orchestrator
+    prompt: Run the plugin-lifecycle-manager agent directly.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      - tier_escalation
+      properties:
+        target:
+          const: plugin-lifecycle-manager
+        tier_escalation:
+          const: true
 - description: rk-tester-01 [tester]
   vars:
     role: orchestrator

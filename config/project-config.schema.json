@@ -147,6 +147,7 @@
           "orchestrator",
           "performance-optimizer",
           "planner",
+          "plugin-lifecycle-manager",
           "principal-developer",
           "privacy-compliance-officer",
           "product-manager",
@@ -1846,6 +1847,11 @@
         }
       }
     },
+    "plugins-profile": {
+      "type": "string",
+      "description": "Curated plugin default profile (framework-defined, materialised by the plugin-profile resolver, issue #1523). A project picks one word instead of listing every plugin. Absent means no profile resolution — today's behaviour, nothing is activated implicitly and no generated artefact changes; the framework default must never apply retroactively. An unknown value is a sync error (PLUGIN_PROFILE_UNKNOWN), never a silent fallback to the default profile.",
+      "enum": ["minimal", "standard", "full"]
+    },
     "plugins": {
       "description": "Unified activation of catalogued plugins (config/plugin-catalog.yaml) — both MCP servers (kind: mcp-server) and CLI tools (kind: cli-tool). Supersedes the legacy `mcp-servers` and `external-tools` keys. Accepts a flat list shorthand (['graphify'], alias for {enabled: true}) or a dict mapping plugin id to {enabled: bool}. An explicit enabled value always wins over the catalog enabled-by-default flag; MCP servers may additionally be activated implicitly via platform bundles.",
       "oneOf": [
@@ -1861,15 +1867,30 @@
           "patternProperties": {
             "^[a-zA-Z0-9_-]+$": {
               "type": "object",
+              "description": "Project activation of one plugin. Only the fields below are allowed: a project chooses and parameterises plugins, it never supplies installer/connection/tool surface (issue #1523 §5).",
               "properties": {
                 "enabled": {
                   "type": "boolean",
                   "description": "Force-enable or force-disable this plugin, overriding the catalog enabled-by-default flag."
+                },
+                "params": {
+                  "type": "object",
+                  "description": "Plugin parameters as data (e.g. workspace id). Never secrets — use `secrets-ref` for the name of a key in `.meta-config/secrets.local.yaml`."
+                },
+                "version": {
+                  "type": "string",
+                  "description": "Requested plugin version inside the framework-pinned range. The provisioner refuses anything outside it."
+                },
+                "secrets-ref": {
+                  "type": "string",
+                  "description": "Name of a key in `.meta-config/secrets.local.yaml` that carries this plugin's credential (the value is never written here)."
+                },
+                "description": {
+                  "type": "string",
+                  "description": "Documentation-only note for this activation."
                 }
               },
-              "required": [
-                "enabled"
-              ],
+              "minProperties": 1,
               "additionalProperties": false
             }
           },
@@ -1888,6 +1909,26 @@
             "^[a-zA-Z0-9_-]+$": {
               "type": "object",
               "properties": {
+                "lifecycle": {
+                  "$comment": "Framework-only installer surface (issue #1523 P0a). A project overlay must never set it: the loader rejects it with PLUGIN_OVERRIDE_FORBIDDEN.",
+                  "not": {}
+                },
+                "install": {
+                  "$comment": "Framework-only installer surface (issue #1523 P0a). Rejected with PLUGIN_OVERRIDE_FORBIDDEN in a project overlay.",
+                  "not": {}
+                },
+                "init": {
+                  "$comment": "Framework-only installer surface (issue #1523 P0a). Rejected with PLUGIN_OVERRIDE_FORBIDDEN in a project overlay.",
+                  "not": {}
+                },
+                "update": {
+                  "$comment": "Framework-only installer surface (issue #1523 P0a). Rejected with PLUGIN_OVERRIDE_FORBIDDEN in a project overlay.",
+                  "not": {}
+                },
+                "uninstall": {
+                  "$comment": "Framework-only installer surface (issue #1523 P0a). Rejected with PLUGIN_OVERRIDE_FORBIDDEN in a project overlay.",
+                  "not": {}
+                },
                 "kind": {
                   "type": "string",
                   "enum": [

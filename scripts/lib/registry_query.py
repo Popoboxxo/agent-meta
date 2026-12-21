@@ -46,6 +46,12 @@ from .io import (
     _load_yaml_or_json,
     _normalize_enabled_config,
 )
+from .plugin_lifecycle import (
+    validate_activation_overlay,
+    validate_catalog_lifecycle,
+    validate_catalog_overrides,
+    validate_plugins_profile,
+)
 
 PLUGIN_CATALOG_YAML = "config/plugin-catalog.yaml"
 
@@ -68,6 +74,14 @@ def load_plugin_catalog(
       2. Project:   <project_root>/.meta-config/plugin-catalog.yaml
       3. Inline:    config["plugin-catalog"] from project.yaml
     Returns a flat {plugin_id: plugin_def} dict.
+
+    Every layer is validated before it is merged (issue #1523 P0a): the
+    framework ``lifecycle:`` blocks for allowed keys/types, the project layers
+    for the installer surface they must never set (``PLUGIN_OVERRIDE_FORBIDDEN``),
+    and ``plugins-profile`` for a known profile id (``PLUGIN_PROFILE_UNKNOWN``).
+    A rejected layer is a hard :class:`SyncError` — it is never dropped
+    silently, because a silently ignored override produces a plausible but
+    wrong desired state.
     """
     data, _ = _load_yaml_or_json(agent_meta_root / PLUGIN_CATALOG_YAML)
     catalog: dict = {}
@@ -76,16 +90,24 @@ def load_plugin_catalog(
         if not isinstance(catalog, dict):
             catalog = {}
 
+    validate_catalog_lifecycle(catalog)
+
     if project_root:
-        proj_data, _ = _load_yaml_or_json(project_root / ".meta-config" / "plugin-catalog.yaml")
+        proj_path = project_root / ".meta-config" / "plugin-catalog.yaml"
+        proj_data, _ = _load_yaml_or_json(proj_path)
         if proj_data and isinstance(proj_data, dict):
             proj_plugins = proj_data.get("plugins", proj_data)
             if isinstance(proj_plugins, dict):
+                validate_catalog_overrides(proj_plugins, source=str(proj_path))
                 _deep_merge(catalog, proj_plugins)
 
     if config:
+        validate_plugins_profile(config)
+        validate_activation_overlay(config)
         inline = config.get("plugin-catalog", {})
         if isinstance(inline, dict):
+            inline_plugins = inline["plugins"] if isinstance(inline.get("plugins"), dict) else inline
+            validate_catalog_overrides(inline_plugins, source="project.yaml: plugin-catalog")
             _deep_merge(catalog, inline)
 
     return catalog

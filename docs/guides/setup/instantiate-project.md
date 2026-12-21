@@ -221,6 +221,7 @@ Alle Agenten heißen **generisch** — kein Projekt-Prefix:
 | `.claude/agents/ux-researcher.md` | `1-generic/ux-researcher.md` (optional, User research discipline: past behaviour over opinion, sample and bias stated, findings as hypotheses) |
 | `.claude/agents/privacy-compliance-officer.md` | `1-generic/privacy-compliance-officer.md` (optional, GDPR and AI-Act obligations: legal basis, minimisation, retention, transparency, oversight) |
 | `.claude/agents/meta-optimizer.md` | `1-generic/meta-optimizer.md` (optional, read-only Config-Optimizer: bewertet `--optimize-config`-Proposals und liefert Varianten — nur Proposal, nur per Name ansprechbar; Ablauf: `agent-meta-manager` führt `--optimize-config` aus, erzeugt die Vorschau mit `--apply-config-patch … --dry-run` und wendet erst nach bestätigter `preview.json` mit `--preview <preview.json>` an — die Rolle selbst schreibt nie) |
+| `.claude/agents/plugin-lifecycle-manager.md` | `1-generic/plugin-lifecycle-manager.md` (optional, Plugin-Lifecycle: provisioniert/initialisiert/aktualisiert aktivierte Plugins ausschließlich über `scripts/plugin_manager.py` aus dem Sync-Soll-Zustand `.meta-config/plugins.resolved.yaml`; name-only, Plan vor `apply`, Netz nur mit `--allow-network`) |
 | `.claude/agents/prompt-engineer.md` | `1-generic/prompt-engineer.md` |
 | `.claude/agents/log-analyzer.md` | `1-generic/log-analyzer.md` (oder `2-platform/homeassistant-log-analyzer.md`) |
 | `.claude/agents/feedback.md` | `1-generic/feedback.md` |
@@ -540,6 +541,7 @@ Vollständige Anleitung: `agent-meta-manager` → Abschnitt "CLAUDE.md Review & 
 - [ ] `.claude/agents/agent-meta-scout.md` vorhanden
 - [ ] `.claude/agents/meta-doctor.md` vorhanden (optional, nur wenn Rolle `meta-doctor` aktiviert)
 - [ ] `.claude/agents/meta-optimizer.md` vorhanden (optional, nur wenn Rolle `meta-optimizer` aktiviert; read-only Proposal-Rolle, name-only; Ablauf über `agent-meta-manager`: `--optimize-config` → `--dry-run`-Vorschau → `--preview <preview.json>`)
+- [ ] `.claude/agents/plugin-lifecycle-manager.md` vorhanden (optional, nur wenn Rolle `plugin-lifecycle-manager` aktiviert; name-only; liest `.meta-config/plugins.resolved.yaml`, führt ausschließlich `scripts/plugin_manager.py` aus)
 - [ ] `.claude/agents/prompt-engineer.md` vorhanden
 - [ ] `.claude/agents/log-analyzer.md` vorhanden
 - [ ] `.claude/agents/feedback.md` vorhanden
