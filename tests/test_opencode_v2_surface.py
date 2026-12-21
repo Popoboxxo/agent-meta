@@ -5864,8 +5864,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # re-pinned — 13 renders (2 containment runtime modules x Claude/Gemini,
 # repo-containment rule renders, 6 always-on AGENTS.md). Log:
 # tests/test_ac01_render_identity.py.
+# Issue #1594 (config-change-guard containment on realpath): only the two
+# config-change-guard.sh renders moved (Claude + Gemini, v1.0.2); no
+# template/golden change. ac01-baseline re-pinned via `step_digests`
+# (2bfb9325.. -> f703a821..), patched per entry. Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "2bfb93250c1387ebc4fc3562b3d5dd3961548dadce0efde3977e2cdc5aec0f27",
+    "ac01-baseline": "f703a821ea95fb8219b3416073b7018aa33435308a9cd76ed07282dd02f4025d",
     "slimming-golden": "a26987514a29014af6f59961c3ba1d08b84149496c3e1e4da0fcbd0f3bbdcba4",
     "compact-golden": "4dfe023d8305df41d5878c2d46b404b65c9a656c12b24d5f16993fab424a9cda",
 }

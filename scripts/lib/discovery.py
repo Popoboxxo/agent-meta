@@ -21,7 +21,9 @@ anything deeper than the requested depth is reported via
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import stat
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -937,6 +939,20 @@ def _collect_entries(
         raise DiscoveryError(f"cannot read role directory '{directory}': {exc}") from exc
 
 
+def _entry_mode(entry: Path) -> int | None:
+    """``lstat`` mode of *entry*, or ``None`` when it cannot be inspected.
+
+    ``lstat`` never follows a link, so a single call classifies the entry. The
+    historic ``is_symlink()`` + ``is_dir()``/``is_file()`` pair left a TOCTOU
+    window between the two calls: an entry swapped for a link in between was
+    traversed out of the repository (#1594).
+    """
+    try:
+        return os.lstat(entry).st_mode
+    except OSError:
+        return None
+
+
 def _collect_subdir(
     entry: Path,
     *,
@@ -961,6 +977,18 @@ def _collect_subdir(
         # this stays a reported state, not a silent one.
         return
     child_rel = f"{rel_prefix}/{name}"
+    mode = _entry_mode(entry)
+    if mode is None or not stat.S_ISDIR(mode):
+        # Use-time re-check (fail closed, #1594): the entry was classified one
+        # level up and must still be a real directory right before it is
+        # traversed; a link swapped in between is never followed.
+        _warn_once(
+            log,
+            ("subdir-changed", child_rel),
+            f"role discovery skips '{child_rel}': the entry is no longer a "
+            "real directory (symlink or vanished)",
+        )
+        return
     if depth + 1 > max_depth:
         if _has_role_file(entry, include_reserved):
             violations.append(child_rel)
@@ -992,19 +1020,32 @@ def _collect_entry(
 ) -> None:
     """Classify one directory entry (dot, symlink, subdir, role file)."""
     name = entry.name
+    rel_source = f"{rel_prefix}/{name}"
     if name.startswith("."):
         return  # dot files/folders: .git, .ipynb_checkpoints, .DS_Store
-    if entry.is_symlink():
-        # A symlinked folder could point outside the repo; skip, don't chase.
-        rel_source = f"{rel_prefix}/{name}"
+    mode = _entry_mode(entry)
+    if mode is None:
+        # Fail closed: an entry whose type is unknown is skipped, never chased.
+        _warn_once(
+            log,
+            ("uninspectable", rel_source),
+            f"role discovery skips '{rel_source}': the entry cannot be "
+            "inspected (stat failed)",
+        )
+        return
+    if stat.S_ISLNK(mode):
+        # One lstat decides the type (#1594): the entry is never re-queried
+        # with a following predicate, so a swap cannot turn it into a folder
+        # or template. The message names what is skipped, not just "folder".
         _warn_once(
             log,
             ("symlink", rel_source),
-            f"role discovery skips symlink '{rel_source}': a role folder "
-            "may not resolve outside the repository",
+            f"role discovery skips symlink '{rel_source}': links are not "
+            "followed -- a role template or role folder must be a real entry "
+            "inside the repository",
         )
         return
-    if entry.is_dir():
+    if stat.S_ISDIR(mode):
         _collect_subdir(
             entry,
             depth=depth,
@@ -1017,7 +1058,7 @@ def _collect_entry(
             log=log,
         )
         return
-    if not entry.is_file() or entry.suffix != ".md":
+    if not stat.S_ISREG(mode) or entry.suffix != ".md":
         return
     if name.startswith(RESERVED_PREFIX) and not include_reserved:
         return
@@ -1026,7 +1067,7 @@ def _collect_entry(
             path=entry,
             role=entry.stem,
             domain=domain,
-            rel_source=f"{rel_prefix}/{name}",
+            rel_source=rel_source,
         )
     )
 

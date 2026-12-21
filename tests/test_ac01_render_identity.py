@@ -1842,6 +1842,25 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   rebaselined tree (``_FIXTURE_TREES['ac01-baseline']``: ``8ba03318..`` -> ``f007e543..``);
   ``slimming-golden`` and ``compact-golden`` unchanged. Re-pin records intended output, not a
   test fix.
+- Issue #1594 (config-change-guard containment, security rest 2): only
+  ``hooks/1-generic/config-change-guard.sh`` changed (v1.0.1 -> v1.0.2: the
+  changed-path containment is decided on realpath-normalized paths in the
+  inspector and the settings file is opened with ``O_NOFOLLOW``). It is
+  rendered by both hook-capable providers, so exactly **2 of 1276 hashes
+  moved; 0 added/removed** --
+  ``Claude/.claude/hooks/config-change-guard.sh`` and
+  ``Gemini/.agents/hooks/config-change-guard.sh``
+  (``485453c8..`` -> ``4b8250ee..``; one identical render for both providers,
+  the hook body carries no ``{{AGENT_META_PROVIDER}}``). No agent, rule,
+  command, ``AGENTS.md``, ``context-hashes.json`` or golden content changed.
+  The manifest was patched **per entry** (2 single-line replacements) -- not via
+  ``--write`` -- after independently recomputing each digest from the rendered
+  file bytes with the harness's own ``_hash_file``. Because ``hashes.json`` is
+  the only ``ac01-baseline`` file, its AC-T4 digest in
+  ``tests/test_opencode_v2_surface.py`` follows the rebaselined tree
+  (``_FIXTURE_TREES['ac01-baseline']``: ``2bfb9325..`` -> ``f703a821..``);
+  ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
+  NOT extended. Re-pin records intended output, not a test fix.
 
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
