@@ -192,14 +192,17 @@ def test_resolver_malformed_values_fail_safe_and_warn_once(caplog):
 
 # --- Task 5: provider-matrix regression pins -------------------------------
 
-def test_mechanism_partition_matches_the_documented_8_9_matrix():
+def test_mechanism_partition_matches_the_documented_matrix():
     """AC-01/AC-02 context (F-01): three providers use a
     `frontmatter-mechanism` (Opencode and — as an OpenCode fork — Mammouth share
     `opencode-native`, Codex uses `codex-toml`; Mammouth joined in IC-15 Nr. 6);
-    the other six patch the frontmatter. The mechanism comes from config, not
-    from a provider-name branch."""
+    the other providers patch the frontmatter -- the count follows the registry
+    (nine before Hermes joined in W0b, ten after; the tenth is a patch surface)."""
     assert len(_MECHANISM_PROVIDERS) == 3, _MECHANISM_PROVIDERS
-    assert len(_NO_MECHANISM_PROVIDERS) == 6, _NO_MECHANISM_PROVIDERS
+    assert len(_NO_MECHANISM_PROVIDERS) == len(_MECHANISM_BY_PROVIDER) - 3, (
+        _NO_MECHANISM_PROVIDERS
+    )
+    assert len(_NO_MECHANISM_PROVIDERS) == 7, _NO_MECHANISM_PROVIDERS
     assert set(_MECHANISM_BY_PROVIDER.values()) - {None} == {"opencode-native", "codex-toml"}
 
 

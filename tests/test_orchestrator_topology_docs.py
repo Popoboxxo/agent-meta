@@ -164,9 +164,12 @@ def test_concept_doc_carries_the_provider_matrix():
         "orchestrator-topology.md must state the conservative matrix rule "
         "'UNVERIFIED ⇒ no'."
     )
-    assert "25" in content and "15" in content, (
+    assert "44 Zellen" in content and "19 `UNVERIFIED ⇒ no`" in content, (
         "orchestrator-topology.md must give the measured split 25 data-derived "
-        "/ 15 UNVERIFIED => no (40 cells)."
+        "/ 19 UNVERIFIED => no (44 cells)."
+    )
+    assert "25 datenabgeleitet" in content, (
+        "orchestrator-topology.md must keep the measured data-derived count (25)."
     )
     assert "fail-safe" in lowered and "subagent" in lowered, (
         "orchestrator-topology.md must name the fail-safe target `subagent`."
