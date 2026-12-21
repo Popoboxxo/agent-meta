@@ -874,7 +874,12 @@ def _build_provider_vars(
         'SNIPPETS_DIR': pc.get('snippets_dir', f".{provider.lower()}/snippets"),
         'PENDING_TASKS_FILE': pc.get('pending_tasks_file', f".{provider.lower()}/pending-tasks.md"),
         'SKILLS_DIR': pc.get('skills_dir', f".{provider.lower()}/skills"),
-        'CONTEXT_FILE': pc.get('context_file', f"{provider.upper()}.md"),
+        # ``context_file: null`` is the declared "this provider has no repo
+        # context file" state (e.g. Hermes, profile-based). ``dict.get`` with a
+        # default would return the present-but-None value and render the
+        # literal ``None`` into every ``{{CONTEXT_FILE}}`` site (review W0b F3),
+        # so the falsy case falls back to the provider-neutral default name.
+        'CONTEXT_FILE': pc.get('context_file') or f"{provider.upper()}.md",
         'FILE_BASED_AGENTS': 'true' if file_based else 'false',
         # Per-provider worker-control gate (IC-2, #1176): derived from THIS
         # provider's declared worker-control/messaging tools, not from hook

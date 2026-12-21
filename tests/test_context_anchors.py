@@ -215,22 +215,37 @@ def test_compact_only_anchors_registered():
             assert needle in joined, f"{kind}: compact-only anchor not pinned: {needle!r}"
 
 
-@pytest.mark.parametrize("provider", matrix._PROVIDERS)
-def test_full_render_contains_all_anchors(rendered, provider):
+def _missing_anchors(corpora: Dict[str, str]) -> List[str]:
+    """Return the all-profiles anchor misses of one provider render.
+
+    Two artifact kinds are conditional, never waived:
+    ``rules-native`` falls back to the entry file (providers without a native
+    rules dir inline the rules there); a provider that declares neither a rules
+    channel nor a context file (``context_file: null``, e.g. Hermes) has no
+    always-on rules surface at all, so that kind is skipped -- the plugin
+    persona is the only surface such a provider gets (W0b, opt-in writer).
+    ``claude-md`` is skipped when the provider has no CLAUDE.md.
+    """
     reg = _load_registry()["anchors"]
-    corpora = rendered[provider]
-    # Providers without a native rules dir inline the rules into the entry file.
     fallback = corpora["entry-file"]
     missing = []
     for kind in _KINDS:
+        haystack = corpora[kind]
+        if kind == "rules-native":
+            haystack = haystack or fallback
+            if not haystack.strip():
+                continue
+        if kind == "claude-md" and not corpora["claude-md"].strip():
+            continue  # provider has no CLAUDE.md
         for anchor in reg[kind]["all-profiles"]:
-            haystack = corpora[kind]
-            if kind == "rules-native" and not haystack.strip():
-                haystack = fallback
-            if kind == "claude-md" and not corpora["claude-md"].strip():
-                continue  # provider has no CLAUDE.md
             if anchor not in haystack:
                 missing.append(f"{kind}: {anchor!r}")
+    return missing
+
+
+@pytest.mark.parametrize("provider", matrix._PROVIDERS)
+def test_full_render_contains_all_anchors(rendered, provider):
+    missing = _missing_anchors(rendered[provider])
     assert not missing, f"{provider}: anchors missing in full render:\n" + "\n".join(missing)
 
 
@@ -241,19 +256,7 @@ def test_claude_md_rendered_for_claude(rendered):
 @pytest.mark.parametrize("provider", matrix._PROVIDERS)
 def test_compact_render_keeps_all_profile_anchors(compact_rendered, provider):
     """Every all-profiles anchor survives the compact profile too (IC-12)."""
-    reg = _load_registry()["anchors"]
-    corpora = compact_rendered[provider][0]
-    fallback = corpora["entry-file"]
-    missing = []
-    for kind in _KINDS:
-        haystack = corpora[kind]
-        if kind == "rules-native" and not haystack.strip():
-            haystack = fallback
-        if kind == "claude-md" and not corpora["claude-md"].strip():
-            continue  # provider has no CLAUDE.md
-        for anchor in reg[kind]["all-profiles"]:
-            if anchor not in haystack:
-                missing.append(f"{kind}: {anchor!r}")
+    missing = _missing_anchors(compact_rendered[provider][0])
     assert not missing, f"{provider}: anchors missing in compact render:\n" + "\n".join(missing)
 
 

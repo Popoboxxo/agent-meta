@@ -290,7 +290,11 @@ def test_default_config_announces_the_hard_default_after_the_grace_window(tmp_pa
 
     checks = [f.check for f in findings]
     assert "orchestrator-strict.default-flip-grace" not in checks
-    assert checks == ["orchestrator-strict.no-hook-support"] * 7, [
+    # Ten registry providers: Claude/Gemini stay silent (hook tier), the other
+    # eight cannot enforce strict at runtime -- Opencode as INFO (permission
+    # tier), the seven advisory-tier providers (Continue, Copilot, Mammouth,
+    # Codex, ZCode, KimiCode, Hermes) as WARNING.
+    assert checks == ["orchestrator-strict.no-hook-support"] * 8, [
         (f.severity.value, f.message) for f in findings
     ]
 
@@ -304,7 +308,7 @@ def test_default_config_announces_the_hard_default_after_the_grace_window(tmp_pa
     # is not set in a default config, so nothing escalates to ERROR).
     assert len(by_severity[Severity.INFO]) == 1
     assert "Opencode" in by_severity[Severity.INFO][0]
-    assert len(by_severity[Severity.WARNING]) == 6
+    assert len(by_severity[Severity.WARNING]) == 7
     assert Severity.ERROR not in by_severity
 
 

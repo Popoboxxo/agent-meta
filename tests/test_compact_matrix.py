@@ -544,6 +544,12 @@ def test_reachability_short_desc_destination(matrix, provider):
             "%s: roster_in_harness=false must keep the compact names-only line" % provider)
         assert names_line.group(1).strip(), "%s: empty names-only line" % provider
 
+    if context_file is None:
+        # A provider without a repo-level context file (profile/plugin-based,
+        # e.g. the opt-in Hermes target #800) has no compact context artifact to
+        # inspect. Its role-vocabulary reachability is already asserted above
+        # through the routing name_index, so nothing is skipped here.
+        return
     ctx_text = (matrix[(provider, "compact")] / context_file).read_text(encoding="utf-8")
     if context_file == _MANAGED_TARGET:
         section = _section(ctx_text, "## Agent Directory")

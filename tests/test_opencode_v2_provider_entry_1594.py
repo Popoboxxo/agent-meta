@@ -78,7 +78,16 @@ def test_real_registry_entries_are_recognised_per_provider():
     for provider in registry:
         entry = _provider_entry(registry, provider)
         assert entry is not registry
-        assert KEY_MCP_CONFIG in entry or "settings_file" in entry
+        # A resolved entry carries a surface coordinate. `mcp-config` /
+        # `settings_file` cover the repo-file providers; a plugin-only target
+        # (Hermes, `has_settings: false`, MCP delivered through the opt-in
+        # plugin) has neither and proves its entry via `plugin_dir` instead of
+        # inventing a file path the harness never reads (W0b, ADR 0016).
+        assert (
+            KEY_MCP_CONFIG in entry
+            or "settings_file" in entry
+            or "plugin_dir" in entry
+        )
 
 
 def test_registry_key_constants_match_the_loader_contract():

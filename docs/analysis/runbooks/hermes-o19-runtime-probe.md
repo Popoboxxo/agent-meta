@@ -1,6 +1,6 @@
 # Hermes-O19-Runtime-Probe — Runbook
 
-> Status: WIP — **ready for O19** (Runbook vollständig: P1–P8, Kommandos, Beleg-Slots, PASS/FAIL, Evidenzpfad); der Probelauf auf einem Hermes-Host ist **nicht** ausgeführt.
+> Status: WIP — Runbook; **Lauf ausgeführt 2026-12-21** in Hermes `1.0.6` (`bfc3c81c`, Docker), Evidenz `docs/analysis/evidence/2026-12-15-hermes-runtime-probe.md` mit `Status: TEILWEISE` und „W0b-Freigabe: ja". Die Matrix unten ist der **Probe-Plan** (Erwartungen vor dem Lauf) und bleibt unverändert; Abweichungen stehen als Korrekturliste K1–K10 im Evidenzbericht.
 > Datum: 2026-12-20 · Stand: 2026-12-21 (W0a-T1 abgeschlossen) · Issue: #800, #527 · Task: W0a-T1 (Plan `docs/plans/2026-12-15-hermes-plugin-and-provider-plan.md`) · Gate: Gate 2 (O19)
 > Zweck: O19 reproduzierbar prüfen — das Runtime-Verhalten der bisher nur quelltext-belegten Hermes-Seams (`[Q]`) und des `requires_hermes`-Gates in einer **laufenden** Hermes-Installation messen, festhalten und Gate 2 schließbar machen.
 > Geltungsbereich: ein Ausführungshost mit installiertem Hermes `>= 0.23.6` (bzw. mit dokumentierter Abweichung). Prüfpunkte P1–P8, Evidenzpfad, Pass/Fail-Kriterien und Gate-2-Abnahme. **Keine** Aussage über W0b-Code: der Writer, der Install-Befehl und der Fail-loud-Guard entstehen erst in W0b (T3–T5) — P4 misst deshalb das Hermes-Verhalten an einem Fixture-Guard, nicht die spätere Implementierung.
@@ -56,7 +56,9 @@ Jede Zeile hat genau einen Ergebnis-Slot. `Erwartet` stammt aus Spec/Quelltext-E
 | **P7** | Staleness Projekt ↔ Profil über Manifest-`version`/`content-hash` | Manifest `version` + `content-hash` + `files[]` (Spec IC-3/IC-4); Install-Marker `.agent-meta-install.json`; Sichtbarkeit von Staleness `[R-O19]` | `sha256sum` beider Stände + Lade-/Update-Meldung | Pass: abweichender Hash wird sichtbar gemeldet (Update oder Fehler), nie still geladen. Fail: veralteter Stand lädt ohne Hinweis |
 | **P8** | W1-Seams `register_command`/`register_cli_command` und Dashboard-Mount `/api/plugins/agent-meta/` | `register_command` (`[Q]` `plugins_context.py:543-570`), `register_cli_command` (`[Q]` `:529-541`); Mount `app.include_router(router, prefix=f"/api/plugins/{plugin['name']}")` (`[Q]` `web_server_dashboard.py:1305-1326,1483-1486`); Auth/Origin/Profil-Scope und Read-only `[R-O19]` | HTTP-Statuszeilen + geroutete Pfadliste | Pass: Mount vorhanden, GET read-only, ohne Auth/Origin 401/403. Fail: Mount fehlt oder Mutationen erlaubt |
 
-**Ergebnis-Slots sind leer.** Die Matrix wird ausschließlich in `docs/analysis/evidence/2026-12-15-hermes-runtime-probe.md` befüllt.
+**Ergebnis-Slots sind leer.** Die Matrix ist der Probe-Plan; die Ergebnisse stehen ausschließlich in `docs/analysis/evidence/2026-12-15-hermes-runtime-probe.md`.
+
+**O19-Ergebnis (Kurzfassung, 2026-12-21):** P1–P8 sind beantwortet. Bestätigt: P1a/P1b/P1c/P1e, P2a–P2d, P3a–P3e, P4a–P4d, P5a–P5c, P6a–P6c, P7a/P7b (Befund = „keine native Staleness"), P8a–P8c/P8g. **Korrigiert** gegenüber der Erwartung in dieser Matrix: P1d (Loader **folgt** einem Symlink-Slot, nur der Installer lehnt ab → K3), P8d (`Origin: evil` mit Bearer ⇒ **200**, kein Token-Origin-Gate → K4), P8e (unbekanntes Profil ⇒ **404**, nicht 403 → K4), P8f (`POST` ⇒ **404** durch Wildcard-Fallback, nicht 405 → K4); präzisiert: P1b (Hermes-Marker = `.install-metadata.json` → K2), P3b (kein `plugin_dir`-Pointer-Key → K7), P7b (veraltete Kopie lädt klaglos → K5).
 
 ### 3.1 Ergebnis-Slots und Befüll-Vorlage
 

@@ -84,6 +84,12 @@ Tier sources (abstract only):
   expected state, so it defaults to ``balanced`` silently (issue #1094);
   only an existing entry with an empty/unknown ``model`` warns.
 
+Role selection (IC-12, #800): with a project config (``--config``) the pack
+uses the same ``ActiveSet`` selection as the managed Hermes plugin export, so a
+role disabled in the project is not exported. A standalone run WITHOUT project
+context keeps the historical "every non-deprecated 1-generic template" set --
+a documented deviation (``docs/howto/hermes-skill-pack.md``).
+
 The manifest and skill frontmatter are serialized by a small stdlib emitter
 so output is byte-stable regardless of the environment. The skill-pack export
 itself reads role metadata through :func:`scripts.lib.roles.load_roles_config`,
@@ -578,6 +584,7 @@ def export_skill_pack(
     roles: list[str] | None = None,
     tier_overrides: dict[str, str] | None = None,
     dry_run: bool = False,
+    active_roles: set[str] | None = None,
 ) -> dict:
     """Export the Hermes skill pack into *output_dir*.
 
@@ -590,6 +597,11 @@ def export_skill_pack(
             ``<domain>/<role>``; the export role stays the bare stem.
         tier_overrides: Optional ``{role: abstract_tier}`` map (validated).
         dry_run: When True, compute everything but write nothing.
+        active_roles: Optional project ActiveSet role set (IC-12/AC-9). When
+            given, only active roles are exported -- the same selection the
+            managed plugin writer uses. ``None`` keeps the historical
+            "every non-deprecated 1-generic template" set: the documented
+            deviation for a standalone run without project context.
 
     Returns:
         Summary dict with ``written`` (relative paths), ``skipped``
@@ -635,6 +647,14 @@ def export_skill_pack(
         ]
     else:
         selected = available
+
+    if active_roles is not None:
+        inactive = [role for role in selected if role not in active_roles]
+        selected = [role for role in selected if role in active_roles]
+        skipped.extend(
+            (role, "inactive in the project active set (roles:/gates)")
+            for role in inactive
+        )
 
     version = read_version(agent_meta_root)
     roles_cfg = load_roles_config(agent_meta_root)
@@ -749,6 +769,17 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--config",
+        default=None,
+        metavar="FILE",
+        help=(
+            "Optional project config (e.g. .meta-config/project.yaml). When "
+            "given, the role set is filtered through the project ActiveSet "
+            "(same selection as the managed plugin export); without it the "
+            "historical role set is exported (documented deviation)."
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Compute the export and print what would be written, without writing.",
@@ -756,16 +787,33 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Entry point for the hermes_export CLI. Returns the process exit code."""
-    args = _build_parser().parse_args()
+    args = _build_parser().parse_args(argv)
 
     root = Path(args.root).resolve() if args.root else _REPO_ROOT
     output = Path(args.output).resolve()
 
     roles: list[str] | None = None
     tier_overrides: dict[str, str] = {}
+    active_roles: set[str] | None = None
     try:
+        if args.config:
+            config_path = Path(args.config).resolve()
+            if not config_path.exists():
+                raise FileNotFoundError(f"Project config not found: {config_path}")
+            project_root = (
+                config_path.parent.parent
+                if config_path.parent.name == ".meta-config"
+                else config_path.parent
+            )
+            from scripts.lib.active_set import compute_active_set
+            from scripts.lib.config import load_config
+
+            project_config = load_config(config_path)
+            active_roles = set(
+                compute_active_set(project_config, root, project_root).roles
+            )
         if args.export_config:
             cfg_roles, tier_overrides = _load_export_config(Path(args.export_config))
             roles = cfg_roles or None
@@ -779,6 +827,7 @@ def main() -> int:
             roles=roles,
             tier_overrides=tier_overrides,
             dry_run=args.dry_run,
+            active_roles=active_roles,
         )
     except (ValueError, FileNotFoundError, RuntimeError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

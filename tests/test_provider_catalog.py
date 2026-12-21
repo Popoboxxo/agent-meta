@@ -119,7 +119,7 @@ def test_config_contract_root_block_and_provider_keys():
     providers = data["providers"]
     assert list(providers.keys()) == [
         "Claude", "Gemini", "Opencode", "Continue", "Copilot",
-        "Mammouth", "Codex", "ZCode", "KimiCode",
+        "Mammouth", "Codex", "ZCode", "KimiCode", "Hermes",
     ]
 
     expected = {
@@ -136,6 +136,10 @@ def test_config_contract_root_block_and_provider_keys():
         "Codex": (["static"], [], None),
         "ZCode": (["static"], [], None),
         "KimiCode": (["static"], [], None),
+        # ADR 0019: Hermes resolves tiers to models in its own profile config,
+        # so the registry carries no catalog source (static-only, like the
+        # other no-registry providers).
+        "Hermes": (["static"], [], None),
     }
     for name, (sources, namespaces, slug) in expected.items():
         pcfg = providers[name]
@@ -966,7 +970,7 @@ def test_adapter_coverage_matches_ic1_table():
     coverage = {row["provider"]: row for row in pc.adapter_coverage(data)}
     assert set(coverage) == {
         "Claude", "Gemini", "Opencode", "Continue", "Copilot",
-        "Mammouth", "Codex", "ZCode", "KimiCode",
+        "Mammouth", "Codex", "ZCode", "KimiCode", "Hermes",
     }
     expectations = {
         "Claude": (True, False, False, "display-only"),
@@ -978,6 +982,8 @@ def test_adapter_coverage_matches_ic1_table():
         "Codex": (False, False, True, "static-only"),
         "ZCode": (False, False, True, "static-only"),
         "KimiCode": (False, False, True, "static-only"),
+        # ADR 0019: tier->model resolution happens in the Hermes profile config.
+        "Hermes": (False, False, True, "static-only"),
     }
     for name, (live, registry_live, static_only, discovery) in expectations.items():
         row = coverage[name]

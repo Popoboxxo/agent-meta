@@ -52,9 +52,10 @@ eine Fähigkeit ohne aufgezeichnete Evidenz.
 | Codex | **no → subagent** | **yes** | **no → subagent** | **yes** |
 | ZCode | **no → subagent** | **yes** | **no → subagent** | **no** |
 | KimiCode | **yes** | **yes** | **no → subagent** | **yes** |
+| Hermes | **no → subagent** | **degraded → sequential-text** | **no → subagent** | **no** |
 | *(custom / nicht registriert)* | **no** | **no** | **no → subagent** | **no** |
 
-**Zählung:** 40 Zellen = **25 datenabgeleitet** / **15 `UNVERIFIED ⇒ no`**. Jedes
+**Zählung:** 44 Zellen = **25 datenabgeleitet** / **19 `UNVERIFIED ⇒ no`**. Jedes
 spätere Zell-Upgrade braucht alle drei P0-Gate-Bedingungen (Evidenz-Zeile,
 State-Wechsel, Invariantentest); die Endzahl `N` wird gemessen, nie gepinnt.
 

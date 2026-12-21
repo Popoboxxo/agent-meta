@@ -522,12 +522,23 @@ _PROVIDERS = ALL_PROVIDERS
 #   * orchestrator, every provider (+1, Opencode +275 from the inlined rules):
 #     inside tolerance, pins unchanged, as are Claude/Codex/KimiCode/Mammouth/
 #     ZCode always-loaded + harness-roster (+2,349..+2,356 of #1004 growth).
+# RE-PIN (W0b Hermes provider target, 2026-12-21, review CI): the tenth registry
+# provider joins both profiles. Hermes is profile-based: `context_file: null`
+# declares "no repo context file", so the measurement project has no
+# entry-file/always-loaded/harness-roster artifact and no rules channel -- only
+# `orchestrator` is rendered and pinned. Measured with a one-off run over the
+# suite's own seams (`_make_project` for full,
+# `render_into_work_dir(..., profile="compact")` for compact), never
+# extrapolated: full 46,967 B, compact 40,146 B. No other pin moved, so the
+# existing nine providers stay byte-identical (AC-01). AC-26 "no silent
+# adjustment": this is a first measurement for a new provider, not a policy change.
 _IST_FULL: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 674062, "entry-file": 2573, "harness-roster": 645120, "orchestrator": 40700, "rules": 26094},
     "Codex": {"always-loaded": 670763, "entry-file": 32683, "harness-roster": 638692, "orchestrator": 40242},
     "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 46349, "rules": 29955},
     "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 46218, "rules": 29674},
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 48110},
+    "Hermes": {"orchestrator": 46967},
     "KimiCode": {"always-loaded": 678017, "entry-file": 32696, "harness-roster": 645930, "orchestrator": 40863},
     "Mammouth": {"always-loaded": 673203, "entry-file": 32693, "harness-roster": 641120, "orchestrator": 39251},
     "Opencode": {"always-loaded": 681056, "entry-file": 33615, "harness-roster": 648051, "orchestrator": 44390},
@@ -940,6 +951,7 @@ _IST_COMPACT: Dict[str, Dict[str, int]] = {
     "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 39946, "rules": 29955},
     "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 39813, "rules": 29674},
     "Gemini": {"always-loaded": 12008, "entry-file": 12008, "orchestrator": 41435},
+    "Hermes": {"orchestrator": 40146},
     "KimiCode": {"always-loaded": 648013, "entry-file": 4477, "harness-roster": 643513, "orchestrator": 38434},
     "Mammouth": {"always-loaded": 643242, "entry-file": 4475, "harness-roster": 638744, "orchestrator": 36863},
     "Opencode": {"always-loaded": 651119, "entry-file": 5393, "harness-roster": 645703, "orchestrator": 42030},

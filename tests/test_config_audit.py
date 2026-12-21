@@ -606,9 +606,9 @@ def test_audit_issue_is_frozen() -> None:
 
 
 def test_schema_provider_enums_cover_registry() -> None:
-    """Every registry provider must appear in all three schema enums (9/9)."""
+    """Every registry provider must appear in all three schema enums (10/10)."""
     registry = registered_provider_names(_REPO_ROOT)
-    assert len(registry) == 9
+    assert len(registry) == 10
 
     schema = json.loads(
         (_REPO_ROOT / "config" / "project-config.schema.json").read_text(encoding="utf-8")
