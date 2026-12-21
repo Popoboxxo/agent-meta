@@ -17,10 +17,11 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 _CAPABILITIES = REPO_ROOT / "config" / "provider-capabilities.yaml"
 _TOOLS = REPO_ROOT / "config" / "provider-tools.yaml"
 
-# The nine registered providers (issue #1113 spec §3).
+# The ten registered providers (issue #1113 spec §3; Hermes added as the
+# opt-in provider target, issue #800 -- it declares ask_user_tool: false).
 _PROVIDERS = (
     "Claude", "Opencode", "Gemini", "Continue", "Copilot",
-    "Mammouth", "Codex", "ZCode", "KimiCode",
+    "Mammouth", "Codex", "ZCode", "KimiCode", "Hermes",
 )
 # Initial true matrix (D7): documented best-practice evidence only.
 _CAPABLE = ("Claude", "Opencode", "Gemini")

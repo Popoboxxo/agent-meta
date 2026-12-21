@@ -16,7 +16,9 @@ Rules pinned here:
   ``topology_verified_state.* != UNVERIFIED``; equivalently ``UNVERIFIED``
   cells are always ``no`` (0 speculative ``yes``).
 * AC-16 — the normative pre-P0 matrix (spec §"Provider-Matrix (Stand vor P0)")
-  has 40 cells: 25 data-derived / 15 ``UNVERIFIED => no``. Task 3 upgrades
+  has 40 cells: 25 data-derived / 15 ``UNVERIFIED => no`` for the nine
+  historical providers. The opt-in Hermes target (issue #800, W0b-T2) adds four
+  ``UNVERIFIED => no`` cells, so the live matrix is 44 cells = 25 / 19. Task 3 upgrades
   cells by measured evidence, so the numbers below are the N=0 snapshot; the
   moving ``25 + N`` rule is asserted by ``test_topology_probe_evidence.py``
   (Task 4). A cell upgrade must consciously update this snapshot.
@@ -50,10 +52,12 @@ _STATES = {"VERIFIED-RUNTIME", "DOCUMENTED", "UNVERIFIED"}
 # capability data and contributes four UNVERIFIED => no cells.
 _CUSTOM_PROVIDER_CELLS = 4
 
-# Normative pre-P0 snapshot (N = 0). AC-16 asserts the moving rule 25 + N /
-# 15 - N; Task 3 must bump these two numbers when a probe earns an upgrade.
+# Normative pre-P0 snapshot (N = 0) INCLUDING the opt-in Hermes entry
+# (issue #800, W0b-T2: four UNVERIFIED => no cells). AC-16 asserts the moving
+# rule 25 + N / 19 - N; Task 3 must bump these two numbers when a probe earns
+# an upgrade.
 _PRE_P0_DATA_DERIVED = 25
-_PRE_P0_UNVERIFIED = 15
+_PRE_P0_UNVERIFIED = 19
 
 
 def _load(rel_path):
@@ -249,14 +253,14 @@ def _matrix_counts():
 
 
 def test_ac16_matrix_count_is_measured_not_asserted():
-    """AC-16: 40 cells = 25 + N data-derived / 15 - N UNVERIFIED => no, with
+    """AC-16: 44 cells = 25 + N data-derived / 19 - N UNVERIFIED => no, with
     N = 0 before the P0 probes. The balance is recomputed from the data, never
     guessed."""
     _assert_structures_present()
     derived, unverified, per_axis_derived, per_axis_unverified = _matrix_counts()
 
-    assert derived + unverified == 40, (
-        f"matrix must have 40 cells, got {derived + unverified} "
+    assert derived + unverified == 44, (
+        f"matrix must have 44 cells, got {derived + unverified} "
         f"({derived} derived + {unverified} unverified)"
     )
     assert derived == _PRE_P0_DATA_DERIVED, (
@@ -277,9 +281,9 @@ def test_ac16_matrix_count_is_measured_not_asserted():
         "hybrid": 0,
     }, f"unexpected per-axis derived split: {per_axis_derived}"
     assert per_axis_unverified == {
-        "primary": 2,
-        "subagent": 0,
-        "hybrid": 9,
+        "primary": 3,
+        "subagent": 1,
+        "hybrid": 10,
     }, f"unexpected per-axis UNVERIFIED split: {per_axis_unverified}"
 
 

@@ -125,11 +125,12 @@ def test_warns_when_provider_override_re_enables_hookless_provider():
 
 
 def test_all_hookless_providers_are_aggregated_into_one_finding():
-    """Issue #1036: seven hook-less providers -> ONE project-wide WARNING.
+    """Issue #1036: the hook-less providers -> ONE project-wide WARNING.
 
-    Before the aggregation every provider produced its own finding (7 per
-    default run). Detection is unchanged -- the same providers and reasons are
-    named, only the aggregation differs.
+    Before the aggregation every provider produced its own finding (one per
+    hook-less provider and run). Detection is unchanged -- the same providers
+    and reasons are named, only the aggregation differs. Eight providers since
+    the opt-in Hermes target (issue #800) joined the hook-less group.
     """
     config = {"ai-providers": list(_provider_config())}
     findings = check_repo_containment_support(
@@ -143,14 +144,14 @@ def test_all_hookless_providers_are_aggregated_into_one_finding():
 
     expected = {
         "Opencode", "Continue", "Copilot", "Mammouth", "Codex", "ZCode",
-        "KimiCode",
+        "KimiCode", "Hermes",
     }
     for provider in expected:
         assert f"'{provider}'" in finding.message, provider
     # Hook-capable providers are not named as affected.
     for provider in ("Claude", "Gemini"):
         assert f"'{provider}'" not in finding.message, provider
-    assert "7 provider(s)" in finding.message
+    assert "8 provider(s)" in finding.message
     # The reason distinction is preserved, not flattened.
     assert "'Codex' (has_hooks: true but no verified hook_protocol)" in (
         finding.message

@@ -1555,3 +1555,152 @@ capabilities:
       - "Pfade systematisch .kimi-code/ — NIEMALS .agents/ (Cross-Tool-Konvention, V10-Warnung)."
       - "KIMI_* Env-Vars sind Runtime-Harness-Themen — out of sync.py scope."
       - "Hooks nur user-level config.toml ([[hooks]]-Array, 20 Events, V11) — keine Projekt-Hook-Generierung."
+
+  # Hermes Agent (issue #800, IC-1, ADR 0016/0017/0019/0020) — OPT-IN provider
+  # target. Every value below is data; no code branch reads a provider name.
+  #
+  # Belegstatus: the plugin seams are SOURCE-PROVEN only (hermes-agent
+  # @6cef38a0); runtime behaviour in a running installation is unmeasured
+  # (O19, [R-O19]). Therefore: every `surface_verified_state`/`topology_verified_state`
+  # entry is UNVERIFIED, every mechanics/opt-in flag is explicitly false, and
+  # no capability claims a stronger tier than the flags support. Promoting a
+  # value needs O19 evidence, not a test fix.
+  #
+  # Opt-in flags (strict bool, default false; all inert without
+  # `hermes-plugin-export`, the master flag that gates the project plugin dir):
+  #   hermes-plugin-export         managed project plugin (plugin.yaml,
+  #                                __init__.py, JSON manifest, role skills)
+  #   hermes-plugin-skills         bundle/register the active role skills
+  #   hermes-plugin-routes         delegation routes (model_range-clamped tier)
+  #   hermes-plugin-rules          data export of rules/ as references
+  #   hermes-plugin-hooks          data export of hooks/ as references
+  #   hermes-plugin-mcp            secret-free MCP server metadata export
+  #   hermes-plugin-project-config allowlisted project config export
+  # W1 adds hermes-plugin-commands / -dashboard / -dod-status / -a2a /
+  # -subagent-permissions; they are declared here as inert false so the W1
+  # wave does not need a PAL change to be testable.
+  Hermes:
+    skills: false                       # no verified repo skill surface; skills ship as plugin role skills (opt-in)
+    artifact-validation: true
+    artifact-validation-reason: null
+    mcp-remote-transport: url
+    subagent_dispatch: false            # no verified dispatch seam; plugin only registers routes/skills [R-O19]
+    parallel_execution: false
+    file_based_agents: false
+    text_mentions: false
+    hooks: false                        # register_hook exists [Q], runtime hook contract unmeasured (O19)
+    hook-post-tool-use-failure: false   # issue #1529: no verified PostToolUseFailure contract
+    hook-file-changed: false            # issue #1529: no verified FileChanged contract
+    hook-stop: false                    # no verified Stop contract for Hermes
+    hook-pre-invocation: false          # no verified PreInvocation contract for Hermes
+    hook-post-invocation: false         # no verified PostInvocation contract for Hermes
+    hook-session-start: false           # issue #1530: no verified SessionStart contract
+    hook-subagent-start: false          # issue #1530: no verified SubagentStart contract
+    hook-subagent-stop: false           # issue #1530: no verified SubagentStop contract
+    hook-pre-compact: false             # issue #1533: no verified PreCompact contract
+    hook-config-change: false           # issue #1533: no verified ConfigChange contract
+    hook-exec-args-form: false          # issue #1533: exec-form handler; opt-in
+    antigravity-plugin-export: false    # issue #1535: no Antigravity surface
+    antigravity-plugin-skills: false    # issue #1535: no Antigravity surface
+    antigravity-plugin-mcp: false       # issue #1535: no Antigravity surface
+    antigravity-agent-main-agent: false  # issue #1535: no Antigravity surface
+    antigravity-agent-subagent: false   # issue #1535: no Antigravity surface
+    antigravity-agent-command-execution-policy: false  # issue #1535: no Antigravity surface
+    commands: false                     # W1 maps commands 1:1 behind hermes-plugin-commands
+    runtime_gate: advisory              # no verified hook/plugin/permission gate; prompt convention only
+    supports-permission-deny: false     # issue #1263: no verified native deny surface
+    subagent-shell: false               # issue #1329: fail-safe deny
+    subagent-shell-verified-state: UNVERIFIED  # VERIFIED-RUNTIME only with a live harness proof
+    subagent-disallowed-tools-agent: false  # issue #1531: opt-in
+    subagent-max-turns: false           # issue #1531: opt-in
+    subagent-effort: false              # issue #1531: opt-in
+    subagent-skills: false              # issue #1531: opt-in
+    subagent-omit-claude-md: false      # issue #1531: opt-in
+    permissions-block-writes-outside-working-directories: false  # issue #1533: opt-in
+    opencode-permission-external-directory: false  # issue #1534: no Opencode surface
+    opencode-plugin-hook-execute-after: false      # issue #1534: no Opencode surface
+    opencode-plugin-hook-shell-create-before: false  # issue #1534: no Opencode surface
+    opencode-plugin-hook-session-compaction: false  # issue #1534: no Opencode surface
+    opencode-plugin-hook-session-context: false    # issue #1534: no Opencode surface
+    opencode-plugin-hook-session-prompt: false     # issue #1534: no Opencode surface
+    opencode-skill-autoinvoke-metadata: false      # issue #1534: no Opencode surface
+    opencode-skill-disable-model-invocation: false  # issue #1534: no Opencode surface
+    opencode-agent-hidden: false                   # issue #1534: no Opencode surface
+    opencode-agent-color: false                    # issue #1534: no Opencode surface
+    opencode-agent-steps: false                    # issue #1534: no Opencode surface
+    opencode-command-subagent: false               # issue #1534: no Opencode surface
+    opencode-command-model-variant: false          # issue #1534: no Opencode surface
+    opencode-config-instructions: false            # issue #1534: no Opencode surface
+    opencode-mcp-protocol: false                   # issue #1534: no Opencode surface
+    hermes-plugin-export: false         # master: managed project plugin directory
+    hermes-plugin-skills: false         # component: role skills
+    hermes-plugin-routes: false         # component: delegation routes
+    hermes-plugin-rules: false          # component: rules data export
+    hermes-plugin-hooks: false          # component: hooks data export
+    hermes-plugin-mcp: false            # component: secret-free MCP metadata
+    hermes-plugin-project-config: false # component: allowlisted project config
+    hermes-plugin-commands: false       # W1: commands 1:1
+    hermes-plugin-dashboard: false      # W1: read-only dashboard API
+    hermes-plugin-dod-status: false     # W1: DoD/status blocks
+    hermes-plugin-a2a: false            # W1: A2A reference export
+    hermes-plugin-subagent-permissions: false  # W1: permission policy export
+    route_intent_tool: false            # no harness registers route_intent as a callable tool
+    ask_user_tool: false                # no verified native question tool
+    runtime_model_override:
+      supported: false
+      verified_state: UNVERIFIED
+      tool_param: null
+      value_kind: null
+      token_map: {}
+      probe_ref: null
+    native_agent_tools: []
+    worker_control_tools: []            # IC-1: no verified worker-control tool
+    structured_handoff: false
+    handoff_format: "json"
+    handoff_envelope_support: false
+    # No verified parallel dispatch: conservative sequential fallback.
+    fanout_mechanism: sequential-fallback
+    barrier_collect: false
+    # --- IC-09 context budget / channel keys (SPEC-CONTEXT-PROFILES-2026-10-11, Task 0a.5).
+    # Pure data. Hermes has no evidenced repo rules channel and no repo context
+    # file (profile-based); the role skills live under the plugin coordinate.
+    context_hard_cap_bytes: null
+    context_soft_cap_bytes: null
+    context_soft_cap_chars: null
+    context_soft_cap_lines: null
+    roster_in_harness: false
+    agents_md_visible_to_subagents: false
+    rules_read_channels: []
+    rule-paths-frontmatter: false
+    skills_discovery_dirs: [".hermes/plugins/agent-meta/roles"]
+    main_agent_selectable: false
+    # --- Orchestrator topology (SPEC-orchestrator-topology-2026-11-03, P0).
+    # Mirrors main_agent_selectable/subagent_dispatch/parallel_execution; every
+    # cell UNVERIFIED (no runtime probe), hybrid false everywhere in v1.
+    topology_support: {primary: false, subagent: false, hybrid: false}
+    topology_degrade: {primary: subagent, subagent: sequential-text, hybrid: subagent}
+    orchestrator_instances: {multiple: false, reason: "parallel_execution: false"}
+    topology_verified_state: {primary: UNVERIFIED, subagent: UNVERIFIED, hybrid: UNVERIFIED, multiple: UNVERIFIED}
+    agents_md_precedence: concatenate
+    required_depth: 2
+    strips_html_comments: false
+    rules_required_suffix: null
+    subagent_allowlist_required: false
+    read_only_enforcement: none
+    surface_verified_state:
+      agents: UNVERIFIED
+      commands: UNVERIFIED
+      skills: UNVERIFIED
+      rules: UNVERIFIED
+      settings: UNVERIFIED
+      mcp: UNVERIFIED
+      workspace_agents_autoload: UNVERIFIED
+      context_file: UNVERIFIED
+    legacy_artifacts: []
+    agent_config_format: markdown
+    description: "Profilbasierte Agent-Plattform. agent-meta liefert ein opt-in Projekt-Plugin (plugin.yaml + JSON-Manifest + Rollen-Skills), das ausschließlich über belegte Seams registriert; Runtime-Verhalten ist ungemessen (O19)."
+    special_notes:
+      - "Kein Repo-Agent-Surface: Rollen/Skills entstehen als managed Projekt-Plugin unter .hermes/plugins/agent-meta (opt-in)."
+      - "Installation ins Profil ist ein separater Schritt (scripts/hermes_plugin_install.py -> $HERMES_HOME/plugins/agent-meta); der Sync schreibt nie nach ~/.hermes."
+      - "Seams (register(ctx), register_skill, register_delegation_provider) sind quelltext-belegt, nicht zur Laufzeit gemessen [R-O19]."
+      - "Keine Modell-IDs: Routen tragen abstrakte Tiers, model_range-geklemmt; die Modellwahl bleibt Hermes-Config."

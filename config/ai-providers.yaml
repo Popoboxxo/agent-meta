@@ -1347,6 +1347,51 @@ providers:
       - top_k
       - stop_sequences
       - max_output_tokens
+  # Hermes Agent as an OPT-IN provider target (issue #800, ADR 0016 / IC-1).
+  # Hermes is profile-based ($HERMES_HOME, not a repo surface): the role/skill
+  # surface is the managed project plugin under `plugin_dir` (writer:
+  # scripts/lib/hermes_plugin.py), never a generated `.hermes/agents` tree.
+  # Everything here is data -- no code branch reads a provider name.
+  #
+  # Belegstatus: the plugin seams are SOURCE-PROVEN only (hermes-agent
+  # @6cef38a0); runtime behaviour in a running installation is unmeasured
+  # (O19). Hence every `surface_verified_state` entry stays UNVERIFIED and no
+  # field claims a verified Hermes surface. Do not promote a state here without
+  # O19 evidence.
+  Hermes:
+    agents_dir: .hermes/plugins/agent-meta/roles
+    agent_ext: .md
+    surface-version: "v1"
+    agent-discovery: false
+    model-format: "{model}"
+    # No repo context file: Hermes reads its profile config, never a
+    # project-level instructions file. `null` keeps the sync from inventing one
+    # and is the honest state of the surface (UNVERIFIED below). [R-O19]
+    context_file: null
+    # O18 provisional coordinate: Hermes scans Path.cwd()/.hermes/plugins
+    # (env-gated, [Q]); the final fixation of the default needs O19. [R-O19]
+    plugin_dir: .hermes/plugins
+    has_rules: false
+    has_hooks: false
+    has_commands: false
+    has_settings: false
+    capabilities: []
+    # Q29 mandatory keys are declared ONCE, in the capability entry below
+    # (IC-09 contract: rules_read_channels, roster_in_harness,
+    # surface_verified_state). They are deliberately NOT duplicated here: the
+    # provider-entry schema rejects unknown keys so a second copy could only
+    # drift. Documented deviation from the plan's IC-1 file placement.
+    #
+    # No model IDs: the consumer resolves tiers to models in its own config
+    # (ADR 0019 / H7). An empty map is the honest state, like Continue/Copilot.
+    model-tiers: {}
+    model-aliases: {}
+    agent-transform:
+      model: inject
+      tools: skip
+      tools-format: skip
+      tool-name-map: {}
+      reject-fields: []
 
 # Provider-agnostic model catalog (#1609, IC-1). Root block: a SIBLING of
 # `providers:`, one level above the provider entries. Per-provider keys

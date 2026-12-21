@@ -643,7 +643,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|
 | [architecture/](architecture/) | 10 | Architektur-Dokumente |
 | [conclusions/](conclusions/) | 9 | Abschlussberichte |
-| [howto/](howto/) | 6 | Anleitungen |
+| [howto/](howto/) | 7 | Anleitungen |
 | [issues/](issues/) | 5 | Issue-Notizen |
 | [providers/](providers/) | 6 | Provider-Dokumentation |
 | [se-cascade/](se-cascade/) | 9 | SE-Kaskaden-Artefakte |

@@ -345,3 +345,35 @@ delegation_syntax:
     auto_parallel: false
     parallel_pattern: "**Parallel-Pattern (konkret):**\n```\nAgentSwarm(prompt_template=\"Review {item}\", items=[\"modul_a\", \"modul_b\", \"modul_c\"])\n# einziger Toolcall pro Response, aggregierter Report\n```\n"
     handoff: *handoff-yaml
+
+  # Hermes Agent (issue #800, IC-1, ADR 0019). No verified parallel dispatch
+  # (parallel_execution: false, fanout_mechanism: sequential-fallback), so
+  # parallel_start/fanout_start/fanout carry SEQUENTIAL formulations — the
+  # syntax must not promise parallelism the capability data denies. Routing
+  # text names role/task only: no model IDs ever reach a route.
+  Hermes:
+    pipeline_notation:
+      task_fmt: 'delegate(role="{agent}", task="{task}")'
+      mention_fmt: "@{agent} {task}"
+      loop_start: "REPEAT_UNTIL Loop:"
+      loop_item: '  - delegate(role="{agent}", task="{task}"), then wait for the result'
+      parallel_start: "Sequential dispatch (one after another — no parallel execution):"
+      parallel_item: '  - delegate(role="{agent}", task="{task}") — run sequentially, collect each result before the next'
+      fanout_start: "FANOUT({count}, {agent}) — sequential list (no verified parallel fan-out):"
+      fanout_item: '  - delegate(role="{agent}", task="{task}") — item by item, result collected before the next'
+      conditional_start: "Conditional execution:"
+      conditional_item: '  - Condition evaluated by {agent}: {task}'
+      sequential_start: ""
+      sequential_item: '{index}. delegate(role="{agent}", task="{task}")'
+    delegate: "Delegiere via `delegate(role=\"<ziel-rolle>\", task=\"<vollständiger-task-text>\")` — die Rolle entspricht einer im Plugin-Manifest registrierten Route; der abstrakte Tier ist dort geklemmt, die Modellwahl bleibt Hermes-Config.{{PAL_MODEL_SLOT}}"
+    fanout: "FANOUT — der Reihe nach (nacheinander) abarbeiten, keine verifizierte parallele Ausführung (`parallel_execution: false`):\n```\n# nacheinander, Ergebnis je Schritt abwarten\ndelegate(role=\"<rolle_1>\", task=\"<task_1>\")\ndelegate(role=\"<rolle_2>\", task=\"<task_2>\")\n```{{PAL_MODEL_SLOT}}"
+    parallel_group: "PARALLEL_GROUP — nacheinander als sequenzielle Liste formulieren: jede Aufgabe einzeln delegieren und das Ergebnis abwarten, bevor die nächste startet (kein Parallelversprechen)."
+    fallback: "Bearbeite: <task>"
+    dispatch_reject_call: '`delegate(role="orchestrator")`'
+    route_source_phrase: '`route_intent` (or the derived routing rule)'
+    progress_report_baseline: "true"
+    bootstrap: "file-based"
+    tool_preamble: "false"
+    auto_parallel: false
+    parallel_pattern: "**Sequential-Pattern (konkret):**\n```\n# keine parallele Ausführung: eine Route nach der anderen\ndelegate(role=\"<rolle_1>\", task=\"Review modul_a\")\n# Ergebnis abwarten, dann:\ndelegate(role=\"<rolle_2>\", task=\"Review modul_b\")\n```\n"
+    handoff: *handoff-json

@@ -139,6 +139,7 @@ from lib.platform import (
     resolve_platform_defaults,
 )
 from lib.plugin_export import sync_plugin_export
+from lib.hermes_plugin import sync_hermes_plugin
 from lib.plugins import _probe_inactive_plugins
 from lib.providers import (
     effective_runtime_gate_tier,
@@ -1080,8 +1081,12 @@ def _sync_stage_legacy_cleanup(
         if prov == _NON_PROVIDER_KEY: continue
         if is_provider_active(config, prov):
             pc = provider_config.get(prov, {})
-            c_file = resolve_context_filename(pc.get("context_file", f"{prov.upper()}.md"), prov, pc)
-            active_context_files.add(c_file)
+            # `context_file: null` is the declared "this provider has no
+            # repo-level context file" state (e.g. a profile/plugin-based
+            # provider, #800). Such a provider contributes nothing here.
+            if pc.get("context_file"):
+                c_file = resolve_context_filename(pc["context_file"], prov, pc)
+                active_context_files.add(c_file)
 
     for prov in all_known_providers:
         if prov == _NON_PROVIDER_KEY: continue  # not a provider
@@ -1090,7 +1095,11 @@ def _sync_stage_legacy_cleanup(
 
             # Default paths if missing from config
             a_dir = pc.get("agents_dir", f".{prov.lower()}/agents")
-            c_file = resolve_context_filename(pc.get("context_file", f"{prov.upper()}.md"), prov, pc)
+            # No context filename declared => nothing to clean up for it.
+            c_file = (
+                resolve_context_filename(pc["context_file"], prov, pc)
+                if pc.get("context_file") else None
+            )
             _isolation_dirs = pc.get("isolation-dirs") or [f".{prov.lower()}/"]
             prov_dir_name = _isolation_dirs[0].rstrip("/")
 
@@ -1100,7 +1109,9 @@ def _sync_stage_legacy_cleanup(
             # config entry blocks the provider cleanup fail-closed (#1592).
             project_root_resolved = project_root.resolve()
             agents_dir = safe_delete_path(project_root, a_dir)
-            context_file = safe_delete_path(project_root, c_file)
+            context_file = (
+                safe_delete_path(project_root, c_file) if c_file else None
+            )
             prov_dir = safe_delete_path(project_root, prov_dir_name)
 
             # #1020 (b): the per-provider stage never runs for a removed /
@@ -1119,7 +1130,11 @@ def _sync_stage_legacy_cleanup(
                 log.action("DELETE", str(agents_dir.relative_to(project_root_resolved)), f"provider {prov} removed")
                 if not args.dry_run:
                     shutil.rmtree(agents_dir)
-            if context_file.exists() and c_file not in active_context_files:
+            if (
+                context_file is not None
+                and context_file.exists()
+                and c_file not in active_context_files
+            ):
                 log.action("DELETE", str(context_file.relative_to(project_root_resolved)), f"provider {prov} removed")
                 if not args.dry_run:
                     context_file.unlink()
@@ -2112,6 +2127,16 @@ def _sync_stage_per_provider(
         sync_plugin_export(
             project_root, config, pc, caps, log, args.dry_run,
             agent_meta_root=agent_meta_root,
+        )
+        # #800: the opt-in managed Hermes plugin (plugin.yaml + JSON manifest +
+        # role skills) in the project plugin_dir. Capability-gated INSIDE the
+        # writer (master flag off -> rollback only, no directory), so a default
+        # sync stays byte-identical. It never writes to $HERMES_HOME -- the
+        # profile copy is the separate install command's job (AC-13).
+        sync_hermes_plugin(
+            project_root, config, pc, caps, log, args.dry_run,
+            agent_meta_root=agent_meta_root, active_set=active_set,
+            provider=provider,
         )
 
     # Task 11 / AC-22: old-path migration runs AFTER every provider's writers

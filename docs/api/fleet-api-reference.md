@@ -830,3 +830,19 @@ dokumentiert, damit Leser nicht über sie stolpern. Sie sind **nicht** durch die
   `docs/howto/fleet-server.md` (Schreibpfad: Abschnitte „Schreibpfad (Phase 3: Remote-Sync)" und „Schreibpfad (Phase 4:
   Remote-Config-Edit)")
 - Dashboard: `docs/ui/fleet-ui.html` (CSP und Rendering-Regeln in Spec IC-13)
+
+## 6.x Hermes als Provider-Eintrag (Issue #800, ADR 0018)
+
+`fleet-status-v1.providers` ist eine **String-Liste** der im enrolled Projekt-Checkout aktiven
+Provider-Namen (`ai-providers` aus `.meta-config/project.yaml`). Wird `Hermes` dort aktiviert,
+erscheint `"Hermes"` in dieser Liste — der Eintrag belegt **ausschließlich die Provider-Auswahl**,
+nicht eine Hermes-Installation, eine Version oder einen installierten Plugin-Stand (R17). Ohne
+`Hermes` in `ai-providers` fehlt der Eintrag.
+
+Never-writable bleibt unverändert: `put-config` kann `plugins` nicht schreiben (`REMOTE_NEVER_WRITABLE`)
+und `hermes`/`hermes-plugin` nicht schreiben (nicht in der Allowlist) — der Versuch endet mit
+`path_not_writable`. Das Hermes-Plugin selbst hat **keinen** Netzwerk-Client und keinen
+Fleet-Schreibpfad; der Admin-Server-Client bleibt der einzige Fleet-Sprecher. `trigger-sync` stößt
+den bestehenden Sync an, der ausschließlich den Projekt-`plugin_dir` reconciled — es installiert
+nichts ins Hermes-Profil (das ist der separate Install-Befehl, ADR 0020).
+
