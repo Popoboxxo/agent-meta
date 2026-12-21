@@ -243,12 +243,22 @@ def _find_domain_role(generic_dir: Path, stem: str) -> Path | None:
             f"cannot read role directory '{generic_dir}': {exc}"
         ) from exc
     for candidate in candidates:
-        if candidate.is_symlink() or not candidate.is_dir():
+        mode = _entry_mode(candidate)
+        if mode is None or not stat.S_ISDIR(mode):
+            # One lstat decides the folder type (#1594): a domain folder that
+            # is (or became) a symlink is never descended into, so the historic
+            # ``is_symlink() or not is_dir()`` TOCTOU pair is gone.
             continue
         if not _DOMAIN_RE.match(candidate.name):
             continue
         nested = candidate / f"{stem}.md"
-        if nested.is_file():
+        try:
+            # Resolution semantics unchanged: a template alias is still found
+            # (single stat, no classification window to race).
+            nested_mode = os.stat(nested).st_mode
+        except OSError:
+            continue
+        if stat.S_ISREG(nested_mode):
             return nested
     return None
 
@@ -912,12 +922,35 @@ def _scan(
 
 
 def _has_role_file(directory: Path, include_reserved: bool) -> bool:
-    """True when ``directory`` holds a role candidate at or below it."""
+    """True when ``directory`` holds a role candidate at or below it.
+
+    Walks with ``os.scandir`` and the same ``lstat`` classification as
+    :func:`_entry_mode` instead of ``Path.rglob``: on Python <= 3.12
+    ``rglob`` consults ``Path.is_dir``/``Path.is_file`` internally, which is
+    exactly the following predicate discovery must not use (#1594), and it
+    descended into symlinked folders. Here a link is never entered, an
+    uninspectable entry is skipped (fail closed), and only regular ``*.md``
+    files count as role candidates.
+    """
     try:
-        for candidate in directory.rglob("*.md"):
-            if candidate.name.startswith(RESERVED_PREFIX) and not include_reserved:
-                continue
-            return True
+        pending = [directory]
+        while pending:
+            current = pending.pop()
+            with os.scandir(current) as scan:
+                for entry in scan:
+                    mode = _entry_mode(Path(entry.path))
+                    if mode is None:
+                        continue  # fail closed: never chase an unknown entry
+                    if stat.S_ISDIR(mode):
+                        pending.append(Path(entry.path))
+                        continue
+                    if not stat.S_ISREG(mode):
+                        continue  # symlinks and specials are not candidates
+                    if not entry.name.endswith(".md"):
+                        continue
+                    if entry.name.startswith(RESERVED_PREFIX) and not include_reserved:
+                        continue
+                    return True
     except OSError as exc:
         raise DiscoveryError(f"cannot read role directory '{directory}': {exc}") from exc
     return False

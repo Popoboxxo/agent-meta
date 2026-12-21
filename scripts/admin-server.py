@@ -1544,7 +1544,11 @@ def _write_tmp(tmp_path: Path, text: str, *, newline: str | None,
         if private:
             try:
                 os.fchmod(fd, 0o600)
-            except OSError:  # pragma: no cover - platforms without fchmod
+            except (AttributeError, OSError):
+                # Platforms without fchmod do not get here (os.open already
+                # applied 0o600), but a monkeypatched/partial os module or a
+                # filesystem that rejects fchmod must not lose the write:
+                # same contract as ConfigManager._backup (best-effort narrowing).
                 pass
         handle = os.fdopen(fd, "w", encoding="utf-8", newline=newline)
         fd = -1  # the file object owns the descriptor from here on
