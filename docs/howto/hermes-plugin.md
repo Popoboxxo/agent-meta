@@ -41,6 +41,8 @@ Alle Komponenten-Flags sind ohne Master-Flag inert und warnen. Zusätzlich muss 
 
 Optional bei den Komponenten-Flags: `references/rules/…`, `references/hooks/…`, `references/mcp.json`, `references/project-config.json`.
 
+**Baum-Eigentum:** `.hermes/plugins/agent-meta/` gehört ausschließlich diesem Writer. Die generischen Sync-Writer (Rollen-Markdown, `routing-details.md`, `pipeline-details/`) schreiben nach `.hermes/` daneben (Rollen unter `.hermes/agents/`), nie in den Plugin-Baum — bei allen Plugin-Flags `false` existiert `.hermes/plugins/agent-meta/` deshalb gar nicht. Ein `.agent-meta-managed`-Index in einem fremden `<plugin_dir>/agent-meta` (z. B. der Antigravity-Export unter `.agents/plugins`) wird nicht angefasst: der Rollback läuft nur, wenn der Index `plugin.yaml` oder `hermes-plugin-manifest.json` listet.
+
 Das Manifest ist die **einzige** Datenquelle des Plugins: kein Rendern, kein Template-/Config-Lesen, kein `sync.py`-Aufruf, kein Netzwerk. Es gibt bewusst kein `generated-at` — zwei Sync-Läufe sind byte-identisch.
 
 ## Rollen und Routen

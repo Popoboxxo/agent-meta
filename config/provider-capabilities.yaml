@@ -1663,7 +1663,10 @@ capabilities:
     barrier_collect: false
     # --- IC-09 context budget / channel keys (SPEC-CONTEXT-PROFILES-2026-10-11, Task 0a.5).
     # Pure data. Hermes has no evidenced repo rules channel and no repo context
-    # file (profile-based); the role skills live under the plugin coordinate.
+    # file (profile-based); the role skills live under the plugin coordinate,
+    # which stays the only advertised read surface (skills_discovery_dirs).
+    # The generic `agents_dir` writer target (.hermes/agents, PAL) sits outside
+    # the managed plugin tree and is not claimed as a read surface here.
     context_hard_cap_bytes: null
     context_soft_cap_bytes: null
     context_soft_cap_chars: null

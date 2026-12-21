@@ -1350,7 +1350,14 @@ providers:
   # Hermes Agent as an OPT-IN provider target (issue #800, ADR 0016 / IC-1).
   # Hermes is profile-based ($HERMES_HOME, not a repo surface): the role/skill
   # surface is the managed project plugin under `plugin_dir` (writer:
-  # scripts/lib/hermes_plugin.py), never a generated `.hermes/agents` tree.
+  # scripts/lib/hermes_plugin.py).
+  #
+  # Coordinate split (review W0b F2): `agents_dir` is the GENERIC writer surface
+  # (sync_agents_for_provider, routing-details, pipeline-details) and stays
+  # outside the managed plugin tree -- `<plugin_dir>/agent-meta` is owned
+  # exclusively by hermes_plugin.py, so no unmanaged file may appear there,
+  # not even with every plugin flag off. The plugin writer renders its own
+  # `roles/agent-meta-<role>/SKILL.md` tree under `plugin_dir`.
   # Everything here is data -- no code branch reads a provider name.
   #
   # Belegstatus: the plugin seams are SOURCE-PROVEN only (hermes-agent
@@ -1359,7 +1366,7 @@ providers:
   # field claims a verified Hermes surface. Do not promote a state here without
   # O19 evidence.
   Hermes:
-    agents_dir: .hermes/plugins/agent-meta/roles
+    agents_dir: .hermes/agents
     agent_ext: .md
     surface-version: "v1"
     agent-discovery: false
@@ -1368,6 +1375,11 @@ providers:
     # project-level instructions file. `null` keeps the sync from inventing one
     # and is the honest state of the surface (UNVERIFIED below). [R-O19]
     context_file: null
+    # Shared viz checkpoint dir (all providers): the sync writes the same
+    # `.meta-viz/` checkpoints regardless of the harness. Not a Hermes-owned
+    # path, but the registry declares it for every provider so the
+    # path-collision sweep sees one owner set instead of an implicit default.
+    checkpoint_dir: .meta-viz
     # O18 provisional coordinate: Hermes scans Path.cwd()/.hermes/plugins
     # (env-gated, [Q]); the final fixation of the default needs O19. [R-O19]
     plugin_dir: .hermes/plugins

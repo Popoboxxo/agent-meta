@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 import yaml
@@ -40,7 +40,10 @@ PROVIDER = "Hermes"
 
 #: Plugin/role coordinate of the managed project plugin (IC-2/IC-6).
 PLUGIN_DIR = ".hermes/plugins"
+#: Plugin role-skill coordinate -- the only advertised read surface.
 ROLES_COORDINATE = ".hermes/plugins/agent-meta/roles"
+#: Generic agent-writer coordinate (review W0b F2): outside the plugin tree.
+AGENTS_COORDINATE = ".hermes/agents"
 
 #: Abstract tier vocabulary -- route tiers live here, model IDs never do.
 ABSTRACT_TIERS = {"nano", "fast", "balanced", "powerful", "max"}
@@ -158,9 +161,18 @@ def test_master_flag_and_w0b_components_are_declared():
 
 def test_provider_locator_values():
     entry = _hermes_provider()
-    assert entry["agents_dir"] == ROLES_COORDINATE
+    # Review W0b F2: the generic writer surface (agents_dir) must stay OUTSIDE
+    # the managed plugin tree -- `<plugin_dir>/agent-meta` is owned by
+    # hermes_plugin.py alone, so an unmanaged `roles/<role>.md` may never land
+    # there (not even with every plugin flag off).
+    assert entry["agents_dir"] == AGENTS_COORDINATE
     assert entry["agent_ext"] == ".md"
     assert entry["plugin_dir"] == PLUGIN_DIR
+    managed_plugin_root = PurePosixPath(PLUGIN_DIR) / "agent-meta"
+    agents_dir = PurePosixPath(entry["agents_dir"])
+    assert managed_plugin_root not in agents_dir.parents, (
+        "agents_dir must not live inside the managed plugin tree"
+    )
 
 
 def test_provider_surface_contract_values():

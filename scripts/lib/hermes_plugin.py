@@ -37,6 +37,11 @@ Design rules (binding):
   ``.agent-meta-managed`` index, safe-path writes, prune of directories this
   writer emptied, full rollback when the flag goes off, dry-run without any
   write/delete, project-owned files untouched with a warning.
+* **Ownership before rollback.** The index filename is shared with
+  ``plugin_export.py``, so a rollback runs only when the index actually lists a
+  Hermes-only artifact (:data:`OWNERSHIP_MARKERS`). A foreign
+  ``<plugin_dir>/agent-meta`` is never touched, and a symlink entry in the
+  index is skipped with a warning instead of being deleted.
 
 Everything in this module is data-driven; no branch reads a provider name.
 """
@@ -74,6 +79,13 @@ PLUGIN_MANIFEST_NAME = "hermes-plugin-manifest.json"
 PLUGIN_YAML_NAME = "plugin.yaml"
 PLUGIN_SHELL_NAME = "__init__.py"
 MANAGED_INDEX_NAME = ".agent-meta-managed"
+
+#: Artifacts only this writer produces. Their presence in a managed index is
+#: the ownership proof that ``<plugin_dir>/agent-meta`` is THIS writer's
+#: coordinate: the Antigravity export (``plugin_export.py``) uses the same
+#: index filename under the same plugin root for a different provider, so the
+#: index filename alone never proves Hermes ownership (review W0b F1).
+OWNERSHIP_MARKERS: tuple[str, ...] = (PLUGIN_YAML_NAME, PLUGIN_MANIFEST_NAME)
 
 #: Manifest format contract (IC-3).
 PLUGIN_MANIFEST_FORMAT = "agent-meta-hermes-plugin"
@@ -1537,15 +1549,37 @@ def _read_index(path: Path, log: SyncLog | None = None) -> set[str]:
         return set()
 
 
+def index_is_hermes_owned(index_path: Path, log: SyncLog | None = None) -> bool:
+    """True iff *index_path* lists a file only this writer produces.
+
+    The managed index filename is shared with ``plugin_export.py``
+    (``.agent-meta-managed``), and providers such as Antigravity/Opencode
+    declare their own ``plugin_dir`` under which a foreign ``agent-meta`` plugin
+    directory may legitimately exist. Rolling that directory back because this
+    writer happens to look at it would delete another writer's output (review
+    W0b F1), so the index must additionally prove Hermes ownership via
+    :data:`OWNERSHIP_MARKERS`.
+    """
+    return bool(_read_index(index_path, log).intersection(OWNERSHIP_MARKERS))
+
+
 def _resolve_plugin_path(
     plugin_root: Path, name: str, log: SyncLog, label: str,
 ) -> Path | None:
+    """Resolve an index/desired name inside the plugin root, link-free.
+
+    Uses :func:`plugin_rel_path` (O19 K3) instead of ``safe_path``: the Hermes
+    loader follows symlinks, so containment has to be checked on the
+    UNRESOLVED path -- ``safe_path`` collapses a link before ``is_symlink()``
+    could see it, which made the documented "a symlink entry is skipped"
+    promise unreachable (review W0b F5). A link in the index or at a desired
+    path is skipped with a warning and never followed, neither for a write nor
+    for a deletion of the file it points at.
+    """
     try:
-        return safe_path(plugin_root, name)
-    except ValueError:
-        log.warning(
-            f"hermes-plugin: {label} {name!r} escapes {plugin_root} -- skipped"
-        )
+        return plugin_rel_path(plugin_root, name)
+    except HermesManifestError as exc:
+        log.warning(f"hermes-plugin: {label} {name!r} skipped -- {exc}")
         return None
 
 
@@ -1596,8 +1630,9 @@ def _reconcile(
     stale: list[Path] = []
     for name in sorted(managed - set(desired)):
         target = _resolve_plugin_path(plugin_root, name, log, "managed index entry")
-        if target is not None and target.is_file():
-            stale.append(target)
+        if target is None or not target.is_file():
+            continue
+        stale.append(target)
     planned = set(stale)
     for target in stale:
         log.action("DELETE", _project_relative(target, project_root),
@@ -1707,12 +1742,23 @@ def sync_hermes_plugin(
         # Not a Hermes plugin target (the other providers' capability entries
         # declare no hermes-plugin-* key). Silent no-op -- except when a
         # previous run left a managed export behind (e.g. the provider entry
-        # was removed): then roll it back.
+        # was removed): then roll it back. The leftover directory is only this
+        # writer's own if its index proves Hermes ownership (F1): another
+        # writer's ``<plugin_dir>/agent-meta`` (Antigravity export) carries the
+        # same index filename and must never be rolled back from here.
         leftover = hermes_plugin_root(project_root, provider_config)
-        if leftover is not None and (leftover / MANAGED_INDEX_NAME).exists():
-            _reconcile(
-                leftover, leftover / MANAGED_INDEX_NAME, {}, project_root, log, dry_run,
-            )
+        if leftover is not None:
+            leftover_index = leftover / MANAGED_INDEX_NAME
+            if leftover_index.exists() and index_is_hermes_owned(leftover_index, log):
+                _reconcile(
+                    leftover, leftover_index, {}, project_root, log, dry_run,
+                )
+            elif leftover_index.exists():
+                log.debug(
+                    "hermes-plugin",
+                    f"{_project_relative(leftover, project_root)} is managed by "
+                    "another writer -- not rolled back",
+                )
         return
     plugin_root = hermes_plugin_root(project_root, provider_config, log)
     if plugin_root is None:
