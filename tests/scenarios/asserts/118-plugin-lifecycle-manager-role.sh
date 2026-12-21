@@ -1,5 +1,5 @@
 #!/bin/bash
-# Scenario assert for 94-plugin-lifecycle-manager-role
+# Scenario assert for 118-plugin-lifecycle-manager-role
 # (issue #1523 P0a: lifecycle role registration with model tier `fast`).
 #
 # Contract: cwd = temp project dir (sync output); $1 and env REPO_ROOT carry the
@@ -15,12 +15,12 @@ set -u
 
 REPO_ROOT="${1:-${REPO_ROOT:-}}"
 if [ -z "$REPO_ROOT" ]; then
-    echo "ASSERT ERROR (94-plugin-lifecycle-manager-role): REPO_ROOT missing (pass as \$1 or env var)"
+    echo "ASSERT ERROR (118-plugin-lifecycle-manager-role): REPO_ROOT missing (pass as \$1 or env var)"
     exit 2
 fi
 
 fail() {
-    echo "ASSERT FAIL (94-plugin-lifecycle-manager-role): $*"
+    echo "ASSERT FAIL (118-plugin-lifecycle-manager-role): $*"
     exit 1
 }
 
@@ -70,4 +70,4 @@ for marker in 'STATUS:' 'RESULT:' 'PLUGINS:' 'HEALTH:' 'scripts/plugin_manager.p
     grep -q "$marker" .claude/agents/plugin-lifecycle-manager.md || fail "contract marker '$marker' missing"
 done
 
-echo "ASSERT OK (94-plugin-lifecycle-manager-role): generated for both providers, fast tier resolved, no model in source, placeholders resolved, name_only routing, contract markers present"
+echo "ASSERT OK (118-plugin-lifecycle-manager-role): generated for both providers, fast tier resolved, no model in source, placeholders resolved, name_only routing, contract markers present"

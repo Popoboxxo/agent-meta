@@ -18,8 +18,8 @@ Covered contract:
   ``find_duplicate_stems``, ``resolve_extends_path``.
 
 Parity anchor (AC-1): on this repository ``iter_role_templates`` yields exactly
-the 98 flat template files of the historic flat glob (the ``provider-expert``
-wrapper included — ``collect_sources`` drops it, hence 97 roles there).
+the 99 flat template files of the historic flat glob (the ``provider-expert``
+wrapper included — ``collect_sources`` drops it, hence 98 roles there).
 """
 from __future__ import annotations
 
@@ -102,22 +102,23 @@ def test_max_depth_is_one():
     assert MAX_DEPTH == 1
 
 
-def test_real_repo_yields_the_98_flat_templates():
-    """AC-1: the helper returns every flat role file — 98 templates.
+def test_real_repo_yields_the_99_flat_templates():
+    """AC-1: the helper returns every flat role file — 99 templates.
 
     ``iter_role_templates`` does not judge: the WRAPPER template
     (``provider-expert``, base-only) is part of its result; ``collect_sources``
-    drops it in step 1, which is why the parity test there pins 97 roles.
+    drops it in step 1, which is why the parity test there pins 98 roles.
     """
     generic_dir = _REPO_ROOT / _GENERIC
     expected = {
         f.stem for f in generic_dir.glob("*.md") if not f.name.startswith("_")
     }
-    assert len(expected) == 98  # measured 2026-12-14: 101 entries, 3 reserved
+    # measured 2026-12-21: 102 entries, 3 reserved (+ plugin-lifecycle-manager, #1523).
+    assert len(expected) == 99
 
     templates = list(iter_role_templates(_REPO_ROOT))
     assert {t.role for t in templates} == expected
-    assert len(templates) == 98
+    assert len(templates) == 99
     assert all(t.domain is None for t in templates)
     assert all(t.role == t.path.stem for t in templates)
     assert all(

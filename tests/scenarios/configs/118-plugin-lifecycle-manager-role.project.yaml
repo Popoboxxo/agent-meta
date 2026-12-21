@@ -1,4 +1,4 @@
-agent-meta-version: "2.0.0-beta.2"
+agent-meta-version: "2.0.0-beta.17"
 ai-providers:
 - Claude
 - Opencode
@@ -17,7 +17,7 @@ repo_containment:
     path: scratch/out
 project:
   name: scenario-plugin-lifecycle-manager
-  prefix: s94
+  prefix: s118
   short: scenario-plugin-lifecycle-manager
 variables:
   PROJECT_NAME: scenario-plugin-lifecycle-manager

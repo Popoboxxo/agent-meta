@@ -97,6 +97,9 @@ Aktuell gespiegelt:
 - #783: the configurable merge policy (`git.merge-policy`,
   `git.merge-enforcement`, `git.provider-overrides`) is a standalone git config
   wave, not the topology gate.
+- #1523: the plugin lifecycle config (`plugins-profile` selector plus the
+  framework-only `lifecycle:` installer surface) is a standalone plugin config
+  wave, not the topology gate.
 
 Der Gate bleibt scharf: alles außerhalb der Allowlist ist weiterhin AC-26-Drift
 und läuft über die Golden-Baseline bzw. `_SCHEMA_BASELINE_COMMIT` — nie über

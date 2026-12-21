@@ -51,10 +51,11 @@ def _deployable_roles(agent_meta_root: Path) -> list[str]:
 
 
 _DEPLOYABLE = _deployable_roles(_REPO_ROOT)
-# Two different counts, both measured on this repository (#820 K6): 98 role
-# templates, 97 roles. ``provider-expert`` is a WRAPPER_TEMPLATE
+# Two different counts, both measured on this repository (#820 K6): 99 role
+# templates, 98 roles. ``provider-expert`` is a WRAPPER_TEMPLATE
 # (frontmatter.WRAPPER_TEMPLATES) -- base-only material never instantiated as
 # a role, so it stays in the template loop but not in the role count.
+# (2026-12-21: +1 each for the plugin-lifecycle-manager role, #1523.)
 _DEPLOYABLE_ROLES = [role for role in _DEPLOYABLE if role not in WRAPPER_TEMPLATES]
 
 
@@ -67,8 +68,8 @@ def test_delegate_role_escalates_to_direct():
 
 
 def test_no_override_is_identity():
-    assert len(_DEPLOYABLE) == 98
-    assert len(_DEPLOYABLE_ROLES) == 97
+    assert len(_DEPLOYABLE) == 99
+    assert len(_DEPLOYABLE_ROLES) == 98
     for role in _DEPLOYABLE:
         derived = role_commit_authority(role, _REPO_ROOT)
         assert _effective(role) == derived, role
