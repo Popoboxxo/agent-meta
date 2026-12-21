@@ -1,9 +1,10 @@
 # Hermes-O19-Runtime-Probe — Runbook
 
-> Status: WIP — Runbook liegt vor; der Probelauf auf einem Hermes-Host ist **nicht** ausgeführt.
-> Datum: 2026-12-20 · Issue: #800, #527 · Task: W0a-T1 (Plan `docs/plans/2026-12-15-hermes-plugin-and-provider-plan.md`) · Gate: Gate 2 (O19)
+> Status: WIP — **ready for O19** (Runbook vollständig: P1–P8, Kommandos, Beleg-Slots, PASS/FAIL, Evidenzpfad); der Probelauf auf einem Hermes-Host ist **nicht** ausgeführt.
+> Datum: 2026-12-20 · Stand: 2026-12-21 (W0a-T1 abgeschlossen) · Issue: #800, #527 · Task: W0a-T1 (Plan `docs/plans/2026-12-15-hermes-plugin-and-provider-plan.md`) · Gate: Gate 2 (O19)
 > Zweck: O19 reproduzierbar prüfen — das Runtime-Verhalten der bisher nur quelltext-belegten Hermes-Seams (`[Q]`) und des `requires_hermes`-Gates in einer **laufenden** Hermes-Installation messen, festhalten und Gate 2 schließbar machen.
 > Geltungsbereich: ein Ausführungshost mit installiertem Hermes `>= 0.23.6` (bzw. mit dokumentierter Abweichung). Prüfpunkte P1–P8, Evidenzpfad, Pass/Fail-Kriterien und Gate-2-Abnahme. **Keine** Aussage über W0b-Code: der Writer, der Install-Befehl und der Fail-loud-Guard entstehen erst in W0b (T3–T5) — P4 misst deshalb das Hermes-Verhalten an einem Fixture-Guard, nicht die spätere Implementierung.
+> Methode: manuelle, protokollierte Runtime-Probe. Jeder Prüfpunkt wird als Kommando plus Rohlog (`§2`) belegt; der Evidenzbericht übernimmt nur Zitate und Verdikte, keine Erinnerungswerte. Nicht belegte CLI-Formen bleiben `[CLI-H]`, nicht belegte Hermes-APIs `[R-O19]` — beides wird beim Probelauf aus der Installation zitiert, nicht erfunden.
 > Datenquelle: Quelltext-Evidenz `docs/analysis/evidence/2026-12-14-hermes-source-probe.md` (hermes-agent HEAD `6cef38a0`, post-v0.23.6) + Rohindex `docs/analysis/evidence/2026-12-14-hermes-source-probe-logs/INDEX.md`; Verträge aus `docs/specs/2026-12-15-hermes-plugin-and-provider-spec.md` (`SPEC-hermes-plugin-provider`). In diesem Dokument steht **keine** Messung — alle Ergebnis-Slots sind leer.
 > Belegstatus: `[Q]` = quelltext-belegt (statische Lektüre, kein laufender Hermes) · `[R-O19]` = runtime-ungeprüft, wird hier gemessen · `[CLI-H]` = exakte CLI-Form ist aus `hermes --help` / `hermes plugins --help` zu zitieren, nicht aus diesem Runbook zu erfinden.
 
@@ -56,6 +57,32 @@ Jede Zeile hat genau einen Ergebnis-Slot. `Erwartet` stammt aus Spec/Quelltext-E
 | **P8** | W1-Seams `register_command`/`register_cli_command` und Dashboard-Mount `/api/plugins/agent-meta/` | `register_command` (`[Q]` `plugins_context.py:543-570`), `register_cli_command` (`[Q]` `:529-541`); Mount `app.include_router(router, prefix=f"/api/plugins/{plugin['name']}")` (`[Q]` `web_server_dashboard.py:1305-1326,1483-1486`); Auth/Origin/Profil-Scope und Read-only `[R-O19]` | HTTP-Statuszeilen + geroutete Pfadliste | Pass: Mount vorhanden, GET read-only, ohne Auth/Origin 401/403. Fail: Mount fehlt oder Mutationen erlaubt |
 
 **Ergebnis-Slots sind leer.** Die Matrix wird ausschließlich in `docs/analysis/evidence/2026-12-15-hermes-runtime-probe.md` befüllt.
+
+### 3.1 Ergebnis-Slots und Befüll-Vorlage
+
+Jeder Prüfpunkt hat genau **einen** Ergebnis-Slot `E-P1` … `E-P8`. Der Slot wird erst beim Probelauf
+(`W0a-T2`) gefüllt; ein leerer Slot ist ein offener Prüfpunkt, kein Pass.
+
+| Slot | Prüfpunkt | Pflichtinhalt |
+|---|---|---|
+| `E-P1` | Install/Trust/Copy | Kommando, Exit-Code, `ls -l` des Ziels, Trust-/Konsent-Zeile wörtlich |
+| `E-P2` | `register(ctx)`/Seams | Aufrufreihenfolge aus dem Fixture-Log, Exception-/Timeout-Beobachtung |
+| `E-P3` | `plugin.yaml`/`requires_hermes` | Skip-/Ladezeile wörtlich, `plugin.yaml`-Kopie, Fail-open-Beleg |
+| `E-P4` | Fail-loud-Guard | Positivfall-Log + vier Negativfälle mit sichtbarem Abbruch, Log ohne `register_*` |
+| `E-P5` | Projekt-Plugin-Pfad | Ladezeile mit/ohne `HERMES_ENABLE_PROJECT_PLUGINS`, Dashboard-Routenliste |
+| `E-P6` | `route_task`/`ROUTE_KEYS` | Config-Auszug (ohne Secrets), Rückgabeform, `DelegationRouteError`-Zeile |
+| `E-P7` | Staleness | beide `sha256`-Werte, Update-/Fehlermeldung wörtlich |
+| `E-P8` | W1-Seams/Dashboard | HTTP-Statuszeilen, geroutete Pfade, registrierte Command-Namen |
+
+Befüll-Vorlage je Zeile im Zielbericht (eine Zeile pro P, keine Sammelzeile):
+
+```markdown
+| P<n> | <Verdikt: bestätigt / korrigiert / nicht ausgeführt> | <Beleg: `Datei:Zeile` der laufenden Installation oder wörtliches Logzitat> | <Abweichung + betroffene IC/AC oder „keine Abweichung"> |
+```
+
+Ausführungsreihenfolge (empfohlen, weil P3/P4 die Guard-Grundlage für P1/P2/P7 legen):
+**P3 → P4 → P1 → P2 → P5 → P6 → P7 → P8.** Jeder Wechsel von Fixture, Env-Variable oder
+`HERMES_HOME` wird im Rohlog als neue Nummer (`NN-…`) festgehalten, damit Belege eindeutig bleiben.
 
 ## 4. Prüfpunkt-Details (Kommandos)
 
@@ -135,6 +162,59 @@ Für c) den Host so präparieren, dass die Versionsauflösung `unknown` ergibt (
 
 Ein Fixture-Guard, der die Spec-Regel nachbildet (Version prüfen, Seams prüfen, sonst `HermesPluginGuardError`), gegen vier Eingaben laufen lassen: `"unknown"`, `"0.23.5"`, `"nicht-parsebar"`, fehlender Seam — jeweils mit `0.23.6` plus vollständigen Seams als Positivfall. Pass: Positivfall registriert, alle vier Negativfälle brechen sichtbar ab und schreiben keine `register_*`-Zeile ins Log.
 
+```python
+# .tmp/hermes-o19/fixture-plugin/guard.py — Fixture, keine Produktimplementierung
+import os
+import pathlib
+import re
+
+LOG = pathlib.Path(os.environ.get("HERMES_HOME", ".")) / "plugin-data" / "o19-guard.log"
+MIN_VERSION = (0, 23, 6)
+
+
+class HermesPluginGuardError(RuntimeError):
+    """Fixture-Analogie zum geplanten Guard (Spec IC-11)."""
+
+
+def _log(line: str) -> None:
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with LOG.open("a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+
+
+def version_ok(raw: object) -> bool:
+    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", str(raw or "").strip())
+    if not match:
+        return False
+    return tuple(int(part) for part in match.groups()) >= MIN_VERSION
+
+
+def register(ctx, *, hermes_version: object = "unknown", required_seams=()):
+    if not version_ok(hermes_version):
+        raise HermesPluginGuardError(
+            f"hermes version {hermes_version!r} is unknown, unparseable or < 0.23.6"
+        )
+    missing = [name for name in required_seams if not callable(getattr(ctx, name, None))]
+    if missing:
+        raise HermesPluginGuardError(f"missing seam(s): {', '.join(missing)}")
+    ctx.register_skill("o19-fixture")
+    _log("register_skill ok")
+```
+
+Aufruf der fünf Fälle (Fake-`ctx` genügt; Ausgabe + `o19-guard.log` je Fall getrennt ablegen):
+
+```bash
+# Fall 1: Positiv (0.23.6 + Seams)
+# Fall 2: hermes_version="unknown"
+# Fall 3: hermes_version="0.23.5"
+# Fall 4: hermes_version="nicht-parsebar"
+# Fall 5: 0.23.6, aber required_seams=("register_skill", "register_delegation_provider")
+#         und ctx ohne register_delegation_provider
+```
+
+Erwartung: Fälle 2–5 enden mit `HermesPluginGuardError`; `o19-guard.log` enthält danach genau eine
+`register_skill ok`-Zeile (Fall 1).
+
 Hinweis für den Bericht: P4 belegt das **Hermes-Runtime-Verhalten** gegenüber einem abweichenden Guard; die Produktiv-Implementierung und ihr Test entstehen in W0b-T4 (AC-7).
 
 ### P5 — Projekt-Plugin-Pfad
@@ -153,6 +233,31 @@ Je Lauf festhalten, ob `o19-fixture` geladen wurde und ob eine Dashboard-Route u
 
 `$HERMES_HOME/config.yaml` (nur bei Bedarf, Sicherung vorher) auf `delegation.backend: o19-fixture` setzen, dann eine gültige und eine unbekannte Rolle routen. Erwartung: unbekannte Rolle ⇒ `DelegationRouteError` sichtbar. Kein Modellaufruf ohne Kostenfreigabe (§1.3); für den reinen Mapping-Nachweis genügt die Fehler-/Rückgabeform.
 
+```bash
+cp "$HERMES_HOME/config.yaml" "$HERMES_HOME/config.yaml.o19-bak" 2>/dev/null
+# Auszug nach dem Edit (Secrets vor Ablage entfernen):
+# delegation:
+#   backend: o19-fixture
+```
+
+```python
+# .tmp/hermes-o19/fixture-plugin/route_probe.py — Fixture-Provider (analog Spec IC-5)
+from agent.delegation_provider import DelegationProvider, DelegationRouteError
+
+
+class ProbeProvider(DelegationProvider):
+    name = "o19-fixture"
+
+    def route_task(self, task, config):
+        role = str((task or {}).get("role", ""))
+        if role != "developer":
+            raise DelegationRouteError(f"unknown role {role!r}")
+        return {"role": role, "tier": "balanced", "description": "o19 fixture route"}
+```
+
+Der Importpfad `agent.delegation_provider` ist quelltext-belegt (`[Q]`), seine Verfügbarkeit im
+laufenden Prozess ist `[R-O19]`. Belegt werden **Rückgabeform und Fehlerzeile**, kein Modellaufruf.
+
 ### P7 — Staleness
 
 Projekt-Manifest und Profil-Kopie gegenüberstellen:
@@ -168,12 +273,30 @@ Danach eine Datei in der Profil-Kopie verändern und erneut starten; erwartet wi
 
 Fixture um `dashboard/api.py` mit einem `router` (FastAPI `APIRouter`) erweitern, Plugin laden, dann:
 
+```python
+# .tmp/hermes-o19/fixture-plugin/dashboard/api.py — Fixture, read-only
+from fastapi import APIRouter
+
+router = APIRouter()
+
+
+@router.get("/status")
+def status():
+    return {"plugin": "o19-fixture", "read_only": True}
+```
+
 ```bash
 # Pfade aus der tatsaechlichen Mount-Ausgabe ableiten, nicht raten
+BASE="http://127.0.0.1:<PORT>"      # PORT aus Startausgabe/`hermes --help` [CLI-H]
 # GET /api/plugins/o19-fixture/status        -> 200, redigiert
 # POST /api/plugins/o19-fixture/status       -> 405
 # GET ohne Auth/Origin/falsches Profil       -> 401/403
+curl -sS -o /dev/null -w 'GET  %{http_code}\n' "$BASE/api/plugins/o19-fixture/status"
+curl -sS -o /dev/null -w 'POST %{http_code}\n' -X POST "$BASE/api/plugins/o19-fixture/status"
 ```
+
+Auth-/Origin-Header-Namen und Profil-Scope sind nicht quelltext-belegt und werden aus der
+Mount-Ausgabe bzw. `hermes --help` übernommen (`[R-O19]`, `[CLI-H]`) — nicht geraten.
 
 Zusätzlich `register_command` und `register_cli_command` mit den belegten Signaturen aufrufen und die registrierten Namen protokollieren. Pass: Mount vorhanden, GET read-only, Mutationen abgelehnt, Negativfälle mit 401/403.
 
@@ -192,6 +315,25 @@ Gate 2 ist geschlossen, wenn **alle** Bedingungen erfüllt sind:
 5. Der Bericht nennt Hermes-Version, Host, Datum und die aus `hermes --help` übernommenen Kommandozeilen.
 
 Ohne erfüllte Bedingungen bleibt Gate 2 offen; W0b/W1/W2 bleiben gesperrt. Der Gate-2-Ausführungs-Task ist `W0a-T2`.
+
+Kopf des Zielberichts (Report-Contract: Statuszeile in den ersten 20 Zeilen, `## Nicht geprüft` ist Pflicht):
+
+```markdown
+# Hermes-O19-Runtime-Probe — Evidenz
+
+> Status: WIP            # erst auf ABGESCHLOSSEN setzen, wenn die Checkliste unten vollständig ist
+> Ausführung: <Datum> · Host: <hostname> · Hermes: <M.m.p oder `unknown`> · HERMES_HOME: <Pfad, ggf. redigiert>
+> Methode: `docs/analysis/runbooks/hermes-o19-runtime-probe.md` P1–P8; Belege als Kommando + Rohlog in `2026-12-15-hermes-runtime-probe-logs/`
+```
+
+Befüll-Checkliste vor `Status: ABGESCHLOSSEN`:
+
+- [ ] `E-P1` … `E-P8` gefüllt (je ein Verdikt + Beleg, keine Sammelzeile)
+- [ ] P3-Fail-open und P4-Abbruch wörtlich zitiert
+- [ ] Hermes-Version, Host, Datum und die aus `hermes --help` übernommenen Kommandozeilen genannt
+- [ ] jede Abweichung als Korrekturpunkt mit IC/AC-Nummer und Aufgabenfolge (oder „keine Abweichung")
+- [ ] `## Nicht geprüft` mit konkreten Lücken (nicht leer)
+- [ ] keine Secrets/Modell-IDs/Pfade mit `$HOME` im Bericht (Redaktion §5)
 
 ## 7. Folgen für Spec/Plan
 
