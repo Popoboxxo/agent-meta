@@ -207,12 +207,20 @@ def _can_spawn(tools: set[str]) -> bool:
 
 
 def _role_defaults_entry(role: str, agent_meta_root: Path) -> dict:
-    """Read-only role-defaults entry for `role` (`{}` when absent/unreadable)."""
+    """Shallow copy of the read-only role-defaults entry for `role`.
+
+    `{}` when the role is absent. The copy keeps the shared registry
+    (`roles_config_readonly`) unpoisoned: a caller that adds a key to the
+    returned mapping must never mutate the cached structure every later reader
+    sees (issue #1593-C14). Only the entry itself is copied -- a full registry
+    copy per lookup would bring back the render-loop cost the read-only loader
+    exists to avoid.
+    """
     from .role_config import roles_config_readonly  # lazy: avoid an import cycle
 
     # Read-only lookup: the per-role predicates run inside render loops, so they
     # must not take a fresh copy of the whole registry (#1593-C14).
-    return roles_config_readonly(agent_meta_root).get("roles", {}).get(role) or {}
+    return dict(roles_config_readonly(agent_meta_root).get("roles", {}).get(role) or {})
 
 
 def is_report_write_only(
