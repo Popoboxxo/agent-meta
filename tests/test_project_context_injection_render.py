@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "84e358f7ecf6ee6d3cdc0f1caeec2e428630636bb14ad80a77e6d9968bd5a7c6"
+_GOLDEN_CORPUS_SHA256 = "c03cd63cf2d2947250b31c2bf2b701fbd1fa388aba710c64336a419bd410f30d"
 
 
 def _golden_corpus_paths():
@@ -1092,6 +1092,11 @@ def test_golden_gate_file_untouched_by_this_issue():
     version pins), plus the equivalence-harness reason log and the golden
     README manifest entry, so the corpus pin follows `a9ec7ec8..` ->
     `84e358f7..`.
+    #1004 part F follow-up (CI repair): the §7a reference pointer gains the
+    `{{AGENT_META_REL_PATH}}` prefix required by the #932 invariant
+    (`test_932_orchestrator_reference_resolves_through_rel_path`), so the
+    orchestrator golden moves by that one line and the corpus pin follows
+    `84e358f7..` -> `c03cd63c..`.
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()

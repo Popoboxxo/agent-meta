@@ -345,7 +345,7 @@ zusammengefasst. Der Resume-Pfad schreibt nichts: `--rehydrate` bleibt read-only
 geschrieben wird nur über die Writer (`--checkpoint`, `--update-plan-ledger`).
 
 Semantik-Owner: `rules/1-generic/plan-ledger.md` („Resume-Vorrang"); Entscheidungstabelle
-für Welle/Handback-Zustand/Resume-Einstieg: `_wf-orchestrator-reference.md`.
+für Welle/Handback-Zustand/Resume-Einstieg: `.agent-meta/agents/1-generic/_wf-orchestrator-reference.md`.
 
 ## 8. Reflection loop
 REPEAT_UNTIL(gen, critic, max). Supersession: `history[]` holds IDs only.

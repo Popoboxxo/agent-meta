@@ -571,6 +571,14 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   normalization table are unchanged; ``_FIXTURE_TREES`` (ac01-baseline,
   slimming-golden, compact-golden) and the context-budget pins were re-pinned
   in the same step.
+* #1004 part F CI repair (no template semantics): the rendered
+  ``### 7a. Resume`` paragraph pointed at the lazy-load reference without the
+  ``{{AGENT_META_REL_PATH}}`` prefix, which the #932 invariant
+  (``test_932_orchestrator_reference_resolves_through_rel_path``) forbids for an
+  embedded install. ``orchestrator.md`` moves by exactly that one rendered line;
+  no other golden, ``_GOLDEN_ROLE_COUNT`` (58) or normalization entry changed.
+  ``_FIXTURE_TREES`` and ``_GOLDEN_CORPUS_SHA256`` were re-pinned accordingly
+  (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
 
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).

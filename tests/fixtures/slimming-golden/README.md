@@ -602,3 +602,16 @@ regions (`OUTPUT_GUARD` `OG-PASS-PLANNER`, `PARSE_INPUT`
 planner. The other 56 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization
 table are unchanged. The AC-T4 digest and `_GOLDEN_CORPUS_SHA256` were
 re-pinned accordingly.
+
+## Diff manifest — #1004 part F CI repair (2026-12-21)
+
+**Reason:** CI repair, no template semantics changed. The `### 7a. Resume`
+paragraph rendered one bare `_wf-orchestrator-reference.md` pointer, which
+violates the #932 invariant enforced by
+`test_932_orchestrator_reference_resolves_through_rel_path` (every reference to
+the lazy-load reference must carry the `{{AGENT_META_REL_PATH}}` prefix so an
+embedded install resolves it). The template line now uses the placeholder, so
+`orchestrator.md` moves by exactly that one rendered line
+(`_wf-orchestrator-reference.md` -> `.agent-meta/agents/1-generic/_wf-orchestrator-reference.md`).
+No other golden, `_GOLDEN_ROLE_COUNT` (58) or normalization table entry changed.
+The fixture-tree digests and `_GOLDEN_CORPUS_SHA256` were re-pinned accordingly.

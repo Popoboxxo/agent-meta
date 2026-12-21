@@ -95,7 +95,9 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
   als **ERROR** berichtet, nicht als Erfolg zusammengefasst.
 - Der Resume-Pfad schreibt nichts außer über die vorgesehenen Writer (`--checkpoint`,
   `--update-plan-ledger`); der Resume-Kontext ändert nur den Wiedereinstieg, nie den Plan.
-  Turn-Mechanik: `agents/1-generic/orchestrator.md` §7a (keine Doppelpflege des Textes).
+  Die Turn-Mechanik (Feld `PLAN_RESUME`, Handback-Zustand) rendert
+  `agents/1-generic/orchestrator.md` §7a; normativ bleibt diese Rule — das Template ist die
+  Kurzfassung für den einzelnen Turn, keine zweite Semantik.
 
 ## Ownership und Barrieren
 

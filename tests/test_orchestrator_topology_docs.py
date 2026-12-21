@@ -1251,6 +1251,7 @@ from test_orchestrator_topology_effective_flags import (  # noqa: E402
     _provenance_pins,
     _split_frontmatter,
     _strip_ask_user_guide,
+    _strip_resume_section,
     render_orchestrator,
 )
 
@@ -1354,6 +1355,10 @@ def _without_unconditional_after_baseline(text: str) -> str:
     ):
         text = text.replace("\n\n" + line, "")
     text = _strip_delegation_first_deviations(text)
+    # #1004 part E: the §7a resume subsection is post-baseline template text
+    # (gated by the spec/plan workflow, orthogonal to topology), so it is
+    # stripped here too instead of re-pinning the frozen baseline replay.
+    text = _strip_resume_section(text)
     return _strip_ask_user_guide(text)
 
 
