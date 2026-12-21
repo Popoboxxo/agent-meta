@@ -1398,6 +1398,11 @@ providers:
     # (ADR 0019 / H7). An empty map is the honest state, like Continue/Copilot.
     model-tiers: {}
     model-aliases: {}
+    # No external catalog: the model IDs live in the Hermes profile config, so
+    # the registry declares the static-only state explicitly (like the other
+    # no-catalog providers) instead of relying on the resolved default.
+    catalog-sources: [static]
+    catalog-namespaces: []
     agent-transform:
       model: inject
       tools: skip

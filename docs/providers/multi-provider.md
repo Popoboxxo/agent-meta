@@ -73,6 +73,7 @@ Capability im Ziel-Harness übereinstimmen. Quelle ist ausschließlich
 | `Codex` | `deny` (primary) | `deny` (subagent) | `UNVERIFIED` |
 | `ZCode` | `deny` (primary) | `deny` (subagent) | `UNVERIFIED` |
 | `KimiCode` | `deny` (primary) | `deny` (subagent) | `UNVERIFIED` |
+| `Hermes` | `deny` (primary) | `deny` (subagent) | `UNVERIFIED` |
 
 **Fehlt der Primary-Mode-Key** (`primary-role` / `mode`): es wird keine neue Primary-Posture
 erfunden. Der bestehende Fail-safe in
