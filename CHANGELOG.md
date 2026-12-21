@@ -3,6 +3,20 @@
 ## [Unreleased]
 
 ### Added
+- **Plugin-lifecycle schema and project-overlay allowlist (#1523 P0a).** New stdlib module
+  `scripts/lib/plugin_lifecycle.py` defines the framework `lifecycle:` schema (mode/trust/scope/
+  adapter enums, install/init/update/verify/health blocks, `stack` components, allowed-key and type
+  checks) and the project-overlay contract: the unified `plugins:` block accepts only `enabled`,
+  `params`, `version`, `secrets-ref` and `description`; `.meta-config/plugin-catalog.yaml` and the
+  inline `plugin-catalog` block may never set `lifecycle`/`install`/`init`/`update`/`uninstall`
+  (`PLUGIN_OVERRIDE_FORBIDDEN`, never a silent merge), and `plugins-profile` is validated against
+  the known profile ids (`PLUGIN_PROFILE_UNKNOWN`; absent keeps today's behaviour — no implicit
+  activation, no silent default). `load_plugin_catalog()` validates every layer before merging;
+  the Admin UI rejects the same writes with HTTP 400 instead of persisting them for the next sync.
+  `config/project-config.schema.json` mirrors the allowlist, forbids the installer keys in project
+  overrides and adds the `plugins-profile` enum. New optional role `plugin-lifecycle-manager`
+  (`model: fast`, `workflow_tier: optional`, `name_only`) pins the tier decision; the provisioning
+  backend (`scripts/plugin_manager.py`), profile resolver and `plugins.resolved.yaml` stay P0b/P0d.
 - **Planner parallel plan contract (`SPEC-planner-parallel-plan-contract`, #1004 A–F).** The
   implementation plan becomes a mechanically checked contract. `planner` 1.9.0 and
   `rules/1-generic/writing-plans.md` carry the ten mandatory task fields (`Agent`, `Files`,

@@ -2,8 +2,8 @@
 
 Spec ``docs/specs/2026-12-13-domain-subfolders-820-spec.md``:
 - AC-1: on this repository the delegated discovery is **set-equal** to the
-  historic flat glob (98 flat templates, minus the ``provider-expert`` wrapper
-  and deprecated templates → 97 roles).
+  historic flat glob (99 flat templates, minus the ``provider-expert`` wrapper
+  and deprecated templates → 98 roles).
 - AC-2/AC-5: a domain role is discovered through the gate; on a duplicate stem
   the **flat** file wins, reproducibly.
 - AC-4: a domain role is rendered into ``<agents_dir>/<role>.md`` (flat output
@@ -100,7 +100,7 @@ def test_historic_flat_expression_is_the_parity_anchor():
         "the parity anchor assumes no deprecated flat template today; "
         "extend the expression before adding one"
     )
-    assert len(flat) == 97
+    assert len(flat) == 98
 
 
 def test_real_repo_gate_is_set_equal_to_the_historic_expression():
@@ -114,7 +114,7 @@ def test_real_repo_gate_is_set_equal_to_the_historic_expression():
     overrides, known_ext = collect_sources(_REPO_ROOT, [])
 
     assert set(overrides) == set(expected)
-    assert len(overrides) == 97
+    assert len(overrides) == 98
     assert known_ext == set()
     for role, path in expected.items():
         assert overrides[role] == path

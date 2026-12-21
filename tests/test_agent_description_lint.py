@@ -71,7 +71,7 @@ def test_issue_number_in_html_comment_is_ignored():
 
 
 def _templates():
-    # 101 files = 99 roles + _README.md + _wf-orchestrator-reference.md.
+    # 102 files = 99 roles + _README.md + _reference-agent.md + _wf-orchestrator-reference.md.
     # Only role templates carry a frontmatter description (rubric R1).
     return sorted(
         p for p in AGENTS_DIR.glob("*.md")

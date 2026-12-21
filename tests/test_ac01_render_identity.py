@@ -1861,6 +1861,22 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   (``_FIXTURE_TREES['ac01-baseline']``: ``2bfb9325..`` -> ``f703a821..``);
   ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
   NOT extended. Re-pin records intended output, not a test fix.
+- Issue #1523 P0a (new optional role ``plugin-lifecycle-manager``): the role is
+  rendered into every project, so the matrix gains one agent artifact per
+  provider (``Claude/.claude/agents/plugin-lifecycle-manager.md``, the Codex
+  ``.toml`` sibling, ``Continue/.continue/agents/…``, the Copilot
+  ``.agent.md``, ``Gemini/.gemini/agents/…``, ``KimiCode/.kimi-code/agents/…``,
+  ``Mammouth/.mammouth/agents/…``, ``Opencode/.opencode/agents/…`` and
+  ``ZCode/.zcode/agents/…``) and the roster/role-table rows move in the
+  orchestrator artifact of Continue/Copilot/Gemini/KimiCode, in
+  ``Copilot/.github/copilot-instructions.md``, in ``Gemini/AGENTS.md``, in every
+  ``.agent-meta-managed`` index that names the roster, and in every
+  ``generated-file-hashes.json``. Rebaselined with
+  ``scripts/rebaseline.py --steps ac01,standalone,sync,topology,digests``
+  (``--reason`` names this PR). **9 added, 0 removed**, the rest changed;
+  ``AC01_EXCEPTIONS`` is NOT extended (a new role is not an exception, it is
+  the new expected render). ``slimming-golden``/``compact-golden`` carry the
+  same roster rows and follow via their own steps where they are keyed.
 - W0b (Hermes provider target, #800, ADR 0016): the tenth registry provider joins
   the matrix, so its artifacts get baseline keys for the first time --
   **97 added of 1375 hashes; 0 changed/removed**. Every pre-existing
@@ -1873,6 +1889,21 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   tree in ``tests/test_opencode_v2_surface.py`` recomputed from the fixture bytes
   (``f703a821..`` -> ``97dc8d80..``); ``slimming-golden``/``compact-golden``
   unchanged.
+- #1670 re-merge of main ``b57b298d`` (#1671 W0b) into #1523 P0a: after the
+  conflict resolution the two branches intersect in the **Hermes** rows only --
+  the new role is rendered into the tenth provider as well. Measured with
+  ``scripts/rebaseline.py --steps ac01,standalone,topology,digests``
+  (``--expect-key "Hermes/*"``, because the shift comes from
+  ``config/role-defaults.yaml`` and derives no source stem): **1 added, 0
+  removed, 3 changed** of 1385 keys --
+  ``Hermes/.hermes/agents/plugin-lifecycle-manager.md`` (new),
+  ``Hermes/.hermes/agents/.agent-meta-managed`` and
+  ``Hermes/.hermes/agents/orchestrator.md`` (roster row / role table) plus
+  ``Hermes/.meta-config/generated-file-hashes.json``. Every non-Hermes key is
+  byte-identical, which is the AC-01 claim for the merge. ``AC01_EXCEPTIONS`` is
+  NOT extended. AC-T4 digest of the ``ac01-baseline`` tree re-derived from the
+  fixture bytes (``97dc8d80..`` -> ``8f22242f..``); ``slimming-golden`` and
+  ``compact-golden`` unchanged.
 
 - Issue #1004 part F CI repair (orchestrator §7a reference pointer): the wave
   added a bare ``_wf-orchestrator-reference.md`` pointer, which the #932

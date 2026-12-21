@@ -341,6 +341,20 @@ roles:
       target_roles:
       - agent-meta-manager
     short_desc: 'Proposes compact project-config variants (proposal only)'
+  plugin-lifecycle-manager:
+    model: fast
+    memory: ''
+    workflow_tier: optional
+    description: 'Provisioniert, initialisiert, versioniert und wartet aktivierte
+      Plugins über den vom Sync erzeugten Soll-Zustand (Issue #1523).'
+    routing:
+      addressability: name_only
+      name_only_reason: Provisioning meta role; mutates the machine and therefore runs
+        only on an explicitly approved plan, invoked by name, never by routine task
+        keywords.
+      parallel: false
+      orchestrator_only: true
+    short_desc: 'Plugin lifecycle: status, plan, provision, update, doctor'
   tester:
     model: fast
     memory: ''

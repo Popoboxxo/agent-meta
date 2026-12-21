@@ -5715,6 +5715,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         # instead of only surfacing as a SyncError on the next sync.py run.
         if key in ("plugin-catalog", "project-plugin-catalog") and isinstance(body, dict):
             self._validate_permitted_injections_overrides(body.get("plugins", {}))
+        if key == "project-plugin-catalog" and isinstance(body, dict):
+            # Issue #1523 P0a: the project overlay may not carry the installer
+            # surface. Reject at write time (HTTP 400) instead of only failing
+            # the next sync — the Admin UI must not be able to write what the
+            # schema forbids.
+            self._validate_plugin_overlay_overrides(body.get("plugins", body))
         if key == "project":
             if isinstance(body, dict):
                 # D14: a caller may explicitly accept a lossy full-dump
@@ -7356,6 +7362,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         """
         self._assert_project_update_writable(body, existing)
         if isinstance(body, dict):
+            # Issue #1523 P0a: a full-document save must not persist a plugin
+            # activation/profile the loader would reject on the next sync.
+            self._validate_plugin_overlay_guards(body)
             # REV-R4: the project provider-options surface channel is
             # validated server-side before any disk write.
             self._validate_project_provider_options(body.get("provider-options"))
@@ -7418,6 +7427,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             data = self._guard_release_checklist_write(section, data)
             self._guard_commit_write({section: data})
             self._guard_routing_overrides_write(section, data, existing)
+            # Issue #1523 P0a: plugin activation/profile writes from the
+            # partial-section route get the same loader contract.
+            self._guard_plugin_overlay_write(section, data)
             # Issue #1186 (T18): validate the artifact-location matrix before
             # the disk write so a bad payload is rejected with HTTP 400
             # (ValueError) and leaves project.yaml byte-identical (AC-06).
@@ -7430,6 +7442,30 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             result = self.__class__.config_manager.write(
                 "project", existing, allow_lossy=allow_lossy)
         return self._send_json(result)
+
+    def _guard_plugin_overlay_write(self, section: str, data: Any) -> None:
+        """Reject an invalid ``plugins``/``plugins-profile`` section (HTTP 400)."""
+        if section not in ("plugins", "plugins-profile", "plugin-catalog"):
+            return
+        root = self.__class__.root
+        _ensure_scripts_on_path(root)
+        from lib.io import SyncError  # type: ignore[import]
+        from lib.plugin_lifecycle import (  # type: ignore[import]
+            validate_activation_overlay,
+            validate_catalog_overrides,
+            validate_plugins_profile,
+        )
+
+        try:
+            if section == "plugins":
+                validate_activation_overlay({section: data})
+            elif section == "plugins-profile":
+                validate_plugins_profile({section: data})
+            elif isinstance(data, dict):
+                validate_catalog_overrides(
+                    data.get("plugins", data), source="project.yaml: plugin-catalog")
+        except SyncError as exc:
+            raise ValueError(str(exc)) from exc
 
     def _guard_commit_write(self, cfg: Any) -> None:
         """Reject an invalid ``commit`` block (HTTP 400) before any disk write."""
@@ -7954,6 +7990,52 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         if section not in ("test-environments", "environments"):
             return
         self._guard_test_environments_config({**existing, section: data})
+
+    def _validate_plugin_overlay_overrides(self, overrides: dict) -> None:
+        """Reject a project plugin-catalog write that carries installer fields.
+
+        Issue #1523 P0a: ``lifecycle``/``install``/``init``/``update``/
+        ``uninstall`` are framework-only. Without this guard the Admin UI could
+        persist exactly the override the loader rejects, turning the next sync
+        into a hard failure (and, once provisioning exists, a code-execution
+        surface).
+        """
+        root = self.__class__.root
+        _ensure_scripts_on_path(root)
+        from lib.io import SyncError  # type: ignore[import]
+        from lib.plugin_lifecycle import validate_catalog_overrides  # type: ignore[import]
+
+        try:
+            validate_catalog_overrides(overrides, source="project-plugin-catalog")
+        except SyncError as exc:
+            raise ValueError(str(exc)) from exc
+
+    def _validate_plugin_overlay_guards(self, body: dict) -> None:
+        """Reject a project.yaml write with an invalid plugin profile/overlay.
+
+        Same rules as :func:`lib.plugin_lifecycle` on the sync path — one
+        source of truth, so the Admin UI cannot write what the loader rejects.
+        """
+        root = self.__class__.root
+        _ensure_scripts_on_path(root)
+        from lib.io import SyncError  # type: ignore[import]
+        from lib.plugin_lifecycle import (  # type: ignore[import]
+            validate_activation_overlay,
+            validate_catalog_overrides,
+            validate_plugins_profile,
+        )
+
+        inline = body.get("plugin-catalog")
+        try:
+            validate_plugins_profile(body)
+            validate_activation_overlay(body)
+            if isinstance(inline, dict):
+                validate_catalog_overrides(
+                    inline.get("plugins", inline),
+                    source="project.yaml: plugin-catalog",
+                )
+        except SyncError as exc:
+            raise ValueError(str(exc)) from exc
 
     def _validate_permitted_injections_overrides(self, overrides: dict) -> None:
         """Reject a plugin-override write whose ``permitted-injections`` would

@@ -1188,6 +1188,9 @@ _SCHEMA_BASELINE_COMMIT = "a41745e"
 # documented defaults, deliberately not materialized by --fill-defaults) is
 # likewise its own config wave. #1349 (project-owned rules: declarative
 # text/source/path entries) is a standalone rules config wave, not topology.
+# #1523 (plugin lifecycle: the `plugins-profile` selector and the framework-only
+# `lifecycle:` installer surface) is a standalone plugin config wave, not the
+# topology gate.
 # Entry format: prefix + issue number + one sentence on why the section is a
 # standalone config wave; mirrored in the golden-doc comment. See tests/README.md.
 # #783: the configurable merge policy (`git.merge-policy`,
@@ -1226,6 +1229,10 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "subagent-skills-overrides",
     "omit-claude-md-overrides",
     "progress.display",  # #1357: progress display config wave (documented defaults, not materialized)
+    # #1523: the plugin lifecycle config wave (`plugins-profile` profile selector
+    # plus the framework-only `lifecycle:` installer surface) is a standalone
+    # plugin config wave, not the topology gate.
+    "plugins-profile",
     "rules",  # #1349: project-owned rules config wave (declarative rule sources)
     # Provider-isolation analysis exceptions: a standalone provider-isolation
     # config wave (role -> readable foreign dirs), not the topology gate.
@@ -1470,8 +1477,8 @@ def _ac26_unexpected_paths(current_paths: set[str], frozen_paths: set[str]) -> s
     family, Gemini surface profile #1411, Gemini validate allow-list #1418,
     containment scratchpad/extra roots #1415, MCP role tool overrides #1264,
     project roles #958, subagent controls #1531, progress display #1357, merge
-    policy #783, family content channel #877), not the topology gate, so they
-    are exempt. Everything else
+    policy #783, plugin lifecycle #1523, family content channel #877), not the
+    topology gate, so they are exempt. Everything else
     that is newly added is AC-26 drift.
     """
     return {
@@ -1490,7 +1497,8 @@ def test_schema_has_no_new_properties():
     ``se_output.*`` (#1186), ``auto_commit.*`` (#1181),
     ``issue-conventions.*`` (#1188), ``fleet.*`` (#682), ``auth.*`` (#1518)
     and ``family.*`` (#877) sections belong to
-    separate config waves and are explicitly allowed.
+    separate config waves and are explicitly allowed. ``plugins-profile``
+    (#1523) is the standalone plugin lifecycle config wave.
     """
     import json
 
