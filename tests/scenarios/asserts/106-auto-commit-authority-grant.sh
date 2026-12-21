@@ -9,8 +9,10 @@
 # Six assertion groups, pinned against REAL generated output:
 #   (a) .claude/agents/documenter.md frontmatter gains `- Bash` and the body
 #       carries the grant line naming a full `Bash` grant, not a git-only one.
-#   (b) .claude/agents/planner.md (notify, not granted) keeps NO Bash and NO
-#       #1181 text — non-granted roles are byte-stable.
+#   (b) .claude/agents/orchestrator.md (notify, not granted) keeps NO Bash and NO
+#       #1181 text — non-granted roles are byte-stable. (Was `planner` before
+#       #1004 part F; the planner now carries an own read-only Bash allowlist,
+#       so the negative example moved to a bash-free role.)
 #   (c) .opencode/agents/documenter.md (hookless provider) keeps `bash: deny`
 #       and sync.log carries the has_hooks=false grant WARN.
 #   (d) .meta-config/auto-commit-allowlist.json has version 2 and
@@ -47,7 +49,7 @@ has_bash_tool() {
 
 # --- preconditions ----------------------------------------------------------
 [ -f ".claude/agents/documenter.md" ] || fail "missing .claude/agents/documenter.md"
-[ -f ".claude/agents/planner.md" ] || fail "missing .claude/agents/planner.md"
+[ -f ".claude/agents/orchestrator.md" ] || fail "missing .claude/agents/orchestrator.md"
 [ -f ".opencode/agents/documenter.md" ] || fail "missing .opencode/agents/documenter.md"
 [ -f ".scenario-logs/sync.log" ] || fail "missing .scenario-logs/sync.log"
 ALLOWLIST=".meta-config/auto-commit-allowlist.json"
@@ -59,12 +61,12 @@ has_bash_tool ".claude/agents/documenter.md" \
 grep -qF "$GRANT_SUBSTR" ".claude/agents/documenter.md" \
     || fail ".claude/agents/documenter.md body missing grant line '$GRANT_SUBSTR'"
 
-# --- (b) Claude planner: no Bash, no #1181 ----------------------------------
-if has_bash_tool ".claude/agents/planner.md"; then
-    fail ".claude/agents/planner.md must NOT gain '- Bash' (role not granted)"
+# --- (b) Claude orchestrator: no Bash, no #1181 ------------------------------
+if has_bash_tool ".claude/agents/orchestrator.md"; then
+    fail ".claude/agents/orchestrator.md must NOT gain '- Bash' (role not granted)"
 fi
-if grep -qF '#1181' ".claude/agents/planner.md"; then
-    fail ".claude/agents/planner.md must NOT contain '#1181' (no grant line for non-granted role)"
+if grep -qF '#1181' ".claude/agents/orchestrator.md"; then
+    fail ".claude/agents/orchestrator.md must NOT contain '#1181' (no grant line for non-granted role)"
 fi
 
 # --- (c) Opencode documenter: bash: deny + hookless WARN --------------------

@@ -33,6 +33,19 @@
 
 Nach 2 Fehlern für selben Intent → User um Klärung bitten.
 
+## Handback und Resume (Teil E, #1004)
+
+| Welle | Handback-Zustand | Resume-Einstieg | Was der Orchestrator **nicht** entscheidet |
+|-------|------------------|-----------------|--------------------------------------------|
+| Reports offen | `waiting` (nicht terminal), Feld `PLAN_RESUME` | — (Turn endet) | ob die Welle weiterläuft |
+| Alle Reports terminal, Ledger offen | kein `final` (`final-with-open-ledger` = ERROR) | `python3 scripts/sync.py --rehydrate` → `next_task_ref` | welcher Task als nächstes läuft |
+| Alle Reports terminal, Ledger geschlossen | `final` | — | — (Abschlussbericht) |
+| `next_task_ref` nicht eindeutig | — | kein Resume, Meldung an `main_chat` | ob ersatzweise fortgesetzt wird (fail-closed) |
+
+Der Orchestrator entscheidet **nie** über Umsortierung, Überspringen oder einen neuen
+Plan-Einstieg; die Semantik steht in `rules/1-generic/plan-ledger.md`
+(„Resume-Vorrang"), die Mechanik im Template (`orchestrator.md` §7a).
+
 ## Summarization-as-a-Contract
 
 **Rationale (issue #267):** Each worker returns ONLY its compact summary — the

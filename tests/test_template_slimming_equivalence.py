@@ -555,6 +555,22 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   normalization table are unchanged. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4
   digest were rebaselined with the same reason (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
+* #1004 part F (planner read-only Bash allowlist, ``planner.md 1.8.0 ->
+  1.9.0``; orchestrator wave resume, ``orchestrator.md 8.20.0 -> 8.21.0``):
+  two goldens changed. ``planner.md`` gains ``- Bash`` in the tool list, the
+  rendered ``## Bash allowlist (exact argv forms)`` section (15 exact argv
+  forms, the rules block, the read-only-by-contract sentence and the
+  Convention-boundary classification), the ``**Bash**`` bullet in the
+  ``<tools>`` block and the allowlist precedence bullet in the constraints.
+  ``orchestrator.md`` gains ``### 7a. Resume nach einer Welle`` (gated on
+  ``SPEC_PLAN_WORKFLOW_ENABLED``, so a matrix render without the spec/plan
+  workflow only moves by the pins) and the ``PLAN_RESUME`` field of the output
+  contract. The frozen meta token, the ``model:`` pins and the two declared B2b
+  normalization regions are untouched, so the B2b attribution still runs for the
+  planner. The other 56 goldens, ``_GOLDEN_ROLE_COUNT`` (58) and the
+  normalization table are unchanged; ``_FIXTURE_TREES`` (ac01-baseline,
+  slimming-golden, compact-golden) and the context-budget pins were re-pinned
+  in the same step.
 
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).

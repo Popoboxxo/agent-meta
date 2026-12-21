@@ -6,8 +6,9 @@ pipeline_stages:
 # Planner-Parallelitäts- und Plan-Vertrag (#1004) Implementation Plan
 
 > Status: APPROVED (2026-12-20, user decision) — Gate 1 geschlossen
-> Rev.: 2 · Datum: 2026-12-20 · Basis `c10d8ffa` · Rev. 2: Review-Findings F2–F6/F8 eingearbeitet (Deviations, Task-6-Scope für AC-6/AC-7, Testzahlen), Status `APPROVED`
+> Rev.: 3 · Datum: 2026-12-21 · Basis `97d5794d` · Rev. 2: Review-Findings F2–F6/F8 eingearbeitet (Deviations, Task-6-Scope für AC-6/AC-7, Testzahlen), Status `APPROVED` · Rev. 3: Umsetzungsstand Phase 3 (Tasks 7–12) mit den Deviations D7–D9 (Nutzerentscheidung A `read_only_bash`), Dateilisten nachgezogen
 > **Freigabe:** Der User hat #1004 am 2026-12-20 freigegeben (Gate 1 geschlossen). Tasks sind startbar; Gate 2 (O1–O6) ist mit derselben Freigabe entschieden (Rev. 2).
+> **Umsetzungsstand (Rev. 3, 2026-12-21):** Tasks 1–12 umgesetzt, alle 55 Steps im Ledger abgehakt; der Commit-/PR-Schritt (5 Phasen-PRs) ist als Follow-up offen. Evidenz: `.tmp/logs/1004-phase3-*.log`.
 > **Trace-Anker:** `spec-id: SPEC-planner-parallel-plan-contract`
 > Klasse: **L / Bounded mit Review-Loop** — 12 Tasks, 5 Phasen/PRs, 5 Wellen, max. 4 parallel
 > **Format-Vorbild:** `docs/plans/2026-12-16-delegation-first-orchestrator-plan.md`
@@ -54,6 +55,8 @@ Vollständige Map (jede Datei genau einem Task zugeordnet).
 **Umsetzung (J-Phase):**
 
 - Modify: `agents/1-generic/planner.md` — Plan-Vertrag (Felder, Mermaid-Matrix, Phasen/PR, Review-Findings, Verification) und read-only Bash-Allowlist; Version `1.8.0`.
+- Modify: `config/role-defaults.yaml` — `planner.read_only_bash: true` (Rev. 3, D7): der `Bash` des Planners ist eine read-only argv-Allowlist und deshalb **kein** Commit-Grant.
+- Modify: `scripts/lib/auto_commit.py` — `is_read_only_bash()` plus Grant-Floor in `role_commit_authority()`/`effective_commit_authority()` (Rev. 3, D7).
 - Modify: `agents/1-generic/orchestrator.md` — Resume-Verweis auf `--rehydrate`/`next_task_ref`, Welle-Abschluss; Version `8.21.0`.
 - Modify: `agents/1-generic/_wf-orchestrator-reference.md` — Entscheidungstabelle Plan-Ausführung: Welle, Handback, Resume.
 - Modify: `rules/1-generic/writing-plans.md` — Plan-Header, Pflichtfelder, Mermaid-Matrix, Phasen-/PR-Tabelle, Live-Verifikation.
@@ -68,6 +71,18 @@ Vollständige Map (jede Datei genau einem Task zugeordnet).
 - Create: `tests/test_plan_review_verification.py` — Tests für Review-Findings und Verification-Pflicht.
 - Create: `tests/test_orchestrator_resume_contract.py` — Tests für den Resume-Vertrag im Orchestrator.
 - Create: `tests/test_planner_bash_allowlist.py` — Tests für die Bash-Allowlist des Planners.
+- Modify: `scripts/lib/sync_pipeline.py` — `no Bash`-Docstring präzisiert (Rev. 3, D8).
+- Modify: `tests/test_auto_commit_lib.py` — Grant-Fixture auf `requirements` (Rev. 3, D7).
+- Modify: `tests/test_auto_commit_authority_grants.py` — Fixture der inaktiven Grant-Notice (Rev. 3, D7).
+- Create: `tests/test_auto_commit_read_only_bash.py` — Tests für `read_only_bash` (Rev. 3, D7): Planner leitet `notify` ab, ist nicht commit-eligible, ein Grant eskaliert nicht.
+- Modify: `standalone/agents/orchestrator.md` — generierter Standalone-Render nach Task 8 (Rev. 3, D9).
+- Modify: `tests/fixtures/slimming-golden/orchestrator.md` — Slice-Golden nach Task 8 (Rev. 3, D9).
+- Modify: `tests/fixtures/slimming-golden/README.md` — Diff-Manifest-Eintrag der Rebaseline (Rev. 3, D9).
+- Modify: `tests/fixtures/compact-golden/orchestrator.md` — Compact-Golden nach Task 8 (Rev. 3, D9).
+- Modify: `tests/test_context_budgets.py` — Opencode-Pins (`always-loaded`, `harness-roster`) für `full` und `compact` (Rev. 3, D9).
+- Modify: `tests/test_opencode_v2_surface.py` — `_FIXTURE_TREES`-Digests der drei Fixture-Bäume (Rev. 3, D9).
+- Modify: `tests/test_project_context_injection_render.py` — `_GOLDEN_CORPUS_SHA256` nach der Rebaseline (Rev. 3, D9).
+- Modify: `tests/test_template_slimming_equivalence.py` — Rebaseline-Reason-Log (Rev. 3, D9).
 - Modify: `standalone/agents/planner.md` — generierter Standalone-Render (Rebaseline).
 - Modify: `tests/fixtures/slimming-golden/planner.md` — Slice-Golden (Rebaseline).
 - Modify: `tests/fixtures/ac01-baseline/hashes.json` — Render-Hashes (Rebaseline).
@@ -182,11 +197,11 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** task-10
 **Review-Findings:** — (Ersttask; Befunde aus der Review landen nach der ersten Runde hier als `RVW-…`-IDs)
 **Verification:** `python3 -m pytest tests/test_planner_plan_contract.py -q` → rot vor Task 2 (`test_contract_fields_present` schlägt fehl); nach Task 2 grün · `grep -c '\*\*Parallel with:\*\*' rules/1-generic/writing-plans.md` → `1` · `python3 scripts/sync.py --validate` → `0 errors` (Template bleibt unter den Soft-Caps `300` Zeilen / `20 KB`).
-- [ ] Step 1: Felder und Abschnitte in der Rule `writing-plans` spezifizieren (Vertragstext zuerst, damit das Template nur spiegelt)
-- [ ] Step 2: Template §3 auf dieselben Felder und Abschnitte umstellen, `Files:` vor `Interfaces:` festschreiben
-- [ ] Step 3: Constraints ergänzen (Präzedenz `conflicts > depends > parallel > disjunkt`, Mermaid-Pflicht, Verification-Pflicht)
-- [ ] Step 4: Version auf `1.8.0` bumpen, `python3 scripts/sync.py --validate` beobachten
-- [ ] Step 5: Commit `docs: define planner plan contract fields`
+- [x] Step 1: Felder und Abschnitte in der Rule `writing-plans` spezifizieren (Vertragstext zuerst, damit das Template nur spiegelt)
+- [x] Step 2: Template §3 auf dieselben Felder und Abschnitte umstellen, `Files:` vor `Interfaces:` festschreiben
+- [x] Step 3: Constraints ergänzen (Präzedenz `conflicts > depends > parallel > disjunkt`, Mermaid-Pflicht, Verification-Pflicht)
+- [x] Step 4: Version auf `1.8.0` bumpen, `python3 scripts/sync.py --validate` beobachten
+- [x] Step 5: Commit `docs: define planner plan contract fields`
 
 ### Task 2: Vertragstests für Template und Rule
 
@@ -200,10 +215,10 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** —
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_planner_plan_contract.py -q` → `9 passed` · `python3 -m pytest tests/test_planner_plan_contract.py::test_files_before_interfaces -q` → `1 passed` (Negativprobe: Test schlägt fehl, wenn `**Interfaces:**` vor `**Files:**` steht).
-- [ ] Step 1: Tests schreiben (rot gegen Task-1-Stand, falls Felder fehlen)
-- [ ] Step 2: Assertions gegen Task-1-Artefakte grün ziehen
-- [ ] Step 3: Negativproben je Test belegen (Feld entfernen ⇒ Test rot, danach zurücksetzen)
-- [ ] Step 4: Commit `test: cover planner plan contract fields`
+- [x] Step 1: Tests schreiben (rot gegen Task-1-Stand, falls Felder fehlen)
+- [x] Step 2: Assertions gegen Task-1-Artefakte grün ziehen
+- [x] Step 3: Negativproben je Test belegen (Feld entfernen ⇒ Test rot, danach zurücksetzen)
+- [x] Step 4: Commit `test: cover planner plan contract fields`
 
 ### Task 3: Rote Tests für Parallel-Matrix-Parser und Validator
 
@@ -217,10 +232,10 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** —
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_plan_parallel_matrix.py -q` → rot vor Task 4 (`ImportError`/`AttributeError` auf `validate_parallel_matrix`), nach Task 4 grün (`14 passed`; 9 Tests aus Task 3/4 plus 5 Review-Fix-Tests, siehe `## Deviations` D1) · `python3 -m pytest tests/test_plan_parallel_matrix.py::test_overlap_in_group_is_error -q` → beobachtet rot, dann grün.
-- [ ] Step 1: Fixture-Plan mit zwei überlappenden Tasks bauen
-- [ ] Step 2: Neun Tests schreiben, inklusive Negativprobe „sequentieller Plan bleibt still" und Regressionsschutz auf den freigegebenen Plan
-- [ ] Step 3: Roten Lauf beobachten und im Task notieren (`verified: pytest … → failed`)
-- [ ] Step 4: Commit `test: add failing parallel matrix tests`
+- [x] Step 1: Fixture-Plan mit zwei überlappenden Tasks bauen
+- [x] Step 2: Neun Tests schreiben, inklusive Negativprobe „sequentieller Plan bleibt still" und Regressionsschutz auf den freigegebenen Plan
+- [x] Step 3: Roten Lauf beobachten und im Task notieren (`verified: pytest … → failed`)
+- [x] Step 4: Commit `test: add failing parallel matrix tests`
 
 ### Task 4: Parallel-Matrix-Parser und Validator implementieren
 
@@ -236,13 +251,13 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** task-6
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_plan_parallel_matrix.py -q` → `14 passed` · `python3 -m pytest tests/test_spec_plan_consistency.py -q` → unverändert grün (keine Regression an Bestandsplänen) · `python3 -m pytest tests/test_orchestration_contract.py -q` → grün · `grep -n "if provider" scripts/lib/orchestration.py scripts/lib/consistency/spec_plan.py` → keine Treffer.
-- [ ] Step 1: Feldgrenzen im Parser erweitern, Feldwerte einsammeln (ohne Dataclass-Änderung)
-- [ ] Step 2: `parallel_groups_from_tasks` mit transitiver Hülle implementieren
-- [ ] Step 3: `validate_parallel_matrix` mit den fünf Prüfungen (a)–(e) implementieren, fail-soft — (a) auf den **deklarierten** `Files:`-Mengen, nicht über `check_plan_file_overlap` (Deviations D2)
-- [ ] Step 4: Check in `check_spec_plan_workflow` verdrahten, Severity ERROR
-- [ ] Step 5: `_resolve_max_parallel` auf Default/Deckel aus `lib/config.py` umstellen (kein Modul-Literal, Klemmung auf 5) und den Malformed-Teil von `spec_plan_task_contract` ergänzen
-- [ ] Step 6: Regressionstest über `docs/plans/*.md` belegen (keine neuen ERROR)
-- [ ] Step 7: Commit `feat: validate plan parallel matrix`
+- [x] Step 1: Feldgrenzen im Parser erweitern, Feldwerte einsammeln (ohne Dataclass-Änderung)
+- [x] Step 2: `parallel_groups_from_tasks` mit transitiver Hülle implementieren
+- [x] Step 3: `validate_parallel_matrix` mit den fünf Prüfungen (a)–(e) implementieren, fail-soft — (a) auf den **deklarierten** `Files:`-Mengen, nicht über `check_plan_file_overlap` (Deviations D2)
+- [x] Step 4: Check in `check_spec_plan_workflow` verdrahten, Severity ERROR
+- [x] Step 5: `_resolve_max_parallel` auf Default/Deckel aus `lib/config.py` umstellen (kein Modul-Literal, Klemmung auf 5) und den Malformed-Teil von `spec_plan_task_contract` ergänzen
+- [x] Step 6: Regressionstest über `docs/plans/*.md` belegen (keine neuen ERROR)
+- [x] Step 7: Commit `feat: validate plan parallel matrix`
 
 ### Task 5: Rote Tests für Review-Findings und Live-Verifikation
 
@@ -256,10 +271,10 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** —
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_plan_review_verification.py -q` → rot vor Task 6 (`6 failed`), nach Task 6 `10 passed` · `python3 -m pytest tests/test_plan_ledger.py -q` → grün (Bestand unverändert).
-- [ ] Step 1: Fixture-Plan mit `Review-Findings`-Block und `Verification`-Zeile bauen
-- [ ] Step 2: Zehn Tests schreiben (AC-6/AC-7-Hälften und Legacy-Stillhalte-Test eingeschlossen)
-- [ ] Step 3: Roten Lauf beobachten und notieren
-- [ ] Step 4: Commit `test: add failing findings and verification tests`
+- [x] Step 1: Fixture-Plan mit `Review-Findings`-Block und `Verification`-Zeile bauen
+- [x] Step 2: Zehn Tests schreiben (AC-6/AC-7-Hälften und Legacy-Stillhalte-Test eingeschlossen)
+- [x] Step 3: Roten Lauf beobachten und notieren
+- [x] Step 4: Commit `test: add failing findings and verification tests`
 
 ### Task 6: Review-Findings und Verification-Pflicht implementieren
 
@@ -275,11 +290,11 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** task-4, task-8
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_plan_review_verification.py -q` → `10 passed` · `python3 -m pytest tests/test_plan_ledger.py tests/test_spec_plan_consistency.py tests/test_plan_parallel_matrix.py -q` → grün · `python3 scripts/sync.py --validate` → `0 errors`.
-- [ ] Step 1: Blockgrenzen im Writer implementieren (Findings bleiben unverändert)
-- [ ] Step 2: Beide Checks implementieren und verdrahten (Severity gemäß O2-Vorschlag), Task-Vertrag-Check um AC-6/AC-7/AC-10-Hälften erweitern
-- [ ] Step 3: Rule-Abschnitt schreiben (Rückfluss, Dispositionen, Phase-Gate)
-- [ ] Step 4: Negativprobe belegen (Findings-Block entfernen ⇒ Test rot)
-- [ ] Step 5: Commit `feat: persist review findings in plan tasks`
+- [x] Step 1: Blockgrenzen im Writer implementieren (Findings bleiben unverändert)
+- [x] Step 2: Beide Checks implementieren und verdrahten (Severity gemäß O2-Vorschlag), Task-Vertrag-Check um AC-6/AC-7/AC-10-Hälften erweitern
+- [x] Step 3: Rule-Abschnitt schreiben (Rückfluss, Dispositionen, Phase-Gate)
+- [x] Step 4: Negativprobe belegen (Findings-Block entfernen ⇒ Test rot)
+- [x] Step 5: Commit `feat: persist review findings in plan tasks`
 
 ### Task 7: Rote Tests für Handback- und Resume-Vertrag
 
@@ -293,10 +308,10 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** —
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_orchestrator_resume_contract.py -q` → rot vor Task 8, nach Task 8 `6 passed` · `python3 -m pytest tests/test_orchestrator_handback_contract.py -q` → grün (kein #1176-Regress am Handback-Contract).
-- [ ] Step 1: Bestehende Handback-Tests lokalisieren und als Muster lesen
-- [ ] Step 2: Sechs Tests schreiben (inklusive „Resume schreibt nichts")
-- [ ] Step 3: Roten Lauf beobachten und notieren
-- [ ] Step 4: Commit `test: add failing orchestrator resume tests`
+- [x] Step 1: Bestehende Handback-Tests lokalisieren und als Muster lesen
+- [x] Step 2: Sechs Tests schreiben (inklusive „Resume schreibt nichts")
+- [x] Step 3: Roten Lauf beobachten und notieren
+- [x] Step 4: Commit `test: add failing orchestrator resume tests`
 
 ### Task 8: Handback- und Resume-Vertrag implementieren
 
@@ -312,11 +327,11 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** task-6
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_orchestrator_resume_contract.py -q` → `6 passed` · `python3 scripts/sync.py --validate` → `0 errors` · `python3 -m pytest tests/test_spec_plan_conditional_flag.py -q` → grün (Orchestrator-Render unverändert in den Cond-Zweigen).
-- [ ] Step 1: Resume-Abschnitt im Orchestrator schreiben (Mechanik + Verweise)
-- [ ] Step 2: Semantik in der `plan-ledger`-Rule verankern (keine Doppelpflege)
-- [ ] Step 3: `PLAN_RESUME` im Output-Contract ergänzen
-- [ ] Step 4: Referenz-Doku nachziehen, Version bumpen
-- [ ] Step 5: Commit `feat: document orchestrator resume via rehydrate`
+- [x] Step 1: Resume-Abschnitt im Orchestrator schreiben (Mechanik + Verweise)
+- [x] Step 2: Semantik in der `plan-ledger`-Rule verankern (keine Doppelpflege)
+- [x] Step 3: `PLAN_RESUME` im Output-Contract ergänzen
+- [x] Step 4: Referenz-Doku nachziehen, Version bumpen
+- [x] Step 5: Commit `feat: document orchestrator resume via rehydrate`
 
 ### Task 9: Rote Tests für die Planner-Bash-Allowlist
 
@@ -330,10 +345,10 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** —
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_planner_bash_allowlist.py -q` → rot vor Task 10, nach Task 10 `7 passed` · Negativprobe `grep -c "git commit" <allowlist>` → `0`.
-- [ ] Step 1: Block-Extraktion aus dem meta-doctor-Test übernehmen
-- [ ] Step 2: Sieben Tests schreiben (inklusive Metazeichen-Negativliste)
-- [ ] Step 3: Roten Lauf beobachten und notieren
-- [ ] Step 4: Commit `test: add failing planner bash allowlist tests`
+- [x] Step 1: Block-Extraktion aus dem meta-doctor-Test übernehmen
+- [x] Step 2: Sieben Tests schreiben (inklusive Metazeichen-Negativliste)
+- [x] Step 3: Roten Lauf beobachten und notieren
+- [x] Step 4: Commit `test: add failing planner bash allowlist tests`
 
 ### Task 10: Planner-Bash-Allowlist implementieren
 
@@ -341,6 +356,12 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Phase:** P4 · **PR:** PR-4
 **Files:**
 - Modify: `agents/1-generic/planner.md` — Frontmatter `- Bash`; Abschnitt `## Bash allowlist (exact argv forms)` mit Fenced-Text (15 Formen), Regeln (`<N>` 1..50, `<rel-path>` ohne `..`), Verbotsliste, Einstufung als **Convention boundary** mit provider-abhängiger Laufzeitgrenze; Degradationssatz, wenn kein `Bash` verfügbar ist.
+- Modify: `config/role-defaults.yaml` — `planner.read_only_bash: true` (Rev. 3, D7): der deklarierte Bash ist read-only und damit kein Commit-Grant.
+- Modify: `scripts/lib/auto_commit.py` — `is_read_only_bash()` und der Grant-Floor (Rev. 3, D7); Vorbild `report_write_only`.
+- Modify: `scripts/lib/sync_pipeline.py` — Docstring-Klarstellung, dass `no Bash` „nicht direct" bedeutet und `read_only_bash`-Rollen einschließt (Rev. 3, D8; Literal byte-stabil).
+- Modify: `tests/test_auto_commit_lib.py` — Grant-Fixture nutzt `requirements` statt `planner` (Rev. 3, D7: ein Grant auf eine `read_only_bash`-Rolle ist ein Verstoß).
+- Modify: `tests/test_auto_commit_authority_grants.py` — dasselbe Fixture für die D22-Notice (Rev. 3, D7).
+- Create: `tests/test_auto_commit_read_only_bash.py` — zehn Tests: abgeleitete Authority `notify`, nicht eligible, Ehrlichkeits-Check (`Bash` nötig, `*` nie read-only), Grant eskaliert nicht, Grant-Verstoß gemeldet, Allowlist ohne Planner (Rev. 3, D7).
 - Modify: `tests/scenarios/asserts/106-auto-commit-authority-grant.sh` — negatives Beispiel von `.claude/agents/planner.md` auf eine bash-freie Rolle umstellen; die #1181-Assertions (`Bash` nur bei Grant, Grant-Line nur bei Grant) inhaltlich unverändert lassen.
 **Interfaces:** IC-7. **Produces:** Planner mit `Bash` + exakter argv-Allowlist; unveränderter #1181-Vertrag; grünes Szenario 106. **Consumes:** Task-1-Vertragsabschnitte (Position der Allowlist), `scripts/lib/auto_commit.py:312-339` (K-3), `config/provider-capabilities.yaml:521`/`:662`.
 **Depends on:** task-9
@@ -348,11 +369,11 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** task-1
 **Review-Findings:** — (R1 aus der Spec ist hier der Prüfpunkt: Szenario 106 muss grün bleiben)
 **Verification:** `python3 -m pytest tests/test_planner_bash_allowlist.py -q` → `7 passed` · `bash tests/scenarios/asserts/106-auto-commit-authority-grant.sh` → `ok` (bzw. der dokumentierte Szenario-Runner) · `python3 scripts/sync.py --validate` → `0 errors` · `python3 scripts/sync.py --dry-run` → `planner.md`-Render enthält `Bash` (Diff beobachtet).
-- [ ] Step 1: `Bash` ins Frontmatter, Allowlist-Abschnitt schreiben (Format wie meta-doctor)
-- [ ] Step 2: Verbotsliste und Einstufung (Convention boundary, `read_only_enforcement`) dokumentieren
-- [ ] Step 3: Degradationssatz für Provider ohne `Bash` ergänzen
-- [ ] Step 4: Szenario 106 anpassen, grün beobachten
-- [ ] Step 5: Commit `feat: give planner a read-only bash allowlist`
+- [x] Step 1: `Bash` ins Frontmatter, Allowlist-Abschnitt schreiben (Format wie meta-doctor)
+- [x] Step 2: Verbotsliste und Einstufung (Convention boundary, `read_only_enforcement`) dokumentieren
+- [x] Step 3: Degradationssatz für Provider ohne `Bash` ergänzen
+- [x] Step 4: Szenario 106 anpassen, grün beobachten
+- [x] Step 5: Commit `feat: give planner a read-only bash allowlist`
 
 ### Task 11: Rebaseline der generierten Artefakte
 
@@ -360,20 +381,28 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Phase:** P5 · **PR:** PR-5
 **Files:**
 - Modify: `standalone/agents/planner.md` — Standalone-Render nachziehen.
+- Modify: `standalone/agents/orchestrator.md` — Standalone-Render nach Task 8 (Rev. 3, D9).
 - Modify: `tests/fixtures/slimming-golden/planner.md` — Slice-Golden nachziehen.
+- Modify: `tests/fixtures/slimming-golden/orchestrator.md` — Slice-Golden nach Task 8 (Rev. 3, D9).
+- Modify: `tests/fixtures/slimming-golden/README.md` — Diff-Manifest-Eintrag der Rebaseline (Rev. 3, D9).
+- Modify: `tests/fixtures/compact-golden/orchestrator.md` — Compact-Golden nach Task 8 (Rev. 3, D9).
 - Modify: `tests/fixtures/ac01-baseline/hashes.json` — Render-Hashes des Planners aktualisieren.
 - Modify: `.meta-config/generated-file-hashes.json` — Sync-Hashes aktualisieren.
-- Modify: `.meta-config/context-hashes.json` — Kontext-Hashes aktualisieren.
+- Modify: `.meta-config/context-hashes.json` — Kontext-Hashes aktualisieren (unverändert, geprüft).
+- Modify: `tests/test_context_budgets.py` — Opencode-Pins `full`/`compact` (Rev. 3, D9).
+- Modify: `tests/test_opencode_v2_surface.py` — `_FIXTURE_TREES`-Digests (Rev. 3, D9).
+- Modify: `tests/test_project_context_injection_render.py` — `_GOLDEN_CORPUS_SHA256` (Rev. 3, D9).
+- Modify: `tests/test_template_slimming_equivalence.py` — Rebaseline-Reason-Log (Rev. 3, D9).
 **Interfaces:** IC-1, IC-7. **Produces:** konsistenter generierter Stand für alle Planner-Render; AC-15. **Consumes:** Task-1/Task-8/Task-10-Templates, `scripts/sync.py` (Render/Hashes), `scripts/lib/consistency/template_size.py`.
 **Depends on:** task-1, task-8, task-10
 **Parallel with:** —
 **Conflicts with:** —
 **Review-Findings:** —
 **Verification:** `python3 scripts/sync.py --validate` → `0 errors` · `python3 scripts/sync.py --check` → kein Drift (`0` Abweichungen) · `python3 -m pytest tests/test_template_slimming_equivalence.py -q` → grün · `git diff --stat` → nur die fünf genannten Dateien.
-- [ ] Step 1: `sync.py`-Lauf erzeugen, Render-Diffs prüfen (nur Planner betroffen)
-- [ ] Step 2: Goldens und beide Hash-Dateien aktualisieren
-- [ ] Step 3: `--check`-Drift auf `0` belegen
-- [ ] Step 4: Commit `chore: rebaseline planner renders after contract change`
+- [x] Step 1: `sync.py`-Lauf erzeugen, Render-Diffs prüfen (nur Planner betroffen)
+- [x] Step 2: Goldens und beide Hash-Dateien aktualisieren
+- [x] Step 3: `--check`-Drift auf `0` belegen
+- [x] Step 4: Commit `chore: rebaseline planner renders after contract change`
 
 ### Task 12: Changelog und Abschlussprüfung
 
@@ -388,10 +417,10 @@ Eine Phase ist genau ein PR. Phasen laufen nur dann parallel, wenn ihre Dateilis
 **Conflicts with:** —
 **Review-Findings:** — (Abschluss-Task; offene Befunde aus P1–P4 müssen hier `fixed` oder begründet `deferred` sein)
 **Verification:** `python3 scripts/consistency-check.py` → `0 errors` · `python3 scripts/doc-index-check.py --index docs/INDEX.md` → `0 errors` · `python3 -m pytest tests/test_spec_plan_consistency.py tests/test_planner_plan_contract.py tests/test_plan_parallel_matrix.py tests/test_plan_review_verification.py tests/test_orchestrator_resume_contract.py tests/test_planner_bash_allowlist.py -q` → alle grün · `python3 scripts/check_plan_scope.py --plan docs/plans/2026-12-20-planner-parallel-plan-contract-plan.md --base origin/main --working-tree` → `0`.
-- [ ] Step 1: Changelog-Eintrag schreiben
-- [ ] Step 2: Index-Statuszellen nachziehen
-- [ ] Step 3: Abschlussbefehle ausführen und Ergebnisse notieren
-- [ ] Step 4: Commit `docs: document planner parallel plan contract`
+- [x] Step 1: Changelog-Eintrag schreiben
+- [x] Step 2: Index-Statuszellen nachziehen
+- [x] Step 3: Abschlussbefehle ausführen und Ergebnisse notieren
+- [x] Step 4: Commit `docs: document planner parallel plan contract`
 
 ## Review-Gates
 
@@ -448,6 +477,9 @@ Abweichungen des implementierten Stands (Phasen 1–2, Commits `c8099501`, `5d92
 | D4 | IC-2 „Obergrenze": `max_parallel` kommt aus `max-parallel-agents`. | Default und Deckel werden aus `scripts/lib/config.py` importiert (`DEFAULT_MAX_PARALLEL_AGENTS = 2`, `MAX_PARALLEL_AGENTS_CEILING = 5`); der frühere Modul-Default in `spec_plan.py` ist entfernt, und ein Config-Wert über 5 wird auf 5 geklemmt. | Review-Finding F6 (doppeltes Literal, fehlender Deckel). |
 | D5 | IC-3: Phasen werden über den rohen `Phase:`-Wert gruppiert, und die Struktur-Prüfung startet nur bei einem `Phase:`-Feld. | Phasen vergleichen über einen normalisierten Schlüssel (`P1` == `P1 — Demo`); die Struktur-Prüfung startet zusätzlich bei vorhandener `## Parallelisierungs-Matrix` oder Phasen-Tabelle. | Phase-2-Review F2/F4: ohne Schlüssel schließt eine dekorierte Teilgruppe vorzeitig (falscher ERROR); ohne Sektions-Gate bleibt ein Plan mit Matrix/Tabelle, dessen Tasks `Phase:` vergessen haben, ungeprüft. |
 | D6 | Task 6: der Writer sichert den `Review-Findings:`-Erhalt mit einem Vergleich der beiden Checkbox-Substitutionen. | Nachbedingung am **fertigen Dokument**: nur Marker-Zustand, `Status:`-Zeile und `approved-by:`-Provenienz dürfen sich ändern, sonst `ledger-rewrite-changed-content`; gilt auch für `--status`. | Phase-2-Review F5: der alte Vergleich war tautologisch (beide Seiten entstanden durch dieselbe Ersetzung) und deckte den Status-Pfad nicht ab. |
+| D7 | Global Constraint: „#1181 bleibt unangetastet: `Bash` im Planner ist **kein** Commit-Grant"; Task 10 nennt keine Rollen-Defaults und keinen `auto_commit.py`-Change. | **Nutzerentscheidung A (2026-12-21):** neue Rollen-Default `read_only_bash: true` für `planner`; `scripts/lib/auto_commit.py` erhält `is_read_only_bash()` — `role_commit_authority()` leitet ohne diesen Bash `notify` ab (statt `direct`), `effective_commit_authority()` lässt einen Grant nicht eskalieren, `authority_override_violations()` meldet einen Grant auf eine `read_only_bash`-Rolle. Vorbild ist `report_write_only` (`none`). Der Planner-Render erklärt die Einstufung zusätzlich im Allowlist-Abschnitt. | Der Constraint-Text war nur eine Absichtserklärung: mit `Bash` + `Write` leitete die Kaskade `direct` ab, der Planner wanderte in `.meta-config/auto-commit-allowlist.json` und erhielt einen Commit-Block — der Vertrag verletzte sich selbst. Die Allowlist fällt damit byte-gleich auf `HEAD` zurück (`planner` wieder draußen), Szenario 106 bleibt grün, und `tests/scenarios/asserts/106-auto-commit-authority-grant.sh` braucht nur die bereits geplante Rollenverschiebung. |
+| D8 | Task 10 verschiebt das negative Szenario-106-Beispiel; die Planner-Version bleibt bei `1.8.0`, und die Schrumpf-Warnung nennt den Planner `(no Bash)`. | Szenario 106 nutzt jetzt `.claude/agents/orchestrator.md` als bash-freie Negativrolle; `tests/test_planner_plan_contract.py` prüft die Planner-Version als **Untergrenze** (`>= 1.9.0`) statt als Gleichheit; die Schrumpf-Warnung nennt den Planner wieder `(no Bash)`, weil das Reason-Literal byte-stabil „abgeleitete Authority nicht direct" bedeutet (Docstring von `_sync_stage_auto_commit_allowlist` um `read_only_bash` ergänzt, kein neues Vokabular). | Teil F bumpt den Planner legitim auf `1.9.0` (Allowlist + `Bash`); ein Gleichheits-Pin auf `1.8.0` wäre in derselben Änderung falsch. Das Reason-Literal ist laut Spec §4.6 byte-stabil und wird nicht erweitert (keine Konsumenten-Breakage). |
+| D9 | Task 11 nennt fünf Dateien und `git diff --stat → nur die fünf genannten Dateien`; Kontext-Ceilings sind nicht erwähnt. | Rebaseline-Umfang ist größer, weil Task 8 den Orchestrator ändert: `standalone/agents/orchestrator.md`, `tests/fixtures/slimming-golden/orchestrator.md`, `tests/fixtures/compact-golden/orchestrator.md`, `tests/fixtures/slimming-golden/README.md` (Diff-Manifest), `tests/test_template_slimming_equivalence.py` (Reason-Log), `tests/test_project_context_injection_render.py` (`_GOLDEN_CORPUS_SHA256`), `tests/test_opencode_v2_surface.py` (`_FIXTURE_TREES`) und `tests/test_context_budgets.py` (nur Opencode-Pins, `full` + `compact`). `.meta-config/context-hashes.json` blieb unverändert (gemessen). | Task 8 war in Rev. 2 ohne Golden-/Digest-Folgedateien geplant — die Rebaseline kann sie nicht ignorieren. Die Ceilings wurden nur dort nachgezogen, wo sie die Toleranz überschreiten (Opencode: +4.813 `full` / +4.782 `compact`, davon +2.189/+2.152 **ererbt** aus `97d5794d`, aus einem sauberen `git archive` nachgemessen, und +2.624 aus #1004); alle anderen Einträge bleiben laut Datei-Politik innerhalb der Toleranz unangetastet. |
 
 ## Trace-Anker
 

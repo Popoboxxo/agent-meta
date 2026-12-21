@@ -507,6 +507,21 @@ _PROVIDERS = ALL_PROVIDERS
 #     drift.
 #   * rules Claude 26,094 -> 26,369 (+275) and the pre-existing stale entry-file
 #     / rules entries above are unchanged and stay inside tolerance.
+# RE-PIN #1004 part F (planner read-only Bash allowlist + orchestrator resume
+# section): only Opencode exceeded tolerance and is re-pinned; every other entry
+# stays inside tolerance and keeps its pin (the same policy as the rounds
+# above). Measured with this harness (`scripts/measure_context_repin.py`):
+#   * Opencode/always-loaded 676,243 -> 681,056 (+4,813) and harness-roster
+#     643,269 -> 648,051 (+4,782). The delta splits into +2,189/+2,158 of
+#     INHERITED drift already present at the branch base 97d5794d (re-measured
+#     from a clean `git archive` of that commit: 678,432 / 645,427) and
+#     +2,624 of #1004 growth (planner allowlist + orchestrator `PLAN_RESUME`).
+#     On its own that growth is inside tolerance; it only breaches on top of
+#     the inherited part. The inherited part is re-pinned, not inherited
+#     silently.
+#   * orchestrator, every provider (+1, Opencode +275 from the inlined rules):
+#     inside tolerance, pins unchanged, as are Claude/Codex/KimiCode/Mammouth/
+#     ZCode always-loaded + harness-roster (+2,349..+2,356 of #1004 growth).
 _IST_FULL: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 674062, "entry-file": 2573, "harness-roster": 645120, "orchestrator": 40700, "rules": 26094},
     "Codex": {"always-loaded": 670763, "entry-file": 32683, "harness-roster": 638692, "orchestrator": 40242},
@@ -515,7 +530,7 @@ _IST_FULL: Dict[str, Dict[str, int]] = {
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 48110},
     "KimiCode": {"always-loaded": 678017, "entry-file": 32696, "harness-roster": 645930, "orchestrator": 40863},
     "Mammouth": {"always-loaded": 673203, "entry-file": 32693, "harness-roster": 641120, "orchestrator": 39251},
-    "Opencode": {"always-loaded": 676243, "entry-file": 33615, "harness-roster": 643269, "orchestrator": 44390},
+    "Opencode": {"always-loaded": 681056, "entry-file": 33615, "harness-roster": 648051, "orchestrator": 44390},
     "ZCode": {"always-loaded": 675878, "entry-file": 33595, "harness-roster": 642896, "orchestrator": 39498},
 }
 
@@ -913,6 +928,12 @@ def test_ac07_missing_ceiling_is_a_violation():
 # 648,583, harness-roster 640,921 -> 643,167, +2,246 each); the compact
 # entry-file +23 deltas and rules Claude 26,094 -> 26,369 stay inside
 # tolerance.
+# RE-PIN #1004 part F (same reason as the `full` table above): only Opencode
+# exceeds. Compact split: inherited +2,152 (clean `git archive` of 97d5794d:
+# 648,489 / 643,073) and +2,630 of #1004 growth, total +4,782. Re-pinned
+# 646,337 -> 651,119 (always-loaded) and 640,921 -> 645,703 (harness-roster);
+# the orchestrator and the other providers' roster growth stay inside
+# tolerance.
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 671634, "entry-file": 2523, "harness-roster": 642742, "orchestrator": 38310, "rules": 26094},
     "Codex": {"always-loaded": 640705, "entry-file": 4467, "harness-roster": 636215, "orchestrator": 37753},
@@ -921,7 +942,7 @@ _IST_COMPACT: Dict[str, Dict[str, int]] = {
     "Gemini": {"always-loaded": 12008, "entry-file": 12008, "orchestrator": 41435},
     "KimiCode": {"always-loaded": 648013, "entry-file": 4477, "harness-roster": 643513, "orchestrator": 38434},
     "Mammouth": {"always-loaded": 643242, "entry-file": 4475, "harness-roster": 638744, "orchestrator": 36863},
-    "Opencode": {"always-loaded": 646337, "entry-file": 5393, "harness-roster": 640921, "orchestrator": 42030},
+    "Opencode": {"always-loaded": 651119, "entry-file": 5393, "harness-roster": 645703, "orchestrator": 42030},
     "ZCode": {"always-loaded": 645878, "entry-file": 5380, "harness-roster": 640475, "orchestrator": 37065},
 }
 

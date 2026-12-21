@@ -17,6 +17,13 @@ that mirror what a role can actually do with the files it changes:
                 and holds Write only (no Edit, no Bash) -- it writes new report
                 files, never commits
 
+A `Bash` tool is only a commit grant when the role may actually run arbitrary
+commands. A role that declares `read_only_bash: true` in
+`config/role-defaults.yaml` (issue #1004 part F: the planner's exact argv
+allowlist) keeps its `Bash` but NEVER derives `direct` -- it falls through to
+`delegate`/`notify` like a bash-free role, and a project grant cannot escalate
+it (the `report_write_only` precedent, applied to the other direction).
+
 `eligible_roles` (the guard-hook allowlist) stays DIRECT-ONLY: only roles that
 can run Bash themselves may ever hold the hook sentinel.
 """
@@ -199,6 +206,15 @@ def _can_spawn(tools: set[str]) -> bool:
     return "*" in tools or bool(_SPAWN_TOOLS & tools)
 
 
+def _role_defaults_entry(role: str, agent_meta_root: Path) -> dict:
+    """Read-only role-defaults entry for `role` (`{}` when absent/unreadable)."""
+    from .role_config import roles_config_readonly  # lazy: avoid an import cycle
+
+    # Read-only lookup: the per-role predicates run inside render loops, so they
+    # must not take a fresh copy of the whole registry (#1593-C14).
+    return roles_config_readonly(agent_meta_root).get("roles", {}).get(role) or {}
+
+
 def is_report_write_only(
     role: str, agent_meta_root: Path, platform: str | None = None
 ) -> bool:
@@ -207,15 +223,30 @@ def is_report_write_only(
     The role-defaults flag is the opt-in; the tools check keeps it honest (a role
     that also gains Edit or Bash silently loses the exemption).
     """
-    from .role_config import roles_config_readonly  # lazy: avoid an import cycle
-
-    # Read-only lookup: is_report_write_only() runs per role inside render
-    # loops, so it must not take a fresh copy of the whole registry (#1593-C14).
-    entry = roles_config_readonly(agent_meta_root).get("roles", {}).get(role) or {}
-    if entry.get("report_write_only") is not True:
+    if _role_defaults_entry(role, agent_meta_root).get("report_write_only") is not True:
         return False
     tools = _role_tools(role, agent_meta_root, platform)
     return "Write" in tools and not ({"Edit", "Bash"} & tools)
+
+
+def is_read_only_bash(
+    role: str, agent_meta_root: Path, platform: str | None = None
+) -> bool:
+    """True for a role whose `Bash` is a documented read-only argv allowlist.
+
+    Issue #1004 part F: the planner holds `Bash` for `git status`-class
+    verification (its exact argv allowlist). That tool must not become a commit
+    grant, so the role-defaults flag `read_only_bash: true` keeps the derived
+    authority at `notify` and blocks a grant escalation.
+
+    The flag is the opt-in; the tools check keeps it honest -- a role without
+    `Bash` cannot claim it, and a `*` wildcard (every tool, so every command)
+    is never read-only.
+    """
+    if _role_defaults_entry(role, agent_meta_root).get("read_only_bash") is not True:
+        return False
+    tools = _role_tools(role, agent_meta_root, platform)
+    return "Bash" in tools and "*" not in tools
 
 
 def role_commit_authority(
@@ -233,7 +264,8 @@ def role_commit_authority(
     write_capable = bool(_ELIGIBLE_TOOLS & tools) or "*" in tools
     if not write_capable or is_report_write_only(role, agent_meta_root, platform):
         return AUTHORITY_NONE
-    if "Bash" in tools:
+    # A read-only `Bash` allowlist is a verification tool, not a shell (#1004 F).
+    if "Bash" in tools and not is_read_only_bash(role, agent_meta_root, platform):
         return AUTHORITY_DIRECT
     if _can_spawn(tools):
         return AUTHORITY_DELEGATE
@@ -263,6 +295,11 @@ def effective_commit_authority(
         if isinstance(authority_overrides, Mapping)
         else None
     )
+    # `read_only_bash` is a floor, not a hint (#1004 F): a Bash that may only run
+    # the declared read-only argv forms never becomes a commit grant, and the
+    # `report_write_only` precedent applies -- the flag wins over a config grant.
+    if is_read_only_bash(role, agent_meta_root, platform):
+        return derived
     if wanted == AUTHORITY_DIRECT and derived in (AUTHORITY_DELEGATE, AUTHORITY_NOTIFY):
         return AUTHORITY_DIRECT
     return derived
@@ -526,6 +563,12 @@ def authority_override_violations(
             if role_commit_authority(role_name, agent_meta_root) == AUTHORITY_NONE:
                 violations.append(
                     f"{rkey}: role has no Edit/Write (derived authority is 'none')")
+            # #1004 part F: a read-only `Bash` allowlist is never a full shell,
+            # so `acknowledge_full_shell` cannot be truthfully acknowledged.
+            elif is_read_only_bash(role_name, agent_meta_root):
+                violations.append(
+                    f"{rkey}: role declares read_only_bash: true "
+                    "(its Bash is a read-only allowlist, never a commit grant)")
 
     # (b) enforcement: one message per granted role (not per provider) only
     # when the grant cannot be enforced anywhere (D21: "no active provider

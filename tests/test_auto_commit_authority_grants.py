@@ -433,6 +433,8 @@ def test_suggest_renders_no_grant_line_and_no_bash(tmp_path):
 
 def test_grant_on_inactive_role_is_logged_as_info(tmp_path):
     # D22: the notice comes from authority_override_notices (§4.3) on --validate.
+    # #1004 part F: the inactive role is `requirements` -- a grant on the
+    # `read_only_bash` planner is a violation, not an inactive-role notice.
     _write_project(tmp_path, roles="[developer]", grant=False)
     (tmp_path / ".meta-config" / "project.yaml").write_text(
         "project:\n  name: t\n  prefix: t\n"
@@ -440,7 +442,7 @@ def test_grant_on_inactive_role_is_logged_as_info(tmp_path):
         "roles: [developer]\n"
         "auto_commit:\n  mode: auto\n  triggers: [task-boundary]\n"
         "  authority_overrides:\n"
-        "    planner:\n"
+        "    requirements:\n"
         "      authority: direct\n"
         "      acknowledge_full_shell: true\n",
         encoding="utf-8",
