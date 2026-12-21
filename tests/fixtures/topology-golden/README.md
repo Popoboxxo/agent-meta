@@ -266,3 +266,28 @@ goldens (`orchestrator.declared-primary.md`,
 the only diff; the masked-baseline fixtures stay untouched because the whole
 delegation-first section is stripped as a post-baseline deviation.
 `schema-property-paths.json` is unchanged.
+
+Rebaseline (#1004 part E resume, 2026-12-21): `agents/1-generic/orchestrator.md`
+8.20.0 -> 8.21.0 adds the `SPEC_PLAN_WORKFLOW_ENABLED`-gated §7a resume
+subsection, the `PLAN_RESUME` waiting-form field and its output-contract rule.
+The three equality-compared orchestrator goldens (`orchestrator.declared-primary.md`,
+`orchestrator.declared-subagent.md`,
+`orchestrator.derived-primary.opencode.md`) were regenerated via
+`render_orchestrator`; the diff is exactly the release pins plus those three
+deltas. The masked-baseline comparisons
+(`orchestrator.unset-derived-subagent.*`) keep their frozen 8.11.1 pins and strip
+the wave as a post-baseline deviation (`_strip_resume_section` in
+`test_orchestrator_topology_effective_flags.py`, applied through
+`_without_unconditional_after_baseline` in `test_orchestrator_topology_docs.py`).
+`schema-property-paths.json` is unchanged (a template/render wave adds no
+property).
+
+CI repair on the same wave: the §7a paragraph's reference to the lazy-load file
+was rendered bare, which the #932 invariant
+(`test_932_orchestrator_reference_resolves_through_rel_path`) rejects. The
+template line now carries `{{AGENT_META_REL_PATH}}`, so the three equality
+goldens were regenerated again via `render_orchestrator` — the diff is exactly
+that one rendered line per file (`_wf-orchestrator-reference.md` ->
+`.agent-meta/agents/1-generic/_wf-orchestrator-reference.md`). The
+masked-baseline fixtures are untouched: `_strip_resume_section` removes the
+whole subsection, prefix included.

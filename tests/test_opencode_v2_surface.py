@@ -5869,10 +5869,20 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # template/golden change. ac01-baseline re-pinned via `step_digests`
 # (2bfb9325.. -> f703a821..), patched per entry. Log:
 # tests/test_ac01_render_identity.py.
+# Issue #1004 part F (planner read-only Bash allowlist + orchestrator resume
+# section): all three trees re-pinned via the harness's own
+# `_fixture_tree_sha256` (ac01-baseline: 18 renders = planner/orchestrator x 9
+# providers; slimming-golden + compact-golden: the planner/orchestrator goldens).
+# #1004 part F CI repair: the §7a reference pointer gains the
+# `{{AGENT_META_REL_PATH}}` prefix (the #932 invariant). Only the rendered
+# orchestrator body moves, so slimming-golden and compact-golden are re-pinned
+# from the measured fixture bytes; ac01-baseline is byte-identical because its
+# render leaves the gated §7a block out (`SPEC_PLAN_WORKFLOW_ENABLED` off) and
+# the version pin is unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "f703a821ea95fb8219b3416073b7018aa33435308a9cd76ed07282dd02f4025d",
-    "slimming-golden": "a26987514a29014af6f59961c3ba1d08b84149496c3e1e4da0fcbd0f3bbdcba4",
-    "compact-golden": "4dfe023d8305df41d5878c2d46b404b65c9a656c12b24d5f16993fab424a9cda",
+    "ac01-baseline": "8f92f44d5c9c4a33b312d419cc2cb4be9401757b994f6c87985eb4d58bd7818d",
+    "slimming-golden": "9ae72874392a4f4049c6b9302ac6a282e940ff4c3acf91c1496f0a23a00188d1",
+    "compact-golden": "37bf515119014f43f85a32900c49615a8a6cb04de115c56b3315b893db483808",
 }
 
 

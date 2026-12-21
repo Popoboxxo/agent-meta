@@ -86,3 +86,28 @@ def test_identity_role_map_reflects_the_file_without_mutating_it():
     assert role_map and all(name == value for name, value in role_map.items())
     raw = yaml.safe_load((_REPO_ROOT / "config/role-defaults.yaml").read_text(encoding="utf-8"))
     assert set(role_map) == {key for key in raw["roles"] if not key.startswith("_")}
+
+
+def test_auto_commit_role_entry_is_a_copy_of_the_shared_registry():
+    """`auto_commit._role_defaults_entry` must not leak the shared cache entry.
+
+    #1004 part F resolves `read_only_bash`/`report_write_only` from the shared
+    read-only registry. Handing the nested entry out by reference would let any
+    caller poison the cache for every later reader (#1593-C14) — a shallow copy
+    keeps the lookup free of a full registry copy without the mutation hazard.
+    """
+    from scripts.lib import auto_commit
+
+    _reset_cache()
+    shared = role_config.roles_config_readonly(_REPO_ROOT)["roles"]
+    role = "planner"
+    assert role in shared, "fixture must declare the planner role"
+
+    entry = auto_commit._role_defaults_entry(role, _REPO_ROOT)
+    entry["injected-key"] = "poison"
+    entry["read_only_bash"] = False
+
+    assert "injected-key" not in shared[role], "entry leaked the shared cache"
+    assert shared[role]["read_only_bash"] is True
+    # The predicates still read the unpoisoned data.
+    assert auto_commit.is_read_only_bash(role, _REPO_ROOT) is True

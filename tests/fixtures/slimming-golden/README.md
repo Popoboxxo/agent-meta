@@ -579,3 +579,39 @@ normalization regions (`OUTPUT_GUARD` `OG-PASS-PLANNER`, `PARSE_INPUT`
 role. The other 57 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization
 table are unchanged. The AC-T4 digest and `_GOLDEN_CORPUS_SHA256` were
 re-pinned accordingly.
+
+## Diff manifest — #1004 part F rebaseline (2026-12-21)
+
+**Reason:** part F gives the `planner` a read-only `Bash` allowlist and part E
+gives the `orchestrator` its wave-resume section. Two goldens changed:
+
+- `planner.md` `1.8.0 -> 1.9.0`: `- Bash` in the tool list, the rendered
+  `## Bash allowlist (exact argv forms)` section (15 exact argv forms, the rules
+  block, the read-only-by-contract sentence and the Convention-boundary
+  classification), the `**Bash**` bullet in the `<tools>` block and the
+  allowlist precedence bullet in the constraints. The two frontmatter pins
+  move with the version.
+- `orchestrator.md` `8.20.0 -> 8.21.0`: the `### 7a. Resume nach einer Welle`
+  section (gated on `SPEC_PLAN_WORKFLOW_ENABLED`, so matrix renders without the
+  spec/plan workflow stay byte-identical besides the pins) plus the
+  `PLAN_RESUME` field in the output contract.
+
+The frozen meta token, the `model:` pins and both declared B2b normalization
+regions (`OUTPUT_GUARD` `OG-PASS-PLANNER`, `PARSE_INPUT`
+`PI-BLANK-SOURCES`) are untouched, so the B2b attribution still runs for the
+planner. The other 56 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization
+table are unchanged. The AC-T4 digest and `_GOLDEN_CORPUS_SHA256` were
+re-pinned accordingly.
+
+## Diff manifest — #1004 part F CI repair (2026-12-21)
+
+**Reason:** CI repair, no template semantics changed. The `### 7a. Resume`
+paragraph rendered one bare `_wf-orchestrator-reference.md` pointer, which
+violates the #932 invariant enforced by
+`test_932_orchestrator_reference_resolves_through_rel_path` (every reference to
+the lazy-load reference must carry the `{{AGENT_META_REL_PATH}}` prefix so an
+embedded install resolves it). The template line now uses the placeholder, so
+`orchestrator.md` moves by exactly that one rendered line
+(`_wf-orchestrator-reference.md` -> `.agent-meta/agents/1-generic/_wf-orchestrator-reference.md`).
+No other golden, `_GOLDEN_ROLE_COUNT` (58) or normalization table entry changed.
+The fixture-tree digests and `_GOLDEN_CORPUS_SHA256` were re-pinned accordingly.

@@ -113,6 +113,48 @@ pipeline_stages:
 ## 6. Hand off
 
 Report the plan using `<output_contract>`. Do not auto-trigger the `feature-lifecycle` pipeline — the user/orchestrator decides whether and when the plan is executed (pass the persisted path as `payload.plan_ref` when they do).
+
+## Bash allowlist (exact argv forms)
+
+`Bash` has exactly one purpose: verify your own anchors and the plan's scope against a real
+checkout. Anything not listed here is forbidden. No shell composition, no extra flags.
+
+```text
+git status --short [-- <rel-path>]
+git log --oneline -n <N> [-- <rel-path>]
+git diff --stat [-- <rel-path>]
+git diff --name-only [-- <rel-path>]
+git show <ref>:<rel-path>
+git ls-files [-- <rel-path>]
+git grep -n <pattern> [-- <rel-path>]
+git rev-parse --short <ref>
+python3 scripts/check_plan_refs.py --plans <plan> [--ref <ref>]
+python3 scripts/check_plan_scope.py --plan <plan> --base <ref> [--working-tree]
+ls <rel-path>
+find <rel-path> -name <pattern>
+rg -n <pattern> <rel-path>
+grep -n <pattern> <rel-path>
+wc -l <rel-path>
+```
+
+Rules for the allowlist:
+- `<N>` is an integer from 1 to 50. `<rel-path>` (and `<plan>`) is relative to the project
+  root, never absolute and never contains `..`.
+- Forbidden: shell composition (`;`, `&&`, `|`), redirection (`>`, `>>`), command
+  substitution (`$(...)`, backticks), `bash -c`, `eval`, `xargs`, `sed -i`, `rm`, `mv`,
+  `cp`, `tee`, every mutating `git` verb (`add`, `commit`, `push`, `checkout`, `switch`,
+  `branch -D`, `stash`, `config`, `init`), `pip`, `npm`, `curl`, `wget`, `python3 -c`,
+  absolute paths, `..`.
+- A command outside this list is a role violation: no verification claim is worth it.
+- This `Bash` is **read-only by contract, not a commit grant**: `config/role-defaults.yaml`
+  declares `read_only_bash: true` for this role, so `scripts/lib/auto_commit.py` never derives
+  `direct` commit authority from it and a project grant cannot escalate it.
+- **Classification: Convention boundary, not a security boundary.** Where the provider's
+  `read_only_enforcement` gives no argv granularity the list is fail-closed only against
+  accidental misuse; runtime enforcement for other values is not verified for this role.
+  No new hook is introduced.
+- If the provider cannot offer `Bash`, state the missing verification capability explicitly
+  in the plan (`**Assumptions:**` / `Not verified`) instead of inventing anchors.
 </workflow>
 
 <context>
@@ -127,6 +169,7 @@ Report the plan using `<output_contract>`. Do not auto-trigger the `feature-life
 - **Read** — read the source concept/REQ/bug
 - **Write** — persist `docs/plans/plan-<YYYY-MM-DD>-<topic>.md`
 - **Glob/Grep** — check existing project structure before assigning steps to roles
+- **Bash** — only the exact argv forms of the allowlist (verify anchors/scope; never mutate)
 - **TodoWrite** — track decomposition for plans with >3 steps
 </tools>
 
@@ -166,6 +209,7 @@ ARTIFACTS: <persisted plan path>
 - Reference `effort-estimator` in text only — never delegate via tool call
 - Do not auto-hand-off to the `feature-lifecycle` pipeline — report the plan and let the user/orchestrator decide
 - **Precedence (strictest claim wins):** `conflicts_with` > `depends_on` > `parallel_with` > file disjointness — a contradiction is an error, never resolved silently
+- Bash only with the exact argv forms of the allowlist; no redirection, no command substitution, no mutating `git`
 - No parallelism claim without proven file disjointness; a task without `Files:` is not parallelizable
 - Every task carries exactly one `Phase:`/`PR:`, a `Verification:` (`<command> → <expectation>`) and `RVW-…` review findings; an open `deferred` finding blocks the phase gate
 

@@ -407,6 +407,35 @@ _UNCONDITIONAL_AFTER_BASELINE_960 = (
 )
 
 
+#: #1004 part E: the §7a resume subsection is unconditional template text added
+#: after the freeze (its gate is the spec/plan workflow, not the topology key).
+#: Same rule as #1400/#1549/#960: strip it from the current body, never re-pin
+#: the frozen baseline replay. The leading newline is matched without a
+#: preceding blank line because the Opencode validate branch renders the
+#: heading directly after the §7 paragraph.
+_RESUME_SECTION_RE = re.compile(
+    r"\n### 7a\. Resume nach einer Welle \(Teil E, #1004\)\n.*?"
+    r"(?=\n## 8\. Reflection loop)",
+    re.S,
+)
+
+#: #1004 part E also extends the waiting output contract (a provider-conditional
+#: block: only a background-dispatch provider renders it). Both lines are
+#: post-baseline template text, so they are stripped like the section above.
+_UNCONDITIONAL_AFTER_BASELINE_1004 = (
+    "PLAN_RESUME: <plan_ref>#<task_id> | none   # open plan task of this wave (resume entry, #1004)",
+    "- `PLAN_RESUME` points at the open plan task (`plan_ref` + `task_id`, #1004) while a ledger drives the wave; `none` when none does — the next turn resumes exactly there (§7a).",
+)
+
+
+def _strip_resume_section(body: str) -> str:
+    """Strip the post-baseline §7a resume subsection and its contract lines."""
+    body = _RESUME_SECTION_RE.sub("", body)
+    for line in _UNCONDITIONAL_AFTER_BASELINE_1004:
+        body = body.replace("\n" + line, "")
+    return body
+
+
 _DELEGATION_FIRST_SECTION_RE = re.compile(
     r"\n\n### 1a\. Delegation-first — Direct-Read Policy\n.*?"
     r"(?=\n\n## 2\. Pipeline match check)",
@@ -442,6 +471,7 @@ def _strip_unconditional_after_baseline(body: str) -> str:
     ):
         body = body.replace("\n\n" + line, "")
     body = _strip_delegation_first_deviations(body)
+    body = _strip_resume_section(body)
     return _strip_ask_user_guide(body)
 
 

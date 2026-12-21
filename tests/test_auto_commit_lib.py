@@ -218,8 +218,11 @@ def test_grant_is_mode_independent():
 
 
 def test_artifact_carries_only_active_grants():
+    # #1004 part F: the inactive role is `requirements`, not `planner` -- a
+    # grant on a `read_only_bash` role is a violation and would trip the
+    # fail-safe instead of exercising the active-grant filter.
     out = resolve_auto_commit_config(
-        config=_grant_config("documenter", "planner"),
+        config=_grant_config("documenter", "requirements"),
         active_roles=["documenter"],
         agent_meta_root=_REPO_ROOT,
     )
