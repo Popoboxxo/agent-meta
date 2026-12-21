@@ -82,7 +82,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity runtime probe runbook (#860) | **RUNBOOK ONLY — the external probe is out of scope for G-PR1.** | — |
-| [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | WIP — Runbook liegt vor; Probelauf auf Hermes-Host nicht ausgeführt | 2026-12-20 |
+| [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | WIP — **ready for O19**; Probelauf auf Hermes-Host nicht ausgeführt | 2026-12-20 |
 
 ## plans (142)
 
@@ -125,7 +125,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
 | [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | complete (2026-12-16) | 2026-12-14 |
 | [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | APPROVED — Gate 1–3 geschlossen (B1-a, B2-a; O8/O9 entschieden) | 2026-12-14 |
-| [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | APPROVED (2026-12-20) — Gate 1 geschlossen; W0a-T1 (O19-Runbook) in Arbeit; W0b/W1/W2 bis Gate 2 (O19) gesperrt | 2026-12-15 |
+| [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | APPROVED (2026-12-20) — Gate 1 geschlossen; W0a-T0 (ADRs 0016–0020) geschrieben, W0a-T1 (O19-Runbook) ready for O19; W0b/W1/W2 bis Gate 2 (O19) gesperrt | 2026-12-15 |
 | [plans/2026-12-16-delegation-first-orchestrator-plan.md](plans/2026-12-16-delegation-first-orchestrator-plan.md) | Delegation-first Orchestrator mit Projekt-Option `orchestrator.delegation-first` Implementation Plan | APPROVED (2026-12-17, OQ-1..OQ-8 entschieden) · Rev. 3 | 2026-12-16 |
 | [plans/2026-12-17-memory-consolidation-1569-plan.md](plans/2026-12-17-memory-consolidation-1569-plan.md) | Memory-Konsolidierung für `agent-memory` (#1569) Implementation Plan | APPROVED (2026-12-17) · 6 Tasks | 2026-12-17 |
 | [plans/2026-12-17-model-catalog-hotload-1609-plan.md](plans/2026-12-17-model-catalog-hotload-1609-plan.md) | Model-Catalog Hot-Load (#1609) Implementation Plan | APPROVED (2026-12-17) | 2026-12-17 |
@@ -436,7 +436,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (14)
+## adr (19)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -454,6 +454,11 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0012-family-content-channel.md](adr/0012-family-content-channel.md) | ADR 0012: Familien-Kanon als Inhaltskanal — Quelle statt Layer (#877) | Accepted | 2026-12-17 |
 | [adr/0013-google-generativeai-dev-tool-ausnahme.md](adr/0013-google-generativeai-dev-tool-ausnahme.md) | ADR 0013: `google-generativeai` als dokumentierte Dev-/Tool-Ausnahme (#1593) | Accepted | 2026-12-18 |
 | [adr/0014-project-roles.md](adr/0014-project-roles.md) | ADR 0014: Projektlokale Rollen — zweite Rollen-Quelle, Kollision als ERROR (#958) | Accepted | 2026-12-17 |
+| [adr/0016-hermes-provider-target.md](adr/0016-hermes-provider-target.md) | ADR 0016: Hermes als opt-in Provider-Target — vier Registries, PAL-Profil §6a, strikt bool (#800) | Accepted (Gate 1, 2026-12-20) | 2026-12-20 |
+| [adr/0017-hermes-thin-plugin.md](adr/0017-hermes-thin-plugin.md) | ADR 0017: Dünnes Hermes-Plugin — JSON-Manifest als einzige Datenquelle, Fail-loud-Guard (#800) | Accepted (Gate 1, 2026-12-20) | 2026-12-20 |
+| [adr/0018-hermes-fleet-speaker.md](adr/0018-hermes-fleet-speaker.md) | ADR 0018: Fleet-Sprecher bleibt der Admin-Server-Client — Hermes nur als `providers`-String (#800) | Accepted (Gate 1, 2026-12-20) | 2026-12-20 |
+| [adr/0019-hermes-model-range-routing.md](adr/0019-hermes-model-range-routing.md) | ADR 0019: Delegation-Routen tragen `model_range`-geklemmte abstrakte Tiers, keine Modell-IDs (#800) | Accepted (Gate 1, 2026-12-20) | 2026-12-20 |
+| [adr/0020-hermes-plugin-install-contract.md](adr/0020-hermes-plugin-install-contract.md) | ADR 0020: Plugin-Installation als separater Schritt — `$HERMES_HOME/plugins/agent-meta` (#800) | Accepted (Gate 1, 2026-12-20) | 2026-12-20 |
 
 ## reviews (31)
 
