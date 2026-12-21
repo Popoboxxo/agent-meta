@@ -1861,6 +1861,22 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   (``_FIXTURE_TREES['ac01-baseline']``: ``2bfb9325..`` -> ``f703a821..``);
   ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
   NOT extended. Re-pin records intended output, not a test fix.
+- Issue #1523 P0a (new optional role ``plugin-lifecycle-manager``): the role is
+  rendered into every project, so the matrix gains one agent artifact per
+  provider (``Claude/.claude/agents/plugin-lifecycle-manager.md``, the Codex
+  ``.toml`` sibling, ``Continue/.continue/agents/…``, the Copilot
+  ``.agent.md``, ``Gemini/.gemini/agents/…``, ``KimiCode/.kimi-code/agents/…``,
+  ``Mammouth/.mammouth/agents/…``, ``Opencode/.opencode/agents/…`` and
+  ``ZCode/.zcode/agents/…``) and the roster/role-table rows move in the
+  orchestrator artifact of Continue/Copilot/Gemini/KimiCode, in
+  ``Copilot/.github/copilot-instructions.md``, in ``Gemini/AGENTS.md``, in every
+  ``.agent-meta-managed`` index that names the roster, and in every
+  ``generated-file-hashes.json``. Rebaselined with
+  ``scripts/rebaseline.py --steps ac01,standalone,sync,topology,digests``
+  (``--reason`` names this PR). **9 added, 0 removed**, the rest changed;
+  ``AC01_EXCEPTIONS`` is NOT extended (a new role is not an exception, it is
+  the new expected render). ``slimming-golden``/``compact-golden`` carry the
+  same roster rows and follow via their own steps where they are keyed.
 
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
