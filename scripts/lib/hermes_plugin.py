@@ -978,6 +978,15 @@ def plugin_rel_path(plugin_root: Path, relative: object) -> Path:
     ):
         raise HermesManifestError(f"manifest path {relative!r} escapes the plugin root")
     root = Path(plugin_root).resolve()
+    # O19 K3: the Hermes loader follows symlinks although the installer rejects
+    # them -- so containment must be checked on the *unresolved* path first.
+    # ``Path.resolve()`` would silently collapse a link before any is_symlink()
+    # test could see it.
+    current = root
+    for part in posix.split("/"):
+        current = current / part
+        if current.is_symlink():
+            raise HermesManifestError(f"manifest path {relative!r} is a symlink")
     candidate = (root / posix).resolve()
     try:
         candidate.relative_to(root)
@@ -985,8 +994,6 @@ def plugin_rel_path(plugin_root: Path, relative: object) -> Path:
         raise HermesManifestError(
             f"manifest path {relative!r} escapes the plugin root"
         ) from None
-    if candidate.is_symlink():
-        raise HermesManifestError(f"manifest path {relative!r} is a symlink")
     return candidate
 
 
@@ -1116,10 +1123,15 @@ Guard order (all guards run BEFORE the first registration):
 
 1. Version guard -- Hermes ``>= 0.23.6``. ``requires_hermes`` in ``plugin.yaml``
    is fail-open in Hermes (an unknown/unparseable running version passes), so
-   the plugin re-checks and fails loud.
+   the plugin re-checks and fails loud. The version comes from
+   ``hermes_cli.plugins_manifest.running_hermes_version()`` with the documented
+   fallback ``hermes_cli.version_info.get_version_info().base_version``
+   (O19 K1 -- ``hermes_cli.version_info`` has no ``running_hermes_version``).
 2. Seam guard -- the required ``ctx`` methods exist and are callable.
 3. Manifest guard -- format, major version, name, required fields,
-   ``files[]`` hashes, ``content-hash`` and path containment.
+   ``files[]`` hashes, ``content-hash``, path containment and -- when the
+   profile marker exists -- the staleness comparison against
+   ``.agent-meta-install.json`` (Hermes itself never detects staleness, O19 K5).
 
 Every single registration is isolated in its own ``try``/``except`` so a broken
 item cannot leave a partial registration behind.
@@ -1137,6 +1149,7 @@ from pathlib import Path
 
 PLUGIN_NAME = "agent-meta"
 MANIFEST_NAME = "hermes-plugin-manifest.json"
+INSTALL_MARKER_NAME = ".agent-meta-install.json"
 MANIFEST_FORMAT = "agent-meta-hermes-plugin"
 MANIFEST_MAJOR = 1
 REQUIRES_HERMES = ">=0.23.6"
@@ -1179,7 +1192,14 @@ def _hermes_version_ok(raw) -> bool:
 
 
 def _running_version():
-    """Running Hermes version, or ``"unknown"`` when it cannot be resolved."""
+    """Running Hermes version, or ``"unknown"`` when it cannot be resolved.
+
+    Source-proven sources (O19 K1): ``hermes_cli.plugins_manifest.
+    running_hermes_version()`` -- it reads ``hermes_cli.version_info.
+    get_version_info().base_version``. ``hermes_cli.version_info`` itself has
+    no ``running_hermes_version``, so the info object is the documented
+    fallback; anything else stays ``"unknown"`` and fails loud (never open).
+    """
     try:
         from hermes_cli.plugins_manifest import running_hermes_version
     except Exception:
@@ -1188,8 +1208,22 @@ def _running_version():
         try:
             value = running_hermes_version()
         except Exception:
-            return "unknown"
-        return value if isinstance(value, str) else "unknown"
+            value = None
+        if isinstance(value, str) and value.strip():
+            return value
+    try:
+        from hermes_cli.version_info import get_version_info
+    except Exception:
+        get_version_info = None
+    if callable(get_version_info):
+        try:
+            info = get_version_info()
+        except Exception:
+            info = None
+        for attribute in ("base_version", "derived_version"):
+            candidate = getattr(info, attribute, None)
+            if isinstance(candidate, str) and candidate.strip():
+                return candidate
     try:
         from hermes_cli import version_info
     except Exception:
@@ -1201,9 +1235,9 @@ def _running_version():
                 value = candidate()
             except Exception:
                 continue
-            if isinstance(value, str):
+            if isinstance(value, str) and value.strip():
                 return value
-        elif isinstance(candidate, str):
+        elif isinstance(candidate, str) and candidate.strip():
             return candidate
     return "unknown"
 
@@ -1225,16 +1259,22 @@ def _safe_plugin_path(plugin_root, relative):
     posix = relative.replace("\\\\", "/")
     if posix.startswith("/") or posix.startswith("../") or "/../" in posix or posix in (".", ".."):
         raise HermesPluginGuardError(f"manifest path {relative!r} escapes the plugin root")
-    candidate = (plugin_root / posix).resolve()
     root = plugin_root.resolve()
+    # O19 K3: Hermes' loader follows symlinks (only ``hermes plugins install``
+    # rejects them), so containment is checked on the unresolved path first --
+    # ``resolve()`` would collapse a link before it could be seen.
+    current = root
+    for part in posix.split("/"):
+        current = current / part
+        if current.is_symlink():
+            raise HermesPluginGuardError(f"manifest path {relative!r} is a symlink")
+    candidate = (root / posix).resolve()
     try:
         candidate.relative_to(root)
     except ValueError:
         raise HermesPluginGuardError(
             f"manifest path {relative!r} escapes the plugin root"
         ) from None
-    if candidate.is_symlink():
-        raise HermesPluginGuardError(f"manifest path {relative!r} is a symlink")
     return candidate
 
 
@@ -1325,6 +1365,50 @@ def _load_manifest(plugin_root):
     return _validate_manifest(payload, plugin_root)
 
 
+def _check_install_marker(plugin_root, manifest):
+    """Staleness guard against the agent-meta install marker (O19 K5/P7).
+
+    Hermes itself never compares the project plugin with the profile copy and
+    loads a stale copy without any warning, so this comparison is the only
+    staleness signal and therefore mandatory: whenever
+    ``.agent-meta-install.json`` exists (profile copy written by
+    ``scripts/hermes_plugin_install.py``) it must match the manifest. A
+    *missing* marker means "project-side plugin, never installed into a
+    profile" -- there is no profile copy to compare against, and the manifest
+    self-check (``content-hash`` + ``files[]`` hashes) still applies. Hermes'
+    own ``.install-metadata.json`` is deliberately NOT used: it is Hermes
+    bookkeeping (source/revision/pinned), not an agent-meta provenance source.
+    """
+    path = plugin_root / INSTALL_MARKER_NAME
+    if not path.is_file():
+        return
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise HermesPluginGuardError(f"install marker is unreadable: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise HermesPluginGuardError("install marker is not a JSON object")
+    if payload.get("plugin") != PLUGIN_NAME:
+        raise HermesPluginGuardError(
+            f"install marker names {payload.get('plugin')!r}, not {PLUGIN_NAME!r}"
+        )
+    if payload.get("content-hash") != manifest.get("content-hash"):
+        raise HermesPluginGuardError(
+            "profile copy is stale: the install marker content-hash does not "
+            "match the manifest -- reinstall with scripts/hermes_plugin_install.py"
+        )
+    marker_version = payload.get("version")
+    if (
+        isinstance(marker_version, str)
+        and isinstance(manifest.get("version"), str)
+        and marker_version != manifest.get("version")
+    ):
+        raise HermesPluginGuardError(
+            f"profile copy is stale: marker version {marker_version!r} does not "
+            f"match manifest version {manifest.get('version')!r}"
+        )
+
+
 def _role_of_task(task, config):
     if isinstance(task, str):
         return task.strip()
@@ -1413,6 +1497,7 @@ def register(ctx) -> None:
             "not available in this Hermes context, no registration performed"
         )
     manifest = _load_manifest(plugin_root)
+    _check_install_marker(plugin_root, manifest)
     skills = _register_skills(ctx, plugin_root, manifest)
     routes = _register_routes(ctx, manifest)
     _log(f"registered {skills} skill(s) and {routes} delegation provider(s)")

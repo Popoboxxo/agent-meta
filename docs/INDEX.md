@@ -75,6 +75,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/evidence/2026-12-14-runtime-antigravity-gates.md](analysis/evidence/2026-12-14-runtime-antigravity-gates.md) | Runtime-Evidenz — Antigravity-Gates (#860 / #1432) | ABGESCHLOSSEN | 2026-12-14 |
 | [analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md](analysis/evidence/2026-12-14-antigravity-tool-registry-probe.md) | Runtime-Evidenz — Antigravity Tool-Registry-Probe (#1577) | ABGESCHLOSSEN | 2026-12-14 |
 | [analysis/evidence/2026-12-14-hermes-source-probe.md](analysis/evidence/2026-12-14-hermes-source-probe.md) | Evidenzbericht — Hermes-Plugin-/Provider-Seams (O11 Quelltext-Probe) | ABGESCHLOSSEN | 2026-12-14 |
+| [analysis/evidence/2026-12-15-hermes-runtime-probe.md](analysis/evidence/2026-12-15-hermes-runtime-probe.md) | Evidenzbericht — Hermes-Runtime-Probe (O19) in laufender 1.0.6, P1–P8 + Korrekturen K1–K10 | TEILWEISE (W0b-Freigabe ja) | 2026-12-21 |
 | [analysis/evidence/2026-12-20-antigravity-gate-probes.md](analysis/evidence/2026-12-20-antigravity-gate-probes.md) | Runtime-Evidenz — Antigravity-Gate-Proben (#1432), `agy` 1.6.1 | ABGESCHLOSSEN | 2026-12-20 |
 
 ### analysis/runbooks
@@ -82,7 +83,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
-| [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | WIP — **ready for O19**; Probelauf auf Hermes-Host nicht ausgeführt | 2026-12-20 |
+| [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
 ## plans (142)
 
@@ -125,7 +126,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
 | [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | complete (2026-12-16) | 2026-12-14 |
 | [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | APPROVED — Gate 1–3 geschlossen (B1-a, B2-a; O8/O9 entschieden) | 2026-12-14 |
-| [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | APPROVED (2026-12-20) — Gate 1 geschlossen; W0a-T0 (ADRs 0016–0020) geschrieben, W0a-T1 (O19-Runbook) ready for O19; W0b/W1/W2 bis Gate 2 (O19) gesperrt | 2026-12-15 |
+| [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | APPROVED (2026-12-20); O19 ausgeführt (`TEILWEISE`, W0b-Freigabe ja), Rev. 5 mit K1–K10; W0b umgesetzt, W1/W2 an O19-Restpunkten gesperrt | 2026-12-21 |
 | [plans/2026-12-16-delegation-first-orchestrator-plan.md](plans/2026-12-16-delegation-first-orchestrator-plan.md) | Delegation-first Orchestrator mit Projekt-Option `orchestrator.delegation-first` Implementation Plan | APPROVED (2026-12-17, OQ-1..OQ-8 entschieden) · Rev. 3 | 2026-12-16 |
 | [plans/2026-12-17-memory-consolidation-1569-plan.md](plans/2026-12-17-memory-consolidation-1569-plan.md) | Memory-Konsolidierung für `agent-memory` (#1569) Implementation Plan | APPROVED (2026-12-17) · 6 Tasks | 2026-12-17 |
 | [plans/2026-12-17-model-catalog-hotload-1609-plan.md](plans/2026-12-17-model-catalog-hotload-1609-plan.md) | Model-Catalog Hot-Load (#1609) Implementation Plan | APPROVED (2026-12-17) | 2026-12-17 |
@@ -299,7 +300,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-14-antigravity-plugin-components-1535-spec.md](specs/2026-12-14-antigravity-plugin-components-1535-spec.md) | Antigravity Plugin Component Bundling (#1535, Teil 2) — Retro-Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md](specs/2026-12-14-antigravity-tool-vocabulary-1577-spec.md) | Antigravity-Tool-Vokabular (#1577) — Spec | APPROVED (2026-12-14) | 2026-12-14 |
 | [specs/2026-12-15-complexity-tier-routing-spec.md](specs/2026-12-15-complexity-tier-routing-spec.md) | Complexity-basiertes Tier-Routing mit Rollen-Tier-Floors, Free-Tier-Nutzung und direkter Modellwahl — Spec | PROPOSED — Freigabe durch den User steht aus (O1–O16 offen) · Rev. 4 | 2026-12-15 |
-| [specs/2026-12-15-hermes-plugin-and-provider-spec.md](specs/2026-12-15-hermes-plugin-and-provider-spec.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung — Spec | APPROVED (2026-12-20) — Gate 1 geschlossen; O19 bleibt offenes Runtime-Gate | 2026-12-15 |
+| [specs/2026-12-15-hermes-plugin-and-provider-spec.md](specs/2026-12-15-hermes-plugin-and-provider-spec.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung — Spec | APPROVED (2026-12-20); Rev. 3 (2026-12-21) mit O19-Korrekturen K1–K10 | 2026-12-21 |
 | [specs/2026-12-15-memory-consolidation-1569-spec.md](specs/2026-12-15-memory-consolidation-1569-spec.md) | Memory-Konsolidierung für `agent-memory` (#1569) — Spec | APPROVED (2026-12-17) · Rev. 2 (OQ-1…OQ-5 entschieden) | 2026-12-15 |
 | [specs/2026-12-16-delegation-first-orchestrator-spec.md](specs/2026-12-16-delegation-first-orchestrator-spec.md) | Delegation-first Orchestrator mit Projekt-Option `orchestrator.delegation-first` — Spec | APPROVED (2026-12-17, OQ-1..OQ-8 entschieden) · Rev. 3 | 2026-12-16 |
 | [specs/2026-12-17-model-catalog-hotload-1609-spec.md](specs/2026-12-17-model-catalog-hotload-1609-spec.md) | Model-Catalog Hot-Load (#1609) — Spec | APPROVED (2026-12-17) · Rev. 3 | 2026-12-17 |

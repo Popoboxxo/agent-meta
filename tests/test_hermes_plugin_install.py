@@ -9,6 +9,7 @@ that is the O19 probe (`[R-O19]`).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -249,6 +250,70 @@ def test_symlink_in_target_path_is_rejected(tmp_path: Path):
     with pytest.raises(HermesInstallError):
         install_hermes_plugin(ref, force=True)
     assert not any(real_plugins.iterdir())
+
+
+def test_symlinked_hermes_home_parent_is_rejected(tmp_path: Path):
+    """O19 K3: every component of the destination path must be link-free."""
+    project = _project(tmp_path)
+    real = tmp_path / "real-home"
+    real.mkdir()
+    link = tmp_path / "linked-home"
+    link.symlink_to(real, target_is_directory=True)
+    home = link / "nested"
+    home.mkdir()
+
+    ref = build_install_ref(project, ".hermes/plugins", home)
+
+    with pytest.raises(HermesInstallError):
+        install_hermes_plugin(ref, force=True)
+    assert not (real / "nested" / "plugins").exists()
+
+
+def test_symlinked_component_inside_target_is_rejected(tmp_path: Path):
+    """A link that stays inside the target must not be followed either."""
+    project = _project(tmp_path)
+    ref = _ref(project, tmp_path)
+    install_hermes_plugin(ref)
+    roles = ref.target / "roles"
+    moved = ref.target / "roles-moved"
+    roles.rename(moved)
+    roles.symlink_to(moved, target_is_directory=True)
+    before = _target_rel(moved)
+    # force a new content-hash so the install would really copy again
+    manifest_path = ref.plugin_root / PLUGIN_MANIFEST_NAME
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    payload["version"] = "9.9.9"
+    payload["agent-meta-version"] = "9.9.9"
+    payload["content-hash"] = manifest_content_hash(payload)
+    manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    with pytest.raises(HermesInstallError):
+        install_hermes_plugin(ref, force=True)
+    assert roles.is_symlink(), "the link must be left alone"
+    assert _target_rel(moved) == before, "the linked content must stay untouched"
+
+
+def test_symlinked_source_file_is_rejected(tmp_path: Path):
+    """The writer never emits links, so a link in the source is tampering."""
+    project = _project(tmp_path)
+    ref = _ref(project, tmp_path)
+    skill = ref.plugin_root / "roles" / "agent-meta-explorer" / "SKILL.md"
+    developer = ref.plugin_root / "roles" / "agent-meta-developer" / "SKILL.md"
+    donor = developer.read_bytes()
+    skill.unlink()
+    skill.symlink_to(developer)
+    manifest_path = ref.plugin_root / PLUGIN_MANIFEST_NAME
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for entry in payload["files"]:
+        if entry["path"] == "roles/agent-meta-explorer/SKILL.md":
+            entry["sha256"] = hashlib.sha256(donor).hexdigest()
+            entry["bytes"] = len(donor)
+    payload["content-hash"] = manifest_content_hash(payload)
+    manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    with pytest.raises(HermesInstallError):
+        install_hermes_plugin(ref)
+    assert not ref.target.exists()
 
 
 def test_missing_hermes_home_is_rejected(tmp_path: Path):

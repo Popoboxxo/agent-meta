@@ -14,6 +14,7 @@ returns. That is the O19 probe (`[R-O19]`) -- these tests use fakes on purpose.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -34,6 +35,7 @@ from lib.hermes_plugin import (  # noqa: E402
     CAPABILITY_SKILLS,
     PLUGIN_MANIFEST_NAME,
     desired_hermes_plugin_files,
+    manifest_content_hash,
     render_plugin_shell,
 )
 
@@ -256,6 +258,166 @@ def test_symlink_escape_in_files_is_rejected(tmp_path, monkeypatch):
     with pytest.raises(module.HermesPluginGuardError):
         module.register(ctx)
     assert ctx.registered == []
+
+
+def test_symlinked_file_inside_root_is_rejected_despite_matching_hash(tmp_path, monkeypatch):
+    """O19 K3: the Hermes loader follows symlinks -- a link *inside* the root
+    resolves in-containment and would pass a realpath-only check."""
+    root = _build_plugin(tmp_path)
+    skill = root / "roles" / "agent-meta-explorer" / "SKILL.md"
+    developer = root / "roles" / "agent-meta-developer" / "SKILL.md"
+    donor = developer.read_bytes()
+    skill.unlink()
+    skill.symlink_to(developer)
+    payload = _manifest(root)
+    for entry in payload["files"]:
+        if entry["path"] == "roles/agent-meta-explorer/SKILL.md":
+            entry["sha256"] = hashlib.sha256(donor).hexdigest()
+            entry["bytes"] = len(donor)
+    payload["content-hash"] = manifest_content_hash(payload)
+    _write_manifest(root, payload)
+    _fake_hermes(monkeypatch, "0.23.6")
+    module = _load_shell(root, monkeypatch)
+    ctx = FakeContext()
+    with pytest.raises(module.HermesPluginGuardError):
+        module.register(ctx)
+    assert ctx.registered == []
+
+
+def test_symlinked_directory_component_is_rejected(tmp_path, monkeypatch):
+    """A link as an intermediate path component must fail closed (K3)."""
+    root = _build_plugin(tmp_path)
+    alias = root / "roles" / "alias"
+    alias.symlink_to(root / "roles" / "agent-meta-developer", target_is_directory=True)
+    donor = (root / "roles" / "agent-meta-developer" / "SKILL.md").read_bytes()
+    payload = _manifest(root)
+    payload["files"].append(
+        {
+            "path": "roles/alias/SKILL.md",
+            "sha256": hashlib.sha256(donor).hexdigest(),
+            "bytes": len(donor),
+        }
+    )
+    payload["content-hash"] = manifest_content_hash(payload)
+    _write_manifest(root, payload)
+    _fake_hermes(monkeypatch, "0.23.6")
+    module = _load_shell(root, monkeypatch)
+    ctx = FakeContext()
+    with pytest.raises(module.HermesPluginGuardError):
+        module.register(ctx)
+    assert ctx.registered == []
+
+
+def test_running_version_falls_back_to_get_version_info_base_version(tmp_path, monkeypatch):
+    """O19 K1: ``version_info`` has no ``running_hermes_version``."""
+    root = _build_plugin(tmp_path)
+    hermes_cli = types.ModuleType("hermes_cli")
+    version_info = types.ModuleType("hermes_cli.version_info")
+    version_info.get_version_info = lambda: types.SimpleNamespace(
+        base_version="1.0.6", derived_version="1.0.6",
+    )
+    hermes_cli.version_info = version_info
+    monkeypatch.setitem(sys.modules, "hermes_cli", hermes_cli)
+    monkeypatch.setitem(sys.modules, "hermes_cli.version_info", version_info)
+    monkeypatch.delitem(sys.modules, "hermes_cli.plugins_manifest", raising=False)
+
+    module = _load_shell(root, monkeypatch)
+
+    assert module._running_version() == "1.0.6"
+    assert module._hermes_version_ok(module._running_version()) is True
+
+
+def test_unresolvable_version_stays_unknown(tmp_path, monkeypatch):
+    root = _build_plugin(tmp_path)
+    hermes_cli = types.ModuleType("hermes_cli")
+    monkeypatch.setitem(sys.modules, "hermes_cli", hermes_cli)
+    monkeypatch.delitem(sys.modules, "hermes_cli.plugins_manifest", raising=False)
+    monkeypatch.delitem(sys.modules, "hermes_cli.version_info", raising=False)
+
+    module = _load_shell(root, monkeypatch)
+
+    assert module._running_version() == "unknown"
+
+
+def _write_install_marker(root: Path, payload: dict, content_hash: str) -> None:
+    marker = {
+        "plugin": "agent-meta",
+        "format-version": payload["format-version"],
+        "version": payload["version"],
+        "content-hash": content_hash,
+    }
+    (root / ".agent-meta-install.json").write_text(
+        json.dumps(marker, indent=2, sort_keys=True) + "\n", encoding="utf-8",
+    )
+
+
+def test_matching_install_marker_registers(tmp_path, monkeypatch):
+    """O19 K5: the agent-meta marker is the staleness source, not Hermes."""
+    root = _build_plugin(tmp_path)
+    payload = _manifest(root)
+    _write_install_marker(root, payload, payload["content-hash"])
+    _fake_hermes(monkeypatch, "0.23.6")
+    module = _load_shell(root, monkeypatch)
+    ctx = FakeContext()
+
+    module.register(ctx)
+
+    kinds = [call[0] for call in ctx.registered]
+    assert "skill" in kinds and "provider" in kinds
+
+
+def test_stale_install_marker_fails_closed(tmp_path, monkeypatch):
+    """A profile copy that no longer matches its manifest is refused."""
+    root = _build_plugin(tmp_path)
+    payload = _manifest(root)
+    _write_install_marker(root, payload, "sha256:" + "0" * 64)
+    _fake_hermes(monkeypatch, "0.23.6")
+    module = _load_shell(root, monkeypatch)
+    ctx = FakeContext()
+
+    with pytest.raises(module.HermesPluginGuardError):
+        module.register(ctx)
+    assert ctx.registered == []
+
+
+def test_install_marker_of_another_plugin_fails_closed(tmp_path, monkeypatch):
+    root = _build_plugin(tmp_path)
+    payload = _manifest(root)
+    (root / ".agent-meta-install.json").write_text(
+        json.dumps(
+            {
+                "plugin": "someone-else",
+                "format-version": payload["format-version"],
+                "version": payload["version"],
+                "content-hash": payload["content-hash"],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    _fake_hermes(monkeypatch, "0.23.6")
+    module = _load_shell(root, monkeypatch)
+    ctx = FakeContext()
+
+    with pytest.raises(module.HermesPluginGuardError):
+        module.register(ctx)
+    assert ctx.registered == []
+
+
+def test_hermes_install_metadata_is_not_a_staleness_source(tmp_path, monkeypatch):
+    """Hermes' own ``.install-metadata.json`` is bookkeeping, not provenance."""
+    root = _build_plugin(tmp_path)
+    (root / ".install-metadata.json").write_text(
+        json.dumps({"agent-meta": {"pinned": False, "revision": "deadbeef"}}) + "\n",
+        encoding="utf-8",
+    )
+    _fake_hermes(monkeypatch, "0.23.6")
+    module = _load_shell(root, monkeypatch)
+    ctx = FakeContext()
+
+    module.register(ctx)
+
+    assert ctx.registered
 
 
 # ---------------------------------------------------------------------------

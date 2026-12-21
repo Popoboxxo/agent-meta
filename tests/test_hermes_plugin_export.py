@@ -137,6 +137,10 @@ def test_plugin_yaml_is_minimal(project: Path):
     assert 'name: agent-meta' in text
     assert 'manifest_version: 2' in text
     assert 'requires_hermes: ">=0.23.6"' in text
+    # O19 K7: ``plugin_dir`` is not a Hermes manifest key -- it belongs to
+    # ``config/ai-providers.yaml`` only and is ignored (and warned about) by
+    # Hermes if it appears in ``plugin.yaml``.
+    assert "plugin_dir" not in text
 
 
 def test_manifest_contract(project: Path):

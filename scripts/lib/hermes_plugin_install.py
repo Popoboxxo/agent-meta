@@ -23,7 +23,14 @@ Contract (IC-4):
   removed.
 * Foreign protection: an existing target without a valid marker for this
   plugin is refused unless ``--force``; a symlink target or a symlink in the
-  target path is refused **even with** ``--force``.
+  target path is refused **even with** ``--force``. The same unresolved-path
+  symmetry applies to the source tree: a symlink in the project plugin is
+  refused (the Hermes loader follows links, so agent-meta must not create
+  them -- O19 K3).
+* Marker naming (O19 K2): ``.agent-meta-install.json`` is agent-meta's own
+  provenance marker. Hermes writes its own ``plugins/.install-metadata.json``
+  (source/revision/pinned); that file is never read or used as a staleness
+  source here.
 * Trust stays with the user: the CLI prints an explicit hint on stderr. The
   command grants no trust and writes no Hermes config.
 
@@ -180,10 +187,14 @@ def _assert_no_symlink(ref: HermesInstallRef) -> None:
         )
     if not hermes_home.is_dir():
         raise HermesInstallError(f"Hermes home {hermes_home} is not a directory")
-    if hermes_home.is_symlink():
-        raise HermesInstallError(
-            f"Hermes home {hermes_home} is a symlink -- refusing to write through it"
-        )
+    # O19 K3: the Hermes loader follows symlinks although its installer rejects
+    # them -- so no component of the destination path may be a link.
+    for component in (hermes_home, *hermes_home.parents):
+        if component.is_symlink():
+            raise HermesInstallError(
+                f"target path component {component} is a symlink -- refusing to "
+                "install through a link (this is not overridable by --force)"
+            )
     current = hermes_home
     for part in (PROFILE_PLUGINS_DIR, HERMES_PLUGIN_NAME):
         current = current / part
@@ -192,6 +203,31 @@ def _assert_no_symlink(ref: HermesInstallRef) -> None:
                 f"target path component {current} is a symlink -- refusing to "
                 "install through a link (this is not overridable by --force)"
             )
+
+
+def _contained_install_path(base: Path, relative: str, *, what: str) -> Path:
+    """Resolve ``relative`` inside ``base`` without ever following a symlink.
+
+    ``safe_path`` follows links before it checks containment, so a link that
+    stays inside ``base`` would pass unnoticed. The unresolved component walk
+    below closes that gap for both the source and the target side (O19 K3).
+    """
+    try:
+        resolved = safe_path(base, relative)
+    except ValueError as exc:
+        raise HermesInstallError(
+            f"refusing install: unsafe {what} path {relative!r} ({exc})"
+        ) from exc
+    current = Path(base).resolve()
+    for part in Path(relative).parts:
+        current = current / part
+        if current.is_symlink():
+            raise HermesInstallError(
+                f"refusing install: {what} path {relative!r} contains the "
+                f"symlink {current} -- links are never followed (not "
+                "overridable by --force)"
+            )
+    return resolved
 
 
 def _read_marker(target: Path) -> dict | None:
@@ -375,12 +411,7 @@ def _apply_install(
     backup: dict[Path, bytes] = {}
     created: list[Path] = []
     for rel in [*new_paths, PLUGIN_MANIFEST_NAME, MARKER_NAME, *stale]:
-        try:
-            path = safe_path(target, rel)
-        except ValueError as exc:
-            raise HermesInstallError(
-                f"refusing install: path {rel!r} escapes {target} ({exc})"
-            ) from exc
+        path = _contained_install_path(target, rel, what="target")
         if path.is_file() and not path.is_symlink():
             backup[path] = path.read_bytes()
 
@@ -388,12 +419,7 @@ def _apply_install(
     removed: list[str] = []
     try:
         for rel in stale:
-            try:
-                path = safe_path(target, rel)
-            except ValueError as exc:
-                raise HermesInstallError(
-                    f"refusing install: stale path {rel!r} escapes {target} ({exc})"
-                ) from exc
+            path = _contained_install_path(target, rel, what="target")
             if path.is_file():
                 path.unlink()
                 removed.append(rel)
@@ -401,13 +427,8 @@ def _apply_install(
         target.mkdir(parents=True, exist_ok=True)
         for entry in manifest["files"]:
             rel = entry["path"]
-            try:
-                source = safe_path(plugin_root, rel)
-                destination = safe_path(target, rel)
-            except ValueError as exc:
-                raise HermesInstallError(
-                    f"refusing install: unsafe path {rel!r} ({exc})"
-                ) from exc
+            source = _contained_install_path(plugin_root, rel, what="source")
+            destination = _contained_install_path(target, rel, what="target")
             content = source.read_bytes()
             existed = destination.exists()
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -422,8 +443,12 @@ def _apply_install(
             copied.append(rel)
 
         manifest_bytes = (plugin_root / PLUGIN_MANIFEST_NAME).read_bytes()
-        write_atomic(target / PLUGIN_MANIFEST_NAME, manifest_bytes, mode="wb")
-        write_atomic(target / MARKER_NAME, _marker_content(manifest))
+        marker_destination = _contained_install_path(
+            target, PLUGIN_MANIFEST_NAME, what="target",
+        )
+        write_atomic(marker_destination, manifest_bytes, mode="wb")
+        marker_path = _contained_install_path(target, MARKER_NAME, what="target")
+        write_atomic(marker_path, _marker_content(manifest))
     except (OSError, HermesInstallError) as exc:
         _rollback(target, backup, created, log)
         if isinstance(exc, HermesInstallError):
