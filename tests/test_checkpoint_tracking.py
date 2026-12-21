@@ -14,6 +14,7 @@ from lib.consistency.checkpoint_tracking import (  # noqa: E402
     check_checkpoint_references,
 )
 from lib.progress_paths import resolve_progress_paths  # noqa: E402
+from tests.timeouts import SYNC_VALIDATE_TIMEOUT  # noqa: E402
 
 _MOD = REPO_ROOT / "scripts" / "lib" / "consistency" / "checkpoint_tracking.py"
 
@@ -66,10 +67,15 @@ def test_ac5_validate_cli_exit_zero(tmp_path):
     (root / ".meta-config").mkdir()
     (root / ".meta-config" / "project.yaml").write_text(
         "project:\n  name: x\n  prefix: x\n", encoding="utf-8")
+    # ``--validate`` walks the whole registered provider/hook/tool surface (~60 s
+    # on a fast local host with ten providers), so the hang guard comes from the
+    # central timeout module like in every other subprocess test; the previous
+    # local 120 s literal tripped on the Python 3.9 CI runner. No assertion
+    # depends on the timeout.
     res = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "sync.py"), "--validate"],
         cwd=str(root), capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=120)
+        encoding="utf-8", errors="replace", timeout=SYNC_VALIDATE_TIMEOUT)
     assert "progress.checkpoint-dir-ignored" in res.stdout + res.stderr
 
 

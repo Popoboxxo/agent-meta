@@ -328,6 +328,7 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
     from lib.rules import sync_rules, sync_speech_mode
     from lib.runtime_gate import sync_runtime_gate_plugins
     from lib.plugin_export import sync_plugin_export
+    from lib.hermes_plugin import sync_hermes_plugin
     from lib.skills import sync_external_skills_for_provider
 
     # IC-17/IC-18: one ActiveSet for the test-repo sync, shared by every consumer.
@@ -486,6 +487,14 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
         sync_plugin_export(
             test_repo_path, config, pc, caps, log, dry_run,
             agent_meta_root=agent_meta_root,
+        )
+        # #800: same capability-gated Hermes plugin writer as the production
+        # stage (master flag off -> no output change), mirrored here so a
+        # --test-generated repo matches the production run.
+        sync_hermes_plugin(
+            test_repo_path, config, pc, caps, log, dry_run,
+            agent_meta_root=agent_meta_root, active_set=active_set,
+            provider=provider,
         )
 
     # Errors recorded by THIS run (SR-A-24). The test repo's sync.log is a

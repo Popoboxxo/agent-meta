@@ -116,3 +116,15 @@ bootstrap:
     context_file: null
     instructions_mode: "static"
     description: "Kimi Code discoverte Custom Agents automatisch neben den Built-ins (V16, 2026-09-04: explicit > project .kimi-code/agents/ > extra dirs > user > plugin > built-in) — kein Session-Bootstrap nötig."
+
+  # Hermes Agent (issue #800, IC-1): registration happens through the loaded
+  # plugin, not a session bootstrap. `action: none` keeps the sync from writing
+  # any bootstrap block. The loader calls register(ctx) after loading the
+  # plugin [Q]; the runtime behaviour of that load is unmeasured (O19).
+  Hermes:
+    mechanism: "file-based"
+    action: "none"
+    marker_id: "Hermes"
+    context_file: null
+    instructions_mode: "static"
+    description: "Registrierung über Plugin-Laden und register(ctx) (quelltext-belegt [Q]; Runtime-Verhalten [R-O19]) — kein Session-Bootstrap-Generator, kein Repo-Kontextfile."

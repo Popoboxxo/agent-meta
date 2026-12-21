@@ -92,6 +92,13 @@ PRE_P0_BASELINE = {
     ("KimiCode", "subagent"): (True, "DOCUMENTED"),
     ("KimiCode", "hybrid"): (False, "UNVERIFIED"),
     ("KimiCode", "multiple"): (True, "DOCUMENTED"),
+    # Hermes (issue #800, W0b-T2): provider entry added with the opt-in target.
+    # Every cell is `no` + UNVERIFIED -- source-proven seams only, no runtime
+    # probe (O19), so no support claim exists for any axis.
+    ("Hermes", "primary"): (False, "UNVERIFIED"),
+    ("Hermes", "subagent"): (False, "UNVERIFIED"),
+    ("Hermes", "hybrid"): (False, "UNVERIFIED"),
+    ("Hermes", "multiple"): (False, "UNVERIFIED"),
 }
 
 
@@ -473,27 +480,30 @@ def test_every_support_yes_cell_passes_the_three_condition_gate():
 # ---------------------------------------------------------------------------
 def test_ac16_counts_are_measured_from_the_capability_data():
     caps = capabilities()
-    assert len(caps) == len(registered_providers()) == 9
-    assert len(PRE_P0_BASELINE) == 36
+    # Ten providers: the nine historical ones plus the opt-in Hermes target
+    # (issue #800). Hermes contributes four UNVERIFIED => no cells, so the
+    # normative balance moves from 25/15 to 25/19 (matrix 40 -> 44).
+    assert len(caps) == len(registered_providers()) == 10
+    assert len(PRE_P0_BASELINE) == 40
 
     base_derived, base_unverified = baseline_counts()
-    assert (base_derived, base_unverified) == (25, 15), (
-        "PRE_P0_BASELINE must transcribe the normative 25/15 matrix"
+    assert (base_derived, base_unverified) == (25, 19), (
+        "PRE_P0_BASELINE must transcribe the normative 25/19 matrix"
     )
 
     derived, unverified = matrix_counts(caps)
-    assert derived + unverified == 40, (
-        f"matrix must have 40 cells, got {derived + unverified}"
+    assert derived + unverified == 44, (
+        f"matrix must have 44 cells, got {derived + unverified}"
     )
 
     upgrade_n = upgrade_count(caps)
-    assert 0 <= upgrade_n <= 15
+    assert 0 <= upgrade_n <= 19
     assert derived == base_derived + upgrade_n, (
         f"data-derived cells must be 25 + N ({base_derived} + {upgrade_n}), "
         f"got {derived}"
     )
     assert unverified == base_unverified - upgrade_n, (
-        f"UNVERIFIED => no cells must be 15 - N ({base_unverified} - "
+        f"UNVERIFIED => no cells must be 19 - N ({base_unverified} - "
         f"{upgrade_n}), got {unverified}"
     )
     assert upgrade_n == derived - base_derived, "N must come from the data"

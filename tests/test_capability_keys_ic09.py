@@ -116,7 +116,9 @@ def test_roster_in_harness_spec_values():
 
     The authoritative data is ``config/provider-capabilities.yaml``; the render
     reads it, so the values are pinned here against the spec (true: Claude,
-    Codex, OpenCode, Mammouth, Kimi, ZCode; false: Gemini, Continue, Copilot).
+    Codex, OpenCode, Mammouth, Kimi, ZCode; false: Gemini, Continue, Copilot,
+    Hermes). Ten providers since the opt-in Hermes target (issue #800): Hermes
+    declares ``false`` because no roster-in-harness surface is verified.
     """
     expected = {
         "Claude": True,
@@ -128,6 +130,7 @@ def test_roster_in_harness_spec_values():
         "Codex": True,
         "ZCode": True,
         "KimiCode": True,
+        "Hermes": False,
     }
     assert {p: _CAPS[p]["roster_in_harness"] for p in _PROVIDERS} == expected
 

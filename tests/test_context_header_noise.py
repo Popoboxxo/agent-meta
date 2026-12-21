@@ -55,12 +55,24 @@ def _banners(project: Path, provider: str) -> list:
     return [m.group(2) for m in _BANNER_RE.finditer(text)]
 
 
+def _require_context_file(provider: str) -> None:
+    """Skip a provider that declares ``context_file: null`` (e.g. Hermes).
+
+    ``null`` is the documented "this provider has no repo context file" state
+    (profile-based harnesses, `schemas/provider-entry.schema.json`), so the
+    artifact these tests inspect does not exist -- there is nothing to check.
+    """
+    if not _MAPPINGS[provider]["context_file"]:
+        pytest.skip(f"{provider} declares no repo context file (context_file: null)")
+
+
 def _named(banner: str) -> set:
     return {p for p in _PROVIDERS if re.search(r"\b%s\b" % re.escape(p), banner)}
 
 
 @pytest.mark.parametrize("provider", _PROVIDERS)
 def test_banner_names_only_active_providers(projects, provider):
+    _require_context_file(provider)
     banners = _banners(projects[f"default-{provider}"], provider)
     for banner in banners:  # a context file without banner (Continue) has nothing to check
         assert _named(banner) == {provider}, f"{provider}: banner {banner!r}"

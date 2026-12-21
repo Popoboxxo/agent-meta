@@ -435,8 +435,11 @@
           }
         },
         "context_file": {
-          "type": "string",
-          "description": "Context filename the provider actually reads."
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Context filename the provider actually reads. null is the honest value for a provider with NO repo-level context file (profile/plugin-based, e.g. Hermes): the sync then writes none, and the surface stays flagged UNVERIFIED."
         },
         "context_template": {
           "type": "string",
