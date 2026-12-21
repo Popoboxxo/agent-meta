@@ -8,7 +8,6 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
-import shutil
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -380,20 +379,24 @@ class PipelineResult(NamedTuple):
 
 
 def _scratch_dir(root: Path, options: Any) -> Path:
-    """Provision the scratch directory inside the repository tmp sink."""
+    """Provision the scratch directory inside the repository tmp sink.
+
+    Delegates to :func:`lib.rebaseline.ensure_scratch_dir` (F7/D9): sink and
+    scratch are provisioned one level at a time and refused when either is a
+    symlink/junction (deleting or creating through one hits its target). The
+    delete-time re-check covers only the top-level entry; a link planted deeper
+    in the tree afterwards is the documented D9 limit.
+    """
     from lib.tmp_paths import resolve_tmp_paths
     paths = resolve_tmp_paths(Path(root), (options or {}).get("config"))
     if not paths.enabled or paths.absolute is None:
         raise base_mod.RebaselineError(
             "tmp sink disabled: the rebaseline helper requires an enabled .tmp sink"
         )
-    scratch = Path(paths.absolute) / "rebaseline"
     # A prior run (including check-only) leaves per-provider project trees here.
     # _make_project() creates .meta-config without exist_ok, so stale scratch
     # makes the next run fail with FileExistsError. Start from a clean sink.
-    shutil.rmtree(scratch, ignore_errors=True)
-    scratch.mkdir(parents=True, exist_ok=True)
-    return scratch
+    return base_mod.ensure_scratch_dir(Path(paths.absolute))
 
 
 def _json_state(root: Path) -> dict:
@@ -515,14 +518,24 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
     if check_only:  # spec: check-only = steps 1-7; no idempotency pass/verify/log
         files, keys = check_only_mod.would_be_delta(steps)
         drift = check_only_mod.check_only_drift(pre, steps)
-        base_mod.reset_scratch(options.get("scratch"))  # K6: no render tree left
+        # K6: no render tree left (a link/junction refusal becomes a warning)
+        scratch_refusal = base_mod.reset_scratch(options.get("scratch"))
+        if scratch_refusal:
+            warnings.append(scratch_refusal)
         snap.restore()  # F5 (#1434): roll back any accidental check-only write
         return PipelineResult(EXIT_DRIFT if drift else EXIT_OK, pre=list(pre),
                               steps=list(steps), post=[], changed_files=files,
                               changed_keys=keys, warnings=warnings)
 
     check_options = dict(options, check_only=True)
-    base_mod.reset_scratch(options.get("scratch"))
+    # A scratch that cannot be cleared would make the idempotency pass render
+    # into stale trees and report a drift that is not real: stop instead (F7).
+    scratch_refusal = base_mod.reset_scratch(options.get("scratch"))
+    if scratch_refusal:
+        snap.restore()
+        return PipelineResult(
+            EXIT_USAGE, pre=list(pre), steps=list(steps),
+            warnings=warnings + [scratch_refusal])
     try:
         second = base_mod.run_steps(root, check_options, runner)
     except base_mod.RebaselineError as exc:
@@ -576,7 +589,10 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
         exit_code = EXIT_RESIDUAL
     else:
         exit_code = EXIT_OK
-        base_mod.reset_scratch(options.get("scratch"))  # K6; errors keep it
+        # K6; errors keep it. A link/junction refusal keeps it too -- and says so.
+        scratch_refusal = base_mod.reset_scratch(options.get("scratch"))
+        if scratch_refusal:
+            warnings.append(scratch_refusal)
 
     return PipelineResult(
         exit_code,
