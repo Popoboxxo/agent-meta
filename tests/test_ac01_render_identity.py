@@ -1889,6 +1889,21 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   tree in ``tests/test_opencode_v2_surface.py`` recomputed from the fixture bytes
   (``f703a821..`` -> ``97dc8d80..``); ``slimming-golden``/``compact-golden``
   unchanged.
+- #1670 re-merge of main ``b57b298d`` (#1671 W0b) into #1523 P0a: after the
+  conflict resolution the two branches intersect in the **Hermes** rows only --
+  the new role is rendered into the tenth provider as well. Measured with
+  ``scripts/rebaseline.py --steps ac01,standalone,topology,digests``
+  (``--expect-key "Hermes/*"``, because the shift comes from
+  ``config/role-defaults.yaml`` and derives no source stem): **1 added, 0
+  removed, 3 changed** of 1385 keys --
+  ``Hermes/.hermes/agents/plugin-lifecycle-manager.md`` (new),
+  ``Hermes/.hermes/agents/.agent-meta-managed`` and
+  ``Hermes/.hermes/agents/orchestrator.md`` (roster row / role table) plus
+  ``Hermes/.meta-config/generated-file-hashes.json``. Every non-Hermes key is
+  byte-identical, which is the AC-01 claim for the merge. ``AC01_EXCEPTIONS`` is
+  NOT extended. AC-T4 digest of the ``ac01-baseline`` tree re-derived from the
+  fixture bytes (``97dc8d80..`` -> ``8f22242f..``); ``slimming-golden`` and
+  ``compact-golden`` unchanged.
 
 - Issue #1004 part F CI repair (orchestrator §7a reference pointer): the wave
   added a bare ``_wf-orchestrator-reference.md`` pointer, which the #932

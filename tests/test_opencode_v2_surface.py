@@ -5892,6 +5892,11 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # fixture bytes with `_fixture_tree_sha256` (8f92f44d.. -> 2336b802..).
 # slimming-golden/compact-golden are byte-identical to main (9ae728.. /
 # 37bf51..) -- W0b adds no golden. Log: tests/test_ac01_render_identity.py.
+# #1670 re-merge (main b57b298d into #1523 P0a): the plugin lifecycle role
+# renders into Hermes too, so the Hermes matrix rows moved (1 added / 3 changed
+# of 1385 baseline keys) and the tree digest was re-derived from the merged
+# fixture bytes (`_fixture_tree_sha256`: 2336b802.. -> 8f22242f..). The two
+# goldens are unchanged. Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
     "ac01-baseline": "8f22242fc44019a1255dc94e77634248c93394a9e907353cd06c56b4f6665836",
     "slimming-golden": "9ae72874392a4f4049c6b9302ac6a282e940ff4c3acf91c1496f0a23a00188d1",
