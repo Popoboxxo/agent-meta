@@ -22,10 +22,34 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
 - Das Routing bleibt ausschließlich deklarativ in `config/role-defaults.yaml`
   (`quality_pipelines`/`reflection_pairs`); diese Rule nennt nur Stage-/Pair-IDs.
 
+## Review-Befunde und Phasen-Gate
+
+- **Jeder Befund bekommt eine stabile ID** `RVW-YYYY-MM-DD-NNN-<k>` (Format aus
+  `rules/1-generic/se-cascade-review-lifecycle.md`); die ID wird nicht neu erfunden.
+- **Ablage:** Der Befund steht im `**Review-Findings:**`-Feld des **Quell-Tasks**
+  (der Task, dessen Review ihn erzeugt hat) und verlinkt den **Ziel-Task**, in dem er
+  behoben wird: `<RVW-ID> <disposition> → <ziel-task>`. Dispositionen sind
+  `fixed`, `accepted` und `deferred`; `accepted` und `deferred` verlangen eine
+  Begründung in derselben Zeile.
+- **Writer-Erhalt:** `--update-plan-ledger` ändert ausschließlich Checkbox-Marker
+  sowie die `Status:`-Zeile samt `approved-by:`-Provenienz; der
+  `Review-Findings:`-Block überlebt den Rewrite byte-gleich. Der Writer prüft das
+  als Nachbedingung am **fertigen Dokument** (auch für `--status`) und verweigert
+  sonst den Schreibvorgang (`ledger-rewrite-changed-content`). Befunde werden
+  nicht manuell in einen zweiten Ort kopiert.
+- **Phasen-Gate:** Eine Phase schließt nur, wenn alle ihre Tasks `success` sind,
+  jede `**Verification:**`-Zeile beobachtet wurde (IC-5-Live-Verifikation) **und** kein
+  `deferred`-Befund offen ist. Phasen werden über ihre Kennung verglichen (`P1` ==
+  `P1 — Demo`, `Phase A` == `Phase A — Demo`). Ein Phasenabschluss mit
+  `deferred`-Befund ist ein `spec_plan_review_findings`-**ERROR**; eine `RVW`-ID ohne
+  zugehörigen Befund ist ein **WARNING** desselben Checks.
+
 ## Ledger
 
 - Der **Ledger ist die Plan-Datei selbst**: Checkboxen (`- [ ]` / `- [x]`) sind die
-  menschlich lesbare Sicht auf den Fortschritt.
+  menschlich lesbare Sicht auf den Fortschritt. Checkboxen in einem fenced
+  Code-Block sind Beispiele: sie werden weder gezählt noch gesetzt (Writer und
+  Parser lesen denselben Fence-Scan, `scripts/lib/plan_blocks.py`).
 - Zusätzlich wird der Task-Fortschritt an die bestehende Recovery-Infrastruktur
   gebunden: `CheckpointStore` (`scripts/lib/checkpoint.py`) über
   `barrier.checkpoint_ref` (z. B. `.meta-viz/checkpoints/...` — illustratives

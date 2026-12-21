@@ -529,3 +529,71 @@ def test_handler_user_only_refuses_approved_exits_1(tmp_path):
         handle_update_plan_ledger(_ctx(tmp_path, plan=PLAN_NAME, status="APPROVED"))
     assert exc.value.code == 1
     assert path.read_text(encoding="utf-8") == before
+
+
+# ---------------------------------------------------------------------------
+# IC-4 / review F5 -- document-level rewrite postcondition
+# ---------------------------------------------------------------------------
+
+_FINDINGS_PLAN = (
+    "# Demo Implementation Plan\n"
+    "> Status: geplant\n"
+    "\n"
+    "### Task 1: First\n"
+    "**Review-Findings:** RVW-2026-12-20-001-1 fixed \u2192 task-2\n"
+    "- [ ] a\n"
+    "\n"
+    "### Task 2: Second\n"
+    "- [ ] b\n"
+)
+
+
+def test_status_write_preserves_review_findings_block(tmp_path):
+    """F5: the postcondition covers ``--status``; task content stays intact."""
+    path = _plan(tmp_path, _FINDINGS_PLAN)
+    result = set_plan_status(path, "IN PROGRESS")
+    assert result.ok, result.reason
+    written = path.read_text(encoding="utf-8")
+    assert "**Review-Findings:** RVW-2026-12-20-001-1 fixed \u2192 task-2" in written
+    assert "> Status: IN PROGRESS" in written
+    assert "- [ ] a" in written and "- [ ] b" in written
+
+
+def test_postcondition_allows_markers_and_status_only():
+    """F5: the postcondition is a real check, not a tautology.
+
+    It accepts the two legitimate edit classes (marker state, status header)
+    and rejects any other document change, so the refusal branch is reachable.
+    """
+    original = _FINDINGS_PLAN
+    toggled = original.replace("- [ ] a", "- [x] a")
+    assert plan_ledger._rewrite_changes_content(
+        original, toggled, {"task-1"},
+    ) is False
+    restatus = original.replace("> Status: geplant", "> Status: done")
+    assert plan_ledger._rewrite_changes_content(original, restatus, set()) is False
+    assert plan_ledger._rewrite_changes_content(original, original, set()) is False
+
+    lost = original.replace("Review-Findings", "Review-Finding")
+    assert plan_ledger._rewrite_changes_content(original, lost, {"task-1"}) is True
+    foreign = original.replace("- [ ] b", "- [x] b")
+    assert plan_ledger._rewrite_changes_content(
+        original, foreign, {"task-1"},
+    ) is True
+
+
+def test_corrupting_status_rewrite_is_refused(tmp_path, monkeypatch):
+    """F5: a status path that touches task content is refused, not written."""
+    path = _plan(tmp_path, _FINDINGS_PLAN)
+    before = path.read_text(encoding="utf-8")
+
+    def _corrupting(text, status, provenance_line):
+        return text.replace("- [ ] a", "- [ ] a!").replace(
+            "> Status: geplant", f"> Status: {status}",
+        )
+
+    monkeypatch.setattr(plan_ledger, "_rewrite_status", _corrupting)
+    result = set_plan_status(path, "IN PROGRESS")
+    assert result.ok is False
+    assert result.reason == "ledger-rewrite-changed-content"
+    assert path.read_text(encoding="utf-8") == before

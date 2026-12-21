@@ -17,6 +17,7 @@ Pins the mechanical side of the plan contract:
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -93,7 +94,26 @@ def _task_block(
 
 
 def _plan_doc(*blocks: str) -> str:
-    return _PLAN_HEADER + "\n".join(blocks)
+    """Plan document with the #1004 structural sections (Task 6 contract).
+
+    The mermaid matrix and the phase table are mandatory since Task 6
+    (AC-6/AC-7); the phase row lists exactly the tasks the document carries,
+    so the fixture never trips the phase-table membership check by accident.
+    """
+    task_ids = re.findall(r"(?m)^### Task (\d+):", "".join(blocks))
+    matrix = (
+        "## Parallelisierungs-Matrix\n"
+        "```mermaid\nflowchart TD\n  T1 --> T2\n```\n"
+    )
+    phase_table = (
+        "## Phasen- und PR-Grenzen\n"
+        "| Phase | PR | Tasks | Gate |\n"
+        "|---|---|---|---|\n"
+        "| P1 | PR-1 | "
+        + ", ".join(f"T{task_id}" for task_id in task_ids)
+        + " | gates |\n"
+    )
+    return _PLAN_HEADER + matrix + phase_table + "\n".join(blocks)
 
 
 def _run(tmp_path: Path, plan: str, config: dict | None = None):
@@ -366,21 +386,23 @@ def test_malformed_conflicts_and_empty_values_warn(tmp_path):
 
 
 def test_none_marker_and_legacy_plan_stay_silent(tmp_path):
-    """F5 gate: ``—`` is no malformed value, and a plan without IC-1 fields is
-    never audited (R3 — a legacy plan cannot be asked for the new contract)."""
+    """F5 gate: ``—`` is no malformed value, and a plan without any contract
+    marker is never audited (R3 — a legacy plan cannot be asked for the new
+    contract). A plan that ships the matrix/phase-table sections *is* audited
+    even when a task forgot ``Phase:`` (review F4)."""
     declared = _plan_doc(
         _task_block("1", files=("a.py",)),
         _task_block("2", files=("b.py",)),
     )
     assert _contract_findings(_run(tmp_path, declared)) == []
 
-    legacy = _plan_doc(
+    legacy = _PLAN_HEADER + (
         "### Task 1: legacy\n"
         "**Agent:** developer\n"
         "**Files:**\n"
         "- Modify: a.py\n"
         "**Depends on:** —\n"
-        "- [ ] Step 1: do it\n",
+        "- [ ] Step 1: do it\n"
     )
     (tmp_path / "docs" / "plans" / "2026-12-20-demo.md").write_text(
         legacy, encoding="utf-8",

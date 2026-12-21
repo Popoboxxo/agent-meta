@@ -24,20 +24,17 @@ from typing import Optional
 
 from .approval import (
     DEFAULT_MODE,
+    PROVENANCE_LINE_RE,
     is_approved_status,
     provenance_line_numbers,
     resolve_approval_mode,
     status_date,
 )
 from .io import write_atomic
-from .plan_identity import TASK_HEADER_RE, normalize_task_id
+from .plan_blocks import CHECKBOX_RE, iter_task_blocks, sub_unfenced
+from .plan_identity import normalize_task_id
 
 MODE = "update-plan-ledger"
-
-# Exactly the line-leading checkbox marker the parser reads. Only this prefix
-# is rewritten; indentation (which the parser ignores) and trailing text stay
-# untouched.
-_CHECKBOX_RE = re.compile(r"^- \[( |x|X)\]", re.MULTILINE)
 
 # First lowercase-sensitive ``Status:`` header line, mirroring
 # ``parse_plan_ledger``'s single ``re.search``. Group 1 is the prefix so the
@@ -69,17 +66,22 @@ class LedgerWriteResult:
 def _task_blocks(text: str):
     """Yield ``(task_id, start, end)`` for every task block in ``text``.
 
-    A block spans its ``:data:`TASK_HEADER_RE` header up to the next header (or
-    the end of the document), matching :func:`parse_task_ledgers` in the
-    parser.
+    Geometry comes from the single shared section-bounded splitter
+    (:func:`lib.plan_blocks.iter_task_blocks`), the same one
+    :func:`~lib.consistency.spec_plan.parse_task_ledgers` reads (review R1/R6).
+
+    A block spans its ``:data:`TASK_HEADER_RE` header up to the next task
+    header, the next ``##`` section heading or the end of the document —
+    whichever comes first, with headings inside fenced code blocks ignored
+    (review R4). Without the section bound the last task ran to EOF, so the
+    writer toggled the checkboxes of trailing sections such as
+    ``## Self-Review`` and the document-level postcondition whitelisted it as
+    "inside a targeted task".
     """
-    headers = list(TASK_HEADER_RE.finditer(text))
-    blocks = []
-    for index, header in enumerate(headers):
-        start = header.start()
-        end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
-        blocks.append((normalize_task_id(header.group(1).strip()), start, end))
-    return blocks
+    return [
+        (block.task_id, block.header_start, block.end)
+        for block in iter_task_blocks(text)
+    ]
 
 
 def _result(path: Path, *, ok: bool, reason: Optional[str], dry_run: bool,
@@ -190,6 +192,64 @@ def _rewrite_status(
     return "".join(lines)
 
 
+def _rewrite_changes_content(
+    original: str, updated: str, targeted: set[str],
+) -> bool:
+    """Postcondition (IC-4): only markers and the status header may change.
+
+    Compares the assembled document with its input. Inside a *targeted* task
+    block the checkbox state may change and nothing else; every other block
+    stays byte-identical; outside the blocks only the first ``Status:`` line and
+    its ``approved-by:`` provenance line may differ. Running the check on the
+    final document also covers the ``--status`` path, which the former per-body
+    comparison never saw (review F5). The former in-loop comparison was
+    tautological: both sides were produced by the same substitution.
+    """
+    if original == updated:
+        return False
+    before = {
+        task_id: original[start:end]
+        for task_id, start, end in _task_blocks(original)
+    }
+    after = {
+        task_id: updated[start:end]
+        for task_id, start, end in _task_blocks(updated)
+    }
+    if set(before) != set(after):
+        return True
+    for task_id, block in before.items():
+        old = _normalize_header_lines(block)
+        new = _normalize_header_lines(after[task_id])
+        if task_id in targeted:
+            old = sub_unfenced(old, CHECKBOX_RE, lambda _match: "")[0]
+            new = sub_unfenced(new, CHECKBOX_RE, lambda _match: "")[0]
+        if new != old:
+            return True
+    return _normalize_header_lines(_outside_blocks(original)) != (
+        _normalize_header_lines(_outside_blocks(updated))
+    )
+
+
+def _normalize_header_lines(text: str) -> str:
+    """Drop the status and provenance lines the writer is allowed to rewrite."""
+    return "".join(
+        line
+        for line in text.splitlines(keepends=True)
+        if not _STATUS_LINE_RE.match(line) and not PROVENANCE_LINE_RE.match(line)
+    )
+
+
+def _outside_blocks(text: str) -> str:
+    """The document without its task blocks (header, separators, trailing text)."""
+    parts: list[str] = []
+    cursor = 0
+    for _task_id, start, end in _task_blocks(text):
+        parts.append(text[cursor:start])
+        cursor = end
+    parts.append(text[cursor:])
+    return "".join(parts)
+
+
 def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
                        status: Optional[str] = None,
                        dry_run: bool = False,
@@ -199,13 +259,20 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
 
     ``updates["task-3"] = True`` rewrites every leading ``- [ ]`` / ``- [x]``
     inside the ``task-3`` block to ``- [x]``; ``False`` resets it to ``- [ ]``.
+    A checkbox inside a fenced code block is an *example*, not a task step, and
+    is left untouched (review F4): the writer rewrites only markers the fence
+    scan reports as unfenced, so the parsers' count and the writer's toggle stay
+    the same set.
     ``status``, when given, replaces the first ``Status:`` header line (or
     inserts ``> Status: <value>`` directly after the H1 title). The full new
     document is built in memory and written atomically; when nothing changes no
     write happens. Content problems never raise: a missing plan yields
     ``ok=False`` with ``reason="plan-not-found"``, an ``OSError`` yields
     ``reason="io-error:<ClassName>"`` and an unknown task id is reported in
-    ``unmatched`` while the other updates are still applied.
+    ``unmatched`` while the other updates are still applied. A rewrite that
+    would change anything besides the checkbox markers and the Status/provenance
+    header is refused (``reason="ledger-rewrite-changed-content"``) — the
+    ``Review-Findings:`` block must survive byte-identical (IC-4).
 
     Approval guard (issue #1337, IC-5): before ANY mutation an ``APPROVED``
     status is checked against ``approval_mode`` (``spec-plan-workflow.approval``)
@@ -257,7 +324,10 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
                 changed += 1
             return "- [" + _target + "]"
 
-        new_body = _CHECKBOX_RE.sub(_replace, body)
+        # Only markers outside a fenced example are rewritten (review F4). A
+        # block always starts at an unfenced ``### Task`` header, so the fence
+        # state of the slice is the state of the document at that point.
+        new_body = sub_unfenced(body, CHECKBOX_RE, _replace)[0]
         if new_body != body:
             updated = updated[:start] + new_body + updated[end:]
         if changed:
@@ -268,6 +338,14 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
     if status is not None:
         updated = _rewrite_status(updated, status, provenance_line)
         status_value = status
+
+    # IC-4 invariant, document-level (review F5): the rewrite may change the
+    # leading checkbox markers and the Status/provenance header and nothing
+    # else. A violation refuses the whole write instead of silently dropping
+    # plan content such as the ``Review-Findings:`` block.
+    if _rewrite_changes_content(original, updated, matched_ids & set(normalized)):
+        return _result(path, ok=False, dry_run=dry_run,
+                       reason="ledger-rewrite-changed-content")
 
     if updated == original:
         return _result(path, ok=True, reason=None, dry_run=dry_run,
