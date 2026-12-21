@@ -501,6 +501,27 @@
   the AC-01 baseline.
 
 ### Security
+- **Security rest, findings 5–8: fail-closed on missing targets, no secrets-permission
+  window, no silent empty config (#1593).**
+  - `hooks/1-generic/lib/kernel/__init__.py` — a `write` event without a target path is
+    now denied (`kernel.write-no-path`, `kernel.write-unresolved` for a gate that returns
+    no verdict with a path present) instead of falling through to `allow`. The
+    containment gate keeps returning `None` for "no target to judge"; the dispatcher owns
+    the fail-closed default and now matches the deployed hook, where
+    `hook_containment_path.path_verdict` returns `BLOCK` for an empty target.
+  - `scripts/admin-server.py` — a `PROJECT_FILES` config (`.meta-config/*.yaml`, may hold
+    `admin-ui.token` and tool credentials) is written through a temp file that is created
+    `0600` (`os.open` mode + `fchmod`, `O_NOFOLLOW`) *before* the first byte. The
+    `os.replace` therefore already moves an owner-only file into place: the umask-derived
+    window between create and the later `chmod 0o600` (issue #589) is gone. The chmod stays
+    as a belt-and-braces sync.
+  - Findings 5 and 6 of the audit were already fixed before this change and are now pinned
+    by tests: an unparseable `secrets.local.yaml` raises `SyncError` (no silent empty that
+    would append empty keys and shadow filled-in values), and the
+    `load_provider_capabilities` call in `scripts/lib/skills.py` catches only expected
+    registry-read errors (`OSError`/`UnicodeError`/`SyncError`) and surfaces them as a
+    warning while unexpected exceptions propagate.
+  - Tests: `tests/test_security_1593_rest_2.py` (4 of 12 cases were red before the change).
 - **Lib hardening batch B: Mermaid injection sink, quoted-key redaction, symlink-safe
   chmod (#1593, #1594).** Review findings F-1…F-8 from the security audit:
   - `scripts/lib/viz.py` — role names are no longer interpolated into Mermaid source.

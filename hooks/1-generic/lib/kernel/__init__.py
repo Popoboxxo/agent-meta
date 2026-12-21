@@ -49,15 +49,28 @@ def _forbidden_dispatch(command: Optional[str]) -> Optional[str]:
 
 
 def decide(event: NormEvent) -> Decision:
-    """Return the kernel verdict for a normalized event (fail-closed)."""
+    """Return the kernel verdict for a normalized event (fail-closed).
+
+    A write event without a target path is DENIED (issue #1593): the
+    containment gate has no target to judge, so "no verdict" must not become
+    an allow. ``containment.check_containment`` keeps returning ``None`` there
+    (it only reports on a write *with* a path); the dispatcher owns the
+    fail-closed default. This mirrors the deployed hook, where
+    ``hook_containment_path.path_verdict`` returns ``BLOCK`` for an empty
+    target.
+    """
     kind = event.tool_kind
 
     if kind == "read":
         return Decision.allow("kernel.read")
 
     if kind == "write":
+        if not event.path:
+            return Decision.deny("kernel.write-no-path")
         verdict = containment.check_containment(event)
-        return verdict if verdict is not None else Decision.allow("kernel.write")
+        # A path was present, so the gate must have an opinion by contract;
+        # anything else (including a future early ``None``) stays denied.
+        return verdict if verdict is not None else Decision.deny("kernel.write-unresolved")
 
     if kind == "shell":
         result = git_gate.classify_git(event.command)

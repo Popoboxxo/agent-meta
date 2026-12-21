@@ -292,6 +292,11 @@ im Adapter.
   Mapper `Decision` → Claude-Exit-Protokoll: `allow` → 0, `deny` → 2 mit
   Begründung auf stderr, `ask` → 0 mit `permissionDecision: "ask"`-JSON
   (derselbe Berechtigungs-Kanal, kein zweites Block-Protokoll).
+- **Fail-closed:** ein `write`-Event ohne Ziel-Pfad wird abgelehnt
+  (`kernel.write-no-path`) — der Containment-Gate hat kein Ziel zum Prüfen,
+  und "kein Urteil" darf nie `allow` werden. Der deployte Hook liefert für
+  ein leeres Ziel ebenfalls `BLOCK` (Parität gepinnt in
+  `tests/test_security_1593_rest_2.py`).
 
 ---
 
