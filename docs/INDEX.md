@@ -81,7 +81,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
-| [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity runtime probe runbook (#860) | **RUNBOOK ONLY — the external probe is out of scope for G-PR1.** | — |
+| [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | WIP — Runbook liegt vor; Probelauf auf Hermes-Host nicht ausgeführt | 2026-12-20 |
 
 ## plans (142)
