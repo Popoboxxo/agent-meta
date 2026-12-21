@@ -763,6 +763,11 @@ def _render_provider_context(provider: str, workdir: Path):
     config, variables = _compact_variables()
 
     context_file = provider_config[provider]["context_file"]
+    if not context_file:
+        # ``context_file: null`` is the declared "no repo context file" state
+        # (profile-based harnesses such as Hermes): there is no compact artifact
+        # to inspect, so the marker check has nothing to assert.
+        pytest.skip(f"{provider} declares no repo context file (context_file: null)")
     target = workdir / context_file
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(

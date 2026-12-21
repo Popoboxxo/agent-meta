@@ -472,7 +472,16 @@ def test_other_provider_render_byte_identical_to_baseline(
     """AC-6: the PAL gate is absent for other providers, so their rendered
     orchestrator is byte-for-byte the 41dd69ac artifact (not just config data),
     except for the two coordinated version-metadata values and the #1255
-    Extension-Hook capability delta."""
+    Extension-Hook capability delta.
+
+    A provider that did not exist at the baseline commit has no baseline
+    artifact to compare against (Hermes joins the registry in W0b), so the
+    byte-identity contract cannot apply to it -- it is not a waiver of a
+    comparison that could be made."""
+    from scripts.lib.providers import load_providers_config
+
+    if provider not in load_providers_config(baseline_root, None):
+        pytest.skip(f"{provider} is not in the baseline {BASELINE} registry")
     now = _render_orchestrator(provider, tmp_path / "now", REPO_ROOT)
     base = _render_orchestrator(provider, tmp_path / "base", baseline_root)
     if provider == "Gemini":
@@ -570,15 +579,23 @@ def test_non_opencode_render_keeps_legacy_dispatch_vocabulary(tmp_path):
     assert "background(agent=" in claude  # unchanged Claude PAL delegate syntax
 
 
+def _declared_reject_call(provider: str) -> str:
+    """The reject-call vocabulary this provider declares in config, else the default."""
+    return ((_syntax().get(provider) or {}).get("dispatch_reject_call")
+            or '`task(subagent_type="orchestrator")`')
+
+
 def test_pal_dispatch_reject_call_is_gated():
-    """New template text is a PAL key: Opencode-only, absent elsewhere."""
+    """New template text is a PAL key: the rendered reject call is the value the
+    provider declares in `config/delegation-syntax.yaml` (`subagent` for
+    Opencode, `delegate` for Hermes), never a hard-coded vocabulary."""
     from scripts.lib.delegation_syntax import DelegationSyntaxEngine
 
     engine = DelegationSyntaxEngine(config_dir=REPO_ROOT / "config")
     probe = "{{PAL_DISPATCH_REJECT_CALL}}"
     assert engine.apply(probe, "Opencode") == '`subagent(agent="orchestrator")`'
     for provider in _NON_OPENCODE_PROVIDERS:
-        assert engine.apply(probe, provider) == '`task(subagent_type="orchestrator")`', provider
+        assert engine.apply(probe, provider) == _declared_reject_call(provider), provider
 
 
 def test_pal_fail_closed_block_is_gated():

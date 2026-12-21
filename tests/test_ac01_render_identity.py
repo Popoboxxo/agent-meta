@@ -1861,6 +1861,18 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   (``_FIXTURE_TREES['ac01-baseline']``: ``2bfb9325..`` -> ``f703a821..``);
   ``slimming-golden`` and ``compact-golden`` unchanged. ``AC01_EXCEPTIONS`` is
   NOT extended. Re-pin records intended output, not a test fix.
+- W0b (Hermes provider target, #800, ADR 0016): the tenth registry provider joins
+  the matrix, so its artifacts get baseline keys for the first time --
+  **97 added of 1375 hashes; 0 changed/removed**. Every pre-existing
+  provider/artifact hash is byte-identical, which is the AC-01 claim (a default
+  sync of an existing provider is unchanged; the opt-in Hermes writer adds a new
+  provider's keys only). The manifest was written from this harness's own
+  ``render_matrix_hashes`` with a pure-addition gate: a ``changed:``/``removed:``
+  entry aborts the write, so nothing could be absorbed silently.
+  ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digest of the ``ac01-baseline``
+  tree in ``tests/test_opencode_v2_surface.py`` recomputed from the fixture bytes
+  (``f703a821..`` -> ``97dc8d80..``); ``slimming-golden``/``compact-golden``
+  unchanged.
 
 - Issue #1004 part F CI repair (orchestrator §7a reference pointer): the wave
   added a bare ``_wf-orchestrator-reference.md`` pointer, which the #932

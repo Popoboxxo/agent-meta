@@ -5879,8 +5879,18 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # from the measured fixture bytes; ac01-baseline is byte-identical because its
 # render leaves the gated §7a block out (`SPEC_PLAN_WORKFLOW_ENABLED` off) and
 # the version pin is unchanged.
+# W0b (Hermes provider target, #800/ADR 0016): ac01-baseline re-pinned --
+# **99 added keys, 0 changed, 0 removed** relative to main (the tenth provider's
+# matrix artifacts: agent tree, routing/pipeline details, .meta-config hashes);
+# every pre-existing provider hash stayed byte-identical, so AC-01 holds for
+# them. Manifest written from the harness's own `render_matrix_hashes` with a
+# pure-addition gate (a "changed:"/"removed:" entry aborts the write). The tree
+# digest was recomputed from the merged fixture bytes with `_fixture_tree_sha256`
+# (8f92f44d.. -> 34191246..). slimming-golden/compact-golden are byte-identical
+# to main (9ae728.. / 37bf51..) -- W0b adds no golden. Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "8f92f44d5c9c4a33b312d419cc2cb4be9401757b994f6c87985eb4d58bd7818d",
+    "ac01-baseline": "34191246df0f03f0b7c584d9a1675d0d62a740d38354babccbeff05fc7d096d1",
     "slimming-golden": "9ae72874392a4f4049c6b9302ac6a282e940ff4c3acf91c1496f0a23a00188d1",
     "compact-golden": "37bf515119014f43f85a32900c49615a8a6cb04de115c56b3315b893db483808",
 }
