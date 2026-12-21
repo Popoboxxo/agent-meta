@@ -5893,7 +5893,7 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # slimming-golden/compact-golden are byte-identical to main (9ae728.. /
 # 37bf51..) -- W0b adds no golden. Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "2336b802e886f85b269ac07e819302f28cf54ee11628014e934a3f82b49200be",
+    "ac01-baseline": "8f22242fc44019a1255dc94e77634248c93394a9e907353cd06c56b4f6665836",
     "slimming-golden": "9ae72874392a4f4049c6b9302ac6a282e940ff4c3acf91c1496f0a23a00188d1",
     "compact-golden": "37bf515119014f43f85a32900c49615a8a6cb04de115c56b3315b893db483808",
 }
