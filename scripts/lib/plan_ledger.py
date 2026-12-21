@@ -31,15 +31,10 @@ from .approval import (
     status_date,
 )
 from .io import write_atomic
-from .plan_blocks import iter_task_blocks
+from .plan_blocks import CHECKBOX_RE, iter_task_blocks, sub_unfenced
 from .plan_identity import normalize_task_id
 
 MODE = "update-plan-ledger"
-
-# Exactly the line-leading checkbox marker the parser reads. Only this prefix
-# is rewritten; indentation (which the parser ignores) and trailing text stay
-# untouched.
-_CHECKBOX_RE = re.compile(r"^- \[( |x|X)\]", re.MULTILINE)
 
 # First lowercase-sensitive ``Status:`` header line, mirroring
 # ``parse_plan_ledger``'s single ``re.search``. Group 1 is the prefix so the
@@ -226,8 +221,8 @@ def _rewrite_changes_content(
         old = _normalize_header_lines(block)
         new = _normalize_header_lines(after[task_id])
         if task_id in targeted:
-            old = _CHECKBOX_RE.sub("", old)
-            new = _CHECKBOX_RE.sub("", new)
+            old = sub_unfenced(old, CHECKBOX_RE, lambda _match: "")[0]
+            new = sub_unfenced(new, CHECKBOX_RE, lambda _match: "")[0]
         if new != old:
             return True
     return _normalize_header_lines(_outside_blocks(original)) != (
@@ -264,6 +259,10 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
 
     ``updates["task-3"] = True`` rewrites every leading ``- [ ]`` / ``- [x]``
     inside the ``task-3`` block to ``- [x]``; ``False`` resets it to ``- [ ]``.
+    A checkbox inside a fenced code block is an *example*, not a task step, and
+    is left untouched (review F4): the writer rewrites only markers the fence
+    scan reports as unfenced, so the parsers' count and the writer's toggle stay
+    the same set.
     ``status``, when given, replaces the first ``Status:`` header line (or
     inserts ``> Status: <value>`` directly after the H1 title). The full new
     document is built in memory and written atomically; when nothing changes no
@@ -325,7 +324,10 @@ def update_plan_ledger(plan_path: Path, updates: Mapping[str, bool], *,
                 changed += 1
             return "- [" + _target + "]"
 
-        new_body = _CHECKBOX_RE.sub(_replace, body)
+        # Only markers outside a fenced example are rewritten (review F4). A
+        # block always starts at an unfenced ``### Task`` header, so the fence
+        # state of the slice is the state of the document at that point.
+        new_body = sub_unfenced(body, CHECKBOX_RE, _replace)[0]
         if new_body != body:
             updated = updated[:start] + new_body + updated[end:]
         if changed:

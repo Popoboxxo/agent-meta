@@ -32,7 +32,13 @@ from ..approval import (
     resolve_approval_mode,
     status_date,
 )
-from ..plan_blocks import SECTION_BREAK_RE, iter_task_blocks, without_fenced_blocks
+from ..plan_blocks import (
+    checkbox_states,
+    iter_task_blocks,
+    section_lines,
+    unclosed_fence_line,
+    without_fenced_blocks,
+)
 from ..plan_identity import TASK_HEADER_RE, normalize_task_id
 
 if TYPE_CHECKING:
@@ -157,28 +163,37 @@ _NONE_FIELD_VALUES = frozenset({"—", "–", "-", "--", "none", "keine", "n/a",
 #: IC-3/IC-5/AC-6 structural markers. The section name is the contract's
 #: literal heading (``writing-plans.md``); an added suffix (``(Wellen)``,
 #: ``— Scheduling``) is tolerated, only the name is binding. The phase table is
-#: identified by its ``Phase``/``Tasks`` cells so the wave table and the task
-#: overview table cannot be mistaken for it (review F6/F7).
+#: identified by its ``Phase`` + ``Tasks`` + ``PR``/``Gate`` header cells, so
+#: neither the wave table, the task-group overview nor the task overview table
+#: can be mistaken for it (review F1/F6/F7).
 _PARALLEL_SECTION_RE = re.compile(
     r"(?im)^##[ \t]+Parallelisierungs-Matrix\b[^\n]*$"
 )
-_MERMAID_FENCE_RE = re.compile(r"(?m)^[ \t]*```mermaid\b")
+#: Header cells of the phase table, compared through
+#: :func:`_normalize_header_cell` (lowercase, decoration and separators
+#: stripped). The task-list cell names the tasks, the boundary cell names the
+#: phase gate — the contract's ``| Phase | PR | Tasks | Gate |`` carries both.
+_PHASE_TABLE_TASK_HEADERS = frozenset({"tasks", "taskids", "tasksids"})
+_PHASE_TABLE_GATE_HEADERS = frozenset({"pr", "prs", "gate", "gates"})
 _INTERFACES_HEADER_RE = re.compile(r"(?im)^[ \t]*(?:\*\*)?Interfaces:(?:\*\*)?")
 _TABLE_SEPARATOR_RE = re.compile(r"[ \t]*\|[-: |]+\|[ \t]*")
-#: Same line shape the ledger parser reads (``parse_task_ledgers``) and the
-#: writer rewrites (``plan_ledger._CHECKBOX_RE``): only line-leading markers
-#: count, indentation is ignored.
-_CHECKBOX_STATE_RE = re.compile(r"(?m)^- \[( |x|X)\]")
 
 #: F2/R5 phase identity. Only the *leading* phase token is normalized: ``P1``,
 #: ``Phase 1``, ``P1 — Demo`` and ``P1 - Demo`` name phase 1, while ``P1`` and
-#: ``P2`` stay two phases. The first version cut the key at the first
-#: dash/whitespace run, which collapsed ``Phase 1`` and ``Phase 2`` into
-#: ``phase`` and let one phase's deferral close the other (review R5).
-_PHASE_TOKEN_RE = re.compile(r"^(?:phase|p)[ \t]*[-–—]?[ \t]*(\d+)\b", re.IGNORECASE)
+#: ``P2`` stay two phases. The token is a number, a Roman numeral or a letter
+#: (review F3) and must end at a word boundary, so a spelled-out phase keeps its
+#: word key. The first version cut the key at the first dash/whitespace run,
+#: which collapsed ``Phase 1`` and ``Phase 2`` into ``phase`` and let one
+#: phase's deferral close the other (review R5).
+_PHASE_TOKEN_RE = re.compile(
+    r"^(?:phase|p)[ \t]*[-–—]?[ \t]*(\d+|[ivxlcdm]+|[a-z])\b", re.IGNORECASE
+)
 #: Fallback for a phase value without a numeric ``P``/``Phase`` token: cut the
 #: decoration at the first dash/whitespace run.
 _PHASE_KEY_SPLIT_RE = re.compile(r"[ \t]*[—–-][ \t]*|[ \t]+")
+#: Leading ``Phase``/``P`` word of a spelled-out phase value, dropped before the
+#: name is used as the key (``Phase: Fundament`` -> ``fundament``).
+_PHASE_LEAD_WORD_RE = re.compile(r"(?i)(?:phase|p)\b[ \t]*")
 
 #: IC-4 finding ids reuse the SE-cascade format
 #: (``rules/1-generic/se-cascade-review-lifecycle.md:23-25``). A *declared*
@@ -226,7 +241,9 @@ def parse_plan_ledger(plan_path: Path, text: str | None = None) -> dict:
     :func:`parse_task_ledgers` uses, so the document view and the per-task view
     cannot disagree about a plan's completeness. A trailing checklist such as
     ``## Self-Review`` is no task step and must not keep a finished plan
-    "incomplete". A document without a single task header falls back to the
+    "incomplete". A fenced example checkbox counts for neither (review F4): the
+    fence scan in :mod:`lib.plan_blocks` decides that for the writer and both
+    parsers alike. A document without a single task header falls back to the
     whole text (legacy plan), which is what the writer's round-trip guarantee
     is stated against.
 
@@ -236,19 +253,23 @@ def parse_plan_ledger(plan_path: Path, text: str | None = None) -> dict:
     if text is None:
         text = plan_path.read_text(encoding="utf-8") if plan_path.exists() else ""
     blocks = iter_task_blocks(text)
-    scope = (
-        "".join(text[block.header_start:block.end] for block in blocks)
-        if blocks
-        else text
-    )
-    checkboxes = re.findall(r"^- \[( |x|X)\]", scope, flags=re.MULTILINE)
-    checked = sum(1 for box in checkboxes if box.lower() == "x")
+    if blocks:
+        states = tuple(
+            state
+            for block in blocks
+            for state in checkbox_states(
+                text, start=block.header_start, end=block.end,
+            )
+        )
+    else:
+        states = checkbox_states(text)
+    checked = sum(1 for box in states if box.lower() == "x")
     match = re.search(r"^\s*>?\s*Status:\s*(.+?)\s*$", text, flags=re.MULTILINE)
     status = match.group(1).strip() if match else None
     return {
-        "checkboxes": len(checkboxes),
+        "checkboxes": len(states),
         "checked": checked,
-        "complete": bool(checkboxes) and checked == len(checkboxes),
+        "complete": bool(states) and checked == len(states),
         "status": status,
     }
 
@@ -261,7 +282,9 @@ def parse_task_ledgers(plan_path: Path, text: str | None = None) -> dict:
     uses: a block ends at the next task header, at the next ``##`` section
     heading or at EOF, and headings inside fenced code blocks are ignored
     (review R1/R4/R6). Inside a block only line-leading ``- [ ]`` / ``- [x]``
-    checkboxes are counted. Task ids are normalized with
+    checkboxes outside fenced code blocks are counted (review F4): a fenced
+    example checkbox is no task step, and the ledger writer treats it the same
+    way. Task ids are normalized with
     :func:`~lib.plan_identity.normalize_task_id`.
 
     Result: ``{"<task-id>": {"total": int, "checked": int, "complete": bool,
@@ -275,13 +298,14 @@ def parse_task_ledgers(plan_path: Path, text: str | None = None) -> dict:
         text = plan_path.read_text(encoding="utf-8") if plan_path.exists() else ""
     ledgers: dict = {}
     for block in iter_task_blocks(text):
-        body = text[block.header_start:block.end]
-        checkboxes = re.findall(r"^- \[( |x|X)\]", body, flags=re.MULTILINE)
-        checked = sum(1 for box in checkboxes if box.lower() == "x")
+        states = checkbox_states(
+            text, start=block.header_start, end=block.end,
+        )
+        checked = sum(1 for box in states if box.lower() == "x")
         ledgers[block.task_id] = {
-            "total": len(checkboxes),
+            "total": len(states),
             "checked": checked,
-            "complete": bool(checkboxes) and checked == len(checkboxes),
+            "complete": bool(states) and checked == len(states),
             "start": block.header_start,
             "end": block.end,
         }
@@ -1037,6 +1061,15 @@ def _check_plan_task_contract(
     - a matrix section without a ``mermaid`` block, or without the section at
       all (AC-6).
 
+    Two document-level findings are *not* gated, because they describe the
+    document itself and not the contract it declares (review F5/F6):
+
+    - a task id declared by two ``### Task`` headers — the ledger readers keep
+      one block per id, so the steps and findings of the other block are
+      invisible,
+    - an unclosed code fence — everything behind it counts as example text, so
+      the tasks behind it disappear from every reader of this module.
+
     WARNING (IC-8), never ERROR: a malformed statement degrades the schedule,
     it does not corrupt the plan. Two gates keep legacy plans silent (R3): the
     malformed-value half runs for a plan that carries at least one IC-1 field,
@@ -1053,6 +1086,7 @@ def _check_plan_task_contract(
             # One fence-stripped view for every structural read (review R3).
             scan = without_fenced_blocks(text)
             blocks = _iter_task_blocks(scan)
+            findings.extend(_document_structure_findings(rel, text, blocks))
             # Two gates keep legacy plans silent (R3). The malformed-value half
             # runs for a plan that carries at least one IC-1 field; the
             # structure half needs a structural opt-in: a task ``Phase:`` or one
@@ -1100,6 +1134,53 @@ def _check_plan_task_contract(
                                "fields parse",
                 )
             )
+
+
+def _document_structure_findings(
+    rel: str, text: str, blocks: list[tuple[str, str, str]],
+) -> list[Finding]:
+    """F5/F6: duplicate task headers and an unclosed code fence.
+
+    Both are ungated on purpose: they are properties of the document, not
+    statements of the contract, and both make content *invisible* to every
+    reader of this module — a duplicate id leaves one block unread, an unclosed
+    fence swallows the rest of the plan. Silence here would be a silent audit
+    gap (IC-8).
+    """
+    out: list[Finding] = []
+    counts: dict[str, int] = {}
+    for task_id, _title, _block in blocks:
+        counts[task_id] = counts.get(task_id, 0) + 1
+    for task_id in sorted(counts):
+        if counts[task_id] < 2:
+            continue
+        out.append(
+            Finding(
+                Severity.WARNING,
+                "spec_plan_task_contract",
+                rel,
+                f"task id '{task_id}' is declared by {counts[task_id]} "
+                "'### Task' headers — the ledger keeps one block per id, so "
+                "the steps and findings of all but the last block are "
+                "invisible",
+                suggestion="give every task block a unique id"
+                           " ('### Task <n>: <title>')",
+            )
+        )
+    line = unclosed_fence_line(text)
+    if line is not None:
+        out.append(
+            Finding(
+                Severity.WARNING,
+                "spec_plan_task_contract",
+                rel,
+                f"the code fence opened on line {line} is never closed — "
+                "everything behind it counts as example text and is not "
+                "audited (no task blocks, no checkboxes)",
+                suggestion="close the fence with a matching ``` (or ~~~) line",
+            )
+        )
+    return out
 
 
 def _task_contract_findings(
@@ -1211,8 +1292,18 @@ def _malformed_matrix_value_findings(
 
 
 def _mermaid_matrix_findings(rel: str, text: str) -> list[Finding]:
-    """AC-6: the matrix section must carry a ``mermaid`` block."""
-    section = _section_text(text, _PARALLEL_SECTION_RE)
+    """AC-6: the matrix section must carry a ``mermaid`` block.
+
+    Both questions are asked of the fence scan (review F2). The section is
+    located on the *unfenced* lines: a fenced example heading opens nothing, so
+    an example ``## Parallelisierungs-Matrix`` behind a code fence cannot shadow
+    the real section, and a section literal in prose cannot satisfy the check
+    either. Inside the real section only a line that actually *opens* a fence
+    counts, and its info string must start with ``mermaid``: a ```` ```mermaid ````
+    example nested in a ```` ````markdown ```` block is a documented diagram, not
+    the plan's own.
+    """
+    section = section_lines(text, _PARALLEL_SECTION_RE)
     if section is None:
         return [
             Finding(
@@ -1226,7 +1317,11 @@ def _mermaid_matrix_findings(rel: str, text: str) -> list[Finding]:
                            "a mermaid flowchart of the waves",
             )
         ]
-    if _MERMAID_FENCE_RE.search(section):
+    if any(
+        scan_line.opens_fence is not None
+        and scan_line.opens_fence.strip().lower().startswith("mermaid")
+        for scan_line in section
+    ):
         return []
     return [
         Finding(
@@ -1240,16 +1335,6 @@ def _mermaid_matrix_findings(rel: str, text: str) -> list[Finding]:
                        "matrix section",
         )
     ]
-
-
-def _section_text(text: str, heading: re.Pattern[str]) -> str | None:
-    """Body of the section starting at *heading* (up to the next ``## ``)."""
-    match = heading.search(text)
-    if match is None:
-        return None
-    rest = text[match.end():]
-    boundary = SECTION_BREAK_RE.search(rest)
-    return rest[: boundary.start()] if boundary else rest
 
 
 def _markdown_tables(text: str):
@@ -1278,13 +1363,22 @@ def _table_cells(line: str) -> list[str]:
 def _phase_table_task_ids(text: str) -> tuple[set[str] | None, bool]:
     """Task ids listed in the phase table, and whether such a table exists.
 
-    The phase table is identified by its header: one ``Phase`` cell plus one
-    task-list cell (``Tasks``, ``Task-IDs``, ``Task IDs``), in any column order
-    and with any extra columns (review F7). The wave table
-    (``Welle``/``Tasks``) and the task overview table
-    (``#``/``Task``/``Agent``/``Phase``) do not match, because neither carries
-    the plural task-list header next to ``Phase``. Task ids are normalized, so
-    ``T1``, ``task-1`` and ``1`` compare equal.
+    The phase table is the contract's ``| Phase | PR | Tasks | Gate |`` shape
+    and is identified by its header (review F1/F7): a ``Phase`` cell, a
+    task-list cell (``Tasks``, ``Task-IDs``, ``Task IDs``) **and** a phase
+    boundary cell (``PR`` or ``Gate``), in any column order and with any extra
+    columns. All three are required, because the header alone is the opt-in
+    signal for the whole task contract at :func:`_declares_structural_contract`.
+
+    A table that names a phase and its tasks but no phase boundary is a
+    task-group overview, not the contract's phase table: the fleet-server plan's
+    ``| Gruppe | Phase | Tasks | Inhalt |`` matched the old two-cell matcher and
+    opted a legacy plan into a contract it never declared (88 findings). The
+    wave table (``Welle``/``Tasks``) and the task overview table
+    (``#``/``Task``/``Agent``/``Phase``) stay excluded as well: neither carries
+    the plural task-list header next to ``Phase``.
+
+    Task ids are normalized, so ``T1``, ``task-1`` and ``1`` compare equal.
     """
     for header, rows in _markdown_tables(text):
         normalized = [_normalize_header_cell(cell) for cell in header]
@@ -1294,11 +1388,13 @@ def _phase_table_task_ids(text: str) -> tuple[set[str] | None, bool]:
             (
                 index
                 for index, cell in enumerate(normalized)
-                if cell in {"tasks", "taskids", "tasksids"}
+                if cell in _PHASE_TABLE_TASK_HEADERS
             ),
             None,
         )
         if tasks_index is None:
+            continue
+        if not any(cell in _PHASE_TABLE_GATE_HEADERS for cell in normalized):
             continue
         ids: set[str] = set()
         for row in rows:
@@ -1432,7 +1528,7 @@ def _review_finding_declarations(raw: str) -> list[tuple[str, str]]:
 
 
 def _phase_key(phase: str) -> str:
-    """Normalized phase identity (review F2/R5): ``P1`` == ``P1 — Demo``.
+    """Normalized phase identity (review F2/F3/R5): ``P1`` == ``P1 — Demo``.
 
     Only the *leading* phase token is normalized: ``P1``, ``Phase 1``,
     ``P1 — Demo`` and ``P1 - Demo`` all yield ``p1``, while ``Phase 2`` stays
@@ -1440,17 +1536,31 @@ def _phase_key(phase: str) -> str:
     key at the first dash/whitespace run and collapsed ``Phase 1`` and
     ``Phase 2`` into one phase, so one phase's deferral could close the other.
 
-    A value without a numeric ``P``/``Phase`` token falls back to its first
-    word. An empty or ``—`` phase yields ``""`` — the caller skips it instead
-    of inventing a phase. The key groups, it never feeds a message.
+    Letters and Roman numerals name a phase as well (review F3): ``P-A``,
+    ``Phase A`` and ``Phase A — Demo`` yield ``pa``, ``Phase IV`` yields
+    ``piv``. The token must stand alone (word boundary), so a phase spelled as
+    a word keeps its word key: ``Phase Doku`` yields ``doku``, never ``pd``.
+
+    A value without a leading ``P``/``Phase`` token falls back to its first
+    word after the ``Phase`` word, so ``Fundament`` and ``Phase: Fundament``
+    share a key while ``Fundament`` and ``Doku`` stay two phases. An empty or
+    ``—`` phase yields ``""`` — the caller skips it instead of inventing a
+    phase. The key groups, it never feeds a message.
     """
     value = phase.strip()
     if not value or value.lower() in _NONE_FIELD_VALUES:
         return ""
     token = _PHASE_TOKEN_RE.match(value)
     if token is not None:
-        return "p" + str(int(token.group(1)))
-    fallback = _PHASE_KEY_SPLIT_RE.split(value, maxsplit=1)[0].strip().lower()
+        raw = token.group(1)
+        return "p" + (str(int(raw)) if raw.isdigit() else raw.lower())
+    # A spelled-out phase (``Phase: Fundament``) keys on its name, not on the
+    # literal ``Phase`` word: taking the first word made every word phase share
+    # the key ``phase``, so one phase's closure closed all of them.
+    lead = _PHASE_LEAD_WORD_RE.match(value)
+    fallback = _PHASE_KEY_SPLIT_RE.split(
+        value[lead.end():] if lead is not None else value, maxsplit=1,
+    )[0].strip().lower()
     return fallback if fallback not in _NONE_FIELD_VALUES else ""
 
 
@@ -1521,7 +1631,9 @@ def _declares_structural_contract(text: str) -> bool:
     Gating on ``Phase:`` alone missed exactly the plan that needs the check
     most — one with matrix and phase table but tasks that forgot ``Phase:``.
     A legacy plan carries none of the three, so it stays silent (R3): a legacy
-    ``**PR:**`` label (``2a``, ``F-PR1``) is not a structural opt-in.
+    ``**PR:**`` label (``2a``, ``F-PR1``) is not a structural opt-in, and a
+    task-group table that names phase and tasks but no phase boundary is no
+    phase table (review F1).
     """
     if any(
         _task_field_value(block, "Phase") is not None
@@ -1676,8 +1788,13 @@ def _iter_task_blocks(text: str) -> list[tuple[str, str, str]]:
 
 
 def _block_is_complete(block: str) -> bool:
-    """True when a task block has leading checkboxes and all of them are checked."""
-    states = _CHECKBOX_STATE_RE.findall(block)
+    """True when a task block has leading checkboxes and all of them are checked.
+
+    The block comes from the fence-stripped scan, so the fence-aware reader is
+    a no-op here — it is used anyway, because one checkbox pattern for the
+    writer and every reader is the point (review F4).
+    """
+    states = checkbox_states(block)
     return bool(states) and all(state.lower() == "x" for state in states)
 
 

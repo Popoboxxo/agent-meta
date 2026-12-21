@@ -40,14 +40,16 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
 - **Phasen-Gate:** Eine Phase schließt nur, wenn alle ihre Tasks `success` sind,
   jede `**Verification:**`-Zeile beobachtet wurde (IC-5-Live-Verifikation) **und** kein
   `deferred`-Befund offen ist. Phasen werden über ihre Kennung verglichen (`P1` ==
-  `P1 — Demo`). Ein Phasenabschluss mit `deferred`-Befund ist ein
-  `spec_plan_review_findings`-**ERROR**; eine `RVW`-ID ohne zugehörigen Befund ist ein
-  **WARNING** desselben Checks.
+  `P1 — Demo`, `Phase A` == `Phase A — Demo`). Ein Phasenabschluss mit
+  `deferred`-Befund ist ein `spec_plan_review_findings`-**ERROR**; eine `RVW`-ID ohne
+  zugehörigen Befund ist ein **WARNING** desselben Checks.
 
 ## Ledger
 
 - Der **Ledger ist die Plan-Datei selbst**: Checkboxen (`- [ ]` / `- [x]`) sind die
-  menschlich lesbare Sicht auf den Fortschritt.
+  menschlich lesbare Sicht auf den Fortschritt. Checkboxen in einem fenced
+  Code-Block sind Beispiele: sie werden weder gezählt noch gesetzt (Writer und
+  Parser lesen denselben Fence-Scan, `scripts/lib/plan_blocks.py`).
 - Zusätzlich wird der Task-Fortschritt an die bestehende Recovery-Infrastruktur
   gebunden: `CheckpointStore` (`scripts/lib/checkpoint.py`) über
   `barrier.checkpoint_ref` (z. B. `.meta-viz/checkpoints/...` — illustratives

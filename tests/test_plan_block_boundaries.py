@@ -20,6 +20,11 @@ one of them, at the seam where the defect lived:
 The suite is boundary-first: every numeric assertion is backed by a unit
 assertion on the shared splitter, so a future rewrite cannot re-introduce the
 defect behind a green integration test.
+
+The final block (§F1–F6) pins the #1664 review findings: the phase table needs
+its ``PR``/``Gate`` boundary column, the matrix section and the checkbox markers
+are read through the fence scan, letter/Roman phases group correctly, and a
+duplicate task header or an unclosed fence is never silent.
 """
 from __future__ import annotations
 
@@ -33,13 +38,22 @@ from lib.consistency.report import Severity
 from lib.consistency.spec_plan import (
     _check_plan_review_findings,
     _check_plan_task_contract,
+    _mermaid_matrix_findings,
+    _PARALLEL_SECTION_RE,
     _phase_key,
+    _phase_table_task_ids,
     check_spec_plan_workflow,
     parse_plan_ledger,
     parse_plan_task_contracts,
     parse_task_ledgers,
 )
-from lib.plan_blocks import iter_task_blocks, without_fenced_blocks
+from lib.plan_blocks import (
+    checkbox_states,
+    iter_task_blocks,
+    section_lines,
+    unclosed_fence_line,
+    without_fenced_blocks,
+)
 from lib.plan_ledger import update_plan_ledger
 
 _ENABLED = {"spec-plan-workflow": {"enabled": True}, "max-parallel-agents": 4}
@@ -423,3 +437,236 @@ def test_approved_plan_stays_clean_with_bounded_blocks():
     _check_plan_task_contract(REPO_ROOT, [plan_path], {plan_path: text}, findings)
     _check_plan_review_findings(REPO_ROOT, [plan_path], {plan_path: text}, findings)
     assert findings == [], [f.message for f in findings]
+
+
+# ---------------------------------------------------------------------------
+# F1 -- the phase table is the contract's table, not any table with a phase
+# ---------------------------------------------------------------------------
+
+def test_group_overview_table_is_no_phase_table():
+    """F1 (unit): ``Gruppe | Phase | Tasks | Inhalt`` carries no phase boundary."""
+    text = (
+        "## Task-Gruppen und Phasen\n"
+        "| Gruppe | Phase | Tasks | Inhalt |\n"
+        "|---|---|---|---|\n"
+        "| F1-A | 1 | 1, 6 | Schema und Settings |\n"
+    )
+    assert _phase_table_task_ids(text) == (None, False)
+
+
+def test_phase_table_needs_tasks_and_a_boundary_cell():
+    """F1 (unit): all three cells are required, in any order and spelling."""
+    for header in (
+        "| Phase | Owner |",
+        "| Phase | Tasks | Owner |",
+        "| Phase | Gate | Owner |",
+    ):
+        text = f"{header}\n|---|---|\n| P1 | x |\n"
+        assert _phase_table_task_ids(text) == (None, False), header
+    ids, present = _phase_table_task_ids(
+        "| Phase | Tasks | Gate |\n|---|---|---|\n| P1 | T1, T2 | green |\n"
+    )
+    assert present is True
+    assert ids == {"task-1", "task-2"}
+
+
+def test_fleet_plan_group_table_is_no_contract_opt_in():
+    """F1: the fleet-server plan's group table must not opt it in (88 findings).
+
+    Regression fixture: that plan declares a ``Gruppe | Phase | Tasks | Inhalt``
+    overview and no IC-1 field. The two-cell matcher read it as the contract's
+    phase table and produced one warning per missing field of every task.
+    """
+    rel = "docs/plans/2026-10-23-fleet-server-f1-plan.md"
+    findings = check_spec_plan_workflow(
+        REPO_ROOT, _ENABLED, agent_meta_root=REPO_ROOT, changed_files={rel},
+    )
+    assert findings == [], [f.message for f in findings]
+
+
+# ---------------------------------------------------------------------------
+# F2 -- the matrix section is located on the fence-aware scan
+# ---------------------------------------------------------------------------
+
+def test_matrix_section_ignores_a_fenced_example_heading():
+    """F2 (unit): a fenced example heading opens no section."""
+    text = (
+        "```markdown\n## Parallelisierungs-Matrix\n```\n"
+        "## Parallelisierungs-Matrix\n"
+        "Kein Diagramm.\n"
+    )
+    section = section_lines(text, _PARALLEL_SECTION_RE)
+    assert section is not None
+    assert [scan_line.line.strip() for scan_line in section] == ["Kein Diagramm."]
+    assert [scan_line.opens_fence for scan_line in section] == [None]
+
+
+def test_matrix_section_accepts_its_own_mermaid_block():
+    """F2: a real ``mermaid`` fence in the real section satisfies AC-6."""
+    text = (
+        "## Parallelisierungs-Matrix\n"
+        "```mermaid\nflowchart TD\n  T1 --> T2\n```\n"
+    )
+    assert _mermaid_matrix_findings("plan.md", text) == []
+
+
+def test_mermaid_example_nested_in_a_fence_is_no_matrix():
+    """F2: a ```mermaid inside a ````markdown example is documentation."""
+    text = (
+        "## Parallelisierungs-Matrix\n"
+        "````markdown\n"
+        "```mermaid\nflowchart TD\n  T1 --> T2\n```\n"
+        "````\n"
+    )
+    findings = _mermaid_matrix_findings("plan.md", text)
+    assert len(findings) == 1, [f.message for f in findings]
+    assert "has no '```mermaid' block" in findings[0].message
+
+
+def test_fenced_example_section_cannot_shadow_the_real_section():
+    """F2: an example section with a diagram must not hide the real gap."""
+    text = (
+        "````markdown\n"
+        "## Parallelisierungs-Matrix\n"
+        "```mermaid\nflowchart TD\n  T1 --> T2\n```\n"
+        "````\n"
+        "## Parallelisierungs-Matrix\n"
+        "Nur ASCII, kein Diagramm.\n"
+    )
+    findings = _mermaid_matrix_findings("plan.md", text)
+    assert len(findings) == 1, [f.message for f in findings]
+    assert "has no '```mermaid' block" in findings[0].message
+
+
+def test_only_a_fenced_example_section_reports_the_missing_section():
+    """F2: a fenced example heading is no section at all."""
+    text = "```markdown\n## Parallelisierungs-Matrix\n```\n"
+    findings = _mermaid_matrix_findings("plan.md", text)
+    assert len(findings) == 1, [f.message for f in findings]
+    assert "has no '## Parallelisierungs-Matrix' section" in findings[0].message
+
+
+# ---------------------------------------------------------------------------
+# F4 -- a fenced example checkbox is neither counted nor toggled
+# ---------------------------------------------------------------------------
+
+_FENCED_CHECKBOX = "```markdown\n- [ ] Step example\n```"
+
+
+def test_fenced_example_checkbox_is_not_counted():
+    """F4 (unit): parsers count only unfenced checkboxes."""
+    plan = _task("1", steps=(True,), extra=_FENCED_CHECKBOX)
+    ledger = parse_plan_ledger(Path("plan.md"), plan)
+    assert ledger["checkboxes"] == 1
+    assert ledger["checked"] == 1
+    assert ledger["complete"] is True
+    assert parse_task_ledgers(Path("plan.md"), plan)["task-1"]["total"] == 1
+    assert checkbox_states(plan) == ("x",)
+
+
+def test_fenced_example_checkbox_is_not_toggled(tmp_path):
+    """F4: the writer leaves a fenced example checkbox untouched."""
+    path = _write_plan(tmp_path, _task("1", steps=(False,), extra=_FENCED_CHECKBOX))
+    result = update_plan_ledger(path, {"task-1": True})
+    assert result.ok and result.checkboxes_toggled == 1
+    text = path.read_text(encoding="utf-8")
+    assert "- [x] Step 1" in text
+    assert "- [ ] Step example" in text
+
+
+def test_writer_toggles_nothing_when_only_a_fenced_checkbox_is_open(tmp_path):
+    """F4: an open example checkbox does not make the task look unfinished."""
+    plan = _task("1", steps=(True,), extra=_FENCED_CHECKBOX)
+    path = _write_plan(tmp_path, plan)
+    result = update_plan_ledger(path, {"task-1": True})
+    assert result.ok
+    assert result.checkboxes_toggled == 0
+    assert path.read_text(encoding="utf-8") == plan
+
+
+# ---------------------------------------------------------------------------
+# F3 -- letter and Roman phase keys
+# ---------------------------------------------------------------------------
+
+def test_phase_key_accepts_letters_and_roman_numerals():
+    """F3: ``Phase A`` and ``Phase IV`` name phases; words keep their key."""
+    assert _phase_key("Phase A") == "pa"
+    assert _phase_key("P-A") == "pa"
+    assert _phase_key("Phase A — Demo") == "pa"
+    assert _phase_key("Phase IV") == "piv"
+    assert _phase_key("Phase IV — Demo") == "piv"
+    assert _phase_key("Phase Doku") == "doku"
+    assert _phase_key("Phase A") != _phase_key("Phase B")
+
+
+def test_letter_phases_group_for_the_deferred_gate(tmp_path):
+    """F3: a decorated ``Phase A — Demo`` closes the ``Phase A`` deferral."""
+    plan = (
+        _task(
+            "1", steps=(True,), phase="Phase A",
+            review="RVW-2026-12-21-011-1 deferred → task-2 (round cap)",
+        )
+        + _task("2", steps=(True,), phase="Phase A — Demo")
+    )
+    errors = [
+        finding for finding in _review(_run(tmp_path, plan))
+        if finding.severity == Severity.ERROR
+    ]
+    assert len(errors) == 1, [f.message for f in _review(_run(tmp_path, plan))]
+    assert "Phase A" in errors[0].message
+
+
+def test_letter_phase_closes_independently_of_an_open_sibling(tmp_path):
+    """F3: an open ``Phase B`` must not mask the closed ``Phase A`` deferral."""
+    plan = (
+        _task(
+            "1", steps=(True,), phase="Phase A",
+            review="RVW-2026-12-21-012-1 deferred → task-2 (round cap)",
+        )
+        + _task("2", steps=(False,), phase="Phase B")
+    )
+    errors = [
+        finding for finding in _review(_run(tmp_path, plan))
+        if finding.severity == Severity.ERROR
+    ]
+    assert len(errors) == 1, [f.message for f in _review(_run(tmp_path, plan))]
+    assert "Phase A" in errors[0].message
+
+
+# ---------------------------------------------------------------------------
+# F5/F6 -- duplicate task headers and an unclosed fence are never silent
+# ---------------------------------------------------------------------------
+
+def test_duplicate_task_header_warns(tmp_path):
+    """F5: two blocks with one id leave one of them unread — always reported."""
+    plan = _task("1", steps=(True,)) + _task("1", steps=(False,))
+    messages = [finding.message for finding in _contract(_run(tmp_path, plan))]
+    assert any("declared by 2" in message for message in messages), messages
+
+
+def test_duplicate_task_header_warns_for_a_legacy_plan(tmp_path):
+    """F5: the finding is not behind the contract gate."""
+    legacy = (
+        "### Task 1: legacy\n**Agent:** developer\n- [ ] Step 1\n"
+        "### Task 1: legacy again\n**Agent:** developer\n- [ ] Step 1\n"
+    )
+    messages = [finding.message for finding in _contract(_run(tmp_path, legacy))]
+    assert any("declared by 2" in message for message in messages), messages
+
+
+def test_unclosed_fence_warns(tmp_path):
+    """F6: an unclosed fence swallows the plan behind it — reported by line."""
+    plan = _task("1", steps=(True,)) + "```markdown\n**Phase:** P1\n"
+    findings = _contract(_run(tmp_path, plan))
+    closed = [f for f in findings if "never closed" in f.message]
+    assert len(closed) == 1, findings
+    assert closed[0].severity == Severity.WARNING
+    assert "line 10" in closed[0].message
+
+
+def test_closed_fence_reports_nothing():
+    """F6 (unit): a balanced document has no unclosed fence."""
+    assert unclosed_fence_line("```\nx\n```\n") is None
+    assert unclosed_fence_line("~~~\nx\n~~~\n") is None
+    assert unclosed_fence_line("no code here\n") is None
+    assert unclosed_fence_line("a\n~~~js\nx\n") == 2
