@@ -31,7 +31,8 @@ from .approval import (
     status_date,
 )
 from .io import write_atomic
-from .plan_identity import TASK_HEADER_RE, normalize_task_id
+from .plan_blocks import iter_task_blocks
+from .plan_identity import normalize_task_id
 
 MODE = "update-plan-ledger"
 
@@ -70,17 +71,22 @@ class LedgerWriteResult:
 def _task_blocks(text: str):
     """Yield ``(task_id, start, end)`` for every task block in ``text``.
 
-    A block spans its ``:data:`TASK_HEADER_RE` header up to the next header (or
-    the end of the document), matching :func:`parse_task_ledgers` in the
-    parser.
+    Geometry comes from the single shared section-bounded splitter
+    (:func:`lib.plan_blocks.iter_task_blocks`), the same one
+    :func:`~lib.consistency.spec_plan.parse_task_ledgers` reads (review R1/R6).
+
+    A block spans its ``:data:`TASK_HEADER_RE` header up to the next task
+    header, the next ``##`` section heading or the end of the document —
+    whichever comes first, with headings inside fenced code blocks ignored
+    (review R4). Without the section bound the last task ran to EOF, so the
+    writer toggled the checkboxes of trailing sections such as
+    ``## Self-Review`` and the document-level postcondition whitelisted it as
+    "inside a targeted task".
     """
-    headers = list(TASK_HEADER_RE.finditer(text))
-    blocks = []
-    for index, header in enumerate(headers):
-        start = header.start()
-        end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
-        blocks.append((normalize_task_id(header.group(1).strip()), start, end))
-    return blocks
+    return [
+        (block.task_id, block.header_start, block.end)
+        for block in iter_task_blocks(text)
+    ]
 
 
 def _result(path: Path, *, ok: bool, reason: Optional[str], dry_run: bool,
