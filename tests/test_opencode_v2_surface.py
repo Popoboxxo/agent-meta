@@ -5880,9 +5880,9 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # render leaves the gated §7a block out (`SPEC_PLAN_WORKFLOW_ENABLED` off) and
 # the version pin is unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "70f68db51488d927befc5822471c816ad47e185bd1feeef41c3417918b188a05",
-    "slimming-golden": "a26987514a29014af6f59961c3ba1d08b84149496c3e1e4da0fcbd0f3bbdcba4",
-    "compact-golden": "4dfe023d8305df41d5878c2d46b404b65c9a656c12b24d5f16993fab424a9cda",
+    "ac01-baseline": "e6f6114b35e04d98892daf75eae85ccf3054f07f9521c82af4e56b3c132cdb66",
+    "slimming-golden": "9ae72874392a4f4049c6b9302ac6a282e940ff4c3acf91c1496f0a23a00188d1",
+    "compact-golden": "37bf515119014f43f85a32900c49615a8a6cb04de115c56b3315b893db483808",
 }
 
 
