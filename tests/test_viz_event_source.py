@@ -598,12 +598,14 @@ def test_t8_provider_agnostic_scan():
 
 _VIZ_LOG_HASH_KEYS = (
     "Claude/.claude/hooks/viz-log.sh",
-    "Gemini/.agents/hooks/viz-log.sh",
+    "Gemini/.gemini/hooks/viz-log.sh",
 )
 #: Pinned sha256 of the corrected viz-log.sh render. Literal by design:
 #: the post-commit test must not recompute it from the source it guards.
 #: The #1593/#1594 hook audit rebaseline moved viz-log.sh here; both provider
-#: renders still share this one pinned hash.
+#: renders still share this one pinned hash. #1680 moves Gemini's render from
+#: the legacy ``.agents/hooks`` tree to the ``gemini-cli`` surface
+#: (``.gemini/hooks``) without changing the hash.
 _VIZ_LOG_SHA256 = "99081dadef684ce5defa30cb96babda7d3bc0286bc1824d404970fdcc916a3e5"
 
 #: Baseline keys the current UNCOMMITTED rebaseline legitimately re-pins.
