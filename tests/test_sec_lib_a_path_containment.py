@@ -16,8 +16,10 @@ Run: python3 -m pytest tests/test_sec_lib_a_path_containment.py -q
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -566,6 +568,49 @@ def test_checkpoint_store_refuses_swapped_meta_viz(project):
     # A second store that only reads is refused as well.
     with pytest.raises(CheckpointPathError):
         store.load_session("s1")
+
+
+def test_checkpoint_store_list_and_cleanup_refuse_swapped_meta_viz(project):
+    """F3: listing and cleaning through a swapped ``.meta-viz`` must fail closed."""
+    root, outside = project
+    checkpoints_dir = outside / "checkpoints"
+    checkpoints_dir.mkdir()
+    victim = checkpoints_dir / "victim.json"
+    victim_content = (
+        '{"session_id": "victim", "created_at": 1, "updated_at": 1, '
+        '"checkpoints": []}'
+    )
+    victim.write_text(victim_content, encoding="utf-8")
+    os.symlink(outside, root / ".meta-viz")
+    store = CheckpointStore(project_root=root)
+
+    with pytest.raises(CheckpointPathError):
+        store.list_sessions()
+    with pytest.raises(CheckpointPathError):
+        store.cleanup_old_sessions(max_age_seconds=-1)
+
+    assert victim.is_file()
+    assert victim.read_text(encoding="utf-8") == victim_content
+
+
+def test_checkpoint_list_and_cleanup_legitimate_sessions(tmp_path):
+    """Legitimate in-root sessions are still listed and cleaned by age."""
+    store = CheckpointStore(project_root=tmp_path)
+    store.save_checkpoint("old", _checkpoint())
+    store.save_checkpoint("fresh", _checkpoint())
+
+    assert sorted(store.list_sessions()) == ["fresh", "old"]
+
+    old_path = store.checkpoint_dir / "old.json"
+    data = json.loads(old_path.read_text(encoding="utf-8"))
+    data["updated_at"] = time.time() - 3600
+    old_path.write_text(json.dumps(data), encoding="utf-8")
+
+    deleted = store.cleanup_old_sessions(max_age_seconds=60)
+    assert deleted == 1
+    assert not old_path.exists()
+    assert (store.checkpoint_dir / "fresh.json").is_file()
+    assert store.list_sessions() == ["fresh"]
 
 
 @pytest.mark.parametrize("root_kind", ["relative", "symlinked"])

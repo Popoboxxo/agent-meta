@@ -672,6 +672,7 @@ class CheckpointStore:
 
     def list_sessions(self) -> list[str]:
         """List all session IDs that have checkpoints."""
+        self._guard_dir(self.checkpoint_dir, "checkpoint directory")
         if not self.checkpoint_dir.exists():
             return []
         return [
@@ -719,6 +720,7 @@ class CheckpointStore:
         A single corrupt session file (#576) is logged and skipped instead
         of crashing the whole cleanup pass for every other session.
         """
+        self._guard_dir(self.checkpoint_dir, "checkpoint directory")
         if not self.checkpoint_dir.exists():
             return 0
         now = time.time()
