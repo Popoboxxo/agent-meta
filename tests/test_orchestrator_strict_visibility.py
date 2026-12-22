@@ -167,25 +167,19 @@ def test_hook_tier_yields_no_finding():
     assert _check(config) == []
 
 
-def test_gemini_cli_surface_yields_error_with_require_runtime_gate():
-    """AC-1428.6: the decision seam uses the selected surface tier.
+def test_gemini_cli_surface_yields_no_finding_with_require_runtime_gate():
+    """#1680/#1430 PR C: the decision seam uses the selected surface tier.
 
-    ``gemini-cli`` declares ``advisory`` although the provider-wide flags
-    advertise hooks, so the strict check must escalate to ERROR under
-    ``require-runtime-gate``. The ``antigravity`` surface declares ``hook``
-    and yields no finding.
+    ``gemini-cli`` now declares ``hook`` (verified settings.json hook
+    contract), so like the ``antigravity`` surface it yields no finding even
+    under ``require-runtime-gate``.
     """
     base = {
         "ai-providers": ["Gemini"],
         "orchestrator": {"mode": "strict", "require-runtime-gate": True},
     }
     cli = {**base, "provider-options": {"Gemini": {"surface-profile": "gemini-cli"}}}
-    findings = _check(cli)
-    assert [f.severity for f in findings] == [Severity.ERROR], [
-        (f.severity.value, f.message) for f in findings
-    ]
-    assert findings[0].check == "orchestrator-strict.no-hook-support"
-    assert "Gemini" in findings[0].message
+    assert _check(cli) == []
 
     antigravity = {**base, "provider-options": {"Gemini": {"surface-profile": "antigravity"}}}
     assert _check(antigravity) == []

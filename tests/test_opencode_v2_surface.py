@@ -5909,8 +5909,16 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 3d3aea9c.. (20 of 1385 hashes moved, 0 added/removed); slimming-golden
 # re-pinned 9ae72874.. -> 660c1250.. (manager golden, see its README);
 # compact-golden unchanged.
+# Issue #1680 (--init materializes Gemini surface-profile gemini-cli): the
+# AC-01 matrix renders Gemini on the gemini-cli surface, so ac01-baseline moves
+# 45 removed / 44 added / 76 changed Gemini keys (1385 -> 1384; legacy
+# `.agents/hooks*` -> `.gemini/hooks/*` + settings.json + agent renders +
+# project.yaml). Every non-Gemini key is byte-identical; slimming-golden and
+# compact-golden unchanged. ac01-baseline re-pinned 3d3aea9c.. -> 329b9fa6..
+# recomputed from the fixture bytes with `_fixture_tree_sha256`. Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "3d3aea9cde6d55e4015de35ab475e5a9c56bf53e0be808c0d71b52d5738fb594",
+    "ac01-baseline": "329b9fa6ba7b64a2d9edafb9affdeecba196812cc048675725a651a72b3f023d",
     "slimming-golden": "660c125046a8a480cdf40b293cf0574ea9ef9e034c5ac9075547db6c2232fef8",
     "compact-golden": "4e5096422ef03823ec3acee2bb19123d99294502daba589e9bdba6798099512b",
 }

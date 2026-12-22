@@ -16,7 +16,8 @@
   ``agent-transform.tool-allowlist``; unmapped names are not passed through and
   ``--validate`` reports a rendered name outside the allow-list
   (``surface-tool-unmapped``, ERROR). The default profile has no allow-list and
-  renders unchanged (OF-1 = B, default flip after #860).
+  renders unchanged (OF-1 = B, default flip after #860); a fresh ``--init``
+  project materializes ``surface-profile: gemini-cli`` (#1680).
 
 Renders run only in pytest ``tmp_path`` (isolation procedure (a), plan Task 6).
 
@@ -296,11 +297,16 @@ def _frontmatter(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8").split("---", 2)[1])
 
 
-def test_render_default_tools_unchanged(projects):
-    """Default profile keeps the legacy vocabulary and the registration note."""
+def test_render_materialized_default_uses_gemini_cli_profile(projects):
+    """#1680: fresh ``--init`` materializes ``surface-profile: gemini-cli``, so
+    the default render uses the CLI vocabulary and drops the registration note."""
     orchestrator = projects["default"] / ".gemini" / "agents" / "orchestrator.md"
-    assert "TodoWrite" in _frontmatter(orchestrator)["tools"]
-    assert _REGISTRATION_MARKER in orchestrator.read_text(encoding="utf-8")
+    tools = _frontmatter(orchestrator)["tools"]
+    assert "write_todos" in tools and "TodoWrite" not in tools
+    assert _REGISTRATION_MARKER not in orchestrator.read_text(encoding="utf-8")
+    config = yaml.safe_load(
+        (projects["default"] / ".meta-config" / "project.yaml").read_text(encoding="utf-8"))
+    assert config["provider-options"][_PROVIDER]["surface-profile"] == "gemini-cli"
 
 
 def test_render_gemini_cli_tools_within_allowlist(projects):

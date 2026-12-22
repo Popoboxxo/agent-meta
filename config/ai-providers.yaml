@@ -30,6 +30,10 @@ providers:
     has_rules: true
     has_hooks: true
     hook_protocol: claude-code-json
+    # #1680: product that reads the hook registration artifact. Consumed by
+    # `hook-target` (--validate) and the enforcement status line: compared
+    # against HOOK_PROTOCOL_PRODUCT[hook_protocol] -- no provider-name branch.
+    hook_product: claude-code
     # Anchor prefix prepended to every registered hook command (issue #851):
     # without it the generated `bash .claude/hooks/<file>.sh` is resolved
     # relative to the process cwd, so Claude Code hooks silently miss whenever
