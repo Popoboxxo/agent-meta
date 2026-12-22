@@ -86,8 +86,11 @@ def count_checkboxes(body: str) -> Tuple[int, int]:
     return open_count, total
 
 
+# A closing keyword must be a standalone word: a hyphen is a word boundary, so
+# ``\b`` alone would misread compounds like ``fail-closed`` or ``fixed-point``
+# as closing keywords. Lookarounds exclude both word characters and ``-``.
 _CLOSING_KEYWORD_RE = re.compile(
-    r"(?i)^.*?\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b.*$"
+    r"(?i)(?<![\w-])(close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?![\w-])"
 )
 _ISSUE_REF_RE = re.compile(r"#(\d+)")
 
@@ -101,7 +104,7 @@ def closing_issue_numbers(pr_body: str) -> List[int]:
     """
     numbers: List[int] = []
     for line in strip_blockquotes(strip_fenced_blocks(pr_body)).splitlines():
-        if not _CLOSING_KEYWORD_RE.match(line):
+        if not _CLOSING_KEYWORD_RE.search(line):
             continue
         for raw in _ISSUE_REF_RE.findall(line):
             number = int(raw)
