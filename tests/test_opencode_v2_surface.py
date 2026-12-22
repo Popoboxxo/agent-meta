@@ -3994,14 +3994,15 @@ def test_ac_d1_builder_ignores_deny_list():
 
 
 def test_ac_c6_v1_mapper_unchanged():
-    """AC-C6 / decision 8: the v1 permission map stays frozen.
+    """AC-C6 / decision 8: the v1 permission map keeps its vocabulary.
 
-    The v1 mapper keeps its own vocabulary (``bash``/``read``/``edit``/...)
-    and its allow-then-deny semantics; the v2 builder must not touch it.
+    Issue #1697 removes ``Read -> read: allow``: OpenCode's v1 default already
+    allows reads and keeps the built-in ``ask`` for ``*.env``; a blanket
+    ``read: allow`` in the agent cancels both the isolation deny and the ask.
+    All other mappings and allow-then-deny semantics stay unchanged.
     """
     full_reference = {
         "bash": "allow",
-        "read": "allow",
         "edit": "allow",
         "glob": "allow",
         "grep": "allow",
@@ -4020,10 +4021,10 @@ def test_ac_c6_v1_mapper_unchanged():
          "WebSearch", "Agent", "TodoWrite"],
         deny_list=["Bash", "Write", "Edit"],
     ) == full_reference
-    # Deny only applies to tools the template did not allow.
+    # Deny only applies to tools the template did not allow; Read emits no key.
     assert provider_transform._map_claude_tools_to_opencode_permissions(
         ["Read"], deny_list=["Bash", "Write", "Edit"],
-    ) == {"read": "allow", "bash": "deny", "edit": "deny"}
+    ) == {"bash": "deny", "edit": "deny"}
 
 
 # ===========================================================================
@@ -4216,7 +4217,6 @@ def test_ac_d4_v1_artifacts_byte_identical_to_pre_change_output(tmp_path):
         "generated-from: 1-generic/developer.md@2.0.0\n"
         "model: opencode-go/deepseek-v4-flash\n"
         "permission:\n"
-        "  read: allow\n"
         "  edit: allow\n"
         "  bash: allow\n"
         "  task: allow\n"
@@ -5909,6 +5909,14 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 3d3aea9c.. (20 of 1385 hashes moved, 0 added/removed); slimming-golden
 # re-pinned 9ae72874.. -> 660c1250.. (manager golden, see its README);
 # compact-golden unchanged.
+# Issue #1697 (OpenCode v1 no longer emits blanket `read: allow`): ac01-baseline
+# re-pinned -- 146 per-provider agent renders moved (73 Opencode + 73 Mammouth;
+# 0 added/removed), including the exception-covered meta-doctor/meta-optimizer
+# paths; no other artifact changed. slimming-golden/compact-golden unchanged.
+# Issue #1695 (sanctioned managed-block regeneration allow entries in the
+# Claude settings template): ac01-baseline re-pinned -- 1 hash moved
+# (`Claude/.claude/settings.json`); no other artifact changed. slimming-golden/
+# compact-golden unchanged.
 # Issue #1680 (--init materializes Gemini surface-profile gemini-cli): the
 # AC-01 matrix renders Gemini on the gemini-cli surface, so ac01-baseline moves
 # 45 removed / 44 added / 76 changed Gemini keys (1385 -> 1384; legacy
@@ -5917,8 +5925,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # compact-golden unchanged. ac01-baseline re-pinned 3d3aea9c.. -> 329b9fa6..
 # recomputed from the fixture bytes with `_fixture_tree_sha256`. Log:
 # tests/test_ac01_render_identity.py.
+# Merge of origin/main (#1680) with #1695/#1697: the merged hashes.json carries
+# both intents (main: 44 added / 45 removed / 76 changed Gemini keys, 1385 ->
+# 1384; branch: 147 changed keys -- 146 Opencode/Mammouth agent renders + 1
+# Claude settings.json). ac01-baseline re-pinned from the merged fixture bytes
+# with `_fixture_tree_sha256` (d2ca582d.. / 329b9fa6.. -> 17beb53c..).
 _FIXTURE_TREES = {
-    "ac01-baseline": "329b9fa6ba7b64a2d9edafb9affdeecba196812cc048675725a651a72b3f023d",
+    "ac01-baseline": "17beb53cdbc4e2e421dc6e1500abd0d0dbaea3883e1bf40b8df0a42ab9899a52",
     "slimming-golden": "660c125046a8a480cdf40b293cf0574ea9ef9e034c5ac9075547db6c2232fef8",
     "compact-golden": "4e5096422ef03823ec3acee2bb19123d99294502daba589e9bdba6798099512b",
 }

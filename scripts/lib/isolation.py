@@ -6,9 +6,11 @@ so each provider cannot read or write files managed by other providers.
 ``provider-isolation: disabled`` in project.yaml is the explicit opt-out.
 
 Mechanisms per provider:
-  Claude   — permissions.deny in .claude/settings.json (glob patterns)
+  Claude   — permissions.deny in .claude/settings.json (Tool(glob) entries)
   Opencode — permission.read + permission.edit in opencode.json (glob patterns,
-             last-match-wins) or permissions[] triples on the v2 surface
+             last-match-wins) or permissions[] triples on the v2 surface; generated
+             agents repeat the deny rules inside their own frontmatter because
+             agent rules are appended after global rules (last match wins)
   Gemini   — TOML policy file .gemini/policies/provider-isolation.toml (regex on tool arguments)
   Continue — soft rule .continue/rules/provider-isolation.md (no native hard block available)
 
@@ -56,6 +58,10 @@ _STATE_ISOLATION_KEY = "isolation-deny"
 # in ``isolation-v2`` (same shape as the runtime-gate namespace).
 _STATE_ISOLATION_READ_ALLOW_KEY = "isolation-read-allow"
 _STATE_ISOLATION_V2_KEY = "isolation-v2"
+# Claude managed-allow namespace (issue #1695): exact Bash entries auto-approving
+# only the narrow managed-block regeneration command. Separate from the deny
+# namespace (``isolation-deny``) so the two lists roll back independently.
+_STATE_CLAUDE_ALLOW_KEY = "claude-allow"
 _STATE_RUNTIME_GATE_KEY = "runtime-gate-deny"
 # Entry-point namespace (#1006/IC-5): value ``{"value": <role>,
 # "prior": <str | None>}`` where ``value`` is the ``default_agent`` the merge
@@ -187,7 +193,7 @@ def _known_isolation_dirs(provider_config: dict) -> set[str]:
 def _resolve_exception_dirs(
     exceptions: dict[str, list[str]] | None,
     provider_config: dict,
-    log: SyncLog,
+    log: SyncLog | None = None,
 ) -> set[str]:
     """Validated, normalized exception dirs (union over all roles).
 
@@ -212,10 +218,11 @@ def _resolve_exception_dirs(
                 resolved.add(normalized)
             elif normalized not in warned:
                 warned.add(normalized)
-                log.warning(
-                    f"provider-isolation: exception dir '{d}' of role '{role}' "
-                    "is not an isolation-dir of any provider -- ignored"
-                )
+                if log is not None:
+                    log.warning(
+                        f"provider-isolation: exception dir '{d}' of role '{role}' "
+                        "is not an isolation-dir of any provider -- ignored"
+                    )
     return resolved
 
 
@@ -254,6 +261,137 @@ def _declared_private_paths(provider_entry: dict) -> list[str]:
         seen.add(normalized)
         cleaned.append(path.strip())
     return cleaned
+
+
+def _split_isolation_dirs(
+    provider: str,
+    providers: list[str],
+    provider_config: dict,
+    capabilities: dict,
+    exception_dirs: set[str],
+) -> tuple[list[str], list[str], list[str], dict[str, str]]:
+    """Partition foreign isolation paths of *provider* into hard/analysis/private.
+
+    Single source of the hard/analysis/private split for every consumer: the
+    global isolation writers (``sync_provider_isolation``) and the agent-level
+    append in ``provider_transform`` both call this helper. Returns
+    ``(hard_dirs, analysis_dirs, private_paths, dir_owner)``; all four are empty
+    when the provider has no foreign dirs.
+    """
+    provider_pc = provider_config.get(provider, {})
+    # foreign_dirs = isolation-dirs of all OTHER active providers.
+    # dir_owner tracks which provider each dir belongs to (used for
+    # human-readable deny messages instead of guessing from the path).
+    foreign_dirs: list[str] = []
+    dir_owner: dict[str, str] = {}
+    for other in providers:
+        if other == provider:
+            continue
+        other_pc = provider_config.get(other, {})
+        for d in other_pc.get("isolation-dirs", []):
+            if d in foreign_dirs:
+                continue
+            if _provider_reads_dir(provider, provider_pc, capabilities, d):
+                continue
+            foreign_dirs.append(d)
+            dir_owner[d] = other
+
+    if not foreign_dirs:
+        return [], [], [], {}
+
+    hard_dirs: list[str] = []
+    analysis_dirs: list[str] = []
+    for d in foreign_dirs:
+        if d.rstrip("/") in exception_dirs:
+            analysis_dirs.append(d)
+        else:
+            hard_dirs.append(d)
+
+    # Private provider paths: only relevant BELOW an analysis exception
+    # (below a hard dir the full deny already covers them). Collected from
+    # every OTHER active provider, deduped, owner tracked like dir_owner.
+    # The set is the explicit isolation-private-paths UNION the paths the
+    # registry declares secret-bearing (settings_local_file,
+    # mcp-config.secrets-file) -- data-driven, see
+    # _declared_private_paths.
+    private_paths: list[str] = []
+    seen_private: set[str] = set()
+    hard_norm = [d.rstrip("/") for d in hard_dirs]
+    analysis_norm = [d.rstrip("/") for d in analysis_dirs]
+    for other in providers:
+        if other == provider:
+            continue
+        other_pc = provider_config.get(other, {})
+        for p in _declared_private_paths(other_pc):
+            normalized = p.rstrip("/")
+            if any(_is_under(normalized, h) for h in hard_norm):
+                continue
+            if not any(_is_under(normalized, a) for a in analysis_norm):
+                continue
+            if normalized in seen_private:
+                continue
+            seen_private.add(normalized)
+            private_paths.append(p)
+            dir_owner.setdefault(p, other)
+
+    return hard_dirs, analysis_dirs, private_paths, dir_owner
+
+
+def resolve_provider_isolation_paths(
+    provider: str,
+    provider_config: dict,
+    config: dict | None,
+    *,
+    agent_meta_root: Path | None = None,
+    capabilities: dict | None = None,
+    exceptions: dict[str, list[str]] | None = None,
+    log: SyncLog | None = None,
+) -> tuple[list[str], list[str], list[str]]:
+    """Resolve the isolation path split for *provider* from project config.
+
+    Agent-side counterpart of :func:`sync_provider_isolation`: the transform
+    cannot see the stage's ``providers`` list or its pre-resolved exception
+    set, so it resolves them here through the SAME helpers
+    (``resolve_providers``, ``isolation_exceptions``,
+    ``_resolve_exception_dirs`` and ``_split_isolation_dirs``). Returns
+    ``(hard_dirs, analysis_dirs, private_paths)``; empty when isolation is
+    disabled, fewer than two providers are active, the provider is not active,
+    the provider does not declare the ``opencode-permissions`` isolation
+    mechanism, or the registry/config cannot be resolved (fail-safe: no deny
+    appended).
+    """
+    if not isinstance(config, dict) or config.get("provider-isolation") == "disabled":
+        return [], [], []
+    try:
+        active = providers.resolve_providers(config, provider_config)
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return [], [], []
+    if provider not in active or len(active) < 2:
+        return [], [], []
+    if not isinstance(provider_config, dict):
+        return [], [], []
+    if _provider_entry_of(provider_config, provider).get("isolation-mechanism") != (
+        _OPENCODE_ISOLATION_MECHANISM
+    ):
+        return [], [], []
+
+    caps = capabilities
+    if not isinstance(caps, dict):
+        caps = {}
+        if agent_meta_root is not None:
+            try:
+                caps = load_provider_capabilities(agent_meta_root) or {}
+            except Exception:  # noqa: BLE001 - unreadable registry degrades
+                caps = {}
+    exception_dirs = _resolve_exception_dirs(
+        exceptions if exceptions is not None else isolation_exceptions(config),
+        provider_config,
+        log,
+    )
+    hard_dirs, analysis_dirs, private_paths, _owner = _split_isolation_dirs(
+        provider, active, provider_config, caps, exception_dirs,
+    )
+    return hard_dirs, analysis_dirs, private_paths
 
 
 def sync_provider_isolation(
@@ -300,62 +438,12 @@ def sync_provider_isolation(
     log.note("provider-isolation", f"generating isolation for: {', '.join(providers)}")
 
     for provider in providers:
-        # foreign_dirs = isolation-dirs of all OTHER active providers.
-        # dir_owner tracks which provider each dir belongs to (used for
-        # human-readable deny messages instead of guessing from the path).
-        provider_pc = provider_config.get(provider, {})
-        foreign_dirs: list[str] = []
-        dir_owner: dict[str, str] = {}
-        for other in providers:
-            if other == provider:
-                continue
-            other_pc = provider_config.get(other, {})
-            for d in other_pc.get("isolation-dirs", []):
-                if d in foreign_dirs:
-                    continue
-                if _provider_reads_dir(provider, provider_pc, capabilities, d):
-                    continue
-                foreign_dirs.append(d)
-                dir_owner[d] = other
-
-        if not foreign_dirs:
+        hard_dirs, analysis_dirs, private_paths, dir_owner = _split_isolation_dirs(
+            provider, providers, provider_config, capabilities, exception_dirs,
+        )
+        if not hard_dirs and not analysis_dirs:
             log.skip(f"provider-isolation/{provider}", "no foreign dirs found")
             continue
-
-        hard_dirs: list[str] = []
-        analysis_dirs: list[str] = []
-        for d in foreign_dirs:
-            if d.rstrip("/") in exception_dirs:
-                analysis_dirs.append(d)
-            else:
-                hard_dirs.append(d)
-
-        # Private provider paths: only relevant BELOW an analysis exception
-        # (below a hard dir the full deny already covers them). Collected from
-        # every OTHER active provider, deduped, owner tracked like dir_owner.
-        # The set is the explicit isolation-private-paths UNION the paths the
-        # registry declares secret-bearing (settings_local_file,
-        # mcp-config.secrets-file) -- data-driven, see
-        # _declared_private_paths.
-        private_paths: list[str] = []
-        seen_private: set[str] = set()
-        hard_norm = [d.rstrip("/") for d in hard_dirs]
-        analysis_norm = [d.rstrip("/") for d in analysis_dirs]
-        for other in providers:
-            if other == provider:
-                continue
-            other_pc = provider_config.get(other, {})
-            for p in _declared_private_paths(other_pc):
-                normalized = p.rstrip("/")
-                if any(_is_under(normalized, h) for h in hard_norm):
-                    continue
-                if not any(_is_under(normalized, a) for a in analysis_norm):
-                    continue
-                if normalized in seen_private:
-                    continue
-                seen_private.add(normalized)
-                private_paths.append(p)
-                dir_owner.setdefault(p, other)
 
         # Which mechanism (if any) generates isolation for `provider` is a
         # capability flag from config/ai-providers.yaml::isolation-mechanism,
@@ -465,8 +553,8 @@ def _prune_state_file_if_empty(state_path: Path, dry_run: bool = False) -> bool:
     in the repository. Conservative by construction: the file is deleted ONLY
     when the provenance marker identifies it as agent-meta's product **and** no
     namespace (isolation-deny, isolation-read-allow, isolation-v2,
-    runtime-gate-deny, default-agent, opencode-v2-*) is left. An
-    unparseable/foreign file has no marker and is never touched.
+    claude-allow, runtime-gate-deny, default-agent, opencode-v2-*) is left.
+    An unparseable/foreign file has no marker and is never touched.
     """
     data = _load_state_data(state_path)
     if data.get(_STATE_PROVENANCE_KEY) != _STATE_PROVENANCE_VALUE:
@@ -576,6 +664,154 @@ def _permission_mapping(value) -> dict:
 # Claude: permissions.deny in .claude/settings.json
 # ---------------------------------------------------------------------------
 
+#: Claude Code accepts ``Tool`` or ``Tool(specifier)`` entries in
+#: ``permissions.deny``. A bare glob (e.g. ``.opencode/**``) is matched against
+#: tool names and therefore matches nothing (issue #1698). MCP rules use
+#: ``mcp__<server>__<tool>`` names whose server/tool parts may contain hyphens
+#: and dots (e.g. ``mcp__home-assistant__HassBroadcast``,
+#: ``mcp__alpha__admin.restore``), so the MCP arm allows those characters.
+_CLAUDE_DENY_ENTRY_RE = re.compile(
+    r"^(?:[A-Za-z_*][\w*-]*|mcp__[\w.*-]+__[\w.*-]+)(?:\(.+\))?$"
+)
+_CLAUDE_DENY_MECHANISM = "claude-settings-deny"
+_OPENCODE_ISOLATION_MECHANISM = "opencode-permissions"
+# Exact Bash commands of the sanctioned #1695 managed-block refresh. Kept
+# literal and wildcard-free: each allow entry is the complete rule and can
+# never match arbitrary shell commands or file edits.
+_CLAUDE_SANCTIONED_REGEN_FLAG = "--regenerate-managed-blocks"
+_CLAUDE_SANCTIONED_REGEN_COMMANDS = (
+    f"python scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
+    f"python3 scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
+    f"python .agent-meta/scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
+    f"python3 .agent-meta/scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
+)
+
+
+def validate_claude_deny_entries(entries: object) -> list[str]:
+    """Return the deny entries that do not match Claude's ``Tool[(specifier)]`` grammar."""
+    if not isinstance(entries, (list, tuple)):
+        return []
+    return [
+        entry for entry in entries
+        if not isinstance(entry, str) or not _CLAUDE_DENY_ENTRY_RE.match(entry)
+    ]
+
+
+def validate_managed_claude_deny(
+    project_root: Path,
+    provider: str,
+    provider_config: dict,
+) -> list[str]:
+    """Validate the managed Claude deny entries recorded in the companion state
+    and the deny list of the generated settings document.
+
+    Provider-agnostic dispatch on the declared ``isolation-mechanism`` value:
+    only providers whose settings surface uses that mechanism (and declare a
+    ``settings_file``) are inspected. Every entry recorded in the companion
+    state and every entry present in the actual ``permissions.deny`` list is
+    checked against the ``Tool[(specifier)]`` grammar, so a drifted or missing
+    state file cannot hide an invalid entry in the generated settings (#1698).
+    Returns human-readable messages for every invalid entry.
+    """
+    entry = _provider_entry_of(provider_config, provider)
+    if entry.get("isolation-mechanism") != _CLAUDE_DENY_MECHANISM:
+        return []
+    settings_rel = entry.get("settings_file")
+    if not isinstance(settings_rel, str) or not settings_rel:
+        return []
+    settings_path = safe_path(Path(project_root), settings_rel)
+    state_path = settings_path.parent / "agent-meta-state.json"
+    managed = [e for e in _read_state(state_path) if isinstance(e, str)]
+    settings_doc = _read_json_safe(settings_path)
+    actual: list[str] = []
+    if isinstance(settings_doc, dict):
+        permissions = settings_doc.get("permissions")
+        if isinstance(permissions, dict):
+            deny = permissions.get("deny")
+            if isinstance(deny, list):
+                actual = [e for e in deny if isinstance(e, str)]
+    candidates = list(dict.fromkeys(managed + actual))
+    return [
+        f"{provider}: invalid managed deny entry {entry!r} in {settings_rel}"
+        for entry in validate_claude_deny_entries(candidates)
+    ]
+
+
+def claude_sanctioned_allow_entries() -> list[str]:
+    """Exact Claude ``permissions.allow`` entries for #1695 regeneration.
+
+    Only the narrow managed-block refresh command is allow-listed, in the four
+    supported invocation variants (``python``/``python3`` × ``scripts/sync.py``
+    and the ``.agent-meta/scripts/sync.py`` submodule path). No wildcards and
+    no Edit/Read allow on ``AGENTS.md``.
+    """
+    return [f"Bash({command})" for command in _CLAUDE_SANCTIONED_REGEN_COMMANDS]
+
+
+def _merge_claude_managed_allow(
+    permissions: dict,
+    state_path: Path,
+    log: SyncLog,
+) -> list[str] | None:
+    """Merge the narrow #1695 allow entries into ``permissions.allow``.
+
+    Previously managed entries are removed first; existing user entries keep
+    their relative order and are never claimed. A desired entry that already
+    exists as a user entry is therefore preserved without duplication. A
+    non-list ``allow`` value is left untouched (data-loss guard) and yields
+    ``None`` (no managed state update). Returns the entries to record as
+    managed.
+    """
+    previous = [
+        entry for entry in _read_state(state_path, _STATE_CLAUDE_ALLOW_KEY)
+        if isinstance(entry, str)
+    ]
+    desired = claude_sanctioned_allow_entries()
+    raw = permissions.get("allow")
+    if raw is None:
+        current: list = []
+    elif isinstance(raw, list):
+        current = raw
+    else:
+        log.warning(
+            ".claude/settings.json: permissions.allow is not a list — "
+            "leaving managed allow entries untouched"
+        )
+        return None
+    user_entries = [
+        entry for entry in current
+        if not (isinstance(entry, str) and entry in previous)
+    ]
+    managed = [entry for entry in desired if entry not in user_entries]
+    permissions["allow"] = managed + user_entries
+    return managed
+
+
+def _claude_isolation_deny_entries(
+    hard_dirs: list[str],
+    analysis_dirs: list[str],
+    private_paths: list[str],
+) -> list[str]:
+    """Build the managed Claude ``permissions.deny`` entries for one provider.
+
+    Hard dirs deny read + write via ``Read(<glob>)`` + ``Edit(<glob>)``; an
+    analysis exception keeps read access and denies only ``Edit(<glob>)``; a
+    private path adds ``Read(<glob>)`` on top of ``Edit(<glob>)``. ``Write`` is
+    deliberately never emitted: Claude Code accepts the tool name but never
+    matches it, and ``Edit`` already covers writes (issue #1698).
+    """
+    entries: list[str] = []
+    for d in hard_dirs:
+        glob = _dir_to_glob(d)
+        entries.extend([f"Read({glob})", f"Edit({glob})"])
+    for d in analysis_dirs:
+        entries.append(f"Edit({_dir_to_glob(d)})")
+    for p in private_paths:
+        glob = _dir_to_glob(p)
+        entries.extend([f"Read({glob})", f"Edit({glob})"])
+    return list(dict.fromkeys(entries))
+
+
 def _sync_claude_isolation(
     project_root: Path,
     hard_dirs: list[str],
@@ -598,25 +834,30 @@ def _sync_claude_isolation(
     - Read existing settings.json; skip on parse error (data-loss guard).
     - Remove old managed deny entries from permissions.deny.
     - Append new managed entries; write settings.json + state file.
+    - Merge the exact narrow #1695 ``permissions.allow`` entries for the
+      managed-block refresh command into ``permissions.allow`` (user entries
+      preserved, tracked in the ``claude-allow`` state namespace).
 
-    Deny forms: a hard foreign dir keeps the bare glob (read+write denied), an
-    analysis-exception dir becomes ``Edit(<glob>)`` + ``Write(<glob>)`` (read
-    stays allowed) and a private path adds ``Read(<glob>)`` on top. The Claude
-    settings surface is provider-wide, so an exception cannot be scoped to one
-    role here.
+    Deny forms: a hard foreign dir becomes ``Read(<glob>)`` + ``Edit(<glob>)``
+    (read+write denied), an analysis-exception dir becomes ``Edit(<glob>)``
+    (read stays allowed) and a private path adds ``Read(<glob>)`` on top. The
+    Claude settings surface is provider-wide, so an exception cannot be scoped
+    to one role here.
     """
     settings_path = safe_path(project_root, ".claude", "settings.json")
     state_path = safe_path(project_root, _CLAUDE_STATE_FILE)
 
     prev_managed = _read_state(state_path)
-    new_managed: list[str] = [_dir_to_glob(d) for d in hard_dirs]
-    for d in analysis_dirs:
-        glob = _dir_to_glob(d)
-        new_managed.extend([f"Edit({glob})", f"Write({glob})"])
-    for p in private_paths:
-        glob = _dir_to_glob(p)
-        new_managed.extend([f"Read({glob})", f"Edit({glob})", f"Write({glob})"])
-    new_managed = list(dict.fromkeys(new_managed))
+    new_managed = _claude_isolation_deny_entries(
+        hard_dirs, analysis_dirs, private_paths,
+    )
+    invalid = validate_claude_deny_entries(new_managed)
+    if invalid:
+        log.error(
+            ".claude/settings.json",
+            f"refusing to write invalid managed deny entries: {', '.join(invalid)}",
+        )
+        return
 
     existing = _read_json_safe(settings_path, log)
     if existing is None:
@@ -634,6 +875,7 @@ def _sync_claude_isolation(
     # here would make the two writers reorder each other on every run and
     # `--check` would never be clean. A deny list has no order semantics.
     permissions["deny"] = new_managed + user_deny
+    managed_allow = _merge_claude_managed_allow(permissions, state_path, log)
 
     settings_content = json.dumps(existing, indent=2, ensure_ascii=False) + "\n"
     rel_settings = ".claude/settings.json"
@@ -649,11 +891,70 @@ def _sync_claude_isolation(
     else:
         log.note_unchanged(rel_settings)
     _write_state(state_path, new_managed, dry_run)
+    if managed_allow is not None:
+        _write_state(state_path, managed_allow, dry_run, _STATE_CLAUDE_ALLOW_KEY)
 
 
 # ---------------------------------------------------------------------------
 # Opencode: permission.read + permission.edit in opencode.json
 # ---------------------------------------------------------------------------
+
+def _opencode_isolation_glob_groups(
+    hard_dirs: list[str],
+    analysis_dirs: list[str],
+    private_paths: list[str],
+) -> dict[str, list[str]]:
+    """Build the glob groups shared by the global block and the agent append.
+
+    Returns ``{"analysis": [...], "full_deny": [...], "edit": [...]}``. The
+    insertion order of ``edit`` matches the global ``permission.edit`` mapping
+    (analysis first, then hard + private), so the agent-level append uses the
+    exact same rules.
+    """
+    analysis_globs = list(dict.fromkeys(_dir_to_glob(d) for d in analysis_dirs))
+    full_deny_globs = list(dict.fromkeys(
+        [_dir_to_glob(d) for d in hard_dirs]
+        + [_dir_to_glob(p) for p in private_paths]
+    ))
+    edit_globs = list(dict.fromkeys(analysis_globs + full_deny_globs))
+    return {
+        "analysis": analysis_globs,
+        "full_deny": full_deny_globs,
+        "edit": edit_globs,
+    }
+
+
+def opencode_isolation_globs(
+    provider: str,
+    provider_config: dict,
+    config: dict | None,
+    *,
+    agent_meta_root: Path | None = None,
+    capabilities: dict | None = None,
+    exceptions: dict[str, list[str]] | None = None,
+    log: SyncLog | None = None,
+) -> dict[str, list[str]]:
+    """Resolve the OpenCode isolation globs for *provider* from the same source.
+
+    Agent-side wrapper over :func:`resolve_provider_isolation_paths` and
+    :func:`_opencode_isolation_glob_groups`: returns the exact glob groups the
+    global ``_sync_opencode_isolation`` writer uses for this provider. Empty
+    groups when the provider does not declare ``opencode-permissions`` (e.g. a
+    fork without a global isolation mechanism, #1697).
+    """
+    if _provider_entry_of(provider_config, provider).get("isolation-mechanism") != (
+        _OPENCODE_ISOLATION_MECHANISM
+    ):
+        return {"analysis": [], "full_deny": [], "edit": []}
+    hard_dirs, analysis_dirs, private_paths = resolve_provider_isolation_paths(
+        provider, provider_config, config,
+        agent_meta_root=agent_meta_root,
+        capabilities=capabilities,
+        exceptions=exceptions,
+        log=log,
+    )
+    return _opencode_isolation_glob_groups(hard_dirs, analysis_dirs, private_paths)
+
 
 def _sync_opencode_isolation(
     project_root: Path,
@@ -743,12 +1044,12 @@ def _sync_opencode_isolation(
     ]
     prev_managed = set(prev_denied) | set(prev_allowed)
 
-    analysis_globs = list(dict.fromkeys(_dir_to_glob(d) for d in analysis_dirs))
-    full_deny_globs = list(dict.fromkeys(
-        [_dir_to_glob(d) for d in hard_dirs]
-        + [_dir_to_glob(p) for p in private_paths]
-    ))
-    edit_globs = list(dict.fromkeys(analysis_globs + full_deny_globs))
+    glob_groups = _opencode_isolation_glob_groups(
+        hard_dirs, analysis_dirs, private_paths,
+    )
+    analysis_globs = glob_groups["analysis"]
+    full_deny_globs = glob_groups["full_deny"]
+    edit_globs = glob_groups["edit"]
 
     existing = _read_json_safe(settings_path, log)
     if existing is None:
@@ -2749,7 +3050,7 @@ def _sync_continue_isolation(
 
 _ISOLATION_MECHANISM_HANDLERS = {
     "claude-settings-deny": _sync_claude_isolation,
-    "opencode-permissions": _sync_opencode_isolation,
+    _OPENCODE_ISOLATION_MECHANISM: _sync_opencode_isolation,
     "gemini-toml-policy": _sync_gemini_isolation,
     "continue-soft-rule": _sync_continue_isolation,
 }

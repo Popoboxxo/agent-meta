@@ -10,7 +10,6 @@ model: mammouth/claude-sonnet-5-5
 permission:
   todowrite: allow
   task: allow
-  read: allow
   edit: allow
   bash: deny
 ---

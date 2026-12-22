@@ -22,15 +22,16 @@ python3 - <<'PY' || fail "generated isolation artifacts miss the read-only/priva
 import json
 from pathlib import Path
 
-# --- Claude: exception -> Edit/Write, never the bare hard deny ---------------
+# --- Claude: exception -> Edit only, never bare or Write forms ---------------
 settings = json.loads(Path(".claude/settings.json").read_text(encoding="utf-8"))
 deny = settings["permissions"]["deny"]
 assert "Edit(.opencode/**)" in deny, deny
-assert "Write(.opencode/**)" in deny, deny
+assert "Write(.opencode/**)" not in deny, deny
 assert ".opencode/**" not in deny, "exception must not keep the full hard deny"
-# Private path below the exempt dir: read AND write denied.
-for form in ("Read", "Edit", "Write"):
+# Private path below the exempt dir: read AND write denied (Edit covers writes).
+for form in ("Read", "Edit"):
     assert f"{form}(**/.opencode/agent-meta-state.json)" in deny, (form, deny)
+assert "Write(**/.opencode/agent-meta-state.json)" not in deny, deny
 
 # --- Gemini: analysis rule write-only, private rule at the high priority ----
 toml = Path(".gemini/policies/provider-isolation.toml").read_text(encoding="utf-8")

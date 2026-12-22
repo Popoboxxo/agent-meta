@@ -217,6 +217,23 @@ def test_tier_override_wins_over_the_clamp(project: Path):
     assert tiers["developer"] == "max"
 
 
+def test_runtime_tier_mapping_is_not_exported_as_model_id(project: Path):
+    config = _config()
+    config["delegation"] = {
+        "backends": {
+            "agent-meta": {
+                "tiers": {
+                    "balanced": {"model": "vendor-secret-model-9", "provider": "acme"},
+                },
+            },
+        },
+    }
+    files = _desired(project, config, _FULL_FLAGS, _active_set(config, project))
+    for path, content in files.items():
+        if path.endswith((".json", ".md", ".yaml", ".py")):
+            assert "vendor-secret-model-9" not in content.decode("utf-8", "ignore"), path
+
+
 def test_unknown_role_tier_is_a_loud_error(project: Path):
     from lib.hermes_plugin import resolve_hermes_route_tier
     from lib.errors import SyncError

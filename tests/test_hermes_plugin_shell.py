@@ -45,6 +45,18 @@ _FLAGS = {
     CAPABILITY_ROUTES: True,
 }
 
+#: Source-pinned Hermes delegation contract (hermes-agent e5dda39,
+#: agent/delegation_provider.py): ROUTE_KEYS and RESERVED_TASK_PARAMETERS.
+HERMES_ROUTE_KEYS = frozenset({
+    "model", "provider", "base_url", "api_key", "api_mode", "request_overrides",
+    "reasoning_effort", "service_tier", "fallback_providers", "profile", "label",
+    "instructions", "toolsets",
+})
+HERMES_RESERVED_TASK_PARAMETERS = frozenset({
+    "goal", "context", "index", "output_schema", "images", "group", "role", "toolsets",
+    "acp_command", "acp_args", "provider", "model", "base_url", "api_key", "api_mode",
+})
+
 
 def _config() -> dict:
     return {
@@ -77,6 +89,11 @@ def _fake_hermes(monkeypatch, version: str):
     class DelegationProvider:
         name = "fake"
 
+        def settings(self, config):
+            backends = config.get("backends") if isinstance(config, dict) else None
+            own = backends.get(self.name) if isinstance(backends, dict) else None
+            return own if isinstance(own, dict) else {}
+
         def route_task(self, task, config=None):
             raise NotImplementedError
 
@@ -92,6 +109,8 @@ def _fake_hermes(monkeypatch, version: str):
     delegation_provider = types.ModuleType("agent.delegation_provider")
     delegation_provider.DelegationProvider = DelegationProvider
     delegation_provider.DelegationRouteError = DelegationRouteError
+    delegation_provider.ROUTE_KEYS = HERMES_ROUTE_KEYS
+    delegation_provider.RESERVED_TASK_PARAMETERS = HERMES_RESERVED_TASK_PARAMETERS
     agent.delegation_provider = delegation_provider
 
     monkeypatch.setitem(sys.modules, "hermes_cli", hermes_cli)
@@ -487,26 +506,144 @@ def test_register_performs_no_write(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_route_task_returns_abstract_tier_only(tmp_path, monkeypatch):
+def test_task_parameters_declares_non_reserved_agent_role(tmp_path, monkeypatch):
     root = _build_plugin(tmp_path)
     _fake_hermes(monkeypatch, "0.23.6")
     module = _load_shell(root, monkeypatch)
     ctx = FakeContext()
     module.register(ctx)
-
     provider = [call[1] for call in ctx.registered if call[0] == "provider"][0]
-    assert provider.name == "agent-meta"
-    answer = provider.route_task({"role": "developer"}, {})
-    assert set(answer) == {"role", "tier", "description"}
-    assert answer["role"] == "developer"
-    assert answer["tier"] in {"nano", "fast", "balanced", "powerful", "max"}
 
-    text = json.dumps(answer)
-    assert "http" not in text
-    assert "key" not in text.lower()
+    params = provider.task_parameters({})
+    assert set(params) == {"agent_role"}
+    assert "agent_role" not in HERMES_RESERVED_TASK_PARAMETERS
+    assert params["agent_role"]["type"] == "string"
+    assert params["agent_role"]["enum"] == ["developer", "explorer"]
+    assert "agent_role" in provider.description({})
+    assert module._ROUTE_KEYS == HERMES_ROUTE_KEYS
 
 
-def test_route_task_unknown_role_raises(tmp_path, monkeypatch):
+def test_route_task_accepts_hermes_payload_and_returns_route_keys(tmp_path, monkeypatch):
+    root = _build_plugin(tmp_path)
+    _fake_hermes(monkeypatch, "0.23.6")
+    module = _load_shell(root, monkeypatch)
+    ctx = FakeContext()
+    module.register(ctx)
+    provider = [call[1] for call in ctx.registered if call[0] == "provider"][0]
+
+    declared = provider.task_parameters({})
+    task = {
+        "goal": "ship the fix", "context": "repo", "index": 0,
+        "agent_role": "developer",
+    }
+    # Hermes _route_one: goal/context/index plus declared parameters only.
+    assert set(task) - {"goal", "context", "index"} <= set(declared)
+    payload = {
+        "goal": task["goal"], "context": task["context"], "index": task["index"],
+        **{name: task[name] for name in declared if task.get(name) is not None},
+    }
+    answer = provider.route_task(payload, {})
+    assert set(answer) <= HERMES_ROUTE_KEYS
+    assert not {"role", "tier", "description"} & set(answer)
+    assert answer["label"] == "developer"
+    persona = (
+        root / "roles" / "agent-meta-developer" / "references" / "persona.md"
+    ).read_text(encoding="utf-8").strip()
+    assert answer["instructions"] == persona
+    # Hermes _clean_route keeps ROUTE_KEYS only -- nothing is dropped.
+    assert {key: value for key, value in answer.items() if key in HERMES_ROUTE_KEYS} == answer
+
+
+def test_route_task_without_role_returns_default_route(tmp_path, monkeypatch):
+    root = _build_plugin(tmp_path)
+    _fake_hermes(monkeypatch, "0.23.6")
+    module = _load_shell(root, monkeypatch)
+    ctx = FakeContext()
+    module.register(ctx)
+    provider = [call[1] for call in ctx.registered if call[0] == "provider"][0]
+
+    config = {
+        "model": "default/model", "provider": "acme", "fallback_providers": [],
+        "backend": "agent-meta", "lifecycle_knob": True,
+    }
+    answer = provider.route_task({"goal": "x", "context": "", "index": 0}, config)
+    assert answer == {
+        key: value for key, value in config.items() if key in HERMES_ROUTE_KEYS
+    }
+    assert set(answer) <= HERMES_ROUTE_KEYS
+    assert "lifecycle_knob" not in answer
+
+
+def test_route_task_resolves_tier_model_and_profile_from_settings(tmp_path, monkeypatch):
+    root = _build_plugin(tmp_path)
+    _fake_hermes(monkeypatch, "0.23.6")
+    module = _load_shell(root, monkeypatch)
+    ctx = FakeContext()
+    module.register(ctx)
+    provider = [call[1] for call in ctx.registered if call[0] == "provider"][0]
+    tiers = {route["role"]: route["tier"] for route in _manifest(root)["routes"]}
+
+    model_config = {
+        "model": "default/model",
+        "backends": {"agent-meta": {"tiers": {
+            tiers["developer"]: {"model": "tier/model", "provider": "acme"},
+        }}},
+    }
+    answer = provider.route_task(
+        {"goal": "x", "index": 0, "agent_role": "developer"}, model_config,
+    )
+    assert set(answer) <= HERMES_ROUTE_KEYS
+    assert answer["model"] == "tier/model"
+    assert answer["provider"] == "acme"
+    assert answer["label"] == "developer"
+    assert "instructions" in answer
+
+    profile_config = {
+        "model": "default/model",
+        "backends": {"agent-meta": {"tiers": {
+            tiers["explorer"]: {"profile": "work-profile"},
+        }}},
+    }
+    profile_answer = provider.route_task(
+        {"goal": "x", "index": 0, "agent_role": "explorer"}, profile_config,
+    )
+    explorer_persona = (
+        root / "roles" / "agent-meta-explorer" / "references" / "persona.md"
+    ).read_text(encoding="utf-8").strip()
+    assert profile_answer == {
+        "model": "default/model",
+        "profile": "work-profile",
+        "label": "explorer",
+        "instructions": explorer_persona,
+    }
+    assert set(profile_answer) <= HERMES_ROUTE_KEYS
+
+
+def test_route_task_only_reads_canonical_tiers_setting(tmp_path, monkeypatch):
+    root = _build_plugin(tmp_path)
+    _fake_hermes(monkeypatch, "0.23.6")
+    module = _load_shell(root, monkeypatch)
+    ctx = FakeContext()
+    module.register(ctx)
+    provider = [call[1] for call in ctx.registered if call[0] == "provider"][0]
+    tiers = {route["role"]: route["tier"] for route in _manifest(root)["routes"]}
+
+    for key in ("tier_routes", "routes", "models", "profile_routes"):
+        config = {
+            "model": "default/model",
+            "backends": {"agent-meta": {key: {
+                tiers["developer"]: {"model": "alias/model", "provider": "acme"},
+            }}},
+        }
+        answer = provider.route_task(
+            {"goal": "x", "index": 0, "agent_role": "developer"}, config,
+        )
+        assert answer["model"] == "default/model"
+        assert "provider" not in answer
+
+
+@pytest.mark.parametrize("key", ["agent_role", "role"])
+def test_route_task_unknown_role_raises(tmp_path, monkeypatch, key):
     root = _build_plugin(tmp_path)
     _fake_hermes(monkeypatch, "0.23.6")
     module = _load_shell(root, monkeypatch)
@@ -515,7 +652,7 @@ def test_route_task_unknown_role_raises(tmp_path, monkeypatch):
     provider = [call[1] for call in ctx.registered if call[0] == "provider"][0]
 
     with pytest.raises(module.DelegationRouteError):
-        provider.route_task({"role": "does-not-exist"}, {})
+        provider.route_task({key: "does-not-exist"}, {})
 
 
 def test_shell_is_deterministic():

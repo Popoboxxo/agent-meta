@@ -1324,6 +1324,33 @@ def _warn_foreign_project_rule_files(
         )
 
 
+def provider_detail_path_vars(
+    pc: dict,
+    provider: str,
+    variables: dict | None,
+) -> dict:
+    """Provider-scoped lazy-detail path placeholders (issue #1682).
+
+    Shared supplier for the rules and embedded-context render seams. Both paths
+    are derived from provider data via the existing resolvers — never a provider
+    name — and ``ROUTING_DETAILS_PATH`` follows the same
+    ``ROUTING_DETAILS_ENABLED`` switch as ``agent_sync._build_provider_vars``.
+    """
+    from .intent_routing import resolve_routing_detail_path
+    from .pipelines import resolve_pipeline_details_dir
+
+    routing_enabled = (
+        str((variables or {}).get("ROUTING_DETAILS_ENABLED", "true")).lower()
+        == "true"
+    )
+    return {
+        "PIPELINE_DETAILS_DIR": resolve_pipeline_details_dir(pc, provider),
+        "ROUTING_DETAILS_PATH": (
+            resolve_routing_detail_path(pc, provider) if routing_enabled else ""
+        ),
+    }
+
+
 def _merged_rule_vars(
     agent_meta_root: Path,
     project_root: Path,
@@ -1361,6 +1388,9 @@ def _merged_rule_vars(
         'SKILLS_DIR': pc.get('skills_dir', '.claude/skills'),
         'ORCHESTRATOR_INVOCATION_HINT': pc.get('orchestrator_hint', '- Bitte wählt den Orchestrator-Agenten aus.'),
     }
+    # #1682: provider-scoped lazy-detail paths must be supplied here too;
+    # use-orchestrator.md (main-chat mode) references both placeholders.
+    provider_vars.update(provider_detail_path_vars(pc, provider, variables))
 
     # Provider-specific orchestrator mode override
     orch_config = config.get("orchestrator", {})

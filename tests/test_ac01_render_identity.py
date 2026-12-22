@@ -1923,6 +1923,11 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``--write`` helper; ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digest
   re-derived from the fixture bytes (``48563430..`` -> ``3d3aea9c..``);
   ``slimming-golden`` and ``compact-golden`` unchanged.
+- Issue #1695 (sanctioned managed-block regeneration allow entries in the
+  Claude settings template): **1 of 1385 hashes moved; 0 added/removed** --
+  ``Claude/.claude/settings.json``. No other provider artifact,
+  ``context-hashes.json`` or golden changed; ``AC01_EXCEPTIONS`` is NOT
+  extended.
 
 - Issue #1680 (hook-target enforcement status; ``fix/1680-hook-target-enforcement``):
   ``--init``/``--fill-defaults`` now materialize the deterministic

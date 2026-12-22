@@ -76,7 +76,7 @@ def test_v1_mapper_allows_bash_only_with_verified_capability():
         subagent_shell_verified_state=VERIFIED,
     )
     assert perms["bash"] == "allow"
-    assert perms["read"] == "allow"
+    assert "read" not in perms, "v1 must not emit a blanket read: allow (#1697)"
 
 
 def test_v2_mapper_allows_shell_only_with_verified_capability():

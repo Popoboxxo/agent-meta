@@ -701,43 +701,30 @@ def _managed_notes_as_html_comment(
     return bool(caps.get("strips_html_comments"))
 
 
-def _update_managed_html_block(
+def render_managed_html_block(
     target_path: Path,
     project_root: Path,
     variables: dict,
     log: SyncLog,
-    dry_run: bool,
     agent_meta_root: Path,
-    provider: str = "Claude",
+    provider: str,
     pc: dict | None = None,
     adapter_line: str | None = None,
     platform_vars: dict | None = None,
     config: dict | None = None,
     provider_config: dict | None = None,
-) -> None:
-    """Update the HTML-style managed block in a context file.
+) -> str:
+    """Render the HTML-style managed block for *target_path* (no writes).
 
-    For Claude, the per-agent table is dropped from the managed block:
-    Claude Code injects agent descriptions natively, so the table would be a
-    duplication. Other providers keep the full table via {{AGENT_HINTS}}.
+    Shared by the full-sync writer (:func:`_update_managed_html_block`) and the
+    narrow ``--regenerate-managed-blocks`` path (issue #1695), so both produce
+    byte-identical blocks from the same source-derived variables/templates.
 
-    If the file already exists but has no agent-meta marker at all — e.g. a
-    third-party tool (Headroom/RTK and similar wrapper proxies) created it
-    first without ever running sync.py — the foreign content is never
-    discarded. The managed block is inserted above it instead, so agent-meta
-    initializes itself alongside the pre-existing content rather than never
-    initializing at all.
+    For providers with ``has_dedicated_context_file`` the per-agent table is
+    dropped (the harness injects agent descriptions natively); other providers
+    keep the full table via ``{{AGENT_HINTS}}``.
     """
-
-    existing = target_path.read_text(encoding="utf-8")
-    managed_pattern = MANAGED_BLOCK_RE
     rel = str(target_path.relative_to(project_root))
-    if _has_duplicate_managed_block(existing):
-        log.warning(
-            f"{rel}: contains more than one agent-meta managed block — only the "
-            "first block is replaced; remove the duplicate marker pair to keep "
-            "the file consistent."
-        )
     render_vars = variables
     _has_dedicated = (pc or {}).get("has_dedicated_context_file", False)
     if _has_dedicated and "AGENT_HINTS_CLAUDE" in variables:
@@ -789,6 +776,130 @@ def _update_managed_html_block(
 
     new_managed = _apply_platform_context_substitution(
         new_managed, platform_vars, rel, log
+    )
+    return new_managed
+
+
+def render_managed_block_for_provider(
+    agent_meta_root: Path,
+    project_root: Path,
+    config: dict,
+    variables: dict,
+    log: SyncLog,
+    provider: str,
+    provider_config: dict,
+    target_name: str | None = None,
+    adapter_line: str | None = None,
+    platform_vars: dict | None = None,
+    *,
+    active_set,
+) -> str | None:
+    """Render ONLY the managed block for one provider context file.
+
+    Capability-driven dispatch mirrors :func:`_dispatch_context_strategy` so the
+    narrow ``--regenerate-managed-blocks`` path (issue #1695) produces the same
+    source-derived block as a full sync without touching the static header,
+    footer, settings, agents, rules or any other file. Returns ``None`` when the
+    provider has no managed-block context strategy.
+
+    ``active_set`` is the per-sync ActiveSet, forwarded unchanged to the shared
+    renderers (never resolved here).
+    """
+    pc = (provider_config or {}).get(provider, {})
+    if _has_capability(pc, "context-embedded-rules") or _shares_context_with_embedded_rules(
+        provider, pc, provider_config or {}
+    ):
+        block = _build_managed_block(
+            agent_meta_root, config, variables, log,
+            provider=provider, provider_config=provider_config,
+            project_root=project_root, target_name=target_name,
+            platform_vars=platform_vars, active_set=active_set,
+        )
+        return block.rstrip("\n")
+    if _has_capability(pc, "context-config-comment"):
+        context_file = pc.get("context_file")
+        if not context_file:
+            return None
+        from .extensions import render_managed_block
+
+        local_vars = dict(variables)
+        hints = _position_aware_agent_hints(
+            config, provider, provider_config, agent_meta_root, context_file,
+            active_set=active_set,
+            position=local_vars.get("ORCH_TOPOLOGY_EFFECTIVE", "neutral"),
+        )
+        local_vars["AGENT_HINTS"] = hints["AGENT_HINTS"]
+        block = render_managed_block(local_vars, context_file, log, agent_meta_root)
+        block = _apply_platform_context_substitution(
+            block, platform_vars, context_file, log
+        )
+        block = omit_unresolved_placeholder_lines(block, log, context_file)
+        return block.rstrip("\n")
+    if _has_capability(pc, "context-managed-block"):
+        context_file = target_name or pc.get("context_file")
+        if not context_file:
+            return None
+        target_path = safe_path(project_root, context_file)
+        local_vars = dict(variables)
+        hints = _position_aware_agent_hints(
+            config, provider, provider_config, agent_meta_root, context_file,
+            active_set=active_set,
+            position=local_vars.get("ORCH_TOPOLOGY_EFFECTIVE", "neutral"),
+        )
+        if pc.get("has_dedicated_context_file", False):
+            local_vars["AGENT_HINTS_CLAUDE"] = hints["AGENT_HINTS_CLAUDE"]
+        else:
+            local_vars["AGENT_HINTS"] = hints["AGENT_HINTS"]
+        block = render_managed_html_block(
+            target_path, project_root, local_vars, log, agent_meta_root,
+            provider, pc, adapter_line=adapter_line, platform_vars=platform_vars,
+            config=config, provider_config=provider_config,
+        )
+        return block.rstrip("\n")
+    return None
+
+
+def _update_managed_html_block(
+    target_path: Path,
+    project_root: Path,
+    variables: dict,
+    log: SyncLog,
+    dry_run: bool,
+    agent_meta_root: Path,
+    provider: str = "Claude",
+    pc: dict | None = None,
+    adapter_line: str | None = None,
+    platform_vars: dict | None = None,
+    config: dict | None = None,
+    provider_config: dict | None = None,
+) -> None:
+    """Update the HTML-style managed block in a context file.
+
+    For Claude, the per-agent table is dropped from the managed block:
+    Claude Code injects agent descriptions natively, so the table would be a
+    duplication. Other providers keep the full table via {{AGENT_HINTS}}.
+
+    If the file already exists but has no agent-meta marker at all — e.g. a
+    third-party tool (Headroom/RTK and similar wrapper proxies) created it
+    first without ever running sync.py — the foreign content is never
+    discarded. The managed block is inserted above it instead, so agent-meta
+    initializes itself alongside the pre-existing content rather than never
+    initializing at all.
+    """
+
+    existing = target_path.read_text(encoding="utf-8")
+    managed_pattern = MANAGED_BLOCK_RE
+    rel = str(target_path.relative_to(project_root))
+    if _has_duplicate_managed_block(existing):
+        log.warning(
+            f"{rel}: contains more than one agent-meta managed block — only the "
+            "first block is replaced; remove the duplicate marker pair to keep "
+            "the file consistent."
+        )
+    new_managed = render_managed_html_block(
+        target_path, project_root, variables, log, agent_meta_root,
+        provider=provider, pc=pc, adapter_line=adapter_line,
+        platform_vars=platform_vars, config=config, provider_config=provider_config,
     )
 
     if not managed_pattern.search(existing):
@@ -1799,6 +1910,48 @@ def _project_name(config: dict, variables: dict) -> str:
     return (config.get("project") or {}).get("name") or variables.get("PROJECT_NAME") or "project"
 
 
+def resolve_context_target(
+    config: dict, provider: str, provider_config: dict
+) -> tuple[str, str | None] | None:
+    """Resolve the effective context target ``(rel_path, adapter_line)``.
+
+    Single source of truth for the full-sync writer (:func:`sync_context_for_provider`)
+    and the narrow managed-block regeneration path (issue #1695). Mirrors the
+    capability dispatch order of :func:`_dispatch_context_strategy`:
+    embedded-rules (or shared with an embedded-rules provider), then
+    config-comment, then managed-block. A ``context-config-comment`` provider
+    ignores the per-provider ``target_name`` and always writes its own
+    ``context_file``. Returns ``None`` when no managed-block context strategy
+    applies.
+    """
+    from .providers import context_topology
+
+    pc = (provider_config or {}).get(provider)
+    if not isinstance(pc, dict) or not pc:
+        return None
+    embedded = _has_capability(pc, "context-embedded-rules") or (
+        _shares_context_with_embedded_rules(provider, pc, provider_config or {})
+    )
+    config_comment = _has_capability(pc, "context-config-comment")
+    managed = _has_capability(pc, "context-managed-block")
+    if not (embedded or config_comment or managed):
+        return None
+    adapter_line: str | None = None
+    if config_comment and not embedded:
+        target = pc.get("context_file")
+    elif context_topology(config, provider) == "per-provider":
+        if pc.get("context_adapter") is True:
+            target = pc.get("context_adapter_file")
+            adapter_line = _adapter_reference_line(config, pc)
+        else:
+            target = _core_context_filename(config)
+    else:
+        target = pc.get("context_file")
+    if not isinstance(target, str) or not target.strip():
+        return None
+    return target.strip(), adapter_line
+
+
 def sync_context_for_provider(
     agent_meta_root: Path,
     project_root: Path,
@@ -1849,10 +2002,14 @@ def sync_context_for_provider(
                 active_set=active_set,
             )
             return
+        resolved = resolve_context_target(config, provider, provider_config)
+        target_name = (
+            resolved[0] if resolved is not None else _core_context_filename(config)
+        )
         _dispatch_context_strategy(
             agent_meta_root, project_root, config, variables, log, dry_run,
             provider, provider_config,
-            target_name=_core_context_filename(config),
+            target_name=target_name,
             platform_vars=platform_vars,
             active_set=active_set,
         )
@@ -3007,6 +3164,21 @@ def _build_managed_block(
     local_vars["EXTENSION_DIR"] = _shared("extension_dir", ".{}/3-project")
     local_vars["SNIPPETS_DIR"] = _shared("snippets_dir", ".{}/snippets")
     local_vars["SKILLS_DIR"] = _shared("skills_dir", ".{}/skills")
+    # #1682: embedded rules (use-orchestrator.md in main-chat mode) reference
+    # these provider-scoped lazy-detail paths. Resolve them over the active
+    # sharers with the same deterministic join as the other path fields.
+    from .rules import provider_detail_path_vars
+
+    _path_vars_by_user = [
+        provider_detail_path_vars(
+            provider_config[p] if provider_config else pc, p, variables,
+        )
+        for p in shared_users
+    ]
+    for _key in ("PIPELINE_DETAILS_DIR", "ROUTING_DETAILS_PATH"):
+        local_vars[_key] = " bzw. ".join(dict.fromkeys(
+            v for v in (entry[_key] for entry in _path_vars_by_user) if v
+        ))
     local_vars["ORCHESTRATOR_INVOCATION_HINT"] = pc.get("orchestrator_hint", "")
     
     orch_config = config.get("orchestrator", {})

@@ -160,6 +160,7 @@ from lib.repo_containment import (
 )
 from lib.rules import (
     collect_rule_sources,
+    provider_detail_path_vars,
     resolve_project_rules,
     resolve_rules,
     sync_embedded_rule_files,
@@ -1001,6 +1002,11 @@ def _sync_stage_contexts(
         # ordering so the old top-level paths are still visible to the driver.
         pc, _migration = apply_discovery_migration(project_root, pc, log, dry_run=args.dry_run)
         provider_config[provider] = pc
+        # #1682: context files embed rules (AGENTS.md group), so the same
+        # provider-scoped lazy-detail paths must reach the Stage-4 render.
+        provider_variables.update(
+            provider_detail_path_vars(pc, provider, provider_variables)
+        )
         sync_context_for_provider(agent_meta_root, project_root, config, provider_variables,
                                   log, args.dry_run, provider, provider_config,
                                   platform_vars=platform_vars, active_set=active_set)
@@ -1859,8 +1865,11 @@ def _sync_stage_per_provider(
         # providers without a native rules_dir (e.g. Opencode), whose
         # rules content is embedded into the context file instead
         # (sync_context_for_provider / _build_managed_block).
-        pipeline_details_dir = resolve_pipeline_details_dir(pc, provider)
-        provider_variables["PIPELINE_DETAILS_DIR"] = pipeline_details_dir
+        _detail_paths = provider_detail_path_vars(
+            pc, provider, provider_variables,
+        )
+        provider_variables.update(_detail_paths)
+        pipeline_details_dir = _detail_paths["PIPELINE_DETAILS_DIR"]
         # IC-18 no. 2: the variable builder's filtered `effective` (dropped
         # pipelines get no detail file; stale ones are removed by the managed-file
         # cleanup, which must also run when nothing is left).

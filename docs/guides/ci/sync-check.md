@@ -92,6 +92,37 @@ Run: python .agent-meta/scripts/sync.py
 
 ---
 
+## Managed-Block-Drift-Gate (Issue #1695)
+
+Mit mehreren Providern kann die Provider-Isolation das Schreiben in fremde
+Context-Dateien verbieten (z. B. `**/AGENTS.md` in Claudes
+`permissions.deny`). Agenten dürfen solche Dateien nicht direkt editieren,
+müssen aber abgeleitete Werte im Managed Block nach einer Quelländerung
+aktualisieren können. Dafür gibt es den schmalen sanctioned Pfad:
+
+```bash
+# Read-only Drift Gate: Exit 1, wenn ein Managed Block nicht zur Quelle passt
+python .agent-meta/scripts/sync.py --check-managed-blocks
+
+# Nur die Managed Blocks in bestehenden generierten Context-Dateien neu rendern
+python .agent-meta/scripts/sync.py --regenerate-managed-blocks
+
+# Vorschau ohne Schreiben
+python .agent-meta/scripts/sync.py --dry-run --regenerate-managed-blocks
+```
+
+Eigenschaften:
+
+- Schreibt **nur** den `<!-- agent-meta:managed-begin --> … <!-- agent-meta:managed-end -->`-Block in bestehenden generierten Context-Dateien (`CLAUDE.md`, `AGENTS.md`, …).
+- Bytes außerhalb der Marker und alle anderen Dateien bleiben unverändert.
+- Dateien ohne vollständigen Marker werden übersprungen, nie erzeugt oder überschrieben.
+- Keine Pfad-/Inhalts-Argumente: Ziele stammen ausschließlich aus der aktiven Provider-Konfiguration.
+- Die Provider-Isolation bleibt aktiv; der Agent braucht keinen direkten Schreibzugriff auf die geschützte Datei und keinen manuellen User-Schritt.
+
+`--check-managed-blocks` eignet sich als CI-Gate für abgeleitete Werte in
+Managed Blocks; `--check --dry-run` prüft weiterhin den vollständigen
+Sync-Zustand (inklusive statischer Header und aller weiteren Artefakte).
+
 ## Sidecar-Datei: context-hashes.json
 
 Damit der Check funktioniert, muss `.meta-config/context-hashes.json` **mit Git committed** sein.

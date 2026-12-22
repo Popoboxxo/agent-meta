@@ -454,9 +454,14 @@ Codex reserviert lediglich `.codex/hooks/`, spiegelt aber keine Hooks (kein `hoo
 
 Bei mehr als einem aktiven Provider sperrt `sync.py` jeden Provider gegen die
 Verzeichnisse der anderen ab (`isolation-dirs` je Provider-Eintrag): Claude über
-`permissions.deny`, Opencode über `permission` (v1) bzw. `permissions[]`-Tripel
-(v2), Gemini über eine TOML-Policy, Continue über eine Soft-Rule. Die Isolation
-ist **standardmäßig aktiv**; `provider-isolation: disabled` ist der explizite
+`permissions.deny` in `Tool(specifier)`-Form (`Read(<glob>)`/`Edit(<glob>)`;
+nackte Globs matchen in Claude Code nur Tool-Namen), Opencode über `permission`
+(v1) bzw. `permissions[]`-Tripel (v2), Gemini über eine TOML-Policy, Continue
+über eine Soft-Rule. Opencode wendet Agent-Regeln nach der globalen Config an
+(last match wins), daher wiederholen generierte Agenten die Isolations-Denys in
+ihrem eigenen Frontmatter und emittieren auf v1 kein pauschales `read: allow`
+(OpenCode-Default; erhält den eingebauten `*.env`-Ask). Die Isolation ist
+**standardmäßig aktiv**; `provider-isolation: disabled` ist der explizite
 Opt-out.
 
 Rollen mit Fremd-Analyse-Bedarf (z.B. `claude-expert`) behalten lesenden Zugriff
@@ -483,6 +488,43 @@ ein dokumentiertes Follow-up für Provider mit agent-scoped Permissions.
 Agent-Memory, lokale Settings, Managed State) sind nie Analyse-Subjekt und
 behalten den vollen Read+Write-Deny auch unter einem exempten Eltern-Verzeichnis
 (siehe `rules/1-generic/agent-memory-boundary.md`).
+
+#### Konflikt: Managed-Block-Regeneration unter Isolation (#1695)
+
+Bei aktiver Provider-Isolation verweigert Claude den direkten Zugriff auf
+`AGENTS.md` (`Read(**/AGENTS.md)` / `Edit(**/AGENTS.md)` in
+`.claude/settings.json`). Ableitete Werte im agent-meta-Managed-Block
+(`<!-- agent-meta:managed-begin --> … <!-- agent-meta:managed-end -->`) von
+generierten Kontextdateien würden dadurch ohne manuellen Nutzerschritt veralten.
+
+Der freigegebene, enge Pfad ist der CLI-Befehl:
+
+- `python3 scripts/sync.py --regenerate-managed-blocks` (bzw. `python`,
+  `scripts/sync.py` oder `.agent-meta/scripts/sync.py`) rendert den Managed Block
+  aus der aktuellen Config/Templates/Variablen neu und schreibt **nur** diesen
+  Block in bereits existierende generierte Kontextdateien. Bytes außerhalb der
+  Marker und alle fremden Dateien bleiben unverändert; fehlende Dateien oder
+  Dateien ohne vollständige Marker werden nie angelegt oder überschrieben; es
+  gibt keine Pfad-/Inhalts-CLI-Argumente.
+- `python3 scripts/sync.py --check-managed-blocks` ist das rein lesende
+  Drift-Gate (Exit 1 bei veraltetem Block) für CI und Selbstprüfung.
+
+Auflösung je Provider, ohne die Isolation aufzuweichen:
+
+- **Claude:** `.claude/settings.json` erhält exakt die vier `Bash(python[…] …)`
+  Allow-Einträge für `--regenerate-managed-blocks` (verwaltet im Companion-State
+  `.claude/agent-meta-state.json`, Namespace `claude-allow`; bestehende
+  User-Allow-Einträge bleiben erhalten und werden nicht dupliziert). Die
+  Isolation-Denys bleiben unverändert. Es gibt kein pauschales `Bash(*)` und
+  kein `Edit`/`Read`-Allow auf `AGENTS.md`; neue Projekte erhalten die Einträge
+  über `templates/configs/CLAUDE.settings-template.json`.
+- **Opencode:** Delegierte Worker-Rollen mit deklariertem `Bash` (z. B.
+  `developer`) erhalten ihre Shell-Berechtigung weiterhin über die generierte
+  Agent-Frontmatter (`permission.bash: allow` auf v1, `permissions[]`-Shell-Allow
+  auf v2) — Last-Match-Wins nach dem globalen Runtime-Gate-Deny. Die
+  Runtime-Gate-Plugin-Allowlist enthält delegierte Rollen, aber nicht den
+  Orchestrator/Entry-Point; dieser bleibt für Shell/Edit gesperrt. Die
+  Isolation-Denys für fremde Provider-Pfade bleiben aktiv.
 
 ---
 

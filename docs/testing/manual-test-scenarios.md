@@ -148,7 +148,7 @@ Jeder Provider bekommt eigene Agent-Dateien, Rules und Konfigurationen in separa
 - `.opencode/agents/` enthält Agenten im Opencode-Frontmatter-Format
 - Frontmatter: `name`, `description`, `mode: subagent`, optional `model:`, `permission:`
 - Claude-spezifische Zeilen (Extension-Hooks) sind entfernt
-- `permission:` Block mit gemappten Tool-Berechtigungen (z.B. `bash: allow`, `read: allow`)
+- `permission:` Block mit gemappten Tool-Berechtigungen (z.B. `bash: allow`; v1 emittiert keine pauschale Read-Freigabe mehr)
 
 **Tatsächliches Ergebnis:**
 - _(Platzhalter für Tester)_
@@ -821,9 +821,10 @@ Hard-Blocks um zu verhindern, dass ein Provider auf Dateien eines anderen Provid
 Claude → `permissions.deny` in settings.json. Opencode → `permission.read/edit` in opencode.json
 (v1) bzw. `permissions[]`-Tripel (v2). Gemini → TOML-Policy-Datei. Continue → Soft-Guidance-
 Markdown (kein nativer Hard-Block). Mit `provider-isolation-exceptions` (Rolle → Fremd-
-Verzeichnisse) wird ein Verzeichnis read-only freigegeben: Claude nutzt dann `Edit(...)`/
-`Write(...)` statt des Bare-Globs, Opencode v2 nur ein `edit`-Deny-Tripel, Gemini eine
-TOML-Regel mit den Schreib-Tools. Private Pfade behalten den vollen Read+Write-Deny.
+Verzeichnisse) wird ein Verzeichnis read-only freigegeben: Claude nutzt dann `Edit(...)`
+statt des Bare-Globs (Hard-Verzeichnisse erhalten `Read(...)` + `Edit(...)`), Opencode v2
+nur ein `edit`-Deny-Tripel, Gemini eine TOML-Regel mit den Schreib-Tools. Private Pfade
+behalten den vollen Read+Write-Deny (`Read(...)` + `Edit(...)`).
 
 ### 7.1 Provider Isolation — Claude — permissions.deny in settings.json
 
@@ -837,14 +838,14 @@ TOML-Regel mit den Schreib-Tools. Private Pfade behalten den vollen Read+Write-D
 2. Prüfe: provider-isolation wird im Log erwähnt
 3. Führe `python scripts/sync.py` aus
 4. Öffne `.claude/settings.json`
-5. Prüfe: `permissions.deny` enthält Glob-Patterns für fremde Provider-Verzeichnisse
+5. Prüfe: `permissions.deny` enthält `Read(<glob>)`/`Edit(<glob>)`-Einträge für fremde Provider-Verzeichnisse
 6. Prüfe: `.gemini/**` und `.opencode/**` sind in der Deny-Liste
 7. Prüfe: Claude's eigene Verzeichnisse sind NICHT in der Deny-Liste
 8. Prüfe: Companion-State-Datei `.claude/agent-meta-state.json` existiert
 9. Mit `provider-isolation-exceptions` für ein Fremd-Verzeichnis: Prüfe, dass
-   statt des Bare-Globs `Edit(<glob>)` und `Write(<glob>)` in der Deny-Liste stehen
-   (Lesen bleibt erlaubt) und dass private Pfade darunter zusätzlich `Read(<glob>)`
-   behalten
+   statt des Bare-Globs `Edit(<glob>)` in der Deny-Liste steht (Lesen bleibt
+   erlaubt; die Write-Variante wird nicht mehr emittiert) und dass private Pfade
+   darunter zusätzlich `Read(<glob>)` und `Edit(<glob>)` behalten
 
 **Erwartetes Ergebnis:**
 - `.claude/settings.json` blockiert Zugriff auf `.gemini/**`, `.opencode/**`, `.continue/**`
