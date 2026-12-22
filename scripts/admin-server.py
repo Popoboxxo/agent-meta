@@ -2625,12 +2625,21 @@ class AuditService:
 
         from lib.config_audit import audit_config
         project_config_path = self._ctx.root / ".meta-config" / "project.yaml"
-        report = audit_config(self._ctx.root, project_config_path)
+        report = audit_config(self._ctx.agent_meta_root(), project_config_path)
+        root_prefix = str(self._ctx.root).rstrip("/\\") + os.sep
+
+        def _rel(issue: Any) -> dict:
+            row = dataclasses.asdict(issue)
+            for key, val in row.items():
+                if isinstance(val, str) and root_prefix in val:
+                    row[key] = val.replace(root_prefix, "")
+            return row
+
         return {
             "has_issues": report.has_issues,
-            "errors": [dataclasses.asdict(i) for i in report.errors],
-            "warnings": [dataclasses.asdict(i) for i in report.warnings],
-            "issues": [dataclasses.asdict(i) for i in report.issues],
+            "errors": [_rel(i) for i in report.errors],
+            "warnings": [_rel(i) for i in report.warnings],
+            "issues": [_rel(i) for i in report.issues],
         }
 
     def apply_config_audit(self) -> dict:
@@ -2638,7 +2647,7 @@ class AuditService:
         self._ctx.ensure_lib_on_path()
         from lib.config_audit import apply_audit, audit_config
         project_config_path = self._ctx.root / ".meta-config" / "project.yaml"
-        report = audit_config(self._ctx.root, project_config_path)
+        report = audit_config(self._ctx.agent_meta_root(), project_config_path)
         count = apply_audit(report, project_config_path)
         return {"fixed": count}
 
@@ -5363,6 +5372,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         # protection of the admin handler (decision 4: no POST alias).
         "/api/routing/model": "_route_get_routing_model",
         "/api/routing/preview": "_route_get_routing_preview",
+        "/api/status-artifacts": "_route_get_status_artifacts",
     }
     _GET_PREFIX_ROUTES: ClassVar[tuple[tuple[str, str], ...]] = (
         ("/api/config/", "_route_get_config"),
@@ -5570,8 +5580,18 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _route_get_routing_preview(self) -> None:
         """Server-side render preview for ``?provider=<name>`` (no JS duplicate)."""
-        provider = (parse_qs(urlparse(self.path).query).get("provider") or [""])[0]
+        provider = ((parse_qs(urlparse(self.path).query).get("provider") or [""])[0] or "").strip()
+        if not provider:
+            return self._send_json({"error": "provider query param required"}, status=400)
         return self._send_json(self._routing_service().get_preview(provider))
+
+    def _route_get_status_artifacts(self) -> None:
+        """Artifact status report (same payload as ``sync.py --status-artifacts --json``)."""
+        from lib.artifact_status import build_report
+        ctx = self._service_context()
+        config = ctx.config_manager.read("project")
+        return self._send_json(build_report(
+            config if isinstance(config, dict) else {}, ctx.agent_meta_root(), ctx.root))
 
     def _route_get_submodule_protection(self) -> None:
         return self._send_json(self._get_submodule_protection_status())
@@ -5847,6 +5867,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         if target.exists():
             return self._send_json({"error": "already_configured"}, status=409)
         config = build_setup_config(answers, meta_root)
+        # "(default)" in the wizard sends no dod_preset: do not materialise one (U17).
+        if not answers.get("dod_preset"):
+            config.pop("dod-preset", None)
         target.parent.mkdir(parents=True, exist_ok=True)
         # Write to a private temp file (owner-only via _write_config), then
         # os.link() it to the target: atomic AND create-only (EEXIST -> 409).
@@ -7989,6 +8012,17 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         """
         if section not in ("test-environments", "environments"):
             return
+        if section == "environments" and isinstance(data, dict):
+            _ensure_scripts_on_path(self.__class__.root)
+            from lib.env import _is_valid_env_name  # noqa: PLC0415
+            old = existing.get("environments")
+            old = old if isinstance(old, dict) else {}
+            bad = [str(k) for k in data if k not in old and not _is_valid_env_name(k)]
+            if bad:
+                raise ValueError(
+                    "invalid environment variable name(s) (letters, digits, "
+                    "underscore; must not start with a digit): " + ", ".join(bad)
+                )
         self._guard_test_environments_config({**existing, section: data})
 
     def _validate_plugin_overlay_overrides(self, overrides: dict) -> None:

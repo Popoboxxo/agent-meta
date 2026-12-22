@@ -1915,6 +1915,15 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   stay at ``8f92f44d..``; only ``slimming-golden``/``compact-golden`` moved
   (one rendered line each) and were re-pinned from the measured fixture bytes.
 
+- ``fix/project-yaml-and-open-issues`` (#1690 manager topic index, manager
+  2.1.0 -> 2.2.0; tmp-sink ``path`` dropped from
+  ``templates/configs/project.yaml.example``): **20 of 1385 hashes moved; 0
+  added/removed** -- ``agent-meta-manager`` and ``.meta-config/project.yaml``
+  for each of the ten providers. Manifest regenerated with this harness's own
+  ``--write`` helper; ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digest
+  re-derived from the fixture bytes (``48563430..`` -> ``3d3aea9c..``);
+  ``slimming-golden`` and ``compact-golden`` unchanged.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

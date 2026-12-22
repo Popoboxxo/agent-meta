@@ -614,7 +614,7 @@ def default_repo_containment_block() -> dict:
         "protected_paths": list(DEFAULT_PROTECTED_PATHS),
         "tmp-sink": {
             "enabled": DEFAULT_TMP_SINK_ENABLED,
-            "path": DEFAULT_TMP_SINK_PATH,
+            # no "path": deprecated alias of artifact-locations scratch (#1692)
             "gitignore": DEFAULT_TMP_SINK_GITIGNORE,
             "cleanup": DEFAULT_TMP_SINK_CLEANUP,
         },

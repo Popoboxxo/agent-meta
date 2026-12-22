@@ -266,6 +266,15 @@ class TestSetupEndpoints:
         _, mode = _req(port, "/api/mode", token=_TOKEN)
         assert mode["setup_required"] is False
 
+    def test_1686_u17_default_dod_preset_not_written(self, token_server, tmp_path):
+        # "(default)" sends no dod_preset; the config must not materialise one.
+        import yaml
+        root = _REPO_ROOT_SYMLINK(tmp_path)
+        port = token_server(root)
+        assert _req(port, "/api/setup/config", _answers(), token=_TOKEN)[0] == 200
+        raw = yaml.safe_load(_cfg(root).read_text(encoding="utf-8"))
+        assert "dod-preset" not in raw
+
     def test_ac6_invalid_answers_400_with_list_and_no_file(self, token_server, tmp_path):
         root = _REPO_ROOT_SYMLINK(tmp_path)
         port = token_server(root)

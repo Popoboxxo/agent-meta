@@ -688,6 +688,9 @@ class FleetHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802 - http.server naming
         self._dispatch("POST")
 
+    def do_HEAD(self) -> None:  # noqa: N802 - http.server naming
+        self._dispatch("HEAD")  # _route answers 405 (no HEAD routes), not 501
+
     def _dispatch(self, method: str) -> None:
         try:
             self._route(method, urlsplit(self.path).path)
@@ -706,6 +709,10 @@ class FleetHandler(BaseHTTPRequestHandler):
             self._error(500, "internal_error", "request failed")
 
     def _route(self, method: str, path: str) -> None:
+        if method == "HEAD":
+            raise _HttpError("method_not_allowed", "HEAD is not supported", 405)
+        if method == "GET" and path == "/favicon.ico":  # no icon, no 404 log noise
+            return self._reply(204)
         if path == "/healthz":  # container health check, no auth, no instance data
             if method == "GET":
                 return self._reply(200, {"status": "ok"})

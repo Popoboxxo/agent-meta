@@ -178,6 +178,8 @@ tests/                       # pytest-Suite; tests/scenarios/ = persistierter pr
 VERSION, CHANGELOG.md, README.md
 ```
 
+> **Live-Dashboard braucht Internet (#1687 U8):** `docs/ui/live-dashboard.html` lädt Cytoscape von `unpkg.com` (SRI + CSP-Whitelist). Offline zeigt der Graph „Graph-Bibliothek nicht verfügbar“; Event-Liste und Admin-UI funktionieren weiter.
+
 ### Rollen-Discovery (#820)
 
 Rollen-Templates werden an **genau einer** Stelle gefunden: `scripts/lib/discovery.py`

@@ -292,7 +292,6 @@ repo_containment:
   enabled: true
   tmp-sink:
     enabled: true
-    path: ".tmp"
     gitignore: true
     cleanup: "manual"          # "on-sync" leert .tmp bei jedem Sync (destruktiv!)
     # System-Temp-Ausnahme — bewusste, begründungspflichtige Opt-in-Ausnahme.

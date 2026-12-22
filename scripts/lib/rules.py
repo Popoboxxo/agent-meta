@@ -2483,6 +2483,17 @@ def _finalize_rules_sync(
     write_managed_index(managed_index_path, ctx.now_managed, dry_run)
 
 
+def speech_mode_error(agent_meta_root: Path, config: dict) -> Optional[str]:
+    """Return an error message if 'speech-mode' is not a known speech/<mode>.md stem (#1688)."""
+    mode = config.get("speech-mode", "full")
+    speech_dir = agent_meta_root / SPEECH_DIR
+    known = sorted(p.stem for p in speech_dir.glob("*.md")) if speech_dir.is_dir() else []
+    if isinstance(mode, str) and (mode == "full" or mode in known):
+        return None
+    return (f"speech-mode {mode!r} is invalid (must be a string, one of: "
+            f"{', '.join(sorted(set(known) | {'full'}))}); note YAML parses off/no as false")
+
+
 def load_speech_rule_text(agent_meta_root: Path, config: dict, log: SyncLog) -> Optional[str]:
     """Return speech/<mode>.md content; None for mode 'full' or a missing source (warned)."""
     mode = config.get("speech-mode", "full")
@@ -2563,6 +2574,16 @@ def sync_speech_mode(
 
     source_content = load_speech_rule_text(agent_meta_root, config, log)
     if source_content is None:
+        # #1688: unusable mode must not leave a stale generated rule behind.
+        if target_path.exists():
+            log.action("DELETE", str(target_path.relative_to(project_root)),
+                       f"speech-mode {mode!r} unusable — removing stale rule")
+            if dry_run:
+                from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                record_pending_removal(target_path)
+            else:
+                target_path.unlink()
         return
     rel_out = str(target_path.relative_to(project_root))
     if not dry_run:

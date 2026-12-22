@@ -1,6 +1,6 @@
 ---
 name: template-agent-meta-manager
-version: "2.1.0"
+version: "2.2.0"
 description: "Manage agent-meta: upgrades, sync, feedback, project agents, external-skill lifecycle, extensions."
 hint: "Manage agent-meta: upgrade, sync, feedback, create project-specific agents"
 reference_standards:
@@ -692,6 +692,33 @@ test-environments:
 URL with userinfo, or a `token-env` that does not reference an `environments:`
 entry with `secret: true`. The Admin UI runs the same check before a save is
 written.
+
+## 19. Where is what — topic index (#1690)
+
+Pointers, not content: open the target before answering. Read `project.yaml`
+values by YAML parse (e.g. `python3 -c "import yaml,sys;print(yaml.safe_load(open(sys.argv[1])))" .meta-config/project.yaml`),
+never by grep — grep misses nested/inherited keys. Flag answers come from
+`python3 {{AGENT_META_REL_PATH}}scripts/sync.py --help`, not memory.
+
+Repo paths below are relative to the agent-meta checkout, not the project root.
+
+| Topic | Look here |
+|---|---|
+| Hooks (dod-push-check, `hooks.<name>.enabled`, provider differences) | `docs/guides/features/hooks.md`, `hooks/1-generic/`, schema key `hooks` |
+| Fleet (opt-in client, server) | schema key `fleet`, `docs/specs/2026-10-23-fleet-server-spec.md`, `scripts/fleet-server.py` |
+| Admin-UI | `{{SKILLS_DIR}}/admin-ui/SKILL.md`, `docs/ui/admin-ui.html`; start with `--admin` |
+| DoD presets | `config/dod-presets.yaml` |
+| Pipelines / quality gates | `docs/guides/quality-pipelines.md` |
+| Knowledge Engine | schema key `knowledge-engine`, `docs/concepts/knowledge-engine-concept.md` |
+| Providers / PAL | `config/ai-providers.yaml`, `docs/guides/features/provider-abstraction-layer.md`, `docs/adr/0016-hermes-provider-target.md` |
+| All project.yaml keys | `config/project-config.schema.json` (§15) |
+| Known problems | `config/known-issues.yaml` |
+| Lazy-loaded skills | rule `use-lazy-rules` (skill list), `{{SKILLS_DIR}}/<skill>/SKILL.md` |
+
+Diagnosis flags: `--doctor`, `--health`, `--explain`, `--audit-config`,
+`--hash-report`. Backups: `--list-backups`, `--restore`,
+`--prune-sync-backups`. Setup/UI: `--setup`, `--activate-providers`, `--admin`,
+`--viz`. Spec/SE checks: `--validate-se`, `--validate-spec-plan`.
 
 </workflow>
 
