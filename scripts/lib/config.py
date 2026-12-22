@@ -275,6 +275,20 @@ _DOD_FIELD_DEFAULTS: dict = {
 # fallback so agent personas render a blank field instead of a leaked
 # placeholder; PROJECT_GOAL is additionally re-derived from PROJECT_DESCRIPTION
 # below when one is available.
+#
+# Issue #1683: the two command aliases (TEST_COMMAND is rendered by the context
+# metadata/release templates, TEST_COMMANDS by the tester/documenter templates)
+# and PROJECT_DESCRIPTION are standard variables of the minimal project set too.
+# They fall back to explicit, self-documenting markers instead of empty strings
+# or leaked tokens: a minimal hand-written project.yaml must neither ship a
+# literal {{VAR}} nor abort at the 2.1.0 D3(a) grace deadline. An explicit
+# variables: entry (or project.description for PROJECT_DESCRIPTION) always wins.
+_TEST_COMMAND_UNSET_MARKER = (
+    "(not configured — set variables.TEST_COMMAND in .meta-config/project.yaml)"
+)
+_TEST_COMMANDS_UNSET_MARKER = (
+    "(not configured — set variables.TEST_COMMANDS in .meta-config/project.yaml)"
+)
 _VARIABLE_FALLBACKS: dict[str, str] = {
     "COMMUNICATION_LANGUAGE": "Deutsch",
     "USER_INPUT_LANGUAGE": "Deutsch",
@@ -282,10 +296,24 @@ _VARIABLE_FALLBACKS: dict[str, str] = {
     "INTERNAL_DOCS_LANGUAGE": "Deutsch",
     "CODE_LANGUAGE": "Englisch",
     "PROJECT_GOAL": "",
+    # Issue #1683: empty fallback (same neutral-field policy as #733/#1517) so
+    # a minimal config without project.description never leaks the token or
+    # aborts at the 2.1.0 D3(a) grace deadline. project.description and an
+    # explicit variables.PROJECT_DESCRIPTION still win; the setup wizard now
+    # writes project.description.
+    "PROJECT_DESCRIPTION": "",
     "COMMIT_TRAILERS": "",
     "COMMIT_TRAILERS_SET": "false",
     "PROJECT_LANGUAGES": "",
     "CODE_CONVENTIONS": "",
+    "TEST_COMMAND": _TEST_COMMAND_UNSET_MARKER,
+    "TEST_COMMANDS": _TEST_COMMANDS_UNSET_MARKER,
+    # Conventions are role-gated and omitted entirely when the role is inactive;
+    # agent-meta-manager's release-checklist documentation references this token
+    # unconditionally, so a fresh default-role config would leak it until 2.1.0
+    # aborts (issue #1683). The release convention renderer overwrites this with
+    # the real block when the release role is active.
+    "RELEASE_CUSTOM_CHECKLIST_BLOCK": "",
     # Issue #1517: the always-generated project-metadata partial
     # (templates/context/partials/project-metadata.md) renders these five in
     # the root context file (AGENTS.md/CLAUDE.md/...) of every consumer. A
@@ -701,6 +729,10 @@ def _finalize_config(config: dict, config_path: Path) -> dict:
     # After validation: strict validators must still reject bad values
     # (repo_containment: 'yes' -> exit 1) before the lenient coercion runs.
     _normalize_non_mapping_blocks(config)
+    # #1700: register the loaded project's provider-options for capability
+    # consumers that only receive the framework root (single effective view).
+    from .providers import set_active_project_config
+    set_active_project_config(_framework_root(), config)
     return config
 
 
@@ -1379,6 +1411,27 @@ def _validate_family(config: dict, config_path: Path) -> None:
     sys.exit(1)
 
 
+def _emit_provider_option_warnings(config: dict, config_path: Path) -> None:
+    """Print non-fatal ``provider-options`` warnings once per run (#1700).
+
+    Uses the shared content-keyed warning dedupe set so the several config
+    loads per sync run (and long-lived multi-project processes) emit each
+    distinct warning only once for its config path.
+    """
+    from .providers import provider_option_warnings
+
+    warnings = provider_option_warnings(_framework_root(), config)
+    if not warnings:
+        return
+    signature = ("provider-options", str(config_path), tuple(warnings))
+    with _VALIDATION_WARNINGS_LOCK:
+        if signature in _EMITTED_VALIDATION_WARNINGS:
+            return
+        _EMITTED_VALIDATION_WARNINGS.add(signature)
+    for message in warnings:
+        print(f"  !  WARNING: {config_path}: {message}", file=sys.stderr)
+
+
 def _validate_config(config: dict, config_path: Path) -> None:
     """Validate config before sync.
 
@@ -1459,6 +1512,11 @@ def _validate_config(config: dict, config_path: Path) -> None:
     validate_test_environments(config, config_path)
     from .release_checklist import validate_release_checklist
     validate_release_checklist(config, config_path)
+
+    # #1700: unknown provider-options.<P> keys and invalid/factual entries in
+    # the provider-options.<P>.capabilities overlay warn instead of being
+    # silently ignored (always runs, independent of the optional jsonschema).
+    _emit_provider_option_warnings(config, config_path)
 
     if not _JSONSCHEMA_AVAILABLE:
         # Explicit, correctly-worded pointer: jsonschema ENABLES this check
@@ -3536,9 +3594,9 @@ def _build_core_variables(
     # used to be reachable only through an explicit variables: entry, so a
     # project that set just `project: {name, description}` shipped the literal
     # token into CLAUDE.md/AGENTS.md. An explicit variables.PROJECT_DESCRIPTION
-    # (loaded below) still wins. Deliberately NOT an empty-string fallback: with
-    # neither source set the placeholder stays undefined so the D3(a) grace WARN
-    # reports it instead of rendering a silently blank field.
+    # (loaded below) still wins. Issue #1683: a minimal config without either
+    # source gets the explicit marker from _VARIABLE_FALLBACKS below, so it no
+    # longer leaks the token or aborts at the 2.1.0 D3(a) grace deadline.
     _project_description = project.get("description")
     if _project_description:
         variables["PROJECT_DESCRIPTION"] = str(_project_description)
@@ -3576,6 +3634,15 @@ def _build_core_variables(
     # ("None", "['a']") it would otherwise paste into every referencing template.
     for key, value in (config.get("variables") or {}).items():
         variables[key] = _normalize_variable_scalar(value)
+    # Issue #1683: TEST_COMMAND (context metadata + release) and TEST_COMMANDS
+    # (tester/documenter/e2e-tester/test-executor) are two names for the same
+    # project setting. If the project set only one, mirror it to the other
+    # before the fallback pass so the generated output is consistent; an
+    # explicitly present empty value still counts as set (no overwrite).
+    if "TEST_COMMAND" not in variables and "TEST_COMMANDS" in variables:
+        variables["TEST_COMMAND"] = variables["TEST_COMMANDS"]
+    if "TEST_COMMANDS" not in variables and "TEST_COMMAND" in variables:
+        variables["TEST_COMMANDS"] = variables["TEST_COMMAND"]
     # Guarantee placeholder resolution for the minimal-project variable set
     # (issue #733): an explicit `variables:` entry above wins; otherwise the
     # framework fallback is used. Placed before the PROJECT_GOAL-from-description
@@ -4853,6 +4920,13 @@ def _build_pipeline_variables(
         var_name = pipeline_var_stem(name)
         variables.setdefault(f"PIPELINE_{var_name}_BLOCK", "")
         variables.setdefault(f"PIPELINE_{var_name}_ENABLED", "false")
+    # Issue #1683: orchestrator.md references {{PIPELINE_DETAIL_BLOCKS}}
+    # unconditionally. With no effective pipelines (minimal config, e.g. only
+    # developer/tester roles) agent_sync skips inject_pipeline_blocks(), so the
+    # marker used to survive to substitute() and leak/abort at 2.1.0. An empty
+    # default keeps the render clean; the non-empty case is still replaced by
+    # inject_pipeline_blocks() before substitution.
+    variables.setdefault("PIPELINE_DETAIL_BLOCKS", "")
     return effective
 
 

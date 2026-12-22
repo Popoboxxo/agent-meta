@@ -121,6 +121,14 @@ agent-meta besitzt in `opencode.json` nur die folgenden Pfade:
 - `providers.<id>` — je konfigurierter Provider-ID als ganzes Objekt
 - `permissions[]` — nur die Gate-Tripel, und nur solange das Gate effektiv aktiv ist
 - `permission.edit/bash["**"]` — der v1-Gate-Deny; auf v2 übernimmt `permissions[]`
+- `permission.<server>_<tool>` (v1) bzw. `permissions[]`-Tripel `{action:
+  "<server>_<tool>", resource: "*", effect: "deny"}` (v2) — die nativen
+  MCP-Verbote aus `tools.blocked_tools` der aktiven Katalog-Server (Issue
+  #1707); v2-Tripel werden ans Listenende angehängt, damit keine frühere globale
+  Regel sie überstimmt. Generierte Agenten emittieren keine MCP-Action-
+  Allows (die Agent-Permissions decken nur `edit`/`shell`/`subagent` bzw. die
+  bekannten Tool-Mappings ab) und können den globalen Deny daher nicht
+  aufheben.
 - `mcp.servers.<name>` — nur Server-Namen aus dem aktiven Katalog
 - `instructions` — nur mit Capability `opencode-config-instructions` und gesetzter Projekt-Option
 - `default_agent` — nur auf Tier `permission` (v1 und v2 vor C3)
@@ -134,7 +142,7 @@ Der Deny (v1-Map wie v2-Tripel) wird nur geschrieben, solange die Datei einen g�
 **State und Rollback.** agent-meta merkt sich je verwaltetem Pfad `{value, prior, prior_absent}`
 in `.opencode/agent-meta-state.json`, getrennt in den Namespaces `opencode-v2-keys`,
 `opencode-v2-permissions`, `opencode-v2-cli` und `opencode-v2-mcp` (dazu die weiteren
-Namespaces `isolation-deny`, `default-agent` und `runtime-gate-deny`). Beim Wechsel v2 → v1
+Namespaces `isolation-deny`, `default-agent`, `runtime-gate-deny` und `mcp-deny`). Beim Wechsel v2 → v1
 stellt der Rollback den `prior` wieder her oder entfernt den Key samt leerem Eltern-Container;
 ein vom User geänderter Wert bleibt stehen und erzeugt eine WARNING
 (`opencode-v2-managed: <pfad> user value kept`). Ein unverfolgter User-Wert, der dem Zielwert
@@ -146,6 +154,23 @@ Ein Managed-`deny` am Listenanfang wäre damit die schwächste Position und wür
 späteren Regel überstimmt. agent-meta hängt seine Gate-Tripel deshalb **ans Listenende** an;
 User-Einträge und ihre relative Reihenfolge werden nie verändert. Der Rollback identifiziert die
 Tripel über ihren exakten Wert, nicht über einen Listenindex, und ist damit positionsunabhängig.
+Dasselbe gilt für die MCP-Deny-Tripel aus #1707: ein verwaltetes Tripel wird bei jedem Sync
+entfernt und erneut ans Listenende angehängt, sodass eine nachträglich eingefügte globale
+`allow`-Regel den Deny nicht aufhebt. Ein gleiches, nicht verwaltetes User-Tripel bleibt
+unangetastet; nur wenn seine letzte Wirkung nicht `deny` ist, ergänzt der Writer ein verwaltetes
+`deny` am Listenende.
+
+**Capability-Beleg `supports-permission-deny` (#1707).** Die Capability ist für Opencode in
+`config/provider-capabilities.yaml` auf `true` gesetzt, weil OpenCode beide Oberflächen in
+native Agent-Permissions auflöst. Belegt am 2026-12-22 mit `opencode 2.6.6`: zwei
+Wegwerf-Projekte unter `/tmp/opencode/verify1707/v1` und `/v2` enthielten die v1-`permission`-Map
+bzw. die v2-`permissions[]`-Tripel für `playwright_browser_evaluate`,
+`playwright_browser_run_code_unsafe`, `reqogniloom_admin_restore` und
+`reqogniloom_workspace_delete`; `opencode --standalone debug agents` im jeweiligen Projekt
+löste für den Agenten `probe` alle vier Aktionen mit `resource: "*"`, `effect: "deny"` auf
+(gleiche Auflösung auf v1 und v2). Die Probe belegt die Format-Auflösung durch OpenCode, nicht
+die Ausführung eines echten MCP-Tool-Calls; die Last-Match-Wins-Semantik stammt aus Spike Q3
+(VERIFIED). Die temporären Probe-Verzeichnisse sind nicht Teil des Repos.
 
 ---
 
@@ -405,7 +430,7 @@ registriert über `async setup(ctx, decide = decidePermission)` genau einen Hook
   unbekannte Tools bleiben kleingeschrieben sie selbst — ein Tool-only-Event hinterlässt
   nie eine leere `action`.
 - **Klassifikation (bei `STRICT=true`):** `edit`/Shell von einem nicht-delegierten
-  Agenten → `deny`; Subagent-Aktion → `allow` (unabhängig von der Allowlist); Agent auf
+  Agenten → `deny`; Subagent-Aktion → Orchestrator-Route-Guard (#1713, unten); Agent auf
   der Allowlist → `allow`; read-only-Aktionen (`read`, `glob`, `grep`, `list`,
   `webfetch`, `websearch`, `question`, `todowrite`, `todoread`, `skill`, `lsp`) → `allow`
   (auch für den Einstiegspunkt); jede andere wohlgeformte unklassifizierte Aktion →
@@ -417,6 +442,19 @@ registriert über `async setup(ctx, decide = decidePermission)` genau einen Hook
   und die Allowlist-Provenienz bleiben CRITICAL-GATE-Schutz.
 - **Statisches Deny ist final:** ein `permissions[]`-`deny` blockt bereits, der Kernel
   liefert `abstain` (siehe oben) — kein doppelter Block.
+- **Orchestrator-Route-Guard (#1713):** Im `orchestrator.mode: strict` backt das Artefakt
+  `ENFORCE_ORCHESTRATOR_ROUTING = true`, `DISPATCHER_ROLES` (aus `routing.addressability:
+  excluded`, also `["orchestrator"]`) und `DIRECT_DISPATCH_TARGETS = ["git"]`. Der
+  `subagent`-Permission-Event trägt den Aufrufer in `agent` und das Ziel in `resources`
+  (Spike Q3: `action:"subagent"`, `resources:[Ziel-Agent-ID]`). Der Guard verbietet
+  direkte Worker-Spawns aus dem Main Chat (jedes Ziel weder Dispatcher noch `git`), lässt
+  `main chat -> orchestrator` und die dokumentierten `git`-Ausnahmen (#1172-Merge, ein
+  einzelner explizit angeforderter Git-Befehl) zu, erlaubt dem Orchestrator Worker-Spawns
+  (aber keinen Selbst-Spawn) und verbietet Worker → Orchestrator (Anti-Recursion). In
+  `advisory`/`main-chat` bleibt `ENFORCE_ORCHESTRATOR_ROUTING = false` (direkter Dispatch
+  bzw. Main Chat als Router+Worker erlaubt). Fehlt `resources` (kein Ziel-Beleg), bleibt
+  das Altverhalten `allow`. Jeder Subagent-Permission-Event wird als
+  `caller=… target=… session=… verdict=…` geloggt (Parent→Child-Observability).
 
 **P6-Ergebnis (2026-12-16, opencode v2.5.1, node v22.22.1):** alle sieben Punkte
 P1-P7 **PASS**; der Flip (`MODE=enforce` + `STRICT=true` in einem PR) ist umgesetzt:
@@ -504,3 +542,10 @@ umgesetzt.
    #1257.
 9. **Legacy-Kompatibilität** — opencode liest auch `CLAUDE.md`; agent-meta erzeugt für Opencode
    dennoch ausschließlich `AGENTS.md`.
+10. **Orchestrator-Route-Guard ist zielbasiert, nicht kontextbasiert** — der #1713-Guard
+    sieht nur Aufrufer und Ziel-Agent-ID, nicht den Prompt. `git` bleibt als direktes Ziel
+    aus dem Main Chat erlaubt (dokumentierte #1172-Merge- und 1-Step-Git-Ausnahme); die
+    Beschränkung auf Merge bzw. einen einzelnen expliziten Git-Befehl ist Prompt-Regel
+    (`use-orchestrator.md`) und Convention boundary. Der Guard greift nur, wenn die
+    Runtime `resources` mit dem Ziel-Agent liefert (Spike Q3, opencode v2.1.3); ohne
+    Ziel-Beleg bleibt er fail-open.

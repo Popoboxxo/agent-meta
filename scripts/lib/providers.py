@@ -5,6 +5,7 @@ import copy
 import json
 import logging
 import re
+import threading
 from pathlib import Path
 from typing import Mapping, Optional
 
@@ -499,12 +500,368 @@ def load_providers_config(
         # the explicit project overrides (profile wins) and before the
         # surface-version resolution; no selection = strict no-op.
         providers = apply_surface_profiles(providers, project_config)
+        # #1700: remember the project provider-options so every capability
+        # consumer (which receives only the framework root) resolves the same
+        # effective overlay without a signature change across all callers.
+        set_active_project_config(agent_meta_root, project_config)
     providers = _apply_surface_format_selection(providers)
     providers = _apply_surface_mechanism_selection(providers)
     return _apply_surface_aux_selection(providers)
 
 
-def load_provider_capabilities(agent_meta_root: Path) -> dict:
+#: Project ``provider-options.<Provider>`` key carrying the opt-in capability
+#: overlay (#1700): ``provider-options.<Provider>.capabilities.<flag>: true``.
+CAPABILITY_OVERLAY_OPTION = "capabilities"
+
+#: Top-level key in ``config/provider-capabilities.yaml`` listing the explicit
+#: project-overridable opt-in capability flags (#1700).
+_OPT_IN_CAPABILITIES_KEY = "opt_in_capabilities"
+
+#: Project schema file used to derive the known ``provider-options.<P>`` keys
+#: for the unknown-option WARNING (#1700).
+_PROJECT_CONFIG_SCHEMA = "config/project-config.schema.json"
+
+#: Fallback set when the schema cannot be read (kept in sync with the modeled
+#: provider blocks plus the #1700 capability overlay key).
+_PROVIDER_OPTION_KEYS_FALLBACK: frozenset[str] = frozenset({
+    "agent-discovery",
+    "agent-frontmatter",
+    "capabilities",
+    "cli",
+    "command-frontmatter",
+    "experimental-subagent-depth",
+    "experimental-todo",
+    "frontmatter-keep-fields",
+    "frontmatter-strip-fields",
+    "generate-prompts",
+    "instructions",
+    "model-variants",
+    "prompt-mode",
+    "providers",
+    "skill-autoinvoke",
+    "skill-disable-model-invocation",
+    "subagent-fields",
+    "surface-profile",
+    "surface-version",
+    "validate-allowed-keys",
+})
+
+#: Framework root -> shallow project-options snapshot for the active config
+#: (#1700). Only ``provider-options`` is stored (the overlay source); the map
+#: is process-scoped so sync, --validate and standalone callers that only pass
+#: ``agent_meta_root`` all see the same effective capability view.
+#:
+#: Lifecycle: registered by config loading / ``load_providers_config`` via
+#: :func:`set_active_project_config` (deep copy on write, replaced wholesale on
+#: the next registration), cleared by a project config without
+#: ``provider-options`` or explicitly via :func:`clear_active_project_config`.
+#: Reads return deep copies so callers can never mutate the snapshot.
+_ACTIVE_PROJECT_OPTIONS: dict[str, dict] = {}
+_ACTIVE_PROJECT_OPTIONS_LOCK = threading.Lock()
+
+
+def _root_key(agent_meta_root: Path) -> str:
+    try:
+        return str(Path(agent_meta_root).resolve())
+    except OSError:
+        return str(agent_meta_root)
+
+
+def set_active_project_config(
+    agent_meta_root: Path, project_config: dict | None
+) -> None:
+    """Register the active project's ``provider-options`` for *agent_meta_root*.
+
+    Called once from config loading and from :func:`load_providers_config`
+    whenever a project config is supplied. A project config without a
+    ``provider-options`` mapping clears the snapshot (strict no-op default,
+    byte-identical output). A later registration for the same framework root
+    replaces the previous snapshot wholesale. The stored value is a deep copy,
+    so mutating *project_config* afterwards has no effect. Never raises.
+    """
+    key = _root_key(agent_meta_root)
+    options = project_config.get("provider-options") if isinstance(project_config, dict) else None
+    if not isinstance(options, dict) or not options:
+        with _ACTIVE_PROJECT_OPTIONS_LOCK:
+            _ACTIVE_PROJECT_OPTIONS.pop(key, None)
+        return
+    snapshot = copy.deepcopy({"provider-options": options})
+    with _ACTIVE_PROJECT_OPTIONS_LOCK:
+        _ACTIVE_PROJECT_OPTIONS[key] = snapshot
+
+
+def clear_active_project_config(agent_meta_root: Path | None = None) -> None:
+    """Clear the registered project-options snapshot (all roots or one root).
+
+    Tests and long-lived processes that switch projects call this explicitly;
+    the next :func:`load_provider_capabilities` then returns the base registry.
+    """
+    with _ACTIVE_PROJECT_OPTIONS_LOCK:
+        if agent_meta_root is None:
+            _ACTIVE_PROJECT_OPTIONS.clear()
+        else:
+            _ACTIVE_PROJECT_OPTIONS.pop(_root_key(agent_meta_root), None)
+
+
+def _active_project_config(agent_meta_root: Path) -> dict | None:
+    with _ACTIVE_PROJECT_OPTIONS_LOCK:
+        snapshot = _ACTIVE_PROJECT_OPTIONS.get(_root_key(agent_meta_root))
+        return copy.deepcopy(snapshot) if snapshot is not None else None
+
+
+def _load_provider_capabilities_document(agent_meta_root: Path) -> dict:
+    """Read the raw ``config/provider-capabilities.yaml`` document (cached)."""
+    data = load_yaml_cached(
+        Path(agent_meta_root) / PROVIDER_CAPABILITIES_YAML,
+        on_error="default",
+        default={},
+    )
+    return data if isinstance(data, dict) else {}
+
+
+def _load_base_provider_capabilities(agent_meta_root: Path) -> dict:
+    """Read the framework ``capabilities:`` map WITHOUT the project overlay."""
+    data = _load_provider_capabilities_document(agent_meta_root)
+    caps = data.get("capabilities", {})
+    return copy.deepcopy(caps) if isinstance(caps, dict) else {}
+
+
+def opt_in_capability_flags(agent_meta_root: Path) -> frozenset[str]:
+    """Return the explicit project-overridable opt-in allowlist (#1700).
+
+    Read from the top-level ``opt_in_capabilities:`` list in
+    ``config/provider-capabilities.yaml``. The list is authoritative metadata:
+    a capability key is overridable only when it is named there. Factual
+    harness capabilities (``route_intent_tool``, ``supports-permission-deny``,
+    ``runtime_gate``, ``*_verified_state``, ...) can therefore never be forged
+    by a value-derived heuristic, even when every provider currently declares
+    them ``false``. Missing or malformed metadata fails closed (empty list).
+    """
+    data = _load_provider_capabilities_document(agent_meta_root)
+    listed = data.get(_OPT_IN_CAPABILITIES_KEY)
+    if not isinstance(listed, (list, tuple, set, frozenset)):
+        return frozenset()
+    return frozenset(
+        item for item in listed if isinstance(item, str) and item
+    )
+
+
+def _has_capability_overlay(project_config: object) -> bool:
+    """True when *project_config* declares at least one capability overlay."""
+    if not isinstance(project_config, Mapping):
+        return False
+    project_options = project_config.get("provider-options")
+    if not isinstance(project_options, Mapping):
+        return False
+    return any(
+        isinstance(options, Mapping) and CAPABILITY_OVERLAY_OPTION in options
+        for options in project_options.values()
+    )
+
+
+def _project_capability_overlay(
+    agent_meta_root: Path, base_capabilities: Mapping, project_config: object
+) -> tuple[dict[str, dict[str, bool]], list[str]]:
+    """Compute the allow-listed capability overlay and its warnings (#1700).
+
+    Reads ``provider-options.<P>.capabilities`` only. Returns
+    ``(provider -> {flag: bool}, warnings)``. Non-mapping overlay values,
+    unknown providers, non-allow-listed (factual) keys and non-boolean values
+    are ignored with a warning; never raises.
+    """
+    applied: dict[str, dict[str, bool]] = {}
+    warnings: list[str] = []
+    if not isinstance(project_config, Mapping):
+        return applied, warnings
+    project_options = project_config.get("provider-options")
+    if not isinstance(project_options, Mapping):
+        return applied, warnings
+    allowlist = opt_in_capability_flags(agent_meta_root)
+    for provider in sorted(project_options, key=str):
+        options = project_options.get(provider)
+        if not isinstance(options, Mapping) or CAPABILITY_OVERLAY_OPTION not in options:
+            continue
+        overlay = options.get(CAPABILITY_OVERLAY_OPTION)
+        if not isinstance(overlay, Mapping):
+            warnings.append(
+                f"provider-options.{provider}.{CAPABILITY_OVERLAY_OPTION} must be "
+                f"a mapping of flag -> boolean (got {type(overlay).__name__}) — ignored"
+            )
+            continue
+        entry = base_capabilities.get(provider) if isinstance(base_capabilities, Mapping) else None
+        if not isinstance(entry, Mapping):
+            warnings.append(
+                f"provider-options.{provider}.{CAPABILITY_OVERLAY_OPTION}: "
+                f"provider '{provider}' has no entry in {PROVIDER_CAPABILITIES_YAML} — ignored"
+            )
+            continue
+        changes: dict[str, bool] = {}
+        for flag in sorted(overlay, key=str):
+            value = overlay[flag]
+            if not isinstance(flag, str) or flag not in allowlist:
+                warnings.append(
+                    f"provider-options.{provider}.{CAPABILITY_OVERLAY_OPTION}.{flag}: "
+                    f"'{flag}' is not an opt-in capability flag (factual capabilities "
+                    "cannot be overridden) — ignored"
+                )
+                continue
+            if flag not in entry:
+                warnings.append(
+                    f"provider-options.{provider}.{CAPABILITY_OVERLAY_OPTION}.{flag}: "
+                    f"'{flag}' is not declared for provider '{provider}' — ignored"
+                )
+                continue
+            if not isinstance(value, bool):
+                warnings.append(
+                    f"provider-options.{provider}.{CAPABILITY_OVERLAY_OPTION}.{flag} "
+                    f"must be a boolean (got {type(value).__name__}) — ignored"
+                )
+                continue
+            changes[flag] = value
+        if changes:
+            applied[str(provider)] = changes
+    return applied, warnings
+
+
+def _schema_provider_option_blocks(agent_meta_root: Path) -> dict | None:
+    """``provider-options`` provider blocks from the project schema.
+
+    Returns ``None`` when the schema is missing/unreadable (callers fall back
+    to the static key set); an empty dict is a valid (empty) schema tree.
+    """
+    schema_path = Path(agent_meta_root) / _PROJECT_CONFIG_SCHEMA
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    try:
+        provider_blocks = schema["properties"]["provider-options"]["properties"]
+    except (KeyError, TypeError):
+        return None
+    return provider_blocks if isinstance(provider_blocks, dict) else {}
+
+
+def _registered_provider_option_names(
+    agent_meta_root: Path, provider_blocks: Mapping | None
+) -> frozenset[str]:
+    """Provider names known to the project schema and/or capability registry."""
+    names = set(_load_base_provider_capabilities(agent_meta_root).keys())
+    if isinstance(provider_blocks, Mapping):
+        names.update(str(name) for name in provider_blocks)
+    return frozenset(names)
+
+
+def known_provider_option_keys_by_provider(
+    agent_meta_root: Path,
+) -> dict[str, frozenset[str]] | None:
+    """Per-provider known ``provider-options.<P>`` keys from the schema.
+
+    A key is valid only for the provider block that declares it (the former
+    union allowed e.g. ``provider-options.Hermes.surface-version`` silently).
+    Registered providers without a schema block are restricted to the #1700
+    ``capabilities`` overlay key. Returns ``None`` when the schema cannot be
+    read so callers can fall back to the static union.
+    """
+    provider_blocks = _schema_provider_option_blocks(agent_meta_root)
+    if provider_blocks is None:
+        return None
+    known: dict[str, frozenset[str]] = {}
+    for name, block in provider_blocks.items():
+        keys: set[str] = {CAPABILITY_OVERLAY_OPTION}
+        if isinstance(block, dict) and isinstance(block.get("properties"), dict):
+            keys.update(str(key) for key in block["properties"])
+        known[str(name)] = frozenset(keys)
+    for name in _registered_provider_option_names(agent_meta_root, provider_blocks):
+        known.setdefault(name, frozenset({CAPABILITY_OVERLAY_OPTION}))
+    return known
+
+
+def known_provider_option_keys(agent_meta_root: Path) -> frozenset[str]:
+    """Union of all known ``provider-options.<P>`` option keys.
+
+    Union of the per-provider schema blocks (plus the #1700 ``capabilities``
+    overlay key); falls back to a static set when the schema is
+    missing/unreadable. Per-provider validation uses
+    :func:`known_provider_option_keys_by_provider`.
+    """
+    by_provider = known_provider_option_keys_by_provider(agent_meta_root)
+    if by_provider is None:
+        return _PROVIDER_OPTION_KEYS_FALLBACK | {CAPABILITY_OVERLAY_OPTION}
+    keys: set[str] = set()
+    for provider_keys in by_provider.values():
+        keys.update(provider_keys)
+    return frozenset(keys)
+
+
+def provider_option_warnings(
+    agent_meta_root: Path, project_config: dict | None
+) -> list[str]:
+    """Warnings for ignored/unknown ``provider-options`` entries (#1700).
+
+    Covers unknown provider names, unknown ``provider-options.<P>.<key>``
+    names (validated per provider, not against the union of all blocks),
+    non-mapping provider blocks and invalid/factual/non-boolean entries inside
+    the ``capabilities`` project overlay. Never raises; deterministic order.
+    """
+    if not isinstance(project_config, Mapping):
+        return []
+    warnings: list[str] = []
+    project_options = project_config.get("provider-options")
+    if not isinstance(project_options, Mapping) or not project_options:
+        return warnings
+    provider_blocks = _schema_provider_option_blocks(agent_meta_root)
+    known_by_provider = known_provider_option_keys_by_provider(agent_meta_root)
+    provider_names = _registered_provider_option_names(agent_meta_root, provider_blocks)
+    fallback_known = _PROVIDER_OPTION_KEYS_FALLBACK | {CAPABILITY_OVERLAY_OPTION}
+    allowlist: frozenset[str] | None = None
+    for provider in sorted(project_options, key=str):
+        provider_name = str(provider)
+        options = project_options.get(provider)
+        if provider_names and provider_name not in provider_names:
+            warnings.append(
+                f"provider-options.{provider}: unknown provider '{provider}' — ignored"
+            )
+            continue
+        if not isinstance(options, Mapping):
+            warnings.append(
+                f"provider-options.{provider} must be a mapping of option -> value "
+                f"(got {type(options).__name__}) — ignored"
+            )
+            continue
+        if known_by_provider is None:
+            known = fallback_known
+        else:
+            known = known_by_provider.get(
+                provider_name, frozenset({CAPABILITY_OVERLAY_OPTION})
+            )
+        for key in sorted(options, key=str):
+            if not isinstance(key, str) or key in known:
+                continue
+            if allowlist is None:
+                allowlist = opt_in_capability_flags(agent_meta_root)
+            if key in allowlist:
+                warnings.append(
+                    f"provider-options.{provider}.{key}: unknown provider option — "
+                    f"opt-in capabilities are enabled via "
+                    f"provider-options.{provider}.{CAPABILITY_OVERLAY_OPTION}.{key} "
+                    "(ignored)"
+                )
+            else:
+                warnings.append(
+                    f"provider-options.{provider}.{key}: unknown provider option — ignored"
+                )
+    if _has_capability_overlay(project_config):
+        base_caps = _load_base_provider_capabilities(agent_meta_root)
+        _, overlay_warnings = _project_capability_overlay(
+            agent_meta_root, base_caps, project_config
+        )
+        warnings.extend(overlay_warnings)
+    return sorted(warnings)
+
+
+def load_provider_capabilities(
+    agent_meta_root: Path, project_config: dict | None = None
+) -> dict:
     """Load the `capabilities:` block of config/provider-capabilities.yaml.
 
     Secondary capability source (Q6): it only *adds* keys to the entries of
@@ -514,6 +871,13 @@ def load_provider_capabilities(agent_meta_root: Path) -> dict:
     Framework config; a missing or malformed file yields ``{}`` (optional-file
     semantics — callers fall back to ai-providers.yaml).
 
+    Issue #1700: when *project_config* (or the active project config
+    registered by config loading / :func:`load_providers_config`) carries
+    ``provider-options.<P>.capabilities``, the allow-listed opt-in flags are
+    overlaid **before** returning, so every consumer of the capability
+    registry sees the same effective view. Factual capabilities remain
+    non-overridable; no project overlay = byte-identical base copy.
+
     Stat-cached (`load_yaml_cached`): the context hard-cap guard and the
     delegation engine otherwise re-parse this file hundreds of times per sync,
     which dominated sync wall-clock on slow interpreters (multi-provider sync
@@ -522,15 +886,23 @@ def load_provider_capabilities(agent_meta_root: Path) -> dict:
     The result is an isolated deep copy, so callers may mutate it without
     touching the shared parse cache.
     """
-    data = load_yaml_cached(
-        agent_meta_root / PROVIDER_CAPABILITIES_YAML,
-        on_error="default",
-        default={},
+    caps = _load_base_provider_capabilities(agent_meta_root)
+    effective_config = (
+        project_config if project_config is not None
+        else _active_project_config(agent_meta_root)
     )
-    if not isinstance(data, dict):
-        return {}
-    caps = data.get("capabilities", {})
-    return copy.deepcopy(caps) if isinstance(caps, dict) else {}
+    if not isinstance(effective_config, Mapping):
+        return caps
+    if not _has_capability_overlay(effective_config):
+        return caps
+    applied, _ = _project_capability_overlay(
+        agent_meta_root, caps, effective_config
+    )
+    for provider, changes in applied.items():
+        entry = caps.get(provider)
+        if isinstance(entry, dict):
+            entry.update(changes)
+    return caps
 
 
 def _mapping_section(document: object, section: str) -> Mapping:
@@ -875,7 +1247,7 @@ def validate_provider_registry(
         return []
 
     messages = provider_source_conflicts(
-        providers, load_provider_capabilities(Path(agent_meta_root)))
+        providers, _load_base_provider_capabilities(Path(agent_meta_root)))
 
     schema = load_provider_entry_schema(agent_meta_root)
     if not schema:
@@ -934,7 +1306,7 @@ def registered_provider_names(agent_meta_root: Path) -> list[str]:
     generation (schema.update_providers_enum) and load-time validation
     (config._validate_providers).
     """
-    names = set(load_provider_capabilities(agent_meta_root).keys())
+    names = set(_load_base_provider_capabilities(agent_meta_root).keys())
     names.update(load_providers_config(agent_meta_root).keys())
     return sorted(names)
 

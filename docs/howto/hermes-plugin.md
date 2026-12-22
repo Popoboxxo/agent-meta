@@ -9,7 +9,24 @@ Hermes ist ein **opt-in** Provider-Target (Issue #800, ADR 0016–0020). Ohne Op
 
 ## Opt-in
 
-Die Flags stehen in `config/provider-capabilities.yaml` → `capabilities.Hermes`, alle strikt bool und Default `false`:
+Die Flags stehen in `config/provider-capabilities.yaml` → `capabilities.Hermes`, alle strikt bool und Default `false`. **Projekte aktivieren sie in `.meta-config/project.yaml`** unter `provider-options.Hermes.capabilities` — die Framework-Datei `config/provider-capabilities.yaml` ist für Projekte read-only (Submodule) und wird nicht bearbeitet:
+
+```yaml
+# .meta-config/project.yaml (Projekt-Kanal, #1700)
+provider-options:
+  Hermes:
+    capabilities:
+      hermes-plugin-export: true
+      hermes-plugin-skills: true
+      hermes-plugin-routes: true
+```
+
+- Der Overlay gilt nur für Flags der expliziten Allowlist `opt_in_capabilities` in `config/provider-capabilities.yaml`; faktische Capabilities (`route_intent_tool`, `supports-permission-deny`, `runtime_gate`, `*_verified_state`, u. a.) sind nicht überschreibbar und werden mit einer WARNING ignoriert.
+- Nur echte Booleans `true`/`false` sind gültig; unbekannte oder nicht freigegebene Keys werden mit einer WARNING ignoriert.
+- Die Auflösung passiert zentral in `scripts/lib/providers.py::load_provider_capabilities`, sodass Sync, `--validate`, `hermes_plugin_install.py` und alle übrigen Capability-Consumer dieselbe effektive Sicht sehen. Der aktive Projekt-Snapshot wird bei jedem Config-Load ersetzt bzw. ohne `provider-options` geleert; zurückgegebene Capability-Dicts sind isolierte Kopien.
+- Unbekannte Keys direkt unter `provider-options.<Provider>` (z. B. `provider-options.Hermes.hermes-plugin-export: true`) werden mit einer WARNING abgewiesen; der richtige Ort ist `provider-options.Hermes.capabilities.hermes-plugin-export`. Die Prüfung erfolgt pro Provider (ein Key, der nur für einen anderen Provider modelliert ist, ist hier unbekannt); unbekannte Provider-Namen werden ebenfalls gemeldet.
+
+Die Flags im Einzelnen:
 
 | Flag | Wirkung |
 |---|---|

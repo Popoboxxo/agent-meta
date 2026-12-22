@@ -59,9 +59,12 @@
 # (partial — no delegation provenance), `advisory` prompt-only. Never claim a
 # stronger tier than the flags support.
 #
-# supports-permission-deny (issue #1263): whether the provider has a native
-# permission deny surface for MCP tools (``mcp__<server>__<tool>`` strings in
-# the Claude-style settings file). TRUE only where the deny format is verified;
+# supports-permission-deny (issue #1263, #1707): whether the provider has a
+# native permission deny surface for MCP tools, selected by the declared
+# ``isolation-mechanism`` in config/ai-providers.yaml: Claude-style
+# ``permissions.deny`` (``mcp__<server>__<tool>`` strings) or OpenCode
+# ``permission`` / ``permissions[]`` MCP action rules (``<server>_<tool>``,
+# resource ``*``, effect ``deny``). TRUE only where the deny format is verified;
 # an absent or false value keeps the prompt-convention guardrail (fail-safe).
 # Never derive this from a provider name — use the declared capability.
 #
@@ -415,6 +418,69 @@
 #   provider MUST carry the base keys (invariant test:
 #   tests/test_provider_agnostic_dispatch.py); VERIFIED-RUNTIME requires a
 #   non-empty probe_ref and, for enum-token, a non-empty token_map.
+#
+# opt_in_capabilities (issue #1700): explicit project-overlay allowlist.
+# Consumer projects cannot edit this read-only framework file; they enable
+# opt-in mechanics through `provider-options.<Provider>.capabilities.<flag>: true`
+# in their project config. ONLY the flags named in this explicit list are
+# overridable — the list is authoritative metadata, never derived from the
+# current values. Factual harness capabilities stay non-overridable even when
+# every provider currently declares them `false` (`route_intent_tool`,
+# `supports-permission-deny`, `runtime_gate`, `*_verified_state`, ...).
+# Adding a new opt-in capability means adding its flag here as well.
+
+opt_in_capabilities:
+  - antigravity-agent-command-execution-policy
+  - antigravity-agent-main-agent
+  - antigravity-agent-subagent
+  - antigravity-plugin-export
+  - antigravity-plugin-mcp
+  - antigravity-plugin-skills
+  - hermes-plugin-a2a
+  - hermes-plugin-commands
+  - hermes-plugin-dashboard
+  - hermes-plugin-dod-status
+  - hermes-plugin-export
+  - hermes-plugin-hooks
+  - hermes-plugin-mcp
+  - hermes-plugin-project-config
+  - hermes-plugin-routes
+  - hermes-plugin-rules
+  - hermes-plugin-skills
+  - hermes-plugin-subagent-permissions
+  - hook-config-change
+  - hook-exec-args-form
+  - hook-file-changed
+  - hook-post-invocation
+  - hook-post-tool-use-failure
+  - hook-pre-compact
+  - hook-pre-invocation
+  - hook-session-start
+  - hook-stop
+  - hook-subagent-start
+  - hook-subagent-stop
+  - opencode-agent-color
+  - opencode-agent-hidden
+  - opencode-agent-steps
+  - opencode-command-model-variant
+  - opencode-command-subagent
+  - opencode-config-instructions
+  - opencode-mcp-protocol
+  - opencode-permission-external-directory
+  - opencode-plugin-hook-execute-after
+  - opencode-plugin-hook-session-compaction
+  - opencode-plugin-hook-session-context
+  - opencode-plugin-hook-session-prompt
+  - opencode-plugin-hook-shell-create-before
+  - opencode-skill-autoinvoke-metadata
+  - opencode-skill-disable-model-invocation
+  - permissions-block-writes-outside-working-directories
+  - rule-paths-frontmatter
+  - subagent-disallowed-tools-agent
+  - subagent-effort
+  - subagent-max-turns
+  - subagent-omit-claude-md
+  - subagent-skills
 
 capabilities:
   Claude:
@@ -573,7 +639,7 @@ capabilities:
     # resolver only reads `permission` beyond the machine flags; declaring
     # `plugin` would silently downgrade v1 to `advisory`). Never claim more.
     runtime_gate: permission            # v1: native permission layer blocks Main-Chat writes; PARTIAL (no delegation provenance) — v2 resolves plugin from the surface keys
-    supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
+    supports-permission-deny: true  # issue #1263/#1707: native MCP deny via isolation-mechanism (Claude permissions.deny / OpenCode permission or permissions[]); verified with opencode debug agents
     subagent-shell: true                # issue #1329: decision (a) grant — Opencode workers get the shell tool
     subagent-shell-verified-state: VERIFIED-RUNTIME  # verified harness support for spawned workers
     subagent-disallowed-tools-agent: false  # issue #1531: workers get Agent in disallowedTools; opt-in
