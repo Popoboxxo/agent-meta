@@ -116,6 +116,34 @@ def test_all_issue_refs_on_a_keyword_line_are_collected():
     assert ihc.closing_issue_numbers("Closes #1, #2 and #1 again\n") == [1, 2]
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "fail-closed handling for #7",
+        "auto-fixed path #8",
+        "fixed-point math #9",
+        "pre-resolved state #10",
+        "fix-up #11",
+    ],
+)
+def test_hyphenated_compounds_are_not_closing_keywords(body):
+    assert ihc.closing_issue_numbers(body) == []
+
+
+@pytest.mark.parametrize(
+    "keyword",
+    [
+        "close", "closes", "closed",
+        "fix", "fixes", "fixed",
+        "resolve", "resolves", "resolved",
+    ],
+)
+@pytest.mark.parametrize("transform", [str.lower, str.capitalize, str.upper])
+def test_closing_keyword_variants_still_match(keyword, transform):
+    body = f"{transform(keyword)} #12\n"
+    assert ihc.closing_issue_numbers(body) == [12]
+
+
 def test_pr_body_without_closing_keyword_exits_zero(pr_body, monkeypatch):
     def _fail(*args, **kwargs):
         raise AssertionError("no issue lookup without a closing keyword")
