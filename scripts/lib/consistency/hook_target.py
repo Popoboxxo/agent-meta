@@ -19,7 +19,9 @@ default, spec OQ-3/OQ-8).
 Provider-agnostic: every value is read from the registry data; no provider or
 profile name is branched on. A missing ``hook_product`` or an unknown
 protocol yields no finding (no guessing -- an unknown protocol stays the
-sync's warning), and malformed input never raises.
+sync's warning), and malformed input never raises. ``--validate``'s
+enforcement status line reuses :func:`hook_target_status` so a ``hook`` tier
+only reads ``enforced`` when the hook product matches the protocol's product.
 """
 from __future__ import annotations
 
@@ -38,6 +40,47 @@ from .report import Finding, Severity
 
 #: Stable finding label (spec IC-2); CI greps for it.
 CHECK_HOOK_TARGET = "hook-target"
+
+
+def hook_target_status(effective_entry: object) -> tuple[str, str | None]:
+    """Compare an effective entry's ``hook_product`` with its protocol product.
+
+    Returns ``(status, reason)`` where *status* is one of:
+
+    * ``"match"`` -- ``hook_product`` equals
+      ``HOOK_PROTOCOL_PRODUCT[hook_protocol]`` (``reason`` is ``None``);
+    * ``"mismatch"`` -- both are declared and differ;
+    * ``"missing-product"`` -- the protocol has a known product but
+      ``hook_product`` is absent or empty;
+    * ``"unknown"`` -- no/unknown protocol, or malformed input (never raises).
+
+    *reason* is a short human-readable explanation for every non-match status,
+    phrased without nested parentheses so callers can embed it in a status
+    line. Provider-agnostic: only ``HOOK_PROTOCOL_PRODUCT`` is consulted.
+    """
+    if not isinstance(effective_entry, Mapping):
+        return "unknown", "hook-target unknown -- provider entry is not a mapping"
+    protocol = effective_entry.get("hook_protocol")
+    if not isinstance(protocol, str):
+        return "unknown", "hook-target unknown -- hook_protocol is not declared"
+    expected = HOOK_PROTOCOL_PRODUCT.get(protocol)
+    if expected is None:
+        return "unknown", (
+            f"hook-target unknown -- hook_protocol {protocol!r} has no known "
+            f"product, hook_product is {effective_entry.get('hook_product')!r}"
+        )
+    product = effective_entry.get("hook_product")
+    if not product:
+        return "missing-product", (
+            f"hook-product missing -- protocol {protocol!r} belongs to "
+            f"{expected!r}, hook_product is not declared"
+        )
+    if product == expected:
+        return "match", None
+    return "mismatch", (
+        f"hook-target mismatch -- protocol {protocol!r} belongs to "
+        f"{expected!r}, hook_product is {product!r}"
+    )
 
 
 def check_hook_targets(
@@ -66,11 +109,13 @@ def check_hook_targets(
             # The surface-profile check reports the unknown selection; skip.
             continue
         effective = effective_entry(entry, profile_name)
+        status, _reason = hook_target_status(effective)
+        if status != "mismatch":
+            # Missing product / unknown protocol / match: no finding.
+            continue
         protocol = effective.get("hook_protocol")
         product = effective.get("hook_product")
-        expected = HOOK_PROTOCOL_PRODUCT.get(protocol) if isinstance(protocol, str) else None
-        if not product or not expected or product == expected:
-            continue
+        expected = HOOK_PROTOCOL_PRODUCT.get(protocol)
         artifact = (effective.get("hooks_config_file")
                     or effective.get("hooks_dir")
                     or "(provider hook default)")

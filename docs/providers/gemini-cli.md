@@ -193,6 +193,10 @@ agent-meta wählt Skript-Ablage und Registrierung über das Surface-Profil
 Unter `antigravity` bleibt das Antigravity-Artefakt unverändert. Erst das Profil `gemini-cli`
 stellt Skripte und Registrierung auf die CLI-Oberfläche um.
 
+`--init`/`--fill-defaults` materialisieren `surface-profile: gemini-cli` für aktive Gemini-Provider
+ohne explizite Wahl. Ein bestehendes unprofiliertes Default-Config meldet dagegen weiterhin sowohl
+die `hook-target`-WARNING als auch die Enforcement-Zeile `Gemini: hook (not enforced: ...)`.
+
 `--validate` vergleicht Registrierungs-Artefakt und `hook_product`: ohne explizite Profilwahl
 bleibt die Abweichung eine **WARNING** (der Block-Default registriert im Antigravity-Schema,
 das Produkt ist Gemini CLI), mit explizit gewähltem `gemini-cli` oder `antigravity` gibt es

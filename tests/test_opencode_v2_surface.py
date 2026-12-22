@@ -5917,8 +5917,21 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # Claude settings template): ac01-baseline re-pinned -- 1 hash moved
 # (`Claude/.claude/settings.json`); no other artifact changed. slimming-golden/
 # compact-golden unchanged.
+# Issue #1680 (--init materializes Gemini surface-profile gemini-cli): the
+# AC-01 matrix renders Gemini on the gemini-cli surface, so ac01-baseline moves
+# 45 removed / 44 added / 76 changed Gemini keys (1385 -> 1384; legacy
+# `.agents/hooks*` -> `.gemini/hooks/*` + settings.json + agent renders +
+# project.yaml). Every non-Gemini key is byte-identical; slimming-golden and
+# compact-golden unchanged. ac01-baseline re-pinned 3d3aea9c.. -> 329b9fa6..
+# recomputed from the fixture bytes with `_fixture_tree_sha256`. Log:
+# tests/test_ac01_render_identity.py.
+# Merge of origin/main (#1680) with #1695/#1697: the merged hashes.json carries
+# both intents (main: 44 added / 45 removed / 76 changed Gemini keys, 1385 ->
+# 1384; branch: 147 changed keys -- 146 Opencode/Mammouth agent renders + 1
+# Claude settings.json). ac01-baseline re-pinned from the merged fixture bytes
+# with `_fixture_tree_sha256` (d2ca582d.. / 329b9fa6.. -> 17beb53c..).
 _FIXTURE_TREES = {
-    "ac01-baseline": "d2ca582d0e27dd7806c07a114f43cab0449209232a6bc616c2090f8bbbe34b03",
+    "ac01-baseline": "17beb53cdbc4e2e421dc6e1500abd0d0dbaea3883e1bf40b8df0a42ab9899a52",
     "slimming-golden": "660c125046a8a480cdf40b293cf0574ea9ef9e034c5ac9075547db6c2232fef8",
     "compact-golden": "4e5096422ef03823ec3acee2bb19123d99294502daba589e9bdba6798099512b",
 }

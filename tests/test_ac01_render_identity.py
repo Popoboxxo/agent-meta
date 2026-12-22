@@ -1929,6 +1929,24 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``context-hashes.json`` or golden changed; ``AC01_EXCEPTIONS`` is NOT
   extended.
 
+- Issue #1680 (hook-target enforcement status; ``fix/1680-hook-target-enforcement``):
+  ``--init``/``--fill-defaults`` now materialize the deterministic
+  ``provider-options.Gemini.surface-profile: gemini-cli`` default for provider
+  entries declaring surface profiles. The AC-01 matrix projects are created via
+  ``sync.py --init``, so Gemini renders the ``gemini-cli`` surface instead of the
+  legacy hook layout: **45 keys removed, 44 added, 76 changed (1385 -> 1384)**,
+  all Gemini -- the legacy ``Gemini/.agents/hooks*`` set (incl. ``hooks.json``)
+  is gone, ``Gemini/.gemini/hooks/*`` (44 files) and the hook sections of
+  ``Gemini/.gemini/settings.json`` take its place, and the 73 Gemini agent
+  renders, ``Gemini/.meta-config/project.yaml`` (materialized
+  ``provider-options``) and ``Gemini/.meta-config/generated-file-hashes.json``
+  change accordingly. Every non-Gemini provider key is byte-identical. Manifest
+  regenerated with this harness's own ``--write`` helper (required because keys
+  are removed); ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digest of the
+  ``ac01-baseline`` tree in ``tests/test_opencode_v2_surface.py`` recomputed
+  from the fixture bytes (``3d3aea9c..`` -> ``329b9fa6..``); ``slimming-golden``
+  and ``compact-golden`` unchanged.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

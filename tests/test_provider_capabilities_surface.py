@@ -18,6 +18,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from lib.consistency.hook_target import hook_target_status  # noqa: E402
 from lib.consistency.runtime_gate_status import (  # noqa: E402
     _STATE_BY_TIER,
     runtime_gate_status_lines,
@@ -31,6 +32,7 @@ from lib.providers import (  # noqa: E402
 from lib.runtime_gate import RUNTIME_GATE_TIER_RANK  # noqa: E402
 from lib.surface_view import (  # noqa: E402
     UnknownSurfaceProfile,
+    effective_entry,
     resolve_runtime_gate,
     resolve_runtime_model_capability,
 )
@@ -54,8 +56,9 @@ def _gate(profile=None):
 
 
 def test_gemini_declares_gate_per_surface():
+    # #1680/#1430 PR C: gemini-cli selects the verified settings.json hook contract.
     by_surface = CAPS["Gemini"]["runtime-gate-by-surface"]
-    assert by_surface == {"antigravity": "hook", "gemini-cli": "advisory"}
+    assert by_surface == {"antigravity": "hook", "gemini-cli": "hook"}
     assert CAPS["Gemini"]["runtime_gate"] == "hook"  # provider-wide fallback
 
 
@@ -66,8 +69,10 @@ def test_surfaces_match_declared_profiles():
 
 
 def test_resolution_distinguishes_antigravity_and_cli():
+    # Both profiles now declare the hook tier (#1680); the unprofiled default
+    # also falls back to runtime_gate: hook but fails the hook-target check.
     assert _gate("antigravity") == "hook"
-    assert _gate("gemini-cli") == "advisory"
+    assert _gate("gemini-cli") == "hook"
 
 
 def test_no_profile_falls_back_to_runtime_gate():
@@ -86,9 +91,13 @@ def test_status_line_default_unchanged_and_per_profile():
         pcfg = load_providers_config(REPO_ROOT, config)
         return runtime_gate_status_lines(config, pcfg, REPO_ROOT)
 
-    assert line(None) == ["Gemini: hook (enforced)"]
+    default_lines = line(None)
+    assert len(default_lines) == 1
+    assert default_lines[0].startswith("Gemini: hook (not enforced:")
+    assert "mismatch" in default_lines[0]
+    assert "(enforced)" not in default_lines[0]
     assert line("antigravity") == ["Gemini: hook (enforced)"]
-    assert line("gemini-cli") == ["Gemini: advisory (advisory)"]
+    assert line("gemini-cli") == ["Gemini: hook (enforced)"]
 
 
 def test_surface_advisory_never_shows_enforced():
@@ -130,14 +139,17 @@ def test_wrapped_capabilities_document_accepted():
     caps = {"capabilities": CAPS}
     config = _config("gemini-cli")
     pcfg = load_providers_config(REPO_ROOT, config)
-    assert resolve_runtime_gate("Gemini", config, pcfg, caps) == "advisory"
+    assert resolve_runtime_gate("Gemini", config, pcfg, caps) == "hook"
 
 
 def test_unknown_surface_profile_does_not_abort_status_line():
     config = _config("bogus")
     pcfg = load_providers_config(REPO_ROOT, _config())  # bogus would raise here
     lines = runtime_gate_status_lines(config, pcfg, REPO_ROOT)
-    assert lines == ["Gemini: hook (enforced)"]  # falls back to runtime_gate
+    assert len(lines) == 1
+    assert lines[0].startswith("Gemini: hook (not enforced:")
+    assert "mismatch" in lines[0]  # falls back to runtime_gate; mismatch reported
+    assert "(enforced)" not in lines[0]
 
 
 def test_all_surface_gate_values_are_valid_tiers():
@@ -155,7 +167,7 @@ def test_effective_tier_follows_selected_surface():
         pcfg = load_providers_config(REPO_ROOT, config)
         return effective_runtime_gate_tier("Gemini", config, pcfg, CAPS)
 
-    assert effective("gemini-cli") == "advisory"
+    assert effective("gemini-cli") == "hook"
     assert effective("antigravity") == "hook"
     assert effective() == "hook"
 
@@ -210,7 +222,8 @@ def test_effective_tier_is_never_stronger_than_declared():
 
 
 def test_status_line_parity_with_effective_tier():
-    """AC-1428.11: the status-line state suffix matches the helper tier."""
+    """AC-1428.11 / #1680: the status-line state matches the helper tier; a
+    hook-tier mismatch on the default surface reads ``not enforced: ...``."""
     for profile in ("gemini-cli", "antigravity", None):
         config = _config(profile)
         pcfg = load_providers_config(REPO_ROOT, config)
@@ -218,6 +231,12 @@ def test_status_line_parity_with_effective_tier():
         lines = runtime_gate_status_lines(config, pcfg, REPO_ROOT)
         assert lines and lines[0].startswith("Gemini: "), profile
         state = lines[0].rsplit("(", 1)[1].rstrip(")")
+        if tier == "hook":
+            status, _reason = hook_target_status(
+                effective_entry(pcfg["Gemini"], profile))
+            if status != "match":
+                assert state.startswith("not enforced:"), (profile, tier, lines)
+                continue
         assert state == _STATE_BY_TIER[tier], (profile, tier, lines)
 
 

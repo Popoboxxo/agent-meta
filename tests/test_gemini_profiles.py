@@ -337,17 +337,15 @@ def test_profiles_render_identical_agent_set(rendered_profiles):
     assert cli == ag
 
 
-def test_gemini_cli_profile_renders_advisory_gate(rendered_profiles):
-    """AC-1428.5: the render seam uses the selected surface tier, not the flags.
-
-    ``gemini-cli`` declares ``runtime-gate-by-surface: advisory`` while the
-    provider-wide flags advertise hooks; the rendered core must carry the
-    ADVISORY block and never the enforced "Keine Ausnahmen" claim. The
-    ``antigravity`` surface declares ``hook`` and keeps the enforced block.
-    """
+def test_gemini_cli_profile_renders_enforced_gate(rendered_profiles):
+    """#1680/#1430 PR C: ``gemini-cli`` selects the verified settings.json hook
+    contract, so ``runtime-gate-by-surface`` now declares ``hook`` like
+    ``antigravity``. The rendered core must carry the enforced CRITICAL GATE
+    block, never the advisory one."""
     cli = (rendered_profiles["gemini-cli"] / "AGENTS.md").read_text(encoding="utf-8")
-    assert "# CRITICAL GATE (advisory)" in cli
-    assert "Keine Ausnahmen" not in cli
+    assert "# CRITICAL GATE" in cli
+    assert "Keine Ausnahmen" in cli
+    assert "# CRITICAL GATE (advisory)" not in cli
 
     antigravity = (rendered_profiles["antigravity"] / "AGENTS.md").read_text(encoding="utf-8")
     assert "# CRITICAL GATE" in antigravity
