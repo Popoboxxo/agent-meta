@@ -19,9 +19,14 @@ import pytest
 import yaml
 
 from scripts.lib.frontmatter import split_frontmatter
+from tests.changelog_sections import release_section
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMMAND = REPO_ROOT / "commands" / "1-generic" / "handoff.md"
+
+#: The release that shipped ``/handoff``; pinning it keeps the guardrail stable
+#: after future ``[Unreleased]`` rotations.
+_HANDOFF_RELEASE = "2.0.0-beta.18"
 
 SECTIONS = (
     "## Repo state",
@@ -131,8 +136,11 @@ def test_documented_in_readme_and_changelog() -> None:                     # AC-
     assert "[docs/howto/handoff.md](docs/howto/handoff.md)" in readme
 
     changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    unreleased = changelog.split("## [Unreleased]", 1)[1].split("\n## [", 1)[0]
-    assert "handoff" in unreleased.lower()
+    section = release_section(changelog, _HANDOFF_RELEASE)
+    assert section, (
+        f"CHANGELOG.md must carry a ## [{_HANDOFF_RELEASE}] release section"
+    )
+    assert "handoff" in section.lower()
 
 
 def test_howto_exists() -> None:                                           # AC-1405.8
