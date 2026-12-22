@@ -30,6 +30,10 @@ dod-preset: rapid-prototyping
 # `release-gates: { scenario-suite: { enabled: true } }`.
 # Volle Suite nur direkt vor einem PR oder in CI; waehrend der Implementierung nur betroffene Testdateien + sync.py --validate.
 rules-preset: lazy
+git:
+  platform: GitHub
+  remote-url: https://github.com/Popoboxxo/agent-meta
+  main-branch: main
 systems-engineering:
   enabled: false
 knowledge-engine:
@@ -68,7 +72,6 @@ knowledge-engine:
     mcp-server: ''
   sources-dir: sources
   wiki-dir: wiki
-  schema-language: auto
 spec-plan-workflow:
   enabled: true
   paths:
@@ -225,8 +228,14 @@ variables:
       0-external/       # Wrapper-Template für externe Skills
       1-generic/        # Universelle Agent-Templates
       2-platform/       # Plattform-Overrides (z.B. sharkord, homeassistant, agent-meta)
+    config/             # Framework-Config (role-defaults, dod-presets, Schemas)
+    rules/              # Rules (1-generic, 2-platform)
+    hooks/              # Hook-Skripte (1-generic)
+    snippets/           # Sprachspezifische Code-Snippets (tester/, developer/)
+    .meta-config/       # Projekt-Config dieses Repos (project.yaml)
     scripts/
       sync.py           # Agent-Generator
+      lib/              # Logik-Module (je <= 600 Zeilen)
       admin-server.py   # Lokaler Admin-UI-Server
     external/           # Git Submodule (externe Skill-Repos)
     docs/guides/        # Anleitungen und Beispiel-Config
@@ -313,8 +322,6 @@ context_file:
   oversize_acknowledged: true
   auto_generate: true
 orchestrator:
-  enabled: true
-  strict: true
   direct-dispatch-enabled: true
   unknown-fallback:
     meta-feedback: true
@@ -434,7 +441,6 @@ repo_containment:
     - /etc/claude-code/managed-settings.json
   tmp-sink:
     enabled: true
-    path: .tmp
     gitignore: true
     cleanup: manual
     system-temp-exception:
