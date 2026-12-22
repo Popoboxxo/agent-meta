@@ -666,8 +666,13 @@ def _permission_mapping(value) -> dict:
 
 #: Claude Code accepts ``Tool`` or ``Tool(specifier)`` entries in
 #: ``permissions.deny``. A bare glob (e.g. ``.opencode/**``) is matched against
-#: tool names and therefore matches nothing (issue #1698).
-_CLAUDE_DENY_ENTRY_RE = re.compile(r"^[A-Za-z_*][\w*]*(\(.+\))?$")
+#: tool names and therefore matches nothing (issue #1698). MCP rules use
+#: ``mcp__<server>__<tool>`` names whose server/tool parts may contain hyphens
+#: and dots (e.g. ``mcp__home-assistant__HassBroadcast``,
+#: ``mcp__alpha__admin.restore``), so the MCP arm allows those characters.
+_CLAUDE_DENY_ENTRY_RE = re.compile(
+    r"^(?:[A-Za-z_*][\w*-]*|mcp__[\w.*-]+__[\w.*-]+)(?:\(.+\))?$"
+)
 _CLAUDE_DENY_MECHANISM = "claude-settings-deny"
 _OPENCODE_ISOLATION_MECHANISM = "opencode-permissions"
 # Exact Bash commands of the sanctioned #1695 managed-block refresh. Kept

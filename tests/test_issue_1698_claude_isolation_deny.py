@@ -9,7 +9,9 @@ TOOL NAMES, so it matches nothing. Fixed by:
 * dropping ``Write(<glob>)`` (accepted by Claude but never matched; Edit covers writes);
 * migrating old bare globs/Write forms by removing them through the managed
   state;
-* validating every managed deny entry against ``^[A-Za-z_*][\\w*]*(\\(.+\\))?$``.
+* validating every managed deny entry against the Claude rule grammar
+  (``Tool``/``Tool(specifier)``, including ``mcp__<server>__<tool>`` names
+  with hyphens and dotted tool names).
 
 Run: python3 -m pytest tests/test_issue_1698_claude_isolation_deny.py -q
 """
@@ -162,6 +164,8 @@ def test_validate_claude_deny_entries_grammar():
         "Edit(**/opencode.json)",
         "Bash(rm -rf:*)",
         "mcp__playwright__browser_evaluate",
+        "mcp__home-assistant__HassBroadcast",
+        "mcp__alpha__admin.restore",
         "Read",
     ]
     assert isolation.validate_claude_deny_entries(valid) == []
@@ -183,10 +187,15 @@ def test_validate_managed_claude_deny_reports_bare_glob_state(tmp_path: Path):
     messages = isolation.validate_managed_claude_deny(tmp_path, "Claude", registry)
     assert messages and "'.opencode/**'" in messages[0], messages
 
-    # Valid managed state is clean.
+    # Valid managed state is clean, including mcp-deny rules whose server/tool
+    # names carry hyphens or dots (e.g. home-assistant, admin.restore).
+    mcp_rules = [
+        "mcp__home-assistant__HassBroadcast",
+        "mcp__alpha__admin.restore",
+    ]
     settings.write_text(
         json.dumps({"permissions": {"deny": [
-            "Read(.opencode/**)", "Edit(.opencode/**)",
+            "Read(.opencode/**)", "Edit(.opencode/**)", *mcp_rules,
         ]}}) + "\n",
         encoding="utf-8",
     )
